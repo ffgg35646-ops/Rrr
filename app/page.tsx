@@ -350,7 +350,7 @@ export default function HomePage() {
                 </div>
                 <div className="legend">
                   {snapshot.balances.map((value, index) => (
-                    <span className="legend-item" key={index} style={{ "--dot": ACCOUNT_COLORS[index] } as React.CSSProperties}>
+                    <span className="legend-item" key={index} style={{ "--dot": ACCOUNT_COLORS[index] } as React.CSSProperties & { "--dot": string }}>
                       {ACCOUNT_NAMES[index]}: {money(value)}
                     </span>
                   ))}
