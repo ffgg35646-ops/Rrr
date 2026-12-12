@@ -487,20 +487,47 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       addTransaction(state, operation, mode === "waste" ? "توالف وهالك" : "تسوية مخزون", String(payload.note || ""), 0, totalOf(lines, (x) => x.quantity));
       break;
     }
-    case "stock.count.commit": {
+    case "stock.count.start": {
       const branchId = String(payload.branchId);
-      const lines = payload.lines as Array<{ itemId: string; counted: number; start: number }>;
-      if (!Array.isArray(lines) || !lines.length) throw new Error("لا توجد كميات لاعتمادها.");
+      if (!state.branches.some((branch) => branch.id === branchId && !branch.off)) throw new Error("الفرع غير موجود.");
+      if (state.counts.some((count) => count.branchId === branchId)) throw new Error("توجد جلسة جرد مفتوحة لهذا الفرع.");
+      state.counts.push({
+        branchId,
+        start: Object.fromEntries(state.items.map((item) => [item.id, Number(item.stock[branchId] || 0)])),
+        counted: {},
+        openedAt: opDate
+      });
+      break;
+    }
+    case "stock.count.save": {
+      const branchId = String(payload.branchId);
+      const session = state.counts.find((count) => count.branchId === branchId);
+      if (!session) throw new Error("لا توجد جلسة جرد مفتوحة لهذا الفرع.");
+      const lines = payload.lines as Array<{ itemId: string; counted: number }>;
+      if (!Array.isArray(lines)) throw new Error("بيانات الجرد غير صحيحة.");
       lines.forEach((line) => {
         const item = findItem(state, line.itemId);
         const counted = Number(line.counted);
         if (!Number.isFinite(counted) || counted < 0) throw new Error("كمية الجرد غير صحيحة.");
-        const difference = counted - Number(line.start || 0);
+        session.counted[item.id] = counted;
+      });
+      break;
+    }
+    case "stock.count.commit": {
+      const branchId = String(payload.branchId);
+      const session = state.counts.find((count) => count.branchId === branchId);
+      if (!session) throw new Error("لا توجد جلسة جرد مفتوحة لهذا الفرع.");
+      const entries = Object.entries(session.counted);
+      if (!entries.length) throw new Error("احفظ الكميات المعدودة أولًا.");
+      entries.forEach(([itemId, rawCounted]) => {
+        const item = findItem(state, itemId);
+        const counted = Number(rawCounted);
+        const difference = counted - Number(session.start[itemId] || 0);
         item.stock[branchId] = Math.max(Number(item.stock[branchId] || 0) + difference, 0);
         addStockMovement(state, operation, item, branchId, difference, "الجرد", "اعتماد جرد");
       });
       state.counts = state.counts.filter((x) => x.branchId !== branchId);
-      state.moves.unshift({ id: operation.id, name: "الجرد", text: "اعتماد جرد " + lines.length + " صنف", date: today() });
+      state.moves.unshift({ id: operation.id, name: "الجرد", text: "اعتماد جرد " + entries.length + " صنف", date: today() });
       break;
     }
     case "transfer.create": {
