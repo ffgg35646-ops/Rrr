@@ -99,13 +99,15 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
   const activeItems = snapshot.items.filter((item) => !item.off);
   const activeParties = snapshot.parties.filter((party) => !party.off);
   const activeSellers = snapshot.sellers.filter((seller) => !seller.off);
-  const run = async (type: string, payload: Record<string, any>) => {
+  const run = async (type: string, payload: Record<string, any>): Promise<boolean> => {
     feedback("");
     try {
       await onCommit(type, payload);
       feedback("تم حفظ العملية محليًا وإضافتها إلى قائمة المزامنة.");
+      return true;
     } catch (error) {
       feedback(error instanceof Error ? error.message : "تعذر حفظ العملية.", "error");
+      return false;
     }
   };
   const allBalance = sum(snapshot.balances);
@@ -144,7 +146,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
         min: Number(form.min),
         stock: form.stock || {}
       };
-      await run("item.save", { item });
+      if (!(await run("item.save", { item }))) return;
       setForm(blank());
       setEditing(null);
     };
@@ -194,7 +196,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     const save = async (event: FormEvent) => {
       event.preventDefault();
       if (!name.trim()) return feedback("اكتب اسم الحساب.");
-      await run("party.save", { party: { id: editing, n: name.trim(), phone, c: Number(kind), bal: Number(opening) || 0 } });
+      if (!(await run("party.save", { party: { id: editing, n: name.trim(), phone, c: Number(kind), bal: Number(opening) || 0 } }))) return;
       setEditing(null); setName(""); setPhone(""); setOpening("0");
     };
     return <>
@@ -291,7 +293,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
         pay: Number(pay), reason: reason.trim(), date: today(),
         hour: new Date().getHours(), createdAt: new Date().toISOString()
       };
-      await run("invoice.create", { invoice });
+      if (!(await run("invoice.create", { invoice }))) return;
       setCart([]); setDiscount("0"); setReason(""); setSourceId("");
     };
     return <>
@@ -362,7 +364,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     const save = async (event: FormEvent) => {
       event.preventDefault();
       if (!partyId || amount <= 0) return feedback("اختر الحساب وأدخل مبلغًا صحيحًا.");
-      await run("voucher.create", { voucher: { id: makeId(), type, partyId, parts: parts.map(Number), note, date: today() } });
+      if (!(await run("voucher.create", { voucher: { id: makeId(), type, partyId, parts: parts.map(Number), note, date: today() } }))) return;
       setParts(["0", "0", "0"]); setNote("");
     };
     return <>
@@ -405,9 +407,9 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
         return feedback("أدخل كميات صحيحة.", "error");
       }
       if (mode === "count") {
-        await run("stock.count.save", { branchId, lines: lines.map((line) => ({ itemId: line.itemId, counted: line.quantity })) });
+        if (!(await run("stock.count.save", { branchId, lines: lines.map((line) => ({ itemId: line.itemId, counted: line.quantity })) }))) return;
       } else {
-        await run("stock.adjust", { mode, branchId, lines, note });
+        if (!(await run("stock.adjust", { mode, branchId, lines, note }))) return;
         setQuantities({}); setNote("");
       }
     };
@@ -481,7 +483,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     const currentLedger = snapshot.ledger.filter((entry) => entry.a === account);
     const save = async (event: FormEvent) => {
       event.preventDefault();
-      await run("account.adjust", { account, amount: Number(amount), direction: Number(direction), note });
+      if (!(await run("account.adjust", { account, amount: Number(amount), direction: Number(direction), note }))) return;
       setAmount(""); setNote("");
     };
     return <>
@@ -520,7 +522,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     const save = async (event: FormEvent) => {
       event.preventDefault();
       if (!category.trim() || Number(amount) <= 0) return feedback("أدخل بندًا ومبلغًا صحيحًا.", "error");
-      await run("expense.create", { kind, category, account: Number(account), amount: Number(amount), note });
+      if (!(await run("expense.create", { kind, category, account: Number(account), amount: Number(amount), note }))) return;
       setAmount(""); setNote("");
     };
     return <>
@@ -566,7 +568,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     const save = async (event: FormEvent) => {
       event.preventDefault();
       if (!partyId || !number.trim()) return feedback("أكمل رقم الشيك والحساب.");
-      await run("check.create", { check: { id: makeId(), no: number, partyId, amount: Number(amount), due, direction, status: "منتظر" } });
+      if (!(await run("check.create", { check: { id: makeId(), no: number, partyId, amount: Number(amount), due, direction, status: "منتظر" } }))) return;
       setNumber(""); setAmount("");
     };
     const pending = snapshot.checks.filter((c) => c.status === "منتظر");
@@ -605,7 +607,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     const sorted = snapshot.matches;
     const save = async (event: FormEvent) => {
       event.preventDefault();
-      await run("bank.match", { date, statement: Number(statement) });
+      if (!(await run("bank.match", { date, statement: Number(statement) }))) return;
       setStatement("");
     };
     return <>
@@ -632,7 +634,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     const [note, setNote] = useState("");
     const save = async (event: FormEvent) => {
       event.preventDefault();
-      await run("money.transfer", { from: Number(from), to: Number(to), amount: Number(amount), note });
+      if (!(await run("money.transfer", { from: Number(from), to: Number(to), amount: Number(amount), note }))) return;
       setAmount(""); setNote("");
     };
     return <>
@@ -659,7 +661,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     const save = async (event: FormEvent) => {
       event.preventDefault();
       if (!form.n.trim()) return feedback("اسم الفرع مطلوب.");
-      await run("branch.save", { branch: { ...form, id: editing || makeId(), key: editing ? (form as Branch).key : makeId() } });
+      if (!(await run("branch.save", { branch: { ...form, id: editing || makeId(), key: editing ? (form as Branch).key : makeId() } }))) return;
       setForm(blank()); setEditing(null);
     };
     return <>
@@ -700,10 +702,10 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
       event.preventDefault();
       if (isUser) {
         if (!n.trim() || !/^[A-Za-z0-9@._-]{3,}$/.test(user)) return feedback("أدخل الاسم واسم مستخدم صحيحًا.", "error");
-        await run("user.save", { user: { id: editing || makeId(), n, user, branchId, phone, email, role } });
+        if (!(await run("user.save", { user: { id: editing || makeId(), n, user, branchId, phone, email, role } }))) return;
       } else {
         if (!n.trim() || Number(rate) < 0 || Number(rate) > 100) return feedback("أدخل اسم البائع ونسبة عمولة من 0 إلى 100.");
-        await run("seller.save", { seller: { id: editing || makeId(), n, code, branchId, user, rate: Number(rate) } });
+        if (!(await run("seller.save", { seller: { id: editing || makeId(), n, code, branchId, user, rate: Number(rate) } }))) return;
       }
       setEditing(null); setN(""); setUser(""); setCode(""); setPhone(""); setEmail(""); setRate("0");
     };
