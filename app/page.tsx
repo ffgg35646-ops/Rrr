@@ -144,7 +144,14 @@ export default function HomePage() {
     if (navigator.onLine) void syncNow(auth);
     const handleOnline = () => void syncNow(auth);
     window.addEventListener("online", handleOnline);
-    return () => window.removeEventListener("online", handleOnline);
+    // Keep online screens reasonably fresh when another location records an update.
+    const interval = window.setInterval(() => {
+      if (navigator.onLine) void syncNow(auth);
+    }, 15000);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.clearInterval(interval);
+    };
   }, [auth]);
 
   async function handleLogin(event: React.FormEvent<HTMLFormElement>) {
