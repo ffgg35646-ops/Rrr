@@ -1477,7 +1477,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
         }
         case "supp_payments": {
           const supplierIds = new Set(activeParties.filter((party) => party.c === 0).map((party) => party.id));
-          const vouchers = snapshot.vouchers.filter((voucher) => !voucher.off && dateInRange(voucher.date) && supplierIds.has(voucher.partyId));
+          const vouchers = snapshot.vouchers.filter((voucher) => !voucher.off && inDateRange(voucher.date) && supplierIds.has(voucher.partyId));
           headers = ["التاريخ", "نوع السند", "المورد", "المبلغ", "البيان"];
           rows = vouchers.map((voucher) => row(voucher.id, partyName(voucher.partyId), [
             dateText(voucher.date), voucher.type, partyName(voucher.partyId), formatMoney(sum(voucher.parts)), voucher.note || "—"
