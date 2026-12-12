@@ -535,6 +535,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
     }
     case "stock.count.commit": {
       const branchId = String(payload.branchId);
+      if (!state.branches.some((branch) => branch.id === branchId && !branch.off)) throw new Error("الفرع غير موجود أو موقوف.");
       const session = state.counts.find((count) => count.branchId === branchId);
       if (!session) throw new Error("لا توجد جلسة جرد مفتوحة لهذا الفرع.");
       const entries = Object.entries(session.counted);
@@ -629,7 +630,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const record = payload.check as CheckRecord;
       if (!record || !String(record.no || "").trim() || !String(record.due || "")) throw new Error("أكمل بيانات الشيك.");
       requirePositive(Number(record.amount), "مبلغ الشيك");
-      const party = findParty(state, record.partyId, record.direction === "in" ? 1 : 0);
+      findParty(state, record.partyId, record.direction === "in" ? 1 : 0);
+      if (record.direction !== "in" && record.direction !== "out") throw new Error("اتجاه الشيك غير صحيح.");
       if (state.checks.some((check) => check.no === String(record.no).trim())) throw new Error("رقم الشيك مسجل من قبل.");
       state.checks.unshift({ ...record, no: String(record.no).trim(), id: String(record.id || operation.id), amount: Number(record.amount), status: "منتظر" });
       break;
