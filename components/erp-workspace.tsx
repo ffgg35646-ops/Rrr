@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type ButtonHTMLAttributes } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type ButtonHTMLAttributes } from "react";
 import {
   formatMoney, getAvailableReturnQuantity, getItemStock,
-  type ShopSnapshot, type ShopItem, type Branch
+  type ShopSnapshot, type ShopItem, type Branch, type Party, type Seller
 } from "@/lib/shop-data";
 
 type Props = {
@@ -17,6 +17,24 @@ const makeId = () => typeof crypto !== "undefined" && "randomUUID" in crypto
   ? crypto.randomUUID()
   : "id-" + Date.now() + "-" + Math.random().toString(16).slice(2);
 const today = () => new Date().toLocaleDateString("en-CA");
+
+function feedback(text: string, tone: "success" | "error" = "success") {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("ree:feedback", { detail: { text, tone } }));
+  }
+}
+function ErpFeedback() {
+  const [value, setValue] = useState<{ text: string; tone: "success" | "error" } | null>(null);
+  useEffect(() => {
+    const onMessage = (event: Event) => {
+      const detail = (event as CustomEvent).detail;
+      setValue(detail || null);
+    };
+    window.addEventListener("ree:feedback", onMessage);
+    return () => window.removeEventListener("ree:feedback", onMessage);
+  }, []);
+  return value ? <div className={"erp-message " + (value.tone === "error" ? "error" : "")} role="status">{value.text}<button type="button" onClick={() => setValue(null)} aria-label="إغلاق" className="erp-message-close">×</button></div> : null;
+}
 const sum = (values: number[]) => values.reduce((a, b) => a + (Number(b) || 0), 0);
 
 function Panel({ title, hint, children }: { title?: string; hint?: string; children: ReactNode }) {
@@ -52,30 +70,27 @@ function dateText(value: string) {
 }
 
 export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
-  const [message, setMessage] = useState("");
-  const [search, setSearch] = useState("");
   const activeBranches = snapshot.branches.filter((branch) => !branch.off);
   const activeItems = snapshot.items.filter((item) => !item.off);
   const activeParties = snapshot.parties.filter((party) => !party.off);
   const activeSellers = snapshot.sellers.filter((seller) => !seller.off);
   const run = async (type: string, payload: Record<string, any>) => {
-    setMessage("");
+    feedback("");
     try {
       await onCommit(type, payload);
-      setMessage("تم حفظ العملية محليًا وإضافتها إلى قائمة المزامنة.");
+      feedback("تم حفظ العملية محليًا وإضافتها إلى قائمة المزامنة.");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "تعذر حفظ العملية.");
+      feedback(error instanceof Error ? error.message : "تعذر حفظ العملية.", "error");
     }
   };
   const allBalance = sum(snapshot.balances);
   const customerDue = sum(snapshot.parties.filter((p) => p.c === 1 && !p.off).map((p) => Math.max(p.bal, 0)));
   const supplierDue = sum(snapshot.parties.filter((p) => p.c === 0 && !p.off).map((p) => Math.max(p.bal, 0)));
 
-  function messageBox() {
-    return message ? <div className="erp-message" role="status">{message}</div> : null;
-  }
+  function messageBox() { return <ErpFeedback />; }
 
   function ItemsScreen() {
+    const [search, setSearch] = useState("");
     const blank = (): Omit<ShopItem, "id"> => ({
       code: "", n: "", bar: "", cat: "", unit: "قطعة", cost: 0, price: 0, min: 0,
       stock: Object.fromEntries(snapshot.branches.map((branch) => [branch.id, 0]))
@@ -87,11 +102,11 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     const save = async (event: FormEvent) => {
       event.preventDefault();
       if (!form.n.trim() || !form.code.trim() || !/^\d+$/.test(form.bar)) {
-        setMessage("أدخل اسم الصنف والكود وباركود مكوّنًا من أرقام.");
+        feedback("أدخل اسم الصنف والكود وباركود مكوّنًا من أرقام.");
         return;
       }
       if (Number(form.cost) < 0 || Number(form.price) < 0 || Number(form.min) < 0) {
-        setMessage("الأسعار وحد الطلب لا يمكن أن تكون سالبة.");
+        feedback("الأسعار وحد الطلب لا يمكن أن تكون سالبة.");
         return;
       }
       const item: ShopItem = {
@@ -141,6 +156,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
   }
 
   function PartiesScreen() {
+    const [search, setSearch] = useState("");
     const [editing, setEditing] = useState<string | null>(null);
     const [name, setName] = useState("");
     const [phone, setPhone] = useState("");
@@ -149,7 +165,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     const visible = activeParties.filter((party) => (party.n + party.phone).toLowerCase().includes(search.toLowerCase()));
     const save = async (event: FormEvent) => {
       event.preventDefault();
-      if (!name.trim()) return setMessage("اكتب اسم الحساب.");
+      if (!name.trim()) return feedback("اكتب اسم الحساب.");
       await run("party.save", { party: { id: editing, n: name.trim(), phone, c: Number(kind), bal: Number(opening) || 0 } });
       setEditing(null); setName(""); setPhone(""); setOpening("0");
     };
@@ -203,25 +219,25 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     const total = Math.max(0, sum(cart.map((line) => line.q * line.p)) - (Number(discount) || 0));
     const sourceDoc = snapshot.docs.find((doc) => doc.id === sourceId);
     const add = () => {
-      if (!itemId) return setMessage("اختر الصنف أولًا.");
+      if (!itemId) return feedback("اختر الصنف أولًا.");
       const q = Number(quantity);
-      if (!Number.isFinite(q) || q <= 0) return setMessage("أدخل كمية صحيحة.");
+      if (!Number.isFinite(q) || q <= 0) return feedback("أدخل كمية صحيحة.");
       if (!isReturn && name === "المبيعات" && q + sum(cart.filter((x) => x.itemId === itemId).map((x) => x.q)) > available) {
-        return setMessage("الكمية المطلوبة أكبر من المتاح بالمخزون.");
+        return feedback("الكمية المطلوبة أكبر من المتاح بالمخزون.");
       }
       if (isReturn) {
-        if (!sourceDoc) return setMessage("اختر الفاتورة الأصلية للمرتجع.");
+        if (!sourceDoc) return feedback("اختر الفاتورة الأصلية للمرتجع.");
         const remaining = getAvailableReturnQuantity(snapshot, sourceId, itemId);
-        if (q + sum(cart.filter((x) => x.itemId === itemId).map((x) => x.q)) > remaining) return setMessage("الكمية أكبر من المتبقي في الفاتورة الأصلية.");
+        if (q + sum(cart.filter((x) => x.itemId === itemId).map((x) => x.q)) > remaining) return feedback("الكمية أكبر من المتبقي في الفاتورة الأصلية.");
       }
       const unitPrice = price.trim() ? Number(price) : (sale ? currentItem?.price : currentItem?.cost) || 0;
-      if (unitPrice < 0) return setMessage("السعر غير صحيح.");
+      if (unitPrice < 0) return feedback("السعر غير صحيح.");
       setCart((old) => {
         const existing = old.find((line) => line.itemId === itemId);
         if (existing) return old.map((line) => line.itemId === itemId ? { ...line, q: line.q + q, p: unitPrice } : line);
         return [...old, { itemId, q, p: unitPrice, cost: currentItem?.cost || 0 }];
       });
-      setQuantity("1"); setPrice(""); setMessage("");
+      setQuantity("1"); setPrice(""); feedback("");
     };
     const chooseSource = (id: string) => {
       setSourceId(id);
@@ -235,11 +251,11 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     };
     const save = async (event: FormEvent) => {
       event.preventDefault();
-      if (!partyId) return setMessage("اختر العميل أو المورد.");
-      if (!cart.length) return setMessage("أضف صنفًا واحدًا على الأقل.");
-      if (isReturn && !reason.trim()) return setMessage("اكتب سبب الإرجاع.");
+      if (!partyId) return feedback("اختر العميل أو المورد.");
+      if (!cart.length) return feedback("أضف صنفًا واحدًا على الأقل.");
+      if (isReturn && !reason.trim()) return feedback("اكتب سبب الإرجاع.");
       const amount = total;
-      if (amount <= 0) return setMessage("صافي الفاتورة يجب أن يكون أكبر من صفر.");
+      if (amount <= 0) return feedback("صافي الفاتورة يجب أن يكون أكبر من صفر.");
       const invoice = {
         id: makeId(), name, partyId, branchId, cart, disc: Number(discount) || 0,
         total: amount, refId: isReturn ? sourceId || null : null,
@@ -317,7 +333,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     const amount = sum(parts.map(Number));
     const save = async (event: FormEvent) => {
       event.preventDefault();
-      if (!partyId || amount <= 0) return setMessage("اختر الحساب وأدخل مبلغًا صحيحًا.");
+      if (!partyId || amount <= 0) return feedback("اختر الحساب وأدخل مبلغًا صحيحًا.");
       await run("voucher.create", { voucher: { id: makeId(), type, partyId, parts: parts.map(Number), note, date: today() } });
       setParts(["0", "0", "0"]); setNote("");
     };
@@ -363,7 +379,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     const save = async () => {
       const lines = activeItems.filter((item) => quantities[item.id] !== undefined && quantities[item.id] !== "")
         .map((item) => ({ itemId: item.id, quantity: Number(quantities[item.id]) }));
-      if (!lines.length || lines.some((line) => !Number.isFinite(line.quantity) || line.quantity < 0)) return setMessage("أدخل كميات صحيحة.");
+      if (!lines.length || lines.some((line) => !Number.isFinite(line.quantity) || line.quantity < 0)) return feedback("أدخل كميات صحيحة.");
       if (mode === "count") {
         await run("stock.count.commit", { branchId, lines: lines.map((line) => ({ itemId: line.itemId, counted: line.quantity, start: countStart[line.itemId] || 0 })) });
         setStarted(false); setQuantities({});
@@ -492,7 +508,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     const parties = activeParties.filter((p) => p.c === (direction === "in" ? 1 : 0));
     const save = async (event: FormEvent) => {
       event.preventDefault();
-      if (!partyId || !number.trim()) return setMessage("أكمل رقم الشيك والحساب.");
+      if (!partyId || !number.trim()) return feedback("أكمل رقم الشيك والحساب.");
       await run("check.create", { check: { id: makeId(), no: number, partyId, amount: Number(amount), due, direction, status: "منتظر" } });
       setNumber(""); setAmount("");
     };
@@ -585,7 +601,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     const set = (key: string, value: string) => setForm((old) => ({ ...old, [key]: value }));
     const save = async (event: FormEvent) => {
       event.preventDefault();
-      if (!form.n.trim()) return setMessage("اسم الفرع مطلوب.");
+      if (!form.n.trim()) return feedback("اسم الفرع مطلوب.");
       await run("branch.save", { branch: { ...form, id: editing || makeId(), key: editing ? (form as Branch).key : makeId() } });
       setForm(blank()); setEditing(null);
     };
@@ -626,10 +642,10 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     const save = async (event: FormEvent) => {
       event.preventDefault();
       if (isUser) {
-        if (!n.trim() || !/^[A-Za-z0-9@._-]{3,}$/.test(user)) return setMessage("أدخل الاسم واسم مستخدم صحيحًا.");
+        if (!n.trim() || !/^[A-Za-z0-9@._-]{3,}$/.test(user)) return feedback("أدخل الاسم واسم مستخدم صحيحًا.", "error");
         await run("user.save", { user: { id: editing || makeId(), n, user, branchId, phone, email, role } });
       } else {
-        if (!n.trim() || Number(rate) < 0 || Number(rate) > 100) return setMessage("أدخل اسم البائع ونسبة عمولة من 0 إلى 100.");
+        if (!n.trim() || Number(rate) < 0 || Number(rate) > 100) return feedback("أدخل اسم البائع ونسبة عمولة من 0 إلى 100.");
         await run("seller.save", { seller: { id: editing || makeId(), n, code, branchId, user, rate: Number(rate) } });
       }
       setEditing(null); setN(""); setUser(""); setCode(""); setPhone(""); setEmail(""); setRate("0");
