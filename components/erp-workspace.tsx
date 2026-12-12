@@ -674,7 +674,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
           <Field label="السجل التجاري"><TextInput value={form.register || ""} onChange={(e) => set("register", e.target.value)} /></Field>
           <Field label="الرقم الضريبي"><TextInput value={form.tax || ""} onChange={(e) => set("tax", e.target.value)} /></Field>
           <Field label="البريد"><TextInput type="email" value={form.email || ""} onChange={(e) => set("email", e.target.value)} /></Field>
-          <div className="erp-form-actions"><Action type="submit">{editing ? "حفظ التعديلات" : "إضافة فرع"}</Action><Action kind="secondary" onClick={() => { setForm(blank()); setEditing(null); }}>جديد</Action></div>
+          <div className="erp-form-actions"><Action type="submit">{editing ? "حفظ التعديلات" : "إضافة فرع"}</Action><Action kind="secondary" type="button" onClick={() => { setForm(blank()); setEditing(null); }}>جديد</Action></div>
         </form>
       </Panel>
       <Panel title="الفروع"><DataTable headers={["الفرع", "الهاتف", "العنوان", "الحالة", "الإجراءات"]}>
