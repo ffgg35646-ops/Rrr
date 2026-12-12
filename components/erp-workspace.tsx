@@ -69,6 +69,28 @@ function dateText(value: string) {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString("ar-EG");
 }
 
+const CODE39: Record<string, string> = {
+  "0": "000110100", "1": "100100001", "2": "001100001", "3": "101100000",
+  "4": "000110001", "5": "100110000", "6": "001110000", "7": "000100101",
+  "8": "100100100", "9": "001100100", "*": "010010100"
+};
+function BarcodePattern({ value }: { value: string }) {
+  const sequence = "*" + value.replace(/[^0-9]/g, "") + "*";
+  return <div className="erp-barcode-lines" role="img" aria-label={"باركود " + value}>
+    {[...sequence].map((char, index) => (
+      <span className="erp-barcode-character" key={index}>
+        {[...(CODE39[char] || CODE39["0"])].map((wide, barIndex) => (
+          <i
+            key={barIndex}
+            style={{ width: wide === "1" ? "3px" : "1px", background: barIndex % 2 === 0 ? "#101010" : "transparent" }}
+          />
+        ))}
+        <i className="erp-barcode-gap" />
+      </span>
+    ))}
+  </div>;
+}
+
 export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
   const activeBranches = snapshot.branches.filter((branch) => !branch.off);
   const activeItems = snapshot.items.filter((item) => !item.off);
@@ -1194,7 +1216,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
         <Field label="عدد الملصقات"><TextInput type="number" min="1" max="100" value={copies} onChange={(e) => setCopies(e.target.value)} /></Field>
         <div className="erp-form-actions no-print"><Action onClick={() => window.print()}>طباعة الملصقات</Action></div>
       </div>
-      <div className="erp-labels">{item && Array.from({ length: Math.min(100, Math.max(1, Number(copies) || 1)) }, (_, i) => <div className="erp-barcode-label" key={i}><b>{item.n}</b><strong>{formatMoney(item.price)}</strong><div className="erp-barcode-lines" /><small>{item.bar}</small></div>)}</div>
+      <div className="erp-labels">{item && Array.from({ length: Math.min(100, Math.max(1, Number(copies) || 1)) }, (_, i) => <div className="erp-barcode-label" key={i}><b>{item.n}</b><strong>{formatMoney(item.price)}</strong><BarcodePattern value={item.bar} /><small>{item.bar}</small></div>)}</div>
     </Panel>;
   }
 
