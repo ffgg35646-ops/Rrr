@@ -30,6 +30,7 @@ function isOverwriteOperation(operation: ShopOperation, snapshot: ShopSnapshot) 
   const payload = operation.payload || {};
   if (operation.type === "rename" || operation.type === "balances.set") return true;
   if (operation.type === "stock.adjust") return payload.mode === "set" || payload.mode === "opening";
+  if (operation.type === "stock.count.save") return true;
   if (operation.type === "item.save") return snapshot.items.some((item) => item.id === String(payload.item?.id || ""));
   if (operation.type === "party.save") return snapshot.parties.some((party) => party.id === String(payload.party?.id || ""));
   if (operation.type === "branch.save") return snapshot.branches.some((branch) => branch.id === String(payload.branch?.id || ""));
