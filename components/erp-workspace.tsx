@@ -1145,9 +1145,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
       headers = ["الحساب", "عدد الحركات", "صافي التغير", "الرصيد الحالي"];
       rows = Array.from(grouped.entries()).map(([id, value]) => <tr key={id}><td>{partyName(id)}</td><td>{value.count}</td><td>{formatMoney(value.change)}</td><td>{formatMoney(snapshot.parties.find((party) => party.id === id)?.bal ?? value.after)}</td></tr>);
     } else if (mode === "مجمّع" && reportType === "أعمار الديون") {
-      const rowsByAge = new Map<string, number>();
-      rows.forEach(() => undefined);
-      // Rebuild grouped totals from the aging report rows already prepared.
+      // Group the same aging buckets by total amount.
       const debtAges = ["حتى 30 يوم", "31 إلى 60 يوم", "61 إلى 90 يوم", "أكثر من 90 يوم", "غير مؤرخ"];
       headers = ["عمر الدين", "إجمالي المديونية"];
       rows = debtAges.map((age) => {
