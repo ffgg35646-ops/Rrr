@@ -1,10 +1,9 @@
 "use client";
 
-import { useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type ButtonHTMLAttributes } from "react";
 import {
   formatMoney, getAvailableReturnQuantity, getItemStock,
-  type ShopSnapshot, type ShopItem, type Party, type InvoiceLine,
-  type Branch, type Seller
+  type ShopSnapshot, type ShopItem, type Branch
 } from "@/lib/shop-data";
 
 type Props = {
@@ -29,10 +28,10 @@ function Panel({ title, hint, children }: { title?: string; hint?: string; child
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label className="erp-field"><span>{label}</span>{children}</label>;
 }
-function TextInput(props: React.InputHTMLAttributes<HTMLInputElement>) {
+function TextInput(props: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} />;
 }
-function SelectInput(props: React.SelectHTMLAttributes<HTMLSelectElement>) {
+function SelectInput(props: SelectHTMLAttributes<HTMLSelectElement>) {
   return <select {...props} />;
 }
 function DataTable({ headers, children }: { headers: string[]; children: ReactNode }) {
@@ -41,7 +40,7 @@ function DataTable({ headers, children }: { headers: string[]; children: ReactNo
 function Empty({ children = "لا توجد بيانات مسجلة." }: { children?: ReactNode }) {
   return <tr><td className="erp-empty" colSpan={12}>{children}</td></tr>;
 }
-function Action({ children, kind = "primary", ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & { kind?: "primary" | "secondary" | "danger" }) {
+function Action({ children, kind = "primary", ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { kind?: "primary" | "secondary" | "danger" }) {
   return <button {...props} className={"erp-action " + kind + (props.className ? " " + props.className : "")}>{children}</button>;
 }
 function SummaryCards({ items }: { items: Array<[string, string | number]> }) {
@@ -295,7 +294,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
           <div className="erp-form-actions"><Action type="submit">حفظ الفاتورة</Action><span className="erp-muted">سيتم تحديث المخزون والأرصدة عند اعتماد العملية.</span></div>
         </form>
       </Panel>
-      <Panel title="سجل " + name} hint="أحدث الفواتير">
+      <Panel title={"سجل " + name} hint="أحدث الفواتير">
         <DataTable headers={["التاريخ", "الطرف", "عدد الأصناف", "طريقة الدفع", "الإجمالي"]}>
           {snapshot.docs.filter((doc) => doc.name === name).slice(0, 30).map((doc) => <tr key={doc.id}>
             <td>{dateText(doc.date)}</td><td>{snapshot.parties.find((x) => x.id === doc.partyId)?.n || "—"}</td>
@@ -450,7 +449,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
           <div className="erp-form-actions"><Action type="submit">تنفيذ الحركة</Action></div>
         </form>
       </Panel>
-      <Panel title="كشف حركة " + name}><DataTable headers={["التاريخ", "البيان", "وارد", "صادر", "الرصيد بعد الحركة"]}>
+      <Panel title={"كشف حركة " + name}><DataTable headers={["التاريخ", "البيان", "وارد", "صادر", "الرصيد بعد الحركة"]}>
         {currentLedger.map((entry, index) => <tr key={entry.id}><td>{dateText(entry.date)}</td><td>{entry.text}</td><td>{entry.amount > 0 ? formatMoney(entry.amount) : "—"}</td><td>{entry.amount < 0 ? formatMoney(-entry.amount) : "—"}</td><td>{formatMoney(snapshot.balances[account] - sum(currentLedger.slice(0, index).map((x) => x.amount)))}</td></tr>)}
         {!currentLedger.length && <Empty />}
       </DataTable></Panel>
@@ -564,7 +563,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
       setAmount(""); setNote("");
     };
     return <>
-      <SummaryCards items={ACCOUNTS.map((name, i) => [name, formatMoney(snapshot.balances[i])])} />
+      <SummaryCards items={ACCOUNTS.map((name, i): [string, string] => [name, formatMoney(snapshot.balances[i])])} />
       <Panel title="تحويل بين الحسابات">
         <form className="erp-form-grid" onSubmit={save}>
           <Field label="من حساب"><SelectInput value={from} onChange={(e) => setFrom(e.target.value)}>{ACCOUNTS.map((n, i) => <option key={n} value={i}>{n}</option>)}</SelectInput></Field>
