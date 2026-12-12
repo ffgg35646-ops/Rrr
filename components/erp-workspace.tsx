@@ -1,0 +1,916 @@
+"use client";
+
+import { useMemo, useState, type FormEvent, type ReactNode } from "react";
+import {
+  formatMoney, getAvailableReturnQuantity, getItemStock,
+  type ShopSnapshot, type ShopItem, type Party, type InvoiceLine,
+  type Branch, type Seller
+} from "@/lib/shop-data";
+
+type Props = {
+  page: string;
+  snapshot: ShopSnapshot;
+  onCommit: (type: string, payload: Record<string, any>) => Promise<void>;
+};
+
+const ACCOUNTS = ["الخزينة", "البنك", "المحفظة"];
+const makeId = () => typeof crypto !== "undefined" && "randomUUID" in crypto
+  ? crypto.randomUUID()
+  : "id-" + Date.now() + "-" + Math.random().toString(16).slice(2);
+const today = () => new Date().toLocaleDateString("en-CA");
+const sum = (values: number[]) => values.reduce((a, b) => a + (Number(b) || 0), 0);
+
+function Panel({ title, hint, children }: { title?: string; hint?: string; children: ReactNode }) {
+  return <section className="erp-panel">
+    {(title || hint) && <header className="erp-panel-heading">{title && <h2>{title}</h2>}{hint && <small>{hint}</small>}</header>}
+    {children}
+  </section>;
+}
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return <label className="erp-field"><span>{label}</span>{children}</label>;
+}
+function TextInput(props: React.InputHTMLAttributes<HTMLInputElement>) {
+  return <input {...props} />;
+}
+function SelectInput(props: React.SelectHTMLAttributes<HTMLSelectElement>) {
+  return <select {...props} />;
+}
+function DataTable({ headers, children }: { headers: string[]; children: ReactNode }) {
+  return <div className="erp-table-wrap"><table className="erp-table"><thead><tr>{headers.map((h) => <th key={h}>{h}</th>)}</tr></thead><tbody>{children}</tbody></table></div>;
+}
+function Empty({ children = "لا توجد بيانات مسجلة." }: { children?: ReactNode }) {
+  return <tr><td className="erp-empty" colSpan={12}>{children}</td></tr>;
+}
+function Action({ children, kind = "primary", ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & { kind?: "primary" | "secondary" | "danger" }) {
+  return <button {...props} className={"erp-action " + kind + (props.className ? " " + props.className : "")}>{children}</button>;
+}
+function SummaryCards({ items }: { items: Array<[string, string | number]> }) {
+  return <div className="erp-summary-grid">{items.map(([label, value]) => <article className="erp-summary" key={label}><small>{label}</small><b>{value}</b></article>)}</div>;
+}
+function dateText(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString("ar-EG");
+}
+
+export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
+  const [message, setMessage] = useState("");
+  const [search, setSearch] = useState("");
+  const activeBranches = snapshot.branches.filter((branch) => !branch.off);
+  const activeItems = snapshot.items.filter((item) => !item.off);
+  const activeParties = snapshot.parties.filter((party) => !party.off);
+  const activeSellers = snapshot.sellers.filter((seller) => !seller.off);
+  const run = async (type: string, payload: Record<string, any>) => {
+    setMessage("");
+    try {
+      await onCommit(type, payload);
+      setMessage("تم حفظ العملية محليًا وإضافتها إلى قائمة المزامنة.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "تعذر حفظ العملية.");
+    }
+  };
+  const allBalance = sum(snapshot.balances);
+  const customerDue = sum(snapshot.parties.filter((p) => p.c === 1 && !p.off).map((p) => Math.max(p.bal, 0)));
+  const supplierDue = sum(snapshot.parties.filter((p) => p.c === 0 && !p.off).map((p) => Math.max(p.bal, 0)));
+
+  function messageBox() {
+    return message ? <div className="erp-message" role="status">{message}</div> : null;
+  }
+
+  function ItemsScreen() {
+    const blank = (): Omit<ShopItem, "id"> => ({
+      code: "", n: "", bar: "", cat: "", unit: "قطعة", cost: 0, price: 0, min: 0,
+      stock: Object.fromEntries(snapshot.branches.map((branch) => [branch.id, 0]))
+    });
+    const [form, setForm] = useState<ShopItem | Omit<ShopItem, "id">>(blank());
+    const [editing, setEditing] = useState<string | null>(null);
+    const visible = activeItems.filter((item) => (item.code + item.n + item.bar + item.cat).toLowerCase().includes(search.toLowerCase()));
+    const set = (key: string, value: any) => setForm((old) => ({ ...old, [key]: value }));
+    const save = async (event: FormEvent) => {
+      event.preventDefault();
+      if (!form.n.trim() || !form.code.trim() || !/^\d+$/.test(form.bar)) {
+        setMessage("أدخل اسم الصنف والكود وباركود مكوّنًا من أرقام.");
+        return;
+      }
+      if (Number(form.cost) < 0 || Number(form.price) < 0 || Number(form.min) < 0) {
+        setMessage("الأسعار وحد الطلب لا يمكن أن تكون سالبة.");
+        return;
+      }
+      const item: ShopItem = {
+        ...form,
+        id: editing || makeId(),
+        code: form.code.trim(),
+        n: form.n.trim(),
+        cost: Number(form.cost),
+        price: Number(form.price),
+        min: Number(form.min),
+        stock: form.stock || {}
+      };
+      await run("item.save", { item });
+      setForm(blank());
+      setEditing(null);
+    };
+    const edit = (item: ShopItem) => {
+      setEditing(item.id);
+      setForm({ ...item, stock: { ...item.stock } });
+    };
+    return <>
+      <Panel title="بيانات الصنف" hint="إضافة صنف جديد أو تعديل بيانات صنف موجود">
+        <form className="erp-form-grid" onSubmit={save}>
+          <Field label="كود الصنف"><TextInput value={form.code} onChange={(e) => set("code", e.target.value)} required /></Field>
+          <Field label="اسم الصنف"><TextInput value={form.n} onChange={(e) => set("n", e.target.value)} required /></Field>
+          <Field label="الباركود (أرقام)"><TextInput value={form.bar} onChange={(e) => set("bar", e.target.value)} inputMode="numeric" required /></Field>
+          <Field label="التصنيف"><TextInput value={form.cat} onChange={(e) => set("cat", e.target.value)} /></Field>
+          <Field label="الوحدة"><TextInput value={form.unit} onChange={(e) => set("unit", e.target.value)} /></Field>
+          <Field label="التكلفة"><TextInput type="number" min="0" step="0.01" value={form.cost} onChange={(e) => set("cost", Number(e.target.value))} /></Field>
+          <Field label="سعر البيع"><TextInput type="number" min="0" step="0.01" value={form.price} onChange={(e) => set("price", Number(e.target.value))} /></Field>
+          <Field label="حد الطلب"><TextInput type="number" min="0" value={form.min} onChange={(e) => set("min", Number(e.target.value))} /></Field>
+          <div className="erp-form-actions"><Action type="submit">{editing ? "حفظ التعديلات" : "حفظ الصنف"}</Action><Action kind="secondary" type="button" onClick={() => { setForm(blank()); setEditing(null); }}>تفريغ الحقول</Action></div>
+        </form>
+      </Panel>
+      <Panel title="قائمة الأصناف" hint={visible.length + " صنف"}>
+        <div className="erp-toolbar"><Field label="بحث بالاسم أو الكود أو الباركود"><TextInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="اكتب كلمة البحث..." /></Field></div>
+        <DataTable headers={["الكود", "الصنف", "التصنيف", "التكلفة", "السعر", "المخزون", "الإجراءات"]}>
+          {visible.map((item) => <tr key={item.id}>
+            <td>{item.code}</td><td>{item.n}</td><td>{item.cat || "—"}</td>
+            <td>{formatMoney(item.cost)}</td><td>{formatMoney(item.price)}</td><td>{getItemStock(item)}</td>
+            <td className="erp-actions"><Action kind="secondary" onClick={() => edit(item)}>تعديل</Action><Action kind="danger" onClick={() => run("item.toggle", { itemId: item.id, off: true })}>إيقاف</Action></td>
+          </tr>)}
+          {!visible.length && <Empty />}
+        </DataTable>
+      </Panel>
+    </>;
+  }
+
+  function PartiesScreen() {
+    const [editing, setEditing] = useState<string | null>(null);
+    const [name, setName] = useState("");
+    const [phone, setPhone] = useState("");
+    const [kind, setKind] = useState("1");
+    const [opening, setOpening] = useState("0");
+    const visible = activeParties.filter((party) => (party.n + party.phone).toLowerCase().includes(search.toLowerCase()));
+    const save = async (event: FormEvent) => {
+      event.preventDefault();
+      if (!name.trim()) return setMessage("اكتب اسم الحساب.");
+      await run("party.save", { party: { id: editing, n: name.trim(), phone, c: Number(kind), bal: Number(opening) || 0 } });
+      setEditing(null); setName(""); setPhone(""); setOpening("0");
+    };
+    return <>
+      <SummaryCards items={[["عدد العملاء", activeParties.filter((p) => p.c === 1).length], ["عدد الموردين", activeParties.filter((p) => p.c === 0).length], ["مستحقات العملاء", formatMoney(customerDue)], ["مستحقات الموردين", formatMoney(supplierDue)]]} />
+      <Panel title="إضافة / تعديل عميل أو مورد">
+        <form className="erp-form-grid" onSubmit={save}>
+          <Field label="الاسم"><TextInput value={name} onChange={(e) => setName(e.target.value)} required /></Field>
+          <Field label="الهاتف"><TextInput value={phone} onChange={(e) => setPhone(e.target.value)} /></Field>
+          <Field label="النوع"><SelectInput value={kind} onChange={(e) => setKind(e.target.value)} disabled={Boolean(editing)}><option value="1">عميل</option><option value="0">مورد</option></SelectInput></Field>
+          <Field label="رصيد افتتاحي"><TextInput type="number" value={opening} onChange={(e) => setOpening(e.target.value)} disabled={Boolean(editing)} /></Field>
+          <div className="erp-form-actions"><Action type="submit">{editing ? "حفظ التعديل" : "حفظ الحساب"}</Action><Action kind="secondary" type="button" onClick={() => { setEditing(null); setName(""); setPhone(""); setOpening("0"); }}>جديد</Action></div>
+        </form>
+      </Panel>
+      <Panel title="العملاء والموردون" hint={visible.length + " حساب"}>
+        <Field label="بحث"><TextInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="اسم أو هاتف" /></Field>
+        <DataTable headers={["الاسم", "النوع", "الهاتف", "الرصيد", "الحالة", "إجراءات"]}>
+          {visible.map((party) => <tr key={party.id}>
+            <td>{party.n}</td><td>{party.c ? "عميل" : "مورد"}</td><td>{party.phone || "—"}</td><td>{formatMoney(party.bal)}</td>
+            <td><span className="erp-tag">{party.off ? "موقوف" : "نشط"}</span></td>
+            <td className="erp-actions">
+              <Action kind="secondary" onClick={() => { setEditing(party.id); setName(party.n); setPhone(party.phone); setKind(String(party.c)); }}>تعديل</Action>
+              <Action kind="danger" onClick={() => run("party.toggle", { partyId: party.id, off: !party.off })}>{party.off ? "تفعيل" : "إيقاف"}</Action>
+            </td>
+          </tr>)}
+          {!visible.length && <Empty />}
+        </DataTable>
+      </Panel>
+    </>;
+  }
+
+  function InvoiceScreen({ name }: { name: string }) {
+    const sale = name === "المبيعات" || name === "مرتجع مبيعات";
+    const isReturn = name.startsWith("مرتجع");
+    const type = sale ? 1 : 0;
+    const [partyId, setPartyId] = useState("");
+    const [branchId, setBranchId] = useState(activeBranches[0]?.id || "");
+    const [itemId, setItemId] = useState(activeItems[0]?.id || "");
+    const [quantity, setQuantity] = useState("1");
+    const [price, setPrice] = useState("");
+    const [discount, setDiscount] = useState("0");
+    const [pay, setPay] = useState("0");
+    const [sellerId, setSellerId] = useState("");
+    const [sourceId, setSourceId] = useState("");
+    const [reason, setReason] = useState("");
+    const [cart, setCart] = useState<InvoiceLine[]>([]);
+    const parties = activeParties.filter((party) => party.c === type);
+    const sources = snapshot.docs.filter((doc) => doc.name === (name === "مرتجع مبيعات" ? "المبيعات" : "المشتريات") && (!partyId || doc.partyId === partyId));
+    const currentItem = activeItems.find((item) => item.id === itemId);
+    const available = currentItem ? getItemStock(currentItem, branchId) : 0;
+    const total = Math.max(0, sum(cart.map((line) => line.q * line.p)) - (Number(discount) || 0));
+    const sourceDoc = snapshot.docs.find((doc) => doc.id === sourceId);
+    const add = () => {
+      if (!itemId) return setMessage("اختر الصنف أولًا.");
+      const q = Number(quantity);
+      if (!Number.isFinite(q) || q <= 0) return setMessage("أدخل كمية صحيحة.");
+      if (!isReturn && name === "المبيعات" && q + sum(cart.filter((x) => x.itemId === itemId).map((x) => x.q)) > available) {
+        return setMessage("الكمية المطلوبة أكبر من المتاح بالمخزون.");
+      }
+      if (isReturn) {
+        if (!sourceDoc) return setMessage("اختر الفاتورة الأصلية للمرتجع.");
+        const remaining = getAvailableReturnQuantity(snapshot, sourceId, itemId);
+        if (q + sum(cart.filter((x) => x.itemId === itemId).map((x) => x.q)) > remaining) return setMessage("الكمية أكبر من المتبقي في الفاتورة الأصلية.");
+      }
+      const unitPrice = price.trim() ? Number(price) : (sale ? currentItem?.price : currentItem?.cost) || 0;
+      if (unitPrice < 0) return setMessage("السعر غير صحيح.");
+      setCart((old) => {
+        const existing = old.find((line) => line.itemId === itemId);
+        if (existing) return old.map((line) => line.itemId === itemId ? { ...line, q: line.q + q, p: unitPrice } : line);
+        return [...old, { itemId, q, p: unitPrice, cost: currentItem?.cost || 0 }];
+      });
+      setQuantity("1"); setPrice(""); setMessage("");
+    };
+    const chooseSource = (id: string) => {
+      setSourceId(id);
+      const doc = snapshot.docs.find((x) => x.id === id);
+      if (!doc) { setCart([]); return; }
+      setCart(doc.cart.map((line) => ({
+        ...line,
+        q: getAvailableReturnQuantity(snapshot, id, line.itemId),
+        p: line.p
+      })).filter((line) => line.q > 0));
+    };
+    const save = async (event: FormEvent) => {
+      event.preventDefault();
+      if (!partyId) return setMessage("اختر العميل أو المورد.");
+      if (!cart.length) return setMessage("أضف صنفًا واحدًا على الأقل.");
+      if (isReturn && !reason.trim()) return setMessage("اكتب سبب الإرجاع.");
+      const amount = total;
+      if (amount <= 0) return setMessage("صافي الفاتورة يجب أن يكون أكبر من صفر.");
+      const invoice = {
+        id: makeId(), name, partyId, branchId, cart, disc: Number(discount) || 0,
+        total: amount, refId: isReturn ? sourceId || null : null,
+        sellerId: sale ? sellerId || null : null,
+        pay: Number(pay), reason: reason.trim(), date: today(),
+        hour: new Date().getHours(), createdAt: new Date().toISOString()
+      };
+      await run("invoice.create", { invoice });
+      setCart([]); setDiscount("0"); setReason(""); setSourceId("");
+    };
+    return <>
+      <SummaryCards items={[
+        ["عدد الفواتير", snapshot.docs.filter((x) => x.name === name).length],
+        ["إجمالي الحركة", formatMoney(sum(snapshot.docs.filter((x) => x.name === name).map((x) => x.total)))],
+        ["الأصناف المتاحة", activeItems.length],
+        ["صافي الفاتورة الحالية", formatMoney(total)]
+      ]} />
+      <Panel title={name} hint="إدخال الفاتورة وحساب الأثر على المخزون والأرصدة">
+        <form onSubmit={save}>
+          <div className="erp-form-grid">
+            <Field label={sale ? "العميل" : "المورد"}>
+              <SelectInput value={partyId} onChange={(e) => { setPartyId(e.target.value); setCart([]); setSourceId(""); }} required>
+                <option value="">اختر الحساب</option>
+                {parties.map((party) => <option key={party.id} value={party.id}>{party.n}</option>)}
+              </SelectInput>
+            </Field>
+            <Field label="الفرع"><SelectInput value={branchId} onChange={(e) => setBranchId(e.target.value)}>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field>
+            {isReturn && <Field label="مصدر المرتجع"><SelectInput value={sourceId} onChange={(e) => chooseSource(e.target.value)}><option value="">مرتجع حر / اختر فاتورة</option>{sources.map((doc) => <option key={doc.id} value={doc.id}>فاتورة {dateText(doc.date)} · {formatMoney(doc.total)}</option>)}</SelectInput></Field>}
+            <Field label="الصنف"><SelectInput value={itemId} onChange={(e) => setItemId(e.target.value)}>{activeItems.map((item) => <option key={item.id} value={item.id}>{item.n} · متاح {getItemStock(item, branchId)}</option>)}</SelectInput></Field>
+            <Field label="الكمية"><TextInput type="number" min="0.01" step="0.01" value={quantity} onChange={(e) => setQuantity(e.target.value)} /></Field>
+            <Field label="السعر للوحدة (اتركه فارغًا للسعر الافتراضي)"><TextInput type="number" min="0" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} /></Field>
+            <div className="erp-field"><span> </span><Action type="button" onClick={add}>إضافة الصنف إلى الفاتورة ＋</Action></div>
+            <Field label="الخصم"><TextInput type="number" min="0" value={discount} onChange={(e) => setDiscount(e.target.value)} /></Field>
+            <Field label="طريقة الدفع"><SelectInput value={pay} onChange={(e) => setPay(e.target.value)}><option value="0">الخزينة</option><option value="1">البنك</option><option value="2">المحفظة</option><option value="-1">آجل على الحساب</option></SelectInput></Field>
+            {sale && <Field label="البائع"><SelectInput value={sellerId} onChange={(e) => setSellerId(e.target.value)}><option value="">بدون بائع</option>{activeSellers.map((seller) => <option key={seller.id} value={seller.id}>{seller.n}</option>)}</SelectInput></Field>}
+            {isReturn && <Field label="سبب الإرجاع"><TextInput value={reason} onChange={(e) => setReason(e.target.value)} required /></Field>}
+          </div>
+          <Panel title="أصناف الفاتورة">
+            <DataTable headers={["الصنف", "الكمية", "السعر", "الإجمالي", "حذف"]}>
+              {cart.map((line) => {
+                const item = snapshot.items.find((x) => x.id === line.itemId);
+                return <tr key={line.itemId}><td>{item?.n || "صنف محذوف"}</td>
+                  <td><TextInput className="erp-inline-number" type="number" min="0.01" step="0.01" value={line.q} onChange={(e) => setCart((old) => old.map((x) => x.itemId === line.itemId ? { ...x, q: Number(e.target.value) } : x))} /></td>
+                  <td><TextInput className="erp-inline-number" type="number" min="0" step="0.01" value={line.p} onChange={(e) => setCart((old) => old.map((x) => x.itemId === line.itemId ? { ...x, p: Number(e.target.value) } : x))} /></td>
+                  <td>{formatMoney(line.q * line.p)}</td>
+                  <td><Action kind="danger" type="button" onClick={() => setCart((old) => old.filter((x) => x.itemId !== line.itemId))}>حذف</Action></td></tr>;
+              })}
+              {!cart.length && <Empty>لم تتم إضافة أصناف إلى الفاتورة.</Empty>}
+            </DataTable>
+            <div className="erp-total-line"><span>الصافي بعد الخصم</span><b>{formatMoney(total)}</b></div>
+          </Panel>
+          <div className="erp-form-actions"><Action type="submit">حفظ الفاتورة</Action><span className="erp-muted">سيتم تحديث المخزون والأرصدة عند اعتماد العملية.</span></div>
+        </form>
+      </Panel>
+      <Panel title="سجل " + name} hint="أحدث الفواتير">
+        <DataTable headers={["التاريخ", "الطرف", "عدد الأصناف", "طريقة الدفع", "الإجمالي"]}>
+          {snapshot.docs.filter((doc) => doc.name === name).slice(0, 30).map((doc) => <tr key={doc.id}>
+            <td>{dateText(doc.date)}</td><td>{snapshot.parties.find((x) => x.id === doc.partyId)?.n || "—"}</td>
+            <td>{doc.cart.length}</td><td>{doc.pay === -1 ? "آجل" : ACCOUNTS[doc.pay] || "—"}</td><td>{formatMoney(doc.total)}</td>
+          </tr>)}
+          {!snapshot.docs.some((doc) => doc.name === name) && <Empty />}
+        </DataTable>
+      </Panel>
+      {messageBox()}
+    </>;
+  }
+
+  function VoucherScreen() {
+    const [type, setType] = useState("قبض من عميل");
+    const [partyId, setPartyId] = useState("");
+    const [parts, setParts] = useState(["0", "0", "0"]);
+    const [note, setNote] = useState("");
+    const kind = type === "صرف لمورد" ? 0 : 1;
+    const parties = activeParties.filter((p) => p.c === kind);
+    const amount = sum(parts.map(Number));
+    const save = async (event: FormEvent) => {
+      event.preventDefault();
+      if (!partyId || amount <= 0) return setMessage("اختر الحساب وأدخل مبلغًا صحيحًا.");
+      await run("voucher.create", { voucher: { id: makeId(), type, partyId, parts: parts.map(Number), note, date: today() } });
+      setParts(["0", "0", "0"]); setNote("");
+    };
+    return <>
+      <SummaryCards items={[
+        ["سندات القبض", snapshot.vouchers.filter((x) => x.type === "قبض من عميل" && !x.off).length],
+        ["سندات الصرف", snapshot.vouchers.filter((x) => x.type !== "قبض من عميل" && !x.off).length],
+        ["إجمالي السند الحالي", formatMoney(amount)]
+      ]} />
+      <Panel title="سند قبض / صرف">
+        <form className="erp-form-grid" onSubmit={save}>
+          <Field label="نوع السند"><SelectInput value={type} onChange={(e) => { setType(e.target.value); setPartyId(""); }}><option>قبض من عميل</option><option>صرف لمورد</option><option>رد لعميل</option></SelectInput></Field>
+          <Field label="العميل / المورد"><SelectInput value={partyId} onChange={(e) => setPartyId(e.target.value)} required><option value="">اختر الحساب</option>{parties.map((p) => <option key={p.id} value={p.id}>{p.n} · {formatMoney(p.bal)}</option>)}</SelectInput></Field>
+          {ACCOUNTS.map((account, index) => <Field label={account} key={account}><TextInput type="number" min="0" step="0.01" value={parts[index]} onChange={(e) => setParts((old) => old.map((x, i) => i === index ? e.target.value : x))} /></Field>)}
+          <Field label="ملاحظات"><TextInput value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+          <div className="erp-form-actions"><Action type="submit">حفظ السند · {formatMoney(amount)}</Action></div>
+        </form>
+      </Panel>
+      <Panel title="السندات المسجلة">
+        <DataTable headers={["التاريخ", "النوع", "الحساب", "الخزينة", "البنك", "المحفظة", "الإجمالي"]}>
+          {snapshot.vouchers.filter((v) => !v.off).map((v) => <tr key={v.id}><td>{dateText(v.date)}</td><td>{v.type}</td><td>{snapshot.parties.find((p) => p.id === v.partyId)?.n || "—"}</td>{v.parts.map((part, i) => <td key={i}>{formatMoney(part)}</td>)}<td>{formatMoney(sum(v.parts))}</td></tr>)}
+          {!snapshot.vouchers.some((v) => !v.off) && <Empty />}
+        </DataTable>
+      </Panel>
+      {messageBox()}
+    </>;
+  }
+
+  function StockScreen({ mode }: { mode: "opening" | "set" | "waste" | "count" }) {
+    const [branchId, setBranchId] = useState(activeBranches[0]?.id || "");
+    const [quantities, setQuantities] = useState<Record<string, string>>({});
+    const [started, setStarted] = useState(false);
+    const [countStart, setCountStart] = useState<Record<string, number>>({});
+    const [note, setNote] = useState("");
+    const title = mode === "opening" ? "مخزون أول المدة" : mode === "set" ? "تسوية سريعة" : mode === "waste" ? "التوالف والهالك" : "جلسة الجرد";
+    const canOpen = mode !== "opening" || !snapshot.openedBranches.includes(branchId);
+    const startCount = () => {
+      const start = Object.fromEntries(activeItems.map((item) => [item.id, getItemStock(item, branchId)]));
+      setCountStart(start);
+      setQuantities(Object.fromEntries(activeItems.map((item) => [item.id, String(start[item.id]) ])));
+      setStarted(true);
+    };
+    const save = async () => {
+      const lines = activeItems.filter((item) => quantities[item.id] !== undefined && quantities[item.id] !== "")
+        .map((item) => ({ itemId: item.id, quantity: Number(quantities[item.id]) }));
+      if (!lines.length || lines.some((line) => !Number.isFinite(line.quantity) || line.quantity < 0)) return setMessage("أدخل كميات صحيحة.");
+      if (mode === "count") {
+        await run("stock.count.commit", { branchId, lines: lines.map((line) => ({ itemId: line.itemId, counted: line.quantity, start: countStart[line.itemId] || 0 })) });
+        setStarted(false); setQuantities({});
+      } else {
+        await run("stock.adjust", { mode, branchId, lines, note });
+        setQuantities({}); setNote("");
+      }
+    };
+    return <>
+      <Panel title={title} hint="حدد الفرع ثم أدخل الكميات المطلوبة">
+        <div className="erp-form-grid">
+          <Field label="الفرع"><SelectInput value={branchId} onChange={(e) => { setBranchId(e.target.value); setStarted(false); setQuantities({}); }}>{activeBranches.map((b) => <option key={b.id} value={b.id}>{b.n}</option>)}</SelectInput></Field>
+          {mode === "waste" && <Field label="سبب الهالك"><TextInput value={note} onChange={(e) => setNote(e.target.value)} /></Field>}
+        </div>
+        {mode === "opening" && !canOpen && <div className="erp-message warning">تم تسجيل مخزون أول المدة لهذا الفرع بالفعل.</div>}
+        {mode === "count" && !started && <Action onClick={startCount}>＋ بدء جلسة جرد جديدة</Action>}
+        {(mode !== "count" || started) && canOpen && <>
+          <DataTable headers={["الصنف", "رصيد النظام", mode === "count" ? "الكمية المعدودة" : "الكمية الجديدة / التالفة", ...(mode === "count" ? ["الفرق"] : [])]}>
+            {activeItems.map((item) => {
+              const current = getItemStock(item, branchId);
+              const value = quantities[item.id] ?? (mode === "count" ? String(current) : "");
+              return <tr key={item.id}><td>{item.n}</td><td>{current}</td>
+                <td><TextInput className="erp-inline-number" type="number" min="0" step="0.01" value={value} onChange={(e) => setQuantities((old) => ({ ...old, [item.id]: e.target.value }))} /></td>
+                {mode === "count" && <td>{Number(value || 0) - (countStart[item.id] || 0)}</td>}
+              </tr>;
+            })}
+          </DataTable>
+          <div className="erp-form-actions"><Action onClick={save}>{mode === "count" ? "اعتماد الجرد" : "حفظ الحركة"}</Action>{mode === "count" && <Action kind="secondary" onClick={() => setStarted(false)}>إلغاء الجلسة</Action>}</div>
+        </>}
+      </Panel>
+      <Panel title="سجل حركة المخزون">
+        <DataTable headers={["التاريخ", "نوع الحركة", "البيان"]}>
+          {snapshot.moves.filter((move) => move.name === title || (mode === "count" && move.name === "الجرد")).slice(0, 30).map((move) => <tr key={move.id}><td>{dateText(move.date)}</td><td>{move.name}</td><td>{move.text}</td></tr>)}
+          {!snapshot.moves.some((move) => move.name === title || (mode === "count" && move.name === "الجرد")) && <Empty />}
+        </DataTable>
+      </Panel>
+      {messageBox()}
+    </>;
+  }
+
+  function TransferScreen() {
+    const [from, setFrom] = useState(activeBranches[0]?.id || "");
+    const [to, setTo] = useState(activeBranches[1]?.id || activeBranches[0]?.id || "");
+    const [itemId, setItemId] = useState(activeItems[0]?.id || "");
+    const [quantity, setQuantity] = useState("1");
+    const selected = activeItems.find((x) => x.id === itemId);
+    const save = async (event: FormEvent) => {
+      event.preventDefault();
+      await run("transfer.create", { from, to, itemId, quantity: Number(quantity) });
+    };
+    return <>
+      <Panel title="تحويل مخزون بين الفروع">
+        <form className="erp-form-grid" onSubmit={save}>
+          <Field label="من فرع"><SelectInput value={from} onChange={(e) => setFrom(e.target.value)}>{activeBranches.map((b) => <option key={b.id} value={b.id}>{b.n}</option>)}</SelectInput></Field>
+          <Field label="إلى فرع"><SelectInput value={to} onChange={(e) => setTo(e.target.value)}>{activeBranches.map((b) => <option key={b.id} value={b.id}>{b.n}</option>)}</SelectInput></Field>
+          <Field label="الصنف"><SelectInput value={itemId} onChange={(e) => setItemId(e.target.value)}>{activeItems.map((x) => <option key={x.id} value={x.id}>{x.n}</option>)}</SelectInput></Field>
+          <Field label="الكمية المتاحة"><TextInput type="number" value={quantity} min="0.01" step="0.01" onChange={(e) => setQuantity(e.target.value)} /></Field>
+          <div className="erp-form-actions"><Action type="submit">تنفيذ التحويل</Action><span className="erp-muted">المتاح في الفرع المصدر: {selected ? getItemStock(selected, from) : 0}</span></div>
+        </form>
+      </Panel>
+      <Panel title="سجل التحويلات"><DataTable headers={["التاريخ", "البيان"]}>{snapshot.moves.filter((m) => m.name === "تحويلات بين الفروع").map((m) => <tr key={m.id}><td>{dateText(m.date)}</td><td>{m.text}</td></tr>)}{!snapshot.moves.some((m) => m.name === "تحويلات بين الفروع") && <Empty />}</DataTable></Panel>
+      {messageBox()}
+    </>;
+  }
+
+  function AccountScreen({ account, name }: { account: number; name: string }) {
+    const [direction, setDirection] = useState("1");
+    const [amount, setAmount] = useState("");
+    const [note, setNote] = useState("");
+    const currentLedger = snapshot.ledger.filter((entry) => entry.a === account);
+    const save = async (event: FormEvent) => {
+      event.preventDefault();
+      await run("account.adjust", { account, amount: Number(amount), direction: Number(direction), note });
+      setAmount(""); setNote("");
+    };
+    return <>
+      <SummaryCards items={[["الرصيد الحالي", formatMoney(snapshot.balances[account])], ["عدد الحركات", currentLedger.length], ["إجمالي الوارد", formatMoney(sum(currentLedger.filter((x) => x.amount > 0).map((x) => x.amount)))], ["إجمالي الصادر", formatMoney(sum(currentLedger.filter((x) => x.amount < 0).map((x) => -x.amount)))]]} />
+      <Panel title={name + " · حركة جديدة"}>
+        <form className="erp-form-grid" onSubmit={save}>
+          <Field label="نوع العملية"><SelectInput value={direction} onChange={(e) => setDirection(e.target.value)}><option value="1">إيداع</option><option value="-1">سحب / دفع</option></SelectInput></Field>
+          <Field label="المبلغ"><TextInput type="number" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} required /></Field>
+          <Field label="البيان"><TextInput value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+          <div className="erp-form-actions"><Action type="submit">تنفيذ الحركة</Action></div>
+        </form>
+      </Panel>
+      <Panel title="كشف حركة " + name}><DataTable headers={["التاريخ", "البيان", "وارد", "صادر", "الرصيد بعد الحركة"]}>
+        {currentLedger.map((entry, index) => <tr key={entry.id}><td>{dateText(entry.date)}</td><td>{entry.text}</td><td>{entry.amount > 0 ? formatMoney(entry.amount) : "—"}</td><td>{entry.amount < 0 ? formatMoney(-entry.amount) : "—"}</td><td>{formatMoney(snapshot.balances[account] - sum(currentLedger.slice(0, index).map((x) => x.amount)))}</td></tr>)}
+        {!currentLedger.length && <Empty />}
+      </DataTable></Panel>
+      {messageBox()}
+    </>;
+  }
+
+  function GeneralMovements() {
+    const [account, setAccount] = useState("0");
+    const [direction, setDirection] = useState("1");
+    const [amount, setAmount] = useState("");
+    const [note, setNote] = useState("");
+    const save = async (event: FormEvent) => {
+      event.preventDefault();
+      await run("account.adjust", { account: Number(account), direction: Number(direction), amount: Number(amount), note });
+      setAmount(""); setNote("");
+    };
+    return <>
+      <SummaryCards items={[["إجمالي الأرصدة", formatMoney(allBalance)], ["إيرادات مسجلة", formatMoney(sum(snapshot.ledger.filter((x) => x.amount > 0).map((x) => x.amount)))], ["مدفوعات مسجلة", formatMoney(sum(snapshot.ledger.filter((x) => x.amount < 0).map((x) => -x.amount)))]]} />
+      <Panel title="تسجيل مصروف أو إيراد">
+        <form className="erp-form-grid" onSubmit={save}>
+          <Field label="النوع"><SelectInput value={direction} onChange={(e) => setDirection(e.target.value)}><option value="-1">مصروف / صرف</option><option value="1">إيراد / قبض</option></SelectInput></Field>
+          <Field label="الحساب"><SelectInput value={account} onChange={(e) => setAccount(e.target.value)}>{ACCOUNTS.map((n, i) => <option key={n} value={i}>{n}</option>)}</SelectInput></Field>
+          <Field label="المبلغ"><TextInput type="number" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} required /></Field>
+          <Field label="البيان"><TextInput value={note} onChange={(e) => setNote(e.target.value)} required /></Field>
+          <div className="erp-form-actions"><Action type="submit">حفظ العملية</Action></div>
+        </form>
+      </Panel>
+      {messageBox()}
+    </>;
+  }
+
+  function ChecksScreen() {
+    const [number, setNumber] = useState("");
+    const [partyId, setPartyId] = useState("");
+    const [amount, setAmount] = useState("");
+    const [due, setDue] = useState(today());
+    const [direction, setDirection] = useState("in");
+    const [account, setAccount] = useState("1");
+    const parties = activeParties.filter((p) => p.c === (direction === "in" ? 1 : 0));
+    const save = async (event: FormEvent) => {
+      event.preventDefault();
+      if (!partyId || !number.trim()) return setMessage("أكمل رقم الشيك والحساب.");
+      await run("check.create", { check: { id: makeId(), no: number, partyId, amount: Number(amount), due, direction, status: "منتظر" } });
+      setNumber(""); setAmount("");
+    };
+    const pending = snapshot.checks.filter((c) => c.status === "منتظر");
+    const status = async (checkId: string, value: string) => run("check.status", { checkId, status: value, account: Number(account) });
+    return <>
+      <SummaryCards items={[
+        ["شيكات منتظرة", pending.length],
+        ["متأخرة", pending.filter((c) => c.due < today()).length],
+        ["تستحق اليوم", pending.filter((c) => c.due === today()).length],
+        ["خلال 7 أيام", pending.filter((c) => c.due > today() && c.due <= new Date(Date.now() + 7 * 86400000).toLocaleDateString("en-CA")).length]
+      ]} />
+      <Panel title="تسجيل شيك">
+        <form className="erp-form-grid" onSubmit={save}>
+          <Field label="اتجاه الشيك"><SelectInput value={direction} onChange={(e) => { setDirection(e.target.value); setPartyId(""); }}><option value="in">وارد من عميل</option><option value="out">صادر لمورد</option></SelectInput></Field>
+          <Field label="رقم الشيك"><TextInput value={number} onChange={(e) => setNumber(e.target.value)} required /></Field>
+          <Field label="العميل / المورد"><SelectInput value={partyId} onChange={(e) => setPartyId(e.target.value)} required><option value="">اختر الحساب</option>{parties.map((p) => <option key={p.id} value={p.id}>{p.n}</option>)}</SelectInput></Field>
+          <Field label="المبلغ"><TextInput type="number" min="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} required /></Field>
+          <Field label="تاريخ الاستحقاق"><TextInput type="date" value={due} onChange={(e) => setDue(e.target.value)} required /></Field>
+          <div className="erp-form-actions"><Action type="submit">تسجيل الشيك</Action></div>
+        </form>
+      </Panel>
+      <Panel title="الشيكات المسجلة">
+        <div className="erp-toolbar"><Field label="حساب الصرف / الإيداع"><SelectInput value={account} onChange={(e) => setAccount(e.target.value)}>{ACCOUNTS.map((n, i) => <option key={n} value={i}>{n}</option>)}</SelectInput></Field></div>
+        <DataTable headers={["رقم الشيك", "الطرف", "الاتجاه", "المبلغ", "الاستحقاق", "الحالة", "إجراءات"]}>
+          {snapshot.checks.map((c) => <tr key={c.id}><td>{c.no}</td><td>{snapshot.parties.find((p) => p.id === c.partyId)?.n || "—"}</td><td>{c.direction === "in" ? "وارد" : "صادر"}</td><td>{formatMoney(c.amount)}</td><td>{dateText(c.due)}</td><td><span className="erp-tag">{c.status}</span></td><td className="erp-actions">{c.status === "منتظر" && <><Action kind="secondary" onClick={() => status(c.id, "تم الصرف")}>تم الصرف</Action><Action kind="danger" onClick={() => status(c.id, "مرتد")}>مرتد</Action></>}</td></tr>)}
+          {!snapshot.checks.length && <Empty />}
+        </DataTable>
+      </Panel>
+      {messageBox()}
+    </>;
+  }
+
+  function BankMatchScreen() {
+    const [date, setDate] = useState(today());
+    const [statement, setStatement] = useState("");
+    const sorted = snapshot.matches;
+    const save = async (event: FormEvent) => {
+      event.preventDefault();
+      await run("bank.match", { date, statement: Number(statement) });
+      setStatement("");
+    };
+    return <>
+      <SummaryCards items={[["رصيد البنك", formatMoney(snapshot.balances[1])], ["عدد المطابقات", sorted.length], ["آخر مطابقة", sorted[0] ? dateText(sorted[0].date) : "—"]]} />
+      <Panel title="مطابقة كشف البنك">
+        <form className="erp-form-grid" onSubmit={save}>
+          <Field label="تاريخ المطابقة"><TextInput type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+          <Field label="رصيد كشف البنك"><TextInput type="number" step="0.01" value={statement} onChange={(e) => setStatement(e.target.value)} required /></Field>
+          <div className="erp-form-actions"><Action type="submit">طابق واحفظ</Action></div>
+        </form>
+      </Panel>
+      <Panel title="نتائج المطابقة"><DataTable headers={["التاريخ", "كشف البنك", "رصيد الدفاتر", "الفرق", "الحالة"]}>
+        {sorted.map((m) => <tr key={m.id}><td>{dateText(m.date)}</td><td>{formatMoney(m.statement)}</td><td>{formatMoney(m.book)}</td><td>{formatMoney(m.statement - m.book)}</td><td><span className="erp-tag">{Math.abs(m.statement - m.book) < 0.01 ? "مطابق" : "يوجد فرق"}</span></td></tr>)}
+        {!sorted.length && <Empty />}
+      </DataTable></Panel>
+      {messageBox()}
+    </>;
+  }
+
+  function MoneyTransferScreen() {
+    const [from, setFrom] = useState("0");
+    const [to, setTo] = useState("1");
+    const [amount, setAmount] = useState("");
+    const [note, setNote] = useState("");
+    const save = async (event: FormEvent) => {
+      event.preventDefault();
+      await run("money.transfer", { from: Number(from), to: Number(to), amount: Number(amount), note });
+      setAmount(""); setNote("");
+    };
+    return <>
+      <SummaryCards items={ACCOUNTS.map((name, i) => [name, formatMoney(snapshot.balances[i])])} />
+      <Panel title="تحويل بين الحسابات">
+        <form className="erp-form-grid" onSubmit={save}>
+          <Field label="من حساب"><SelectInput value={from} onChange={(e) => setFrom(e.target.value)}>{ACCOUNTS.map((n, i) => <option key={n} value={i}>{n}</option>)}</SelectInput></Field>
+          <Field label="إلى حساب"><SelectInput value={to} onChange={(e) => setTo(e.target.value)}>{ACCOUNTS.map((n, i) => <option key={n} value={i}>{n}</option>)}</SelectInput></Field>
+          <Field label="المبلغ"><TextInput type="number" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} required /></Field>
+          <Field label="ملاحظات"><TextInput value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+          <div className="erp-form-actions"><Action type="submit">تنفيذ التحويل</Action></div>
+        </form>
+      </Panel>
+      <Panel title="حركات التحويل المالي"><DataTable headers={["التاريخ", "البيان"]}>{snapshot.moves.filter((m) => m.name === "التحويلات المالية").map((m) => <tr key={m.id}><td>{dateText(m.date)}</td><td>{m.text}</td></tr>)}{!snapshot.moves.some((m) => m.name === "التحويلات المالية") && <Empty />}</DataTable></Panel>
+      {messageBox()}
+    </>;
+  }
+
+  function BranchesScreen() {
+    const blank = (): Omit<Branch, "id" | "key"> => ({ n: "", phone: "", activity: "", address: "", register: "", tax: "", email: "" });
+    const [form, setForm] = useState<Branch | Omit<Branch, "id" | "key">>(blank());
+    const [editing, setEditing] = useState<string | null>(null);
+    const set = (key: string, value: string) => setForm((old) => ({ ...old, [key]: value }));
+    const save = async (event: FormEvent) => {
+      event.preventDefault();
+      if (!form.n.trim()) return setMessage("اسم الفرع مطلوب.");
+      await run("branch.save", { branch: { ...form, id: editing || makeId(), key: editing ? (form as Branch).key : makeId() } });
+      setForm(blank()); setEditing(null);
+    };
+    return <>
+      <Panel title="بيانات الفرع">
+        <form className="erp-form-grid" onSubmit={save}>
+          <Field label="اسم الفرع"><TextInput value={form.n} onChange={(e) => set("n", e.target.value)} required /></Field>
+          <Field label="الهاتف"><TextInput value={form.phone || ""} onChange={(e) => set("phone", e.target.value)} /></Field>
+          <Field label="نوع النشاط"><TextInput value={form.activity || ""} onChange={(e) => set("activity", e.target.value)} /></Field>
+          <Field label="العنوان"><TextInput value={form.address || ""} onChange={(e) => set("address", e.target.value)} /></Field>
+          <Field label="السجل التجاري"><TextInput value={form.register || ""} onChange={(e) => set("register", e.target.value)} /></Field>
+          <Field label="الرقم الضريبي"><TextInput value={form.tax || ""} onChange={(e) => set("tax", e.target.value)} /></Field>
+          <Field label="البريد"><TextInput type="email" value={form.email || ""} onChange={(e) => set("email", e.target.value)} /></Field>
+          <div className="erp-form-actions"><Action type="submit">{editing ? "حفظ التعديلات" : "إضافة فرع"}</Action><Action kind="secondary" onClick={() => { setForm(blank()); setEditing(null); }}>جديد</Action></div>
+        </form>
+      </Panel>
+      <Panel title="الفروع"><DataTable headers={["الفرع", "الهاتف", "العنوان", "الحالة", "الإجراءات"]}>
+        {snapshot.branches.map((branch) => <tr key={branch.id}><td>{branch.n}{branch.primary ? " · رئيسي" : ""}</td><td>{branch.phone || "—"}</td><td>{branch.address || "—"}</td><td>{branch.off ? "موقوف" : "نشط"}</td><td className="erp-actions"><Action kind="secondary" onClick={() => { setEditing(branch.id); setForm({ ...branch }); }}>تعديل</Action>{!branch.primary && <Action kind="danger" onClick={() => run("branch.toggle", { branchId: branch.id, off: !branch.off })}>{branch.off ? "تفعيل" : "إيقاف"}</Action>}</td></tr>)}
+      </DataTable></Panel>
+      {messageBox()}
+    </>;
+  }
+
+  function CrudPeopleScreen({ mode }: { mode: "users" | "sellers" }) {
+    const isUser = mode === "users";
+    const [editing, setEditing] = useState<string | null>(null);
+    const [n, setN] = useState("");
+    const [user, setUser] = useState("");
+    const [code, setCode] = useState("");
+    const [branchId, setBranchId] = useState(activeBranches[0]?.id || "");
+    const [phone, setPhone] = useState("");
+    const [email, setEmail] = useState("");
+    const [role, setRole] = useState("كاشير");
+    const [rate, setRate] = useState("0");
+    const [searchText, setSearchText] = useState("");
+    const list = isUser ? snapshot.users : snapshot.sellers;
+    const visible = list.filter((x) => (x.n + ("user" in x ? x.user : x.code)).toLowerCase().includes(searchText.toLowerCase()));
+    const save = async (event: FormEvent) => {
+      event.preventDefault();
+      if (isUser) {
+        if (!n.trim() || !/^[A-Za-z0-9@._-]{3,}$/.test(user)) return setMessage("أدخل الاسم واسم مستخدم صحيحًا.");
+        await run("user.save", { user: { id: editing || makeId(), n, user, branchId, phone, email, role } });
+      } else {
+        if (!n.trim() || Number(rate) < 0 || Number(rate) > 100) return setMessage("أدخل اسم البائع ونسبة عمولة من 0 إلى 100.");
+        await run("seller.save", { seller: { id: editing || makeId(), n, code, branchId, user, rate: Number(rate) } });
+      }
+      setEditing(null); setN(""); setUser(""); setCode(""); setPhone(""); setEmail(""); setRate("0");
+    };
+    return <>
+      {isUser && <div className="erp-message warning">هذه الشاشة لإدارة بيانات المستخدمين وصلاحياتهم داخل النظام. إنشاء حسابات دخول فعلية لكل مستخدم وربط أدوارها بتسجيل الدخول يحتاج استكمال طبقة المصادقة.</div>}
+      <Panel title={isUser ? "إضافة مستخدم" : "إضافة بائع"}>
+        <form className="erp-form-grid" onSubmit={save}>
+          <Field label="الاسم الكامل"><TextInput value={n} onChange={(e) => setN(e.target.value)} required /></Field>
+          <Field label={isUser ? "اسم المستخدم" : "الكود"}><TextInput value={isUser ? user : code} onChange={(e) => isUser ? setUser(e.target.value) : setCode(e.target.value)} /></Field>
+          {!isUser && <Field label="اسم المستخدم المرتبط"><SelectInput value={user} onChange={(e) => setUser(e.target.value)}><option value="">غير مرتبط</option>{snapshot.users.filter((u) => !u.off).map((u) => <option key={u.id} value={u.user}>{u.n}</option>)}</SelectInput></Field>}
+          <Field label="الفرع"><SelectInput value={branchId} onChange={(e) => setBranchId(e.target.value)}>{activeBranches.map((b) => <option key={b.id} value={b.id}>{b.n}</option>)}</SelectInput></Field>
+          <Field label="الهاتف"><TextInput value={phone} onChange={(e) => setPhone(e.target.value)} /></Field>
+          {isUser ? <><Field label="البريد"><TextInput type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></Field><Field label="الصلاحية"><SelectInput value={role} onChange={(e) => setRole(e.target.value)}><option>كاشير</option><option>مدير</option><option>مالك</option></SelectInput></Field></> : <Field label="نسبة العمولة %"><TextInput type="number" min="0" max="100" value={rate} onChange={(e) => setRate(e.target.value)} /></Field>}
+          <div className="erp-form-actions"><Action type="submit">{editing ? "حفظ التعديل" : "حفظ"}</Action><Action kind="secondary" type="button" onClick={() => { setEditing(null); setN(""); setUser(""); setCode(""); }}>جديد</Action></div>
+        </form>
+      </Panel>
+      <Panel title={isUser ? "المستخدمون" : "البائعون"}>
+        <Field label="بحث"><TextInput value={searchText} onChange={(e) => setSearchText(e.target.value)} /></Field>
+        <DataTable headers={isUser ? ["الاسم", "اسم المستخدم", "الفرع", "الهاتف", "الصلاحية", "الحالة", "إجراءات"] : ["الاسم", "الكود", "الفرع", "مرتبط بمستخدم", "العمولة", "الحالة", "إجراءات"]}>
+          {visible.map((row) => {
+            const userRow = row as any;
+            return <tr key={row.id}><td>{row.n}</td><td>{isUser ? userRow.user : userRow.code}</td><td>{snapshot.branches.find((b) => b.id === row.branchId)?.n || "—"}</td><td>{isUser ? userRow.phone || "—" : userRow.user || "—"}</td>{isUser ? <td>{userRow.role}</td> : <td>{userRow.rate}%</td>}<td>{row.off ? "موقوف" : "نشط"}</td><td className="erp-actions"><Action kind="secondary" onClick={() => { setEditing(row.id); setN(row.n); setBranchId(row.branchId); if (isUser) { setUser(userRow.user); setPhone(userRow.phone); setEmail(userRow.email); setRole(userRow.role); } else { setCode(userRow.code); setUser(userRow.user); setRate(String(userRow.rate)); } }}>تعديل</Action><Action kind="danger" onClick={() => run(isUser ? "user.toggle" : "seller.toggle", isUser ? { userId: row.id, off: !row.off } : { sellerId: row.id, off: !row.off })}>{row.off ? "تفعيل" : "إيقاف"}</Action></td></tr>;
+          })}
+          {!visible.length && <Empty />}
+        </DataTable>
+      </Panel>
+      {messageBox()}
+    </>;
+  }
+
+  function ReportsScreen() {
+    const [kind, setKind] = useState("المبيعات");
+    const [view, setView] = useState("الفواتير");
+    const [from, setFrom] = useState("");
+    const [to, setTo] = useState("");
+    const docs = snapshot.docs.filter((doc) => doc.name === kind && (!from || doc.date >= from) && (!to || doc.date <= to));
+    const returned = snapshot.docs.filter((doc) => doc.name === (kind === "المبيعات" ? "مرتجع مبيعات" : "مرتجع مشتريات") && (!from || doc.date >= from) && (!to || doc.date <= to));
+    const total = sum(docs.map((doc) => doc.total));
+    const returnedTotal = sum(returned.map((doc) => doc.total));
+    const net = total - returnedTotal;
+    const lines = docs.flatMap((doc) => doc.cart.map((line) => ({ ...line, doc })));
+    const grouped = (key: (row: any) => string, value: (row: any) => number) => {
+      const map = new Map<string, { count: number; total: number }>();
+      docs.forEach((doc) => {
+        const name = key(doc);
+        const item = map.get(name) || { count: 0, total: 0 };
+        item.count++; item.total += value(doc); map.set(name, item);
+      });
+      return Array.from(map.entries()).sort((a, b) => b[1].total - a[1].total);
+    };
+    let reportRows: ReactNode[] = [];
+    let headers = ["التاريخ", "الطرف", "طريقة الدفع", "الإجمالي"];
+    if (view === "الفواتير") {
+      reportRows = docs.map((doc) => <tr key={doc.id}><td>{dateText(doc.date)}</td><td>{snapshot.parties.find((p) => p.id === doc.partyId)?.n || "—"}</td><td>{doc.pay === -1 ? "آجل" : ACCOUNTS[doc.pay] || "—"}</td><td>{formatMoney(doc.total)}</td></tr>);
+    } else if (view === "حسب الصنف") {
+      headers = ["الصنف", "الكمية", "الإجمالي"];
+      const map = new Map<string, { q: number; total: number }>();
+      lines.forEach((line) => { const item = snapshot.items.find((x) => x.id === line.itemId); const key = item?.n || "صنف محذوف"; const old = map.get(key) || { q: 0, total: 0 }; old.q += line.q; old.total += line.q * line.p; map.set(key, old); });
+      reportRows = Array.from(map.entries()).map(([name, v]) => <tr key={name}><td>{name}</td><td>{v.q}</td><td>{formatMoney(v.total)}</td></tr>);
+    } else if (view === "حسب العميل / المورد") {
+      headers = ["الطرف", "عدد الفواتير", "الإجمالي"];
+      reportRows = grouped((doc) => snapshot.parties.find((p) => p.id === doc.partyId)?.n || "—", (doc) => doc.total).map(([name, value]) => <tr key={name}><td>{name}</td><td>{value.count}</td><td>{formatMoney(value.total)}</td></tr>);
+    } else if (view === "حسب طريقة الدفع") {
+      headers = ["طريقة الدفع", "عدد الفواتير", "الإجمالي"];
+      reportRows = grouped((doc) => doc.pay === -1 ? "آجل" : ACCOUNTS[doc.pay] || "—", (doc) => doc.total).map(([name, value]) => <tr key={name}><td>{name}</td><td>{value.count}</td><td>{formatMoney(value.total)}</td></tr>);
+    } else if (view === "حسب اليوم") {
+      headers = ["التاريخ", "عدد الفواتير", "الإجمالي"];
+      reportRows = grouped((doc) => doc.date, (doc) => doc.total).map(([name, value]) => <tr key={name}><td>{dateText(name)}</td><td>{value.count}</td><td>{formatMoney(value.total)}</td></tr>);
+    } else {
+      headers = ["الساعة", "عدد الفواتير", "الإجمالي"];
+      reportRows = grouped((doc) => String(doc.hour) + ":00", (doc) => doc.total).map(([name, value]) => <tr key={name}><td>{name}</td><td>{value.count}</td><td>{formatMoney(value.total)}</td></tr>);
+    }
+    const profit = kind === "المبيعات" ? sum(docs.map((doc) => doc.total - sum(doc.cart.map((line) => line.q * line.cost)))) - sum(returned.map((doc) => doc.total - sum(doc.cart.map((line) => line.q * line.cost)))) : 0;
+    return <>
+      <Panel title="مركز التقارير" hint="تقارير المبيعات والمشتريات والمرتجعات">
+        <div className="erp-form-grid">
+          <Field label="القسم"><SelectInput value={kind} onChange={(e) => setKind(e.target.value)}><option>المبيعات</option><option>المشتريات</option></SelectInput></Field>
+          <Field label="نوع التقرير"><SelectInput value={view} onChange={(e) => setView(e.target.value)}>{["الفواتير", "حسب الصنف", "حسب العميل / المورد", "حسب طريقة الدفع", "حسب اليوم", "حسب الساعة"].map((x) => <option key={x}>{x}</option>)}</SelectInput></Field>
+          <Field label="من تاريخ"><TextInput type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
+          <Field label="إلى تاريخ"><TextInput type="date" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
+        </div>
+      </Panel>
+      <SummaryCards items={[["عدد الفواتير", docs.length], ["الإجمالي", formatMoney(total)], ["المرتجعات", formatMoney(returnedTotal)], ["الصافي", formatMoney(net)], ...(kind === "المبيعات" ? [["الربح التقديري", formatMoney(profit)] as [string, string]] : [])]} />
+      <Panel title={view}><DataTable headers={headers}>{reportRows.length ? reportRows : <Empty>لا توجد بيانات في الفترة المحددة.</Empty>}</DataTable></Panel>
+    </>;
+  }
+
+  function QueryScreen() {
+    const [query, setQuery] = useState("أرصدة العملاء");
+    const [q, setQ] = useState("");
+    const rows: Array<{ head: string[]; data: ReactNode[] }> = [];
+    if (query === "أرصدة العملاء" || query === "أرصدة الموردين") {
+      const kind = query === "أرصدة العملاء" ? 1 : 0;
+      rows.push({ head: ["الاسم", "الهاتف", "الرصيد"], data: snapshot.parties.filter((p) => p.c === kind && p.bal !== 0).filter((p) => (p.n + p.phone).includes(q)).map((p) => <tr key={p.id}><td>{p.n}</td><td>{p.phone || "—"}</td><td>{formatMoney(p.bal)}</td></tr>) });
+    } else if (query === "حركة الخزينة والبنك والمحفظة") {
+      rows.push({ head: ["التاريخ", "الحساب", "البيان", "المبلغ"], data: snapshot.ledger.filter((m) => (m.text + ACCOUNTS[m.a]).includes(q)).map((m) => <tr key={m.id}><td>{dateText(m.date)}</td><td>{ACCOUNTS[m.a]}</td><td>{m.text}</td><td>{formatMoney(m.amount)}</td></tr>) });
+    } else if (query === "سندات القبض والصرف") {
+      rows.push({ head: ["النوع", "الحساب", "المبلغ"], data: snapshot.vouchers.filter((v) => !v.off).filter((v) => (snapshot.parties.find((p) => p.id === v.partyId)?.n || "").includes(q)).map((v) => <tr key={v.id}><td>{v.type}</td><td>{snapshot.parties.find((p) => p.id === v.partyId)?.n || "—"}</td><td>{formatMoney(sum(v.parts))}</td></tr>) });
+    } else {
+      rows.push({ head: ["التاريخ", "الحركة"], data: snapshot.moves.filter((m) => m.name.includes(query.replace("التحويلات بين الفروع", "تحويلات بين الفروع").replace("التسويات الجردية", "الجرد")) && (m.text + m.name).includes(q)).map((m) => <tr key={m.id}><td>{dateText(m.date)}</td><td>{m.text}</td></tr>) });
+    }
+    return <Panel title="مركز الاستعلامات" hint="استعلام مباشر عن بيانات الحسابات والحركات">
+      <div className="erp-form-grid">
+        <Field label="نوع الاستعلام"><SelectInput value={query} onChange={(e) => { setQuery(e.target.value); setQ(""); }}><option>أرصدة العملاء</option><option>أرصدة الموردين</option><option>حركة الخزينة والبنك والمحفظة</option><option>سندات القبض والصرف</option><option>التحويلات بين الفروع</option><option>التسويات الجردية</option><option>التوالف والهالك</option></SelectInput></Field>
+        <Field label="بحث"><TextInput value={q} onChange={(e) => setQ(e.target.value)} /></Field>
+      </div>
+      <DataTable headers={rows[0].head}>{rows[0].data.length ? rows[0].data : <Empty>لا توجد نتائج مطابقة.</Empty>}</DataTable>
+    </Panel>;
+  }
+
+  function StockReports() {
+    const [report, setReport] = useState("المخزون الحالي وقيمته");
+    const [itemId, setItemId] = useState(activeItems[0]?.id || "");
+    const value = sum(snapshot.items.map((x) => getItemStock(x) * x.cost));
+    let headers: string[] = ["الصنف", "الكمية"];
+    let rows: ReactNode[] = [];
+    if (report === "المخزون الحالي وقيمته") {
+      headers = ["الصنف", "الكمية", "التكلفة", "القيمة"];
+      rows = activeItems.map((x) => <tr key={x.id}><td>{x.n}</td><td>{getItemStock(x)}</td><td>{formatMoney(x.cost)}</td><td>{formatMoney(getItemStock(x) * x.cost)}</td></tr>);
+    } else if (report === "مقارنة الفروع") {
+      headers = ["الصنف", ...activeBranches.map((b) => b.n), "الإجمالي"];
+      rows = activeItems.map((x) => <tr key={x.id}><td>{x.n}</td>{activeBranches.map((b) => <td key={b.id}>{getItemStock(x, b.id)}</td>)}<td>{getItemStock(x)}</td></tr>);
+    } else if (report === "أصناف تحت حد الطلب") {
+      headers = ["الصنف", "الكمية", "حد الطلب"];
+      rows = activeItems.filter((x) => getItemStock(x) < x.min).map((x) => <tr key={x.id}><td>{x.n}</td><td>{getItemStock(x)}</td><td>{x.min}</td></tr>);
+    } else if (report === "أصناف راكدة (بلا بيع)") {
+      const sold = new Set(snapshot.docs.filter((d) => d.name === "المبيعات").flatMap((d) => d.cart.map((l) => l.itemId)));
+      rows = activeItems.filter((x) => !sold.has(x.id)).map((x) => <tr key={x.id}><td>{x.n}</td><td>{getItemStock(x)}</td></tr>);
+    } else {
+      headers = ["التاريخ", "الحركة", "الطرف", "الكمية", "السعر"];
+      rows = snapshot.docs.flatMap((d) => d.cart.filter((l) => l.itemId === itemId).map((l, i) => <tr key={d.id + "-" + i}><td>{dateText(d.date)}</td><td>{d.name}</td><td>{snapshot.parties.find((p) => p.id === d.partyId)?.n || "—"}</td><td>{l.q}</td><td>{formatMoney(l.p)}</td></tr>));
+    }
+    return <>
+      <SummaryCards items={[["قيمة المخزون بالتكلفة", formatMoney(value)], ["عدد الأصناف", activeItems.length], ["تحت حد الطلب", snapshot.lowStockCount]]} />
+      <Panel title="تقارير المخزون">
+        <div className="erp-form-grid">
+          <Field label="التقرير"><SelectInput value={report} onChange={(e) => setReport(e.target.value)}>{["المخزون الحالي وقيمته", "مقارنة الفروع", "أصناف تحت حد الطلب", "أصناف راكدة (بلا بيع)", "كارت الصنف"].map((x) => <option key={x}>{x}</option>)}</SelectInput></Field>
+          {report === "كارت الصنف" && <Field label="الصنف"><SelectInput value={itemId} onChange={(e) => setItemId(e.target.value)}>{activeItems.map((x) => <option key={x.id} value={x.id}>{x.n}</option>)}</SelectInput></Field>}
+        </div>
+        <DataTable headers={headers}>{rows.length ? rows : <Empty>لا توجد بيانات لهذا التقرير.</Empty>}</DataTable>
+      </Panel>
+    </>;
+  }
+
+  function FinalAccounts() {
+    const customerDebts = sum(snapshot.parties.filter((p) => p.c === 1 && p.bal > 0).map((p) => p.bal));
+    const supplierDebts = sum(snapshot.parties.filter((p) => p.c === 0 && p.bal > 0).map((p) => p.bal));
+    const inventory = sum(activeItems.map((x) => getItemStock(x) * x.cost));
+    const assets = [
+      ["الخزينة", snapshot.balances[0]], ["البنك", snapshot.balances[1]], ["المحفظة", snapshot.balances[2]],
+      ["العملاء المدينون", customerDebts], ["المخزون بالتكلفة", inventory]
+    ];
+    const debts = [["الموردون الدائنون", supplierDebts]];
+    const assetsTotal = sum(assets.map((x) => x[1]));
+    const debtsTotal = sum(debts.map((x) => x[1]));
+    return <>
+      <SummaryCards items={[["إجمالي الأصول", formatMoney(assetsTotal)], ["إجمالي الخصوم", formatMoney(debtsTotal)], ["صافي المركز المالي", formatMoney(assetsTotal - debtsTotal)]]} />
+      <div className="erp-two-col">
+        <Panel title="الأصول"><DataTable headers={["البند", "المبلغ"]}>{assets.map(([n, v]) => <tr key={n}><td>{n}</td><td>{formatMoney(Number(v))}</td></tr>)}</DataTable></Panel>
+        <Panel title="الخصوم"><DataTable headers={["البند", "المبلغ"]}>{debts.map(([n, v]) => <tr key={n}><td>{n}</td><td>{formatMoney(Number(v))}</td></tr>)}</DataTable></Panel>
+      </div>
+    </>;
+  }
+
+  function BankReports() {
+    const [from, setFrom] = useState("");
+    const [to, setTo] = useState("");
+    const entries = snapshot.ledger.filter((m) => m.a === 1 && (!from || m.date >= from) && (!to || m.date <= to));
+    return <>
+      <Panel title="تقارير البنك">
+        <div className="erp-form-grid"><Field label="من تاريخ"><TextInput type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field><Field label="إلى تاريخ"><TextInput type="date" value={to} onChange={(e) => setTo(e.target.value)} /></Field></div>
+      </Panel>
+      <SummaryCards items={[["رصيد البنك", formatMoney(snapshot.balances[1])], ["إجمالي الوارد", formatMoney(sum(entries.filter((x) => x.amount > 0).map((x) => x.amount)))], ["إجمالي الصادر", formatMoney(sum(entries.filter((x) => x.amount < 0).map((x) => -x.amount)))]]} />
+      <Panel title="حركات البنك"><DataTable headers={["التاريخ", "البيان", "وارد", "صادر"]}>{entries.map((x) => <tr key={x.id}><td>{dateText(x.date)}</td><td>{x.text}</td><td>{x.amount > 0 ? formatMoney(x.amount) : "—"}</td><td>{x.amount < 0 ? formatMoney(-x.amount) : "—"}</td></tr>)}{!entries.length && <Empty />}</DataTable></Panel>
+    </>;
+  }
+
+  function CommissionScreen() {
+    const [from, setFrom] = useState("");
+    const [to, setTo] = useState("");
+    const reports = activeSellers.map((seller) => {
+      const docs = snapshot.docs.filter((doc) => doc.sellerId === seller.id && (!from || doc.date >= from) && (!to || doc.date <= to));
+      const sales = sum(docs.filter((d) => d.name === "المبيعات").map((d) => d.total));
+      const returns = sum(docs.filter((d) => d.name === "مرتجع مبيعات").map((d) => d.total));
+      return { seller, sales, returns, commission: (sales - returns) * seller.rate / 100 };
+    });
+    return <>
+      <Panel title="تقرير عمولات البائعين">
+        <div className="erp-form-grid"><Field label="من تاريخ"><TextInput type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field><Field label="إلى تاريخ"><TextInput type="date" value={to} onChange={(e) => setTo(e.target.value)} /></Field></div>
+      </Panel>
+      <SummaryCards items={[["عدد البائعين", reports.length], ["إجمالي المبيعات", formatMoney(sum(reports.map((r) => r.sales - r.returns)))], ["إجمالي العمولات", formatMoney(sum(reports.map((r) => r.commission)))]]} />
+      <Panel title="تفاصيل العمولات"><DataTable headers={["البائع", "المبيعات", "المرتجعات", "النسبة", "العمولة"]}>{reports.map((r) => <tr key={r.seller.id}><td>{r.seller.n}</td><td>{formatMoney(r.sales)}</td><td>{formatMoney(r.returns)}</td><td>{r.seller.rate}%</td><td>{formatMoney(r.commission)}</td></tr>)}{!reports.length && <Empty />}</DataTable></Panel>
+    </>;
+  }
+
+  function CashLedger() {
+    const [account, setAccount] = useState("all");
+    const entries = snapshot.ledger.filter((x) => account === "all" || x.a === Number(account)).slice().sort((a, b) => b.date.localeCompare(a.date));
+    return <Panel title="كشف حساب تفصيلي" hint="حركة الوارد والصادر على الحسابات">
+      <Field label="الحساب"><SelectInput value={account} onChange={(e) => setAccount(e.target.value)}><option value="all">كل الحسابات</option>{ACCOUNTS.map((x, i) => <option key={x} value={i}>{x}</option>)}</SelectInput></Field>
+      <DataTable headers={["التاريخ", "الحساب", "البيان", "وارد", "صادر"]}>{entries.map((x) => <tr key={x.id}><td>{dateText(x.date)}</td><td>{ACCOUNTS[x.a]}</td><td>{x.text}</td><td>{x.amount > 0 ? formatMoney(x.amount) : "—"}</td><td>{x.amount < 0 ? formatMoney(-x.amount) : "—"}</td></tr>)}{!entries.length && <Empty />}</DataTable>
+    </Panel>;
+  }
+
+  function OpeningBalances() {
+    const [values, setValues] = useState(snapshot.balances.map(String));
+    const save = async (event: FormEvent) => {
+      event.preventDefault();
+      await run("balances.set", { balances: values.map(Number) });
+    };
+    return <Panel title="الأرصدة الافتتاحية" hint="تحديد رصيد بداية الحسابات">
+      <form className="erp-form-grid" onSubmit={save}>
+        {ACCOUNTS.map((a, i) => <Field key={a} label={a}><TextInput type="number" step="0.01" value={values[i]} onChange={(e) => setValues((old) => old.map((x, index) => index === i ? e.target.value : x))} /></Field>)}
+        <div className="erp-form-actions"><Action type="submit">حفظ الأرصدة الافتتاحية</Action></div>
+      </form>
+      {messageBox()}
+    </Panel>;
+  }
+
+  function ShiftScreen() {
+    return <>
+      <SummaryCards items={[["الرصيد النقدي", formatMoney(snapshot.balances[0])], ["حركات اليوم", snapshot.ledger.filter((x) => x.date === today() && x.a === 0).length], ["مبيعات اليوم", formatMoney(snapshot.week[6])]]} />
+      <Panel title="ملخص الوردية"><p className="erp-muted">تظهر هنا حركات الخزينة المسجلة لهذا اليوم. إدارة فتح وإغلاق الورديات والتحويل بين الكاشير والخزينة تتطلب ربط مستخدمين فعليين بجلسات دخول مستقلة.</p><DataTable headers={["التاريخ", "البيان", "وارد", "صادر"]}>{snapshot.ledger.filter((x) => x.a === 0 && x.date === today()).map((x) => <tr key={x.id}><td>{dateText(x.date)}</td><td>{x.text}</td><td>{x.amount > 0 ? formatMoney(x.amount) : "—"}</td><td>{x.amount < 0 ? formatMoney(-x.amount) : "—"}</td></tr>)}</DataTable></Panel>
+    </>;
+  }
+
+  function BarcodeScreen() {
+    const [itemId, setItemId] = useState(activeItems[0]?.id || "");
+    const [copies, setCopies] = useState("4");
+    const item = snapshot.items.find((x) => x.id === itemId);
+    return <Panel title="ملصقات الباركود" hint="اختر الصنف وعدد الملصقات ثم اطبع">
+      <div className="erp-form-grid">
+        <Field label="الصنف"><SelectInput value={itemId} onChange={(e) => setItemId(e.target.value)}>{activeItems.map((x) => <option key={x.id} value={x.id}>{x.n}</option>)}</SelectInput></Field>
+        <Field label="عدد الملصقات"><TextInput type="number" min="1" max="100" value={copies} onChange={(e) => setCopies(e.target.value)} /></Field>
+        <div className="erp-form-actions no-print"><Action onClick={() => window.print()}>طباعة الملصقات</Action></div>
+      </div>
+      <div className="erp-labels">{item && Array.from({ length: Math.min(100, Math.max(1, Number(copies) || 1)) }, (_, i) => <div className="erp-barcode-label" key={i}><b>{item.n}</b><strong>{formatMoney(item.price)}</strong><div className="erp-barcode-lines" /><small>{item.bar}</small></div>)}</div>
+    </Panel>;
+  }
+
+  function PageContent() {
+    if (page === "المبيعات" || page === "المشتريات" || page === "مرتجع مبيعات" || page === "مرتجع مشتريات") return <InvoiceScreen name={page} />;
+    if (page === "السداد") return <VoucherScreen />;
+    if (page === "الأصناف") return <ItemsScreen />;
+    if (page === "العملاء والموردون") return <PartiesScreen />;
+    if (page === "تحويلات بين الفروع") return <TransferScreen />;
+    if (page === "مخزون أول المدة") return <StockScreen mode="opening" />;
+    if (page === "تسوية سريعة") return <StockScreen mode="set" />;
+    if (page === "التوالف والهالك") return <StockScreen mode="waste" />;
+    if (page === "الجرد") return <StockScreen mode="count" />;
+    if (page === "ملصقات الباركود") return <BarcodeScreen />;
+    if (page === "الخزينة") return <AccountScreen account={0} name="الخزينة" />;
+    if (page === "البنوك") return <AccountScreen account={1} name="البنك" />;
+    if (page === "المحافظ") return <AccountScreen account={2} name="المحفظة" />;
+    if (page === "المصروفات والإيرادات") return <GeneralMovements />;
+    if (page === "كشف حساب تفصيلي") return <CashLedger />;
+    if (page === "الرصيد الافتتاحي") return <OpeningBalances />;
+    if (page === "الشيكات") return <ChecksScreen />;
+    if (page === "تقارير البنوك") return <BankReports />;
+    if (page === "المطابقة البنكية") return <BankMatchScreen />;
+    if (page === "التحويلات المالية") return <MoneyTransferScreen />;
+    if (page === "مركز التقارير") return <ReportsScreen />;
+    if (page === "مركز الاستعلامات") return <QueryScreen />;
+    if (page === "تقارير المخزون") return <StockReports />;
+    if (page === "الحسابات الختامية") return <FinalAccounts />;
+    if (page === "الفروع") return <BranchesScreen />;
+    if (page === "المستخدمين") return <CrudPeopleScreen mode="users" />;
+    if (page === "البائعين") return <CrudPeopleScreen mode="sellers" />;
+    if (page === "العمولات") return <CommissionScreen />;
+    if (page === "الورديات") return <ShiftScreen />;
+    return <Panel title={page}><p className="erp-muted">هذه الشاشة غير مفعّلة بعد.</p></Panel>;
+  }
+
+  return <div className="erp-workspace">
+    <div className="erp-page-title">
+      <div><span>REE ERP</span><h1>{page}</h1></div>
+      <small>بيانات محدثة من قاعدة المتجر · {new Date().toLocaleDateString("ar-EG")}</small>
+    </div>
+    <PageContent />
+    {messageBox()}
+  </div>;
+}
