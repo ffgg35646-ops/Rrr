@@ -359,3 +359,8 @@ td { color: #d4dde5; font-size: 10px; }
   .erp-panel { border: 0; background: white; box-shadow: none; color: black; }
   .erp-barcode-label { break-inside: avoid; }
 }
+
+.erp-positive { color: #5dd8b0 !important; }
+.erp-negative { color: #f0798d !important; }
+.erp-message.error { border-color: #793e4a; background: #341f29; color: #f39aa8; }
+.erp-message-close { float: left; margin-right: 10px; color: inherit; font-weight: 800; cursor: pointer; }
