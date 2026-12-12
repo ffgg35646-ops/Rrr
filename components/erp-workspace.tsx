@@ -747,13 +747,15 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     const docs = view === "المرتجعات" ? returnDocs : sourceDocs;
     const returned = view === "المرتجعات" ? [] : returnDocs;
     const total = sum(docs.map((doc) => doc.total));
-    const returnedTotal = sum(returned.map((doc) => doc.total));
-    const net = total - returnedTotal;
+    const returnedTotal = view === "المرتجعات" ? total : sum(returnDocs.map((doc) => doc.total));
+    const net = view === "المرتجعات" ? total : total - returnedTotal;
     const lines = docs.flatMap((doc) => doc.cart.map((line) => ({ ...line, doc })));
     const gross = sum(lines.map((line) => line.q * line.p));
     const discount = sum(docs.map((doc) => doc.disc));
     const cost = sum(lines.map((line) => line.q * line.cost));
-    const profit = sale ? total - cost - returnedTotal : 0;
+    const sourceCost = sum(sourceDocs.flatMap((doc) => doc.cart.map((line) => line.q * line.cost)));
+    const returnCost = sum(returnDocs.flatMap((doc) => doc.cart.map((line) => line.q * line.cost)));
+    const profit = sale ? (sum(sourceDocs.map((doc) => doc.total)) - sourceCost) - (sum(returnDocs.map((doc) => doc.total)) - returnCost) : 0;
     const previousRange = (() => {
       if (!from || !to || from > to) return null;
       const days = Math.floor((Date.parse(to) - Date.parse(from)) / 86400000) + 1;
@@ -781,7 +783,14 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
       });
       return Array.from(map.entries()).sort((a, b) => b[1].total - a[1].total);
     };
-    const summaries: Array<[string, string | number]> = [
+    const summaries: Array<[string, string | number]> = view === "المرتجعات" ? [
+      ["عدد المرتجعات", docs.length],
+      ["عدد البنود المرتجعة", lines.length],
+      ["إجمالي المرتجع قبل الخصم", formatMoney(gross)],
+      ["إجمالي الخصم", formatMoney(discount)],
+      ["قيمة المرتجعات", formatMoney(total)],
+      ["متوسط المرتجع", formatMoney(docs.length ? total / docs.length : 0)]
+    ] : [
       ["عدد الفواتير", docs.length],
       ["عدد البنود", lines.length],
       ["قبل الخصم", formatMoney(gross)],
@@ -790,7 +799,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
       ["الصافي", formatMoney(net)],
       ["متوسط الفاتورة", formatMoney(docs.length ? net / docs.length : 0)]
     ];
-    if (sale) summaries.push(["الربح التقديري", formatMoney(profit)]);
+    if (sale && view !== "المرتجعات") summaries.push(["الربح التقديري بعد المرتجعات", formatMoney(profit)]);
     let headers: string[] = [];
     let rows: ReactNode[] = [];
 
@@ -870,7 +879,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
           <Field label="إلى تاريخ"><TextInput type="date" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
         </div>
       </Panel>
-      {view !== "عمولات البائعين" && view !== "مقارنة فترتين" && view !== "ذروة الساعة واليوم" && <SummaryCards items={summaries} />}
+      {view !== "مقارنة فترتين" && view !== "ذروة الساعة واليوم" && <SummaryCards items={summaries} />}
       {summaryOnly ? null : <Panel title={view === "التقرير الكامل" ? mode === "تفصيلي" ? "تفاصيل الفواتير والبنود" : "التجميع حسب " + groupBy : view}>
         <DataTable headers={headers}>{rows.length ? rows : <Empty>لا توجد بيانات في الفترة المحددة.</Empty>}</DataTable>
       </Panel>}
