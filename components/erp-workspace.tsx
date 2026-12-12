@@ -874,36 +874,228 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
   }
 
   function StockReports() {
-    const [report, setReport] = useState("المخزون الحالي وقيمته");
+    const [reportType, setReportType] = useState("حركة المخزون الداخلية");
+    const [mode, setMode] = useState("تفصيلي");
     const [itemId, setItemId] = useState(activeItems[0]?.id || "");
-    const value = sum(snapshot.items.map((x) => getItemStock(x) * x.cost));
-    let headers: string[] = ["الصنف", "الكمية"];
+    const [from, setFrom] = useState("");
+    const [to, setTo] = useState("");
+    const inRange = (row: { date: string }) => (!from || row.date >= from) && (!to || row.date <= to);
+    const itemName = (id: string) => snapshot.items.find((x) => x.id === id)?.n || "صنف محذوف";
+    const branchName = (id: string) => snapshot.branches.find((x) => x.id === id)?.n || id;
+    const stockRows = snapshot.stockLog.filter(inRange);
+    let headers: string[] = [];
     let rows: ReactNode[] = [];
-    if (report === "المخزون الحالي وقيمته") {
-      headers = ["الصنف", "الكمية", "التكلفة", "القيمة"];
-      rows = activeItems.map((x) => <tr key={x.id}><td>{x.n}</td><td>{getItemStock(x)}</td><td>{formatMoney(x.cost)}</td><td>{formatMoney(getItemStock(x) * x.cost)}</td></tr>);
-    } else if (report === "مقارنة الفروع") {
-      headers = ["الصنف", ...activeBranches.map((b) => b.n), "الإجمالي"];
-      rows = activeItems.map((x) => <tr key={x.id}><td>{x.n}</td>{activeBranches.map((b) => <td key={b.id}>{getItemStock(x, b.id)}</td>)}<td>{getItemStock(x)}</td></tr>);
-    } else if (report === "أصناف تحت حد الطلب") {
-      headers = ["الصنف", "الكمية", "حد الطلب"];
-      rows = activeItems.filter((x) => getItemStock(x) < x.min).map((x) => <tr key={x.id}><td>{x.n}</td><td>{getItemStock(x)}</td><td>{x.min}</td></tr>);
-    } else if (report === "أصناف راكدة (بلا بيع)") {
-      const sold = new Set(snapshot.docs.filter((d) => d.name === "المبيعات").flatMap((d) => d.cart.map((l) => l.itemId)));
-      rows = activeItems.filter((x) => !sold.has(x.id)).map((x) => <tr key={x.id}><td>{x.n}</td><td>{getItemStock(x)}</td></tr>);
+    let summary: Array<[string, string | number]> = [];
+    if (reportType === "حركة المخزون الداخلية") {
+      const totalIn = sum(stockRows.filter((x) => x.quantity > 0).map((x) => x.quantity));
+      const totalOut = sum(stockRows.filter((x) => x.quantity < 0).map((x) => -x.quantity));
+      summary = [
+        ["عدد الحركات", stockRows.length],
+        ["عدد الأصناف المتحركة", new Set(stockRows.map((x) => x.itemId)).size],
+        ["إجمالي الوارد", totalIn],
+        ["إجمالي المنصرف", totalOut],
+        ["صافي الحركة", totalIn - totalOut],
+        ["قيمة الحركة بالتكلفة", formatMoney(sum(stockRows.map((x) => Math.abs(x.quantity) * x.unitCost)))]
+      ];
+      headers = ["التاريخ", "نوع الحركة", "الصنف", "الفرع", "الكمية", "قيمة الحركة", "البيان"];
+      rows = stockRows.slice().reverse().map((entry) => <tr key={entry.id}>
+        <td>{dateText(entry.date)}</td><td>{entry.type}</td><td>{itemName(entry.itemId)}</td><td>{branchName(entry.branchId)}</td>
+        <td className={entry.quantity >= 0 ? "erp-positive" : "erp-negative"}>{entry.quantity}</td>
+        <td>{formatMoney(Math.abs(entry.quantity) * entry.unitCost)}</td><td>{entry.note || "—"}</td>
+      </tr>);
+    } else if (reportType === "كتالوج الأصناف") {
+      const sales = snapshot.docs.filter((d) => d.name === "المبيعات" && inRange(d));
+      const purchases = snapshot.docs.filter((d) => d.name === "المشتريات" && inRange(d));
+      const rowsData = activeItems.map((item) => ({
+        item,
+        sold: sum(sales.flatMap((d) => d.cart.filter((l) => l.itemId === item.id).map((l) => l.q))),
+        bought: sum(purchases.flatMap((d) => d.cart.filter((l) => l.itemId === item.id).map((l) => l.q))),
+        stock: getItemStock(item)
+      }));
+      summary = [
+        ["عدد الأصناف", rowsData.length],
+        ["تحركت بيع", rowsData.filter((x) => x.sold > 0).length],
+        ["تحركت شراء", rowsData.filter((x) => x.bought > 0).length],
+        ["الأصناف الراكدة", rowsData.filter((x) => !x.sold && !x.bought).length],
+        ["الكمية المباعة", sum(rowsData.map((x) => x.sold))],
+        ["الكمية المشتراة", sum(rowsData.map((x) => x.bought))],
+        ["إجمالي المخزون", sum(rowsData.map((x) => x.stock))]
+      ];
+      headers = ["الكود", "الصنف", "التصنيف", "السعر", "المباع", "المشتَرى", "الرصيد الحالي"];
+      rows = rowsData.map(({ item, sold, bought, stock }) => <tr key={item.id}>
+        <td>{item.code}</td><td>{item.n}</td><td>{item.cat || "بدون"}</td><td>{formatMoney(item.price)}</td>
+        <td>{sold}</td><td>{bought}</td><td>{stock}</td>
+      </tr>);
+    } else if (reportType === "أرصدة المخزون") {
+      const totalQuantity = sum(activeItems.map((item) => getItemStock(item)));
+      const totalValue = sum(activeItems.map((item) => getItemStock(item) * item.cost));
+      summary = [["إجمالي الكمية", totalQuantity], ["قيمة المخزون بالتكلفة", formatMoney(totalValue)], ["عدد الأصناف", activeItems.length], ["عدد الفروع", activeBranches.length]];
+      headers = ["الصنف", "الفرع", "الكمية", "التكلفة", "قيمة الرصيد"];
+      rows = activeItems.flatMap((item) => activeBranches.map((branch) => {
+        const q = getItemStock(item, branch.id);
+        return <tr key={item.id + "-" + branch.id}><td>{item.n}</td><td>{branch.n}</td><td>{q}</td><td>{formatMoney(item.cost)}</td><td>{formatMoney(q * item.cost)}</td></tr>;
+      }));
+    } else if (reportType === "أصناف تحت الحد الأدنى") {
+      const withMinimum = activeItems.filter((item) => item.min > 0);
+      const low = withMinimum.filter((item) => getItemStock(item) < item.min);
+      summary = [
+        ["لها حد طلب", withMinimum.length],
+        ["بدون حد طلب", activeItems.length - withMinimum.length],
+        ["نفدت تمامًا", activeItems.filter((item) => getItemStock(item) === 0).length],
+        ["تحت الحد الأدنى", low.length],
+        ["عند الحد", withMinimum.filter((item) => getItemStock(item) === item.min).length],
+        ["فوق الحد", withMinimum.filter((item) => getItemStock(item) > item.min).length],
+        ["إجمالي العجز", sum(low.map((item) => item.min - getItemStock(item)))]
+      ];
+      headers = ["الكود", "الصنف", "التصنيف", "الرصيد", "حد الطلب", "العجز"];
+      rows = low.map((item) => <tr key={item.id}><td>{item.code}</td><td>{item.n}</td><td>{item.cat || "بدون"}</td><td>{getItemStock(item)}</td><td>{item.min}</td><td className="erp-negative">{item.min - getItemStock(item)}</td></tr>);
     } else {
-      headers = ["التاريخ", "الحركة", "الطرف", "الكمية", "السعر"];
-      rows = snapshot.docs.flatMap((d) => d.cart.filter((l) => l.itemId === itemId).map((l, i) => <tr key={d.id + "-" + i}><td>{dateText(d.date)}</td><td>{d.name}</td><td>{snapshot.parties.find((p) => p.id === d.partyId)?.n || "—"}</td><td>{l.q}</td><td>{formatMoney(l.p)}</td></tr>));
+      const all = snapshot.stockLog.filter((entry) => entry.itemId === itemId);
+      const item = snapshot.items.find((x) => x.id === itemId);
+      let running = item ? getItemStock(item) - sum(all.map((x) => x.quantity)) : 0;
+      const chronological = all.slice().sort((a, b) => a.date.localeCompare(b.date));
+      const withBalance = chronological.map((entry) => {
+        running += entry.quantity;
+        return { ...entry, after: running };
+      }).filter(inRange).reverse();
+      summary = [
+        ["الرصيد الحالي", item ? getItemStock(item) : 0],
+        ["عدد الحركات", withBalance.length],
+        ["الوارد", sum(withBalance.filter((x) => x.quantity > 0).map((x) => x.quantity))],
+        ["المنصرف", sum(withBalance.filter((x) => x.quantity < 0).map((x) => -x.quantity))],
+        ["قيمة الوارد", formatMoney(sum(withBalance.filter((x) => x.quantity > 0).map((x) => x.quantity * x.unitCost)))],
+        ["قيمة المنصرف", formatMoney(sum(withBalance.filter((x) => x.quantity < 0).map((x) => -x.quantity * x.unitCost)))]
+      ];
+      headers = ["التاريخ", "الحركة", "الفرع", "الوارد / المنصرف", "الرصيد بعدها", "البيان"];
+      rows = withBalance.map((entry) => <tr key={entry.id}><td>{dateText(entry.date)}</td><td>{entry.type}</td><td>{branchName(entry.branchId)}</td><td>{entry.quantity}</td><td>{entry.after}</td><td>{entry.note || "—"}</td></tr>);
     }
+    const summaryOnly = mode === "ملخص";
+    const groupedRows = mode === "مجمّع" && reportType === "حركة المخزون الداخلية"
+      ? Array.from(stockRows.reduce((map, entry) => {
+          const label = itemName(entry.itemId);
+          const old = map.get(label) || { count: 0, quantity: 0, value: 0 };
+          old.count += 1; old.quantity += entry.quantity; old.value += Math.abs(entry.quantity) * entry.unitCost; map.set(label, old); return map;
+        }, new Map<string, { count: number; quantity: number; value: number }>()).entries())
+          .map(([label, value]) => <tr key={label}><td>{label}</td><td>{value.count}</td><td>{value.quantity}</td><td>{formatMoney(value.value)}</td></tr>)
+      : rows;
+    const displayHeaders = mode === "مجمّع" && reportType === "حركة المخزون الداخلية" ? ["الصنف", "عدد الحركات", "صافي الكمية", "قيمة الحركة"] : headers;
     return <>
-      <SummaryCards items={[["قيمة المخزون بالتكلفة", formatMoney(value)], ["عدد الأصناف", activeItems.length], ["تحت حد الطلب", snapshot.lowStockCount]]} />
-      <Panel title="تقارير المخزون">
+      <Panel title="تقارير المخزون" hint="حركة المخزون، كتالوج الأصناف، الأرصدة، الحدود الدنيا وكارت الصنف">
         <div className="erp-form-grid">
-          <Field label="التقرير"><SelectInput value={report} onChange={(e) => setReport(e.target.value)}>{["المخزون الحالي وقيمته", "مقارنة الفروع", "أصناف تحت حد الطلب", "أصناف راكدة (بلا بيع)", "كارت الصنف"].map((x) => <option key={x}>{x}</option>)}</SelectInput></Field>
-          {report === "كارت الصنف" && <Field label="الصنف"><SelectInput value={itemId} onChange={(e) => setItemId(e.target.value)}>{activeItems.map((x) => <option key={x.id} value={x.id}>{x.n}</option>)}</SelectInput></Field>}
+          <Field label="التقرير"><SelectInput value={reportType} onChange={(e) => setReportType(e.target.value)}>{["حركة المخزون الداخلية", "كتالوج الأصناف", "أرصدة المخزون", "أصناف تحت الحد الأدنى", "كارت الصنف"].map((x) => <option key={x}>{x}</option>)}</SelectInput></Field>
+          <Field label="طريقة العرض"><SelectInput value={mode} onChange={(e) => setMode(e.target.value)}><option>ملخص</option><option>مجمّع</option><option>تفصيلي</option></SelectInput></Field>
+          {reportType === "كارت الصنف" && <Field label="الصنف"><SelectInput value={itemId} onChange={(e) => setItemId(e.target.value)}>{activeItems.map((item) => <option key={item.id} value={item.id}>{item.n}</option>)}</SelectInput></Field>}
+          <Field label="من تاريخ"><TextInput type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
+          <Field label="إلى تاريخ"><TextInput type="date" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
         </div>
-        <DataTable headers={headers}>{rows.length ? rows : <Empty>لا توجد بيانات لهذا التقرير.</Empty>}</DataTable>
       </Panel>
+      <SummaryCards items={summary} />
+      {!summaryOnly && <Panel title={reportType}><DataTable headers={displayHeaders}>{groupedRows.length ? groupedRows : <Empty>لا توجد حركات مطابقة.</Empty>}</DataTable></Panel>}
+    </>;
+  }
+
+  function AccountReports() {
+    const [reportType, setReportType] = useState("الخزينة والبنوك والمحافظ");
+    const [mode, setMode] = useState("تفصيلي");
+    const [partyId, setPartyId] = useState("");
+    const [from, setFrom] = useState("");
+    const [to, setTo] = useState("");
+    const inRange = (row: { date: string }) => (!from || row.date >= from) && (!to || row.date <= to);
+    const partyName = (id: string) => snapshot.parties.find((party) => party.id === id)?.n || "حساب محذوف";
+    let summary: Array<[string, string | number]> = [];
+    let headers: string[] = [];
+    let rows: ReactNode[] = [];
+    if (reportType === "الخزينة والبنوك والمحافظ") {
+      const entries = snapshot.ledger.filter(inRange);
+      const income = sum(entries.filter((x) => x.amount > 0).map((x) => x.amount));
+      const expense = sum(entries.filter((x) => x.amount < 0).map((x) => -x.amount));
+      summary = [["عدد الحركات", entries.length], ["الوارد", formatMoney(income)], ["المنصرف", formatMoney(expense)], ["الصافي", formatMoney(income - expense)], ...ACCOUNTS.map((name, i): [string, string] => [name, formatMoney(snapshot.balances[i])])];
+      headers = ["التاريخ", "الحساب", "البيان", "وارد", "صادر"];
+      rows = entries.slice().reverse().map((entry) => <tr key={entry.id}><td>{dateText(entry.date)}</td><td>{ACCOUNTS[entry.a]}</td><td>{entry.text}</td><td>{entry.amount > 0 ? formatMoney(entry.amount) : "—"}</td><td>{entry.amount < 0 ? formatMoney(-entry.amount) : "—"}</td></tr>);
+    } else if (reportType === "المصروفات والإيرادات") {
+      const entries = snapshot.expenses.filter(inRange);
+      const expenses = sum(entries.filter((x) => x.kind === "مصروف").map((x) => x.amount));
+      const income = sum(entries.filter((x) => x.kind === "إيراد").map((x) => x.amount));
+      summary = [["إجمالي المصروفات", formatMoney(expenses)], ["إجمالي الإيرادات", formatMoney(income)], ["الصافي", formatMoney(income - expenses)], ["عدد الحركات", entries.length], ["عدد البنود", new Set(entries.map((x) => x.category)).size]];
+      headers = ["التاريخ", "النوع", "البند", "الحساب", "المبلغ", "البيان"];
+      rows = entries.slice().reverse().map((entry) => <tr key={entry.id}><td>{dateText(entry.date)}</td><td>{entry.kind}</td><td>{entry.category}</td><td>{ACCOUNTS[entry.account]}</td><td>{formatMoney(entry.amount)}</td><td>{entry.note || "—"}</td></tr>);
+      if (mode === "مجمّع") {
+        const map = new Map<string, number>();
+        entries.forEach((entry) => map.set(entry.category, (map.get(entry.category) || 0) + (entry.kind === "مصروف" ? -entry.amount : entry.amount)));
+        headers = ["البند", "صافي الإيرادات بعد المصروفات"];
+        rows = Array.from(map.entries()).map(([name, total]) => <tr key={name}><td>{name}</td><td>{formatMoney(total)}</td></tr>);
+      }
+    } else if (reportType === "كشف حساب العملاء والموردين") {
+      const entries = snapshot.partyLog.filter((entry) => (!partyId || entry.partyId === partyId) && inRange(entry));
+      const selected = partyId ? snapshot.parties.filter((x) => x.id === partyId) : activeParties;
+      summary = [
+        ["عدد الحسابات", selected.length],
+        ["مستحقات العملاء", formatMoney(sum(selected.filter((x) => x.c === 1).map((x) => x.bal)))],
+        ["مستحقات الموردين", formatMoney(sum(selected.filter((x) => x.c === 0).map((x) => x.bal)))],
+        ["عدد الحركات", entries.length]
+      ];
+      headers = ["التاريخ", "الحساب", "الحركة", "التغير", "الرصيد بعدها"];
+      rows = entries.slice().reverse().map((entry) => <tr key={entry.id}><td>{dateText(entry.date)}</td><td>{partyName(entry.partyId)}</td><td>{entry.type}</td><td>{formatMoney(entry.amount)}</td><td>{formatMoney(entry.after)}</td></tr>);
+    } else if (reportType === "أعمار الديون") {
+      const buckets = ["حتى 30 يوم", "31 إلى 60 يوم", "61 إلى 90 يوم", "أكثر من 90 يوم", "غير مؤرخ"];
+      const debtRows: Array<{ name: string; age: string; amount: number }> = [];
+      activeParties.filter((party) => party.c === 1 && party.bal > 0).forEach((party) => {
+        let remaining = party.bal;
+        const invoices = snapshot.docs.filter((doc) => doc.name === "المبيعات" && doc.pay === -1 && doc.partyId === party.id).slice().sort((a, b) => b.date.localeCompare(a.date));
+        invoices.forEach((doc) => {
+          if (remaining <= 0) return;
+          const due = Math.min(remaining, doc.total);
+          const days = Math.max(0, Math.floor((Date.now() - Date.parse(doc.date)) / 86400000));
+          const age = days <= 30 ? buckets[0] : days <= 60 ? buckets[1] : days <= 90 ? buckets[2] : buckets[3];
+          debtRows.push({ name: party.n, age, amount: due });
+          remaining -= due;
+        });
+        if (remaining > 0) debtRows.push({ name: party.n, age: buckets[4], amount: remaining });
+      });
+      summary = [["عدد العملاء المدينين", new Set(debtRows.map((x) => x.name)).size], ["إجمالي الديون", formatMoney(sum(debtRows.map((x) => x.amount)))], ...buckets.map((bucket): [string, string] => [bucket, formatMoney(sum(debtRows.filter((x) => x.age === bucket).map((x) => x.amount)))])];
+      headers = ["العميل", "عمر الدين", "المبلغ"];
+      rows = debtRows.map((entry, index) => <tr key={entry.name + index}><td>{entry.name}</td><td>{entry.age}</td><td>{formatMoney(entry.amount)}</td></tr>);
+    } else {
+      const customer = reportType === "تحليل العملاء";
+      const kind = customer ? 1 : 0;
+      const mainName = customer ? "المبيعات" : "المشتريات";
+      const returnName = customer ? "مرتجع مبيعات" : "مرتجع مشتريات";
+      const parties = activeParties.filter((party) => party.c === kind);
+      const records = parties.map((party) => {
+        const docs = snapshot.docs.filter((doc) => doc.partyId === party.id && doc.name === mainName && inRange(doc));
+        const returned = snapshot.docs.filter((doc) => doc.partyId === party.id && doc.name === returnName && inRange(doc));
+        const allDocs = snapshot.docs.filter((doc) => doc.partyId === party.id && doc.name === mainName);
+        const first = allDocs.map((doc) => doc.date).sort()[0] || "";
+        const last = allDocs.map((doc) => doc.date).sort().at(-1) || "";
+        return { party, docs, returned, first, last, total: sum(docs.map((x) => x.total)), returns: sum(returned.map((x) => x.total)) };
+      });
+      summary = [
+        ["عدد الحسابات", parties.length],
+        ["تعاملوا خلال الفترة", records.filter((x) => x.docs.length > 0).length],
+        ["جدد خلال الفترة", records.filter((x) => x.first && inRange({ date: x.first })).length],
+        ["بلا تعامل", records.filter((x) => !x.docs.length).length],
+        ["عدد الفواتير", sum(records.map((x) => x.docs.length))],
+        ["إجمالي الحركة", formatMoney(sum(records.map((x) => x.total)))],
+        ["المرتجعات", formatMoney(sum(records.map((x) => x.returns)))],
+        ["صافي الأرصدة", formatMoney(sum(records.map((x) => x.party.bal)))]
+      ];
+      headers = [customer ? "العميل" : "المورد", "الحالة", "عدد الفواتير", "الإجمالي", "المرتجعات", "آخر تعامل", "الرصيد الحالي"];
+      rows = records.map((entry) => <tr key={entry.party.id}><td>{entry.party.n}</td><td>{entry.docs.length ? "نشط" : "بلا تعامل في الفترة"}</td><td>{entry.docs.length}</td><td>{formatMoney(entry.total)}</td><td>{formatMoney(entry.returns)}</td><td>{entry.last ? dateText(entry.last) : "—"}</td><td>{formatMoney(entry.party.bal)}</td></tr>);
+    }
+
+    const summaryOnly = mode === "ملخص";
+    return <>
+      <Panel title="تقارير الحسابات" hint="تحليل الخزائن والمصروفات والديون والعملاء والموردين">
+        <div className="erp-form-grid">
+          <Field label="نوع التقرير"><SelectInput value={reportType} onChange={(e) => setReportType(e.target.value)}>{["الخزينة والبنوك والمحافظ", "المصروفات والإيرادات", "كشف حساب العملاء والموردين", "أعمار الديون", "تحليل العملاء", "تحليل الموردين"].map((x) => <option key={x}>{x}</option>)}</SelectInput></Field>
+          <Field label="طريقة العرض"><SelectInput value={mode} onChange={(e) => setMode(e.target.value)}><option>ملخص</option><option>مجمّع</option><option>تفصيلي</option></SelectInput></Field>
+          {reportType === "كشف حساب العملاء والموردين" && <Field label="الحساب"><SelectInput value={partyId} onChange={(e) => setPartyId(e.target.value)}><option value="">كل الحسابات</option>{activeParties.map((party) => <option key={party.id} value={party.id}>{party.n}</option>)}</SelectInput></Field>}
+          <Field label="من تاريخ"><TextInput type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
+          <Field label="إلى تاريخ"><TextInput type="date" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
+        </div>
+      </Panel>
+      <SummaryCards items={summary} />
+      {!summaryOnly && <Panel title={reportType}><DataTable headers={headers}>{rows.length ? rows : <Empty>لا توجد بيانات مطابقة.</Empty>}</DataTable></Panel>}
     </>;
   }
 
