@@ -300,13 +300,15 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         existing.n = String(input.n).trim();
         existing.phone = String(input.phone || "");
       } else {
-        state.parties.push({
+        const created: Party = {
           id: String(input.id || operation.id),
           n: String(input.n).trim(),
           phone: String(input.phone || ""),
           c: Number(input.c) === 1 ? 1 : 0,
           bal: Number(input.bal) || 0
-        });
+        };
+        state.parties.push(created);
+        addPartyMovement(state, operation, created, created.bal, "رصيد افتتاحي");
       }
       break;
     }
