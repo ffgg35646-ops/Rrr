@@ -160,8 +160,14 @@ export default function HomePage() {
 
   useEffect(() => {
     setIsOnline(navigator.onLine);
-    const onOnline = () => setIsOnline(true);
-    const onOffline = () => setIsOnline(false);
+    const onOnline = () => {
+      setIsOnline(true);
+      setSyncMessage("عاد الاتصال — جارٍ تحديث بيانات REE من الخادم.");
+    };
+    const onOffline = () => {
+      setIsOnline(false);
+      setSyncMessage("أوفلاين — العمليات الجديدة تحفظ محليًا وتنتظر عودة الاتصال.");
+    };
     window.addEventListener("online", onOnline);
     window.addEventListener("offline", onOffline);
 
@@ -487,6 +493,13 @@ export default function HomePage() {
           </header>
 
           <main className="main">
+            {(pendingCount > 0 || !isOnline || /تعارض|رُفض|تعذر|تثبيت/.test(syncMessage)) && (
+              <div className={"sync-notice " + (!isOnline ? "offline" : pendingCount > 0 ? "pending" : "warning")} role="status">
+                <span className="sync-notice-dot" />
+                <span>{syncMessage}</span>
+                {pendingCount > 0 && <b>{pendingCount} عملية تنتظر المزامنة</b>}
+              </div>
+            )}
             {pageIsHome ? (
               <div className="dashboard-content">
                 <div className="demo-banner">
