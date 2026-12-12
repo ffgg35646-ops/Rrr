@@ -327,9 +327,12 @@ export default function HomePage() {
       baseVersion: snapshot.version,
       createdAt: new Date().toISOString()
     };
-    await localDb().pending.put(op);
-    setSnapshot({ ...snapshot, name });
-    await localDb().kv.put({ key: "snapshot", value: { ...snapshot, name } });
+    const nextSnapshot = { ...snapshot, name };
+    await localDb().transaction("rw", localDb().kv, localDb().pending, async () => {
+      await localDb().pending.put(op);
+      await localDb().kv.put({ key: "snapshot", value: nextSnapshot });
+    });
+    setSnapshot(nextSnapshot);
     setRenameMode(false);
     await refreshPendingCount();
     if (auth && navigator.onLine) await syncNow(auth);
@@ -527,9 +530,20 @@ export default function HomePage() {
                     <h1>صباح الخير، <span>{auth.user.username}</span> <i>✦</i></h1>
                     <small>نتمنى لك يومًا مليئًا بالإنجاز والنجاح.</small>
                   </div>
-                  <div className="welcome-date">
-                    <b>لوحة التحكم الرئيسية</b>
-                    <span>{isOnline ? "كل بياناتك متزامنة" : "أنت تعمل دون اتصال"}</span>
+                  <div className="welcome-tools">
+                    <div className="welcome-date">
+                      <b>لوحة التحكم الرئيسية</b>
+                      <span>{isOnline ? "كل بياناتك متزامنة" : "أنت تعمل دون اتصال"}</span>
+                    </div>
+                    {renameMode ? (
+                      <form className="rename-form" onSubmit={saveName}>
+                        <input value={renameValue} onChange={(event) => setRenameValue(event.target.value)} aria-label="اسم المنصة" autoFocus maxLength={80} />
+                        <button className="rename-save" type="submit">حفظ</button>
+                        <button className="rename-cancel" type="button" onClick={() => setRenameMode(false)}>إلغاء</button>
+                      </form>
+                    ) : (
+                      <button className="rename-toggle" onClick={() => { setRenameValue(snapshot.name); setRenameMode(true); }}>تغيير اسم المنصة</button>
+                    )}
                   </div>
                 </section>
 
