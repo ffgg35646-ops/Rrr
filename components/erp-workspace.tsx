@@ -1353,7 +1353,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
       BarcodeScreen: () => renderers.current.BarcodeScreen()
     };
   }
-  const Stable = stableScreensRef.current;
+  const Stable = stableScreensRef.current!;
 
   function PageContent() {
     if (page === "المبيعات" || page === "المشتريات" || page === "مرتجع مبيعات" || page === "مرتجع مشتريات") return <Stable.InvoiceScreen name={page} />;
