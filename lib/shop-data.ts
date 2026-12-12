@@ -76,7 +76,13 @@ export type ShopOperation = {
   name?: string;
 };
 
-const today = () => new Date().toLocaleDateString("en-CA");
+const today = () => {
+  const date = new Date();
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return year + "-" + month + "-" + day;
+};
 const nowIso = () => new Date().toISOString();
 
 export function createDefaultSnapshot(): ShopSnapshot {
@@ -375,6 +381,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const isSale = doc.name === "المبيعات" || doc.name === "مرتجع مبيعات";
       const isReturn = doc.name === "مرتجع مبيعات" || doc.name === "مرتجع مشتريات";
       const party = findParty(state, doc.partyId, isSale ? 1 : 0);
+      const branchId = String(doc.branchId || state.branches.find((x) => x.primary && !x.off)?.id || state.branches.find((x) => !x.off)?.id || "");
+      if (!branchId || !state.branches.some((branch) => branch.id === branchId && !branch.off)) {
+        throw new Error("اختر فرعًا نشطًا للفاتورة.");
+      }
       const stockDirection = doc.name === "المبيعات" || doc.name === "مرتجع مشتريات" ? -1 : 1;
       if (!["المبيعات", "المشتريات", "مرتجع مبيعات", "مرتجع مشتريات"].includes(doc.name)) throw new Error("نوع الفاتورة غير صحيح.");
       const account = doc.pay === null ? -1 : Number(doc.pay);
@@ -387,20 +397,26 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (isReturn && doc.refId) {
         const source = state.docs.find((x) => x.id === doc.refId && x.partyId === doc.partyId && x.name === (doc.name === "مرتجع مبيعات" ? "المبيعات" : "المشتريات"));
         if (!source) throw new Error("الفاتورة الأصلية غير موجودة لهذا الطرف.");
-        for (const line of doc.cart) {
-          const sold = totalOf(source.cart.filter((x) => x.itemId === line.itemId), (x) => x.q);
-          const returned = totalOf(state.docs.filter((x) => x.refId === doc.refId), (x) => totalOf(x.cart.filter((y) => y.itemId === line.itemId), (y) => y.q));
-          if (line.q > sold - returned) throw new Error("كمية المرتجع أكبر من الكمية المتبقية في الفاتورة.");
+        const returnQuantities = new Map<string, number>();
+        doc.cart.forEach((line) => returnQuantities.set(line.itemId, (returnQuantities.get(line.itemId) || 0) + Number(line.q)));
+        for (const [itemId, quantity] of returnQuantities) {
+          const sold = totalOf(source.cart.filter((x) => x.itemId === itemId), (x) => x.q);
+          const returned = totalOf(state.docs.filter((x) => x.refId === doc.refId), (x) => totalOf(x.cart.filter((y) => y.itemId === itemId), (y) => y.q));
+          if (quantity > sold - returned) throw new Error("كمية المرتجع أكبر من الكمية المتبقية في الفاتورة.");
         }
       }
+      const invoiceQuantities = new Map<string, number>();
       doc.cart.forEach((line) => {
-        const item = findItem(state, line.itemId);
         requirePositive(Number(line.q), "الكمية");
-        if (stockDirection < 0 && Number(item.stock[doc.branchId || state.branches[0].id] || 0) < line.q) {
+        if (!Number.isFinite(Number(line.p)) || Number(line.p) < 0) throw new Error("سعر الصنف غير صحيح.");
+        invoiceQuantities.set(line.itemId, (invoiceQuantities.get(line.itemId) || 0) + Number(line.q));
+      });
+      invoiceQuantities.forEach((quantity, itemId) => {
+        const item = findItem(state, itemId);
+        if (stockDirection < 0 && Number(item.stock[branchId] || 0) < quantity) {
           throw new Error("الكمية المطلوبة أكبر من مخزون الصنف " + item.n);
         }
       });
-      const branchId = String(doc.branchId || state.branches.find((x) => x.primary)?.id || state.branches[0]?.id);
       doc.cart.forEach((line) => {
         const item = findItem(state, line.itemId);
         item.stock[branchId] = Number(item.stock[branchId] || 0) + stockDirection * Number(line.q);
@@ -465,6 +481,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const mode = String(payload.mode);
       const branchId = String(payload.branchId);
       const lines = payload.lines as Array<{ itemId: string; quantity: number }>;
+      if (!state.branches.some((branch) => branch.id === branchId && !branch.off)) throw new Error("الفرع غير موجود أو موقوف.");
       if (!Array.isArray(lines) || !lines.length) throw new Error("أدخل كميات الأصناف.");
       if (mode === "opening" && state.openedBranches.includes(branchId)) throw new Error("تم تسجيل مخزون أول المدة لهذا الفرع من قبل.");
       lines.forEach((line) => {
@@ -503,6 +520,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
     }
     case "stock.count.save": {
       const branchId = String(payload.branchId);
+      if (!state.branches.some((branch) => branch.id === branchId && !branch.off)) throw new Error("الفرع غير موجود أو موقوف.");
       const session = state.counts.find((count) => count.branchId === branchId);
       if (!session) throw new Error("لا توجد جلسة جرد مفتوحة لهذا الفرع.");
       const lines = payload.lines as Array<{ itemId: string; counted: number }>;
@@ -611,8 +629,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const record = payload.check as CheckRecord;
       if (!record || !String(record.no || "").trim() || !String(record.due || "")) throw new Error("أكمل بيانات الشيك.");
       requirePositive(Number(record.amount), "مبلغ الشيك");
-      findParty(state, record.partyId);
-      state.checks.unshift({ ...record, id: String(record.id || operation.id), amount: Number(record.amount), status: "منتظر" });
+      const party = findParty(state, record.partyId, record.direction === "in" ? 1 : 0);
+      if (state.checks.some((check) => check.no === String(record.no).trim())) throw new Error("رقم الشيك مسجل من قبل.");
+      state.checks.unshift({ ...record, no: String(record.no).trim(), id: String(record.id || operation.id), amount: Number(record.amount), status: "منتظر" });
       break;
     }
     case "check.status": {
@@ -625,7 +644,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const sign = check.direction === "in" ? 1 : -1;
         if (sign < 0 && check.amount > state.balances[account]) throw new Error("الرصيد لا يكفي لصرف الشيك.");
         state.balances[account] += sign * check.amount;
-        party.bal += check.direction === "in" ? -check.amount : check.amount;
+        party.bal -= check.amount;
+        addPartyMovement(state, operation, party, -check.amount, "صرف / تحصيل شيك " + check.no);
         addLedger(state, operation, account, sign * check.amount, "شيك " + check.no);
         check.status = "تم الصرف";
       } else if (payload.status === "مرتد") check.status = "مرتد";
