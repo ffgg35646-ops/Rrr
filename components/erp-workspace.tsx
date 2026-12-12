@@ -473,26 +473,54 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     </>;
   }
 
-  function GeneralMovements() {
+  function ExpensesScreen() {
+    const [searchText, setSearchText] = useState("");
+    const [kind, setKind] = useState("مصروف");
+    const [category, setCategory] = useState("عام");
     const [account, setAccount] = useState("0");
-    const [direction, setDirection] = useState("1");
     const [amount, setAmount] = useState("");
     const [note, setNote] = useState("");
+    const [from, setFrom] = useState("");
+    const [to, setTo] = useState("");
+    const entries = snapshot.expenses.filter((entry) =>
+      (!from || entry.date >= from) && (!to || entry.date <= to) &&
+      (entry.category + entry.note).toLowerCase().includes(searchText.toLowerCase())
+    );
+    const expensesTotal = sum(entries.filter((x) => x.kind === "مصروف").map((x) => x.amount));
+    const incomeTotal = sum(entries.filter((x) => x.kind === "إيراد").map((x) => x.amount));
     const save = async (event: FormEvent) => {
       event.preventDefault();
-      await run("account.adjust", { account: Number(account), direction: Number(direction), amount: Number(amount), note });
+      if (!category.trim() || Number(amount) <= 0) return feedback("أدخل بندًا ومبلغًا صحيحًا.", "error");
+      await run("expense.create", { kind, category, account: Number(account), amount: Number(amount), note });
       setAmount(""); setNote("");
     };
     return <>
-      <SummaryCards items={[["إجمالي الأرصدة", formatMoney(allBalance)], ["إيرادات مسجلة", formatMoney(sum(snapshot.ledger.filter((x) => x.amount > 0).map((x) => x.amount)))], ["مدفوعات مسجلة", formatMoney(sum(snapshot.ledger.filter((x) => x.amount < 0).map((x) => -x.amount)))]]} />
-      <Panel title="تسجيل مصروف أو إيراد">
+      <SummaryCards items={[
+        ["إجمالي المصروفات", formatMoney(expensesTotal)],
+        ["إجمالي الإيرادات", formatMoney(incomeTotal)],
+        ["الصافي", formatMoney(incomeTotal - expensesTotal)],
+        ["عدد الحركات", entries.length]
+      ]} />
+      <Panel title="تسجيل مصروف أو إيراد" hint="يتم خصم المصروف من الحساب المختار أو إضافة الإيراد إليه">
         <form className="erp-form-grid" onSubmit={save}>
-          <Field label="النوع"><SelectInput value={direction} onChange={(e) => setDirection(e.target.value)}><option value="-1">مصروف / صرف</option><option value="1">إيراد / قبض</option></SelectInput></Field>
-          <Field label="الحساب"><SelectInput value={account} onChange={(e) => setAccount(e.target.value)}>{ACCOUNTS.map((n, i) => <option key={n} value={i}>{n}</option>)}</SelectInput></Field>
+          <Field label="نوع الحركة"><SelectInput value={kind} onChange={(e) => setKind(e.target.value)}><option>مصروف</option><option>إيراد</option></SelectInput></Field>
+          <Field label="البند / التصنيف"><TextInput value={category} onChange={(e) => setCategory(e.target.value)} placeholder="إيجار، كهرباء، رواتب، صيانة..." required /></Field>
+          <Field label="الحساب"><SelectInput value={account} onChange={(e) => setAccount(e.target.value)}>{ACCOUNTS.map((name, index) => <option key={name} value={index}>{name}</option>)}</SelectInput></Field>
           <Field label="المبلغ"><TextInput type="number" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} required /></Field>
-          <Field label="البيان"><TextInput value={note} onChange={(e) => setNote(e.target.value)} required /></Field>
-          <div className="erp-form-actions"><Action type="submit">حفظ العملية</Action></div>
+          <Field label="البيان"><TextInput value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+          <div className="erp-form-actions"><Action type="submit">حفظ الحركة</Action></div>
         </form>
+      </Panel>
+      <Panel title="سجل المصروفات والإيرادات">
+        <div className="erp-form-grid">
+          <Field label="من تاريخ"><TextInput type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
+          <Field label="إلى تاريخ"><TextInput type="date" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
+          <Field label="بحث بالبند أو البيان"><TextInput value={searchText} onChange={(e) => setSearchText(e.target.value)} /></Field>
+        </div>
+        <DataTable headers={["التاريخ", "النوع", "البند", "الحساب", "المبلغ", "البيان"]}>
+          {entries.map((entry) => <tr key={entry.id}><td>{dateText(entry.date)}</td><td>{entry.kind}</td><td>{entry.category}</td><td>{ACCOUNTS[entry.account]}</td><td>{formatMoney(entry.amount)}</td><td>{entry.note || "—"}</td></tr>)}
+          {!entries.length && <Empty />}
+        </DataTable>
       </Panel>
       {messageBox()}
     </>;
@@ -901,7 +929,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     if (page === "الخزينة") return <AccountScreen account={0} name="الخزينة" />;
     if (page === "البنوك") return <AccountScreen account={1} name="البنك" />;
     if (page === "المحافظ") return <AccountScreen account={2} name="المحفظة" />;
-    if (page === "المصروفات والإيرادات") return <GeneralMovements />;
+    if (page === "المصروفات والإيرادات") return <ExpensesScreen />;
     if (page === "كشف حساب تفصيلي") return <CashLedger />;
     if (page === "الرصيد الافتتاحي") return <OpeningBalances />;
     if (page === "الشيكات") return <ChecksScreen />;
