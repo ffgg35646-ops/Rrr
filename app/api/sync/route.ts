@@ -130,8 +130,7 @@ export async function POST(request: Request) {
           await events.insertOne(event, { session });
 
           const increments: Record<string, number> = {
-            ["balances." + account]: raw.type === "sale" ? amount : -amount,
-            version: 1
+            ["balances." + account]: raw.type === "sale" ? amount : -amount
           };
           if (raw.type === "sale") increments["week.6"] = amount;
           if (raw.type === "purchase") increments.buy = amount;
