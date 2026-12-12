@@ -204,9 +204,9 @@ export default function HomePage() {
 
   useEffect(() => {
     if (!auth) return;
-    // Refresh once when opening a screen. Avoid timed refreshes inside forms,
-    // because a remote update must not erase unsaved text fields.
-    if (navigator.onLine) void syncNow(auth);
+    // Refresh on the dashboard. Forms keep their draft values stable until
+    // the user saves or explicitly requests a manual sync.
+    if (navigator.onLine && activePage === "الرئيسية") void syncNow(auth);
     const handleOnline = () => {
       if (activePage === "الرئيسية") void syncNow(auth);
     };
