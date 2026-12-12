@@ -118,19 +118,23 @@ export default function HomePage() {
         setSyncMessage("متصل — البيانات محدثة من الخادم.");
       }
 
-      // The server is authoritative. Re-apply only operations that arrived
-      // locally while the request was in flight, so they are not lost.
+      // Commit the server snapshot and the still-pending local queue in one
+      // IndexedDB transaction. A new local save cannot slip between the read
+      // and write and be visually overwritten by this sync response.
       let mergedSnapshot = normaliseSnapshot(payload.snapshot);
-      const stillPending = await db.pending.orderBy("createdAt").toArray();
-      for (const operation of stillPending) {
-        try {
-          mergedSnapshot = applyShopOperation(mergedSnapshot, operation);
-        } catch {
-          // Keep the pending operation for server-side validation on retry,
-          // but do not let an invalid optimistic operation corrupt the view.
+      let stillPending: LocalOperation[] = [];
+      await db.transaction("rw", db.pending, db.kv, async () => {
+        stillPending = await db.pending.orderBy("createdAt").toArray();
+        for (const operation of stillPending) {
+          try {
+            mergedSnapshot = applyShopOperation(mergedSnapshot, operation);
+          } catch {
+            // Preserve an optimistic local view only when the operation is
+            // still valid against the authoritative server snapshot.
+          }
         }
-      }
-      await db.kv.put({ key: "snapshot", value: mergedSnapshot });
+        await db.kv.put({ key: "snapshot", value: mergedSnapshot });
+      });
       setSnapshot(mergedSnapshot);
       setPendingCount(stillPending.length);
     } catch (error) {
