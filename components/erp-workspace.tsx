@@ -1141,8 +1141,6 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
       let explanation = "النتائج محسوبة مباشرة من بيانات المتجر المحفوظة، وفق الفترة والفرع المحددين.";
       let totalLabel = "إجمالي القيمة";
       const total = (list: ShopSnapshot["docs"]) => sum(list.map((doc) => doc.total));
-      const returnLineProfit = (doc: ShopSnapshot["docs"][number]) =>
-        sum(doc.cart.map((line) => line.q * (line.p - line.cost)));
       const profitBy = (keyFor: (entry: QueryLine) => string) => {
         const values = new Map<string, number>();
         linesOf(sales).forEach((entry) => values.set(keyFor(entry), (values.get(keyFor(entry)) || 0) + entry.line.q * (entry.line.p - entry.line.cost)));
@@ -1435,9 +1433,10 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
           rows = suppliers.map((party) => {
             const buys = purchases.filter((doc) => doc.partyId === party.id);
             const returns = purchaseReturns.filter((doc) => doc.partyId === party.id);
-            const allBuys = snapshot.docs.filter((doc) => doc.name === "المشتريات" && doc.partyId === party.id).sort((a, b) => b.date.localeCompare(a.date));
-            const allReturns = snapshot.docs.filter((doc) => doc.name === "مرتجع مشتريات" && doc.partyId === party.id);
-            const lastDate = allBuys[0]?.date || "";
+            const allSupplierDocs = snapshot.docs.filter((doc) =>
+              (doc.name === "المشتريات" || doc.name === "مرتجع مشتريات") && doc.partyId === party.id
+            ).sort((a, b) => b.date.localeCompare(a.date));
+            const lastDate = allSupplierDocs[0]?.date || "";
             const idleDays = lastDate ? Math.max(0, Math.floor((Date.parse(today()) - Date.parse(lastDate)) / 86400000)) : null;
             const bought = total(buys);
             const returned = total(returns);
@@ -1621,7 +1620,12 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     })();
 
     const filteredRows = data.rows.filter((entry) => !rowSearch.trim() || entry.cells.join(" ").toLowerCase().includes(rowSearch.trim().toLowerCase()));
-    const amountTotal = sum(filteredRows.map((entry) => entry.amount));
+    const amountTotal = (() => {
+      if (reportId === "sales_net" || reportId === "sret_net_sales") return filteredRows.find((entry) => entry.id === "net")?.amount || 0;
+      if (reportId === "purch_total") return filteredRows.find((entry) => entry.id === "sum")?.amount || 0;
+      if (reportId === "sales_avg_inv") return filteredRows.find((entry) => entry.id === "average")?.amount || 0;
+      return sum(filteredRows.map((entry) => entry.amount));
+    })();
     const groupedRows = (() => {
       const map = new Map<string, { count: number; amount: number }>();
       filteredRows.forEach((entry) => {
@@ -1641,7 +1645,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     ];
     const supplierList = snapshot.parties.filter((party) => party.c === 0 && !party.off);
     const supplierBuyDocs = snapshot.docs.filter((doc) => doc.name === "المشتريات");
-    const suppliersWithPeriodActivity = new Set(purchases.map((doc) => doc.partyId));
+    const suppliersWithPeriodActivity = new Set([...purchases, ...purchaseReturns].map((doc) => doc.partyId));
     const suppliersEverBought = new Set(supplierBuyDocs.map((doc) => doc.partyId));
     const firstBuyDates = supplierList.map((party) => {
       const dates = supplierBuyDocs.filter((doc) => doc.partyId === party.id).map((doc) => doc.date).sort();
