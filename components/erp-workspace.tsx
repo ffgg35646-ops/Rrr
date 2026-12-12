@@ -20,7 +20,7 @@ const today = () => new Date().toLocaleDateString("en-CA");
 
 function feedback(text: string, tone: "success" | "error" = "success") {
   if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent("ree:feedback", { detail: { text, tone } }));
+    window.dispatchEvent(new CustomEvent("ree:feedback", { detail: text ? { text, tone } : null }));
   }
 }
 function ErpFeedback() {
@@ -717,8 +717,10 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     const sourceName = kind;
     const returnName = sale ? "مرتجع مبيعات" : "مرتجع مشتريات";
     const inRange = (doc: { date: string }) => (!from || doc.date >= from) && (!to || doc.date <= to);
-    const docs = snapshot.docs.filter((doc) => doc.name === sourceName && inRange(doc));
-    const returned = snapshot.docs.filter((doc) => doc.name === returnName && inRange(doc));
+    const sourceDocs = snapshot.docs.filter((doc) => doc.name === sourceName && inRange(doc));
+    const returnDocs = snapshot.docs.filter((doc) => doc.name === returnName && inRange(doc));
+    const docs = view === "المرتجعات" ? returnDocs : sourceDocs;
+    const returned = view === "المرتجعات" ? [] : returnDocs;
     const total = sum(docs.map((doc) => doc.total));
     const returnedTotal = sum(returned.map((doc) => doc.total));
     const net = total - returnedTotal;
