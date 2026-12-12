@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type ButtonHTMLAttributes } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type ButtonHTMLAttributes } from "react";
 import {
   formatMoney, getAvailableReturnQuantity, getItemStock,
   type ShopSnapshot, type ShopItem, type Branch, type InvoiceLine
@@ -1281,37 +1281,111 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     </Panel>;
   }
 
+  // Keep page component identities stable while the parent receives fresh
+  // snapshots. The renderer refs point at the newest closures, while each
+  // stable wrapper owns the screen's hooks and preserves its draft form state.
+  const screenRenderersRef = useRef({
+    ItemsScreen, PartiesScreen, InvoiceScreen, VoucherScreen, StockScreen,
+    TransferScreen, AccountScreen, ExpensesScreen, ChecksScreen, BankMatchScreen,
+    MoneyTransferScreen, BranchesScreen, CrudPeopleScreen, ReportsScreen,
+    QueryScreen, StockReports, AccountReports, FinalAccounts, BankReports,
+    CommissionScreen, CashLedger, OpeningBalances, ShiftScreen, BarcodeScreen
+  });
+  screenRenderersRef.current = {
+    ItemsScreen, PartiesScreen, InvoiceScreen, VoucherScreen, StockScreen,
+    TransferScreen, AccountScreen, ExpensesScreen, ChecksScreen, BankMatchScreen,
+    MoneyTransferScreen, BranchesScreen, CrudPeopleScreen, ReportsScreen,
+    QueryScreen, StockReports, AccountReports, FinalAccounts, BankReports,
+    CommissionScreen, CashLedger, OpeningBalances, ShiftScreen, BarcodeScreen
+  };
+  const stableScreensRef = useRef<{
+    ItemsScreen: () => ReactNode;
+    PartiesScreen: () => ReactNode;
+    InvoiceScreen: (props: { name: string }) => ReactNode;
+    VoucherScreen: () => ReactNode;
+    StockScreen: (props: { mode: "opening" | "set" | "waste" | "count" }) => ReactNode;
+    TransferScreen: () => ReactNode;
+    AccountScreen: (props: { account: number; name: string }) => ReactNode;
+    ExpensesScreen: () => ReactNode;
+    ChecksScreen: () => ReactNode;
+    BankMatchScreen: () => ReactNode;
+    MoneyTransferScreen: () => ReactNode;
+    BranchesScreen: () => ReactNode;
+    CrudPeopleScreen: (props: { mode: "users" | "sellers" }) => ReactNode;
+    ReportsScreen: () => ReactNode;
+    QueryScreen: () => ReactNode;
+    StockReports: () => ReactNode;
+    AccountReports: () => ReactNode;
+    FinalAccounts: () => ReactNode;
+    BankReports: () => ReactNode;
+    CommissionScreen: () => ReactNode;
+    CashLedger: () => ReactNode;
+    OpeningBalances: () => ReactNode;
+    ShiftScreen: () => ReactNode;
+    BarcodeScreen: () => ReactNode;
+  } | null>(null);
+  if (!stableScreensRef.current) {
+    const renderers = screenRenderersRef;
+    stableScreensRef.current = {
+      ItemsScreen: () => renderers.current.ItemsScreen(),
+      PartiesScreen: () => renderers.current.PartiesScreen(),
+      InvoiceScreen: (props) => renderers.current.InvoiceScreen(props),
+      VoucherScreen: () => renderers.current.VoucherScreen(),
+      StockScreen: (props) => renderers.current.StockScreen(props),
+      TransferScreen: () => renderers.current.TransferScreen(),
+      AccountScreen: (props) => renderers.current.AccountScreen(props),
+      ExpensesScreen: () => renderers.current.ExpensesScreen(),
+      ChecksScreen: () => renderers.current.ChecksScreen(),
+      BankMatchScreen: () => renderers.current.BankMatchScreen(),
+      MoneyTransferScreen: () => renderers.current.MoneyTransferScreen(),
+      BranchesScreen: () => renderers.current.BranchesScreen(),
+      CrudPeopleScreen: (props) => renderers.current.CrudPeopleScreen(props),
+      ReportsScreen: () => renderers.current.ReportsScreen(),
+      QueryScreen: () => renderers.current.QueryScreen(),
+      StockReports: () => renderers.current.StockReports(),
+      AccountReports: () => renderers.current.AccountReports(),
+      FinalAccounts: () => renderers.current.FinalAccounts(),
+      BankReports: () => renderers.current.BankReports(),
+      CommissionScreen: () => renderers.current.CommissionScreen(),
+      CashLedger: () => renderers.current.CashLedger(),
+      OpeningBalances: () => renderers.current.OpeningBalances(),
+      ShiftScreen: () => renderers.current.ShiftScreen(),
+      BarcodeScreen: () => renderers.current.BarcodeScreen()
+    };
+  }
+  const Stable = stableScreensRef.current;
+
   function PageContent() {
-    if (page === "المبيعات" || page === "المشتريات" || page === "مرتجع مبيعات" || page === "مرتجع مشتريات") return <InvoiceScreen name={page} />;
-    if (page === "السداد") return <VoucherScreen />;
-    if (page === "الأصناف") return <ItemsScreen />;
-    if (page === "العملاء والموردون") return <PartiesScreen />;
-    if (page === "تحويلات بين الفروع") return <TransferScreen />;
-    if (page === "مخزون أول المدة") return <StockScreen mode="opening" />;
-    if (page === "تسوية سريعة") return <StockScreen mode="set" />;
-    if (page === "التوالف والهالك") return <StockScreen mode="waste" />;
-    if (page === "الجرد") return <StockScreen mode="count" />;
-    if (page === "ملصقات الباركود") return <BarcodeScreen />;
-    if (page === "الخزينة") return <AccountScreen account={0} name="الخزينة" />;
-    if (page === "البنوك") return <AccountScreen account={1} name="البنك" />;
-    if (page === "المحافظ") return <AccountScreen account={2} name="المحفظة" />;
-    if (page === "المصروفات والإيرادات") return <ExpensesScreen />;
-    if (page === "الحسابات" || page === "تقارير الحسابات") return <AccountReports />;
-    if (page === "كشف حساب تفصيلي") return <CashLedger />;
-    if (page === "الرصيد الافتتاحي") return <OpeningBalances />;
-    if (page === "الشيكات") return <ChecksScreen />;
-    if (page === "تقارير البنوك") return <BankReports />;
-    if (page === "المطابقة البنكية") return <BankMatchScreen />;
-    if (page === "التحويلات المالية") return <MoneyTransferScreen />;
-    if (page === "مركز التقارير") return <ReportsScreen />;
-    if (page === "مركز الاستعلامات") return <QueryScreen />;
-    if (page === "تقارير المخزون") return <StockReports />;
-    if (page === "الحسابات الختامية") return <FinalAccounts />;
-    if (page === "الفروع") return <BranchesScreen />;
-    if (page === "المستخدمين") return <CrudPeopleScreen mode="users" />;
-    if (page === "البائعين") return <CrudPeopleScreen mode="sellers" />;
-    if (page === "العمولات") return <CommissionScreen />;
-    if (page === "الورديات") return <ShiftScreen />;
+    if (page === "المبيعات" || page === "المشتريات" || page === "مرتجع مبيعات" || page === "مرتجع مشتريات") return <Stable.InvoiceScreen name={page} />;
+    if (page === "السداد") return <Stable.VoucherScreen />;
+    if (page === "الأصناف") return <Stable.ItemsScreen />;
+    if (page === "العملاء والموردون") return <Stable.PartiesScreen />;
+    if (page === "تحويلات بين الفروع") return <Stable.TransferScreen />;
+    if (page === "مخزون أول المدة") return <Stable.StockScreen mode="opening" />;
+    if (page === "تسوية سريعة") return <Stable.StockScreen mode="set" />;
+    if (page === "التوالف والهالك") return <Stable.StockScreen mode="waste" />;
+    if (page === "الجرد") return <Stable.StockScreen mode="count" />;
+    if (page === "ملصقات الباركود") return <Stable.BarcodeScreen />;
+    if (page === "الخزينة") return <Stable.AccountScreen account={0} name="الخزينة" />;
+    if (page === "البنوك") return <Stable.AccountScreen account={1} name="البنك" />;
+    if (page === "المحافظ") return <Stable.AccountScreen account={2} name="المحفظة" />;
+    if (page === "المصروفات والإيرادات") return <Stable.ExpensesScreen />;
+    if (page === "الحسابات" || page === "تقارير الحسابات") return <Stable.AccountReports />;
+    if (page === "كشف حساب تفصيلي") return <Stable.CashLedger />;
+    if (page === "الرصيد الافتتاحي") return <Stable.OpeningBalances />;
+    if (page === "الشيكات") return <Stable.ChecksScreen />;
+    if (page === "تقارير البنوك") return <Stable.BankReports />;
+    if (page === "المطابقة البنكية") return <Stable.BankMatchScreen />;
+    if (page === "التحويلات المالية") return <Stable.MoneyTransferScreen />;
+    if (page === "مركز التقارير") return <Stable.ReportsScreen />;
+    if (page === "مركز الاستعلامات") return <Stable.QueryScreen />;
+    if (page === "تقارير المخزون") return <Stable.StockReports />;
+    if (page === "الحسابات الختامية") return <Stable.FinalAccounts />;
+    if (page === "الفروع") return <Stable.BranchesScreen />;
+    if (page === "المستخدمين") return <Stable.CrudPeopleScreen mode="users" />;
+    if (page === "البائعين") return <Stable.CrudPeopleScreen mode="sellers" />;
+    if (page === "العمولات") return <Stable.CommissionScreen />;
+    if (page === "الورديات") return <Stable.ShiftScreen />;
     return <Panel title={page}><p className="erp-muted">هذه الشاشة غير مفعّلة بعد.</p></Panel>;
   }
 
@@ -1320,7 +1394,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
       <div><span>REE ERP</span><h1>{page}</h1></div>
       <small>بيانات محدثة من قاعدة المتجر · {new Date().toLocaleDateString("ar-EG")}</small>
     </div>
-    <PageContent />
+    {PageContent()}
     {messageBox()}
   </div>;
 }
