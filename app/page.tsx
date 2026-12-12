@@ -78,7 +78,8 @@ export default function HomePage() {
     let watchedOperationError: string | null = null;
     try {
       const db = localDb();
-      const startingVersion = snapshot.version;
+      const cachedSnapshot = await db.kv.get("snapshot");
+      const startingVersion = normaliseSnapshot(cachedSnapshot?.value as Partial<ShopSnapshot> | undefined).version;
       const pending = await db.pending.orderBy("createdAt").toArray();
       let payload: {
         snapshot: ShopSnapshot;
