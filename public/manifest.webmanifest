@@ -1,0 +1,15 @@
+{
+  "name": "REE - إدارة المحل",
+  "short_name": "REE",
+  "description": "نظام إدارة محل يعمل أونلاين وأوفلاين",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#edf2f0",
+  "theme_color": "#0d3b33",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

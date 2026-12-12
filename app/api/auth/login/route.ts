@@ -1,0 +1,67 @@
+import { NextResponse } from "next/server";
+import { getDb } from "@/lib/mongodb";
+import { createSession, makePasswordHash, newPasswordSalt } from "@/lib/auth";
+
+export const runtime = "nodejs";
+
+export async function POST(request: Request) {
+  try {
+    const body = await request.json() as { username?: string; password?: string };
+    const username = String(body.username || "").trim();
+    const password = String(body.password || "");
+    if (!username || !password || username.length > 80 || password.length > 256) {
+      return NextResponse.json({ error: "اكتب اسم المستخدم وكلمة المرور بشكل صحيح." }, { status: 400 });
+    }
+
+    const db = await getDb();
+    const users = db.collection("users");
+    let user = await users.findOne({ username });
+
+    // The first administrator is provisioned from environment variables only.
+    // A default password is never embedded in the source code.
+    if (!user && process.env.ADMIN_USERNAME === username && process.env.ADMIN_PASSWORD) {
+      if (password !== process.env.ADMIN_PASSWORD) {
+        return NextResponse.json({ error: "بيانات الدخول غير صحيحة." }, { status: 401 });
+      }
+      const salt = newPasswordSalt();
+      const hash = await makePasswordHash(password, salt);
+      const created = {
+        username,
+        salt,
+        passwordHash: hash,
+        role: "owner",
+        createdAt: new Date()
+      };
+      try {
+        const result = await users.insertOne(created);
+        user = { ...created, _id: result.insertedId };
+      } catch {
+        user = await users.findOne({ username });
+      }
+    }
+
+    if (!user || typeof user.salt !== "string" || typeof user.passwordHash !== "string") {
+      return NextResponse.json({
+        error: "الحساب غير موجود. راجع بيانات المدير الأول وإعداد قاعدة البيانات."
+      }, { status: 401 });
+    }
+
+    const candidate = await makePasswordHash(password, user.salt);
+    const valid = candidate.length === user.passwordHash.length &&
+      Buffer.from(candidate, "hex").equals(Buffer.from(user.passwordHash, "hex"));
+    if (!valid) {
+      return NextResponse.json({ error: "بيانات الدخول غير صحيحة." }, { status: 401 });
+    }
+
+    const id = String(user._id);
+    const token = createSession({ id, username: user.username });
+    return NextResponse.json({
+      token,
+      user: { id, username: user.username, role: user.role || "owner" },
+      offlineCredential: { salt: user.salt, hash: user.passwordHash }
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "تعذر تسجيل الدخول.";
+    return NextResponse.json({ error: message }, { status: 503 });
+  }
+}
