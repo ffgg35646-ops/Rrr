@@ -72,9 +72,10 @@ export default function HomePage() {
     setPendingCount(count);
   }
 
-  async function syncNow(session: AuthSession) {
-    if (!navigator.onLine || !session.token || syncInProgressRef.current) return;
+  async function syncNow(session: AuthSession, watchedOperationId?: string): Promise<string | null> {
+    if (!navigator.onLine || !session.token || syncInProgressRef.current) return null;
     syncInProgressRef.current = true;
+    let watchedOperationError: string | null = null;
     try {
       const db = localDb();
       const startingVersion = snapshot.version;
@@ -95,6 +96,9 @@ export default function HomePage() {
         if (!response.ok) throw new Error(data.error || "فشلت المزامنة.");
         payload = data;
         const rejected = (data.rejected || []) as Array<{ id: string; reason: string; retryable?: boolean }>;
+        if (watchedOperationId) {
+          watchedOperationError = rejected.find((item) => item.id === watchedOperationId)?.reason || null;
+        }
         const finished = new Set([
           ...(data.appliedIds || []),
           ...rejected.filter((item) => !item.retryable).map((item) => item.id)
@@ -152,8 +156,10 @@ export default function HomePage() {
       });
       setSnapshot(mergedSnapshot);
       setPendingCount(stillPending.length);
+      return watchedOperationError;
     } catch (error) {
       setSyncMessage(error instanceof Error ? error.message : "تعذرت المزامنة؛ تم الاحتفاظ بالعمليات محليًا.");
+      return null;
     } finally {
       syncInProgressRef.current = false;
     }
@@ -197,18 +203,21 @@ export default function HomePage() {
 
   useEffect(() => {
     if (!auth) return;
+    // Refresh once when opening a screen. Avoid timed refreshes inside forms,
+    // because a remote update must not erase unsaved text fields.
     if (navigator.onLine) void syncNow(auth);
-    const handleOnline = () => void syncNow(auth);
+    const handleOnline = () => {
+      if (activePage === "الرئيسية") void syncNow(auth);
+    };
     window.addEventListener("online", handleOnline);
-    // Keep online screens reasonably fresh when another location records an update.
     const interval = window.setInterval(() => {
-      if (navigator.onLine) void syncNow(auth);
+      if (navigator.onLine && activePage === "الرئيسية") void syncNow(auth);
     }, 15000);
     return () => {
       window.removeEventListener("online", handleOnline);
       window.clearInterval(interval);
     };
-  }, [auth]);
+  }, [auth, activePage]);
 
   async function handleLogin(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -317,7 +326,8 @@ export default function HomePage() {
     setSnapshot(next);
     await refreshPendingCount();
     if (auth && navigator.onLine) {
-      await syncNow(auth);
+      const syncError = await syncNow(auth, operation.id);
+      if (syncError) throw new Error(syncError);
     } else {
       setSyncMessage("تم الحفظ محليًا. ستتم المزامنة عند عودة الإنترنت، مع أولوية بيانات الأونلاين عند التعارض.");
     }
