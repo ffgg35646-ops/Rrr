@@ -10,7 +10,7 @@ export type ShopItem = {
 export type Party = { id: string; n: string; phone: string; c: 0 | 1; bal: number; off?: boolean };
 export type InvoiceLine = { itemId: string; q: number; p: number; cost: number };
 export type InvoiceDoc = {
-  id: string; name: string; partyId: string; cart: InvoiceLine[]; disc: number; total: number;
+  id: string; name: string; partyId: string; branchId?: string; cart: InvoiceLine[]; disc: number; total: number;
   refId: string | null; sellerId: string | null; pay: number | null; reason?: string;
   date: string; hour: number; createdAt: string;
 };
@@ -468,6 +468,19 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       item.stock[from] -= quantity;
       item.stock[to] = Number(item.stock[to] || 0) + quantity;
       state.moves.unshift({ id: operation.id, name: "تحويلات بين الفروع", text: quantity + " × " + item.n + " من " + from + " إلى " + to, date: today() });
+      break;
+    }
+    case "balances.set": {
+      const balances = payload.balances as number[];
+      if (!Array.isArray(balances) || balances.length !== 3 || balances.some((x) => !Number.isFinite(Number(x)))) {
+        throw new Error("أدخل الأرصدة الافتتاحية الثلاثة بشكل صحيح.");
+      }
+      balances.forEach((value, index) => {
+        const next = Number(value);
+        const difference = next - Number(state.balances[index] || 0);
+        state.balances[index] = next;
+        addLedger(state, operation, index, difference, "تعديل الرصيد الافتتاحي");
+      });
       break;
     }
     case "account.adjust": {
