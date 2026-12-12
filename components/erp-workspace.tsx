@@ -344,7 +344,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
         <DataTable headers={["التاريخ", "الطرف", "عدد الأصناف", "طريقة الدفع", "الإجمالي"]}>
           {snapshot.docs.filter((doc) => doc.name === name).slice(0, 30).map((doc) => <tr key={doc.id}>
             <td>{dateText(doc.date)}</td><td>{snapshot.parties.find((x) => x.id === doc.partyId)?.n || "—"}</td>
-            <td>{doc.cart.length}</td><td>{doc.pay === -1 ? "آجل" : ACCOUNTS[doc.pay] || "—"}</td><td>{formatMoney(doc.total)}</td>
+            <td>{doc.cart.length}</td><td>{doc.pay === -1 ? "آجل" : doc.pay === null ? "—" : ACCOUNTS[doc.pay] || "—"}</td><td>{formatMoney(doc.total)}</td>
           </tr>)}
           {!snapshot.docs.some((doc) => doc.name === name) && <Empty />}
         </DataTable>
@@ -697,7 +697,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     const [rate, setRate] = useState("0");
     const [searchText, setSearchText] = useState("");
     const list = isUser ? snapshot.users : snapshot.sellers;
-    const visible = list.filter((x) => (x.n + ("user" in x ? x.user : x.code)).toLowerCase().includes(searchText.toLowerCase()));
+    const visible = list.filter((x) => (x.n + ("role" in x ? x.user : x.code)).toLowerCase().includes(searchText.toLowerCase()));
     const save = async (event: FormEvent) => {
       event.preventDefault();
       if (isUser) {
@@ -1189,11 +1189,11 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     const customerDebts = sum(snapshot.parties.filter((p) => p.c === 1 && p.bal > 0).map((p) => p.bal));
     const supplierDebts = sum(snapshot.parties.filter((p) => p.c === 0 && p.bal > 0).map((p) => p.bal));
     const inventory = sum(activeItems.map((x) => getItemStock(x) * x.cost));
-    const assets = [
+    const assets: Array<[string, number]> = [
       ["الخزينة", snapshot.balances[0]], ["البنك", snapshot.balances[1]], ["المحفظة", snapshot.balances[2]],
       ["العملاء المدينون", customerDebts], ["المخزون بالتكلفة", inventory]
     ];
-    const debts = [["الموردون الدائنون", supplierDebts]];
+    const debts: Array<[string, number]> = [["الموردون الدائنون", supplierDebts]];
     const assetsTotal = sum(assets.map((x) => x[1]));
     const debtsTotal = sum(debts.map((x) => x[1]));
     return <>
