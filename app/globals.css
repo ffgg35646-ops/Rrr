@@ -381,3 +381,16 @@ td { color: #d4dde5; font-size: 10px; }
   .welcome-tools { justify-items: start; width: 100%; }
   .welcome-row { flex-wrap: wrap; }
 }
+
+.sync-notice {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  min-height: 34px; padding: 7px 11px; border: 1px solid #394d62;
+  border-radius: 9px; background: #102337; color: #bdcad5; font-size: 9px;
+}
+.sync-notice-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: #17bd9a; }
+.sync-notice.pending { border-color: #79632d; background: #2c271b; color: #ecd489; }
+.sync-notice.pending .sync-notice-dot { background: #e5bd50; }
+.sync-notice.offline { border-color: #713e4a; background: #2f1f29; color: #ef9aaa; }
+.sync-notice.offline .sync-notice-dot { background: #e8798e; }
+.sync-notice.warning { border-color: #795e30; background: #332a1b; color: #f0cb78; }
+.sync-notice b { margin-right: auto; color: inherit; }
