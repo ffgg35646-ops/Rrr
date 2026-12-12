@@ -1232,6 +1232,16 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
           totalLabel = "إجمالي العمولات";
           break;
         }
+        case "pret_net_purch":
+          headers = ["البيان", "عدد الفواتير", "القيمة"];
+          rows = [
+            row("purchases", "مشتريات", ["المشتريات", purchases.length, formatMoney(total(purchases))], total(purchases)),
+            row("returns", "مرتجعات", ["مرتجعات المشتريات", purchaseReturns.length, formatMoney(total(purchaseReturns))], -total(purchaseReturns)),
+            row("net", "الصافي", ["صافي المشتريات", purchases.length + purchaseReturns.length, formatMoney(total(purchases) - total(purchaseReturns))], total(purchases) - total(purchaseReturns))
+          ];
+          totalLabel = "صافي المشتريات";
+          explanation = "صافي المشتريات = فواتير الشراء ناقص مرتجعات الشراء خلال الفترة المختارة.";
+          break;
         case "sret_total":
         case "pret_total":
         case "sret_detail":
@@ -1340,7 +1350,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
           let list = activeItems;
           if (reportId.includes("no_price")) list = list.filter((item) => item.price <= 0);
           else if (reportId.includes("no_cost")) list = list.filter((item) => item.cost <= 0);
-          if (reportId === "items_by_cat") {
+          if (reportId === "items_by_cat" || reportId === "inv_by_category") {
             headers = ["التصنيف", "عدد الأصناف", "إجمالي الكمية", "قيمة المخزون"];
             const map = new Map<string, { count: number; quantity: number; value: number }>();
             list.forEach((item) => {
@@ -1403,6 +1413,24 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
               party.bal > 0 ? (customer ? "مستحق لنا" : "مستحق للمورد") : party.bal < 0 ? "رصيد لصالح الطرف" : "متزن"], party.bal));
           totalLabel = "صافي الأرصدة الحالية";
           explanation = "الرصيد الحالي لا يتأثر بفلتر التاريخ؛ فهو يعكس الرصيد الموجود الآن في حساب الطرف.";
+          break;
+        }
+        case "cust_analysis": {
+          const customers = activeParties.filter((party) => party.c === 1);
+          headers = ["العميل", "عدد فواتير الفترة", "مبيعات الفترة", "أول تعامل", "آخر تعامل", "الرصيد الحالي", "الحالة"];
+          rows = customers.map((party) => {
+            const allSales = snapshot.docs.filter((doc) => doc.name === "المبيعات" && doc.partyId === party.id).sort((a, b) => a.date.localeCompare(b.date));
+            const periodSales = sales.filter((doc) => doc.partyId === party.id);
+            const firstDate = allSales[0]?.date || "";
+            const lastDate = allSales.length ? allSales[allSales.length - 1].date : "";
+            return row(party.id, party.n, [
+              party.n, periodSales.length, formatMoney(total(periodSales)),
+              firstDate ? dateText(firstDate) : "لم يتعامل",
+              lastDate ? dateText(lastDate) : "—",
+              formatMoney(party.bal), periodSales.length ? "نشط في الفترة" : allSales.length ? "بلا تعامل في الفترة" : "لم يتعامل مطلقًا"
+            ], total(periodSales));
+          });
+          explanation = "عدد الفواتير والإجمالي محسوبان داخل الفترة، بينما أول وآخر تعامل والرصيد الحالي محسوبة من كامل سجل العميل.";
           break;
         }
         case "cust_statement":
