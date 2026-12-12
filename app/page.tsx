@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import {
   AuthSession, EMPTY_SNAPSHOT, LocalOperation, LocalTransaction, ShopSnapshot, localDb
 } from "@/lib/local-db";
+import { applyShopOperation, normaliseSnapshot } from "@/lib/shop-data";
+import ErpWorkspace from "@/components/erp-workspace";
 
 const ACCOUNT_NAMES = ["الخزينة", "البنك", "المحفظة"];
 const ACCOUNT_COLORS = ["var(--pri)", "var(--bank)", "var(--wal)"];
@@ -102,8 +104,9 @@ export default function HomePage() {
         setSyncMessage("متصل — البيانات محدثة من الخادم.");
       }
 
-      await localDb().kv.put({ key: "snapshot", value: payload.snapshot });
-      setSnapshot(payload.snapshot);
+      const currentSnapshot = normaliseSnapshot(payload.snapshot);
+      await localDb().kv.put({ key: "snapshot", value: currentSnapshot });
+      setSnapshot(currentSnapshot);
       await refreshPendingCount();
     } catch (error) {
       setSyncMessage(error instanceof Error ? error.message : "تعذرت المزامنة؛ تم الاحتفاظ بالعمليات محليًا.");
@@ -127,7 +130,7 @@ export default function HomePage() {
         const savedAuth = await db.kv.get("auth");
         const savedSnapshot = await db.kv.get("snapshot");
         if (savedAuth?.value) setAuth(savedAuth.value as AuthSession);
-        if (savedSnapshot?.value) setSnapshot(savedSnapshot.value as ShopSnapshot);
+        if (savedSnapshot?.value) setSnapshot(normaliseSnapshot(savedSnapshot.value as Partial<ShopSnapshot>));
         setPendingCount(await db.pending.count());
       } catch {
         setSyncMessage("تعذر فتح قاعدة البيانات المحلية في هذا المتصفح.");
@@ -244,6 +247,27 @@ export default function HomePage() {
     await refreshPendingCount();
     if (auth && navigator.onLine) await syncNow(auth);
     else setSyncMessage("تم الحفظ محليًا. ستتم المزامنة عند عودة الإنترنت.");
+  }
+
+  async function commitOperation(type: string, payload: Record<string, any>) {
+    const operation: LocalOperation = {
+      id: makeId(),
+      type,
+      payload,
+      createdAt: new Date().toISOString()
+    };
+    const next = applyShopOperation(snapshot, operation);
+    await localDb().transaction("rw", localDb().kv, localDb().pending, async () => {
+      await localDb().pending.put(operation);
+      await localDb().kv.put({ key: "snapshot", value: next });
+    });
+    setSnapshot(next);
+    await refreshPendingCount();
+    if (auth && navigator.onLine) {
+      await syncNow(auth);
+    } else {
+      setSyncMessage("تم الحفظ محليًا. ستتم المزامنة عند عودة الإنترنت، مع أولوية بيانات الأونلاين عند التعارض.");
+    }
   }
 
   async function saveName(event: React.FormEvent<HTMLFormElement>) {
@@ -464,8 +488,8 @@ export default function HomePage() {
                 </section>
 
                 <section className="quick-actions" aria-label="اختصارات سريعة">
-                  <button onClick={() => openOperation("sale")}><span>▱</span> المبيعات</button>
-                  <button onClick={() => openOperation("purchase")}><span>♧</span> المشتريات</button>
+                  <button onClick={() => setActivePage("المبيعات")}><span>▱</span> المبيعات</button>
+                  <button onClick={() => setActivePage("المشتريات")}><span>♧</span> المشتريات</button>
                   <button onClick={() => setActivePage("السداد")}><span>▤</span> السدادات</button>
                   <button onClick={() => setActivePage("تحويلات بين الفروع")}><span>↕</span> حركة الأصناف</button>
                   <button onClick={() => setActivePage("الأصناف")}><span>⬡</span> إضافة صنف</button>
@@ -552,14 +576,7 @@ export default function HomePage() {
                 </section>
               </div>
             ) : (
-              <section className="panel page-note">
-                <div>
-                  <span className="page-kicker">REE ERP</span>
-                  <h2>{activePage}</h2>
-                  <p>تم تجهيز القسم ضمن هيكل النظام. سيتم ربط وظائفه وقاعدة بياناته في مراحل البناء التالية.</p>
-                  <p className="muted">الأقسام والقائمة مأخوذة من هيكل لوحة التحكم المرسل.</p>
-                </div>
-              </section>
+              <ErpWorkspace page={activePage} snapshot={snapshot} onCommit={commitOperation} />
             )}
           </main>
         </div>
