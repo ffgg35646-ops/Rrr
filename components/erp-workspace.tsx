@@ -9,7 +9,7 @@ import {
 type Props = {
   page: string;
   snapshot: ShopSnapshot;
-  onCommit: (type: string, payload: Record<string, any>) => Promise<void>;
+  onCommit: (type: string, payload: Record<string, unknown>) => Promise<void>;
 };
 
 const ACCOUNTS = ["الخزينة", "البنك", "المحفظة"];
@@ -99,7 +99,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
   const activeItems = snapshot.items.filter((item) => !item.off);
   const activeParties = snapshot.parties.filter((party) => !party.off);
   const activeSellers = snapshot.sellers.filter((seller) => !seller.off);
-  const run = async (type: string, payload: Record<string, any>): Promise<boolean> => {
+  const run = async (type: string, payload: Record<string, unknown>): Promise<boolean> => {
     feedback("");
     try {
       await onCommit(type, payload);
@@ -110,7 +110,6 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
       return false;
     }
   };
-  const allBalance = sum(snapshot.balances);
   const customerDue = sum(snapshot.parties.filter((p) => p.c === 1 && !p.off).map((p) => Math.max(p.bal, 0)));
   const supplierDue = sum(snapshot.parties.filter((p) => p.c === 0 && !p.off).map((p) => Math.max(p.bal, 0)));
 
@@ -125,7 +124,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     const [form, setForm] = useState<ShopItem | Omit<ShopItem, "id">>(blank());
     const [editing, setEditing] = useState<string | null>(null);
     const visible = snapshot.items.filter((item) => (item.code + item.n + item.bar + item.cat).toLowerCase().includes(search.toLowerCase()));
-    const set = (key: string, value: any) => setForm((old) => ({ ...old, [key]: value }));
+    const set = (key: string, value: unknown) => setForm((old) => ({ ...old, [key]: value }));
     const save = async (event: FormEvent) => {
       event.preventDefault();
       if (!form.n.trim() || !form.code.trim() || !/^\d+$/.test(form.bar)) {
@@ -726,8 +725,30 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
         <Field label="بحث"><TextInput value={searchText} onChange={(e) => setSearchText(e.target.value)} /></Field>
         <DataTable headers={isUser ? ["الاسم", "اسم المستخدم", "الفرع", "الهاتف", "الصلاحية", "الحالة", "إجراءات"] : ["الاسم", "الكود", "الفرع", "مرتبط بمستخدم", "العمولة", "الحالة", "إجراءات"]}>
           {visible.map((row) => {
-            const userRow = row as any;
-            return <tr key={row.id}><td>{row.n}</td><td>{isUser ? userRow.user : userRow.code}</td><td>{snapshot.branches.find((b) => b.id === row.branchId)?.n || "—"}</td><td>{isUser ? userRow.phone || "—" : userRow.user || "—"}</td>{isUser ? <td>{userRow.role}</td> : <td>{userRow.rate}%</td>}<td>{row.off ? "موقوف" : "نشط"}</td><td className="erp-actions"><Action kind="secondary" onClick={() => { setEditing(row.id); setN(row.n); setBranchId(row.branchId); if (isUser) { setUser(userRow.user); setPhone(userRow.phone); setEmail(userRow.email); setRole(userRow.role); } else { setCode(userRow.code); setUser(userRow.user); setRate(String(userRow.rate)); } }}>تعديل</Action><Action kind="danger" onClick={() => run(isUser ? "user.toggle" : "seller.toggle", isUser ? { userId: row.id, off: !row.off } : { sellerId: row.id, off: !row.off })}>{row.off ? "تفعيل" : "إيقاف"}</Action></td></tr>;
+            const isUserRow = "role" in row;
+            return (
+              <tr key={row.id}>
+                <td>{row.n}</td>
+                <td>{isUserRow ? row.user : row.code}</td>
+                <td>{snapshot.branches.find((b) => b.id === row.branchId)?.n || "—"}</td>
+                <td>{isUserRow ? row.phone || "—" : row.user || "—"}</td>
+                {isUserRow ? <td>{row.role}</td> : <td>{row.rate}%</td>}
+                <td>{row.off ? "موقوف" : "نشط"}</td>
+                <td className="erp-actions">
+                  <Action kind="secondary" onClick={() => {
+                    setEditing(row.id); setN(row.n); setBranchId(row.branchId);
+                    if ("role" in row) {
+                      setUser(row.user); setPhone(row.phone); setEmail(row.email); setRole(row.role);
+                    } else {
+                      setCode(row.code); setUser(row.user); setRate(String(row.rate));
+                    }
+                  }}>تعديل</Action>
+                  <Action kind="danger" onClick={() => run(isUserRow ? "user.toggle" : "seller.toggle", isUserRow ? { userId: row.id, off: !row.off } : { sellerId: row.id, off: !row.off })}>
+                    {row.off ? "تفعيل" : "إيقاف"}
+                  </Action>
+                </td>
+              </tr>
+            );
           })}
           {!visible.length && <Empty />}
         </DataTable>
@@ -750,14 +771,12 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     const sourceDocs = snapshot.docs.filter((doc) => doc.name === sourceName && inRange(doc));
     const returnDocs = snapshot.docs.filter((doc) => doc.name === returnName && inRange(doc));
     const docs = view === "المرتجعات" ? returnDocs : sourceDocs;
-    const returned = view === "المرتجعات" ? [] : returnDocs;
     const total = sum(docs.map((doc) => doc.total));
     const returnedTotal = view === "المرتجعات" ? total : sum(returnDocs.map((doc) => doc.total));
     const net = view === "المرتجعات" ? total : total - returnedTotal;
     const lines = docs.flatMap((doc) => doc.cart.map((line) => ({ ...line, doc })));
     const gross = sum(lines.map((line) => line.q * line.p));
     const discount = sum(docs.map((doc) => doc.disc));
-    const cost = sum(lines.map((line) => line.q * line.cost));
     const sourceCost = sum(sourceDocs.flatMap((doc) => doc.cart.map((line) => line.q * line.cost)));
     const returnCost = sum(returnDocs.flatMap((doc) => doc.cart.map((line) => line.q * line.cost)));
     const profit = sale ? (sum(sourceDocs.map((doc) => doc.total)) - sourceCost) - (sum(returnDocs.map((doc) => doc.total)) - returnCost) : 0;
