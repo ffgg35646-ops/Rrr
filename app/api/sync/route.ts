@@ -29,8 +29,29 @@ async function ensureState() {
 async function readSnapshot(): Promise<ShopSnapshot> {
   const states = await ensureState();
   const state = await states.findOne({ _id: "main" });
-  const snapshot = normaliseSnapshot(state?.snapshot || state);
+  const stored = state?.snapshot || state;
+  const snapshot = normaliseSnapshot(stored);
   snapshot.version = Number(state?.version || snapshot.version || 1);
+
+  // Preserve quick-entry transactions written by the initial REE prototype
+  // before the expanded snapshot format was introduced.
+  if (!Array.isArray((stored as any)?.transactions) || !(stored as any).transactions.length) {
+    const legacyEvents = await (await getDb()).collection("shop_events")
+      .find({ type: { $in: ["sale", "purchase", "expense"] } })
+      .sort({ createdAt: -1 })
+      .limit(60)
+      .toArray();
+    if (legacyEvents.length) {
+      snapshot.transactions = legacyEvents.map((event) => ({
+        id: String(event._id),
+        type: String(event.type || ""),
+        note: String(event.note || ""),
+        account: Number(event.account || 0),
+        amount: Number(event.amount || 0),
+        createdAt: event.createdAt instanceof Date ? event.createdAt.toISOString() : String(event.createdAt || new Date().toISOString())
+      }));
+    }
+  }
   return snapshot;
 }
 
