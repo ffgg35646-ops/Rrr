@@ -62,6 +62,7 @@ export default function HomePage() {
   const [account, setAccount] = useState("0");
   const [renameMode, setRenameMode] = useState(false);
   const [renameValue, setRenameValue] = useState("");
+  const [navSearch, setNavSearch] = useState("");
 
   async function refreshPendingCount() {
     const count = await localDb().pending.count();
@@ -296,149 +297,270 @@ export default function HomePage() {
 
   const pageIsHome = activePage === "الرئيسية";
   const labelForType = (type: string) => type === "sale" ? "بيع" : type === "purchase" ? "شراء" : "مصروف";
+  const navGroups = Object.entries(MENU).map(([group, items]) => ({
+    group,
+    items: items.filter((item) => item.toLowerCase().includes(navSearch.trim().toLowerCase()))
+  })).filter((entry) => !navSearch.trim() || entry.items.length > 0 || entry.group.includes(navSearch.trim()));
+
   return (
     <>
       <div className="mobile-head">
+        <button className="mobile-menu-toggle" onClick={() => setMobileNavOpen(!mobileNavOpen)} aria-label="فتح القائمة">
+          {mobileNavOpen ? "✕" : "☰"}
+        </button>
+        <div className="mobile-brand-mark">R</div>
         <strong>{snapshot.name || "REE"}</strong>
-        <button onClick={() => setMobileNavOpen(!mobileNavOpen)} aria-label="فتح القائمة">{mobileNavOpen ? "إغلاق" : "القائمة ☰"}</button>
+        <span className={"mobile-online-dot " + (isOnline ? "is-online" : "is-offline")} />
       </div>
+
       <div className="app-shell">
         <aside className={"sidebar" + (mobileNavOpen ? " open" : "")}>
-          <div className="brand"><strong>{snapshot.name || "REE"}</strong><small>نظام إدارة المبيعات والحسابات</small></div>
+          <div className="brand">
+            <div className="brand-logo">R</div>
+            <div className="brand-copy">
+              <strong>{snapshot.name || "REE"}</strong>
+              <small>نظام إدارة المحلات</small>
+            </div>
+            <span className="brand-version">PRO</span>
+          </div>
+
+          <div className="side-search">
+            <span>⌕</span>
+            <input value={navSearch} onChange={(event) => setNavSearch(event.target.value)} placeholder="ابحث عن شاشة..." aria-label="البحث في القائمة" />
+            <kbd>Ctrl K</kbd>
+          </div>
+
           <nav className="nav">
-            <button className={"nav-home" + (pageIsHome ? " active" : "")} onClick={() => { setActivePage("الرئيسية"); setMobileNavOpen(false); }}>⌂　الرئيسية</button>
-            {Object.entries(MENU).map(([group, items]) => (
-              <details className="nav-group" key={group} open={expandedMenu === group} onToggle={(e) => {
-                if ((e.currentTarget as HTMLDetailsElement).open) setExpandedMenu(group);
-              }}>
-                <summary>{group}</summary>
+            <button
+              className={"nav-home" + (pageIsHome ? " active" : "")}
+              onClick={() => { setActivePage("الرئيسية"); setMobileNavOpen(false); }}
+            >
+              <span className="nav-icon">▦</span><span>الرئيسية</span><i />
+            </button>
+
+            {navGroups.map(({ group, items }) => (
+              <details
+                className="nav-group"
+                key={group}
+                open={expandedMenu === group || Boolean(navSearch.trim())}
+                onToggle={(event) => {
+                  if ((event.currentTarget as HTMLDetailsElement).open && !navSearch.trim()) setExpandedMenu(group);
+                }}
+              >
+                <summary>
+                  <span className="group-icon">
+                    {group === "العمليات" ? "▣" : group === "المخزون والأصناف" ? "⬡" : group === "الخزينة والمالية" ? "▤" : group === "التقارير" ? "▥" : "♙"}
+                  </span>
+                  <span className="group-copy">
+                    <b>{group}</b>
+                    <small>
+                      {group === "العمليات" ? "المبيعات والشراء والمرتجعات" :
+                       group === "المخزون والأصناف" ? "إدارة الأصناف والتحويلات" :
+                       group === "الخزينة والمالية" ? "الخزائن والبنوك والمحافظ" :
+                       group === "التقارير" ? "المراكز والملخصات التحليلية" : "المستخدمون والفروع"}
+                    </small>
+                  </span>
+                  <span className="chevron">⌄</span>
+                </summary>
                 <div className="nav-children">
                   {items.map((item) => (
-                    <button key={item} className={"nav-item" + (activePage === item ? " active" : "")} onClick={() => { setActivePage(item); setMobileNavOpen(false); }}>
+                    <button
+                      key={item}
+                      className={"nav-item" + (activePage === item ? " active" : "")}
+                      onClick={() => { setActivePage(item); setMobileNavOpen(false); }}
+                    >
                       {item}
                     </button>
                   ))}
+                  {items.length === 0 && navSearch.trim() && <span className="nav-empty">لا توجد نتائج</span>}
                 </div>
               </details>
             ))}
           </nav>
-          <div className="side-foot">REE · إدارة المتجر<br />المستخدم: {auth.user.username}<br /><button onClick={logout} style={{ color: "white", marginTop: 8 }}>تسجيل الخروج ↩</button></div>
+
+          <div className="sidebar-bottom">
+            <div className="user-card">
+              <div className="user-avatar">{(auth.user.username || "R").slice(0, 1).toUpperCase()}</div>
+              <div className="user-meta"><b>{auth.user.username}</b><small>مالك الحساب</small></div>
+              <span className="user-help">؟</span>
+            </div>
+            <button className="logout-button" onClick={logout}><span>⇥</span> تسجيل الخروج</button>
+            <div className="sidebar-copyright">REE ERP · إدارة متكاملة للمحل</div>
+          </div>
         </aside>
 
-        <main className="main">
+        <div className="main-area">
           <header className="topbar">
-            <h1>{activePage}</h1>
-            {pageIsHome && <span className="muted demo-label">بيانات تجريبية</span>}
-            {pageIsHome && (renameMode ? (
-              <form onSubmit={saveName} className="rename-inline">
-                <input className="rename-input" value={renameValue} onChange={(e) => setRenameValue(e.target.value)} autoFocus maxLength={80} aria-label="اسم المنصة" />
-                <button className="primary" type="submit">حفظ</button>
-                <button className="secondary" type="button" onClick={() => setRenameMode(false)}>إلغاء</button>
-              </form>
-            ) : (
-              <button className="secondary" onClick={() => { setRenameValue(snapshot.name); setRenameMode(true); }}>غيّر اسم المنصة</button>
-            ))}
-            <span className={"status " + (isOnline ? "online" : "offline")}>{isOnline ? "متصل" : "دون اتصال"}</span>
-            {pendingCount > 0 && <span className="pending-note">{pendingCount} عملية تنتظر المزامنة</span>}
-            <button className="secondary" onClick={() => auth && syncNow(auth)} disabled={!isOnline}>مزامنة الآن ↻</button>
-          </header>
-          <p className="sync-message">{syncMessage}</p>
-
-          {pageIsHome ? (
-            <div style={{ display: "grid", gap: 16 }}>
-              <section className="panel">
-                <div className="muted">الفلوس المتاحة دلوقتي</div>
-                <div className="big">{money(total)}</div>
-                <div className="balance-bar">
-                  {snapshot.balances.map((value, index) => (
-                    <i key={index} style={{ flex: Math.max(0, value), background: ACCOUNT_COLORS[index] }} />
-                  ))}
-                </div>
-                <div className="legend">
-                  {snapshot.balances.map((value, index) => (
-                    <span className="legend-item" key={index} style={{ "--dot": ACCOUNT_COLORS[index] } as React.CSSProperties & { "--dot": string }}>
-                      {ACCOUNT_NAMES[index]}: {money(value)}
-                    </span>
-                  ))}
-                </div>
-              </section>
-
-              <div className="action-row">
-                <button className="primary" onClick={() => openOperation("sale")}>＋ بيع جديد</button>
-                <button className="primary" onClick={() => openOperation("purchase")}>＋ شراء جديد</button>
-                <button className="primary" onClick={() => openOperation("expense")}>＋ تسجيل مصروف</button>
-              </div>
-
-              <section className="stats">
-                {[
-                  ["مبيعات النهارده", snapshot.week[6] || 0],
-                  ["مبيعات الأسبوع", weekTotal],
-                  ["المشتريات", snapshot.buy],
-                  ["المصروفات", snapshot.exp]
-                ].map(([label, value]) => (
-                  <div className="panel" key={String(label)}>
-                    <span className="stat-label">{label}</span>
-                    <b className="stat-value">{money(Number(value))}</b>
-                  </div>
-                ))}
-              </section>
-
-              <div className="two-col">
-                <section className="panel">
-                  <h2>مبيعات آخر 7 أيام</h2>
-                  <div className="chart">
-                    {snapshot.week.map((value, index) => {
-                      const day = weekday.format(Date.now() - (6 - index) * 86400000);
-                      return (
-                        <div className="chart-col" key={index}>
-                          <span className="chart-value">{value ? Number(value).toLocaleString("en-US") : ""}</span>
-                          <div className="chart-bar-wrap"><i className="chart-bar" style={{ height: Math.max(2, Number(value) / weekMax * 112) }} /></div>
-                          <span>{day}</span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </section>
-                <section className="panel">
-                  <h2>محتاج متابعة</h2>
-                  <div className="follow-lines">
-                    <div className="follow-line"><span>ليك عند العملاء</span><b>{money(snapshot.receivables)}</b></div>
-                    <div className="follow-line"><span>عليك للموردين</span><b>{money(snapshot.payables)}</b></div>
-                    <div className="follow-line"><span className="warn-text">أصناف تحت حد الطلب</span><b className="warn-text">{snapshot.lowStockCount}</b></div>
-                  </div>
-                </section>
-              </div>
-
-              <section className="panel">
-                <h2>آخر العمليات</h2>
-                <div className="table-wrap">
-                  <table>
-                    <thead><tr><th>النوع</th><th>البيان</th><th>الحساب</th><th>المبلغ</th></tr></thead>
-                    <tbody>
-                      {snapshot.transactions.length ? snapshot.transactions.slice(0, 12).map((item) => (
-                        <tr key={item.id}>
-                          <td><span className="pill">{labelForType(item.type)}</span></td>
-                          <td>{item.note}</td>
-                          <td>{ACCOUNT_NAMES[item.account] || "—"}</td>
-                          <td>{money(item.amount)}</td>
-                        </tr>
-                      )) : <tr><td colSpan={4} className="empty-state">لا توجد عمليات مسجلة.</td></tr>}
-                    </tbody>
-                  </table>
-                </div>
-              </section>
-
+            <div className="topbar-right">
+              <span className="top-icon">♙</span>
+              <span className="top-icon">▣</span>
+              <span className="top-icon">♧</span>
+              <span className={"connection-chip " + (isOnline ? "online" : "offline")}>
+                <i /> {isOnline ? "متصل" : "أوفلاين"}
+              </span>
+              {pendingCount > 0 && <span className="pending-chip">{pendingCount} معلقة</span>}
             </div>
-          ) : (
-            <section className="panel page-note">
-              <div>
-                <h2>{activePage}</h2>
-                <p>تم تجهيز القسم ضمن هيكل النظام. سيتم ربط وظائفه وقاعدة بياناته في مراحل البناء التالية.</p>
-                <p className="muted">الأقسام والقائمة مأخوذة من هيكل لوحة التحكم المرسل.</p>
+            <div className="topbar-left">
+              <div className="branch-meta">
+                <b>الفرع الرئيسي</b>
+                <small>بيانات REE · قاعدة البيانات الرئيسية</small>
               </div>
-            </section>
-          )}
-        </main>
+              <div className="branch-avatar">R</div>
+              <button className="top-menu-button" onClick={() => setMobileNavOpen(!mobileNavOpen)} aria-label="القائمة">☰</button>
+              <button className="sync-button" onClick={() => auth && syncNow(auth)} disabled={!isOnline}>↻ <span>مزامنة</span></button>
+            </div>
+          </header>
+
+          <main className="main">
+            {pageIsHome ? (
+              <div className="dashboard-content">
+                <div className="demo-banner">
+                  <span className="demo-dot" />
+                  <b>أنت تشاهد بيانات تجريبية</b>
+                  <span>·</span>
+                  <button onClick={() => setActivePage("إدارة النظام")}>ابدأ بإدخال بياناتك الحقيقية</button>
+                </div>
+
+                <section className="setup-banner">
+                  <div className="setup-copy">
+                    <small>خطة البداية</small>
+                    <b>جاهز لبدء إدارة محلك؟</b>
+                    <span>أكمل الخطوات الأساسية لتجهيز نظامك والانطلاق بثقة.</span>
+                  </div>
+                  <button className="gold-button setup-button" onClick={() => setActivePage("إدارة النظام")}>ابدأ الخطوة <span>←</span></button>
+                  <div className="setup-progress"><b>0%</b><span /></div>
+                  <div className="setup-count"><b>خلصت 0 من 11</b><small>خطوات البداية تساعدك على تهيئة لوحة التحكم والبدء ببياناتك.</small></div>
+                </section>
+
+                <section className="mobile-app-banner">
+                  <div className="qr-decoration" aria-hidden="true">
+                    <svg viewBox="0 0 84 84" role="presentation">
+                      <rect width="84" height="84" rx="5" fill="#fff"/>
+                      <g fill="#101923">
+                        <path d="M5 5h24v24H5zm5 5v14h14V10zM55 5h24v24H55zm5 5v14h14V10zM5 55h24v24H5zm5 5v14h14V60z"/>
+                        <path d="M35 5h6v6h-6zm8 0h6v12h-6zm-8 12h6v6h-6zm8 6h6v6h-6zm8-12h6v6h-6zm-16 8h6v6h-6zm8 10h6v6h-6zm8 0h6v6h-6zm8 8h6v6h-6zm8-8h6v6h-6zm8 8h6v6h-6zm-48 8h6v6h-6zm8 0h6v6h-6zm8 0h6v6h-6zm16 0h6v6h-6zm8 8h6v6h-6zm8 8h6v6h-6zm-32 0h6v6h-6zm8 8h6v6h-6zm8 8h6v6h-6zm-24-8h6v6h-6zm40-8h6v6h-6z"/>
+                      </g>
+                    </svg>
+                  </div>
+                  <div className="mobile-app-copy">
+                    <b>شغلك موجود كمان على موبايلك</b>
+                    <span>استخدم REE من الهاتف أو ثبّته كتطبيق للوصول السريع إلى حسابك.</span>
+                    <small>نفس الحساب · نفس البيانات · مزامنة تلقائية عند الاتصال</small>
+                  </div>
+                  <div className="mobile-app-action"><span>▣</span><small>تجربة متكاملة</small></div>
+                </section>
+
+                <section className="welcome-row">
+                  <div>
+                    <h1>صباح الخير، <span>{auth.user.username}</span> <i>✦</i></h1>
+                    <small>نتمنى لك يومًا مليئًا بالإنجاز والنجاح.</small>
+                  </div>
+                  <div className="welcome-date">
+                    <b>لوحة التحكم الرئيسية</b>
+                    <span>{isOnline ? "كل بياناتك متزامنة" : "أنت تعمل دون اتصال"}</span>
+                  </div>
+                </section>
+
+                <section className="quick-actions" aria-label="اختصارات سريعة">
+                  <button onClick={() => openOperation("sale")}><span>▱</span> المبيعات</button>
+                  <button onClick={() => openOperation("purchase")}><span>🛒</span> المشتريات</button>
+                  <button onClick={() => setActivePage("السداد")}><span>▤</span> السدادات</button>
+                  <button onClick={() => setActivePage("تحويلات بين الفروع")}><span>↕</span> حركة الأصناف</button>
+                  <button onClick={() => setActivePage("الأصناف")}><span>⬡</span> إضافة صنف</button>
+                  <button onClick={() => setActivePage("العملاء والموردون")}><span>♙</span> إضافة عميل/مورد</button>
+                </section>
+
+                <section className="dashboard-section">
+                  <div className="section-heading"><b>البيع والشراء</b><span /></div>
+                  <div className="stats metric-grid">
+                    {[
+                      { label: "مبيعات اليوم", tag: "اليوم", value: snapshot.week[6] || 0, icon: "▱", color: "emerald", note: "إجمالي فواتير اليوم" },
+                      { label: "مبيعات آخر 7 أيام", tag: "هذا الأسبوع", value: weekTotal, icon: "⌁", color: "gold", note: "ملخص حركة البيع" },
+                      { label: "مشتريات", tag: "المشتريات", value: snapshot.buy, icon: "🛒", color: "amber", note: "إجمالي قيمة المشتريات" },
+                      { label: "مصروفات", tag: "المصروفات", value: snapshot.exp, icon: "↶", color: "rose", note: "إجمالي المصروفات" },
+                      { label: "إجمالي السيولة", tag: "الرصيد الحالي", value: total, icon: "▣", color: "cyan", note: "كل الأرصدة المتاحة" }
+                    ].map((item) => (
+                      <article className={"metric-card " + item.color} key={item.label}>
+                        <div className="metric-top"><span className="metric-tag">{item.tag}</span><span className="metric-icon">{item.icon}</span></div>
+                        <div className="metric-label">{item.label}</div>
+                        <b className="metric-value">{money(item.value)}</b>
+                        <small>{item.note}</small>
+                      </article>
+                    ))}
+                  </div>
+                </section>
+
+                <section className="dashboard-section">
+                  <div className="section-heading"><b>الخزينة والمالية</b><span /></div>
+                  <div className="stats finance-grid">
+                    {snapshot.balances.map((value, index) => (
+                      <article className={"finance-card " + ["cash", "bank", "wallet"][index]} key={ACCOUNT_NAMES[index]}>
+                        <div className="finance-top"><span>رصيد</span><i>{["▣", "⌂", "▤"][index]}</i></div>
+                        <small>أرصدة {ACCOUNT_NAMES[index]}</small>
+                        <b>{money(value)}</b>
+                        <span className="finance-footer">الرصيد المتاح حاليًا</span>
+                      </article>
+                    ))}
+                  </div>
+                </section>
+
+                <div className="two-col dashboard-bottom">
+                  <section className="panel chart-panel">
+                    <div className="panel-heading"><h2>مبيعات آخر 7 أيام</h2><span>ملخص أسبوعي</span></div>
+                    <div className="chart">
+                      {snapshot.week.map((value, index) => {
+                        const day = weekday.format(Date.now() - (6 - index) * 86400000);
+                        return (
+                          <div className="chart-col" key={index}>
+                            <span className="chart-value">{value ? Number(value).toLocaleString("en-US") : ""}</span>
+                            <div className="chart-bar-wrap"><i className="chart-bar" style={{ height: Math.max(2, Number(value) / weekMax * 112) }} /></div>
+                            <span>{day}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </section>
+                  <section className="panel follow-panel">
+                    <div className="panel-heading"><h2>محتاج متابعة</h2><span>ملخص الحسابات</span></div>
+                    <div className="follow-lines">
+                      <div className="follow-line"><span>ليك عند العملاء</span><b>{money(snapshot.receivables)}</b></div>
+                      <div className="follow-line"><span>عليك للموردين</span><b>{money(snapshot.payables)}</b></div>
+                      <div className="follow-line"><span className="warn-text">أصناف تحت حد الطلب</span><b className="warn-text">{snapshot.lowStockCount}</b></div>
+                    </div>
+                  </section>
+                </div>
+
+                <section className="panel recent-panel">
+                  <div className="panel-heading"><h2>آخر العمليات</h2><span>أحدث الحركات المسجلة</span></div>
+                  <div className="table-wrap">
+                    <table>
+                      <thead><tr><th>النوع</th><th>البيان</th><th>الحساب</th><th>المبلغ</th></tr></thead>
+                      <tbody>
+                        {snapshot.transactions.length ? snapshot.transactions.slice(0, 12).map((item) => (
+                          <tr key={item.id}>
+                            <td><span className="pill">{labelForType(item.type)}</span></td>
+                            <td>{item.note}</td>
+                            <td>{ACCOUNT_NAMES[item.account] || "—"}</td>
+                            <td>{money(item.amount)}</td>
+                          </tr>
+                        )) : <tr><td colSpan={4} className="empty-state">لا توجد عمليات مسجلة.</td></tr>}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              </div>
+            ) : (
+              <section className="panel page-note">
+                <div>
+                  <span className="page-kicker">REE ERP</span>
+                  <h2>{activePage}</h2>
+                  <p>تم تجهيز القسم ضمن هيكل النظام. سيتم ربط وظائفه وقاعدة بياناته في مراحل البناء التالية.</p>
+                  <p className="muted">الأقسام والقائمة مأخوذة من هيكل لوحة التحكم المرسل.</p>
+                </div>
+              </section>
+            )}
+          </main>
+        </div>
       </div>
 
       {modalType && (
