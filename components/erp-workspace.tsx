@@ -119,7 +119,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     });
     const [form, setForm] = useState<ShopItem | Omit<ShopItem, "id">>(blank());
     const [editing, setEditing] = useState<string | null>(null);
-    const visible = activeItems.filter((item) => (item.code + item.n + item.bar + item.cat).toLowerCase().includes(search.toLowerCase()));
+    const visible = snapshot.items.filter((item) => (item.code + item.n + item.bar + item.cat).toLowerCase().includes(search.toLowerCase()));
     const set = (key: string, value: any) => setForm((old) => ({ ...old, [key]: value }));
     const save = async (event: FormEvent) => {
       event.preventDefault();
@@ -169,7 +169,10 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
           {visible.map((item) => <tr key={item.id}>
             <td>{item.code}</td><td>{item.n}</td><td>{item.cat || "—"}</td>
             <td>{formatMoney(item.cost)}</td><td>{formatMoney(item.price)}</td><td>{getItemStock(item)}</td>
-            <td className="erp-actions"><Action kind="secondary" onClick={() => edit(item)}>تعديل</Action><Action kind="danger" onClick={() => run("item.toggle", { itemId: item.id, off: true })}>إيقاف</Action></td>
+            <td className="erp-actions">
+              <Action kind="secondary" onClick={() => edit(item)}>تعديل</Action>
+              <Action kind={item.off ? "secondary" : "danger"} onClick={() => run("item.toggle", { itemId: item.id, off: !item.off })}>{item.off ? "تفعيل" : "إيقاف"}</Action>
+            </td>
           </tr>)}
           {!visible.length && <Empty />}
         </DataTable>
@@ -184,7 +187,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     const [phone, setPhone] = useState("");
     const [kind, setKind] = useState("1");
     const [opening, setOpening] = useState("0");
-    const visible = activeParties.filter((party) => (party.n + party.phone).toLowerCase().includes(search.toLowerCase()));
+    const visible = snapshot.parties.filter((party) => (party.n + party.phone).toLowerCase().includes(search.toLowerCase()));
     const save = async (event: FormEvent) => {
       event.preventDefault();
       if (!name.trim()) return feedback("اكتب اسم الحساب.");
@@ -210,7 +213,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
             <td><span className="erp-tag">{party.off ? "موقوف" : "نشط"}</span></td>
             <td className="erp-actions">
               <Action kind="secondary" onClick={() => { setEditing(party.id); setName(party.n); setPhone(party.phone); setKind(String(party.c)); }}>تعديل</Action>
-              <Action kind="danger" onClick={() => run("party.toggle", { partyId: party.id, off: !party.off })}>{party.off ? "تفعيل" : "إيقاف"}</Action>
+              <Action kind={party.off ? "secondary" : "danger"} onClick={() => run("party.toggle", { partyId: party.id, off: !party.off })}>{party.off ? "تفعيل" : "إيقاف"}</Action>
             </td>
           </tr>)}
           {!visible.length && <Empty />}
