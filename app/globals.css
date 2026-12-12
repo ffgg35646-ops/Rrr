@@ -89,6 +89,9 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .main-area { min-height: 100vh; margin-right: 218px; background: linear-gradient(180deg,#081929 0%,#071725 56%,#081827 100%); }
 .topbar { height: 68px; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 0 21px; background: #081522; border-bottom: 1px solid #1a2d40; }
 .topbar-right, .topbar-left { display: flex; align-items: center; gap: 10px; }
+.trial-chip, .database-chip { display: inline-flex; align-items: center; justify-content: center; min-height: 32px; padding: 0 10px; border-radius: 8px; white-space: nowrap; font-size: 9px; }
+.trial-chip { color: #f2d477; border: 1px solid #675728; background: #322b1e; }
+.database-chip { color: #b9c9d7; border: 1px solid #2c4053; background: #101f30; }
 .top-icon { width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid #24364a; border-radius: 9px; color: #b7c5d1; background: #101f30; font-size: 16px; }
 .connection-chip, .pending-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 8px; border: 1px solid #344253; color: #c7d2dc; font-size: 10px; background: #111f2d; }
 .connection-chip i { width: 6px; height: 6px; border-radius: 50%; background: var(--pri); }
@@ -126,9 +129,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .mobile-app-copy b { color: #1a2939; font-size: 12px; }
 .mobile-app-copy span { color: #4e5c6c; font-size: 10px; }
 .mobile-app-copy small { color: #788697; font-size: 9px; }
-.mobile-app-action { display: grid; place-items: center; gap: 3px; color: #1a2a3a; padding: 0 8px; }
-.mobile-app-action span { width: 37px; height: 37px; display: grid; place-items: center; border-radius: 9px; color: #5c4514; background: linear-gradient(150deg,#f4d36b,#d7ad3d); font-size: 20px; }
-.mobile-app-action small { font-size: 8px; color: #6f7882; }
+.install-help { justify-self: start; width: fit-content; margin-top: 3px; padding: 5px 11px; font-size: 9px; }
 .welcome-row { display: flex; align-items: end; justify-content: space-between; gap: 10px; padding: 1px 1px 3px; }
 .welcome-row h1 { margin: 0; color: #e5edf5; font-size: 21px; font-weight: 800; }
 .welcome-row h1 span { color: #f1d17c; }
@@ -253,7 +254,7 @@ td { color: #d4dde5; font-size: 10px; }
   .mobile-online-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--pri); }
   .mobile-online-dot.is-offline { background: var(--danger); }
   .topbar { height: auto; min-height: 55px; padding: 9px 12px; }
-  .top-icon, .branch-meta, .branch-avatar { display: none; }
+  .top-icon, .branch-meta, .branch-avatar, .trial-chip, .database-chip { display: none; }
   .top-menu-button { display: block; }
   .main { padding: 12px; }
   .setup-banner { flex-wrap: wrap; }
@@ -263,7 +264,6 @@ td { color: #d4dde5; font-size: 10px; }
   .setup-progress { width: 42px; height: 42px; }
   .mobile-app-banner { gap: 9px; padding: 9px; }
   .qr-decoration { width: 58px; height: 58px; }
-  .mobile-app-action { display: none; }
   .mobile-app-copy b { font-size: 10px; }
   .mobile-app-copy span { font-size: 9px; }
   .mobile-app-copy small { font-size: 8px; }
