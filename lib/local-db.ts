@@ -1,5 +1,11 @@
 import Dexie, { type Table } from "dexie";
+import {
+  createDefaultSnapshot,
+  type ShopOperation,
+  type ShopSnapshot
+} from "@/lib/shop-data";
 
+export type { ShopSnapshot } from "@/lib/shop-data";
 export type OfflineCredential = { salt: string; hash: string };
 export type LocalUser = { id: string; username: string; role: string };
 export type AuthSession = {
@@ -8,30 +14,8 @@ export type AuthSession = {
   offlineCredential: OfflineCredential;
   offline?: boolean;
 };
-export type LocalTransaction = {
-  id: string;
-  type: "sale" | "purchase" | "expense";
-  note: string;
-  amount: number;
-  account: number;
-  createdAt: string;
-};
-export type LocalOperation =
-  | LocalTransaction
-  | { id: string; type: "rename"; name: string; baseVersion: number; createdAt: string };
-
-export type ShopSnapshot = {
-  version: number;
-  name: string;
-  balances: number[];
-  week: number[];
-  buy: number;
-  exp: number;
-  receivables: number;
-  payables: number;
-  lowStockCount: number;
-  transactions: LocalTransaction[];
-};
+export type LocalTransaction = ShopSnapshot["transactions"][number];
+export type LocalOperation = ShopOperation;
 
 type StoredValue = { key: string; value: unknown };
 
@@ -56,17 +40,4 @@ export function localDb() {
   return database;
 }
 
-export const EMPTY_SNAPSHOT: ShopSnapshot = {
-  version: 1,
-  name: "REE لإدارة المحل",
-  balances: [7200, 12500, 3300],
-  week: [900, 1400, 1100, 2600, 700, 0, 1250],
-  buy: 4300,
-  exp: 650,
-  receivables: 5400,
-  payables: 3100,
-  lowStockCount: 6,
-  transactions: [
-    { id: "demo-first", type: "sale", note: "فاتورة نقدية تجريبية", account: 0, amount: 1250, createdAt: new Date().toISOString() }
-  ]
-};
+export const EMPTY_SNAPSHOT: ShopSnapshot = createDefaultSnapshot();
