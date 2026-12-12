@@ -21,6 +21,9 @@ export type CheckRecord = {
   status: "منتظر" | "تم الصرف" | "مرتد"; direction: "in" | "out";
 };
 export type BankMatch = { id: string; date: string; statement: number; book: number };
+export type StockMovement = { id: string; date: string; type: string; itemId: string; branchId: string; quantity: number; unitCost: number; note: string };
+export type PartyMovement = { id: string; date: string; partyId: string; type: string; amount: number; after: number };
+export type ExpenseEntry = { id: string; date: string; kind: "مصروف" | "إيراد"; category: string; amount: number; account: AccountIndex; note: string };
 export type StockMove = { id: string; name: string; text: string; date: string };
 export type ShopUser = {
   id: string; n: string; user: string; branchId: string; phone: string; email: string;
@@ -44,6 +47,9 @@ export type ShopSnapshot = {
   ledger: LedgerEntry[];
   checks: CheckRecord[];
   matches: BankMatch[];
+  stockLog: StockMovement[];
+  partyLog: PartyMovement[];
+  expenses: ExpenseEntry[];
   moves: StockMove[];
   users: ShopUser[];
   sellers: Seller[];
@@ -103,6 +109,9 @@ export function createDefaultSnapshot(): ShopSnapshot {
     ],
     checks: [],
     matches: [],
+    stockLog: [],
+    partyLog: [],
+    expenses: [],
     moves: [],
     users: [],
     sellers: [],
@@ -131,6 +140,9 @@ export function normaliseSnapshot(value: Partial<ShopSnapshot> | null | undefine
   merged.ledger = Array.isArray(value.ledger) ? value.ledger : base.ledger;
   merged.checks = Array.isArray(value.checks) ? value.checks : [];
   merged.matches = Array.isArray(value.matches) ? value.matches : [];
+  merged.stockLog = Array.isArray(value.stockLog) ? value.stockLog : [];
+  merged.partyLog = Array.isArray(value.partyLog) ? value.partyLog : [];
+  merged.expenses = Array.isArray(value.expenses) ? value.expenses : [];
   merged.moves = Array.isArray(value.moves) ? value.moves : [];
   merged.users = Array.isArray(value.users) ? value.users : [];
   merged.sellers = Array.isArray(value.sellers) ? value.sellers : [];
@@ -176,6 +188,32 @@ function addLedger(state: ShopSnapshot, operation: ShopOperation, account: numbe
     amount,
     date: today(),
     text
+  });
+}
+
+function addStockMovement(state: ShopSnapshot, operation: ShopOperation, item: ShopItem, branchId: string, quantity: number, type: string, note = "") {
+  if (!quantity) return;
+  state.stockLog.unshift({
+    id: operation.id + "-stock-" + state.stockLog.length,
+    date: today(),
+    type,
+    itemId: item.id,
+    branchId,
+    quantity,
+    unitCost: Number(item.cost) || 0,
+    note
+  });
+}
+
+function addPartyMovement(state: ShopSnapshot, operation: ShopOperation, party: Party, amount: number, type: string) {
+  if (!amount) return;
+  state.partyLog.unshift({
+    id: operation.id + "-party",
+    date: today(),
+    partyId: party.id,
+    type,
+    amount,
+    after: party.bal
   });
 }
 
@@ -364,6 +402,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       doc.cart.forEach((line) => {
         const item = findItem(state, line.itemId);
         item.stock[branchId] = Number(item.stock[branchId] || 0) + stockDirection * Number(line.q);
+        addStockMovement(state, operation, item, branchId, stockDirection * Number(line.q), doc.name, party.n);
       });
       if (account >= 0) {
         const cashDirection = isSale ? 1 : -1;
@@ -372,8 +411,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         state.balances[account] += signedCash;
         addLedger(state, operation, account, signedCash, doc.name + " · " + party.n);
       } else {
-        const partyDirection = isSale ? 1 : -1;
-        party.bal += partyDirection * (isReturn ? -amount : amount);
+        const partyChange = isReturn ? -amount : amount;
+        party.bal += partyChange;
+        addPartyMovement(state, operation, party, partyChange, doc.name);
       }
       if (isSale) state.week[6] += isReturn ? -amount : amount;
       else state.buy += isReturn ? -amount : amount;
@@ -412,9 +452,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         state.balances[index] += sign * part;
         addLedger(state, operation, index, sign * part, voucher.type + " · " + party.n);
       });
-      if (voucher.type === "قبض من عميل") party.bal -= amount;
-      else if (voucher.type === "صرف لمورد") party.bal -= amount;
-      else party.bal += amount;
+      const partyChange = voucher.type === "رد لعميل" ? amount : -amount;
+      party.bal += partyChange;
+      addPartyMovement(state, operation, party, partyChange, voucher.type);
       state.vouchers.unshift({ ...voucher, id: String(voucher.id || operation.id), parts, date: voucher.date || today() });
       addTransaction(state, operation, voucher.type, party.n, 0, amount);
       break;
@@ -430,11 +470,16 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const quantity = Number(line.quantity);
         if (!Number.isFinite(quantity) || quantity < 0) throw new Error("أدخل كميات صحيحة.");
         const current = Number(item.stock[branchId] || 0);
-        if (mode === "opening" || mode === "set") item.stock[branchId] = quantity;
-        else if (mode === "waste") {
+        let difference = 0;
+        if (mode === "opening" || mode === "set") {
+          item.stock[branchId] = quantity;
+          difference = quantity - current;
+        } else if (mode === "waste") {
           if (quantity > current) throw new Error("كمية التالف أكبر من الرصيد المتاح.");
           item.stock[branchId] = current - quantity;
+          difference = -quantity;
         } else throw new Error("نوع تسوية المخزون غير صحيح.");
+        addStockMovement(state, operation, item, branchId, difference, mode === "waste" ? "التوالف والهالك" : mode === "opening" ? "مخزون أول المدة" : "تسوية سريعة", String(payload.note || ""));
       });
       if (mode === "opening") state.openedBranches.push(branchId);
       const branch = state.branches.find((x) => x.id === branchId);
@@ -450,7 +495,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const item = findItem(state, line.itemId);
         const counted = Number(line.counted);
         if (!Number.isFinite(counted) || counted < 0) throw new Error("كمية الجرد غير صحيحة.");
-        item.stock[branchId] = Math.max(Number(item.stock[branchId] || 0) + counted - Number(line.start || 0), 0);
+        const difference = counted - Number(line.start || 0);
+        item.stock[branchId] = Math.max(Number(item.stock[branchId] || 0) + difference, 0);
+        addStockMovement(state, operation, item, branchId, difference, "الجرد", "اعتماد جرد");
       });
       state.counts = state.counts.filter((x) => x.branchId !== branchId);
       state.moves.unshift({ id: operation.id, name: "الجرد", text: "اعتماد جرد " + lines.length + " صنف", date: today() });
@@ -467,6 +514,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (Number(item.stock[from] || 0) < quantity) throw new Error("الكمية غير متاحة في الفرع المصدر.");
       item.stock[from] -= quantity;
       item.stock[to] = Number(item.stock[to] || 0) + quantity;
+      addStockMovement(state, operation, item, from, -quantity, "تحويل صادر", "إلى " + to);
+      addStockMovement(state, operation, item, to, quantity, "تحويل وارد", "من " + from);
       state.moves.unshift({ id: operation.id, name: "تحويلات بين الفروع", text: quantity + " × " + item.n + " من " + from + " إلى " + to, date: today() });
       break;
     }
@@ -481,6 +530,26 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         state.balances[index] = next;
         addLedger(state, operation, index, difference, "تعديل الرصيد الافتتاحي");
       });
+      break;
+    }
+    case "expense.create": {
+      const kind = payload.kind === "إيراد" ? "إيراد" : "مصروف";
+      const category = String(payload.category || "").trim().slice(0, 80);
+      const amount = Number(payload.amount);
+      const account = Number(payload.account);
+      const note = String(payload.note || "").trim().slice(0, 160);
+      requirePositive(amount, "المبلغ");
+      if (!category) throw new Error("بند المصروف أو الإيراد مطلوب.");
+      if (!Number.isInteger(account) || account < 0 || account > 2) throw new Error("الحساب غير صحيح.");
+      const direction = kind === "مصروف" ? -1 : 1;
+      if (direction < 0 && amount > state.balances[account]) throw new Error("الرصيد لا يكفي.");
+      state.balances[account] += direction * amount;
+      if (kind === "مصروف") state.exp += amount;
+      state.expenses.unshift({
+        id: operation.id, date: today(), kind, category, amount, account: account as AccountIndex, note
+      });
+      addLedger(state, operation, account, direction * amount, kind + " · " + category + (note ? " · " + note : ""));
+      addTransaction(state, operation, kind, category + (note ? " · " + note : ""), account, amount);
       break;
     }
     case "account.adjust": {
