@@ -707,58 +707,146 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
 
   function ReportsScreen() {
     const [kind, setKind] = useState("المبيعات");
-    const [view, setView] = useState("الفواتير");
+    const [view, setView] = useState("التقرير الكامل");
+    const [mode, setMode] = useState("ملخص");
+    const [groupBy, setGroupBy] = useState("الصنف");
     const [from, setFrom] = useState("");
     const [to, setTo] = useState("");
-    const docs = snapshot.docs.filter((doc) => doc.name === kind && (!from || doc.date >= from) && (!to || doc.date <= to));
-    const returned = snapshot.docs.filter((doc) => doc.name === (kind === "المبيعات" ? "مرتجع مبيعات" : "مرتجع مشتريات") && (!from || doc.date >= from) && (!to || doc.date <= to));
+    const sale = kind === "المبيعات";
+    const sourceName = kind;
+    const returnName = sale ? "مرتجع مبيعات" : "مرتجع مشتريات";
+    const inRange = (doc: { date: string }) => (!from || doc.date >= from) && (!to || doc.date <= to);
+    const docs = snapshot.docs.filter((doc) => doc.name === sourceName && inRange(doc));
+    const returned = snapshot.docs.filter((doc) => doc.name === returnName && inRange(doc));
     const total = sum(docs.map((doc) => doc.total));
     const returnedTotal = sum(returned.map((doc) => doc.total));
     const net = total - returnedTotal;
     const lines = docs.flatMap((doc) => doc.cart.map((line) => ({ ...line, doc })));
-    const grouped = (key: (row: any) => string, value: (row: any) => number) => {
+    const gross = sum(lines.map((line) => line.q * line.p));
+    const discount = sum(docs.map((doc) => doc.disc));
+    const cost = sum(lines.map((line) => line.q * line.cost));
+    const profit = sale ? total - cost - returnedTotal : 0;
+    const previousRange = (() => {
+      if (!from || !to || from > to) return null;
+      const days = Math.floor((Date.parse(to) - Date.parse(from)) / 86400000) + 1;
+      const prevTo = new Date(Date.parse(from) - 86400000).toLocaleDateString("en-CA");
+      const prevFrom = new Date(Date.parse(prevTo) - (days - 1) * 86400000).toLocaleDateString("en-CA");
+      return { from: prevFrom, to: prevTo };
+    })();
+    const previousDocs = previousRange
+      ? snapshot.docs.filter((doc) => doc.name === sourceName && doc.date >= previousRange.from && doc.date <= previousRange.to)
+      : [];
+    const previousReturns = previousRange
+      ? snapshot.docs.filter((doc) => doc.name === returnName && doc.date >= previousRange.from && doc.date <= previousRange.to)
+      : [];
+    const paymentName = (pay: number | null) => pay === -1 ? "آجل" : pay === null ? "غير محدد" : ACCOUNTS[pay] || "غير محدد";
+    const itemName = (id: string) => snapshot.items.find((item) => item.id === id)?.n || "صنف محذوف";
+    const partyName = (id: string) => snapshot.parties.find((party) => party.id === id)?.n || "حساب محذوف";
+    const grouped = <T,>(rows: T[], key: (row: T) => string, value: (row: T) => number) => {
       const map = new Map<string, { count: number; total: number }>();
-      docs.forEach((doc) => {
-        const name = key(doc);
-        const item = map.get(name) || { count: 0, total: 0 };
-        item.count++; item.total += value(doc); map.set(name, item);
+      rows.forEach((row) => {
+        const label = key(row);
+        const current = map.get(label) || { count: 0, total: 0 };
+        current.count += 1;
+        current.total += value(row);
+        map.set(label, current);
       });
       return Array.from(map.entries()).sort((a, b) => b[1].total - a[1].total);
     };
-    let reportRows: ReactNode[] = [];
-    let headers = ["التاريخ", "الطرف", "طريقة الدفع", "الإجمالي"];
-    if (view === "الفواتير") {
-      reportRows = docs.map((doc) => <tr key={doc.id}><td>{dateText(doc.date)}</td><td>{snapshot.parties.find((p) => p.id === doc.partyId)?.n || "—"}</td><td>{doc.pay === -1 ? "آجل" : ACCOUNTS[doc.pay] || "—"}</td><td>{formatMoney(doc.total)}</td></tr>);
-    } else if (view === "حسب الصنف") {
-      headers = ["الصنف", "الكمية", "الإجمالي"];
-      const map = new Map<string, { q: number; total: number }>();
-      lines.forEach((line) => { const item = snapshot.items.find((x) => x.id === line.itemId); const key = item?.n || "صنف محذوف"; const old = map.get(key) || { q: 0, total: 0 }; old.q += line.q; old.total += line.q * line.p; map.set(key, old); });
-      reportRows = Array.from(map.entries()).map(([name, v]) => <tr key={name}><td>{name}</td><td>{v.q}</td><td>{formatMoney(v.total)}</td></tr>);
-    } else if (view === "حسب العميل / المورد") {
-      headers = ["الطرف", "عدد الفواتير", "الإجمالي"];
-      reportRows = grouped((doc) => snapshot.parties.find((p) => p.id === doc.partyId)?.n || "—", (doc) => doc.total).map(([name, value]) => <tr key={name}><td>{name}</td><td>{value.count}</td><td>{formatMoney(value.total)}</td></tr>);
-    } else if (view === "حسب طريقة الدفع") {
+    const summaries: Array<[string, string | number]> = [
+      ["عدد الفواتير", docs.length],
+      ["عدد البنود", lines.length],
+      ["قبل الخصم", formatMoney(gross)],
+      ["إجمالي الخصم", formatMoney(discount)],
+      ["المرتجعات", formatMoney(returnedTotal)],
+      ["الصافي", formatMoney(net)],
+      ["متوسط الفاتورة", formatMoney(docs.length ? net / docs.length : 0)]
+    ];
+    if (sale) summaries.push(["الربح التقديري", formatMoney(profit)]);
+    let headers: string[] = [];
+    let rows: ReactNode[] = [];
+
+    if (view === "مقارنة فترتين") {
+      const oldNet = sum(previousDocs.map((doc) => doc.total)) - sum(previousReturns.map((doc) => doc.total));
+      const change = net - oldNet;
+      const percent = oldNet ? (change / Math.abs(oldNet)) * 100 : 0;
+      headers = ["المؤشر", "الفترة الحالية", "الفترة السابقة", "التغير"];
+      rows = [
+        <tr key="count"><td>عدد الفواتير</td><td>{docs.length}</td><td>{previousDocs.length}</td><td>{docs.length - previousDocs.length}</td></tr>,
+        <tr key="net"><td>صافي الحركة</td><td>{formatMoney(net)}</td><td>{formatMoney(oldNet)}</td><td>{formatMoney(change)}</td></tr>,
+        <tr key="ratio"><td>نسبة التغير</td><td colSpan={3}>{oldNet ? percent.toFixed(2) + "%" : "لا توجد فترة سابقة للمقارنة"}</td></tr>
+      ];
+    } else if (view === "ذروة الساعة واليوم") {
+      const byHour = grouped(docs, (doc) => String(doc.hour).padStart(2, "0") + ":00", (doc) => doc.total);
+      const byDay = grouped(docs, (doc) => doc.date, (doc) => doc.total);
+      headers = ["نوع التجميع", "الفترة", "عدد الفواتير", "الإجمالي"];
+      rows = [
+        ...byHour.map(([name, value]) => <tr key={"h-" + name}><td>الساعة</td><td>{name}</td><td>{value.count}</td><td>{formatMoney(value.total)}</td></tr>),
+        ...byDay.map(([name, value]) => <tr key={"d-" + name}><td>اليوم</td><td>{dateText(name)}</td><td>{value.count}</td><td>{formatMoney(value.total)}</td></tr>)
+      ];
+    } else if (view === "طرق الدفع") {
+      const paid = docs.filter((doc) => doc.pay !== -1 && doc.pay !== null);
+      const deferred = docs.filter((doc) => doc.pay === -1);
       headers = ["طريقة الدفع", "عدد الفواتير", "الإجمالي"];
-      reportRows = grouped((doc) => doc.pay === -1 ? "آجل" : ACCOUNTS[doc.pay] || "—", (doc) => doc.total).map(([name, value]) => <tr key={name}><td>{name}</td><td>{value.count}</td><td>{formatMoney(value.total)}</td></tr>);
-    } else if (view === "حسب اليوم") {
-      headers = ["التاريخ", "عدد الفواتير", "الإجمالي"];
-      reportRows = grouped((doc) => doc.date, (doc) => doc.total).map(([name, value]) => <tr key={name}><td>{dateText(name)}</td><td>{value.count}</td><td>{formatMoney(value.total)}</td></tr>);
+      rows = grouped(docs, (doc) => paymentName(doc.pay), (doc) => doc.total)
+        .map(([name, value]) => <tr key={name}><td>{name}</td><td>{value.count}</td><td>{formatMoney(value.total)}</td></tr>);
+      summaries.push(["المدفوع وقت الفاتورة", formatMoney(sum(paid.map((doc) => doc.total)))], ["الآجل", formatMoney(sum(deferred.map((doc) => doc.total)))]);
+    } else if (view === "عمولات البائعين") {
+      const commissionRows = activeSellers.map((seller) => {
+        const sellerDocs = snapshot.docs.filter((doc) => doc.sellerId === seller.id && (!from || doc.date >= from) && (!to || doc.date <= to));
+        const sales = sum(sellerDocs.filter((doc) => doc.name === "المبيعات").map((doc) => doc.total));
+        const returns = sum(sellerDocs.filter((doc) => doc.name === "مرتجع مبيعات").map((doc) => doc.total));
+        return { seller, sales, returns, due: (sales - returns) * seller.rate / 100 };
+      });
+      headers = ["البائع", "المبيعات", "المرتجعات", "النسبة", "العمولة"];
+      rows = commissionRows.map((row) => <tr key={row.seller.id}><td>{row.seller.n}</td><td>{formatMoney(row.sales)}</td><td>{formatMoney(row.returns)}</td><td>{row.seller.rate}%</td><td>{formatMoney(row.due)}</td></tr>);
+      summaries.splice(0, summaries.length,
+        ["عدد البائعين", commissionRows.length],
+        ["صافي مبيعات البائعين", formatMoney(sum(commissionRows.map((row) => row.sales - row.returns)))],
+        ["إجمالي العمولات", formatMoney(sum(commissionRows.map((row) => row.due)))]
+      );
+    } else if (mode === "تفصيلي") {
+      headers = ["التاريخ", "الساعة", "الطرف", "الدفع", "الصنف", "الكمية", "السعر", "الإجمالي"];
+      rows = docs.flatMap((doc) => doc.cart.map((line, index) =>
+        <tr key={doc.id + "-" + index}><td>{dateText(doc.date)}</td><td>{String(doc.hour).padStart(2, "0")}:00</td><td>{partyName(doc.partyId)}</td><td>{paymentName(doc.pay)}</td><td>{itemName(line.itemId)}</td><td>{line.q}</td><td>{formatMoney(line.p)}</td><td>{formatMoney(line.q * line.p)}</td></tr>
+      ));
     } else {
-      headers = ["الساعة", "عدد الفواتير", "الإجمالي"];
-      reportRows = grouped((doc) => String(doc.hour) + ":00", (doc) => doc.total).map(([name, value]) => <tr key={name}><td>{name}</td><td>{value.count}</td><td>{formatMoney(value.total)}</td></tr>);
+      if (groupBy === "الصنف") {
+        const map = new Map<string, { quantity: number; total: number }>();
+        lines.forEach((line) => {
+          const label = itemName(line.itemId);
+          const old = map.get(label) || { quantity: 0, total: 0 };
+          old.quantity += line.q; old.total += line.q * line.p; map.set(label, old);
+        });
+        headers = ["الصنف", "عدد الوحدات", "الإجمالي"];
+        rows = Array.from(map.entries()).map(([label, value]) => <tr key={label}><td>{label}</td><td>{value.quantity}</td><td>{formatMoney(value.total)}</td></tr>);
+      } else {
+        const key = (doc: (typeof docs)[number]) => groupBy === "العميل / المورد" ? partyName(doc.partyId)
+          : groupBy === "اليوم" ? dateText(doc.date)
+          : groupBy === "الساعة" ? String(doc.hour).padStart(2, "0") + ":00"
+          : paymentName(doc.pay);
+        headers = [groupBy, "عدد الفواتير", "الإجمالي"];
+        rows = grouped(docs, key, (doc) => doc.total).map(([label, value]) => <tr key={label}><td>{label}</td><td>{value.count}</td><td>{formatMoney(value.total)}</td></tr>);
+      }
     }
-    const profit = kind === "المبيعات" ? sum(docs.map((doc) => doc.total - sum(doc.cart.map((line) => line.q * line.cost)))) - sum(returned.map((doc) => doc.total - sum(doc.cart.map((line) => line.q * line.cost)))) : 0;
+
+    const summaryOnly = view === "التقرير الكامل" && mode === "ملخص";
     return <>
-      <Panel title="مركز التقارير" hint="تقارير المبيعات والمشتريات والمرتجعات">
+      <Panel title="مركز التقارير" hint="تحليل المبيعات والمشتريات والمرتجعات والربحية">
         <div className="erp-form-grid">
           <Field label="القسم"><SelectInput value={kind} onChange={(e) => setKind(e.target.value)}><option>المبيعات</option><option>المشتريات</option></SelectInput></Field>
-          <Field label="نوع التقرير"><SelectInput value={view} onChange={(e) => setView(e.target.value)}>{["الفواتير", "حسب الصنف", "حسب العميل / المورد", "حسب طريقة الدفع", "حسب اليوم", "حسب الساعة"].map((x) => <option key={x}>{x}</option>)}</SelectInput></Field>
+          <Field label="نوع التقرير"><SelectInput value={view} onChange={(e) => setView(e.target.value)}>{["التقرير الكامل", "المرتجعات", "مقارنة فترتين", "ذروة الساعة واليوم", "طرق الدفع", "عمولات البائعين"].map((x) => <option key={x}>{x}</option>)}</SelectInput></Field>
+          <Field label="طريقة العرض"><SelectInput value={mode} onChange={(e) => setMode(e.target.value)}><option>ملخص</option><option>مجمّع</option><option>تفصيلي</option></SelectInput></Field>
+          <Field label="التجميع حسب"><SelectInput value={groupBy} onChange={(e) => setGroupBy(e.target.value)}>{["الصنف", "العميل / المورد", "اليوم", "الساعة", "طريقة الدفع"].map((x) => <option key={x}>{x}</option>)}</SelectInput></Field>
           <Field label="من تاريخ"><TextInput type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
           <Field label="إلى تاريخ"><TextInput type="date" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
         </div>
       </Panel>
-      <SummaryCards items={[["عدد الفواتير", docs.length], ["الإجمالي", formatMoney(total)], ["المرتجعات", formatMoney(returnedTotal)], ["الصافي", formatMoney(net)], ...(kind === "المبيعات" ? [["الربح التقديري", formatMoney(profit)] as [string, string]] : [])]} />
-      <Panel title={view}><DataTable headers={headers}>{reportRows.length ? reportRows : <Empty>لا توجد بيانات في الفترة المحددة.</Empty>}</DataTable></Panel>
+      {view !== "عمولات البائعين" && view !== "مقارنة فترتين" && view !== "ذروة الساعة واليوم" && <SummaryCards items={summaries} />}
+      {summaryOnly ? null : <Panel title={view === "التقرير الكامل" ? mode === "تفصيلي" ? "تفاصيل الفواتير والبنود" : "التجميع حسب " + groupBy : view}>
+        <DataTable headers={headers}>{rows.length ? rows : <Empty>لا توجد بيانات في الفترة المحددة.</Empty>}</DataTable>
+      </Panel>}
+      {view === "مقارنة فترتين" && <div className="erp-muted">الفترة السابقة: {previousRange ? previousRange.from + " إلى " + previousRange.to : "حدد فترة بداية ونهاية صحيحتين أولًا."}</div>}
     </>;
   }
 
