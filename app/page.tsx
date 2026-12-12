@@ -102,9 +102,10 @@ export default function HomePage() {
         await db.pending.bulkDelete(Array.from(finished));
         if (rejected.length) {
           const retryable = rejected.some((item) => item.retryable);
-          setSyncMessage(retryable
-            ? "تم اعتماد التحديثات الأونلاين. توجد عمليات محلية متعارضة مؤقتًا وستُعاد محاولتها بالمزامنة التالية."
-            : "تم اعتماد بيانات الإنترنت. رُفضت " + rejected.length + " عملية بسبب تعارض أو بيانات غير صالحة؛ راجع التنبيه.");
+          const reasonText = rejected.slice(0, 2).map((item) => item.reason).filter(Boolean).join(" — ");
+          setSyncMessage((retryable
+            ? "تم اعتماد التحديثات الأونلاين. توجد عمليات محلية ستُعاد محاولتها. "
+            : "تم اعتماد بيانات الإنترنت. رُفضت " + rejected.length + " عملية. ") + reasonText);
         } else {
           setSyncMessage("تمت المزامنة بنجاح.");
         }
