@@ -365,49 +365,50 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
   function StockScreen({ mode }: { mode: "opening" | "set" | "waste" | "count" }) {
     const [branchId, setBranchId] = useState(activeBranches[0]?.id || "");
     const [quantities, setQuantities] = useState<Record<string, string>>({});
-    const [started, setStarted] = useState(false);
-    const [countStart, setCountStart] = useState<Record<string, number>>({});
     const [note, setNote] = useState("");
     const title = mode === "opening" ? "مخزون أول المدة" : mode === "set" ? "تسوية سريعة" : mode === "waste" ? "التوالف والهالك" : "جلسة الجرد";
     const canOpen = mode !== "opening" || !snapshot.openedBranches.includes(branchId);
-    const startCount = () => {
-      const start = Object.fromEntries(activeItems.map((item) => [item.id, getItemStock(item, branchId)]));
-      setCountStart(start);
-      setQuantities(Object.fromEntries(activeItems.map((item) => [item.id, String(start[item.id]) ])));
-      setStarted(true);
-    };
+    const countSession = mode === "count" ? snapshot.counts.find((session) => session.branchId === branchId) : undefined;
+    const startCount = () => run("stock.count.start", { branchId });
     const save = async () => {
       const lines = activeItems.filter((item) => quantities[item.id] !== undefined && quantities[item.id] !== "")
         .map((item) => ({ itemId: item.id, quantity: Number(quantities[item.id]) }));
-      if (!lines.length || lines.some((line) => !Number.isFinite(line.quantity) || line.quantity < 0)) return feedback("أدخل كميات صحيحة.");
+      if (!lines.length || lines.some((line) => !Number.isFinite(line.quantity) || line.quantity < 0)) {
+        return feedback("أدخل كميات صحيحة.", "error");
+      }
       if (mode === "count") {
-        await run("stock.count.commit", { branchId, lines: lines.map((line) => ({ itemId: line.itemId, counted: line.quantity, start: countStart[line.itemId] || 0 })) });
-        setStarted(false); setQuantities({});
+        await run("stock.count.save", { branchId, lines: lines.map((line) => ({ itemId: line.itemId, counted: line.quantity })) });
       } else {
         await run("stock.adjust", { mode, branchId, lines, note });
         setQuantities({}); setNote("");
       }
     };
+    const commitCount = () => run("stock.count.commit", { branchId });
     return <>
       <Panel title={title} hint="حدد الفرع ثم أدخل الكميات المطلوبة">
         <div className="erp-form-grid">
-          <Field label="الفرع"><SelectInput value={branchId} onChange={(e) => { setBranchId(e.target.value); setStarted(false); setQuantities({}); }}>{activeBranches.map((b) => <option key={b.id} value={b.id}>{b.n}</option>)}</SelectInput></Field>
-          {mode === "waste" && <Field label="سبب الهالك"><TextInput value={note} onChange={(e) => setNote(e.target.value)} /></Field>}
+          <Field label="الفرع"><SelectInput value={branchId} onChange={(e) => { setBranchId(e.target.value); setQuantities({}); }}>{activeBranches.map((b) => <option key={b.id} value={b.id}>{b.n}</option>)}</SelectInput></Field>
+          {mode === "waste" && <Field label="سبب الهالك"><TextInput value={note} onChange={(e) => setNote(e.target.value)} required /></Field>}
         </div>
         {mode === "opening" && !canOpen && <div className="erp-message warning">تم تسجيل مخزون أول المدة لهذا الفرع بالفعل.</div>}
-        {mode === "count" && !started && <Action onClick={startCount}>＋ بدء جلسة جرد جديدة</Action>}
-        {(mode !== "count" || started) && canOpen && <>
+        {mode === "count" && !countSession && <Action onClick={startCount}>＋ بدء جلسة جرد جديدة</Action>}
+        {mode === "count" && countSession && <div className="erp-message warning">جلسة جرد مفتوحة منذ {dateText(countSession.openedAt)}. أدخل الكميات ثم احفظ العدّ قبل الاعتماد.</div>}
+        {(mode !== "count" || Boolean(countSession)) && canOpen && <>
           <DataTable headers={["الصنف", "رصيد النظام", mode === "count" ? "الكمية المعدودة" : "الكمية الجديدة / التالفة", ...(mode === "count" ? ["الفرق"] : [])]}>
             {activeItems.map((item) => {
               const current = getItemStock(item, branchId);
-              const value = quantities[item.id] ?? (mode === "count" ? String(current) : "");
+              const baseline = countSession?.start[item.id] ?? current;
+              const value = quantities[item.id] ?? (mode === "count" ? String(countSession?.counted[item.id] ?? "") : "");
               return <tr key={item.id}><td>{item.n}</td><td>{current}</td>
-                <td><TextInput className="erp-inline-number" type="number" min="0" step="0.01" value={value} onChange={(e) => setQuantities((old) => ({ ...old, [item.id]: e.target.value }))} /></td>
-                {mode === "count" && <td>{Number(value || 0) - (countStart[item.id] || 0)}</td>}
+                <td><TextInput className="erp-inline-number" type="number" min="0" step="0.01" value={value} placeholder={mode === "count" ? "اكتب المعدود" : ""} onChange={(e) => setQuantities((old) => ({ ...old, [item.id]: e.target.value }))} /></td>
+                {mode === "count" && <td>{value === "" ? "—" : Number(value) - baseline}</td>}
               </tr>;
             })}
           </DataTable>
-          <div className="erp-form-actions"><Action onClick={save}>{mode === "count" ? "اعتماد الجرد" : "حفظ الحركة"}</Action>{mode === "count" && <Action kind="secondary" onClick={() => setStarted(false)}>إلغاء الجلسة</Action>}</div>
+          <div className="erp-form-actions">
+            <Action onClick={save}>{mode === "count" ? "حفظ الكميات المعدودة" : "حفظ الحركة"}</Action>
+            {mode === "count" && countSession && <Action kind="primary" onClick={commitCount}>اعتماد الجرد وتحديث المخزون</Action>}
+          </div>
         </>}
       </Panel>
       <Panel title="سجل حركة المخزون">
