@@ -57,7 +57,7 @@ export async function POST(request: Request) {
     const db = await getDb();
     const states = await ensureState();
     const appliedIds: string[] = [];
-    const rejected: Array<{ id: string; reason: string }> = [];
+    const rejected: Array<{ id: string; reason: string; retryable?: boolean }> = [];
 
     for (const operation of ops) {
       const id = String(operation?.id || "");
@@ -118,7 +118,11 @@ export async function POST(request: Request) {
         else appliedIds.push(id);
       } catch (error) {
         const message = error instanceof Error ? error.message : "تعذر تطبيق العملية على قاعدة البيانات.";
-        rejected.push({ id, reason: message });
+        const retryable = message.includes("حدث تحديث متزامن") ||
+          message.includes("WriteConflict") ||
+          message.includes("TransientTransactionError") ||
+          message.includes("UnknownTransactionCommitResult");
+        rejected.push({ id, reason: message, ...(retryable ? { retryable: true } : {}) });
       } finally {
         await session.endSession();
       }
