@@ -130,7 +130,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .mobile-app-copy span { color: #4e5c6c; font-size: 10px; }
 .mobile-app-copy small { color: #788697; font-size: 9px; }
 .install-help { justify-self: start; width: fit-content; margin-top: 3px; padding: 5px 11px; font-size: 9px; }
-.welcome-row { display: flex; align-items: end; justify-content: space-between; gap: 10px; padding: 1px 1px 3px; }
+.welcome-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; padding: 1px 1px 3px; }
 .welcome-row h1 { margin: 0; color: #e5edf5; font-size: 21px; font-weight: 800; }
 .welcome-row h1 span { color: #f1d17c; }
 .welcome-row h1 i { color: var(--gold); font-style: normal; font-size: 14px; }
@@ -185,10 +185,10 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .panel h2 { margin: 0; color: #e4ebf2; font-size: 12px; }
 .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
 .panel-heading span { color: #7d91a6; font-size: 8px; }
-.chart { height: 160px; display: flex; align-items: end; gap: 10px; padding-top: 6px; }
-.chart-col { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: end; gap: 4px; color: #94a6b7; font-size: 9px; }
+.chart { height: 160px; display: flex; align-items: flex-end; gap: 10px; padding-top: 6px; }
+.chart-col { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; color: #94a6b7; font-size: 9px; }
 .chart-value { min-height: 14px; color: #b9c6d1; font-size: 8px; }
-.chart-bar-wrap { width: 100%; height: 113px; display: flex; align-items: end; }
+.chart-bar-wrap { width: 100%; height: 113px; display: flex; align-items: flex-end; }
 .chart-bar { width: 100%; min-height: 2px; border-radius: 5px 5px 0 0; background: linear-gradient(180deg,#e9cb72,#b68a2a); box-shadow: 0 0 10px #e5bc4b20; }
 .follow-lines { display: grid; gap: 10px; padding-top: 3px; }
 .follow-line { display: flex; justify-content: space-between; gap: 9px; padding: 8px 0; border-bottom: 1px solid #293d50; color: #a5b4c1; font-size: 10px; }
@@ -287,7 +287,7 @@ td { color: #d4dde5; font-size: 10px; }
 
 /* Functional ERP screens — keep the REE navy / gold identity */
 .erp-workspace { display: grid; gap: 14px; align-content: start; }
-.erp-page-title { display: flex; align-items: end; justify-content: space-between; gap: 12px; padding: 4px 1px 2px; }
+.erp-page-title { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 4px 1px 2px; }
 .erp-page-title span { color: var(--gold); font-size: 9px; letter-spacing: 2px; }
 .erp-page-title h1 { margin: 2px 0 0; color: #edf2f7; font-size: 21px; }
 .erp-page-title small { color: #8195a8; font-size: 9px; text-align: left; }
@@ -295,7 +295,7 @@ td { color: #d4dde5; font-size: 10px; }
 .erp-panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 13px; }
 .erp-panel-heading h2 { margin: 0; color: #e8eef4; font-size: 13px; }
 .erp-panel-heading small { color: #7f94a8; font-size: 9px; }
-.erp-form-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(185px,1fr)); align-items: end; gap: 12px; }
+.erp-form-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(185px,1fr)); align-items: flex-end; gap: 12px; }
 .erp-field { display: grid; min-width: 0; gap: 5px; color: #a8b7c4; font-size: 10px; }
 .erp-field > span { color: #a8b7c4; }
 .erp-field input, .erp-field select {
@@ -311,7 +311,7 @@ td { color: #d4dde5; font-size: 10px; }
 .erp-action.danger { color: #f08c9b; border: 1px solid #723b49; background: #321f2a; }
 .erp-action:disabled { opacity: .45; cursor: not-allowed; }
 .erp-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-.erp-toolbar { display: flex; align-items: end; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.erp-toolbar { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .erp-toolbar .erp-field { width: min(340px,100%); }
 .erp-table-wrap { width: 100%; overflow-x: auto; }
 .erp-table { width: 100%; border-collapse: collapse; white-space: nowrap; }
