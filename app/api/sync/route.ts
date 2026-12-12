@@ -11,13 +11,16 @@ import {
 
 export const runtime = "nodejs";
 
+type ShopStateRecord = { _id: string; version?: number; snapshot?: unknown; [key: string]: any };
+type ShopEventRecord = { _id: string; type?: string; baseVersion?: number | null; createdAt?: Date; [key: string]: any };
+
 async function authorized(request: Request) {
   return verifySession(bearerToken(request));
 }
 
 async function ensureState() {
   const db = await getDb();
-  const states = db.collection("shop_state");
+  const states = db.collection<ShopStateRecord>("shop_state");
   await states.updateOne(
     { _id: "main" },
     { $setOnInsert: { version: 1, snapshot: createDefaultSnapshot(), updatedAt: new Date() } },
@@ -52,7 +55,7 @@ async function readSnapshot(): Promise<ShopSnapshot> {
   // Preserve quick-entry transactions written by the initial REE prototype
   // before the expanded snapshot format was introduced.
   if (!Array.isArray((stored as any)?.transactions) || !(stored as any).transactions.length) {
-    const legacyEvents = await (await getDb()).collection("shop_events")
+    const legacyEvents = await (await getDb()).collection<ShopEventRecord>("shop_events")
       .find({ type: { $in: ["sale", "purchase", "expense"] } })
       .sort({ createdAt: -1 })
       .limit(60)
@@ -112,7 +115,7 @@ export async function POST(request: Request) {
 
       try {
         await session.withTransaction(async () => {
-          const events = db.collection("shop_events");
+          const events = db.collection<ShopEventRecord>("shop_events");
           const existing = await events.findOne({ _id: id }, { session });
           if (existing) {
             duplicate = true;
