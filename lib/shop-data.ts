@@ -388,8 +388,11 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const stockDirection = doc.name === "المبيعات" || doc.name === "مرتجع مشتريات" ? -1 : 1;
       if (!["المبيعات", "المشتريات", "مرتجع مبيعات", "مرتجع مشتريات"].includes(doc.name)) throw new Error("نوع الفاتورة غير صحيح.");
       const account = doc.pay === null ? -1 : Number(doc.pay);
-      if (account < -1 || account > 2) throw new Error("طريقة الدفع غير صحيحة.");
-      const computed = totalOf(doc.cart, (line) => Number(line.q) * Number(line.p)) - Number(doc.disc || 0);
+      if (!Number.isInteger(account) || account < -1 || account > 2) throw new Error("طريقة الدفع غير صحيحة.");
+      const grossAmount = totalOf(doc.cart, (line) => Number(line.q) * Number(line.p));
+      const discount = Number(doc.disc || 0);
+      if (!Number.isFinite(discount) || discount < 0 || discount > grossAmount) throw new Error("قيمة الخصم غير صحيحة.");
+      const computed = grossAmount - discount;
       const amount = Math.round(Math.max(computed, 0) * 100) / 100;
       requirePositive(amount, "صافي الفاتورة");
       if (doc.name === "مرتجع مبيعات" && !String(doc.reason || "").trim()) throw new Error("سبب إرجاع المبيعات مطلوب.");
@@ -460,7 +463,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (cashIn && party.c !== 1) throw new Error("سند القبض يجب أن يكون من عميل.");
       if (voucher.type === "صرف لمورد" && party.c !== 0) throw new Error("سند الصرف يجب أن يكون لمورد.");
       if (voucher.type === "رد لعميل" && party.c !== 1) throw new Error("رد المبلغ يجب أن يكون لعميل.");
+      if (voucher.parts.length !== 3) throw new Error("يجب تحديد مبالغ الخزينة والبنك والمحفظة.");
       const parts = voucher.parts.map((x) => Number(x) || 0);
+      if (parts.some((part) => !Number.isFinite(part))) throw new Error("مبالغ السند غير صحيحة.");
       const amount = totalOf(parts, (x) => x);
       requirePositive(amount, "مبلغ السند");
       parts.forEach((part, index) => {
@@ -643,7 +648,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const party = findParty(state, check.partyId);
       if (payload.status === "تم الصرف") {
         const account = Number(payload.account ?? 1);
-        if (account < 0 || account > 2) throw new Error("الحساب غير صحيح.");
+        if (!Number.isInteger(account) || account < 0 || account > 2) throw new Error("الحساب غير صحيح.");
         const sign = check.direction === "in" ? 1 : -1;
         if (sign < 0 && check.amount > state.balances[account]) throw new Error("الرصيد لا يكفي لصرف الشيك.");
         state.balances[account] += sign * check.amount;
