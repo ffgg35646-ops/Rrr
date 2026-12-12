@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AuthSession, EMPTY_SNAPSHOT, LocalOperation, LocalTransaction, ShopSnapshot, localDb
 } from "@/lib/local-db";
@@ -65,6 +65,7 @@ export default function HomePage() {
   const [renameMode, setRenameMode] = useState(false);
   const [renameValue, setRenameValue] = useState("");
   const [navSearch, setNavSearch] = useState("");
+  const syncInProgressRef = useRef(false);
 
   async function refreshPendingCount() {
     const count = await localDb().pending.count();
@@ -72,10 +73,16 @@ export default function HomePage() {
   }
 
   async function syncNow(session: AuthSession) {
-    if (!navigator.onLine || !session.token) return;
+    if (!navigator.onLine || !session.token || syncInProgressRef.current) return;
+    syncInProgressRef.current = true;
     try {
-      const pending = await localDb().pending.orderBy("createdAt").toArray();
-      let payload: { snapshot: ShopSnapshot; appliedIds?: string[]; rejected?: Array<{ id: string; reason: string }> };
+      const db = localDb();
+      const pending = await db.pending.orderBy("createdAt").toArray();
+      let payload: {
+        snapshot: ShopSnapshot;
+        appliedIds?: string[];
+        rejected?: Array<{ id: string; reason: string; retryable?: boolean }>;
+      };
 
       if (pending.length) {
         const response = await fetch("/api/sync", {
@@ -86,10 +93,17 @@ export default function HomePage() {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "فشلت المزامنة.");
         payload = data;
-        const finished = new Set([...(data.appliedIds || []), ...(data.rejected || []).map((item: { id: string }) => item.id)]);
-        await localDb().pending.bulkDelete(Array.from(finished));
-        if ((data.rejected || []).length) {
-          setSyncMessage("تم اعتماد بيانات الإنترنت وحل " + data.rejected.length + " تعارض لصالح النسخة الأونلاين.");
+        const rejected = (data.rejected || []) as Array<{ id: string; reason: string; retryable?: boolean }>;
+        const finished = new Set([
+          ...(data.appliedIds || []),
+          ...rejected.filter((item) => !item.retryable).map((item) => item.id)
+        ]);
+        await db.pending.bulkDelete(Array.from(finished));
+        if (rejected.length) {
+          const retryable = rejected.some((item) => item.retryable);
+          setSyncMessage(retryable
+            ? "تم اعتماد التحديثات الأونلاين. توجد عمليات محلية متعارضة مؤقتًا وستُعاد محاولتها بالمزامنة التالية."
+            : "تم اعتماد بيانات الإنترنت. رُفضت " + rejected.length + " عملية بسبب تعارض أو بيانات غير صالحة؛ راجع التنبيه.");
         } else {
           setSyncMessage("تمت المزامنة بنجاح.");
         }
@@ -104,12 +118,25 @@ export default function HomePage() {
         setSyncMessage("متصل — البيانات محدثة من الخادم.");
       }
 
-      const currentSnapshot = normaliseSnapshot(payload.snapshot);
-      await localDb().kv.put({ key: "snapshot", value: currentSnapshot });
-      setSnapshot(currentSnapshot);
-      await refreshPendingCount();
+      // The server is authoritative. Re-apply only operations that arrived
+      // locally while the request was in flight, so they are not lost.
+      let mergedSnapshot = normaliseSnapshot(payload.snapshot);
+      const stillPending = await db.pending.orderBy("createdAt").toArray();
+      for (const operation of stillPending) {
+        try {
+          mergedSnapshot = applyShopOperation(mergedSnapshot, operation);
+        } catch {
+          // Keep the pending operation for server-side validation on retry,
+          // but do not let an invalid optimistic operation corrupt the view.
+        }
+      }
+      await db.kv.put({ key: "snapshot", value: mergedSnapshot });
+      setSnapshot(mergedSnapshot);
+      setPendingCount(stillPending.length);
     } catch (error) {
       setSyncMessage(error instanceof Error ? error.message : "تعذرت المزامنة؛ تم الاحتفاظ بالعمليات محليًا.");
+    } finally {
+      syncInProgressRef.current = false;
     }
   }
 
