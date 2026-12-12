@@ -77,6 +77,7 @@ export default function HomePage() {
     syncInProgressRef.current = true;
     try {
       const db = localDb();
+      const startingVersion = snapshot.version;
       const pending = await db.pending.orderBy("createdAt").toArray();
       let payload: {
         snapshot: ShopSnapshot;
@@ -123,9 +124,22 @@ export default function HomePage() {
       // and write and be visually overwritten by this sync response.
       let mergedSnapshot = normaliseSnapshot(payload.snapshot);
       let stillPending: LocalOperation[] = [];
+      const initialIds = new Set(pending.map((operation) => operation.id));
+      const appliedIds = new Set(payload.appliedIds || []);
+      const hasRejections = Boolean(payload.rejected?.length);
+      const canRebaseNewLocalOps = !hasRejections &&
+        pending.every((operation) => appliedIds.has(operation.id)) &&
+        payload.snapshot.version === startingVersion + pending.length;
       await db.transaction("rw", db.pending, db.kv, async () => {
         stillPending = await db.pending.orderBy("createdAt").toArray();
         for (const operation of stillPending) {
+          // Operations entered while the request was in flight can be rebased
+          // only when every in-flight op succeeded and no external online
+          // revision appeared during that request.
+          if (canRebaseNewLocalOps && !initialIds.has(operation.id) && operation.baseVersion === startingVersion) {
+            operation.baseVersion = payload.snapshot.version;
+            await db.pending.put(operation);
+          }
           try {
             mergedSnapshot = applyShopOperation(mergedSnapshot, operation);
           } catch {
