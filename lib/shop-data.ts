@@ -1,0 +1,557 @@
+export type AccountIndex = 0 | 1 | 2;
+export type Branch = {
+  id: string; key: string; n: string; phone?: string; activity?: string;
+  address?: string; register?: string; tax?: string; email?: string; off?: boolean; primary?: boolean;
+};
+export type ShopItem = {
+  id: string; code: string; n: string; bar: string; cat: string; unit: string;
+  cost: number; price: number; min: number; stock: Record<string, number>; off?: boolean;
+};
+export type Party = { id: string; n: string; phone: string; c: 0 | 1; bal: number; off?: boolean };
+export type InvoiceLine = { itemId: string; q: number; p: number; cost: number };
+export type InvoiceDoc = {
+  id: string; name: string; partyId: string; cart: InvoiceLine[]; disc: number; total: number;
+  refId: string | null; sellerId: string | null; pay: number | null; reason?: string;
+  date: string; hour: number; createdAt: string;
+};
+export type Voucher = { id: string; type: string; partyId: string; parts: number[]; note: string; date: string; off?: boolean };
+export type LedgerEntry = { id: string; a: AccountIndex; amount: number; date: string; text: string };
+export type CheckRecord = {
+  id: string; no: string; partyId: string; amount: number; due: string;
+  status: "منتظر" | "تم الصرف" | "مرتد"; direction: "in" | "out";
+};
+export type BankMatch = { id: string; date: string; statement: number; book: number };
+export type StockMove = { id: string; name: string; text: string; date: string };
+export type ShopUser = {
+  id: string; n: string; user: string; branchId: string; phone: string; email: string;
+  role: "كاشير" | "مدير" | "مالك"; off?: boolean;
+};
+export type Seller = { id: string; n: string; code: string; branchId: string; user: string; rate: number; off?: boolean };
+export type StockCount = { branchId: string; start: Record<string, number>; counted: Record<string, number>; openedAt: string };
+
+export type ShopSnapshot = {
+  version: number;
+  name: string;
+  balances: number[];
+  week: number[];
+  buy: number;
+  exp: number;
+  branches: Branch[];
+  items: ShopItem[];
+  parties: Party[];
+  docs: InvoiceDoc[];
+  vouchers: Voucher[];
+  ledger: LedgerEntry[];
+  checks: CheckRecord[];
+  matches: BankMatch[];
+  moves: StockMove[];
+  users: ShopUser[];
+  sellers: Seller[];
+  openedBranches: string[];
+  counts: StockCount[];
+  transactions: Array<{
+    id: string; type: string; note: string; account: number; amount: number; createdAt: string;
+  }>;
+  receivables: number;
+  payables: number;
+  lowStockCount: number;
+};
+
+export type ShopOperation = {
+  id: string;
+  type: string;
+  payload?: Record<string, any>;
+  createdAt: string;
+  baseVersion?: number;
+  // Legacy quick-entry fields remain accepted during migration.
+  note?: string;
+  amount?: number;
+  account?: number;
+  name?: string;
+};
+
+const today = () => new Date().toLocaleDateString("en-CA");
+const nowIso = () => new Date().toISOString();
+
+export function createDefaultSnapshot(): ShopSnapshot {
+  return {
+    version: 1,
+    name: "REE لإدارة المحل",
+    balances: [7200, 12500, 3300],
+    week: [900, 1400, 1100, 2600, 700, 0, 1250],
+    buy: 4300,
+    exp: 650,
+    branches: [
+      { id: "branch-main", key: "main", n: "الفرع الرئيسي", primary: true },
+      { id: "branch-2", key: "branch2", n: "الفرع الثاني" }
+    ],
+    items: [
+      { id: "item-1", code: "1001", n: "كشكول 100 ورقة", bar: "6220001001", cat: "قرطاسية", unit: "قطعة", cost: 18, price: 25, min: 10, stock: { "branch-main": 40, "branch-2": 0 } },
+      { id: "item-2", code: "1002", n: "قلم جاف أزرق", bar: "6220001002", cat: "أدوات مكتبية", unit: "قطعة", cost: 3, price: 5, min: 30, stock: { "branch-main": 200, "branch-2": 0 } },
+      { id: "item-3", code: "1003", n: "آلة حاسبة", bar: "6220001003", cat: "أدوات مكتبية", unit: "قطعة", cost: 140, price: 180, min: 10, stock: { "branch-main": 8, "branch-2": 0 } }
+    ],
+    parties: [
+      { id: "party-cash", n: "عميل نقدي", phone: "", c: 1, bal: 0 },
+      { id: "party-client-1", n: "مكتبة النور", phone: "", c: 1, bal: 5400 },
+      { id: "party-supplier-cash", n: "مورد نقدي", phone: "", c: 0, bal: 0 },
+      { id: "party-supplier-1", n: "مصنع الأمل", phone: "", c: 0, bal: 3100 }
+    ],
+    docs: [],
+    vouchers: [],
+    ledger: [
+      { id: "ledger-seed", a: 0, amount: 1250, date: today(), text: "فاتورة نقدية تجريبية" }
+    ],
+    checks: [],
+    matches: [],
+    moves: [],
+    users: [],
+    sellers: [],
+    openedBranches: [],
+    counts: [],
+    transactions: [
+      { id: "demo-first", type: "بيع", note: "فاتورة نقدي", account: 0, amount: 1250, createdAt: nowIso() }
+    ],
+    receivables: 5400,
+    payables: 3100,
+    lowStockCount: 1
+  };
+}
+
+export function normaliseSnapshot(value: Partial<ShopSnapshot> | null | undefined): ShopSnapshot {
+  const base = createDefaultSnapshot();
+  if (!value) return base;
+  const merged = { ...base, ...value } as ShopSnapshot;
+  merged.balances = Array.isArray(value.balances) ? value.balances : base.balances;
+  merged.week = Array.isArray(value.week) ? value.week : base.week;
+  merged.branches = Array.isArray(value.branches) ? value.branches : base.branches;
+  merged.items = Array.isArray(value.items) ? value.items : base.items;
+  merged.parties = Array.isArray(value.parties) ? value.parties : base.parties;
+  merged.docs = Array.isArray(value.docs) ? value.docs : [];
+  merged.vouchers = Array.isArray(value.vouchers) ? value.vouchers : [];
+  merged.ledger = Array.isArray(value.ledger) ? value.ledger : base.ledger;
+  merged.checks = Array.isArray(value.checks) ? value.checks : [];
+  merged.matches = Array.isArray(value.matches) ? value.matches : [];
+  merged.moves = Array.isArray(value.moves) ? value.moves : [];
+  merged.users = Array.isArray(value.users) ? value.users : [];
+  merged.sellers = Array.isArray(value.sellers) ? value.sellers : [];
+  merged.openedBranches = Array.isArray(value.openedBranches) ? value.openedBranches : [];
+  merged.counts = Array.isArray(value.counts) ? value.counts : [];
+  merged.transactions = Array.isArray(value.transactions) ? value.transactions : [];
+  recalculate(merged);
+  return merged;
+}
+
+function totalOf(list: any[], selector: (value: any) => number) {
+  return list.reduce((sum, item) => sum + selector(item), 0);
+}
+
+function stockOf(item: ShopItem) {
+  return Object.values(item.stock || {}).reduce((sum, value) => sum + Number(value || 0), 0);
+}
+
+function recalculate(state: ShopSnapshot) {
+  state.receivables = totalOf(state.parties.filter((p) => p.c === 1 && !p.off), (p) => Math.max(Number(p.bal) || 0, 0));
+  state.payables = totalOf(state.parties.filter((p) => p.c === 0 && !p.off), (p) => Math.max(Number(p.bal) || 0, 0));
+  state.lowStockCount = state.items.filter((item) => !item.off && stockOf(item) < Number(item.min || 0)).length;
+  return state;
+}
+
+function addTransaction(state: ShopSnapshot, operation: ShopOperation, type: string, note: string, account: number, amount: number) {
+  state.transactions.unshift({
+    id: operation.id,
+    type,
+    note,
+    account,
+    amount,
+    createdAt: operation.createdAt || nowIso()
+  });
+  state.transactions = state.transactions.slice(0, 60);
+}
+
+function addLedger(state: ShopSnapshot, operation: ShopOperation, account: number, amount: number, text: string) {
+  if (!amount) return;
+  state.ledger.unshift({
+    id: operation.id + "-ledger-" + account,
+    a: account as AccountIndex,
+    amount,
+    date: today(),
+    text
+  });
+}
+
+function requirePositive(value: number, label: string) {
+  if (!Number.isFinite(value) || value <= 0) throw new Error(label + " يجب أن يكون أكبر من صفر.");
+}
+
+function findItem(state: ShopSnapshot, id: string) {
+  const item = state.items.find((entry) => entry.id === id && !entry.off);
+  if (!item) throw new Error("الصنف غير موجود أو موقوف.");
+  return item;
+}
+
+function findParty(state: ShopSnapshot, id: string, kind?: 0 | 1) {
+  const party = state.parties.find((entry) => entry.id === id && !entry.off);
+  if (!party || (kind !== undefined && party.c !== kind)) throw new Error("الحساب غير موجود أو نوعه غير صحيح.");
+  return party;
+}
+
+export function applyShopOperation(source: ShopSnapshot, operation: ShopOperation): ShopSnapshot {
+  const state = normaliseSnapshot(source);
+  const payload = operation.payload || {};
+  const opDate = operation.createdAt || nowIso();
+
+  if (operation.type === "rename") {
+    const name = String(payload.name ?? operation.name ?? "").trim().slice(0, 80);
+    if (!name) throw new Error("اسم المنصة مطلوب.");
+    state.name = name;
+    return recalculate(state);
+  }
+
+  // Compatibility for quick entries created by the first version of REE.
+  if (operation.type === "sale" || operation.type === "purchase" || operation.type === "expense") {
+    const amount = Number(operation.amount);
+    const account = Number(operation.account ?? 0);
+    requirePositive(amount, "المبلغ");
+    if (!Number.isInteger(account) || account < 0 || account > 2) throw new Error("الحساب غير صحيح.");
+    if (operation.type !== "sale" && state.balances[account] < amount) throw new Error("الرصيد لا يكفي.");
+    state.balances[account] += operation.type === "sale" ? amount : -amount;
+    if (operation.type === "sale") state.week[6] += amount;
+    if (operation.type === "purchase") state.buy += amount;
+    if (operation.type === "expense") state.exp += amount;
+    addLedger(state, operation, account, operation.type === "sale" ? amount : -amount, String(operation.note || operation.type));
+    addTransaction(state, operation, operation.type === "sale" ? "بيع" : operation.type === "purchase" ? "شراء" : "مصروف", String(operation.note || ""), account, amount);
+    return recalculate(state);
+  }
+
+  switch (operation.type) {
+    case "item.save": {
+      const item = payload.item as ShopItem;
+      if (!item || !String(item.n || "").trim()) throw new Error("اسم الصنف مطلوب.");
+      if (state.items.some((x) => x.id !== item.id && (x.code === item.code || x.bar === item.bar))) {
+        throw new Error("الكود أو الباركود مسجل من قبل.");
+      }
+      const clean: ShopItem = {
+        ...item,
+        id: String(item.id || operation.id),
+        code: String(item.code || "").trim(),
+        n: String(item.n).trim(),
+        bar: String(item.bar || "").trim(),
+        cat: String(item.cat || ""),
+        unit: String(item.unit || "قطعة"),
+        cost: Number(item.cost) || 0,
+        price: Number(item.price) || 0,
+        min: Number(item.min) || 0,
+        stock: item.stock || Object.fromEntries(state.branches.map((b) => [b.id, 0]))
+      };
+      const index = state.items.findIndex((x) => x.id === clean.id);
+      if (index >= 0) state.items[index] = clean;
+      else state.items.push(clean);
+      break;
+    }
+    case "item.toggle": {
+      const item = state.items.find((x) => x.id === String(payload.itemId));
+      if (!item) throw new Error("الصنف غير موجود.");
+      item.off = Boolean(payload.off);
+      break;
+    }
+    case "party.save": {
+      const input = payload.party as Party;
+      if (!input || !String(input.n || "").trim()) throw new Error("اسم العميل أو المورد مطلوب.");
+      const existing = input.id ? state.parties.find((x) => x.id === input.id) : undefined;
+      if (existing) {
+        existing.n = String(input.n).trim();
+        existing.phone = String(input.phone || "");
+      } else {
+        state.parties.push({
+          id: String(input.id || operation.id),
+          n: String(input.n).trim(),
+          phone: String(input.phone || ""),
+          c: Number(input.c) === 1 ? 1 : 0,
+          bal: Number(input.bal) || 0
+        });
+      }
+      break;
+    }
+    case "party.toggle": {
+      const party = state.parties.find((x) => x.id === String(payload.partyId));
+      if (!party) throw new Error("الحساب غير موجود.");
+      party.off = Boolean(payload.off);
+      break;
+    }
+    case "branch.save": {
+      const input = payload.branch as Branch;
+      if (!input || !String(input.n || "").trim()) throw new Error("اسم الفرع مطلوب.");
+      const existing = input.id ? state.branches.find((x) => x.id === input.id) : undefined;
+      if (existing) Object.assign(existing, input, { n: String(input.n).trim() });
+      else state.branches.push({ ...input, id: String(input.id || operation.id), key: String(input.key || operation.id), n: String(input.n).trim(), primary: false });
+      state.items.forEach((item) => { item.stock ||= {}; if (item.stock[input.id] === undefined) item.stock[input.id] = 0; });
+      break;
+    }
+    case "branch.toggle": {
+      const branch = state.branches.find((x) => x.id === String(payload.branchId));
+      if (!branch) throw new Error("الفرع غير موجود.");
+      if (branch.primary && payload.off) throw new Error("لا يمكن إيقاف الفرع الرئيسي.");
+      const occupied = state.items.some((item) => Number(item.stock[branch.id] || 0) > 0);
+      if (payload.off && occupied) throw new Error("انقل مخزون الفرع قبل إيقافه.");
+      branch.off = Boolean(payload.off);
+      break;
+    }
+    case "seller.save": {
+      const input = payload.seller as Seller;
+      if (!input || !String(input.n || "").trim()) throw new Error("اسم البائع مطلوب.");
+      const rate = Number(input.rate);
+      if (!Number.isFinite(rate) || rate < 0 || rate > 100) throw new Error("نسبة العمولة يجب أن تكون من 0 إلى 100.");
+      const existing = input.id ? state.sellers.find((x) => x.id === input.id) : undefined;
+      if (existing) Object.assign(existing, input, { rate, n: String(input.n).trim() });
+      else state.sellers.push({ ...input, id: String(input.id || operation.id), rate, n: String(input.n).trim() });
+      break;
+    }
+    case "seller.toggle": {
+      const seller = state.sellers.find((x) => x.id === String(payload.sellerId));
+      if (!seller) throw new Error("البائع غير موجود.");
+      seller.off = Boolean(payload.off);
+      break;
+    }
+    case "user.save": {
+      const input = payload.user as ShopUser;
+      if (!input || !String(input.n || "").trim() || !/^[A-Za-z0-9@._-]{3,}$/.test(String(input.user || ""))) {
+        throw new Error("أدخل الاسم واسم مستخدم من 3 أحرف أو أرقام على الأقل.");
+      }
+      if (state.users.some((x) => x.id !== input.id && x.user === input.user)) throw new Error("اسم المستخدم مستخدم بالفعل.");
+      const existing = input.id ? state.users.find((x) => x.id === input.id) : undefined;
+      if (existing) Object.assign(existing, input, { n: String(input.n).trim() });
+      else state.users.push({ ...input, id: String(input.id || operation.id), n: String(input.n).trim() });
+      break;
+    }
+    case "user.toggle": {
+      const user = state.users.find((x) => x.id === String(payload.userId));
+      if (!user) throw new Error("المستخدم غير موجود.");
+      user.off = Boolean(payload.off);
+      break;
+    }
+    case "invoice.create": {
+      const doc = payload.invoice as InvoiceDoc;
+      if (!doc || !Array.isArray(doc.cart) || !doc.cart.length) throw new Error("أضف صنفًا واحدًا على الأقل.");
+      const isSale = doc.name === "المبيعات" || doc.name === "مرتجع مبيعات";
+      const isReturn = doc.name === "مرتجع مبيعات" || doc.name === "مرتجع مشتريات";
+      const party = findParty(state, doc.partyId, isSale ? 1 : 0);
+      const stockDirection = doc.name === "المبيعات" || doc.name === "مرتجع مشتريات" ? -1 : 1;
+      if (!["المبيعات", "المشتريات", "مرتجع مبيعات", "مرتجع مشتريات"].includes(doc.name)) throw new Error("نوع الفاتورة غير صحيح.");
+      const account = doc.pay === null ? -1 : Number(doc.pay);
+      if (account < -1 || account > 2) throw new Error("طريقة الدفع غير صحيحة.");
+      const computed = totalOf(doc.cart, (line) => Number(line.q) * Number(line.p)) - Number(doc.disc || 0);
+      const amount = Math.round(Math.max(computed, 0) * 100) / 100;
+      requirePositive(amount, "صافي الفاتورة");
+      if (doc.name === "مرتجع مبيعات" && !String(doc.reason || "").trim()) throw new Error("سبب إرجاع المبيعات مطلوب.");
+      if (doc.name === "مرتجع مشتريات" && !String(doc.reason || "").trim()) throw new Error("سبب إرجاع المشتريات مطلوب.");
+      if (isReturn && doc.refId) {
+        const source = state.docs.find((x) => x.id === doc.refId && x.partyId === doc.partyId && x.name === (doc.name === "مرتجع مبيعات" ? "المبيعات" : "المشتريات"));
+        if (!source) throw new Error("الفاتورة الأصلية غير موجودة لهذا الطرف.");
+        for (const line of doc.cart) {
+          const sold = totalOf(source.cart.filter((x) => x.itemId === line.itemId), (x) => x.q);
+          const returned = totalOf(state.docs.filter((x) => x.refId === doc.refId), (x) => totalOf(x.cart.filter((y) => y.itemId === line.itemId), (y) => y.q));
+          if (line.q > sold - returned) throw new Error("كمية المرتجع أكبر من الكمية المتبقية في الفاتورة.");
+        }
+      }
+      doc.cart.forEach((line) => {
+        const item = findItem(state, line.itemId);
+        requirePositive(Number(line.q), "الكمية");
+        if (stockDirection < 0 && Number(item.stock[doc.branchId || state.branches[0].id] || 0) < line.q) {
+          throw new Error("الكمية المطلوبة أكبر من مخزون الصنف " + item.n);
+        }
+      });
+      const branchId = String(doc.branchId || state.branches.find((x) => x.primary)?.id || state.branches[0]?.id);
+      doc.cart.forEach((line) => {
+        const item = findItem(state, line.itemId);
+        item.stock[branchId] = Number(item.stock[branchId] || 0) + stockDirection * Number(line.q);
+      });
+      if (account >= 0) {
+        const cashDirection = isSale ? 1 : -1;
+        const signedCash = cashDirection * (isReturn ? -amount : amount);
+        if (signedCash < 0 && state.balances[account] < Math.abs(signedCash)) throw new Error("رصيد الحساب لا يكفي.");
+        state.balances[account] += signedCash;
+        addLedger(state, operation, account, signedCash, doc.name + " · " + party.n);
+      } else {
+        const partyDirection = isSale ? 1 : -1;
+        party.bal += partyDirection * (isReturn ? -amount : amount);
+      }
+      if (isSale) state.week[6] += isReturn ? -amount : amount;
+      else state.buy += isReturn ? -amount : amount;
+      const cleanDoc: InvoiceDoc = {
+        ...doc,
+        id: String(doc.id || operation.id),
+        cart: doc.cart.map((line) => ({ ...line, q: Number(line.q), p: Number(line.p), cost: Number(line.cost) || 0 })),
+        total: amount,
+        disc: Number(doc.disc) || 0,
+        pay: account,
+        date: doc.date || today(),
+        hour: Number(doc.hour ?? new Date().getHours()),
+        createdAt: doc.createdAt || opDate
+      };
+      state.docs.unshift(cleanDoc);
+      addTransaction(state, operation, doc.name, party.n + (account < 0 ? " (آجل)" : ""), Math.max(account, 0), amount);
+      break;
+    }
+    case "voucher.create": {
+      const voucher = payload.voucher as Voucher;
+      if (!voucher || !Array.isArray(voucher.parts)) throw new Error("بيانات السند غير مكتملة.");
+      const party = findParty(state, voucher.partyId);
+      const cashIn = voucher.type === "قبض من عميل";
+      const cashOut = voucher.type === "صرف لمورد" || voucher.type === "رد لعميل";
+      if (!cashIn && !cashOut) throw new Error("نوع السند غير صحيح.");
+      if (cashIn && party.c !== 1) throw new Error("سند القبض يجب أن يكون من عميل.");
+      if (voucher.type === "صرف لمورد" && party.c !== 0) throw new Error("سند الصرف يجب أن يكون لمورد.");
+      if (voucher.type === "رد لعميل" && party.c !== 1) throw new Error("رد المبلغ يجب أن يكون لعميل.");
+      const parts = voucher.parts.map((x) => Number(x) || 0);
+      const amount = totalOf(parts, (x) => x);
+      requirePositive(amount, "مبلغ السند");
+      parts.forEach((part, index) => {
+        if (part < 0) throw new Error("قيمة الحساب لا يمكن أن تكون سالبة.");
+        const sign = cashIn ? 1 : -1;
+        if (sign < 0 && part > state.balances[index]) throw new Error("الرصيد لا يكفي في " + ["الخزينة", "البنك", "المحفظة"][index]);
+        state.balances[index] += sign * part;
+        addLedger(state, operation, index, sign * part, voucher.type + " · " + party.n);
+      });
+      if (voucher.type === "قبض من عميل") party.bal -= amount;
+      else if (voucher.type === "صرف لمورد") party.bal -= amount;
+      else party.bal += amount;
+      state.vouchers.unshift({ ...voucher, id: String(voucher.id || operation.id), parts, date: voucher.date || today() });
+      addTransaction(state, operation, voucher.type, party.n, 0, amount);
+      break;
+    }
+    case "stock.adjust": {
+      const mode = String(payload.mode);
+      const branchId = String(payload.branchId);
+      const lines = payload.lines as Array<{ itemId: string; quantity: number }>;
+      if (!Array.isArray(lines) || !lines.length) throw new Error("أدخل كميات الأصناف.");
+      if (mode === "opening" && state.openedBranches.includes(branchId)) throw new Error("تم تسجيل مخزون أول المدة لهذا الفرع من قبل.");
+      lines.forEach((line) => {
+        const item = findItem(state, line.itemId);
+        const quantity = Number(line.quantity);
+        if (!Number.isFinite(quantity) || quantity < 0) throw new Error("أدخل كميات صحيحة.");
+        const current = Number(item.stock[branchId] || 0);
+        if (mode === "opening" || mode === "set") item.stock[branchId] = quantity;
+        else if (mode === "waste") {
+          if (quantity > current) throw new Error("كمية التالف أكبر من الرصيد المتاح.");
+          item.stock[branchId] = current - quantity;
+        } else throw new Error("نوع تسوية المخزون غير صحيح.");
+      });
+      if (mode === "opening") state.openedBranches.push(branchId);
+      const branch = state.branches.find((x) => x.id === branchId);
+      state.moves.unshift({ id: operation.id, name: mode === "opening" ? "مخزون أول المدة" : mode === "set" ? "تسوية سريعة" : "التوالف والهالك", text: String(payload.note || lines.length + " صنف") + " · " + (branch?.n || ""), date: today() });
+      addTransaction(state, operation, mode === "waste" ? "توالف وهالك" : "تسوية مخزون", String(payload.note || ""), 0, totalOf(lines, (x) => x.quantity));
+      break;
+    }
+    case "stock.count.commit": {
+      const branchId = String(payload.branchId);
+      const lines = payload.lines as Array<{ itemId: string; counted: number; start: number }>;
+      if (!Array.isArray(lines) || !lines.length) throw new Error("لا توجد كميات لاعتمادها.");
+      lines.forEach((line) => {
+        const item = findItem(state, line.itemId);
+        const counted = Number(line.counted);
+        if (!Number.isFinite(counted) || counted < 0) throw new Error("كمية الجرد غير صحيحة.");
+        item.stock[branchId] = Math.max(Number(item.stock[branchId] || 0) + counted - Number(line.start || 0), 0);
+      });
+      state.counts = state.counts.filter((x) => x.branchId !== branchId);
+      state.moves.unshift({ id: operation.id, name: "الجرد", text: "اعتماد جرد " + lines.length + " صنف", date: today() });
+      break;
+    }
+    case "transfer.create": {
+      const item = findItem(state, String(payload.itemId));
+      const from = String(payload.from);
+      const to = String(payload.to);
+      const quantity = Number(payload.quantity);
+      requirePositive(quantity, "الكمية");
+      if (from === to) throw new Error("اختر فرعين مختلفين.");
+      if (!state.branches.some((x) => x.id === from && !x.off) || !state.branches.some((x) => x.id === to && !x.off)) throw new Error("الفرع غير موجود أو موقوف.");
+      if (Number(item.stock[from] || 0) < quantity) throw new Error("الكمية غير متاحة في الفرع المصدر.");
+      item.stock[from] -= quantity;
+      item.stock[to] = Number(item.stock[to] || 0) + quantity;
+      state.moves.unshift({ id: operation.id, name: "تحويلات بين الفروع", text: quantity + " × " + item.n + " من " + from + " إلى " + to, date: today() });
+      break;
+    }
+    case "account.adjust": {
+      const account = Number(payload.account);
+      const amount = Number(payload.amount);
+      const direction = Number(payload.direction);
+      requirePositive(amount, "المبلغ");
+      if (!Number.isInteger(account) || account < 0 || account > 2 || (direction !== 1 && direction !== -1)) throw new Error("بيانات الحركة غير صحيحة.");
+      if (direction < 0 && amount > state.balances[account]) throw new Error("الرصيد لا يكفي.");
+      state.balances[account] += direction * amount;
+      addLedger(state, operation, account, direction * amount, String(payload.note || (direction > 0 ? "إيداع" : "سحب")));
+      addTransaction(state, operation, direction > 0 ? "إيداع" : "سحب", String(payload.note || ""), account, amount);
+      break;
+    }
+    case "money.transfer": {
+      const from = Number(payload.from);
+      const to = Number(payload.to);
+      const amount = Number(payload.amount);
+      requirePositive(amount, "المبلغ");
+      if (![from, to].every((x) => Number.isInteger(x) && x >= 0 && x <= 2) || from === to) throw new Error("اختر حسابين مختلفين.");
+      if (amount > state.balances[from]) throw new Error("الرصيد لا يكفي.");
+      state.balances[from] -= amount;
+      state.balances[to] += amount;
+      addLedger(state, operation, from, -amount, "تحويل إلى " + ["الخزينة", "البنك", "المحفظة"][to]);
+      addLedger(state, operation, to, amount, "تحويل من " + ["الخزينة", "البنك", "المحفظة"][from]);
+      state.moves.unshift({ id: operation.id, name: "التحويلات المالية", text: amount + " من الحساب " + from + " إلى " + to + " · " + String(payload.note || ""), date: today() });
+      break;
+    }
+    case "check.create": {
+      const record = payload.check as CheckRecord;
+      if (!record || !String(record.no || "").trim() || !String(record.due || "")) throw new Error("أكمل بيانات الشيك.");
+      requirePositive(Number(record.amount), "مبلغ الشيك");
+      findParty(state, record.partyId);
+      state.checks.unshift({ ...record, id: String(record.id || operation.id), amount: Number(record.amount), status: "منتظر" });
+      break;
+    }
+    case "check.status": {
+      const check = state.checks.find((x) => x.id === String(payload.checkId));
+      if (!check || check.status !== "منتظر") throw new Error("الشيك غير موجود أو تمت معالجته.");
+      const party = findParty(state, check.partyId);
+      if (payload.status === "تم الصرف") {
+        const account = Number(payload.account ?? 1);
+        if (account < 0 || account > 2) throw new Error("الحساب غير صحيح.");
+        const sign = check.direction === "in" ? 1 : -1;
+        if (sign < 0 && check.amount > state.balances[account]) throw new Error("الرصيد لا يكفي لصرف الشيك.");
+        state.balances[account] += sign * check.amount;
+        party.bal += check.direction === "in" ? -check.amount : check.amount;
+        addLedger(state, operation, account, sign * check.amount, "شيك " + check.no);
+        check.status = "تم الصرف";
+      } else if (payload.status === "مرتد") check.status = "مرتد";
+      else throw new Error("حالة الشيك غير صحيحة.");
+      break;
+    }
+    case "bank.match": {
+      const date = String(payload.date || "");
+      const statement = Number(payload.statement);
+      if (!date || !Number.isFinite(statement)) throw new Error("أدخل تاريخ المطابقة ورصيد الكشف.");
+      const later = totalOf(state.ledger.filter((x) => x.a === 1 && x.date > date), (x) => x.amount);
+      const book = state.balances[1] - later;
+      state.matches.unshift({ id: operation.id, date, statement, book });
+      break;
+    }
+    default:
+      throw new Error("نوع العملية غير مدعوم: " + operation.type);
+  }
+
+  return recalculate(state);
+}
+
+export function getItemStock(item: ShopItem, branchId?: string) {
+  if (branchId) return Number(item.stock?.[branchId] || 0);
+  return stockOf(item);
+}
+
+export function getAvailableReturnQuantity(state: ShopSnapshot, sourceId: string, itemId: string) {
+  const source = state.docs.find((x) => x.id === sourceId);
+  if (!source) return 0;
+  const sold = totalOf(source.cart.filter((x) => x.itemId === itemId), (x) => x.q);
+  const returned = totalOf(state.docs.filter((x) => x.refId === sourceId), (doc) =>
+    totalOf(doc.cart.filter((x) => x.itemId === itemId), (x) => x.q)
+  );
+  return Math.max(0, sold - returned);
+}
+
+export function formatMoney(value: number) {
+  return Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 2 }) + " ج.م";
+}
