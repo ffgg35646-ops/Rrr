@@ -404,7 +404,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         doc.cart.forEach((line) => returnQuantities.set(line.itemId, (returnQuantities.get(line.itemId) || 0) + Number(line.q)));
         for (const [itemId, quantity] of returnQuantities) {
           const sold = totalOf(source.cart.filter((x) => x.itemId === itemId), (x) => x.q);
-          const returned = totalOf(state.docs.filter((x) => x.refId === doc.refId), (x) => totalOf(x.cart.filter((y) => y.itemId === itemId), (y) => y.q));
+          const returned = totalOf(state.docs.filter((x) => x.refId === doc.refId), (x: InvoiceDoc) => totalOf(x.cart.filter((y: InvoiceLine) => y.itemId === itemId), (y: InvoiceLine) => y.q));
           if (quantity > sold - returned) throw new Error("كمية المرتجع أكبر من الكمية المتبقية في الفاتورة.");
         }
       }
@@ -685,8 +685,8 @@ export function getAvailableReturnQuantity(state: ShopSnapshot, sourceId: string
   const source = state.docs.find((x) => x.id === sourceId);
   if (!source) return 0;
   const sold = totalOf(source.cart.filter((x) => x.itemId === itemId), (x) => x.q);
-  const returned = totalOf(state.docs.filter((x) => x.refId === sourceId), (doc) =>
-    totalOf(doc.cart.filter((x) => x.itemId === itemId), (x) => x.q)
+  const returned = totalOf(state.docs.filter((x) => x.refId === sourceId), (doc: InvoiceDoc) =>
+    totalOf(doc.cart.filter((x: InvoiceLine) => x.itemId === itemId), (x: InvoiceLine) => x.q)
   );
   return Math.max(0, sold - returned);
 }
