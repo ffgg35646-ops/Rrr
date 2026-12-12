@@ -66,7 +66,7 @@ export type ShopSnapshot = {
 export type ShopOperation = {
   id: string;
   type: string;
-  payload?: Record<string, any>;
+  payload?: Record<string, unknown>;
   createdAt: string;
   baseVersion?: number;
   // Legacy quick-entry fields remain accepted during migration.
@@ -159,7 +159,7 @@ export function normaliseSnapshot(value: Partial<ShopSnapshot> | null | undefine
   return merged;
 }
 
-function totalOf(list: any[], selector: (value: any) => number) {
+function totalOf<T>(list: T[], selector: (value: T) => number): number {
   return list.reduce((sum, item) => sum + selector(item), 0);
 }
 
