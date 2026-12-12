@@ -158,7 +158,7 @@ const QUERY_CATEGORIES: QueryCategoryDefinition[] = [
     { id: "cust_sales", title: "مبيعات العملاء", description: "مبيعات ومتوسط فاتورة كل عميل" }
   ]},
   { id: "suppliers", title: "تقارير الموردين", description: "أرصدة وكشوف ومدفوعات الموردين", icon: "♧", reports: [
-    { id: "supp_analysis", title: "تحليل الموردين", description: "الموردون النشطون والجدد والمتوقفون والرصيد الحالي" },
+    { id: "suppliers_analysis", title: "تحليل الموردين", description: "الموردون النشطون والجدد والمتوقفون والرصيد الحالي" },
     { id: "supp_balances", title: "أرصدة الموردين", description: "أرصدة الموردين من كشف الحساب" },
     { id: "supp_statement", title: "كشف حساب مورد", description: "الحركات التفصيلية للمورد" },
     { id: "supp_aging", title: "أعمار ديون الموردين", description: "توزيع المستحقات حسب عمر الفاتورة" },
@@ -1114,8 +1114,19 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     const linesOf = (list: ShopSnapshot["docs"]): QueryLine[] =>
       list.flatMap((doc) => doc.cart.map((line, index) => ({ doc, line, index })));
     const branchOf = (doc: ShopSnapshot["docs"][number]) => branchName(doc.branchId || primaryBranchId);
-    const groupedDocs = (list: ShopSnapshot["docs"], key: (doc: ShopSnapshot["docs"][number]) => string) =>
-      groupValues(list.map((doc) => ({ key: key(doc), amount: doc.total })));
+    const groupedDocs = (list: ShopSnapshot["docs"], key: (doc: ShopSnapshot["docs"][number]) => string) => {
+      const map = new Map<string, { count: number; amount: number }>();
+      list.forEach((doc) => {
+        const name = key(doc);
+        const current = map.get(name) || { count: 0, amount: 0 };
+        current.count += 1;
+        current.amount += doc.total;
+        map.set(name, current);
+      });
+      return Array.from(map.entries()).sort((a, b) => b[1].amount - a[1].amount).map(([name, value]) =>
+        row(name, name, [name, value.count, formatMoney(value.amount), formatMoney(value.count ? value.amount / value.count : 0)], value.amount)
+      );
+    };
     const groupedLines = (list: ShopSnapshot["docs"], key: (entry: QueryLine) => string, amount: (entry: QueryLine) => number) =>
       groupValues(linesOf(list).map((entry) => ({ key: key(entry), amount: amount(entry), quantity: entry.line.q })));
     const invoiceRows = (list: ShopSnapshot["docs"]) => list.slice().sort((a, b) => b.date.localeCompare(a.date)).map((doc) =>
@@ -1418,7 +1429,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
           }).filter((entry) => Number(entry.cells[1]) > 0);
           break;
         }
-        case "supp_analysis": {
+        case "suppliers_analysis": {
           const suppliers = activeParties.filter((party) => party.c === 0);
           headers = ["المورد", "عدد الفواتير", "إجمالي المشتريات", "المرتجع", "الصافي في الفترة", "آخر تعامل", "يوم بلا تعامل", "الرصيد الحالي"];
           rows = suppliers.map((party) => {
@@ -1435,8 +1446,6 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
               lastDate ? dateText(lastDate) : "لم يشترِ مطلقًا", idleDays === null ? "—" : idleDays, formatMoney(party.bal)
             ], bought - returned);
           });
-          const hadActivity = rows.filter((entry) => Number(entry.cells[1]) > 0).length;
-          const everBought = suppliers.filter((party) => snapshot.docs.some((doc) => doc.name === "المشتريات" && doc.partyId === party.id)).length;
           explanation = "يظهر كل مورد نشط حتى لو لم يحدث تعامل معه في الفترة. بيانات آخر تعامل محسوبة من كل التاريخ، بينما عدد الفواتير والمشتريات والمرتجعات محسوبة داخل الفترة. الرصيد الحالي من كشف الحساب.";
           totalLabel = "صافي المشتريات في الفترة";
           break;
@@ -1537,7 +1546,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
           salesReturns.forEach((doc) => { if (doc.refId) returnByInvoice.set(doc.refId, (returnByInvoice.get(doc.refId) || 0) + doc.total); });
           headers = ["رقم الفاتورة", "التاريخ", "الفرع", "العميل", "المبيعات", "التكلفة", "المرتجع المرتبط", "الربح التقديري"];
           rows = sales.map((doc) => {
-            const cost = returnLineProfit(doc);
+            const cost = sum(doc.cart.map((line) => line.q * line.cost));
             const returned = returnByInvoice.get(doc.id) || 0;
             const profit = doc.total - cost - returned;
             return row(doc.id, partyName(doc.partyId), [
@@ -1624,12 +1633,45 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     })();
     const visibleRows = displayMode === "grouped" ? groupedRows : filteredRows;
     const visibleHeaders = displayMode === "grouped" ? [data.headers[0] || "الكيان", "عدد السجلات", "الإجمالي"] : data.headers;
-    const kpis: Array<[string, string | number]> = [
+    const baseKpis: Array<[string, string | number]> = [
       ["عدد السجلات", filteredRows.length],
       [data.totalLabel, formatMoney(amountTotal)],
       ["عدد الكيانات", new Set(filteredRows.map((entry) => entry.group)).size],
       ["متوسط القيمة", formatMoney(filteredRows.length ? amountTotal / filteredRows.length : 0)]
     ];
+    const supplierList = snapshot.parties.filter((party) => party.c === 0 && !party.off);
+    const supplierBuyDocs = snapshot.docs.filter((doc) => doc.name === "المشتريات");
+    const suppliersWithPeriodActivity = new Set(purchases.map((doc) => doc.partyId));
+    const suppliersEverBought = new Set(supplierBuyDocs.map((doc) => doc.partyId));
+    const firstBuyDates = supplierList.map((party) => {
+      const dates = supplierBuyDocs.filter((doc) => doc.partyId === party.id).map((doc) => doc.date).sort();
+      return dates[0] || "";
+    });
+    const newSupplierCount = firstBuyDates.filter((date) => Boolean(date && inDateRange(date))).length;
+    const supplierReceivable = sum(supplierList.filter((party) => party.bal < 0).map((party) => -party.bal));
+    const supplierPayable = sum(supplierList.filter((party) => party.bal > 0).map((party) => party.bal));
+    const kpis: Array<[string, string | number]> = reportId === "suppliers_analysis" ? [
+      ["عدد الموردين", supplierList.length],
+      ["تعاملوا في المدى", suppliersWithPeriodActivity.size],
+      ["بلا تعامل في المدى", supplierList.length - suppliersWithPeriodActivity.size],
+      ["موردون جدد", newSupplierCount],
+      ["لم يتعاملوا إطلاقًا", supplierList.filter((party) => !suppliersEverBought.has(party.id)).length],
+      ["عدد فواتير الشراء", purchases.length],
+      ["إجمالي المشتريات", formatMoney(sum(purchases.map((doc) => doc.total)))],
+      ["مرتجعات الشراء", formatMoney(sum(purchaseReturns.map((doc) => doc.total)))],
+      ["متوسط الفاتورة", formatMoney(purchases.length ? sum(purchases.map((doc) => doc.total)) / purchases.length : 0)],
+      ["مستحق لنا", formatMoney(supplierReceivable)],
+      ["مستحق علينا", formatMoney(supplierPayable)],
+      ["صافي أرصدة الموردين", formatMoney(supplierPayable - supplierReceivable)]
+    ] : reportId === "branches_compare" ? [
+      ["عدد الفروع", snapshot.branches.filter((branch) => !branch.off).length],
+      ["فروع لها حركة", new Set(docs.map((doc) => doc.branchId || primaryBranchId)).size],
+      ["عدد المستندات", docs.length],
+      ["صافي المبيعات", formatMoney(sum(sales.map((doc) => doc.total)) - sum(salesReturns.map((doc) => doc.total)))],
+      ["صافي المشتريات", formatMoney(sum(purchases.map((doc) => doc.total)) - sum(purchaseReturns.map((doc) => doc.total)))],
+      ["مرتجع المبيعات", formatMoney(sum(salesReturns.map((doc) => doc.total)))],
+      ["مرتجع المشتريات", formatMoney(sum(purchaseReturns.map((doc) => doc.total)))]
+    ] : baseKpis;
     const filteredCategories = QUERY_CATEGORIES.filter((category) => {
       const search = categorySearch.trim().toLowerCase();
       return !search || (category.title + " " + category.description).toLowerCase().includes(search) ||
@@ -1694,7 +1736,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
           </nav>
           <div className="query-side-links">
             <b>التقارير التحليلية السريعة</b>
-            <button type="button" onClick={() => openReport("supp_analysis")}>تحليل الموردين</button>
+            <button type="button" onClick={() => openReport("suppliers_analysis")}>تحليل الموردين</button>
             <button type="button" onClick={() => openReport("branches_compare")}>مقارنة الفروع</button>
           </div>
           <div className="query-side-foot"><span>مصدر البيانات: قاعدة المتجر</span><b>{snapshot.docs.length.toLocaleString("en")} مستند</b></div>
@@ -1777,7 +1819,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
             )}
             <div className="query-quick-reports no-print">
               <b>تقارير سريعة</b>
-              <button type="button" onClick={() => openReport("supp_analysis")}>تحليل الموردين</button>
+              <button type="button" onClick={() => openReport("suppliers_analysis")}>تحليل الموردين</button>
               <button type="button" onClick={() => openReport("branches_compare")}>مقارنة الفروع</button>
               <button type="button" onClick={() => openReport("sales_net")}>صافي المبيعات</button>
               <button type="button" onClick={() => openReport("inv_valuation")}>تقييم المخزون</button>
