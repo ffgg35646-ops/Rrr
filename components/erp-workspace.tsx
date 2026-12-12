@@ -16,7 +16,10 @@ const ACCOUNTS = ["الخزينة", "البنك", "المحفظة"];
 const makeId = () => typeof crypto !== "undefined" && "randomUUID" in crypto
   ? crypto.randomUUID()
   : "id-" + Date.now() + "-" + Math.random().toString(16).slice(2);
-const today = () => new Date().toLocaleDateString("en-CA");
+const today = () => {
+  const date = new Date();
+  return date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0") + "-" + String(date.getDate()).padStart(2, "0");
+};
 
 function feedback(text: string, tone: "success" | "error" = "success") {
   if (typeof window !== "undefined") {
@@ -1120,6 +1123,52 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
       rows = records.map((entry) => <tr key={entry.party.id}><td>{entry.party.n}</td><td>{entry.docs.length ? "نشط" : "بلا تعامل في الفترة"}</td><td>{entry.docs.length}</td><td>{formatMoney(entry.total)}</td><td>{formatMoney(entry.returns)}</td><td>{entry.last ? dateText(entry.last) : "—"}</td><td>{formatMoney(entry.party.bal)}</td></tr>);
     }
 
+    if (mode === "مجمّع" && reportType === "الخزينة والبنوك والمحافظ") {
+      const entries = snapshot.ledger.filter(inRange);
+      headers = ["الحساب", "عدد الحركات", "وارد", "صادر", "الصافي"];
+      rows = ACCOUNTS.map((accountName, index) => {
+        const mine = entries.filter((entry) => entry.a === index);
+        const incoming = sum(mine.filter((entry) => entry.amount > 0).map((entry) => entry.amount));
+        const outgoing = sum(mine.filter((entry) => entry.amount < 0).map((entry) => -entry.amount));
+        return <tr key={accountName}><td>{accountName}</td><td>{mine.length}</td><td>{formatMoney(incoming)}</td><td>{formatMoney(outgoing)}</td><td>{formatMoney(incoming - outgoing)}</td></tr>;
+      });
+    } else if (mode === "مجمّع" && reportType === "كشف حساب العملاء والموردين") {
+      const entries = snapshot.partyLog.filter((entry) => (!partyId || entry.partyId === partyId) && inRange(entry));
+      const grouped = new Map<string, { count: number; change: number; after: number }>();
+      entries.forEach((entry) => {
+        const current = grouped.get(entry.partyId) || { count: 0, change: 0, after: entry.after };
+        current.count += 1;
+        current.change += entry.amount;
+        current.after = entry.after;
+        grouped.set(entry.partyId, current);
+      });
+      headers = ["الحساب", "عدد الحركات", "صافي التغير", "الرصيد الحالي"];
+      rows = Array.from(grouped.entries()).map(([id, value]) => <tr key={id}><td>{partyName(id)}</td><td>{value.count}</td><td>{formatMoney(value.change)}</td><td>{formatMoney(snapshot.parties.find((party) => party.id === id)?.bal ?? value.after)}</td></tr>);
+    } else if (mode === "مجمّع" && reportType === "أعمار الديون") {
+      const rowsByAge = new Map<string, number>();
+      rows.forEach(() => undefined);
+      // Rebuild grouped totals from the aging report rows already prepared.
+      const debtAges = ["حتى 30 يوم", "31 إلى 60 يوم", "61 إلى 90 يوم", "أكثر من 90 يوم", "غير مؤرخ"];
+      headers = ["عمر الدين", "إجمالي المديونية"];
+      rows = debtAges.map((age) => {
+        const totalForAge = snapshot.parties.filter((party) => party.c === 1 && !party.off).reduce((sumForParty, party) => {
+          const invoices = snapshot.docs.filter((doc) => doc.name === "المبيعات" && doc.pay === -1 && doc.partyId === party.id);
+          let remaining = party.bal;
+          let owed = 0;
+          invoices.slice().sort((a, b) => b.date.localeCompare(a.date)).forEach((doc) => {
+            if (remaining <= 0) return;
+            const amount = Math.min(remaining, doc.total);
+            const days = Math.max(0, Math.floor((Date.now() - Date.parse(doc.date)) / 86400000));
+            const bucket = days <= 30 ? debtAges[0] : days <= 60 ? debtAges[1] : days <= 90 ? debtAges[2] : debtAges[3];
+            if (bucket === age) owed += amount;
+            remaining -= amount;
+          });
+          if (remaining > 0 && age === debtAges[4]) owed += remaining;
+          return sumForParty + owed;
+        }, 0);
+        return <tr key={age}><td>{age}</td><td>{formatMoney(totalForAge)}</td></tr>;
+      });
+    }
     const summaryOnly = mode === "ملخص";
     return <>
       <Panel title="تقارير الحسابات" hint="تحليل الخزائن والمصروفات والديون والعملاء والموردين">
