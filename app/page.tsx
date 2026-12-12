@@ -285,6 +285,7 @@ export default function HomePage() {
       id: makeId(),
       type,
       payload,
+      baseVersion: snapshot.version,
       createdAt: new Date().toISOString()
     };
     const next = applyShopOperation(snapshot, operation);
