@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type ButtonHTMLAttributes } from "react";
 import {
   formatMoney, getAvailableReturnQuantity, getItemStock,
-  type ShopSnapshot, type ShopItem, type Branch, type Party, type Seller
+  type ShopSnapshot, type ShopItem, type Branch
 } from "@/lib/shop-data";
 
 type Props = {
@@ -1211,6 +1211,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     if (page === "البنوك") return <AccountScreen account={1} name="البنك" />;
     if (page === "المحافظ") return <AccountScreen account={2} name="المحفظة" />;
     if (page === "المصروفات والإيرادات") return <ExpensesScreen />;
+    if (page === "الحسابات" || page === "تقارير الحسابات") return <AccountReports />;
     if (page === "كشف حساب تفصيلي") return <CashLedger />;
     if (page === "الرصيد الافتتاحي") return <OpeningBalances />;
     if (page === "الشيكات") return <ChecksScreen />;
