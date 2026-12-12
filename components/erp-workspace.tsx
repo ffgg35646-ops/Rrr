@@ -1071,6 +1071,17 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
       return () => window.removeEventListener("keydown", onKey);
     }, []);
 
+    useEffect(() => {
+      const targetId = decodeURIComponent(window.location.hash.replace(/^#report-/, ""));
+      if (!targetId || targetId === window.location.hash) return;
+      const category = QUERY_CATEGORIES.find((entry) => entry.reports.some((report) => report.id === targetId));
+      if (category) {
+        setCategoryId(category.id);
+        setReportId(targetId);
+        setView("analytics");
+      }
+    }, []);
+
     const activeCategory = QUERY_CATEGORIES.find((category) => category.id === categoryId) || QUERY_CATEGORIES[0];
     const activeReport = QUERY_CATEGORIES.flatMap((category) => category.reports).find((report) => report.id === reportId) || activeCategory.reports[0];
     const primaryBranchId = snapshot.branches.find((branch) => branch.primary && !branch.off)?.id || snapshot.branches.find((branch) => !branch.off)?.id || "";
