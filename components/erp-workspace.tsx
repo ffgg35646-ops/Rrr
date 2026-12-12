@@ -1346,7 +1346,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
         case "inv_no_cost":
         case "items_no_cost":
         case "items_catalog":
-        case "items_by_cat": {
+        case "items_by_cat":
+        case "inv_by_category": {
           let list = activeItems;
           if (reportId.includes("no_price")) list = list.filter((item) => item.price <= 0);
           else if (reportId.includes("no_cost")) list = list.filter((item) => item.cost <= 0);
