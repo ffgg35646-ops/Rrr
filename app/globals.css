@@ -367,3 +367,17 @@ td { color: #d4dde5; font-size: 10px; }
 .erp-negative { color: #f0798d !important; }
 .erp-message.error { border-color: #793e4a; background: #341f29; color: #f39aa8; }
 .erp-message-close { float: left; margin-right: 10px; color: inherit; font-weight: 800; cursor: pointer; }
+
+.welcome-tools { display: grid; justify-items: end; gap: 6px; }
+.rename-toggle, .rename-save, .rename-cancel {
+  padding: 5px 9px; border-radius: 7px; font: inherit; font-size: 9px; cursor: pointer;
+}
+.rename-toggle { color: #e9cd7b; border: 1px solid #79622e; background: #322b1d; }
+.rename-form { display: flex; align-items: center; gap: 5px; }
+.rename-form input { width: 170px; min-width: 0; padding: 5px 8px; border: 1px solid #4c6076; border-radius: 7px; background: #0e2133; color: #eff4f8; font: inherit; font-size: 10px; }
+.rename-save { color: #2d230d; background: linear-gradient(180deg,#f5db87,#c99a35); font-weight: 800; }
+.rename-cancel { color: #d4dce5; border: 1px solid #394f64; background: #14283a; }
+@media (max-width: 680px) {
+  .welcome-tools { justify-items: start; width: 100%; }
+  .welcome-row { flex-wrap: wrap; }
+}
