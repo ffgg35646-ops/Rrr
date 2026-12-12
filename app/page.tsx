@@ -296,11 +296,6 @@ export default function HomePage() {
 
   const pageIsHome = activePage === "الرئيسية";
   const labelForType = (type: string) => type === "sale" ? "بيع" : type === "purchase" ? "شراء" : "مصروف";
-  const dateOf = (value: string) => {
-    const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString("ar-EG");
-  };
-
   return (
     <>
       <div className="mobile-head">
@@ -332,11 +327,22 @@ export default function HomePage() {
 
         <main className="main">
           <header className="topbar">
+            <h1>{activePage}</h1>
+            {pageIsHome && <span className="muted demo-label">بيانات تجريبية</span>}
+            {pageIsHome && (renameMode ? (
+              <form onSubmit={saveName} className="rename-inline">
+                <input className="rename-input" value={renameValue} onChange={(e) => setRenameValue(e.target.value)} autoFocus maxLength={80} aria-label="اسم المنصة" />
+                <button className="primary" type="submit">حفظ</button>
+                <button className="secondary" type="button" onClick={() => setRenameMode(false)}>إلغاء</button>
+              </form>
+            ) : (
+              <button className="secondary" onClick={() => { setRenameValue(snapshot.name); setRenameMode(true); }}>غيّر اسم المنصة</button>
+            ))}
             <span className={"status " + (isOnline ? "online" : "offline")}>{isOnline ? "متصل" : "دون اتصال"}</span>
             {pendingCount > 0 && <span className="pending-note">{pendingCount} عملية تنتظر المزامنة</span>}
             <button className="secondary" onClick={() => auth && syncNow(auth)} disabled={!isOnline}>مزامنة الآن ↻</button>
-            <h1>{activePage}</h1>
           </header>
+          <p className="sync-message">{syncMessage}</p>
 
           {pageIsHome ? (
             <div style={{ display: "grid", gap: 16 }}>
@@ -407,7 +413,7 @@ export default function HomePage() {
                 <h2>آخر العمليات</h2>
                 <div className="table-wrap">
                   <table>
-                    <thead><tr><th>النوع</th><th>البيان</th><th>الحساب</th><th>المبلغ</th><th>التاريخ</th></tr></thead>
+                    <thead><tr><th>النوع</th><th>البيان</th><th>الحساب</th><th>المبلغ</th></tr></thead>
                     <tbody>
                       {snapshot.transactions.length ? snapshot.transactions.slice(0, 12).map((item) => (
                         <tr key={item.id}>
@@ -415,29 +421,13 @@ export default function HomePage() {
                           <td>{item.note}</td>
                           <td>{ACCOUNT_NAMES[item.account] || "—"}</td>
                           <td>{money(item.amount)}</td>
-                          <td>{dateOf(item.createdAt)}</td>
                         </tr>
-                      )) : <tr><td colSpan={5} className="empty-state">لا توجد عمليات مسجلة.</td></tr>}
+                      )) : <tr><td colSpan={4} className="empty-state">لا توجد عمليات مسجلة.</td></tr>}
                     </tbody>
                   </table>
                 </div>
               </section>
 
-              <div className="panel">
-                <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-                  <b>اسم المنصة</b>
-                  {renameMode ? (
-                    <form onSubmit={saveName} style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
-                      <input className="rename-input" value={renameValue} onChange={(e) => setRenameValue(e.target.value)} autoFocus maxLength={80} />
-                      <button className="primary" type="submit">حفظ</button>
-                      <button className="secondary" type="button" onClick={() => setRenameMode(false)}>إلغاء</button>
-                    </form>
-                  ) : (
-                    <><span>{snapshot.name}</span><button className="secondary" onClick={() => { setRenameValue(snapshot.name); setRenameMode(true); }}>تغيير الاسم</button></>
-                  )}
-                </div>
-                <p className="sync-message">{syncMessage}</p>
-              </div>
             </div>
           ) : (
             <section className="panel page-note">
