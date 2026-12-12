@@ -2,13 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  AuthSession, EMPTY_SNAPSHOT, LocalOperation, LocalTransaction, ShopSnapshot, localDb
+  AuthSession, EMPTY_SNAPSHOT, LocalOperation, ShopSnapshot, localDb
 } from "@/lib/local-db";
 import { applyShopOperation, normaliseSnapshot } from "@/lib/shop-data";
 import ErpWorkspace from "@/components/erp-workspace";
 
 const ACCOUNT_NAMES = ["الخزينة", "البنك", "المحفظة"];
-const ACCOUNT_COLORS = ["var(--pri)", "var(--bank)", "var(--wal)"];
 const MENU: Record<string, string[]> = {
   "العمليات": ["المبيعات", "المشتريات", "مرتجع مبيعات", "مرتجع مشتريات", "السداد"],
   "المخزون والأصناف": ["الأصناف", "تحويلات بين الفروع", "مخزون أول المدة", "الجرد", "تسوية سريعة", "التوالف والهالك", "ملصقات الباركود"],
@@ -58,10 +57,6 @@ export default function HomePage() {
   const [activePage, setActivePage] = useState("الرئيسية");
   const [expandedMenu, setExpandedMenu] = useState("العمليات");
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [modalType, setModalType] = useState<"sale" | "purchase" | "expense" | null>(null);
-  const [note, setNote] = useState("");
-  const [amount, setAmount] = useState("");
-  const [account, setAccount] = useState("0");
   const [renameMode, setRenameMode] = useState(false);
   const [renameValue, setRenameValue] = useState("");
   const [navSearch, setNavSearch] = useState("");
@@ -267,51 +262,7 @@ export default function HomePage() {
     setActivePage("الرئيسية");
   }
 
-  function openOperation(type: "sale" | "purchase" | "expense") {
-    setModalType(type);
-    setNote("");
-    setAmount("");
-    setAccount("0");
-  }
-
-  async function saveOperation(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!modalType) return;
-    const value = Number(amount);
-    if (!note.trim() || !Number.isFinite(value) || value <= 0) return;
-
-    const op: LocalTransaction = {
-      id: makeId(),
-      type: modalType,
-      note: note.trim(),
-      amount: value,
-      account: Number(account),
-      createdAt: new Date().toISOString()
-    };
-
-    const next: ShopSnapshot = {
-      ...snapshot,
-      balances: snapshot.balances.map((balance, index) =>
-        index === op.account ? balance + (op.type === "sale" ? value : -value) : balance
-      ),
-      week: snapshot.week.map((v, index) => index === 6 && op.type === "sale" ? v + value : v),
-      buy: snapshot.buy + (op.type === "purchase" ? value : 0),
-      exp: snapshot.exp + (op.type === "expense" ? value : 0),
-      transactions: [op, ...snapshot.transactions].slice(0, 30)
-    };
-
-    await localDb().transaction("rw", localDb().kv, localDb().pending, async () => {
-      await localDb().pending.put(op);
-      await localDb().kv.put({ key: "snapshot", value: next });
-    });
-    setSnapshot(next);
-    setModalType(null);
-    await refreshPendingCount();
-    if (auth && navigator.onLine) await syncNow(auth);
-    else setSyncMessage("تم الحفظ محليًا. ستتم المزامنة عند عودة الإنترنت.");
-  }
-
-  async function commitOperation(type: string, payload: Record<string, any>) {
+  async function commitOperation(type: string, payload: Record<string, unknown>) {
     const operation: LocalOperation = {
       id: makeId(),
       type,
@@ -667,29 +618,7 @@ export default function HomePage() {
         </div>
       </div>
 
-      {modalType && (
-        <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setModalType(null); }}>
-          <form className="modal" onSubmit={saveOperation}>
-            <h2>{modalType === "sale" ? "بيع جديد" : modalType === "purchase" ? "شراء جديد" : "تسجيل مصروف"}</h2>
-            <label className="field">البيان
-              <input value={note} onChange={(e) => setNote(e.target.value)} required autoFocus maxLength={160} placeholder="اكتب وصف العملية" />
-            </label>
-            <label className="field">المبلغ
-              <input type="number" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} required />
-            </label>
-            <label className="field">الحساب
-              <select value={account} onChange={(e) => setAccount(e.target.value)}>
-                {ACCOUNT_NAMES.map((name, index) => <option key={name} value={index}>{name}</option>)}
-              </select>
-            </label>
-            <div className="modal-actions">
-              <button className="primary" type="submit">حفظ العملية</button>
-              <button className="secondary" type="button" onClick={() => setModalType(null)}>إلغاء</button>
-            </div>
-            <p className="sync-message">سيتم حفظ العملية محليًا أولًا، ثم إرسالها للأونلاين عند توفر الاتصال.</p>
-          </form>
-        </div>
-      )}
+
     </>
   );
 }
