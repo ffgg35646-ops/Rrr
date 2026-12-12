@@ -392,21 +392,23 @@ export default function HomePage() {
         <div className="main-area">
           <header className="topbar">
             <div className="topbar-right">
+              <div className="branch-meta">
+                <b>الفرع الرئيسي</b>
+                <small>قاعدة بيانات REE الرئيسية</small>
+              </div>
+              <div className="branch-avatar">R</div>
+              <button className="top-menu-button" onClick={() => setMobileNavOpen(!mobileNavOpen)} aria-label="القائمة">☰</button>
+            </div>
+            <div className="topbar-left">
               <span className="top-icon">♙</span>
               <span className="top-icon">▣</span>
               <span className="top-icon">♧</span>
+              <span className="trial-chip">✦ تشغيل REE</span>
+              <span className="database-chip">⌄　البيانات الرئيسية</span>
               <span className={"connection-chip " + (isOnline ? "online" : "offline")}>
                 <i /> {isOnline ? "متصل" : "أوفلاين"}
               </span>
               {pendingCount > 0 && <span className="pending-chip">{pendingCount} معلقة</span>}
-            </div>
-            <div className="topbar-left">
-              <div className="branch-meta">
-                <b>الفرع الرئيسي</b>
-                <small>بيانات REE · قاعدة البيانات الرئيسية</small>
-              </div>
-              <div className="branch-avatar">R</div>
-              <button className="top-menu-button" onClick={() => setMobileNavOpen(!mobileNavOpen)} aria-label="القائمة">☰</button>
               <button className="sync-button" onClick={() => auth && syncNow(auth)} disabled={!isOnline}>↻ <span>مزامنة</span></button>
             </div>
           </header>
@@ -433,6 +435,12 @@ export default function HomePage() {
                 </section>
 
                 <section className="mobile-app-banner">
+                  <div className="mobile-app-copy">
+                    <b>شغلك موجود كمان على موبايلك</b>
+                    <span>استخدم REE من الهاتف أو ثبّته كتطبيق للوصول السريع إلى حسابك.</span>
+                    <small>نفس الحساب · نفس البيانات · مزامنة تلقائية عند الاتصال</small>
+                    <button className="gold-button install-help" onClick={() => setSyncMessage("لتثبيت REE: افتح قائمة المتصفح على الهاتف واختر تثبيت التطبيق أو إضافة إلى الشاشة الرئيسية.")}>طريقة تثبيت التطبيق</button>
+                  </div>
                   <div className="qr-decoration" aria-hidden="true">
                     <svg viewBox="0 0 84 84" role="presentation">
                       <rect width="84" height="84" rx="5" fill="#fff"/>
@@ -442,12 +450,6 @@ export default function HomePage() {
                       </g>
                     </svg>
                   </div>
-                  <div className="mobile-app-copy">
-                    <b>شغلك موجود كمان على موبايلك</b>
-                    <span>استخدم REE من الهاتف أو ثبّته كتطبيق للوصول السريع إلى حسابك.</span>
-                    <small>نفس الحساب · نفس البيانات · مزامنة تلقائية عند الاتصال</small>
-                  </div>
-                  <div className="mobile-app-action"><span>▣</span><small>تجربة متكاملة</small></div>
                 </section>
 
                 <section className="welcome-row">
@@ -463,7 +465,7 @@ export default function HomePage() {
 
                 <section className="quick-actions" aria-label="اختصارات سريعة">
                   <button onClick={() => openOperation("sale")}><span>▱</span> المبيعات</button>
-                  <button onClick={() => openOperation("purchase")}><span>🛒</span> المشتريات</button>
+                  <button onClick={() => openOperation("purchase")}><span>♧</span> المشتريات</button>
                   <button onClick={() => setActivePage("السداد")}><span>▤</span> السدادات</button>
                   <button onClick={() => setActivePage("تحويلات بين الفروع")}><span>↕</span> حركة الأصناف</button>
                   <button onClick={() => setActivePage("الأصناف")}><span>⬡</span> إضافة صنف</button>
