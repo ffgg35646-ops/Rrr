@@ -447,7 +447,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         createdAt: doc.createdAt || opDate
       };
       state.docs.unshift(cleanDoc);
-      addTransaction(state, operation, doc.name, party.n + (account < 0 ? " (آجل)" : ""), Math.max(account, 0), amount);
+      addTransaction(state, operation, doc.name, party.n + (account < 0 ? " (آجل)" : ""), account, amount);
       break;
     }
     case "voucher.create": {
@@ -474,7 +474,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       party.bal += partyChange;
       addPartyMovement(state, operation, party, partyChange, voucher.type);
       state.vouchers.unshift({ ...voucher, id: String(voucher.id || operation.id), parts, date: voucher.date || today() });
-      addTransaction(state, operation, voucher.type, party.n, 0, amount);
+      const usedAccounts = parts.map((part, index) => part > 0 ? index : -1).filter((index) => index >= 0);
+      addTransaction(state, operation, voucher.type, party.n, usedAccounts.length === 1 ? usedAccounts[0] : -1, amount);
       break;
     }
     case "stock.adjust": {
