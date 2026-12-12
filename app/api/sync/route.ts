@@ -26,6 +26,21 @@ async function ensureState() {
   return states;
 }
 
+function isOverwriteOperation(operation: ShopOperation, snapshot: ShopSnapshot) {
+  const payload = operation.payload || {};
+  if (operation.type === "rename" || operation.type === "balances.set") return true;
+  if (operation.type === "stock.adjust") return payload.mode === "set" || payload.mode === "opening";
+  if (operation.type === "item.save") return snapshot.items.some((item) => item.id === String(payload.item?.id || ""));
+  if (operation.type === "party.save") return snapshot.parties.some((party) => party.id === String(payload.party?.id || ""));
+  if (operation.type === "branch.save") return snapshot.branches.some((branch) => branch.id === String(payload.branch?.id || ""));
+  if (operation.type === "seller.save") return snapshot.sellers.some((seller) => seller.id === String(payload.seller?.id || ""));
+  if (operation.type === "user.save") return snapshot.users.some((user) => user.id === String(payload.user?.id || ""));
+  return [
+    "item.toggle", "party.toggle", "branch.toggle",
+    "seller.toggle", "user.toggle"
+  ].includes(operation.type);
+}
+
 async function readSnapshot(): Promise<ShopSnapshot> {
   const states = await ensureState();
   const state = await states.findOne({ _id: "main" });
@@ -79,6 +94,7 @@ export async function POST(request: Request) {
     const states = await ensureState();
     const appliedIds: string[] = [];
     const rejected: Array<{ id: string; reason: string; retryable?: boolean }> = [];
+    let acceptedInBatch = 0;
 
     for (const operation of ops) {
       const id = String(operation?.id || "");
@@ -89,6 +105,7 @@ export async function POST(request: Request) {
 
       let rejection = "";
       let duplicate = false;
+      let duplicateBaseVersion: number | null = null;
       const client = await getMongoClient();
       const session = client.startSession();
 
@@ -98,6 +115,7 @@ export async function POST(request: Request) {
           const existing = await events.findOne({ _id: id }, { session });
           if (existing) {
             duplicate = true;
+            duplicateBaseVersion = Number.isFinite(Number(existing.baseVersion)) ? Number(existing.baseVersion) : null;
             return;
           }
 
@@ -106,11 +124,15 @@ export async function POST(request: Request) {
           const currentSnapshot = normaliseSnapshot(current?.snapshot || current);
           currentSnapshot.version = currentVersion;
 
-          // Settings are last-write-safe: an offline rename based on an old
-          // revision cannot replace a name already changed online elsewhere.
-          if (operation.type === "rename" && Number(operation.baseVersion) !== currentVersion) {
-            rejection = "تعارض في إعدادات المنصة: تم الاحتفاظ بآخر نسخة أونلاين.";
-            return;
+          // Absolute edits are accepted only if their source revision is still
+          // the one expected after earlier operations from this same sync batch.
+          // Append-only and delta operations can still apply to the latest snapshot.
+          if (operation.baseVersion !== undefined && isOverwriteOperation(operation, currentSnapshot)) {
+            const expectedVersion = Number(operation.baseVersion) + acceptedInBatch;
+            if (!Number.isFinite(expectedVersion) || expectedVersion !== currentVersion) {
+              rejection = "تعارض: توجد نسخة أونلاين أحدث لهذا العنصر. تم الاحتفاظ بتحديث الأونلاين.";
+              return;
+            }
           }
 
           const nextSnapshot = applyShopOperation(currentSnapshot, operation);
@@ -130,13 +152,17 @@ export async function POST(request: Request) {
           await events.insertOne({
             _id: id,
             type: operation.type,
+            baseVersion: operation.baseVersion ?? null,
             createdAt: operation.createdAt ? new Date(operation.createdAt) : new Date(),
             syncedAt: new Date()
           }, { session });
         });
 
         if (rejection) rejected.push({ id, reason: rejection });
-        else appliedIds.push(id);
+        else {
+          appliedIds.push(id);
+          if (!duplicate || duplicateBaseVersion === Number(operation.baseVersion)) acceptedInBatch += 1;
+        }
       } catch (error) {
         const message = error instanceof Error ? error.message : "تعذر تطبيق العملية على قاعدة البيانات.";
         const retryable = message.includes("حدث تحديث متزامن") ||
