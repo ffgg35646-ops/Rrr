@@ -1,58 +1,37 @@
 import { NextResponse } from "next/server";
 import { getDb, getMongoClient } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
+import {
+  applyShopOperation,
+  createDefaultSnapshot,
+  normaliseSnapshot,
+  type ShopOperation,
+  type ShopSnapshot
+} from "@/lib/shop-data";
 
 export const runtime = "nodejs";
 
-const DEFAULT_STATE = {
-  _id: "main",
-  version: 1,
-  name: "REE لإدارة المحل",
-  balances: [7200, 12500, 3300],
-  week: [900, 1400, 1100, 2600, 700, 0, 1250],
-  buy: 4300,
-  exp: 650,
-  receivables: 5400,
-  payables: 3100,
-  lowStockCount: 6,
-  updatedAt: new Date()
-};
-
 async function authorized(request: Request) {
-  const token = bearerToken(request);
-  return verifySession(token);
+  return verifySession(bearerToken(request));
 }
 
-async function readSnapshot() {
+async function ensureState() {
   const db = await getDb();
   const states = db.collection("shop_state");
-  await states.updateOne({ _id: "main" }, { $setOnInsert: DEFAULT_STATE }, { upsert: true });
-  const state = await states.findOne({ _id: "main" });
-  const events = await db.collection("shop_events")
-    .find({})
-    .sort({ createdAt: -1 })
-    .limit(30)
-    .toArray();
+  await states.updateOne(
+    { _id: "main" },
+    { $setOnInsert: { version: 1, snapshot: createDefaultSnapshot(), updatedAt: new Date() } },
+    { upsert: true }
+  );
+  return states;
+}
 
-  return {
-    version: Number(state?.version || 1),
-    name: String(state?.name || "REE لإدارة المحل"),
-    balances: Array.isArray(state?.balances) ? state.balances : DEFAULT_STATE.balances,
-    week: Array.isArray(state?.week) ? state.week : DEFAULT_STATE.week,
-    buy: Number(state?.buy || 0),
-    exp: Number(state?.exp || 0),
-    receivables: Number(state?.receivables || 0),
-    payables: Number(state?.payables || 0),
-    lowStockCount: Number(state?.lowStockCount || 0),
-    transactions: events.map((event) => ({
-      id: String(event._id),
-      type: event.type,
-      note: event.note,
-      account: event.account,
-      amount: event.amount,
-      createdAt: event.createdAt
-    }))
-  };
+async function readSnapshot(): Promise<ShopSnapshot> {
+  const states = await ensureState();
+  const state = await states.findOne({ _id: "main" });
+  const snapshot = normaliseSnapshot(state?.snapshot || state);
+  snapshot.version = Number(state?.version || snapshot.version || 1);
+  return snapshot;
 }
 
 export async function GET(request: Request) {
@@ -72,87 +51,82 @@ export async function POST(request: Request) {
     if (!(await authorized(request))) {
       return NextResponse.json({ error: "انتهت جلسة الدخول." }, { status: 401 });
     }
-    const body = await request.json() as { ops?: Array<Record<string, unknown>> };
+
+    const body = await request.json() as { ops?: ShopOperation[] };
     const ops = Array.isArray(body.ops) ? body.ops.slice(0, 100) : [];
     const db = await getDb();
-    const states = db.collection("shop_state");
-    const events = db.collection("shop_events");
-    await states.updateOne({ _id: "main" }, { $setOnInsert: DEFAULT_STATE }, { upsert: true });
-
+    const states = await ensureState();
     const appliedIds: string[] = [];
     const rejected: Array<{ id: string; reason: string }> = [];
 
-    for (const raw of ops) {
-      const id = String(raw.id || "");
-      if (!id || id.length > 100) continue;
-
-      if (raw.type === "rename") {
-        const name = String(raw.name || "").trim().slice(0, 80);
-        const baseVersion = Number(raw.baseVersion);
-        if (!name) {
-          rejected.push({ id, reason: "اسم غير صالح" });
-          continue;
-        }
-        // A settings edit is accepted only against the exact revision it started from.
-        // If the online revision changed, the online name wins.
-        const updated = await states.updateOne(
-          { _id: "main", version: baseVersion },
-          { $set: { name, updatedAt: new Date() }, $inc: { version: 1 } }
-        );
-        if (updated.modifiedCount === 1) appliedIds.push(id);
-        else rejected.push({ id, reason: "تعارض: تم الاحتفاظ بآخر إعداد محفوظ على الإنترنت." });
+    for (const operation of ops) {
+      const id = String(operation?.id || "");
+      if (!id || id.length > 120 || !String(operation?.type || "")) {
+        rejected.push({ id: id || "unknown", reason: "بيانات المزامنة غير صالحة." });
         continue;
       }
 
-      if (raw.type !== "sale" && raw.type !== "purchase" && raw.type !== "expense") {
-        rejected.push({ id, reason: "نوع عملية غير مدعوم" });
-        continue;
-      }
-
-      const note = String(raw.note || "").trim().slice(0, 160);
-      const amount = Number(raw.amount);
-      const account = Number(raw.account);
-      if (!note || !Number.isFinite(amount) || amount <= 0 || amount > 1_000_000_000 ||
-          !Number.isInteger(account) || account < 0 || account > 2) {
-        rejected.push({ id, reason: "بيانات العملية غير صالحة" });
-        continue;
-      }
-
+      let rejection = "";
+      let duplicate = false;
       const client = await getMongoClient();
       const session = client.startSession();
+
       try {
         await session.withTransaction(async () => {
+          const events = db.collection("shop_events");
           const existing = await events.findOne({ _id: id }, { session });
-          if (existing) return;
+          if (existing) {
+            duplicate = true;
+            return;
+          }
 
-          const createdAt = raw.createdAt ? new Date(String(raw.createdAt)) : new Date();
-          const event = { _id: id, type: raw.type, note, amount, account, createdAt, syncedAt: new Date() };
-          await events.insertOne(event, { session });
+          const current = await states.findOne({ _id: "main" }, { session });
+          const currentVersion = Number(current?.version || 1);
+          const currentSnapshot = normaliseSnapshot(current?.snapshot || current);
+          currentSnapshot.version = currentVersion;
 
-          const increments: Record<string, number> = {
-            ["balances." + account]: raw.type === "sale" ? amount : -amount
-          };
-          if (raw.type === "sale") increments["week.6"] = amount;
-          if (raw.type === "purchase") increments.buy = amount;
-          if (raw.type === "expense") increments.exp = amount;
+          // Settings are last-write-safe: an offline rename based on an old
+          // revision cannot replace a name already changed online elsewhere.
+          if (operation.type === "rename" && Number(operation.baseVersion) !== currentVersion) {
+            rejection = "تعارض في إعدادات المنصة: تم الاحتفاظ بآخر نسخة أونلاين.";
+            return;
+          }
 
-          await states.updateOne(
-            { _id: "main" },
-            { $inc: increments, $set: { updatedAt: new Date() } },
+          const nextSnapshot = applyShopOperation(currentSnapshot, operation);
+          const nextVersion = currentVersion + 1;
+          nextSnapshot.version = nextVersion;
+
+          const result = await states.updateOne(
+            { _id: "main", version: currentVersion },
+            { $set: { snapshot: nextSnapshot, updatedAt: new Date() }, $inc: { version: 1 } },
             { session }
           );
+
+          if (result.modifiedCount !== 1) {
+            throw new Error("حدث تحديث متزامن. أعد المزامنة للحصول على أحدث البيانات.");
+          }
+
+          await events.insertOne({
+            _id: id,
+            type: operation.type,
+            createdAt: operation.createdAt ? new Date(operation.createdAt) : new Date(),
+            syncedAt: new Date()
+          }, { session });
         });
-        appliedIds.push(id);
+
+        if (rejection) rejected.push({ id, reason: rejection });
+        else appliedIds.push(id);
       } catch (error) {
-        const message = error instanceof Error ? error.message : "تعذر حفظ العملية على الخادم.";
+        const message = error instanceof Error ? error.message : "تعذر تطبيق العملية على قاعدة البيانات.";
         rejected.push({ id, reason: message });
       } finally {
         await session.endSession();
       }
     }
 
+    const snapshot = await readSnapshot();
     return NextResponse.json({
-      snapshot: await readSnapshot(),
+      snapshot,
       appliedIds,
       rejected,
       serverTime: new Date().toISOString()
