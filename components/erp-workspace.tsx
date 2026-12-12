@@ -72,6 +72,137 @@ function dateText(value: string) {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString("ar-EG");
 }
 
+
+type QueryReportDefinition = { id: string; title: string; description: string };
+type QueryCategoryDefinition = { id: string; title: string; description: string; icon: string; reports: QueryReportDefinition[] };
+type QueryDataRow = { id: string; group: string; cells: string[]; amount: number };
+type QueryReportData = { headers: string[]; rows: QueryDataRow[]; explanation: string; totalLabel: string };
+type QueryLine = { doc: ShopSnapshot["docs"][number]; line: ShopSnapshot["docs"][number]["cart"][number]; index: number };
+
+const QUERY_CATEGORIES: QueryCategoryDefinition[] = [
+  { id: "sales", title: "تقارير المبيعات", description: "إجمالي المبيعات والفواتير والعملاء والأصناف", icon: "↗", reports: [
+    { id: "sales_gross", title: "إجمالي المبيعات قبل الخصم", description: "إجمالي البنود قبل خصم الفاتورة" },
+    { id: "sales_net", title: "صافي المبيعات", description: "المبيعات بعد الخصومات ومرتجعات البيع" },
+    { id: "sales_avg_inv", title: "متوسط الفاتورة", description: "متوسط قيمة فاتورة البيع" },
+    { id: "sales_daily", title: "المبيعات اليومية", description: "توزيع المبيعات حسب التاريخ" },
+    { id: "sales_monthly", title: "المبيعات الشهرية", description: "مقارنة المبيعات حسب الشهر" },
+    { id: "sales_invoices", title: "تفصيلي فواتير المبيعات", description: "كل فاتورة بيع ومعلومات الدفع والفرع" },
+    { id: "sales_items_detail", title: "تفصيلي بنود البيع", description: "كل بند بيع بسعره وتكلفته وكميته" },
+    { id: "sales_by_customer", title: "مبيعات العملاء", description: "إجماليات البيع مجمعة على العميل" },
+    { id: "sales_by_item", title: "مبيعات الأصناف", description: "الكميات والقيم المحققة لكل صنف" },
+    { id: "sales_by_branch", title: "مبيعات الفروع", description: "توزيع المبيعات على الفروع" },
+    { id: "sales_by_payment", title: "مبيعات حسب طريقة الدفع", description: "الخزينة والبنك والمحفظة والآجل" },
+    { id: "sales_credit_cash", title: "مبيعات آجلة ونقدية", description: "مقارنة المبيعات الآجلة والنقدية" },
+    { id: "sales_by_hour", title: "مبيعات حسب الساعة", description: "توزيع فواتير البيع على ساعات اليوم" },
+    { id: "sales_by_category", title: "مبيعات التصنيفات", description: "توزيع قيمة البيع حسب تصنيف الصنف" },
+    { id: "sales_by_seller", title: "مبيعات البائعين", description: "المبيعات والمرتجعات والعمولة لكل بائع" }
+  ]},
+  { id: "sales_ret", title: "مرتجعات المبيعات", description: "المرتجعات وأسبابها وصافي المبيعات بعدها", icon: "↶", reports: [
+    { id: "sret_total", title: "إجمالي المرتجعات", description: "مرتجعات البيع خلال الفترة" },
+    { id: "sret_net_sales", title: "صافي المبيعات بعد المرتجعات", description: "المبيعات مطروحًا منها المرتجعات" },
+    { id: "sret_detail", title: "تفصيلي مرتجعات المبيعات", description: "فواتير المرتجع وأسباب الإرجاع" },
+    { id: "sret_by_customer", title: "المرتجعات حسب العميل", description: "توزيع المرتجعات على العملاء" },
+    { id: "sret_by_item", title: "المرتجعات حسب الصنف", description: "الأصناف الأعلى في كمية وقيمة المرتجع" },
+    { id: "sret_by_reason", title: "المرتجعات حسب السبب", description: "توزيع المرتجعات على أسبابها" }
+  ]},
+  { id: "purchases", title: "تقارير المشتريات", description: "فواتير الشراء والموردون والتكلفة", icon: "▣", reports: [
+    { id: "purch_total", title: "إجمالي المشتريات", description: "إجماليات الشراء خلال الفترة" },
+    { id: "purch_detail", title: "تفصيلي فواتير الشراء", description: "كل فواتير الشراء بتفاصيلها" },
+    { id: "purch_detailed_items", title: "تفصيلي بنود الشراء", description: "بنود الشراء سطرًا سطرًا" },
+    { id: "purch_by_supplier", title: "مشتريات الموردين", description: "الشراء مجمعًا على المورد" },
+    { id: "purch_by_item", title: "مشتريات الأصناف", description: "الشراء مجمعًا على الصنف" },
+    { id: "purch_by_branch", title: "مشتريات الفروع", description: "توزيع الشراء على الفروع" },
+    { id: "purch_daily", title: "المشتريات اليومية", description: "توزيع الشراء حسب التاريخ" },
+    { id: "purch_monthly", title: "المشتريات الشهرية", description: "مقارنة المشتريات حسب الشهر" },
+    { id: "purch_last_price", title: "آخر سعر شراء", description: "آخر سعر شراء مسجل لكل صنف" }
+  ]},
+  { id: "purchases_ret", title: "مرتجعات المشتريات", description: "مرتجعات الشراء وصافي المشتريات", icon: "↩", reports: [
+    { id: "pret_total", title: "إجمالي مرتجعات الشراء", description: "مرتجعات الشراء خلال الفترة" },
+    { id: "pret_net_purch", title: "صافي المشتريات", description: "الشراء مطروحًا منه المرتجعات" },
+    { id: "pret_detail", title: "تفصيلي مرتجعات الشراء", description: "مستندات المرتجع والأسباب" },
+    { id: "pret_by_supplier", title: "مرتجعات حسب المورد", description: "قيمة المرتجع لكل مورد" },
+    { id: "pret_by_item", title: "مرتجعات حسب الصنف", description: "قيمة وكمية المرتجع لكل صنف" },
+    { id: "pret_reasons", title: "أسباب المرتجعات", description: "توزيع مرتجعات الشراء على الأسباب" }
+  ]},
+  { id: "inventory", title: "تقارير المخزون", description: "الأرصدة والحركة والتقييم والراكد", icon: "▤", reports: [
+    { id: "inv_balances", title: "أرصدة الأصناف", description: "الرصيد الحالي لكل صنف وفرع" },
+    { id: "inv_valuation", title: "تقييم المخزون", description: "قيمة المخزون الحالية بالتكلفة" },
+    { id: "inv_item_movement", title: "حركة صنف", description: "كل حركات صنف محدد" },
+    { id: "inv_period_movement", title: "حركة المخزون حسب الفترة", description: "الوارد والمنصرف خلال الفترة" },
+    { id: "inv_item_card", title: "كارت صنف", description: "الكارت الكامل للصنف ورصيده" },
+    { id: "inv_stagnant", title: "الأصناف الراكدة", description: "أصناف بلا بيع خلال الفترة" },
+    { id: "inv_low_stock", title: "منخفضة الرصيد", description: "أصناف تحت الحد الأدنى" },
+    { id: "inv_out_of_stock", title: "منتهية الرصيد", description: "أصناف رصيدها صفر" },
+    { id: "inv_no_price", title: "أصناف بدون سعر", description: "أصناف بلا سعر بيع مسجل" },
+    { id: "inv_no_cost", title: "أصناف بدون تكلفة", description: "أصناف بلا تكلفة مسجلة" },
+    { id: "inv_by_category", title: "المخزون حسب التصنيف", description: "عدد الأصناف وقيمة كل تصنيف" }
+  ]},
+  { id: "transfers", title: "التحويلات بين الفروع", description: "حركة النقل المخزني بين الفروع", icon: "⇄", reports: [
+    { id: "trf_detailed", title: "تفصيلي التحويلات", description: "حركات التحويل المسجلة" },
+    { id: "trf_by_item", title: "التحويلات حسب الصنف", description: "الأصناف الأكثر نقلًا" },
+    { id: "trf_by_branch", title: "التحويلات حسب الفرع", description: "حركة التحويل لكل فرع" }
+  ]},
+  { id: "adjustments", title: "التسويات الجردية", description: "الجرد والعجز والزيادة وأثرها", icon: "✓", reports: [
+    { id: "adj_detailed", title: "تفصيلي التسويات", description: "حركات أول المدة والجرد والتسوية" },
+    { id: "adj_surplus", title: "زيادات جردية", description: "حركات زيادة الكميات" },
+    { id: "adj_deficit", title: "عجز جردي", description: "حركات نقص الكميات" },
+    { id: "adj_by_branch", title: "التسويات حسب الفرع", description: "التسويات المجمعة حسب الفرع" },
+    { id: "adj_by_item", title: "التسويات حسب الصنف", description: "التسويات المجمعة حسب الصنف" },
+    { id: "adj_waste", title: "التوالف والهالك", description: "قيمة وكميات الأصناف التالفة" }
+  ]},
+  { id: "customers", title: "تقارير العملاء", description: "كشوف حسابات العملاء وأعمار الديون والتحليل", icon: "♙", reports: [
+    { id: "cust_balances", title: "أرصدة العملاء", description: "الرصيد الحالي لكل عميل" },
+    { id: "cust_statement", title: "كشف حساب عميل", description: "حركة الرصيد التفصيلية" },
+    { id: "cust_analysis", title: "تحليل العملاء", description: "عدد الفواتير والصافي وآخر تعامل" },
+    { id: "cust_aging", title: "أعمار ديون العملاء", description: "توزيع المديونية حسب عمرها" },
+    { id: "cust_sales", title: "مبيعات العملاء", description: "مبيعات ومتوسط فاتورة كل عميل" }
+  ]},
+  { id: "suppliers", title: "تقارير الموردين", description: "أرصدة وكشوف ومدفوعات الموردين", icon: "♧", reports: [
+    { id: "supp_analysis", title: "تحليل الموردين", description: "الموردون النشطون والجدد والمتوقفون والرصيد الحالي" },
+    { id: "supp_balances", title: "أرصدة الموردين", description: "أرصدة الموردين من كشف الحساب" },
+    { id: "supp_statement", title: "كشف حساب مورد", description: "الحركات التفصيلية للمورد" },
+    { id: "supp_aging", title: "أعمار ديون الموردين", description: "توزيع المستحقات حسب عمر الفاتورة" },
+    { id: "supp_purchases", title: "مشتريات الموردين", description: "حجم التعامل مع كل مورد" },
+    { id: "supp_payments", title: "مدفوعات الموردين", description: "السندات والمدفوعات للموردين" },
+    { id: "supp_returns", title: "مرتجعات الموردين", description: "قيمة المرتجعات لكل مورد" }
+  ]},
+  { id: "treasury", title: "الخزنة والبنوك", description: "حركة النقدية والحسابات والشيكات والمطابقة", icon: "▥", reports: [
+    { id: "cash_balances", title: "أرصدة الحسابات", description: "الخزينة والبنك والمحفظة" },
+    { id: "cash_movements", title: "حركة الحسابات", description: "الوارد والمنصرف لكل حساب" },
+    { id: "cash_vouchers", title: "سندات القبض والصرف", description: "السندات المسجلة والأطراف" },
+    { id: "cash_checks", title: "الشيكات", description: "الشيكات وحالتها ومواعيدها" },
+    { id: "cash_matches", title: "المطابقة البنكية", description: "الفروق بين كشف البنك والدفاتر" }
+  ]},
+  { id: "expenses", title: "المصروفات والإيرادات", description: "تحليل بنود المصروفات والإيرادات", icon: "◉", reports: [
+    { id: "expenses_detail", title: "تفاصيل المصروفات والإيرادات", description: "كل حركة ببندها وحسابها" },
+    { id: "expenses_by_category", title: "المصروفات حسب البند", description: "إجمالي كل بند مصروف" },
+    { id: "income_by_category", title: "الإيرادات حسب البند", description: "إجمالي الإيرادات حسب التصنيف" }
+  ]},
+  { id: "profit", title: "الأرباح والتكلفة", description: "الربحية والهوامش وتحليل التكلفة", icon: "⌁", reports: [
+    { id: "invoices_profit", title: "ربح الفواتير", description: "ربح كل فاتورة بيع بعد تكلفة الأصناف" },
+    { id: "items_profit", title: "ربح الأصناف", description: "صافي مساهمة كل صنف في الربح" },
+    { id: "customers_profit", title: "ربح العملاء", description: "ربحية التعامل مع كل عميل" },
+    { id: "branches_profit", title: "ربح الفروع", description: "مقارنة الربح التقديري حسب الفرع" },
+    { id: "losing_items", title: "الأصناف الخاسرة", description: "أصناف تباع بأقل من تكلفتها" },
+    { id: "cost_analysis", title: "تحليل التكلفة", description: "قيمة البيع والتكلفة وهامش الربح" }
+  ]},
+  { id: "items", title: "تقارير الأصناف", description: "قوائم الأصناف والتصنيفات والبيانات الناقصة", icon: "◇", reports: [
+    { id: "items_catalog", title: "قائمة الأصناف", description: "البيانات الأساسية والأسعار والأرصدة" },
+    { id: "items_by_cat", title: "حسب التصنيف", description: "الأصناف مجمعة على التصنيف" },
+    { id: "items_no_price", title: "أصناف بدون سعر", description: "أصناف بلا سعر بيع" },
+    { id: "items_no_cost", title: "أصناف بدون تكلفة", description: "أصناف بلا تكلفة مسجلة" }
+  ]},
+  { id: "branches", title: "الفروع والمخازن", description: "مقارنة أداء الفروع وأرصدة المخازن", icon: "⌂", reports: [
+    { id: "branches_compare", title: "مقارنة مبيعات الفروع", description: "مبيعات ومشتريات ومرتجعات كل فرع" },
+    { id: "branches_stock_compare", title: "مقارنة مخزون الفروع", description: "مقارنة أرصدة الأصناف بين الفروع" }
+  ]},
+  { id: "users", title: "المستخدمون والصلاحيات", description: "دليل المستخدمين وأداء البائعين", icon: "♧", reports: [
+    { id: "users_directory", title: "دليل المستخدمين", description: "الأدوار والفروع والحالة" },
+    { id: "users_permissions", title: "مصفوفة الأدوار", description: "الأدوار المسجلة بالمستخدمين" },
+    { id: "sellers_performance", title: "أداء البائعين", description: "المبيعات والمرتجعات والعمولات" }
+  ]}
+];
+
 const CODE39: Record<string, string> = {
   "0": "000110100", "1": "100100001", "2": "001100001", "3": "101100000",
   "4": "000110001", "5": "100110000", "6": "001110000", "7": "000100101",
@@ -912,26 +1043,752 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
   }
 
   function QueryScreen() {
-    const [query, setQuery] = useState("أرصدة العملاء");
-    const [q, setQ] = useState("");
-    const rows: Array<{ head: string[]; data: ReactNode[] }> = [];
-    if (query === "أرصدة العملاء" || query === "أرصدة الموردين") {
-      const kind = query === "أرصدة العملاء" ? 1 : 0;
-      rows.push({ head: ["الاسم", "الهاتف", "الرصيد"], data: snapshot.parties.filter((p) => p.c === kind && p.bal !== 0).filter((p) => (p.n + p.phone).includes(q)).map((p) => <tr key={p.id}><td>{p.n}</td><td>{p.phone || "—"}</td><td>{formatMoney(p.bal)}</td></tr>) });
-    } else if (query === "حركة الخزينة والبنك والمحفظة") {
-      rows.push({ head: ["التاريخ", "الحساب", "البيان", "المبلغ"], data: snapshot.ledger.filter((m) => (m.text + ACCOUNTS[m.a]).includes(q)).map((m) => <tr key={m.id}><td>{dateText(m.date)}</td><td>{ACCOUNTS[m.a]}</td><td>{m.text}</td><td>{formatMoney(m.amount)}</td></tr>) });
-    } else if (query === "سندات القبض والصرف") {
-      rows.push({ head: ["النوع", "الحساب", "المبلغ"], data: snapshot.vouchers.filter((v) => !v.off).filter((v) => (snapshot.parties.find((p) => p.id === v.partyId)?.n || "").includes(q)).map((v) => <tr key={v.id}><td>{v.type}</td><td>{snapshot.parties.find((p) => p.id === v.partyId)?.n || "—"}</td><td>{formatMoney(sum(v.parts))}</td></tr>) });
-    } else {
-      rows.push({ head: ["التاريخ", "الحركة"], data: snapshot.moves.filter((m) => m.name.includes(query.replace("التحويلات بين الفروع", "تحويلات بين الفروع").replace("التسويات الجردية", "الجرد")) && (m.text + m.name).includes(q)).map((m) => <tr key={m.id}><td>{dateText(m.date)}</td><td>{m.text}</td></tr>) });
+    const [view, setView] = useState<"hub" | "analytics">("hub");
+    const [categoryId, setCategoryId] = useState("sales");
+    const [reportId, setReportId] = useState("sales_net");
+    const [displayMode, setDisplayMode] = useState<"summary" | "grouped" | "detailed">("summary");
+    const [categorySearch, setCategorySearch] = useState("");
+    const [rowSearch, setRowSearch] = useState("");
+    const [selectedItemId, setSelectedItemId] = useState(snapshot.items[0]?.id || "");
+    const defaultFrom = () => {
+      const date = new Date();
+      date.setDate(date.getDate() - 29);
+      return date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0") + "-" + String(date.getDate()).padStart(2, "0");
+    };
+    const [filterFrom, setFilterFrom] = useState(defaultFrom);
+    const [filterTo, setFilterTo] = useState(today());
+    const [filterBranch, setFilterBranch] = useState("all");
+    const [appliedFilters, setAppliedFilters] = useState({ from: defaultFrom(), to: today(), branch: "all" });
+
+    useEffect(() => {
+      const onKey = (event: KeyboardEvent) => {
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+          event.preventDefault();
+          (document.getElementById("query-category-search") as HTMLInputElement | null)?.focus();
+        }
+      };
+      window.addEventListener("keydown", onKey);
+      return () => window.removeEventListener("keydown", onKey);
+    }, []);
+
+    const activeCategory = QUERY_CATEGORIES.find((category) => category.id === categoryId) || QUERY_CATEGORIES[0];
+    const activeReport = QUERY_CATEGORIES.flatMap((category) => category.reports).find((report) => report.id === reportId) || activeCategory.reports[0];
+    const primaryBranchId = snapshot.branches.find((branch) => branch.primary && !branch.off)?.id || snapshot.branches.find((branch) => !branch.off)?.id || "";
+    const branchName = (id?: string) => snapshot.branches.find((branch) => branch.id === id)?.n || (id ? "فرع غير معروف" : "الفرع الرئيسي");
+    const itemName = (id: string) => snapshot.items.find((item) => item.id === id)?.n || "صنف محذوف";
+    const partyName = (id: string) => snapshot.parties.find((party) => party.id === id)?.n || "حساب محذوف";
+    const inDateRange = (date: string) => (!appliedFilters.from || date >= appliedFilters.from) && (!appliedFilters.to || date <= appliedFilters.to);
+    const docs = snapshot.docs.filter((doc) =>
+      inDateRange(doc.date) && (appliedFilters.branch === "all" || (doc.branchId || primaryBranchId) === appliedFilters.branch)
+    );
+    const byType = (name: string) => docs.filter((doc) => doc.name === name);
+    const sales = byType("المبيعات");
+    const salesReturns = byType("مرتجع مبيعات");
+    const purchases = byType("المشتريات");
+    const purchaseReturns = byType("مرتجع مشتريات");
+    const stockMoves = snapshot.stockLog.filter((entry) =>
+      inDateRange(entry.date) && (appliedFilters.branch === "all" || entry.branchId === appliedFilters.branch)
+    );
+    const expenses = snapshot.expenses.filter((entry) => inDateRange(entry.date));
+    const ledger = snapshot.ledger.filter((entry) => inDateRange(entry.date));
+    const partyMoves = snapshot.partyLog.filter((entry) => inDateRange(entry.date));
+    const activeParties = snapshot.parties.filter((party) => !party.off);
+    const activeItems = snapshot.items.filter((item) => !item.off);
+    const payName = (pay: number | null) => pay === -1 ? "آجل" : pay === null ? "غير محدد" : ACCOUNTS[pay] || "غير محدد";
+    const row = (id: string, group: string, cells: Array<string | number>, amount = 0): QueryDataRow => ({
+      id, group, cells: cells.map((cell) => String(cell)), amount: Number(amount) || 0
+    });
+    const groupValues = (values: Array<{ key: string; amount: number; quantity?: number }>) => {
+      const grouped = new Map<string, { count: number; amount: number; quantity: number }>();
+      values.forEach((entry) => {
+        const current = grouped.get(entry.key) || { count: 0, amount: 0, quantity: 0 };
+        current.count += 1;
+        current.amount += entry.amount;
+        current.quantity += entry.quantity || 0;
+        grouped.set(entry.key, current);
+      });
+      return Array.from(grouped.entries()).sort((a, b) => b[1].amount - a[1].amount).map(([key, value]) =>
+        row(key, key, [key, value.count, formatMoney(value.amount), value.quantity || "—"], value.amount)
+      );
+    };
+    const linesOf = (list: ShopSnapshot["docs"]): QueryLine[] =>
+      list.flatMap((doc) => doc.cart.map((line, index) => ({ doc, line, index })));
+    const branchOf = (doc: ShopSnapshot["docs"][number]) => branchName(doc.branchId || primaryBranchId);
+    const groupedDocs = (list: ShopSnapshot["docs"], key: (doc: ShopSnapshot["docs"][number]) => string) =>
+      groupValues(list.map((doc) => ({ key: key(doc), amount: doc.total })));
+    const groupedLines = (list: ShopSnapshot["docs"], key: (entry: QueryLine) => string, amount: (entry: QueryLine) => number) =>
+      groupValues(linesOf(list).map((entry) => ({ key: key(entry), amount: amount(entry), quantity: entry.line.q })));
+    const invoiceRows = (list: ShopSnapshot["docs"]) => list.slice().sort((a, b) => b.date.localeCompare(a.date)).map((doc) =>
+      row(doc.id, partyName(doc.partyId), [
+        doc.id.slice(0, 12), dateText(doc.date), branchOf(doc), partyName(doc.partyId),
+        doc.cart.length, payName(doc.pay), formatMoney(doc.disc), formatMoney(doc.total)
+      ], doc.total)
+    );
+    const data: QueryReportData = (() => {
+      let headers: string[] = [];
+      let rows: QueryDataRow[] = [];
+      let explanation = "النتائج محسوبة مباشرة من بيانات المتجر المحفوظة، وفق الفترة والفرع المحددين.";
+      let totalLabel = "إجمالي القيمة";
+      const total = (list: ShopSnapshot["docs"]) => sum(list.map((doc) => doc.total));
+      const returnLineProfit = (doc: ShopSnapshot["docs"][number]) =>
+        sum(doc.cart.map((line) => line.q * (line.p - line.cost)));
+      const profitBy = (keyFor: (entry: QueryLine) => string) => {
+        const values = new Map<string, number>();
+        linesOf(sales).forEach((entry) => values.set(keyFor(entry), (values.get(keyFor(entry)) || 0) + entry.line.q * (entry.line.p - entry.line.cost)));
+        linesOf(salesReturns).forEach((entry) => values.set(keyFor(entry), (values.get(keyFor(entry)) || 0) - entry.line.q * (entry.line.p - entry.line.cost)));
+        return Array.from(values.entries()).sort((a, b) => b[1] - a[1]).map(([key, amount]) => row(key, key, [key, formatMoney(amount)], amount));
+      };
+      switch (reportId) {
+        case "sales_gross":
+          headers = ["التاريخ", "عدد الفواتير", "قبل الخصم", "الخصومات", "الصافي"];
+          rows = sales.map((doc) => row(doc.id, partyName(doc.partyId), [dateText(doc.date), 1, formatMoney(doc.total + doc.disc), formatMoney(doc.disc), formatMoney(doc.total)], doc.total + doc.disc));
+          totalLabel = "إجمالي ما قبل الخصم";
+          break;
+        case "sales_net":
+        case "sret_net_sales":
+          headers = ["البيان", "عدد الفواتير", "القيمة"];
+          rows = [
+            row("sales", "مبيعات", ["المبيعات", sales.length, formatMoney(total(sales))], total(sales)),
+            row("returns", "مرتجعات", ["مرتجعات المبيعات", salesReturns.length, formatMoney(total(salesReturns))], -total(salesReturns)),
+            row("net", "الصافي", ["صافي المبيعات بعد المرتجعات", sales.length + salesReturns.length, formatMoney(total(sales) - total(salesReturns))], total(sales) - total(salesReturns))
+          ];
+          totalLabel = "صافي المبيعات";
+          explanation = "صافي المبيعات = إجمالي فواتير البيع ناقص مرتجعات البيع المسجلة بتاريخ المرتجع، مع تطبيق الخصومات الموجودة في الفواتير.";
+          break;
+        case "sales_avg_inv":
+          headers = ["المؤشر", "القيمة"];
+          rows = [row("count", "عدد الفواتير", ["عدد فواتير البيع", sales.length], sales.length), row("average", "متوسط الفاتورة", ["متوسط قيمة فاتورة البيع", formatMoney(sales.length ? total(sales) / sales.length : 0)], sales.length ? total(sales) / sales.length : 0)];
+          totalLabel = "إجمالي المبيعات";
+          break;
+        case "sales_daily":
+        case "sales_monthly":
+        case "purch_daily":
+        case "purch_monthly": {
+          const list = reportId.startsWith("sales") ? sales : purchases;
+          const monthly = reportId.endsWith("monthly");
+          headers = [monthly ? "الشهر" : "التاريخ", "عدد الفواتير", "الإجمالي", "متوسط الفاتورة"];
+          rows = groupedDocs(list, (doc) => monthly ? doc.date.slice(0, 7) : doc.date);
+          break;
+        }
+        case "sales_invoices":
+        case "purch_detail":
+          headers = ["رقم الفاتورة", "التاريخ", "الفرع", "العميل / المورد", "البنود", "طريقة الدفع", "الخصم", "الصافي"];
+          rows = invoiceRows(reportId === "sales_invoices" ? sales : purchases);
+          totalLabel = reportId === "sales_invoices" ? "إجمالي المبيعات" : "إجمالي المشتريات";
+          break;
+        case "sales_items_detail":
+        case "purch_detailed_items": {
+          const list = reportId === "sales_items_detail" ? sales : purchases;
+          headers = ["رقم الفاتورة", "التاريخ", "الصنف", "الكمية", "سعر الوحدة", "تكلفة الوحدة", "قيمة البند"];
+          rows = linesOf(list).map((entry) => row(entry.doc.id + "-" + entry.index, itemName(entry.line.itemId), [
+            entry.doc.id.slice(0, 12), dateText(entry.doc.date), itemName(entry.line.itemId), entry.line.q,
+            formatMoney(entry.line.p), formatMoney(entry.line.cost), formatMoney(entry.line.q * entry.line.p)
+          ], entry.line.q * entry.line.p));
+          break;
+        }
+        case "sales_by_customer":
+          headers = ["العميل", "عدد الفواتير", "الإجمالي", "متوسط الفاتورة"];
+          rows = groupedDocs(sales, (doc) => partyName(doc.partyId));
+          break;
+        case "sales_by_item":
+          headers = ["الصنف", "عدد البنود", "قيمة البيع", "إجمالي الكمية"];
+          rows = groupedLines(sales, (entry) => itemName(entry.line.itemId), (entry) => entry.line.q * entry.line.p);
+          break;
+        case "sales_by_branch":
+          headers = ["الفرع", "عدد الفواتير", "الإجمالي", "متوسط الفاتورة"];
+          rows = groupedDocs(sales, branchOf);
+          break;
+        case "sales_by_payment":
+        case "sales_credit_cash":
+          headers = ["طريقة الدفع", "عدد الفواتير", "الإجمالي", "متوسط الفاتورة"];
+          rows = groupedDocs(sales, (doc) => reportId === "sales_credit_cash" ? (doc.pay === -1 ? "آجل" : "نقدي / حساب") : payName(doc.pay));
+          break;
+        case "sales_by_hour":
+          headers = ["الساعة", "عدد الفواتير", "الإجمالي", "متوسط الفاتورة"];
+          rows = groupedDocs(sales, (doc) => String(doc.hour).padStart(2, "0") + ":00");
+          break;
+        case "sales_by_category":
+          headers = ["التصنيف", "عدد البنود", "الإجمالي", "الكمية"];
+          rows = groupedLines(sales, (entry) => snapshot.items.find((item) => item.id === entry.line.itemId)?.cat || "بدون تصنيف", (entry) => entry.line.q * entry.line.p);
+          break;
+        case "sales_by_seller":
+        case "sellers_performance": {
+          headers = ["البائع", "عدد الفواتير", "المبيعات", "المرتجعات", "العمولة"];
+          rows = snapshot.sellers.filter((seller) => !seller.off).map((seller) => {
+            const sold = total(sales.filter((doc) => doc.sellerId === seller.id));
+            const returned = total(salesReturns.filter((doc) => doc.sellerId === seller.id));
+            const commission = (sold - returned) * seller.rate / 100;
+            return row(seller.id, seller.n, [seller.n, sales.filter((doc) => doc.sellerId === seller.id).length, formatMoney(sold), formatMoney(returned), formatMoney(commission)], commission);
+          });
+          totalLabel = "إجمالي العمولات";
+          break;
+        }
+        case "sret_total":
+        case "pret_total":
+        case "sret_detail":
+        case "pret_detail": {
+          const list = reportId.startsWith("sret") ? salesReturns : purchaseReturns;
+          headers = ["رقم المرتجع", "التاريخ", "الفرع", "الطرف", "السبب", "عدد البنود", "القيمة"];
+          rows = list.map((doc) => row(doc.id, partyName(doc.partyId), [
+            doc.id.slice(0, 12), dateText(doc.date), branchOf(doc), partyName(doc.partyId), doc.reason || "غير مسجل", doc.cart.length, formatMoney(doc.total)
+          ], doc.total));
+          totalLabel = "إجمالي المرتجعات";
+          break;
+        }
+        case "sret_by_customer":
+        case "pret_by_supplier":
+          headers = ["الطرف", "عدد المرتجعات", "الإجمالي", "متوسط المرتجع"];
+          rows = groupedDocs(reportId === "sret_by_customer" ? salesReturns : purchaseReturns, (doc) => partyName(doc.partyId));
+          totalLabel = "إجمالي المرتجعات";
+          break;
+        case "sret_by_item":
+        case "pret_by_item":
+          headers = ["الصنف", "عدد البنود", "قيمة المرتجع", "الكمية"];
+          rows = groupedLines(reportId === "sret_by_item" ? salesReturns : purchaseReturns, (entry) => itemName(entry.line.itemId), (entry) => entry.line.q * entry.line.p);
+          totalLabel = "قيمة المرتجعات";
+          break;
+        case "sret_by_reason":
+        case "pret_reasons":
+          headers = ["سبب الإرجاع", "عدد المرتجعات", "الإجمالي", "متوسط المرتجع"];
+          rows = groupedDocs(reportId === "sret_by_reason" ? salesReturns : purchaseReturns, (doc) => doc.reason || "غير مسجل");
+          totalLabel = "إجمالي المرتجعات";
+          break;
+        case "purch_total":
+          headers = ["المؤشر", "القيمة"];
+          rows = [row("count", "عدد الفواتير", ["عدد فواتير الشراء", purchases.length], purchases.length), row("sum", "الإجمالي", ["إجمالي المشتريات", formatMoney(total(purchases))], total(purchases))];
+          totalLabel = "إجمالي المشتريات";
+          break;
+        case "purch_by_supplier":
+          headers = ["المورد", "عدد الفواتير", "إجمالي الشراء", "متوسط الفاتورة"];
+          rows = groupedDocs(purchases, (doc) => partyName(doc.partyId));
+          break;
+        case "purch_by_item":
+          headers = ["الصنف", "عدد البنود", "قيمة الشراء", "الكمية"];
+          rows = groupedLines(purchases, (entry) => itemName(entry.line.itemId), (entry) => entry.line.q * entry.line.p);
+          break;
+        case "purch_by_branch":
+          headers = ["الفرع", "عدد الفواتير", "إجمالي الشراء", "متوسط الفاتورة"];
+          rows = groupedDocs(purchases, branchOf);
+          break;
+        case "purch_last_price": {
+          headers = ["الكود", "الصنف", "المورد", "التاريخ", "آخر سعر شراء"];
+          rows = activeItems.map((item) => {
+            const latest = snapshot.docs.filter((doc) => doc.name === "المشتريات" && doc.cart.some((line) => line.itemId === item.id))
+              .sort((a, b) => b.date.localeCompare(a.date))[0];
+            const line = latest?.cart.find((entry) => entry.itemId === item.id);
+            return row(item.id, item.n, [item.code, item.n, latest ? partyName(latest.partyId) : "—", latest?.date ? dateText(latest.date) : "—", line ? formatMoney(line.p) : "—"], line?.p || 0);
+          });
+          break;
+        }
+        case "inv_balances":
+        case "branches_stock_compare": {
+          headers = ["الصنف", "الفرع", "الكمية", "تكلفة الوحدة", "قيمة الرصيد"];
+          rows = activeItems.flatMap((item) => snapshot.branches.filter((branch) => !branch.off &&
+            (appliedFilters.branch === "all" || branch.id === appliedFilters.branch)).map((branch) => {
+            const qty = getItemStock(item, branch.id);
+            return row(item.id + "-" + branch.id, item.n, [item.n, branch.n, qty, formatMoney(item.cost), formatMoney(qty * item.cost)], qty * item.cost);
+          }));
+          totalLabel = "قيمة الرصيد بالتكلفة";
+          explanation = "الرصيد الحالي من بطاقة الصنف لكل فرع، والقيمة محسوبة بالتكلفة الحالية المسجلة للصنف.";
+          break;
+        }
+        case "inv_valuation":
+        case "inv_cost": {
+          headers = ["الكود", "الصنف", "إجمالي الكمية", "التكلفة", "قيمة المخزون"];
+          rows = activeItems.map((item) => {
+            const qty = getItemStock(item);
+            return row(item.id, item.cat || "بدون تصنيف", [item.code, item.n, qty, formatMoney(item.cost), formatMoney(qty * item.cost)], qty * item.cost);
+          });
+          totalLabel = "قيمة المخزون بالتكلفة";
+          break;
+        }
+        case "inv_low_stock":
+          headers = ["الكود", "الصنف", "الرصيد", "حد الطلب", "العجز"];
+          rows = activeItems.filter((item) => item.min > 0 && getItemStock(item) < item.min).map((item) =>
+            row(item.id, item.n, [item.code, item.n, getItemStock(item), item.min, item.min - getItemStock(item)], item.min - getItemStock(item)));
+          totalLabel = "إجمالي العجز بالوحدات";
+          break;
+        case "inv_out_of_stock":
+          headers = ["الكود", "الصنف", "التصنيف", "التكلفة"];
+          rows = activeItems.filter((item) => getItemStock(item) <= 0).map((item) =>
+            row(item.id, item.cat || "بدون", [item.code, item.n, item.cat || "بدون", formatMoney(item.cost)], item.cost));
+          break;
+        case "inv_stagnant": {
+          const moved = new Set(sales.flatMap((doc) => doc.cart.map((line) => line.itemId)));
+          headers = ["الكود", "الصنف", "الرصيد الحالي", "قيمة الرصيد"];
+          rows = activeItems.filter((item) => !moved.has(item.id)).map((item) => {
+            const qty = getItemStock(item);
+            return row(item.id, item.n, [item.code, item.n, qty, formatMoney(qty * item.cost)], qty * item.cost);
+          });
+          break;
+        }
+        case "inv_no_price":
+        case "items_no_price":
+        case "inv_no_cost":
+        case "items_no_cost":
+        case "items_catalog":
+        case "items_by_cat": {
+          let list = activeItems;
+          if (reportId.includes("no_price")) list = list.filter((item) => item.price <= 0);
+          else if (reportId.includes("no_cost")) list = list.filter((item) => item.cost <= 0);
+          if (reportId === "items_by_cat") {
+            headers = ["التصنيف", "عدد الأصناف", "إجمالي الكمية", "قيمة المخزون"];
+            const map = new Map<string, { count: number; quantity: number; value: number }>();
+            list.forEach((item) => {
+              const key = item.cat || "بدون تصنيف";
+              const current = map.get(key) || { count: 0, quantity: 0, value: 0 };
+              const qty = getItemStock(item);
+              current.count += 1; current.quantity += qty; current.value += qty * item.cost; map.set(key, current);
+            });
+            rows = Array.from(map.entries()).map(([key, value]) => row(key, key, [key, value.count, value.quantity, formatMoney(value.value)], value.value));
+          } else {
+            headers = ["الكود", "الصنف", "التصنيف", "الوحدة", "التكلفة", "سعر البيع", "الرصيد"];
+            rows = list.map((item) => row(item.id, item.cat || "بدون", [item.code, item.n, item.cat || "بدون", item.unit, formatMoney(item.cost), formatMoney(item.price), getItemStock(item)], getItemStock(item) * item.cost));
+          }
+          break;
+        }
+        case "inv_item_movement":
+        case "inv_period_movement":
+        case "inv_item_card":
+        case "trf_detailed":
+        case "trf_by_item":
+        case "trf_by_branch":
+        case "adj_detailed":
+        case "adj_surplus":
+        case "adj_deficit":
+        case "adj_by_branch":
+        case "adj_by_item":
+        case "adj_waste": {
+          let list = stockMoves;
+          if (reportId.startsWith("trf_")) list = list.filter((entry) => entry.type.includes("تحويل"));
+          if (reportId.startsWith("adj_")) {
+            list = list.filter((entry) => !["المبيعات", "المشتريات", "مرتجع مبيعات", "مرتجع مشتريات"].includes(entry.type));
+            if (reportId === "adj_surplus") list = list.filter((entry) => entry.quantity > 0);
+            if (reportId === "adj_deficit") list = list.filter((entry) => entry.quantity < 0);
+            if (reportId === "adj_waste") list = list.filter((entry) => entry.type.includes("تالف") || entry.type.includes("هالك"));
+          }
+          if (reportId === "inv_item_card" || reportId === "inv_item_movement") list = list.filter((entry) => entry.itemId === selectedItemId);
+          if (reportId === "trf_by_item" || reportId === "adj_by_item") {
+            headers = ["الصنف", "عدد الحركات", "إجمالي الكمية", "قيمة الحركة"];
+            rows = groupValues(list.map((entry) => ({ key: itemName(entry.itemId), amount: Math.abs(entry.quantity) * entry.unitCost, quantity: Math.abs(entry.quantity) })));
+          } else if (reportId === "trf_by_branch" || reportId === "adj_by_branch") {
+            headers = ["الفرع", "عدد الحركات", "إجمالي الكمية", "قيمة الحركة"];
+            rows = groupValues(list.map((entry) => ({ key: branchName(entry.branchId), amount: Math.abs(entry.quantity) * entry.unitCost, quantity: Math.abs(entry.quantity) })));
+          } else {
+            headers = ["التاريخ", "الحركة", "الصنف", "الفرع", "الكمية", "قيمة الحركة", "البيان"];
+            rows = list.slice().reverse().map((entry) => row(entry.id, itemName(entry.itemId), [
+              dateText(entry.date), entry.type, itemName(entry.itemId), branchName(entry.branchId), entry.quantity,
+              formatMoney(Math.abs(entry.quantity) * entry.unitCost), entry.note || "—"
+            ], entry.quantity * entry.unitCost));
+          }
+          totalLabel = "قيمة الحركة بالتكلفة";
+          break;
+        }
+        case "cust_balances":
+        case "supp_balances": {
+          const customer = reportId === "cust_balances";
+          const kind = customer ? 1 : 0;
+          headers = ["الاسم", "الهاتف", "الرصيد الحالي", "وصف الرصيد"];
+          rows = activeParties.filter((party) => party.c === kind).map((party) =>
+            row(party.id, party.n, [party.n, party.phone || "—", formatMoney(party.bal),
+              party.bal > 0 ? (customer ? "مستحق لنا" : "مستحق للمورد") : party.bal < 0 ? "رصيد لصالح الطرف" : "متزن"], party.bal));
+          totalLabel = "صافي الأرصدة الحالية";
+          explanation = "الرصيد الحالي لا يتأثر بفلتر التاريخ؛ فهو يعكس الرصيد الموجود الآن في حساب الطرف.";
+          break;
+        }
+        case "cust_statement":
+        case "supp_statement": {
+          const kind = reportId === "cust_statement" ? 1 : 0;
+          headers = ["التاريخ", "الحساب", "الحركة", "التغير", "الرصيد بعدها"];
+          rows = partyMoves.filter((entry) => snapshot.parties.find((party) => party.id === entry.partyId)?.c === kind).map((entry) =>
+            row(entry.id, partyName(entry.partyId), [dateText(entry.date), partyName(entry.partyId), entry.type, formatMoney(entry.amount), formatMoney(entry.after)], entry.amount));
+          break;
+        }
+        case "cust_sales":
+        case "supp_purchases":
+        case "supp_returns": {
+          const customer = reportId === "cust_sales";
+          const kind = customer ? 1 : 0;
+          const list = customer ? sales : reportId === "supp_returns" ? purchaseReturns : purchases;
+          headers = ["الطرف", "عدد المستندات", "الإجمالي", "متوسط المستند"];
+          rows = activeParties.filter((party) => party.c === kind).map((party) => {
+            const mine = list.filter((doc) => doc.partyId === party.id);
+            const value = total(mine);
+            return row(party.id, party.n, [party.n, mine.length, formatMoney(value), formatMoney(mine.length ? value / mine.length : 0)], value);
+          }).filter((entry) => Number(entry.cells[1]) > 0);
+          break;
+        }
+        case "supp_analysis": {
+          const suppliers = activeParties.filter((party) => party.c === 0);
+          headers = ["المورد", "عدد الفواتير", "إجمالي المشتريات", "المرتجع", "الصافي في الفترة", "آخر تعامل", "يوم بلا تعامل", "الرصيد الحالي"];
+          rows = suppliers.map((party) => {
+            const buys = purchases.filter((doc) => doc.partyId === party.id);
+            const returns = purchaseReturns.filter((doc) => doc.partyId === party.id);
+            const allBuys = snapshot.docs.filter((doc) => doc.name === "المشتريات" && doc.partyId === party.id).sort((a, b) => b.date.localeCompare(a.date));
+            const allReturns = snapshot.docs.filter((doc) => doc.name === "مرتجع مشتريات" && doc.partyId === party.id);
+            const lastDate = allBuys[0]?.date || "";
+            const idleDays = lastDate ? Math.max(0, Math.floor((Date.parse(today()) - Date.parse(lastDate)) / 86400000)) : null;
+            const bought = total(buys);
+            const returned = total(returns);
+            return row(party.id, party.n, [
+              party.n, buys.length, formatMoney(bought), formatMoney(returned), formatMoney(bought - returned),
+              lastDate ? dateText(lastDate) : "لم يشترِ مطلقًا", idleDays === null ? "—" : idleDays, formatMoney(party.bal)
+            ], bought - returned);
+          });
+          const hadActivity = rows.filter((entry) => Number(entry.cells[1]) > 0).length;
+          const everBought = suppliers.filter((party) => snapshot.docs.some((doc) => doc.name === "المشتريات" && doc.partyId === party.id)).length;
+          explanation = "يظهر كل مورد نشط حتى لو لم يحدث تعامل معه في الفترة. بيانات آخر تعامل محسوبة من كل التاريخ، بينما عدد الفواتير والمشتريات والمرتجعات محسوبة داخل الفترة. الرصيد الحالي من كشف الحساب.";
+          totalLabel = "صافي المشتريات في الفترة";
+          break;
+        }
+        case "supp_aging":
+        case "cust_aging": {
+          const customer = reportId === "cust_aging";
+          const kind = customer ? 1 : 0;
+          const labels = ["حتى 30 يومًا", "31 إلى 60 يومًا", "61 إلى 90 يومًا", "أكثر من 90 يومًا", "غير مؤرخ"];
+          const agingRows: QueryDataRow[] = [];
+          activeParties.filter((party) => party.c === kind && party.bal > 0).forEach((party) => {
+            let remaining = party.bal;
+            const invoices = snapshot.docs.filter((doc) => doc.name === (customer ? "المبيعات" : "المشتريات") && doc.pay === -1 && doc.partyId === party.id)
+              .slice().sort((a, b) => b.date.localeCompare(a.date));
+            invoices.forEach((doc) => {
+              if (remaining <= 0) return;
+              const amount = Math.min(remaining, doc.total);
+              const age = Math.max(0, Math.floor((Date.parse(today()) - Date.parse(doc.date)) / 86400000));
+              const label = age <= 30 ? labels[0] : age <= 60 ? labels[1] : age <= 90 ? labels[2] : labels[3];
+              agingRows.push(row(party.id + "-" + doc.id, label, [party.n, label, dateText(doc.date), formatMoney(amount)], amount));
+              remaining -= amount;
+            });
+            if (remaining > 0) agingRows.push(row(party.id + "-unmatched", labels[4], [party.n, labels[4], "—", formatMoney(remaining)], remaining));
+          });
+          headers = [customer ? "العميل" : "المورد", "عمر الدين", "تاريخ الفاتورة", "المبلغ"];
+          rows = agingRows;
+          totalLabel = "إجمالي المديونية";
+          explanation = "تقدير يعتمد على الفواتير الآجلة والرصيد الحالي، ويفترض تغطية السداد للأقدم أولًا. الرصيد الذي لا يقابله مستند آجل يظهر كغير مؤرخ.";
+          break;
+        }
+        case "supp_payments": {
+          const supplierIds = new Set(activeParties.filter((party) => party.c === 0).map((party) => party.id));
+          const vouchers = snapshot.vouchers.filter((voucher) => !voucher.off && dateInRange(voucher.date) && supplierIds.has(voucher.partyId));
+          headers = ["التاريخ", "نوع السند", "المورد", "المبلغ", "البيان"];
+          rows = vouchers.map((voucher) => row(voucher.id, partyName(voucher.partyId), [
+            dateText(voucher.date), voucher.type, partyName(voucher.partyId), formatMoney(sum(voucher.parts)), voucher.note || "—"
+          ], sum(voucher.parts)));
+          break;
+        }
+        case "cash_balances":
+          headers = ["الحساب", "الرصيد الحالي"];
+          rows = ACCOUNTS.map((name, index) => row(String(index), name, [name, formatMoney(snapshot.balances[index] || 0)], snapshot.balances[index] || 0));
+          totalLabel = "إجمالي الأرصدة الحالية";
+          explanation = "الأرصدة الحالية لا تتغير بفلتر التاريخ.";
+          break;
+        case "cash_movements":
+          headers = ["التاريخ", "الحساب", "البيان", "وارد", "صادر", "صافي الحركة"];
+          rows = ledger.map((entry) => row(entry.id, ACCOUNTS[entry.a], [
+            dateText(entry.date), ACCOUNTS[entry.a], entry.text,
+            entry.amount > 0 ? formatMoney(entry.amount) : "—",
+            entry.amount < 0 ? formatMoney(-entry.amount) : "—", formatMoney(entry.amount)
+          ], entry.amount));
+          break;
+        case "cash_vouchers": {
+          const list = snapshot.vouchers.filter((voucher) => !voucher.off && inDateRange(voucher.date));
+          headers = ["التاريخ", "نوع السند", "الطرف", "المبلغ", "البيان"];
+          rows = list.map((voucher) => row(voucher.id, partyName(voucher.partyId), [
+            dateText(voucher.date), voucher.type, partyName(voucher.partyId), formatMoney(sum(voucher.parts)), voucher.note || "—"
+          ], sum(voucher.parts)));
+          break;
+        }
+        case "cash_checks": {
+          const list = snapshot.checks.filter((check) => inDateRange(check.due));
+          headers = ["رقم الشيك", "الطرف", "النوع", "المبلغ", "الاستحقاق", "الحالة"];
+          rows = list.map((check) => row(check.id, check.status, [
+            check.no, partyName(check.partyId), check.direction === "in" ? "وارد" : "صادر", formatMoney(check.amount), dateText(check.due), check.status
+          ], check.amount));
+          break;
+        }
+        case "cash_matches": {
+          const list = snapshot.matches.filter((match) => inDateRange(match.date));
+          headers = ["تاريخ المطابقة", "رصيد كشف البنك", "رصيد الدفاتر", "الفرق", "الحالة"];
+          rows = list.map((match) => {
+            const difference = match.statement - match.book;
+            return row(match.id, difference ? "يوجد فرق" : "مطابق", [dateText(match.date), formatMoney(match.statement), formatMoney(match.book), formatMoney(difference), difference ? "يوجد فرق" : "مطابق"], difference);
+          });
+          break;
+        }
+        case "expenses_detail":
+        case "expenses_by_category":
+        case "income_by_category": {
+          const kind = reportId === "income_by_category" ? "إيراد" : "مصروف";
+          const list = reportId === "expenses_detail" ? expenses : expenses.filter((entry) => entry.kind === kind);
+          if (reportId === "expenses_detail") {
+            headers = ["التاريخ", "النوع", "البند", "الحساب", "المبلغ", "البيان"];
+            rows = list.map((entry) => row(entry.id, entry.category, [
+              dateText(entry.date), entry.kind, entry.category, ACCOUNTS[entry.account], formatMoney(entry.amount), entry.note || "—"
+            ], entry.kind === "مصروف" ? -entry.amount : entry.amount));
+          } else {
+            headers = ["البند", "عدد الحركات", "الإجمالي", "متوسط الحركة"];
+            rows = groupValues(list.map((entry) => ({ key: entry.category, amount: entry.amount })));
+          }
+          totalLabel = reportId === "income_by_category" ? "إجمالي الإيرادات" : reportId === "expenses_by_category" ? "إجمالي المصروفات" : "صافي الحركة";
+          break;
+        }
+        case "invoices_profit": {
+          const returnByInvoice = new Map<string, number>();
+          salesReturns.forEach((doc) => { if (doc.refId) returnByInvoice.set(doc.refId, (returnByInvoice.get(doc.refId) || 0) + doc.total); });
+          headers = ["رقم الفاتورة", "التاريخ", "الفرع", "العميل", "المبيعات", "التكلفة", "المرتجع المرتبط", "الربح التقديري"];
+          rows = sales.map((doc) => {
+            const cost = returnLineProfit(doc);
+            const returned = returnByInvoice.get(doc.id) || 0;
+            const profit = doc.total - cost - returned;
+            return row(doc.id, partyName(doc.partyId), [
+              doc.id.slice(0, 12), dateText(doc.date), branchOf(doc), partyName(doc.partyId),
+              formatMoney(doc.total), formatMoney(cost), formatMoney(returned), formatMoney(profit)
+            ], profit);
+          });
+          totalLabel = "الربح التقديري";
+          explanation = "الربح التقديري = صافي الفاتورة − تكلفة البضاعة − المرتجعات المرتبطة. لا يشمل المصروفات التشغيلية أو الضرائب.";
+          break;
+        }
+        case "items_profit":
+        case "customers_profit":
+        case "branches_profit": {
+          const keyOf = (entry: QueryLine) => reportId === "items_profit" ? itemName(entry.line.itemId) :
+            reportId === "customers_profit" ? partyName(entry.doc.partyId) : branchOf(entry.doc);
+          rows = profitBy(keyOf);
+          headers = ["الكيان", "الربح التقديري"];
+          totalLabel = "صافي الربح التقديري";
+          break;
+        }
+        case "losing_items": {
+          const losing = linesOf(sales).filter((entry) => entry.line.p < entry.line.cost);
+          headers = ["الصنف", "رقم الفاتورة", "الكمية", "سعر البيع", "التكلفة", "الخسارة"];
+          rows = losing.map((entry) => {
+            const loss = entry.line.q * (entry.line.cost - entry.line.p);
+            return row(entry.doc.id + "-" + entry.index, itemName(entry.line.itemId), [
+              itemName(entry.line.itemId), entry.doc.id.slice(0, 10), entry.line.q, formatMoney(entry.line.p), formatMoney(entry.line.cost), formatMoney(loss)
+            ], -loss);
+          });
+          totalLabel = "إجمالي الخسارة التقديرية";
+          break;
+        }
+        case "cost_analysis": {
+          const lines = linesOf(sales);
+          const ids = Array.from(new Set(lines.map((entry) => entry.line.itemId)));
+          headers = ["الصنف", "الكمية", "قيمة البيع", "التكلفة", "هامش الربح"];
+          rows = ids.map((id) => {
+            const mine = lines.filter((entry) => entry.line.itemId === id);
+            const quantity = sum(mine.map((entry) => entry.line.q));
+            const revenue = sum(mine.map((entry) => entry.line.q * entry.line.p));
+            const cost = sum(mine.map((entry) => entry.line.q * entry.line.cost));
+            return row(id, itemName(id), [itemName(id), quantity, formatMoney(revenue), formatMoney(cost), formatMoney(revenue - cost)], revenue - cost);
+          });
+          break;
+        }
+        case "branches_compare": {
+          headers = ["الفرع", "المستندات", "المبيعات", "مرتجع البيع", "المشتريات", "مرتجع الشراء", "صافي المبيعات"];
+          rows = snapshot.branches.filter((branch) => !branch.off && (appliedFilters.branch === "all" || branch.id === appliedFilters.branch)).map((branch) => {
+            const branchDocs = docs.filter((doc) => (doc.branchId || primaryBranchId) === branch.id);
+            const sold = total(branchDocs.filter((doc) => doc.name === "المبيعات"));
+            const soldRet = total(branchDocs.filter((doc) => doc.name === "مرتجع مبيعات"));
+            const bought = total(branchDocs.filter((doc) => doc.name === "المشتريات"));
+            const boughtRet = total(branchDocs.filter((doc) => doc.name === "مرتجع مشتريات"));
+            return row(branch.id, branch.n, [branch.n, branchDocs.length, formatMoney(sold), formatMoney(soldRet), formatMoney(bought), formatMoney(boughtRet), formatMoney(sold - soldRet)], sold - soldRet);
+          });
+          break;
+        }
+        case "users_directory":
+        case "users_permissions":
+          headers = ["الاسم", "اسم المستخدم", "الفرع", "الدور", "الهاتف", "الحالة"];
+          rows = snapshot.users.map((user) => row(user.id, user.role, [
+            user.n, user.user, branchName(user.branchId), user.role, user.phone || "—", user.off ? "موقوف" : "نشط"
+          ]));
+          explanation = "هذا دليل المستخدمين والأدوار المسجلة. لا يعرض عدد العمليات لكل مستخدم لأن سجل العمليات الحالي لا يربط كل حركة بمستخدم منفذ.";
+          break;
+        default:
+          headers = ["البيان", "القيمة"];
+          rows = [];
+      }
+      return { headers, rows, explanation, totalLabel };
+    })();
+
+    const filteredRows = data.rows.filter((entry) => !rowSearch.trim() || entry.cells.join(" ").toLowerCase().includes(rowSearch.trim().toLowerCase()));
+    const amountTotal = sum(filteredRows.map((entry) => entry.amount));
+    const groupedRows = (() => {
+      const map = new Map<string, { count: number; amount: number }>();
+      filteredRows.forEach((entry) => {
+        const value = map.get(entry.group) || { count: 0, amount: 0 };
+        value.count += 1; value.amount += entry.amount; map.set(entry.group, value);
+      });
+      return Array.from(map.entries()).sort((a, b) => b[1].amount - a[1].amount).map(([key, value]) =>
+        row(key, key, [key, value.count, formatMoney(value.amount)], value.amount));
+    })();
+    const visibleRows = displayMode === "grouped" ? groupedRows : filteredRows;
+    const visibleHeaders = displayMode === "grouped" ? [data.headers[0] || "الكيان", "عدد السجلات", "الإجمالي"] : data.headers;
+    const kpis: Array<[string, string | number]> = [
+      ["عدد السجلات", filteredRows.length],
+      [data.totalLabel, formatMoney(amountTotal)],
+      ["عدد الكيانات", new Set(filteredRows.map((entry) => entry.group)).size],
+      ["متوسط القيمة", formatMoney(filteredRows.length ? amountTotal / filteredRows.length : 0)]
+    ];
+    const filteredCategories = QUERY_CATEGORIES.filter((category) => {
+      const search = categorySearch.trim().toLowerCase();
+      return !search || (category.title + " " + category.description).toLowerCase().includes(search) ||
+        category.reports.some((report) => (report.title + " " + report.description).toLowerCase().includes(search));
+    });
+
+    function openReport(id: string) {
+      const category = QUERY_CATEGORIES.find((entry) => entry.reports.some((report) => report.id === id));
+      if (!category) return;
+      setCategoryId(category.id);
+      setReportId(id);
+      setDisplayMode("summary");
+      setRowSearch("");
+      setView("analytics");
     }
-    return <Panel title="مركز الاستعلامات" hint="استعلام مباشر عن بيانات الحسابات والحركات">
-      <div className="erp-form-grid">
-        <Field label="نوع الاستعلام"><SelectInput value={query} onChange={(e) => { setQuery(e.target.value); setQ(""); }}><option>أرصدة العملاء</option><option>أرصدة الموردين</option><option>حركة الخزينة والبنك والمحفظة</option><option>سندات القبض والصرف</option><option>التحويلات بين الفروع</option><option>التسويات الجردية</option><option>التوالف والهالك</option></SelectInput></Field>
-        <Field label="بحث"><TextInput value={q} onChange={(e) => setQ(e.target.value)} /></Field>
+
+    function exportCsv() {
+      const quote = (value: string) => '"' + value.replace(/"/g, '""') + '"';
+      const csv = "\uFEFF" + [visibleHeaders.map(quote).join(","), ...visibleRows.map((entry) => entry.cells.map(quote).join(","))].join("\r\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = (activeReport?.title || "تقرير-REE") + ".csv";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      feedback("تم تصدير CSV المتوافق مع Excel.");
+    }
+
+    async function shareReport() {
+      const url = window.location.href.split("#")[0] + "#report-" + reportId;
+      try {
+        if (navigator.share) await navigator.share({ title: activeReport?.title || "تقرير REE", url });
+        else if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(url);
+          feedback("تم نسخ رابط الصفحة.");
+        } else feedback("المتصفح لا يدعم نسخ الرابط تلقائيًا.", "error");
+      } catch { /* user cancelled sharing */ }
+    }
+
+    const unavailable = ["تقارير الضرائب", "تقارير السيريالات", "الصلاحية والدفعات", "تقارير الأقساط", "سجل التدقيق التفصيلي"];
+    return <>
+      <div className="query-layout">
+        <aside className="query-side erp-panel no-print">
+          <div className="query-brand"><div className="query-brand-mark">R</div><div><b>REE ERP</b><small>مركز الاستعلامات والتحليلات</small></div></div>
+          <div className="query-search">
+            <TextInput id="query-category-search" value={categorySearch} onChange={(event) => setCategorySearch(event.target.value)} placeholder="ابحث عن أي تقرير..." aria-label="ابحث عن تقرير" />
+            <kbd>Ctrl+K</kbd>
+          </div>
+          <nav className="query-category-list">
+            {filteredCategories.map((category) => (
+              <button key={category.id} type="button" className={"query-category-button " + (view === "hub" && category.id === categoryId ? "active" : "")}
+                onClick={() => { setCategoryId(category.id); setView("hub"); }}>
+                <span className="query-category-icon">{category.icon}</span>
+                <span className="query-category-name">{category.title}</span>
+                <small>{category.reports.length}</small>
+              </button>
+            ))}
+            {!filteredCategories.length && <p className="erp-muted">لا توجد أقسام مطابقة.</p>}
+          </nav>
+          <div className="query-side-links">
+            <b>التقارير التحليلية السريعة</b>
+            <button type="button" onClick={() => openReport("supp_analysis")}>تحليل الموردين</button>
+            <button type="button" onClick={() => openReport("branches_compare")}>مقارنة الفروع</button>
+          </div>
+          <div className="query-side-foot"><span>مصدر البيانات: قاعدة المتجر</span><b>{snapshot.docs.length.toLocaleString("en")} مستند</b></div>
+        </aside>
+
+        <section className="query-main">
+          <div className="query-utility erp-panel no-print">
+            <div className="query-breadcrumb">
+              <button type="button" className={view === "hub" ? "active" : ""} onClick={() => setView("hub")}>مركز التقارير</button>
+              <span>‹</span><b>{view === "analytics" ? activeReport?.title : activeCategory.title}</b>
+            </div>
+            <span className="query-live-tag"><i /> بيانات المتجر الحالية</span>
+          </div>
+
+          {view === "hub" ? <>
+            <div className="query-category-header erp-panel">
+              <div className="query-category-header-icon">{activeCategory.icon}</div>
+              <div className="query-category-heading"><span>مركز الاستعلامات</span><h2>{activeCategory.title}</h2><p>{activeCategory.description}</p></div>
+              <div className="query-report-count"><b>{activeCategory.reports.length}</b><small>تقرير متاح</small></div>
+            </div>
+            <div className="query-report-grid">
+              {activeCategory.reports.map((report) => (
+                <button type="button" className="query-report-card" key={report.id} onClick={() => openReport(report.id)}>
+                  <span className="query-report-card-top"><i>▤</i><b>تقرير</b></span>
+                  <strong>{report.title}</strong><small>{report.description}</small>
+                  <span className="query-report-card-bottom"><span>فتح التقرير</span><b>‹</b></span>
+                </button>
+              ))}
+            </div>
+            <Panel title="حالة مصادر البيانات" hint="التقارير المعروضة مرتبطة بالسجلات الفعلية">
+              <p className="erp-muted">المستندات: {snapshot.docs.length.toLocaleString("en")} · الأصناف النشطة: {activeItems.length.toLocaleString("en")} · العملاء والموردون: {activeParties.length.toLocaleString("en")} · الفروع: {snapshot.branches.filter((branch) => !branch.off).length.toLocaleString("en")}.</p>
+              <p className="erp-muted">الأقسام التي تحتاج بيانات غير موجودة في هيكل المتجر الحالي لم تُملأ بأرقام افتراضية: {unavailable.join("، ")}.</p>
+            </Panel>
+          </> : <>
+            <Panel title={activeReport?.title || "التقرير التحليلي"} hint={activeReport?.description || activeCategory.description}>
+              <div className="query-analytics-top">
+                <div className="query-display-modes no-print">
+                  {(["summary", "grouped", "detailed"] as const).map((mode) =>
+                    <button type="button" key={mode} className={displayMode === mode ? "active" : ""} onClick={() => setDisplayMode(mode)}>
+                      {mode === "summary" ? "ملخص" : mode === "grouped" ? "مجمع" : "تفصيلي"}
+                    </button>
+                  )}
+                </div>
+                <span className="query-category-chip">{activeCategory.title}</span>
+              </div>
+              <div className="query-filters no-print">
+                <Field label="من تاريخ"><TextInput type="date" value={filterFrom} onChange={(event) => setFilterFrom(event.target.value)} /></Field>
+                <Field label="إلى تاريخ"><TextInput type="date" value={filterTo} onChange={(event) => setFilterTo(event.target.value)} /></Field>
+                <Field label="الفرع"><SelectInput value={filterBranch} onChange={(event) => setFilterBranch(event.target.value)}>
+                  <option value="all">كل الفروع</option>
+                  {snapshot.branches.filter((branch) => !branch.off).map((branch) => <option value={branch.id} key={branch.id}>{branch.n}</option>)}
+                </SelectInput></Field>
+                {(reportId === "inv_item_card" || reportId === "inv_item_movement") && <Field label="الصنف"><SelectInput value={selectedItemId} onChange={(event) => setSelectedItemId(event.target.value)}>
+                  {activeItems.map((item) => <option value={item.id} key={item.id}>{item.n}</option>)}
+                </SelectInput></Field>}
+                <div className="query-filter-actions">
+                  <Action type="button" onClick={() => {
+                    if (filterFrom && filterTo && filterFrom > filterTo) return feedback("تاريخ البداية يجب أن يكون قبل تاريخ النهاية.", "error");
+                    setAppliedFilters({ from: filterFrom, to: filterTo, branch: filterBranch });
+                  }}>تشغيل</Action>
+                  <Action type="button" kind="secondary" onClick={() => window.print()}>طباعة / PDF</Action>
+                  <Action type="button" kind="secondary" onClick={exportCsv}>Excel / CSV</Action>
+                  <Action type="button" kind="secondary" onClick={shareReport}>مشاركة</Action>
+                </div>
+              </div>
+              <p className="query-explanation"><b>ماذا تقرأ في هذا التقرير؟</b> {data.explanation} الفترة المطبقة: {appliedFilters.from || "كل التواريخ"} إلى {appliedFilters.to || "اليوم"}.</p>
+            </Panel>
+            <SummaryCards items={kpis} />
+            {displayMode === "summary" ? (
+              <Panel title="ملخص التقرير"><p className="query-summary-message">هذا عرض الملخص. بدّل إلى العرض المجمع لمقارنة الكيانات أو العرض التفصيلي لعرض السجلات.</p>
+                <div className="query-summary-actions no-print"><Action kind="secondary" type="button" onClick={() => setDisplayMode("grouped")}>عرض مجمع</Action><Action kind="secondary" type="button" onClick={() => setDisplayMode("detailed")}>عرض تفصيلي</Action></div>
+              </Panel>
+            ) : (
+              <Panel title={displayMode === "grouped" ? "النتائج المجمعة" : "السجل التفصيلي"} hint={"عدد الصفوف: " + visibleRows.length.toLocaleString("en")}>
+                <div className="query-table-tools no-print"><Field label="بحث داخل النتائج"><TextInput value={rowSearch} onChange={(event) => setRowSearch(event.target.value)} placeholder="ابحث بالاسم أو البيان..." /></Field><span>{filteredRows.length.toLocaleString("en")} نتيجة</span></div>
+                <DataTable headers={visibleHeaders}>{visibleRows.length ? visibleRows.map((entry) =>
+                  <tr key={entry.id}>{entry.cells.map((cell, index) => <td key={index}>{cell}</td>)}</tr>
+                ) : <Empty>لا توجد بيانات مطابقة للفترة والفرع المحددين.</Empty>}</DataTable>
+              </Panel>
+            )}
+            <div className="query-quick-reports no-print">
+              <b>تقارير سريعة</b>
+              <button type="button" onClick={() => openReport("supp_analysis")}>تحليل الموردين</button>
+              <button type="button" onClick={() => openReport("branches_compare")}>مقارنة الفروع</button>
+              <button type="button" onClick={() => openReport("sales_net")}>صافي المبيعات</button>
+              <button type="button" onClick={() => openReport("inv_valuation")}>تقييم المخزون</button>
+              <button type="button" onClick={() => openReport("invoices_profit")}>ربح الفواتير</button>
+              <button type="button" onClick={() => openReport("items_catalog")}>قائمة الأصناف</button>
+            </div>
+          </>}
+        </section>
       </div>
-      <DataTable headers={rows[0].head}>{rows[0].data.length ? rows[0].data : <Empty>لا توجد نتائج مطابقة.</Empty>}</DataTable>
-    </Panel>;
+      {messageBox()}
+    </>;
   }
 
   function StockReports() {
