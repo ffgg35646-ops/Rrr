@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import type { Document } from "mongodb";
 import { getDb, getMongoClient } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
 import {
@@ -11,8 +12,8 @@ import {
 
 export const runtime = "nodejs";
 
-type ShopStateRecord = { _id: string; version?: number; snapshot?: unknown; [key: string]: any };
-type ShopEventRecord = { _id: string; type?: string; baseVersion?: number | null; createdAt?: Date; [key: string]: any };
+type ShopStateRecord = Document & { _id: string; version?: number; snapshot?: unknown };
+type ShopEventRecord = Document & { _id: string; type?: string; baseVersion?: number | null; createdAt?: Date };
 
 async function authorized(request: Request) {
   return verifySession(bearerToken(request));
@@ -34,11 +35,26 @@ function isOverwriteOperation(operation: ShopOperation, snapshot: ShopSnapshot) 
   if (operation.type === "rename" || operation.type === "balances.set") return true;
   if (operation.type === "stock.adjust") return payload.mode === "set" || payload.mode === "opening";
   if (operation.type === "stock.count.save") return true;
-  if (operation.type === "item.save") return snapshot.items.some((item) => item.id === String(payload.item?.id || ""));
-  if (operation.type === "party.save") return snapshot.parties.some((party) => party.id === String(payload.party?.id || ""));
-  if (operation.type === "branch.save") return snapshot.branches.some((branch) => branch.id === String(payload.branch?.id || ""));
-  if (operation.type === "seller.save") return snapshot.sellers.some((seller) => seller.id === String(payload.seller?.id || ""));
-  if (operation.type === "user.save") return snapshot.users.some((user) => user.id === String(payload.user?.id || ""));
+  if (operation.type === "item.save") {
+    const item = payload.item as { id?: string } | undefined;
+    return snapshot.items.some((entry) => entry.id === String(item?.id || ""));
+  }
+  if (operation.type === "party.save") {
+    const party = payload.party as { id?: string } | undefined;
+    return snapshot.parties.some((entry) => entry.id === String(party?.id || ""));
+  }
+  if (operation.type === "branch.save") {
+    const branch = payload.branch as { id?: string } | undefined;
+    return snapshot.branches.some((entry) => entry.id === String(branch?.id || ""));
+  }
+  if (operation.type === "seller.save") {
+    const seller = payload.seller as { id?: string } | undefined;
+    return snapshot.sellers.some((entry) => entry.id === String(seller?.id || ""));
+  }
+  if (operation.type === "user.save") {
+    const user = payload.user as { id?: string } | undefined;
+    return snapshot.users.some((entry) => entry.id === String(user?.id || ""));
+  }
   return [
     "item.toggle", "party.toggle", "branch.toggle",
     "seller.toggle", "user.toggle"
@@ -54,7 +70,10 @@ async function readSnapshot(): Promise<ShopSnapshot> {
 
   // Preserve quick-entry transactions written by the initial REE prototype
   // before the expanded snapshot format was introduced.
-  if (!Array.isArray((stored as any)?.transactions) || !(stored as any).transactions.length) {
+  const storedTransactions = typeof stored === "object" && stored !== null && "transactions" in stored
+    ? (stored as { transactions?: unknown }).transactions
+    : undefined;
+  if (!Array.isArray(storedTransactions) || storedTransactions.length === 0) {
     const legacyEvents = await (await getDb()).collection<ShopEventRecord>("shop_events")
       .find({ type: { $in: ["sale", "purchase", "expense"] } })
       .sort({ createdAt: -1 })
