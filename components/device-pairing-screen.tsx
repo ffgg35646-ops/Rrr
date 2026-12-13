@@ -37,6 +37,7 @@ export default function DevicePairingScreen({session,onSessionUpdate}:Props){
         const result=await poll.json();
         if(result.linked&&result.deviceToken){
           const next={...session,deviceToken:result.deviceToken,offline:false};
+          await localDb().kv.put({key:"deviceToken",value:result.deviceToken});
           await localDb().kv.put({key:"auth",value:next});onSessionUpdate(next);setLinked(true);setCode("");setMessage("تم ربط هذا الجهاز بالحساب الأونلاين. بدأت المزامنة.");break;
         }
       }
