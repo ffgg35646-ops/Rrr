@@ -13,16 +13,20 @@ export async function getActiveDevice(request: Request) {
   });
   if (!link || !link.accountId || !link.storeId || !link.deviceId) return null;
   const db = await getDb();
-  let username = String(link.username || "");
-  if (!username || username.toLowerCase() === "admin") {
-    const owner = await db.collection("users").findOne({
-      accountId: String(link.accountId),
-      storeId: String(link.storeId),
-      role: { $in: ["owner", "admin"] },
-      active: { $ne: false }
-    }, { projection: { username: 1 } });
-    username = String(owner?.username || "admin");
-  }
+  const ownerFilter = {
+    accountId: String(link.accountId),
+    storeId: String(link.storeId),
+    active: { $ne: false }
+  };
+  const owner = await db.collection("users").findOne(
+    { ...ownerFilter, role: "owner" },
+    { projection: { username: 1 } }
+  );
+  const admin = owner ? null : await db.collection("users").findOne(
+    { ...ownerFilter, role: "admin" },
+    { projection: { username: 1 } }
+  );
+  const username = String(owner?.username || admin?.username || link.username || "admin");
   await db.collection("device_links").updateOne(
     { _id: link._id, status: "active" },
     { $set: { lastSeenAt: new Date(), username } }
