@@ -21,6 +21,7 @@ export type InvoiceDoc = {
   id: string; code?: string; name: string; partyId: string; branchId?: string; cart: InvoiceLine[]; disc: number; total: number;
   refId: string | null; sellerId: string | null; pay: number | null; paidAmount?: number; reason?: string; quoteId?: string;
   date: string; hour: number; createdAt: string;
+  paymentParts?: Array<{ account: number; amount: number }>;
 };
 export type SalesQuote = {
   id: string; code: string; partyId: string; branchId: string; cart: InvoiceLine[]; disc: number; total: number;
@@ -489,7 +490,22 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         item.stock[branchId] = Number(item.stock[branchId] || 0) + stockDirection * Number(line.q);
         addStockMovement(state, operation, item, branchId, stockDirection * Number(line.q), doc.name, party.n);
       });
-      if (account >= 0) {
+      const paymentParts = Array.isArray(doc.paymentParts) ? doc.paymentParts : null;
+      if (isSale && !isReturn && paymentParts) {
+        const paidTotal = totalOf(paymentParts, (part) => Number(part.amount));
+        if (paymentParts.some((part) => !Number.isInteger(Number(part.account)) || Number(part.account) < 0 || Number(part.account) > 2 || !Number.isFinite(Number(part.amount)) || Number(part.amount) < 0) || paidTotal > amount) throw new Error("تفاصيل دفعات نقطة البيع غير صحيحة.");
+        paymentParts.forEach((part) => {
+          const value = Number(part.amount), index = Number(part.account);
+          if (value <= 0) return;
+          state.balances[index] += value;
+          addLedger(state, operation, index, value, doc.name + " · " + party.n);
+        });
+        const outstanding = Math.round((amount - paidTotal) * 100) / 100;
+        if (outstanding > 0) {
+          party.bal += outstanding;
+          addPartyMovement(state, operation, party, outstanding, doc.name + " · آجل");
+        }
+      } else if (account >= 0) {
         const cashDirection = isSale ? 1 : -1;
         const signedCash = cashDirection * (isReturn ? -amount : amount);
         if (signedCash < 0 && state.balances[account] < Math.abs(signedCash)) throw new Error("رصيد الحساب لا يكفي.");
@@ -509,6 +525,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         total: amount,
         disc: Number(doc.disc) || 0,
         pay: account,
+        paidAmount: paymentParts ? Math.round(totalOf(paymentParts, (part) => Number(part.amount)) * 100) / 100 : doc.paidAmount,
+        paymentParts: paymentParts ? paymentParts.map((part) => ({ account: Number(part.account), amount: Number(part.amount) })) : undefined,
         date: doc.date || today(),
         hour: Number(doc.hour ?? new Date().getHours()),
         createdAt: doc.createdAt || opDate
