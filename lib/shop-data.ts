@@ -864,6 +864,23 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (overlap) throw new Error("توجد بالفعل مدة عقد متداخلة للعقار والوحدة المحددين.");
       }
 
+      if (systemKey === "real-estate" && moduleKey === "module-04" && previousRecord) {
+        const oldContractNo = String(previousRecord.contractNo || "").trim();
+        const nextContractNo = String(record.contractNo || "").trim();
+        const installments = Array.isArray(system["module-05"]) ? system["module-05"] : [];
+        const linkedInstallments = installments.filter(row => String(row.contractNo || "").trim() === oldContractNo);
+        if (linkedInstallments.length && nextContractNo !== oldContractNo) {
+          throw new Error("لا يمكن تغيير رقم عقد له أقساط مسجلة.");
+        }
+        const scheduledTotal = linkedInstallments.reduce((sum, row) => sum + Number(row.amount || 0), 0);
+        const paidTotal = linkedInstallments.reduce((sum, row) => sum + Number(row.paid || 0), 0);
+        const updatedContractAmount = Number(record.amount || 0);
+        if (!Number.isFinite(updatedContractAmount) || updatedContractAmount <= 0 ||
+            scheduledTotal > updatedContractAmount + 0.001 || paidTotal > updatedContractAmount + 0.001) {
+          throw new Error("لا يمكن تقليل قيمة العقد عن إجمالي الأقساط أو المدفوعات المسجلة.");
+        }
+      }
+
       if (systemKey === "real-estate" && moduleKey === "module-05") {
         const contractNo = String(record.contractNo || "").trim();
         const amount = Number(record.amount);
@@ -883,6 +900,21 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         }
       }
 
+      if (systemKey === "flight-booking" && moduleKey === "module-04" && previousRecord) {
+        const oldBookingNo = String(previousRecord.bookingNo || "").trim();
+        const nextBookingNo = String(record.bookingNo || "").trim();
+        const tickets = Array.isArray(system["module-05"]) ? system["module-05"] : [];
+        const transactions = Array.isArray(system["module-07"]) ? system["module-07"] : [];
+        const linkedTickets = tickets.some(row => String(row.bookingNo || "").trim() === oldBookingNo);
+        const linkedTransactions = transactions.some(row => String(row.bookingNo || "").trim() === oldBookingNo);
+        if ((linkedTickets || linkedTransactions) && oldBookingNo !== nextBookingNo) {
+          throw new Error("لا يمكن تغيير رقم حجز مرتبط بتذاكر أو حركات مالية.");
+        }
+        if (record.status === "ملغي" && linkedTickets) {
+          throw new Error("لا يمكن إلغاء حجز له تذاكر صادرة. عالج التذاكر أولًا.");
+        }
+      }
+
       if (systemKey === "flight-booking" && (moduleKey === "module-05" || moduleKey === "module-07")) {
         const bookingNo = String(record.bookingNo || "").trim();
         const bookings = Array.isArray(system["module-04"]) ? system["module-04"] : [];
@@ -894,20 +926,20 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (systemKey === "flight-booking" && moduleKey === "module-07") {
         const transactionType = String(record.type || "");
         const amount = Number(record.amount);
+        const bookingNo = String(record.bookingNo || "").trim();
         if (!["تحصيل", "استرداد", "عمولة"].includes(transactionType) || !Number.isFinite(amount) || amount <= 0) {
           throw new Error("نوع أو مبلغ حركة حجز الطيران غير صحيح.");
         }
-        if (transactionType === "استرداد") {
-          const bookingNo = String(record.bookingNo || "").trim();
-          const previousTransactions = rows.filter(row => String(row.id) !== String(record.id) &&
-            String(row.bookingNo || "").trim() === bookingNo);
-          const collected = previousTransactions.filter(row => row.type === "تحصيل")
-            .reduce((sum, row) => sum + Number(row.amount || 0), 0);
-          const refunded = previousTransactions.filter(row => row.type === "استرداد")
-            .reduce((sum, row) => sum + Number(row.amount || 0), 0);
-          if (refunded + amount > collected + 0.001) {
-            throw new Error("قيمة استرداد الطيران تتجاوز المبالغ المحصلة من الحجز.");
-          }
+        const previousTransactions = rows.filter(row => String(row.id) !== String(record.id) &&
+          String(row.bookingNo || "").trim() === bookingNo);
+        const collected = previousTransactions.filter(row => row.type === "تحصيل")
+          .reduce((sum, row) => sum + Number(row.amount || 0), 0) +
+          (transactionType === "تحصيل" ? amount : 0);
+        const refunded = previousTransactions.filter(row => row.type === "استرداد")
+          .reduce((sum, row) => sum + Number(row.amount || 0), 0) +
+          (transactionType === "استرداد" ? amount : 0);
+        if (refunded > collected + 0.001) {
+          throw new Error("قيمة استردادات الطيران تتجاوز المبالغ المحصلة من الحجز.");
         }
       }
 
