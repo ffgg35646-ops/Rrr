@@ -1029,6 +1029,118 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     </>;
   }
 
+  function PosScreen() {
+    type Payment = { account: number; amount: number };
+    type Cart = { id: string; partyId: string; lines: InvoiceLine[]; discount: number; payments: Payment[] };
+    const blank = (): Cart => ({ id: makeId(), partyId: activeParties.find((x) => x.c === 1)?.id || "", lines: [], discount: 0, payments: [] });
+    const [carts, setCarts] = useState<Cart[]>([blank()]);
+    const [at, setAt] = useState(0);
+    const [tab, setTab] = useState("products");
+    const [search, setSearch] = useState("");
+    const [category, setCategory] = useState("");
+    const [selected, setSelected] = useState(0);
+    const [branchId, setBranchId] = useState(activeBranches[0]?.id || "");
+    const [payOpen, setPayOpen] = useState(false);
+    const [receiptId, setReceiptId] = useState("");
+    const [returnId, setReturnId] = useState("");
+    const [returnReason, setReturnReason] = useState("مرتجع من نقاط البيع");
+    const cart = carts[at] || carts[0];
+    const update = (patch: Partial<Cart>) => setCarts((old) => old.map((x, i) => i === at ? { ...x, ...patch } : x));
+    const customer = activeParties.find((x) => x.id === cart.partyId && x.c === 1);
+    const subtotal = sum(cart.lines.map((x) => x.q * x.p));
+    const total = Math.max(0, Math.round((subtotal - cart.discount) * 100) / 100);
+    const paid = sum(cart.payments.map((x) => x.amount));
+    const cash = sum(cart.payments.filter((x) => x.account === 0).map((x) => x.amount));
+    const products = activeItems.filter((x) => (!category || x.cat === category) && (x.n + x.code + x.bar).toLowerCase().includes(search.toLowerCase()));
+    const categories = Array.from(new Set(activeItems.map((x) => x.cat).filter(Boolean)));
+    const invoices = snapshot.docs.filter((x) => x.name === "المبيعات" || x.name === "مرتجع مبيعات");
+    const receipt = snapshot.docs.find((x) => x.id === receiptId);
+    const addItem = (item: ShopItem) => {
+      const line = cart.lines.find((x) => x.itemId === item.id);
+      if (Number(item.stock[branchId] || 0) <= (line?.q || 0)) return feedback("الكمية غير متاحة بالمخزون.", "error");
+      const index = cart.lines.findIndex((x) => x.itemId === item.id);
+      const lines = cart.lines.slice();
+      if (index >= 0) lines[index] = { ...lines[index], q: lines[index].q + 1 };
+      else lines.push({ itemId: item.id, q: 1, p: item.price, cost: item.cost });
+      update({ lines }); setSelected(index >= 0 ? index : lines.length - 1);
+    };
+    const editLine = (field: "q" | "p") => {
+      const line = cart.lines[selected]; if (!line) return;
+      const raw = window.prompt(field === "q" ? "الكمية الجديدة" : "السعر الجديد", String(line[field]));
+      if (raw === null) return;
+      const value = Number(raw);
+      if (!Number.isFinite(value) || value < 0 || (field === "q" && value <= 0)) return feedback("القيمة غير صحيحة.", "error");
+      const item = activeItems.find((x) => x.id === line.itemId);
+      if (field === "q" && value > Number(item?.stock[branchId] || 0)) return feedback("الكمية أكبر من المخزون المتاح.", "error");
+      update({ lines: cart.lines.map((x, i) => i === selected ? { ...x, [field]: value } : x) });
+    };
+    const confirmSale = async () => {
+      if (!cart.lines.length || !customer) return feedback("أضف أصنافًا واختر العميل.", "error");
+      if (cart.discount < 0 || cart.discount > subtotal) return feedback("الخصم غير صحيح.", "error");
+      if (cart.payments.some((x) => !Number.isFinite(x.amount) || x.amount < 0)) return feedback("راجع مبالغ الدفع.", "error");
+      if (paid > total && paid - total > cash) return feedback("الزيادة مسموحة في النقدي فقط.", "error");
+      let change = Math.max(0, paid - total);
+      const payments = cart.payments.map((x) => ({ ...x }));
+      for (let i = payments.length - 1; i >= 0 && change > 0; i--) {
+        if (payments[i].account !== 0) continue;
+        const cut = Math.min(change, payments[i].amount);
+        payments[i].amount = Math.round((payments[i].amount - cut) * 100) / 100;
+        change = Math.round((change - cut) * 100) / 100;
+      }
+      const paidTotal = sum(payments.map((x) => x.amount));
+      const due = Math.max(0, total - paidTotal);
+      const invoice = {
+        id: makeId(), code: "POS-" + String(snapshot.docs.filter((x) => x.name === "المبيعات").length + 1).padStart(6, "0"),
+        name: "المبيعات", partyId: cart.partyId, branchId, cart: cart.lines, disc: cart.discount, total,
+        refId: null, sellerId: null, pay: due > 0 ? -1 : (payments.find((x) => x.amount > 0)?.account ?? -1),
+        paidAmount: paidTotal, paymentParts: payments.filter((x) => x.amount > 0),
+        date: today(), hour: new Date().getHours(), createdAt: new Date().toISOString()
+      };
+      if (!(await run("invoice.create", { invoice }))) return;
+      setCarts((old) => old.map((x, i) => i === at ? blank() : x));
+      setPayOpen(false);
+      feedback("تم تسجيل فاتورة البيع وتحديث المخزون والحسابات.");
+    };
+    const doReturn = async () => {
+      const doc = snapshot.docs.find((x) => x.id === returnId);
+      if (!doc) return;
+      if (!returnReason.trim()) return feedback("اكتب سبب المرتجع.", "error");
+      const lines = doc.cart.map((x) => ({ ...x, q: getAvailableReturnQuantity(snapshot, doc.id, x.itemId) })).filter((x) => x.q > 0);
+      if (!lines.length) return feedback("لا توجد كمية متبقية قابلة للإرجاع.", "error");
+      const gross = sum(lines.map((x) => x.q * x.p));
+      const originalGross = sum(doc.cart.map((x) => x.q * x.p));
+      const discount = originalGross ? Math.min(gross, doc.disc * gross / originalGross) : 0;
+      if (!window.confirm("تأكيد إرجاع الكميات المتبقية من الفاتورة؟")) return;
+      if (await run("invoice.create", { invoice: {
+        id: makeId(), code: "RET-" + String(invoices.filter((x) => x.name === "مرتجع مبيعات").length + 1).padStart(6, "0"),
+        name: "مرتجع مبيعات", partyId: doc.partyId, branchId: doc.branchId || branchId, cart: lines,
+        disc: discount, total: Math.round((gross - discount) * 100) / 100, refId: doc.id,
+        sellerId: doc.sellerId || null, pay: doc.pay ?? -1, reason: returnReason.trim(),
+        date: today(), hour: new Date().getHours(), createdAt: new Date().toISOString()
+      } })) setReturnId("");
+    };
+    const openPay = () => {
+      if (!cart.lines.length) return feedback("أضف أصنافًا للسلة أولًا.", "error");
+      setPayOpen(true);
+      if (!cart.payments.length) update({ payments: [{ account: 0, amount: total }] });
+    };
+    const addPay = (account: number) => update({ payments: [...cart.payments, { account, amount: Math.max(0, total - paid) }] });
+    return <div className="pos-shell">
+      <style>{".pos-shell{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:12px;min-height:calc(100vh - 170px)}.pos-main,.pos-side{background:var(--erp-card,#fff);border:1px solid var(--erp-line,#e5e7eb);border-radius:12px;min-width:0;overflow:hidden}.pos-main{display:flex;flex-direction:column}.pos-tabs,.pos-cart-tabs{display:flex;gap:6px;flex-wrap:wrap;padding:10px;background:var(--erp-soft,#f4f6fb)}.pos-tabs button,.pos-cart-tabs button,.pos-chip{border:1px solid var(--erp-line,#e5e7eb);border-radius:8px;padding:8px 12px;background:var(--erp-card,#fff);cursor:pointer}.pos-tabs button.active,.pos-cart-tabs button.active{background:var(--erp-primary,#4f46e5);color:#fff}.pos-content{padding:12px;overflow:auto;flex:1}.pos-toolbar{display:grid;grid-template-columns:1fr 190px;gap:8px}.pos-products{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:9px;margin-top:12px}.pos-product{border:1px solid var(--erp-line,#e5e7eb);border-radius:10px;padding:12px;text-align:right;background:var(--erp-card,#fff);cursor:pointer;display:grid;gap:6px}.pos-product:disabled{opacity:.45;cursor:not-allowed}.pos-product strong{color:var(--erp-primary,#4f46e5)}.pos-categories{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.pos-chip.active{background:var(--erp-soft,#eef2ff);border-color:var(--erp-primary,#4f46e5)}.pos-side{display:flex;flex-direction:column}.pos-cart-list{padding:8px;overflow:auto;flex:1;min-height:170px}.pos-line{display:grid;grid-template-columns:1fr auto;gap:8px;padding:10px;border-bottom:1px solid var(--erp-line,#e5e7eb);cursor:pointer}.pos-line.active{background:var(--erp-soft,#eef2ff)}.pos-line small{display:block;color:var(--erp-muted,#667085);margin-top:4px}.pos-actions{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;padding:8px}.pos-actions button{padding:8px 3px}.pos-total{display:flex;justify-content:space-between;padding:9px 12px;border-top:1px solid var(--erp-line,#e5e7eb)}.pos-pay{margin:8px;background:#16a34a;color:white;border:0;border-radius:9px;padding:14px;font-weight:700;font-size:17px;cursor:pointer}.pos-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.pos-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px;border-bottom:1px solid var(--erp-line,#e5e7eb)}.pos-modal{position:fixed;z-index:1000;inset:0;background:#0008;display:flex;align-items:flex-start;justify-content:center;padding:24px;overflow:auto}.pos-dialog{width:min(760px,100%);background:var(--erp-card,#fff);color:var(--erp-text,#202938);border-radius:12px;padding:18px;box-shadow:0 15px 50px #0003}.pos-payment{display:grid;grid-template-columns:1fr 160px 70px;gap:8px;align-items:center;margin:8px 0}.pos-receipt{max-width:360px;margin:auto;background:#fff;color:#111;padding:18px;font-size:13px}.pos-receipt table{width:100%;border-collapse:collapse}.pos-receipt td,.pos-receipt th{border-bottom:1px solid #ddd;padding:6px 3px;text-align:right}.pos-muted{color:var(--erp-muted,#667085)}@media(max-width:850px){.pos-shell{grid-template-columns:1fr}.pos-toolbar{grid-template-columns:1fr}}@media print{body *{visibility:hidden!important}.pos-receipt,.pos-receipt *{visibility:visible!important}.pos-receipt{position:absolute;inset:0 auto auto 0;width:80mm;max-width:80mm}.pos-modal{position:static;background:white;padding:0}.pos-dialog{box-shadow:none;padding:0}.pos-dialog>:not(.pos-receipt){display:none!important}}"} </style>
+      <div className="pos-main"><div className="pos-tabs"><button className={tab === "products" ? "active" : ""} onClick={() => setTab("products")}>المنتجات</button><button className={tab === "customers" ? "active" : ""} onClick={() => setTab("customers")}>العميل</button><button className={tab === "invoices" ? "active" : ""} onClick={() => setTab("invoices")}>الفواتير</button></div>
+        <div className="pos-content">
+          {tab === "products" && <><div className="pos-toolbar"><TextInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="بحث بالاسم أو الكود أو الباركود..." /><SelectInput value={branchId} onChange={(e) => setBranchId(e.target.value)}>{activeBranches.map((x) => <option key={x.id} value={x.id}>{x.n}</option>)}</SelectInput></div><div className="pos-categories"><button className={"pos-chip " + (!category ? "active" : "")} onClick={() => setCategory("")}>كل التصنيفات</button>{categories.map((x) => <button key={x} className={"pos-chip " + (category === x ? "active" : "")} onClick={() => setCategory(x)}>{x}</button>)}</div><div className="pos-products">{products.map((item) => { const stock = Number(item.stock[branchId] || 0); return <button key={item.id} className="pos-product" disabled={stock <= (cart.lines.find((x) => x.itemId === item.id)?.q || 0)} onClick={() => addItem(item)}><b>{item.n}</b><span className="pos-muted">{item.code} · {item.unit}</span><strong>{formatMoney(item.price)}</strong><small>المتاح: {stock}</small></button>; })}{!products.length && <p className="pos-muted">لا توجد أصناف مطابقة.</p>}</div></>}
+          {tab === "customers" && <><Field label="العميل"><SelectInput value={cart.partyId} onChange={(e) => update({ partyId: e.target.value })}><option value="">اختر العميل</option>{activeParties.filter((x) => x.c === 1).map((x) => <option key={x.id} value={x.id}>{x.n}</option>)}</SelectInput></Field><div className="pos-row"><span>رصيد العميل</span><b>{formatMoney(customer?.bal || 0)}</b></div></>}
+          {tab === "invoices" && <><TextInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="بحث برقم الفاتورة أو العميل..." />{invoices.filter((x) => ((x.code || "") + (activeParties.find((p) => p.id === x.partyId)?.n || "")).toLowerCase().includes(search.toLowerCase())).slice(0,100).map((doc) => <div className="pos-row" key={doc.id}><span><b>{doc.code || "فاتورة"}</b><br/><small>{activeParties.find((x) => x.id === doc.partyId)?.n || "عميل"} · {dateText(doc.date)}</small></span><b>{formatMoney(doc.total)}</b><span><Action kind="secondary" onClick={() => setReceiptId(doc.id)}>عرض</Action>{doc.name === "المبيعات" && <Action kind="danger" onClick={() => setReturnId(doc.id)}>مرتجع</Action>}</span></div>)}</>}
+        </div>
+      </div>
+      <aside className="pos-side"><div className="pos-cart-tabs">{carts.map((x,i) => <button key={x.id} className={i === at ? "active" : ""} onClick={() => { setAt(i); setSelected(0); }}>سلة {i+1}</button>)}<button onClick={() => { setCarts((old) => [...old, blank()]); setAt(carts.length); }}>+</button></div><div className="pos-row"><span>{customer?.n || "اختر عميلًا"}</span><button onClick={() => setTab("customers")}>تغيير العميل</button></div><div className="pos-cart-list">{cart.lines.map((line,i) => <div key={line.itemId} className={"pos-line " + (selected === i ? "active" : "")} onClick={() => setSelected(i)}><span><b>{activeItems.find((x) => x.id === line.itemId)?.n || line.itemId}</b><small>الكمية: {line.q} · السعر: {formatMoney(line.p)}</small></span><b>{formatMoney(line.q*line.p)}</b></div>)}{!cart.lines.length && <p className="pos-muted">السلة فارغة.</p>}</div><div className="pos-actions"><Action kind="secondary" onClick={() => editLine("q")}>الكمية</Action><Action kind="secondary" onClick={() => editLine("p")}>السعر</Action><Action kind="secondary" onClick={() => { const x = window.prompt("قيمة الخصم", String(cart.discount)); if (x !== null) update({ discount: Math.max(0, Number(x) || 0) }); }}>الخصم</Action><Action kind="danger" onClick={() => update({ lines: cart.lines.filter((_,i) => i !== selected), payments: [] })}>حذف</Action></div><div className="pos-total"><span>عدد البنود</span><b>{cart.lines.length}</b></div><div className="pos-total"><span>الإجمالي</span><b>{formatMoney(total)}</b></div><button className="pos-pay" onClick={() => { if (!cart.lines.length) return feedback("السلة فارغة."); setPayOpen(true); if (!cart.payments.length) update({ payments: [{account:0,amount:total}] }); }} disabled={!cart.lines.length}>عملية الدفع</button></aside>
+      {payOpen && <div className="pos-modal"><div className="pos-dialog"><h2>إتمام عملية البيع</h2><Field label="العميل"><SelectInput value={cart.partyId} onChange={(e) => update({ partyId: e.target.value })}><option value="">اختر العميل</option>{activeParties.filter((x) => x.c === 1).map((x) => <option key={x.id} value={x.id}>{x.n}</option>)}</SelectInput></Field><div className="pos-grid"><button onClick={() => update({payments:[...cart.payments,{account:0,amount:Math.max(0,total-paid)}]})}>+ نقدي</button><button onClick={() => update({payments:[...cart.payments,{account:1,amount:Math.max(0,total-paid)}]})}>+ تحويل / بطاقة</button><button onClick={() => update({payments:[...cart.payments,{account:2,amount:Math.max(0,total-paid)}]})}>+ محفظة</button><button onClick={() => update({payments:[]})}>مسح الدفعات</button></div>{cart.payments.map((x,i) => <div className="pos-payment" key={i}><SelectInput value={String(x.account)} onChange={(e) => update({payments:cart.payments.map((v,j)=>j===i?{...v,account:Number(e.target.value)}:v)})}><option value="0">نقدي · الخزينة</option><option value="1">تحويل / بطاقة · البنك</option><option value="2">محفظة</option></SelectInput><TextInput type="number" min="0" step="0.01" value={x.amount} onChange={(e) => update({payments:cart.payments.map((v,j)=>j===i?{...v,amount:Math.max(0,Number(e.target.value)||0)}:v)})}/><Action kind="danger" onClick={() => update({payments:cart.payments.filter((_,j)=>j!==i)})}>حذف</Action></div>)}<div className="pos-total"><span>الإجمالي</span><b>{formatMoney(total)}</b></div><div className="pos-total"><span>المدفوع</span><b>{formatMoney(paid)}</b></div><div className="pos-total"><span>{paid > total ? "الباقي للعميل" : "المستحق"}</span><b>{formatMoney(Math.abs(total-paid))}</b></div><div className="pos-grid"><Action onClick={confirmSale}>تأكيد البيع</Action><Action kind="secondary" onClick={() => setPayOpen(false)}>رجوع</Action></div></div></div>}
+      {returnId && <div className="pos-modal"><div className="pos-dialog"><h2>مرتجع فاتورة</h2><Field label="سبب المرتجع"><TextInput value={returnReason} onChange={(e) => setReturnReason(e.target.value)}/></Field><p>سيتم إرجاع الكميات المتبقية فقط.</p><div className="pos-grid"><Action kind="danger" onClick={() => void doReturn()}>تأكيد المرتجع</Action><Action kind="secondary" onClick={() => setReturnId("")}>إلغاء</Action></div></div></div>}
+      {receipt && <div className="pos-modal"><div className="pos-dialog"><div className="pos-receipt"><h3 style={{textAlign:"center"}}>{snapshot.name || "اسم المحل"}</h3><h2 style={{textAlign:"center"}}>فاتورة بيع</h2><p>{receipt.code}<br/>{dateText(receipt.date)}<br/>العميل: {activeParties.find((x) => x.id === receipt.partyId)?.n || "عميل"}</p><table><tbody>{receipt.cart.map((x,i)=><tr key={i}><td>{activeItems.find((p)=>p.id===x.itemId)?.n || "صنف"}</td><td>{x.q}</td><td>{formatMoney(x.q*x.p)}</td></tr>)}</tbody></table><p>الخصم: {formatMoney(receipt.disc)}<br/><b>الإجمالي: {formatMoney(receipt.total)}</b><br/>المدفوع: {formatMoney(receipt.paidAmount ?? (receipt.pay === -1 ? 0 : receipt.total))}</p></div><div className="pos-grid"><Action onClick={() => window.print()}>طباعة</Action><Action kind="secondary" onClick={() => setReceiptId("")}>إغلاق</Action></div></div></div>}
+    </div>;
+  }
+
   function VoucherScreen() {
     const [type, setType] = useState("قبض من عميل");
     const [partyId, setPartyId] = useState("");
@@ -2795,7 +2907,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
   const screenRenderersRef = useRef({
     ItemsScreen, PartiesScreen, SupplierAddScreen, InvoiceScreen, QuotesScreen, VoucherScreen, StockScreen,
     TransferScreen, AccountScreen, ExpensesScreen, ChecksScreen, BankMatchScreen,
-    MoneyTransferScreen, BranchesScreen, CrudPeopleScreen, ReportsScreen,
+    MoneyTransferScreen, BranchesScreen, CrudPeopleScreen, ReportsScreen, PosScreen,
     QueryScreen, StockReports, AccountReports, FinalAccounts, BankReports,
     CommissionScreen, CashLedger, OpeningBalances, ShiftScreen, BarcodeScreen
   });
@@ -2833,6 +2945,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     OpeningBalances: () => ReactNode;
     ShiftScreen: () => ReactNode;
     BarcodeScreen: () => ReactNode;
+    PosScreen: () => ReactNode;
   } | null>(null);
   if (!stableScreensRef.current) {
     const renderers = screenRenderersRef;
@@ -2862,12 +2975,14 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
       CashLedger: () => renderers.current.CashLedger(),
       OpeningBalances: () => renderers.current.OpeningBalances(),
       ShiftScreen: () => renderers.current.ShiftScreen(),
-      BarcodeScreen: () => renderers.current.BarcodeScreen()
+      BarcodeScreen: () => renderers.current.BarcodeScreen(),
+      PosScreen: () => renderers.current.PosScreen()
     };
   }
   const Stable = stableScreensRef.current!;
 
   function PageContent() {
+    if (page === "نقاط البيع") return <Stable.PosScreen />;
     if (page === "عروض الأسعار") return <Stable.QuotesScreen />;
     if (page === "إضافة فاتورة") return <Stable.InvoiceScreen name="المبيعات" />;
     if (page === "المبيعات" || page === "المشتريات" || page === "مرتجع مبيعات" || page === "مرتجع مشتريات") return <Stable.InvoiceScreen name={page} />;
