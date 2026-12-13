@@ -56,7 +56,7 @@ export type FinanceTreasury = { id: string; name: string; code: string; type: "c
 export type CostCenter = { id: string; code: string; name: string; active: boolean };
 export type AccountingPeriod = { id: string; name: string; date: string; closedAt: string; closingEntryId?: string };
 
-export type ShopSnapshot = {
+export type HRMSRecord = {\n  id: string; employeeId?: string; status?: string; net?: number; month?: string; amount?: number;\n  code?: string; username?: string; name?: string; nationalId?: string; phone?: string; email?: string;\n  department?: string; jobTitle?: string; branchId?: string; hireDate?: string; contractType?: string; contractEnd?: string; basicSalary?: number;\n  date?: string; checkIn?: string; checkOut?: string; lateMinutes?: number; type?: string; from?: string; to?: string; days?: number | string[]; reason?: string;\n  basic?: number; allowances?: number; deductions?: number; installments?: number; monthly?: number; paid?: number;\n  start?: string; end?: string; graceMinutes?: number; kind?: string; interviewDate?: string; stage?: string; score?: number; evaluator?: string; notes?: string;\n  [key: string]: unknown;\n};\n\nexport type ShopSnapshot = {
   version: number;
   name: string;
   balances: number[];
@@ -87,7 +87,7 @@ export type ShopSnapshot = {
   users: ShopUser[];
   sellers: Seller[];
   hrms: {
-    employees: Array<Record<string, any>>;
+    employees: HRMSRecord[];
     attendance: Array<Record<string, any>>;
     leaves: Array<Record<string, any>>;
     payroll: Array<Record<string, any>>;
@@ -575,7 +575,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
     }
     case "hrms.save": {
       const kind = String(payload.kind || "");
-      const record = payload.record as Record<string, any>;
+      const record = payload.record as HRMSRecord;
       const allowed = ["employees","attendance","leaves","payroll","loans","shifts","rewards","applicants","evaluations"];
       if (!allowed.includes(kind) || !record || !String(record.id || "")) throw new Error("بيانات الموارد البشرية غير صحيحة.");
       const rows = state.hrms[kind as keyof ShopSnapshot["hrms"]];
@@ -612,7 +612,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const amount = Number(record.amount || 0);
         if (!Number.isInteger(account) || account < 0 || account > 2 || amount <= 0 || amount > state.balances[account]) throw new Error("رصيد الحساب لا يكفي لصرف السلفة.");
         state.balances[account] -= amount;
-        addLedger(state, operation, account, -amount, "صرف سلفة " + (record.employeeId || ""));
+        addLedger(state, operation, account, -amount, "صرف سلفة " + String(record.employeeId || ""));
         addTransaction(state, operation, "صرف سلفة", "سلفة موظف", account, amount);
       }
       record.status = nextStatus;

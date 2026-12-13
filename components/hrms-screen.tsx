@@ -1,9 +1,9 @@
 "use client";
 import { useState, type FormEvent, type ReactNode } from "react";
-import type { ShopSnapshot } from "@/lib/shop-data";
+import type { ShopSnapshot, HRMSRecord } from "@/lib/shop-data";
 
-type Row = Record<string, any>;
-type HRData = { employees:Row[]; attendance:Row[]; leaves:Row[]; payroll:Row[]; loans:Row[]; shifts:Row[]; rewards:Row[]; applicants:Row[]; evaluations:Row[] };
+type Row = HRMSRecord;
+type HRData = { employees:Row[]; attendance:Row[]; leaves:Row[]; payroll:Row[]; loans:Row[]; shifts:Row[]; rewards:Row[]; applicants:Row[]; evaluations:Row[]; [key:string]:Row[] };
 const empty:HRData={employees:[],attendance:[],leaves:[],payroll:[],loans:[],shifts:[],rewards:[],applicants:[],evaluations:[]};
 const tabs=["لوحة HRMS","الموظفون","الحضور والانصراف","الإجازات","المرتبات","السلف والقروض","الورديات","الجزاءات والمكافآت","التوظيف","التقييمات","التقارير"];
 const configs:Record<string,{kind:string;title:string;fields:Array<[string,string,string?]>;columns:Array<[string,string]>;status?:string[]}>={
@@ -21,7 +21,7 @@ const today=()=>new Date().toLocaleDateString("en-CA");
 const makeId=()=>typeof crypto!=="undefined"&&"randomUUID"in crypto?crypto.randomUUID():"hr-"+Date.now()+"-"+Math.random().toString(16).slice(2);
 const money=(n:number)=>Number(n||0).toLocaleString("ar-EG",{maximumFractionDigits:2})+" ج.م";
 export default function HrmsScreen({snapshot,onCommit,userRole,username}:{snapshot:ShopSnapshot;onCommit:(type:string,payload:Record<string,unknown>)=>Promise<void>;userRole:string;username:string}) {
- const hr=((snapshot as any).hrms||empty) as HRData;
+ const hr=snapshot.hrms||empty;
  const [tab,setTab]=useState(tabs[0]); const [form,setForm]=useState<Record<string,string>>({});
  const [message,setMessage]=useState(""); const [busy,setBusy]=useState(false);
  const role=String(userRole||"").toLowerCase();
@@ -29,7 +29,7 @@ export default function HrmsScreen({snapshot,onCommit,userRole,username}:{snapsh
  const allowedTabs=isEmployee?["لوحة HRMS","الحضور والانصراف","الإجازات","المرتبات","التقييمات"]:role==="المحاسبة"||role==="accounting"?["لوحة HRMS","المرتبات","السلف والقروض","التقارير"]:role==="المدير"||role==="manager"?["لوحة HRMS","التقييمات","التقارير"]:role==="مدير الموارد البشرية"||role==="hr"||role==="hr_manager"||role==="admin"||role==="مدير النظام"?tabs:[];
  const ownEmployee=hr.employees.find(e=>String(e.username||"").toLowerCase()===String(username||"").toLowerCase());
  const visibleRows=(kind:string)=>{const all=rows(kind);return isEmployee?all.filter(r=>r.employeeId===ownEmployee?.id||kind==="employees"&&r.id===ownEmployee?.id):all;};
- const rows=(kind:string)=>((hr as any)[kind]||[]) as Row[];
+ const rows=(kind:string)=>hr[kind]||[];
  const employeeName=(id:string)=>hr.employees.find(e=>e.id===id)?.name||"—";
  const set=(key:string,value:string)=>setForm(p=>({...p,[key]:value}));
  const commit=async(kind:string,record:Row)=>{setBusy(true);setMessage("");try{await onCommit("hrms.save",{kind,record});setForm({});setMessage("تم الحفظ محليًا وسيتم مزامنته تلقائيًا.");}catch(e){setMessage(e instanceof Error?e.message:"تعذر الحفظ.");}finally{setBusy(false);}};
@@ -37,7 +37,7 @@ export default function HrmsScreen({snapshot,onCommit,userRole,username}:{snapsh
  const submit=(fn:()=>void)=>(e:FormEvent)=>{e.preventDefault();fn();};
  const input=(key:string,label:string,type="text")=><label className="erp-field" key={key}><span>{label}</span><input type={type} value={form[key]||""} required onChange={e=>set(key,e.target.value)}/></label>;
  const selectEmployee=<label className="erp-field"><span>الموظف</span><select required value={form.employeeId||""} onChange={e=>set("employeeId",e.target.value)}><option value="">اختر الموظف</option>{(isEmployee?hr.employees.filter(e=>e.id===ownEmployee?.id):hr.employees).map(e=><option key={e.id} value={e.id}>{e.code} — {e.name}</option>)}</select></label>;
- const table=(columns:Array<[string,string]>,data:Row[],kind:string):ReactNode=><div className="erp-table-wrap"><table className="erp-table"><thead><tr>{columns.map(([,label])=><th key={label}>{label}</th>)}{configs[tab]?.status&&<th>الإجراء</th>}</tr></thead><tbody>{data.length?data.map(r=><tr key={r.id}>{columns.map(([key])=><td key={key}>{key==="employeeId"?employeeName(r[key]):key==="basic"||key==="allowances"||key==="deductions"||key==="net"||key==="amount"||key==="monthly"?money(r[key]):Array.isArray(r[key])?r[key].join("، "):String(r[key]??"—")}</td>)}{configs[tab]?.status&&!isEmployee&&<td>{r.status==="معتمد"&&(kind==="payroll"||kind==="loans")?<button type="button" className="erp-action primary" disabled={busy} onClick={()=>void changeStatus(kind,r.id,"تم الصرف")}>صرف من الخزينة</button>:configs[tab].status!.map(s=><button key={s} type="button" className="erp-action secondary" disabled={busy||r.status===s} onClick={()=>void changeStatus(kind,r.id,s)}>{s}</button>)}</td>}</tr>):<tr><td className="erp-empty" colSpan={columns.length+1}>لا توجد بيانات مسجلة.</td></tr>}</tbody></table></div>;
+ const table=(columns:Array<[string,string]>,data:Row[],kind:string):ReactNode=><div className="erp-table-wrap"><table className="erp-table"><thead><tr>{columns.map(([,label])=><th key={label}>{label}</th>)}{configs[tab]?.status&&<th>الإجراء</th>}</tr></thead><tbody>{data.length?data.map(r=><tr key={r.id}>{columns.map(([key])=><td key={key}>{key==="employeeId"?employeeName(String(r[key]||"")):key==="basic"||key==="allowances"||key==="deductions"||key==="net"||key==="amount"||key==="monthly"?money(r[key]):Array.isArray(r[key])?r[key].join("، "):String(r[key]??"—")}</td>)}{configs[tab]?.status&&!isEmployee&&<td>{r.status==="معتمد"&&(kind==="payroll"||kind==="loans")?<button type="button" className="erp-action primary" disabled={busy} onClick={()=>void changeStatus(kind,r.id,"تم الصرف")}>صرف من الخزينة</button>:configs[tab].status!.map(s=><button key={s} type="button" className="erp-action secondary" disabled={busy||r.status===s} onClick={()=>void changeStatus(kind,r.id,s)}>{s}</button>)}</td>}</tr>):<tr><td className="erp-empty" colSpan={columns.length+1}>لا توجد بيانات مسجلة.</td></tr>}</tbody></table></div>;
  const config=configs[tab];
  if(!allowedTabs.includes(tab)) return <div className="erp-workspace"><h1>ليس لديك صلاحية لعرض هذا القسم.</h1></div>;
  const saveForm=()=>{
