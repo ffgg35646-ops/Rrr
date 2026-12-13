@@ -126,11 +126,13 @@ test("personal notes are saved with bounded formatting and can be deleted by the
 
 test("payroll and employee advances post balanced journal entries", () => {
   const snapshot = createDefaultSnapshot();
+  const originalCashBalance = snapshot.balances[0];
   snapshot.hrms.payroll.push({ id: "payroll-1", employeeId: "emp-1", month: "2026-12", net: 125, status: "معتمد" });
   const payroll = applyShopOperation(snapshot, operation("hrms.status", {
     kind: "payroll", recordId: "payroll-1", status: "تم الصرف", account: 0
   }));
   assert.equal(payroll.balances[0], snapshot.balances[0] - 125);
+  assert.equal(snapshot.balances[0], originalCashBalance, "applying an operation must not mutate its source snapshot");
   assert.equal(payroll.exp, snapshot.exp + 125);
   assert.equal(payroll.journalEntries[0].total, 125);
   assert.equal(payroll.journalEntries[0].lines[0].account, "5102");
