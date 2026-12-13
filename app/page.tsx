@@ -184,12 +184,18 @@ export default function HomePage() {
         if (!storedLocal?.value) {
           const cloud = normaliseSnapshot(data.snapshot as Partial<ShopSnapshot>);
           cloud.version = Number(data.cursor ?? cloud.version);
+          const principal = data.principal as { username?: string; role?: string; branchId?: string } | undefined;
+          const nextSession = principal && (!session.localUser || session.remoteStaff)
+            ? { ...session, user: { ...session.user, username: String(principal.username || session.user.username), role: String(principal.role || session.user.role), branchId: String(principal.branchId || "") } }
+            : session;
           await db.transaction("rw", db.kv, async () => {
             await db.kv.put({ key: "snapshot", value: cloud });
             await db.kv.put({ key: "syncCursor", value: cloud.version });
+            if (nextSession !== session) await db.kv.put({ key: "auth", value: nextSession });
           });
+          if (nextSession !== session) setAuth(nextSession);
           setSnapshot(cloud);
-          setSyncMessage("تم ربط الجهاز الجديد بقاعدة البيانات المشتركة.");
+          setSyncMessage("تم ربط الجهاز الجديد بقاعدة البيانات المشتركة وتحديث صلاحيات المستخدم.");
           return watchedOperationError;
         }
 
@@ -211,6 +217,50 @@ export default function HomePage() {
       if (!response.ok) throw new Error(data.error || "تعذر تنزيل تحديثات الأجهزة الأخرى.");
       if (data.complete === false) {
         setSyncMessage("لم نغيّر بياناتك المحلية: سجل التغييرات السحابي لا يحتوي تاريخًا كاملًا لهذا الجهاز القديم. يلزم ترحيل آمن قبل متابعة المزامنة.");
+        return watchedOperationError;
+      }
+
+      // Role or branch changes alter which records this client is allowed to
+      // cache. Re-bootstrap the projected snapshot instead of advancing over
+      // events that were hidden under the previous permissions.
+      const currentStored = await db.kv.get("snapshot");
+      const currentLocal = normaliseSnapshot(currentStored?.value as Partial<ShopSnapshot> | undefined);
+      const roleDefinitions = Array.isArray(data.roleDefinitions) ? data.roleDefinitions : currentLocal.systemSettings.roles;
+      const roleDefinitionsChanged = JSON.stringify(currentLocal.systemSettings.roles) !== JSON.stringify(roleDefinitions);
+      const principal = data.principal as { username?: string; role?: string; branchId?: string } | undefined;
+      const shouldRefreshPrincipal = Boolean(principal && (!session.localUser || session.remoteStaff) && (
+        String(principal.username || "") !== session.user.username ||
+        String(principal.role || "") !== session.user.role ||
+        String(principal.branchId || "") !== String(session.user.branchId || "")
+      ));
+      if (roleDefinitionsChanged || shouldRefreshPrincipal) {
+        const bootstrap = await fetch("/api/sync?bootstrap=1", {
+          headers: { Authorization: "Bearer " + bearer }
+        });
+        const bootstrapData = await bootstrap.json();
+        if (!bootstrap.ok) throw new Error(bootstrapData.error || "تعذر تحديث بيانات الصلاحيات.");
+        const refreshed = normaliseSnapshot(bootstrapData.snapshot as Partial<ShopSnapshot>);
+        refreshed.version = Number(bootstrapData.cursor ?? refreshed.version);
+        const refreshedPrincipal = bootstrapData.principal as { username?: string; role?: string; branchId?: string } | undefined;
+        const nextSession = refreshedPrincipal && (!session.localUser || session.remoteStaff)
+          ? { ...session, user: { ...session.user, username: String(refreshedPrincipal.username || session.user.username), role: String(refreshedPrincipal.role || session.user.role), branchId: String(refreshedPrincipal.branchId || "") } }
+          : session;
+        const overlayErrors: string[] = [];
+        await db.transaction("rw", db.kv, db.pending, async () => {
+          const queued = await db.pending.orderBy("createdAt").toArray();
+          for (const operation of queued) {
+            try { Object.assign(refreshed, applyShopOperation(refreshed, operation)); }
+            catch (error) { overlayErrors.push(error instanceof Error ? error.message : "تعذر عرض عملية محلية بعد تحديث الصلاحيات."); }
+          }
+          refreshed.version = Number(bootstrapData.cursor ?? refreshed.version);
+          await db.kv.put({ key: "snapshot", value: refreshed });
+          await db.kv.put({ key: "syncCursor", value: refreshed.version });
+          if (nextSession !== session) await db.kv.put({ key: "auth", value: nextSession });
+        });
+        if (nextSession !== session) setAuth(nextSession);
+        setSnapshot(refreshed);
+        setPendingCount(await db.pending.count());
+        setSyncMessage("تم تحديث بياناتك حسب الصلاحيات والفرع الحاليين." + (overlayErrors.length ? " بعض العمليات المحلية تحتاج مراجعة." : ""));
         return watchedOperationError;
       }
 
