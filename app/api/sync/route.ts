@@ -20,16 +20,37 @@ type ShopEventRecord = Document & { _id: string; type?: string; baseVersion?: nu
 
 async function authorized(request: Request) {
   const session = verifySession(bearerToken(request));
+  const requestedDeviceId = String(request.headers.get("x-rrr-device-id") || "").trim().slice(0, 120);
   if (session?.storeId && session.accountId) {
     let userId: ObjectId;
     try { userId = new ObjectId(session.sub); } catch { return null; }
-    const user = await (await getDb()).collection("users").findOne({
+    const db = await getDb();
+    const user = await db.collection("users").findOne({
       _id: userId,
       accountId: session.accountId,
       storeId: session.storeId,
       active: { $ne: false }
     });
     if (!user) return null;
+
+    // A Windows staff session is valid only while this exact desktop remains
+    // paired to the same account. Unlinking the device therefore revokes both
+    // its owner token and any staff session cached inside that Windows profile.
+    if (requestedDeviceId) {
+      const link = await db.collection("device_links").findOne({
+        accountId: session.accountId,
+        storeId: session.storeId,
+        deviceId: requestedDeviceId,
+        status: "active",
+        revokedAt: { $exists: false }
+      });
+      if (!link) return null;
+      await db.collection("device_links").updateOne(
+        { _id: link._id, status: "active" },
+        { $set: { lastSeenAt: new Date() } }
+      );
+    }
+
     return {
       accountId: String(user.accountId),
       storeId: String(user.storeId),
@@ -37,10 +58,11 @@ async function authorized(request: Request) {
       role: String(user.role || "owner"),
       branchId: String(user.branchId || ""),
       legacyOwner: Boolean(user.legacyOwner),
-      deviceId: undefined
+      deviceId: requestedDeviceId || undefined
     };
   }
   const device = await getActiveDevice(request);
+  if (device && requestedDeviceId && device.deviceId !== requestedDeviceId) return null;
   return device ? {
     ...device,
     username: String(device.username || "owner"),
