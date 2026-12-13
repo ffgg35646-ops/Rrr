@@ -203,6 +203,24 @@ test("personal notes remain private even from privileged owner and admin session
   }), "owner", "owner"), true);
 });
 
+test("owner sync receives only notes belonging to the authenticated account owner", () => {
+  const snapshot = createDefaultSnapshot();
+  snapshot.notes = [
+    { id: "note-owner", ownerId: "owner@example.com", title: "Own", content: "", fontFamily: "Arial", fontSize: 16, color: "#000000", backgroundColor: "#ffffff", images: [], createdAt: "", updatedAt: "" },
+    { id: "note-staff", ownerId: "staff@example.com", title: "Private", content: "", fontFamily: "Arial", fontSize: 16, color: "#000000", backgroundColor: "#ffffff", images: [], createdAt: "", updatedAt: "" }
+  ];
+  const ownerNote = operation("note.save", { note: { id: "note-owner", ownerId: "owner@example.com" } });
+  const staffNote = operation("note.save", { note: { id: "note-staff", ownerId: "staff@example.com" } });
+  assert.equal(canViewSyncOperation(snapshot, "owner", ownerNote, "owner@example.com", "owner@example.com"), true);
+  assert.equal(canViewSyncOperation(snapshot, "owner", staffNote, "owner@example.com", "staff@example.com"), false);
+  assert.equal(canViewSyncOperation(snapshot, "admin", staffNote, "admin", "staff@example.com"), false);
+
+  const ownerDelete = operation("note.delete", { noteId: "note-owner", ownerId: "owner@example.com" });
+  const staffDelete = operation("note.delete", { noteId: "note-staff", ownerId: "staff@example.com" });
+  assert.equal(canViewSyncOperation(snapshot, "owner", ownerDelete, "owner@example.com", "owner@example.com"), true);
+  assert.equal(canViewSyncOperation(snapshot, "owner", staffDelete, "owner@example.com", "staff@example.com"), false);
+});
+
 test("configured custom roles receive HRMS tabs only when the HRMS page is granted", () => {
   const snapshot = createDefaultSnapshot();
   snapshot.systemSettings.roles.push({
