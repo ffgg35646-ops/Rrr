@@ -12,6 +12,7 @@ export async function getActiveDevice(request: Request) {
     tokenHash, status: "active", revokedAt: { $exists: false }
   });
   if (!link || !link.accountId || !link.storeId || !link.deviceId) return null;
+  await (await getDb()).collection("device_links").updateOne({ _id: link._id, status: "active" }, { $set: { lastSeenAt: new Date() } });
   return { accountId: String(link.accountId), storeId: String(link.storeId), deviceId: String(link.deviceId) };
 }
 
