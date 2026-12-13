@@ -9,10 +9,11 @@ import DevicePairingScreen from "@/components/device-pairing-screen";
 import NotesScreen from "@/components/notes-screen";
 import LocalBackupScreen from "@/components/local-backup-screen";
 import type { AuthSession } from "@/lib/local-db";
+import { canAccessPage, canPerformSyncOperation } from "@/lib/permissions";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type ButtonHTMLAttributes, Fragment } from "react";
 import {
   formatMoney, getAvailableReturnQuantity, getItemStock,
-  type ShopSnapshot, type ShopItem, type Branch, type InvoiceLine, type SalesQuote, type PurchaseOrder
+  type ShopSnapshot, type ShopItem, type Branch, type InvoiceLine, type SalesQuote, type PurchaseOrder, type ShopOperation
 } from "@/lib/shop-data";
 
 type Props = {
@@ -241,6 +242,19 @@ function BarcodePattern({ value }: { value: string }) {
 }
 
 export default function ErpWorkspace({ page, snapshot, onCommit, userRole, username, authSession, onAuthSessionUpdate, onNavigate }: Props) {
+  const commitWithPermissions = async (type: string, payload: Record<string, unknown>) => {
+    const operation: ShopOperation = {
+      id: "permission-check",
+      type,
+      payload,
+      createdAt: new Date().toISOString(),
+      baseVersion: snapshot.version
+    };
+    if (!canPerformSyncOperation(snapshot, userRole || "", operation, username || "")) {
+      throw new Error("ليس لديك صلاحية لتنفيذ هذه العملية. راجع مدير المؤسسة لتحديث دورك.");
+    }
+    return onCommit(type, payload);
+  };
   const activeBranches = snapshot.branches.filter((branch) => !branch.off);
   const activeItems = snapshot.items.filter((item) => !item.off);
   const activeParties = snapshot.parties.filter((party) => !party.off);
@@ -248,7 +262,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
   const run = async (type: string, payload: Record<string, unknown>): Promise<boolean> => {
     feedback("");
     try {
-      await onCommit(type, payload);
+      await commitWithPermissions(type, payload);
       feedback("تم حفظ العملية محليًا وإضافتها إلى قائمة المزامنة.");
       return true;
     } catch (error) {
@@ -3729,6 +3743,9 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
   const Stable = stableScreensRef.current!;
 
   function PageContent() {
+    if (!canAccessPage(snapshot, userRole || "", page, "view")) {
+      return <Panel title={page}><p>ليس لديك صلاحية لعرض هذه الصفحة.</p></Panel>;
+    }
     if (page === "نقاط البيع") return <Stable.PosScreen />;
     if (page === "المخزون") return <Stable.InventoryScreen />;
     if (page === "المالية والمحاسبة") return <Stable.FinanceAccountingScreen />;
@@ -3761,19 +3778,19 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     if (page === "التحويلات المالية") return <Stable.MoneyTransferScreen />;
     if (page === "مركز التقارير") return <Stable.ReportsScreen />;
     if (page === "تقارير المبيعات") return <Stable.SalesReportsScreen />;
-    if (page === "نظام إدارة الموارد البشرية (HRMS)") return <HrmsScreen snapshot={snapshot} onCommit={onCommit} userRole={userRole || ""} username={username || ""} />;
-    if (page === "دليل الأنظمة" || BUSINESS_SYSTEM_PAGES.includes(page)) return <BusinessSystemsScreen page={page} snapshot={snapshot} onCommit={onCommit} onNavigate={onNavigate || (() => undefined)} />;
+    if (page === "نظام إدارة الموارد البشرية (HRMS)") return <HrmsScreen snapshot={snapshot} onCommit={commitWithPermissions} userRole={userRole || ""} username={username || ""} />;
+    if (page === "دليل الأنظمة" || BUSINESS_SYSTEM_PAGES.includes(page)) return <BusinessSystemsScreen page={page} snapshot={snapshot} onCommit={commitWithPermissions} onNavigate={onNavigate || (() => undefined)} />;
     if (page === "التقارير المالية والموارد البشرية") return <Stable.ExtendedReportsScreen />;
     if (page === "مركز الاستعلامات") return <Stable.QueryScreen />;
     if (page === "تقارير المخزون") return <Stable.StockReports />;
     if (page === "الحسابات الختامية") return <Stable.FinalAccounts />;
     if (page === "الفروع") return <Stable.BranchesScreen />;
     if (page === "المستخدمين المحليين") return userRole === "admin" ? <LocalUsersScreen currentRole={userRole} roles={snapshot.systemSettings.roles.map(role => role.name)} /> : <Panel title="المستخدمون المحليون"><p>إدارة الحسابات المحلية متاحة لمدير برنامج Windows فقط.</p></Panel>;
-    if (page === "ملاحظاتي") return <NotesScreen snapshot={snapshot} ownerId={username || "owner"} onCommit={onCommit} />;
+    if (page === "ملاحظاتي") return <NotesScreen snapshot={snapshot} ownerId={username || "owner"} onCommit={commitWithPermissions} />;
     if (page === "النسخ الاحتياطي") return <LocalBackupScreen session={authSession} />;
     if (page === "ربط الجهاز والمزامنة" && authSession) return <DevicePairingScreen session={authSession} onSessionUpdate={onAuthSessionUpdate || (() => undefined)} />;
-    if (page === "المستخدمين") return <SystemAdminScreen snapshot={snapshot} onCommit={onCommit} />
-    if (page === "الإعدادات") return <SystemSettingsScreen snapshot={snapshot} onCommit={onCommit} authSession={authSession} onAuthSessionUpdate={onAuthSessionUpdate} />;
+    if (page === "المستخدمين") return <SystemAdminScreen snapshot={snapshot} onCommit={commitWithPermissions} />
+    if (page === "الإعدادات") return <SystemSettingsScreen snapshot={snapshot} onCommit={commitWithPermissions} authSession={authSession} onAuthSessionUpdate={onAuthSessionUpdate} />;
     if (page === "البائعين") return <Stable.CrudPeopleScreen mode="sellers" />;
     if (page === "العمولات") return <Stable.CommissionScreen />;
     if (page === "الورديات") return <Stable.ShiftScreen />;
