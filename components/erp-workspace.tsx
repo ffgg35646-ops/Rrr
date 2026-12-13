@@ -2488,6 +2488,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
   const Stable = stableScreensRef.current!;
 
   function PageContent() {
+    if (page === "إضافة فاتورة") return <Stable.InvoiceScreen name="المبيعات" />;
     if (page === "المبيعات" || page === "المشتريات" || page === "مرتجع مبيعات" || page === "مرتجع مشتريات") return <Stable.InvoiceScreen name={page} />;
     if (page === "السداد") return <Stable.VoucherScreen />;
     if (page === "الأصناف") return <Stable.ItemsScreen />;
