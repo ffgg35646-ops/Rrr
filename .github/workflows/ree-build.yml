@@ -45,7 +45,7 @@ jobs:
         run: npm install --prefix desktop --no-audit --no-fund
 
       - name: Build Windows 7 installers (x64 + ia32)
-        run: npm --prefix desktop run dist
+        run: npm --prefix desktop run dist -- --publish never
 
       - name: Upload Windows installers
         uses: actions/upload-artifact@v4
