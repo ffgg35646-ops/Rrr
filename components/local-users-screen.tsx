@@ -13,6 +13,7 @@ const makeSalt=()=>Array.from(crypto.getRandomValues(new Uint8Array(24))).map(v=
 export default function LocalUsersScreen({ currentRole, roles, branches }: { currentRole: string; roles: string[]; branches: Array<{id:string;n:string}> }) {
   const [users,setUsers]=useState<LocalUserRecord[]>([]);
   const [username,setUsername]=useState("");
+  const [remoteUsername,setRemoteUsername]=useState("");
   const [password,setPassword]=useState("");
   const [role,setRole]=useState<string>(roles.includes("موظف") ? "موظف" : (roles[0] || "موظف"));
   const [branchId,setBranchId]=useState<string>(branches[0]?.id || "*");
@@ -28,8 +29,8 @@ export default function LocalUsersScreen({ currentRole, roles, branches }: { cur
     try{
       if(await localDb().localUsers.where("username").equals(username.trim()).first())throw new Error("اسم المستخدم موجود بالفعل.");
       const salt=makeSalt(), now=new Date().toISOString();
-      await localDb().localUsers.add({id:makeId(),username:username.trim(),role,branchId,salt,passwordHash:await digest(password,salt),active:true,createdAt:now,updatedAt:now});
-      setUsername("");setPassword("");setRole(roles.includes("موظف") ? "موظف" : (roles[0] || "موظف"));setMessage("تم إنشاء المستخدم على هذا الجهاز فقط.");await load();
+      await localDb().localUsers.add({id:makeId(),username:username.trim(),remoteUsername:remoteUsername.trim(),role,branchId,salt,passwordHash:await digest(password,salt),active:true,createdAt:now,updatedAt:now});
+      setUsername("");setRemoteUsername("");setPassword("");setRole(roles.includes("موظف") ? "موظف" : (roles[0] || "موظف"));setMessage(remoteUsername.trim() ? "تم إنشاء المستخدم المحلي وربطه باسم دخول الموظف الأونلاين. يجب أن تكون كلمة المرور هي نفسها لحساب الموظف." : "تم إنشاء مستخدم محلي فقط. لن تُرفع عملياته إلى السحابة حتى تربطه بحساب موظف أونلاين.");await load();
     }catch(e){setMessage(e instanceof Error?e.message:"تعذر إنشاء المستخدم.");}finally{setBusy(false);}
   }
   async function reset(user:LocalUserRecord){
@@ -49,14 +50,15 @@ export default function LocalUsersScreen({ currentRole, roles, branches }: { cur
     <div><h2 style={{margin:"0 0 6px"}}>المستخدمون المحليون</h2><p style={{margin:0,color:"#667085"}}>حسابات هذا الكمبيوتر فقط. لا تُرفع أسماء المستخدمين أو كلمات مرورهم إلى الموقع أو MongoDB.</p></div>
     {currentRole==="admin"&&<form onSubmit={add} style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(160px,1fr))",gap:10}}>
       <label style={{display:"grid",gap:5}}>اسم المستخدم<input value={username} onChange={e=>setUsername(e.target.value)} required style={{padding:10,border:"1px solid #cbd5e1",borderRadius:8}}/></label>
-      <label style={{display:"grid",gap:5}}>كلمة المرور<input type="password" value={password} onChange={e=>setPassword(e.target.value)} required style={{padding:10,border:"1px solid #cbd5e1",borderRadius:8}}/></label>
+      <label style={{display:"grid",gap:5}}>اسم المستخدم الأونلاين المرتبط (اختياري)<input value={remoteUsername} onChange={e=>setRemoteUsername(e.target.value)} placeholder="اسم المستخدم أو البريد في حساب الموظف" style={{padding:10,border:"1px solid #cbd5e1",borderRadius:8}}/></label>
+      <label style={{display:"grid",gap:5}}>كلمة المرور المحلية / الأونلاين<input type="password" value={password} onChange={e=>setPassword(e.target.value)} required style={{padding:10,border:"1px solid #cbd5e1",borderRadius:8}}/></label>
       <label style={{display:"grid",gap:5}}>الدور الوظيفي<select value={role} onChange={e=>setRole(e.target.value)} style={{padding:10,border:"1px solid #cbd5e1",borderRadius:8}}>{roles.filter(item=>!["owner","admin"].includes(item.toLowerCase())).map(item=><option key={item} value={item}>{item}</option>)}</select></label>
       <label style={{display:"grid",gap:5}}>الفرع<select value={branchId} onChange={e=>setBranchId(e.target.value)} style={{padding:10,border:"1px solid #cbd5e1",borderRadius:8}}>{branches.map(branch=><option key={branch.id} value={branch.id}>{branch.n}</option>)}<option value="*">جميع الفروع</option></select></label>
       <button disabled={busy} style={{alignSelf:"end",padding:11,border:0,borderRadius:8,background:"#10213f",color:"#fff"}}>{busy?"جارٍ الحفظ...":"إنشاء المستخدم"}</button>
     </form>}
     {message&&<p role="status" style={{margin:0,color:"#175cd3"}}>{message}</p>}
     <div style={{display:"grid",gap:8}}>{users.map(user=><div key={user.id} style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,borderBottom:"1px solid #eef2f6",padding:"10px 0",flexWrap:"wrap"}}>
-      <div><b>{user.username}</b><small style={{display:"block",color:"#667085"}}>{user.username==="admin"?"المدير الافتراضي":user.role} · {branches.find(branch=>branch.id===user.branchId)?.n || (user.branchId==="*"?"جميع الفروع":"—")} · {user.active?"نشط":"موقوف"}</small></div>
+      <div><b>{user.username}</b><small style={{display:"block",color:"#667085"}}>{user.username==="admin"?"المدير الافتراضي":user.role} · {branches.find(branch=>branch.id===user.branchId)?.n || (user.branchId==="*"?"جميع الفروع":"—")} · {user.remoteUsername?"مرتبط بحساب أونلاين: "+user.remoteUsername:"محلي فقط"} · {user.active?"نشط":"موقوف"}</small></div>
       {currentRole==="admin"&&<div style={{display:"flex",gap:7}}><button onClick={()=>void reset(user)} style={{padding:"7px 10px",border:0,borderRadius:7,background:"#eaf0f8"}}>إعادة تعيين كلمة المرور</button>{user.username!=="admin"&&<button onClick={()=>void toggle(user)} style={{padding:"7px 10px",border:0,borderRadius:7,background:user.active?"#fff1f0":"#ecfdf3",color:user.active?"#b42318":"#027a48"}}>{user.active?"إيقاف":"تفعيل"}</button>}</div>}
     </div>)}</div>
   </section>;
