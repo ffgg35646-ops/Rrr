@@ -40,10 +40,6 @@ export async function POST(request: Request) {
       }
     }
 
-    if (user?.emailVerified === false) {
-      return NextResponse.json({ error: "يجب تأكيد بريدك الإلكتروني من الرسالة المرسلة قبل تسجيل الدخول." }, { status: 403 });
-    }
-
     if (!user || typeof user.salt !== "string" || typeof user.passwordHash !== "string") {
       return NextResponse.json({
         error: "الحساب غير موجود. راجع بيانات المدير الأول وإعداد قاعدة البيانات."
@@ -55,6 +51,10 @@ export async function POST(request: Request) {
       Buffer.from(candidate, "hex").equals(Buffer.from(user.passwordHash, "hex"));
     if (!valid) {
       return NextResponse.json({ error: "بيانات الدخول غير صحيحة." }, { status: 401 });
+    }
+
+    if (user.emailVerified === false) {
+      return NextResponse.json({ error: "يجب تأكيد بريدك الإلكتروني من الرسالة المرسلة قبل تسجيل الدخول." }, { status: 403 });
     }
 
     // Legacy accounts receive stable account/store identities exactly once.
