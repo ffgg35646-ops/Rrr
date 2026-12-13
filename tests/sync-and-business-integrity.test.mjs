@@ -127,6 +127,18 @@ name: "كاتب اختبار",
   assert.equal(canViewSyncOperation(snapshot, "كاتب اختبار", ownInvoice, "alice", "manager", "branch-a"), true);
 });
 
+test("configured custom roles receive HRMS tabs only when the HRMS page is granted", () => {
+  const snapshot = createDefaultSnapshot();
+  snapshot.systemSettings.roles.push({
+    id: "role-custom-hr",
+    name: "مسؤول شؤون الموظفين",
+    permissions: { "نظام إدارة الموارد البشرية (HRMS)": { view: true, add: true, edit: true, delete: false } }
+  });
+  const { getHrmsTabsForRole } = require("../lib/permissions.ts");
+  assert.ok(getHrmsTabsForRole(snapshot, "مسؤول شؤون الموظفين").includes("الموظفون"));
+  assert.equal(getHrmsTabsForRole(snapshot, "دور بلا صلاحية").length, 0);
+});
+
 test("server reducer rejects duplicate appointments across devices", () => {
   const snapshot = withBusinessRows("clinic", "module-04", [{
     id: "appointment-1", doctor: "Dr A", date: "2026-12-14", time: "10:00"
@@ -268,6 +280,45 @@ test("pharmacy sales consume earliest-expiring batches and returns restore the s
   const finalStock = afterDeleteReturn.systemSettings.preferences.businessSystems.pharmacy["module-04"];
   assert.equal(finalStock.find(row => row.id === "batch-early").quantity, 0);
   assert.equal(finalStock.find(row => row.id === "batch-late").quantity, 1);
+});
+
+test("pharmacy refunds reduce cash and post one expense journal", () => {
+  const snapshot = withBusinessRows("pharmacy", "module-04", [
+    { id: "batch-cash", code: "MED-CASH", batchNo: "CASH-1", expiry: "2027-03-01", quantity: 5 }
+  ]);
+  const sold = applyShopOperation(snapshot, operation("business.record.save", {
+    systemKey: "pharmacy", moduleKey: "module-03",
+    record: {
+      id: "sale-cash", invoiceNo: "PH-CASH", itemCode: "MED-CASH",
+      quantity: 2, unitPrice: 50, total: 100, paid: 80, paymentMethod: "نقدي"
+    }
+  }));
+  assert.equal(sold.balances[0], snapshot.balances[0] + 80);
+  assert.equal(sold.expenses.find(entry => entry.id === "business-finance:pharmacy:sale-cash")?.amount, 80);
+
+  const refunded = applyShopOperation(sold, operation("business.record.save", {
+    systemKey: "pharmacy", moduleKey: "module-07",
+    record: {
+      id: "return-cash", originalInvoice: "PH-CASH", itemCode: "MED-CASH",
+      quantity: 1, refundAmount: 30, paymentMethod: "نقدي"
+    }
+  }));
+  assert.equal(refunded.balances[0], sold.balances[0] - 30);
+  const refund = refunded.expenses.find(entry => entry.id === "business-finance:pharmacy:return-cash");
+  assert.equal(refund?.kind, "مصروف");
+  assert.equal(refund?.amount, 30);
+  assert.ok(refunded.journalEntries.some(entry => entry.id === "business-finance:pharmacy:return-cash" && entry.total === 30));
+
+  const edited = applyShopOperation(refunded, operation("business.record.save", {
+    systemKey: "pharmacy", moduleKey: "module-07",
+    record: {
+      id: "return-cash", originalInvoice: "PH-CASH", itemCode: "MED-CASH",
+      quantity: 1, refundAmount: 20, paymentMethod: "نقدي"
+    }
+  }));
+  assert.equal(edited.balances[0], sold.balances[0] - 20);
+  assert.equal(edited.expenses.filter(entry => entry.id === "business-finance:pharmacy:return-cash").length, 1);
+  assert.equal(edited.journalEntries.filter(entry => entry.id === "business-finance:pharmacy:return-cash").length, 1);
 });
 
 test("pharmacy return must refer to a real sale and cannot exceed the unsold return quantity", () => {
