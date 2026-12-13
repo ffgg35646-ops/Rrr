@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  AuthSession, EMPTY_SNAPSHOT, LocalOperation, ShopSnapshot, localDb
+  AuthSession, EMPTY_SNAPSHOT, LocalOperation, ShopSnapshot, localDb, type LocalUserRecord
 } from "@/lib/local-db";
 import { applyShopOperation, normaliseSnapshot } from "@/lib/shop-data";
 import ErpWorkspace from "@/components/erp-workspace";
@@ -54,6 +54,9 @@ export default function HomePage() {
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
+  const [loginMode, setLoginMode] = useState<"online" | "local">("online");
+  const [localUsers, setLocalUsers] = useState<LocalUserRecord[]>([]);
+  const [selectedLocalUser, setSelectedLocalUser] = useState("admin");
   const [loginError, setLoginError] = useState("");
   const [loginBusy, setLoginBusy] = useState(false);
   const [activePage, setActivePage] = useState("الرئيسية");
@@ -70,7 +73,8 @@ export default function HomePage() {
   }
 
   async function syncNow(session: AuthSession, watchedOperationId?: string): Promise<string | null> {
-    if (!navigator.onLine || !session.token || syncInProgressRef.current) return null;
+    const bearer = session.deviceToken || session.token;
+    if (!navigator.onLine || !bearer || syncInProgressRef.current) return null;
     syncInProgressRef.current = true;
     let watchedOperationError: string | null = null;
     try {
@@ -83,7 +87,7 @@ export default function HomePage() {
       if (pending.length) {
         const response = await fetch("/api/sync", {
           method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.token },
+          headers: { "Content-Type": "application/json", Authorization: "Bearer " + bearer },
           body: JSON.stringify({ ops: pending, deviceId })
         });
         const data = await response.json();
@@ -279,7 +283,7 @@ export default function HomePage() {
     const db = localDb();
     try {
       if (authMode === "register") {
-        const savedLocalAuth = (await db.kv.get("auth"))?.value as AuthSession | undefined;
+        if (!navigator.onLine) throw new Error("إنشاء حساب الموقع يتطلب اتصالًا بالإنترنت.");\n        const savedLocalAuth = (await db.kv.get("auth"))?.value as AuthSession | undefined;
         const accountId = savedLocalAuth?.pendingRegistration ? (savedLocalAuth.user.accountId || makeId()) : makeId();
         const storeId = savedLocalAuth?.pendingRegistration ? (savedLocalAuth.user.storeId || makeId()) : makeId();
         const salt = makeId().replace(/-/g, "");
@@ -387,12 +391,12 @@ export default function HomePage() {
             <div className="login-mark">R</div>
             <div><strong>REE</strong><small>نظام إدارة المحل</small></div>
           </div>
-          <h1>{authMode === "register" ? "إنشاء حساب جديد" : "تسجيل الدخول"}</h1>
-          <p className="login-help">{authMode === "register" ? "يمكنك إنشاء الحساب حتى بدون إنترنت، وسيتم ربطه بالسحابة عند الاتصال." : "سجّل الدخول بحسابك. بعد تسجيله على هذا الجهاز يمكنك استخدامه دون إنترنت."}</p>
+          <h1>{loginMode === "local" ? "دخول البرنامج المحلي" : authMode === "register" ? "إنشاء حساب جديد" : "تسجيل الدخول"}</h1>
+          <p className="login-help">{loginMode === "local" ? "اختر المستخدم المحلي. الحسابات وكلمات المرور محفوظة على هذا الكمبيوتر فقط." : authMode === "register" ? "أنشئ حساب الموقع بالبريد الإلكتروني، ثم أكد بريدك لتفعيله." : "سجّل الدخول بحساب الموقع. بعد ذلك يمكنك استخدامه دون اتصال على هذا الجهاز."}</p>\n          {Boolean((typeof window !== "undefined") && (window as Window & { rrrDesktop?: unknown }).rrrDesktop) && <button type="button" className="login-submit" onClick={() => { setLoginMode(loginMode === "local" ? "online" : "local"); setAuthMode("login"); setLoginError(""); }}>{loginMode === "local" ? "تسجيل الدخول بحساب الموقع" : "تسجيل الدخول المحلي للبرنامج"}</button>}
           <label className="field">اسم المستخدم
             <input className="login-input" value={loginUsername} onChange={(e) => setLoginUsername(e.target.value)} autoComplete="username" required />
           </label>
-          {authMode === "register" && <label className="field">البريد الإلكتروني
+          {loginMode === "online" && authMode === "register" && <label className="field">البريد الإلكتروني
             <input className="login-input" type="email" value={loginEmail} onChange={(e) => setLoginEmail(e.target.value)} autoComplete="email" required />
           </label>}
           <label className="field">كلمة المرور
@@ -400,8 +404,8 @@ export default function HomePage() {
           </label>
           {loginError && <div className="login-error" role="alert">{loginError}</div>}
           <button className="primary login-submit" disabled={loginBusy}>{loginBusy ? "جارٍ المعالجة..." : authMode === "register" ? "إنشاء الحساب" : "دخول"}</button>
-          <button type="button" className="login-submit" onClick={() => { setAuthMode(authMode === "login" ? "register" : "login"); setLoginError(""); }}>{authMode === "login" ? "إنشاء حساب جديد" : "لدي حساب بالفعل"}</button>
-          <div className="login-foot">{isOnline ? "متصل بالإنترنت" : "غير متصل — يمكن إنشاء حساب محلي أو الدخول بحساب محفوظ"}</div>
+          {loginMode === "online" && <button type="button" className="login-submit" onClick={() => { setAuthMode(authMode === "login" ? "register" : "login"); setLoginError(""); }}>{authMode === "login" ? "إنشاء حساب جديد" : "لدي حساب بالفعل"}</button>}
+          <div className="login-foot">{isOnline ? "متصل بالإنترنت" : "غير متصل — الدخول المحلي متاح على هذا الجهاز فقط"}</div>
         </form>
       </div>
     );
@@ -682,7 +686,7 @@ export default function HomePage() {
                 </section>
               </div>
             ) : (
-              <ErpWorkspace page={activePage} snapshot={snapshot} onCommit={commitOperation} userRole={auth.user.role} username={auth.user.username} />
+              <ErpWorkspace page={activePage} snapshot={snapshot} onCommit={commitOperation} userRole={auth.user.role} username={auth.user.username} authSession={auth} onAuthSessionUpdate={(next) => { setAuth(next); void syncNow(next); }} />
             )}
           </main>
         </div>
