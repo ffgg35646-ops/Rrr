@@ -346,7 +346,7 @@ export default function HomePage() {
         const digest = await passwordDigest(loginPassword, selected.salt);
         if (digest !== selected.passwordHash) throw new Error("كلمة المرور غير صحيحة.");
         const saved = (await db.kv.get("auth"))?.value as AuthSession | undefined;
-        const session: AuthSession = { token: "", deviceToken: saved?.deviceToken || ((await db.kv.get("deviceToken"))?.value as string | undefined), user: { id: selected.id, username: selected.username, role: selected.role === "user" ? "موظف" : selected.role }, offlineCredential: { salt: selected.salt, hash: selected.passwordHash }, localUser: true, offline: !navigator.onLine };
+        const session: AuthSession = { token: "", deviceToken: saved?.deviceToken || ((await db.kv.get("deviceToken"))?.value as string | undefined), user: { id: selected.id, username: selected.username, role: selected.role === "user" ? "موظف" : selected.role, branchId: selected.branchId }, offlineCredential: { salt: selected.salt, hash: selected.passwordHash }, localUser: true, offline: !navigator.onLine };
         await db.kv.put({ key: "auth", value: session });
         setAuth(session); setLoginPassword("");
         setSyncMessage(session.deviceToken ? "تم الدخول محليًا والجهاز مرتبط بالمزامنة." : "تم الدخول محليًا. اربط الجهاز بحساب الموقع لتفعيل المزامنة.");
@@ -475,7 +475,7 @@ export default function HomePage() {
       baseVersion: snapshot.version,
       createdAt: new Date().toISOString()
     };
-    if (auth && !canPerformSyncOperation(snapshot, auth.user.role, operation, auth.user.username)) {
+    if (auth && !canPerformSyncOperation(snapshot, auth.user.role, operation, auth.user.username, auth.user.branchId || "")) {
       throw new Error("ليس لديك صلاحية لتنفيذ هذه العملية. راجع مدير المؤسسة لتحديث دورك.");
     }
     const next = applyShopOperation(snapshot, operation);
