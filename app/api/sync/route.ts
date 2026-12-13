@@ -257,7 +257,7 @@ export async function POST(request: Request) {
           const stampedPayload = stampedOperation.payload!;
           if (stampedOperation.type === "note.save") {
             const note = stampedPayload.note as Record<string, unknown> | undefined;
-            if (note) stampedPayload.note = { ...note, ...(identity.deviceId ? {} : { ownerId: actor }) };
+            if (note) stampedPayload.note = { ...note, ownerId: actor };
           } else if (stampedOperation.type === "business.record.save" || stampedOperation.type === "hrms.save") {
             const key = stampedOperation.type === "business.record.save" ? "record" : "record";
             const record = stampedPayload[key] as Record<string, unknown> | undefined;
