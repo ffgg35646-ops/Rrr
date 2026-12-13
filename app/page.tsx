@@ -192,10 +192,15 @@ export default function HomePage() {
           const cloud = normaliseSnapshot(data.snapshot as Partial<ShopSnapshot>);
           cloud.version = Number(data.cursor ?? cloud.version);
           const principal = data.principal as { username?: string; role?: string; branchId?: string } | undefined;
-          const nextSession = principal && (!session.localUser || session.remoteStaff)
+          const nextSession = principal && (!session.localUser || session.remoteStaff || session.user.id === "local-admin")
             ? {
                 ...session,
-                user: { ...session.user, username: String(principal.username || session.user.username), role: String(principal.role || session.user.role), branchId: String(principal.branchId || "") },
+                user: {
+                  ...session.user,
+                  username: String(principal.username || session.user.username),
+                  role: session.user.id === "local-admin" ? session.user.role : String(principal.role || session.user.role),
+                  branchId: session.user.id === "local-admin" ? session.user.branchId : String(principal.branchId || "")
+                },
                 ...(session.remoteStaff ? { remoteUsername: String(principal.username || session.user.username) } : {})
               }
             : session;
@@ -250,10 +255,13 @@ export default function HomePage() {
       const roleDefinitions = Array.isArray(data.roleDefinitions) ? data.roleDefinitions : currentLocal.systemSettings.roles;
       const roleDefinitionsChanged = JSON.stringify(currentLocal.systemSettings.roles) !== JSON.stringify(roleDefinitions);
       const principal = data.principal as { username?: string; role?: string; branchId?: string } | undefined;
-      const shouldRefreshPrincipal = Boolean(principal && (!session.localUser || session.remoteStaff) && (
+      const mayRefreshPrincipal = !session.localUser || session.remoteStaff || session.user.id === "local-admin";
+      const shouldRefreshPrincipal = Boolean(principal && mayRefreshPrincipal && (
         String(principal.username || "") !== session.user.username ||
-        String(principal.role || "") !== session.user.role ||
-        String(principal.branchId || "") !== String(session.user.branchId || "")
+        (session.user.id !== "local-admin" && (
+          String(principal.role || "") !== session.user.role ||
+          String(principal.branchId || "") !== String(session.user.branchId || "")
+        ))
       ));
       if (roleDefinitionsChanged || shouldRefreshPrincipal) {
         const bootstrap = await fetch("/api/sync?bootstrap=1", {
@@ -264,10 +272,15 @@ export default function HomePage() {
         const refreshed = normaliseSnapshot(bootstrapData.snapshot as Partial<ShopSnapshot>);
         refreshed.version = Number(bootstrapData.cursor ?? refreshed.version);
         const refreshedPrincipal = bootstrapData.principal as { username?: string; role?: string; branchId?: string } | undefined;
-        const nextSession = refreshedPrincipal && (!session.localUser || session.remoteStaff)
+        const nextSession = refreshedPrincipal && (!session.localUser || session.remoteStaff || session.user.id === "local-admin")
           ? {
               ...session,
-              user: { ...session.user, username: String(refreshedPrincipal.username || session.user.username), role: String(refreshedPrincipal.role || session.user.role), branchId: String(refreshedPrincipal.branchId || "") },
+              user: {
+                ...session.user,
+                username: String(refreshedPrincipal.username || session.user.username),
+                role: session.user.id === "local-admin" ? session.user.role : String(refreshedPrincipal.role || session.user.role),
+                branchId: session.user.id === "local-admin" ? session.user.branchId : String(refreshedPrincipal.branchId || "")
+              },
               ...(session.remoteStaff ? { remoteUsername: String(refreshedPrincipal.username || session.user.username) } : {})
             }
           : session;
