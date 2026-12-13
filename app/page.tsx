@@ -6,7 +6,7 @@ import {
 } from "@/lib/local-db";
 import { applyShopOperation, normaliseSnapshot } from "@/lib/shop-data";
 import { canAccessPage, canPerformSyncOperation, isPrivilegedRole, projectSnapshotForRole } from "@/lib/permissions";
-import { syncBearerForSession } from "@/lib/sync-policy";
+import { chunkSyncOperations, syncBearerForSession } from "@/lib/sync-policy";
 import ErpWorkspace from "@/components/erp-workspace";
 
 const ACCOUNT_NAMES = ["الخزينة", "البنك", "المحفظة"];
@@ -100,30 +100,9 @@ export default function HomePage() {
 
       const pending = await db.pending.orderBy("createdAt").toArray();
       if (pending.length) {
-        // Keep every sync request below Vercel's default 4.5 MB request limit.
-        // Notes contain base64-encoded images, so count the serialized JSON bytes,
-        // not the original image sizes.
-        const maxSyncBodyBytes = 3.5 * 1024 * 1024;
-        const batches: LocalOperation[][] = [];
-        let currentBatch: LocalOperation[] = [];
-        const requestSize = (operations: LocalOperation[]) =>
-          new TextEncoder().encode(JSON.stringify({ ops: operations, deviceId })).byteLength;
-        for (const operation of pending) {
-          const candidate = [...currentBatch, operation];
-          if (requestSize(candidate) <= maxSyncBodyBytes) {
-            currentBatch = candidate;
-            continue;
-          }
-          if (currentBatch.length) {
-            batches.push(currentBatch);
-            currentBatch = [];
-          }
-          if (requestSize([operation]) > maxSyncBodyBytes) {
-            throw new Error("إحدى العمليات أكبر من حد المزامنة الآمن. قلّل حجم المرفقات أو الصور ثم أعد المحاولة.");
-          }
-          currentBatch = [operation];
-        }
-        if (currentBatch.length) batches.push(currentBatch);
+        // Keep each serialized JSON request below Vercel's default payload limit.
+        // The queue is preserved whenever one operation cannot fit safely.
+        const batches = chunkSyncOperations(pending, deviceId);
 
         const rejected: Array<{ id: string; reason: string; retryable?: boolean }> = [];
         let data: any = null;
