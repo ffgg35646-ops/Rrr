@@ -13,7 +13,7 @@ import {
 export const runtime = "nodejs";
 
 type ShopStateRecord = Document & { _id: string; version?: number; snapshot?: unknown };
-type ShopEventRecord = Document & { _id: string; type?: string; baseVersion?: number | null; createdAt?: Date };
+type ShopEventRecord = Document & { _id: string; type?: string; baseVersion?: number | null; createdAt?: Date; sequence?: number; deviceId?: string; operation?: ShopOperation };
 
 async function authorized(request: Request) {
   return verifySession(bearerToken(request));
@@ -68,7 +68,44 @@ export async function GET(request: Request) {
     if (!(await authorized(request))) {
       return NextResponse.json({ error: "انتهت جلسة الدخول. اتصل بالإنترنت وسجل الدخول مجددًا." }, { status: 401 });
     }
-    return NextResponse.json({ snapshot: await readSnapshot(), serverTime: new Date().toISOString() });
+
+    const states = await ensureState();
+    const state = await states.findOne({ _id: "main" });
+    const cursor = Number(state?.version || 1);
+    const url = new URL(request.url);
+
+    if (url.searchParams.get("bootstrap") === "1" || !url.searchParams.has("since")) {
+      return NextResponse.json({
+        snapshot: await readSnapshot(),
+        cursor,
+        serverTime: new Date().toISOString()
+      });
+    }
+
+    const since = Math.max(0, Number(url.searchParams.get("since")) || 0);
+    const events = await (await getDb()).collection<ShopEventRecord>("shop_events")
+      .find({ sequence: { $gt: since } })
+      .sort({ sequence: 1 })
+      .limit(500)
+      .toArray();
+
+    const lastSequence = events.length ? Number(events[events.length - 1].sequence || since) : since;
+    const expectedCount = Math.min(Math.max(cursor - since, 0), 500);
+    const complete = events.length === expectedCount &&
+      events.every((event, index) => Number(event.sequence) === since + index + 1);
+    const nextCursor = events.length === 500 ? lastSequence : cursor;
+
+    return NextResponse.json({
+      events: events.map((event) => ({
+        id: String(event._id),
+        sequence: Number(event.sequence || 0),
+        deviceId: String(event.deviceId || ""),
+        operation: event.operation || null
+      })),
+      cursor: nextCursor,
+      complete,
+      serverTime: new Date().toISOString()
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : "تعذر قراءة البيانات.";
     return NextResponse.json({ error: message }, { status: 503 });
@@ -81,13 +118,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "انتهت جلسة الدخول." }, { status: 401 });
     }
 
-    const body = await request.json() as { ops?: ShopOperation[] };
+    const body = await request.json() as { ops?: ShopOperation[]; deviceId?: string };
     const ops = Array.isArray(body.ops) ? body.ops.slice(0, 100) : [];
+    const deviceId = String(body.deviceId || "unknown-device").slice(0, 120);
     const db = await getDb();
     const states = await ensureState();
     const appliedIds: string[] = [];
     const rejected: Array<{ id: string; reason: string; retryable?: boolean }> = [];
-    let acceptedInBatch = 0;
+    const appendOnlyTypes = new Set(["sale", "purchase", "expense", "invoice.create", "voucher.create", "stock.adjust", "transfer.create", "expense.create", "account.adjust", "money.transfer", "check.create", "bank.match"]);
 
     for (const operation of ops) {
       const id = String(operation?.id || "");
@@ -98,7 +136,7 @@ export async function POST(request: Request) {
 
       let rejection = "";
       let duplicate = false;
-      let duplicateBaseVersion: number | null = null;
+
       const client = await getMongoClient();
       const session = client.startSession();
 
@@ -108,7 +146,6 @@ export async function POST(request: Request) {
           const existing = await events.findOne({ _id: id }, { session });
           if (existing) {
             duplicate = true;
-            duplicateBaseVersion = Number.isFinite(Number(existing.baseVersion)) ? Number(existing.baseVersion) : null;
             return;
           }
 
@@ -117,9 +154,21 @@ export async function POST(request: Request) {
           const currentSnapshot = normaliseSnapshot(current?.snapshot || current);
           currentSnapshot.version = currentVersion;
 
-          // Local-first conflict policy: the queued device operation is the
-          // user's committed change. Apply it to the latest cloud snapshot even
-          // when its baseVersion is older; never reject it in favor of cloud data.
+          // Append-only transactions can be safely replayed against the latest
+          // state. Absolute edits must be rejected when another device changed
+          // the shared state after this device's base revision.
+          const baseVersion = Number(operation.baseVersion || 0);
+          if (!appendOnlyTypes.has(operation.type) && baseVersion < currentVersion) {
+            const externalChanges = await events.countDocuments({
+              sequence: { $gt: baseVersion, $exists: true },
+              deviceId: { $ne: deviceId }
+            }, { session });
+            if (externalChanges > 0) {
+              rejection = "تعارض: تم تعديل بيانات مشتركة من جهاز آخر بعد آخر مزامنة. لم نطبق هذا التعديل ولم نحذف نسختك المحلية.";
+              return;
+            }
+          }
+
           const nextSnapshot = applyShopOperation(currentSnapshot, operation);
           const nextVersion = currentVersion + 1;
           nextSnapshot.version = nextVersion;
@@ -138,6 +187,9 @@ export async function POST(request: Request) {
             _id: id,
             type: operation.type,
             baseVersion: operation.baseVersion ?? null,
+            sequence: nextVersion,
+            deviceId,
+            operation,
             createdAt: operation.createdAt ? new Date(operation.createdAt) : new Date(),
             syncedAt: new Date()
           }, { session });
@@ -146,7 +198,6 @@ export async function POST(request: Request) {
         if (rejection) rejected.push({ id, reason: rejection });
         else {
           appliedIds.push(id);
-          if (!duplicate || duplicateBaseVersion === Number(operation.baseVersion)) acceptedInBatch += 1;
         }
       } catch (error) {
         const message = error instanceof Error ? error.message : "تعذر تطبيق العملية على قاعدة البيانات.";
