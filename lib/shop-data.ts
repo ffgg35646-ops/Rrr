@@ -45,6 +45,7 @@ export type ShopUser = {
 };
 export type Seller = { id: string; n: string; code: string; branchId: string; user: string; rate: number; off?: boolean };
 export type StockCount = { branchId: string; start: Record<string, number>; counted: Record<string, number>; openedAt: string };
+export type StockRequest = { id: string; branchId: string; type: "استلام" | "صرف"; source: string; note: string; date: string; lines: Array<{ itemId: string; quantity: number }>; status: "في انتظار الإذن" | "تمت" | "مرفوضة" };
 
 export type ShopSnapshot = {
   version: number;
@@ -54,6 +55,8 @@ export type ShopSnapshot = {
   buy: number;
   exp: number;
   branches: Branch[];
+  categories: string[];
+  stockRequests: StockRequest[];
   items: ShopItem[];
   parties: Party[];
   docs: InvoiceDoc[];
@@ -112,6 +115,8 @@ export function createDefaultSnapshot(): ShopSnapshot {
       { id: "branch-main", key: "main", n: "الفرع الرئيسي", primary: true },
       { id: "branch-2", key: "branch2", n: "الفرع الثاني" }
     ],
+    categories: ["قرطاسية", "أدوات مكتبية"],
+    stockRequests: [],
     items: [
       { id: "item-1", code: "1001", n: "كشكول 100 ورقة", bar: "6220001001", cat: "قرطاسية", unit: "قطعة", cost: 18, price: 25, min: 10, stock: { "branch-main": 40, "branch-2": 0 } },
       { id: "item-2", code: "1002", n: "قلم جاف أزرق", bar: "6220001002", cat: "أدوات مكتبية", unit: "قطعة", cost: 3, price: 5, min: 30, stock: { "branch-main": 200, "branch-2": 0 } },
@@ -156,6 +161,8 @@ export function normaliseSnapshot(value: Partial<ShopSnapshot> | null | undefine
   merged.week = Array.isArray(value.week) ? value.week : base.week;
   merged.branches = Array.isArray(value.branches) ? value.branches : base.branches;
   merged.items = Array.isArray(value.items) ? value.items : base.items;
+  merged.categories = Array.isArray(value.categories) ? value.categories : Array.from(new Set(merged.items.map((item) => item.cat).filter(Boolean)));
+  merged.stockRequests = Array.isArray(value.stockRequests) ? value.stockRequests : [];
   merged.parties = Array.isArray(value.parties) ? value.parties.map((party) => ({ ...party, contacts: Array.isArray(party.contacts) ? party.contacts : [], attachments: Array.isArray(party.attachments) ? party.attachments : [] })) : base.parties;
   merged.docs = Array.isArray(value.docs) ? value.docs : [];
   merged.quotes = Array.isArray(value.quotes) ? value.quotes : [];
@@ -577,6 +584,71 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       state.vouchers.unshift({ ...voucher, id: String(voucher.id || operation.id), parts, date: voucher.date || today() });
       const usedAccounts = parts.map((part, index) => part > 0 ? index : -1).filter((index) => index >= 0);
       addTransaction(state, operation, voucher.type, party.n, usedAccounts.length === 1 ? usedAccounts[0] : -1, amount);
+      break;
+    }
+    case "category.save": {
+      const name = String(payload.name || "").trim();
+      const previous = String(payload.previous || "").trim();
+      if (!name) throw new Error("اسم التصنيف مطلوب.");
+      if (state.categories.some((entry) => entry.toLowerCase() === name.toLowerCase() && entry !== previous)) throw new Error("التصنيف موجود بالفعل.");
+      if (previous) {
+        if (!state.categories.includes(previous)) throw new Error("التصنيف المطلوب تعديله غير موجود.");
+        state.items.forEach((item) => { if (item.cat === previous) item.cat = name; });
+        state.categories = state.categories.map((entry) => entry === previous ? name : entry);
+      } else state.categories.push(name);
+      break;
+    }
+    case "category.delete": {
+      const name = String(payload.name || "");
+      if (!state.categories.includes(name)) throw new Error("التصنيف غير موجود.");
+      state.categories = state.categories.filter((entry) => entry !== name);
+      state.items.forEach((item) => { if (item.cat === name) item.cat = ""; });
+      break;
+    }
+    case "stock.request": {
+      const branchId = String(payload.branchId || "");
+      const type = payload.type === "استلام" ? "استلام" : "صرف";
+      const lines = payload.lines as Array<{ itemId: string; quantity: number }>;
+      if (!state.branches.some((branch) => branch.id === branchId && !branch.off)) throw new Error("المستودع أو الفرع غير موجود.");
+      if (!Array.isArray(lines) || !lines.length) throw new Error("أضف صنفًا واحدًا على الأقل.");
+      const clean = lines.map((line) => {
+        const item = findItem(state, String(line.itemId));
+        const quantity = Number(line.quantity);
+        requirePositive(quantity, "الكمية");
+        if (type === "صرف" && Number(item.stock[branchId] || 0) < quantity) throw new Error("الكمية المطلوبة أكبر من الرصيد المتاح للصنف: " + item.n);
+        return { itemId: item.id, quantity };
+      });
+      state.stockRequests.unshift({
+        id: String(payload.id || operation.id), branchId, type,
+        source: String(payload.source || "حركة مخزنية"), note: String(payload.note || ""),
+        date: String(payload.date || today()), lines: clean, status: "في انتظار الإذن"
+      });
+      break;
+    }
+    case "stock.request.approve": {
+      const request = state.stockRequests.find((entry) => entry.id === String(payload.requestId));
+      if (!request || request.status !== "في انتظار الإذن") throw new Error("الإذن غير موجود أو تمت معالجته.");
+      request.lines.forEach((line) => {
+        const item = findItem(state, line.itemId);
+        const current = Number(item.stock[request.branchId] || 0);
+        if (request.type === "صرف" && current < line.quantity) throw new Error("الرصيد الحالي لا يكفي للصنف: " + item.n);
+      });
+      request.lines.forEach((line) => {
+        const item = findItem(state, line.itemId);
+        const delta = request.type === "استلام" ? line.quantity : -line.quantity;
+        item.stock[request.branchId] = Number(item.stock[request.branchId] || 0) + delta;
+        addStockMovement(state, operation, item, request.branchId, delta, request.type, request.note || request.source);
+      });
+      request.status = "تمت";
+      const branch = state.branches.find((entry) => entry.id === request.branchId);
+      state.moves.unshift({ id: operation.id, name: request.type, text: request.source + " · " + (branch?.n || ""), date: request.date });
+      addTransaction(state, operation, request.type + " مخزني", request.source, 0, request.lines.reduce((n, line) => n + line.quantity, 0));
+      break;
+    }
+    case "stock.request.reject": {
+      const request = state.stockRequests.find((entry) => entry.id === String(payload.requestId));
+      if (!request || request.status !== "في انتظار الإذن") throw new Error("الإذن غير موجود أو تمت معالجته.");
+      request.status = "مرفوضة";
       break;
     }
     case "stock.adjust": {
