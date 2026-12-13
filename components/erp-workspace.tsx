@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type ButtonHTMLAttributes } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type ButtonHTMLAttributes, Fragment } from "react";
 import {
   formatMoney, getAvailableReturnQuantity, getItemStock,
   type ShopSnapshot, type ShopItem, type Branch, type InvoiceLine, type SalesQuote, type PurchaseOrder
@@ -3112,18 +3112,156 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     </Panel>;
   }
 
+  function FinanceAccountingScreen() {
+    const [tab, setTab] = useState("journal");
+    const [showEntry, setShowEntry] = useState(false);
+    const [approvalRequired, setApprovalRequired] = useState(false);
+    const [statementCode, setStatementCode] = useState("");
+    const [date, setDate] = useState(today());
+    const [description, setDescription] = useState("");
+    const [lines, setLines] = useState([{ account: "", note: "", debit: "", credit: "", costCenterId: "" }, { account: "", note: "", debit: "", credit: "", costCenterId: "" }]);
+    const [accountCode, setAccountCode] = useState("");
+    const [accountName, setAccountName] = useState("");
+    const [accountParent, setAccountParent] = useState("");
+    const [editingAccount, setEditingAccount] = useState("");
+    const [treasuryName, setTreasuryName] = useState("");
+    const [treasuryCode, setTreasuryCode] = useState("1101");
+    const [treasuryType, setTreasuryType] = useState<"cash" | "bank">("cash");
+    const [treasuryBranch, setTreasuryBranch] = useState(activeBranches[0]?.id || "");
+    const [treasuryReceive, setTreasuryReceive] = useState(true);
+    const [treasuryIssue, setTreasuryIssue] = useState(true);
+    const [centerCode, setCenterCode] = useState("");
+    const [centerName, setCenterName] = useState("");
+    const [periodName, setPeriodName] = useState("");
+    const [periodDate, setPeriodDate] = useState(today());
+    const [search, setSearch] = useState("");
+    const accounts = snapshot.financeAccounts || [];
+    const leafAccounts = accounts.filter((a) => a.active && !accounts.some((child) => child.parent === a.code && child.active));
+    const debitTotal = sum(lines.map((line) => Number(line.debit) || 0));
+    const creditTotal = sum(lines.map((line) => Number(line.credit) || 0));
+    const fmt = (value: number) => formatMoney(value);
+    const clearEntry = () => { setDescription(""); setDate(today()); setLines([{ account: "", note: "", debit: "", credit: "", costCenterId: "" }, { account: "", note: "", debit: "", credit: "", costCenterId: "" }]); setShowEntry(false); };
+    const saveEntry = async (event: FormEvent) => {
+      event.preventDefault();
+      const clean = lines.map((line) => ({ account: line.account, note: line.note, debit: Number(line.debit) || 0, credit: Number(line.credit) || 0, costCenterId: line.costCenterId }));
+      if (clean.some((line) => !line.account || ((line.debit > 0) === (line.credit > 0)))) return feedback("اختر حسابًا وأدخل مدينًا أو دائنًا واحدًا لكل سطر.", "error");
+      if (debitTotal <= 0 || Math.abs(debitTotal - creditTotal) > 0.001) return feedback("القيد غير متزن: المدين يجب أن يساوي الدائن.", "error");
+      if (!(await run("finance.entry.save", { entry: { id: makeId(), no: "", date, description, source: "يدوي", lines: clean, total: debitTotal, status: approvalRequired ? "معلق" : "تمت", createdAt: new Date().toISOString() } }))) return;
+      clearEntry(); setApprovalRequired(false);
+    };
+    const saveAccount = async (event: FormEvent) => {
+      event.preventDefault();
+      if (!(await run("finance.account.save", { originalCode: editingAccount, account: { code: accountCode, name: accountName, parent: accountParent, active: true } }))) return;
+      setAccountCode(""); setAccountName(""); setAccountParent(""); setEditingAccount("");
+    };
+    const saveTreasury = async (event: FormEvent) => {
+      event.preventDefault();
+      if (!(await run("finance.treasury.save", { treasury: { id: makeId(), name: treasuryName, code: treasuryCode, type: treasuryType, branchId: treasuryBranch, receive: treasuryReceive, issue: treasuryIssue, active: true } }))) return;
+      setTreasuryName("");
+    };
+    const saveCenter = async (event: FormEvent) => {
+      event.preventDefault();
+      if (!(await run("finance.center.save", { center: { id: makeId(), code: centerCode, name: centerName, active: true } }))) return;
+      setCenterCode(""); setCenterName("");
+    };
+    const savePeriod = async (event: FormEvent) => {
+      event.preventDefault();
+      if (!(await run("finance.period.close", { name: periodName, date: periodDate }))) return;
+      setPeriodName("");
+    };
+    const accountBalance = (code: string): number => {
+      const treasuryIndex: Record<string, number> = { "1101": 0, "1102": 1, "1103": 2 };
+      if (treasuryIndex[code] !== undefined) return Number(snapshot.balances[treasuryIndex[code]] || 0);
+      const own = sum((snapshot.journalEntries || []).filter((entry) => entry.status === "تمت").flatMap((entry) => entry.lines.filter((line) => line.account === code).map((line) => line.debit - line.credit)));
+      return own + sum(accounts.filter((a) => a.parent === code).map((a) => accountBalance(a.code)));
+    };
+    const treeRows = (parent: string, depth = 0): ReactNode[] => accounts.filter((a) => a.parent === parent).map((a) => <Fragment key={a.code}>
+      <tr><td><span style={{ paddingInlineStart: depth * 18 }}>{a.code} · {a.name}</span></td><td>{fmt(accountBalance(a.code))}</td><td>{a.active ? "نشط" : "موقوف"}</td><td><Action kind="secondary" onClick={() => setStatementCode(a.code)}>كشف</Action> <Action kind="secondary" onClick={() => { setEditingAccount(a.code); setAccountCode(a.code); setAccountName(a.name); setAccountParent(a.parent); setTab("accounts"); }}>تعديل</Action> <Action kind="danger" onClick={() => run("finance.account.delete", { code: a.code })}>حذف</Action></td></tr>
+      {treeRows(a.code, depth + 1)}
+    </Fragment>);
+    const nav = [["journal", "قيود اليومية"], ["accounts", "شجرة الحسابات"], ["treasuries", "الخزائن"], ["requisitions", "الأذونات"], ["centers", "مراكز التكلفة"], ["periods", "الفترات المغلقة"]];
+    const journals = (snapshot.journalEntries || []).filter((entry) => !search || (entry.no + entry.description + entry.source).toLowerCase().includes(search.toLowerCase()));
+    return <>
+      <SummaryCards items={[
+        ["عدد الحسابات", accounts.length],
+        ["القيود المرحلة", (snapshot.journalEntries || []).filter((x) => x.status === "تمت").length],
+        ["قيود معلقة", (snapshot.journalEntries || []).filter((x) => x.status === "معلق").length],
+        ["الفترات المغلقة", (snapshot.accountingPeriods || []).length]
+      ]} />
+      <Panel>
+        <div className="erp-finance-tabs">{nav.map(([key, label]) => <button type="button" key={key} className={tab === key ? "active" : ""} onClick={() => setTab(key)}>{label}</button>)}</div>
+        {tab === "journal" && <>
+          <div className="erp-finance-toolbar"><Field label="بحث في القيود"><TextInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="رقم القيد أو البيان" /></Field><Action onClick={() => setShowEntry((v) => !v)}>{showEntry ? "إغلاق نموذج القيد" : "+ إضافة قيد يومية"}</Action></div>
+          {showEntry && <form className="erp-finance-entry" onSubmit={saveEntry}>
+            <div className="erp-form-grid"><Field label="التاريخ"><TextInput type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></Field><Field label="البيان"><TextInput value={description} onChange={(e) => setDescription(e.target.value)} /></Field><label className="erp-finance-check"><input type="checkbox" checked={approvalRequired} onChange={(e) => setApprovalRequired(e.target.checked)} /> يتطلب اعتمادًا قبل الترحيل</label></div>
+            <DataTable headers={["الحساب", "مركز التكلفة", "البيان", "مدين", "دائن", ""]}>
+              {lines.map((line, index) => <tr key={index}>
+                <td><SelectInput value={line.account} onChange={(e) => setLines((old) => old.map((x, i) => i === index ? { ...x, account: e.target.value } : x))}><option value="">اختر حسابًا</option>{leafAccounts.map((a) => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</SelectInput></td>
+                <td><SelectInput value={line.costCenterId || ""} onChange={(e) => setLines((old) => old.map((x, i) => i === index ? { ...x, costCenterId: e.target.value } : x))}><option value="">بدون مركز</option>{(snapshot.costCenters || []).filter((center) => center.active).map((center) => <option key={center.id} value={center.id}>{center.code} · {center.name}</option>)}</SelectInput></td>
+                <td><TextInput value={line.note} onChange={(e) => setLines((old) => old.map((x, i) => i === index ? { ...x, note: e.target.value } : x))} /></td>
+                <td><TextInput type="number" min="0" step="0.01" value={line.debit} onChange={(e) => setLines((old) => old.map((x, i) => i === index ? { ...x, debit: e.target.value, credit: e.target.value ? "" : x.credit } : x))} /></td>
+                <td><TextInput type="number" min="0" step="0.01" value={line.credit} onChange={(e) => setLines((old) => old.map((x, i) => i === index ? { ...x, credit: e.target.value, debit: e.target.value ? "" : x.debit } : x))} /></td>
+                <td><Action type="button" kind="danger" onClick={() => setLines((old) => old.length > 2 ? old.filter((_, i) => i !== index) : old)}>×</Action></td>
+              </tr>)}
+            </DataTable>
+            <div className="erp-finance-total"><span>المدين: {fmt(debitTotal)}</span><span>الدائن: {fmt(creditTotal)}</span><b>{Math.abs(debitTotal-creditTotal)<0.001 && debitTotal>0 ? "القيد متزن" : "القيد غير متزن"}</b></div>
+            <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => setLines((old) => [...old, { account: "", note: "", debit: "", credit: "", costCenterId: "" }])}>+ إضافة سطر</Action><Action type="submit">حفظ وترحيل القيد</Action></div>
+          </form>}
+          <DataTable headers={["رقم القيد", "البيان / المصدر", "المبلغ", "التاريخ", "الحالة"]}>
+            {journals.slice().reverse().map((entry) => <tr key={entry.id}><td>{entry.no}</td><td>{entry.description || entry.source}</td><td>{fmt(entry.total)}</td><td>{dateText(entry.date)}</td><td>{entry.status}</td></tr>)}
+            {!journals.length && <Empty>لا توجد قيود يومية مسجلة.</Empty>}
+          </DataTable>
+        </>}
+        {tab === "accounts" && <>
+          <form className="erp-form-grid" onSubmit={saveAccount}>
+            <Field label="كود الحساب"><TextInput value={accountCode} onChange={(e) => setAccountCode(e.target.value)} required disabled={!!editingAccount} /></Field>
+            <Field label="اسم الحساب"><TextInput value={accountName} onChange={(e) => setAccountName(e.target.value)} required /></Field>
+            <Field label="الحساب الرئيسي"><SelectInput value={accountParent} onChange={(e) => setAccountParent(e.target.value)}><option value="">حساب رئيسي</option>{accounts.filter((a) => a.active && a.code !== editingAccount).map((a) => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</SelectInput></Field>
+            <div className="erp-form-actions"><Action type="submit">{editingAccount ? "حفظ التعديل" : "إضافة حساب"}</Action>{editingAccount && <Action type="button" kind="secondary" onClick={() => { setEditingAccount(""); setAccountCode(""); setAccountName(""); setAccountParent(""); }}>إلغاء التعديل</Action>}</div>
+          </form>
+          <DataTable headers={["الحساب", "الرصيد", "الحالة", "الإجراءات"]}>{treeRows("")}{!accounts.length && <Empty />}</DataTable>
+          {statementCode && <Panel title={"كشف حساب · " + (accounts.find((a) => a.code === statementCode)?.name || statementCode)}><Action kind="secondary" onClick={() => setStatementCode("")}>إغلاق الكشف</Action><DataTable headers={["القيد", "التاريخ", "البيان", "مدين", "دائن"]}>{(snapshot.journalEntries || []).filter((entry) => entry.status === "تمت").flatMap((entry) => entry.lines.filter((line) => line.account === statementCode).map((line) => <tr key={entry.id + statementCode}><td>{entry.no}</td><td>{dateText(entry.date)}</td><td>{line.note || entry.description}</td><td>{fmt(line.debit)}</td><td>{fmt(line.credit)}</td></tr>))}</DataTable></Panel>}
+        </>}
+        {tab === "treasuries" && <>
+          <form className="erp-form-grid" onSubmit={saveTreasury}>
+            <Field label="اسم الخزنة / البنك"><TextInput value={treasuryName} onChange={(e) => setTreasuryName(e.target.value)} required /></Field>
+            <Field label="نوع الحساب"><SelectInput value={treasuryType} onChange={(e) => setTreasuryType(e.target.value as "cash" | "bank")}><option value="cash">خزنة نقدية</option><option value="bank">حساب بنكي</option></SelectInput></Field>
+            <Field label="الحساب المحاسبي"><SelectInput value={treasuryCode} onChange={(e) => setTreasuryCode(e.target.value)}>{leafAccounts.map((a) => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</SelectInput></Field>
+            <Field label="الفرع"><SelectInput value={treasuryBranch} onChange={(e) => setTreasuryBranch(e.target.value)}>{activeBranches.map((b) => <option key={b.id} value={b.id}>{b.n}</option>)}</SelectInput></Field><label className="erp-finance-check"><input type="checkbox" checked={treasuryReceive} onChange={(e) => setTreasuryReceive(e.target.checked)} /> أذونات الاستلام</label><label className="erp-finance-check"><input type="checkbox" checked={treasuryIssue} onChange={(e) => setTreasuryIssue(e.target.checked)} /> أذونات الصرف</label>
+            <div className="erp-form-actions"><Action type="submit">إضافة خزنة / بنك</Action></div>
+          </form>
+          <DataTable headers={["الاسم", "النوع", "الحساب", "الفرع", "الرصيد", "الصلاحيات"]}>{(snapshot.treasuries || []).map((t) => <tr key={t.id}><td>{t.name}</td><td>{t.type === "cash" ? "نقدية" : "بنك"}</td><td>{t.code}</td><td>{snapshot.branches.find((b) => b.id === t.branchId)?.n || "—"}</td><td>{fmt(accountBalance(t.code))}</td><td>{t.receive ? "استلام" : ""} {t.issue ? "صرف" : ""}</td></tr>)}{!(snapshot.treasuries || []).length && <Empty />}</DataTable>
+        </>}
+        {tab === "requisitions" && <DataTable headers={["رقم القيد", "البيان", "المبلغ", "التاريخ", "الإجراء"]}>
+          {(snapshot.journalEntries || []).filter((entry) => entry.status === "معلق").map((entry) => <tr key={entry.id}><td>{entry.no}</td><td>{entry.description}</td><td>{fmt(entry.total)}</td><td>{dateText(entry.date)}</td><td><Action onClick={() => run("finance.entry.status", { entryId: entry.id, status: "تمت" })}>اعتماد</Action> <Action kind="danger" onClick={() => run("finance.entry.status", { entryId: entry.id, status: "مرفوض" })}>رفض</Action></td></tr>)}
+          {!(snapshot.journalEntries || []).some((entry) => entry.status === "معلق") && <Empty>لا توجد أذونات مالية معلقة.</Empty>}
+        </DataTable>}
+        {tab === "centers" && <>
+          <form className="erp-form-grid" onSubmit={saveCenter}><Field label="كود المركز"><TextInput value={centerCode} onChange={(e) => setCenterCode(e.target.value)} required /></Field><Field label="اسم مركز التكلفة"><TextInput value={centerName} onChange={(e) => setCenterName(e.target.value)} required /></Field><div className="erp-form-actions"><Action type="submit">إضافة مركز تكلفة</Action></div></form>
+          <DataTable headers={["الكود", "مركز التكلفة", "الحالة"]}>{(snapshot.costCenters || []).map((c) => <tr key={c.id}><td>{c.code}</td><td>{c.name}</td><td>{c.active ? "نشط" : "موقوف"}</td></tr>)}{!(snapshot.costCenters || []).length && <Empty>لا توجد مراكز تكلفة.</Empty>}</DataTable>
+        </>}
+        {tab === "periods" && <>
+          <form className="erp-form-grid" onSubmit={savePeriod}><Field label="اسم الفترة"><TextInput value={periodName} onChange={(e) => setPeriodName(e.target.value)} required /></Field><Field label="إقفال حتى تاريخ"><TextInput type="date" value={periodDate} onChange={(e) => setPeriodDate(e.target.value)} required /></Field><div className="erp-form-actions"><Action type="submit" kind="danger">إقفال الفترة</Action></div></form>
+          <p className="erp-muted">الإقفال يمنع تسجيل أو اعتماد أي قيد بتاريخ يساوي أو يسبق تاريخ الإقفال. لا يتم إنشاء قيد إقفال للأرباح والخسائر تلقائيًا في هذه المرحلة.</p>
+          <DataTable headers={["اسم الفترة", "مغلقة حتى", "تاريخ التسجيل"]}>{(snapshot.accountingPeriods || []).map((p) => <tr key={p.id}><td>{p.name}</td><td>{dateText(p.date)}</td><td>{dateText(p.closedAt.slice(0,10))}</td></tr>)}{!(snapshot.accountingPeriods || []).length && <Empty>لا توجد فترات مغلقة.</Empty>}</DataTable>
+        </>}
+      </Panel>
+      {messageBox()}
+    </>;
+  }
+
   // Keep page component identities stable while the parent receives fresh
   // snapshots. The renderer refs point at the newest closures, while each
   // stable wrapper owns the screen's hooks and preserves its draft form state.
   const screenRenderersRef = useRef({
-    ItemsScreen, PartiesScreen, SupplierAddScreen, CustomerAddScreen, CustomerPaymentScreen, InvoiceScreen, PurchaseOrderScreen, QuotesScreen, VoucherScreen, InventoryScreen, StockScreen,
+    ItemsScreen, PartiesScreen, SupplierAddScreen, CustomerAddScreen, CustomerPaymentScreen, InvoiceScreen, PurchaseOrderScreen, QuotesScreen, VoucherScreen, InventoryScreen, FinanceAccountingScreen, StockScreen,
     TransferScreen, AccountScreen, ExpensesScreen, ChecksScreen, BankMatchScreen,
     MoneyTransferScreen, BranchesScreen, CrudPeopleScreen, ReportsScreen, PosScreen,
     QueryScreen, StockReports, AccountReports, FinalAccounts, BankReports,
     CommissionScreen, CashLedger, OpeningBalances, ShiftScreen, BarcodeScreen
   });
   screenRenderersRef.current = {
-    ItemsScreen, PartiesScreen, SupplierAddScreen, CustomerAddScreen, CustomerPaymentScreen, InvoiceScreen, PurchaseOrderScreen, QuotesScreen, VoucherScreen, InventoryScreen, StockScreen,
+    ItemsScreen, PartiesScreen, SupplierAddScreen, CustomerAddScreen, CustomerPaymentScreen, InvoiceScreen, PurchaseOrderScreen, QuotesScreen, VoucherScreen, InventoryScreen, FinanceAccountingScreen, StockScreen,
     TransferScreen, AccountScreen, ExpensesScreen, ChecksScreen, BankMatchScreen,
     MoneyTransferScreen, BranchesScreen, CrudPeopleScreen, ReportsScreen, PosScreen,
     QueryScreen, StockReports, AccountReports, FinalAccounts, BankReports,
@@ -3161,6 +3299,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     BarcodeScreen: () => ReactNode;
     PosScreen: () => ReactNode;
     InventoryScreen: () => ReactNode;
+    FinanceAccountingScreen: () => ReactNode;
   } | null>(null);
   if (!stableScreensRef.current) {
     const renderers = screenRenderersRef;
@@ -3195,7 +3334,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
       ShiftScreen: () => renderers.current.ShiftScreen(),
       BarcodeScreen: () => renderers.current.BarcodeScreen(),
       PosScreen: () => renderers.current.PosScreen(),
-      InventoryScreen: () => renderers.current.InventoryScreen()
+      InventoryScreen: () => renderers.current.InventoryScreen(),
+      FinanceAccountingScreen: () => renderers.current.FinanceAccountingScreen()
     };
   }
   const Stable = stableScreensRef.current!;
@@ -3203,6 +3343,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
   function PageContent() {
     if (page === "نقاط البيع") return <Stable.PosScreen />;
     if (page === "المخزون") return <Stable.InventoryScreen />;
+    if (page === "المالية والمحاسبة") return <Stable.FinanceAccountingScreen />;
     if (page === "عروض الأسعار") return <Stable.QuotesScreen />;
     if (page === "إضافة طلب شراء") return <Stable.PurchaseOrderScreen />;
     if (page === "إضافة فاتورة") return <Stable.InvoiceScreen name="المبيعات" />;
