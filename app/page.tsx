@@ -293,7 +293,17 @@ export default function HomePage() {
     const username = loginUsername.trim();
     const db = localDb();
     try {
-      if (authMode === "register") {
+      if (loginMode === "local") {
+        const selected = await db.localUsers.get(selectedLocalUser);
+        if (!selected || !selected.active) throw new Error("اختر مستخدمًا محليًا نشطًا.");
+        const digest = await passwordDigest(loginPassword, selected.salt);
+        if (digest !== selected.passwordHash) throw new Error("كلمة المرور غير صحيحة.");
+        const saved = (await db.kv.get("auth"))?.value as AuthSession | undefined;
+        const session: AuthSession = { token: "", deviceToken: saved?.deviceToken, user: { id: selected.id, username: selected.username, role: selected.role }, offlineCredential: { salt: selected.salt, hash: selected.passwordHash }, localUser: true, offline: !navigator.onLine };
+        await db.kv.put({ key: "auth", value: session });
+        setAuth(session); setLoginPassword("");
+        setSyncMessage(session.deviceToken ? "تم الدخول محليًا والجهاز مرتبط بالمزامنة." : "تم الدخول محليًا. اربط الجهاز بحساب الموقع لتفعيل المزامنة.");
+      } else if (authMode === "register") {
         if (!navigator.onLine) throw new Error("إنشاء حساب الموقع يتطلب اتصالًا بالإنترنت.");
         const savedLocalAuth = (await db.kv.get("auth"))?.value as AuthSession | undefined;
         const accountId = savedLocalAuth?.pendingRegistration ? (savedLocalAuth.user.accountId || makeId()) : makeId();
