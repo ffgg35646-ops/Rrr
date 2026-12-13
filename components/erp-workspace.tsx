@@ -1757,6 +1757,194 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     </>;
   }
 
+
+  function SalesReportsScreen() {
+    const [view, setView] = useState("sales_invoices_summary");
+    const [from, setFrom] = useState("");
+    const [to, setTo] = useState("");
+    const [branch, setBranch] = useState("all");
+    const [customer, setCustomer] = useState("all");
+    const [payment, setPayment] = useState("all");
+    const [treasury, setTreasury] = useState("all");
+    const [showColumns, setShowColumns] = useState(false);
+    const [hidden, setHidden] = useState<Record<string, boolean>>({});
+    const [search, setSearch] = useState("");
+    const [applied, setApplied] = useState({ from: "", to: "", branch: "all", customer: "all", payment: "all", treasury: "all" });
+    const [purchaseMode, setPurchaseMode] = useState<"summary" | "detailed">("summary");
+    const fmt = (value: number) => formatMoney(Number(value) || 0);
+    const accountName = (index: number) => ACCOUNTS[index] || "غير محدد";
+    const inRange = (date: string) => (!applied.from || date >= applied.from) && (!applied.to || date <= applied.to);
+    const partyName = (id: string) => snapshot.parties.find((party) => party.id === id)?.n || "حساب محذوف";
+    const branchName = (id?: string) => snapshot.branches.find((entry) => entry.id === id)?.n || "الفرع الرئيسي";
+    const allSales = snapshot.docs.filter((doc) => doc.name === "المبيعات" && inRange(doc.date));
+    const allReturns = snapshot.docs.filter((doc) => doc.name === "مرتجع مبيعات" && inRange(doc.date));
+    const invoiceRows = [...allSales, ...allReturns].filter((doc) =>
+      (applied.branch === "all" || (doc.branchId || snapshot.branches.find((b) => b.primary)?.id) === applied.branch) &&
+      (applied.customer === "all" || doc.partyId === applied.customer) &&
+      (applied.payment === "all" || String(doc.pay) === applied.payment)
+    );
+    const sales = invoiceRows.filter((doc) => doc.name === "المبيعات");
+    const returns = invoiceRows.filter((doc) => doc.name === "مرتجع مبيعات");
+    const paymentRows = snapshot.vouchers.filter((voucher) =>
+      !voucher.off && (voucher.type === "قبض من عميل" || voucher.type === "رد لعميل") &&
+      inRange(voucher.date) && (applied.customer === "all" || voucher.partyId === applied.customer) &&
+      (applied.treasury === "all" || voucher.parts[Number(applied.treasury)] > 0)
+    );
+    const amount = (doc: typeof snapshot.docs[number]) => Number(doc.total) || 0;
+    const sumBy = (values: number[]) => values.reduce((total, value) => total + (Number(value) || 0), 0);
+    const grossSales = sumBy(sales.map((doc) => sumBy(doc.cart.map((line) => line.q * line.p))));
+    const discounts = sumBy(sales.map((doc) => doc.disc));
+    const salesTotal = sumBy(sales.map(amount));
+    const returnTotal = sumBy(returns.map(amount));
+    const netSales = salesTotal - returnTotal;
+    const salesCost = sumBy(sales.flatMap((doc) => doc.cart.map((line) => line.q * line.cost)));
+    const returnCost = sumBy(returns.flatMap((doc) => doc.cart.map((line) => line.q * line.cost)));
+    const netCost = salesCost - returnCost;
+    const profit = netSales - netCost;
+    const paymentAmount = (voucher: typeof snapshot.vouchers[number]) => sumBy(voucher.parts);
+    const paidTotal = sumBy(paymentRows.filter((voucher) => voucher.type === "قبض من عميل").map(paymentAmount));
+    const refundTotal = sumBy(paymentRows.filter((voucher) => voucher.type === "رد لعميل").map(paymentAmount));
+    const monthlyGroups = (rows: Array<{ date: string; total: number }>) => {
+      const map = new Map<string, { count: number; total: number }>();
+      rows.forEach((entry) => {
+        const month = entry.date.slice(0, 7);
+        const current = map.get(month) || { count: 0, total: 0 };
+        current.count += 1; current.total += entry.total; map.set(month, current);
+      });
+      return Array.from(map.entries()).sort((a,b) => a[0].localeCompare(b[0]));
+    };
+    const selectedMeta = [
+      { key: "sales_invoices_summary", label: "تقرير المبيعات الملخص" },
+      { key: "sales_invoices_detailed", label: "تقرير المبيعات التفصيلي" },
+      { key: "partner_payments_summary", label: "تقرير مدفوعات العملاء الملخص" },
+      { key: "partner_payments_detailed", label: "تقرير مدفوعات العملاء التفصيلي" },
+      { key: "gross_profit_summary", label: "تقرير ملخص لأرباح المبيعات" },
+      { key: "gross_profit_detailed", label: "تقرير تفصيلي لأرباح المبيعات" }
+    ].find((item) => item.key === view);
+    const isPayments = view.startsWith("partner_payments");
+    const isProfit = view.startsWith("gross_profit");
+    const isSummary = view.endsWith("_summary");
+    const filteredPayments = paymentRows.filter((voucher) => {
+      if (applied.payment === "all") return true;
+      const selected = Number(applied.payment);
+      return voucher.parts[selected] > 0;
+    });
+    const filteredInvoices = invoiceRows.filter((doc) => !search || [doc.code, doc.id, partyName(doc.partyId), branchName(doc.branchId)].join(" ").toLowerCase().includes(search.toLowerCase()));
+    const filteredPaymentRows = filteredPayments.filter((voucher) => !search || [voucher.id, voucher.type, partyName(voucher.partyId), voucher.note].join(" ").toLowerCase().includes(search.toLowerCase()));
+    const returnByInvoice = new Map<string, { amount: number; cost: number }>();
+    returns.forEach((doc) => {
+      if (!doc.refId) return;
+      const old = returnByInvoice.get(doc.refId) || { amount: 0, cost: 0 };
+      old.amount += doc.total;
+      old.cost += sumBy(doc.cart.map((line) => line.q * line.cost));
+      returnByInvoice.set(doc.refId, old);
+    });
+    const profitRows = sales.filter((doc) => !search || [doc.code, doc.id, partyName(doc.partyId)].join(" ").toLowerCase().includes(search.toLowerCase())).map((doc) => {
+      const cost = sumBy(doc.cart.map((line) => line.q * line.cost));
+      const returned = returnByInvoice.get(doc.id) || { amount: 0, cost: 0 };
+      const invoiceProfit = (doc.total - returned.amount) - (cost - returned.cost);
+      return { doc, cost, returned, invoiceProfit };
+    });
+    const exportRows = (() => {
+      if (isPayments) return filteredPaymentRows.map((voucher) => [
+        voucher.id, voucher.type, voucher.date, partyName(voucher.partyId),
+        voucher.parts.map((part, index) => part ? accountName(index) + ": " + fmt(part) : "").filter(Boolean).join(" | "),
+        fmt(paymentAmount(voucher)), voucher.note || ""
+      ]);
+      if (isProfit) return profitRows.map(({doc,cost,returned,invoiceProfit}) => [
+        doc.code || doc.id, doc.date, partyName(doc.partyId), branchName(doc.branchId),
+        fmt(doc.total), fmt(cost), fmt(returned.amount), fmt(invoiceProfit)
+      ]);
+      return filteredInvoices.map((doc) => [
+        doc.code || doc.id, doc.name, doc.date, partyName(doc.partyId), branchName(doc.branchId),
+        fmt(doc.disc), fmt(sumBy(doc.cart.map((line) => line.q * line.p))), fmt(doc.total)
+      ]);
+    })();
+    const exportHeaders = isPayments
+      ? ["رقم سند القبض/الصرف","النوع","التاريخ","العميل","تفصيل الحسابات","الإجمالي","البيان"]
+      : isProfit
+        ? ["رقم الفاتورة","التاريخ","العميل","الفرع","صافي الفاتورة","التكلفة","المرتجع المرتبط","الربح التقديري"]
+        : ["رقم الفاتورة","النوع","التاريخ","العميل","الفرع","الخصم","قبل الخصم","الإجمالي"];
+    const exportCSV = () => {
+      const quote = (value: unknown) => '"' + String(value ?? "").replace(/"/g, '""') + '"';
+      const content = "\uFEFF" + [exportHeaders.map(quote).join(","), ...exportRows.map((row) => row.map(quote).join(","))].join("\r\n");
+      const blob = new Blob([content], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a"); link.href = url; link.download = (selectedMeta?.label || "تقرير-المشتريات") + ".csv";
+      document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
+    };
+    const applyFilters = () => {
+      if (from && to && from > to) { feedback("تاريخ البداية يجب أن يكون قبل تاريخ النهاية.", "error"); return; }
+      setApplied({ from, to, branch, customer, payment, treasury });
+    };
+    const reportButtons = selectedMeta ? selectedMeta.label : "تقارير المشتريات";
+    const summaryCards: Array<[string, string | number]> = isPayments
+      ? [["عدد العمليات", filteredPayments.length], ["إجمالي المقبوضات", fmt(paidTotal)], ["إجمالي المردودات", fmt(refundTotal)], ["صافي التحصيل", fmt(paidTotal - refundTotal)]]
+      : isProfit
+        ? [["عدد فواتير البيع", sales.length], ["صافي المبيعات", fmt(netSales)], ["صافي تكلفة المبيعات", fmt(netCost)], ["الربح التقديري", fmt(profit)]]
+        : [["عدد الفواتير", sales.length], ["إجمالي المبيعات", fmt(salesTotal)], ["إجمالي المرتجعات", fmt(returnTotal)], ["صافي المبيعات", fmt(netSales)]];
+    return <>
+      {view === "purchases_hub" ? (
+        <Panel title="تقارير المشتريات" hint="تقارير فواتير المشتريات والمرتجعات ومدفوعات الموردين">
+          <div className="query-report-grid">
+            <button type="button" className="query-report-card" onClick={() => setPurchaseMode("summary")}><strong>تقرير المشتريات الملخص</strong><small>إجمالي المشتريات والمرتجعات وصافي الحركة</small></button>
+            <button type="button" className="query-report-card" onClick={() => setPurchaseMode("detailed")}><strong>تقرير المشتريات التفصيلي</strong><small>كل فاتورة شراء وتاريخها والمورد والإجمالي</small></button>
+          </div>
+          <SummaryCards items={[[ "عدد فواتير الشراء", snapshot.docs.filter((doc) => doc.name === "المشتريات").length ], ["إجمالي المشتريات", fmt(sumBy(snapshot.docs.filter((doc) => doc.name === "المشتريات").map(amount)))], ["مرتجعات الشراء", fmt(sumBy(snapshot.docs.filter((doc) => doc.name === "مرتجع مشتريات").map(amount)))]]} />
+          {purchaseMode === "detailed" && <DataTable headers={["رقم الفاتورة","التاريخ","المورد","الفرع","الإجمالي"]}>{snapshot.docs.filter((doc) => doc.name === "المشتريات").map((doc) => <tr key={doc.id}><td>{doc.code || doc.id}</td><td>{dateText(doc.date)}</td><td>{partyName(doc.partyId)}</td><td>{branchName(doc.branchId)}</td><td>{fmt(doc.total)}</td></tr>)}</DataTable>}
+        </Panel>
+      ) : <>
+        <Panel title="تقارير المبيعات" hint="تقارير المبيعات ومدفوعات العملاء وربحية الفواتير — بيانات فعلية من سجلات REE">
+          <div className="erp-form-grid">
+            <Field label="التقرير"><SelectInput value={view} onChange={(event) => setView(event.target.value)}><option value="sales_invoices_summary">المبيعات الملخص</option><option value="sales_invoices_detailed">المبيعات التفصيلي</option><option value="partner_payments_summary">مدفوعات العملاء الملخص</option><option value="partner_payments_detailed">مدفوعات العملاء التفصيلي</option><option value="gross_profit_summary">ملخص أرباح المبيعات</option><option value="gross_profit_detailed">تفصيلي أرباح المبيعات</option><option value="purchases_hub">تقارير المشتريات</option></SelectInput></Field>
+            <Field label="من تاريخ"><TextInput type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></Field>
+            <Field label="إلى تاريخ"><TextInput type="date" value={to} onChange={(event) => setTo(event.target.value)} /></Field>
+            {!isPayments && <Field label="الفرع"><SelectInput value={branch} onChange={(event) => setBranch(event.target.value)}><option value="all">كل الفروع</option>{activeBranches.map((entry) => <option key={entry.id} value={entry.id}>{entry.n}</option>)}</SelectInput></Field>}
+            <Field label="العميل"><SelectInput value={customer} onChange={(event) => setCustomer(event.target.value)}><option value="all">كل العملاء</option>{snapshot.parties.filter((party) => party.c === 1 && !party.off).map((party) => <option key={party.id} value={party.id}>{party.n}</option>)}</SelectInput></Field>
+            {isPayments && <Field label="الحساب"><SelectInput value={treasury} onChange={(event) => setTreasury(event.target.value)}><option value="all">كل الحسابات</option>{ACCOUNTS.map((name, index) => <option key={index} value={String(index)}>{name}</option>)}</SelectInput></Field>}
+            {!isPayments && <Field label="طريقة الدفع"><SelectInput value={payment} onChange={(event) => setPayment(event.target.value)}><option value="all">كل الطرق</option><option value="-1">آجل</option>{ACCOUNTS.map((name, index) => <option key={index} value={String(index)}>{name}</option>)}</SelectInput></Field>}
+            {isPayments && <Field label="طريقة الدفع"><SelectInput value={payment} onChange={(event) => setPayment(event.target.value)}><option value="all">كل الطرق</option>{ACCOUNTS.map((name, index) => <option key={index} value={String(index)}>{name}</option>)}</SelectInput></Field>}
+          </div>
+          <div className="erp-form-actions">
+            <Action type="button" onClick={applyFilters}>عرض التقرير</Action>
+            <Action type="button" kind="secondary" onClick={exportCSV}>Excel / CSV</Action>
+            <Action type="button" kind="secondary" onClick={() => window.print()}>PDF / طباعة</Action>
+            <Action type="button" kind="secondary" onClick={() => { setFrom(""); setTo(""); setBranch("all"); setCustomer("all"); setPayment("all"); setTreasury("all"); setSearch(""); setApplied({from:"",to:"",branch:"all",customer:"all",payment:"all",treasury:"all"}); }}>مسح الفلاتر</Action>
+          </div>
+        </Panel>
+        <div className="query-quick-reports no-print">
+          {selectedMeta && <b>{reportButtons}</b>}
+          {["sales_invoices_summary","sales_invoices_detailed","partner_payments_summary","partner_payments_detailed","gross_profit_summary","gross_profit_detailed"].map((key) => <button key={key} type="button" onClick={() => setView(key)}>{selectedMeta && key === view ? "● " : ""}{({sales_invoices_summary:"المبيعات ملخص",sales_invoices_detailed:"المبيعات تفصيلي",partner_payments_summary:"المدفوعات ملخص",partner_payments_detailed:"المدفوعات تفصيلي",gross_profit_summary:"الأرباح ملخص",gross_profit_detailed:"الأرباح تفصيلي"} as Record<string,string>)[key]}</button>)}
+        </div>
+        <SummaryCards items={summaryCards} />
+        <Panel title={selectedMeta?.label || "التقرير"} hint={"الفترة: " + (applied.from || "كل التواريخ") + " — " + (applied.to || "اليوم")}>
+          <div className="erp-toolbar no-print">
+            <Field label="بحث في النتائج"><TextInput value={search} onChange={(event) => setSearch(event.target.value)} placeholder="رقم الفاتورة أو اسم العميل..." /></Field>
+            <span className="erp-muted">{isPayments ? filteredPaymentRows.length : isProfit ? profitRows.length : filteredInvoices.length} سجل</span>
+            <Action type="button" kind="secondary" onClick={() => setShowColumns((old) => !old)}>إظهار / إخفاء أعمدة</Action>
+          </div>
+          {isPayments ? (
+            <DataTable headers={["رقم العملية","النوع","التاريخ","العميل","الحسابات","المبلغ","البيان"].filter((header) => !(hidden[header]))}>
+              {filteredPaymentRows.map((voucher) => <tr key={voucher.id}><td>{voucher.id}</td><td>{voucher.type === "قبض من عميل" ? "قبض" : "رد لعميل"}</td><td>{dateText(voucher.date)}</td><td>{partyName(voucher.partyId)}</td><td>{voucher.parts.map((part,index) => part > 0 ? accountName(index) + " " + fmt(part) : "").filter(Boolean).join(" · ") || "—"}</td><td>{fmt(paymentAmount(voucher))}</td><td>{voucher.note || "—"}</td></tr>)}
+              {!filteredPaymentRows.length && <Empty>لا توجد دفعات عملاء في الفترة المحددة.</Empty>}
+            </DataTable>
+          ) : isProfit ? (
+            <DataTable headers={["رقم الفاتورة","التاريخ","العميل","الفرع","صافي الفاتورة","التكلفة","المرتجع المرتبط","الربح التقديري"]}>
+              {profitRows.map(({doc,cost,returned,invoiceProfit}) => <tr key={doc.id}><td>{doc.code || doc.id}</td><td>{dateText(doc.date)}</td><td>{partyName(doc.partyId)}</td><td>{branchName(doc.branchId)}</td><td>{fmt(doc.total)}</td><td>{fmt(cost)}</td><td>{fmt(returned.amount)}</td><td>{fmt(invoiceProfit)}</td></tr>)}
+              {!profitRows.length && <Empty>لا توجد فواتير بيع في الفترة المحددة.</Empty>}
+            </DataTable>
+          ) : (
+            <DataTable headers={["رقم الفاتورة","النوع","التاريخ","العميل","الفرع","الخصم","قبل الخصم","الإجمالي"]}>
+              {filteredInvoices.map((doc) => <tr key={doc.id}><td>{doc.code || doc.id}</td><td>{doc.name === "المبيعات" ? "فاتورة" : "مرتجع"}</td><td>{dateText(doc.date)}</td><td>{partyName(doc.partyId)}</td><td>{branchName(doc.branchId)}</td><td>{fmt(doc.disc)}</td><td>{fmt(sumBy(doc.cart.map((line) => line.q * line.p)))}</td><td>{fmt(doc.total)}</td></tr>)}
+              {!filteredInvoices.length && <Empty>لا توجد فواتير في الفترة المحددة.</Empty>}
+            </DataTable>
+          )}
+        </Panel>
+      </>}
+    </>;
+  }
+
+
   function ReportsScreen() {
     const [kind, setKind] = useState("المبيعات");
     const [view, setView] = useState("التقرير الكامل");
@@ -3254,7 +3442,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
   // snapshots. The renderer refs point at the newest closures, while each
   // stable wrapper owns the screen's hooks and preserves its draft form state.
   const screenRenderersRef = useRef({
-    ItemsScreen, PartiesScreen, SupplierAddScreen, CustomerAddScreen, CustomerPaymentScreen, InvoiceScreen, PurchaseOrderScreen, QuotesScreen, VoucherScreen, InventoryScreen, FinanceAccountingScreen, StockScreen,
+    ItemsScreen, PartiesScreen, SupplierAddScreen, CustomerAddScreen, CustomerPaymentScreen, InvoiceScreen, PurchaseOrderScreen, QuotesScreen, VoucherScreen, InventoryScreen, FinanceAccountingScreen, StockScreen, SalesReportsScreen,
     TransferScreen, AccountScreen, ExpensesScreen, ChecksScreen, BankMatchScreen,
     MoneyTransferScreen, BranchesScreen, CrudPeopleScreen, ReportsScreen, PosScreen,
     QueryScreen, StockReports, AccountReports, FinalAccounts, BankReports,
@@ -3287,6 +3475,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     BranchesScreen: () => ReactNode;
     CrudPeopleScreen: (props: { mode: "users" | "sellers" }) => ReactNode;
     ReportsScreen: () => ReactNode;
+    SalesReportsScreen: () => ReactNode;
     QueryScreen: () => ReactNode;
     StockReports: () => ReactNode;
     AccountReports: () => ReactNode;
@@ -3323,6 +3512,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
       BranchesScreen: () => renderers.current.BranchesScreen(),
       CrudPeopleScreen: (props) => renderers.current.CrudPeopleScreen(props),
       ReportsScreen: () => renderers.current.ReportsScreen(),
+      SalesReportsScreen: () => renderers.current.SalesReportsScreen(),
       QueryScreen: () => renderers.current.QueryScreen(),
       StockReports: () => renderers.current.StockReports(),
       AccountReports: () => renderers.current.AccountReports(),
@@ -3372,6 +3562,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     if (page === "المطابقة البنكية") return <Stable.BankMatchScreen />;
     if (page === "التحويلات المالية") return <Stable.MoneyTransferScreen />;
     if (page === "مركز التقارير") return <Stable.ReportsScreen />;
+    if (page === "تقارير المبيعات") return <Stable.SalesReportsScreen />;
     if (page === "مركز الاستعلامات") return <Stable.QueryScreen />;
     if (page === "تقارير المخزون") return <Stable.StockReports />;
     if (page === "الحسابات الختامية") return <Stable.FinalAccounts />;
