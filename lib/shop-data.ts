@@ -250,48 +250,49 @@ export function createDefaultSnapshot(): ShopSnapshot {
 }
 
 export function normaliseSnapshot(value: Partial<ShopSnapshot> | null | undefined): ShopSnapshot {
+  const input = value ? JSON.parse(JSON.stringify(value)) as Partial<ShopSnapshot> : undefined;
   const base = createDefaultSnapshot();
-  if (!value) return base;
-  const merged = { ...base, ...value } as ShopSnapshot;
-  merged.balances = Array.isArray(value.balances) ? value.balances : base.balances;
-  merged.week = Array.isArray(value.week) ? value.week : base.week;
-  merged.branches = Array.isArray(value.branches) ? value.branches : base.branches;
-  merged.items = Array.isArray(value.items) ? value.items : base.items;
-  merged.categories = Array.isArray(value.categories) ? value.categories : Array.from(new Set(merged.items.map((item) => item.cat).filter(Boolean)));
-  merged.stockRequests = Array.isArray(value.stockRequests) ? value.stockRequests : [];
-  merged.parties = Array.isArray(value.parties) ? value.parties.map((party) => ({ ...party, contacts: Array.isArray(party.contacts) ? party.contacts : [], attachments: Array.isArray(party.attachments) ? party.attachments : [] })) : base.parties;
-  merged.docs = Array.isArray(value.docs) ? value.docs : [];
-  merged.quotes = Array.isArray(value.quotes) ? value.quotes : [];
-  merged.financeAccounts = Array.isArray(value.financeAccounts) ? value.financeAccounts : base.financeAccounts;
-  merged.journalEntries = Array.isArray(value.journalEntries) ? value.journalEntries : [];
-  merged.treasuries = Array.isArray(value.treasuries) ? value.treasuries : base.treasuries;
-  merged.costCenters = Array.isArray(value.costCenters) ? value.costCenters : [];
-  merged.accountingPeriods = Array.isArray(value.accountingPeriods) ? value.accountingPeriods : [];
-  merged.vouchers = Array.isArray(value.vouchers) ? value.vouchers : [];
-  merged.ledger = Array.isArray(value.ledger) ? value.ledger : base.ledger;
-  merged.checks = Array.isArray(value.checks) ? value.checks : [];
-  merged.matches = Array.isArray(value.matches) ? value.matches : [];
-  merged.stockLog = Array.isArray(value.stockLog) ? value.stockLog : [];
-  merged.partyLog = Array.isArray(value.partyLog) ? value.partyLog : [];
-  merged.expenses = Array.isArray(value.expenses) ? value.expenses : [];
-  merged.moves = Array.isArray(value.moves) ? value.moves : [];
-  merged.notes = Array.isArray(value.notes) ? value.notes : [];
-  merged.users = Array.isArray(value.users) ? value.users : [];
-  merged.sellers = Array.isArray(value.sellers) ? value.sellers : [];
+  if (!input) return base;
+  const merged = { ...base, ...input } as ShopSnapshot;
+  merged.balances = Array.isArray(input.balances) ? input.balances : base.balances;
+  merged.week = Array.isArray(input.week) ? input.week : base.week;
+  merged.branches = Array.isArray(input.branches) ? input.branches : base.branches;
+  merged.items = Array.isArray(input.items) ? input.items : base.items;
+  merged.categories = Array.isArray(input.categories) ? input.categories : Array.from(new Set(merged.items.map((item) => item.cat).filter(Boolean)));
+  merged.stockRequests = Array.isArray(input.stockRequests) ? input.stockRequests : [];
+  merged.parties = Array.isArray(input.parties) ? input.parties.map((party) => ({ ...party, contacts: Array.isArray(party.contacts) ? party.contacts : [], attachments: Array.isArray(party.attachments) ? party.attachments : [] })) : base.parties;
+  merged.docs = Array.isArray(input.docs) ? input.docs : [];
+  merged.quotes = Array.isArray(input.quotes) ? input.quotes : [];
+  merged.financeAccounts = Array.isArray(input.financeAccounts) ? input.financeAccounts : base.financeAccounts;
+  merged.journalEntries = Array.isArray(input.journalEntries) ? input.journalEntries : [];
+  merged.treasuries = Array.isArray(input.treasuries) ? input.treasuries : base.treasuries;
+  merged.costCenters = Array.isArray(input.costCenters) ? input.costCenters : [];
+  merged.accountingPeriods = Array.isArray(input.accountingPeriods) ? input.accountingPeriods : [];
+  merged.vouchers = Array.isArray(input.vouchers) ? input.vouchers : [];
+  merged.ledger = Array.isArray(input.ledger) ? input.ledger : base.ledger;
+  merged.checks = Array.isArray(input.checks) ? input.checks : [];
+  merged.matches = Array.isArray(input.matches) ? input.matches : [];
+  merged.stockLog = Array.isArray(input.stockLog) ? input.stockLog : [];
+  merged.partyLog = Array.isArray(input.partyLog) ? input.partyLog : [];
+  merged.expenses = Array.isArray(input.expenses) ? input.expenses : [];
+  merged.moves = Array.isArray(input.moves) ? input.moves : [];
+  merged.notes = Array.isArray(input.notes) ? input.notes : [];
+  merged.users = Array.isArray(input.users) ? input.users : [];
+  merged.sellers = Array.isArray(input.sellers) ? input.sellers : [];
   const emptyHrms = { employees: [], attendance: [], leaves: [], payroll: [], loans: [], shifts: [], rewards: [], applicants: [], evaluations: [] };
-  merged.hrms = value.hrms && typeof value.hrms === "object" ? { ...emptyHrms, ...value.hrms } : emptyHrms;
-  merged.systemSettings = value.systemSettings && typeof value.systemSettings === "object"
-    ? { ...base.systemSettings, ...value.systemSettings,
-        roles: Array.isArray(value.systemSettings.roles) ? [...value.systemSettings.roles, ...base.systemSettings.roles.filter((role) => !value.systemSettings!.roles!.some((existing) => existing.name === role.name))] : base.systemSettings.roles,
-        partnerLists: Array.isArray(value.systemSettings.partnerLists) ? value.systemSettings.partnerLists : base.systemSettings.partnerLists,
-        productLists: Array.isArray(value.systemSettings.productLists) ? value.systemSettings.productLists : base.systemSettings.productLists,
-        generalTemplates: Array.isArray(value.systemSettings.generalTemplates) ? value.systemSettings.generalTemplates : base.systemSettings.generalTemplates,
-        invoiceTemplates: Array.isArray(value.systemSettings.invoiceTemplates) ? value.systemSettings.invoiceTemplates : base.systemSettings.invoiceTemplates,
-        preferences: value.systemSettings.preferences && typeof value.systemSettings.preferences === "object" ? value.systemSettings.preferences : {} }
+  merged.hrms = input.hrms && typeof input.hrms === "object" ? { ...emptyHrms, ...input.hrms } : emptyHrms;
+  merged.systemSettings = input.systemSettings && typeof input.systemSettings === "object"
+    ? { ...base.systemSettings, ...input.systemSettings,
+        roles: Array.isArray(input.systemSettings.roles) ? [...input.systemSettings.roles, ...base.systemSettings.roles.filter((role) => !input.systemSettings!.roles!.some((existing) => existing.name === role.name))] : base.systemSettings.roles,
+        partnerLists: Array.isArray(input.systemSettings.partnerLists) ? input.systemSettings.partnerLists : base.systemSettings.partnerLists,
+        productLists: Array.isArray(input.systemSettings.productLists) ? input.systemSettings.productLists : base.systemSettings.productLists,
+        generalTemplates: Array.isArray(input.systemSettings.generalTemplates) ? input.systemSettings.generalTemplates : base.systemSettings.generalTemplates,
+        invoiceTemplates: Array.isArray(input.systemSettings.invoiceTemplates) ? input.systemSettings.invoiceTemplates : base.systemSettings.invoiceTemplates,
+        preferences: input.systemSettings.preferences && typeof input.systemSettings.preferences === "object" ? input.systemSettings.preferences : {} }
     : base.systemSettings;
-  merged.openedBranches = Array.isArray(value.openedBranches) ? value.openedBranches : [];
-  merged.counts = Array.isArray(value.counts) ? value.counts : [];
-  merged.transactions = Array.isArray(value.transactions) ? value.transactions : [];
+  merged.openedBranches = Array.isArray(input.openedBranches) ? input.openedBranches : [];
+  merged.counts = Array.isArray(input.counts) ? input.counts : [];
+  merged.transactions = Array.isArray(input.transactions) ? input.transactions : [];
   recalculate(merged);
   return merged;
 }
