@@ -34,15 +34,39 @@ export default function HrmsScreen({snapshot,onCommit,userRole,username}:{snapsh
  const set=(key:string,value:string)=>setForm(p=>({...p,[key]:value}));
  const commit=async(kind:string,record:Row)=>{setBusy(true);setMessage("");try{await onCommit("hrms.save",{kind,record});setForm({});setMessage("تم الحفظ محليًا وسيتم مزامنته تلقائيًا.");}catch(e){setMessage(e instanceof Error?e.message:"تعذر الحفظ.");}finally{setBusy(false);}};
  const changeStatus=async(kind:string,recordId:string,status:string)=>{setBusy(true);try{await onCommit("hrms.status",{kind,recordId,status,account:0});setMessage("تم تحديث الحالة.");}catch(e){setMessage(e instanceof Error?e.message:"تعذر تحديث الحالة.");}finally{setBusy(false);}};
+ const punchAttendance=async(action:"in"|"out")=>{
+  const employeeId=isEmployee?ownEmployee?.id:form.employeeId;
+  if(!employeeId){setMessage("اختر الموظف أولًا.");return;}
+  const date=today();
+  const now=new Date();
+  const time=String(now.getHours()).padStart(2,"0")+":"+String(now.getMinutes()).padStart(2,"0");
+  const existing=hr.attendance.find(a=>a.employeeId===employeeId&&a.date===date);
+  if(action==="in"&&existing?.checkIn){setMessage("تم تسجيل الحضور لهذا الموظف اليوم بالفعل.");return;}
+  if(action==="out"&&!existing?.checkIn){setMessage("يجب تسجيل الحضور أولًا قبل الانصراف.");return;}
+  if(action==="out"&&existing?.checkOut){setMessage("تم تسجيل الانصراف لهذا الموظف اليوم بالفعل.");return;}
+  let lateMinutes=Number(existing?.lateMinutes||0);
+  if(action==="in"){
+   const shift=hr.shifts[0];
+   if(shift?.start){
+    const [sh,sm]=String(shift.start).split(":").map(Number);
+    const [nh,nm]=time.split(":").map(Number);
+    const late=(nh*60+nm)-(sh*60+sm)-Number(shift.graceMinutes||0);
+    lateMinutes=Math.max(0,late);
+   }
+  }
+  const record:Row={...(existing||{}),id:existing?.id||makeId(),employeeId,date,checkIn:action==="in"?time:String(existing?.checkIn||""),checkOut:action==="out"?time:String(existing?.checkOut||""),lateMinutes,status:action==="in"?"حاضر":"انصرف"};
+  await commit("attendance",record);
+ };
  const submit=(fn:()=>void)=>(e:FormEvent)=>{e.preventDefault();fn();};
  const input=(key:string,label:string,type="text")=><label className="erp-field" key={key}><span>{label}</span><input type={type} value={form[key]||""} required onChange={e=>set(key,e.target.value)}/></label>;
- const selectEmployee=<label className="erp-field"><span>الموظف</span><select required value={form.employeeId||""} onChange={e=>set("employeeId",e.target.value)}><option value="">اختر الموظف</option>{(isEmployee?hr.employees.filter(e=>e.id===ownEmployee?.id):hr.employees).map(e=><option key={e.id} value={e.id}>{e.code} — {e.name}</option>)}</select></label>;
+ const selectEmployee=isEmployee?null:<label className="erp-field"><span>الموظف</span><select required value={form.employeeId||""} onChange={e=>set("employeeId",e.target.value)}><option value="">اختر الموظف</option>{hr.employees.map(e=><option key={e.id} value={e.id}>{e.code} — {e.name}</option>)}</select></label>;
  const table=(columns:Array<[string,string]>,data:Row[],kind:string):ReactNode=><div className="erp-table-wrap"><table className="erp-table"><thead><tr>{columns.map(([,label])=><th key={label}>{label}</th>)}{configs[tab]?.status&&<th>الإجراء</th>}</tr></thead><tbody>{data.length?data.map(r=><tr key={r.id}>{columns.map(([key])=><td key={key}>{key==="employeeId"?employeeName(String(r[key]||"")):key==="basic"||key==="allowances"||key==="deductions"||key==="net"||key==="amount"||key==="monthly"?money(Number(r[key]||0)):Array.isArray(r[key])?r[key].join("، "):String(r[key]??"—")}</td>)}{configs[tab]?.status&&!isEmployee&&<td>{r.status==="معتمد"&&(kind==="payroll"||kind==="loans")?<button type="button" className="erp-action primary" disabled={busy} onClick={()=>void changeStatus(kind,r.id,"تم الصرف")}>صرف من الخزينة</button>:configs[tab].status!.map(s=><button key={s} type="button" className="erp-action secondary" disabled={busy||r.status===s} onClick={()=>void changeStatus(kind,r.id,s)}>{s}</button>)}</td>}</tr>):<tr><td className="erp-empty" colSpan={columns.length+1}>لا توجد بيانات مسجلة.</td></tr>}</tbody></table></div>;
  const config=configs[tab];
  if(!allowedTabs.includes(tab)) return <div className="erp-workspace"><h1>ليس لديك صلاحية لعرض هذا القسم.</h1></div>;
  const saveForm=()=>{
   if(!config)return;
   const kind=config.kind;const record:Row={...form,id:makeId(),status:kind==="employees"?"نشط":kind==="leaves"||kind==="loans"?"معلق":kind==="payroll"?"مسودة":kind==="applicants"?"متقدم جديد":undefined};
+  if(isEmployee&&ownEmployee)record.employeeId=ownEmployee.id;
   if(kind==="employees"){record.code=record.code||"EMP-"+String(hr.employees.length+1).padStart(4,"0");record.branchId=snapshot.branches.find(b=>b.primary)?.id||snapshot.branches[0]?.id||"";record.basicSalary=Number(record.basicSalary||0);record.hireDate=record.hireDate||today();}
   if(["attendance","leaves","payroll","loans","rewards","evaluations"].includes(kind)&&!record.employeeId){setMessage("اختر الموظف أولًا.");return;}
   if(kind==="attendance"){record.date=record.date||today();record.lateMinutes=Number(record.lateMinutes||0);const old=hr.attendance.find(a=>a.employeeId===record.employeeId&&a.date===record.date);if(old)record.id=old.id;}
@@ -61,5 +85,5 @@ export default function HrmsScreen({snapshot,onCommit,userRole,username}:{snapsh
   return <div className="erp-workspace"><header className="erp-page-title"><div><span>RRR · HRMS</span><h1>نظام إدارة الموارد البشرية</h1></div><small>إدارة شؤون العاملين</small></header><nav className="erp-tabs">{allowedTabs.map(t=><button type="button" key={t} className={"erp-tab "+(tab===t?"active":"")} onClick={()=>setTab(t)}>{t}</button>)}</nav><div className="erp-summary-grid">{cards.map(([l,v])=><article className="erp-summary" key={String(l)}><small>{l}</small><b>{v}</b></article>)}</div>{tab==="التقارير"&&table([["name","الموظف"],["department","القسم"],["attendance","سجلات الحضور"],["late","التأخير بالدقائق"],["salary","الراتب الأساسي"]],visibleRows("employees").map(e=>({id:e.id,name:e.name,department:e.department,attendance:hr.attendance.filter(a=>a.employeeId===e.id).length,late:hr.attendance.filter(a=>a.employeeId===e.id).reduce((s,a)=>s+Number(a.lateMinutes||0),0),salary:money(Number(e.basicSalary||0))})),"")}{tab==="لوحة HRMS"&&table([["employeeId","الموظف"],["date","التاريخ"],["checkIn","الحضور"],["checkOut","الانصراف"],["lateMinutes","التأخير"]],visibleRows("attendance").slice(0,10),"")}</div>;
  }
  const readOnlyEmployee=isEmployee&&["payroll","evaluations"].includes(config.kind);
- return <div className="erp-workspace"><header className="erp-page-title"><div><span>RRR · HRMS</span><h1>نظام إدارة الموارد البشرية</h1></div><small>إدارة شؤون العاملين</small></header><nav className="erp-tabs">{allowedTabs.map(t=><button type="button" key={t} className={"erp-tab "+(tab===t?"active":"")} onClick={()=>{setTab(t);setForm({});}}>{t}</button>)}</nav>{message&&<div className="erp-message" role="status">{message}</div>}{!readOnlyEmployee&&<section className="erp-panel"><h2>{config.title}</h2><form className="erp-form-grid" onSubmit={submit(saveForm)}>{["attendance","leaves","payroll","loans","rewards","evaluations"].includes(config.kind)&&selectEmployee}{config.fields.map(([key,label,type])=>input(key,label,type||"text"))}<div className="erp-form-actions"><button className="erp-action primary" disabled={busy}>حفظ</button></div></form></section>}{table(config.columns,visibleRows(config.kind),config.kind)}</div>;
+ return <div className="erp-workspace"><header className="erp-page-title"><div><span>RRR · HRMS</span><h1>نظام إدارة الموارد البشرية</h1></div><small>إدارة شؤون العاملين</small></header><nav className="erp-tabs">{allowedTabs.map(t=><button type="button" key={t} className={"erp-tab "+(tab===t?"active":"")} onClick={()=>{setTab(t);setForm({});}}>{t}</button>)}</nav>{message&&<div className="erp-message" role="status">{message}</div>}{!readOnlyEmployee&&<section className="erp-panel"><h2>{config.title}</h2><form className="erp-form-grid" onSubmit={submit(saveForm)}>{["attendance","leaves","payroll","loans","rewards","evaluations"].includes(config.kind)&&selectEmployee}{config.kind==="attendance"&&<div className="erp-form-actions"><button type="button" className="erp-action primary" disabled={busy} onClick={()=>void punchAttendance("in")}>تسجيل حضور الآن</button><button type="button" className="erp-action secondary" disabled={busy} onClick={()=>void punchAttendance("out")}>تسجيل انصراف الآن</button></div>}{config.fields.map(([key,label,type])=>input(key,label,type||"text"))}<div className="erp-form-actions"><button className="erp-action primary" disabled={busy}>حفظ</button></div></form></section>}{table(config.columns,visibleRows(config.kind),config.kind)}</div>;
 }
