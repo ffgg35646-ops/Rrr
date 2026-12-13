@@ -205,7 +205,7 @@ export function createDefaultSnapshot(): ShopSnapshot {
     sellers: [],
     hrms: { employees: [], attendance: [], leaves: [], payroll: [], loans: [], shifts: [], rewards: [], applicants: [], evaluations: [] },
     systemSettings: {
-      roles: [{ id: "role-default", name: "الدور الوظيفي", permissions: {} }, { id: "role-manager", name: "المدير", permissions: {} }],
+      roles: [{ id: "role-default", name: "الدور الوظيفي", permissions: {} }, { id: "role-manager", name: "المدير", permissions: {} }, { id: "role-hr-manager", name: "مدير الموارد البشرية", permissions: {} }, { id: "role-accounting", name: "المحاسبة", permissions: {} }, { id: "role-employee", name: "موظف", permissions: {} }],
       partnerLists: ["قائمة العملاء والموردين", "قائمة العملاء والموردين الافتراضية"],
       productLists: ["قائمة المنتجات", "قائمة المنتجات الافتراضية"],
       generalTemplates: [{ id: "general-ar", name: "قالب عام عربي", base: "قالب عام عربي", language: "العربية" }],
@@ -255,7 +255,7 @@ export function normaliseSnapshot(value: Partial<ShopSnapshot> | null | undefine
   merged.hrms = value.hrms && typeof value.hrms === "object" ? { ...emptyHrms, ...value.hrms } : emptyHrms;
   merged.systemSettings = value.systemSettings && typeof value.systemSettings === "object"
     ? { ...base.systemSettings, ...value.systemSettings,
-        roles: Array.isArray(value.systemSettings.roles) ? value.systemSettings.roles : base.systemSettings.roles,
+        roles: Array.isArray(value.systemSettings.roles) ? [...value.systemSettings.roles, ...base.systemSettings.roles.filter((role) => !value.systemSettings!.roles!.some((existing) => existing.name === role.name))] : base.systemSettings.roles,
         partnerLists: Array.isArray(value.systemSettings.partnerLists) ? value.systemSettings.partnerLists : base.systemSettings.partnerLists,
         productLists: Array.isArray(value.systemSettings.productLists) ? value.systemSettings.productLists : base.systemSettings.productLists,
         generalTemplates: Array.isArray(value.systemSettings.generalTemplates) ? value.systemSettings.generalTemplates : base.systemSettings.generalTemplates,
