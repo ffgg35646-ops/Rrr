@@ -779,11 +779,44 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const rows = Array.isArray(system[moduleKey]) ? [...system[moduleKey]] : [];
       const index = rows.findIndex((row) => String(row.id) === String(record.id));
       const previousRecord = index >= 0 ? rows[index] : null;
+      const uniqueFields: Record<string, string[]> = {
+        "clinic:module-02": ["patientNo"],
+        "pharmacy:module-02": ["code", "barcode"],
+        "gym:module-02": ["memberNo"],
+        "real-estate:module-02": ["propertyCode"],
+        "real-estate:module-04": ["contractNo"],
+        "computer-shop:module-02": ["code", "serial"],
+        "computer-shop:module-06": ["invoiceNo"],
+        "law-office:module-02": ["clientNo"],
+        "law-office:module-03": ["caseNo"],
+        "spare-parts:module-02": ["code", "partNo"],
+        "spare-parts:module-07": ["invoiceNo"],
+        "salon:module-02": ["clientNo"],
+        "salon:module-03": ["bookingNo"],
+        "flight-booking:module-02": ["passengerNo"],
+        "flight-booking:module-04": ["bookingNo", "pnr"],
+        "flight-booking:module-05": ["ticketNo"],
+        "driving-school:module-02": ["traineeNo"],
+        "driving-school:module-04": ["plateNo"]
+      };
+      for (const field of uniqueFields[systemKey + ":" + moduleKey] || []) {
+        const value = String(record[field] || "").trim().toLowerCase();
+        if (!value) continue;
+        if (rows.some(row => String(row.id) !== String(record.id) && String(row[field] || "").trim().toLowerCase() === value)) {
+          throw new Error("القيمة " + field + " مسجلة بالفعل في هذا القسم.");
+        }
+      }
+
+      const timeMinutes = (value: unknown) => {
+        const match = String(value || "").match(/^(\\d{1,2}):(\\d{2})$/);
+        return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+      };
+      const overlaps = (startA: number | null, endA: number | null, startB: number | null, endB: number | null) =>
+        startA !== null && endA !== null && startB !== null && endB !== null && startA < endB && startB < endA;
+
       const bookingConflicts: Record<string, { fields: string[]; message: string }> = {
         "clinic:module-04": { fields: ["doctor", "date", "time"], message: "لدى الطبيب موعد آخر في نفس الوقت." },
         "gym:module-05": { fields: ["memberNo", "date"], message: "تم تسجيل حضور هذا العضو في هذا اليوم بالفعل." },
-        "salon:module-03": { fields: ["employee", "date", "time"], message: "هذا الموعد محجوز بالفعل للحلاق في نفس الوقت." },
-        "driving-school:module-05": { fields: ["instructor", "vehicle", "lessonDate", "startTime"], message: "يوجد درس آخر للمدرب أو المركبة في نفس الموعد." },
         "law-office:module-05": { fields: ["caseNo", "sessionDate", "sessionTime"], message: "تم تسجيل جلسة لهذه القضية في نفس الموعد." }
       };
       const bookingRule = bookingConflicts[systemKey + ":" + moduleKey];
@@ -791,6 +824,49 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const duplicate = rows.find((row) => String(row.id) !== String(record.id) &&
           bookingRule.fields.every((field) => String(row[field] ?? "").trim() === String(record[field] ?? "").trim()));
         if (duplicate) throw new Error(bookingRule.message);
+      }
+
+      if (systemKey === "driving-school" && moduleKey === "module-05") {
+        const date = String(record.lessonDate || "");
+        const start = timeMinutes(record.startTime);
+        const end = timeMinutes(record.endTime);
+        if (!date || start === null || end === null || end <= start) throw new Error("حدد تاريخ الدرس ووقت بداية ونهاية صحيحين.");
+        const duplicate = rows.find(row => {
+          if (String(row.id) === String(record.id) || String(row.lessonDate || "") !== date) return false;
+          const sameInstructor = String(record.instructor || "").trim() &&
+            String(row.instructor || "").trim() === String(record.instructor || "").trim();
+          const sameVehicle = String(record.vehicle || "").trim() &&
+            String(row.vehicle || "").trim() === String(record.vehicle || "").trim();
+          return Boolean(sameInstructor || sameVehicle) && overlaps(
+            start, end, timeMinutes(row.startTime), timeMinutes(row.endTime)
+          );
+        });
+        if (duplicate) throw new Error("موعد الدرس يتداخل مع حجز آخر للمدرب أو المركبة.");
+      }
+
+      if (systemKey === "salon" && moduleKey === "module-03") {
+        const date = String(record.date || "");
+        const start = timeMinutes(record.time);
+        const serviceName = String(record.service || "").trim();
+        const service = (Array.isArray(system["module-05"]) ? system["module-05"] : [])
+          .find(row => String(row.name || "").trim() === serviceName);
+        const duration = Number(service?.duration || 0);
+        if (!date || start === null || duration <= 0) throw new Error("اختر خدمة لها مدة محددة وأدخل تاريخًا ووقتًا صحيحين.");
+        const end = start + duration;
+        const cancelled = String(record.status || "") === "ملغي";
+        if (!cancelled) {
+          const duplicate = rows.find(row => {
+            if (String(row.id) === String(record.id) || String(row.date || "") !== date ||
+                String(row.status || "") === "ملغي" ||
+                String(row.employee || "").trim() !== String(record.employee || "").trim()) return false;
+            const rowStart = timeMinutes(row.time);
+            const rowService = (Array.isArray(system["module-05"]) ? system["module-05"] : [])
+              .find(item => String(item.name || "").trim() === String(row.service || "").trim());
+            const rowDuration = Number(rowService?.duration || 0);
+            return overlaps(start, end, rowStart, rowStart === null ? null : rowStart + rowDuration);
+          });
+          if (duplicate) throw new Error("مدة الحجز تتداخل مع موعد آخر للحلاق.");
+        }
       }
       const stockModuleKey = systemKey === "pharmacy" ? "module-04" : (systemKey === "computer-shop" || systemKey === "spare-parts") ? "module-05" : "";
       const saleModuleKey = systemKey === "pharmacy" ? "module-03" : systemKey === "computer-shop" ? "module-06" : systemKey === "spare-parts" ? "module-07" : "";
