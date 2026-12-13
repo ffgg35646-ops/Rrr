@@ -354,6 +354,27 @@ export default function HomePage() {
     } catch (error) { setLoginError(error instanceof Error ? error.message : "حدث خطأ أثناء تسجيل الدخول."); }
     finally { setLoginBusy(false); }
   }
+  async function manualSync() {
+    if (!auth) return;
+    if (!navigator.onLine) { setSyncMessage("لا يوجد اتصال بالإنترنت. لم يتم تنفيذ التحديث."); return; }
+    if (auth.localUser) {
+      if (!auth.deviceToken) { setSyncMessage("هذا البرنامج غير مرتبط بحساب أونلاين. أنشئ كود الربط أولًا."); return; }
+      await syncNow(auth);
+      return;
+    }
+    try {
+      const response = await fetch("/api/device/account-status", { headers: { Authorization: "Bearer " + auth.token } });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "تعذر التحقق من اتصال البرنامج.");
+      if (!data.linked) { setSyncMessage("لا يوجد برنامج Windows مرتبط بهذا الحساب."); return; }
+      if (!data.online) { setSyncMessage("البرنامج غير متصل بالإنترنت. لم يتم اعتبار التحديث ناجحًا."); return; }
+      setSyncMessage("البرنامج متصل — جارٍ تبادل التحديثات.");
+      await syncNow(auth);
+    } catch (error) {
+      setSyncMessage(error instanceof Error ? error.message : "تعذر تحديث البيانات من البرنامج.");
+    }
+  }
+
   async function logout() {
     if (!auth?.pendingRegistration) await localDb().kv.delete("auth");
     setAuth(null);
@@ -556,7 +577,7 @@ export default function HomePage() {
                 <i /> {isOnline ? "متصل" : "أوفلاين"}
               </span>
               {pendingCount > 0 && <span className="pending-chip">{pendingCount} معلقة</span>}
-              <button className="sync-button" onClick={() => auth && syncNow(auth)} disabled={!isOnline || Boolean(auth.localUser && !auth.deviceToken)}>↻ <span>{auth.localUser ? "تحديث البيانات من الموقع" : "تحديث البيانات من البرنامج"}</span></button>
+              <button className="sync-button" onClick={() => void manualSync()} disabled={!isOnline || Boolean(auth.localUser && !auth.deviceToken)}>↻ <span>{auth.localUser ? "تحديث البيانات من الموقع" : "تحديث البيانات من البرنامج"}</span></button>
             </div>
           </header>
 
