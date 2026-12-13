@@ -49,6 +49,7 @@ export function isAppendOnlyOperation(snapshot: ShopSnapshot, operation: ShopOpe
   }
 
   if (operation.type === "hrms.status") return false;
+  if (operation.type === "hrms.loan.repayment") return true;
 
   if (operation.type === "note.save") {
     const notes = rowsAt(snapshot.notes);
