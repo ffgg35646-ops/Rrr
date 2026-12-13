@@ -3170,6 +3170,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
       setPeriodName("");
     };
     const accountBalance = (code: string): number => {
+      const treasuryIndex: Record<string, number> = { "1101": 0, "1102": 1, "1103": 2 };
+      if (treasuryIndex[code] !== undefined) return Number(snapshot.balances[treasuryIndex[code]] || 0);
       const own = sum((snapshot.journalEntries || []).filter((entry) => entry.status === "تمت").flatMap((entry) => entry.lines.filter((line) => line.account === code).map((line) => line.debit - line.credit)));
       return own + sum(accounts.filter((a) => a.parent === code).map((a) => accountBalance(a.code)));
     };
