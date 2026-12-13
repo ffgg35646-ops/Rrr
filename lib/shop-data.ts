@@ -19,8 +19,13 @@ export type Party = {
 export type InvoiceLine = { itemId: string; q: number; p: number; cost: number };
 export type InvoiceDoc = {
   id: string; code?: string; name: string; partyId: string; branchId?: string; cart: InvoiceLine[]; disc: number; total: number;
-  refId: string | null; sellerId: string | null; pay: number | null; reason?: string;
+  refId: string | null; sellerId: string | null; pay: number | null; reason?: string; quoteId?: string;
   date: string; hour: number; createdAt: string;
+};
+export type SalesQuote = {
+  id: string; code: string; partyId: string; branchId: string; cart: InvoiceLine[]; disc: number; total: number;
+  date: string; validUntil?: string; notes?: string; status: "مفتوح" | "محول إلى فاتورة" | "ملغي"; invoiceRef?: string;
+  createdAt: string; updatedAt?: string;
 };
 export type Voucher = { id: string; type: string; partyId: string; parts: number[]; note: string; date: string; off?: boolean };
 export type LedgerEntry = { id: string; a: AccountIndex; amount: number; date: string; text: string };
@@ -51,6 +56,7 @@ export type ShopSnapshot = {
   items: ShopItem[];
   parties: Party[];
   docs: InvoiceDoc[];
+  quotes: SalesQuote[];
   vouchers: Voucher[];
   ledger: LedgerEntry[];
   checks: CheckRecord[];
@@ -117,6 +123,7 @@ export function createDefaultSnapshot(): ShopSnapshot {
       { id: "party-supplier-1", n: "مصنع الأمل", phone: "", c: 0, bal: 3100 }
     ],
     docs: [],
+    quotes: [],
     vouchers: [],
     ledger: [
       { id: "ledger-seed", a: 0, amount: 1250, date: today(), text: "فاتورة نقدية تجريبية" }
@@ -150,6 +157,7 @@ export function normaliseSnapshot(value: Partial<ShopSnapshot> | null | undefine
   merged.items = Array.isArray(value.items) ? value.items : base.items;
   merged.parties = Array.isArray(value.parties) ? value.parties.map((party) => ({ ...party, contacts: Array.isArray(party.contacts) ? party.contacts : [], attachments: Array.isArray(party.attachments) ? party.attachments : [] })) : base.parties;
   merged.docs = Array.isArray(value.docs) ? value.docs : [];
+  merged.quotes = Array.isArray(value.quotes) ? value.quotes : [];
   merged.vouchers = Array.isArray(value.vouchers) ? value.vouchers : [];
   merged.ledger = Array.isArray(value.ledger) ? value.ledger : base.ledger;
   merged.checks = Array.isArray(value.checks) ? value.checks : [];
@@ -387,6 +395,48 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const user = state.users.find((x) => x.id === String(payload.userId));
       if (!user) throw new Error("المستخدم غير موجود.");
       user.off = Boolean(payload.off);
+      break;
+    }
+    case "quote.save": {
+      const quote = payload.quote as SalesQuote;
+      if (!quote || !Array.isArray(quote.cart) || !quote.cart.length) throw new Error("أضف صنفًا واحدًا على الأقل لعرض السعر.");
+      const party = findParty(state, quote.partyId, 1);
+      const branchId = String(quote.branchId || state.branches.find((x) => x.primary && !x.off)?.id || "");
+      if (!branchId || !state.branches.some((x) => x.id === branchId && !x.off)) throw new Error("اختر فرعًا نشطًا.");
+      const gross = totalOf(quote.cart, (line) => Number(line.q) * Number(line.p));
+      const discount = Number(quote.disc || 0);
+      if (!Number.isFinite(discount) || discount < 0 || discount > gross) throw new Error("قيمة الخصم غير صحيحة.");
+      quote.cart.forEach((line) => {
+        requirePositive(Number(line.q), "الكمية");
+        if (!Number.isFinite(Number(line.p)) || Number(line.p) < 0) throw new Error("سعر الصنف غير صحيح.");
+        findItem(state, line.itemId);
+      });
+      const clean: SalesQuote = {
+        ...quote, id: String(quote.id || operation.id), code: String(quote.code || ""),
+        partyId: party.id, branchId, cart: quote.cart.map((line) => ({ ...line, q: Number(line.q), p: Number(line.p), cost: Number(line.cost) || 0 })),
+        disc: discount, total: Math.round((gross - discount) * 100) / 100,
+        status: quote.status || "مفتوح", date: quote.date || today(), createdAt: quote.createdAt || opDate, updatedAt: opDate
+      };
+      const index = state.quotes.findIndex((x) => x.id === clean.id);
+      if (index >= 0) state.quotes[index] = clean;
+      else state.quotes.unshift(clean);
+      break;
+    }
+    case "quote.delete": {
+      const quote = state.quotes.find((x) => x.id === String(payload.quoteId));
+      if (!quote) throw new Error("عرض السعر غير موجود.");
+      if (quote.invoiceRef || quote.status === "محول إلى فاتورة") throw new Error("لا يمكن حذف عرض سعر تم تحويله إلى فاتورة.");
+      state.quotes = state.quotes.filter((x) => x.id !== quote.id);
+      break;
+    }
+    case "quote.converted": {
+      const quote = state.quotes.find((x) => x.id === String(payload.quoteId));
+      const invoice = state.docs.find((x) => x.id === String(payload.invoiceId));
+      if (!quote || !invoice || invoice.quoteId !== quote.id) throw new Error("تعذر ربط الفاتورة بعرض السعر.");
+      if (quote.invoiceRef) throw new Error("تم تحويل عرض السعر إلى فاتورة بالفعل.");
+      quote.status = "محول إلى فاتورة";
+      quote.invoiceRef = invoice.code || invoice.id;
+      quote.updatedAt = opDate;
       break;
     }
     case "invoice.create": {
