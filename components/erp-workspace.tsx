@@ -290,7 +290,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
           <Field label="كود الصنف"><TextInput value={form.code} onChange={(e) => set("code", e.target.value)} required /></Field>
           <Field label="اسم الصنف"><TextInput value={form.n} onChange={(e) => set("n", e.target.value)} required /></Field>
           <Field label="الباركود (أرقام)"><TextInput value={form.bar} onChange={(e) => set("bar", e.target.value)} inputMode="numeric" required /></Field>
-          <Field label="التصنيف"><TextInput value={form.cat} onChange={(e) => set("cat", e.target.value)} /></Field>
+          <Field label="التصنيف"><SelectInput value={form.cat} onChange={(e) => set("cat", e.target.value)}><option value="">بدون تصنيف</option>{snapshot.categories.map((category) => <option key={category} value={category}>{category}</option>)}</SelectInput></Field>
           <Field label="الوحدة"><TextInput value={form.unit} onChange={(e) => set("unit", e.target.value)} /></Field>
           <Field label="التكلفة"><TextInput type="number" min="0" step="0.01" value={form.cost} onChange={(e) => set("cost", Number(e.target.value))} /></Field>
           <Field label="سعر البيع"><TextInput type="number" min="0" step="0.01" value={form.price} onChange={(e) => set("price", Number(e.target.value))} /></Field>
@@ -1190,11 +1190,11 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     const [branchAddress, setBranchAddress] = useState("");
     const [branchPhone, setBranchPhone] = useState("");
     const [branchId, setBranchId] = useState(activeBranches[0]?.id || "");
+    const [countValues, setCountValues] = useState<Record<string, string>>({});
     const [movementType, setMovementType] = useState<"استلام" | "صرف">("استلام");
     const [source, setSource] = useState("");
     const [note, setNote] = useState("");
     const [movementLines, setMovementLines] = useState<Array<{ itemId: string; quantity: string }>>([{ itemId: activeItems[0]?.id || "", quantity: "1" }]);
-    const [requireApproval, setRequireApproval] = useState(true);
     const categories = snapshot.categories || Array.from(new Set(snapshot.items.map((item) => item.cat).filter(Boolean)));
     const filtered = activeItems.filter((item) => (item.n + item.code + item.bar + item.cat).toLowerCase().includes(search.toLowerCase()));
     const pending = snapshot.stockRequests.filter((request) => request.status === "في انتظار الإذن");
@@ -1222,10 +1222,6 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
       if (movementType === "صرف" && lines.some((line) => Number(activeItems.find((item) => item.id === line.itemId)?.stock[branchId] || 0) < line.quantity)) return feedback("يوجد صنف رصيده أقل من الكمية المطلوبة.", "error");
       if (await run("stock.request", { id: makeId(), branchId, type: movementType, source, note, lines })) {
         setSource(""); setNote(""); setMovementLines([{ itemId: activeItems[0]?.id || "", quantity: "1" }]);
-        if (!requireApproval) {
-          const created = snapshot.stockRequests.find((request) => request.id === "");
-          if (created) await run("stock.request.approve", { requestId: created.id });
-        }
       }
     };
     const tabs = [["products","المنتجات"],["categories","التصنيفات"],["transactions","العمليات"],["requisitions","الأذونات"],["stores","المستودعات"],["takes","الجرد"]];
@@ -1234,7 +1230,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
       <Panel title="إدارة المخزون" hint="بيانات موحدة مرتبطة بالأصناف والفروع وحركات المخزون ونقاط البيع">
         <div className="erp-toolbar">{tabs.map(([key, label]) => <Action key={key} type="button" kind={tab === key ? "primary" : "secondary"} onClick={() => setTab(key)}>{label}</Action>)}</div>
         {tab === "products" && <>
-          <div className="erp-toolbar"><Field label="بحث بالاسم أو الكود أو الباركود"><TextInput value={search} onChange={(event) => setSearch(event.target.value)} placeholder="ابحث عن منتج..." /></Field><Action kind="secondary" onClick={() => window.dispatchEvent(new CustomEvent("ree:navigate", { detail: "الأصناف" }))}>إدارة بيانات المنتجات</Action></div>
+          <div className="erp-toolbar"><Field label="بحث بالاسم أو الكود أو الباركود"><TextInput value={search} onChange={(event) => setSearch(event.target.value)} placeholder="ابحث عن منتج..." /></Field></div>
           <DataTable headers={["الكود","المنتج","التصنيف","سعر البيع","إجمالي الرصيد","حالة المخزون"]}>
             {filtered.map((item) => <tr key={item.id}><td>{item.code}</td><td>{item.n}</td><td>{item.cat || "—"}</td><td>{formatMoney(item.price)}</td><td>{getItemStock(item)}</td><td>{getItemStock(item) <= Number(item.min || 0) ? "منخفض" : "متاح"}</td></tr>)}
             {!filtered.length && <Empty />}
@@ -1263,9 +1259,9 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
         </>}
         {tab === "takes" && <>
           <div className="erp-form-grid"><Field label="الفرع"><SelectInput value={branchId} onChange={(event) => setBranchId(event.target.value)}>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field></div>
-          <DataTable headers={["الصنف","رصيد النظام","الكمية المعدودة","الفرق"]}>{activeItems.map((item) => { const session = snapshot.counts.find((entry) => entry.branchId === branchId); const counted = session?.counted[item.id]; return <tr key={item.id}><td>{item.n}</td><td>{getItemStock(item, branchId)}</td><td>{counted ?? "لم يتم العد"}</td><td>{counted === undefined ? "—" : Number(counted) - Number(session?.start[item.id] || 0)}</td></tr>; })}{!activeItems.length && <Empty />}</DataTable>
-          {snapshot.counts.some((entry) => entry.branchId === branchId) ? <Action onClick={() => run("stock.count.commit", { branchId })}>اعتماد الجرد المحفوظ</Action> : <Action onClick={() => run("stock.count.start", { branchId })}>بدء جلسة جرد</Action>}
-          <Action kind="secondary" onClick={() => window.dispatchEvent(new CustomEvent("ree:navigate", { detail: "الجرد" }))}>فتح شاشة إدخال كميات الجرد</Action>
+          <DataTable headers={["الصنف","رصيد النظام","الكمية المعدودة","الفرق"]}>{activeItems.map((item) => { const session = snapshot.counts.find((entry) => entry.branchId === branchId); const counted = session?.counted[item.id]; return <tr key={item.id}><td>{item.n}</td><td>{getItemStock(item, branchId)}</td><td><TextInput type="number" min="0" step="0.01" value={countValues[item.id] ?? (counted === undefined ? "" : String(counted))} onChange={(event) => setCountValues((old) => ({ ...old, [item.id]: event.target.value }))} /></td><td>{(Number(countValues[item.id] ?? counted ?? 0) - Number(session?.start[item.id] || 0)).toLocaleString("en-US")}</td></tr>; })}{!activeItems.length && <Empty />}</DataTable>
+          {snapshot.counts.some((entry) => entry.branchId === branchId) ? <><Action onClick={() => run("stock.count.save", { branchId, lines: activeItems.filter((item) => countValues[item.id] !== undefined && countValues[item.id] !== "").map((item) => ({ itemId: item.id, counted: Number(countValues[item.id]) })) })}>حفظ الكميات المعدودة</Action><Action onClick={() => run("stock.count.commit", { branchId })}>اعتماد الجرد المحفوظ</Action></> : <Action onClick={() => run("stock.count.start", { branchId })}>بدء جلسة جرد</Action>}
+          
         </>}
       </Panel>
       {messageBox()}
@@ -2997,7 +2993,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
   // snapshots. The renderer refs point at the newest closures, while each
   // stable wrapper owns the screen's hooks and preserves its draft form state.
   const screenRenderersRef = useRef({
-    ItemsScreen, PartiesScreen, SupplierAddScreen, CustomerAddScreen, CustomerPaymentScreen, InvoiceScreen, QuotesScreen, VoucherScreen, StockScreen,
+    ItemsScreen, PartiesScreen, SupplierAddScreen, CustomerAddScreen, CustomerPaymentScreen, InvoiceScreen, QuotesScreen, VoucherScreen, InventoryScreen, StockScreen,
     TransferScreen, AccountScreen, ExpensesScreen, ChecksScreen, BankMatchScreen,
     MoneyTransferScreen, BranchesScreen, CrudPeopleScreen, ReportsScreen, PosScreen,
     QueryScreen, StockReports, AccountReports, FinalAccounts, BankReports,
@@ -3040,6 +3036,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     ShiftScreen: () => ReactNode;
     BarcodeScreen: () => ReactNode;
     PosScreen: () => ReactNode;
+    InventoryScreen: () => ReactNode;
   } | null>(null);
   if (!stableScreensRef.current) {
     const renderers = screenRenderersRef;
