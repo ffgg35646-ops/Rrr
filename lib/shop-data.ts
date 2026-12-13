@@ -56,7 +56,17 @@ export type FinanceTreasury = { id: string; name: string; code: string; type: "c
 export type CostCenter = { id: string; code: string; name: string; active: boolean };
 export type AccountingPeriod = { id: string; name: string; date: string; closedAt: string; closingEntryId?: string };
 
-export type HRMSRecord = {\n  id: string; employeeId?: string; status?: string; net?: number; month?: string; amount?: number;\n  code?: string; username?: string; name?: string; nationalId?: string; phone?: string; email?: string;\n  department?: string; jobTitle?: string; branchId?: string; hireDate?: string; contractType?: string; contractEnd?: string; basicSalary?: number;\n  date?: string; checkIn?: string; checkOut?: string; lateMinutes?: number; type?: string; from?: string; to?: string; days?: number | string[]; reason?: string;\n  basic?: number; allowances?: number; deductions?: number; installments?: number; monthly?: number; paid?: number;\n  start?: string; end?: string; graceMinutes?: number; kind?: string; interviewDate?: string; stage?: string; score?: number; evaluator?: string; notes?: string;\n  [key: string]: unknown;\n};\n\nexport type ShopSnapshot = {
+export type HRMSRecord = {
+  id: string; employeeId?: string; status?: string; net?: number; month?: string; amount?: number;
+  code?: string; username?: string; name?: string; nationalId?: string; phone?: string; email?: string;
+  department?: string; jobTitle?: string; branchId?: string; hireDate?: string; contractType?: string; contractEnd?: string; basicSalary?: number;
+  date?: string; checkIn?: string; checkOut?: string; lateMinutes?: number; type?: string; from?: string; to?: string; days?: number | string[]; reason?: string;
+  basic?: number; allowances?: number; deductions?: number; installments?: number; monthly?: number; paid?: number;
+  start?: string; end?: string; graceMinutes?: number; kind?: string; interviewDate?: string; stage?: string; score?: number; evaluator?: string; notes?: string;
+  [key: string]: unknown;
+};
+
+export type ShopSnapshot = {
   version: number;
   name: string;
   balances: number[];
