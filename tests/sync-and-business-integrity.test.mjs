@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { applyShopOperation, createDefaultSnapshot } from "../lib/shop-data.ts";
 import { isAppendOnlyOperation } from "../lib/sync-policy.ts";
-import { canAccessPage, canPerformSyncOperation, projectSnapshotForRole } from "../lib/permissions.ts";
+import { canAccessPage, canPerformSyncOperation, canViewSyncOperation, projectSnapshotForRole } from "../lib/permissions.ts";
 
 function operation(type, payload) {
   return { id: "test-operation", type, payload, baseVersion: 1, createdAt: "2026-12-13T08:00:00.000Z" };
@@ -60,7 +60,9 @@ test("role permissions restrict note ownership, private pages and branch visibil
 name: "كاتب اختبار",
     permissions: {
       "ملاحظاتي": { view: true, add: true, edit: true, delete: true, scope: "الخاص به فقط" },
-      "المخزون": { view: true, add: false, edit: false, delete: false, scope: "الكل" }
+      "المخزون": { view: true, add: false, edit: false, delete: false, scope: "الكل" },
+      "تسوية سريعة": { view: true, add: false, edit: true, delete: false, scope: "الكل" },
+      "المبيعات": { view: true, add: false, edit: false, delete: false, scope: "الكل" }
     }
   });
   snapshot.notes = [
@@ -96,6 +98,19 @@ name: "كاتب اختبار",
     branchId: "branch-b", mode: "set", lines: [{ itemId: "item-1", quantity: 1 }]
   });
   assert.equal(canPerformSyncOperation(snapshot, "كاتب اختبار", wrongBranch, "alice", "branch-a"), false);
+  const sameBranch = operation("stock.adjust", {
+    branchId: "branch-a", mode: "set", lines: [{ itemId: "item-1", quantity: 1 }]
+  });
+  assert.equal(canPerformSyncOperation(snapshot, "كاتب اختبار", sameBranch, "alice", "branch-a"), true);
+
+  const foreignInvoice = operation("invoice.create", {
+    invoice: { name: "المبيعات", branchId: "branch-b", cart: [{ itemId: "item-1", q: 1, p: 2 }] }
+  });
+  const ownInvoice = operation("invoice.create", {
+    invoice: { name: "المبيعات", branchId: "branch-a", cart: [{ itemId: "item-1", q: 1, p: 2 }] }
+  });
+  assert.equal(canViewSyncOperation(snapshot, "كاتب اختبار", foreignInvoice, "alice", "manager", "branch-a"), false);
+  assert.equal(canViewSyncOperation(snapshot, "كاتب اختبار", ownInvoice, "alice", "manager", "branch-a"), true);
 });
 
 test("server reducer rejects duplicate appointments across devices", () => {
