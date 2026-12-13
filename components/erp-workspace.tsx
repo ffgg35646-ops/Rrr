@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type ButtonHTMLAttributes } from "react";
 import {
   formatMoney, getAvailableReturnQuantity, getItemStock,
-  type ShopSnapshot, type ShopItem, type Branch, type InvoiceLine
+  type ShopSnapshot, type ShopItem, type Branch, type InvoiceLine, type SalesQuote
 } from "@/lib/shop-data";
 
 type Props = {
@@ -646,6 +646,188 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
           </tr>)}
           {!snapshot.docs.some((doc) => doc.name === name) && <Empty />}
         </DataTable>
+      </Panel>
+      {messageBox()}
+    </>;
+  }
+
+  function QuotesScreen() {
+    const [mode, setMode] = useState<"list" | "create" | "view" | "convert">("list");
+    const [selectedId, setSelectedId] = useState("");
+    const [search, setSearch] = useState("");
+    const [partyId, setPartyId] = useState("");
+    const [branchId, setBranchId] = useState(activeBranches[0]?.id || "");
+    const [quoteDate, setQuoteDate] = useState(today());
+    const [validUntil, setValidUntil] = useState("");
+    const [notes, setNotes] = useState("");
+    const [discount, setDiscount] = useState("0");
+    const [itemId, setItemId] = useState(activeItems[0]?.id || "");
+    const [quantity, setQuantity] = useState("1");
+    const [price, setPrice] = useState("");
+    const [cart, setCart] = useState<InvoiceLine[]>([]);
+    const [invoicePay, setInvoicePay] = useState("-1");
+    const [invoiceDate, setInvoiceDate] = useState(today());
+    const selected = snapshot.quotes.find((quote) => quote.id === selectedId) || null;
+    const activeCustomer = activeParties.filter((party) => party.c === 1);
+    const currentItem = activeItems.find((item) => item.id === itemId);
+    const gross = sum(cart.map((line) => line.q * line.p));
+    const net = Math.max(0, gross - (Number(discount) || 0));
+    const visibleQuotes = snapshot.quotes.filter((quote) => {
+      const party = snapshot.parties.find((entry) => entry.id === quote.partyId);
+      return (quote.code + " " + (party?.n || "") + " " + quote.status).toLowerCase().includes(search.toLowerCase());
+    }).slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    const nextCode = () => {
+      const suffix = makeId().replace(/[^a-z0-9]/gi, "").slice(-6).toUpperCase();
+      return "QT-" + today().slice(0, 4) + "-" + suffix;
+    };
+    const reset = () => {
+      setPartyId(""); setBranchId(activeBranches[0]?.id || ""); setQuoteDate(today());
+      setValidUntil(""); setNotes(""); setDiscount("0"); setItemId(activeItems[0]?.id || "");
+      setQuantity("1"); setPrice(""); setCart([]); setMode("list"); setSelectedId("");
+    };
+    const addLine = () => {
+      if (!itemId) return feedback("اختر الصنف أولًا.", "error");
+      const q = Number(quantity);
+      const p = price.trim() ? Number(price) : Number(currentItem?.price || 0);
+      if (!Number.isFinite(q) || q <= 0 || !Number.isFinite(p) || p < 0) return feedback("تحقق من الكمية والسعر.", "error");
+      setCart((old) => {
+        const existing = old.find((line) => line.itemId === itemId);
+        if (existing) return old.map((line) => line.itemId === itemId ? { ...line, q: line.q + q, p } : line);
+        return [...old, { itemId, q, p, cost: Number(currentItem?.cost || 0) }];
+      });
+      setQuantity("1"); setPrice("");
+    };
+    const saveQuote = async (event: FormEvent) => {
+      event.preventDefault();
+      if (!partyId) return feedback("اختر العميل.", "error");
+      if (!cart.length) return feedback("أضف صنفًا واحدًا على الأقل.", "error");
+      if (Number(discount) < 0 || Number(discount) > gross) return feedback("الخصم لا يمكن أن يتجاوز إجمالي البنود.", "error");
+      const quote: SalesQuote = {
+        id: makeId(), code: nextCode(), partyId, branchId, cart, disc: Number(discount) || 0,
+        total: net, date: quoteDate, validUntil: validUntil || undefined, notes: notes.trim(),
+        status: "مفتوح", createdAt: new Date().toISOString()
+      };
+      if (!(await run("quote.save", { quote }))) return;
+      setSelectedId(quote.id); setMode("view");
+      setCart([]); setDiscount("0");
+    };
+    const beginCreate = () => {
+      setPartyId(""); setBranchId(activeBranches[0]?.id || ""); setQuoteDate(today());
+      setValidUntil(""); setNotes(""); setDiscount("0"); setCart([]);
+      setItemId(activeItems[0]?.id || ""); setQuantity("1"); setPrice(""); setMode("create");
+    };
+    const beginConvert = (quote: SalesQuote) => {
+      if (quote.invoiceRef || quote.status === "محول إلى فاتورة") return feedback("عرض السعر تم تحويله بالفعل.", "error");
+      setSelectedId(quote.id); setInvoiceDate(today()); setInvoicePay("-1"); setMode("convert");
+    };
+    const convertToInvoice = async () => {
+      if (!selected || selected.invoiceRef) return feedback("عرض السعر غير متاح للتحويل.", "error");
+      const invoiceId = makeId();
+      const count = snapshot.docs.filter((doc) => doc.name === "المبيعات").length;
+      const invoiceCode = "INV-" + invoiceDate.slice(2, 4) + "-" + String(count + 1).padStart(6, "0");
+      const invoice = {
+        id: invoiceId, code: invoiceCode, quoteId: selected.id, name: "المبيعات",
+        partyId: selected.partyId, branchId: selected.branchId, cart: selected.cart.map((line) => ({ ...line })),
+        disc: selected.disc, total: selected.total, refId: null, sellerId: null,
+        pay: Number(invoicePay), reason: "", date: invoiceDate,
+        hour: new Date().getHours(), createdAt: new Date().toISOString()
+      };
+      if (!(await run("invoice.create", { invoice }))) return;
+      if (!(await run("quote.converted", { quoteId: selected.id, invoiceId }))) return;
+      feedback("تم تحويل عرض السعر إلى فاتورة مبيعات وتحديث المخزون والحسابات.");
+      setMode("view");
+    };
+    const partyName = (id: string) => snapshot.parties.find((party) => party.id === id)?.n || "عميل غير موجود";
+    const openQuote = (quote: SalesQuote) => { setSelectedId(quote.id); setMode("view"); };
+    return <>
+      <SummaryCards items={[
+        ["عروض الأسعار", snapshot.quotes.length],
+        ["عروض مفتوحة", snapshot.quotes.filter((quote) => quote.status === "مفتوح").length],
+        ["تم تحويلها لفواتير", snapshot.quotes.filter((quote) => quote.status === "محول إلى فاتورة").length],
+        ["إجمالي العروض المفتوحة", formatMoney(sum(snapshot.quotes.filter((quote) => quote.status === "مفتوح").map((quote) => quote.total)))]
+      ]} />
+      <Panel title={mode === "list" ? "عروض الأسعار" : mode === "create" ? "إضافة عرض سعر" : mode === "convert" ? "إنشاء فاتورة من عرض سعر" : "تفاصيل عرض السعر"}>
+        {mode === "list" && <>
+          <div className="erp-toolbar"><Field label="بحث برقم العرض أو اسم العميل"><TextInput value={search} onChange={(event) => setSearch(event.target.value)} placeholder="ابحث هنا..." /></Field><Action type="button" onClick={beginCreate}>＋ إضافة عرض سعر</Action></div>
+          <DataTable headers={["رقم العرض", "العميل", "التاريخ", "عدد البنود", "الإجمالي", "الحالة", "الفاتورة", "إجراءات"]}>
+            {visibleQuotes.map((quote) => <tr key={quote.id}>
+              <td dir="ltr">{quote.code}</td><td>{partyName(quote.partyId)}</td><td>{dateText(quote.date)}</td>
+              <td>{quote.cart.length}</td><td>{formatMoney(quote.total)}</td><td><span className="erp-tag">{quote.status}</span></td>
+              <td>{quote.invoiceRef || "—"}</td><td className="erp-actions">
+                <Action kind="secondary" type="button" onClick={() => openQuote(quote)}>عرض</Action>
+                {quote.status === "مفتوح" && <Action type="button" onClick={() => beginConvert(quote)}>تحويل لفاتورة</Action>}
+                {quote.status === "مفتوح" && <Action kind="danger" type="button" onClick={() => run("quote.delete", { quoteId: quote.id })}>حذف</Action>}
+              </td>
+            </tr>)}
+            {!visibleQuotes.length && <Empty>لا توجد عروض أسعار مسجلة.</Empty>}
+          </DataTable>
+        </>}
+        {mode === "create" && <form className="invoice-entry" onSubmit={saveQuote}>
+          <div className="invoice-entry-head">
+            <div className="invoice-code-field"><span>رقم عرض السعر</span><TextInput value="يُنشأ تلقائيًا عند الحفظ" readOnly /></div>
+            <Field label="تاريخ الإصدار"><TextInput type="date" value={quoteDate} onChange={(event) => setQuoteDate(event.target.value)} required /></Field>
+            <Field label="صالح حتى"><TextInput type="date" value={validUntil} min={quoteDate} onChange={(event) => setValidUntil(event.target.value)} /></Field>
+            <Field label="العميل *"><SelectInput value={partyId} onChange={(event) => setPartyId(event.target.value)} required><option value="">اختر العميل</option>{activeCustomer.map((party) => <option key={party.id} value={party.id}>{party.n} · {party.phone || "بدون هاتف"}</option>)}</SelectInput></Field>
+            <Field label="الفرع"><SelectInput value={branchId} onChange={(event) => setBranchId(event.target.value)}>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field>
+          </div>
+          <div className="invoice-items-block">
+            <div className="invoice-section-title"><b>بنود عرض السعر</b><span>{cart.length} بند</span></div>
+            <div className="invoice-add-row">
+              <Field label="الصنف"><SelectInput value={itemId} onChange={(event) => { setItemId(event.target.value); setPrice(""); }}><option value="">اختر الصنف</option>{activeItems.map((item) => <option key={item.id} value={item.id}>{item.code} · {item.n}</option>)}</SelectInput></Field>
+              <Field label="الكمية"><TextInput type="number" min="0.01" step="0.01" value={quantity} onChange={(event) => setQuantity(event.target.value)} /></Field>
+              <Field label="سعر الوحدة"><TextInput type="number" min="0" step="0.01" value={price} placeholder={String(currentItem?.price || 0)} onChange={(event) => setPrice(event.target.value)} /></Field>
+              <div className="invoice-add-action"><Action type="button" onClick={addLine}>＋ إضافة بند</Action></div>
+            </div>
+            <DataTable headers={["الصنف", "الوحدة", "الكمية", "السعر", "الإجمالي", ""]}>
+              {cart.map((line) => { const item = snapshot.items.find((entry) => entry.id === line.itemId); return <tr key={line.itemId}>
+                <td>{item?.n || "صنف غير موجود"}</td><td>{item?.unit || "—"}</td>
+                <td><TextInput className="erp-inline-number" type="number" min="0.01" step="0.01" value={line.q} onChange={(event) => setCart((old) => old.map((entry) => entry.itemId === line.itemId ? { ...entry, q: Number(event.target.value) } : entry))} /></td>
+                <td><TextInput className="erp-inline-number" type="number" min="0" step="0.01" value={line.p} onChange={(event) => setCart((old) => old.map((entry) => entry.itemId === line.itemId ? { ...entry, p: Number(event.target.value) } : entry))} /></td>
+                <td>{formatMoney(line.q * line.p)}</td><td><Action kind="danger" type="button" onClick={() => setCart((old) => old.filter((entry) => entry.itemId !== line.itemId))}>×</Action></td>
+              </tr>; })}
+              {!cart.length && <Empty>أضف الأصناف لعرض السعر.</Empty>}
+            </DataTable>
+          </div>
+          <div className="invoice-bottom-grid">
+            <div className="invoice-tabs-panel"><div className="invoice-tab-content">
+              <Field label="ملاحظات وشروط العرض"><TextInput value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="ملاحظات تظهر في عرض السعر" /></Field>
+            </div></div>
+            <div className="invoice-totals">
+              <div><span>الإجمالي قبل الخصم</span><b>{formatMoney(gross)}</b></div>
+              <div><span>الخصم</span><TextInput type="number" min="0" max={gross} step="0.01" value={discount} onChange={(event) => setDiscount(event.target.value)} /></div>
+              <div className="grand"><span>الإجمالي النهائي</span><strong>{formatMoney(net)}</strong></div>
+              <small>يُحسب العرض وفق إعدادات النظام الحالية؛ لا تُضاف ضريبة غير مفعّلة في النظام.</small>
+            </div>
+          </div>
+          <div className="invoice-form-actions"><Action kind="secondary" type="button" onClick={() => setMode("list")}>إلغاء</Action><Action type="submit">حفظ عرض السعر</Action></div>
+        </form>}
+        {mode === "view" && selected && <>
+          <div className="invoice-entry-head">
+            <div><span>رقم العرض</span><b dir="ltr">{selected.code}</b></div>
+            <div><span>العميل</span><b>{partyName(selected.partyId)}</b></div>
+            <div><span>تاريخ الإصدار</span><b>{dateText(selected.date)}</b></div>
+            <div><span>الحالة</span><b>{selected.status}</b></div>
+            <div><span>الفاتورة المرتبطة</span><b>{selected.invoiceRef || "—"}</b></div>
+          </div>
+          <DataTable headers={["الصنف", "الكمية", "السعر", "الإجمالي"]}>
+            {selected.cart.map((line) => <tr key={line.itemId}><td>{snapshot.items.find((item) => item.id === line.itemId)?.n || "صنف محذوف"}</td><td>{line.q}</td><td>{formatMoney(line.p)}</td><td>{formatMoney(line.q * line.p)}</td></tr>)}
+          </DataTable>
+          <div className="invoice-totals"><div><span>الخصم</span><b>{formatMoney(selected.disc)}</b></div><div className="grand"><span>الإجمالي</span><strong>{formatMoney(selected.total)}</strong></div></div>
+          {selected.validUntil && <p>صالح حتى: {dateText(selected.validUntil)}</p>}
+          {selected.notes && <p>ملاحظات: {selected.notes}</p>}
+          <div className="invoice-form-actions"><Action kind="secondary" type="button" onClick={() => setMode("list")}>رجوع للقائمة</Action><Action kind="secondary" type="button" onClick={() => window.print()}>طباعة / PDF</Action>{selected.status === "مفتوح" && <Action type="button" onClick={() => beginConvert(selected)}>إنشاء فاتورة</Action>}</div>
+        </>}
+        {mode === "convert" && selected && <>
+          <div className="erp-form-grid">
+            <Field label="العميل"><TextInput value={partyName(selected.partyId)} readOnly /></Field>
+            <Field label="عرض السعر المرجعي"><TextInput value={selected.code} readOnly dir="ltr" /></Field>
+            <Field label="تاريخ الفاتورة"><TextInput type="date" value={invoiceDate} onChange={(event) => setInvoiceDate(event.target.value)} /></Field>
+            <Field label="طريقة الدفع"><SelectInput value={invoicePay} onChange={(event) => setInvoicePay(event.target.value)}><option value="-1">آجل على حساب العميل</option><option value="0">نقدي — الخزينة</option><option value="1">البنك</option><option value="2">المحفظة</option></SelectInput></Field>
+          </div>
+          <DataTable headers={["الصنف", "الكمية", "السعر", "الإجمالي"]}>{selected.cart.map((line) => <tr key={line.itemId}><td>{snapshot.items.find((item) => item.id === line.itemId)?.n || "صنف محذوف"}</td><td>{line.q}</td><td>{formatMoney(line.p)}</td><td>{formatMoney(line.q * line.p)}</td></tr>)}</DataTable>
+          <div className="invoice-totals"><div><span>الإجمالي بعد الخصم</span><strong>{formatMoney(selected.total)}</strong></div></div>
+          <div className="invoice-form-actions"><Action kind="secondary" type="button" onClick={() => setMode("view")}>رجوع</Action><Action type="button" onClick={convertToInvoice}>تأكيد إصدار فاتورة المبيعات</Action></div>
+        </>}
       </Panel>
       {messageBox()}
     </>;
@@ -2415,7 +2597,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
   // snapshots. The renderer refs point at the newest closures, while each
   // stable wrapper owns the screen's hooks and preserves its draft form state.
   const screenRenderersRef = useRef({
-    ItemsScreen, PartiesScreen, SupplierAddScreen, InvoiceScreen, VoucherScreen, StockScreen,
+    ItemsScreen, PartiesScreen, SupplierAddScreen, InvoiceScreen, QuotesScreen, VoucherScreen, StockScreen,
     TransferScreen, AccountScreen, ExpensesScreen, ChecksScreen, BankMatchScreen,
     MoneyTransferScreen, BranchesScreen, CrudPeopleScreen, ReportsScreen,
     QueryScreen, StockReports, AccountReports, FinalAccounts, BankReports,
@@ -2433,6 +2615,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     PartiesScreen: () => ReactNode;
     SupplierAddScreen: () => ReactNode;
     InvoiceScreen: (props: { name: string }) => ReactNode;
+    QuotesScreen: () => ReactNode;
     VoucherScreen: () => ReactNode;
     StockScreen: (props: { mode: "opening" | "set" | "waste" | "count" }) => ReactNode;
     TransferScreen: () => ReactNode;
@@ -2462,6 +2645,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
       PartiesScreen: () => renderers.current.PartiesScreen(),
       SupplierAddScreen: () => renderers.current.SupplierAddScreen(),
       InvoiceScreen: (props) => renderers.current.InvoiceScreen(props),
+      QuotesScreen: () => renderers.current.QuotesScreen(),
       VoucherScreen: () => renderers.current.VoucherScreen(),
       StockScreen: (props) => renderers.current.StockScreen(props),
       TransferScreen: () => renderers.current.TransferScreen(),
@@ -2488,6 +2672,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
   const Stable = stableScreensRef.current!;
 
   function PageContent() {
+    if (page === "عروض الأسعار") return <Stable.QuotesScreen />;
     if (page === "إضافة فاتورة") return <Stable.InvoiceScreen name="المبيعات" />;
     if (page === "المبيعات" || page === "المشتريات" || page === "مرتجع مبيعات" || page === "مرتجع مشتريات") return <Stable.InvoiceScreen name={page} />;
     if (page === "السداد") return <Stable.VoucherScreen />;
