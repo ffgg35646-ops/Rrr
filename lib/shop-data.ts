@@ -18,7 +18,7 @@ export type Party = {
 };
 export type InvoiceLine = { itemId: string; q: number; p: number; cost: number };
 export type InvoiceDoc = {
-  id: string; name: string; partyId: string; branchId?: string; cart: InvoiceLine[]; disc: number; total: number;
+  id: string; code?: string; name: string; partyId: string; branchId?: string; cart: InvoiceLine[]; disc: number; total: number;
   refId: string | null; sellerId: string | null; pay: number | null; reason?: string;
   date: string; hour: number; createdAt: string;
 };
