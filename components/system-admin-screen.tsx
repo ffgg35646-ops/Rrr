@@ -1,5 +1,5 @@
 "use client";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent, type ReactNode, type CSSProperties } from "react";
 import type { Branch, ShopSnapshot, ShopUser } from "@/lib/shop-data";
 type Props={snapshot:ShopSnapshot;onCommit:(type:string,payload:Record<string,unknown>)=>Promise<void>};
 type Permission={add:boolean;view:boolean;edit:boolean;delete:boolean;scope:"الكل"|"الخاص به فقط"};
@@ -9,8 +9,8 @@ type Settings={roles:Role[];partnerLists:string[];productLists:string[];generalT
 const modules=["تقرير الميزانية العمومية","تقرير قائمة الدخل","تقرير ميزان المراجعة","تقرير حساب الأستاذ","تقرير كشف حساب العميل","المبيعات","المشتريات","المخزون","المستخدمون","الفروع"];
 const defaults:Settings={roles:[{id:"role-default",name:"الدور الوظيفي",permissions:{}},{id:"role-manager",name:"المدير",permissions:{}}],partnerLists:["قائمة العملاء والموردين","قائمة العملاء والموردين الافتراضية"],productLists:["قائمة المنتجات","قائمة المنتجات الافتراضية"],generalTemplates:[{id:"general-ar",name:"قالب عام عربي",base:"قالب عام عربي"}],invoiceTemplates:[{id:"inv1",name:"قالب فاتورة 1 عربي",base:"قالب فاتورة 1 عربي"},{id:"inv2",name:"قالب فاتورة 2 عربي",base:"قالب فاتورة 2 عربي"},{id:"inv4",name:"قالب 4 - قائمة حرارية",base:"قالب 4 - قائمة حرارية"}]};
 const makeId=()=>typeof crypto!=="undefined"&&"randomUUID"in crypto?crypto.randomUUID():"sys-"+Date.now()+"-"+Math.random().toString(16).slice(2);
-const inp:React.CSSProperties={width:"100%",padding:10,border:"1px solid #d8deea",borderRadius:8,background:"#fff",color:"#273449"};
-const btn:React.CSSProperties={padding:"9px 14px",border:0,borderRadius:8,background:"#3b3396",color:"#fff",cursor:"pointer"};
+const inp:CSSProperties={width:"100%",padding:10,border:"1px solid #d8deea",borderRadius:8,background:"#fff",color:"#273449"};
+const btn:CSSProperties={padding:"9px 14px",border:0,borderRadius:8,background:"#3b3396",color:"#fff",cursor:"pointer"};
 export default function SystemAdminScreen({snapshot,onCommit}:Props){
  const [tab,setTab]=useState("users"),[settings,setSettings]=useState<Settings>({...defaults,...snapshot.systemSettings});
  const [name,setName]=useState(""),[kind,setKind]=useState<"مستخدم"|"موظف">("مستخدم"),[phone,setPhone]=useState(""),[email,setEmail]=useState(""),[role,setRole]=useState("المدير"),[branchId,setBranchId]=useState(snapshot.branches.find(b=>b.primary&&!b.off)?.id||snapshot.branches.find(b=>!b.off)?.id||""),[editingUser,setEditingUser]=useState<string|null>(null);
@@ -24,7 +24,7 @@ export default function SystemAdminScreen({snapshot,onCommit}:Props){
  const saveBranch=async(e:FormEvent)=>{e.preventDefault();if(!branchName.trim())return;const old=snapshot.branches.find(b=>b.id===editingBranch);const branch:Branch={...(old||{}),id:editingBranch||makeId(),key:old?.key||makeId(),n:branchName.trim(),city,country,partnerList,productList,primary:old?.primary||false};await onCommit("branch.save",{branch});setBranchName("");setCity("");setEditingBranch(null);setNotice("تم حفظ الفرع.");};
  const field=(label:string,node:ReactNode)=><label style={{display:"grid",gap:6,fontWeight:600}}>{label}{node}</label>;
  const table=(heads:string[],rows:ReactNode)=><div style={{overflowX:"auto",background:"#fff",border:"1px solid #e1e6ef",borderRadius:10}}><table style={{width:"100%",borderCollapse:"collapse",textAlign:"right",minWidth:620}}><thead style={{background:"#f6f8fc"}}><tr>{heads.map(h=><th key={h} style={{padding:12,borderBottom:"1px solid #e1e6ef"}}>{h}</th>)}</tr></thead><tbody>{rows}</tbody></table></div>;
- const td:React.CSSProperties={padding:11,borderBottom:"1px solid #edf0f5",verticalAlign:"middle"};
+ const td:CSSProperties={padding:11,borderBottom:"1px solid #edf0f5",verticalAlign:"middle"};
  const tabs=[["users","المستخدمون"],["roles","الأدوار الوظيفية"],["branches","الفروع"],["partners","قوائم العملاء والموردين"],["products","قوائم المنتجات"],["general","القوالب العامة"],["invoices","قوالب الفواتير"]];
  return <section dir="rtl" style={{display:"grid",gap:16,color:"#273449"}}>
   <div style={{display:"flex",flexWrap:"wrap",gap:8}}>{tabs.map(([key,label])=><button key={key} onClick={()=>setTab(key)} style={{...btn,background:tab===key?"#3b3396":"#edf0f7",color:tab===key?"#fff":"#475569"}}>{label}</button>)}</div>
