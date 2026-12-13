@@ -248,17 +248,20 @@ export function canPerformSyncOperation(
   username: string,
   assignedBranchId = ""
 ): boolean {
-  if (isPrivilegedRole(role)) return true;
-  if (assignedBranchId && assignedBranchId !== "*" &&
-      operationBranches(snapshot, operation).some(branch => branch !== assignedBranchId)) return false;
+  // Personal notes stay private even from organization administrators.
   if (operation.type === "note.save") {
     const note = operation.payload?.note as { ownerId?: string } | undefined;
-    if (String(note?.ownerId || "").toLowerCase() !== username.toLowerCase()) return false;
+    return Boolean(note && String(note.ownerId || "").toLowerCase() === username.toLowerCase());
   }
   if (operation.type === "note.delete") {
     const note = snapshot.notes.find((item) => item.id === String(operation.payload?.noteId || ""));
-    if (note && note.ownerId.toLowerCase() !== username.toLowerCase()) return false;
+    if (note) return note.ownerId.toLowerCase() === username.toLowerCase();
+    // Deleting an already-absent note is an idempotent no-op.
+    return true;
   }
+  if (isPrivilegedRole(role)) return true;
+  if (assignedBranchId && assignedBranchId !== "*" &&
+      operationBranches(snapshot, operation).some(branch => branch !== assignedBranchId)) return false;
   const requirement = operationPage(snapshot, operation);
   if (!requirement || !requirement.page || !canAccessPage(snapshot, role, requirement.page, requirement.action)) return false;
   if (hasOwnScope(snapshot, role, requirement.page) && requirement.action !== "add") {
@@ -276,9 +279,7 @@ export function canViewSyncOperation(
   createdBy = "",
   assignedBranchId = ""
 ): boolean {
-  if (isPrivilegedRole(role)) return true;
-  if (assignedBranchId && assignedBranchId !== "*" &&
-      operationBranches(snapshot, operation).some(branch => branch !== assignedBranchId)) return false;
+  // Do not fan out another user's private note events to an administrator.
   if (operation.type === "note.save") {
     const note = operation.payload?.note as { ownerId?: string } | undefined;
     return String(note?.ownerId || "").toLowerCase() === username.toLowerCase() &&
@@ -289,6 +290,9 @@ export function canViewSyncOperation(
     return Boolean((note?.ownerId.toLowerCase() === username.toLowerCase() || (!note && createdBy.toLowerCase() === username.toLowerCase())) &&
       canAccessPage(snapshot, role, "ملاحظاتي", "view"));
   }
+  if (isPrivilegedRole(role)) return true;
+  if (assignedBranchId && assignedBranchId !== "*" &&
+      operationBranches(snapshot, operation).some(branch => branch !== assignedBranchId)) return false;
   const requirement = operationPage(snapshot, operation);
   if (!requirement || !requirement.page || !canAccessPage(snapshot, role, requirement.page, "view")) return false;
   if (!hasOwnScope(snapshot, role, requirement.page)) return true;
@@ -348,7 +352,12 @@ export function projectSnapshotForRole(
   username: string,
   branchId = ""
 ): ShopSnapshot {
-  if (isPrivilegedRole(role)) return snapshot;
+  if (isPrivilegedRole(role)) {
+    return {
+      ...snapshot,
+      notes: snapshot.notes.filter(note => String(note.ownerId || "").toLowerCase() === username.toLowerCase())
+    };
+  }
   const has = (page: string) => canAccessPage(snapshot, role, page, "view");
   const own = <T,>(page: string, rows: T[]): T[] =>
     hasOwnScope(snapshot, role, page) ? filterOwned(rows, username) : rows;
