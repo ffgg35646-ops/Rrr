@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { applyShopOperation, createDefaultSnapshot } from "../lib/shop-data.ts";
-import { isAppendOnlyOperation } from "../lib/sync-policy.ts";
+import { isAppendOnlyOperation, syncBearerForSession } from "../lib/sync-policy.ts";
 import { canAccessPage, canPerformSyncOperation, canViewSyncOperation, projectSnapshotForRole, getHrmsTabsForRole } from "../lib/permissions.ts";
 
 function operation(type, payload) {
@@ -16,6 +16,22 @@ function withBusinessRows(systemKey, moduleKey, rows) {
   };
   return snapshot;
 }
+
+test("Windows local staff cannot fall back to the privileged paired-device token", () => {
+  assert.equal(syncBearerForSession({
+    localUser: true, remoteStaff: true, token: "staff-token", deviceToken: "owner-device-token",
+    user: { id: "local-staff-1" }
+  }), "staff-token");
+  assert.equal(syncBearerForSession({
+    localUser: true, token: "", deviceToken: "owner-device-token", user: { id: "local-staff-2" }
+  }), "");
+  assert.equal(syncBearerForSession({
+    localUser: true, token: "", deviceToken: "owner-device-token", user: { id: "local-admin" }
+  }), "owner-device-token");
+  assert.equal(syncBearerForSession({
+    localUser: false, token: "web-staff-token", deviceToken: "owner-device-token", user: { id: "web-user" }
+  }), "web-staff-token");
+});
 
 test("business record creation is append-only, but update and delete are not", () => {
   const empty = withBusinessRows("clinic", "module-04", []);
