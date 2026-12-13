@@ -5,7 +5,7 @@ import {
   AuthSession, EMPTY_SNAPSHOT, LocalOperation, ShopSnapshot, localDb, type LocalUserRecord
 } from "@/lib/local-db";
 import { applyShopOperation, normaliseSnapshot } from "@/lib/shop-data";
-import { canAccessPage, canPerformSyncOperation } from "@/lib/permissions";
+import { canAccessPage, canPerformSyncOperation, projectSnapshotForRole } from "@/lib/permissions";
 import ErpWorkspace from "@/components/erp-workspace";
 
 const ACCOUNT_NAMES = ["الخزينة", "البنك", "المحفظة"];
@@ -71,6 +71,9 @@ export default function HomePage() {
   const [renameValue, setRenameValue] = useState("");
   const [navSearch, setNavSearch] = useState("");
   const syncInProgressRef = useRef(false);
+  const viewSnapshot = useMemo(() => auth
+    ? projectSnapshotForRole(snapshot, auth.user.role, auth.user.username, auth.user.branchId || "")
+    : snapshot, [snapshot, auth]);
 
   async function refreshPendingCount() {
     const count = await localDb().pending.count();
@@ -504,6 +507,14 @@ export default function HomePage() {
     event.preventDefault();
     const name = renameValue.trim();
     if (!name) return;
+    const renameOperation: LocalOperation = {
+      id: "permission-check", type: "rename", payload: { name },
+      baseVersion: snapshot.version, createdAt: new Date().toISOString()
+    };
+    if (!auth || !canPerformSyncOperation(snapshot, auth.user.role, renameOperation, auth.user.username, auth.user.branchId || "")) {
+      setSyncMessage("ليس لديك صلاحية لتغيير اسم المنصة.");
+      return;
+    }
     const op: LocalOperation = {
       id: makeId(),
       type: "rename",
@@ -523,9 +534,9 @@ export default function HomePage() {
     else setSyncMessage("تم حفظ الاسم محليًا أولًا. اربط الجهاز بحساب الموقع لتفعيل المزامنة.");
   }
 
-  const total = useMemo(() => snapshot.balances.reduce((sum, value) => sum + Number(value || 0), 0), [snapshot.balances]);
-  const weekTotal = useMemo(() => snapshot.week.reduce((sum, value) => sum + Number(value || 0), 0), [snapshot.week]);
-  const weekMax = Math.max(1, ...snapshot.week);
+  const total = useMemo(() => viewSnapshot.balances.reduce((sum, value) => sum + Number(value || 0), 0), [viewSnapshot.balances]);
+  const weekTotal = useMemo(() => viewSnapshot.week.reduce((sum, value) => sum + Number(value || 0), 0), [viewSnapshot.week]);
+  const weekMax = Math.max(1, ...viewSnapshot.week);
   const weekday = new Intl.DateTimeFormat("ar-EG", { weekday: "short" });
 
   if (!auth) {
@@ -575,7 +586,7 @@ export default function HomePage() {
           {mobileNavOpen ? "✕" : "☰"}
         </button>
         <div className="mobile-brand-mark">R</div>
-        <strong>{snapshot.name || "REE"}</strong>
+        <strong>{viewSnapshot.name || "REE"}</strong>
         <span className={"mobile-online-dot " + (isOnline ? "is-online" : "is-offline")} />
       </div>
 
@@ -584,7 +595,7 @@ export default function HomePage() {
           <div className="brand">
             <div className="brand-logo">R</div>
             <div className="brand-copy">
-              <strong>{snapshot.name || "REE"}</strong>
+              <strong>{viewSnapshot.name || "REE"}</strong>
               <small>نظام إدارة المحلات</small>
             </div>
             <span className="brand-version">PRO</span>
@@ -742,7 +753,7 @@ export default function HomePage() {
                         <button className="rename-cancel" type="button" onClick={() => setRenameMode(false)}>إلغاء</button>
                       </form>
                     ) : (
-                      <button className="rename-toggle" onClick={() => { setRenameValue(snapshot.name); setRenameMode(true); }}>تغيير اسم المنصة</button>
+                      <button className="rename-toggle" onClick={() => { setRenameValue(viewSnapshot.name); setRenameMode(true); }}>تغيير اسم المنصة</button>
                     )}
                   </div>
                 </section>
@@ -760,10 +771,10 @@ export default function HomePage() {
                   <div className="section-heading"><b>البيع والشراء</b><span /></div>
                   <div className="stats metric-grid">
                     {[
-                      { label: "مبيعات اليوم", tag: "اليوم", value: snapshot.week[6] || 0, icon: "▱", color: "emerald", note: "إجمالي فواتير اليوم" },
+                      { label: "مبيعات اليوم", tag: "اليوم", value: viewSnapshot.week[6] || 0, icon: "▱", color: "emerald", note: "إجمالي فواتير اليوم" },
                       { label: "مبيعات آخر 7 أيام", tag: "هذا الأسبوع", value: weekTotal, icon: "⌁", color: "gold", note: "ملخص حركة البيع" },
-                      { label: "مشتريات", tag: "المشتريات", value: snapshot.buy, icon: "🛒", color: "amber", note: "إجمالي قيمة المشتريات" },
-                      { label: "مصروفات", tag: "المصروفات", value: snapshot.exp, icon: "↶", color: "rose", note: "إجمالي المصروفات" },
+                      { label: "مشتريات", tag: "المشتريات", value: viewSnapshot.buy, icon: "🛒", color: "amber", note: "إجمالي قيمة المشتريات" },
+                      { label: "مصروفات", tag: "المصروفات", value: viewSnapshot.exp, icon: "↶", color: "rose", note: "إجمالي المصروفات" },
                       { label: "إجمالي السيولة", tag: "الرصيد الحالي", value: total, icon: "▣", color: "cyan", note: "كل الأرصدة المتاحة" }
                     ].map((item) => (
                       <article className={"metric-card " + item.color} key={item.label}>
@@ -779,7 +790,7 @@ export default function HomePage() {
                 <section className="dashboard-section">
                   <div className="section-heading"><b>الخزينة والمالية</b><span /></div>
                   <div className="stats finance-grid">
-                    {snapshot.balances.map((value, index) => (
+                    {viewSnapshot.balances.map((value, index) => (
                       <article className={"finance-card " + ["cash", "bank", "wallet"][index]} key={ACCOUNT_NAMES[index]}>
                         <div className="finance-top"><span>رصيد</span><i>{["▣", "⌂", "▤"][index]}</i></div>
                         <small>أرصدة {ACCOUNT_NAMES[index]}</small>
@@ -794,7 +805,7 @@ export default function HomePage() {
                   <section className="panel chart-panel">
                     <div className="panel-heading"><h2>مبيعات آخر 7 أيام</h2><span>ملخص أسبوعي</span></div>
                     <div className="chart">
-                      {snapshot.week.map((value, index) => {
+                      {viewSnapshot.week.map((value, index) => {
                         const day = weekday.format(Date.now() - (6 - index) * 86400000);
                         return (
                           <div className="chart-col" key={index}>
@@ -809,9 +820,9 @@ export default function HomePage() {
                   <section className="panel follow-panel">
                     <div className="panel-heading"><h2>محتاج متابعة</h2><span>ملخص الحسابات</span></div>
                     <div className="follow-lines">
-                      <div className="follow-line"><span>ليك عند العملاء</span><b>{money(snapshot.receivables)}</b></div>
-                      <div className="follow-line"><span>عليك للموردين</span><b>{money(snapshot.payables)}</b></div>
-                      <div className="follow-line"><span className="warn-text">أصناف تحت حد الطلب</span><b className="warn-text">{snapshot.lowStockCount}</b></div>
+                      <div className="follow-line"><span>ليك عند العملاء</span><b>{money(viewSnapshot.receivables)}</b></div>
+                      <div className="follow-line"><span>عليك للموردين</span><b>{money(viewSnapshot.payables)}</b></div>
+                      <div className="follow-line"><span className="warn-text">أصناف تحت حد الطلب</span><b className="warn-text">{viewSnapshot.lowStockCount}</b></div>
                     </div>
                   </section>
                 </div>
@@ -822,7 +833,7 @@ export default function HomePage() {
                     <table>
                       <thead><tr><th>النوع</th><th>البيان</th><th>الحساب</th><th>المبلغ</th></tr></thead>
                       <tbody>
-                        {snapshot.transactions.length ? snapshot.transactions.slice(0, 12).map((item) => (
+                        {viewSnapshot.transactions.length ? viewSnapshot.transactions.slice(0, 12).map((item) => (
                           <tr key={item.id}>
                             <td><span className="pill">{labelForType(item.type)}</span></td>
                             <td>{item.note}</td>
@@ -836,7 +847,7 @@ export default function HomePage() {
                 </section>
               </div>
             ) : (
-              <ErpWorkspace page={activePage} snapshot={snapshot} onCommit={commitOperation} userRole={auth.user.role} username={auth.user.username} branchId={auth.user.branchId} authSession={auth} onAuthSessionUpdate={(next) => { setAuth(next); void syncNow(next); }} onNavigate={(nextPage) => setActivePage(nextPage)} />
+              <ErpWorkspace page={activePage} snapshot={viewSnapshot} onCommit={commitOperation} userRole={auth.user.role} username={auth.user.username} branchId={auth.user.branchId} authSession={auth} onAuthSessionUpdate={(next) => { setAuth(next); void syncNow(next); }} onNavigate={(nextPage) => setActivePage(nextPage)} />
             )}
           </main>
         </div>
