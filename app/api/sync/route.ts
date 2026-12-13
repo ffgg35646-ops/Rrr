@@ -222,7 +222,8 @@ export async function POST(request: Request) {
             currentSnapshot,
             String(identity.role || ""),
             operation,
-            String(identity.username || "")
+            String(identity.username || ""),
+            String(identity.branchId || "")
           )) {
             rejection = "ليس لديك صلاحية لتنفيذ هذه العملية. راجع مدير المؤسسة لتحديث دورك.";
             return;
