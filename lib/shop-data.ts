@@ -691,6 +691,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const previousRecord = index >= 0 ? rows[index] : null;
       const stockModuleKey = systemKey === "pharmacy" ? "module-04" : (systemKey === "computer-shop" || systemKey === "spare-parts") ? "module-05" : "";
       const saleModuleKey = systemKey === "pharmacy" ? "module-03" : systemKey === "computer-shop" ? "module-06" : systemKey === "spare-parts" ? "module-07" : "";
+      const purchaseModuleKey = systemKey === "pharmacy" ? "module-06" : "";
+      const returnModuleKey = systemKey === "pharmacy" ? "module-07" : "";
       const stockRows = stockModuleKey && Array.isArray(system[stockModuleKey]) ? [...system[stockModuleKey]] : [];
       const adjustStock = (itemCode: string, delta: number) => {
         const stockIndex = stockRows.findIndex((item) => [item.code, item.itemCode, item.barcode, item.partNo].some((value) => String(value || "").trim() === itemCode));
@@ -710,6 +712,16 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const quantity = Number(record.quantity || 0);
         if (!itemCode || !Number.isFinite(quantity) || quantity <= 0) throw new Error("أدخل كود الصنف وكمية بيع صحيحة.");
         adjustStock(itemCode, -quantity);
+      } else if ((purchaseModuleKey && moduleKey === purchaseModuleKey) || (returnModuleKey && moduleKey === returnModuleKey)) {
+        if (previousRecord) {
+          const oldCode = String(previousRecord.itemCode || "");
+          const oldQuantity = Number(previousRecord.quantity || 0);
+          if (oldCode && oldQuantity > 0) adjustStock(oldCode, -oldQuantity);
+        }
+        const itemCode = String(record.itemCode || "");
+        const quantity = Number(record.quantity || 0);
+        if (!itemCode || !Number.isFinite(quantity) || quantity <= 0) throw new Error("أدخل كود الصنف وكمية صحيحة لإضافة المخزون.");
+        adjustStock(itemCode, quantity);
       }
       if (index >= 0) rows[index] = { ...rows[index], ...record };
       else rows.unshift(record);
@@ -720,7 +732,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           [systemKey]: {
             ...system,
             [moduleKey]: rows,
-            ...(stockModuleKey && saleModuleKey && moduleKey === saleModuleKey ? { [stockModuleKey]: stockRows } : {})
+            ...((stockModuleKey && (moduleKey === saleModuleKey || moduleKey === purchaseModuleKey || moduleKey === returnModuleKey)) ? { [stockModuleKey]: stockRows } : {})
           }
         }
       };
@@ -743,12 +755,19 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const deletedRecord = rows.find((row) => String(row.id) === recordId);
       const stockModuleKey = systemKey === "pharmacy" ? "module-04" : (systemKey === "computer-shop" || systemKey === "spare-parts") ? "module-05" : "";
       const saleModuleKey = systemKey === "pharmacy" ? "module-03" : systemKey === "computer-shop" ? "module-06" : systemKey === "spare-parts" ? "module-07" : "";
+      const purchaseModuleKey = systemKey === "pharmacy" ? "module-06" : "";
+      const returnModuleKey = systemKey === "pharmacy" ? "module-07" : "";
       const stockRows = stockModuleKey && Array.isArray(system[stockModuleKey]) ? [...system[stockModuleKey]] : [];
-      if (deletedRecord && stockModuleKey && saleModuleKey && moduleKey === saleModuleKey) {
+      if (deletedRecord && stockModuleKey && (moduleKey === saleModuleKey || moduleKey === purchaseModuleKey || moduleKey === returnModuleKey)) {
         const itemCode = String(deletedRecord.itemCode || "");
         const quantity = Number(deletedRecord.quantity || 0);
         const stockIndex = stockRows.findIndex((item) => [item.code, item.itemCode, item.barcode, item.partNo].some((value) => String(value || "").trim() === itemCode));
-        if (stockIndex >= 0 && quantity > 0) stockRows[stockIndex] = { ...stockRows[stockIndex], quantity: Number(stockRows[stockIndex].quantity || 0) + quantity };
+        if (stockIndex >= 0 && quantity > 0) {
+          const delta = moduleKey === saleModuleKey ? quantity : -quantity;
+          const nextQuantity = Number(stockRows[stockIndex].quantity || 0) + delta;
+          if (nextQuantity < 0) throw new Error("لا يمكن حذف الحركة لأن الكمية المضافة تم بيعها أو صرفها بالفعل.");
+          stockRows[stockIndex] = { ...stockRows[stockIndex], quantity: nextQuantity };
+        }
       }
       state.systemSettings.preferences = {
         ...preferences,
@@ -757,7 +776,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           [systemKey]: {
             ...system,
             [moduleKey]: rows.filter((row) => String(row.id) !== recordId),
-            ...(deletedRecord && stockModuleKey && saleModuleKey && moduleKey === saleModuleKey ? { [stockModuleKey]: stockRows } : {})
+            ...(deletedRecord && stockModuleKey && (moduleKey === saleModuleKey || moduleKey === purchaseModuleKey || moduleKey === returnModuleKey) ? { [stockModuleKey]: stockRows } : {})
           }
         }
       };
