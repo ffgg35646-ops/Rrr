@@ -158,6 +158,12 @@ test("personal notes remain private even from privileged owner and admin session
   assert.equal(canPerformSyncOperation(snapshot, "owner", operation("note.save", {
     note: { id: "forged-note", ownerId: "staff" }
   }), "owner"), false);
+  assert.equal(canPerformSyncOperation(snapshot, "owner", operation("note.save", {
+    note: { id: "note-staff", ownerId: "owner", title: "Hijack" }
+  }), "owner"), false, "changing ownerId must not let an administrator take over another user's note");
+  assert.equal(canPerformSyncOperation(snapshot, "owner", operation("note.save", {
+    note: { id: "note-owner", ownerId: "owner", title: "Updated" }
+  }), "owner"), true);
   assert.equal(canViewSyncOperation(snapshot, "admin", operation("note.save", {
     note: { id: "note-staff", ownerId: "staff" }
   }), "admin", "staff"), false);
