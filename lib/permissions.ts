@@ -157,6 +157,33 @@ function operationPage(snapshot: ShopSnapshot, operation: ShopOperation): { page
   return null;
 }
 
+function existingOperationRecord(snapshot: ShopSnapshot, operation: ShopOperation): unknown {
+  const payload = operation.payload || {};
+  if (operation.type === "note.delete") return snapshot.notes.find(note => note.id === String(payload.noteId || ""));
+  if (operation.type === "business.record.save" || operation.type === "business.record.delete") {
+    const record = payload.record as { id?: string } | undefined;
+    const id = operation.type === "business.record.save" ? String(record?.id || "") : String(payload.recordId || "");
+    const systems = snapshot.systemSettings.preferences?.businessSystems as Record<string, Record<string, unknown>> | undefined;
+    const rows = systems?.[String(payload.systemKey || "")]?.[String(payload.moduleKey || "")];
+    return Array.isArray(rows) ? rows.find(row => String((row as { id?: unknown }).id || "") === id) : undefined;
+  }
+  if (operation.type === "hrms.save" || operation.type === "hrms.status") {
+    const kind = String(payload.kind || "");
+    const id = operation.type === "hrms.save"
+      ? String((payload.record as { id?: string } | undefined)?.id || "")
+      : String(payload.recordId || "");
+    const rows = snapshot.hrms[kind as keyof ShopSnapshot["hrms"]] as Array<{ id?: string }> | undefined;
+    return rows?.find(row => String(row.id || "") === id);
+  }
+  if (operation.type === "invoice.delete") return snapshot.docs.find(doc => doc.id === String(payload.invoiceId || ""));
+  if (operation.type === "user.toggle") return snapshot.users.find(user => user.id === String(payload.userId || ""));
+  if (operation.type === "party.toggle") return snapshot.parties.find(party => party.id === String(payload.partyId || ""));
+  if (operation.type === "item.toggle") return snapshot.items.find(item => item.id === String(payload.itemId || ""));
+  if (operation.type === "branch.toggle") return snapshot.branches.find(branch => branch.id === String(payload.branchId || ""));
+  if (operation.type === "seller.toggle") return snapshot.sellers.find(seller => seller.id === String(payload.sellerId || ""));
+  return undefined;
+}
+
 export function canPerformSyncOperation(snapshot: ShopSnapshot, role: string, operation: ShopOperation, username: string): boolean {
   if (isPrivilegedRole(role)) return true;
   if (operation.type === "note.save") {
@@ -168,7 +195,12 @@ export function canPerformSyncOperation(snapshot: ShopSnapshot, role: string, op
     if (note && note.ownerId.toLowerCase() !== username.toLowerCase()) return false;
   }
   const requirement = operationPage(snapshot, operation);
-  return Boolean(requirement && requirement.page && canAccessPage(snapshot, role, requirement.page, requirement.action));
+  if (!requirement || !requirement.page || !canAccessPage(snapshot, role, requirement.page, requirement.action)) return false;
+  if (hasOwnScope(snapshot, role, requirement.page) && requirement.action !== "add") {
+    const existing = existingOperationRecord(snapshot, operation);
+    if (!existing || !isOwnedBy(existing, username)) return false;
+  }
+  return true;
 }
 
 export function canViewSyncOperation(
@@ -222,7 +254,7 @@ export function projectSnapshotForRole(
     hasOwnScope(snapshot, role, page) ? filterOwned(rows, username) : rows;
   const projected = { ...snapshot };
 
-  projected.notes = snapshot.notes.filter(note => note.ownerId.toLowerCase() === username.toLowerCase());
+  projected.notes = has("ملاحظاتي") ? snapshot.notes.filter(note => note.ownerId.toLowerCase() === username.toLowerCase()) : [];
 
   projected.docs = snapshot.docs.filter(doc => {
     const page = doc.name.includes("مشتريات") ? "المشتريات" : "المبيعات";
@@ -230,7 +262,8 @@ export function projectSnapshotForRole(
   });
   projected.quotes = has("عروض الأسعار") ? own("عروض الأسعار", snapshot.quotes) : [];
   projected.purchaseOrders = has("إضافة طلب شراء") ? own("إضافة طلب شراء", snapshot.purchaseOrders) : [];
-  projected.items = has("الأصناف") || has("المخزون") ? own("الأصناف", snapshot.items) : [];
+  const itemPage = has("الأصناف") ? "الأصناف" : "المخزون";
+  projected.items = has("الأصناف") || has("المخزون") ? own(itemPage, snapshot.items) : [];
   projected.categories = has("الأصناف") || has("المخزون") ? snapshot.categories : [];
   projected.stockLog = has("المخزون") || has("تقارير المخزون") ? own("المخزون", snapshot.stockLog) : [];
   projected.stockRequests = has("المخزون") ? own("المخزون", snapshot.stockRequests) : [];
@@ -291,12 +324,13 @@ export function projectSnapshotForRole(
     projected.receivables = 0;
     projected.payables = 0;
   } else {
-    projected.expenses = own("المصروفات والإيرادات", snapshot.expenses);
-    projected.journalEntries = own("المالية والمحاسبة", snapshot.journalEntries);
-    projected.vouchers = own("السداد", snapshot.vouchers);
-    projected.checks = own("الشيكات", snapshot.checks);
-    projected.ledger = has("كشف حساب تفصيلي") || has("الخزينة") || has("البنوك") || has("المحافظ")
-      ? own("كشف حساب تفصيلي", snapshot.ledger) : [];
+    const expensePage = has("المصروفات والإيرادات") ? "المصروفات والإيرادات" : "المالية والمحاسبة";
+    projected.expenses = has(expensePage) ? own(expensePage, snapshot.expenses) : [];
+    projected.journalEntries = has("المالية والمحاسبة") ? own("المالية والمحاسبة", snapshot.journalEntries) : [];
+    projected.vouchers = has("السداد") ? own("السداد", snapshot.vouchers) : [];
+    projected.checks = has("الشيكات") ? own("الشيكات", snapshot.checks) : [];
+    const ledgerPage = has("كشف حساب تفصيلي") ? "كشف حساب تفصيلي" : has("الخزينة") ? "الخزينة" : has("البنوك") ? "البنوك" : "المحافظ";
+    projected.ledger = has(ledgerPage) ? own(ledgerPage, snapshot.ledger) : [];
     projected.transactions = has("مركز التقارير") ? own("مركز التقارير", snapshot.transactions) : [];
   }
 
