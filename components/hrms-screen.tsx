@@ -7,7 +7,7 @@ type HRData = { employees:Row[]; attendance:Row[]; leaves:Row[]; payroll:Row[]; 
 const empty:HRData={employees:[],attendance:[],leaves:[],payroll:[],loans:[],shifts:[],rewards:[],applicants:[],evaluations:[]};
 const tabs=["لوحة HRMS","الموظفون","الحضور والانصراف","الإجازات","المرتبات","السلف والقروض","الورديات","الجزاءات والمكافآت","التوظيف","التقييمات","التقارير"];
 const configs:Record<string,{kind:string;title:string;fields:Array<[string,string,string?]>;columns:Array<[string,string]>;status?:string[]}>={
- "الموظفون":{kind:"employees",title:"تسجيل موظف جديد",fields:[["code","كود الموظف"],["username","اسم المستخدم المرتبط بالحساب"],["name","اسم الموظف"],["nationalId","رقم الهوية"],["phone","الهاتف"],["email","البريد الإلكتروني","email"],["department","القسم"],["jobTitle","المسمى الوظيفي"],["hireDate","تاريخ التعيين","date"],["contractType","نوع العقد"],["contractEnd","نهاية العقد","date"],["basicSalary","الراتب الأساسي","number"]],columns:[["code","الكود"],["name","الموظف"],["department","القسم"],["jobTitle","الوظيفة"],["phone","الهاتف"],["basicSalary","الراتب الأساسي"]]},
+ "الموظفون":{kind:"employees",title:"تسجيل موظف جديد",fields:[["code","كود الموظف"],["username","اسم المستخدم المرتبط بالحساب"],["name","اسم الموظف"],["nationalId","رقم الهوية"],["phone","الهاتف"],["email","البريد الإلكتروني","email"],["department","القسم"],["jobTitle","المسمى الوظيفي"],["hireDate","تاريخ التعيين","date"],["contractType","نوع العقد"],["contractEnd","نهاية العقد","date"],["basicSalary","الراتب الأساسي","number"],["shiftId","معرّف الوردية"]],columns:[["code","الكود"],["name","الموظف"],["department","القسم"],["jobTitle","الوظيفة"],["phone","الهاتف"],["basicSalary","الراتب الأساسي"]]},
  "الحضور والانصراف":{kind:"attendance",title:"تسجيل الحضور والانصراف",fields:[["date","التاريخ","date"],["checkIn","وقت الحضور","time"],["checkOut","وقت الانصراف","time"],["lateMinutes","دقائق التأخير","number"],["status","الحالة"]],columns:[["employeeId","الموظف"],["date","التاريخ"],["checkIn","الحضور"],["checkOut","الانصراف"],["lateMinutes","التأخير"],["status","الحالة"]]},
  "الإجازات":{kind:"leaves",title:"طلب إجازة",fields:[["type","نوع الإجازة"],["from","من","date"],["to","إلى","date"],["days","عدد الأيام","number"],["reason","السبب"]],columns:[["employeeId","الموظف"],["type","النوع"],["from","من"],["to","إلى"],["days","الأيام"],["status","الحالة"]],status:["معتمد","مرفوض"]},
  "المرتبات":{kind:"payroll",title:"إنشاء مسير راتب",fields:[["month","الشهر","month"],["basic","الراتب الأساسي","number"],["allowances","البدلات","number"],["deductions","الخصومات","number"]],columns:[["employeeId","الموظف"],["month","الشهر"],["basic","الأساسي"],["allowances","البدلات"],["deductions","الخصومات"],["net","الصافي"],["status","الحالة"]],status:["معتمد"]},
@@ -46,7 +46,8 @@ export default function HrmsScreen({snapshot,onCommit,userRole,username}:{snapsh
   if(action==="out"&&existing?.checkOut){setMessage("تم تسجيل الانصراف لهذا الموظف اليوم بالفعل.");return;}
   let lateMinutes=Number(existing?.lateMinutes||0);
   if(action==="in"){
-   const shift=hr.shifts[0];
+   const employee=hr.employees.find(e=>e.id===employeeId);
+   const shift=hr.shifts.find(item=>String(item.id||"")===String(employee?.shiftId||"")||String(item.name||"")===String(employee?.shiftId||""))||(hr.shifts.length===1?hr.shifts[0]:undefined);
    if(shift?.start){
     const [sh,sm]=String(shift.start).split(":").map(Number);
     const [nh,nm]=time.split(":").map(Number);
