@@ -151,7 +151,7 @@ export async function GET(request: Request) {
 
     const visibilitySnapshot = await readSnapshot(storeId, identity.legacyOwner);
     const visibleEvents = events.filter(event =>
-      !event.operation || canViewSyncOperation(visibilitySnapshot, String(identity.role || ""), event.operation, String(identity.username || ""), String(event.createdBy || ""))
+      !event.operation || canViewSyncOperation(visibilitySnapshot, String(identity.role || ""), event.operation, String(identity.username || ""), String(event.createdBy || ""), String(identity.branchId || ""))
     );
     return NextResponse.json({
       events: visibleEvents.map((event) => ({
