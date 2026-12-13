@@ -707,6 +707,23 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const purchaseModuleKey = systemKey === "pharmacy" ? "module-06" : "";
       const returnModuleKey = systemKey === "pharmacy" ? "module-07" : "";
       const stockRows = stockModuleKey && Array.isArray(system[stockModuleKey]) ? [...system[stockModuleKey]] : [];
+      if (systemKey === "pharmacy" && moduleKey === "module-03" && previousRecord) {
+        const oldInvoiceNo = String(previousRecord.invoiceNo || "").trim();
+        const oldItemCode = String(previousRecord.itemCode || "").trim();
+        const linkedReturns = (Array.isArray(system["module-07"]) ? system["module-07"] : []).filter((row) =>
+          String(row.originalInvoice || "").trim() === oldInvoiceNo || String(row.originalInvoice || "").trim() === String(previousRecord.id || "")
+        );
+        if (linkedReturns.length) {
+          const returnedQuantity = linkedReturns
+            .filter((row) => String(row.itemCode || "").trim() === oldItemCode)
+            .reduce((sum, row) => sum + Number(row.quantity || 0), 0);
+          if (String(record.invoiceNo || "").trim() !== oldInvoiceNo ||
+              String(record.itemCode || "").trim() !== oldItemCode ||
+              Number(record.quantity || 0) < returnedQuantity) {
+            throw new Error("لا يمكن تغيير بيانات فاتورة بيع مرتبطة بمرتجعات مسجلة إلا بعد معالجة المرتجعات أولًا.");
+          }
+        }
+      }
       if (systemKey === "pharmacy" && moduleKey === "module-07") {
         const originalInvoice = String(record.originalInvoice || "").trim();
         const itemCode = String(record.itemCode || "").trim();
@@ -784,6 +801,14 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const system = current[systemKey] || {};
       const rows = Array.isArray(system[moduleKey]) ? system[moduleKey] : [];
       const deletedRecord = rows.find((row) => String(row.id) === recordId);
+      if (deletedRecord && systemKey === "pharmacy" && moduleKey === "module-03") {
+        const invoiceNo = String(deletedRecord.invoiceNo || "").trim();
+        const returns = Array.isArray(system["module-07"]) ? system["module-07"] : [];
+        if (returns.some((row) =>
+          String(row.originalInvoice || "").trim() === invoiceNo ||
+          String(row.originalInvoice || "").trim() === recordId
+        )) throw new Error("لا يمكن حذف فاتورة بيع لها مرتجعات مسجلة. احذف المرتجعات أولًا.");
+      }
       const stockModuleKey = systemKey === "pharmacy" ? "module-04" : (systemKey === "computer-shop" || systemKey === "spare-parts") ? "module-05" : "";
       const saleModuleKey = systemKey === "pharmacy" ? "module-03" : systemKey === "computer-shop" ? "module-06" : systemKey === "spare-parts" ? "module-07" : "";
       const purchaseModuleKey = systemKey === "pharmacy" ? "module-06" : "";
