@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { applyShopOperation, createDefaultSnapshot } from "../lib/shop-data.ts";
 import { isAppendOnlyOperation } from "../lib/sync-policy.ts";
+import { canAccessPage, canPerformSyncOperation, projectSnapshotForRole } from "../lib/permissions.ts";
 
 function operation(type, payload) {
   return { id: "test-operation", type, payload, baseVersion: 1, createdAt: "2026-12-13T08:00:00.000Z" };
@@ -50,6 +51,51 @@ test("absolute stock counts require conflict checks; waste remains a validated d
   assert.equal(isAppendOnlyOperation(snapshot, operation("stock.adjust", { mode: "set" })), false);
   assert.equal(isAppendOnlyOperation(snapshot, operation("stock.adjust", { mode: "opening" })), false);
   assert.equal(isAppendOnlyOperation(snapshot, operation("stock.adjust", { mode: "waste" })), true);
+});
+
+test("role permissions restrict note ownership, private pages and branch visibility", () => {
+  const snapshot = createDefaultSnapshot();
+  snapshot.systemSettings.roles.push({
+    id: "role-clerk",
+    name: "موظف",
+    permissions: {
+      "ملاحظاتي": { view: true, add: true, edit: true, delete: true, scope: "الخاص به فقط" },
+      "المخزون": { view: true, add: false, edit: false, delete: false, scope: "الكل" }
+    }
+  });
+  snapshot.notes = [
+    { id: "note-a", ownerId: "alice", title: "A", content: "", fontFamily: "Arial", fontSize: 16, color: "#000000", backgroundColor: "#ffffff", images: [], createdAt: "", updatedAt: "" },
+    { id: "note-b", ownerId: "bob", title: "B", content: "", fontFamily: "Arial", fontSize: 16, color: "#000000", backgroundColor: "#ffffff", images: [], createdAt: "", updatedAt: "" }
+  ];
+  snapshot.balances = [1200, 2500, 3000];
+  snapshot.branches = [
+    { id: "branch-a", key: "a", n: "فرع A", primary: true },
+    { id: "branch-b", key: "b", n: "فرع B", primary: false }
+  ];
+  snapshot.items = [{
+    id: "item-1", code: "X", n: "X", bar: "", cat: "", unit: "قطعة", cost: 1, price: 2, min: 0,
+    stock: { "branch-a": 4, "branch-b": 9 }
+  }];
+
+  assert.equal(canAccessPage(snapshot, "موظف", "ملاحظاتي", "view"), true);
+  assert.equal(canAccessPage(snapshot, "موظف", "المالية والمحاسبة", "view"), false);
+  assert.equal(canPerformSyncOperation(snapshot, "موظف", operation("note.delete", {
+    noteId: "note-b", ownerId: "alice"
+  }), "alice"), false);
+  assert.equal(canPerformSyncOperation(snapshot, "موظف", operation("note.delete", {
+    noteId: "note-a", ownerId: "alice"
+  }), "alice"), true);
+
+  const projected = projectSnapshotForRole(snapshot, "موظف", "alice", "branch-a");
+  assert.deepEqual(projected.notes.map(note => note.id), ["note-a"]);
+  assert.deepEqual(projected.balances, [0, 0, 0]);
+  assert.deepEqual(projected.branches.map(branch => branch.id), ["branch-a"]);
+  assert.deepEqual(projected.items[0].stock, { "branch-a": 4 });
+
+  const wrongBranch = operation("stock.adjust", {
+    branchId: "branch-b", mode: "set", lines: [{ itemId: "item-1", quantity: 1 }]
+  });
+  assert.equal(canPerformSyncOperation(snapshot, "موظف", wrongBranch, "alice", "branch-a"), false);
 });
 
 test("server reducer rejects duplicate appointments across devices", () => {
