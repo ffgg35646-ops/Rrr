@@ -60,6 +60,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "بيانات الدخول غير صحيحة." }, { status: 401 });
     }
 
+    if (user.active === false) {
+      return NextResponse.json({ error: "تم إيقاف هذا الحساب. تواصل مع مدير المؤسسة." }, { status: 403 });
+    }
+
     if (user.emailVerified === false) {
       return NextResponse.json({ error: "يجب تأكيد بريدك الإلكتروني من الرسالة المرسلة قبل تسجيل الدخول." }, { status: 403 });
     }
@@ -73,10 +77,11 @@ export async function POST(request: Request) {
       user = { ...user, accountId, storeId, legacyOwner: true };
     }
     const id = String(user._id);
-    const token = createSession({ id, username: user.username, accountId: user.accountId, storeId: user.storeId, legacyOwner: user.legacyOwner });
+    const role = String(user.role || "owner");
+    const token = createSession({ id, username: user.username, role, accountId: user.accountId, storeId: user.storeId, legacyOwner: user.legacyOwner });
     return NextResponse.json({
       token,
-      user: { id, username: user.username, email: user.email, role: user.role || "owner", accountId: user.accountId, storeId: user.storeId },
+      user: { id, username: user.username, email: user.email, role, accountId: user.accountId, storeId: user.storeId, branchId: user.branchId },
       offlineCredential: { salt: user.salt, hash: user.passwordHash }
     });
   } catch (error) {
