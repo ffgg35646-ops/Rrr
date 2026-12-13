@@ -314,7 +314,8 @@ export default function HomePage() {
           const response = await fetch("/api/auth/register", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username, email: loginEmail, password: loginPassword, accountId, storeId }) });
           const data = await response.json() as LoginResponse;
           if (!response.ok) throw new Error(data.error || "تعذر إنشاء الحساب.");
-          const session: AuthSession = { token: data.token, user: data.user, offlineCredential: data.offlineCredential };
+          if (data.verificationRequired) { setLoginError(data.message || "تحقق من بريدك الإلكتروني لتفعيل الحساب."); return; }
+          const session: AuthSession = { token: data.token, user: data.user, offlineCredential: data.offlineCredential || { salt: "", hash: "" } };
           await db.kv.put({ key: "auth", value: session });
           setAuth(session); setLoginPassword("");
           setSyncMessage("تم إنشاء الحساب وربطه بالمحل. جارٍ تجهيز المزامنة.");
