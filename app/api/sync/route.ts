@@ -285,7 +285,7 @@ export async function POST(request: Request) {
           } else if (stampedOperation.type === "business.record.save" || stampedOperation.type === "hrms.save") {
             const key = stampedOperation.type === "business.record.save" ? "record" : "record";
             const record = stampedPayload[key] as Record<string, unknown> | undefined;
-            if (record) stampedPayload[key] = { ...record, createdBy: identity.deviceId ? String(record.createdBy || actor) : actor };
+            if (record) stampedPayload[key] = { ...record, createdBy: actor };
           } else {
             const nestedKey = stampedOperation.type === "invoice.create" ? "invoice"
               : stampedOperation.type === "voucher.create" ? "voucher"
@@ -299,7 +299,7 @@ export async function POST(request: Request) {
               : "";
             if (nestedKey) {
               const record = stampedPayload[nestedKey] as Record<string, unknown> | undefined;
-              if (record) stampedPayload[nestedKey] = { ...record, createdBy: String(record.createdBy || actor) };
+              if (record) stampedPayload[nestedKey] = { ...record, createdBy: actor };
             }
             if (stampedOperation.type === "expense.create" || stampedOperation.type === "stock.request") {
               stampedPayload.createdBy = actor;
