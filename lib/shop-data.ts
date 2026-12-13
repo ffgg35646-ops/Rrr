@@ -1565,7 +1565,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (Number(item.stock[branchId] || 0) < line.quantity) throw new Error("الكمية المطلوبة أكبر من الرصيد المتاح للصنف: " + item.n);
       });
       state.stockRequests.unshift({
-        id: String(payload.id || operation.id), branchId, type,
+        id: String(payload.id || operation.id), branchId, type, createdBy: String(payload.createdBy || ""),
         source: String(payload.source || "حركة مخزنية"), note: String(payload.note || ""),
         date: String(payload.date || today()), lines: clean, status: "في انتظار الإذن"
       });
@@ -1714,7 +1714,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       state.balances[account] += direction * amount;
       if (kind === "مصروف") state.exp += amount;
       state.expenses.unshift({
-        id: operation.id, date: today(), kind, category, amount, account: account as AccountIndex, note
+        id: operation.id, date: today(), kind, category, amount, account: account as AccountIndex, note, createdBy: String(payload.createdBy || "")
       });
       addLedger(state, operation, account, direction * amount, kind + " · " + category + (note ? " · " + note : ""));
       addTransaction(state, operation, kind, category + (note ? " · " + note : ""), account, amount);
