@@ -14,7 +14,7 @@ export async function getActiveDevice(request: Request) {
   if (!link || !link.accountId || !link.storeId || !link.deviceId) return null;
   const db = await getDb();
   let username = String(link.username || "");
-  if (!username) {
+  if (!username || username.toLowerCase() === "admin") {
     const owner = await db.collection("users").findOne({
       accountId: String(link.accountId),
       storeId: String(link.storeId),
