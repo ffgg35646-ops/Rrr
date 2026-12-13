@@ -24,11 +24,11 @@ export async function POST(request: Request) {
     // atomic. Otherwise a failed insert can permanently consume a valid code.
     const client = await getMongoClient();
     const transaction = client.startSession();
-    let rejection: { error: string; status: number } | null = null;
+    const outcome: { rejection: { error: string; status: number } | null } = { rejection: null };
 
     try {
       await transaction.withTransaction(async () => {
-        rejection = null;
+        outcome.rejection = null;
         const pairing = await codes.findOne({
           codeHash: hashSecret(code),
           status: "pending",
@@ -36,7 +36,7 @@ export async function POST(request: Request) {
         }, { session: transaction });
 
         if (!pairing) {
-          rejection = { error: "الكود غير صالح أو منتهي أو تم استخدامه.", status: 404 };
+          outcome.rejection = { error: "الكود غير صالح أو منتهي أو تم استخدامه.", status: 404 };
           return;
         }
 
@@ -46,7 +46,7 @@ export async function POST(request: Request) {
           revokedAt: { $exists: false }
         }, { session: transaction });
         if (existing) {
-          rejection = { error: "هذا الحساب مرتبط بالفعل بجهاز. افصل الجهاز الحالي أولًا.", status: 409 };
+          outcome.rejection = { error: "هذا الحساب مرتبط بالفعل بجهاز. افصل الجهاز الحالي أولًا.", status: 409 };
           return;
         }
 
@@ -56,7 +56,7 @@ export async function POST(request: Request) {
           revokedAt: { $exists: false }
         }, { session: transaction });
         if (deviceExisting) {
-          rejection = { error: "هذا البرنامج مرتبط بالفعل بحساب آخر. افصل الربط السابق أولًا.", status: 409 };
+          outcome.rejection = { error: "هذا البرنامج مرتبط بالفعل بحساب آخر. افصل الربط السابق أولًا.", status: 409 };
           return;
         }
 
@@ -75,7 +75,7 @@ export async function POST(request: Request) {
         }, { session: transaction });
 
         if (claimed.modifiedCount !== 1) {
-          rejection = { error: "تم استخدام الكود بالفعل.", status: 409 };
+          outcome.rejection = { error: "تم استخدام الكود بالفعل.", status: 409 };
           return;
         }
 
@@ -95,7 +95,7 @@ export async function POST(request: Request) {
       await transaction.endSession();
     }
 
-    if (rejection) return NextResponse.json({ error: rejection.error }, { status: rejection.status });
+    if (outcome.rejection) return NextResponse.json({ error: outcome.rejection.error }, { status: outcome.rejection.status });
     return NextResponse.json({ ok: true, message: "تم قبول الكود. افتح البرنامج ليكمل تأكيد الربط." });
   } catch (error) {
     if (error && typeof error === "object" && "code" in error && Number((error as { code?: unknown }).code) === 11000) {
