@@ -2,6 +2,7 @@
 
 import SystemAdminScreen from "@/components/system-admin-screen";
 import SystemSettingsScreen from "@/components/system-settings-screen";
+import HrmsScreen from "@/components/hrms-screen";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type ButtonHTMLAttributes, Fragment } from "react";
 import {
   formatMoney, getAvailableReturnQuantity, getItemStock,
@@ -3748,6 +3749,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     if (page === "التحويلات المالية") return <Stable.MoneyTransferScreen />;
     if (page === "مركز التقارير") return <Stable.ReportsScreen />;
     if (page === "تقارير المبيعات") return <Stable.SalesReportsScreen />;
+    if (page === "نظام إدارة الموارد البشرية (HRMS)") return <HrmsScreen snapshot={snapshot} onCommit={onCommit} />;
     if (page === "التقارير المالية والموارد البشرية") return <Stable.ExtendedReportsScreen />;
     if (page === "مركز الاستعلامات") return <Stable.QueryScreen />;
     if (page === "تقارير المخزون") return <Stable.StockReports />;
