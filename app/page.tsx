@@ -235,6 +235,12 @@ export default function HomePage() {
         }
         nextSnapshot.version = Number(event.sequence || nextSnapshot.version);
       }
+      if (Array.isArray(data.roleDefinitions)) {
+        nextSnapshot.systemSettings = {
+          ...nextSnapshot.systemSettings,
+          roles: data.roleDefinitions
+        };
+      }
       nextSnapshot.version = Number(data.cursor ?? nextSnapshot.version);
 
       await db.transaction("rw", db.kv, async () => {
