@@ -434,9 +434,9 @@ function businessFinanceEntry(systemKey: string, moduleKey: string, record: Reco
   else if (systemKey === "gym" && moduleKey === "module-09") { category = "مبيعات وخدمات الجيم"; amount = amountOf("amount"); }
   else if (systemKey === "real-estate" && moduleKey === "module-05") { category = "تحصيل أقساط عقارية"; amount = amountOf("paid"); }
   else if (systemKey === "real-estate" && moduleKey === "module-08") { category = textOf("type") === "مصروف" ? "مصروفات عقارية" : "إيرادات عقارية"; kind = textOf("type") === "مصروف" ? "مصروف" : "إيراد"; amount = amountOf("amount"); }
-  else if (systemKey === "computer-shop" && moduleKey === "module-06") { category = "مبيعات محل الكمبيوتر"; amount = Object.prototype.hasOwnProperty.call(record, "paid") ? amountOf("paid") : amountOf("total") || amountOf("quantity") * amountOf("unitPrice"); }
+  else if (systemKey === "computer-shop" && moduleKey === "module-06") { kind = textOf("transactionType") === "شراء" ? "مصروف" : "إيراد"; category = kind === "مصروف" ? "مشتريات محل الكمبيوتر" : "مبيعات محل الكمبيوتر"; amount = Object.prototype.hasOwnProperty.call(record, "paid") ? amountOf("paid") : amountOf("total") || amountOf("quantity") * amountOf("unitPrice"); }
   else if (systemKey === "law-office" && moduleKey === "module-09") { kind = textOf("type") === "مصروف" ? "مصروف" : "إيراد"; category = kind === "مصروف" ? "مصروفات مكتب المحاماة" : "أتعاب مكتب المحاماة"; amount = amountOf("paid"); }
-  else if (systemKey === "spare-parts" && moduleKey === "module-07") { category = "مبيعات قطع الغيار"; amount = Object.prototype.hasOwnProperty.call(record, "paid") ? amountOf("paid") : amountOf("total") || amountOf("quantity") * amountOf("unitPrice"); }
+  else if (systemKey === "spare-parts" && moduleKey === "module-07") { kind = textOf("transactionType") === "شراء" ? "مصروف" : "إيراد"; category = kind === "مصروف" ? "مشتريات قطع الغيار" : "مبيعات قطع الغيار"; amount = Object.prototype.hasOwnProperty.call(record, "paid") ? amountOf("paid") : amountOf("total") || amountOf("quantity") * amountOf("unitPrice"); }
   else if (systemKey === "salon" && moduleKey === "module-09") { kind = textOf("type") === "مصروف" ? "مصروف" : "إيراد"; category = kind === "مصروف" ? "مصروفات الصالون" : "مبيعات الصالون"; amount = amountOf("amount"); }
   else if (systemKey === "flight-booking" && moduleKey === "module-07") { kind = textOf("type") === "استرداد" ? "مصروف" : "إيراد"; category = kind === "مصروف" ? "استردادات حجوزات الطيران" : "تحصيل وعمولات الطيران"; amount = amountOf("amount"); }
   else if (systemKey === "driving-school" && moduleKey === "module-09") { category = "رسوم مدرسة القيادة"; amount = amountOf("paid"); }
@@ -1108,15 +1108,21 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       } else if (systemKey === "pharmacy" && moduleKey === "module-07") {
         // Pharmacy returns are handled against the source invoice batches above.
       } else if (saleModuleKey && moduleKey === saleModuleKey) {
+        const bidirectionalStock = systemKey === "computer-shop" || systemKey === "spare-parts";
+        const oldDirection = previousRecord && bidirectionalStock && String(previousRecord.transactionType || "") === "شراء" ? 1 : -1;
+        const newDirection = bidirectionalStock && String(record.transactionType || "") === "شراء" ? 1 : -1;
+        if (bidirectionalStock && !["بيع", "شراء"].includes(String(record.transactionType || ""))) {
+          throw new Error("اختر نوع حركة صالحًا: بيع أو شراء.");
+        }
         if (previousRecord) {
           const oldCode = String(previousRecord.itemCode || "");
           const oldQuantity = Number(previousRecord.quantity || 0);
-          if (oldCode && oldQuantity > 0) adjustStock(oldCode, oldQuantity);
+          if (oldCode && oldQuantity > 0) adjustStock(oldCode, -oldDirection * oldQuantity);
         }
         const itemCode = String(record.itemCode || "");
         const quantity = Number(record.quantity || 0);
-        if (!itemCode || !Number.isFinite(quantity) || quantity <= 0) throw new Error("أدخل كود الصنف وكمية بيع صحيحة.");
-        adjustStock(itemCode, -quantity);
+        if (!itemCode || !Number.isFinite(quantity) || quantity <= 0) throw new Error("أدخل كود الصنف وكمية صحيحة.");
+        adjustStock(itemCode, newDirection * quantity);
       } else if ((purchaseModuleKey && moduleKey === purchaseModuleKey) || (returnModuleKey && moduleKey === returnModuleKey)) {
         if (previousRecord) {
           const oldCode = String(previousRecord.itemCode || "");
