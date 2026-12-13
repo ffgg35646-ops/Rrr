@@ -1816,7 +1816,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
       balance_sheet:"الميزانية العمومية", income_statement:"قائمة الدخل", client_ledger:"كشف حساب العميل",
       client_aging:"أعمار ديون العملاء", supplier_ledger:"كشف حساب المورد", inventory_detailed:"تقييم المخزون (تفصيلي)",
       inventory_summary:"تقييم المخزون (ملخص)", hr_hub:"تقارير الموارد البشرية", hr_attendance:"تقرير الحضور",
-      hr_salaries:"تقرير المرتبات", hr_leaves:"تقارير الإجازات", hr_leave_balances:"تقرير أرصدة الإجازات", hr_advances:"تقرير السلف"
+      hr_salaries:"تقرير المرتبات", hr_leaves_summary:"ملخص تقارير الإجازات", hr_leaves_detailed:"تفاصيل تقارير الإجازات", hr_leave_balances:"تقرير أرصدة الإجازات", hr_advances_summary:"ملخص تقرير السلف", hr_advances_detailed:"تفاصيل تقرير السلف"
     };
     const title = titleMap[report] || "التقارير";
     let headers: string[] = [];
@@ -1877,7 +1877,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
         ["تقرير أرصدة الإجازات","المستحق والمستهلك والمتبقي لكل موظف في تاريخ معين.","hr_leave_balances"],
         ["تقرير السلف","سلف الموظفين والمسدد منها في تاريخ معين ومرتب خلال فترة.","hr_advances"]
       ] as const;
-      rows = <>{hrCards.map(([name,desc,key])=><tr key={key}><td><b>{name}</b><div className="erp-muted">{desc}</div></td><td><Action kind="secondary" onClick={()=>setReport(key)}>عرض التقرير</Action></td></tr>)}</>;
+      rows = <>{hrCards.map(([name,desc,key])=><tr key={key}><td><b>{name}</b><div className="erp-muted">{desc}</div></td><td>{key === "hr_leaves" || key === "hr_advances" ? <><Action kind="secondary" onClick={()=>setReport(key + "_summary")}>ملخص</Action> <Action kind="secondary" onClick={()=>setReport(key + "_detailed")}>تفصيلي</Action></> : <Action kind="secondary" onClick={()=>setReport(key)}>عرض التقرير</Action>}</td></tr>)}</>;
       headers = ["التقرير","الإجراء"];
     } else if (hrReport) {
       headers = ["البيان","الحالة"];
@@ -1901,7 +1901,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
               <option value="balance_sheet">الميزانية العمومية</option><option value="income_statement">قائمة الدخل</option>
               <option value="client_ledger">كشف حساب العميل</option><option value="client_aging">أعمار ديون العملاء</option>
               <option value="supplier_ledger">كشف حساب المورد</option><option value="inventory_detailed">تقييم المخزون (تفصيلي)</option><option value="inventory_summary">تقييم المخزون (ملخص)</option>
-            </optgroup><optgroup label="تقارير الموارد البشرية"><option value="hr_hub">مركز تقارير الموارد البشرية</option><option value="hr_attendance">تقرير الحضور</option><option value="hr_salaries">تقرير المرتبات</option><option value="hr_leaves">تقارير الإجازات</option><option value="hr_leave_balances">أرصدة الإجازات</option><option value="hr_advances">تقرير السلف</option></optgroup>
+            </optgroup><optgroup label="تقارير الموارد البشرية"><option value="hr_hub">مركز تقارير الموارد البشرية</option><option value="hr_attendance">تقرير الحضور</option><option value="hr_salaries">تقرير المرتبات</option><option value="hr_leaves">تقارير الإجازات</option><option value="hr_leaves_summary">ملخص الإجازات</option><option value="hr_leaves_detailed">تفاصيل الإجازات</option><option value="hr_leave_balances">أرصدة الإجازات</option><option value="hr_advances">تقرير السلف</option><option value="hr_advances_summary">ملخص السلف</option><option value="hr_advances_detailed">تفاصيل السلف</option></optgroup>
           </SelectInput></Field>
           {!hrReport && <><Field label="من تاريخ"><TextInput type="date" value={from} onChange={(e)=>setFrom(e.target.value)} /></Field><Field label="إلى تاريخ"><TextInput type="date" value={to} onChange={(e)=>setTo(e.target.value)} /></Field><Field label="الفرع"><SelectInput value={branchId} onChange={(e)=>setBranchId(e.target.value)}><option value="all">كل الفروع</option>{activeBranches.map((b)=><option key={b.id} value={b.id}>{b.n}</option>)}</SelectInput></Field></>}
           {(report === "client_ledger" || report === "supplier_ledger" || report === "client_aging") && <Field label={report === "supplier_ledger" ? "المورد" : "العميل"}><SelectInput value={partyId} onChange={(e)=>setPartyId(e.target.value)}><option value="">كل الحسابات</option>{(report === "supplier_ledger" ? supplierRows : clientRows).map((p)=><option key={p.id} value={p.id}>{p.n}</option>)}</SelectInput></Field>}
