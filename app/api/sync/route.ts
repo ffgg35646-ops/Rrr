@@ -97,9 +97,10 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
 
     if (url.searchParams.get("bootstrap") === "1" || !url.searchParams.has("since")) {
+      const snapshot = await readSnapshot(storeId, identity.legacyOwner);
       return NextResponse.json({
-        snapshot: await readSnapshot(storeId, identity.legacyOwner),
-        cursor,
+        snapshot,
+        cursor: Number(snapshot.version || cursor),
         serverTime: new Date().toISOString()
       });
     }
