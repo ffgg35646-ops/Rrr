@@ -394,6 +394,12 @@ export function projectSnapshotForRole(
   } else {
     projected.items = [];
   }
+  const canReadCost = has("المشتريات") || has("المخزون") || has("المالية والمحاسبة");
+  projected.items = projected.items.map(item => canReadCost ? item : { ...item, cost: 0 });
+  projected.docs = projected.docs.map(doc => canReadCost ? doc : {
+    ...doc,
+    cart: doc.cart.map(line => ({ ...line, cost: 0 }))
+  });
   projected.categories = canReadProducts ? snapshot.categories : [];
   projected.stockLog = has("المخزون") || has("تقارير المخزون") ? own("المخزون", snapshot.stockLog) : [];
   projected.stockRequests = has("المخزون") ? own("المخزون", snapshot.stockRequests) : [];
