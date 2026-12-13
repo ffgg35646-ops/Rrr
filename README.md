@@ -20,7 +20,7 @@ Arabic RTL shop-management and point-of-sale system built with an online-first, 
 4. Set ADMIN_USERNAME and a strong ADMIN_PASSWORD. The first successful login with these credentials creates the owner account.
 5. Install dependencies with npm install, then run npm run dev.
 
-A device must complete one successful online login before offline login can be enabled on that device. The local database is stored in the browser's IndexedDB.
+In a normal web browser, complete one successful online login before using that same browser profile offline. The Windows desktop client has separate local users stored in its persistent IndexedDB profile; it starts with local admin credentials and does not require a website login.
 
 ## Online/offline priority
 
@@ -46,8 +46,8 @@ The desktop wrapper uses Electron 22.3.27, the final Electron major line selecte
 1. Build the installers from a Windows runner with `npm install --prefix desktop` and `npm run desktop:build`.
 2. Install the matching x64 or 32-bit (ia32) setup file.
 3. On first launch, enter the HTTPS URL of the deployed RRR web application.
-4. Sign in once while online and allow the home page and required screens to load before going offline.
-5. Later, use the same Windows profile to sign in offline. Local operations remain in IndexedDB and sync when the connection returns.
+4. On first launch, stay online and allow the home page and required screens to load so the app shell is cached. Sign in locally with `admin` / `1234` and change the default password.
+5. The same Windows profile can then sign in locally while offline. To share data with the website, pair it using the one-time code described below. Local operations remain in IndexedDB and sync after pairing when the connection returns.
 
 The desktop executable is a Windows client, not a bundled MongoDB server. Online authentication and synchronization still require the existing hosted API and MongoDB configuration. First-time setup requires internet access. The Windows 7 build uses an older Chromium/Electron runtime because newer Electron releases dropped Windows 7; keep this client limited to the trusted RRR application URL and do not browse arbitrary sites inside it.
 
