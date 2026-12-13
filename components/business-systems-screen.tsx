@@ -9,7 +9,7 @@ type System = { key: string; name: string; english: string; description: string;
 type RecordRow = Record<string, unknown> & { id: string };
 
 const moduleNames = (labels: string[]): Module[] => labels.map((label, index) => ({
-  key: "module-" + String(index + 1).padStart(2, "0"),
+  key: "activeModuleDef-" + String(index + 1).padStart(2, "0"),
   label
 }));
 
@@ -149,6 +149,7 @@ const moduleFields: Record<string, Field[][]> = {
     [f("from","من تاريخ","date"),f("to","إلى تاريخ","date"),f("reportType","نوع التقرير"),f("notes","ملاحظات")]
   ]
 };
+const EMPTY_ROWS: RecordRow[] = [];
 const makeId = () => typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : "biz-" + Date.now() + "-" + Math.random().toString(16).slice(2);
 const today = () => new Date().toLocaleDateString("en-CA");
 type Props = { page: string; snapshot: ShopSnapshot; onCommit: (type: string, payload: Record<string, unknown>) => Promise<void>; onNavigate: (page: string) => void };
@@ -165,10 +166,10 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   const allData = preferences.businessSystems && typeof preferences.businessSystems === "object"
     ? preferences.businessSystems as Record<string, Record<string, RecordRow[]>>
     : {};
-  const module = selected?.modules.find((item) => item.key === activeModule);
-  const moduleIndex = selected && module ? selected.modules.findIndex((item) => item.key === module.key) : -1;
+  const activeModuleDef = selected?.modules.find((item) => item.key === activeModule);
+  const moduleIndex = selected && activeModuleDef ? selected.modules.findIndex((item) => item.key === activeModuleDef.key) : -1;
   const activeFields = selected && moduleIndex >= 0 ? (moduleFields[selected.key]?.[moduleIndex] || selected.fields) : [];
-  const rows = selected && module && Array.isArray(allData[selected.key]?.[module.key]) ? allData[selected.key][module.key] : [];
+  const rows = selected && activeModuleDef && Array.isArray(allData[selected.key]?.[activeModuleDef.key]) ? allData[selected.key][activeModuleDef.key] : EMPTY_ROWS;
   const dashboardStats = selected ? selected.modules.slice(1).map((item) => {
     const records = allData[selected.key]?.[item.key] || [];
     const total = records.reduce((sum, row) => sum + Number(row.amount || row.total || row.paid || 0), 0);
@@ -180,21 +181,21 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   const openEdit = (row: RecordRow) => { setEditing(row); setForm(Object.fromEntries(Object.entries(row).map(([key, value]) => [key, String(value ?? "")]))); setMessage(""); };
   const save = async (event: FormEvent) => {
     event.preventDefault();
-    if (!selected || !module) return;
+    if (!selected || !activeModuleDef) return;
     const firstField = activeFields[0];
     if (firstField && !String(form[firstField.key] || "").trim()) { setMessage("أدخل " + firstField.label + " أولًا."); return; }
     setBusy(true); setMessage("");
     try {
       const values = Object.fromEntries(activeFields.map((field) => [field.key, field.type === "number" ? Number(form[field.key] || 0) : String(form[field.key] || "")]));
-      await onCommit("business.record.save", { systemKey: selected.key, moduleKey: module.key, record: { ...values, id: editing?.id || makeId(), createdAt: editing?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() } });
+      await onCommit("business.record.save", { systemKey: selected.key, moduleKey: activeModuleDef.key, record: { ...values, id: editing?.id || makeId(), createdAt: editing?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() } });
       setForm({}); setEditing(null); setMessage("تم حفظ السجل محليًا، وسيتم إدراجه في المزامنة تلقائيًا.");
     } catch (error) { setMessage(error instanceof Error ? error.message : "تعذر حفظ السجل."); }
     finally { setBusy(false); }
   };
   const remove = async (row: RecordRow) => {
-    if (!selected || !module || !window.confirm("هل تريد حذف هذا السجل؟")) return;
+    if (!selected || !activeModuleDef || !window.confirm("هل تريد حذف هذا السجل؟")) return;
     setBusy(true); setMessage("");
-    try { await onCommit("business.record.delete", { systemKey: selected.key, moduleKey: module.key, recordId: row.id }); setMessage("تم حذف السجل."); if (editing?.id === row.id) { setEditing(null); setForm({}); } }
+    try { await onCommit("business.record.delete", { systemKey: selected.key, moduleKey: activeModuleDef.key, recordId: row.id }); setMessage("تم حذف السجل."); if (editing?.id === row.id) { setEditing(null); setForm({}); } }
     catch (error) { setMessage(error instanceof Error ? error.message : "تعذر حذف السجل."); }
     finally { setBusy(false); }
   };
@@ -207,9 +208,9 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   return <div className="erp-workspace">
     <section className="erp-panel"><div className="erp-page-title"><div><span>{selected.english}</span><h1>{selected.name}</h1></div><button type="button" className="erp-action secondary" onClick={() => onNavigate("دليل الأنظمة")}>دليل الأنظمة</button></div><p className="erp-muted">{selected.description}</p>{selected.note && <p className="erp-message">{selected.note}</p>}</section>
     <section className="erp-panel"><h2>أقسام النظام</h2><div className="erp-tabs">{selected.modules.map((item) => <button type="button" key={item.key} className={"erp-tab " + (activeModule === item.key ? "active" : "")} onClick={() => { setActiveModule(item.key); setEditing(null); setForm({}); setQuery(""); setMessage(""); }}>{item.label} <small>({(allData[selected.key]?.[item.key] || []).length})</small></button>)}</div></section>
-    {module?.key === "module-01" && <section className="erp-panel"><h2>ملخص النشاط</h2><div className="erp-summary-grid">{dashboardStats.map((stat) => <article className="erp-summary" key={stat.label}><small>{stat.label}</small><strong>{stat.count}</strong><span className="erp-muted">إجمالي السجلات · {stat.total.toLocaleString("en-US")}</span></article>)}</div><p className="erp-muted">اختر أي قسم من الأقسام بالأعلى لبدء تسجيل البيانات وإدارتها.</p></section>}
-    {module && module.key !== "module-01" && <section className="erp-panel">
-      <div className="erp-page-title"><div><span>{selected.english}</span><h2>{module.label}</h2></div><button type="button" className="erp-action primary" onClick={openNew}>إضافة سجل جديد</button></div>
+    {activeModuleDef?.key === "activeModuleDef-01" && <section className="erp-panel"><h2>ملخص النشاط</h2><div className="erp-summary-grid">{dashboardStats.map((stat) => <article className="erp-summary" key={stat.label}><small>{stat.label}</small><strong>{stat.count}</strong><span className="erp-muted">إجمالي السجلات · {stat.total.toLocaleString("en-US")}</span></article>)}</div><p className="erp-muted">اختر أي قسم من الأقسام بالأعلى لبدء تسجيل البيانات وإدارتها.</p></section>}
+    {activeModuleDef && activeModuleDef.key !== "activeModuleDef-01" && <section className="erp-panel">
+      <div className="erp-page-title"><div><span>{selected.english}</span><h2>{activeModuleDef.label}</h2></div><button type="button" className="erp-action primary" onClick={openNew}>إضافة سجل جديد</button></div>
       {message && <div className="erp-message" role="status">{message}</div>}
       <label className="erp-field"><span>بحث داخل السجلات</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="ابحث بالاسم أو الرقم أو الحالة..." /></label>
       {(editing || Object.keys(form).length > 0) && <form className="erp-form-grid" onSubmit={save}>
@@ -219,6 +220,6 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       <div className="erp-table-wrap"><table className="erp-table"><thead><tr>{activeFields.slice(0, 6).map((field) => <th key={field.key}>{field.label}</th>)}<th>الإجراءات</th></tr></thead><tbody>{filteredRows.length ? filteredRows.map((row) => <tr key={row.id}>{activeFields.slice(0, 6).map((field) => <td key={field.key}>{String(row[field.key] ?? "—")}</td>)}<td><button type="button" className="erp-action secondary" disabled={busy} onClick={() => openEdit(row)}>تعديل</button> <button type="button" className="erp-action danger" disabled={busy} onClick={() => void remove(row)}>حذف</button></td></tr>) : <tr><td colSpan={7} className="erp-empty">لا توجد سجلات في هذا القسم حتى الآن.</td></tr>}</tbody></table></div>
       <p className="erp-muted">عدد السجلات: {filteredRows.length} · الحفظ محلي أولًا ثم المزامنة عند توفر الاتصال.</p>
     </section>}
-    {!module && <section className="erp-panel"><h2>ابدأ باختيار قسم</h2><p className="erp-muted">اختر أحد الأقسام بالأعلى لعرض السجلات وإضافة البيانات وتعديلها وحذفها.</p></section>}
+    {!activeModuleDef && <section className="erp-panel"><h2>ابدأ باختيار قسم</h2><p className="erp-muted">اختر أحد الأقسام بالأعلى لعرض السجلات وإضافة البيانات وتعديلها وحذفها.</p></section>}
   </div>;
 }
