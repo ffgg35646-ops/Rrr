@@ -689,11 +689,42 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const rows = Array.isArray(system[moduleKey]) ? [...system[moduleKey]] : [];
       const index = rows.findIndex((row) => String(row.id) === String(record.id));
       const previousRecord = index >= 0 ? rows[index] : null;
+      const bookingConflicts: Record<string, { fields: string[]; message: string }> = {
+        "clinic:module-04": { fields: ["doctor", "date", "time"], message: "لدى الطبيب موعد آخر في نفس الوقت." },
+        "gym:module-05": { fields: ["memberNo", "date"], message: "تم تسجيل حضور هذا العضو في هذا اليوم بالفعل." },
+        "salon:module-03": { fields: ["employee", "date", "time"], message: "هذا الموعد محجوز بالفعل للحلاق في نفس الوقت." },
+        "driving-school:module-05": { fields: ["instructor", "vehicle", "lessonDate", "startTime"], message: "يوجد درس آخر للمدرب أو المركبة في نفس الموعد." },
+        "law-office:module-05": { fields: ["caseNo", "sessionDate", "sessionTime"], message: "تم تسجيل جلسة لهذه القضية في نفس الموعد." }
+      };
+      const bookingRule = bookingConflicts[systemKey + ":" + moduleKey];
+      if (bookingRule && bookingRule.fields.every((field) => String(record[field] ?? "").trim())) {
+        const duplicate = rows.find((row) => String(row.id) !== String(record.id) &&
+          bookingRule.fields.every((field) => String(row[field] ?? "").trim() === String(record[field] ?? "").trim()));
+        if (duplicate) throw new Error(bookingRule.message);
+      }
       const stockModuleKey = systemKey === "pharmacy" ? "module-04" : (systemKey === "computer-shop" || systemKey === "spare-parts") ? "module-05" : "";
       const saleModuleKey = systemKey === "pharmacy" ? "module-03" : systemKey === "computer-shop" ? "module-06" : systemKey === "spare-parts" ? "module-07" : "";
       const purchaseModuleKey = systemKey === "pharmacy" ? "module-06" : "";
       const returnModuleKey = systemKey === "pharmacy" ? "module-07" : "";
       const stockRows = stockModuleKey && Array.isArray(system[stockModuleKey]) ? [...system[stockModuleKey]] : [];
+      if (systemKey === "pharmacy" && moduleKey === "module-07") {
+        const originalInvoice = String(record.originalInvoice || "").trim();
+        const itemCode = String(record.itemCode || "").trim();
+        const quantity = Number(record.quantity);
+        const sales = Array.isArray(system["module-03"]) ? system["module-03"] : [];
+        const sourceSale = sales.find((sale) =>
+          String(sale.invoiceNo || "").trim() === originalInvoice || String(sale.id || "") === originalInvoice
+        );
+        if (!sourceSale) throw new Error("فاتورة البيع الأصلية غير موجودة في سجلات الصيدلية.");
+        if (!itemCode || itemCode !== String(sourceSale.itemCode || "").trim() || !Number.isFinite(quantity) || quantity <= 0) {
+          throw new Error("كود الدواء أو كمية المرتجع لا تطابق الفاتورة الأصلية.");
+        }
+        const alreadyReturned = rows
+          .filter((row) => String(row.id) !== String(record.id) && String(row.originalInvoice || "").trim() === originalInvoice && String(row.itemCode || "").trim() === itemCode)
+          .reduce((sum, row) => sum + Number(row.quantity || 0), 0);
+        const soldQuantity = Number(sourceSale.quantity || 0);
+        if (alreadyReturned + quantity > soldQuantity) throw new Error("كمية المرتجع تتجاوز الكمية المباعة المتبقية في الفاتورة الأصلية.");
+      }
       const adjustStock = (itemCode: string, delta: number) => {
         const stockIndex = stockRows.findIndex((item) => [item.code, item.itemCode, item.barcode, item.partNo].some((value) => String(value || "").trim() === itemCode));
         if (stockIndex < 0) throw new Error("الصنف غير موجود في المخزون. أضف الصنف للمخزون أولًا.");
@@ -791,6 +822,15 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const rows = state.hrms[kind as keyof ShopSnapshot["hrms"]];
       if (!Array.isArray(rows)) throw new Error("قسم الموارد البشرية غير معروف.");
       const existing = rows.findIndex((row) => row.id === record.id);
+      if (kind === "employees" && record.code && rows.some((row) => row.id !== record.id && String(row.code || "").trim() === String(record.code).trim())) {
+        throw new Error("كود الموظف مستخدم بالفعل.");
+      }
+      if (kind === "attendance" && record.employeeId && record.date && rows.some((row) =>
+        row.id !== record.id && row.employeeId === record.employeeId && row.date === record.date
+      )) throw new Error("تم تسجيل حضور هذا الموظف في هذا اليوم بالفعل.");
+      if (kind === "payroll" && record.employeeId && record.month && rows.some((row) =>
+        row.id !== record.id && row.employeeId === record.employeeId && row.month === record.month
+      )) throw new Error("يوجد مسير راتب مسجل لهذا الموظف في هذا الشهر بالفعل.");
       if (existing >= 0) rows[existing] = { ...rows[existing], ...record };
       else rows.unshift(record);
       break;
