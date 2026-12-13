@@ -4,14 +4,31 @@
   "private": true,
   "description": "RRR Windows desktop shell compatible with Windows 7",
   "main": "main.cjs",
-  "scripts": { "dist": "electron-builder --win nsis --x64 --ia32" },
-  "devDependencies": { "electron": "22.3.27", "electron-builder": "24.13.3" },
+  "scripts": {
+    "dist": "electron-builder --win nsis --x64 --ia32",
+    "dist:publish": "electron-builder --win nsis --x64 --ia32 --publish always"
+  },
+  "devDependencies": {
+    "electron": "22.3.27",
+    "electron-builder": "24.13.3"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.12"
+  },
   "build": {
     "appId": "com.rrr.shop",
     "productName": "RRR - إدارة المحل",
     "asar": true,
     "directories": { "output": "release" },
     "files": ["main.cjs", "preload.cjs", "setup.html", "offline.html", "package.json"],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "ffgg35646-ops",
+        "repo": "Rrr",
+        "releaseType": "release"
+      }
+    ],
     "win": {
       "target": [{ "target": "nsis", "arch": ["x64", "ia32"] }],
       "artifactName": "RRR-Windows-${arch}-Setup-${version}.exe"
