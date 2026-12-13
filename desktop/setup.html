@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta http-equiv="X-UA-Compatible" content="IE=edge">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>إعداد RRR</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:34px;font-family:Tahoma,Arial,sans-serif;background:#f4f7fb;color:#17233b}
+main{max-width:470px;margin:20px auto;background:#fff;border:1px solid #dce5f1;border-radius:14px;padding:28px;box-shadow:0 12px 36px #10213f12}
+h1{margin:0 0 10px;font-size:25px;color:#10213f}p{line-height:1.8;color:#52627a}
+label{display:block;margin:22px 0 8px;font-weight:bold}input{width:100%;padding:13px;border:1px solid #bdcadd;border-radius:8px;font-size:15px;direction:ltr;text-align:left}
+button{width:100%;margin-top:16px;padding:13px;border:0;border-radius:8px;background:#10213f;color:#fff;font-size:16px;cursor:pointer}
+#message{min-height:25px;color:#b42318;font-size:13px}small{color:#68778d;line-height:1.7;display:block;margin-top:14px}
+</style></head>
+<body><main>
+<h1>إعداد RRR لأول مرة</h1>
+<p>اكتب رابط نسخة الويب المنشورة للنظام. سيحفظ البرنامج الرابط وبيانات التطبيق محليًا، وبعد أول تشغيل متصل وتسجيل الدخول يمكن فتح النظام دون إنترنت.</p>
+<form id="form"><label for="url">رابط النظام</label>
+<input id="url" type="url" placeholder="https://your-rrr-domain.com" required>
+<button type="submit">حفظ وفتح النظام</button></form>
+<div id="message" role="alert"></div>
+<small>يجب أن يكون الرابط HTTPS. لا تضع كلمة المرور أو بيانات MongoDB هنا.</small>
+</main>
+<script>
+document.getElementById("form").addEventListener("submit", async function(event) {
+ event.preventDefault();
+ const result = await window.rrrDesktop.saveUrl(document.getElementById("url").value);
+ document.getElementById("message").textContent = result.ok ? "" : result.message;
+});
+</script></body></html>

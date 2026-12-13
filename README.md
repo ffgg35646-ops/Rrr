@@ -37,3 +37,16 @@ A device must complete one successful online login before offline login can be e
 - The shifts screen currently shows daily cash movement summaries; full cashier shift opening/closing and handover controls are not yet implemented.
 - The barcode screen renders Code 39 labels for numeric barcodes. It does not yet include a barcode scanner input workflow.
 - Use the same MongoDB database and environment variables for every online instance. Deploy over HTTPS and never use an example administrator password.
+
+
+## Windows 7 desktop application
+
+The desktop wrapper uses Electron 22.3.27, the final Electron major line selected for Windows 7 compatibility. It opens the hosted RRR web application in a persistent browser profile; IndexedDB and the service-worker cache remain on the Windows device between launches.
+
+1. Build the installers from a Windows runner with `npm install --prefix desktop` and `npm run desktop:build`.
+2. Install the matching x64 or 32-bit (ia32) setup file.
+3. On first launch, enter the HTTPS URL of the deployed RRR web application.
+4. Sign in once while online and allow the home page and required screens to load before going offline.
+5. Later, use the same Windows profile to sign in offline. Local operations remain in IndexedDB and sync when the connection returns.
+
+The desktop executable is a Windows client, not a bundled MongoDB server. Online authentication and synchronization still require the existing hosted API and MongoDB configuration. First-time setup requires internet access. The Windows 7 build uses an older Chromium/Electron runtime because newer Electron releases dropped Windows 7; keep this client limited to the trusted RRR application URL and do not browse arbitrary sites inside it.
