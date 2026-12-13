@@ -844,6 +844,73 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (duplicate) throw new Error("موعد الدرس يتداخل مع حجز آخر للمدرب أو المركبة.");
       }
 
+      if (systemKey === "real-estate" && moduleKey === "module-04") {
+        const property = String(record.property || "").trim().toLowerCase();
+        const unit = String(record.unit || "").trim().toLowerCase();
+        const startDate = String(record.startDate || "");
+        const endDate = String(record.endDate || "9999-12-31");
+        if (!property || !unit || !/^\\d{4}-\\d{2}-\\d{2}$/.test(startDate) ||
+            (record.endDate && !/^\\d{4}-\\d{2}-\\d{2}$/.test(String(record.endDate))) || endDate < startDate) {
+          throw new Error("أدخل العقار والوحدة وتواريخ عقد صحيحة.");
+        }
+        const overlap = rows.some(row => {
+          if (String(row.id) === String(record.id) ||
+              String(row.property || "").trim().toLowerCase() !== property ||
+              String(row.unit || "").trim().toLowerCase() !== unit) return false;
+          const oldStart = String(row.startDate || "");
+          const oldEnd = String(row.endDate || "9999-12-31");
+          return Boolean(oldStart && oldStart <= endDate && startDate <= oldEnd);
+        });
+        if (overlap) throw new Error("توجد بالفعل مدة عقد متداخلة للعقار والوحدة المحددين.");
+      }
+
+      if (systemKey === "real-estate" && moduleKey === "module-05") {
+        const contractNo = String(record.contractNo || "").trim();
+        const amount = Number(record.amount);
+        const paid = Number(record.paid || 0);
+        const contracts = Array.isArray(system["module-04"]) ? system["module-04"] : [];
+        const contract = contracts.find(row => String(row.contractNo || "").trim() === contractNo);
+        if (!contract) throw new Error("رقم العقد غير موجود في عقود العقارات.");
+        if (!Number.isFinite(amount) || amount <= 0 || !Number.isFinite(paid) || paid < 0 || paid > amount) {
+          throw new Error("قيمة القسط والمبلغ المدفوع غير صحيحين.");
+        }
+        const previousPayments = rows.filter(row => String(row.id) !== String(record.id) &&
+          String(row.contractNo || "").trim() === contractNo);
+        const scheduledTotal = previousPayments.reduce((sum, row) => sum + Number(row.amount || 0), 0) + amount;
+        const paidTotal = previousPayments.reduce((sum, row) => sum + Number(row.paid || 0), 0) + paid;
+        if (scheduledTotal > Number(contract.amount || 0) + 0.001 || paidTotal > Number(contract.amount || 0) + 0.001) {
+          throw new Error("إجمالي الأقساط أو المدفوعات يتجاوز قيمة العقد.");
+        }
+      }
+
+      if (systemKey === "flight-booking" && (moduleKey === "module-05" || moduleKey === "module-07")) {
+        const bookingNo = String(record.bookingNo || "").trim();
+        const bookings = Array.isArray(system["module-04"]) ? system["module-04"] : [];
+        const booking = bookings.find(row => String(row.bookingNo || "").trim() === bookingNo);
+        if (!booking) throw new Error("رقم الحجز غير موجود في حجوزات الطيران.");
+        if (booking.status === "ملغي" && moduleKey === "module-05") throw new Error("لا يمكن إصدار تذكرة لحجز ملغي.");
+      }
+
+      if (systemKey === "flight-booking" && moduleKey === "module-07") {
+        const transactionType = String(record.type || "");
+        const amount = Number(record.amount);
+        if (!["تحصيل", "استرداد", "عمولة"].includes(transactionType) || !Number.isFinite(amount) || amount <= 0) {
+          throw new Error("نوع أو مبلغ حركة حجز الطيران غير صحيح.");
+        }
+        if (transactionType === "استرداد") {
+          const bookingNo = String(record.bookingNo || "").trim();
+          const previousTransactions = rows.filter(row => String(row.id) !== String(record.id) &&
+            String(row.bookingNo || "").trim() === bookingNo);
+          const collected = previousTransactions.filter(row => row.type === "تحصيل")
+            .reduce((sum, row) => sum + Number(row.amount || 0), 0);
+          const refunded = previousTransactions.filter(row => row.type === "استرداد")
+            .reduce((sum, row) => sum + Number(row.amount || 0), 0);
+          if (refunded + amount > collected + 0.001) {
+            throw new Error("قيمة استرداد الطيران تتجاوز المبالغ المحصلة من الحجز.");
+          }
+        }
+      }
+
       if (systemKey === "salon" && moduleKey === "module-03") {
         const date = String(record.date || "");
         const start = timeMinutes(record.time);
