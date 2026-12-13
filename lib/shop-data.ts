@@ -808,7 +808,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       }
 
       const timeMinutes = (value: unknown) => {
-        const match = String(value || "").match(/^(\\d{1,2}):(\\d{2})$/);
+        const match = String(value || "").match(/^(\d{1,2}):(\d{2})$/);
         return match ? Number(match[1]) * 60 + Number(match[2]) : null;
       };
       const overlaps = (startA: number | null, endA: number | null, startB: number | null, endB: number | null) =>
