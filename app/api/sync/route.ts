@@ -89,7 +89,10 @@ export async function GET(request: Request) {
       .limit(500)
       .toArray();
 
-    const lastSequence = events.length ? Number(events[events.length - 1].sequence || since) : cursor;
+    const lastSequence = events.length ? Number(events[events.length - 1].sequence || since) : since;
+    const expectedCount = Math.min(Math.max(cursor - since, 0), 500);
+    const complete = events.length === expectedCount &&
+      events.every((event, index) => Number(event.sequence) === since + index + 1);
     const nextCursor = events.length === 500 ? lastSequence : cursor;
 
     return NextResponse.json({
@@ -100,6 +103,7 @@ export async function GET(request: Request) {
         operation: event.operation || null
       })),
       cursor: nextCursor,
+      complete,
       serverTime: new Date().toISOString()
     });
   } catch (error) {

@@ -113,24 +113,38 @@ export default function HomePage() {
         }
       }
 
-      // A first sync on an existing installation bootstraps a consistent cloud
-      // baseline only after every local queued operation has been accepted.
-      const cursorRecord = await db.kv.get("syncCursor");
+      // Bootstrap only truly new installations. Existing local snapshots are
+      // never replaced: resume from their last known revision and replay the
+      // server change log. If the server cannot provide a complete history,
+      // the pull endpoint will refuse to advance this device's cursor.
+      let cursorRecord = await db.kv.get("syncCursor");
       if (typeof cursorRecord?.value !== "number") {
         const response = await fetch("/api/sync?bootstrap=1", {
           headers: { Authorization: "Bearer " + session.token }
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "تعذر تحميل نقطة البداية للمزامنة.");
-        const cloud = normaliseSnapshot(data.snapshot as Partial<ShopSnapshot>);
-        cloud.version = Number(data.cursor ?? cloud.version);
-        await db.transaction("rw", db.kv, async () => {
-          await db.kv.put({ key: "snapshot", value: cloud });
-          await db.kv.put({ key: "syncCursor", value: cloud.version });
-        });
-        setSnapshot(cloud);
-        setSyncMessage("تم ربط هذا الجهاز بقاعدة البيانات المشتركة ومزامنة نقطة البداية.");
-        return watchedOperationError;
+        const storedLocal = await db.kv.get("snapshot");
+        if (!storedLocal?.value) {
+          const cloud = normaliseSnapshot(data.snapshot as Partial<ShopSnapshot>);
+          cloud.version = Number(data.cursor ?? cloud.version);
+          await db.transaction("rw", db.kv, async () => {
+            await db.kv.put({ key: "snapshot", value: cloud });
+            await db.kv.put({ key: "syncCursor", value: cloud.version });
+          });
+          setSnapshot(cloud);
+          setSyncMessage("تم ربط الجهاز الجديد بقاعدة البيانات المشتركة.");
+          return watchedOperationError;
+        }
+
+        const localVersion = Number((storedLocal.value as Partial<ShopSnapshot>).version || 1);
+        const cloudVersion = Number(data.cursor || 1);
+        if (localVersion > cloudVersion) {
+          setSyncMessage("حافظنا على بيانات هذا الجهاز؛ توجد بيانات محلية أحدث من السحابة وتحتاج مراجعة قبل الربط.");
+          return watchedOperationError;
+        }
+        await db.kv.put({ key: "syncCursor", value: localVersion });
+        cursorRecord = { key: "syncCursor", value: localVersion };
       }
 
       // Pull only events newer than this device's own durable cursor.
@@ -139,6 +153,10 @@ export default function HomePage() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "تعذر تنزيل تحديثات الأجهزة الأخرى.");
+      if (data.complete === false) {
+        setSyncMessage("لم نغيّر بياناتك المحلية: سجل التغييرات السحابي لا يحتوي تاريخًا كاملًا لهذا الجهاز القديم. يلزم ترحيل آمن قبل متابعة المزامنة.");
+        return watchedOperationError;
+      }
 
       // Never merge remote changes over edits that were created while the
       // network request was in flight. Leave the cursor unchanged and retry.
