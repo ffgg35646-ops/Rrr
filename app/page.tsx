@@ -186,12 +186,27 @@ export default function HomePage() {
           cloud.version = Number(data.cursor ?? cloud.version);
           const principal = data.principal as { username?: string; role?: string; branchId?: string } | undefined;
           const nextSession = principal && (!session.localUser || session.remoteStaff)
-            ? { ...session, user: { ...session.user, username: String(principal.username || session.user.username), role: String(principal.role || session.user.role), branchId: String(principal.branchId || "") } }
+            ? {
+                ...session,
+                user: { ...session.user, username: String(principal.username || session.user.username), role: String(principal.role || session.user.role), branchId: String(principal.branchId || "") },
+                ...(session.remoteStaff ? { remoteUsername: String(principal.username || session.user.username) } : {})
+              }
             : session;
-          await db.transaction("rw", db.kv, async () => {
+          await db.transaction("rw", db.kv, db.localUsers, async () => {
             await db.kv.put({ key: "snapshot", value: cloud });
             await db.kv.put({ key: "syncCursor", value: cloud.version });
-            if (nextSession !== session) await db.kv.put({ key: "auth", value: nextSession });
+            if (nextSession !== session) {
+              await db.kv.put({ key: "auth", value: nextSession });
+              if (session.remoteStaff) await db.kv.put({ key: "localAuth:" + session.user.id, value: nextSession });
+            }
+            if (session.remoteStaff && principal) {
+              await db.localUsers.update(session.user.id, {
+                remoteUsername: String(principal.username || session.user.username),
+                role: String(principal.role || session.user.role),
+                branchId: String(principal.branchId || ""),
+                updatedAt: new Date().toISOString()
+              });
+            }
           });
           if (nextSession !== session) setAuth(nextSession);
           setSnapshot(cloud);
@@ -243,10 +258,14 @@ export default function HomePage() {
         refreshed.version = Number(bootstrapData.cursor ?? refreshed.version);
         const refreshedPrincipal = bootstrapData.principal as { username?: string; role?: string; branchId?: string } | undefined;
         const nextSession = refreshedPrincipal && (!session.localUser || session.remoteStaff)
-          ? { ...session, user: { ...session.user, username: String(refreshedPrincipal.username || session.user.username), role: String(refreshedPrincipal.role || session.user.role), branchId: String(refreshedPrincipal.branchId || "") } }
+          ? {
+              ...session,
+              user: { ...session.user, username: String(refreshedPrincipal.username || session.user.username), role: String(refreshedPrincipal.role || session.user.role), branchId: String(refreshedPrincipal.branchId || "") },
+              ...(session.remoteStaff ? { remoteUsername: String(refreshedPrincipal.username || session.user.username) } : {})
+            }
           : session;
         const overlayErrors: string[] = [];
-        await db.transaction("rw", db.kv, db.pending, async () => {
+        await db.transaction("rw", db.kv, db.pending, db.localUsers, async () => {
           const queued = await db.pending.orderBy("createdAt").toArray();
           for (const operation of queued) {
             try { Object.assign(refreshed, applyShopOperation(refreshed, operation)); }
@@ -255,7 +274,18 @@ export default function HomePage() {
           refreshed.version = Number(bootstrapData.cursor ?? refreshed.version);
           await db.kv.put({ key: "snapshot", value: refreshed });
           await db.kv.put({ key: "syncCursor", value: refreshed.version });
-          if (nextSession !== session) await db.kv.put({ key: "auth", value: nextSession });
+          if (nextSession !== session) {
+            await db.kv.put({ key: "auth", value: nextSession });
+            if (session.remoteStaff) await db.kv.put({ key: "localAuth:" + session.user.id, value: nextSession });
+          }
+          if (session.remoteStaff && refreshedPrincipal) {
+            await db.localUsers.update(session.user.id, {
+              remoteUsername: String(refreshedPrincipal.username || session.user.username),
+              role: String(refreshedPrincipal.role || session.user.role),
+              branchId: String(refreshedPrincipal.branchId || ""),
+              updatedAt: new Date().toISOString()
+            });
+          }
         });
         if (nextSession !== session) setAuth(nextSession);
         setSnapshot(refreshed);
