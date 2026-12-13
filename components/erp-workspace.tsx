@@ -2905,7 +2905,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
   // snapshots. The renderer refs point at the newest closures, while each
   // stable wrapper owns the screen's hooks and preserves its draft form state.
   const screenRenderersRef = useRef({
-    ItemsScreen, PartiesScreen, SupplierAddScreen, InvoiceScreen, QuotesScreen, VoucherScreen, StockScreen,
+    ItemsScreen, PartiesScreen, SupplierAddScreen, CustomerAddScreen, CustomerPaymentScreen, InvoiceScreen, QuotesScreen, VoucherScreen, StockScreen,
     TransferScreen, AccountScreen, ExpensesScreen, ChecksScreen, BankMatchScreen,
     MoneyTransferScreen, BranchesScreen, CrudPeopleScreen, ReportsScreen, PosScreen,
     QueryScreen, StockReports, AccountReports, FinalAccounts, BankReports,
@@ -2922,6 +2922,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     ItemsScreen: () => ReactNode;
     PartiesScreen: () => ReactNode;
     SupplierAddScreen: () => ReactNode;
+    CustomerAddScreen: () => ReactNode;
+    CustomerPaymentScreen: () => ReactNode;
     InvoiceScreen: (props: { name: string }) => ReactNode;
     QuotesScreen: () => ReactNode;
     VoucherScreen: () => ReactNode;
@@ -2953,6 +2955,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
       ItemsScreen: () => renderers.current.ItemsScreen(),
       PartiesScreen: () => renderers.current.PartiesScreen(),
       SupplierAddScreen: () => renderers.current.SupplierAddScreen(),
+      CustomerAddScreen: () => renderers.current.CustomerAddScreen(),
+      CustomerPaymentScreen: () => renderers.current.CustomerPaymentScreen(),
       InvoiceScreen: (props) => renderers.current.InvoiceScreen(props),
       QuotesScreen: () => renderers.current.QuotesScreen(),
       VoucherScreen: () => renderers.current.VoucherScreen(),
