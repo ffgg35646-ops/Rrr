@@ -3760,7 +3760,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     if (page === "مركز التقارير") return <Stable.ReportsScreen />;
     if (page === "تقارير المبيعات") return <Stable.SalesReportsScreen />;
     if (page === "نظام إدارة الموارد البشرية (HRMS)") return <HrmsScreen snapshot={snapshot} onCommit={onCommit} userRole={userRole || ""} username={username || ""} />;
-    if (page === "دليل الأنظمة" || BUSINESS_SYSTEM_PAGES.includes(page)) return <BusinessSystemsScreen page={page} onNavigate={onNavigate || (() => undefined)} />;
+    if (page === "دليل الأنظمة" || BUSINESS_SYSTEM_PAGES.includes(page)) return <BusinessSystemsScreen page={page} snapshot={snapshot} onCommit={onCommit} onNavigate={onNavigate || (() => undefined)} />;
     if (page === "التقارير المالية والموارد البشرية") return <Stable.ExtendedReportsScreen />;
     if (page === "مركز الاستعلامات") return <Stable.QueryScreen />;
     if (page === "تقارير المخزون") return <Stable.StockReports />;
