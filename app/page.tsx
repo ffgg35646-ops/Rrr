@@ -241,8 +241,9 @@ export default function HomePage() {
     setSnapshot(next);
     await refreshPendingCount();
     if (auth && navigator.onLine) {
-      const syncError = await syncNow(auth, operation.id);
-      if (syncError) throw new Error(syncError);
+      // Saving locally is the successful operation. Cloud sync is secondary
+      // and must never turn a completed local save into a reported failure.
+      await syncNow(auth, operation.id);
     } else {
       setSyncMessage("تم الحفظ محليًا أولًا. ستتم مزامنة العملية تلقائيًا عند توفر الإنترنت.");
     }
