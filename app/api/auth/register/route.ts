@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { getDb } from "@/lib/mongodb";
 import { createSession, makePasswordHash, newPasswordSalt } from "@/lib/auth";
 import { hashSecret, newSecret } from "@/lib/device-sync-auth";
+import { rateLimitExceeded, requestIp } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -35,6 +36,12 @@ export async function POST(request: Request) {
     if (!/^[a-zA-Z0-9._-]{3,40}$/.test(username) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 8 || password.length > 256) {
       return NextResponse.json({ error: "أدخل اسم مستخدم من 3 إلى 40 حرفًا، وبريدًا صحيحًا، وكلمة مرور من 8 أحرف على الأقل." }, { status: 400 });
     }
+    const retryAfter = await rateLimitExceeded([
+      { scope: "auth-register-ip", identity: requestIp(request), limit: 8, windowMs: 60 * 60 * 1000 },
+      { scope: "auth-register-email", identity: email, limit: 3, windowMs: 60 * 60 * 1000 }
+    ]);
+    if (retryAfter) return NextResponse.json({ error: "تم تجاوز عدد محاولات إنشاء الحساب أو إعادة إرسال التأكيد. حاول لاحقًا." }, { status: 429, headers: { "Retry-After": String(retryAfter) } });
+
     const db = await getDb();
     const users = db.collection("users");
     await users.createIndex({ username: 1 }, { unique: true });
