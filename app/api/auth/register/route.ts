@@ -39,7 +39,7 @@ export async function POST(request: Request) {
     }
     const id = String(user._id);
     const token = createSession({ id, username: user.username, accountId: user.accountId, storeId: user.storeId, legacyOwner: user.legacyOwner });
-    return NextResponse.json({ token, user: { id, username: user.username, role: user.role || "owner", accountId: user.accountId, storeId: user.storeId }, offlineCredential: { salt: user.salt, hash: user.passwordHash } });
+    return NextResponse.json({ token, user: { id, username: user.username, email: user.email, role: user.role || "owner", accountId: user.accountId, storeId: user.storeId }, offlineCredential: { salt: user.salt, hash: user.passwordHash } });
   } catch (error) {
     const message = error instanceof Error ? error.message : "تعذر إنشاء الحساب.";
     return NextResponse.json({ error: message }, { status: 503 });
