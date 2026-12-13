@@ -56,6 +56,16 @@ export type FinanceTreasury = { id: string; name: string; code: string; type: "c
 export type CostCenter = { id: string; code: string; name: string; active: boolean };
 export type AccountingPeriod = { id: string; name: string; date: string; closedAt: string; closingEntryId?: string };
 
+export type HRMSRecord = {
+  id: string; employeeId?: string; status?: string; net?: number; month?: string; amount?: number;
+  code?: string; username?: string; name?: string; nationalId?: string; phone?: string; email?: string;
+  department?: string; jobTitle?: string; branchId?: string; hireDate?: string; contractType?: string; contractEnd?: string; basicSalary?: number;
+  date?: string; checkIn?: string; checkOut?: string; lateMinutes?: number; type?: string; from?: string; to?: string; days?: number | string[]; reason?: string;
+  basic?: number; allowances?: number; deductions?: number; installments?: number; monthly?: number; paid?: number;
+  start?: string; end?: string; graceMinutes?: number; kind?: string; interviewDate?: string; stage?: string; score?: number; evaluator?: string; notes?: string;
+  [key: string]: unknown;
+};
+
 export type ShopSnapshot = {
   version: number;
   name: string;
@@ -86,6 +96,17 @@ export type ShopSnapshot = {
   moves: StockMove[];
   users: ShopUser[];
   sellers: Seller[];
+  hrms: {
+    employees: HRMSRecord[];
+    attendance: HRMSRecord[];
+    leaves: HRMSRecord[];
+    payroll: HRMSRecord[];
+    loans: HRMSRecord[];
+    shifts: HRMSRecord[];
+    rewards: HRMSRecord[];
+    applicants: HRMSRecord[];
+    evaluations: HRMSRecord[];
+  };
   systemSettings: {
     roles: Array<{ id: string; name: string; permissions: Record<string, { add: boolean; view: boolean; edit: boolean; delete: boolean; scope: "الكل" | "الخاص به فقط" }> }>;
     partnerLists: string[];
@@ -192,8 +213,9 @@ export function createDefaultSnapshot(): ShopSnapshot {
     moves: [],
     users: [],
     sellers: [],
+    hrms: { employees: [], attendance: [], leaves: [], payroll: [], loans: [], shifts: [], rewards: [], applicants: [], evaluations: [] },
     systemSettings: {
-      roles: [{ id: "role-default", name: "الدور الوظيفي", permissions: {} }, { id: "role-manager", name: "المدير", permissions: {} }],
+      roles: [{ id: "role-default", name: "الدور الوظيفي", permissions: {} }, { id: "role-manager", name: "المدير", permissions: {} }, { id: "role-hr-manager", name: "مدير الموارد البشرية", permissions: {} }, { id: "role-accounting", name: "المحاسبة", permissions: {} }, { id: "role-employee", name: "موظف", permissions: {} }],
       partnerLists: ["قائمة العملاء والموردين", "قائمة العملاء والموردين الافتراضية"],
       productLists: ["قائمة المنتجات", "قائمة المنتجات الافتراضية"],
       generalTemplates: [{ id: "general-ar", name: "قالب عام عربي", base: "قالب عام عربي", language: "العربية" }],
@@ -239,9 +261,11 @@ export function normaliseSnapshot(value: Partial<ShopSnapshot> | null | undefine
   merged.moves = Array.isArray(value.moves) ? value.moves : [];
   merged.users = Array.isArray(value.users) ? value.users : [];
   merged.sellers = Array.isArray(value.sellers) ? value.sellers : [];
+  const emptyHrms = { employees: [], attendance: [], leaves: [], payroll: [], loans: [], shifts: [], rewards: [], applicants: [], evaluations: [] };
+  merged.hrms = value.hrms && typeof value.hrms === "object" ? { ...emptyHrms, ...value.hrms } : emptyHrms;
   merged.systemSettings = value.systemSettings && typeof value.systemSettings === "object"
     ? { ...base.systemSettings, ...value.systemSettings,
-        roles: Array.isArray(value.systemSettings.roles) ? value.systemSettings.roles : base.systemSettings.roles,
+        roles: Array.isArray(value.systemSettings.roles) ? [...value.systemSettings.roles, ...base.systemSettings.roles.filter((role) => !value.systemSettings!.roles!.some((existing) => existing.name === role.name))] : base.systemSettings.roles,
         partnerLists: Array.isArray(value.systemSettings.partnerLists) ? value.systemSettings.partnerLists : base.systemSettings.partnerLists,
         productLists: Array.isArray(value.systemSettings.productLists) ? value.systemSettings.productLists : base.systemSettings.productLists,
         generalTemplates: Array.isArray(value.systemSettings.generalTemplates) ? value.systemSettings.generalTemplates : base.systemSettings.generalTemplates,
@@ -557,6 +581,51 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const item = state.items.find((x) => x.id === String(payload.itemId));
       if (!item) throw new Error("الصنف غير موجود.");
       item.off = Boolean(payload.off);
+      break;
+    }
+    case "hrms.save": {
+      const kind = String(payload.kind || "");
+      const record = payload.record as HRMSRecord;
+      const allowed = ["employees","attendance","leaves","payroll","loans","shifts","rewards","applicants","evaluations"];
+      if (!allowed.includes(kind) || !record || !String(record.id || "")) throw new Error("بيانات الموارد البشرية غير صحيحة.");
+      const rows = state.hrms[kind as keyof ShopSnapshot["hrms"]];
+      if (!Array.isArray(rows)) throw new Error("قسم الموارد البشرية غير معروف.");
+      const existing = rows.findIndex((row) => row.id === record.id);
+      if (existing >= 0) rows[existing] = { ...rows[existing], ...record };
+      else rows.unshift(record);
+      break;
+    }
+    case "hrms.status": {
+      const kind = String(payload.kind || "");
+      const allowed = ["leaves","payroll","loans","applicants"];
+      if (!allowed.includes(kind)) throw new Error("نوع طلب الموارد البشرية غير مدعوم.");
+      const rows = state.hrms[kind as keyof ShopSnapshot["hrms"]];
+      const record = rows.find((row) => row.id === String(payload.recordId || ""));
+      if (!record) throw new Error("السجل غير موجود.");
+      const nextStatus = String(payload.status || "");
+      if (kind === "leaves" && !["معتمد","مرفوض"].includes(nextStatus)) throw new Error("حالة الإجازة غير صحيحة.");
+      if (kind === "payroll" && !["معتمد","تم الصرف"].includes(nextStatus)) throw new Error("حالة المرتب غير صحيحة.");
+      if (kind === "loans" && !["معتمد","مرفوض","تم الصرف"].includes(nextStatus)) throw new Error("حالة السلفة غير صحيحة.");
+      if (kind === "applicants" && !["مقابلة","مقبول","مرفوض","تم التعيين"].includes(nextStatus)) throw new Error("مرحلة التوظيف غير صحيحة.");
+      if (kind === "payroll" && nextStatus === "تم الصرف") {
+        if (record.status !== "معتمد") throw new Error("اعتمد مسير المرتب قبل الصرف.");
+        const account = Number(payload.account ?? 0);
+        const amount = Number(record.net || 0);
+        if (!Number.isInteger(account) || account < 0 || account > 2 || amount <= 0 || amount > state.balances[account]) throw new Error("رصيد الحساب لا يكفي لصرف المرتب.");
+        state.balances[account] -= amount;
+        addLedger(state, { ...operation, id: operation.id }, account, -amount, "صرف مرتبات " + record.month);
+        addTransaction(state, operation, "صرف مرتبات", "مسير " + record.month, account, amount);
+      }
+      if (kind === "loans" && nextStatus === "تم الصرف") {
+        if (record.status !== "معتمد") throw new Error("اعتمد السلفة قبل صرفها.");
+        const account = Number(payload.account ?? 0);
+        const amount = Number(record.amount || 0);
+        if (!Number.isInteger(account) || account < 0 || account > 2 || amount <= 0 || amount > state.balances[account]) throw new Error("رصيد الحساب لا يكفي لصرف السلفة.");
+        state.balances[account] -= amount;
+        addLedger(state, operation, account, -amount, "صرف سلفة " + String(record.employeeId || ""));
+        addTransaction(state, operation, "صرف سلفة", "سلفة موظف", account, amount);
+      }
+      record.status = nextStatus;
       break;
     }
     case "party.save": {

@@ -2,6 +2,7 @@
 
 import SystemAdminScreen from "@/components/system-admin-screen";
 import SystemSettingsScreen from "@/components/system-settings-screen";
+import HrmsScreen from "@/components/hrms-screen";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type ButtonHTMLAttributes, Fragment } from "react";
 import {
   formatMoney, getAvailableReturnQuantity, getItemStock,
@@ -12,6 +13,8 @@ type Props = {
   page: string;
   snapshot: ShopSnapshot;
   onCommit: (type: string, payload: Record<string, unknown>) => Promise<void>;
+  userRole?: string;
+  username?: string;
 };
 
 const ACCOUNTS = ["الخزينة", "البنك", "المحفظة"];
@@ -227,7 +230,7 @@ function BarcodePattern({ value }: { value: string }) {
   </div>;
 }
 
-export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
+export default function ErpWorkspace({ page, snapshot, onCommit, userRole, username }: Props) {
   const activeBranches = snapshot.branches.filter((branch) => !branch.off);
   const activeItems = snapshot.items.filter((item) => !item.off);
   const activeParties = snapshot.parties.filter((party) => !party.off);
@@ -3748,6 +3751,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     if (page === "التحويلات المالية") return <Stable.MoneyTransferScreen />;
     if (page === "مركز التقارير") return <Stable.ReportsScreen />;
     if (page === "تقارير المبيعات") return <Stable.SalesReportsScreen />;
+    if (page === "نظام إدارة الموارد البشرية (HRMS)") return <HrmsScreen snapshot={snapshot} onCommit={onCommit} userRole={userRole || ""} username={username || ""} />;
     if (page === "التقارير المالية والموارد البشرية") return <Stable.ExtendedReportsScreen />;
     if (page === "مركز الاستعلامات") return <Stable.QueryScreen />;
     if (page === "تقارير المخزون") return <Stable.StockReports />;
