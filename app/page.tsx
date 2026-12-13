@@ -658,7 +658,7 @@ export default function HomePage() {
                 </section>
               </div>
             ) : (
-              <ErpWorkspace page={activePage} snapshot={snapshot} onCommit={commitOperation} />
+              <ErpWorkspace page={activePage} snapshot={snapshot} onCommit={commitOperation} userRole={auth.user.role} username={auth.user.username} />
             )}
           </main>
         </div>

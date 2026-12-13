@@ -606,7 +606,15 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         addLedger(state, { ...operation, id: operation.id }, account, -amount, "صرف مرتبات " + record.month);
         addTransaction(state, operation, "صرف مرتبات", "مسير " + record.month, account, amount);
       }
-      if (kind === "loans" && nextStatus === "تم الصرف" && record.status !== "معتمد") throw new Error("اعتمد السلفة قبل صرفها.");
+      if (kind === "loans" && nextStatus === "تم الصرف") {
+        if (record.status !== "معتمد") throw new Error("اعتمد السلفة قبل صرفها.");
+        const account = Number(payload.account ?? 0);
+        const amount = Number(record.amount || 0);
+        if (!Number.isInteger(account) || account < 0 || account > 2 || amount <= 0 || amount > state.balances[account]) throw new Error("رصيد الحساب لا يكفي لصرف السلفة.");
+        state.balances[account] -= amount;
+        addLedger(state, operation, account, -amount, "صرف سلفة " + (record.employeeId || ""));
+        addTransaction(state, operation, "صرف سلفة", "سلفة موظف", account, amount);
+      }
       record.status = nextStatus;
       break;
     }
