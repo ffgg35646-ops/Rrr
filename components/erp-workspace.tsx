@@ -1822,7 +1822,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     };
     const title = titleMap[report] || "التقارير";
     let headers: string[] = [];
-    let rows: ReactNode[] = [];
+    let rows: ReactNode = [];
     let summary: Array<[string,string | number]> = [];
     let csvRows: Array<Array<string | number>> = [];
     if (report === "income_statement") {
@@ -3632,7 +3632,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     CommissionScreen, CashLedger, OpeningBalances, ShiftScreen, BarcodeScreen
   });
   screenRenderersRef.current = {
-    ItemsScreen, PartiesScreen, SupplierAddScreen, CustomerAddScreen, CustomerPaymentScreen, InvoiceScreen, PurchaseOrderScreen, QuotesScreen, VoucherScreen, InventoryScreen, FinanceAccountingScreen, StockScreen, ExtendedReportsScreen,
+    ItemsScreen, PartiesScreen, SupplierAddScreen, CustomerAddScreen, CustomerPaymentScreen, InvoiceScreen, PurchaseOrderScreen, QuotesScreen, VoucherScreen, InventoryScreen, FinanceAccountingScreen, StockScreen, SalesReportsScreen, ExtendedReportsScreen,
     TransferScreen, AccountScreen, ExpensesScreen, ChecksScreen, BankMatchScreen,
     MoneyTransferScreen, BranchesScreen, CrudPeopleScreen, ReportsScreen, PosScreen,
     QueryScreen, StockReports, AccountReports, FinalAccounts, BankReports,
