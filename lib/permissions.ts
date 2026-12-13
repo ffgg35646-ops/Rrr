@@ -101,6 +101,17 @@ function operationPage(snapshot: ShopSnapshot, operation: ShopOperation): { page
     "check.status": { page: "الشيكات", action: "edit" },
     "bank.match": { page: "المطابقة البنكية", action: "edit" }
   };
+  if (operation.type === "system.settings.save") {
+    const input = payload.settings as ShopSnapshot["systemSettings"] | undefined;
+    const changedRoles = Boolean(input && JSON.stringify(input.roles) !== JSON.stringify(snapshot.systemSettings.roles));
+    const changedLists = Boolean(input && (
+      JSON.stringify(input.partnerLists) !== JSON.stringify(snapshot.systemSettings.partnerLists) ||
+      JSON.stringify(input.productLists) !== JSON.stringify(snapshot.systemSettings.productLists) ||
+      JSON.stringify(input.generalTemplates) !== JSON.stringify(snapshot.systemSettings.generalTemplates) ||
+      JSON.stringify(input.invoiceTemplates) !== JSON.stringify(snapshot.systemSettings.invoiceTemplates)
+    ));
+    return { page: changedRoles || changedLists ? "المستخدمين" : "الإعدادات", action: "edit" };
+  }
   if (fixed[operation.type]) return fixed[operation.type];
 
   if (operation.type === "invoice.create") {
@@ -138,40 +149,89 @@ export function canViewSyncOperation(snapshot: ShopSnapshot, role: string, opera
   return Boolean(requirement && requirement.page && canAccessPage(snapshot, role, requirement.page, "view"));
 }
 
-export function projectSnapshotForRole(snapshot: ShopSnapshot, role: string, username: string): ShopSnapshot {
+function hasOwnScope(snapshot: ShopSnapshot, role: string, page: string): boolean {
+  const permission = snapshot.systemSettings.roles.find(item => item.name === role)?.permissions?.[page] as PermissionValue | undefined;
+  return permission?.scope === "الخاص به فقط";
+}
+
+function isOwnedBy(value: unknown, username: string): boolean {
+  if (!value || typeof value !== "object") return false;
+  const record = value as Record<string, unknown>;
+  const ownerValues = [record.createdBy, record.createdByUsername, record.ownerId, record.username, record.assignedTo];
+  return ownerValues.some(item => String(item || "").toLowerCase() === username.toLowerCase());
+}
+
+function filterOwned<T>(rows: T[], username: string): T[] {
+  return rows.filter(row => isOwnedBy(row, username));
+}
+
+export function projectSnapshotForRole(
+  snapshot: ShopSnapshot,
+  role: string,
+  username: string,
+  branchId = ""
+): ShopSnapshot {
   if (isPrivilegedRole(role)) return snapshot;
   const has = (page: string) => canAccessPage(snapshot, role, page, "view");
+  const own = (page: string, rows: unknown[]) =>
+    hasOwnScope(snapshot, role, page) ? filterOwned(rows, username) : rows;
   const projected = { ...snapshot };
+
   projected.notes = snapshot.notes.filter(note => note.ownerId.toLowerCase() === username.toLowerCase());
 
-  if (!has("المبيعات") && !has("المشتريات") && !has("إضافة فاتورة")) projected.docs = [];
-  if (!has("الأصناف") && !has("المخزون")) {
-    projected.items = [];
-    projected.categories = [];
-    projected.stockLog = [];
-    projected.stockRequests = [];
-    projected.counts = [];
-    projected.moves = [];
-  }
-  if (!has("العملاء والموردون") && !has("إضافة عميل") && !has("إضافة مورد")) {
-    projected.parties = [];
-    projected.partyLog = [];
-  }
-  if (!has("ملاحظاتي")) projected.notes = [];
-  if (!has("المستخدمين")) projected.users = [];
+  projected.docs = snapshot.docs.filter(doc => {
+    const page = doc.name.includes("مشتريات") ? "المشتريات" : "المبيعات";
+    return has(page) && (hasOwnScope(snapshot, role, page) ? isOwnedBy(doc, username) : true);
+  });
+  projected.quotes = has("عروض الأسعار") ? own("عروض الأسعار", snapshot.quotes) : [];
+  projected.purchaseOrders = has("إضافة طلب شراء") ? own("إضافة طلب شراء", snapshot.purchaseOrders) : [];
+  projected.items = has("الأصناف") || has("المخزون") ? own("الأصناف", snapshot.items) : [];
+  projected.categories = has("الأصناف") || has("المخزون") ? snapshot.categories : [];
+  projected.stockLog = has("المخزون") || has("تقارير المخزون") ? own("المخزون", snapshot.stockLog) : [];
+  projected.stockRequests = has("المخزون") ? own("المخزون", snapshot.stockRequests) : [];
+  projected.counts = has("الجرد") ? own("الجرد", snapshot.counts) : [];
+  projected.moves = has("تحويلات بين الفروع") || has("المخزون") ? own("تحويلات بين الفروع", snapshot.moves) : [];
+
+  projected.parties = has("العملاء والموردون") || has("إضافة عميل") || has("إضافة مورد")
+    ? own("العملاء والموردون", snapshot.parties) : [];
+  projected.partyLog = has("العملاء والموردون") ? own("العملاء والموردون", snapshot.partyLog) : [];
+  projected.users = has("المستخدمين") ? own("المستخدمين", snapshot.users) : [];
+  projected.sellers = has("البائعين") ? own("البائعين", snapshot.sellers) : [];
+
   if (!has("نظام إدارة الموارد البشرية (HRMS)")) {
     projected.hrms = { employees: [], attendance: [], leaves: [], payroll: [], loans: [], shifts: [], rewards: [], applicants: [], evaluations: [] };
+  } else {
+    projected.hrms = {
+      employees: own("نظام إدارة الموارد البشرية (HRMS)", snapshot.hrms.employees),
+      attendance: own("نظام إدارة الموارد البشرية (HRMS)", snapshot.hrms.attendance),
+      leaves: own("نظام إدارة الموارد البشرية (HRMS)", snapshot.hrms.leaves),
+      payroll: own("نظام إدارة الموارد البشرية (HRMS)", snapshot.hrms.payroll),
+      loans: own("نظام إدارة الموارد البشرية (HRMS)", snapshot.hrms.loans),
+      shifts: own("نظام إدارة الموارد البشرية (HRMS)", snapshot.hrms.shifts),
+      rewards: own("نظام إدارة الموارد البشرية (HRMS)", snapshot.hrms.rewards),
+      applicants: own("نظام إدارة الموارد البشرية (HRMS)", snapshot.hrms.applicants),
+      evaluations: own("نظام إدارة الموارد البشرية (HRMS)", snapshot.hrms.evaluations)
+    };
   }
-  const businessSystems = (snapshot.systemSettings.preferences?.businessSystems || {}) as Record<string, unknown>;
+
+  const businessSystems = (snapshot.systemSettings.preferences?.businessSystems || {}) as Record<string, Record<string, unknown>>;
   const filteredSystems: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(businessSystems)) {
     const page = BUSINESS_PAGES[key];
-    if (page && has(page)) filteredSystems[key] = value;
+    if (!page || !has(page)) continue;
+    const modules = value && typeof value === "object" ? value : {};
+    filteredSystems[key] = hasOwnScope(snapshot, role, page)
+      ? Object.fromEntries(Object.entries(modules).map(([module, records]) => [
+          module,
+          Array.isArray(records) ? filterOwned(records, username) : records
+        ]))
+      : modules;
   }
   projected.systemSettings = {
     ...snapshot.systemSettings,
     preferences: { ...(snapshot.systemSettings.preferences || {}), businessSystems: filteredSystems }
   };
+
   if (!has("المالية والمحاسبة") && !has("الخزينة") && !has("المصروفات والإيرادات") && !has("السداد")) {
     projected.balances = [0, 0, 0];
     projected.week = [0, 0, 0, 0, 0, 0, 0];
@@ -185,9 +245,22 @@ export function projectSnapshotForRole(snapshot: ShopSnapshot, role: string, use
     projected.transactions = [];
     projected.receivables = 0;
     projected.payables = 0;
+  } else {
+    projected.expenses = own("المصروفات والإيرادات", snapshot.expenses);
+    projected.journalEntries = own("المالية والمحاسبة", snapshot.journalEntries);
+    projected.vouchers = own("السداد", snapshot.vouchers);
+    projected.checks = own("الشيكات", snapshot.checks);
+    projected.ledger = has("كشف حساب تفصيلي") || has("الخزينة") || has("البنوك") || has("المحافظ")
+      ? own("كشف حساب تفصيلي", snapshot.ledger) : [];
+    projected.transactions = has("مركز التقارير") ? own("مركز التقارير", snapshot.transactions) : [];
   }
-  if (!has("الفروع")) projected.branches = snapshot.branches.map(branch => ({
-    id: branch.id, key: branch.key, n: branch.n, primary: branch.primary, off: branch.off
-  }));
+
+  if (!has("الفروع")) {
+    projected.branches = snapshot.branches
+      .filter(branch => !branchId || branch.id === branchId)
+      .map(branch => ({ id: branch.id, key: branch.key, n: branch.n, primary: branch.primary, off: branch.off }));
+  } else {
+    projected.branches = own("الفروع", snapshot.branches);
+  }
   return projected;
 }
