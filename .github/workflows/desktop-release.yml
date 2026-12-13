@@ -1,0 +1,39 @@
+name: Publish Windows Desktop Update
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  publish-windows:
+    name: Build and publish Windows x64 and ia32 installers
+    runs-on: windows-latest
+    steps:
+      - name: Checkout tagged source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Set desktop version from release tag
+        shell: pwsh
+        run: |
+          $version = $env:GITHUB_REF_NAME -replace '^v', ''
+          if ($version -notmatch '^\d+\.\d+\.\d+([+-][0-9A-Za-z.-]+)?$') {
+            throw "Release tag must be vMAJOR.MINOR.PATCH (received: $env:GITHUB_REF_NAME)"
+          }
+          npm --prefix desktop version $version --no-git-tag-version
+
+      - name: Install desktop dependencies
+        run: npm install --prefix desktop
+
+      - name: Build installers and publish GitHub Release assets
+        run: npm run dist:publish --prefix desktop
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
