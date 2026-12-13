@@ -166,19 +166,26 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     ? preferences.businessSystems as Record<string, Record<string, RecordRow[]>>
     : {};
   const module = selected?.modules.find((item) => item.key === activeModule);
+  const moduleIndex = selected && module ? selected.modules.findIndex((item) => item.key === module.key) : -1;
+  const activeFields = selected && moduleIndex >= 0 ? (moduleFields[selected.key]?.[moduleIndex] || selected.fields) : [];
   const rows = selected && module && Array.isArray(allData[selected.key]?.[module.key]) ? allData[selected.key][module.key] : [];
+  const dashboardStats = selected ? selected.modules.slice(1).map((item) => {
+    const records = allData[selected.key]?.[item.key] || [];
+    const total = records.reduce((sum, row) => sum + Number(row.amount || row.total || row.paid || 0), 0);
+    return { label: item.label, count: records.length, total };
+  }) : [];
   const filteredRows = useMemo(() => rows.filter((row) => !query || Object.values(row).some((value) => String(value ?? "").toLowerCase().includes(query.toLowerCase()))), [rows, query]);
   const setValue = (key: string, value: string) => setForm((current) => ({ ...current, [key]: value }));
-  const openNew = () => { setEditing(null); setForm({ date: today(), travelDate: today(), lessonDate: today(), startDate: today(), contractDate: today() }); setMessage(""); };
+  const openNew = () => { setEditing(null); setForm(Object.fromEntries(activeFields.map((field) => [field.key, field.type === "date" ? today() : ""]))); setMessage(""); };
   const openEdit = (row: RecordRow) => { setEditing(row); setForm(Object.fromEntries(Object.entries(row).map(([key, value]) => [key, String(value ?? "")]))); setMessage(""); };
   const save = async (event: FormEvent) => {
     event.preventDefault();
     if (!selected || !module) return;
-    const firstField = selected.fields[0];
+    const firstField = activeFields[0];
     if (firstField && !String(form[firstField.key] || "").trim()) { setMessage("أدخل " + firstField.label + " أولًا."); return; }
     setBusy(true); setMessage("");
     try {
-      const values = Object.fromEntries(selected.fields.map((field) => [field.key, field.type === "number" ? Number(form[field.key] || 0) : String(form[field.key] || "")]));
+      const values = Object.fromEntries(activeFields.map((field) => [field.key, field.type === "number" ? Number(form[field.key] || 0) : String(form[field.key] || "")]));
       await onCommit("business.record.save", { systemKey: selected.key, moduleKey: module.key, record: { ...values, id: editing?.id || makeId(), createdAt: editing?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() } });
       setForm({}); setEditing(null); setMessage("تم حفظ السجل محليًا، وسيتم إدراجه في المزامنة تلقائيًا.");
     } catch (error) { setMessage(error instanceof Error ? error.message : "تعذر حفظ السجل."); }
@@ -200,15 +207,16 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   return <div className="erp-workspace">
     <section className="erp-panel"><div className="erp-page-title"><div><span>{selected.english}</span><h1>{selected.name}</h1></div><button type="button" className="erp-action secondary" onClick={() => onNavigate("دليل الأنظمة")}>دليل الأنظمة</button></div><p className="erp-muted">{selected.description}</p>{selected.note && <p className="erp-message">{selected.note}</p>}</section>
     <section className="erp-panel"><h2>أقسام النظام</h2><div className="erp-tabs">{selected.modules.map((item) => <button type="button" key={item.key} className={"erp-tab " + (activeModule === item.key ? "active" : "")} onClick={() => { setActiveModule(item.key); setEditing(null); setForm({}); setQuery(""); setMessage(""); }}>{item.label} <small>({(allData[selected.key]?.[item.key] || []).length})</small></button>)}</div></section>
-    {module && <section className="erp-panel">
+    {module?.key === "module-01" && <section className="erp-panel"><h2>ملخص النشاط</h2><div className="erp-summary-grid">{dashboardStats.map((stat) => <article className="erp-summary" key={stat.label}><small>{stat.label}</small><strong>{stat.count}</strong><span className="erp-muted">إجمالي السجلات · {stat.total.toLocaleString("en-US")}</span></article>)}</div><p className="erp-muted">اختر أي قسم من الأقسام بالأعلى لبدء تسجيل البيانات وإدارتها.</p></section>}
+    {module && module.key !== "module-01" && <section className="erp-panel">
       <div className="erp-page-title"><div><span>{selected.english}</span><h2>{module.label}</h2></div><button type="button" className="erp-action primary" onClick={openNew}>إضافة سجل جديد</button></div>
       {message && <div className="erp-message" role="status">{message}</div>}
       <label className="erp-field"><span>بحث داخل السجلات</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="ابحث بالاسم أو الرقم أو الحالة..." /></label>
       {(editing || Object.keys(form).length > 0) && <form className="erp-form-grid" onSubmit={save}>
-        {selected.fields.map((field) => <label className="erp-field" key={field.key}><span>{field.label}</span>{field.options ? <select value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)}><option value="">اختر</option>{field.options.map((option) => <option key={option} value={option}>{option}</option>)}</select> : <input type={field.type || "text"} value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)} required={field.key === selected.fields[0]?.key} />}</label>)}
+        {activeFields.map((field) => <label className="erp-field" key={field.key}><span>{field.label}</span>{field.options ? <select value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)}><option value="">اختر</option>{field.options.map((option) => <option key={option} value={option}>{option}</option>)}</select> : <input type={field.type || "text"} value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)} required={field.key === activeFields[0]?.key} />}</label>)}
         <div className="erp-form-actions"><button className="erp-action primary" disabled={busy}>{editing ? "حفظ التعديلات" : "حفظ السجل"}</button><button type="button" className="erp-action secondary" disabled={busy} onClick={() => { setEditing(null); setForm({}); }}>إلغاء</button></div>
       </form>}
-      <div className="erp-table-wrap"><table className="erp-table"><thead><tr>{selected.fields.slice(0, 6).map((field) => <th key={field.key}>{field.label}</th>)}<th>الإجراءات</th></tr></thead><tbody>{filteredRows.length ? filteredRows.map((row) => <tr key={row.id}>{selected.fields.slice(0, 6).map((field) => <td key={field.key}>{String(row[field.key] ?? "—")}</td>)}<td><button type="button" className="erp-action secondary" disabled={busy} onClick={() => openEdit(row)}>تعديل</button> <button type="button" className="erp-action danger" disabled={busy} onClick={() => void remove(row)}>حذف</button></td></tr>) : <tr><td colSpan={7} className="erp-empty">لا توجد سجلات في هذا القسم حتى الآن.</td></tr>}</tbody></table></div>
+      <div className="erp-table-wrap"><table className="erp-table"><thead><tr>{activeFields.slice(0, 6).map((field) => <th key={field.key}>{field.label}</th>)}<th>الإجراءات</th></tr></thead><tbody>{filteredRows.length ? filteredRows.map((row) => <tr key={row.id}>{activeFields.slice(0, 6).map((field) => <td key={field.key}>{String(row[field.key] ?? "—")}</td>)}<td><button type="button" className="erp-action secondary" disabled={busy} onClick={() => openEdit(row)}>تعديل</button> <button type="button" className="erp-action danger" disabled={busy} onClick={() => void remove(row)}>حذف</button></td></tr>) : <tr><td colSpan={7} className="erp-empty">لا توجد سجلات في هذا القسم حتى الآن.</td></tr>}</tbody></table></div>
       <p className="erp-muted">عدد السجلات: {filteredRows.length} · الحفظ محلي أولًا ثم المزامنة عند توفر الاتصال.</p>
     </section>}
     {!module && <section className="erp-panel"><h2>ابدأ باختيار قسم</h2><p className="erp-muted">اختر أحد الأقسام بالأعلى لعرض السجلات وإضافة البيانات وتعديلها وحذفها.</p></section>}
