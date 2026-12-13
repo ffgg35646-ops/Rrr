@@ -1877,6 +1877,29 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
       if (from && to && from > to) { feedback("تاريخ البداية يجب أن يكون قبل تاريخ النهاية.", "error"); return; }
       setApplied({ from, to, branch, customer, payment, treasury });
     };
+    const summaryGroups = (() => {
+      const months = Array.from(new Set([...sales, ...returns].map((doc) => doc.date.slice(0, 7)).concat(paymentRows.map((voucher) => voucher.date.slice(0, 7))))).sort();
+      if (isPayments) return months.map((month) => {
+        const entries = filteredPayments.filter((voucher) => voucher.date.slice(0, 7) === month);
+        const received = sumBy(entries.filter((voucher) => voucher.type === "قبض من عميل").map(paymentAmount));
+        const refunded = sumBy(entries.filter((voucher) => voucher.type === "رد لعميل").map(paymentAmount));
+        return { month, cells: [month, entries.length, fmt(received), fmt(refunded), fmt(received - refunded)] };
+      });
+      if (isProfit) return months.map((month) => {
+        const monthSales = sales.filter((doc) => doc.date.slice(0, 7) === month);
+        const monthReturns = returns.filter((doc) => doc.date.slice(0, 7) === month);
+        const revenue = sumBy(monthSales.map((doc) => doc.total)) - sumBy(monthReturns.map((doc) => doc.total));
+        const cost = sumBy(monthSales.flatMap((doc) => doc.cart.map((line) => line.q * line.cost))) - sumBy(monthReturns.flatMap((doc) => doc.cart.map((line) => line.q * line.cost)));
+        return { month, cells: [month, monthSales.length, fmt(revenue), fmt(cost), fmt(revenue - cost)] };
+      });
+      return months.map((month) => {
+        const monthSales = sales.filter((doc) => doc.date.slice(0, 7) === month);
+        const monthReturns = returns.filter((doc) => doc.date.slice(0, 7) === month);
+        return { month, cells: [month, monthSales.length, new Set(monthSales.map((doc) => doc.partyId)).size,
+          fmt(sumBy(monthSales.map((doc) => doc.total + doc.disc))), fmt(sumBy(monthReturns.map((doc) => doc.total))),
+          fmt(sumBy(monthSales.map((doc) => doc.disc))), fmt(sumBy(monthSales.map((doc) => doc.total)) - sumBy(monthReturns.map((doc) => doc.total)))] };
+      });
+    })();
     const reportButtons = selectedMeta ? selectedMeta.label : "تقارير المشتريات";
     const summaryCards: Array<[string, string | number]> = isPayments
       ? [["عدد العمليات", filteredPayments.length], ["إجمالي المقبوضات", fmt(paidTotal)], ["إجمالي المردودات", fmt(refundTotal)], ["صافي التحصيل", fmt(paidTotal - refundTotal)]]
@@ -1923,7 +1946,16 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
             <span className="erp-muted">{isPayments ? filteredPaymentRows.length : isProfit ? profitRows.length : filteredInvoices.length} سجل</span>
             <Action type="button" kind="secondary" onClick={() => setShowColumns((old) => !old)}>إظهار / إخفاء أعمدة</Action>
           </div>
-          {isPayments ? (
+          {isSummary ? (
+            <DataTable headers={isPayments
+              ? ["الشهر", "عدد العمليات", "المقبوضات المعتمدة", "المردودات", "صافي التحصيل"]
+              : isProfit
+                ? ["الشهر", "عدد الفواتير", "صافي المبيعات", "صافي التكلفة", "الربح التقديري"]
+                : ["الشهر", "الفواتير", "العملاء", "إجمالي المبيعات", "المرتجعات", "الخصومات", "صافي المبيعات"]}>
+              {summaryGroups.map((entry) => <tr key={entry.month}>{entry.cells.map((cell, index) => <td key={index}>{cell}</td>)}</tr>)}
+              {!summaryGroups.length && <Empty>لا توجد بيانات في الفترة المحددة.</Empty>}
+            </DataTable>
+          ) : isPayments ? (
             <DataTable headers={["رقم العملية","النوع","التاريخ","العميل","الحسابات","المبلغ","البيان"].filter((header) => !(hidden[header]))}>
               {filteredPaymentRows.map((voucher) => <tr key={voucher.id}><td>{voucher.id}</td><td>{voucher.type === "قبض من عميل" ? "قبض" : "رد لعميل"}</td><td>{dateText(voucher.date)}</td><td>{partyName(voucher.partyId)}</td><td>{voucher.parts.map((part,index) => part > 0 ? accountName(index) + " " + fmt(part) : "").filter(Boolean).join(" · ") || "—"}</td><td>{fmt(paymentAmount(voucher))}</td><td>{voucher.note || "—"}</td></tr>)}
               {!filteredPaymentRows.length && <Empty>لا توجد دفعات عملاء في الفترة المحددة.</Empty>}
