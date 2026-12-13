@@ -88,14 +88,14 @@ export type HRMSRecord = {\n  id: string; employeeId?: string; status?: string; 
   sellers: Seller[];
   hrms: {
     employees: HRMSRecord[];
-    attendance: Array<Record<string, any>>;
-    leaves: Array<Record<string, any>>;
-    payroll: Array<Record<string, any>>;
-    loans: Array<Record<string, any>>;
-    shifts: Array<Record<string, any>>;
-    rewards: Array<Record<string, any>>;
-    applicants: Array<Record<string, any>>;
-    evaluations: Array<Record<string, any>>;
+    attendance: HRMSRecord[];
+    leaves: HRMSRecord[];
+    payroll: HRMSRecord[];
+    loans: HRMSRecord[];
+    shifts: HRMSRecord[];
+    rewards: HRMSRecord[];
+    applicants: HRMSRecord[];
+    evaluations: HRMSRecord[];
   };
   systemSettings: {
     roles: Array<{ id: string; name: string; permissions: Record<string, { add: boolean; view: boolean; edit: boolean; delete: boolean; scope: "الكل" | "الخاص به فقط" }> }>;
