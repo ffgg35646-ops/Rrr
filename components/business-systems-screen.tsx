@@ -1,7 +1,5 @@
 "use client";
 
-import type { ReactNode } from "react";
-
 type Props = { page: string; onNavigate: (page: string) => void };
 
 const systems: Array<{ name: string; english: string; description: string; modules: string[]; note?: string }> = [
