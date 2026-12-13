@@ -1,4 +1,6 @@
 export type AccountIndex = 0 | 1 | 2;
+export const MAX_USER_NOTE_IMAGE_BYTES = 400 * 1024;
+export const MAX_USER_NOTE_IMAGES_BYTES = 2 * 1024 * 1024;
 export type Branch = {
   id: string; key: string; n: string; phone?: string; activity?: string;
   address?: string; register?: string; tax?: string; email?: string; city?: string; country?: string; partnerList?: string; productList?: string; off?: boolean; primary?: boolean;
@@ -1525,16 +1527,16 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (!/^data:image\/(jpeg|png|webp);base64,/i.test(dataUrl)) throw new Error("صيغة إحدى الصور غير مدعومة.");
         const approximateBytes = Math.floor(dataUrl.length * 3 / 4);
         imageBytes += approximateBytes;
-        if (approximateBytes > 950 * 1024) throw new Error("حجم الصورة الواحدة يجب ألا يتجاوز 950 كيلوبايت.");
+        if (approximateBytes > MAX_USER_NOTE_IMAGE_BYTES) throw new Error("حجم الصورة الواحدة بعد الضغط يجب ألا يتجاوز 400 كيلوبايت.");
         return { id: String(image.id || operation.id), name: String(image.name || "صورة").slice(0, 120), dataUrl };
       });
-      if (imageBytes > 5 * 1024 * 1024) throw new Error("إجمالي الصور في الملاحظة يجب ألا يتجاوز 5 ميجابايت.");
+      if (imageBytes > MAX_USER_NOTE_IMAGES_BYTES) throw new Error("إجمالي صور الملاحظة يجب ألا يتجاوز 2 ميجابايت.");
       const existing = state.notes.find((note) => note.id === String(input.id));
       const otherNotesImageBytes = state.notes
         .filter((note) => note.id !== String(input.id))
         .reduce((sum, note) => sum + note.images.reduce((total, image) => total + Math.floor(image.dataUrl.length * 3 / 4), 0), 0);
-      if (otherNotesImageBytes + imageBytes > 8 * 1024 * 1024) {
-        throw new Error("إجمالي صور جميع الملاحظات على هذا المتجر يجب ألا يتجاوز 8 ميجابايت لحماية مزامنة قاعدة البيانات.");
+      if (otherNotesImageBytes + imageBytes > MAX_USER_NOTE_IMAGES_BYTES) {
+        throw new Error("إجمالي صور الملاحظات في المتجر يجب ألا يتجاوز 2 ميجابايت لحماية النسخ والمزامنة.");
       }
       if (existing && existing.ownerId !== String(input.ownerId)) throw new Error("لا يمكنك تعديل ملاحظة تخص مستخدمًا آخر.");
       const clean: UserNote = {
