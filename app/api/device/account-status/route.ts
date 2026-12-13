@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
-import { bearerToken, verifySession } from "@/lib/auth";
+import { getAccountOwner } from "@/lib/owner-auth";
 
 export const runtime = "nodejs";
 
 export async function GET(request: Request) {
   try {
-    const session = verifySession(bearerToken(request));
-    if (!session?.accountId) return NextResponse.json({ error: "سجل الدخول أولًا." }, { status: 401 });
+    const owner = await getAccountOwner(request);
+    if (!owner) return NextResponse.json({ error: "إدارة الأجهزة المرتبطة متاحة لمالك المؤسسة أو المدير فقط." }, { status: 403 });
+    const session = owner.session;
     const links = await (await getDb()).collection("device_links")
       .find({ accountId: session.accountId, status: "active", revokedAt: { $exists: false } })
       .sort({ createdAt: -1 })
