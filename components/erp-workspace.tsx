@@ -506,12 +506,17 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     const [sellerId, setSellerId] = useState("");
     const [sourceId, setSourceId] = useState("");
     const [reason, setReason] = useState("");
+    const [invoiceDate, setInvoiceDate] = useState(today());
+    const [activeTab, setActiveTab] = useState("pay");
     const [cart, setCart] = useState<InvoiceLine[]>([]);
     const parties = activeParties.filter((party) => party.c === type);
     const sources = snapshot.docs.filter((doc) => doc.name === (name === "مرتجع مبيعات" ? "المبيعات" : "المشتريات") && (!partyId || doc.partyId === partyId));
     const currentItem = activeItems.find((item) => item.id === itemId);
     const available = currentItem ? getItemStock(currentItem, branchId) : 0;
-    const total = Math.max(0, sum(cart.map((line) => line.q * line.p)) - (Number(discount) || 0));
+    const gross = sum(cart.map((line) => line.q * line.p));
+    const total = Math.max(0, gross - (Number(discount) || 0));
+    const invoiceCount = snapshot.docs.filter((doc) => doc.name === name).length;
+    const invoiceCode = (isReturn ? "RET" : "INV") + "-" + invoiceDate.slice(2, 4) + "-" + String(invoiceCount + 1).padStart(6, "0");
     const sourceDoc = snapshot.docs.find((doc) => doc.id === sourceId);
     const add = () => {
       if (!itemId) return feedback("اختر الصنف أولًا.");
@@ -526,7 +531,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
         if (q + sum(cart.filter((x) => x.itemId === itemId).map((x) => x.q)) > remaining) return feedback("الكمية أكبر من المتبقي في الفاتورة الأصلية.");
       }
       const unitPrice = price.trim() ? Number(price) : (sale ? currentItem?.price : currentItem?.cost) || 0;
-      if (unitPrice < 0) return feedback("السعر غير صحيح.");
+      if (!Number.isFinite(unitPrice) || unitPrice < 0) return feedback("السعر غير صحيح.");
       setCart((old) => {
         const existing = old.find((line) => line.itemId === itemId);
         if (existing) return old.map((line) => line.itemId === itemId ? { ...line, q: line.q + q, p: unitPrice } : line);
@@ -544,71 +549,99 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
         p: line.p
       })).filter((line) => line.q > 0));
     };
+    const reset = () => {
+      setPartyId(""); setItemId(activeItems[0]?.id || ""); setQuantity("1"); setPrice("");
+      setDiscount("0"); setPay("0"); setSellerId(""); setSourceId(""); setReason("");
+      setCart([]); setInvoiceDate(today()); setActiveTab("pay");
+    };
     const save = async (event: FormEvent) => {
       event.preventDefault();
-      if (!partyId) return feedback("اختر العميل أو المورد.");
+      if (!partyId) return feedback(sale ? "اختر العميل." : "اختر المورد.");
       if (!cart.length) return feedback("أضف صنفًا واحدًا على الأقل.");
       if (isReturn && !reason.trim()) return feedback("اكتب سبب الإرجاع.");
-      const amount = total;
-      if (amount <= 0) return feedback("صافي الفاتورة يجب أن يكون أكبر من صفر.");
+      if (isReturn && !sourceId) return feedback("اختر الفاتورة الأصلية للمرتجع.");
+      if (Number(discount) < 0 || Number(discount) > gross) return feedback("قيمة الخصم يجب ألا تتجاوز إجمالي البنود.");
+      if (total <= 0) return feedback("صافي الفاتورة يجب أن يكون أكبر من صفر.");
       const invoice = {
-        id: makeId(), name, partyId, branchId, cart, disc: Number(discount) || 0,
-        total: amount, refId: isReturn ? sourceId || null : null,
+        id: makeId(), code: invoiceCode, name, partyId, branchId, cart, disc: Number(discount) || 0,
+        total, refId: isReturn ? sourceId : null,
         sellerId: sale ? sellerId || null : null,
-        pay: Number(pay), reason: reason.trim(), date: today(),
+        pay: Number(pay), reason: reason.trim(), date: invoiceDate,
         hour: new Date().getHours(), createdAt: new Date().toISOString()
       };
       if (!(await run("invoice.create", { invoice }))) return;
-      setCart([]); setDiscount("0"); setReason(""); setSourceId("");
+      reset();
     };
+    const tabs = [{ id: "pay", label: "الدفع" }, { id: "discount", label: "الخصم" }, { id: "store", label: "المستودع" }];
     return <>
       <SummaryCards items={[
-        ["عدد الفواتير", snapshot.docs.filter((x) => x.name === name).length],
+        ["عدد الفواتير", invoiceCount],
         ["إجمالي الحركة", formatMoney(sum(snapshot.docs.filter((x) => x.name === name).map((x) => x.total)))],
         ["الأصناف المتاحة", activeItems.length],
-        ["صافي الفاتورة الحالية", formatMoney(total)]
+        ["إجمالي الفاتورة الحالية", formatMoney(total)]
       ]} />
-      <Panel title={name} hint="إدخال الفاتورة وحساب الأثر على المخزون والأرصدة">
-        <form onSubmit={save}>
-          <div className="erp-form-grid">
-            <Field label={sale ? "العميل" : "المورد"}>
+      <Panel title={isReturn ? "إضافة فاتورة مرتجع" : "إضافة فاتورة"} hint={name + " · تسجيل العملية وتحديث المخزون والأرصدة تلقائيًا"}>
+        <form className="invoice-entry" onSubmit={save}>
+          <div className="invoice-entry-head">
+            <div className="invoice-code-field"><span>رقم الفاتورة</span><TextInput value={invoiceCode} readOnly dir="ltr" /></div>
+            <Field label="تاريخ الإصدار"><TextInput type="date" value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} required /></Field>
+            <Field label={sale ? "العميل *" : "المورد *"}>
               <SelectInput value={partyId} onChange={(e) => { setPartyId(e.target.value); setCart([]); setSourceId(""); }} required>
-                <option value="">اختر الحساب</option>
+                <option value="">اختر {sale ? "العميل" : "المورد"}</option>
                 {parties.map((party) => <option key={party.id} value={party.id}>{party.n}</option>)}
               </SelectInput>
             </Field>
-            <Field label="الفرع"><SelectInput value={branchId} onChange={(e) => setBranchId(e.target.value)}>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field>
-            {isReturn && <Field label="مصدر المرتجع"><SelectInput value={sourceId} onChange={(e) => chooseSource(e.target.value)}><option value="">مرتجع حر / اختر فاتورة</option>{sources.map((doc) => <option key={doc.id} value={doc.id}>فاتورة {dateText(doc.date)} · {formatMoney(doc.total)}</option>)}</SelectInput></Field>}
-            <Field label="الصنف"><SelectInput value={itemId} onChange={(e) => setItemId(e.target.value)}>{activeItems.map((item) => <option key={item.id} value={item.id}>{item.n} · متاح {getItemStock(item, branchId)}</option>)}</SelectInput></Field>
-            <Field label="الكمية"><TextInput type="number" min="0.01" step="0.01" value={quantity} onChange={(e) => setQuantity(e.target.value)} /></Field>
-            <Field label="السعر للوحدة (اتركه فارغًا للسعر الافتراضي)"><TextInput type="number" min="0" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} /></Field>
-            <div className="erp-field"><span> </span><Action type="button" onClick={add}>إضافة الصنف إلى الفاتورة ＋</Action></div>
-            <Field label="الخصم"><TextInput type="number" min="0" value={discount} onChange={(e) => setDiscount(e.target.value)} /></Field>
-            <Field label="طريقة الدفع"><SelectInput value={pay} onChange={(e) => setPay(e.target.value)}><option value="0">الخزينة</option><option value="1">البنك</option><option value="2">المحفظة</option><option value="-1">آجل على الحساب</option></SelectInput></Field>
+            {isReturn && <Field label="الفاتورة الأصلية *"><SelectInput value={sourceId} onChange={(e) => chooseSource(e.target.value)} required><option value="">اختر الفاتورة الأصلية</option>{sources.map((doc) => <option key={doc.id} value={doc.id}>{doc.code || dateText(doc.date)} · {formatMoney(doc.total)}</option>)}</SelectInput></Field>}
             {sale && <Field label="البائع"><SelectInput value={sellerId} onChange={(e) => setSellerId(e.target.value)}><option value="">بدون بائع</option>{activeSellers.map((seller) => <option key={seller.id} value={seller.id}>{seller.n}</option>)}</SelectInput></Field>}
-            {isReturn && <Field label="سبب الإرجاع"><TextInput value={reason} onChange={(e) => setReason(e.target.value)} required /></Field>}
           </div>
-          <Panel title="أصناف الفاتورة">
-            <DataTable headers={["الصنف", "الكمية", "السعر", "الإجمالي", "حذف"]}>
-              {cart.map((line) => {
-                const item = snapshot.items.find((x) => x.id === line.itemId);
-                return <tr key={line.itemId}><td>{item?.n || "صنف محذوف"}</td>
-                  <td><TextInput className="erp-inline-number" type="number" min="0.01" step="0.01" value={line.q} onChange={(e) => setCart((old) => old.map((x) => x.itemId === line.itemId ? { ...x, q: Number(e.target.value) } : x))} /></td>
-                  <td><TextInput className="erp-inline-number" type="number" min="0" step="0.01" value={line.p} onChange={(e) => setCart((old) => old.map((x) => x.itemId === line.itemId ? { ...x, p: Number(e.target.value) } : x))} /></td>
-                  <td>{formatMoney(line.q * line.p)}</td>
-                  <td><Action kind="danger" type="button" onClick={() => setCart((old) => old.filter((x) => x.itemId !== line.itemId))}>حذف</Action></td></tr>;
-              })}
-              {!cart.length && <Empty>لم تتم إضافة أصناف إلى الفاتورة.</Empty>}
-            </DataTable>
-            <div className="erp-total-line"><span>الصافي بعد الخصم</span><b>{formatMoney(total)}</b></div>
-          </Panel>
-          <div className="erp-form-actions"><Action type="submit">حفظ الفاتورة</Action><span className="erp-muted">سيتم تحديث المخزون والأرصدة عند اعتماد العملية.</span></div>
+          {isReturn && <div className="invoice-return-note"><Field label="سبب الإرجاع *"><TextInput value={reason} onChange={(e) => setReason(e.target.value)} placeholder="اكتب سبب إرجاع الأصناف" required /></Field></div>}
+          <div className="invoice-items-block">
+            <div className="invoice-section-title"><b>أصناف الفاتورة</b><span>{cart.length} بند</span></div>
+            <div className="invoice-add-row">
+              <Field label="المنتج"><SelectInput value={itemId} onChange={(e) => { setItemId(e.target.value); setPrice(""); }}><option value="">اختر المنتج</option>{activeItems.map((item) => <option value={item.id} key={item.id}>{item.n}</option>)}</SelectInput></Field>
+              <Field label="الكمية"><TextInput type="number" min="0.01" step="0.01" value={quantity} onChange={(e) => setQuantity(e.target.value)} /></Field>
+              <Field label="السعر"><TextInput type="number" min="0" step="0.01" value={price} placeholder={String(sale ? currentItem?.price ?? 0 : currentItem?.cost ?? 0)} onChange={(e) => setPrice(e.target.value)} /></Field>
+              <div className="invoice-add-action"><Action type="button" onClick={add}>＋ إضافة بند</Action></div>
+            </div>
+            <div className="invoice-table-wrap">
+              <DataTable headers={["المنتج", "الكمية", "السعر", "الإجمالي", ""]}>
+                {cart.map((line) => {
+                  const item = snapshot.items.find((x) => x.id === line.itemId);
+                  return <tr key={line.itemId}>
+                    <td>{item?.n || "صنف محذوف"}</td>
+                    <td><TextInput className="erp-inline-number" type="number" min="0.01" step="0.01" value={line.q} onChange={(e) => setCart((old) => old.map((x) => x.itemId === line.itemId ? { ...x, q: Number(e.target.value) } : x))} /></td>
+                    <td><TextInput className="erp-inline-number" type="number" min="0" step="0.01" value={line.p} onChange={(e) => setCart((old) => old.map((x) => x.itemId === line.itemId ? { ...x, p: Number(e.target.value) } : x))} /></td>
+                    <td>{formatMoney(line.q * line.p)}</td>
+                    <td><Action kind="danger" type="button" onClick={() => setCart((old) => old.filter((x) => x.itemId !== line.itemId))}>×</Action></td>
+                  </tr>;
+                })}
+                {!cart.length && <Empty>لم تتم إضافة أصناف بعد.</Empty>}
+              </DataTable>
+            </div>
+          </div>
+          <div className="invoice-bottom-grid">
+            <div className="invoice-tabs-panel">
+              <div className="invoice-tabs">{tabs.map((tab) => <button key={tab.id} type="button" className={activeTab === tab.id ? "active" : ""} onClick={() => setActiveTab(tab.id)}>{tab.label}</button>)}</div>
+              {activeTab === "pay" && <div className="invoice-tab-content"><Field label="طريقة الدفع"><SelectInput value={pay} onChange={(e) => setPay(e.target.value)}><option value="0">نقدي — الخزينة الرئيسية</option><option value="1">تحويل بنكي</option><option value="2">بطاقة / محفظة</option><option value="-1">آجل على الحساب</option></SelectInput></Field><p>عند اختيار الآجل يُسجل المبلغ على حساب {sale ? "العميل" : "المورد"}، وعند اختيار حساب نقدي تُسجل الحركة عليه.</p></div>}
+              {activeTab === "discount" && <div className="invoice-tab-content"><Field label="خصم على الفاتورة (ج.م)"><TextInput type="number" min="0" max={gross} step="0.01" value={discount} onChange={(e) => setDiscount(e.target.value)} /></Field></div>}
+              {activeTab === "store" && <div className="invoice-tab-content"><Field label="المستودع / الفرع"><SelectInput value={branchId} onChange={(e) => setBranchId(e.target.value)}>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field></div>}
+            </div>
+            <div className="invoice-totals">
+              <div><span>الإجمالي الفرعي</span><b>{formatMoney(gross)}</b></div>
+              <div><span>الخصم</span><b>{formatMoney(Number(discount) || 0)}</b></div>
+              <div className="grand"><span>الإجمالي النهائي</span><strong>{formatMoney(total)}</strong></div>
+            </div>
+          </div>
+          <div className="invoice-form-actions">
+            <Action kind="secondary" type="button" onClick={reset}>إلغاء / تفريغ</Action>
+            <Action type="submit">{isReturn ? "إصدار فاتورة المرتجع" : "إصدار الفاتورة"}</Action>
+          </div>
         </form>
       </Panel>
-      <Panel title={"سجل " + name} hint="أحدث الفواتير">
-        <DataTable headers={["التاريخ", "الطرف", "عدد الأصناف", "طريقة الدفع", "الإجمالي"]}>
+      <Panel title={"سجل " + name} hint="أحدث الفواتير المسجلة">
+        <DataTable headers={["رقم الفاتورة", "التاريخ", "الطرف", "عدد الأصناف", "طريقة الدفع", "الإجمالي"]}>
           {snapshot.docs.filter((doc) => doc.name === name).slice(0, 30).map((doc) => <tr key={doc.id}>
-            <td>{dateText(doc.date)}</td><td>{snapshot.parties.find((x) => x.id === doc.partyId)?.n || "—"}</td>
+            <td>{doc.code || "—"}</td><td>{dateText(doc.date)}</td><td>{snapshot.parties.find((x) => x.id === doc.partyId)?.n || "—"}</td>
             <td>{doc.cart.length}</td><td>{doc.pay === -1 ? "آجل" : doc.pay === null ? "—" : ACCOUNTS[doc.pay] || "—"}</td><td>{formatMoney(doc.total)}</td>
           </tr>)}
           {!snapshot.docs.some((doc) => doc.name === name) && <Empty />}
