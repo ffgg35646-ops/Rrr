@@ -318,12 +318,12 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         });
       } else {
         const created: Party = {
+          ...input,
           id: String(input.id || operation.id),
           n: String(input.n).trim(),
           phone: String(input.phone || ""),
           c: Number(input.c) === 1 ? 1 : 0,
           bal: Number(input.bal) || 0,
-          ...input,
           contacts: Array.isArray(input.contacts) ? input.contacts : [],
           attachments: Array.isArray(input.attachments) ? input.attachments : []
         };
