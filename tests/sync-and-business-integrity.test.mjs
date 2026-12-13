@@ -205,6 +205,40 @@ test("server reducer rejects duplicate employee attendance for the same day", ()
   })), /تم تسجيل حضور هذا الموظف/);
 });
 
+test("gym subscriptions, computer sales and spare-parts sales post only collected cash", () => {
+  const gym = withBusinessRows("gym", "module-04", []);
+  const gymPaid = applyShopOperation(gym, operation("business.record.save", {
+    systemKey: "gym", moduleKey: "module-04",
+    record: { id: "gym-sub-1", memberNo: "G-1", amount: 300, paid: 100, paymentMethod: "نقدي" }
+  }));
+  assert.equal(gymPaid.expenses.find(entry => entry.id === "business-finance:gym:gym-sub-1")?.amount, 100);
+  assert.equal(gymPaid.balances[0], gym.balances[0] + 100);
+
+  const computer = withBusinessRows("computer-shop", "module-06", []);
+  computer.systemSettings.preferences.businessSystems["computer-shop"]["module-05"] = [
+    { id: "computer-stock-1", itemCode: "PC-1", quantity: 5 }
+  ];
+  const computerSold = applyShopOperation(computer, operation("business.record.save", {
+    systemKey: "computer-shop", moduleKey: "module-06",
+    record: { id: "computer-sale-1", invoiceNo: "PC-INV-1", itemCode: "PC-1", quantity: 2, unitPrice: 100, total: 200, paid: 50, paymentMethod: "نقدي" }
+  }));
+  assert.equal(computerSold.expenses.find(entry => entry.id === "business-finance:computer-shop:computer-sale-1")?.amount, 50);
+  assert.equal(computerSold.balances[0], computer.balances[0] + 50);
+  assert.equal(computerSold.systemSettings.preferences.businessSystems["computer-shop"]["module-05"][0].quantity, 3);
+
+  const spare = withBusinessRows("spare-parts", "module-07", []);
+  spare.systemSettings.preferences.businessSystems["spare-parts"]["module-05"] = [
+    { id: "spare-stock-1", code: "SP-1", quantity: 6 }
+  ];
+  const spareSold = applyShopOperation(spare, operation("business.record.save", {
+    systemKey: "spare-parts", moduleKey: "module-07",
+    record: { id: "spare-sale-1", invoiceNo: "SP-INV-1", itemCode: "SP-1", quantity: 3, unitPrice: 40, total: 120, paid: 0, paymentMethod: "نقدي" }
+  }));
+  assert.equal(spareSold.expenses.some(entry => entry.id === "business-finance:spare-parts:spare-sale-1"), false);
+  assert.equal(spareSold.balances[0], spare.balances[0]);
+  assert.equal(spareSold.systemSettings.preferences.businessSystems["spare-parts"]["module-05"][0].quantity, 3);
+});
+
 test("changing a business income cannot reverse more cash than remains available", () => {
   const snapshot = withBusinessRows("clinic", "module-08", [{
     id: "clinic-invoice-1", invoiceNo: "CL-1", date: "2026-12-13", total: 100, paid: 100
