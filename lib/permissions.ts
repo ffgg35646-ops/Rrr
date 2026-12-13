@@ -160,6 +160,10 @@ function operationPage(snapshot: ShopSnapshot, operation: ShopOperation): { page
 function existingOperationRecord(snapshot: ShopSnapshot, operation: ShopOperation): unknown {
   const payload = operation.payload || {};
   if (operation.type === "note.delete") return snapshot.notes.find(note => note.id === String(payload.noteId || ""));
+  if (operation.type === "user.save") return snapshot.users.find(user => user.id === String((payload.user as { id?: string } | undefined)?.id || ""));
+  if (operation.type === "item.save") return snapshot.items.find(item => item.id === String((payload.item as { id?: string } | undefined)?.id || ""));
+  if (operation.type === "branch.save") return snapshot.branches.find(branch => branch.id === String((payload.branch as { id?: string } | undefined)?.id || ""));
+  if (operation.type === "seller.save") return snapshot.sellers.find(seller => seller.id === String((payload.seller as { id?: string } | undefined)?.id || ""));
   if (operation.type === "business.record.save" || operation.type === "business.record.delete") {
     const record = payload.record as { id?: string } | undefined;
     const id = operation.type === "business.record.save" ? String(record?.id || "") : String(payload.recordId || "");
@@ -184,8 +188,41 @@ function existingOperationRecord(snapshot: ShopSnapshot, operation: ShopOperatio
   return undefined;
 }
 
-export function canPerformSyncOperation(snapshot: ShopSnapshot, role: string, operation: ShopOperation, username: string): boolean {
+function operationBranches(snapshot: ShopSnapshot, operation: ShopOperation): string[] {
+  const payload = operation.payload || {};
+  if (operation.type === "invoice.create") {
+    const invoice = payload.invoice as { branchId?: string } | undefined;
+    return invoice?.branchId ? [invoice.branchId] : [];
+  }
+  if (operation.type === "quote.save") {
+    const quote = payload.quote as { branchId?: string } | undefined;
+    return quote?.branchId ? [quote.branchId] : [];
+  }
+  if (operation.type === "purchaseOrder.save") {
+    const order = payload.purchaseOrder as { branchId?: string } | undefined;
+    return order?.branchId ? [order.branchId] : [];
+  }
+  if (operation.type === "stock.adjust" || operation.type === "stock.request") {
+    return payload.branchId ? [String(payload.branchId)] : [];
+  }
+  if (operation.type === "transfer.create") return [String(payload.from || ""), String(payload.to || "")].filter(Boolean);
+  if (operation.type === "stock.request.approve" || operation.type === "stock.request.reject") {
+    const request = snapshot.stockRequests.find(item => item.id === String(payload.requestId || ""));
+    return request?.branchId ? [request.branchId] : [];
+  }
+  return [];
+}
+
+export function canPerformSyncOperation(
+  snapshot: ShopSnapshot,
+  role: string,
+  operation: ShopOperation,
+  username: string,
+  assignedBranchId = ""
+): boolean {
   if (isPrivilegedRole(role)) return true;
+  if (assignedBranchId && assignedBranchId !== "*" &&
+      operationBranches(snapshot, operation).some(branch => branch !== assignedBranchId)) return false;
   if (operation.type === "note.save") {
     const note = operation.payload?.note as { ownerId?: string } | undefined;
     if (String(note?.ownerId || "").toLowerCase() !== username.toLowerCase()) return false;
@@ -256,6 +293,14 @@ export function projectSnapshotForRole(
 
   projected.notes = has("ملاحظاتي") ? snapshot.notes.filter(note => note.ownerId.toLowerCase() === username.toLowerCase()) : [];
 
+  if (!has("المبيعات") && !has("تقارير المبيعات")) projected.week = [0, 0, 0, 0, 0, 0, 0];
+  if (!has("المشتريات")) projected.buy = 0;
+  if (!has("المصروفات والإيرادات")) projected.exp = 0;
+  if (!has("العملاء والموردون") && !has("إضافة عميل") && !has("إضافة مورد")) {
+    projected.receivables = 0;
+    projected.payables = 0;
+  }
+
   projected.docs = snapshot.docs.filter(doc => {
     const page = doc.name.includes("مشتريات") ? "المشتريات" : "المبيعات";
     return has(page) && (hasOwnScope(snapshot, role, page) ? isOwnedBy(doc, username) : true);
@@ -324,6 +369,11 @@ export function projectSnapshotForRole(
     projected.receivables = 0;
     projected.payables = 0;
   } else {
+    projected.balances = [
+      has("المالية والمحاسبة") || has("الخزينة") ? snapshot.balances[0] : 0,
+      has("المالية والمحاسبة") || has("البنوك") ? snapshot.balances[1] : 0,
+      has("المالية والمحاسبة") || has("المحافظ") ? snapshot.balances[2] : 0
+    ];
     const expensePage = has("المصروفات والإيرادات") ? "المصروفات والإيرادات" : "المالية والمحاسبة";
     projected.expenses = has(expensePage) ? own(expensePage, snapshot.expenses) : [];
     projected.journalEntries = has("المالية والمحاسبة") ? own("المالية والمحاسبة", snapshot.journalEntries) : [];
@@ -334,10 +384,18 @@ export function projectSnapshotForRole(
     projected.transactions = has("مركز التقارير") ? own("مركز التقارير", snapshot.transactions) : [];
   }
 
-  if (!has("الفروع")) {
-    projected.branches = snapshot.branches
-      .filter(branch => !branchId || branch.id === branchId)
+  if (branchId && branchId !== "*") {
+    projected.branches = snapshot.branches.filter(branch => branch.id === branchId)
       .map(branch => ({ id: branch.id, key: branch.key, n: branch.n, primary: branch.primary, off: branch.off }));
+    projected.docs = projected.docs.filter(record => !record.branchId || record.branchId === branchId);
+    projected.quotes = projected.quotes.filter(record => !record.branchId || record.branchId === branchId);
+    projected.purchaseOrders = projected.purchaseOrders.filter(record => !record.branchId || record.branchId === branchId);
+    projected.items = projected.items.map(item => ({ ...item, stock: { [branchId]: Number(item.stock?.[branchId] || 0) } }));
+    projected.stockLog = projected.stockLog.filter(record => !record.branchId || record.branchId === branchId);
+    projected.stockRequests = projected.stockRequests.filter(record => record.branchId === branchId);
+    projected.counts = projected.counts.filter(record => record.branchId === branchId);
+  } else if (!has("الفروع")) {
+    projected.branches = [];
   } else {
     projected.branches = own("الفروع", snapshot.branches);
   }
