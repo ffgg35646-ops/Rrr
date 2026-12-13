@@ -1263,6 +1263,34 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const system = current[systemKey] || {};
       const rows = Array.isArray(system[moduleKey]) ? system[moduleKey] : [];
       const deletedRecord = rows.find((row) => String(row.id) === recordId);
+      if (deletedRecord && systemKey === "real-estate" && moduleKey === "module-04") {
+        const contractNo = String(deletedRecord.contractNo || "").trim();
+        const installments = Array.isArray(system["module-05"]) ? system["module-05"] : [];
+        if (installments.some(row => String(row.contractNo || "").trim() === contractNo)) {
+          throw new Error("لا يمكن حذف عقد له أقساط مسجلة. عالج الأقساط أولًا.");
+        }
+      }
+      if (deletedRecord && systemKey === "flight-booking" && moduleKey === "module-04") {
+        const bookingNo = String(deletedRecord.bookingNo || "").trim();
+        const tickets = Array.isArray(system["module-05"]) ? system["module-05"] : [];
+        const transactions = Array.isArray(system["module-07"]) ? system["module-07"] : [];
+        if (tickets.some(row => String(row.bookingNo || "").trim() === bookingNo) ||
+            transactions.some(row => String(row.bookingNo || "").trim() === bookingNo)) {
+          throw new Error("لا يمكن حذف حجز مرتبط بتذاكر أو حركات مالية. عالج التذاكر والحركات أولًا.");
+        }
+      }
+      if (deletedRecord && systemKey === "flight-booking" && moduleKey === "module-07" && deletedRecord.type === "تحصيل") {
+        const bookingNo = String(deletedRecord.bookingNo || "").trim();
+        const remaining = rows.filter(row => String(row.id) !== recordId &&
+          String(row.bookingNo || "").trim() === bookingNo);
+        const collected = remaining.filter(row => row.type === "تحصيل")
+          .reduce((sum, row) => sum + Number(row.amount || 0), 0);
+        const refunded = remaining.filter(row => row.type === "استرداد")
+          .reduce((sum, row) => sum + Number(row.amount || 0), 0);
+        if (refunded > collected + 0.001) {
+          throw new Error("لا يمكن حذف التحصيل لأن الاستردادات المسجلة ستتجاوز إجمالي المقبوض.");
+        }
+      }
       if (deletedRecord && systemKey === "pharmacy" && moduleKey === "module-03") {
         const invoiceNo = String(deletedRecord.invoiceNo || "").trim();
         const returns = Array.isArray(system["module-07"]) ? system["module-07"] : [];
