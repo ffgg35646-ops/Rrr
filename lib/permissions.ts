@@ -343,22 +343,47 @@ export function projectSnapshotForRole(
     projected.payables = 0;
   }
 
+  const canTransact = has("إضافة فاتورة") || has("المبيعات") || has("المشتريات") ||
+    has("نقاط البيع") || has("إضافة طلب شراء") || has("السداد");
+  const canReadProducts = has("الأصناف") || has("المخزون") || canTransact;
+  const canReadParties = has("العملاء والموردون") || has("إضافة عميل") || has("إضافة مورد") || canTransact;
+
   projected.docs = snapshot.docs.filter(doc => {
     const page = doc.name.includes("مشتريات") ? "المشتريات" : "المبيعات";
     return has(page) && (hasOwnScope(snapshot, role, page) ? isOwnedBy(doc, username) : true);
   });
   projected.quotes = has("عروض الأسعار") ? own("عروض الأسعار", snapshot.quotes) : [];
   projected.purchaseOrders = has("إضافة طلب شراء") ? own("إضافة طلب شراء", snapshot.purchaseOrders) : [];
-  const itemPage = has("الأصناف") ? "الأصناف" : "المخزون";
-  projected.items = has("الأصناف") || has("المخزون") ? own(itemPage, snapshot.items) : [];
-  projected.categories = has("الأصناف") || has("المخزون") ? snapshot.categories : [];
+  if (has("الأصناف") || has("المخزون")) {
+    projected.items = own(has("الأصناف") ? "الأصناف" : "المخزون", snapshot.items);
+  } else if (canTransact) {
+    projected.items = snapshot.items.filter(item => !item.off).map(item => ({
+      ...item,
+      cost: 0,
+      min: 0,
+      stock: branchId && branchId !== "*"
+        ? { [branchId]: Number(item.stock?.[branchId] || 0) }
+        : Object.fromEntries(snapshot.branches.filter(branch => !branch.off).map(branch => [branch.id, Number(item.stock?.[branch.id] || 0)]))
+    }));
+  } else {
+    projected.items = [];
+  }
+  projected.categories = canReadProducts ? snapshot.categories : [];
   projected.stockLog = has("المخزون") || has("تقارير المخزون") ? own("المخزون", snapshot.stockLog) : [];
   projected.stockRequests = has("المخزون") ? own("المخزون", snapshot.stockRequests) : [];
   projected.counts = has("الجرد") ? own("الجرد", snapshot.counts) : [];
   projected.moves = has("تحويلات بين الفروع") || has("المخزون") ? own("تحويلات بين الفروع", snapshot.moves) : [];
 
-  projected.parties = has("العملاء والموردون") || has("إضافة عميل") || has("إضافة مورد")
-    ? own("العملاء والموردون", snapshot.parties) : [];
+  if (has("العملاء والموردون") || has("إضافة عميل") || has("إضافة مورد")) {
+    projected.parties = own("العملاء والموردون", snapshot.parties);
+  } else if (canTransact) {
+    projected.parties = snapshot.parties.filter(party => !party.off).map(party => ({
+      id: party.id, n: party.n, phone: "", c: party.c, bal: 0, off: party.off,
+      kind: party.kind, code: party.code, contacts: [], attachments: [], notes: ""
+    }));
+  } else {
+    projected.parties = [];
+  }
   projected.partyLog = has("العملاء والموردون") ? own("العملاء والموردون", snapshot.partyLog) : [];
   projected.users = has("المستخدمين") ? own("المستخدمين", snapshot.users) : [];
   projected.sellers = has("البائعين") ? own("البائعين", snapshot.sellers) : [];
@@ -449,6 +474,10 @@ export function projectSnapshotForRole(
     projected.stockLog = projected.stockLog.filter(record => record.branchId === branchId);
     projected.stockRequests = projected.stockRequests.filter(record => record.branchId === branchId);
     projected.counts = projected.counts.filter(record => record.branchId === branchId);
+  } else if (!has("الفروع") && canTransact) {
+    projected.branches = snapshot.branches.filter(branch => !branch.off).map(branch => ({
+      id: branch.id, key: branch.key, n: branch.n, primary: branch.primary, off: branch.off
+    }));
   } else if (!has("الفروع")) {
     projected.branches = [];
   } else {
