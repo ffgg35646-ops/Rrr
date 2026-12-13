@@ -317,6 +317,97 @@ function addLedger(state: ShopSnapshot, operation: ShopOperation, account: numbe
   });
 }
 
+type BusinessFinanceEntry = { kind: "مصروف" | "إيراد"; category: string; amount: number; account: AccountIndex; note: string; date: string };
+
+function businessFinanceEntry(systemKey: string, moduleKey: string, record: Record<string, unknown>): BusinessFinanceEntry | null {
+  const amountOf = (...keys: string[]) => {
+    for (const key of keys) {
+      const value = Number(record[key]);
+      if (Number.isFinite(value) && value > 0) return value;
+    }
+    return 0;
+  };
+  const textOf = (...keys: string[]) => {
+    for (const key of keys) {
+      const value = String(record[key] || "").trim();
+      if (value) return value;
+    }
+    return "";
+  };
+  const payment = textOf("paymentMethod", "method");
+  const account = (payment.includes("تحويل") || payment.includes("تأمين") || payment.toLowerCase().includes("bank") ? 1 : payment.includes("بطاقة") || payment.includes("محفظة") ? 2 : 0) as AccountIndex;
+  const dateValue = textOf("date", "issueDate", "dueDate");
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(dateValue) ? dateValue : today();
+  const note = textOf("description", "service", "invoiceNo", "bookingNo", "contractNo", "caseNo", "memberNo", "customer", "patient", "passenger", "name");
+  let kind: "مصروف" | "إيراد" = "إيراد";
+  let category = "";
+  let amount = 0;
+
+  if (systemKey === "clinic" && moduleKey === "module-08") { category = "تحصيل عيادة"; amount = amountOf("paid"); }
+  else if (systemKey === "pharmacy" && moduleKey === "module-03") { category = "مبيعات صيدلية"; amount = amountOf("total"); }
+  else if (systemKey === "pharmacy" && moduleKey === "module-06") { category = "مشتريات صيدلية"; kind = "مصروف"; amount = amountOf("paid"); }
+  else if (systemKey === "pharmacy" && moduleKey === "module-09") { category = "حركة خزينة الصيدلية"; kind = textOf("transactionType") === "صرف" ? "مصروف" : "إيراد"; amount = amountOf("amount"); }
+  else if (systemKey === "gym" && moduleKey === "module-04") { category = "اشتراكات الجيم"; amount = amountOf("amount"); }
+  else if (systemKey === "gym" && moduleKey === "module-09") { category = "مبيعات وخدمات الجيم"; amount = amountOf("amount"); }
+  else if (systemKey === "real-estate" && moduleKey === "module-05") { category = "تحصيل أقساط عقارية"; amount = amountOf("paid"); }
+  else if (systemKey === "real-estate" && moduleKey === "module-08") { category = textOf("type") === "مصروف" ? "مصروفات عقارية" : "إيرادات عقارية"; kind = textOf("type") === "مصروف" ? "مصروف" : "إيراد"; amount = amountOf("amount"); }
+  else if (systemKey === "computer-shop" && moduleKey === "module-06") { category = "مبيعات محل الكمبيوتر"; amount = amountOf("total") || amountOf("quantity") * amountOf("unitPrice"); }
+  else if (systemKey === "law-office" && moduleKey === "module-09") { kind = textOf("type") === "مصروف" ? "مصروف" : "إيراد"; category = kind === "مصروف" ? "مصروفات مكتب المحاماة" : "أتعاب مكتب المحاماة"; amount = amountOf("paid"); }
+  else if (systemKey === "spare-parts" && moduleKey === "module-07") { category = "مبيعات قطع الغيار"; amount = amountOf("quantity") * amountOf("unitPrice"); }
+  else if (systemKey === "salon" && moduleKey === "module-09") { kind = textOf("type") === "مصروف" ? "مصروف" : "إيراد"; category = kind === "مصروف" ? "مصروفات الصالون" : "مبيعات الصالون"; amount = amountOf("amount"); }
+  else if (systemKey === "flight-booking" && moduleKey === "module-07") { kind = textOf("type") === "استرداد" ? "مصروف" : "إيراد"; category = kind === "مصروف" ? "استردادات حجوزات الطيران" : "تحصيل وعمولات الطيران"; amount = amountOf("amount"); }
+  else if (systemKey === "driving-school" && moduleKey === "module-09") { category = "رسوم مدرسة القيادة"; amount = amountOf("paid"); }
+
+  if (!category || !Number.isFinite(amount) || amount <= 0) return null;
+  return { kind, category, amount: Math.round(amount * 100) / 100, account, note, date };
+}
+
+function syncBusinessFinance(state: ShopSnapshot, systemKey: string, recordId: string, entry: BusinessFinanceEntry | null) {
+  const financeId = "business-finance:" + systemKey + ":" + recordId;
+  const previous = state.expenses.find((item) => item.id === financeId);
+  if (previous) {
+    const previousDirection = previous.kind === "مصروف" ? -1 : 1;
+    state.balances[previous.account] -= previousDirection * previous.amount;
+    if (previous.kind === "مصروف") state.exp = Math.max(0, state.exp - previous.amount);
+    state.expenses = state.expenses.filter((item) => item.id !== financeId);
+    state.ledger = state.ledger.filter((item) => item.id !== financeId + "-ledger-" + previous.account);
+    state.transactions = state.transactions.filter((item) => item.id !== financeId);
+    state.journalEntries = state.journalEntries.filter((item) => item.id !== financeId);
+  }
+  if (!entry) return;
+  if (state.accountingPeriods.some((period) => entry.date <= period.date)) throw new Error("لا يمكن تسجيل حركة داخل فترة محاسبية مغلقة.");
+  const direction = entry.kind === "مصروف" ? -1 : 1;
+  if (direction < 0 && entry.amount > state.balances[entry.account]) throw new Error("رصيد الحساب المختار لا يكفي لتسجيل المصروف.");
+  const cashCode = ["1101", "1102", "1103"][entry.account];
+  const counterpartCode = entry.kind === "مصروف" ? "5101" : "4101";
+  if (!state.financeAccounts.some((account) => account.code === cashCode && account.active) || !state.financeAccounts.some((account) => account.code === counterpartCode && account.active)) {
+    throw new Error("تعذر إنشاء القيد الآلي: راجع حساب الخزينة وحساب الإيرادات/المصروفات في دليل الحسابات.");
+  }
+  state.balances[entry.account] += direction * entry.amount;
+  if (entry.kind === "مصروف") state.exp += entry.amount;
+  state.expenses.unshift({ id: financeId, ...entry, sourceSystem: systemKey, sourceRecordId: recordId } as ExpenseEntry);
+  state.ledger.unshift({ id: financeId + "-ledger-" + entry.account, a: entry.account, amount: direction * entry.amount, date: entry.date, text: entry.kind + " · " + entry.category + (entry.note ? " · " + entry.note : "") });
+  state.transactions.unshift({ id: financeId, type: entry.kind, note: entry.category + (entry.note ? " · " + entry.note : ""), account: entry.account, amount: entry.amount, createdAt: nowIso() });
+  const cashLine = entry.kind === "مصروف"
+    ? { account: counterpartCode, note: entry.category, debit: entry.amount, credit: 0 }
+    : { account: cashCode, note: entry.category, debit: entry.amount, credit: 0 };
+  const counterpartLine = entry.kind === "مصروف"
+    ? { account: cashCode, note: entry.category, debit: 0, credit: entry.amount }
+    : { account: counterpartCode, note: entry.category, debit: 0, credit: entry.amount };
+  state.journalEntries.unshift({
+    id: financeId,
+    no: "BIZ-" + systemKey + "-" + recordId.slice(0, 12),
+    date: entry.date,
+    description: entry.category + (entry.note ? " · " + entry.note : ""),
+    source: "نظام متخصص: " + systemKey,
+    lines: [cashLine, counterpartLine],
+    total: entry.amount,
+    status: "تمت",
+    createdAt: nowIso()
+  });
+  state.transactions = state.transactions.slice(0, 60);
+}
+
 function addStockMovement(state: ShopSnapshot, operation: ShopOperation, item: ShopItem, branchId: string, quantity: number, type: string, note = "") {
   if (!quantity) return;
   state.stockLog.unshift({
@@ -600,6 +691,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const previousRecord = index >= 0 ? rows[index] : null;
       const stockModuleKey = systemKey === "pharmacy" ? "module-04" : (systemKey === "computer-shop" || systemKey === "spare-parts") ? "module-05" : "";
       const saleModuleKey = systemKey === "pharmacy" ? "module-03" : systemKey === "computer-shop" ? "module-06" : systemKey === "spare-parts" ? "module-07" : "";
+      const purchaseModuleKey = systemKey === "pharmacy" ? "module-06" : "";
+      const returnModuleKey = systemKey === "pharmacy" ? "module-07" : "";
       const stockRows = stockModuleKey && Array.isArray(system[stockModuleKey]) ? [...system[stockModuleKey]] : [];
       const adjustStock = (itemCode: string, delta: number) => {
         const stockIndex = stockRows.findIndex((item) => [item.code, item.itemCode, item.barcode, item.partNo].some((value) => String(value || "").trim() === itemCode));
@@ -619,6 +712,16 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const quantity = Number(record.quantity || 0);
         if (!itemCode || !Number.isFinite(quantity) || quantity <= 0) throw new Error("أدخل كود الصنف وكمية بيع صحيحة.");
         adjustStock(itemCode, -quantity);
+      } else if ((purchaseModuleKey && moduleKey === purchaseModuleKey) || (returnModuleKey && moduleKey === returnModuleKey)) {
+        if (previousRecord) {
+          const oldCode = String(previousRecord.itemCode || "");
+          const oldQuantity = Number(previousRecord.quantity || 0);
+          if (oldCode && oldQuantity > 0) adjustStock(oldCode, -oldQuantity);
+        }
+        const itemCode = String(record.itemCode || "");
+        const quantity = Number(record.quantity || 0);
+        if (!itemCode || !Number.isFinite(quantity) || quantity <= 0) throw new Error("أدخل كود الصنف وكمية صحيحة لإضافة المخزون.");
+        adjustStock(itemCode, quantity);
       }
       if (index >= 0) rows[index] = { ...rows[index], ...record };
       else rows.unshift(record);
@@ -629,10 +732,11 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           [systemKey]: {
             ...system,
             [moduleKey]: rows,
-            ...(stockModuleKey && saleModuleKey && moduleKey === saleModuleKey ? { [stockModuleKey]: stockRows } : {})
+            ...((stockModuleKey && (moduleKey === saleModuleKey || moduleKey === purchaseModuleKey || moduleKey === returnModuleKey)) ? { [stockModuleKey]: stockRows } : {})
           }
         }
       };
+      syncBusinessFinance(state, systemKey, String(record.id), businessFinanceEntry(systemKey, moduleKey, record));
       break;
     }
     case "business.record.delete": {
@@ -651,12 +755,19 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const deletedRecord = rows.find((row) => String(row.id) === recordId);
       const stockModuleKey = systemKey === "pharmacy" ? "module-04" : (systemKey === "computer-shop" || systemKey === "spare-parts") ? "module-05" : "";
       const saleModuleKey = systemKey === "pharmacy" ? "module-03" : systemKey === "computer-shop" ? "module-06" : systemKey === "spare-parts" ? "module-07" : "";
+      const purchaseModuleKey = systemKey === "pharmacy" ? "module-06" : "";
+      const returnModuleKey = systemKey === "pharmacy" ? "module-07" : "";
       const stockRows = stockModuleKey && Array.isArray(system[stockModuleKey]) ? [...system[stockModuleKey]] : [];
-      if (deletedRecord && stockModuleKey && saleModuleKey && moduleKey === saleModuleKey) {
+      if (deletedRecord && stockModuleKey && (moduleKey === saleModuleKey || moduleKey === purchaseModuleKey || moduleKey === returnModuleKey)) {
         const itemCode = String(deletedRecord.itemCode || "");
         const quantity = Number(deletedRecord.quantity || 0);
         const stockIndex = stockRows.findIndex((item) => [item.code, item.itemCode, item.barcode, item.partNo].some((value) => String(value || "").trim() === itemCode));
-        if (stockIndex >= 0 && quantity > 0) stockRows[stockIndex] = { ...stockRows[stockIndex], quantity: Number(stockRows[stockIndex].quantity || 0) + quantity };
+        if (stockIndex >= 0 && quantity > 0) {
+          const delta = moduleKey === saleModuleKey ? quantity : -quantity;
+          const nextQuantity = Number(stockRows[stockIndex].quantity || 0) + delta;
+          if (nextQuantity < 0) throw new Error("لا يمكن حذف الحركة لأن الكمية المضافة تم بيعها أو صرفها بالفعل.");
+          stockRows[stockIndex] = { ...stockRows[stockIndex], quantity: nextQuantity };
+        }
       }
       state.systemSettings.preferences = {
         ...preferences,
@@ -665,10 +776,11 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           [systemKey]: {
             ...system,
             [moduleKey]: rows.filter((row) => String(row.id) !== recordId),
-            ...(deletedRecord && stockModuleKey && saleModuleKey && moduleKey === saleModuleKey ? { [stockModuleKey]: stockRows } : {})
+            ...(deletedRecord && stockModuleKey && (moduleKey === saleModuleKey || moduleKey === purchaseModuleKey || moduleKey === returnModuleKey) ? { [stockModuleKey]: stockRows } : {})
           }
         }
       };
+      syncBusinessFinance(state, systemKey, recordId, null);
       break;
     }
     case "hrms.save": {
