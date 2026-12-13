@@ -94,7 +94,7 @@ export default function NotesScreen({ snapshot, ownerId, onCommit }: Props) {
     setBusy(true);
     setNotice("");
     try {
-      const processed = [];
+      const processed: Array<{ id: string; name: string; dataUrl: string }> = [];
       for (const file of files) processed.push(await compressImage(file));
       const next = [...editing.images, ...processed];
       const total = next.reduce((sum, image) => sum + Math.floor(image.dataUrl.length * 3 / 4), 0);
