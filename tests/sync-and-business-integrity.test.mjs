@@ -94,11 +94,19 @@ name: "كاتب اختبار",
   assert.deepEqual(projected.balances, [0, 0, 0]);
   assert.deepEqual(projected.branches.map(branch => branch.id), ["branch-a"]);
   assert.deepEqual(projected.items[0].stock, { "branch-a": 4 });
-  assert.equal(projected.items[0].cost, 0, "cashiers should not receive purchase cost");
-  assert.equal(projected.parties[0].n, "عميل", "sales users need a customer picker");
-  assert.equal(projected.parties[0].phone, "", "sales lookup should not leak full customer phone data");
-  assert.equal(projected.parties[0].nationalId, undefined, "sales lookup should not expose identity numbers");
-  assert.deepEqual(projected.branches.map(branch => branch.id), ["branch-a"], "sales users need their permitted branch selector");
+  snapshot.systemSettings.roles.push({
+    id: "role-cashier", name: "كاشير اختبار",
+    permissions: {
+      "المبيعات": { view: true, add: true, edit: false, delete: false, scope: "الكل" },
+      "ملاحظاتي": { view: true, add: true, edit: true, delete: true, scope: "الخاص به فقط" }
+    }
+  });
+  const cashierView = projectSnapshotForRole(snapshot, "كاشير اختبار", "cashier", "branch-a");
+  assert.equal(cashierView.items[0].cost, 0, "cashiers should not receive purchase cost");
+  assert.equal(cashierView.parties[0].n, "عميل", "sales users need a customer picker");
+  assert.equal(cashierView.parties[0].phone, "", "sales lookup should not leak full customer phone data");
+  assert.equal(cashierView.parties[0].nationalId, undefined, "sales lookup should not expose identity numbers");
+  assert.deepEqual(cashierView.branches.map(branch => branch.id), ["branch-a"], "sales users need their permitted branch selector");
 
   const wrongBranch = operation("stock.adjust", {
     branchId: "branch-b", mode: "set", lines: [{ itemId: "item-1", quantity: 1 }]
