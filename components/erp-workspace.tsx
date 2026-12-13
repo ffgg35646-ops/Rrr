@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type ButtonHTMLAttributes } from "react";
 import {
   formatMoney, getAvailableReturnQuantity, getItemStock,
-  type ShopSnapshot, type ShopItem, type Branch, type InvoiceLine, type SalesQuote, type PurchaseOrder, type PurchaseOrderLine
+  type ShopSnapshot, type ShopItem, type Branch, type InvoiceLine, type SalesQuote, type PurchaseOrder
 } from "@/lib/shop-data";
 
 type Props = {
