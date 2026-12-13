@@ -82,7 +82,7 @@ name: "كاتب اختبار",
   assert.equal(canPerformSyncOperation(snapshot, "كاتب اختبار", operation("note.delete", {
     noteId: "note-b", ownerId: "alice"
   }), "alice"), false);
-  assert.equal(canPerformSyncOperation(snapshot, "موظف", operation("note.delete", {
+  assert.equal(canPerformSyncOperation(snapshot, "كاتب اختبار", operation("note.delete", {
     noteId: "note-a", ownerId: "alice"
   }), "alice"), true);
 
