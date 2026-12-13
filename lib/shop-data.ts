@@ -151,10 +151,21 @@ export function createDefaultSnapshot(): ShopSnapshot {
       { code: "11", name: "النقدية وما في حكمها", parent: "1", active: true },
       { code: "1101", name: "الخزنة الرئيسية", parent: "11", active: true },
       { code: "1102", name: "البنوك", parent: "11", active: true },
+      { code: "12", name: "المخزون والمدينون", parent: "1", active: true },
+      { code: "1201", name: "المخزون", parent: "12", active: true },
+      { code: "1202", name: "العملاء", parent: "12", active: true },
       { code: "2", name: "الخصوم", parent: "", active: true },
+      { code: "21", name: "الموردون والالتزامات", parent: "2", active: true },
+      { code: "2101", name: "الموردون", parent: "21", active: true },
       { code: "3", name: "حقوق الملكية", parent: "", active: true },
+      { code: "31", name: "رأس المال", parent: "3", active: true },
+      { code: "3101", name: "رأس المال المدفوع", parent: "31", active: true },
       { code: "4", name: "الإيرادات", parent: "", active: true },
-      { code: "5", name: "المصروفات", parent: "", active: true }
+      { code: "41", name: "إيرادات النشاط", parent: "4", active: true },
+      { code: "4101", name: "مبيعات البضائع", parent: "41", active: true },
+      { code: "5", name: "المصروفات", parent: "", active: true },
+      { code: "51", name: "مصروفات التشغيل", parent: "5", active: true },
+      { code: "5101", name: "مصروفات عامة", parent: "51", active: true }
     ],
     journalEntries: [],
     treasuries: [{ id: "treasury-main", name: "الخزنة الرئيسية", code: "1101", type: "cash", branchId: "branch-main", receive: true, issue: true, active: true }],
@@ -332,7 +343,14 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!input || !String(input.code || "").trim() || !String(input.name || "").trim()) throw new Error("كود واسم الحساب مطلوبان.");
       const code = String(input.code).trim(), parent = String(input.parent || "");
       if (state.financeAccounts.some((a) => a.code === code && a.code !== String(payload.originalCode || ""))) throw new Error("كود الحساب مستخدم بالفعل.");
-      if (parent && (!state.financeAccounts.some((a) => a.code === parent && a.active) || parent === code)) throw new Error("الحساب الرئيسي غير صحيح.");
+      if (parent && !state.financeAccounts.some((a) => a.code === parent && a.active)) throw new Error("الحساب الرئيسي غير صحيح.");
+      let ancestor = parent;
+      const visited = new Set<string>([code]);
+      while (ancestor) {
+        if (visited.has(ancestor)) throw new Error("لا يمكن إنشاء دورة في شجرة الحسابات.");
+        visited.add(ancestor);
+        ancestor = state.financeAccounts.find((a) => a.code === ancestor)?.parent || "";
+      }
       if (state.journalEntries.some((entry) => entry.status === "تمت" && entry.lines.some((line) => line.account === String(payload.originalCode || code))) && payload.originalCode && (code !== payload.originalCode || parent !== (state.financeAccounts.find((a) => a.code === payload.originalCode)?.parent || ""))) throw new Error("لا يمكن تغيير كود أو تبعية حساب مستخدم في قيود مرحلة.");
       const clean = { ...input, code, name: String(input.name).trim(), parent, active: input.active !== false };
       const index = state.financeAccounts.findIndex((a) => a.code === String(payload.originalCode || code));
@@ -351,7 +369,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const input = payload.entry as JournalEntry;
       if (!input || !Array.isArray(input.lines) || input.lines.length < 2) throw new Error("القيد يحتاج سطرين على الأقل.");
       const date = String(input.date || "");
-      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) throw new Error("تاريخ القيد غير صحيح.");
+      if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(date)) throw new Error("تاريخ القيد غير صحيح.");
       if (state.accountingPeriods.some((p) => date <= p.date)) throw new Error("لا يمكن التسجيل داخل فترة محاسبية مغلقة.");
       const lines = input.lines.map((line) => {
         const account = String(line.account || "");
@@ -398,7 +416,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
     }
     case "finance.period.close": {
       const name = String(payload.name || "").trim(), date = String(payload.date || "");
-      if (!name || !/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) throw new Error("اسم وتاريخ الفترة مطلوبان.");
+      if (!name || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(date)) throw new Error("اسم وتاريخ الفترة مطلوبان.");
       if (state.accountingPeriods.some((p) => p.date === date || p.date > date)) throw new Error("تاريخ الإقفال يجب أن يكون بعد آخر فترة مغلقة.");
       if (state.journalEntries.some((entry) => entry.status === "معلق" && entry.date <= date)) throw new Error("اعتمد أو ارفض القيود المعلقة قبل إقفال الفترة.");
       const period = { id: operation.id, name, date, closedAt: opDate };
