@@ -492,6 +492,141 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     </Panel>;
   }
 
+  function CustomerAddScreen() {
+    const nextCode = () => {
+      const used = new Set(snapshot.parties.filter((party) => party.c === 1).map((party) => party.code).filter(Boolean));
+      let number = snapshot.parties.filter((party) => party.c === 1).length + 1;
+      let code = "1-" + String(number).padStart(6, "0");
+      while (used.has(code)) { number += 1; code = "1-" + String(number).padStart(6, "0"); }
+      return code;
+    };
+    const blank = () => ({
+      kind: "فردي" as "فردي" | "تجاري", code: nextCode(), name: "", nationalId: "",
+      taxNumber: "", commercialRegister: "", opening: "0", notes: "", contactName: "",
+      phone: "", mobile: "", email: "", address1: "", address2: "", district: "",
+      city: "", postalCode: "", province: "", country: ""
+    });
+    const [draft, setDraft] = useState(blank);
+    const [codeEditable, setCodeEditable] = useState(false);
+    const [showPhone, setShowPhone] = useState(true);
+    const [showEmail, setShowEmail] = useState(true);
+    const [showAddress, setShowAddress] = useState(true);
+    const [files, setFiles] = useState<File[]>([]);
+    const [contacts, setContacts] = useState<Array<{ name: string; phone: string; email: string }>>([]);
+    const [saving, setSaving] = useState(false);
+    const set = (key: string, value: string) => setDraft((current) => ({ ...current, [key]: value }));
+    const reset = () => {
+      setDraft(blank()); setCodeEditable(false); setShowPhone(true); setShowEmail(true);
+      setShowAddress(true); setFiles([]); setContacts([]);
+    };
+    const readFile = (file: File) => new Promise<{ name: string; type: string; size: number; dataUrl: string }>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve({ name: file.name, type: file.type || "application/octet-stream", size: file.size, dataUrl: String(reader.result || "") });
+      reader.onerror = () => reject(new Error("تعذر قراءة الملف " + file.name));
+      reader.readAsDataURL(file);
+    });
+    const save = async (event: FormEvent) => {
+      event.preventDefault();
+      if (!draft.name.trim()) return feedback("اسم العميل مطلوب.", "error");
+      if (files.some((file) => file.size > 2 * 1024 * 1024) || files.reduce((total, file) => total + file.size, 0) > 5 * 1024 * 1024) {
+        return feedback("الحد الأقصى للمرفق الواحد 2 ميجابايت وإجمالي المرفقات 5 ميجابايت.", "error");
+      }
+      setSaving(true);
+      try {
+        const attachments = await Promise.all(files.map(readFile));
+        const party = {
+          id: makeId(), n: draft.name.trim(), phone: draft.mobile || draft.phone,
+          c: 1, bal: Number(draft.opening) || 0, code: draft.code.trim(),
+          kind: draft.kind, nationalId: draft.kind === "فردي" ? draft.nationalId : "",
+          taxNumber: draft.kind === "تجاري" ? draft.taxNumber : "",
+          commercialRegister: draft.kind === "تجاري" ? draft.commercialRegister : "",
+          contactName: draft.contactName, email: showEmail ? draft.email : "",
+          address1: showAddress ? draft.address1 : "", address2: showAddress ? draft.address2 : "",
+          district: showAddress ? draft.district : "", city: showAddress ? draft.city : "",
+          postalCode: showAddress ? draft.postalCode : "", province: showAddress ? draft.province : "",
+          country: showAddress ? draft.country : "", notes: draft.notes,
+          contacts, attachments
+        };
+        if (!(await run("party.save", { party }))) return;
+        feedback("تم حفظ العميل ومرفقاته محليًا وإضافته إلى قائمة المزامنة.");
+        reset();
+      } catch (error) {
+        feedback(error instanceof Error ? error.message : "تعذر حفظ المرفقات.", "error");
+      } finally { setSaving(false); }
+    };
+    return <Panel title="إضافة مورد" hint="إدخال بيانات العميل وحفظها محليًا">
+      <form className="supplier-form" onSubmit={save}>
+        <div className="supplier-columns">
+          <div className="supplier-column">
+            <div className="supplier-two">
+              <div className="supplier-field"><span>النوع</span><div className="supplier-radio">
+                <label><input type="radio" name="supplier-kind" checked={draft.kind === "فردي"} onChange={() => set("kind", "فردي")} /> فردي</label>
+                <label><input type="radio" name="supplier-kind" checked={draft.kind === "تجاري"} onChange={() => set("kind", "تجاري")} /> تجاري</label>
+              </div></div>
+              <div className="supplier-field"><span>الكود</span><div className="supplier-code">
+                <input value={draft.code} readOnly={!codeEditable} dir="ltr" onChange={(event) => set("code", event.target.value)} />
+                <Action kind="secondary" type="button" onClick={() => setCodeEditable(true)}>✎</Action>
+              </div></div>
+            </div>
+            <Field label="الاسم *"><TextInput value={draft.name} onChange={(event) => set("name", event.target.value)} required /></Field>
+            {draft.kind === "فردي" ? <Field label="الهوية الوطنية"><TextInput value={draft.nationalId} onChange={(event) => set("nationalId", event.target.value)} /></Field> : <div className="supplier-two">
+              <Field label="الرقم الضريبي"><TextInput value={draft.taxNumber} onChange={(event) => set("taxNumber", event.target.value)} /></Field>
+              <Field label="السجل التجاري"><TextInput value={draft.commercialRegister} onChange={(event) => set("commercialRegister", event.target.value)} /></Field>
+            </div>}
+            <Field label="الرصيد الافتتاحي"><TextInput type="number" step="0.01" value={draft.opening} onChange={(event) => set("opening", event.target.value)} /></Field>
+            <Field label="ملاحظات"><textarea className="supplier-textarea" value={draft.notes} onChange={(event) => set("notes", event.target.value)} /></Field>
+            <div className="supplier-field"><span>المرفقات</span>
+              <label className="supplier-drop" onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); setFiles((current) => [...current, ...Array.from(event.dataTransfer.files)]); }}>
+                <b>اضغط لرفع الملفات</b> أو اسحبها هنا
+                <input type="file" multiple onChange={(event) => setFiles((current) => [...current, ...Array.from(event.target.files || [])])} />
+                {files.length > 0 && <small>{files.map((file) => file.name).join("، ")}</small>}
+              </label>
+            </div>
+          </div>
+          <div className="supplier-column">
+            <h3>بيانات الاتصال</h3>
+            {draft.kind === "تجاري" && <Field label="اسم جهة الاتصال"><TextInput value={draft.contactName} onChange={(event) => set("contactName", event.target.value)} /></Field>}
+            <div className="supplier-checks">
+              <label><input type="checkbox" checked={showPhone} onChange={(event) => setShowPhone(event.target.checked)} /> الهاتف</label>
+              <label><input type="checkbox" checked={showEmail} onChange={(event) => setShowEmail(event.target.checked)} /> بريد إلكتروني</label>
+              <label><input type="checkbox" checked={showAddress} onChange={(event) => setShowAddress(event.target.checked)} /> عنوان</label>
+            </div>
+            {showPhone && <div className="supplier-two">
+              <Field label="الهاتف"><TextInput type="tel" value={draft.phone} onChange={(event) => set("phone", event.target.value)} /></Field>
+              <Field label="الجوال"><TextInput type="tel" value={draft.mobile} onChange={(event) => set("mobile", event.target.value)} /></Field>
+            </div>}
+            {showEmail && <Field label="بريد إلكتروني"><TextInput type="email" value={draft.email} onChange={(event) => set("email", event.target.value)} /></Field>}
+            {showAddress && <>
+              <Field label="العنوان الأول"><TextInput value={draft.address1} onChange={(event) => set("address1", event.target.value)} /></Field>
+              <Field label="العنوان الثاني"><TextInput value={draft.address2} onChange={(event) => set("address2", event.target.value)} /></Field>
+              <div className="supplier-two">
+                <Field label="حي"><TextInput value={draft.district} onChange={(event) => set("district", event.target.value)} /></Field>
+                <Field label="مدينة"><TextInput value={draft.city} onChange={(event) => set("city", event.target.value)} /></Field>
+                <Field label="رمز بريدي"><TextInput value={draft.postalCode} onChange={(event) => set("postalCode", event.target.value)} /></Field>
+                <Field label="محافظة"><TextInput value={draft.province} onChange={(event) => set("province", event.target.value)} /></Field>
+                <Field label="دولة"><SelectInput value={draft.country} onChange={(event) => set("country", event.target.value)}><option value="">اختر</option>{["مصر","السعودية","الإمارات","الكويت","الأردن"].map((country) => <option key={country}>{country}</option>)}</SelectInput></Field>
+              </div>
+            </>}
+          </div>
+        </div>
+        <section className="supplier-extra">
+          <h3>جهات اتصال إضافية</h3>
+          {contacts.map((contact, index) => <div className="supplier-contact-row" key={index}>
+            <TextInput placeholder="الاسم" value={contact.name} onChange={(event) => setContacts((rows) => rows.map((row, i) => i === index ? { ...row, name: event.target.value } : row))} />
+            <TextInput placeholder="الهاتف" type="tel" value={contact.phone} onChange={(event) => setContacts((rows) => rows.map((row, i) => i === index ? { ...row, phone: event.target.value } : row))} />
+            <TextInput placeholder="البريد الإلكتروني" type="email" value={contact.email} onChange={(event) => setContacts((rows) => rows.map((row, i) => i === index ? { ...row, email: event.target.value } : row))} />
+            <Action kind="danger" type="button" onClick={() => setContacts((rows) => rows.filter((_, i) => i !== index))}>حذف</Action>
+          </div>)}
+          <Action type="button" onClick={() => setContacts((rows) => [...rows, { name: "", phone: "", email: "" }])}>+ إضافة جهة اتصال جديدة</Action>
+        </section>
+        <div className="supplier-actions">
+          <Action kind="secondary" type="button" onClick={reset}>إلغاء</Action>
+          <Action type="submit" disabled={saving}>{saving ? "جارٍ الحفظ..." : "حفظ العميل"}</Action>
+        </div>
+      </form>
+    </Panel>;
+  }
+
   function InvoiceScreen({ name }: { name: string }) {
     const sale = name === "المبيعات" || name === "مرتجع مبيعات";
     const isReturn = name.startsWith("مرتجع");
@@ -2679,6 +2814,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     if (page === "الأصناف") return <Stable.ItemsScreen />;
     if (page === "العملاء والموردون") return <Stable.PartiesScreen />;
     if (page === "إضافة مورد") return <Stable.SupplierAddScreen />;
+    if (page === "إضافة عميل") return <Stable.CustomerAddScreen />;
     if (page === "تحويلات بين الفروع") return <Stable.TransferScreen />;
     if (page === "مخزون أول المدة") return <Stable.StockScreen mode="opening" />;
     if (page === "تسوية سريعة") return <Stable.StockScreen mode="set" />;
