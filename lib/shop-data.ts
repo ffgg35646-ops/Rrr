@@ -345,6 +345,7 @@ function businessFinanceEntry(systemKey: string, moduleKey: string, record: Reco
 
   if (systemKey === "clinic" && moduleKey === "module-08") { category = "تحصيل عيادة"; amount = amountOf("paid"); }
   else if (systemKey === "pharmacy" && moduleKey === "module-03") { category = "مبيعات صيدلية"; amount = amountOf("total"); }
+  else if (systemKey === "pharmacy" && moduleKey === "module-06") { category = "مشتريات صيدلية"; kind = "مصروف"; amount = amountOf("paid"); }
   else if (systemKey === "pharmacy" && moduleKey === "module-09") { category = "حركة خزينة الصيدلية"; kind = textOf("transactionType") === "صرف" ? "مصروف" : "إيراد"; amount = amountOf("amount"); }
   else if (systemKey === "gym" && moduleKey === "module-04") { category = "اشتراكات الجيم"; amount = amountOf("amount"); }
   else if (systemKey === "gym" && moduleKey === "module-09") { category = "مبيعات وخدمات الجيم"; amount = amountOf("amount"); }
@@ -371,15 +372,39 @@ function syncBusinessFinance(state: ShopSnapshot, systemKey: string, recordId: s
     state.expenses = state.expenses.filter((item) => item.id !== financeId);
     state.ledger = state.ledger.filter((item) => item.id !== financeId + "-ledger-" + previous.account);
     state.transactions = state.transactions.filter((item) => item.id !== financeId);
+    state.journalEntries = state.journalEntries.filter((item) => item.id !== financeId);
   }
   if (!entry) return;
+  if (state.accountingPeriods.some((period) => entry.date <= period.date)) throw new Error("لا يمكن تسجيل حركة داخل فترة محاسبية مغلقة.");
   const direction = entry.kind === "مصروف" ? -1 : 1;
   if (direction < 0 && entry.amount > state.balances[entry.account]) throw new Error("رصيد الحساب المختار لا يكفي لتسجيل المصروف.");
+  const cashCode = ["1101", "1102", "1103"][entry.account];
+  const counterpartCode = entry.kind === "مصروف" ? "5101" : "4101";
+  if (!state.financeAccounts.some((account) => account.code === cashCode && account.active) || !state.financeAccounts.some((account) => account.code === counterpartCode && account.active)) {
+    throw new Error("تعذر إنشاء القيد الآلي: راجع حساب الخزينة وحساب الإيرادات/المصروفات في دليل الحسابات.");
+  }
   state.balances[entry.account] += direction * entry.amount;
   if (entry.kind === "مصروف") state.exp += entry.amount;
   state.expenses.unshift({ id: financeId, ...entry, sourceSystem: systemKey, sourceRecordId: recordId } as ExpenseEntry);
   state.ledger.unshift({ id: financeId + "-ledger-" + entry.account, a: entry.account, amount: direction * entry.amount, date: entry.date, text: entry.kind + " · " + entry.category + (entry.note ? " · " + entry.note : "") });
   state.transactions.unshift({ id: financeId, type: entry.kind, note: entry.category + (entry.note ? " · " + entry.note : ""), account: entry.account, amount: entry.amount, createdAt: nowIso() });
+  const cashLine = entry.kind === "مصروف"
+    ? { account: counterpartCode, note: entry.category, debit: entry.amount, credit: 0 }
+    : { account: cashCode, note: entry.category, debit: entry.amount, credit: 0 };
+  const counterpartLine = entry.kind === "مصروف"
+    ? { account: cashCode, note: entry.category, debit: 0, credit: entry.amount }
+    : { account: counterpartCode, note: entry.category, debit: 0, credit: entry.amount };
+  state.journalEntries.unshift({
+    id: financeId,
+    no: "BIZ-" + systemKey + "-" + recordId.slice(0, 12),
+    date: entry.date,
+    description: entry.category + (entry.note ? " · " + entry.note : ""),
+    source: "نظام متخصص: " + systemKey,
+    lines: [cashLine, counterpartLine],
+    total: entry.amount,
+    status: "تمت",
+    createdAt: nowIso()
+  });
   state.transactions = state.transactions.slice(0, 60);
 }
 
