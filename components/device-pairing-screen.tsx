@@ -14,13 +14,14 @@ async function deviceIdentity(){
 }
 export default function DevicePairingScreen({session,onSessionUpdate}:Props){
   const [desktop,setDesktop]=useState(false);
+  const [online,setOnline]=useState(false);
   const [code,setCode]=useState("");
   const [expires,setExpires]=useState("");
   const [entry,setEntry]=useState("");
   const [message,setMessage]=useState("");
   const [busy,setBusy]=useState(false);
   const [linked,setLinked]=useState(Boolean(session.deviceToken));
-  useEffect(()=>{setDesktop(Boolean((window as Window&{rrrDesktop?:unknown}).rrrDesktop));},[]);
+  useEffect(()=>{\n    setDesktop(Boolean((window as Window&{rrrDesktop?:unknown}).rrrDesktop));\n    setOnline(navigator.onLine);\n    const on=()=>setOnline(true),off=()=>setOnline(false);\n    window.addEventListener("online",on);window.addEventListener("offline",off);\n    return ()=>{window.removeEventListener("online",on);window.removeEventListener("offline",off);};\n  },[]);\n  useEffect(()=>{\n    if(!desktop||!session.deviceToken||!online)return;\n    void (async()=>{\n      const identity=await deviceIdentity();\n      const response=await fetch("/api/device/pair/status",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(identity)});\n      const data=await response.json();\n      if(!data.linked){\n        const next={...session,deviceToken:undefined};\n        await localDb().kv.delete("deviceToken");await localDb().kv.put({key:"auth",value:next});\n        onSessionUpdate(next);setLinked(false);setMessage("تم فك ربط هذا الجهاز من حساب الموقع. يمكنك إنشاء كود ربط جديد.");\n      }else setLinked(true);\n    })().catch(()=>undefined);\n  },[desktop,session.deviceToken,online]);
   async function createCode(){
     setBusy(true);setMessage("");
     try{
@@ -68,7 +69,7 @@ export default function DevicePairingScreen({session,onSessionUpdate}:Props){
     <div><h2 style={{margin:"0 0 6px"}}>ربط البرنامج الأوفلاين بالحساب الأونلاين</h2><p style={{margin:0,color:"#667085",lineHeight:1.8}}>كل برنامج يحتفظ ببياناته محليًا. الربط اختياري، ويتيح تبادل العمليات عبر خادم المزامنة دون نسخ قاعدة بيانات كاملة فوق الأخرى.</p></div>
     {desktop?<>
       <div style={{padding:12,background:linked?"#ecfdf3":"#eff6ff",borderRadius:9}}><b>{linked?"الجهاز مرتبط بالحساب":"البرنامج غير مرتبط"}</b><p style={{margin:"5px 0 0"}}>{linked?"المزامنة تستخدم رمز جهاز آمنًا ولا تحتاج إدخال بريدك أو كلمة مرور الموقع داخل البرنامج.":"أنشئ كودًا من هذا البرنامج وهو متصل بالإنترنت، ثم أدخله في حساب الموقع من أي جهاز آخر."}</p></div>
-      {!linked&&<button disabled={busy||!navigator.onLine} onClick={()=>void createCode()} style={{padding:12,border:0,borderRadius:8,background:"#10213f",color:"#fff"}}>{busy?"في انتظار تأكيد الربط...":"إنشاء كود ربط جديد"}</button>}
+      {!linked&&<button disabled={busy||!online} onClick={()=>void createCode()} style={{padding:12,border:0,borderRadius:8,background:"#10213f",color:"#fff"}}>{busy?"في انتظار تأكيد الربط...":"إنشاء كود ربط جديد"}</button>}
       {code&&<div style={{display:"grid",gap:8}}><label>كود الربط (صالح لمدة 15 دقيقة)</label><div style={{fontFamily:"monospace",fontSize:19,letterSpacing:1,wordBreak:"break-all",padding:14,background:"#f3f5f8",borderRadius:8}}>{code}</div><button onClick={()=>void navigator.clipboard.writeText(code)} style={{padding:10,border:0,borderRadius:8}}>نسخ الكود</button><small>ينتهي: {new Date(expires).toLocaleTimeString("ar-EG")}</small></div>}
     </>:<>
       <label style={{display:"grid",gap:7}}>أدخل كود الربط الذي ظهر داخل برنامج Windows
