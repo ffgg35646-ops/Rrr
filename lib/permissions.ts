@@ -235,7 +235,7 @@ export function canPerformSyncOperation(
   if (!requirement || !requirement.page || !canAccessPage(snapshot, role, requirement.page, requirement.action)) return false;
   if (hasOwnScope(snapshot, role, requirement.page) && requirement.action !== "add") {
     const existing = existingOperationRecord(snapshot, operation);
-    if (!existing || !isOwnedBy(existing, username)) return false;
+    if (!existing || !isOwnedRecord(snapshot, existing, username)) return false;
   }
   return true;
 }
@@ -260,12 +260,32 @@ export function canViewSyncOperation(
   }
   const requirement = operationPage(snapshot, operation);
   if (!requirement || !requirement.page || !canAccessPage(snapshot, role, requirement.page, "view")) return false;
-  return !hasOwnScope(snapshot, role, requirement.page) || createdBy.toLowerCase() === username.toLowerCase();
+  if (!hasOwnScope(snapshot, role, requirement.page)) return true;
+  if (createdBy.toLowerCase() === username.toLowerCase()) return true;
+  if (operation.type === "hrms.save") {
+    const record = operation.payload?.record;
+    return isEmployeeRecord(snapshot, record, username);
+  }
+  const existing = existingOperationRecord(snapshot, operation);
+  return Boolean(existing && isOwnedRecord(snapshot, existing, username));
 }
 
 function hasOwnScope(snapshot: ShopSnapshot, role: string, page: string): boolean {
   const permission = snapshot.systemSettings.roles.find(item => item.name === role)?.permissions?.[page] as PermissionValue | undefined;
   return permission?.scope === "الخاص به فقط";
+}
+
+function isEmployeeRecord(snapshot: ShopSnapshot, value: unknown, username: string): boolean {
+  if (!value || typeof value !== "object") return false;
+  const employeeId = String((value as Record<string, unknown>).employeeId || "");
+  if (!employeeId) return false;
+  return snapshot.hrms.employees.some(employee =>
+    employee.id === employeeId && String(employee.username || "").toLowerCase() === username.toLowerCase()
+  );
+}
+
+function isOwnedRecord(snapshot: ShopSnapshot, value: unknown, username: string): boolean {
+  return isOwnedBy(value, username) || isEmployeeRecord(snapshot, value, username);
 }
 
 function isOwnedBy(value: unknown, username: string): boolean {
@@ -336,16 +356,27 @@ export function projectSnapshotForRole(
   if (!has("نظام إدارة الموارد البشرية (HRMS)")) {
     projected.hrms = { employees: [], attendance: [], leaves: [], payroll: [], loans: [], shifts: [], rewards: [], applicants: [], evaluations: [] };
   } else {
+    const employeeIds = new Set(snapshot.hrms.employees
+      .filter(employee => String(employee.username || "").toLowerCase() === username.toLowerCase())
+      .map(employee => employee.id));
+    const employeeRows = (rows: ShopSnapshot["hrms"]["employees"]) =>
+      hasOwnScope(snapshot, role, "نظام إدارة الموارد البشرية (HRMS)")
+        ? rows.filter(row => isOwnedBy(row, username) || String(row.username || "").toLowerCase() === username.toLowerCase())
+        : rows;
+    const employeeRelatedRows = (rows: Array<{ employeeId?: string; [key: string]: unknown }>) =>
+      hasOwnScope(snapshot, role, "نظام إدارة الموارد البشرية (HRMS)")
+        ? rows.filter(row => isOwnedBy(row, username) || employeeIds.has(String(row.employeeId || "")))
+        : rows;
     projected.hrms = {
-      employees: own("نظام إدارة الموارد البشرية (HRMS)", snapshot.hrms.employees),
-      attendance: own("نظام إدارة الموارد البشرية (HRMS)", snapshot.hrms.attendance),
-      leaves: own("نظام إدارة الموارد البشرية (HRMS)", snapshot.hrms.leaves),
-      payroll: own("نظام إدارة الموارد البشرية (HRMS)", snapshot.hrms.payroll),
-      loans: own("نظام إدارة الموارد البشرية (HRMS)", snapshot.hrms.loans),
-      shifts: own("نظام إدارة الموارد البشرية (HRMS)", snapshot.hrms.shifts),
-      rewards: own("نظام إدارة الموارد البشرية (HRMS)", snapshot.hrms.rewards),
-      applicants: own("نظام إدارة الموارد البشرية (HRMS)", snapshot.hrms.applicants),
-      evaluations: own("نظام إدارة الموارد البشرية (HRMS)", snapshot.hrms.evaluations)
+      employees: employeeRows(snapshot.hrms.employees),
+      attendance: employeeRelatedRows(snapshot.hrms.attendance),
+      leaves: employeeRelatedRows(snapshot.hrms.leaves),
+      payroll: employeeRelatedRows(snapshot.hrms.payroll),
+      loans: employeeRelatedRows(snapshot.hrms.loans),
+      shifts: employeeRows(snapshot.hrms.shifts),
+      rewards: employeeRelatedRows(snapshot.hrms.rewards),
+      applicants: employeeRows(snapshot.hrms.applicants),
+      evaluations: employeeRelatedRows(snapshot.hrms.evaluations)
     };
   }
 
@@ -402,11 +433,11 @@ export function projectSnapshotForRole(
   if (branchId && branchId !== "*") {
     projected.branches = snapshot.branches.filter(branch => branch.id === branchId)
       .map(branch => ({ id: branch.id, key: branch.key, n: branch.n, primary: branch.primary, off: branch.off }));
-    projected.docs = projected.docs.filter(record => !record.branchId || record.branchId === branchId);
-    projected.quotes = projected.quotes.filter(record => !record.branchId || record.branchId === branchId);
-    projected.purchaseOrders = projected.purchaseOrders.filter(record => !record.branchId || record.branchId === branchId);
+    projected.docs = projected.docs.filter(record => record.branchId === branchId);
+    projected.quotes = projected.quotes.filter(record => record.branchId === branchId);
+    projected.purchaseOrders = projected.purchaseOrders.filter(record => record.branchId === branchId);
     projected.items = projected.items.map(item => ({ ...item, stock: { [branchId]: Number(item.stock?.[branchId] || 0) } }));
-    projected.stockLog = projected.stockLog.filter(record => !record.branchId || record.branchId === branchId);
+    projected.stockLog = projected.stockLog.filter(record => record.branchId === branchId);
     projected.stockRequests = projected.stockRequests.filter(record => record.branchId === branchId);
     projected.counts = projected.counts.filter(record => record.branchId === branchId);
   } else if (!has("الفروع")) {
