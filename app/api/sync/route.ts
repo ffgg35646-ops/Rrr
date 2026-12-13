@@ -16,7 +16,7 @@ import {
 export const runtime = "nodejs";
 
 type ShopStateRecord = Document & { _id: string; version?: number; snapshot?: unknown };
-type ShopEventRecord = Document & { _id: string; type?: string; baseVersion?: number | null; createdAt?: Date; sequence?: number; deviceId?: string; operation?: ShopOperation };
+type ShopEventRecord = Document & { _id: string; type?: string; baseVersion?: number | null; createdAt?: Date; sequence?: number; deviceId?: string; createdBy?: string; operation?: ShopOperation };
 
 async function authorized(request: Request) {
   const session = verifySession(bearerToken(request));
@@ -151,7 +151,7 @@ export async function GET(request: Request) {
 
     const visibilitySnapshot = await readSnapshot(storeId, identity.legacyOwner);
     const visibleEvents = events.filter(event =>
-      !event.operation || canViewSyncOperation(visibilitySnapshot, String(identity.role || ""), event.operation)
+      !event.operation || canViewSyncOperation(visibilitySnapshot, String(identity.role || ""), event.operation, String(identity.username || ""), String(event.createdBy || ""))
     );
     return NextResponse.json({
       events: visibleEvents.map((event) => ({
@@ -249,11 +249,11 @@ export async function POST(request: Request) {
           const stampedPayload = stampedOperation.payload!;
           if (stampedOperation.type === "note.save") {
             const note = stampedPayload.note as Record<string, unknown> | undefined;
-            if (note) stampedPayload.note = { ...note, ...(String(identity.role || "").toLowerCase() === "owner" || String(identity.role || "").toLowerCase() === "admin" ? {} : { ownerId: actor }) };
+            if (note) stampedPayload.note = { ...note, ...(identity.deviceId ? {} : { ownerId: actor }) };
           } else if (stampedOperation.type === "business.record.save" || stampedOperation.type === "hrms.save") {
             const key = stampedOperation.type === "business.record.save" ? "record" : "record";
             const record = stampedPayload[key] as Record<string, unknown> | undefined;
-            if (record) stampedPayload[key] = { ...record, createdBy: String(record.createdBy || actor) };
+            if (record) stampedPayload[key] = { ...record, createdBy: identity.deviceId ? String(record.createdBy || actor) : actor };
           } else {
             const nestedKey = stampedOperation.type === "invoice.create" ? "invoice"
               : stampedOperation.type === "voucher.create" ? "voucher"
@@ -291,6 +291,7 @@ export async function POST(request: Request) {
             baseVersion: operation.baseVersion ?? null,
             sequence: nextVersion,
             deviceId,
+            createdBy: String(identity.username || ""),
             operation: stampedOperation,
             createdAt: operation.createdAt ? new Date(operation.createdAt) : new Date(),
             syncedAt: new Date()
