@@ -261,6 +261,9 @@ export async function POST(request: Request) {
               : stampedOperation.type === "item.save" ? "item"
               : stampedOperation.type === "quote.save" ? "quote"
               : stampedOperation.type === "purchaseOrder.save" ? "purchaseOrder"
+              : stampedOperation.type === "user.save" ? "user"
+              : stampedOperation.type === "branch.save" ? "branch"
+              : stampedOperation.type === "seller.save" ? "seller"
               : "";
             if (nestedKey) {
               const record = stampedPayload[nestedKey] as Record<string, unknown> | undefined;
