@@ -274,6 +274,15 @@ export async function POST(request: Request) {
               stampedPayload.createdBy = actor;
             }
           }
+          if (stampedOperation.type === "invoice.create") {
+            const invoice = stampedPayload.invoice as { cart?: Array<{ itemId: string; cost?: number }> } | undefined;
+            if (invoice && Array.isArray(invoice.cart)) {
+              invoice.cart = invoice.cart.map(line => {
+                const item = currentSnapshot.items.find(entry => entry.id === line.itemId);
+                return { ...line, cost: Number(line.cost || 0) > 0 ? Number(line.cost) : Number(item?.cost || 0) };
+              });
+            }
+          }
           const nextSnapshot = applyShopOperation(currentSnapshot, stampedOperation);
           const nextVersion = currentVersion + 1;
           nextSnapshot.version = nextVersion;
