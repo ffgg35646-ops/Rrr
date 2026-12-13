@@ -27,6 +27,8 @@ export const HRMS_TABS = [
 
 export function getHrmsTabsForRole(snapshot: ShopSnapshot, role: string): string[] {
   const normalized = String(role || "").trim().toLowerCase();
+  if (isPrivilegedRole(normalized)) return [...HRMS_TABS];
+  if (!canAccessPage(snapshot, role, "نظام إدارة الموارد البشرية (HRMS)", "view")) return [];
   if (normalized === "موظف" || normalized === "employee") {
     return ["لوحة HRMS", "الحضور والانصراف", "الإجازات", "المرتبات", "التقييمات"];
   }
@@ -36,14 +38,7 @@ export function getHrmsTabsForRole(snapshot: ShopSnapshot, role: string): string
   if (normalized === "المدير" || normalized === "manager") {
     return ["لوحة HRMS", "التقييمات", "التقارير"];
   }
-  if (["مدير الموارد البشرية", "hr", "hr_manager", "admin", "owner", "مدير النظام"].includes(normalized)) {
-    return [...HRMS_TABS];
-  }
-  // Custom roles get HRMS sections only when the role has been granted access
-  // to the HRMS page. Page-level permissions are the configured security boundary.
-  return canAccessPage(snapshot, role, "نظام إدارة الموارد البشرية (HRMS)", "view")
-    ? [...HRMS_TABS]
-    : [];
+  return [...HRMS_TABS];
 }
 
 export function canAccessPage(snapshot: ShopSnapshot, role: string, page: string, action: PermissionAction = "view"): boolean {
