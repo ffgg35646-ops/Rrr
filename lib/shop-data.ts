@@ -1232,7 +1232,11 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const quantity = Number(deletedRecord.quantity || 0);
         const stockIndex = stockRows.findIndex((item) => [item.code, item.itemCode, item.barcode, item.partNo].some((value) => String(value || "").trim() === itemCode));
         if (stockIndex >= 0 && quantity > 0) {
-          const delta = moduleKey === saleModuleKey ? quantity : -quantity;
+          let delta = moduleKey === saleModuleKey ? quantity : -quantity;
+          if ((systemKey === "computer-shop" || systemKey === "spare-parts") && moduleKey === saleModuleKey) {
+            const originalDirection = String(deletedRecord.transactionType || "") === "شراء" ? 1 : -1;
+            delta = -originalDirection * quantity;
+          }
           const nextQuantity = Number(stockRows[stockIndex].quantity || 0) + delta;
           if (nextQuantity < 0) throw new Error("لا يمكن حذف الحركة لأن الكمية المضافة تم بيعها أو صرفها بالفعل.");
           stockRows[stockIndex] = { ...stockRows[stockIndex], quantity: nextQuantity };
