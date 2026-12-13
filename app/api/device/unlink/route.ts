@@ -11,7 +11,7 @@ export async function POST(request: Request) {
     const db = await getDb();
     const result = await db.collection("device_links").updateMany(
       { accountId: session.accountId, status: { $in: ["active", "pending"] }, revokedAt: { $exists: false } },
-      { $set: { status: "revoked", revokedAt: new Date() }, $unset: { tokenHash: "" } }
+      { $set: { status: "revoked", revokedAt: new Date() }, $unset: { tokenHash: "", accountLock: "", deviceLock: "" } }
     );
     return NextResponse.json({ ok: true, revoked: result.modifiedCount, message: "تم فك ربط الجهاز. لم يتم حذف بياناته المحلية أو بيانات المحل." });
   } catch {
