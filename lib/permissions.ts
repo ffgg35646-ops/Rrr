@@ -101,6 +101,34 @@ function operationPage(snapshot: ShopSnapshot, operation: ShopOperation): { page
     "check.status": { page: "الشيكات", action: "edit" },
     "bank.match": { page: "المطابقة البنكية", action: "edit" }
   };
+  if (operation.type === "user.save") {
+    const user = payload.user as { id?: string } | undefined;
+    return { page: "المستخدمين", action: existing(snapshot.users, String(user?.id || "")) ? "edit" : "add" };
+  }
+  if (operation.type === "item.save") {
+    const item = payload.item as { id?: string } | undefined;
+    return { page: "الأصناف", action: existing(snapshot.items, String(item?.id || "")) ? "edit" : "add" };
+  }
+  if (operation.type === "branch.save") {
+    const branch = payload.branch as { id?: string } | undefined;
+    return { page: "الفروع", action: existing(snapshot.branches, String(branch?.id || "")) ? "edit" : "add" };
+  }
+  if (operation.type === "seller.save") {
+    const seller = payload.seller as { id?: string } | undefined;
+    return { page: "البائعين", action: existing(snapshot.sellers, String(seller?.id || "")) ? "edit" : "add" };
+  }
+  if (operation.type === "quote.save") {
+    const quote = payload.quote as { id?: string } | undefined;
+    return { page: "عروض الأسعار", action: existing(snapshot.quotes, String(quote?.id || "")) ? "edit" : "add" };
+  }
+  if (operation.type === "purchaseOrder.save") {
+    const order = payload.purchaseOrder as { id?: string } | undefined;
+    return { page: "إضافة طلب شراء", action: existing(snapshot.purchaseOrders, String(order?.id || "")) ? "edit" : "add" };
+  }
+  if (operation.type === "stock.adjust") {
+    const mode = String(payload.mode || "");
+    return { page: mode === "opening" ? "مخزون أول المدة" : mode === "waste" ? "التوالف والهالك" : "تسوية سريعة", action: "edit" };
+  }
   if (operation.type === "system.settings.save") {
     const input = payload.settings as ShopSnapshot["systemSettings"] | undefined;
     const changedRoles = Boolean(input && JSON.stringify(input.roles) !== JSON.stringify(snapshot.systemSettings.roles));
@@ -143,10 +171,27 @@ export function canPerformSyncOperation(snapshot: ShopSnapshot, role: string, op
   return Boolean(requirement && requirement.page && canAccessPage(snapshot, role, requirement.page, requirement.action));
 }
 
-export function canViewSyncOperation(snapshot: ShopSnapshot, role: string, operation: ShopOperation): boolean {
+export function canViewSyncOperation(
+  snapshot: ShopSnapshot,
+  role: string,
+  operation: ShopOperation,
+  username: string,
+  createdBy = ""
+): boolean {
   if (isPrivilegedRole(role)) return true;
+  if (operation.type === "note.save") {
+    const note = operation.payload?.note as { ownerId?: string } | undefined;
+    return String(note?.ownerId || "").toLowerCase() === username.toLowerCase() &&
+      canAccessPage(snapshot, role, "ملاحظاتي", "view");
+  }
+  if (operation.type === "note.delete") {
+    const note = snapshot.notes.find(item => item.id === String(operation.payload?.noteId || ""));
+    return Boolean(note && note.ownerId.toLowerCase() === username.toLowerCase() &&
+      canAccessPage(snapshot, role, "ملاحظاتي", "view"));
+  }
   const requirement = operationPage(snapshot, operation);
-  return Boolean(requirement && requirement.page && canAccessPage(snapshot, role, requirement.page, "view"));
+  if (!requirement || !requirement.page || !canAccessPage(snapshot, role, requirement.page, "view")) return false;
+  return !hasOwnScope(snapshot, role, requirement.page) || createdBy.toLowerCase() === username.toLowerCase();
 }
 
 function hasOwnScope(snapshot: ShopSnapshot, role: string, page: string): boolean {
