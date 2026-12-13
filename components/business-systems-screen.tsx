@@ -209,7 +209,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       }
       const paidAmount = Number(values.paid || 0);
       const dueAmount = Number(values.total ?? values.amount ?? 0);
-      if (["clinic:module-08","real-estate:module-05","law-office:module-09","driving-school:module-09"].includes(selected.key + ":" + activeModuleDef.key) && (paidAmount < 0 || paidAmount > dueAmount)) {
+      if (["clinic:module-08","pharmacy:module-06","real-estate:module-05","law-office:module-09","driving-school:module-09"].includes(selected.key + ":" + activeModuleDef.key) && (paidAmount < 0 || paidAmount > dueAmount)) {
         setMessage("قيمة المبلغ المدفوع يجب ألا تتجاوز إجمالي الفاتورة أو المستحق."); return;
       }
       if (["pharmacy:module-09","real-estate:module-08","salon:module-09","flight-booking:module-07"].includes(selected.key + ":" + activeModuleDef.key) && Number(values.amount || 0) <= 0) {
