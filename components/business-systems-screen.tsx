@@ -9,7 +9,7 @@ type System = { key: string; name: string; english: string; description: string;
 type RecordRow = Record<string, unknown> & { id: string };
 
 const moduleNames = (labels: string[]): Module[] => labels.map((label, index) => ({
-  key: "activeModuleDef-" + String(index + 1).padStart(2, "0"),
+  key: "module-" + String(index + 1).padStart(2, "0"),
   label
 }));
 
@@ -228,8 +228,8 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   return <div className="erp-workspace">
     <section className="erp-panel"><div className="erp-page-title"><div><span>{selected.english}</span><h1>{selected.name}</h1></div><button type="button" className="erp-action secondary" onClick={() => onNavigate("دليل الأنظمة")}>دليل الأنظمة</button></div><p className="erp-muted">{selected.description}</p>{selected.note && <p className="erp-message">{selected.note}</p>}</section>
     <section className="erp-panel"><h2>أقسام النظام</h2><div className="erp-tabs">{selected.modules.map((item) => <button type="button" key={item.key} className={"erp-tab " + (activeModule === item.key ? "active" : "")} onClick={() => { setActiveModule(item.key); setEditing(null); setForm({}); setQuery(""); setMessage(""); }}>{item.label} <small>({(allData[selected.key]?.[item.key] || []).length})</small></button>)}</div></section>
-    {activeModuleDef?.key === "activeModuleDef-01" && <section className="erp-panel"><h2>ملخص النشاط</h2><div className="erp-summary-grid">{dashboardStats.map((stat) => <article className="erp-summary" key={stat.label}><small>{stat.label}</small><strong>{stat.count}</strong><span className="erp-muted">إجمالي السجلات · {stat.total.toLocaleString("en-US")}</span></article>)}</div><p className="erp-muted">اختر أي قسم من الأقسام بالأعلى لبدء تسجيل البيانات وإدارتها.</p></section>}
-    {activeModuleDef && activeModuleDef.key !== "activeModuleDef-01" && <section className="erp-panel">
+    {activeModuleDef?.key === "module-01" && <section className="erp-panel"><h2>ملخص النشاط</h2><div className="erp-summary-grid">{dashboardStats.map((stat) => <article className="erp-summary" key={stat.label}><small>{stat.label}</small><strong>{stat.count}</strong><span className="erp-muted">إجمالي السجلات · {stat.total.toLocaleString("en-US")}</span></article>)}</div><p className="erp-muted">اختر أي قسم من الأقسام بالأعلى لبدء تسجيل البيانات وإدارتها.</p></section>}
+    {activeModuleDef && activeModuleDef.key !== "module-01" && <section className="erp-panel">
       <div className="erp-page-title"><div><span>{selected.english}</span><h2>{activeModuleDef.label}</h2></div><button type="button" className="erp-action primary" onClick={openNew}>إضافة سجل جديد</button></div>
       {message && <div className="erp-message" role="status">{message}</div>}
       <label className="erp-field"><span>بحث داخل السجلات</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="ابحث بالاسم أو الرقم أو الحالة..." /></label>
