@@ -52,6 +52,11 @@ export default function LocalUsersScreen({ currentRole, roles, branches }: { cur
   }
   async function reset(user:LocalUserRecord){
     if(currentRole!=="admin")return;
+    if(user.remoteUsername?.trim()){
+      setMessage("هذا المستخدم مرتبط بحساب أونلاين. غيّر كلمة المرور من شاشة حسابات الموظفين على الموقع، ثم حدّث كلمة المرور المحلية لتطابقها.");
+      setEditingId(user.id);setUsername(user.username);setRemoteUsername(user.remoteUsername);setPassword("");setRole(user.role);setBranchId(user.branchId||"*");
+      return;
+    }
     const next=window.prompt("اكتب كلمة المرور الجديدة للمستخدم: "+user.username);
     if(next===null)return;
     if(next.length<4){setMessage("كلمة المرور يجب ألا تقل عن 4 أحرف.");return;}
