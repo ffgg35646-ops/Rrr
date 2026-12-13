@@ -3789,7 +3789,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     if (page === "المستخدمين المحليين") return userRole === "admin" ? <LocalUsersScreen currentRole={userRole} roles={snapshot.systemSettings.roles.map(role => role.name)} branches={snapshot.branches.filter(branch => !branch.off)} /> : <Panel title="المستخدمون المحليون"><p>إدارة الحسابات المحلية متاحة لمدير برنامج Windows فقط.</p></Panel>;
     if (page === "ملاحظاتي") return <NotesScreen snapshot={snapshot} ownerId={username || "owner"} onCommit={commitWithPermissions} />;
     if (page === "النسخ الاحتياطي") return isPrivilegedRole(userRole || "") ? <LocalBackupScreen session={authSession} /> : <Panel title="النسخ الاحتياطي"><p>النسخ الاحتياطي الكامل متاح لمالك المؤسسة أو المدير فقط لحماية بيانات جميع المستخدمين.</p></Panel>;
-    if (page === "ربط الجهاز والمزامنة" && authSession) return <DevicePairingScreen session={authSession} onSessionUpdate={onAuthSessionUpdate || (() => undefined)} />;
+    if (page === "ربط الجهاز والمزامنة" && authSession) return isPrivilegedRole(userRole || "") ? <DevicePairingScreen session={authSession} onSessionUpdate={onAuthSessionUpdate || (() => undefined)} /> : <Panel title="ربط الجهاز والمزامنة"><p>إدارة ربط أجهزة Windows متاحة لمالك المؤسسة أو المدير فقط. يمكنك استخدام المزامنة العادية من حسابك.</p></Panel>;
     if (page === "المستخدمين") return <SystemAdminScreen snapshot={snapshot} onCommit={commitWithPermissions} authSession={authSession} />
     if (page === "الإعدادات") return <SystemSettingsScreen snapshot={snapshot} onCommit={commitWithPermissions} authSession={authSession} onAuthSessionUpdate={onAuthSessionUpdate} />;
     if (page === "البائعين") return <Stable.CrudPeopleScreen mode="sellers" />;
