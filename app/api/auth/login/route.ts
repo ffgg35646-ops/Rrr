@@ -53,6 +53,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "بيانات الدخول غير صحيحة." }, { status: 401 });
     }
 
+    if (user.emailVerified === false) {
+      return NextResponse.json({ error: "يجب تأكيد بريدك الإلكتروني من الرسالة المرسلة قبل تسجيل الدخول." }, { status: 403 });
+    }
+
     // Legacy accounts receive stable account/store identities exactly once.
     if (!user.accountId || !user.storeId) {
       const { randomUUID } = await import("node:crypto");

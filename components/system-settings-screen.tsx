@@ -1,8 +1,10 @@
 "use client";
 import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import type { ShopSnapshot } from "@/lib/shop-data";
+import DevicePairingScreen from "@/components/device-pairing-screen";
+import type { AuthSession } from "@/lib/local-db";
 
-type Props = { snapshot: ShopSnapshot; onCommit: (type: string, payload: Record<string, unknown>) => Promise<void> };
+type Props = { snapshot: ShopSnapshot; onCommit: (type: string, payload: Record<string, unknown>) => Promise<void>; authSession?: AuthSession; onAuthSessionUpdate?: (session: AuthSession) => void };
 type PaymentMethod = { id: string; name: string; accountType: string; treasuryId: string };
 type ExpenseCategory = { id: string; name: string; account: string; taxId: string };
 type TaxRate = { id: string; name: string; rate: number; included: boolean };
@@ -14,7 +16,7 @@ const NAV = [
  {id:"inventory",label:"المخزون"},{id:"clients",label:"العملاء"},{id:"accounting",label:"المحاسبة"},{id:"finance",label:"المالية"},
  {id:"hr",label:"الموارد البشرية"},{id:"taxes",label:"الضرائب"},{id:"payment_methods",label:"طرق الدفع"},
  {id:"custom_fields",label:"الحقول الإضافية"},{id:"importing",label:"الاستيراد"},{id:"coding",label:"التكويد"},
- {id:"api",label:"API Integration"},{id:"printer",label:"الطباعة"}
+ {id:"api",label:"API Integration"},{id:"printer",label:"الطباعة"},{id:"sync",label:"المزامنة"}
 ];
 const makeId=()=>typeof crypto!=="undefined"&&"randomUUID" in crypto?crypto.randomUUID():"setting-"+Date.now()+"-"+Math.random().toString(16).slice(2);
 const input:CSSProperties={width:"100%",padding:"10px 11px",border:"1px solid #d7deea",borderRadius:8,background:"#fff",color:"#253047",font:"inherit"};
@@ -24,7 +26,7 @@ function Field({label,children}:{label:string;children:ReactNode}){return <label
 function Toggle({label,checked,onChange}:{label:string;checked:boolean;onChange:(v:boolean)=>void}){return <label style={{display:"flex",alignItems:"center",gap:9,padding:"5px 0",cursor:"pointer"}}><input type="checkbox" checked={checked} onChange={e=>onChange(e.target.checked)}/><span>{label}</span></label>}
 function asRecord(value:unknown):Record<string,unknown>{return value&&typeof value==="object"&&!Array.isArray(value)?value as Record<string,unknown>:{}}
 function asArray<T>(value:unknown,fallback:T[]):T[]{return Array.isArray(value)?value as T[]:fallback}
-export default function SystemSettingsScreen({snapshot,onCommit}:Props){
+export default function SystemSettingsScreen({snapshot,onCommit,authSession,onAuthSessionUpdate}:Props){
  const saved=useMemo(()=>asRecord(snapshot.systemSettings.preferences),[snapshot.systemSettings.preferences]);
  const [tab,setTab]=useState("general");
  const [prefs,setPrefs]=useState<Preferences>(saved);
@@ -102,6 +104,7 @@ export default function SystemSettingsScreen({snapshot,onCommit}:Props){
   {tab==="coding"&&<section style={card}><h2>تكويد الفواتير</h2><div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(150px,1fr))",gap:12}}><Field label="البادئة"><input style={input} value={String(coding.prefix)} onChange={e=>updateObject("coding",coding,"prefix",e.target.value)}/></Field><Field label="طول الرقم"><input style={input} type="number" min="1" max="12" value={Number(coding.length)} onChange={e=>updateObject("coding",coding,"length",Number(e.target.value))}/></Field><Field label="التسلسل الحالي"><input style={input} type="number" min="1" value={Number(coding.sequence)} onChange={e=>updateObject("coding",coding,"sequence",Number(e.target.value))}/></Field></div><div style={{background:"#f5f6fa",padding:13,borderRadius:8}}>مثال: <b>{String(coding.prefix)}-26-1-{String(Number(coding.sequence)||1).padStart(Math.min(12,Math.max(1,Number(coding.length)||6)),"0")}</b></div><small style={{color:"#8a5a00"}}>هذا إعداد المعاينة؛ ربطه بمولد أرقام الفواتير الحالي يحتاج تحديث مسارات إنشاء المستندات.</small></section>}
   {tab==="api"&&<section style={card}><h2>API Clients & WebHooks</h2><div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:9}}><Field label="اسم API Client"><input style={input} value={newName} onChange={e=>setNewName(e.target.value)}/></Field><Field label="الدور الوظيفي"><select style={input} value={newApiRole} onChange={e=>setNewApiRole(e.target.value)}>{snapshot.systemSettings.roles.map(r=><option key={r.id}>{r.name}</option>)}</select></Field><Field label="الفرع"><select style={input} value={newApiBranch} onChange={e=>setNewApiBranch(e.target.value)}>{branches.map(b=><option key={b.id} value={b.id}>{b.n}</option>)}</select></Field></div><button style={button} type="button" onClick={()=>{if(!newName.trim())return;patch("apiClients",[...apis,{id:makeId(),name:newName.trim(),role:newApiRole,branchId:newApiBranch,active:true}]);setNewName("");}}>إنشاء API Client</button>{apis.map(a=>row(a.name,snapshot.branches.find(b=>b.id===a.branchId)?.n+" · "+a.role+(a.active?" · نشط":" · موقوف"),()=>patch("apiClients",apis.filter(x=>x.id!==a.id))))}<small style={{color:"#8a5a00"}}>هذه سجلات تعريفية فقط؛ لم يتم إنشاء مفاتيح API أو تفعيل Webhooks أو منح وصول خارجي.</small></section>}
   {tab==="printer"&&<section style={card}><h2>إعدادات الطباعة</h2><div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))",gap:12}}><Field label="قالب الفاتورة"><select style={input} value={String(printer.templateId)} onChange={e=>updateObject("printer",printer,"templateId",e.target.value)}><option value="">قالب النظام الافتراضي</option>{templates.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></Field><Field label="حجم الورق"><select style={input} value={String(printer.paperSize)} onChange={e=>updateObject("printer",printer,"paperSize",e.target.value)}><option>A4</option><option>80mm حراري</option></select></Field><Field label="اتجاه الورقة"><select style={input} value={String(printer.orientation)} onChange={e=>updateObject("printer",printer,"orientation",e.target.value)}><option>طولي</option><option>عرضي</option></select></Field><Field label="عدد النسخ"><input style={input} type="number" min="1" max="10" value={Number(printer.copies)} onChange={e=>updateObject("printer",printer,"copies",Number(e.target.value))}/></Field></div><Toggle label="الطباعة التلقائية بعد الحفظ" checked={Boolean(printer.autoPrint)} onChange={v=>updateObject("printer",printer,"autoPrint",v)}/><small style={{color:"#8a5a00"}}>حفظ تفضيلات الطباعة لا يثبت تعريف الطابعة؛ ربط الطباعة المباشرة يعتمد على تطبيق سطح المكتب.</small></section>}
+  {tab==="sync"&&<section style={card}><DevicePairingScreen session={authSession as AuthSession} onSessionUpdate={onAuthSessionUpdate || (()=>undefined)}/></section>}
   <div style={{display:"flex",justifyContent:"flex-start"}}><button type="button" disabled={busy} style={{...button,opacity:busy ? 0.65 : 1}} onClick={()=>save()}>{busy?"جارٍ الحفظ…":"حفظ الإعدادات"}</button></div>
  </div>;
 }

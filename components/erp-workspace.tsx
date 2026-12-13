@@ -3,6 +3,9 @@
 import SystemAdminScreen from "@/components/system-admin-screen";
 import SystemSettingsScreen from "@/components/system-settings-screen";
 import HrmsScreen from "@/components/hrms-screen";
+import LocalUsersScreen from "@/components/local-users-screen";
+import DevicePairingScreen from "@/components/device-pairing-screen";
+import type { AuthSession } from "@/lib/local-db";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type ButtonHTMLAttributes, Fragment } from "react";
 import {
   formatMoney, getAvailableReturnQuantity, getItemStock,
@@ -15,6 +18,8 @@ type Props = {
   onCommit: (type: string, payload: Record<string, unknown>) => Promise<void>;
   userRole?: string;
   username?: string;
+  authSession?: AuthSession;
+  onAuthSessionUpdate?: (session: AuthSession) => void;
 };
 
 const ACCOUNTS = ["الخزينة", "البنك", "المحفظة"];
@@ -230,7 +235,7 @@ function BarcodePattern({ value }: { value: string }) {
   </div>;
 }
 
-export default function ErpWorkspace({ page, snapshot, onCommit, userRole, username }: Props) {
+export default function ErpWorkspace({ page, snapshot, onCommit, userRole, username, authSession, onAuthSessionUpdate }: Props) {
   const activeBranches = snapshot.branches.filter((branch) => !branch.off);
   const activeItems = snapshot.items.filter((item) => !item.off);
   const activeParties = snapshot.parties.filter((party) => !party.off);
@@ -3757,8 +3762,10 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     if (page === "تقارير المخزون") return <Stable.StockReports />;
     if (page === "الحسابات الختامية") return <Stable.FinalAccounts />;
     if (page === "الفروع") return <Stable.BranchesScreen />;
+    if (page === "المستخدمين المحليين") return userRole === "admin" ? <LocalUsersScreen currentRole={userRole} /> : <Panel title="المستخدمون المحليون"><p>إدارة الحسابات المحلية متاحة لمدير برنامج Windows فقط.</p></Panel>;
+    if (page === "ربط الجهاز والمزامنة" && authSession) return <DevicePairingScreen session={authSession} onSessionUpdate={onAuthSessionUpdate || (() => undefined)} />;
     if (page === "المستخدمين") return <SystemAdminScreen snapshot={snapshot} onCommit={onCommit} />
-    if (page === "الإعدادات") return <SystemSettingsScreen snapshot={snapshot} onCommit={onCommit} />;
+    if (page === "الإعدادات") return <SystemSettingsScreen snapshot={snapshot} onCommit={onCommit} authSession={authSession} onAuthSessionUpdate={onAuthSessionUpdate} />;
     if (page === "البائعين") return <Stable.CrudPeopleScreen mode="sellers" />;
     if (page === "العمولات") return <Stable.CommissionScreen />;
     if (page === "الورديات") return <Stable.ShiftScreen />;

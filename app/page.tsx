@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  AuthSession, EMPTY_SNAPSHOT, LocalOperation, ShopSnapshot, localDb
+  AuthSession, EMPTY_SNAPSHOT, LocalOperation, ShopSnapshot, localDb, type LocalUserRecord
 } from "@/lib/local-db";
 import { applyShopOperation, normaliseSnapshot } from "@/lib/shop-data";
 import ErpWorkspace from "@/components/erp-workspace";
@@ -13,7 +13,7 @@ const MENU: Record<string, string[]> = {
   "المخزون والأصناف": ["المخزون", "الأصناف", "تحويلات بين الفروع", "مخزون أول المدة", "الجرد", "تسوية سريعة", "التوالف والهالك", "ملصقات الباركود"],
   "الخزينة والمالية": ["المالية والمحاسبة", "الورديات", "الخزينة", "المصروفات والإيرادات", "الحسابات", "كشف حساب تفصيلي", "العملاء والموردون", "إضافة عميل", "إضافة مورد", "البنوك", "الرصيد الافتتاحي", "الشيكات", "تقارير البنوك", "المطابقة البنكية", "المحافظ", "التحويلات المالية"],
   "التقارير": ["مركز التقارير", "تقارير المبيعات", "نظام إدارة الموارد البشرية (HRMS)", "التقارير المالية والموارد البشرية", "مركز الاستعلامات", "تقارير المخزون", "تقارير الحسابات", "الحسابات الختامية"],
-  "إدارة النظام": ["المستخدمين", "الفروع", "البائعين", "العمولات", "الإعدادات"]
+  "إدارة النظام": ["المستخدمين", "المستخدمين المحليين", "ربط الجهاز والمزامنة", "الفروع", "البائعين", "العمولات", "الإعدادات"]
 };
 
 type LoginResponse = {
@@ -21,6 +21,8 @@ type LoginResponse = {
   user: AuthSession["user"];
   offlineCredential: AuthSession["offlineCredential"];
   error?: string;
+  message?: string;
+  verificationRequired?: boolean;
 };
 
 function money(value: number) {
@@ -54,6 +56,9 @@ export default function HomePage() {
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
+  const [loginMode, setLoginMode] = useState<"online" | "local">("online");
+  const [localUsers, setLocalUsers] = useState<LocalUserRecord[]>([]);
+  const [selectedLocalUser, setSelectedLocalUser] = useState("admin");
   const [loginError, setLoginError] = useState("");
   const [loginBusy, setLoginBusy] = useState(false);
   const [activePage, setActivePage] = useState("الرئيسية");
@@ -70,9 +75,11 @@ export default function HomePage() {
   }
 
   async function syncNow(session: AuthSession, watchedOperationId?: string): Promise<string | null> {
-    if (!navigator.onLine || !session.token || syncInProgressRef.current) return null;
+    const bearer = session.deviceToken || session.token;
+    if (!navigator.onLine || !bearer || syncInProgressRef.current) return null;
     syncInProgressRef.current = true;
     let watchedOperationError: string | null = null;
+    let uploadedCount = 0;
     try {
       const db = localDb();
       const savedDevice = await db.kv.get("deviceId");
@@ -83,7 +90,7 @@ export default function HomePage() {
       if (pending.length) {
         const response = await fetch("/api/sync", {
           method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.token },
+          headers: { "Content-Type": "application/json", Authorization: "Bearer " + bearer },
           body: JSON.stringify({ ops: pending, deviceId })
         });
         const data = await response.json();
@@ -95,6 +102,7 @@ export default function HomePage() {
         }
 
         const acceptedIds = (data.appliedIds || []) as string[];
+        uploadedCount += acceptedIds.length;
         if (acceptedIds.length) await db.pending.bulkDelete(acceptedIds);
 
         // Keep the locally-applied operations, but advance their shared revision.
@@ -122,7 +130,7 @@ export default function HomePage() {
       let cursorRecord = await db.kv.get("syncCursor");
       if (typeof cursorRecord?.value !== "number") {
         const response = await fetch("/api/sync?bootstrap=1", {
-          headers: { Authorization: "Bearer " + session.token }
+          headers: { Authorization: "Bearer " + bearer }
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "تعذر تحميل نقطة البداية للمزامنة.");
@@ -151,7 +159,7 @@ export default function HomePage() {
 
       // Pull only events newer than this device's own durable cursor.
       const response = await fetch("/api/sync?since=" + encodeURIComponent(String(cursorRecord.value)), {
-        headers: { Authorization: "Bearer " + session.token }
+        headers: { Authorization: "Bearer " + bearer }
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "تعذر تنزيل تحديثات الأجهزة الأخرى.");
@@ -189,9 +197,9 @@ export default function HomePage() {
       });
       setSnapshot(nextSnapshot);
       setPendingCount(await db.pending.count());
-      setSyncMessage(events.length
-        ? "تم استلام " + events.length + " تحديث من الويب والأجهزة الأخرى."
-        : "المزامنة مكتملة — لا توجد تحديثات جديدة.");
+      setSyncMessage(uploadedCount || events.length
+        ? "اكتملت المزامنة — أُرسل " + uploadedCount + " عملية واستُلم " + events.length + " تحديث من الطرف الآخر."
+        : "المزامنة مكتملة — لا توجد تغييرات جديدة.");
       return watchedOperationError;
     } catch (error) {
       setSyncMessage(error instanceof Error ? error.message : "تعذرت المزامنة؛ بياناتك محفوظة محليًا.");
@@ -203,6 +211,9 @@ export default function HomePage() {
 
   useEffect(() => {
     setIsOnline(navigator.onLine);
+    const verification = new URLSearchParams(window.location.search).get("verification");
+    if (verification === "success") setLoginError("تم تأكيد البريد الإلكتروني بنجاح. يمكنك تسجيل الدخول الآن.");
+    else if (verification === "expired" || verification === "invalid") setLoginError("رابط التأكيد غير صالح أو انتهت صلاحيته. أعد طلب رسالة تأكيد.");
     const onOnline = () => {
       setIsOnline(true);
       setSyncMessage("عاد الاتصال — يلزم تفعيل الحساب المحلي على السحابة.");
@@ -230,9 +241,23 @@ export default function HomePage() {
     (async () => {
       try {
         const db = localDb();
+        const desktop = Boolean((window as Window & { rrrDesktop?: unknown }).rrrDesktop);
+        if (desktop) {
+          setLoginMode("local");
+          let users = await db.localUsers.toArray();
+          if (!users.length) {
+            const salt = makeId().replace(/-/g, "");
+            const localAdmin: LocalUserRecord = { id: "local-admin", username: "admin", role: "admin", salt, passwordHash: await passwordDigest("1234", salt), active: true, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+            try { await db.localUsers.add(localAdmin); } catch { /* Another startup pass may have created the first administrator. */ }
+            users = await db.localUsers.toArray();
+          }
+          setLocalUsers(users.filter((user) => user.active).sort((x, y) => x.username.localeCompare(y.username)));
+          const firstActive = users.find((user) => user.active);
+          if (firstActive) setSelectedLocalUser(firstActive.id);
+        }
         const savedAuth = await db.kv.get("auth");
         const savedSnapshot = await db.kv.get("snapshot");
-        if (savedAuth?.value) setAuth(savedAuth.value as AuthSession);
+        if (savedAuth?.value && !(savedAuth.value as AuthSession).localUser) setAuth(savedAuth.value as AuthSession);
         if (savedSnapshot?.value) setSnapshot(normaliseSnapshot(savedSnapshot.value as Partial<ShopSnapshot>));
         setPendingCount(await db.pending.count());
       } catch {
@@ -278,7 +303,18 @@ export default function HomePage() {
     const username = loginUsername.trim();
     const db = localDb();
     try {
-      if (authMode === "register") {
+      if (loginMode === "local") {
+        const selected = await db.localUsers.get(selectedLocalUser);
+        if (!selected || !selected.active) throw new Error("اختر مستخدمًا محليًا نشطًا.");
+        const digest = await passwordDigest(loginPassword, selected.salt);
+        if (digest !== selected.passwordHash) throw new Error("كلمة المرور غير صحيحة.");
+        const saved = (await db.kv.get("auth"))?.value as AuthSession | undefined;
+        const session: AuthSession = { token: "", deviceToken: saved?.deviceToken || ((await db.kv.get("deviceToken"))?.value as string | undefined), user: { id: selected.id, username: selected.username, role: selected.role }, offlineCredential: { salt: selected.salt, hash: selected.passwordHash }, localUser: true, offline: !navigator.onLine };
+        await db.kv.put({ key: "auth", value: session });
+        setAuth(session); setLoginPassword("");
+        setSyncMessage(session.deviceToken ? "تم الدخول محليًا والجهاز مرتبط بالمزامنة." : "تم الدخول محليًا. اربط الجهاز بحساب الموقع لتفعيل المزامنة.");
+      } else if (authMode === "register") {
+        if (!navigator.onLine) throw new Error("إنشاء حساب الموقع يتطلب اتصالًا بالإنترنت.");
         const savedLocalAuth = (await db.kv.get("auth"))?.value as AuthSession | undefined;
         const accountId = savedLocalAuth?.pendingRegistration ? (savedLocalAuth.user.accountId || makeId()) : makeId();
         const storeId = savedLocalAuth?.pendingRegistration ? (savedLocalAuth.user.storeId || makeId()) : makeId();
@@ -288,7 +324,8 @@ export default function HomePage() {
           const response = await fetch("/api/auth/register", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username, email: loginEmail, password: loginPassword, accountId, storeId }) });
           const data = await response.json() as LoginResponse;
           if (!response.ok) throw new Error(data.error || "تعذر إنشاء الحساب.");
-          const session: AuthSession = { token: data.token, user: data.user, offlineCredential: data.offlineCredential };
+          if (data.verificationRequired) { setLoginError(data.message || "تحقق من بريدك الإلكتروني لتفعيل الحساب."); return; }
+          const session: AuthSession = { token: data.token, user: data.user, offlineCredential: data.offlineCredential || { salt: "", hash: "" } };
           await db.kv.put({ key: "auth", value: session });
           setAuth(session); setLoginPassword("");
           setSyncMessage("تم إنشاء الحساب وربطه بالمحل. جارٍ تجهيز المزامنة.");
@@ -321,8 +358,32 @@ export default function HomePage() {
     } catch (error) { setLoginError(error instanceof Error ? error.message : "حدث خطأ أثناء تسجيل الدخول."); }
     finally { setLoginBusy(false); }
   }
+  async function manualSync() {
+    if (!auth) return;
+    if (!navigator.onLine) { setSyncMessage("لا يوجد اتصال بالإنترنت. لم يتم تنفيذ التحديث."); return; }
+    if (auth.localUser) {
+      if (!auth.deviceToken) { setSyncMessage("هذا البرنامج غير مرتبط بحساب أونلاين. أنشئ كود الربط أولًا."); return; }
+      await syncNow(auth);
+      return;
+    }
+    try {
+      const response = await fetch("/api/device/account-status", { headers: { Authorization: "Bearer " + auth.token } });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "تعذر التحقق من اتصال البرنامج.");
+      if (!data.linked) { setSyncMessage("لا يوجد برنامج Windows مرتبط بهذا الحساب."); return; }
+      if (!data.online) { setSyncMessage("البرنامج غير متصل بالإنترنت. لم يتم اعتبار التحديث ناجحًا."); return; }
+      setSyncMessage("البرنامج متصل — جارٍ تبادل التحديثات.");
+      await syncNow(auth);
+    } catch (error) {
+      setSyncMessage(error instanceof Error ? error.message : "تعذر تحديث البيانات من البرنامج.");
+    }
+  }
+
   async function logout() {
     if (!auth?.pendingRegistration) await localDb().kv.delete("auth");
+    const activeLocalUsers = await localDb().localUsers.filter((user) => user.active).toArray();
+    setLocalUsers(activeLocalUsers);
+    if (activeLocalUsers[0]) setSelectedLocalUser(activeLocalUsers[0].id);
     setAuth(null);
     setActivePage("الرئيسية");
   }
@@ -342,7 +403,7 @@ export default function HomePage() {
     });
     setSnapshot(next);
     await refreshPendingCount();
-    if (auth && navigator.onLine) {
+    if (auth && navigator.onLine && (auth.token || auth.deviceToken)) {
       // Saving locally is the successful operation. Cloud sync is secondary
       // and must never turn a completed local save into a reported failure.
       await syncNow(auth, operation.id);
@@ -370,8 +431,8 @@ export default function HomePage() {
     setSnapshot(nextSnapshot);
     setRenameMode(false);
     await refreshPendingCount();
-    if (auth && navigator.onLine) await syncNow(auth);
-    else setSyncMessage("تم حفظ الاسم محليًا أولًا، وستتم مزامنته تلقائيًا عند توفر الإنترنت.");
+    if (auth && navigator.onLine && (auth.token || auth.deviceToken)) await syncNow(auth);
+    else setSyncMessage("تم حفظ الاسم محليًا أولًا. اربط الجهاز بحساب الموقع لتفعيل المزامنة.");
   }
 
   const total = useMemo(() => snapshot.balances.reduce((sum, value) => sum + Number(value || 0), 0), [snapshot.balances]);
@@ -387,12 +448,14 @@ export default function HomePage() {
             <div className="login-mark">R</div>
             <div><strong>REE</strong><small>نظام إدارة المحل</small></div>
           </div>
-          <h1>{authMode === "register" ? "إنشاء حساب جديد" : "تسجيل الدخول"}</h1>
-          <p className="login-help">{authMode === "register" ? "يمكنك إنشاء الحساب حتى بدون إنترنت، وسيتم ربطه بالسحابة عند الاتصال." : "سجّل الدخول بحسابك. بعد تسجيله على هذا الجهاز يمكنك استخدامه دون إنترنت."}</p>
-          <label className="field">اسم المستخدم
+          <h1>{loginMode === "local" ? "دخول البرنامج المحلي" : authMode === "register" ? "إنشاء حساب جديد" : "تسجيل الدخول"}</h1>
+          <p className="login-help">{loginMode === "local" ? "اختر المستخدم المحلي. الحسابات وكلمات المرور محفوظة على هذا الكمبيوتر فقط. أول تشغيل: admin / 1234 — غيّر كلمة المرور بعد الدخول." : authMode === "register" ? "أنشئ حساب الموقع بالبريد الإلكتروني، ثم أكد بريدك لتفعيله." : "سجّل الدخول بحساب الموقع. بعد ذلك يمكنك استخدامه دون اتصال على هذا الجهاز."}</p>
+          {loginMode === "local" ? <label className="field">المستخدم المحلي
+            <select className="login-input" value={selectedLocalUser} onChange={(e) => setSelectedLocalUser(e.target.value)}>{localUsers.map((user) => <option key={user.id} value={user.id}>{user.username}{user.role === "admin" ? " · مدير" : " · مستخدم"}</option>)}</select>
+          </label> : <label className="field">اسم المستخدم
             <input className="login-input" value={loginUsername} onChange={(e) => setLoginUsername(e.target.value)} autoComplete="username" required />
-          </label>
-          {authMode === "register" && <label className="field">البريد الإلكتروني
+          </label>}
+          {loginMode === "online" && authMode === "register" && <label className="field">البريد الإلكتروني
             <input className="login-input" type="email" value={loginEmail} onChange={(e) => setLoginEmail(e.target.value)} autoComplete="email" required />
           </label>}
           <label className="field">كلمة المرور
@@ -400,8 +463,8 @@ export default function HomePage() {
           </label>
           {loginError && <div className="login-error" role="alert">{loginError}</div>}
           <button className="primary login-submit" disabled={loginBusy}>{loginBusy ? "جارٍ المعالجة..." : authMode === "register" ? "إنشاء الحساب" : "دخول"}</button>
-          <button type="button" className="login-submit" onClick={() => { setAuthMode(authMode === "login" ? "register" : "login"); setLoginError(""); }}>{authMode === "login" ? "إنشاء حساب جديد" : "لدي حساب بالفعل"}</button>
-          <div className="login-foot">{isOnline ? "متصل بالإنترنت" : "غير متصل — يمكن إنشاء حساب محلي أو الدخول بحساب محفوظ"}</div>
+          {loginMode === "online" && <button type="button" className="login-submit" onClick={() => { setAuthMode(authMode === "login" ? "register" : "login"); setLoginError(""); }}>{authMode === "login" ? "إنشاء حساب جديد" : "لدي حساب بالفعل"}</button>}
+          <div className="login-foot">{isOnline ? "متصل بالإنترنت" : "غير متصل — الدخول المحلي متاح على هذا الجهاز فقط"}</div>
         </form>
       </div>
     );
@@ -521,7 +584,7 @@ export default function HomePage() {
                 <i /> {isOnline ? "متصل" : "أوفلاين"}
               </span>
               {pendingCount > 0 && <span className="pending-chip">{pendingCount} معلقة</span>}
-              <button className="sync-button" onClick={() => auth && syncNow(auth)} disabled={!isOnline}>↻ <span>مزامنة</span></button>
+              <button className="sync-button" onClick={() => void manualSync()} disabled={!isOnline || Boolean(auth.localUser && !auth.deviceToken)}>↻ <span>{auth.localUser ? "تحديث البيانات من الموقع" : "تحديث البيانات من البرنامج"}</span></button>
             </div>
           </header>
 
@@ -682,7 +745,7 @@ export default function HomePage() {
                 </section>
               </div>
             ) : (
-              <ErpWorkspace page={activePage} snapshot={snapshot} onCommit={commitOperation} userRole={auth.user.role} username={auth.user.username} />
+              <ErpWorkspace page={activePage} snapshot={snapshot} onCommit={commitOperation} userRole={auth.user.role} username={auth.user.username} authSession={auth} onAuthSessionUpdate={(next) => { setAuth(next); void syncNow(next); }} />
             )}
           </main>
         </div>
