@@ -315,7 +315,6 @@ export default function HomePage() {
         setAuth(session); setLoginPassword("");
         setSyncMessage(session.deviceToken ? "تم الدخول محليًا والجهاز مرتبط بالمزامنة." : "تم الدخول محليًا. اربط الجهاز بحساب الموقع لتفعيل المزامنة.");
       } else if (authMode === "register") {
-        if (!navigator.onLine) throw new Error("إنشاء حساب الموقع يتطلب اتصالًا بالإنترنت.");
         const savedLocalAuth = (await db.kv.get("auth"))?.value as AuthSession | undefined;
         const accountId = savedLocalAuth?.pendingRegistration ? (savedLocalAuth.user.accountId || makeId()) : makeId();
         const storeId = savedLocalAuth?.pendingRegistration ? (savedLocalAuth.user.storeId || makeId()) : makeId();
