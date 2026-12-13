@@ -2,6 +2,27 @@ import type { ShopOperation, ShopSnapshot } from "./shop-data";
 
 type DataRecord = Record<string, unknown>;
 
+export type SyncSessionIdentity = {
+  token?: string;
+  deviceToken?: string;
+  localUser?: boolean;
+  remoteStaff?: boolean;
+  user: { id: string };
+};
+
+/**
+ * Local Windows staff must sync with their own server-issued staff token.
+ * Only the locally provisioned device administrator may use the paired
+ * device token, which represents the organization owner.
+ */
+export function syncBearerForSession(session: SyncSessionIdentity): string {
+  if (session.localUser) {
+    if (session.remoteStaff) return String(session.token || "");
+    return session.user.id === "local-admin" ? String(session.deviceToken || "") : "";
+  }
+  return String(session.token || session.deviceToken || "");
+}
+
 function asRecord(value: unknown): DataRecord {
   return value && typeof value === "object" && !Array.isArray(value) ? value as DataRecord : {};
 }
