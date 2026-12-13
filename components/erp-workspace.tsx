@@ -860,7 +860,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
             <Field label="المستودع"><SelectInput value={branchId} onChange={(e) => setBranchId(e.target.value)} required>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field>
           </div>
           <Panel title="بنود طلب الشراء">
-            <DataTable headers={["المنتج *", "الوصف", "الكمية", "السعر", "الخصم", "الضريبة", "الإجمالي", ""]}>
+            <div className="erp-purchase-lines"><DataTable headers={["المنتج *", "الوصف", "الكمية", "السعر", "الخصم", "الضريبة", "الإجمالي", ""]}>
               {lines.map((line, index) => {
                 return <tr key={index}>
                   <td><SelectInput value={line.itemId} onChange={(e) => { const selected = activeItems.find((entry) => entry.id === e.target.value); updateLine(index, { itemId: e.target.value, description: selected?.n || "", price: String(selected?.cost || 0) }); }}><option value="">اختر صنفًا</option>{activeItems.map((entry) => <option key={entry.id} value={entry.id}>{entry.n} · {entry.code}</option>)}</SelectInput></td>
@@ -873,7 +873,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
                   <td><Action type="button" kind="danger" disabled={lines.length === 1} onClick={() => setLines((old) => old.filter((_, i) => i !== index))}>×</Action></td>
                 </tr>;
               })}
-            </DataTable>
+            </DataTable></div>
             <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => setLines((old) => [...old, blankLine()])}>+ إضافة بند</Action></div>
             <div className="erp-invoice-totals">
               <div><span>الإجمالي الفرعي</span><b>{formatMoney(subtotal)}</b></div>
