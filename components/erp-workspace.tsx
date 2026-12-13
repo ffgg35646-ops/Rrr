@@ -3789,7 +3789,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     if (page === "ملاحظاتي") return <NotesScreen snapshot={snapshot} ownerId={username || "owner"} onCommit={commitWithPermissions} />;
     if (page === "النسخ الاحتياطي") return <LocalBackupScreen session={authSession} />;
     if (page === "ربط الجهاز والمزامنة" && authSession) return <DevicePairingScreen session={authSession} onSessionUpdate={onAuthSessionUpdate || (() => undefined)} />;
-    if (page === "المستخدمين") return <SystemAdminScreen snapshot={snapshot} onCommit={commitWithPermissions} />
+    if (page === "المستخدمين") return <SystemAdminScreen snapshot={snapshot} onCommit={commitWithPermissions} authSession={authSession} />
     if (page === "الإعدادات") return <SystemSettingsScreen snapshot={snapshot} onCommit={commitWithPermissions} authSession={authSession} onAuthSessionUpdate={onAuthSessionUpdate} />;
     if (page === "البائعين") return <Stable.CrudPeopleScreen mode="sellers" />;
     if (page === "العمولات") return <Stable.CommissionScreen />;
