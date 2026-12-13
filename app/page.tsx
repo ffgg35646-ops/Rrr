@@ -253,6 +253,7 @@ export default function HomePage() {
     setIsOnline(navigator.onLine);
     const verification = new URLSearchParams(window.location.search).get("verification");
     if (verification === "success") setLoginError("تم تأكيد البريد الإلكتروني بنجاح. يمكنك تسجيل الدخول الآن.");
+    else if (verification === "error") setLoginError("تعذر التحقق من البريد بسبب محاولات متكررة. حاول لاحقًا.");
     else if (verification === "expired" || verification === "invalid") setLoginError("رابط التأكيد غير صالح أو انتهت صلاحيته. أعد طلب رسالة تأكيد.");
     const onOnline = () => {
       setIsOnline(true);
@@ -574,10 +575,10 @@ export default function HomePage() {
   const navGroups = Object.entries(MENU).map(([group, items]) => ({
     group,
     items: items.filter((item) =>
-      canAccessPage(snapshot, auth.user.role, item) &&
+      canAccessPage(viewSnapshot, auth.user.role, item) &&
       item.toLowerCase().includes(navSearch.trim().toLowerCase())
     )
-  })).filter((entry) => !navSearch.trim() || entry.items.length > 0 || entry.group.includes(navSearch.trim()));
+  })).filter((entry) => entry.items.length > 0 && (!navSearch.trim() || entry.group.includes(navSearch.trim()) || entry.items.length > 0));
 
   return (
     <>
@@ -753,18 +754,18 @@ export default function HomePage() {
                         <button className="rename-cancel" type="button" onClick={() => setRenameMode(false)}>إلغاء</button>
                       </form>
                     ) : (
-                      <button className="rename-toggle" onClick={() => { setRenameValue(viewSnapshot.name); setRenameMode(true); }}>تغيير اسم المنصة</button>
+                      {canAccessPage(viewSnapshot, auth.user.role, "الإعدادات", "edit") && <button className="rename-toggle" onClick={() => { setRenameValue(viewSnapshot.name); setRenameMode(true); }}>تغيير اسم المنصة</button>}
                     )}
                   </div>
                 </section>
 
                 <section className="quick-actions" aria-label="اختصارات سريعة">
-                  <button onClick={() => setActivePage("المبيعات")}><span>▱</span> المبيعات</button>
-                  <button onClick={() => setActivePage("المشتريات")}><span>♧</span> المشتريات</button>
-                  <button onClick={() => setActivePage("السداد")}><span>▤</span> السدادات</button>
-                  <button onClick={() => setActivePage("تحويلات بين الفروع")}><span>↕</span> حركة الأصناف</button>
-                  <button onClick={() => setActivePage("الأصناف")}><span>⬡</span> إضافة صنف</button>
-                  <button onClick={() => setActivePage("العملاء والموردون")}><span>♙</span> إضافة عميل/مورد</button>
+                  {canAccessPage(viewSnapshot, auth.user.role, "المبيعات") && <button onClick={() => setActivePage("المبيعات")}><span>▱</span> المبيعات</button>}
+                  {canAccessPage(viewSnapshot, auth.user.role, "المشتريات") && <button onClick={() => setActivePage("المشتريات")}><span>♧</span> المشتريات</button>}
+                  {canAccessPage(viewSnapshot, auth.user.role, "السداد") && <button onClick={() => setActivePage("السداد")}><span>▤</span> السدادات</button>}
+                  {canAccessPage(viewSnapshot, auth.user.role, "تحويلات بين الفروع") && <button onClick={() => setActivePage("تحويلات بين الفروع")}><span>↕</span> حركة الأصناف</button>}
+                  {canAccessPage(viewSnapshot, auth.user.role, "الأصناف") && <button onClick={() => setActivePage("الأصناف")}><span>⬡</span> إضافة صنف</button>}
+                  {canAccessPage(viewSnapshot, auth.user.role, "العملاء والموردون") && <button onClick={() => setActivePage("العملاء والموردون")}><span>♙</span> إضافة عميل/مورد</button>}
                 </section>
 
                 <section className="dashboard-section">
