@@ -1,6 +1,7 @@
 "use client";
 import { useState, type FormEvent, type ReactNode } from "react";
 import type { ShopSnapshot, HRMSRecord } from "@/lib/shop-data";
+import { getHrmsTabsForRole } from "@/lib/permissions";
 
 type Row = HRMSRecord;
 type HRData = { employees:Row[]; attendance:Row[]; leaves:Row[]; payroll:Row[]; loans:Row[]; shifts:Row[]; rewards:Row[]; applicants:Row[]; evaluations:Row[]; [key:string]:Row[] };
@@ -26,7 +27,7 @@ export default function HrmsScreen({snapshot,onCommit,userRole,username}:{snapsh
  const [message,setMessage]=useState(""); const [busy,setBusy]=useState(false);
  const role=String(userRole||"").toLowerCase();
  const isEmployee=role==="موظف"||role==="employee";
- const allowedTabs=isEmployee?["لوحة HRMS","الحضور والانصراف","الإجازات","المرتبات","التقييمات"]:role==="المحاسبة"||role==="accounting"?["لوحة HRMS","المرتبات","السلف والقروض","التقارير"]:role==="المدير"||role==="manager"?["لوحة HRMS","التقييمات","التقارير"]:role==="مدير الموارد البشرية"||role==="hr"||role==="hr_manager"||role==="admin"||role==="owner"||role==="مدير النظام"?tabs:[];
+ const allowedTabs=getHrmsTabsForRole(snapshot,userRole);
  const ownEmployee=hr.employees.find(e=>String(e.username||"").toLowerCase()===String(username||"").toLowerCase());
  const visibleRows=(kind:string)=>{const all=rows(kind);return isEmployee?all.filter(r=>r.employeeId===ownEmployee?.id||kind==="employees"&&r.id===ownEmployee?.id):all;};
  const rows=(kind:string):Row[]=>hr[kind]||[];
