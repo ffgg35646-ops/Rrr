@@ -207,6 +207,20 @@ test("payroll and employee advances post balanced journal entries", () => {
   assert.equal(loan.balances[1], loanState.balances[1] - 80);
   assert.equal(loan.journalEntries[0].lines[0].account, "1203");
   assert.equal(loan.journalEntries[0].lines[1].account, "1102");
+
+  const repaymentOperation = operation("hrms.loan.repayment", { loanId: "loan-1", amount: 20, account: 2 });
+  repaymentOperation.id = "repayment-1";
+  const afterRepayment = applyShopOperation(loan, repaymentOperation);
+  const savedLoan = afterRepayment.hrms.loans.find(row => row.id === "loan-1");
+  assert.equal(savedLoan.paid, 20);
+  assert.equal(savedLoan.remaining, 60);
+  assert.equal(afterRepayment.balances[2], loan.balances[2] + 20);
+  assert.equal(afterRepayment.journalEntries[0].lines[0].account, "1103");
+  assert.equal(afterRepayment.journalEntries[0].lines[1].account, "1203");
+
+  const overpayment = operation("hrms.loan.repayment", { loanId: "loan-1", amount: 61, account: 2 });
+  overpayment.id = "repayment-2";
+  assert.throws(() => applyShopOperation(afterRepayment, overpayment), /لا تتجاوز المتبقي/);
 });
 
 test("pharmacy sales consume earliest-expiring batches and returns restore the same batches", () => {
