@@ -50,6 +50,14 @@ export function isAppendOnlyOperation(snapshot: ShopSnapshot, operation: ShopOpe
 
   if (operation.type === "hrms.status") return false;
 
+  if (operation.type === "note.save") {
+    const notes = rowsAt(snapshot.notes);
+    const noteId = String(asRecord(payload.note).id || "");
+    return Boolean(noteId) && !notes.some((note) => String(note.id || "") === noteId);
+  }
+
+  if (operation.type === "note.delete") return false;
+
   if (operation.type === "stock.adjust") {
     // Waste is a validated decrement; opening/set operations replace a balance.
     return payload.mode === "waste";
