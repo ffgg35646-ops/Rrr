@@ -321,14 +321,22 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!Number.isFinite(invoiceDiscount) || invoiceDiscount < 0) throw new Error("خصم الفاتورة غير صحيح.");
       const invoiceDiscountValue = input.invoiceDiscountType === "p" ? subtotal * invoiceDiscount / 100 : invoiceDiscount;
       if (invoiceDiscountValue > subtotal) throw new Error("خصم الفاتورة لا يمكن أن يتجاوز الإجمالي.");
+      const attachments = Array.isArray(input.attachments) ? input.attachments : [];
+      if (attachments.some((file) => !file || !String(file.name || "") || !String(file.dataUrl || "").startsWith("data:") || Number(file.size) < 0 || Number(file.size) > 2 * 1024 * 1024) ||
+          attachments.reduce((total, file) => total + Number(file.size || 0), 0) > 5 * 1024 * 1024) {
+        throw new Error("المرفقات غير صحيحة أو تجاوزت الحد المسموح.");
+      }
+      const code = String(input.code || "").trim();
+      if (!code) throw new Error("رقم طلب الشراء مطلوب.");
+      if (state.purchaseOrders.some((entry) => entry.id !== input.id && entry.code === code)) throw new Error("رقم طلب الشراء مستخدم بالفعل.");
       const clean: PurchaseOrder = {
-        ...input, id: String(input.id || operation.id), code: String(input.code || "").trim(),
+        ...input, id: String(input.id || operation.id), code,
         partyId: supplier.id, branchId, date: String(input.date || today()), lines,
         subtotal: Math.round(subtotal * 100) / 100,
         invoiceDiscount, invoiceDiscountType: input.invoiceDiscountType === "p" ? "p" : "v",
         total: Math.round((subtotal - invoiceDiscountValue) * 100) / 100,
         notes: String(input.notes || ""),
-        attachments: Array.isArray(input.attachments) ? input.attachments : [],
+        attachments,
         status: input.status === "أمر شراء" ? "أمر شراء" : "طلب شراء",
         createdAt: input.createdAt || opDate
       };
