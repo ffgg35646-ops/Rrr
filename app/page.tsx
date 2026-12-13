@@ -100,22 +100,50 @@ export default function HomePage() {
 
       const pending = await db.pending.orderBy("createdAt").toArray();
       if (pending.length) {
-        const response = await fetch("/api/sync", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: "Bearer " + bearer },
-          body: JSON.stringify({ ops: pending, deviceId })
-        });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || "فشلت مزامنة العمليات المحلية.");
+        // Keep every sync request below Vercel's default 4.5 MB request limit.
+        // Notes contain base64-encoded images, so count the serialized JSON bytes,
+        // not the original image sizes.
+        const maxSyncBodyBytes = 3.5 * 1024 * 1024;
+        const batches: LocalOperation[][] = [];
+        let currentBatch: LocalOperation[] = [];
+        const requestSize = (operations: LocalOperation[]) =>
+          new TextEncoder().encode(JSON.stringify({ ops: operations, deviceId })).byteLength;
+        for (const operation of pending) {
+          const candidate = [...currentBatch, operation];
+          if (requestSize(candidate) <= maxSyncBodyBytes) {
+            currentBatch = candidate;
+            continue;
+          }
+          if (currentBatch.length) {
+            batches.push(currentBatch);
+            currentBatch = [];
+          }
+          if (requestSize([operation]) > maxSyncBodyBytes) {
+            throw new Error("إحدى العمليات أكبر من حد المزامنة الآمن. قلّل حجم المرفقات أو الصور ثم أعد المحاولة.");
+          }
+          currentBatch = [operation];
+        }
+        if (currentBatch.length) batches.push(currentBatch);
 
-        const rejected = (data.rejected || []) as Array<{ id: string; reason: string; retryable?: boolean }>;
+        const rejected: Array<{ id: string; reason: string; retryable?: boolean }> = [];
+        let data: any = null;
+        for (const batch of batches) {
+          const response = await fetch("/api/sync", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: "Bearer " + bearer },
+            body: JSON.stringify({ ops: batch, deviceId })
+          });
+          const batchData = await response.json();
+          if (!response.ok) throw new Error(batchData.error || "فشلت مزامنة إحدى دفعات العمليات المحلية.");
+          data = batchData;
+          if (Array.isArray(batchData.rejected)) rejected.push(...batchData.rejected);
+          const acceptedIds = (batchData.appliedIds || []) as string[];
+          uploadedCount += acceptedIds.length;
+          if (acceptedIds.length) await db.pending.bulkDelete(acceptedIds);
+        }
         if (watchedOperationId) {
           watchedOperationError = rejected.find((item) => item.id === watchedOperationId)?.reason || null;
         }
-
-        const acceptedIds = (data.appliedIds || []) as string[];
-        uploadedCount += acceptedIds.length;
-        if (acceptedIds.length) await db.pending.bulkDelete(acceptedIds);
 
         const remaining = await db.pending.count();
         setPendingCount(remaining);
