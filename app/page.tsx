@@ -21,6 +21,8 @@ type LoginResponse = {
   user: AuthSession["user"];
   offlineCredential: AuthSession["offlineCredential"];
   error?: string;
+  message?: string;
+  verificationRequired?: boolean;
 };
 
 function money(value: number) {
@@ -246,6 +248,8 @@ export default function HomePage() {
           setLocalUsers(users.filter((user) => user.active).sort((x, y) => x.username.localeCompare(y.username)));
           const firstActive = users.find((user) => user.active);
           if (firstActive) setSelectedLocalUser(firstActive.id);
+          const firstActive = users.find((user) => user.active);
+          if (firstActive) setSelectedLocalUser(firstActive.id);
         }
         const savedAuth = await db.kv.get("auth");
         const savedSnapshot = await db.kv.get("snapshot");
@@ -371,7 +375,7 @@ export default function HomePage() {
     });
     setSnapshot(next);
     await refreshPendingCount();
-    if (auth && navigator.onLine) {
+    if (auth && navigator.onLine && (auth.token || auth.deviceToken)) {
       // Saving locally is the successful operation. Cloud sync is secondary
       // and must never turn a completed local save into a reported failure.
       await syncNow(auth, operation.id);
@@ -399,8 +403,8 @@ export default function HomePage() {
     setSnapshot(nextSnapshot);
     setRenameMode(false);
     await refreshPendingCount();
-    if (auth && navigator.onLine) await syncNow(auth);
-    else setSyncMessage("تم حفظ الاسم محليًا أولًا، وستتم مزامنته تلقائيًا عند توفر الإنترنت.");
+    if (auth && navigator.onLine && (auth.token || auth.deviceToken)) await syncNow(auth);
+    else setSyncMessage("تم حفظ الاسم محليًا أولًا. اربط الجهاز بحساب الموقع لتفعيل المزامنة.");
   }
 
   const total = useMemo(() => snapshot.balances.reduce((sum, value) => sum + Number(value || 0), 0), [snapshot.balances]);
