@@ -207,6 +207,14 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
         if (!String(values.itemCode || "").trim() || quantity <= 0 || unitPrice < 0 || discount < 0 || discount > quantity * unitPrice) { setMessage("راجع كود الصنف والكمية والسعر والخصم."); return; }
         values.total = quantity * unitPrice - discount;
       }
+      const paidAmount = Number(values.paid || 0);
+      const dueAmount = Number(values.total ?? values.amount ?? 0);
+      if (["clinic:module-08","real-estate:module-05","law-office:module-09","driving-school:module-09"].includes(selected.key + ":" + activeModuleDef.key) && (paidAmount < 0 || paidAmount > dueAmount)) {
+        setMessage("قيمة المبلغ المدفوع يجب ألا تتجاوز إجمالي الفاتورة أو المستحق."); return;
+      }
+      if (["pharmacy:module-09","real-estate:module-08","salon:module-09","flight-booking:module-07"].includes(selected.key + ":" + activeModuleDef.key) && Number(values.amount || 0) <= 0) {
+        setMessage("أدخل مبلغًا أكبر من صفر لتسجيل الحركة المالية."); return;
+      }
       await onCommit("business.record.save", { systemKey: selected.key, moduleKey: activeModuleDef.key, record: { ...values, id: editing?.id || makeId(), createdAt: editing?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() } });
       setForm({}); setEditing(null); setMessage("تم حفظ السجل محليًا، وسيتم إدراجه في المزامنة تلقائيًا.");
     } catch (error) { setMessage(error instanceof Error ? error.message : "تعذر حفظ السجل."); }
