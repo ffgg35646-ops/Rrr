@@ -35,6 +35,11 @@ export default function LocalUsersScreen({ currentRole, roles, branches }: { cur
       const now=new Date().toISOString();
       const existing=editingId?await localDb().localUsers.get(editingId):undefined;
       if(editingId&&!existing)throw new Error("المستخدم المطلوب تعديله غير موجود.");
+      const nextRemoteUsername=remoteUsername.trim();
+      const changedRemoteIdentity=Boolean(nextRemoteUsername && nextRemoteUsername!==String(existing?.remoteUsername||"").trim());
+      if(nextRemoteUsername && (password.length<10 && (!editingId || changedRemoteIdentity || password.length>0))) {
+        throw new Error("عند ربط حساب أونلاين أو تغيير الحساب المرتبط، أدخل كلمة مروره الصحيحة (10 أحرف على الأقل).");
+      }
       const salt=password?makeSalt():existing?.salt||makeSalt();
       const passwordHash=password?await digest(password,salt):existing?.passwordHash||await digest("",salt);
       const values={username:username.trim(),remoteUsername:remoteUsername.trim(),role,branchId,salt,passwordHash,updatedAt:now};
@@ -75,8 +80,10 @@ export default function LocalUsersScreen({ currentRole, roles, branches }: { cur
       <label style={{display:"grid",gap:5}}>اسم المستخدم<input value={username} onChange={e=>setUsername(e.target.value)} required style={{padding:10,border:"1px solid #cbd5e1",borderRadius:8}}/></label>
       <label style={{display:"grid",gap:5}}>اسم المستخدم الأونلاين المرتبط (اختياري)<input value={remoteUsername} onChange={e=>setRemoteUsername(e.target.value)} placeholder="اسم المستخدم أو البريد في حساب الموظف" style={{padding:10,border:"1px solid #cbd5e1",borderRadius:8}}/></label>
       <label style={{display:"grid",gap:5}}>كلمة المرور المحلية / الأونلاين<input type="password" value={password} onChange={e=>setPassword(e.target.value)} required={!editingId} placeholder={editingId?"اتركها كما هي بدون تغيير":"4 أحرف على الأقل"} style={{padding:10,border:"1px solid #cbd5e1",borderRadius:8}}/></label><small style={{gridColumn:"1 / -1",color:"#667085",lineHeight:1.7}}>لربط المستخدم بالمزامنة، أنشئ حسابه أولًا من شاشة المستخدمين في الموقع، واكتب اسمه أو بريده هنا واستخدم كلمة المرور نفسها عند أول دخول أونلاين.</small>
-      <label style={{display:"grid",gap:5}}>الدور الوظيفي<select value={role} onChange={e=>setRole(e.target.value)} style={{padding:10,border:"1px solid #cbd5e1",borderRadius:8}}>{roles.filter(item=>!["owner","admin"].includes(item.toLowerCase())).map(item=><option key={item} value={item}>{item}</option>)}</select></label>
-      <label style={{display:"grid",gap:5}}>الفرع<select value={branchId} onChange={e=>setBranchId(e.target.value)} style={{padding:10,border:"1px solid #cbd5e1",borderRadius:8}}>{branches.map(branch=><option key={branch.id} value={branch.id}>{branch.n}</option>)}<option value="*">جميع الفروع</option></select></label>
+      {remoteUsername.trim() ? <p style={{gridColumn:"1 / -1",margin:0,color:"#475467",lineHeight:1.7}}>الدور الوظيفي والفرع والصلاحيات ستؤخذ من حساب الموظف الموجود على الموقع، ولن يستخدم البرنامج القيم المحلية لهذا الحساب.</p> : <>
+        <label style={{display:"grid",gap:5}}>الدور الوظيفي المحلي<select value={role} onChange={e=>setRole(e.target.value)} style={{padding:10,border:"1px solid #cbd5e1",borderRadius:8}}>{roles.filter(item=>!["owner","admin"].includes(item.toLowerCase())).map(item=><option key={item} value={item}>{item}</option>)}</select></label>
+        <label style={{display:"grid",gap:5}}>الفرع المحلي<select value={branchId} onChange={e=>setBranchId(e.target.value)} style={{padding:10,border:"1px solid #cbd5e1",borderRadius:8}}>{branches.map(branch=><option key={branch.id} value={branch.id}>{branch.n}</option>)}<option value="*">جميع الفروع</option></select></label>
+      </>}
       <div style={{display:"flex",gap:7,alignSelf:"end"}}><button disabled={busy} style={{padding:11,border:0,borderRadius:8,background:"#10213f",color:"#fff"}}>{busy?"جارٍ الحفظ...":editingId?"حفظ التعديلات":"إنشاء المستخدم"}</button>{editingId&&<button type="button" disabled={busy} onClick={()=>{setEditingId(null);setUsername("");setRemoteUsername("");setPassword("");setRole(roles.includes("موظف")?"موظف":roles[0]||"موظف");}} style={{padding:11,border:0,borderRadius:8,background:"#64748b",color:"#fff"}}>إلغاء</button>}</div>
     </form>}
     {message&&<p role="status" style={{margin:0,color:"#175cd3"}}>{message}</p>}
