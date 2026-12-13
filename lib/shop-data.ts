@@ -614,12 +614,17 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const lines = payload.lines as Array<{ itemId: string; quantity: number }>;
       if (!state.branches.some((branch) => branch.id === branchId && !branch.off)) throw new Error("المستودع أو الفرع غير موجود.");
       if (!Array.isArray(lines) || !lines.length) throw new Error("أضف صنفًا واحدًا على الأقل.");
-      const clean = lines.map((line) => {
+      const totals = new Map<string, number>();
+      lines.forEach((line) => {
         const item = findItem(state, String(line.itemId));
         const quantity = Number(line.quantity);
         requirePositive(quantity, "الكمية");
-        if (type === "صرف" && Number(item.stock[branchId] || 0) < quantity) throw new Error("الكمية المطلوبة أكبر من الرصيد المتاح للصنف: " + item.n);
-        return { itemId: item.id, quantity };
+        totals.set(item.id, (totals.get(item.id) || 0) + quantity);
+      });
+      const clean = Array.from(totals, ([itemId, quantity]) => ({ itemId, quantity }));
+      if (type === "صرف") clean.forEach((line) => {
+        const item = findItem(state, line.itemId);
+        if (Number(item.stock[branchId] || 0) < line.quantity) throw new Error("الكمية المطلوبة أكبر من الرصيد المتاح للصنف: " + item.n);
       });
       state.stockRequests.unshift({
         id: String(payload.id || operation.id), branchId, type,
