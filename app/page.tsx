@@ -5,7 +5,7 @@ import {
   AuthSession, EMPTY_SNAPSHOT, LocalOperation, ShopSnapshot, localDb, type LocalUserRecord
 } from "@/lib/local-db";
 import { applyShopOperation, normaliseSnapshot } from "@/lib/shop-data";
-import { canAccessPage, canPerformSyncOperation, projectSnapshotForRole } from "@/lib/permissions";
+import { canAccessPage, canPerformSyncOperation, isPrivilegedRole, projectSnapshotForRole } from "@/lib/permissions";
 import ErpWorkspace from "@/components/erp-workspace";
 
 const ACCOUNT_NAMES = ["الخزينة", "البنك", "المحفظة"];
@@ -401,6 +401,10 @@ export default function HomePage() {
   async function manualSync() {
     if (!auth) return;
     if (!navigator.onLine) { setSyncMessage("لا يوجد اتصال بالإنترنت. لم يتم تنفيذ التحديث."); return; }
+    if (!isPrivilegedRole(auth.user.role) && !auth.localUser) {
+      await syncNow(auth);
+      return;
+    }
     if (auth.localUser) {
       if (!auth.deviceToken) { setSyncMessage("هذا البرنامج غير مرتبط بحساب أونلاين. أنشئ كود الربط أولًا."); return; }
       await syncNow(auth);
@@ -578,7 +582,7 @@ export default function HomePage() {
       canAccessPage(viewSnapshot, auth.user.role, item) &&
       item.toLowerCase().includes(navSearch.trim().toLowerCase())
     )
-  })).filter((entry) => entry.items.length > 0 && (!navSearch.trim() || entry.group.includes(navSearch.trim()) || entry.items.length > 0));
+  })).filter((entry) => entry.items.length > 0 || Boolean(navSearch.trim() && entry.group.includes(navSearch.trim())));
 
   return (
     <>
@@ -754,7 +758,7 @@ export default function HomePage() {
                         <button className="rename-cancel" type="button" onClick={() => setRenameMode(false)}>إلغاء</button>
                       </form>
                     ) : (
-                      {canAccessPage(viewSnapshot, auth.user.role, "الإعدادات", "edit") && <button className="rename-toggle" onClick={() => { setRenameValue(viewSnapshot.name); setRenameMode(true); }}>تغيير اسم المنصة</button>}
+                      {canAccessPage(viewSnapshot, auth.user.role, "الإعدادات", "edit") ? <button className="rename-toggle" onClick={() => { setRenameValue(viewSnapshot.name); setRenameMode(true); }}>تغيير اسم المنصة</button> : null}
                     )}
                   </div>
                 </section>
