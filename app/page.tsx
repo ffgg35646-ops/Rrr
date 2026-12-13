@@ -107,21 +107,55 @@ export default function HomePage() {
         uploadedCount += acceptedIds.length;
         if (acceptedIds.length) await db.pending.bulkDelete(acceptedIds);
 
-        // Keep the locally-applied operations, but advance their shared revision.
+        const remaining = await db.pending.count();
+        setPendingCount(remaining);
+        if (rejected.length || remaining > 0) {
+          // Do not let a rejected local edit block remote downloads forever.
+          // Fetch the authoritative cloud snapshot, then re-apply every still-
+          // queued local operation as a local overlay. The queue is preserved
+          // so the user can revise a conflicting record and retry it.
+          const bootstrap = await fetch("/api/sync?bootstrap=1", {
+            headers: { Authorization: "Bearer " + bearer }
+          });
+          const cloudData = await bootstrap.json();
+          if (!bootstrap.ok) throw new Error(cloudData.error || "تعذر تحديث بيانات الأجهزة الأخرى بعد التعارض.");
+          const cloud = normaliseSnapshot(cloudData.snapshot as Partial<ShopSnapshot>);
+          cloud.version = Number(cloudData.cursor ?? cloud.version);
+          let reconciled = cloud;
+          const overlayErrors: string[] = [];
+          await db.transaction("rw", db.kv, db.pending, async () => {
+            const queued = await db.pending.orderBy("createdAt").toArray();
+            for (const operation of queued) {
+              try {
+                reconciled = applyShopOperation(reconciled, operation);
+              } catch (error) {
+                overlayErrors.push(error instanceof Error ? error.message : "تعذر عرض إحدى العمليات المحلية.");
+              }
+            }
+            reconciled.version = cloud.version;
+            await db.kv.put({ key: "snapshot", value: reconciled });
+            await db.kv.put({ key: "syncCursor", value: cloud.version });
+          });
+          setSnapshot(reconciled);
+          const queuedCount = await db.pending.count();
+          setPendingCount(queuedCount);
+          const reasonText = rejected.slice(0, 2).map((item) => item.reason).filter(Boolean).join(" — ");
+          const overlayText = overlayErrors.length ? " تعذر إظهار بعض التعديلات المتعارضة محليًا: " + overlayErrors.slice(0, 2).join(" — ") : "";
+          setSyncMessage(
+            "تم تنزيل أحدث بيانات السحابة. بقيت " + queuedCount +
+            " عملية محلية للمراجعة ولم نحذفها." + (reasonText ? " " + reasonText : "") + overlayText
+          );
+          return watchedOperationError;
+        }
+
+        // All uploaded operations were accepted; keep the local result and
+        // advance the revision before incrementally pulling remote events.
         const stored = await db.kv.get("snapshot");
         if (stored?.value && data.snapshot?.version) {
           const local = normaliseSnapshot(stored.value as Partial<ShopSnapshot>);
           local.version = Number(data.snapshot.version);
           await db.kv.put({ key: "snapshot", value: local });
           setSnapshot(local);
-        }
-
-        const remaining = await db.pending.count();
-        setPendingCount(remaining);
-        if (rejected.length || remaining > 0) {
-          const reasonText = rejected.slice(0, 2).map((item) => item.reason).filter(Boolean).join(" — ");
-          setSyncMessage("يوجد تعارض أو عمليات لم تُقبل؛ احتفظنا بها محليًا ولم نستبدل بياناتك. " + reasonText);
-          return watchedOperationError;
         }
       }
 
@@ -389,6 +423,25 @@ export default function HomePage() {
     setActivePage("الرئيسية");
   }
 
+  function pendingEntityKey(operation: LocalOperation): string {
+    const payload = operation.payload || {};
+    if (operation.type === "note.save") {
+      const note = payload.note as { id?: string } | undefined;
+      return note?.id ? "note:" + note.id : "";
+    }
+    if (operation.type === "note.delete") return payload.noteId ? "note:" + String(payload.noteId) : "";
+    if (operation.type === "business.record.save" || operation.type === "business.record.delete") {
+      const record = payload.record as { id?: string } | undefined;
+      const id = operation.type === "business.record.save" ? record?.id : payload.recordId;
+      return id ? "business:" + String(payload.systemKey || "") + ":" + String(payload.moduleKey || "") + ":" + String(id) : "";
+    }
+    if (operation.type === "hrms.save") {
+      const record = payload.record as { id?: string } | undefined;
+      return record?.id ? "hrms:" + String(payload.kind || "") + ":" + record.id : "";
+    }
+    return "";
+  }
+
   async function commitOperation(type: string, payload: Record<string, unknown>) {
     const operation: LocalOperation = {
       id: makeId(),
@@ -399,6 +452,12 @@ export default function HomePage() {
     };
     const next = applyShopOperation(snapshot, operation);
     await localDb().transaction("rw", localDb().kv, localDb().pending, async () => {
+      const entityKey = pendingEntityKey(operation);
+      if (entityKey) {
+        const queued = await localDb().pending.toArray();
+        const superseded = queued.filter(item => pendingEntityKey(item) === entityKey).map(item => item.id);
+        if (superseded.length) await localDb().pending.bulkDelete(superseded);
+      }
       await localDb().pending.put(operation);
       await localDb().kv.put({ key: "snapshot", value: next });
     });
