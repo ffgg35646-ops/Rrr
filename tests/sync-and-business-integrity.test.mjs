@@ -539,6 +539,35 @@ test("payroll and employee advances post balanced journal entries", () => {
   assert.throws(() => applyShopOperation(afterRepayment, overpayment), /لا تتجاوز المتبقي/);
 });
 
+test("paid payroll, rejected loans and decided leave requests cannot be reopened", () => {
+  const payrollState = createDefaultSnapshot();
+  payrollState.hrms.payroll.push({ id: "payroll-final", employeeId: "emp-1", month: "2026-12", net: 100, status: "معتمد" });
+  const paid = applyShopOperation(payrollState, operation("hrms.status", {
+    kind: "payroll", recordId: "payroll-final", status: "تم الصرف", account: 0
+  }));
+  assert.throws(() => applyShopOperation(paid, operation("hrms.status", {
+    kind: "payroll", recordId: "payroll-final", status: "معتمد"
+  })), /تم صرف هذا المرتب بالفعل/);
+
+  const rejectedLoanState = createDefaultSnapshot();
+  rejectedLoanState.hrms.loans.push({ id: "loan-rejected", employeeId: "emp-1", amount: 100, status: "مرفوض" });
+  assert.throws(() => applyShopOperation(rejectedLoanState, operation("hrms.status", {
+    kind: "loans", recordId: "loan-rejected", status: "معتمد"
+  })), /تم البت في طلب السلفة/);
+
+  const paidLoanState = createDefaultSnapshot();
+  paidLoanState.hrms.loans.push({ id: "loan-paid", employeeId: "emp-1", amount: 100, status: "تم الصرف" });
+  assert.throws(() => applyShopOperation(paidLoanState, operation("hrms.status", {
+    kind: "loans", recordId: "loan-paid", status: "مرفوض"
+  })), /تم البت في طلب السلفة/);
+
+  const approvedLeaveState = createDefaultSnapshot();
+  approvedLeaveState.hrms.leaves.push({ id: "leave-approved", employeeId: "emp-1", days: 2, status: "معتمد" });
+  assert.throws(() => applyShopOperation(approvedLeaveState, operation("hrms.status", {
+    kind: "leaves", recordId: "leave-approved", status: "مرفوض"
+  })), /تم البت في طلب الإجازة/);
+});
+
 test("pharmacy sales consume earliest-expiring batches and returns restore the same batches", () => {
   const snapshot = withBusinessRows("pharmacy", "module-04", [
     { id: "batch-early", code: "MED-1", batchNo: "EARLY", expiry: "2027-01-01", quantity: 2 },
