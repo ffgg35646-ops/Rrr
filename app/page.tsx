@@ -106,7 +106,7 @@ export default function HomePage() {
         const batches = chunkSyncOperations(pending, deviceId);
 
         const rejected: Array<{ id: string; reason: string; retryable?: boolean }> = [];
-        let data: any = null;
+        let data: { snapshot?: { version?: number } } | null = null;
         for (const batch of batches) {
           const response = await fetch("/api/sync", {
             method: "POST",
@@ -169,7 +169,7 @@ export default function HomePage() {
         // All uploaded operations were accepted; keep the local result and
         // advance the revision before incrementally pulling remote events.
         const stored = await db.kv.get("snapshot");
-        if (stored?.value && data.snapshot?.version) {
+        if (stored?.value && data?.snapshot?.version) {
           const local = normaliseSnapshot(stored.value as Partial<ShopSnapshot>);
           local.version = Number(data.snapshot.version);
           await db.kv.put({ key: "snapshot", value: local });
