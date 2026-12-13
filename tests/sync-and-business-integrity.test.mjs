@@ -62,7 +62,7 @@ name: "كاتب اختبار",
       "ملاحظاتي": { view: true, add: true, edit: true, delete: true, scope: "الخاص به فقط" },
       "المخزون": { view: true, add: false, edit: false, delete: false, scope: "الكل" },
       "تسوية سريعة": { view: true, add: false, edit: true, delete: false, scope: "الكل" },
-      "المبيعات": { view: true, add: false, edit: false, delete: false, scope: "الكل" }
+      "المبيعات": { view: true, add: true, edit: false, delete: false, scope: "الكل" }
     }
   });
   snapshot.notes = [
@@ -74,8 +74,9 @@ name: "كاتب اختبار",
     { id: "branch-a", key: "a", n: "فرع A", primary: true },
     { id: "branch-b", key: "b", n: "فرع B", primary: false }
   ];
+  snapshot.parties.push({ id: "customer-1", n: "عميل", phone: "01000000000", c: 1, bal: 500, nationalId: "SECRET-ID" });
   snapshot.items = [{
-    id: "item-1", code: "X", n: "X", bar: "", cat: "", unit: "قطعة", cost: 1, price: 2, min: 0,
+    id: "item-1", code: "X", n: "X", bar: "", cat: "", unit: "قطعة", cost: 50, price: 100, min: 0,
     stock: { "branch-a": 4, "branch-b": 9 }
   }];
 
@@ -93,6 +94,11 @@ name: "كاتب اختبار",
   assert.deepEqual(projected.balances, [0, 0, 0]);
   assert.deepEqual(projected.branches.map(branch => branch.id), ["branch-a"]);
   assert.deepEqual(projected.items[0].stock, { "branch-a": 4 });
+  assert.equal(projected.items[0].cost, 0, "cashiers should not receive purchase cost");
+  assert.equal(projected.parties[0].n, "عميل", "sales users need a customer picker");
+  assert.equal(projected.parties[0].phone, "", "sales lookup should not leak full customer phone data");
+  assert.equal(projected.parties[0].nationalId, undefined, "sales lookup should not expose identity numbers");
+  assert.deepEqual(projected.branches.map(branch => branch.id), ["branch-a"], "sales users need their permitted branch selector");
 
   const wrongBranch = operation("stock.adjust", {
     branchId: "branch-b", mode: "set", lines: [{ itemId: "item-1", quantity: 1 }]
@@ -230,8 +236,10 @@ test("pharmacy sales consume earliest-expiring batches and returns restore the s
   ]);
   const sold = applyShopOperation(snapshot, operation("business.record.save", {
     systemKey: "pharmacy", moduleKey: "module-03",
-    record: { id: "sale-fefo", invoiceNo: "PH-FEFO", itemCode: "MED-1", quantity: 5, unitPrice: 10, total: 50 }
+    record: { id: "sale-fefo", invoiceNo: "PH-FEFO", itemCode: "MED-1", quantity: 5, unitPrice: 10, total: 50, paid: 0 }
   }));
+  assert.equal(sold.expenses.some(entry => entry.id === "business-finance:pharmacy:sale-fefo"), false,
+    "an explicitly unpaid pharmacy sale must not increase collected cash");
   const stockAfterSale = sold.systemSettings.preferences.businessSystems.pharmacy["module-04"];
   assert.equal(stockAfterSale.find(row => row.id === "batch-early").quantity, 0);
   assert.equal(stockAfterSale.find(row => row.id === "batch-late").quantity, 1);
