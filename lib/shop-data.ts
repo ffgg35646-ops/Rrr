@@ -7,7 +7,15 @@ export type ShopItem = {
   id: string; code: string; n: string; bar: string; cat: string; unit: string;
   cost: number; price: number; min: number; stock: Record<string, number>; off?: boolean;
 };
-export type Party = { id: string; n: string; phone: string; c: 0 | 1; bal: number; off?: boolean };
+export type PartyContact = { name: string; phone: string; email: string };
+export type PartyAttachment = { name: string; type: string; size: number; dataUrl: string };
+export type Party = {
+  id: string; n: string; phone: string; c: 0 | 1; bal: number; off?: boolean;
+  code?: string; kind?: "فردي" | "تجاري"; nationalId?: string; taxNumber?: string; commercialRegister?: string;
+  contactName?: string; email?: string; address1?: string; address2?: string; district?: string;
+  city?: string; postalCode?: string; province?: string; country?: string; notes?: string;
+  contacts?: PartyContact[]; attachments?: PartyAttachment[];
+};
 export type InvoiceLine = { itemId: string; q: number; p: number; cost: number };
 export type InvoiceDoc = {
   id: string; name: string; partyId: string; branchId?: string; cart: InvoiceLine[]; disc: number; total: number;
@@ -140,7 +148,7 @@ export function normaliseSnapshot(value: Partial<ShopSnapshot> | null | undefine
   merged.week = Array.isArray(value.week) ? value.week : base.week;
   merged.branches = Array.isArray(value.branches) ? value.branches : base.branches;
   merged.items = Array.isArray(value.items) ? value.items : base.items;
-  merged.parties = Array.isArray(value.parties) ? value.parties : base.parties;
+  merged.parties = Array.isArray(value.parties) ? value.parties.map((party) => ({ ...party, contacts: Array.isArray(party.contacts) ? party.contacts : [], attachments: Array.isArray(party.attachments) ? party.attachments : [] })) : base.parties;
   merged.docs = Array.isArray(value.docs) ? value.docs : [];
   merged.vouchers = Array.isArray(value.vouchers) ? value.vouchers : [];
   merged.ledger = Array.isArray(value.ledger) ? value.ledger : base.ledger;
@@ -303,15 +311,21 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!input || !String(input.n || "").trim()) throw new Error("اسم العميل أو المورد مطلوب.");
       const existing = input.id ? state.parties.find((x) => x.id === input.id) : undefined;
       if (existing) {
-        existing.n = String(input.n).trim();
-        existing.phone = String(input.phone || "");
+        Object.assign(existing, input, {
+          n: String(input.n).trim(),
+          phone: String(input.phone || ""),
+          c: Number(input.c) === 1 ? 1 : 0
+        });
       } else {
         const created: Party = {
           id: String(input.id || operation.id),
           n: String(input.n).trim(),
           phone: String(input.phone || ""),
           c: Number(input.c) === 1 ? 1 : 0,
-          bal: Number(input.bal) || 0
+          bal: Number(input.bal) || 0,
+          ...input,
+          contacts: Array.isArray(input.contacts) ? input.contacts : [],
+          attachments: Array.isArray(input.attachments) ? input.attachments : []
         };
         state.parties.push(created);
         addPartyMovement(state, operation, created, created.bal, "رصيد افتتاحي");
