@@ -117,8 +117,8 @@ export default function LocalBackupScreen({ session }: Props) {
       setNotice("اكتب كلمة مرور النسخة الاحتياطية أولًا.");
       return;
     }
-    if (file.size > 24 * 1024 * 1024) {
-      setNotice("حجم ملف النسخة الاحتياطية أكبر من الحد المسموح (24 ميجابايت).");
+    if (file.size > 100 * 1024 * 1024) {
+      setNotice("حجم ملف النسخة الاحتياطية أكبر من الحد المسموح (100 ميجابايت).");
       return;
     }
     setBusy(true);
