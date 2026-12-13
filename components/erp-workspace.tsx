@@ -3209,7 +3209,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
           <form className="erp-form-grid" onSubmit={saveAccount}>
             <Field label="كود الحساب"><TextInput value={accountCode} onChange={(e) => setAccountCode(e.target.value)} required disabled={!!editingAccount} /></Field>
             <Field label="اسم الحساب"><TextInput value={accountName} onChange={(e) => setAccountName(e.target.value)} required /></Field>
-            <Field label="الحساب الرئيسي"><SelectInput value={accountParent} onChange={(e) => setAccountParent(e.target.value)}><option value="">حساب رئيسي</option>{accounts.filter((a) => a.active && a.code !== editingAccount && !accounts.some((x) => x.parent === a.code)).map((a) => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</SelectInput></Field>
+            <Field label="الحساب الرئيسي"><SelectInput value={accountParent} onChange={(e) => setAccountParent(e.target.value)}><option value="">حساب رئيسي</option>{accounts.filter((a) => a.active && a.code !== editingAccount).map((a) => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</SelectInput></Field>
             <div className="erp-form-actions"><Action type="submit">{editingAccount ? "حفظ التعديل" : "إضافة حساب"}</Action>{editingAccount && <Action type="button" kind="secondary" onClick={() => { setEditingAccount(""); setAccountCode(""); setAccountName(""); setAccountParent(""); }}>إلغاء التعديل</Action>}</div>
           </form>
           <DataTable headers={["الحساب", "الرصيد", "الحالة", "الإجراءات"]}>{treeRows("")}{!accounts.length && <Empty />}</DataTable>
