@@ -126,7 +126,7 @@ export default function HomePage() {
       let cursorRecord = await db.kv.get("syncCursor");
       if (typeof cursorRecord?.value !== "number") {
         const response = await fetch("/api/sync?bootstrap=1", {
-          headers: { Authorization: "Bearer " + session.token }
+          headers: { Authorization: "Bearer " + bearer }
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "تعذر تحميل نقطة البداية للمزامنة.");
@@ -155,7 +155,7 @@ export default function HomePage() {
 
       // Pull only events newer than this device's own durable cursor.
       const response = await fetch("/api/sync?since=" + encodeURIComponent(String(cursorRecord.value)), {
-        headers: { Authorization: "Bearer " + session.token }
+        headers: { Authorization: "Bearer " + bearer }
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "تعذر تنزيل تحديثات الأجهزة الأخرى.");
@@ -247,7 +247,7 @@ export default function HomePage() {
         }
         const savedAuth = await db.kv.get("auth");
         const savedSnapshot = await db.kv.get("snapshot");
-        if (savedAuth?.value) setAuth(savedAuth.value as AuthSession);
+        if (savedAuth?.value && !(savedAuth.value as AuthSession).localUser) setAuth(savedAuth.value as AuthSession);
         if (savedSnapshot?.value) setSnapshot(normaliseSnapshot(savedSnapshot.value as Partial<ShopSnapshot>));
         setPendingCount(await db.pending.count());
       } catch {
@@ -299,7 +299,7 @@ export default function HomePage() {
         const digest = await passwordDigest(loginPassword, selected.salt);
         if (digest !== selected.passwordHash) throw new Error("كلمة المرور غير صحيحة.");
         const saved = (await db.kv.get("auth"))?.value as AuthSession | undefined;
-        const session: AuthSession = { token: "", deviceToken: saved?.deviceToken, user: { id: selected.id, username: selected.username, role: selected.role }, offlineCredential: { salt: selected.salt, hash: selected.passwordHash }, localUser: true, offline: !navigator.onLine };
+        const session: AuthSession = { token: "", deviceToken: saved?.deviceToken || ((await db.kv.get("deviceToken"))?.value as string | undefined), user: { id: selected.id, username: selected.username, role: selected.role }, offlineCredential: { salt: selected.salt, hash: selected.passwordHash }, localUser: true, offline: !navigator.onLine };
         await db.kv.put({ key: "auth", value: session });
         setAuth(session); setLoginPassword("");
         setSyncMessage(session.deviceToken ? "تم الدخول محليًا والجهاز مرتبط بالمزامنة." : "تم الدخول محليًا. اربط الجهاز بحساب الموقع لتفعيل المزامنة.");
