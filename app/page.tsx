@@ -5,6 +5,7 @@ import {
   AuthSession, EMPTY_SNAPSHOT, LocalOperation, ShopSnapshot, localDb, type LocalUserRecord
 } from "@/lib/local-db";
 import { applyShopOperation, normaliseSnapshot } from "@/lib/shop-data";
+import { canAccessPage, canPerformSyncOperation } from "@/lib/permissions";
 import ErpWorkspace from "@/components/erp-workspace";
 
 const ACCOUNT_NAMES = ["الخزينة", "البنك", "المحفظة"];
@@ -345,7 +346,7 @@ export default function HomePage() {
         const digest = await passwordDigest(loginPassword, selected.salt);
         if (digest !== selected.passwordHash) throw new Error("كلمة المرور غير صحيحة.");
         const saved = (await db.kv.get("auth"))?.value as AuthSession | undefined;
-        const session: AuthSession = { token: "", deviceToken: saved?.deviceToken || ((await db.kv.get("deviceToken"))?.value as string | undefined), user: { id: selected.id, username: selected.username, role: selected.role }, offlineCredential: { salt: selected.salt, hash: selected.passwordHash }, localUser: true, offline: !navigator.onLine };
+        const session: AuthSession = { token: "", deviceToken: saved?.deviceToken || ((await db.kv.get("deviceToken"))?.value as string | undefined), user: { id: selected.id, username: selected.username, role: selected.role === "user" ? "موظف" : selected.role }, offlineCredential: { salt: selected.salt, hash: selected.passwordHash }, localUser: true, offline: !navigator.onLine };
         await db.kv.put({ key: "auth", value: session });
         setAuth(session); setLoginPassword("");
         setSyncMessage(session.deviceToken ? "تم الدخول محليًا والجهاز مرتبط بالمزامنة." : "تم الدخول محليًا. اربط الجهاز بحساب الموقع لتفعيل المزامنة.");
@@ -443,13 +444,37 @@ export default function HomePage() {
   }
 
   async function commitOperation(type: string, payload: Record<string, unknown>) {
+    const actor = auth?.user.username || "offline";
+    const stampedPayload: Record<string, unknown> = { ...payload };
+    const nestedKey = type === "note.save" ? "note"
+      : type === "business.record.save" || type === "hrms.save" ? "record"
+      : type === "invoice.create" ? "invoice"
+      : type === "voucher.create" ? "voucher"
+      : type === "party.save" ? "party"
+      : type === "item.save" ? "item"
+      : type === "quote.save" ? "quote"
+      : type === "purchaseOrder.save" ? "purchaseOrder"
+      : "";
+    if (nestedKey) {
+      const record = stampedPayload[nestedKey] as Record<string, unknown> | undefined;
+      if (record) {
+        stampedPayload[nestedKey] = type === "note.save"
+          ? { ...record, ownerId: actor }
+          : { ...record, createdBy: String(record.createdBy || actor) };
+      }
+    }
+    if (["expense.create", "stock.request"].includes(type)) stampedPayload.createdBy = actor;
+
     const operation: LocalOperation = {
       id: makeId(),
       type,
-      payload,
+      payload: stampedPayload,
       baseVersion: snapshot.version,
       createdAt: new Date().toISOString()
     };
+    if (auth && !canPerformSyncOperation(snapshot, auth.user.role, operation, auth.user.username)) {
+      throw new Error("ليس لديك صلاحية لتنفيذ هذه العملية. راجع مدير المؤسسة لتحديث دورك.");
+    }
     const next = applyShopOperation(snapshot, operation);
     await localDb().transaction("rw", localDb().kv, localDb().pending, async () => {
       const entityKey = pendingEntityKey(operation);
@@ -534,7 +559,10 @@ export default function HomePage() {
   const labelForType = (type: string) => type === "sale" ? "بيع" : type === "purchase" ? "شراء" : type === "expense" ? "مصروف" : type;
   const navGroups = Object.entries(MENU).map(([group, items]) => ({
     group,
-    items: items.filter((item) => item.toLowerCase().includes(navSearch.trim().toLowerCase()))
+    items: items.filter((item) =>
+      canAccessPage(snapshot, auth.user.role, item) &&
+      item.toLowerCase().includes(navSearch.trim().toLowerCase())
+    )
   })).filter((entry) => !navSearch.trim() || entry.items.length > 0 || entry.group.includes(navSearch.trim()));
 
   return (
