@@ -651,7 +651,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const deletedRecord = rows.find((row) => String(row.id) === recordId);
       const stockModuleKey = systemKey === "pharmacy" ? "module-04" : (systemKey === "computer-shop" || systemKey === "spare-parts") ? "module-05" : "";
       const saleModuleKey = systemKey === "pharmacy" ? "module-03" : systemKey === "computer-shop" ? "module-06" : systemKey === "spare-parts" ? "module-07" : "";
-      let stockRows = stockModuleKey && Array.isArray(system[stockModuleKey]) ? [...system[stockModuleKey]] : [];
+      const stockRows = stockModuleKey && Array.isArray(system[stockModuleKey]) ? [...system[stockModuleKey]] : [];
       if (deletedRecord && stockModuleKey && saleModuleKey && moduleKey === saleModuleKey) {
         const itemCode = String(deletedRecord.itemCode || "");
         const quantity = Number(deletedRecord.quantity || 0);
