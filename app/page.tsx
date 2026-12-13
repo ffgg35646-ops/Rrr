@@ -234,6 +234,17 @@ export default function HomePage() {
     (async () => {
       try {
         const db = localDb();
+        const desktop = Boolean((window as Window & { rrrDesktop?: unknown }).rrrDesktop);
+        if (desktop) {
+          setLoginMode("local");
+          let users = await db.localUsers.toArray();
+          if (!users.length) {
+            const salt = makeId().replace(/-/g, "");
+            users = [{ id: makeId(), username: "admin", role: "admin", salt, passwordHash: await passwordDigest("1234", salt), active: true, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }];
+            await db.localUsers.bulkAdd(users);
+          }
+          setLocalUsers(users.filter((user) => user.active).sort((x, y) => x.username.localeCompare(y.username)));
+        }
         const savedAuth = await db.kv.get("auth");
         const savedSnapshot = await db.kv.get("snapshot");
         if (savedAuth?.value) setAuth(savedAuth.value as AuthSession);
