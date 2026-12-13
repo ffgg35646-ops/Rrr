@@ -3623,14 +3623,14 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
   // snapshots. The renderer refs point at the newest closures, while each
   // stable wrapper owns the screen's hooks and preserves its draft form state.
   const screenRenderersRef = useRef({
-    ItemsScreen, PartiesScreen, SupplierAddScreen, CustomerAddScreen, CustomerPaymentScreen, InvoiceScreen, PurchaseOrderScreen, QuotesScreen, VoucherScreen, InventoryScreen, FinanceAccountingScreen, StockScreen, SalesReportsScreen,
+    ItemsScreen, PartiesScreen, SupplierAddScreen, CustomerAddScreen, CustomerPaymentScreen, InvoiceScreen, PurchaseOrderScreen, QuotesScreen, VoucherScreen, InventoryScreen, FinanceAccountingScreen, StockScreen, SalesReportsScreen, ExtendedReportsScreen,
     TransferScreen, AccountScreen, ExpensesScreen, ChecksScreen, BankMatchScreen,
     MoneyTransferScreen, BranchesScreen, CrudPeopleScreen, ReportsScreen, PosScreen,
     QueryScreen, StockReports, AccountReports, FinalAccounts, BankReports,
     CommissionScreen, CashLedger, OpeningBalances, ShiftScreen, BarcodeScreen
   });
   screenRenderersRef.current = {
-    ItemsScreen, PartiesScreen, SupplierAddScreen, CustomerAddScreen, CustomerPaymentScreen, InvoiceScreen, PurchaseOrderScreen, QuotesScreen, VoucherScreen, InventoryScreen, FinanceAccountingScreen, StockScreen,
+    ItemsScreen, PartiesScreen, SupplierAddScreen, CustomerAddScreen, CustomerPaymentScreen, InvoiceScreen, PurchaseOrderScreen, QuotesScreen, VoucherScreen, InventoryScreen, FinanceAccountingScreen, StockScreen, ExtendedReportsScreen,
     TransferScreen, AccountScreen, ExpensesScreen, ChecksScreen, BankMatchScreen,
     MoneyTransferScreen, BranchesScreen, CrudPeopleScreen, ReportsScreen, PosScreen,
     QueryScreen, StockReports, AccountReports, FinalAccounts, BankReports,
@@ -3657,6 +3657,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     CrudPeopleScreen: (props: { mode: "users" | "sellers" }) => ReactNode;
     ReportsScreen: () => ReactNode;
     SalesReportsScreen: () => ReactNode;
+    ExtendedReportsScreen: () => ReactNode;
     QueryScreen: () => ReactNode;
     StockReports: () => ReactNode;
     AccountReports: () => ReactNode;
@@ -3694,6 +3695,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
       CrudPeopleScreen: (props) => renderers.current.CrudPeopleScreen(props),
       ReportsScreen: () => renderers.current.ReportsScreen(),
       SalesReportsScreen: () => renderers.current.SalesReportsScreen(),
+      ExtendedReportsScreen: () => renderers.current.ExtendedReportsScreen(),
       QueryScreen: () => renderers.current.QueryScreen(),
       StockReports: () => renderers.current.StockReports(),
       AccountReports: () => renderers.current.AccountReports(),
@@ -3744,6 +3746,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     if (page === "التحويلات المالية") return <Stable.MoneyTransferScreen />;
     if (page === "مركز التقارير") return <Stable.ReportsScreen />;
     if (page === "تقارير المبيعات") return <Stable.SalesReportsScreen />;
+    if (page === "التقارير المالية والموارد البشرية") return <Stable.ExtendedReportsScreen />;
     if (page === "مركز الاستعلامات") return <Stable.QueryScreen />;
     if (page === "تقارير المخزون") return <Stable.StockReports />;
     if (page === "الحسابات الختامية") return <Stable.FinalAccounts />;
