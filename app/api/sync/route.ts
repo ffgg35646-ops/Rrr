@@ -16,24 +16,40 @@ type ShopStateRecord = Document & { _id: string; version?: number; snapshot?: un
 type ShopEventRecord = Document & { _id: string; type?: string; baseVersion?: number | null; createdAt?: Date; sequence?: number; deviceId?: string; operation?: ShopOperation };
 
 async function authorized(request: Request) {
-  return verifySession(bearerToken(request));
+  const session = verifySession(bearerToken(request));
+  return session?.storeId ? session : null;
 }
 
-async function ensureState() {
+async function ensureState(storeId: string, legacyOwner = false) {
   const db = await getDb();
   const states = db.collection<ShopStateRecord>("shop_state");
-  await states.updateOne(
-    { _id: "main" },
-    { $setOnInsert: { version: 1, snapshot: createDefaultSnapshot(), updatedAt: new Date() } },
-    { upsert: true }
-  );
+  const existing = await states.findOne({ _id: storeId });
+  if (!existing) {
+    const legacy = legacyOwner ? await states.findOne({ _id: "main" }) : null;
+    await states.updateOne(
+      { _id: storeId },
+      { $setOnInsert: {
+        version: Number(legacy?.version || 1),
+        snapshot: legacy?.snapshot || (legacy ? normaliseSnapshot(legacy) : createDefaultSnapshot()),
+        updatedAt: new Date(),
+        migratedFromLegacy: Boolean(legacy)
+      } },
+      { upsert: true }
+    );
+    if (legacy) {
+      await db.collection<ShopEventRecord>("shop_events").updateMany(
+        { tenantId: { $exists: false } },
+        { $set: { tenantId: storeId } }
+      );
+    }
+  }
   return states;
 }
 
 
-async function readSnapshot(): Promise<ShopSnapshot> {
-  const states = await ensureState();
-  const state = await states.findOne({ _id: "main" });
+async function readSnapshot(storeId: string, legacyOwner = false): Promise<ShopSnapshot> {
+  const states = await ensureState(storeId, legacyOwner);
+  const state = await states.findOne({ _id: storeId });
   const stored = state?.snapshot || state;
   const snapshot = normaliseSnapshot(stored);
   snapshot.version = Number(state?.version || snapshot.version || 1);
@@ -45,7 +61,7 @@ async function readSnapshot(): Promise<ShopSnapshot> {
     : undefined;
   if (!Array.isArray(storedTransactions) || storedTransactions.length === 0) {
     const legacyEvents = await (await getDb()).collection<ShopEventRecord>("shop_events")
-      .find({ type: { $in: ["sale", "purchase", "expense"] } })
+      .find({ tenantId: storeId, type: { $in: ["sale", "purchase", "expense"] } })
       .sort({ createdAt: -1 })
       .limit(60)
       .toArray();
@@ -65,18 +81,20 @@ async function readSnapshot(): Promise<ShopSnapshot> {
 
 export async function GET(request: Request) {
   try {
-    if (!(await authorized(request))) {
-      return NextResponse.json({ error: "انتهت جلسة الدخول. اتصل بالإنترنت وسجل الدخول مجددًا." }, { status: 401 });
+    const identity = await authorized(request);
+    if (!identity) {
+      return NextResponse.json({ error: "انتهت جلسة الدخول أو الحساب غير مرتبط بمحل." }, { status: 401 });
     }
 
-    const states = await ensureState();
-    const state = await states.findOne({ _id: "main" });
+    const storeId = identity.storeId!;
+    const states = await ensureState(storeId, identity.legacyOwner);
+    const state = await states.findOne({ _id: storeId });
     const cursor = Number(state?.version || 1);
     const url = new URL(request.url);
 
     if (url.searchParams.get("bootstrap") === "1" || !url.searchParams.has("since")) {
       return NextResponse.json({
-        snapshot: await readSnapshot(),
+        snapshot: await readSnapshot(storeId, identity.legacyOwner),
         cursor,
         serverTime: new Date().toISOString()
       });
@@ -84,7 +102,7 @@ export async function GET(request: Request) {
 
     const since = Math.max(0, Number(url.searchParams.get("since")) || 0);
     const events = await (await getDb()).collection<ShopEventRecord>("shop_events")
-      .find({ sequence: { $gt: since } })
+      .find({ tenantId: storeId, sequence: { $gt: since } })
       .sort({ sequence: 1 })
       .limit(500)
       .toArray();
@@ -114,15 +132,17 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    if (!(await authorized(request))) {
-      return NextResponse.json({ error: "انتهت جلسة الدخول." }, { status: 401 });
+    const identity = await authorized(request);
+    if (!identity) {
+      return NextResponse.json({ error: "انتهت جلسة الدخول أو الحساب غير مرتبط بمحل." }, { status: 401 });
     }
 
+    const storeId = identity.storeId!;
     const body = await request.json() as { ops?: ShopOperation[]; deviceId?: string };
     const ops = Array.isArray(body.ops) ? body.ops.slice(0, 100) : [];
     const deviceId = String(body.deviceId || "unknown-device").slice(0, 120);
     const db = await getDb();
-    const states = await ensureState();
+    const states = await ensureState(storeId, identity.legacyOwner);
     const appliedIds: string[] = [];
     const rejected: Array<{ id: string; reason: string; retryable?: boolean }> = [];
     const appendOnlyTypes = new Set(["sale", "purchase", "expense", "invoice.create", "voucher.create", "stock.adjust", "transfer.create", "expense.create", "account.adjust", "money.transfer", "check.create", "bank.match"]);
@@ -143,13 +163,14 @@ export async function POST(request: Request) {
       try {
         await session.withTransaction(async () => {
           const events = db.collection<ShopEventRecord>("shop_events");
-          const existing = await events.findOne({ _id: id }, { session });
+          const eventId = storeId + ":" + id;
+          const existing = await events.findOne({ _id: eventId, tenantId: storeId }, { session });
           if (existing) {
             duplicate = true;
             return;
           }
 
-          const current = await states.findOne({ _id: "main" }, { session });
+          const current = await states.findOne({ _id: storeId }, { session });
           const currentVersion = Number(current?.version || 1);
           const currentSnapshot = normaliseSnapshot(current?.snapshot || current);
           currentSnapshot.version = currentVersion;
@@ -160,6 +181,7 @@ export async function POST(request: Request) {
           const baseVersion = Number(operation.baseVersion || 0);
           if (!appendOnlyTypes.has(operation.type) && baseVersion < currentVersion) {
             const externalChanges = await events.countDocuments({
+              tenantId: storeId,
               sequence: { $gt: baseVersion, $exists: true },
               deviceId: { $ne: deviceId }
             }, { session });
@@ -174,7 +196,7 @@ export async function POST(request: Request) {
           nextSnapshot.version = nextVersion;
 
           const result = await states.updateOne(
-            { _id: "main", version: currentVersion },
+            { _id: storeId, version: currentVersion },
             { $set: { snapshot: nextSnapshot, updatedAt: new Date() }, $inc: { version: 1 } },
             { session }
           );
@@ -184,7 +206,8 @@ export async function POST(request: Request) {
           }
 
           await events.insertOne({
-            _id: id,
+            _id: eventId,
+            tenantId: storeId,
             type: operation.type,
             baseVersion: operation.baseVersion ?? null,
             sequence: nextVersion,
@@ -211,7 +234,7 @@ export async function POST(request: Request) {
       }
     }
 
-    const snapshot = await readSnapshot();
+    const snapshot = await readSnapshot(storeId, identity.legacyOwner);
     return NextResponse.json({
       snapshot,
       appliedIds,
