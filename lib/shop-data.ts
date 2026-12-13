@@ -334,6 +334,39 @@ function addLedger(state: ShopSnapshot, operation: ShopOperation, account: numbe
   });
 }
 
+function postHrmsCashJournal(
+  state: ShopSnapshot,
+  operation: ShopOperation,
+  accountIndex: number,
+  amount: number,
+  debitAccountCode: string,
+  description: string
+) {
+  const cashCode = ["1101", "1102", "1103"][accountIndex];
+  if (!cashCode) throw new Error("حساب الصرف غير صحيح.");
+  const debitAccount = state.financeAccounts.find(account => account.code === debitAccountCode);
+  const cashAccount = state.financeAccounts.find(account => account.code === cashCode);
+  if (!debitAccount || !debitAccount.active || !cashAccount || !cashAccount.active) {
+    throw new Error("حساب الصرف أو الحساب المقابل غير موجود أو موقوف في دليل الحسابات.");
+  }
+  if (state.journalEntries.some(entry => entry.id === operation.id)) return;
+  const date = today();
+  state.journalEntries.unshift({
+    id: operation.id,
+    no: "HR-" + operation.id.slice(0, 16),
+    date,
+    description,
+    source: "الموارد البشرية",
+    lines: [
+      { account: debitAccountCode, note: description, debit: amount, credit: 0 },
+      { account: cashCode, note: description, debit: 0, credit: amount }
+    ],
+    total: amount,
+    status: "تمت",
+    createdAt: operation.createdAt || nowIso()
+  });
+}
+
 type BusinessFinanceEntry = { kind: "مصروف" | "إيراد"; category: string; amount: number; account: AccountIndex; note: string; date: string };
 
 function businessFinanceEntry(systemKey: string, moduleKey: string, record: Record<string, unknown>): BusinessFinanceEntry | null {
@@ -901,18 +934,27 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const account = Number(payload.account ?? 0);
         const amount = Number(record.net || 0);
         if (!Number.isInteger(account) || account < 0 || account > 2 || amount <= 0 || amount > state.balances[account]) throw new Error("رصيد الحساب لا يكفي لصرف المرتب.");
+        if (!state.financeAccounts.some(entry => entry.code === "5102")) {
+          state.financeAccounts.push({ code: "5102", name: "مصروف الرواتب والأجور", parent: "51", active: true });
+        }
         state.balances[account] -= amount;
+        state.exp += amount;
         addLedger(state, { ...operation, id: operation.id }, account, -amount, "صرف مرتبات " + record.month);
         addTransaction(state, operation, "صرف مرتبات", "مسير " + record.month, account, amount);
+        postHrmsCashJournal(state, operation, account, amount, "5102", "صرف مرتبات " + record.month);
       }
       if (kind === "loans" && nextStatus === "تم الصرف") {
         if (record.status !== "معتمد") throw new Error("اعتمد السلفة قبل صرفها.");
         const account = Number(payload.account ?? 0);
         const amount = Number(record.amount || 0);
         if (!Number.isInteger(account) || account < 0 || account > 2 || amount <= 0 || amount > state.balances[account]) throw new Error("رصيد الحساب لا يكفي لصرف السلفة.");
+        if (!state.financeAccounts.some(entry => entry.code === "1203")) {
+          state.financeAccounts.push({ code: "1203", name: "سلف الموظفين", parent: "12", active: true });
+        }
         state.balances[account] -= amount;
         addLedger(state, operation, account, -amount, "صرف سلفة " + String(record.employeeId || ""));
         addTransaction(state, operation, "صرف سلفة", "سلفة موظف", account, amount);
+        postHrmsCashJournal(state, operation, account, amount, "1203", "صرف سلفة موظف " + String(record.employeeId || ""));
       }
       record.status = nextStatus;
       break;
