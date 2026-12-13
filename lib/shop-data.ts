@@ -335,6 +335,37 @@ function addLedger(state: ShopSnapshot, operation: ShopOperation, account: numbe
   });
 }
 
+function postHrmsLoanRepaymentJournal(
+  state: ShopSnapshot,
+  operation: ShopOperation,
+  accountIndex: number,
+  amount: number,
+  description: string
+) {
+  const cashCode = ["1101", "1102", "1103"][accountIndex];
+  if (!cashCode) throw new Error("حساب التحصيل غير صحيح.");
+  const cashAccount = state.financeAccounts.find(account => account.code === cashCode);
+  const loanAccount = state.financeAccounts.find(account => account.code === "1203");
+  if (!cashAccount?.active || !loanAccount?.active) {
+    throw new Error("حساب الخزينة أو حساب سلف الموظفين غير موجود أو موقوف.");
+  }
+  if (state.journalEntries.some(entry => entry.id === operation.id)) return;
+  state.journalEntries.unshift({
+    id: operation.id,
+    no: "HR-R-" + operation.id.slice(0, 14),
+    date: today(),
+    description,
+    source: "تحصيل سلفة موظف",
+    lines: [
+      { account: cashCode, note: description, debit: amount, credit: 0 },
+      { account: "1203", note: description, debit: 0, credit: amount }
+    ],
+    total: amount,
+    status: "تمت",
+    createdAt: operation.createdAt || nowIso()
+  });
+}
+
 function postHrmsCashJournal(
   state: ShopSnapshot,
   operation: ShopOperation,
@@ -1158,6 +1189,34 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       )) throw new Error("يوجد مسير راتب مسجل لهذا الموظف في هذا الشهر بالفعل.");
       if (existing >= 0) rows[existing] = { ...rows[existing], ...record };
       else rows.unshift(record);
+      break;
+    }
+    case "hrms.loan.repayment": {
+      const loanId = String(payload.loanId || "");
+      const loan = state.hrms.loans.find(row => row.id === loanId);
+      if (!loan || loan.status !== "تم الصرف") throw new Error("السلفة غير موجودة أو لم يتم صرفها بعد.");
+      const amount = Number(payload.amount);
+      const account = Number(payload.account ?? 0);
+      const paid = Number(loan.paid || 0);
+      const outstanding = Math.max(0, Number(loan.amount || 0) - paid);
+      if (!Number.isFinite(amount) || amount <= 0 || amount > outstanding + 0.001) {
+        throw new Error("قيمة القسط يجب أن تكون أكبر من صفر ولا تتجاوز المتبقي من السلفة.");
+      }
+      if (!Number.isInteger(account) || account < 0 || account > 2) throw new Error("حساب التحصيل غير صحيح.");
+      if (!state.financeAccounts.some(entry => entry.code === "1203" && entry.active)) {
+        throw new Error("حساب سلف الموظفين غير موجود أو موقوف.");
+      }
+      state.balances[account] += amount;
+      loan.paid = Math.round((paid + amount) * 100) / 100;
+      loan.remaining = Math.max(0, Math.round((Number(loan.amount || 0) - loan.paid) * 100) / 100);
+      if (loan.remaining <= 0.001) {
+        loan.remaining = 0;
+        loan.status = "مسدد بالكامل";
+      }
+      const description = "تحصيل قسط سلفة " + String(loan.employeeId || "") + " · " + loanId;
+      addLedger(state, operation, account, amount, description);
+      addTransaction(state, operation, "تحصيل قسط سلفة", description, account, amount);
+      postHrmsLoanRepaymentJournal(state, operation, account, amount, description);
       break;
     }
     case "hrms.status": {
