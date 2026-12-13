@@ -12,7 +12,9 @@ import {
 type Props = {
   page: string;
   snapshot: ShopSnapshot;
-  onCommit: (type: string, payload: Record<string, unknown>) => Promise<void>;\n  userRole?: string;\n  username?: string;
+  onCommit: (type: string, payload: Record<string, unknown>) => Promise<void>;
+  userRole?: string;
+  username?: string;
 };
 
 const ACCOUNTS = ["الخزينة", "البنك", "المحفظة"];
@@ -1890,7 +1892,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const applyExport = () => {
       if (hrReport && report !== "hr_hub") return feedback("لا يمكن تصدير تقرير موارد بشرية فارغ.", "error");
       const quote = (v: unknown) => '"' + String(v ?? "").replace(/"/g,'""') + '"';
-      const csv = "\uFEFF" + [headers.map(quote).join(","),...csvRows.map((r)=>r.map(quote).join(","))].join("\r\n");
+      const csv = "\uFEFF" + [headers.map(quote).join(","),...csvRows.map((r)=>r.map(quote).join(","))].join("\r
+");
       const blob = new Blob([csv],{type:"text/csv;charset=utf-8;"});
       const url = URL.createObjectURL(blob); const link = document.createElement("a");
       link.href=url; link.download=title+".csv"; document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
@@ -2020,7 +2023,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         : ["رقم الفاتورة","النوع","التاريخ","العميل","الفرع","الخصم","قبل الخصم","الإجمالي"];
     const exportCSV = () => {
       const quote = (value: unknown) => '"' + String(value ?? "").replace(/"/g, '""') + '"';
-      const content = "\uFEFF" + [exportHeaders.map(quote).join(","), ...exportRows.map((row) => row.map(quote).join(","))].join("\r\n");
+      const content = "\uFEFF" + [exportHeaders.map(quote).join(","), ...exportRows.map((row) => row.map(quote).join(","))].join("\r
+");
       const blob = new Blob([content], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a"); link.href = url; link.download = (selectedMeta?.label || "تقرير-المشتريات") + ".csv";
@@ -2975,7 +2979,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
 
     function exportCsv() {
       const quote = (value: string) => '"' + value.replace(/"/g, '""') + '"';
-      const csv = "\uFEFF" + [visibleHeaders.map(quote).join(","), ...visibleRows.map((entry) => entry.cells.map(quote).join(","))].join("\r\n");
+      const csv = "\uFEFF" + [visibleHeaders.map(quote).join(","), ...visibleRows.map((entry) => entry.cells.map(quote).join(","))].join("\r
+");
       const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
