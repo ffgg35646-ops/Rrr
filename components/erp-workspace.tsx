@@ -6,6 +6,8 @@ import HrmsScreen from "@/components/hrms-screen";
 import BusinessSystemsScreen from "@/components/business-systems-screen";
 import LocalUsersScreen from "@/components/local-users-screen";
 import DevicePairingScreen from "@/components/device-pairing-screen";
+import NotesScreen from "@/components/notes-screen";
+import LocalBackupScreen from "@/components/local-backup-screen";
 import type { AuthSession } from "@/lib/local-db";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type ButtonHTMLAttributes, Fragment } from "react";
 import {
@@ -3767,6 +3769,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     if (page === "الحسابات الختامية") return <Stable.FinalAccounts />;
     if (page === "الفروع") return <Stable.BranchesScreen />;
     if (page === "المستخدمين المحليين") return userRole === "admin" ? <LocalUsersScreen currentRole={userRole} /> : <Panel title="المستخدمون المحليون"><p>إدارة الحسابات المحلية متاحة لمدير برنامج Windows فقط.</p></Panel>;
+    if (page === "ملاحظاتي") return <NotesScreen snapshot={snapshot} ownerId={username || "owner"} onCommit={onCommit} />;
+    if (page === "النسخ الاحتياطي") return <LocalBackupScreen session={authSession} />;
     if (page === "ربط الجهاز والمزامنة" && authSession) return <DevicePairingScreen session={authSession} onSessionUpdate={onAuthSessionUpdate || (() => undefined)} />;
     if (page === "المستخدمين") return <SystemAdminScreen snapshot={snapshot} onCommit={onCommit} />
     if (page === "الإعدادات") return <SystemSettingsScreen snapshot={snapshot} onCommit={onCommit} authSession={authSession} onAuthSessionUpdate={onAuthSessionUpdate} />;
