@@ -951,6 +951,13 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           String(row.id) !== String(record.id) && String(row.originalInvoice || "").trim() === originalInvoice &&
           String(row.itemCode || "").trim() === itemCode
         );
+        const paidOnSource = Number(sourceSale.paid ?? sourceSale.total ?? 0);
+        const alreadyRefunded = previousReturns.reduce((sum, row) => sum + Number(row.refundAmount || 0), 0);
+        const refundAmount = Number(record.refundAmount || 0);
+        if (!Number.isFinite(refundAmount) || refundAmount < 0 ||
+            refundAmount + alreadyRefunded > paidOnSource + 0.001) {
+          throw new Error("قيمة المبلغ المسترد تتجاوز المبلغ المحصل من فاتورة البيع الأصلية.");
+        }
         for (const prior of previousReturns) {
           const savedAllocations = Array.isArray(prior.returnAllocations) ? prior.returnAllocations as Array<Record<string, unknown>> : [];
           if (savedAllocations.length) {
