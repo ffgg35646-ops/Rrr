@@ -66,6 +66,20 @@ export type HRMSRecord = {
   [key: string]: unknown;
 };
 
+export type UserNote = {
+  id: string;
+  ownerId: string;
+  title: string;
+  content: string;
+  fontFamily: string;
+  fontSize: number;
+  color: string;
+  backgroundColor: string;
+  images: Array<{ id: string; name: string; dataUrl: string }>;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type ShopSnapshot = {
   version: number;
   name: string;
@@ -94,6 +108,7 @@ export type ShopSnapshot = {
   partyLog: PartyMovement[];
   expenses: ExpenseEntry[];
   moves: StockMove[];
+  notes: UserNote[];
   users: ShopUser[];
   sellers: Seller[];
   hrms: {
@@ -211,6 +226,7 @@ export function createDefaultSnapshot(): ShopSnapshot {
     partyLog: [],
     expenses: [],
     moves: [],
+    notes: [],
     users: [],
     sellers: [],
     hrms: { employees: [], attendance: [], leaves: [], payroll: [], loans: [], shifts: [], rewards: [], applicants: [], evaluations: [] },
@@ -259,6 +275,7 @@ export function normaliseSnapshot(value: Partial<ShopSnapshot> | null | undefine
   merged.partyLog = Array.isArray(value.partyLog) ? value.partyLog : [];
   merged.expenses = Array.isArray(value.expenses) ? value.expenses : [];
   merged.moves = Array.isArray(value.moves) ? value.moves : [];
+  merged.notes = Array.isArray(value.notes) ? value.notes : [];
   merged.users = Array.isArray(value.users) ? value.users : [];
   merged.sellers = Array.isArray(value.sellers) ? value.sellers : [];
   const emptyHrms = { employees: [], attendance: [], leaves: [], payroll: [], loans: [], shifts: [], rewards: [], applicants: [], evaluations: [] };
@@ -930,6 +947,57 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const party = state.parties.find((x) => x.id === String(payload.partyId));
       if (!party) throw new Error("الحساب غير موجود.");
       party.off = Boolean(payload.off);
+      break;
+    }
+    case "note.save": {
+      const input = payload.note as UserNote;
+      if (!input || !String(input.id || "") || !String(input.ownerId || "").trim()) throw new Error("بيانات الملاحظة غير مكتملة.");
+      const title = String(input.title || "").trim().slice(0, 140);
+      const content = String(input.content || "").slice(0, 12000);
+      if (!title && !content.trim() && !(Array.isArray(input.images) && input.images.length)) throw new Error("اكتب عنوانًا أو محتوى أو أضف صورة للملاحظة.");
+      const allowedFonts = ["Arial", "Tahoma", "Georgia", "Times New Roman", "Courier New", "Verdana"];
+      const fontFamily = allowedFonts.includes(String(input.fontFamily)) ? String(input.fontFamily) : "Arial";
+      const fontSize = Number(input.fontSize);
+      const color = /^#[0-9a-fA-F]{6}$/.test(String(input.color)) ? String(input.color) : "#1f2937";
+      const backgroundColor = /^#[0-9a-fA-F]{6}$/.test(String(input.backgroundColor)) ? String(input.backgroundColor) : "#fffbea";
+      const images = Array.isArray(input.images) ? input.images : [];
+      if (images.length > 8) throw new Error("يمكن إرفاق 8 صور كحد أقصى في الملاحظة الواحدة.");
+      let imageBytes = 0;
+      const cleanImages = images.map((image) => {
+        const dataUrl = String(image?.dataUrl || "");
+        if (!/^data:image\/(jpeg|png|webp);base64,/i.test(dataUrl)) throw new Error("صيغة إحدى الصور غير مدعومة.");
+        const approximateBytes = Math.floor(dataUrl.length * 3 / 4);
+        imageBytes += approximateBytes;
+        if (approximateBytes > 950 * 1024) throw new Error("حجم الصورة الواحدة يجب ألا يتجاوز 950 كيلوبايت.");
+        return { id: String(image.id || operation.id), name: String(image.name || "صورة").slice(0, 120), dataUrl };
+      });
+      if (imageBytes > 5 * 1024 * 1024) throw new Error("إجمالي الصور في الملاحظة يجب ألا يتجاوز 5 ميجابايت.");
+      const existing = state.notes.find((note) => note.id === String(input.id));
+      if (existing && existing.ownerId !== String(input.ownerId)) throw new Error("لا يمكنك تعديل ملاحظة تخص مستخدمًا آخر.");
+      const clean: UserNote = {
+        id: String(input.id),
+        ownerId: String(input.ownerId).trim().slice(0, 120),
+        title,
+        content,
+        fontFamily,
+        fontSize: Number.isFinite(fontSize) ? Math.max(12, Math.min(32, Math.round(fontSize))) : 16,
+        color,
+        backgroundColor,
+        images: cleanImages,
+        createdAt: String(existing?.createdAt || input.createdAt || opDate),
+        updatedAt: opDate
+      };
+      if (existing) Object.assign(existing, clean);
+      else state.notes.unshift(clean);
+      break;
+    }
+    case "note.delete": {
+      const noteId = String(payload.noteId || "");
+      const ownerId = String(payload.ownerId || "");
+      const note = state.notes.find((entry) => entry.id === noteId);
+      if (!note) break;
+      if (note.ownerId !== ownerId) throw new Error("لا يمكنك حذف ملاحظة تخص مستخدمًا آخر.");
+      state.notes = state.notes.filter((entry) => entry.id !== noteId);
       break;
     }
     case "system.settings.save": {
