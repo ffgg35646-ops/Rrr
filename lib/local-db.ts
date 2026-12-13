@@ -3,8 +3,8 @@ import { createDefaultSnapshot, type ShopOperation, type ShopSnapshot } from "@/
 
 export type { ShopSnapshot } from "@/lib/shop-data";
 export type OfflineCredential = { salt: string; hash: string };
-export type LocalUser = { id: string; username: string; role: string; email?: string; accountId?: string; storeId?: string };
-export type LocalUserRecord = { id: string; username: string; role: "admin" | "user"; salt: string; passwordHash: string; active: boolean; createdAt: string; updatedAt: string };
+export type LocalUser = { id: string; username: string; role: string; email?: string; accountId?: string; storeId?: string; branchId?: string };
+export type LocalUserRecord = { id: string; username: string; role: string; salt: string; passwordHash: string; active: boolean; createdAt: string; updatedAt: string };
 export type AuthSession = {
   token: string;
   deviceToken?: string;
