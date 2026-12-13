@@ -26,6 +26,129 @@ const systems: System[] = [
   { key: "driving-school", name: "نظام إدارة مدارس تعليم القيادة", english: "Driving School Management", description: "إدارة المتدربين والمدربين والمركبات والدروس والاختبارات.", modules: moduleNames(["لوحة المدرسة","المتدربون والتسجيل","المدربون","المركبات والفحص","جدولة الدروس العملية","الدروس النظرية","الحضور وساعات التدريب","الاختبارات والتقييم","الرسوم والمدفوعات","التقارير وشهادات الإتمام"]), fields: [{key:"code",label:"كود المتدرب"},{key:"name",label:"اسم المتدرب"},{key:"phone",label:"الهاتف",type:"tel"},{key:"instructor",label:"المدرب"},{key:"vehicle",label:"المركبة"},{key:"lessonDate",label:"تاريخ الدرس",type:"date"},{key:"hours",label:"ساعات التدريب",type:"number"},{key:"amount",label:"الرسوم",type:"number"},{key:"status",label:"الحالة",options:["مسجل","قيد التدريب","جاهز للاختبار","ناجح","راسب","مكتمل"]}] }
 ];
 
+const f = (key: string, label: string, type?: string, options?: string[]): Field => ({ key, label, type, options });
+const moduleFields: Record<string, Field[][]> = {
+  clinic: [
+    [], 
+    [f("patientNo","رقم الملف"),f("name","اسم المريض"),f("phone","الهاتف","tel"),f("birthDate","تاريخ الميلاد","date"),f("gender","النوع","select",["ذكر","أنثى"]),f("bloodType","فصيلة الدم"),f("allergies","الحساسية والأمراض المزمنة")],
+    [f("name","اسم الطبيب"),f("specialty","التخصص"),f("license","رقم الترخيص"),f("phone","الهاتف","tel"),f("fee","سعر الكشف","number"),f("status","الحالة","select",["نشط","غير نشط"])],
+    [f("patient","المريض"),f("doctor","الطبيب"),f("date","تاريخ الموعد","date"),f("time","وقت الموعد","time"),f("reason","سبب الزيارة"),f("status","الحالة","select",["جديد","مؤكد","حضر","لم يحضر","ملغي"])],
+    [f("patient","المريض"),f("doctor","الطبيب"),f("date","تاريخ الكشف","date"),f("diagnosis","التشخيص"),f("treatment","العلاج"),f("followUp","موعد المتابعة","date")],
+    [f("patient","المريض"),f("doctor","الطبيب"),f("date","التاريخ","date"),f("medicine","اسم الدواء"),f("dose","الجرعة"),f("duration","المدة"),f("instructions","تعليمات الاستخدام")],
+    [f("patient","المريض"),f("testName","التحليل/الأشعة"),f("requestedAt","تاريخ الطلب","date"),f("result","النتيجة"),f("lab","المعمل"),f("status","الحالة","select",["مطلوب","قيد التنفيذ","جاهز","تم التسليم"])],
+    [f("invoiceNo","رقم الفاتورة"),f("patient","المريض"),f("date","التاريخ","date"),f("total","الإجمالي","number"),f("paid","المدفوع","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","بطاقة","تحويل","تأمين"]),f("status","الحالة","select",["مدفوعة","جزئية","آجلة"])],
+    [f("insurer","شركة التأمين"),f("policyNo","رقم الوثيقة"),f("patient","المريض"),f("coverage","نسبة التغطية","number"),f("expiry","انتهاء الوثيقة","date"),f("status","الحالة","select",["سارية","منتهية","موقوفة"])],
+    [f("reportName","اسم التقرير"),f("from","من تاريخ","date"),f("to","إلى تاريخ","date"),f("notes","ملاحظات")]
+  ],
+  pharmacy: [
+    [],
+    [f("code","كود الدواء"),f("name","اسم الدواء"),f("barcode","الباركود"),f("activeIngredient","المادة الفعالة"),f("category","التصنيف"),f("unit","الوحدة"),f("minStock","حد إعادة الطلب","number")],
+    [f("invoiceNo","رقم فاتورة البيع"),f("itemCode","كود/باركود الدواء"),f("itemName","اسم الدواء"),f("quantity","الكمية","number"),f("unitPrice","سعر الوحدة","number"),f("discount","الخصم","number"),f("date","التاريخ","date"),f("customer","العميل")],
+    [f("code","كود/باركود الدواء"),f("name","اسم الدواء"),f("batchNo","رقم التشغيلة"),f("quantity","الكمية","number"),f("expiry","تاريخ الصلاحية","date"),f("purchasePrice","سعر الشراء","number"),f("sellingPrice","سعر البيع","number"),f("supplier","المورد")],
+    [f("itemCode","كود الدواء"),f("batchNo","رقم التشغيلة"),f("quantity","الكمية","number"),f("expiry","تاريخ الصلاحية","date"),f("alertDays","تنبيه قبل الانتهاء بالأيام","number")],
+    [f("invoiceNo","رقم فاتورة الشراء"),f("supplier","المورد"),f("date","التاريخ","date"),f("itemCode","كود الدواء"),f("quantity","الكمية","number"),f("unitCost","تكلفة الوحدة","number"),f("total","الإجمالي","number")],
+    [f("returnNo","رقم المرتجع"),f("originalInvoice","فاتورة البيع الأصلية"),f("itemCode","كود الدواء"),f("quantity","الكمية","number"),f("reason","سبب الإرجاع"),f("date","التاريخ","date")],
+    [f("patient","اسم المريض"),f("doctor","الطبيب"),f("prescriptionNo","رقم الروشتة"),f("date","التاريخ","date"),f("notes","تفاصيل الروشتة")],
+    [f("date","التاريخ","date"),f("transactionType","نوع الحركة","select",["قبض","صرف"]),f("description","البيان"),f("amount","المبلغ","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","بطاقة","تحويل"])],
+    [f("from","من تاريخ","date"),f("to","إلى تاريخ","date"),f("reportType","نوع التقرير","select",["مبيعات","مخزون","صلاحية","أرباح"]),f("notes","ملاحظات")]
+  ],
+  gym: [
+    [],
+    [f("memberNo","رقم العضوية"),f("name","اسم العضو"),f("phone","الهاتف","tel"),f("birthDate","تاريخ الميلاد","date"),f("gender","النوع","select",["ذكر","أنثى"]),f("emergencyContact","جهة اتصال للطوارئ")],
+    [f("name","اسم الباقة"),f("durationDays","المدة بالأيام","number"),f("price","السعر","number"),f("sessions","عدد الحصص","number"),f("description","الوصف")],
+    [f("memberNo","رقم العضوية"),f("plan","الباقة"),f("startDate","بداية الاشتراك","date"),f("endDate","نهاية الاشتراك","date"),f("amount","المبلغ","number"),f("status","الحالة","select",["نشط","مجمد","منتهي","ملغي"])],
+    [f("memberNo","رقم العضوية"),f("date","التاريخ","date"),f("checkIn","وقت الدخول","time"),f("checkOut","وقت الخروج","time"),f("notes","ملاحظات")],
+    [f("name","اسم المدرب"),f("specialty","التخصص"),f("phone","الهاتف","tel"),f("commission","العمولة","number"),f("status","الحالة","select",["نشط","غير نشط"])],
+    [f("programName","اسم البرنامج"),f("memberNo","رقم العضوية"),f("trainer","المدرب"),f("startDate","البداية","date"),f("endDate","النهاية","date"),f("details","تفاصيل البرنامج")],
+    [f("memberNo","رقم العضوية"),f("date","تاريخ القياس","date"),f("weight","الوزن","number"),f("height","الطول","number"),f("bodyFat","نسبة الدهون","number"),f("notes","ملاحظات")],
+    [f("invoiceNo","رقم الفاتورة"),f("memberNo","رقم العضوية"),f("service","الخدمة/المنتج"),f("quantity","الكمية","number"),f("amount","الإجمالي","number"),f("date","التاريخ","date")],
+    [f("from","من تاريخ","date"),f("to","إلى تاريخ","date"),f("reportType","نوع التقرير"),f("notes","ملاحظات")]
+  ],
+  "real-estate": [
+    [],
+    [f("propertyCode","كود العقار"),f("name","اسم العقار"),f("type","النوع","select",["سكني","تجاري","إداري","أرض","مصيفي"]),f("address","العنوان"),f("area","المساحة","number"),f("owner","المالك"),f("status","الحالة","select",["متاح","مؤجر","مباع","تحت الإنشاء"])],
+    [f("owner","اسم المالك"),f("customer","اسم العميل"),f("phone","الهاتف","tel"),f("email","البريد","email"),f("role","الصفة","select",["مالك","مشتري","مستأجر","وسيط"])],
+    [f("contractNo","رقم العقد"),f("property","العقار"),f("unit","الوحدة"),f("customer","العميل"),f("contractType","نوع العقد","select",["إيجار","بيع"]),f("startDate","بداية العقد","date"),f("endDate","نهاية العقد","date"),f("amount","قيمة العقد","number")],
+    [f("contractNo","رقم العقد"),f("customer","العميل"),f("dueDate","تاريخ الاستحقاق","date"),f("amount","قيمة القسط","number"),f("paid","المدفوع","number"),f("status","الحالة","select",["مستحق","مدفوع جزئيًا","مدفوع","متأخر"])],
+    [f("broker","اسم الوسيط"),f("property","العقار"),f("dealNo","رقم الصفقة"),f("rate","نسبة العمولة","number"),f("amount","قيمة العمولة","number"),f("status","الحالة","select",["مستحقة","مدفوعة"])],
+    [f("property","العقار"),f("unit","الوحدة"),f("requestDate","تاريخ البلاغ","date"),f("description","وصف العطل"),f("cost","التكلفة","number"),f("status","الحالة","select",["جديد","قيد التنفيذ","مكتمل"])],
+    [f("date","التاريخ","date"),f("type","النوع","select",["إيراد","مصروف"]),f("property","العقار"),f("description","البيان"),f("amount","المبلغ","number")],
+    [f("documentNo","رقم المستند"),f("property","العقار"),f("documentType","نوع المستند"),f("issueDate","تاريخ الإصدار","date"),f("expiryDate","تاريخ الانتهاء","date"),f("notes","ملاحظات")],
+    [f("from","من تاريخ","date"),f("to","إلى تاريخ","date"),f("reportType","نوع التقرير"),f("notes","ملاحظات")]
+  ],
+  "computer-shop": [
+    [],
+    [f("code","كود الصنف"),f("name","اسم الجهاز/القطعة"),f("brand","الماركة"),f("model","الموديل"),f("category","التصنيف"),f("serial","الرقم التسلسلي"),f("cost","التكلفة","number"),f("price","سعر البيع","number")],
+    [f("buildNo","رقم التجميعة"),f("customer","العميل"),f("processor","المعالج"),f("motherboard","اللوحة الأم"),f("ram","الرام"),f("storage","التخزين"),f("gpu","كارت الشاشة"),f("total","الإجمالي","number")],
+    [f("serial","الرقم التسلسلي"),f("itemCode","كود الصنف"),f("itemName","اسم الجهاز"),f("supplier","المورد"),f("purchaseDate","تاريخ الشراء","date"),f("warrantyEnd","نهاية الضمان","date")],
+    [f("itemCode","كود الصنف"),f("itemName","اسم القطعة"),f("barcode","الباركود"),f("quantity","الكمية","number"),f("minStock","حد الطلب","number"),f("warehouse","المخزن")],
+    [f("invoiceNo","رقم الفاتورة"),f("customer","العميل"),f("itemCode","كود الصنف"),f("quantity","الكمية","number"),f("unitPrice","سعر الوحدة","number"),f("date","التاريخ","date"),f("status","الحالة","select",["مكتملة","مرتجع","معلقة"])],
+    [f("serial","الرقم التسلسلي"),f("customer","العميل"),f("warrantyStart","بداية الضمان","date"),f("warrantyEnd","نهاية الضمان","date"),f("issue","العطل"),f("status","الحالة","select",["ساري","منتهي","موقوف"])],
+    [f("requestNo","رقم طلب الصيانة"),f("customer","العميل"),f("phone","الهاتف","tel"),f("device","الجهاز"),f("serial","الرقم التسلسلي"),f("issue","العطل"),f("receivedAt","تاريخ الاستلام","date"),f("status","الحالة","select",["مستلم","قيد الفحص","قيد الإصلاح","جاهز","تم التسليم"])],
+    [f("name","اسم المورد/العميل"),f("phone","الهاتف","tel"),f("email","البريد","email"),f("address","العنوان"),f("balance","الرصيد الافتتاحي","number")],
+    [f("from","من تاريخ","date"),f("to","إلى تاريخ","date"),f("reportType","نوع التقرير"),f("notes","ملاحظات")]
+  ],
+  "law-office": [
+    [],
+    [f("clientNo","رقم الموكل"),f("name","اسم الموكل"),f("phone","الهاتف","tel"),f("nationalId","رقم الهوية"),f("address","العنوان"),f("email","البريد","email")],
+    [f("caseNo","رقم القضية"),f("client","الموكل"),f("caseType","نوع القضية"),f("court","المحكمة"),f("lawyer","المحامي المسؤول"),f("filingDate","تاريخ القيد","date"),f("status","الحالة","select",["جديدة","منظورة","مؤجلة","محكوم","مغلقة"])],
+    [f("court","اسم المحكمة"),f("circuit","الدائرة"),f("address","العنوان"),f("phone","الهاتف","tel")],
+    [f("caseNo","رقم القضية"),f("court","المحكمة"),f("sessionDate","تاريخ الجلسة","date"),f("sessionTime","وقت الجلسة","time"),f("agenda","موضوع الجلسة"),f("result","القرار/النتيجة"),f("nextDate","الجلسة القادمة","date")],
+    [f("task","المهمة"),f("caseNo","رقم القضية"),f("assignedTo","المسؤول"),f("dueDate","موعد التسليم","date"),f("priority","الأولوية","select",["عادية","عالية","عاجلة"]),f("status","الحالة","select",["جديدة","قيد التنفيذ","مكتملة"])],
+    [f("name","اسم المحامي/الموظف"),f("role","الصفة"),f("phone","الهاتف","tel"),f("email","البريد","email"),f("barNo","رقم القيد")],
+    [f("caseNo","رقم القضية"),f("documentType","نوع المستند"),f("documentNo","رقم المستند"),f("date","التاريخ","date"),f("description","الوصف")],
+    [f("caseNo","رقم القضية"),f("client","الموكل"),f("date","التاريخ","date"),f("type","النوع","select",["أتعاب","مصروف"]),f("amount","المبلغ","number"),f("paid","المدفوع","number"),f("description","البيان")],
+    [f("from","من تاريخ","date"),f("to","إلى تاريخ","date"),f("reportType","نوع التقرير"),f("notes","ملاحظات")]
+  ],
+  "spare-parts": [
+    [],
+    [f("code","كود القطعة"),f("name","اسم القطعة"),f("partNo","رقم القطعة"),f("brand","الماركة"),f("category","التصنيف"),f("unit","الوحدة"),f("cost","التكلفة","number"),f("price","سعر البيع","number")],
+    [f("brand","الماركة"),f("model","الموديل"),f("yearFrom","من سنة","number"),f("yearTo","إلى سنة","number"),f("engine","المحرك")],
+    [f("partNo","رقم القطعة"),f("vehicle","المركبة"),f("model","الموديل"),f("year","السنة","number"),f("notes","ملاحظات")],
+    [f("code","كود القطعة"),f("name","اسم القطعة"),f("quantity","الكمية","number"),f("warehouse","المخزن"),f("shelf","الرف"),f("minStock","حد الطلب","number")],
+    [f("itemCode","كود القطعة"),f("barcode","الباركود"),f("counted","الكمية الفعلية","number"),f("systemQty","كمية النظام","number"),f("date","تاريخ الجرد","date"),f("notes","ملاحظات")],
+    [f("invoiceNo","رقم الفاتورة"),f("customer","العميل"),f("itemCode","كود القطعة"),f("quantity","الكمية","number"),f("unitPrice","سعر الوحدة","number"),f("date","التاريخ","date")],
+    [f("name","اسم المورد/العميل"),f("phone","الهاتف","tel"),f("address","العنوان"),f("balance","الرصيد","number")],
+    [f("returnNo","رقم المرتجع"),f("itemCode","كود القطعة"),f("quantity","الكمية","number"),f("reason","السبب"),f("date","التاريخ","date"),f("status","الحالة","select",["قيد المراجعة","مقبول","مرفوض"])],
+    [f("from","من تاريخ","date"),f("to","إلى تاريخ","date"),f("reportType","نوع التقرير"),f("notes","ملاحظات")]
+  ],
+  salon: [
+    [],
+    [f("clientNo","رقم العميل"),f("name","اسم العميل"),f("phone","الهاتف","tel"),f("notes","ملاحظات")],
+    [f("bookingNo","رقم الحجز"),f("client","العميل"),f("service","الخدمة"),f("employee","الحلاق"),f("date","التاريخ","date"),f("time","الوقت","time"),f("status","الحالة","select",["محجوز","مؤكد","تم","لم يحضر","ملغي"])],
+    [f("name","اسم الحلاق"),f("phone","الهاتف","tel"),f("specialty","التخصص"),f("commissionRate","نسبة العمولة","number"),f("status","الحالة","select",["نشط","غير نشط"])],
+    [f("name","اسم الخدمة"),f("duration","المدة بالدقائق","number"),f("price","السعر","number"),f("description","الوصف")],
+    [f("ticketNo","رقم الدور"),f("client","العميل"),f("service","الخدمة"),f("joinedAt","وقت الانضمام","time"),f("status","الحالة","select",["منتظر","جاري","انتهى","ملغي"])],
+    [f("employee","الموظف"),f("period","الفترة"),f("sales","المبيعات","number"),f("rate","النسبة","number"),f("commission","العمولة","number")],
+    [f("name","اسم الباقة"),f("visits","عدد الزيارات","number"),f("price","السعر","number"),f("validDays","الصلاحية بالأيام","number")],
+    [f("date","التاريخ","date"),f("type","النوع","select",["بيع","مصروف"]),f("description","البيان"),f("amount","المبلغ","number"),f("paymentMethod","طريقة الدفع")],
+    [f("from","من تاريخ","date"),f("to","إلى تاريخ","date"),f("reportType","نوع التقرير"),f("notes","ملاحظات")]
+  ],
+  "flight-booking": [
+    [],
+    [f("passengerNo","رقم المسافر"),f("name","اسم المسافر"),f("passportNo","رقم جواز السفر"),f("nationality","الجنسية"),f("birthDate","تاريخ الميلاد","date"),f("phone","الهاتف","tel"),f("email","البريد","email")],
+    [f("requestNo","رقم الطلب"),f("passenger","المسافر"),f("origin","من"),f("destination","إلى"),f("travelDate","تاريخ السفر","date"),f("returnDate","العودة","date"),f("class","الدرجة"),f("budget","الميزانية","number")],
+    [f("bookingNo","رقم الحجز"),f("passenger","المسافر"),f("pnr","مرجع الحجز"),f("airline","شركة الطيران"),f("route","مسار الرحلة"),f("departure","موعد المغادرة","date"),f("status","الحالة","select",["طلب","مؤكد","ملغي"])],
+    [f("ticketNo","رقم التذكرة"),f("bookingNo","رقم الحجز"),f("passenger","المسافر"),f("issueDate","تاريخ الإصدار","date"),f("amount","قيمة التذكرة","number"),f("currency","العملة"),f("status","الحالة","select",["صادرة","ملغاة","مستردة"])],
+    [f("bookingNo","رقم الحجز"),f("changeType","نوع التعديل","select",["تغيير موعد","تغيير مسار","إلغاء","استرداد"]),f("requestDate","تاريخ الطلب","date"),f("fee","رسوم التعديل","number"),f("status","الحالة")],
+    [f("bookingNo","رقم الحجز"),f("date","التاريخ","date"),f("type","النوع","select",["تحصيل","استرداد","عمولة"]),f("amount","المبلغ","number"),f("method","طريقة الدفع")],
+    [f("name","اسم شركة الطيران/المورد"),f("code","الكود"),f("contact","مسؤول التواصل"),f("phone","الهاتف","tel"),f("email","البريد","email")],
+    [f("passenger","المسافر"),f("documentType","نوع المستند"),f("documentNo","رقم المستند"),f("expiry","تاريخ الانتهاء","date"),f("notes","ملاحظات")],
+    [f("from","من تاريخ","date"),f("to","إلى تاريخ","date"),f("reportType","نوع التقرير"),f("notes","ملاحظات")]
+  ],
+  "driving-school": [
+    [],
+    [f("traineeNo","رقم المتدرب"),f("name","اسم المتدرب"),f("nationalId","رقم الهوية"),f("phone","الهاتف","tel"),f("licenseType","نوع الرخصة"),f("registrationDate","تاريخ التسجيل","date"),f("status","الحالة","select",["مسجل","قيد التدريب","مكتمل"])],
+    [f("name","اسم المدرب"),f("licenseNo","رقم الرخصة"),f("phone","الهاتف","tel"),f("specialty","الفئة"),f("status","الحالة","select",["متاح","مشغول","غير نشط"])],
+    [f("plateNo","رقم اللوحة"),f("vehicle","نوع المركبة"),f("model","الموديل"),f("year","سنة الصنع","number"),f("inspectionDate","موعد الفحص","date"),f("status","الحالة","select",["جاهزة","صيانة","موقوفة"])],
+    [f("trainee","المتدرب"),f("instructor","المدرب"),f("vehicle","المركبة"),f("lessonDate","تاريخ الدرس","date"),f("startTime","من","time"),f("endTime","إلى","time"),f("hours","الساعات","number")],
+    [f("lessonNo","رقم الدرس"),f("title","عنوان الدرس"),f("duration","المدة بالدقائق","number"),f("content","المحتوى"),f("status","الحالة")],
+    [f("trainee","المتدرب"),f("lessonDate","التاريخ","date"),f("hours","الساعات","number"),f("attendance","الحضور","select",["حضر","غاب","اعتذر"]),f("instructor","المدرب")],
+    [f("trainee","المتدرب"),f("examDate","تاريخ الاختبار","date"),f("examType","نوع الاختبار","select",["نظري","عملي"]),f("score","الدرجة","number"),f("result","النتيجة","select",["ناجح","راسب","لم يحضر"])],
+    [f("trainee","المتدرب"),f("date","التاريخ","date"),f("description","البيان"),f("amount","المبلغ","number"),f("paid","المدفوع","number"),f("method","طريقة الدفع")],
+    [f("from","من تاريخ","date"),f("to","إلى تاريخ","date"),f("reportType","نوع التقرير"),f("notes","ملاحظات")]
+  ]
+};
 const makeId = () => typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : "biz-" + Date.now() + "-" + Math.random().toString(16).slice(2);
 const today = () => new Date().toLocaleDateString("en-CA");
 type Props = { page: string; snapshot: ShopSnapshot; onCommit: (type: string, payload: Record<string, unknown>) => Promise<void>; onNavigate: (page: string) => void };
