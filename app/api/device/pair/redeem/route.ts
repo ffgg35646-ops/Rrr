@@ -81,6 +81,7 @@ export async function POST(request: Request) {
         await links.insertOne({
           accountId: session.accountId,
           storeId: session.storeId,
+          username: "admin",
           deviceId: pairing.deviceId,
           deviceLock: pairing.deviceId,
           deviceSecretHash: pairing.deviceSecretHash,
