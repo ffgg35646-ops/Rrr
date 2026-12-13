@@ -14,7 +14,11 @@ export async function POST(request: Request) {
     const link = await links.findOne({ deviceId, deviceSecretHash: hashSecret(deviceSecret), status: "pending" });
     if (!link) {
       const active = await links.findOne({ deviceId, deviceSecretHash: hashSecret(deviceSecret), status: "active" });
-      if (active) return NextResponse.json({ linked: true, alreadyLinked: true });
+      if (active) {
+        const recoveredToken = newSecret(48);
+        await links.updateOne({ _id: active._id, status: "active" }, { $set: { tokenHash: hashSecret(recoveredToken), lastSeenAt: new Date() } });
+        return NextResponse.json({ linked: true, alreadyLinked: true, deviceToken: recoveredToken, storeId: active.storeId });
+      }
       return NextResponse.json({ linked: false });
     }
     const token = newSecret(48);
