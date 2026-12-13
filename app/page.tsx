@@ -209,6 +209,9 @@ export default function HomePage() {
 
   useEffect(() => {
     setIsOnline(navigator.onLine);
+    const verification = new URLSearchParams(window.location.search).get("verification");
+    if (verification === "success") setLoginError("تم تأكيد البريد الإلكتروني بنجاح. يمكنك تسجيل الدخول الآن.");
+    else if (verification === "expired" || verification === "invalid") setLoginError("رابط التأكيد غير صالح أو انتهت صلاحيته. أعد طلب رسالة تأكيد.");
     const onOnline = () => {
       setIsOnline(true);
       setSyncMessage("عاد الاتصال — يلزم تفعيل الحساب المحلي على السحابة.");
@@ -377,6 +380,9 @@ export default function HomePage() {
 
   async function logout() {
     if (!auth?.pendingRegistration) await localDb().kv.delete("auth");
+    const activeLocalUsers = await localDb().localUsers.filter((user) => user.active).toArray();
+    setLocalUsers(activeLocalUsers);
+    if (activeLocalUsers[0]) setSelectedLocalUser(activeLocalUsers[0].id);
     setAuth(null);
     setActivePage("الرئيسية");
   }
