@@ -1,5 +1,6 @@
 "use client";
 
+import SystemAdminScreen from "@/components/system-admin-screen";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type ButtonHTMLAttributes, Fragment } from "react";
 import {
   formatMoney, getAvailableReturnQuantity, getItemStock,
