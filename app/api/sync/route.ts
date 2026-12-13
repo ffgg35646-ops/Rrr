@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type { Document } from "mongodb";
 import { getDb, getMongoClient } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
+import { getActiveDevice } from "@/lib/device-sync-auth";
 import {
   applyShopOperation,
   createDefaultSnapshot,
@@ -17,7 +18,9 @@ type ShopEventRecord = Document & { _id: string; type?: string; baseVersion?: nu
 
 async function authorized(request: Request) {
   const session = verifySession(bearerToken(request));
-  return session?.storeId ? session : null;
+  if (session?.storeId) return { ...session, deviceId: undefined };
+  const device = await getActiveDevice(request);
+  return device ? { ...device, legacyOwner: false } : null;
 }
 
 async function ensureState(storeId: string, legacyOwner = false) {
@@ -140,7 +143,10 @@ export async function POST(request: Request) {
     const storeId = identity.storeId!;
     const body = await request.json() as { ops?: ShopOperation[]; deviceId?: string };
     const ops = Array.isArray(body.ops) ? body.ops.slice(0, 100) : [];
-    const deviceId = String(body.deviceId || "unknown-device").slice(0, 120);
+    const deviceId = String(body.deviceId || identity.deviceId || "unknown-device").slice(0, 120);
+    if (identity.deviceId && deviceId !== identity.deviceId) {
+      return NextResponse.json({ error: "معرّف الجهاز لا يطابق جهاز الربط." }, { status: 403 });
+    }
     const db = await getDb();
     const states = await ensureState(storeId, identity.legacyOwner);
     const appliedIds: string[] = [];
