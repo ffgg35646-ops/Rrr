@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type ButtonHTMLAttributes } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type ButtonHTMLAttributes, Fragment } from "react";
 import {
   formatMoney, getAvailableReturnQuantity, getItemStock,
   type ShopSnapshot, type ShopItem, type Branch, type InvoiceLine, type SalesQuote, type PurchaseOrder
@@ -3173,10 +3173,10 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
       const own = sum((snapshot.journalEntries || []).filter((entry) => entry.status === "تمت").flatMap((entry) => entry.lines.filter((line) => line.account === code).map((line) => line.debit - line.credit)));
       return own + sum(accounts.filter((a) => a.parent === code).map((a) => accountBalance(a.code)));
     };
-    const treeRows = (parent: string, depth = 0): ReactNode[] => accounts.filter((a) => a.parent === parent).map((a) => <React.Fragment key={a.code}>
+    const treeRows = (parent: string, depth = 0): ReactNode[] => accounts.filter((a) => a.parent === parent).map((a) => <Fragment key={a.code}>
       <tr><td><span style={{ paddingInlineStart: depth * 18 }}>{a.code} · {a.name}</span></td><td>{fmt(accountBalance(a.code))}</td><td>{a.active ? "نشط" : "موقوف"}</td><td><Action kind="secondary" onClick={() => setStatementCode(a.code)}>كشف</Action> <Action kind="secondary" onClick={() => { setEditingAccount(a.code); setAccountCode(a.code); setAccountName(a.name); setAccountParent(a.parent); setTab("accounts"); }}>تعديل</Action> <Action kind="danger" onClick={() => run("finance.account.delete", { code: a.code })}>حذف</Action></td></tr>
       {treeRows(a.code, depth + 1)}
-    </React.Fragment>);
+    </Fragment>);
     const nav = [["journal", "قيود اليومية"], ["accounts", "شجرة الحسابات"], ["treasuries", "الخزائن"], ["requisitions", "الأذونات"], ["centers", "مراكز التكلفة"], ["periods", "الفترات المغلقة"]];
     const journals = (snapshot.journalEntries || []).filter((entry) => !search || (entry.no + entry.description + entry.source).toLowerCase().includes(search.toLowerCase()));
     return <>
