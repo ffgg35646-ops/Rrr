@@ -50,6 +50,7 @@ export default function DevicePairingScreen({session,onSessionUpdate}:Props){
       const data=await response.json();if(!response.ok)throw new Error(data.error||"تعذر إنشاء الكود.");
       setCode(data.code);setExpires(data.expiresAt);setMessage("انسخ الكود وأدخله في حساب الموقع من جهاز آخر خلال 15 دقيقة.");
       const stopAt=Date.now()+15*60*1000;
+      let paired=false;
       while(Date.now()<stopAt){
         await new Promise(resolve=>setTimeout(resolve,4000));
         if(!navigator.onLine)continue;
@@ -57,11 +58,12 @@ export default function DevicePairingScreen({session,onSessionUpdate}:Props){
         const result=await poll.json();
         if(result.linked&&result.deviceToken){
           const next={...session,deviceToken:result.deviceToken,offline:false};
+          paired=true;
           await localDb().kv.put({key:"deviceToken",value:result.deviceToken});
           await localDb().kv.put({key:"auth",value:next});onSessionUpdate(next);setLinked(true);setCode("");setMessage("تم ربط هذا الجهاز بالحساب الأونلاين. بدأت المزامنة.");break;
         }
       }
-      if(Date.now()>=stopAt&&code)setMessage("انتهت مهلة انتظار الربط. أنشئ كودًا جديدًا.");
+      if(!paired)setMessage("انتهت مهلة انتظار الربط. أنشئ كودًا جديدًا.");
     }catch(e){setMessage(e instanceof Error?e.message:"حدث خطأ أثناء الربط.");}
     finally{setBusy(false);}
   }
