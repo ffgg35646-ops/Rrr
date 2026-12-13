@@ -6,6 +6,7 @@ import {
 } from "@/lib/local-db";
 import { applyShopOperation, normaliseSnapshot } from "@/lib/shop-data";
 import { canAccessPage, canPerformSyncOperation, isPrivilegedRole, projectSnapshotForRole } from "@/lib/permissions";
+import { syncBearerForSession } from "@/lib/sync-policy";
 import ErpWorkspace from "@/components/erp-workspace";
 
 const ACCOUNT_NAMES = ["الخزينة", "البنك", "المحفظة"];
@@ -81,9 +82,7 @@ export default function HomePage() {
   }
 
   async function syncNow(session: AuthSession, watchedOperationId?: string): Promise<string | null> {
-    const bearer = session.localUser
-      ? session.remoteStaff ? session.token : session.user.id === "local-admin" ? (session.deviceToken || "") : ""
-      : (session.token || session.deviceToken || "");
+    const bearer = syncBearerForSession(session);
     if (!navigator.onLine || !bearer || syncInProgressRef.current) {
       if (navigator.onLine && session.localUser && !bearer && session.user.id !== "local-admin") {
         setSyncMessage("هذا المستخدم محلي فقط. لتمكين المزامنة اربطه بحساب موظف أونلاين من شاشة المستخدمين المحليين.");
