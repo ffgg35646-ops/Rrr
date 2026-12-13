@@ -968,6 +968,67 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     </>;
   }
 
+  function CustomerPaymentScreen() {
+    const [date, setDate] = useState(today());
+    const [partyId, setPartyId] = useState("");
+    const [account, setAccount] = useState("0");
+    const [type, setType] = useState("قبض");
+    const [amount, setAmount] = useState("");
+    const [note, setNote] = useState("");
+    const party = activeParties.find((p) => p.id === partyId && p.c === 1);
+    const value = Math.round((Number(amount) || 0) * 100) / 100;
+    const outstanding = party ? snapshot.docs.filter((doc) => doc.partyId === partyId && doc.name === "المبيعات" && doc.pay === -1)
+      .reduce((total, doc) => total + Math.max(0, doc.total - (doc.paidAmount || 0)), 0) : 0;
+    const allocations = (() => {
+      let left = Math.round(value * 100) / 100;
+      return snapshot.docs.filter((doc) => doc.partyId === partyId && doc.name === "المبيعات" && doc.pay === -1)
+        .slice().sort((x, y) => String(x.date).localeCompare(String(y.date)) || String(x.createdAt).localeCompare(String(y.createdAt)))
+        .map((doc) => {
+          const due = Math.max(0, Math.round((doc.total - (doc.paidAmount || 0)) * 100) / 100);
+          const paid = Math.min(due, left);
+          left = Math.round((left - paid) * 100) / 100;
+          return { doc, due, paid, after: Math.round((due - paid) * 100) / 100 };
+        }).filter((row) => row.due > 0);
+    })();
+    const credit = Math.max(0, Math.round((value - allocations.reduce((n, row) => n + row.paid, 0)) * 100) / 100);
+    const save = async (event: FormEvent) => {
+      event.preventDefault();
+      if (!partyId || !party) return feedback("اختر العميل.", "error");
+      if (!Number.isFinite(value) || value <= 0) return feedback("أدخل مبلغًا صحيحًا أكبر من صفر.", "error");
+      const accountIndex = Number(account);
+      const parts = [0, 0, 0]; parts[accountIndex] = value;
+      const voucherType = type === "قبض" ? "قبض من عميل" : "رد لعميل";
+      if (!(await run("voucher.create", { voucher: {
+        id: makeId(), type: voucherType, partyId, parts, note, date,
+        allocations: type === "قبض" ? allocations.filter((row) => row.paid > 0).map((row) => ({ invoiceId: row.doc.id, amount: row.paid })) : []
+      } }))) return;
+      setAmount(""); setNote(""); setPartyId(""); setDate(today());
+    };
+    return <>
+      <SummaryCards items={[[ "رصيد العميل", formatMoney(party?.bal || 0) ], [ "فواتير آجلة متبقية", formatMoney(outstanding) ], [ "مبلغ العملية", formatMoney(value) ]]} />
+      <Panel title="إضافة عملية دفع عميل" hint="تسجيل قبض أو رد مبلغ وربطه بالفواتير الآجلة تلقائيًا من الأقدم">
+        <form className="erp-form-grid" onSubmit={save}>
+          <Field label="التاريخ"><TextInput type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></Field>
+          <Field label="العميل"><SelectInput value={partyId} onChange={(e) => setPartyId(e.target.value)} required><option value="">اختر العميل</option>{activeParties.filter((p) => p.c === 1).map((p) => <option key={p.id} value={p.id}>{p.n}</option>)}</SelectInput></Field>
+          <Field label="طريقة الدفع"><SelectInput value={account} onChange={(e) => setAccount(e.target.value)}><option value="0">نقدي · الخزينة</option><option value="1">تحويل بنكي · البنك</option><option value="2">بطاقة · المحفظة</option></SelectInput></Field>
+          <Field label="نوع العملية"><SelectInput value={type} onChange={(e) => setType(e.target.value)}><option value="قبض">قبض</option><option value="صرف">صرف</option></SelectInput></Field>
+          <Field label="المبلغ"><TextInput type="number" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} required /></Field>
+          <Field label="ملاحظات"><TextInput value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+          {type === "قبض" && partyId && <div className="erp-full-width">
+            <Panel title="توزيع المبلغ على الفواتير من الأقدم">
+              <DataTable headers={["الفاتورة", "المتبقي قبل", "المسدد", "المتبقي بعد", "الحالة"]}>
+                {allocations.map(({ doc, due, paid, after }) => <tr key={doc.id}><td>{doc.code || dateText(doc.date)}</td><td>{formatMoney(due)}</td><td>{formatMoney(paid)}</td><td>{formatMoney(after)}</td><td>{after === 0 ? "مدفوعة" : paid > 0 ? "مدفوعة جزئيًا" : "غير مدفوعة"}</td></tr>)}
+                {!allocations.length && <Empty />}
+              </DataTable>
+              <p>رصيد زائد للعميل: <b>{formatMoney(credit)}</b></p>
+            </Panel>
+          </div>}
+          <div className="erp-form-actions"><Action type="submit">حفظ العملية · {formatMoney(value)}</Action></div>
+        </form>
+      </Panel>
+    </>;
+  }
+
   function VoucherScreen() {
     const [type, setType] = useState("قبض من عميل");
     const [partyId, setPartyId] = useState("");
@@ -2811,6 +2872,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     if (page === "إضافة فاتورة") return <Stable.InvoiceScreen name="المبيعات" />;
     if (page === "المبيعات" || page === "المشتريات" || page === "مرتجع مبيعات" || page === "مرتجع مشتريات") return <Stable.InvoiceScreen name={page} />;
     if (page === "السداد") return <Stable.VoucherScreen />;
+    if (page === "إضافة عملية دفع عميل") return <Stable.CustomerPaymentScreen />;
     if (page === "الأصناف") return <Stable.ItemsScreen />;
     if (page === "العملاء والموردون") return <Stable.PartiesScreen />;
     if (page === "إضافة مورد") return <Stable.SupplierAddScreen />;
