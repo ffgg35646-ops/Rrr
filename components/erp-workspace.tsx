@@ -1766,8 +1766,6 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     const [customer, setCustomer] = useState("all");
     const [payment, setPayment] = useState("all");
     const [treasury, setTreasury] = useState("all");
-    const [showColumns, setShowColumns] = useState(false);
-    const [hidden, setHidden] = useState<Record<string, boolean>>({});
     const [search, setSearch] = useState("");
     const [applied, setApplied] = useState({ from: "", to: "", branch: "all", customer: "all", payment: "all", treasury: "all" });
     const [purchaseMode, setPurchaseMode] = useState<"summary" | "detailed">("summary");
@@ -1792,8 +1790,6 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     );
     const amount = (doc: typeof snapshot.docs[number]) => Number(doc.total) || 0;
     const sumBy = (values: number[]) => values.reduce((total, value) => total + (Number(value) || 0), 0);
-    const grossSales = sumBy(sales.map((doc) => sumBy(doc.cart.map((line) => line.q * line.p))));
-    const discounts = sumBy(sales.map((doc) => doc.disc));
     const salesTotal = sumBy(sales.map(amount));
     const returnTotal = sumBy(returns.map(amount));
     const netSales = salesTotal - returnTotal;
@@ -1804,15 +1800,6 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     const paymentAmount = (voucher: typeof snapshot.vouchers[number]) => sumBy(voucher.parts);
     const paidTotal = sumBy(paymentRows.filter((voucher) => voucher.type === "قبض من عميل").map(paymentAmount));
     const refundTotal = sumBy(paymentRows.filter((voucher) => voucher.type === "رد لعميل").map(paymentAmount));
-    const monthlyGroups = (rows: Array<{ date: string; total: number }>) => {
-      const map = new Map<string, { count: number; total: number }>();
-      rows.forEach((entry) => {
-        const month = entry.date.slice(0, 7);
-        const current = map.get(month) || { count: 0, total: 0 };
-        current.count += 1; current.total += entry.total; map.set(month, current);
-      });
-      return Array.from(map.entries()).sort((a,b) => a[0].localeCompare(b[0]));
-    };
     const selectedMeta = [
       { key: "sales_invoices_summary", label: "تقرير المبيعات الملخص" },
       { key: "sales_invoices_detailed", label: "تقرير المبيعات التفصيلي" },
@@ -1878,7 +1865,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
       setApplied({ from, to, branch, customer, payment, treasury });
     };
     const summaryGroups = (() => {
-      const months = Array.from(new Set([...sales, ...returns].map((doc) => doc.date.slice(0, 7)).concat(paymentRows.map((voucher) => voucher.date.slice(0, 7))))).sort();
+      const months = Array.from(new Set((isPayments ? paymentRows : [...sales, ...returns]).map((entry) => entry.date.slice(0, 7)))).sort();
       if (isPayments) return months.map((month) => {
         const entries = filteredPayments.filter((voucher) => voucher.date.slice(0, 7) === month);
         const received = sumBy(entries.filter((voucher) => voucher.type === "قبض من عميل").map(paymentAmount));
@@ -1944,7 +1931,6 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
           <div className="erp-toolbar no-print">
             <Field label="بحث في النتائج"><TextInput value={search} onChange={(event) => setSearch(event.target.value)} placeholder="رقم الفاتورة أو اسم العميل..." /></Field>
             <span className="erp-muted">{isPayments ? filteredPaymentRows.length : isProfit ? profitRows.length : filteredInvoices.length} سجل</span>
-            <Action type="button" kind="secondary" onClick={() => setShowColumns((old) => !old)}>إظهار / إخفاء أعمدة</Action>
           </div>
           {isSummary ? (
             <DataTable headers={isPayments
@@ -1956,7 +1942,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
               {!summaryGroups.length && <Empty>لا توجد بيانات في الفترة المحددة.</Empty>}
             </DataTable>
           ) : isPayments ? (
-            <DataTable headers={["رقم العملية","النوع","التاريخ","العميل","الحسابات","المبلغ","البيان"].filter((header) => !(hidden[header]))}>
+            <DataTable headers={["رقم العملية","النوع","التاريخ","العميل","الحسابات","المبلغ","البيان"]}>
               {filteredPaymentRows.map((voucher) => <tr key={voucher.id}><td>{voucher.id}</td><td>{voucher.type === "قبض من عميل" ? "قبض" : "رد لعميل"}</td><td>{dateText(voucher.date)}</td><td>{partyName(voucher.partyId)}</td><td>{voucher.parts.map((part,index) => part > 0 ? accountName(index) + " " + fmt(part) : "").filter(Boolean).join(" · ") || "—"}</td><td>{fmt(paymentAmount(voucher))}</td><td>{voucher.note || "—"}</td></tr>)}
               {!filteredPaymentRows.length && <Empty>لا توجد دفعات عملاء في الفترة المحددة.</Empty>}
             </DataTable>
