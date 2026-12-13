@@ -103,9 +103,9 @@ name: "كاتب اختبار",
   });
   const cashierView = projectSnapshotForRole(snapshot, "كاشير اختبار", "cashier", "branch-a");
   assert.equal(cashierView.items[0].cost, 0, "cashiers should not receive purchase cost");
-  assert.equal(cashierView.parties[0].n, "عميل", "sales users need a customer picker");
-  assert.equal(cashierView.parties[0].phone, "", "sales lookup should not leak full customer phone data");
-  assert.equal(cashierView.parties[0].nationalId, undefined, "sales lookup should not expose identity numbers");
+  assert.equal(cashierView.parties.find(party => party.id === "customer-1")?.n, "عميل", "sales users need a customer picker");
+  assert.equal(cashierView.parties.find(party => party.id === "customer-1")?.phone, "", "sales lookup should not leak full customer phone data");
+  assert.equal(cashierView.parties.find(party => party.id === "customer-1")?.nationalId, undefined, "sales lookup should not expose identity numbers");
   assert.deepEqual(cashierView.branches.map(branch => branch.id), ["branch-a"], "sales users need their permitted branch selector");
 
   const wrongBranch = operation("stock.adjust", {
