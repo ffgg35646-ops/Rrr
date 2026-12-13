@@ -400,7 +400,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       state.journalEntries.unshift(entry);
       for (const [cashIndex, delta] of cashDeltas) {
         state.balances[cashIndex] += delta;
-        if (delta) state.ledger.unshift({ id: operation.id + "-finance-" + cashIndex, a: cashIndex as AccountIndex, amount: delta, date, text: "قيد " + no + (description ? " · " + description : "") });
+        if (delta) state.ledger.unshift({ id: operation.id + "-finance-" + cashIndex, a: cashIndex as AccountIndex, amount: delta, date, text: "قيد " + no + (entry.description ? " · " + entry.description : "") });
       }
       break;
     }
