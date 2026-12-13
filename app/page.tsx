@@ -758,7 +758,9 @@ export default function HomePage() {
                         <button className="rename-cancel" type="button" onClick={() => setRenameMode(false)}>إلغاء</button>
                       </form>
                     ) : (
-                      {canAccessPage(viewSnapshot, auth.user.role, "الإعدادات", "edit") ? <button className="rename-toggle" onClick={() => { setRenameValue(viewSnapshot.name); setRenameMode(true); }}>تغيير اسم المنصة</button> : null}
+                      canAccessPage(viewSnapshot, auth.user.role, "الإعدادات", "edit")
+                        ? <button className="rename-toggle" onClick={() => { setRenameValue(viewSnapshot.name); setRenameMode(true); }}>تغيير اسم المنصة</button>
+                        : null
                     )}
                   </div>
                 </section>
