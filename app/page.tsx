@@ -73,88 +73,44 @@ export default function HomePage() {
     let watchedOperationError: string | null = null;
     try {
       const db = localDb();
-      const cachedSnapshot = await db.kv.get("snapshot");
-      const startingVersion = normaliseSnapshot(cachedSnapshot?.value as Partial<ShopSnapshot> | undefined).version;
       const pending = await db.pending.orderBy("createdAt").toArray();
-      let payload: {
-        snapshot: ShopSnapshot;
-        appliedIds?: string[];
-        rejected?: Array<{ id: string; reason: string; retryable?: boolean }>;
-      };
 
-      if (pending.length) {
-        const response = await fetch("/api/sync", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.token },
-          body: JSON.stringify({ ops: pending })
-        });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || "فشلت المزامنة.");
-        payload = data;
-        const rejected = (data.rejected || []) as Array<{ id: string; reason: string; retryable?: boolean }>;
-        if (watchedOperationId) {
-          watchedOperationError = rejected.find((item) => item.id === watchedOperationId)?.reason || null;
-        }
-        const finished = new Set([
-          ...(data.appliedIds || []),
-          ...rejected.filter((item) => !item.retryable).map((item) => item.id)
-        ]);
-        await db.pending.bulkDelete(Array.from(finished));
-        if (rejected.length) {
-          const retryable = rejected.some((item) => item.retryable);
-          const reasonText = rejected.slice(0, 2).map((item) => item.reason).filter(Boolean).join(" — ");
-          setSyncMessage((retryable
-            ? "تم اعتماد التحديثات الأونلاين. توجد عمليات محلية ستُعاد محاولتها. "
-            : "تم اعتماد بيانات الإنترنت. رُفضت " + rejected.length + " عملية. ") + reasonText);
-        } else {
-          setSyncMessage("تمت المزامنة بنجاح.");
-        }
-      } else {
-        const response = await fetch("/api/sync", {
-          headers: { Authorization: "Bearer " + session.token },
-          cache: "no-store"
-        });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || "تعذر تحديث البيانات.");
-        payload = data;
-        setSyncMessage("متصل — البيانات محدثة من الخادم.");
+      // Local-first: the cloud is never downloaded as a replacement for the
+      // device snapshot. Only the local outbox is uploaded.
+      if (!pending.length) {
+        setSyncMessage("متصل — بيانات هذا الجهاز محفوظة محليًا ولا توجد عمليات معلقة.");
+        return null;
       }
 
-      // Commit the server snapshot and the still-pending local queue in one
-      // IndexedDB transaction. A new local save cannot slip between the read
-      // and write and be visually overwritten by this sync response.
-      let mergedSnapshot = normaliseSnapshot(payload.snapshot);
-      let stillPending: LocalOperation[] = [];
-      const initialIds = new Set(pending.map((operation) => operation.id));
-      const appliedIds = new Set(payload.appliedIds || []);
-      const hasRejections = Boolean(payload.rejected?.length);
-      const canRebaseNewLocalOps = !hasRejections &&
-        pending.every((operation) => appliedIds.has(operation.id)) &&
-        payload.snapshot.version === startingVersion + pending.length;
-      await db.transaction("rw", db.pending, db.kv, async () => {
-        stillPending = await db.pending.orderBy("createdAt").toArray();
-        for (const operation of stillPending) {
-          // Operations entered while the request was in flight can be rebased
-          // only when every in-flight op succeeded and no external online
-          // revision appeared during that request.
-          if (canRebaseNewLocalOps && !initialIds.has(operation.id) && operation.baseVersion === startingVersion) {
-            operation.baseVersion = payload.snapshot.version;
-            await db.pending.put(operation);
-          }
-          try {
-            mergedSnapshot = applyShopOperation(mergedSnapshot, operation);
-          } catch {
-            // Preserve an optimistic local view only when the operation is
-            // still valid against the authoritative server snapshot.
-          }
-        }
-        await db.kv.put({ key: "snapshot", value: mergedSnapshot });
+      const response = await fetch("/api/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.token },
+        body: JSON.stringify({ ops: pending })
       });
-      setSnapshot(mergedSnapshot);
-      setPendingCount(stillPending.length);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "فشلت مزامنة العمليات المحلية.");
+
+      const rejected = (data.rejected || []) as Array<{ id: string; reason: string; retryable?: boolean }>;
+      if (watchedOperationId) {
+        watchedOperationError = rejected.find((item) => item.id === watchedOperationId)?.reason || null;
+      }
+
+      // Acknowledge only operations explicitly accepted by the server.
+      // Rejected operations stay in the local outbox and are never discarded.
+      const acceptedIds = (data.appliedIds || []) as string[];
+      if (acceptedIds.length) await db.pending.bulkDelete(acceptedIds);
+
+      const remaining = await db.pending.count();
+      setPendingCount(remaining);
+      if (rejected.length) {
+        const reasonText = rejected.slice(0, 2).map((item) => item.reason).filter(Boolean).join(" — ");
+        setSyncMessage("تم الاحتفاظ بالعمليات غير المتزامنة محليًا. العمليات المقبولة رُفعت للسحابة. " + reasonText);
+      } else {
+        setSyncMessage("تمت مزامنة التعديلات المحلية تلقائيًا بنجاح.");
+      }
       return watchedOperationError;
     } catch (error) {
-      setSyncMessage(error instanceof Error ? error.message : "تعذرت المزامنة؛ تم الاحتفاظ بالعمليات محليًا.");
+      setSyncMessage(error instanceof Error ? error.message : "تعذرت المزامنة؛ بياناتك محفوظة محليًا.");
       return null;
     } finally {
       syncInProgressRef.current = false;
@@ -199,21 +155,28 @@ export default function HomePage() {
 
   useEffect(() => {
     if (!auth) return;
-    // Refresh on the dashboard. Forms keep their draft values stable until
-    // the user saves or explicitly requests a manual sync.
-    if (navigator.onLine && activePage === "الرئيسية") void syncNow(auth);
+    // Keep synchronization active on every screen, not only the dashboard.
+    if (navigator.onLine) void syncNow(auth);
     const handleOnline = () => {
-      if (activePage === "الرئيسية") void syncNow(auth);
+      setIsOnline(true);
+      setSyncMessage("عاد الإنترنت — جارٍ رفع العمليات المحفوظة محليًا.");
+      void syncNow(auth);
+    };
+    const handleOffline = () => {
+      setIsOnline(false);
+      setSyncMessage("وضع أوفلاين — جميع التعديلات تُحفظ محليًا.");
     };
     window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
     const interval = window.setInterval(() => {
-      if (navigator.onLine && activePage === "الرئيسية") void syncNow(auth);
+      if (navigator.onLine) void syncNow(auth);
     }, 15000);
     return () => {
       window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
       window.clearInterval(interval);
     };
-  }, [auth, activePage]);
+  }, [auth]);
 
   async function handleLogin(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -234,7 +197,7 @@ export default function HomePage() {
         await localDb().kv.put({ key: "auth", value: session });
         setAuth(session);
         setLoginPassword("");
-        setSyncMessage("تم تسجيل الدخول. يجري تحميل بيانات المتجر.");
+        setSyncMessage("تم تسجيل الدخول. بيانات الجهاز المحلية هي الأساس؛ ستتم مزامنة العمليات تلقائيًا.");
         await syncNow(session);
       } else {
         const saved = await localDb().kv.get("auth");
@@ -278,10 +241,11 @@ export default function HomePage() {
     setSnapshot(next);
     await refreshPendingCount();
     if (auth && navigator.onLine) {
-      const syncError = await syncNow(auth, operation.id);
-      if (syncError) throw new Error(syncError);
+      // Saving locally is the successful operation. Cloud sync is secondary
+      // and must never turn a completed local save into a reported failure.
+      await syncNow(auth, operation.id);
     } else {
-      setSyncMessage("تم الحفظ محليًا. ستتم المزامنة عند عودة الإنترنت، مع أولوية بيانات الأونلاين عند التعارض.");
+      setSyncMessage("تم الحفظ محليًا أولًا. ستتم مزامنة العملية تلقائيًا عند توفر الإنترنت.");
     }
   }
 
@@ -305,7 +269,7 @@ export default function HomePage() {
     setRenameMode(false);
     await refreshPendingCount();
     if (auth && navigator.onLine) await syncNow(auth);
-    else setSyncMessage("تم حفظ الاسم محليًا وسيُراجع عند الاتصال. تغييرات الإنترنت لها الأولوية عند التعارض.");
+    else setSyncMessage("تم حفظ الاسم محليًا أولًا، وستتم مزامنته تلقائيًا عند توفر الإنترنت.");
   }
 
   const total = useMemo(() => snapshot.balances.reduce((sum, value) => sum + Number(value || 0), 0), [snapshot.balances]);
