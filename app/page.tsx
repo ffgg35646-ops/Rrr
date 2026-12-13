@@ -73,41 +73,105 @@ export default function HomePage() {
     let watchedOperationError: string | null = null;
     try {
       const db = localDb();
-      const pending = await db.pending.orderBy("createdAt").toArray();
+      const savedDevice = await db.kv.get("deviceId");
+      const deviceId = typeof savedDevice?.value === "string" ? savedDevice.value : makeId();
+      if (!savedDevice?.value) await db.kv.put({ key: "deviceId", value: deviceId });
 
-      // Local-first: the cloud is never downloaded as a replacement for the
-      // device snapshot. Only the local outbox is uploaded.
-      if (!pending.length) {
-        setSyncMessage("متصل — بيانات هذا الجهاز محفوظة محليًا ولا توجد عمليات معلقة.");
-        return null;
+      const pending = await db.pending.orderBy("createdAt").toArray();
+      if (pending.length) {
+        const response = await fetch("/api/sync", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.token },
+          body: JSON.stringify({ ops: pending, deviceId })
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "فشلت مزامنة العمليات المحلية.");
+
+        const rejected = (data.rejected || []) as Array<{ id: string; reason: string; retryable?: boolean }>;
+        if (watchedOperationId) {
+          watchedOperationError = rejected.find((item) => item.id === watchedOperationId)?.reason || null;
+        }
+
+        const acceptedIds = (data.appliedIds || []) as string[];
+        if (acceptedIds.length) await db.pending.bulkDelete(acceptedIds);
+
+        // Keep the locally-applied operations, but advance their shared revision.
+        const stored = await db.kv.get("snapshot");
+        if (stored?.value && data.snapshot?.version) {
+          const local = normaliseSnapshot(stored.value as Partial<ShopSnapshot>);
+          local.version = Number(data.snapshot.version);
+          await db.kv.put({ key: "snapshot", value: local });
+          setSnapshot(local);
+        }
+
+        const remaining = await db.pending.count();
+        setPendingCount(remaining);
+        if (rejected.length || remaining > 0) {
+          const reasonText = rejected.slice(0, 2).map((item) => item.reason).filter(Boolean).join(" — ");
+          setSyncMessage("يوجد تعارض أو عمليات لم تُقبل؛ احتفظنا بها محليًا ولم نستبدل بياناتك. " + reasonText);
+          return watchedOperationError;
+        }
       }
 
-      const response = await fetch("/api/sync", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.token },
-        body: JSON.stringify({ ops: pending })
+      // A first sync on an existing installation bootstraps a consistent cloud
+      // baseline only after every local queued operation has been accepted.
+      const cursorRecord = await db.kv.get("syncCursor");
+      if (typeof cursorRecord?.value !== "number") {
+        const response = await fetch("/api/sync?bootstrap=1", {
+          headers: { Authorization: "Bearer " + session.token }
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "تعذر تحميل نقطة البداية للمزامنة.");
+        const cloud = normaliseSnapshot(data.snapshot as Partial<ShopSnapshot>);
+        cloud.version = Number(data.cursor ?? cloud.version);
+        await db.transaction("rw", db.kv, async () => {
+          await db.kv.put({ key: "snapshot", value: cloud });
+          await db.kv.put({ key: "syncCursor", value: cloud.version });
+        });
+        setSnapshot(cloud);
+        setSyncMessage("تم ربط هذا الجهاز بقاعدة البيانات المشتركة ومزامنة نقطة البداية.");
+        return watchedOperationError;
+      }
+
+      // Pull only events newer than this device's own durable cursor.
+      const response = await fetch("/api/sync?since=" + encodeURIComponent(String(cursorRecord.value)), {
+        headers: { Authorization: "Bearer " + session.token }
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "فشلت مزامنة العمليات المحلية.");
+      if (!response.ok) throw new Error(data.error || "تعذر تنزيل تحديثات الأجهزة الأخرى.");
 
-      const rejected = (data.rejected || []) as Array<{ id: string; reason: string; retryable?: boolean }>;
-      if (watchedOperationId) {
-        watchedOperationError = rejected.find((item) => item.id === watchedOperationId)?.reason || null;
+      // Never merge remote changes over edits that were created while the
+      // network request was in flight. Leave the cursor unchanged and retry.
+      if (await db.pending.count()) {
+        setPendingCount(await db.pending.count());
+        setSyncMessage("هناك تعديلات محلية جديدة؛ سنرفعها قبل تنزيل تحديثات الأجهزة الأخرى.");
+        return watchedOperationError;
       }
 
-      // Acknowledge only operations explicitly accepted by the server.
-      // Rejected operations stay in the local outbox and are never discarded.
-      const acceptedIds = (data.appliedIds || []) as string[];
-      if (acceptedIds.length) await db.pending.bulkDelete(acceptedIds);
+      const stored = await db.kv.get("snapshot");
+      let nextSnapshot = normaliseSnapshot(stored?.value as Partial<ShopSnapshot> | undefined);
+      const events = Array.isArray(data.events) ? data.events as Array<{
+        id: string; sequence: number; deviceId?: string; operation?: LocalOperation
+      }> : [];
 
-      const remaining = await db.pending.count();
-      setPendingCount(remaining);
-      if (rejected.length) {
-        const reasonText = rejected.slice(0, 2).map((item) => item.reason).filter(Boolean).join(" — ");
-        setSyncMessage("تم الاحتفاظ بالعمليات غير المتزامنة محليًا. العمليات المقبولة رُفعت للسحابة. " + reasonText);
-      } else {
-        setSyncMessage("تمت مزامنة التعديلات المحلية تلقائيًا بنجاح.");
+      for (const event of events) {
+        // This device already applied its own operation locally before upload.
+        if (event.deviceId !== deviceId && event.operation) {
+          nextSnapshot = applyShopOperation(nextSnapshot, event.operation);
+        }
+        nextSnapshot.version = Number(event.sequence || nextSnapshot.version);
       }
+      nextSnapshot.version = Number(data.cursor ?? nextSnapshot.version);
+
+      await db.transaction("rw", db.kv, async () => {
+        await db.kv.put({ key: "snapshot", value: nextSnapshot });
+        await db.kv.put({ key: "syncCursor", value: nextSnapshot.version });
+      });
+      setSnapshot(nextSnapshot);
+      setPendingCount(await db.pending.count());
+      setSyncMessage(events.length
+        ? "تم استلام " + events.length + " تحديث من الويب والأجهزة الأخرى."
+        : "المزامنة مكتملة — لا توجد تحديثات جديدة.");
       return watchedOperationError;
     } catch (error) {
       setSyncMessage(error instanceof Error ? error.message : "تعذرت المزامنة؛ بياناتك محفوظة محليًا.");
