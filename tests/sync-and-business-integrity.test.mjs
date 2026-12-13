@@ -143,6 +143,29 @@ name: "كاتب اختبار",
   assert.equal(canViewSyncOperation(snapshot, "كاتب اختبار", ownInvoice, "alice", "manager", "branch-a"), true);
 });
 
+test("personal notes remain private even from privileged owner and admin sessions", () => {
+  const snapshot = createDefaultSnapshot();
+  snapshot.notes = [
+    { id: "note-owner", ownerId: "owner", title: "Private owner note", content: "", fontFamily: "Arial", fontSize: 16, color: "#000000", backgroundColor: "#ffffff", images: [], createdAt: "", updatedAt: "" },
+    { id: "note-staff", ownerId: "staff", title: "Private staff note", content: "", fontFamily: "Arial", fontSize: 16, color: "#000000", backgroundColor: "#ffffff", images: [], createdAt: "", updatedAt: "" }
+  ];
+
+  const ownerView = projectSnapshotForRole(snapshot, "owner", "owner");
+  assert.deepEqual(ownerView.notes.map(note => note.id), ["note-owner"]);
+  assert.equal(canPerformSyncOperation(snapshot, "owner", operation("note.delete", {
+    noteId: "note-staff"
+  }), "owner"), false);
+  assert.equal(canPerformSyncOperation(snapshot, "owner", operation("note.save", {
+    note: { id: "forged-note", ownerId: "staff" }
+  }), "owner"), false);
+  assert.equal(canViewSyncOperation(snapshot, "admin", operation("note.save", {
+    note: { id: "note-staff", ownerId: "staff" }
+  }), "admin", "staff"), false);
+  assert.equal(canViewSyncOperation(snapshot, "owner", operation("note.save", {
+    note: { id: "note-owner", ownerId: "owner" }
+  }), "owner", "owner"), true);
+});
+
 test("configured custom roles receive HRMS tabs only when the HRMS page is granted", () => {
   const snapshot = createDefaultSnapshot();
   snapshot.systemSettings.roles.push({
