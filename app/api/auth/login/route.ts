@@ -15,7 +15,7 @@ export async function POST(request: Request) {
 
     const db = await getDb();
     const users = db.collection("users");
-    let user = await users.findOne({ username });
+    let user = await users.findOne({ $or: [{ username }, { email: username.toLowerCase() }] });
 
     // The first administrator is provisioned from environment variables only.
     // A default password is never embedded in the source code.
@@ -53,11 +53,19 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "بيانات الدخول غير صحيحة." }, { status: 401 });
     }
 
+    // Legacy accounts receive stable account/store identities exactly once.
+    if (!user.accountId || !user.storeId) {
+      const { randomUUID } = await import("node:crypto");
+      const accountId = String(user.accountId || randomUUID());
+      const storeId = String(user.storeId || randomUUID());
+      await users.updateOne({ _id: user._id }, { $set: { accountId, storeId, legacyOwner: true } });
+      user = { ...user, accountId, storeId, legacyOwner: true };
+    }
     const id = String(user._id);
-    const token = createSession({ id, username: user.username });
+    const token = createSession({ id, username: user.username, accountId: user.accountId, storeId: user.storeId, legacyOwner: user.legacyOwner });
     return NextResponse.json({
       token,
-      user: { id, username: user.username, role: user.role || "owner" },
+      user: { id, username: user.username, role: user.role || "owner", accountId: user.accountId, storeId: user.storeId },
       offlineCredential: { salt: user.salt, hash: user.passwordHash }
     });
   } catch (error) {
