@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { createSession, makePasswordHash, newPasswordSalt } from "@/lib/auth";
+import { rateLimitExceeded, requestIp } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -12,6 +13,12 @@ export async function POST(request: Request) {
     if (!username || !password || username.length > 80 || password.length > 256) {
       return NextResponse.json({ error: "اكتب اسم المستخدم وكلمة المرور بشكل صحيح." }, { status: 400 });
     }
+
+    const retryAfter = await rateLimitExceeded([
+      { scope: "auth-login-ip", identity: requestIp(request), limit: 40, windowMs: 15 * 60 * 1000 },
+      { scope: "auth-login-user", identity: username, limit: 12, windowMs: 15 * 60 * 1000 }
+    ]);
+    if (retryAfter) return NextResponse.json({ error: "محاولات تسجيل الدخول كثيرة. حاول مرة أخرى بعد انتهاء المهلة." }, { status: 429, headers: { "Retry-After": String(retryAfter) } });
 
     const db = await getDb();
     const users = db.collection("users");
