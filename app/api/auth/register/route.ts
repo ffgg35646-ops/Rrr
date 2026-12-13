@@ -30,8 +30,8 @@ export async function POST(request: Request) {
     const username = String(body.username || "").trim();
     const email = String(body.email || "").trim().toLowerCase();
     const password = String(body.password || "");
-    const accountId = String(body.accountId || randomUUID());
-    const proposedStoreId = String(body.storeId || randomUUID());
+    const accountId = randomUUID();
+    const proposedStoreId = randomUUID();
     if (!/^[a-zA-Z0-9._-]{3,40}$/.test(username) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 8 || password.length > 256) {
       return NextResponse.json({ error: "أدخل اسم مستخدم من 3 إلى 40 حرفًا، وبريدًا صحيحًا، وكلمة مرور من 8 أحرف على الأقل." }, { status: 400 });
     }
