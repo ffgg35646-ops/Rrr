@@ -22,6 +22,7 @@ type Props = {
   onCommit: (type: string, payload: Record<string, unknown>) => Promise<void>;
   userRole?: string;
   username?: string;
+  branchId?: string;
   authSession?: AuthSession;
   onAuthSessionUpdate?: (session: AuthSession) => void;
   onNavigate?: (page: string) => void;
@@ -241,7 +242,7 @@ function BarcodePattern({ value }: { value: string }) {
   </div>;
 }
 
-export default function ErpWorkspace({ page, snapshot, onCommit, userRole, username, authSession, onAuthSessionUpdate, onNavigate }: Props) {
+export default function ErpWorkspace({ page, snapshot, onCommit, userRole, username, branchId, authSession, onAuthSessionUpdate, onNavigate }: Props) {
   const commitWithPermissions = async (type: string, payload: Record<string, unknown>) => {
     const operation: ShopOperation = {
       id: "permission-check",
@@ -250,7 +251,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       createdAt: new Date().toISOString(),
       baseVersion: snapshot.version
     };
-    if (!canPerformSyncOperation(snapshot, userRole || "", operation, username || "")) {
+    if (!canPerformSyncOperation(snapshot, userRole || "", operation, username || "", branchId || "")) {
       throw new Error("ليس لديك صلاحية لتنفيذ هذه العملية. راجع مدير المؤسسة لتحديث دورك.");
     }
     return onCommit(type, payload);
