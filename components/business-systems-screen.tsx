@@ -191,16 +191,16 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       "driving-school:module-05": { fields: ["instructor","vehicle","lessonDate","startTime"], message: "يوجد درس آخر للمدرب أو المركبة في نفس الموعد." },
       "law-office:module-05": { fields: ["caseNo","sessionDate","sessionTime"], message: "تم تسجيل جلسة لهذه القضية في نفس الموعد." }
     };
-    const conflict = selected && module ? conflictRules[selected.key + ":" + module.key] : undefined;
+    const conflict = selected && activeModuleDef ? conflictRules[selected.key + ":" + activeModuleDef.key] : undefined;
     if (conflict) {
       const duplicate = rows.find((row) => row.id !== editing?.id && conflict.fields.every((key) => String(row[key] || "").trim() === String(form[key] || "").trim()));
       if (duplicate) { setMessage(conflict.message); return; }
     }
-    if (selected.key === "pharmacy" && module.key === "module-04" && form.expiry && form.expiry < today()) { setMessage("لا يمكن تسجيل تشغيلة بتاريخ صلاحية منتهي."); return; }
+    if (selected.key === "pharmacy" && activeModuleDef.key === "module-04" && form.expiry && form.expiry < today()) { setMessage("لا يمكن تسجيل تشغيلة بتاريخ صلاحية منتهي."); return; }
     setBusy(true); setMessage("");
     try {
       const values = Object.fromEntries(activeFields.map((field) => [field.key, field.type === "number" ? Number(form[field.key] || 0) : String(form[field.key] || "")]));
-      if (["pharmacy:module-03","computer-shop:module-06","spare-parts:module-07"].includes(selected.key + ":" + module.key)) {
+      if (["pharmacy:module-03","computer-shop:module-06","spare-parts:module-07"].includes(selected.key + ":" + activeModuleDef.key)) {
         const quantity = Number(values.quantity || 0);
         const unitPrice = Number(values.unitPrice || 0);
         const discount = Number(values.discount || 0);
