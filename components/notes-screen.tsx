@@ -98,7 +98,11 @@ export default function NotesScreen({ snapshot, ownerId, onCommit }: Props) {
       for (const file of files) processed.push(await compressImage(file));
       const next = [...editing.images, ...processed];
       const total = next.reduce((sum, image) => sum + Math.floor(image.dataUrl.length * 3 / 4), 0);
-      if (total > MAX_USER_NOTE_IMAGES_BYTES) throw new Error("إجمالي صور الملاحظات يجب ألا يتجاوز 2 ميجابايت.");
+      const otherNotesBytes = notes.filter(note => note.id !== editing.id)
+        .reduce((sum, note) => sum + note.images.reduce((imageSum, image) => imageSum + Math.floor(image.dataUrl.length * 3 / 4), 0), 0);
+      if (otherNotesBytes + total > MAX_USER_NOTE_IMAGES_BYTES) {
+        throw new Error("إجمالي صور الملاحظات كلها يجب ألا يتجاوز 2 ميجابايت. احذف بعض الصور أو قلّل حجمها.");
+      }
       setEditing(current => current ? { ...current, images: [...current.images, ...processed] } : current);
       setNotice("تم تجهيز الصور وإضافتها إلى هذه الملاحظة.");
     } catch (error) {
@@ -112,6 +116,13 @@ export default function NotesScreen({ snapshot, ownerId, onCommit }: Props) {
     if (!editing) return;
     if (!editing.title.trim() && !editing.content.trim() && !editing.images.length) {
       setNotice("اكتب عنوانًا أو محتوى أو أضف صورة للملاحظة.");
+      return;
+    }
+    const totalImageBytes = notes.filter(note => note.id !== editing.id)
+      .reduce((sum, note) => sum + note.images.reduce((imageSum, image) => imageSum + Math.floor(image.dataUrl.length * 3 / 4), 0), 0) +
+      editing.images.reduce((sum, image) => sum + Math.floor(image.dataUrl.length * 3 / 4), 0);
+    if (totalImageBytes > MAX_USER_NOTE_IMAGES_BYTES) {
+      setNotice("إجمالي صور الملاحظات كلها يجب ألا يتجاوز 2 ميجابايت. احذف بعض الصور قبل الحفظ.");
       return;
     }
     setBusy(true);
