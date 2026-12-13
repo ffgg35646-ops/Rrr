@@ -1251,6 +1251,12 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       });
       if (imageBytes > 5 * 1024 * 1024) throw new Error("إجمالي الصور في الملاحظة يجب ألا يتجاوز 5 ميجابايت.");
       const existing = state.notes.find((note) => note.id === String(input.id));
+      const otherNotesImageBytes = state.notes
+        .filter((note) => note.id !== String(input.id))
+        .reduce((sum, note) => sum + note.images.reduce((total, image) => total + Math.floor(image.dataUrl.length * 3 / 4), 0), 0);
+      if (otherNotesImageBytes + imageBytes > 8 * 1024 * 1024) {
+        throw new Error("إجمالي صور جميع الملاحظات على هذا المتجر يجب ألا يتجاوز 8 ميجابايت لحماية مزامنة قاعدة البيانات.");
+      }
       if (existing && existing.ownerId !== String(input.ownerId)) throw new Error("لا يمكنك تعديل ملاحظة تخص مستخدمًا آخر.");
       const clean: UserNote = {
         id: String(input.id),
