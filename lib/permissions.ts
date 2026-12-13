@@ -202,7 +202,9 @@ function operationBranches(snapshot: ShopSnapshot, operation: ShopOperation): st
     const order = payload.purchaseOrder as { branchId?: string } | undefined;
     return order?.branchId ? [order.branchId] : [];
   }
-  if (operation.type === "stock.adjust" || operation.type === "stock.request") {
+  if (operation.type === "stock.adjust" || operation.type === "stock.request" ||
+      operation.type === "stock.count.start" || operation.type === "stock.count.save" ||
+      operation.type === "stock.count.commit") {
     return payload.branchId ? [String(payload.branchId)] : [];
   }
   if (operation.type === "transfer.create") return [String(payload.from || ""), String(payload.to || "")].filter(Boolean);
@@ -245,9 +247,12 @@ export function canViewSyncOperation(
   role: string,
   operation: ShopOperation,
   username: string,
-  createdBy = ""
+  createdBy = "",
+  assignedBranchId = ""
 ): boolean {
   if (isPrivilegedRole(role)) return true;
+  if (assignedBranchId && assignedBranchId !== "*" &&
+      operationBranches(snapshot, operation).some(branch => branch !== assignedBranchId)) return false;
   if (operation.type === "note.save") {
     const note = operation.payload?.note as { ownerId?: string } | undefined;
     return String(note?.ownerId || "").toLowerCase() === username.toLowerCase() &&
