@@ -194,6 +194,36 @@ test("server reducer rejects duplicate appointments across devices", () => {
   })), /لدى الطبيب موعد آخر/);
 });
 
+test("business systems reject duplicate identifiers and overlapping instructor/employee schedules", () => {
+  const flights = withBusinessRows("flight-booking", "module-04", [
+    { id: "booking-1", bookingNo: "BK-1", pnr: "PNR-123" }
+  ]);
+  assert.throws(() => applyShopOperation(flights, operation("business.record.save", {
+    systemKey: "flight-booking", moduleKey: "module-04",
+    record: { id: "booking-2", bookingNo: "BK-2", pnr: "PNR-123" }
+  })), /مسجلة بالفعل/);
+
+  const driving = withBusinessRows("driving-school", "module-05", [
+    { id: "lesson-1", lessonDate: "2026-12-15", startTime: "10:00", endTime: "11:00", instructor: "مدرب 1", vehicle: "سيارة 1" }
+  ]);
+  assert.throws(() => applyShopOperation(driving, operation("business.record.save", {
+    systemKey: "driving-school", moduleKey: "module-05",
+    record: { id: "lesson-2", lessonDate: "2026-12-15", startTime: "10:30", endTime: "11:30", instructor: "مدرب 1", vehicle: "سيارة 2" }
+  })), /يتداخل/);
+
+  const salon = withBusinessRows("salon", "module-03", [
+    { id: "booking-1", employee: "حلاق 1", date: "2026-12-15", time: "10:00", service: "قص شعر", status: "مؤكد" }
+  ]);
+  salon.systemSettings.preferences.businessSystems.salon["module-05"] = [
+    { id: "service-1", name: "قص شعر", duration: 45 },
+    { id: "service-2", name: "حلاقة كاملة", duration: 60 }
+  ];
+  assert.throws(() => applyShopOperation(salon, operation("business.record.save", {
+    systemKey: "salon", moduleKey: "module-03",
+    record: { id: "booking-2", employee: "حلاق 1", date: "2026-12-15", time: "10:30", service: "حلاقة كاملة", status: "مؤكد" }
+  })), /تتداخل/);
+});
+
 test("server reducer rejects duplicate employee attendance for the same day", () => {
   const snapshot = createDefaultSnapshot();
   snapshot.hrms.attendance.push({
