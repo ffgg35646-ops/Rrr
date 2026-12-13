@@ -258,6 +258,14 @@ test("real-estate installments must reference a contract and stay within its val
     record: { id: "installment-over", contractNo: "RE-100", amount: 500, paid: 100 }
   })), /يتجاوز قيمة العقد/);
 
+  assert.throws(() => applyShopOperation(snapshot, operation("business.record.save", {
+    systemKey: "real-estate", moduleKey: "module-04",
+    record: { id: "contract-1", contractNo: "RE-100", property: "Building", unit: "1", startDate: "2026-01-01", endDate: "2027-01-01", amount: 500 }
+  })), /لا يمكن تقليل قيمة العقد/);
+  assert.throws(() => applyShopOperation(snapshot, operation("business.record.delete", {
+    systemKey: "real-estate", moduleKey: "module-04", recordId: "contract-1"
+  })), /له أقساط مسجلة/);
+
   const valid = applyShopOperation(snapshot, operation("business.record.save", {
     systemKey: "real-estate", moduleKey: "module-05",
     record: { id: "installment-valid", contractNo: "RE-100", amount: 400, paid: 200, paymentMethod: "نقدي" }
@@ -299,6 +307,17 @@ test("flight tickets and refunds must reference a booking and refunds cannot exc
   }));
   assert.equal(validRefund.expenses.find(entry => entry.id === "business-finance:flight-booking:refund-valid")?.kind, "مصروف");
   assert.equal(validRefund.expenses.find(entry => entry.id === "business-finance:flight-booking:refund-valid")?.amount, 100);
+
+  assert.throws(() => applyShopOperation(validRefund, operation("business.record.save", {
+    systemKey: "flight-booking", moduleKey: "module-07",
+    record: { id: "collection-1", bookingNo: "BK-100", type: "تحصيل", amount: 50 }
+  })), /استردادات الطيران تتجاوز/);
+  assert.throws(() => applyShopOperation(validRefund, operation("business.record.delete", {
+    systemKey: "flight-booking", moduleKey: "module-07", recordId: "collection-1"
+  })), /حذف التحصيل/);
+  assert.throws(() => applyShopOperation(validRefund, operation("business.record.delete", {
+    systemKey: "flight-booking", moduleKey: "module-04", recordId: "booking-1"
+  })), /مرتبط بتذاكر أو حركات مالية/);
 });
 
 test("server reducer rejects duplicate employee attendance for the same day", () => {
