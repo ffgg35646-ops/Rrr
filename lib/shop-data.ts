@@ -583,6 +583,47 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       item.off = Boolean(payload.off);
       break;
     }
+    case "business.record.save": {
+      const systemKey = String(payload.systemKey || "");
+      const moduleKey = String(payload.moduleKey || "");
+      const record = payload.record as Record<string, unknown>;
+      if (!/^[a-z0-9-]{2,64}$/.test(systemKey) || !/^[a-z0-9-]{2,64}$/.test(moduleKey) || !record || !String(record.id || "")) {
+        throw new Error("بيانات سجل النظام المتخصص غير صحيحة.");
+      }
+      const preferences = state.systemSettings.preferences || {};
+      const current = preferences.businessSystems && typeof preferences.businessSystems === "object"
+        ? preferences.businessSystems as Record<string, Record<string, Array<Record<string, unknown>>>>
+        : {};
+      const system = current[systemKey] || {};
+      const rows = Array.isArray(system[moduleKey]) ? [...system[moduleKey]] : [];
+      const index = rows.findIndex((row) => String(row.id) === String(record.id));
+      if (index >= 0) rows[index] = { ...rows[index], ...record };
+      else rows.unshift(record);
+      state.systemSettings.preferences = {
+        ...preferences,
+        businessSystems: { ...current, [systemKey]: { ...system, [moduleKey]: rows } }
+      };
+      break;
+    }
+    case "business.record.delete": {
+      const systemKey = String(payload.systemKey || "");
+      const moduleKey = String(payload.moduleKey || "");
+      const recordId = String(payload.recordId || "");
+      if (!/^[a-z0-9-]{2,64}$/.test(systemKey) || !/^[a-z0-9-]{2,64}$/.test(moduleKey) || !recordId) {
+        throw new Error("بيانات حذف السجل غير صحيحة.");
+      }
+      const preferences = state.systemSettings.preferences || {};
+      const current = preferences.businessSystems && typeof preferences.businessSystems === "object"
+        ? preferences.businessSystems as Record<string, Record<string, Array<Record<string, unknown>>>>
+        : {};
+      const system = current[systemKey] || {};
+      const rows = Array.isArray(system[moduleKey]) ? system[moduleKey] : [];
+      state.systemSettings.preferences = {
+        ...preferences,
+        businessSystems: { ...current, [systemKey]: { ...system, [moduleKey]: rows.filter((row) => String(row.id) !== recordId) } }
+      };
+      break;
+    }
     case "hrms.save": {
       const kind = String(payload.kind || "");
       const record = payload.record as HRMSRecord;
