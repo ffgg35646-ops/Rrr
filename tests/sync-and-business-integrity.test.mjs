@@ -224,6 +224,83 @@ test("business systems reject duplicate identifiers and overlapping instructor/e
   })), /تتداخل/);
 });
 
+test("real-estate contracts do not overlap for the same property and unit", () => {
+  const snapshot = withBusinessRows("real-estate", "module-04", [
+    { id: "contract-old", contractNo: "RE-1", property: "Tower A", unit: "12", startDate: "2026-12-01", endDate: "2027-02-01", amount: 1000 }
+  ]);
+  assert.throws(() => applyShopOperation(snapshot, operation("business.record.save", {
+    systemKey: "real-estate", moduleKey: "module-04",
+    record: { id: "contract-overlap", contractNo: "RE-2", property: "Tower A", unit: "12", startDate: "2027-01-15", endDate: "2027-03-01", amount: 500 }
+  })), /مدة عقد متداخلة/);
+
+  const valid = applyShopOperation(snapshot, operation("business.record.save", {
+    systemKey: "real-estate", moduleKey: "module-04",
+    record: { id: "contract-other-unit", contractNo: "RE-3", property: "Tower A", unit: "13", startDate: "2027-01-15", endDate: "2027-03-01", amount: 500 }
+  }));
+  assert.equal(valid.systemSettings.preferences.businessSystems["real-estate"]["module-04"].length, 2);
+});
+
+test("real-estate installments must reference a contract and stay within its value", () => {
+  const snapshot = withBusinessRows("real-estate", "module-04", [
+    { id: "contract-1", contractNo: "RE-100", property: "Building", unit: "1", startDate: "2026-01-01", endDate: "2027-01-01", amount: 1000 }
+  ]);
+  snapshot.systemSettings.preferences.businessSystems["real-estate"]["module-05"] = [
+    { id: "installment-1", contractNo: "RE-100", amount: 600, paid: 500 }
+  ];
+
+  assert.throws(() => applyShopOperation(snapshot, operation("business.record.save", {
+    systemKey: "real-estate", moduleKey: "module-05",
+    record: { id: "installment-missing", contractNo: "RE-404", amount: 100, paid: 100 }
+  })), /رقم العقد غير موجود/);
+
+  assert.throws(() => applyShopOperation(snapshot, operation("business.record.save", {
+    systemKey: "real-estate", moduleKey: "module-05",
+    record: { id: "installment-over", contractNo: "RE-100", amount: 500, paid: 100 }
+  })), /يتجاوز قيمة العقد/);
+
+  const valid = applyShopOperation(snapshot, operation("business.record.save", {
+    systemKey: "real-estate", moduleKey: "module-05",
+    record: { id: "installment-valid", contractNo: "RE-100", amount: 400, paid: 200, paymentMethod: "نقدي" }
+  }));
+  assert.equal(valid.expenses.find(entry => entry.id === "business-finance:real-estate:installment-valid")?.amount, 200);
+});
+
+test("flight tickets and refunds must reference a booking and refunds cannot exceed collections", () => {
+  const snapshot = withBusinessRows("flight-booking", "module-04", [
+    { id: "booking-1", bookingNo: "BK-100", pnr: "PNR-100", status: "مؤكد" },
+    { id: "booking-cancelled", bookingNo: "BK-200", status: "ملغي" }
+  ]);
+  snapshot.systemSettings.preferences.businessSystems["flight-booking"]["module-05"] = [];
+  snapshot.systemSettings.preferences.businessSystems["flight-booking"]["module-07"] = [
+    { id: "collection-1", bookingNo: "BK-100", type: "تحصيل", amount: 200 }
+  ];
+
+  assert.throws(() => applyShopOperation(snapshot, operation("business.record.save", {
+    systemKey: "flight-booking", moduleKey: "module-05",
+    record: { id: "ticket-missing", bookingNo: "BK-404", ticketNo: "T-404" }
+  })), /رقم الحجز غير موجود/);
+  assert.throws(() => applyShopOperation(snapshot, operation("business.record.save", {
+    systemKey: "flight-booking", moduleKey: "module-05",
+    record: { id: "ticket-cancelled", bookingNo: "BK-200", ticketNo: "T-200" }
+  })), /حجز ملغي/);
+  assert.throws(() => applyShopOperation(snapshot, operation("business.record.save", {
+    systemKey: "flight-booking", moduleKey: "module-07",
+    record: { id: "refund-over", bookingNo: "BK-100", type: "استرداد", amount: 201 }
+  })), /تتجاوز المبالغ المحصلة/);
+
+  const validTicket = applyShopOperation(snapshot, operation("business.record.save", {
+    systemKey: "flight-booking", moduleKey: "module-05",
+    record: { id: "ticket-valid", bookingNo: "BK-100", ticketNo: "T-100" }
+  }));
+  assert.equal(validTicket.systemSettings.preferences.businessSystems["flight-booking"]["module-05"].length, 1);
+  const validRefund = applyShopOperation(validTicket, operation("business.record.save", {
+    systemKey: "flight-booking", moduleKey: "module-07",
+    record: { id: "refund-valid", bookingNo: "BK-100", type: "استرداد", amount: 100, paymentMethod: "نقدي" }
+  }));
+  assert.equal(validRefund.expenses.find(entry => entry.id === "business-finance:flight-booking:refund-valid")?.kind, "مصروف");
+  assert.equal(validRefund.expenses.find(entry => entry.id === "business-finance:flight-booking:refund-valid")?.amount, 100);
+});
+
 test("server reducer rejects duplicate employee attendance for the same day", () => {
   const snapshot = createDefaultSnapshot();
   snapshot.hrms.attendance.push({
