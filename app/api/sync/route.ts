@@ -160,6 +160,10 @@ export async function GET(request: Request) {
         deviceId: String(event.deviceId || ""),
         operation: event.operation || null
       })),
+      // Role permissions are lightweight metadata. Send the current definitions
+      // on every pull so staff clients receive revocations and grants even when
+      // the settings event itself is not visible to them.
+      roleDefinitions: visibilitySnapshot.systemSettings.roles,
       cursor: nextCursor,
       complete,
       serverTime: new Date().toISOString()
