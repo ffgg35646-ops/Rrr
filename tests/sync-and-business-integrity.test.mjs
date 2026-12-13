@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { applyShopOperation, createDefaultSnapshot } from "../lib/shop-data.ts";
 import { isAppendOnlyOperation } from "../lib/sync-policy.ts";
-import { canAccessPage, canPerformSyncOperation, canViewSyncOperation, projectSnapshotForRole } from "../lib/permissions.ts";
+import { canAccessPage, canPerformSyncOperation, canViewSyncOperation, projectSnapshotForRole, getHrmsTabsForRole } from "../lib/permissions.ts";
 
 function operation(type, payload) {
   return { id: "test-operation", type, payload, baseVersion: 1, createdAt: "2026-12-13T08:00:00.000Z" };
@@ -134,7 +134,6 @@ test("configured custom roles receive HRMS tabs only when the HRMS page is grant
     name: "مسؤول شؤون الموظفين",
     permissions: { "نظام إدارة الموارد البشرية (HRMS)": { view: true, add: true, edit: true, delete: false } }
   });
-  const { getHrmsTabsForRole } = require("../lib/permissions.ts");
   assert.ok(getHrmsTabsForRole(snapshot, "مسؤول شؤون الموظفين").includes("الموظفون"));
   assert.equal(getHrmsTabsForRole(snapshot, "دور بلا صلاحية").length, 0);
 });
