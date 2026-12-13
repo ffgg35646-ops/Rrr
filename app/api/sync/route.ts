@@ -30,36 +30,6 @@ async function ensureState() {
   return states;
 }
 
-function isOverwriteOperation(operation: ShopOperation, snapshot: ShopSnapshot) {
-  const payload = operation.payload || {};
-  if (operation.type === "rename" || operation.type === "balances.set") return true;
-  if (operation.type === "stock.adjust") return payload.mode === "set" || payload.mode === "opening";
-  if (operation.type === "stock.count.save") return true;
-  if (operation.type === "item.save") {
-    const item = payload.item as { id?: string } | undefined;
-    return snapshot.items.some((entry) => entry.id === String(item?.id || ""));
-  }
-  if (operation.type === "party.save") {
-    const party = payload.party as { id?: string } | undefined;
-    return snapshot.parties.some((entry) => entry.id === String(party?.id || ""));
-  }
-  if (operation.type === "branch.save") {
-    const branch = payload.branch as { id?: string } | undefined;
-    return snapshot.branches.some((entry) => entry.id === String(branch?.id || ""));
-  }
-  if (operation.type === "seller.save") {
-    const seller = payload.seller as { id?: string } | undefined;
-    return snapshot.sellers.some((entry) => entry.id === String(seller?.id || ""));
-  }
-  if (operation.type === "user.save") {
-    const user = payload.user as { id?: string } | undefined;
-    return snapshot.users.some((entry) => entry.id === String(user?.id || ""));
-  }
-  return [
-    "item.toggle", "party.toggle", "branch.toggle",
-    "seller.toggle", "user.toggle"
-  ].includes(operation.type);
-}
 
 async function readSnapshot(): Promise<ShopSnapshot> {
   const states = await ensureState();
@@ -147,17 +117,9 @@ export async function POST(request: Request) {
           const currentSnapshot = normaliseSnapshot(current?.snapshot || current);
           currentSnapshot.version = currentVersion;
 
-          // Absolute edits are accepted only if their source revision is still
-          // the one expected after earlier operations from this same sync batch.
-          // Append-only and delta operations can still apply to the latest snapshot.
-          if (operation.baseVersion !== undefined && isOverwriteOperation(operation, currentSnapshot)) {
-            const expectedVersion = Number(operation.baseVersion) + acceptedInBatch;
-            if (!Number.isFinite(expectedVersion) || expectedVersion !== currentVersion) {
-              rejection = "تعارض: توجد نسخة أونلاين أحدث لهذا العنصر. تم الاحتفاظ بتحديث الأونلاين.";
-              return;
-            }
-          }
-
+          // Local-first conflict policy: the queued device operation is the
+          // user's committed change. Apply it to the latest cloud snapshot even
+          // when its baseVersion is older; never reject it in favor of cloud data.
           const nextSnapshot = applyShopOperation(currentSnapshot, operation);
           const nextVersion = currentVersion + 1;
           nextSnapshot.version = nextVersion;
