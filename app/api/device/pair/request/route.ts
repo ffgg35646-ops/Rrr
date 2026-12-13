@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { randomBytes } from "node:crypto";
 import { getDb } from "@/lib/mongodb";
-import { hashSecret, newSecret } from "@/lib/device-sync-auth";
+import { hashSecret } from "@/lib/device-sync-auth";
 
 export const runtime = "nodejs";
 
