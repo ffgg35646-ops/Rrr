@@ -109,7 +109,7 @@ function configureAutoUpdates() {
 
   // First check shortly after startup, then retry hourly. Focusing the app also
   // checks again, so a machine that reconnects to the internet is not left stale.
-  setTimeout(() => checkForDesktopUpdates(true), 12000);
+  setTimeout(() => checkForDesktopUpdates(false), 12000);
   setInterval(() => checkForDesktopUpdates(true), UPDATE_CHECK_INTERVAL_MS);
 }
 
