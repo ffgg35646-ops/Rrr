@@ -449,7 +449,7 @@ export default function HomePage() {
             <div><strong>REE</strong><small>نظام إدارة المحل</small></div>
           </div>
           <h1>{loginMode === "local" ? "دخول البرنامج المحلي" : authMode === "register" ? "إنشاء حساب جديد" : "تسجيل الدخول"}</h1>
-          <p className="login-help">{loginMode === "local" ? "اختر المستخدم المحلي. الحسابات وكلمات المرور محفوظة على هذا الكمبيوتر فقط." : authMode === "register" ? "أنشئ حساب الموقع بالبريد الإلكتروني، ثم أكد بريدك لتفعيله." : "سجّل الدخول بحساب الموقع. بعد ذلك يمكنك استخدامه دون اتصال على هذا الجهاز."}</p>
+          <p className="login-help">{loginMode === "local" ? "اختر المستخدم المحلي. الحسابات وكلمات المرور محفوظة على هذا الكمبيوتر فقط. أول تشغيل: admin / 1234 — غيّر كلمة المرور بعد الدخول." : authMode === "register" ? "أنشئ حساب الموقع بالبريد الإلكتروني، ثم أكد بريدك لتفعيله." : "سجّل الدخول بحساب الموقع. بعد ذلك يمكنك استخدامه دون اتصال على هذا الجهاز."}</p>
           {loginMode === "local" ? <label className="field">المستخدم المحلي
             <select className="login-input" value={selectedLocalUser} onChange={(e) => setSelectedLocalUser(e.target.value)}>{localUsers.map((user) => <option key={user.id} value={user.id}>{user.username}{user.role === "admin" ? " · مدير" : " · مستخدم"}</option>)}</select>
           </label> : <label className="field">اسم المستخدم
