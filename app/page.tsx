@@ -244,6 +244,8 @@ export default function HomePage() {
             await db.localUsers.bulkAdd(users);
           }
           setLocalUsers(users.filter((user) => user.active).sort((x, y) => x.username.localeCompare(y.username)));
+          const firstActive = users.find((user) => user.active);
+          if (firstActive) setSelectedLocalUser(firstActive.id);
         }
         const savedAuth = await db.kv.get("auth");
         const savedSnapshot = await db.kv.get("snapshot");
@@ -551,7 +553,7 @@ export default function HomePage() {
                 <i /> {isOnline ? "متصل" : "أوفلاين"}
               </span>
               {pendingCount > 0 && <span className="pending-chip">{pendingCount} معلقة</span>}
-              <button className="sync-button" onClick={() => auth && syncNow(auth)} disabled={!isOnline}>↻ <span>مزامنة</span></button>
+              <button className="sync-button" onClick={() => auth && syncNow(auth)} disabled={!isOnline || Boolean(auth.localUser && !auth.deviceToken)}>↻ <span>{auth.localUser ? "تحديث البيانات من الموقع" : "تحديث البيانات من البرنامج"}</span></button>
             </div>
           </header>
 
