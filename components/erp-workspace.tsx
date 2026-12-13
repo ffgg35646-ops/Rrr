@@ -862,7 +862,6 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
           <Panel title="بنود طلب الشراء">
             <DataTable headers={["المنتج *", "الوصف", "الكمية", "السعر", "الخصم", "الضريبة", "الإجمالي", ""]}>
               {lines.map((line, index) => {
-                const item = activeItems.find((entry) => entry.id === line.itemId);
                 return <tr key={index}>
                   <td><SelectInput value={line.itemId} onChange={(e) => { const selected = activeItems.find((entry) => entry.id === e.target.value); updateLine(index, { itemId: e.target.value, description: selected?.n || "", price: String(selected?.cost || 0) }); }}><option value="">اختر صنفًا</option>{activeItems.map((entry) => <option key={entry.id} value={entry.id}>{entry.n} · {entry.code}</option>)}</SelectInput></td>
                   <td><TextInput value={line.description} onChange={(e) => updateLine(index, { description: e.target.value })} /></td>
