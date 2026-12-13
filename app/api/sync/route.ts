@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
-import type { Document } from "mongodb";
+import { ObjectId, type Document } from "mongodb";
 import { getDb, getMongoClient } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
 import { getActiveDevice } from "@/lib/device-sync-auth";
 import { isAppendOnlyOperation } from "@/lib/sync-policy";
+import { canPerformSyncOperation, canViewSyncOperation, projectSnapshotForRole } from "@/lib/permissions";
 import {
   applyShopOperation,
   createDefaultSnapshot,
@@ -19,9 +20,34 @@ type ShopEventRecord = Document & { _id: string; type?: string; baseVersion?: nu
 
 async function authorized(request: Request) {
   const session = verifySession(bearerToken(request));
-  if (session?.storeId) return { ...session, deviceId: undefined };
+  if (session?.storeId && session.accountId) {
+    let userId: ObjectId;
+    try { userId = new ObjectId(session.sub); } catch { return null; }
+    const user = await (await getDb()).collection("users").findOne({
+      _id: userId,
+      accountId: session.accountId,
+      storeId: session.storeId,
+      active: { $ne: false }
+    });
+    if (!user) return null;
+    return {
+      accountId: String(user.accountId),
+      storeId: String(user.storeId),
+      username: String(user.username),
+      role: String(user.role || "owner"),
+      branchId: String(user.branchId || ""),
+      legacyOwner: Boolean(user.legacyOwner),
+      deviceId: undefined
+    };
+  }
   const device = await getActiveDevice(request);
-  return device ? { ...device, legacyOwner: false } : null;
+  return device ? {
+    ...device,
+    username: String(device.username || "owner"),
+    role: "owner",
+    branchId: "",
+    legacyOwner: false
+  } : null;
 }
 
 async function ensureState(storeId: string, legacyOwner = false) {
@@ -97,7 +123,12 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
 
     if (url.searchParams.get("bootstrap") === "1" || !url.searchParams.has("since")) {
-      const snapshot = await readSnapshot(storeId, identity.legacyOwner);
+      const snapshot = projectSnapshotForRole(
+        await readSnapshot(storeId, identity.legacyOwner),
+        String(identity.role || ""),
+        String(identity.username || ""),
+        String(identity.branchId || "")
+      );
       return NextResponse.json({
         snapshot,
         cursor: Number(snapshot.version || cursor),
@@ -118,8 +149,12 @@ export async function GET(request: Request) {
       events.every((event, index) => Number(event.sequence) === since + index + 1);
     const nextCursor = events.length === 500 ? lastSequence : cursor;
 
+    const visibilitySnapshot = await readSnapshot(storeId, identity.legacyOwner);
+    const visibleEvents = events.filter(event =>
+      !event.operation || canViewSyncOperation(visibilitySnapshot, String(identity.role || ""), event.operation)
+    );
     return NextResponse.json({
-      events: events.map((event) => ({
+      events: visibleEvents.map((event) => ({
         id: String(event._id),
         sequence: Number(event.sequence || 0),
         deviceId: String(event.deviceId || ""),
@@ -154,7 +189,8 @@ export async function POST(request: Request) {
     const appliedIds: string[] = [];
     const rejected: Array<{ id: string; reason: string; retryable?: boolean }> = [];
 
-    for (const operation of ops) {
+    for (const originalOperation of ops) {
+      const operation = originalOperation;
       const id = String(operation?.id || "");
       if (!id || id.length > 120 || !String(operation?.type || "")) {
         rejected.push({ id: id || "unknown", reason: "بيانات المزامنة غير صالحة." });
@@ -182,6 +218,16 @@ export async function POST(request: Request) {
           const currentSnapshot = normaliseSnapshot(current?.snapshot || current);
           currentSnapshot.version = currentVersion;
 
+          if (!canPerformSyncOperation(
+            currentSnapshot,
+            String(identity.role || ""),
+            operation,
+            String(identity.username || "")
+          )) {
+            rejection = "ليس لديك صلاحية لتنفيذ هذه العملية. راجع مدير المؤسسة لتحديث دورك.";
+            return;
+          }
+
           // Append-only transactions can be safely replayed against the latest
           // state. Absolute edits must be rejected when another device changed
           // the shared state after this device's base revision.
@@ -198,7 +244,33 @@ export async function POST(request: Request) {
             }
           }
 
-          const nextSnapshot = applyShopOperation(currentSnapshot, operation);
+          const actor = String(identity.username || "");
+          const stampedOperation: ShopOperation = { ...operation, payload: { ...(operation.payload || {}) } };
+          const stampedPayload = stampedOperation.payload!;
+          if (stampedOperation.type === "note.save") {
+            const note = stampedPayload.note as Record<string, unknown> | undefined;
+            if (note) stampedPayload.note = { ...note, ...(String(identity.role || "").toLowerCase() === "owner" || String(identity.role || "").toLowerCase() === "admin" ? {} : { ownerId: actor }) };
+          } else if (stampedOperation.type === "business.record.save" || stampedOperation.type === "hrms.save") {
+            const key = stampedOperation.type === "business.record.save" ? "record" : "record";
+            const record = stampedPayload[key] as Record<string, unknown> | undefined;
+            if (record) stampedPayload[key] = { ...record, createdBy: String(record.createdBy || actor) };
+          } else {
+            const nestedKey = stampedOperation.type === "invoice.create" ? "invoice"
+              : stampedOperation.type === "voucher.create" ? "voucher"
+              : stampedOperation.type === "party.save" ? "party"
+              : stampedOperation.type === "item.save" ? "item"
+              : stampedOperation.type === "quote.save" ? "quote"
+              : stampedOperation.type === "purchaseOrder.save" ? "purchaseOrder"
+              : "";
+            if (nestedKey) {
+              const record = stampedPayload[nestedKey] as Record<string, unknown> | undefined;
+              if (record) stampedPayload[nestedKey] = { ...record, createdBy: String(record.createdBy || actor) };
+            }
+            if (stampedOperation.type === "expense.create" || stampedOperation.type === "stock.request") {
+              stampedPayload.createdBy = actor;
+            }
+          }
+          const nextSnapshot = applyShopOperation(currentSnapshot, stampedOperation);
           const nextVersion = currentVersion + 1;
           nextSnapshot.version = nextVersion;
 
@@ -219,7 +291,7 @@ export async function POST(request: Request) {
             baseVersion: operation.baseVersion ?? null,
             sequence: nextVersion,
             deviceId,
-            operation,
+            operation: stampedOperation,
             createdAt: operation.createdAt ? new Date(operation.createdAt) : new Date(),
             syncedAt: new Date()
           }, { session });
@@ -241,7 +313,12 @@ export async function POST(request: Request) {
       }
     }
 
-    const snapshot = await readSnapshot(storeId, identity.legacyOwner);
+    const snapshot = projectSnapshotForRole(
+      await readSnapshot(storeId, identity.legacyOwner),
+      String(identity.role || ""),
+      String(identity.username || ""),
+      String(identity.branchId || "")
+    );
     return NextResponse.json({
       snapshot,
       appliedIds,
