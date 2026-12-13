@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { getDb } from "@/lib/mongodb";
+import type { Document } from "mongodb";
 
 export type RateLimitDimension = {
   scope: string;
@@ -15,7 +16,7 @@ export type RateLimitDimension = {
  */
 export async function rateLimitExceeded(dimensions: RateLimitDimension[]): Promise<number | null> {
   const db = await getDb();
-  const counters = db.collection("api_rate_limits");
+  const counters = db.collection<Document & { _id: string; count?: number; expiresAt: Date; scope: string }>("api_rate_limits");
   await counters.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
   const now = Date.now();
