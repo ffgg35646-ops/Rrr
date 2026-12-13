@@ -39,7 +39,7 @@ export type CheckRecord = {
 export type BankMatch = { id: string; date: string; statement: number; book: number };
 export type StockMovement = { id: string; date: string; type: string; itemId: string; branchId: string; quantity: number; unitCost: number; note: string };
 export type PartyMovement = { id: string; date: string; partyId: string; type: string; amount: number; after: number };
-export type ExpenseEntry = { id: string; date: string; kind: "مصروف" | "إيراد"; category: string; amount: number; account: AccountIndex; note: string };
+export type ExpenseEntry = { id: string; date: string; kind: "مصروف" | "إيراد"; category: string; amount: number; account: AccountIndex; note: string; createdBy?: string };
 export type StockMove = { id: string; name: string; text: string; date: string };
 export type ShopUser = {
   id: string; n: string; user: string; branchId: string; phone: string; email: string;
@@ -47,7 +47,7 @@ export type ShopUser = {
 };
 export type Seller = { id: string; n: string; code: string; branchId: string; user: string; rate: number; off?: boolean };
 export type StockCount = { branchId: string; start: Record<string, number>; counted: Record<string, number>; openedAt: string };
-export type StockRequest = { id: string; branchId: string; type: "استلام" | "صرف"; source: string; note: string; date: string; lines: Array<{ itemId: string; quantity: number }>; status: "في انتظار الإذن" | "تمت" | "مرفوضة" };
+export type StockRequest = { id: string; createdBy?: string; branchId: string; type: "استلام" | "صرف"; source: string; note: string; date: string; lines: Array<{ itemId: string; quantity: number }>; status: "في انتظار الإذن" | "تمت" | "مرفوضة" };
 
 export type FinanceAccount = { code: string; name: string; parent: string; branchId?: string; active: boolean };
 export type JournalLine = { account: string; note: string; debit: number; credit: number; costCenterId?: string };
