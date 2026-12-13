@@ -132,6 +132,8 @@ export async function GET(request: Request) {
       return NextResponse.json({
         snapshot,
         cursor: Number(snapshot.version || cursor),
+        principal: { username: identity.username, role: identity.role, branchId: identity.branchId },
+        roleDefinitions: snapshot.systemSettings.roles,
         serverTime: new Date().toISOString()
       });
     }
@@ -164,6 +166,7 @@ export async function GET(request: Request) {
       // on every pull so staff clients receive revocations and grants even when
       // the settings event itself is not visible to them.
       roleDefinitions: visibilitySnapshot.systemSettings.roles,
+      principal: { username: identity.username, role: identity.role, branchId: identity.branchId },
       cursor: nextCursor,
       complete,
       serverTime: new Date().toISOString()
