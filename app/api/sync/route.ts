@@ -151,7 +151,7 @@ export async function POST(request: Request) {
     const states = await ensureState(storeId, identity.legacyOwner);
     const appliedIds: string[] = [];
     const rejected: Array<{ id: string; reason: string; retryable?: boolean }> = [];
-    const appendOnlyTypes = new Set(["sale", "purchase", "expense", "invoice.create", "voucher.create", "stock.adjust", "transfer.create", "expense.create", "account.adjust", "money.transfer", "check.create", "bank.match"]);
+    const appendOnlyTypes = new Set(["sale", "purchase", "expense", "invoice.create", "voucher.create", "stock.adjust", "transfer.create", "expense.create", "account.adjust", "money.transfer", "check.create", "bank.match", "hrms.save", "hrms.status", "business.record.save", "business.record.delete"]);
 
     for (const operation of ops) {
       const id = String(operation?.id || "");
