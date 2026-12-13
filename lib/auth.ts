@@ -21,10 +21,11 @@ function sessionSecret() {
   return secret;
 }
 
-export function createSession(user: { id: string; username: string; accountId?: string; storeId?: string; legacyOwner?: boolean }) {
+export function createSession(user: { id: string; username: string; role?: string; accountId?: string; storeId?: string; legacyOwner?: boolean }) {
   const payload = Buffer.from(JSON.stringify({
     sub: user.id,
     username: user.username,
+    role: user.role || "owner",
     accountId: user.accountId || user.id,
     storeId: user.storeId || "",
     legacyOwner: Boolean(user.legacyOwner),
@@ -48,7 +49,7 @@ export function verifySession(token: string | null) {
   if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) return null;
   try {
     const payload = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8")) as {
-      sub: string; username: string; accountId?: string; storeId?: string; legacyOwner?: boolean; exp: number;
+      sub: string; username: string; role?: string; accountId?: string; storeId?: string; legacyOwner?: boolean; exp: number;
     };
     if (!payload.sub || !payload.username || payload.exp < Math.floor(Date.now() / 1000)) return null;
     return payload;
