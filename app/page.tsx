@@ -50,8 +50,10 @@ export default function HomePage() {
   const [isOnline, setIsOnline] = useState(true);
   const [pendingCount, setPendingCount] = useState(0);
   const [syncMessage, setSyncMessage] = useState("البيانات التجريبية حتى ربط قاعدة البيانات.");
-  const [loginUsername, setLoginUsername] = useState("admin");
+  const [loginUsername, setLoginUsername] = useState("");
+  const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
+  const [authMode, setAuthMode] = useState<"login" | "register">("login");
   const [loginError, setLoginError] = useState("");
   const [loginBusy, setLoginBusy] = useState(false);
   const [activePage, setActivePage] = useState("الرئيسية");
@@ -265,42 +267,50 @@ export default function HomePage() {
     setLoginError("");
     setLoginBusy(true);
     const username = loginUsername.trim();
-
+    const db = localDb();
     try {
-      if (navigator.onLine) {
-        const response = await fetch("/api/auth/login", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ username, password: loginPassword })
-        });
+      if (authMode === "register") {
+        const accountId = makeId();
+        const storeId = makeId();
+        const salt = makeId().replace(/-/g, "");
+        const hash = await passwordDigest(loginPassword, salt);
+        if (navigator.onLine) {
+          const response = await fetch("/api/auth/register", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username, email: loginEmail, password: loginPassword, accountId, storeId }) });
+          const data = await response.json() as LoginResponse;
+          if (!response.ok) throw new Error(data.error || "تعذر إنشاء الحساب.");
+          const session: AuthSession = { token: data.token, user: data.user, offlineCredential: data.offlineCredential };
+          await db.kv.put({ key: "auth", value: session });
+          setAuth(session); setLoginPassword("");
+          setSyncMessage("تم إنشاء الحساب وربطه بالمحل. جارٍ تجهيز المزامنة.");
+          await syncNow(session);
+        } else {
+          const session: AuthSession = { token: "", user: { id: accountId, username, role: "owner", accountId, storeId }, offlineCredential: { salt, hash }, pendingRegistration: true, offline: true };
+          await db.kv.put({ key: "auth", value: session });
+          setAuth(session); setLoginPassword("");
+          setSyncMessage("تم إنشاء الحساب محليًا. عند عودة الإنترنت أدخل بياناتك مرة أخرى لتسجيله وربطه بالسحابة.");
+        }
+      } else if (navigator.onLine) {
+        const cached = (await db.kv.get("auth"))?.value as AuthSession | undefined;
+        const endpoint = cached?.pendingRegistration ? "/api/auth/register" : "/api/auth/login";
+        const payload = cached?.pendingRegistration ? { username, email: loginEmail, password: loginPassword, accountId: cached.user.accountId, storeId: cached.user.storeId } : { username, password: loginPassword };
+        const response = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
         const data = await response.json() as LoginResponse;
         if (!response.ok) throw new Error(data.error || "تعذر تسجيل الدخول.");
         const session: AuthSession = { token: data.token, user: data.user, offlineCredential: data.offlineCredential };
-        await localDb().kv.put({ key: "auth", value: session });
-        setAuth(session);
-        setLoginPassword("");
-        setSyncMessage("تم تسجيل الدخول. بيانات الجهاز المحلية هي الأساس؛ ستتم مزامنة العمليات تلقائيًا.");
+        await db.kv.put({ key: "auth", value: session }); setAuth(session); setLoginPassword("");
+        setSyncMessage("تم تسجيل الدخول. جارٍ مزامنة بيانات هذا المحل.");
         await syncNow(session);
       } else {
-        const saved = await localDb().kv.get("auth");
-        const cached = saved?.value as AuthSession | undefined;
-        if (!cached || cached.user.username !== username || !cached.offlineCredential) {
-          throw new Error("يلزم تسجيل الدخول مرة واحدة عبر الإنترنت قبل استخدام الوضع الأوفلاين على هذا الجهاز.");
-        }
+        const cached = (await db.kv.get("auth"))?.value as AuthSession | undefined;
+        if (!cached || cached.user.username !== username || !cached.offlineCredential) throw new Error("لا يوجد حساب محفوظ على هذا الجهاز. أنشئ الحساب أو سجل الدخول أولًا.");
         const digest = await passwordDigest(loginPassword, cached.offlineCredential.salt);
         if (digest !== cached.offlineCredential.hash) throw new Error("كلمة المرور غير صحيحة.");
-        const offlineSession = { ...cached, offline: true };
-        setAuth(offlineSession);
-        setLoginPassword("");
-        setSyncMessage("وضع أوفلاين — التعديلات تُحفظ محليًا وتنتظر المزامنة.");
+        const offlineSession = { ...cached, offline: true }; setAuth(offlineSession); setLoginPassword("");
+        setSyncMessage(cached.pendingRegistration ? "الحساب محلي ولم يُربط بالسحابة بعد. اتصل بالإنترنت لتفعيله." : "وضع أوفلاين — التعديلات تُحفظ محليًا وتنتظر المزامنة.");
       }
-    } catch (error) {
-      setLoginError(error instanceof Error ? error.message : "حدث خطأ أثناء تسجيل الدخول.");
-    } finally {
-      setLoginBusy(false);
-    }
+    } catch (error) { setLoginError(error instanceof Error ? error.message : "حدث خطأ أثناء تسجيل الدخول."); }
+    finally { setLoginBusy(false); }
   }
-
   async function logout() {
     await localDb().kv.delete("auth");
     setAuth(null);
@@ -367,17 +377,21 @@ export default function HomePage() {
             <div className="login-mark">R</div>
             <div><strong>REE</strong><small>نظام إدارة المحل</small></div>
           </div>
-          <h1>تسجيل الدخول</h1>
-          <p className="login-help">سجّل الدخول للمتابعة. بعد أول دخول ناجح عبر الإنترنت يمكن استخدام هذا الجهاز دون اتصال.</p>
+          <h1>{authMode === "register" ? "إنشاء حساب جديد" : "تسجيل الدخول"}</h1>
+          <p className="login-help">{authMode === "register" ? "يمكنك إنشاء الحساب حتى بدون إنترنت، وسيتم ربطه بالسحابة عند الاتصال." : "سجّل الدخول بحسابك. بعد تسجيله على هذا الجهاز يمكنك استخدامه دون إنترنت."}</p>
           <label className="field">اسم المستخدم
             <input className="login-input" value={loginUsername} onChange={(e) => setLoginUsername(e.target.value)} autoComplete="username" required />
           </label>
+          {authMode === "register" && <label className="field">البريد الإلكتروني
+            <input className="login-input" type="email" value={loginEmail} onChange={(e) => setLoginEmail(e.target.value)} autoComplete="email" required />
+          </label>}
           <label className="field">كلمة المرور
-            <input className="login-input" type="password" value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} autoComplete="current-password" required />
+            <input className="login-input" type="password" value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} autoComplete={authMode === "register" ? "new-password" : "current-password"} minLength={authMode === "register" ? 8 : undefined} required />
           </label>
           {loginError && <div className="login-error" role="alert">{loginError}</div>}
-          <button className="primary login-submit" disabled={loginBusy}>{loginBusy ? "جارٍ التحقق..." : "دخول"}</button>
-          <div className="login-foot">{isOnline ? "متصل بالإنترنت" : "غير متصل — يتطلب دخولًا سابقًا على هذا الجهاز"} · سجل دخولًا online مرة أولًا لتفعيل الدخول المحلي</div>
+          <button className="primary login-submit" disabled={loginBusy}>{loginBusy ? "جارٍ المعالجة..." : authMode === "register" ? "إنشاء الحساب" : "دخول"}</button>
+          <button type="button" className="login-submit" onClick={() => { setAuthMode(authMode === "login" ? "register" : "login"); setLoginError(""); }}>{authMode === "login" ? "إنشاء حساب جديد" : "لدي حساب بالفعل"}</button>
+          <div className="login-foot">{isOnline ? "متصل بالإنترنت" : "غير متصل — يمكن إنشاء حساب محلي أو الدخول بحساب محفوظ"}</div>
         </form>
       </div>
     );
