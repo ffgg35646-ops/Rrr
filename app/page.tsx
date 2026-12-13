@@ -205,7 +205,16 @@ export default function HomePage() {
     setIsOnline(navigator.onLine);
     const onOnline = () => {
       setIsOnline(true);
-      setSyncMessage("عاد الاتصال — جارٍ تحديث بيانات REE من الخادم.");
+      setSyncMessage("عاد الاتصال — يلزم تفعيل الحساب المحلي على السحابة.");
+      void (async () => {
+        const saved = (await localDb().kv.get("auth"))?.value as AuthSession | undefined;
+        if (saved?.pendingRegistration) {
+          setLoginUsername(saved.user.username);
+          setLoginEmail(saved.user.email || "");
+          setAuthMode("register");
+          setAuth(null);
+        }
+      })();
     };
     const onOffline = () => {
       setIsOnline(false);
@@ -270,8 +279,9 @@ export default function HomePage() {
     const db = localDb();
     try {
       if (authMode === "register") {
-        const accountId = makeId();
-        const storeId = makeId();
+        const savedLocalAuth = (await db.kv.get("auth"))?.value as AuthSession | undefined;
+        const accountId = savedLocalAuth?.pendingRegistration ? (savedLocalAuth.user.accountId || makeId()) : makeId();
+        const storeId = savedLocalAuth?.pendingRegistration ? (savedLocalAuth.user.storeId || makeId()) : makeId();
         const salt = makeId().replace(/-/g, "");
         const hash = await passwordDigest(loginPassword, salt);
         if (navigator.onLine) {
@@ -284,7 +294,7 @@ export default function HomePage() {
           setSyncMessage("تم إنشاء الحساب وربطه بالمحل. جارٍ تجهيز المزامنة.");
           await syncNow(session);
         } else {
-          const session: AuthSession = { token: "", user: { id: accountId, username, role: "owner", accountId, storeId }, offlineCredential: { salt, hash }, pendingRegistration: true, offline: true };
+          const session: AuthSession = { token: "", user: { id: accountId, username, email: loginEmail.trim().toLowerCase(), role: "owner", accountId, storeId }, offlineCredential: { salt, hash }, pendingRegistration: true, offline: true };
           await db.kv.put({ key: "auth", value: session });
           setAuth(session); setLoginPassword("");
           setSyncMessage("تم إنشاء الحساب محليًا. عند عودة الإنترنت أدخل بياناتك مرة أخرى لتسجيله وربطه بالسحابة.");
@@ -312,7 +322,7 @@ export default function HomePage() {
     finally { setLoginBusy(false); }
   }
   async function logout() {
-    await localDb().kv.delete("auth");
+    if (!auth?.pendingRegistration) await localDb().kv.delete("auth");
     setAuth(null);
     setActivePage("الرئيسية");
   }
