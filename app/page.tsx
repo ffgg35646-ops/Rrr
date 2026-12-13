@@ -97,6 +97,7 @@ export default function HomePage() {
       const savedDevice = await db.kv.get("deviceId");
       const deviceId = typeof savedDevice?.value === "string" ? savedDevice.value : makeId();
       if (!savedDevice?.value) await db.kv.put({ key: "deviceId", value: deviceId });
+      const syncDeviceHeaders = session.localUser ? { "X-RRR-Device-Id": deviceId } : {};
 
       const pending = await db.pending.orderBy("createdAt").toArray();
       if (pending.length) {
@@ -109,7 +110,7 @@ export default function HomePage() {
         for (const batch of batches) {
           const response = await fetch("/api/sync", {
             method: "POST",
-            headers: { "Content-Type": "application/json", Authorization: "Bearer " + bearer },
+            headers: { "Content-Type": "application/json", Authorization: "Bearer " + bearer, ...syncDeviceHeaders },
             body: JSON.stringify({ ops: batch, deviceId })
           });
           const batchData = await response.json();
@@ -132,7 +133,7 @@ export default function HomePage() {
           // queued local operation as a local overlay. The queue is preserved
           // so the user can revise a conflicting record and retry it.
           const bootstrap = await fetch("/api/sync?bootstrap=1", {
-            headers: { Authorization: "Bearer " + bearer }
+            headers: { Authorization: "Bearer " + bearer, ...syncDeviceHeaders }
           });
           const cloudData = await bootstrap.json();
           if (!bootstrap.ok) throw new Error(cloudData.error || "تعذر تحديث بيانات الأجهزة الأخرى بعد التعارض.");
@@ -183,7 +184,7 @@ export default function HomePage() {
       let cursorRecord = await db.kv.get("syncCursor");
       if (typeof cursorRecord?.value !== "number") {
         const response = await fetch("/api/sync?bootstrap=1", {
-          headers: { Authorization: "Bearer " + bearer }
+          headers: { Authorization: "Bearer " + bearer, ...syncDeviceHeaders }
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "تعذر تحميل نقطة البداية للمزامنة.");
@@ -238,7 +239,7 @@ export default function HomePage() {
 
       // Pull only events newer than this device's own durable cursor.
       const response = await fetch("/api/sync?since=" + encodeURIComponent(String(cursorRecord.value)), {
-        headers: { Authorization: "Bearer " + bearer }
+        headers: { Authorization: "Bearer " + bearer, ...syncDeviceHeaders }
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "تعذر تنزيل تحديثات الأجهزة الأخرى.");
@@ -265,7 +266,7 @@ export default function HomePage() {
       ));
       if (roleDefinitionsChanged || shouldRefreshPrincipal) {
         const bootstrap = await fetch("/api/sync?bootstrap=1", {
-          headers: { Authorization: "Bearer " + bearer }
+          headers: { Authorization: "Bearer " + bearer, ...syncDeviceHeaders }
         });
         const bootstrapData = await bootstrap.json();
         if (!bootstrap.ok) throw new Error(bootstrapData.error || "تعذر تحديث بيانات الصلاحيات.");
