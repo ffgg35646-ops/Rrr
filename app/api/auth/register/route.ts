@@ -49,7 +49,7 @@ export async function POST(request: Request) {
       if (user.emailVerified === true) {
         const id = String(user._id);
         const token = createSession({ id, username: user.username, accountId: user.accountId, storeId: user.storeId, legacyOwner: user.legacyOwner });
-        return NextResponse.json({ token, user: { id, username: user.username, email: user.email, role: user.role || "owner", accountId: user.accountId, storeId: user.storeId } });
+        return NextResponse.json({ token, user: { id, username: user.username, email: user.email, role: user.role || "owner", accountId: user.accountId, storeId: user.storeId }, offlineCredential: { salt: user.salt, hash: user.passwordHash } });
       }
     } else {
       const salt = newPasswordSalt();
