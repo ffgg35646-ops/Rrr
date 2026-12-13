@@ -247,8 +247,9 @@ export default function HomePage() {
           let users = await db.localUsers.toArray();
           if (!users.length) {
             const salt = makeId().replace(/-/g, "");
-            users = [{ id: makeId(), username: "admin", role: "admin", salt, passwordHash: await passwordDigest("1234", salt), active: true, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }];
-            await db.localUsers.bulkAdd(users);
+            const localAdmin: LocalUserRecord = { id: "local-admin", username: "admin", role: "admin", salt, passwordHash: await passwordDigest("1234", salt), active: true, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+            try { await db.localUsers.add(localAdmin); } catch { /* Another startup pass may have created the first administrator. */ }
+            users = await db.localUsers.toArray();
           }
           setLocalUsers(users.filter((user) => user.active).sort((x, y) => x.username.localeCompare(y.username)));
           const firstActive = users.find((user) => user.active);
