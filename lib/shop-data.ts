@@ -359,8 +359,11 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!input || !String(input.n || "").trim()) throw new Error("اسم الفرع مطلوب.");
       const existing = input.id ? state.branches.find((x) => x.id === input.id) : undefined;
       if (existing) Object.assign(existing, input, { n: String(input.n).trim() });
-      else state.branches.push({ ...input, id: String(input.id || operation.id), key: String(input.key || operation.id), n: String(input.n).trim(), primary: false });
-      state.items.forEach((item) => { item.stock ||= {}; if (item.stock[input.id] === undefined) item.stock[input.id] = 0; });
+      else {
+        const branchId = String(input.id || operation.id);
+        state.branches.push({ ...input, id: branchId, key: String(input.key || operation.id), n: String(input.n).trim(), primary: false });
+        state.items.forEach((item) => { item.stock ||= {}; if (item.stock[branchId] === undefined) item.stock[branchId] = 0; });
+      }
       break;
     }
     case "branch.toggle": {
