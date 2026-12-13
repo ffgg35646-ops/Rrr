@@ -250,14 +250,18 @@ export function canPerformSyncOperation(
 ): boolean {
   // Personal notes stay private even from organization administrators.
   if (operation.type === "note.save") {
-    const note = operation.payload?.note as { ownerId?: string } | undefined;
-    return Boolean(note && String(note.ownerId || "").toLowerCase() === username.toLowerCase());
+    const note = operation.payload?.note as { id?: string; ownerId?: string } | undefined;
+    if (!note || String(note.ownerId || "").toLowerCase() !== username.toLowerCase()) return false;
+    const existing = snapshot.notes.find(item => item.id === String(note.id || ""));
+    if (existing && existing.ownerId.toLowerCase() !== username.toLowerCase()) return false;
+    return canAccessPage(snapshot, role, "ملاحظاتي", existing ? "edit" : "add");
   }
   if (operation.type === "note.delete") {
     const note = snapshot.notes.find((item) => item.id === String(operation.payload?.noteId || ""));
-    if (note) return note.ownerId.toLowerCase() === username.toLowerCase();
-    // Deleting an already-absent note is an idempotent no-op.
-    return true;
+    if (note && note.ownerId.toLowerCase() !== username.toLowerCase()) return false;
+    // Deleting an already-absent note is an idempotent no-op, but still
+    // requires the caller's configured delete permission.
+    return canAccessPage(snapshot, role, "ملاحظاتي", "delete");
   }
   if (isPrivilegedRole(role)) return true;
   if (assignedBranchId && assignedBranchId !== "*" &&
