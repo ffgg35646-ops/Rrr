@@ -1,0 +1,107 @@
+"use client";
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import type { ShopSnapshot } from "@/lib/shop-data";
+
+type Props = { snapshot: ShopSnapshot; onCommit: (type: string, payload: Record<string, unknown>) => Promise<void> };
+type PaymentMethod = { id: string; name: string; accountType: string; treasuryId: string };
+type ExpenseCategory = { id: string; name: string; account: string; taxId: string };
+type TaxRate = { id: string; name: string; rate: number; included: boolean };
+type ApiClient = { id: string; name: string; role: string; branchId: string; active: boolean };
+type CustomField = { id: string; group: string; name: string; entity: string; type: string; required: boolean };
+type Preferences = Record<string, unknown>;
+const NAV = [
+ {id:"general",label:"عام"},{id:"sales",label:"المبيعات"},{id:"pos",label:"نقاط البيع"},{id:"purchases",label:"المشتريات"},
+ {id:"inventory",label:"المخزون"},{id:"clients",label:"العملاء"},{id:"accounting",label:"المحاسبة"},{id:"finance",label:"المالية"},
+ {id:"hr",label:"الموارد البشرية"},{id:"taxes",label:"الضرائب"},{id:"payment_methods",label:"طرق الدفع"},
+ {id:"custom_fields",label:"الحقول الإضافية"},{id:"importing",label:"الاستيراد"},{id:"coding",label:"التكويد"},
+ {id:"api",label:"API Integration"},{id:"printer",label:"الطباعة"}
+];
+const makeId=()=>typeof crypto!=="undefined"&&"randomUUID" in crypto?crypto.randomUUID():"setting-"+Date.now()+"-"+Math.random().toString(16).slice(2);
+const input:CSSProperties={width:"100%",padding:"10px 11px",border:"1px solid #d7deea",borderRadius:8,background:"#fff",color:"#253047",font:"inherit"};
+const button:CSSProperties={padding:"9px 16px",border:0,borderRadius:8,background:"#3b3396",color:"#fff",cursor:"pointer",font:"inherit"};
+const card:CSSProperties={background:"#fff",border:"1px solid #e1e6ef",borderRadius:12,padding:20,display:"grid",gap:16};
+function Field({label,children}:{label:string;children:ReactNode}){return <label style={{display:"grid",gap:6,minWidth:0}}><span style={{fontWeight:600}}>{label}</span>{children}</label>}
+function Toggle({label,checked,onChange}:{label:string;checked:boolean;onChange:(v:boolean)=>void}){return <label style={{display:"flex",alignItems:"center",gap:9,padding:"5px 0",cursor:"pointer"}}><input type="checkbox" checked={checked} onChange={e=>onChange(e.target.checked)}/><span>{label}</span></label>}
+function asRecord(value:unknown):Record<string,unknown>{return value&&typeof value==="object"&&!Array.isArray(value)?value as Record<string,unknown>:{}}
+function asArray<T>(value:unknown,fallback:T[]):T[]{return Array.isArray(value)?value as T[]:fallback}
+export default function SystemSettingsScreen({snapshot,onCommit}:Props){
+ const saved=useMemo(()=>asRecord(snapshot.systemSettings.preferences),[snapshot.systemSettings.preferences]);
+ const [tab,setTab]=useState("general");
+ const [prefs,setPrefs]=useState<Preferences>(saved);
+ const [notice,setNotice]=useState("");
+ const [busy,setBusy]=useState(false);
+ const [newName,setNewName]=useState("");
+ const [newGroup,setNewGroup]=useState("");
+ const [newApiRole,setNewApiRole]=useState("المدير");
+ const [newApiBranch,setNewApiBranch]=useState(snapshot.branches.find(b=>b.primary&&!b.off)?.id||"");
+ const [newMethodAccount,setNewMethodAccount]=useState("الخزائن النقدية");
+ const [newMethodTreasury,setNewMethodTreasury]=useState("");
+ const [newExpenseAccount,setNewExpenseAccount]=useState("");
+ const get=<T,>(key:string,fallback:T):T=>(prefs[key]===undefined?fallback:prefs[key]) as T;
+ const patch=(key:string,value:unknown)=>setPrefs(old=>({...old,[key]:value}));
+ const defaults={
+  general:{companyName:snapshot.name||"REE لإدارة المحل",country:"جمهورية مصر العربية",city:"",governorate:"",language:"العربية"},
+  sales:{allowEditInvoiceNo:false,allowEditAccounts:false,showProductOptions:true,allowEditPrice:true,enablePriceList:false,itemDiscount:true,invoiceDiscount:true,settlement:true},
+  pos:{defaultPaymentMethod:"نقدي",templateId:""},
+  purchases:{allowEditPrice:true,itemDiscount:true,invoiceDiscount:true,requireApproval:false},
+  inventory:{defaultTaxId:"",allowNegativeStock:false},
+  clients:{allowEditAccount:false,enableResponsibleEmployee:false},
+  accounting:{enableCostCenters:false},
+  hr:{requireAttendance:false,allowOvertime:false,workdayHours:8},
+  coding:{prefix:"INV",length:6,sequence:1},
+  printer:{templateId:"",paperSize:"80mm حراري",orientation:"طولي",copies:1,autoPrint:false}
+ };
+ const general={...defaults.general,...asRecord(get("general",defaults.general))};
+ const sales={...defaults.sales,...asRecord(get("sales",defaults.sales))};
+ const pos={...defaults.pos,...asRecord(get("pos",defaults.pos))};
+ const purchases={...defaults.purchases,...asRecord(get("purchases",defaults.purchases))};
+ const inventory={...defaults.inventory,...asRecord(get("inventory",defaults.inventory))};
+ const clients={...defaults.clients,...asRecord(get("clients",defaults.clients))};
+ const accounting={...defaults.accounting,...asRecord(get("accounting",defaults.accounting))};
+ const hr={...defaults.hr,...asRecord(get("hr",defaults.hr))};
+ const coding={...defaults.coding,...asRecord(get("coding",defaults.coding))};
+ const printer={...defaults.printer,...asRecord(get("printer",defaults.printer))};
+ const methods=asArray<PaymentMethod>(get("paymentMethods",[]),[]);
+ const expenses=asArray<ExpenseCategory>(get("expenseCategories",[]),[]);
+ const taxes=asArray<TaxRate>(get("taxRates",[]),[]);
+ const apis=asArray<ApiClient>(get("apiClients",[]),[]);
+ const customFields=asArray<CustomField>(get("customFields",[]),[]);
+ const branches=snapshot.branches.filter(b=>!b.off);
+ const templates=snapshot.systemSettings.invoiceTemplates;
+ const treasuries=snapshot.treasuries.filter(t=>t.active);
+ const save=async(next:Preferences=prefs)=>{
+  setBusy(true);try{await onCommit("system.settings.save",{settings:{...snapshot.systemSettings,preferences:next}});setPrefs(next);setNotice("تم حفظ الإعدادات محليًا وإضافتها إلى قائمة المزامنة.");}
+  catch(error){setNotice(error instanceof Error?error.message:"تعذر حفظ الإعدادات.");}
+  finally{setBusy(false);}
+ };
+ const updateObject=(key:string,part:Record<string,unknown>,field:string,value:unknown)=>patch(key,{...part,[field]:value});
+ const addTextItem=(key:string,items:{id:string;name:string}[],name:string,extra:Record<string,unknown>={})=>{if(!name.trim())return;patch(key,[...items,{id:makeId(),name:name.trim(),...extra}]);setNewName("");};
+ const row=(name:string,detail:ReactNode,remove?:()=>void)=><div key={name} style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,padding:"11px 0",borderBottom:"1px solid #edf0f5"}}><div><b>{name}</b><div style={{color:"#7b8496",marginTop:4}}>{detail}</div></div>{remove&&<button type="button" style={{...button,background:"#b42318"}} onClick={remove}>حذف</button>}</div>;
+ return <div dir="rtl" style={{display:"grid",gap:16,color:"#344054",fontSize:13}}>
+  <div style={{display:"flex",gap:7,flexWrap:"wrap"}}>{NAV.map(n=><button type="button" key={n.id} onClick={()=>setTab(n.id)} style={{...button,background:tab===n.id?"#3b3396":"#eef0f6",color:tab===n.id?"#fff":"#475467",padding:"8px 11px"}}>{n.label}</button>)}</div>
+  {notice&&<div role="status" style={{background:"#effaf3",border:"1px solid #b7e4c7",padding:11,borderRadius:8,color:"#18794e"}}>{notice}</div>}
+  {tab==="general"&&<section style={card}><h2>الإعدادات العامة</h2><div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:14}}>
+   <Field label="اسم الشركة / المؤسسة *"><input style={input} value={String(general.companyName)} onChange={e=>updateObject("general",general,"companyName",e.target.value)}/></Field>
+   <Field label="الدولة"><select style={input} value={String(general.country)} onChange={e=>updateObject("general",general,"country",e.target.value)}><option>جمهورية مصر العربية</option><option>المملكة العربية السعودية</option></select></Field>
+   <Field label="المدينة"><input style={input} value={String(general.city)} onChange={e=>updateObject("general",general,"city",e.target.value)}/></Field>
+   <Field label="المنطقة / المحافظة"><input style={input} value={String(general.governorate)} onChange={e=>updateObject("general",general,"governorate",e.target.value)}/></Field>
+   <Field label="اللغة الافتراضية"><select style={input} value={String(general.language)} onChange={e=>updateObject("general",general,"language",e.target.value)}><option>العربية</option><option>English</option></select></Field>
+  </div><p style={{color:"#9a6700",background:"#fff8e6",padding:12,borderRadius:8}}>عنوان الشركة التفصيلي يُدار من بيانات الفرع الرئيسي في صفحة الفروع.</p></section>}
+  {tab==="sales"&&<section style={card}><h2>إعدادات المبيعات</h2>{([["allowEditInvoiceNo","السماح بتحرير رقم الفاتورة"],["allowEditAccounts","السماح بتحرير حسابات المسويات"],["showProductOptions","إظهار خيارات المنتج"],["allowEditPrice","السماح بتحرير سعر المنتج"],["enablePriceList","تفعيل قوائم أسعار المنتجات"],["itemDiscount","تفعيل الخصم على مستوى المنتج"],["invoiceDiscount","تفعيل الخصم على مستوى الفاتورة"],["settlement","تفعيل التسوية"]] as [keyof typeof defaults.sales,string][]).map(([k,l])=><Toggle key={k} label={l} checked={Boolean(sales[k])} onChange={v=>updateObject("sales",sales,k,v)}/>)}</section>}
+  {tab==="pos"&&<section style={card}><h2>إعدادات نقاط البيع</h2><div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:14}}><Field label="طريقة الدفع الافتراضية"><select style={input} value={String(pos.defaultPaymentMethod)} onChange={e=>updateObject("pos",pos,"defaultPaymentMethod",e.target.value)}>{(methods.length?methods.map(m=>m.name):["نقدي","فيزا","تحويل بنكي"]).map(m=><option key={m}>{m}</option>)}</select></Field><Field label="قالب الفاتورة"><select style={input} value={String(pos.templateId)} onChange={e=>updateObject("pos",pos,"templateId",e.target.value)}><option value="">قالب النظام الافتراضي</option>{templates.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></Field></div></section>}
+  {tab==="purchases"&&<section style={card}><h2>إعدادات المشتريات</h2>{([["allowEditPrice","السماح بتعديل سعر الشراء"],["itemDiscount","تفعيل الخصم على مستوى البند"],["invoiceDiscount","تفعيل الخصم على مستوى الفاتورة"],["requireApproval","اشتراط اعتماد طلبات الشراء"]] as [keyof typeof defaults.purchases,string][]).map(([k,l])=><Toggle key={k} label={l} checked={Boolean(purchases[k])} onChange={v=>updateObject("purchases",purchases,k,v)}/>)}</section>}
+  {tab==="inventory"&&<section style={card}><h2>إعدادات المخزون</h2><Field label="الضريبة الافتراضية عند إنشاء منتج جديد"><select style={input} value={String(inventory.defaultTaxId)} onChange={e=>updateObject("inventory",inventory,"defaultTaxId",e.target.value)}><option value="">بدون ضريبة</option>{taxes.map(t=><option key={t.id} value={t.id}>{t.name} ({t.rate}%)</option>)}</select></Field><Toggle label="السماح بالمخزون السالب" checked={Boolean(inventory.allowNegativeStock)} onChange={v=>updateObject("inventory",inventory,"allowNegativeStock",v)}/><small style={{color:"#8a5a00"}}>يُحفظ الاختيار كإعداد؛ تطبيق منع/السماح بالمخزون السالب على كل مسارات البيع يحتاج ربطًا تشغيليًا منفصلًا.</small></section>}
+  {tab==="clients"&&<section style={card}><h2>إعدادات العملاء</h2><Toggle label="السماح بتعديل حساب العميل" checked={Boolean(clients.allowEditAccount)} onChange={v=>updateObject("clients",clients,"allowEditAccount",v)}/><Toggle label="تفعيل الموظف المسؤول عن العميل" checked={Boolean(clients.enableResponsibleEmployee)} onChange={v=>updateObject("clients",clients,"enableResponsibleEmployee",v)}/></section>}
+  {tab==="accounting"&&<section style={card}><h2>إعدادات المحاسبة</h2><Toggle label="تفعيل مراكز التكلفة" checked={Boolean(accounting.enableCostCenters)} onChange={v=>updateObject("accounting",accounting,"enableCostCenters",v)}/></section>}
+  {tab==="finance"&&<section style={card}><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:10}}><h2>بنود المصروفات</h2><div style={{display:"flex",gap:7}}><input style={{...input,maxWidth:220}} placeholder="اسم بند المصروف" value={newName} onChange={e=>setNewName(e.target.value)}/><button type="button" style={button} onClick={()=>addTextItem("expenseCategories",expenses,newName,{account:newExpenseAccount,taxId:""})}>إضافة</button></div></div><Field label="الحساب الافتراضي للبند الجديد"><select style={input} value={newExpenseAccount} onChange={e=>setNewExpenseAccount(e.target.value)}><option value="">بدون ربط حساب</option>{snapshot.financeAccounts.map(a=><option key={a.code} value={a.code}>{a.code} - {a.name}</option>)}</select></Field>{expenses.length?expenses.map(x=>row(x.name,snapshot.financeAccounts.find(a=>a.code===x.account)?.name||"بدون حساب",()=>patch("expenseCategories",expenses.filter(y=>y.id!==x.id)))):<p style={{color:"#7b8496"}}>لا توجد بنود مخصصة بعد. يمكنك إضافة بنود وربطها بدليل الحسابات.</p>}</section>}
+  {tab==="hr"&&<section style={card}><h2>إعدادات الموارد البشرية</h2><Toggle label="تفعيل تسجيل الحضور والانصراف" checked={Boolean(hr.requireAttendance)} onChange={v=>updateObject("hr",hr,"requireAttendance",v)}/><Toggle label="السماح باحتساب ساعات إضافية" checked={Boolean(hr.allowOvertime)} onChange={v=>updateObject("hr",hr,"allowOvertime",v)}/><Field label="عدد ساعات يوم العمل"><input style={input} type="number" min="1" max="24" value={Number(hr.workdayHours)} onChange={e=>updateObject("hr",hr,"workdayHours",Number(e.target.value))}/></Field></section>}
+  {tab==="taxes"&&<section style={card}><div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}><h2>تعريف الضرائب</h2><button style={button} type="button" onClick={()=>patch("taxRates",[...taxes,{id:makeId(),name:"ضريبة جديدة",rate:0,included:false}])}>+ إضافة ضريبة</button></div>{taxes.map(t=><div key={t.id} style={{display:"grid",gridTemplateColumns:"1fr 110px 120px auto",gap:9,alignItems:"center"}}><input style={input} value={t.name} onChange={e=>patch("taxRates",taxes.map(x=>x.id===t.id?{...x,name:e.target.value}:x))}/><input style={input} type="number" min="0" max="100" value={t.rate} onChange={e=>patch("taxRates",taxes.map(x=>x.id===t.id?{...x,rate:Number(e.target.value)}:x))}/><label><input type="checkbox" checked={t.included} onChange={e=>patch("taxRates",taxes.map(x=>x.id===t.id?{...x,included:e.target.checked}:x))}/> شامل</label><button style={{...button,background:"#b42318"}} type="button" onClick={()=>patch("taxRates",taxes.filter(x=>x.id!==t.id))}>حذف</button></div>)}{!taxes.length&&<p style={{color:"#7b8496"}}>لا توجد ضرائب معرفة. أضف نسبة الضريبة وبيان ما إذا كانت شاملة.</p>}</section>}
+  {tab==="payment_methods"&&<section style={card}><div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}><h2>طرق الدفع وربط الحسابات</h2></div><div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))",gap:9}}><Field label="اسم طريقة الدفع"><input style={input} value={newName} onChange={e=>setNewName(e.target.value)} placeholder="مثال: تحويل بنكي"/></Field><Field label="نوع الحساب"><select style={input} value={newMethodAccount} onChange={e=>setNewMethodAccount(e.target.value)}><option>الخزائن النقدية</option><option>الحسابات البنكية</option></select></Field><Field label="الحساب المرتبط"><select style={input} value={newMethodTreasury} onChange={e=>setNewMethodTreasury(e.target.value)}><option value="">غير محدد</option>{treasuries.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></Field></div><button style={button} type="button" onClick={()=>{if(!newName.trim())return;patch("paymentMethods",[...methods,{id:makeId(),name:newName.trim(),accountType:newMethodAccount,treasuryId:newMethodTreasury}]);setNewName("");}}>+ إضافة طريقة دفع</button>{methods.map(m=>row(m.name,treasuries.find(t=>t.id===m.treasuryId)?.name||"غير مرتبطة بحساب",()=>patch("paymentMethods",methods.filter(x=>x.id!==m.id))))}</section>}
+  {tab==="custom_fields"&&<section style={card}><h2>مجموعات الحقول الإضافية</h2><div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))",gap:9}}><Field label="اسم المجموعة"><input style={input} value={newGroup} onChange={e=>setNewGroup(e.target.value)}/></Field><Field label="اسم الحقل"><input style={input} value={newName} onChange={e=>setNewName(e.target.value)}/></Field></div><button style={button} type="button" onClick={()=>{if(!newGroup.trim()||!newName.trim())return;patch("customFields",[...customFields,{id:makeId(),group:newGroup.trim(),name:newName.trim(),entity:"العملاء",type:"نص",required:false}]);setNewName("");}}>إضافة حقل</button>{customFields.map(f=>row(f.group+" · "+f.name,f.entity+" · "+f.type,()=>patch("customFields",customFields.filter(x=>x.id!==f.id))))}{!customFields.length&&<p style={{color:"#7b8496"}}>لا توجد مجموعات حقول إضافية بعد.</p>}</section>}
+  {tab==="importing"&&<section style={card}><h2>استيراد البيانات</h2><p>يدعم النظام حفظ البيانات محليًا ومزامنتها. قبل استيراد ملف CSV أو Excel يجب مراجعة الأعمدة وربطها بالحقول المطلوبة لمنع تكرار العملاء أو الأصناف أو إتلاف الأرصدة.</p><div style={{background:"#fff8e6",padding:12,borderRadius:8,color:"#8a5a00"}}>واجهة الاستيراد هنا إرشادية حاليًا؛ لم يتم تفعيل استيراد فعلي حتى لا يتم إدخال بيانات غير مراجعة إلى المخزون أو الحسابات.</div></section>}
+  {tab==="coding"&&<section style={card}><h2>تكويد الفواتير</h2><div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(150px,1fr))",gap:12}}><Field label="البادئة"><input style={input} value={String(coding.prefix)} onChange={e=>updateObject("coding",coding,"prefix",e.target.value)}/></Field><Field label="طول الرقم"><input style={input} type="number" min="1" max="12" value={Number(coding.length)} onChange={e=>updateObject("coding",coding,"length",Number(e.target.value))}/></Field><Field label="التسلسل الحالي"><input style={input} type="number" min="1" value={Number(coding.sequence)} onChange={e=>updateObject("coding",coding,"sequence",Number(e.target.value))}/></Field></div><div style={{background:"#f5f6fa",padding:13,borderRadius:8}}>مثال: <b>{String(coding.prefix)}-26-1-{String(Number(coding.sequence)||1).padStart(Math.min(12,Math.max(1,Number(coding.length)||6)),"0")}</b></div><small style={{color:"#8a5a00"}}>هذا إعداد المعاينة؛ ربطه بمولد أرقام الفواتير الحالي يحتاج تحديث مسارات إنشاء المستندات.</small></section>}
+  {tab==="api"&&<section style={card}><h2>API Clients & WebHooks</h2><div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:9}}><Field label="اسم API Client"><input style={input} value={newName} onChange={e=>setNewName(e.target.value)}/></Field><Field label="الدور الوظيفي"><select style={input} value={newApiRole} onChange={e=>setNewApiRole(e.target.value)}>{snapshot.systemSettings.roles.map(r=><option key={r.id}>{r.name}</option>)}</select></Field><Field label="الفرع"><select style={input} value={newApiBranch} onChange={e=>setNewApiBranch(e.target.value)}>{branches.map(b=><option key={b.id} value={b.id}>{b.n}</option>)}</select></Field></div><button style={button} type="button" onClick={()=>{if(!newName.trim())return;patch("apiClients",[...apis,{id:makeId(),name:newName.trim(),role:newApiRole,branchId:newApiBranch,active:true}]);setNewName("");}}>إنشاء API Client</button>{apis.map(a=>row(a.name,snapshot.branches.find(b=>b.id===a.branchId)?.n+" · "+a.role+(a.active?" · نشط":" · موقوف"),()=>patch("apiClients",apis.filter(x=>x.id!==a.id))))}<small style={{color:"#8a5a00"}}>هذه سجلات تعريفية فقط؛ لم يتم إنشاء مفاتيح API أو تفعيل Webhooks أو منح وصول خارجي.</small></section>}
+  {tab==="printer"&&<section style={card}><h2>إعدادات الطباعة</h2><div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))",gap:12}}><Field label="قالب الفاتورة"><select style={input} value={String(printer.templateId)} onChange={e=>updateObject("printer",printer,"templateId",e.target.value)}><option value="">قالب النظام الافتراضي</option>{templates.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></Field><Field label="حجم الورق"><select style={input} value={String(printer.paperSize)} onChange={e=>updateObject("printer",printer,"paperSize",e.target.value)}><option>A4</option><option>80mm حراري</option></select></Field><Field label="اتجاه الورقة"><select style={input} value={String(printer.orientation)} onChange={e=>updateObject("printer",printer,"orientation",e.target.value)}><option>طولي</option><option>عرضي</option></select></Field><Field label="عدد النسخ"><input style={input} type="number" min="1" max="10" value={Number(printer.copies)} onChange={e=>updateObject("printer",printer,"copies",Number(e.target.value))}/></Field></div><Toggle label="الطباعة التلقائية بعد الحفظ" checked={Boolean(printer.autoPrint)} onChange={v=>updateObject("printer",printer,"autoPrint",v)}/><small style={{color:"#8a5a00"}}>حفظ تفضيلات الطباعة لا يثبت تعريف الطابعة؛ ربط الطباعة المباشرة يعتمد على تطبيق سطح المكتب.</small></section>}
+  <div style={{display:"flex",justifyContent:"flex-start"}}><button type="button" disabled={busy} style={{...button,opacity:busy ? 0.65 : 1}} onClick={()=>save()}>{busy?"جارٍ الحفظ…":"حفظ الإعدادات"}</button></div>
+ </div>;
+}

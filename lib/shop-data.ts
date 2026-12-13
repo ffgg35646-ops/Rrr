@@ -92,6 +92,7 @@ export type ShopSnapshot = {
     productLists: string[];
     generalTemplates: Array<{ id: string; name: string; base: string; language?: string; paperSize?: string; orientation?: string }>;
     invoiceTemplates: Array<{ id: string; name: string; base: string; language?: string; paperSize?: string; orientation?: string }>;
+    preferences?: Record<string, unknown>;
   };
   openedBranches: string[];
   counts: StockCount[];
@@ -196,7 +197,8 @@ export function createDefaultSnapshot(): ShopSnapshot {
       partnerLists: ["قائمة العملاء والموردين", "قائمة العملاء والموردين الافتراضية"],
       productLists: ["قائمة المنتجات", "قائمة المنتجات الافتراضية"],
       generalTemplates: [{ id: "general-ar", name: "قالب عام عربي", base: "قالب عام عربي", language: "العربية" }],
-      invoiceTemplates: [{ id: "inv-ar-1", name: "قالب فاتورة 1 عربي", base: "قالب فاتورة 1 عربي" }, { id: "inv-ar-2", name: "قالب فاتورة 2 عربي", base: "قالب فاتورة 2 عربي" }, { id: "inv-thermal", name: "قالب 4 - قائمة حرارية", base: "قالب 4 - قائمة حرارية" }]
+      invoiceTemplates: [{ id: "inv-ar-1", name: "قالب فاتورة 1 عربي", base: "قالب فاتورة 1 عربي" }, { id: "inv-ar-2", name: "قالب فاتورة 2 عربي", base: "قالب فاتورة 2 عربي" }, { id: "inv-thermal", name: "قالب 4 - قائمة حرارية", base: "قالب 4 - قائمة حرارية" }],
+      preferences: {}
     },
     openedBranches: [],
     counts: [],
@@ -243,7 +245,8 @@ export function normaliseSnapshot(value: Partial<ShopSnapshot> | null | undefine
         partnerLists: Array.isArray(value.systemSettings.partnerLists) ? value.systemSettings.partnerLists : base.systemSettings.partnerLists,
         productLists: Array.isArray(value.systemSettings.productLists) ? value.systemSettings.productLists : base.systemSettings.productLists,
         generalTemplates: Array.isArray(value.systemSettings.generalTemplates) ? value.systemSettings.generalTemplates : base.systemSettings.generalTemplates,
-        invoiceTemplates: Array.isArray(value.systemSettings.invoiceTemplates) ? value.systemSettings.invoiceTemplates : base.systemSettings.invoiceTemplates }
+        invoiceTemplates: Array.isArray(value.systemSettings.invoiceTemplates) ? value.systemSettings.invoiceTemplates : base.systemSettings.invoiceTemplates,
+        preferences: value.systemSettings.preferences && typeof value.systemSettings.preferences === "object" ? value.systemSettings.preferences : {} }
     : base.systemSettings;
   merged.openedBranches = Array.isArray(value.openedBranches) ? value.openedBranches : [];
   merged.counts = Array.isArray(value.counts) ? value.counts : [];
@@ -598,7 +601,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         partnerLists: input.partnerLists.map(String),
         productLists: input.productLists.map(String),
         generalTemplates: input.generalTemplates,
-        invoiceTemplates: input.invoiceTemplates
+        invoiceTemplates: input.invoiceTemplates,
+        preferences: input.preferences && typeof input.preferences === "object" ? input.preferences : state.systemSettings.preferences || {}
       };
       break;
     }

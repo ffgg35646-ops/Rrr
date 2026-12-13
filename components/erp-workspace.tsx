@@ -1,6 +1,7 @@
 "use client";
 
 import SystemAdminScreen from "@/components/system-admin-screen";
+import SystemSettingsScreen from "@/components/system-settings-screen";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type ButtonHTMLAttributes, Fragment } from "react";
 import {
   formatMoney, getAvailableReturnQuantity, getItemStock,
@@ -1821,7 +1822,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     };
     const title = titleMap[report] || "التقارير";
     let headers: string[] = [];
-    let rows: ReactNode[] = [];
+    let rows: ReactNode = [];
     let summary: Array<[string,string | number]> = [];
     let csvRows: Array<Array<string | number>> = [];
     if (report === "income_statement") {
@@ -3631,7 +3632,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     CommissionScreen, CashLedger, OpeningBalances, ShiftScreen, BarcodeScreen
   });
   screenRenderersRef.current = {
-    ItemsScreen, PartiesScreen, SupplierAddScreen, CustomerAddScreen, CustomerPaymentScreen, InvoiceScreen, PurchaseOrderScreen, QuotesScreen, VoucherScreen, InventoryScreen, FinanceAccountingScreen, StockScreen, ExtendedReportsScreen,
+    ItemsScreen, PartiesScreen, SupplierAddScreen, CustomerAddScreen, CustomerPaymentScreen, InvoiceScreen, PurchaseOrderScreen, QuotesScreen, VoucherScreen, InventoryScreen, FinanceAccountingScreen, StockScreen, SalesReportsScreen, ExtendedReportsScreen,
     TransferScreen, AccountScreen, ExpensesScreen, ChecksScreen, BankMatchScreen,
     MoneyTransferScreen, BranchesScreen, CrudPeopleScreen, ReportsScreen, PosScreen,
     QueryScreen, StockReports, AccountReports, FinalAccounts, BankReports,
@@ -3752,7 +3753,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     if (page === "تقارير المخزون") return <Stable.StockReports />;
     if (page === "الحسابات الختامية") return <Stable.FinalAccounts />;
     if (page === "الفروع") return <Stable.BranchesScreen />;
-    if (page === "المستخدمين") return <SystemAdminScreen snapshot={snapshot} onCommit={onCommit} />;
+    if (page === "المستخدمين") return <SystemAdminScreen snapshot={snapshot} onCommit={onCommit} />
+    if (page === "الإعدادات") return <SystemSettingsScreen snapshot={snapshot} onCommit={onCommit} />;
     if (page === "البائعين") return <Stable.CrudPeopleScreen mode="sellers" />;
     if (page === "العمولات") return <Stable.CommissionScreen />;
     if (page === "الورديات") return <Stable.ShiftScreen />;
