@@ -454,6 +454,9 @@ export default function HomePage() {
       : type === "item.save" ? "item"
       : type === "quote.save" ? "quote"
       : type === "purchaseOrder.save" ? "purchaseOrder"
+      : type === "user.save" ? "user"
+      : type === "branch.save" ? "branch"
+      : type === "seller.save" ? "seller"
       : "";
     if (nestedKey) {
       const record = stampedPayload[nestedKey] as Record<string, unknown> | undefined;
