@@ -1,7 +1,7 @@
 export type AccountIndex = 0 | 1 | 2;
 export type Branch = {
   id: string; key: string; n: string; phone?: string; activity?: string;
-  address?: string; register?: string; tax?: string; email?: string; off?: boolean; primary?: boolean;
+  address?: string; register?: string; tax?: string; email?: string; city?: string; country?: string; partnerList?: string; productList?: string; off?: boolean; primary?: boolean;
 };
 export type ShopItem = {
   id: string; code: string; n: string; bar: string; cat: string; unit: string;
@@ -43,7 +43,7 @@ export type ExpenseEntry = { id: string; date: string; kind: "مصروف" | "إ�
 export type StockMove = { id: string; name: string; text: string; date: string };
 export type ShopUser = {
   id: string; n: string; user: string; branchId: string; phone: string; email: string;
-  role: "كاشير" | "مدير" | "مالك"; off?: boolean;
+  role: string; type?: "مستخدم" | "موظف"; off?: boolean;
 };
 export type Seller = { id: string; n: string; code: string; branchId: string; user: string; rate: number; off?: boolean };
 export type StockCount = { branchId: string; start: Record<string, number>; counted: Record<string, number>; openedAt: string };
@@ -86,6 +86,13 @@ export type ShopSnapshot = {
   moves: StockMove[];
   users: ShopUser[];
   sellers: Seller[];
+  systemSettings: {
+    roles: Array<{ id: string; name: string; permissions: Record<string, { add: boolean; view: boolean; edit: boolean; delete: boolean; scope: "الكل" | "الخاص به فقط" }> }>;
+    partnerLists: string[];
+    productLists: string[];
+    generalTemplates: Array<{ id: string; name: string; base: string; language?: string; paperSize?: string; orientation?: string }>;
+    invoiceTemplates: Array<{ id: string; name: string; base: string; language?: string; paperSize?: string; orientation?: string }>;
+  };
   openedBranches: string[];
   counts: StockCount[];
   transactions: Array<{
@@ -184,6 +191,13 @@ export function createDefaultSnapshot(): ShopSnapshot {
     moves: [],
     users: [],
     sellers: [],
+    systemSettings: {
+      roles: [{ id: "role-default", name: "الدور الوظيفي", permissions: {} }, { id: "role-manager", name: "المدير", permissions: {} }],
+      partnerLists: ["قائمة العملاء والموردين", "قائمة العملاء والموردين الافتراضية"],
+      productLists: ["قائمة المنتجات", "قائمة المنتجات الافتراضية"],
+      generalTemplates: [{ id: "general-ar", name: "قالب عام عربي", base: "قالب عام عربي", language: "العربية" }],
+      invoiceTemplates: [{ id: "inv-ar-1", name: "قالب فاتورة 1 عربي", base: "قالب فاتورة 1 عربي" }, { id: "inv-ar-2", name: "قالب فاتورة 2 عربي", base: "قالب فاتورة 2 عربي" }, { id: "inv-thermal", name: "قالب 4 - قائمة حرارية", base: "قالب 4 - قائمة حرارية" }]
+    },
     openedBranches: [],
     counts: [],
     transactions: [
@@ -223,6 +237,14 @@ export function normaliseSnapshot(value: Partial<ShopSnapshot> | null | undefine
   merged.moves = Array.isArray(value.moves) ? value.moves : [];
   merged.users = Array.isArray(value.users) ? value.users : [];
   merged.sellers = Array.isArray(value.sellers) ? value.sellers : [];
+  merged.systemSettings = value.systemSettings && typeof value.systemSettings === "object"
+    ? { ...base.systemSettings, ...value.systemSettings,
+        roles: Array.isArray(value.systemSettings.roles) ? value.systemSettings.roles : base.systemSettings.roles,
+        partnerLists: Array.isArray(value.systemSettings.partnerLists) ? value.systemSettings.partnerLists : base.systemSettings.partnerLists,
+        productLists: Array.isArray(value.systemSettings.productLists) ? value.systemSettings.productLists : base.systemSettings.productLists,
+        generalTemplates: Array.isArray(value.systemSettings.generalTemplates) ? value.systemSettings.generalTemplates : base.systemSettings.generalTemplates,
+        invoiceTemplates: Array.isArray(value.systemSettings.invoiceTemplates) ? value.systemSettings.invoiceTemplates : base.systemSettings.invoiceTemplates }
+    : base.systemSettings;
   merged.openedBranches = Array.isArray(value.openedBranches) ? value.openedBranches : [];
   merged.counts = Array.isArray(value.counts) ? value.counts : [];
   merged.transactions = Array.isArray(value.transactions) ? value.transactions : [];
@@ -564,6 +586,20 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const party = state.parties.find((x) => x.id === String(payload.partyId));
       if (!party) throw new Error("الحساب غير موجود.");
       party.off = Boolean(payload.off);
+      break;
+    }
+    case "system.settings.save": {
+      const input = payload.settings as ShopSnapshot["systemSettings"];
+      if (!input || !Array.isArray(input.roles) || !Array.isArray(input.partnerLists) || !Array.isArray(input.productLists) || !Array.isArray(input.generalTemplates) || !Array.isArray(input.invoiceTemplates)) throw new Error("بيانات إعدادات النظام غير صحيحة.");
+      const names = input.roles.map((role) => String(role.name || "").trim());
+      if (names.some((name) => !name) || new Set(names).size !== names.length) throw new Error("أسماء الأدوار مطلوبة ويجب ألا تتكرر.");
+      state.systemSettings = {
+        roles: input.roles,
+        partnerLists: input.partnerLists.map(String),
+        productLists: input.productLists.map(String),
+        generalTemplates: input.generalTemplates,
+        invoiceTemplates: input.invoiceTemplates
+      };
       break;
     }
     case "branch.save": {
