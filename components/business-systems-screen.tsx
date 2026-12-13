@@ -55,7 +55,8 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     if (firstField && !String(form[firstField.key] || "").trim()) { setMessage("أدخل " + firstField.label + " أولًا."); return; }
     setBusy(true); setMessage("");
     try {
-      await onCommit("business.record.save", { systemKey: selected.key, moduleKey: module.key, record: { ...form, id: editing?.id || makeId(), createdAt: editing?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() } });
+      const values = Object.fromEntries(selected.fields.map((field) => [field.key, field.type === "number" ? Number(form[field.key] || 0) : String(form[field.key] || "")]));
+      await onCommit("business.record.save", { systemKey: selected.key, moduleKey: module.key, record: { ...values, id: editing?.id || makeId(), createdAt: editing?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() } });
       setForm({}); setEditing(null); setMessage("تم حفظ السجل محليًا، وسيتم إدراجه في المزامنة تلقائيًا.");
     } catch (error) { setMessage(error instanceof Error ? error.message : "تعذر حفظ السجل."); }
     finally { setBusy(false); }
