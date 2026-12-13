@@ -9,7 +9,7 @@ import DevicePairingScreen from "@/components/device-pairing-screen";
 import NotesScreen from "@/components/notes-screen";
 import LocalBackupScreen from "@/components/local-backup-screen";
 import type { AuthSession } from "@/lib/local-db";
-import { canAccessPage, canPerformSyncOperation } from "@/lib/permissions";
+import { canAccessPage, canPerformSyncOperation, isPrivilegedRole } from "@/lib/permissions";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type ButtonHTMLAttributes, Fragment } from "react";
 import {
   formatMoney, getAvailableReturnQuantity, getItemStock,
@@ -3788,7 +3788,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     if (page === "الفروع") return <Stable.BranchesScreen />;
     if (page === "المستخدمين المحليين") return userRole === "admin" ? <LocalUsersScreen currentRole={userRole} roles={snapshot.systemSettings.roles.map(role => role.name)} branches={snapshot.branches.filter(branch => !branch.off)} /> : <Panel title="المستخدمون المحليون"><p>إدارة الحسابات المحلية متاحة لمدير برنامج Windows فقط.</p></Panel>;
     if (page === "ملاحظاتي") return <NotesScreen snapshot={snapshot} ownerId={username || "owner"} onCommit={commitWithPermissions} />;
-    if (page === "النسخ الاحتياطي") return <LocalBackupScreen session={authSession} />;
+    if (page === "النسخ الاحتياطي") return isPrivilegedRole(userRole || "") ? <LocalBackupScreen session={authSession} /> : <Panel title="النسخ الاحتياطي"><p>النسخ الاحتياطي الكامل متاح لمالك المؤسسة أو المدير فقط لحماية بيانات جميع المستخدمين.</p></Panel>;
     if (page === "ربط الجهاز والمزامنة" && authSession) return <DevicePairingScreen session={authSession} onSessionUpdate={onAuthSessionUpdate || (() => undefined)} />;
     if (page === "المستخدمين") return <SystemAdminScreen snapshot={snapshot} onCommit={commitWithPermissions} authSession={authSession} />
     if (page === "الإعدادات") return <SystemSettingsScreen snapshot={snapshot} onCommit={commitWithPermissions} authSession={authSession} onAuthSessionUpdate={onAuthSessionUpdate} />;
