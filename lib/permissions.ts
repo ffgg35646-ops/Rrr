@@ -55,11 +55,6 @@ function operationPage(snapshot: ShopSnapshot, operation: ShopOperation): { page
     return { page: "نظام إدارة الموارد البشرية (HRMS)", action: "edit" };
   }
 
-  if (operation.type === "hrms.loan.repayment") {
-    return snapshot.hrms.loans.find(row => row.id === String(payload.loanId || ""));
-  }
-  if (operation.type === "hrms.loan.repayment") return { page: "نظام إدارة الموارد البشرية (HRMS)", action: "edit" };
-
   if (operation.type === "hrms.save" || operation.type === "hrms.status") {
     const kind = String(payload.kind || "");
     const rows = snapshot.hrms[kind as keyof ShopSnapshot["hrms"]] as unknown;
