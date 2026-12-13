@@ -600,7 +600,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const previousRecord = index >= 0 ? rows[index] : null;
       const stockModuleKey = systemKey === "pharmacy" ? "module-04" : (systemKey === "computer-shop" || systemKey === "spare-parts") ? "module-05" : "";
       const saleModuleKey = systemKey === "pharmacy" ? "module-03" : systemKey === "computer-shop" ? "module-06" : systemKey === "spare-parts" ? "module-07" : "";
-      let stockRows = stockModuleKey && Array.isArray(system[stockModuleKey]) ? [...system[stockModuleKey]] : [];
+      const stockRows = stockModuleKey && Array.isArray(system[stockModuleKey]) ? [...system[stockModuleKey]] : [];
       const adjustStock = (itemCode: string, delta: number) => {
         const stockIndex = stockRows.findIndex((item) => [item.code, item.itemCode, item.barcode, item.partNo].some((value) => String(value || "").trim() === itemCode));
         if (stockIndex < 0) throw new Error("الصنف غير موجود في المخزون. أضف الصنف للمخزون أولًا.");
