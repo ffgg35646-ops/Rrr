@@ -206,6 +206,10 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     setBusy(true); setMessage("");
     try {
       const values = Object.fromEntries(activeFields.map((field) => [field.key, field.type === "number" ? Number(form[field.key] || 0) : String(form[field.key] || "")]));
+      if (["computer-shop:module-06","spare-parts:module-07"].includes(selected.key + ":" + activeModuleDef.key) &&
+          !["بيع","شراء"].includes(String(values.transactionType || ""))) {
+        setMessage("حدد نوع الحركة: بيع أو شراء."); return;
+      }
       if (["pharmacy:module-03","computer-shop:module-06","spare-parts:module-07"].includes(selected.key + ":" + activeModuleDef.key)) {
         const quantity = Number(values.quantity || 0);
         const unitPrice = Number(values.unitPrice || 0);
