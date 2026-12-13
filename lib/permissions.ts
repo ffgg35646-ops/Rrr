@@ -319,7 +319,7 @@ export function projectSnapshotForRole(
 ): ShopSnapshot {
   if (isPrivilegedRole(role)) return snapshot;
   const has = (page: string) => canAccessPage(snapshot, role, page, "view");
-  const own = (page: string, rows: unknown[]) =>
+  const own = <T,>(page: string, rows: T[]): T[] =>
     hasOwnScope(snapshot, role, page) ? filterOwned(rows, username) : rows;
   const projected = { ...snapshot };
 
@@ -363,7 +363,7 @@ export function projectSnapshotForRole(
       hasOwnScope(snapshot, role, "نظام إدارة الموارد البشرية (HRMS)")
         ? rows.filter(row => isOwnedBy(row, username) || String(row.username || "").toLowerCase() === username.toLowerCase())
         : rows;
-    const employeeRelatedRows = (rows: Array<{ employeeId?: string; [key: string]: unknown }>) =>
+    const employeeRelatedRows = <T extends { id: string; employeeId?: string }>(rows: T[]): T[] =>
       hasOwnScope(snapshot, role, "نظام إدارة الموارد البشرية (HRMS)")
         ? rows.filter(row => isOwnedBy(row, username) || employeeIds.has(String(row.employeeId || "")))
         : rows;
@@ -427,7 +427,6 @@ export function projectSnapshotForRole(
     const ledgerPage = has("كشف حساب تفصيلي") ? "كشف حساب تفصيلي" : has("الخزينة") ? "الخزينة" : has("البنوك") ? "البنوك" : "المحافظ";
     projected.ledger = has(ledgerPage) ? own(ledgerPage, snapshot.ledger) : [];
     projected.transactions = has("مركز التقارير") ? own("مركز التقارير", snapshot.transactions) : [];
-  projected.lowStockCount = has("المخزون") || has("الأصناف") || has("تقارير المخزون") ? projected.items.filter(item => Object.values(item.stock || {}).reduce((sum, quantity) => sum + Number(quantity || 0), 0) < Number(item.min || 0)).length : 0;
   }
 
   if (branchId && branchId !== "*") {
@@ -445,5 +444,6 @@ export function projectSnapshotForRole(
   } else {
     projected.branches = own("الفروع", snapshot.branches);
   }
+  projected.lowStockCount = has("المخزون") || has("الأصناف") || has("تقارير المخزون") ? projected.items.filter(item => Object.values(item.stock || {}).reduce((sum, quantity) => sum + Number(quantity || 0), 0) < Number(item.min || 0)).length : 0;
   return projected;
 }
