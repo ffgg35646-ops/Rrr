@@ -394,8 +394,9 @@ function businessFinanceEntry(systemKey: string, moduleKey: string, record: Reco
   let amount = 0;
 
   if (systemKey === "clinic" && moduleKey === "module-08") { category = "تحصيل عيادة"; amount = amountOf("paid"); }
-  else if (systemKey === "pharmacy" && moduleKey === "module-03") { category = "مبيعات صيدلية"; amount = amountOf("total"); }
+  else if (systemKey === "pharmacy" && moduleKey === "module-03") { category = "مبيعات صيدلية"; amount = amountOf("paid", "total"); }
   else if (systemKey === "pharmacy" && moduleKey === "module-06") { category = "مشتريات صيدلية"; kind = "مصروف"; amount = amountOf("paid"); }
+  else if (systemKey === "pharmacy" && moduleKey === "module-07") { category = "استرداد مرتجع صيدلية"; kind = "مصروف"; amount = amountOf("refundAmount"); }
   else if (systemKey === "pharmacy" && moduleKey === "module-09") { category = "حركة خزينة الصيدلية"; kind = textOf("transactionType") === "صرف" ? "مصروف" : "إيراد"; amount = amountOf("amount"); }
   else if (systemKey === "gym" && moduleKey === "module-04") { category = "اشتراكات الجيم"; amount = amountOf("amount"); }
   else if (systemKey === "gym" && moduleKey === "module-09") { category = "مبيعات وخدمات الجيم"; amount = amountOf("amount"); }
