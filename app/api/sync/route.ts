@@ -342,6 +342,8 @@ export async function POST(request: Request) {
     );
     return NextResponse.json({
       snapshot,
+      roleDefinitions: snapshot.systemSettings.roles,
+      principal: { username: identity.username, role: identity.role, branchId: identity.branchId },
       appliedIds,
       rejected,
       serverTime: new Date().toISOString()
