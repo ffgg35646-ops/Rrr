@@ -250,7 +250,7 @@ test("gym subscriptions, computer sales and spare-parts sales post only collecte
   ];
   const computerSold = applyShopOperation(computer, operation("business.record.save", {
     systemKey: "computer-shop", moduleKey: "module-06",
-    record: { id: "computer-sale-1", invoiceNo: "PC-INV-1", itemCode: "PC-1", quantity: 2, unitPrice: 100, total: 200, paid: 50, paymentMethod: "نقدي" }
+    record: { id: "computer-sale-1", invoiceNo: "PC-INV-1", transactionType: "بيع", itemCode: "PC-1", quantity: 2, unitPrice: 100, total: 200, paid: 50, paymentMethod: "نقدي" }
   }));
   assert.equal(computerSold.expenses.find(entry => entry.id === "business-finance:computer-shop:computer-sale-1")?.amount, 50);
   assert.equal(computerSold.balances[0], computer.balances[0] + 50);
@@ -262,11 +262,48 @@ test("gym subscriptions, computer sales and spare-parts sales post only collecte
   ];
   const spareSold = applyShopOperation(spare, operation("business.record.save", {
     systemKey: "spare-parts", moduleKey: "module-07",
-    record: { id: "spare-sale-1", invoiceNo: "SP-INV-1", itemCode: "SP-1", quantity: 3, unitPrice: 40, total: 120, paid: 0, paymentMethod: "نقدي" }
+    record: { id: "spare-sale-1", invoiceNo: "SP-INV-1", transactionType: "بيع", itemCode: "SP-1", quantity: 3, unitPrice: 40, total: 120, paid: 0, paymentMethod: "نقدي" }
   }));
   assert.equal(spareSold.expenses.some(entry => entry.id === "business-finance:spare-parts:spare-sale-1"), false);
   assert.equal(spareSold.balances[0], spare.balances[0]);
   assert.equal(spareSold.systemSettings.preferences.businessSystems["spare-parts"]["module-05"][0].quantity, 3);
+});
+
+test("computer and spare-parts purchases add stock and reverse correctly on edit/delete", () => {
+  const computer = withBusinessRows("computer-shop", "module-06", []);
+  computer.systemSettings.preferences.businessSystems["computer-shop"]["module-05"] = [
+    { id: "computer-stock", itemCode: "PC-PUR", quantity: 2 }
+  ];
+  const purchased = applyShopOperation(computer, operation("business.record.save", {
+    systemKey: "computer-shop", moduleKey: "module-06",
+    record: { id: "computer-purchase", invoiceNo: "PC-PUR-1", transactionType: "شراء", itemCode: "PC-PUR", quantity: 4, unitPrice: 25, total: 100, paid: 60, paymentMethod: "نقدي" }
+  }));
+  assert.equal(purchased.systemSettings.preferences.businessSystems["computer-shop"]["module-05"][0].quantity, 6);
+  assert.equal(purchased.expenses.find(entry => entry.id === "business-finance:computer-shop:computer-purchase")?.kind, "مصروف");
+  assert.equal(purchased.balances[0], computer.balances[0] - 60);
+
+  const edited = applyShopOperation(purchased, operation("business.record.save", {
+    systemKey: "computer-shop", moduleKey: "module-06",
+    record: { id: "computer-purchase", invoiceNo: "PC-PUR-1", transactionType: "شراء", itemCode: "PC-PUR", quantity: 3, unitPrice: 25, total: 75, paid: 50, paymentMethod: "نقدي" }
+  }));
+  assert.equal(edited.systemSettings.preferences.businessSystems["computer-shop"]["module-05"][0].quantity, 5);
+  assert.equal(edited.balances[0], computer.balances[0] - 50);
+  const deleted = applyShopOperation(edited, operation("business.record.delete", {
+    systemKey: "computer-shop", moduleKey: "module-06", recordId: "computer-purchase"
+  }));
+  assert.equal(deleted.systemSettings.preferences.businessSystems["computer-shop"]["module-05"][0].quantity, 2);
+  assert.equal(deleted.balances[0], computer.balances[0]);
+
+  const spare = withBusinessRows("spare-parts", "module-07", []);
+  spare.systemSettings.preferences.businessSystems["spare-parts"]["module-05"] = [
+    { id: "spare-stock", code: "SP-PUR", quantity: 1 }
+  ];
+  const sparePurchased = applyShopOperation(spare, operation("business.record.save", {
+    systemKey: "spare-parts", moduleKey: "module-07",
+    record: { id: "spare-purchase", invoiceNo: "SP-PUR-1", transactionType: "شراء", itemCode: "SP-PUR", quantity: 5, unitPrice: 10, total: 50, paid: 0 }
+  }));
+  assert.equal(sparePurchased.systemSettings.preferences.businessSystems["spare-parts"]["module-05"][0].quantity, 6);
+  assert.equal(sparePurchased.expenses.some(entry => entry.id === "business-finance:spare-parts:spare-purchase"), false);
 });
 
 test("changing a business income cannot reverse more cash than remains available", () => {
