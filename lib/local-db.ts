@@ -7,7 +7,7 @@ import {
 
 export type { ShopSnapshot } from "@/lib/shop-data";
 export type OfflineCredential = { salt: string; hash: string };
-export type LocalUser = { id: string; username: string; role: string; accountId?: string; storeId?: string };
+export type LocalUser = { id: string; username: string; role: string; email?: string; accountId?: string; storeId?: string };
 export type AuthSession = {
   token: string;
   user: LocalUser;
