@@ -1,14 +1,15 @@
 import { NextResponse } from "next/server";
 import { getDb, getMongoClient } from "@/lib/mongodb";
-import { bearerToken, verifySession } from "@/lib/auth";
 import { hashSecret } from "@/lib/device-sync-auth";
+import { getAccountOwner } from "@/lib/owner-auth";
 
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
   try {
-    const session = verifySession(bearerToken(request));
-    if (!session?.accountId || !session.storeId) return NextResponse.json({ error: "سجل الدخول إلى حساب الموقع أولًا." }, { status: 401 });
+    const owner = await getAccountOwner(request);
+    if (!owner) return NextResponse.json({ error: "ربط أجهزة Windows متاح لمالك المؤسسة أو المدير فقط." }, { status: 403 });
+    const session = owner.session;
     const body = await request.json() as { code?: string };
     const code = String(body.code || "").replace(/\s/g, "").toUpperCase();
     if (!/^[A-Z0-9]{40}$/.test(code)) return NextResponse.json({ error: "كود الربط يجب أن يتكون من 40 حرفًا." }, { status: 400 });
