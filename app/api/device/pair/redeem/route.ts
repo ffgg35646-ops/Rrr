@@ -10,6 +10,7 @@ export async function POST(request: Request) {
     const owner = await getAccountOwner(request);
     if (!owner) return NextResponse.json({ error: "ربط أجهزة Windows متاح لمالك المؤسسة أو المدير فقط." }, { status: 403 });
     const session = owner.session;
+    const username = owner.user.username;
     const body = await request.json() as { code?: string };
     const code = String(body.code || "").replace(/\s/g, "").toUpperCase();
     if (!/^[A-Z0-9]{40}$/.test(code)) return NextResponse.json({ error: "كود الربط يجب أن يتكون من 40 حرفًا." }, { status: 400 });
@@ -69,7 +70,7 @@ export async function POST(request: Request) {
             claimedAt: new Date(),
             accountId: session.accountId,
             storeId: session.storeId,
-            username: session.username
+            username
           }
         }, { session: transaction });
 
@@ -81,7 +82,7 @@ export async function POST(request: Request) {
         await links.insertOne({
           accountId: session.accountId,
           storeId: session.storeId,
-          username: session.username,
+          username,
           deviceId: pairing.deviceId,
           deviceLock: pairing.deviceId,
           deviceSecretHash: pairing.deviceSecretHash,
