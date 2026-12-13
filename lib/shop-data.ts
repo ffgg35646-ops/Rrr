@@ -151,6 +151,7 @@ export function createDefaultSnapshot(): ShopSnapshot {
       { code: "11", name: "النقدية وما في حكمها", parent: "1", active: true },
       { code: "1101", name: "الخزنة الرئيسية", parent: "11", active: true },
       { code: "1102", name: "البنوك", parent: "11", active: true },
+      { code: "1103", name: "المحافظ الإلكترونية", parent: "11", active: true },
       { code: "12", name: "المخزون والمدينون", parent: "1", active: true },
       { code: "1201", name: "المخزون", parent: "12", active: true },
       { code: "1202", name: "العملاء", parent: "12", active: true },
@@ -386,7 +387,21 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (state.journalEntries.some((entry) => entry.no === no && entry.id !== input.id)) throw new Error("رقم القيد مستخدم بالفعل.");
       const entry: JournalEntry = { id: String(input.id || operation.id), no, date, description: String(input.description || ""), source: String(input.source || "يدوي"), lines, total: debitTotal, status: input.status === "معلق" ? "معلق" : "تمت", createdAt: input.createdAt || opDate };
       const index = state.journalEntries.findIndex((existing) => existing.id === entry.id);
-      if (index >= 0) state.journalEntries[index] = entry; else state.journalEntries.unshift(entry);
+      if (index >= 0) break; // Idempotent replay: never apply the same journal twice.
+      const cashAccounts: Record<string, number> = { "1101": 0, "1102": 1, "1103": 2 };
+      const cashDeltas = new Map<number, number>();
+      for (const line of lines) {
+        const cashIndex = cashAccounts[line.account];
+        if (cashIndex !== undefined) cashDeltas.set(cashIndex, (cashDeltas.get(cashIndex) || 0) + line.debit - line.credit);
+      }
+      for (const [cashIndex, delta] of cashDeltas) {
+        if (state.balances[cashIndex] + delta < 0) throw new Error("رصيد " + ["الخزنة", "البنك", "المحفظة"][cashIndex] + " لا يكفي لترحيل القيد.");
+      }
+      state.journalEntries.unshift(entry);
+      for (const [cashIndex, delta] of cashDeltas) {
+        state.balances[cashIndex] += delta;
+        if (delta) state.ledger.unshift({ id: operation.id + "-finance-" + cashIndex, a: cashIndex as AccountIndex, amount: delta, date, text: "قيد " + no + (description ? " · " + description : "") });
+      }
       break;
     }
     case "finance.entry.status": {
