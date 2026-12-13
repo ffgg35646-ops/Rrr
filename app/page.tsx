@@ -81,8 +81,15 @@ export default function HomePage() {
   }
 
   async function syncNow(session: AuthSession, watchedOperationId?: string): Promise<string | null> {
-    const bearer = session.deviceToken || session.token;
-    if (!navigator.onLine || !bearer || syncInProgressRef.current) return null;
+    const bearer = session.localUser
+      ? session.remoteStaff ? session.token : session.user.id === "local-admin" ? (session.deviceToken || "") : ""
+      : (session.token || session.deviceToken || "");
+    if (!navigator.onLine || !bearer || syncInProgressRef.current) {
+      if (navigator.onLine && session.localUser && !bearer && session.user.id !== "local-admin") {
+        setSyncMessage("هذا المستخدم محلي فقط. لتمكين المزامنة اربطه بحساب موظف أونلاين من شاشة المستخدمين المحليين.");
+      }
+      return null;
+    }
     syncInProgressRef.current = true;
     let watchedOperationError: string | null = null;
     let uploadedCount = 0;
@@ -349,11 +356,62 @@ export default function HomePage() {
         if (!selected || !selected.active) throw new Error("اختر مستخدمًا محليًا نشطًا.");
         const digest = await passwordDigest(loginPassword, selected.salt);
         if (digest !== selected.passwordHash) throw new Error("كلمة المرور غير صحيحة.");
+
         const saved = (await db.kv.get("auth"))?.value as AuthSession | undefined;
-        const session: AuthSession = { token: "", deviceToken: saved?.deviceToken || ((await db.kv.get("deviceToken"))?.value as string | undefined), user: { id: selected.id, username: selected.username, role: selected.role === "user" ? "موظف" : selected.role, branchId: selected.branchId }, offlineCredential: { salt: selected.salt, hash: selected.passwordHash }, localUser: true, offline: !navigator.onLine };
+        const deviceToken = (await db.kv.get("deviceToken"))?.value as string | undefined;
+        const offlineCredential = { salt: selected.salt, hash: selected.passwordHash };
+        let session: AuthSession;
+
+        if (selected.remoteUsername?.trim()) {
+          if (navigator.onLine) {
+            const response = await fetch("/api/auth/login", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ username: selected.remoteUsername.trim(), password: loginPassword })
+            });
+            const data = await response.json() as LoginResponse;
+            if (!response.ok) throw new Error(data.error || "تعذر التحقق من حساب الموظف الأونلاين.");
+            session = {
+              token: data.token,
+              deviceToken,
+              user: { ...data.user, id: selected.id },
+              offlineCredential,
+              localUser: true,
+              remoteStaff: true,
+              remoteUsername: selected.remoteUsername.trim(),
+              offline: false
+            };
+            await db.kv.put({ key: "localAuth:" + selected.id, value: session });
+          } else {
+            const cached = (await db.kv.get("localAuth:" + selected.id))?.value as AuthSession | undefined;
+            if (!cached?.remoteStaff || !cached.token || cached.remoteUsername !== selected.remoteUsername.trim()) {
+              throw new Error("هذا المستخدم مرتبط بحساب أونلاين، ويجب تسجيل دخوله مرة واحدة بالإنترنت قبل استخدامه أوفلاين.");
+            }
+            session = { ...cached, offlineCredential, deviceToken, offline: true };
+          }
+        } else {
+          session = {
+            token: "",
+            deviceToken: selected.id === "local-admin" ? deviceToken : undefined,
+            user: { id: selected.id, username: selected.username, role: selected.role === "user" ? "موظف" : selected.role, branchId: selected.branchId },
+            offlineCredential,
+            localUser: true,
+            offline: !navigator.onLine
+          };
+        }
+
         await db.kv.put({ key: "auth", value: session });
-        setAuth(session); setLoginPassword("");
-        setSyncMessage(session.deviceToken ? "تم الدخول محليًا والجهاز مرتبط بالمزامنة." : "تم الدخول محليًا. اربط الجهاز بحساب الموقع لتفعيل المزامنة.");
+        setAuth(session);
+        setLoginPassword("");
+        if (session.remoteStaff) {
+          setSyncMessage(session.offline
+            ? "تم الدخول أوفلاين بحساب الموظف المحفوظ. ستُرسل العمليات عند عودة الاتصال ما دامت جلسة الحساب صالحة."
+            : "تم التحقق من حساب الموظف على الخادم. ستُطبق صلاحياته وفرعه عند المزامنة.");
+        } else if (selected.id === "local-admin" && session.deviceToken) {
+          setSyncMessage("تم الدخول كمدير الجهاز. الجهاز مرتبط ويمكنه مزامنة بيانات المؤسسة.");
+        } else {
+          setSyncMessage("تم الدخول محليًا. هذا الحساب لا يزامن بيانات المؤسسة حتى يتم ربطه بحساب موظف أونلاين.");
+        }
       } else if (authMode === "register") {
         const savedLocalAuth = (await db.kv.get("auth"))?.value as AuthSession | undefined;
         const accountId = savedLocalAuth?.pendingRegistration ? (savedLocalAuth.user.accountId || makeId()) : makeId();
@@ -406,7 +464,12 @@ export default function HomePage() {
       return;
     }
     if (auth.localUser) {
-      if (!auth.deviceToken) { setSyncMessage("هذا البرنامج غير مرتبط بحساب أونلاين. أنشئ كود الربط أولًا."); return; }
+      const canSyncAsStaff = Boolean(auth.remoteStaff && auth.token);
+      const canSyncAsDeviceOwner = auth.user.id === "local-admin" && Boolean(auth.deviceToken);
+      if (!canSyncAsStaff && !canSyncAsDeviceOwner) {
+        setSyncMessage("هذا المستخدم محلي فقط ولا يملك حساب موظف أونلاين مرتبطًا. لن تُرفع عملياته بصلاحيات المدير.");
+        return;
+      }
       await syncNow(auth);
       return;
     }
