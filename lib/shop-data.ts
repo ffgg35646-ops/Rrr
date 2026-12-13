@@ -1209,7 +1209,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       state.balances[account] += amount;
       loan.paid = Math.round((paid + amount) * 100) / 100;
       loan.remaining = Math.max(0, Math.round((Number(loan.amount || 0) - loan.paid) * 100) / 100);
-      if (loan.remaining <= 0.001) {
+      if (Number(loan.remaining) <= 0.001) {
         loan.remaining = 0;
         loan.status = "مسدد بالكامل";
       }
