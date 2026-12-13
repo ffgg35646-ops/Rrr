@@ -255,7 +255,7 @@ export function canViewSyncOperation(
   }
   if (operation.type === "note.delete") {
     const note = snapshot.notes.find(item => item.id === String(operation.payload?.noteId || ""));
-    return Boolean(note && note.ownerId.toLowerCase() === username.toLowerCase() &&
+    return Boolean((note?.ownerId.toLowerCase() === username.toLowerCase() || (!note && createdBy.toLowerCase() === username.toLowerCase())) &&
       canAccessPage(snapshot, role, "ملاحظاتي", "view"));
   }
   const requirement = operationPage(snapshot, operation);
@@ -277,6 +277,18 @@ function isOwnedBy(value: unknown, username: string): boolean {
 
 function filterOwned<T>(rows: T[], username: string): T[] {
   return rows.filter(row => isOwnedBy(row, username));
+}
+
+function scrubSecrets(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const output: Record<string, unknown> = {};
+  for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+    if (/(token|secret|password|api.?key|authorization|private.?key)/i.test(key)) continue;
+    if (item && typeof item === "object" && !Array.isArray(item)) output[key] = scrubSecrets(item);
+    else if (Array.isArray(item)) output[key] = item.map(entry => entry && typeof entry === "object" ? scrubSecrets(entry) : entry);
+    else output[key] = item;
+  }
+  return output;
 }
 
 export function projectSnapshotForRole(
@@ -350,9 +362,11 @@ export function projectSnapshotForRole(
         ]))
       : modules;
   }
+  const rawPreferences = snapshot.systemSettings.preferences || {};
+  const safePreferences = has("الإعدادات") ? scrubSecrets(rawPreferences) : {};
   projected.systemSettings = {
     ...snapshot.systemSettings,
-    preferences: { ...(snapshot.systemSettings.preferences || {}), businessSystems: filteredSystems }
+    preferences: { ...safePreferences, businessSystems: filteredSystems }
   };
 
   if (!has("المالية والمحاسبة") && !has("الخزينة") && !has("المصروفات والإيرادات") && !has("السداد")) {
@@ -382,6 +396,7 @@ export function projectSnapshotForRole(
     const ledgerPage = has("كشف حساب تفصيلي") ? "كشف حساب تفصيلي" : has("الخزينة") ? "الخزينة" : has("البنوك") ? "البنوك" : "المحافظ";
     projected.ledger = has(ledgerPage) ? own(ledgerPage, snapshot.ledger) : [];
     projected.transactions = has("مركز التقارير") ? own("مركز التقارير", snapshot.transactions) : [];
+  projected.lowStockCount = has("المخزون") || has("الأصناف") || has("تقارير المخزون") ? projected.items.filter(item => Object.values(item.stock || {}).reduce((sum, quantity) => sum + Number(quantity || 0), 0) < Number(item.min || 0)).length : 0;
   }
 
   if (branchId && branchId !== "*") {
