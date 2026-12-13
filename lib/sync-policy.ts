@@ -23,6 +23,39 @@ export function syncBearerForSession(session: SyncSessionIdentity): string {
   return String(session.token || session.deviceToken || "");
 }
 
+/** Split queued operations into JSON request bodies that stay below Vercel's
+ * default function request limit. A single oversized operation is never
+ * silently dropped; it is rejected locally and remains in the queue. */
+export function chunkSyncOperations(
+  operations: ShopOperation[],
+  deviceId: string,
+  maxBytes = 3.5 * 1024 * 1024
+): ShopOperation[][] {
+  if (!Number.isFinite(maxBytes) || maxBytes <= 0) throw new Error("حجم دفعة المزامنة غير صحيح.");
+  const batches: ShopOperation[][] = [];
+  let batch: ShopOperation[] = [];
+  const bytes = (items: ShopOperation[]) =>
+    new TextEncoder().encode(JSON.stringify({ ops: items, deviceId })).byteLength;
+
+  for (const operation of operations) {
+    const candidate = [...batch, operation];
+    if (bytes(candidate) <= maxBytes) {
+      batch = candidate;
+      continue;
+    }
+    if (batch.length) {
+      batches.push(batch);
+      batch = [];
+    }
+    if (bytes([operation]) > maxBytes) {
+      throw new Error("إحدى العمليات أكبر من حد المزامنة الآمن. قلّل حجم المرفقات أو الصور ثم أعد المحاولة.");
+    }
+    batch = [operation];
+  }
+  if (batch.length) batches.push(batch);
+  return batches;
+}
+
 function asRecord(value: unknown): DataRecord {
   return value && typeof value === "object" && !Array.isArray(value) ? value as DataRecord : {};
 }
