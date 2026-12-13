@@ -21,7 +21,26 @@ export default function DevicePairingScreen({session,onSessionUpdate}:Props){
   const [message,setMessage]=useState("");
   const [busy,setBusy]=useState(false);
   const [linked,setLinked]=useState(Boolean(session.deviceToken));
-  useEffect(()=>{\n    setDesktop(Boolean((window as Window&{rrrDesktop?:unknown}).rrrDesktop));\n    setOnline(navigator.onLine);\n    const on=()=>setOnline(true),off=()=>setOnline(false);\n    window.addEventListener("online",on);window.addEventListener("offline",off);\n    return ()=>{window.removeEventListener("online",on);window.removeEventListener("offline",off);};\n  },[]);\n  useEffect(()=>{\n    if(!desktop||!session.deviceToken||!online)return;\n    void (async()=>{\n      const identity=await deviceIdentity();\n      const response=await fetch("/api/device/pair/status",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(identity)});\n      const data=await response.json();\n      if(!data.linked){\n        const next={...session,deviceToken:undefined};\n        await localDb().kv.delete("deviceToken");await localDb().kv.put({key:"auth",value:next});\n        onSessionUpdate(next);setLinked(false);setMessage("تم فك ربط هذا الجهاز من حساب الموقع. يمكنك إنشاء كود ربط جديد.");\n      }else setLinked(true);\n    })().catch(()=>undefined);\n  },[desktop,session.deviceToken,online]);
+  useEffect(()=>{
+    setDesktop(Boolean((window as Window&{rrrDesktop?:unknown}).rrrDesktop));
+    setOnline(navigator.onLine);
+    const on=()=>setOnline(true),off=()=>setOnline(false);
+    window.addEventListener("online",on);window.addEventListener("offline",off);
+    return ()=>{window.removeEventListener("online",on);window.removeEventListener("offline",off);};
+  },[]);
+  useEffect(()=>{
+    if(!desktop||!session.deviceToken||!online)return;
+    void (async()=>{
+      const identity=await deviceIdentity();
+      const response=await fetch("/api/device/pair/status",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(identity)});
+      const data=await response.json();
+      if(!data.linked){
+        const next={...session,deviceToken:undefined};
+        await localDb().kv.delete("deviceToken");await localDb().kv.put({key:"auth",value:next});
+        onSessionUpdate(next);setLinked(false);setMessage("تم فك ربط هذا الجهاز من حساب الموقع. يمكنك إنشاء كود ربط جديد.");
+      }else setLinked(true);
+    })().catch(()=>undefined);
+  },[desktop,session.deviceToken,online]);
   async function createCode(){
     setBusy(true);setMessage("");
     try{
