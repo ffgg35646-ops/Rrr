@@ -17,6 +17,7 @@ export async function POST(request: Request) {
     const pairing = await codes.findOne({ codeHash: hashSecret(code), status: "pending", expiresAt: { $gt: new Date() } });
     if (!pairing) return NextResponse.json({ error: "الكود غير صالح أو منتهي أو تم استخدامه." }, { status: 404 });
     const links = db.collection("device_links");
+    await links.createIndex({ accountId: 1 }, { unique: true, partialFilterExpression: { status: "active" } });
     const existing = await links.findOne({ accountId: session.accountId, status: "active", revokedAt: { $exists: false } });
     if (existing) return NextResponse.json({ error: "هذا الحساب مرتبط بالفعل بجهاز. افصل الجهاز الحالي أولًا." }, { status: 409 });
     const claimed = await codes.updateOne({ _id: pairing._id, status: "pending", expiresAt: { $gt: new Date() } }, {
