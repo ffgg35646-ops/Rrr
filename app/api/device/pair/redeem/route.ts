@@ -16,8 +16,16 @@ export async function POST(request: Request) {
     const db = await getDb();
     const codes = db.collection("device_pairing_codes");
     const links = db.collection("device_links");
-    await links.createIndex({ accountId: 1 }, { unique: true, partialFilterExpression: { status: "active" } });
-    await links.createIndex({ accountLock: 1 }, { unique: true, partialFilterExpression: { accountLock: { $exists: true } } });
+    // Migrate the legacy one-device-per-account indexes. Device IDs stay unique,
+    // while a single account may now have multiple active Windows devices.
+    const existingIndexes = await links.listIndexes().toArray();
+    for (const index of existingIndexes) {
+      const keys = index.key && typeof index.key === "object" ? index.key as Record<string, unknown> : {};
+      if (index.unique && (Object.prototype.hasOwnProperty.call(keys, "accountId") || Object.prototype.hasOwnProperty.call(keys, "accountLock"))) {
+        await links.dropIndex(String(index.name));
+      }
+    }
+    await links.createIndex({ accountId: 1, status: 1 });
     await links.createIndex({ deviceLock: 1 }, { unique: true, partialFilterExpression: { deviceLock: { $exists: true } } });
 
     // Claiming the one-time code and creating the pending device link must be
@@ -37,16 +45,6 @@ export async function POST(request: Request) {
 
         if (!pairing) {
           outcome.rejection = { error: "الكود غير صالح أو منتهي أو تم استخدامه.", status: 404 };
-          return;
-        }
-
-        const existing = await links.findOne({
-          accountId: session.accountId,
-          status: { $in: ["active", "pending"] },
-          revokedAt: { $exists: false }
-        }, { session: transaction });
-        if (existing) {
-          outcome.rejection = { error: "هذا الحساب مرتبط بالفعل بجهاز. افصل الجهاز الحالي أولًا.", status: 409 };
           return;
         }
 
@@ -81,7 +79,6 @@ export async function POST(request: Request) {
 
         await links.insertOne({
           accountId: session.accountId,
-          accountLock: session.accountId,
           storeId: session.storeId,
           deviceId: pairing.deviceId,
           deviceLock: pairing.deviceId,
