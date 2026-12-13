@@ -40,7 +40,7 @@ export async function POST(request: Request) {
       }
     }
 
-    if (!user || typeof user.salt !== "string" || typeof user.passwordHash !== "string") {
+    if (user?.emailVerified === false) {\n      return NextResponse.json({ error: "يجب تأكيد بريدك الإلكتروني من الرسالة المرسلة قبل تسجيل الدخول." }, { status: 403 });\n    }\n\n    if (!user || typeof user.salt !== "string" || typeof user.passwordHash !== "string") {
       return NextResponse.json({
         error: "الحساب غير موجود. راجع بيانات المدير الأول وإعداد قاعدة البيانات."
       }, { status: 401 });
