@@ -409,6 +409,21 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!entry || entry.status !== "معلق") throw new Error("القيد غير موجود أو تمت معالجته.");
       if (payload.status !== "تمت" && payload.status !== "مرفوض") throw new Error("حالة الاعتماد غير صحيحة.");
       if (payload.status === "تمت" && state.accountingPeriods.some((p) => entry.date <= p.date)) throw new Error("تاريخ القيد داخل فترة مغلقة.");
+      if (payload.status === "تمت") {
+        const cashAccounts: Record<string, number> = { "1101": 0, "1102": 1, "1103": 2 };
+        const cashDeltas = new Map<number, number>();
+        for (const line of entry.lines) {
+          const cashIndex = cashAccounts[line.account];
+          if (cashIndex !== undefined) cashDeltas.set(cashIndex, (cashDeltas.get(cashIndex) || 0) + line.debit - line.credit);
+        }
+        for (const [cashIndex, delta] of cashDeltas) {
+          if (state.balances[cashIndex] + delta < 0) throw new Error("رصيد " + ["الخزنة", "البنك", "المحفظة"][cashIndex] + " لا يكفي لاعتماد القيد.");
+        }
+        for (const [cashIndex, delta] of cashDeltas) {
+          state.balances[cashIndex] += delta;
+          if (delta) state.ledger.unshift({ id: operation.id + "-finance-" + cashIndex, a: cashIndex as AccountIndex, amount: delta, date: entry.date, text: "اعتماد قيد " + entry.no + (entry.description ? " · " + entry.description : "") });
+        }
+      }
       entry.status = payload.status;
       break;
     }
