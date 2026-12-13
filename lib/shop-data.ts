@@ -1442,9 +1442,20 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const record = rows.find((row) => row.id === String(payload.recordId || ""));
       if (!record) throw new Error("السجل غير موجود.");
       const nextStatus = String(payload.status || "");
-      if (kind === "leaves" && !["معتمد","مرفوض"].includes(nextStatus)) throw new Error("حالة الإجازة غير صحيحة.");
-      if (kind === "payroll" && !["معتمد","تم الصرف"].includes(nextStatus)) throw new Error("حالة المرتب غير صحيحة.");
-      if (kind === "loans" && !["معتمد","مرفوض","تم الصرف"].includes(nextStatus)) throw new Error("حالة السلفة غير صحيحة.");
+      if (kind === "leaves") {
+        if (!["معتمد","مرفوض"].includes(nextStatus)) throw new Error("حالة الإجازة غير صحيحة.");
+        if (!["معلق", undefined, ""].includes(record.status)) throw new Error("تم البت في طلب الإجازة ولا يمكن تغيير قراره مرة أخرى.");
+      }
+      if (kind === "payroll") {
+        if (!["معتمد","تم الصرف"].includes(nextStatus)) throw new Error("حالة المرتب غير صحيحة.");
+        if (record.status === "تم الصرف") throw new Error("تم صرف هذا المرتب بالفعل ولا يمكن إعادته إلى حالة الاعتماد.");
+        if (nextStatus === "معتمد" && !["مسودة", undefined, ""].includes(record.status)) throw new Error("لا يمكن إعادة اعتماد مسير المرتب بعد معالجة حالته.");
+      }
+      if (kind === "loans") {
+        if (!["معتمد","مرفوض","تم الصرف"].includes(nextStatus)) throw new Error("حالة السلفة غير صحيحة.");
+        if (["معتمد","مرفوض"].includes(nextStatus) && !["معلق", undefined, ""].includes(record.status)) throw new Error("تم البت في طلب السلفة ولا يمكن تغيير القرار مرة أخرى.");
+        if (nextStatus === "تم الصرف" && record.status !== "معتمد") throw new Error("لا يمكن صرف السلفة إلا بعد اعتمادها.");
+      }
       if (kind === "applicants" && !["مقابلة","مقبول","مرفوض","تم التعيين"].includes(nextStatus)) throw new Error("مرحلة التوظيف غير صحيحة.");
       if (kind === "payroll" && nextStatus === "تم الصرف") {
         if (record.status !== "معتمد") throw new Error("اعتمد مسير المرتب قبل الصرف.");
