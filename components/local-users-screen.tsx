@@ -10,11 +10,11 @@ async function digest(password: string, salt: string) {
 const makeId=()=>crypto.randomUUID();
 const makeSalt=()=>Array.from(crypto.getRandomValues(new Uint8Array(24))).map(v=>v.toString(16).padStart(2,"0")).join("");
 
-export default function LocalUsersScreen({ currentRole }: { currentRole: string }) {
+export default function LocalUsersScreen({ currentRole, roles }: { currentRole: string; roles: string[] }) {
   const [users,setUsers]=useState<LocalUserRecord[]>([]);
   const [username,setUsername]=useState("");
   const [password,setPassword]=useState("");
-  const [role,setRole]=useState<"admin"|"user">("user");
+  const [role,setRole]=useState<string>(roles.includes("موظف") ? "موظف" : (roles[0] || "موظف"));
   const [message,setMessage]=useState("");
   const [busy,setBusy]=useState(false);
   const load=async()=>setUsers(await localDb().localUsers.orderBy("username").toArray());
@@ -28,7 +28,7 @@ export default function LocalUsersScreen({ currentRole }: { currentRole: string 
       if(await localDb().localUsers.where("username").equals(username.trim()).first())throw new Error("اسم المستخدم موجود بالفعل.");
       const salt=makeSalt(), now=new Date().toISOString();
       await localDb().localUsers.add({id:makeId(),username:username.trim(),role,salt,passwordHash:await digest(password,salt),active:true,createdAt:now,updatedAt:now});
-      setUsername("");setPassword("");setRole("user");setMessage("تم إنشاء المستخدم على هذا الجهاز فقط.");await load();
+      setUsername("");setPassword("");setRole(roles.includes("موظف") ? "موظف" : (roles[0] || "موظف"));setMessage("تم إنشاء المستخدم على هذا الجهاز فقط.");await load();
     }catch(e){setMessage(e instanceof Error?e.message:"تعذر إنشاء المستخدم.");}finally{setBusy(false);}
   }
   async function reset(user:LocalUserRecord){
@@ -49,12 +49,12 @@ export default function LocalUsersScreen({ currentRole }: { currentRole: string 
     {currentRole==="admin"&&<form onSubmit={add} style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(160px,1fr))",gap:10}}>
       <label style={{display:"grid",gap:5}}>اسم المستخدم<input value={username} onChange={e=>setUsername(e.target.value)} required style={{padding:10,border:"1px solid #cbd5e1",borderRadius:8}}/></label>
       <label style={{display:"grid",gap:5}}>كلمة المرور<input type="password" value={password} onChange={e=>setPassword(e.target.value)} required style={{padding:10,border:"1px solid #cbd5e1",borderRadius:8}}/></label>
-      <label style={{display:"grid",gap:5}}>نوع الحساب<select value={role} onChange={e=>setRole(e.target.value as "admin"|"user")} style={{padding:10,border:"1px solid #cbd5e1",borderRadius:8}}><option value="user">مستخدم</option><option value="admin">مدير</option></select></label>
+      <label style={{display:"grid",gap:5}}>الدور الوظيفي<select value={role} onChange={e=>setRole(e.target.value)} style={{padding:10,border:"1px solid #cbd5e1",borderRadius:8}}>{roles.filter(item=>!["owner","admin"].includes(item.toLowerCase())).map(item=><option key={item} value={item}>{item}</option>)}</select></label>
       <button disabled={busy} style={{alignSelf:"end",padding:11,border:0,borderRadius:8,background:"#10213f",color:"#fff"}}>{busy?"جارٍ الحفظ...":"إنشاء المستخدم"}</button>
     </form>}
     {message&&<p role="status" style={{margin:0,color:"#175cd3"}}>{message}</p>}
     <div style={{display:"grid",gap:8}}>{users.map(user=><div key={user.id} style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,borderBottom:"1px solid #eef2f6",padding:"10px 0",flexWrap:"wrap"}}>
-      <div><b>{user.username}</b><small style={{display:"block",color:"#667085"}}>{user.username==="admin"?"المدير الافتراضي":user.role==="admin"?"مدير":"مستخدم"} · {user.active?"نشط":"موقوف"}</small></div>
+      <div><b>{user.username}</b><small style={{display:"block",color:"#667085"}}>{user.username==="admin"?"المدير الافتراضي":user.role} · {user.active?"نشط":"موقوف"}</small></div>
       {currentRole==="admin"&&<div style={{display:"flex",gap:7}}><button onClick={()=>void reset(user)} style={{padding:"7px 10px",border:0,borderRadius:7,background:"#eaf0f8"}}>إعادة تعيين كلمة المرور</button>{user.username!=="admin"&&<button onClick={()=>void toggle(user)} style={{padding:"7px 10px",border:0,borderRadius:7,background:user.active?"#fff1f0":"#ecfdf3",color:user.active?"#b42318":"#027a48"}}>{user.active?"إيقاف":"تفعيل"}</button>}</div>}
     </div>)}</div>
   </section>;
