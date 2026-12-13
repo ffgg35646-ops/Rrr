@@ -108,6 +108,75 @@ test("changing a business income cannot reverse more cash than remains available
   })), /الرصيد المتاح لا يكفي لعكس الإيراد السابق/);
 });
 
+test("personal notes are saved with bounded formatting and can be deleted by their owner", () => {
+  const snapshot = createDefaultSnapshot();
+  const note = {
+    id: "note-1", ownerId: "mohamed", title: "ملاحظة", content: "نص تجريبي",
+    fontFamily: "Tahoma", fontSize: 20, color: "#112233", backgroundColor: "#ffffff",
+    images: [{ id: "image-1", name: "photo.jpg", dataUrl: "data:image/jpeg;base64,AAAA" }],
+    createdAt: "2026-12-13T08:00:00.000Z", updatedAt: "2026-12-13T08:00:00.000Z"
+  };
+  const saved = applyShopOperation(snapshot, operation("note.save", { note }));
+  assert.equal(saved.notes.length, 1);
+  assert.equal(saved.notes[0].fontFamily, "Tahoma");
+  assert.throws(() => applyShopOperation(saved, operation("note.delete", { noteId: "note-1", ownerId: "someone-else" })), /ملاحظة تخص مستخدمًا آخر/);
+  const removed = applyShopOperation(saved, operation("note.delete", { noteId: "note-1", ownerId: "mohamed" }));
+  assert.equal(removed.notes.length, 0);
+});
+
+test("payroll and employee advances post balanced journal entries", () => {
+  const snapshot = createDefaultSnapshot();
+  snapshot.hrms.payroll.push({ id: "payroll-1", employeeId: "emp-1", month: "2026-12", net: 125, status: "معتمد" });
+  const payroll = applyShopOperation(snapshot, operation("hrms.status", {
+    kind: "payroll", recordId: "payroll-1", status: "تم الصرف", account: 0
+  }));
+  assert.equal(payroll.balances[0], snapshot.balances[0] - 125);
+  assert.equal(payroll.exp, snapshot.exp + 125);
+  assert.equal(payroll.journalEntries[0].total, 125);
+  assert.equal(payroll.journalEntries[0].lines[0].account, "5102");
+  assert.equal(payroll.journalEntries[0].lines[1].account, "1101");
+
+  const loanState = createDefaultSnapshot();
+  loanState.hrms.loans.push({ id: "loan-1", employeeId: "emp-1", amount: 80, status: "معتمد" });
+  const loan = applyShopOperation(loanState, operation("hrms.status", {
+    kind: "loans", recordId: "loan-1", status: "تم الصرف", account: 1
+  }));
+  assert.equal(loan.balances[1], loanState.balances[1] - 80);
+  assert.equal(loan.journalEntries[0].lines[0].account, "1203");
+  assert.equal(loan.journalEntries[0].lines[1].account, "1102");
+});
+
+test("pharmacy sales consume earliest-expiring batches and returns restore the same batches", () => {
+  const snapshot = withBusinessRows("pharmacy", "module-04", [
+    { id: "batch-early", code: "MED-1", batchNo: "EARLY", expiry: "2027-01-01", quantity: 2 },
+    { id: "batch-late", code: "MED-1", batchNo: "LATE", expiry: "2027-06-01", quantity: 4 }
+  ]);
+  const sold = applyShopOperation(snapshot, operation("business.record.save", {
+    systemKey: "pharmacy", moduleKey: "module-03",
+    record: { id: "sale-fefo", invoiceNo: "PH-FEFO", itemCode: "MED-1", quantity: 5, unitPrice: 10, total: 50 }
+  }));
+  const stockAfterSale = sold.systemSettings.preferences.businessSystems.pharmacy["module-04"];
+  assert.equal(stockAfterSale.find(row => row.id === "batch-early").quantity, 0);
+  assert.equal(stockAfterSale.find(row => row.id === "batch-late").quantity, 1);
+  const sale = sold.systemSettings.preferences.businessSystems.pharmacy["module-03"][0];
+  assert.deepEqual(sale.batchAllocations.map(allocation => allocation.quantity), [2, 3]);
+
+  const returned = applyShopOperation(sold, operation("business.record.save", {
+    systemKey: "pharmacy", moduleKey: "module-07",
+    record: { id: "return-fefo", originalInvoice: "PH-FEFO", itemCode: "MED-1", quantity: 3 }
+  }));
+  const stockAfterReturn = returned.systemSettings.preferences.businessSystems.pharmacy["module-04"];
+  assert.equal(stockAfterReturn.find(row => row.id === "batch-early").quantity, 2);
+  assert.equal(stockAfterReturn.find(row => row.id === "batch-late").quantity, 2);
+
+  const afterDeleteReturn = applyShopOperation(returned, operation("business.record.delete", {
+    systemKey: "pharmacy", moduleKey: "module-07", recordId: "return-fefo"
+  }));
+  const finalStock = afterDeleteReturn.systemSettings.preferences.businessSystems.pharmacy["module-04"];
+  assert.equal(finalStock.find(row => row.id === "batch-early").quantity, 0);
+  assert.equal(finalStock.find(row => row.id === "batch-late").quantity, 1);
+});
+
 test("pharmacy return must refer to a real sale and cannot exceed the unsold return quantity", () => {
   const snapshot = withBusinessRows("pharmacy", "module-03", [{
     id: "sale-1", invoiceNo: "PH-100", itemCode: "MED-1", quantity: 3
