@@ -57,7 +57,7 @@ test("role permissions restrict note ownership, private pages and branch visibil
   const snapshot = createDefaultSnapshot();
   snapshot.systemSettings.roles.push({
     id: "role-clerk",
-    name: "موظف",
+name: "كاتب اختبار",
     permissions: {
       "ملاحظاتي": { view: true, add: true, edit: true, delete: true, scope: "الخاص به فقط" },
       "المخزون": { view: true, add: false, edit: false, delete: false, scope: "الكل" }
@@ -77,16 +77,16 @@ test("role permissions restrict note ownership, private pages and branch visibil
     stock: { "branch-a": 4, "branch-b": 9 }
   }];
 
-  assert.equal(canAccessPage(snapshot, "موظف", "ملاحظاتي", "view"), true);
-  assert.equal(canAccessPage(snapshot, "موظف", "المالية والمحاسبة", "view"), false);
-  assert.equal(canPerformSyncOperation(snapshot, "موظف", operation("note.delete", {
+  assert.equal(canAccessPage(snapshot, "كاتب اختبار", "ملاحظاتي", "view"), true);
+  assert.equal(canAccessPage(snapshot, "كاتب اختبار", "المالية والمحاسبة", "view"), false);
+  assert.equal(canPerformSyncOperation(snapshot, "كاتب اختبار", operation("note.delete", {
     noteId: "note-b", ownerId: "alice"
   }), "alice"), false);
   assert.equal(canPerformSyncOperation(snapshot, "موظف", operation("note.delete", {
     noteId: "note-a", ownerId: "alice"
   }), "alice"), true);
 
-  const projected = projectSnapshotForRole(snapshot, "موظف", "alice", "branch-a");
+  const projected = projectSnapshotForRole(snapshot, "كاتب اختبار", "alice", "branch-a");
   assert.deepEqual(projected.notes.map(note => note.id), ["note-a"]);
   assert.deepEqual(projected.balances, [0, 0, 0]);
   assert.deepEqual(projected.branches.map(branch => branch.id), ["branch-a"]);
@@ -95,7 +95,7 @@ test("role permissions restrict note ownership, private pages and branch visibil
   const wrongBranch = operation("stock.adjust", {
     branchId: "branch-b", mode: "set", lines: [{ itemId: "item-1", quantity: 1 }]
   });
-  assert.equal(canPerformSyncOperation(snapshot, "موظف", wrongBranch, "alice", "branch-a"), false);
+  assert.equal(canPerformSyncOperation(snapshot, "كاتب اختبار", wrongBranch, "alice", "branch-a"), false);
 });
 
 test("server reducer rejects duplicate appointments across devices", () => {
