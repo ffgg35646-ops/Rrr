@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type ButtonHTMLAttributes } from "react";
 import {
   formatMoney, getAvailableReturnQuantity, getItemStock,
-  type ShopSnapshot, type ShopItem, type Branch, type InvoiceLine, type SalesQuote
+  type ShopSnapshot, type ShopItem, type Branch, type InvoiceLine, type SalesQuote, type PurchaseOrder
 } from "@/lib/shop-data";
 
 type Props = {
@@ -780,6 +780,129 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
             <td>{doc.cart.length}</td><td>{doc.pay === -1 ? "آجل" : doc.pay === null ? "—" : ACCOUNTS[doc.pay] || "—"}</td><td>{formatMoney(doc.total)}</td>
           </tr>)}
           {!snapshot.docs.some((doc) => doc.name === name) && <Empty />}
+        </DataTable>
+      </Panel>
+      {messageBox()}
+    </>;
+  }
+
+  function PurchaseOrderScreen() {
+    type DraftLine = { itemId: string; description: string; quantity: string; price: string; discount: string; discountType: "p" | "v"; tax: string };
+    const blankLine = (): DraftLine => ({ itemId: activeItems[0]?.id || "", description: activeItems[0]?.n || "", quantity: "1", price: String(activeItems[0]?.cost || 0), discount: "0", discountType: "p", tax: "0" });
+    const [partyId, setPartyId] = useState("");
+    const [branchId, setBranchId] = useState(activeBranches[0]?.id || "");
+    const [date, setDate] = useState(today());
+    const [code, setCode] = useState("");
+    const [editingCode, setEditingCode] = useState(false);
+    const [lines, setLines] = useState<DraftLine[]>([blankLine()]);
+    const [invoiceDiscount, setInvoiceDiscount] = useState("0");
+    const [invoiceDiscountType, setInvoiceDiscountType] = useState<"p" | "v">("p");
+    const [notes, setNotes] = useState("");
+    const [attachments, setAttachments] = useState<PurchaseOrder["attachments"]>([]);
+    const [tab, setTab] = useState<"discount" | "store">("discount");
+    const [saving, setSaving] = useState(false);
+    const suppliers = activeParties.filter((party) => party.c === 0);
+    const nextCode = "P-1-" + String(snapshot.purchaseOrders.length + 1).padStart(6, "0");
+    const lineAmounts = lines.map((line) => {
+      const gross = Math.max(0, Number(line.quantity) || 0) * Math.max(0, Number(line.price) || 0);
+      const discount = line.discountType === "p" ? gross * (Number(line.discount) || 0) / 100 : Number(line.discount) || 0;
+      return Math.round(Math.max(0, gross - discount) * (1 + (Number(line.tax) || 0) / 100) * 100) / 100;
+    });
+    const subtotal = sum(lineAmounts);
+    const invoiceDiscountValue = invoiceDiscountType === "p" ? subtotal * (Number(invoiceDiscount) || 0) / 100 : Number(invoiceDiscount) || 0;
+    const total = Math.max(0, subtotal - invoiceDiscountValue);
+    const updateLine = (index: number, patch: Partial<DraftLine>) => setLines((old) => old.map((line, i) => i === index ? { ...line, ...patch } : line));
+    const reset = () => {
+      setPartyId(""); setBranchId(activeBranches[0]?.id || ""); setDate(today()); setCode(""); setEditingCode(false);
+      setLines([blankLine()]); setInvoiceDiscount("0"); setInvoiceDiscountType("p"); setNotes(""); setAttachments([]);
+    };
+    const addFiles = async (files: FileList | null) => {
+      if (!files?.length) return;
+      const picked = Array.from(files);
+      if (picked.some((file) => file.size > 2 * 1024 * 1024)) return feedback("الحد الأقصى لحجم الملف الواحد 2 ميجابايت.", "error");
+      if (attachments.reduce((n, file) => n + file.size, 0) + picked.reduce((n, file) => n + file.size, 0) > 5 * 1024 * 1024) return feedback("إجمالي المرفقات لا يمكن أن يتجاوز 5 ميجابايت.", "error");
+      const encoded = await Promise.all(picked.map((file) => new Promise<PurchaseOrder["attachments"][number]>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve({ name: file.name, type: file.type, size: file.size, dataUrl: String(reader.result || "") });
+        reader.onerror = () => reject(new Error("تعذر قراءة أحد المرفقات."));
+        reader.readAsDataURL(file);
+      })));
+      setAttachments((old) => [...old, ...encoded]);
+    };
+    const save = async (event: FormEvent, status: PurchaseOrder["status"]) => {
+      event.preventDefault();
+      if (!partyId) return feedback("اختر المورد.", "error");
+      if (!branchId) return feedback("اختر المستودع.", "error");
+      if (!lines.length || lines.some((line) => !line.itemId || Number(line.quantity) <= 0 || Number(line.price) < 0)) return feedback("راجع الأصناف والكميات والأسعار.", "error");
+      if (lines.some((line, index) => (line.discountType === "p" ? Number(line.discount) > 100 : Number(line.discount) > Number(line.quantity) * Number(line.price)))) return feedback("خصم أحد البنود أكبر من قيمته.", "error");
+      if (Number(invoiceDiscount) < 0 || invoiceDiscountValue > subtotal) return feedback("خصم الفاتورة لا يمكن أن يتجاوز الإجمالي.", "error");
+      setSaving(true);
+      const purchaseOrder: PurchaseOrder = {
+        id: makeId(), code: (code.trim() || nextCode), partyId, branchId, date,
+        lines: lines.map((line, index) => ({
+          itemId: line.itemId, description: line.description, quantity: Number(line.quantity), price: Number(line.price),
+          discount: Number(line.discount) || 0, discountType: line.discountType, tax: Number(line.tax) || 0, total: lineAmounts[index]
+        })),
+        subtotal: Math.round(subtotal * 100) / 100, invoiceDiscount: Number(invoiceDiscount) || 0,
+        invoiceDiscountType, total: Math.round(total * 100) / 100, notes, attachments, status, createdAt: new Date().toISOString()
+      };
+      const ok = await run("purchaseOrder.save", { purchaseOrder });
+      setSaving(false);
+      if (ok) { feedback(status + " محفوظ بنجاح."); reset(); }
+    };
+    return <>
+      <Panel title="إضافة طلب شراء" hint="أنشئ طلبًا أو أمر شراء للمورد دون التأثير على المخزون أو حساب المورد قبل إصدار فاتورة المشتريات.">
+        <form onSubmit={(event) => void save(event, "أمر شراء")}>
+          <div className="erp-form-grid">
+            <Field label="الرقم"><div className="erp-inline-fields"><TextInput value={code || nextCode} readOnly={!editingCode} onChange={(e) => setCode(e.target.value)} dir="ltr" /><Action type="button" kind="secondary" onClick={() => { setEditingCode(true); setCode(code || nextCode); }}>تعديل</Action></div></Field>
+            <Field label="تاريخ الإصدار"><TextInput type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></Field>
+            <Field label="المورد *"><SelectInput value={partyId} onChange={(e) => setPartyId(e.target.value)} required><option value="">اختر المورد</option>{suppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.n}</option>)}</SelectInput></Field>
+            <Field label="المستودع"><SelectInput value={branchId} onChange={(e) => setBranchId(e.target.value)} required>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field>
+          </div>
+          <Panel title="بنود طلب الشراء">
+            <div className="erp-purchase-lines"><DataTable headers={["المنتج *", "الوصف", "الكمية", "السعر", "الخصم", "الضريبة", "الإجمالي", ""]}>
+              {lines.map((line, index) => {
+                return <tr key={index}>
+                  <td><SelectInput value={line.itemId} onChange={(e) => { const selected = activeItems.find((entry) => entry.id === e.target.value); updateLine(index, { itemId: e.target.value, description: selected?.n || "", price: String(selected?.cost || 0) }); }}><option value="">اختر صنفًا</option>{activeItems.map((entry) => <option key={entry.id} value={entry.id}>{entry.n} · {entry.code}</option>)}</SelectInput></td>
+                  <td><TextInput value={line.description} onChange={(e) => updateLine(index, { description: e.target.value })} /></td>
+                  <td><TextInput type="number" min="0.001" step="any" value={line.quantity} onChange={(e) => updateLine(index, { quantity: e.target.value })} /></td>
+                  <td><TextInput type="number" min="0" step="0.01" value={line.price} onChange={(e) => updateLine(index, { price: e.target.value })} /></td>
+                  <td><div className="erp-inline-fields"><TextInput type="number" min="0" step="0.01" value={line.discount} onChange={(e) => updateLine(index, { discount: e.target.value })} /><SelectInput value={line.discountType} onChange={(e) => updateLine(index, { discountType: e.target.value as "p" | "v" })}><option value="p">%</option><option value="v">ج.م</option></SelectInput></div></td>
+                  <td><SelectInput value={line.tax} onChange={(e) => updateLine(index, { tax: e.target.value })}><option value="0">بدون ضريبة</option><option value="14">14%</option></SelectInput></td>
+                  <td>{formatMoney(lineAmounts[index] || 0)}</td>
+                  <td><Action type="button" kind="danger" disabled={lines.length === 1} onClick={() => setLines((old) => old.filter((_, i) => i !== index))}>×</Action></td>
+                </tr>;
+              })}
+            </DataTable></div>
+            <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => setLines((old) => [...old, blankLine()])}>+ إضافة بند</Action></div>
+            <div className="erp-invoice-totals">
+              <div><span>الإجمالي الفرعي</span><b>{formatMoney(subtotal)}</b></div>
+              <div><span>خصم الفاتورة</span><b>{formatMoney(invoiceDiscountValue)}</b></div>
+              <div className="grand"><span>الإجمالي</span><strong>{formatMoney(total)}</strong></div>
+            </div>
+          </Panel>
+          <Panel title="تفاصيل إضافية">
+            <div className="erp-tabs">
+              <button type="button" className={tab === "discount" ? "active" : ""} onClick={() => setTab("discount")}>الخصم</button>
+              <button type="button" className={tab === "store" ? "active" : ""} onClick={() => setTab("store")}>المستودع</button>
+            </div>
+            {tab === "discount" ? <div className="erp-form-grid"><Field label="الخصم على مستوى الفاتورة"><div className="erp-inline-fields"><TextInput type="number" min="0" step="0.01" value={invoiceDiscount} onChange={(e) => setInvoiceDiscount(e.target.value)} /><SelectInput value={invoiceDiscountType} onChange={(e) => setInvoiceDiscountType(e.target.value as "p" | "v")}><option value="p">%</option><option value="v">ج.م</option></SelectInput></div></Field></div> : <div className="erp-form-grid"><Field label="المستودع"><SelectInput value={branchId} onChange={(e) => setBranchId(e.target.value)}>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field></div>}
+            <div className="erp-form-grid">
+              <Field label="الملاحظات"><textarea className="erp-textarea" value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
+              <Field label="المرفقات"><div className="erp-upload"><label>اضغط لاختيار الملفات<input type="file" multiple onChange={(e) => { void addFiles(e.target.files); e.currentTarget.value = ""; }} /></label>{attachments.map((file, index) => <div key={index}>{file.name}<Action type="button" kind="danger" onClick={() => setAttachments((old) => old.filter((_, i) => i !== index))}>حذف</Action></div>)}</div></Field>
+            </div>
+          </Panel>
+          <div className="erp-form-actions">
+            <Action type="button" kind="secondary" onClick={reset}>إلغاء / تفريغ</Action>
+            <Action type="button" kind="secondary" disabled={saving} onClick={(event) => { const form = event.currentTarget.closest("form"); if (form) void save({ preventDefault: () => undefined } as FormEvent, "طلب شراء"); }}>حفظ كطلب شراء</Action>
+            <Action type="submit" disabled={saving}>{saving ? "جارٍ الحفظ..." : "حفظ كأمر شراء"}</Action>
+          </div>
+        </form>
+      </Panel>
+      <Panel title="طلبات وأوامر الشراء المسجلة">
+        <DataTable headers={["الرقم", "التاريخ", "المورد", "المستودع", "الحالة", "عدد البنود", "الإجمالي"]}>
+          {snapshot.purchaseOrders.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((order) => <tr key={order.id}><td>{order.code}</td><td>{dateText(order.date)}</td><td>{snapshot.parties.find((party) => party.id === order.partyId)?.n || "—"}</td><td>{snapshot.branches.find((branch) => branch.id === order.branchId)?.n || "—"}</td><td>{order.status}</td><td>{order.lines.length}</td><td>{formatMoney(order.total)}</td></tr>)}
+          {!snapshot.purchaseOrders.length && <Empty>لا توجد طلبات شراء مسجلة.</Empty>}
         </DataTable>
       </Panel>
       {messageBox()}
@@ -2993,7 +3116,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
   // snapshots. The renderer refs point at the newest closures, while each
   // stable wrapper owns the screen's hooks and preserves its draft form state.
   const screenRenderersRef = useRef({
-    ItemsScreen, PartiesScreen, SupplierAddScreen, CustomerAddScreen, CustomerPaymentScreen, InvoiceScreen, QuotesScreen, VoucherScreen, InventoryScreen, StockScreen,
+    ItemsScreen, PartiesScreen, SupplierAddScreen, CustomerAddScreen, CustomerPaymentScreen, InvoiceScreen, PurchaseOrderScreen, QuotesScreen, VoucherScreen, InventoryScreen, StockScreen,
     TransferScreen, AccountScreen, ExpensesScreen, ChecksScreen, BankMatchScreen,
     MoneyTransferScreen, BranchesScreen, CrudPeopleScreen, ReportsScreen, PosScreen,
     QueryScreen, StockReports, AccountReports, FinalAccounts, BankReports,
@@ -3013,6 +3136,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     CustomerAddScreen: () => ReactNode;
     CustomerPaymentScreen: () => ReactNode;
     InvoiceScreen: (props: { name: string }) => ReactNode;
+    PurchaseOrderScreen: () => ReactNode;
     QuotesScreen: () => ReactNode;
     VoucherScreen: () => ReactNode;
     StockScreen: (props: { mode: "opening" | "set" | "waste" | "count" }) => ReactNode;
@@ -3047,6 +3171,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
       CustomerAddScreen: () => renderers.current.CustomerAddScreen(),
       CustomerPaymentScreen: () => renderers.current.CustomerPaymentScreen(),
       InvoiceScreen: (props) => renderers.current.InvoiceScreen(props),
+      PurchaseOrderScreen: () => renderers.current.PurchaseOrderScreen(),
       QuotesScreen: () => renderers.current.QuotesScreen(),
       VoucherScreen: () => renderers.current.VoucherScreen(),
       StockScreen: (props) => renderers.current.StockScreen(props),
@@ -3079,6 +3204,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     if (page === "نقاط البيع") return <Stable.PosScreen />;
     if (page === "المخزون") return <Stable.InventoryScreen />;
     if (page === "عروض الأسعار") return <Stable.QuotesScreen />;
+    if (page === "إضافة طلب شراء") return <Stable.PurchaseOrderScreen />;
     if (page === "إضافة فاتورة") return <Stable.InvoiceScreen name="المبيعات" />;
     if (page === "المبيعات" || page === "المشتريات" || page === "مرتجع مبيعات" || page === "مرتجع مشتريات") return <Stable.InvoiceScreen name={page} />;
     if (page === "السداد") return <Stable.VoucherScreen />;

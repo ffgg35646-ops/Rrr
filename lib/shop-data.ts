@@ -23,6 +23,8 @@ export type InvoiceDoc = {
   date: string; hour: number; createdAt: string;
   paymentParts?: Array<{ account: number; amount: number }>;
 };
+export type PurchaseOrderLine = { itemId: string; description: string; quantity: number; price: number; discount: number; discountType: "p" | "v"; tax: number; total: number };
+export type PurchaseOrder = { id: string; code: string; partyId: string; branchId: string; date: string; lines: PurchaseOrderLine[]; subtotal: number; invoiceDiscount: number; invoiceDiscountType: "p" | "v"; total: number; notes: string; attachments: Array<{ name: string; type: string; size: number; dataUrl: string }>; status: "طلب شراء" | "أمر شراء"; createdAt: string };
 export type SalesQuote = {
   id: string; code: string; partyId: string; branchId: string; cart: InvoiceLine[]; disc: number; total: number;
   date: string; validUntil?: string; notes?: string; status: "مفتوح" | "محول إلى فاتورة" | "ملغي"; invoiceRef?: string;
@@ -61,6 +63,7 @@ export type ShopSnapshot = {
   parties: Party[];
   docs: InvoiceDoc[];
   quotes: SalesQuote[];
+  purchaseOrders: PurchaseOrder[];
   vouchers: Voucher[];
   ledger: LedgerEntry[];
   checks: CheckRecord[];
@@ -130,6 +133,7 @@ export function createDefaultSnapshot(): ShopSnapshot {
     ],
     docs: [],
     quotes: [],
+    purchaseOrders: [],
     vouchers: [],
     ledger: [
       { id: "ledger-seed", a: 0, amount: 1250, date: today(), text: "فاتورة نقدية تجريبية" }
@@ -292,6 +296,55 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
   }
 
   switch (operation.type) {
+    case "purchaseOrder.save": {
+      const input = payload.purchaseOrder as PurchaseOrder;
+      if (!input || !Array.isArray(input.lines) || !input.lines.length) throw new Error("أضف صنفًا واحدًا على الأقل لطلب الشراء.");
+      const supplier = findParty(state, input.partyId, 0);
+      const branchId = String(input.branchId || "");
+      if (!state.branches.some((branch) => branch.id === branchId && !branch.off)) throw new Error("اختر مستودعًا نشطًا.");
+      let subtotal = 0;
+      const lines = input.lines.map((line) => {
+        const item = findItem(state, String(line.itemId));
+        const quantity = Number(line.quantity), price = Number(line.price), discount = Number(line.discount || 0);
+        const tax = Number(line.tax || 0);
+        requirePositive(quantity, "الكمية");
+        if (!Number.isFinite(price) || price < 0) throw new Error("سعر الصنف غير صحيح.");
+        if (!Number.isFinite(discount) || discount < 0 || ![0, 14].includes(tax)) throw new Error("الخصم أو الضريبة غير صحيحين.");
+        const gross = quantity * price;
+        const lineDiscount = line.discountType === "p" ? gross * discount / 100 : discount;
+        if (lineDiscount > gross) throw new Error("خصم البند لا يمكن أن يتجاوز قيمته.");
+        const total = Math.round((gross - lineDiscount) * (1 + tax / 100) * 100) / 100;
+        subtotal += total;
+        return { itemId: item.id, description: String(line.description || item.n), quantity, price, discount, discountType: line.discountType === "p" ? "p" as const : "v" as const, tax, total };
+      });
+      const invoiceDiscount = Number(input.invoiceDiscount || 0);
+      if (!Number.isFinite(invoiceDiscount) || invoiceDiscount < 0) throw new Error("خصم الفاتورة غير صحيح.");
+      const invoiceDiscountValue = input.invoiceDiscountType === "p" ? subtotal * invoiceDiscount / 100 : invoiceDiscount;
+      if (invoiceDiscountValue > subtotal) throw new Error("خصم الفاتورة لا يمكن أن يتجاوز الإجمالي.");
+      const attachments = Array.isArray(input.attachments) ? input.attachments : [];
+      if (attachments.some((file) => !file || !String(file.name || "") || !String(file.dataUrl || "").startsWith("data:") || Number(file.size) < 0 || Number(file.size) > 2 * 1024 * 1024) ||
+          attachments.reduce((total, file) => total + Number(file.size || 0), 0) > 5 * 1024 * 1024) {
+        throw new Error("المرفقات غير صحيحة أو تجاوزت الحد المسموح.");
+      }
+      const code = String(input.code || "").trim();
+      if (!code) throw new Error("رقم طلب الشراء مطلوب.");
+      if (state.purchaseOrders.some((entry) => entry.id !== input.id && entry.code === code)) throw new Error("رقم طلب الشراء مستخدم بالفعل.");
+      const clean: PurchaseOrder = {
+        ...input, id: String(input.id || operation.id), code,
+        partyId: supplier.id, branchId, date: String(input.date || today()), lines,
+        subtotal: Math.round(subtotal * 100) / 100,
+        invoiceDiscount, invoiceDiscountType: input.invoiceDiscountType === "p" ? "p" : "v",
+        total: Math.round((subtotal - invoiceDiscountValue) * 100) / 100,
+        notes: String(input.notes || ""),
+        attachments,
+        status: input.status === "أمر شراء" ? "أمر شراء" : "طلب شراء",
+        createdAt: input.createdAt || opDate
+      };
+      const index = state.purchaseOrders.findIndex((entry) => entry.id === clean.id);
+      if (index >= 0) state.purchaseOrders[index] = clean;
+      else state.purchaseOrders.unshift(clean);
+      break;
+    }
     case "item.save": {
       const item = payload.item as ShopItem;
       if (!item || !String(item.n || "").trim()) throw new Error("اسم الصنف مطلوب.");
