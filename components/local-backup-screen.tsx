@@ -33,15 +33,16 @@ const bytesToBase64 = (bytes: Uint8Array) => {
   }
   return btoa(binary);
 };
+const toArrayBuffer = (bytes: Uint8Array): ArrayBuffer => bytes.slice().buffer as ArrayBuffer;
 const base64ToBytes = (value: string) => {
   const binary = atob(value);
   return Uint8Array.from(binary, char => char.charCodeAt(0));
 };
 
 async function deriveKey(passphrase: string, salt: Uint8Array) {
-  const material = await crypto.subtle.importKey("raw", encoder.encode(passphrase), "PBKDF2", false, ["deriveKey"]);
+  const material = await crypto.subtle.importKey("raw", toArrayBuffer(encoder.encode(passphrase)), "PBKDF2", false, ["deriveKey"]);
   return crypto.subtle.deriveKey(
-    { name: "PBKDF2", salt, iterations: ITERATIONS, hash: "SHA-256" },
+    { name: "PBKDF2", salt: toArrayBuffer(salt), iterations: ITERATIONS, hash: "SHA-256" },
     material,
     { name: "AES-GCM", length: 256 },
     false,
@@ -85,7 +86,7 @@ export default function LocalBackupScreen({ session }: Props) {
       const salt = crypto.getRandomValues(new Uint8Array(16));
       const iv = crypto.getRandomValues(new Uint8Array(12));
       const key = await deriveKey(passphrase, salt);
-      const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, encoder.encode(JSON.stringify(payload)));
+      const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv: toArrayBuffer(iv) }, key, toArrayBuffer(encoder.encode(JSON.stringify(payload))));
       const envelope: EncryptedEnvelope = {
         format: "RRR-ENCRYPTED-BACKUP", version: 1, kdf: "PBKDF2-SHA256", cipher: "AES-256-GCM",
         iterations: ITERATIONS, salt: bytesToBase64(salt), iv: bytesToBase64(iv),
@@ -136,7 +137,7 @@ export default function LocalBackupScreen({ session }: Props) {
       const key = await deriveKey(passphrase, salt);
       let plaintext: ArrayBuffer;
       try {
-        plaintext = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ciphertext);
+        plaintext = await crypto.subtle.decrypt({ name: "AES-GCM", iv: toArrayBuffer(iv) }, key, toArrayBuffer(ciphertext));
       } catch {
         throw new Error("كلمة المرور غير صحيحة أو ملف النسخة الاحتياطية تالف.");
       }
