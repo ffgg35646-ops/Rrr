@@ -51,6 +51,14 @@ The desktop wrapper uses Electron 22.3.27, the final Electron major line selecte
 
 The desktop executable is a Windows client, not a bundled MongoDB server. Online authentication and synchronization still require the existing hosted API and MongoDB configuration. First-time setup requires internet access. The Windows 7 build uses an older Chromium/Electron runtime because newer Electron releases dropped Windows 7; keep this client limited to the trusted RRR application URL and do not browse arbitrary sites inside it.
 
+### Automatic Windows application updates
+
+- The Windows client checks GitHub Releases shortly after startup, when its window regains focus, and every hour while running.
+- New installer packages download in the background. When the download finishes, the program offers **إعادة التشغيل الآن** or **لاحقًا**; choosing later installs the downloaded update when the program is next closed.
+- Update checks and downloads are skipped while offline. The application and its local IndexedDB data remain available as before.
+- To publish a desktop update, push a version tag such as `v1.0.1`. The **Publish Windows Desktop Update** workflow builds both x64 and ia32 NSIS installers and publishes the installer files plus updater metadata to a public GitHub Release.
+- The first installer that contains the updater must be installed manually once. Installers built before this feature do not contain the updater and cannot update themselves. After that one-time upgrade, later desktop releases can install automatically.
+- Updating the hosted website through Vercel remains separate: web pages refresh from the hosted site, while changes to the Electron desktop shell require a new tagged Windows release.
 
 ## Local Windows users and secure device pairing
 
