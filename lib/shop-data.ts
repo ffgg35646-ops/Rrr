@@ -49,6 +49,13 @@ export type Seller = { id: string; n: string; code: string; branchId: string; us
 export type StockCount = { branchId: string; start: Record<string, number>; counted: Record<string, number>; openedAt: string };
 export type StockRequest = { id: string; branchId: string; type: "استلام" | "صرف"; source: string; note: string; date: string; lines: Array<{ itemId: string; quantity: number }>; status: "في انتظار الإذن" | "تمت" | "مرفوضة" };
 
+export type FinanceAccount = { code: string; name: string; parent: string; branchId?: string; active: boolean };
+export type JournalLine = { account: string; note: string; debit: number; credit: number };
+export type JournalEntry = { id: string; no: string; date: string; description: string; source: string; lines: JournalLine[]; total: number; status: "معلق" | "تمت" | "مرفوض"; createdAt: string };
+export type FinanceTreasury = { id: string; name: string; code: string; type: "cash" | "bank"; branchId: string; receive: boolean; issue: boolean; active: boolean };
+export type CostCenter = { id: string; code: string; name: string; active: boolean };
+export type AccountingPeriod = { id: string; name: string; date: string; closedAt: string; closingEntryId?: string };
+
 export type ShopSnapshot = {
   version: number;
   name: string;
@@ -64,6 +71,11 @@ export type ShopSnapshot = {
   docs: InvoiceDoc[];
   quotes: SalesQuote[];
   purchaseOrders: PurchaseOrder[];
+  financeAccounts: FinanceAccount[];
+  journalEntries: JournalEntry[];
+  treasuries: FinanceTreasury[];
+  costCenters: CostCenter[];
+  accountingPeriods: AccountingPeriod[];
   vouchers: Voucher[];
   ledger: LedgerEntry[];
   checks: CheckRecord[];
@@ -134,6 +146,20 @@ export function createDefaultSnapshot(): ShopSnapshot {
     docs: [],
     quotes: [],
     purchaseOrders: [],
+    financeAccounts: [
+      { code: "1", name: "الأصول", parent: "", active: true },
+      { code: "11", name: "النقدية وما في حكمها", parent: "1", active: true },
+      { code: "1101", name: "الخزنة الرئيسية", parent: "11", active: true },
+      { code: "1102", name: "البنوك", parent: "11", active: true },
+      { code: "2", name: "الخصوم", parent: "", active: true },
+      { code: "3", name: "حقوق الملكية", parent: "", active: true },
+      { code: "4", name: "الإيرادات", parent: "", active: true },
+      { code: "5", name: "المصروفات", parent: "", active: true }
+    ],
+    journalEntries: [],
+    treasuries: [{ id: "treasury-main", name: "الخزنة الرئيسية", code: "1101", type: "cash", branchId: "branch-main", receive: true, issue: true, active: true }],
+    costCenters: [],
+    accountingPeriods: [],
     vouchers: [],
     ledger: [
       { id: "ledger-seed", a: 0, amount: 1250, date: today(), text: "فاتورة نقدية تجريبية" }
@@ -170,6 +196,11 @@ export function normaliseSnapshot(value: Partial<ShopSnapshot> | null | undefine
   merged.parties = Array.isArray(value.parties) ? value.parties.map((party) => ({ ...party, contacts: Array.isArray(party.contacts) ? party.contacts : [], attachments: Array.isArray(party.attachments) ? party.attachments : [] })) : base.parties;
   merged.docs = Array.isArray(value.docs) ? value.docs : [];
   merged.quotes = Array.isArray(value.quotes) ? value.quotes : [];
+  merged.financeAccounts = Array.isArray(value.financeAccounts) ? value.financeAccounts : base.financeAccounts;
+  merged.journalEntries = Array.isArray(value.journalEntries) ? value.journalEntries : [];
+  merged.treasuries = Array.isArray(value.treasuries) ? value.treasuries : base.treasuries;
+  merged.costCenters = Array.isArray(value.costCenters) ? value.costCenters : [];
+  merged.accountingPeriods = Array.isArray(value.accountingPeriods) ? value.accountingPeriods : [];
   merged.vouchers = Array.isArray(value.vouchers) ? value.vouchers : [];
   merged.ledger = Array.isArray(value.ledger) ? value.ledger : base.ledger;
   merged.checks = Array.isArray(value.checks) ? value.checks : [];
@@ -296,6 +327,84 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
   }
 
   switch (operation.type) {
+    case "finance.account.save": {
+      const input = payload.account as FinanceAccount;
+      if (!input || !String(input.code || "").trim() || !String(input.name || "").trim()) throw new Error("كود واسم الحساب مطلوبان.");
+      const code = String(input.code).trim(), parent = String(input.parent || "");
+      if (state.financeAccounts.some((a) => a.code === code && a.code !== String(payload.originalCode || ""))) throw new Error("كود الحساب مستخدم بالفعل.");
+      if (parent && (!state.financeAccounts.some((a) => a.code === parent && a.active) || parent === code)) throw new Error("الحساب الرئيسي غير صحيح.");
+      if (state.journalEntries.some((entry) => entry.status === "تمت" && entry.lines.some((line) => line.account === String(payload.originalCode || code))) && payload.originalCode && (code !== payload.originalCode || parent !== (state.financeAccounts.find((a) => a.code === payload.originalCode)?.parent || ""))) throw new Error("لا يمكن تغيير كود أو تبعية حساب مستخدم في قيود مرحلة.");
+      const clean = { ...input, code, name: String(input.name).trim(), parent, active: input.active !== false };
+      const index = state.financeAccounts.findIndex((a) => a.code === String(payload.originalCode || code));
+      if (index >= 0) state.financeAccounts[index] = clean; else state.financeAccounts.push(clean);
+      break;
+    }
+    case "finance.account.delete": {
+      const code = String(payload.code || "");
+      if (state.financeAccounts.some((a) => a.parent === code)) throw new Error("لا يمكن حذف حساب له حسابات فرعية.");
+      if (state.journalEntries.some((entry) => entry.status === "تمت" && entry.lines.some((line) => line.account === code))) throw new Error("لا يمكن حذف حساب مرتبط بقيود مرحلة.");
+      if (state.treasuries.some((t) => t.code === code)) throw new Error("الحساب مرتبط بخزنة.");
+      state.financeAccounts = state.financeAccounts.filter((a) => a.code !== code);
+      break;
+    }
+    case "finance.entry.save": {
+      const input = payload.entry as JournalEntry;
+      if (!input || !Array.isArray(input.lines) || input.lines.length < 2) throw new Error("القيد يحتاج سطرين على الأقل.");
+      const date = String(input.date || "");
+      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) throw new Error("تاريخ القيد غير صحيح.");
+      if (state.accountingPeriods.some((p) => date <= p.date)) throw new Error("لا يمكن التسجيل داخل فترة محاسبية مغلقة.");
+      const lines = input.lines.map((line) => {
+        const account = String(line.account || "");
+        if (!state.financeAccounts.some((a) => a.code === account && a.active && !state.financeAccounts.some((child) => child.parent === account && child.active))) throw new Error("اختر حسابًا نشطًا تفصيليًا لكل سطر.");
+        const debit = Number(line.debit), credit = Number(line.credit);
+        if (!Number.isFinite(debit) || !Number.isFinite(credit) || debit < 0 || credit < 0 || ((debit > 0) === (credit > 0))) throw new Error("كل سطر يجب أن يحتوي مدينًا أو دائنًا فقط.");
+        return { account, note: String(line.note || ""), debit: Math.round(debit * 100) / 100, credit: Math.round(credit * 100) / 100 };
+      });
+      const debitTotal = totalOf(lines, (line) => line.debit), creditTotal = totalOf(lines, (line) => line.credit);
+      if (debitTotal <= 0 || Math.abs(debitTotal - creditTotal) > 0.001) throw new Error("القيد غير متزن: إجمالي المدين يجب أن يساوي إجمالي الدائن.");
+      const no = String(input.no || "").trim() || ("JE-" + String(state.journalEntries.length + 1).padStart(6, "0"));
+      if (state.journalEntries.some((entry) => entry.no === no && entry.id !== input.id)) throw new Error("رقم القيد مستخدم بالفعل.");
+      const entry: JournalEntry = { id: String(input.id || operation.id), no, date, description: String(input.description || ""), source: String(input.source || "يدوي"), lines, total: debitTotal, status: input.status === "معلق" ? "معلق" : "تمت", createdAt: input.createdAt || opDate };
+      const index = state.journalEntries.findIndex((existing) => existing.id === entry.id);
+      if (index >= 0) state.journalEntries[index] = entry; else state.journalEntries.unshift(entry);
+      break;
+    }
+    case "finance.entry.status": {
+      const entry = state.journalEntries.find((x) => x.id === String(payload.entryId));
+      if (!entry || entry.status !== "معلق") throw new Error("القيد غير موجود أو تمت معالجته.");
+      if (payload.status !== "تمت" && payload.status !== "مرفوض") throw new Error("حالة الاعتماد غير صحيحة.");
+      if (payload.status === "تمت" && state.accountingPeriods.some((p) => entry.date <= p.date)) throw new Error("تاريخ القيد داخل فترة مغلقة.");
+      entry.status = payload.status;
+      break;
+    }
+    case "finance.treasury.save": {
+      const input = payload.treasury as FinanceTreasury;
+      if (!input || !String(input.name || "").trim()) throw new Error("اسم الخزنة مطلوب.");
+      if (!state.financeAccounts.some((a) => a.code === String(input.code) && a.active && !state.financeAccounts.some((child) => child.parent === a.code && child.active))) throw new Error("اربط الخزنة بحساب تفصيلي نشط.");
+      if (!state.branches.some((b) => b.id === input.branchId && !b.off)) throw new Error("اختر فرعًا نشطًا.");
+      const clean = { ...input, id: String(input.id || operation.id), name: String(input.name).trim(), type: input.type === "bank" ? "bank" as const : "cash" as const, receive: Boolean(input.receive), issue: Boolean(input.issue), active: input.active !== false };
+      const index = state.treasuries.findIndex((t) => t.id === clean.id);
+      if (index >= 0) state.treasuries[index] = clean; else state.treasuries.unshift(clean);
+      break;
+    }
+    case "finance.center.save": {
+      const input = payload.center as CostCenter;
+      if (!input || !String(input.code || "").trim() || !String(input.name || "").trim()) throw new Error("كود واسم مركز التكلفة مطلوبان.");
+      if (state.costCenters.some((c) => c.code === input.code && c.id !== input.id)) throw new Error("كود مركز التكلفة مستخدم بالفعل.");
+      const clean = { ...input, id: String(input.id || operation.id), code: String(input.code).trim(), name: String(input.name).trim(), active: input.active !== false };
+      const index = state.costCenters.findIndex((c) => c.id === clean.id);
+      if (index >= 0) state.costCenters[index] = clean; else state.costCenters.unshift(clean);
+      break;
+    }
+    case "finance.period.close": {
+      const name = String(payload.name || "").trim(), date = String(payload.date || "");
+      if (!name || !/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) throw new Error("اسم وتاريخ الفترة مطلوبان.");
+      if (state.accountingPeriods.some((p) => p.date === date || p.date > date)) throw new Error("تاريخ الإقفال يجب أن يكون بعد آخر فترة مغلقة.");
+      if (state.journalEntries.some((entry) => entry.status === "معلق" && entry.date <= date)) throw new Error("اعتمد أو ارفض القيود المعلقة قبل إقفال الفترة.");
+      const period = { id: operation.id, name, date, closedAt: opDate };
+      state.accountingPeriods.unshift(period);
+      break;
+    }
     case "purchaseOrder.save": {
       const input = payload.purchaseOrder as PurchaseOrder;
       if (!input || !Array.isArray(input.lines) || !input.lines.length) throw new Error("أضف صنفًا واحدًا على الأقل لطلب الشراء.");
