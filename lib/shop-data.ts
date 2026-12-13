@@ -19,7 +19,7 @@ export type Party = {
 export type InvoiceLine = { itemId: string; q: number; p: number; cost: number };
 export type InvoiceDoc = {
   id: string; code?: string; name: string; partyId: string; branchId?: string; cart: InvoiceLine[]; disc: number; total: number;
-  refId: string | null; sellerId: string | null; pay: number | null; reason?: string; quoteId?: string;
+  refId: string | null; sellerId: string | null; pay: number | null; paidAmount?: number; reason?: string; quoteId?: string;
   date: string; hour: number; createdAt: string;
 };
 export type SalesQuote = {
@@ -27,7 +27,7 @@ export type SalesQuote = {
   date: string; validUntil?: string; notes?: string; status: "مفتوح" | "محول إلى فاتورة" | "ملغي"; invoiceRef?: string;
   createdAt: string; updatedAt?: string;
 };
-export type Voucher = { id: string; type: string; partyId: string; parts: number[]; note: string; date: string; off?: boolean };
+export type Voucher = { id: string; type: string; partyId: string; parts: number[]; note: string; date: string; allocations?: Array<{ invoiceId: string; amount: number }>; off?: boolean };
 export type LedgerEntry = { id: string; a: AccountIndex; amount: number; date: string; text: string };
 export type CheckRecord = {
   id: string; no: string; partyId: string; amount: number; due: string;
@@ -532,6 +532,20 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (parts.some((part) => !Number.isFinite(part))) throw new Error("مبالغ السند غير صحيحة.");
       const amount = totalOf(parts, (x) => x);
       requirePositive(amount, "مبلغ السند");
+      const allocations = Array.isArray(voucher.allocations) ? voucher.allocations : [];
+      if (allocations.length && !cashIn) throw new Error("توزيع الفواتير متاح لسندات القبض فقط.");
+      const allocationTotal = totalOf(allocations, (row) => Number(row.amount));
+      if (allocations.some((row) => !Number.isFinite(Number(row.amount)) || Number(row.amount) <= 0) || allocationTotal > amount) throw new Error("توزيع مبالغ الفواتير غير صحيح.");
+      allocations.forEach((row) => {
+        const doc = state.docs.find((entry) => entry.id === row.invoiceId && entry.partyId === party.id && entry.name === "المبيعات" && entry.pay === -1);
+        if (!doc) throw new Error("إحدى الفواتير المحددة غير متاحة للتسديد.");
+        const due = Math.max(0, Math.round((doc.total - (doc.paidAmount || 0)) * 100) / 100);
+        if (Number(row.amount) > due) throw new Error("مبلغ التسديد أكبر من المتبقي في الفاتورة " + (doc.code || doc.id));
+      });
+      allocations.forEach((row) => {
+        const doc = state.docs.find((entry) => entry.id === row.invoiceId)!;
+        doc.paidAmount = Math.round(((doc.paidAmount || 0) + Number(row.amount)) * 100) / 100;
+      });
       parts.forEach((part, index) => {
         if (part < 0) throw new Error("قيمة الحساب لا يمكن أن تكون سالبة.");
         const sign = cashIn ? 1 : -1;
