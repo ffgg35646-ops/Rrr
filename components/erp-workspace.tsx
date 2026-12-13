@@ -1758,6 +1758,169 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
   }
 
 
+  function ExtendedReportsScreen() {
+    const [report, setReport] = useState("income_statement");
+    const [from, setFrom] = useState(today().slice(0, 7) + "-01");
+    const [to, setTo] = useState(today());
+    const [branchId, setBranchId] = useState("all");
+    const [partyId, setPartyId] = useState("");
+    const [mode, setMode] = useState("تفصيلي");
+    const [templateOpen, setTemplateOpen] = useState(false);
+    const [template, setTemplate] = useState("قالب عام عربي");
+    const fmt = (value: number) => formatMoney(Number(value) || 0);
+    const inRange = (date: string) => (!from || date >= from) && (!to || date <= to);
+    const branchName = (id?: string) => snapshot.branches.find((b) => b.id === id)?.n || "الفرع الرئيسي";
+    const partyName = (id: string) => snapshot.parties.find((p) => p.id === id)?.n || "حساب محذوف";
+    const selectedParty = snapshot.parties.find((p) => p.id === partyId);
+    const sales = snapshot.docs.filter((d) => d.name === "المبيعات" && inRange(d.date) && (branchId === "all" || d.branchId === branchId));
+    const salesReturns = snapshot.docs.filter((d) => d.name === "مرتجع مبيعات" && inRange(d.date) && (branchId === "all" || d.branchId === branchId));
+    const netSales = sum(sales.map((d) => d.total)) - sum(salesReturns.map((d) => d.total));
+    const costOfSales = sum(sales.flatMap((d) => d.cart.map((line) => line.q * line.cost))) - sum(salesReturns.flatMap((d) => d.cart.map((line) => line.q * line.cost)));
+    const expenses = snapshot.expenses.filter((e) => inRange(e.date));
+    const expenseTotal = sum(expenses.filter((e) => e.kind === "مصروف").map((e) => e.amount));
+    const otherIncome = sum(expenses.filter((e) => e.kind === "إيراد").map((e) => e.amount));
+    const inventoryRows = activeItems.flatMap((item) => (branchId === "all" ? activeBranches : activeBranches.filter((b) => b.id === branchId)).map((branch) => {
+      const quantity = getItemStock(item, branch.id);
+      return { item, branch, quantity, value: quantity * item.cost };
+    }));
+    const clientRows = snapshot.parties.filter((p) => p.c === 1 && !p.off && (!partyId || p.id === partyId));
+    const supplierRows = snapshot.parties.filter((p) => p.c === 0 && !p.off && (!partyId || p.id === partyId));
+    const ledgerParty = partyId ? snapshot.parties.find((p) => p.id === partyId) : undefined;
+    const ledgerMoves = ledgerParty ? snapshot.partyLog.filter((m) => m.partyId === ledgerParty.id && inRange(m.date)).slice().sort((a,b) => a.date.localeCompare(b.date)) : [];
+    const allPartyMoves = ledgerParty ? snapshot.partyLog.filter((m) => m.partyId === ledgerParty.id) : [];
+    const openingBalance = ledgerParty ? Number(ledgerParty.bal || 0) - sum(allPartyMoves.map((m) => m.amount)) : 0;
+    let runningBalance = openingBalance + sum(allPartyMoves.filter((m) => from && m.date < from).map((m) => m.amount));
+    const ledgerRows = ledgerMoves.map((move) => {
+      runningBalance += move.amount;
+      return [move.date, move.type, move.id, move.amount > 0 ? fmt(move.amount) : "—", move.amount < 0 ? fmt(-move.amount) : "—", fmt(runningBalance)];
+    });
+    const agingCutoff = to ? new Date(to + "T23:59:59").getTime() : Date.now();
+    const agingRows = snapshot.parties.filter((p) => p.c === 1 && !p.off && p.bal > 0).map((party) => {
+      const openDocs = snapshot.docs.filter((d) => d.name === "المبيعات" && d.partyId === party.id && d.date <= (to || today()) && d.pay === -1)
+        .slice().sort((a,b) => a.date.localeCompare(b.date));
+      let remaining = party.bal;
+      const buckets = [0,0,0,0];
+      for (const doc of openDocs) {
+        if (remaining <= 0) break;
+        const due = Math.min(remaining, Math.max(0, doc.total - Number(doc.paidAmount || 0)));
+        if (!due) continue;
+        const days = Math.max(0, Math.floor((agingCutoff - new Date(doc.date + "T00:00:00").getTime()) / 86400000));
+        buckets[days <= 30 ? 0 : days <= 60 ? 1 : days <= 90 ? 2 : 3] += due;
+        remaining -= due;
+      }
+      if (remaining > 0) buckets[3] += remaining;
+      return { party, buckets, total: sum(buckets) };
+    }).filter((r) => !partyId || r.party.id === partyId);
+    const hrReport = report.startsWith("hr_");
+    const titleMap: Record<string,string> = {
+      balance_sheet:"الميزانية العمومية", income_statement:"قائمة الدخل", client_ledger:"كشف حساب العميل",
+      client_aging:"أعمار ديون العملاء", supplier_ledger:"كشف حساب المورد", inventory_detailed:"تقييم المخزون (تفصيلي)",
+      inventory_summary:"تقييم المخزون (ملخص)", hr_hub:"تقارير الموارد البشرية", hr_attendance:"تقرير الحضور",
+      hr_salaries:"تقرير المرتبات", hr_leaves_summary:"ملخص تقارير الإجازات", hr_leaves_detailed:"تفاصيل تقارير الإجازات", hr_leave_balances:"تقرير أرصدة الإجازات", hr_advances_summary:"ملخص تقرير السلف", hr_advances_detailed:"تفاصيل تقرير السلف"
+    };
+    const title = titleMap[report] || "التقارير";
+    let headers: string[] = [];
+    let rows: ReactNode[] = [];
+    let summary: Array<[string,string | number]> = [];
+    let csvRows: Array<Array<string | number>> = [];
+    if (report === "income_statement") {
+      headers = ["البند","الإجمالي"];
+      rows = <>
+        <tr><td>صافي المبيعات بعد المرتجعات</td><td>{fmt(netSales)}</td></tr>
+        <tr><td>تكلفة البضاعة المباعة</td><td>{fmt(costOfSales)}</td></tr>
+        <tr><td>مجمل الربح التقديري</td><td>{fmt(netSales-costOfSales)}</td></tr>
+        <tr><td>إيرادات أخرى مسجلة</td><td>{fmt(otherIncome)}</td></tr>
+        <tr><td>مصروفات مسجلة</td><td>{fmt(expenseTotal)}</td></tr>
+        <tr className="erp-total-row"><td>صافي نتيجة الفترة التقديرية</td><td>{fmt(netSales-costOfSales+otherIncome-expenseTotal)}</td></tr>
+      </>;
+      csvRows = [["صافي المبيعات",netSales],["تكلفة البضاعة المباعة",costOfSales],["مجمل الربح التقديري",netSales-costOfSales],["إيرادات أخرى",otherIncome],["المصروفات",expenseTotal],["صافي نتيجة الفترة",netSales-costOfSales+otherIncome-expenseTotal]];
+      summary = [["صافي المبيعات",fmt(netSales)],["تكلفة المبيعات",fmt(costOfSales)],["مجمل الربح",fmt(netSales-costOfSales)],["المصروفات",fmt(expenseTotal)]];
+    } else if (report === "balance_sheet") {
+      const cash = sum(snapshot.balances);
+      const receivables = sum(snapshot.parties.filter((p) => p.c === 1 && !p.off && p.bal > 0).map((p) => p.bal));
+      const payables = sum(snapshot.parties.filter((p) => p.c === 0 && !p.off && p.bal > 0).map((p) => p.bal));
+      const stockValue = sum(inventoryRows.map((r) => r.value));
+      const assetTotal = cash + receivables + stockValue;
+      headers = ["الحساب","مدين / أصول","دائن / خصوم"];
+      rows = <>
+        <tr><td>النقدية والبنوك والمحافظ</td><td>{fmt(cash)}</td><td>—</td></tr>
+        <tr><td>العملاء المدينون</td><td>{fmt(receivables)}</td><td>—</td></tr>
+        <tr><td>المخزون بالتكلفة</td><td>{fmt(stockValue)}</td><td>—</td></tr>
+        <tr><td>الموردون الدائنون</td><td>—</td><td>{fmt(payables)}</td></tr>
+        <tr className="erp-total-row"><td>الإجمالي المتاح</td><td>{fmt(assetTotal)}</td><td>{fmt(payables)}</td></tr>
+      </>;
+      csvRows = [["النقدية والبنوك والمحافظ",cash,0],["العملاء المدينون",receivables,0],["المخزون بالتكلفة",stockValue,0],["الموردون الدائنون",0,payables]];
+      summary = [["إجمالي الأصول المتاحة",fmt(assetTotal)],["الخصوم المسجلة",fmt(payables)],["صافي الأصول بعد الخصوم",fmt(assetTotal-payables)]];
+    } else if (report === "client_ledger" || report === "supplier_ledger") {
+      headers = ["التاريخ","الوصف","رقم الحركة","مدين / زيادة","دائن / نقص","الرصيد"];
+      rows = <>{ledgerParty && <tr><td colSpan={5}>الرصيد الافتتاحي المستنتج</td><td>{fmt(openingBalance + sum(allPartyMoves.filter((m) => from && m.date < from).map((m) => m.amount)))}</td></tr>}{ledgerRows.map((r,i)=><tr key={i}>{r.map((v,j)=><td key={j}>{v}</td>)}</tr>)}</>;
+      csvRows = ledgerRows;
+      summary = [[ledgerParty ? ledgerParty.n : "الحساب",""+(ledgerParty ? fmt(ledgerParty.bal) : "اختر حسابًا لعرض كشفه")],["عدد الحركات",ledgerMoves.length]];
+    } else if (report === "client_aging") {
+      headers = ["العميل","0–30 يوم","31–60 يوم","61–90 يوم","أكثر من 90 يوم","الإجمالي"];
+      rows = agingRows.map((r)=><tr key={r.party.id}><td>{r.party.n}</td>{r.buckets.map((v,i)=><td key={i}>{fmt(v)}</td>)}<td>{fmt(r.total)}</td></tr>);
+      csvRows = agingRows.map((r)=>[r.party.n,...r.buckets.map(fmt),r.total]);
+      summary = [["عدد العملاء المدينين",agingRows.length],["إجمالي الديون",fmt(sum(agingRows.map((r)=>r.total)))]];
+    } else if (report === "inventory_detailed" || report === "inventory_summary") {
+      const grouped = new Map<string,{name:string;quantity:number;value:number;count:number}>();
+      inventoryRows.forEach((r)=>{const old=grouped.get(r.item.id)||{name:r.item.n,quantity:0,value:0,count:0};old.quantity+=r.quantity;old.value+=r.value;old.count+=1;grouped.set(r.item.id,old);});
+      const values = report === "inventory_summary" ? Array.from(grouped.values()) : inventoryRows.map((r)=>({name:r.item.n+" · "+r.branch.n,quantity:r.quantity,value:r.value,count:1}));
+      headers = ["الصنف / الفرع","الكمية","متوسط التكلفة","قيمة المخزون"];
+      rows = values.map((r,i)=><tr key={i}><td>{r.name}</td><td>{r.quantity}</td><td>{fmt(r.quantity ? r.value/r.quantity : 0)}</td><td>{fmt(r.value)}</td></tr>);
+      csvRows = values.map((r)=>[r.name,r.quantity,r.quantity?r.value/r.quantity:0,r.value]);
+      summary = [["عدد السجلات",values.length],["إجمالي الكمية",sum(values.map((r)=>r.quantity))],["قيمة المخزون",fmt(sum(values.map((r)=>r.value)))]];
+    } else if (report === "hr_hub") {
+      const hrCards = [
+        ["تقرير الحضور","حضور الموظفين حسب الفترة والأقسام والفروع.","hr_attendance"],
+        ["تقرير المرتبات","المرتبات المدفوعة حسب الموظف والفرع والشهر أو السنة.","hr_salaries"],
+        ["تقارير الإجازات","إجازات الموظفين حسب النوع والفرع والقسم.","hr_leaves"],
+        ["تقرير أرصدة الإجازات","المستحق والمستهلك والمتبقي لكل موظف في تاريخ معين.","hr_leave_balances"],
+        ["تقرير السلف","سلف الموظفين والمسدد منها في تاريخ معين ومرتب خلال فترة.","hr_advances"]
+      ] as const;
+      rows = <>{hrCards.map(([name,desc,key])=><tr key={key}><td><b>{name}</b><div className="erp-muted">{desc}</div></td><td>{key === "hr_leaves" || key === "hr_advances" ? <><Action kind="secondary" onClick={()=>setReport(key + "_summary")}>ملخص</Action> <Action kind="secondary" onClick={()=>setReport(key + "_detailed")}>تفصيلي</Action></> : <Action kind="secondary" onClick={()=>setReport(key)}>عرض التقرير</Action>}</td></tr>)}</>;
+      headers = ["التقرير","الإجراء"];
+    } else if (hrReport) {
+      headers = ["البيان","الحالة"];
+      rows = <tr><td colSpan={2}>لا توجد بيانات موارد بشرية مسجلة. يلزم إضافة بيانات الموظفين والوحدة المختصة قبل إصدار هذا التقرير.</td></tr>;
+      summary = [["حالة التقرير","لا توجد بيانات موارد بشرية"],["النطاق","لا توجد سجلات حضور أو رواتب أو إجازات أو سلف"]];
+    }
+    const applyExport = () => {
+      if (hrReport && report !== "hr_hub") return feedback("لا يمكن تصدير تقرير موارد بشرية فارغ.", "error");
+      const quote = (v: unknown) => '"' + String(v ?? "").replace(/"/g,'""') + '"';
+      const csv = "\uFEFF" + [headers.map(quote).join(","),...csvRows.map((r)=>r.map(quote).join(","))].join("\r\n");
+      const blob = new Blob([csv],{type:"text/csv;charset=utf-8;"});
+      const url = URL.createObjectURL(blob); const link = document.createElement("a");
+      link.href=url; link.download=title+".csv"; document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
+    };
+    const isStatement = report === "balance_sheet";
+    return <>
+      <Panel title="التقارير المالية والموارد البشرية" hint="تقارير مرتبطة ببيانات النظام الحالية، مع توضيح نطاق البيانات المتاحة">
+        <div className="erp-form-grid">
+          <Field label="نوع التقرير"><SelectInput value={report} onChange={(e)=>setReport(e.target.value)}>
+            <optgroup label="التقارير المالية والمحاسبية">
+              <option value="balance_sheet">الميزانية العمومية</option><option value="income_statement">قائمة الدخل</option>
+              <option value="client_ledger">كشف حساب العميل</option><option value="client_aging">أعمار ديون العملاء</option>
+              <option value="supplier_ledger">كشف حساب المورد</option><option value="inventory_detailed">تقييم المخزون (تفصيلي)</option><option value="inventory_summary">تقييم المخزون (ملخص)</option>
+            </optgroup><optgroup label="تقارير الموارد البشرية"><option value="hr_hub">مركز تقارير الموارد البشرية</option><option value="hr_attendance">تقرير الحضور</option><option value="hr_salaries">تقرير المرتبات</option><option value="hr_leaves">تقارير الإجازات</option><option value="hr_leaves_summary">ملخص الإجازات</option><option value="hr_leaves_detailed">تفاصيل الإجازات</option><option value="hr_leave_balances">أرصدة الإجازات</option><option value="hr_advances">تقرير السلف</option><option value="hr_advances_summary">ملخص السلف</option><option value="hr_advances_detailed">تفاصيل السلف</option></optgroup>
+          </SelectInput></Field>
+          {!hrReport && <><Field label="من تاريخ"><TextInput type="date" value={from} onChange={(e)=>setFrom(e.target.value)} /></Field><Field label="إلى تاريخ"><TextInput type="date" value={to} onChange={(e)=>setTo(e.target.value)} /></Field><Field label="الفرع"><SelectInput value={branchId} onChange={(e)=>setBranchId(e.target.value)}><option value="all">كل الفروع</option>{activeBranches.map((b)=><option key={b.id} value={b.id}>{b.n}</option>)}</SelectInput></Field></>}
+          {(report === "client_ledger" || report === "supplier_ledger" || report === "client_aging") && <Field label={report === "supplier_ledger" ? "المورد" : "العميل"}><SelectInput value={partyId} onChange={(e)=>setPartyId(e.target.value)}><option value="">كل الحسابات</option>{(report === "supplier_ledger" ? supplierRows : clientRows).map((p)=><option key={p.id} value={p.id}>{p.n}</option>)}</SelectInput></Field>}
+          {report === "inventory_detailed" || report === "inventory_summary" ? <Field label="طريقة العرض"><SelectInput value={mode} onChange={(e)=>setMode(e.target.value)}><option>تفصيلي</option><option>ملخص</option></SelectInput></Field> : null}
+          <div className="erp-form-actions"><Action kind="secondary" onClick={()=>window.print()}>طباعة</Action><Action kind="secondary" onClick={()=>setTemplateOpen(true)}>PDF</Action><Action onClick={applyExport}>Excel</Action></div>
+        </div>
+      </Panel>
+      <div className="erp-page-title"><div><span>{title}</span><h2>{title}</h2></div><small>{hrReport ? "بيانات الموارد البشرية غير متاحة حاليًا" : (isStatement ? "لقطة من الأرصدة الحالية" : "الفترة: "+from+" إلى "+to)}</small></div>
+      {summary.length > 0 && <SummaryCards items={summary} />}
+      <Panel title={title}>
+        {report === "income_statement" && <p className="erp-muted">القائمة مبنية على فواتير البيع والمرتجعات وتكلفة الأصناف والمصروفات والإيرادات المسجلة. لا تشمل بعد ترحيلًا آليًا شاملًا لكل القيود أو الضرائب، كما أن المصروفات الحالية غير مرتبطة بفرع.</p>}
+        {report === "balance_sheet" && <p className="erp-muted">هذه لقطة تشغيلية للأرصدة المتاحة وليست ميزانية قانونية مكتملة؛ لا تتضمن بعد جميع حسابات حقوق الملكية والضرائب والأصول والالتزامات.</p>}
+        {hrReport && report !== "hr_hub" && <p className="erp-muted">لم تتم إضافة وحدة الموارد البشرية وسجلاتها إلى النظام بعد؛ لن يتم إنشاء أرقام افتراضية.</p>}
+        <DataTable headers={headers}>{rows || <Empty>لا توجد بيانات مطابقة.</Empty>}</DataTable>
+      </Panel>
+      {templateOpen && <div className="erp-modal-backdrop"><div className="erp-modal"><h3>اختر قالب المستند</h3><Field label="القالب"><SelectInput value={template} onChange={(e)=>setTemplate(e.target.value)}><option>قالب عام عربي</option></SelectInput></Field><div className="erp-form-actions"><Action kind="secondary" onClick={()=>setTemplateOpen(false)}>إلغاء</Action><Action onClick={()=>{setTemplateOpen(false);window.print();}}>موافق · طباعة PDF</Action></div></div></div>}
+    </>;
+  }
+
   function SalesReportsScreen() {
     const [view, setView] = useState("sales_invoices_summary");
     const [from, setFrom] = useState("");
@@ -3460,14 +3623,14 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
   // snapshots. The renderer refs point at the newest closures, while each
   // stable wrapper owns the screen's hooks and preserves its draft form state.
   const screenRenderersRef = useRef({
-    ItemsScreen, PartiesScreen, SupplierAddScreen, CustomerAddScreen, CustomerPaymentScreen, InvoiceScreen, PurchaseOrderScreen, QuotesScreen, VoucherScreen, InventoryScreen, FinanceAccountingScreen, StockScreen, SalesReportsScreen,
+    ItemsScreen, PartiesScreen, SupplierAddScreen, CustomerAddScreen, CustomerPaymentScreen, InvoiceScreen, PurchaseOrderScreen, QuotesScreen, VoucherScreen, InventoryScreen, FinanceAccountingScreen, StockScreen, SalesReportsScreen, ExtendedReportsScreen,
     TransferScreen, AccountScreen, ExpensesScreen, ChecksScreen, BankMatchScreen,
     MoneyTransferScreen, BranchesScreen, CrudPeopleScreen, ReportsScreen, PosScreen,
     QueryScreen, StockReports, AccountReports, FinalAccounts, BankReports,
     CommissionScreen, CashLedger, OpeningBalances, ShiftScreen, BarcodeScreen
   });
   screenRenderersRef.current = {
-    ItemsScreen, PartiesScreen, SupplierAddScreen, CustomerAddScreen, CustomerPaymentScreen, InvoiceScreen, PurchaseOrderScreen, QuotesScreen, VoucherScreen, InventoryScreen, FinanceAccountingScreen, StockScreen,
+    ItemsScreen, PartiesScreen, SupplierAddScreen, CustomerAddScreen, CustomerPaymentScreen, InvoiceScreen, PurchaseOrderScreen, QuotesScreen, VoucherScreen, InventoryScreen, FinanceAccountingScreen, StockScreen, ExtendedReportsScreen,
     TransferScreen, AccountScreen, ExpensesScreen, ChecksScreen, BankMatchScreen,
     MoneyTransferScreen, BranchesScreen, CrudPeopleScreen, ReportsScreen, PosScreen,
     QueryScreen, StockReports, AccountReports, FinalAccounts, BankReports,
@@ -3494,6 +3657,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     CrudPeopleScreen: (props: { mode: "users" | "sellers" }) => ReactNode;
     ReportsScreen: () => ReactNode;
     SalesReportsScreen: () => ReactNode;
+    ExtendedReportsScreen: () => ReactNode;
     QueryScreen: () => ReactNode;
     StockReports: () => ReactNode;
     AccountReports: () => ReactNode;
@@ -3531,6 +3695,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
       CrudPeopleScreen: (props) => renderers.current.CrudPeopleScreen(props),
       ReportsScreen: () => renderers.current.ReportsScreen(),
       SalesReportsScreen: () => renderers.current.SalesReportsScreen(),
+      ExtendedReportsScreen: () => renderers.current.ExtendedReportsScreen(),
       QueryScreen: () => renderers.current.QueryScreen(),
       StockReports: () => renderers.current.StockReports(),
       AccountReports: () => renderers.current.AccountReports(),
@@ -3581,6 +3746,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     if (page === "التحويلات المالية") return <Stable.MoneyTransferScreen />;
     if (page === "مركز التقارير") return <Stable.ReportsScreen />;
     if (page === "تقارير المبيعات") return <Stable.SalesReportsScreen />;
+    if (page === "التقارير المالية والموارد البشرية") return <Stable.ExtendedReportsScreen />;
     if (page === "مركز الاستعلامات") return <Stable.QueryScreen />;
     if (page === "تقارير المخزون") return <Stable.StockReports />;
     if (page === "الحسابات الختامية") return <Stable.FinalAccounts />;
