@@ -849,8 +849,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const unit = String(record.unit || "").trim().toLowerCase();
         const startDate = String(record.startDate || "");
         const endDate = String(record.endDate || "9999-12-31");
-        if (!property || !unit || !/^\\d{4}-\\d{2}-\\d{2}$/.test(startDate) ||
-            (record.endDate && !/^\\d{4}-\\d{2}-\\d{2}$/.test(String(record.endDate))) || endDate < startDate) {
+        if (!property || !unit || !/^\d{4}-\d{2}-\d{2}$/.test(startDate) ||
+            (record.endDate && !/^\d{4}-\d{2}-\d{2}$/.test(String(record.endDate))) || endDate < startDate) {
           throw new Error("أدخل العقار والوحدة وتواريخ عقد صحيحة.");
         }
         const overlap = rows.some(row => {
