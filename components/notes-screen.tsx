@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState, type ChangeEvent } from "react";
-import type { ShopSnapshot, UserNote } from "@/lib/shop-data";
+import { MAX_USER_NOTE_IMAGE_BYTES, MAX_USER_NOTE_IMAGES_BYTES, type ShopSnapshot, type UserNote } from "@/lib/shop-data";
 
 type Props = {
   snapshot: ShopSnapshot;
@@ -47,11 +47,11 @@ async function compressImage(file: File): Promise<{ id: string; name: string; da
       context.drawImage(image, 0, 0, width, height);
       const quality = Math.max(0.42, 0.84 - attempt * 0.07);
       dataUrl = canvas.toDataURL("image/jpeg", quality);
-      if (dataUrl.length * 0.75 <= 950 * 1024) break;
+      if (dataUrl.length * 0.75 <= MAX_USER_NOTE_IMAGE_BYTES) break;
       width = Math.max(1, Math.round(width * 0.82));
       height = Math.max(1, Math.round(height * 0.82));
     }
-    if (!dataUrl || dataUrl.length * 0.75 > 950 * 1024) throw new Error("تعذر ضغط الصورة إلى الحجم المسموح.");
+    if (!dataUrl || dataUrl.length * 0.75 > MAX_USER_NOTE_IMAGE_BYTES) throw new Error("تعذر ضغط الصورة إلى 400 كيلوبايت. اختر صورة أصغر.");
     return { id: makeId(), name: file.name.slice(0, 120), dataUrl };
   } finally {
     URL.revokeObjectURL(objectUrl);
@@ -98,7 +98,7 @@ export default function NotesScreen({ snapshot, ownerId, onCommit }: Props) {
       for (const file of files) processed.push(await compressImage(file));
       const next = [...editing.images, ...processed];
       const total = next.reduce((sum, image) => sum + Math.floor(image.dataUrl.length * 3 / 4), 0);
-      if (total > 5 * 1024 * 1024) throw new Error("إجمالي الصور في الملاحظة يجب ألا يتجاوز 5 ميجابايت.");
+      if (total > MAX_USER_NOTE_IMAGES_BYTES) throw new Error("إجمالي صور الملاحظات يجب ألا يتجاوز 2 ميجابايت.");
       setEditing(current => current ? { ...current, images: [...current.images, ...processed] } : current);
       setNotice("تم تجهيز الصور وإضافتها إلى هذه الملاحظة.");
     } catch (error) {
@@ -204,7 +204,7 @@ export default function NotesScreen({ snapshot, ownerId, onCommit }: Props) {
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
             <div>
               <b>صور الملاحظة</b>
-              <small style={{ display: "block", color: "#7b8496" }}>الصور تُحفظ داخل هذه النوت فقط، مع ضغطها لتقليل مساحة التخزين.</small>
+              <small style={{ display: "block", color: "#7b8496" }}>الصور تُحفظ داخل هذه النوت فقط بعد الضغط (400 كيلوبايت للصورة، وإجمالي 2 ميجابايت للملاحظات).</small>
             </div>
             <button type="button" disabled={busy || editing.images.length >= 8} style={actionStyle} onClick={() => fileRef.current?.click()}>
               + إضافة صور
