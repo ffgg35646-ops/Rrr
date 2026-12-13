@@ -14,6 +14,7 @@ export type AuthSession = {
   pendingRegistration?: boolean;
   localUser?: boolean;
   remoteStaff?: boolean;
+  remoteUsername?: string;
 };
 export type LocalTransaction = ShopSnapshot["transactions"][number];
 export type LocalOperation = ShopOperation;
