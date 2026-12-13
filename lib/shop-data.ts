@@ -597,11 +597,41 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const system = current[systemKey] || {};
       const rows = Array.isArray(system[moduleKey]) ? [...system[moduleKey]] : [];
       const index = rows.findIndex((row) => String(row.id) === String(record.id));
+      const previousRecord = index >= 0 ? rows[index] : null;
+      const stockModuleKey = systemKey === "pharmacy" ? "module-04" : (systemKey === "computer-shop" || systemKey === "spare-parts") ? "module-05" : "";
+      const saleModuleKey = systemKey === "pharmacy" ? "module-03" : systemKey === "computer-shop" ? "module-06" : systemKey === "spare-parts" ? "module-07" : "";
+      let stockRows = stockModuleKey && Array.isArray(system[stockModuleKey]) ? [...system[stockModuleKey]] : [];
+      const adjustStock = (itemCode: string, delta: number) => {
+        const stockIndex = stockRows.findIndex((item) => [item.code, item.itemCode, item.barcode, item.partNo].some((value) => String(value || "").trim() === itemCode));
+        if (stockIndex < 0) throw new Error("الصنف غير موجود في المخزون. أضف الصنف للمخزون أولًا.");
+        const currentQuantity = Number(stockRows[stockIndex].quantity || 0);
+        const nextQuantity = currentQuantity + delta;
+        if (nextQuantity < 0) throw new Error("الكمية المتاحة في المخزون لا تكفي لإتمام البيع.");
+        stockRows[stockIndex] = { ...stockRows[stockIndex], quantity: nextQuantity };
+      };
+      if (saleModuleKey && moduleKey === saleModuleKey) {
+        if (previousRecord) {
+          const oldCode = String(previousRecord.itemCode || "");
+          const oldQuantity = Number(previousRecord.quantity || 0);
+          if (oldCode && oldQuantity > 0) adjustStock(oldCode, oldQuantity);
+        }
+        const itemCode = String(record.itemCode || "");
+        const quantity = Number(record.quantity || 0);
+        if (!itemCode || !Number.isFinite(quantity) || quantity <= 0) throw new Error("أدخل كود الصنف وكمية بيع صحيحة.");
+        adjustStock(itemCode, -quantity);
+      }
       if (index >= 0) rows[index] = { ...rows[index], ...record };
       else rows.unshift(record);
       state.systemSettings.preferences = {
         ...preferences,
-        businessSystems: { ...current, [systemKey]: { ...system, [moduleKey]: rows } }
+        businessSystems: {
+          ...current,
+          [systemKey]: {
+            ...system,
+            [moduleKey]: rows,
+            ...(stockModuleKey && saleModuleKey && moduleKey === saleModuleKey ? { [stockModuleKey]: stockRows } : {})
+          }
+        }
       };
       break;
     }
@@ -618,9 +648,26 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         : {};
       const system = current[systemKey] || {};
       const rows = Array.isArray(system[moduleKey]) ? system[moduleKey] : [];
+      const deletedRecord = rows.find((row) => String(row.id) === recordId);
+      const stockModuleKey = systemKey === "pharmacy" ? "module-04" : (systemKey === "computer-shop" || systemKey === "spare-parts") ? "module-05" : "";
+      const saleModuleKey = systemKey === "pharmacy" ? "module-03" : systemKey === "computer-shop" ? "module-06" : systemKey === "spare-parts" ? "module-07" : "";
+      let stockRows = stockModuleKey && Array.isArray(system[stockModuleKey]) ? [...system[stockModuleKey]] : [];
+      if (deletedRecord && stockModuleKey && saleModuleKey && moduleKey === saleModuleKey) {
+        const itemCode = String(deletedRecord.itemCode || "");
+        const quantity = Number(deletedRecord.quantity || 0);
+        const stockIndex = stockRows.findIndex((item) => [item.code, item.itemCode, item.barcode, item.partNo].some((value) => String(value || "").trim() === itemCode));
+        if (stockIndex >= 0 && quantity > 0) stockRows[stockIndex] = { ...stockRows[stockIndex], quantity: Number(stockRows[stockIndex].quantity || 0) + quantity };
+      }
       state.systemSettings.preferences = {
         ...preferences,
-        businessSystems: { ...current, [systemKey]: { ...system, [moduleKey]: rows.filter((row) => String(row.id) !== recordId) } }
+        businessSystems: {
+          ...current,
+          [systemKey]: {
+            ...system,
+            [moduleKey]: rows.filter((row) => String(row.id) !== recordId),
+            ...(deletedRecord && stockModuleKey && saleModuleKey && moduleKey === saleModuleKey ? { [stockModuleKey]: stockRows } : {})
+          }
+        }
       };
       break;
     }
