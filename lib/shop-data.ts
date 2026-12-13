@@ -1055,7 +1055,57 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const purchaseModuleKey = systemKey === "pharmacy" ? "module-06" : "";
       const returnModuleKey = systemKey === "pharmacy" ? "module-07" : "";
       const stockRows = stockModuleKey && Array.isArray(system[stockModuleKey]) ? [...system[stockModuleKey]] : [];
-      if (deletedRecord && stockModuleKey && (moduleKey === saleModuleKey || moduleKey === purchaseModuleKey || moduleKey === returnModuleKey)) {
+      if (deletedRecord && systemKey === "pharmacy" && moduleKey === "module-03") {
+        const itemCode = String(deletedRecord.itemCode || "");
+        const allocations = Array.isArray(deletedRecord.batchAllocations) ? deletedRecord.batchAllocations as Array<Record<string, unknown>> : [];
+        if (allocations.length) {
+          allocations.forEach((allocation) => {
+            const stockIndex = stockRows.findIndex((item) =>
+              String(item.id || "") === String(allocation.stockId || "") ||
+              (matchesItemCode(item, itemCode) && String(item.batchNo || "").trim() === String(allocation.batchNo || "").trim())
+            );
+            if (stockIndex < 0) throw new Error("لا يمكن حذف البيع لأن إحدى التشغيلات المرتبطة لم تعد موجودة.");
+            stockRows[stockIndex] = { ...stockRows[stockIndex], quantity: Number(stockRows[stockIndex].quantity || 0) + Number(allocation.quantity || 0) };
+          });
+        } else {
+          const stockIndex = stockRows.findIndex((item) => matchesItemCode(item, itemCode));
+          if (stockIndex >= 0) stockRows[stockIndex] = { ...stockRows[stockIndex], quantity: Number(stockRows[stockIndex].quantity || 0) + Number(deletedRecord.quantity || 0) };
+        }
+      } else if (deletedRecord && systemKey === "pharmacy" && moduleKey === "module-06") {
+        const itemCode = String(deletedRecord.itemCode || "");
+        const quantity = Number(deletedRecord.quantity || 0);
+        const batchId = String(deletedRecord.stockBatchId || "");
+        const stockIndex = stockRows.findIndex((item) => batchId
+          ? String(item.id || "") === batchId
+          : matchesItemCode(item, itemCode) && String(item.batchNo || "").trim() === String(deletedRecord.batchNo || "").trim());
+        if (stockIndex < 0) throw new Error("لا يمكن حذف فاتورة الشراء لأن التشغيلة المرتبطة غير موجودة.");
+        const batch = stockRows[stockIndex];
+        const received = Number(batch.receivedTotal ?? batch.quantity ?? 0);
+        const available = Number(batch.quantity || 0);
+        const soldOrIssued = Math.max(0, received - available);
+        const nextReceived = received - quantity;
+        if (nextReceived < soldOrIssued) throw new Error("لا يمكن حذف فاتورة الشراء لأن جزءًا من كمية التشغيلة تم بيعه أو صرفه.");
+        stockRows[stockIndex] = { ...batch, receivedTotal: nextReceived, quantity: nextReceived - soldOrIssued };
+      } else if (deletedRecord && systemKey === "pharmacy" && moduleKey === "module-07") {
+        const itemCode = String(deletedRecord.itemCode || "");
+        const allocations = Array.isArray(deletedRecord.returnAllocations) ? deletedRecord.returnAllocations as Array<Record<string, unknown>> : [];
+        if (allocations.length) {
+          allocations.forEach((allocation) => {
+            const stockIndex = stockRows.findIndex((item) =>
+              String(item.id || "") === String(allocation.stockId || "") ||
+              (matchesItemCode(item, itemCode) && String(item.batchNo || "").trim() === String(allocation.batchNo || "").trim())
+            );
+            if (stockIndex < 0 || Number(stockRows[stockIndex].quantity || 0) < Number(allocation.quantity || 0)) {
+              throw new Error("لا يمكن حذف المرتجع لأن رصيد التشغيلة المرتبطة غير كافٍ.");
+            }
+            stockRows[stockIndex] = { ...stockRows[stockIndex], quantity: Number(stockRows[stockIndex].quantity || 0) - Number(allocation.quantity || 0) };
+          });
+        } else {
+          const stockIndex = stockRows.findIndex((item) => matchesItemCode(item, itemCode));
+          if (stockIndex < 0 || Number(stockRows[stockIndex].quantity || 0) < Number(deletedRecord.quantity || 0)) throw new Error("لا يمكن حذف المرتجع لأن رصيد المخزون لا يكفي.");
+          stockRows[stockIndex] = { ...stockRows[stockIndex], quantity: Number(stockRows[stockIndex].quantity || 0) - Number(deletedRecord.quantity || 0) };
+        }
+      } else if (deletedRecord && stockModuleKey && (moduleKey === saleModuleKey || moduleKey === purchaseModuleKey || moduleKey === returnModuleKey)) {
         const itemCode = String(deletedRecord.itemCode || "");
         const quantity = Number(deletedRecord.quantity || 0);
         const stockIndex = stockRows.findIndex((item) => [item.code, item.itemCode, item.barcode, item.partNo].some((value) => String(value || "").trim() === itemCode));
