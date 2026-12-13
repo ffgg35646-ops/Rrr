@@ -18,6 +18,8 @@ export async function POST(request: Request) {
     if (!pairing) return NextResponse.json({ error: "الكود غير صالح أو منتهي أو تم استخدامه." }, { status: 404 });
     const links = db.collection("device_links");
     await links.createIndex({ accountId: 1 }, { unique: true, partialFilterExpression: { status: "active" } });
+    await links.createIndex({ accountLock: 1 }, { unique: true, partialFilterExpression: { accountLock: { $exists: true } } });
+    await links.createIndex({ deviceLock: 1 }, { unique: true, partialFilterExpression: { deviceLock: { $exists: true } } });
     const existing = await links.findOne({ accountId: session.accountId, status: { $in: ["active", "pending"] }, revokedAt: { $exists: false } });
     if (existing) return NextResponse.json({ error: "هذا الحساب مرتبط بالفعل بجهاز. افصل الجهاز الحالي أولًا." }, { status: 409 });
     const claimed = await codes.updateOne({ _id: pairing._id, status: "pending", expiresAt: { $gt: new Date() } }, {
@@ -25,7 +27,7 @@ export async function POST(request: Request) {
     });
     if (claimed.modifiedCount !== 1) return NextResponse.json({ error: "تم استخدام الكود بالفعل." }, { status: 409 });
     await links.insertOne({
-      accountId: session.accountId, storeId: session.storeId, deviceId: pairing.deviceId,
+      accountId: session.accountId, accountLock: session.accountId, storeId: session.storeId, deviceId: pairing.deviceId, deviceLock: pairing.deviceId,
       deviceSecretHash: pairing.deviceSecretHash, status: "pending", createdAt: new Date(),
       pairingCodeId: pairing._id
     });
