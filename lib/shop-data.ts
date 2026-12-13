@@ -366,6 +366,13 @@ function syncBusinessFinance(state: ShopSnapshot, systemKey: string, recordId: s
   const financeId = "business-finance:" + systemKey + ":" + recordId;
   const previous = state.expenses.find((item) => item.id === financeId);
   if (previous) {
+    const restoreDelta = previous.kind === "مصروف" ? previous.amount : -previous.amount;
+    const replacementDeltaOnPreviousAccount = entry && entry.account === previous.account
+      ? (entry.kind === "مصروف" ? -entry.amount : entry.amount)
+      : 0;
+    if (state.balances[previous.account] + restoreDelta + replacementDeltaOnPreviousAccount < 0) {
+      throw new Error("لا يمكن تعديل أو حذف الحركة لأن الرصيد المتاح لا يكفي لعكس الإيراد السابق.");
+    }
     const previousDirection = previous.kind === "مصروف" ? -1 : 1;
     state.balances[previous.account] -= previousDirection * previous.amount;
     if (previous.kind === "مصروف") state.exp = Math.max(0, state.exp - previous.amount);
