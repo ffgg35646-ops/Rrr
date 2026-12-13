@@ -79,6 +79,7 @@ export default function HomePage() {
     if (!navigator.onLine || !bearer || syncInProgressRef.current) return null;
     syncInProgressRef.current = true;
     let watchedOperationError: string | null = null;
+    let uploadedCount = 0;
     try {
       const db = localDb();
       const savedDevice = await db.kv.get("deviceId");
@@ -101,6 +102,7 @@ export default function HomePage() {
         }
 
         const acceptedIds = (data.appliedIds || []) as string[];
+        uploadedCount += acceptedIds.length;
         if (acceptedIds.length) await db.pending.bulkDelete(acceptedIds);
 
         // Keep the locally-applied operations, but advance their shared revision.
@@ -195,9 +197,9 @@ export default function HomePage() {
       });
       setSnapshot(nextSnapshot);
       setPendingCount(await db.pending.count());
-      setSyncMessage(events.length
-        ? "تم استلام " + events.length + " تحديث من الويب والأجهزة الأخرى."
-        : "المزامنة مكتملة — لا توجد تحديثات جديدة.");
+      setSyncMessage(uploadedCount || events.length
+        ? "اكتملت المزامنة — أُرسل " + uploadedCount + " عملية واستُلم " + events.length + " تحديث من الطرف الآخر."
+        : "المزامنة مكتملة — لا توجد تغييرات جديدة.");
       return watchedOperationError;
     } catch (error) {
       setSyncMessage(error instanceof Error ? error.message : "تعذرت المزامنة؛ بياناتك محفوظة محليًا.");
