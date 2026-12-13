@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyShopOperation, createDefaultSnapshot } from "../lib/shop-data.ts";
-import { isAppendOnlyOperation, syncBearerForSession } from "../lib/sync-policy.ts";
+import { applyShopOperation, createDefaultSnapshot, MAX_USER_NOTE_IMAGE_BYTES } from "../lib/shop-data.ts";
+import { chunkSyncOperations, isAppendOnlyOperation, syncBearerForSession } from "../lib/sync-policy.ts";
 import { canAccessPage, canPerformSyncOperation, canViewSyncOperation, projectSnapshotForRole, getHrmsTabsForRole } from "../lib/permissions.ts";
 
 function operation(type, payload) {
@@ -31,6 +31,37 @@ test("Windows local staff cannot fall back to the privileged paired-device token
   assert.equal(syncBearerForSession({
     localUser: false, token: "web-staff-token", deviceToken: "owner-device-token", user: { id: "web-user" }
   }), "web-staff-token");
+});
+
+test("sync requests are split by serialized JSON size without losing operations", () => {
+  const operations = Array.from({ length: 8 }, (_, index) => ({
+    id: "batch-" + index, type: "expense.create",
+    payload: { note: "x".repeat(90), amount: index + 1 },
+    baseVersion: 1, createdAt: "2026-12-13T08:00:00.000Z"
+  }));
+  const batches = chunkSyncOperations(operations, "device-test", 520);
+  assert.ok(batches.length > 1);
+  assert.deepEqual(batches.flat().map(item => item.id), operations.map(item => item.id));
+  for (const batch of batches) {
+    const bytes = new TextEncoder().encode(JSON.stringify({ ops: batch, deviceId: "device-test" })).byteLength;
+    assert.ok(bytes <= 520);
+  }
+  assert.throws(() => chunkSyncOperations([{
+    id: "oversized", type: "note.save",
+    payload: { note: "x".repeat(600) }, baseVersion: 1, createdAt: "2026-12-13T08:00:00.000Z"
+  }], "device-test", 200), /أكبر من حد المزامنة الآمن/);
+});
+
+test("personal note images are bounded for safe sync and snapshot downloads", () => {
+  const snapshot = createDefaultSnapshot();
+  const image = "data:image/jpeg;base64," + "A".repeat(Math.ceil((MAX_USER_NOTE_IMAGE_BYTES + 1) * 4 / 3));
+  assert.throws(() => applyShopOperation(snapshot, operation("note.save", {
+    note: {
+      id: "note-too-large", ownerId: "alice", title: "صورة كبيرة", content: "",
+      fontFamily: "Arial", fontSize: 16, color: "#000000", backgroundColor: "#ffffff",
+      images: [{ id: "large-image", name: "large.jpg", dataUrl: image }]
+    }
+  })), /400 كيلوبايت/);
 });
 
 test("business record creation is append-only, but update and delete are not", () => {
