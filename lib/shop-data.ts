@@ -335,7 +335,7 @@ function businessFinanceEntry(systemKey: string, moduleKey: string, record: Reco
     return "";
   };
   const payment = textOf("paymentMethod", "method");
-  const account = (payment.includes("تحويل") || payment.toLowerCase().includes("bank") ? 1 : payment.includes("بطاقة") || payment.includes("محفظة") ? 2 : 0) as AccountIndex;
+  const account = (payment.includes("تحويل") || payment.includes("تأمين") || payment.toLowerCase().includes("bank") ? 1 : payment.includes("بطاقة") || payment.includes("محفظة") ? 2 : 0) as AccountIndex;
   const dateValue = textOf("date", "issueDate", "dueDate");
   const date = /^\d{4}-\d{2}-\d{2}$/.test(dateValue) ? dateValue : today();
   const note = textOf("description", "service", "invoiceNo", "bookingNo", "contractNo", "caseNo", "memberNo", "customer", "patient", "passenger", "name");
