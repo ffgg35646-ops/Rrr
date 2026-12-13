@@ -1062,7 +1062,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           allocations.forEach((allocation) => {
             const stockIndex = stockRows.findIndex((item) =>
               String(item.id || "") === String(allocation.stockId || "") ||
-              (matchesItemCode(item, itemCode) && String(item.batchNo || "").trim() === String(allocation.batchNo || "").trim())
+              ([item.code, item.itemCode, item.barcode, item.partNo].some((value) => String(value || "").trim() === itemCode) && String(item.batchNo || "").trim() === String(allocation.batchNo || "").trim())
             );
             if (stockIndex < 0) throw new Error("لا يمكن حذف البيع لأن إحدى التشغيلات المرتبطة لم تعد موجودة.");
             stockRows[stockIndex] = { ...stockRows[stockIndex], quantity: Number(stockRows[stockIndex].quantity || 0) + Number(allocation.quantity || 0) };
@@ -1077,7 +1077,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const batchId = String(deletedRecord.stockBatchId || "");
         const stockIndex = stockRows.findIndex((item) => batchId
           ? String(item.id || "") === batchId
-          : matchesItemCode(item, itemCode) && String(item.batchNo || "").trim() === String(deletedRecord.batchNo || "").trim());
+          : [item.code, item.itemCode, item.barcode, item.partNo].some((value) => String(value || "").trim() === itemCode) && String(item.batchNo || "").trim() === String(deletedRecord.batchNo || "").trim());
         if (stockIndex < 0) throw new Error("لا يمكن حذف فاتورة الشراء لأن التشغيلة المرتبطة غير موجودة.");
         const batch = stockRows[stockIndex];
         const received = Number(batch.receivedTotal ?? batch.quantity ?? 0);
