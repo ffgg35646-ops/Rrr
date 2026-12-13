@@ -1776,7 +1776,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     const salesReturns = snapshot.docs.filter((d) => d.name === "مرتجع مبيعات" && inRange(d.date) && (branchId === "all" || d.branchId === branchId));
     const netSales = sum(sales.map((d) => d.total)) - sum(salesReturns.map((d) => d.total));
     const costOfSales = sum(sales.flatMap((d) => d.cart.map((line) => line.q * line.cost))) - sum(salesReturns.flatMap((d) => d.cart.map((line) => line.q * line.cost)));
-    const expenses = snapshot.expenses.filter((e) => inRange(e.date) && (branchId === "all" || true));
+    const expenses = snapshot.expenses.filter((e) => inRange(e.date));
     const expenseTotal = sum(expenses.filter((e) => e.kind === "مصروف").map((e) => e.amount));
     const otherIncome = sum(expenses.filter((e) => e.kind === "إيراد").map((e) => e.amount));
     const inventoryRows = activeItems.flatMap((item) => (branchId === "all" ? activeBranches : activeBranches.filter((b) => b.id === branchId)).map((branch) => {
@@ -1785,7 +1785,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
     }));
     const clientRows = snapshot.parties.filter((p) => p.c === 1 && !p.off && (!partyId || p.id === partyId));
     const supplierRows = snapshot.parties.filter((p) => p.c === 0 && !p.off && (!partyId || p.id === partyId));
-    const ledgerParty = report === "supplier_ledger" ? supplierRows[0] : clientRows[0];
+    const ledgerParty = partyId ? snapshot.parties.find((p) => p.id === partyId) : undefined;
     const ledgerMoves = ledgerParty ? snapshot.partyLog.filter((m) => m.partyId === ledgerParty.id && inRange(m.date)).slice().sort((a,b) => a.date.localeCompare(b.date)) : [];
     const allPartyMoves = ledgerParty ? snapshot.partyLog.filter((m) => m.partyId === ledgerParty.id) : [];
     const openingBalance = ledgerParty ? Number(ledgerParty.bal || 0) - sum(allPartyMoves.map((m) => m.amount)) : 0;
@@ -1855,7 +1855,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
       headers = ["التاريخ","الوصف","رقم الحركة","مدين / زيادة","دائن / نقص","الرصيد"];
       rows = <>{ledgerParty && <tr><td colSpan={5}>الرصيد الافتتاحي المستنتج</td><td>{fmt(openingBalance + sum(allPartyMoves.filter((m) => from && m.date < from).map((m) => m.amount)))}</td></tr>}{ledgerRows.map((r,i)=><tr key={i}>{r.map((v,j)=><td key={j}>{v}</td>)}</tr>)}</>;
       csvRows = ledgerRows;
-      summary = [[ledgerParty ? ledgerParty.n : "الحساب",ledgerParty ? fmt(ledgerParty.bal) : "—"],["عدد الحركات",ledgerMoves.length]];
+      summary = [[ledgerParty ? ledgerParty.n : "الحساب",""+(ledgerParty ? fmt(ledgerParty.bal) : "اختر حسابًا لعرض كشفه")],["عدد الحركات",ledgerMoves.length]];
     } else if (report === "client_aging") {
       headers = ["العميل","0–30 يوم","31–60 يوم","61–90 يوم","أكثر من 90 يوم","الإجمالي"];
       rows = agingRows.map((r)=><tr key={r.party.id}><td>{r.party.n}</td>{r.buckets.map((v,i)=><td key={i}>{fmt(v)}</td>)}<td>{fmt(r.total)}</td></tr>);
@@ -1912,7 +1912,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit }: Props) {
       <div className="erp-page-title"><div><span>{title}</span><h2>{title}</h2></div><small>{hrReport ? "بيانات الموارد البشرية غير متاحة حاليًا" : (isStatement ? "لقطة من الأرصدة الحالية" : "الفترة: "+from+" إلى "+to)}</small></div>
       {summary.length > 0 && <SummaryCards items={summary} />}
       <Panel title={title}>
-        {report === "income_statement" && <p className="erp-muted">القائمة مبنية على فواتير البيع والمرتجعات وتكلفة الأصناف والمصروفات والإيرادات المسجلة. لا تشمل بعد ترحيلًا آليًا شاملًا لكل القيود أو الضرائب.</p>}
+        {report === "income_statement" && <p className="erp-muted">القائمة مبنية على فواتير البيع والمرتجعات وتكلفة الأصناف والمصروفات والإيرادات المسجلة. لا تشمل بعد ترحيلًا آليًا شاملًا لكل القيود أو الضرائب، كما أن المصروفات الحالية غير مرتبطة بفرع.</p>}
         {report === "balance_sheet" && <p className="erp-muted">هذه لقطة تشغيلية للأرصدة المتاحة وليست ميزانية قانونية مكتملة؛ لا تتضمن بعد جميع حسابات حقوق الملكية والضرائب والأصول والالتزامات.</p>}
         {hrReport && report !== "hr_hub" && <p className="erp-muted">لم تتم إضافة وحدة الموارد البشرية وسجلاتها إلى النظام بعد؛ لن يتم إنشاء أرقام افتراضية.</p>}
         <DataTable headers={headers}>{rows || <Empty>لا توجد بيانات مطابقة.</Empty>}</DataTable>
