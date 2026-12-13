@@ -22,6 +22,8 @@ export async function POST(request: Request) {
     await links.createIndex({ deviceLock: 1 }, { unique: true, partialFilterExpression: { deviceLock: { $exists: true } } });
     const existing = await links.findOne({ accountId: session.accountId, status: { $in: ["active", "pending"] }, revokedAt: { $exists: false } });
     if (existing) return NextResponse.json({ error: "هذا الحساب مرتبط بالفعل بجهاز. افصل الجهاز الحالي أولًا." }, { status: 409 });
+    const deviceExisting = await links.findOne({ deviceId: pairing.deviceId, status: { $in: ["active", "pending"] }, revokedAt: { $exists: false } });
+    if (deviceExisting) return NextResponse.json({ error: "هذا البرنامج مرتبط بالفعل بحساب آخر. افصل الربط السابق أولًا." }, { status: 409 });
     const claimed = await codes.updateOne({ _id: pairing._id, status: "pending", expiresAt: { $gt: new Date() } }, {
       $set: { status: "claimed", claimedAt: new Date(), accountId: session.accountId, storeId: session.storeId, username: session.username }
     });
