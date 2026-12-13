@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { ObjectId } from "mongodb";
+import { ObjectId, type Document } from "mongodb";
 import { bearerToken, makePasswordHash, newPasswordSalt, verifySession } from "@/lib/auth";
 import { getDb } from "@/lib/mongodb";
 import { normaliseSnapshot } from "@/lib/shop-data";
@@ -14,11 +14,11 @@ async function ownerContext(request: Request) {
   let userId: ObjectId;
   try { userId = new ObjectId(session.sub); } catch { return null; }
   const db = await getDb();
-  const actor = await db.collection("users").findOne({
+  const actor = await db.collection<Document & { _id: ObjectId; accountId: string; storeId: string; role?: string; active?: boolean }>("users").findOne({
     _id: userId, accountId: session.accountId, storeId: session.storeId, active: { $ne: false }
   });
   if (!actor || !["owner", "admin"].includes(String(actor.role || "owner").toLowerCase())) return null;
-  const state = await db.collection("shop_state").findOne({ _id: session.storeId });
+  const state = await db.collection<Document & { _id: string; snapshot?: unknown }>("shop_state").findOne({ _id: session.storeId });
   const snapshot = normaliseSnapshot(state?.snapshot || state);
   return { db, session, actor, snapshot };
 }
