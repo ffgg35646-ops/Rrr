@@ -836,7 +836,7 @@ export default function HomePage() {
                 </section>
               </div>
             ) : (
-              <ErpWorkspace page={activePage} snapshot={snapshot} onCommit={commitOperation} userRole={auth.user.role} username={auth.user.username} authSession={auth} onAuthSessionUpdate={(next) => { setAuth(next); void syncNow(next); }} onNavigate={(nextPage) => setActivePage(nextPage)} />
+              <ErpWorkspace page={activePage} snapshot={snapshot} onCommit={commitOperation} userRole={auth.user.role} username={auth.user.username} branchId={auth.user.branchId} authSession={auth} onAuthSessionUpdate={(next) => { setAuth(next); void syncNow(next); }} onNavigate={(nextPage) => setActivePage(nextPage)} />
             )}
           </main>
         </div>
