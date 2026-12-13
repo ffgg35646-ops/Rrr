@@ -430,13 +430,13 @@ function businessFinanceEntry(systemKey: string, moduleKey: string, record: Reco
   else if (systemKey === "pharmacy" && moduleKey === "module-06") { category = "مشتريات صيدلية"; kind = "مصروف"; amount = amountOf("paid"); }
   else if (systemKey === "pharmacy" && moduleKey === "module-07") { category = "استرداد مرتجع صيدلية"; kind = "مصروف"; amount = amountOf("refundAmount"); }
   else if (systemKey === "pharmacy" && moduleKey === "module-09") { category = "حركة خزينة الصيدلية"; kind = textOf("transactionType") === "صرف" ? "مصروف" : "إيراد"; amount = amountOf("amount"); }
-  else if (systemKey === "gym" && moduleKey === "module-04") { category = "اشتراكات الجيم"; amount = amountOf("amount"); }
+  else if (systemKey === "gym" && moduleKey === "module-04") { category = "اشتراكات الجيم"; amount = Object.prototype.hasOwnProperty.call(record, "paid") ? amountOf("paid") : amountOf("amount"); }
   else if (systemKey === "gym" && moduleKey === "module-09") { category = "مبيعات وخدمات الجيم"; amount = amountOf("amount"); }
   else if (systemKey === "real-estate" && moduleKey === "module-05") { category = "تحصيل أقساط عقارية"; amount = amountOf("paid"); }
   else if (systemKey === "real-estate" && moduleKey === "module-08") { category = textOf("type") === "مصروف" ? "مصروفات عقارية" : "إيرادات عقارية"; kind = textOf("type") === "مصروف" ? "مصروف" : "إيراد"; amount = amountOf("amount"); }
-  else if (systemKey === "computer-shop" && moduleKey === "module-06") { category = "مبيعات محل الكمبيوتر"; amount = amountOf("total") || amountOf("quantity") * amountOf("unitPrice"); }
+  else if (systemKey === "computer-shop" && moduleKey === "module-06") { category = "مبيعات محل الكمبيوتر"; amount = Object.prototype.hasOwnProperty.call(record, "paid") ? amountOf("paid") : amountOf("total") || amountOf("quantity") * amountOf("unitPrice"); }
   else if (systemKey === "law-office" && moduleKey === "module-09") { kind = textOf("type") === "مصروف" ? "مصروف" : "إيراد"; category = kind === "مصروف" ? "مصروفات مكتب المحاماة" : "أتعاب مكتب المحاماة"; amount = amountOf("paid"); }
-  else if (systemKey === "spare-parts" && moduleKey === "module-07") { category = "مبيعات قطع الغيار"; amount = amountOf("quantity") * amountOf("unitPrice"); }
+  else if (systemKey === "spare-parts" && moduleKey === "module-07") { category = "مبيعات قطع الغيار"; amount = Object.prototype.hasOwnProperty.call(record, "paid") ? amountOf("paid") : amountOf("total") || amountOf("quantity") * amountOf("unitPrice"); }
   else if (systemKey === "salon" && moduleKey === "module-09") { kind = textOf("type") === "مصروف" ? "مصروف" : "إيراد"; category = kind === "مصروف" ? "مصروفات الصالون" : "مبيعات الصالون"; amount = amountOf("amount"); }
   else if (systemKey === "flight-booking" && moduleKey === "module-07") { kind = textOf("type") === "استرداد" ? "مصروف" : "إيراد"; category = kind === "مصروف" ? "استردادات حجوزات الطيران" : "تحصيل وعمولات الطيران"; amount = amountOf("amount"); }
   else if (systemKey === "driving-school" && moduleKey === "module-09") { category = "رسوم مدرسة القيادة"; amount = amountOf("paid"); }
