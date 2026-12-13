@@ -283,7 +283,8 @@ export default function HomePage() {
     const db = localDb();
     try {
       if (authMode === "register") {
-        if (!navigator.onLine) throw new Error("إنشاء حساب الموقع يتطلب اتصالًا بالإنترنت.");\n        const savedLocalAuth = (await db.kv.get("auth"))?.value as AuthSession | undefined;
+        if (!navigator.onLine) throw new Error("إنشاء حساب الموقع يتطلب اتصالًا بالإنترنت.");
+        const savedLocalAuth = (await db.kv.get("auth"))?.value as AuthSession | undefined;
         const accountId = savedLocalAuth?.pendingRegistration ? (savedLocalAuth.user.accountId || makeId()) : makeId();
         const storeId = savedLocalAuth?.pendingRegistration ? (savedLocalAuth.user.storeId || makeId()) : makeId();
         const salt = makeId().replace(/-/g, "");
@@ -392,7 +393,8 @@ export default function HomePage() {
             <div><strong>REE</strong><small>نظام إدارة المحل</small></div>
           </div>
           <h1>{loginMode === "local" ? "دخول البرنامج المحلي" : authMode === "register" ? "إنشاء حساب جديد" : "تسجيل الدخول"}</h1>
-          <p className="login-help">{loginMode === "local" ? "اختر المستخدم المحلي. الحسابات وكلمات المرور محفوظة على هذا الكمبيوتر فقط." : authMode === "register" ? "أنشئ حساب الموقع بالبريد الإلكتروني، ثم أكد بريدك لتفعيله." : "سجّل الدخول بحساب الموقع. بعد ذلك يمكنك استخدامه دون اتصال على هذا الجهاز."}</p>\n          {Boolean((typeof window !== "undefined") && (window as Window & { rrrDesktop?: unknown }).rrrDesktop) && <button type="button" className="login-submit" onClick={() => { setLoginMode(loginMode === "local" ? "online" : "local"); setAuthMode("login"); setLoginError(""); }}>{loginMode === "local" ? "تسجيل الدخول بحساب الموقع" : "تسجيل الدخول المحلي للبرنامج"}</button>}
+          <p className="login-help">{loginMode === "local" ? "اختر المستخدم المحلي. الحسابات وكلمات المرور محفوظة على هذا الكمبيوتر فقط." : authMode === "register" ? "أنشئ حساب الموقع بالبريد الإلكتروني، ثم أكد بريدك لتفعيله." : "سجّل الدخول بحساب الموقع. بعد ذلك يمكنك استخدامه دون اتصال على هذا الجهاز."}</p>
+          {Boolean((typeof window !== "undefined") && (window as Window & { rrrDesktop?: unknown }).rrrDesktop) && <button type="button" className="login-submit" onClick={() => { setLoginMode(loginMode === "local" ? "online" : "local"); setAuthMode("login"); setLoginError(""); }}>{loginMode === "local" ? "تسجيل الدخول بحساب الموقع" : "تسجيل الدخول المحلي للبرنامج"}</button>}
           <label className="field">اسم المستخدم
             <input className="login-input" value={loginUsername} onChange={(e) => setLoginUsername(e.target.value)} autoComplete="username" required />
           </label>
