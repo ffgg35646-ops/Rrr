@@ -799,15 +799,199 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const soldQuantity = Number(sourceSale.quantity || 0);
         if (alreadyReturned + quantity > soldQuantity) throw new Error("كمية المرتجع تتجاوز الكمية المباعة المتبقية في الفاتورة الأصلية.");
       }
+      const matchesItemCode = (item: Record<string, unknown>, itemCode: string) =>
+        [item.code, item.itemCode, item.barcode, item.partNo].some((value) => String(value || "").trim() === itemCode);
       const adjustStock = (itemCode: string, delta: number) => {
-        const stockIndex = stockRows.findIndex((item) => [item.code, item.itemCode, item.barcode, item.partNo].some((value) => String(value || "").trim() === itemCode));
+        const stockIndex = stockRows.findIndex((item) => matchesItemCode(item, itemCode));
         if (stockIndex < 0) throw new Error("الصنف غير موجود في المخزون. أضف الصنف للمخزون أولًا.");
         const currentQuantity = Number(stockRows[stockIndex].quantity || 0);
         const nextQuantity = currentQuantity + delta;
         if (nextQuantity < 0) throw new Error("الكمية المتاحة في المخزون لا تكفي لإتمام البيع.");
         stockRows[stockIndex] = { ...stockRows[stockIndex], quantity: nextQuantity };
       };
-      if (saleModuleKey && moduleKey === saleModuleKey) {
+      const findAllocationBatch = (allocation: Record<string, unknown>, fallbackCode: string) => stockRows.findIndex((item) => {
+        const id = String(allocation.stockId || "");
+        if (id && String(item.id || "") === id) return true;
+        const code = String(allocation.itemCode || fallbackCode || "").trim();
+        const batchNo = String(allocation.batchNo || "").trim();
+        return matchesItemCode(item, code) && (!batchNo || String(item.batchNo || "").trim() === batchNo);
+      });
+      const adjustAllocation = (allocation: Record<string, unknown>, fallbackCode: string, direction: 1 | -1) => {
+        const stockIndex = findAllocationBatch(allocation, fallbackCode);
+        const quantity = Number(allocation.quantity || 0);
+        if (stockIndex < 0 || !Number.isFinite(quantity) || quantity <= 0) throw new Error("تعذر تحديد تشغيلة المخزون المرتبطة بالحركة.");
+        const nextQuantity = Number(stockRows[stockIndex].quantity || 0) + direction * quantity;
+        if (nextQuantity < 0) throw new Error("الرصيد المتاح في التشغيلة لا يكفي لعكس الحركة.");
+        stockRows[stockIndex] = { ...stockRows[stockIndex], quantity: nextQuantity };
+      };
+      const allocatePharmacySale = (itemCode: string, quantity: number, batchNo: string) => {
+        const todayDate = today();
+        const candidates = stockRows.map((item, index) => ({ item, index }))
+          .filter(({ item }) => matchesItemCode(item, itemCode) &&
+            Number(item.quantity || 0) > 0 &&
+            (!item.expiry || String(item.expiry) >= todayDate) &&
+            (!batchNo || String(item.batchNo || "").trim() === batchNo))
+          .sort((a, b) => {
+            const expiryA = String(a.item.expiry || "9999-12-31");
+            const expiryB = String(b.item.expiry || "9999-12-31");
+            return expiryA.localeCompare(expiryB) || String(a.item.batchNo || "").localeCompare(String(b.item.batchNo || ""));
+          });
+        let remaining = quantity;
+        const allocations: Array<{ stockId: string; itemCode: string; batchNo: string; quantity: number }> = [];
+        for (const candidate of candidates) {
+          if (remaining <= 0) break;
+          const available = Number(stockRows[candidate.index].quantity || 0);
+          const take = Math.min(available, remaining);
+          if (take <= 0) continue;
+          stockRows[candidate.index] = { ...stockRows[candidate.index], quantity: available - take };
+          allocations.push({
+            stockId: String(stockRows[candidate.index].id || ""),
+            itemCode,
+            batchNo: String(stockRows[candidate.index].batchNo || ""),
+            quantity: take
+          });
+          remaining -= take;
+        }
+        if (remaining > 0) throw new Error(batchNo
+          ? "الكمية المتاحة في التشغيلة المحددة لا تكفي أو أن صلاحيتها منتهية."
+          : "المخزون الصالح للبيع لا يكفي لهذه الكمية.");
+        return allocations;
+      };
+
+      if (systemKey === "pharmacy" && moduleKey === "module-03") {
+        if (previousRecord) {
+          const oldCode = String(previousRecord.itemCode || "");
+          const oldAllocations = Array.isArray(previousRecord.batchAllocations) ? previousRecord.batchAllocations as Array<Record<string, unknown>> : [];
+          if (oldAllocations.length) oldAllocations.forEach((allocation) => adjustAllocation(allocation, oldCode, 1));
+          else if (oldCode && Number(previousRecord.quantity || 0) > 0) adjustStock(oldCode, Number(previousRecord.quantity || 0));
+        }
+        const itemCode = String(record.itemCode || "").trim();
+        const quantity = Number(record.quantity || 0);
+        if (!itemCode || !Number.isFinite(quantity) || quantity <= 0) throw new Error("أدخل كود الدواء وكمية بيع صحيحة.");
+        record.batchAllocations = allocatePharmacySale(itemCode, quantity, String(record.batchNo || "").trim());
+      } else if (systemKey === "pharmacy" && moduleKey === "module-06") {
+        const itemCode = String(record.itemCode || "").trim();
+        const batchNo = String(record.batchNo || "").trim();
+        const expiry = String(record.expiry || "").trim();
+        const quantity = Number(record.quantity || 0);
+        const unitCost = Number(record.unitCost || 0);
+        if (!itemCode || !batchNo || !expiry || expiry < today() || !Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(unitCost) || unitCost < 0) {
+          throw new Error("أدخل كود الدواء ورقم التشغيلة وتاريخ صلاحية مستقبلي وكمية وتكلفة صحيحة.");
+        }
+        if (previousRecord) {
+          const oldCode = String(previousRecord.itemCode || "");
+          const oldQuantity = Number(previousRecord.quantity || 0);
+          const oldBatchNo = String(previousRecord.batchNo || "").trim();
+          const oldBatchId = String(previousRecord.stockBatchId || "");
+          const oldIndex = stockRows.findIndex((item) => oldBatchId
+            ? String(item.id || "") === oldBatchId
+            : matchesItemCode(item, oldCode) && String(item.batchNo || "").trim() === oldBatchNo);
+          if (oldIndex < 0) throw new Error("التشغيلة المرتبطة بفاتورة الشراء غير موجودة.");
+          const oldBatch = stockRows[oldIndex];
+          const received = Number(oldBatch.receivedTotal ?? oldBatch.quantity ?? 0);
+          const available = Number(oldBatch.quantity || 0);
+          const soldOrIssued = Math.max(0, received - available);
+          const nextReceived = received - oldQuantity;
+          if (nextReceived < soldOrIssued) throw new Error("لا يمكن تقليل كمية الشراء لأن جزءًا من التشغيلة تم صرفه أو بيعه.");
+          stockRows[oldIndex] = { ...oldBatch, receivedTotal: nextReceived, quantity: nextReceived - soldOrIssued };
+        }
+        let batchIndex = stockRows.findIndex((item) =>
+          matchesItemCode(item, itemCode) &&
+          String(item.batchNo || "").trim() === batchNo &&
+          String(item.expiry || "").trim() === expiry
+        );
+        if (batchIndex >= 0) {
+          const batch = stockRows[batchIndex];
+          const received = Number(batch.receivedTotal ?? batch.quantity ?? 0);
+          const available = Number(batch.quantity || 0);
+          const nextReceived = received + quantity;
+          stockRows[batchIndex] = {
+            ...batch, quantity: available + quantity, receivedTotal: nextReceived,
+            purchasePrice: unitCost, supplier: String(record.supplier || batch.supplier || "")
+          };
+        } else {
+          const batchId = String(previousRecord?.stockBatchId || ("pharmacy-batch:" + record.id));
+          stockRows.push({
+            id: batchId, code: itemCode, name: String(record.itemName || record.name || itemCode),
+            batchNo, expiry, quantity, receivedTotal: quantity, purchasePrice: unitCost,
+            sellingPrice: Number(record.sellingPrice || 0), supplier: String(record.supplier || "")
+          });
+          batchIndex = stockRows.length - 1;
+        }
+        record.stockBatchId = String(stockRows[batchIndex].id || "");
+      } else if (systemKey === "pharmacy" && moduleKey === "module-07") {
+        const originalInvoice = String(record.originalInvoice || "").trim();
+        const itemCode = String(record.itemCode || "").trim();
+        const quantity = Number(record.quantity || 0);
+        const sales = Array.isArray(system["module-03"]) ? system["module-03"] : [];
+        const sourceSale = sales.find((sale) =>
+          String(sale.invoiceNo || "").trim() === originalInvoice || String(sale.id || "") === originalInvoice
+        );
+        if (!sourceSale) throw new Error("فاتورة البيع الأصلية غير موجودة في سجلات الصيدلية.");
+        if (!itemCode || itemCode !== String(sourceSale.itemCode || "").trim() || !Number.isFinite(quantity) || quantity <= 0) {
+          throw new Error("كود الدواء أو كمية المرتجع لا تطابق الفاتورة الأصلية.");
+        }
+        if (previousRecord) {
+          const previousAllocations = Array.isArray(previousRecord.returnAllocations) ? previousRecord.returnAllocations as Array<Record<string, unknown>> : [];
+          if (previousAllocations.length) previousAllocations.forEach((allocation) => adjustAllocation(allocation, itemCode, -1));
+          else adjustStock(itemCode, -Number(previousRecord.quantity || 0));
+        }
+        const soldAllocations = Array.isArray(sourceSale.batchAllocations) && sourceSale.batchAllocations.length
+          ? sourceSale.batchAllocations as Array<Record<string, unknown>>
+          : (() => {
+              const stockIndex = stockRows.findIndex((item) => matchesItemCode(item, itemCode) &&
+                (!sourceSale.batchNo || String(item.batchNo || "").trim() === String(sourceSale.batchNo).trim()));
+              if (stockIndex < 0) throw new Error("لا توجد تشغيلة مرتبطة بفاتورة البيع الأصلية.");
+              return [{ stockId: String(stockRows[stockIndex].id || ""), itemCode, batchNo: String(stockRows[stockIndex].batchNo || ""), quantity: Number(sourceSale.quantity || 0) }];
+            })();
+        const usedByBatch = new Map<string, number>();
+        const previousReturns = rows.filter((row) =>
+          String(row.id) !== String(record.id) && String(row.originalInvoice || "").trim() === originalInvoice &&
+          String(row.itemCode || "").trim() === itemCode
+        );
+        for (const prior of previousReturns) {
+          const savedAllocations = Array.isArray(prior.returnAllocations) ? prior.returnAllocations as Array<Record<string, unknown>> : [];
+          if (savedAllocations.length) {
+            for (const allocation of savedAllocations) {
+              const key = String(allocation.stockId || allocation.batchNo || "default");
+              usedByBatch.set(key, (usedByBatch.get(key) || 0) + Number(allocation.quantity || 0));
+            }
+          } else {
+            let leftover = Number(prior.quantity || 0);
+            for (const allocation of soldAllocations) {
+              if (leftover <= 0) break;
+              const key = String(allocation.stockId || allocation.batchNo || "default");
+              const available = Math.max(0, Number(allocation.quantity || 0) - (usedByBatch.get(key) || 0));
+              const take = Math.min(available, leftover);
+              usedByBatch.set(key, (usedByBatch.get(key) || 0) + take);
+              leftover -= take;
+            }
+          }
+        }
+        let remaining = quantity;
+        const returnAllocations: Array<{ stockId: string; itemCode: string; batchNo: string; quantity: number }> = [];
+        for (const allocation of soldAllocations) {
+          if (remaining <= 0) break;
+          const key = String(allocation.stockId || allocation.batchNo || "default");
+          const available = Math.max(0, Number(allocation.quantity || 0) - (usedByBatch.get(key) || 0));
+          const take = Math.min(available, remaining);
+          if (take <= 0) continue;
+          const stockIndex = findAllocationBatch(allocation, itemCode);
+          if (stockIndex < 0) throw new Error("تشغيلة فاتورة البيع الأصلية غير موجودة في المخزون.");
+          stockRows[stockIndex] = { ...stockRows[stockIndex], quantity: Number(stockRows[stockIndex].quantity || 0) + take };
+          returnAllocations.push({
+            stockId: String(stockRows[stockIndex].id || ""), itemCode,
+            batchNo: String(stockRows[stockIndex].batchNo || ""), quantity: take
+          });
+          remaining -= take;
+        }
+        if (remaining > 0) throw new Error("كمية المرتجع تتجاوز الكمية المباعة المتبقية في الفاتورة الأصلية.");
+        record.returnAllocations = returnAllocations;
+      } else if (systemKey === "pharmacy" && moduleKey === "module-06") {
+        // Pharmacy purchases are handled batch-by-batch above.
+      } else if (systemKey === "pharmacy" && moduleKey === "module-07") {
+        // Pharmacy returns are handled against the source invoice batches above.
+      } else if (saleModuleKey && moduleKey === saleModuleKey) {
         if (previousRecord) {
           const oldCode = String(previousRecord.itemCode || "");
           const oldQuantity = Number(previousRecord.quantity || 0);
