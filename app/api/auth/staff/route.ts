@@ -19,7 +19,7 @@ async function ownerContext(request: Request) {
   });
   if (!actor || !["owner", "admin"].includes(String(actor.role || "owner").toLowerCase())) return null;
   const state = await db.collection("shop_state").findOne({ _id: session.storeId });
-  const snapshot = normaliseSnapshot(state?.snapshot as never);
+  const snapshot = normaliseSnapshot(state?.snapshot || state);
   return { db, session, actor, snapshot };
 }
 
