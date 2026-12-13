@@ -33,7 +33,7 @@ In a normal web browser, complete one successful online login before using that 
 
 ## Known implementation limits
 
-- User records and roles can be maintained in the system, but separate login credentials and server-enforced per-page permissions for every staff member are not yet connected to the authentication layer.
+- Online staff accounts use independent credentials. Their current role and branch are reloaded from MongoDB during sync, and the server checks page/action permissions before applying operations. A Windows local user must be linked to an existing online staff account to sync with that staff identity; an unlinked local user remains local-only and cannot upload with the device-owner token.
 - The shifts screen currently shows daily cash movement summaries; full cashier shift opening/closing and handover controls are not yet implemented.
 - The barcode screen renders Code 39 labels for numeric barcodes. It does not yet include a barcode scanner input workflow.
 - Use the same MongoDB database and environment variables for every online instance. Deploy over HTTPS and never use an example administrator password.
@@ -64,10 +64,15 @@ The desktop executable is a Windows client, not a bundled MongoDB server. Online
 
 - The Windows client creates a local `admin` account on first launch with the requested initial password `1234`. Change it from **المستخدمين المحليين** immediately.
 - Local managers can create additional managers and users. These credentials live only in that Windows profile's IndexedDB and are never sent to MongoDB or included in sync operations.
-- A local Windows user does not need an online email/password login. To connect the shop to an online account, open **ربط الجهاز والمزامنة** in the Windows program while online and generate a 40-character one-time code.
+- The local Windows `admin` account pairs the computer with the organization using **ربط الجهاز والمزامنة** and a 40-character one-time code. Local staff credentials are not uploaded to MongoDB.
 - Sign in to the website from another device, open the same screen, and redeem the code. The code expires after 15 minutes. The Windows program polls for approval and receives a device-only sync token; it does not store the website password.
-- One online account can have one active Windows device link. Unlinking revokes the device token but does not delete local or cloud shop data.
+- To let a local Windows staff member sync as that staff member, first create their account in the website under **المستخدمون**, then enter that online username/email in the **اسم المستخدم الأونلاين المرتبط** field when creating the local Windows user. Use the same password for the first online login. The server-issued staff session controls the role and branch; the paired device-owner token is never used as a fallback for an ordinary local user. Leave the field blank for a device-local account whose operations must stay on that computer.
+- One online account can have multiple active Windows device links. Each device has its own token; unlinking one device revokes only that device token and does not delete local or cloud shop data.
 - Manual sync is available in both clients. The existing operation/event log remains the sync mechanism; the application does not replace an entire database during sync.
+
+## Personal notes
+
+The **ملاحظاتي** page stores multiple notes per user, with create/edit/delete, font family and size, text/background colors, and up to eight compressed images per note. Notes and images join the normal offline operation queue. A note is visible and editable only by its owner under the configured role permissions.
 
 ### Email verification configuration
 
