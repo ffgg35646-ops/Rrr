@@ -97,7 +97,7 @@ export default function HomePage() {
       const savedDevice = await db.kv.get("deviceId");
       const deviceId = typeof savedDevice?.value === "string" ? savedDevice.value : makeId();
       if (!savedDevice?.value) await db.kv.put({ key: "deviceId", value: deviceId });
-      const syncDeviceHeaders = session.localUser ? { "X-RRR-Device-Id": deviceId } : {};
+      const syncDeviceHeaders: Record<string, string> = session.localUser ? { "X-RRR-Device-Id": deviceId } : {};
 
       const pending = await db.pending.orderBy("createdAt").toArray();
       if (pending.length) {
