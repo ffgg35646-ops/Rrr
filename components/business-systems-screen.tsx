@@ -184,9 +184,29 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     if (!selected || !activeModuleDef) return;
     const firstField = activeFields[0];
     if (firstField && !String(form[firstField.key] || "").trim()) { setMessage("أدخل " + firstField.label + " أولًا."); return; }
+    const conflictRules: Record<string, { fields: string[]; message: string }> = {
+      "clinic:module-04": { fields: ["doctor","date","time"], message: "لدى الطبيب موعد آخر في نفس الوقت." },
+      "gym:module-05": { fields: ["memberNo","date"], message: "تم تسجيل حضور هذا العضو في هذا اليوم بالفعل." },
+      "salon:module-03": { fields: ["employee","date","time"], message: "هذا الموعد محجوز بالفعل للحلاق في نفس الوقت." },
+      "driving-school:module-05": { fields: ["instructor","vehicle","lessonDate","startTime"], message: "يوجد درس آخر للمدرب أو المركبة في نفس الموعد." },
+      "law-office:module-05": { fields: ["caseNo","sessionDate","sessionTime"], message: "تم تسجيل جلسة لهذه القضية في نفس الموعد." }
+    };
+    const conflict = selected && module ? conflictRules[selected.key + ":" + module.key] : undefined;
+    if (conflict) {
+      const duplicate = rows.find((row) => row.id !== editing?.id && conflict.fields.every((key) => String(row[key] || "").trim() === String(form[key] || "").trim()));
+      if (duplicate) { setMessage(conflict.message); return; }
+    }
+    if (selected.key === "pharmacy" && module.key === "module-04" && form.expiry && form.expiry < today()) { setMessage("لا يمكن تسجيل تشغيلة بتاريخ صلاحية منتهي."); return; }
     setBusy(true); setMessage("");
     try {
       const values = Object.fromEntries(activeFields.map((field) => [field.key, field.type === "number" ? Number(form[field.key] || 0) : String(form[field.key] || "")]));
+      if (["pharmacy:module-03","computer-shop:module-06","spare-parts:module-07"].includes(selected.key + ":" + module.key)) {
+        const quantity = Number(values.quantity || 0);
+        const unitPrice = Number(values.unitPrice || 0);
+        const discount = Number(values.discount || 0);
+        if (!String(values.itemCode || "").trim() || quantity <= 0 || unitPrice < 0 || discount < 0 || discount > quantity * unitPrice) { setMessage("راجع كود الصنف والكمية والسعر والخصم."); return; }
+        values.total = quantity * unitPrice - discount;
+      }
       await onCommit("business.record.save", { systemKey: selected.key, moduleKey: activeModuleDef.key, record: { ...values, id: editing?.id || makeId(), createdAt: editing?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() } });
       setForm({}); setEditing(null); setMessage("تم حفظ السجل محليًا، وسيتم إدراجه في المزامنة تلقائيًا.");
     } catch (error) { setMessage(error instanceof Error ? error.message : "تعذر حفظ السجل."); }
