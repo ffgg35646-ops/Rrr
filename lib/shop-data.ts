@@ -86,6 +86,17 @@ export type ShopSnapshot = {
   moves: StockMove[];
   users: ShopUser[];
   sellers: Seller[];
+  hrms: {
+    employees: Array<Record<string, any>>;
+    attendance: Array<Record<string, any>>;
+    leaves: Array<Record<string, any>>;
+    payroll: Array<Record<string, any>>;
+    loans: Array<Record<string, any>>;
+    shifts: Array<Record<string, any>>;
+    rewards: Array<Record<string, any>>;
+    applicants: Array<Record<string, any>>;
+    evaluations: Array<Record<string, any>>;
+  };
   systemSettings: {
     roles: Array<{ id: string; name: string; permissions: Record<string, { add: boolean; view: boolean; edit: boolean; delete: boolean; scope: "الكل" | "الخاص به فقط" }> }>;
     partnerLists: string[];
@@ -192,6 +203,7 @@ export function createDefaultSnapshot(): ShopSnapshot {
     moves: [],
     users: [],
     sellers: [],
+    hrms: { employees: [], attendance: [], leaves: [], payroll: [], loans: [], shifts: [], rewards: [], applicants: [], evaluations: [] },
     systemSettings: {
       roles: [{ id: "role-default", name: "الدور الوظيفي", permissions: {} }, { id: "role-manager", name: "المدير", permissions: {} }],
       partnerLists: ["قائمة العملاء والموردين", "قائمة العملاء والموردين الافتراضية"],
@@ -238,7 +250,9 @@ export function normaliseSnapshot(value: Partial<ShopSnapshot> | null | undefine
   merged.expenses = Array.isArray(value.expenses) ? value.expenses : [];
   merged.moves = Array.isArray(value.moves) ? value.moves : [];
   merged.users = Array.isArray(value.users) ? value.users : [];
-  merged.sellers = Array.isArray(value.sellers) ? value.sellers : [];\n  const emptyHrms = { employees: [], attendance: [], leaves: [], payroll: [], loans: [], shifts: [], rewards: [], applicants: [], evaluations: [] };\n  merged.hrms = value.hrms && typeof value.hrms === "object" ? { ...emptyHrms, ...value.hrms } : emptyHrms;
+  merged.sellers = Array.isArray(value.sellers) ? value.sellers : [];
+  const emptyHrms = { employees: [], attendance: [], leaves: [], payroll: [], loans: [], shifts: [], rewards: [], applicants: [], evaluations: [] };
+  merged.hrms = value.hrms && typeof value.hrms === "object" ? { ...emptyHrms, ...value.hrms } : emptyHrms;
   merged.systemSettings = value.systemSettings && typeof value.systemSettings === "object"
     ? { ...base.systemSettings, ...value.systemSettings,
         roles: Array.isArray(value.systemSettings.roles) ? value.systemSettings.roles : base.systemSettings.roles,
@@ -559,7 +573,44 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       item.off = Boolean(payload.off);
       break;
     }
-    case "hrms.save": {\n      const kind = String(payload.kind || "");\n      const record = payload.record as Record<string, any>;\n      const allowed = ["employees","attendance","leaves","payroll","loans","shifts","rewards","applicants","evaluations"];\n      if (!allowed.includes(kind) || !record || !String(record.id || "")) throw new Error("بيانات الموارد البشرية غير صحيحة.");\n      const rows = state.hrms[kind as keyof ShopSnapshot["hrms"]];\n      if (!Array.isArray(rows)) throw new Error("قسم الموارد البشرية غير معروف.");\n      const existing = rows.findIndex((row) => row.id === record.id);\n      if (existing >= 0) rows[existing] = { ...rows[existing], ...record };\n      else rows.unshift(record);\n      break;\n    }\n    case "hrms.status": {\n      const kind = String(payload.kind || "");\n      const allowed = ["leaves","payroll","loans","applicants"];\n      if (!allowed.includes(kind)) throw new Error("نوع طلب الموارد البشرية غير مدعوم.");\n      const rows = state.hrms[kind as keyof ShopSnapshot["hrms"]];\n      const record = rows.find((row) => row.id === String(payload.recordId || ""));\n      if (!record) throw new Error("السجل غير موجود.");\n      const nextStatus = String(payload.status || "");\n      if (kind === "leaves" && !["معتمد","مرفوض"].includes(nextStatus)) throw new Error("حالة الإجازة غير صحيحة.");\n      if (kind === "payroll" && !["معتمد","تم الصرف"].includes(nextStatus)) throw new Error("حالة المرتب غير صحيحة.");\n      if (kind === "loans" && !["معتمد","مرفوض","تم الصرف"].includes(nextStatus)) throw new Error("حالة السلفة غير صحيحة.");\n      if (kind === "applicants" && !["مقابلة","مقبول","مرفوض","تم التعيين"].includes(nextStatus)) throw new Error("مرحلة التوظيف غير صحيحة.");\n      if (kind === "payroll" && nextStatus === "تم الصرف") {\n        if (record.status !== "معتمد") throw new Error("اعتمد مسير المرتب قبل الصرف.");\n        const account = Number(payload.account ?? 0);\n        const amount = Number(record.net || 0);\n        if (!Number.isInteger(account) || account < 0 || account > 2 || amount <= 0 || amount > state.balances[account]) throw new Error("رصيد الحساب لا يكفي لصرف المرتب.");\n        state.balances[account] -= amount;\n        addLedger(state, { ...operation, id: operation.id }, account, -amount, "صرف مرتبات " + record.month);\n        addTransaction(state, operation, "صرف مرتبات", "مسير " + record.month, account, amount);\n      }\n      if (kind === "loans" && nextStatus === "تم الصرف" && record.status !== "معتمد") throw new Error("اعتمد السلفة قبل صرفها.");\n      record.status = nextStatus;\n      break;\n    }\n    case "party.save": {
+    case "hrms.save": {
+      const kind = String(payload.kind || "");
+      const record = payload.record as Record<string, any>;
+      const allowed = ["employees","attendance","leaves","payroll","loans","shifts","rewards","applicants","evaluations"];
+      if (!allowed.includes(kind) || !record || !String(record.id || "")) throw new Error("بيانات الموارد البشرية غير صحيحة.");
+      const rows = state.hrms[kind as keyof ShopSnapshot["hrms"]];
+      if (!Array.isArray(rows)) throw new Error("قسم الموارد البشرية غير معروف.");
+      const existing = rows.findIndex((row) => row.id === record.id);
+      if (existing >= 0) rows[existing] = { ...rows[existing], ...record };
+      else rows.unshift(record);
+      break;
+    }
+    case "hrms.status": {
+      const kind = String(payload.kind || "");
+      const allowed = ["leaves","payroll","loans","applicants"];
+      if (!allowed.includes(kind)) throw new Error("نوع طلب الموارد البشرية غير مدعوم.");
+      const rows = state.hrms[kind as keyof ShopSnapshot["hrms"]];
+      const record = rows.find((row) => row.id === String(payload.recordId || ""));
+      if (!record) throw new Error("السجل غير موجود.");
+      const nextStatus = String(payload.status || "");
+      if (kind === "leaves" && !["معتمد","مرفوض"].includes(nextStatus)) throw new Error("حالة الإجازة غير صحيحة.");
+      if (kind === "payroll" && !["معتمد","تم الصرف"].includes(nextStatus)) throw new Error("حالة المرتب غير صحيحة.");
+      if (kind === "loans" && !["معتمد","مرفوض","تم الصرف"].includes(nextStatus)) throw new Error("حالة السلفة غير صحيحة.");
+      if (kind === "applicants" && !["مقابلة","مقبول","مرفوض","تم التعيين"].includes(nextStatus)) throw new Error("مرحلة التوظيف غير صحيحة.");
+      if (kind === "payroll" && nextStatus === "تم الصرف") {
+        if (record.status !== "معتمد") throw new Error("اعتمد مسير المرتب قبل الصرف.");
+        const account = Number(payload.account ?? 0);
+        const amount = Number(record.net || 0);
+        if (!Number.isInteger(account) || account < 0 || account > 2 || amount <= 0 || amount > state.balances[account]) throw new Error("رصيد الحساب لا يكفي لصرف المرتب.");
+        state.balances[account] -= amount;
+        addLedger(state, { ...operation, id: operation.id }, account, -amount, "صرف مرتبات " + record.month);
+        addTransaction(state, operation, "صرف مرتبات", "مسير " + record.month, account, amount);
+      }
+      if (kind === "loans" && nextStatus === "تم الصرف" && record.status !== "معتمد") throw new Error("اعتمد السلفة قبل صرفها.");
+      record.status = nextStatus;
+      break;
+    }
+    case "party.save": {
       const input = payload.party as Party;
       if (!input || !String(input.n || "").trim()) throw new Error("اسم العميل أو المورد مطلوب.");
       const existing = input.id ? state.parties.find((x) => x.id === input.id) : undefined;
