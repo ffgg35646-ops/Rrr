@@ -135,7 +135,7 @@ const moduleFields: Record<string, Field[][]> = {
   "flight-booking": [
     [],
     [f("passengerNo","رقم المسافر"),f("name","اسم المسافر"),f("passportNo","رقم جواز السفر"),f("nationality","الجنسية"),f("birthDate","تاريخ الميلاد","date"),f("phone","الهاتف","tel"),f("email","البريد","email")],
-    [f("requestNo","رقم الطلب"),f("passenger","المسافر"),f("origin","من"),f("destination","إلى"),f("travelDate","تاريخ السفر","date"),f("returnDate","العودة","date"),f("class","الدرجة"),f("budget","الميزانية","number")],
+    [f("requestNo","رقم الطلب"),f("passenger","المسافر"),f("origin","من"),f("destination","إلى"),f("travelDate","تاريخ السفر","date"),f("returnDate","العودة","date"),f("class","الدرجة"),f("budget","الميزانية","number"),f("status","حالة الطلب","select",["طلب جديد","عرض سعر","مؤكد","مرفوض","ملغي"])],
     [f("bookingNo","رقم الحجز"),f("requestNo","طلب السفر الأصلي"),f("passenger","المسافر"),f("pnr","مرجع الحجز"),f("airline","شركة الطيران"),f("route","مسار الرحلة"),f("departure","موعد المغادرة","date"),f("status","الحالة","select",["طلب","مؤكد","ملغي"])],
     [f("ticketNo","رقم التذكرة"),f("bookingNo","رقم الحجز"),f("passenger","المسافر"),f("issueDate","تاريخ الإصدار","date"),f("amount","قيمة التذكرة","number"),f("currency","العملة"),f("status","الحالة","select",["صادرة","ملغاة","مستردة"])],
     [f("bookingNo","رقم الحجز"),f("changeType","نوع التعديل","select",["تغيير موعد","تغيير مسار","إلغاء","استرداد"]),f("requestDate","تاريخ الطلب","date"),f("fee","رسوم التعديل","number"),f("status","الحالة")],
@@ -296,6 +296,10 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     setEditing(null); setCertificateToPrint(null); setOrderToPrint(null); setKitchenToPrint(null);
     const initial = Object.fromEntries(activeFields.map((field) => [field.key, field.type === "date" ? today() : ""]));
     initial.branchId = snapshot.branches.find((branch) => !branch.off)?.id || "";
+    if (selected?.key === "clinic" && activeModuleDef?.key === "module-04") initial.status = "جديد";
+    if (selected?.key === "gym" && activeModuleDef?.key === "module-04") initial.status = "نشط";
+    if (selected?.key === "salon" && activeModuleDef?.key === "module-03") initial.status = "محجوز";
+    if (selected?.key === "flight-booking" && activeModuleDef?.key === "module-03") initial.status = "طلب جديد";
     if ((selected?.key === "pharmacy" && activeModuleDef?.key === "module-07") || (selected?.key === "spare-parts" && activeModuleDef?.key === "module-09") || (selected?.key === "computer-shop" && activeModuleDef?.key === "module-11")) initial.status = "قيد المراجعة";
     if ((selected?.key === "computer-shop" && activeModuleDef?.key === "module-06") || (selected?.key === "spare-parts" && activeModuleDef?.key === "module-07")) { initial.transactionType = "بيع"; initial.paid = "0"; if (selected?.key === "computer-shop") initial.status = "مكتملة"; }
     if (selected?.key === "restaurant") {
