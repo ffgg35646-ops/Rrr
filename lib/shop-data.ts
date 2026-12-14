@@ -1537,16 +1537,16 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const passenger = String(record.passenger || "").trim();
         const booking = relatedRows("module-04").find((row) => String(row.bookingNo || "").trim() === bookingNo);
         const amount = Number(record.amount);
+        if (previousRecord &&
+            (String(previousRecord.bookingNo || "").trim() !== bookingNo ||
+             String(previousRecord.passenger || "").trim() !== passenger)) {
+          throw new Error("لا يمكن نقل التذكرة إلى حجز أو مسافر آخر بعد إصدارها.");
+        }
         if (!booking || String(booking.status || "") !== "مؤكد") {
           throw new Error("لا يمكن إصدار تذكرة دون وجود حجز مؤكد.");
         }
         if (String(booking.passenger || "").trim() !== passenger) {
           throw new Error("المسافر في التذكرة لا يطابق المسافر المسجل في الحجز.");
-        }
-        if (previousRecord &&
-            (String(previousRecord.bookingNo || "").trim() !== bookingNo ||
-             String(previousRecord.passenger || "").trim() !== passenger)) {
-          throw new Error("لا يمكن نقل التذكرة إلى حجز أو مسافر آخر بعد إصدارها.");
         }
         if (!validDate(record.issueDate) || !Number.isFinite(amount) || amount <= 0 ||
             !String(record.currency || "").trim() ||
