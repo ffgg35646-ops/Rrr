@@ -193,6 +193,25 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
     nested("request").branchId || nested("shift").branchId || nested("seller").branchId ||
     nested("user").branchId || nested("party").branchId;
   if (directBranch && !branchMatches(directBranch)) return false;
+  if (operation.type === "item.save") {
+    const incoming = nested("item");
+    const existing = snapshot.items.find((row) => row.id === String(incoming.id || ""));
+    // Product details and variants are shared by all branches; branch users may only update their own stock quantities.
+    if (!existing) return false;
+    const sameFields = (left: Record<string, unknown>, right: Record<string, unknown>, fields: string[]) =>
+      fields.every((field) => String(left[field] ?? "") === String(right[field] ?? ""));
+    const itemFields = ["code", "n", "bar", "cat", "unit", "cost", "price", "min", "off"];
+    if (!sameFields(existing as unknown as Record<string, unknown>, incoming, itemFields)) return false;
+    const oldVariants = Array.isArray(existing.variants) ? existing.variants : [];
+    const nextVariants = Array.isArray(incoming.variants) ? incoming.variants as Array<Record<string, unknown>> : [];
+    if (oldVariants.length !== nextVariants.length) return false;
+    const variantFields = ["code", "bar", "color", "size", "model", "season", "cost", "price", "min", "off"];
+    for (const variant of nextVariants) {
+      const oldVariant = oldVariants.find((row) => row.id === String(variant.id || ""));
+      if (!oldVariant || !sameFields(oldVariant as unknown as Record<string, unknown>, variant, variantFields)) return false;
+    }
+    return true;
+  }
   if (operation.type === "purchaseOrder.save") {
     const incoming = nested("purchaseOrder");
     const existing = snapshot.purchaseOrders.find((row) => row.id === String(incoming.id || ""));
