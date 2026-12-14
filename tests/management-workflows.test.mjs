@@ -426,7 +426,7 @@ test("sales returns cannot increase the original unit price or alter the origina
   state.balances[0] = 100;
   state = applyShopOperation(state,op("invoice.create",{invoice:{
     id:"discounted-source",code:"INV-DISC",name:"المبيعات",partyId:"party-cash",branchId:"branch-main",
-    cart:[{itemId:"item-1",q:2,p:25,cost:18}],disc:10,total:40,refId:null,sellerId:null,
+    cart:[{itemId:"item-1",q:2,p:25,cost:18}],disc:10,total:40,refId:null,sellerId:null,discountApprovedBy:"مدير",
     pay:0,paidAmount:40,paymentParts:[{account:0,amount:40}],date:"2026-12-14",hour:10,createdAt:""
   }},"discounted-source-op"));
   assert.throws(() => applyShopOperation(state,op("invoice.create",{invoice:{
