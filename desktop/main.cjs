@@ -199,6 +199,13 @@ ipcMain.handle("rrr:save-url", async (_event, value) => {
   return { ok: true };
 });
 
+ipcMain.handle("rrr:open-website", async (_event, value) => {
+  const clean = String(value || "").trim().replace(/\/$/, "");
+  if (!validAppUrl(clean)) return { ok: false };
+  await shell.openExternal(clean + "/");
+  return { ok: true };
+});
+
 ipcMain.handle("rrr:open-signup", async (_event, value) => {
   const clean = String(value || "").trim().replace(/\/$/, "");
   if (!validAppUrl(clean)) return { ok: false };
