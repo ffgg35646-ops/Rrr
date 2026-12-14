@@ -289,6 +289,47 @@ export async function POST(request: Request) {
                 party: { ...incomingParty, branchId: existingParty?.branchId || access.branchId }
               };
             }
+            if (operation.type === "business.record.save") {
+              const incoming = payload.record && typeof payload.record === "object" ? payload.record as Record<string, unknown> : null;
+              const systemKey = String(payload.systemKey || "");
+              const moduleKey = String(payload.moduleKey || "");
+              if (!incoming || !systemKey || !moduleKey) {
+                rejection = "بيانات السجل المتخصص غير صحيحة.";
+                return;
+              }
+              const prefs = currentSnapshot.systemSettings.preferences || {};
+              const systems = prefs.businessSystems && typeof prefs.businessSystems === "object"
+                ? prefs.businessSystems as Record<string, Record<string, Array<Record<string, unknown>>>>
+                : {};
+              const existingRows = systems[systemKey]?.[moduleKey] || [];
+              const existingRecord = existingRows.find((row) => String(row.id || "") === String(incoming.id || ""));
+              if (existingRecord && String(existingRecord.branchId || "") !== access.branchId) {
+                rejection = "لا يمكن تعديل سجل غير تابع للفرع المحدد أو سجل قديم لم يتم إسناده إلى فرع.";
+                return;
+              }
+              if (incoming.branchId && String(incoming.branchId) !== access.branchId) {
+                rejection = "لا يمكنك نقل سجل متخصص إلى فرع آخر.";
+                return;
+              }
+              operation.payload = {
+                ...payload,
+                record: { ...incoming, branchId: existingRecord?.branchId || access.branchId }
+              };
+            }
+            if (operation.type === "business.record.delete") {
+              const systemKey = String(payload.systemKey || "");
+              const moduleKey = String(payload.moduleKey || "");
+              const recordId = String(payload.recordId || "");
+              const prefs = currentSnapshot.systemSettings.preferences || {};
+              const systems = prefs.businessSystems && typeof prefs.businessSystems === "object"
+                ? prefs.businessSystems as Record<string, Record<string, Array<Record<string, unknown>>>>
+                : {};
+              const existingRecord = (systems[systemKey]?.[moduleKey] || []).find((row) => String(row.id || "") === recordId);
+              if (!existingRecord || String(existingRecord.branchId || "") !== access.branchId) {
+                rejection = "لا يمكن حذف سجل متخصص غير تابع للفرع المحدد.";
+                return;
+              }
+            }
             if (operation.type === "item.save" && payload.item && typeof payload.item === "object") {
               const incoming = payload.item as Record<string, unknown>;
               const existing = currentSnapshot.items.find((item) => item.id === String(incoming.id || ""));
