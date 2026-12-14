@@ -112,8 +112,7 @@ export async function POST(request: Request) {
       status: "active",
       message: "تم تفعيل هذا الجهاز بنجاح. هذا الكود لا يمكن استخدامه مرة أخرى على نفس نوع الجهاز."
     });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "تعذر تفعيل الجهاز.";
-    return NextResponse.json({ error: message }, { status: 503 });
+  } catch {
+    return NextResponse.json({ error: "تعذر تفعيل الجهاز الآن، يمكنك المحاولة لاحقًا." }, { status: 503 });
   }
 }
