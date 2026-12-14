@@ -405,7 +405,7 @@ function businessFinanceEntry(systemKey: string, moduleKey: string, record: Reco
   let amount = 0;
 
   if (systemKey === "clinic" && moduleKey === "module-08") { category = "تحصيل عيادة"; amount = amountOf("paid"); }
-  else if (systemKey === "pharmacy" && moduleKey === "module-03") { category = "مبيعات صيدلية"; amount = amountOf("total"); }
+  else if (systemKey === "pharmacy" && moduleKey === "module-03") { category = "مبيعات صيدلية"; amount = record.paid === undefined ? amountOf("total") : amountOf("paid"); }
   else if (systemKey === "pharmacy" && moduleKey === "module-06") { category = "مشتريات صيدلية"; kind = "مصروف"; amount = amountOf("paid"); }
   else if (systemKey === "pharmacy" && moduleKey === "module-07" && textOf("status") === "مقبول") { category = "مرتجعات الصيدلية"; kind = "مصروف"; amount = amountOf("amount") || amountOf("quantity") * amountOf("unitPrice"); }
   else if (systemKey === "pharmacy" && moduleKey === "module-09") { category = "حركة خزينة الصيدلية"; kind = textOf("transactionType") === "صرف" ? "مصروف" : "إيراد"; amount = amountOf("amount"); }
@@ -1325,7 +1325,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const quantity = Number(record.quantity || 0);
         const saleDate = String(record.date || today());
         const requestedBatch = String(record.batchNo || "").trim();
-        const candidates = stockRows.filter((batch) =>
+        const pharmacyBatches = Array.isArray(system["module-04"]) ? system["module-04"] as Array<Record<string, unknown>> : [];
+        const candidates = pharmacyBatches.filter((batch) =>
           String(batch.itemCode || batch.code || batch.barcode || "").trim().toLowerCase() === itemCode.toLowerCase() &&
           (!requestedBatch || String(batch.batchNo || "").trim() === requestedBatch) &&
           String(batch.expiry || "") >= saleDate && Number(batch.quantity || 0) >= quantity
