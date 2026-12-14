@@ -1077,10 +1077,14 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const configuredTaxes = Array.isArray(preferences.taxRates) ? preferences.taxRates as Array<{ id?: string; name?: string; rate?: number; included?: boolean }> : [];
       const taxesById = new Map(configuredTaxes.map((tax) => [String(tax.id || ""), tax]));
       if (!state.branches.some((branch) => branch.id === branchId && !branch.off)) throw new Error("اختر مستودعًا نشطًا.");
+      const purchaseLineKeys = input.lines.map((line) => String(line.itemId) + "::" + String((line as PurchaseOrderLine & { variantId?: string }).variantId || ""));
+      if (new Set(purchaseLineKeys).size !== purchaseLineKeys.length) throw new Error("يوجد صنف مكرر في أمر الشراء.");
       let subtotal = 0;
       const lines = input.lines.map((line) => {
         const item = findItem(state, String(line.itemId));
-        const variant = item.variants?.find((entry) => entry.id === String((line as PurchaseOrderLine & { variantId?: string }).variantId || ""));
+        const variantId = String((line as PurchaseOrderLine & { variantId?: string }).variantId || "");
+        const variant = variantId ? item.variants?.find((entry) => entry.id === variantId) : undefined;
+        if ((variantId && !variant) || (item.variants?.length && !variant)) throw new Error("اختر متغيرًا صحيحًا للصنف.");
         const quantity = Number(line.quantity);
         const requestedPrice = Number(line.price);
         const price = purchaseSettings.allowEditPrice === false ? Number(variant?.cost ?? item.cost) : requestedPrice;
@@ -1162,7 +1166,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         partyId: order.partyId,
         branchId: order.branchId,
         cart: order.lines.map((line) => {
-          const item = findItem(state, line.itemId);
+          const item = findItem(state, line.itemId, true);
           const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId) : undefined;
           if (item.variants?.length && !variant) throw new Error("متغير الصنف في أمر الشراء لم يعد متاحًا.");
           return { itemId: item.id, ...(variant ? { variantId: variant.id } : {}), q: line.quantity, p: line.price, cost: Number(variant?.cost ?? item.cost) };
