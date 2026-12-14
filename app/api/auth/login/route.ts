@@ -55,7 +55,7 @@ export async function POST(request: Request) {
       Buffer.from(candidate, "hex").equals(Buffer.from(user.passwordHash, "hex"));
     if (!valid) return NextResponse.json({ error: "اسم المستخدم أو كلمة المرور غير صحيحة." }, { status: 401 });
 
-    if (user.emailVerified === false) return NextResponse.json(
+    if (user.email && user.emailVerified !== true) return NextResponse.json(
       { error: "يجب تأكيد بريدك الإلكتروني قبل تسجيل الدخول. أعد إرسال رابط التأكيد من صفحة إنشاء الحساب.", verificationRequired: true },
       { status: 403 }
     );
