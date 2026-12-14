@@ -117,7 +117,7 @@ export function restrictSnapshotForAccess(snapshot: ShopSnapshot, access: Access
     result.items = []; result.categories = []; result.stockRequests = []; result.counts = [];
     result.stockLog = []; result.moves = []; result.lowStockCount = 0;
   }
-  if (!canView("العملاء")) { result.parties = []; result.partyLog = []; result.receivables = 0; result.payables = 0; }
+  if (!canView("العملاء")) { result.parties = result.parties.filter((party) => party.id === "party-cash" || party.id === "party-supplier-cash").map((party) => ({ ...party, bal: 0 })); result.partyLog = []; result.receivables = 0; result.payables = 0; }
   if (!canView("إدارة العملاء والصفقات")) result.crmLeads = [];
   if (!canView("المشاريع والمهام")) { result.projects = []; result.projectTasks = []; }
   if (!canView("الموارد البشرية")) {
