@@ -504,7 +504,7 @@ export default function HomePage() {
             users = await db.localUsers.toArray();
             const savedDeviceAdmin = await db.kv.get("localDeviceAdminId");
             if (!savedDeviceAdmin?.value) {
-              const initialAdmin = users.filter((user) => user.role === "admin").sort((x, y) => a.createdAt.localeCompare(b.createdAt))[0];
+              const initialAdmin = users.filter((user) => user.role === "admin").sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
               if (initialAdmin) await db.kv.put({ key: "localDeviceAdminId", value: initialAdmin.id });
             }
             setLocalUsers(users.filter((user) => user.active).sort((x, y) => x.username.localeCompare(y.username)));
