@@ -13,6 +13,7 @@ import LocalUsersScreen from "@/components/local-users-screen";
 import DataImportScreen from "@/components/data-import-screen";
 import DevicePairingScreen from "@/components/device-pairing-screen";
 import LocalBackupScreen from "@/components/local-backup-screen";
+import NotesScreen from "@/components/notes-screen";
 import type { AuthSession } from "@/lib/local-db";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type ButtonHTMLAttributes, Fragment } from "react";
 import {
@@ -4169,6 +4170,12 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     if (page === "استيراد البيانات") return <DataImportScreen snapshot={snapshot} onCommit={onCommit} />;
     if (page === "المستخدمين المحليين") return userRole === "admin" && authSession?.localUser ? <LocalUsersScreen currentRole={userRole} roles={snapshot.systemSettings.roles.map(role => role.name)} branches={activeBranches.map(branch => ({ id: branch.id, n: branch.n }))} /> : <Panel title="المستخدمون المحليون"><p>إدارة الحسابات المحلية متاحة لمدير برنامج Windows فقط.</p></Panel>;
     if (page === "ربط الجهاز والمزامنة" && authSession) return <DevicePairingScreen session={authSession} onSessionUpdate={onAuthSessionUpdate || (() => undefined)} />;
+    if (page === "ملاحظاتي") {
+      const noteOwnerId = (authSession?.deviceOwner
+        ? authSession.remoteUsername || authSession.user.username
+        : authSession?.user.username) || username || "owner";
+      return <NotesScreen snapshot={snapshot} ownerId={String(noteOwnerId).trim().toLowerCase()} onCommit={onCommit} />;
+    }
     if (page === "النسخ الاحتياطي") {
       const role = String(userRole || authSession?.user.role || "").trim().toLowerCase();
       if (role !== "admin" && role !== "owner") return <Panel title="النسخ الاحتياطي"><p>النسخ الاحتياطي والاستعادة متاحان لمدير البرنامج أو مالك المؤسسة فقط.</p></Panel>;

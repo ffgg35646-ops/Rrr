@@ -86,10 +86,10 @@ test("absolute stock opening/set operations conflict-check while validated waste
 
 test("ordinary immutable transactions remain append-only", () => {
   const snapshot = createDefaultSnapshot();
-  for (const type of ["sale", "purchase", "expense", "invoice.create", "voucher.create", "transfer.create", "expense.create", "account.adjust", "money.transfer", "check.create", "bank.match", "crm.activity.add", "project.task.comment", "approval.submit", "hrms.loan.repayment"]) {
+  for (const type of ["sale", "purchase", "expense", "invoice.create", "voucher.create", "transfer.create", "expense.create", "account.adjust", "money.transfer", "check.create", "bank.match", "crm.activity.add", "project.task.comment", "approval.submit"]) {
     assert.equal(isAppendOnlyOperation(snapshot, makeOperation("op-" + type, type)), true, type);
   }
-  for (const type of ["hrms.status", "approval.decide", "purchaseOrder.approval", "data.import"]) {
+  for (const type of ["hrms.status", "hrms.loan.repayment", "approval.decide", "purchaseOrder.approval", "data.import"]) {
     assert.equal(isAppendOnlyOperation(snapshot, makeOperation("op-" + type, type)), false, type);
   }
 });

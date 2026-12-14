@@ -74,8 +74,7 @@ const appendOnlyTypes = new Set([
   "bank.match",
   "crm.activity.add",
   "project.task.comment",
-  "approval.submit",
-  "hrms.loan.repayment"
+  "approval.submit"
 ]);
 
 /**

@@ -59,6 +59,7 @@ async function authorized(request: Request) {
       });
       return {
         ...session,
+        username: String(actor.username || session.username || "").trim().toLowerCase(),
         deviceId: requestedDeviceId,
         side: "windows" as const,
         clientId: requestedDeviceId
@@ -67,6 +68,7 @@ async function authorized(request: Request) {
 
     return {
       ...session,
+      username: String(session.username || "").trim().toLowerCase(),
       deviceId: undefined,
       side: "web" as const,
       clientId: String(session.deviceId || request.headers.get("x-rrr-client-id") || "web-legacy").slice(0, 120)
@@ -74,7 +76,13 @@ async function authorized(request: Request) {
   }
 
   const device = await getActiveDevice(request);
-  return device ? { ...device, legacyOwner: false, side: "windows" as const, clientId: String(device.deviceId).slice(0, 120) } : null;
+  return device ? {
+    ...device,
+    username: String(device.username || "").trim().toLowerCase(),
+    legacyOwner: false,
+    side: "windows" as const,
+    clientId: String(device.deviceId).slice(0, 120)
+  } : null;
 }
 
 async function accessForIdentity(identity: Awaited<ReturnType<typeof authorized>>, db: Awaited<ReturnType<typeof getDb>>): Promise<AccessContext | null> {
@@ -209,8 +217,10 @@ export async function GET(request: Request) {
 
     if (url.searchParams.get("bootstrap") === "1" || !url.searchParams.has("since")) {
       const snapshot = await readSnapshot(storeId, identity.legacyOwner);
+      const ownerId = String(identity.username || "").trim().toLowerCase();
+      const personalSnapshot = { ...snapshot, notes: snapshot.notes.filter((note) => note.ownerId.toLowerCase() === ownerId) };
       return NextResponse.json({
-        snapshot: restrictSnapshotForAccess(snapshot, access),
+        snapshot: restrictSnapshotForAccess(personalSnapshot, access),
         cursor,
         serverTime: new Date().toISOString()
       });
@@ -230,13 +240,25 @@ export async function GET(request: Request) {
     const nextCursor = events.length === 500 ? lastSequence : cursor;
     if (request.headers.get("x-rrr-sync-purpose") === "automatic") await markAutomaticRun(storeId, identity.side, identity.clientId);
     const currentSnapshot = await readSnapshot(storeId, identity.legacyOwner);
+    const ownerId = String(identity.username || "").trim().toLowerCase();
+    const isOwnPersonalNote = (operation: ShopOperation) => {
+      if (operation.type === "note.save") {
+        const note = operation.payload?.note && typeof operation.payload.note === "object"
+          ? operation.payload.note as Record<string, unknown> : {};
+        return String(note.ownerId || "").trim().toLowerCase() === ownerId;
+      }
+      if (operation.type === "note.delete") return String(operation.payload?.ownerId || "").trim().toLowerCase() === ownerId;
+      return true;
+    };
 
     return NextResponse.json({
       events: events.map((event) => ({
         id: String(event._id),
         sequence: Number(event.sequence || 0),
         deviceId: String(event.deviceId || ""),
-        operation: event.operation ? restrictOperationForAccess(currentSnapshot, access, event.operation) : null
+        operation: event.operation && isOwnPersonalNote(event.operation)
+          ? restrictOperationForAccess(currentSnapshot, access, event.operation)
+          : null
       })),
       cursor: nextCursor,
       complete,
@@ -272,7 +294,25 @@ export async function POST(request: Request) {
     const states = await ensureState(storeId, identity.legacyOwner);
     const appliedIds: string[] = [];
     const rejected: Array<{ id: string; reason: string; retryable?: boolean }> = [];
-    for (const operation of ops) {
+    for (const incomingOperation of ops) {
+      const ownerId = String(identity.username || "").trim().toLowerCase();
+      const incomingPayload = incomingOperation?.payload || {};
+      let operation: ShopOperation = incomingOperation;
+      if (incomingOperation?.type === "note.save") {
+        if (!ownerId) {
+          rejected.push({ id: String(incomingOperation.id || "unknown"), reason: "تعذر تحديد صاحب الملاحظة من جلسة الدخول." });
+          continue;
+        }
+        const note = incomingPayload.note && typeof incomingPayload.note === "object"
+          ? incomingPayload.note as Record<string, unknown> : {};
+        operation = { ...incomingOperation, payload: { ...incomingPayload, note: { ...note, ownerId } } };
+      } else if (incomingOperation?.type === "note.delete") {
+        if (!ownerId) {
+          rejected.push({ id: String(incomingOperation.id || "unknown"), reason: "تعذر تحديد صاحب الملاحظة من جلسة الدخول." });
+          continue;
+        }
+        operation = { ...incomingOperation, payload: { ...incomingPayload, ownerId } };
+      }
       const id = String(operation?.id || "");
       if (!id || id.length > 120 || !String(operation?.type || "")) {
         rejected.push({ id: id || "unknown", reason: "بيانات المزامنة غير صالحة." });
@@ -589,8 +629,10 @@ export async function POST(request: Request) {
     }
 
     const snapshot = await readSnapshot(storeId, identity.legacyOwner);
+    const ownerId = String(identity.username || "").trim().toLowerCase();
+    const personalSnapshot = { ...snapshot, notes: snapshot.notes.filter((note) => note.ownerId.toLowerCase() === ownerId) };
     return NextResponse.json({
-      snapshot: restrictSnapshotForAccess(snapshot, access),
+      snapshot: restrictSnapshotForAccess(personalSnapshot, access),
       appliedIds,
       rejected,
       serverTime: new Date().toISOString()

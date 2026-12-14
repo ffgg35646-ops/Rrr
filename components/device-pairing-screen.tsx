@@ -63,7 +63,15 @@ export default function DevicePairingScreen({ session, onSessionUpdate }: Props)
         onSessionUpdate(next);
         setLinked(false);
         setMessage("تم فك ربط هذا الجهاز من حساب الموقع. يمكنك إنشاء كود ربط جديد.");
-      } else setLinked(true);
+      } else {
+        setLinked(true);
+        const ownerUsername = String(data.ownerUsername || "").trim().toLowerCase();
+        if (ownerUsername && ownerUsername !== String(session.remoteUsername || "").toLowerCase()) {
+          const next = { ...session, remoteUsername: ownerUsername };
+          await localDb().kv.put({ key: "auth", value: next });
+          onSessionUpdate(next);
+        }
+      }
     })().catch(() => undefined);
   }, [desktop, session.deviceToken, online]);
 
@@ -89,7 +97,7 @@ export default function DevicePairingScreen({ session, onSessionUpdate }: Props)
         });
         const result = await poll.json();
         if (result.linked && result.deviceToken) {
-          const next = { ...session, deviceToken: result.deviceToken, offline: false };
+          const next = { ...session, deviceToken: result.deviceToken, remoteUsername: String(result.ownerUsername || session.remoteUsername || "").trim().toLowerCase(), offline: false };
           paired = true;
           await localDb().kv.put({ key: "deviceToken", value: result.deviceToken });
           await localDb().kv.put({ key: "auth", value: next });
