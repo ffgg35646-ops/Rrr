@@ -1226,6 +1226,34 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!allowed.includes(kind) || !record || !String(record.id || "")) throw new Error("بيانات الموارد البشرية غير صحيحة.");
       const rows = state.hrms[kind as keyof ShopSnapshot["hrms"]];
       if (!Array.isArray(rows)) throw new Error("قسم الموارد البشرية غير معروف.");
+      if (kind === "payroll") {
+        const employeeId = String(record.employeeId || "");
+        const employee = state.hrms.employees.find((entry) => entry.id === employeeId && entry.status !== "موقوف");
+        const month = String(record.month || "");
+        if (!employee) throw new Error("اختر موظفًا مسجلًا ونشطًا لإنشاء مسير الراتب.");
+        if (!/^[0-9]{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Error("حدد شهر مسير راتب صحيحًا.");
+        if (state.hrms.payroll.some((entry) => entry.id !== record.id && entry.employeeId === employeeId && entry.month === month)) {
+          throw new Error("يوجد مسير راتب مسجل لهذا الموظف في الشهر المحدد بالفعل.");
+        }
+        const hrSettings = state.systemSettings.preferences?.hr;
+        const requireAttendance = Boolean(hrSettings && typeof hrSettings === "object" && (hrSettings as Record<string, unknown>).requireAttendance);
+        if (requireAttendance && !state.hrms.attendance.some((entry) => entry.employeeId === employeeId && String(entry.date || "").startsWith(month))) {
+          throw new Error("لا يمكن إنشاء مسير الراتب قبل تسجيل حضور الموظف خلال الشهر المحدد.");
+        }
+        const basic = Number(employee.basicSalary || 0);
+        const allowances = Number(record.allowances || 0);
+        const deductions = Number(record.deductions || 0);
+        if (![basic, allowances, deductions].every(Number.isFinite) || basic < 0 || allowances < 0 || deductions < 0 || deductions > basic + allowances) {
+          throw new Error("راجع الأساسي والبدلات والخصومات؛ لا يمكن أن تكون سالبة أو تتجاوز الإجمالي.");
+        }
+        Object.assign(record, { basic, allowances, deductions, net: Math.round((basic + allowances - deductions) * 100) / 100 });
+      }
+      if (kind === "leaves") {
+        const from = String(record.from || ""), to = String(record.to || ""), days = Number(record.days || 0);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from > to || !Number.isFinite(days) || days <= 0) {
+          throw new Error("راجع تاريخ بداية ونهاية الإجازة وعدد الأيام.");
+        }
+      }
       const existing = rows.findIndex((row) => row.id === record.id);
       if (existing >= 0) rows[existing] = { ...rows[existing], ...record };
       else rows.unshift(record);
