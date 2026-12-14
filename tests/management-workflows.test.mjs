@@ -604,3 +604,27 @@ test("quote conversion failure leaves the quote open and does not create a parti
   assert.equal(state.docs.some((entry) => entry.quoteId === quote.id),false);
   assert.equal(state.items[0].stock["branch-main"],1);
 });
+
+
+test("quotes reject forged prices and expired offers before invoice conversion", () => {
+  let state = withTestItem();
+  const customer = state.parties.find((party) => party.c === 1);
+  state.systemSettings.preferences.sales = {
+    ...state.systemSettings.preferences.sales,
+    allowEditPrice:false
+  };
+  const forged = {
+    id:"quote-forged-price",code:"QT-FORGED-PRICE",partyId:customer.id,branchId:"branch-main",
+    cart:[{itemId:"item-1",q:1,p:1,cost:18}],disc:0,total:1,
+    date:"2026-12-14",validUntil:"2026-12-31",notes:"",status:"مفتوح",createdAt:""
+  };
+  assert.throws(() => applyShopOperation(state,op("quote.save",{quote:forged},"quote-forged-price-save")),/السعر المعتمد أو سعر العرض الساري/);
+  const expired = {
+    ...forged,id:"quote-expired",code:"QT-EXPIRED",
+    cart:[{itemId:"item-1",q:1,p:25,cost:18}],total:25,validUntil:"2026-12-13"
+  };
+  state = applyShopOperation(state,op("quote.save",{quote:expired},"quote-expired-save"));
+  assert.throws(() => applyShopOperation(state,op("quote.convert",{
+    quoteId:expired.id,invoiceDate:"2026-12-14",pay:-1
+  },"quote-expired-convert")),/انتهت صلاحية عرض السعر/);
+});
