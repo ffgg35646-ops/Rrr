@@ -1178,7 +1178,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
             </div></div>
             <div className="invoice-totals">
               <div><span>الإجمالي قبل الخصم</span><b>{formatMoney(gross)}</b></div>
-              {canApplyCurrentInvoiceDiscount && <div><span>الخصم</span><TextInput type="number" min="0" max={gross} step="0.01" value={discount} onChange={(event) => setDiscount(event.target.value)} /></div>}
+              {canApplyInvoiceDiscount && <div><span>الخصم</span><TextInput type="number" min="0" max={gross} step="0.01" value={discount} onChange={(event) => setDiscount(event.target.value)} /></div>}
               <div className="grand"><span>الإجمالي النهائي</span><strong>{formatMoney(net)}</strong></div>
               <small>يُحسب العرض وفق إعدادات النظام الحالية؛ لا تُضاف ضريبة غير مفعّلة في النظام.</small>
             </div>
