@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
 import { getActiveDevice } from "@/lib/device-sync-auth";
@@ -63,7 +64,7 @@ export async function POST(request: Request) {
     if (body.action === "complete") {
       if (!body.requestId) return NextResponse.json({ error: "معرّف طلب التحديث غير صالح." }, { status: 400 });
       await requests.updateOne(
-        { _id: body.requestId, storeId: who.storeId, targetSide: who.side, status: "pending" },
+        { _id: ObjectId.isValid(body.requestId) ? new ObjectId(body.requestId) : new ObjectId("000000000000000000000000"), storeId: who.storeId, targetSide: who.side, status: "pending" },
         { $set: { status: "completed", completedAt: new Date(), completedBy: who.clientId } }
       );
       return NextResponse.json({ ok: true });
@@ -73,13 +74,13 @@ export async function POST(request: Request) {
       storeId: who.storeId, sourceSide: who.side, sourceClientId: who.clientId, targetSide, status: "pending"
     });
     if (existing) return NextResponse.json({ ok: true, requestId: String(existing._id), pending: true });
-    const requestId = crypto.randomUUID();
+    const requestId = new ObjectId();
     await requests.insertOne({
       _id: requestId, storeId: who.storeId, accountId: who.accountId,
       sourceSide: who.side, sourceClientId: who.clientId, targetSide,
       status: "pending", requestedAt: new Date()
     });
-    return NextResponse.json({ ok: true, requestId, pending: true });
+    return NextResponse.json({ ok: true, requestId: requestId.toHexString(), pending: true });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "تعذر إنشاء طلب التحديث." }, { status: 503 });
   }
