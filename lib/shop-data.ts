@@ -1387,7 +1387,22 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!branchId || !state.branches.some((branch) => branch.id === branchId && !branch.off)) {
         throw new Error("اختر فرعًا نشطًا للفاتورة.");
       }
+      if (doc.name === "المبيعات" && String(doc.cashier || "").trim()) {
+        const cashier = String(doc.cashier).trim();
+        const shift = state.cashierShifts.find((entry) =>
+          entry.id === String(doc.shiftId || "") &&
+          entry.cashier === cashier &&
+          entry.branchId === branchId &&
+          entry.status === "مفتوحة"
+        );
+        if (!shift) throw new Error("افتح وردية للكاشير في الفرع المحدد قبل تسجيل البيع.");
+      }
       const stockDirection = doc.name === "المبيعات" || doc.name === "مرتجع مشتريات" ? -1 : 1;
+      const inventorySettings = state.systemSettings.preferences?.inventory;
+      const allowNegativeStock = Boolean(
+        inventorySettings && typeof inventorySettings === "object" && !Array.isArray(inventorySettings) &&
+        (inventorySettings as Record<string, unknown>).allowNegativeStock
+      );
       if (!["المبيعات", "المشتريات", "مرتجع مبيعات", "مرتجع مشتريات"].includes(doc.name)) throw new Error("نوع الفاتورة غير صحيح.");
       const account = doc.pay === null ? -1 : Number(doc.pay);
       if (!Number.isInteger(account) || account < -1 || account > 2) throw new Error("طريقة الدفع غير صحيحة.");
@@ -1433,7 +1448,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (item.variants?.length && !variantId) throw new Error("اختر المقاس واللون للصنف " + item.n + " قبل تسجيل الحركة.");
         if (variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف.");
         const available = variant ? Number(variant.stock[branchId] || 0) : Number(item.stock[branchId] || 0);
-        if (stockDirection < 0 && available < quantity) {
+        if (stockDirection < 0 && available < quantity && !allowNegativeStock) {
           throw new Error("الكمية المطلوبة أكبر من المخزون المتاح للصنف " + item.n + (variant ? " · " + variant.color + " · " + variant.size : ""));
         }
       });
