@@ -971,7 +971,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const lineAmounts = lines.map((line) => {
       const gross = Math.max(0, Number(line.quantity) || 0) * Math.max(0, Number(line.price) || 0);
       const discount = line.discountType === "p" ? gross * (Number(line.discount) || 0) / 100 : Number(line.discount) || 0;
-      return Math.round(Math.max(0, gross - discount) * (1 + (Number(line.tax) || 0) / 100) * 100) / 100;
+      const taxable = Math.max(0, gross - discount);
+      return Math.round((line.taxIncluded ? taxable : taxable * (1 + (Number(line.tax) || 0) / 100)) * 100) / 100;
     });
     const subtotal = sum(lineAmounts);
     const invoiceDiscountValue = invoiceDiscountType === "p" ? subtotal * (Number(invoiceDiscount) || 0) / 100 : Number(invoiceDiscount) || 0;
