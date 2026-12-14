@@ -308,7 +308,7 @@ test("sales returns require a source invoice from the same branch and cannot exc
   const sale = {
     id:"sale-source",code:"INV-SOURCE",name:"المبيعات",partyId:"party-cash",branchId:"branch-main",
     cart:[{itemId:"item-1",q:2,p:25,cost:18}],disc:0,refId:null,sellerId:null,pay:0,
-    paidAmount:50,paymentParts:[],date:"2026-12-14",hour:10,createdAt:"2026-12-14T10:00:00.000Z"
+    paidAmount:50,paymentParts:[{account:0,amount:50}],date:"2026-12-14",hour:10,createdAt:"2026-12-14T10:00:00.000Z"
   };
   state = applyShopOperation(state,op("invoice.create",{invoice:sale},"sale-source-create"));
   assert.equal(state.items[0].stock["branch-main"],38);
