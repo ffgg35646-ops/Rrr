@@ -53,7 +53,7 @@ function deleteBusiness(state, id, systemKey, moduleKey, recordId) {
 }
 
 function makeDineInOrder(overrides = {}) {
-  return {
+  const order = {
     id: "restaurant-order-1",
     orderNo: "R-1001",
     tableNo: "1",
@@ -70,6 +70,8 @@ function makeDineInOrder(overrides = {}) {
     status: "جديد",
     ...overrides
   };
+  if (!Array.isArray(order.lines)) order.lines = [{ itemCode: String(order.itemCode), itemName: String(order.itemName), quantity: Number(order.quantity), unitPrice: Number(order.unitPrice) }];
+  return order;
 }
 
 test("cashier and clothing remain available as specialized-system entries", () => {
@@ -117,6 +119,27 @@ test("restaurant sale consumes every recipe ingredient and creates a linked kitc
   assert.equal(ticket.itemName, "وجبة أرز");
 });
 
+test("restaurant orders support multiple menu items and combine repeated ingredient consumption", () => {
+  const initial = restaurantSnapshot();
+  const system = initial.systemSettings.preferences.businessSystems.restaurant;
+  system["module-03"].push({ id: "menu-sandwich", itemCode: "SAND-01", name: "ساندويتش دجاج", unitPrice: 50, available: "نعم", recipe: "RICE-01:0.10\\nBREAD-01:0.25" });
+  system["module-08"].push({ id: "ingredient-bread", itemCode: "BREAD-01", name: "خبز", quantity: 20, cost: 5 });
+  const order = makeDineInOrder({
+    id: "multi-order", orderNo: "R-MULTI", itemName: "وجبة أرز × 3، ساندويتش دجاج × 2",
+    quantity: 5, total: 370,
+    lines: [
+      { itemCode: "MEAL-01", itemName: "وجبة أرز", quantity: 3, unitPrice: 90 },
+      { itemCode: "SAND-01", itemName: "ساندويتش دجاج", quantity: 2, unitPrice: 50 }
+    ]
+  });
+  const sold = saveBusiness(initial, "op-multi-order", "restaurant", "module-04", order);
+  const result = sold.systemSettings.preferences.businessSystems.restaurant;
+  assert.equal(result["module-08"].find(row => row.itemCode === "RICE-01").quantity, 11.2);
+  assert.equal(result["module-08"].find(row => row.itemCode === "CHICKEN-01").quantity, 9.7);
+  assert.equal(result["module-08"].find(row => row.itemCode === "BREAD-01").quantity, 19.5);
+  assert.equal(result["module-06"][0].lines.length, 2);
+  assert.equal(result["module-04"][0].subtotal, 370);
+});
 test("restaurant order edits reverse the old recipe usage and apply the new quantity", () => {
   const initial = restaurantSnapshot();
   const sold = saveBusiness(initial, "op-order", "restaurant", "module-04", makeDineInOrder());
@@ -175,6 +198,16 @@ test("restaurant kitchen statuses update the linked dine-in order and release th
   assert.equal(result["module-02"].find(row => row.tableNo === "1").status, "متاحة");
 });
 
+test("cancelling an order restores recipe stock, releases its table and reverses payment", () => {
+  const sold = saveBusiness(restaurantSnapshot(), "op-order", "restaurant", "module-04", makeDineInOrder({ paid: 120 }));
+  const cancelled = saveBusiness(sold, "op-cancel", "restaurant", "module-04", makeDineInOrder({ status: "ملغي", paid: 120 }), "2026-12-14T10:20:00.000Z");
+  const system = cancelled.systemSettings.preferences.businessSystems.restaurant;
+  assert.equal(system["module-08"].find(row => row.itemCode === "RICE-01").quantity, 12);
+  assert.equal(system["module-08"].find(row => row.itemCode === "CHICKEN-01").quantity, 10);
+  assert.equal(system["module-02"].find(row => row.tableNo === "1").status, "متاحة");
+  assert.equal(system["module-06"].some(row => row.orderId === "restaurant-order-1"), false);
+  assert.equal(cancelled.balances[0], 0);
+});
 test("restaurant kitchen tickets cannot be deleted while an order is active", () => {
   const sold = saveBusiness(restaurantSnapshot(), "op-order", "restaurant", "module-04", makeDineInOrder());
   const ticket = sold.systemSettings.preferences.businessSystems.restaurant["module-06"][0];
