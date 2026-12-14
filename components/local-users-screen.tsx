@@ -1,128 +1,95 @@
 "use client";
-
 import { useEffect, useState } from "react";
 import { localDb, type LocalUserRecord } from "@/lib/local-db";
-import { getUserFacingError } from "@/lib/user-facing-error";
 
 async function digest(password: string, salt: string) {
   const key = await window.crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
   const bits = await window.crypto.subtle.deriveBits({ name: "PBKDF2", salt: new TextEncoder().encode(salt), iterations: 310000, hash: "SHA-256" }, key, 256);
-  return Array.from(new Uint8Array(bits)).map(value => value.toString(16).padStart(2, "0")).join("");
+  return Array.from(new Uint8Array(bits)).map(v => v.toString(16).padStart(2, "0")).join("");
 }
-const makeId = () => crypto.randomUUID();
-const makeSalt = () => Array.from(crypto.getRandomValues(new Uint8Array(24))).map(value => value.toString(16).padStart(2, "0")).join("");
+const makeId=()=>crypto.randomUUID();
+const makeSalt=()=>Array.from(crypto.getRandomValues(new Uint8Array(24))).map(v=>v.toString(16).padStart(2,"0")).join("");
 
-export default function LocalUsersScreen({ currentRole, currentUserId }: { currentRole: string; currentUserId?: string }) {
-  const [users, setUsers] = useState<LocalUserRecord[]>([]);
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
-  const [role, setRole] = useState<"admin" | "user">("user");
-  const [resetTarget, setResetTarget] = useState<LocalUserRecord | null>(null);
-  const [resetPasswordValue, setResetPassword] = useState("");
-  const [resetConfirm, setResetConfirm] = useState("");
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  const load = async () => setUsers(await localDb().localUsers.orderBy("username").toArray());
-  useEffect(() => { void load(); }, []);
-
-  async function add(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setMessage(""); setError("");
-    if (currentRole !== "admin") { setError("هذه الشاشة متاحة للمدير المحلي فقط."); return; }
-    if (username.trim().length < 2 || password.length < 8 || password.length > 256) {
-      setError("اكتب اسم مستخدم وكلمة مرور من 8 أحرف على الأقل.");
-      return;
+export default function LocalUsersScreen({ currentRole, roles, branches }: { currentRole: string; roles: string[]; branches: Array<{id:string;n:string}> }) {
+  const [users,setUsers]=useState<LocalUserRecord[]>([]);
+  const [username,setUsername]=useState("");
+  const [remoteUsername,setRemoteUsername]=useState("");
+  const [password,setPassword]=useState("");
+  const [role,setRole]=useState<string>(roles.includes("موظف") ? "موظف" : (roles[0] || "موظف"));
+  const [branchId,setBranchId]=useState<string>(branches[0]?.id || "*");
+  const [message,setMessage]=useState("");
+  const [editingId,setEditingId]=useState<string|null>(null);
+  const [busy,setBusy]=useState(false);
+  const load=async()=>setUsers(await localDb().localUsers.orderBy("username").toArray());
+  useEffect(()=>{void load();},[]);
+  async function add(event:React.FormEvent){
+    event.preventDefault();setMessage("");
+    if(currentRole!=="admin"){setMessage("هذه الشاشة متاحة للمدير المحلي فقط.");return;}
+    if(username.trim().length<2||(!editingId&&password.length<4)||(password.length>0&&password.length<4)){
+      setMessage("اكتب اسم مستخدم وكلمة مرور من 4 أحرف على الأقل.");return;
     }
     setBusy(true);
-    try {
-      if (await localDb().localUsers.where("username").equals(username.trim()).first()) throw new Error("اسم المستخدم موجود بالفعل.");
-      const salt = makeSalt(), now = new Date().toISOString();
-      await localDb().localUsers.add({
-        id: makeId(), username: username.trim(), role, salt,
-        passwordHash: await digest(password, salt), active: true, mustChangePassword: false,
-        createdAt: now, updatedAt: now
-      });
-      setUsername(""); setPassword(""); setRole("user");
-      setMessage("تم إنشاء المستخدم محليًا على هذا الكمبيوتر فقط.");
+    try{
+      const duplicate=await localDb().localUsers.where("username").equals(username.trim()).first();
+      if(duplicate&&duplicate.id!==editingId)throw new Error("اسم المستخدم موجود بالفعل.");
+      const now=new Date().toISOString();
+      const existing=editingId?await localDb().localUsers.get(editingId):undefined;
+      if(editingId&&!existing)throw new Error("المستخدم المطلوب تعديله غير موجود.");
+      const nextRemoteUsername=remoteUsername.trim();
+      const changedRemoteIdentity=Boolean(nextRemoteUsername && nextRemoteUsername!==String(existing?.remoteUsername||"").trim());
+      if(nextRemoteUsername && (password.length<10 && (!editingId || changedRemoteIdentity || password.length>0))) {
+        throw new Error("عند ربط حساب أونلاين أو تغيير الحساب المرتبط، أدخل كلمة مروره الصحيحة (10 أحرف على الأقل).");
+      }
+      const salt=password?makeSalt():existing?.salt||makeSalt();
+      const passwordHash=password?await digest(password,salt):existing?.passwordHash||await digest("",salt);
+      const values={username:username.trim(),remoteUsername:remoteUsername.trim(),role,branchId,salt,passwordHash,updatedAt:now};
+      if(existing) await localDb().localUsers.update(existing.id,values);
+      else await localDb().localUsers.add({id:makeId(),...values,active:true,createdAt:now});
+      const linked=Boolean(remoteUsername.trim());
+      setUsername("");setRemoteUsername("");setPassword("");setEditingId(null);
+      setRole(roles.includes("موظف") ? "موظف" : (roles[0] || "موظف"));
+      setBranchId(branches[0]?.id||"*");
+      setMessage(linked
+        ? "تم حفظ المستخدم وربطه باسم دخول الموظف الأونلاين. يجب أن تطابق كلمة المرور كلمة مرور حساب الموظف."
+        : "تم حفظ المستخدم كحساب محلي فقط؛ لن تُرفع عملياته إلى السحابة.");
       await load();
-    } catch (cause) { setError(getUserFacingError(cause, "تعذر إنشاء المستخدم.")); }
-    finally { setBusy(false); }
+    }catch(e){setMessage(e instanceof Error?e.message:"تعذر حفظ المستخدم.");}finally{setBusy(false);}
   }
-
-  async function submitResetPassword(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setMessage(""); setError("");
-    if (currentRole !== "admin" || !resetTarget) return;
-    if (resetPasswordValueError()) return;
-    setBusy(true);
-    try {
-      const salt = makeSalt();
-      const passwordHash = await digest(resetPasswordValue, salt);
-      await localDb().localUsers.update(resetTarget.id, {
-        salt, passwordHash,
-        mustChangePassword: resetTarget.id !== currentUserId,
-        updatedAt: new Date().toISOString()
-      });
-      setMessage(resetTarget.id === currentUserId
-        ? "تم تغيير كلمة مرور حسابك المحلي."
-        : "تم تعيين كلمة مرور جديدة. سيُطلب من المستخدم تغييرها عند تسجيل الدخول القادم.");
-      setResetTarget(null); setResetPassword(""); setResetConfirm("");
-      await load();
-    } catch (cause) { setError(getUserFacingError(cause, "تعذر إعادة تعيين كلمة المرور.")); }
-    finally { setBusy(false); }
+  async function reset(user:LocalUserRecord){
+    if(currentRole!=="admin")return;
+    if(user.remoteUsername?.trim()){
+      setMessage("هذا المستخدم مرتبط بحساب أونلاين. غيّر كلمة المرور من شاشة حسابات الموظفين على الموقع، ثم حدّث كلمة المرور المحلية لتطابقها.");
+      setEditingId(user.id);setUsername(user.username);setRemoteUsername(user.remoteUsername);setPassword("");setRole(user.role);setBranchId(user.branchId||"*");
+      return;
+    }
+    const next=window.prompt("اكتب كلمة المرور الجديدة للمستخدم: "+user.username);
+    if(next===null)return;
+    if(next.length<4){setMessage("كلمة المرور يجب ألا تقل عن 4 أحرف.");return;}
+    const salt=makeSalt();
+    await localDb().localUsers.update(user.id,{salt,passwordHash:await digest(next,salt),updatedAt:new Date().toISOString()});
+    setMessage("تم تغيير كلمة المرور محليًا.");await load();
   }
-
-  function resetPasswordValueError() {
-    if (resetPasswordValue.length < 8 || resetPasswordValue.length > 256) { setError("كلمة المرور يجب أن تكون بين 8 و256 حرفًا."); return true; }
-    if (resetPasswordValue !== resetConfirm) { setError("تأكيد كلمة المرور غير مطابق."); return true; }
-    return false;
+  async function toggle(user:LocalUserRecord){
+    if(currentRole!=="admin"||user.username==="admin")return;
+    await localDb().localUsers.update(user.id,{active:!user.active,updatedAt:new Date().toISOString()});await load();
   }
-
-  async function toggle(user: LocalUserRecord) {
-    if (currentRole !== "admin" || user.username === "admin" || user.id === currentUserId) return;
-    setBusy(true); setError(""); setMessage("");
-    try {
-      await localDb().localUsers.update(user.id, { active: !user.active, updatedAt: new Date().toISOString() });
-      await load();
-      setMessage(user.active ? "تم إيقاف المستخدم المحلي." : "تم تفعيل المستخدم المحلي.");
-    } catch (cause) { setError(getUserFacingError(cause, "تعذر تحديث حالة المستخدم.")); }
-    finally { setBusy(false); }
-  }
-
-  return <section className="erp-panel" dir="rtl">
-    <div className="erp-page-title"><div><span>WINDOWS · LOCAL ACCESS</span><h2>المستخدمون المحليون</h2></div><b>{users.length} حسابات</b></div>
-    <p className="erp-muted">هذه الحسابات تعمل على هذا الكمبيوتر فقط، ولا تُرسل كلمات المرور إلى الموقع أو MongoDB. لإعادة تعيين كلمة مرور مستخدم، اختر «إعادة تعيين» وسيُطلب منه تغييرها عند دخوله التالي.</p>
-    {currentRole === "admin" && <form onSubmit={add} className="erp-form-grid">
-      <label className="erp-field"><span>اسم المستخدم</span><input value={username} onChange={event => setUsername(event.target.value)} minLength={2} maxLength={40} required /></label>
-      <label className="erp-field"><span>كلمة المرور الأولية</span><input type="password" value={password} onChange={event => setPassword(event.target.value)} minLength={8} maxLength={256} autoComplete="new-password" required /></label>
-      <label className="erp-field"><span>نوع الحساب</span><select value={role} onChange={event => setRole(event.target.value as "admin" | "user")}><option value="user">مستخدم</option><option value="admin">مدير</option></select></label>
-      <div className="erp-form-actions"><button className="erp-action primary" disabled={busy}>{busy ? "جارٍ الحفظ..." : "إنشاء مستخدم"}</button></div>
+  return <section dir="rtl" style={{background:"#fff",border:"1px solid #e2e8f0",borderRadius:14,padding:20,display:"grid",gap:16}}>
+    <div><h2 style={{margin:"0 0 6px"}}>المستخدمون المحليون</h2><p style={{margin:0,color:"#667085"}}>حسابات الدخول المحلي وكلمات مرورها المحفوظة تظل على هذا الكمبيوتر. يمكن ربط المستخدم بحساب موظف أونلاين موجود مسبقًا؛ عندها يتحقق الخادم من كلمة المرور ويطبق صلاحيات الموظف وفرعه عند المزامنة. المستخدم غير المرتبط يعمل محليًا فقط ولا يرفع عملياته.</p></div>
+    {currentRole==="admin"&&<form onSubmit={add} style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(160px,1fr))",gap:10}}>
+      <h3 style={{gridColumn:"1 / -1",margin:"0 0 2px"}}>{editingId?"تعديل حساب محلي":"إنشاء حساب محلي"}</h3>
+      <label style={{display:"grid",gap:5}}>اسم المستخدم<input value={username} onChange={e=>setUsername(e.target.value)} required style={{padding:10,border:"1px solid #cbd5e1",borderRadius:8}}/></label>
+      <label style={{display:"grid",gap:5}}>اسم المستخدم الأونلاين المرتبط (اختياري)<input value={remoteUsername} onChange={e=>setRemoteUsername(e.target.value)} placeholder="اسم المستخدم أو البريد في حساب الموظف" style={{padding:10,border:"1px solid #cbd5e1",borderRadius:8}}/></label>
+      <label style={{display:"grid",gap:5}}>كلمة المرور المحلية / الأونلاين<input type="password" value={password} onChange={e=>setPassword(e.target.value)} required={!editingId} placeholder={editingId?"اتركها كما هي بدون تغيير":"4 أحرف على الأقل"} style={{padding:10,border:"1px solid #cbd5e1",borderRadius:8}}/></label><small style={{gridColumn:"1 / -1",color:"#667085",lineHeight:1.7}}>لربط المستخدم بالمزامنة، أنشئ حسابه أولًا من شاشة المستخدمين في الموقع، واكتب اسمه أو بريده هنا واستخدم كلمة المرور نفسها عند أول دخول أونلاين.</small>
+      {remoteUsername.trim() ? <p style={{gridColumn:"1 / -1",margin:0,color:"#475467",lineHeight:1.7}}>الدور الوظيفي والفرع والصلاحيات ستؤخذ من حساب الموظف الموجود على الموقع، ولن يستخدم البرنامج القيم المحلية لهذا الحساب.</p> : <>
+        <label style={{display:"grid",gap:5}}>الدور الوظيفي المحلي<select value={role} onChange={e=>setRole(e.target.value)} style={{padding:10,border:"1px solid #cbd5e1",borderRadius:8}}>{roles.filter(item=>!["owner","admin"].includes(item.toLowerCase())).map(item=><option key={item} value={item}>{item}</option>)}</select></label>
+        <label style={{display:"grid",gap:5}}>الفرع المحلي<select value={branchId} onChange={e=>setBranchId(e.target.value)} style={{padding:10,border:"1px solid #cbd5e1",borderRadius:8}}>{branches.map(branch=><option key={branch.id} value={branch.id}>{branch.n}</option>)}<option value="*">جميع الفروع</option></select></label>
+      </>}
+      <div style={{display:"flex",gap:7,alignSelf:"end"}}><button disabled={busy} style={{padding:11,border:0,borderRadius:8,background:"#10213f",color:"#fff"}}>{busy?"جارٍ الحفظ...":editingId?"حفظ التعديلات":"إنشاء المستخدم"}</button>{editingId&&<button type="button" disabled={busy} onClick={()=>{setEditingId(null);setUsername("");setRemoteUsername("");setPassword("");setRole(roles.includes("موظف")?"موظف":roles[0]||"موظف");}} style={{padding:11,border:0,borderRadius:8,background:"#64748b",color:"#fff"}}>إلغاء</button>}</div>
     </form>}
-    {error && <p className="login-error" role="alert">{error}</p>}
-    {message && <p className="login-success" role="status">{message}</p>}
-    {resetTarget && <form onSubmit={submitResetPassword} className="erp-panel" style={{ marginTop: 12 }}>
-      <h3>إعادة تعيين كلمة المرور: {resetTarget.username}</h3>
-      <div className="erp-form-grid">
-        <label className="erp-field"><span>كلمة المرور الجديدة</span><input type="password" value={resetPasswordValue} onChange={event => setResetPassword(event.target.value)} minLength={8} maxLength={256} autoComplete="new-password" required /></label>
-        <label className="erp-field"><span>تأكيد كلمة المرور</span><input type="password" value={resetConfirm} onChange={event => setResetConfirm(event.target.value)} minLength={8} maxLength={256} autoComplete="new-password" required /></label>
-      </div>
-      <div className="erp-form-actions">
-        <button className="erp-action primary" disabled={busy}>{busy ? "جارٍ الحفظ..." : "حفظ كلمة المرور"}</button>
-        <button className="erp-action secondary" type="button" disabled={busy} onClick={() => { setResetTarget(null); setResetPassword(""); setResetConfirm(""); setError(""); }}>إلغاء</button>
-      </div>
-    </form>}
-    <div className="erp-table-wrap"><table className="erp-table">
-      <thead><tr><th>اسم المستخدم</th><th>النوع</th><th>الحالة</th><th>حالة كلمة المرور</th><th>الإجراءات</th></tr></thead>
-      <tbody>{users.map(user => <tr key={user.id}>
-        <td>{user.username}{user.id === currentUserId ? " · أنت" : ""}</td>
-        <td>{user.role === "admin" ? "مدير" : "مستخدم"}</td>
-        <td>{user.active ? "نشط" : "موقوف"}</td>
-        <td>{user.mustChangePassword ? "يجب تغييرها عند الدخول" : "جاهزة"}</td>
-        <td>
-          {currentRole === "admin" && <button type="button" className="erp-action secondary" disabled={busy} onClick={() => { setResetTarget(user); setResetPassword(""); setResetConfirm(""); setError(""); setMessage(""); }}>إعادة تعيين كلمة المرور</button>}
-          {currentRole === "admin" && user.username !== "admin" && user.id !== currentUserId && <button type="button" className={user.active ? "erp-action danger" : "erp-action primary"} disabled={busy} onClick={() => void toggle(user)}>{user.active ? "إيقاف" : "تفعيل"}</button>}
-        </td>
-      </tr>)}{!users.length && <tr><td colSpan={5} className="erp-empty">لا يوجد مستخدمون محليون بعد.</td></tr>}</tbody>
-    </table></div>
+    {message&&<p role="status" style={{margin:0,color:"#175cd3"}}>{message}</p>}
+    <div style={{display:"grid",gap:8}}>{users.map(user=><div key={user.id} style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,borderBottom:"1px solid #eef2f6",padding:"10px 0",flexWrap:"wrap"}}>
+      <div><b>{user.username}</b><small style={{display:"block",color:"#667085"}}>{user.username==="admin"?"المدير الافتراضي":user.role} · {branches.find(branch=>branch.id===user.branchId)?.n || (user.branchId==="*"?"جميع الفروع":"—")} · {user.remoteUsername?"مرتبط بحساب أونلاين: "+user.remoteUsername:"محلي فقط"} · {user.active?"نشط":"موقوف"}</small></div>
+      {currentRole==="admin"&&<div style={{display:"flex",gap:7,flexWrap:"wrap"}}>{user.username!=="admin"&&<button onClick={()=>{setEditingId(user.id);setUsername(user.username);setRemoteUsername(user.remoteUsername||"");setPassword("");setRole(user.role);setBranchId(user.branchId||"*");setMessage("");}} style={{padding:"7px 10px",border:0,borderRadius:7,background:"#eaf0f8"}}>تعديل / ربط حساب</button>}<button onClick={()=>void reset(user)} style={{padding:"7px 10px",border:0,borderRadius:7,background:"#eaf0f8"}}>إعادة تعيين كلمة المرور</button>{user.username!=="admin"&&<button onClick={()=>void toggle(user)} style={{padding:"7px 10px",border:0,borderRadius:7,background:user.active?"#fff1f0":"#ecfdf3",color:user.active?"#b42318":"#027a48"}}>{user.active?"إيقاف":"تفعيل"}</button>}</div>}
+    </div>)}</div>
   </section>;
 }
