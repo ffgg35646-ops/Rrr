@@ -45,7 +45,8 @@ test("collection actions request only the remaining amount and reconcile invoice
   const installment = getSpecializedWorkflowActions("real-estate", "module-05", row({ amount: 1000, paid: 350 }));
   assert.equal(installment.length, 1);
   assert.deepEqual(installment[0].patch, { paid: 1000 });
-  assert.match(installment[0].label, /650/);
+  assert.match(installment[0].label, /تحصيل المتبقي/);
+  assert.equal(Number(installment[0].patch.paid) - 350, 650);
   const clinicInvoice = getSpecializedWorkflowActions("clinic", "module-08", row({ total: 500, paid: 200 }));
   assert.deepEqual(clinicInvoice[0].patch, { paid: 500, status: "مدفوعة" });
   assert.deepEqual(getSpecializedWorkflowActions("law-office", "module-09", row({ amount: 200, paid: 200 })), []);
