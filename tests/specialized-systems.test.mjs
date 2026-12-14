@@ -705,7 +705,7 @@ test("flight booking requests, confirmed bookings, tickets, collection and refun
   assert.equal(state.systemSettings.preferences.businessSystems["flight-booking"]["module-04"][0].status,"ملغي");
   assert.throws(()=>saveBusiness(state,"flight-booking-reopen","flight-booking","module-04",{
     ...savedBooking,status:"مؤكد"
-  }),/لا يمكن إعادة فتحه/);
+  }),/لا يمكن.*إعادة فتح حجز ملغي/);
   assert.throws(()=>saveBusiness(state,"flight-request-relink","flight-booking","module-03",{
     ...state.systemSettings.preferences.businessSystems["flight-booking"]["module-03"][0],requestNo:"REQ-CHANGED"
   }),/لا يمكن تغيير رقم الطلب/);
