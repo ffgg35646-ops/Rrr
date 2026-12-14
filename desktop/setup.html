@@ -4,26 +4,47 @@
 <meta charset="utf-8"><meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>إعداد السيستم</title>
 <style>
-*{box-sizing:border-box}body{margin:0;padding:34px;font-family:Tahoma,Arial,sans-serif;background:#f4f7fb;color:#17233b}
-main{max-width:470px;margin:20px auto;background:#fff;border:1px solid #dce5f1;border-radius:14px;padding:28px;box-shadow:0 12px 36px #10213f12}
-h1{margin:0 0 10px;font-size:25px;color:#10213f}p{line-height:1.8;color:#52627a}
-label{display:block;margin:22px 0 8px;font-weight:bold}input{width:100%;padding:13px;border:1px solid #bdcadd;border-radius:8px;font-size:15px;direction:ltr;text-align:left}
-button{width:100%;margin-top:16px;padding:13px;border:0;border-radius:8px;background:#10213f;color:#fff;font-size:16px;cursor:pointer}
-#message{min-height:25px;color:#b42318;font-size:13px}small{color:#68778d;line-height:1.7;display:block;margin-top:14px}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;padding:24px;display:grid;place-items:center;font-family:Tahoma,Arial,sans-serif;background:radial-gradient(ellipse at 15% 10%,#e3edf8 0,transparent 44%),#f3f6fa;color:#172b45}
+main{width:min(540px,100%);padding:clamp(22px,5vw,36px);background:#fff;border:1px solid #dce5ef;border-radius:20px;box-shadow:0 20px 60px #10213f14}
+.brand{display:flex;align-items:center;gap:12px;margin-bottom:27px}
+.mark{width:48px;height:48px;display:grid;place-items:center;border-radius:14px;background:linear-gradient(145deg,#f3d77f,#c79a3c);color:#251d0d;font-weight:900;font-size:22px}
+.brand b{display:block;font-size:20px}.brand small{display:block;margin-top:4px;color:#728096}
+.step{display:inline-block;padding:6px 10px;border-radius:999px;background:#f6f0dd;color:#8e6b1f;font-size:11px;font-weight:bold}
+h1{margin:13px 0 8px;font-size:24px;color:#10213f}
+p{margin:0 0 18px;line-height:1.9;color:#617188;font-size:13px}
+label{display:block;margin:18px 0 8px;font-weight:bold;font-size:13px}
+input{width:100%;padding:14px;border:1px solid #cbd6e3;border-radius:10px;font-size:15px;direction:ltr;text-align:left;outline:none}
+input:focus{border-color:#3d719c;box-shadow:0 0 0 3px #3d719c18}
+button{width:100%;margin-top:12px;padding:13px;border:0;border-radius:10px;background:#173653;color:#fff;font-size:15px;font-weight:bold;cursor:pointer}
+button.secondary{background:#f1f5f9;color:#233b58;border:1px solid #d8e1eb}
+button:disabled{opacity:.55;cursor:not-allowed}
+#message{min-height:24px;margin:12px 0 0;color:#b42318;font-size:12px;line-height:1.7}
+.note{margin-top:20px;padding:13px;border:1px solid #e5ebf2;border-radius:12px;background:#f8fafc;color:#607086;font-size:11px;line-height:1.9}
+.note b{color:#233b58}
 </style></head>
 <body><main>
-<h1>إعداد السيستم لأول مرة</h1>
-<p>اكتب رابط نسخة الويب المنشورة للنظام. سيحفظ البرنامج الرابط وبيانات التطبيق محليًا، وبعد أول تشغيل متصل وتسجيل الدخول يمكن فتح النظام دون إنترنت.</p>
-<form id="form"><label for="url">رابط النظام</label>
-<input id="url" type="url" placeholder="https://your-rrr-domain.com" required>
-<button type="submit">حفظ وفتح النظام</button></form>
+<div class="brand"><div class="mark">س</div><div><b>السيستم</b><small>إدارة الأعمال · Windows Desktop</small></div></div>
+<span class="step">إعداد أول تشغيل · 01</span>
+<h1>اتصل بنسخة السيستم</h1>
+<p>أدخل رابط نسخة الويب التي تستخدمها مؤسستك. يحتفظ برنامج Windows ببيانات التشغيل المحلية، ويحتاج الاتصال أول مرة لتحميل واجهة النظام.</p>
+<form id="form">
+<label for="url">رابط النظام</label>
+<input id="url" type="url" placeholder="https://your-system-domain.com" autocomplete="url" required>
+<button type="submit">حفظ الرابط وفتح البرنامج</button>
+</form>
+<button class="secondary" id="signup" type="button">إنشاء حساب الموقع من المتصفح</button>
 <div id="message" role="alert"></div>
-<small>يجب أن يكون الرابط HTTPS. لا تضع كلمة المرور أو بيانات MongoDB هنا.</small>
+<div class="note"><b>تعرّف على نوعي الحساب:</b><br>
+• حساب Windows محلي: يبدأ بمدير محلي، وسيطلب البرنامج تغيير كلمة المرور الأولية قبل الدخول.<br>
+• حساب الموقع: يُنشأ من صفحة التسجيل، ويحتاج تأكيد البريد عبر Gmail. بعد ذلك يمكنك ربط جهاز Windows من داخل النظام لمزامنة البيانات.
+</div>
 </main>
 <script>
-document.getElementById("form").addEventListener("submit", async function(event) {
- event.preventDefault();
- const result = await window.rrrDesktop.saveUrl(document.getElementById("url").value);
- document.getElementById("message").textContent = result.ok ? "" : result.message;
-});
+const input=document.getElementById("url");
+const signup=document.getElementById("signup");
+const message=document.getElementById("message");
+function cleanUrl(){try{const u=new URL(input.value.trim());if(u.protocol!=="https:"&&!(u.protocol==="http:"&&["localhost","127.0.0.1"].includes(u.hostname)))return "";return u.origin;}catch{return "";}}
+signup.addEventListener("click",async()=>{const url=cleanUrl();if(!url){message.textContent="أدخل رابط HTTPS صحيحًا أولًا.";return;}const result=await window.rrrDesktop.openSignup(url);if(!result.ok)message.textContent="تعذر فتح صفحة التسجيل. راجع رابط النظام.";});
+document.getElementById("form").addEventListener("submit",async event=>{event.preventDefault();message.textContent="";const result=await window.rrrDesktop.saveUrl(input.value);if(!result.ok)message.textContent=result.message||"تعذر حفظ الرابط.";});
 </script></body></html>
