@@ -995,6 +995,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     };
     const receive = async (order: PurchaseOrder) => {
       if (order.status !== "أمر شراء" || order.convertedInvoiceId) return;
+      if (!window.confirm("استلام أمر الشراء " + order.code + " وإنشاء فاتورة مشتريات وتحديث المخزون؟")) return;
       setReceivingId(order.id);
       const ok = await run("purchaseOrder.receive", { purchaseOrderId: order.id });
       setReceivingId("");
@@ -1041,7 +1042,10 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       };
       const ok = await run("purchaseOrder.save", { purchaseOrder });
       setSaving(false);
-      if (ok) { feedback(status + " محفوظ بنجاح."); reset(); }
+      if (ok) {
+        feedback(purchaseSettings.requireApproval === true ? "تم الحفظ وإرسال طلب الشراء للاعتماد." : status + " محفوظ بنجاح.");
+        reset();
+      }
     };
     return <>
       <Panel title={editingId ? "تعديل طلب الشراء" : "إضافة طلب شراء"} hint="أنشئ طلبًا أو أمر شراء للمورد، ثم استلمه لإنشاء فاتورة المشتريات وتحديث المخزون وحساب المورد.">
@@ -1087,9 +1091,9 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
             </div>
           </Panel>
           <div className="erp-form-actions">
-            <Action type="button" kind="secondary" onClick={reset}>إلغاء / تفريغ</Action>
+            <Action type="button" kind="secondary" onClick={reset}>{editingId ? "إلغاء التعديل" : "إلغاء / تفريغ"}</Action>
             <Action type="button" kind="secondary" disabled={saving} onClick={(event) => { const form = event.currentTarget.closest("form"); if (form) void save({ preventDefault: () => undefined } as FormEvent, "طلب شراء"); }}>حفظ كطلب شراء</Action>
-            <Action type="submit" disabled={saving}>{saving ? "جارٍ الحفظ..." : "حفظ كأمر شراء"}</Action>
+            <Action type="submit" disabled={saving}>{saving ? "جارٍ الحفظ..." : purchaseSettings.requireApproval === true ? "حفظ وإرسال للاعتماد" : editingId ? "حفظ تعديلات أمر الشراء" : "حفظ كأمر شراء"}</Action>
           </div>
         </form>
       </Panel>
