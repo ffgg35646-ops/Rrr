@@ -837,7 +837,11 @@ export default function HomePage() {
     };
     const isWebStaff = Boolean(auth && !auth.localUser && !["owner", "admin"].includes(String(auth.user.role || "").toLowerCase()));
     const isLocalAdmin = Boolean(auth?.localUser && auth.user.role === "admin");
-    if (isWebStaff && !canApplyOperation(snapshot, { privileged: isLocalAdmin, roleName: auth!.user.role }, operation)) {
+    // The web login response carries branchId; LocalUser is also used by Windows and intentionally remains unchanged.
+    const webBranchId = auth && !auth.localUser
+      ? String((auth.user as typeof auth.user & { branchId?: string }).branchId || "")
+      : "";
+    if (isWebStaff && !canApplyOperation(snapshot, { privileged: isLocalAdmin, roleName: auth!.user.role, branchId: webBranchId }, operation)) {
       throw new Error("ليس لديك صلاحية تنفيذ هذه العملية. راجع مدير المنشأة لتعديل صلاحيات دورك.");
     }
     const next = applyShopOperation(snapshot, operation);
