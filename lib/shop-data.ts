@@ -721,9 +721,11 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const posted = applyShopOperation(state, { id: operation.id + "-post-delivery", type: "invoice.create", createdAt: opDate, payload: { invoice } });
         Object.assign(state, posted);
       }
-      order.status = status as DeliveryOrder["status"];
-      order.company = String(payload.company ?? order.company);
-      order.trackingNo = String(payload.trackingNo ?? order.trackingNo);
+      const updatedOrder = state.deliveryOrders.find((x) => x.id === String(payload.orderId || ""));
+      if (!updatedOrder) throw new Error("تعذر تحديث طلب الشحن.");
+      updatedOrder.status = status as DeliveryOrder["status"];
+      updatedOrder.company = String(payload.company ?? updatedOrder.company);
+      updatedOrder.trackingNo = String(payload.trackingNo ?? updatedOrder.trackingNo);
       break;
     }
     case "promotion.save": {
