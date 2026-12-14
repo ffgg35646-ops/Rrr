@@ -1146,6 +1146,16 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       } else state.purchaseOrders.unshift(clean);
       break;
     }
+    case "purchaseOrder.delete": {
+      const index = state.purchaseOrders.findIndex((entry) => entry.id === String(payload.purchaseOrderId || ""));
+      if (index < 0) throw new Error("طلب الشراء غير موجود.");
+      const order = state.purchaseOrders[index];
+      if (order.status === "مستلم" || order.convertedInvoiceId || state.docs.some((doc) => doc.purchaseOrderId === order.id)) {
+        throw new Error("لا يمكن حذف أمر شراء تم استلامه أو تحويله إلى فاتورة.");
+      }
+      state.purchaseOrders.splice(index, 1);
+      break;
+    }
     case "purchaseOrder.receive": {
       const order = state.purchaseOrders.find((entry) => entry.id === String(payload.purchaseOrderId || ""));
       if (!order || order.status !== "أمر شراء" || order.approvalStatus === "مرفوض") {
