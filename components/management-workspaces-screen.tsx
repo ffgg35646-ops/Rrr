@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, type FormEvent, type ReactNode, type ButtonHTMLAttributes } from "react";
+import { getUserFacingError } from "@/lib/user-facing-error";
 import type { CRMLead, CRMActivity, ERPProject, ERPTask, ShopSnapshot } from "@/lib/shop-data";
 
 type Props = {
@@ -108,7 +109,7 @@ export default function ManagementWorkspaces({ page, snapshot, onCommit, usernam
       await onCommit("crm.lead.save", { lead });
       resetLead();
       setMessage("تم حفظ بيانات العميل المحتمل.");
-    } catch (error) { setMessage(error instanceof Error ? error.message : "تعذر حفظ العميل المحتمل."); }
+    } catch (error) { setMessage(getUserFacingError(error, "تعذر حفظ العميل المحتمل.")); }
     finally { setBusy(false); }
   };
   const editLead = (lead: CRMLead) => {
@@ -132,7 +133,7 @@ export default function ManagementWorkspaces({ page, snapshot, onCommit, usernam
       });
       setActivityText("");
       setMessage("تم تسجيل المتابعة في سجل العميل.");
-    } catch (error) { setMessage(error instanceof Error ? error.message : "تعذر حفظ المتابعة."); }
+    } catch (error) { setMessage(getUserFacingError(error, "تعذر حفظ المتابعة.")); }
     finally { setBusy(false); }
   };
   const convertLead = async (lead: CRMLead) => {
@@ -141,7 +142,7 @@ export default function ManagementWorkspaces({ page, snapshot, onCommit, usernam
     try {
       await onCommit("crm.lead.convert", { leadId: lead.id });
       setMessage("تم تحويل الصفقة إلى حساب عميل وربط السجلين.");
-    } catch (error) { setMessage(error instanceof Error ? error.message : "تعذر تحويل العميل."); }
+    } catch (error) { setMessage(getUserFacingError(error, "تعذر تحويل العميل.")); }
     finally { setBusy(false); }
   };
   const deleteLead = async (lead: CRMLead) => {
@@ -152,7 +153,7 @@ export default function ManagementWorkspaces({ page, snapshot, onCommit, usernam
       if (selectedLeadId === lead.id) setSelectedLeadId("");
       if (editingLeadId === lead.id) resetLead();
       setMessage("تم حذف العميل المحتمل.");
-    } catch (error) { setMessage(error instanceof Error ? error.message : "تعذر حذف العميل."); }
+    } catch (error) { setMessage(getUserFacingError(error, "تعذر حذف العميل.")); }
     finally { setBusy(false); }
   };
 
@@ -179,7 +180,7 @@ export default function ManagementWorkspaces({ page, snapshot, onCommit, usernam
       setSelectedProjectId(project.id);
       resetProject();
       setMessage("تم حفظ بيانات المشروع.");
-    } catch (error) { setMessage(error instanceof Error ? error.message : "تعذر حفظ المشروع."); }
+    } catch (error) { setMessage(getUserFacingError(error, "تعذر حفظ المشروع.")); }
     finally { setBusy(false); }
   };
   const editProject = (project: ERPProject) => {
@@ -199,7 +200,7 @@ export default function ManagementWorkspaces({ page, snapshot, onCommit, usernam
       if (selectedProjectId === project.id) setSelectedProjectId("");
       if (editingProjectId === project.id) resetProject();
       setMessage("تم حذف المشروع.");
-    } catch (error) { setMessage(error instanceof Error ? error.message : "تعذر حذف المشروع."); }
+    } catch (error) { setMessage(getUserFacingError(error, "تعذر حذف المشروع.")); }
     finally { setBusy(false); }
   };
   const resetTask = () => {
@@ -224,7 +225,7 @@ export default function ManagementWorkspaces({ page, snapshot, onCommit, usernam
       await onCommit("project.task.save", { task });
       resetTask();
       setMessage("تم حفظ المهمة وربطها بالمشروع.");
-    } catch (error) { setMessage(error instanceof Error ? error.message : "تعذر حفظ المهمة."); }
+    } catch (error) { setMessage(getUserFacingError(error, "تعذر حفظ المهمة.")); }
     finally { setBusy(false); }
   };
   const editTask = (task: ERPTask) => {
@@ -238,7 +239,7 @@ export default function ManagementWorkspaces({ page, snapshot, onCommit, usernam
   const changeTaskStatus = async (task: ERPTask, status: ERPTask["status"]) => {
     setBusy(true); setMessage("");
     try { await onCommit("project.task.status", { taskId: task.id, status }); }
-    catch (error) { setMessage(error instanceof Error ? error.message : "تعذر تحديث حالة المهمة."); }
+    catch (error) { setMessage(getUserFacingError(error, "تعذر تحديث حالة المهمة.")); }
     finally { setBusy(false); }
   };
   const addTaskComment = async (task: ERPTask) => {
@@ -246,14 +247,14 @@ export default function ManagementWorkspaces({ page, snapshot, onCommit, usernam
     if (!text?.trim()) return;
     setBusy(true); setMessage("");
     try { await onCommit("project.task.comment", { taskId: task.id, comment: { id: makeId(), text: text.trim(), user: username, createdAt: new Date().toISOString() } }); }
-    catch (error) { setMessage(error instanceof Error ? error.message : "تعذر إضافة تحديث المهمة."); }
+    catch (error) { setMessage(getUserFacingError(error, "تعذر إضافة تحديث المهمة.")); }
     finally { setBusy(false); }
   };
   const deleteTask = async (task: ERPTask) => {
     if (!window.confirm("حذف المهمة وسجل تحديثاتها؟")) return;
     setBusy(true); setMessage("");
     try { await onCommit("project.task.delete", { taskId: task.id }); if (editingTaskId === task.id) resetTask(); }
-    catch (error) { setMessage(error instanceof Error ? error.message : "تعذر حذف المهمة."); }
+    catch (error) { setMessage(getUserFacingError(error, "تعذر حذف المهمة.")); }
     finally { setBusy(false); }
   };
 
