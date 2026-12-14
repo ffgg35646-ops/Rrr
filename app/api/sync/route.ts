@@ -267,6 +267,31 @@ undefined
               rejection = "لا يمكنك تنفيذ عملية على فرع غير الفرع المحدد لحسابك.";
               return;
             }
+            if (operation.type === "transfer.create") {
+              rejection = "تحويل المخزون بين الفروع يتطلب صلاحية إدارة متعددة الفروع.";
+              return;
+            }
+            if (operation.type === "item.save" && payload.item && typeof payload.item === "object") {
+              const incoming = payload.item as Record<string, unknown>;
+              const existing = currentSnapshot.items.find((item) => item.id === String(incoming.id || ""));
+              const oldStock = existing?.stock || {};
+              const nextStock = incoming.stock && typeof incoming.stock === "object" ? incoming.stock as Record<string, unknown> : {};
+              incoming.stock = Object.fromEntries(currentSnapshot.branches.map((branch) => [
+                branch.id, branch.id === access.branchId ? Math.max(0, Number(nextStock[branch.id] ?? oldStock[branch.id] ?? 0)) : Number(oldStock[branch.id] || 0)
+              ]));
+              if (Array.isArray(incoming.variants)) {
+                incoming.variants = incoming.variants.map((value) => {
+                  const variant = value as Record<string, unknown>;
+                  const oldVariant = existing?.variants?.find((entry) => entry.id === String(variant.id || ""));
+                  const oldVariantStock = oldVariant?.stock || {};
+                  const nextVariantStock = variant.stock && typeof variant.stock === "object" ? variant.stock as Record<string, unknown> : {};
+                  return { ...variant, stock: Object.fromEntries(currentSnapshot.branches.map((branch) => [
+                    branch.id, branch.id === access.branchId ? Math.max(0, Number(nextVariantStock[branch.id] ?? oldVariantStock[branch.id] ?? 0)) : Number(oldVariantStock[branch.id] || 0)
+                  ])) };
+                });
+              }
+              operation.payload = { ...payload, item: incoming };
+            }
           }
 
           // Append-only transactions can be safely replayed against the latest
