@@ -470,3 +470,32 @@ test("branch users may change only their stock, not shared product or variant ma
   assert.equal(canAccessBranchOperation(snapshot,access,changedVariant),false);
   assert.equal(canAccessBranchOperation(snapshot,access,newItem),false);
 });
+
+test("branch user administration cannot create or modify central admin and owner accounts", () => {
+  const snapshot = createDefaultSnapshot();
+  snapshot.users = [
+    {id:"user-main",n:"مستخدم الفرع",user:"main",role:"موظف",branchId:"branch-main"},
+    {id:"admin-main",n:"مدير مركزي",user:"admin",role:"admin",branchId:"branch-main"},
+    {id:"owner-main",n:"مالك",user:"owner",role:"owner",branchId:"branch-main"}
+  ];
+  snapshot.systemSettings.roles = [{
+    id:"branch-users",name:"مسؤول مستخدمي الفرع",permissions:{
+      "المستخدمون":{view:true,add:true,edit:true,delete:true}
+    }
+  }];
+  const access = {privileged:false,roleName:"مسؤول مستخدمي الفرع",branchId:"branch-main"};
+  assert.equal(canAccessBranchOperation(snapshot,access,operation("user.save",{
+    user:{id:"user-new",n:"مستخدم جديد",user:"new",role:"موظف",branchId:"branch-main"}
+  })),true);
+  assert.equal(canAccessBranchOperation(snapshot,access,operation("user.save",{
+    user:{id:"user-new-admin",n:"مدير",user:"new-admin",role:"admin",branchId:"branch-main"}
+  })),false);
+  assert.equal(canAccessBranchOperation(snapshot,access,operation("user.save",{
+    user:{id:"user-main",n:"مستخدم",user:"main",role:"admin",branchId:"branch-main"}
+  })),false);
+  assert.equal(canAccessBranchOperation(snapshot,access,operation("user.save",{
+    user:{id:"user-new",n:"مستخدم جديد",user:"new",role:"موظف",branchId:"*"}
+  })),false);
+  assert.equal(canAccessBranchOperation(snapshot,access,operation("user.toggle",{userId:"admin-main",off:true})),false);
+  assert.equal(canAccessBranchOperation(snapshot,access,operation("user.toggle",{userId:"owner-main",off:true})),false);
+});
