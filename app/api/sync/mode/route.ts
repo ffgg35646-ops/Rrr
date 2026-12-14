@@ -147,9 +147,10 @@ export async function POST(request: Request) {
         }, { status: 409 });
       }
     } else {
+      const { _id: _ignoredId, ...fields } = next;
       const result = await collection.updateOne(
         { _id: identity.storeId, mode: currentMode },
-        { $set: next }
+        { $set: fields }
       );
       if (result.modifiedCount !== 1) {
         const raced = await collection.findOne({ _id: identity.storeId });
