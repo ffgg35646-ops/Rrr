@@ -259,6 +259,10 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
     const user = snapshot.users.find((row) => row.id === String(payload.userId || ""));
     return Boolean(user && branchMatches(user.branchId));
   }
+  if (operation.type === "user.toggle") {
+    const user = snapshot.users.find((row) => row.id === String(payload.userId || ""));
+    return Boolean(user && branchMatches(user.branchId));
+  }
   if (operation.type === "shift.close") {
     const shift = snapshot.cashierShifts.find((row) => row.id === String(payload.shiftId || ""));
     return Boolean(shift && branchMatches(shift.branchId));
