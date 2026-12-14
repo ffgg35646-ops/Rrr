@@ -1,6 +1,6 @@
-# REE — Shop Management
+# السيستم — نظام إدارة الأعمال
 
-Arabic RTL shop-management and point-of-sale system built with an online-first, offline-capable workflow. The interface uses the REE navy-and-gold visual identity.
+Arabic RTL shop-management and point-of-sale system built with an online-first, offline-capable workflow. The interface uses a navy-and-gold visual identity.
 
 ## Current functionality
 
@@ -46,15 +46,15 @@ In a normal web browser, complete one successful online login before using that 
 
 ## Windows 7 desktop application
 
-The desktop wrapper uses Electron 22.3.27, the final Electron major line selected for Windows 7 compatibility. It opens the hosted RRR web application in a persistent browser profile; IndexedDB and the service-worker cache remain on the Windows device between launches.
+The desktop wrapper uses Electron 22.3.27, the final Electron major line selected for Windows 7 compatibility. It opens the hosted السيستم web application in a persistent browser profile; IndexedDB and the service-worker cache remain on the Windows device between launches.
 
 1. Build the installers from a Windows runner with `npm install --prefix desktop` and `npm run desktop:build`.
 2. Install the matching x64 or 32-bit (ia32) setup file.
-3. On first launch, enter the HTTPS URL of the deployed RRR web application.
+3. On first launch, enter the HTTPS URL of the deployed السيستم web application.
 4. On first launch, stay online and allow the home page and required screens to load so the app shell is cached. Sign in locally with `admin` / `1234` and change the default password.
 5. The same Windows profile can then sign in locally while offline. To share data with the website, pair it using the one-time code described below. Local operations remain in IndexedDB and sync after pairing when the connection returns.
 
-The desktop executable is a Windows client, not a bundled MongoDB server. Online authentication and synchronization still require the existing hosted API and MongoDB configuration. First-time setup requires internet access. The Windows 7 build uses an older Chromium/Electron runtime because newer Electron releases dropped Windows 7; keep this client limited to the trusted RRR application URL and do not browse arbitrary sites inside it.
+The desktop executable is a Windows client, not a bundled MongoDB server. Online authentication and synchronization still require the existing hosted API and MongoDB configuration. First-time setup requires internet access. The Windows 7 build uses an older Chromium/Electron runtime because newer Electron releases dropped Windows 7; keep this client limited to the trusted السيستم application URL and do not browse arbitrary sites inside it.
 
 ### Automatic Windows application updates
 
@@ -80,6 +80,6 @@ New online registrations require a verified email address. Configure these serve
 
 - `RESEND_API_KEY`: API key for a Resend account.
 - `EMAIL_FROM`: sender address on a domain verified with Resend.
-- `APP_URL`: public HTTPS origin of the deployed RRR website.
+- `APP_URL`: public HTTPS origin of the deployed السيستم website.
 
 The verification link expires after 30 minutes and can be used once. Email delivery cannot be tested in CI without a valid Resend key and verified sender domain.
