@@ -1,6 +1,7 @@
 "use client";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { getUserFacingError } from "@/lib/user-facing-error";
+import { getUserFacingError } from "@/lib/user-facing-error";
 import type { ShopSnapshot, HRMSRecord } from "@/lib/shop-data";
 
 type Row = HRMSRecord;
