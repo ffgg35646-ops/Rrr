@@ -19,9 +19,9 @@ export default function SystemAdminScreen({snapshot,onCommit,authToken}:Props){
  const [listName,setListName]=useState(""),[templateName,setTemplateName]=useState(""),[templateKind,setTemplateKind]=useState<"general"|"invoice">("general"),[language,setLanguage]=useState("العربية"),[paper,setPaper]=useState("A4"),[orientation,setOrientation]=useState("طولي"),[search,setSearch]=useState(""),[notice,setNotice]=useState("");
  const activeBranches=snapshot.branches.filter(b=>!b.off);
  const saveSettings=async(next:Settings)=>{await onCommit("system.settings.save",{settings:next});setSettings(next);setNotice("تم حفظ الإعدادات محليًا وإضافتها للمزامنة.");};
- const staffRequest=async(action:string,user:Record<string,string>,nextPassword="")=>{
+ const staffRequest=async(action:string,user:Record<string,string>,nextPassword="",active=true)=>{
   if(!authToken)throw new Error("يلزم اتصال بحساب المدير لإنشاء حساب دخول الموظف.");
-  const response=await fetch("/api/staff-users",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+authToken},body:JSON.stringify({action,user,password:nextPassword||undefined})});
+  const response=await fetch("/api/staff-users",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+authToken},body:JSON.stringify({action,user,password:nextPassword||undefined,active})});
   const result=await response.json() as {error?:string;success?:boolean};
   if(!response.ok||!result.success)throw new Error(result.error||"تعذر تنفيذ عملية حساب الموظف.");
  };
@@ -31,8 +31,10 @@ export default function SystemAdminScreen({snapshot,onCommit,authToken}:Props){
   setBusy(true);setNotice("");
   try{
    const id=editingUser||makeId();
-   const user:ShopUser={id,n:name.trim(),user:email.trim().toLowerCase(),branchId,phone,email:email.trim().toLowerCase(),role,type:kind};
-   await staffRequest(editingUser?"update":"create",{id,name:user.n,email:user.email,phone,role,branchId},password);
+   const oldUser=snapshot.users.find((entry)=>entry.id===editingUser);
+   const active=oldUser?.off!==true;
+   const user:ShopUser={id,n:name.trim(),user:email.trim().toLowerCase(),branchId,phone,email:email.trim().toLowerCase(),role,type:kind,off:oldUser?.off};
+   await staffRequest(editingUser?"update":"create",{id,name:user.n,email:user.email,phone,role,branchId},password,active);
    await onCommit("user.save",{user});
    setName("");setPhone("");setEmail("");setPassword("");setEditingUser(null);
    setNotice(editingUser?"تم تحديث بيانات وحساب دخول الموظف.":"تم إنشاء المستخدم وحساب الدخول بنجاح.");
