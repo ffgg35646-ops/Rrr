@@ -41,7 +41,6 @@ export async function POST(request: Request) {
     }, {
       $set: { salt, passwordHash, passwordChangedAt: new Date() },
       $unset: { passwordResetHash: "", passwordResetExpiresAt: "", emailVerificationHash: "", emailVerificationExpiresAt: "" },
-      $inc: { sessionVersion: 1 }
     });
     if (result.modifiedCount !== 1) return NextResponse.json({ error: "انتهت صلاحية الرابط أو تم استخدامه بالفعل. اطلب رابطًا جديدًا." }, { status: 409 });
     return NextResponse.json({ ok: true, message: "تم تغيير كلمة المرور بنجاح. يمكنك تسجيل الدخول الآن." });
