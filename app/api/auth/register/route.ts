@@ -52,9 +52,15 @@ export async function POST(request: Request) {
       const candidate = await makePasswordHash(password, user.salt);
       if (candidate !== user.passwordHash) return NextResponse.json({ error: "هذا الحساب موجود بالفعل، لكن كلمة المرور لا تطابقه." }, { status: 409 });
       if (user.emailVerified === true) {
+        const accountId = String(user.accountId || randomUUID());
+        const storeId = String(user.storeId || randomUUID());
+        if (!user.accountId || !user.storeId) {
+          await users.updateOne({ _id: user._id }, { $set: { accountId, storeId, legacyOwner: true } });
+          user = { ...user, accountId, storeId, legacyOwner: true };
+        }
         const id = String(user._id);
         const deviceId = String(body.deviceId || "").slice(0, 120);
-        const token = createSession({ id, username: user.username, accountId: user.accountId, storeId: user.storeId, legacyOwner: user.legacyOwner, deviceId });
+        const token = createSession({ id, username: user.username, accountId, storeId, legacyOwner: user.legacyOwner, deviceId });
         return NextResponse.json({
           token,
           user: { id, username, fullName: user.fullName || fullName, phone: user.phone || phone, email, role: user.role || "owner", accountId: user.accountId, storeId: user.storeId },
