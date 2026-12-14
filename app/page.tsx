@@ -921,11 +921,13 @@ export default function HomePage() {
       baseVersion: snapshot.version,
       createdAt: new Date().toISOString()
     };
-    const isWebStaff = Boolean(auth && (!auth.localUser || auth.remoteStaff) && !["owner", "admin"].includes(String(auth.user.role || "").toLowerCase()));
+    const isWebStaff = Boolean(auth && (
+      auth.localUser && !auth.remoteStaff
+        ? !auth.deviceOwner
+        : !["owner", "admin"].includes(String(auth.user.role || "").toLowerCase())
+    ));
     const isLocalAdmin = Boolean(auth?.localUser && !auth.remoteStaff && auth.deviceOwner && auth.user.role === "admin");
-    const webBranchId = auth && (!auth.localUser || auth.remoteStaff)
-      ? String(auth.user.branchId || "")
-      : String(auth?.user.branchId || "");
+    const webBranchId = String(auth?.user.branchId || "");
     const webAccess = { privileged: isLocalAdmin, roleName: auth!.user.role, branchId: webBranchId };
     if (isWebStaff && (
       !canApplyOperation(snapshot, webAccess, operation) ||
@@ -1102,8 +1104,14 @@ export default function HomePage() {
 
   const pageIsHome = activePage === "الرئيسية";
   const labelForType = (type: string) => type === "sale" ? "بيع" : type === "purchase" ? "شراء" : type === "expense" ? "مصروف" : type;
-  const isPrivilegedPageUser = Boolean(auth && (auth.user.role === "admin" || (!auth.localUser && auth.user.role === "owner")));
-  const pageRoleAccess = auth && (!auth.localUser || auth.remoteStaff) && !isPrivilegedPageUser
+  const activeRoleName = String(auth?.user.role || "").toLowerCase();
+  const isPrivilegedPageUser = Boolean(auth && (
+    (!auth.localUser && ["owner", "admin"].includes(activeRoleName)) ||
+    (auth.localUser && auth.remoteStaff && ["owner", "admin"].includes(activeRoleName)) ||
+    (auth.localUser && !auth.remoteStaff && auth.deviceOwner && activeRoleName === "admin")
+  ));
+  const pageRoleAccess = auth && !isPrivilegedPageUser &&
+    (!auth.localUser || auth.remoteStaff || !auth.deviceOwner)
     ? { privileged:false, roleName:auth.user.role }
     : null;
   const pagePermission: Record<string, string> = {
