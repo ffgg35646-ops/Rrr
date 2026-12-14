@@ -152,8 +152,9 @@ export default function HomePage() {
       }
       setSyncMode(data.mode);
       setSyncIntervalSeconds(Number(data.intervalSeconds) === 10 ? 10 : 60);
+      setDeviceLinked(Boolean(data.linked));
       setSyncIsOwner(Boolean(data.isOwner));
-      await localDb().kv.put({ key: "syncMode", value: { mode: data.mode, intervalSeconds: data.intervalSeconds, linked: true, isOwner: Boolean(data.isOwner), updatedAt: data.updatedAt || null } });
+      await localDb().kv.put({ key: "syncMode", value: { mode: data.mode, intervalSeconds: data.intervalSeconds, linked: Boolean(data.linked), isOwner: Boolean(data.isOwner), updatedAt: data.updatedAt || null } });
       setSyncMessage(mode === "manual"
         ? "تم إيقاف التحديث التلقائي. المزامنة الآن يدوية من الموقع أو Windows."
         : "تم تفعيل التحديث التلقائي من هذا الجهاز فقط. أزرار التحكم في الجهاز الآخر توقفت.");
