@@ -107,9 +107,12 @@ export function hasModulePermission(snapshot: ShopSnapshot, access: AccessContex
 
 
 export function canAccessHRMSOperation(snapshot: ShopSnapshot, access: AccessContext, operation: ShopOperation): boolean {
-  if (access.privileged || !access.branchId || access.branchId === "*") return true;
+  if (access.privileged) return true;
+  if (!access.branchId) return false;
   const payload = operation.payload || {};
   const kind = String(payload.kind || "");
+  if (operation.type === "hrms.save" && kind === "shifts") return false;
+  if (access.branchId === "*") return true;
   const branchId = access.branchId;
   if (operation.type === "hrms.save") {
     const incoming = payload.record && typeof payload.record === "object" ? payload.record as Record<string, unknown> : {};
@@ -119,8 +122,6 @@ export function canAccessHRMSOperation(snapshot: ShopSnapshot, access: AccessCon
       return (!existing || String(existing.branchId || "") === branchId) &&
         (!incoming.branchId || String(incoming.branchId) === branchId);
     }
-    // Shift templates are shared across branches; only central administrators may change them.
-    if (kind === "shifts") return false;
     if (kind === "applicants") return false;
     const employeeId = String(incoming.employeeId || "");
     const employee = snapshot.hrms.employees.find((row) => row.id === employeeId);
