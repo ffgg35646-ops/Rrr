@@ -14,7 +14,7 @@ export type ShopItem = {
 export type PartyContact = { name: string; phone: string; email: string };
 export type PartyAttachment = { name: string; type: string; size: number; dataUrl: string };
 export type Party = {
-  id: string; n: string; phone: string; c: 0 | 1; bal: number; off?: boolean;
+  id: string; n: string; phone: string; c: 0 | 1; bal: number; off?: boolean; branchId?: string;
   code?: string; kind?: "فردي" | "تجاري"; nationalId?: string; taxNumber?: string; commercialRegister?: string;
   contactName?: string; email?: string; address1?: string; address2?: string; district?: string; responsibleUserId?: string;
   city?: string; postalCode?: string; province?: string; country?: string; notes?: string;
@@ -1302,6 +1302,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const input = payload.party as Party;
       if (!input || !String(input.n || "").trim()) throw new Error("اسم العميل أو المورد مطلوب.");
       const existing = input.id ? state.parties.find((x) => x.id === input.id) : undefined;
+      const partyBranchId = String(input.branchId || existing?.branchId || "");
+      if (partyBranchId && !state.branches.some((branch) => branch.id === partyBranchId && !branch.off)) throw new Error("الفرع المحدد للعميل أو المورد غير موجود أو غير نشط.");
       const clientSettings = state.systemSettings.preferences?.clients;
       const responsibleEmployeeEnabled = Boolean(clientSettings && typeof clientSettings === "object" && (clientSettings as Record<string, unknown>).enableResponsibleEmployee);
       const allowEditAccount = Boolean(clientSettings && typeof clientSettings === "object" && (clientSettings as Record<string, unknown>).allowEditAccount);
@@ -1336,6 +1338,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           n: String(input.n).trim(),
           phone: String(input.phone || ""),
           c: Number(input.c) === 1 ? 1 : 0,
+          ...(partyBranchId ? { branchId: partyBranchId } : {}),
           bal: balance,
           customData,
           ...(responsibleEmployeeEnabled ? {} : { responsibleUserId: undefined })
@@ -1350,6 +1353,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           n: String(input.n).trim(),
           phone: String(input.phone || ""),
           c: Number(input.c) === 1 ? 1 : 0,
+          ...(partyBranchId ? { branchId: partyBranchId } : {}),
           bal: openingBalance,
           customData,
           responsibleUserId: responsibleEmployeeEnabled ? input.responsibleUserId : undefined,
