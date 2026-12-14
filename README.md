@@ -26,7 +26,7 @@ Arabic RTL shop-management and point-of-sale system built with an offline-first 
 4. Set ADMIN_USERNAME and a strong ADMIN_PASSWORD. The first successful login with these credentials creates the owner account.
 5. Install dependencies with npm install, then run npm run dev.
 
-In a normal web browser, complete one successful online login before using that same browser profile offline. The Windows desktop client has separate local users stored in its persistent IndexedDB profile; it starts with local admin credentials and does not require a website login.
+In a normal web browser, complete one successful online login before using that same browser profile offline. The Windows desktop client has separate local users stored in its persistent IndexedDB profile; on first launch it asks you to create the local administrator account and does not require a website login.
 
 ## Online/offline priority
 
