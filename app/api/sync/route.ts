@@ -285,6 +285,29 @@ export async function POST(request: Request) {
             rejection = "لا يمكنك تنفيذ هذه العملية على بيانات فرع آخر أو على إعدادات مالية مشتركة.";
             return;
           }
+          if (operation.type === "business.record.delete") {
+            const payload = operation.payload || {};
+            const systemKey = String(payload.systemKey || "");
+            const moduleKey = String(payload.moduleKey || "");
+            const recordId = String(payload.recordId || "");
+            const returnModules: Record<string, string> = {
+              pharmacy: "module-07",
+              "spare-parts": "module-09",
+              "computer-shop": "module-11"
+            };
+            if (returnModules[systemKey] === moduleKey && recordId) {
+              const systems = currentSnapshot.systemSettings.preferences?.businessSystems;
+              const modules = systems && typeof systems === "object"
+                ? (systems as Record<string, Record<string, Array<Record<string, unknown>>>>)[systemKey]
+                : undefined;
+              const stored = modules?.[moduleKey]?.find((row) => String(row.id || "") === recordId);
+              const storedFinal = Boolean(stored && ["مقبول", "مرفوض"].includes(String(stored.status || "")));
+              if (storedFinal && !canDecideBusinessReturn(access)) {
+                rejection = "حذف مرتجع تم اعتماد قراره أو رفضه متاح لمدير مخوّل فقط.";
+                return;
+              }
+            }
+          }
           if (operation.type === "business.record.save") {
             const payload = operation.payload || {};
             const systemKey = String(payload.systemKey || "");
