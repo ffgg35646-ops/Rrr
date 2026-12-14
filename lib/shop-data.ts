@@ -1158,11 +1158,12 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
     }
     case "purchaseOrder.receive": {
       const order = state.purchaseOrders.find((entry) => entry.id === String(payload.purchaseOrderId || ""));
-      if (!order || order.status !== "أمر شراء" || order.approvalStatus === "مرفوض") {
-        throw new Error("لا يمكن استلام الطلب قبل اعتماده وتحويله إلى أمر شراء.");
-      }
-      if (order.convertedInvoiceId || state.docs.some((doc) => doc.purchaseOrderId === order.id)) {
+      if (!order) throw new Error("طلب الشراء غير موجود.");
+      if (order.status === "مستلم" || order.convertedInvoiceId || state.docs.some((doc) => doc.purchaseOrderId === order.id)) {
         throw new Error("تم استلام أمر الشراء وإنشاء فاتورته بالفعل.");
+      }
+      if (order.status !== "أمر شراء" || order.approvalStatus === "مرفوض") {
+        throw new Error("لا يمكن استلام الطلب قبل اعتماده وتحويله إلى أمر شراء.");
       }
       const invoiceDiscountValue = order.invoiceDiscountType === "p"
         ? order.subtotal * Number(order.invoiceDiscount || 0) / 100
