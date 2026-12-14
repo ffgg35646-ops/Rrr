@@ -1170,6 +1170,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       const quote: SalesQuote = {
         id: makeId(), code: nextCode(), partyId, branchId, cart, disc: canApplyInvoiceDiscount ? Number(discount) || 0 : 0,
         total: net, date: quoteDate, validUntil: validUntil || undefined, notes: notes.trim(),
+        discountApprovedBy: ["admin","manager","مدير","مدير النظام","مدير فرع"].includes(String(userRole || "").toLowerCase()) ? userName : "",
         status: "مفتوح", createdAt: new Date().toISOString()
       };
       if (!(await run("quote.save", { quote }))) return;
@@ -1187,18 +1188,12 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     };
     const convertToInvoice = async () => {
       if (!selected || selected.invoiceRef) return feedback("عرض السعر غير متاح للتحويل.", "error");
-      const invoiceId = makeId();
-      const count = snapshot.docs.filter((doc) => doc.name === "المبيعات").length;
-      const invoiceCode = configuredInvoiceCode(snapshot, "sale", invoiceDate, count);
-      const invoice = {
-        id: invoiceId, code: invoiceCode, quoteId: selected.id, name: "المبيعات",
-        partyId: selected.partyId, branchId: selected.branchId, cart: selected.cart.map((line) => ({ ...line })),
-        disc: selected.disc, total: selected.total, refId: null, sellerId: null,
-        pay: Number(invoicePay), reason: "", date: invoiceDate,
-        hour: new Date().getHours(), createdAt: new Date().toISOString()
-      };
-      if (!(await run("invoice.create", { invoice }))) return;
-      if (!(await run("quote.converted", { quoteId: selected.id, invoiceId }))) return;
+      const ok = await run("quote.convert", {
+        quoteId: selected.id,
+        invoiceDate,
+        pay: Number(invoicePay)
+      });
+      if (!ok) return;
       feedback("تم تحويل عرض السعر إلى فاتورة مبيعات وتحديث المخزون والحسابات.");
       setMode("view");
     };
