@@ -5,7 +5,7 @@ import {
   AuthSession, EMPTY_SNAPSHOT, LocalOperation, ShopSnapshot, localDb, type LocalUserRecord
 } from "@/lib/local-db";
 import { applyShopOperation, normaliseSnapshot } from "@/lib/shop-data";
-import { canApplyOperation } from "@/lib/access-control";
+import { canApplyOperation, canAccessBranchOperation, canViewOperation, restrictSnapshotForAccess } from "@/lib/access-control";
 import ErpWorkspace from "@/components/erp-workspace";
 import SyncManagementScreen, { type SyncModeName, type SyncSide } from "@/components/sync-management-screen";
 import LicenseGate, { type LicenseStatus } from "@/components/license-gate";
@@ -657,7 +657,7 @@ export default function HomePage() {
           return;
         }
         const saved = (await db.kv.get("auth"))?.value as AuthSession | undefined;
-        const session: AuthSession = { token: "", deviceToken: saved?.deviceToken || ((await db.kv.get("deviceToken"))?.value as string | undefined), user: { id: selected.id, username: selected.username, role: selected.role }, offlineCredential: { salt: selected.salt, hash: selected.passwordHash }, localUser: true, offline: !navigator.onLine };
+        const session: AuthSession = { token: "", deviceToken: saved?.deviceToken || ((await db.kv.get("deviceToken"))?.value as string | undefined), user: { id: selected.id, username: selected.username, role: selected.role, branchId: selected.branchId || snapshot.branches[0]?.id }, offlineCredential: { salt: selected.salt, hash: selected.passwordHash }, localUser: true, offline: !navigator.onLine };
         await db.kv.put({ key: "auth", value: session });
         setLicenseStatus("checking");
         setAuth(session); setLoginPassword("");
@@ -757,7 +757,7 @@ export default function HomePage() {
       const deviceToken = saved?.deviceToken || ((await db.kv.get("deviceToken"))?.value as string | undefined);
       const session: AuthSession = {
         token: "", deviceToken,
-        user: { id: localPasswordSetupUser.id, username: localPasswordSetupUser.username, role: localPasswordSetupUser.role },
+        user: { id: localPasswordSetupUser.id, username: localPasswordSetupUser.username, role: localPasswordSetupUser.role, branchId: localPasswordSetupUser.branchId || snapshot.branches[0]?.id },
         offlineCredential: { salt, hash: passwordHash },
         localUser: true, offline: !navigator.onLine
       };
@@ -839,8 +839,13 @@ export default function HomePage() {
     const isLocalAdmin = Boolean(auth?.localUser && auth.user.role === "admin");
     const isLocalStaff = Boolean(auth?.localUser && !isLocalAdmin);
     const accessRole = auth?.user.role || "";
-    if ((isWebStaff || isLocalStaff) && !canApplyOperation(snapshot, { privileged: false, roleName: accessRole }, operation)) {
-      throw new Error("ليس لديك صلاحية تنفيذ هذه العملية. راجع مدير المنشأة لتعديل صلاحيات دورك.");
+    const access = { privileged:false, roleName:accessRole, branchId:auth?.user.branchId || "" };
+    if ((isWebStaff || isLocalStaff) && (
+      !canApplyOperation(snapshot, access, operation) ||
+      !canViewOperation(snapshot, access, operation) ||
+      !canAccessBranchOperation(snapshot, access, operation)
+    )) {
+      throw new Error("ليس لديك صلاحية تنفيذ هذه العملية في هذا الفرع. راجع مدير المنشأة لتعديل صلاحيات دورك.");
     }
     const next = applyShopOperation(snapshot, operation);
     await localDb().transaction("rw", localDb().kv, localDb().pending, async () => {
@@ -1293,7 +1298,7 @@ export default function HomePage() {
                 onSetMode={changeSyncMode}
               />
             ) : (
-              <ErpWorkspace page={activePage} snapshot={snapshot} onCommit={commitOperation} userRole={auth.user.role} username={auth.user.username} authSession={auth} onAuthSessionUpdate={(next) => { setAuth(next); void refreshSyncMode(next); }} onNavigate={(nextPage) => setActivePage(nextPage)} />
+              <ErpWorkspace page={activePage} snapshot={auth.localUser && auth.user.role !== "admin" ? restrictSnapshotForAccess(snapshot, { privileged:false, roleName:auth.user.role, branchId:auth.user.branchId || snapshot.branches[0]?.id }) : snapshot} onCommit={commitOperation} userRole={auth.user.role} username={auth.user.username} authSession={auth} onAuthSessionUpdate={(next) => { setAuth(next); void refreshSyncMode(next); }} onNavigate={(nextPage) => setActivePage(nextPage)} />
             )}
           </main>
         </div>
