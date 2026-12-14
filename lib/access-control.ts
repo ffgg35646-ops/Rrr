@@ -8,7 +8,7 @@ const operationModules: Record<string, string> = {
   sale: "المبيعات", "invoice.create": "المبيعات", "quote.save": "المبيعات", "quote.delete": "المبيعات",
   "quote.converted": "المبيعات", "delivery.create": "المبيعات", "delivery.update": "المبيعات",
   "promotion.save": "المبيعات", "promotion.delete": "المبيعات", "cashier.discount.limit": "نقاط البيع", "shift.open": "نقاط البيع", "shift.close": "نقاط البيع",
-  purchase: "المشتريات", "purchaseOrder.save": "المشتريات", "purchaseOrder.approval": "المشتريات", "purchaseOrder.receive": "المشتريات",
+  purchase: "المشتريات", "purchaseOrder.save": "المشتريات", "purchaseOrder.approval": "المشتريات", "purchaseOrder.receive": "المشتريات", "purchaseOrder.delete": "المشتريات",
   "item.save": "المخزون", "item.toggle": "المخزون", "item.delete": "المخزون", "category.save": "المخزون", "category.delete": "المخزون",
   "stock.request": "المخزون", "stock.request.approve": "المخزون", "stock.request.reject": "المخزون",
   "stock.adjust": "المخزون", "stock.count.start": "المخزون", "stock.count.save": "المخزون",
@@ -75,6 +75,7 @@ export function permissionActionForOperation(snapshot: ShopSnapshot, operation: 
     return code && snapshot.financeAccounts.some((entry) => entry.code === code) ? "edit" : "add";
   }
   if (operation.type === "purchaseOrder.receive") return "edit";
+  if (operation.type === "purchaseOrder.delete") return "delete";
   if (operation.type.endsWith(".delete")) return "delete";
   if (operation.type.endsWith(".toggle") || operation.type.endsWith(".status") ||
       operation.type.endsWith(".approval") || operation.type.endsWith(".approve") || operation.type.endsWith(".reject") || operation.type.endsWith(".decide") ||
@@ -205,7 +206,7 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
     const quote = snapshot.quotes.find((row) => row.id === String(payload.quoteId || ""));
     return Boolean(quote && branchMatches(quote.branchId) && (!payload.branchId || branchMatches(payload.branchId)));
   }
-  if (operation.type === "purchaseOrder.approval" || operation.type === "purchaseOrder.receive") {
+  if (operation.type === "purchaseOrder.approval" || operation.type === "purchaseOrder.receive" || operation.type === "purchaseOrder.delete") {
     const order = snapshot.purchaseOrders.find((row) => row.id === String(payload.purchaseOrderId || ""));
     return Boolean(order && branchMatches(order.branchId));
   }
