@@ -1527,8 +1527,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           ).sort((a, b) =>
             (b.kind === "p" ? basePrice * b.value / 100 : b.value) - (a.kind === "p" ? basePrice * a.value / 100 : a.value)
           )[0] : undefined;
-          const expectedPrice = promotion ? Math.max(0, basePrice - (promotion.kind === "p" ? basePrice * promotion.value / 100 : promotion.value)) : basePrice;
-          if (Math.abs(Number(line.p) - expectedPrice) > 0.0001) {
+          const promotedPrice = promotion ? Math.max(0, basePrice - (promotion.kind === "p" ? basePrice * promotion.value / 100 : promotion.value)) : basePrice;
+          const submittedPrice = Number(line.p);
+          const acceptedPrice = Math.abs(submittedPrice - basePrice) <= 0.0001 || Math.abs(submittedPrice - promotedPrice) <= 0.0001;
+          if (!acceptedPrice) {
             throw new Error(isSale ? "تعديل أسعار البيع معطل؛ أعد تحميل السعر المعتمد للصنف." : "تعديل أسعار الشراء معطل؛ أعد تحميل تكلفة الصنف المعتمدة.");
           }
         }
