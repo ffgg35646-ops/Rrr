@@ -82,3 +82,15 @@ test("digital menu endpoint checks both module permission and treasury branch sc
   assert.match(source, /canAccessBranchOperation\(currentSnapshot, access, operation\)/);
   assert.match(source, /operation\.type === "voucher\.create"[\s\S]*?canApplyOperation[\s\S]*?canAccessBranchOperation/);
 });
+
+test("public invoice and menu API failures use generic non-cacheable responses", () => {
+  const invoice = readFileSync(new URL("../app/api/invoice/[token]/route.ts", import.meta.url), "utf8");
+  const menu = readFileSync(new URL("../app/api/menu/[slug]/route.ts", import.meta.url), "utf8");
+  const license = readFileSync(new URL("../app/api/license/check/route.ts", import.meta.url), "utf8");
+  assert.match(invoice, /Cache-Control.*no-store/);
+  assert.match(invoice, /تعذر تحميل الفاتورة الآن/);
+  assert.match(menu, /تعذر تحميل المنيو الآن/);
+  assert.match(menu, /تعذر استقبال الطلب الآن/);
+  assert.match(license, /تعذر التحقق من ترخيص الجهاز حاليًا/);
+  assert.doesNotMatch(license, /error:\s*message\s*,\s*\{\s*status:\s*503/);
+});
