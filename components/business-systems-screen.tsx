@@ -115,7 +115,7 @@ const moduleFields: Record<string, Field[][]> = {
     [f("itemCode","كود القطعة"),f("barcode","الباركود"),f("counted","الكمية الفعلية","number"),f("systemQty","كمية النظام","number"),f("date","تاريخ الجرد","date"),f("notes","ملاحظات")],
     [f("transactionType","نوع الحركة","select",["بيع","شراء"]),f("invoiceNo","رقم الفاتورة"),f("customer","العميل"),f("supplier","المورد"),f("itemCode","كود القطعة"),f("quantity","الكمية","number"),f("unitPrice","سعر الوحدة","number"),f("paid","المبلغ المدفوع","number"),f("date","التاريخ","date"),f("paymentMethod","طريقة الدفع","select",["نقدي","تحويل","بطاقة"])],
     [f("name","اسم المورد/العميل"),f("phone","الهاتف","tel"),f("address","العنوان"),f("balance","الرصيد","number")],
-    [f("returnNo","رقم المرتجع"),f("itemCode","كود القطعة"),f("quantity","الكمية","number"),f("reason","السبب"),f("date","التاريخ","date"),f("status","الحالة","select",["قيد المراجعة","مقبول","مرفوض"])],
+    [f("returnNo","رقم المرتجع"),f("originalInvoice","فاتورة البيع الأصلية"),f("itemCode","كود القطعة"),f("quantity","الكمية","number"),f("unitPrice","سعر الوحدة","number"),f("amount","قيمة المرتجع","number"),f("reason","السبب"),f("date","التاريخ","date"),f("status","الحالة","select",["قيد المراجعة","مقبول","مرفوض"])],
     [f("from","من تاريخ","date"),f("to","إلى تاريخ","date"),f("reportType","نوع التقرير"),f("notes","ملاحظات")]
   ],
   salon: [
@@ -226,6 +226,9 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       "module-07": { trainee:["module-02","name"] },
       "module-08": { trainee:["module-02","name"] }
     },
+    "spare-parts": {
+      "module-09": { originalInvoice:["module-07","invoiceNo"], itemCode:["module-07","itemCode"] }
+    },
     "law-office": {
       "module-03": { client:["module-02","name"] },
       "module-05": { caseNo:["module-03","caseNo"], court:["module-04","name"] },
@@ -276,7 +279,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     setEditing(null); setCertificateToPrint(null); setOrderToPrint(null); setKitchenToPrint(null);
     const initial = Object.fromEntries(activeFields.map((field) => [field.key, field.type === "date" ? today() : ""]));
     initial.branchId = snapshot.branches.find((branch) => !branch.off)?.id || "";
-    if (selected?.key === "pharmacy" && activeModuleDef?.key === "module-07") initial.status = "قيد المراجعة";
+    if ((selected?.key === "pharmacy" && activeModuleDef?.key === "module-07") || (selected?.key === "spare-parts" && activeModuleDef?.key === "module-09")) initial.status = "قيد المراجعة";
     if ((selected?.key === "computer-shop" && activeModuleDef?.key === "module-06") || (selected?.key === "spare-parts" && activeModuleDef?.key === "module-07")) { initial.transactionType = "بيع"; initial.paid = "0"; }
     if (selected?.key === "restaurant") {
       if (activeModuleDef?.key === "module-03") initial.available = "نعم";
