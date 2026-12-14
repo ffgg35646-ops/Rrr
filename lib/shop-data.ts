@@ -1116,13 +1116,21 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       }
       const code = String(input.code || "").trim();
       if (!code) throw new Error("رقم طلب الشراء مطلوب.");
+      const orderDate = String(input.date || today());
+      const parsedOrderDate = Date.parse(orderDate + "T00:00:00Z");
+      if (orderDate.length !== 10 || orderDate[4] !== "-" || orderDate[7] !== "-" ||
+        !Number.isFinite(parsedOrderDate) || new Date(parsedOrderDate).toISOString().slice(0, 10) !== orderDate) {
+        throw new Error("تاريخ طلب الشراء غير صحيح.");
+      }
+      const orderTotal = Math.round((subtotal - invoiceDiscountValue) * 100) / 100;
+      if (orderTotal <= 0) throw new Error("إجمالي طلب الشراء يجب أن يكون أكبر من صفر.");
       if (state.purchaseOrders.some((entry) => entry.id !== input.id && entry.code === code)) throw new Error("رقم طلب الشراء مستخدم بالفعل.");
       const clean: PurchaseOrder = {
         ...input, id: String(input.id || operation.id), code,
-        partyId: supplier.id, branchId, date: String(input.date || today()), lines,
+        partyId: supplier.id, branchId, date: orderDate, lines,
         subtotal: Math.round(subtotal * 100) / 100,
         invoiceDiscount, invoiceDiscountType: input.invoiceDiscountType === "p" ? "p" : "v",
-        total: Math.round((subtotal - invoiceDiscountValue) * 100) / 100,
+        total: orderTotal,
         notes: String(input.notes || ""),
         attachments,
         status: purchaseSettings.requireApproval === true ? "طلب شراء" : input.status === "أمر شراء" ? "أمر شراء" : "طلب شراء",
