@@ -2,17 +2,17 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "REE | إدارة المحل",
+  title: "السيستم | إدارة الأعمال",
   description: "نظام إدارة المبيعات والمشتريات والمخزون والخزينة، مع وضع يعمل دون اتصال.",
   manifest: "/manifest.webmanifest",
-  applicationName: "REE"
+  applicationName: "السيستم"
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#0d3b33"
+  themeColor: "#10243a"
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

@@ -196,7 +196,7 @@ const nowIso = () => new Date().toISOString();
 export function createDefaultSnapshot(): ShopSnapshot {
   return {
     version: 1,
-    name: "REE لإدارة المحل",
+    name: "السيستم",
     balances: [7200, 12500, 3300],
     week: [900, 1400, 1100, 2600, 700, 0, 1250],
     buy: 4300,

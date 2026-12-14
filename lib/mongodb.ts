@@ -1,7 +1,7 @@
 import { MongoClient, type Db } from "mongodb";
 
 const uri = process.env.MONGODB_URI;
-const dbName = process.env.MONGODB_DB || "rrr_shop";
+const dbName = process.env.MONGODB_DB || "السيستم";
 
 if (!uri) {
   // Keep the error explicit: no silent in-memory fallback for the online source of truth.

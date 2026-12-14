@@ -1,8 +1,8 @@
 {
-  "name": "rrr-windows-desktop",
+  "name": "system-windows-desktop",
   "version": "1.0.0",
   "private": true,
-  "description": "RRR Windows desktop shell compatible with Windows 7",
+  "description": "السيستم Windows desktop shell compatible with Windows 7",
   "main": "main.cjs",
   "scripts": {
     "dist": "electron-builder --win nsis --x64 --ia32",
@@ -17,10 +17,18 @@
   },
   "build": {
     "appId": "com.rrr.shop",
-    "productName": "RRR - إدارة المحل",
+    "productName": "السيستم - إدارة الأعمال",
     "asar": true,
-    "directories": { "output": "release" },
-    "files": ["main.cjs", "preload.cjs", "setup.html", "offline.html", "package.json"],
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "setup.html",
+      "offline.html",
+      "package.json"
+    ],
     "publish": [
       {
         "provider": "github",
@@ -30,8 +38,16 @@
       }
     ],
     "win": {
-      "target": [{ "target": "nsis", "arch": ["x64", "ia32"] }],
-      "artifactName": "RRR-Windows-${arch}-Setup-${version}.exe"
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64",
+            "ia32"
+          ]
+        }
+      ],
+      "artifactName": "System-Windows-${arch}-Setup-${version}.exe"
     },
     "nsis": {
       "oneClick": false,
@@ -39,7 +55,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "RRR - إدارة المحل"
+      "shortcutName": "السيستم - إدارة الأعمال"
     }
   }
 }
