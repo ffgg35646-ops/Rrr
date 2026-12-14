@@ -179,6 +179,9 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
     return (!existing || branchMatches(existing.branchId)) && (!incoming.branchId || branchMatches(incoming.branchId));
   }
   if (operation.type === "business.record.save") {
+    const incoming = nested("record");
+    const financeId = "business-finance:" + String(payload.systemKey || "") + ":" + String(incoming.id || "");
+    if (snapshot.expenses.some((entry) => entry.id === financeId)) return false;
     const record = nested("record");
     const system = snapshot.systemSettings.preferences?.businessSystems;
     const modules = system && typeof system === "object" ? (system as Record<string, Record<string, Array<Record<string, unknown>>>>)[String(payload.systemKey || "")] : undefined;
@@ -186,6 +189,8 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
     return existing ? branchMatches(existing.branchId) && (!record.branchId || branchMatches(record.branchId)) : (!record.branchId || branchMatches(record.branchId));
   }
   if (operation.type === "business.record.delete") {
+    const financeId = "business-finance:" + String(payload.systemKey || "") + ":" + String(payload.recordId || "");
+    if (snapshot.expenses.some((entry) => entry.id === financeId)) return false;
     const system = snapshot.systemSettings.preferences?.businessSystems;
     const modules = system && typeof system === "object" ? (system as Record<string, Record<string, Array<Record<string, unknown>>>>)[String(payload.systemKey || "")] : undefined;
     const record = modules?.[String(payload.moduleKey || "")]?.find((row) => String(row.id || "") === String(payload.recordId || ""));
@@ -247,7 +252,11 @@ export function canApplyOperation(snapshot: ShopSnapshot, access: AccessContext,
 
 export function restrictOperationForAccess(snapshot: ShopSnapshot, access: AccessContext, operation: ShopOperation): ShopOperation | null {
   if (!canViewOperation(snapshot, access, operation)) return null;
-  if (access.privileged || !access.branchId || access.branchId === "*" || operation.type !== "item.save") return operation;
+  if (access.privileged || !access.branchId || access.branchId === "*") return operation;
+  if (operation.type === "business.record.save" || operation.type === "business.record.delete") {
+    return { ...operation, payload: { ...(operation.payload || {}), skipFinanceSync: true } };
+  }
+  if (operation.type !== "item.save") return operation;
   const payload = operation.payload || {};
   const incoming = payload.item && typeof payload.item === "object" ? payload.item as Record<string, unknown> : null;
   if (!incoming) return null;
