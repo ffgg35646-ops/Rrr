@@ -1,3608 +1,550 @@
-export type AccountIndex = 0 | 1 | 2;
-export type Branch = {
-  id: string; key: string; n: string; phone?: string; activity?: string;
-  address?: string; register?: string; tax?: string; email?: string; city?: string; country?: string; partnerList?: string; productList?: string; off?: boolean; primary?: boolean;
-};
-export type ItemVariant = {
-  id: string; code: string; bar: string; color: string; size: string; model: string; season: string;
-  cost: number; price: number; min: number; stock: Record<string, number>; off?: boolean;
-};
-export type ShopItem = {
-  id: string; code: string; n: string; bar: string; cat: string; unit: string;
-  cost: number; price: number; min: number; stock: Record<string, number>; variants?: ItemVariant[]; off?: boolean;
-};
-export type PartyContact = { name: string; phone: string; email: string };
-export type PartyAttachment = { name: string; type: string; size: number; dataUrl: string };
-export type Party = {
-  id: string; n: string; phone: string; c: 0 | 1; bal: number; off?: boolean; branchId?: string;
-  code?: string; kind?: "فردي" | "تجاري"; nationalId?: string; taxNumber?: string; commercialRegister?: string;
-  contactName?: string; email?: string; address1?: string; address2?: string; district?: string; responsibleUserId?: string;
-  city?: string; postalCode?: string; province?: string; country?: string; notes?: string;
-  contacts?: PartyContact[]; attachments?: PartyAttachment[]; customData?: Record<string, string>;
-};
-export type InvoiceLine = { itemId: string; variantId?: string; q: number; p: number; cost: number };
-export type InvoiceDoc = {
-  id: string; code?: string; name: string; partyId: string; branchId?: string; cart: InvoiceLine[]; disc: number; total: number;
-  refId: string | null; sellerId: string | null; pay: number | null; paidAmount?: number; reason?: string; quoteId?: string;
-  shiftId?: string; cashier?: string; discountApprovedBy?: string; shippingFee?: number;
-  date: string; hour: number; createdAt: string;
-  paymentParts?: Array<{ account: number; amount: number }>;
-  sourceSystem?: string;
-  deliveryOrderId?: string;
-  taxAmount?: number;
-  purchaseOrderId?: string;
-  returnDueOffset?: number;
-};
-export type PurchaseOrderLine = { itemId: string; variantId?: string; description: string; quantity: number; price: number; discount: number; discountType: "p" | "v"; tax: number; taxId?: string; taxIncluded?: boolean; total: number };
-export type PurchaseOrder = { id: string; code: string; partyId: string; branchId: string; date: string; lines: PurchaseOrderLine[]; subtotal: number; invoiceDiscount: number; invoiceDiscountType: "p" | "v"; total: number; notes: string; attachments: Array<{ name: string; type: string; size: number; dataUrl: string }>; status: "طلب شراء" | "أمر شراء" | "مرفوض" | "مستلم"; approvalStatus?: "معلق" | "معتمد" | "مرفوض"; approvalBy?: string; approvalAt?: string; approvalNote?: string; convertedInvoiceId?: string; createdAt: string };
-export type SalesQuote = {
-  id: string; code: string; partyId: string; branchId: string; cart: InvoiceLine[]; disc: number; total: number;
-  date: string; validUntil?: string; notes?: string; status: "مفتوح" | "محول إلى فاتورة" | "ملغي"; invoiceRef?: string; discountApprovedBy?: string;
-  createdAt: string; updatedAt?: string;
-};
-export type CRMActivity = { id: string; type: "اتصال" | "اجتماع" | "بريد" | "ملاحظة"; date: string; text: string; user: string };
-export type CRMLead = {
-  id: string; name: string; company: string; phone: string; email: string; source: string;
-  stage: "جديدة" | "تم التواصل" | "مؤهلة" | "عرض سعر" | "تفاوض" | "تم كسبها" | "مفقودة";
-  owner: string; expectedValue: number; nextFollowUp: string; notes: string; activities: CRMActivity[];
-  partyId?: string; createdAt: string; updatedAt: string;
-};
-export type ERPProject = {
-  id: string; code: string; name: string; clientId?: string; manager: string; description: string;
-  startDate: string; dueDate: string; budget: number; status: "مخطط" | "نشط" | "متوقف" | "مكتمل" | "ملغي";
-  createdAt: string; updatedAt: string;
-};
-export type ERPTaskComment = { id: string; text: string; user: string; createdAt: string };
-export type ERPTask = {
-  id: string; projectId: string; title: string; description: string; assignee: string;
-  priority: "منخفضة" | "متوسطة" | "عالية" | "عاجلة";
-  status: "جديدة" | "قيد التنفيذ" | "بانتظار" | "مكتملة" | "ملغاة";
-  startDate: string; dueDate: string; estimateHours: number; actualHours: number;
-  comments: ERPTaskComment[]; createdAt: string; updatedAt: string;
-};
-export type DeliveryOrder = { id: string; code: string; partyId: string; phone: string; address: string; branchId: string; lines: InvoiceLine[]; shippingFee: number; discountTotal?: number; total: number; sourceSystem?: string; status: "جديد" | "قيد التجهيز" | "خرج للشحن" | "تم التسليم" | "ملغي"; invoiceId?: string; company: string; trackingNo: string; notes: string; createdAt: string; };
-export type ClothingPromotion = { id: string; name: string; kind: "p" | "v"; value: number; target: "all" | "category" | "item"; targetId: string; startsAt: string; endsAt: string; active: boolean; };
-export type CapitalMovement = { id: string; date: string; kind: "إضافة" | "سحب"; amount: number; account: AccountIndex; note: string; };
-export type CashierShift = {
-  id: string; cashier: string; branchId: string; openingCash: number; openedAt: string;
-  status: "مفتوحة" | "مغلقة"; closedAt?: string; closingCash?: number;
-  expectedCash?: number; variance?: number; notes?: string;
-};
-export type ApprovalRequest = {
-  id: string; kind: "مصروف"; category: string; amount: number; account: AccountIndex; note: string;
-  requestedBy: string; requestedAt: string; status: "معلق" | "معتمد" | "مرفوض";
-  decidedBy?: string; decidedAt?: string; decisionNote?: string; expenseId?: string;
-};
-export type Voucher = { id: string; type: string; partyId: string; parts: number[]; note: string; date: string; allocations?: Array<{ invoiceId: string; amount: number }>; off?: boolean };
-export type LedgerEntry = { id: string; a: AccountIndex; amount: number; date: string; text: string };
-export type CheckRecord = {
-  id: string; no: string; partyId: string; amount: number; due: string;
-  status: "منتظر" | "تم الصرف" | "مرتد"; direction: "in" | "out";
-};
-export type BankMatch = { id: string; date: string; statement: number; book: number };
-export type StockMovement = { id: string; date: string; type: string; itemId: string; branchId: string; quantity: number; unitCost: number; note: string };
-export type PartyMovement = { id: string; date: string; partyId: string; type: string; amount: number; after: number };
-export type ExpenseEntry = { id: string; date: string; kind: "مصروف" | "إيراد"; category: string; amount: number; account: AccountIndex; note: string };
-export type StockMove = { id: string; name: string; text: string; date: string };
-export type ShopUser = {
-  id: string; n: string; user: string; branchId: string; phone: string; email: string;
-  role: string; type?: "مستخدم" | "موظف"; off?: boolean;
-};
-export type Seller = { id: string; n: string; code: string; branchId: string; user: string; rate: number; off?: boolean };
-export type StockCount = { branchId: string; start: Record<string, number>; baseline?: Record<string, number>; counted: Record<string, number>; openedAt: string };
-export type StockRequest = { id: string; branchId: string; type: "استلام" | "صرف"; source: string; note: string; date: string; requestedBy?: string; decidedBy?: string; decidedAt?: string; decisionNote?: string; lines: Array<{ itemId: string; quantity: number }>; status: "في انتظار الإذن" | "تمت" | "مرفوضة" };
+"use client";
 
-export type FinanceAccount = { code: string; name: string; parent: string; branchId?: string; active: boolean };
-export type JournalLine = { account: string; note: string; debit: number; credit: number; costCenterId?: string };
-export type JournalEntry = { id: string; no: string; date: string; description: string; source: string; lines: JournalLine[]; total: number; status: "معلق" | "تمت" | "مرفوض"; createdAt: string; decidedBy?: string; decidedAt?: string; decisionNote?: string };
-export type FinanceTreasury = { id: string; name: string; code: string; type: "cash" | "bank"; branchId: string; receive: boolean; issue: boolean; active: boolean };
-export type CostCenter = { id: string; code: string; name: string; active: boolean };
-export type AccountingPeriod = { id: string; name: string; date: string; closedAt: string; closingEntryId?: string };
+import { useMemo, useState, type FormEvent } from "react";
+import { getUserFacingError } from "@/lib/user-facing-error";
+import type { ShopSnapshot } from "@/lib/shop-data";
+import { buildBusinessSystemReport } from "@/lib/business-system-reports";
 
-export type HRMSRecord = {
-  id: string; employeeId?: string; status?: string; net?: number; month?: string; amount?: number;
-  code?: string; username?: string; name?: string; nationalId?: string; phone?: string; email?: string;
-  department?: string; jobTitle?: string; branchId?: string; hireDate?: string; contractType?: string; contractEnd?: string; basicSalary?: number;
-  date?: string; checkIn?: string; checkOut?: string; lateMinutes?: number; type?: string; from?: string; to?: string; days?: number | string[]; reason?: string;
-  basic?: number; allowances?: number; deductions?: number; installments?: number; monthly?: number; paid?: number;
-  start?: string; end?: string; graceMinutes?: number; kind?: string; interviewDate?: string; stage?: string; score?: number; evaluator?: string; notes?: string;
-  [key: string]: unknown;
+type Field = { key: string; label: string; type?: string; options?: string[] };
+type Module = { key: string; label: string };
+type System = { key: string; name: string; english: string; description: string; modules: Module[]; fields: Field[]; note?: string };
+type RecordRow = Record<string, unknown> & { id: string };
+
+const moduleNames = (labels: string[]): Module[] => labels.map((label, index) => ({
+  key: "module-" + String(index + 1).padStart(2, "0"),
+  label
+}));
+
+const systems: System[] = [
+  { key: "clinic", name: "نظام إدارة العيادات", english: "Clinic Management", description: "إدارة المرضى والزيارات والخدمات الطبية ومواعيد الأطباء.", modules: moduleNames(["لوحة تحكم العيادة","المرضى والملفات الطبية","الأطباء والتخصصات","حجز المواعيد والاستقبال","الكشف والتشخيص","الروشتات الطبية","التحاليل والأشعة","الفواتير والتحصيل","التأمين الطبي","التقارير الطبية والمالية"]), fields: [{key:"code",label:"كود الملف"},{key:"name",label:"اسم المريض"},{key:"phone",label:"الهاتف",type:"tel"},{key:"date",label:"التاريخ",type:"date"},{key:"doctor",label:"الطبيب"},{key:"specialty",label:"التخصص"},{key:"service",label:"الخدمة"},{key:"amount",label:"القيمة",type:"number"},{key:"status",label:"الحالة",options:["جديد","مؤكد","تم","ملغي","مدفوع","غير مدفوع"]},{key:"notes",label:"ملاحظات"}] },
+  { key: "pharmacy", name: "نظام إدارة الصيدليات", english: "Pharmacy Management", description: "إدارة الأدوية والمخزون والمبيعات والمشتريات والصلاحية.", modules: moduleNames(["لوحة تحكم الصيدلية","الأدوية والتصنيفات","الباركود والبيع السريع","المخزون والتشغيلات","تواريخ الصلاحية والتنبيهات","المشتريات والموردون","المرتجعات","الوصفات الطبية","الخزينة والحسابات","تقارير المبيعات والأرباح"]), fields: [{key:"code",label:"كود الصنف"},{key:"name",label:"اسم الدواء/الصنف"},{key:"barcode",label:"الباركود"},{key:"category",label:"التصنيف"},{key:"quantity",label:"الكمية",type:"number"},{key:"expiry",label:"تاريخ الصلاحية",type:"date"},{key:"cost",label:"سعر التكلفة",type:"number"},{key:"price",label:"سعر البيع",type:"number"},{key:"supplier",label:"المورد"},{key:"status",label:"الحالة",options:["متاح","قارب على الانتهاء","منتهي","موقوف"]}] },
+  { key: "gym", name: "نظام إدارة الجيمات", english: "Gym Management", description: "إدارة الأعضاء والاشتراكات والمدربين والحضور والخدمات.", modules: moduleNames(["لوحة تحكم الجيم","الأعضاء والاشتراكات","الباقات والأسعار","تجديد وتجميد الاشتراكات","الحضور والانصراف","المدربون والجداول","برامج التدريب","القياسات والمتابعة","المبيعات والخدمات","الخزينة والتقارير"]), fields: [{key:"code",label:"كود العضوية"},{key:"name",label:"اسم العضو"},{key:"phone",label:"الهاتف",type:"tel"},{key:"plan",label:"الباقة"},{key:"trainer",label:"المدرب"},{key:"startDate",label:"بداية الاشتراك",type:"date"},{key:"endDate",label:"نهاية الاشتراك",type:"date"},{key:"amount",label:"قيمة الاشتراك",type:"number"},{key:"status",label:"الحالة",options:["نشط","موقوف","مجمد","منتهي"]}] },
+  { key: "real-estate", name: "نظام إدارة العقارات", english: "Real Estate Management", description: "إدارة العقارات والوحدات والملاك والعملاء والإيجارات والبيع.", modules: moduleNames(["لوحة العقارات","العقارات والوحدات","الملاك والعملاء","عقود الإيجار والبيع","الأقساط والتحصيل","العمولات والوسطاء","الصيانة والبلاغات","المصروفات والإيرادات","المستندات والمرفقات","تقارير الإشغال والتحصيل"]), fields: [{key:"code",label:"كود العقار/العقد"},{key:"name",label:"اسم العميل/المالك"},{key:"phone",label:"الهاتف",type:"tel"},{key:"property",label:"العقار"},{key:"unit",label:"رقم الوحدة"},{key:"contractDate",label:"تاريخ العقد",type:"date"},{key:"dueDate",label:"موعد الاستحقاق",type:"date"},{key:"amount",label:"القيمة",type:"number"},{key:"status",label:"الحالة",options:["متاح","مؤجر","مباع","نشط","منتهي","متأخر"]}] },
+  { key: "computer-shop", name: "نظام إدارة محلات الكمبيوتر", english: "Computer Shop Management", description: "إدارة أجهزة الكمبيوتر وقطع الغيار والتجميعات والمبيعات والضمان.", modules: moduleNames(["لوحة المحل","الأجهزة وقطع الكمبيوتر","التجميعات والمكونات","الأرقام التسلسلية","المخزون والباركود","المبيعات والمشتريات","الضمان والصيانة","طلبات الصيانة","الموردون والعملاء","الأرباح والتقارير","مرتجعات المبيعات"]), fields: [{key:"code",label:"كود الصنف"},{key:"name",label:"اسم الجهاز/القطعة"},{key:"serial",label:"الرقم التسلسلي"},{key:"category",label:"التصنيف"},{key:"quantity",label:"الكمية",type:"number"},{key:"cost",label:"التكلفة",type:"number"},{key:"price",label:"سعر البيع",type:"number"},{key:"warrantyEnd",label:"نهاية الضمان",type:"date"},{key:"customer",label:"العميل"},{key:"status",label:"الحالة",options:["متاح","مباع","تحت الصيانة","داخل الضمان","خارج الضمان"]}] },
+  { key: "law-office", name: "نظام إدارة مكاتب المحاماة", english: "Law Office Management", description: "إدارة الموكلين والقضايا والجلسات والمستندات والأتعاب.", modules: moduleNames(["لوحة المكتب","الموكلون والعملاء","القضايا والملفات","المحاكم والدوائر","الجلسات والمواعيد","المهام والتكليفات","المحامون وفريق العمل","المستندات والمذكرات","الأتعاب والمصروفات","التنبيهات والتقارير"]), fields: [{key:"caseNo",label:"رقم القضية"},{key:"name",label:"اسم الموكل"},{key:"phone",label:"الهاتف",type:"tel"},{key:"court",label:"المحكمة"},{key:"caseType",label:"نوع القضية"},{key:"lawyer",label:"المحامي المسؤول"},{key:"nextSession",label:"الجلسة القادمة",type:"date"},{key:"amount",label:"الأتعاب/المصروفات",type:"number"},{key:"status",label:"الحالة",options:["جديدة","منظورة","مؤجلة","تم الحكم","مغلقة"]}] },
+  { key: "spare-parts", name: "نظام إدارة قطع الغيار", english: "Spare Parts Management", description: "إدارة قطع الغيار وأرقامها وتوافقها مع الموديلات والمخازن.", modules: moduleNames(["لوحة قطع الغيار","الأصناف وأرقام القطع","الماركات والموديلات","توافق القطع مع المركبات","المخازن والرفوف","الباركود والجرد","المبيعات والمشتريات","الموردون والعملاء","المرتجعات والضمان","تقارير الحركة والأرباح"]), fields: [{key:"code",label:"كود الصنف"},{key:"name",label:"اسم قطعة الغيار"},{key:"partNo",label:"رقم القطعة"},{key:"brand",label:"الماركة"},{key:"vehicle",label:"السيارة/الموديل"},{key:"shelf",label:"المخزن/الرف"},{key:"quantity",label:"الكمية",type:"number"},{key:"cost",label:"التكلفة",type:"number"},{key:"price",label:"سعر البيع",type:"number"},{key:"status",label:"الحالة",options:["متاح","غير متاح","محجوز","مرتجع"]}] },
+  { key: "salon", name: "نظام إدارة صالونات الحلاقة", english: "Salon & Barbershop Management", description: "إدارة الحجوزات والعملاء والحلاقين والخدمات والعمولات.", modules: moduleNames(["لوحة الصالون","العملاء وسجل الزيارات","الحجوزات والمواعيد","الحلاقون والموظفون","الخدمات والأسعار","الطوابير وتنظيم الدور","العمولات والمكافآت","الباقات والاشتراكات","المبيعات والمصروفات","تقارير الأداء والإيرادات"]), fields: [{key:"name",label:"اسم العميل"},{key:"phone",label:"الهاتف",type:"tel"},{key:"service",label:"الخدمة"},{key:"employee",label:"الحلاق/الموظف"},{key:"date",label:"التاريخ",type:"date"},{key:"time",label:"الوقت",type:"time"},{key:"duration",label:"المدة بالدقائق",type:"number"},{key:"amount",label:"السعر",type:"number"},{key:"status",label:"الحالة",options:["محجوز","مؤكد","تم","لم يحضر","ملغي"]}] },
+  { key: "flight-booking", name: "نظام إدارة حجز الطيران", english: "Flight Booking Management", description: "إدارة طلبات السفر والمسافرين والحجوزات والتذاكر ومتابعتها.", note: "إدارة ملفات العملاء والحجوزات تعمل دون إنترنت. البحث الحي عن الرحلات وتأكيد المقاعد وإصدار التذاكر يتطلب اتصالًا بمزود حجز أو شركة طيران.", modules: moduleNames(["لوحة الحجوزات","العملاء والمسافرون","طلبات وعروض السفر","الحجوزات ومسارات الرحلات","بيانات التذاكر","التعديلات والإلغاءات","المدفوعات والعمولات","الموردون وشركات الطيران","ملفات السفر والمستندات","تقارير الحجوزات والمبيعات"]), fields: [{key:"bookingNo",label:"رقم الحجز"},{key:"passenger",label:"اسم المسافر"},{key:"phone",label:"الهاتف",type:"tel"},{key:"route",label:"مسار الرحلة"},{key:"travelDate",label:"تاريخ السفر",type:"date"},{key:"airline",label:"شركة الطيران"},{key:"ticketNo",label:"رقم التذكرة"},{key:"amount",label:"القيمة",type:"number"},{key:"status",label:"الحالة",options:["طلب جديد","عرض سعر","مؤكد","صدر","ملغي","مسترد"]}] },
+  { key: "driving-school", name: "نظام إدارة مدارس تعليم القيادة", english: "Driving School Management", description: "إدارة المتدربين والمدربين والمركبات والدروس والاختبارات.", modules: moduleNames(["لوحة المدرسة","المتدربون والتسجيل","المدربون","المركبات والفحص","جدولة الدروس العملية","الدروس النظرية","الحضور وساعات التدريب","الاختبارات والتقييم","الرسوم والمدفوعات","التقارير وشهادات الإتمام"]), fields: [{key:"code",label:"كود المتدرب"},{key:"name",label:"اسم المتدرب"},{key:"phone",label:"الهاتف",type:"tel"},{key:"instructor",label:"المدرب"},{key:"vehicle",label:"المركبة"},{key:"lessonDate",label:"تاريخ الدرس",type:"date"},{key:"hours",label:"ساعات التدريب",type:"number"},{key:"amount",label:"الرسوم",type:"number"},{key:"status",label:"الحالة",options:["مسجل","قيد التدريب","جاهز للاختبار","ناجح","راسب","مكتمل"]}] },
+  { key: "restaurant", name: "نظام إدارة المطاعم", english: "Restaurant Management", description: "إدارة الطاولات والطلبات والتوصيل والمطبخ والمخزون والمشتريات والحسابات.", modules: moduleNames(["لوحة تحكم المطعم","الطاولات والصالات","قائمة الطعام","طلبات داخل المطعم","طلبات التوصيل والاستلام","تجهيزات المطبخ","المشتريات والموردون","المخزون والخامات","الخزينة والمصروفات","تقارير المطعم"]), fields: [{key:"orderNo",label:"رقم الطلب"},{key:"itemCode",label:"كود الصنف"},{key:"itemName",label:"اسم الصنف"},{key:"quantity",label:"الكمية",type:"number"},{key:"total",label:"الإجمالي",type:"number"},{key:"status",label:"الحالة",options:["جديد","قيد التجهيز","جاهز","تم التسليم","ملغي"]}] },
+  { key: "cashier", name: "نظام الكاشير", english: "Point of Sale", description: "واجهة نقاط البيع والفواتير السريعة والسداد والمرتجعات.", modules: moduleNames(["واجهة الكاشير","اختيار الأصناف والباركود","سلة البيع والخصومات","طرق الدفع والتحصيل","الفواتير والمرتجعات"]), fields: [{key:"code",label:"كود الصنف"},{key:"name",label:"اسم الصنف"},{key:"quantity",label:"الكمية",type:"number"},{key:"price",label:"السعر",type:"number"}] },
+  { key: "clothing-commerce", name: "نظام إدارة الملابس", english: "Clothing Management", description: "إدارة الملابس والمقاسات والألوان والمخزون والمبيعات والمرتجعات.", modules: moduleNames(["لوحة نشاط الملابس","الأصناف والموديلات","الألوان والمقاسات","المخزون والباركود","المبيعات والمرتجعات","الموردون والمشتريات","العروض والخصومات","تقارير النشاط"]), fields: [{key:"code",label:"كود الصنف"},{key:"name",label:"اسم الصنف"},{key:"barcode",label:"الباركود"},{key:"size",label:"المقاس"},{key:"color",label:"اللون"},{key:"quantity",label:"الكمية",type:"number"},{key:"price",label:"سعر البيع",type:"number"}] }
+
+];
+
+const f = (key: string, label: string, type?: string, options?: string[]): Field => ({ key, label, type, options });
+const moduleFields: Record<string, Field[][]> = {
+  clinic: [
+    [], 
+    [f("patientNo","رقم الملف"),f("name","اسم المريض"),f("phone","الهاتف","tel"),f("birthDate","تاريخ الميلاد","date"),f("gender","النوع","select",["ذكر","أنثى"]),f("bloodType","فصيلة الدم"),f("allergies","الحساسية والأمراض المزمنة")],
+    [f("name","اسم الطبيب"),f("specialty","التخصص"),f("license","رقم الترخيص"),f("phone","الهاتف","tel"),f("fee","سعر الكشف","number"),f("status","الحالة","select",["نشط","غير نشط"])],
+    [f("patient","المريض"),f("doctor","الطبيب"),f("date","تاريخ الموعد","date"),f("time","وقت الموعد","time"),f("reason","سبب الزيارة"),f("status","الحالة","select",["جديد","مؤكد","حضر","لم يحضر","ملغي"])],
+    [f("patient","المريض"),f("doctor","الطبيب"),f("date","تاريخ الكشف","date"),f("diagnosis","التشخيص"),f("treatment","العلاج"),f("followUp","موعد المتابعة","date")],
+    [f("patient","المريض"),f("doctor","الطبيب"),f("date","التاريخ","date"),f("medicine","اسم الدواء"),f("dose","الجرعة"),f("duration","المدة"),f("instructions","تعليمات الاستخدام")],
+    [f("patient","المريض"),f("testName","التحليل/الأشعة"),f("requestedAt","تاريخ الطلب","date"),f("result","النتيجة"),f("lab","المعمل"),f("status","الحالة","select",["مطلوب","قيد التنفيذ","جاهز","تم التسليم"])],
+    [f("invoiceNo","رقم الفاتورة"),f("patient","المريض"),f("date","التاريخ","date"),f("total","الإجمالي","number"),f("paid","المدفوع","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","بطاقة","تحويل","تأمين"]),f("status","الحالة","select",["مدفوعة","جزئية","آجلة"])],
+    [f("insurer","شركة التأمين"),f("policyNo","رقم الوثيقة"),f("patient","المريض"),f("coverage","نسبة التغطية","number"),f("expiry","انتهاء الوثيقة","date"),f("status","الحالة","select",["سارية","منتهية","موقوفة"])],
+    [f("reportName","اسم التقرير"),f("from","من تاريخ","date"),f("to","إلى تاريخ","date"),f("notes","ملاحظات")]
+  ],
+  pharmacy: [
+    [],
+    [f("code","كود الدواء"),f("name","اسم الدواء"),f("barcode","الباركود"),f("activeIngredient","المادة الفعالة"),f("category","التصنيف"),f("unit","الوحدة"),f("minStock","حد إعادة الطلب","number")],
+    [f("invoiceNo","رقم فاتورة البيع"),f("itemCode","كود/باركود الدواء"),f("batchNo","رقم التشغيلة"),f("itemName","اسم الدواء"),f("quantity","الكمية","number"),f("unitPrice","سعر الوحدة","number"),f("discount","الخصم","number"),f("total","الإجمالي","number"),f("date","التاريخ","date"),f("customer","العميل"),f("paymentMethod","طريقة الدفع","select",["نقدي","تحويل","بطاقة"])],
+    [f("code","كود/باركود الدواء"),f("name","اسم الدواء"),f("batchNo","رقم التشغيلة"),f("quantity","الكمية","number"),f("expiry","تاريخ الصلاحية","date"),f("purchasePrice","سعر الشراء","number"),f("sellingPrice","سعر البيع","number"),f("supplier","المورد")],
+    [f("itemCode","كود الدواء"),f("batchNo","رقم التشغيلة"),f("quantity","الكمية","number"),f("expiry","تاريخ الصلاحية","date"),f("alertDays","تنبيه قبل الانتهاء بالأيام","number")],
+    [f("invoiceNo","رقم فاتورة الشراء"),f("supplier","المورد"),f("date","التاريخ","date"),f("itemCode","كود الدواء"),f("batchNo","رقم التشغيلة"),f("expiry","تاريخ الصلاحية","date"),f("quantity","الكمية","number"),f("unitCost","تكلفة الوحدة","number"),f("sellingPrice","سعر البيع","number"),f("total","الإجمالي","number"),f("paid","المدفوع","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","تحويل","بطاقة"])],
+    [f("returnNo","رقم المرتجع"),f("originalInvoice","فاتورة البيع الأصلية"),f("itemCode","كود الدواء"),f("quantity","الكمية","number"),f("unitPrice","سعر الوحدة","number"),f("amount","قيمة المرتجع","number"),f("reason","سبب الإرجاع"),f("date","التاريخ","date"),f("status","حالة المرتجع","select",["قيد المراجعة","مقبول","مرفوض"])],
+    [f("patient","اسم المريض"),f("doctor","الطبيب"),f("prescriptionNo","رقم الروشتة"),f("date","التاريخ","date"),f("notes","تفاصيل الروشتة")],
+    [f("date","التاريخ","date"),f("transactionType","نوع الحركة","select",["قبض","صرف"]),f("description","البيان"),f("amount","المبلغ","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","بطاقة","تحويل"])],
+    [f("from","من تاريخ","date"),f("to","إلى تاريخ","date"),f("reportType","نوع التقرير","select",["مبيعات","مخزون","صلاحية","أرباح"]),f("notes","ملاحظات")]
+  ],
+  gym: [
+    [],
+    [f("memberNo","رقم العضوية"),f("name","اسم العضو"),f("phone","الهاتف","tel"),f("birthDate","تاريخ الميلاد","date"),f("gender","النوع","select",["ذكر","أنثى"]),f("emergencyContact","جهة اتصال للطوارئ")],
+    [f("name","اسم الباقة"),f("durationDays","المدة بالأيام","number"),f("price","السعر","number"),f("sessions","عدد الحصص","number"),f("description","الوصف")],
+    [f("memberNo","رقم العضوية"),f("plan","الباقة"),f("startDate","بداية الاشتراك","date"),f("endDate","نهاية الاشتراك","date"),f("amount","المبلغ","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","تحويل","بطاقة"]),f("status","الحالة","select",["نشط","مجمد","منتهي","ملغي"])],
+    [f("memberNo","رقم العضوية"),f("date","التاريخ","date"),f("checkIn","وقت الدخول","time"),f("checkOut","وقت الخروج","time"),f("notes","ملاحظات")],
+    [f("name","اسم المدرب"),f("specialty","التخصص"),f("phone","الهاتف","tel"),f("commission","العمولة","number"),f("status","الحالة","select",["نشط","غير نشط"])],
+    [f("programName","اسم البرنامج"),f("memberNo","رقم العضوية"),f("trainer","المدرب"),f("startDate","البداية","date"),f("endDate","النهاية","date"),f("details","تفاصيل البرنامج")],
+    [f("memberNo","رقم العضوية"),f("date","تاريخ القياس","date"),f("weight","الوزن","number"),f("height","الطول","number"),f("bodyFat","نسبة الدهون","number"),f("notes","ملاحظات")],
+    [f("invoiceNo","رقم الفاتورة"),f("memberNo","رقم العضوية"),f("service","الخدمة/المنتج"),f("quantity","الكمية","number"),f("amount","الإجمالي","number"),f("date","التاريخ","date"),f("paymentMethod","طريقة الدفع","select",["نقدي","تحويل","بطاقة"])],
+    [f("from","من تاريخ","date"),f("to","إلى تاريخ","date"),f("reportType","نوع التقرير"),f("notes","ملاحظات")]
+  ],
+  "real-estate": [
+    [],
+    [f("propertyCode","كود العقار"),f("name","اسم العقار"),f("type","النوع","select",["سكني","تجاري","إداري","أرض","مصيفي"]),f("address","العنوان"),f("area","المساحة","number"),f("owner","المالك"),f("status","الحالة","select",["متاح","مؤجر","مباع","تحت الإنشاء"])],
+    [f("owner","اسم المالك"),f("customer","اسم العميل"),f("phone","الهاتف","tel"),f("email","البريد","email"),f("role","الصفة","select",["مالك","مشتري","مستأجر","وسيط"])],
+    [f("contractNo","رقم العقد"),f("property","العقار"),f("unit","الوحدة"),f("customer","العميل"),f("contractType","نوع العقد","select",["إيجار","بيع"]),f("startDate","بداية العقد","date"),f("endDate","نهاية العقد","date"),f("amount","قيمة العقد","number")],
+    [f("contractNo","رقم العقد"),f("customer","العميل"),f("dueDate","تاريخ الاستحقاق","date"),f("amount","قيمة القسط","number"),f("paid","المدفوع","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","تحويل","بطاقة"]),f("status","الحالة","select",["مستحق","مدفوع جزئيًا","مدفوع","متأخر"])],
+    [f("broker","اسم الوسيط"),f("property","العقار"),f("dealNo","رقم الصفقة"),f("rate","نسبة العمولة","number"),f("amount","قيمة العمولة","number"),f("status","الحالة","select",["مستحقة","مدفوعة"])],
+    [f("property","العقار"),f("unit","الوحدة"),f("requestDate","تاريخ البلاغ","date"),f("description","وصف العطل"),f("cost","التكلفة","number"),f("paid","المبلغ المدفوع","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","تحويل","بطاقة"]),f("status","الحالة","select",["جديد","قيد التنفيذ","مكتمل"])],
+    [f("date","التاريخ","date"),f("type","النوع","select",["إيراد","مصروف"]),f("property","العقار"),f("description","البيان"),f("amount","المبلغ","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","تحويل","بطاقة"])],
+    [f("documentNo","رقم المستند"),f("property","العقار"),f("documentType","نوع المستند"),f("issueDate","تاريخ الإصدار","date"),f("expiryDate","تاريخ الانتهاء","date"),f("notes","ملاحظات")],
+    [f("from","من تاريخ","date"),f("to","إلى تاريخ","date"),f("reportType","نوع التقرير"),f("notes","ملاحظات")]
+  ],
+  "computer-shop": [
+    [],
+    [f("code","كود الصنف"),f("name","اسم الجهاز/القطعة"),f("brand","الماركة"),f("model","الموديل"),f("category","التصنيف"),f("serial","الرقم التسلسلي"),f("cost","التكلفة","number"),f("price","سعر البيع","number")],
+    [f("buildNo","رقم التجميعة"),f("customer","العميل"),f("processor","المعالج"),f("motherboard","اللوحة الأم"),f("ram","الرام"),f("storage","التخزين"),f("gpu","كارت الشاشة"),f("total","الإجمالي","number")],
+    [f("serial","الرقم التسلسلي"),f("itemCode","كود الصنف"),f("itemName","اسم الجهاز"),f("supplier","المورد"),f("purchaseDate","تاريخ الشراء","date"),f("warrantyEnd","نهاية الضمان","date")],
+    [f("itemCode","كود الصنف"),f("itemName","اسم القطعة"),f("barcode","الباركود"),f("quantity","الكمية","number"),f("minStock","حد الطلب","number"),f("warehouse","المخزن")],
+    [f("transactionType","نوع الحركة","select",["بيع","شراء"]),f("invoiceNo","رقم الفاتورة"),f("customer","العميل"),f("supplier","المورد"),f("itemCode","كود الصنف"),f("quantity","الكمية","number"),f("unitPrice","سعر الوحدة","number"),f("paid","المبلغ المدفوع","number"),f("date","التاريخ","date"),f("paymentMethod","طريقة الدفع","select",["نقدي","تحويل","بطاقة"]),f("status","الحالة","select",["مكتملة","معلقة"])],
+    [f("serial","الرقم التسلسلي"),f("customer","العميل"),f("warrantyStart","بداية الضمان","date"),f("warrantyEnd","نهاية الضمان","date"),f("issue","العطل"),f("status","الحالة","select",["ساري","منتهي","موقوف"])],
+    [f("requestNo","رقم طلب الصيانة"),f("customer","العميل"),f("phone","الهاتف","tel"),f("device","الجهاز"),f("serial","الرقم التسلسلي"),f("issue","العطل"),f("receivedAt","تاريخ الاستلام","date"),f("status","الحالة","select",["مستلم","قيد الفحص","قيد الإصلاح","جاهز","تم التسليم"])],
+    [f("name","اسم المورد/العميل"),f("phone","الهاتف","tel"),f("email","البريد","email"),f("address","العنوان"),f("balance","الرصيد الافتتاحي","number")],
+    [f("from","من تاريخ","date"),f("to","إلى تاريخ","date"),f("reportType","نوع التقرير"),f("notes","ملاحظات")],
+    [f("returnNo","رقم المرتجع"),f("originalInvoice","فاتورة البيع الأصلية"),f("itemCode","كود الصنف"),f("quantity","الكمية","number"),f("unitPrice","سعر الوحدة","number"),f("amount","قيمة المرتجع","number"),f("reason","سبب الإرجاع"),f("date","التاريخ","date"),f("status","حالة المرتجع","select",["قيد المراجعة","مقبول","مرفوض"])]
+  ],
+  "law-office": [
+    [],
+    [f("clientNo","رقم الموكل"),f("name","اسم الموكل"),f("phone","الهاتف","tel"),f("nationalId","رقم الهوية"),f("address","العنوان"),f("email","البريد","email")],
+    [f("caseNo","رقم القضية"),f("client","الموكل"),f("caseType","نوع القضية"),f("court","المحكمة"),f("lawyer","المحامي المسؤول"),f("filingDate","تاريخ القيد","date"),f("status","الحالة","select",["جديدة","منظورة","مؤجلة","محكوم","مغلقة"])],
+    [f("court","اسم المحكمة"),f("circuit","الدائرة"),f("address","العنوان"),f("phone","الهاتف","tel")],
+    [f("caseNo","رقم القضية"),f("court","المحكمة"),f("sessionDate","تاريخ الجلسة","date"),f("sessionTime","وقت الجلسة","time"),f("agenda","موضوع الجلسة"),f("result","القرار/النتيجة"),f("nextDate","الجلسة القادمة","date")],
+    [f("task","المهمة"),f("caseNo","رقم القضية"),f("assignedTo","المسؤول"),f("dueDate","موعد التسليم","date"),f("priority","الأولوية","select",["عادية","عالية","عاجلة"]),f("status","الحالة","select",["جديدة","قيد التنفيذ","مكتملة"])],
+    [f("name","اسم المحامي/الموظف"),f("role","الصفة"),f("phone","الهاتف","tel"),f("email","البريد","email"),f("barNo","رقم القيد")],
+    [f("caseNo","رقم القضية"),f("documentType","نوع المستند"),f("documentNo","رقم المستند"),f("date","التاريخ","date"),f("description","الوصف")],
+    [f("caseNo","رقم القضية"),f("client","الموكل"),f("date","التاريخ","date"),f("type","النوع","select",["أتعاب","مصروف"]),f("amount","المبلغ","number"),f("paid","المدفوع","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","تحويل","بطاقة"]),f("description","البيان")],
+    [f("from","من تاريخ","date"),f("to","إلى تاريخ","date"),f("reportType","نوع التقرير"),f("notes","ملاحظات")]
+  ],
+  "spare-parts": [
+    [],
+    [f("code","كود القطعة"),f("name","اسم القطعة"),f("partNo","رقم القطعة"),f("brand","الماركة"),f("category","التصنيف"),f("unit","الوحدة"),f("cost","التكلفة","number"),f("price","سعر البيع","number")],
+    [f("brand","الماركة"),f("model","الموديل"),f("yearFrom","من سنة","number"),f("yearTo","إلى سنة","number"),f("engine","المحرك")],
+    [f("partNo","رقم القطعة"),f("vehicle","المركبة"),f("model","الموديل"),f("year","السنة","number"),f("notes","ملاحظات")],
+    [f("code","كود القطعة"),f("name","اسم القطعة"),f("quantity","الكمية","number"),f("warehouse","المخزن"),f("shelf","الرف"),f("minStock","حد الطلب","number")],
+    [f("itemCode","كود القطعة"),f("barcode","الباركود"),f("counted","الكمية الفعلية","number"),f("systemQty","كمية النظام","number"),f("date","تاريخ الجرد","date"),f("notes","ملاحظات")],
+    [f("transactionType","نوع الحركة","select",["بيع","شراء"]),f("invoiceNo","رقم الفاتورة"),f("customer","العميل"),f("supplier","المورد"),f("itemCode","كود القطعة"),f("quantity","الكمية","number"),f("unitPrice","سعر الوحدة","number"),f("paid","المبلغ المدفوع","number"),f("date","التاريخ","date"),f("paymentMethod","طريقة الدفع","select",["نقدي","تحويل","بطاقة"])],
+    [f("name","اسم المورد/العميل"),f("phone","الهاتف","tel"),f("address","العنوان"),f("balance","الرصيد","number")],
+    [f("returnNo","رقم المرتجع"),f("originalInvoice","فاتورة البيع الأصلية"),f("itemCode","كود القطعة"),f("quantity","الكمية","number"),f("unitPrice","سعر الوحدة","number"),f("amount","قيمة المرتجع","number"),f("reason","السبب"),f("date","التاريخ","date"),f("status","الحالة","select",["قيد المراجعة","مقبول","مرفوض"])],
+    [f("from","من تاريخ","date"),f("to","إلى تاريخ","date"),f("reportType","نوع التقرير"),f("notes","ملاحظات")]
+  ],
+  salon: [
+    [],
+    [f("clientNo","رقم العميل"),f("name","اسم العميل"),f("phone","الهاتف","tel"),f("notes","ملاحظات")],
+    [f("bookingNo","رقم الحجز"),f("client","العميل"),f("service","الخدمة"),f("employee","الحلاق"),f("date","التاريخ","date"),f("time","الوقت","time"),f("status","الحالة","select",["محجوز","مؤكد","تم","لم يحضر","ملغي"])],
+    [f("name","اسم الحلاق"),f("phone","الهاتف","tel"),f("specialty","التخصص"),f("commissionRate","نسبة العمولة","number"),f("status","الحالة","select",["نشط","غير نشط"])],
+    [f("name","اسم الخدمة"),f("duration","المدة بالدقائق","number"),f("price","السعر","number"),f("description","الوصف")],
+    [f("ticketNo","رقم الدور"),f("bookingNo","رقم الحجز (اختياري)"),f("client","العميل"),f("service","الخدمة"),f("joinedAt","وقت الانضمام","time"),f("status","الحالة","select",["منتظر","جاري","انتهى","ملغي"])],
+    [f("employee","الموظف"),f("period","الفترة"),f("sales","المبيعات","number"),f("rate","النسبة","number"),f("commission","العمولة","number")],
+    [f("name","اسم الباقة"),f("visits","عدد الزيارات","number"),f("price","السعر","number"),f("validDays","الصلاحية بالأيام","number")],
+    [f("date","التاريخ","date"),f("type","النوع","select",["بيع","مصروف"]),f("description","البيان"),f("amount","المبلغ","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","تحويل","بطاقة"])],
+    [f("from","من تاريخ","date"),f("to","إلى تاريخ","date"),f("reportType","نوع التقرير"),f("notes","ملاحظات")]
+  ],
+  "flight-booking": [
+    [],
+    [f("passengerNo","رقم المسافر"),f("name","اسم المسافر"),f("passportNo","رقم جواز السفر"),f("nationality","الجنسية"),f("birthDate","تاريخ الميلاد","date"),f("phone","الهاتف","tel"),f("email","البريد","email")],
+    [f("requestNo","رقم الطلب"),f("passenger","المسافر"),f("origin","من"),f("destination","إلى"),f("travelDate","تاريخ السفر","date"),f("returnDate","العودة","date"),f("class","الدرجة"),f("budget","الميزانية","number")],
+    [f("bookingNo","رقم الحجز"),f("requestNo","طلب السفر الأصلي"),f("passenger","المسافر"),f("pnr","مرجع الحجز"),f("airline","شركة الطيران"),f("route","مسار الرحلة"),f("departure","موعد المغادرة","date"),f("status","الحالة","select",["طلب","مؤكد","ملغي"])],
+    [f("ticketNo","رقم التذكرة"),f("bookingNo","رقم الحجز"),f("passenger","المسافر"),f("issueDate","تاريخ الإصدار","date"),f("amount","قيمة التذكرة","number"),f("currency","العملة"),f("status","الحالة","select",["صادرة","ملغاة","مستردة"])],
+    [f("bookingNo","رقم الحجز"),f("changeType","نوع التعديل","select",["تغيير موعد","تغيير مسار","إلغاء","استرداد"]),f("requestDate","تاريخ الطلب","date"),f("fee","رسوم التعديل","number"),f("status","الحالة")],
+    [f("bookingNo","رقم الحجز"),f("date","التاريخ","date"),f("type","النوع","select",["تحصيل","استرداد","عمولة"]),f("amount","المبلغ","number"),f("method","طريقة الدفع")],
+    [f("name","اسم شركة الطيران/المورد"),f("code","الكود"),f("contact","مسؤول التواصل"),f("phone","الهاتف","tel"),f("email","البريد","email")],
+    [f("passenger","المسافر"),f("documentType","نوع المستند"),f("documentNo","رقم المستند"),f("expiry","تاريخ الانتهاء","date"),f("notes","ملاحظات")],
+    [f("from","من تاريخ","date"),f("to","إلى تاريخ","date"),f("reportType","نوع التقرير"),f("notes","ملاحظات")]
+  ],
+  restaurant: [
+    [],
+    [f("tableNo","رقم الطاولة"),f("area","الصالة/المنطقة"),f("seats","عدد المقاعد","number"),f("status","الحالة","select",["متاحة","مشغولة","محجوزة","صيانة"])],
+    [f("itemCode","كود الصنف"),f("name","اسم الوجبة/المشروب"),f("category","التصنيف"),f("unitPrice","سعر البيع","number"),f("cost","تكلفة التحضير","number"),f("recipe","وصفة الوجبة (كود الخامة:الكمية لكل وجبة، كل خامة في سطر)","textarea"),f("available","متاح للبيع","select",["نعم","لا"])],
+    [f("orderNo","رقم الطلب"),f("tableNo","رقم الطاولة"),f("waiter","اسم مقدم الطلب"),f("itemCode","كود الصنف"),f("itemName","اسم الصنف"),f("quantity","الكمية","number"),f("unitPrice","سعر الوحدة","number"),f("discount","الخصم","number"),f("total","الإجمالي","number"),f("paid","المبلغ المدفوع","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","بطاقة","تحويل","محفظة"]),f("date","التاريخ","date"),f("status","الحالة","select",["جديد","قيد التجهيز","جاهز","تم التسليم","ملغي"])],
+    [f("orderNo","رقم الطلب"),f("customer","اسم العميل"),f("phone","الهاتف","tel"),f("address","عنوان التوصيل"),f("itemCode","كود الصنف"),f("itemName","اسم الصنف"),f("quantity","الكمية","number"),f("unitPrice","سعر الوحدة","number"),f("deliveryFee","رسوم التوصيل","number"),f("discount","الخصم","number"),f("total","الإجمالي","number"),f("paid","المبلغ المدفوع","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","بطاقة","تحويل","محفظة"]),f("date","التاريخ","date"),f("status","الحالة","select",["جديد","تم التأكيد","قيد التجهيز","خرج للتوصيل","تم التسليم","ملغي"])],
+    [f("ticketNo","رقم تذكرة المطبخ"),f("orderNo","رقم الطلب"),f("itemCode","كود الصنف"),f("itemName","الصنف المطلوب"),f("quantity","الكمية","number"),f("notes","ملاحظات التحضير"),f("priority","الأولوية","select",["عادي","عاجل"]),f("status","حالة التجهيز","select",["انتظار","قيد التحضير","جاهز","تم التسليم"])],
+    [f("invoiceNo","رقم فاتورة الشراء"),f("supplier","المورد"),f("date","التاريخ","date"),f("itemCode","كود الخامة/الصنف"),f("itemName","اسم الخامة/الصنف"),f("quantity","الكمية","number"),f("unitCost","تكلفة الوحدة","number"),f("total","الإجمالي","number"),f("paid","المبلغ المدفوع","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","بطاقة","تحويل"]),f("status","الحالة","select",["مستلمة","جزئية","ملغاة"])],
+    [f("itemCode","كود الخامة/الصنف"),f("name","اسم الخامة/الصنف"),f("unit","الوحدة"),f("quantity","الرصيد الحالي","number"),f("minStock","حد إعادة الطلب","number"),f("cost","تكلفة الوحدة","number"),f("location","مكان التخزين")],
+    [f("date","التاريخ","date"),f("transactionType","نوع الحركة","select",["إيراد","مصروف"]),f("description","البيان"),f("amount","المبلغ","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","بطاقة","تحويل","محفظة"])],
+    []
+  ],
+  "driving-school": [
+    [],
+    [f("traineeNo","رقم المتدرب"),f("name","اسم المتدرب"),f("nationalId","رقم الهوية"),f("phone","الهاتف","tel"),f("licenseType","نوع الرخصة"),f("registrationDate","تاريخ التسجيل","date"),f("status","الحالة","select",["مسجل","قيد التدريب","مكتمل"])],
+    [f("name","اسم المدرب"),f("licenseNo","رقم الرخصة"),f("phone","الهاتف","tel"),f("specialty","الفئة"),f("status","الحالة","select",["متاح","مشغول","غير نشط"])],
+    [f("plateNo","رقم اللوحة"),f("vehicle","نوع المركبة"),f("model","الموديل"),f("year","سنة الصنع","number"),f("inspectionDate","موعد الفحص","date"),f("status","الحالة","select",["جاهزة","صيانة","موقوفة"])],
+    [f("trainee","المتدرب"),f("instructor","المدرب"),f("vehicle","المركبة"),f("lessonNo","رقم الدرس"),f("lessonDate","تاريخ الدرس","date"),f("startTime","من","time"),f("endTime","إلى","time"),f("hours","الساعات","number")],
+    [f("lessonNo","رقم الدرس"),f("title","عنوان الدرس"),f("duration","المدة بالدقائق","number"),f("content","المحتوى"),f("status","الحالة")],
+    [f("trainee","المتدرب"),f("lessonDate","التاريخ","date"),f("hours","الساعات","number"),f("attendance","الحضور","select",["حضر","غاب","اعتذر"]),f("instructor","المدرب")],
+    [f("trainee","المتدرب"),f("examDate","تاريخ الاختبار","date"),f("examType","نوع الاختبار","select",["نظري","عملي"]),f("score","الدرجة","number"),f("result","النتيجة","select",["ناجح","راسب","لم يحضر"])],
+    [f("trainee","المتدرب"),f("date","التاريخ","date"),f("description","البيان"),f("amount","المبلغ","number"),f("paid","المدفوع","number"),f("method","طريقة الدفع")],
+    [f("certificateNo","رقم الشهادة"),f("trainee","اسم المتدرب"),f("nationalId","رقم الهوية"),f("program","برنامج التدريب"),f("completionDate","تاريخ الإتمام","date"),f("hours","ساعات التدريب","number"),f("instructor","المدرب"),f("result","النتيجة","select",["ناجح","مكتمل"]),f("issuedAt","تاريخ الإصدار","date"),f("issuedBy","جهة الإصدار"),f("notes","ملاحظات")]
+  ]
 };
+const EMPTY_ROWS: RecordRow[] = [];
+const makeId = () => typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : "biz-" + Date.now() + "-" + Math.random().toString(16).slice(2);
+const today = () => new Date().toLocaleDateString("en-CA");
+type Props = { page: string; snapshot: ShopSnapshot; onCommit: (type: string, payload: Record<string, unknown>) => Promise<void>; onNavigate: (page: string) => void };
 
-export type ShopSnapshot = {
-  version: number;
-  name: string;
-  balances: number[];
-  week: number[];
-  buy: number;
-  exp: number;
-  branches: Branch[];
-  categories: string[];
-  stockRequests: StockRequest[];
-  items: ShopItem[];
-  parties: Party[];
-  docs: InvoiceDoc[];
-  quotes: SalesQuote[];
-  crmLeads: CRMLead[];
-  projects: ERPProject[];
-  projectTasks: ERPTask[];
-  cashierShifts: CashierShift[];
-  deliveryOrders: DeliveryOrder[];
-  clothingPromotions: ClothingPromotion[];
-  capitalMovements: CapitalMovement[];
-  approvals: ApprovalRequest[];
-  purchaseOrders: PurchaseOrder[];
-  financeAccounts: FinanceAccount[];
-  journalEntries: JournalEntry[];
-  treasuries: FinanceTreasury[];
-  costCenters: CostCenter[];
-  accountingPeriods: AccountingPeriod[];
-  vouchers: Voucher[];
-  ledger: LedgerEntry[];
-  checks: CheckRecord[];
-  matches: BankMatch[];
-  stockLog: StockMovement[];
-  partyLog: PartyMovement[];
-  expenses: ExpenseEntry[];
-  moves: StockMove[];
-  users: ShopUser[];
-  sellers: Seller[];
-  hrms: {
-    employees: HRMSRecord[];
-    attendance: HRMSRecord[];
-    leaves: HRMSRecord[];
-    payroll: HRMSRecord[];
-    loans: HRMSRecord[];
-    shifts: HRMSRecord[];
-    rewards: HRMSRecord[];
-    applicants: HRMSRecord[];
-    evaluations: HRMSRecord[];
-  };
-  systemSettings: {
-    roles: Array<{ id: string; name: string; permissions: Record<string, { add: boolean; view: boolean; edit: boolean; delete: boolean; scope: "الكل" | "الخاص به فقط" }> }>;
-    partnerLists: string[];
-    productLists: string[];
-    generalTemplates: Array<{ id: string; name: string; base: string; language?: string; paperSize?: string; orientation?: string }>;
-    invoiceTemplates: Array<{ id: string; name: string; base: string; language?: string; paperSize?: string; orientation?: string }>;
-    preferences?: Record<string, unknown>;
-  };
-  openedBranches: string[];
-  counts: StockCount[];
-  transactions: Array<{
-    id: string; type: string; note: string; account: number; amount: number; createdAt: string;
-  }>;
-  receivables: number;
-  payables: number;
-  lowStockCount: number;
-};
-
-export type ShopOperation = {
-  id: string;
-  type: string;
-  payload?: Record<string, unknown>;
-  createdAt: string;
-  baseVersion?: number;
-  // Legacy quick-entry fields remain accepted during migration.
-  note?: string;
-  amount?: number;
-  account?: number;
-  name?: string;
-};
-
-const today = () => {
-  const date = new Date();
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return year + "-" + month + "-" + day;
-};
-const nowIso = () => new Date().toISOString();
-
-export function createDefaultSnapshot(): ShopSnapshot {
-  return {
-    version: 1,
-    name: "السيستم",
-    balances: [0, 0, 0],
-    week: [0, 0, 0, 0, 0, 0, 0],
-    buy: 0,
-    exp: 0,
-    branches: [
-      { id: "branch-main", key: "main", n: "الفرع الرئيسي", primary: true }
-    ],
-    categories: [],
-    stockRequests: [],
-    items: [],
-    parties: [
-      { id: "party-cash", n: "عميل نقدي", phone: "", c: 1, bal: 0 },
-      { id: "party-supplier-cash", n: "مورد نقدي", phone: "", c: 0, bal: 0 }
-    ],
-    docs: [],
-    quotes: [],
-    crmLeads: [],
-    projects: [],
-    projectTasks: [],
-    cashierShifts: [],
-    deliveryOrders: [],
-    clothingPromotions: [],
-    capitalMovements: [],
-    approvals: [],
-    purchaseOrders: [],
-    financeAccounts: [
-      { code: "1", name: "الأصول", parent: "", active: true },
-      { code: "11", name: "النقدية وما في حكمها", parent: "1", active: true },
-      { code: "1101", name: "الخزنة الرئيسية", parent: "11", active: true },
-      { code: "1102", name: "البنوك", parent: "11", active: true },
-      { code: "1103", name: "المحافظ الإلكترونية", parent: "11", active: true },
-      { code: "12", name: "المخزون والمدينون", parent: "1", active: true },
-      { code: "1201", name: "المخزون", parent: "12", active: true },
-      { code: "1202", name: "العملاء", parent: "12", active: true },
-      { code: "2", name: "الخصوم", parent: "", active: true },
-      { code: "21", name: "الموردون والالتزامات", parent: "2", active: true },
-      { code: "2101", name: "الموردون", parent: "21", active: true },
-      { code: "3", name: "حقوق الملكية", parent: "", active: true },
-      { code: "31", name: "رأس المال", parent: "3", active: true },
-      { code: "3101", name: "رأس المال المدفوع", parent: "31", active: true },
-      { code: "4", name: "الإيرادات", parent: "", active: true },
-      { code: "41", name: "إيرادات النشاط", parent: "4", active: true },
-      { code: "4101", name: "مبيعات البضائع", parent: "41", active: true },
-      { code: "5", name: "المصروفات", parent: "", active: true },
-      { code: "51", name: "مصروفات التشغيل", parent: "5", active: true },
-      { code: "5101", name: "مصروفات عامة", parent: "51", active: true }
-    ],
-    journalEntries: [],
-    treasuries: [{ id: "treasury-main", name: "الخزنة الرئيسية", code: "1101", type: "cash", branchId: "branch-main", receive: true, issue: true, active: true }],
-    costCenters: [],
-    accountingPeriods: [],
-    vouchers: [],
-    ledger: [],
-    checks: [],
-    matches: [],
-    stockLog: [],
-    partyLog: [],
-    expenses: [],
-    moves: [],
-    users: [],
-    sellers: [],
-    hrms: { employees: [], attendance: [], leaves: [], payroll: [], loans: [], shifts: [], rewards: [], applicants: [], evaluations: [] },
-    systemSettings: {
-      roles: [{ id: "role-default", name: "الدور الوظيفي", permissions: {} }, { id: "role-manager", name: "المدير", permissions: {} }, { id: "role-hr-manager", name: "مدير الموارد البشرية", permissions: {} }, { id: "role-accounting", name: "المحاسبة", permissions: {} }, { id: "role-employee", name: "موظف", permissions: {} }],
-      partnerLists: ["قائمة العملاء والموردين", "قائمة العملاء والموردين الافتراضية"],
-      productLists: ["قائمة المنتجات", "قائمة المنتجات الافتراضية"],
-      generalTemplates: [{ id: "general-ar", name: "قالب عام عربي", base: "قالب عام عربي", language: "العربية" }],
-      invoiceTemplates: [{ id: "inv-ar-1", name: "قالب فاتورة 1 عربي", base: "قالب فاتورة 1 عربي" }, { id: "inv-ar-2", name: "قالب فاتورة 2 عربي", base: "قالب فاتورة 2 عربي" }, { id: "inv-thermal", name: "قالب 4 - قائمة حرارية", base: "قالب 4 - قائمة حرارية" }],
-      preferences: {}
+export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavigate }: Props) {
+  const selected = systems.find((system) => system.name === page);
+  const [activeModule, setActiveModule] = useState("");
+  const [editing, setEditing] = useState<RecordRow | null>(null);
+  const [form, setForm] = useState<Record<string, string>>({});
+  const [query, setQuery] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [certificateToPrint, setCertificateToPrint] = useState<RecordRow | null>(null);
+  const [orderToPrint, setOrderToPrint] = useState<RecordRow | null>(null);
+  const [kitchenToPrint, setKitchenToPrint] = useState<RecordRow | null>(null);
+  const [orderLines, setOrderLines] = useState<Array<{ itemCode: string; itemName: string; quantity: number; unitPrice: number }>>([]);
+  const [draftItemCode, setDraftItemCode] = useState("");
+  const [draftItemQuantity, setDraftItemQuantity] = useState("1");
+  const [reportFrom, setReportFrom] = useState("");
+  const [reportTo, setReportTo] = useState("");
+  const [reportSection, setReportSection] = useState("all");
+  const preferences = snapshot.systemSettings?.preferences || {};
+  const allData = preferences.businessSystems && typeof preferences.businessSystems === "object"
+    ? preferences.businessSystems as Record<string, Record<string, RecordRow[]>>
+    : {};
+  const activeModuleDef = selected?.modules.find((item) => item.key === activeModule);
+  const moduleIndex = selected && activeModuleDef ? selected.modules.findIndex((item) => item.key === activeModuleDef.key) : -1;
+  const dynamicFieldRefs: Record<string, Record<string, Record<string, [string, string]>>> = {
+    clinic: {
+      "module-04": { patient:["module-02","name"], doctor:["module-03","name"] },
+      "module-05": { patient:["module-02","name"], doctor:["module-03","name"] },
+      "module-06": { patient:["module-02","name"], doctor:["module-03","name"] },
+      "module-07": { patient:["module-02","name"] },
+      "module-08": { patient:["module-02","name"] },
+      "module-09": { patient:["module-02","name"] }
     },
-    openedBranches: [],
-    counts: [],
-    transactions: [],
-    receivables: 0,
-    payables: 0,
-    lowStockCount: 0
-  };
-}
-
-export function normaliseSnapshot(value: Partial<ShopSnapshot> | null | undefined): ShopSnapshot {
-  const base = createDefaultSnapshot();
-  if (!value) return base;
-  const merged = { ...base, ...value } as ShopSnapshot;
-  merged.balances = Array.isArray(value.balances) ? value.balances : [0, 0, 0];
-  merged.week = Array.isArray(value.week) ? value.week : [0, 0, 0, 0, 0, 0, 0];
-  merged.branches = Array.isArray(value.branches) ? value.branches : base.branches.slice(0, 1);
-  merged.items = Array.isArray(value.items) ? value.items : [];
-  merged.categories = Array.isArray(value.categories) ? value.categories : Array.from(new Set(merged.items.map((item) => item.cat).filter(Boolean)));
-  merged.stockRequests = Array.isArray(value.stockRequests) ? value.stockRequests : [];
-  merged.parties = Array.isArray(value.parties) ? value.parties.map((party) => ({ ...party, contacts: Array.isArray(party.contacts) ? party.contacts : [], attachments: Array.isArray(party.attachments) ? party.attachments : [] })) : base.parties;
-  merged.docs = Array.isArray(value.docs) ? value.docs : [];
-  merged.quotes = Array.isArray(value.quotes) ? value.quotes : [];
-  merged.crmLeads = Array.isArray(value.crmLeads) ? value.crmLeads.map((lead) => ({ ...lead, activities: Array.isArray(lead.activities) ? lead.activities : [] })) : [];
-  merged.projects = Array.isArray(value.projects) ? value.projects : [];
-  merged.projectTasks = Array.isArray(value.projectTasks) ? value.projectTasks.map((task) => ({ ...task, comments: Array.isArray(task.comments) ? task.comments : [] })) : [];
-  merged.cashierShifts = Array.isArray(value.cashierShifts) ? value.cashierShifts : [];
-  merged.deliveryOrders = Array.isArray(value.deliveryOrders) ? value.deliveryOrders : [];
-  merged.clothingPromotions = Array.isArray(value.clothingPromotions) ? value.clothingPromotions : [];
-  merged.capitalMovements = Array.isArray(value.capitalMovements) ? value.capitalMovements : [];
-  merged.approvals = Array.isArray(value.approvals) ? value.approvals : [];
-  merged.financeAccounts = Array.isArray(value.financeAccounts) ? value.financeAccounts : base.financeAccounts;
-  merged.journalEntries = Array.isArray(value.journalEntries) ? value.journalEntries : [];
-  merged.treasuries = Array.isArray(value.treasuries) ? value.treasuries : base.treasuries;
-  merged.costCenters = Array.isArray(value.costCenters) ? value.costCenters : [];
-  merged.accountingPeriods = Array.isArray(value.accountingPeriods) ? value.accountingPeriods : [];
-  merged.vouchers = Array.isArray(value.vouchers) ? value.vouchers : [];
-  merged.ledger = Array.isArray(value.ledger) ? value.ledger : base.ledger;
-  merged.checks = Array.isArray(value.checks) ? value.checks : [];
-  merged.matches = Array.isArray(value.matches) ? value.matches : [];
-  merged.stockLog = Array.isArray(value.stockLog) ? value.stockLog : [];
-  merged.partyLog = Array.isArray(value.partyLog) ? value.partyLog : [];
-  merged.expenses = Array.isArray(value.expenses) ? value.expenses : [];
-  merged.moves = Array.isArray(value.moves) ? value.moves : [];
-  merged.users = Array.isArray(value.users) ? value.users : [];
-  merged.sellers = Array.isArray(value.sellers) ? value.sellers : [];
-  const emptyHrms = { employees: [], attendance: [], leaves: [], payroll: [], loans: [], shifts: [], rewards: [], applicants: [], evaluations: [] };
-  merged.hrms = value.hrms && typeof value.hrms === "object" ? { ...emptyHrms, ...value.hrms } : emptyHrms;
-  merged.systemSettings = value.systemSettings && typeof value.systemSettings === "object"
-    ? { ...base.systemSettings, ...value.systemSettings,
-        roles: Array.isArray(value.systemSettings.roles) ? [...value.systemSettings.roles, ...base.systemSettings.roles.filter((role) => !value.systemSettings!.roles!.some((existing) => existing.name === role.name))] : base.systemSettings.roles,
-        partnerLists: Array.isArray(value.systemSettings.partnerLists) ? value.systemSettings.partnerLists : base.systemSettings.partnerLists,
-        productLists: Array.isArray(value.systemSettings.productLists) ? value.systemSettings.productLists : base.systemSettings.productLists,
-        generalTemplates: Array.isArray(value.systemSettings.generalTemplates) ? value.systemSettings.generalTemplates : base.systemSettings.generalTemplates,
-        invoiceTemplates: Array.isArray(value.systemSettings.invoiceTemplates) ? value.systemSettings.invoiceTemplates : base.systemSettings.invoiceTemplates,
-        preferences: value.systemSettings.preferences && typeof value.systemSettings.preferences === "object" ? value.systemSettings.preferences : {} }
-    : base.systemSettings;
-  merged.openedBranches = Array.isArray(value.openedBranches) ? value.openedBranches : [];
-  merged.counts = Array.isArray(value.counts) ? value.counts : [];
-  merged.transactions = Array.isArray(value.transactions) ? value.transactions : [];
-  recalculate(merged);
-  return merged;
-}
-
-function totalOf<T>(list: T[], selector: (value: T) => number): number {
-  return list.reduce((sum, item) => sum + selector(item), 0);
-}
-
-function stockOf(item: ShopItem) {
-  if (Array.isArray(item.variants) && item.variants.length) {
-    return item.variants.filter((variant) => !variant.off).reduce((sum, variant) => sum + Object.values(variant.stock || {}).reduce((branchSum, value) => branchSum + Number(value || 0), 0), 0);
-  }
-  return Object.values(item.stock || {}).reduce((sum, value) => sum + Number(value || 0), 0);
-}
-
-function recalculate(state: ShopSnapshot) {
-  state.receivables = totalOf(state.parties.filter((p) => p.c === 1 && !p.off), (p) => Math.max(Number(p.bal) || 0, 0));
-  state.payables = totalOf(state.parties.filter((p) => p.c === 0 && !p.off), (p) => Math.max(Number(p.bal) || 0, 0));
-  state.lowStockCount = state.items.reduce((count, item) => {
-    if (item.off) return count;
-    if (Array.isArray(item.variants) && item.variants.length) {
-      return count + item.variants.filter((variant) => !variant.off && Object.values(variant.stock || {}).reduce((sum, value) => sum + Number(value || 0), 0) < Number(variant.min || 0)).length;
+    pharmacy: {
+      "module-03": { itemCode:["module-02","code"], batchNo:["module-04","batchNo"] },
+      "module-04": { code:["module-02","code"] },
+      "module-06": { itemCode:["module-02","code"] },
+      "module-07": { originalInvoice:["module-03","invoiceNo"], itemCode:["module-03","itemCode"] }
+    },
+    gym: {
+      "module-04": { memberNo:["module-02","memberNo"], plan:["module-03","name"] },
+      "module-05": { memberNo:["module-02","memberNo"] },
+      "module-07": { memberNo:["module-02","memberNo"], trainer:["module-06","name"] },
+      "module-08": { memberNo:["module-02","memberNo"] }
+    },
+    salon: {
+      "module-03": { client:["module-02","name"], service:["module-05","name"], employee:["module-04","name"] },
+      "module-06": { bookingNo:["module-03","bookingNo"], client:["module-02","name"], service:["module-05","name"] },
+      "module-07": { employee:["module-04","name"] }
+    },
+    "flight-booking": {
+      "module-03": { passenger:["module-02","name"] },
+      "module-04": { requestNo:["module-03","requestNo"], passenger:["module-02","name"], airline:["module-08","name"] },
+      "module-05": { bookingNo:["module-04","bookingNo"], passenger:["module-02","name"] },
+      "module-06": { bookingNo:["module-04","bookingNo"] },
+      "module-07": { bookingNo:["module-04","bookingNo"] },
+      "module-09": { passenger:["module-02","name"] }
+    },
+    "driving-school": {
+      "module-05": { trainee:["module-02","name"], instructor:["module-03","name"], vehicle:["module-04","vehicle"], lessonNo:["module-06","lessonNo"] },
+      "module-07": { trainee:["module-02","name"], instructor:["module-03","name"], lessonNo:["module-06","lessonNo"] },
+      "module-08": { trainee:["module-02","name"] },
+      "module-09": { trainee:["module-02","name"] },
+      "module-10": { trainee:["module-02","name"], instructor:["module-03","name"], program:["module-06","title"] }
+    },
+    "spare-parts": {
+      "module-09": { originalInvoice:["module-07","invoiceNo"], itemCode:["module-07","itemCode"] }
+    },
+    "computer-shop": {
+      "module-11": { originalInvoice:["module-06","invoiceNo"], itemCode:["module-06","itemCode"] }
+    },
+    "real-estate": {
+      "module-06": { broker:["module-03","name"], property:["module-02","name"], dealNo:["module-04","contractNo"] },
+      "module-07": { property:["module-02","name"] },
+      "module-08": { property:["module-02","name"] },
+      "module-09": { property:["module-02","name"] }
+    },
+    "law-office": {
+      "module-03": { client:["module-02","name"], court:["module-04","name"], lawyer:["module-07","name"] },
+      "module-05": { caseNo:["module-03","caseNo"], court:["module-04","name"] },
+      "module-06": { caseNo:["module-03","caseNo"], assignedTo:["module-07","name"] },
+      "module-08": { caseNo:["module-03","caseNo"], client:["module-02","name"] },
+      "module-09": { caseNo:["module-03","caseNo"], client:["module-02","name"] }
     }
-    return count + (stockOf(item) < Number(item.min || 0) ? 1 : 0);
-  }, 0);
-  return state;
-}
-
-function addTransaction(state: ShopSnapshot, operation: ShopOperation, type: string, note: string, account: number, amount: number) {
-  state.transactions.unshift({
-    id: operation.id,
-    type,
-    note,
-    account,
-    amount,
-    createdAt: operation.createdAt || nowIso()
-  });
-  state.transactions = state.transactions.slice(0, 60);
-}
-
-function addLedger(state: ShopSnapshot, operation: ShopOperation, account: number, amount: number, text: string) {
-  if (!amount) return;
-  state.ledger.unshift({
-    id: operation.id + "-ledger-" + account,
-    a: account as AccountIndex,
-    amount,
-    date: today(),
-    text
-  });
-}
-
-type BusinessFinanceEntry = { kind: "مصروف" | "إيراد"; category: string; amount: number; account: AccountIndex; note: string; date: string };
-
-function businessFinanceEntry(systemKey: string, moduleKey: string, record: Record<string, unknown>): BusinessFinanceEntry | null {
-  const amountOf = (...keys: string[]) => {
-    for (const key of keys) {
-      const value = Number(record[key]);
-      if (Number.isFinite(value) && value > 0) return value;
-    }
-    return 0;
   };
-  const textOf = (...keys: string[]) => {
-    for (const key of keys) {
-      const value = String(record[key] || "").trim();
-      if (value) return value;
-    }
-    return "";
+  const baseActiveFields = selected && moduleIndex >= 0 ? (moduleFields[selected.key]?.[moduleIndex] || selected.fields) : [];
+  const activeFields = selected && activeModuleDef ? baseActiveFields.map((field) => {
+    const reference = dynamicFieldRefs[selected.key]?.[activeModuleDef.key]?.[field.key];
+    if (!reference) return field;
+    const options = (allData[selected.key]?.[reference[0]] || [])
+      .map((row) => String(row[reference[1]] || "").trim()).filter(Boolean);
+    return options.length ? { ...field, options: [...new Set(options)] } : field;
+  }) : baseActiveFields;
+  const rows = selected && activeModuleDef && Array.isArray(allData[selected.key]?.[activeModuleDef.key]) ? allData[selected.key][activeModuleDef.key] : EMPTY_ROWS;
+  const isRestaurantOrder = selected?.key === "restaurant" && ["module-04", "module-05"].includes(activeModuleDef?.key || "");
+  const restaurantMenu = allData.restaurant?.["module-03"] || [];
+  const availableRestaurantMenu = restaurantMenu.filter((item) => String(item.available || "نعم") !== "لا");
+  const orderSubtotal = orderLines.reduce((sum, line) => sum + line.quantity * line.unitPrice, 0);
+  const orderTotal = Math.max(0, orderSubtotal - Number(form.discount || 0) + (activeModuleDef?.key === "module-05" ? Number(form.deliveryFee || 0) : 0));
+  const dashboardStats = selected ? selected.modules.slice(1).map((item) => {
+    const records = allData[selected.key]?.[item.key] || [];
+    const total = records.reduce((sum, row) => sum + Number(row.amount || row.total || row.paid || 0), 0);
+    return { label: item.label, count: records.length, total };
+  }) : [];
+  const financeEntries = selected ? snapshot.expenses.filter((entry) => (entry as typeof entry & { sourceSystem?: string }).sourceSystem === selected.key) : [];
+  const financeSummary = {
+    income: financeEntries.filter((entry) => entry.kind === "إيراد").reduce((sum, entry) => sum + entry.amount, 0),
+    expense: financeEntries.filter((entry) => entry.kind === "مصروف").reduce((sum, entry) => sum + entry.amount, 0),
+    journals: selected ? snapshot.journalEntries.filter((entry) => entry.source === "نظام متخصص: " + selected.key && entry.status === "تمت").length : 0
   };
-  const payment = textOf("paymentMethod", "method");
-  const account = (payment.includes("تحويل") || payment.includes("تأمين") || payment.toLowerCase().includes("bank") ? 1 : payment.includes("بطاقة") || payment.includes("محفظة") ? 2 : 0) as AccountIndex;
-  const dateValue = textOf("date", "issueDate", "dueDate");
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(dateValue) ? dateValue : today();
-  const note = textOf("description", "service", "invoiceNo", "bookingNo", "contractNo", "caseNo", "memberNo", "customer", "patient", "passenger", "name");
-  let kind: "مصروف" | "إيراد" = "إيراد";
-  let category = "";
-  let amount = 0;
-
-  if (systemKey === "clinic" && moduleKey === "module-08") { category = "تحصيل عيادة"; amount = amountOf("paid"); }
-  else if (systemKey === "pharmacy" && moduleKey === "module-03") { category = "مبيعات صيدلية"; amount = record.paid === undefined ? amountOf("total") : amountOf("paid"); }
-  else if (systemKey === "pharmacy" && moduleKey === "module-06") { category = "مشتريات صيدلية"; kind = "مصروف"; amount = amountOf("paid"); }
-  else if (systemKey === "pharmacy" && moduleKey === "module-07" && textOf("status") === "مقبول") { category = "مرتجعات الصيدلية"; kind = "مصروف"; amount = amountOf("amount") || amountOf("quantity") * amountOf("unitPrice"); }
-  else if (systemKey === "pharmacy" && moduleKey === "module-09") { category = "حركة خزينة الصيدلية"; kind = textOf("transactionType") === "صرف" ? "مصروف" : "إيراد"; amount = amountOf("amount"); }
-  else if (systemKey === "gym" && moduleKey === "module-04") { category = "اشتراكات الجيم"; amount = amountOf("amount"); }
-  else if (systemKey === "gym" && moduleKey === "module-09") { category = "مبيعات وخدمات الجيم"; amount = amountOf("amount"); }
-  else if (systemKey === "real-estate" && moduleKey === "module-05") { category = "تحصيل أقساط عقارية"; amount = amountOf("paid"); }
-  else if (systemKey === "real-estate" && moduleKey === "module-06" && textOf("status") === "مدفوعة") { kind = "مصروف"; category = "عمولات الوسطاء العقاريين"; amount = amountOf("amount"); }
-  else if (systemKey === "real-estate" && moduleKey === "module-07" && textOf("status") === "مكتمل") { kind = "مصروف"; category = "صيانة العقارات"; amount = amountOf("paid"); }
-  else if (systemKey === "real-estate" && moduleKey === "module-08") { category = textOf("type") === "مصروف" ? "مصروفات عقارية" : "إيرادات عقارية"; kind = textOf("type") === "مصروف" ? "مصروف" : "إيراد"; amount = amountOf("amount"); }
-  else if (systemKey === "computer-shop" && moduleKey === "module-06" && textOf("status") !== "معلقة") { const purchase = textOf("transactionType") === "شراء"; kind = purchase ? "مصروف" : "إيراد"; category = purchase ? "مشتريات محل الكمبيوتر" : "مبيعات محل الكمبيوتر"; amount = amountOf("paid"); }
-  else if (systemKey === "computer-shop" && moduleKey === "module-11" && textOf("status") === "مقبول") { kind = "مصروف"; category = "مرتجعات محل الكمبيوتر"; amount = amountOf("amount"); }
-  else if (systemKey === "law-office" && moduleKey === "module-09") { kind = textOf("type") === "مصروف" ? "مصروف" : "إيراد"; category = kind === "مصروف" ? "مصروفات مكتب المحاماة" : "أتعاب مكتب المحاماة"; amount = amountOf("paid"); }
-  else if (systemKey === "spare-parts" && moduleKey === "module-07") { const purchase = textOf("transactionType") === "شراء"; kind = purchase ? "مصروف" : "إيراد"; category = purchase ? "مشتريات قطع الغيار" : "مبيعات قطع الغيار"; amount = record.paid === undefined ? amountOf("total") : amountOf("paid"); }
-  else if (systemKey === "spare-parts" && moduleKey === "module-09" && textOf("status") === "مقبول") { kind = "مصروف"; category = "مرتجعات قطع الغيار"; amount = amountOf("amount"); }
-  else if (systemKey === "salon" && moduleKey === "module-09") { kind = textOf("type") === "مصروف" ? "مصروف" : "إيراد"; category = kind === "مصروف" ? "مصروفات الصالون" : "مبيعات الصالون"; amount = amountOf("amount"); }
-  else if (systemKey === "flight-booking" && moduleKey === "module-07") { kind = textOf("type") === "استرداد" ? "مصروف" : "إيراد"; category = kind === "مصروف" ? "استردادات حجوزات الطيران" : "تحصيل وعمولات الطيران"; amount = amountOf("amount"); }
-  else if (systemKey === "driving-school" && moduleKey === "module-09") { category = "رسوم مدرسة القيادة"; amount = amountOf("paid"); }
-  else if (systemKey === "restaurant" && moduleKey === "module-04" && textOf("status") !== "ملغي") { category = "مبيعات المطعم داخل الصالة"; amount = amountOf("paid"); }
-  else if (systemKey === "restaurant" && moduleKey === "module-05" && textOf("status") !== "ملغي") { category = "مبيعات توصيل المطعم"; amount = amountOf("paid"); }
-  else if (systemKey === "restaurant" && moduleKey === "module-07") { category = "مشتريات المطعم"; kind = "مصروف"; amount = amountOf("paid"); }
-  else if (systemKey === "restaurant" && moduleKey === "module-09") { kind = textOf("transactionType") === "مصروف" ? "مصروف" : "إيراد"; category = kind === "مصروف" ? "مصروفات المطعم" : "إيرادات المطعم"; amount = amountOf("amount"); }
-
-  if (!category || !Number.isFinite(amount) || amount <= 0) return null;
-  return { kind, category, amount: Math.round(amount * 100) / 100, account, note, date };
-}
-
-function syncBusinessFinance(state: ShopSnapshot, systemKey: string, recordId: string, entry: BusinessFinanceEntry | null) {
-  const financeId = "business-finance:" + systemKey + ":" + recordId;
-  const previous = state.expenses.find((item) => item.id === financeId);
-  if (previous) {
-    const previousDirection = previous.kind === "مصروف" ? -1 : 1;
-    state.balances[previous.account] -= previousDirection * previous.amount;
-    if (previous.kind === "مصروف") state.exp = Math.max(0, state.exp - previous.amount);
-    state.expenses = state.expenses.filter((item) => item.id !== financeId);
-    state.ledger = state.ledger.filter((item) => item.id !== financeId + "-ledger-" + previous.account);
-    state.transactions = state.transactions.filter((item) => item.id !== financeId);
-    state.journalEntries = state.journalEntries.filter((item) => item.id !== financeId);
-  }
-  if (!entry) return;
-  if (state.accountingPeriods.some((period) => entry.date <= period.date)) throw new Error("لا يمكن تسجيل حركة داخل فترة محاسبية مغلقة.");
-  const direction = entry.kind === "مصروف" ? -1 : 1;
-  if (direction < 0 && entry.amount > state.balances[entry.account]) throw new Error("رصيد الحساب المختار لا يكفي لتسجيل المصروف.");
-  const cashCode = ["1101", "1102", "1103"][entry.account];
-  const counterpartCode = entry.kind === "مصروف" ? "5101" : "4101";
-  if (!state.financeAccounts.some((account) => account.code === cashCode && account.active) || !state.financeAccounts.some((account) => account.code === counterpartCode && account.active)) {
-    throw new Error("تعذر إنشاء القيد الآلي: راجع حساب الخزينة وحساب الإيرادات/المصروفات في دليل الحسابات.");
-  }
-  state.balances[entry.account] += direction * entry.amount;
-  if (entry.kind === "مصروف") state.exp += entry.amount;
-  state.expenses.unshift({ id: financeId, ...entry, sourceSystem: systemKey, sourceRecordId: recordId } as ExpenseEntry);
-  state.ledger.unshift({ id: financeId + "-ledger-" + entry.account, a: entry.account, amount: direction * entry.amount, date: entry.date, text: entry.kind + " · " + entry.category + (entry.note ? " · " + entry.note : "") });
-  state.transactions.unshift({ id: financeId, type: entry.kind, note: entry.category + (entry.note ? " · " + entry.note : ""), account: entry.account, amount: entry.amount, createdAt: nowIso() });
-  const cashLine = entry.kind === "مصروف"
-    ? { account: counterpartCode, note: entry.category, debit: entry.amount, credit: 0 }
-    : { account: cashCode, note: entry.category, debit: entry.amount, credit: 0 };
-  const counterpartLine = entry.kind === "مصروف"
-    ? { account: cashCode, note: entry.category, debit: 0, credit: entry.amount }
-    : { account: counterpartCode, note: entry.category, debit: 0, credit: entry.amount };
-  state.journalEntries.unshift({
-    id: financeId,
-    no: "BIZ-" + systemKey + "-" + recordId.slice(0, 12),
-    date: entry.date,
-    description: entry.category + (entry.note ? " · " + entry.note : ""),
-    source: "نظام متخصص: " + systemKey,
-    lines: [cashLine, counterpartLine],
-    total: entry.amount,
-    status: "تمت",
-    createdAt: nowIso()
-  });
-  state.transactions = state.transactions.slice(0, 60);
-}
-
-function addStockMovement(state: ShopSnapshot, operation: ShopOperation, item: ShopItem, branchId: string, quantity: number, type: string, note = "") {
-  if (!quantity) return;
-  state.stockLog.unshift({
-    id: operation.id + "-stock-" + state.stockLog.length,
-    date: today(),
-    type,
-    itemId: item.id,
-    branchId,
-    quantity,
-    unitCost: Number(item.cost) || 0,
-    note
-  });
-}
-
-function addPartyMovement(state: ShopSnapshot, operation: ShopOperation, party: Party, amount: number, type: string) {
-  if (!amount) return;
-  state.partyLog.unshift({
-    id: operation.id + "-party",
-    date: today(),
-    partyId: party.id,
-    type,
-    amount,
-    after: party.bal
-  });
-}
-
-function requirePositive(value: number, label: string) {
-  if (!Number.isFinite(value) || value <= 0) throw new Error(label + " يجب أن يكون أكبر من صفر.");
-}
-
-function parseRestaurantRecipe(value: unknown): Array<{ itemCode: string; quantity: number }> {
-  if (!value) return [];
-  if (Array.isArray(value)) {
-    return value.map((part) => ({
-      itemCode: String((part as Record<string, unknown>)?.itemCode || "").trim(),
-      quantity: Number((part as Record<string, unknown>)?.quantity || 0)
-    })).filter((part) => part.itemCode && part.quantity > 0);
-  }
-  const lines = String(value).split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  const rows: Array<{ itemCode: string; quantity: number }> = [];
-  const seen = new Set<string>();
-  for (const line of lines) {
-    const match = line.match(/^([^:=|]+)\s*[:=|]\s*(\d+(?:\.\d+)?)$/);
-    if (!match) throw new Error("صيغة الوصفة غير صحيحة. اكتب كود الخامة ثم النقطتين ثم الكمية، كل خامة في سطر.");
-    const itemCode = match[1].trim();
-    const quantity = Number(match[2]);
-    if (!itemCode || !Number.isFinite(quantity) || quantity <= 0) throw new Error("كمية كل خامة في الوصفة يجب أن تكون أكبر من صفر.");
-    const key = itemCode.toLowerCase();
-    if (seen.has(key)) throw new Error("لا تكرر كود الخامة مرتين داخل الوصفة نفسها.");
-    seen.add(key);
-    rows.push({ itemCode, quantity });
-  }
-  return rows;
-}
-
-function restaurantKitchenStatus(orderStatus: string) {
-  if (orderStatus === "قيد التجهيز") return "قيد التحضير";
-  if (orderStatus === "جاهز" || orderStatus === "خرج للتوصيل") return "جاهز";
-  if (orderStatus === "تم التسليم") return "تم التسليم";
-  if (orderStatus === "ملغي") return "ملغي";
-  return "انتظار";
-}
-
-function restaurantOrderStatus(kitchenStatus: string, delivery: boolean) {
-  if (kitchenStatus === "قيد التحضير") return "قيد التجهيز";
-  if (kitchenStatus === "جاهز") return delivery ? "خرج للتوصيل" : "جاهز";
-  if (kitchenStatus === "تم التسليم") return "تم التسليم";
-  if (kitchenStatus === "ملغي") return "ملغي";
-  return "جديد";
-}
-
-function restaurantTableRowsAfterOrder(system: Record<string, unknown>, orders: Array<Record<string, unknown>>) {
-  const tables = Array.isArray(system["module-02"]) ? system["module-02"] as Array<Record<string, unknown>> : [];
-  if (!tables.length) return tables;
-  const activeTables = new Set(orders
-    .filter((order) => !["تم التسليم", "ملغي"].includes(String(order.status || "")))
-    .map((order) => String(order.tableNo || "").trim())
-    .filter(Boolean));
-  return tables.map((table) => {
-    const tableNo = String(table.tableNo || "").trim();
-    if (!tableNo || String(table.status || "") === "صيانة") return table;
-    if (activeTables.has(tableNo)) return { ...table, status: "مشغولة" };
-    if (String(table.status || "") === "محجوزة") return table;
-    return { ...table, status: "متاحة" };
-  });
-}
-
-function findItem(state: ShopSnapshot, id: string, includeOff = false) {
-  const item = state.items.find((entry) => entry.id === id && (includeOff || !entry.off));
-  if (!item) throw new Error("الصنف غير موجود أو موقوف.");
-  return item;
-}
-
-function findParty(state: ShopSnapshot, id: string, kind?: 0 | 1, includeOff = false) {
-  const party = state.parties.find((entry) => entry.id === id && (includeOff || !entry.off));
-  if (!party || (kind !== undefined && party.c !== kind)) throw new Error("الحساب غير موجود أو نوعه غير صحيح.");
-  return party;
-}
-
-export function applyShopOperation(source: ShopSnapshot, operation: ShopOperation): ShopSnapshot {
-  // Isolate every operation so a rejected operation cannot partially mutate its caller's snapshot.
-  const state = normaliseSnapshot(JSON.parse(JSON.stringify(source)) as ShopSnapshot);
-  const payload = operation.payload || {};
-  const opDate = operation.createdAt || nowIso();
-
-  if (operation.type === "rename") {
-    const name = String(payload.name ?? operation.name ?? "").trim().slice(0, 80);
-    if (!name) throw new Error("اسم المنصة مطلوب.");
-    state.name = name;
-    return recalculate(state);
-  }
-
-  if (operation.type === "data.import") {
-    const entries = Array.isArray(payload.entries) ? payload.entries as Array<{ type?: string; payload?: Record<string, unknown> }> : [];
-    if (!entries.length || entries.length > 500) throw new Error("ملف الاستيراد يجب أن يحتوي على 1 إلى 500 سجل.");
-    // Work on an isolated deep copy so a rejected row cannot leave earlier rows partially applied.
-    let importedState = normaliseSnapshot(JSON.parse(JSON.stringify(state)) as ShopSnapshot);
-    entries.forEach((entry, index) => {
-      if (!entry || !["item.save", "party.save"].includes(String(entry.type || "")) || !entry.payload) {
-        throw new Error("نوع سجل غير مسموح في الاستيراد عند السطر " + (index + 1) + ".");
+  const filteredRows = useMemo(() => rows.filter((row) => !query || Object.values(row).some((value) => String(value ?? "").toLowerCase().includes(query.toLowerCase()))), [rows, query]);
+  const isReportModule = Boolean(activeModuleDef && /تقارير|التقارير/.test(activeModuleDef.label));
+  const liveReport = useMemo(() => {
+    if (!selected || !isReportModule) return null;
+    return buildBusinessSystemReport(
+      allData[selected.key] || {},
+      selected.modules.filter((module) => module.key !== "module-01" && module.key !== activeModuleDef?.key),
+      reportFrom,
+      reportTo,
+      reportSection
+    );
+  }, [selected, allData, isReportModule, activeModuleDef, reportFrom, reportTo, reportSection]);
+  const setValue = (key: string, value: string) => setForm((current) => ({ ...current, [key]: value }));
+  const openNew = () => {
+    setEditing(null); setCertificateToPrint(null); setOrderToPrint(null); setKitchenToPrint(null);
+    const initial = Object.fromEntries(activeFields.map((field) => [field.key, field.type === "date" ? today() : ""]));
+    initial.branchId = snapshot.branches.find((branch) => !branch.off)?.id || "";
+    if ((selected?.key === "pharmacy" && activeModuleDef?.key === "module-07") || (selected?.key === "spare-parts" && activeModuleDef?.key === "module-09") || (selected?.key === "computer-shop" && activeModuleDef?.key === "module-11")) initial.status = "قيد المراجعة";
+    if ((selected?.key === "computer-shop" && activeModuleDef?.key === "module-06") || (selected?.key === "spare-parts" && activeModuleDef?.key === "module-07")) { initial.transactionType = "بيع"; initial.paid = "0"; if (selected?.key === "computer-shop") initial.status = "مكتملة"; }
+    if (selected?.key === "restaurant") {
+      if (activeModuleDef?.key === "module-03") initial.available = "نعم";
+      if (activeModuleDef?.key === "module-04" || activeModuleDef?.key === "module-05") {
+        initial.orderNo = "R-" + String(Date.now()).slice(-9);
+        initial.quantity = "1"; initial.discount = "0"; initial.paid = "0";
+        initial.deliveryFee = "0"; initial.status = activeModuleDef.key === "module-05" ? "جديد" : "جديد";
       }
-      importedState = applyShopOperation(importedState, {
-        id: String(operation.id) + "-import-" + index,
-        type: String(entry.type),
-        payload: entry.payload,
-        createdAt: opDate
-      });
+      if (activeModuleDef?.key === "module-06") initial.status = "انتظار";
+    }
+    setOrderLines([]); setDraftItemCode(""); setDraftItemQuantity("1");
+    setForm(initial); setMessage("");
+  };
+  const openEdit = (row: RecordRow) => { setEditing(row); setCertificateToPrint(null); setOrderToPrint(null); setKitchenToPrint(null); if (isRestaurantOrder) { const saved = Array.isArray(row.lines) ? row.lines as Array<{itemCode:string;itemName:string;quantity:number;unitPrice:number}> : []; setOrderLines(saved.length ? saved : [{itemCode:String(row.itemCode || ""),itemName:String(row.itemName || ""),quantity:Number(row.quantity || 1),unitPrice:Number(row.unitPrice || 0)}]); } else setOrderLines([]); setDraftItemCode(""); setDraftItemQuantity("1"); const values = Object.fromEntries(Object.entries(row).map(([key, value]) => [key, String(value ?? "")])); values.branchId = String(row.branchId || snapshot.branches.find((branch) => !branch.off)?.id || ""); setForm(values); setMessage(""); };
+  const addRestaurantOrderLine = () => {
+    const menuItem = availableRestaurantMenu.find((item) => String(item.itemCode || "") === draftItemCode);
+    const quantity = Number(draftItemQuantity);
+    if (!menuItem || !Number.isFinite(quantity) || quantity <= 0) { setMessage("اختر وجبة وأدخل كمية أكبر من صفر."); return; }
+    setOrderLines((current) => {
+      const existing = current.find((line) => line.itemCode === draftItemCode);
+      if (existing) return current.map((line) => line.itemCode === draftItemCode ? { ...line, quantity: line.quantity + quantity } : line);
+      return [...current, { itemCode: draftItemCode, itemName: String(menuItem.name || draftItemCode), quantity, unitPrice: Number(menuItem.unitPrice || 0) }];
     });
-    Object.assign(state, importedState);
-    return recalculate(state);
-  }
+    setDraftItemQuantity("1"); setMessage("");
+  };
+  
+  const save = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!selected || !activeModuleDef) return;
+    if (isRestaurantOrder && !orderLines.length) { setMessage("أضف وجبة واحدة على الأقل إلى الطلب."); return; }
+    const branchId = String(form.branchId || editing?.branchId || snapshot.branches.find((branch) => !branch.off)?.id || "");
+    if (!branchId || !snapshot.branches.some((branch) => branch.id === branchId && !branch.off)) { setMessage("اختر فرعًا نشطًا لهذا السجل."); return; }
+    const firstField = activeFields[0];
+    if (firstField && !String(form[firstField.key] || "").trim()) { setMessage("أدخل " + firstField.label + " أولًا."); return; }
+    if (selected.key === "driving-school" && activeModuleDef.key === "module-10") {
+      const requiredFields = ["certificateNo", "trainee", "program", "completionDate", "issuedAt", "issuedBy"];
+      if (requiredFields.some((key) => !String(form[key] || "").trim())) { setMessage("أكمل جميع بيانات الشهادة المطلوبة."); return; }
+      if (!Number.isFinite(Number(form.hours)) || Number(form.hours) <= 0) { setMessage("أدخل عدد ساعات تدريب أكبر من صفر."); return; }
+    }
+    const conflictRules: Record<string, { fields: string[]; message: string }> = {
+      "clinic:module-04": { fields: ["doctor","date","time"], message: "لدى الطبيب موعد آخر في نفس الوقت." },
+      "gym:module-05": { fields: ["memberNo","date"], message: "تم تسجيل حضور هذا العضو في هذا اليوم بالفعل." },
+      "salon:module-03": { fields: ["employee","date","time"], message: "هذا الموعد محجوز بالفعل للحلاق في نفس الوقت." },
+      "driving-school:module-05": { fields: ["instructor","vehicle","lessonDate","startTime"], message: "يوجد درس آخر للمدرب أو المركبة في نفس الموعد." },
+      "law-office:module-05": { fields: ["caseNo","sessionDate","sessionTime"], message: "تم تسجيل جلسة لهذه القضية في نفس الموعد." },
+      "driving-school:module-10": { fields: ["certificateNo"], message: "رقم الشهادة مسجل بالفعل." },
+      "restaurant:module-02": { fields: ["tableNo"], message: "رقم الطاولة مسجل بالفعل." },
+      "restaurant:module-03": { fields: ["itemCode"], message: "كود الصنف مسجل بالفعل في قائمة الطعام." },
+      "restaurant:module-08": { fields: ["itemCode"], message: "كود الخامة/الصنف موجود بالفعل في المخزون." }
+    };
+    const conflict = selected && activeModuleDef ? conflictRules[selected.key + ":" + activeModuleDef.key] : undefined;
+    if (conflict) {
+      const duplicate = rows.find((row) => row.id !== editing?.id && conflict.fields.every((key) => String(row[key] || "").trim() === String(form[key] || "").trim()));
+      if (duplicate) { setMessage(conflict.message); return; }
+    }
+    if (selected.key === "pharmacy" && activeModuleDef.key === "module-04" && form.expiry && form.expiry < today()) { setMessage("لا يمكن تسجيل تشغيلة بتاريخ صلاحية منتهي."); return; }
+    setBusy(true); setMessage("");
+    try {
+      const values: Record<string, unknown> = Object.fromEntries(activeFields.map((field) => [field.key, field.type === "number" ? Number(form[field.key] || 0) : String(form[field.key] || "")]));
+      values.branchId = branchId;
+      if (isRestaurantOrder) {
+        const discount = Number(values.discount || 0);
+        const deliveryFee = activeModuleDef.key === "module-05" ? Number(values.deliveryFee || 0) : 0;
+        if (!Number.isFinite(discount) || discount < 0 || discount > orderSubtotal || !Number.isFinite(deliveryFee) || deliveryFee < 0) { setMessage("راجع الخصم ورسوم التوصيل."); return; }
+        values.lines = orderLines;
+        values.itemCode = orderLines[0].itemCode;
+        values.itemName = orderLines.map((line) => line.itemName + " × " + line.quantity).join("، ");
+        values.quantity = orderLines.reduce((sum, line) => sum + line.quantity, 0);
+        values.unitPrice = orderLines[0].unitPrice;
+        values.subtotal = orderSubtotal;
+        values.total = orderSubtotal - discount + deliveryFee;
+      } else if (["pharmacy:module-03","computer-shop:module-06","spare-parts:module-07"].includes(selected.key + ":" + activeModuleDef.key)) {
+        const quantity = Number(values.quantity || 0);
+        const unitPrice = Number(values.unitPrice || 0);
+        const discount = Number(values.discount || 0);
+        if (!String(values.itemCode || "").trim() || quantity <= 0 || unitPrice < 0 || discount < 0 || discount > quantity * unitPrice) { setMessage("راجع كود الصنف والكمية والسعر والخصم."); return; }
+        values.total = quantity * unitPrice - discount;
+        if (["computer-shop:module-06","spare-parts:module-07"].includes(selected.key + ":" + activeModuleDef.key)) {
+          const transactionType = String(values.transactionType || "بيع");
+          const paid = Number(values.paid || 0);
+          if (!["بيع", "شراء"].includes(transactionType) || !Number.isFinite(paid) || paid < 0 || paid > Number(values.total)) { setMessage("راجع نوع الحركة والمبلغ المدفوع؛ لا يمكن أن يتجاوز المدفوع إجمالي الحركة."); return; }
+          if (transactionType === "شراء" && !String(values.supplier || "").trim()) { setMessage("اختر أو اكتب اسم المورد في حركة الشراء."); return; }
+          if (transactionType === "بيع" && !String(values.customer || "").trim()) { setMessage("اختر أو اكتب اسم العميل في حركة البيع."); return; }
+          values.transactionType = transactionType;
+        }
+      }
+      const paidAmount = Number(values.paid || 0);
+      const dueAmount = Number(values.total ?? values.amount ?? 0);
+      if (["clinic:module-08","pharmacy:module-06","real-estate:module-05","law-office:module-09","driving-school:module-09","restaurant:module-04","restaurant:module-05","restaurant:module-07"].includes(selected.key + ":" + activeModuleDef.key) && (paidAmount < 0 || paidAmount > dueAmount)) {
+        setMessage("قيمة المبلغ المدفوع يجب ألا تتجاوز إجمالي الفاتورة أو المستحق."); return;
+      }
+      if (["pharmacy:module-09","real-estate:module-08","salon:module-09","flight-booking:module-07"].includes(selected.key + ":" + activeModuleDef.key) && Number(values.amount || 0) <= 0) {
+        setMessage("أدخل مبلغًا أكبر من صفر لتسجيل الحركة المالية."); return;
+      }
+      await onCommit("business.record.save", { systemKey: selected.key, moduleKey: activeModuleDef.key, record: { ...values, id: editing?.id || makeId(), createdAt: editing?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() } });
+      setForm({}); setEditing(null); setOrderLines([]); setDraftItemCode(""); setCertificateToPrint(null); setOrderToPrint(null); setMessage("تم حفظ السجل محليًا، وسيتم إدراجه في المزامنة تلقائيًا.");
+    } catch (error) { setMessage(getUserFacingError(error, "تعذر حفظ السجل.")); }
+    finally { setBusy(false); }
+  };
+  const remove = async (row: RecordRow) => {
+    if (!selected || !activeModuleDef || !window.confirm("هل تريد حذف هذا السجل؟")) return;
+    setBusy(true); setMessage("");
+    try { await onCommit("business.record.delete", { systemKey: selected.key, moduleKey: activeModuleDef.key, recordId: row.id }); setMessage("تم حذف السجل."); if (editing?.id === row.id) { setEditing(null); setForm({}); } }
+    catch (error) { setMessage(getUserFacingError(error, "تعذر حذف السجل.")); }
+    finally { setBusy(false); }
+  };
 
-  // Compatibility for quick entries created by the first version of REE.
-  if (operation.type === "sale" || operation.type === "purchase" || operation.type === "expense") {
-    const amount = Number(operation.amount);
-    const account = Number(operation.account ?? 0);
-    requirePositive(amount, "المبلغ");
-    if (!Number.isInteger(account) || account < 0 || account > 2) throw new Error("الحساب غير صحيح.");
-    if (operation.type !== "sale" && state.balances[account] < amount) throw new Error("الرصيد لا يكفي.");
-    state.balances[account] += operation.type === "sale" ? amount : -amount;
-    if (operation.type === "sale") state.week[6] += amount;
-    if (operation.type === "purchase") state.buy += amount;
-    if (operation.type === "expense") state.exp += amount;
-    addLedger(state, operation, account, operation.type === "sale" ? amount : -amount, String(operation.note || operation.type));
-    addTransaction(state, operation, operation.type === "sale" ? "بيع" : operation.type === "purchase" ? "شراء" : "مصروف", String(operation.note || ""), account, amount);
-    return recalculate(state);
-  }
+  if (!selected) return <div className="erp-workspace">
+    <section className="erp-panel"><div className="erp-page-title"><div><span>RRR BUSINESS SUITE</span><h2>الأنظمة المتخصصة</h2></div><small>منصة واحدة لإدارة أنشطة متعددة</small></div><p className="erp-muted">اختر النشاط لبدء تسجيل بياناته. كل نشاط وقسم يحتفظ بسجلاته بصورة مستقلة داخل قاعدة بيانات RRR المحلية.</p></section>
+    <div className="erp-summary-grid">{systems.map((system) => <article className="erp-panel" key={system.key}><div className="erp-page-title"><div><span>{system.english}</span><h2>{system.name}</h2></div><b>{system.modules.length} أقسام</b></div><p className="erp-muted">{system.description}</p><button type="button" className="erp-action primary" onClick={() => { setActiveModule(""); onNavigate(system.name); }}>فتح النظام</button></article>)}</div>
+  </div>;
 
-  switch (operation.type) {
-    case "crm.lead.save": {
-      const input = payload.lead as CRMLead;
-      if (!input || !String(input.name || "").trim() || !String(input.id || "")) throw new Error("اسم العميل المحتمل مطلوب.");
-      const stages: CRMLead["stage"][] = ["جديدة", "تم التواصل", "مؤهلة", "عرض سعر", "تفاوض", "تم كسبها", "مفقودة"];
-      if (!stages.includes(input.stage)) throw new Error("مرحلة الصفقة غير صحيحة.");
-      const value = Number(input.expectedValue || 0);
-      if (!Number.isFinite(value) || value < 0) throw new Error("القيمة المتوقعة لا يمكن أن تكون سالبة.");
-      const phone = String(input.phone || "").replace(/[\s()-]/g, "");
-      if (phone && state.crmLeads.some((lead) => lead.id !== input.id && String(lead.phone || "").replace(/[\s()-]/g, "") === phone)) {
-        throw new Error("رقم الهاتف مسجل بالفعل في عميل محتمل آخر.");
-      }
-      const current = state.crmLeads.find((lead) => lead.id === input.id);
-      if (current?.partyId && input.stage !== "تم كسبها") throw new Error("لا يمكن إعادة صفقة محولة إلى عميل إلى مرحلة سابقة.");
-      const clean: CRMLead = {
-        ...input, name: String(input.name).trim(), company: String(input.company || "").trim(),
-        phone, email: String(input.email || "").trim().toLowerCase(), expectedValue: value,
-        owner: String(input.owner || "").trim(), nextFollowUp: String(input.nextFollowUp || ""),
-        notes: String(input.notes || ""), activities: current?.activities || (Array.isArray(input.activities) ? input.activities : []),
-        createdAt: current?.createdAt || input.createdAt || opDate, updatedAt: opDate
-      };
-      const index = state.crmLeads.findIndex((lead) => lead.id === clean.id);
-      if (index >= 0) state.crmLeads[index] = clean; else state.crmLeads.unshift(clean);
-      break;
-    }
-    case "crm.activity.add": {
-      const lead = state.crmLeads.find((entry) => entry.id === String(payload.leadId || ""));
-      const activity = payload.activity as CRMActivity;
-      if (!lead || !activity || !String(activity.text || "").trim()) throw new Error("اكتب تفاصيل المتابعة أولًا.");
-      if (!["اتصال", "اجتماع", "بريد", "ملاحظة"].includes(activity.type)) throw new Error("نوع المتابعة غير صحيح.");
-      if (lead.partyId) throw new Error("تم تحويل العميل المحتمل إلى حساب عميل؛ أضف المتابعة من سجل العميل.");
-      if (lead.activities.some((item) => item.id === activity.id)) break;
-      lead.activities.unshift({ ...activity, text: String(activity.text).trim(), date: activity.date || opDate, user: String(activity.user || "") });
-      lead.updatedAt = opDate;
-      break;
-    }
-    case "crm.lead.convert": {
-      const lead = state.crmLeads.find((entry) => entry.id === String(payload.leadId || ""));
-      if (!lead) throw new Error("العميل المحتمل غير موجود.");
-      if (lead.partyId) throw new Error("تم تحويل العميل المحتمل إلى حساب عميل بالفعل.");
-      if (["مفقودة", "جديدة"].includes(lead.stage)) throw new Error("تواصل مع العميل وتأهلت الصفقة قبل تحويلها إلى عميل.");
-      const phone = String(lead.phone || "").replace(/[\s()-]/g, "");
-      const email = String(lead.email || "").trim().toLowerCase();
-      const existing = state.parties.find((party) => party.c === 1 && (
-        (phone && String(party.phone || "").replace(/[\s()-]/g, "") === phone) ||
-        (email && String(party.email || "").trim().toLowerCase() === email)
-      ));
-      const partyId = existing?.id || ("crm-" + lead.id);
-      if (!existing) {
-        state.parties.unshift({
-          id: partyId, n: lead.name, phone: lead.phone, c: 1, bal: 0,
-          email: lead.email, contactName: lead.name, notes: lead.notes
-        });
-      }
-      lead.partyId = partyId;
-      lead.stage = "تم كسبها";
-      lead.updatedAt = opDate;
-      break;
-    }
-    case "crm.lead.delete": {
-      const lead = state.crmLeads.find((entry) => entry.id === String(payload.leadId || ""));
-      if (!lead) throw new Error("العميل المحتمل غير موجود.");
-      if (lead.partyId) throw new Error("لا يمكن حذف صفقة تم تحويلها إلى حساب عميل.");
-      state.crmLeads = state.crmLeads.filter((entry) => entry.id !== lead.id);
-      break;
-    }
-    case "project.save": {
-      const input = payload.project as ERPProject;
-      if (!input || !String(input.id || "") || !String(input.name || "").trim()) throw new Error("اسم المشروع مطلوب.");
-      const budget = Number(input.budget || 0);
-      if (!Number.isFinite(budget) || budget < 0) throw new Error("ميزانية المشروع غير صحيحة.");
-      if (input.startDate && input.dueDate && input.dueDate < input.startDate) throw new Error("تاريخ نهاية المشروع يسبق تاريخ بدايته.");
-      const current = state.projects.find((project) => project.id === input.id);
-      if (current?.status === "مكتمل" && input.status !== "مكتمل") throw new Error("لا يمكن إعادة فتح مشروع مكتمل من نموذج التعديل.");
-      const clean: ERPProject = { ...input, name: String(input.name).trim(), code: String(input.code || "").trim(), budget, createdAt: current?.createdAt || input.createdAt || opDate, updatedAt: opDate };
-      const duplicateCode = clean.code && state.projects.some((project) => project.id !== clean.id && project.code === clean.code);
-      if (duplicateCode) throw new Error("كود المشروع مستخدم بالفعل.");
-      const index = state.projects.findIndex((project) => project.id === clean.id);
-      if (index >= 0) state.projects[index] = clean; else state.projects.unshift(clean);
-      break;
-    }
-    case "project.delete": {
-      const projectId = String(payload.projectId || "");
-      const linkedTasks = state.projectTasks.filter((task) => task.projectId === projectId);
-      if (linkedTasks.some((task) => !["مكتملة", "ملغاة"].includes(task.status))) throw new Error("أغلق أو ألغِ المهام المفتوحة قبل حذف المشروع.");
-      state.projectTasks = state.projectTasks.filter((task) => task.projectId !== projectId);
-      state.projects = state.projects.filter((project) => project.id !== projectId);
-      break;
-    }
-    case "project.task.save": {
-      const input = payload.task as ERPTask;
-      if (!input || !String(input.id || "") || !String(input.projectId || "") || !String(input.title || "").trim()) throw new Error("عنوان المهمة والمشروع مطلوبان.");
-      if (!state.projects.some((project) => project.id === input.projectId && project.status !== "ملغي")) throw new Error("المشروع غير موجود أو ملغي.");
-      if (input.startDate && input.dueDate && input.dueDate < input.startDate) throw new Error("تاريخ استحقاق المهمة يسبق تاريخ بدايتها.");
-      const estimates = [Number(input.estimateHours || 0), Number(input.actualHours || 0)];
-      if (estimates.some((value) => !Number.isFinite(value) || value < 0)) throw new Error("ساعات المهمة غير صحيحة.");
-      const current = state.projectTasks.find((task) => task.id === input.id);
-      const clean: ERPTask = { ...input, title: String(input.title).trim(), description: String(input.description || ""), comments: current?.comments || (Array.isArray(input.comments) ? input.comments : []), createdAt: current?.createdAt || input.createdAt || opDate, updatedAt: opDate };
-      const index = state.projectTasks.findIndex((task) => task.id === clean.id);
-      if (index >= 0) state.projectTasks[index] = clean; else state.projectTasks.unshift(clean);
-      break;
-    }
-    case "project.task.status": {
-      const task = state.projectTasks.find((entry) => entry.id === String(payload.taskId || ""));
-      const status = String(payload.status || "");
-      if (!task) throw new Error("المهمة غير موجودة.");
-      if (!["جديدة", "قيد التنفيذ", "بانتظار", "مكتملة", "ملغاة"].includes(status)) throw new Error("حالة المهمة غير صحيحة.");
-      task.status = status as ERPTask["status"];
-      task.updatedAt = opDate;
-      break;
-    }
-    case "project.task.comment": {
-      const task = state.projectTasks.find((entry) => entry.id === String(payload.taskId || ""));
-      const comment = payload.comment as ERPTaskComment;
-      if (!task || !comment || !String(comment.text || "").trim()) throw new Error("اكتب تحديث المهمة أولًا.");
-      if (task.comments.some((entry) => entry.id === comment.id)) break;
-      task.comments.unshift({ ...comment, text: String(comment.text).trim(), createdAt: comment.createdAt || opDate });
-      task.updatedAt = opDate;
-      break;
-    }
-    case "project.task.delete": {
-      const taskId = String(payload.taskId || "");
-      if (!state.projectTasks.some((task) => task.id === taskId)) throw new Error("المهمة غير موجودة.");
-      state.projectTasks = state.projectTasks.filter((task) => task.id !== taskId);
-      break;
-    }
-    case "delivery.create": {
-      const input = payload.order as DeliveryOrder;
-      if (!input || !Array.isArray(input.lines) || !input.lines.length) throw new Error("أضف أصناف طلب الشحن.");
-      const party = findParty(state, input.partyId, 1);
-      const phone = String(input.phone || party.phone || "").trim();
-      const address = String(input.address || party.address1 || "").trim();
-      if (!phone || !address) throw new Error("رقم الهاتف وعنوان التسليم مطلوبان.");
-      const branchId = String(input.branchId || "");
-      if (!state.branches.some((x) => x.id === branchId && !x.off)) throw new Error("اختر فرعًا نشطًا.");
-      let gross = 0;
-      let discountTotal = 0;
-      const sourceSystem = input.sourceSystem === "clothing" ? "clothing" : undefined;
-      const promotionDate = today();
-      const lines = input.lines.map((line) => {
-        const item = findItem(state, line.itemId);
-        const variant = line.variantId ? item.variants?.find((x) => x.id === line.variantId && !x.off) : undefined;
-        if (item.variants?.length && !variant) throw new Error("حدد المقاس واللون لكل صنف ملابس.");
-        requirePositive(Number(line.q), "الكمية");
-        const quantity = Number(line.q);
-        const price = Number(variant?.price ?? item.price);
-        const cost = Number(variant?.cost ?? item.cost);
-        if (!Number.isFinite(price) || price < 0) throw new Error("سعر الصنف غير صحيح.");
-        const available = variant ? Number(variant.stock[branchId] || 0) : Number(item.stock[branchId] || 0);
-        if (available < quantity) throw new Error("المخزون لا يكفي لطلب الشحن: " + item.n);
-        gross += quantity * price;
-        if (sourceSystem === "clothing") {
-          const bestDiscount = state.clothingPromotions
-            .filter((promotion) => promotion.active && promotion.startsAt <= promotionDate && promotion.endsAt >= promotionDate &&
-              (promotion.target === "all" || (promotion.target === "category" && promotion.targetId === item.cat) ||
-                (promotion.target === "item" && promotion.targetId === item.id)))
-            .reduce((best, promotion) => Math.max(best, Math.min(price,
-              promotion.kind === "p" ? price * Number(promotion.value) / 100 : Number(promotion.value))), 0);
-          discountTotal += quantity * bestDiscount;
-        }
-        return { ...line, q: quantity, p: price, cost };
-      });
-      const shippingFee = Number(input.shippingFee || 0);
-      if (!Number.isFinite(shippingFee) || shippingFee < 0) throw new Error("مصاريف الشحن غير صحيحة.");
-      const id = String(input.id || operation.id);
-      if (state.deliveryOrders.some((x) => x.id === id)) break;
-      const cleanDiscount = Math.round(discountTotal * 100) / 100;
-      state.deliveryOrders.unshift({ ...input, id, code: String(input.code || "SHP-" + String(state.deliveryOrders.length + 1).padStart(6, "0")), partyId: party.id, phone, address, branchId, lines, shippingFee, discountTotal: cleanDiscount, sourceSystem, total: Math.round((gross - cleanDiscount + shippingFee) * 100) / 100, status: "جديد", company: String(input.company || ""), trackingNo: String(input.trackingNo || ""), notes: String(input.notes || ""), createdAt: input.createdAt || opDate });
-      break;
-    }
-    case "delivery.update": {
-      const order = state.deliveryOrders.find((x) => x.id === String(payload.orderId || ""));
-      if (!order) throw new Error("طلب الشحن غير موجود.");
-      const status = String(payload.status || "");
-      if (!["جديد", "قيد التجهيز", "خرج للشحن", "تم التسليم", "ملغي"].includes(status)) throw new Error("حالة الشحن غير صحيحة.");
-      if (order.status === "تم التسليم" || order.status === "ملغي") throw new Error("لا يمكن تغيير طلب تم تسليمه أو إلغاؤه.");
-      if (status === "تم التسليم") {
-        const invoiceId = operation.id + "-delivery-invoice";
-        // Mark the server-stored order as the source of this invoice before posting it.
-        // The outer operation is atomic, so a failed invoice rolls this transition back.
-        order.status = "تم التسليم";
-        order.invoiceId = invoiceId;
-        const invoice = {
-          id: invoiceId, deliveryOrderId: order.id, code: "SHP-INV-" + order.code,
-          name: "المبيعات", partyId: order.partyId, branchId: order.branchId, cart: order.lines,
-          disc: Number(order.discountTotal || 0), shippingFee: order.shippingFee, total: order.total, sourceSystem: order.sourceSystem, refId: null, sellerId: null,
-          pay: -1, paidAmount: 0, paymentParts: [], reason: "فاتورة أوردر شحن " + order.code,
-          date: today(), hour: new Date().getHours(), createdAt: opDate
-        } as InvoiceDoc;
-        const posted = applyShopOperation(state, { id: operation.id + "-post-delivery", type: "invoice.create", createdAt: opDate, payload: { invoice } });
-        Object.assign(state, posted);
-      }
-      const updatedOrder = state.deliveryOrders.find((x) => x.id === String(payload.orderId || ""));
-      if (!updatedOrder) throw new Error("تعذر تحديث طلب الشحن.");
-      updatedOrder.status = status as DeliveryOrder["status"];
-      updatedOrder.company = String(payload.company ?? updatedOrder.company);
-      updatedOrder.trackingNo = String(payload.trackingNo ?? updatedOrder.trackingNo);
-      break;
-    }
-    case "promotion.save": {
-      const input = payload.promotion as ClothingPromotion;
-      if (!input || !String(input.name || "").trim()) throw new Error("اسم العرض مطلوب.");
-      const value = Number(input.value);
-      if (!Number.isFinite(value) || value <= 0 || (input.kind === "p" && value > 100)) throw new Error("قيمة العرض غير صحيحة.");
-      if (input.target === "category" && !state.categories.includes(input.targetId)) throw new Error("التصنيف المحدد غير موجود.");
-      if (input.target === "item" && !state.items.some((x) => x.id === input.targetId)) throw new Error("الصنف المحدد غير موجود.");
-      if (!input.startsAt || !input.endsAt || input.endsAt < input.startsAt) throw new Error("راجع تاريخ بداية ونهاية العرض.");
-      const clean = { ...input, id: String(input.id || operation.id), name: String(input.name).trim(), value, active: input.active !== false };
-      const index = state.clothingPromotions.findIndex((x) => x.id === clean.id);
-      if (index >= 0) state.clothingPromotions[index] = clean; else state.clothingPromotions.unshift(clean);
-      break;
-    }
-    case "promotion.delete": {
-      state.clothingPromotions = state.clothingPromotions.filter((x) => x.id !== String(payload.promotionId || ""));
-      break;
-    }
-    case "cashier.discount.limit": {
-      const limit = Number(payload.percent);
-      if (!Number.isFinite(limit) || limit < 0 || limit > 100) throw new Error("حد الخصم يجب أن يكون بين 0 و100٪.");
-      state.systemSettings.preferences = { ...(state.systemSettings.preferences || {}), cashierDiscountLimitPercent: limit };
-      break;
-    }
-    case "capital.move": {
-      const kind = payload.kind === "سحب" ? "سحب" : "إضافة";
-      const amount = Number(payload.amount), account = Number(payload.account);
-      requirePositive(amount, "مبلغ رأس المال");
-      if (!Number.isInteger(account) || account < 0 || account > 2) throw new Error("الحساب المالي غير صحيح.");
-      const sign = kind === "إضافة" ? 1 : -1;
-      if (sign < 0 && state.balances[account] < amount) throw new Error("رصيد الحساب لا يكفي للسحب.");
-      state.balances[account] += sign * amount;
-      state.capitalMovements.unshift({ id: operation.id, date: today(), kind, amount, account: account as AccountIndex, note: String(payload.note || "").trim() });
-      const cashCode = ["1101", "1102", "1103"][account];
-      const capitalCode = "3101";
-      if (!state.financeAccounts.some((entry) => entry.code === cashCode && entry.active) || !state.financeAccounts.some((entry) => entry.code === capitalCode && entry.active)) throw new Error("حساب النقدية أو رأس المال غير موجود في دليل الحسابات.");
-      const lines: JournalLine[] = kind === "إضافة"
-        ? [{ account: cashCode, note: "إيداع رأس مال", debit: amount, credit: 0 }, { account: capitalCode, note: "رأس المال المدفوع", debit: 0, credit: amount }]
-        : [{ account: capitalCode, note: "مسحوبات المالك", debit: amount, credit: 0 }, { account: cashCode, note: "سحب من الخزينة", debit: 0, credit: amount }];
-      state.journalEntries.unshift({ id: operation.id + "-capital-entry", no: "CAP-" + String(state.capitalMovements.length).padStart(6, "0"), date: today(), description: (kind === "إضافة" ? "إضافة رأس مال" : "سحب من رأس المال") + (payload.note ? " · " + String(payload.note) : ""), source: "رأس المال", lines, total: amount, status: "تمت", createdAt: opDate });
-      addLedger(state, operation, account, sign * amount, (kind === "إضافة" ? "إضافة رأس مال" : "سحب من رأس المال") + (payload.note ? " · " + String(payload.note) : ""));
-      addTransaction(state, operation, kind === "إضافة" ? "إضافة رأس مال" : "سحب رأس مال", String(payload.note || ""), account, amount);
-      break;
-    }
-    case "shift.open": {
-      const cashier = String(payload.cashier || "").trim();
-      const branchId = String(payload.branchId || "");
-      const openingCash = Number(payload.openingCash);
-      if (!cashier) throw new Error("اسم الكاشير مطلوب.");
-      if (!state.branches.some((branch) => branch.id === branchId && !branch.off)) throw new Error("اختر فرعًا نشطًا.");
-      if (!Number.isFinite(openingCash) || openingCash < 0) throw new Error("عهدة بداية الوردية غير صحيحة.");
-      if (state.cashierShifts.some((shift) => shift.cashier === cashier && shift.branchId === branchId && shift.status === "مفتوحة")) throw new Error("لدى هذا الكاشير وردية مفتوحة بالفعل في الفرع.");
-      state.cashierShifts.unshift({ id: String(payload.shiftId || operation.id), cashier, branchId, openingCash, openedAt: opDate, status: "مفتوحة" });
-      break;
-    }
-    case "shift.close": {
-      const shift = state.cashierShifts.find((entry) => entry.id === String(payload.shiftId || ""));
-      const closingCash = Number(payload.closingCash);
-      if (!shift || shift.status !== "مفتوحة") throw new Error("الوردية غير موجودة أو مغلقة بالفعل.");
-      if (!Number.isFinite(closingCash) || closingCash < 0) throw new Error("النقدية الفعلية غير صحيحة.");
-      const cashMovements = state.docs.filter((doc) => doc.shiftId === shift.id).reduce((total, doc) => {
-        const cashAmount = Array.isArray(doc.paymentParts)
-          ? doc.paymentParts.filter((part) => part.account === 0).reduce((sum, part) => sum + Number(part.amount || 0), 0)
-          : (Number(doc.pay) === 0 ? Number(doc.paidAmount ?? doc.total ?? 0) : 0);
-        return total + (doc.name === "مرتجع مبيعات" ? -cashAmount : cashAmount);
-      }, 0);
-      const expectedCash = Math.round((shift.openingCash + cashMovements) * 100) / 100;
-      shift.closingCash = closingCash;
-      shift.expectedCash = expectedCash;
-      shift.variance = Math.round((closingCash - expectedCash) * 100) / 100;
-      shift.closedAt = opDate;
-      shift.notes = String(payload.notes || "").trim();
-      shift.status = "مغلقة";
-      break;
-    }
-    case "approval.submit": {
-      const input = payload.approval as Omit<ApprovalRequest, "status" | "requestedAt"> & { requestedAt?: string };
-      if (!input || input.kind !== "مصروف") throw new Error("نوع طلب الاعتماد غير مدعوم.");
-      const category = String(input.category || "").trim();
-      const amount = Number(input.amount);
-      const account = Number(input.account);
-      if (!category) throw new Error("بند المصروف مطلوب.");
-      requirePositive(amount, "المبلغ");
-      if (!Number.isInteger(account) || account < 0 || account > 2) throw new Error("الحساب غير صحيح.");
-      const id = String(input.id || operation.id);
-      if (state.approvals.some((request) => request.id === id)) break;
-      state.approvals.unshift({
-        id, kind: "مصروف", category, amount, account: account as AccountIndex,
-        note: String(input.note || "").trim(), requestedBy: String(input.requestedBy || ""),
-        requestedAt: input.requestedAt || opDate, status: "معلق"
-      });
-      break;
-    }
-    case "approval.decide": {
-      const request = state.approvals.find((entry) => entry.id === String(payload.approvalId || ""));
-      if (!request || request.status !== "معلق") throw new Error("طلب الاعتماد غير موجود أو تمت معالجته.");
-      const status = String(payload.status || "");
-      if (status !== "معتمد" && status !== "مرفوض") throw new Error("قرار الاعتماد غير صحيح.");
-      const decisionNote = String(payload.note || "").trim();
-      const requestId = request.id;
-      if (status === "معتمد") {
-        const applied = applyShopOperation(state, {
-          id: operation.id + "-approved-expense", type: "expense.create", createdAt: operation.createdAt,
-          payload: { kind: "مصروف", category: request.category, amount: request.amount, account: request.account, note: request.note }
-        });
-        Object.assign(state, applied);
-      }
-      const current = state.approvals.find((entry) => entry.id === requestId);
-      if (!current) throw new Error("تعذر تحديث سجل طلب الاعتماد.");
-      current.status = status as ApprovalRequest["status"];
-      current.decidedBy = String(payload.decidedBy || "");
-      current.decidedAt = opDate;
-      current.decisionNote = decisionNote;
-      current.expenseId = status === "معتمد" ? operation.id + "-approved-expense" : undefined;
-      break;
-    }
-    case "purchaseOrder.approval": {
-      const order = state.purchaseOrders.find((entry) => entry.id === String(payload.purchaseOrderId || ""));
-      if (!order || (order.approvalStatus ?? (order.status === "طلب شراء" ? "معلق" : "معتمد")) !== "معلق") throw new Error("طلب الشراء غير موجود أو تمت معالجته.");
-      const status = String(payload.status || "");
-      if (status !== "معتمد" && status !== "مرفوض") throw new Error("قرار اعتماد طلب الشراء غير صحيح.");
-      order.approvalStatus = status as PurchaseOrder["approvalStatus"];
-      order.status = status === "معتمد" ? "أمر شراء" : "مرفوض";
-      order.approvalBy = String(payload.decidedBy || "");
-      order.approvalAt = opDate;
-      order.approvalNote = String(payload.note || "").trim();
-      break;
-    }
-    case "finance.account.save": {
-      const input = payload.account as FinanceAccount;
-      if (!input || !String(input.code || "").trim() || !String(input.name || "").trim()) throw new Error("كود واسم الحساب مطلوبان.");
-      const code = String(input.code).trim(), parent = String(input.parent || "");
-      if (state.financeAccounts.some((a) => a.code === code && a.code !== String(payload.originalCode || ""))) throw new Error("كود الحساب مستخدم بالفعل.");
-      if (parent && !state.financeAccounts.some((a) => a.code === parent && a.active)) throw new Error("الحساب الرئيسي غير صحيح.");
-      let ancestor = parent;
-      const visited = new Set<string>([code]);
-      while (ancestor) {
-        if (visited.has(ancestor)) throw new Error("لا يمكن إنشاء دورة في شجرة الحسابات.");
-        visited.add(ancestor);
-        ancestor = state.financeAccounts.find((a) => a.code === ancestor)?.parent || "";
-      }
-      if (state.journalEntries.some((entry) => entry.status === "تمت" && entry.lines.some((line) => line.account === String(payload.originalCode || code))) && payload.originalCode && (code !== payload.originalCode || parent !== (state.financeAccounts.find((a) => a.code === payload.originalCode)?.parent || ""))) throw new Error("لا يمكن تغيير كود أو تبعية حساب مستخدم في قيود مرحلة.");
-      const clean = { ...input, code, name: String(input.name).trim(), parent, active: input.active !== false };
-      const index = state.financeAccounts.findIndex((a) => a.code === String(payload.originalCode || code));
-      if (index >= 0) state.financeAccounts[index] = clean; else state.financeAccounts.push(clean);
-      break;
-    }
-    case "finance.account.delete": {
-      const code = String(payload.code || "");
-      if (state.financeAccounts.some((a) => a.parent === code)) throw new Error("لا يمكن حذف حساب له حسابات فرعية.");
-      if (state.journalEntries.some((entry) => entry.status === "تمت" && entry.lines.some((line) => line.account === code))) throw new Error("لا يمكن حذف حساب مرتبط بقيود مرحلة.");
-      if (state.treasuries.some((t) => t.code === code)) throw new Error("الحساب مرتبط بخزنة.");
-      state.financeAccounts = state.financeAccounts.filter((a) => a.code !== code);
-      break;
-    }
-    case "finance.entry.save": {
-      const input = payload.entry as JournalEntry;
-      if (!input || !Array.isArray(input.lines) || input.lines.length < 2) throw new Error("القيد يحتاج سطرين على الأقل.");
-      const date = String(input.date || "");
-      if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(date)) throw new Error("تاريخ القيد غير صحيح.");
-      if (state.accountingPeriods.some((p) => date <= p.date)) throw new Error("لا يمكن التسجيل داخل فترة محاسبية مغلقة.");
-      const lines = input.lines.map((line) => {
-        const account = String(line.account || "");
-        if (!state.financeAccounts.some((a) => a.code === account && a.active && !state.financeAccounts.some((child) => child.parent === account && child.active))) throw new Error("اختر حسابًا نشطًا تفصيليًا لكل سطر.");
-        const debit = Number(line.debit), credit = Number(line.credit);
-        if (!Number.isFinite(debit) || !Number.isFinite(credit) || debit < 0 || credit < 0 || ((debit > 0) === (credit > 0))) throw new Error("كل سطر يجب أن يحتوي مدينًا أو دائنًا فقط.");
-        const accountingSettings = state.systemSettings.preferences?.accounting;
-        const costCentersEnabled = Boolean(accountingSettings && typeof accountingSettings === "object" && (accountingSettings as Record<string, unknown>).enableCostCenters);
-        const costCenterId = String(line.costCenterId || "");
-        if (costCenterId && !costCentersEnabled) throw new Error("مراكز التكلفة غير مفعّلة في إعدادات المحاسبة.");
-        if (costCenterId && !state.costCenters.some((center) => center.id === costCenterId && center.active)) throw new Error("مركز التكلفة غير صحيح.");
-        return { account, note: String(line.note || ""), debit: Math.round(debit * 100) / 100, credit: Math.round(credit * 100) / 100, costCenterId: costCenterId || undefined };
-      });
-      const debitTotal = totalOf(lines, (line) => line.debit), creditTotal = totalOf(lines, (line) => line.credit);
-      if (debitTotal <= 0 || Math.abs(debitTotal - creditTotal) > 0.001) throw new Error("القيد غير متزن: إجمالي المدين يجب أن يساوي إجمالي الدائن.");
-      const no = String(input.no || "").trim() || ("JE-" + String(state.journalEntries.length + 1).padStart(6, "0"));
-      if (state.journalEntries.some((entry) => entry.no === no && entry.id !== input.id)) throw new Error("رقم القيد مستخدم بالفعل.");
-      const entry: JournalEntry = { id: String(input.id || operation.id), no, date, description: String(input.description || ""), source: String(input.source || "يدوي"), lines, total: debitTotal, status: input.status === "معلق" ? "معلق" : "تمت", createdAt: input.createdAt || opDate };
-      const index = state.journalEntries.findIndex((existing) => existing.id === entry.id);
-      if (index >= 0) break; // Idempotent replay: never apply the same journal twice.
-      const cashAccounts: Record<string, number> = { "1101": 0, "1102": 1, "1103": 2 };
-      const cashDeltas = new Map<number, number>();
-      for (const line of lines) {
-        const cashIndex = cashAccounts[line.account];
-        if (cashIndex !== undefined) cashDeltas.set(cashIndex, (cashDeltas.get(cashIndex) || 0) + line.debit - line.credit);
-      }
-      for (const [cashIndex, delta] of cashDeltas) {
-        if (state.balances[cashIndex] + delta < 0) throw new Error("رصيد " + ["الخزنة", "البنك", "المحفظة"][cashIndex] + " لا يكفي لترحيل القيد.");
-      }
-      state.journalEntries.unshift(entry);
-      for (const [cashIndex, delta] of cashDeltas) {
-        state.balances[cashIndex] += delta;
-        if (delta) state.ledger.unshift({ id: operation.id + "-finance-" + cashIndex, a: cashIndex as AccountIndex, amount: delta, date, text: "قيد " + no + (entry.description ? " · " + entry.description : "") });
-      }
-      break;
-    }
-    case "finance.entry.status": {
-      const entry = state.journalEntries.find((x) => x.id === String(payload.entryId));
-      if (!entry || entry.status !== "معلق") throw new Error("القيد غير موجود أو تمت معالجته.");
-      if (payload.status !== "تمت" && payload.status !== "مرفوض") throw new Error("حالة الاعتماد غير صحيحة.");
-      if (payload.status === "تمت" && state.accountingPeriods.some((p) => entry.date <= p.date)) throw new Error("تاريخ القيد داخل فترة مغلقة.");
-      if (payload.status === "تمت") {
-        const cashAccounts: Record<string, number> = { "1101": 0, "1102": 1, "1103": 2 };
-        const cashDeltas = new Map<number, number>();
-        for (const line of entry.lines) {
-          const cashIndex = cashAccounts[line.account];
-          if (cashIndex !== undefined) cashDeltas.set(cashIndex, (cashDeltas.get(cashIndex) || 0) + line.debit - line.credit);
-        }
-        for (const [cashIndex, delta] of cashDeltas) {
-          if (state.balances[cashIndex] + delta < 0) throw new Error("رصيد " + ["الخزنة", "البنك", "المحفظة"][cashIndex] + " لا يكفي لاعتماد القيد.");
-        }
-        for (const [cashIndex, delta] of cashDeltas) {
-          state.balances[cashIndex] += delta;
-          if (delta) state.ledger.unshift({ id: operation.id + "-finance-" + cashIndex, a: cashIndex as AccountIndex, amount: delta, date: entry.date, text: "اعتماد قيد " + entry.no + (entry.description ? " · " + entry.description : "") });
-        }
-      }
-      entry.status = payload.status;
-      entry.decidedBy = String(payload.decidedBy || "");
-      entry.decidedAt = opDate;
-      entry.decisionNote = String(payload.note || "").trim();
-      break;
-    }
-    case "finance.treasury.save": {
-      const input = payload.treasury as FinanceTreasury;
-      if (!input || !String(input.name || "").trim()) throw new Error("اسم الخزنة مطلوب.");
-      if (!state.financeAccounts.some((a) => a.code === String(input.code) && a.active && !state.financeAccounts.some((child) => child.parent === a.code && child.active))) throw new Error("اربط الخزنة بحساب تفصيلي نشط.");
-      if (!state.branches.some((b) => b.id === input.branchId && !b.off)) throw new Error("اختر فرعًا نشطًا.");
-      const clean = { ...input, id: String(input.id || operation.id), name: String(input.name).trim(), type: input.type === "bank" ? "bank" as const : "cash" as const, receive: Boolean(input.receive), issue: Boolean(input.issue), active: input.active !== false };
-      const index = state.treasuries.findIndex((t) => t.id === clean.id);
-      if (index >= 0) state.treasuries[index] = clean; else state.treasuries.unshift(clean);
-      break;
-    }
-    case "finance.center.save": {
-      const input = payload.center as CostCenter;
-      if (!input || !String(input.code || "").trim() || !String(input.name || "").trim()) throw new Error("كود واسم مركز التكلفة مطلوبان.");
-      if (state.costCenters.some((c) => c.code === input.code && c.id !== input.id)) throw new Error("كود مركز التكلفة مستخدم بالفعل.");
-      const clean = { ...input, id: String(input.id || operation.id), code: String(input.code).trim(), name: String(input.name).trim(), active: input.active !== false };
-      const index = state.costCenters.findIndex((c) => c.id === clean.id);
-      if (index >= 0) state.costCenters[index] = clean; else state.costCenters.unshift(clean);
-      break;
-    }
-    case "finance.period.close": {
-      const name = String(payload.name || "").trim(), date = String(payload.date || "");
-      if (!name || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(date)) throw new Error("اسم وتاريخ الفترة مطلوبان.");
-      if (state.accountingPeriods.some((p) => p.date === date || p.date > date)) throw new Error("تاريخ الإقفال يجب أن يكون بعد آخر فترة مغلقة.");
-      if (state.journalEntries.some((entry) => entry.status === "معلق" && entry.date <= date)) throw new Error("اعتمد أو ارفض القيود المعلقة قبل إقفال الفترة.");
-      const period = { id: operation.id, name, date, closedAt: opDate };
-      state.accountingPeriods.unshift(period);
-      break;
-    }
-    case "purchaseOrder.save": {
-      const input = payload.purchaseOrder as PurchaseOrder;
-      if (!input || !Array.isArray(input.lines) || !input.lines.length) throw new Error("أضف صنفًا واحدًا على الأقل لطلب الشراء.");
-      const supplier = findParty(state, input.partyId, 0);
-      const branchId = String(input.branchId || "");
-      const preferences = state.systemSettings.preferences || {};
-      const purchaseSettings = preferences.purchases && typeof preferences.purchases === "object" ? preferences.purchases as Record<string, unknown> : {};
-      const configuredTaxes = Array.isArray(preferences.taxRates) ? preferences.taxRates as Array<{ id?: string; name?: string; rate?: number; included?: boolean }> : [];
-      const taxesById = new Map(configuredTaxes.map((tax) => [String(tax.id || ""), tax]));
-      if (!state.branches.some((branch) => branch.id === branchId && !branch.off)) throw new Error("اختر مستودعًا نشطًا.");
-      const purchaseLineKeys = input.lines.map((line) => String(line.itemId) + "::" + String((line as PurchaseOrderLine & { variantId?: string }).variantId || ""));
-      if (new Set(purchaseLineKeys).size !== purchaseLineKeys.length) throw new Error("يوجد صنف مكرر في أمر الشراء.");
-      let subtotal = 0;
-      const lines = input.lines.map((line) => {
-        const item = findItem(state, String(line.itemId));
-        const variantId = String((line as PurchaseOrderLine & { variantId?: string }).variantId || "");
-        const variant = variantId ? item.variants?.find((entry) => entry.id === variantId) : undefined;
-        if ((variantId && !variant) || (item.variants?.length && !variant)) throw new Error("اختر متغيرًا صحيحًا للصنف.");
-        const quantity = Number(line.quantity);
-        const requestedPrice = Number(line.price);
-        const price = purchaseSettings.allowEditPrice === false ? Number(variant?.cost ?? item.cost) : requestedPrice;
-        const discount = purchaseSettings.itemDiscount === false ? 0 : Number(line.discount || 0);
-        const selectedTax = (line as PurchaseOrderLine & { taxId?: string }).taxId ? taxesById.get(String((line as PurchaseOrderLine & { taxId?: string }).taxId)) : undefined;
-        if ((line as PurchaseOrderLine & { taxId?: string }).taxId && !selectedTax) throw new Error("الضريبة المحددة غير موجودة في إعدادات النظام.");
-        const tax = selectedTax ? Number(selectedTax.rate) : Number(line.tax || 0);
-        const taxIncluded = selectedTax ? Boolean(selectedTax.included) : Boolean((line as PurchaseOrderLine & { taxIncluded?: boolean }).taxIncluded);
-        requirePositive(quantity, "الكمية");
-        if (!Number.isFinite(price) || price < 0) throw new Error("سعر الصنف غير صحيح.");
-        const allowedTaxRates = configuredTaxes.length ? [0, ...configuredTaxes.map((entry) => Number(entry.rate))] : [0, 14];
-        if (!Number.isFinite(discount) || discount < 0 || !Number.isFinite(tax) || tax < 0 || tax > 100 || !allowedTaxRates.includes(tax)) throw new Error("الخصم أو الضريبة غير صحيحين.");
-        const gross = quantity * price;
-        const lineDiscount = line.discountType === "p" ? gross * discount / 100 : discount;
-        if (lineDiscount > gross) throw new Error("خصم البند لا يمكن أن يتجاوز قيمته.");
-        const taxable = Math.max(0, gross - lineDiscount);
-        const total = Math.round((taxIncluded ? taxable : taxable * (1 + tax / 100)) * 100) / 100;
-        subtotal += total;
-        return { itemId: item.id, ...(variant ? { variantId: variant.id } : {}), description: String(line.description || item.n), quantity, price, discount, discountType: line.discountType === "p" ? "p" as const : "v" as const, tax, ...(selectedTax && line.taxId ? { taxId: String(line.taxId) } : {}), taxIncluded, total };
-      });
-      const invoiceDiscount = purchaseSettings.invoiceDiscount === false ? 0 : Number(input.invoiceDiscount || 0);
-      if (!Number.isFinite(invoiceDiscount) || invoiceDiscount < 0) throw new Error("خصم الفاتورة غير صحيح.");
-      const invoiceDiscountValue = input.invoiceDiscountType === "p" ? subtotal * invoiceDiscount / 100 : invoiceDiscount;
-      if (invoiceDiscountValue > subtotal) throw new Error("خصم الفاتورة لا يمكن أن يتجاوز الإجمالي.");
-      const attachments = Array.isArray(input.attachments) ? input.attachments : [];
-      if (attachments.some((file) => !file || !String(file.name || "") || !String(file.dataUrl || "").startsWith("data:") || Number(file.size) < 0 || Number(file.size) > 2 * 1024 * 1024) ||
-          attachments.reduce((total, file) => total + Number(file.size || 0), 0) > 5 * 1024 * 1024) {
-        throw new Error("المرفقات غير صحيحة أو تجاوزت الحد المسموح.");
-      }
-      const code = String(input.code || "").trim();
-      if (!code) throw new Error("رقم طلب الشراء مطلوب.");
-      const orderDate = String(input.date || today());
-      const parsedOrderDate = Date.parse(orderDate + "T00:00:00Z");
-      if (orderDate.length !== 10 || orderDate[4] !== "-" || orderDate[7] !== "-" ||
-        !Number.isFinite(parsedOrderDate) || new Date(parsedOrderDate).toISOString().slice(0, 10) !== orderDate) {
-        throw new Error("تاريخ طلب الشراء غير صحيح.");
-      }
-      const orderTotal = Math.round((subtotal - invoiceDiscountValue) * 100) / 100;
-      if (orderTotal <= 0) throw new Error("إجمالي طلب الشراء يجب أن يكون أكبر من صفر.");
-      if (state.purchaseOrders.some((entry) => entry.id !== input.id && entry.code === code)) throw new Error("رقم طلب الشراء مستخدم بالفعل.");
-      const clean: PurchaseOrder = {
-        ...input, id: String(input.id || operation.id), code,
-        partyId: supplier.id, branchId, date: orderDate, lines,
-        subtotal: Math.round(subtotal * 100) / 100,
-        invoiceDiscount, invoiceDiscountType: input.invoiceDiscountType === "p" ? "p" : "v",
-        total: orderTotal,
-        notes: String(input.notes || ""),
-        attachments,
-        status: purchaseSettings.requireApproval === true ? "طلب شراء" : input.status === "أمر شراء" ? "أمر شراء" : "طلب شراء",
-        approvalStatus: purchaseSettings.requireApproval === true ? "معلق" : input.status === "أمر شراء" ? "معتمد" : "معلق",
-        createdAt: input.createdAt || opDate
-      };
-      const index = state.purchaseOrders.findIndex((entry) => entry.id === clean.id);
-      if (index >= 0) {
-        if (state.purchaseOrders[index].status === "مستلم" || state.purchaseOrders[index].convertedInvoiceId) {
-          throw new Error("لا يمكن تعديل أمر شراء تم استلامه وتحويله إلى فاتورة.");
-        }
-        state.purchaseOrders[index] = clean;
-      } else state.purchaseOrders.unshift(clean);
-      break;
-    }
-    case "purchaseOrder.delete": {
-      const index = state.purchaseOrders.findIndex((entry) => entry.id === String(payload.purchaseOrderId || ""));
-      if (index < 0) throw new Error("طلب الشراء غير موجود.");
-      const order = state.purchaseOrders[index];
-      if (order.status === "مستلم" || order.convertedInvoiceId || state.docs.some((doc) => doc.purchaseOrderId === order.id)) {
-        throw new Error("لا يمكن حذف أمر شراء تم استلامه أو تحويله إلى فاتورة.");
-      }
-      state.purchaseOrders.splice(index, 1);
-      break;
-    }
-    case "purchaseOrder.receive": {
-      const order = state.purchaseOrders.find((entry) => entry.id === String(payload.purchaseOrderId || ""));
-      if (!order) throw new Error("طلب الشراء غير موجود.");
-      if (order.status === "مستلم" || order.convertedInvoiceId || state.docs.some((doc) => doc.purchaseOrderId === order.id)) {
-        throw new Error("تم استلام أمر الشراء وإنشاء فاتورته بالفعل.");
-      }
-      if (order.status !== "أمر شراء" || order.approvalStatus === "مرفوض") {
-        throw new Error("لا يمكن استلام الطلب قبل اعتماده وتحويله إلى أمر شراء.");
-      }
-      const invoiceDiscountValue = order.invoiceDiscountType === "p"
-        ? order.subtotal * Number(order.invoiceDiscount || 0) / 100
-        : Number(order.invoiceDiscount || 0);
-      const lineDiscountValue = totalOf(order.lines, (line) => {
-        const gross = Number(line.quantity) * Number(line.price);
-        return line.discountType === "p" ? gross * Number(line.discount || 0) / 100 : Number(line.discount || 0);
-      });
-      const taxableBeforeTax = totalOf(order.lines, (line) => {
-        const gross = Number(line.quantity) * Number(line.price);
-        const lineDiscount = line.discountType === "p" ? gross * Number(line.discount || 0) / 100 : Number(line.discount || 0);
-        return Math.max(0, gross - lineDiscount);
-      });
-      const taxAmount = Math.max(0, Number(order.subtotal) - taxableBeforeTax);
-      const invoice: InvoiceDoc = {
-        id: "purchase-order-invoice:" + order.id,
-        code: "PINV-" + order.code,
-        name: "المشتريات",
-        partyId: order.partyId,
-        branchId: order.branchId,
-        cart: order.lines.map((line) => {
-          const item = findItem(state, line.itemId, true);
-          const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId) : undefined;
-          if (item.variants?.length && !variant) throw new Error("متغير الصنف في أمر الشراء لم يعد متاحًا.");
-          return { itemId: item.id, ...(variant ? { variantId: variant.id } : {}), q: line.quantity, p: line.price, cost: Number(variant?.cost ?? item.cost) };
-        }),
-        disc: Math.round((lineDiscountValue + invoiceDiscountValue) * 100) / 100,
-        taxAmount: Math.round(taxAmount * 100) / 100,
-        total: order.total,
-        refId: null,
-        sellerId: null,
-        pay: -1,
-        paidAmount: 0,
-        purchaseOrderId: order.id,
-        date: order.date,
-        hour: 0,
-        createdAt: opDate
-      };
-      order.status = "مستلم";
-      order.convertedInvoiceId = invoice.id;
-      const nestedState = applyShopOperation(state, {
-        id: operation.id + ":invoice",
-        type: "invoice.create",
-        payload: { invoice },
-        createdAt: opDate
-      });
-      Object.assign(state, nestedState);
-      break;
-    }
-    case "item.save": {
-      const item = payload.item as ShopItem;
-      if (!item || !String(item.n || "").trim() || !String(item.code || "").trim()) throw new Error("اسم الصنف والكود مطلوبان.");
-      const variants = Array.isArray(item.variants) ? item.variants : [];
-      if (!variants.length && !/^\d+$/.test(String(item.bar || ""))) throw new Error("أدخل باركودًا رقميًا للصنف.");
-      const otherItems = state.items.filter((entry) => entry.id !== item.id);
-      const usedCodes = new Set(otherItems.flatMap((entry) => [entry.code, ...(entry.variants || []).map((variant) => variant.code)]).filter(Boolean));
-      const usedBarcodes = new Set(otherItems.flatMap((entry) => [entry.bar, ...(entry.variants || []).map((variant) => variant.bar)]).filter(Boolean));
-      const ownVariantIds = new Set<string>();
-      const ownVariantCodes = new Set<string>();
-      const ownVariantBarcodes = new Set<string>();
-      for (const variant of variants) {
-        if (!String(variant.id || "") || !String(variant.color || "").trim() || !String(variant.size || "").trim() || !String(variant.code || "").trim() || !/^\d+$/.test(String(variant.bar || ""))) {
-          throw new Error("كل متغير يحتاج لونًا ومقاسًا وكودًا وباركودًا رقميًا.");
-        }
-        if (ownVariantIds.has(variant.id) || ownVariantCodes.has(variant.code) || usedCodes.has(variant.code) ||
-            ownVariantBarcodes.has(variant.bar) || usedBarcodes.has(variant.bar) || variant.bar === String(item.bar || "")) {
-          throw new Error("أكواد أو باركودات المتغيرات يجب أن تكون فريدة.");
-        }
-        ownVariantIds.add(variant.id);
-        ownVariantCodes.add(variant.code);
-        ownVariantBarcodes.add(variant.bar);
-        for (const value of [variant.cost, variant.price, variant.min]) {
-          if (!Number.isFinite(Number(value)) || Number(value) < 0) throw new Error("أسعار وتكاليف وحدود المتغير لا يمكن أن تكون سالبة.");
-        }
-      }
-      if (usedCodes.has(String(item.code).trim()) || (item.bar && (usedBarcodes.has(String(item.bar).trim()) || ownVariantBarcodes.has(String(item.bar).trim())))) {
-        throw new Error("الكود أو الباركود مسجل من قبل.");
-      }
-      const cleanVariants = variants.map((variant) => ({
-        ...variant, id: String(variant.id), code: String(variant.code).trim(), bar: String(variant.bar).trim(),
-        color: String(variant.color).trim(), size: String(variant.size).trim(),
-        model: String(variant.model || "").trim(), season: String(variant.season || "").trim(),
-        cost: Number(variant.cost) || 0, price: Number(variant.price) || 0, min: Number(variant.min) || 0,
-        stock: Object.fromEntries(state.branches.map((branch) => [branch.id, Math.max(0, Number(variant.stock?.[branch.id] || 0))]))
-      }));
-      const aggregateStock = cleanVariants.length
-        ? Object.fromEntries(state.branches.map((branch) => [branch.id, cleanVariants.reduce((sum, variant) => sum + Number(variant.stock[branch.id] || 0), 0)]))
-        : (item.stock || Object.fromEntries(state.branches.map((branch) => [branch.id, 0])));
-      const clean: ShopItem = {
-        ...item,
-        id: String(item.id || operation.id),
-        code: String(item.code || "").trim(),
-        n: String(item.n).trim(),
-        bar: String(item.bar || "").trim(),
-        cat: String(item.cat || ""),
-        unit: String(item.unit || "قطعة"),
-        cost: Number(item.cost) || 0,
-        price: Number(item.price) || 0,
-        min: Number(item.min) || 0,
-        stock: aggregateStock,
-        variants: cleanVariants
-      };
-      const index = state.items.findIndex((entry) => entry.id === clean.id);
-      if (index >= 0) state.items[index] = clean;
-      else state.items.push(clean);
-      break;
-    }
-    case "item.toggle": {
-      const item = state.items.find((x) => x.id === String(payload.itemId));
-      if (!item) throw new Error("الصنف غير موجود.");
-      item.off = Boolean(payload.off);
-      break;
-    }
-    case "item.delete": {
-      const itemId = String(payload.itemId || "");
-      const item = state.items.find((entry) => entry.id === itemId);
-      if (!itemId || !item) throw new Error("الصنف غير موجود.");
-      const stockValues = [...Object.values(item.stock || {}), ...(item.variants || []).flatMap((variant) => Object.values(variant.stock || {}))];
-      if (stockValues.some((quantity) => Number(quantity) > 0)) throw new Error("لا يمكن حذف الصنف نهائيًا لأن له رصيدًا في مستودع أو فرع. صفّر الرصيد أو أوقف الصنف بدلًا من حذف بياناته.");
-      const hasItemIdReference = (value: unknown): boolean => {
-        if (Array.isArray(value)) return value.some(hasItemIdReference);
-        if (!value || typeof value !== "object") return false;
-        const record = value as Record<string, unknown>;
-        return String(record.itemId || "") === itemId || Object.values(record).some(hasItemIdReference);
-      };
-      const identifiers = new Set([item.code, item.bar, ...(item.variants || []).flatMap((variant) => [variant.id, variant.code, variant.bar])].map((value) => String(value || "").trim()).filter(Boolean));
-      const hasSpecializedCodeReference = (value: unknown): boolean => {
-        if (Array.isArray(value)) return value.some(hasSpecializedCodeReference);
-        if (!value || typeof value !== "object") return false;
-        return Object.entries(value as Record<string, unknown>).some(([key, nested]) => {
-          if (["itemCode", "barcode", "bar", "partNo", "sku", "code"].includes(key) && identifiers.has(String(nested || "").trim())) return true;
-          return hasSpecializedCodeReference(nested);
-        });
-      };
-      const prefs = state.systemSettings.preferences || {};
-      const systems = prefs.businessSystems && typeof prefs.businessSystems === "object" ? prefs.businessSystems : {};
-      const historical = [state.docs, state.quotes, state.purchaseOrders, state.deliveryOrders, state.stockLog, state.stockRequests, state.moves];
-      const counted = state.counts.some((count) => Object.prototype.hasOwnProperty.call(count.start || {}, itemId) || Object.prototype.hasOwnProperty.call(count.counted || {}, itemId));
-      if (historical.some(hasItemIdReference) || counted || hasSpecializedCodeReference(systems)) {
-        throw new Error("لا يمكن حذف الصنف نهائيًا لأنه مرتبط بفواتير أو مشتريات أو حركات مخزون أو سجلات نشاط محفوظة. استخدم إيقاف الصنف للحفاظ على التاريخ.");
-      }
-      state.items = state.items.filter((entry) => entry.id !== itemId);
-      break;
-    }
-    case "business.record.save": {
-      const systemKey = String(payload.systemKey || "");
-      const moduleKey = String(payload.moduleKey || "");
-      const record = payload.record as Record<string, unknown>;
-      if (!/^[a-z0-9-]{2,64}$/.test(systemKey) || !/^[a-z0-9-]{2,64}$/.test(moduleKey) || !record || !String(record.id || "")) {
-        throw new Error("بيانات سجل النظام المتخصص غير صحيحة.");
-      }
-      const preferences = state.systemSettings.preferences || {};
-      const current = preferences.businessSystems && typeof preferences.businessSystems === "object"
-        ? preferences.businessSystems as Record<string, Record<string, Array<Record<string, unknown>>>>
-        : {};
-      const system = current[systemKey] || {};
-      const rows = Array.isArray(system[moduleKey]) ? [...system[moduleKey]] : [];
-      const index = rows.findIndex((row) => String(row.id) === String(record.id));
-      const previousRecord = index >= 0 ? rows[index] : null;
-      const requiredFields: Record<string, string[]> = {
-        "clinic:module-04": ["patient","doctor","date","time"],
-        "clinic:module-05": ["patient","doctor","date","diagnosis","treatment"],
-        "clinic:module-06": ["patient","doctor","date","medicine","dose","duration"],
-        "clinic:module-07": ["patient","testName","requestedAt"],
-        "clinic:module-09": ["insurer","policyNo","patient","coverage","expiry"],
-        "gym:module-04": ["memberNo","plan","startDate","endDate","amount"],
-        "gym:module-05": ["memberNo","date"],
-        "real-estate:module-02": ["propertyCode","name","type","address","owner"],
-        "real-estate:module-04": ["contractNo","property","customer","contractType","startDate","endDate","amount"],
-        "real-estate:module-05": ["contractNo","customer","dueDate","amount","paid"],
-        "real-estate:module-06": ["broker","property","dealNo","rate","amount"],
-        "real-estate:module-07": ["property","requestDate","description","cost","paid"],
-        "real-estate:module-08": ["date","type","property","description","amount"],
-        "real-estate:module-09": ["documentNo","property","documentType","issueDate"],
-        "law-office:module-03": ["caseNo","client","caseType","court","lawyer","filingDate"],
-        "law-office:module-04": ["name","circuit"],
-        "law-office:module-05": ["caseNo","sessionDate","sessionTime"],
-        "law-office:module-06": ["task","caseNo","assignedTo","dueDate"],
-        "law-office:module-08": ["caseNo","documentType","documentNo","date"],
-        "law-office:module-09": ["caseNo","client","date","type","amount","paid"],
-        "clinic:module-08": ["invoiceNo","patient","date","total","paid"],
-        "salon:module-03": ["bookingNo","client","service","employee","date","time"],
-        "salon:module-04": ["name","commissionRate","status"],
-        "salon:module-05": ["name","duration","price"],
-        "salon:module-06": ["ticketNo","client","service","joinedAt","status"],
-        "salon:module-07": ["employee","period"],
-        "salon:module-08": ["name","visits","price","validDays"],
-        "salon:module-09": ["date","type","description","amount"],
-        "driving-school:module-05": ["trainee","instructor","vehicle","lessonNo","lessonDate","startTime","endTime","hours"],
-        "driving-school:module-06": ["lessonNo","title","duration","content"],
-        "driving-school:module-07": ["trainee","lessonNo","lessonDate","hours","attendance","instructor"],
-        "driving-school:module-08": ["trainee","examDate","examType","score","result"],
-        "driving-school:module-09": ["trainee","date","description","amount","paid"],
-        "driving-school:module-10": ["certificateNo","trainee","nationalId","program","completionDate","hours","instructor","result","issuedAt","issuedBy"],
-
-        "pharmacy:module-03": ["invoiceNo","itemCode","quantity","date"],
-        "pharmacy:module-04": ["code","name","batchNo","quantity","expiry"],
-        "pharmacy:module-07": ["returnNo","originalInvoice","itemCode","quantity","reason"],
-        "pharmacy:module-06": ["invoiceNo","itemCode","batchNo","expiry","quantity"],
-        "spare-parts:module-09": ["returnNo","originalInvoice","itemCode","quantity","reason","date"],
-        "computer-shop:module-11": ["returnNo","originalInvoice","itemCode","quantity","reason","date"],
-        "restaurant:module-02": ["tableNo"],
-        "restaurant:module-03": ["itemCode","name"],
-        "restaurant:module-08": ["itemCode","name"]
-      };
-      const conflictRules: Record<string, { fields: string[]; message: string }> = {
-        "clinic:module-04": { fields:["doctor","date","time"], message:"لدى الطبيب موعد آخر في نفس الوقت." },
-        "gym:module-02": { fields:["memberNo"], message:"رقم العضوية مسجل بالفعل." },
-        "gym:module-03": { fields:["name"], message:"اسم الباقة مسجل بالفعل." },
-        "gym:module-05": { fields:["memberNo","date"], message:"تم تسجيل حضور هذا العضو في هذا اليوم بالفعل." },
-        "real-estate:module-02": { fields:["propertyCode"], message:"كود العقار مسجل بالفعل." },
-        "real-estate:module-04": { fields:["contractNo"], message:"رقم العقد مسجل بالفعل." },
-        "real-estate:module-05": { fields:["contractNo","dueDate"], message:"تم تسجيل قسط لهذا العقد في نفس تاريخ الاستحقاق." },
-        "real-estate:module-09": { fields:["documentNo"], message:"رقم المستند مسجل بالفعل." },
-        "law-office:module-03": { fields:["caseNo"], message:"رقم القضية مسجل بالفعل." },
-        "law-office:module-04": { fields:["name"], message:"اسم المحكمة مسجل بالفعل." },
-        "law-office:module-08": { fields:["documentNo"], message:"رقم المستند مسجل بالفعل لهذه القضية." },
-        "clinic:module-08": { fields:["invoiceNo"], message:"رقم فاتورة العيادة مستخدم بالفعل." },
-        "driving-school:module-07": { fields:["trainee","lessonNo","lessonDate"], message:"تم تسجيل حضور هذا المتدرب لهذا الدرس في هذا التاريخ بالفعل." },
-        "driving-school:module-08": { fields:["trainee","examDate","examType"], message:"تم تسجيل هذا الاختبار للمتدرب في هذا التاريخ بالفعل." },
-        "clinic:module-09": { fields:["policyNo"], message:"رقم وثيقة التأمين مسجل بالفعل." },
-        "salon:module-03": { fields:["employee","date","time"], message:"هذا الموعد محجوز بالفعل للحلاق في نفس الوقت." },
-        "driving-school:module-05": { fields:["instructor","vehicle","lessonDate","startTime"], message:"يوجد درس آخر للمدرب أو المركبة في نفس الموعد." },
-        "law-office:module-05": { fields:["caseNo","sessionDate","sessionTime"], message:"تم تسجيل جلسة لهذه القضية في نفس الموعد." },
-        "pharmacy:module-03": { fields:["invoiceNo"], message:"رقم فاتورة البيع مستخدم بالفعل." },
-        "pharmacy:module-04": { fields:["code","batchNo"], message:"رقم التشغيلة مسجل بالفعل لهذا الدواء." },
-        "pharmacy:module-06": { fields:["invoiceNo"], message:"رقم فاتورة الشراء مستخدم بالفعل." },
-        "pharmacy:module-07": { fields:["returnNo"], message:"رقم المرتجع مستخدم بالفعل." },
-        "spare-parts:module-09": { fields:["returnNo"], message:"رقم المرتجع مستخدم بالفعل." },
-        "computer-shop:module-11": { fields:["returnNo"], message:"رقم المرتجع مستخدم بالفعل." },
-        "restaurant:module-02": { fields:["tableNo"], message:"رقم الطاولة مسجل بالفعل." },
-        "restaurant:module-03": { fields:["itemCode"], message:"كود الصنف مسجل بالفعل في قائمة الطعام." },
-        "restaurant:module-08": { fields:["itemCode"], message:"كود الخامة/الصنف موجود بالفعل في المخزون." }
-      };
-      const ruleKey = systemKey + ":" + moduleKey;
-      const required = requiredFields[ruleKey] || [];
-      if (required.some((key) => !String(record[key] ?? "").trim())) throw new Error("أكمل الحقول المطلوبة قبل حفظ السجل.");
-      const conflictRule = conflictRules[ruleKey];
-      if (conflictRule) {
-        const duplicate = rows.find((row) => String(row.id) !== String(record.id) &&
-          !["ملغي","مرفوض"].includes(String(row.status || "")) &&
-          conflictRule.fields.every((key) => String(row[key] ?? "").trim() === String(record[key] ?? "").trim()));
-        if (duplicate) throw new Error(conflictRule.message);
-      }
-      const relatedRows = (key: string) => Array.isArray(system[key]) ? system[key] as Array<Record<string, unknown>> : [];
-      const validDate = (value: unknown) => {
-        const date = String(value || "");
-        const parsed = Date.parse(date + "T00:00:00Z");
-        return date.length === 10 && date[4] === "-" && date[7] === "-" &&
-          Number.isFinite(parsed) && new Date(parsed).toISOString().slice(0, 10) === date;
-      };
-      const timeMinutes = (value: unknown) => {
-        const parts = String(value || "").split(":");
-        if (parts.length !== 2 || parts[0].length !== 2 || parts[1].length !== 2) return -1;
-        const hour = Number(parts[0]), minute = Number(parts[1]);
-        return Number.isInteger(hour) && hour >= 0 && hour <= 23 && Number.isInteger(minute) && minute >= 0 && minute <= 59
-          ? hour * 60 + minute : -1;
-      };
-      if (systemKey === "clinic" && moduleKey === "module-04") {
-        const patient = String(record.patient || "").trim();
-        const doctor = String(record.doctor || "").trim();
-        if (!relatedRows("module-02").some((row) => String(row.name || "").trim() === patient)) throw new Error("المريض غير مسجل في ملفات العيادة.");
-        const doctorRecord = relatedRows("module-03").find((row) => String(row.name || "").trim() === doctor);
-        if (!doctorRecord || String(doctorRecord.status || "نشط") === "غير نشط") throw new Error("الطبيب غير مسجل أو غير نشط.");
-        if (!validDate(record.date) || timeMinutes(record.time) < 0) throw new Error("تاريخ أو وقت الموعد غير صحيح.");
-      }
-      if (systemKey === "clinic" && ["module-05","module-06"].includes(moduleKey)) {
-        const patient = String(record.patient || "").trim();
-        const doctor = String(record.doctor || "").trim();
-        if (!relatedRows("module-02").some((row) => String(row.name || "").trim() === patient)) {
-          throw new Error("المريض غير مسجل في ملفات العيادة.");
-        }
-        const doctorRecord = relatedRows("module-03").find((row) => String(row.name || "").trim() === doctor);
-        if (!doctorRecord || String(doctorRecord.status || "نشط") === "غير نشط") {
-          throw new Error("الطبيب غير مسجل أو غير نشط.");
-        }
-        if (!validDate(record.date)) throw new Error("تاريخ الكشف أو الروشتة غير صحيح.");
-        if (moduleKey === "module-05" && (!String(record.diagnosis || "").trim() || !String(record.treatment || "").trim())) {
-          throw new Error("التشخيص وخطة العلاج مطلوبان لحفظ الكشف.");
-        }
-        if (moduleKey === "module-06" && (!String(record.medicine || "").trim() || !String(record.dose || "").trim() || !String(record.duration || "").trim())) {
-          throw new Error("اسم الدواء والجرعة والمدة مطلوبة لحفظ الروشتة.");
-        }
-      }
-      if (systemKey === "clinic" && moduleKey === "module-07") {
-        if (!relatedRows("module-02").some((row) => String(row.name || "").trim() === String(record.patient || "").trim())) {
-          throw new Error("المريض غير مسجل في ملفات العيادة.");
-        }
-        if (!String(record.testName || "").trim() || !validDate(record.requestedAt)) {
-          throw new Error("اسم التحليل أو الأشعة وتاريخ الطلب مطلوبان بشكل صحيح.");
-        }
-        if (!["مطلوب", "قيد التنفيذ", "جاهز", "تم التسليم"].includes(String(record.status || "مطلوب"))) {
-          throw new Error("حالة طلب التحليل أو الأشعة غير صحيحة.");
-        }
-        record.status = String(record.status || "مطلوب");
-      }
-      if (systemKey === "clinic" && moduleKey === "module-09") {
-        if (!relatedRows("module-02").some((row) => String(row.name || "").trim() === String(record.patient || "").trim())) {
-          throw new Error("المريض غير مسجل في ملفات العيادة.");
-        }
-        const coverage = Number(record.coverage);
-        if (!Number.isFinite(coverage) || coverage < 0 || coverage > 100 || !validDate(record.expiry)) {
-          throw new Error("نسبة التغطية يجب أن تكون بين صفر و100 وتاريخ انتهاء الوثيقة صحيحًا.");
-        }
-        record.status = String(record.expiry) < today() ? "منتهية" : String(record.status || "سارية");
-        if (!["سارية", "منتهية", "موقوفة"].includes(String(record.status))) throw new Error("حالة وثيقة التأمين غير صحيحة.");
-      }
-      if (systemKey === "gym" && moduleKey === "module-05") {
-        const memberNo = String(record.memberNo || "").trim();
-        const date = String(record.date || "");
-        if (!relatedRows("module-02").some((row) => String(row.memberNo || "").trim() === memberNo)) throw new Error("رقم العضوية غير مسجل في الجيم.");
-        const activeSubscription = relatedRows("module-04").some((row) =>
-          String(row.memberNo || "").trim() === memberNo && String(row.status || "") === "نشط" &&
-          String(row.startDate || "") <= date && String(row.endDate || "") >= date
-        );
-        if (!activeSubscription) throw new Error("لا يمكن تسجيل الحضور دون اشتراك نشط يغطي هذا التاريخ.");
-        if (!validDate(date)) throw new Error("تاريخ الحضور غير صحيح.");
-      }
-      if (systemKey === "salon" && moduleKey === "module-03") {
-        const client = String(record.client || "").trim();
-        const serviceName = String(record.service || "").trim();
-        const employeeName = String(record.employee || "").trim();
-        if (!relatedRows("module-02").some((row) => String(row.name || "").trim() === client)) throw new Error("العميل غير مسجل في الصالون.");
-        const service = relatedRows("module-05").find((row) => String(row.name || "").trim() === serviceName);
-        if (!service) throw new Error("الخدمة غير مسجلة في قائمة خدمات الصالون.");
-        const serviceDuration = Number(service.duration), servicePrice = Number(service.price);
-        if (!Number.isFinite(serviceDuration) || serviceDuration <= 0 || !Number.isFinite(servicePrice) || servicePrice < 0) {
-          throw new Error("مدة الخدمة أو سعرها غير صحيحين في قائمة الخدمات.");
-        }
-        if (rows.some((row) => String(row.id || "") !== String(record.id || "") &&
-            String(row.bookingNo || "").trim().toLowerCase() === String(record.bookingNo || "").trim().toLowerCase())) {
-          throw new Error("رقم الحجز مستخدم بالفعل.");
-        }
-        const employee = relatedRows("module-04").find((row) => String(row.name || "").trim() === employeeName && String(row.status || "نشط") !== "غير نشط");
-        if (!employee) throw new Error("الحلاق غير مسجل أو غير نشط.");
-        const start = timeMinutes(record.time), duration = Math.max(1, Number(service.duration || 30));
-        if (!validDate(record.date) || start < 0 || !Number.isFinite(duration)) throw new Error("تاريخ أو وقت الحجز غير صحيح.");
-        const overlap = rows.some((row) => String(row.id) !== String(record.id) && String(row.status || "") !== "ملغي" &&
-          String(row.employee || "").trim() === employeeName && String(row.date || "") === String(record.date || "") &&
-          (() => {
-            const otherService = relatedRows("module-05").find((entry) => String(entry.name || "").trim() === String(row.service || "").trim());
-            const otherStart = timeMinutes(row.time);
-            const otherDuration = Math.max(1, Number(otherService?.duration || 30));
-            return otherStart >= 0 && start < otherStart + otherDuration && otherStart < start + duration;
-          })());
-        if (overlap) throw new Error("يوجد حجز آخر متداخل مع وقت الحلاق.");
-        record.servicePrice = Math.round(servicePrice * 100) / 100;
-        record.serviceDuration = serviceDuration;
-      }
-      if (systemKey === "salon" && moduleKey === "module-06") {
-        const ticketNo = String(record.ticketNo || "").trim();
-        const bookingNo = String(record.bookingNo || "").trim();
-        const client = String(record.client || "").trim();
-        const serviceName = String(record.service || "").trim();
-        const joinedAt = String(record.joinedAt || "");
-        if (rows.some((row) => String(row.id || "") !== String(record.id || "") &&
-            String(row.ticketNo || "").trim().toLowerCase() === ticketNo.toLowerCase())) {
-          throw new Error("رقم الدور مستخدم بالفعل.");
-        }
-        if (!relatedRows("module-02").some((row) => String(row.name || "").trim() === client) ||
-            !relatedRows("module-05").some((row) => String(row.name || "").trim() === serviceName)) {
-          throw new Error("اختر عميلًا وخدمة مسجلين في الصالون.");
-        }
-        if (bookingNo) {
-          const booking = relatedRows("module-03").find((row) => String(row.bookingNo || "").trim().toLowerCase() === bookingNo.toLowerCase());
-          if (!booking) throw new Error("رقم الحجز غير موجود في مواعيد الصالون.");
-          if (String(booking.status || "") === "ملغي" || String(booking.status || "") === "لم يحضر" || String(booking.status || "") === "تم") {
-            throw new Error("لا يمكن إدخال حجز ملغي أو منتهي إلى طابور الخدمة.");
+  return <div className="erp-workspace">
+    <section className="erp-panel"><div className="erp-page-title"><div><span>{selected.english}</span><h1>{selected.name}</h1></div><button type="button" className="erp-action secondary" onClick={() => onNavigate("دليل الأنظمة")}>دليل الأنظمة</button></div><p className="erp-muted">{selected.description}</p>{selected.note && <p className="erp-message">{selected.note}</p>}</section>
+    <section className="erp-panel"><h2>أقسام النظام</h2><div className="erp-tabs">{selected.modules.map((item) => <button type="button" key={item.key} className={"erp-tab " + (activeModule === item.key ? "active" : "")} onClick={() => { setActiveModule(item.key); setEditing(null); setForm({}); setOrderLines([]); setDraftItemCode(""); setCertificateToPrint(null); setOrderToPrint(null); setKitchenToPrint(null); setQuery(""); setMessage(""); }}>{item.label} <small>({(allData[selected.key]?.[item.key] || []).length})</small></button>)}</div></section>
+    {activeModuleDef?.key === "module-01" && <section className="erp-panel"><h2>ملخص النشاط</h2><div className="erp-summary-grid">{dashboardStats.map((stat) => <article className="erp-summary" key={stat.label}><small>{stat.label}</small><strong>{stat.count}</strong><span className="erp-muted">إجمالي السجلات · {stat.total.toLocaleString("en-US")}</span></article>)}</div><h3>الملخص المالي المرتبط بالخزينة</h3><div className="erp-summary-grid"><article className="erp-summary"><small>الإيرادات المحصلة</small><strong>{financeSummary.income.toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</strong></article><article className="erp-summary"><small>المصروفات المسجلة</small><strong>{financeSummary.expense.toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</strong></article><article className="erp-summary"><small>صافي الحركة</small><strong>{(financeSummary.income-financeSummary.expense).toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</strong></article><article className="erp-summary"><small>القيود المرحلة</small><strong>{financeSummary.journals}</strong></article></div><p className="erp-muted">تُسجل الحركات المالية هنا تلقائيًا في الخزينة والمصروفات والإيرادات والقيود المحاسبية. اختر أي قسم بالأعلى لإدارة سجلات النشاط.</p></section>}
+    {activeModuleDef && isReportModule && liveReport && <section className="erp-panel">
+      <div className="erp-page-title">
+        <div><span>{selected.english}</span><h2>{activeModuleDef.label}</h2></div>
+        <button type="button" className="erp-action secondary no-print" onClick={() => window.print()}>طباعة التقرير</button>
+      </div>
+      <p className="erp-muted">تقرير مباشر من سجلات {selected.name} المحفوظة. لا تُنشأ سجلات تقارير وهمية؛ يتم احتساب النتائج من بيانات الأقسام الفعلية.</p>
+      <div className="erp-form-grid no-print">
+        <label className="erp-field"><span>من تاريخ</span><input type="date" value={reportFrom} onChange={(event) => setReportFrom(event.target.value)} /></label>
+        <label className="erp-field"><span>إلى تاريخ</span><input type="date" min={reportFrom || undefined} value={reportTo} onChange={(event) => setReportTo(event.target.value)} /></label>
+        <label className="erp-field"><span>القسم</span><select value={reportSection} onChange={(event) => setReportSection(event.target.value)}>
+          <option value="all">كل الأقسام</option>
+          {selected.modules.filter((module) => module.key !== "module-01" && module.key !== activeModuleDef.key).map((module) => <option key={module.key} value={module.key}>{module.label}</option>)}
+        </select></label>
+        <div className="erp-form-actions"><button type="button" className="erp-action secondary" onClick={() => { setReportFrom(""); setReportTo(""); setReportSection("all"); }}>مسح الفلاتر</button></div>
+      </div>
+      <div className="erp-summary-grid">
+        <article className="erp-summary"><small>عدد السجلات في التقرير</small><strong>{liveReport.count.toLocaleString("ar-EG")}</strong></article>
+        <article className="erp-summary"><small>إجمالي القيم المالية المعروفة</small><strong>{liveReport.total.toLocaleString("ar-EG",{maximumFractionDigits:2})} ج.م</strong></article>
+        <article className="erp-summary"><small>الأقسام المشمولة</small><strong>{liveReport.sections.length.toLocaleString("ar-EG")}</strong></article>
+      </div>
+      <h3>ملخص الأقسام</h3>
+      <div className="erp-table-wrap"><table className="erp-table">
+        <thead><tr><th>القسم</th><th>عدد السجلات</th><th>إجمالي القيم المسجلة</th><th className="no-print">الإجراء</th></tr></thead>
+        <tbody>{liveReport.sections.map((section) => <tr key={section.key}>
+          <td>{section.label}</td><td>{section.count.toLocaleString("ar-EG")}</td>
+          <td>{section.total.toLocaleString("ar-EG",{maximumFractionDigits:2})} ج.م</td>
+          <td className="no-print"><button type="button" className="erp-action secondary" onClick={() => { setActiveModule(section.key); setQuery(""); setForm({}); setEditing(null); }}>عرض السجلات</button></td>
+        </tr>)}{!liveReport.sections.length && <tr><td colSpan={4} className="erp-empty">لا توجد أقسام ضمن التقرير المحدد.</td></tr>}</tbody>
+      </table></div>
+      <h3>تفاصيل السجلات</h3>
+      <div className="erp-table-wrap"><table className="erp-table">
+        <thead><tr><th>القسم</th><th>السجل / الرقم</th><th>التاريخ</th><th>الحالة</th><th>القيمة المالية</th></tr></thead>
+        <tbody>{liveReport.entries.slice(0,500).map((entry) => <tr key={entry.moduleKey + ":" + entry.id}>
+          <td>{entry.moduleLabel}</td><td>{entry.label}</td><td>{entry.date || "—"}</td><td>{entry.status}</td>
+          <td>{entry.amount.toLocaleString("ar-EG",{maximumFractionDigits:2})} ج.م</td>
+        </tr>)}{!liveReport.entries.length && <tr><td colSpan={5} className="erp-empty">لا توجد بيانات مطابقة للفترة المحددة.</td></tr>}</tbody>
+      </table></div>
+      {liveReport.entries.length > 500 && <p className="erp-muted">يعرض التقرير أول 500 سجل. إجماليات التقرير محسوبة على جميع السجلات المطابقة.</p>}
+      <p className="erp-muted">يُحسب المبلغ من أول حقل مالي متاح في كل سجل، حسب بنية القسم؛ والسجلات بلا تاريخ لا تدخل عند تحديد فترة زمنية.</p>
+    </section>}
+    {activeModuleDef && activeModuleDef.key !== "module-01" && !isReportModule && <section className="erp-panel">
+      <div className="erp-page-title"><div><span>{selected.english}</span><h2>{activeModuleDef.label}</h2>{selected.key === "restaurant" && activeModuleDef.key === "module-06" && <small>تذاكر المطبخ تُنشأ تلقائيًا من الطلبات وتُدار من هذه الشاشة.</small>}</div>{!(selected.key === "restaurant" && activeModuleDef.key === "module-06") && <button type="button" className="erp-action primary" onClick={openNew}>إضافة سجل جديد</button>}</div>
+      {message && <div className="erp-message" role="status">{message}</div>}
+      <label className="erp-field"><span>بحث داخل السجلات</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="ابحث بالاسم أو الرقم أو الحالة..." /></label>
+      {(editing || Object.keys(form).length > 0) && <form className="erp-form-grid" onSubmit={save}>
+        {isRestaurantOrder && <section className="erp-panel restaurant-order-lines">
+          <div className="erp-panel-heading"><h3>أصناف الطلب</h3><small>{orderLines.length} أصناف</small></div>
+          <div className="erp-form-grid">
+            <label className="erp-field"><span>اختيار الوجبة</span><select value={draftItemCode} onChange={(event) => setDraftItemCode(event.target.value)}><option value="">اختر من قائمة الطعام</option>{availableRestaurantMenu.map((item) => <option key={item.id} value={String(item.itemCode || "")}>{String(item.name || item.itemCode)} · {Number(item.unitPrice || 0).toLocaleString("ar-EG")} ج.م</option>)}</select></label>
+            <label className="erp-field"><span>الكمية</span><input type="number" min="0.01" step="0.01" value={draftItemQuantity} onChange={(event) => setDraftItemQuantity(event.target.value)} /></label>
+            <div className="erp-form-actions"><button type="button" className="erp-action secondary" onClick={addRestaurantOrderLine}>إضافة الصنف للطلب</button></div>
+          </div>
+          <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>الوجبة</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th><th>الإجراء</th></tr></thead><tbody>{orderLines.map((line) => <tr key={line.itemCode}><td>{line.itemName}</td><td>{line.quantity}</td><td>{line.unitPrice.toLocaleString("ar-EG")} ج.م</td><td>{(line.quantity * line.unitPrice).toLocaleString("ar-EG")} ج.م</td><td><button type="button" className="erp-action danger" onClick={() => setOrderLines((current) => current.filter((item) => item.itemCode !== line.itemCode))}>إزالة</button></td></tr>)}{!orderLines.length && <tr><td colSpan={5} className="erp-empty">لم تتم إضافة أي وجبة بعد.</td></tr>}</tbody></table></div>
+          <div className="erp-total-line"><span>إجمالي الأصناف</span><b>{orderSubtotal.toLocaleString("ar-EG")} ج.م</b></div>
+          <div className="erp-total-line"><span>الإجمالي بعد الخصم والتوصيل</span><b>{orderTotal.toLocaleString("ar-EG")} ج.م</b></div>
+        </section>}
+        {snapshot.branches.filter((branch) => !branch.off).length > 1 && <label className="erp-field"><span>الفرع</span><select value={form.branchId || snapshot.branches.find((branch) => !branch.off)?.id || ""} onChange={(event) => setValue("branchId", event.target.value)} required><option value="">اختر الفرع</option>{snapshot.branches.filter((branch) => !branch.off).map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</select></label>}
+        {activeFields.filter((field) => !(isRestaurantOrder && ["itemCode","itemName","quantity","unitPrice","total"].includes(field.key))).map((field) => <label className="erp-field" key={field.key}><span>{field.label}</span>{field.type === "textarea" ? <textarea rows={4} value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)} placeholder={field.key === "recipe" ? "مثال:\\nRICE-01:0.20\\nCHICKEN-01:0.15" : undefined} /> : selected.key === "restaurant" && activeModuleDef.key === "module-04" && field.key === "tableNo" ? <select value={form.tableNo || ""} onChange={(event) => setValue(field.key, event.target.value)}><option value="">اختر الطاولة</option>{(allData.restaurant?.["module-02"] || []).filter((table) => String(table.status || "") !== "صيانة").map((table) => <option key={table.id} value={String(table.tableNo || "")}>طاولة {String(table.tableNo || "")} · {String(table.status || "")}</option>)}</select> : field.options ? <select value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)}><option value="">اختر</option>{field.options.map((option) => <option key={option} value={option}>{option}</option>)}</select> : <input type={field.type || "text"} value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)} required={field.key === activeFields[0]?.key} />}</label>)}
+        <div className="erp-form-actions"><button className="erp-action primary" disabled={busy}>{editing ? "حفظ التعديلات" : "حفظ السجل"}</button><button type="button" className="erp-action secondary" disabled={busy} onClick={() => { setEditing(null); setForm({}); }}>إلغاء</button></div>
+      </form>}
+      <div className="erp-table-wrap"><table className="erp-table"><thead><tr>{activeFields.slice(0, 6).map((field) => <th key={field.key}>{field.label}</th>)}<th>الإجراءات</th></tr></thead><tbody>{filteredRows.length ? filteredRows.map((row) => <tr key={row.id}>{activeFields.slice(0, 6).map((field) => <td key={field.key}>{String(row[field.key] ?? "—")}</td>)}<td>{selected.key === "driving-school" && activeModuleDef.key === "module-10" && <button type="button" className="erp-action primary" disabled={busy} onClick={() => setCertificateToPrint(row)}>عرض الشهادة</button>}{selected.key === "restaurant" && ["module-04","module-05"].includes(activeModuleDef.key) && <button type="button" className="erp-action primary" disabled={busy} onClick={() => setOrderToPrint(row)}>طباعة الإيصال</button>}{selected.key === "restaurant" && activeModuleDef.key === "module-06" && <button type="button" className="erp-action primary" disabled={busy} onClick={() => setKitchenToPrint(row)}>طباعة تذكرة</button>}<button type="button" className="erp-action secondary" disabled={busy} onClick={() => openEdit(row)}>تعديل</button> <button type="button" className="erp-action danger" disabled={busy} onClick={() => void remove(row)}>حذف</button></td></tr>) : <tr><td colSpan={7} className="erp-empty">لا توجد سجلات في هذا القسم حتى الآن.</td></tr>}</tbody></table></div>
+      {selected.key === "restaurant" && kitchenToPrint && <section className="biz-kitchen-print-panel">
+        <style>{`@media print{@page{size:80mm auto;margin:4mm}body *{visibility:hidden!important}.biz-kitchen-ticket,.biz-kitchen-ticket *{visibility:visible!important}.biz-kitchen-ticket{position:absolute!important;inset:0 auto auto 0!important;width:72mm!important;padding:4mm!important;background:#fff!important;color:#111!important;box-shadow:none!important}}`}</style>
+        <div className="erp-form-actions no-print"><button type="button" className="erp-action primary" onClick={() => window.print()}>طباعة تذكرة المطبخ 80 مم</button><button type="button" className="erp-action secondary" onClick={() => setKitchenToPrint(null)}>إغلاق</button></div>
+        <article className="biz-kitchen-ticket" dir="rtl"><h2>تذكرة تجهيز المطبخ</h2><p><b>رقم الطلب:</b> {String(kitchenToPrint.orderNo || "—")}</p><p><b>رقم التذكرة:</b> {String(kitchenToPrint.ticketNo || "—")}</p><hr /><table><thead><tr><th>الصنف</th><th>الكمية</th></tr></thead><tbody>{(Array.isArray(kitchenToPrint.lines) ? kitchenToPrint.lines as Array<{itemName:string;quantity:number}> : [{itemName:String(kitchenToPrint.itemName || "—"),quantity:Number(kitchenToPrint.quantity || 0)}]).map((line,index) => <tr key={index}><td>{line.itemName}</td><td>{line.quantity}</td></tr>)}</tbody></table><p><b>ملاحظات:</b> {String(kitchenToPrint.notes || "—")}</p><h3>{String(kitchenToPrint.priority || "عادي")}</h3></article>
+      </section>}
+      {selected.key === "restaurant" && orderToPrint && <section className="biz-order-print-panel">
+        <style>{`
+          @media print {
+            @page { size: 80mm auto; margin: 4mm; }
+            body * { visibility: hidden !important; }
+            .biz-order-receipt, .biz-order-receipt * { visibility: visible !important; }
+            .biz-order-receipt { position: absolute !important; inset: 0 auto auto 0 !important; width: 72mm !important; padding: 4mm !important; background: #fff !important; color: #111 !important; box-shadow: none !important; }
+            .biz-order-receipt h2 { color: #111 !important; }
           }
-          if (String(booking.client || "").trim() !== client || String(booking.service || "").trim() !== serviceName) {
-            throw new Error("العميل أو الخدمة في الطابور لا يطابق الحجز الأصلي.");
-          }
-        }
-        if (timeMinutes(joinedAt) < 0 || !["منتظر", "جاري", "انتهى", "ملغي"].includes(String(record.status || "منتظر"))) {
-          throw new Error("وقت الانضمام أو حالة الدور غير صحيحة.");
-        }
-        record.status = String(record.status || "منتظر");
-      }
-      if (systemKey === "salon" && moduleKey === "module-07") {
-        const employeeName = String(record.employee || "").trim();
-        const period = String(record.period || "");
-        if (!/^\\d{4}-(0[1-9]|1[0-2])$/.test(period)) throw new Error("فترة العمولة يجب أن تكون بالشكل سنة-شهر.");
-        const employee = relatedRows("module-04").find((row) => String(row.name || "").trim() === employeeName);
-        if (!employee || String(employee.status || "نشط") === "غير نشط") throw new Error("الموظف غير مسجل أو غير نشط في الصالون.");
-        if (rows.some((row) => String(row.id || "") !== String(record.id || "") &&
-            String(row.employee || "").trim() === employeeName && String(row.period || "") === period)) {
-          throw new Error("تم احتساب عمولة هذا الموظف لهذه الفترة بالفعل.");
-        }
-        const start = period + "-01";
-        const [year, month] = period.split("-").map(Number);
-        const end = new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 10);
-        const completedBookings = relatedRows("module-03").filter((row) =>
-          String(row.employee || "").trim() === employeeName && String(row.status || "") === "تم" &&
-          String(row.date || "") >= start && String(row.date || "") < end
-        );
-        const sales = completedBookings.reduce((sum, row) => {
-          const service = relatedRows("module-05").find((item) => String(item.name || "").trim() === String(row.service || "").trim());
-          const unitPrice = Number(row.servicePrice ?? service?.price ?? 0);
-          return sum + (Number.isFinite(unitPrice) && unitPrice > 0 ? unitPrice : 0);
-        }, 0);
-        const rate = Number(employee.commissionRate || 0);
-        record.sales = Math.round(sales * 100) / 100;
-        record.rate = rate;
-        record.commission = Math.round(sales * rate) / 100;
-      }
-      if (systemKey === "salon" && moduleKey === "module-08") {
-        const visits = Number(record.visits), price = Number(record.price), validDays = Number(record.validDays);
-        if (!Number.isInteger(visits) || visits <= 0 || !Number.isFinite(price) || price < 0 ||
-            !Number.isInteger(validDays) || validDays <= 0) {
-          throw new Error("عدد الزيارات والصلاحية يجب أن يكونا أعدادًا صحيحة موجبة، والسعر غير سالب.");
-        }
-      }
-      if (systemKey === "salon" && moduleKey === "module-09") {
-        const amount = Number(record.amount);
-        if (!validDate(record.date) || !["بيع", "مصروف"].includes(String(record.type || "")) ||
-            !Number.isFinite(amount) || amount <= 0) {
-          throw new Error("راجع تاريخ ونوع وقيمة حركة الصالون.");
-        }
-      }
-      if (systemKey === "driving-school" && moduleKey === "module-05") {
-        const trainee = String(record.trainee || "").trim();
-        const instructor = String(record.instructor || "").trim();
-        const vehicle = String(record.vehicle || "").trim();
-        if (!relatedRows("module-02").some((row) => String(row.name || "").trim() === trainee)) throw new Error("المتدرب غير مسجل في المدرسة.");
-        const instructorRecord = relatedRows("module-03").find((row) => String(row.name || "").trim() === instructor && String(row.status || "متاح") !== "غير نشط");
-        if (!instructorRecord) throw new Error("المدرب غير مسجل أو غير نشط.");
-        const vehicleRecord = relatedRows("module-04").find((row) => String(row.vehicle || row.plateNo || "").trim() === vehicle);
-        if (!vehicleRecord || !["جاهزة","متاحة"].includes(String(vehicleRecord.status || ""))) throw new Error("المركبة غير مسجلة أو غير جاهزة للتدريب.");
-        const start = timeMinutes(record.startTime), end = timeMinutes(record.endTime);
-        if (!validDate(record.lessonDate) || start < 0 || end <= start) throw new Error("تاريخ الدرس أو فترة الوقت غير صحيحة.");
-        const overlap = rows.some((row) => String(row.id) !== String(record.id) && String(row.status || "") !== "ملغي" &&
-          String(row.lessonDate || "") === String(record.lessonDate || "") &&
-          (String(row.instructor || "").trim() === instructor || String(row.vehicle || "").trim() === vehicle) &&
-          (() => { const otherStart = timeMinutes(row.startTime), otherEnd = timeMinutes(row.endTime); return otherStart >= 0 && otherEnd > otherStart && start < otherEnd && otherStart < end; })());
-        if (overlap) throw new Error("يوجد درس آخر متداخل للمدرب أو المركبة في نفس الموعد.");
-      }
-      if (systemKey === "salon" && moduleKey === "module-04") {
-        const rate = Number(record.commissionRate || 0);
-        if (!Number.isFinite(rate) || rate < 0 || rate > 100 ||
-            !["نشط", "غير نشط"].includes(String(record.status || "نشط"))) {
-          throw new Error("راجع نسبة عمولة الموظف وحالته.");
-        }
-      }
-      if (systemKey === "salon" && moduleKey === "module-05") {
-        const duration = Number(record.duration), price = Number(record.price);
-        if (!Number.isFinite(duration) || duration <= 0 || !Number.isFinite(price) || price < 0) {
-          throw new Error("مدة الخدمة يجب أن تكون أكبر من صفر وسعرها لا يمكن أن يكون سالبًا.");
-        }
-      }
-      if (systemKey === "driving-school" && moduleKey === "module-02") {
-        const traineeNo = String(record.traineeNo || "").trim();
-        const nationalId = String(record.nationalId || "").trim();
-        if (!traineeNo || !nationalId || !validDate(record.registrationDate)) {
-          throw new Error("رقم المتدرب والهوية وتاريخ التسجيل مطلوبة.");
-        }
-        if (!["مسجل", "قيد التدريب", "مكتمل"].includes(String(record.status || "مسجل"))) {
-          throw new Error("حالة المتدرب غير صحيحة.");
-        }
-      }
-      if (systemKey === "driving-school" && moduleKey === "module-05") {
-        const trainee = String(record.trainee || "").trim();
-        const instructor = String(record.instructor || "").trim();
-        const vehicle = String(record.vehicle || "").trim();
-        const lessonNo = String(record.lessonNo || "").trim();
-        const start = timeMinutes(record.startTime), end = timeMinutes(record.endTime);
-        if (!relatedRows("module-02").some((row) => String(row.name || "").trim() === trainee)) {
-          throw new Error("المتدرب غير مسجل في المدرسة.");
-        }
-        if (!relatedRows("module-03").some((row) => String(row.name || "").trim() === instructor && String(row.status || "متاح") !== "غير نشط")) {
-          throw new Error("المدرب غير مسجل أو غير نشط.");
-        }
-        const vehicleRecord = relatedRows("module-04").find((row) => String(row.vehicle || row.plateNo || "").trim() === vehicle);
-        if (!vehicleRecord || !["جاهزة","متاحة"].includes(String(vehicleRecord.status || ""))) {
-          throw new Error("المركبة غير مسجلة أو غير جاهزة للتدريب.");
-        }
-        if (!relatedRows("module-06").some((row) => String(row.lessonNo || "").trim() === lessonNo)) {
-          throw new Error("رقم الدرس غير موجود في المنهج التدريبي.");
-        }
-        const hours = Number(record.hours);
-        if (!validDate(record.lessonDate) || start < 0 || end <= start || !Number.isFinite(hours) || hours <= 0) {
-          throw new Error("راجع تاريخ الدرس وفترة الوقت وعدد الساعات.");
-        }
-        const overlap = rows.some((row) => String(row.id) !== String(record.id) && String(row.status || "") !== "ملغي" &&
-          String(row.lessonDate || "") === String(record.lessonDate || "") &&
-          (String(row.instructor || "").trim() === instructor || String(row.vehicle || "").trim() === vehicle) &&
-          (() => { const otherStart = timeMinutes(row.startTime), otherEnd = timeMinutes(row.endTime); return otherStart >= 0 && otherEnd > otherStart && start < otherEnd && otherStart < end; })());
-        if (overlap) throw new Error("يوجد درس آخر متداخل للمدرب أو المركبة في نفس الموعد.");
-      }
-      if (systemKey === "driving-school" && moduleKey === "module-06") {
-        const lessonNo = String(record.lessonNo || "").trim();
-        const duration = Number(record.duration);
-        if (!Number.isFinite(duration) || duration <= 0 || !String(record.title || "").trim() || !String(record.content || "").trim()) {
-          throw new Error("رقم الدرس وعنوانه ومحتواه ومدته مطلوبة.");
-        }
-        if (rows.some((row) => String(row.id) !== String(record.id) && String(row.lessonNo || "").trim().toLowerCase() === lessonNo.toLowerCase())) {
-          throw new Error("رقم الدرس مسجل بالفعل.");
-        }
-      }
-      if (systemKey === "driving-school" && moduleKey === "module-07") {
-        const trainee = String(record.trainee || "").trim();
-        const instructor = String(record.instructor || "").trim();
-        const lessonNo = String(record.lessonNo || "").trim();
-        const lessonDate = String(record.lessonDate || "");
-        const hours = Number(record.hours);
-        if (!relatedRows("module-02").some((row) => String(row.name || "").trim() === trainee)) {
-          throw new Error("المتدرب غير مسجل في المدرسة.");
-        }
-        const lesson = relatedRows("module-05").find((row) =>
-          String(row.trainee || "").trim() === trainee &&
-          String(row.instructor || "").trim() === instructor &&
-          String(row.lessonNo || "").trim() === lessonNo &&
-          String(row.lessonDate || "") === lessonDate
-        );
-        if (!lesson) throw new Error("لا يوجد درس مجدول لهذا المتدرب والمدرب ورقم الدرس في التاريخ المحدد.");
-        if (!validDate(lessonDate) || !Number.isFinite(hours) || hours <= 0 || hours > Number(lesson.hours || 0)) {
-          throw new Error("ساعات الحضور يجب أن تكون أكبر من صفر وألا تتجاوز ساعات الدرس المجدول.");
-        }
-        if (!["حضر", "غاب", "اعتذر"].includes(String(record.attendance || ""))) {
-          throw new Error("حالة الحضور غير صحيحة.");
-        }
-      }
-      if (systemKey === "driving-school" && moduleKey === "module-08") {
-        const trainee = String(record.trainee || "").trim();
-        const score = Number(record.score);
-        if (!relatedRows("module-02").some((row) => String(row.name || "").trim() === trainee)) {
-          throw new Error("المتدرب غير مسجل في المدرسة.");
-        }
-        if (!validDate(record.examDate) || !["نظري", "عملي"].includes(String(record.examType || "")) ||
-            !Number.isFinite(score) || score < 0 || score > 100 ||
-            !["ناجح", "راسب", "لم يحضر"].includes(String(record.result || ""))) {
-          throw new Error("راجع تاريخ الاختبار ونوعه والدرجة والنتيجة.");
-        }
-      }
-      if (systemKey === "driving-school" && moduleKey === "module-09") {
-        const trainee = String(record.trainee || "").trim();
-        const amount = Number(record.amount), paid = Number(record.paid);
-        if (!relatedRows("module-02").some((row) => String(row.name || "").trim() === trainee)) {
-          throw new Error("المتدرب غير مسجل في المدرسة.");
-        }
-        if (!validDate(record.date) || !Number.isFinite(amount) || amount <= 0 ||
-            !Number.isFinite(paid) || paid < 0 || paid > amount) {
-          throw new Error("راجع تاريخ الرسوم وقيمتها والمبلغ المدفوع.");
-        }
-      }
-      if (systemKey === "law-office" && moduleKey === "module-03") {
-        const client = String(record.client || "").trim();
-        const court = String(record.court || "").trim();
-        const lawyer = String(record.lawyer || "").trim();
-        if (!relatedRows("module-02").some((row) => String(row.name || "").trim() === client)) {
-          throw new Error("الموكل غير مسجل في دليل عملاء المكتب.");
-        }
-        if (!relatedRows("module-04").some((row) => String(row.name || "").trim() === court)) {
-          throw new Error("المحكمة أو الدائرة غير مسجلة في دليل المحاكم.");
-        }
-        if (!relatedRows("module-07").some((row) => String(row.name || "").trim() === lawyer)) {
-          throw new Error("المحامي المسؤول غير مسجل ضمن فريق المكتب.");
-        }
-        if (!validDate(record.filingDate)) throw new Error("تاريخ قيد القضية غير صحيح.");
-        if (!["جديدة", "منظورة", "مؤجلة", "محكوم", "مغلقة"].includes(String(record.status || "جديدة"))) {
-          throw new Error("حالة القضية غير صحيحة.");
-        }
-      }
-      if (systemKey === "law-office" && moduleKey === "module-04") {
-        if (!String(record.name || "").trim() || !String(record.circuit || "").trim()) {
-          throw new Error("اسم المحكمة والدائرة مطلوبان.");
-        }
-      }
-      if (systemKey === "law-office" && moduleKey === "module-05") {
-        const caseNo = String(record.caseNo || "").trim();
-        const caseRecord = relatedRows("module-03").find((row) => String(row.caseNo || "").trim() === caseNo);
-        if (!caseRecord) throw new Error("رقم القضية غير مسجل في ملفات المكتب.");
-        if (!relatedRows("module-04").some((row) => String(row.name || "").trim() === String(record.court || "").trim())) {
-          throw new Error("المحكمة المحددة غير مسجلة في دليل المحاكم.");
-        }
-        if (String(caseRecord.court || "").trim() && String(caseRecord.court || "").trim() !== String(record.court || "").trim()) {
-          throw new Error("المحكمة في الجلسة لا تطابق المحكمة المسجلة في ملف القضية.");
-        }
-        if (!validDate(record.sessionDate) || timeMinutes(record.sessionTime) < 0) throw new Error("تاريخ أو وقت الجلسة غير صحيح.");
-      }
-      if (systemKey === "law-office" && moduleKey === "module-06") {
-        const caseNo = String(record.caseNo || "").trim();
-        if (!relatedRows("module-03").some((row) => String(row.caseNo || "").trim() === caseNo)) {
-          throw new Error("رقم القضية غير مسجل في ملفات المكتب.");
-        }
-        if (!relatedRows("module-07").some((row) => String(row.name || "").trim() === String(record.assignedTo || "").trim())) {
-          throw new Error("المسؤول عن المهمة غير مسجل ضمن فريق المكتب.");
-        }
-        if (!validDate(record.dueDate) || !["عادية", "عالية", "عاجلة"].includes(String(record.priority || "عادية")) ||
-            !["جديدة", "قيد التنفيذ", "مكتملة"].includes(String(record.status || "جديدة"))) {
-          throw new Error("راجع موعد المهمة والأولوية والحالة.");
-        }
-      }
-      if (systemKey === "law-office" && moduleKey === "module-08") {
-        if (!relatedRows("module-03").some((row) => String(row.caseNo || "").trim() === String(record.caseNo || "").trim())) {
-          throw new Error("رقم القضية غير مسجل في ملفات المكتب.");
-        }
-        if (!validDate(record.date) || !String(record.description || "").trim()) {
-          throw new Error("تاريخ المستند ووصفه مطلوبان بشكل صحيح.");
-        }
-      }
-      if (systemKey === "gym" && moduleKey === "module-04") {
-        const memberNo = String(record.memberNo || "").trim();
-        const planName = String(record.plan || "").trim();
-        const startDate = String(record.startDate || "");
-        const endDate = String(record.endDate || "");
-        const amount = Number(record.amount);
-        if (!relatedRows("module-02").some((row) => String(row.memberNo || "").trim() === memberNo)) {
-          throw new Error("رقم العضوية غير مسجل في الجيم.");
-        }
-        if (!relatedRows("module-03").some((row) => String(row.name || "").trim() === planName)) {
-          throw new Error("الباقة المحددة غير مسجلة في أسعار الجيم.");
-        }
-        if (!validDate(startDate) || !validDate(endDate) || endDate < startDate || !Number.isFinite(amount) || amount <= 0) {
-          throw new Error("راجع تاريخ بداية ونهاية الاشتراك وقيمته.");
-        }
-        const activeOverlap = relatedRows("module-04").some((row) =>
-          String(row.id || "") !== String(record.id || "") &&
-          String(row.memberNo || "").trim() === memberNo &&
-          String(row.status || "نشط") === "نشط" &&
-          startDate <= String(row.endDate || "") && String(row.startDate || "") <= endDate
-        );
-        if (String(record.status || "نشط") === "نشط" && activeOverlap) {
-          throw new Error("يوجد اشتراك نشط متداخل لهذا العضو في نفس الفترة.");
-        }
-        if (!["نشط", "مجمد", "منتهي", "ملغي"].includes(String(record.status || "نشط"))) {
-          throw new Error("حالة اشتراك الجيم غير صحيحة.");
-        }
-      }
-      if (systemKey === "real-estate" && moduleKey === "module-02") {
-        if (!["سكني", "تجاري", "إداري", "أرض", "مصيفي"].includes(String(record.type || ""))) {
-          throw new Error("نوع العقار غير صحيح.");
-        }
-        const area = Number(record.area || 0);
-        if (!Number.isFinite(area) || area < 0) throw new Error("مساحة العقار لا يمكن أن تكون سالبة.");
-        if (!["متاح", "مؤجر", "مباع", "تحت الإنشاء"].includes(String(record.status || "متاح"))) {
-          throw new Error("حالة العقار غير صحيحة.");
-        }
-      }
-      if (systemKey === "real-estate" && moduleKey === "module-04") {
-        const property = String(record.property || "").trim();
-        const customer = String(record.customer || "").trim();
-        const contractType = String(record.contractType || "");
-        const startDate = String(record.startDate || "");
-        const endDate = String(record.endDate || "");
-        const amount = Number(record.amount);
-        if (!relatedRows("module-02").some((row) => String(row.name || "").trim() === property)) {
-          throw new Error("العقار المحدد غير مسجل في سجل العقارات.");
-        }
-        if (!relatedRows("module-03").some((row) => String(row.customer || row.owner || row.name || "").trim() === customer)) {
-          throw new Error("العميل أو المستأجر غير مسجل في بيانات العملاء والملاك.");
-        }
-        if (!["إيجار", "بيع"].includes(contractType) || !validDate(startDate) || !validDate(endDate) ||
-            endDate < startDate || !Number.isFinite(amount) || amount <= 0) {
-          throw new Error("راجع نوع العقد وتواريخ السريان وقيمة العقد.");
-        }
-        const overlaps = relatedRows("module-04").some((row) =>
-          String(row.id || "") !== String(record.id || "") &&
-          String(row.property || "").trim() === property &&
-          String(row.unit || "").trim() === String(record.unit || "").trim() &&
-          startDate <= String(row.endDate || "") && String(row.startDate || "") <= endDate
-        );
-        if (overlaps) throw new Error("توجد فترة عقد متداخلة للعقار والوحدة نفسيهما.");
-      }
-      if (systemKey === "real-estate" && moduleKey === "module-06") {
-        const broker = String(record.broker || "").trim();
-        const property = String(record.property || "").trim();
-        const dealNo = String(record.dealNo || "").trim();
-        const brokerRecord = relatedRows("module-03").find((row) =>
-          String(row.name || row.owner || row.customer || "").trim() === broker &&
-          String(row.role || "") === "وسيط"
-        );
-        if (!brokerRecord) throw new Error("الوسيط غير مسجل ضمن بيانات الوسطاء.");
-        if (!relatedRows("module-02").some((row) => String(row.name || "").trim() === property)) {
-          throw new Error("العقار غير مسجل في سجل العقارات.");
-        }
-        if (!relatedRows("module-04").some((row) => String(row.contractNo || "").trim() === dealNo)) {
-          throw new Error("رقم الصفقة لا يرتبط بعقد عقاري مسجل.");
-        }
-        const rate = Number(record.rate), amount = Number(record.amount);
-        if (!Number.isFinite(rate) || rate < 0 || rate > 100 || !Number.isFinite(amount) || amount <= 0) {
-          throw new Error("نسبة العمولة يجب أن تكون بين صفر و100 وقيمة العمولة أكبر من صفر.");
-        }
-        if (!["مستحقة", "مدفوعة"].includes(String(record.status || "مستحقة"))) throw new Error("حالة العمولة غير صحيحة.");
-        record.status = String(record.status || "مستحقة");
-      }
-      if (systemKey === "real-estate" && moduleKey === "module-07") {
-        const property = String(record.property || "").trim();
-        const cost = Number(record.cost), paid = Number(record.paid || 0);
-        if (!relatedRows("module-02").some((row) => String(row.name || "").trim() === property)) {
-          throw new Error("العقار المحدد غير مسجل في سجل العقارات.");
-        }
-        if (!validDate(record.requestDate) || !Number.isFinite(cost) || cost < 0 ||
-            !Number.isFinite(paid) || paid < 0 || paid > cost) {
-          throw new Error("راجع تاريخ بلاغ الصيانة والتكلفة والمبلغ المدفوع.");
-        }
-        if (!["جديد", "قيد التنفيذ", "مكتمل"].includes(String(record.status || "جديد"))) {
-          throw new Error("حالة طلب الصيانة غير صحيحة.");
-        }
-        record.status = String(record.status || "جديد");
-      }
-      if (systemKey === "real-estate" && moduleKey === "module-08") {
-        const property = String(record.property || "").trim();
-        const amount = Number(record.amount);
-        if (!relatedRows("module-02").some((row) => String(row.name || "").trim() === property)) {
-          throw new Error("العقار المحدد غير مسجل في سجل العقارات.");
-        }
-        if (!validDate(record.date) || !["إيراد", "مصروف"].includes(String(record.type || "")) ||
-            !Number.isFinite(amount) || amount <= 0) {
-          throw new Error("راجع تاريخ ونوع وقيمة الحركة العقارية.");
-        }
-      }
-      if (systemKey === "real-estate" && moduleKey === "module-09") {
-        const property = String(record.property || "").trim();
-        const issueDate = String(record.issueDate || "");
-        const expiryDate = String(record.expiryDate || "");
-        if (!relatedRows("module-02").some((row) => String(row.name || "").trim() === property)) {
-          throw new Error("العقار المحدد غير مسجل في سجل العقارات.");
-        }
-        if (!validDate(issueDate) || expiryDate && (!validDate(expiryDate) || expiryDate < issueDate)) {
-          throw new Error("تاريخ إصدار أو انتهاء المستند غير صحيح.");
-        }
-      }
-      if (systemKey === "real-estate" && moduleKey === "module-05") {
-        const contractNo = String(record.contractNo || "").trim();
-        const contract = relatedRows("module-04").find((row) => String(row.contractNo || "").trim() === contractNo);
-        const amount = Number(record.amount), paid = Number(record.paid);
-        if (!contract) throw new Error("رقم العقد غير موجود؛ سجل العقد أولًا.");
-        if (String(record.customer || "").trim() !== String(contract.customer || "").trim()) {
-          throw new Error("اسم العميل في القسط لا يطابق العميل المسجل في العقد.");
-        }
-        if (!validDate(record.dueDate) || !Number.isFinite(amount) || amount <= 0 ||
-            !Number.isFinite(paid) || paid < 0 || paid > amount) {
-          throw new Error("راجع تاريخ استحقاق القسط وقيمته والمبلغ المحصل.");
-        }
-        const installments = relatedRows("module-05").filter((row) =>
-          String(row.id || "") !== String(record.id || "") && String(row.contractNo || "").trim() === contractNo
-        );
-        const scheduledTotal = installments.reduce((sum, row) => sum + Number(row.amount || 0), amount);
-        if (scheduledTotal > Number(contract.amount || 0) + 0.000001) {
-          throw new Error("إجمالي الأقساط يتجاوز قيمة العقد.");
-        }
-        record.status = paid >= amount ? "مدفوع" : paid > 0 ? "مدفوع جزئيًا" : String(record.dueDate) < today() ? "متأخر" : "مستحق";
-      }
-      if (systemKey === "law-office" && moduleKey === "module-03") {
-        if (!relatedRows("module-02").some((row) => String(row.name || "").trim() === String(record.client || "").trim())) {
-          throw new Error("الموكل غير مسجل في دليل عملاء المكتب.");
-        }
-        if (!validDate(record.filingDate)) throw new Error("تاريخ قيد القضية غير صحيح.");
-      }
-      if (systemKey === "law-office" && moduleKey === "module-09") {
-        const caseNo = String(record.caseNo || "").trim();
-        const caseRecord = relatedRows("module-03").find((row) => String(row.caseNo || "").trim() === caseNo);
-        const amount = Number(record.amount), paid = Number(record.paid);
-        if (!caseRecord) throw new Error("رقم القضية غير مسجل في ملفات المكتب.");
-        if (String(record.client || "").trim() !== String(caseRecord.client || "").trim()) {
-          throw new Error("الموكل في الحركة المالية لا يطابق الموكل المسجل في القضية.");
-        }
-        if (!validDate(record.date) || !["أتعاب", "مصروف"].includes(String(record.type || "")) ||
-            !Number.isFinite(amount) || amount <= 0 || !Number.isFinite(paid) || paid < 0 || paid > amount) {
-          throw new Error("راجع نوع الحركة وتاريخها وقيمتها والمبلغ المدفوع.");
-        }
-      }
-      if (systemKey === "clinic" && moduleKey === "module-08") {
-        const patient = String(record.patient || "").trim();
-        const total = Number(record.total), paid = Number(record.paid);
-        if (!relatedRows("module-02").some((row) => String(row.name || "").trim() === patient)) {
-          throw new Error("المريض غير مسجل في ملفات العيادة.");
-        }
-        if (!validDate(record.date) || !Number.isFinite(total) || total <= 0 ||
-            !Number.isFinite(paid) || paid < 0 || paid > total) {
-          throw new Error("راجع تاريخ الفاتورة وإجماليها والمبلغ المحصل.");
-        }
-      }
-      if (systemKey === "pharmacy" && moduleKey === "module-04") {
-        const expiry = String(record.expiry || "");
-        const parsed = Date.parse(expiry + "T00:00:00Z");
-        const validExpiry = expiry.length === 10 && expiry[4] === "-" && expiry[7] === "-" &&
-          Number.isFinite(parsed) && new Date(parsed).toISOString().slice(0, 10) === expiry;
-        if (!validExpiry || expiry < today()) throw new Error("تاريخ صلاحية التشغيلة غير صحيح أو منتهي.");
-      }
-      if (systemKey === "driving-school" && moduleKey === "module-10") {
-        const certificateNo = String(record.certificateNo || "").trim();
-        const trainee = String(record.trainee || "").trim();
-        const program = String(record.program || "").trim();
-        const completionDate = String(record.completionDate || "");
-        const issuedAt = String(record.issuedAt || "");
-        const issuedBy = String(record.issuedBy || "").trim();
-        const hours = Number(record.hours || 0);
-        const isValidDate = (value: string) => {
-          if (value.length !== 10 || value[4] !== "-" || value[7] !== "-") return false;
-          const year = Number(value.slice(0, 4)), month = Number(value.slice(5, 7)), day = Number(value.slice(8, 10));
-          const parsed = new Date(Date.UTC(year, month - 1, day));
-          return Number.isInteger(year) && month >= 1 && month <= 12 && day >= 1 &&
-            parsed.getUTCFullYear() === year && parsed.getUTCMonth() === month - 1 && parsed.getUTCDate() === day;
-        };
-        if (!certificateNo || !trainee || !program || !issuedBy || !isValidDate(completionDate) || !isValidDate(issuedAt) ||
-            issuedAt < completionDate || !Number.isFinite(hours) || hours <= 0) {
-          throw new Error("تأكد من بيانات الشهادة وتواريخها وأن عدد ساعات التدريب أكبر من صفر.");
-        }
-        const traineeRecord = relatedRows("module-02").find((row) => String(row.name || "").trim() === trainee);
-        if (!traineeRecord) throw new Error("المتدرب غير مسجل في المدرسة.");
-        if (String(traineeRecord.nationalId || "").trim() !== String(record.nationalId || "").trim()) {
-          throw new Error("رقم الهوية في الشهادة لا يطابق سجل المتدرب.");
-        }
-        if (String(traineeRecord.status || "") !== "مكتمل") {
-          throw new Error("لا تصدر شهادة قبل إكمال حالة تدريب المتدرب.");
-        }
-        if (!relatedRows("module-06").some((row) => String(row.title || "").trim() === program)) {
-          throw new Error("برنامج الشهادة غير موجود ضمن المناهج التدريبية المسجلة.");
-        }
-        if (!relatedRows("module-03").some((row) => String(row.name || "").trim() === String(record.instructor || "").trim())) {
-          throw new Error("المدرب المذكور في الشهادة غير مسجل بالمدرسة.");
-        }
-        const passedExamTypes = new Set(relatedRows("module-08").filter((row) =>
-          String(row.trainee || "").trim() === trainee && String(row.result || "") === "ناجح"
-        ).map((row) => String(row.examType || "")));
-        if (!passedExamTypes.has("نظري") || !passedExamTypes.has("عملي")) {
-          throw new Error("يشترط اجتياز الاختبار النظري والاختبار العملي قبل إصدار الشهادة.");
-        }
-        const attendedHours = relatedRows("module-07").filter((row) =>
-          String(row.trainee || "").trim() === trainee &&
-          String(row.instructor || "").trim() === String(record.instructor || "").trim() &&
-          String(row.attendance || "") === "حضر" &&
-          String(row.lessonDate || "") <= completionDate
-        ).reduce((sum, row) => sum + Number(row.hours || 0), 0);
-        if (hours > attendedHours) throw new Error("ساعات الشهادة تتجاوز ساعات الحضور الفعلية المسجلة.");
-        if (rows.some((row) => String(row.id) !== String(record.id) && String(row.certificateNo || "").trim().toLowerCase() === certificateNo.toLowerCase())) {
-          throw new Error("رقم الشهادة مسجل بالفعل. استخدم رقمًا فريدًا.");
-        }
-        record.certificateNo = certificateNo;
-        record.trainee = trainee;
-        record.program = program;
-        record.issuedBy = issuedBy;
-        record.hours = hours;
-      }
-      const stockModuleKey = systemKey === "restaurant" ? "module-08" : systemKey === "pharmacy" ? "module-04" : (systemKey === "computer-shop" || systemKey === "spare-parts") ? "module-05" : "";
-      const saleModuleKey = systemKey === "restaurant" ? "" : systemKey === "pharmacy" ? "module-03" : systemKey === "computer-shop" ? "module-06" : systemKey === "spare-parts" ? "module-07" : "";
-      const purchaseModuleKey = systemKey === "restaurant" ? "module-07" : systemKey === "pharmacy" ? "module-06" : "";
-      const returnModuleKey = systemKey === "pharmacy" ? "module-07" : systemKey === "spare-parts" ? "module-09" : systemKey === "computer-shop" ? "module-11" : "";
-      if (systemKey === "computer-shop" && moduleKey === "module-06") {
-        const transactionType = String(record.transactionType || "");
-        if (!["بيع", "شراء"].includes(transactionType)) throw new Error("نوع حركة محل الكمبيوتر غير صحيح.");
-        const itemCode = String(record.itemCode || "").trim();
-        const invoiceNo = String(record.invoiceNo || "").trim();
-        const quantity = Number(record.quantity);
-        const unitPrice = Number(record.unitPrice);
-        const paid = Number(record.paid ?? 0);
-        const stockItem = relatedRows("module-05").find((row) =>
-          [row.itemCode, row.code, row.barcode].some((value) => String(value || "").trim().toLowerCase() === itemCode.toLowerCase())
-        );
-        if (!stockItem) throw new Error("الصنف غير موجود في مخزون محل الكمبيوتر.");
-        if (!invoiceNo || !Number.isFinite(quantity) || quantity <= 0 ||
-            !Number.isFinite(unitPrice) || unitPrice < 0) {
-          throw new Error("راجع رقم الفاتورة وكود الصنف والكمية وسعر الوحدة.");
-        }
-        if (transactionType === "شراء" && !String(record.supplier || "").trim()) throw new Error("المورد مطلوب في حركة الشراء.");
-        if (transactionType === "بيع" && !String(record.customer || "").trim()) throw new Error("العميل مطلوب في حركة البيع.");
-        if (rows.some((row) => String(row.id || "") !== String(record.id || "") &&
-            String(row.invoiceNo || "").trim().toLowerCase() === invoiceNo.toLowerCase())) {
-          throw new Error("رقم فاتورة محل الكمبيوتر مستخدم بالفعل.");
-        }
-        const total = Math.round(quantity * unitPrice * 100) / 100;
-        if (!Number.isFinite(paid) || paid < 0 || paid > total) throw new Error("المبلغ المدفوع يجب ألا يتجاوز إجمالي الحركة.");
-        const status = String(record.status || "مكتملة");
-        if (!["مكتملة", "معلقة"].includes(status)) throw new Error("حالة البيع أو الشراء غير صحيحة؛ استخدم شاشة المرتجعات لرد المبيعات.");
-        record.status = status;
-        record.total = total;
-        record.paid = Math.round(paid * 100) / 100;
-      }
-      if (systemKey === "spare-parts" && moduleKey === "module-07") {
-        const transactionType = String(record.transactionType || "");
-        if (!["بيع", "شراء"].includes(transactionType)) throw new Error("نوع حركة قطع الغيار غير صحيح.");
-        const itemCode = String(record.itemCode || "").trim();
-        const quantity = Number(record.quantity);
-        const unitPrice = Number(record.unitPrice);
-        const paid = Number(record.paid ?? 0);
-        const invoiceNo = String(record.invoiceNo || "").trim();
-        if (!itemCode || !invoiceNo || !Number.isFinite(quantity) || quantity <= 0 ||
-            !Number.isFinite(unitPrice) || unitPrice < 0) {
-          throw new Error("راجع رقم الفاتورة وكود القطعة والكمية وسعر الوحدة.");
-        }
-        if (transactionType === "شراء" && !String(record.supplier || "").trim()) throw new Error("المورد مطلوب في حركة الشراء.");
-        if (transactionType === "بيع" && !String(record.customer || "").trim()) throw new Error("العميل مطلوب في حركة البيع.");
-        if (rows.some((row) => String(row.id || "") !== String(record.id || "") &&
-            String(row.invoiceNo || "").trim().toLowerCase() === invoiceNo.toLowerCase())) {
-          throw new Error("رقم فاتورة حركة قطع الغيار مستخدم بالفعل.");
-        }
-        const total = Math.round(quantity * unitPrice * 100) / 100;
-        if (!Number.isFinite(paid) || paid < 0 || paid > total) throw new Error("المبلغ المدفوع يجب أن يكون بين صفر وإجمالي الحركة.");
-        record.total = total;
-        record.paid = Math.round(paid * 100) / 100;
-        if (transactionType === "بيع") {
-          const returns = Array.isArray(system["module-09"]) ? system["module-09"] as Array<Record<string, unknown>> : [];
-          const reserved = returns.filter((row) =>
-            String(row.id || "") !== String(record.id || "") &&
-            String(row.originalInvoice || "").trim().toLowerCase() === invoiceNo.toLowerCase() &&
-            String(row.status || "") !== "مرفوض"
-          ).reduce((sum, row) => sum + Number(row.quantity || 0), 0);
-          if (reserved > quantity) throw new Error("لا يمكن تقليل كمية البيع عن الكمية المرتجعة أو قيد المراجعة.");
-        }
-      }
-      if (systemKey === "computer-shop" && moduleKey === "module-11") {
-        const sales = relatedRows("module-06");
-        const returnRows = relatedRows("module-11");
-        const originalInvoiceNo = String(record.originalInvoice || "").trim();
-        const original = sales.find((row) =>
-          String(row.invoiceNo || "").trim().toLowerCase() === originalInvoiceNo.toLowerCase() &&
-          String(row.transactionType || "") === "بيع" && String(row.status || "مكتملة") === "مكتملة"
-        );
-        const itemCode = String(record.itemCode || "").trim();
-        const quantity = Number(record.quantity || 0);
-        if (!originalInvoiceNo || !original) throw new Error("اختر فاتورة بيع مكتملة مسجلة قبل إنشاء المرتجع.");
-        if (!itemCode || itemCode !== String(original.itemCode || "").trim()) throw new Error("الصنف المرتجع لا يطابق الصنف في فاتورة البيع الأصلية.");
-        if (!Number.isFinite(quantity) || quantity <= 0) throw new Error("أدخل كمية مرتجع أكبر من صفر.");
-        const reservedQuantity = returnRows.filter((row) =>
-          String(row.id || "") !== String(record.id || "") &&
-          String(row.originalInvoice || "").trim().toLowerCase() === originalInvoiceNo.toLowerCase() &&
-          String(row.status || "") !== "مرفوض"
-        ).reduce((sum, row) => sum + Number(row.quantity || 0), 0);
-        if (reservedQuantity + quantity > Number(original.quantity || 0)) throw new Error("كمية المرتجعات تتجاوز الكمية المباعة في الفاتورة الأصلية.");
-        const unitPrice = Number(original.unitPrice || 0);
-        if (!Number.isFinite(unitPrice) || unitPrice < 0) throw new Error("سعر المرتجع غير صحيح.");
-        const status = previousRecord ? String(record.status || previousRecord.status || "قيد المراجعة") : "قيد المراجعة";
-        if (!["قيد المراجعة", "مقبول", "مرفوض"].includes(status)) throw new Error("حالة المرتجع غير صحيحة.");
-        if (previousRecord && ["مقبول", "مرفوض"].includes(String(previousRecord.status || "")) && status !== String(previousRecord.status)) {
-          throw new Error("لا يمكن إعادة فتح مرتجع تم اعتماد قراره أو رفضه؛ أنشئ حركة عكس مستقلة.");
-        }
-        record.status = status;
-        record.unitPrice = unitPrice;
-        record.amount = Math.round(quantity * unitPrice * 100) / 100;
-      }
-      if (systemKey === "spare-parts" && moduleKey === "module-09") {
-        const sales = Array.isArray(system["module-07"]) ? system["module-07"] as Array<Record<string, unknown>> : [];
-        const returnRows = Array.isArray(system["module-09"]) ? system["module-09"] as Array<Record<string, unknown>> : [];
-        const originalInvoiceNo = String(record.originalInvoice || "").trim();
-        const original = sales.find((row) =>
-          String(row.invoiceNo || "").trim().toLowerCase() === originalInvoiceNo.toLowerCase() &&
-          String(row.transactionType || "بيع") === "بيع"
-        );
-        const itemCode = String(record.itemCode || "").trim();
-        const quantity = Number(record.quantity || 0);
-        if (!originalInvoiceNo || !original) throw new Error("اختر فاتورة بيع أصلية مسجلة قبل اعتماد المرتجع.");
-        if (!itemCode || itemCode !== String(original.itemCode || "").trim()) throw new Error("القطعة المرتجعة لا تطابق القطعة في فاتورة البيع الأصلية.");
-        if (!Number.isFinite(quantity) || quantity <= 0) throw new Error("أدخل كمية مرتجع أكبر من صفر.");
-        const reservedQuantity = returnRows.filter((row) =>
-          String(row.id || "") !== String(record.id || "") &&
-          String(row.originalInvoice || "").trim().toLowerCase() === originalInvoiceNo.toLowerCase() &&
-          String(row.status || "") !== "مرفوض"
-        ).reduce((sum, row) => sum + Number(row.quantity || 0), 0);
-        if (reservedQuantity + quantity > Number(original.quantity || 0)) throw new Error("كمية المرتجعات تتجاوز الكمية المباعة في الفاتورة الأصلية.");
-        const unitPrice = Number(original.unitPrice || 0);
-        if (!Number.isFinite(unitPrice) || unitPrice < 0) throw new Error("سعر المرتجع غير صحيح.");
-        const status = previousRecord ? String(record.status || previousRecord.status || "قيد المراجعة") : "قيد المراجعة";
-        if (!["قيد المراجعة", "مقبول", "مرفوض"].includes(status)) throw new Error("حالة المرتجع غير صحيحة.");
-        if (previousRecord && ["مقبول", "مرفوض"].includes(String(previousRecord.status || "")) && status !== String(previousRecord.status)) {
-          throw new Error("لا يمكن إعادة فتح مرتجع تم اعتماد قراره أو رفضه؛ أنشئ حركة عكس مستقلة.");
-        }
-        record.status = status;
-        record.unitPrice = unitPrice;
-        record.amount = Math.round(quantity * unitPrice * 100) / 100;
-        record.refundedAmount = status === "مقبول" ? record.amount : 0;
-      }
-      if (systemKey === "pharmacy" && moduleKey === "module-07") {
-        const saleRows = Array.isArray(system["module-03"]) ? system["module-03"] as Array<Record<string, unknown>> : [];
-        const returnRows = Array.isArray(system["module-07"]) ? system["module-07"] as Array<Record<string, unknown>> : [];
-        const originalInvoiceNo = String(record.originalInvoice || "").trim();
-        const original = saleRows.find((row) => String(row.invoiceNo || "").trim() === originalInvoiceNo);
-        const itemCode = String(record.itemCode || "").trim();
-        const quantity = Number(record.quantity || 0);
-        if (!originalInvoiceNo || !original) throw new Error("اختر فاتورة بيع أصلية مسجلة قبل اعتماد المرتجع.");
-        if (!itemCode || itemCode !== String(original.itemCode || "").trim()) throw new Error("الصنف المرتجع لا يطابق الصنف الموجود في فاتورة البيع الأصلية.");
-        if (!Number.isFinite(quantity) || quantity <= 0) throw new Error("أدخل كمية مرتجع أكبر من صفر.");
-        const reservedQuantity = returnRows.filter((row) =>
-          row.id !== record.id && String(row.originalInvoice || "").trim() === originalInvoiceNo &&
-          String(row.itemCode || "").trim() === itemCode && String(row.status || "") !== "مرفوض"
-        ).reduce((sum, row) => sum + Number(row.quantity || 0), 0);
-        if (reservedQuantity + quantity > Number(original.quantity || 0)) throw new Error("كمية المرتجعات تتجاوز الكمية المباعة في الفاتورة الأصلية.");
-        const unitPrice = Number(original.total !== undefined && Number(original.quantity) > 0 ? Number(original.total) / Number(original.quantity) : original.unitPrice || 0);
-        if (!Number.isFinite(unitPrice) || unitPrice < 0) throw new Error("سعر المرتجع غير صحيح.");
-        const status = String(record.status || (previousRecord ? "" : "قيد المراجعة"));
-        if (!["قيد المراجعة", "مقبول", "مرفوض"].includes(status)) throw new Error("حالة المرتجع غير صحيحة.");
-        record.status = status;
-        record.unitPrice = unitPrice;
-        record.batchNo = String(original.batchNo || record.batchNo || "");
-        record.amount = Math.round(quantity * unitPrice * 100) / 100;
-      }
-      if (systemKey === "pharmacy" && moduleKey === "module-03") {
-        const itemCode = String(record.itemCode || "").trim();
-        const quantity = Number(record.quantity || 0);
-        const saleDate = String(record.date || today());
-        const requestedBatch = String(record.batchNo || "").trim();
-        const pharmacyBatches = Array.isArray(system["module-04"]) ? system["module-04"] as Array<Record<string, unknown>> : [];
-        const candidates = pharmacyBatches.filter((batch) =>
-          String(batch.itemCode || batch.code || batch.barcode || "").trim().toLowerCase() === itemCode.toLowerCase() &&
-          (!requestedBatch || String(batch.batchNo || "").trim() === requestedBatch) &&
-          String(batch.expiry || "") >= saleDate && Number(batch.quantity || 0) >= quantity
-        ).sort((a, b) => String(a.expiry || "9999-12-31").localeCompare(String(b.expiry || "9999-12-31")));
-        const selectedBatch = candidates[0];
-        if (!itemCode || !Number.isFinite(quantity) || quantity <= 0 || !selectedBatch) {
-          throw new Error("لا توجد تشغيلة صالحة وبكمية كافية لهذا الدواء. اختر تشغيلة غير منتهية وتحقق من المخزون.");
-        }
-        record.batchNo = String(selectedBatch.batchNo || "");
-        record.itemName = String(selectedBatch.name || record.itemName || itemCode);
-        const sellingPrice = Number(selectedBatch.sellingPrice ?? record.unitPrice ?? 0);
-        const discount = Number(record.discount || 0);
-        const gross = quantity * sellingPrice;
-        if (!Number.isFinite(sellingPrice) || sellingPrice < 0 || !Number.isFinite(discount) || discount < 0 || discount > gross) {
-          throw new Error("سعر البيع أو الخصم غير صحيح.");
-        }
-        record.unitPrice = sellingPrice;
-        record.total = Math.round((gross - discount) * 100) / 100;
-        record.paid = Number(record.total);
-        record.balanceDue = 0;
-      }
-      if (systemKey === "pharmacy" && moduleKey === "module-03") {
-        const returnRows = Array.isArray(system["module-07"]) ? system["module-07"] as Array<Record<string, unknown>> : [];
-        const invoiceNo = String(record.invoiceNo || "").trim();
-        const returnedQuantity = returnRows.filter((row) =>
-          String(row.originalInvoice || "").trim() === invoiceNo && String(row.status || "") !== "مرفوض"
-        ).reduce((sum, row) => sum + Number(row.quantity || 0), 0);
-        if (returnedQuantity > Number(record.quantity || 0)) throw new Error("لا يمكن تقليل كمية الفاتورة عن الكمية المرتجعة أو قيد المراجعة.");
-      }
-      const restaurantSale = systemKey === "restaurant" && (moduleKey === "module-04" || moduleKey === "module-05");
-      const restaurantKitchen = systemKey === "restaurant" && moduleKey === "module-06";
-      const stockRows = stockModuleKey && Array.isArray(system[stockModuleKey]) ? [...system[stockModuleKey]] : [];
-      const adjustStock = (itemCode: string, delta: number, batchNo?: string) => {
-        const stockIndex = stockRows.findIndex((item) =>
-          [item.code, item.itemCode, item.barcode, item.partNo].some((value) => String(value || "").trim().toLowerCase() === itemCode.trim().toLowerCase()) &&
-          (!batchNo || String(item.batchNo || "").trim() === batchNo)
-        );
-        if (stockIndex < 0) throw new Error("الخامة ذات الكود " + itemCode + " غير موجودة في مخزون المطعم. أضفها أولًا.");
-        const currentQuantity = Number(stockRows[stockIndex].quantity || 0);
-        const nextQuantity = currentQuantity + delta;
-        if (!Number.isFinite(nextQuantity) || nextQuantity < -0.000001) throw new Error("الكمية المتاحة من الخامـة " + itemCode + " لا تكفي لإتمام الطلب.");
-        stockRows[stockIndex] = { ...stockRows[stockIndex], quantity: Math.max(0, Math.round(nextQuantity * 1000000) / 1000000) };
-      };
-      if (systemKey === "pharmacy" && moduleKey === "module-06") {
-        const itemCode = String(record.itemCode || "").trim();
-        const batchNo = String(record.batchNo || "").trim();
-        const quantity = Number(record.quantity || 0);
-        const expiry = String(record.expiry || "");
-        const unitCost = Number(record.unitCost || 0);
-        const sellingPrice = Number(record.sellingPrice || 0);
-        const drugRows = Array.isArray(system["module-02"]) ? system["module-02"] as Array<Record<string, unknown>> : [];
-        const drug = drugRows.find((row) => String(row.code || "").trim().toLowerCase() === itemCode.toLowerCase());
-        if (!drug) throw new Error("الدواء غير مسجل في دليل الأدوية.");
-        const parsedExpiry = Date.parse(expiry + "T00:00:00Z");
-        const validExpiry = expiry.length === 10 && expiry[4] === "-" && expiry[7] === "-" &&
-          Number.isFinite(parsedExpiry) && new Date(parsedExpiry).toISOString().slice(0, 10) === expiry && expiry >= today();
-        if (!Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(unitCost) || unitCost < 0 ||
-          !Number.isFinite(sellingPrice) || sellingPrice < 0 || !validExpiry) {
-          throw new Error("راجع كمية الشراء والتكلفة وسعر البيع وتاريخ صلاحية التشغيلة.");
-        }
-        const batch = stockRows.find((row) => String(row.itemCode || row.code || "").trim().toLowerCase() === itemCode.toLowerCase() &&
-          String(row.batchNo || "").trim() === batchNo);
-        if (batch && String(batch.expiry || "") !== expiry) throw new Error("تاريخ صلاحية التشغيلة لا يطابق التشغيلة المسجلة.");
-        if (!batch) stockRows.unshift({
-          id: "pharmacy-batch:" + String(record.id), code: itemCode, itemCode, name: String(drug.name || record.itemName || itemCode),
-          batchNo, quantity: 0, expiry, purchasePrice: unitCost, sellingPrice
-        });
-        record.itemName = String(drug.name || record.itemName || itemCode);
-        record.total = Math.round(quantity * unitCost * 100) / 100;
-        const paid = Number(record.paid === undefined || String(record.paid).trim() === "" ? record.total : record.paid);
-        if (!Number.isFinite(paid) || paid < 0 || paid > Number(record.total)) throw new Error("المبلغ المدفوع للمورد غير صحيح.");
-        record.paid = Math.round(paid * 100) / 100;
-      }
-      if (systemKey === "pharmacy" && moduleKey === "module-04") {
-        const quantity = Number(record.quantity || 0);
-        if (!Number.isFinite(quantity) || quantity < 0) throw new Error("كمية التشغيلة غير صحيحة.");
-      }
-      const isSaleModule = (candidate: string) => Boolean(saleModuleKey && candidate === saleModuleKey);
-      const isStockIncreaseRecord = (candidate: string, row: Record<string, unknown>) => {
-        if (purchaseModuleKey && candidate === purchaseModuleKey) return true;
-        if (returnModuleKey && candidate === returnModuleKey) return String(row.status || "") === "مقبول";
-        if ((systemKey === "computer-shop" || systemKey === "spare-parts") && candidate === saleModuleKey) {
-          return String(row.transactionType || "بيع") === "شراء" && (systemKey !== "computer-shop" || String(row.status || "مكتملة") === "مكتملة");
-        }
-      };
-      const isStockDecreaseRecord = (candidate: string, row: Record<string, unknown>) =>
-        Boolean(saleModuleKey && candidate === saleModuleKey && !isStockIncreaseRecord(candidate, row) &&
-          (systemKey !== "computer-shop" || String(row.status || "مكتملة") === "مكتملة"));
-      if (restaurantSale) {
-        const orderNo = String(record.orderNo || "").trim();
-        if (!orderNo) throw new Error("رقم الطلب مطلوب.");
-        const menuRows = Array.isArray(system["module-03"]) ? system["module-03"] as Array<Record<string, unknown>> : [];
-        const submittedLines = Array.isArray(record.lines) ? record.lines as Array<Record<string, unknown>> : [{ itemCode: record.itemCode, quantity: record.quantity, unitPrice: record.unitPrice }];
-        if (!submittedLines.length) throw new Error("أضف وجبة واحدة على الأقل إلى الطلب.");
-        const normalizedLines = submittedLines.map((line) => {
-          const menuCode = String(line.itemCode || "").trim();
-          const quantity = Number(line.quantity || 0);
-          const menuItem = menuRows.find((item) => String(item.itemCode || "").trim().toLowerCase() === menuCode.toLowerCase());
-          if (!menuItem || String(menuItem.available || "نعم") === "لا") throw new Error("إحدى الوجبات غير موجودة في قائمة الطعام أو موقوفة.");
-          // The saved menu is the pricing source of truth; ignore client-submitted prices.
-          const unitPrice = Number(menuItem.unitPrice ?? 0);
-          if (!Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(unitPrice) || unitPrice < 0) throw new Error("راجع كود كل وجبة وكميتها وسعرها المسجل في قائمة الطعام.");
-          return { itemCode: menuCode, itemName: String(menuItem.name || menuCode), quantity, unitPrice };
-        });
-        if (moduleKey === "module-04") {
-          const tableNo = String(record.tableNo || "").trim();
-          const tables = Array.isArray(system["module-02"]) ? system["module-02"] as Array<Record<string, unknown>> : [];
-          const table = tables.find((entry) => String(entry.tableNo || "").trim() === tableNo);
-          if (!tableNo || !table) throw new Error("اختر طاولة مسجلة في قسم الطاولات والصالات.");
-          if (String(table.status || "") === "صيانة") throw new Error("هذه الطاولة تحت الصيانة ولا يمكن فتح طلب عليها.");
-        }
-        if (moduleKey === "module-05" && (!String(record.customer || "").trim() || !String(record.phone || "").trim() || !String(record.address || "").trim())) {
-          throw new Error("اسم العميل والهاتف وعنوان التوصيل مطلوبة لطلب التوصيل.");
-        }
-        const discount = Number(record.discount || 0);
-        const deliveryFee = moduleKey === "module-05" ? Number(record.deliveryFee || 0) : 0;
-        const gross = normalizedLines.reduce((sum, line) => sum + line.quantity * line.unitPrice, 0);
-        if (!Number.isFinite(discount) || discount < 0 || discount > gross || !Number.isFinite(deliveryFee) || deliveryFee < 0) {
-          throw new Error("راجع الخصم ورسوم التوصيل.");
-        }
-        const total = Math.round((gross - discount + deliveryFee) * 100) / 100;
-        const paid = Number(record.paid || 0);
-        if (!Number.isFinite(paid) || paid < 0 || paid > total) throw new Error("المبلغ المدفوع يجب ألا يقل عن صفر أو يتجاوز إجمالي الطلب.");
-        record.lines = normalizedLines;
-        record.itemCode = normalizedLines[0].itemCode;
-        record.itemName = normalizedLines.map((line) => line.itemName + " × " + line.quantity).join("، ");
-        record.quantity = normalizedLines.reduce((sum, line) => sum + line.quantity, 0);
-        record.unitPrice = normalizedLines[0].unitPrice;
-        record.subtotal = gross;
-        record.discount = discount;
-        record.deliveryFee = deliveryFee;
-        record.total = total;
-        record.paid = paid;
-        record.status = String(record.status || "جديد");
-        const allowedStatuses = moduleKey === "module-05"
-          ? ["جديد", "تم التأكيد", "قيد التجهيز", "خرج للتوصيل", "تم التسليم", "ملغي"]
-          : ["جديد", "قيد التجهيز", "جاهز", "تم التسليم", "ملغي"];
-        if (!allowedStatuses.includes(String(record.status))) throw new Error("حالة الطلب غير معروفة.");
-        const orderConflict = [...(Array.isArray(system["module-04"]) ? system["module-04"] as Array<Record<string, unknown>> : []),
-          ...(Array.isArray(system["module-05"]) ? system["module-05"] as Array<Record<string, unknown>> : [])]
-          .some((row) => row.id !== record.id && String(row.orderNo || "").trim().toLowerCase() === orderNo.toLowerCase());
-        if (orderConflict) throw new Error("رقم الطلب مسجل بالفعل. استخدم رقمًا مختلفًا.");
-        const previousUse = previousRecord && Array.isArray(previousRecord._stockConsumption)
-          ? previousRecord._stockConsumption as Array<{ itemCode?: string; quantity?: number }>
-          : previousRecord ? [{ itemCode: String(previousRecord.itemCode || ""), quantity: Number(previousRecord.quantity || 0) }] : [];
-        previousUse.forEach((part) => {
-          const oldCode = String(part.itemCode || "").trim();
-          const oldQuantity = Number(part.quantity || 0);
-          if (oldCode && oldQuantity > 0) adjustStock(oldCode, oldQuantity);
-        });
-        const consumptionMap = new Map<string, number>();
-        if (String(record.status || "جديد") !== "ملغي") {
-          normalizedLines.forEach((line) => {
-            const menuItem = menuRows.find((item) => String(item.itemCode || "").trim().toLowerCase() === line.itemCode.toLowerCase());
-            const recipe = parseRestaurantRecipe(menuItem?.recipe);
-            recipe.forEach((part) => {
-              const key = part.itemCode.trim();
-              consumptionMap.set(key, (consumptionMap.get(key) || 0) + part.quantity * line.quantity);
-            });
-          });
-        }
-        const consumption = [...consumptionMap.entries()].map(([itemCode, quantity]) => ({ itemCode, quantity: Math.round(quantity * 1000000) / 1000000 }));
-        consumption.forEach((part) => adjustStock(part.itemCode, -part.quantity));
-        record._stockConsumption = consumption;
-      } else {
-        const previousHasStock = Boolean(previousRecord && (isStockIncreaseRecord(moduleKey, previousRecord) || isStockDecreaseRecord(moduleKey, previousRecord)));
-        const nextHasStock = isStockIncreaseRecord(moduleKey, record) || isStockDecreaseRecord(moduleKey, record);
-        if (stockModuleKey && (previousHasStock || nextHasStock)) {
-          if (previousRecord && previousHasStock) {
-            const oldCode = String(previousRecord.itemCode || "");
-            const oldQuantity = Number(previousRecord.quantity || 0);
-            if (oldCode && oldQuantity > 0) adjustStock(oldCode, isStockIncreaseRecord(moduleKey, previousRecord) ? -oldQuantity : oldQuantity, systemKey === "pharmacy" ? String(previousRecord.batchNo || "") || undefined : undefined);
-          }
-          if (nextHasStock) {
-            const itemCode = String(record.itemCode || "");
-            const quantity = Number(record.quantity || 0);
-            if (!itemCode || !Number.isFinite(quantity) || quantity <= 0) throw new Error("أدخل كود الصنف وكمية صحيحة لحركة المخزون.");
-            adjustStock(itemCode, isStockIncreaseRecord(moduleKey, record) ? quantity : -quantity, systemKey === "pharmacy" ? String(record.batchNo || "") || undefined : undefined);
-          }
-        }
-      }
-      let linkedRestaurantOrder: { moduleKey: string; rows: Array<Record<string, unknown>> } | null = null;
-      if (restaurantKitchen) {
-        const orderNo = String(record.orderNo || "").trim();
-        const ticketStatus = String(record.status || "انتظار");
-        if (!orderNo) throw new Error("رقم الطلب مطلوب لربط تذكرة المطبخ بالطلب.");
-        const linkedOrderModule = ["module-04", "module-05"].find((key) => {
-          const orderRows = Array.isArray(system[key]) ? system[key] as Array<Record<string, unknown>> : [];
-          return orderRows.some((order) => String(order.id) === String(record.orderId || "") || String(order.orderNo || "").trim().toLowerCase() === orderNo.toLowerCase());
-        });
-        if (!linkedOrderModule) throw new Error("لا يوجد طلب مطعم مطابق لرقم الطلب المدخل.");
-        const matchingOrder = (system[linkedOrderModule] as Array<Record<string, unknown>>).find((order) => String(order.id) === String(record.orderId || "") || String(order.orderNo || "").trim().toLowerCase() === orderNo.toLowerCase());
-        const duplicateTicket = rows.find((ticket) => ticket.id !== record.id && String(ticket.orderId || "") === String(matchingOrder?.id || ""));
-        if (duplicateTicket) throw new Error("يوجد بالفعل تذكرة مطبخ مرتبطة بهذا الطلب.");
-        if (!["انتظار", "قيد التحضير", "جاهز", "تم التسليم"].includes(ticketStatus)) throw new Error("حالة تذكرة المطبخ غير صحيحة. يتم إلغاء الطلب من شاشة الطلبات.");
-        const linkedRows = [...(system[linkedOrderModule] as Array<Record<string, unknown>>)];
-        const linkedIndex = linkedRows.findIndex((order) => String(order.id) === String(record.orderId || "") || String(order.orderNo || "").trim().toLowerCase() === orderNo.toLowerCase());
-        const linkedOrder = linkedRows[linkedIndex];
-        record.orderId = linkedOrder.id;
-        record.orderNo = linkedOrder.orderNo;
-        record.itemCode = linkedOrder.itemCode;
-        record.itemName = linkedOrder.itemName;
-        record.quantity = linkedOrder.quantity;
-        record.lines = linkedOrder.lines;
-        const nextStatus = restaurantOrderStatus(ticketStatus, linkedOrderModule === "module-05");
-        linkedRows[linkedIndex] = { ...linkedOrder, status: nextStatus, updatedAt: nowIso() };
-        linkedRestaurantOrder = { moduleKey: linkedOrderModule, rows: linkedRows };
-      }
-      if (index >= 0) rows[index] = { ...rows[index], ...record };
-      else rows.unshift(record);
-      const nextSystem: Record<string, unknown> = {
-        ...system,
-        [moduleKey]: rows,
-        ...((stockModuleKey && (restaurantSale || isSaleModule(moduleKey) || moduleKey === purchaseModuleKey || moduleKey === returnModuleKey)) ? { [stockModuleKey]: stockRows } : {})
-      };
-      if (restaurantSale) {
-        const kitchenRows = Array.isArray(system["module-06"]) ? [...system["module-06"] as Array<Record<string, unknown>>] : [];
-        const ticketId = "restaurant-kitchen:" + String(record.id);
-        const delivery = moduleKey === "module-05";
-        const orderStatus = String(record.status || "جديد");
-        const mappedStatus = restaurantKitchenStatus(orderStatus);
-        const ticketIndex = kitchenRows.findIndex((ticket) => String(ticket.id) === ticketId);
-        if (orderStatus === "ملغي") {
-          nextSystem["module-06"] = kitchenRows.filter((ticket) => String(ticket.id) !== ticketId);
-        } else {
-          const ticket = {
-            ...(ticketIndex >= 0 ? kitchenRows[ticketIndex] : {}),
-            id: ticketId,
-            orderId: record.id,
-            orderNo: record.orderNo,
-            ticketNo: "K-" + String(record.orderNo),
-            itemCode: record.itemCode,
-            itemName: record.itemName,
-            quantity: record.quantity,
-            lines: record.lines,
-            notes: record.notes || "",
-            priority: record.priority || "عادي",
-            status: mappedStatus,
-            delivery,
-            updatedAt: nowIso(),
-            createdAt: ticketIndex >= 0 ? kitchenRows[ticketIndex].createdAt : nowIso()
-          };
-          if (ticketIndex >= 0) kitchenRows[ticketIndex] = ticket;
-          else kitchenRows.unshift(ticket);
-          nextSystem["module-06"] = kitchenRows;
-        }
-        if (moduleKey === "module-04") {
-          const allOrders = [...(Array.isArray(nextSystem["module-04"]) ? nextSystem["module-04"] as Array<Record<string, unknown>> : []),
-            ...(Array.isArray(nextSystem["module-05"]) ? nextSystem["module-05"] as Array<Record<string, unknown>> : [])];
-          nextSystem["module-02"] = restaurantTableRowsAfterOrder(nextSystem, allOrders);
-        }
-      }
-      if (linkedRestaurantOrder) nextSystem[linkedRestaurantOrder.moduleKey] = linkedRestaurantOrder.rows;
-      if (restaurantKitchen) {
-        const allOrders = [...(Array.isArray(nextSystem["module-04"]) ? nextSystem["module-04"] as Array<Record<string, unknown>> : []),
-          ...(Array.isArray(nextSystem["module-05"]) ? nextSystem["module-05"] as Array<Record<string, unknown>> : [])];
-        nextSystem["module-02"] = restaurantTableRowsAfterOrder(nextSystem, allOrders);
-      }
-      state.systemSettings.preferences = {
-        ...preferences,
-        businessSystems: {
-          ...current,
-          [systemKey]: nextSystem
-        }
-      };
-      if (!payload.skipFinanceSync) syncBusinessFinance(state, systemKey, String(record.id), businessFinanceEntry(systemKey, moduleKey, record));
-      break;
-    }
-    case "business.record.delete": {
-      const systemKey = String(payload.systemKey || "");
-      const moduleKey = String(payload.moduleKey || "");
-      const recordId = String(payload.recordId || "");
-      if (!/^[a-z0-9-]{2,64}$/.test(systemKey) || !/^[a-z0-9-]{2,64}$/.test(moduleKey) || !recordId) {
-        throw new Error("بيانات حذف السجل غير صحيحة.");
-      }
-      const preferences = state.systemSettings.preferences || {};
-      const current = preferences.businessSystems && typeof preferences.businessSystems === "object"
-        ? preferences.businessSystems as Record<string, Record<string, Array<Record<string, unknown>>>>
-        : {};
-      const system = current[systemKey] || {};
-      const rows = Array.isArray(system[moduleKey]) ? system[moduleKey] : [];
-      const deletedRecord = rows.find((row) => String(row.id) === recordId);
-      if (systemKey === "computer-shop" && moduleKey === "module-06" && deletedRecord) {
-        const invoiceNo = String(deletedRecord.invoiceNo || "").trim().toLowerCase();
-        const returns = Array.isArray(system["module-11"]) ? system["module-11"] as Array<Record<string, unknown>> : [];
-        if (returns.some((row) => String(row.originalInvoice || "").trim().toLowerCase() === invoiceNo && String(row.status || "") !== "مرفوض")) {
-          throw new Error("لا يمكن حذف فاتورة بيع مرتبطة بمرتجع مقبول أو قيد المراجعة.");
-        }
-      }
-      if (systemKey === "spare-parts" && moduleKey === "module-07" && deletedRecord) {
-        const invoiceNo = String(deletedRecord.invoiceNo || "").trim().toLowerCase();
-        const returns = Array.isArray(system["module-09"]) ? system["module-09"] as Array<Record<string, unknown>> : [];
-        if (returns.some((row) => String(row.originalInvoice || "").trim().toLowerCase() === invoiceNo && String(row.status || "") !== "مرفوض")) {
-          throw new Error("لا يمكن حذف فاتورة بيع مرتبطة بمرتجع مقبول أو قيد المراجعة.");
-        }
-      }
-      if (systemKey === "pharmacy" && moduleKey === "module-03" && deletedRecord) {
-        const invoiceNo = String(deletedRecord.invoiceNo || "").trim();
-        const returns = Array.isArray(system["module-07"]) ? system["module-07"] as Array<Record<string, unknown>> : [];
-        if (returns.some((row) => String(row.originalInvoice || "").trim() === invoiceNo && String(row.status || "") !== "مرفوض")) {
-          throw new Error("لا يمكن حذف فاتورة بيع مرتبطة بمرتجع مقبول أو قيد المراجعة.");
-        }
-      }
-      if (systemKey === "restaurant" && moduleKey === "module-06" && deletedRecord) {
-        const linkedOrderExists = ["module-04", "module-05"].some((key) => (Array.isArray(system[key]) ? system[key] as Array<Record<string, unknown>> : []).some((order) => String(order.id) === String(deletedRecord.orderId || "") && !["تم التسليم", "ملغي"].includes(String(order.status || ""))));
-        if (linkedOrderExists) throw new Error("لا يمكن حذف تذكرة مطبخ مرتبطة بطلب نشط. أغلق الطلب أو ألغِه من شاشة الطلبات أولًا.");
-      }
-      if (systemKey === "restaurant" && moduleKey === "module-03" && deletedRecord) {
-        const code = String(deletedRecord.itemCode || "").trim().toLowerCase();
-        const used = ["module-04", "module-05"].some((key) => (Array.isArray(system[key]) ? system[key] as Array<Record<string, unknown>> : []).some((order) => String(order.itemCode || "").trim().toLowerCase() === code));
-        if (used) throw new Error("لا يمكن حذف وجبة مرتبطة بطلبات محفوظة. أوقف بيعها بدلًا من حذفها للحفاظ على سجل الطلبات.");
-      }
-      if (systemKey === "restaurant" && moduleKey === "module-08" && deletedRecord) {
-        const code = String(deletedRecord.itemCode || "").trim().toLowerCase();
-        const menus = Array.isArray(system["module-03"]) ? system["module-03"] as Array<Record<string, unknown>> : [];
-        const referenced = menus.some((menu) => parseRestaurantRecipe(menu.recipe).some((part) => part.itemCode.trim().toLowerCase() === code));
-        if (referenced) throw new Error("لا يمكن حذف خامة مرتبطة بوصفة وجبة. عدّل الوصفة أولًا أو أوقف الخامة.");
-      }
-      const stockModuleKey = systemKey === "restaurant" ? "module-08" : systemKey === "pharmacy" ? "module-04" : (systemKey === "computer-shop" || systemKey === "spare-parts") ? "module-05" : "";
-      const saleModuleKey = systemKey === "restaurant" ? "" : systemKey === "pharmacy" ? "module-03" : systemKey === "computer-shop" ? "module-06" : systemKey === "spare-parts" ? "module-07" : "";
-      const purchaseModuleKey = systemKey === "restaurant" ? "module-07" : systemKey === "pharmacy" ? "module-06" : "";
-      const returnModuleKey = systemKey === "pharmacy" ? "module-07" : systemKey === "spare-parts" ? "module-09" : systemKey === "computer-shop" ? "module-11" : "";
-      const restaurantSale = systemKey === "restaurant" && (moduleKey === "module-04" || moduleKey === "module-05");
-      const deletedIsStockIncrease = Boolean(deletedRecord && (
-        (purchaseModuleKey && moduleKey === purchaseModuleKey) ||
-        (returnModuleKey && moduleKey === returnModuleKey && String(deletedRecord.status || "") === "مقبول") ||
-        ((systemKey === "computer-shop" || systemKey === "spare-parts") && moduleKey === saleModuleKey &&
-          String(deletedRecord.transactionType || "بيع") === "شراء" &&
-          (systemKey !== "computer-shop" || String(deletedRecord.status || "مكتملة") === "مكتملة"))
-      ));
-      const deletedIsStockDecrease = Boolean(deletedRecord && saleModuleKey && moduleKey === saleModuleKey && !deletedIsStockIncrease &&
-        (systemKey !== "computer-shop" || String(deletedRecord.status || "مكتملة") === "مكتملة"));
-      const stockRows = stockModuleKey && Array.isArray(system[stockModuleKey]) ? [...system[stockModuleKey]] : [];
-      const adjustStock = (itemCode: string, delta: number, batchNo?: string) => {
-        const stockIndex = stockRows.findIndex((item) =>
-          [item.code, item.itemCode, item.barcode, item.partNo].some((value) => String(value || "").trim().toLowerCase() === itemCode.trim().toLowerCase()) &&
-          (!batchNo || String(item.batchNo || "").trim() === batchNo)
-        );
-        if (stockIndex < 0) throw new Error("الخامة ذات الكود " + itemCode + " غير موجودة في مخزون المطعم.");
-        const nextQuantity = Number(stockRows[stockIndex].quantity || 0) + delta;
-        if (nextQuantity < -0.000001) throw new Error("لا يمكن عكس الحركة لأن كمية الخامة أصبحت مستخدمة في حركات أخرى.");
-        stockRows[stockIndex] = { ...stockRows[stockIndex], quantity: Math.max(0, Math.round(nextQuantity * 1000000) / 1000000) };
-      };
-      if (deletedRecord && restaurantSale) {
-        const previousUse = Array.isArray(deletedRecord._stockConsumption)
-          ? deletedRecord._stockConsumption as Array<{ itemCode?: string; quantity?: number }>
-          : [{ itemCode: String(deletedRecord.itemCode || ""), quantity: Number(deletedRecord.quantity || 0) }];
-        previousUse.forEach((part) => {
-          const code = String(part.itemCode || "").trim();
-          const quantity = Number(part.quantity || 0);
-          if (code && quantity > 0) adjustStock(code, quantity);
-        });
-      } else if (deletedRecord && stockModuleKey && (deletedIsStockIncrease || deletedIsStockDecrease)) {
-        const itemCode = String(deletedRecord.itemCode || "");
-        const quantity = Number(deletedRecord.quantity || 0);
-        if (itemCode && quantity > 0) adjustStock(itemCode, deletedIsStockIncrease ? -quantity : quantity, systemKey === "pharmacy" ? String(deletedRecord.batchNo || "") || undefined : undefined);
-      }
-      const nextSystem: Record<string, unknown> = {
-        ...system,
-        [moduleKey]: rows.filter((row) => String(row.id) !== recordId),
-        ...(deletedRecord && stockModuleKey && (restaurantSale || deletedIsStockIncrease || deletedIsStockDecrease) ? { [stockModuleKey]: stockRows } : {})
-      };
-      if (restaurantSale && deletedRecord) {
-        const orderNo = String(deletedRecord.orderNo || "");
-        const kitchenRows = Array.isArray(system["module-06"]) ? system["module-06"] as Array<Record<string, unknown>> : [];
-        nextSystem["module-06"] = kitchenRows.filter((ticket) => String(ticket.orderId || "") !== recordId);
-        if (moduleKey === "module-04") {
-          const allOrders = [...(Array.isArray(nextSystem["module-04"]) ? nextSystem["module-04"] as Array<Record<string, unknown>> : []),
-            ...(Array.isArray(nextSystem["module-05"]) ? nextSystem["module-05"] as Array<Record<string, unknown>> : [])];
-          nextSystem["module-02"] = restaurantTableRowsAfterOrder(nextSystem, allOrders);
-        }
-      }
-      state.systemSettings.preferences = {
-        ...preferences,
-        businessSystems: {
-          ...current,
-          [systemKey]: nextSystem
-        }
-      };
-      if (!payload.skipFinanceSync) syncBusinessFinance(state, systemKey, recordId, null);
-      break;
-    }
-    case "hrms.save": {
-      const kind = String(payload.kind || "");
-      const record = payload.record as HRMSRecord;
-      const allowed = ["employees","attendance","leaves","payroll","loans","shifts","rewards","applicants","evaluations"];
-      if (!allowed.includes(kind) || !record || !String(record.id || "")) throw new Error("بيانات الموارد البشرية غير صحيحة.");
-      const rows = state.hrms[kind as keyof ShopSnapshot["hrms"]];
-      if (!Array.isArray(rows)) throw new Error("قسم الموارد البشرية غير معروف.");
-      const existingRecord = rows.find((entry) => entry.id === record.id);
-      if ((kind === "payroll" || kind === "loans") && existingRecord?.status === "تم الصرف") {
-        throw new Error("لا يمكن تعديل سجل تم صرفه؛ استخدم حركة تسوية مستقلة للحفاظ على تطابق الخزينة.");
-      }
-      if (kind === "payroll") record.status = String(existingRecord?.status || "مسودة");
-      if (kind === "loans" || kind === "leaves") record.status = String(existingRecord?.status || "معلق");
-      if (kind === "attendance") {
-        const employeeId = String(record.employeeId || "");
-        const date = String(record.date || "");
-        const employee = state.hrms.employees.find((entry) => entry.id === employeeId && entry.status !== "موقوف");
-        if (!employee || !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("اختر موظفًا نشطًا وتاريخ حضور صحيحًا.");
-        if (rows.some((entry) => entry.id !== record.id && entry.employeeId === employeeId && entry.date === date)) {
-          throw new Error("تم تسجيل حضور الموظف في هذا اليوم بالفعل.");
-        }
-        const lateMinutes = Number(record.lateMinutes || 0);
-        const validTime = (value: unknown) => { const parts = String(value || "").split(":"); const hour = Number(parts[0]), minute = Number(parts[1]); return parts.length === 2 && parts[0].length === 2 && parts[1].length === 2 && Number.isInteger(hour) && hour >= 0 && hour <= 23 && Number.isInteger(minute) && minute >= 0 && minute <= 59; };
-        if (!Number.isFinite(lateMinutes) || lateMinutes < 0) throw new Error("دقائق التأخير لا يمكن أن تكون سالبة.");
-        if (record.checkIn && !validTime(record.checkIn) || record.checkOut && !validTime(record.checkOut)) throw new Error("وقت الحضور أو الانصراف غير صحيح.");
-      }
-      if (kind === "loans") {
-        const amount = Number(record.amount || 0);
-        const installments = Number(record.installments || 0);
-        if (!Number.isFinite(amount) || amount <= 0 || !Number.isInteger(installments) || installments < 1) {
-          throw new Error("قيمة السلفة وعدد الأقساط يجب أن يكونا أكبر من صفر.");
-        }
-        record.monthly = Math.round((amount / installments) * 100) / 100;
-        record.paid = Number(record.paid || 0);
-        if (!Number.isFinite(record.paid) || Number(record.paid) < 0 || Number(record.paid) > amount) throw new Error("إجمالي المسدد من السلفة غير صحيح.");
-      }
-      if (kind === "rewards") {
-        const amount = Number(record.amount || 0);
-        if (!Number.isFinite(amount) || amount <= 0 || !["مكافأة","جزاء"].includes(String(record.kind || ""))) throw new Error("حدد نوع الجزاء أو المكافأة ومبلغًا صحيحًا أكبر من صفر.");
-        record.amount = amount;
-      }
-      if (kind === "evaluations") {
-        const score = Number(record.score);
-        if (!Number.isFinite(score) || score < 0 || score > 100) throw new Error("درجة التقييم يجب أن تكون بين صفر و100.");
-        record.score = score;
-      }
-      if (kind === "employees") {
-        const salary = Number(record.basicSalary || 0);
-        if (!Number.isFinite(salary) || salary < 0) throw new Error("الراتب الأساسي لا يمكن أن يكون سالبًا.");
-        if (rows.some((entry) => entry.id !== record.id && String(entry.code || "").trim().toLowerCase() === String(record.code || "").trim().toLowerCase())) {
-          throw new Error("كود الموظف مستخدم بالفعل.");
-        }
-        record.basicSalary = salary;
-      }
-      if (kind === "leaves") {
-        const employeeId = String(record.employeeId || "");
-        const employee = state.hrms.employees.find((entry) => entry.id === employeeId && entry.status !== "موقوف");
-        if (!employee) throw new Error("اختر موظفًا نشطًا لطلب الإجازة.");
-      }
-      if (kind === "payroll") {
-        const employeeId = String(record.employeeId || "");
-        const employee = state.hrms.employees.find((entry) => entry.id === employeeId && entry.status !== "موقوف");
-        const month = String(record.month || "");
-        if (!employee) throw new Error("اختر موظفًا مسجلًا ونشطًا لإنشاء مسير الراتب.");
-        if (!/^[0-9]{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Error("حدد شهر مسير راتب صحيحًا.");
-        if (state.hrms.payroll.some((entry) => entry.id !== record.id && entry.employeeId === employeeId && entry.month === month)) {
-          throw new Error("يوجد مسير راتب مسجل لهذا الموظف في الشهر المحدد بالفعل.");
-        }
-        const hrSettings = state.systemSettings.preferences?.hr;
-        const requireAttendance = Boolean(hrSettings && typeof hrSettings === "object" && (hrSettings as Record<string, unknown>).requireAttendance);
-        if (requireAttendance && !state.hrms.attendance.some((entry) => entry.employeeId === employeeId && String(entry.date || "").startsWith(month))) {
-          throw new Error("لا يمكن إنشاء مسير الراتب قبل تسجيل حضور الموظف خلال الشهر المحدد.");
-        }
-        const basic = Number(employee.basicSalary || 0);
-        const allowances = Number(record.allowances || 0);
-        const deductions = Number(record.deductions || 0);
-        if (![basic, allowances, deductions].every(Number.isFinite) || basic < 0 || allowances < 0 || deductions < 0 || deductions > basic + allowances) {
-          throw new Error("راجع الأساسي والبدلات والخصومات؛ لا يمكن أن تكون سالبة أو تتجاوز الإجمالي.");
-        }
-        Object.assign(record, { basic, allowances, deductions, net: Math.round((basic + allowances - deductions) * 100) / 100 });
-      }
-      if (kind === "leaves") {
-        const from = String(record.from || ""), to = String(record.to || ""), days = Number(record.days || 0);
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from > to || !Number.isFinite(days) || days <= 0) {
-          throw new Error("راجع تاريخ بداية ونهاية الإجازة وعدد الأيام.");
-        }
-        const overlap = state.hrms.leaves.some((entry) => entry.id !== record.id && entry.employeeId === record.employeeId &&
-          entry.status !== "مرفوض" && String(entry.from || "") <= to && String(entry.to || "") >= from);
-        if (overlap) throw new Error("لدى الموظف طلب إجازة آخر متداخل مع هذه الفترة.");
-      }
-      const existing = rows.findIndex((row) => row.id === record.id);
-      if (existing >= 0) rows[existing] = { ...rows[existing], ...record };
-      else rows.unshift(record);
-      break;
-    }
-    case "hrms.status": {
-      const kind = String(payload.kind || "");
-      const allowed = ["leaves","payroll","loans","applicants"];
-      if (!allowed.includes(kind)) throw new Error("نوع طلب الموارد البشرية غير مدعوم.");
-      const rows = state.hrms[kind as keyof ShopSnapshot["hrms"]];
-      const record = rows.find((row) => row.id === String(payload.recordId || ""));
-      if (!record) throw new Error("السجل غير موجود.");
-      if ((kind === "payroll" || kind === "loans") && record.status === "تم الصرف") throw new Error("تم الصرف بالفعل ولا يمكن إعادة اعتماد أو صرف السجل مرة أخرى.");
-      const nextStatus = String(payload.status || "");
-      if (kind === "leaves" && !["معتمد","مرفوض"].includes(nextStatus)) throw new Error("حالة الإجازة غير صحيحة.");
-      if (kind === "payroll" && !["معتمد","مرفوض","تم الصرف"].includes(nextStatus)) throw new Error("حالة المرتب غير صحيحة.");
-      if (kind === "loans" && !["معتمد","مرفوض","تم الصرف"].includes(nextStatus)) throw new Error("حالة السلفة غير صحيحة.");
-      if (kind === "applicants" && !["مقابلة","مقبول","مرفوض","تم التعيين"].includes(nextStatus)) throw new Error("مرحلة التوظيف غير صحيحة.");
-      if (kind === "payroll" && nextStatus === "تم الصرف") {
-        if (record.status !== "معتمد") throw new Error("اعتمد مسير المرتب قبل الصرف.");
-        const account = Number(payload.account ?? 0);
-        const amount = Number(record.net || 0);
-        if (!Number.isInteger(account) || account < 0 || account > 2 || amount <= 0 || amount > state.balances[account]) throw new Error("رصيد الحساب لا يكفي لصرف المرتب.");
-        state.balances[account] -= amount;
-        addLedger(state, { ...operation, id: operation.id }, account, -amount, "صرف مرتبات " + record.month);
-        addTransaction(state, operation, "صرف مرتبات", "مسير " + record.month, account, amount);
-      }
-      record.decidedBy = String(payload.decidedBy || "");
-      record.decidedAt = opDate;
-      record.decisionNote = String(payload.note || "").trim();
-      if (kind === "loans" && nextStatus === "تم الصرف") {
-        if (record.status !== "معتمد") throw new Error("اعتمد السلفة قبل صرفها.");
-        const account = Number(payload.account ?? 0);
-        const amount = Number(record.amount || 0);
-        if (!Number.isInteger(account) || account < 0 || account > 2 || amount <= 0 || amount > state.balances[account]) throw new Error("رصيد الحساب لا يكفي لصرف السلفة.");
-        state.balances[account] -= amount;
-        addLedger(state, operation, account, -amount, "صرف سلفة " + String(record.employeeId || ""));
-        addTransaction(state, operation, "صرف سلفة", "سلفة موظف", account, amount);
-      }
-      record.status = nextStatus;
-      break;
-    }
-    case "party.save": {
-      const input = payload.party as Party;
-      if (!input || !String(input.n || "").trim()) throw new Error("اسم العميل أو المورد مطلوب.");
-      const existing = input.id ? state.parties.find((x) => x.id === input.id) : undefined;
-      const partyBranchId = String(input.branchId || existing?.branchId || "");
-      if (partyBranchId && !state.branches.some((branch) => branch.id === partyBranchId && !branch.off)) throw new Error("الفرع المحدد للعميل أو المورد غير موجود أو غير نشط.");
-      const clientSettings = state.systemSettings.preferences?.clients;
-      const responsibleEmployeeEnabled = Boolean(clientSettings && typeof clientSettings === "object" && (clientSettings as Record<string, unknown>).enableResponsibleEmployee);
-      const allowEditAccount = Boolean(clientSettings && typeof clientSettings === "object" && (clientSettings as Record<string, unknown>).allowEditAccount);
-      if (input.responsibleUserId) {
-        if (!responsibleEmployeeEnabled) throw new Error("تعيين الموظف المسؤول غير مفعّل في إعدادات العملاء.");
-        if (!state.users.some((user) => user.id === input.responsibleUserId && !user.off)) throw new Error("الموظف المسؤول غير موجود أو موقوف.");
-      }
-      const entityName = Number(input.c) === 1 ? "العملاء" : "الموردون";
-      const customFields = Array.isArray(state.systemSettings.preferences?.customFields)
-        ? state.systemSettings.preferences.customFields as Array<{ id?: string; entity?: string; required?: boolean }>
-        : [];
-      const definitions = customFields.filter((field) => field.entity === entityName);
-      const sourceCustomData = input.customData || existing?.customData || {};
-      for (const field of definitions) {
-        if (field.required && !String(sourceCustomData[String(field.id || "")] || "").trim()) {
-          throw new Error("الحقل الإضافي " + String(field.id || "") + " مطلوب لإكمال بيانات " + (entityName === "العملاء" ? "العميل" : "المورد") + ".");
-        }
-      }
-      const customData = Object.fromEntries(definitions.map((field) => [String(field.id || ""), String(sourceCustomData[String(field.id || "")] || "").slice(0, 2000)]));
-      if (existing) {
-        let balance = Number(existing.bal || 0);
-        let balanceDelta = 0;
-        if (allowEditAccount && input.bal !== undefined) {
-          const requestedBalance = Number(input.bal);
-          if (!Number.isFinite(requestedBalance)) throw new Error("رصيد الحساب غير صحيح.");
-          if (requestedBalance !== balance) {
-            balanceDelta = requestedBalance - balance;
-            balance = requestedBalance;
-          }
-        }
-        Object.assign(existing, input, {
-          n: String(input.n).trim(),
-          phone: String(input.phone || ""),
-          c: Number(input.c) === 1 ? 1 : 0,
-          ...(partyBranchId ? { branchId: partyBranchId } : {}),
-          bal: balance,
-          customData,
-          ...(responsibleEmployeeEnabled ? {} : { responsibleUserId: undefined })
-        });
-        if (balanceDelta) addPartyMovement(state, operation, existing, balanceDelta, "تسوية يدوية للرصيد");
-      } else {
-        const openingBalance = Number(input.bal || 0);
-        if (!Number.isFinite(openingBalance)) throw new Error("الرصيد الافتتاحي غير صحيح.");
-        const created: Party = {
-          ...input,
-          id: String(input.id || operation.id),
-          n: String(input.n).trim(),
-          phone: String(input.phone || ""),
-          c: Number(input.c) === 1 ? 1 : 0,
-          ...(partyBranchId ? { branchId: partyBranchId } : {}),
-          bal: openingBalance,
-          customData,
-          responsibleUserId: responsibleEmployeeEnabled ? input.responsibleUserId : undefined,
-          contacts: Array.isArray(input.contacts) ? input.contacts : [],
-          attachments: Array.isArray(input.attachments) ? input.attachments : []
-        };
-        state.parties.push(created);
-        addPartyMovement(state, operation, created, created.bal, "رصيد افتتاحي");
-      }
-      break;
-    }
-    case "party.toggle": {
-      const party = state.parties.find((x) => x.id === String(payload.partyId));
-      if (!party) throw new Error("الحساب غير موجود.");
-      party.off = Boolean(payload.off);
-      break;
-    }
-    case "system.settings.save": {
-      const input = payload.settings as ShopSnapshot["systemSettings"];
-      if (!input || !Array.isArray(input.roles) || !Array.isArray(input.partnerLists) || !Array.isArray(input.productLists) || !Array.isArray(input.generalTemplates) || !Array.isArray(input.invoiceTemplates)) throw new Error("بيانات إعدادات النظام غير صحيحة.");
-      const names = input.roles.map((role) => String(role.name || "").trim());
-      if (names.some((name) => !name) || new Set(names).size !== names.length) throw new Error("أسماء الأدوار مطلوبة ويجب ألا تتكرر.");
-      state.systemSettings = {
-        roles: input.roles,
-        partnerLists: input.partnerLists.map(String),
-        productLists: input.productLists.map(String),
-        generalTemplates: input.generalTemplates,
-        invoiceTemplates: input.invoiceTemplates,
-        preferences: input.preferences && typeof input.preferences === "object" ? input.preferences : state.systemSettings.preferences || {}
-      };
-      break;
-    }
-    case "branch.save": {
-      const input = payload.branch as Branch;
-      if (!input || !String(input.n || "").trim()) throw new Error("اسم الفرع مطلوب.");
-      const existing = input.id ? state.branches.find((x) => x.id === input.id) : undefined;
-      if (existing) Object.assign(existing, input, { n: String(input.n).trim() });
-      else {
-        const branchId = String(input.id || operation.id);
-        state.branches.push({ ...input, id: branchId, key: String(input.key || operation.id), n: String(input.n).trim(), primary: false });
-        state.items.forEach((item) => { item.stock ||= {}; if (item.stock[branchId] === undefined) item.stock[branchId] = 0; });
-      }
-      break;
-    }
-    case "branch.toggle": {
-      const branch = state.branches.find((x) => x.id === String(payload.branchId));
-      if (!branch) throw new Error("الفرع غير موجود.");
-      if (branch.primary && payload.off) throw new Error("لا يمكن إيقاف الفرع الرئيسي.");
-      const occupied = state.items.some((item) => Number(item.stock[branch.id] || 0) > 0);
-      if (payload.off && occupied) throw new Error("انقل مخزون الفرع قبل إيقافه.");
-      branch.off = Boolean(payload.off);
-      break;
-    }
-    case "seller.save": {
-      const input = payload.seller as Seller;
-      if (!input || !String(input.n || "").trim()) throw new Error("اسم البائع مطلوب.");
-      const rate = Number(input.rate);
-      if (!Number.isFinite(rate) || rate < 0 || rate > 100) throw new Error("نسبة العمولة يجب أن تكون من 0 إلى 100.");
-      const existing = input.id ? state.sellers.find((x) => x.id === input.id) : undefined;
-      if (existing) Object.assign(existing, input, { rate, n: String(input.n).trim() });
-      else state.sellers.push({ ...input, id: String(input.id || operation.id), rate, n: String(input.n).trim() });
-      break;
-    }
-    case "seller.toggle": {
-      const seller = state.sellers.find((x) => x.id === String(payload.sellerId));
-      if (!seller) throw new Error("البائع غير موجود.");
-      seller.off = Boolean(payload.off);
-      break;
-    }
-    case "user.save": {
-      const input = payload.user as ShopUser;
-      if (!input || !String(input.n || "").trim() || !/^[A-Za-z0-9@._-]{3,}$/.test(String(input.user || ""))) {
-        throw new Error("أدخل الاسم واسم مستخدم من 3 أحرف أو أرقام على الأقل.");
-      }
-      if (state.users.some((x) => x.id !== input.id && x.user === input.user)) throw new Error("اسم المستخدم مستخدم بالفعل.");
-      const existing = input.id ? state.users.find((x) => x.id === input.id) : undefined;
-      if (existing) Object.assign(existing, input, { n: String(input.n).trim() });
-      else state.users.push({ ...input, id: String(input.id || operation.id), n: String(input.n).trim() });
-      break;
-    }
-    case "user.toggle": {
-      const user = state.users.find((x) => x.id === String(payload.userId));
-      if (!user) throw new Error("المستخدم غير موجود.");
-      user.off = Boolean(payload.off);
-      break;
-    }
-    case "quote.save": {
-      const quote = payload.quote as SalesQuote;
-      if (!quote || !Array.isArray(quote.cart) || !quote.cart.length) throw new Error("أضف صنفًا واحدًا على الأقل لعرض السعر.");
-      const party = findParty(state, quote.partyId, 1);
-      const branchId = String(quote.branchId || state.branches.find((x) => x.primary && !x.off)?.id || "");
-      if (!branchId || !state.branches.some((x) => x.id === branchId && !x.off)) throw new Error("اختر فرعًا نشطًا.");
-      const gross = totalOf(quote.cart, (line) => Number(line.q) * Number(line.p));
-      const discount = Number(quote.disc || 0);
-      const saleSettings = state.systemSettings.preferences?.sales && typeof state.systemSettings.preferences.sales === "object"
-        ? state.systemSettings.preferences.sales as Record<string, unknown> : {};
-      if (!Number.isFinite(discount) || discount < 0 || discount > gross) throw new Error("قيمة الخصم غير صحيحة.");
-      if (saleSettings.invoiceDiscount === false && discount > 0) throw new Error("خصم عروض الأسعار معطل حسب إعدادات النظام.");
-      const quoteDate = String(quote.date || today());
-      const validDate = (value: string) => {
-        const parsed = Date.parse(value + "T00:00:00Z");
-        return value.length === 10 && value[4] === "-" && value[7] === "-" &&
-          Number.isFinite(parsed) && new Date(parsed).toISOString().slice(0, 10) === value;
-      };
-      if (!validDate(quoteDate) || (quote.validUntil && (!validDate(String(quote.validUntil)) || String(quote.validUntil) < quoteDate))) {
-        throw new Error("تاريخ عرض السعر أو تاريخ صلاحيته غير صحيح.");
-      }
-      const cart = quote.cart.map((line) => {
-        requirePositive(Number(line.q), "الكمية");
-        if (!Number.isFinite(Number(line.p)) || Number(line.p) < 0) throw new Error("سعر الصنف غير صحيح.");
-        const item = findItem(state, line.itemId);
-        const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId && !entry.off) : undefined;
-        if ((line.variantId && !variant) || (item.variants?.length && !variant)) throw new Error("اختر متغيرًا صحيحًا للصنف في عرض السعر.");
-        if (saleSettings.allowEditPrice === false) {
-          const basePrice = Number(variant?.price ?? item.price);
-          const promotion = state.clothingPromotions.filter((offer) =>
-            offer.active && offer.startsAt <= quoteDate && offer.endsAt >= quoteDate &&
-            (offer.target === "all" || (offer.target === "category" && offer.targetId === item.cat) || (offer.target === "item" && offer.targetId === item.id))
-          ).sort((a, b) =>
-            (b.kind === "p" ? basePrice * b.value / 100 : b.value) - (a.kind === "p" ? basePrice * a.value / 100 : a.value)
-          )[0];
-          const promotedPrice = promotion ? Math.max(0, basePrice - (promotion.kind === "p" ? basePrice * promotion.value / 100 : promotion.value)) : basePrice;
-          if (Math.abs(Number(line.p) - basePrice) > 0.0001 && Math.abs(Number(line.p) - promotedPrice) > 0.0001) {
-            throw new Error("تعديل أسعار عروض الأسعار معطل؛ استخدم السعر المعتمد أو سعر العرض الساري.");
-          }
-        }
-        return { ...line, q: Number(line.q), p: Number(line.p), cost: Number(variant?.cost ?? item.cost) };
-      });
-      const total = Math.round((gross - discount) * 100) / 100;
-      if (total <= 0) throw new Error("إجمالي عرض السعر يجب أن يكون أكبر من صفر.");
-      const code = String(quote.code || "").trim();
-      if (!code || state.quotes.some((entry) => entry.id !== quote.id && entry.code === code)) throw new Error("رقم عرض السعر فارغ أو مستخدم بالفعل.");
-      const existing = state.quotes.find((entry) => entry.id === String(quote.id || ""));
-      if (existing?.invoiceRef || existing?.status === "محول إلى فاتورة") throw new Error("لا يمكن تعديل عرض سعر تم تحويله إلى فاتورة.");
-      const clean: SalesQuote = {
-        ...quote, id: String(quote.id || operation.id), code,
-        partyId: party.id, branchId, cart,
-        disc: discount, total,
-        status: existing?.status === "ملغي" ? "ملغي" : "مفتوح",
-        invoiceRef: existing?.invoiceRef,
-        date: quoteDate, createdAt: existing?.createdAt || quote.createdAt || opDate, updatedAt: opDate
-      };
-      const index = state.quotes.findIndex((x) => x.id === clean.id);
-      if (index >= 0) state.quotes[index] = clean;
-      else state.quotes.unshift(clean);
-      break;
-    }
-    case "quote.delete": {
-      const quote = state.quotes.find((x) => x.id === String(payload.quoteId));
-      if (!quote) throw new Error("عرض السعر غير موجود.");
-      if (quote.invoiceRef || quote.status === "محول إلى فاتورة") throw new Error("لا يمكن حذف عرض سعر تم تحويله إلى فاتورة.");
-      state.quotes = state.quotes.filter((x) => x.id !== quote.id);
-      break;
-    }
-    case "quote.convert": {
-      const quote = state.quotes.find((entry) => entry.id === String(payload.quoteId || ""));
-      if (!quote) throw new Error("عرض السعر غير موجود.");
-      if (quote.invoiceRef || quote.status === "محول إلى فاتورة") throw new Error("تم تحويل عرض السعر إلى فاتورة بالفعل.");
-      if (quote.status !== "مفتوح") throw new Error("لا يمكن تحويل عرض سعر ملغي أو غير مفتوح.");
-      if (quote.validUntil && String(quote.validUntil) < today()) throw new Error("انتهت صلاحية عرض السعر ولا يمكن تحويله إلى فاتورة.");
-      const existingInvoice = state.docs.find((entry) => entry.quoteId === quote.id);
-      if (existingInvoice) {
-        const matchesQuote = existingInvoice.id === "quote-invoice:" + quote.id &&
-          existingInvoice.code === "QINV-" + quote.code && existingInvoice.name === "المبيعات" &&
-          existingInvoice.partyId === quote.partyId && existingInvoice.branchId === quote.branchId &&
-          Math.abs(Number(existingInvoice.disc || 0) - Number(quote.disc || 0)) <= 0.01 &&
-          existingInvoice.cart.length === quote.cart.length && quote.cart.every((line, index) => {
-            const invoiceLine = existingInvoice.cart[index];
-            return invoiceLine && invoiceLine.itemId === line.itemId &&
-              String(invoiceLine.variantId || "") === String(line.variantId || "") &&
-              Number(invoiceLine.q) === Number(line.q) && Math.abs(Number(invoiceLine.p) - Number(line.p)) <= 0.0001;
-          });
-        if (!matchesQuote) throw new Error("الفاتورة المرتبطة لا تطابق عرض السعر؛ راجع الربط قبل التحويل.");
-        state.quotes = state.quotes.map((entry) => entry.id === quote.id
-          ? { ...entry, status: "محول إلى فاتورة", invoiceRef: existingInvoice.code || existingInvoice.id, updatedAt: opDate }
-          : entry);
-        break;
-      }
-      const invoiceDate = String(payload.invoiceDate || today());
-      const parsedInvoiceDate = Date.parse(invoiceDate + "T00:00:00Z");
-      if (invoiceDate.length !== 10 || invoiceDate[4] !== "-" || invoiceDate[7] !== "-" ||
-        !Number.isFinite(parsedInvoiceDate) || new Date(parsedInvoiceDate).toISOString().slice(0, 10) !== invoiceDate ||
-        invoiceDate < quote.date) throw new Error("تاريخ الفاتورة غير صحيح أو يسبق عرض السعر.");
-      const invoiceId = "quote-invoice:" + quote.id;
-      const invoiceCode = "QINV-" + quote.code;
-      if (state.docs.some((entry) => entry.id !== invoiceId && entry.code === invoiceCode)) throw new Error("رقم فاتورة عرض السعر مستخدم بالفعل.");
-      // Stage the quote transition and invoice against an isolated snapshot.
-      // A rejected invoice must not leave the caller's quote partially converted.
-      const stagedState = normaliseSnapshot(JSON.parse(JSON.stringify(state)) as ShopSnapshot);
-      const stagedQuote = stagedState.quotes.find((entry) => entry.id === quote.id);
-      if (!stagedQuote) throw new Error("عرض السعر غير موجود.");
-      const invoice: InvoiceDoc = {
-        id: invoiceId, code: invoiceCode, quoteId: stagedQuote.id, name: "المبيعات",
-        partyId: stagedQuote.partyId, branchId: stagedQuote.branchId,
-        cart: stagedQuote.cart.map((line) => ({ ...line })),
-        disc: stagedQuote.disc, taxAmount: 0, total: stagedQuote.total,
-        refId: null, sellerId: null, pay: Number(payload.pay ?? -1),
-        discountApprovedBy: stagedQuote.discountApprovedBy,
-        date: invoiceDate, hour: 0, createdAt: opDate
-      };
-      stagedQuote.status = "محول إلى فاتورة";
-      stagedQuote.invoiceRef = invoiceCode;
-      stagedQuote.updatedAt = opDate;
-      const nestedState = applyShopOperation(stagedState, {
-        id: operation.id + ":invoice",
-        type: "invoice.create",
-        payload: { invoice },
-        createdAt: opDate
-      });
-      Object.assign(state, nestedState);
-      break;
-    }
-    case "quote.converted": {
-      const quote = state.quotes.find((x) => x.id === String(payload.quoteId));
-      const invoice = state.docs.find((x) => x.id === String(payload.invoiceId));
-      if (!quote || !invoice || invoice.quoteId !== quote.id) throw new Error("تعذر ربط الفاتورة بعرض السعر.");
-      if (quote.invoiceRef) throw new Error("تم تحويل عرض السعر إلى فاتورة بالفعل.");
-      quote.status = "محول إلى فاتورة";
-      quote.invoiceRef = invoice.code || invoice.id;
-      quote.updatedAt = opDate;
-      break;
-    }
-    case "invoice.create": {
-      const doc = payload.invoice as InvoiceDoc;
-      if (!doc || !Array.isArray(doc.cart) || !doc.cart.length) throw new Error("أضف صنفًا واحدًا على الأقل.");
-      const isSale = doc.name === "المبيعات" || doc.name === "مرتجع مبيعات";
-      const isReturn = doc.name === "مرتجع مبيعات" || doc.name === "مرتجع مشتريات";
-      const party = findParty(state, doc.partyId, isSale ? 1 : 0, isReturn);
-      const branchId = String(doc.branchId || state.branches.find((x) => x.primary && !x.off)?.id || state.branches.find((x) => !x.off)?.id || "");
-      if (!branchId || !state.branches.some((branch) => branch.id === branchId && !branch.off)) {
-        throw new Error("اختر فرعًا نشطًا للفاتورة.");
-      }
-      if (doc.name === "المبيعات" && String(doc.cashier || "").trim()) {
-        const cashier = String(doc.cashier).trim();
-        const shift = state.cashierShifts.find((entry) =>
-          entry.id === String(doc.shiftId || "") &&
-          entry.cashier === cashier &&
-          entry.branchId === branchId &&
-          entry.status === "مفتوحة"
-        );
-        if (!shift) throw new Error("افتح وردية للكاشير في الفرع المحدد قبل تسجيل البيع.");
-      }
-      const stockDirection = doc.name === "المبيعات" || doc.name === "مرتجع مشتريات" ? -1 : 1;
-      const inventorySettings = state.systemSettings.preferences?.inventory;
-      const allowNegativeStock = Boolean(
-        inventorySettings && typeof inventorySettings === "object" && !Array.isArray(inventorySettings) &&
-        (inventorySettings as Record<string, unknown>).allowNegativeStock
-      );
-      if (!["المبيعات", "المشتريات", "مرتجع مبيعات", "مرتجع مشتريات"].includes(doc.name)) throw new Error("نوع الفاتورة غير صحيح.");
-      const account = doc.pay === null ? -1 : Number(doc.pay);
-      if (!Number.isInteger(account) || account < -1 || account > 2) throw new Error("طريقة الدفع غير صحيحة.");
-      const grossAmount = totalOf(doc.cart, (line) => Number(line.q) * Number(line.p));
-      const discount = Number(doc.disc || 0);
-      const taxAmount = Number(doc.taxAmount || 0);
-      if (!Number.isFinite(discount) || discount < 0 || discount > grossAmount + taxAmount ||
-        !Number.isFinite(taxAmount) || taxAmount < 0) throw new Error("قيمة الخصم أو الضريبة غير صحيحة.");
-      if (doc.quoteId && !isReturn) {
-        const quote = state.quotes.find((entry) => entry.id === doc.quoteId);
-        if (!quote || quote.status !== "محول إلى فاتورة" || quote.invoiceRef !== doc.code ||
-          doc.id !== "quote-invoice:" + quote.id || doc.name !== "المبيعات" ||
-          quote.partyId !== doc.partyId || quote.branchId !== branchId ||
-          Math.abs(Number(doc.disc || 0) - Number(quote.disc || 0)) > 0.01 ||
-          doc.cart.length !== quote.cart.length || quote.cart.some((line, index) => {
-            const invoiceLine = doc.cart[index];
-            return !invoiceLine || invoiceLine.itemId !== line.itemId ||
-              String(invoiceLine.variantId || "") !== String(line.variantId || "") ||
-              Number(invoiceLine.q) !== Number(line.q) || Math.abs(Number(invoiceLine.p) - Number(line.p)) > 0.0001;
-          })) throw new Error("الفاتورة لا تطابق عرض السعر المعتمد للتحويل.");
-      }
-      if (doc.purchaseOrderId && !isReturn) {
-        if (doc.name !== "المشتريات") throw new Error("أمر الشراء لا يمكن تحويله إلا إلى فاتورة مشتريات.");
-        const order = state.purchaseOrders.find((entry) => entry.id === doc.purchaseOrderId);
-        if (!order || order.status !== "مستلم" || order.convertedInvoiceId !== doc.id) throw new Error("فاتورة أمر الشراء غير مرتبطة باستلام معتمد.");
-        if (doc.cart.length !== order.lines.length || order.lines.some((line, index) => {
-          const invoiceLine = doc.cart[index];
-          return !invoiceLine || invoiceLine.itemId !== line.itemId || String(invoiceLine.variantId || "") !== String(line.variantId || "") ||
-            Number(invoiceLine.q) !== Number(line.quantity) || Math.abs(Number(invoiceLine.p) - Number(line.price)) > 0.0001;
-        })) throw new Error("بنود فاتورة المشتريات لا تطابق أمر الشراء المعتمد.");
-        const lineDiscount = totalOf(order.lines, (line) => {
-          const gross = Number(line.quantity) * Number(line.price);
-          return line.discountType === "p" ? gross * Number(line.discount || 0) / 100 : Number(line.discount || 0);
-        });
-        const taxable = totalOf(order.lines, (line) => {
-          const gross = Number(line.quantity) * Number(line.price);
-          const value = line.discountType === "p" ? gross * Number(line.discount || 0) / 100 : Number(line.discount || 0);
-          return Math.max(0, gross - value);
-        });
-        const orderTax = Math.max(0, Number(order.subtotal) - taxable);
-        const orderDiscount = lineDiscount + (order.invoiceDiscountType === "p"
-          ? Number(order.subtotal) * Number(order.invoiceDiscount || 0) / 100
-          : Number(order.invoiceDiscount || 0));
-        if (Math.abs(taxAmount - orderTax) > 0.01 || Math.abs(discount - orderDiscount) > 0.01) {
-          throw new Error("الخصم أو الضريبة لا يطابقان أمر الشراء المعتمد.");
-        }
-      } else if (!isReturn && taxAmount > 0) {
-        throw new Error("لا يمكن إضافة ضريبة يدوية إلى الفاتورة دون مستند ضريبي معتمد.");
-      }
-      const preferences = state.systemSettings.preferences || {};
-      const salesSettings = preferences.sales && typeof preferences.sales === "object" ? preferences.sales as Record<string, unknown> : {};
-      const purchasesSettings = preferences.purchases && typeof preferences.purchases === "object" ? preferences.purchases as Record<string, unknown> : {};
-      if (!isReturn && ((isSale && salesSettings.invoiceDiscount === false) || (!isSale && purchasesSettings.invoiceDiscount === false)) && discount > 0) {
-        throw new Error("خصم الفاتورة معطل حسب إعدادات النظام.");
-      }
-      if (!isReturn && ((isSale && salesSettings.allowEditPrice === false) || (!isSale && purchasesSettings.allowEditPrice === false))) {
-        for (const line of doc.cart) {
-          const item = findItem(state, line.itemId);
-          const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId && !entry.off) : undefined;
-          const basePrice = isSale ? Number(variant?.price ?? item.price) : Number(variant?.cost ?? item.cost);
-          const promotion = isSale ? state.clothingPromotions.filter((offer) =>
-            offer.active && offer.startsAt <= String(doc.date || today()) && offer.endsAt >= String(doc.date || today()) &&
-            (offer.target === "all" || (offer.target === "category" && offer.targetId === item.cat) || (offer.target === "item" && offer.targetId === item.id))
-          ).sort((a, b) =>
-            (b.kind === "p" ? basePrice * b.value / 100 : b.value) - (a.kind === "p" ? basePrice * a.value / 100 : a.value)
-          )[0] : undefined;
-          const promotedPrice = promotion ? Math.max(0, basePrice - (promotion.kind === "p" ? basePrice * promotion.value / 100 : promotion.value)) : basePrice;
-          const submittedPrice = Number(line.p);
-          const acceptedPrice = Math.abs(submittedPrice - basePrice) <= 0.0001 || Math.abs(submittedPrice - promotedPrice) <= 0.0001;
-          if (!acceptedPrice) {
-            throw new Error(isSale ? "تعديل أسعار البيع معطل؛ أعد تحميل السعر المعتمد للصنف." : "تعديل أسعار الشراء معطل؛ أعد تحميل تكلفة الصنف المعتمدة.");
-          }
-        }
-      }
-      if (doc.code && state.docs.some((entry) => entry.id !== doc.id && entry.code === doc.code)) throw new Error("رقم الفاتورة مستخدم بالفعل.");
-      const linkedDeliveryOrder = doc.deliveryOrderId
-        ? state.deliveryOrders.find((entry) => entry.id === String(doc.deliveryOrderId))
-        : undefined;
-      const validDeliveryInvoiceLink = Boolean(linkedDeliveryOrder &&
-        linkedDeliveryOrder.status === "تم التسليم" &&
-        linkedDeliveryOrder.invoiceId === doc.id &&
-        linkedDeliveryOrder.partyId === doc.partyId &&
-        linkedDeliveryOrder.branchId === String(doc.branchId || "") &&
-        String(linkedDeliveryOrder.sourceSystem || "") === String(doc.sourceSystem || "") &&
-        linkedDeliveryOrder.lines.length === doc.cart.length &&
-        linkedDeliveryOrder.lines.every((line, index) => {
-          const invoiceLine = doc.cart[index];
-          return line.itemId === invoiceLine.itemId &&
-            String(line.variantId || "") === String(invoiceLine.variantId || "") &&
-            Number(line.q) === Number(invoiceLine.q) &&
-            Number(line.p) === Number(invoiceLine.p) &&
-            Number(line.cost) === Number(invoiceLine.cost);
-        }));
-      if (doc.deliveryOrderId && !validDeliveryInvoiceLink) throw new Error("فاتورة الشحن لا تطابق طلبًا مسلّمًا ومعتمدًا.");
-      const configuredLimit = Number(state.systemSettings.preferences?.cashierDiscountLimitPercent ?? 10);
-      // Only the promotion discount persisted on a delivered server-side clothing order
-      // is exempt. A clothing label alone cannot turn manual discounts into promotions.
-      const verifiedPromotionDiscount = isSale && !isReturn && validDeliveryInvoiceLink && doc.sourceSystem === "clothing"
-        ? Number(linkedDeliveryOrder?.discountTotal || 0)
-        : 0;
-      const manualDiscount = Math.max(0, discount - verifiedPromotionDiscount);
-      if (isSale && doc.name === "المبيعات" && grossAmount > 0 &&
-        manualDiscount / grossAmount * 100 > configuredLimit &&
-        !String(doc.discountApprovedBy || "").trim()) {
-        throw new Error("الخصم اليدوي تجاوز الحد المسموح للكاشير ويحتاج اعتماد مدير.");
-      }
-      const shippingFee = Number(doc.shippingFee || 0);
-      if (!Number.isFinite(shippingFee) || shippingFee < 0) throw new Error("مصاريف الشحن غير صحيحة.");
-      const computed = grossAmount - discount + taxAmount + shippingFee;
-      const amount = Math.round(Math.max(computed, 0) * 100) / 100;
-      requirePositive(amount, "صافي الفاتورة");
-      if (doc.name === "مرتجع مبيعات" && !String(doc.reason || "").trim()) throw new Error("سبب إرجاع المبيعات مطلوب.");
-      if (doc.name === "مرتجع مشتريات" && !String(doc.reason || "").trim()) throw new Error("سبب إرجاع المشتريات مطلوب.");
-      if (isReturn && !String(doc.refId || "").trim()) throw new Error("اختر الفاتورة الأصلية للمرتجع.");
-      if (isReturn && doc.refId) {
-        const source = state.docs.find((x) => x.id === doc.refId && x.partyId === doc.partyId && x.name === (doc.name === "مرتجع مبيعات" ? "المبيعات" : "المشتريات"));
-        if (!source || String(source.branchId || branchId) !== branchId) throw new Error("الفاتورة الأصلية غير موجودة لهذا الطرف أو لا تتبع الفرع المحدد.");
-        const sourceGross = totalOf(source.cart, (line) => Number(line.q) * Number(line.p));
-        const returnedGross = totalOf(doc.cart, (line) => {
-          const sourceLine = source.cart.find((entry) => entry.itemId === line.itemId && String(entry.variantId || "") === String(line.variantId || ""));
-          if (!sourceLine) throw new Error("لا يمكن إرجاع صنف أو متغير غير موجود في الفاتورة الأصلية.");
-          if (Math.abs(Number(line.p) - Number(sourceLine.p)) > 0.0001) throw new Error("سعر المرتجع يجب أن يطابق سعر الصنف في الفاتورة الأصلية.");
-          line.cost = Number(sourceLine.cost) || 0;
-          return Number(line.q) * Number(sourceLine.p);
-        });
-        const expectedReturnDiscount = sourceGross > 0
-          ? Math.round((Number(source.disc || 0) * returnedGross / sourceGross) * 100) / 100
-          : 0;
-        const expectedReturnTax = sourceGross > 0
-          ? Math.round((Number(source.taxAmount || 0) * returnedGross / sourceGross) * 100) / 100
-          : 0;
-        if (Math.abs(discount - expectedReturnDiscount) > 0.01) {
-          throw new Error("خصم المرتجع يجب أن يُحسب بنسبة الخصم المسجلة في الفاتورة الأصلية.");
-        }
-        if (Math.abs(taxAmount - expectedReturnTax) > 0.01) {
-          throw new Error("ضريبة المرتجع يجب أن تُحسب بنسبة الضريبة المسجلة في الفاتورة الأصلية.");
-        }
-        const returnQuantities = new Map<string, number>();
-        doc.cart.forEach((line) => {
-          const key = String(line.itemId) + "::" + String(line.variantId || "");
-          returnQuantities.set(key, (returnQuantities.get(key) || 0) + Number(line.q));
-        });
-        for (const [key, quantity] of returnQuantities) {
-          const [itemId, variantId] = key.split("::");
-          const sameVariant = (line: InvoiceLine) => line.itemId === itemId && String(line.variantId || "") === variantId;
-          const sold = totalOf(source.cart.filter(sameVariant), (line) => line.q);
-          const returned = totalOf(state.docs.filter((x) => x.refId === doc.refId), (returnDoc: InvoiceDoc) => totalOf(returnDoc.cart.filter(sameVariant), (line: InvoiceLine) => line.q));
-          if (quantity > sold - returned) throw new Error("كمية المرتجع أكبر من الكمية المتبقية لنفس المقاس واللون في الفاتورة.");
-        }
-      }
-      const invoiceQuantities = new Map<string, number>();
-      doc.cart.forEach((line) => {
-        requirePositive(Number(line.q), "الكمية");
-        if (!Number.isFinite(Number(line.p)) || Number(line.p) < 0) throw new Error("سعر الصنف غير صحيح.");
-        const key = String(line.itemId) + "::" + String(line.variantId || "");
-        invoiceQuantities.set(key, (invoiceQuantities.get(key) || 0) + Number(line.q));
-      });
-      invoiceQuantities.forEach((quantity, key) => {
-        const [itemId, variantId] = key.split("::");
-        const item = findItem(state, itemId, isReturn);
-        const variant = variantId ? item.variants?.find((entry) => entry.id === variantId && (isReturn || !entry.off)) : undefined;
-        if (item.variants?.length && !variantId) throw new Error("اختر المقاس واللون للصنف " + item.n + " قبل تسجيل الحركة.");
-        if (variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف.");
-        const available = variant ? Number(variant.stock[branchId] || 0) : Number(item.stock[branchId] || 0);
-        if (stockDirection < 0 && available < quantity && !allowNegativeStock) {
-          throw new Error("الكمية المطلوبة أكبر من المخزون المتاح للصنف " + item.n + (variant ? " · " + variant.color + " · " + variant.size : ""));
-        }
-      });
-      doc.cart.forEach((line) => {
-        const item = findItem(state, line.itemId, isReturn);
-        const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId && (isReturn || !entry.off)) : undefined;
-        if (item.variants?.length && !line.variantId) throw new Error("اختر المقاس واللون للصنف " + item.n + " قبل تسجيل الحركة.");
-        if (line.variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف.");
-        if (variant) {
-          variant.stock[branchId] = Number(variant.stock[branchId] || 0) + stockDirection * Number(line.q);
-          item.stock[branchId] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[branchId] || 0), 0);
-        } else item.stock[branchId] = Number(item.stock[branchId] || 0) + stockDirection * Number(line.q);
-        const detail = variant ? party.n + " · " + variant.color + " · " + variant.size + (variant.model ? " · " + variant.model : "") : party.n;
-        addStockMovement(state, operation, item, branchId, stockDirection * Number(line.q), doc.name, detail);
-      });
-      const paymentParts = Array.isArray(doc.paymentParts) ? doc.paymentParts : null;
-      if (isSale && !isReturn && paymentParts) {
-        const paidTotal = totalOf(paymentParts, (part) => Number(part.amount));
-        if (paymentParts.some((part) => !Number.isInteger(Number(part.account)) || Number(part.account) < 0 || Number(part.account) > 2 || !Number.isFinite(Number(part.amount)) || Number(part.amount) < 0) || paidTotal > amount) throw new Error("تفاصيل دفعات نقطة البيع غير صحيحة.");
-        paymentParts.forEach((part) => {
-          const value = Number(part.amount), index = Number(part.account);
-          if (value <= 0) return;
-          state.balances[index] += value;
-          addLedger(state, operation, index, value, doc.name + " · " + party.n);
-        });
-        const outstanding = Math.round((amount - paidTotal) * 100) / 100;
-        if (outstanding > 0) {
-          party.bal += outstanding;
-          addPartyMovement(state, operation, party, outstanding, doc.name + " · آجل");
-        }
-      } else if (account >= 0) {
-        const cashDirection = isSale ? 1 : -1;
-        const signedCash = cashDirection * (isReturn ? -amount : amount);
-        if (signedCash < 0 && state.balances[account] < Math.abs(signedCash)) throw new Error("رصيد الحساب لا يكفي.");
-        state.balances[account] += signedCash;
-        addLedger(state, operation, account, signedCash, doc.name + " · " + party.n);
-      } else {
-        const partyChange = isReturn ? -amount : amount;
-        party.bal += partyChange;
-        addPartyMovement(state, operation, party, partyChange, doc.name);
-      }
-      if (isSale) state.week[6] += isReturn ? -amount : amount;
-      else state.buy += isReturn ? -amount : amount;
-      const inheritedSourceSystem = isReturn && doc.refId ? state.docs.find((entry) => entry.id === doc.refId)?.sourceSystem : undefined;
-      const cleanDoc: InvoiceDoc = {
-        ...doc,
-        sourceSystem: doc.sourceSystem || inheritedSourceSystem,
-        id: String(doc.id || operation.id),
-        cart: doc.cart.map((line) => ({ ...line, q: Number(line.q), p: Number(line.p), cost: Number(line.cost) || 0 })),
-        total: amount,
-        disc: Number(doc.disc) || 0,
-        taxAmount,
-        pay: account,
-        paidAmount: paymentParts ? Math.round(totalOf(paymentParts, (part) => Number(part.amount)) * 100) / 100 : doc.paidAmount,
-        paymentParts: paymentParts ? paymentParts.map((part) => ({ account: Number(part.account), amount: Number(part.amount) })) : undefined,
-        date: doc.date || today(),
-        hour: Number(doc.hour ?? new Date().getHours()),
-        createdAt: doc.createdAt || opDate
-      };
-      state.docs.unshift(cleanDoc);
-      addTransaction(state, operation, doc.name, party.n + (account < 0 ? " (آجل)" : ""), account, amount);
-      break;
-    }
-    case "voucher.create": {
-      const voucher = payload.voucher as Voucher;
-      if (!voucher || !Array.isArray(voucher.parts)) throw new Error("بيانات السند غير مكتملة.");
-      const party = findParty(state, voucher.partyId);
-      const cashIn = voucher.type === "قبض من عميل";
-      const cashOut = voucher.type === "صرف لمورد" || voucher.type === "رد لعميل";
-      if (!cashIn && !cashOut) throw new Error("نوع السند غير صحيح.");
-      if (cashIn && party.c !== 1) throw new Error("سند القبض يجب أن يكون من عميل.");
-      if (voucher.type === "صرف لمورد" && party.c !== 0) throw new Error("سند الصرف يجب أن يكون لمورد.");
-      if (voucher.type === "رد لعميل" && party.c !== 1) throw new Error("رد المبلغ يجب أن يكون لعميل.");
-      if (voucher.parts.length !== 3) throw new Error("يجب تحديد مبالغ الخزينة والبنك والمحفظة.");
-      const parts = (voucher.parts as unknown[]).map((value) => value === "" || value === null || value === undefined ? 0 : Number(value));
-      if (parts.some((part) => !Number.isFinite(part) || part < 0)) throw new Error("مبالغ السند يجب أن تكون أرقامًا غير سالبة.");
-      const amount = totalOf(parts, (x) => x);
-      requirePositive(amount, "مبلغ السند");
-      const voucherId = String(voucher.id || operation.id);
-      if (state.vouchers.some((entry) => entry.id === voucherId)) throw new Error("رقم السند مستخدم بالفعل.");
-      const voucherDate = String(voucher.date || today());
-      const parsedVoucherDate = Date.parse(voucherDate + "T00:00:00Z");
-      if (voucherDate.length !== 10 || voucherDate[4] !== "-" || voucherDate[7] !== "-" ||
-        !Number.isFinite(parsedVoucherDate) || new Date(parsedVoucherDate).toISOString().slice(0, 10) !== voucherDate) {
-        throw new Error("تاريخ السند غير صحيح.");
-      }
-      const rawAllocations = Array.isArray(voucher.allocations) ? voucher.allocations : [];
-      if (rawAllocations.length && !cashIn) throw new Error("توزيع الفواتير متاح لسندات القبض فقط.");
-      const allocationMap = new Map<string, number>();
-      rawAllocations.forEach((row) => {
-        const invoiceId = String(row.invoiceId || "");
-        const rowAmount = Number(row.amount);
-        if (!invoiceId || !Number.isFinite(rowAmount) || rowAmount <= 0) throw new Error("توزيع مبالغ الفواتير غير صحيح.");
-        allocationMap.set(invoiceId, Math.round(((allocationMap.get(invoiceId) || 0) + rowAmount) * 100) / 100);
-      });
-      const allocations = Array.from(allocationMap, ([invoiceId, rowAmount]) => ({ invoiceId, amount: rowAmount }));
-      const allocationTotal = totalOf(allocations, (row) => row.amount);
-      if (allocationTotal > amount) throw new Error("توزيع مبالغ الفواتير لا يمكن أن يتجاوز مبلغ السند.");
-      allocations.forEach((row) => {
-        const doc = state.docs.find((entry) => entry.id === row.invoiceId && entry.partyId === party.id && entry.name === "المبيعات" && entry.pay === -1);
-        if (!doc) throw new Error("إحدى الفواتير المحددة غير متاحة للتسديد.");
-        const due = Math.max(0, Math.round((doc.total - (doc.paidAmount || 0)) * 100) / 100);
-        if (row.amount > due) throw new Error("مبلغ التسديد أكبر من المتبقي في الفاتورة " + (doc.code || doc.id));
-      });
-      allocations.forEach((row) => {
-        const doc = state.docs.find((entry) => entry.id === row.invoiceId)!;
-        doc.paidAmount = Math.round(((doc.paidAmount || 0) + row.amount) * 100) / 100;
-      });
-      parts.forEach((part, index) => {
-        if (part < 0) throw new Error("قيمة الحساب لا يمكن أن تكون سالبة.");
-        const sign = cashIn ? 1 : -1;
-        if (sign < 0 && part > state.balances[index]) throw new Error("الرصيد لا يكفي في " + ["الخزينة", "البنك", "المحفظة"][index]);
-        state.balances[index] += sign * part;
-        addLedger(state, operation, index, sign * part, voucher.type + " · " + party.n);
-      });
-      const partyChange = voucher.type === "رد لعميل" ? amount : -amount;
-      party.bal += partyChange;
-      addPartyMovement(state, operation, party, partyChange, voucher.type);
-      state.vouchers.unshift({ ...voucher, id: voucherId, parts, allocations, date: voucherDate });
-      const usedAccounts = parts.map((part, index) => part > 0 ? index : -1).filter((index) => index >= 0);
-      addTransaction(state, operation, voucher.type, party.n, usedAccounts.length === 1 ? usedAccounts[0] : -1, amount);
-      break;
-    }
-    case "category.save": {
-      const name = String(payload.name || "").trim();
-      const previous = String(payload.previous || "").trim();
-      if (!name) throw new Error("اسم التصنيف مطلوب.");
-      if (state.categories.some((entry) => entry.toLowerCase() === name.toLowerCase() && entry !== previous)) throw new Error("التصنيف موجود بالفعل.");
-      if (previous) {
-        if (!state.categories.includes(previous)) throw new Error("التصنيف المطلوب تعديله غير موجود.");
-        state.items.forEach((item) => { if (item.cat === previous) item.cat = name; });
-        state.categories = state.categories.map((entry) => entry === previous ? name : entry);
-      } else state.categories.push(name);
-      break;
-    }
-    case "category.delete": {
-      const name = String(payload.name || "");
-      if (!state.categories.includes(name)) throw new Error("التصنيف غير موجود.");
-      state.categories = state.categories.filter((entry) => entry !== name);
-      state.items.forEach((item) => { if (item.cat === name) item.cat = ""; });
-      break;
-    }
-    case "stock.request": {
-      const branchId = String(payload.branchId || "");
-      const type = payload.type === "استلام" ? "استلام" : "صرف";
-      const lines = payload.lines as Array<{ itemId: string; quantity: number }>;
-      if (!state.branches.some((branch) => branch.id === branchId && !branch.off)) throw new Error("المستودع أو الفرع غير موجود.");
-      if (!Array.isArray(lines) || !lines.length) throw new Error("أضف صنفًا واحدًا على الأقل.");
-      const totals = new Map<string, number>();
-      lines.forEach((line) => {
-        const item = findItem(state, String(line.itemId));
-        const quantity = Number(line.quantity);
-        requirePositive(quantity, "الكمية");
-        totals.set(item.id, (totals.get(item.id) || 0) + quantity);
-      });
-      const clean = Array.from(totals, ([itemId, quantity]) => ({ itemId, quantity }));
-      if (type === "صرف") clean.forEach((line) => {
-        const item = findItem(state, line.itemId);
-        if (Number(item.stock[branchId] || 0) < line.quantity) throw new Error("الكمية المطلوبة أكبر من الرصيد المتاح للصنف: " + item.n);
-      });
-      state.stockRequests.unshift({
-        id: String(payload.id || operation.id), branchId, type,
-        source: String(payload.source || "حركة مخزنية"), note: String(payload.note || ""),
-        date: String(payload.date || today()), requestedBy: String(payload.requestedBy || ""),
-        lines: clean, status: "في انتظار الإذن"
-      });
-      break;
-    }
-    case "stock.request.approve": {
-      const request = state.stockRequests.find((entry) => entry.id === String(payload.requestId));
-      if (!request || request.status !== "في انتظار الإذن") throw new Error("الإذن غير موجود أو تمت معالجته.");
-      request.lines.forEach((line) => {
-        const item = findItem(state, line.itemId);
-        const current = Number(item.stock[request.branchId] || 0);
-        if (request.type === "صرف" && current < line.quantity) throw new Error("الرصيد الحالي لا يكفي للصنف: " + item.n);
-      });
-      request.lines.forEach((line) => {
-        const item = findItem(state, line.itemId);
-        const delta = request.type === "استلام" ? line.quantity : -line.quantity;
-        item.stock[request.branchId] = Number(item.stock[request.branchId] || 0) + delta;
-        addStockMovement(state, operation, item, request.branchId, delta, request.type, request.note || request.source);
-      });
-      request.status = "تمت";
-      request.decidedBy = String(payload.decidedBy || "");
-      request.decidedAt = opDate;
-      request.decisionNote = String(payload.note || "").trim();
-      const branch = state.branches.find((entry) => entry.id === request.branchId);
-      state.moves.unshift({ id: operation.id, name: request.type, text: request.source + " · " + (branch?.n || ""), date: request.date });
-      addTransaction(state, operation, request.type + " مخزني", request.source, 0, request.lines.reduce((n, line) => n + line.quantity, 0));
-      break;
-    }
-    case "stock.request.reject": {
-      const request = state.stockRequests.find((entry) => entry.id === String(payload.requestId));
-      if (!request || request.status !== "في انتظار الإذن") throw new Error("الإذن غير موجود أو تمت معالجته.");
-      request.status = "مرفوضة";
-      request.decidedBy = String(payload.decidedBy || "");
-      request.decidedAt = opDate;
-      request.decisionNote = String(payload.note || "").trim();
-      break;
-    }
-    case "stock.adjust": {
-      const mode = String(payload.mode);
-      const branchId = String(payload.branchId);
-      const lines = payload.lines as Array<{ itemId: string; variantId?: string; quantity: number }>;
-      if (!state.branches.some((branch) => branch.id === branchId && !branch.off)) throw new Error("الفرع غير موجود أو موقوف.");
-      if (!Array.isArray(lines) || !lines.length) throw new Error("أدخل كميات الأصناف.");
-      const adjustmentKeys = lines.map((line) => String(line.itemId) + "::" + String(line.variantId || ""));
-      if (new Set(adjustmentKeys).size !== adjustmentKeys.length) throw new Error("يوجد صنف مكرر في قائمة التسوية.");
-      if (mode === "opening" && state.openedBranches.includes(branchId)) throw new Error("تم تسجيل مخزون أول المدة لهذا الفرع من قبل.");
-      lines.forEach((line) => {
-        const item = findItem(state, line.itemId);
-        const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId && !entry.off) : undefined;
-        if (item.variants?.length && !line.variantId) throw new Error("حدد المقاس واللون عند تسوية الصنف " + item.n + ".");
-        if (line.variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف.");
-        const quantity = Number(line.quantity);
-        if (!Number.isFinite(quantity) || quantity < 0) throw new Error("أدخل كميات صحيحة.");
-        const stock = variant ? variant.stock : item.stock;
-        const current = Number(stock[branchId] || 0);
-        let difference = 0;
-        if (mode === "opening" || mode === "set") {
-          stock[branchId] = quantity;
-          difference = quantity - current;
-        } else if (mode === "waste") {
-          if (quantity > current) throw new Error("كمية التالف أكبر من الرصيد المتاح.");
-          stock[branchId] = current - quantity;
-          difference = -quantity;
-        } else throw new Error("نوع تسوية المخزون غير صحيح.");
-        if (variant) item.stock[branchId] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[branchId] || 0), 0);
-        const detail = String(payload.note || "") + (variant ? " · " + variant.color + " · " + variant.size : "");
-        addStockMovement(state, operation, item, branchId, difference, mode === "waste" ? "التوالف والهالك" : mode === "opening" ? "مخزون أول المدة" : "تسوية سريعة", detail);
-      });
-      if (mode === "opening") state.openedBranches.push(branchId);
-      const branch = state.branches.find((x) => x.id === branchId);
-      state.moves.unshift({ id: operation.id, name: mode === "opening" ? "مخزون أول المدة" : mode === "set" ? "تسوية سريعة" : "التوالف والهالك", text: String(payload.note || lines.length + " صنف") + " · " + (branch?.n || ""), date: today() });
-      addTransaction(state, operation, mode === "waste" ? "توالف وهالك" : "تسوية مخزون", String(payload.note || ""), 0, totalOf(lines, (x) => x.quantity));
-      break;
-    }
-    case "stock.count.start": {
-      const branchId = String(payload.branchId);
-      if (!state.branches.some((branch) => branch.id === branchId && !branch.off)) throw new Error("الفرع غير موجود.");
-      if (state.counts.some((count) => count.branchId === branchId)) throw new Error("توجد جلسة جرد مفتوحة لهذا الفرع.");
-      const start: Record<string, number> = {};
-      state.items.forEach((item) => {
-        if (item.variants?.length) item.variants.filter((variant) => !variant.off).forEach((variant) => { start[item.id + "::" + variant.id] = Number(variant.stock[branchId] || 0); });
-        else start[item.id] = Number(item.stock[branchId] || 0);
-      });
-      state.counts.push({ branchId, start, baseline: { ...start }, counted: {}, openedAt: opDate });
-      break;
-    }
-    case "stock.count.save": {
-      const branchId = String(payload.branchId);
-      if (!state.branches.some((branch) => branch.id === branchId && !branch.off)) throw new Error("الفرع غير موجود أو موقوف.");
-      const session = state.counts.find((count) => count.branchId === branchId);
-      if (!session) throw new Error("لا توجد جلسة جرد مفتوحة لهذا الفرع.");
-      const lines = payload.lines as Array<{ itemId: string; variantId?: string; counted: number }>;
-      if (!Array.isArray(lines)) throw new Error("بيانات الجرد غير صحيحة.");
-      const countKeys = lines.map((line) => String(line.itemId) + "::" + String(line.variantId || ""));
-      if (new Set(countKeys).size !== countKeys.length) throw new Error("يوجد صنف مكرر في بيانات الجرد.");
-      session.baseline ||= { ...session.start };
-      lines.forEach((line) => {
-        const item = findItem(state, line.itemId);
-        const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId && !entry.off) : undefined;
-        if (item.variants?.length && !line.variantId) throw new Error("حدد المقاس واللون في بيانات الجرد للصنف " + item.n + ".");
-        if (line.variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف.");
-        const counted = Number(line.counted);
-        if (!Number.isFinite(counted) || counted < 0) throw new Error("كمية الجرد غير صحيحة.");
-        const key = variant ? item.id + "::" + variant.id : item.id;
-        const stock = variant ? variant.stock : item.stock;
-        session.baseline![key] = Number(stock[branchId] || 0);
-        session.counted[key] = counted;
-      });
-      break;
-    }
-    case "stock.count.commit": {
-      const branchId = String(payload.branchId);
-      if (!state.branches.some((branch) => branch.id === branchId && !branch.off)) throw new Error("الفرع غير موجود أو موقوف.");
-      const session = state.counts.find((count) => count.branchId === branchId);
-      if (!session) throw new Error("لا توجد جلسة جرد مفتوحة لهذا الفرع.");
-      const entries = Object.entries(session.counted);
-      if (!entries.length) throw new Error("احفظ الكميات المعدودة أولًا.");
-      entries.forEach(([key, rawCounted]) => {
-        const [itemId, variantId] = key.split("::");
-        const item = findItem(state, itemId);
-        const variant = variantId ? item.variants?.find((entry) => entry.id === variantId && !entry.off) : undefined;
-        if (variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف أثناء اعتماد الجرد.");
-        const counted = Number(rawCounted);
-        const current = variant ? Number(variant.stock[branchId] || 0) : Number(item.stock[branchId] || 0);
-        const baseline = Number(session.baseline?.[key] ?? session.start[key] ?? current);
-        const difference = counted - baseline;
-        const nextStock = current + difference;
-        if (nextStock < 0) throw new Error("حركات المخزون بعد حفظ كمية الجرد تجاوزت الرصيد المعدود. راجع الحركات ثم أعد حفظ العد.");
-        if (variant) {
-          variant.stock[branchId] = nextStock;
-          item.stock[branchId] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[branchId] || 0), 0);
-        } else item.stock[branchId] = nextStock;
-        const detail = variant ? "اعتماد جرد · " + variant.color + " · " + variant.size : "اعتماد جرد";
-        addStockMovement(state, operation, item, branchId, difference, "الجرد", detail);
-      });
-      state.counts = state.counts.filter((x) => x.branchId !== branchId);
-      state.moves.unshift({ id: operation.id, name: "الجرد", text: "اعتماد جرد " + entries.length + " صنف", date: today() });
-      break;
-    }
-    case "transfer.create": {
-      const item = findItem(state, String(payload.itemId));
-      const variant = payload.variantId ? item.variants?.find((entry) => entry.id === String(payload.variantId) && !entry.off) : undefined;
-      if (item.variants?.length && !payload.variantId) throw new Error("اختر المقاس واللون قبل تحويل الصنف.");
-      if (payload.variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف.");
-      const from = String(payload.from);
-      const to = String(payload.to);
-      const quantity = Number(payload.quantity);
-      requirePositive(quantity, "الكمية");
-      if (from === to) throw new Error("اختر فرعين مختلفين.");
-      if (!state.branches.some((x) => x.id === from && !x.off) || !state.branches.some((x) => x.id === to && !x.off)) throw new Error("الفرع غير موجود أو موقوف.");
-      const stock = variant ? variant.stock : item.stock;
-      if (Number(stock[from] || 0) < quantity) throw new Error("الكمية غير متاحة في الفرع المصدر.");
-      stock[from] = Number(stock[from] || 0) - quantity;
-      stock[to] = Number(stock[to] || 0) + quantity;
-      if (variant) {
-        item.stock[from] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[from] || 0), 0);
-        item.stock[to] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[to] || 0), 0);
-      }
-      const detail = (variant ? " · " + variant.color + " · " + variant.size : "") + " · من " + from + " إلى " + to;
-      addStockMovement(state, operation, item, from, -quantity, "تحويل صادر", detail);
-      addStockMovement(state, operation, item, to, quantity, "تحويل وارد", detail);
-      state.moves.unshift({ id: operation.id, name: "تحويلات بين الفروع", text: quantity + " × " + item.n + (variant ? " · " + variant.color + " · " + variant.size : "") + " من " + from + " إلى " + to, date: today() });
-      break;
-    }
-    case "balances.set": {
-      const balances = payload.balances as number[];
-      if (!Array.isArray(balances) || balances.length !== 3 || balances.some((x) => !Number.isFinite(Number(x)))) {
-        throw new Error("أدخل الأرصدة الافتتاحية الثلاثة بشكل صحيح.");
-      }
-      balances.forEach((value, index) => {
-        const next = Number(value);
-        const difference = next - Number(state.balances[index] || 0);
-        state.balances[index] = next;
-        addLedger(state, operation, index, difference, "تعديل الرصيد الافتتاحي");
-      });
-      break;
-    }
-    case "expense.create": {
-      const kind = payload.kind === "إيراد" ? "إيراد" : "مصروف";
-      const category = String(payload.category || "").trim().slice(0, 80);
-      const amount = Number(payload.amount);
-      const account = Number(payload.account);
-      const note = String(payload.note || "").trim().slice(0, 160);
-      requirePositive(amount, "المبلغ");
-      if (!category) throw new Error("بند المصروف أو الإيراد مطلوب.");
-      if (!Number.isInteger(account) || account < 0 || account > 2) throw new Error("الحساب غير صحيح.");
-      const direction = kind === "مصروف" ? -1 : 1;
-      if (direction < 0 && amount > state.balances[account]) throw new Error("الرصيد لا يكفي.");
-      state.balances[account] += direction * amount;
-      if (kind === "مصروف") state.exp += amount;
-      state.expenses.unshift({
-        id: operation.id, date: today(), kind, category, amount, account: account as AccountIndex, note
-      });
-      addLedger(state, operation, account, direction * amount, kind + " · " + category + (note ? " · " + note : ""));
-      addTransaction(state, operation, kind, category + (note ? " · " + note : ""), account, amount);
-      break;
-    }
-    case "account.adjust": {
-      const account = Number(payload.account);
-      const amount = Number(payload.amount);
-      const direction = Number(payload.direction);
-      requirePositive(amount, "المبلغ");
-      if (!Number.isInteger(account) || account < 0 || account > 2 || (direction !== 1 && direction !== -1)) throw new Error("بيانات الحركة غير صحيحة.");
-      if (direction < 0 && amount > state.balances[account]) throw new Error("الرصيد لا يكفي.");
-      state.balances[account] += direction * amount;
-      addLedger(state, operation, account, direction * amount, String(payload.note || (direction > 0 ? "إيداع" : "سحب")));
-      addTransaction(state, operation, direction > 0 ? "إيداع" : "سحب", String(payload.note || ""), account, amount);
-      break;
-    }
-    case "money.transfer": {
-      const from = Number(payload.from);
-      const to = Number(payload.to);
-      const amount = Number(payload.amount);
-      requirePositive(amount, "المبلغ");
-      if (![from, to].every((x) => Number.isInteger(x) && x >= 0 && x <= 2) || from === to) throw new Error("اختر حسابين مختلفين.");
-      if (amount > state.balances[from]) throw new Error("الرصيد لا يكفي.");
-      state.balances[from] -= amount;
-      state.balances[to] += amount;
-      addLedger(state, operation, from, -amount, "تحويل إلى " + ["الخزينة", "البنك", "المحفظة"][to]);
-      addLedger(state, operation, to, amount, "تحويل من " + ["الخزينة", "البنك", "المحفظة"][from]);
-      state.moves.unshift({ id: operation.id, name: "التحويلات المالية", text: amount + " من الحساب " + from + " إلى " + to + " · " + String(payload.note || ""), date: today() });
-      break;
-    }
-    case "check.create": {
-      const record = payload.check as CheckRecord;
-      if (!record || !String(record.no || "").trim() || !String(record.due || "")) throw new Error("أكمل بيانات الشيك.");
-      requirePositive(Number(record.amount), "مبلغ الشيك");
-      findParty(state, record.partyId, record.direction === "in" ? 1 : 0);
-      if (record.direction !== "in" && record.direction !== "out") throw new Error("اتجاه الشيك غير صحيح.");
-      if (state.checks.some((check) => check.no === String(record.no).trim())) throw new Error("رقم الشيك مسجل من قبل.");
-      state.checks.unshift({ ...record, no: String(record.no).trim(), id: String(record.id || operation.id), amount: Number(record.amount), status: "منتظر" });
-      break;
-    }
-    case "check.status": {
-      const check = state.checks.find((x) => x.id === String(payload.checkId));
-      if (!check || check.status !== "منتظر") throw new Error("الشيك غير موجود أو تمت معالجته.");
-      const party = findParty(state, check.partyId);
-      if (payload.status === "تم الصرف") {
-        const account = Number(payload.account ?? 1);
-        if (!Number.isInteger(account) || account < 0 || account > 2) throw new Error("الحساب غير صحيح.");
-        const sign = check.direction === "in" ? 1 : -1;
-        if (sign < 0 && check.amount > state.balances[account]) throw new Error("الرصيد لا يكفي لصرف الشيك.");
-        state.balances[account] += sign * check.amount;
-        party.bal -= check.amount;
-        addPartyMovement(state, operation, party, -check.amount, "صرف / تحصيل شيك " + check.no);
-        addLedger(state, operation, account, sign * check.amount, "شيك " + check.no);
-        check.status = "تم الصرف";
-      } else if (payload.status === "مرتد") check.status = "مرتد";
-      else throw new Error("حالة الشيك غير صحيحة.");
-      break;
-    }
-    case "bank.match": {
-      const date = String(payload.date || "");
-      const statement = Number(payload.statement);
-      if (!date || !Number.isFinite(statement)) throw new Error("أدخل تاريخ المطابقة ورصيد الكشف.");
-      const later = totalOf(state.ledger.filter((x) => x.a === 1 && x.date > date), (x) => x.amount);
-      const book = state.balances[1] - later;
-      state.matches.unshift({ id: operation.id, date, statement, book });
-      break;
-    }
-    default:
-      throw new Error("نوع العملية غير مدعوم: " + operation.type);
-  }
-
-  return recalculate(state);
-}
-
-export function getItemStock(item: ShopItem, branchId?: string) {
-  if (Array.isArray(item.variants) && item.variants.length) {
-    return item.variants.filter((variant) => !variant.off).reduce((sum, variant) => {
-      const values = branchId ? [Number(variant.stock?.[branchId] || 0)] : Object.values(variant.stock || {}).map(Number);
-      return sum + values.reduce((branchSum, value) => branchSum + Number(value || 0), 0);
-    }, 0);
-  }
-  if (branchId) return Number(item.stock?.[branchId] || 0);
-  return stockOf(item);
-}
-
-export function getAvailableReturnQuantity(state: ShopSnapshot, sourceId: string, itemId: string, variantId?: string) {
-  const source = state.docs.find((x) => x.id === sourceId);
-  if (!source) return 0;
-  const matches = (line: InvoiceLine) => line.itemId === itemId && String(line.variantId || "") === String(variantId || "");
-  const sold = totalOf(source.cart.filter(matches), (x) => x.q);
-  const returned = totalOf(state.docs.filter((x) => x.refId === sourceId), (doc: InvoiceDoc) =>
-    totalOf(doc.cart.filter(matches), (x: InvoiceLine) => x.q)
-  );
-  return Math.max(0, sold - returned);
-}
-
-export function formatMoney(value: number) {
-  return Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 2 }) + " ج.م";
+        `}</style>
+        <div className="erp-form-actions no-print">
+          <button type="button" className="erp-action primary" onClick={() => window.print()}>طباعة إيصال 80 مم</button>
+          <button type="button" className="erp-action secondary" onClick={() => setOrderToPrint(null)}>إغلاق</button>
+        </div>
+        <article className="biz-order-receipt" dir="rtl">
+          <h2>إيصال مطعم</h2>
+          <p><b>رقم الطلب:</b> {String(orderToPrint.orderNo || "—")}</p>
+          <p><b>النوع:</b> {activeModuleDef.key === "module-05" ? "توصيل" : "داخل المطعم"}</p>
+          {activeModuleDef.key === "module-04" ? <p><b>الطاولة:</b> {String(orderToPrint.tableNo || "—")}</p> : <><p><b>العميل:</b> {String(orderToPrint.customer || "—")}</p><p><b>الهاتف:</b> {String(orderToPrint.phone || "—")}</p><p><b>العنوان:</b> {String(orderToPrint.address || "—")}</p></>}
+          <hr />
+          <table><thead><tr><th>الصنف</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>{(Array.isArray(orderToPrint.lines) ? orderToPrint.lines as Array<{itemName:string;quantity:number;unitPrice:number}> : [{itemName:String(orderToPrint.itemName || "—"),quantity:Number(orderToPrint.quantity || 0),unitPrice:Number(orderToPrint.unitPrice || 0)}]).map((line,index) => <tr key={index}><td>{line.itemName}</td><td>{line.quantity}</td><td>{line.unitPrice.toLocaleString("ar-EG")}</td><td>{(line.quantity * line.unitPrice).toLocaleString("ar-EG")}</td></tr>)}</tbody></table>
+          <p><b>الخصم:</b> {Number(orderToPrint.discount || 0).toLocaleString("ar-EG")} ج.م</p>
+          {activeModuleDef.key === "module-05" && <p><b>التوصيل:</b> {Number(orderToPrint.deliveryFee || 0).toLocaleString("ar-EG")} ج.م</p>}
+          <hr />
+          <h3>الإجمالي: {Number(orderToPrint.total || 0).toLocaleString("ar-EG")} ج.م</h3>
+          <p><b>المدفوع:</b> {Number(orderToPrint.paid || 0).toLocaleString("ar-EG")} ج.م</p>
+          <p><b>المتبقي:</b> {Math.max(0,Number(orderToPrint.total || 0)-Number(orderToPrint.paid || 0)).toLocaleString("ar-EG")} ج.م</p>
+          <p><b>الحالة:</b> {String(orderToPrint.status || "جديد")}</p>
+          <small>{String(orderToPrint.date || "")}</small>
+        </article>
+      </section>}
+      {selected.key === "driving-school" && activeModuleDef.key === "module-10" && certificateToPrint && <section className="biz-certificate-panel">
+        <style>{`
+          .biz-certificate-print{box-sizing:border-box;min-height:620px;border:10px double #b08b35;padding:42px 54px;background:#fff;color:#17233b;text-align:center;display:flex;flex-direction:column;justify-content:space-between;gap:20px}
+          .biz-certificate-print h1{font-size:34px;margin:12px 0;color:#8a6824}
+          .biz-certificate-print h2{font-size:30px;margin:8px 0;border-bottom:1px solid #d8c99f;padding:12px}
+          .biz-certificate-print p{font-size:18px;line-height:1.9;margin:8px 0}
+          .biz-certificate-meta{display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:right;border:1px solid #e5dcc5;padding:18px}
+          .biz-certificate-meta div{padding:5px}
+          .biz-certificate-footer{display:flex;justify-content:space-between;gap:24px;text-align:center;margin-top:30px}
+          @media print{@page{size:A4 landscape;margin:12mm}body *{visibility:hidden!important}.biz-certificate-print,.biz-certificate-print *{visibility:visible!important}.biz-certificate-print{position:absolute!important;inset:0!important;width:100%!important;min-height:0!important;box-shadow:none!important}.biz-certificate-actions{display:none!important}}
+        `}</style>
+        <div className="biz-certificate-actions erp-form-actions">
+          <button type="button" className="erp-action primary" onClick={() => window.print()}>طباعة الشهادة / حفظ PDF</button>
+          <button type="button" className="erp-action secondary" onClick={() => setCertificateToPrint(null)}>إغلاق</button>
+        </div>
+        <article className="biz-certificate-print" dir="rtl">
+          <header><small>RRR · نظام إدارة مدارس تعليم القيادة</small><h1>شهادة إتمام تدريب</h1><p>تشهد إدارة المدرسة بأن المتدرب/ة</p><h2>{String(certificateToPrint.trainee || "—")}</h2></header>
+          <section className="biz-certificate-meta">
+            <div><b>رقم الشهادة:</b> {String(certificateToPrint.certificateNo || "—")}</div>
+            <div><b>رقم الهوية:</b> {String(certificateToPrint.nationalId || "—")}</div>
+            <div><b>برنامج التدريب:</b> {String(certificateToPrint.program || "—")}</div>
+            <div><b>ساعات التدريب:</b> {String(certificateToPrint.hours || "—")}</div>
+            <div><b>المدرب:</b> {String(certificateToPrint.instructor || "—")}</div>
+            <div><b>النتيجة:</b> {String(certificateToPrint.result || "—")}</div>
+            <div><b>تاريخ الإتمام:</b> {String(certificateToPrint.completionDate || "—")}</div>
+            <div><b>تاريخ الإصدار:</b> {String(certificateToPrint.issuedAt || "—")}</div>
+          </section>
+          <footer className="biz-certificate-footer"><div><b>جهة الإصدار</b><p>{String(certificateToPrint.issuedBy || "—")}</p></div><div><b>التوقيع والختم</b><p>________________________</p></div></footer>
+        </article>
+      </section>}
+      <p className="erp-muted">عدد السجلات: {filteredRows.length} · الحفظ محلي أولًا ثم المزامنة عند توفر الاتصال.</p>
+    </section>}
+    {!activeModuleDef && <section className="erp-panel"><h2>ابدأ باختيار قسم</h2><p className="erp-muted">اختر أحد الأقسام بالأعلى لعرض السجلات وإضافة البيانات وتعديلها وحذفها.</p></section>}
+  </div>;
 }
