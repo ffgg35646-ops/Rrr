@@ -64,6 +64,7 @@ test("public device pairing, license redemption, and owner-admin login are rate-
     assert.match(source, /Retry-After/);
   }
   assert.match(pairing, /device-pair-request-ip/);
+  assert.match(pairing, /createIndex\(\{ expiresAt: 1 \}, \{ expireAfterSeconds: 0 \}\)/);
   assert.match(licensing, /license-redeem-device/);
   assert.match(ownerLogin, /owner-admin-login-user/);
 });
