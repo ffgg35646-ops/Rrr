@@ -805,6 +805,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!order) throw new Error("طلب الشحن غير موجود.");
       const status = String(payload.status || "");
       if (!["جديد", "قيد التجهيز", "خرج للشحن", "تم التسليم", "ملغي"].includes(status)) throw new Error("حالة الشحن غير صحيحة.");
+      if (order.status === "تم التسليم" || order.status === "ملغي") throw new Error("لا يمكن تغيير طلب تم تسليمه أو إلغاؤه.");
       const transitions: Record<DeliveryOrder["status"], DeliveryOrder["status"][]> = {
         "جديد": ["قيد التجهيز", "ملغي"],
         "قيد التجهيز": ["خرج للشحن", "ملغي"],
