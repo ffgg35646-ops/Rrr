@@ -185,13 +185,14 @@ export async function GET(request: Request) {
       events.every((event, index) => Number(event.sequence) === since + index + 1);
     const nextCursor = events.length === 500 ? lastSequence : cursor;
     if (request.headers.get("x-rrr-sync-purpose") === "automatic") await markAutomaticRun(storeId, identity.side, identity.clientId);
+    const currentSnapshot = await readSnapshot(storeId, identity.legacyOwner);
 
     return NextResponse.json({
       events: events.map((event) => ({
         id: String(event._id),
         sequence: Number(event.sequence || 0),
         deviceId: String(event.deviceId || ""),
-        operation: event.operation && canViewOperation(await readSnapshot(storeId, identity.legacyOwner), access, event.operation) ? event.operation : null
+        operation: event.operation && canViewOperation(currentSnapshot, access, event.operation) ? event.operation : null
       })),
       cursor: nextCursor,
       complete,
