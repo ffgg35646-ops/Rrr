@@ -32,7 +32,7 @@ async function sendVerification(email: string, token: string) {
     from: gmailUser,
     to: email,
     subject: "تأكيد البريد الإلكتروني - السيستم",
-    html: "<div dir=\\"rtl\\" style=\\"font-family:Arial,sans-serif\\"><h2>تأكيد البريد الإلكتروني</h2><p>اضغط على الرابط التالي لتفعيل حسابك:</p><p><a href=\\""+verifyUrl+"\\">تأكيد البريد الإلكتروني</a></p><p>الرابط صالح لمدة 30 دقيقة ويستخدم مرة واحدة.</p></div>"
+    html: `<div dir="rtl" style="font-family:Arial,sans-serif"><h2>تأكيد البريد الإلكتروني</h2><p>اضغط على الرابط التالي لتفعيل حسابك:</p><p><a href="${verifyUrl}">تأكيد البريد الإلكتروني</a></p><p>الرابط صالح لمدة 30 دقيقة ويستخدم مرة واحدة.</p></div>`
   });
 }
 
