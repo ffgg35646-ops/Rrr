@@ -269,6 +269,14 @@ export async function POST(request: Request) {
               return;
             }
           }
+          if (operation.type === "quote.save") {
+            const quote = operation.payload?.quote && typeof operation.payload.quote === "object"
+              ? operation.payload.quote as Record<string, unknown> : {};
+            if (!canApproveInvoiceDiscount(currentSnapshot, access, { ...quote, name: "المبيعات" })) {
+              rejection = "خصم عرض السعر تجاوز الحد المسموح؛ يلزم حفظه واعتماده من مدير مخوّل.";
+              return;
+            }
+          }
           if (!canAccessHRMSOperation(currentSnapshot, access, operation)) {
             rejection = "لا يمكنك الوصول إلى سجل موارد بشرية خارج الفرع المحدد لحسابك أو صرف مستحقات من خزينة مشتركة.";
             return;
