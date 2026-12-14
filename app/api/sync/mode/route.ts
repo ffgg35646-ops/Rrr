@@ -155,7 +155,12 @@ export async function POST(request: Request) {
     } else {
       const { _id: _ignoredId, ...fields } = next;
       const result = await collection.updateOne(
-        { _id: identity.storeId, mode: currentMode },
+        {
+          _id: identity.storeId,
+          mode: currentMode,
+          ownerSide: current.ownerSide ?? null,
+          ownerClientId: current.ownerClientId ?? null
+        },
         { $set: fields }
       );
       if (result.matchedCount !== 1) {
