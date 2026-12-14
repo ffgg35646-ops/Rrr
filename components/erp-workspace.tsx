@@ -815,12 +815,14 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       ).reduce((best, offer) => Math.max(best, Math.min(baseUnitPrice,
         offer.kind === "p" ? baseUnitPrice * offer.value / 100 : offer.value)), 0) : 0;
       const defaultUnitPrice = Math.max(0, baseUnitPrice - promotion);
-      const unitPrice = canEditCurrentPrice && price.trim() ? Number(price) : defaultUnitPrice;
+      const sourceLine = isReturn ? sourceDoc?.cart.find((line) => line.itemId === itemId && String(line.variantId || "") === String(variantId || "")) : undefined;
+      if (isReturn && !sourceLine) return feedback("الصنف غير موجود في الفاتورة الأصلية.");
+      const unitPrice = isReturn ? Number(sourceLine?.p || 0) : canEditCurrentPrice && price.trim() ? Number(price) : defaultUnitPrice;
       if (!Number.isFinite(unitPrice) || unitPrice < 0) return feedback("السعر غير صحيح.");
       setCart((old) => {
         const existing = old.find((line) => line.itemId === itemId && String(line.variantId || "") === String(variantId || ""));
         if (existing) return old.map((line) => line.itemId === itemId && String(line.variantId || "") === String(variantId || "") ? { ...line, q: line.q + q, p: unitPrice } : line);
-        return [...old, { itemId, ...(variantId ? { variantId } : {}), q, p: unitPrice, cost: currentVariant?.cost ?? currentItem?.cost ?? 0 }];
+        return [...old, { itemId, ...(variantId ? { variantId } : {}), q, p: unitPrice, cost: isReturn ? Number(sourceLine?.cost || 0) : currentVariant?.cost ?? currentItem?.cost ?? 0 }];
       });
       setQuantity("1"); setPrice(""); feedback("");
     };
@@ -828,6 +830,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       setSourceId(id);
       const doc = snapshot.docs.find((x) => x.id === id);
       if (!doc) { setCart([]); return; }
+      setPay(String(doc.pay ?? -1));
       setCart(doc.cart.map((line) => ({
         ...line,
         q: getAvailableReturnQuantity(snapshot, id, line.itemId, line.variantId),
@@ -898,7 +901,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
                   return <tr key={key}>
                     <td>{item?.n || "صنف محذوف"}{variant ? " · " + variant.color + " · " + variant.size + (variant.model ? " · " + variant.model : "") : ""}</td>
                     <td><TextInput className="erp-inline-number" type="number" min="0.01" step="0.01" value={line.q} onChange={(e) => setCart((old) => old.map((x) => x.itemId === line.itemId && String(x.variantId || "") === String(line.variantId || "") ? { ...x, q: Number(e.target.value) } : x))} /></td>
-                    <td><TextInput className="erp-inline-number" type="number" min="0" step="0.01" value={line.p} disabled={!canEditSalePrice} onChange={(e) => setCart((old) => old.map((x) => x.itemId === line.itemId && String(x.variantId || "") === String(line.variantId || "") ? { ...x, p: Number(e.target.value) } : x))} /></td>
+                    <td><TextInput className="erp-inline-number" type="number" min="0" step="0.01" value={line.p} disabled={isReturn || !canEditSalePrice} onChange={(e) => setCart((old) => old.map((x) => x.itemId === line.itemId && String(x.variantId || "") === String(line.variantId || "") ? { ...x, p: Number(e.target.value) } : x))} /></td>
                     <td>{formatMoney(line.q * line.p)}</td>
                     <td><Action kind="danger" type="button" onClick={() => setCart((old) => old.filter((x) => !(x.itemId === line.itemId && String(x.variantId || "") === String(line.variantId || ""))))}>×</Action></td>
                   </tr>;
