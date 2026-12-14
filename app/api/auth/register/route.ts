@@ -67,7 +67,10 @@ export async function POST(request: Request) {
     await sendVerification(email, verificationToken);
     return NextResponse.json({ verificationRequired: true, message: "أرسلنا رابط تأكيد إلى بريدك الإلكتروني. افتح الرسالة لتفعيل الحساب." }, { status: 202 });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "تعذر إنشاء الحساب.";
-    return NextResponse.json({ error: message }, { status: 503 });
+    console.error("[auth/register] Account registration failure", error);
+    return NextResponse.json(
+      { error: "تعذر إنشاء الحساب الآن، يمكنك المحاولة لاحقًا." },
+      { status: 503 }
+    );
   }
 }
