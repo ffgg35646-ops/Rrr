@@ -293,7 +293,11 @@ export default function HomePage() {
 
   async function changeSyncMode(mode: SyncModeName, intervalSeconds: 10 | 60) {
     if (!auth) return;
-    const bearer = auth.deviceToken || auth.token;
+    if (auth.remoteStaff) {
+      setSyncMessage("إدارة وضع المزامنة العام متاحة لمالك المؤسسة أو مديرها فقط.");
+      return;
+    }
+    const bearer = syncBearerForSession(auth);
     if (!navigator.onLine || !bearer) {
       setSyncMessage("تغيير وضع المزامنة يحتاج اتصالًا بالإنترنت وجهازًا مرتبطًا.");
       return;
@@ -629,10 +633,10 @@ export default function HomePage() {
       if (!navigator.onLine || checking) return;
       checking = true;
       try {
-        const bearer = auth.deviceToken || auth.token;
+        const bearer = syncBearerForSession(auth);
         if (!bearer) return;
         const deviceId = await getLocalClientId();
-        const headers = { Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId };
+        const headers = { Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId, ...(auth.remoteStaff ? { "x-rrr-device-id": deviceId } : {}) };
         const response = await fetch("/api/sync/transfer", { headers });
         const data = await response.json();
         if (!response.ok || !data.linked || !data.request || data.request.sourceSide === side) return;
@@ -875,18 +879,20 @@ export default function HomePage() {
     try {
       const sent = await uploadPendingOnly(auth, "manual");
       if (!sent) return;
-      const bearer = auth.deviceToken || auth.token;
+      const bearer = syncBearerForSession(auth);
       const deviceId = await getLocalClientId();
       const response = await fetch("/api/sync/transfer", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId },
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId, ...(auth.remoteStaff ? { "x-rrr-device-id": deviceId } : {}) },
         body: JSON.stringify({ action: "request" })
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "تعذر إرسال طلب التحديث للطرف الآخر.");
       await localDb().kv.delete("manualSyncRequestedAt");
       const target = auth.localUser ? "الويب" : "Windows";
-      setSyncMessage("تم إرسال تعديلات هذا الجهاز إلى السحابة. ستُطبّق على " + target + " تلقائيًا عند اتصاله بالإنترنت.");
+      setSyncMessage(auth.remoteStaff
+        ? "تم إرسال العمليات المسموح بها من حساب الموظف. سيستقبل الجهاز الآخر التحديث عند المزامنة."
+        : "تم إرسال تعديلات هذا الجهاز إلى السحابة. ستُطبّق على " + target + " تلقائيًا عند اتصاله بالإنترنت.");
     } catch (error) {
       setSyncMessage(friendlyError(error, "تعذر إرسال التحديثات."));
     } finally {
