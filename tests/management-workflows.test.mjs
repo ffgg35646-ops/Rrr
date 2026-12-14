@@ -301,3 +301,46 @@ test("CSV batch import applies items and counterparties atomically", () => {
   assert.equal(initial.items.length, 0);
   assert.equal(initial.parties.length, initialPartyCount);
 });
+
+
+test("sales returns require a source invoice from the same branch and cannot exceed sold quantity", () => {
+  let state = withTestItem();
+  const sale = {
+    id:"sale-source",code:"INV-SOURCE",name:"المبيعات",partyId:"party-cash",branchId:"branch-main",
+    cart:[{itemId:"item-1",q:2,p:25,cost:18}],disc:0,refId:null,sellerId:null,pay:0,
+    paidAmount:50,paymentParts:[],date:"2026-12-14",hour:10,createdAt:"2026-12-14T10:00:00.000Z"
+  };
+  state = applyShopOperation(state,op("invoice.create",{invoice:sale},"sale-source-create"));
+  assert.equal(state.items[0].stock["branch-main"],38);
+
+  assert.throws(() => applyShopOperation(state,op("invoice.create",{invoice:{
+    ...sale,id:"return-no-source",code:"RET-NO-SOURCE",name:"مرتجع مبيعات",refId:null,
+    cart:[{itemId:"item-1",q:1,p:25,cost:18}],reason:"عيب"
+  }},"return-no-source")),/الفاتورة الأصلية/);
+
+  const returned = applyShopOperation(state,op("invoice.create",{invoice:{
+    ...sale,id:"return-valid",code:"RET-VALID",name:"مرتجع مبيعات",refId:"sale-source",
+    cart:[{itemId:"item-1",q:1,p:25,cost:18}],reason:"عيب"
+  }},"return-valid"));
+  assert.equal(returned.items[0].stock["branch-main"],39);
+  assert.throws(() => applyShopOperation(returned,op("invoice.create",{invoice:{
+    ...sale,id:"return-too-much",code:"RET-TOO-MUCH",name:"مرتجع مبيعات",refId:"sale-source",
+    cart:[{itemId:"item-1",q:2,p:25,cost:18}],reason:"زيادة"
+  }},"return-too-much")),/كمية المرتجع أكبر/);
+});
+
+test("a return cannot reference a sale invoice from another branch", () => {
+  let state = withTestItem();
+  state.branches.push({id:"branch-other",key:"other",n:"فرع آخر"});
+  state.items[0].stock["branch-other"] = 10;
+  state = applyShopOperation(state,op("invoice.create",{invoice:{
+    id:"sale-other",code:"INV-OTHER",name:"المبيعات",partyId:"party-cash",branchId:"branch-other",
+    cart:[{itemId:"item-1",q:2,p:25,cost:18}],disc:0,refId:null,sellerId:null,pay:0,
+    paidAmount:50,paymentParts:[],date:"2026-12-14",hour:10,createdAt:"2026-12-14T10:00:00.000Z"
+  }},"sale-other-create"));
+  assert.throws(() => applyShopOperation(state,op("invoice.create",{invoice:{
+    id:"return-cross-branch",code:"RET-CROSS",name:"مرتجع مبيعات",partyId:"party-cash",branchId:"branch-main",
+    cart:[{itemId:"item-1",q:1,p:25,cost:18}],disc:0,refId:"sale-other",sellerId:null,pay:0,
+    paidAmount:25,paymentParts:[],reason:"إرجاع",date:"2026-12-14",hour:10
+  }},"return-cross-branch")),/لا تتبع الفرع المحدد/);
+});
