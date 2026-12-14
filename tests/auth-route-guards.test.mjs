@@ -93,3 +93,18 @@ test("digital menu management API contains outer generic failure responses", () 
   assert.match(source, /parsedBody && typeof parsedBody === "object"/);
   assert.match(source, /canAccessBranchOperation\(currentSnapshot, access, operation\)/);
 });
+
+test("device polling validates bounded device identifiers and secrets", () => {
+  const poll = readFileSync(new URL("../app/api/device/pair/poll/route.ts", import.meta.url), "utf8");
+  const status = readFileSync(new URL("../app/api/device/pair/status/route.ts", import.meta.url), "utf8");
+  for (const source of [poll, status]) {
+    assert.match(source, /\[a-zA-Z0-9_-\]\{12,120\}/);
+    assert.match(source, /deviceSecret\.length > 180/);
+  }
+});
+
+test("sync transfer requests are denied to disabled web accounts", () => {
+  const source = readFileSync(new URL("../app/api/sync/transfer/route.ts", import.meta.url), "utf8");
+  assert.match(source, /activeWebUser\(who, db\)/);
+  assert.match(source, /actor\.active !== false/);
+});
