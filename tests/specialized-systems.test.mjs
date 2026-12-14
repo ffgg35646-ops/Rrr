@@ -470,6 +470,50 @@ test("specialized forms expose transaction types and controlled pharmacy return 
 });
 
 
+test("real-estate commissions, maintenance, expenses and documents link to valid properties and contracts", () => {
+  let state = createDefaultSnapshot();
+  state.systemSettings.preferences = {
+    ...state.systemSettings.preferences,
+    businessSystems: {
+      "real-estate": {
+        "module-02": [{ id:"property-1",propertyCode:"P-1",name:"عقار النخيل",type:"سكني",address:"طنطا",owner:"مالك العقار",area:120,status:"متاح" }],
+        "module-03": [{ id:"broker-1",name:"وسيط العقار",role:"وسيط" }],
+        "module-04": [{ id:"contract-1",contractNo:"RE-1",property:"عقار النخيل",customer:"عميل العقار",contractType:"إيجار",startDate:"2026-12-01",endDate:"2027-11-30",amount:120000 }],
+        "module-06": [],
+        "module-07": [],
+        "module-08": [],
+        "module-09": []
+      }
+    }
+  };
+  state = saveBusiness(state,"real-commission","real-estate","module-06",{
+    id:"commission-1",broker:"وسيط العقار",property:"عقار النخيل",dealNo:"RE-1",rate:5,amount:6000,status:"مدفوعة"
+  });
+  assert.equal(state.expenses.some(entry=>entry.id==="business-finance:real-estate:commission-1" && entry.kind==="مصروف" && entry.amount===6000),true);
+
+  state = saveBusiness(state,"real-maintenance","real-estate","module-07",{
+    id:"maintenance-1",property:"عقار النخيل",unit:"A-1",requestDate:"2026-12-14",description:"إصلاح تسريب",cost:1500,paid:500,status:"مكتمل"
+  });
+  assert.equal(state.expenses.some(entry=>entry.id==="business-finance:real-estate:maintenance-1" && entry.amount===500),true);
+
+  state = saveBusiness(state,"real-expense","real-estate","module-08",{
+    id:"property-expense-1",date:"2026-12-14",type:"مصروف",property:"عقار النخيل",description:"صيانة دورية",amount:300
+  });
+  assert.equal(state.expenses.some(entry=>entry.id==="business-finance:real-estate:property-expense-1" && entry.kind==="مصروف"),true);
+
+  state = saveBusiness(state,"real-document","real-estate","module-09",{
+    id:"document-1",documentNo:"DOC-1",property:"عقار النخيل",documentType:"عقد ملكية",issueDate:"2026-12-01",expiryDate:"2027-12-01"
+  });
+  assert.equal(state.systemSettings.preferences.businessSystems["real-estate"]["module-09"].length,1);
+
+  assert.throws(()=>saveBusiness(state,"real-bad-commission","real-estate","module-06",{
+    id:"commission-2",broker:"وسيط غير مسجل",property:"عقار النخيل",dealNo:"RE-1",rate:5,amount:6000,status:"مدفوعة"
+  }),/الوسيط غير مسجل/);
+  assert.throws(()=>saveBusiness(state,"real-bad-maintenance","real-estate","module-07",{
+    id:"maintenance-2",property:"عقار غير موجود",unit:"A-2",requestDate:"2026-12-14",description:"إصلاح",cost:500,paid:0,status:"جديد"
+  }),/العقار المحدد غير مسجل/);
+});
+
 test("gym subscriptions, real-estate contracts and installments, law fees, and clinic invoices enforce their relationships", () => {
   let state = createDefaultSnapshot();
   state.systemSettings.preferences = {
