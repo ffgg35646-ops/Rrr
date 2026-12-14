@@ -183,7 +183,9 @@ export function canApproveInvoiceDiscount(snapshot: ShopSnapshot, access: Access
 }
 
 export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessContext, operation: ShopOperation): boolean {
-  if (access.privileged || !access.branchId || access.branchId === "*") return true;
+  if (access.privileged) return true;
+  if (!access.branchId) return false;
+  if (access.branchId === "*") return true;
   const branchId = access.branchId;
   const payload = operation.payload || {};
   const nested = (key: string) => payload[key] && typeof payload[key] === "object" ? payload[key] as Record<string, unknown> : {};
@@ -317,6 +319,7 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
 
 export function canApplyOperation(snapshot: ShopSnapshot, access: AccessContext, operation: ShopOperation): boolean {
   if (access.privileged) return true;
+  if (!access.branchId) return false;
   const moduleName = permissionModuleForOperation(operation);
   if (!moduleName) return false;
   const action = permissionActionForOperation(snapshot, operation);
@@ -358,7 +361,8 @@ export function canViewOperation(snapshot: ShopSnapshot, access: AccessContext, 
   const moduleName = permissionModuleForOperation(operation);
   if (!moduleName || !hasModulePermission(snapshot, access, moduleName, "view")) return false;
   const branchId = access.branchId;
-  if (!branchId || branchId === "*") return true;
+  if (!branchId) return false;
+  if (branchId === "*") return true;
   const payload = operation.payload || {};
   const nestedRecord = (key: string) => payload[key] && typeof payload[key] === "object" ? payload[key] as Record<string, unknown> : {};
   const matchesBranch = (value: unknown) => String(value || "") === branchId;
