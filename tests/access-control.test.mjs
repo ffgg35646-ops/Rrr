@@ -238,3 +238,29 @@ test("branch-scoped business records cannot rewrite central finance entries", ()
   }));
   assert.equal(event.payload.skipFinanceSync,true);
 });
+
+
+test("branch staff can delete only specialized records belonging to their branch", () => {
+  const snapshot = createDefaultSnapshot();
+  snapshot.systemSettings.roles = [{
+    id:"branch-manager",name:"مدير فرع",permissions:{
+      "الأنظمة المتخصصة":{view:true,add:true,edit:true,delete:true}
+    }
+  }];
+  snapshot.systemSettings.preferences = {
+    ...snapshot.systemSettings.preferences,
+    businessSystems:{
+      clinic:{"module-02":[
+        {id:"patient-main",branchId:"branch-main",name:"مريض الفرع"},
+        {id:"patient-other",branchId:"branch-other",name:"مريض فرع آخر"}
+      ]}
+    }
+  };
+  const branchAccess = {privileged:false,roleName:"مدير فرع",branchId:"branch-main"};
+  const ownDelete = operation("business.record.delete",{systemKey:"clinic",moduleKey:"module-02",recordId:"patient-main"});
+  const otherDelete = operation("business.record.delete",{systemKey:"clinic",moduleKey:"module-02",recordId:"patient-other"});
+  assert.equal(canViewOperation(snapshot,branchAccess,ownDelete),true);
+  assert.equal(canViewOperation(snapshot,branchAccess,otherDelete),false);
+  assert.equal(canAccessBranchOperation(snapshot,branchAccess,ownDelete),true);
+  assert.equal(canAccessBranchOperation(snapshot,branchAccess,otherDelete),false);
+});
