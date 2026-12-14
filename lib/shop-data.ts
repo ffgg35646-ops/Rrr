@@ -1491,6 +1491,13 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const system = current[systemKey] || {};
       const rows = Array.isArray(system[moduleKey]) ? system[moduleKey] : [];
       const deletedRecord = rows.find((row) => String(row.id) === recordId);
+      if (systemKey === "pharmacy" && moduleKey === "module-03" && deletedRecord) {
+        const invoiceNo = String(deletedRecord.invoiceNo || "").trim();
+        const returns = Array.isArray(system["module-07"]) ? system["module-07"] as Array<Record<string, unknown>> : [];
+        if (returns.some((row) => String(row.originalInvoice || "").trim() === invoiceNo && String(row.status || "") !== "مرفوض")) {
+          throw new Error("لا يمكن حذف فاتورة بيع مرتبطة بمرتجع مقبول أو قيد المراجعة.");
+        }
+      }
       if (systemKey === "restaurant" && moduleKey === "module-06" && deletedRecord) {
         const linkedOrderExists = ["module-04", "module-05"].some((key) => (Array.isArray(system[key]) ? system[key] as Array<Record<string, unknown>> : []).some((order) => String(order.id) === String(deletedRecord.orderId || "") && !["تم التسليم", "ملغي"].includes(String(order.status || ""))));
         if (linkedOrderExists) throw new Error("لا يمكن حذف تذكرة مطبخ مرتبطة بطلب نشط. أغلق الطلب أو ألغِه من شاشة الطلبات أولًا.");
@@ -1511,6 +1518,12 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const purchaseModuleKey = systemKey === "restaurant" ? "module-07" : systemKey === "pharmacy" ? "module-06" : "";
       const returnModuleKey = systemKey === "pharmacy" ? "module-07" : "";
       const restaurantSale = systemKey === "restaurant" && (moduleKey === "module-04" || moduleKey === "module-05");
+      const deletedIsStockIncrease = Boolean(deletedRecord && (
+        (purchaseModuleKey && moduleKey === purchaseModuleKey) ||
+        (returnModuleKey && moduleKey === returnModuleKey && (systemKey !== "pharmacy" || !String(deletedRecord.status || "") || String(deletedRecord.status) === "مقبول")) ||
+        ((systemKey === "computer-shop" || systemKey === "spare-parts") && moduleKey === saleModuleKey && String(deletedRecord.transactionType || "بيع") === "شراء")
+      ));
+      const deletedIsStockDecrease = Boolean(deletedRecord && saleModuleKey && moduleKey === saleModuleKey && !deletedIsStockIncrease);
       const stockRows = stockModuleKey && Array.isArray(system[stockModuleKey]) ? [...system[stockModuleKey]] : [];
       const adjustStock = (itemCode: string, delta: number) => {
         const stockIndex = stockRows.findIndex((item) => [item.code, item.itemCode, item.barcode, item.partNo].some((value) => String(value || "").trim().toLowerCase() === itemCode.trim().toLowerCase()));
@@ -1528,25 +1541,15 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           const quantity = Number(part.quantity || 0);
           if (code && quantity > 0) adjustStock(code, quantity);
         });
-      } else if (deletedRecord && stockModuleKey && (purchaseModuleKey && moduleKey === purchaseModuleKey || returnModuleKey && moduleKey === returnModuleKey)) {
+      } else if (deletedRecord && stockModuleKey && (deletedIsStockIncrease || deletedIsStockDecrease)) {
         const itemCode = String(deletedRecord.itemCode || "");
         const quantity = Number(deletedRecord.quantity || 0);
-        const stockIndex = stockRows.findIndex((item) => [item.code, item.itemCode, item.barcode, item.partNo].some((value) => String(value || "").trim() === itemCode));
-        if (stockIndex >= 0 && quantity > 0) {
-          const nextQuantity = Number(stockRows[stockIndex].quantity || 0) - quantity;
-          if (nextQuantity < 0) throw new Error("لا يمكن حذف الحركة لأن الكمية المضافة تم بيعها أو صرفها بالفعل.");
-          stockRows[stockIndex] = { ...stockRows[stockIndex], quantity: nextQuantity };
-        }
-      } else if (deletedRecord && stockModuleKey && saleModuleKey && moduleKey === saleModuleKey) {
-        const itemCode = String(deletedRecord.itemCode || "");
-        const quantity = Number(deletedRecord.quantity || 0);
-        const stockIndex = stockRows.findIndex((item) => [item.code, item.itemCode, item.barcode, item.partNo].some((value) => String(value || "").trim() === itemCode));
-        if (stockIndex >= 0 && quantity > 0) stockRows[stockIndex] = { ...stockRows[stockIndex], quantity: Number(stockRows[stockIndex].quantity || 0) + quantity };
+        if (itemCode && quantity > 0) adjustStock(itemCode, deletedIsStockIncrease ? -quantity : quantity);
       }
       const nextSystem: Record<string, unknown> = {
         ...system,
         [moduleKey]: rows.filter((row) => String(row.id) !== recordId),
-        ...(deletedRecord && stockModuleKey && (restaurantSale || moduleKey === purchaseModuleKey || moduleKey === returnModuleKey || (saleModuleKey && moduleKey === saleModuleKey)) ? { [stockModuleKey]: stockRows } : {})
+        ...(deletedRecord && stockModuleKey && (restaurantSale || deletedIsStockIncrease || deletedIsStockDecrease) ? { [stockModuleKey]: stockRows } : {})
       };
       if (restaurantSale && deletedRecord) {
         const orderNo = String(deletedRecord.orderNo || "");
