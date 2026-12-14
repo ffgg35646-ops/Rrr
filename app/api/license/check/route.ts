@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
-import { getActiveDevice } from "@/lib/device-sync-auth";
+import { getActiveDevice, hashSecret } from "@/lib/device-sync-auth";
 import { type LicenseDeviceRecord, type LicensePlatform, licenseDeviceKey } from "@/lib/license-device";
 
 export const runtime = "nodejs";
@@ -9,11 +9,16 @@ const TRIAL_DAYS = 7;
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json() as { deviceId?: string; platform?: string; username?: string };
+    const body = await request.json() as { deviceId?: string; deviceSecret?: string; platform?: string; username?: string };
     const deviceId = String(body.deviceId || "");
     const platform = body.platform === "web" || body.platform === "windows" ? body.platform as LicensePlatform : null;
     if (!platform || !/^[a-zA-Z0-9_-]{12,120}$/.test(deviceId)) {
       return NextResponse.json({ error: "هوية الجهاز غير صالحة." }, { status: 400 });
+    }
+
+    const deviceSecret = String(body.deviceSecret || "");
+    if (platform === "windows" && (deviceSecret.length < 32 || deviceSecret.length > 180)) {
+      return NextResponse.json({ error: "بيانات هوية برنامج Windows غير مكتملة." }, { status: 400 });
     }
 
     const token = bearerToken(request);
@@ -37,6 +42,11 @@ export async function POST(request: Request) {
     const devices = db.collection<LicenseDeviceRecord>("license_devices");
     const now = new Date();
     const key = licenseDeviceKey(platform, deviceId);
+    const existing = await devices.findOne({ _id: key });
+    const deviceSecretHash = platform === "windows" ? hashSecret(deviceSecret) : undefined;
+    if (existing?.deviceSecretHash && deviceSecretHash && existing.deviceSecretHash !== deviceSecretHash) {
+      return NextResponse.json({ error: "سر هوية هذا الجهاز غير مطابق للتسجيل السابق." }, { status: 403 });
+    }
     await devices.updateOne(
       { _id: key },
       {
@@ -53,7 +63,8 @@ export async function POST(request: Request) {
           firstSeenAt: now,
           trialStartedAt: now,
           trialEndsAt: new Date(now.getTime() + TRIAL_DAYS * 24 * 60 * 60 * 1000),
-          status: "trial"
+          status: "trial",
+          ...(deviceSecretHash ? { deviceSecretHash } : {})
         }
       },
       { upsert: true }
