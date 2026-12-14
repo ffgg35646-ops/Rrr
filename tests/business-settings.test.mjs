@@ -131,10 +131,10 @@ test("standard sales accept the verified active promotion price and reject a for
     cart:[{itemId:"promo-item",q:1,p:80,cost:40}],disc:0,total:80,refId:null,sellerId:null,
     pay:0,paidAmount:80,date:"2026-12-14",hour:10,createdAt:"2026-12-14T10:00:00.000Z"
   };
-  state = applyShopOperation(state,op("invoice.create",{invoice},"promo-sale-op"));
+  state = applyShopOperation(state,operation("invoice.create",{invoice},"promo-sale-op"));
   assert.equal(state.docs[0].total,80);
   assert.equal(state.items[0].stock["branch-main"],9);
-  assert.throws(() => applyShopOperation(state,op("invoice.create",{invoice:{
+  assert.throws(() => applyShopOperation(state,operation("invoice.create",{invoice:{
     ...invoice,id:"promo-sale-forged",code:"PROMO-SALE-2",
     cart:[{itemId:"promo-item",q:1,p:70,cost:40}],total:70
   }},"promo-sale-forged-op")),/تعديل أسعار البيع معطل/);
