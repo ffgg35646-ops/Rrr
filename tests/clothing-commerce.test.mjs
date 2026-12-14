@@ -111,7 +111,7 @@ test("clothing delivery uses catalog prices, applies the best matching promotion
   assert.equal(state.docs[0].sourceSystem,"clothing");
 });
 
-test("clothing promotion value does not consume the cashier's manual discount allowance", () => {
+test("clothing promotions are trusted only through a delivered server-linked order", () => {
   let state = withTestItem();
   state.items[0].price = 100;
   state.systemSettings.preferences.sales = { ...state.systemSettings.preferences.sales, allowEditPrice: false };
@@ -120,17 +120,27 @@ test("clothing promotion value does not consume the cashier's manual discount al
     id:"offer-20",name:"عرض 20%",kind:"p",value:20,target:"all",targetId:"",
     startsAt:"2026-12-01",endsAt:"2026-12-31",active:true
   }},"offer-20-save"));
-  const makeInvoice = (id,disc) => ({
-    id,name:"المبيعات",partyId:"party-cash",branchId:"branch-main",
-    cart:[{itemId:"item-1",q:1,p:100,cost:18}],disc,total:100-disc,
+  const deliveryOrder = (id,invoiceId) => ({
+    id,invoiceId,code:"SHP-"+id,partyId:"party-cash",phone:"01000000000",address:"طنطا",branchId:"branch-main",
+    lines:[{itemId:"item-1",q:1,p:100,cost:18}],shippingFee:0,discountTotal:20,total:80,sourceSystem:"clothing",
+    status:"تم التسليم",company:"",trackingNo:"",notes:"",createdAt:"2026-12-14"
+  });
+  const makeInvoice = (id,disc,deliveryOrderId,price=100) => ({
+    id,deliveryOrderId,name:"المبيعات",partyId:"party-cash",branchId:"branch-main",
+    cart:[{itemId:"item-1",q:1,p:price,cost:18}],disc,total:price-disc,
     sourceSystem:"clothing",refId:null,sellerId:null,pay:-1,paidAmount:0,
     date:"2026-12-14",hour:10,createdAt:""
   });
-  // A 20% verified offer plus a 5% manual discount is within the cashier's 10% allowance.
-  state = applyShopOperation(state,op("invoice.create",{invoice:makeInvoice("promo-plus-manual-5",25)},"promo-plus-manual-5-op"));
-  assert.equal(state.docs[0].disc,25);
-  assert.equal(state.docs[0].total,75);
-  assert.throws(() => applyShopOperation(state,op("invoice.create",{invoice:makeInvoice("promo-plus-manual-15",35)},"promo-plus-manual-15-op")),/الخصم اليدوي تجاوز الحد/);
+  state.deliveryOrders.push(deliveryOrder("delivery-offer","promo-delivery-invoice"));
+  state = applyShopOperation(state,op("invoice.create",{invoice:makeInvoice("promo-delivery-invoice",20,"delivery-offer")},"promo-delivery-post"));
+  assert.equal(state.docs[0].disc,20);
+  assert.equal(state.docs[0].total,80);
+  // A regular clothing sale already uses the discounted unit price; an extra manual discount is not exempt.
+  assert.throws(() => applyShopOperation(state,op("invoice.create",{invoice:makeInvoice("regular-clothing-sale",15,undefined,80)},"regular-clothing-manual-discount")),/الخصم اليدوي تجاوز الحد/);
+  // A mismatched/missing delivery link cannot claim a promotion exemption.
+  assert.throws(() => applyShopOperation(state,op("invoice.create",{invoice:makeInvoice("forged-delivery-link",0,"missing-order")},"forged-delivery-link-op")),/فاتورة الشحن لا تطابق/);
+  state.deliveryOrders.push(deliveryOrder("delivery-over-limit","promo-delivery-over-limit"));
+  assert.throws(() => applyShopOperation(state,op("invoice.create",{invoice:makeInvoice("promo-delivery-over-limit",35,"delivery-over-limit")},"promo-delivery-over-limit-op")),/الخصم اليدوي تجاوز الحد/);
 });
 
 test("clothing sales returns inherit the source activity tag for accurate reporting", () => {
