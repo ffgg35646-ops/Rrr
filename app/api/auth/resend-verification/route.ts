@@ -21,10 +21,10 @@ export async function POST(request: Request) {
 
     const db = await getDb();
     const users = db.collection("users");
-    const user = await users.findOne({ email, emailVerified: { $ne: true } });
+    const user = await users.findOne({ email, emailVerified: { $ne: true }, active: { $ne: false } });
     if (user) {
       const token = newSecret(32);
-      await users.updateOne({ _id: user._id, emailVerified: { $ne: true } }, { $set: {
+      await users.updateOne({ _id: user._id, emailVerified: { $ne: true }, active: { $ne: false } }, { $set: {
         emailVerificationHash: hashSecret(token),
         emailVerificationExpiresAt: new Date(Date.now() + 30 * 60 * 1000)
       } });
