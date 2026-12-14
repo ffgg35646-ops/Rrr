@@ -74,3 +74,22 @@ test("flight booking tickets can be cancelled through action, while paid ticket 
   );
   assert.deepEqual(getSpecializedWorkflowActions("flight-booking", "module-05", row({ status: "ملغاة" })), []);
 });
+test("computer repair actions expose the sequential received, inspection, repair and handover states", () => {
+  assert.deepEqual(
+    patches(getSpecializedWorkflowActions("computer-shop", "module-08", row({ status: "مستلم" }))),
+    [{ status: "قيد الفحص" }]
+  );
+  assert.deepEqual(
+    patches(getSpecializedWorkflowActions("computer-shop", "module-08", row({ status: "قيد الفحص" }))),
+    [{ status: "قيد الإصلاح" }, { status: "جاهز" }]
+  );
+  assert.deepEqual(
+    patches(getSpecializedWorkflowActions("computer-shop", "module-08", row({ status: "قيد الإصلاح" }))),
+    [{ status: "جاهز" }]
+  );
+  assert.deepEqual(
+    patches(getSpecializedWorkflowActions("computer-shop", "module-08", row({ status: "جاهز" }))),
+    [{ status: "تم التسليم" }]
+  );
+  assert.deepEqual(getSpecializedWorkflowActions("computer-shop", "module-08", row({ status: "تم التسليم" })), []);
+});
