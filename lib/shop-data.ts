@@ -1387,7 +1387,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         "law-office:module-04": { fields:["name"], message:"اسم المحكمة مسجل بالفعل." },
         "law-office:module-08": { fields:["documentNo"], message:"رقم المستند مسجل بالفعل لهذه القضية." },
         "clinic:module-08": { fields:["invoiceNo"], message:"رقم فاتورة العيادة مستخدم بالفعل." },
-        "driving-school:module-07": { fields:["trainee","lessonDate"], message:"تم تسجيل حضور هذا المتدرب لهذا التاريخ بالفعل." },
+        "driving-school:module-07": { fields:["trainee","lessonNo","lessonDate"], message:"تم تسجيل حضور هذا المتدرب لهذا الدرس في هذا التاريخ بالفعل." },
         "driving-school:module-08": { fields:["trainee","examDate","examType"], message:"تم تسجيل هذا الاختبار للمتدرب في هذا التاريخ بالفعل." },
         "clinic:module-09": { fields:["policyNo"], message:"رقم وثيقة التأمين مسجل بالفعل." },
         "salon:module-03": { fields:["employee","date","time"], message:"هذا الموعد محجوز بالفعل للحلاق في نفس الوقت." },
@@ -1534,6 +1534,35 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (!["مسجل", "قيد التدريب", "مكتمل"].includes(String(record.status || "مسجل"))) {
           throw new Error("حالة المتدرب غير صحيحة.");
         }
+      }
+      if (systemKey === "driving-school" && moduleKey === "module-05") {
+        const trainee = String(record.trainee || "").trim();
+        const instructor = String(record.instructor || "").trim();
+        const vehicle = String(record.vehicle || "").trim();
+        const lessonNo = String(record.lessonNo || "").trim();
+        const start = timeMinutes(record.startTime), end = timeMinutes(record.endTime);
+        if (!relatedRows("module-02").some((row) => String(row.name || "").trim() === trainee)) {
+          throw new Error("المتدرب غير مسجل في المدرسة.");
+        }
+        if (!relatedRows("module-03").some((row) => String(row.name || "").trim() === instructor && String(row.status || "متاح") !== "غير نشط")) {
+          throw new Error("المدرب غير مسجل أو غير نشط.");
+        }
+        const vehicleRecord = relatedRows("module-04").find((row) => String(row.vehicle || row.plateNo || "").trim() === vehicle);
+        if (!vehicleRecord || !["جاهزة","متاحة"].includes(String(vehicleRecord.status || ""))) {
+          throw new Error("المركبة غير مسجلة أو غير جاهزة للتدريب.");
+        }
+        if (!relatedRows("module-06").some((row) => String(row.lessonNo || "").trim() === lessonNo)) {
+          throw new Error("رقم الدرس غير موجود في المنهج التدريبي.");
+        }
+        const hours = Number(record.hours);
+        if (!validDate(record.lessonDate) || start < 0 || end <= start || !Number.isFinite(hours) || hours <= 0) {
+          throw new Error("راجع تاريخ الدرس وفترة الوقت وعدد الساعات.");
+        }
+        const overlap = rows.some((row) => String(row.id) !== String(record.id) && String(row.status || "") !== "ملغي" &&
+          String(row.lessonDate || "") === String(record.lessonDate || "") &&
+          (String(row.instructor || "").trim() === instructor || String(row.vehicle || "").trim() === vehicle) &&
+          (() => { const otherStart = timeMinutes(row.startTime), otherEnd = timeMinutes(row.endTime); return otherStart >= 0 && otherEnd > otherStart && start < otherEnd && otherStart < end; })());
+        if (overlap) throw new Error("يوجد درس آخر متداخل للمدرب أو المركبة في نفس الموعد.");
       }
       if (systemKey === "driving-school" && moduleKey === "module-06") {
         const lessonNo = String(record.lessonNo || "").trim();
