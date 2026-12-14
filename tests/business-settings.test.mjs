@@ -47,3 +47,30 @@ test("purchase custom included tax is applied using the selected stored tax rate
   assert.equal(state.purchaseOrders[0].lines[0].tax, 5);
   assert.equal(state.purchaseOrders[0].lines[0].total, 100);
 });
+
+test("HR payroll requires attendance when configured and calculates from employee salary", () => {
+  let state = createDefaultSnapshot();
+  state.systemSettings.preferences = { hr: { requireAttendance: true, workdayHours: 8 } };
+  state = applyShopOperation(state, operation("hrms.save", {
+    kind: "employees",
+    record: { id: "employee-payroll-1", code: "EMP-1", name: "موظف", basicSalary: 12000, status: "نشط" }
+  }, "seed-hr-employee"));
+  assert.throws(() => applyShopOperation(state, operation("hrms.save", {
+    kind: "payroll",
+    record: { id: "payroll-no-attendance", employeeId: "employee-payroll-1", month: "2026-12", basic: 1, allowances: 500, deductions: 200 }
+  }, "payroll-without-attendance")), /تسجيل حضور الموظف/);
+  state = applyShopOperation(state, operation("hrms.save", {
+    kind: "attendance",
+    record: { id: "attendance-payroll-1", employeeId: "employee-payroll-1", date: "2026-12-14", checkIn: "09:00", status: "حاضر" }
+  }, "seed-hr-attendance"));
+  state = applyShopOperation(state, operation("hrms.save", {
+    kind: "payroll",
+    record: { id: "payroll-with-attendance", employeeId: "employee-payroll-1", month: "2026-12", basic: 1, allowances: 500, deductions: 200 }
+  }, "payroll-with-attendance"));
+  assert.equal(state.hrms.payroll[0].basic, 12000);
+  assert.equal(state.hrms.payroll[0].net, 12300);
+  assert.throws(() => applyShopOperation(state, operation("hrms.save", {
+    kind: "payroll",
+    record: { id: "payroll-duplicate", employeeId: "employee-payroll-1", month: "2026-12", allowances: 0, deductions: 0 }
+  }, "payroll-duplicate")), /بالفعل/);
+});
