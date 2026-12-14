@@ -153,7 +153,7 @@ export default function HomePage() {
     setLicenseMessage("");
 
     const cached = await db.kv.get("licenseState");
-    const cachedValue = cached?.value as { status?: LicenseStatus; trialEndsAt?: string; activatedAt?: string | null } | undefined;
+    const cachedValue = cached?.value as { status?: LicenseStatus; trialEndsAt?: string; activatedAt?: string | null; checkedAt?: string } | undefined;
     const applyCached = () => {
       if (cachedValue?.status === "blocked") {
         setLicenseStatus("blocked");
@@ -165,7 +165,13 @@ export default function HomePage() {
         return;
       }
       const ends = cachedValue?.trialEndsAt ? new Date(cachedValue.trialEndsAt).getTime() : 0;
-      if (ends > Date.now()) {
+      const checkedAt = cachedValue?.checkedAt ? new Date(cachedValue.checkedAt).getTime() : 0;
+      // A trial entitlement is based on server time. If the local clock is
+      // moved materially behind the last server check, fail closed while offline.
+      if (ends > 0 && checkedAt > 0 && Date.now() < checkedAt - 5 * 60 * 1000) {
+        setLicenseStatus("activation_required");
+        setLicenseMessage("تم اكتشاف تغيير في ساعة الجهاز. اتصل بالإنترنت لإعادة التحقق من الترخيص.");
+      } else if (ends > Date.now()) {
         setLicenseStatus("trial");
         setLicenseTrialEndsAt(cachedValue?.trialEndsAt || "");
       } else if (ends) {
@@ -739,6 +745,10 @@ export default function HomePage() {
   }
 
   async function commitOperation(type: string, payload: Record<string, unknown>) {
+    if (licenseStatus !== "trial" && licenseStatus !== "active") {
+      setLicenseMessage("لا يمكن تنفيذ العمليات قبل تسجيل الجهاز أو تفعيل الترخيص.");
+      return;
+    }
     const operation: LocalOperation = {
       id: makeId(),
       type,
@@ -772,6 +782,10 @@ export default function HomePage() {
 
   async function saveName(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (licenseStatus !== "trial" && licenseStatus !== "active") {
+      setLicenseMessage("لا يمكن تنفيذ العمليات قبل تسجيل الجهاز أو تفعيل الترخيص.");
+      return;
+    }
     const name = renameValue.trim();
     if (!name) return;
     const op: LocalOperation = {
