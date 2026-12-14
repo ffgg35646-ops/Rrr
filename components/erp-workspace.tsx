@@ -960,6 +960,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [attachments, setAttachments] = useState<PurchaseOrder["attachments"]>([]);
     const [tab, setTab] = useState<"discount" | "store">("discount");
     const [saving, setSaving] = useState(false);
+    const [receivingId, setReceivingId] = useState("");
     const suppliers = activeParties.filter((party) => party.c === 0);
     const nextCode = "P-1-" + String(snapshot.purchaseOrders.length + 1).padStart(6, "0");
     const lineAmounts = lines.map((line) => {
@@ -987,6 +988,13 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         reader.readAsDataURL(file);
       })));
       setAttachments((old) => [...old, ...encoded]);
+    };
+    const receive = async (order: PurchaseOrder) => {
+      if (order.status !== "أمر شراء" || order.convertedInvoiceId) return;
+      setReceivingId(order.id);
+      const ok = await run("purchaseOrder.receive", { purchaseOrderId: order.id });
+      setReceivingId("");
+      if (ok) feedback("تم استلام أمر الشراء وإنشاء فاتورة المشتريات وتحديث المخزون وحساب المورد.");
     };
     const save = async (event: FormEvent, status: PurchaseOrder["status"]) => {
       event.preventDefault();
@@ -1060,8 +1068,11 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         </form>
       </Panel>
       <Panel title="طلبات وأوامر الشراء المسجلة">
-        <DataTable headers={["الرقم", "التاريخ", "المورد", "المستودع", "الحالة", "عدد البنود", "الإجمالي"]}>
-          {snapshot.purchaseOrders.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((order) => <tr key={order.id}><td>{order.code}</td><td>{dateText(order.date)}</td><td>{snapshot.parties.find((party) => party.id === order.partyId)?.n || "—"}</td><td>{snapshot.branches.find((branch) => branch.id === order.branchId)?.n || "—"}</td><td>{order.status}</td><td>{order.lines.length}</td><td>{formatMoney(order.total)}</td></tr>)}
+        <DataTable headers={["الرقم", "التاريخ", "المورد", "المستودع", "الحالة", "عدد البنود", "الإجمالي", "الإجراء"]}>
+          {snapshot.purchaseOrders.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((order) => {
+            const linkedInvoice = order.convertedInvoiceId ? snapshot.docs.find((doc) => doc.id === order.convertedInvoiceId) : undefined;
+            return <tr key={order.id}><td>{order.code}</td><td>{dateText(order.date)}</td><td>{snapshot.parties.find((party) => party.id === order.partyId)?.n || "—"}</td><td>{snapshot.branches.find((branch) => branch.id === order.branchId)?.n || "—"}</td><td>{order.status}</td><td>{order.lines.length}</td><td>{formatMoney(order.total)}</td><td>{order.status === "أمر شراء" && !order.convertedInvoiceId ? <Action type="button" disabled={receivingId === order.id} onClick={() => void receive(order)}>{receivingId === order.id ? "جارٍ الاستلام..." : "استلام وإنشاء فاتورة"}</Action> : linkedInvoice ? <span>{linkedInvoice.code || "فاتورة مشتريات"}</span> : "—"}</td></tr>;
+          })}
           {!snapshot.purchaseOrders.length && <Empty>لا توجد طلبات شراء مسجلة.</Empty>}
         </DataTable>
       </Panel>
