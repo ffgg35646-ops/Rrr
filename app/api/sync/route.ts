@@ -36,7 +36,7 @@ async function enforceSyncPurpose(storeId: string, side: SyncSide, clientId: str
   const purpose = (["manual", "automatic", "passive-upload", "passive-pull"] as string[]).includes(purposeValue)
     ? purposeValue as SyncPurpose
     : fallback;
-  const record = await (await getDb()).collection("sync_modes").findOne({ _id: storeId });
+  const record = await (await getDb()).collection<Document>("sync_modes").findOne({ _id: storeId });
   const mode = record?.mode || "manual";
   const ownerSide = record?.ownerSide || (mode === "auto-web" ? "web" : mode === "auto-windows" ? "windows" : null);
   const ownerClientId = String(record?.ownerClientId || "");
@@ -56,9 +56,9 @@ async function enforceSyncPurpose(storeId: string, side: SyncSide, clientId: str
     : "التحديث التلقائي مفعّل من Windows؛ تم إيقاف المزامنة اليدوية والتلقائية من الويب.";
 }
 
-async function markAutomaticRun(storeId: string, side: SyncSide) {
-  await (await getDb()).collection("sync_modes").updateOne(
-    { _id: storeId, ownerSide: side, mode: side === "web" ? "auto-web" : "auto-windows" },
+async function markAutomaticRun(storeId: string, side: SyncSide, clientId: string) {
+  await (await getDb()).collection<Document>("sync_modes").updateOne(
+    { _id: storeId, ownerSide: side, ownerClientId: clientId, mode: side === "web" ? "auto-web" : "auto-windows" },
     { $set: { lastRunAt: new Date() } }
   );
 }
@@ -157,7 +157,7 @@ export async function GET(request: Request) {
     const complete = events.length === expectedCount &&
       events.every((event, index) => Number(event.sequence) === since + index + 1);
     const nextCursor = events.length === 500 ? lastSequence : cursor;
-    if (request.headers.get("x-rrr-sync-purpose") === "automatic") await markAutomaticRun(storeId, identity.side);
+    if (request.headers.get("x-rrr-sync-purpose") === "automatic") await markAutomaticRun(storeId, identity.side, identity.clientId);
 
     return NextResponse.json({
       events: events.map((event) => ({
@@ -184,7 +184,7 @@ export async function POST(request: Request) {
     }
 
     const storeId = identity.storeId!;
-    const purposeError = await enforceSyncPurpose(storeId, identity.side, request);
+    const purposeError = await enforceSyncPurpose(storeId, identity.side, identity.clientId, request);
     if (purposeError) return NextResponse.json({ error: purposeError, modeBlocked: true }, { status: 409 });
     if (request.headers.get("x-rrr-sync-purpose") === "automatic") await markAutomaticRun(storeId, identity.side);
     const body = await request.json() as { ops?: ShopOperation[]; deviceId?: string };
