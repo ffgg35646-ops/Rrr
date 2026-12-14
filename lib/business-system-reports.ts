@@ -76,7 +76,7 @@ export function buildBusinessSystemReport(
 ): BusinessReportResult {
   const source = data || {};
   const sections = modules
-    .filter((module) => module.key !== "module-01" && (onlyModule === "all" || onlyModule === module.key))
+    .filter((module) => module.key !== "module-01" && !/تقارير|التقارير/.test(module.label) && (onlyModule === "all" || onlyModule === module.key))
     .map((module) => {
       const records = Array.isArray(source[module.key]) ? source[module.key] : [];
       const entries: BusinessReportEntry[] = records.flatMap((record, index) => {
