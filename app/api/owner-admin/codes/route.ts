@@ -22,9 +22,8 @@ export async function GET(request: Request) {
         windows: item.uses?.windows ? { username: item.uses.windows.username, deviceId: item.uses.windows.deviceId, usedAt: item.uses.windows.usedAt } : null
       }))
     });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "تعذر تحميل أكواد التفعيل.";
-    return NextResponse.json({ error: message }, { status: 503 });
+  } catch {
+    return NextResponse.json({ error: "تعذر تحميل أكواد التفعيل حاليًا." }, { status: 503 });
   }
 }
 
@@ -48,8 +47,7 @@ export async function POST(request: Request) {
       id: String(result.insertedId),
       message: "الكود صالح لاستخدام واحد على الويب واستخدام واحد على Windows. كل نوع له استخدام مستقل."
     });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "تعذر إنشاء كود التفعيل.";
-    return NextResponse.json({ error: message }, { status: 503 });
+  } catch {
+    return NextResponse.json({ error: "تعذر إنشاء كود التفعيل حاليًا." }, { status: 503 });
   }
 }
