@@ -285,7 +285,7 @@ export default function HomePage() {
     }
   }
 
-  async function uploadPendingOnly(session: AuthSession, purpose: "manual" | "passive-upload" = "passive-upload"): Promise<boolean> {
+  async function uploadPendingOnly(session: AuthSession, purpose: "manual" | "automatic" | "passive-upload" = "passive-upload"): Promise<boolean> {
     const bearer = session.deviceToken || session.token;
     if (!navigator.onLine || !bearer || syncInProgressRef.current) return false;
     syncInProgressRef.current = true;
