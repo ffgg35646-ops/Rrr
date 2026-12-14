@@ -527,7 +527,7 @@ function parseRestaurantRecipe(value: unknown): Array<{ itemCode: string; quanti
   return rows;
 }
 
-function restaurantKitchenStatus(orderStatus: string, delivery: boolean) {
+function restaurantKitchenStatus(orderStatus: string) {
   if (orderStatus === "قيد التجهيز") return "قيد التحضير";
   if (orderStatus === "جاهز" || orderStatus === "خرج للتوصيل") return "جاهز";
   if (orderStatus === "تم التسليم") return "تم التسليم";
@@ -552,8 +552,10 @@ function restaurantTableRowsAfterOrder(system: Record<string, unknown>, orders: 
     .filter(Boolean));
   return tables.map((table) => {
     const tableNo = String(table.tableNo || "").trim();
-    if (!tableNo || String(table.status || "") === "صيانة" || String(table.status || "") === "محجوزة") return table;
-    return { ...table, status: activeTables.has(tableNo) ? "مشغولة" : "متاحة" };
+    if (!tableNo || String(table.status || "") === "صيانة") return table;
+    if (activeTables.has(tableNo)) return { ...table, status: "مشغولة" };
+    if (String(table.status || "") === "محجوزة") return table;
+    return { ...table, status: "متاحة" };
   });
 }
 
@@ -1308,6 +1310,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (!itemCode || !Number.isFinite(quantity) || quantity <= 0) throw new Error("أدخل كود الصنف وكمية صحيحة لإضافة المخزون.");
         adjustStock(itemCode, quantity);
       }
+      let linkedRestaurantOrder: { moduleKey: string; rows: Array<Record<string, unknown>> } | null = null;
       if (restaurantKitchen) {
         const orderNo = String(record.orderNo || "").trim();
         const ticketStatus = String(record.status || "انتظار");
@@ -1327,7 +1330,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         record.quantity = linkedOrder.quantity;
         const nextStatus = restaurantOrderStatus(ticketStatus, linkedOrderModule === "module-05");
         linkedRows[linkedIndex] = { ...linkedOrder, status: nextStatus, updatedAt: nowIso() };
-        system[linkedOrderModule] = linkedRows;
+        linkedRestaurantOrder = { moduleKey: linkedOrderModule, rows: linkedRows };
       }
       if (index >= 0) rows[index] = { ...rows[index], ...record };
       else rows.unshift(record);
@@ -1341,7 +1344,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const ticketId = "restaurant-kitchen:" + String(record.id);
         const delivery = moduleKey === "module-05";
         const orderStatus = String(record.status || "جديد");
-        const mappedStatus = restaurantKitchenStatus(orderStatus, delivery);
+        const mappedStatus = restaurantKitchenStatus(orderStatus);
         const ticketIndex = kitchenRows.findIndex((ticket) => String(ticket.id) === ticketId);
         if (orderStatus === "ملغي") {
           nextSystem["module-06"] = kitchenRows.filter((ticket) => String(ticket.id) !== ticketId);
@@ -1372,6 +1375,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           nextSystem["module-02"] = restaurantTableRowsAfterOrder(nextSystem, allOrders);
         }
       }
+      if (linkedRestaurantOrder) nextSystem[linkedRestaurantOrder.moduleKey] = linkedRestaurantOrder.rows;
       if (restaurantKitchen) {
         const allOrders = [...(Array.isArray(nextSystem["module-04"]) ? nextSystem["module-04"] as Array<Record<string, unknown>> : []),
           ...(Array.isArray(nextSystem["module-05"]) ? nextSystem["module-05"] as Array<Record<string, unknown>> : [])];
@@ -1402,7 +1406,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const rows = Array.isArray(system[moduleKey]) ? system[moduleKey] : [];
       const deletedRecord = rows.find((row) => String(row.id) === recordId);
       if (systemKey === "restaurant" && moduleKey === "module-06" && deletedRecord) {
-        const linkedOrderExists = ["module-04", "module-05"].some((key) => (Array.isArray(system[key]) ? system[key] as Array<Record<string, unknown>> : []).some((order) => String(order.id) === String(deletedRecord.orderId || "")));
+        const linkedOrderExists = ["module-04", "module-05"].some((key) => (Array.isArray(system[key]) ? system[key] as Array<Record<string, unknown>> : []).some((order) => String(order.id) === String(deletedRecord.orderId || "") && !["تم التسليم", "ملغي"].includes(String(order.status || ""))));
         if (linkedOrderExists) throw new Error("لا يمكن حذف تذكرة مطبخ مرتبطة بطلب نشط. أغلق الطلب أو ألغِه من شاشة الطلبات أولًا.");
       }
       if (systemKey === "restaurant" && moduleKey === "module-03" && deletedRecord) {
