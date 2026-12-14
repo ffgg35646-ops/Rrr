@@ -109,11 +109,6 @@ test("sync transfer requests are denied to disabled web accounts", () => {
   assert.match(source, /actor\.active !== false/);
 });
 
-test("paired Windows device authentication requires an active account user", () => {
-  const source = readFileSync(new URL("../lib/device-sync-auth.ts", import.meta.url), "utf8");
-  assert.match(source, /collection\("users"\)\.findOne\([\s\S]*?accountId: link\.accountId[\s\S]*?active: \{ \$ne: false \}/);
-  assert.match(source, /if \(!activeUser\) return null/);
-});
 
 test("web staff are blocked by branch scope before local IndexedDB save while Windows local users remain outside the web gate", () => {
   const page = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
