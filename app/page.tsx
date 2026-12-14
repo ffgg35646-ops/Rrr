@@ -647,10 +647,10 @@ export default function HomePage() {
       if (navigator.onLine) void refreshSyncMode(auth, true);
     }, 15000);
     return () => window.clearInterval(statusPoll);
-  }, [auth]);
+  }, [auth, licenseStatus]);
 
   useEffect(() => {
-    if (!auth || syncModeLoading) return;
+    if (!auth || (licenseStatus !== "trial" && licenseStatus !== "active") || syncModeLoading) return;
     const isOwner = syncIsOwner;
 
     const runBackgroundCycle = async () => {
@@ -693,7 +693,7 @@ export default function HomePage() {
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
     };
-  }, [auth, syncMode, syncIntervalSeconds, syncModeLoading, syncIsOwner]);
+  }, [auth, syncMode, syncIntervalSeconds, syncModeLoading, syncIsOwner, licenseStatus]);
 
   async function handleLogin(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
