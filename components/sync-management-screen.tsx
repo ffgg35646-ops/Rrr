@@ -46,7 +46,6 @@ export default function SyncManagementScreen({
 }: Props) {
   const [changing, setChanging] = useState(false);
   const ownMode: SyncModeName = side === "web" ? "auto-web" : "auto-windows";
-  const otherMode: SyncModeName = side === "web" ? "auto-windows" : "auto-web";
   const ownedElsewhere = mode !== "manual" && !isOwner;
   const manualEnabled = mode === "manual" && !busy && !loading;
   const autoEnabled = (mode === "manual" || isOwner) && !changing && !loading && linked && online;
