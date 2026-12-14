@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { canApplyOperation, canAccessHRMSOperation, restrictOperationForAccess, canViewOperation, restrictSnapshotForAccess, permissionModuleForOperation } from "../lib/access-control.ts";
+import { canApplyOperation, canAccessHRMSOperation, canAccessBranchOperation, restrictOperationForAccess, canViewOperation, restrictSnapshotForAccess, permissionModuleForOperation } from "../lib/access-control.ts";
 import { createDefaultSnapshot } from "../lib/shop-data.ts";
 
 const operation = (type, payload = {}) => ({ id: "op-" + type, type, payload, createdAt: "2026-12-14T00:00:00.000Z" });
@@ -172,4 +172,20 @@ test("branch-scoped sync events hide other branches and redact foreign stock qua
   assert.deepEqual(safe.payload.item.stock,{"branch-main":5});
   assert.deepEqual(safe.payload.item.variants[0].stock,{"branch-main":2});
   assert.equal(safe.payload.item.stock["branch-other"],undefined);
+});
+
+
+test("branch-scoped approvals cannot mutate another branch or shared financial balances", () => {
+  const snapshot = createDefaultSnapshot();
+  snapshot.branches.push({id:"branch-other",key:"other",n:"فرع آخر"});
+  snapshot.purchaseOrders.push({id:"po-other",code:"PO-OTHER",partyId:"party-supplier-cash",branchId:"branch-other",date:"2026-12-14",lines:[],subtotal:0,invoiceDiscount:0,invoiceDiscountType:"v",total:0,notes:"",attachments:[],status:"طلب شراء",createdAt:"2026-12-14"});
+  snapshot.stockRequests.push({id:"request-other",branchId:"branch-other",type:"صرف",source:"طلب",note:"",date:"2026-12-14",requestedBy:"",lines:[],status:"في انتظار الإذن"});
+  snapshot.quotes.push({id:"quote-other",code:"Q-OTHER",partyId:"party-cash",branchId:"branch-other",date:"2026-12-14",lines:[],subtotal:0,discount:0,total:0,status:"جديد",createdAt:"2026-12-14"});
+  const branchAccess = {privileged:false,roleName:"مدير فرع",branchId:"branch-main"};
+  assert.equal(canAccessBranchOperation(snapshot,branchAccess,operation("purchaseOrder.approval",{purchaseOrderId:"po-other",status:"معتمد"})),false);
+  assert.equal(canAccessBranchOperation(snapshot,branchAccess,operation("stock.request.reject",{requestId:"request-other"})),false);
+  assert.equal(canAccessBranchOperation(snapshot,branchAccess,operation("quote.delete",{quoteId:"quote-other"})),false);
+  assert.equal(canAccessBranchOperation(snapshot,branchAccess,operation("voucher.create",{voucher:{amount:100}})),false);
+  assert.equal(canAccessBranchOperation(snapshot,branchAccess,operation("stock.adjust",{branchId:"branch-other"})),false);
+  assert.equal(canViewOperation(snapshot,branchAccess,operation("stock.request.reject",{requestId:"request-other"})),false);
 });
