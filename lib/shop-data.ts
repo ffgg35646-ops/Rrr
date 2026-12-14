@@ -1896,7 +1896,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           throw new Error("يشترط اجتياز الاختبار النظري والاختبار العملي قبل إصدار الشهادة.");
         }
         const attendedHours = relatedRows("module-07").filter((row) =>
-          String(row.trainee || "").trim() === trainee && String(row.attendance || "") === "حضر" &&
+          String(row.trainee || "").trim() === trainee &&
+          String(row.instructor || "").trim() === String(record.instructor || "").trim() &&
+          String(row.attendance || "") === "حضر" &&
           String(row.lessonDate || "") <= completionDate
         ).reduce((sum, row) => sum + Number(row.hours || 0), 0);
         if (hours > attendedHours) throw new Error("ساعات الشهادة تتجاوز ساعات الحضور الفعلية المسجلة.");
