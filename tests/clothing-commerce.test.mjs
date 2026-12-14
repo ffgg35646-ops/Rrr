@@ -91,6 +91,11 @@ test("clothing delivery uses catalog prices, applies the best matching promotion
     {id:"offer-fixed",name:"خصم 7",kind:"v",value:7,target:"item",targetId:"item-1",startsAt:"2026-12-01",endsAt:"2026-12-31",active:true}
   ];
   for (const promotion of promotions) state = applyShopOperation(state,op("promotion.save",{promotion},"save-"+promotion.id));
+  assert.throws(() => applyShopOperation(state,op("invoice.create",{invoice:{
+    id:"forged-clothing-discount",name:"المبيعات",partyId:"party-cash",branchId:"branch-main",
+    cart:[{itemId:"item-1",q:2,p:25,cost:18}],disc:15,total:35,sourceSystem:"clothing",
+    refId:null,sellerId:null,pay:-1,paidAmount:0,date:"2026-12-14",hour:10,createdAt:""
+  }},"forged-clothing-discount-op")),/الخصم اليدوي تجاوز الحد/);
   const order = {id:"ship-promo",code:"SHP-PROMO",partyId:"party-cash",phone:"01000000000",address:"طنطا",branchId:"branch-main",
     lines:[{itemId:"item-1",q:2,p:0,cost:0}],shippingFee:40,sourceSystem:"clothing",status:"جديد",company:"",trackingNo:"",notes:""};
   state = applyShopOperation(state,op("delivery.create",{order},"ship-promo-create"));
