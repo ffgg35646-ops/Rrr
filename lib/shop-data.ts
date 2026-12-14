@@ -1267,10 +1267,36 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const menuRows = Array.isArray(system["module-03"]) ? system["module-03"] as Array<Record<string, unknown>> : [];
         const menuItem = menuRows.find((item) => String(item.itemCode || "").trim().toLowerCase() === menuCode.toLowerCase());
         if (!menuItem || String(menuItem.available || "نعم") === "لا") throw new Error("الوجبة غير موجودة في قائمة الطعام أو موقوفة.");
-        if (moduleKey === "module-04" && !String(record.tableNo || "").trim()) throw new Error("اختر رقم الطاولة لطلب الصالة.");
+        if (moduleKey === "module-04") {
+          const tableNo = String(record.tableNo || "").trim();
+          const tables = Array.isArray(system["module-02"]) ? system["module-02"] as Array<Record<string, unknown>> : [];
+          const table = tables.find((entry) => String(entry.tableNo || "").trim() === tableNo);
+          if (!tableNo || !table) throw new Error("اختر طاولة مسجلة في قسم الطاولات والصالات.");
+          if (String(table.status || "") === "صيانة") throw new Error("هذه الطاولة تحت الصيانة ولا يمكن فتح طلب عليها.");
+        }
         if (moduleKey === "module-05" && (!String(record.customer || "").trim() || !String(record.phone || "").trim() || !String(record.address || "").trim())) {
           throw new Error("اسم العميل والهاتف وعنوان التوصيل مطلوبة لطلب التوصيل.");
         }
+        const unitPrice = Number(record.unitPrice || menuItem.unitPrice || 0);
+        const discount = Number(record.discount || 0);
+        const deliveryFee = moduleKey === "module-05" ? Number(record.deliveryFee || 0) : 0;
+        const gross = quantity * unitPrice;
+        if (!Number.isFinite(unitPrice) || unitPrice < 0 || !Number.isFinite(discount) || discount < 0 || discount > gross || !Number.isFinite(deliveryFee) || deliveryFee < 0) {
+          throw new Error("راجع سعر الوجبة والخصم ورسوم التوصيل.");
+        }
+        const total = Math.round((gross - discount + deliveryFee) * 100) / 100;
+        const paid = Number(record.paid || 0);
+        if (!Number.isFinite(paid) || paid < 0 || paid > total) throw new Error("المبلغ المدفوع يجب ألا يقل عن صفر أو يتجاوز إجمالي الطلب.");
+        record.unitPrice = unitPrice;
+        record.discount = discount;
+        record.deliveryFee = deliveryFee;
+        record.total = total;
+        record.paid = paid;
+        record.status = String(record.status || "جديد");
+        const allowedStatuses = moduleKey === "module-05"
+          ? ["جديد", "تم التأكيد", "قيد التجهيز", "خرج للتوصيل", "تم التسليم", "ملغي"]
+          : ["جديد", "قيد التجهيز", "جاهز", "تم التسليم", "ملغي"];
+        if (!allowedStatuses.includes(String(record.status))) throw new Error("حالة الطلب غير معروفة.");
         const orderConflict = [...(Array.isArray(system["module-04"]) ? system["module-04"] as Array<Record<string, unknown>> : []),
           ...(Array.isArray(system["module-05"]) ? system["module-05"] as Array<Record<string, unknown>> : [])]
           .some((row) => row.id !== record.id && String(row.orderNo || "").trim().toLowerCase() === orderNo.toLowerCase());
@@ -1320,6 +1346,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           return orderRows.some((order) => String(order.id) === String(record.orderId || "") || String(order.orderNo || "").trim().toLowerCase() === orderNo.toLowerCase());
         });
         if (!linkedOrderModule) throw new Error("لا يوجد طلب مطعم مطابق لرقم الطلب المدخل.");
+        const matchingOrder = (system[linkedOrderModule] as Array<Record<string, unknown>>).find((order) => String(order.id) === String(record.orderId || "") || String(order.orderNo || "").trim().toLowerCase() === orderNo.toLowerCase());
+        const duplicateTicket = rows.find((ticket) => ticket.id !== record.id && String(ticket.orderId || "") === String(matchingOrder?.id || ""));
+        if (duplicateTicket) throw new Error("يوجد بالفعل تذكرة مطبخ مرتبطة بهذا الطلب.");
+        if (!["انتظار", "قيد التحضير", "جاهز", "تم التسليم", "ملغي"].includes(ticketStatus)) throw new Error("حالة تذكرة المطبخ غير صحيحة.");
         const linkedRows = [...(system[linkedOrderModule] as Array<Record<string, unknown>>)];
         const linkedIndex = linkedRows.findIndex((order) => String(order.id) === String(record.orderId || "") || String(order.orderNo || "").trim().toLowerCase() === orderNo.toLowerCase());
         const linkedOrder = linkedRows[linkedIndex];
