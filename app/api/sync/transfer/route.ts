@@ -8,13 +8,44 @@ export const runtime = "nodejs";
 
 async function identity(request: Request) {
   const session = verifySession(bearerToken(request));
-  if (session?.storeId) return {
-    storeId: String(session.storeId),
-    accountId: String(session.accountId || ""),
-    userId: String(session.sub || ""),
-    side: "web" as const,
-    clientId: String(session.deviceId || request.headers.get("x-rrr-client-id") || "web-legacy").slice(0, 120)
-  };
+  const requestedDeviceId = String(request.headers.get("x-rrr-device-id") || "").trim().slice(0, 120);
+  if (session?.storeId) {
+    if (requestedDeviceId) {
+      if (!session.accountId || !ObjectId.isValid(session.sub) || String(session.deviceId || "") !== requestedDeviceId) return null;
+      const db = await getDb();
+      const actor = await db.collection("users").findOne({
+        _id: new ObjectId(session.sub),
+        accountId: session.accountId,
+        storeId: session.storeId
+      });
+      if (!actor || actor.active === false) return null;
+      const linkFilter = {
+        accountId: session.accountId,
+        storeId: session.storeId,
+        deviceId: requestedDeviceId,
+        status: "active",
+        revokedAt: { $exists: false }
+      };
+      if (!await db.collection("device_links").findOne(linkFilter)) return null;
+      await db.collection("device_links").updateOne(linkFilter, {
+        $set: { lastSeenAt: new Date(), username: String(actor.username || session.username || "") }
+      });
+      return {
+        storeId: String(session.storeId),
+        accountId: String(session.accountId),
+        userId: String(session.sub),
+        side: "windows" as const,
+        clientId: requestedDeviceId
+      };
+    }
+    return {
+      storeId: String(session.storeId),
+      accountId: String(session.accountId || ""),
+      userId: String(session.sub || ""),
+      side: "web" as const,
+      clientId: String(session.deviceId || request.headers.get("x-rrr-client-id") || "web-legacy").slice(0, 120)
+    };
+  }
   const device = await getActiveDevice(request);
   return device ? {
     storeId: String(device.storeId),
