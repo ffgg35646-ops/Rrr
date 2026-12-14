@@ -13,12 +13,12 @@ async function deviceIdentity(){
     saveDeviceIdentity?:(identity:{deviceId:string;deviceSecret:string})=>Promise<{ok?:boolean}>;
   }}).rrrDesktop;
   if(bridge){
-    if(id){
+    const native=await bridge.getDeviceIdentity?.();
+    if(native?.deviceId&&native.deviceSecret){
+      id=native.deviceId;secret=native.deviceSecret;
+    }else if(id){
       if(!secret)secret=randomText(32);
       await bridge.saveDeviceIdentity?.({deviceId:id,deviceSecret:secret});
-    }else{
-      const native=await bridge.getDeviceIdentity?.();
-      if(native?.deviceId&&native.deviceSecret){id=native.deviceId;secret=native.deviceSecret;}
     }
   }
   if(!id)id="dev_"+randomText(16);
