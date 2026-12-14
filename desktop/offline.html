@@ -2,12 +2,16 @@
 <html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>السيستم - غير متصل</title>
 <style>
-body{font-family:Tahoma,Arial,sans-serif;background:#f4f7fb;color:#10213f;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0}
-main{max-width:520px;margin:20px;padding:34px;background:#fff;border:1px solid #dce5f1;border-radius:14px;text-align:center}
-h1{font-size:23px}p{line-height:1.9;color:#52627a}button{padding:12px 24px;border:0;border-radius:8px;background:#10213f;color:#fff;font-size:15px;cursor:pointer}
+*{box-sizing:border-box}body{font-family:Tahoma,Arial,sans-serif;background:#f3f6fa;color:#10213f;display:grid;place-items:center;min-height:100vh;margin:0;padding:20px}
+main{width:min(540px,100%);padding:34px;background:#fff;border:1px solid #dce5ef;border-radius:18px;text-align:center;box-shadow:0 18px 55px #10213f14}
+.mark{width:58px;height:58px;margin:0 auto 18px;display:grid;place-items:center;border-radius:16px;background:linear-gradient(145deg,#f3d77f,#c79a3c);font-size:25px;font-weight:bold;color:#251d0d}
+h1{font-size:23px;margin:0 0 10px}p{line-height:1.9;color:#52647c;font-size:13px}
+button{padding:12px 24px;border:0;border-radius:9px;background:#173653;color:#fff;font-size:14px;font-weight:bold;cursor:pointer}
+a{display:inline-block;margin-top:18px;color:#8b6a26;font-size:12px;font-weight:bold;text-decoration:none}
 </style></head><body><main>
-<h1>تعذر فتح النظام</h1>
-<p>إذا كان هذا أول تشغيل، اتصل بالإنترنت وافتح النظام مرة واحدة حتى يتم حفظ ملفات التطبيق. إذا سبق تشغيله، تحقق من اتصال الإنترنت ثم أعد المحاولة؛ ستظل بياناتك المحلية محفوظة.</p>
+<div class="mark">س</div><h1>الاتصال غير متاح حاليًا</h1>
+<p>لم نتمكن من فتح نسخة الويب. تحقق من الإنترنت ثم أعد المحاولة. بيانات العمل المحلية المحفوظة على هذا الكمبيوتر لا تُحذف بسبب انقطاع الاتصال.</p>
 <button onclick="window.rrrDesktop.reloadApp()">إعادة المحاولة</button>
-<p><a href="#" onclick="window.rrrDesktop.changeUrl();return false">تغيير رابط النظام</a></p>
+<p>إذا تغيّر نطاق النظام أو رابط الاستضافة، يمكنك تحديث الرابط من إعداد البرنامج.</p>
+<a href="#" onclick="window.rrrDesktop.changeUrl();return false">تغيير رابط النظام</a>
 </main></body></html>
