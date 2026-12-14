@@ -78,7 +78,7 @@ export default function SignupPage() {
 
   return (
     <div className="login-screen">
-      <form className="login-card" onSubmit={submit}>
+      <form className="login-card signup-card" onSubmit={submit}>
         <div className="login-brand">
           <div className="login-mark">س</div>
           <div><strong>السيستم</strong><small>نظام إدارة الأعمال</small></div>
@@ -104,7 +104,7 @@ export default function SignupPage() {
           <input className="login-input" type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} autoComplete="new-password" minLength={8} maxLength={256} required />
         </label>
         {error && <div className="login-error" role="alert">{error}</div>}
-        {message && <div className="login-error" role="status">{message}</div>}
+        {message && <div className="login-success" role="status">{message}</div>}
         <button className="primary login-submit" type="submit" disabled={busy}>
           {busy ? "جارٍ إنشاء الحساب..." : "إنشاء الحساب"}
         </button>
