@@ -81,3 +81,72 @@ test("cashier shift reconciles opening custody with linked POS cash payments", (
   assert.equal(shift.status, "مغلقة");
   assert.throws(() => applyShopOperation(state, op("shift.close", { shiftId: "shift-1", closingCash: 1100 }, "shift-close-again")), /مغلقة بالفعل/);
 });
+
+test("apparel variants keep independent stock through POS sales and returns", () => {
+  let state = createDefaultSnapshot();
+  const item = {
+    id: "apparel-1", code: "TSHIRT", n: "تيشيرت", bar: "", cat: "ملابس", unit: "قطعة",
+    cost: 100, price: 180, min: 0, stock: { "branch-main": 0, "branch-2": 0 },
+    variants: [
+      { id: "black-m", code: "TSHIRT-BLK-M", bar: "990000000001", color: "أسود", size: "M", model: "Classic", season: "صيف", cost: 100, price: 180, min: 1, stock: { "branch-main": 5, "branch-2": 1 } },
+      { id: "white-m", code: "TSHIRT-WHT-M", bar: "990000000002", color: "أبيض", size: "M", model: "Classic", season: "صيف", cost: 100, price: 180, min: 1, stock: { "branch-main": 2, "branch-2": 0 } }
+    ]
+  };
+  state = applyShopOperation(state, op("item.save", { item }, "variant-item-save"));
+  let savedItem = state.items.find((entry) => entry.id === item.id);
+  assert.equal(savedItem.stock["branch-main"], 7);
+  assert.equal(savedItem.variants.find((variant) => variant.id === "black-m").stock["branch-main"], 5);
+
+  state = applyShopOperation(state, op("invoice.create", { invoice: {
+    id: "variant-sale-1", code: "INV-V-1", name: "المبيعات", partyId: "party-cash",
+    branchId: "branch-main", cart: [{ itemId: item.id, variantId: "black-m", q: 3, p: 180, cost: 100 }],
+    disc: 0, total: 540, refId: null, sellerId: null, pay: -1, date: "2026-12-13",
+    hour: 12, createdAt: "2026-12-13T12:00:00.000Z"
+  } }, "variant-sale"));
+  savedItem = state.items.find((entry) => entry.id === item.id);
+  assert.equal(savedItem.variants.find((variant) => variant.id === "black-m").stock["branch-main"], 2);
+  assert.equal(savedItem.variants.find((variant) => variant.id === "white-m").stock["branch-main"], 2);
+  assert.equal(savedItem.stock["branch-main"], 4);
+
+  state = applyShopOperation(state, op("invoice.create", { invoice: {
+    id: "variant-return-1", code: "RET-V-1", name: "مرتجع مبيعات", partyId: "party-cash",
+    branchId: "branch-main", cart: [{ itemId: item.id, variantId: "black-m", q: 1, p: 180, cost: 100 }],
+    disc: 0, total: 180, refId: "variant-sale-1", sellerId: null, pay: -1, reason: "تجربة المرتجع",
+    date: "2026-12-13", hour: 13, createdAt: "2026-12-13T13:00:00.000Z"
+  } }, "variant-return"));
+  savedItem = state.items.find((entry) => entry.id === item.id);
+  assert.equal(savedItem.variants.find((variant) => variant.id === "black-m").stock["branch-main"], 3);
+  assert.equal(savedItem.stock["branch-main"], 5);
+
+  assert.throws(() => applyShopOperation(state, op("invoice.create", { invoice: {
+    id: "variant-return-over", code: "RET-V-OVER", name: "مرتجع مبيعات", partyId: "party-cash",
+    branchId: "branch-main", cart: [{ itemId: item.id, variantId: "black-m", q: 3, p: 180, cost: 100 }],
+    disc: 0, total: 540, refId: "variant-sale-1", sellerId: null, pay: -1, reason: "محاولة كمية زائدة",
+    date: "2026-12-13", hour: 13, createdAt: "2026-12-13T13:01:00.000Z"
+  } }, "variant-return-over"), /المتبقية لنفس المقاس واللون/);
+});
+
+test("apparel variant stock supports branch transfers and stocktaking", () => {
+  let state = createDefaultSnapshot();
+  const item = {
+    id: "apparel-2", code: "JEANS", n: "بنطلون", bar: "", cat: "ملابس", unit: "قطعة",
+    cost: 150, price: 260, min: 0, stock: { "branch-main": 0, "branch-2": 0 },
+    variants: [
+      { id: "blue-32", code: "JEANS-BLU-32", bar: "990000000011", color: "أزرق", size: "32", model: "Slim", season: "شتاء", cost: 150, price: 260, min: 1, stock: { "branch-main": 6, "branch-2": 0 } }
+    ]
+  };
+  state = applyShopOperation(state, op("item.save", { item }, "variant-item-save-2"));
+  state = applyShopOperation(state, op("transfer.create", { itemId: item.id, variantId: "blue-32", from: "branch-main", to: "branch-2", quantity: 2 }, "variant-transfer"));
+  let saved = state.items.find((entry) => entry.id === item.id);
+  assert.equal(saved.variants[0].stock["branch-main"], 4);
+  assert.equal(saved.variants[0].stock["branch-2"], 2);
+  assert.equal(saved.stock["branch-main"], 4);
+  assert.equal(saved.stock["branch-2"], 2);
+
+  state = applyShopOperation(state, op("stock.count.start", { branchId: "branch-2" }, "variant-count-start"));
+  state = applyShopOperation(state, op("stock.count.save", { branchId: "branch-2", lines: [{ itemId: item.id, variantId: "blue-32", counted: 1 }] }, "variant-count-save"));
+  state = applyShopOperation(state, op("stock.count.commit", { branchId: "branch-2" }, "variant-count-commit"));
+  saved = state.items.find((entry) => entry.id === item.id);
+  assert.equal(saved.variants[0].stock["branch-2"], 1);
+  assert.equal(saved.stock["branch-2"], 1);
+});

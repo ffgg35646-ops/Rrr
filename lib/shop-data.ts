@@ -3,9 +3,13 @@ export type Branch = {
   id: string; key: string; n: string; phone?: string; activity?: string;
   address?: string; register?: string; tax?: string; email?: string; city?: string; country?: string; partnerList?: string; productList?: string; off?: boolean; primary?: boolean;
 };
+export type ItemVariant = {
+  id: string; code: string; bar: string; color: string; size: string; model: string; season: string;
+  cost: number; price: number; min: number; stock: Record<string, number>; off?: boolean;
+};
 export type ShopItem = {
   id: string; code: string; n: string; bar: string; cat: string; unit: string;
-  cost: number; price: number; min: number; stock: Record<string, number>; off?: boolean;
+  cost: number; price: number; min: number; stock: Record<string, number>; variants?: ItemVariant[]; off?: boolean;
 };
 export type PartyContact = { name: string; phone: string; email: string };
 export type PartyAttachment = { name: string; type: string; size: number; dataUrl: string };
@@ -16,7 +20,7 @@ export type Party = {
   city?: string; postalCode?: string; province?: string; country?: string; notes?: string;
   contacts?: PartyContact[]; attachments?: PartyAttachment[];
 };
-export type InvoiceLine = { itemId: string; q: number; p: number; cost: number };
+export type InvoiceLine = { itemId: string; variantId?: string; q: number; p: number; cost: number };
 export type InvoiceDoc = {
   id: string; code?: string; name: string; partyId: string; branchId?: string; cart: InvoiceLine[]; disc: number; total: number;
   refId: string | null; sellerId: string | null; pay: number | null; paidAmount?: number; reason?: string; quoteId?: string;
@@ -322,13 +326,22 @@ function totalOf<T>(list: T[], selector: (value: T) => number): number {
 }
 
 function stockOf(item: ShopItem) {
+  if (Array.isArray(item.variants) && item.variants.length) {
+    return item.variants.filter((variant) => !variant.off).reduce((sum, variant) => sum + Object.values(variant.stock || {}).reduce((branchSum, value) => branchSum + Number(value || 0), 0), 0);
+  }
   return Object.values(item.stock || {}).reduce((sum, value) => sum + Number(value || 0), 0);
 }
 
 function recalculate(state: ShopSnapshot) {
   state.receivables = totalOf(state.parties.filter((p) => p.c === 1 && !p.off), (p) => Math.max(Number(p.bal) || 0, 0));
   state.payables = totalOf(state.parties.filter((p) => p.c === 0 && !p.off), (p) => Math.max(Number(p.bal) || 0, 0));
-  state.lowStockCount = state.items.filter((item) => !item.off && stockOf(item) < Number(item.min || 0)).length;
+  state.lowStockCount = state.items.reduce((count, item) => {
+    if (item.off) return count;
+    if (Array.isArray(item.variants) && item.variants.length) {
+      return count + item.variants.filter((variant) => !variant.off && Object.values(variant.stock || {}).reduce((sum, value) => sum + Number(value || 0), 0) < Number(variant.min || 0)).length;
+    }
+    return count + (stockOf(item) < Number(item.min || 0) ? 1 : 0);
+  }, 0);
   return state;
 }
 
@@ -840,10 +853,43 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
     }
     case "item.save": {
       const item = payload.item as ShopItem;
-      if (!item || !String(item.n || "").trim()) throw new Error("اسم الصنف مطلوب.");
-      if (state.items.some((x) => x.id !== item.id && (x.code === item.code || x.bar === item.bar))) {
+      if (!item || !String(item.n || "").trim() || !String(item.code || "").trim()) throw new Error("اسم الصنف والكود مطلوبان.");
+      const variants = Array.isArray(item.variants) ? item.variants : [];
+      if (!variants.length && !/^\d+$/.test(String(item.bar || ""))) throw new Error("أدخل باركودًا رقميًا للصنف.");
+      const otherItems = state.items.filter((entry) => entry.id !== item.id);
+      const usedCodes = new Set(otherItems.flatMap((entry) => [entry.code, ...(entry.variants || []).map((variant) => variant.code)]).filter(Boolean));
+      const usedBarcodes = new Set(otherItems.flatMap((entry) => [entry.bar, ...(entry.variants || []).map((variant) => variant.bar)]).filter(Boolean));
+      const ownVariantIds = new Set<string>();
+      const ownVariantCodes = new Set<string>();
+      const ownVariantBarcodes = new Set<string>();
+      for (const variant of variants) {
+        if (!String(variant.id || "") || !String(variant.color || "").trim() || !String(variant.size || "").trim() || !String(variant.code || "").trim() || !/^\d+$/.test(String(variant.bar || ""))) {
+          throw new Error("كل متغير يحتاج لونًا ومقاسًا وكودًا وباركودًا رقميًا.");
+        }
+        if (ownVariantIds.has(variant.id) || ownVariantCodes.has(variant.code) || usedCodes.has(variant.code) ||
+            ownVariantBarcodes.has(variant.bar) || usedBarcodes.has(variant.bar) || variant.bar === String(item.bar || "")) {
+          throw new Error("أكواد أو باركودات المتغيرات يجب أن تكون فريدة.");
+        }
+        ownVariantIds.add(variant.id);
+        ownVariantCodes.add(variant.code);
+        ownVariantBarcodes.add(variant.bar);
+        for (const value of [variant.cost, variant.price, variant.min]) {
+          if (!Number.isFinite(Number(value)) || Number(value) < 0) throw new Error("أسعار وتكاليف وحدود المتغير لا يمكن أن تكون سالبة.");
+        }
+      }
+      if (usedCodes.has(String(item.code).trim()) || (item.bar && (usedBarcodes.has(String(item.bar).trim()) || ownVariantBarcodes.has(String(item.bar).trim())))) {
         throw new Error("الكود أو الباركود مسجل من قبل.");
       }
+      const cleanVariants = variants.map((variant) => ({
+        ...variant, id: String(variant.id), code: String(variant.code).trim(), bar: String(variant.bar).trim(),
+        color: String(variant.color).trim(), size: String(variant.size).trim(),
+        model: String(variant.model || "").trim(), season: String(variant.season || "").trim(),
+        cost: Number(variant.cost) || 0, price: Number(variant.price) || 0, min: Number(variant.min) || 0,
+        stock: Object.fromEntries(state.branches.map((branch) => [branch.id, Math.max(0, Number(variant.stock?.[branch.id] || 0))]))
+      }));
+      const aggregateStock = cleanVariants.length
+        ? Object.fromEntries(state.branches.map((branch) => [branch.id, cleanVariants.reduce((sum, variant) => sum + Number(variant.stock[branch.id] || 0), 0)]))
+        : (item.stock || Object.fromEntries(state.branches.map((branch) => [branch.id, 0])));
       const clean: ShopItem = {
         ...item,
         id: String(item.id || operation.id),
@@ -855,9 +901,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         cost: Number(item.cost) || 0,
         price: Number(item.price) || 0,
         min: Number(item.min) || 0,
-        stock: item.stock || Object.fromEntries(state.branches.map((b) => [b.id, 0]))
+        stock: aggregateStock,
+        variants: cleanVariants
       };
-      const index = state.items.findIndex((x) => x.id === clean.id);
+      const index = state.items.findIndex((entry) => entry.id === clean.id);
       if (index >= 0) state.items[index] = clean;
       else state.items.push(clean);
       break;
@@ -1191,29 +1238,47 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const source = state.docs.find((x) => x.id === doc.refId && x.partyId === doc.partyId && x.name === (doc.name === "مرتجع مبيعات" ? "المبيعات" : "المشتريات"));
         if (!source) throw new Error("الفاتورة الأصلية غير موجودة لهذا الطرف.");
         const returnQuantities = new Map<string, number>();
-        doc.cart.forEach((line) => returnQuantities.set(line.itemId, (returnQuantities.get(line.itemId) || 0) + Number(line.q)));
-        for (const [itemId, quantity] of returnQuantities) {
-          const sold = totalOf(source.cart.filter((x) => x.itemId === itemId), (x) => x.q);
-          const returned = totalOf(state.docs.filter((x) => x.refId === doc.refId), (x: InvoiceDoc) => totalOf(x.cart.filter((y: InvoiceLine) => y.itemId === itemId), (y: InvoiceLine) => y.q));
-          if (quantity > sold - returned) throw new Error("كمية المرتجع أكبر من الكمية المتبقية في الفاتورة.");
+        doc.cart.forEach((line) => {
+          const key = String(line.itemId) + "::" + String(line.variantId || "");
+          returnQuantities.set(key, (returnQuantities.get(key) || 0) + Number(line.q));
+        });
+        for (const [key, quantity] of returnQuantities) {
+          const [itemId, variantId] = key.split("::");
+          const sameVariant = (line: InvoiceLine) => line.itemId === itemId && String(line.variantId || "") === variantId;
+          const sold = totalOf(source.cart.filter(sameVariant), (line) => line.q);
+          const returned = totalOf(state.docs.filter((x) => x.refId === doc.refId), (returnDoc: InvoiceDoc) => totalOf(returnDoc.cart.filter(sameVariant), (line: InvoiceLine) => line.q));
+          if (quantity > sold - returned) throw new Error("كمية المرتجع أكبر من الكمية المتبقية لنفس المقاس واللون في الفاتورة.");
         }
       }
       const invoiceQuantities = new Map<string, number>();
       doc.cart.forEach((line) => {
         requirePositive(Number(line.q), "الكمية");
         if (!Number.isFinite(Number(line.p)) || Number(line.p) < 0) throw new Error("سعر الصنف غير صحيح.");
-        invoiceQuantities.set(line.itemId, (invoiceQuantities.get(line.itemId) || 0) + Number(line.q));
+        const key = String(line.itemId) + "::" + String(line.variantId || "");
+        invoiceQuantities.set(key, (invoiceQuantities.get(key) || 0) + Number(line.q));
       });
-      invoiceQuantities.forEach((quantity, itemId) => {
+      invoiceQuantities.forEach((quantity, key) => {
+        const [itemId, variantId] = key.split("::");
         const item = findItem(state, itemId);
-        if (stockDirection < 0 && Number(item.stock[branchId] || 0) < quantity) {
-          throw new Error("الكمية المطلوبة أكبر من مخزون الصنف " + item.n);
+        const variant = variantId ? item.variants?.find((entry) => entry.id === variantId && !entry.off) : undefined;
+        if (item.variants?.length && !variantId) throw new Error("اختر المقاس واللون للصنف " + item.n + " قبل تسجيل الحركة.");
+        if (variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف.");
+        const available = variant ? Number(variant.stock[branchId] || 0) : Number(item.stock[branchId] || 0);
+        if (stockDirection < 0 && available < quantity) {
+          throw new Error("الكمية المطلوبة أكبر من المخزون المتاح للصنف " + item.n + (variant ? " · " + variant.color + " · " + variant.size : ""));
         }
       });
       doc.cart.forEach((line) => {
         const item = findItem(state, line.itemId);
-        item.stock[branchId] = Number(item.stock[branchId] || 0) + stockDirection * Number(line.q);
-        addStockMovement(state, operation, item, branchId, stockDirection * Number(line.q), doc.name, party.n);
+        const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId && !entry.off) : undefined;
+        if (item.variants?.length && !line.variantId) throw new Error("اختر المقاس واللون للصنف " + item.n + " قبل تسجيل الحركة.");
+        if (line.variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف.");
+        if (variant) {
+          variant.stock[branchId] = Number(variant.stock[branchId] || 0) + stockDirection * Number(line.q);
+          item.stock[branchId] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[branchId] || 0), 0);
+        } else item.stock[branchId] = Number(item.stock[branchId] || 0) + stockDirection * Number(line.q);
+        const detail = variant ? party.n + " · " + variant.color + " · " + variant.size + (variant.model ? " · " + variant.model : "") : party.n;
+        addStockMovement(state, operation, item, branchId, stockDirection * Number(line.q), doc.name, detail);
       });
       const paymentParts = Array.isArray(doc.paymentParts) ? doc.paymentParts : null;
       if (isSale && !isReturn && paymentParts) {
@@ -1377,25 +1442,31 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
     case "stock.adjust": {
       const mode = String(payload.mode);
       const branchId = String(payload.branchId);
-      const lines = payload.lines as Array<{ itemId: string; quantity: number }>;
+      const lines = payload.lines as Array<{ itemId: string; variantId?: string; quantity: number }>;
       if (!state.branches.some((branch) => branch.id === branchId && !branch.off)) throw new Error("الفرع غير موجود أو موقوف.");
       if (!Array.isArray(lines) || !lines.length) throw new Error("أدخل كميات الأصناف.");
       if (mode === "opening" && state.openedBranches.includes(branchId)) throw new Error("تم تسجيل مخزون أول المدة لهذا الفرع من قبل.");
       lines.forEach((line) => {
         const item = findItem(state, line.itemId);
+        const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId && !entry.off) : undefined;
+        if (item.variants?.length && !line.variantId) throw new Error("حدد المقاس واللون عند تسوية الصنف " + item.n + ".");
+        if (line.variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف.");
         const quantity = Number(line.quantity);
         if (!Number.isFinite(quantity) || quantity < 0) throw new Error("أدخل كميات صحيحة.");
-        const current = Number(item.stock[branchId] || 0);
+        const stock = variant ? variant.stock : item.stock;
+        const current = Number(stock[branchId] || 0);
         let difference = 0;
         if (mode === "opening" || mode === "set") {
-          item.stock[branchId] = quantity;
+          stock[branchId] = quantity;
           difference = quantity - current;
         } else if (mode === "waste") {
           if (quantity > current) throw new Error("كمية التالف أكبر من الرصيد المتاح.");
-          item.stock[branchId] = current - quantity;
+          stock[branchId] = current - quantity;
           difference = -quantity;
         } else throw new Error("نوع تسوية المخزون غير صحيح.");
-        addStockMovement(state, operation, item, branchId, difference, mode === "waste" ? "التوالف والهالك" : mode === "opening" ? "مخزون أول المدة" : "تسوية سريعة", String(payload.note || ""));
+        if (variant) item.stock[branchId] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[branchId] || 0), 0);
+        const detail = String(payload.note || "") + (variant ? " · " + variant.color + " · " + variant.size : "");
+        addStockMovement(state, operation, item, branchId, difference, mode === "waste" ? "التوالف والهالك" : mode === "opening" ? "مخزون أول المدة" : "تسوية سريعة", detail);
       });
       if (mode === "opening") state.openedBranches.push(branchId);
       const branch = state.branches.find((x) => x.id === branchId);
@@ -1407,12 +1478,12 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const branchId = String(payload.branchId);
       if (!state.branches.some((branch) => branch.id === branchId && !branch.off)) throw new Error("الفرع غير موجود.");
       if (state.counts.some((count) => count.branchId === branchId)) throw new Error("توجد جلسة جرد مفتوحة لهذا الفرع.");
-      state.counts.push({
-        branchId,
-        start: Object.fromEntries(state.items.map((item) => [item.id, Number(item.stock[branchId] || 0)])),
-        counted: {},
-        openedAt: opDate
+      const start: Record<string, number> = {};
+      state.items.forEach((item) => {
+        if (item.variants?.length) item.variants.filter((variant) => !variant.off).forEach((variant) => { start[item.id + "::" + variant.id] = Number(variant.stock[branchId] || 0); });
+        else start[item.id] = Number(item.stock[branchId] || 0);
       });
+      state.counts.push({ branchId, start, counted: {}, openedAt: opDate });
       break;
     }
     case "stock.count.save": {
@@ -1420,13 +1491,16 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!state.branches.some((branch) => branch.id === branchId && !branch.off)) throw new Error("الفرع غير موجود أو موقوف.");
       const session = state.counts.find((count) => count.branchId === branchId);
       if (!session) throw new Error("لا توجد جلسة جرد مفتوحة لهذا الفرع.");
-      const lines = payload.lines as Array<{ itemId: string; counted: number }>;
+      const lines = payload.lines as Array<{ itemId: string; variantId?: string; counted: number }>;
       if (!Array.isArray(lines)) throw new Error("بيانات الجرد غير صحيحة.");
       lines.forEach((line) => {
         const item = findItem(state, line.itemId);
+        const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId && !entry.off) : undefined;
+        if (item.variants?.length && !line.variantId) throw new Error("حدد المقاس واللون في بيانات الجرد للصنف " + item.n + ".");
+        if (line.variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف.");
         const counted = Number(line.counted);
         if (!Number.isFinite(counted) || counted < 0) throw new Error("كمية الجرد غير صحيحة.");
-        session.counted[item.id] = counted;
+        session.counted[variant ? item.id + "::" + variant.id : item.id] = counted;
       });
       break;
     }
@@ -1437,12 +1511,20 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!session) throw new Error("لا توجد جلسة جرد مفتوحة لهذا الفرع.");
       const entries = Object.entries(session.counted);
       if (!entries.length) throw new Error("احفظ الكميات المعدودة أولًا.");
-      entries.forEach(([itemId, rawCounted]) => {
+      entries.forEach(([key, rawCounted]) => {
+        const [itemId, variantId] = key.split("::");
         const item = findItem(state, itemId);
+        const variant = variantId ? item.variants?.find((entry) => entry.id === variantId && !entry.off) : undefined;
+        if (variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف أثناء اعتماد الجرد.");
         const counted = Number(rawCounted);
-        const difference = counted - Number(session.start[itemId] || 0);
-        item.stock[branchId] = Math.max(Number(item.stock[branchId] || 0) + difference, 0);
-        addStockMovement(state, operation, item, branchId, difference, "الجرد", "اعتماد جرد");
+        const current = variant ? Number(variant.stock[branchId] || 0) : Number(item.stock[branchId] || 0);
+        const difference = counted - Number(session.start[key] || 0);
+        if (variant) {
+          variant.stock[branchId] = Math.max(current + difference, 0);
+          item.stock[branchId] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[branchId] || 0), 0);
+        } else item.stock[branchId] = Math.max(current + difference, 0);
+        const detail = variant ? "اعتماد جرد · " + variant.color + " · " + variant.size : "اعتماد جرد";
+        addStockMovement(state, operation, item, branchId, difference, "الجرد", detail);
       });
       state.counts = state.counts.filter((x) => x.branchId !== branchId);
       state.moves.unshift({ id: operation.id, name: "الجرد", text: "اعتماد جرد " + entries.length + " صنف", date: today() });
@@ -1450,18 +1532,27 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
     }
     case "transfer.create": {
       const item = findItem(state, String(payload.itemId));
+      const variant = payload.variantId ? item.variants?.find((entry) => entry.id === String(payload.variantId) && !entry.off) : undefined;
+      if (item.variants?.length && !payload.variantId) throw new Error("اختر المقاس واللون قبل تحويل الصنف.");
+      if (payload.variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف.");
       const from = String(payload.from);
       const to = String(payload.to);
       const quantity = Number(payload.quantity);
       requirePositive(quantity, "الكمية");
       if (from === to) throw new Error("اختر فرعين مختلفين.");
       if (!state.branches.some((x) => x.id === from && !x.off) || !state.branches.some((x) => x.id === to && !x.off)) throw new Error("الفرع غير موجود أو موقوف.");
-      if (Number(item.stock[from] || 0) < quantity) throw new Error("الكمية غير متاحة في الفرع المصدر.");
-      item.stock[from] -= quantity;
-      item.stock[to] = Number(item.stock[to] || 0) + quantity;
-      addStockMovement(state, operation, item, from, -quantity, "تحويل صادر", "إلى " + to);
-      addStockMovement(state, operation, item, to, quantity, "تحويل وارد", "من " + from);
-      state.moves.unshift({ id: operation.id, name: "تحويلات بين الفروع", text: quantity + " × " + item.n + " من " + from + " إلى " + to, date: today() });
+      const stock = variant ? variant.stock : item.stock;
+      if (Number(stock[from] || 0) < quantity) throw new Error("الكمية غير متاحة في الفرع المصدر.");
+      stock[from] = Number(stock[from] || 0) - quantity;
+      stock[to] = Number(stock[to] || 0) + quantity;
+      if (variant) {
+        item.stock[from] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[from] || 0), 0);
+        item.stock[to] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[to] || 0), 0);
+      }
+      const detail = (variant ? " · " + variant.color + " · " + variant.size : "") + " · من " + from + " إلى " + to;
+      addStockMovement(state, operation, item, from, -quantity, "تحويل صادر", detail);
+      addStockMovement(state, operation, item, to, quantity, "تحويل وارد", detail);
+      state.moves.unshift({ id: operation.id, name: "تحويلات بين الفروع", text: quantity + " × " + item.n + (variant ? " · " + variant.color + " · " + variant.size : "") + " من " + from + " إلى " + to, date: today() });
       break;
     }
     case "balances.set": {
@@ -1568,16 +1659,23 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
 }
 
 export function getItemStock(item: ShopItem, branchId?: string) {
+  if (Array.isArray(item.variants) && item.variants.length) {
+    return item.variants.filter((variant) => !variant.off).reduce((sum, variant) => {
+      const values = branchId ? [Number(variant.stock?.[branchId] || 0)] : Object.values(variant.stock || {}).map(Number);
+      return sum + values.reduce((branchSum, value) => branchSum + Number(value || 0), 0);
+    }, 0);
+  }
   if (branchId) return Number(item.stock?.[branchId] || 0);
   return stockOf(item);
 }
 
-export function getAvailableReturnQuantity(state: ShopSnapshot, sourceId: string, itemId: string) {
+export function getAvailableReturnQuantity(state: ShopSnapshot, sourceId: string, itemId: string, variantId?: string) {
   const source = state.docs.find((x) => x.id === sourceId);
   if (!source) return 0;
-  const sold = totalOf(source.cart.filter((x) => x.itemId === itemId), (x) => x.q);
+  const matches = (line: InvoiceLine) => line.itemId === itemId && String(line.variantId || "") === String(variantId || "");
+  const sold = totalOf(source.cart.filter(matches), (x) => x.q);
   const returned = totalOf(state.docs.filter((x) => x.refId === sourceId), (doc: InvoiceDoc) =>
-    totalOf(doc.cart.filter((x: InvoiceLine) => x.itemId === itemId), (x: InvoiceLine) => x.q)
+    totalOf(doc.cart.filter(matches), (x: InvoiceLine) => x.q)
   );
   return Math.max(0, sold - returned);
 }
