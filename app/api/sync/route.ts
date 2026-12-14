@@ -18,6 +18,13 @@ type ShopEventRecord = Document & { _id: string; type?: string; baseVersion?: nu
 
 type SyncSide = "web" | "windows";
 type SyncPurpose = "manual" | "automatic" | "passive-upload" | "passive-pull";
+type SyncModeDbRecord = Document & {
+  _id: string;
+  mode?: string;
+  ownerSide?: string | null;
+  ownerClientId?: string | null;
+  lastRunAt?: Date;
+};
 
 async function authorized(request: Request) {
   const session = verifySession(bearerToken(request));
@@ -36,7 +43,7 @@ async function enforceSyncPurpose(storeId: string, side: SyncSide, clientId: str
   const purpose = (["manual", "automatic", "passive-upload", "passive-pull"] as string[]).includes(purposeValue)
     ? purposeValue as SyncPurpose
     : fallback;
-  const record = await (await getDb()).collection<Document>("sync_modes").findOne({ _id: storeId });
+  const record = await (await getDb()).collection<SyncModeDbRecord>("sync_modes").findOne({ _id: storeId });
   const mode = record?.mode || "manual";
   const ownerSide = record?.ownerSide || (mode === "auto-web" ? "web" : mode === "auto-windows" ? "windows" : null);
   const ownerClientId = String(record?.ownerClientId || "");
@@ -57,7 +64,7 @@ async function enforceSyncPurpose(storeId: string, side: SyncSide, clientId: str
 }
 
 async function markAutomaticRun(storeId: string, side: SyncSide, clientId: string) {
-  await (await getDb()).collection<Document>("sync_modes").updateOne(
+  await (await getDb()).collection<SyncModeDbRecord>("sync_modes").updateOne(
     { _id: storeId, ownerSide: side, ownerClientId: clientId, mode: side === "web" ? "auto-web" : "auto-windows" },
     { $set: { lastRunAt: new Date() } }
   );
