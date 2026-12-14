@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { canApplyOperation, canViewOperation, restrictSnapshotForAccess, permissionModuleForOperation } from "../lib/access-control.ts";
+import { canApplyOperation, canAccessHRMSOperation, canViewOperation, restrictSnapshotForAccess, permissionModuleForOperation } from "../lib/access-control.ts";
 import { createDefaultSnapshot } from "../lib/shop-data.ts";
 
 const operation = (type, payload = {}) => ({ id: "op-" + type, type, payload, createdAt: "2026-12-14T00:00:00.000Z" });
@@ -124,4 +124,29 @@ test("POS-only staff retain the generic cash counterparty without customer data 
   const filtered = restrictSnapshotForAccess(snapshot, access);
   assert.deepEqual(filtered.parties.map((party) => party.id), ["party-cash", "party-supplier-cash"]);
   assert.equal(filtered.parties.every((party) => party.bal === 0), true);
+});
+
+
+test("branch-scoped HRMS writes and decisions cannot cross employee branches or spend shared cash", () => {
+  const snapshot = createDefaultSnapshot();
+  snapshot.branches.push({ id:"branch-other", key:"other", n:"فرع آخر" });
+  snapshot.hrms.employees = [
+    { id:"employee-main", name:"موظف الفرع الرئيسي", branchId:"branch-main" },
+    { id:"employee-other", name:"موظف الفرع الآخر", branchId:"branch-other" }
+  ];
+  snapshot.hrms.leaves = [
+    { id:"leave-main", employeeId:"employee-main", status:"معلق" },
+    { id:"leave-other", employeeId:"employee-other", status:"معلق" }
+  ];
+  snapshot.hrms.payroll = [{ id:"payroll-main", employeeId:"employee-main", month:"2026-12", net:100, status:"معتمد" }];
+  const branchAccess = { privileged:false, roleName:"مدير الموارد البشرية", branchId:"branch-main" };
+  const saveOwn = operation("hrms.save", { kind:"leaves", record:{ id:"leave-new", employeeId:"employee-main" } });
+  const saveOther = operation("hrms.save", { kind:"leaves", record:{ id:"leave-new-2", employeeId:"employee-other" } });
+  assert.equal(canAccessHRMSOperation(snapshot, branchAccess, saveOwn), true);
+  assert.equal(canAccessHRMSOperation(snapshot, branchAccess, saveOther), false);
+  assert.equal(canAccessHRMSOperation(snapshot, branchAccess, operation("hrms.status", {kind:"leaves",recordId:"leave-other",status:"معتمد"})), false);
+  assert.equal(canAccessHRMSOperation(snapshot, branchAccess, operation("hrms.status", {kind:"leaves",recordId:"leave-main",status:"معتمد"})), true);
+  assert.equal(canAccessHRMSOperation(snapshot, branchAccess, operation("hrms.status", {kind:"payroll",recordId:"payroll-main",status:"تم الصرف"})), false);
+  assert.equal(canAccessHRMSOperation(snapshot, branchAccess, operation("hrms.save", {kind:"employees",record:{id:"employee-new"}})), true);
+  assert.equal(canAccessHRMSOperation(snapshot, branchAccess, operation("hrms.save", {kind:"employees",record:{id:"employee-new",branchId:"branch-other"}})), false);
 });
