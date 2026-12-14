@@ -269,6 +269,10 @@ export async function POST(request: Request) {
               rejection = "لا يمكنك تنفيذ عملية على فرع غير الفرع المحدد لحسابك.";
               return;
             }
+            if (operation.type === "item.delete") {
+              rejection = "الحذف النهائي للصنف يؤثر على كل الفروع؛ يلزم تنفيذه من حساب إدارة مركزي.";
+              return;
+            }
             if (operation.type === "transfer.create") {
               rejection = "تحويل المخزون بين الفروع يتطلب صلاحية إدارة متعددة الفروع.";
               return;

@@ -147,7 +147,7 @@ const moduleFields: Record<string, Field[][]> = {
     [f("trainee","المتدرب"),f("lessonDate","التاريخ","date"),f("hours","الساعات","number"),f("attendance","الحضور","select",["حضر","غاب","اعتذر"]),f("instructor","المدرب")],
     [f("trainee","المتدرب"),f("examDate","تاريخ الاختبار","date"),f("examType","نوع الاختبار","select",["نظري","عملي"]),f("score","الدرجة","number"),f("result","النتيجة","select",["ناجح","راسب","لم يحضر"])],
     [f("trainee","المتدرب"),f("date","التاريخ","date"),f("description","البيان"),f("amount","المبلغ","number"),f("paid","المدفوع","number"),f("method","طريقة الدفع")],
-    [f("from","من تاريخ","date"),f("to","إلى تاريخ","date"),f("reportType","نوع التقرير"),f("notes","ملاحظات")]
+    [f("certificateNo","رقم الشهادة"),f("trainee","اسم المتدرب"),f("nationalId","رقم الهوية"),f("program","برنامج التدريب"),f("completionDate","تاريخ الإتمام","date"),f("hours","ساعات التدريب","number"),f("instructor","المدرب"),f("result","النتيجة","select",["ناجح","مكتمل"]),f("issuedAt","تاريخ الإصدار","date"),f("issuedBy","جهة الإصدار"),f("notes","ملاحظات")]
   ]
 };
 const EMPTY_ROWS: RecordRow[] = [];
@@ -163,6 +163,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [certificateToPrint, setCertificateToPrint] = useState<RecordRow | null>(null);
   const preferences = snapshot.systemSettings?.preferences || {};
   const allData = preferences.businessSystems && typeof preferences.businessSystems === "object"
     ? preferences.businessSystems as Record<string, Record<string, RecordRow[]>>
@@ -184,19 +185,25 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   };
   const filteredRows = useMemo(() => rows.filter((row) => !query || Object.values(row).some((value) => String(value ?? "").toLowerCase().includes(query.toLowerCase()))), [rows, query]);
   const setValue = (key: string, value: string) => setForm((current) => ({ ...current, [key]: value }));
-  const openNew = () => { setEditing(null); setForm(Object.fromEntries(activeFields.map((field) => [field.key, field.type === "date" ? today() : ""]))); setMessage(""); };
-  const openEdit = (row: RecordRow) => { setEditing(row); setForm(Object.fromEntries(Object.entries(row).map(([key, value]) => [key, String(value ?? "")]))); setMessage(""); };
+  const openNew = () => { setEditing(null); setCertificateToPrint(null); setForm(Object.fromEntries(activeFields.map((field) => [field.key, field.type === "date" ? today() : ""]))); setMessage(""); };
+  const openEdit = (row: RecordRow) => { setEditing(row); setCertificateToPrint(null); setForm(Object.fromEntries(Object.entries(row).map(([key, value]) => [key, String(value ?? "")]))); setMessage(""); };
   const save = async (event: FormEvent) => {
     event.preventDefault();
     if (!selected || !activeModuleDef) return;
     const firstField = activeFields[0];
     if (firstField && !String(form[firstField.key] || "").trim()) { setMessage("أدخل " + firstField.label + " أولًا."); return; }
+    if (selected.key === "driving-school" && activeModuleDef.key === "module-10") {
+      const requiredFields = ["certificateNo", "trainee", "program", "completionDate", "issuedAt", "issuedBy"];
+      if (requiredFields.some((key) => !String(form[key] || "").trim())) { setMessage("أكمل جميع بيانات الشهادة المطلوبة."); return; }
+      if (!Number.isFinite(Number(form.hours)) || Number(form.hours) <= 0) { setMessage("أدخل عدد ساعات تدريب أكبر من صفر."); return; }
+    }
     const conflictRules: Record<string, { fields: string[]; message: string }> = {
       "clinic:module-04": { fields: ["doctor","date","time"], message: "لدى الطبيب موعد آخر في نفس الوقت." },
       "gym:module-05": { fields: ["memberNo","date"], message: "تم تسجيل حضور هذا العضو في هذا اليوم بالفعل." },
       "salon:module-03": { fields: ["employee","date","time"], message: "هذا الموعد محجوز بالفعل للحلاق في نفس الوقت." },
       "driving-school:module-05": { fields: ["instructor","vehicle","lessonDate","startTime"], message: "يوجد درس آخر للمدرب أو المركبة في نفس الموعد." },
-      "law-office:module-05": { fields: ["caseNo","sessionDate","sessionTime"], message: "تم تسجيل جلسة لهذه القضية في نفس الموعد." }
+      "law-office:module-05": { fields: ["caseNo","sessionDate","sessionTime"], message: "تم تسجيل جلسة لهذه القضية في نفس الموعد." },
+      "driving-school:module-10": { fields: ["certificateNo"], message: "رقم الشهادة مسجل بالفعل." }
     };
     const conflict = selected && activeModuleDef ? conflictRules[selected.key + ":" + activeModuleDef.key] : undefined;
     if (conflict) {
@@ -223,7 +230,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
         setMessage("أدخل مبلغًا أكبر من صفر لتسجيل الحركة المالية."); return;
       }
       await onCommit("business.record.save", { systemKey: selected.key, moduleKey: activeModuleDef.key, record: { ...values, id: editing?.id || makeId(), createdAt: editing?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() } });
-      setForm({}); setEditing(null); setMessage("تم حفظ السجل محليًا، وسيتم إدراجه في المزامنة تلقائيًا.");
+      setForm({}); setEditing(null); setCertificateToPrint(null); setMessage("تم حفظ السجل محليًا، وسيتم إدراجه في المزامنة تلقائيًا.");
     } catch (error) { setMessage(getUserFacingError(error, "تعذر حفظ السجل.")); }
     finally { setBusy(false); }
   };
@@ -242,7 +249,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
 
   return <div className="erp-workspace">
     <section className="erp-panel"><div className="erp-page-title"><div><span>{selected.english}</span><h1>{selected.name}</h1></div><button type="button" className="erp-action secondary" onClick={() => onNavigate("دليل الأنظمة")}>دليل الأنظمة</button></div><p className="erp-muted">{selected.description}</p>{selected.note && <p className="erp-message">{selected.note}</p>}</section>
-    <section className="erp-panel"><h2>أقسام النظام</h2><div className="erp-tabs">{selected.modules.map((item) => <button type="button" key={item.key} className={"erp-tab " + (activeModule === item.key ? "active" : "")} onClick={() => { setActiveModule(item.key); setEditing(null); setForm({}); setQuery(""); setMessage(""); }}>{item.label} <small>({(allData[selected.key]?.[item.key] || []).length})</small></button>)}</div></section>
+    <section className="erp-panel"><h2>أقسام النظام</h2><div className="erp-tabs">{selected.modules.map((item) => <button type="button" key={item.key} className={"erp-tab " + (activeModule === item.key ? "active" : "")} onClick={() => { setActiveModule(item.key); setEditing(null); setForm({}); setCertificateToPrint(null); setQuery(""); setMessage(""); }}>{item.label} <small>({(allData[selected.key]?.[item.key] || []).length})</small></button>)}</div></section>
     {activeModuleDef?.key === "module-01" && <section className="erp-panel"><h2>ملخص النشاط</h2><div className="erp-summary-grid">{dashboardStats.map((stat) => <article className="erp-summary" key={stat.label}><small>{stat.label}</small><strong>{stat.count}</strong><span className="erp-muted">إجمالي السجلات · {stat.total.toLocaleString("en-US")}</span></article>)}</div><h3>الملخص المالي المرتبط بالخزينة</h3><div className="erp-summary-grid"><article className="erp-summary"><small>الإيرادات المحصلة</small><strong>{financeSummary.income.toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</strong></article><article className="erp-summary"><small>المصروفات المسجلة</small><strong>{financeSummary.expense.toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</strong></article><article className="erp-summary"><small>صافي الحركة</small><strong>{(financeSummary.income-financeSummary.expense).toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</strong></article><article className="erp-summary"><small>القيود المرحلة</small><strong>{financeSummary.journals}</strong></article></div><p className="erp-muted">تُسجل الحركات المالية هنا تلقائيًا في الخزينة والمصروفات والإيرادات والقيود المحاسبية. اختر أي قسم بالأعلى لإدارة سجلات النشاط.</p></section>}
     {activeModuleDef && activeModuleDef.key !== "module-01" && <section className="erp-panel">
       <div className="erp-page-title"><div><span>{selected.english}</span><h2>{activeModuleDef.label}</h2></div><button type="button" className="erp-action primary" onClick={openNew}>إضافة سجل جديد</button></div>
@@ -252,7 +259,37 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
         {activeFields.map((field) => <label className="erp-field" key={field.key}><span>{field.label}</span>{field.options ? <select value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)}><option value="">اختر</option>{field.options.map((option) => <option key={option} value={option}>{option}</option>)}</select> : <input type={field.type || "text"} value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)} required={field.key === activeFields[0]?.key} />}</label>)}
         <div className="erp-form-actions"><button className="erp-action primary" disabled={busy}>{editing ? "حفظ التعديلات" : "حفظ السجل"}</button><button type="button" className="erp-action secondary" disabled={busy} onClick={() => { setEditing(null); setForm({}); }}>إلغاء</button></div>
       </form>}
-      <div className="erp-table-wrap"><table className="erp-table"><thead><tr>{activeFields.slice(0, 6).map((field) => <th key={field.key}>{field.label}</th>)}<th>الإجراءات</th></tr></thead><tbody>{filteredRows.length ? filteredRows.map((row) => <tr key={row.id}>{activeFields.slice(0, 6).map((field) => <td key={field.key}>{String(row[field.key] ?? "—")}</td>)}<td><button type="button" className="erp-action secondary" disabled={busy} onClick={() => openEdit(row)}>تعديل</button> <button type="button" className="erp-action danger" disabled={busy} onClick={() => void remove(row)}>حذف</button></td></tr>) : <tr><td colSpan={7} className="erp-empty">لا توجد سجلات في هذا القسم حتى الآن.</td></tr>}</tbody></table></div>
+      <div className="erp-table-wrap"><table className="erp-table"><thead><tr>{activeFields.slice(0, 6).map((field) => <th key={field.key}>{field.label}</th>)}<th>الإجراءات</th></tr></thead><tbody>{filteredRows.length ? filteredRows.map((row) => <tr key={row.id}>{activeFields.slice(0, 6).map((field) => <td key={field.key}>{String(row[field.key] ?? "—")}</td>)}<td>{selected.key === "driving-school" && activeModuleDef.key === "module-10" && <button type="button" className="erp-action primary" disabled={busy} onClick={() => setCertificateToPrint(row)}>عرض الشهادة</button>} <button type="button" className="erp-action secondary" disabled={busy} onClick={() => openEdit(row)}>تعديل</button> <button type="button" className="erp-action danger" disabled={busy} onClick={() => void remove(row)}>حذف</button></td></tr>) : <tr><td colSpan={7} className="erp-empty">لا توجد سجلات في هذا القسم حتى الآن.</td></tr>}</tbody></table></div>
+      {selected.key === "driving-school" && activeModuleDef.key === "module-10" && certificateToPrint && <section className="biz-certificate-panel">
+        <style>{`
+          .biz-certificate-print{box-sizing:border-box;min-height:620px;border:10px double #b08b35;padding:42px 54px;background:#fff;color:#17233b;text-align:center;display:flex;flex-direction:column;justify-content:space-between;gap:20px}
+          .biz-certificate-print h1{font-size:34px;margin:12px 0;color:#8a6824}
+          .biz-certificate-print h2{font-size:30px;margin:8px 0;border-bottom:1px solid #d8c99f;padding:12px}
+          .biz-certificate-print p{font-size:18px;line-height:1.9;margin:8px 0}
+          .biz-certificate-meta{display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:right;border:1px solid #e5dcc5;padding:18px}
+          .biz-certificate-meta div{padding:5px}
+          .biz-certificate-footer{display:flex;justify-content:space-between;gap:24px;text-align:center;margin-top:30px}
+          @media print{@page{size:A4 landscape;margin:12mm}body *{visibility:hidden!important}.biz-certificate-print,.biz-certificate-print *{visibility:visible!important}.biz-certificate-print{position:absolute!important;inset:0!important;width:100%!important;min-height:0!important;box-shadow:none!important}.biz-certificate-actions{display:none!important}}
+        `}</style>
+        <div className="biz-certificate-actions erp-form-actions">
+          <button type="button" className="erp-action primary" onClick={() => window.print()}>طباعة الشهادة / حفظ PDF</button>
+          <button type="button" className="erp-action secondary" onClick={() => setCertificateToPrint(null)}>إغلاق</button>
+        </div>
+        <article className="biz-certificate-print" dir="rtl">
+          <header><small>RRR · نظام إدارة مدارس تعليم القيادة</small><h1>شهادة إتمام تدريب</h1><p>تشهد إدارة المدرسة بأن المتدرب/ة</p><h2>{String(certificateToPrint.trainee || "—")}</h2></header>
+          <section className="biz-certificate-meta">
+            <div><b>رقم الشهادة:</b> {String(certificateToPrint.certificateNo || "—")}</div>
+            <div><b>رقم الهوية:</b> {String(certificateToPrint.nationalId || "—")}</div>
+            <div><b>برنامج التدريب:</b> {String(certificateToPrint.program || "—")}</div>
+            <div><b>ساعات التدريب:</b> {String(certificateToPrint.hours || "—")}</div>
+            <div><b>المدرب:</b> {String(certificateToPrint.instructor || "—")}</div>
+            <div><b>النتيجة:</b> {String(certificateToPrint.result || "—")}</div>
+            <div><b>تاريخ الإتمام:</b> {String(certificateToPrint.completionDate || "—")}</div>
+            <div><b>تاريخ الإصدار:</b> {String(certificateToPrint.issuedAt || "—")}</div>
+          </section>
+          <footer className="biz-certificate-footer"><div><b>جهة الإصدار</b><p>{String(certificateToPrint.issuedBy || "—")}</p></div><div><b>التوقيع والختم</b><p>________________________</p></div></footer>
+        </article>
+      </section>}
       <p className="erp-muted">عدد السجلات: {filteredRows.length} · الحفظ محلي أولًا ثم المزامنة عند توفر الاتصال.</p>
     </section>}
     {!activeModuleDef && <section className="erp-panel"><h2>ابدأ باختيار قسم</h2><p className="erp-muted">اختر أحد الأقسام بالأعلى لعرض السجلات وإضافة البيانات وتعديلها وحذفها.</p></section>}

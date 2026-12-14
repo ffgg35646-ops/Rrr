@@ -1113,6 +1113,37 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       item.off = Boolean(payload.off);
       break;
     }
+    case "item.delete": {
+      const itemId = String(payload.itemId || "");
+      const item = state.items.find((entry) => entry.id === itemId);
+      if (!itemId || !item) throw new Error("الصنف غير موجود.");
+      const stockValues = [...Object.values(item.stock || {}), ...(item.variants || []).flatMap((variant) => Object.values(variant.stock || {}))];
+      if (stockValues.some((quantity) => Number(quantity) > 0)) throw new Error("لا يمكن حذف الصنف نهائيًا لأن له رصيدًا في مستودع أو فرع. صفّر الرصيد أو أوقف الصنف بدلًا من حذف بياناته.");
+      const hasItemIdReference = (value: unknown): boolean => {
+        if (Array.isArray(value)) return value.some(hasItemIdReference);
+        if (!value || typeof value !== "object") return false;
+        const record = value as Record<string, unknown>;
+        return String(record.itemId || "") === itemId || Object.values(record).some(hasItemIdReference);
+      };
+      const identifiers = new Set([item.code, item.bar, ...(item.variants || []).flatMap((variant) => [variant.id, variant.code, variant.bar])].map((value) => String(value || "").trim()).filter(Boolean));
+      const hasSpecializedCodeReference = (value: unknown): boolean => {
+        if (Array.isArray(value)) return value.some(hasSpecializedCodeReference);
+        if (!value || typeof value !== "object") return false;
+        return Object.entries(value as Record<string, unknown>).some(([key, nested]) => {
+          if (["itemCode", "barcode", "bar", "partNo", "sku", "code"].includes(key) && identifiers.has(String(nested || "").trim())) return true;
+          return hasSpecializedCodeReference(nested);
+        });
+      };
+      const prefs = state.systemSettings.preferences || {};
+      const systems = prefs.businessSystems && typeof prefs.businessSystems === "object" ? prefs.businessSystems : {};
+      const historical = [state.docs, state.quotes, state.purchaseOrders, state.deliveryOrders, state.stockLog, state.stockRequests, state.moves];
+      const counted = state.counts.some((count) => Object.prototype.hasOwnProperty.call(count.start || {}, itemId) || Object.prototype.hasOwnProperty.call(count.counted || {}, itemId));
+      if (historical.some(hasItemIdReference) || counted || hasSpecializedCodeReference(systems)) {
+        throw new Error("لا يمكن حذف الصنف نهائيًا لأنه مرتبط بفواتير أو مشتريات أو حركات مخزون أو سجلات نشاط محفوظة. استخدم إيقاف الصنف للحفاظ على التاريخ.");
+      }
+      state.items = state.items.filter((entry) => entry.id !== itemId);
+      break;
+    }
     case "business.record.save": {
       const systemKey = String(payload.systemKey || "");
       const moduleKey = String(payload.moduleKey || "");
@@ -1128,6 +1159,29 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const rows = Array.isArray(system[moduleKey]) ? [...system[moduleKey]] : [];
       const index = rows.findIndex((row) => String(row.id) === String(record.id));
       const previousRecord = index >= 0 ? rows[index] : null;
+      if (systemKey === "driving-school" && moduleKey === "module-10") {
+        const certificateNo = String(record.certificateNo || "").trim();
+        const trainee = String(record.trainee || "").trim();
+        const program = String(record.program || "").trim();
+        const completionDate = String(record.completionDate || "");
+        const issuedAt = String(record.issuedAt || "");
+        const issuedBy = String(record.issuedBy || "").trim();
+        const hours = Number(record.hours || 0);
+        const isValidDate = (value: string) => {
+          if (value.length !== 10 || value[4] !== "-" || value[7] !== "-") return false;
+          const year = Number(value.slice(0, 4)), month = Number(value.slice(5, 7)), day = Number(value.slice(8, 10));
+          const parsed = new Date(Date.UTC(year, month - 1, day));
+          return Number.isInteger(year) && month >= 1 && month <= 12 && day >= 1 &&
+            parsed.getUTCFullYear() === year && parsed.getUTCMonth() === month - 1 && parsed.getUTCDate() === day;
+        };
+        if (!isValidDate(completionDate) || !isValidDate(issuedAt) || !Number.isFinite(hours) || hours <= 0) throw new Error("تأكد من تواريخ الشهادة وأن عدد ساعات التدريب أكبر من صفر.");
+        if (rows.some((row) => String(row.id) !== String(record.id) && String(row.certificateNo || "").trim().toLowerCase() === certificateNo.toLowerCase())) throw new Error("رقم الشهادة مسجل بالفعل. استخدم رقمًا فريدًا.");
+        record.certificateNo = certificateNo;
+        record.trainee = trainee;
+        record.program = program;
+        record.issuedBy = issuedBy;
+        record.hours = hours;
+      }
       const stockModuleKey = systemKey === "pharmacy" ? "module-04" : (systemKey === "computer-shop" || systemKey === "spare-parts") ? "module-05" : "";
       const saleModuleKey = systemKey === "pharmacy" ? "module-03" : systemKey === "computer-shop" ? "module-06" : systemKey === "spare-parts" ? "module-07" : "";
       const purchaseModuleKey = systemKey === "pharmacy" ? "module-06" : "";

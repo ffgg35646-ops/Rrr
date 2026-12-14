@@ -248,18 +248,23 @@ const CODE39: Record<string, string> = {
 };
 function BarcodePattern({ value }: { value: string }) {
   const sequence = "*" + value.replace(/[^0-9]/g, "") + "*";
-  return <div className="erp-barcode-lines" role="img" aria-label={"باركود " + value}>
-    {[...sequence].map((char, index) => (
-      <span className="erp-barcode-character" key={index}>
-        {[...(CODE39[char] || CODE39["0"])].map((wide, barIndex) => (
-          <i
-            key={barIndex}
-            style={{ width: wide === "1" ? "3px" : "1px", background: barIndex % 2 === 0 ? "#101010" : "transparent" }}
-          />
-        ))}
-        <i className="erp-barcode-gap" />
-      </span>
-    ))}
+  const bars: Array<{ x: number; width: number }> = [];
+  let cursor = 10;
+  for (const char of sequence) {
+    const pattern = CODE39[char] || CODE39["0"];
+    [...pattern].forEach((wide, index) => {
+      const width = wide === "1" ? 3 : 1;
+      if (index % 2 === 0) bars.push({ x: cursor, width });
+      cursor += width;
+    });
+    cursor += 1;
+  }
+  const totalWidth = cursor + 10;
+  return <div className="erp-barcode-lines" role="img" aria-label={"باركود Code 39 " + value}>
+    <svg width="100%" height="34" viewBox={"0 0 " + totalWidth + " 40"} preserveAspectRatio="none" shapeRendering="crispEdges" aria-hidden="true">
+      <rect x="0" y="0" width={totalWidth} height="40" fill="#fff" />
+      {bars.map((bar, index) => <rect key={index} x={bar.x} y="0" width={bar.width} height="40" fill="#101010" />)}
+    </svg>
   </div>;
 }
 
@@ -368,6 +373,11 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       setEditing(item.id);
       setForm({ ...item, stock: { ...item.stock } });
     };
+    const remove = async (item: ShopItem) => {
+      if (!window.confirm("حذف نهائي للصنف " + item.n + "؟ لن يُسمح بالحذف إذا كان له رصيد أو حركة أو فاتورة محفوظة.")) return;
+      if (!(await run("item.delete", { itemId: item.id }))) return;
+      if (editing === item.id) { setForm(blank()); setEditing(null); }
+    };
     return <>
       <Panel title="بيانات الصنف" hint="إضافة صنف جديد أو تعديل بيانات صنف موجود">
         <form className="erp-form-grid" onSubmit={save}>
@@ -413,6 +423,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
             <td className="erp-actions">
               <Action kind="secondary" onClick={() => edit(item)}>تعديل</Action>
               <Action kind={item.off ? "secondary" : "danger"} onClick={() => run("item.toggle", { itemId: item.id, off: !item.off })}>{item.off ? "تفعيل" : "إيقاف"}</Action>
+              <Action kind="danger" onClick={() => void remove(item)}>حذف نهائي</Action>
             </td>
           </tr>)}
           {!visible.length && <Empty />}

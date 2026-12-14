@@ -9,7 +9,7 @@ const operationModules: Record<string, string> = {
   "quote.converted": "المبيعات", "delivery.create": "المبيعات", "delivery.update": "المبيعات",
   "promotion.save": "المبيعات", "promotion.delete": "المبيعات", "cashier.discount.limit": "نقاط البيع", "shift.open": "نقاط البيع", "shift.close": "نقاط البيع",
   purchase: "المشتريات", "purchaseOrder.save": "المشتريات", "purchaseOrder.approval": "المشتريات",
-  "item.save": "المخزون", "item.toggle": "المخزون", "category.save": "المخزون", "category.delete": "المخزون",
+  "item.save": "المخزون", "item.toggle": "المخزون", "item.delete": "المخزون", "category.save": "المخزون", "category.delete": "المخزون",
   "stock.request": "المخزون", "stock.request.approve": "المخزون", "stock.request.reject": "المخزون",
   "stock.adjust": "المخزون", "stock.count.start": "المخزون", "stock.count.save": "المخزون",
   "stock.count.commit": "المخزون", "transfer.create": "المخزون",
