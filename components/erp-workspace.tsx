@@ -4167,7 +4167,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     if (page === "الفروع") return <Stable.BranchesScreen />;
     if (page === "استيراد البيانات") return <DataImportScreen snapshot={snapshot} onCommit={onCommit} />;
     if (page === "المستخدمين المحليين") return authSession?.localUser && userRole === "admin"
-    ? <LocalUsersScreen currentRole={userRole} currentUserId={authSession.user.id} availableRoles={snapshot.systemSettings.roles.map((role) => role.name)} />
+    ? <LocalUsersScreen currentRole={userRole} currentUserId={authSession.user.id} availableRoles={snapshot.systemSettings.roles.map((role) => role.name)} availableBranches={snapshot.branches.map((branch) => ({ id: branch.id, name: branch.n }))} />
     : <Panel title="المستخدمون المحليون"><p>إدارة الحسابات المحلية متاحة لمدير برنامج Windows فقط.</p></Panel>;
     if (page === "ربط الجهاز والمزامنة" && authSession) return <DevicePairingScreen session={authSession} onSessionUpdate={onAuthSessionUpdate || (() => undefined)} />;
     if (page === "المستخدمين") return <SystemAdminScreen snapshot={snapshot} onCommit={onCommit} authToken={authSession?.token} />
