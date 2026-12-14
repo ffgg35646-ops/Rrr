@@ -167,11 +167,17 @@ export async function POST(request: Request) {
       }
     }
 
+    const linkedAfterSave = await db.collection("device_links").findOne({
+      accountId: identity.accountId,
+      storeId: identity.storeId,
+      status: "active",
+      revokedAt: { $exists: false }
+    });
     return NextResponse.json({
       ok: true,
       ...publicMode(next),
       side: identity.side,
-      linked: true,
+      linked: Boolean(linkedAfterSave),
       isOwner: Boolean(requestedMode !== "manual" && next.ownerClientId === identity.clientId)
     });
   } catch (error) {
