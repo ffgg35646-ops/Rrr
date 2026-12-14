@@ -41,7 +41,7 @@ test("payroll payment creates one balanced journal and deducts the selected acco
   assert.ok(journal.lines.some(line => line.account === "1102" && line.credit === 825));
   assert.throws(() => applyShopOperation(state, op("payroll-pay-again", "hrms.status", {
     kind: "payroll", recordId: "payroll-1", status: "تم الصرف", account: 1
-  })), /صرف هذا المرتب بالفعل/);
+  })), /تم الصرف بالفعل/);
 });
 
 test("payroll payment rejects insufficient balance without mutating the original snapshot", () => {
@@ -121,7 +121,7 @@ test("leave decisions cannot be changed after approval or rejection, and a paid 
   }));
   assert.throws(() => applyShopOperation(state, op("loan-reopen", "hrms.status", {
     kind: "loans", recordId: "loan-1", status: "معتمد"
-  })), /تم صرف السلفة أو سدادها بالفعل/);
+  })), /تم الصرف بالفعل/);
 });
 
 test("branch staff may only collect repayments for loans belonging to their assigned branch", () => {

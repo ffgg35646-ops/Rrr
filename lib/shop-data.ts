@@ -3183,7 +3183,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!record) throw new Error("السجل غير موجود.");
       if (kind === "payroll" && record.status === "تم الصرف") throw new Error("تم الصرف بالفعل لهذا المرتب ولا يمكن إعادة اعتماده أو صرفه مرة أخرى.");
       if (kind === "loans" && ["تم الصرف", "مسدد بالكامل"].includes(String(record.status || ""))) {
-        throw new Error("تم صرف السلفة أو سدادها بالفعل ولا يمكن إعادة فتح قرارها.");
+        throw new Error("تم الصرف بالفعل للسلفة أو تم سدادها بالكامل ولا يمكن إعادة فتح قرارها.");
       }
       const nextStatus = String(payload.status || "");
       if (kind === "leaves") {
