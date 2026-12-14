@@ -74,7 +74,10 @@ export async function POST(request: Request) {
       offlineCredential: { salt: user.salt, hash: user.passwordHash }
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "تعذر تسجيل الدخول.";
-    return NextResponse.json({ error: message }, { status: 503 });
+    console.error("[auth/login] Authentication service failure", error);
+    return NextResponse.json(
+      { error: "تعذر تسجيل الدخول الآن، يمكنك المحاولة لاحقًا." },
+      { status: 503 }
+    );
   }
 }
