@@ -482,11 +482,13 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [showAddress, setShowAddress] = useState(true);
     const [files, setFiles] = useState<File[]>([]);
     const [contacts, setContacts] = useState<Array<{ name: string; phone: string; email: string }>>([]);
+    const [customValues, setCustomValues] = useState<Record<string, string>>({});
+    const customFields = customPartyFields.filter((field) => field.entity === "الموردون");
     const [saving, setSaving] = useState(false);
     const set = (key: string, value: string) => setDraft((current) => ({ ...current, [key]: value }));
     const reset = () => {
       setDraft(blank()); setCodeEditable(false); setShowPhone(true); setShowEmail(true);
-      setShowAddress(true); setFiles([]); setContacts([]);
+      setShowAddress(true); setFiles([]); setContacts([]); setCustomValues({});
     };
     const readFile = (file: File) => new Promise<{ name: string; type: string; size: number; dataUrl: string }>((resolve, reject) => {
       const reader = new FileReader();
@@ -617,6 +619,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [showAddress, setShowAddress] = useState(true);
     const [files, setFiles] = useState<File[]>([]);
     const [contacts, setContacts] = useState<Array<{ name: string; phone: string; email: string }>>([]);
+    const [customValues, setCustomValues] = useState<Record<string, string>>({});
+    const customFields = customPartyFields.filter((field) => field.entity === "العملاء");
     const [saving, setSaving] = useState(false);
     const set = (key: string, value: string) => setDraft((current) => ({ ...current, [key]: value }));
     const reset = () => {
