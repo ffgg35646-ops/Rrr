@@ -123,6 +123,6 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
     createdAt: new Date()
   };
   if (!order.customerName || !order.phone) return NextResponse.json({ error: "الاسم ورقم الهاتف مطلوبان." }, { status: 400 });
-  const result = await db.collection("menu_orders").insertOne(order);
+  const result = await db.collection<{ _id: string; storeId: string } & Record<string, unknown>>("menu_orders").insertOne(order);
   return NextResponse.json({ ok: true, orderId: String(result.insertedId), branchName: String(branch.n || "") });
 }

@@ -5,6 +5,7 @@ import { getDb, getMongoClient } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
 import { canApplyOperation, canViewOperation, type AccessContext } from "@/lib/access-control";
 import {
+  applyShopOperation,
   createDefaultSnapshot,
   normaliseSnapshot,
   type ShopOperation,
@@ -20,8 +21,8 @@ async function manager(request: Request) {
   const db = await getDb();
   const actor = await db.collection("users").findOne({ _id: new ObjectId(session.sub), accountId: session.accountId });
   if (!actor || actor.active === false) return null;
-  const state = await db.collection("shop_state").findOne({ _id: String(session.storeId) });
-  const snapshot = normaliseSnapshot(state?.snapshot || state || createDefaultSnapshot());
+  const state = await db.collection<{ _id: string; snapshot?: Partial<ShopSnapshot> }>("shop_state").findOne({ _id: String(session.storeId) });
+  const snapshot = normaliseSnapshot(state?.snapshot || (state as unknown as Partial<ShopSnapshot> | null) || createDefaultSnapshot());
   const access: AccessContext = {
     privileged: Boolean(session.legacyOwner) || actor.role === "owner" || actor.role === "admin",
     roleName: String(actor.role || ""),
@@ -139,7 +140,10 @@ export async function POST(request: Request) {
         };
         let transition;
         try {
-          transition = transitionPublicMenuOrder(currentSnapshot, order, status, paymentAccount);
+          transition = transitionPublicMenuOrder(currentSnapshot, order, status, paymentAccount, {
+            applyShopOperation,
+            normaliseSnapshot
+          });
         } catch (error) {
           failure = error instanceof Error ? error.message : "تعذر تغيير حالة الطلب.";
           failureStatus = 409;
@@ -162,7 +166,10 @@ export async function POST(request: Request) {
             { session: mongoSession }
           );
           if (saved.modifiedCount !== 1) throw new Error("حدث تحديث متزامن. حدّث البيانات وأعد المحاولة.");
-          await db.collection("shop_events").insertMany(transition.operations.map((operation, index) => ({
+          await db.collection<{
+            _id: string; tenantId: string; type: string; baseVersion: number; sequence: number;
+            deviceId: string; operation: ShopOperation; createdAt: Date; syncedAt: Date;
+          }>("shop_events").insertMany(transition.operations.map((operation, index) => ({
             _id: storeId + ":" + operation.id,
             tenantId: storeId,
             type: operation.type,

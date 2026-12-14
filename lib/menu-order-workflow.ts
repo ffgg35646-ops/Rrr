@@ -1,11 +1,10 @@
 import { createHash } from "node:crypto";
-import {
-  applyShopOperation,
-  normaliseSnapshot,
-  type InvoiceDoc,
-  type ShopOperation,
-  type ShopSnapshot
-} from "./shop-data.ts";
+import type { InvoiceDoc, ShopOperation, ShopSnapshot } from "./shop-data";
+
+export type MenuOrderWorkflowEngine = {
+  applyShopOperation: typeof import("./shop-data").applyShopOperation;
+  normaliseSnapshot: typeof import("./shop-data").normaliseSnapshot;
+};
 
 export type MenuOrderStatus = "جديد" | "قيد التجهيز" | "جاهز" | "تم التسليم" | "ملغي";
 export type MenuOrderLine = { itemId: string; variantId?: string; name: string; quantity: number; price: number };
@@ -38,9 +37,11 @@ export function transitionPublicMenuOrder(
   source: ShopSnapshot,
   order: PublicMenuOrder,
   nextStatus: MenuOrderStatus,
-  paymentAccount: number = -1,
+  paymentAccount: number,
+  engine: MenuOrderWorkflowEngine,
   at: Date = new Date()
 ): MenuOrderTransition {
+  const { applyShopOperation, normaliseSnapshot } = engine;
   const current = String(order.status || "جديد") as MenuOrderStatus;
   const allowed: Record<MenuOrderStatus, MenuOrderStatus[]> = {
     "جديد": ["قيد التجهيز", "ملغي"],

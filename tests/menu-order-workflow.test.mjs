@@ -1,10 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createDefaultSnapshot, applyShopOperation } from "../lib/shop-data.ts";
+import { createDefaultSnapshot, applyShopOperation, normaliseSnapshot } from "../lib/shop-data.ts";
 import { transitionPublicMenuOrder } from "../lib/menu-order-workflow.ts";
 
 const at = new Date("2026-12-14T10:00:00.000Z");
 const operation = (type,payload,id) => ({type,payload,id,createdAt:at.toISOString()});
+const transition = (snapshot,order,status,paymentAccount,at) => transition(
+  snapshot,order,status,paymentAccount,{applyShopOperation,normaliseSnapshot},at
+);
 function seeded() {
   let snapshot=createDefaultSnapshot();
   snapshot=applyShopOperation(snapshot,operation("item.save",{item:{
@@ -18,7 +21,7 @@ function order(overrides={}) {
 }
 
 test("accepting a public menu order creates one sale invoice and reduces branch stock",()=>{
- const result=transitionPublicMenuOrder(seeded(),order(),"قيد التجهيز",-1,at);
+ const result=transition(seeded(),order(),"قيد التجهيز",-1,at);
  assert.equal(result.snapshot.docs.length,1);
  assert.equal(result.snapshot.docs[0].name,"المبيعات");
  assert.equal(result.snapshot.docs[0].total,200);
@@ -30,10 +33,10 @@ test("accepting a public menu order creates one sale invoice and reduces branch 
 });
 
 test("delivering a prepared order can collect cash and settle its linked invoice once",()=>{
- const prepared=transitionPublicMenuOrder(seeded(),order(),"قيد التجهيز",-1,at);
- const ready=transitionPublicMenuOrder(prepared.snapshot,{...order(),...prepared.patch},"جاهز",-1,new Date("2026-12-14T10:05:00.000Z"));
+ const prepared=transition(seeded(),order(),"قيد التجهيز",-1,at);
+ const ready=transition(prepared.snapshot,{...order(),...prepared.patch},"جاهز",-1,new Date("2026-12-14T10:05:00.000Z"));
  const savedOrder={...order(),...prepared.patch,...ready.patch};
- const delivered=transitionPublicMenuOrder(ready.snapshot,savedOrder,"تم التسليم",0,new Date("2026-12-14T10:10:00.000Z"));
+ const delivered=transition(ready.snapshot,savedOrder,"تم التسليم",0,new Date("2026-12-14T10:10:00.000Z"));
  assert.equal(delivered.snapshot.docs[0].paidAmount,200);
  assert.equal(delivered.snapshot.balances[0],200);
  assert.equal(delivered.snapshot.parties.find(p=>p.phone==="01000000000").bal,0);
@@ -42,10 +45,10 @@ test("delivering a prepared order can collect cash and settle its linked invoice
 });
 
 test("delivering an order without collecting leaves the customer balance outstanding",()=>{
- const prepared=transitionPublicMenuOrder(seeded(),order(),"قيد التجهيز",-1,at);
- const ready=transitionPublicMenuOrder(prepared.snapshot,{...order(),...prepared.patch},"جاهز",-1,new Date("2026-12-14T10:05:00.000Z"));
+ const prepared=transition(seeded(),order(),"قيد التجهيز",-1,at);
+ const ready=transition(prepared.snapshot,{...order(),...prepared.patch},"جاهز",-1,new Date("2026-12-14T10:05:00.000Z"));
  const savedOrder={...order(),...prepared.patch,...ready.patch};
- const delivered=transitionPublicMenuOrder(ready.snapshot,savedOrder,"تم التسليم",-1,new Date("2026-12-14T10:10:00.000Z"));
+ const delivered=transition(ready.snapshot,savedOrder,"تم التسليم",-1,new Date("2026-12-14T10:10:00.000Z"));
  assert.equal(delivered.snapshot.docs[0].paidAmount,0);
  assert.equal(delivered.snapshot.balances[0],0);
  assert.equal(delivered.snapshot.parties.find(p=>p.phone==="01000000000").bal,200);
@@ -54,14 +57,14 @@ test("delivering an order without collecting leaves the customer balance outstan
 });
 
 test("order workflow rejects skipping preparation and prevents cancellation after stock is posted",()=>{
- assert.throws(()=>transitionPublicMenuOrder(seeded(),order(),"تم التسليم",0,at),/لا يمكن نقل الطلب/);
- const prepared=transitionPublicMenuOrder(seeded(),order(),"قيد التجهيز",-1,at);
- assert.throws(()=>transitionPublicMenuOrder(prepared.snapshot,{...order(),...prepared.patch},"ملغي",-1,at),/لا يمكن نقل الطلب/);
+ assert.throws(()=>transition(seeded(),order(),"تم التسليم",0,at),/لا يمكن نقل الطلب/);
+ const prepared=transition(seeded(),order(),"قيد التجهيز",-1,at);
+ assert.throws(()=>transition(prepared.snapshot,{...order(),...prepared.patch},"ملغي",-1,at),/لا يمكن نقل الطلب/);
 });
 
 test("insufficient inventory prevents order conversion without changing the source snapshot",()=>{
  const snapshot=seeded();
- assert.throws(()=>transitionPublicMenuOrder(snapshot,order({lines:[{itemId:"menu-item-1",name:"منتج من المنيو",quantity:9,price:100}],total:900}),"قيد التجهيز",-1,at),/الكمية المطلوبة أكبر من المخزون/);
+ assert.throws(()=>transition(snapshot,order({lines:[{itemId:"menu-item-1",name:"منتج من المنيو",quantity:9,price:100}],total:900}),"قيد التجهيز",-1,at),/الكمية المطلوبة أكبر من المخزون/);
  assert.equal(snapshot.docs.length,0);
  assert.equal(snapshot.items[0].stock["branch-main"],5);
 });
@@ -69,6 +72,6 @@ test("insufficient inventory prevents order conversion without changing the sour
 test("a changed product price blocks processing until the customer confirms the new price",()=>{
  const snapshot=seeded();
  snapshot.items[0].price=125;
- assert.throws(()=>transitionPublicMenuOrder(snapshot,order(),"قيد التجهيز",-1,at),/تغير سعر أحد الأصناف/);
+ assert.throws(()=>transition(snapshot,order(),"قيد التجهيز",-1,at),/تغير سعر أحد الأصناف/);
  assert.equal(snapshot.docs.length,0);
 });
