@@ -1461,7 +1461,6 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         }
       }
       if (systemKey === "flight-booking" && moduleKey === "module-04") {
-        const bookingNo = String(record.bookingNo || "").trim();
         const requestNo = String(record.requestNo || "").trim();
         const passenger = String(record.passenger || "").trim();
         const request = relatedRows("module-03").find((row) => String(row.requestNo || "").trim() === requestNo);
@@ -1474,9 +1473,25 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (!relatedRows("module-08").some((row) => String(row.name || "").trim() === String(record.airline || "").trim())) {
           throw new Error("شركة الطيران غير مسجلة في دليل الموردين.");
         }
+        const bookingStatus = String(record.status || "");
         if (!validDate(record.departure) || !String(record.route || "").trim() ||
-            !["طلب", "مؤكد", "ملغي"].includes(String(record.status || ""))) {
+            !["طلب", "مؤكد", "ملغي"].includes(bookingStatus)) {
           throw new Error("راجع مسار الرحلة وموعد المغادرة وحالة الحجز.");
+        }
+        if (previousRecord && String(previousRecord.status || "") === "ملغي" && bookingStatus !== "ملغي") {
+          throw new Error("حجز الطيران الملغي لا يمكن إعادة فتحه؛ أنشئ حجزًا جديدًا مرتبطًا بطلب صحيح.");
+        }
+        if (bookingStatus === "ملغي") {
+          const bookingNo = String(record.bookingNo || "").trim();
+          const activeTicketValue = relatedRows("module-05").filter((row) =>
+            String(row.bookingNo || "").trim() === bookingNo && String(row.status || "") === "صادرة"
+          ).reduce((sum, row) => sum + Math.max(0, Number(row.amount || 0)), 0);
+          const payments = relatedRows("module-07").filter((row) => String(row.bookingNo || "").trim() === bookingNo);
+          const collected = payments.reduce((sum, row) => sum + (String(row.type || "") === "تحصيل" ? Math.max(0, Number(row.amount || 0)) : 0), 0);
+          const refunded = payments.reduce((sum, row) => sum + (String(row.type || "") === "استرداد" ? Math.max(0, Number(row.amount || 0)) : 0), 0);
+          if (activeTicketValue > 0.005 || collected - refunded > 0.005) {
+            throw new Error("لا يمكن إلغاء الحجز قبل إلغاء أو استرداد التذاكر وتسوية كامل المبالغ المحصلة.");
+          }
         }
       }
       if (systemKey === "flight-booking" && moduleKey === "module-05") {
@@ -1495,8 +1510,18 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
             !["صادرة", "ملغاة", "مستردة"].includes(String(record.status || ""))) {
           throw new Error("راجع تاريخ إصدار التذكرة وقيمتها وعملتها وحالتها.");
         }
-        if (String(record.status || "") === "صادرة" && String(booking.status || "") !== "مؤكد") {
-          throw new Error("لا يمكن إصدار تذكرة لحجز غير مؤكد.");
+        const otherIssuedTicketValue = relatedRows("module-05").filter((row) =>
+          String(row.id || "") !== String(record.id || "") &&
+          String(row.bookingNo || "").trim() === bookingNo && String(row.status || "") === "صادرة"
+        ).reduce((sum, row) => sum + Math.max(0, Number(row.amount || 0)), 0);
+        const bookingPayments = relatedRows("module-07").filter((row) =>
+          String(row.bookingNo || "").trim() === bookingNo
+        );
+        const collected = bookingPayments.reduce((sum, row) => sum + (String(row.type || "") === "تحصيل" ? Math.max(0, Number(row.amount || 0)) : 0), 0);
+        const refunded = bookingPayments.reduce((sum, row) => sum + (String(row.type || "") === "استرداد" ? Math.max(0, Number(row.amount || 0)) : 0), 0);
+        const nextIssuedTicketValue = otherIssuedTicketValue + (String(record.status || "") === "صادرة" ? amount : 0);
+        if (collected - refunded > nextIssuedTicketValue + 0.005) {
+          throw new Error("لا يمكن تخفيض قيمة التذاكر الصادرة أو إلغاؤها قبل رد المبلغ المحصل المرتبط بالحجز.");
         }
         record.amount = Math.round(amount * 100) / 100;
       }
@@ -1513,7 +1538,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           throw new Error("راجع تاريخ ونوع وقيمة حركة حجز الطيران.");
         }
         const relatedTickets = relatedRows("module-05").filter((row) =>
-          String(row.bookingNo || "").trim() === bookingNo
+          String(row.bookingNo || "").trim() === bookingNo && String(row.status || "") === "صادرة"
         );
         const ticketValue = relatedTickets.reduce((sum, row) => {
           const value = Number(row.amount || 0);
