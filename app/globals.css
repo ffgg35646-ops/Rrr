@@ -675,7 +675,7 @@ button, input, select, textarea { color-scheme: light; }
 .welcome-row small, .welcome-date b { color: #64748b !important; }
 .welcome-date span { color: #2563a6 !important; }
 .rename-toggle, .rename-save { color: #2563a6 !important; }
-.metric-card, .finance-card, .panel { background: #ffffff !important; border-color: #dce7f2 !important; box-shadow: 0 2px 10px #17365b08 !important; }
+.metric-card, .finance-card, .panel { background: #eaf4ff !important; border-color: #d2e5f7 !important; box-shadow: 0 2px 10px #17365b08 !important; }
 .metric-card::before, .finance-card::before { display: none !important; }
 .metric-label, .metric-card small, .finance-card small, .finance-footer, .panel-heading span, .chart-col, .follow-line { color: #64748b !important; }
 .metric-value, .finance-card b, .panel h2, .follow-line b { color: #1e293b !important; }
