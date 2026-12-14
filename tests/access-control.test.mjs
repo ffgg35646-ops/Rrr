@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { canApplyOperation, canAccessHRMSOperation, canViewOperation, restrictSnapshotForAccess, permissionModuleForOperation } from "../lib/access-control.ts";
+import { canApplyOperation, canAccessHRMSOperation, restrictOperationForAccess, canViewOperation, restrictSnapshotForAccess, permissionModuleForOperation } from "../lib/access-control.ts";
 import { createDefaultSnapshot } from "../lib/shop-data.ts";
 
 const operation = (type, payload = {}) => ({ id: "op-" + type, type, payload, createdAt: "2026-12-14T00:00:00.000Z" });
@@ -149,4 +149,27 @@ test("branch-scoped HRMS writes and decisions cannot cross employee branches or 
   assert.equal(canAccessHRMSOperation(snapshot, branchAccess, operation("hrms.status", {kind:"payroll",recordId:"payroll-main",status:"تم الصرف"})), false);
   assert.equal(canAccessHRMSOperation(snapshot, branchAccess, operation("hrms.save", {kind:"employees",record:{id:"employee-new"}})), true);
   assert.equal(canAccessHRMSOperation(snapshot, branchAccess, operation("hrms.save", {kind:"employees",record:{id:"employee-new",branchId:"branch-other"}})), false);
+});
+
+
+test("branch-scoped sync events hide other branches and redact foreign stock quantities", () => {
+  const snapshot = createDefaultSnapshot();
+  snapshot.branches.push({ id:"branch-other", key:"other", n:"فرع آخر" });
+  snapshot.systemSettings.roles = [{
+    id:"branch-role", name:"مدير فرع", permissions:{
+      "المخزون":{view:true,add:true,edit:true,delete:false},
+      "الأنظمة المتخصصة":{view:true,add:true,edit:true,delete:false},
+      "الموارد البشرية":{view:true,add:true,edit:true,delete:false}
+    }
+  }];
+  snapshot.hrms.employees = [{id:"employee-other",name:"موظف آخر",branchId:"branch-other"}];
+  const branchAccess = {privileged:false,roleName:"مدير فرع",branchId:"branch-main"};
+  assert.equal(canViewOperation(snapshot,branchAccess,operation("business.record.save",{systemKey:"clinic",moduleKey:"module-02",record:{id:"p-1",branchId:"branch-other"}})),false);
+  assert.equal(canViewOperation(snapshot,branchAccess,operation("hrms.save",{kind:"attendance",record:{id:"a-1",employeeId:"employee-other"}})),false);
+  assert.equal(canViewOperation(snapshot,branchAccess,operation("invoice.create",{invoice:{name:"المبيعات",branchId:"branch-other"}})),false);
+  const itemOperation=operation("item.save",{item:{id:"item-1",stock:{"branch-main":5,"branch-other":99},variants:[{id:"v-1",stock:{"branch-main":2,"branch-other":88}}]}});
+  const safe=restrictOperationForAccess(snapshot,branchAccess,itemOperation);
+  assert.deepEqual(safe.payload.item.stock,{"branch-main":5});
+  assert.deepEqual(safe.payload.item.variants[0].stock,{"branch-main":2});
+  assert.equal(safe.payload.item.stock["branch-other"],undefined);
 });
