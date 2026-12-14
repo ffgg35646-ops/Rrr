@@ -3,7 +3,7 @@ import { ObjectId } from "mongodb";
 import { randomBytes } from "node:crypto";
 import { getDb, getMongoClient } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
-import { canApplyOperation, canViewOperation, type AccessContext } from "@/lib/access-control";
+import { canApplyOperation, canAccessBranchOperation, canViewOperation, type AccessContext } from "@/lib/access-control";
 import {
   applyShopOperation,
   createDefaultSnapshot,
@@ -153,11 +153,13 @@ export async function POST(request: Request) {
           return;
         }
         for (const operation of transition.operations) {
-          if (operation.type === "invoice.create" && !canApplyOperation(currentSnapshot, access, operation)) {
-            failure = "لا تملك صلاحية إنشاء فاتورة المبيعات لهذا الطلب."; failureStatus = 403; return;
+          if (operation.type === "invoice.create" &&
+              (!canApplyOperation(currentSnapshot, access, operation) || !canAccessBranchOperation(currentSnapshot, access, operation))) {
+            failure = "لا تملك صلاحية إنشاء فاتورة المبيعات لهذا الطلب في الفرع المحدد."; failureStatus = 403; return;
           }
-          if (operation.type === "voucher.create" && !canApplyOperation(currentSnapshot, access, operation)) {
-            failure = "لا تملك صلاحية تسجيل التحصيل في الخزينة أو البنك أو المحفظة."; failureStatus = 403; return;
+          if (operation.type === "voucher.create" &&
+              (!canApplyOperation(currentSnapshot, access, operation) || !canAccessBranchOperation(currentSnapshot, access, operation))) {
+            failure = "تسجيل التحصيل يتطلب صلاحية مركزية على الخزينة والبنك والمحفظة."; failureStatus = 403; return;
           }
         }
         if (transition.operations.length) {
