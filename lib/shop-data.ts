@@ -1630,6 +1630,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if ((kind === "payroll" || kind === "loans") && existingRecord?.status === "تم الصرف") {
         throw new Error("لا يمكن تعديل سجل تم صرفه؛ استخدم حركة تسوية مستقلة للحفاظ على تطابق الخزينة.");
       }
+      if (kind === "payroll") record.status = String(existingRecord?.status || "مسودة");
+      if (kind === "loans" || kind === "leaves") record.status = String(existingRecord?.status || "معلق");
       if (kind === "attendance") {
         const employeeId = String(record.employeeId || "");
         const date = String(record.date || "");
@@ -1639,7 +1641,37 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           throw new Error("تم تسجيل حضور الموظف في هذا اليوم بالفعل.");
         }
         const lateMinutes = Number(record.lateMinutes || 0);
+        const validTime = (value: unknown) => /^([01]\\d|2[0-3]):[0-5]\\d$/.test(String(value || ""));
         if (!Number.isFinite(lateMinutes) || lateMinutes < 0) throw new Error("دقائق التأخير لا يمكن أن تكون سالبة.");
+        if (record.checkIn && !validTime(record.checkIn) || record.checkOut && !validTime(record.checkOut)) throw new Error("وقت الحضور أو الانصراف غير صحيح.");
+      }
+      if (kind === "loans") {
+        const amount = Number(record.amount || 0);
+        const installments = Number(record.installments || 0);
+        if (!Number.isFinite(amount) || amount <= 0 || !Number.isInteger(installments) || installments < 1) {
+          throw new Error("قيمة السلفة وعدد الأقساط يجب أن يكونا أكبر من صفر.");
+        }
+        record.monthly = Math.round((amount / installments) * 100) / 100;
+        record.paid = Number(record.paid || 0);
+        if (!Number.isFinite(record.paid) || Number(record.paid) < 0 || Number(record.paid) > amount) throw new Error("إجمالي المسدد من السلفة غير صحيح.");
+      }
+      if (kind === "rewards") {
+        const amount = Number(record.amount || 0);
+        if (!Number.isFinite(amount) || amount <= 0 || !["مكافأة","جزاء"].includes(String(record.kind || ""))) throw new Error("حدد نوع الجزاء أو المكافأة ومبلغًا صحيحًا أكبر من صفر.");
+        record.amount = amount;
+      }
+      if (kind === "evaluations") {
+        const score = Number(record.score);
+        if (!Number.isFinite(score) || score < 0 || score > 100) throw new Error("درجة التقييم يجب أن تكون بين صفر و100.");
+        record.score = score;
+      }
+      if (kind === "employees") {
+        const salary = Number(record.basicSalary || 0);
+        if (!Number.isFinite(salary) || salary < 0) throw new Error("الراتب الأساسي لا يمكن أن يكون سالبًا.");
+        if (rows.some((entry) => entry.id !== record.id && String(entry.code || "").trim().toLowerCase() === String(record.code || "").trim().toLowerCase())) {
+          throw new Error("كود الموظف مستخدم بالفعل.");
+        }
+        record.basicSalary = salary;
       }
       if (kind === "leaves") {
         const employeeId = String(record.employeeId || "");
