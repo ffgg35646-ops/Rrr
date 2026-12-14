@@ -26,6 +26,11 @@ const systems: System[] = [
   { key: "salon", name: "نظام إدارة صالونات الحلاقة", english: "Salon & Barbershop Management", description: "إدارة الحجوزات والعملاء والحلاقين والخدمات والعمولات.", modules: moduleNames(["لوحة الصالون","العملاء وسجل الزيارات","الحجوزات والمواعيد","الحلاقون والموظفون","الخدمات والأسعار","الطوابير وتنظيم الدور","العمولات والمكافآت","الباقات والاشتراكات","المبيعات والمصروفات","تقارير الأداء والإيرادات"]), fields: [{key:"name",label:"اسم العميل"},{key:"phone",label:"الهاتف",type:"tel"},{key:"service",label:"الخدمة"},{key:"employee",label:"الحلاق/الموظف"},{key:"date",label:"التاريخ",type:"date"},{key:"time",label:"الوقت",type:"time"},{key:"duration",label:"المدة بالدقائق",type:"number"},{key:"amount",label:"السعر",type:"number"},{key:"status",label:"الحالة",options:["محجوز","مؤكد","تم","لم يحضر","ملغي"]}] },
   { key: "flight-booking", name: "نظام إدارة حجز الطيران", english: "Flight Booking Management", description: "إدارة طلبات السفر والمسافرين والحجوزات والتذاكر ومتابعتها.", note: "إدارة ملفات العملاء والحجوزات تعمل دون إنترنت. البحث الحي عن الرحلات وتأكيد المقاعد وإصدار التذاكر يتطلب اتصالًا بمزود حجز أو شركة طيران.", modules: moduleNames(["لوحة الحجوزات","العملاء والمسافرون","طلبات وعروض السفر","الحجوزات ومسارات الرحلات","بيانات التذاكر","التعديلات والإلغاءات","المدفوعات والعمولات","الموردون وشركات الطيران","ملفات السفر والمستندات","تقارير الحجوزات والمبيعات"]), fields: [{key:"bookingNo",label:"رقم الحجز"},{key:"passenger",label:"اسم المسافر"},{key:"phone",label:"الهاتف",type:"tel"},{key:"route",label:"مسار الرحلة"},{key:"travelDate",label:"تاريخ السفر",type:"date"},{key:"airline",label:"شركة الطيران"},{key:"ticketNo",label:"رقم التذكرة"},{key:"amount",label:"القيمة",type:"number"},{key:"status",label:"الحالة",options:["طلب جديد","عرض سعر","مؤكد","صدر","ملغي","مسترد"]}] },
   { key: "driving-school", name: "نظام إدارة مدارس تعليم القيادة", english: "Driving School Management", description: "إدارة المتدربين والمدربين والمركبات والدروس والاختبارات.", modules: moduleNames(["لوحة المدرسة","المتدربون والتسجيل","المدربون","المركبات والفحص","جدولة الدروس العملية","الدروس النظرية","الحضور وساعات التدريب","الاختبارات والتقييم","الرسوم والمدفوعات","التقارير وشهادات الإتمام"]), fields: [{key:"code",label:"كود المتدرب"},{key:"name",label:"اسم المتدرب"},{key:"phone",label:"الهاتف",type:"tel"},{key:"instructor",label:"المدرب"},{key:"vehicle",label:"المركبة"},{key:"lessonDate",label:"تاريخ الدرس",type:"date"},{key:"hours",label:"ساعات التدريب",type:"number"},{key:"amount",label:"الرسوم",type:"number"},{key:"status",label:"الحالة",options:["مسجل","قيد التدريب","جاهز للاختبار","ناجح","راسب","مكتمل"]}] }
+  ,
+  { key: "restaurant", name: "نظام إدارة المطاعم", english: "Restaurant Management", description: "إدارة الطاولات والطلبات والتوصيل والمطبخ والمخزون والمشتريات والحسابات.", modules: moduleNames(["لوحة تحكم المطعم","الطاولات والصالات","قائمة الطعام","طلبات داخل المطعم","طلبات التوصيل والاستلام","تجهيزات المطبخ","المشتريات والموردون","المخزون والخامات","الخزينة والمصروفات","تقارير المطعم"]), fields: [{key:"orderNo",label:"رقم الطلب"},{key:"itemCode",label:"كود الصنف"},{key:"itemName",label:"اسم الصنف"},{key:"quantity",label:"الكمية",type:"number"},{key:"total",label:"الإجمالي",type:"number"},{key:"status",label:"الحالة",options:["جديد","قيد التجهيز","جاهز","تم التسليم","ملغي"]}] },
+  { key: "cashier", name: "نظام الكاشير", english: "Point of Sale", description: "واجهة نقاط البيع والفواتير السريعة والسداد والمرتجعات.", modules: moduleNames(["واجهة الكاشير","اختيار الأصناف والباركود","سلة البيع والخصومات","طرق الدفع والتحصيل","الفواتير والمرتجعات"]), fields: [{key:"code",label:"كود الصنف"},{key:"name",label:"اسم الصنف"},{key:"quantity",label:"الكمية",type:"number"},{key:"price",label:"السعر",type:"number"}] },
+  { key: "clothing-commerce", name: "نظام إدارة الملابس", english: "Clothing Management", description: "إدارة الملابس والمقاسات والألوان والمخزون والمبيعات والمرتجعات.", modules: moduleNames(["لوحة نشاط الملابس","الأصناف والموديلات","الألوان والمقاسات","المخزون والباركود","المبيعات والمرتجعات","الموردون والمشتريات","العروض والخصومات","تقارير النشاط"]), fields: [{key:"code",label:"كود الصنف"},{key:"name",label:"اسم الصنف"},{key:"barcode",label:"الباركود"},{key:"size",label:"المقاس"},{key:"color",label:"اللون"},{key:"quantity",label:"الكمية",type:"number"},{key:"price",label:"سعر البيع",type:"number"}] }
+
 ];
 
 const f = (key: string, label: string, type?: string, options?: string[]): Field => ({ key, label, type, options });
@@ -138,6 +143,18 @@ const moduleFields: Record<string, Field[][]> = {
     [f("passenger","المسافر"),f("documentType","نوع المستند"),f("documentNo","رقم المستند"),f("expiry","تاريخ الانتهاء","date"),f("notes","ملاحظات")],
     [f("from","من تاريخ","date"),f("to","إلى تاريخ","date"),f("reportType","نوع التقرير"),f("notes","ملاحظات")]
   ],
+  restaurant: [
+    [],
+    [f("tableNo","رقم الطاولة"),f("area","الصالة/المنطقة"),f("seats","عدد المقاعد","number"),f("status","الحالة","select",["متاحة","مشغولة","محجوزة","صيانة"])],
+    [f("itemCode","كود الصنف"),f("name","اسم الوجبة/المشروب"),f("category","التصنيف"),f("unitPrice","سعر البيع","number"),f("cost","تكلفة التحضير","number"),f("available","متاح للبيع","select",["نعم","لا"])],
+    [f("orderNo","رقم الطلب"),f("tableNo","رقم الطاولة"),f("waiter","اسم مقدم الطلب"),f("itemCode","كود الصنف"),f("itemName","اسم الصنف"),f("quantity","الكمية","number"),f("unitPrice","سعر الوحدة","number"),f("discount","الخصم","number"),f("total","الإجمالي","number"),f("paid","المبلغ المدفوع","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","بطاقة","تحويل","محفظة"]),f("date","التاريخ","date"),f("status","الحالة","select",["جديد","قيد التجهيز","جاهز","تم التسليم","ملغي"])],
+    [f("orderNo","رقم الطلب"),f("customer","اسم العميل"),f("phone","الهاتف","tel"),f("address","عنوان التوصيل"),f("itemCode","كود الصنف"),f("itemName","اسم الصنف"),f("quantity","الكمية","number"),f("unitPrice","سعر الوحدة","number"),f("deliveryFee","رسوم التوصيل","number"),f("discount","الخصم","number"),f("total","الإجمالي","number"),f("paid","المبلغ المدفوع","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","بطاقة","تحويل","محفظة"]),f("date","التاريخ","date"),f("status","الحالة","select",["جديد","تم التأكيد","قيد التجهيز","خرج للتوصيل","تم التسليم","ملغي"])],
+    [f("ticketNo","رقم تذكرة المطبخ"),f("orderNo","رقم الطلب"),f("itemCode","كود الصنف"),f("itemName","الصنف المطلوب"),f("quantity","الكمية","number"),f("notes","ملاحظات التحضير"),f("priority","الأولوية","select",["عادي","عاجل"]),f("status","حالة التجهيز","select",["انتظار","قيد التحضير","جاهز","تم التسليم"])],
+    [f("invoiceNo","رقم فاتورة الشراء"),f("supplier","المورد"),f("date","التاريخ","date"),f("itemCode","كود الخامة/الصنف"),f("itemName","اسم الخامة/الصنف"),f("quantity","الكمية","number"),f("unitCost","تكلفة الوحدة","number"),f("total","الإجمالي","number"),f("paid","المبلغ المدفوع","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","بطاقة","تحويل"]),f("status","الحالة","select",["مستلمة","جزئية","ملغاة"])],
+    [f("itemCode","كود الخامة/الصنف"),f("name","اسم الخامة/الصنف"),f("unit","الوحدة"),f("quantity","الرصيد الحالي","number"),f("minStock","حد إعادة الطلب","number"),f("cost","تكلفة الوحدة","number"),f("location","مكان التخزين")],
+    [f("date","التاريخ","date"),f("transactionType","نوع الحركة","select",["إيراد","مصروف"]),f("description","البيان"),f("amount","المبلغ","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","بطاقة","تحويل","محفظة"])],
+    []
+  ],
   "driving-school": [
     [],
     [f("traineeNo","رقم المتدرب"),f("name","اسم المتدرب"),f("nationalId","رقم الهوية"),f("phone","الهاتف","tel"),f("licenseType","نوع الرخصة"),f("registrationDate","تاريخ التسجيل","date"),f("status","الحالة","select",["مسجل","قيد التدريب","مكتمل"])],
@@ -218,7 +235,10 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       "salon:module-03": { fields: ["employee","date","time"], message: "هذا الموعد محجوز بالفعل للحلاق في نفس الوقت." },
       "driving-school:module-05": { fields: ["instructor","vehicle","lessonDate","startTime"], message: "يوجد درس آخر للمدرب أو المركبة في نفس الموعد." },
       "law-office:module-05": { fields: ["caseNo","sessionDate","sessionTime"], message: "تم تسجيل جلسة لهذه القضية في نفس الموعد." },
-      "driving-school:module-10": { fields: ["certificateNo"], message: "رقم الشهادة مسجل بالفعل." }
+      "driving-school:module-10": { fields: ["certificateNo"], message: "رقم الشهادة مسجل بالفعل." },
+      "restaurant:module-02": { fields: ["tableNo"], message: "رقم الطاولة مسجل بالفعل." },
+      "restaurant:module-03": { fields: ["itemCode"], message: "كود الصنف مسجل بالفعل في قائمة الطعام." },
+      "restaurant:module-08": { fields: ["itemCode"], message: "كود الخامة/الصنف موجود بالفعل في المخزون." }
     };
     const conflict = selected && activeModuleDef ? conflictRules[selected.key + ":" + activeModuleDef.key] : undefined;
     if (conflict) {
@@ -229,7 +249,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     setBusy(true); setMessage("");
     try {
       const values = Object.fromEntries(activeFields.map((field) => [field.key, field.type === "number" ? Number(form[field.key] || 0) : String(form[field.key] || "")]));
-      if (["pharmacy:module-03","computer-shop:module-06","spare-parts:module-07"].includes(selected.key + ":" + activeModuleDef.key)) {
+      if (["pharmacy:module-03","computer-shop:module-06","spare-parts:module-07","restaurant:module-04","restaurant:module-05"].includes(selected.key + ":" + activeModuleDef.key)) {
         const quantity = Number(values.quantity || 0);
         const unitPrice = Number(values.unitPrice || 0);
         const discount = Number(values.discount || 0);
@@ -238,7 +258,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       }
       const paidAmount = Number(values.paid || 0);
       const dueAmount = Number(values.total ?? values.amount ?? 0);
-      if (["clinic:module-08","pharmacy:module-06","real-estate:module-05","law-office:module-09","driving-school:module-09"].includes(selected.key + ":" + activeModuleDef.key) && (paidAmount < 0 || paidAmount > dueAmount)) {
+      if (["clinic:module-08","pharmacy:module-06","real-estate:module-05","law-office:module-09","driving-school:module-09","restaurant:module-04","restaurant:module-05","restaurant:module-07"].includes(selected.key + ":" + activeModuleDef.key) && (paidAmount < 0 || paidAmount > dueAmount)) {
         setMessage("قيمة المبلغ المدفوع يجب ألا تتجاوز إجمالي الفاتورة أو المستحق."); return;
       }
       if (["pharmacy:module-09","real-estate:module-08","salon:module-09","flight-booking:module-07"].includes(selected.key + ":" + activeModuleDef.key) && Number(values.amount || 0) <= 0) {
