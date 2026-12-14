@@ -23,10 +23,13 @@ async function manager(request: Request) {
   if (!actor || actor.active === false) return null;
   const state = await db.collection<{ _id: string; snapshot?: Partial<ShopSnapshot> }>("shop_state").findOne({ _id: String(session.storeId) });
   const snapshot = normaliseSnapshot(state?.snapshot || (state as unknown as Partial<ShopSnapshot> | null) || createDefaultSnapshot());
+  const privileged = Boolean(session.legacyOwner) || actor.role === "owner" || actor.role === "admin";
+  const branchId = String(actor.branchId || "").trim();
+  if (!privileged && !branchId) return null;
   const access: AccessContext = {
-    privileged: Boolean(session.legacyOwner) || actor.role === "owner" || actor.role === "admin",
+    privileged,
     roleName: String(actor.role || ""),
-    branchId: String(actor.branchId || "*")
+    branchId
   };
   return { session, db, snapshot, access, storeId: String(session.storeId) };
 }
