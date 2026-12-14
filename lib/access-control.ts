@@ -56,7 +56,6 @@ export function permissionModuleForOperation(operation: ShopOperation): string |
 
 function findPayloadId(payload: Record<string, unknown> | undefined): string {
   if (!payload) return "";
-  const direct = ["id", "itemId", "userId", "branchId", "sellerId", "recordId", "projectId", "taskId"];
   for (const key of ["id", "recordId"]) if (typeof payload[key] === "string" && payload[key]) return String(payload[key]);
   for (const key of ["item", "user", "branch", "seller", "party", "purchaseOrder", "record", "project", "task", "quote", "entry", "account", "treasury", "center"]) {
     const value = payload[key];
