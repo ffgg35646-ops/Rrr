@@ -74,7 +74,7 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession,onAu
  const treasuries=snapshot.treasuries.filter(t=>t.active);
  const save=async(next:Preferences=prefs)=>{
   setBusy(true);try{await onCommit("system.settings.save",{settings:{...snapshot.systemSettings,preferences:next}});setPrefs(next);setNotice("تم حفظ الإعدادات محليًا وإضافتها إلى قائمة المزامنة.");}
-  catch(error){setNotice(error instanceof Error?error.message:"تعذر حفظ الإعدادات.");}
+  catch(error){setNotice(getUserFacingError(error, "تعذر حفظ الإعدادات."));}
   finally{setBusy(false);}
  };
  const updateObject=(key:string,part:Record<string,unknown>,field:string,value:unknown)=>patch(key,{...part,[field]:value});
