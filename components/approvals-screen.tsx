@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { getUserFacingError } from "@/lib/user-facing-error";
+import { getUserFacingError } from "@/lib/user-facing-error";
 import type { ApprovalRequest, ShopSnapshot } from "@/lib/shop-data";
 
 type Props = {
