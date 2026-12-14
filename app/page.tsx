@@ -837,7 +837,9 @@ export default function HomePage() {
     };
     const isWebStaff = Boolean(auth && !auth.localUser && !["owner", "admin"].includes(String(auth.user.role || "").toLowerCase()));
     const isLocalAdmin = Boolean(auth?.localUser && auth.user.role === "admin");
-    if (isWebStaff && !canApplyOperation(snapshot, { privileged: isLocalAdmin, roleName: auth!.user.role }, operation)) {
+    const isLocalStaff = Boolean(auth?.localUser && !isLocalAdmin);
+    const accessRole = auth?.user.role || "";
+    if ((isWebStaff || isLocalStaff) && !canApplyOperation(snapshot, { privileged: false, roleName: accessRole }, operation)) {
       throw new Error("ليس لديك صلاحية تنفيذ هذه العملية. راجع مدير المنشأة لتعديل صلاحيات دورك.");
     }
     const next = applyShopOperation(snapshot, operation);
