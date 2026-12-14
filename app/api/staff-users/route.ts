@@ -87,10 +87,9 @@ export async function POST(request: Request) {
     const branchExists = branchId === "*" || snapshot.branches.some((item) => item.id === branchId && !item.off);
     if (!roleExists || !branchExists) return NextResponse.json({ error: "الدور الوظيفي أو الفرع المحدد غير موجود أو غير نشط." }, { status: 400 });
 
-    const existing = await users.findOne({ accountId: access.session.storeId, shopUserId });
+    const existing = await users.findOne({ accountId: access.session.accountId, shopUserId });
     const duplicate = await users.findOne({
-      accountId: access.session.accountId,
-      email,
+      $or: [{ username: email }, { email }],
       ...(existing?._id ? { _id: { $ne: existing._id } } : {})
     });
     if (duplicate) return NextResponse.json({ error: "هذا البريد الإلكتروني مرتبط بحساب آخر في نفس المنشأة." }, { status: 409 });
