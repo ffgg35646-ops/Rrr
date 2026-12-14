@@ -112,3 +112,30 @@ test("party custom required fields and responsible employee settings are enforce
   assert.equal(state.parties.find((party) => party.id === "party-custom-valid")?.responsibleUserId, "responsible-1");
   assert.equal(state.parties.find((party) => party.id === "party-custom-valid")?.customData?.["custom-1"], "C-100");
 });
+
+
+test("standard sales accept the verified active promotion price and reject a forged lower price", () => {
+  let state = createDefaultSnapshot();
+  state.balances[0] = 500;
+  state.items = [{
+    id:"promo-item",code:"PROMO-1",n:"منتج عرض",bar:"123456",cat:"ملابس",unit:"قطعة",
+    cost:40,price:100,min:0,stock:{"branch-main":10},variants:[]
+  }];
+  state.clothingPromotions = [{
+    id:"promo-1",name:"خصم 20%",kind:"p",value:20,target:"all",targetId:"",
+    startsAt:"2026-12-01",endsAt:"2026-12-31",active:true
+  }];
+  state.systemSettings.preferences.sales = { ...state.systemSettings.preferences.sales, allowEditPrice:false };
+  const invoice = {
+    id:"promo-sale-1",code:"PROMO-SALE-1",name:"المبيعات",partyId:"party-cash",branchId:"branch-main",
+    cart:[{itemId:"promo-item",q:1,p:80,cost:40}],disc:0,total:80,refId:null,sellerId:null,
+    pay:0,paidAmount:80,date:"2026-12-14",hour:10,createdAt:"2026-12-14T10:00:00.000Z"
+  };
+  state = applyShopOperation(state,op("invoice.create",{invoice},"promo-sale-op"));
+  assert.equal(state.docs[0].total,80);
+  assert.equal(state.items[0].stock["branch-main"],9);
+  assert.throws(() => applyShopOperation(state,op("invoice.create",{invoice:{
+    ...invoice,id:"promo-sale-forged",code:"PROMO-SALE-2",
+    cart:[{itemId:"promo-item",q:1,p:70,cost:40}],total:70
+  }},"promo-sale-forged-op")),/تعديل أسعار البيع معطل/);
+});
