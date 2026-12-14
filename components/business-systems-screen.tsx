@@ -145,10 +145,10 @@ const moduleFields: Record<string, Field[][]> = {
   restaurant: [
     [],
     [f("tableNo","رقم الطاولة"),f("area","الصالة/المنطقة"),f("seats","عدد المقاعد","number"),f("status","الحالة","select",["متاحة","مشغولة","محجوزة","صيانة"])],
-    [f("itemCode","كود الصنف"),f("name","اسم الوجبة/المشروب"),f("category","التصنيف"),f("unitPrice","سعر البيع","number"),f("cost","تكلفة التحضير","number"),f("available","متاح للبيع","select",["نعم","لا"])],
+    [f("itemCode","كود الصنف"),f("name","اسم الوجبة/المشروب"),f("category","التصنيف"),f("unitPrice","سعر البيع","number"),f("cost","تكلفة التحضير","number"),f("recipe","وصفة الوجبة (كود الخامة:الكمية لكل وجبة، كل خامة في سطر)","textarea"),f("available","متاح للبيع","select",["نعم","لا"])],
     [f("orderNo","رقم الطلب"),f("tableNo","رقم الطاولة"),f("waiter","اسم مقدم الطلب"),f("itemCode","كود الصنف"),f("itemName","اسم الصنف"),f("quantity","الكمية","number"),f("unitPrice","سعر الوحدة","number"),f("discount","الخصم","number"),f("total","الإجمالي","number"),f("paid","المبلغ المدفوع","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","بطاقة","تحويل","محفظة"]),f("date","التاريخ","date"),f("status","الحالة","select",["جديد","قيد التجهيز","جاهز","تم التسليم","ملغي"])],
     [f("orderNo","رقم الطلب"),f("customer","اسم العميل"),f("phone","الهاتف","tel"),f("address","عنوان التوصيل"),f("itemCode","كود الصنف"),f("itemName","اسم الصنف"),f("quantity","الكمية","number"),f("unitPrice","سعر الوحدة","number"),f("deliveryFee","رسوم التوصيل","number"),f("discount","الخصم","number"),f("total","الإجمالي","number"),f("paid","المبلغ المدفوع","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","بطاقة","تحويل","محفظة"]),f("date","التاريخ","date"),f("status","الحالة","select",["جديد","تم التأكيد","قيد التجهيز","خرج للتوصيل","تم التسليم","ملغي"])],
-    [f("ticketNo","رقم تذكرة المطبخ"),f("orderNo","رقم الطلب"),f("itemCode","كود الصنف"),f("itemName","الصنف المطلوب"),f("quantity","الكمية","number"),f("notes","ملاحظات التحضير"),f("priority","الأولوية","select",["عادي","عاجل"]),f("status","حالة التجهيز","select",["انتظار","قيد التحضير","جاهز","تم التسليم"])],
+    [f("ticketNo","رقم تذكرة المطبخ"),f("orderNo","رقم الطلب"),f("itemCode","كود الصنف"),f("itemName","الصنف المطلوب"),f("quantity","الكمية","number"),f("notes","ملاحظات التحضير"),f("priority","الأولوية","select",["عادي","عاجل"]),f("status","حالة التجهيز","select",["انتظار","قيد التحضير","جاهز","تم التسليم","ملغي"])],
     [f("invoiceNo","رقم فاتورة الشراء"),f("supplier","المورد"),f("date","التاريخ","date"),f("itemCode","كود الخامة/الصنف"),f("itemName","اسم الخامة/الصنف"),f("quantity","الكمية","number"),f("unitCost","تكلفة الوحدة","number"),f("total","الإجمالي","number"),f("paid","المبلغ المدفوع","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","بطاقة","تحويل"]),f("status","الحالة","select",["مستلمة","جزئية","ملغاة"])],
     [f("itemCode","كود الخامة/الصنف"),f("name","اسم الخامة/الصنف"),f("unit","الوحدة"),f("quantity","الرصيد الحالي","number"),f("minStock","حد إعادة الطلب","number"),f("cost","تكلفة الوحدة","number"),f("location","مكان التخزين")],
     [f("date","التاريخ","date"),f("transactionType","نوع الحركة","select",["إيراد","مصروف"]),f("description","البيان"),f("amount","المبلغ","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","بطاقة","تحويل","محفظة"])],
@@ -181,6 +181,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [certificateToPrint, setCertificateToPrint] = useState<RecordRow | null>(null);
+  const [orderToPrint, setOrderToPrint] = useState<RecordRow | null>(null);
   const [reportFrom, setReportFrom] = useState("");
   const [reportTo, setReportTo] = useState("");
   const [reportSection, setReportSection] = useState("all");
@@ -216,8 +217,21 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     );
   }, [selected, allData, isReportModule, activeModuleDef, reportFrom, reportTo, reportSection]);
   const setValue = (key: string, value: string) => setForm((current) => ({ ...current, [key]: value }));
-  const openNew = () => { setEditing(null); setCertificateToPrint(null); setForm(Object.fromEntries(activeFields.map((field) => [field.key, field.type === "date" ? today() : ""]))); setMessage(""); };
-  const openEdit = (row: RecordRow) => { setEditing(row); setCertificateToPrint(null); setForm(Object.fromEntries(Object.entries(row).map(([key, value]) => [key, String(value ?? "")]))); setMessage(""); };
+  const openNew = () => {
+    setEditing(null); setCertificateToPrint(null); setOrderToPrint(null);
+    const initial = Object.fromEntries(activeFields.map((field) => [field.key, field.type === "date" ? today() : ""]));
+    if (selected?.key === "restaurant") {
+      if (activeModuleDef?.key === "module-03") initial.available = "نعم";
+      if (activeModuleDef?.key === "module-04" || activeModuleDef?.key === "module-05") {
+        initial.orderNo = "R-" + String(Date.now()).slice(-9);
+        initial.quantity = "1"; initial.discount = "0"; initial.paid = "0";
+        initial.deliveryFee = "0"; initial.status = activeModuleDef.key === "module-05" ? "جديد" : "جديد";
+      }
+      if (activeModuleDef?.key === "module-06") initial.status = "انتظار";
+    }
+    setForm(initial); setMessage("");
+  };
+  const openEdit = (row: RecordRow) => { setEditing(row); setCertificateToPrint(null); setOrderToPrint(null); setForm(Object.fromEntries(Object.entries(row).map(([key, value]) => [key, String(value ?? "")]))); setMessage(""); };
   const save = async (event: FormEvent) => {
     event.preventDefault();
     if (!selected || !activeModuleDef) return;
@@ -332,10 +346,43 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       {message && <div className="erp-message" role="status">{message}</div>}
       <label className="erp-field"><span>بحث داخل السجلات</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="ابحث بالاسم أو الرقم أو الحالة..." /></label>
       {(editing || Object.keys(form).length > 0) && <form className="erp-form-grid" onSubmit={save}>
-        {activeFields.map((field) => <label className="erp-field" key={field.key}><span>{field.label}</span>{field.options ? <select value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)}><option value="">اختر</option>{field.options.map((option) => <option key={option} value={option}>{option}</option>)}</select> : <input type={field.type || "text"} value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)} required={field.key === activeFields[0]?.key} />}</label>)}
+        {activeFields.map((field) => <label className="erp-field" key={field.key}><span>{field.label}</span>{field.type === "textarea" ? <textarea rows={4} value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)} placeholder={field.key === "recipe" ? "مثال:\\nRICE-01:0.20\\nCHICKEN-01:0.15" : undefined} /> : selected.key === "restaurant" && ["module-04","module-05"].includes(activeModuleDef.key) && field.key === "itemCode" ? <select value={form.itemCode || ""} onChange={(event) => { const item = (allData.restaurant?.["module-03"] || []).find((row) => String(row.itemCode || "") === event.target.value); setForm((current) => ({ ...current, itemCode: event.target.value, itemName: String(item?.name || ""), unitPrice: String(item?.unitPrice || "") })); }}><option value="">اختر الوجبة</option>{(allData.restaurant?.["module-03"] || []).filter((row) => String(row.available || "نعم") !== "لا").map((row) => <option key={row.id} value={String(row.itemCode || "")}>{String(row.name || row.itemCode)} · {String(row.unitPrice || 0)} ج.م</option>)}</select> : field.options ? <select value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)}><option value="">اختر</option>{field.options.map((option) => <option key={option} value={option}>{option}</option>)}</select> : <input type={field.type || "text"} value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)} required={field.key === activeFields[0]?.key} readOnly={selected.key === "restaurant" && ["module-04","module-05"].includes(activeModuleDef.key) && ["itemName","unitPrice"].includes(field.key)} />}</label>)}
         <div className="erp-form-actions"><button className="erp-action primary" disabled={busy}>{editing ? "حفظ التعديلات" : "حفظ السجل"}</button><button type="button" className="erp-action secondary" disabled={busy} onClick={() => { setEditing(null); setForm({}); }}>إلغاء</button></div>
       </form>}
-      <div className="erp-table-wrap"><table className="erp-table"><thead><tr>{activeFields.slice(0, 6).map((field) => <th key={field.key}>{field.label}</th>)}<th>الإجراءات</th></tr></thead><tbody>{filteredRows.length ? filteredRows.map((row) => <tr key={row.id}>{activeFields.slice(0, 6).map((field) => <td key={field.key}>{String(row[field.key] ?? "—")}</td>)}<td>{selected.key === "driving-school" && activeModuleDef.key === "module-10" && <button type="button" className="erp-action primary" disabled={busy} onClick={() => setCertificateToPrint(row)}>عرض الشهادة</button>} <button type="button" className="erp-action secondary" disabled={busy} onClick={() => openEdit(row)}>تعديل</button> <button type="button" className="erp-action danger" disabled={busy} onClick={() => void remove(row)}>حذف</button></td></tr>) : <tr><td colSpan={7} className="erp-empty">لا توجد سجلات في هذا القسم حتى الآن.</td></tr>}</tbody></table></div>
+      <div className="erp-table-wrap"><table className="erp-table"><thead><tr>{activeFields.slice(0, 6).map((field) => <th key={field.key}>{field.label}</th>)}<th>الإجراءات</th></tr></thead><tbody>{filteredRows.length ? filteredRows.map((row) => <tr key={row.id}>{activeFields.slice(0, 6).map((field) => <td key={field.key}>{String(row[field.key] ?? "—")}</td>)}<td>{selected.key === "driving-school" && activeModuleDef.key === "module-10" && <button type="button" className="erp-action primary" disabled={busy} onClick={() => setCertificateToPrint(row)}>عرض الشهادة</button>} {selected.key === "restaurant" && ["module-04","module-05"].includes(activeModuleDef.key) && <button type="button" className="erp-action primary" disabled={busy} onClick={() => setOrderToPrint(row)}>طباعة الإيصال</button>} <button type="button" className="erp-action secondary" disabled={busy} onClick={() => openEdit(row)}>تعديل</button> <button type="button" className="erp-action danger" disabled={busy} onClick={() => void remove(row)}>حذف</button></td></tr>) : <tr><td colSpan={7} className="erp-empty">لا توجد سجلات في هذا القسم حتى الآن.</td></tr>}</tbody></table></div>
+      {selected.key === "restaurant" && orderToPrint && <section className="biz-order-print-panel">
+        <style>{`
+          @media print {
+            @page { size: 80mm auto; margin: 4mm; }
+            body * { visibility: hidden !important; }
+            .biz-order-receipt, .biz-order-receipt * { visibility: visible !important; }
+            .biz-order-receipt { position: absolute !important; inset: 0 auto auto 0 !important; width: 72mm !important; padding: 4mm !important; background: #fff !important; color: #111 !important; box-shadow: none !important; }
+            .biz-order-receipt h2 { color: #111 !important; }
+          }
+        `}</style>
+        <div className="erp-form-actions no-print">
+          <button type="button" className="erp-action primary" onClick={() => window.print()}>طباعة إيصال 80 مم</button>
+          <button type="button" className="erp-action secondary" onClick={() => setOrderToPrint(null)}>إغلاق</button>
+        </div>
+        <article className="biz-order-receipt" dir="rtl">
+          <h2>إيصال مطعم</h2>
+          <p><b>رقم الطلب:</b> {String(orderToPrint.orderNo || "—")}</p>
+          <p><b>النوع:</b> {activeModuleDef.key === "module-05" ? "توصيل" : "داخل المطعم"}</p>
+          {activeModuleDef.key === "module-04" ? <p><b>الطاولة:</b> {String(orderToPrint.tableNo || "—")}</p> : <><p><b>العميل:</b> {String(orderToPrint.customer || "—")}</p><p><b>الهاتف:</b> {String(orderToPrint.phone || "—")}</p><p><b>العنوان:</b> {String(orderToPrint.address || "—")}</p></>}
+          <hr />
+          <p><b>الصنف:</b> {String(orderToPrint.itemName || "—")}</p>
+          <p><b>الكمية:</b> {String(orderToPrint.quantity || 0)}</p>
+          <p><b>سعر الوحدة:</b> {Number(orderToPrint.unitPrice || 0).toLocaleString("ar-EG")} ج.م</p>
+          <p><b>الخصم:</b> {Number(orderToPrint.discount || 0).toLocaleString("ar-EG")} ج.م</p>
+          {activeModuleDef.key === "module-05" && <p><b>التوصيل:</b> {Number(orderToPrint.deliveryFee || 0).toLocaleString("ar-EG")} ج.م</p>}
+          <hr />
+          <h3>الإجمالي: {Number(orderToPrint.total || 0).toLocaleString("ar-EG")} ج.م</h3>
+          <p><b>المدفوع:</b> {Number(orderToPrint.paid || 0).toLocaleString("ar-EG")} ج.م</p>
+          <p><b>المتبقي:</b> {Math.max(0,Number(orderToPrint.total || 0)-Number(orderToPrint.paid || 0)).toLocaleString("ar-EG")} ج.م</p>
+          <p><b>الحالة:</b> {String(orderToPrint.status || "جديد")}</p>
+          <small>{String(orderToPrint.date || "")}</small>
+        </article>
+      </section>}
       {selected.key === "driving-school" && activeModuleDef.key === "module-10" && certificateToPrint && <section className="biz-certificate-panel">
         <style>{`
           .biz-certificate-print{box-sizing:border-box;min-height:620px;border:10px double #b08b35;padding:42px 54px;background:#fff;color:#17233b;text-align:center;display:flex;flex-direction:column;justify-content:space-between;gap:20px}
