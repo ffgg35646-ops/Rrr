@@ -1,6 +1,7 @@
 "use client";
 
 import SystemAdminScreen from "@/components/system-admin-screen";
+import { getUserFacingError } from "@/lib/user-facing-error";
 import DigitalCommerceScreen from "@/components/digital-commerce-screen";
 import ClothingCommerceScreen from "@/components/clothing-commerce-screen";
 import ManagementWorkspaces from "@/components/management-workspaces-screen";
@@ -254,7 +255,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       feedback("تم حفظ العملية محليًا وإضافتها إلى قائمة المزامنة.");
       return true;
     } catch (error) {
-      feedback(error instanceof Error ? error.message : "تعذر حفظ العملية.", "error");
+      feedback(getUserFacingError(error, "تعذر حفظ العملية."), "error");
       return false;
     }
   };
@@ -464,7 +465,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         feedback("تم حفظ المورد ومرفقاته محليًا وإضافته إلى قائمة المزامنة.");
         reset();
       } catch (error) {
-        feedback(error instanceof Error ? error.message : "تعذر حفظ المرفقات.", "error");
+        feedback(getUserFacingError(error, "تعذر حفظ المرفقات."), "error");
       } finally { setSaving(false); }
     };
     return <Panel title="إضافة مورد" hint="إدخال بيانات المورد وحفظها محليًا">
@@ -599,7 +600,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         feedback("تم حفظ العميل ومرفقاته محليًا وإضافته إلى قائمة المزامنة.");
         reset();
       } catch (error) {
-        feedback(error instanceof Error ? error.message : "تعذر حفظ المرفقات.", "error");
+        feedback(getUserFacingError(error, "تعذر حفظ المرفقات."), "error");
       } finally { setSaving(false); }
     };
     return <Panel title="إضافة مورد" hint="إدخال بيانات العميل وحفظها محليًا">
