@@ -28,8 +28,7 @@ export async function POST(request: Request) {
       username,
       expiresInSeconds: 12 * 60 * 60
     });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "تعذر تسجيل دخول لوحة المالك.";
-    return NextResponse.json({ error: message }, { status: 503 });
+  } catch {
+    return NextResponse.json({ error: "تعذر تسجيل دخول لوحة المالك الآن، يمكنك المحاولة لاحقًا." }, { status: 503 });
   }
 }
