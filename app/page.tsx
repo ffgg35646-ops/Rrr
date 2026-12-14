@@ -91,14 +91,45 @@ export default function HomePage() {
 
   async function getLocalClientId() {
     const db = localDb();
-    const saved = await db.kv.get("deviceId");
-    if (typeof saved?.value === "string" && saved.value) return saved.value;
-    const id = makeId();
+    const savedId = await db.kv.get("deviceId");
+    const savedSecret = await db.kv.get("deviceSecret");
+    const bridge = (window as Window & {
+      rrrDesktop?: {
+        getDeviceIdentity?: () => Promise<{ deviceId?: string; deviceSecret?: string } | null>;
+        saveDeviceIdentity?: (identity: { deviceId: string; deviceSecret: string }) => Promise<{ ok?: boolean }>;
+      }
+    }).rrrDesktop;
+
+    if (bridge) {
+      if (typeof savedId?.value === "string" && savedId.value) {
+        const secret = typeof savedSecret?.value === "string" && savedSecret.value.length >= 32
+          ? savedSecret.value
+          : Array.from(crypto.getRandomValues(new Uint8Array(32))).map(value => value.toString(16).padStart(2, "0")).join("");
+        await bridge.saveDeviceIdentity?.({ deviceId: savedId.value, deviceSecret: secret });
+        if (secret !== savedSecret?.value) await db.kv.put({ key: "deviceSecret", value: secret });
+        return savedId.value;
+      }
+      const nativeIdentity = await bridge.getDeviceIdentity?.();
+      if (nativeIdentity?.deviceId && nativeIdentity.deviceSecret) {
+        await db.kv.put({ key: "deviceId", value: nativeIdentity.deviceId });
+        await db.kv.put({ key: "deviceSecret", value: nativeIdentity.deviceSecret });
+        return nativeIdentity.deviceId;
+      }
+    }
+
+    if (typeof savedId?.value === "string" && savedId.value) return savedId.value;
+    const id = bridge ? "dev_" + makeId().replace(/[^a-f0-9]/gi, "").toLowerCase().padEnd(32, "0").slice(0, 32) : makeId();
     await db.kv.put({ key: "deviceId", value: id });
+    if (bridge) {
+      const secret = Array.from(crypto.getRandomValues(new Uint8Array(32))).map(value => value.toString(16).padStart(2, "0")).join("");
+      await db.kv.put({ key: "deviceSecret", value: secret });
+      await bridge.saveDeviceIdentity?.({ deviceId: id, deviceSecret: secret });
+    }
     return id;
   }
 
   async function getLocalDeviceSecret() {
+    await getLocalClientId();
     const db = localDb();
     const saved = await db.kv.get("deviceSecret");
     if (typeof saved?.value === "string" && saved.value.length >= 32) return saved.value;
