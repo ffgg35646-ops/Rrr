@@ -1271,6 +1271,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     };
     const confirmSale = async () => {
       if (!cart.lines.length || !customer) return feedback("أضف أصنافًا واختر العميل.", "error");
+      if (!activeShift) return feedback("افتح وردية للكاشير في الفرع المحدد قبل تسجيل البيع.", "error");
       if (total <= 0) return feedback("إجمالي الفاتورة يجب أن يكون أكبر من صفر.", "error");
       if (cart.discount < 0 || cart.discount > subtotal) return feedback("الخصم غير صحيح.", "error");
       if (cart.payments.some((x) => !Number.isFinite(x.amount) || x.amount < 0)) return feedback("راجع مبالغ الدفع.", "error");
