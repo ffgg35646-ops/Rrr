@@ -7,7 +7,7 @@ type Permission = { add?: boolean; view?: boolean; edit?: boolean; delete?: bool
 const operationModules: Record<string, string> = {
   sale: "المبيعات", "invoice.create": "المبيعات", "quote.save": "المبيعات", "quote.delete": "المبيعات",
   "quote.converted": "المبيعات", "delivery.create": "المبيعات", "delivery.update": "المبيعات",
-  "promotion.save": "المبيعات", "promotion.delete": "المبيعات", "cashier.discount.limit": "نقاط البيع",
+  "promotion.save": "المبيعات", "promotion.delete": "المبيعات", "cashier.discount.limit": "نقاط البيع", "shift.open": "نقاط البيع", "shift.close": "نقاط البيع",
   purchase: "المشتريات", "purchaseOrder.save": "المشتريات", "purchaseOrder.approval": "المشتريات",
   "item.save": "المخزون", "item.toggle": "المخزون", "category.save": "المخزون", "category.delete": "المخزون",
   "stock.request": "المخزون", "stock.request.approve": "المخزون", "stock.request.reject": "المخزون",
@@ -62,7 +62,7 @@ function containsRecordId(value: unknown, id: string, depth = 0): boolean {
 export function permissionActionForOperation(snapshot: ShopSnapshot, operation: ShopOperation): Exclude<PermissionAction, "view"> {
   if (operation.type.endsWith(".delete")) return "delete";
   if (operation.type.endsWith(".toggle") || operation.type.endsWith(".status") ||
-      operation.type.endsWith(".approval") || operation.type.endsWith(".decide") ||
+      operation.type.endsWith(".approval") || operation.type.endsWith(".approve") || operation.type.endsWith(".reject") || operation.type.endsWith(".decide") ||
       operation.type.endsWith(".close") || operation.type.endsWith(".commit") ||
       operation.type.endsWith(".update") || operation.type === "system.settings.save" ||
       operation.type === "rename" || operation.type === "balances.set" ||
@@ -102,8 +102,6 @@ export function restrictSnapshotForAccess(snapshot: ShopSnapshot, access: Access
   const result: ShopSnapshot = { ...snapshot };
   const canView = (module: string) => hasModulePermission(snapshot, access, module, "view");
   if (!canView("المبيعات") && !canView("نقاط البيع")) {
-    result.docs = []; result.quotes = []; result.deliveryOrders = []; result.clothingPromotions = [];
-  } else if (!canView("المبيعات")) {
     result.docs = []; result.quotes = []; result.deliveryOrders = []; result.clothingPromotions = [];
   }
   if (!canView("المشتريات")) result.purchaseOrders = [];
