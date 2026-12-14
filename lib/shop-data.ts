@@ -419,7 +419,8 @@ function businessFinanceEntry(systemKey: string, moduleKey: string, record: Reco
   else if (systemKey === "real-estate" && moduleKey === "module-08") { category = textOf("type") === "مصروف" ? "مصروفات عقارية" : "إيرادات عقارية"; kind = textOf("type") === "مصروف" ? "مصروف" : "إيراد"; amount = amountOf("amount"); }
   else if (systemKey === "computer-shop" && moduleKey === "module-06") { const purchase = textOf("transactionType") === "شراء"; kind = purchase ? "مصروف" : "إيراد"; category = purchase ? "مشتريات محل الكمبيوتر" : "مبيعات محل الكمبيوتر"; amount = record.paid === undefined ? amountOf("total") || amountOf("quantity") * amountOf("unitPrice") : amountOf("paid"); }
   else if (systemKey === "law-office" && moduleKey === "module-09") { kind = textOf("type") === "مصروف" ? "مصروف" : "إيراد"; category = kind === "مصروف" ? "مصروفات مكتب المحاماة" : "أتعاب مكتب المحاماة"; amount = amountOf("paid"); }
-  else if (systemKey === "spare-parts" && moduleKey === "module-07") { const purchase = textOf("transactionType") === "شراء"; kind = purchase ? "مصروف" : "إيراد"; category = purchase ? "مشتريات قطع الغيار" : "مبيعات قطع الغيار"; amount = record.paid === undefined ? amountOf("quantity") * amountOf("unitPrice") : amountOf("paid"); }
+  else if (systemKey === "spare-parts" && moduleKey === "module-07") { const purchase = textOf("transactionType") === "شراء"; kind = purchase ? "مصروف" : "إيراد"; category = purchase ? "مشتريات قطع الغيار" : "مبيعات قطع الغيار"; amount = record.paid === undefined ? amountOf("total") : amountOf("paid"); }
+  else if (systemKey === "spare-parts" && moduleKey === "module-09" && textOf("status") === "مقبول") { kind = "مصروف"; category = "مرتجعات قطع الغيار"; amount = amountOf("amount"); }
   else if (systemKey === "salon" && moduleKey === "module-09") { kind = textOf("type") === "مصروف" ? "مصروف" : "إيراد"; category = kind === "مصروف" ? "مصروفات الصالون" : "مبيعات الصالون"; amount = amountOf("amount"); }
   else if (systemKey === "flight-booking" && moduleKey === "module-07") { kind = textOf("type") === "استرداد" ? "مصروف" : "إيراد"; category = kind === "مصروف" ? "استردادات حجوزات الطيران" : "تحصيل وعمولات الطيران"; amount = amountOf("amount"); }
   else if (systemKey === "driving-school" && moduleKey === "module-09") { category = "رسوم مدرسة القيادة"; amount = amountOf("paid"); }
@@ -1346,6 +1347,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         "pharmacy:module-04": ["code","name","batchNo","quantity","expiry"],
         "pharmacy:module-07": ["returnNo","originalInvoice","itemCode","quantity","reason"],
         "pharmacy:module-06": ["invoiceNo","itemCode","batchNo","expiry","quantity"],
+        "spare-parts:module-09": ["returnNo","originalInvoice","itemCode","quantity","reason","date"],
         "restaurant:module-02": ["tableNo"],
         "restaurant:module-03": ["itemCode","name"],
         "restaurant:module-08": ["itemCode","name"]
@@ -1367,6 +1369,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         "pharmacy:module-04": { fields:["code","batchNo"], message:"رقم التشغيلة مسجل بالفعل لهذا الدواء." },
         "pharmacy:module-06": { fields:["invoiceNo"], message:"رقم فاتورة الشراء مستخدم بالفعل." },
         "pharmacy:module-07": { fields:["returnNo"], message:"رقم المرتجع مستخدم بالفعل." },
+        "spare-parts:module-09": { fields:["returnNo"], message:"رقم المرتجع مستخدم بالفعل." },
         "restaurant:module-02": { fields:["tableNo"], message:"رقم الطاولة مسجل بالفعل." },
         "restaurant:module-03": { fields:["itemCode"], message:"كود الصنف مسجل بالفعل في قائمة الطعام." },
         "restaurant:module-08": { fields:["itemCode"], message:"كود الخامة/الصنف موجود بالفعل في المخزون." }
@@ -1595,7 +1598,70 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const stockModuleKey = systemKey === "restaurant" ? "module-08" : systemKey === "pharmacy" ? "module-04" : (systemKey === "computer-shop" || systemKey === "spare-parts") ? "module-05" : "";
       const saleModuleKey = systemKey === "restaurant" ? "" : systemKey === "pharmacy" ? "module-03" : systemKey === "computer-shop" ? "module-06" : systemKey === "spare-parts" ? "module-07" : "";
       const purchaseModuleKey = systemKey === "restaurant" ? "module-07" : systemKey === "pharmacy" ? "module-06" : "";
-      const returnModuleKey = systemKey === "pharmacy" ? "module-07" : "";
+      const returnModuleKey = systemKey === "pharmacy" ? "module-07" : systemKey === "spare-parts" ? "module-09" : "";
+      if (systemKey === "spare-parts" && moduleKey === "module-07") {
+        const transactionType = String(record.transactionType || "");
+        if (!["بيع", "شراء"].includes(transactionType)) throw new Error("نوع حركة قطع الغيار غير صحيح.");
+        const itemCode = String(record.itemCode || "").trim();
+        const quantity = Number(record.quantity);
+        const unitPrice = Number(record.unitPrice);
+        const paid = Number(record.paid ?? 0);
+        const invoiceNo = String(record.invoiceNo || "").trim();
+        if (!itemCode || !invoiceNo || !Number.isFinite(quantity) || quantity <= 0 ||
+            !Number.isFinite(unitPrice) || unitPrice < 0) {
+          throw new Error("راجع رقم الفاتورة وكود القطعة والكمية وسعر الوحدة.");
+        }
+        if (transactionType === "شراء" && !String(record.supplier || "").trim()) throw new Error("المورد مطلوب في حركة الشراء.");
+        if (transactionType === "بيع" && !String(record.customer || "").trim()) throw new Error("العميل مطلوب في حركة البيع.");
+        if (rows.some((row) => String(row.id || "") !== String(record.id || "") &&
+            String(row.invoiceNo || "").trim().toLowerCase() === invoiceNo.toLowerCase())) {
+          throw new Error("رقم فاتورة حركة قطع الغيار مستخدم بالفعل.");
+        }
+        const total = Math.round(quantity * unitPrice * 100) / 100;
+        if (!Number.isFinite(paid) || paid < 0 || paid > total) throw new Error("المبلغ المدفوع يجب أن يكون بين صفر وإجمالي الحركة.");
+        record.total = total;
+        record.paid = Math.round(paid * 100) / 100;
+        if (transactionType === "بيع") {
+          const returns = Array.isArray(system["module-09"]) ? system["module-09"] as Array<Record<string, unknown>> : [];
+          const reserved = returns.filter((row) =>
+            String(row.id || "") !== String(record.id || "") &&
+            String(row.originalInvoice || "").trim().toLowerCase() === invoiceNo.toLowerCase() &&
+            String(row.status || "") !== "مرفوض"
+          ).reduce((sum, row) => sum + Number(row.quantity || 0), 0);
+          if (reserved > quantity) throw new Error("لا يمكن تقليل كمية البيع عن الكمية المرتجعة أو قيد المراجعة.");
+        }
+      }
+      if (systemKey === "spare-parts" && moduleKey === "module-09") {
+        const sales = Array.isArray(system["module-07"]) ? system["module-07"] as Array<Record<string, unknown>> : [];
+        const returnRows = Array.isArray(system["module-09"]) ? system["module-09"] as Array<Record<string, unknown>> : [];
+        const originalInvoiceNo = String(record.originalInvoice || "").trim();
+        const original = sales.find((row) =>
+          String(row.invoiceNo || "").trim().toLowerCase() === originalInvoiceNo.toLowerCase() &&
+          String(row.transactionType || "بيع") === "بيع"
+        );
+        const itemCode = String(record.itemCode || "").trim();
+        const quantity = Number(record.quantity || 0);
+        if (!originalInvoiceNo || !original) throw new Error("اختر فاتورة بيع أصلية مسجلة قبل اعتماد المرتجع.");
+        if (!itemCode || itemCode !== String(original.itemCode || "").trim()) throw new Error("القطعة المرتجعة لا تطابق القطعة في فاتورة البيع الأصلية.");
+        if (!Number.isFinite(quantity) || quantity <= 0) throw new Error("أدخل كمية مرتجع أكبر من صفر.");
+        const reservedQuantity = returnRows.filter((row) =>
+          String(row.id || "") !== String(record.id || "") &&
+          String(row.originalInvoice || "").trim().toLowerCase() === originalInvoiceNo.toLowerCase() &&
+          String(row.status || "") !== "مرفوض"
+        ).reduce((sum, row) => sum + Number(row.quantity || 0), 0);
+        if (reservedQuantity + quantity > Number(original.quantity || 0)) throw new Error("كمية المرتجعات تتجاوز الكمية المباعة في الفاتورة الأصلية.");
+        const unitPrice = Number(original.unitPrice || 0);
+        if (!Number.isFinite(unitPrice) || unitPrice < 0) throw new Error("سعر المرتجع غير صحيح.");
+        const status = String(record.status || (previousRecord ? "" : "قيد المراجعة"));
+        if (!["قيد المراجعة", "مقبول", "مرفوض"].includes(status)) throw new Error("حالة المرتجع غير صحيحة.");
+        if (previousRecord && String(previousRecord.status || "") === "مقبول" && status !== "مقبول") {
+          throw new Error("لا يمكن إعادة فتح مرتجع مقبول أو تغيير قراره؛ أنشئ حركة عكس مستقلة.");
+        }
+        record.status = status;
+        record.unitPrice = unitPrice;
+        record.amount = Math.round(quantity * unitPrice * 100) / 100;
+        record.refundedAmount = status === "مقبول" ? record.amount : 0;
+      }
       if (systemKey === "pharmacy" && moduleKey === "module-07") {
         const saleRows = Array.isArray(system["module-03"]) ? system["module-03"] as Array<Record<string, unknown>> : [];
         const returnRows = Array.isArray(system["module-07"]) ? system["module-07"] as Array<Record<string, unknown>> : [];
@@ -1707,7 +1773,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const isSaleModule = (candidate: string) => Boolean(saleModuleKey && candidate === saleModuleKey);
       const isStockIncreaseRecord = (candidate: string, row: Record<string, unknown>) => {
         if (purchaseModuleKey && candidate === purchaseModuleKey) return true;
-        if (returnModuleKey && candidate === returnModuleKey) return systemKey !== "pharmacy" || !String(row.status || "") || String(row.status) === "مقبول";
+        if (returnModuleKey && candidate === returnModuleKey) return String(row.status || "") === "مقبول";
         return (systemKey === "computer-shop" || systemKey === "spare-parts") && candidate === saleModuleKey && String(row.transactionType || "بيع") === "شراء";
       };
       const isStockDecreaseRecord = (candidate: string, row: Record<string, unknown>) =>
@@ -1906,6 +1972,13 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const system = current[systemKey] || {};
       const rows = Array.isArray(system[moduleKey]) ? system[moduleKey] : [];
       const deletedRecord = rows.find((row) => String(row.id) === recordId);
+      if (systemKey === "spare-parts" && moduleKey === "module-07" && deletedRecord) {
+        const invoiceNo = String(deletedRecord.invoiceNo || "").trim().toLowerCase();
+        const returns = Array.isArray(system["module-09"]) ? system["module-09"] as Array<Record<string, unknown>> : [];
+        if (returns.some((row) => String(row.originalInvoice || "").trim().toLowerCase() === invoiceNo && String(row.status || "") !== "مرفوض")) {
+          throw new Error("لا يمكن حذف فاتورة بيع مرتبطة بمرتجع مقبول أو قيد المراجعة.");
+        }
+      }
       if (systemKey === "pharmacy" && moduleKey === "module-03" && deletedRecord) {
         const invoiceNo = String(deletedRecord.invoiceNo || "").trim();
         const returns = Array.isArray(system["module-07"]) ? system["module-07"] as Array<Record<string, unknown>> : [];
@@ -1931,11 +2004,11 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const stockModuleKey = systemKey === "restaurant" ? "module-08" : systemKey === "pharmacy" ? "module-04" : (systemKey === "computer-shop" || systemKey === "spare-parts") ? "module-05" : "";
       const saleModuleKey = systemKey === "restaurant" ? "" : systemKey === "pharmacy" ? "module-03" : systemKey === "computer-shop" ? "module-06" : systemKey === "spare-parts" ? "module-07" : "";
       const purchaseModuleKey = systemKey === "restaurant" ? "module-07" : systemKey === "pharmacy" ? "module-06" : "";
-      const returnModuleKey = systemKey === "pharmacy" ? "module-07" : "";
+      const returnModuleKey = systemKey === "pharmacy" ? "module-07" : systemKey === "spare-parts" ? "module-09" : "";
       const restaurantSale = systemKey === "restaurant" && (moduleKey === "module-04" || moduleKey === "module-05");
       const deletedIsStockIncrease = Boolean(deletedRecord && (
         (purchaseModuleKey && moduleKey === purchaseModuleKey) ||
-        (returnModuleKey && moduleKey === returnModuleKey && (systemKey !== "pharmacy" || !String(deletedRecord.status || "") || String(deletedRecord.status) === "مقبول")) ||
+        (returnModuleKey && moduleKey === returnModuleKey && String(deletedRecord.status || "") === "مقبول") ||
         ((systemKey === "computer-shop" || systemKey === "spare-parts") && moduleKey === saleModuleKey && String(deletedRecord.transactionType || "بيع") === "شراء")
       ));
       const deletedIsStockDecrease = Boolean(deletedRecord && saleModuleKey && moduleKey === saleModuleKey && !deletedIsStockIncrease);
