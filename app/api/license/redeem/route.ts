@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getDb, getMongoClient } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
-import { getActiveDevice } from "@/lib/device-sync-auth";
+import { getActiveDevice, hashSecret } from "@/lib/device-sync-auth";
 import { hashOwnerCode } from "@/lib/owner-admin";
 import { type LicenseDeviceRecord, type LicensePlatform, licenseDeviceKey } from "@/lib/license-device";
 
@@ -9,11 +9,12 @@ export const runtime = "nodejs";
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json() as { code?: string; deviceId?: string; platform?: string; username?: string };
+    const body = await request.json() as { code?: string; deviceId?: string; deviceSecret?: string; platform?: string; username?: string };
     const code = String(body.code || "").replace(/\s/g, "").toUpperCase();
     const deviceId = String(body.deviceId || "");
+    const deviceSecret = String(body.deviceSecret || "");
     const platform = body.platform === "web" || body.platform === "windows" ? body.platform as LicensePlatform : null;
-    if (!/^[A-F0-9]{40}$/.test(code) || !platform || !/^[a-zA-Z0-9_-]{12,120}$/.test(deviceId)) {
+    if (!/^[A-F0-9]{40}$/.test(code) || !platform || !/^[a-zA-Z0-9_-]{12,120}$/.test(deviceId) || (platform === "windows" && (deviceSecret.length < 32 || deviceSecret.length > 180))) {
       return NextResponse.json({ error: "أدخل كود التفعيل وبيانات الجهاز بشكل صحيح." }, { status: 400 });
     }
 
@@ -34,6 +35,12 @@ export async function POST(request: Request) {
     const currentDevice = await devices.findOne({ _id: key });
     if (!currentDevice) {
       return NextResponse.json({ error: "لم يتم تسجيل هذا الجهاز بعد. أعد فتح البرنامج أو سجل الدخول للويب أولًا." }, { status: 409 });
+    }
+    if (platform === "windows" && currentDevice.deviceSecretHash !== hashSecret(deviceSecret)) {
+      return NextResponse.json({ error: "سر هوية جهاز Windows غير مطابق." }, { status: 403 });
+    }
+    if (platform === "web" && sessionUser?.deviceId && sessionUser.deviceId !== deviceId) {
+      return NextResponse.json({ error: "هوية متصفح الويب غير مطابقة لجلسة الدخول." }, { status: 403 });
     }
     if (currentDevice.blockedAt) return NextResponse.json({ error: "هذا الجهاز محظور ولا يمكن تفعيله." }, { status: 403 });
     if (currentDevice.activatedAt) return NextResponse.json({ error: "هذا الجهاز مفعل بالفعل." }, { status: 409 });
