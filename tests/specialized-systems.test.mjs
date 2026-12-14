@@ -345,6 +345,50 @@ test("pharmacy returns must reference a sale and only accepted quantities return
   assert.equal(deletedReturn.balances[0],500);
 });
 
+test("spare-parts returns only restore stock and post refunds when accepted", () => {
+  let state = createDefaultSnapshot();
+  state.balances[0] = 1000;
+  state.systemSettings.preferences = {
+    ...state.systemSettings.preferences,
+    businessSystems: {
+      "spare-parts": {
+        "module-05": [{ id:"stock-1", itemCode:"FILTER-1", code:"FILTER-1", name:"فلتر زيت", quantity:20 }],
+        "module-07": [],
+        "module-09": []
+      }
+    }
+  };
+  state = saveBusiness(state, "parts-sale", "spare-parts", "module-07", {
+    id:"sale-1", transactionType:"بيع", invoiceNo:"SP-100", customer:"عميل", itemCode:"FILTER-1",
+    quantity:4, unitPrice:25, paid:100
+  });
+  const pending = saveBusiness(state, "parts-return-pending", "spare-parts", "module-09", {
+    id:"return-1", returnNo:"RET-1", originalInvoice:"SP-100", itemCode:"FILTER-1",
+    quantity:2, reason:"قطعة غير مناسبة", date:"2026-12-14", status:"قيد المراجعة"
+  });
+  assert.equal(pending.systemSettings.preferences.businessSystems["spare-parts"]["module-05"][0].quantity,16);
+  assert.equal(pending.expenses.some(entry => entry.id === "business-finance:spare-parts:return-1"),false);
+
+  const accepted = saveBusiness(pending, "parts-return-accept", "spare-parts", "module-09", {
+    ...pending.systemSettings.preferences.businessSystems["spare-parts"]["module-09"][0],
+    status:"مقبول"
+  });
+  assert.equal(accepted.systemSettings.preferences.businessSystems["spare-parts"]["module-05"][0].quantity,18);
+  assert.equal(accepted.expenses.find(entry => entry.id === "business-finance:spare-parts:return-1")?.amount,50);
+  assert.equal(accepted.expenses.find(entry => entry.id === "business-finance:spare-parts:return-1")?.kind,"مصروف");
+
+  assert.throws(() => saveBusiness(accepted,"parts-return-over","spare-parts","module-09",{
+    id:"return-2",returnNo:"RET-2",originalInvoice:"SP-100",itemCode:"FILTER-1",
+    quantity:3,reason:"زيادة",date:"2026-12-14",status:"قيد المراجعة"
+  }),/كمية المرتجعات تتجاوز/);
+  assert.throws(() => deleteBusiness(accepted,"parts-delete-sale","spare-parts","module-07","sale-1"),/مرتبطة بمرتجع/);
+
+  const deletedReturn = deleteBusiness(accepted,"parts-delete-return","spare-parts","module-09","return-1");
+  assert.equal(deletedReturn.systemSettings.preferences.businessSystems["spare-parts"]["module-05"][0].quantity,16);
+  assert.equal(deletedReturn.expenses.some(entry => entry.id === "business-finance:spare-parts:return-1"),false);
+  assert.equal(deletedReturn.balances[0],1000);
+});
+
 test("computer and spare-parts trade records increase stock for purchases and decrease it for sales", () => {
   for (const setup of [
     {system:"computer-shop",module:"module-06",stock:"module-05",code:"PC-SSD"},
