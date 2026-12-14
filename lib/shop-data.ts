@@ -1363,7 +1363,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         "driving-school:module-08": ["trainee","examDate","examType","score","result"],
         "driving-school:module-09": ["trainee","date","description","amount","paid"],
         "driving-school:module-10": ["certificateNo","trainee","nationalId","program","completionDate","hours","instructor","result","issuedAt","issuedBy"],
-        "law-office:module-05": ["caseNo","sessionDate","sessionTime"],
+
         "pharmacy:module-03": ["invoiceNo","itemCode","quantity","date"],
         "pharmacy:module-04": ["code","name","batchNo","quantity","expiry"],
         "pharmacy:module-07": ["returnNo","originalInvoice","itemCode","quantity","reason"],
