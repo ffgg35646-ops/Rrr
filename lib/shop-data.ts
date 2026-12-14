@@ -2529,7 +2529,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (voucher.type === "صرف لمورد" && party.c !== 0) throw new Error("سند الصرف يجب أن يكون لمورد.");
       if (voucher.type === "رد لعميل" && party.c !== 1) throw new Error("رد المبلغ يجب أن يكون لعميل.");
       if (voucher.parts.length !== 3) throw new Error("يجب تحديد مبالغ الخزينة والبنك والمحفظة.");
-      const parts = voucher.parts.map((value) => value === "" || value === null || value === undefined ? 0 : Number(value));
+      const parts = (voucher.parts as unknown[]).map((value) => value === "" || value === null || value === undefined ? 0 : Number(value));
       if (parts.some((part) => !Number.isFinite(part) || part < 0)) throw new Error("مبالغ السند يجب أن تكون أرقامًا غير سالبة.");
       const amount = totalOf(parts, (x) => x);
       requirePositive(amount, "مبلغ السند");
