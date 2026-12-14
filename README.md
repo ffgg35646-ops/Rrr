@@ -39,7 +39,7 @@ In a normal web browser, complete one successful online login before using that 
 ## Known implementation limits
 
 - User records and roles can be maintained in the system, but separate login credentials and server-enforced per-page permissions for every staff member are not yet connected to the authentication layer.
-- The shifts screen currently shows daily cash movement summaries; full cashier shift opening/closing and handover controls are not yet implemented.
+- Cashier shift opening and closing are implemented. The POS still permits a sale when no shift is open; those invoices are not included in shift reconciliation, so open a shift before cashier sales.
 - The barcode screen renders Code 39 labels for numeric barcodes. It does not yet include a barcode scanner input workflow.
 - Use the same MongoDB database and environment variables for every online instance. Deploy over HTTPS and never use an example administrator password.
 
