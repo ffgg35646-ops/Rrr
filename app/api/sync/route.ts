@@ -274,12 +274,28 @@ export async function POST(request: Request) {
             return;
           }
           if (!access.privileged && access.branchId && access.branchId !== "*") {
-            const payload = operation.payload || {};
+            let payload = operation.payload || {};
             if (operation.type === "hrms.save" && String(payload.kind || "") === "employees") {
               const incomingEmployee = payload.record && typeof payload.record === "object" ? payload.record as Record<string, unknown> : {};
               operation.payload = { ...payload, record: { ...incomingEmployee, branchId: String(incomingEmployee.branchId || access.branchId) } };
             }
-            const nested = ["invoice", "purchaseOrder", "quote", "deliveryOrder", "request", "shift", "seller", "user", "branch", "check", "party"].map((key) => payload[key]).find((value) => value && typeof value === "object" && "branchId" in value) as { branchId?: unknown } | undefined;
+            const nestedBranchTargets: Record<string, string> = {
+              "invoice.create": "invoice",
+              "delivery.create": "order",
+              "purchaseOrder.save": "purchaseOrder",
+              "quote.save": "quote",
+              "seller.save": "seller",
+              "user.save": "user"
+            };
+            const nestedTarget = nestedBranchTargets[operation.type];
+            if (nestedTarget && payload[nestedTarget] && typeof payload[nestedTarget] === "object") {
+              const currentRecord = payload[nestedTarget] as Record<string, unknown>;
+              operation.payload = { ...payload, [nestedTarget]: { ...currentRecord, branchId: currentRecord.branchId || access.branchId } };
+            } else if (["shift.open", "stock.request", "stock.adjust", "stock.count.start", "stock.count.save", "stock.count.commit"].includes(operation.type)) {
+              operation.payload = { ...payload, branchId: payload.branchId || access.branchId };
+            }
+            payload = operation.payload || {};
+            const nested = ["invoice", "purchaseOrder", "quote", "deliveryOrder", "order", "request", "shift", "seller", "user", "branch", "check", "party"].map((key) => payload[key]).find((value) => value && typeof value === "object" && "branchId" in value) as { branchId?: unknown } | undefined;
             const operationBranch = String(payload.branchId || nested?.branchId || "");
             if (operationBranch && operationBranch !== access.branchId) {
               rejection = "لا يمكنك تنفيذ عملية على فرع غير الفرع المحدد لحسابك.";
