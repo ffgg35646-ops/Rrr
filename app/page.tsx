@@ -285,7 +285,7 @@ export default function HomePage() {
     }
   }
 
-  async function uploadPendingOnly(session: AuthSession): Promise<boolean> {
+  async function uploadPendingOnly(session: AuthSession, purpose: "manual" | "passive-upload" = "passive-upload"): Promise<boolean> {
     const bearer = session.deviceToken || session.token;
     if (!navigator.onLine || !bearer || syncInProgressRef.current) return false;
     syncInProgressRef.current = true;
@@ -302,7 +302,7 @@ export default function HomePage() {
           "Content-Type": "application/json",
           Authorization: "Bearer " + bearer,
           "x-rrr-client-id": deviceId,
-          "x-rrr-sync-purpose": "passive-upload"
+          "x-rrr-sync-purpose": purpose
         },
         body: JSON.stringify({ ops: pending, deviceId })
       });
@@ -699,6 +699,47 @@ export default function HomePage() {
     };
   }, [auth, syncMode, syncIntervalSeconds, syncModeLoading, syncIsOwner, licenseStatus]);
 
+  useEffect(() => {
+    if (!auth || (licenseStatus !== "trial" && licenseStatus !== "active")) return;
+    const side: SyncSide = auth.localUser ? "windows" : "web";
+    let checking = false;
+    const receiveRequestedTransfer = async () => {
+      if (!navigator.onLine || checking) return;
+      checking = true;
+      try {
+        const bearer = auth.deviceToken || auth.token;
+        if (!bearer) return;
+        const deviceId = await getLocalClientId();
+        const headers = { Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId };
+        const response = await fetch("/api/sync/transfer", { headers });
+        const data = await response.json();
+        if (!response.ok || !data.linked || !data.request || data.request.sourceSide === side) return;
+        setSyncMessage("وصل طلب تحديث من " + (data.request.sourceSide === "web" ? "الموقع" : "برنامج Windows") + " — جارٍ تطبيق التغييرات...");
+        const received = await pullRemoteOnly(auth);
+        if (!received) return;
+        const completed = await fetch("/api/sync/transfer", {
+          method: "POST",
+          headers: { ...headers, "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "complete", requestId: data.request.id })
+        });
+        if (!completed.ok) throw new Error("تم تطبيق التحديث لكن تعذر تأكيد استلام الطلب.");
+        setSyncMessage("تم استلام وتطبيق تحديثات " + (data.request.sourceSide === "web" ? "الموقع" : "برنامج Windows") + " بنجاح.");
+      } catch (error) {
+        setSyncMessage(error instanceof Error ? error.message : "تعذر استقبال التحديثات المعلقة.");
+      } finally {
+        checking = false;
+      }
+    };
+    void receiveRequestedTransfer();
+    const interval = window.setInterval(receiveRequestedTransfer, 15000);
+    const onOnline = () => { void receiveRequestedTransfer(); };
+    window.addEventListener("online", onOnline);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("online", onOnline);
+    };
+  }, [auth, licenseStatus]);
+
   async function handleLogin(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setLoginError("");
@@ -771,26 +812,38 @@ export default function HomePage() {
     if (!auth || manualSyncBusy) return;
     if (syncMode !== "manual") {
       setSyncMessage(syncMode === "auto-web"
-        ? "التلقائي مفعّل من الويب. أوقفه من الموقع أولًا قبل استخدام اليدوي."
-        : "التلقائي مفعّل من Windows. أوقفه من البرنامج أولًا قبل استخدام اليدوي.");
+        ? "التحديث التلقائي مفعّل من الويب. أوقفه من الموقع أولًا قبل استخدام التحديث اليدوي."
+        : "التحديث التلقائي مفعّل من Windows. أوقفه من البرنامج أولًا قبل استخدام التحديث اليدوي.");
+      return;
+    }
+    if (!deviceLinked || (auth.localUser && !auth.deviceToken)) {
+      setSyncMessage("Windows غير مربوط حاليًا بالويب. اربط الجهاز أولًا قبل إرسال التحديثات.");
       return;
     }
     if (!navigator.onLine) {
       await localDb().kv.put({ key: "manualSyncRequestedAt", value: new Date().toISOString() });
-      setSyncMessage("تم حفظ طلب التحديث اليدوي. سينفذ مرة واحدة عند عودة الإنترنت.");
-      return;
-    }
-    if (auth.localUser && !auth.deviceToken) {
-      setSyncMessage("هذا البرنامج غير مرتبط بحساب أونلاين. أنشئ كود الربط أولًا.");
+      setSyncMessage("الجهاز غير متصل بالإنترنت. شغّل الإنترنت لإرسال التحديثات إلى الطرف الآخر.");
       return;
     }
 
     setManualSyncBusy(true);
     try {
-      const syncError = await syncNow(auth, undefined, "manual");
-      if (syncError) return;
+      const sent = await uploadPendingOnly(auth, "manual");
+      if (!sent) return;
+      const bearer = auth.deviceToken || auth.token;
+      const deviceId = await getLocalClientId();
+      const response = await fetch("/api/sync/transfer", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId },
+        body: JSON.stringify({ action: "request" })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "تعذر إرسال طلب التحديث للطرف الآخر.");
       await localDb().kv.delete("manualSyncRequestedAt");
-      setSyncMessage("اكتملت المزامنة اليدوية بين هذا الجهاز والطرف الآخر.");
+      const target = auth.localUser ? "الويب" : "Windows";
+      setSyncMessage("تم إرسال تعديلات هذا الجهاز إلى السحابة. ستُطبّق على " + target + " تلقائيًا عند اتصاله بالإنترنت.");
+    } catch (error) {
+      setSyncMessage(error instanceof Error ? error.message : "تعذر إرسال التحديثات.");
     } finally {
       setManualSyncBusy(false);
     }
