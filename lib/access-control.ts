@@ -145,26 +145,28 @@ export function canApproveInvoiceDiscount(snapshot: ShopSnapshot, access: Access
   const configured = Number(snapshot.systemSettings.preferences?.cashierDiscountLimitPercent ?? 10);
   const limit = Number.isFinite(configured) ? Math.max(0, Math.min(100, configured)) : 10;
 
-  // Verify clothing promotion savings from the server catalog, then apply the
-  // cashier limit only to the remaining manually-entered discount.
-  const verifiedPromotionDiscount = invoice.sourceSystem === "clothing"
-    ? cart.reduce((sum, line) => {
-        const item = snapshot.items.find((entry) => entry.id === String(line.itemId || ""));
-        if (!item) return sum;
-        const variant = line.variantId
-          ? item.variants?.find((entry) => entry.id === String(line.variantId) && !entry.off)
-          : undefined;
-        if (item.variants?.length && !variant) return sum;
-        const basePrice = Number(variant?.price ?? item.price);
-        const date = String(invoice.date || new Date().toISOString().slice(0, 10));
-        const bestPromotion = snapshot.clothingPromotions
-          .filter((offer) => offer.active && offer.startsAt <= date && offer.endsAt >= date &&
-            (offer.target === "all" || (offer.target === "category" && offer.targetId === item.cat) ||
-              (offer.target === "item" && offer.targetId === item.id)))
-          .reduce((best, offer) => Math.max(best, Math.min(basePrice,
-            offer.kind === "p" ? basePrice * Number(offer.value) / 100 : Number(offer.value))), 0);
-        return sum + Number(line.q || 0) * bestPromotion;
-      }, 0)
+  const linkedDeliveryOrder = invoice.deliveryOrderId
+    ? snapshot.deliveryOrders.find((entry) => entry.id === String(invoice.deliveryOrderId))
+    : undefined;
+  const validDeliveryInvoiceLink = Boolean(linkedDeliveryOrder &&
+    linkedDeliveryOrder.status === "تم التسليم" &&
+    linkedDeliveryOrder.invoiceId === String(invoice.id || "") &&
+    linkedDeliveryOrder.partyId === String(invoice.partyId || "") &&
+    linkedDeliveryOrder.branchId === String(invoice.branchId || "") &&
+    String(linkedDeliveryOrder.sourceSystem || "") === String(invoice.sourceSystem || "") &&
+    linkedDeliveryOrder.lines.length === cart.length &&
+    linkedDeliveryOrder.lines.every((line, index) => {
+      const invoiceLine = cart[index];
+      return line.itemId === String(invoiceLine.itemId || "") &&
+        String(line.variantId || "") === String(invoiceLine.variantId || "") &&
+        Number(line.q) === Number(invoiceLine.q || 0) &&
+        Number(line.p) === Number(invoiceLine.p || 0) &&
+        Number(line.cost) === Number(invoiceLine.cost || 0);
+    }));
+  if (invoice.deliveryOrderId && !validDeliveryInvoiceLink) return false;
+  // Only the saved discount on the delivered order is promotion-approved.
+  const verifiedPromotionDiscount = validDeliveryInvoiceLink && invoice.sourceSystem === "clothing"
+    ? Number(linkedDeliveryOrder?.discountTotal || 0)
     : 0;
   const manualDiscount = Math.max(0, discount - verifiedPromotionDiscount);
   if (gross <= 0 || manualDiscount / gross * 100 <= limit) return true;
