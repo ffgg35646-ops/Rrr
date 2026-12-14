@@ -310,7 +310,7 @@ export function canViewOperation(snapshot: ShopSnapshot, access: AccessContext, 
     return Boolean(order && matchesBranch(order.branchId));
   }
   if (operation.type === "purchaseOrder.save") return matchesBranch(nestedRecord("purchaseOrder").branchId);
-  if (operation.type === "purchaseOrder.approval" || operation.type === "purchaseOrder.receive") {
+  if (operation.type === "purchaseOrder.approval" || operation.type === "purchaseOrder.receive" || operation.type === "purchaseOrder.delete") {
     const order = snapshot.purchaseOrders.find((entry) => entry.id === String(payload.purchaseOrderId || ""));
     return Boolean(order && matchesBranch(order.branchId));
   }
