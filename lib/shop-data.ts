@@ -525,6 +525,7 @@ function syncBusinessFinance(state: ShopSnapshot, systemKey: string, recordId: s
       throw new Error("لا يمكن تعديل أو حذف الحركة لأن الرصيد المتاح لا يكفي لعكس الإيراد السابق.");
     }
     const previousDirection = previous.kind === "مصروف" ? -1 : 1;
+    state.balances[previous.account] -= previousDirection * previous.amount;
     if (previous.kind === "مصروف") state.exp = Math.max(0, state.exp - previous.amount);
     state.expenses = state.expenses.filter((item) => item.id !== financeId);
     state.ledger = state.ledger.filter((item) => item.id !== financeId + "-ledger-" + previous.account);
@@ -3180,7 +3181,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const rows = state.hrms[kind as keyof ShopSnapshot["hrms"]];
       const record = rows.find((row) => row.id === String(payload.recordId || ""));
       if (!record) throw new Error("السجل غير موجود.");
-      if (kind === "payroll" && record.status === "تم الصرف") throw new Error("تم صرف هذا المرتب بالفعل ولا يمكن إعادة اعتماده أو صرفه مرة أخرى.");
+      if (kind === "payroll" && record.status === "تم الصرف") throw new Error("تم الصرف بالفعل لهذا المرتب ولا يمكن إعادة اعتماده أو صرفه مرة أخرى.");
       if (kind === "loans" && ["تم الصرف", "مسدد بالكامل"].includes(String(record.status || ""))) {
         throw new Error("تم صرف السلفة أو سدادها بالفعل ولا يمكن إعادة فتح قرارها.");
       }
@@ -3256,6 +3257,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       ensureFinanceAccount(state, "1203", "سلف الموظفين", "12");
       const description = "تحصيل قسط سلفة " + String(loan.employeeId || "") + " · " + loanId;
       loan.paid = Math.round((paid + amount) * 100) / 100;
+      state.balances[account] += amount;
       loan.remaining = Math.max(0, Math.round((Number(loan.amount || 0) - loan.paid) * 100) / 100);
       if (loan.remaining <= 0.001) {
         loan.remaining = 0;
