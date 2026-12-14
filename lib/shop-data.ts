@@ -561,14 +561,14 @@ function restaurantTableRowsAfterOrder(system: Record<string, unknown>, orders: 
   });
 }
 
-function findItem(state: ShopSnapshot, id: string) {
-  const item = state.items.find((entry) => entry.id === id && !entry.off);
+function findItem(state: ShopSnapshot, id: string, includeOff = false) {
+  const item = state.items.find((entry) => entry.id === id && (includeOff || !entry.off));
   if (!item) throw new Error("الصنف غير موجود أو موقوف.");
   return item;
 }
 
-function findParty(state: ShopSnapshot, id: string, kind?: 0 | 1) {
-  const party = state.parties.find((entry) => entry.id === id && !entry.off);
+function findParty(state: ShopSnapshot, id: string, kind?: 0 | 1, includeOff = false) {
+  const party = state.parties.find((entry) => entry.id === id && (includeOff || !entry.off));
   if (!party || (kind !== undefined && party.c !== kind)) throw new Error("الحساب غير موجود أو نوعه غير صحيح.");
   return party;
 }
@@ -2099,7 +2099,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!doc || !Array.isArray(doc.cart) || !doc.cart.length) throw new Error("أضف صنفًا واحدًا على الأقل.");
       const isSale = doc.name === "المبيعات" || doc.name === "مرتجع مبيعات";
       const isReturn = doc.name === "مرتجع مبيعات" || doc.name === "مرتجع مشتريات";
-      const party = findParty(state, doc.partyId, isSale ? 1 : 0);
+      const party = findParty(state, doc.partyId, isSale ? 1 : 0, isReturn);
       const branchId = String(doc.branchId || state.branches.find((x) => x.primary && !x.off)?.id || state.branches.find((x) => !x.off)?.id || "");
       if (!branchId || !state.branches.some((branch) => branch.id === branchId && !branch.off)) {
         throw new Error("اختر فرعًا نشطًا للفاتورة.");
@@ -2219,8 +2219,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       });
       invoiceQuantities.forEach((quantity, key) => {
         const [itemId, variantId] = key.split("::");
-        const item = findItem(state, itemId);
-        const variant = variantId ? item.variants?.find((entry) => entry.id === variantId && !entry.off) : undefined;
+        const item = findItem(state, itemId, isReturn);
+        const variant = variantId ? item.variants?.find((entry) => entry.id === variantId && (isReturn || !entry.off)) : undefined;
         if (item.variants?.length && !variantId) throw new Error("اختر المقاس واللون للصنف " + item.n + " قبل تسجيل الحركة.");
         if (variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف.");
         const available = variant ? Number(variant.stock[branchId] || 0) : Number(item.stock[branchId] || 0);
@@ -2229,8 +2229,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         }
       });
       doc.cart.forEach((line) => {
-        const item = findItem(state, line.itemId);
-        const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId && !entry.off) : undefined;
+        const item = findItem(state, line.itemId, isReturn);
+        const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId && (isReturn || !entry.off)) : undefined;
         if (item.variants?.length && !line.variantId) throw new Error("اختر المقاس واللون للصنف " + item.n + " قبل تسجيل الحركة.");
         if (line.variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف.");
         if (variant) {
