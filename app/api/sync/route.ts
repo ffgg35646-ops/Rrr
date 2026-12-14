@@ -4,7 +4,7 @@ import { getDb, getMongoClient } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
 import { getActiveDevice } from "@/lib/device-sync-auth";
 import { getLicenseAccessError } from "@/lib/license-device";
-import { canApplyOperation, canViewOperation, restrictSnapshotForAccess, type AccessContext } from "@/lib/access-control";
+import { canApplyOperation, canAccessHRMSOperation, canViewOperation, restrictSnapshotForAccess, type AccessContext } from "@/lib/access-control";
 import {
   applyShopOperation,
   createDefaultSnapshot,
@@ -261,12 +261,20 @@ export async function POST(request: Request) {
             rejection = "ليس لديك صلاحية تنفيذ هذه العملية. راجع مدير المنشأة لتعديل صلاحيات دورك.";
             return;
           }
+          if (!canAccessHRMSOperation(currentSnapshot, access, operation)) {
+            rejection = "لا يمكنك الوصول إلى سجل موارد بشرية خارج الفرع المحدد لحسابك أو صرف مستحقات من خزينة مشتركة.";
+            return;
+          }
           if (operation.type === "item.delete" && !access.privileged) {
             rejection = "الحذف النهائي للصنف يؤثر على كل الفروع؛ يلزم تنفيذه من حساب إدارة مركزي مخوّل.";
             return;
           }
           if (!access.privileged && access.branchId && access.branchId !== "*") {
             const payload = operation.payload || {};
+            if (operation.type === "hrms.save" && String(payload.kind || "") === "employees") {
+              const incomingEmployee = payload.record && typeof payload.record === "object" ? payload.record as Record<string, unknown> : {};
+              operation.payload = { ...payload, record: { ...incomingEmployee, branchId: String(incomingEmployee.branchId || access.branchId) } };
+            }
             const nested = ["invoice", "purchaseOrder", "quote", "deliveryOrder", "request", "shift", "seller", "user", "branch", "check", "party"].map((key) => payload[key]).find((value) => value && typeof value === "object" && "branchId" in value) as { branchId?: unknown } | undefined;
             const operationBranch = String(payload.branchId || nested?.branchId || "");
             if (operationBranch && operationBranch !== access.branchId) {
