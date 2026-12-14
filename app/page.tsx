@@ -680,12 +680,66 @@ export default function HomePage() {
           setLocalNewPassword(""); setLocalConfirmPassword(""); setLocalSetupError(""); setLoginPassword("");
           return;
         }
-        const saved = (await db.kv.get("auth"))?.value as AuthSession | undefined;
-        const session: AuthSession = { token: "", deviceToken: saved?.deviceToken || ((await db.kv.get("deviceToken"))?.value as string | undefined), user: { id: selected.id, username: selected.username, role: selected.role }, offlineCredential: { salt: selected.salt, hash: selected.passwordHash }, localUser: true, offline: !navigator.onLine };
+
+        const deviceToken = (await db.kv.get("deviceToken"))?.value as string | undefined;
+        const localAdminId = (await db.kv.get("localDeviceAdminId"))?.value as string | undefined;
+        const deviceOwner = Boolean(localAdminId && selected.id === localAdminId);
+        const offlineCredential = { salt: selected.salt, hash: selected.passwordHash };
+        let session: AuthSession;
+
+        if (selected.remoteUsername?.trim()) {
+          if (loginPassword.length < 10) throw new Error("كلمة مرور حساب الموظف المرتبط يجب ألا تقل عن 10 أحرف.");
+          if (navigator.onLine) {
+            const response = await fetch("/api/auth/login", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ username: selected.remoteUsername.trim(), password: loginPassword, deviceId: installationId })
+            });
+            const data = await response.json() as LoginResponse;
+            if (!response.ok) throw new Error(data.error || "تعذر التحقق من حساب الموظف الأونلاين.");
+            session = {
+              token: data.token,
+              deviceToken,
+              user: { ...data.user, id: selected.id },
+              offlineCredential,
+              localUser: true,
+              remoteStaff: true,
+              remoteUsername: selected.remoteUsername.trim(),
+              deviceOwner: false,
+              offline: false
+            };
+            await db.kv.put({ key: "localAuth:" + selected.id, value: session });
+          } else {
+            const cached = (await db.kv.get("localAuth:" + selected.id))?.value as AuthSession | undefined;
+            if (!cached?.remoteStaff || !cached.token || cached.remoteUsername !== selected.remoteUsername.trim()) {
+              throw new Error("يجب تسجيل دخول هذا الموظف مرة واحدة بالإنترنت قبل استخدام حسابه أوفلاين.");
+            }
+            session = { ...cached, offlineCredential, deviceToken, offline: true, deviceOwner: false };
+          }
+        } else {
+          session = {
+            token: "",
+            deviceToken: deviceOwner ? deviceToken : undefined,
+            user: { id: selected.id, username: selected.username, role: selected.role, branchId: selected.branchId },
+            offlineCredential,
+            localUser: true,
+            deviceOwner,
+            offline: !navigator.onLine
+          };
+        }
+
         await db.kv.put({ key: "auth", value: session });
         setLicenseStatus("checking");
         setAuth(session); setLoginPassword("");
-        setSyncMessage(session.deviceToken ? "تم الدخول محليًا والجهاز مرتبط بالمزامنة." : "تم الدخول محليًا. اربط الجهاز بحساب الموقع لتفعيل المزامنة.");
+        if (session.remoteStaff) {
+          setSyncMessage(session.offline
+            ? "تم الدخول أوفلاين بحساب الموظف المحفوظ. ستنتظر العمليات عودة الاتصال."
+            : "تم التحقق من حساب الموظف على الخادم. ستُطبق صلاحياته وفرعه عند المزامنة.");
+        } else if (session.deviceOwner && session.deviceToken) {
+          setSyncMessage("تم الدخول كمدير الجهاز. الجهاز مرتبط ويمكنه مزامنة بيانات المؤسسة.");
+        } else {
+          setSyncMessage("تم الدخول محليًا. هذا الحساب لا يرفع عملياته إلى المؤسسة حتى يتم ربطه بحساب موظف أونلاين.");
+        }
       } else if (navigator.onLine) {
         const cached = (await db.kv.get("auth"))?.value as AuthSession | undefined;
         const endpoint = "/api/auth/login";
