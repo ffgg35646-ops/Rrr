@@ -78,7 +78,7 @@ export default function ClothingCommerceScreen({ snapshot, onCommit }: Props) {
     try { await onCommit("capital.move",{kind:capitalKind,amount,account:Number(capitalAccount),note:capitalNote});setCapitalAmount("");setCapitalNote(""); }
     finally {setBusy(false);}
   };
-  const updateOrder = async (orderId:string,status:string) => onCommit("delivery.update",{orderId,status,company,trackingNo});
+  const updateOrder = async (orderId:string,status:string) => { const order=snapshot.deliveryOrders.find(x=>x.id===orderId); return onCommit("delivery.update",{orderId,status,company:company||order?.company||"",trackingNo:trackingNo||order?.trackingNo||""}); };
   return <div className="erp-workspace">
     <div className="erp-toolbar">
       {[[ "shipping","طلبات الشحن" ],[ "offers","العروض" ],[ "capital","رأس المال والأرباح" ]].map(([key,label])=><button key={key} className={"erp-action "+(tab===key?"primary":"secondary")} onClick={()=>setTab(key)}>{label}</button>)}
