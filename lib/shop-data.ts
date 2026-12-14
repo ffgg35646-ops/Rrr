@@ -1358,6 +1358,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         "clinic:module-08": ["invoiceNo","patient","date","total","paid"],
         "salon:module-03": ["client","service","employee","date","time"],
         "driving-school:module-05": ["trainee","instructor","vehicle","lessonDate","startTime","endTime"],
+        "driving-school:module-06": ["trainee","lessonDate","hours","attendance","instructor"],
+        "driving-school:module-07": ["trainee","examDate","examType","score","result"],
+        "driving-school:module-08": ["trainee","date","description","amount","paid"],
+        "driving-school:module-10": ["certificateNo","trainee","nationalId","program","completionDate","hours","instructor","result","issuedAt","issuedBy"],
         "law-office:module-05": ["caseNo","sessionDate","sessionTime"],
         "pharmacy:module-03": ["invoiceNo","itemCode","quantity","date"],
         "pharmacy:module-04": ["code","name","batchNo","quantity","expiry"],
@@ -1382,6 +1386,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         "law-office:module-04": { fields:["name"], message:"اسم المحكمة مسجل بالفعل." },
         "law-office:module-08": { fields:["documentNo"], message:"رقم المستند مسجل بالفعل لهذه القضية." },
         "clinic:module-08": { fields:["invoiceNo"], message:"رقم فاتورة العيادة مستخدم بالفعل." },
+        "driving-school:module-06": { fields:["trainee","lessonDate"], message:"تم تسجيل حضور هذا المتدرب لهذا التاريخ بالفعل." },
+        "driving-school:module-07": { fields:["trainee","examDate","examType"], message:"تم تسجيل هذا الاختبار للمتدرب في هذا التاريخ بالفعل." },
         "clinic:module-09": { fields:["policyNo"], message:"رقم وثيقة التأمين مسجل بالفعل." },
         "salon:module-03": { fields:["employee","date","time"], message:"هذا الموعد محجوز بالفعل للحلاق في نفس الوقت." },
         "driving-school:module-05": { fields:["instructor","vehicle","lessonDate","startTime"], message:"يوجد درس آخر للمدرب أو المركبة في نفس الموعد." },
@@ -1517,6 +1523,60 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           (String(row.instructor || "").trim() === instructor || String(row.vehicle || "").trim() === vehicle) &&
           (() => { const otherStart = timeMinutes(row.startTime), otherEnd = timeMinutes(row.endTime); return otherStart >= 0 && otherEnd > otherStart && start < otherEnd && otherStart < end; })());
         if (overlap) throw new Error("يوجد درس آخر متداخل للمدرب أو المركبة في نفس الموعد.");
+      }
+      if (systemKey === "driving-school" && moduleKey === "module-02") {
+        const traineeNo = String(record.traineeNo || "").trim();
+        const nationalId = String(record.nationalId || "").trim();
+        if (!traineeNo || !nationalId || !validDate(record.registrationDate)) {
+          throw new Error("رقم المتدرب والهوية وتاريخ التسجيل مطلوبة.");
+        }
+        if (!["مسجل", "قيد التدريب", "مكتمل"].includes(String(record.status || "مسجل"))) {
+          throw new Error("حالة المتدرب غير صحيحة.");
+        }
+      }
+      if (systemKey === "driving-school" && moduleKey === "module-06") {
+        const trainee = String(record.trainee || "").trim();
+        const instructor = String(record.instructor || "").trim();
+        const lessonDate = String(record.lessonDate || "");
+        const hours = Number(record.hours);
+        if (!relatedRows("module-02").some((row) => String(row.name || "").trim() === trainee)) {
+          throw new Error("المتدرب غير مسجل في المدرسة.");
+        }
+        const lesson = relatedRows("module-05").find((row) =>
+          String(row.trainee || "").trim() === trainee &&
+          String(row.instructor || "").trim() === instructor &&
+          String(row.lessonDate || "") === lessonDate
+        );
+        if (!lesson) throw new Error("لا يوجد درس مجدول لهذا المتدرب والمدرب في التاريخ المحدد.");
+        if (!validDate(lessonDate) || !Number.isFinite(hours) || hours <= 0 || hours > Number(lesson.hours || 0)) {
+          throw new Error("ساعات الحضور يجب أن تكون أكبر من صفر وألا تتجاوز ساعات الدرس المجدول.");
+        }
+        if (!["حضر", "غاب", "اعتذر"].includes(String(record.attendance || ""))) {
+          throw new Error("حالة الحضور غير صحيحة.");
+        }
+      }
+      if (systemKey === "driving-school" && moduleKey === "module-07") {
+        const trainee = String(record.trainee || "").trim();
+        const score = Number(record.score);
+        if (!relatedRows("module-02").some((row) => String(row.name || "").trim() === trainee)) {
+          throw new Error("المتدرب غير مسجل في المدرسة.");
+        }
+        if (!validDate(record.examDate) || !["نظري", "عملي"].includes(String(record.examType || "")) ||
+            !Number.isFinite(score) || score < 0 || score > 100 ||
+            !["ناجح", "راسب", "لم يحضر"].includes(String(record.result || ""))) {
+          throw new Error("راجع تاريخ الاختبار ونوعه والدرجة والنتيجة.");
+        }
+      }
+      if (systemKey === "driving-school" && moduleKey === "module-08") {
+        const trainee = String(record.trainee || "").trim();
+        const amount = Number(record.amount), paid = Number(record.paid);
+        if (!relatedRows("module-02").some((row) => String(row.name || "").trim() === trainee)) {
+          throw new Error("المتدرب غير مسجل في المدرسة.");
+        }
+        if (!validDate(record.date) || !Number.isFinite(amount) || amount <= 0 ||
+            !Number.isFinite(paid) || paid < 0 || paid > amount) {
+          throw new Error("راجع تاريخ الرسوم وقيمتها والمبلغ المدفوع.");
+        }
       }
       if (systemKey === "law-office" && moduleKey === "module-03") {
         const client = String(record.client || "").trim();
@@ -1769,8 +1829,35 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           return Number.isInteger(year) && month >= 1 && month <= 12 && day >= 1 &&
             parsed.getUTCFullYear() === year && parsed.getUTCMonth() === month - 1 && parsed.getUTCDate() === day;
         };
-        if (!isValidDate(completionDate) || !isValidDate(issuedAt) || !Number.isFinite(hours) || hours <= 0) throw new Error("تأكد من تواريخ الشهادة وأن عدد ساعات التدريب أكبر من صفر.");
-        if (rows.some((row) => String(row.id) !== String(record.id) && String(row.certificateNo || "").trim().toLowerCase() === certificateNo.toLowerCase())) throw new Error("رقم الشهادة مسجل بالفعل. استخدم رقمًا فريدًا.");
+        if (!certificateNo || !trainee || !program || !issuedBy || !isValidDate(completionDate) || !isValidDate(issuedAt) ||
+            issuedAt < completionDate || !Number.isFinite(hours) || hours <= 0) {
+          throw new Error("تأكد من بيانات الشهادة وتواريخها وأن عدد ساعات التدريب أكبر من صفر.");
+        }
+        const traineeRecord = relatedRows("module-02").find((row) => String(row.name || "").trim() === trainee);
+        if (!traineeRecord) throw new Error("المتدرب غير مسجل في المدرسة.");
+        if (String(traineeRecord.nationalId || "").trim() !== String(record.nationalId || "").trim()) {
+          throw new Error("رقم الهوية في الشهادة لا يطابق سجل المتدرب.");
+        }
+        if (String(traineeRecord.status || "") !== "مكتمل") {
+          throw new Error("لا تصدر شهادة قبل إكمال حالة تدريب المتدرب.");
+        }
+        if (!relatedRows("module-05").some((row) => String(row.title || "").trim() === program)) {
+          throw new Error("برنامج الشهادة غير موجود ضمن الدروس التدريبية المسجلة.");
+        }
+        const passedExamTypes = new Set(relatedRows("module-07").filter((row) =>
+          String(row.trainee || "").trim() === trainee && String(row.result || "") === "ناجح"
+        ).map((row) => String(row.examType || "")));
+        if (!passedExamTypes.has("نظري") || !passedExamTypes.has("عملي")) {
+          throw new Error("يشترط اجتياز الاختبار النظري والاختبار العملي قبل إصدار الشهادة.");
+        }
+        const attendedHours = relatedRows("module-06").filter((row) =>
+          String(row.trainee || "").trim() === trainee && String(row.attendance || "") === "حضر" &&
+          String(row.lessonDate || "") <= completionDate
+        ).reduce((sum, row) => sum + Number(row.hours || 0), 0);
+        if (hours > attendedHours) throw new Error("ساعات الشهادة تتجاوز ساعات الحضور الفعلية المسجلة.");
+        if (rows.some((row) => String(row.id) !== String(record.id) && String(row.certificateNo || "").trim().toLowerCase() === certificateNo.toLowerCase())) {
+          throw new Error("رقم الشهادة مسجل بالفعل. استخدم رقمًا فريدًا.");
+        }
         record.certificateNo = certificateNo;
         record.trainee = trainee;
         record.program = program;
