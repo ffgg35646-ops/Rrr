@@ -425,6 +425,9 @@ export async function POST(request: Request) {
               }
               operation.payload = { ...payload, item: incoming };
             }
+            if (operation.type === "business.record.save" || operation.type === "business.record.delete") {
+              operation.payload = { ...(operation.payload || {}), skipFinanceSync: true };
+            }
           }
 
           // Append-only transactions can be safely replayed against the latest
