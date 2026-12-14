@@ -621,7 +621,7 @@ test("quotes reject forged prices and expired offers before invoice conversion",
   assert.throws(() => applyShopOperation(state,op("quote.save",{quote:forged},"quote-forged-price-save")),/السعر المعتمد أو سعر العرض الساري/);
   const expired = {
     ...forged,id:"quote-expired",code:"QT-EXPIRED",
-    cart:[{itemId:"item-1",q:1,p:25,cost:18}],total:25,validUntil:"2026-12-13"
+    cart:[{itemId:"item-1",q:1,p:25,cost:18}],total:25,date:"2026-12-10",validUntil:"2026-12-13"
   };
   state = applyShopOperation(state,op("quote.save",{quote:expired},"quote-expired-save"));
   assert.throws(() => applyShopOperation(state,op("quote.convert",{
