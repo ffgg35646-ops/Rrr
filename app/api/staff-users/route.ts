@@ -1,0 +1,123 @@
+import { NextResponse } from "next/server";
+import { ObjectId } from "mongodb";
+import { getDb } from "@/lib/mongodb";
+import { bearerToken, makePasswordHash, newPasswordSalt, verifySession } from "@/lib/auth";
+import { normaliseSnapshot } from "@/lib/shop-data";
+
+export const runtime = "nodejs";
+
+async function requireOwner(request: Request) {
+  const session = verifySession(bearerToken(request));
+  if (!session?.storeId || !session.accountId || !ObjectId.isValid(session.sub)) return { error: "انتهت جلسة الدخول.", status: 401 as const };
+  const db = await getDb();
+  const users = db.collection("users");
+  const actor = await users.findOne({ _id: new ObjectId(session.sub), accountId: session.accountId });
+  if (actor?.active === false) return { error: "تم إيقاف هذا الحساب.", status: 403 as const };
+  const allowed = Boolean(session.legacyOwner) || actor?.role === "owner" || actor?.role === "admin";
+  if (!allowed) return { error: "ليس لديك صلاحية إدارة حسابات المستخدمين.", status: 403 as const };
+  return { db, session };
+}
+
+function publicUser(user: Record<string, unknown>) {
+  return {
+    id: String(user.shopUserId || user._id || ""),
+    username: String(user.username || ""),
+    email: String(user.email || ""),
+    fullName: String(user.fullName || ""),
+    phone: String(user.phone || ""),
+    role: String(user.role || "user"),
+    branchId: String(user.branchId || ""),
+    active: user.active !== false
+  };
+}
+
+export async function GET(request: Request) {
+  try {
+    const access = await requireOwner(request);
+    if ("error" in access) return NextResponse.json({ error: access.error }, { status: access.status });
+    const users = await access.db.collection("users").find({ accountId: access.session.accountId }).toArray();
+    return NextResponse.json({ users: users.map((user) => publicUser(user as Record<string, unknown>)) });
+  } catch {
+    return NextResponse.json({ error: "تعذر تحميل المستخدمين حاليًا." }, { status: 503 });
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    const access = await requireOwner(request);
+    if ("error" in access) return NextResponse.json({ error: access.error }, { status: access.status });
+    const body = await request.json() as {
+      action?: string;
+      user?: { id?: string; name?: string; email?: string; phone?: string; role?: string; branchId?: string };
+      password?: string;
+      active?: boolean;
+    };
+    const action = String(body.action || "");
+    const users = access.db.collection("users");
+    const shopUserId = String(body.user?.id || "").trim();
+    if (!shopUserId || shopUserId.length > 120) return NextResponse.json({ error: "معرّف المستخدم غير صالح." }, { status: 400 });
+
+    if (action === "disable" || action === "enable") {
+      const result = await users.updateOne(
+        { accountId: access.session.accountId, shopUserId },
+        { $set: { active: action === "enable", updatedAt: new Date() } }
+      );
+      if (!result.matchedCount) return NextResponse.json({ error: "حساب الدخول المرتبط بالمستخدم غير موجود." }, { status: 404 });
+      return NextResponse.json({ success: true, active: action === "enable" });
+    }
+
+    if (action !== "create" && action !== "update") return NextResponse.json({ error: "نوع العملية غير مدعوم." }, { status: 400 });
+    const name = String(body.user?.name || "").trim();
+    const email = String(body.user?.email || "").trim().toLowerCase();
+    const phone = String(body.user?.phone || "").trim();
+    const role = String(body.user?.role || "").trim();
+    const branchId = String(body.user?.branchId || "").trim();
+    const password = String(body.password || "");
+    if (name.length < 2 || name.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || !role || !branchId) {
+      return NextResponse.json({ error: "راجع الاسم والبريد والدور والفرع." }, { status: 400 });
+    }
+    if (password && (password.length < 8 || password.length > 256)) {
+      return NextResponse.json({ error: "كلمة المرور يجب أن تكون 8 أحرف على الأقل." }, { status: 400 });
+    }
+    if (action === "create" && !password) return NextResponse.json({ error: "كلمة المرور مطلوبة لإنشاء حساب الدخول." }, { status: 400 });
+
+    const state = await access.db.collection<{ _id: string; snapshot?: unknown }>("shop_state").findOne({ _id: access.session.storeId });
+    const snapshot = normaliseSnapshot(state?.snapshot || state);
+    const roleExists = snapshot.systemSettings.roles.some((item) => item.name === role);
+    const branchExists = branchId === "*" || snapshot.branches.some((item) => item.id === branchId && !item.off);
+    if (!roleExists || !branchExists) return NextResponse.json({ error: "الدور الوظيفي أو الفرع المحدد غير موجود أو غير نشط." }, { status: 400 });
+
+    const existing = await users.findOne({ accountId: access.session.accountId, shopUserId });
+    const duplicate = await users.findOne({
+      $or: [{ username: email }, { email }],
+      ...(existing?._id ? { _id: { $ne: existing._id } } : {})
+    });
+    if (duplicate) return NextResponse.json({ error: "هذا البريد الإلكتروني مرتبط بحساب آخر في نفس المنشأة." }, { status: 409 });
+    if (action === "update" && !existing && !password) {
+      return NextResponse.json({ error: "هذا المستخدم ليس له حساب دخول بعد. أدخل كلمة مرور لإنشاء الحساب." }, { status: 400 });
+    }
+
+    const update: Record<string, unknown> = {
+      shopUserId, accountId: access.session.accountId, storeId: access.session.storeId,
+      username: email, email, fullName: name, phone, role, branchId,
+      active: body.active !== false, emailVerified: true, updatedAt: new Date()
+    };
+    if (password) {
+      const salt = newPasswordSalt();
+      update.salt = salt;
+      update.passwordHash = await makePasswordHash(password, salt);
+    }
+    if (existing) {
+      await users.updateOne({ _id: existing._id, accountId: access.session.accountId }, { $set: update });
+    } else {
+      update.createdAt = new Date();
+      await users.insertOne(update);
+    }
+    return NextResponse.json({ success: true, user: { id: shopUserId, username: email, email, fullName: name, role, branchId, active: body.active !== false } });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    if (message.includes("duplicate key")) return NextResponse.json({ error: "البريد الإلكتروني مستخدم بالفعل." }, { status: 409 });
+    console.error("[staff-users] operation failed", error);
+    return NextResponse.json({ error: "تعذر حفظ حساب المستخدم حاليًا." }, { status: 503 });
+  }
+}

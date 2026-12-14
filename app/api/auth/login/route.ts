@@ -40,6 +40,10 @@ export async function POST(request: Request) {
       }
     }
 
+    if (user?.active === false) {
+      return NextResponse.json({ error: "تم إيقاف هذا الحساب. تواصل مع مدير المنشأة." }, { status: 403 });
+    }
+
     if (!user || typeof user.salt !== "string" || typeof user.passwordHash !== "string") {
       return NextResponse.json({
         error: "الحساب غير موجود. راجع بيانات المدير الأول وإعداد قاعدة البيانات."

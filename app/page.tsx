@@ -5,6 +5,7 @@ import {
   AuthSession, EMPTY_SNAPSHOT, LocalOperation, ShopSnapshot, localDb, type LocalUserRecord
 } from "@/lib/local-db";
 import { applyShopOperation, normaliseSnapshot } from "@/lib/shop-data";
+import { canApplyOperation } from "@/lib/access-control";
 import ErpWorkspace from "@/components/erp-workspace";
 import SyncManagementScreen, { type SyncModeName, type SyncSide } from "@/components/sync-management-screen";
 import LicenseGate, { type LicenseStatus } from "@/components/license-gate";
@@ -727,6 +728,11 @@ export default function HomePage() {
       baseVersion: snapshot.version,
       createdAt: new Date().toISOString()
     };
+    const isWebStaff = Boolean(auth && !auth.localUser && !["owner", "admin"].includes(String(auth.user.role || "").toLowerCase()));
+    const isLocalAdmin = Boolean(auth?.localUser && auth.user.role === "admin");
+    if (isWebStaff && !canApplyOperation(snapshot, { privileged: isLocalAdmin, roleName: auth!.user.role }, operation)) {
+      throw new Error("ليس لديك صلاحية تنفيذ هذه العملية. راجع مدير المنشأة لتعديل صلاحيات دورك.");
+    }
     const next = applyShopOperation(snapshot, operation);
     await localDb().transaction("rw", localDb().kv, localDb().pending, async () => {
       await localDb().pending.put(operation);

@@ -39,9 +39,13 @@ In a normal web browser, complete one successful online login before using that 
 
 ## Known implementation limits
 
-- User records and roles can be maintained in the system, but separate login credentials and server-enforced per-page permissions for every staff member are not yet connected to the authentication layer.
-- Cashier shift opening and closing are implemented. POS checkout now rejects sales unless the selected cashier has an open shift for the selected branch; the same rule is enforced in the shared operation processor.
+- Online staff accounts use separate email/password credentials. Passwords are stored as salted PBKDF2 hashes; disabling a staff account blocks login. Module permissions are checked before local web writes and again in the server sync transaction. Read access is filtered by role and assigned branch.
+- Windows-only local users remain stored on that device and are not the same identity as web staff accounts; their local roles are not synchronized with web role permissions.
+- API clients use generated, hashed and revocable keys. The current integration endpoint is read-only and applies role/branch visibility. Outgoing webhook delivery is not implemented.
+- The clinic, pharmacy, gym, real-estate, law-office and other specialized activity screens still provide generic activity records rather than a complete industry-specific application workflow. Do not treat their headings as proof that every listed module is fully implemented.
+- Settings for product price editing, invoice discounts, configured payment methods, purchase approvals/tax, negative stock, customer custom fields and HR attendance/payroll validation are connected to their workflows. Unsupported controls for price lists, product options, sales line discounts, settlements, overtime calculation and automatic/multiple-copy printing are not exposed as active settings.
 - The barcode screen renders Code 39 labels for numeric barcodes. POS supports USB/Bluetooth keyboard-wedge scanners through the barcode/search field (scan then Enter); camera-based scanning is not included.
+- Data import supports validated CSV files; direct Excel workbook import is not included.
 - Use the same MongoDB database and environment variables for every online instance. Deploy over HTTPS and never use an example administrator password.
 
 

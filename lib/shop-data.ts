@@ -14,11 +14,11 @@ export type ShopItem = {
 export type PartyContact = { name: string; phone: string; email: string };
 export type PartyAttachment = { name: string; type: string; size: number; dataUrl: string };
 export type Party = {
-  id: string; n: string; phone: string; c: 0 | 1; bal: number; off?: boolean;
+  id: string; n: string; phone: string; c: 0 | 1; bal: number; off?: boolean; branchId?: string;
   code?: string; kind?: "فردي" | "تجاري"; nationalId?: string; taxNumber?: string; commercialRegister?: string;
-  contactName?: string; email?: string; address1?: string; address2?: string; district?: string;
+  contactName?: string; email?: string; address1?: string; address2?: string; district?: string; responsibleUserId?: string;
   city?: string; postalCode?: string; province?: string; country?: string; notes?: string;
-  contacts?: PartyContact[]; attachments?: PartyAttachment[];
+  contacts?: PartyContact[]; attachments?: PartyAttachment[]; customData?: Record<string, string>;
 };
 export type InvoiceLine = { itemId: string; variantId?: string; q: number; p: number; cost: number };
 export type InvoiceDoc = {
@@ -28,7 +28,7 @@ export type InvoiceDoc = {
   date: string; hour: number; createdAt: string;
   paymentParts?: Array<{ account: number; amount: number }>;
 };
-export type PurchaseOrderLine = { itemId: string; description: string; quantity: number; price: number; discount: number; discountType: "p" | "v"; tax: number; total: number };
+export type PurchaseOrderLine = { itemId: string; variantId?: string; description: string; quantity: number; price: number; discount: number; discountType: "p" | "v"; tax: number; taxId?: string; taxIncluded?: boolean; total: number };
 export type PurchaseOrder = { id: string; code: string; partyId: string; branchId: string; date: string; lines: PurchaseOrderLine[]; subtotal: number; invoiceDiscount: number; invoiceDiscountType: "p" | "v"; total: number; notes: string; attachments: Array<{ name: string; type: string; size: number; dataUrl: string }>; status: "طلب شراء" | "أمر شراء" | "مرفوض"; approvalStatus?: "معلق" | "معتمد" | "مرفوض"; approvalBy?: string; approvalAt?: string; approvalNote?: string; createdAt: string };
 export type SalesQuote = {
   id: string; code: string; partyId: string; branchId: string; cart: InvoiceLine[]; disc: number; total: number;
@@ -902,7 +902,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (!state.financeAccounts.some((a) => a.code === account && a.active && !state.financeAccounts.some((child) => child.parent === account && child.active))) throw new Error("اختر حسابًا نشطًا تفصيليًا لكل سطر.");
         const debit = Number(line.debit), credit = Number(line.credit);
         if (!Number.isFinite(debit) || !Number.isFinite(credit) || debit < 0 || credit < 0 || ((debit > 0) === (credit > 0))) throw new Error("كل سطر يجب أن يحتوي مدينًا أو دائنًا فقط.");
+        const accountingSettings = state.systemSettings.preferences?.accounting;
+        const costCentersEnabled = Boolean(accountingSettings && typeof accountingSettings === "object" && (accountingSettings as Record<string, unknown>).enableCostCenters);
         const costCenterId = String(line.costCenterId || "");
+        if (costCenterId && !costCentersEnabled) throw new Error("مراكز التكلفة غير مفعّلة في إعدادات المحاسبة.");
         if (costCenterId && !state.costCenters.some((center) => center.id === costCenterId && center.active)) throw new Error("مركز التكلفة غير صحيح.");
         return { account, note: String(line.note || ""), debit: Math.round(debit * 100) / 100, credit: Math.round(credit * 100) / 100, costCenterId: costCenterId || undefined };
       });
@@ -988,23 +991,36 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!input || !Array.isArray(input.lines) || !input.lines.length) throw new Error("أضف صنفًا واحدًا على الأقل لطلب الشراء.");
       const supplier = findParty(state, input.partyId, 0);
       const branchId = String(input.branchId || "");
+      const preferences = state.systemSettings.preferences || {};
+      const purchaseSettings = preferences.purchases && typeof preferences.purchases === "object" ? preferences.purchases as Record<string, unknown> : {};
+      const configuredTaxes = Array.isArray(preferences.taxRates) ? preferences.taxRates as Array<{ id?: string; name?: string; rate?: number; included?: boolean }> : [];
+      const taxesById = new Map(configuredTaxes.map((tax) => [String(tax.id || ""), tax]));
       if (!state.branches.some((branch) => branch.id === branchId && !branch.off)) throw new Error("اختر مستودعًا نشطًا.");
       let subtotal = 0;
       const lines = input.lines.map((line) => {
         const item = findItem(state, String(line.itemId));
-        const quantity = Number(line.quantity), price = Number(line.price), discount = Number(line.discount || 0);
-        const tax = Number(line.tax || 0);
+        const variant = item.variants?.find((entry) => entry.id === String((line as PurchaseOrderLine & { variantId?: string }).variantId || ""));
+        const quantity = Number(line.quantity);
+        const requestedPrice = Number(line.price);
+        const price = purchaseSettings.allowEditPrice === false ? Number(variant?.cost ?? item.cost) : requestedPrice;
+        const discount = purchaseSettings.itemDiscount === false ? 0 : Number(line.discount || 0);
+        const selectedTax = (line as PurchaseOrderLine & { taxId?: string }).taxId ? taxesById.get(String((line as PurchaseOrderLine & { taxId?: string }).taxId)) : undefined;
+        if ((line as PurchaseOrderLine & { taxId?: string }).taxId && !selectedTax) throw new Error("الضريبة المحددة غير موجودة في إعدادات النظام.");
+        const tax = selectedTax ? Number(selectedTax.rate) : Number(line.tax || 0);
+        const taxIncluded = selectedTax ? Boolean(selectedTax.included) : Boolean((line as PurchaseOrderLine & { taxIncluded?: boolean }).taxIncluded);
         requirePositive(quantity, "الكمية");
         if (!Number.isFinite(price) || price < 0) throw new Error("سعر الصنف غير صحيح.");
-        if (!Number.isFinite(discount) || discount < 0 || ![0, 14].includes(tax)) throw new Error("الخصم أو الضريبة غير صحيحين.");
+        const allowedTaxRates = configuredTaxes.length ? [0, ...configuredTaxes.map((entry) => Number(entry.rate))] : [0, 14];
+        if (!Number.isFinite(discount) || discount < 0 || !Number.isFinite(tax) || tax < 0 || tax > 100 || !allowedTaxRates.includes(tax)) throw new Error("الخصم أو الضريبة غير صحيحين.");
         const gross = quantity * price;
         const lineDiscount = line.discountType === "p" ? gross * discount / 100 : discount;
         if (lineDiscount > gross) throw new Error("خصم البند لا يمكن أن يتجاوز قيمته.");
-        const total = Math.round((gross - lineDiscount) * (1 + tax / 100) * 100) / 100;
+        const taxable = Math.max(0, gross - lineDiscount);
+        const total = Math.round((taxIncluded ? taxable : taxable * (1 + tax / 100)) * 100) / 100;
         subtotal += total;
-        return { itemId: item.id, description: String(line.description || item.n), quantity, price, discount, discountType: line.discountType === "p" ? "p" as const : "v" as const, tax, total };
+        return { itemId: item.id, ...(variant ? { variantId: variant.id } : {}), description: String(line.description || item.n), quantity, price, discount, discountType: line.discountType === "p" ? "p" as const : "v" as const, tax, ...(selectedTax && line.taxId ? { taxId: String(line.taxId) } : {}), taxIncluded, total };
       });
-      const invoiceDiscount = Number(input.invoiceDiscount || 0);
+      const invoiceDiscount = purchaseSettings.invoiceDiscount === false ? 0 : Number(input.invoiceDiscount || 0);
       if (!Number.isFinite(invoiceDiscount) || invoiceDiscount < 0) throw new Error("خصم الفاتورة غير صحيح.");
       const invoiceDiscountValue = input.invoiceDiscountType === "p" ? subtotal * invoiceDiscount / 100 : invoiceDiscount;
       if (invoiceDiscountValue > subtotal) throw new Error("خصم الفاتورة لا يمكن أن يتجاوز الإجمالي.");
@@ -1024,8 +1040,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         total: Math.round((subtotal - invoiceDiscountValue) * 100) / 100,
         notes: String(input.notes || ""),
         attachments,
-        status: input.status === "أمر شراء" ? "أمر شراء" : "طلب شراء",
-        approvalStatus: input.status === "أمر شراء" ? "معتمد" : "معلق",
+        status: purchaseSettings.requireApproval === true ? "طلب شراء" : input.status === "أمر شراء" ? "أمر شراء" : "طلب شراء",
+        approvalStatus: purchaseSettings.requireApproval === true ? "معلق" : input.status === "أمر شراء" ? "معتمد" : "معلق",
         createdAt: input.createdAt || opDate
       };
       const index = state.purchaseOrders.findIndex((entry) => entry.id === clean.id);
@@ -1213,6 +1229,34 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!allowed.includes(kind) || !record || !String(record.id || "")) throw new Error("بيانات الموارد البشرية غير صحيحة.");
       const rows = state.hrms[kind as keyof ShopSnapshot["hrms"]];
       if (!Array.isArray(rows)) throw new Error("قسم الموارد البشرية غير معروف.");
+      if (kind === "payroll") {
+        const employeeId = String(record.employeeId || "");
+        const employee = state.hrms.employees.find((entry) => entry.id === employeeId && entry.status !== "موقوف");
+        const month = String(record.month || "");
+        if (!employee) throw new Error("اختر موظفًا مسجلًا ونشطًا لإنشاء مسير الراتب.");
+        if (!/^[0-9]{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Error("حدد شهر مسير راتب صحيحًا.");
+        if (state.hrms.payroll.some((entry) => entry.id !== record.id && entry.employeeId === employeeId && entry.month === month)) {
+          throw new Error("يوجد مسير راتب مسجل لهذا الموظف في الشهر المحدد بالفعل.");
+        }
+        const hrSettings = state.systemSettings.preferences?.hr;
+        const requireAttendance = Boolean(hrSettings && typeof hrSettings === "object" && (hrSettings as Record<string, unknown>).requireAttendance);
+        if (requireAttendance && !state.hrms.attendance.some((entry) => entry.employeeId === employeeId && String(entry.date || "").startsWith(month))) {
+          throw new Error("لا يمكن إنشاء مسير الراتب قبل تسجيل حضور الموظف خلال الشهر المحدد.");
+        }
+        const basic = Number(employee.basicSalary || 0);
+        const allowances = Number(record.allowances || 0);
+        const deductions = Number(record.deductions || 0);
+        if (![basic, allowances, deductions].every(Number.isFinite) || basic < 0 || allowances < 0 || deductions < 0 || deductions > basic + allowances) {
+          throw new Error("راجع الأساسي والبدلات والخصومات؛ لا يمكن أن تكون سالبة أو تتجاوز الإجمالي.");
+        }
+        Object.assign(record, { basic, allowances, deductions, net: Math.round((basic + allowances - deductions) * 100) / 100 });
+      }
+      if (kind === "leaves") {
+        const from = String(record.from || ""), to = String(record.to || ""), days = Number(record.days || 0);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from > to || !Number.isFinite(days) || days <= 0) {
+          throw new Error("راجع تاريخ بداية ونهاية الإجازة وعدد الأيام.");
+        }
+      }
       const existing = rows.findIndex((row) => row.id === record.id);
       if (existing >= 0) rows[existing] = { ...rows[existing], ...record };
       else rows.unshift(record);
@@ -1258,20 +1302,61 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const input = payload.party as Party;
       if (!input || !String(input.n || "").trim()) throw new Error("اسم العميل أو المورد مطلوب.");
       const existing = input.id ? state.parties.find((x) => x.id === input.id) : undefined;
+      const partyBranchId = String(input.branchId || existing?.branchId || "");
+      if (partyBranchId && !state.branches.some((branch) => branch.id === partyBranchId && !branch.off)) throw new Error("الفرع المحدد للعميل أو المورد غير موجود أو غير نشط.");
+      const clientSettings = state.systemSettings.preferences?.clients;
+      const responsibleEmployeeEnabled = Boolean(clientSettings && typeof clientSettings === "object" && (clientSettings as Record<string, unknown>).enableResponsibleEmployee);
+      const allowEditAccount = Boolean(clientSettings && typeof clientSettings === "object" && (clientSettings as Record<string, unknown>).allowEditAccount);
+      if (input.responsibleUserId) {
+        if (!responsibleEmployeeEnabled) throw new Error("تعيين الموظف المسؤول غير مفعّل في إعدادات العملاء.");
+        if (!state.users.some((user) => user.id === input.responsibleUserId && !user.off)) throw new Error("الموظف المسؤول غير موجود أو موقوف.");
+      }
+      const entityName = Number(input.c) === 1 ? "العملاء" : "الموردون";
+      const customFields = Array.isArray(state.systemSettings.preferences?.customFields)
+        ? state.systemSettings.preferences.customFields as Array<{ id?: string; entity?: string; required?: boolean }>
+        : [];
+      const definitions = customFields.filter((field) => field.entity === entityName);
+      const sourceCustomData = input.customData || existing?.customData || {};
+      for (const field of definitions) {
+        if (field.required && !String(sourceCustomData[String(field.id || "")] || "").trim()) {
+          throw new Error("الحقل الإضافي " + String(field.id || "") + " مطلوب لإكمال بيانات " + (entityName === "العملاء" ? "العميل" : "المورد") + ".");
+        }
+      }
+      const customData = Object.fromEntries(definitions.map((field) => [String(field.id || ""), String(sourceCustomData[String(field.id || "")] || "").slice(0, 2000)]));
       if (existing) {
+        let balance = Number(existing.bal || 0);
+        let balanceDelta = 0;
+        if (allowEditAccount && input.bal !== undefined) {
+          const requestedBalance = Number(input.bal);
+          if (!Number.isFinite(requestedBalance)) throw new Error("رصيد الحساب غير صحيح.");
+          if (requestedBalance !== balance) {
+            balanceDelta = requestedBalance - balance;
+            balance = requestedBalance;
+          }
+        }
         Object.assign(existing, input, {
           n: String(input.n).trim(),
           phone: String(input.phone || ""),
-          c: Number(input.c) === 1 ? 1 : 0
+          c: Number(input.c) === 1 ? 1 : 0,
+          ...(partyBranchId ? { branchId: partyBranchId } : {}),
+          bal: balance,
+          customData,
+          ...(responsibleEmployeeEnabled ? {} : { responsibleUserId: undefined })
         });
+        if (balanceDelta) addPartyMovement(state, operation, existing, balanceDelta, "تسوية يدوية للرصيد");
       } else {
+        const openingBalance = Number(input.bal || 0);
+        if (!Number.isFinite(openingBalance)) throw new Error("الرصيد الافتتاحي غير صحيح.");
         const created: Party = {
           ...input,
           id: String(input.id || operation.id),
           n: String(input.n).trim(),
           phone: String(input.phone || ""),
           c: Number(input.c) === 1 ? 1 : 0,
-          bal: Number(input.bal) || 0,
+          ...(partyBranchId ? { branchId: partyBranchId } : {}),
+          bal: openingBalance,
+          customData,
+          responsibleUserId: responsibleEmployeeEnabled ? input.responsibleUserId : undefined,
           contacts: Array.isArray(input.contacts) ? input.contacts : [],
           attachments: Array.isArray(input.attachments) ? input.attachments : []
         };
@@ -1429,6 +1514,32 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const grossAmount = totalOf(doc.cart, (line) => Number(line.q) * Number(line.p));
       const discount = Number(doc.disc || 0);
       if (!Number.isFinite(discount) || discount < 0 || discount > grossAmount) throw new Error("قيمة الخصم غير صحيحة.");
+      const preferences = state.systemSettings.preferences || {};
+      const salesSettings = preferences.sales && typeof preferences.sales === "object" ? preferences.sales as Record<string, unknown> : {};
+      const purchasesSettings = preferences.purchases && typeof preferences.purchases === "object" ? preferences.purchases as Record<string, unknown> : {};
+      if (!isReturn && ((isSale && salesSettings.invoiceDiscount === false) || (!isSale && purchasesSettings.invoiceDiscount === false)) && discount > 0) {
+        throw new Error("خصم الفاتورة معطل حسب إعدادات النظام.");
+      }
+      if (!isReturn && ((isSale && salesSettings.allowEditPrice === false) || (!isSale && purchasesSettings.allowEditPrice === false))) {
+        for (const line of doc.cart) {
+          const item = findItem(state, line.itemId);
+          const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId && !entry.off) : undefined;
+          const basePrice = isSale ? Number(variant?.price ?? item.price) : Number(variant?.cost ?? item.cost);
+          const promotion = isSale ? state.clothingPromotions.filter((offer) =>
+            offer.active && offer.startsAt <= String(doc.date || today()) && offer.endsAt >= String(doc.date || today()) &&
+            (offer.target === "all" || (offer.target === "category" && offer.targetId === item.cat) || (offer.target === "item" && offer.targetId === item.id))
+          ).sort((a, b) =>
+            (b.kind === "p" ? basePrice * b.value / 100 : b.value) - (a.kind === "p" ? basePrice * a.value / 100 : a.value)
+          )[0] : undefined;
+          const promotedPrice = promotion ? Math.max(0, basePrice - (promotion.kind === "p" ? basePrice * promotion.value / 100 : promotion.value)) : basePrice;
+          const submittedPrice = Number(line.p);
+          const acceptedPrice = Math.abs(submittedPrice - basePrice) <= 0.0001 || Math.abs(submittedPrice - promotedPrice) <= 0.0001;
+          if (!acceptedPrice) {
+            throw new Error(isSale ? "تعديل أسعار البيع معطل؛ أعد تحميل السعر المعتمد للصنف." : "تعديل أسعار الشراء معطل؛ أعد تحميل تكلفة الصنف المعتمدة.");
+          }
+        }
+      }
+      if (doc.code && state.docs.some((entry) => entry.id !== doc.id && entry.code === doc.code)) throw new Error("رقم الفاتورة مستخدم بالفعل.");
       const configuredLimit = Number(state.systemSettings.preferences?.cashierDiscountLimitPercent ?? 10);
       if (isSale && doc.name === "المبيعات" && grossAmount > 0 && discount / grossAmount * 100 > configuredLimit && !String(doc.discountApprovedBy || "").trim()) throw new Error("الخصم تجاوز الحد المسموح للكاشير ويحتاج اعتماد مدير.");
       const shippingFee = Number(doc.shippingFee || 0);

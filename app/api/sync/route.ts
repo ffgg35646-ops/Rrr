@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
-import type { Document } from "mongodb";
+import { ObjectId, type Document } from "mongodb";
 import { getDb, getMongoClient } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
 import { getActiveDevice } from "@/lib/device-sync-auth";
 import { getLicenseAccessError } from "@/lib/license-device";
+import { canApplyOperation, canViewOperation, restrictSnapshotForAccess, type AccessContext } from "@/lib/access-control";
 import {
   applyShopOperation,
   createDefaultSnapshot,
@@ -37,6 +38,16 @@ async function authorized(request: Request) {
   };
   const device = await getActiveDevice(request);
   return device ? { ...device, legacyOwner: false, side: "windows" as const, clientId: String(device.deviceId).slice(0, 120) } : null;
+}
+
+async function accessForIdentity(identity: Awaited<ReturnType<typeof authorized>>, db: Awaited<ReturnType<typeof getDb>>): Promise<AccessContext | null> {
+  if (!identity) return null;
+  if (identity.side === "windows") return { privileged: true };
+  if (!ObjectId.isValid(identity.sub)) return null;
+  const actor = await db.collection("users").findOne({ _id: new ObjectId(identity.sub), accountId: identity.accountId });
+  if (!actor || actor.active === false) return null;
+  const privileged = Boolean(identity.legacyOwner) || actor.role === "owner" || actor.role === "admin";
+  return { privileged, roleName: String(actor.role || ""), branchId: String(actor.branchId || "*") };
 }
 
 async function enforceSyncPurpose(storeId: string, side: SyncSide, clientId: string, request: Request, fallback: SyncPurpose = "manual") {
@@ -140,7 +151,10 @@ export async function GET(request: Request) {
     }
 
     const storeId = identity.storeId!;
-    const licenseError = await getLicenseAccessError(await getDb(), identity.side, identity.clientId);
+    const db = await getDb();
+    const access = await accessForIdentity(identity, db);
+    if (!access) return NextResponse.json({ error: "الحساب غير نشط أو لا يملك صلاحية الوصول." }, { status: 403 });
+    const licenseError = await getLicenseAccessError(db, identity.side, identity.clientId);
     if (licenseError) return NextResponse.json({ error: licenseError, licenseBlocked: true }, { status: 403 });
     const purposeError = await enforceSyncPurpose(storeId, identity.side, identity.clientId, request);
     if (purposeError) return NextResponse.json({ error: purposeError, modeBlocked: true }, { status: 409 });
@@ -150,8 +164,9 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
 
     if (url.searchParams.get("bootstrap") === "1" || !url.searchParams.has("since")) {
+      const snapshot = await readSnapshot(storeId, identity.legacyOwner);
       return NextResponse.json({
-        snapshot: await readSnapshot(storeId, identity.legacyOwner),
+        snapshot: restrictSnapshotForAccess(snapshot, access),
         cursor,
         serverTime: new Date().toISOString()
       });
@@ -170,13 +185,14 @@ export async function GET(request: Request) {
       events.every((event, index) => Number(event.sequence) === since + index + 1);
     const nextCursor = events.length === 500 ? lastSequence : cursor;
     if (request.headers.get("x-rrr-sync-purpose") === "automatic") await markAutomaticRun(storeId, identity.side, identity.clientId);
+    const currentSnapshot = await readSnapshot(storeId, identity.legacyOwner);
 
     return NextResponse.json({
       events: events.map((event) => ({
         id: String(event._id),
         sequence: Number(event.sequence || 0),
         deviceId: String(event.deviceId || ""),
-        operation: event.operation || null
+        operation: event.operation && canViewOperation(currentSnapshot, access, event.operation) ? event.operation : null
       })),
       cursor: nextCursor,
       complete,
@@ -194,9 +210,11 @@ export async function POST(request: Request) {
     if (!identity) {
       return NextResponse.json({ error: "انتهت جلسة الدخول أو الحساب غير مرتبط بمحل." }, { status: 401 });
     }
-
     const storeId = identity.storeId!;
-    const licenseError = await getLicenseAccessError(await getDb(), identity.side, identity.clientId);
+    const db = await getDb();
+    const access = await accessForIdentity(identity, db);
+    if (!access) return NextResponse.json({ error: "الحساب غير نشط أو لا يملك صلاحية الوصول." }, { status: 403 });
+    const licenseError = await getLicenseAccessError(db, identity.side, identity.clientId);
     if (licenseError) return NextResponse.json({ error: licenseError, licenseBlocked: true }, { status: 403 });
     const purposeError = await enforceSyncPurpose(storeId, identity.side, identity.clientId, request);
     if (purposeError) return NextResponse.json({ error: purposeError, modeBlocked: true }, { status: 409 });
@@ -207,7 +225,6 @@ export async function POST(request: Request) {
     if ((identity.deviceId && deviceId !== identity.deviceId) || (identity.side === "web" && identity.clientId !== "web-legacy" && deviceId !== identity.clientId)) {
       return NextResponse.json({ error: "معرّف الجهاز لا يطابق هوية جلسة المزامنة." }, { status: 403 });
     }
-    const db = await getDb();
     const states = await ensureState(storeId, identity.legacyOwner);
     const appliedIds: string[] = [];
     const rejected: Array<{ id: string; reason: string; retryable?: boolean }> = [];
@@ -240,6 +257,101 @@ export async function POST(request: Request) {
           const currentVersion = Number(current?.version || 1);
           const currentSnapshot = normaliseSnapshot(current?.snapshot || current);
           currentSnapshot.version = currentVersion;
+          if (!canApplyOperation(currentSnapshot, access, operation)) {
+            rejection = "ليس لديك صلاحية تنفيذ هذه العملية. راجع مدير المنشأة لتعديل صلاحيات دورك.";
+            return;
+          }
+          if (!access.privileged && access.branchId && access.branchId !== "*") {
+            const payload = operation.payload || {};
+            const nested = ["invoice", "purchaseOrder", "quote", "deliveryOrder", "request", "shift", "seller", "user", "branch", "check", "party"].map((key) => payload[key]).find((value) => value && typeof value === "object" && "branchId" in value) as { branchId?: unknown } | undefined;
+            const operationBranch = String(payload.branchId || nested?.branchId || "");
+            if (operationBranch && operationBranch !== access.branchId) {
+              rejection = "لا يمكنك تنفيذ عملية على فرع غير الفرع المحدد لحسابك.";
+              return;
+            }
+            if (operation.type === "transfer.create") {
+              rejection = "تحويل المخزون بين الفروع يتطلب صلاحية إدارة متعددة الفروع.";
+              return;
+            }
+            if (operation.type === "party.save" && payload.party && typeof payload.party === "object") {
+              const incomingParty = payload.party as Record<string, unknown>;
+              const existingParty = currentSnapshot.parties.find((party) => party.id === String(incomingParty.id || ""));
+              if (existingParty?.branchId && existingParty.branchId !== access.branchId) {
+                rejection = "لا يمكنك تعديل عميل أو مورد تابع لفرع آخر.";
+                return;
+              }
+              if (incomingParty.branchId && String(incomingParty.branchId) !== access.branchId) {
+                rejection = "لا يمكنك إنشاء أو نقل عميل أو مورد إلى فرع آخر.";
+                return;
+              }
+              operation.payload = {
+                ...payload,
+                party: { ...incomingParty, branchId: existingParty?.branchId || access.branchId }
+              };
+            }
+            if (operation.type === "business.record.save") {
+              const incoming = payload.record && typeof payload.record === "object" ? payload.record as Record<string, unknown> : null;
+              const systemKey = String(payload.systemKey || "");
+              const moduleKey = String(payload.moduleKey || "");
+              if (!incoming || !systemKey || !moduleKey) {
+                rejection = "بيانات السجل المتخصص غير صحيحة.";
+                return;
+              }
+              const prefs = currentSnapshot.systemSettings.preferences || {};
+              const systems = prefs.businessSystems && typeof prefs.businessSystems === "object"
+                ? prefs.businessSystems as Record<string, Record<string, Array<Record<string, unknown>>>>
+                : {};
+              const existingRows = systems[systemKey]?.[moduleKey] || [];
+              const existingRecord = existingRows.find((row) => String(row.id || "") === String(incoming.id || ""));
+              if (existingRecord && String(existingRecord.branchId || "") !== access.branchId) {
+                rejection = "لا يمكن تعديل سجل غير تابع للفرع المحدد أو سجل قديم لم يتم إسناده إلى فرع.";
+                return;
+              }
+              if (incoming.branchId && String(incoming.branchId) !== access.branchId) {
+                rejection = "لا يمكنك نقل سجل متخصص إلى فرع آخر.";
+                return;
+              }
+              operation.payload = {
+                ...payload,
+                record: { ...incoming, branchId: existingRecord?.branchId || access.branchId }
+              };
+            }
+            if (operation.type === "business.record.delete") {
+              const systemKey = String(payload.systemKey || "");
+              const moduleKey = String(payload.moduleKey || "");
+              const recordId = String(payload.recordId || "");
+              const prefs = currentSnapshot.systemSettings.preferences || {};
+              const systems = prefs.businessSystems && typeof prefs.businessSystems === "object"
+                ? prefs.businessSystems as Record<string, Record<string, Array<Record<string, unknown>>>>
+                : {};
+              const existingRecord = (systems[systemKey]?.[moduleKey] || []).find((row) => String(row.id || "") === recordId);
+              if (!existingRecord || String(existingRecord.branchId || "") !== access.branchId) {
+                rejection = "لا يمكن حذف سجل متخصص غير تابع للفرع المحدد.";
+                return;
+              }
+            }
+            if (operation.type === "item.save" && payload.item && typeof payload.item === "object") {
+              const incoming = payload.item as Record<string, unknown>;
+              const existing = currentSnapshot.items.find((item) => item.id === String(incoming.id || ""));
+              const oldStock = existing?.stock || {};
+              const nextStock = incoming.stock && typeof incoming.stock === "object" ? incoming.stock as Record<string, unknown> : {};
+              incoming.stock = Object.fromEntries(currentSnapshot.branches.map((branch) => [
+                branch.id, branch.id === access.branchId ? Math.max(0, Number(nextStock[branch.id] ?? oldStock[branch.id] ?? 0)) : Number(oldStock[branch.id] || 0)
+              ]));
+              if (Array.isArray(incoming.variants)) {
+                incoming.variants = incoming.variants.map((value) => {
+                  const variant = value as Record<string, unknown>;
+                  const oldVariant = existing?.variants?.find((entry) => entry.id === String(variant.id || ""));
+                  const oldVariantStock = oldVariant?.stock || {};
+                  const nextVariantStock = variant.stock && typeof variant.stock === "object" ? variant.stock as Record<string, unknown> : {};
+                  return { ...variant, stock: Object.fromEntries(currentSnapshot.branches.map((branch) => [
+                    branch.id, branch.id === access.branchId ? Math.max(0, Number(nextVariantStock[branch.id] ?? oldVariantStock[branch.id] ?? 0)) : Number(oldVariantStock[branch.id] || 0)
+                  ])) };
+                });
+              }
+              operation.payload = { ...payload, item: incoming };
+            }
+          }
 
           // Append-only transactions can be safely replayed against the latest
           // state. Absolute edits must be rejected when another device changed
@@ -300,7 +412,7 @@ export async function POST(request: Request) {
 
     const snapshot = await readSnapshot(storeId, identity.legacyOwner);
     return NextResponse.json({
-      snapshot,
+      snapshot: restrictSnapshotForAccess(snapshot, access),
       appliedIds,
       rejected,
       serverTime: new Date().toISOString()

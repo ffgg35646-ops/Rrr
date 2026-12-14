@@ -1,0 +1,127 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { canApplyOperation, canViewOperation, restrictSnapshotForAccess, permissionModuleForOperation } from "../lib/access-control.ts";
+import { createDefaultSnapshot } from "../lib/shop-data.ts";
+
+const operation = (type, payload = {}) => ({ id: "op-" + type, type, payload, createdAt: "2026-12-14T00:00:00.000Z" });
+const access = { privileged: false, roleName: "كاشير" };
+const configuredSnapshot = () => {
+  const snapshot = createDefaultSnapshot();
+  snapshot.systemSettings.roles = [{
+    id: "cashier", name: "كاشير", permissions: {
+      "المبيعات": { view: true, add: true, edit: false, delete: false },
+      "العملاء": { view: true, add: true, edit: false, delete: false },
+      "المخزون": { view: true, add: false, edit: false, delete: false },
+      "الموارد البشرية": { view: false, add: false, edit: false, delete: false }
+    }
+  }];
+  snapshot.items = [{ id: "item-1", code: "100", n: "صنف", bar: "", cat: "", unit: "قطعة", cost: 1, price: 2, min: 0, stock: {} }];
+  snapshot.hrms.employees = [{ id: "employee-1", name: "موظف" }];
+  snapshot.docs = [{ id: "invoice-1", name: "فاتورة", partyId: "", cart: [], disc: 0, total: 0, refId: null, sellerId: null, pay: 0, date: "2026-12-14", hour: 1, createdAt: "2026-12-14" }];
+  return snapshot;
+};
+
+test("staff can create sales only when both view and add are granted", () => {
+  const snapshot = configuredSnapshot();
+  assert.equal(canApplyOperation(snapshot, access, operation("invoice.create")), true);
+  snapshot.systemSettings.roles[0].permissions["المبيعات"].view = false;
+  assert.equal(canApplyOperation(snapshot, access, operation("invoice.create")), false);
+});
+
+test("editing an existing chart-of-accounts code requires edit permission", () => {
+  const snapshot = configuredSnapshot();
+  snapshot.systemSettings.roles[0].permissions["المحاسبة"] = { view: true, add: true, edit: false, delete: false };
+  assert.equal(canApplyOperation(snapshot, access, operation("finance.account.save", {
+    originalCode: "1101", account: { code: "1101", name: "الخزنة الرئيسية", parent: "11", active: true }
+  })), false);
+  snapshot.systemSettings.roles[0].permissions["المحاسبة"].edit = true;
+  assert.equal(canApplyOperation(snapshot, access, operation("finance.account.save", {
+    originalCode: "1101", account: { code: "1101", name: "الخزنة الرئيسية", parent: "11", active: true }
+  })), true);
+});
+
+test("editing existing customer and purchase order requires edit permission", () => {
+  const snapshot = configuredSnapshot();
+  snapshot.parties.push({ id: "party-edit-1", n: "عميل", phone: "", c: 1, bal: 0 });
+  snapshot.purchaseOrders.push({
+    id: "purchase-edit-1", code: "PO-1", partyId: "party-supplier-cash", branchId: "branch-main",
+    date: "2026-12-14", lines: [], subtotal: 0, invoiceDiscount: 0, invoiceDiscountType: "v",
+    total: 0, notes: "", attachments: [], status: "طلب شراء", createdAt: "2026-12-14"
+  });
+  assert.equal(canApplyOperation(snapshot, access, operation("party.save", { party: { id: "party-edit-1", n: "تعديل" } })), false);
+  assert.equal(canApplyOperation(snapshot, access, operation("purchaseOrder.save", { purchaseOrder: { id: "purchase-edit-1" } })), false);
+  snapshot.systemSettings.roles[0].permissions["العملاء"] = { view: true, add: true, edit: true, delete: false };
+  snapshot.systemSettings.roles[0].permissions["المشتريات"] = { view: true, add: true, edit: true, delete: false };
+  assert.equal(canApplyOperation(snapshot, access, operation("party.save", { party: { id: "party-edit-1", n: "تعديل" } })), true);
+  assert.equal(canApplyOperation(snapshot, access, operation("purchaseOrder.save", { purchaseOrder: { id: "purchase-edit-1" } })), true);
+});
+
+test("staff cannot edit existing inventory or delete records without those permissions", () => {
+  const snapshot = configuredSnapshot();
+  assert.equal(canApplyOperation(snapshot, access, operation("item.save", { item: { id: "item-1" } })), false);
+  assert.equal(canApplyOperation(snapshot, access, operation("item.toggle", { itemId: "item-1", off: true })), false);
+});
+
+test("unknown operations are denied to non-privileged staff", () => {
+  assert.equal(canApplyOperation(configuredSnapshot(), access, operation("unknown.admin.operation")), false);
+});
+
+test("non-privileged reads are filtered by module view permission", () => {
+  const snapshot = configuredSnapshot();
+  const filtered = restrictSnapshotForAccess(snapshot, access);
+  assert.equal(filtered.docs.length, 1);
+  assert.equal(filtered.items.length, 1);
+  assert.equal(filtered.hrms.employees.length, 0);
+  assert.equal(canViewOperation(snapshot, access, operation("hrms.save")), false);
+});
+
+test("owners retain full access regardless of configured role permissions", () => {
+  const snapshot = configuredSnapshot();
+  const owner = { privileged: true };
+  assert.equal(canApplyOperation(snapshot, owner, operation("unknown.admin.operation")), true);
+  assert.equal(restrictSnapshotForAccess(snapshot, owner), snapshot);
+});
+
+test("branch-scoped users receive only assigned branch data and no shared cash balances", () => {
+  const snapshot = configuredSnapshot();
+  snapshot.branches.push({ id: "branch-other", key: "other", n: "فرع آخر" });
+  snapshot.items[0].stock = { "branch-main": 8, "branch-other": 19 };
+  snapshot.docs[0].branchId = "branch-main";
+  snapshot.docs.push({ ...snapshot.docs[0], id: "invoice-other", branchId: "branch-other" });
+  snapshot.docs.push({ ...snapshot.docs[0], id: "invoice-unassigned", branchId: undefined });
+  snapshot.systemSettings.roles[0].permissions["الأنظمة المتخصصة"] = { view: true, add: true, edit: false, delete: false };
+  snapshot.systemSettings.preferences = { businessSystems: { clinic: { "module-02": [{ id: "patient-main", branchId: "branch-main" }, { id: "patient-other", branchId: "branch-other" }, { id: "patient-unassigned" }] } } };
+  snapshot.parties.push({ id: "party-main", n: "عميل الفرع", phone: "", c: 1, bal: 500, branchId: "branch-main" });
+  snapshot.parties.push({ id: "party-other", n: "عميل فرع آخر", phone: "", c: 1, bal: 900, branchId: "branch-other" });
+  snapshot.partyLog = [{ id: "movement-main", date: "2026-12-14", partyId: "party-main", type: "sale", amount: 100, after: 500 }, { id: "movement-other", date: "2026-12-14", partyId: "party-other", type: "sale", amount: 200, after: 900 }];
+  snapshot.balances = [1000, 2000, 3000];
+  const filtered = restrictSnapshotForAccess(snapshot, { ...access, branchId: "branch-main" });
+  assert.deepEqual(filtered.branches.map((branch) => branch.id), ["branch-main"]);
+  assert.deepEqual(filtered.items[0].stock, { "branch-main": 8 });
+  assert.deepEqual(filtered.docs.map((doc) => doc.id), ["invoice-1"]);
+  const businessSystems = filtered.systemSettings.preferences?.businessSystems || {};
+  assert.deepEqual(businessSystems.clinic["module-02"].map((row) => row.id), ["patient-main"]);
+  assert.deepEqual(filtered.parties.map((party) => party.id).sort(), ["party-cash", "party-main", "party-supplier-cash"]);
+  assert.deepEqual(filtered.partyLog.map((entry) => entry.partyId), ["party-main"]);
+  assert.deepEqual(filtered.balances, [0, 0, 0]);
+});
+
+test("invoice permissions distinguish purchases, standard sales and POS sales", () => {
+  assert.equal(permissionModuleForOperation(operation("invoice.create", { invoice: { name: "المشتريات" } })), "المشتريات");
+  assert.equal(permissionModuleForOperation(operation("invoice.create", { invoice: { name: "مرتجع مشتريات" } })), "المشتريات");
+  assert.equal(permissionModuleForOperation(operation("invoice.create", { invoice: { name: "المبيعات" } })), "المبيعات");
+  assert.equal(permissionModuleForOperation(operation("invoice.create", { invoice: { name: "المبيعات", shiftId: "shift-1" } })), "نقاط البيع");
+});
+
+test("POS-only staff retain the generic cash counterparty without customer data access", () => {
+  const snapshot = createDefaultSnapshot();
+  snapshot.parties.push({ id: "customer-private", n: "عميل خاص", phone: "01000000000", c: 1, bal: 500, branchId: "branch-main" });
+  snapshot.systemSettings.roles = [{
+    id: "pos-only", name: "كاشير", permissions: {
+      "نقاط البيع": { view: true, add: true, edit: false, delete: false }
+    }
+  }];
+  const filtered = restrictSnapshotForAccess(snapshot, access);
+  assert.deepEqual(filtered.parties.map((party) => party.id), ["party-cash", "party-supplier-cash"]);
+  assert.equal(filtered.parties.every((party) => party.bal === 0), true);
+});
