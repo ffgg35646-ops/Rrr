@@ -145,7 +145,7 @@ const moduleFields: Record<string, Field[][]> = {
   restaurant: [
     [],
     [f("tableNo","رقم الطاولة"),f("area","الصالة/المنطقة"),f("seats","عدد المقاعد","number"),f("status","الحالة","select",["متاحة","مشغولة","محجوزة","صيانة"])],
-    [f("itemCode","كود الصنف"),f("name","اسم الوجبة/المشروب"),f("category","التصنيف"),f("unitPrice","سعر البيع","number"),f("cost","تكلفة التحضير","number"),f("available","متاح للبيع","select",["نعم","لا"])],
+    [f("itemCode","كود الصنف"),f("name","اسم الوجبة/المشروب"),f("category","التصنيف"),f("unitPrice","سعر البيع","number"),f("cost","تكلفة التحضير","number"),f("recipe","وصفة الوجبة (كود الخامة:الكمية لكل وجبة، كل خامة في سطر)","textarea"),f("available","متاح للبيع","select",["نعم","لا"])],
     [f("orderNo","رقم الطلب"),f("tableNo","رقم الطاولة"),f("waiter","اسم مقدم الطلب"),f("itemCode","كود الصنف"),f("itemName","اسم الصنف"),f("quantity","الكمية","number"),f("unitPrice","سعر الوحدة","number"),f("discount","الخصم","number"),f("total","الإجمالي","number"),f("paid","المبلغ المدفوع","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","بطاقة","تحويل","محفظة"]),f("date","التاريخ","date"),f("status","الحالة","select",["جديد","قيد التجهيز","جاهز","تم التسليم","ملغي"])],
     [f("orderNo","رقم الطلب"),f("customer","اسم العميل"),f("phone","الهاتف","tel"),f("address","عنوان التوصيل"),f("itemCode","كود الصنف"),f("itemName","اسم الصنف"),f("quantity","الكمية","number"),f("unitPrice","سعر الوحدة","number"),f("deliveryFee","رسوم التوصيل","number"),f("discount","الخصم","number"),f("total","الإجمالي","number"),f("paid","المبلغ المدفوع","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","بطاقة","تحويل","محفظة"]),f("date","التاريخ","date"),f("status","الحالة","select",["جديد","تم التأكيد","قيد التجهيز","خرج للتوصيل","تم التسليم","ملغي"])],
     [f("ticketNo","رقم تذكرة المطبخ"),f("orderNo","رقم الطلب"),f("itemCode","كود الصنف"),f("itemName","الصنف المطلوب"),f("quantity","الكمية","number"),f("notes","ملاحظات التحضير"),f("priority","الأولوية","select",["عادي","عاجل"]),f("status","حالة التجهيز","select",["انتظار","قيد التحضير","جاهز","تم التسليم"])],
@@ -181,6 +181,11 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [certificateToPrint, setCertificateToPrint] = useState<RecordRow | null>(null);
+  const [orderToPrint, setOrderToPrint] = useState<RecordRow | null>(null);
+  const [kitchenToPrint, setKitchenToPrint] = useState<RecordRow | null>(null);
+  const [orderLines, setOrderLines] = useState<Array<{ itemCode: string; itemName: string; quantity: number; unitPrice: number }>>([]);
+  const [draftItemCode, setDraftItemCode] = useState("");
+  const [draftItemQuantity, setDraftItemQuantity] = useState("1");
   const [reportFrom, setReportFrom] = useState("");
   const [reportTo, setReportTo] = useState("");
   const [reportSection, setReportSection] = useState("all");
@@ -192,6 +197,11 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   const moduleIndex = selected && activeModuleDef ? selected.modules.findIndex((item) => item.key === activeModuleDef.key) : -1;
   const activeFields = selected && moduleIndex >= 0 ? (moduleFields[selected.key]?.[moduleIndex] || selected.fields) : [];
   const rows = selected && activeModuleDef && Array.isArray(allData[selected.key]?.[activeModuleDef.key]) ? allData[selected.key][activeModuleDef.key] : EMPTY_ROWS;
+  const isRestaurantOrder = selected?.key === "restaurant" && ["module-04", "module-05"].includes(activeModuleDef?.key || "");
+  const restaurantMenu = allData.restaurant?.["module-03"] || [];
+  const availableRestaurantMenu = restaurantMenu.filter((item) => String(item.available || "نعم") !== "لا");
+  const orderSubtotal = orderLines.reduce((sum, line) => sum + line.quantity * line.unitPrice, 0);
+  const orderTotal = Math.max(0, orderSubtotal - Number(form.discount || 0) + (activeModuleDef?.key === "module-05" ? Number(form.deliveryFee || 0) : 0));
   const dashboardStats = selected ? selected.modules.slice(1).map((item) => {
     const records = allData[selected.key]?.[item.key] || [];
     const total = records.reduce((sum, row) => sum + Number(row.amount || row.total || row.paid || 0), 0);
@@ -216,11 +226,38 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     );
   }, [selected, allData, isReportModule, activeModuleDef, reportFrom, reportTo, reportSection]);
   const setValue = (key: string, value: string) => setForm((current) => ({ ...current, [key]: value }));
-  const openNew = () => { setEditing(null); setCertificateToPrint(null); setForm(Object.fromEntries(activeFields.map((field) => [field.key, field.type === "date" ? today() : ""]))); setMessage(""); };
-  const openEdit = (row: RecordRow) => { setEditing(row); setCertificateToPrint(null); setForm(Object.fromEntries(Object.entries(row).map(([key, value]) => [key, String(value ?? "")]))); setMessage(""); };
+  const openNew = () => {
+    setEditing(null); setCertificateToPrint(null); setOrderToPrint(null); setKitchenToPrint(null);
+    const initial = Object.fromEntries(activeFields.map((field) => [field.key, field.type === "date" ? today() : ""]));
+    if (selected?.key === "restaurant") {
+      if (activeModuleDef?.key === "module-03") initial.available = "نعم";
+      if (activeModuleDef?.key === "module-04" || activeModuleDef?.key === "module-05") {
+        initial.orderNo = "R-" + String(Date.now()).slice(-9);
+        initial.quantity = "1"; initial.discount = "0"; initial.paid = "0";
+        initial.deliveryFee = "0"; initial.status = activeModuleDef.key === "module-05" ? "جديد" : "جديد";
+      }
+      if (activeModuleDef?.key === "module-06") initial.status = "انتظار";
+    }
+    setOrderLines([]); setDraftItemCode(""); setDraftItemQuantity("1");
+    setForm(initial); setMessage("");
+  };
+  const openEdit = (row: RecordRow) => { setEditing(row); setCertificateToPrint(null); setOrderToPrint(null); setKitchenToPrint(null); if (isRestaurantOrder) { const saved = Array.isArray(row.lines) ? row.lines as Array<{itemCode:string;itemName:string;quantity:number;unitPrice:number}> : []; setOrderLines(saved.length ? saved : [{itemCode:String(row.itemCode || ""),itemName:String(row.itemName || ""),quantity:Number(row.quantity || 1),unitPrice:Number(row.unitPrice || 0)}]); } else setOrderLines([]); setDraftItemCode(""); setDraftItemQuantity("1"); setForm(Object.fromEntries(Object.entries(row).map(([key, value]) => [key, String(value ?? "")]))); setMessage(""); };
+  const addRestaurantOrderLine = () => {
+    const menuItem = availableRestaurantMenu.find((item) => String(item.itemCode || "") === draftItemCode);
+    const quantity = Number(draftItemQuantity);
+    if (!menuItem || !Number.isFinite(quantity) || quantity <= 0) { setMessage("اختر وجبة وأدخل كمية أكبر من صفر."); return; }
+    setOrderLines((current) => {
+      const existing = current.find((line) => line.itemCode === draftItemCode);
+      if (existing) return current.map((line) => line.itemCode === draftItemCode ? { ...line, quantity: line.quantity + quantity } : line);
+      return [...current, { itemCode: draftItemCode, itemName: String(menuItem.name || draftItemCode), quantity, unitPrice: Number(menuItem.unitPrice || 0) }];
+    });
+    setDraftItemQuantity("1"); setMessage("");
+  };
+  
   const save = async (event: FormEvent) => {
     event.preventDefault();
     if (!selected || !activeModuleDef) return;
+    if (isRestaurantOrder && !orderLines.length) { setMessage("أضف وجبة واحدة على الأقل إلى الطلب."); return; }
     const firstField = activeFields[0];
     if (firstField && !String(form[firstField.key] || "").trim()) { setMessage("أدخل " + firstField.label + " أولًا."); return; }
     if (selected.key === "driving-school" && activeModuleDef.key === "module-10") {
@@ -247,15 +284,24 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     if (selected.key === "pharmacy" && activeModuleDef.key === "module-04" && form.expiry && form.expiry < today()) { setMessage("لا يمكن تسجيل تشغيلة بتاريخ صلاحية منتهي."); return; }
     setBusy(true); setMessage("");
     try {
-      const values = Object.fromEntries(activeFields.map((field) => [field.key, field.type === "number" ? Number(form[field.key] || 0) : String(form[field.key] || "")]));
-      if (["pharmacy:module-03","computer-shop:module-06","spare-parts:module-07","restaurant:module-04","restaurant:module-05"].includes(selected.key + ":" + activeModuleDef.key)) {
+      const values: Record<string, unknown> = Object.fromEntries(activeFields.map((field) => [field.key, field.type === "number" ? Number(form[field.key] || 0) : String(form[field.key] || "")]));
+      if (isRestaurantOrder) {
+        const discount = Number(values.discount || 0);
+        const deliveryFee = activeModuleDef.key === "module-05" ? Number(values.deliveryFee || 0) : 0;
+        if (!Number.isFinite(discount) || discount < 0 || discount > orderSubtotal || !Number.isFinite(deliveryFee) || deliveryFee < 0) { setMessage("راجع الخصم ورسوم التوصيل."); return; }
+        values.lines = orderLines;
+        values.itemCode = orderLines[0].itemCode;
+        values.itemName = orderLines.map((line) => line.itemName + " × " + line.quantity).join("، ");
+        values.quantity = orderLines.reduce((sum, line) => sum + line.quantity, 0);
+        values.unitPrice = orderLines[0].unitPrice;
+        values.subtotal = orderSubtotal;
+        values.total = orderSubtotal - discount + deliveryFee;
+      } else if (["pharmacy:module-03","computer-shop:module-06","spare-parts:module-07"].includes(selected.key + ":" + activeModuleDef.key)) {
         const quantity = Number(values.quantity || 0);
         const unitPrice = Number(values.unitPrice || 0);
         const discount = Number(values.discount || 0);
         if (!String(values.itemCode || "").trim() || quantity <= 0 || unitPrice < 0 || discount < 0 || discount > quantity * unitPrice) { setMessage("راجع كود الصنف والكمية والسعر والخصم."); return; }
-        const deliveryFee = selected.key === "restaurant" && activeModuleDef.key === "module-05" ? Number(values.deliveryFee || 0) : 0;
-        if (deliveryFee < 0) { setMessage("رسوم التوصيل لا يمكن أن تكون سالبة."); return; }
-        values.total = quantity * unitPrice - discount + deliveryFee;
+        values.total = quantity * unitPrice - discount;
       }
       const paidAmount = Number(values.paid || 0);
       const dueAmount = Number(values.total ?? values.amount ?? 0);
@@ -266,7 +312,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
         setMessage("أدخل مبلغًا أكبر من صفر لتسجيل الحركة المالية."); return;
       }
       await onCommit("business.record.save", { systemKey: selected.key, moduleKey: activeModuleDef.key, record: { ...values, id: editing?.id || makeId(), createdAt: editing?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() } });
-      setForm({}); setEditing(null); setCertificateToPrint(null); setMessage("تم حفظ السجل محليًا، وسيتم إدراجه في المزامنة تلقائيًا.");
+      setForm({}); setEditing(null); setOrderLines([]); setDraftItemCode(""); setCertificateToPrint(null); setOrderToPrint(null); setMessage("تم حفظ السجل محليًا، وسيتم إدراجه في المزامنة تلقائيًا.");
     } catch (error) { setMessage(getUserFacingError(error, "تعذر حفظ السجل.")); }
     finally { setBusy(false); }
   };
@@ -285,7 +331,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
 
   return <div className="erp-workspace">
     <section className="erp-panel"><div className="erp-page-title"><div><span>{selected.english}</span><h1>{selected.name}</h1></div><button type="button" className="erp-action secondary" onClick={() => onNavigate("دليل الأنظمة")}>دليل الأنظمة</button></div><p className="erp-muted">{selected.description}</p>{selected.note && <p className="erp-message">{selected.note}</p>}</section>
-    <section className="erp-panel"><h2>أقسام النظام</h2><div className="erp-tabs">{selected.modules.map((item) => <button type="button" key={item.key} className={"erp-tab " + (activeModule === item.key ? "active" : "")} onClick={() => { setActiveModule(item.key); setEditing(null); setForm({}); setCertificateToPrint(null); setQuery(""); setMessage(""); }}>{item.label} <small>({(allData[selected.key]?.[item.key] || []).length})</small></button>)}</div></section>
+    <section className="erp-panel"><h2>أقسام النظام</h2><div className="erp-tabs">{selected.modules.map((item) => <button type="button" key={item.key} className={"erp-tab " + (activeModule === item.key ? "active" : "")} onClick={() => { setActiveModule(item.key); setEditing(null); setForm({}); setOrderLines([]); setDraftItemCode(""); setCertificateToPrint(null); setOrderToPrint(null); setKitchenToPrint(null); setQuery(""); setMessage(""); }}>{item.label} <small>({(allData[selected.key]?.[item.key] || []).length})</small></button>)}</div></section>
     {activeModuleDef?.key === "module-01" && <section className="erp-panel"><h2>ملخص النشاط</h2><div className="erp-summary-grid">{dashboardStats.map((stat) => <article className="erp-summary" key={stat.label}><small>{stat.label}</small><strong>{stat.count}</strong><span className="erp-muted">إجمالي السجلات · {stat.total.toLocaleString("en-US")}</span></article>)}</div><h3>الملخص المالي المرتبط بالخزينة</h3><div className="erp-summary-grid"><article className="erp-summary"><small>الإيرادات المحصلة</small><strong>{financeSummary.income.toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</strong></article><article className="erp-summary"><small>المصروفات المسجلة</small><strong>{financeSummary.expense.toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</strong></article><article className="erp-summary"><small>صافي الحركة</small><strong>{(financeSummary.income-financeSummary.expense).toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</strong></article><article className="erp-summary"><small>القيود المرحلة</small><strong>{financeSummary.journals}</strong></article></div><p className="erp-muted">تُسجل الحركات المالية هنا تلقائيًا في الخزينة والمصروفات والإيرادات والقيود المحاسبية. اختر أي قسم بالأعلى لإدارة سجلات النشاط.</p></section>}
     {activeModuleDef && isReportModule && liveReport && <section className="erp-panel">
       <div className="erp-page-title">
@@ -328,14 +374,61 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       <p className="erp-muted">يُحسب المبلغ من أول حقل مالي متاح في كل سجل، حسب بنية القسم؛ والسجلات بلا تاريخ لا تدخل عند تحديد فترة زمنية.</p>
     </section>}
     {activeModuleDef && activeModuleDef.key !== "module-01" && !isReportModule && <section className="erp-panel">
-      <div className="erp-page-title"><div><span>{selected.english}</span><h2>{activeModuleDef.label}</h2></div><button type="button" className="erp-action primary" onClick={openNew}>إضافة سجل جديد</button></div>
+      <div className="erp-page-title"><div><span>{selected.english}</span><h2>{activeModuleDef.label}</h2>{selected.key === "restaurant" && activeModuleDef.key === "module-06" && <small>تذاكر المطبخ تُنشأ تلقائيًا من الطلبات وتُدار من هذه الشاشة.</small>}</div>{!(selected.key === "restaurant" && activeModuleDef.key === "module-06") && <button type="button" className="erp-action primary" onClick={openNew}>إضافة سجل جديد</button>}</div>
       {message && <div className="erp-message" role="status">{message}</div>}
       <label className="erp-field"><span>بحث داخل السجلات</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="ابحث بالاسم أو الرقم أو الحالة..." /></label>
       {(editing || Object.keys(form).length > 0) && <form className="erp-form-grid" onSubmit={save}>
-        {activeFields.map((field) => <label className="erp-field" key={field.key}><span>{field.label}</span>{field.options ? <select value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)}><option value="">اختر</option>{field.options.map((option) => <option key={option} value={option}>{option}</option>)}</select> : <input type={field.type || "text"} value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)} required={field.key === activeFields[0]?.key} />}</label>)}
+        {isRestaurantOrder && <section className="erp-panel restaurant-order-lines">
+          <div className="erp-panel-heading"><h3>أصناف الطلب</h3><small>{orderLines.length} أصناف</small></div>
+          <div className="erp-form-grid">
+            <label className="erp-field"><span>اختيار الوجبة</span><select value={draftItemCode} onChange={(event) => setDraftItemCode(event.target.value)}><option value="">اختر من قائمة الطعام</option>{availableRestaurantMenu.map((item) => <option key={item.id} value={String(item.itemCode || "")}>{String(item.name || item.itemCode)} · {Number(item.unitPrice || 0).toLocaleString("ar-EG")} ج.م</option>)}</select></label>
+            <label className="erp-field"><span>الكمية</span><input type="number" min="0.01" step="0.01" value={draftItemQuantity} onChange={(event) => setDraftItemQuantity(event.target.value)} /></label>
+            <div className="erp-form-actions"><button type="button" className="erp-action secondary" onClick={addRestaurantOrderLine}>إضافة الصنف للطلب</button></div>
+          </div>
+          <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>الوجبة</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th><th>الإجراء</th></tr></thead><tbody>{orderLines.map((line) => <tr key={line.itemCode}><td>{line.itemName}</td><td>{line.quantity}</td><td>{line.unitPrice.toLocaleString("ar-EG")} ج.م</td><td>{(line.quantity * line.unitPrice).toLocaleString("ar-EG")} ج.م</td><td><button type="button" className="erp-action danger" onClick={() => setOrderLines((current) => current.filter((item) => item.itemCode !== line.itemCode))}>إزالة</button></td></tr>)}{!orderLines.length && <tr><td colSpan={5} className="erp-empty">لم تتم إضافة أي وجبة بعد.</td></tr>}</tbody></table></div>
+          <div className="erp-total-line"><span>إجمالي الأصناف</span><b>{orderSubtotal.toLocaleString("ar-EG")} ج.م</b></div>
+          <div className="erp-total-line"><span>الإجمالي بعد الخصم والتوصيل</span><b>{orderTotal.toLocaleString("ar-EG")} ج.م</b></div>
+        </section>}
+        {activeFields.filter((field) => !(isRestaurantOrder && ["itemCode","itemName","quantity","unitPrice","total"].includes(field.key))).map((field) => <label className="erp-field" key={field.key}><span>{field.label}</span>{field.type === "textarea" ? <textarea rows={4} value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)} placeholder={field.key === "recipe" ? "مثال:\\nRICE-01:0.20\\nCHICKEN-01:0.15" : undefined} /> : selected.key === "restaurant" && activeModuleDef.key === "module-04" && field.key === "tableNo" ? <select value={form.tableNo || ""} onChange={(event) => setValue(field.key, event.target.value)}><option value="">اختر الطاولة</option>{(allData.restaurant?.["module-02"] || []).filter((table) => String(table.status || "") !== "صيانة").map((table) => <option key={table.id} value={String(table.tableNo || "")}>طاولة {String(table.tableNo || "")} · {String(table.status || "")}</option>)}</select> : field.options ? <select value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)}><option value="">اختر</option>{field.options.map((option) => <option key={option} value={option}>{option}</option>)}</select> : <input type={field.type || "text"} value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)} required={field.key === activeFields[0]?.key} />}</label>)}
         <div className="erp-form-actions"><button className="erp-action primary" disabled={busy}>{editing ? "حفظ التعديلات" : "حفظ السجل"}</button><button type="button" className="erp-action secondary" disabled={busy} onClick={() => { setEditing(null); setForm({}); }}>إلغاء</button></div>
       </form>}
-      <div className="erp-table-wrap"><table className="erp-table"><thead><tr>{activeFields.slice(0, 6).map((field) => <th key={field.key}>{field.label}</th>)}<th>الإجراءات</th></tr></thead><tbody>{filteredRows.length ? filteredRows.map((row) => <tr key={row.id}>{activeFields.slice(0, 6).map((field) => <td key={field.key}>{String(row[field.key] ?? "—")}</td>)}<td>{selected.key === "driving-school" && activeModuleDef.key === "module-10" && <button type="button" className="erp-action primary" disabled={busy} onClick={() => setCertificateToPrint(row)}>عرض الشهادة</button>} <button type="button" className="erp-action secondary" disabled={busy} onClick={() => openEdit(row)}>تعديل</button> <button type="button" className="erp-action danger" disabled={busy} onClick={() => void remove(row)}>حذف</button></td></tr>) : <tr><td colSpan={7} className="erp-empty">لا توجد سجلات في هذا القسم حتى الآن.</td></tr>}</tbody></table></div>
+      <div className="erp-table-wrap"><table className="erp-table"><thead><tr>{activeFields.slice(0, 6).map((field) => <th key={field.key}>{field.label}</th>)}<th>الإجراءات</th></tr></thead><tbody>{filteredRows.length ? filteredRows.map((row) => <tr key={row.id}>{activeFields.slice(0, 6).map((field) => <td key={field.key}>{String(row[field.key] ?? "—")}</td>)}<td>{selected.key === "driving-school" && activeModuleDef.key === "module-10" && <button type="button" className="erp-action primary" disabled={busy} onClick={() => setCertificateToPrint(row)}>عرض الشهادة</button>}{selected.key === "restaurant" && ["module-04","module-05"].includes(activeModuleDef.key) && <button type="button" className="erp-action primary" disabled={busy} onClick={() => setOrderToPrint(row)}>طباعة الإيصال</button>}{selected.key === "restaurant" && activeModuleDef.key === "module-06" && <button type="button" className="erp-action primary" disabled={busy} onClick={() => setKitchenToPrint(row)}>طباعة تذكرة</button>}<button type="button" className="erp-action secondary" disabled={busy} onClick={() => openEdit(row)}>تعديل</button> <button type="button" className="erp-action danger" disabled={busy} onClick={() => void remove(row)}>حذف</button></td></tr>) : <tr><td colSpan={7} className="erp-empty">لا توجد سجلات في هذا القسم حتى الآن.</td></tr>}</tbody></table></div>
+      {selected.key === "restaurant" && kitchenToPrint && <section className="biz-kitchen-print-panel">
+        <style>{`@media print{@page{size:80mm auto;margin:4mm}body *{visibility:hidden!important}.biz-kitchen-ticket,.biz-kitchen-ticket *{visibility:visible!important}.biz-kitchen-ticket{position:absolute!important;inset:0 auto auto 0!important;width:72mm!important;padding:4mm!important;background:#fff!important;color:#111!important;box-shadow:none!important}}`}</style>
+        <div className="erp-form-actions no-print"><button type="button" className="erp-action primary" onClick={() => window.print()}>طباعة تذكرة المطبخ 80 مم</button><button type="button" className="erp-action secondary" onClick={() => setKitchenToPrint(null)}>إغلاق</button></div>
+        <article className="biz-kitchen-ticket" dir="rtl"><h2>تذكرة تجهيز المطبخ</h2><p><b>رقم الطلب:</b> {String(kitchenToPrint.orderNo || "—")}</p><p><b>رقم التذكرة:</b> {String(kitchenToPrint.ticketNo || "—")}</p><hr /><table><thead><tr><th>الصنف</th><th>الكمية</th></tr></thead><tbody>{(Array.isArray(kitchenToPrint.lines) ? kitchenToPrint.lines as Array<{itemName:string;quantity:number}> : [{itemName:String(kitchenToPrint.itemName || "—"),quantity:Number(kitchenToPrint.quantity || 0)}]).map((line,index) => <tr key={index}><td>{line.itemName}</td><td>{line.quantity}</td></tr>)}</tbody></table><p><b>ملاحظات:</b> {String(kitchenToPrint.notes || "—")}</p><h3>{String(kitchenToPrint.priority || "عادي")}</h3></article>
+      </section>}
+      {selected.key === "restaurant" && orderToPrint && <section className="biz-order-print-panel">
+        <style>{`
+          @media print {
+            @page { size: 80mm auto; margin: 4mm; }
+            body * { visibility: hidden !important; }
+            .biz-order-receipt, .biz-order-receipt * { visibility: visible !important; }
+            .biz-order-receipt { position: absolute !important; inset: 0 auto auto 0 !important; width: 72mm !important; padding: 4mm !important; background: #fff !important; color: #111 !important; box-shadow: none !important; }
+            .biz-order-receipt h2 { color: #111 !important; }
+          }
+        `}</style>
+        <div className="erp-form-actions no-print">
+          <button type="button" className="erp-action primary" onClick={() => window.print()}>طباعة إيصال 80 مم</button>
+          <button type="button" className="erp-action secondary" onClick={() => setOrderToPrint(null)}>إغلاق</button>
+        </div>
+        <article className="biz-order-receipt" dir="rtl">
+          <h2>إيصال مطعم</h2>
+          <p><b>رقم الطلب:</b> {String(orderToPrint.orderNo || "—")}</p>
+          <p><b>النوع:</b> {activeModuleDef.key === "module-05" ? "توصيل" : "داخل المطعم"}</p>
+          {activeModuleDef.key === "module-04" ? <p><b>الطاولة:</b> {String(orderToPrint.tableNo || "—")}</p> : <><p><b>العميل:</b> {String(orderToPrint.customer || "—")}</p><p><b>الهاتف:</b> {String(orderToPrint.phone || "—")}</p><p><b>العنوان:</b> {String(orderToPrint.address || "—")}</p></>}
+          <hr />
+          <table><thead><tr><th>الصنف</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>{(Array.isArray(orderToPrint.lines) ? orderToPrint.lines as Array<{itemName:string;quantity:number;unitPrice:number}> : [{itemName:String(orderToPrint.itemName || "—"),quantity:Number(orderToPrint.quantity || 0),unitPrice:Number(orderToPrint.unitPrice || 0)}]).map((line,index) => <tr key={index}><td>{line.itemName}</td><td>{line.quantity}</td><td>{line.unitPrice.toLocaleString("ar-EG")}</td><td>{(line.quantity * line.unitPrice).toLocaleString("ar-EG")}</td></tr>)}</tbody></table>
+          <p><b>الخصم:</b> {Number(orderToPrint.discount || 0).toLocaleString("ar-EG")} ج.م</p>
+          {activeModuleDef.key === "module-05" && <p><b>التوصيل:</b> {Number(orderToPrint.deliveryFee || 0).toLocaleString("ar-EG")} ج.م</p>}
+          <hr />
+          <h3>الإجمالي: {Number(orderToPrint.total || 0).toLocaleString("ar-EG")} ج.م</h3>
+          <p><b>المدفوع:</b> {Number(orderToPrint.paid || 0).toLocaleString("ar-EG")} ج.م</p>
+          <p><b>المتبقي:</b> {Math.max(0,Number(orderToPrint.total || 0)-Number(orderToPrint.paid || 0)).toLocaleString("ar-EG")} ج.م</p>
+          <p><b>الحالة:</b> {String(orderToPrint.status || "جديد")}</p>
+          <small>{String(orderToPrint.date || "")}</small>
+        </article>
+      </section>}
       {selected.key === "driving-school" && activeModuleDef.key === "module-10" && certificateToPrint && <section className="biz-certificate-panel">
         <style>{`
           .biz-certificate-print{box-sizing:border-box;min-height:620px;border:10px double #b08b35;padding:42px 54px;background:#fff;color:#17233b;text-align:center;display:flex;flex-direction:column;justify-content:space-between;gap:20px}

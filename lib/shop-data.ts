@@ -417,8 +417,8 @@ function businessFinanceEntry(systemKey: string, moduleKey: string, record: Reco
   else if (systemKey === "salon" && moduleKey === "module-09") { kind = textOf("type") === "مصروف" ? "مصروف" : "إيراد"; category = kind === "مصروف" ? "مصروفات الصالون" : "مبيعات الصالون"; amount = amountOf("amount"); }
   else if (systemKey === "flight-booking" && moduleKey === "module-07") { kind = textOf("type") === "استرداد" ? "مصروف" : "إيراد"; category = kind === "مصروف" ? "استردادات حجوزات الطيران" : "تحصيل وعمولات الطيران"; amount = amountOf("amount"); }
   else if (systemKey === "driving-school" && moduleKey === "module-09") { category = "رسوم مدرسة القيادة"; amount = amountOf("paid"); }
-  else if (systemKey === "restaurant" && moduleKey === "module-04") { category = "مبيعات المطعم داخل الصالة"; amount = amountOf("paid"); }
-  else if (systemKey === "restaurant" && moduleKey === "module-05") { category = "مبيعات توصيل المطعم"; amount = amountOf("paid"); }
+  else if (systemKey === "restaurant" && moduleKey === "module-04" && textOf("status") !== "ملغي") { category = "مبيعات المطعم داخل الصالة"; amount = amountOf("paid"); }
+  else if (systemKey === "restaurant" && moduleKey === "module-05" && textOf("status") !== "ملغي") { category = "مبيعات توصيل المطعم"; amount = amountOf("paid"); }
   else if (systemKey === "restaurant" && moduleKey === "module-07") { category = "مشتريات المطعم"; kind = "مصروف"; amount = amountOf("paid"); }
   else if (systemKey === "restaurant" && moduleKey === "module-09") { kind = textOf("transactionType") === "مصروف" ? "مصروف" : "إيراد"; category = kind === "مصروف" ? "مصروفات المطعم" : "إيرادات المطعم"; amount = amountOf("amount"); }
 
@@ -500,6 +500,63 @@ function addPartyMovement(state: ShopSnapshot, operation: ShopOperation, party: 
 
 function requirePositive(value: number, label: string) {
   if (!Number.isFinite(value) || value <= 0) throw new Error(label + " يجب أن يكون أكبر من صفر.");
+}
+
+function parseRestaurantRecipe(value: unknown): Array<{ itemCode: string; quantity: number }> {
+  if (!value) return [];
+  if (Array.isArray(value)) {
+    return value.map((part) => ({
+      itemCode: String((part as Record<string, unknown>)?.itemCode || "").trim(),
+      quantity: Number((part as Record<string, unknown>)?.quantity || 0)
+    })).filter((part) => part.itemCode && part.quantity > 0);
+  }
+  const lines = String(value).split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const rows: Array<{ itemCode: string; quantity: number }> = [];
+  const seen = new Set<string>();
+  for (const line of lines) {
+    const match = line.match(/^([^:=|]+)\s*[:=|]\s*(\d+(?:\.\d+)?)$/);
+    if (!match) throw new Error("صيغة الوصفة غير صحيحة. اكتب كود الخامة ثم النقطتين ثم الكمية، كل خامة في سطر.");
+    const itemCode = match[1].trim();
+    const quantity = Number(match[2]);
+    if (!itemCode || !Number.isFinite(quantity) || quantity <= 0) throw new Error("كمية كل خامة في الوصفة يجب أن تكون أكبر من صفر.");
+    const key = itemCode.toLowerCase();
+    if (seen.has(key)) throw new Error("لا تكرر كود الخامة مرتين داخل الوصفة نفسها.");
+    seen.add(key);
+    rows.push({ itemCode, quantity });
+  }
+  return rows;
+}
+
+function restaurantKitchenStatus(orderStatus: string) {
+  if (orderStatus === "قيد التجهيز") return "قيد التحضير";
+  if (orderStatus === "جاهز" || orderStatus === "خرج للتوصيل") return "جاهز";
+  if (orderStatus === "تم التسليم") return "تم التسليم";
+  if (orderStatus === "ملغي") return "ملغي";
+  return "انتظار";
+}
+
+function restaurantOrderStatus(kitchenStatus: string, delivery: boolean) {
+  if (kitchenStatus === "قيد التحضير") return "قيد التجهيز";
+  if (kitchenStatus === "جاهز") return delivery ? "خرج للتوصيل" : "جاهز";
+  if (kitchenStatus === "تم التسليم") return "تم التسليم";
+  if (kitchenStatus === "ملغي") return "ملغي";
+  return "جديد";
+}
+
+function restaurantTableRowsAfterOrder(system: Record<string, unknown>, orders: Array<Record<string, unknown>>) {
+  const tables = Array.isArray(system["module-02"]) ? system["module-02"] as Array<Record<string, unknown>> : [];
+  if (!tables.length) return tables;
+  const activeTables = new Set(orders
+    .filter((order) => !["تم التسليم", "ملغي"].includes(String(order.status || "")))
+    .map((order) => String(order.tableNo || "").trim())
+    .filter(Boolean));
+  return tables.map((table) => {
+    const tableNo = String(table.tableNo || "").trim();
+    if (!tableNo || String(table.status || "") === "صيانة") return table;
+    if (activeTables.has(tableNo)) return { ...table, status: "مشغولة" };
+    if (String(table.status || "") === "محجوزة") return table;
+    return { ...table, status: "متاحة" };
+  });
 }
 
 function findItem(state: ShopSnapshot, id: string) {
@@ -1187,20 +1244,97 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         record.hours = hours;
       }
       const stockModuleKey = systemKey === "restaurant" ? "module-08" : systemKey === "pharmacy" ? "module-04" : (systemKey === "computer-shop" || systemKey === "spare-parts") ? "module-05" : "";
-      const saleModuleKey = systemKey === "restaurant" ? "module-04" : systemKey === "pharmacy" ? "module-03" : systemKey === "computer-shop" ? "module-06" : systemKey === "spare-parts" ? "module-07" : "";
+      const saleModuleKey = systemKey === "restaurant" ? "" : systemKey === "pharmacy" ? "module-03" : systemKey === "computer-shop" ? "module-06" : systemKey === "spare-parts" ? "module-07" : "";
       const purchaseModuleKey = systemKey === "restaurant" ? "module-07" : systemKey === "pharmacy" ? "module-06" : "";
       const returnModuleKey = systemKey === "pharmacy" ? "module-07" : "";
-      const isSaleModule = (candidate: string) => Boolean(saleModuleKey && (candidate === saleModuleKey || (systemKey === "restaurant" && candidate === "module-05")));
+      const restaurantSale = systemKey === "restaurant" && (moduleKey === "module-04" || moduleKey === "module-05");
+      const restaurantKitchen = systemKey === "restaurant" && moduleKey === "module-06";
       const stockRows = stockModuleKey && Array.isArray(system[stockModuleKey]) ? [...system[stockModuleKey]] : [];
       const adjustStock = (itemCode: string, delta: number) => {
-        const stockIndex = stockRows.findIndex((item) => [item.code, item.itemCode, item.barcode, item.partNo].some((value) => String(value || "").trim() === itemCode));
-        if (stockIndex < 0) throw new Error("الصنف غير موجود في المخزون. أضف الصنف للمخزون أولًا.");
+        const stockIndex = stockRows.findIndex((item) => [item.code, item.itemCode, item.barcode, item.partNo].some((value) => String(value || "").trim().toLowerCase() === itemCode.trim().toLowerCase()));
+        if (stockIndex < 0) throw new Error("الخامة ذات الكود " + itemCode + " غير موجودة في مخزون المطعم. أضفها أولًا.");
         const currentQuantity = Number(stockRows[stockIndex].quantity || 0);
         const nextQuantity = currentQuantity + delta;
-        if (nextQuantity < 0) throw new Error("الكمية المتاحة في المخزون لا تكفي لإتمام البيع.");
-        stockRows[stockIndex] = { ...stockRows[stockIndex], quantity: nextQuantity };
+        if (!Number.isFinite(nextQuantity) || nextQuantity < -0.000001) throw new Error("الكمية المتاحة من الخامـة " + itemCode + " لا تكفي لإتمام الطلب.");
+        stockRows[stockIndex] = { ...stockRows[stockIndex], quantity: Math.max(0, Math.round(nextQuantity * 1000000) / 1000000) };
       };
-      if (isSaleModule(moduleKey)) {
+      const isSaleModule = (candidate: string) => Boolean(saleModuleKey && candidate === saleModuleKey);
+      if (restaurantSale) {
+        const orderNo = String(record.orderNo || "").trim();
+        if (!orderNo) throw new Error("رقم الطلب مطلوب.");
+        const menuRows = Array.isArray(system["module-03"]) ? system["module-03"] as Array<Record<string, unknown>> : [];
+        const submittedLines = Array.isArray(record.lines) ? record.lines as Array<Record<string, unknown>> : [{ itemCode: record.itemCode, quantity: record.quantity, unitPrice: record.unitPrice }];
+        if (!submittedLines.length) throw new Error("أضف وجبة واحدة على الأقل إلى الطلب.");
+        const normalizedLines = submittedLines.map((line) => {
+          const menuCode = String(line.itemCode || "").trim();
+          const quantity = Number(line.quantity || 0);
+          const menuItem = menuRows.find((item) => String(item.itemCode || "").trim().toLowerCase() === menuCode.toLowerCase());
+          if (!menuItem || String(menuItem.available || "نعم") === "لا") throw new Error("إحدى الوجبات غير موجودة في قائمة الطعام أو موقوفة.");
+          const unitPrice = Number(line.unitPrice ?? menuItem.unitPrice ?? 0);
+          if (!Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(unitPrice) || unitPrice < 0) throw new Error("راجع كود كل وجبة وكميتها وسعرها.");
+          return { itemCode: menuCode, itemName: String(menuItem.name || menuCode), quantity, unitPrice };
+        });
+        if (moduleKey === "module-04") {
+          const tableNo = String(record.tableNo || "").trim();
+          const tables = Array.isArray(system["module-02"]) ? system["module-02"] as Array<Record<string, unknown>> : [];
+          const table = tables.find((entry) => String(entry.tableNo || "").trim() === tableNo);
+          if (!tableNo || !table) throw new Error("اختر طاولة مسجلة في قسم الطاولات والصالات.");
+          if (String(table.status || "") === "صيانة") throw new Error("هذه الطاولة تحت الصيانة ولا يمكن فتح طلب عليها.");
+        }
+        if (moduleKey === "module-05" && (!String(record.customer || "").trim() || !String(record.phone || "").trim() || !String(record.address || "").trim())) {
+          throw new Error("اسم العميل والهاتف وعنوان التوصيل مطلوبة لطلب التوصيل.");
+        }
+        const discount = Number(record.discount || 0);
+        const deliveryFee = moduleKey === "module-05" ? Number(record.deliveryFee || 0) : 0;
+        const gross = normalizedLines.reduce((sum, line) => sum + line.quantity * line.unitPrice, 0);
+        if (!Number.isFinite(discount) || discount < 0 || discount > gross || !Number.isFinite(deliveryFee) || deliveryFee < 0) {
+          throw new Error("راجع الخصم ورسوم التوصيل.");
+        }
+        const total = Math.round((gross - discount + deliveryFee) * 100) / 100;
+        const paid = Number(record.paid || 0);
+        if (!Number.isFinite(paid) || paid < 0 || paid > total) throw new Error("المبلغ المدفوع يجب ألا يقل عن صفر أو يتجاوز إجمالي الطلب.");
+        record.lines = normalizedLines;
+        record.itemCode = normalizedLines[0].itemCode;
+        record.itemName = normalizedLines.map((line) => line.itemName + " × " + line.quantity).join("، ");
+        record.quantity = normalizedLines.reduce((sum, line) => sum + line.quantity, 0);
+        record.unitPrice = normalizedLines[0].unitPrice;
+        record.subtotal = gross;
+        record.discount = discount;
+        record.deliveryFee = deliveryFee;
+        record.total = total;
+        record.paid = paid;
+        record.status = String(record.status || "جديد");
+        const allowedStatuses = moduleKey === "module-05"
+          ? ["جديد", "تم التأكيد", "قيد التجهيز", "خرج للتوصيل", "تم التسليم", "ملغي"]
+          : ["جديد", "قيد التجهيز", "جاهز", "تم التسليم", "ملغي"];
+        if (!allowedStatuses.includes(String(record.status))) throw new Error("حالة الطلب غير معروفة.");
+        const orderConflict = [...(Array.isArray(system["module-04"]) ? system["module-04"] as Array<Record<string, unknown>> : []),
+          ...(Array.isArray(system["module-05"]) ? system["module-05"] as Array<Record<string, unknown>> : [])]
+          .some((row) => row.id !== record.id && String(row.orderNo || "").trim().toLowerCase() === orderNo.toLowerCase());
+        if (orderConflict) throw new Error("رقم الطلب مسجل بالفعل. استخدم رقمًا مختلفًا.");
+        const previousUse = previousRecord && Array.isArray(previousRecord._stockConsumption)
+          ? previousRecord._stockConsumption as Array<{ itemCode?: string; quantity?: number }>
+          : previousRecord ? [{ itemCode: String(previousRecord.itemCode || ""), quantity: Number(previousRecord.quantity || 0) }] : [];
+        previousUse.forEach((part) => {
+          const oldCode = String(part.itemCode || "").trim();
+          const oldQuantity = Number(part.quantity || 0);
+          if (oldCode && oldQuantity > 0) adjustStock(oldCode, oldQuantity);
+        });
+        const consumptionMap = new Map<string, number>();
+        if (String(record.status || "جديد") !== "ملغي") {
+          normalizedLines.forEach((line) => {
+            const menuItem = menuRows.find((item) => String(item.itemCode || "").trim().toLowerCase() === line.itemCode.toLowerCase());
+            const recipe = parseRestaurantRecipe(menuItem?.recipe);
+            recipe.forEach((part) => {
+              const key = part.itemCode.trim();
+              consumptionMap.set(key, (consumptionMap.get(key) || 0) + part.quantity * line.quantity);
+            });
+          });
+        }
+        const consumption = [...consumptionMap.entries()].map(([itemCode, quantity]) => ({ itemCode, quantity: Math.round(quantity * 1000000) / 1000000 }));
+        consumption.forEach((part) => adjustStock(part.itemCode, -part.quantity));
+        record._stockConsumption = consumption;
+      } else if (isSaleModule(moduleKey)) {
         if (previousRecord) {
           const oldCode = String(previousRecord.itemCode || "");
           const oldQuantity = Number(previousRecord.quantity || 0);
@@ -1221,17 +1355,88 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (!itemCode || !Number.isFinite(quantity) || quantity <= 0) throw new Error("أدخل كود الصنف وكمية صحيحة لإضافة المخزون.");
         adjustStock(itemCode, quantity);
       }
+      let linkedRestaurantOrder: { moduleKey: string; rows: Array<Record<string, unknown>> } | null = null;
+      if (restaurantKitchen) {
+        const orderNo = String(record.orderNo || "").trim();
+        const ticketStatus = String(record.status || "انتظار");
+        if (!orderNo) throw new Error("رقم الطلب مطلوب لربط تذكرة المطبخ بالطلب.");
+        const linkedOrderModule = ["module-04", "module-05"].find((key) => {
+          const orderRows = Array.isArray(system[key]) ? system[key] as Array<Record<string, unknown>> : [];
+          return orderRows.some((order) => String(order.id) === String(record.orderId || "") || String(order.orderNo || "").trim().toLowerCase() === orderNo.toLowerCase());
+        });
+        if (!linkedOrderModule) throw new Error("لا يوجد طلب مطعم مطابق لرقم الطلب المدخل.");
+        const matchingOrder = (system[linkedOrderModule] as Array<Record<string, unknown>>).find((order) => String(order.id) === String(record.orderId || "") || String(order.orderNo || "").trim().toLowerCase() === orderNo.toLowerCase());
+        const duplicateTicket = rows.find((ticket) => ticket.id !== record.id && String(ticket.orderId || "") === String(matchingOrder?.id || ""));
+        if (duplicateTicket) throw new Error("يوجد بالفعل تذكرة مطبخ مرتبطة بهذا الطلب.");
+        if (!["انتظار", "قيد التحضير", "جاهز", "تم التسليم"].includes(ticketStatus)) throw new Error("حالة تذكرة المطبخ غير صحيحة. يتم إلغاء الطلب من شاشة الطلبات.");
+        const linkedRows = [...(system[linkedOrderModule] as Array<Record<string, unknown>>)];
+        const linkedIndex = linkedRows.findIndex((order) => String(order.id) === String(record.orderId || "") || String(order.orderNo || "").trim().toLowerCase() === orderNo.toLowerCase());
+        const linkedOrder = linkedRows[linkedIndex];
+        record.orderId = linkedOrder.id;
+        record.orderNo = linkedOrder.orderNo;
+        record.itemCode = linkedOrder.itemCode;
+        record.itemName = linkedOrder.itemName;
+        record.quantity = linkedOrder.quantity;
+        record.lines = linkedOrder.lines;
+        const nextStatus = restaurantOrderStatus(ticketStatus, linkedOrderModule === "module-05");
+        linkedRows[linkedIndex] = { ...linkedOrder, status: nextStatus, updatedAt: nowIso() };
+        linkedRestaurantOrder = { moduleKey: linkedOrderModule, rows: linkedRows };
+      }
       if (index >= 0) rows[index] = { ...rows[index], ...record };
       else rows.unshift(record);
+      const nextSystem: Record<string, unknown> = {
+        ...system,
+        [moduleKey]: rows,
+        ...((stockModuleKey && (restaurantSale || isSaleModule(moduleKey) || moduleKey === purchaseModuleKey || moduleKey === returnModuleKey)) ? { [stockModuleKey]: stockRows } : {})
+      };
+      if (restaurantSale) {
+        const kitchenRows = Array.isArray(system["module-06"]) ? [...system["module-06"] as Array<Record<string, unknown>>] : [];
+        const ticketId = "restaurant-kitchen:" + String(record.id);
+        const delivery = moduleKey === "module-05";
+        const orderStatus = String(record.status || "جديد");
+        const mappedStatus = restaurantKitchenStatus(orderStatus);
+        const ticketIndex = kitchenRows.findIndex((ticket) => String(ticket.id) === ticketId);
+        if (orderStatus === "ملغي") {
+          nextSystem["module-06"] = kitchenRows.filter((ticket) => String(ticket.id) !== ticketId);
+        } else {
+          const ticket = {
+            ...(ticketIndex >= 0 ? kitchenRows[ticketIndex] : {}),
+            id: ticketId,
+            orderId: record.id,
+            orderNo: record.orderNo,
+            ticketNo: "K-" + String(record.orderNo),
+            itemCode: record.itemCode,
+            itemName: record.itemName,
+            quantity: record.quantity,
+            lines: record.lines,
+            notes: record.notes || "",
+            priority: record.priority || "عادي",
+            status: mappedStatus,
+            delivery,
+            updatedAt: nowIso(),
+            createdAt: ticketIndex >= 0 ? kitchenRows[ticketIndex].createdAt : nowIso()
+          };
+          if (ticketIndex >= 0) kitchenRows[ticketIndex] = ticket;
+          else kitchenRows.unshift(ticket);
+          nextSystem["module-06"] = kitchenRows;
+        }
+        if (moduleKey === "module-04") {
+          const allOrders = [...(Array.isArray(nextSystem["module-04"]) ? nextSystem["module-04"] as Array<Record<string, unknown>> : []),
+            ...(Array.isArray(nextSystem["module-05"]) ? nextSystem["module-05"] as Array<Record<string, unknown>> : [])];
+          nextSystem["module-02"] = restaurantTableRowsAfterOrder(nextSystem, allOrders);
+        }
+      }
+      if (linkedRestaurantOrder) nextSystem[linkedRestaurantOrder.moduleKey] = linkedRestaurantOrder.rows;
+      if (restaurantKitchen) {
+        const allOrders = [...(Array.isArray(nextSystem["module-04"]) ? nextSystem["module-04"] as Array<Record<string, unknown>> : []),
+          ...(Array.isArray(nextSystem["module-05"]) ? nextSystem["module-05"] as Array<Record<string, unknown>> : [])];
+        nextSystem["module-02"] = restaurantTableRowsAfterOrder(nextSystem, allOrders);
+      }
       state.systemSettings.preferences = {
         ...preferences,
         businessSystems: {
           ...current,
-          [systemKey]: {
-            ...system,
-            [moduleKey]: rows,
-            ...((stockModuleKey && (isSaleModule(moduleKey) || moduleKey === purchaseModuleKey || moduleKey === returnModuleKey)) ? { [stockModuleKey]: stockRows } : {})
-          }
+          [systemKey]: nextSystem
         }
       };
       syncBusinessFinance(state, systemKey, String(record.id), businessFinanceEntry(systemKey, moduleKey, record));
@@ -1251,32 +1456,78 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const system = current[systemKey] || {};
       const rows = Array.isArray(system[moduleKey]) ? system[moduleKey] : [];
       const deletedRecord = rows.find((row) => String(row.id) === recordId);
+      if (systemKey === "restaurant" && moduleKey === "module-06" && deletedRecord) {
+        const linkedOrderExists = ["module-04", "module-05"].some((key) => (Array.isArray(system[key]) ? system[key] as Array<Record<string, unknown>> : []).some((order) => String(order.id) === String(deletedRecord.orderId || "") && !["تم التسليم", "ملغي"].includes(String(order.status || ""))));
+        if (linkedOrderExists) throw new Error("لا يمكن حذف تذكرة مطبخ مرتبطة بطلب نشط. أغلق الطلب أو ألغِه من شاشة الطلبات أولًا.");
+      }
+      if (systemKey === "restaurant" && moduleKey === "module-03" && deletedRecord) {
+        const code = String(deletedRecord.itemCode || "").trim().toLowerCase();
+        const used = ["module-04", "module-05"].some((key) => (Array.isArray(system[key]) ? system[key] as Array<Record<string, unknown>> : []).some((order) => String(order.itemCode || "").trim().toLowerCase() === code));
+        if (used) throw new Error("لا يمكن حذف وجبة مرتبطة بطلبات محفوظة. أوقف بيعها بدلًا من حذفها للحفاظ على سجل الطلبات.");
+      }
+      if (systemKey === "restaurant" && moduleKey === "module-08" && deletedRecord) {
+        const code = String(deletedRecord.itemCode || "").trim().toLowerCase();
+        const menus = Array.isArray(system["module-03"]) ? system["module-03"] as Array<Record<string, unknown>> : [];
+        const referenced = menus.some((menu) => parseRestaurantRecipe(menu.recipe).some((part) => part.itemCode.trim().toLowerCase() === code));
+        if (referenced) throw new Error("لا يمكن حذف خامة مرتبطة بوصفة وجبة. عدّل الوصفة أولًا أو أوقف الخامة.");
+      }
       const stockModuleKey = systemKey === "restaurant" ? "module-08" : systemKey === "pharmacy" ? "module-04" : (systemKey === "computer-shop" || systemKey === "spare-parts") ? "module-05" : "";
-      const saleModuleKey = systemKey === "restaurant" ? "module-04" : systemKey === "pharmacy" ? "module-03" : systemKey === "computer-shop" ? "module-06" : systemKey === "spare-parts" ? "module-07" : "";
+      const saleModuleKey = systemKey === "restaurant" ? "" : systemKey === "pharmacy" ? "module-03" : systemKey === "computer-shop" ? "module-06" : systemKey === "spare-parts" ? "module-07" : "";
       const purchaseModuleKey = systemKey === "restaurant" ? "module-07" : systemKey === "pharmacy" ? "module-06" : "";
       const returnModuleKey = systemKey === "pharmacy" ? "module-07" : "";
-      const isSaleModule = (candidate: string) => Boolean(saleModuleKey && (candidate === saleModuleKey || (systemKey === "restaurant" && candidate === "module-05")));
+      const restaurantSale = systemKey === "restaurant" && (moduleKey === "module-04" || moduleKey === "module-05");
       const stockRows = stockModuleKey && Array.isArray(system[stockModuleKey]) ? [...system[stockModuleKey]] : [];
-      if (deletedRecord && stockModuleKey && (isSaleModule(moduleKey) || moduleKey === purchaseModuleKey || moduleKey === returnModuleKey)) {
+      const adjustStock = (itemCode: string, delta: number) => {
+        const stockIndex = stockRows.findIndex((item) => [item.code, item.itemCode, item.barcode, item.partNo].some((value) => String(value || "").trim().toLowerCase() === itemCode.trim().toLowerCase()));
+        if (stockIndex < 0) throw new Error("الخامة ذات الكود " + itemCode + " غير موجودة في مخزون المطعم.");
+        const nextQuantity = Number(stockRows[stockIndex].quantity || 0) + delta;
+        if (nextQuantity < -0.000001) throw new Error("لا يمكن عكس الحركة لأن كمية الخامة أصبحت مستخدمة في حركات أخرى.");
+        stockRows[stockIndex] = { ...stockRows[stockIndex], quantity: Math.max(0, Math.round(nextQuantity * 1000000) / 1000000) };
+      };
+      if (deletedRecord && restaurantSale) {
+        const previousUse = Array.isArray(deletedRecord._stockConsumption)
+          ? deletedRecord._stockConsumption as Array<{ itemCode?: string; quantity?: number }>
+          : [{ itemCode: String(deletedRecord.itemCode || ""), quantity: Number(deletedRecord.quantity || 0) }];
+        previousUse.forEach((part) => {
+          const code = String(part.itemCode || "").trim();
+          const quantity = Number(part.quantity || 0);
+          if (code && quantity > 0) adjustStock(code, quantity);
+        });
+      } else if (deletedRecord && stockModuleKey && (purchaseModuleKey && moduleKey === purchaseModuleKey || returnModuleKey && moduleKey === returnModuleKey)) {
         const itemCode = String(deletedRecord.itemCode || "");
         const quantity = Number(deletedRecord.quantity || 0);
         const stockIndex = stockRows.findIndex((item) => [item.code, item.itemCode, item.barcode, item.partNo].some((value) => String(value || "").trim() === itemCode));
         if (stockIndex >= 0 && quantity > 0) {
-          const delta = isSaleModule(moduleKey) ? quantity : -quantity;
-          const nextQuantity = Number(stockRows[stockIndex].quantity || 0) + delta;
+          const nextQuantity = Number(stockRows[stockIndex].quantity || 0) - quantity;
           if (nextQuantity < 0) throw new Error("لا يمكن حذف الحركة لأن الكمية المضافة تم بيعها أو صرفها بالفعل.");
           stockRows[stockIndex] = { ...stockRows[stockIndex], quantity: nextQuantity };
+        }
+      } else if (deletedRecord && stockModuleKey && saleModuleKey && moduleKey === saleModuleKey) {
+        const itemCode = String(deletedRecord.itemCode || "");
+        const quantity = Number(deletedRecord.quantity || 0);
+        const stockIndex = stockRows.findIndex((item) => [item.code, item.itemCode, item.barcode, item.partNo].some((value) => String(value || "").trim() === itemCode));
+        if (stockIndex >= 0 && quantity > 0) stockRows[stockIndex] = { ...stockRows[stockIndex], quantity: Number(stockRows[stockIndex].quantity || 0) + quantity };
+      }
+      const nextSystem: Record<string, unknown> = {
+        ...system,
+        [moduleKey]: rows.filter((row) => String(row.id) !== recordId),
+        ...(deletedRecord && stockModuleKey && (restaurantSale || moduleKey === purchaseModuleKey || moduleKey === returnModuleKey || (saleModuleKey && moduleKey === saleModuleKey)) ? { [stockModuleKey]: stockRows } : {})
+      };
+      if (restaurantSale && deletedRecord) {
+        const orderNo = String(deletedRecord.orderNo || "");
+        const kitchenRows = Array.isArray(system["module-06"]) ? system["module-06"] as Array<Record<string, unknown>> : [];
+        nextSystem["module-06"] = kitchenRows.filter((ticket) => String(ticket.orderId || "") !== recordId);
+        if (moduleKey === "module-04") {
+          const allOrders = [...(Array.isArray(nextSystem["module-04"]) ? nextSystem["module-04"] as Array<Record<string, unknown>> : []),
+            ...(Array.isArray(nextSystem["module-05"]) ? nextSystem["module-05"] as Array<Record<string, unknown>> : [])];
+          nextSystem["module-02"] = restaurantTableRowsAfterOrder(nextSystem, allOrders);
         }
       }
       state.systemSettings.preferences = {
         ...preferences,
         businessSystems: {
           ...current,
-          [systemKey]: {
-            ...system,
-            [moduleKey]: rows.filter((row) => String(row.id) !== recordId),
-            ...(deletedRecord && stockModuleKey && (isSaleModule(moduleKey) || moduleKey === purchaseModuleKey || moduleKey === returnModuleKey) ? { [stockModuleKey]: stockRows } : {})
-          }
+          [systemKey]: nextSystem
         }
       };
       syncBusinessFinance(state, systemKey, recordId, null);
