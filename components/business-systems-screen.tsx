@@ -241,7 +241,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       "module-09": { property:["module-02","name"] }
     },
     "law-office": {
-      "module-03": { client:["module-02","name"] },
+      "module-03": { client:["module-02","name"], court:["module-04","name"], lawyer:["module-07","name"] },
       "module-05": { caseNo:["module-03","caseNo"], court:["module-04","name"] },
       "module-06": { caseNo:["module-03","caseNo"], assignedTo:["module-07","name"] },
       "module-08": { caseNo:["module-03","caseNo"], client:["module-02","name"] },
