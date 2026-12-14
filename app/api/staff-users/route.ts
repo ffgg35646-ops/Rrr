@@ -8,10 +8,10 @@ export const runtime = "nodejs";
 
 async function requireOwner(request: Request) {
   const session = verifySession(bearerToken(request));
-  if (!session?.storeId || !ObjectId.isValid(session.sub)) return { error: "انتهت جلسة الدخول.", status: 401 as const };
+  if (!session?.storeId || !session.accountId || !ObjectId.isValid(session.sub)) return { error: "انتهت جلسة الدخول.", status: 401 as const };
   const db = await getDb();
   const users = db.collection("users");
-  const actor = await users.findOne({ _id: new ObjectId(session.sub), accountId: session.storeId });
+  const actor = await users.findOne({ _id: new ObjectId(session.sub), accountId: session.accountId });
   if (actor?.active === false) return { error: "تم إيقاف هذا الحساب.", status: 403 as const };
   const allowed = Boolean(session.legacyOwner) || actor?.role === "owner" || actor?.role === "admin";
   if (!allowed) return { error: "ليس لديك صلاحية إدارة حسابات المستخدمين.", status: 403 as const };
@@ -35,7 +35,7 @@ export async function GET(request: Request) {
   try {
     const access = await requireOwner(request);
     if ("error" in access) return NextResponse.json({ error: access.error }, { status: access.status });
-    const users = await access.db.collection("users").find({ accountId: access.session.storeId }).toArray();
+    const users = await access.db.collection("users").find({ accountId: access.session.accountId }).toArray();
     return NextResponse.json({ users: users.map((user) => publicUser(user as Record<string, unknown>)) });
   } catch {
     return NextResponse.json({ error: "تعذر تحميل المستخدمين حاليًا." }, { status: 503 });
@@ -59,7 +59,7 @@ export async function POST(request: Request) {
 
     if (action === "disable" || action === "enable") {
       const result = await users.updateOne(
-        { accountId: access.session.storeId, shopUserId },
+        { accountId: access.session.accountId, shopUserId },
         { $set: { active: action === "enable", updatedAt: new Date() } }
       );
       if (!result.matchedCount) return NextResponse.json({ error: "حساب الدخول المرتبط بالمستخدم غير موجود." }, { status: 404 });
@@ -89,7 +89,7 @@ export async function POST(request: Request) {
 
     const existing = await users.findOne({ accountId: access.session.storeId, shopUserId });
     const duplicate = await users.findOne({
-      accountId: access.session.storeId,
+      accountId: access.session.accountId,
       email,
       ...(existing?._id ? { _id: { $ne: existing._id } } : {})
     });
@@ -99,7 +99,7 @@ export async function POST(request: Request) {
     }
 
     const update: Record<string, unknown> = {
-      shopUserId, accountId: access.session.storeId, storeId: access.session.storeId,
+      shopUserId, accountId: access.session.accountId, storeId: access.session.storeId,
       username: email, email, fullName: name, phone, role, branchId,
       active: body.active !== false, emailVerified: true, updatedAt: new Date()
     };
@@ -109,7 +109,7 @@ export async function POST(request: Request) {
       update.passwordHash = await makePasswordHash(password, salt);
     }
     if (existing) {
-      await users.updateOne({ _id: existing._id, accountId: access.session.storeId }, { $set: update });
+      await users.updateOne({ _id: existing._id, accountId: access.session.accountId }, { $set: update });
     } else {
       update.createdAt = new Date();
       await users.insertOne(update);
