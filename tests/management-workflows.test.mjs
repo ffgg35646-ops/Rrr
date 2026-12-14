@@ -559,3 +559,48 @@ test("unreceived purchase orders can be deleted but received orders cannot", () 
   state = applyShopOperation(state,op("purchaseOrder.delete",{purchaseOrderId:order.id},"po-delete-remove"));
   assert.equal(state.purchaseOrders.length,0);
 });
+
+
+test("quote conversion creates its invoice and updates stock atomically exactly once", () => {
+  let state = withTestItem();
+  const customer = state.parties.find((party) => party.c === 1);
+  const quote = {
+    id:"quote-convert-1",code:"QT-CONVERT-1",partyId:customer.id,branchId:"branch-main",
+    cart:[{itemId:"item-1",q:2,p:25,cost:18}],disc:0,total:50,
+    date:"2026-12-14",validUntil:"2026-12-31",notes:"",status:"مفتوح",createdAt:"2026-12-14T10:00:00.000Z"
+  };
+  state = applyShopOperation(state,op("quote.save",{quote},"quote-convert-save"));
+  const stockBefore = state.items[0].stock["branch-main"];
+  state = applyShopOperation(state,op("quote.convert",{
+    quoteId:quote.id,invoiceDate:"2026-12-14",pay:-1
+  },"quote-convert-atomic"));
+  const savedQuote = state.quotes.find((entry) => entry.id === quote.id);
+  const invoice = state.docs.find((entry) => entry.quoteId === quote.id);
+  assert.equal(savedQuote.status,"محول إلى فاتورة");
+  assert.equal(savedQuote.invoiceRef,"QINV-QT-CONVERT-1");
+  assert.ok(invoice);
+  assert.equal(invoice.total,50);
+  assert.equal(state.items[0].stock["branch-main"],stockBefore-2);
+  assert.equal(state.parties.find((party) => party.id === customer.id).bal,50);
+  assert.throws(() => applyShopOperation(state,op("quote.convert",{
+    quoteId:quote.id,invoiceDate:"2026-12-14",pay:-1
+  },"quote-convert-twice")),/بالفعل/);
+});
+
+test("quote conversion failure leaves the quote open and does not create a partial invoice", () => {
+  let state = withTestItem();
+  const customer = state.parties.find((party) => party.c === 1);
+  state.items[0].stock["branch-main"] = 1;
+  const quote = {
+    id:"quote-insufficient",code:"QT-INSUFFICIENT",partyId:customer.id,branchId:"branch-main",
+    cart:[{itemId:"item-1",q:2,p:25,cost:18}],disc:0,total:50,
+    date:"2026-12-14",validUntil:"2026-12-31",notes:"",status:"مفتوح",createdAt:""
+  };
+  state = applyShopOperation(state,op("quote.save",{quote},"quote-insufficient-save"));
+  assert.throws(() => applyShopOperation(state,op("quote.convert",{
+    quoteId:quote.id,invoiceDate:"2026-12-14",pay:-1
+  },"quote-insufficient-convert")),/المخزون لا يكفي/);
+  assert.equal(state.quotes.find((entry) => entry.id === quote.id).status,"مفتوح");
+  assert.equal(state.docs.some((entry) => entry.quoteId === quote.id),false);
+  assert.equal(state.items[0].stock["branch-main"],1);
+});
