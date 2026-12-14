@@ -45,6 +45,9 @@ export async function POST(request: Request) {
       if (!sessionUser || !ObjectId.isValid(sessionUser.sub)) return NextResponse.json({ error: "سجل الدخول إلى حساب الموقع أولًا." }, { status: 401 });
       const actor = await db.collection("users").findOne({ _id: new ObjectId(sessionUser.sub), accountId: sessionUser.accountId });
       if (!actor || actor.active === false) return NextResponse.json({ error: "الحساب غير نشط ولا يمكنه تفعيل الأجهزة." }, { status: 403 });
+      if (!sessionUser.legacyOwner && !["owner", "admin"].includes(String(actor.role || ""))) {
+        return NextResponse.json({ error: "تفعيل الترخيص من الويب متاح لمالك المنشأة أو المدير فقط." }, { status: 403 });
+      }
     }
     const devices = db.collection<LicenseDeviceRecord>("license_devices");
     const key = licenseDeviceKey(platform, deviceId);
