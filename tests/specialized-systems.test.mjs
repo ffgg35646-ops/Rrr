@@ -631,7 +631,7 @@ test("salon queue entries link to bookings and monthly commissions use completed
     ...state.systemSettings.preferences,
     businessSystems: {
       salon: {
-        "module-02": [{id:"client-1",name:"عميل الصالون"}],
+        "module-02": [{id:"client-1",name:"عميل الصالون"},{id:"client-2",name:"عميل آخر"}],
         "module-03": [],
         "module-04": [{id:"employee-1",name:"حلاق 1",status:"نشط",commissionRate:10}],
         "module-05": [{id:"service-1",name:"قص شعر",duration:45,price:100}],
