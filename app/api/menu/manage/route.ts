@@ -46,6 +46,7 @@ function canManageMenu(snapshot: ShopSnapshot, access: AccessContext, type: stri
 }
 
 export async function GET(request: Request) {
+  try {
   const context = await manager(request);
   if (!context) return NextResponse.json({ error: "انتهت جلسة الدخول أو الحساب غير نشط." }, { status: 401 });
   if (!canViewOperation(context.snapshot, context.access, permissionOperation("delivery.update"))) {
@@ -64,12 +65,18 @@ export async function GET(request: Request) {
     } : null,
     orders: orders.map(({ _id, storeId, ...order }) => ({ id: String(_id), ...order }))
   }, { headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    console.error("[menu/manage-get] request failed", error);
+    return NextResponse.json({ error: "تعذر تحميل إدارة المنيو والطلبات الآن، يمكنك المحاولة لاحقًا." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+  }
 }
 
 export async function POST(request: Request) {
+  try {
   const context = await manager(request);
   if (!context) return NextResponse.json({ error: "انتهت جلسة الدخول أو الحساب غير نشط." }, { status: 401 });
-  const body = await request.json().catch(() => ({}));
+  const parsedBody = await request.json().catch(() => ({}));
+  const body = parsedBody && typeof parsedBody === "object" ? parsedBody as Record<string, unknown> : {};
   const action = String(body.action || "");
   const { db, storeId, access } = context;
 
@@ -240,4 +247,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, token }, { headers: { "Cache-Control": "no-store" } });
   }
   return NextResponse.json({ error: "الطلب غير مدعوم." }, { status: 400 });
+  } catch (error) {
+    console.error("[menu/manage-post] request failed", error);
+    return NextResponse.json({ error: "تعذر تنفيذ طلب المنيو الآن، يمكنك المحاولة لاحقًا." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+  }
 }
