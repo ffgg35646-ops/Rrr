@@ -158,6 +158,38 @@ export function restrictSnapshotForAccess(snapshot: ShopSnapshot, access: Access
     result.sellers = result.sellers.filter((row) => row.branchId === branchId);
     result.users = result.users.filter((row) => row.branchId === branchId);
     result.treasuries = result.treasuries.filter((row) => row.branchId === branchId);
+    result.parties = result.parties.map((party) => ({ ...party, bal: 0 }));
+    result.partyLog = [];
+    result.receivables = 0;
+    result.payables = 0;
+    result.balances = [0, 0, 0];
+    result.vouchers = [];
+    result.ledger = [];
+    result.checks = [];
+    result.matches = [];
+    result.expenses = [];
+    result.exp = 0;
+    result.capitalMovements = [];
+    result.financeAccounts = [];
+    result.journalEntries = [];
+    result.costCenters = [];
+    result.accountingPeriods = [];
+    result.transactions = [];
+    const employeeIds = new Set(result.hrms.employees.filter((employee) => employee.branchId === branchId).map((employee) => employee.id));
+    result.hrms = {
+      employees: result.hrms.employees.filter((employee) => employee.branchId === branchId),
+      attendance: result.hrms.attendance.filter((record) => employeeIds.has(String(record.employeeId || ""))),
+      leaves: result.hrms.leaves.filter((record) => employeeIds.has(String(record.employeeId || ""))),
+      payroll: result.hrms.payroll.filter((record) => employeeIds.has(String(record.employeeId || ""))),
+      loans: result.hrms.loans.filter((record) => employeeIds.has(String(record.employeeId || ""))),
+      shifts: result.hrms.shifts,
+      rewards: result.hrms.rewards.filter((record) => employeeIds.has(String(record.employeeId || ""))),
+      applicants: [],
+      evaluations: result.hrms.evaluations.filter((record) => employeeIds.has(String(record.employeeId || "")))
+    };
+    result.crmLeads = [];
+    result.projects = [];
+    result.projectTasks = [];
   }
   return result;
 }
