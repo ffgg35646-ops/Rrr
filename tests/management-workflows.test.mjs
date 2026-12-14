@@ -123,7 +123,7 @@ test("apparel variants keep independent stock through POS sales and returns", ()
     branchId: "branch-main", cart: [{ itemId: item.id, variantId: "black-m", q: 3, p: 180, cost: 100 }],
     disc: 0, total: 540, refId: "variant-sale-1", sellerId: null, pay: -1, reason: "محاولة كمية زائدة",
     date: "2026-12-13", hour: 13, createdAt: "2026-12-13T13:01:00.000Z"
-  } }, "variant-return-over"), /المتبقية لنفس المقاس واللون/);
+  } }, "variant-return-over")), /المتبقية لنفس المقاس واللون/);
 });
 
 test("apparel variant stock supports branch transfers and stocktaking", () => {
@@ -149,4 +149,61 @@ test("apparel variant stock supports branch transfers and stocktaking", () => {
   saved = state.items.find((entry) => entry.id === item.id);
   assert.equal(saved.variants[0].stock["branch-2"], 1);
   assert.equal(saved.stock["branch-2"], 1);
+});
+
+test("expense approval does not post money until approved and cannot be decided twice", () => {
+  let state = createDefaultSnapshot();
+  const openingBalance = state.balances[0];
+  state = applyShopOperation(state, op("approval.submit", { approval: {
+    id: "expense-approval-1", kind: "مصروف", category: "صيانة", amount: 500,
+    account: 0, note: "إصلاح جهاز", requestedBy: "cashier"
+  } }, "expense-request"));
+  assert.equal(state.balances[0], openingBalance);
+  assert.equal(state.expenses.length, 0);
+  assert.equal(state.approvals[0].status, "معلق");
+
+  state = applyShopOperation(state, op("approval.decide", {
+    approvalId: "expense-approval-1", status: "معتمد", decidedBy: "manager"
+  }, "expense-approve"));
+  assert.equal(state.balances[0], openingBalance - 500);
+  assert.equal(state.expenses.length, 1);
+  assert.equal(state.expenses[0].category, "صيانة");
+  assert.equal(state.approvals[0].status, "معتمد");
+  assert.throws(() => applyShopOperation(state, op("approval.decide", {
+    approvalId: "expense-approval-1", status: "معتمد", decidedBy: "manager"
+  }, "expense-approve-again")), /تمت معالجته/);
+
+  state = applyShopOperation(state, op("approval.submit", { approval: {
+    id: "expense-approval-2", kind: "مصروف", category: "نقل", amount: 100,
+    account: 0, note: "", requestedBy: "cashier"
+  } }, "expense-request-2"));
+  state = applyShopOperation(state, op("approval.decide", {
+    approvalId: "expense-approval-2", status: "مرفوض", decidedBy: "manager", note: "غير معتمد"
+  }, "expense-reject"));
+  assert.equal(state.balances[0], openingBalance - 500);
+  assert.equal(state.expenses.length, 1);
+  assert.equal(state.approvals.find((entry) => entry.id === "expense-approval-2").status, "مرفوض");
+});
+
+test("purchase requests remain pending until a manager approves or rejects them", () => {
+  let state = createDefaultSnapshot();
+  const purchaseOrder = {
+    id: "purchase-approval-1", code: "PO-APP-001", partyId: "party-supplier-1", branchId: "branch-main",
+    date: "2026-12-13", lines: [{ itemId: "item-1", description: "كشكول", quantity: 2, price: 18, discount: 0, discountType: "p", tax: 0, total: 36 }],
+    subtotal: 36, invoiceDiscount: 0, invoiceDiscountType: "v", total: 36,
+    notes: "احتياج مخزن", attachments: [], status: "طلب شراء", createdAt: "2026-12-13T10:00:00.000Z"
+  };
+  state = applyShopOperation(state, op("purchaseOrder.save", { purchaseOrder }, "purchase-request"));
+  assert.equal(state.purchaseOrders[0].approvalStatus, "معلق");
+  assert.equal(state.purchaseOrders[0].status, "طلب شراء");
+
+  state = applyShopOperation(state, op("purchaseOrder.approval", {
+    purchaseOrderId: purchaseOrder.id, status: "معتمد", decidedBy: "manager"
+  }, "purchase-approve"));
+  assert.equal(state.purchaseOrders[0].approvalStatus, "معتمد");
+  assert.equal(state.purchaseOrders[0].status, "أمر شراء");
+  assert.equal(state.purchaseOrders[0].approvalBy, "manager");
+  assert.throws(() => applyShopOperation(state, op("purchaseOrder.approval", {
+    purchaseOrderId: purchaseOrder.id, status: "مرفوض", decidedBy: "manager"
+  }, "purchase-approve-again")), /تمت معالجته/);
 });

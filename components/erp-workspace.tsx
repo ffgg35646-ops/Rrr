@@ -2,6 +2,7 @@
 
 import SystemAdminScreen from "@/components/system-admin-screen";
 import ManagementWorkspaces from "@/components/management-workspaces-screen";
+import ApprovalsScreen from "@/components/approvals-screen";
 import SystemSettingsScreen from "@/components/system-settings-screen";
 import HrmsScreen from "@/components/hrms-screen";
 import BusinessSystemsScreen from "@/components/business-systems-screen";
@@ -1423,7 +1424,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       const lines = movementLines.filter((line) => line.itemId && line.quantity !== "").map((line) => ({ itemId: line.itemId, quantity: Number(line.quantity) }));
       if (!branchId || !source.trim() || !lines.length || lines.some((line) => !Number.isFinite(line.quantity) || line.quantity <= 0)) return feedback("راجع المستودع والبيان وكميات الأصناف.", "error");
       if (movementType === "صرف" && lines.some((line) => Number(activeItems.find((item) => item.id === line.itemId)?.stock[branchId] || 0) < line.quantity)) return feedback("يوجد صنف رصيده أقل من الكمية المطلوبة.", "error");
-      if (await run("stock.request", { id: makeId(), branchId, type: movementType, source, note, lines })) {
+      if (await run("stock.request", { id: makeId(), branchId, type: movementType, source, note, lines, requestedBy: username || "" })) {
         setSource(""); setNote(""); setMovementLines([{ itemId: activeItems[0]?.id || "", quantity: "1" }]);
       }
     };
@@ -1453,7 +1454,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
             {movementLines.map((line, index) => <div className="erp-form-grid" key={index}><Field label="الصنف"><SelectInput value={line.itemId} onChange={(event) => setMovementLines((old) => old.map((entry, i) => i === index ? { ...entry, itemId: event.target.value } : entry))}>{activeItems.map((item) => <option key={item.id} value={item.id}>{item.n} · المتاح {getItemStock(item, branchId)}</option>)}</SelectInput></Field><Field label="الكمية"><TextInput type="number" min="0.01" step="0.01" value={line.quantity} onChange={(event) => setMovementLines((old) => old.map((entry, i) => i === index ? { ...entry, quantity: event.target.value } : entry))} required /></Field><Action kind="danger" type="button" onClick={() => setMovementLines((old) => old.filter((_, i) => i !== index))}>حذف البند</Action></div>)}
             <div className="erp-form-actions"><Action kind="secondary" type="button" onClick={() => setMovementLines((old) => [...old, { itemId: activeItems[0]?.id || "", quantity: "1" }])}>＋ إضافة صنف</Action><Action type="submit">إرسال الإذن للمراجعة</Action></div>
           </form>
-          <DataTable headers={["التاريخ","النوع","المصدر","المستودع","الحالة","الإجراءات"]}>{snapshot.stockRequests.map((request) => <tr key={request.id}><td>{dateText(request.date)}</td><td>{request.type}</td><td>{request.source}</td><td>{snapshot.branches.find((branch) => branch.id === request.branchId)?.n || "—"}</td><td>{request.status}</td><td className="erp-actions">{request.status === "في انتظار الإذن" && <><Action onClick={() => run("stock.request.approve", { requestId: request.id })}>موافقة</Action><Action kind="danger" onClick={() => run("stock.request.reject", { requestId: request.id })}>رفض</Action></>}</td></tr>)}{!snapshot.stockRequests.length && <Empty />}</DataTable>
+          <DataTable headers={["التاريخ","النوع","المصدر","المستودع","الحالة","الإجراءات"]}>{snapshot.stockRequests.map((request) => <tr key={request.id}><td>{dateText(request.date)}</td><td>{request.type}</td><td>{request.source}</td><td>{snapshot.branches.find((branch) => branch.id === request.branchId)?.n || "—"}</td><td>{request.status}</td><td className="erp-actions">{request.status === "في انتظار الإذن" && <><Action onClick={() => run("stock.request.approve", { requestId: request.id, decidedBy: username || "" })}>موافقة</Action><Action kind="danger" onClick={() => run("stock.request.reject", { requestId: request.id, decidedBy: username || "", note: window.prompt("سبب الرفض (اختياري):") || "" })}>رفض</Action></>}</td></tr>)}{!snapshot.stockRequests.length && <Empty />}</DataTable>
         </>}
         {tab === "stores" && <>
           <form className="erp-form-grid" onSubmit={saveBranch}><Field label="اسم المستودع / الفرع"><TextInput value={branchName} onChange={(event) => setBranchName(event.target.value)} required /></Field><Field label="العنوان"><TextInput value={branchAddress} onChange={(event) => setBranchAddress(event.target.value)} /></Field><Field label="الهاتف"><TextInput value={branchPhone} onChange={(event) => setBranchPhone(event.target.value)} /></Field><div className="erp-form-actions"><Action type="submit">إضافة مستودع</Action></div></form>
@@ -1613,6 +1614,15 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       if (!(await run("expense.create", { kind, category, account: Number(account), amount: Number(amount), note }))) return;
       setAmount(""); setNote("");
     };
+    const requestApproval = async () => {
+      const value = Number(amount);
+      if (kind !== "مصروف" || !category.trim() || !Number.isFinite(value) || value <= 0) return feedback("طلبات الاعتماد متاحة للمصروفات؛ أدخل بندًا ومبلغًا صحيحًا.", "error");
+      if (!(await run("approval.submit", { approval: {
+        id: makeId(), kind: "مصروف", category: category.trim(), amount: value, account: Number(account),
+        note: note.trim(), requestedBy: username || "", requestedAt: new Date().toISOString()
+      } }))) return;
+      setAmount(""); setNote("");
+    };
     return <>
       <SummaryCards items={[
         ["إجمالي المصروفات", formatMoney(expensesTotal)],
@@ -1627,7 +1637,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           <Field label="الحساب"><SelectInput value={account} onChange={(e) => setAccount(e.target.value)}>{ACCOUNTS.map((name, index) => <option key={name} value={index}>{name}</option>)}</SelectInput></Field>
           <Field label="المبلغ"><TextInput type="number" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} required /></Field>
           <Field label="البيان"><TextInput value={note} onChange={(e) => setNote(e.target.value)} /></Field>
-          <div className="erp-form-actions"><Action type="submit">حفظ الحركة</Action></div>
+          <div className="erp-form-actions"><Action type="submit">تسجيل مباشر</Action>{kind === "مصروف" && <Action kind="secondary" type="button" onClick={() => void requestApproval()}>إرسال للموافقة</Action>}</div>
         </form>
       </Panel>
       <Panel title="سجل المصروفات والإيرادات">
@@ -3917,6 +3927,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     if (page === "تقارير المبيعات") return <Stable.SalesReportsScreen />;
     if (page === "نظام إدارة الموارد البشرية (HRMS)") return <HrmsScreen snapshot={snapshot} onCommit={onCommit} userRole={userRole || ""} username={username || ""} />;
     if (page === "إدارة العملاء والصفقات" || page === "المشاريع والمهام") return <ManagementWorkspaces page={page} snapshot={snapshot} onCommit={onCommit} username={username || ""} />;
+    if (page === "الموافقات") return <ApprovalsScreen snapshot={snapshot} onCommit={onCommit} username={username || ""} />;
     if (page === "دليل الأنظمة" || BUSINESS_SYSTEM_PAGES.includes(page)) return <BusinessSystemsScreen page={page} snapshot={snapshot} onCommit={onCommit} onNavigate={onNavigate || (() => undefined)} />;
     if (page === "التقارير المالية والموارد البشرية") return <Stable.ExtendedReportsScreen />;
     if (page === "مركز الاستعلامات") return <Stable.QueryScreen />;

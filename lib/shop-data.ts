@@ -29,7 +29,7 @@ export type InvoiceDoc = {
   paymentParts?: Array<{ account: number; amount: number }>;
 };
 export type PurchaseOrderLine = { itemId: string; description: string; quantity: number; price: number; discount: number; discountType: "p" | "v"; tax: number; total: number };
-export type PurchaseOrder = { id: string; code: string; partyId: string; branchId: string; date: string; lines: PurchaseOrderLine[]; subtotal: number; invoiceDiscount: number; invoiceDiscountType: "p" | "v"; total: number; notes: string; attachments: Array<{ name: string; type: string; size: number; dataUrl: string }>; status: "طلب شراء" | "أمر شراء"; createdAt: string };
+export type PurchaseOrder = { id: string; code: string; partyId: string; branchId: string; date: string; lines: PurchaseOrderLine[]; subtotal: number; invoiceDiscount: number; invoiceDiscountType: "p" | "v"; total: number; notes: string; attachments: Array<{ name: string; type: string; size: number; dataUrl: string }>; status: "طلب شراء" | "أمر شراء" | "مرفوض"; approvalStatus?: "معلق" | "معتمد" | "مرفوض"; approvalBy?: string; approvalAt?: string; approvalNote?: string; createdAt: string };
 export type SalesQuote = {
   id: string; code: string; partyId: string; branchId: string; cart: InvoiceLine[]; disc: number; total: number;
   date: string; validUntil?: string; notes?: string; status: "مفتوح" | "محول إلى فاتورة" | "ملغي"; invoiceRef?: string;
@@ -60,6 +60,11 @@ export type CashierShift = {
   status: "مفتوحة" | "مغلقة"; closedAt?: string; closingCash?: number;
   expectedCash?: number; variance?: number; notes?: string;
 };
+export type ApprovalRequest = {
+  id: string; kind: "مصروف"; category: string; amount: number; account: AccountIndex; note: string;
+  requestedBy: string; requestedAt: string; status: "معلق" | "معتمد" | "مرفوض";
+  decidedBy?: string; decidedAt?: string; decisionNote?: string; expenseId?: string;
+};
 export type Voucher = { id: string; type: string; partyId: string; parts: number[]; note: string; date: string; allocations?: Array<{ invoiceId: string; amount: number }>; off?: boolean };
 export type LedgerEntry = { id: string; a: AccountIndex; amount: number; date: string; text: string };
 export type CheckRecord = {
@@ -77,11 +82,11 @@ export type ShopUser = {
 };
 export type Seller = { id: string; n: string; code: string; branchId: string; user: string; rate: number; off?: boolean };
 export type StockCount = { branchId: string; start: Record<string, number>; counted: Record<string, number>; openedAt: string };
-export type StockRequest = { id: string; branchId: string; type: "استلام" | "صرف"; source: string; note: string; date: string; lines: Array<{ itemId: string; quantity: number }>; status: "في انتظار الإذن" | "تمت" | "مرفوضة" };
+export type StockRequest = { id: string; branchId: string; type: "استلام" | "صرف"; source: string; note: string; date: string; requestedBy?: string; decidedBy?: string; decidedAt?: string; decisionNote?: string; lines: Array<{ itemId: string; quantity: number }>; status: "في انتظار الإذن" | "تمت" | "مرفوضة" };
 
 export type FinanceAccount = { code: string; name: string; parent: string; branchId?: string; active: boolean };
 export type JournalLine = { account: string; note: string; debit: number; credit: number; costCenterId?: string };
-export type JournalEntry = { id: string; no: string; date: string; description: string; source: string; lines: JournalLine[]; total: number; status: "معلق" | "تمت" | "مرفوض"; createdAt: string };
+export type JournalEntry = { id: string; no: string; date: string; description: string; source: string; lines: JournalLine[]; total: number; status: "معلق" | "تمت" | "مرفوض"; createdAt: string; decidedBy?: string; decidedAt?: string; decisionNote?: string };
 export type FinanceTreasury = { id: string; name: string; code: string; type: "cash" | "bank"; branchId: string; receive: boolean; issue: boolean; active: boolean };
 export type CostCenter = { id: string; code: string; name: string; active: boolean };
 export type AccountingPeriod = { id: string; name: string; date: string; closedAt: string; closingEntryId?: string };
@@ -114,6 +119,7 @@ export type ShopSnapshot = {
   projects: ERPProject[];
   projectTasks: ERPTask[];
   cashierShifts: CashierShift[];
+  approvals: ApprovalRequest[];
   purchaseOrders: PurchaseOrder[];
   financeAccounts: FinanceAccount[];
   journalEntries: JournalEntry[];
@@ -212,6 +218,7 @@ export function createDefaultSnapshot(): ShopSnapshot {
     projects: [],
     projectTasks: [],
     cashierShifts: [],
+    approvals: [],
     purchaseOrders: [],
     financeAccounts: [
       { code: "1", name: "الأصول", parent: "", active: true },
@@ -288,6 +295,7 @@ export function normaliseSnapshot(value: Partial<ShopSnapshot> | null | undefine
   merged.projects = Array.isArray(value.projects) ? value.projects : [];
   merged.projectTasks = Array.isArray(value.projectTasks) ? value.projectTasks.map((task) => ({ ...task, comments: Array.isArray(task.comments) ? task.comments : [] })) : [];
   merged.cashierShifts = Array.isArray(value.cashierShifts) ? value.cashierShifts : [];
+  merged.approvals = Array.isArray(value.approvals) ? value.approvals : [];
   merged.financeAccounts = Array.isArray(value.financeAccounts) ? value.financeAccounts : base.financeAccounts;
   merged.journalEntries = Array.isArray(value.journalEntries) ? value.journalEntries : [];
   merged.treasuries = Array.isArray(value.treasuries) ? value.treasuries : base.treasuries;
@@ -686,6 +694,59 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       shift.status = "مغلقة";
       break;
     }
+    case "approval.submit": {
+      const input = payload.approval as Omit<ApprovalRequest, "status" | "requestedAt"> & { requestedAt?: string };
+      if (!input || input.kind !== "مصروف") throw new Error("نوع طلب الاعتماد غير مدعوم.");
+      const category = String(input.category || "").trim();
+      const amount = Number(input.amount);
+      const account = Number(input.account);
+      if (!category) throw new Error("بند المصروف مطلوب.");
+      requirePositive(amount, "المبلغ");
+      if (!Number.isInteger(account) || account < 0 || account > 2) throw new Error("الحساب غير صحيح.");
+      const id = String(input.id || operation.id);
+      if (state.approvals.some((request) => request.id === id)) break;
+      state.approvals.unshift({
+        id, kind: "مصروف", category, amount, account: account as AccountIndex,
+        note: String(input.note || "").trim(), requestedBy: String(input.requestedBy || ""),
+        requestedAt: input.requestedAt || opDate, status: "معلق"
+      });
+      break;
+    }
+    case "approval.decide": {
+      const request = state.approvals.find((entry) => entry.id === String(payload.approvalId || ""));
+      if (!request || request.status !== "معلق") throw new Error("طلب الاعتماد غير موجود أو تمت معالجته.");
+      const status = String(payload.status || "");
+      if (status !== "معتمد" && status !== "مرفوض") throw new Error("قرار الاعتماد غير صحيح.");
+      const decisionNote = String(payload.note || "").trim();
+      const requestId = request.id;
+      if (status === "معتمد") {
+        const applied = applyShopOperation(state, {
+          id: operation.id + "-approved-expense", type: "expense.create", createdAt: operation.createdAt,
+          payload: { kind: "مصروف", category: request.category, amount: request.amount, account: request.account, note: request.note }
+        });
+        Object.assign(state, applied);
+      }
+      const current = state.approvals.find((entry) => entry.id === requestId);
+      if (!current) throw new Error("تعذر تحديث سجل طلب الاعتماد.");
+      current.status = status as ApprovalRequest["status"];
+      current.decidedBy = String(payload.decidedBy || "");
+      current.decidedAt = opDate;
+      current.decisionNote = decisionNote;
+      current.expenseId = status === "معتمد" ? operation.id + "-approved-expense" : undefined;
+      break;
+    }
+    case "purchaseOrder.approval": {
+      const order = state.purchaseOrders.find((entry) => entry.id === String(payload.purchaseOrderId || ""));
+      if (!order || (order.approvalStatus ?? (order.status === "طلب شراء" ? "معلق" : "معتمد")) !== "معلق") throw new Error("طلب الشراء غير موجود أو تمت معالجته.");
+      const status = String(payload.status || "");
+      if (status !== "معتمد" && status !== "مرفوض") throw new Error("قرار اعتماد طلب الشراء غير صحيح.");
+      order.approvalStatus = status as PurchaseOrder["approvalStatus"];
+      order.status = status === "معتمد" ? "أمر شراء" : "مرفوض";
+      order.approvalBy = String(payload.decidedBy || "");
+      order.approvalAt = opDate;
+      order.approvalNote = String(payload.note || "").trim();
+      break;
+    }
     case "finance.account.save": {
       const input = payload.account as FinanceAccount;
       if (!input || !String(input.code || "").trim() || !String(input.name || "").trim()) throw new Error("كود واسم الحساب مطلوبان.");
@@ -772,6 +833,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         }
       }
       entry.status = payload.status;
+      entry.decidedBy = String(payload.decidedBy || "");
+      entry.decidedAt = opDate;
+      entry.decisionNote = String(payload.note || "").trim();
       break;
     }
     case "finance.treasury.save": {
@@ -844,6 +908,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         notes: String(input.notes || ""),
         attachments,
         status: input.status === "أمر شراء" ? "أمر شراء" : "طلب شراء",
+        approvalStatus: input.status === "أمر شراء" ? "معتمد" : "معلق",
         createdAt: input.createdAt || opDate
       };
       const index = state.purchaseOrders.findIndex((entry) => entry.id === clean.id);
@@ -1045,7 +1110,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!record) throw new Error("السجل غير موجود.");
       const nextStatus = String(payload.status || "");
       if (kind === "leaves" && !["معتمد","مرفوض"].includes(nextStatus)) throw new Error("حالة الإجازة غير صحيحة.");
-      if (kind === "payroll" && !["معتمد","تم الصرف"].includes(nextStatus)) throw new Error("حالة المرتب غير صحيحة.");
+      if (kind === "payroll" && !["معتمد","مرفوض","تم الصرف"].includes(nextStatus)) throw new Error("حالة المرتب غير صحيحة.");
       if (kind === "loans" && !["معتمد","مرفوض","تم الصرف"].includes(nextStatus)) throw new Error("حالة السلفة غير صحيحة.");
       if (kind === "applicants" && !["مقابلة","مقبول","مرفوض","تم التعيين"].includes(nextStatus)) throw new Error("مرحلة التوظيف غير صحيحة.");
       if (kind === "payroll" && nextStatus === "تم الصرف") {
@@ -1057,6 +1122,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         addLedger(state, { ...operation, id: operation.id }, account, -amount, "صرف مرتبات " + record.month);
         addTransaction(state, operation, "صرف مرتبات", "مسير " + record.month, account, amount);
       }
+      record.decidedBy = String(payload.decidedBy || "");
+      record.decidedAt = opDate;
+      record.decisionNote = String(payload.note || "").trim();
       if (kind === "loans" && nextStatus === "تم الصرف") {
         if (record.status !== "معتمد") throw new Error("اعتمد السلفة قبل صرفها.");
         const account = Number(payload.account ?? 0);
@@ -1409,7 +1477,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       state.stockRequests.unshift({
         id: String(payload.id || operation.id), branchId, type,
         source: String(payload.source || "حركة مخزنية"), note: String(payload.note || ""),
-        date: String(payload.date || today()), lines: clean, status: "في انتظار الإذن"
+        date: String(payload.date || today()), requestedBy: String(payload.requestedBy || ""),
+        lines: clean, status: "في انتظار الإذن"
       });
       break;
     }
@@ -1428,6 +1497,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         addStockMovement(state, operation, item, request.branchId, delta, request.type, request.note || request.source);
       });
       request.status = "تمت";
+      request.decidedBy = String(payload.decidedBy || "");
+      request.decidedAt = opDate;
+      request.decisionNote = String(payload.note || "").trim();
       const branch = state.branches.find((entry) => entry.id === request.branchId);
       state.moves.unshift({ id: operation.id, name: request.type, text: request.source + " · " + (branch?.n || ""), date: request.date });
       addTransaction(state, operation, request.type + " مخزني", request.source, 0, request.lines.reduce((n, line) => n + line.quantity, 0));
@@ -1437,6 +1509,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const request = state.stockRequests.find((entry) => entry.id === String(payload.requestId));
       if (!request || request.status !== "في انتظار الإذن") throw new Error("الإذن غير موجود أو تمت معالجته.");
       request.status = "مرفوضة";
+      request.decidedBy = String(payload.decidedBy || "");
+      request.decidedAt = opDate;
+      request.decisionNote = String(payload.note || "").trim();
       break;
     }
     case "stock.adjust": {
