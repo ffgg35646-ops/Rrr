@@ -488,7 +488,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const set = (key: string, value: string) => setDraft((current) => ({ ...current, [key]: value }));
     const reset = () => {
       setDraft(blank()); setCodeEditable(false); setShowPhone(true); setShowEmail(true);
-      setShowAddress(true); setFiles([]); setContacts([]); setCustomValues({});
+      setShowAddress(true); setFiles([]); setContacts([]); setCustomValues({}); setCustomValues({});
     };
     const readFile = (file: File) => new Promise<{ name: string; type: string; size: number; dataUrl: string }>((resolve, reject) => {
       const reader = new FileReader();
@@ -625,7 +625,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const set = (key: string, value: string) => setDraft((current) => ({ ...current, [key]: value }));
     const reset = () => {
       setDraft(blank()); setCodeEditable(false); setShowPhone(true); setShowEmail(true);
-      setShowAddress(true); setFiles([]); setContacts([]);
+      setShowAddress(true); setFiles([]); setContacts([]); setCustomValues({});
     };
     const readFile = (file: File) => new Promise<{ name: string; type: string; size: number; dataUrl: string }>((resolve, reject) => {
       const reader = new FileReader();
@@ -662,7 +662,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         feedback(getUserFacingError(error, "تعذر حفظ المرفقات."), "error");
       } finally { setSaving(false); }
     };
-    return <Panel title="إضافة مورد" hint="إدخال بيانات العميل وحفظها محليًا">
+    return <Panel title="إضافة عميل" hint="إدخال بيانات العميل وحفظها محليًا">
       <form className="supplier-form" onSubmit={save}>
         <div className="supplier-columns">
           <div className="supplier-column">
