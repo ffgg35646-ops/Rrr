@@ -202,7 +202,8 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       "module-05": { patient:["module-02","name"], doctor:["module-03","name"] },
       "module-06": { patient:["module-02","name"], doctor:["module-03","name"] },
       "module-07": { patient:["module-02","name"] },
-      "module-08": { patient:["module-02","name"] }
+      "module-08": { patient:["module-02","name"] },
+      "module-09": { patient:["module-02","name"] }
     },
     pharmacy: {
       "module-03": { itemCode:["module-02","code"], batchNo:["module-04","batchNo"] },
