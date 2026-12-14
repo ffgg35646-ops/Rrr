@@ -1241,7 +1241,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         "clinic:module-04": ["patient","doctor","date","time"],
         "gym:module-05": ["memberNo","date"],
         "salon:module-03": ["client","service","employee","date","time"],
-        "driving-school:module-05": ["trainee","instructor","vehicle","lessonDate","startTime"],
+        "driving-school:module-05": ["trainee","instructor","vehicle","lessonDate","startTime","endTime"],
         "law-office:module-05": ["caseNo","sessionDate","sessionTime"],
         "pharmacy:module-03": ["invoiceNo","itemCode","quantity","date"],
         "pharmacy:module-04": ["code","name","batchNo","quantity","expiry"],
@@ -1271,8 +1271,86 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const conflictRule = conflictRules[ruleKey];
       if (conflictRule) {
         const duplicate = rows.find((row) => String(row.id) !== String(record.id) &&
+          !["ملغي","مرفوض"].includes(String(row.status || "")) &&
           conflictRule.fields.every((key) => String(row[key] ?? "").trim() === String(record[key] ?? "").trim()));
         if (duplicate) throw new Error(conflictRule.message);
+      }
+      const relatedRows = (key: string) => Array.isArray(system[key]) ? system[key] as Array<Record<string, unknown>> : [];
+      const validDate = (value: unknown) => {
+        const date = String(value || "");
+        const parsed = Date.parse(date + "T00:00:00Z");
+        return date.length === 10 && date[4] === "-" && date[7] === "-" &&
+          Number.isFinite(parsed) && new Date(parsed).toISOString().slice(0, 10) === date;
+      };
+      const timeMinutes = (value: unknown) => {
+        const parts = String(value || "").split(":");
+        if (parts.length !== 2 || parts[0].length !== 2 || parts[1].length !== 2) return -1;
+        const hour = Number(parts[0]), minute = Number(parts[1]);
+        return Number.isInteger(hour) && hour >= 0 && hour <= 23 && Number.isInteger(minute) && minute >= 0 && minute <= 59
+          ? hour * 60 + minute : -1;
+      };
+      if (systemKey === "clinic" && moduleKey === "module-04") {
+        const patient = String(record.patient || "").trim();
+        const doctor = String(record.doctor || "").trim();
+        if (!relatedRows("module-02").some((row) => String(row.name || "").trim() === patient)) throw new Error("المريض غير مسجل في ملفات العيادة.");
+        const doctorRecord = relatedRows("module-03").find((row) => String(row.name || "").trim() === doctor);
+        if (!doctorRecord || String(doctorRecord.status || "نشط") === "غير نشط") throw new Error("الطبيب غير مسجل أو غير نشط.");
+        if (!validDate(record.date) || timeMinutes(record.time) < 0) throw new Error("تاريخ أو وقت الموعد غير صحيح.");
+      }
+      if (systemKey === "gym" && moduleKey === "module-05") {
+        const memberNo = String(record.memberNo || "").trim();
+        const date = String(record.date || "");
+        if (!relatedRows("module-02").some((row) => String(row.memberNo || "").trim() === memberNo)) throw new Error("رقم العضوية غير مسجل في الجيم.");
+        const activeSubscription = relatedRows("module-04").some((row) =>
+          String(row.memberNo || "").trim() === memberNo && String(row.status || "") === "نشط" &&
+          String(row.startDate || "") <= date && String(row.endDate || "") >= date
+        );
+        if (!activeSubscription) throw new Error("لا يمكن تسجيل الحضور دون اشتراك نشط يغطي هذا التاريخ.");
+        if (!validDate(date)) throw new Error("تاريخ الحضور غير صحيح.");
+      }
+      if (systemKey === "salon" && moduleKey === "module-03") {
+        const client = String(record.client || "").trim();
+        const serviceName = String(record.service || "").trim();
+        const employeeName = String(record.employee || "").trim();
+        if (!relatedRows("module-02").some((row) => String(row.name || "").trim() === client)) throw new Error("العميل غير مسجل في الصالون.");
+        const service = relatedRows("module-05").find((row) => String(row.name || "").trim() === serviceName);
+        if (!service) throw new Error("الخدمة غير مسجلة في قائمة خدمات الصالون.");
+        const employee = relatedRows("module-04").find((row) => String(row.name || "").trim() === employeeName && String(row.status || "نشط") !== "غير نشط");
+        if (!employee) throw new Error("الحلاق غير مسجل أو غير نشط.");
+        const start = timeMinutes(record.time), duration = Math.max(1, Number(service.duration || 30));
+        if (!validDate(record.date) || start < 0 || !Number.isFinite(duration)) throw new Error("تاريخ أو وقت الحجز غير صحيح.");
+        const overlap = rows.some((row) => String(row.id) !== String(record.id) && String(row.status || "") !== "ملغي" &&
+          String(row.employee || "").trim() === employeeName && String(row.date || "") === String(record.date || "") &&
+          (() => {
+            const otherService = relatedRows("module-05").find((entry) => String(entry.name || "").trim() === String(row.service || "").trim());
+            const otherStart = timeMinutes(row.time);
+            const otherDuration = Math.max(1, Number(otherService?.duration || 30));
+            return otherStart >= 0 && start < otherStart + otherDuration && otherStart < start + duration;
+          })());
+        if (overlap) throw new Error("يوجد حجز آخر متداخل مع وقت الحلاق.");
+      }
+      if (systemKey === "driving-school" && moduleKey === "module-05") {
+        const trainee = String(record.trainee || "").trim();
+        const instructor = String(record.instructor || "").trim();
+        const vehicle = String(record.vehicle || "").trim();
+        if (!relatedRows("module-02").some((row) => String(row.name || "").trim() === trainee)) throw new Error("المتدرب غير مسجل في المدرسة.");
+        const instructorRecord = relatedRows("module-03").find((row) => String(row.name || "").trim() === instructor && String(row.status || "متاح") !== "غير نشط");
+        if (!instructorRecord) throw new Error("المدرب غير مسجل أو غير نشط.");
+        const vehicleRecord = relatedRows("module-04").find((row) => String(row.vehicle || row.plateNo || "").trim() === vehicle);
+        if (!vehicleRecord || !["جاهزة","متاحة"].includes(String(vehicleRecord.status || ""))) throw new Error("المركبة غير مسجلة أو غير جاهزة للتدريب.");
+        const start = timeMinutes(record.startTime), end = timeMinutes(record.endTime);
+        if (!validDate(record.lessonDate) || start < 0 || end <= start) throw new Error("تاريخ الدرس أو فترة الوقت غير صحيحة.");
+        const overlap = rows.some((row) => String(row.id) !== String(record.id) && String(row.status || "") !== "ملغي" &&
+          String(row.lessonDate || "") === String(record.lessonDate || "") &&
+          (String(row.instructor || "").trim() === instructor || String(row.vehicle || "").trim() === vehicle) &&
+          (() => { const otherStart = timeMinutes(row.startTime), otherEnd = timeMinutes(row.endTime); return otherStart >= 0 && otherEnd > otherStart && start < otherEnd && otherStart < end; })());
+        if (overlap) throw new Error("يوجد درس آخر متداخل للمدرب أو المركبة في نفس الموعد.");
+      }
+      if (systemKey === "law-office" && moduleKey === "module-05") {
+        if (!relatedRows("module-03").some((row) => String(row.caseNo || "").trim() === String(record.caseNo || "").trim())) {
+          throw new Error("رقم القضية غير مسجل في ملفات المكتب.");
+        }
+        if (!validDate(record.sessionDate) || timeMinutes(record.sessionTime) < 0) throw new Error("تاريخ أو وقت الجلسة غير صحيح.");
       }
       if (systemKey === "pharmacy" && moduleKey === "module-04") {
         const expiry = String(record.expiry || "");
