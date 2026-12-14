@@ -1356,7 +1356,13 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         "law-office:module-08": ["caseNo","documentType","documentNo","date"],
         "law-office:module-09": ["caseNo","client","date","type","amount","paid"],
         "clinic:module-08": ["invoiceNo","patient","date","total","paid"],
-        "salon:module-03": ["client","service","employee","date","time"],
+        "salon:module-03": ["bookingNo","client","service","employee","date","time"],
+        "salon:module-04": ["name","commissionRate","status"],
+        "salon:module-05": ["name","duration","price"],
+        "salon:module-06": ["ticketNo","client","service","joinedAt","status"],
+        "salon:module-07": ["employee","period"],
+        "salon:module-08": ["name","visits","price","validDays"],
+        "salon:module-09": ["date","type","description","amount"],
         "driving-school:module-05": ["trainee","instructor","vehicle","lessonNo","lessonDate","startTime","endTime","hours"],
         "driving-school:module-06": ["lessonNo","title","duration","content"],
         "driving-school:module-07": ["trainee","lessonNo","lessonDate","hours","attendance","instructor"],
@@ -1494,6 +1500,14 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (!relatedRows("module-02").some((row) => String(row.name || "").trim() === client)) throw new Error("العميل غير مسجل في الصالون.");
         const service = relatedRows("module-05").find((row) => String(row.name || "").trim() === serviceName);
         if (!service) throw new Error("الخدمة غير مسجلة في قائمة خدمات الصالون.");
+        const serviceDuration = Number(service.duration), servicePrice = Number(service.price);
+        if (!Number.isFinite(serviceDuration) || serviceDuration <= 0 || !Number.isFinite(servicePrice) || servicePrice < 0) {
+          throw new Error("مدة الخدمة أو سعرها غير صحيحين في قائمة الخدمات.");
+        }
+        if (rows.some((row) => String(row.id || "") !== String(record.id || "") &&
+            String(row.bookingNo || "").trim().toLowerCase() === String(record.bookingNo || "").trim().toLowerCase())) {
+          throw new Error("رقم الحجز مستخدم بالفعل.");
+        }
         const employee = relatedRows("module-04").find((row) => String(row.name || "").trim() === employeeName && String(row.status || "نشط") !== "غير نشط");
         if (!employee) throw new Error("الحلاق غير مسجل أو غير نشط.");
         const start = timeMinutes(record.time), duration = Math.max(1, Number(service.duration || 30));
@@ -1507,6 +1521,78 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
             return otherStart >= 0 && start < otherStart + otherDuration && otherStart < start + duration;
           })());
         if (overlap) throw new Error("يوجد حجز آخر متداخل مع وقت الحلاق.");
+        record.servicePrice = Math.round(servicePrice * 100) / 100;
+        record.serviceDuration = serviceDuration;
+      }
+      if (systemKey === "salon" && moduleKey === "module-06") {
+        const ticketNo = String(record.ticketNo || "").trim();
+        const bookingNo = String(record.bookingNo || "").trim();
+        const client = String(record.client || "").trim();
+        const serviceName = String(record.service || "").trim();
+        const joinedAt = String(record.joinedAt || "");
+        if (rows.some((row) => String(row.id || "") !== String(record.id || "") &&
+            String(row.ticketNo || "").trim().toLowerCase() === ticketNo.toLowerCase())) {
+          throw new Error("رقم الدور مستخدم بالفعل.");
+        }
+        if (!relatedRows("module-02").some((row) => String(row.name || "").trim() === client) ||
+            !relatedRows("module-05").some((row) => String(row.name || "").trim() === serviceName)) {
+          throw new Error("اختر عميلًا وخدمة مسجلين في الصالون.");
+        }
+        if (bookingNo) {
+          const booking = relatedRows("module-03").find((row) => String(row.bookingNo || "").trim().toLowerCase() === bookingNo.toLowerCase());
+          if (!booking) throw new Error("رقم الحجز غير موجود في مواعيد الصالون.");
+          if (String(booking.status || "") === "ملغي" || String(booking.status || "") === "لم يحضر" || String(booking.status || "") === "تم") {
+            throw new Error("لا يمكن إدخال حجز ملغي أو منتهي إلى طابور الخدمة.");
+          }
+          if (String(booking.client || "").trim() !== client || String(booking.service || "").trim() !== serviceName) {
+            throw new Error("العميل أو الخدمة في الطابور لا يطابق الحجز الأصلي.");
+          }
+        }
+        if (timeMinutes(joinedAt) < 0 || !["منتظر", "جاري", "انتهى", "ملغي"].includes(String(record.status || "منتظر"))) {
+          throw new Error("وقت الانضمام أو حالة الدور غير صحيحة.");
+        }
+        record.status = String(record.status || "منتظر");
+      }
+      if (systemKey === "salon" && moduleKey === "module-07") {
+        const employeeName = String(record.employee || "").trim();
+        const period = String(record.period || "");
+        if (!/^\\d{4}-(0[1-9]|1[0-2])$/.test(period)) throw new Error("فترة العمولة يجب أن تكون بالشكل سنة-شهر.");
+        const employee = relatedRows("module-04").find((row) => String(row.name || "").trim() === employeeName);
+        if (!employee || String(employee.status || "نشط") === "غير نشط") throw new Error("الموظف غير مسجل أو غير نشط في الصالون.");
+        if (rows.some((row) => String(row.id || "") !== String(record.id || "") &&
+            String(row.employee || "").trim() === employeeName && String(row.period || "") === period)) {
+          throw new Error("تم احتساب عمولة هذا الموظف لهذه الفترة بالفعل.");
+        }
+        const start = period + "-01";
+        const [year, month] = period.split("-").map(Number);
+        const end = new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 10);
+        const completedBookings = relatedRows("module-03").filter((row) =>
+          String(row.employee || "").trim() === employeeName && String(row.status || "") === "تم" &&
+          String(row.date || "") >= start && String(row.date || "") < end
+        );
+        const sales = completedBookings.reduce((sum, row) => {
+          const service = relatedRows("module-05").find((item) => String(item.name || "").trim() === String(row.service || "").trim());
+          const unitPrice = Number(row.servicePrice ?? service?.price ?? 0);
+          return sum + (Number.isFinite(unitPrice) && unitPrice > 0 ? unitPrice : 0);
+        }, 0);
+        const rate = Number(employee.commissionRate || 0);
+        record.sales = Math.round(sales * 100) / 100;
+        record.rate = rate;
+        record.commission = Math.round(sales * rate) / 100;
+      }
+      if (systemKey === "salon" && moduleKey === "module-08") {
+        const visits = Number(record.visits), price = Number(record.price), validDays = Number(record.validDays);
+        if (!Number.isInteger(visits) || visits <= 0 || !Number.isFinite(price) || price < 0 ||
+            !Number.isInteger(validDays) || validDays <= 0) {
+          throw new Error("عدد الزيارات والصلاحية يجب أن يكونا أعدادًا صحيحة موجبة، والسعر غير سالب.");
+        }
+      }
+      if (systemKey === "salon" && moduleKey === "module-09") {
+        const amount = Number(record.amount);
+        if (!validDate(record.date) || !["بيع", "مصروف"].includes(String(record.type || "")) ||
+            !Number.isFinite(amount) || amount <= 0) {
+          throw new Error("راجع تاريخ ونوع وقيمة حركة الصالون.");
+        }
       }
       if (systemKey === "driving-school" && moduleKey === "module-05") {
         const trainee = String(record.trainee || "").trim();
@@ -1524,6 +1610,19 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           (String(row.instructor || "").trim() === instructor || String(row.vehicle || "").trim() === vehicle) &&
           (() => { const otherStart = timeMinutes(row.startTime), otherEnd = timeMinutes(row.endTime); return otherStart >= 0 && otherEnd > otherStart && start < otherEnd && otherStart < end; })());
         if (overlap) throw new Error("يوجد درس آخر متداخل للمدرب أو المركبة في نفس الموعد.");
+      }
+      if (systemKey === "salon" && moduleKey === "module-04") {
+        const rate = Number(record.commissionRate || 0);
+        if (!Number.isFinite(rate) || rate < 0 || rate > 100 ||
+            !["نشط", "غير نشط"].includes(String(record.status || "نشط"))) {
+          throw new Error("راجع نسبة عمولة الموظف وحالته.");
+        }
+      }
+      if (systemKey === "salon" && moduleKey === "module-05") {
+        const duration = Number(record.duration), price = Number(record.price);
+        if (!Number.isFinite(duration) || duration <= 0 || !Number.isFinite(price) || price < 0) {
+          throw new Error("مدة الخدمة يجب أن تكون أكبر من صفر وسعرها لا يمكن أن يكون سالبًا.");
+        }
       }
       if (systemKey === "driving-school" && moduleKey === "module-02") {
         const traineeNo = String(record.traineeNo || "").trim();
