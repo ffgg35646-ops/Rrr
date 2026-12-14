@@ -1248,6 +1248,37 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const saleModuleKey = systemKey === "restaurant" ? "" : systemKey === "pharmacy" ? "module-03" : systemKey === "computer-shop" ? "module-06" : systemKey === "spare-parts" ? "module-07" : "";
       const purchaseModuleKey = systemKey === "restaurant" ? "module-07" : systemKey === "pharmacy" ? "module-06" : "";
       const returnModuleKey = systemKey === "pharmacy" ? "module-07" : "";
+      if (systemKey === "pharmacy" && moduleKey === "module-07") {
+        const saleRows = Array.isArray(system["module-03"]) ? system["module-03"] as Array<Record<string, unknown>> : [];
+        const returnRows = Array.isArray(system["module-07"]) ? system["module-07"] as Array<Record<string, unknown>> : [];
+        const originalInvoiceNo = String(record.originalInvoice || "").trim();
+        const original = saleRows.find((row) => String(row.invoiceNo || "").trim() === originalInvoiceNo);
+        const itemCode = String(record.itemCode || "").trim();
+        const quantity = Number(record.quantity || 0);
+        if (!originalInvoiceNo || !original) throw new Error("اختر فاتورة بيع أصلية مسجلة قبل اعتماد المرتجع.");
+        if (!itemCode || itemCode !== String(original.itemCode || "").trim()) throw new Error("الصنف المرتجع لا يطابق الصنف الموجود في فاتورة البيع الأصلية.");
+        if (!Number.isFinite(quantity) || quantity <= 0) throw new Error("أدخل كمية مرتجع أكبر من صفر.");
+        const reservedQuantity = returnRows.filter((row) =>
+          row.id !== record.id && String(row.originalInvoice || "").trim() === originalInvoiceNo &&
+          String(row.itemCode || "").trim() === itemCode && String(row.status || "") !== "مرفوض"
+        ).reduce((sum, row) => sum + Number(row.quantity || 0), 0);
+        if (reservedQuantity + quantity > Number(original.quantity || 0)) throw new Error("كمية المرتجعات تتجاوز الكمية المباعة في الفاتورة الأصلية.");
+        const unitPrice = Number(record.unitPrice ?? original.unitPrice ?? 0);
+        if (!Number.isFinite(unitPrice) || unitPrice < 0) throw new Error("سعر المرتجع غير صحيح.");
+        const status = String(record.status || "قيد المراجعة");
+        if (!["قيد المراجعة", "مقبول", "مرفوض"].includes(status)) throw new Error("حالة المرتجع غير صحيحة.");
+        record.status = status;
+        record.unitPrice = unitPrice;
+        record.amount = Math.round(quantity * unitPrice * 100) / 100;
+      }
+      if (systemKey === "pharmacy" && moduleKey === "module-03") {
+        const returnRows = Array.isArray(system["module-07"]) ? system["module-07"] as Array<Record<string, unknown>> : [];
+        const invoiceNo = String(record.invoiceNo || "").trim();
+        const returnedQuantity = returnRows.filter((row) =>
+          String(row.originalInvoice || "").trim() === invoiceNo && String(row.status || "") !== "مرفوض"
+        ).reduce((sum, row) => sum + Number(row.quantity || 0), 0);
+        if (returnedQuantity > Number(record.quantity || 0)) throw new Error("لا يمكن تقليل كمية الفاتورة عن الكمية المرتجعة أو قيد المراجعة.");
+      }
       const restaurantSale = systemKey === "restaurant" && (moduleKey === "module-04" || moduleKey === "module-05");
       const restaurantKitchen = systemKey === "restaurant" && moduleKey === "module-06";
       const stockRows = stockModuleKey && Array.isArray(system[stockModuleKey]) ? [...system[stockModuleKey]] : [];
@@ -1260,6 +1291,13 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         stockRows[stockIndex] = { ...stockRows[stockIndex], quantity: Math.max(0, Math.round(nextQuantity * 1000000) / 1000000) };
       };
       const isSaleModule = (candidate: string) => Boolean(saleModuleKey && candidate === saleModuleKey);
+      const isStockIncreaseRecord = (candidate: string, row: Record<string, unknown>) => {
+        if (purchaseModuleKey && candidate === purchaseModuleKey) return true;
+        if (returnModuleKey && candidate === returnModuleKey) return systemKey !== "pharmacy" || !String(row.status || "") || String(row.status) === "مقبول";
+        return (systemKey === "computer-shop" || systemKey === "spare-parts") && candidate === saleModuleKey && String(row.transactionType || "بيع") === "شراء";
+      };
+      const isStockDecreaseRecord = (candidate: string, row: Record<string, unknown>) =>
+        Boolean(saleModuleKey && candidate === saleModuleKey && !isStockIncreaseRecord(candidate, row));
       if (restaurantSale) {
         const orderNo = String(record.orderNo || "").trim();
         if (!orderNo) throw new Error("رقم الطلب مطلوب.");
@@ -1335,26 +1373,22 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const consumption = [...consumptionMap.entries()].map(([itemCode, quantity]) => ({ itemCode, quantity: Math.round(quantity * 1000000) / 1000000 }));
         consumption.forEach((part) => adjustStock(part.itemCode, -part.quantity));
         record._stockConsumption = consumption;
-      } else if (isSaleModule(moduleKey)) {
-        if (previousRecord) {
-          const oldCode = String(previousRecord.itemCode || "");
-          const oldQuantity = Number(previousRecord.quantity || 0);
-          if (oldCode && oldQuantity > 0) adjustStock(oldCode, oldQuantity);
+      } else {
+        const previousHasStock = Boolean(previousRecord && (isStockIncreaseRecord(moduleKey, previousRecord) || isStockDecreaseRecord(moduleKey, previousRecord)));
+        const nextHasStock = isStockIncreaseRecord(moduleKey, record) || isStockDecreaseRecord(moduleKey, record);
+        if (stockModuleKey && (previousHasStock || nextHasStock)) {
+          if (previousRecord && previousHasStock) {
+            const oldCode = String(previousRecord.itemCode || "");
+            const oldQuantity = Number(previousRecord.quantity || 0);
+            if (oldCode && oldQuantity > 0) adjustStock(oldCode, isStockIncreaseRecord(moduleKey, previousRecord) ? -oldQuantity : oldQuantity);
+          }
+          if (nextHasStock) {
+            const itemCode = String(record.itemCode || "");
+            const quantity = Number(record.quantity || 0);
+            if (!itemCode || !Number.isFinite(quantity) || quantity <= 0) throw new Error("أدخل كود الصنف وكمية صحيحة لحركة المخزون.");
+            adjustStock(itemCode, isStockIncreaseRecord(moduleKey, record) ? quantity : -quantity);
+          }
         }
-        const itemCode = String(record.itemCode || "");
-        const quantity = Number(record.quantity || 0);
-        if (!itemCode || !Number.isFinite(quantity) || quantity <= 0) throw new Error("أدخل كود الصنف وكمية بيع صحيحة.");
-        adjustStock(itemCode, -quantity);
-      } else if ((purchaseModuleKey && moduleKey === purchaseModuleKey) || (returnModuleKey && moduleKey === returnModuleKey)) {
-        if (previousRecord) {
-          const oldCode = String(previousRecord.itemCode || "");
-          const oldQuantity = Number(previousRecord.quantity || 0);
-          if (oldCode && oldQuantity > 0) adjustStock(oldCode, -oldQuantity);
-        }
-        const itemCode = String(record.itemCode || "");
-        const quantity = Number(record.quantity || 0);
-        if (!itemCode || !Number.isFinite(quantity) || quantity <= 0) throw new Error("أدخل كود الصنف وكمية صحيحة لإضافة المخزون.");
-        adjustStock(itemCode, quantity);
       }
       let linkedRestaurantOrder: { moduleKey: string; rows: Array<Record<string, unknown>> } | null = null;
       if (restaurantKitchen) {
