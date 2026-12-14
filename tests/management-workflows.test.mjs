@@ -448,3 +448,21 @@ test("sales returns cannot increase the original unit price or alter the origina
   assert.equal(valid.docs[0].disc,5);
   assert.equal(valid.items[0].stock["branch-main"],39);
 });
+
+
+test("a valid return remains possible after the original item and customer are deactivated", () => {
+  let state = withTestItem();
+  state = applyShopOperation(state,op("invoice.create",{invoice:{
+    id:"sale-before-disable",code:"INV-BEFORE-DISABLE",name:"المبيعات",partyId:"party-cash",branchId:"branch-main",
+    cart:[{itemId:"item-1",q:1,p:25,cost:18}],disc:0,total:25,refId:null,sellerId:null,
+    pay:-1,date:"2026-12-14",hour:10,createdAt:""
+  }},"sale-before-disable-op"));
+  state.items.find((item) => item.id === "item-1").off = true;
+  state.parties.find((party) => party.id === "party-cash").off = true;
+  const returned = applyShopOperation(state,op("invoice.create",{invoice:{
+    id:"return-after-disable",code:"RET-AFTER-DISABLE",name:"مرتجع مبيعات",partyId:"party-cash",branchId:"branch-main",
+    cart:[{itemId:"item-1",q:1,p:25,cost:18}],disc:0,total:25,refId:"sale-before-disable",sellerId:null,
+    pay:-1,reason:"إرجاع بعد إيقاف الصنف",date:"2026-12-14",hour:11,createdAt:""
+  }},"return-after-disable-op"));
+  assert.equal(returned.items.find((item) => item.id === "item-1").stock["branch-main"],40);
+});
