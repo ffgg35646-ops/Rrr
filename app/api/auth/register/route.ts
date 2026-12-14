@@ -3,25 +3,37 @@ import { randomUUID } from "node:crypto";
 import { getDb } from "@/lib/mongodb";
 import { createSession, makePasswordHash, newPasswordSalt } from "@/lib/auth";
 import { hashSecret, newSecret } from "@/lib/device-sync-auth";
+import nodemailer from "nodemailer";
 
 export const runtime = "nodejs";
 
 async function sendVerification(email: string, token: string) {
-  const key = process.env.RESEND_API_KEY;
-  const from = process.env.EMAIL_FROM;
-  if (!key || !from) throw new Error("Email delivery is not configured.");
-  const origin = (process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || "").replace(/\/$/, "");
-  if (!origin) throw new Error("Application URL is not configured.");
-  const verifyUrl = origin + "/api/auth/verify?token=" + encodeURIComponent(token);
-  const response = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      from, to: [email], subject: "تأكيد البريد الإلكتروني - السيستم",
-      html: "<div dir=\"rtl\" style=\"font-family:Arial,sans-serif\"><h2>تأكيد البريد الإلكتروني</h2><p>اضغط على الرابط التالي لتفعيل حسابك:</p><p><a href=\"" + verifyUrl + "\">تأكيد البريد الإلكتروني</a></p><p>الرابط صالح لمدة 30 دقيقة ويستخدم مرة واحدة.</p></div>"
-    })
+  const gmailUser = process.env.GMAIL_USER;
+  const gmailAppPassword = process.env.GMAIL_APP_PASSWORD;
+  if (!gmailUser || !gmailAppPassword) throw new Error("Gmail delivery is not configured.");
+  const configuredOrigin =
+    process.env.APP_URL ||
+    process.env.NEXT_PUBLIC_APP_URL ||
+    process.env.VERCEL_PROJECT_PRODUCTION_URL ||
+    process.env.VERCEL_URL;
+  if (!configuredOrigin) throw new Error("Application URL is not configured.");
+  const origin = (/^https?:\/\//i.test(configuredOrigin) ? configuredOrigin : "https://" + configuredOrigin).replace(/\/$/, "");
+  let verifyUrl: string;
+  try {
+    verifyUrl = new URL("/api/auth/verify?token=" + encodeURIComponent(token), origin).toString();
+  } catch {
+    throw new Error("Application URL is invalid.");
+  }
+  const transporter = nodemailer.createTransport({
+    service: "gmail",
+    auth: { user: gmailUser, pass: gmailAppPassword.replace(/\s+/g, "") }
   });
-  if (!response.ok) throw new Error("Email verification delivery failed.");
+  await transporter.sendMail({
+    from: gmailUser,
+    to: email,
+    subject: "تأكيد البريد الإلكتروني - السيستم",
+    html: `<div dir="rtl" style="font-family:Arial,sans-serif"><h2>تأكيد البريد الإلكتروني</h2><p>اضغط على الرابط التالي لتفعيل حسابك:</p><p><a href="${verifyUrl}">تأكيد البريد الإلكتروني</a></p><p>الرابط صالح لمدة 30 دقيقة ويستخدم مرة واحدة.</p></div>`
+  });
 }
 
 export async function POST(request: Request) {

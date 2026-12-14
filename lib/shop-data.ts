@@ -522,6 +522,26 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
     return recalculate(state);
   }
 
+  if (operation.type === "data.import") {
+    const entries = Array.isArray(payload.entries) ? payload.entries as Array<{ type?: string; payload?: Record<string, unknown> }> : [];
+    if (!entries.length || entries.length > 500) throw new Error("ملف الاستيراد يجب أن يحتوي على 1 إلى 500 سجل.");
+    // Work on an isolated deep copy so a rejected row cannot leave earlier rows partially applied.
+    let importedState = normaliseSnapshot(JSON.parse(JSON.stringify(state)) as ShopSnapshot);
+    entries.forEach((entry, index) => {
+      if (!entry || !["item.save", "party.save"].includes(String(entry.type || "")) || !entry.payload) {
+        throw new Error("نوع سجل غير مسموح في الاستيراد عند السطر " + (index + 1) + ".");
+      }
+      importedState = applyShopOperation(importedState, {
+        id: String(operation.id) + "-import-" + index,
+        type: String(entry.type),
+        payload: entry.payload,
+        createdAt: opDate
+      });
+    });
+    Object.assign(state, importedState);
+    return recalculate(state);
+  }
+
   // Compatibility for quick entries created by the first version of REE.
   if (operation.type === "sale" || operation.type === "purchase" || operation.type === "expense") {
     const amount = Number(operation.amount);
@@ -1387,7 +1407,22 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!branchId || !state.branches.some((branch) => branch.id === branchId && !branch.off)) {
         throw new Error("اختر فرعًا نشطًا للفاتورة.");
       }
+      if (doc.name === "المبيعات" && String(doc.cashier || "").trim()) {
+        const cashier = String(doc.cashier).trim();
+        const shift = state.cashierShifts.find((entry) =>
+          entry.id === String(doc.shiftId || "") &&
+          entry.cashier === cashier &&
+          entry.branchId === branchId &&
+          entry.status === "مفتوحة"
+        );
+        if (!shift) throw new Error("افتح وردية للكاشير في الفرع المحدد قبل تسجيل البيع.");
+      }
       const stockDirection = doc.name === "المبيعات" || doc.name === "مرتجع مشتريات" ? -1 : 1;
+      const inventorySettings = state.systemSettings.preferences?.inventory;
+      const allowNegativeStock = Boolean(
+        inventorySettings && typeof inventorySettings === "object" && !Array.isArray(inventorySettings) &&
+        (inventorySettings as Record<string, unknown>).allowNegativeStock
+      );
       if (!["المبيعات", "المشتريات", "مرتجع مبيعات", "مرتجع مشتريات"].includes(doc.name)) throw new Error("نوع الفاتورة غير صحيح.");
       const account = doc.pay === null ? -1 : Number(doc.pay);
       if (!Number.isInteger(account) || account < -1 || account > 2) throw new Error("طريقة الدفع غير صحيحة.");
@@ -1433,7 +1468,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (item.variants?.length && !variantId) throw new Error("اختر المقاس واللون للصنف " + item.n + " قبل تسجيل الحركة.");
         if (variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف.");
         const available = variant ? Number(variant.stock[branchId] || 0) : Number(item.stock[branchId] || 0);
-        if (stockDirection < 0 && available < quantity) {
+        if (stockDirection < 0 && available < quantity && !allowNegativeStock) {
           throw new Error("الكمية المطلوبة أكبر من المخزون المتاح للصنف " + item.n + (variant ? " · " + variant.color + " · " + variant.size : ""));
         }
       });

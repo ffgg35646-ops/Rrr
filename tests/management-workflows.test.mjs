@@ -228,3 +228,76 @@ test("purchase requests remain pending until a manager approves or rejects them"
     purchaseOrderId: purchaseOrder.id, status: "مرفوض", decidedBy: "manager"
   }, "purchase-approve-again")), /تمت معالجته/);
 });
+
+
+test("POS cashiers cannot post a sale without their own open shift", () => {
+  let state = withTestItem();
+  state = applyShopOperation(state, op("party.save", {
+    party: { id: "pos-customer", n: "عميل POS", phone: "", c: 1, bal: 0 }
+  }, "pos-customer-save"));
+  const invoice = {
+    id: "pos-shift-required", code: "POS-SHIFT-1", name: "المبيعات", partyId: "pos-customer",
+    branchId: "branch-main", cart: [{ itemId: "item-1", q: 1, p: 25, cost: 18 }],
+    disc: 0, total: 25, refId: null, sellerId: null, pay: -1,
+    cashier: "cashier-1", shiftId: undefined, date: "2026-12-14", hour: 12,
+    createdAt: "2026-12-14T12:00:00.000Z"
+  };
+  assert.throws(() => applyShopOperation(state, op("invoice.create", { invoice }, "pos-without-shift")), /افتح وردية/);
+  state = applyShopOperation(state, op("shift.open", {
+    shiftId: "shift-cashier-1", cashier: "cashier-1", branchId: "branch-main", openingCash: 100
+  }, "pos-open-shift"));
+  state = applyShopOperation(state, op("invoice.create", {
+    invoice: { ...invoice, shiftId: "shift-cashier-1" }
+  }, "pos-with-shift"));
+  assert.equal(state.docs[0].shiftId, "shift-cashier-1");
+});
+
+test("inventory allow-negative-stock setting is enforced by invoice operations", () => {
+  const invoice = {
+    id: "negative-stock-sale", code: "INV-NEG-1", name: "المبيعات", partyId: "party-customer-1",
+    branchId: "branch-main", cart: [{ itemId: "item-1", q: 41, p: 25, cost: 18 }],
+    disc: 0, total: 1025, refId: null, sellerId: null, pay: -1,
+    date: "2026-12-14", hour: 12, createdAt: "2026-12-14T12:00:00.000Z"
+  };
+  let state = withTestItem();
+  state = applyShopOperation(state, op("party.save", {
+    party: { id: "party-customer-1", n: "عميل اختبار", phone: "", c: 1, bal: 0 }
+  }, "negative-stock-customer"));
+  assert.throws(() => applyShopOperation(state, op("invoice.create", { invoice }, "negative-stock-denied")), /المخزون المتاح/);
+  state.systemSettings.preferences = {
+    ...(state.systemSettings.preferences || {}),
+    inventory: { allowNegativeStock: true }
+  };
+  state = applyShopOperation(state, op("invoice.create", { invoice }, "negative-stock-allowed"));
+  assert.equal(state.items.find((item) => item.id === "item-1").stock["branch-main"], -1);
+});
+
+
+test("CSV batch import applies items and counterparties atomically", () => {
+  const initial = createDefaultSnapshot();
+  const initialPartyCount = initial.parties.length;
+  const item = {
+    id: "import-item-1", code: "IMP-001", n: "صنف مستورد", bar: "622000009999",
+    cat: "مستلزمات", unit: "قطعة", cost: 10, price: 15, min: 2,
+    stock: { "branch-main": 8 }, variants: []
+  };
+  const imported = applyShopOperation(initial, op("data.import", {
+    entries: [
+      { type: "item.save", payload: { item } },
+      { type: "party.save", payload: { party: { id: "import-customer-1", n: "عميل مستورد", phone: "01000000001", c: 1, bal: 25 } } }
+    ]
+  }, "import-valid-batch"));
+  assert.equal(imported.items.length, 1);
+  assert.equal(imported.items[0].stock["branch-main"], 8);
+  assert.equal(imported.parties.length, initialPartyCount + 1);
+  assert.equal(imported.parties.find((party) => party.id === "import-customer-1").bal, 25);
+
+  assert.throws(() => applyShopOperation(initial, op("data.import", {
+    entries: [
+      { type: "item.save", payload: { item } },
+      { type: "party.save", payload: { party: { id: "invalid-party", n: "", phone: "", c: 1, bal: 0 } } }
+    ]
+  }, "import-invalid-batch")), /اسم العميل أو المورد مطلوب/);
+  assert.equal(initial.items.length, 0);
+  assert.equal(initial.parties.length, initialPartyCount);
+});

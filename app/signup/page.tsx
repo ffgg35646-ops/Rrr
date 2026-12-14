@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { localDb, type AuthSession } from "@/lib/local-db";
 
 type RegisterResponse = {
@@ -108,7 +109,7 @@ export default function SignupPage() {
         <button className="primary login-submit" type="submit" disabled={busy}>
           {busy ? "جارٍ إنشاء الحساب..." : "إنشاء الحساب"}
         </button>
-        <a className="login-submit" href="/" style={{ display: "block", textAlign: "center", textDecoration: "none" }}>لدي حساب بالفعل</a>
+        <Link className="login-submit" href="/" style={{ display: "block", textAlign: "center", textDecoration: "none" }}>لدي حساب بالفعل</Link>
         <div className="login-foot">يتطلب إنشاء الحساب اتصالًا بالإنترنت.</div>
       </form>
     </div>
