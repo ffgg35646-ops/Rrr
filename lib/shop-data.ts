@@ -1350,6 +1350,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         "real-estate:module-08": ["date","type","property","description","amount"],
         "real-estate:module-09": ["documentNo","property","documentType","issueDate"],
         "law-office:module-03": ["caseNo","client","caseType","court","lawyer","filingDate"],
+        "law-office:module-04": ["name","circuit"],
+        "law-office:module-05": ["caseNo","sessionDate","sessionTime"],
+        "law-office:module-06": ["task","caseNo","assignedTo","dueDate"],
+        "law-office:module-08": ["caseNo","documentType","documentNo","date"],
         "law-office:module-09": ["caseNo","client","date","type","amount","paid"],
         "clinic:module-08": ["invoiceNo","patient","date","total","paid"],
         "salon:module-03": ["client","service","employee","date","time"],
@@ -1375,6 +1379,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         "real-estate:module-05": { fields:["contractNo","dueDate"], message:"تم تسجيل قسط لهذا العقد في نفس تاريخ الاستحقاق." },
         "real-estate:module-09": { fields:["documentNo"], message:"رقم المستند مسجل بالفعل." },
         "law-office:module-03": { fields:["caseNo"], message:"رقم القضية مسجل بالفعل." },
+        "law-office:module-04": { fields:["name"], message:"اسم المحكمة مسجل بالفعل." },
+        "law-office:module-08": { fields:["documentNo"], message:"رقم المستند مسجل بالفعل لهذه القضية." },
         "clinic:module-08": { fields:["invoiceNo"], message:"رقم فاتورة العيادة مستخدم بالفعل." },
         "clinic:module-09": { fields:["policyNo"], message:"رقم وثيقة التأمين مسجل بالفعل." },
         "salon:module-03": { fields:["employee","date","time"], message:"هذا الموعد محجوز بالفعل للحلاق في نفس الوقت." },
@@ -1512,11 +1518,61 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           (() => { const otherStart = timeMinutes(row.startTime), otherEnd = timeMinutes(row.endTime); return otherStart >= 0 && otherEnd > otherStart && start < otherEnd && otherStart < end; })());
         if (overlap) throw new Error("يوجد درس آخر متداخل للمدرب أو المركبة في نفس الموعد.");
       }
+      if (systemKey === "law-office" && moduleKey === "module-03") {
+        const client = String(record.client || "").trim();
+        const court = String(record.court || "").trim();
+        const lawyer = String(record.lawyer || "").trim();
+        if (!relatedRows("module-02").some((row) => String(row.name || "").trim() === client)) {
+          throw new Error("الموكل غير مسجل في دليل عملاء المكتب.");
+        }
+        if (!relatedRows("module-04").some((row) => String(row.name || "").trim() === court)) {
+          throw new Error("المحكمة أو الدائرة غير مسجلة في دليل المحاكم.");
+        }
+        if (!relatedRows("module-07").some((row) => String(row.name || "").trim() === lawyer)) {
+          throw new Error("المحامي المسؤول غير مسجل ضمن فريق المكتب.");
+        }
+        if (!validDate(record.filingDate)) throw new Error("تاريخ قيد القضية غير صحيح.");
+        if (!["جديدة", "منظورة", "مؤجلة", "محكوم", "مغلقة"].includes(String(record.status || "جديدة"))) {
+          throw new Error("حالة القضية غير صحيحة.");
+        }
+      }
+      if (systemKey === "law-office" && moduleKey === "module-04") {
+        if (!String(record.name || "").trim() || !String(record.circuit || "").trim()) {
+          throw new Error("اسم المحكمة والدائرة مطلوبان.");
+        }
+      }
       if (systemKey === "law-office" && moduleKey === "module-05") {
+        const caseNo = String(record.caseNo || "").trim();
+        const caseRecord = relatedRows("module-03").find((row) => String(row.caseNo || "").trim() === caseNo);
+        if (!caseRecord) throw new Error("رقم القضية غير مسجل في ملفات المكتب.");
+        if (!relatedRows("module-04").some((row) => String(row.name || "").trim() === String(record.court || "").trim())) {
+          throw new Error("المحكمة المحددة غير مسجلة في دليل المحاكم.");
+        }
+        if (String(caseRecord.court || "").trim() && String(caseRecord.court || "").trim() !== String(record.court || "").trim()) {
+          throw new Error("المحكمة في الجلسة لا تطابق المحكمة المسجلة في ملف القضية.");
+        }
+        if (!validDate(record.sessionDate) || timeMinutes(record.sessionTime) < 0) throw new Error("تاريخ أو وقت الجلسة غير صحيح.");
+      }
+      if (systemKey === "law-office" && moduleKey === "module-06") {
+        const caseNo = String(record.caseNo || "").trim();
+        if (!relatedRows("module-03").some((row) => String(row.caseNo || "").trim() === caseNo)) {
+          throw new Error("رقم القضية غير مسجل في ملفات المكتب.");
+        }
+        if (!relatedRows("module-07").some((row) => String(row.name || "").trim() === String(record.assignedTo || "").trim())) {
+          throw new Error("المسؤول عن المهمة غير مسجل ضمن فريق المكتب.");
+        }
+        if (!validDate(record.dueDate) || !["عادية", "عالية", "عاجلة"].includes(String(record.priority || "عادية")) ||
+            !["جديدة", "قيد التنفيذ", "مكتملة"].includes(String(record.status || "جديدة"))) {
+          throw new Error("راجع موعد المهمة والأولوية والحالة.");
+        }
+      }
+      if (systemKey === "law-office" && moduleKey === "module-08") {
         if (!relatedRows("module-03").some((row) => String(row.caseNo || "").trim() === String(record.caseNo || "").trim())) {
           throw new Error("رقم القضية غير مسجل في ملفات المكتب.");
         }
-        if (!validDate(record.sessionDate) || timeMinutes(record.sessionTime) < 0) throw new Error("تاريخ أو وقت الجلسة غير صحيح.");
+        if (!validDate(record.date) || !String(record.description || "").trim()) {
+          throw new Error("تاريخ المستند ووصفه مطلوبان بشكل صحيح.");
+        }
       }
       if (systemKey === "gym" && moduleKey === "module-04") {
         const memberNo = String(record.memberNo || "").trim();
