@@ -111,6 +111,28 @@ test("clothing delivery uses catalog prices, applies the best matching promotion
   assert.equal(state.docs[0].sourceSystem,"clothing");
 });
 
+test("clothing promotion value does not consume the cashier's manual discount allowance", () => {
+  let state = withTestItem();
+  state.items[0].price = 100;
+  state.systemSettings.preferences.sales = { ...state.systemSettings.preferences.sales, allowEditPrice: false };
+  state.systemSettings.preferences.cashierDiscountLimitPercent = 10;
+  state = applyShopOperation(state,op("promotion.save",{promotion:{
+    id:"offer-20",name:"عرض 20%",kind:"p",value:20,target:"all",targetId:"",
+    startsAt:"2026-12-01",endsAt:"2026-12-31",active:true
+  }},"offer-20-save"));
+  const makeInvoice = (id,disc) => ({
+    id,name:"المبيعات",partyId:"party-cash",branchId:"branch-main",
+    cart:[{itemId:"item-1",q:1,p:100,cost:18}],disc,total:100-disc,
+    sourceSystem:"clothing",refId:null,sellerId:null,pay:-1,paidAmount:0,
+    date:"2026-12-14",hour:10,createdAt:""
+  });
+  // A 20% verified offer plus a 5% manual discount is within the cashier's 10% allowance.
+  state = applyShopOperation(state,op("invoice.create",{invoice:makeInvoice("promo-plus-manual-5",25)},"promo-plus-manual-5-op"));
+  assert.equal(state.docs[0].disc,25);
+  assert.equal(state.docs[0].total,75);
+  assert.throws(() => applyShopOperation(state,op("invoice.create",{invoice:makeInvoice("promo-plus-manual-15",35)},"promo-plus-manual-15-op")),/الخصم اليدوي تجاوز الحد/);
+});
+
 test("clothing sales returns inherit the source activity tag for accurate reporting", () => {
   let state = withTestItem();
   state = applyShopOperation(state,op("invoice.create",{invoice:{
