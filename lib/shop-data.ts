@@ -2205,6 +2205,48 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       state.quotes = state.quotes.filter((x) => x.id !== quote.id);
       break;
     }
+    case "quote.convert": {
+      const quote = state.quotes.find((entry) => entry.id === String(payload.quoteId || ""));
+      if (!quote) throw new Error("عرض السعر غير موجود.");
+      if (quote.invoiceRef || quote.status === "محول إلى فاتورة") throw new Error("تم تحويل عرض السعر إلى فاتورة بالفعل.");
+      if (quote.status !== "مفتوح") throw new Error("لا يمكن تحويل عرض سعر ملغي أو غير مفتوح.");
+      if (quote.validUntil && String(quote.validUntil) < today()) throw new Error("انتهت صلاحية عرض السعر ولا يمكن تحويله إلى فاتورة.");
+      const existingInvoice = state.docs.find((entry) => entry.quoteId === quote.id);
+      if (existingInvoice) {
+        quote.status = "محول إلى فاتورة";
+        quote.invoiceRef = existingInvoice.code || existingInvoice.id;
+        quote.updatedAt = opDate;
+        break;
+      }
+      const invoiceDate = String(payload.invoiceDate || today());
+      const parsedInvoiceDate = Date.parse(invoiceDate + "T00:00:00Z");
+      if (invoiceDate.length !== 10 || invoiceDate[4] !== "-" || invoiceDate[7] !== "-" ||
+        !Number.isFinite(parsedInvoiceDate) || new Date(parsedInvoiceDate).toISOString().slice(0, 10) !== invoiceDate ||
+        invoiceDate < quote.date) throw new Error("تاريخ الفاتورة غير صحيح أو يسبق عرض السعر.");
+      const invoiceId = "quote-invoice:" + quote.id;
+      const invoiceCode = "QINV-" + quote.code;
+      if (state.docs.some((entry) => entry.id !== invoiceId && entry.code === invoiceCode)) throw new Error("رقم فاتورة عرض السعر مستخدم بالفعل.");
+      const invoice: InvoiceDoc = {
+        id: invoiceId, code: invoiceCode, quoteId: quote.id, name: "المبيعات",
+        partyId: quote.partyId, branchId: quote.branchId,
+        cart: quote.cart.map((line) => ({ ...line })),
+        disc: quote.disc, taxAmount: 0, total: quote.total,
+        refId: null, sellerId: null, pay: Number(payload.pay ?? -1),
+        discountApprovedBy: quote.discountApprovedBy,
+        date: invoiceDate, hour: 0, createdAt: opDate
+      };
+      quote.status = "محول إلى فاتورة";
+      quote.invoiceRef = invoiceCode;
+      quote.updatedAt = opDate;
+      const nestedState = applyShopOperation(state, {
+        id: operation.id + ":invoice",
+        type: "invoice.create",
+        payload: { invoice },
+        createdAt: opDate
+      });
+      Object.assign(state, nestedState);
+      break;
+    }
     case "quote.converted": {
       const quote = state.quotes.find((x) => x.id === String(payload.quoteId));
       const invoice = state.docs.find((x) => x.id === String(payload.invoiceId));
