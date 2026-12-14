@@ -19,6 +19,9 @@ export async function POST(request: Request) {
       accountId: session.accountId
     });
     if (!actor || actor.active === false) return NextResponse.json({ error: "الحساب غير نشط أو لا يملك صلاحية ربط الأجهزة." }, { status: 403 });
+    if (!session.legacyOwner && !["owner", "admin"].includes(String(actor.role || ""))) {
+      return NextResponse.json({ error: "ربط برنامج Windows متاح لمالك المنشأة أو المدير فقط." }, { status: 403 });
+    }
     const codes = db.collection("device_pairing_codes");
     const pairing = await codes.findOne({ codeHash: hashSecret(code), status: "pending", expiresAt: { $gt: new Date() } });
     if (!pairing) return NextResponse.json({ error: "الكود غير صالح أو منتهي أو تم استخدامه." }, { status: 404 });
