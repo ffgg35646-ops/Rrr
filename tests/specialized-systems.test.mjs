@@ -536,6 +536,50 @@ test("gym subscriptions, real-estate contracts and installments, law fees, and c
   }), /المريض غير مسجل/);
 });
 
+test("clinic consultations, prescriptions, tests and insurance policies require valid patient and doctor links", () => {
+  let state = createDefaultSnapshot();
+  state.systemSettings.preferences = {
+    ...state.systemSettings.preferences,
+    businessSystems: {
+      clinic: {
+        "module-02": [{ id:"patient-1", name:"مريض مسجل" }],
+        "module-03": [{ id:"doctor-1", name:"د. سارة", status:"نشط" }],
+        "module-05": [],
+        "module-06": [],
+        "module-07": [],
+        "module-09": []
+      }
+    }
+  };
+  state = saveBusiness(state,"clinic-consult","clinic","module-05",{
+    id:"consult-1",patient:"مريض مسجل",doctor:"د. سارة",date:"2026-12-14",diagnosis:"تشخيص",treatment:"خطة علاج"
+  });
+  state = saveBusiness(state,"clinic-prescription","clinic","module-06",{
+    id:"prescription-1",patient:"مريض مسجل",doctor:"د. سارة",date:"2026-12-14",medicine:"دواء",dose:"قرص",duration:"5 أيام"
+  });
+  state = saveBusiness(state,"clinic-test","clinic","module-07",{
+    id:"test-1",patient:"مريض مسجل",testName:"تحليل",requestedAt:"2026-12-14",status:"مطلوب"
+  });
+  state = saveBusiness(state,"clinic-policy","clinic","module-09",{
+    id:"policy-1",insurer:"شركة التأمين",policyNo:"POL-1",patient:"مريض مسجل",coverage:80,expiry:"2027-12-31"
+  });
+  const clinic = state.systemSettings.preferences.businessSystems.clinic;
+  assert.equal(clinic["module-05"].length,1);
+  assert.equal(clinic["module-06"].length,1);
+  assert.equal(clinic["module-07"][0].status,"مطلوب");
+  assert.equal(clinic["module-09"][0].status,"سارية");
+
+  assert.throws(()=>saveBusiness(state,"clinic-consult-wrong-patient","clinic","module-05",{
+    id:"consult-2",patient:"مريض غير مسجل",doctor:"د. سارة",date:"2026-12-14",diagnosis:"تشخيص",treatment:"علاج"
+  }),/المريض غير مسجل/);
+  assert.throws(()=>saveBusiness(state,"clinic-prescription-wrong-doctor","clinic","module-06",{
+    id:"prescription-2",patient:"مريض مسجل",doctor:"د. غير موجود",date:"2026-12-14",medicine:"دواء",dose:"قرص",duration:"5 أيام"
+  }),/الطبيب غير مسجل/);
+  assert.throws(()=>saveBusiness(state,"clinic-insurance-invalid-rate","clinic","module-09",{
+    id:"policy-2",insurer:"شركة",policyNo:"POL-2",patient:"مريض مسجل",coverage:140,expiry:"2027-12-31"
+  }),/نسبة التغطية/);
+});
+
 test("specialized appointment and attendance conflicts are rejected by the data layer", () => {
   const cases = [
     {system:"clinic",module:"module-04",seed:{
