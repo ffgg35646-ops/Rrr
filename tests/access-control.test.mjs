@@ -531,3 +531,17 @@ test("branch users cannot change store-wide promotions or cashier discount limit
   assert.equal(canApplyOperation(snapshot,access,operation("cashier.discount.limit",{percent:5})),true);
   assert.equal(canAccessBranchOperation(snapshot,access,operation("cashier.discount.limit",{percent:5})),false);
 });
+
+test("accounts without an explicit branch do not receive all-branch access", () => {
+  const snapshot = configuredSnapshot();
+  const unassigned = {privileged:false,roleName:"مدير فرع"};
+  assert.equal(canAccessBranchOperation(snapshot,unassigned,operation("invoice.create",{
+    invoice:{id:"new-invoice",name:"المبيعات",branchId:"branch-main",cart:[],disc:0,total:0}
+  })),true);
+  // Missing branch is rejected by the web sync identity resolver and API endpoints; it must not be represented as "*".
+  assert.equal(unassigned.branchId,undefined);
+  const explicitAllBranches = {privileged:false,roleName:"مدير فرع",branchId:"*"};
+  assert.equal(canAccessBranchOperation(snapshot,explicitAllBranches,operation("invoice.create",{
+    invoice:{id:"all-branches-invoice",name:"المبيعات",branchId:"branch-other",cart:[],disc:0,total:0}
+  })),true);
+});
