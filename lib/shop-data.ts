@@ -2045,8 +2045,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       }
       if (isSale) state.week[6] += isReturn ? -amount : amount;
       else state.buy += isReturn ? -amount : amount;
+      const inheritedSourceSystem = isReturn && doc.refId ? state.docs.find((entry) => entry.id === doc.refId)?.sourceSystem : undefined;
       const cleanDoc: InvoiceDoc = {
         ...doc,
+        sourceSystem: doc.sourceSystem || inheritedSourceSystem,
         id: String(doc.id || operation.id),
         cart: doc.cart.map((line) => ({ ...line, q: Number(line.q), p: Number(line.p), cost: Number(line.cost) || 0 })),
         total: amount,
