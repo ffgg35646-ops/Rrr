@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { getUserFacingError } from "@/lib/user-facing-error";
 import type { ApprovalRequest, ShopSnapshot } from "@/lib/shop-data";
 
 type Props = {
@@ -89,7 +90,7 @@ export default function ApprovalsScreen({ snapshot, onCommit, username }: Props)
       }
       setMessage(status === "معتمد" ? "تم اعتماد الطلب وتسجيل أثره في النظام." : "تم رفض الطلب وتسجيل القرار.");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "تعذر تنفيذ قرار الاعتماد.");
+      setMessage(getUserFacingError(error, "تعذر تنفيذ قرار الاعتماد."));
     } finally {
       setBusyKey("");
     }
