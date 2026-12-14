@@ -33,18 +33,21 @@ button:disabled{opacity:.55;cursor:not-allowed}
 <input id="url" type="url" placeholder="https://your-system-domain.com" autocomplete="url" required>
 <button type="submit">حفظ الرابط وفتح البرنامج</button>
 </form>
-<button class="secondary" id="signup" type="button">إنشاء حساب الموقع من المتصفح</button>
+<button class="secondary" id="login" type="button">لدي حساب موقع — تسجيل الدخول</button>
+<button class="secondary" id="signup" type="button">ليس لدي حساب — إنشاء حساب الموقع</button>
 <div id="message" role="alert"></div>
 <div class="note"><b>تعرّف على نوعي الحساب:</b><br>
 • حساب Windows محلي: في أول تشغيل أنشئ اسم المدير وكلمة المرور بنفسك. لا توجد كلمة مرور افتراضية.<br>
-• حساب الموقع: يُنشأ من صفحة التسجيل، ويحتاج تأكيد البريد عبر Gmail. بعد ذلك يمكنك ربط جهاز Windows من داخل النظام لمزامنة البيانات.
+• حساب الموقع: سجّل الدخول إذا كان لديك حساب، أو أنشئ حسابًا جديدًا وأكّد البريد عبر Gmail. بعد ذلك اربط جهاز Windows من داخل النظام لمزامنة البيانات.
 </div>
 </main>
 <script>
 const input=document.getElementById("url");
 const signup=document.getElementById("signup");
+const login=document.getElementById("login");
 const message=document.getElementById("message");
 function cleanUrl(){try{const u=new URL(input.value.trim());if(u.protocol!=="https:"&&!(u.protocol==="http:"&&["localhost","127.0.0.1"].includes(u.hostname)))return "";return u.origin;}catch{return "";}}
 signup.addEventListener("click",async()=>{const url=cleanUrl();if(!url){message.textContent="أدخل رابط HTTPS صحيحًا أولًا.";return;}const result=await window.rrrDesktop.openSignup(url);if(!result.ok)message.textContent="تعذر فتح صفحة التسجيل. راجع رابط النظام.";});
+login.addEventListener("click",async()=>{const url=cleanUrl();if(!url){message.textContent="أدخل رابط HTTPS صحيحًا أولًا.";return;}const result=await window.rrrDesktop.openWebsite(url);if(!result.ok)message.textContent="تعذر فتح صفحة تسجيل الدخول. راجع رابط النظام.";});
 document.getElementById("form").addEventListener("submit",async event=>{event.preventDefault();message.textContent="";const result=await window.rrrDesktop.saveUrl(input.value);if(!result.ok)message.textContent=result.message||"تعذر حفظ الرابط.";});
 </script></body></html>
