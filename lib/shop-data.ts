@@ -1898,9 +1898,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       requirePositive(amount, "صافي الفاتورة");
       if (doc.name === "مرتجع مبيعات" && !String(doc.reason || "").trim()) throw new Error("سبب إرجاع المبيعات مطلوب.");
       if (doc.name === "مرتجع مشتريات" && !String(doc.reason || "").trim()) throw new Error("سبب إرجاع المشتريات مطلوب.");
+      if (isReturn && !String(doc.refId || "").trim()) throw new Error("اختر الفاتورة الأصلية للمرتجع.");
       if (isReturn && doc.refId) {
         const source = state.docs.find((x) => x.id === doc.refId && x.partyId === doc.partyId && x.name === (doc.name === "مرتجع مبيعات" ? "المبيعات" : "المشتريات"));
-        if (!source) throw new Error("الفاتورة الأصلية غير موجودة لهذا الطرف.");
+        if (!source || String(source.branchId || branchId) !== branchId) throw new Error("الفاتورة الأصلية غير موجودة لهذا الطرف أو لا تتبع الفرع المحدد.");
         const returnQuantities = new Map<string, number>();
         doc.cart.forEach((line) => {
           const key = String(line.itemId) + "::" + String(line.variantId || "");
