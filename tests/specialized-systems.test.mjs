@@ -5,6 +5,73 @@ import { applyShopOperation, createDefaultSnapshot } from "../lib/shop-data.ts";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 
+function restaurantSnapshot() {
+  const state = createDefaultSnapshot();
+  state.systemSettings.preferences = {
+    ...state.systemSettings.preferences,
+    businessSystems: {
+      restaurant: {
+        "module-02": [
+          { id: "table-1", tableNo: "1", area: "الصالة الرئيسية", seats: 4, status: "متاحة" },
+          { id: "table-2", tableNo: "2", area: "الصالة الرئيسية", seats: 2, status: "محجوزة" }
+        ],
+        "module-03": [
+          {
+            id: "menu-rice", itemCode: "MEAL-01", name: "وجبة أرز",
+            unitPrice: 90, available: "نعم",
+            recipe: "RICE-01:0.20\nCHICKEN-01:0.10"
+          }
+        ],
+        "module-08": [
+          { id: "ingredient-rice", itemCode: "RICE-01", name: "أرز", quantity: 12, cost: 20 },
+          { id: "ingredient-chicken", itemCode: "CHICKEN-01", name: "دجاج", quantity: 10, cost: 100 }
+        ]
+      }
+    }
+  };
+  return state;
+}
+
+function saveBusiness(state, id, systemKey, moduleKey, record, time = "2026-12-14T10:00:00.000Z") {
+  return applyShopOperation(state, {
+    id,
+    type: "business.record.save",
+    baseVersion: state.version,
+    createdAt: time,
+    payload: { systemKey, moduleKey, record }
+  });
+}
+
+function deleteBusiness(state, id, systemKey, moduleKey, recordId) {
+  return applyShopOperation(state, {
+    id,
+    type: "business.record.delete",
+    baseVersion: state.version,
+    createdAt: "2026-12-14T10:30:00.000Z",
+    payload: { systemKey, moduleKey, recordId }
+  });
+}
+
+function makeDineInOrder(overrides = {}) {
+  return {
+    id: "restaurant-order-1",
+    orderNo: "R-1001",
+    tableNo: "1",
+    waiter: "موظف الصالة",
+    itemCode: "MEAL-01",
+    itemName: "وجبة أرز",
+    quantity: 3,
+    unitPrice: 90,
+    discount: 0,
+    total: 270,
+    paid: 0,
+    paymentMethod: "نقدي",
+    date: "2026-12-14",
+    status: "جديد",
+    ...overrides
+  };
+}
+
 test("cashier and clothing remain available as specialized-system entries", () => {
   const app = read("../app/page.tsx");
   const workspace = read("../components/erp-workspace.tsx");
@@ -13,99 +80,168 @@ test("cashier and clothing remain available as specialized-system entries", () =
   assert.match(app, /"نظام إدارة الملابس"/);
   assert.match(guide, /name: "نظام الكاشير"/);
   assert.match(guide, /name: "نظام إدارة الملابس"/);
-  assert.match(workspace, /page === "نظام الكاشير".*Stable\.PosScreen/s);
+  assert.match(workspace, /page === "نظام الكاشير".*Stable\\.PosScreen/s);
   assert.match(workspace, /page === "نظام إدارة الملابس".*ClothingCommerceScreen/s);
 });
 
-test("restaurant appears in the specialized menu and has operational modules", () => {
+test("restaurant appears in the specialized menu with recipes, kitchen queue and receipt printing", () => {
   const app = read("../app/page.tsx");
   const guide = read("../components/business-systems-screen.tsx");
   const workspace = read("../components/erp-workspace.tsx");
   assert.match(app, /"نظام إدارة المطاعم"/);
   assert.match(guide, /key: "restaurant", name: "نظام إدارة المطاعم"/);
-  assert.match(guide, /restaurant: \[/);
+  assert.match(guide, /وصفة الوجبة/);
+  assert.match(guide, /طباعة إيصال 80 مم/);
+  assert.match(guide, /تذكرة المطبخ/);
   assert.match(workspace, /"نظام إدارة المطاعم"/);
 });
 
-test("restaurant orders deduct ingredient stock and deleting the order restores it", () => {
-  const initial = createDefaultSnapshot();
-  initial.systemSettings.preferences = {
-    ...initial.systemSettings.preferences,
-    businessSystems: {
-      restaurant: {
-        "module-08": [
-          { id: "ingredient-rice", itemCode: "RICE-01", name: "أرز", quantity: 12, cost: 20 }
-        ]
-      }
-    }
-  };
-  const order = {
-    id: "op-restaurant-order",
-    type: "business.record.save",
-    baseVersion: initial.version,
-    createdAt: "2026-12-14T10:00:00.000Z",
-    payload: {
-      systemKey: "restaurant",
-      moduleKey: "module-04",
-      record: {
-        id: "restaurant-order-1", orderNo: "R-1001",
-        itemCode: "RICE-01", itemName: "وجبة أرز",
-        quantity: 3, unitPrice: 90, discount: 0, total: 270, paid: 0,
-        date: "2026-12-14"
-      }
-    }
-  };
-  const sold = applyShopOperation(initial, order);
-  assert.equal(sold.systemSettings.preferences.businessSystems.restaurant["module-08"][0].quantity, 9);
+test("restaurant sale consumes every recipe ingredient and creates a linked kitchen ticket", () => {
+  const initial = restaurantSnapshot();
+  const sold = saveBusiness(initial, "op-order", "restaurant", "module-04", makeDineInOrder());
+  const system = sold.systemSettings.preferences.businessSystems.restaurant;
 
-  const restored = applyShopOperation(sold, {
-    id: "op-restaurant-delete",
-    type: "business.record.delete",
-    baseVersion: sold.version,
-    createdAt: "2026-12-14T10:05:00.000Z",
-    payload: { systemKey: "restaurant", moduleKey: "module-04", recordId: "restaurant-order-1" }
-  });
-  assert.equal(restored.systemSettings.preferences.businessSystems.restaurant["module-08"][0].quantity, 12);
+  assert.equal(system["module-08"].find(row => row.itemCode === "RICE-01").quantity, 11.4);
+  assert.equal(system["module-08"].find(row => row.itemCode === "CHICKEN-01").quantity, 9.7);
+  assert.equal(system["module-02"].find(row => row.tableNo === "1").status, "مشغولة");
+  assert.equal(system["module-02"].find(row => row.tableNo === "2").status, "محجوزة");
+  assert.deepEqual(system["module-04"][0]._stockConsumption, [
+    { itemCode: "RICE-01", quantity: 0.6 },
+    { itemCode: "CHICKEN-01", quantity: 0.3 }
+  ]);
+
+  const ticket = system["module-06"].find(row => row.orderId === "restaurant-order-1");
+  assert.ok(ticket, "sale should automatically create a kitchen ticket");
+  assert.equal(ticket.orderNo, "R-1001");
+  assert.equal(ticket.status, "انتظار");
+  assert.equal(ticket.itemName, "وجبة أرز");
+});
+
+test("restaurant order edits reverse the old recipe usage and apply the new quantity", () => {
+  const initial = restaurantSnapshot();
+  const sold = saveBusiness(initial, "op-order", "restaurant", "module-04", makeDineInOrder());
+  const edited = saveBusiness(
+    sold,
+    "op-order-edit",
+    "restaurant",
+    "module-04",
+    makeDineInOrder({ quantity: 4, total: 360 }),
+    "2026-12-14T10:10:00.000Z"
+  );
+  const system = edited.systemSettings.preferences.businessSystems.restaurant;
+  assert.equal(system["module-08"].find(row => row.itemCode === "RICE-01").quantity, 11.2);
+  assert.equal(system["module-08"].find(row => row.itemCode === "CHICKEN-01").quantity, 9.6);
+  assert.equal(system["module-06"].filter(row => row.orderId === "restaurant-order-1").length, 1);
+  assert.equal(system["module-06"][0].quantity, 4);
+});
+
+test("recipe edits do not rewrite stock already consumed by an existing order", () => {
+  const initial = restaurantSnapshot();
+  const sold = saveBusiness(initial, "op-order", "restaurant", "module-04", makeDineInOrder());
+  const menu = sold.systemSettings.preferences.businessSystems.restaurant["module-03"][0];
+  const changedMenu = saveBusiness(
+    sold,
+    "op-menu-edit",
+    "restaurant",
+    "module-03",
+    { ...menu, recipe: "RICE-01:0.50" },
+    "2026-12-14T10:15:00.000Z"
+  );
+  const deleted = deleteBusiness(changedMenu, "op-order-delete", "restaurant", "module-04", "restaurant-order-1");
+  const stock = deleted.systemSettings.preferences.businessSystems.restaurant["module-08"];
+  assert.equal(stock.find(row => row.itemCode === "RICE-01").quantity, 12);
+  assert.equal(stock.find(row => row.itemCode === "CHICKEN-01").quantity, 10);
+  assert.equal(deleted.systemSettings.preferences.businessSystems.restaurant["module-06"].length, 0);
+  assert.equal(deleted.systemSettings.preferences.businessSystems.restaurant["module-02"].find(row => row.tableNo === "1").status, "متاحة");
+});
+
+test("restaurant kitchen statuses update the linked dine-in order and release the table after delivery", () => {
+  const initial = restaurantSnapshot();
+  const sold = saveBusiness(initial, "op-order", "restaurant", "module-04", makeDineInOrder());
+  const system = sold.systemSettings.preferences.businessSystems.restaurant;
+  const ticket = system["module-06"][0];
+
+  const preparing = saveBusiness(sold, "op-kitchen-preparing", "restaurant", "module-06", { ...ticket, status: "قيد التحضير" });
+  assert.equal(preparing.systemSettings.preferences.businessSystems.restaurant["module-04"][0].status, "قيد التجهيز");
+
+  const readyTicket = preparing.systemSettings.preferences.businessSystems.restaurant["module-06"][0];
+  const ready = saveBusiness(preparing, "op-kitchen-ready", "restaurant", "module-06", { ...readyTicket, status: "جاهز" });
+  assert.equal(ready.systemSettings.preferences.businessSystems.restaurant["module-04"][0].status, "جاهز");
+
+  const readyTicketAgain = ready.systemSettings.preferences.businessSystems.restaurant["module-06"][0];
+  const delivered = saveBusiness(ready, "op-kitchen-delivered", "restaurant", "module-06", { ...readyTicketAgain, status: "تم التسليم" });
+  const result = delivered.systemSettings.preferences.businessSystems.restaurant;
+  assert.equal(result["module-04"][0].status, "تم التسليم");
+  assert.equal(result["module-02"].find(row => row.tableNo === "1").status, "متاحة");
+});
+
+test("restaurant kitchen tickets cannot be deleted while an order is active", () => {
+  const sold = saveBusiness(restaurantSnapshot(), "op-order", "restaurant", "module-04", makeDineInOrder());
+  const ticket = sold.systemSettings.preferences.businessSystems.restaurant["module-06"][0];
+  assert.throws(
+    () => deleteBusiness(sold, "op-ticket-delete", "restaurant", "module-06", ticket.id),
+    /لا يمكن حذف تذكرة مطبخ/
+  );
+});
+
+test("restaurant rejects missing menu items, invalid recipes, and insufficient ingredients without partial stock changes", () => {
+  const initial = restaurantSnapshot();
+  const noMenu = makeDineInOrder({ itemCode: "UNKNOWN" });
+  assert.throws(() => saveBusiness(initial, "op-no-menu", "restaurant", "module-04", noMenu), /الوجبة غير موجودة/);
+
+  const menu = initial.systemSettings.preferences.businessSystems.restaurant["module-03"][0];
+  const badRecipe = saveBusiness(initial, "op-bad-recipe", "restaurant", "module-03", { ...menu, recipe: "RICE-01:0" });
+  assert.throws(() => saveBusiness(badRecipe, "op-bad-order", "restaurant", "module-04", makeDineInOrder()), /صيغة الوصفة غير صحيحة|أكبر من صفر/);
+
+  const shortStock = restaurantSnapshot();
+  shortStock.systemSettings.preferences.businessSystems.restaurant["module-08"][0].quantity = 0.2;
+  assert.throws(() => saveBusiness(shortStock, "op-short-stock", "restaurant", "module-04", makeDineInOrder()), /لا تكفي/);
+  assert.equal(shortStock.systemSettings.preferences.businessSystems.restaurant["module-08"][0].quantity, 0.2);
+});
+
+test("restaurant delivery orders require customer contact and address", () => {
+  const initial = restaurantSnapshot();
+  const order = makeDineInOrder({ id: "delivery-1", orderNo: "D-1001", tableNo: "", customer: "", phone: "", address: "" });
+  assert.throws(() => saveBusiness(initial, "op-delivery", "restaurant", "module-05", order), /اسم العميل والهاتف وعنوان التوصيل/);
 });
 
 test("restaurant purchases add ingredient stock", () => {
-  const initial = createDefaultSnapshot();
-  initial.systemSettings.preferences = {
-    ...initial.systemSettings.preferences,
-    businessSystems: {
-      restaurant: {
-        "module-08": [
-          { id: "ingredient-rice", itemCode: "RICE-01", name: "أرز", quantity: 12, cost: 20 }
-        ]
-      }
-    }
-  };
-  const purchased = applyShopOperation(initial, {
-    id: "op-restaurant-purchase",
-    type: "business.record.save",
-    baseVersion: initial.version,
-    createdAt: "2026-12-14T11:00:00.000Z",
-    payload: {
-      systemKey: "restaurant",
-      moduleKey: "module-07",
-      record: {
-        id: "restaurant-purchase-1", invoiceNo: "P-1001",
-        itemCode: "RICE-01", itemName: "أرز", quantity: 5,
-        unitCost: 20, total: 100, paid: 0, date: "2026-12-14"
-      }
-    }
-  });
-  assert.equal(purchased.systemSettings.preferences.businessSystems.restaurant["module-08"][0].quantity, 17);
+  const initial = restaurantSnapshot();
+  const purchased = saveBusiness(initial, "op-purchase", "restaurant", "module-07", {
+    id: "restaurant-purchase-1", invoiceNo: "P-1001", supplier: "مورد الخامات",
+    itemCode: "RICE-01", itemName: "أرز", quantity: 5,
+    unitCost: 20, total: 100, paid: 0, date: "2026-12-14"
+  }, "2026-12-14T11:00:00.000Z");
+  assert.equal(purchased.systemSettings.preferences.businessSystems.restaurant["module-08"].find(row => row.itemCode === "RICE-01").quantity, 17);
+});
+
+test("restaurant cannot delete ingredients referenced by a menu recipe", () => {
+  const initial = restaurantSnapshot();
+  const system = initial.systemSettings.preferences.businessSystems.restaurant;
+  assert.throws(
+    () => deleteBusiness(initial, "op-delete-ingredient", "restaurant", "module-08", "ingredient-rice"),
+    /لا يمكن حذف خامة مرتبطة بوصفة/
+  );
+});
+
+test("restaurant payments update the shared cash ledger and order deletion reverses the movement", () => {
+  const initial = restaurantSnapshot();
+  const sold = saveBusiness(initial, "op-paid-order", "restaurant", "module-04", makeDineInOrder({ id: "paid-order-1", orderNo: "R-2001", paid: 120 }), "2026-12-14T12:00:00.000Z");
+  assert.equal(sold.balances[0], 120);
+  assert.equal(sold.expenses.some(entry => entry.sourceSystem === "restaurant" && entry.sourceRecordId === "paid-order-1"), true);
+  const deleted = deleteBusiness(sold, "op-paid-order-delete", "restaurant", "module-04", "paid-order-1");
+  assert.equal(deleted.balances[0], 0);
+  assert.equal(deleted.expenses.some(entry => entry.sourceSystem === "restaurant" && entry.sourceRecordId === "paid-order-1"), false);
 });
 
 test("every configured navigation item has a real page route or supported dynamic route", () => {
   const app = read("../app/page.tsx");
   const workspace = read("../components/erp-workspace.tsx");
-  const menu = app.match(/const MENU: Record<string, string\[\]> = \{([\s\S]*?)\n\};/);
+  const menu = app.match(/const MENU: Record<string, string\\[\\]> = \\{([\\s\\S]*?)\\n\\};/);
   assert.ok(menu, "main navigation MENU must be defined");
-  const menuItems = [...menu[1].matchAll(/"[^"]+": \[([^\]]*)\]/g)].flatMap(group => [...group[1].matchAll(/"([^"]+)"/g)].map(match => match[1]));
+  const menuItems = [...menu[1].matchAll(/"[^"]+": \\[([^\\]]*)\\]/g)].flatMap(group => [...group[1].matchAll(/"([^"]+)"/g)].map(match => match[1]));
   const explicitRoutes = new Set([...workspace.matchAll(/page === "([^"]+)"/g)].map(match => match[1]));
-  const dynamicList = workspace.match(/const BUSINESS_SYSTEM_PAGES = \[([^\]]+)\]/);
+  const dynamicList = workspace.match(/const BUSINESS_SYSTEM_PAGES = \\[([^\\]]+)\\]/);
   assert.ok(dynamicList, "specialized system route list must be defined");
   const specializedRoutes = new Set([...dynamicList[1].matchAll(/"([^"]+)"/g)].map(match => match[1]));
   const externalRoutes = new Set(["مركز المزامنة"]);
