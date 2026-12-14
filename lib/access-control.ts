@@ -283,10 +283,6 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
     const role = String(user?.role || "").trim().toLowerCase();
     return Boolean(user && branchMatches(user.branchId) && role !== "admin" && role !== "owner");
   }
-  if (operation.type === "user.toggle") {
-    const user = snapshot.users.find((row) => row.id === String(payload.userId || ""));
-    return Boolean(user && branchMatches(user.branchId));
-  }
   if (operation.type === "shift.close") {
     const shift = snapshot.cashierShifts.find((row) => row.id === String(payload.shiftId || ""));
     return Boolean(shift && branchMatches(shift.branchId));
@@ -296,6 +292,7 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
   }
   if (operation.type === "transfer.create") return false;
   if (operation.type === "item.toggle" || operation.type === "category.save" || operation.type === "category.delete" ||
+      operation.type === "promotion.save" || operation.type === "promotion.delete" || operation.type === "cashier.discount.limit" ||
       operation.type === "branch.save" || operation.type === "branch.toggle" || operation.type === "system.settings.save" ||
       operation.type === "data.import" || operation.type === "rename" || operation.type.startsWith("finance.") ||
       ["sale", "purchase", "expense", "expense.create", "voucher.create", "capital.move", "balances.set", "account.adjust", "money.transfer",
