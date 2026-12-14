@@ -419,3 +419,32 @@ test("HRMS save operations cannot forge paid or approved states and validate fin
     id:"reward-invalid",employeeId:"hr-emp",kind:"مكافأة",amount:-50,date:"2026-12-14"
   }},"reward-invalid-op")),/مبلغًا صحيحًا/);
 });
+
+
+test("sales returns cannot increase the original unit price or alter the original discount ratio", () => {
+  let state = withTestItem();
+  state.balances[0] = 100;
+  state = applyShopOperation(state,op("invoice.create",{invoice:{
+    id:"discounted-source",code:"INV-DISC",name:"المبيعات",partyId:"party-cash",branchId:"branch-main",
+    cart:[{itemId:"item-1",q:2,p:25,cost:18}],disc:10,total:40,refId:null,sellerId:null,
+    pay:0,paidAmount:40,paymentParts:[{account:0,amount:40}],date:"2026-12-14",hour:10,createdAt:""
+  }},"discounted-source-op"));
+  assert.throws(() => applyShopOperation(state,op("invoice.create",{invoice:{
+    id:"return-inflated",code:"RET-INFLATED",name:"مرتجع مبيعات",partyId:"party-cash",branchId:"branch-main",
+    cart:[{itemId:"item-1",q:1,p:100,cost:18}],disc:0,total:100,refId:"discounted-source",sellerId:null,
+    pay:0,reason:"مرتجع",date:"2026-12-14"
+  }},"return-inflated-op")),/سعر المرتجع يجب أن يطابق/);
+  assert.throws(() => applyShopOperation(state,op("invoice.create",{invoice:{
+    id:"return-discount-forged",code:"RET-DISC-FORGED",name:"مرتجع مبيعات",partyId:"party-cash",branchId:"branch-main",
+    cart:[{itemId:"item-1",q:1,p:25,cost:18}],disc:0,total:25,refId:"discounted-source",sellerId:null,
+    pay:0,reason:"مرتجع",date:"2026-12-14"
+  }},"return-discount-forged-op")),/خصم المرتجع يجب أن يُحسب/);
+  const valid = applyShopOperation(state,op("invoice.create",{invoice:{
+    id:"return-discount-valid",code:"RET-DISC-VALID",name:"مرتجع مبيعات",partyId:"party-cash",branchId:"branch-main",
+    cart:[{itemId:"item-1",q:1,p:25,cost:18}],disc:5,total:20,refId:"discounted-source",sellerId:null,
+    pay:0,reason:"مرتجع",date:"2026-12-14"
+  }},"return-discount-valid-op"));
+  assert.equal(valid.docs[0].total,20);
+  assert.equal(valid.docs[0].disc,5);
+  assert.equal(valid.items[0].stock["branch-main"],39);
+});
