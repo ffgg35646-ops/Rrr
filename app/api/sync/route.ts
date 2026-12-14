@@ -261,16 +261,16 @@ export async function POST(request: Request) {
             rejection = "ليس لديك صلاحية تنفيذ هذه العملية. راجع مدير المنشأة لتعديل صلاحيات دورك.";
             return;
           }
+          if (operation.type === "item.delete" && !access.privileged) {
+            rejection = "الحذف النهائي للصنف يؤثر على كل الفروع؛ يلزم تنفيذه من حساب إدارة مركزي مخوّل.";
+            return;
+          }
           if (!access.privileged && access.branchId && access.branchId !== "*") {
             const payload = operation.payload || {};
             const nested = ["invoice", "purchaseOrder", "quote", "deliveryOrder", "request", "shift", "seller", "user", "branch", "check", "party"].map((key) => payload[key]).find((value) => value && typeof value === "object" && "branchId" in value) as { branchId?: unknown } | undefined;
             const operationBranch = String(payload.branchId || nested?.branchId || "");
             if (operationBranch && operationBranch !== access.branchId) {
               rejection = "لا يمكنك تنفيذ عملية على فرع غير الفرع المحدد لحسابك.";
-              return;
-            }
-            if (operation.type === "item.delete") {
-              rejection = "الحذف النهائي للصنف يؤثر على كل الفروع؛ يلزم تنفيذه من حساب إدارة مركزي.";
               return;
             }
             if (operation.type === "transfer.create") {
