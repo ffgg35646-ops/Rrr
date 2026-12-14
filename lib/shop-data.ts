@@ -1221,6 +1221,38 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const rows = Array.isArray(system[moduleKey]) ? [...system[moduleKey]] : [];
       const index = rows.findIndex((row) => String(row.id) === String(record.id));
       const previousRecord = index >= 0 ? rows[index] : null;
+      const requiredFields: Record<string, string[]> = {
+        "clinic:module-04": ["patient","doctor","date","time"],
+        "gym:module-05": ["memberNo","date"],
+        "salon:module-03": ["client","service","employee","date","time"],
+        "driving-school:module-05": ["trainee","instructor","vehicle","lessonDate","startTime"],
+        "law-office:module-05": ["caseNo","sessionDate","sessionTime"],
+        "restaurant:module-02": ["tableNo"],
+        "restaurant:module-03": ["itemCode","name"],
+        "restaurant:module-08": ["itemCode","name"]
+      };
+      const conflictRules: Record<string, { fields: string[]; message: string }> = {
+        "clinic:module-04": { fields:["doctor","date","time"], message:"لدى الطبيب موعد آخر في نفس الوقت." },
+        "gym:module-05": { fields:["memberNo","date"], message:"تم تسجيل حضور هذا العضو في هذا اليوم بالفعل." },
+        "salon:module-03": { fields:["employee","date","time"], message:"هذا الموعد محجوز بالفعل للحلاق في نفس الوقت." },
+        "driving-school:module-05": { fields:["instructor","vehicle","lessonDate","startTime"], message:"يوجد درس آخر للمدرب أو المركبة في نفس الموعد." },
+        "law-office:module-05": { fields:["caseNo","sessionDate","sessionTime"], message:"تم تسجيل جلسة لهذه القضية في نفس الموعد." },
+        "restaurant:module-02": { fields:["tableNo"], message:"رقم الطاولة مسجل بالفعل." },
+        "restaurant:module-03": { fields:["itemCode"], message:"كود الصنف مسجل بالفعل في قائمة الطعام." },
+        "restaurant:module-08": { fields:["itemCode"], message:"كود الخامة/الصنف موجود بالفعل في المخزون." }
+      };
+      const ruleKey = systemKey + ":" + moduleKey;
+      const required = requiredFields[ruleKey] || [];
+      if (required.some((key) => !String(record[key] ?? "").trim())) throw new Error("أكمل الحقول المطلوبة قبل حفظ السجل.");
+      const conflictRule = conflictRules[ruleKey];
+      if (conflictRule) {
+        const duplicate = rows.find((row) => String(row.id) !== String(record.id) &&
+          conflictRule.fields.every((key) => String(row[key] ?? "").trim() === String(record[key] ?? "").trim()));
+        if (duplicate) throw new Error(conflictRule.message);
+      }
+      if (systemKey === "pharmacy" && moduleKey === "module-04" && record.expiry && String(record.expiry) < today()) {
+        throw new Error("لا يمكن تسجيل تشغيلة بتاريخ صلاحية منتهي.");
+      }
       if (systemKey === "driving-school" && moduleKey === "module-10") {
         const certificateNo = String(record.certificateNo || "").trim();
         const trainee = String(record.trainee || "").trim();
