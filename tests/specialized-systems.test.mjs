@@ -403,6 +403,9 @@ test("specialized data layer rejects expired pharmacy batches and duplicate rest
   assert.throws(() => saveBusiness(state,"expired-batch","pharmacy","module-04",{
     id:"batch-expired",code:"DRUG-1",name:"دواء",batchNo:"B-1",quantity:10,expiry:"2020-01-01"
   }),/تاريخ صلاحية منتهي/);
+  assert.throws(() => saveBusiness(state,"invalid-date-batch","pharmacy","module-04",{
+    id:"batch-invalid-date",code:"DRUG-1",name:"دواء",batchNo:"B-2",quantity:10,expiry:"2026-02-30"
+  }),/تاريخ صلاحية التشغيلة غير صحيح/);
   assert.throws(() => saveBusiness(state,"duplicate-table","restaurant","module-02",{
     id:"table-2",tableNo:"1",area:"الصالة",seats:2,status:"متاحة"
   }),/رقم الطاولة مسجل/);
