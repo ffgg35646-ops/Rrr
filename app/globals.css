@@ -744,3 +744,9 @@ button, input, select, textarea { color-scheme: light; }
 .erp-finance-entry { background: #f6faff !important; }
 .erp-finance-total, .erp-invoice-totals > div { color: #52657a !important; }
 .erp-finance-total b, .erp-invoice-totals .grand, .erp-invoice-totals .grand strong { color: #2563a6 !important; }
+
+
+.mobile-head { background: #ffffff !important; color: #1e293b !important; border-bottom-color: #dce7f2 !important; }
+.mobile-head strong { color: #1e293b !important; }
+.mobile-menu-toggle { background: #eaf4ff !important; color: #2563a6 !important; border-color: #d2e5f7 !important; }
+.erp-summary-grid > .erp-panel { background: #eaf4ff !important; border-color: #d2e5f7 !important; }
