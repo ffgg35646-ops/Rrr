@@ -85,3 +85,11 @@ test("administrative and sync API server failures do not expose raw database err
     assert.doesNotMatch(source, /error:\s*message\s*,\s*\{\s*status:\s*503/);
   }
 });
+
+test("digital menu management API contains outer generic failure responses", () => {
+  const source = readFileSync(new URL("../app/api/menu/manage/route.ts", import.meta.url), "utf8");
+  assert.match(source, /تعذر تحميل إدارة المنيو والطلبات الآن/);
+  assert.match(source, /تعذر تنفيذ طلب المنيو الآن/);
+  assert.match(source, /parsedBody && typeof parsedBody === "object"/);
+  assert.match(source, /canAccessBranchOperation\(currentSnapshot, access, operation\)/);
+});
