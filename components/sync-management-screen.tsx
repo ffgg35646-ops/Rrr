@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 
 type SyncDirection = "from-other" | "send-to-other";
 type Props = {
@@ -13,7 +13,7 @@ type Props = {
   onSync: (direction?: SyncDirection) => Promise<void>;
 };
 
-const panel: React.CSSProperties = {
+const panel: CSSProperties = {
   background: "#fff",
   border: "1px solid #e1e7ef",
   borderRadius: 14,
@@ -22,7 +22,7 @@ const panel: React.CSSProperties = {
   gap: 16
 };
 
-const button: React.CSSProperties = {
+const button: CSSProperties = {
   border: "1px solid #d0d7e2",
   borderRadius: 9,
   padding: "13px 16px",
