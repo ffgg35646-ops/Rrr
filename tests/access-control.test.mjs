@@ -466,6 +466,13 @@ test("branch users may change only their stock, not shared product or variant ma
   const newItem = operation("item.save",{item:{id:"new-item",code:"SKU-2",n:"صنف جديد",price:10}});
   assert.equal(canApplyOperation(snapshot,access,ownStock),true);
   assert.equal(canAccessBranchOperation(snapshot,access,ownStock),true);
+  const noVariantStockUpdate = operation("item.save",{item:{
+    id:"item-no-variants",code:"SKU-EMPTY",n:"صنف بلا متغيرات",bar:"",cat:"عام",unit:"قطعة",
+    cost:1,price:2,min:0,stock:{"branch-main":1},off:false,variants:[]
+  }});
+  snapshot.items.push({id:"item-no-variants",code:"SKU-EMPTY",n:"صنف بلا متغيرات",bar:"",cat:"عام",unit:"قطعة",
+    cost:1,price:2,min:0,stock:{"branch-main":1}});
+  assert.equal(canAccessBranchOperation(snapshot,access,noVariantStockUpdate),true);
   assert.equal(canAccessBranchOperation(snapshot,access,changedPrice),false);
   assert.equal(canAccessBranchOperation(snapshot,access,changedVariant),false);
   assert.equal(canAccessBranchOperation(snapshot,access,newItem),false);
