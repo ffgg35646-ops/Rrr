@@ -765,7 +765,6 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const type = sale ? 1 : 0;
     const canEditCurrentPrice = sale ? canEditSalePrice : canEditPurchasePrice;
     const canApplyCurrentInvoiceDiscount = sale ? canApplyInvoiceDiscount : canApplyPurchaseInvoiceDiscount;
-    const [editingId, setEditingId] = useState("");
     const [partyId, setPartyId] = useState("");
     const [branchId, setBranchId] = useState(activeBranches[0]?.id || "");
     const [itemId, setItemId] = useState(activeItems[0]?.id || "");
@@ -953,6 +952,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const defaultTaxId = String((preferences.inventory && typeof preferences.inventory === "object" ? (preferences.inventory as Record<string, unknown>).defaultTaxId : "") || "");
     const defaultTax = configuredTaxes.find((tax) => tax.id === defaultTaxId);
     const blankLine = (): DraftLine => ({ itemId: activeItems[0]?.id || "", variantId: "", description: activeItems[0]?.n || "", quantity: "1", price: String(activeItems[0]?.cost || 0), discount: "0", discountType: "p", tax: String(defaultTax?.rate || 0), taxId: defaultTax?.id || "", taxIncluded: Boolean(defaultTax?.included) });
+    const [editingId, setEditingId] = useState("");
     const [partyId, setPartyId] = useState("");
     const [branchId, setBranchId] = useState(activeBranches[0]?.id || "");
     const [date, setDate] = useState(today());
