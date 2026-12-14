@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { ObjectId } from "mongodb";
 import { getDb, getMongoClient } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
 import { getActiveDevice, hashSecret } from "@/lib/device-sync-auth";
@@ -40,6 +41,11 @@ export async function POST(request: Request) {
 
     const username = String(platform === "web" ? sessionUser?.username : body.username || "Windows User").trim().slice(0, 80);
     const db = await getDb();
+    if (platform === "web") {
+      if (!sessionUser || !ObjectId.isValid(sessionUser.sub)) return NextResponse.json({ error: "سجل الدخول إلى حساب الموقع أولًا." }, { status: 401 });
+      const actor = await db.collection("users").findOne({ _id: new ObjectId(sessionUser.sub), accountId: sessionUser.accountId });
+      if (!actor || actor.active === false) return NextResponse.json({ error: "الحساب غير نشط ولا يمكنه تفعيل الأجهزة." }, { status: 403 });
+    }
     const devices = db.collection<LicenseDeviceRecord>("license_devices");
     const key = licenseDeviceKey(platform, deviceId);
     const currentDevice = await devices.findOne({ _id: key });
