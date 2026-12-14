@@ -50,7 +50,7 @@ const moduleFields: Record<string, Field[][]> = {
   pharmacy: [
     [],
     [f("code","كود الدواء"),f("name","اسم الدواء"),f("barcode","الباركود"),f("activeIngredient","المادة الفعالة"),f("category","التصنيف"),f("unit","الوحدة"),f("minStock","حد إعادة الطلب","number")],
-    [f("invoiceNo","رقم فاتورة البيع"),f("itemCode","كود/باركود الدواء"),f("batchNo","رقم التشغيلة"),f("itemName","اسم الدواء"),f("quantity","الكمية","number"),f("unitPrice","سعر الوحدة","number"),f("discount","الخصم","number"),f("total","الإجمالي","number"),f("date","التاريخ","date"),f("customer","العميل"),f("paymentMethod","طريقة الدفع","select",["نقدي","تحويل","بطاقة"])],
+    [f("invoiceNo","رقم فاتورة البيع"),f("itemCode","كود/باركود الدواء"),f("batchNo","رقم التشغيلة"),f("itemName","اسم الدواء"),f("quantity","الكمية","number"),f("unitPrice","سعر الوحدة","number"),f("discount","الخصم","number"),f("total","الإجمالي","number"),f("paid","المبلغ المحصل","number"),f("date","التاريخ","date"),f("customer","العميل"),f("paymentMethod","طريقة الدفع","select",["نقدي","تحويل","بطاقة"])],
     [f("code","كود/باركود الدواء"),f("name","اسم الدواء"),f("batchNo","رقم التشغيلة"),f("quantity","الكمية","number"),f("expiry","تاريخ الصلاحية","date"),f("purchasePrice","سعر الشراء","number"),f("sellingPrice","سعر البيع","number"),f("supplier","المورد")],
     [f("itemCode","كود الدواء"),f("batchNo","رقم التشغيلة"),f("quantity","الكمية","number"),f("expiry","تاريخ الصلاحية","date"),f("alertDays","تنبيه قبل الانتهاء بالأيام","number")],
     [f("invoiceNo","رقم فاتورة الشراء"),f("supplier","المورد"),f("date","التاريخ","date"),f("itemCode","كود الدواء"),f("batchNo","رقم التشغيلة"),f("expiry","تاريخ الصلاحية","date"),f("quantity","الكمية","number"),f("unitCost","تكلفة الوحدة","number"),f("sellingPrice","سعر البيع","number"),f("total","الإجمالي","number"),f("paid","المدفوع","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","تحويل","بطاقة"])],
@@ -63,7 +63,7 @@ const moduleFields: Record<string, Field[][]> = {
     [],
     [f("memberNo","رقم العضوية"),f("name","اسم العضو"),f("phone","الهاتف","tel"),f("birthDate","تاريخ الميلاد","date"),f("gender","النوع","select",["ذكر","أنثى"]),f("emergencyContact","جهة اتصال للطوارئ")],
     [f("name","اسم الباقة"),f("durationDays","المدة بالأيام","number"),f("price","السعر","number"),f("sessions","عدد الحصص","number"),f("description","الوصف")],
-    [f("memberNo","رقم العضوية"),f("plan","الباقة"),f("startDate","بداية الاشتراك","date"),f("endDate","نهاية الاشتراك","date"),f("amount","المبلغ","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","تحويل","بطاقة"]),f("status","الحالة","select",["نشط","مجمد","منتهي","ملغي"])],
+    [f("memberNo","رقم العضوية"),f("plan","الباقة"),f("startDate","بداية الاشتراك","date"),f("endDate","نهاية الاشتراك","date"),f("amount","إجمالي الاشتراك","number"),f("paid","المبلغ المحصل","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","تحويل","بطاقة"]),f("status","الحالة","select",["نشط","مجمد","منتهي","ملغي"]) ],
     [f("memberNo","رقم العضوية"),f("date","التاريخ","date"),f("checkIn","وقت الدخول","time"),f("checkOut","وقت الخروج","time"),f("notes","ملاحظات")],
     [f("name","اسم المدرب"),f("specialty","التخصص"),f("phone","الهاتف","tel"),f("commission","العمولة","number"),f("status","الحالة","select",["نشط","غير نشط"])],
     [f("programName","اسم البرنامج"),f("memberNo","رقم العضوية"),f("trainer","المدرب"),f("startDate","البداية","date"),f("endDate","النهاية","date"),f("details","تفاصيل البرنامج")],

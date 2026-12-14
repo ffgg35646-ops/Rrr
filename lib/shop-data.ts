@@ -402,6 +402,63 @@ function addLedger(state: ShopSnapshot, operation: ShopOperation, account: numbe
   });
 }
 
+function ensureFinanceAccount(state: ShopSnapshot, code: string, name: string, parent: string) {
+  const existing = state.financeAccounts.find((entry) => entry.code === code);
+  if (existing) {
+    if (!existing.active) throw new Error("الحساب المحاسبي " + code + " موقوف. فعّله قبل تنفيذ العملية.");
+    return existing;
+  }
+  const created = { code, name, parent, active: true };
+  state.financeAccounts.push(created);
+  return created;
+}
+
+function postHrmsCashJournal(state: ShopSnapshot, operation: ShopOperation, accountIndex: number, amount: number, debitAccountCode: string, description: string) {
+  const cashCode = ["1101", "1102", "1103"][accountIndex];
+  if (!cashCode || !Number.isFinite(amount) || amount <= 0) throw new Error("حساب الصرف أو مبلغ القيد غير صحيح.");
+  const debitAccount = state.financeAccounts.find((entry) => entry.code === debitAccountCode && entry.active);
+  const cashAccount = state.financeAccounts.find((entry) => entry.code === cashCode && entry.active);
+  if (!debitAccount || !cashAccount) throw new Error("حساب الصرف أو الحساب المقابل غير موجود أو موقوف في دليل الحسابات.");
+  if (state.journalEntries.some((entry) => entry.id === operation.id)) return;
+  state.journalEntries.unshift({
+    id: operation.id,
+    no: "HR-" + operation.id.slice(0, 16),
+    date: today(),
+    description,
+    source: "الموارد البشرية",
+    lines: [
+      { account: debitAccountCode, note: description, debit: amount, credit: 0 },
+      { account: cashCode, note: description, debit: 0, credit: amount }
+    ],
+    total: amount,
+    status: "تمت",
+    createdAt: operation.createdAt || nowIso()
+  });
+}
+
+function postHrmsLoanRepaymentJournal(state: ShopSnapshot, operation: ShopOperation, accountIndex: number, amount: number, description: string) {
+  const cashCode = ["1101", "1102", "1103"][accountIndex];
+  if (!cashCode || !Number.isFinite(amount) || amount <= 0) throw new Error("حساب التحصيل أو قيمة القسط غير صحيحة.");
+  const cashAccount = state.financeAccounts.find((entry) => entry.code === cashCode && entry.active);
+  const loanAccount = state.financeAccounts.find((entry) => entry.code === "1203" && entry.active);
+  if (!cashAccount || !loanAccount) throw new Error("حساب الخزينة أو حساب سلف الموظفين غير موجود أو موقوف.");
+  if (state.journalEntries.some((entry) => entry.id === operation.id)) return;
+  state.journalEntries.unshift({
+    id: operation.id,
+    no: "HR-R-" + operation.id.slice(0, 14),
+    date: today(),
+    description,
+    source: "تحصيل سلفة موظف",
+    lines: [
+      { account: cashCode, note: description, debit: amount, credit: 0 },
+      { account: "1203", note: description, debit: 0, credit: amount }
+    ],
+    total: amount,
+    status: "تمت",
+    createdAt: operation.createdAt || nowIso()
+  });
+}
+
 type BusinessFinanceEntry = { kind: "مصروف" | "إيراد"; category: string; amount: number; account: AccountIndex; note: string; date: string };
 
 function businessFinanceEntry(systemKey: string, moduleKey: string, record: Record<string, unknown>): BusinessFinanceEntry | null {
@@ -433,7 +490,7 @@ function businessFinanceEntry(systemKey: string, moduleKey: string, record: Reco
   else if (systemKey === "pharmacy" && moduleKey === "module-06") { category = "مشتريات صيدلية"; kind = "مصروف"; amount = amountOf("paid"); }
   else if (systemKey === "pharmacy" && moduleKey === "module-07" && textOf("status") === "مقبول") { category = "مرتجعات الصيدلية"; kind = "مصروف"; amount = amountOf("amount") || amountOf("quantity") * amountOf("unitPrice"); }
   else if (systemKey === "pharmacy" && moduleKey === "module-09") { category = "حركة خزينة الصيدلية"; kind = textOf("transactionType") === "صرف" ? "مصروف" : "إيراد"; amount = amountOf("amount"); }
-  else if (systemKey === "gym" && moduleKey === "module-04") { category = "اشتراكات الجيم"; amount = amountOf("amount"); }
+  else if (systemKey === "gym" && moduleKey === "module-04") { category = "اشتراكات الجيم"; amount = record.paid === undefined ? amountOf("amount") : amountOf("paid"); }
   else if (systemKey === "gym" && moduleKey === "module-09") { category = "مبيعات وخدمات الجيم"; amount = amountOf("amount"); }
   else if (systemKey === "real-estate" && moduleKey === "module-05") { category = "تحصيل أقساط عقارية"; amount = amountOf("paid"); }
   else if (systemKey === "real-estate" && moduleKey === "module-06" && textOf("status") === "مدفوعة") { kind = "مصروف"; category = "عمولات الوسطاء العقاريين"; amount = amountOf("amount"); }
@@ -460,6 +517,13 @@ function syncBusinessFinance(state: ShopSnapshot, systemKey: string, recordId: s
   const financeId = "business-finance:" + systemKey + ":" + recordId;
   const previous = state.expenses.find((item) => item.id === financeId);
   if (previous) {
+    const restoreDelta = previous.kind === "مصروف" ? previous.amount : -previous.amount;
+    const replacementDeltaOnPreviousAccount = entry && entry.account === previous.account
+      ? (entry.kind === "مصروف" ? -entry.amount : entry.amount)
+      : 0;
+    if (state.balances[previous.account] + restoreDelta + replacementDeltaOnPreviousAccount < 0) {
+      throw new Error("لا يمكن تعديل أو حذف الحركة لأن الرصيد المتاح لا يكفي لعكس الإيراد السابق.");
+    }
     const previousDirection = previous.kind === "مصروف" ? -1 : 1;
     state.balances[previous.account] -= previousDirection * previous.amount;
     if (previous.kind === "مصروف") state.exp = Math.max(0, state.exp - previous.amount);
@@ -3045,8 +3109,11 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           throw new Error("قيمة السلفة وعدد الأقساط يجب أن يكونا أكبر من صفر.");
         }
         record.monthly = Math.round((amount / installments) * 100) / 100;
-        record.paid = Number(record.paid || 0);
-        if (!Number.isFinite(record.paid) || Number(record.paid) < 0 || Number(record.paid) > amount) throw new Error("إجمالي المسدد من السلفة غير صحيح.");
+        const paid = Number(existingRecord?.paid || 0);
+        if (!Number.isFinite(paid) || paid < 0 || paid > amount) throw new Error("إجمالي المسدد من السلفة غير صحيح.");
+        record.paid = Math.round(paid * 100) / 100;
+        record.remaining = Math.round((amount - record.paid) * 100) / 100;
+        if (existingRecord?.status === "مسدد بالكامل") throw new Error("السلفة مسددة بالكامل ولا يمكن تعديلها.");
       }
       if (kind === "rewards") {
         const amount = Number(record.amount || 0);
@@ -3109,39 +3176,97 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
     }
     case "hrms.status": {
       const kind = String(payload.kind || "");
-      const allowed = ["leaves","payroll","loans","applicants"];
+      const allowed = ["leaves", "payroll", "loans", "applicants"];
       if (!allowed.includes(kind)) throw new Error("نوع طلب الموارد البشرية غير مدعوم.");
       const rows = state.hrms[kind as keyof ShopSnapshot["hrms"]];
       const record = rows.find((row) => row.id === String(payload.recordId || ""));
       if (!record) throw new Error("السجل غير موجود.");
-      if ((kind === "payroll" || kind === "loans") && record.status === "تم الصرف") throw new Error("تم الصرف بالفعل ولا يمكن إعادة اعتماد أو صرف السجل مرة أخرى.");
+      if (kind === "payroll" && record.status === "تم الصرف") throw new Error("تم الصرف بالفعل لهذا المرتب ولا يمكن إعادة اعتماده أو صرفه مرة أخرى.");
+      if (kind === "loans" && ["تم الصرف", "مسدد بالكامل"].includes(String(record.status || ""))) {
+        throw new Error("تم الصرف بالفعل للسلفة أو تم سدادها بالكامل ولا يمكن إعادة فتح قرارها.");
+      }
       const nextStatus = String(payload.status || "");
-      if (kind === "leaves" && !["معتمد","مرفوض"].includes(nextStatus)) throw new Error("حالة الإجازة غير صحيحة.");
-      if (kind === "payroll" && !["معتمد","مرفوض","تم الصرف"].includes(nextStatus)) throw new Error("حالة المرتب غير صحيحة.");
-      if (kind === "loans" && !["معتمد","مرفوض","تم الصرف"].includes(nextStatus)) throw new Error("حالة السلفة غير صحيحة.");
-      if (kind === "applicants" && !["مقابلة","مقبول","مرفوض","تم التعيين"].includes(nextStatus)) throw new Error("مرحلة التوظيف غير صحيحة.");
+      if (kind === "leaves") {
+        if (!["معتمد", "مرفوض"].includes(nextStatus)) throw new Error("حالة الإجازة غير صحيحة.");
+        if (!["معلق", ""].includes(String(record.status || ""))) throw new Error("تم البت في طلب الإجازة ولا يمكن تغيير القرار مرة أخرى.");
+      }
+      if (kind === "payroll") {
+        if (!["معتمد", "مرفوض", "تم الصرف"].includes(nextStatus)) throw new Error("حالة المرتب غير صحيحة.");
+        if (["معتمد", "مرفوض"].includes(nextStatus) && !["مسودة", "معلق", ""].includes(String(record.status || ""))) {
+          throw new Error("تم البت في مسير المرتب ولا يمكن تغيير القرار مرة أخرى.");
+        }
+        if (nextStatus === "تم الصرف" && record.status !== "معتمد") throw new Error("اعتمد مسير المرتب قبل الصرف.");
+      }
+      if (kind === "loans") {
+        if (!["معتمد", "مرفوض", "تم الصرف"].includes(nextStatus)) throw new Error("حالة السلفة غير صحيحة.");
+        if (["معتمد", "مرفوض"].includes(nextStatus) && !["معلق", ""].includes(String(record.status || ""))) {
+          throw new Error("تم البت في طلب السلفة ولا يمكن تغيير القرار مرة أخرى.");
+        }
+        if (nextStatus === "تم الصرف" && record.status !== "معتمد") throw new Error("اعتمد السلفة قبل صرفها.");
+      }
+      if (kind === "applicants" && !["مقابلة", "مقبول", "مرفوض", "تم التعيين"].includes(nextStatus)) {
+        throw new Error("مرحلة التوظيف غير صحيحة.");
+      }
+
       if (kind === "payroll" && nextStatus === "تم الصرف") {
-        if (record.status !== "معتمد") throw new Error("اعتمد مسير المرتب قبل الصرف.");
         const account = Number(payload.account ?? 0);
         const amount = Number(record.net || 0);
-        if (!Number.isInteger(account) || account < 0 || account > 2 || amount <= 0 || amount > state.balances[account]) throw new Error("رصيد الحساب لا يكفي لصرف المرتب.");
+        if (!Number.isInteger(account) || account < 0 || account > 2 || !Number.isFinite(amount) || amount <= 0 || amount > state.balances[account]) {
+          throw new Error("رصيد الحساب المختار لا يكفي لصرف المرتب.");
+        }
+        ensureFinanceAccount(state, "5102", "مصروف الرواتب والأجور", "51");
         state.balances[account] -= amount;
-        addLedger(state, { ...operation, id: operation.id }, account, -amount, "صرف مرتبات " + record.month);
-        addTransaction(state, operation, "صرف مرتبات", "مسير " + record.month, account, amount);
+        state.exp += amount;
+        addLedger(state, operation, account, -amount, "صرف مرتبات " + String(record.month || ""));
+        addTransaction(state, operation, "صرف مرتبات", "مسير " + String(record.month || ""), account, amount);
+        postHrmsCashJournal(state, operation, account, amount, "5102", "صرف مرتبات " + String(record.month || ""));
+      }
+
+      if (kind === "loans" && nextStatus === "تم الصرف") {
+        const account = Number(payload.account ?? 0);
+        const amount = Number(record.amount || 0);
+        if (!Number.isInteger(account) || account < 0 || account > 2 || !Number.isFinite(amount) || amount <= 0 || amount > state.balances[account]) {
+          throw new Error("رصيد الحساب المختار لا يكفي لصرف السلفة.");
+        }
+        ensureFinanceAccount(state, "1203", "سلف الموظفين", "12");
+        state.balances[account] -= amount;
+        record.paid = 0;
+        record.remaining = Math.round(amount * 100) / 100;
+        addLedger(state, operation, account, -amount, "صرف سلفة " + String(record.employeeId || ""));
+        addTransaction(state, operation, "صرف سلفة", "سلفة موظف", account, amount);
+        postHrmsCashJournal(state, operation, account, amount, "1203", "صرف سلفة موظف " + String(record.employeeId || ""));
       }
       record.decidedBy = String(payload.decidedBy || "");
       record.decidedAt = opDate;
       record.decisionNote = String(payload.note || "").trim();
-      if (kind === "loans" && nextStatus === "تم الصرف") {
-        if (record.status !== "معتمد") throw new Error("اعتمد السلفة قبل صرفها.");
-        const account = Number(payload.account ?? 0);
-        const amount = Number(record.amount || 0);
-        if (!Number.isInteger(account) || account < 0 || account > 2 || amount <= 0 || amount > state.balances[account]) throw new Error("رصيد الحساب لا يكفي لصرف السلفة.");
-        state.balances[account] -= amount;
-        addLedger(state, operation, account, -amount, "صرف سلفة " + String(record.employeeId || ""));
-        addTransaction(state, operation, "صرف سلفة", "سلفة موظف", account, amount);
-      }
       record.status = nextStatus;
+      break;
+    }
+    case "hrms.loan.repayment": {
+      const loanId = String(payload.loanId || "");
+      const loan = state.hrms.loans.find((row) => row.id === loanId);
+      if (!loan || loan.status !== "تم الصرف") throw new Error("السلفة غير موجودة أو لم يتم صرفها بعد.");
+      const amount = Number(payload.amount);
+      const account = Number(payload.account ?? 0);
+      const paid = Number(loan.paid || 0);
+      const outstanding = Math.max(0, Number(loan.amount || 0) - paid);
+      if (!Number.isFinite(amount) || amount <= 0 || amount > outstanding + 0.001) {
+        throw new Error("قيمة القسط يجب أن تكون أكبر من صفر ولا تتجاوز المتبقي من السلفة.");
+      }
+      if (!Number.isInteger(account) || account < 0 || account > 2) throw new Error("حساب التحصيل غير صحيح.");
+      ensureFinanceAccount(state, "1203", "سلف الموظفين", "12");
+      const description = "تحصيل قسط سلفة " + String(loan.employeeId || "") + " · " + loanId;
+      loan.paid = Math.round((paid + amount) * 100) / 100;
+      state.balances[account] += amount;
+      const remaining = Math.max(0, Math.round((Number(loan.amount || 0) - loan.paid) * 100) / 100);
+      loan.remaining = remaining;
+      if (remaining <= 0.001) {
+        loan.remaining = 0;
+        loan.status = "مسدد بالكامل";
+      }
+      addLedger(state, operation, account, amount, description);
+      addTransaction(state, operation, "تحصيل قسط سلفة", description, account, amount);
+      postHrmsLoanRepaymentJournal(state, operation, account, amount, description);
       break;
     }
     case "party.save": {

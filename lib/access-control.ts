@@ -25,7 +25,7 @@ const operationModules: Record<string, string> = {
   "project.save": "المشاريع والمهام", "project.delete": "المشاريع والمهام",
   "project.task.save": "المشاريع والمهام", "project.task.status": "المشاريع والمهام",
   "project.task.comment": "المشاريع والمهام", "project.task.delete": "المشاريع والمهام",
-  "hrms.save": "الموارد البشرية", "hrms.status": "الموارد البشرية",
+  "hrms.save": "الموارد البشرية", "hrms.status": "الموارد البشرية", "hrms.loan.repayment": "الموارد البشرية",
   "business.record.save": "الأنظمة المتخصصة", "business.record.delete": "الأنظمة المتخصصة",
   "user.save": "المستخدمون", "user.toggle": "المستخدمون", "branch.save": "الفروع",
   "branch.toggle": "الفروع", "seller.save": "البائعون", "seller.toggle": "البائعون",
@@ -79,6 +79,7 @@ export function permissionActionForOperation(snapshot: ShopSnapshot, operation: 
     const code = String(operation.payload?.originalCode || account.code || "");
     return code && snapshot.financeAccounts.some((entry) => entry.code === code) ? "edit" : "add";
   }
+  if (operation.type === "hrms.loan.repayment") return "edit";
   if (operation.type === "purchaseOrder.receive") return "edit";
   if (operation.type === "quote.convert") return "edit";
   if (operation.type === "purchaseOrder.delete") return "delete";
@@ -140,6 +141,12 @@ export function canAccessHRMSOperation(snapshot: ShopSnapshot, access: AccessCon
     const employee = snapshot.hrms.employees.find((row) => row.id === String(record.employeeId));
     if (!employee || String(employee.branchId || "") !== branchId) return false;
     if (String(payload.status || "") === "تم الصرف") return false;
+  }
+  if (operation.type === "hrms.loan.repayment") {
+    const loan = snapshot.hrms.loans.find((row) => row.id === String(payload.loanId || ""));
+    if (!loan?.employeeId) return false;
+    const employee = snapshot.hrms.employees.find((row) => row.id === String(loan.employeeId));
+    if (!employee || String(employee.branchId || "") !== branchId) return false;
   }
   return true;
 }
@@ -305,7 +312,7 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
     const shift = snapshot.cashierShifts.find((row) => row.id === String(payload.shiftId || ""));
     return Boolean(shift && branchMatches(shift.branchId));
   }
-  if (operation.type === "hrms.save" || operation.type === "hrms.status") {
+  if (operation.type === "hrms.save" || operation.type === "hrms.status" || operation.type === "hrms.loan.repayment") {
     return canAccessHRMSOperation(snapshot, access, operation);
   }
   if (operation.type === "transfer.create") return false;
