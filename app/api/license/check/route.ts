@@ -99,7 +99,7 @@ export async function POST(request: Request) {
       checkedAt: now.toISOString()
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "تعذر التحقق من ترخيص الجهاز.";
-    return NextResponse.json({ error: message }, { status: 503 });
+    console.error("[license/check] request failed", error);
+    return NextResponse.json({ error: "تعذر التحقق من ترخيص الجهاز حاليًا، يمكنك المحاولة لاحقًا." }, { status: 503 });
   }
 }
