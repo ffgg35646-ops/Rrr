@@ -10,9 +10,19 @@ async function sendVerification(email: string, token: string) {
   const key = process.env.RESEND_API_KEY;
   const from = process.env.EMAIL_FROM;
   if (!key || !from) throw new Error("Email delivery is not configured.");
-  const origin = (process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || "").replace(/\/$/, "");
-  if (!origin) throw new Error("Application URL is not configured.");
-  const verifyUrl = origin + "/api/auth/verify?token=" + encodeURIComponent(token);
+  const configuredOrigin =
+    process.env.APP_URL ||
+    process.env.NEXT_PUBLIC_APP_URL ||
+    process.env.VERCEL_PROJECT_PRODUCTION_URL ||
+    process.env.VERCEL_URL;
+  if (!configuredOrigin) throw new Error("Application URL is not configured.");
+  const origin = (/^https?:\/\//i.test(configuredOrigin) ? configuredOrigin : "https://" + configuredOrigin).replace(/\/$/, "");
+  let verifyUrl: string;
+  try {
+    verifyUrl = new URL("/api/auth/verify?token=" + encodeURIComponent(token), origin).toString();
+  } catch {
+    throw new Error("Application URL is invalid.");
+  }
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
