@@ -658,6 +658,13 @@ test("flight booking requests, confirmed bookings, tickets, collection and refun
     id:"payment-1",bookingNo:"BK-1",date:"2026-12-14",type:"تحصيل",amount:500,method:"نقدي"
   });
   assert.equal(state.expenses.find(entry=>entry.id==="business-finance:flight-booking:payment-1")?.amount,500);
+  state = saveBusiness(state,"flight-commission","flight-booking","module-07",{
+    id:"commission-1",bookingNo:"BK-1",date:"2026-12-14",type:"عمولة",amount:100,method:"تحويل"
+  });
+  assert.equal(state.balances[1],100);
+  assert.throws(()=>saveBusiness(state,"flight-overcommission","flight-booking","module-07",{
+    id:"commission-2",bookingNo:"BK-1",date:"2026-12-14",type:"عمولة",amount:401,method:"تحويل"
+  }),/إجمالي عمولات الحجز/);
   assert.throws(()=>saveBusiness(state,"flight-overcollection","flight-booking","module-07",{
     id:"payment-2",bookingNo:"BK-1",date:"2026-12-14",type:"تحصيل",amount:1,method:"نقدي"
   }),/التحصيل لا يجوز/);
@@ -699,6 +706,9 @@ test("flight booking requests, confirmed bookings, tickets, collection and refun
   assert.throws(()=>saveBusiness(state,"flight-booking-reopen","flight-booking","module-04",{
     ...savedBooking,status:"مؤكد"
   }),/لا يمكن إعادة فتحه/);
+  assert.throws(()=>saveBusiness(state,"flight-request-relink","flight-booking","module-03",{
+    ...state.systemSettings.preferences.businessSystems["flight-booking"]["module-03"][0],requestNo:"REQ-CHANGED"
+  }),/لا يمكن تغيير رقم الطلب/);
   assert.throws(()=>saveBusiness(state,"flight-ticket-unconfirmed","flight-booking","module-05",{
     id:"ticket-2",ticketNo:"TKT-2",bookingNo:"UNKNOWN",passenger:"مسافر",issueDate:"2026-12-14",amount:100,currency:"SAR",status:"صادرة"
   }),/حجز مؤكد/);
