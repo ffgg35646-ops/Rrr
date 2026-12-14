@@ -18,7 +18,7 @@ export default function LocalUsersScreen({ currentRole, currentUserId }: { curre
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<"admin" | "user">("user");
   const [resetTarget, setResetTarget] = useState<LocalUserRecord | null>(null);
-  const [resetPassword, setResetPassword] = useState("");
+  const [resetPasswordValue, setResetPassword] = useState("");
   const [resetConfirm, setResetConfirm] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -50,14 +50,14 @@ export default function LocalUsersScreen({ currentRole, currentUserId }: { curre
     finally { setBusy(false); }
   }
 
-  async function resetPassword(event: React.FormEvent<HTMLFormElement>) {
+  async function submitResetPassword(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); setMessage(""); setError("");
     if (currentRole !== "admin" || !resetTarget) return;
-    if (resetPasswordValueError()) return;
+    if (resetPasswordValueValueError()) return;
     setBusy(true);
     try {
       const salt = makeSalt();
-      const passwordHash = await digest(resetPassword, salt);
+      const passwordHash = await digest(resetPasswordValue, salt);
       await localDb().localUsers.update(resetTarget.id, {
         salt, passwordHash,
         mustChangePassword: resetTarget.id !== currentUserId,
@@ -72,9 +72,9 @@ export default function LocalUsersScreen({ currentRole, currentUserId }: { curre
     finally { setBusy(false); }
   }
 
-  function resetPasswordValueError() {
-    if (resetPassword.length < 8 || resetPassword.length > 256) { setError("كلمة المرور يجب أن تكون بين 8 و256 حرفًا."); return true; }
-    if (resetPassword !== resetConfirm) { setError("تأكيد كلمة المرور غير مطابق."); return true; }
+  function resetPasswordValueValueError() {
+    if (resetPasswordValue.length < 8 || resetPasswordValue.length > 256) { setError("كلمة المرور يجب أن تكون بين 8 و256 حرفًا."); return true; }
+    if (resetPasswordValue !== resetConfirm) { setError("تأكيد كلمة المرور غير مطابق."); return true; }
     return false;
   }
 
@@ -100,10 +100,10 @@ export default function LocalUsersScreen({ currentRole, currentUserId }: { curre
     </form>}
     {error && <p className="login-error" role="alert">{error}</p>}
     {message && <p className="login-success" role="status">{message}</p>}
-    {resetTarget && <form onSubmit={resetPassword} className="erp-panel" style={{ marginTop: 12 }}>
+    {resetTarget && <form onSubmit={submitResetPassword} className="erp-panel" style={{ marginTop: 12 }}>
       <h3>إعادة تعيين كلمة المرور: {resetTarget.username}</h3>
       <div className="erp-form-grid">
-        <label className="erp-field"><span>كلمة المرور الجديدة</span><input type="password" value={resetPassword} onChange={event => setResetPassword(event.target.value)} minLength={8} maxLength={256} autoComplete="new-password" required /></label>
+        <label className="erp-field"><span>كلمة المرور الجديدة</span><input type="password" value={resetPasswordValue} onChange={event => setResetPassword(event.target.value)} minLength={8} maxLength={256} autoComplete="new-password" required /></label>
         <label className="erp-field"><span>تأكيد كلمة المرور</span><input type="password" value={resetConfirm} onChange={event => setResetConfirm(event.target.value)} minLength={8} maxLength={256} autoComplete="new-password" required /></label>
       </div>
       <div className="erp-form-actions">
