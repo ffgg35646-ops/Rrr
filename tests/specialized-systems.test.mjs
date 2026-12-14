@@ -669,6 +669,33 @@ test("flight booking requests, confirmed bookings, tickets, collection and refun
   });
   assert.equal(state.expenses.find(entry=>entry.id==="business-finance:flight-booking:refund-2")?.kind,"مصروف");
   assert.equal(state.balances[0],1300);
+
+  const savedTicket = state.systemSettings.preferences.businessSystems["flight-booking"]["module-05"][0];
+  const savedBooking = state.systemSettings.preferences.businessSystems["flight-booking"]["module-04"][0];
+  assert.throws(()=>saveBusiness(state,"flight-ticket-lower-than-collected","flight-booking","module-05",{
+    ...savedTicket,amount:250
+  }),/لا يمكن تخفيض قيمة التذاكر/);
+  assert.throws(()=>saveBusiness(state,"flight-ticket-cancel-before-refund","flight-booking","module-05",{
+    ...savedTicket,status:"ملغاة"
+  }),/لا يمكن تخفيض قيمة التذاكر/);
+  assert.throws(()=>saveBusiness(state,"flight-booking-cancel-before-refund","flight-booking","module-04",{
+    ...savedBooking,status:"ملغي"
+  }),/لا يمكن إلغاء الحجز قبل/);
+
+  state = saveBusiness(state,"flight-refund-final","flight-booking","module-07",{
+    id:"refund-3",bookingNo:"BK-1",date:"2026-12-14",type:"استرداد",amount:300,method:"نقدي"
+  });
+  assert.equal(state.balances[0],1000);
+  state = saveBusiness(state,"flight-ticket-refunded","flight-booking","module-05",{
+    ...savedTicket,status:"مستردة"
+  });
+  state = saveBusiness(state,"flight-booking-cancelled","flight-booking","module-04",{
+    ...savedBooking,status:"ملغي"
+  });
+  assert.equal(state.systemSettings.preferences.businessSystems["flight-booking"]["module-04"][0].status,"ملغي");
+  assert.throws(()=>saveBusiness(state,"flight-booking-reopen","flight-booking","module-04",{
+    ...savedBooking,status:"مؤكد"
+  }),/لا يمكن إعادة فتحه/);
   assert.throws(()=>saveBusiness(state,"flight-ticket-unconfirmed","flight-booking","module-05",{
     id:"ticket-2",ticketNo:"TKT-2",bookingNo:"UNKNOWN",passenger:"مسافر",issueDate:"2026-12-14",amount:100,currency:"SAR",status:"صادرة"
   }),/حجز مؤكد/);
