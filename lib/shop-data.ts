@@ -24,7 +24,7 @@ export type InvoiceLine = { itemId: string; variantId?: string; q: number; p: nu
 export type InvoiceDoc = {
   id: string; code?: string; name: string; partyId: string; branchId?: string; cart: InvoiceLine[]; disc: number; total: number;
   refId: string | null; sellerId: string | null; pay: number | null; paidAmount?: number; reason?: string; quoteId?: string;
-  shiftId?: string; cashier?: string;
+  shiftId?: string; cashier?: string; discountApprovedBy?: string;
   date: string; hour: number; createdAt: string;
   paymentParts?: Array<{ account: number; amount: number }>;
 };
@@ -732,6 +732,12 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       state.clothingPromotions = state.clothingPromotions.filter((x) => x.id !== String(payload.promotionId || ""));
       break;
     }
+    case "cashier.discount.limit": {
+      const limit = Number(payload.percent);
+      if (!Number.isFinite(limit) || limit < 0 || limit > 100) throw new Error("حد الخصم يجب أن يكون بين 0 و100٪.");
+      state.systemSettings.preferences = { ...(state.systemSettings.preferences || {}), cashierDiscountLimitPercent: limit };
+      break;
+    }
     case "capital.move": {
       const kind = payload.kind === "سحب" ? "سحب" : "إضافة";
       const amount = Number(payload.amount), account = Number(payload.account);
@@ -1379,6 +1385,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const grossAmount = totalOf(doc.cart, (line) => Number(line.q) * Number(line.p));
       const discount = Number(doc.disc || 0);
       if (!Number.isFinite(discount) || discount < 0 || discount > grossAmount) throw new Error("قيمة الخصم غير صحيحة.");
+      const configuredLimit = Number(state.systemSettings.preferences?.cashierDiscountLimitPercent ?? 10);
+      if (isSale && doc.name === "المبيعات" && grossAmount > 0 && discount / grossAmount * 100 > configuredLimit && !String(doc.discountApprovedBy || "").trim()) throw new Error("الخصم تجاوز الحد المسموح للكاشير ويحتاج اعتماد مدير.");
       const computed = grossAmount - discount;
       const amount = Math.round(Math.max(computed, 0) * 100) / 100;
       requirePositive(amount, "صافي الفاتورة");
