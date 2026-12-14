@@ -184,6 +184,7 @@ export function canApproveInvoiceDiscount(snapshot: ShopSnapshot, access: Access
 }
 
 export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessContext, operation: ShopOperation): boolean {
+  if (operation.type === "note.save" || operation.type === "note.delete") return true;
   if (access.privileged) return true;
   if (!access.branchId) return false;
   const branchId = access.branchId;
@@ -320,6 +321,7 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
 }
 
 export function canApplyOperation(snapshot: ShopSnapshot, access: AccessContext, operation: ShopOperation): boolean {
+  if (operation.type === "note.save" || operation.type === "note.delete") return true;
   if (access.privileged) return true;
   if (!access.branchId) return false;
   const moduleName = permissionModuleForOperation(operation);
@@ -359,6 +361,7 @@ export function restrictOperationForAccess(snapshot: ShopSnapshot, access: Acces
 }
 
 export function canViewOperation(snapshot: ShopSnapshot, access: AccessContext, operation: ShopOperation): boolean {
+  if (operation.type === "note.save" || operation.type === "note.delete") return true;
   if (access.privileged) return true;
   const moduleName = permissionModuleForOperation(operation);
   if (!moduleName || !hasModulePermission(snapshot, access, moduleName, "view")) return false;

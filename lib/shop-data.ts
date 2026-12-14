@@ -109,6 +109,23 @@ export type HRMSRecord = {
   [key: string]: unknown;
 };
 
+export const MAX_USER_NOTE_IMAGE_BYTES = 400 * 1024;
+export const MAX_USER_NOTE_IMAGES_BYTES = 2 * 1024 * 1024;
+
+export type UserNote = {
+  id: string;
+  ownerId: string;
+  title: string;
+  content: string;
+  fontFamily: string;
+  fontSize: number;
+  color: string;
+  backgroundColor: string;
+  images: Array<{ id: string; name: string; dataUrl: string }>;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type ShopSnapshot = {
   version: number;
   name: string;
@@ -146,6 +163,7 @@ export type ShopSnapshot = {
   expenses: ExpenseEntry[];
   moves: StockMove[];
   users: ShopUser[];
+  notes: UserNote[];
   sellers: Seller[];
   hrms: {
     employees: HRMSRecord[];
@@ -262,6 +280,7 @@ export function createDefaultSnapshot(): ShopSnapshot {
     expenses: [],
     moves: [],
     users: [],
+    notes: [],
     sellers: [],
     hrms: { employees: [], attendance: [], leaves: [], payroll: [], loans: [], shifts: [], rewards: [], applicants: [], evaluations: [] },
     systemSettings: {
@@ -316,6 +335,7 @@ export function normaliseSnapshot(value: Partial<ShopSnapshot> | null | undefine
   merged.expenses = Array.isArray(value.expenses) ? value.expenses : [];
   merged.moves = Array.isArray(value.moves) ? value.moves : [];
   merged.users = Array.isArray(value.users) ? value.users : [];
+  merged.notes = Array.isArray(value.notes) ? value.notes.filter((note) => note && typeof note.id === "string" && typeof note.ownerId === "string" && Array.isArray(note.images)) : [];
   merged.sellers = Array.isArray(value.sellers) ? value.sellers : [];
   const emptyHrms = { employees: [], attendance: [], leaves: [], payroll: [], loans: [], shifts: [], rewards: [], applicants: [], evaluations: [] };
   merged.hrms = value.hrms && typeof value.hrms === "object" ? { ...emptyHrms, ...value.hrms } : emptyHrms;
@@ -586,6 +606,62 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
   const state = normaliseSnapshot(JSON.parse(JSON.stringify(source)) as ShopSnapshot);
   const payload = operation.payload || {};
   const opDate = operation.createdAt || nowIso();
+
+  if (operation.type === "note.save") {
+    const input = payload.note as Partial<UserNote> | undefined;
+    if (!input || typeof input !== "object") throw new Error("بيانات الملاحظة غير مكتملة.");
+    const id = String(input.id || "").trim();
+    const ownerId = String(input.ownerId || "").trim().toLowerCase().slice(0, 120);
+    if (!id || !ownerId) throw new Error("بيانات الملاحظة غير مكتملة.");
+    const title = String(input.title || "").trim().slice(0, 140);
+    const content = String(input.content || "").slice(0, 12000);
+    const rawImages = Array.isArray(input.images) ? input.images : [];
+    if (!title && !content.trim() && !rawImages.length) throw new Error("اكتب عنوانًا أو محتوى أو أضف صورة للملاحظة.");
+    const allowedFonts = ["Arial", "Tahoma", "Georgia", "Times New Roman", "Courier New", "Verdana"];
+    const fontFamily = allowedFonts.includes(String(input.fontFamily)) ? String(input.fontFamily) : "Arial";
+    const fontSize = Number(input.fontSize);
+    const color = /^#[0-9a-fA-F]{6}$/.test(String(input.color)) ? String(input.color) : "#1f2937";
+    const backgroundColor = /^#[0-9a-fA-F]{6}$/.test(String(input.backgroundColor)) ? String(input.backgroundColor) : "#fffbea";
+    if (rawImages.length > 8) throw new Error("يمكن إرفاق 8 صور كحد أقصى في الملاحظة الواحدة.");
+    let imageBytes = 0;
+    const images = rawImages.map((image) => {
+      const dataUrl = String(image?.dataUrl || "");
+      if (!/^data:image\/(jpeg|png|webp);base64,/i.test(dataUrl)) throw new Error("صيغة إحدى الصور غير مدعومة.");
+      const approximateBytes = Math.floor(dataUrl.length * 3 / 4);
+      imageBytes += approximateBytes;
+      if (approximateBytes > MAX_USER_NOTE_IMAGE_BYTES) throw new Error("حجم الصورة الواحدة بعد الضغط يجب ألا يتجاوز 400 كيلوبايت.");
+      return { id: String(image.id || operation.id), name: String(image.name || "صورة").slice(0, 120), dataUrl };
+    });
+    if (imageBytes > MAX_USER_NOTE_IMAGES_BYTES) throw new Error("إجمالي صور الملاحظة يجب ألا يتجاوز 2 ميجابايت.");
+    const existing = state.notes.find((note) => note.id === id);
+    if (existing && existing.ownerId.toLowerCase() !== ownerId) throw new Error("لا يمكنك تعديل ملاحظة تخص مستخدمًا آخر.");
+    const otherNotesImageBytes = state.notes
+      .filter((note) => note.ownerId.toLowerCase() === ownerId && note.id !== id)
+      .reduce((sum, note) => sum + note.images.reduce((total, image) => total + Math.floor(image.dataUrl.length * 3 / 4), 0), 0);
+    if (otherNotesImageBytes + imageBytes > MAX_USER_NOTE_IMAGES_BYTES) {
+      throw new Error("إجمالي صور ملاحظات هذا المستخدم يجب ألا يتجاوز 2 ميجابايت.");
+    }
+    const clean: UserNote = {
+      id, ownerId, title, content, fontFamily,
+      fontSize: Number.isFinite(fontSize) ? Math.max(12, Math.min(32, Math.round(fontSize))) : 16,
+      color, backgroundColor, images,
+      createdAt: String(existing?.createdAt || input.createdAt || opDate),
+      updatedAt: opDate
+    };
+    if (existing) Object.assign(existing, clean);
+    else state.notes.unshift(clean);
+    return recalculate(state);
+  }
+
+  if (operation.type === "note.delete") {
+    const noteId = String(payload.noteId || "");
+    const ownerId = String(payload.ownerId || "").trim().toLowerCase();
+    const note = state.notes.find((entry) => entry.id === noteId);
+    if (!note) return recalculate(state);
+    if (!ownerId || note.ownerId.toLowerCase() !== ownerId) throw new Error("لا يمكنك حذف ملاحظة تخص مستخدمًا آخر.");
+    state.notes = state.notes.filter((entry) => entry.id !== noteId);
+    return recalculate(state);
+  }
 
   if (operation.type === "rename") {
     const name = String(payload.name ?? operation.name ?? "").trim().slice(0, 80);

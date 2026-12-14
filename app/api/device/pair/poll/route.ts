@@ -17,7 +17,7 @@ export async function POST(request: Request) {
       if (active) {
         const recoveredToken = newSecret(48);
         await links.updateOne({ _id: active._id, status: "active" }, { $set: { tokenHash: hashSecret(recoveredToken), lastSeenAt: new Date() } });
-        return NextResponse.json({ linked: true, alreadyLinked: true, deviceToken: recoveredToken, storeId: active.storeId });
+        return NextResponse.json({ linked: true, alreadyLinked: true, deviceToken: recoveredToken, storeId: active.storeId, ownerUsername: String(active.username || "").trim().toLowerCase() });
       }
       return NextResponse.json({ linked: false });
     }
@@ -27,7 +27,7 @@ export async function POST(request: Request) {
     });
     if (changed.modifiedCount !== 1) return NextResponse.json({ error: "تعذر تأكيد الربط. أعد المحاولة." }, { status: 409 });
     await db.collection("device_pairing_codes").updateOne({ _id: link.pairingCodeId }, { $set: { status: "used", usedAt: new Date() } });
-    return NextResponse.json({ linked: true, deviceToken: token, storeId: link.storeId });
+    return NextResponse.json({ linked: true, deviceToken: token, storeId: link.storeId, ownerUsername: String(link.username || "").trim().toLowerCase() });
   } catch {
     return NextResponse.json({ error: "تعذر التحقق من حالة الربط." }, { status: 503 });
   }

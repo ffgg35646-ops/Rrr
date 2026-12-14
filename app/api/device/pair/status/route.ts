@@ -12,7 +12,7 @@ export async function POST(request: Request) {
     const link = await (await getDb()).collection("device_links").findOne({
       deviceId, deviceSecretHash: hashSecret(deviceSecret), status: "active", revokedAt: { $exists: false }
     });
-    return NextResponse.json({ linked: Boolean(link) });
+    return NextResponse.json({ linked: Boolean(link), ownerUsername: String(link?.username || "").trim().toLowerCase() });
   } catch {
     return NextResponse.json({ error: "تعذر التحقق من حالة الجهاز." }, { status: 503 });
   }
