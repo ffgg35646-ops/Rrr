@@ -466,3 +466,37 @@ test("a valid return remains possible after the original item and customer are d
   }},"return-after-disable-op"));
   assert.equal(returned.items.find((item) => item.id === "item-1").stock["branch-main"],40);
 });
+
+
+test("inventory count reconciles against stock at the moment counted quantities are saved", () => {
+  let state = withTestItem();
+  state.items[0].stock["branch-main"] = 10;
+  state = applyShopOperation(state,op("stock.count.start",{branchId:"branch-main"},"count-baseline-start"));
+  state = applyShopOperation(state,op("stock.count.save",{branchId:"branch-main",lines:[
+    {itemId:"item-1",counted:8}
+  ]},"count-baseline-save"));
+  state = applyShopOperation(state,op("invoice.create",{invoice:{
+    id:"sale-during-count",code:"SALE-DURING-COUNT",name:"المبيعات",partyId:"party-cash",branchId:"branch-main",
+    cart:[{itemId:"item-1",q:1,p:25,cost:18}],disc:0,total:25,refId:null,sellerId:null,
+    pay:-1,date:"2026-12-14",hour:12,createdAt:""
+  }},"sale-during-count-op"));
+  assert.equal(state.items[0].stock["branch-main"],7);
+  state = applyShopOperation(state,op("stock.count.commit",{branchId:"branch-main"},"count-baseline-commit"));
+  assert.equal(state.items[0].stock["branch-main"],7);
+  assert.equal(state.counts.length,0);
+});
+
+test("inventory adjustments and count saves reject duplicate item lines", () => {
+  let state = withTestItem();
+  assert.throws(() => applyShopOperation(state,op("stock.adjust",{
+    mode:"set",branchId:"branch-main",lines:[
+      {itemId:"item-1",quantity:5},{itemId:"item-1",quantity:6}
+    ]
+  },"duplicate-adjustment")),/صنف مكرر/);
+  state = applyShopOperation(state,op("stock.count.start",{branchId:"branch-main"},"duplicate-count-start"));
+  assert.throws(() => applyShopOperation(state,op("stock.count.save",{
+    branchId:"branch-main",lines:[
+      {itemId:"item-1",counted:5},{itemId:"item-1",counted:6}
+    ]
+  },"duplicate-count-save")),/صنف مكرر/);
+});
