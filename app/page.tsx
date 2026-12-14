@@ -95,6 +95,7 @@ export default function HomePage() {
     const bearer = session.deviceToken || session.token;
     const side: SyncSide = session.localUser ? "windows" : "web";
     const db = localDb();
+    if (!quiet) setSyncModeLoading(true);
     try {
       const cached = await db.kv.get("syncMode");
       if (cached?.value && typeof cached.value === "object") {
@@ -108,7 +109,6 @@ export default function HomePage() {
         if (side === "windows" && session.deviceToken) setDeviceLinked(true);
         return;
       }
-      if (!quiet) setSyncModeLoading(true);
       const clientId = await getLocalClientId();
       const response = await fetch("/api/sync/mode", {
         headers: { Authorization: "Bearer " + bearer, "x-rrr-client-id": clientId }
@@ -254,7 +254,7 @@ export default function HomePage() {
         return false;
       }
       const response = await fetch("/api/sync?since=" + encodeURIComponent(String(cursor.value)), {
-        headers: { Authorization: "Bearer " + bearer, "x-rrr-sync-purpose": "passive-pull" }
+        headers: { Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId, "x-rrr-sync-purpose": "passive-pull" }
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "تعذر استقبال تحديثات الجهاز الآخر.");
