@@ -836,7 +836,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
                   return <tr key={key}>
                     <td>{item?.n || "صنف محذوف"}{variant ? " · " + variant.color + " · " + variant.size + (variant.model ? " · " + variant.model : "") : ""}</td>
                     <td><TextInput className="erp-inline-number" type="number" min="0.01" step="0.01" value={line.q} onChange={(e) => setCart((old) => old.map((x) => x.itemId === line.itemId && String(x.variantId || "") === String(line.variantId || "") ? { ...x, q: Number(e.target.value) } : x))} /></td>
-                    <td><TextInput className="erp-inline-number" type="number" min="0" step="0.01" value={line.p} onChange={(e) => setCart((old) => old.map((x) => x.itemId === line.itemId && String(x.variantId || "") === String(line.variantId || "") ? { ...x, p: Number(e.target.value) } : x))} /></td>
+                    <td><TextInput className="erp-inline-number" type="number" min="0" step="0.01" value={line.p} disabled={!canEditSalePrice} onChange={(e) => setCart((old) => old.map((x) => x.itemId === line.itemId && String(x.variantId || "") === String(line.variantId || "") ? { ...x, p: Number(e.target.value) } : x))} /></td>
                     <td>{formatMoney(line.q * line.p)}</td>
                     <td><Action kind="danger" type="button" onClick={() => setCart((old) => old.filter((x) => !(x.itemId === line.itemId && String(x.variantId || "") === String(line.variantId || ""))))}>×</Action></td>
                   </tr>;
@@ -849,12 +849,12 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
             <div className="invoice-tabs-panel">
               <div className="invoice-tabs">{tabs.map((tab) => <button key={tab.id} type="button" className={activeTab === tab.id ? "active" : ""} onClick={() => setActiveTab(tab.id)}>{tab.label}</button>)}</div>
               {activeTab === "pay" && <div className="invoice-tab-content"><Field label="طريقة الدفع"><SelectInput value={pay} onChange={(e) => setPay(e.target.value)}><option value="0">نقدي — الخزينة الرئيسية</option><option value="1">تحويل بنكي</option><option value="2">المحفظة</option><option value="-1">آجل على الحساب</option></SelectInput></Field><p>عند اختيار الآجل يُسجل المبلغ على حساب {sale ? "العميل" : "المورد"}، وعند اختيار حساب نقدي تُسجل الحركة عليه.</p></div>}
-              {activeTab === "discount" && <div className="invoice-tab-content"><Field label="خصم على الفاتورة (ج.م)"><TextInput type="number" min="0" max={gross} step="0.01" value={discount} onChange={(e) => setDiscount(e.target.value)} /></Field></div>}
+              {activeTab === "discount" && <div className="invoice-tab-content">{canApplyCurrentInvoiceDiscount ? <Field label="خصم على الفاتورة (ج.م)"><TextInput type="number" min="0" max={gross} step="0.01" value={discount} onChange={(e) => setDiscount(e.target.value)} /></Field> : <p className="erp-muted">خصم الفاتورة معطل من الإعدادات.</p>}</div>}
               {activeTab === "store" && <div className="invoice-tab-content"><Field label="المستودع / الفرع"><SelectInput value={branchId} onChange={(e) => setBranchId(e.target.value)}>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field></div>}
             </div>
             <div className="invoice-totals">
               <div><span>الإجمالي الفرعي</span><b>{formatMoney(gross)}</b></div>
-              <div><span>الخصم</span><b>{formatMoney(Number(discount) || 0)}</b></div>
+              {canApplyCurrentInvoiceDiscount && <div><span>الخصم</span><b>{formatMoney(effectiveDiscount)}</b></div>}
               <div className="grand"><span>الإجمالي النهائي</span><strong>{formatMoney(total)}</strong></div>
             </div>
           </div>
@@ -1136,7 +1136,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
               {cart.map((line) => { const item = snapshot.items.find((entry) => entry.id === line.itemId); const variant = item?.variants?.find((entry) => entry.id === line.variantId); const key = line.itemId + "::" + String(line.variantId || ""); return <tr key={key}>
                 <td>{item?.n || "صنف غير موجود"}{variant ? " · " + variant.color + " · " + variant.size : ""}</td><td>{item?.unit || "—"}</td>
                 <td><TextInput className="erp-inline-number" type="number" min="0.01" step="0.01" value={line.q} onChange={(event) => setCart((old) => old.map((entry) => entry.itemId === line.itemId && String(entry.variantId || "") === String(line.variantId || "") ? { ...entry, q: Number(event.target.value) } : entry))} /></td>
-                <td><TextInput className="erp-inline-number" type="number" min="0" step="0.01" value={line.p} onChange={(event) => setCart((old) => old.map((entry) => entry.itemId === line.itemId && String(entry.variantId || "") === String(line.variantId || "") ? { ...entry, p: Number(event.target.value) } : entry))} /></td>
+                <td><TextInput className="erp-inline-number" type="number" min="0" step="0.01" value={line.p} disabled={!canEditSalePrice} onChange={(event) => setCart((old) => old.map((entry) => entry.itemId === line.itemId && String(entry.variantId || "") === String(line.variantId || "") ? { ...entry, p: Number(event.target.value) } : entry))} /></td>
                 <td>{formatMoney(line.q * line.p)}</td><td><Action kind="danger" type="button" onClick={() => setCart((old) => old.filter((entry) => !(entry.itemId === line.itemId && String(entry.variantId || "") === String(line.variantId || ""))))}>×</Action></td>
               </tr>; })}
               {!cart.length && <Empty>أضف الأصناف لعرض السعر.</Empty>}
