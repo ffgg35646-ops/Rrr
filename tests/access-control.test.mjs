@@ -28,6 +28,18 @@ test("staff can create sales only when both view and add are granted", () => {
   assert.equal(canApplyOperation(snapshot, access, operation("invoice.create")), false);
 });
 
+test("editing an existing chart-of-accounts code requires edit permission", () => {
+  const snapshot = configuredSnapshot();
+  snapshot.systemSettings.roles[0].permissions["المحاسبة"] = { view: true, add: true, edit: false, delete: false };
+  assert.equal(canApplyOperation(snapshot, access, operation("finance.account.save", {
+    originalCode: "1101", account: { code: "1101", name: "الخزنة الرئيسية", parent: "11", active: true }
+  })), false);
+  snapshot.systemSettings.roles[0].permissions["المحاسبة"].edit = true;
+  assert.equal(canApplyOperation(snapshot, access, operation("finance.account.save", {
+    originalCode: "1101", account: { code: "1101", name: "الخزنة الرئيسية", parent: "11", active: true }
+  })), true);
+});
+
 test("editing existing customer and purchase order requires edit permission", () => {
   const snapshot = configuredSnapshot();
   snapshot.parties.push({ id: "party-edit-1", n: "عميل", phone: "", c: 1, bal: 0 });
