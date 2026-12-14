@@ -1263,9 +1263,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           String(row.itemCode || "").trim() === itemCode && String(row.status || "") !== "مرفوض"
         ).reduce((sum, row) => sum + Number(row.quantity || 0), 0);
         if (reservedQuantity + quantity > Number(original.quantity || 0)) throw new Error("كمية المرتجعات تتجاوز الكمية المباعة في الفاتورة الأصلية.");
-        const unitPrice = Number(record.unitPrice ?? original.unitPrice ?? 0);
+        const unitPrice = Number(record.unitPrice === undefined || String(record.unitPrice).trim() === "" ? original.unitPrice || 0 : record.unitPrice);
         if (!Number.isFinite(unitPrice) || unitPrice < 0) throw new Error("سعر المرتجع غير صحيح.");
-        const status = String(record.status || "قيد المراجعة");
+        const status = String(record.status || (previousRecord ? "" : "قيد المراجعة"));
         if (!["قيد المراجعة", "مقبول", "مرفوض"].includes(status)) throw new Error("حالة المرتجع غير صحيحة.");
         record.status = status;
         record.unitPrice = unitPrice;
