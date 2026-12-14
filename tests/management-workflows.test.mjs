@@ -271,3 +271,32 @@ test("inventory allow-negative-stock setting is enforced by invoice operations",
   state = applyShopOperation(state, op("invoice.create", { invoice }, "negative-stock-allowed"));
   assert.equal(state.items.find((item) => item.id === "item-1").stock["branch-main"], -1);
 });
+
+
+test("CSV batch import applies items and counterparties atomically", () => {
+  const initial = createDefaultSnapshot();
+  const item = {
+    id: "import-item-1", code: "IMP-001", n: "صنف مستورد", bar: "622000009999",
+    cat: "مستلزمات", unit: "قطعة", cost: 10, price: 15, min: 2,
+    stock: { "branch-main": 8 }, variants: []
+  };
+  const imported = applyShopOperation(initial, op("data.import", {
+    entries: [
+      { type: "item.save", payload: { item } },
+      { type: "party.save", payload: { party: { id: "import-customer-1", n: "عميل مستورد", phone: "01000000001", c: 1, bal: 25 } } }
+    ]
+  }, "import-valid-batch"));
+  assert.equal(imported.items.length, 1);
+  assert.equal(imported.items[0].stock["branch-main"], 8);
+  assert.equal(imported.parties.length, 1);
+  assert.equal(imported.parties[0].bal, 25);
+
+  assert.throws(() => applyShopOperation(initial, op("data.import", {
+    entries: [
+      { type: "item.save", payload: { item } },
+      { type: "party.save", payload: { party: { id: "invalid-party", n: "", phone: "", c: 1, bal: 0 } } }
+    ]
+  }, "import-invalid-batch")), /اسم العميل أو المورد مطلوب/);
+  assert.equal(initial.items.length, 0);
+  assert.equal(initial.parties.length, 0);
+});
