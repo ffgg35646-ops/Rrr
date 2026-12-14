@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { getUserFacingError } from "@/lib/user-facing-error";
-import { getUserFacingError } from "@/lib/user-facing-error";
 import { localDb, type AuthSession } from "@/lib/local-db";
 
 export type LicenseStatus = "checking" | "trial" | "active" | "activation_required" | "blocked" | "offline_unverified";
