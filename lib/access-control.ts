@@ -1,0 +1,145 @@
+import type { ShopOperation, ShopSnapshot } from "@/lib/shop-data";
+
+export type PermissionAction = "add" | "view" | "edit" | "delete";
+export type AccessContext = { privileged: boolean; roleName?: string };
+type Permission = { add?: boolean; view?: boolean; edit?: boolean; delete?: boolean };
+
+const operationModules: Record<string, string> = {
+  sale: "المبيعات", "invoice.create": "المبيعات", "quote.save": "المبيعات", "quote.delete": "المبيعات",
+  "quote.converted": "المبيعات", "delivery.create": "المبيعات", "delivery.update": "المبيعات",
+  "promotion.save": "المبيعات", "promotion.delete": "المبيعات", "cashier.discount.limit": "نقاط البيع",
+  purchase: "المشتريات", "purchaseOrder.save": "المشتريات", "purchaseOrder.approval": "المشتريات",
+  "item.save": "المخزون", "item.toggle": "المخزون", "category.save": "المخزون", "category.delete": "المخزون",
+  "stock.request": "المخزون", "stock.request.approve": "المخزون", "stock.request.reject": "المخزون",
+  "stock.adjust": "المخزون", "stock.count.start": "المخزون", "stock.count.save": "المخزون",
+  "stock.count.commit": "المخزون", "transfer.create": "المخزون",
+  "party.save": "العملاء", "party.toggle": "العملاء",
+  "crm.lead.save": "إدارة العملاء والصفقات", "crm.activity.add": "إدارة العملاء والصفقات",
+  "crm.lead.convert": "إدارة العملاء والصفقات", "crm.lead.delete": "إدارة العملاء والصفقات",
+  "project.save": "المشاريع والمهام", "project.delete": "المشاريع والمهام",
+  "project.task.save": "المشاريع والمهام", "project.task.status": "المشاريع والمهام",
+  "project.task.comment": "المشاريع والمهام", "project.task.delete": "المشاريع والمهام",
+  "hrms.save": "الموارد البشرية", "hrms.status": "الموارد البشرية",
+  "business.record.save": "الأنظمة المتخصصة", "business.record.delete": "الأنظمة المتخصصة",
+  "user.save": "المستخدمون", "user.toggle": "المستخدمون", "branch.save": "الفروع",
+  "branch.toggle": "الفروع", "seller.save": "البائعون", "seller.toggle": "البائعون",
+  "system.settings.save": "الإعدادات", "data.import": "الاستيراد",
+  "approval.submit": "الموافقات", "approval.decide": "الموافقات",
+  "finance.account.save": "المحاسبة", "finance.account.delete": "المحاسبة",
+  "finance.entry.save": "المحاسبة", "finance.entry.status": "المحاسبة",
+  "finance.treasury.save": "الخزينة والبنوك", "finance.center.save": "المحاسبة",
+  "finance.period.close": "المحاسبة", "voucher.create": "الخزينة والبنوك",
+  "expense.create": "المصروفات والإيرادات", "expense": "المصروفات والإيرادات",
+  "capital.move": "الخزينة والبنوك", "balances.set": "الخزينة والبنوك",
+  "account.adjust": "الخزينة والبنوك", "money.transfer": "الخزينة والبنوك",
+  "check.create": "الخزينة والبنوك", "check.status": "الخزينة والبنوك",
+  "bank.match": "الخزينة والبنوك", rename: "الإعدادات"
+};
+
+export function permissionModuleForOperation(operation: ShopOperation): string | null {
+  return operationModules[operation.type] || null;
+}
+
+function findPayloadId(payload: Record<string, unknown> | undefined): string {
+  if (!payload) return "";
+  const direct = ["id", "itemId", "userId", "branchId", "sellerId", "recordId", "projectId", "taskId"];
+  for (const key of direct) if (typeof payload[key] === "string" && payload[key]) return String(payload[key]);
+  for (const key of ["item", "user", "branch", "seller", "record", "project", "task", "quote", "entry", "account", "treasury", "center"]) {
+    const value = payload[key];
+    if (value && typeof value === "object" && "id" in value && typeof (value as { id?: unknown }).id === "string") return String((value as { id: string }).id);
+  }
+  return "";
+}
+
+function containsRecordId(value: unknown, id: string, depth = 0): boolean {
+  if (!id || depth > 6 || value === null || typeof value !== "object") return false;
+  if (Array.isArray(value)) return value.some((entry) => containsRecordId(entry, id, depth + 1));
+  const record = value as Record<string, unknown>;
+  if (String(record.id || "") === id) return true;
+  return Object.values(record).some((entry) => containsRecordId(entry, id, depth + 1));
+}
+
+export function permissionActionForOperation(snapshot: ShopSnapshot, operation: ShopOperation): Exclude<PermissionAction, "view"> {
+  if (operation.type.endsWith(".delete")) return "delete";
+  if (operation.type.endsWith(".toggle") || operation.type.endsWith(".status") ||
+      operation.type.endsWith(".approval") || operation.type.endsWith(".decide") ||
+      operation.type.endsWith(".close") || operation.type.endsWith(".commit") ||
+      operation.type.endsWith(".update") || operation.type === "system.settings.save" ||
+      operation.type === "rename" || operation.type === "balances.set" ||
+      operation.type === "capital.move" || operation.type === "account.adjust" ||
+      operation.type === "money.transfer" || operation.type === "check.status" ||
+      operation.type === "bank.match" || operation.type === "stock.count.start") return "edit";
+  if (operation.type.endsWith(".save")) {
+    const id = findPayloadId(operation.payload);
+    return id && containsRecordId(snapshot, id) ? "edit" : "add";
+  }
+  return "add";
+}
+
+export function hasModulePermission(snapshot: ShopSnapshot, access: AccessContext, module: string, action: PermissionAction): boolean {
+  if (access.privileged) return true;
+  const role = snapshot.systemSettings.roles.find((item) => item.name === access.roleName);
+  const permission = role?.permissions?.[module] as Permission | undefined;
+  return Boolean(permission && permission[action] === true);
+}
+
+export function canApplyOperation(snapshot: ShopSnapshot, access: AccessContext, operation: ShopOperation): boolean {
+  if (access.privileged) return true;
+  const module = permissionModuleForOperation(operation);
+  if (!module) return false;
+  const action = permissionActionForOperation(snapshot, operation);
+  return hasModulePermission(snapshot, access, module, "view") && hasModulePermission(snapshot, access, module, action);
+}
+
+export function canViewOperation(snapshot: ShopSnapshot, access: AccessContext, operation: ShopOperation): boolean {
+  if (access.privileged) return true;
+  const module = permissionModuleForOperation(operation);
+  return Boolean(module && hasModulePermission(snapshot, access, module, "view"));
+}
+
+export function restrictSnapshotForAccess(snapshot: ShopSnapshot, access: AccessContext): ShopSnapshot {
+  if (access.privileged) return snapshot;
+  const result: ShopSnapshot = { ...snapshot };
+  const canView = (module: string) => hasModulePermission(snapshot, access, module, "view");
+  if (!canView("المبيعات") && !canView("نقاط البيع")) {
+    result.docs = []; result.quotes = []; result.deliveryOrders = []; result.clothingPromotions = [];
+  } else if (!canView("المبيعات")) {
+    result.docs = []; result.quotes = []; result.deliveryOrders = []; result.clothingPromotions = [];
+  }
+  if (!canView("المشتريات")) result.purchaseOrders = [];
+  if (!canView("المخزون")) {
+    result.items = []; result.categories = []; result.stockRequests = []; result.counts = [];
+    result.stockLog = []; result.moves = []; result.lowStockCount = 0;
+  }
+  if (!canView("العملاء")) { result.parties = []; result.partyLog = []; result.receivables = 0; result.payables = 0; }
+  if (!canView("إدارة العملاء والصفقات")) result.crmLeads = [];
+  if (!canView("المشاريع والمهام")) { result.projects = []; result.projectTasks = []; }
+  if (!canView("الموارد البشرية")) {
+    result.hrms = { employees: [], attendance: [], leaves: [], payroll: [], loans: [], shifts: [], rewards: [], applicants: [], evaluations: [] };
+  }
+  if (!canView("الأنظمة المتخصصة")) {
+    result.systemSettings = { ...result.systemSettings, preferences: { ...result.systemSettings.preferences, businessSystems: {} } };
+  }
+  if (!canView("المستخدمون")) result.users = [];
+  if (!canView("البائعون")) result.sellers = [];
+  if (!canView("الفروع")) { result.branches = []; result.openedBranches = []; }
+  if (!canView("الموافقات")) result.approvals = [];
+  if (!canView("المحاسبة") && !canView("الخزينة والبنوك") && !canView("المصروفات والإيرادات")) {
+    result.balances = [0, 0, 0]; result.week = [0, 0, 0, 0, 0, 0, 0]; result.buy = 0; result.exp = 0;
+    result.capitalMovements = []; result.financeAccounts = []; result.journalEntries = [];
+    result.treasuries = []; result.costCenters = []; result.accountingPeriods = [];
+    result.vouchers = []; result.ledger = []; result.checks = []; result.matches = [];
+    result.expenses = []; result.transactions = []; result.receivables = 0; result.payables = 0;
+  } else {
+    if (!canView("الخزينة والبنوك")) {
+      result.balances = [0, 0, 0]; result.capitalMovements = []; result.treasuries = [];
+      result.vouchers = []; result.ledger = []; result.checks = []; result.matches = [];
+    }
+    if (!canView("المحاسبة")) {
+      result.financeAccounts = []; result.journalEntries = []; result.costCenters = []; result.accountingPeriods = [];
+    }
+    if (!canView("المصروفات والإيرادات")) { result.expenses = []; result.exp = 0; }
+  }
+  if (!canView("التقارير")) result.transactions = [];
+  return result;
+}
