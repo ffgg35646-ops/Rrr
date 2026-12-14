@@ -6,6 +6,7 @@ import {
 } from "@/lib/local-db";
 import { applyShopOperation, normaliseSnapshot } from "@/lib/shop-data";
 import ErpWorkspace from "@/components/erp-workspace";
+import SyncManagementScreen from "@/components/sync-management-screen";
 
 const ACCOUNT_NAMES = ["الخزينة", "البنك", "المحفظة"];
 const MENU: Record<string, string[]> = {
@@ -13,7 +14,7 @@ const MENU: Record<string, string[]> = {
   "المخزون والأصناف": ["المخزون", "الأصناف", "تحويلات بين الفروع", "مخزون أول المدة", "الجرد", "تسوية سريعة", "التوالف والهالك", "ملصقات الباركود"],
   "الخزينة والمالية": ["المالية والمحاسبة", "الورديات", "الخزينة", "المصروفات والإيرادات", "الحسابات", "كشف حساب تفصيلي", "العملاء والموردون", "إضافة عميل", "إضافة مورد", "البنوك", "الرصيد الافتتاحي", "الشيكات", "تقارير البنوك", "المطابقة البنكية", "المحافظ", "التحويلات المالية"],
   "التقارير": ["مركز التقارير", "تقارير المبيعات", "نظام إدارة الموارد البشرية (HRMS)", "التقارير المالية والموارد البشرية", "مركز الاستعلامات", "تقارير المخزون", "تقارير الحسابات", "الحسابات الختامية"],
-  "إدارة النظام": ["المستخدمين", "المستخدمين المحليين", "ربط الجهاز والمزامنة", "الفروع", "البائعين", "العمولات", "الإعدادات"],
+  "إدارة النظام": ["المستخدمين", "المستخدمين المحليين", "ربط الجهاز والمزامنة", "مركز المزامنة", "الفروع", "البائعين", "العمولات", "الإعدادات"],
   "الأنظمة المتخصصة": ["دليل الأنظمة", "نظام إدارة العيادات", "نظام إدارة الصيدليات", "نظام إدارة الجيمات", "نظام إدارة العقارات", "نظام إدارة محلات الكمبيوتر", "نظام إدارة مكاتب المحاماة", "نظام إدارة قطع الغيار", "نظام إدارة صالونات الحلاقة", "نظام إدارة حجز الطيران", "نظام إدارة مدارس تعليم القيادة"]
 };
 
@@ -69,6 +70,7 @@ export default function HomePage() {
   const [renameValue, setRenameValue] = useState("");
   const [navSearch, setNavSearch] = useState("");
   const syncInProgressRef = useRef(false);
+  const [manualSyncBusy, setManualSyncBusy] = useState(false);
 
   async function refreshPendingCount() {
     const count = await localDb().pending.count();
@@ -120,7 +122,7 @@ export default function HomePage() {
         if (rejected.length || remaining > 0) {
           const reasonText = rejected.slice(0, 2).map((item) => item.reason).filter(Boolean).join(" — ");
           setSyncMessage("يوجد تعارض أو عمليات لم تُقبل؛ احتفظنا بها محليًا ولم نستبدل بياناتك. " + reasonText);
-          return watchedOperationError;
+          return watchedOperationError || reasonText || "توجد عمليات لم تتم مزامنتها.";
         }
       }
 
@@ -152,7 +154,7 @@ export default function HomePage() {
         const cloudVersion = Number(data.cursor || 1);
         if (localVersion > cloudVersion) {
           setSyncMessage("حافظنا على بيانات هذا الجهاز؛ توجد بيانات محلية أحدث من السحابة وتحتاج مراجعة قبل الربط.");
-          return watchedOperationError;
+          return watchedOperationError || "توجد بيانات محلية أحدث من السحابة وتحتاج مراجعة قبل الربط.";
         }
         await db.kv.put({ key: "syncCursor", value: localVersion });
         cursorRecord = { key: "syncCursor", value: localVersion };
@@ -198,13 +200,15 @@ export default function HomePage() {
       });
       setSnapshot(nextSnapshot);
       setPendingCount(await db.pending.count());
+      await db.kv.delete("manualSyncRequestedAt");
       setSyncMessage(uploadedCount || events.length
         ? "اكتملت المزامنة — أُرسل " + uploadedCount + " عملية واستُلم " + events.length + " تحديث من الطرف الآخر."
         : "المزامنة مكتملة — لا توجد تغييرات جديدة.");
       return watchedOperationError;
     } catch (error) {
-      setSyncMessage(error instanceof Error ? error.message : "تعذرت المزامنة؛ بياناتك محفوظة محليًا.");
-      return null;
+      const message = error instanceof Error ? error.message : "تعذرت المزامنة؛ بياناتك محفوظة محليًا.";
+      setSyncMessage(message);
+      return message;
     } finally {
       syncInProgressRef.current = false;
     }
@@ -359,24 +363,46 @@ export default function HomePage() {
     } catch (error) { setLoginError(error instanceof Error ? error.message : "حدث خطأ أثناء تسجيل الدخول."); }
     finally { setLoginBusy(false); }
   }
-  async function manualSync() {
-    if (!auth) return;
-    if (!navigator.onLine) { setSyncMessage("لا يوجد اتصال بالإنترنت. لم يتم تنفيذ التحديث."); return; }
-    if (auth.localUser) {
-      if (!auth.deviceToken) { setSyncMessage("هذا البرنامج غير مرتبط بحساب أونلاين. أنشئ كود الربط أولًا."); return; }
-      await syncNow(auth);
+  async function manualSync(direction: "from-other" | "send-to-other" = "from-other") {
+    if (!auth || manualSyncBusy) return;
+    if (!navigator.onLine) {
+      await localDb().kv.put({ key: "manualSyncRequestedAt", value: new Date().toISOString() });
+      setSyncMessage("تم حفظ طلب المزامنة على هذا الجهاز. ستبدأ تلقائيًا عند عودة الإنترنت، وستظل بياناتك المحلية محفوظة.");
       return;
     }
+    if (auth.localUser && !auth.deviceToken) {
+      setSyncMessage("هذا البرنامج غير مرتبط بحساب أونلاين. أنشئ كود الربط أولًا.");
+      return;
+    }
+
+    setManualSyncBusy(true);
     try {
-      const response = await fetch("/api/device/account-status", { headers: { Authorization: "Bearer " + auth.token } });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "تعذر التحقق من اتصال البرنامج.");
-      if (!data.linked) { setSyncMessage("لا يوجد برنامج Windows مرتبط بهذا الحساب."); return; }
-      if (!data.online) { setSyncMessage("البرنامج غير متصل بالإنترنت. لم يتم اعتبار التحديث ناجحًا."); return; }
-      setSyncMessage("البرنامج متصل — جارٍ تبادل التحديثات.");
-      await syncNow(auth);
-    } catch (error) {
-      setSyncMessage(error instanceof Error ? error.message : "تعذر تحديث البيانات من البرنامج.");
+      let deviceStatus: { linked?: boolean; online?: boolean } | null = null;
+      if (!auth.localUser) {
+        try {
+          const response = await fetch("/api/device/account-status", { headers: { Authorization: "Bearer " + auth.token } });
+          if (response.ok) deviceStatus = await response.json();
+        } catch {
+          // The local web client can still synchronize its own queued operations.
+        }
+      }
+
+      const syncError = await syncNow(auth);
+      if (syncError) return;
+
+      if (!auth.localUser && deviceStatus) {
+        if (!deviceStatus.linked) {
+          setSyncMessage("تمت مزامنة بيانات الموقع مع السحابة. لا يوجد برنامج Windows مرتبط بهذا الحساب حتى الآن.");
+        } else if (!deviceStatus.online) {
+          setSyncMessage("تمت مزامنة بيانات الموقع مع السحابة. برنامج Windows غير متصل حاليًا؛ سيستقبل التحديثات تلقائيًا عند عودته للإنترنت.");
+        } else {
+          setSyncMessage(direction === "send-to-other"
+            ? "تم إرسال تحديثات الموقع، والبرنامج متصل وسيستقبلها عبر المزامنة التلقائية."
+            : "تم تحديث بيانات الموقع من آخر تغييرات Windows المتزامنة، واكتملت دورة المزامنة المتبادلة.");
+        }
+      }
+    } finally {
+      setManualSyncBusy(false);
     }
   }
 
@@ -585,7 +611,7 @@ export default function HomePage() {
                 <i /> {isOnline ? "متصل" : "أوفلاين"}
               </span>
               {pendingCount > 0 && <span className="pending-chip">{pendingCount} معلقة</span>}
-              <button className="sync-button" onClick={() => void manualSync()} disabled={!isOnline || Boolean(auth.localUser && !auth.deviceToken)}>↻ <span>{auth.localUser ? "تحديث البيانات من الموقع" : "تحديث البيانات من البرنامج"}</span></button>
+              <button className="sync-button" onClick={() => void manualSync()} disabled={manualSyncBusy || Boolean(auth.localUser && !auth.deviceToken)}>↻ <span>{!isOnline ? "طلب المزامنة عند الاتصال" : auth.localUser ? "تحديث البيانات من الموقع" : "تحديث البيانات من البرنامج"}</span></button>
             </div>
           </header>
 
@@ -745,6 +771,16 @@ export default function HomePage() {
                   </div>
                 </section>
               </div>
+            ) : activePage === "مركز المزامنة" ? (
+              <SyncManagementScreen
+                desktop={Boolean(auth.localUser)}
+                linked={Boolean(auth.deviceToken)}
+                online={isOnline}
+                pendingCount={pendingCount}
+                message={syncMessage}
+                busy={manualSyncBusy}
+                onSync={manualSync}
+              />
             ) : (
               <ErpWorkspace page={activePage} snapshot={snapshot} onCommit={commitOperation} userRole={auth.user.role} username={auth.user.username} authSession={auth} onAuthSessionUpdate={(next) => { setAuth(next); void syncNow(next); }} onNavigate={(nextPage) => setActivePage(nextPage)} />
             )}
