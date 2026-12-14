@@ -293,7 +293,14 @@ export function canViewOperation(snapshot: ShopSnapshot, access: AccessContext, 
     return canAccessHRMSOperation(snapshot, access, operation);
   }
   if (operation.type === "business.record.save") return matchesBranch(nestedRecord("record").branchId);
-  if (operation.type === "business.record.delete") return matchesBranch(payload.branchId);
+  if (operation.type === "business.record.delete") {
+    const system = snapshot.systemSettings.preferences?.businessSystems;
+    const modules = system && typeof system === "object"
+      ? (system as Record<string, Record<string, Array<Record<string, unknown>>>>)[String(payload.systemKey || "")]
+      : undefined;
+    const record = modules?.[String(payload.moduleKey || "")]?.find((row) => String(row.id || "") === String(payload.recordId || ""));
+    return Boolean(record && matchesBranch(record.branchId));
+  }
   if (operation.type === "invoice.create") return matchesBranch(nestedRecord("invoice").branchId);
   if (operation.type === "delivery.create") return matchesBranch(nestedRecord("order").branchId);
   if (operation.type === "delivery.update") {
