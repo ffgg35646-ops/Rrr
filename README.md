@@ -35,12 +35,14 @@ In a normal web browser, complete one successful online login before using that 
 - Additive operations (invoices, receipts, payments, expense entries, transfers, and stock deltas) are applied to the latest server snapshot, with current balance and stock validation.
 - Absolute edits (for example, store settings, editing an existing item/customer/branch/user/seller, setting opening balances, or replacing stock quantities) carry the server revision they were based on. If a newer online revision exists, the stale offline edit is rejected and the online data is retained.
 - Operations created while a clean sync is in progress are rebased only when every operation in that sync was accepted and no external server revision appeared during the request.
-- Failed or conflicting edits are reported in the UI. Transient append-only sync failures remain queued for retry. Keep the browser storage intact while operations are waiting to sync.
+- Pending operations are sent in ordered batches capped at 100 operations and 3.5 MiB of serialized JSON. The client removes only operation IDs explicitly accepted by the server; rejected or unconfirmed work stays queued.
+- When a conflict remains, the client fetches the latest cloud snapshot and overlays the still-pending local operations for visibility. The queue is preserved for review and retry; a failed sync never silently discards a local edit.
+- Failed or conflicting edits are reported in the UI. Keep the browser storage intact while operations are waiting to sync.
 
 ## Known implementation limits
 
 - Online staff accounts use separate email/password credentials. Passwords are stored as salted PBKDF2 hashes; disabling a staff account blocks login. Module permissions are checked before local web writes and again in the server sync transaction. Read access is filtered by role and assigned branch.
-- Windows-only local users remain stored on that device and are not the same identity as web staff accounts; their local roles are not synchronized with web role permissions.
+- Windows-only local users remain stored on that device and are not copied to MongoDB. A local account may optionally be linked to an existing online staff account; linked sync uses that staff account's own identity, role and branch, while an unlinked local account remains local-only and cannot borrow the paired device owner's token.
 - API clients use generated, hashed and revocable keys. The current integration endpoint is read-only and applies role/branch visibility. Outgoing webhook delivery is not implemented.
 - The clinic, pharmacy, gym, real-estate, law-office and other specialized activity screens still provide generic activity records rather than a complete industry-specific application workflow. Do not treat their headings as proof that every listed module is fully implemented.
 - Settings for product price editing, invoice discounts, configured payment methods, purchase approvals/tax, negative stock, customer custom fields and HR attendance/payroll validation are connected to their workflows. Unsupported controls for price lists, product options, sales line discounts, settlements, overtime calculation and automatic/multiple-copy printing are not exposed as active settings.
@@ -76,8 +78,9 @@ The desktop executable is a Windows client, not a bundled MongoDB server. Online
 - Local managers can create additional managers and users. These credentials live only in that Windows profile's IndexedDB and are never sent to MongoDB or included in sync operations.
 - A local Windows user does not need an online email/password login. To connect the shop to an online account, open **ربط الجهاز والمزامنة** in the Windows program while online and generate a 40-character one-time code.
 - Sign in to the website from another device, open the same screen, and redeem the code. The code expires after 15 minutes. The Windows program polls for approval and receives a device-only sync token; it does not store the website password.
-- One online account can have one active Windows device link. Unlinking revokes the device token but does not delete local or cloud shop data.
+- One online account can have multiple active Windows device links. Each installation has its own device identity and token; an owner can unlink one device or all devices. Unlinking revokes only those tokens and does not delete local or cloud shop data.
 - Manual sync is available in both clients. The existing operation/event log remains the sync mechanism; the application does not replace an entire database during sync.
+- The **ملاحظاتي** workspace is personal to the signed-in account. Note ownership is stamped by the server and both initial snapshots and incremental sync events are filtered so another employee or an owner/admin cannot read someone else's notes.
 
 ### Online account lifecycle
 
