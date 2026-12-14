@@ -12,6 +12,7 @@ import BusinessSystemsScreen from "@/components/business-systems-screen";
 import LocalUsersScreen from "@/components/local-users-screen";
 import DataImportScreen from "@/components/data-import-screen";
 import DevicePairingScreen from "@/components/device-pairing-screen";
+import LocalBackupScreen from "@/components/local-backup-screen";
 import type { AuthSession } from "@/lib/local-db";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type ButtonHTMLAttributes, Fragment } from "react";
 import {
@@ -4168,6 +4169,11 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     if (page === "استيراد البيانات") return <DataImportScreen snapshot={snapshot} onCommit={onCommit} />;
     if (page === "المستخدمين المحليين") return userRole === "admin" ? <LocalUsersScreen currentRole={userRole} currentUserId={authSession?.user.id} /> : <Panel title="المستخدمون المحليون"><p>إدارة الحسابات المحلية متاحة لمدير برنامج Windows فقط.</p></Panel>;
     if (page === "ربط الجهاز والمزامنة" && authSession) return <DevicePairingScreen session={authSession} onSessionUpdate={onAuthSessionUpdate || (() => undefined)} />;
+    if (page === "النسخ الاحتياطي") {
+      const role = String(userRole || authSession?.user.role || "").trim().toLowerCase();
+      if (role !== "admin" && role !== "owner") return <Panel title="النسخ الاحتياطي"><p>النسخ الاحتياطي والاستعادة متاحان لمدير البرنامج أو مالك المؤسسة فقط.</p></Panel>;
+      return <LocalBackupScreen session={authSession} />;
+    }
     if (page === "المستخدمين") return <SystemAdminScreen snapshot={snapshot} onCommit={onCommit} authToken={authSession?.token} />
     if (page === "الإعدادات") return <SystemSettingsScreen snapshot={snapshot} onCommit={onCommit} authSession={authSession} onAuthSessionUpdate={onAuthSessionUpdate} />;
     if (page === "البائعين") return <Stable.CrudPeopleScreen mode="sellers" />;
