@@ -142,6 +142,32 @@ export function canApplyOperation(snapshot: ShopSnapshot, access: AccessContext,
   return hasModulePermission(snapshot, access, moduleName, "view") && hasModulePermission(snapshot, access, moduleName, action);
 }
 
+export function restrictOperationForAccess(snapshot: ShopSnapshot, access: AccessContext, operation: ShopOperation): ShopOperation | null {
+  if (!canViewOperation(snapshot, access, operation)) return null;
+  if (access.privileged || !access.branchId || access.branchId === "*" || operation.type !== "item.save") return operation;
+  const payload = operation.payload || {};
+  const incoming = payload.item && typeof payload.item === "object" ? payload.item as Record<string, unknown> : null;
+  if (!incoming) return null;
+  const branchId = access.branchId;
+  const stock = incoming.stock && typeof incoming.stock === "object" ? incoming.stock as Record<string, unknown> : {};
+  const variants = Array.isArray(incoming.variants) ? incoming.variants.map((value) => {
+    const variant = value && typeof value === "object" ? value as Record<string, unknown> : {};
+    const variantStock = variant.stock && typeof variant.stock === "object" ? variant.stock as Record<string, unknown> : {};
+    return { ...variant, stock: { [branchId]: Number(variantStock[branchId] || 0) } };
+  }) : undefined;
+  return {
+    ...operation,
+    payload: {
+      ...payload,
+      item: {
+        ...incoming,
+        stock: { [branchId]: Number(stock[branchId] || 0) },
+        ...(variants ? { variants } : {})
+      }
+    }
+  };
+}
+
 export function canViewOperation(snapshot: ShopSnapshot, access: AccessContext, operation: ShopOperation): boolean {
   if (access.privileged) return true;
   const moduleName = permissionModuleForOperation(operation);
@@ -175,6 +201,20 @@ export function canViewOperation(snapshot: ShopSnapshot, access: AccessContext, 
   if (operation.type === "party.toggle") {
     const party = snapshot.parties.find((entry) => entry.id === String(payload.partyId || ""));
     return Boolean(party && matchesBranch(party.branchId));
+  }
+  if (operation.type === "shift.close") {
+    const shift = snapshot.cashierShifts.find((entry) => entry.id === String(payload.shiftId || ""));
+    return Boolean(shift && matchesBranch(shift.branchId));
+  }
+  if (operation.type === "quote.save") return matchesBranch(nestedRecord("quote").branchId);
+  if (operation.type === "quote.delete" || operation.type === "quote.converted") {
+    const quote = snapshot.quotes.find((entry) => entry.id === String(payload.quoteId || ""));
+    return Boolean(quote && matchesBranch(quote.branchId));
+  }
+  if (operation.type === "seller.save") return matchesBranch(nestedRecord("seller").branchId);
+  if (operation.type === "seller.toggle") {
+    const seller = snapshot.sellers.find((entry) => entry.id === String(payload.sellerId || ""));
+    return Boolean(seller && matchesBranch(seller.branchId));
   }
   if (operation.type.startsWith("stock.") || operation.type === "stock.adjust" || operation.type === "shift.open") {
     return matchesBranch(payload.branchId || nestedRecord("shift").branchId || nestedRecord("request").branchId);
