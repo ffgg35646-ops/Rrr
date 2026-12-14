@@ -545,3 +545,17 @@ test("approved purchase orders convert once into supplier invoices and update st
   assert.throws(() => applyShopOperation(state,op("purchaseOrder.receive",{purchaseOrderId:approvedOrder.id},"po-receive-twice")),/بالفعل/);
   assert.throws(() => applyShopOperation(state,op("purchaseOrder.save",{purchaseOrder:{...received,notes:"تعديل بعد الاستلام"}},"po-receive-edit")),/لا يمكن تعديل أمر شراء تم استلامه/);
 });
+
+
+test("unreceived purchase orders can be deleted but received orders cannot", () => {
+  let state = withTestItem();
+  const supplier = state.parties.find((party) => party.c === 0);
+  const order = {
+    id:"po-delete-1",code:"PO-DELETE-1",partyId:supplier.id,branchId:"branch-main",date:"2026-12-14",
+    lines:[{itemId:"item-1",description:"صنف",quantity:1,price:18,discount:0,discountType:"v",tax:0,taxIncluded:false,total:18}],
+    subtotal:18,invoiceDiscount:0,invoiceDiscountType:"v",total:18,notes:"",attachments:[],status:"أمر شراء",createdAt:""
+  };
+  state = applyShopOperation(state,op("purchaseOrder.save",{purchaseOrder:order},"po-delete-save"));
+  state = applyShopOperation(state,op("purchaseOrder.delete",{purchaseOrderId:order.id},"po-delete-remove"));
+  assert.equal(state.purchaseOrders.length,0);
+});
