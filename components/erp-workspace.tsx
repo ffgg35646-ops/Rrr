@@ -967,7 +967,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [saving, setSaving] = useState(false);
     const [receivingId, setReceivingId] = useState("");
     const suppliers = activeParties.filter((party) => party.c === 0);
-    const nextCode = "P-1-" + String(snapshot.purchaseOrders.length + 1).padStart(6, "0");
+    const nextSequence = snapshot.purchaseOrders.reduce((max, order) => Math.max(max, Number(String(order.code).split("-").pop()) || 0), 0) + 1;
+    const nextCode = "P-1-" + String(nextSequence).padStart(6, "0");
     const lineAmounts = lines.map((line) => {
       const gross = Math.max(0, Number(line.quantity) || 0) * Math.max(0, Number(line.price) || 0);
       const discount = line.discountType === "p" ? gross * (Number(line.discount) || 0) / 100 : Number(line.discount) || 0;
