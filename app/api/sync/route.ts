@@ -4,7 +4,7 @@ import { getDb, getMongoClient } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
 import { getActiveDevice } from "@/lib/device-sync-auth";
 import { getLicenseAccessError } from "@/lib/license-device";
-import { canApplyOperation, canAccessHRMSOperation, restrictOperationForAccess, restrictSnapshotForAccess, type AccessContext } from "@/lib/access-control";
+import { canApplyOperation, canAccessHRMSOperation, canAccessBranchOperation, restrictOperationForAccess, restrictSnapshotForAccess, type AccessContext } from "@/lib/access-control";
 import {
   applyShopOperation,
   createDefaultSnapshot,
@@ -263,6 +263,10 @@ export async function POST(request: Request) {
           }
           if (!canAccessHRMSOperation(currentSnapshot, access, operation)) {
             rejection = "لا يمكنك الوصول إلى سجل موارد بشرية خارج الفرع المحدد لحسابك أو صرف مستحقات من خزينة مشتركة.";
+            return;
+          }
+          if (!canAccessBranchOperation(currentSnapshot, access, operation)) {
+            rejection = "لا يمكنك تنفيذ هذه العملية على بيانات فرع آخر أو على إعدادات مالية مشتركة.";
             return;
           }
           if (operation.type === "item.delete" && !access.privileged) {
