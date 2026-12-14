@@ -97,6 +97,43 @@ export function hasModulePermission(snapshot: ShopSnapshot, access: AccessContex
   return Boolean(permission && permission[action] === true);
 }
 
+
+export function canAccessHRMSOperation(snapshot: ShopSnapshot, access: AccessContext, operation: ShopOperation): boolean {
+  if (access.privileged || !access.branchId || access.branchId === "*") return true;
+  const payload = operation.payload || {};
+  const kind = String(payload.kind || "");
+  const branchId = access.branchId;
+  if (operation.type === "hrms.save") {
+    const incoming = payload.record && typeof payload.record === "object" ? payload.record as Record<string, unknown> : {};
+    const id = String(incoming.id || "");
+    if (kind === "employees") {
+      const existing = snapshot.hrms.employees.find((row) => row.id === id);
+      return (!existing || String(existing.branchId || "") === branchId) &&
+        (!incoming.branchId || String(incoming.branchId) === branchId);
+    }
+    if (kind === "shifts") return true;
+    if (kind === "applicants") return false;
+    const employeeId = String(incoming.employeeId || "");
+    const employee = snapshot.hrms.employees.find((row) => row.id === employeeId);
+    if (!employee || String(employee.branchId || "") !== branchId) return false;
+    const rows = snapshot.hrms[kind as keyof ShopSnapshot["hrms"]];
+    if (!Array.isArray(rows)) return false;
+    const existing = rows.find((row) => row.id === id);
+    return !existing || String(existing.employeeId || "") === employeeId;
+  }
+  if (operation.type === "hrms.status") {
+    if (kind === "applicants") return false;
+    const rows = snapshot.hrms[kind as keyof ShopSnapshot["hrms"]];
+    if (!Array.isArray(rows)) return false;
+    const record = rows.find((row) => row.id === String(payload.recordId || ""));
+    if (!record || !record.employeeId) return false;
+    const employee = snapshot.hrms.employees.find((row) => row.id === String(record.employeeId));
+    if (!employee || String(employee.branchId || "") !== branchId) return false;
+    if (String(payload.status || "") === "تم الصرف") return false;
+  }
+  return true;
+}
+
 export function canApplyOperation(snapshot: ShopSnapshot, access: AccessContext, operation: ShopOperation): boolean {
   if (access.privileged) return true;
   const moduleName = permissionModuleForOperation(operation);
