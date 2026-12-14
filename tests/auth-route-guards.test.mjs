@@ -43,3 +43,11 @@ test("verification and recovery action links stay on the configured HTTPS origin
   assert.throws(() => buildAuthActionUrl("http://app.example.com", "/reset-password", "x"), /HTTPS/);
   assert.throws(() => buildAuthActionUrl("https://app.example.com", "//attacker.example", "x"), /Invalid/);
 });
+
+test("sync mode endpoint validates active web sessions and restricts global changes to owners/admins", () => {
+  const source = readFileSync(new URL("../app/api/sync/mode/route.ts", import.meta.url), "utf8");
+  assert.match(source, /userId: String\(session\.sub \|\| ""\)/);
+  assert.match(source, /actor\.active === false/);
+  assert.match(source, /requireAdmin && !identity\.legacyOwner && !\["owner", "admin"\]/);
+  assert.match(source, /validateWebIdentity\(identity, db, true\)/);
+});
