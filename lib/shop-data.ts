@@ -2183,6 +2183,20 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (isReturn && doc.refId) {
         const source = state.docs.find((x) => x.id === doc.refId && x.partyId === doc.partyId && x.name === (doc.name === "مرتجع مبيعات" ? "المبيعات" : "المشتريات"));
         if (!source || String(source.branchId || branchId) !== branchId) throw new Error("الفاتورة الأصلية غير موجودة لهذا الطرف أو لا تتبع الفرع المحدد.");
+        const sourceGross = totalOf(source.cart, (line) => Number(line.q) * Number(line.p));
+        const returnedGross = totalOf(doc.cart, (line) => {
+          const sourceLine = source.cart.find((entry) => entry.itemId === line.itemId && String(entry.variantId || "") === String(line.variantId || ""));
+          if (!sourceLine) throw new Error("لا يمكن إرجاع صنف أو متغير غير موجود في الفاتورة الأصلية.");
+          if (Math.abs(Number(line.p) - Number(sourceLine.p)) > 0.0001) throw new Error("سعر المرتجع يجب أن يطابق سعر الصنف في الفاتورة الأصلية.");
+          line.cost = Number(sourceLine.cost) || 0;
+          return Number(line.q) * Number(sourceLine.p);
+        });
+        const expectedReturnDiscount = sourceGross > 0
+          ? Math.round((Number(source.disc || 0) * returnedGross / sourceGross) * 100) / 100
+          : 0;
+        if (Math.abs(discount - expectedReturnDiscount) > 0.01) {
+          throw new Error("خصم المرتجع يجب أن يُحسب بنسبة الخصم المسجلة في الفاتورة الأصلية.");
+        }
         const returnQuantities = new Map<string, number>();
         doc.cart.forEach((line) => {
           const key = String(line.itemId) + "::" + String(line.variantId || "");
