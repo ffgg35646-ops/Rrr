@@ -10,7 +10,7 @@ export async function GET(request: Request) {
     if (!owner) return NextResponse.json({ error: "إدارة الأجهزة المرتبطة متاحة لمالك المؤسسة أو المدير فقط." }, { status: 403 });
     const session = owner.session;
     const links = await (await getDb()).collection("device_links")
-      .find({ accountId: session.accountId, status: "active", revokedAt: { $exists: false } })
+      .find({ accountId: session.accountId, storeId: session.storeId, status: "active", revokedAt: { $exists: false } })
       .sort({ createdAt: -1 })
       .toArray();
     const now = Date.now();

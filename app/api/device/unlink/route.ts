@@ -13,6 +13,7 @@ export async function POST(request: Request) {
     const deviceId = String(body.deviceId || "").trim();
     const filter: Record<string, unknown> = {
       accountId: session.accountId,
+      storeId: session.storeId,
       status: { $in: ["active", "pending"] },
       revokedAt: { $exists: false }
     };
