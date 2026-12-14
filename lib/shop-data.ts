@@ -3258,8 +3258,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const description = "تحصيل قسط سلفة " + String(loan.employeeId || "") + " · " + loanId;
       loan.paid = Math.round((paid + amount) * 100) / 100;
       state.balances[account] += amount;
-      loan.remaining = Math.max(0, Math.round((Number(loan.amount || 0) - loan.paid) * 100) / 100);
-      if (loan.remaining <= 0.001) {
+      const remaining = Math.max(0, Math.round((Number(loan.amount || 0) - loan.paid) * 100) / 100);
+      loan.remaining = remaining;
+      if (remaining <= 0.001) {
         loan.remaining = 0;
         loan.status = "مسدد بالكامل";
       }
