@@ -416,6 +416,8 @@ function businessFinanceEntry(systemKey: string, moduleKey: string, record: Reco
   else if (systemKey === "gym" && moduleKey === "module-04") { category = "اشتراكات الجيم"; amount = amountOf("amount"); }
   else if (systemKey === "gym" && moduleKey === "module-09") { category = "مبيعات وخدمات الجيم"; amount = amountOf("amount"); }
   else if (systemKey === "real-estate" && moduleKey === "module-05") { category = "تحصيل أقساط عقارية"; amount = amountOf("paid"); }
+  else if (systemKey === "real-estate" && moduleKey === "module-06" && textOf("status") === "مدفوعة") { kind = "مصروف"; category = "عمولات الوسطاء العقاريين"; amount = amountOf("amount"); }
+  else if (systemKey === "real-estate" && moduleKey === "module-07" && textOf("status") === "مكتمل") { kind = "مصروف"; category = "صيانة العقارات"; amount = amountOf("paid"); }
   else if (systemKey === "real-estate" && moduleKey === "module-08") { category = textOf("type") === "مصروف" ? "مصروفات عقارية" : "إيرادات عقارية"; kind = textOf("type") === "مصروف" ? "مصروف" : "إيراد"; amount = amountOf("amount"); }
   else if (systemKey === "computer-shop" && moduleKey === "module-06" && textOf("status") !== "معلقة") { const purchase = textOf("transactionType") === "شراء"; kind = purchase ? "مصروف" : "إيراد"; category = purchase ? "مشتريات محل الكمبيوتر" : "مبيعات محل الكمبيوتر"; amount = amountOf("paid"); }
   else if (systemKey === "computer-shop" && moduleKey === "module-11" && textOf("status") === "مقبول") { kind = "مصروف"; category = "مرتجعات محل الكمبيوتر"; amount = amountOf("amount"); }
@@ -1340,8 +1342,13 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         "clinic:module-09": ["insurer","policyNo","patient","coverage","expiry"],
         "gym:module-04": ["memberNo","plan","startDate","endDate","amount"],
         "gym:module-05": ["memberNo","date"],
+        "real-estate:module-02": ["propertyCode","name","type","address","owner"],
         "real-estate:module-04": ["contractNo","property","customer","contractType","startDate","endDate","amount"],
         "real-estate:module-05": ["contractNo","customer","dueDate","amount","paid"],
+        "real-estate:module-06": ["broker","property","dealNo","rate","amount"],
+        "real-estate:module-07": ["property","requestDate","description","cost","paid"],
+        "real-estate:module-08": ["date","type","property","description","amount"],
+        "real-estate:module-09": ["documentNo","property","documentType","issueDate"],
         "law-office:module-03": ["caseNo","client","caseType","court","lawyer","filingDate"],
         "law-office:module-09": ["caseNo","client","date","type","amount","paid"],
         "clinic:module-08": ["invoiceNo","patient","date","total","paid"],
@@ -1366,6 +1373,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         "real-estate:module-02": { fields:["propertyCode"], message:"كود العقار مسجل بالفعل." },
         "real-estate:module-04": { fields:["contractNo"], message:"رقم العقد مسجل بالفعل." },
         "real-estate:module-05": { fields:["contractNo","dueDate"], message:"تم تسجيل قسط لهذا العقد في نفس تاريخ الاستحقاق." },
+        "real-estate:module-09": { fields:["documentNo"], message:"رقم المستند مسجل بالفعل." },
         "law-office:module-03": { fields:["caseNo"], message:"رقم القضية مسجل بالفعل." },
         "clinic:module-08": { fields:["invoiceNo"], message:"رقم فاتورة العيادة مستخدم بالفعل." },
         "clinic:module-09": { fields:["policyNo"], message:"رقم وثيقة التأمين مسجل بالفعل." },
@@ -1538,6 +1546,16 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           throw new Error("حالة اشتراك الجيم غير صحيحة.");
         }
       }
+      if (systemKey === "real-estate" && moduleKey === "module-02") {
+        if (!["سكني", "تجاري", "إداري", "أرض", "مصيفي"].includes(String(record.type || ""))) {
+          throw new Error("نوع العقار غير صحيح.");
+        }
+        const area = Number(record.area || 0);
+        if (!Number.isFinite(area) || area < 0) throw new Error("مساحة العقار لا يمكن أن تكون سالبة.");
+        if (!["متاح", "مؤجر", "مباع", "تحت الإنشاء"].includes(String(record.status || "متاح"))) {
+          throw new Error("حالة العقار غير صحيحة.");
+        }
+      }
       if (systemKey === "real-estate" && moduleKey === "module-04") {
         const property = String(record.property || "").trim();
         const customer = String(record.customer || "").trim();
@@ -1562,6 +1580,65 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           startDate <= String(row.endDate || "") && String(row.startDate || "") <= endDate
         );
         if (overlaps) throw new Error("توجد فترة عقد متداخلة للعقار والوحدة نفسيهما.");
+      }
+      if (systemKey === "real-estate" && moduleKey === "module-06") {
+        const broker = String(record.broker || "").trim();
+        const property = String(record.property || "").trim();
+        const dealNo = String(record.dealNo || "").trim();
+        const brokerRecord = relatedRows("module-03").find((row) =>
+          String(row.name || row.owner || row.customer || "").trim() === broker &&
+          String(row.role || "") === "وسيط"
+        );
+        if (!brokerRecord) throw new Error("الوسيط غير مسجل ضمن بيانات الوسطاء.");
+        if (!relatedRows("module-02").some((row) => String(row.name || "").trim() === property)) {
+          throw new Error("العقار غير مسجل في سجل العقارات.");
+        }
+        if (!relatedRows("module-04").some((row) => String(row.contractNo || "").trim() === dealNo)) {
+          throw new Error("رقم الصفقة لا يرتبط بعقد عقاري مسجل.");
+        }
+        const rate = Number(record.rate), amount = Number(record.amount);
+        if (!Number.isFinite(rate) || rate < 0 || rate > 100 || !Number.isFinite(amount) || amount <= 0) {
+          throw new Error("نسبة العمولة يجب أن تكون بين صفر و100 وقيمة العمولة أكبر من صفر.");
+        }
+        if (!["مستحقة", "مدفوعة"].includes(String(record.status || "مستحقة"))) throw new Error("حالة العمولة غير صحيحة.");
+        record.status = String(record.status || "مستحقة");
+      }
+      if (systemKey === "real-estate" && moduleKey === "module-07") {
+        const property = String(record.property || "").trim();
+        const cost = Number(record.cost), paid = Number(record.paid || 0);
+        if (!relatedRows("module-02").some((row) => String(row.name || "").trim() === property)) {
+          throw new Error("العقار المحدد غير مسجل في سجل العقارات.");
+        }
+        if (!validDate(record.requestDate) || !Number.isFinite(cost) || cost < 0 ||
+            !Number.isFinite(paid) || paid < 0 || paid > cost) {
+          throw new Error("راجع تاريخ بلاغ الصيانة والتكلفة والمبلغ المدفوع.");
+        }
+        if (!["جديد", "قيد التنفيذ", "مكتمل"].includes(String(record.status || "جديد"))) {
+          throw new Error("حالة طلب الصيانة غير صحيحة.");
+        }
+        record.status = String(record.status || "جديد");
+      }
+      if (systemKey === "real-estate" && moduleKey === "module-08") {
+        const property = String(record.property || "").trim();
+        const amount = Number(record.amount);
+        if (!relatedRows("module-02").some((row) => String(row.name || "").trim() === property)) {
+          throw new Error("العقار المحدد غير مسجل في سجل العقارات.");
+        }
+        if (!validDate(record.date) || !["إيراد", "مصروف"].includes(String(record.type || "")) ||
+            !Number.isFinite(amount) || amount <= 0) {
+          throw new Error("راجع تاريخ ونوع وقيمة الحركة العقارية.");
+        }
+      }
+      if (systemKey === "real-estate" && moduleKey === "module-09") {
+        const property = String(record.property || "").trim();
+        const issueDate = String(record.issueDate || "");
+        const expiryDate = String(record.expiryDate || "");
+        if (!relatedRows("module-02").some((row) => String(row.name || "").trim() === property)) {
+          throw new Error("العقار المحدد غير مسجل في سجل العقارات.");
+        }
+        if (!validDate(issueDate) || expiryDate && (!validDate(expiryDate) || expiryDate < issueDate)) {
+          throw new Error("تاريخ إصدار أو انتهاء المستند غير صحيح.");
+        }
       }
       if (systemKey === "real-estate" && moduleKey === "module-05") {
         const contractNo = String(record.contractNo || "").trim();
