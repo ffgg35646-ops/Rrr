@@ -15,6 +15,7 @@ type SyncModeRecord = {
   ownerSide: SyncSide | null;
   updatedAt: Date;
   updatedBy: SyncSide;
+  ownerClientId?: string | null;
   lastRunAt?: Date;
 };
 
@@ -24,7 +25,8 @@ async function getIdentity(request: Request) {
     return {
       storeId: String(session.storeId),
       accountId: String(session.accountId || ""),
-      side: "web" as const
+      side: "web" as const,
+      clientId: String(request.headers.get("x-rrr-client-id") || "web-legacy").slice(0, 120)
     };
   }
 
@@ -33,7 +35,8 @@ async function getIdentity(request: Request) {
   return {
     storeId: String(device.storeId),
     accountId: String(device.accountId),
-    side: "windows" as const
+    side: "windows" as const,
+    clientId: String(device.deviceId).slice(0, 120)
   };
 }
 
@@ -75,6 +78,7 @@ export async function GET(request: Request) {
       side: identity.side,
       linked: Boolean(linkedDevice),
       otherOnline: Boolean(lastSeenAt && Date.now() - lastSeenAt.getTime() < 60_000),
+      isOwner: Boolean(record && record.mode !== "manual" && record.ownerSide === identity.side && record.ownerClientId === identity.clientId),
       serverTime: new Date().toISOString()
     });
   } catch (error) {
@@ -107,7 +111,8 @@ export async function POST(request: Request) {
 
     // Only the side that enabled automatic mode may turn it off. The other
     // side's three controls stay disabled until the owner returns and stops it.
-    if (currentMode !== "manual" && currentOwner !== identity.side) {
+    const currentOwnerClientId = current?.ownerClientId || "";
+    if (currentMode !== "manual" && (currentOwner !== identity.side || currentOwnerClientId !== identity.clientId)) {
       return NextResponse.json({
         error: currentOwner === "web"
           ? "التحديث التلقائي مفعّل من الويب. أوقفه من الموقع أولًا قبل تغيير الوضع."
@@ -133,6 +138,7 @@ export async function POST(request: Request) {
       intervalSeconds: normalizeInterval(body.intervalSeconds ?? current?.intervalSeconds),
       updatedAt: new Date(),
       updatedBy: identity.side,
+      ownerClientId: requestedMode === "manual" ? null : identity.clientId,
       ...(requestedMode === "manual" ? {} : current?.lastRunAt ? { lastRunAt: current.lastRunAt } : {})
     };
 
@@ -161,7 +167,13 @@ export async function POST(request: Request) {
       }
     }
 
-    return NextResponse.json({ ok: true, ...publicMode(next), side: identity.side });
+    return NextResponse.json({
+      ok: true,
+      ...publicMode(next),
+      side: identity.side,
+      linked: true,
+      isOwner: Boolean(requestedMode !== "manual" && next.ownerClientId === identity.clientId)
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : "تعذر تغيير وضع المزامنة.";
     return NextResponse.json({ error: message }, { status: 503 });
