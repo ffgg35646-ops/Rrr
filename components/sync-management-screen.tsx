@@ -14,6 +14,7 @@ type Props = {
   busy: boolean;
   loading: boolean;
   mode: SyncModeName;
+  isOwner: boolean;
   intervalSeconds: 10 | 60;
   onManualSync: () => Promise<void>;
   onSetMode: (mode: SyncModeName, intervalSeconds: 10 | 60) => Promise<void>;
@@ -41,13 +42,12 @@ const button: CSSProperties = {
 
 export default function SyncManagementScreen({
   side, linked, online, pendingCount, message, busy, loading,
-  mode, intervalSeconds, onManualSync, onSetMode
+  mode, isOwner, intervalSeconds, onManualSync, onSetMode
 }: Props) {
   const [changing, setChanging] = useState(false);
   const ownMode: SyncModeName = side === "web" ? "auto-web" : "auto-windows";
   const otherMode: SyncModeName = side === "web" ? "auto-windows" : "auto-web";
-  const isOwner = mode === ownMode;
-  const ownedElsewhere = mode === otherMode;
+  const ownedElsewhere = mode !== "manual" && !isOwner;
   const manualEnabled = mode === "manual" && !busy && !loading;
   const autoEnabled = (mode === "manual" || isOwner) && !changing && !loading && linked && online;
 
