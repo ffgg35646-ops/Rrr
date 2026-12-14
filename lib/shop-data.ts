@@ -1463,6 +1463,13 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       }
       if (systemKey === "flight-booking" && moduleKey === "module-03") {
         const passenger = String(record.passenger || "").trim();
+        const oldRequestNo = String(previousRecord?.requestNo || "").trim();
+        if (previousRecord &&
+            (oldRequestNo !== String(record.requestNo || "").trim() ||
+             String(previousRecord.passenger || "").trim() !== passenger) &&
+            relatedRows("module-04").some((row) => String(row.requestNo || "").trim() === oldRequestNo)) {
+          throw new Error("لا يمكن تغيير رقم الطلب أو المسافر بعد إنشاء حجز مرتبط به.");
+        }
         const origin = String(record.origin || "").trim();
         const destination = String(record.destination || "").trim();
         const travelDate = String(record.travelDate || "");
@@ -1491,8 +1498,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           throw new Error("لا يمكن إنشاء حجز من طلب سفر مرفوض أو ملغي.");
         }
         const bookingNo = String(record.bookingNo || "").trim();
-        const linkedTickets = relatedRows("module-05").filter((row) => String(row.bookingNo || "").trim() === bookingNo);
-        const linkedPayments = relatedRows("module-07").filter((row) => String(row.bookingNo || "").trim() === bookingNo);
+        const previousBookingNo = String(previousRecord?.bookingNo || "").trim();
+        const linkedNumbers = new Set([bookingNo, previousBookingNo].filter(Boolean));
+        const linkedTickets = relatedRows("module-05").filter((row) => linkedNumbers.has(String(row.bookingNo || "").trim()));
+        const linkedPayments = relatedRows("module-07").filter((row) => linkedNumbers.has(String(row.bookingNo || "").trim()));
         if (previousRecord && (linkedTickets.length || linkedPayments.length) &&
             (String(previousRecord.bookingNo || "").trim() !== bookingNo ||
              String(previousRecord.requestNo || "").trim() !== requestNo ||
@@ -1586,6 +1595,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           sum + (String(row.type || "") === "تحصيل" ? Math.max(0, Number(row.amount || 0)) : 0), 0);
         const refunded = relatedPayments.reduce((sum, row) =>
           sum + (String(row.type || "") === "استرداد" ? Math.max(0, Number(row.amount || 0)) : 0), 0);
+        const commissioned = relatedPayments.reduce((sum, row) =>
+          sum + (String(row.type || "") === "عمولة" ? Math.max(0, Number(row.amount || 0)) : 0), 0);
         if (type === "تحصيل") {
           if (String(booking.status || "") !== "مؤكد" || ticketValue <= 0) {
             throw new Error("لا يمكن تحصيل قيمة تذكرة قبل تأكيد الحجز وإصدار التذكرة.");
@@ -1597,8 +1608,13 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           if (amount > collected - refunded + 0.005) {
             throw new Error("قيمة الاسترداد لا يجوز أن تتجاوز المبلغ المحصل فعليًا بعد الاستردادات السابقة.");
           }
-        } else if (String(booking.status || "") !== "مؤكد") {
-          throw new Error("لا يمكن تسجيل عمولة حجز غير مؤكد.");
+        } else {
+          if (String(booking.status || "") !== "مؤكد" || ticketValue <= 0) {
+            throw new Error("لا يمكن تسجيل عمولة قبل تأكيد الحجز وإصدار التذكرة.");
+          }
+          if (commissioned + amount > ticketValue + 0.005) {
+            throw new Error("إجمالي عمولات الحجز لا يجوز أن يتجاوز قيمة التذاكر الصادرة.");
+          }
         }
         record.amount = Math.round(amount * 100) / 100;
       }
