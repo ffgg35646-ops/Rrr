@@ -75,6 +75,14 @@ test("non-privileged reads are filtered by module view permission", () => {
   assert.equal(canViewOperation(snapshot, access, operation("hrms.save")), false);
 });
 
+test("only owners and manager roles may approve or reject specialized returns", () => {
+  assert.equal(canDecideBusinessReturn({ privileged:true }),true);
+  assert.equal(canDecideBusinessReturn({ privileged:false, roleName:"مدير فرع" }),true);
+  assert.equal(canDecideBusinessReturn({ privileged:false, roleName:"مدير المبيعات" }),true);
+  assert.equal(canDecideBusinessReturn({ privileged:false, roleName:"كاشير" }),false);
+  assert.equal(canDecideBusinessReturn({ privileged:false, roleName:"موظف مخزون" }),false);
+});
+
 test("owners retain full access regardless of configured role permissions", () => {
   const snapshot = configuredSnapshot();
   const owner = { privileged: true };
