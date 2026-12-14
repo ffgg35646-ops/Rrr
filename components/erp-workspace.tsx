@@ -481,7 +481,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       kind: "فردي" as "فردي" | "تجاري", code: nextCode(), name: "", nationalId: "",
       taxNumber: "", commercialRegister: "", opening: "0", notes: "", contactName: "",
       phone: "", mobile: "", email: "", address1: "", address2: "", district: "",
-      city: "", postalCode: "", province: "", country: ""
+      city: "", postalCode: "", province: "", country: "", responsibleUserId: ""
     });
     const [draft, setDraft] = useState(blank);
     const [codeEditable, setCodeEditable] = useState(false);
@@ -519,7 +519,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           kind: draft.kind, nationalId: draft.kind === "فردي" ? draft.nationalId : "",
           taxNumber: draft.kind === "تجاري" ? draft.taxNumber : "",
           commercialRegister: draft.kind === "تجاري" ? draft.commercialRegister : "",
-          contactName: draft.contactName, email: showEmail ? draft.email : "",
+          contactName: draft.contactName, responsibleUserId: enableResponsibleEmployee ? draft.responsibleUserId : undefined, email: showEmail ? draft.email : "",
           address1: showAddress ? draft.address1 : "", address2: showAddress ? draft.address2 : "",
           district: showAddress ? draft.district : "", city: showAddress ? draft.city : "",
           postalCode: showAddress ? draft.postalCode : "", province: showAddress ? draft.province : "",
@@ -554,6 +554,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
             </div>}
             <Field label="الرصيد الافتتاحي"><TextInput type="number" step="0.01" value={draft.opening} onChange={(event) => set("opening", event.target.value)} /></Field>
             <Field label="ملاحظات"><textarea className="supplier-textarea" value={draft.notes} onChange={(event) => set("notes", event.target.value)} /></Field>
+             {enableResponsibleEmployee && <Field label="الموظف المسؤول"><SelectInput value={draft.responsibleUserId} onChange={(event) => set("responsibleUserId", event.target.value)}><option value="">بدون موظف مسؤول</option>{snapshot.users.filter((user) => !user.off).map((user) => <option key={user.id} value={user.id}>{user.n}</option>)}</SelectInput></Field>}
             <div className="supplier-field"><span>المرفقات</span>
               <label className="supplier-drop" onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); setFiles((current) => [...current, ...Array.from(event.dataTransfer.files)]); }}>
                 <b>اضغط لرفع الملفات</b> أو اسحبها هنا
@@ -618,7 +619,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       kind: "فردي" as "فردي" | "تجاري", code: nextCode(), name: "", nationalId: "",
       taxNumber: "", commercialRegister: "", opening: "0", notes: "", contactName: "",
       phone: "", mobile: "", email: "", address1: "", address2: "", district: "",
-      city: "", postalCode: "", province: "", country: ""
+      city: "", postalCode: "", province: "", country: "", responsibleUserId: ""
     });
     const [draft, setDraft] = useState(blank);
     const [codeEditable, setCodeEditable] = useState(false);
@@ -656,7 +657,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           kind: draft.kind, nationalId: draft.kind === "فردي" ? draft.nationalId : "",
           taxNumber: draft.kind === "تجاري" ? draft.taxNumber : "",
           commercialRegister: draft.kind === "تجاري" ? draft.commercialRegister : "",
-          contactName: draft.contactName, email: showEmail ? draft.email : "",
+          contactName: draft.contactName, responsibleUserId: enableResponsibleEmployee ? draft.responsibleUserId : undefined, email: showEmail ? draft.email : "",
           address1: showAddress ? draft.address1 : "", address2: showAddress ? draft.address2 : "",
           district: showAddress ? draft.district : "", city: showAddress ? draft.city : "",
           postalCode: showAddress ? draft.postalCode : "", province: showAddress ? draft.province : "",
@@ -691,6 +692,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
             </div>}
             <Field label="الرصيد الافتتاحي"><TextInput type="number" step="0.01" value={draft.opening} onChange={(event) => set("opening", event.target.value)} /></Field>
             <Field label="ملاحظات"><textarea className="supplier-textarea" value={draft.notes} onChange={(event) => set("notes", event.target.value)} /></Field>
+             {enableResponsibleEmployee && <Field label="الموظف المسؤول"><SelectInput value={draft.responsibleUserId} onChange={(event) => set("responsibleUserId", event.target.value)}><option value="">بدون موظف مسؤول</option>{snapshot.users.filter((user) => !user.off).map((user) => <option key={user.id} value={user.id}>{user.n}</option>)}</SelectInput></Field>}
             <div className="supplier-field"><span>المرفقات</span>
               <label className="supplier-drop" onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); setFiles((current) => [...current, ...Array.from(event.dataTransfer.files)]); }}>
                 <b>اضغط لرفع الملفات</b> أو اسحبها هنا
