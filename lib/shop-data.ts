@@ -1167,8 +1167,14 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const issuedAt = String(record.issuedAt || "");
         const issuedBy = String(record.issuedBy || "").trim();
         const hours = Number(record.hours || 0);
-        if (!certificateNo || !trainee || !program || !completionDate || !issuedAt || !issuedBy) throw new Error("أكمل رقم الشهادة والمتدرب والبرنامج وتاريخ الإتمام والإصدار وجهة الإصدار.");
-        if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(completionDate) || !/^\\d{4}-\\d{2}-\\d{2}$/.test(issuedAt) || !Number.isFinite(hours) || hours <= 0) throw new Error("تأكد من تواريخ الشهادة وأن عدد ساعات التدريب أكبر من صفر.");
+        const isValidDate = (value: string) => {
+          if (value.length !== 10 || value[4] !== "-" || value[7] !== "-") return false;
+          const year = Number(value.slice(0, 4)), month = Number(value.slice(5, 7)), day = Number(value.slice(8, 10));
+          const parsed = new Date(Date.UTC(year, month - 1, day));
+          return Number.isInteger(year) && month >= 1 && month <= 12 && day >= 1 &&
+            parsed.getUTCFullYear() === year && parsed.getUTCMonth() === month - 1 && parsed.getUTCDate() === day;
+        };
+        if (!isValidDate(completionDate) || !isValidDate(issuedAt) || !Number.isFinite(hours) || hours <= 0) throw new Error("تأكد من تواريخ الشهادة وأن عدد ساعات التدريب أكبر من صفر.");
         if (rows.some((row) => String(row.id) !== String(record.id) && String(row.certificateNo || "").trim().toLowerCase() === certificateNo.toLowerCase())) throw new Error("رقم الشهادة مسجل بالفعل. استخدم رقمًا فريدًا.");
         record.certificateNo = certificateNo;
         record.trainee = trainee;
