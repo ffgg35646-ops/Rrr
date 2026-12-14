@@ -263,7 +263,7 @@ export async function POST(request: Request) {
           }
           if (!access.privileged && access.branchId && access.branchId !== "*") {
             const payload = operation.payload || {};
-            const nested = ["invoice", "purchaseOrder", "quote", "deliveryOrder", "request", "shift", "seller", "user", "branch", "check"].map((key) => payload[key]).find((value) => value && typeof value === "object" && "branchId" in value) as { branchId?: unknown } | undefined;
+            const nested = ["invoice", "purchaseOrder", "quote", "deliveryOrder", "request", "shift", "seller", "user", "branch", "check", "party"].map((key) => payload[key]).find((value) => value && typeof value === "object" && "branchId" in value) as { branchId?: unknown } | undefined;
             const operationBranch = String(payload.branchId || nested?.branchId || "");
             if (operationBranch && operationBranch !== access.branchId) {
               rejection = "لا يمكنك تنفيذ عملية على فرع غير الفرع المحدد لحسابك.";
@@ -272,6 +272,22 @@ export async function POST(request: Request) {
             if (operation.type === "transfer.create") {
               rejection = "تحويل المخزون بين الفروع يتطلب صلاحية إدارة متعددة الفروع.";
               return;
+            }
+            if (operation.type === "party.save" && payload.party && typeof payload.party === "object") {
+              const incomingParty = payload.party as Record<string, unknown>;
+              const existingParty = currentSnapshot.parties.find((party) => party.id === String(incomingParty.id || ""));
+              if (existingParty?.branchId && existingParty.branchId !== access.branchId) {
+                rejection = "لا يمكنك تعديل عميل أو مورد تابع لفرع آخر.";
+                return;
+              }
+              if (incomingParty.branchId && String(incomingParty.branchId) !== access.branchId) {
+                rejection = "لا يمكنك إنشاء أو نقل عميل أو مورد إلى فرع آخر.";
+                return;
+              }
+              operation.payload = {
+                ...payload,
+                party: { ...incomingParty, branchId: existingParty?.branchId || access.branchId }
+              };
             }
             if (operation.type === "item.save" && payload.item && typeof payload.item === "object") {
               const incoming = payload.item as Record<string, unknown>;
