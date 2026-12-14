@@ -73,6 +73,11 @@ export default function HomePage() {
   const [selectedLocalUser, setSelectedLocalUser] = useState("admin");
   const [loginError, setLoginError] = useState("");
   const [loginNotice, setLoginNotice] = useState("");
+  const [localFirstSetupNeeded, setLocalFirstSetupNeeded] = useState(false);
+  const [localFirstUsername, setLocalFirstUsername] = useState("admin");
+  const [localFirstPassword, setLocalFirstPassword] = useState("");
+  const [localFirstConfirmPassword, setLocalFirstConfirmPassword] = useState("");
+  const [localFirstSetupError, setLocalFirstSetupError] = useState("");
   const [localPasswordSetupUser, setLocalPasswordSetupUser] = useState<LocalUserRecord | null>(null);
   const [localNewPassword, setLocalNewPassword] = useState("");
   const [localConfirmPassword, setLocalConfirmPassword] = useState("");
@@ -471,20 +476,17 @@ export default function HomePage() {
           setLoginMode("local");
           let users = await db.localUsers.toArray();
           if (!users.length) {
-            const salt = makeId().replace(/-/g, "");
-            const localAdmin: LocalUserRecord = { id: "local-admin", username: "admin", role: "admin", salt, passwordHash: await passwordDigest("1234", salt), active: true, mustChangePassword: true, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
-            try { await db.localUsers.add(localAdmin); } catch { /* Another startup pass may have created the first administrator. */ }
+            setLocalFirstSetupNeeded(true);
+          } else {
+            const legacyAdmin = users.find((user) => user.username === "admin" && user.active);
+            if (legacyAdmin && !legacyAdmin.mustChangePassword && await passwordDigest("1234", legacyAdmin.salt) === legacyAdmin.passwordHash) {
+              await db.localUsers.update(legacyAdmin.id, { mustChangePassword: true, updatedAt: new Date().toISOString() });
+            }
             users = await db.localUsers.toArray();
+            setLocalUsers(users.filter((user) => user.active).sort((x, y) => x.username.localeCompare(y.username)));
+            const firstActive = users.find((user) => user.active);
+            if (firstActive) setSelectedLocalUser(firstActive.id);
           }
-          const legacyAdmin = users.find((user) => user.username === "admin" && user.active);
-          if (legacyAdmin && !legacyAdmin.mustChangePassword && await passwordDigest("1234", legacyAdmin.salt) === legacyAdmin.passwordHash) {
-            await db.localUsers.update(legacyAdmin.id, { mustChangePassword: true, updatedAt: new Date().toISOString() });
-            legacyAdmin.mustChangePassword = true;
-          }
-          users = await db.localUsers.toArray();
-          setLocalUsers(users.filter((user) => user.active).sort((x, y) => x.username.localeCompare(y.username)));
-          const firstActive = users.find((user) => user.active);
-          if (firstActive) setSelectedLocalUser(firstActive.id);
         }
         const savedAuth = await db.kv.get("auth");
         const savedSnapshot = await db.kv.get("snapshot");
@@ -682,6 +684,55 @@ export default function HomePage() {
     } catch (error) { setLoginError(friendlyError(error, "حدث خطأ أثناء تسجيل الدخول.")); }
     finally { setLoginBusy(false); }
   }
+  async function completeLocalFirstSetup(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setLocalFirstSetupError("");
+    const username = localFirstUsername.trim();
+    if (!/^[a-zA-Z0-9._-]{3,40}$/.test(username)) {
+      setLocalFirstSetupError("اسم المدير يجب أن يكون من 3 إلى 40 حرفًا إنجليزيًا أو رقمًا.");
+      return;
+    }
+    if (localFirstPassword.length < 8 || localFirstPassword.length > 256) {
+      setLocalFirstSetupError("كلمة المرور يجب أن تكون بين 8 و256 حرفًا.");
+      return;
+    }
+    if (localFirstPassword !== localFirstConfirmPassword) {
+      setLocalFirstSetupError("تأكيد كلمة المرور غير مطابق.");
+      return;
+    }
+    setLoginBusy(true);
+    try {
+      const db = localDb();
+      const salt = makeId().replace(/-/g, "");
+      const passwordHash = await passwordDigest(localFirstPassword, salt);
+      const now = new Date().toISOString();
+      const firstAdmin: LocalUserRecord = {
+        id: makeId(), username, role: "admin", salt, passwordHash,
+        active: true, mustChangePassword: false, createdAt: now, updatedAt: now
+      };
+      await db.transaction("rw", db.localUsers, async () => {
+        if (await db.localUsers.count() > 0) throw new Error("تم إنشاء مدير محلي بالفعل. حدّث الشاشة وسجّل الدخول.");
+        await db.localUsers.add(firstAdmin);
+      });
+      const saved = (await db.kv.get("auth"))?.value as AuthSession | undefined;
+      const deviceToken = saved?.deviceToken || ((await db.kv.get("deviceToken"))?.value as string | undefined);
+      const session: AuthSession = {
+        token: "", deviceToken,
+        user: { id: firstAdmin.id, username: firstAdmin.username, role: firstAdmin.role },
+        offlineCredential: { salt, hash: passwordHash },
+        localUser: true, offline: !navigator.onLine
+      };
+      await db.kv.put({ key: "auth", value: session });
+      setLocalUsers([firstAdmin]); setSelectedLocalUser(firstAdmin.id);
+      setLocalFirstSetupNeeded(false);
+      setLocalFirstPassword(""); setLocalFirstConfirmPassword("");
+      setLicenseStatus("checking"); setAuth(session);
+      setSyncMessage("تم إنشاء حساب المدير المحلي وتأمين البرنامج.");
+    } catch (cause) {
+      setLocalFirstSetupError(friendlyError(cause, "تعذر إنشاء حساب المدير المحلي."));
+    } finally { setLoginBusy(false); }
+  }
+
   async function completeLocalPasswordSetup(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setLocalSetupError("");
@@ -857,6 +908,31 @@ export default function HomePage() {
   const weekTotal = useMemo(() => snapshot.week.reduce((sum, value) => sum + Number(value || 0), 0), [snapshot.week]);
   const weekMax = Math.max(1, ...snapshot.week);
   const weekday = new Intl.DateTimeFormat("ar-EG", { weekday: "short" });
+
+  if (!auth && localFirstSetupNeeded) {
+    return (
+      <div className="login-screen">
+        <form className="login-card auth-card" onSubmit={completeLocalFirstSetup}>
+          <div className="login-brand"><div className="login-mark">س</div><div><strong>السيستم</strong><small>إعداد برنامج Windows</small></div></div>
+          <div className="auth-step">أول تشغيل · إنشاء حساب المدير</div>
+          <h1>أنشئ حساب المدير المحلي</h1>
+          <p className="login-help">هذا الحساب يحمي البرنامج على هذا الكمبيوتر. اختر اسم مستخدم وكلمة مرور قوية؛ لا توجد كلمة مرور افتراضية.</p>
+          <label className="field">اسم المدير
+            <input className="login-input" value={localFirstUsername} onChange={(event) => setLocalFirstUsername(event.target.value)} autoComplete="username" minLength={3} maxLength={40} required />
+          </label>
+          <label className="field">كلمة المرور
+            <input className="login-input" type="password" value={localFirstPassword} onChange={(event) => setLocalFirstPassword(event.target.value)} autoComplete="new-password" minLength={8} maxLength={256} required />
+          </label>
+          <label className="field">تأكيد كلمة المرور
+            <input className="login-input" type="password" value={localFirstConfirmPassword} onChange={(event) => setLocalFirstConfirmPassword(event.target.value)} autoComplete="new-password" minLength={8} maxLength={256} required />
+          </label>
+          {localFirstSetupError && <div className="login-error" role="alert">{localFirstSetupError}</div>}
+          <button className="primary login-submit" disabled={loginBusy}>{loginBusy ? "جارٍ إعداد الحساب..." : "إنشاء المدير وفتح البرنامج"}</button>
+          <div className="login-foot">الحساب وكلمة المرور محفوظان محليًا على هذا الكمبيوتر فقط.</div>
+        </form>
+      </div>
+    );
+  }
 
   if (!auth && localPasswordSetupUser) {
     return (
