@@ -525,7 +525,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
   if (operation.type === "data.import") {
     const entries = Array.isArray(payload.entries) ? payload.entries as Array<{ type?: string; payload?: Record<string, unknown> }> : [];
     if (!entries.length || entries.length > 500) throw new Error("ملف الاستيراد يجب أن يحتوي على 1 إلى 500 سجل.");
-    let importedState = state;
+    // Work on an isolated deep copy so a rejected row cannot leave earlier rows partially applied.
+    let importedState = normaliseSnapshot(JSON.parse(JSON.stringify(state)) as ShopSnapshot);
     entries.forEach((entry, index) => {
       if (!entry || !["item.save", "party.save"].includes(String(entry.type || "")) || !entry.payload) {
         throw new Error("نوع سجل غير مسموح في الاستيراد عند السطر " + (index + 1) + ".");
