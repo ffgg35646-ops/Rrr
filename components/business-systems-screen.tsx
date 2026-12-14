@@ -230,9 +230,6 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       "module-09": { trainee:["module-02","name"] },
       "module-10": { trainee:["module-02","name"], instructor:["module-03","name"], program:["module-06","title"] }
     },
-    "spare-parts": {
-      "module-09": { originalInvoice:["module-07","invoiceNo"], itemCode:["module-07","itemCode"] }
-    },
     "computer-shop": {
       "module-04": { itemCode:["module-05","itemCode"] },
       "module-07": { serial:["module-04","serial"] },
