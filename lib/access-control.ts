@@ -6,7 +6,7 @@ type Permission = { add?: boolean; view?: boolean; edit?: boolean; delete?: bool
 
 const operationModules: Record<string, string> = {
   sale: "المبيعات", "invoice.create": "المبيعات", "quote.save": "المبيعات", "quote.delete": "المبيعات",
-  "quote.converted": "المبيعات", "delivery.create": "المبيعات", "delivery.update": "المبيعات",
+  "quote.converted": "المبيعات", "quote.convert": "المبيعات", "delivery.create": "المبيعات", "delivery.update": "المبيعات",
   "promotion.save": "المبيعات", "promotion.delete": "المبيعات", "cashier.discount.limit": "نقاط البيع", "shift.open": "نقاط البيع", "shift.close": "نقاط البيع",
   purchase: "المشتريات", "purchaseOrder.save": "المشتريات", "purchaseOrder.approval": "المشتريات", "purchaseOrder.receive": "المشتريات", "purchaseOrder.delete": "المشتريات",
   "item.save": "المخزون", "item.toggle": "المخزون", "item.delete": "المخزون", "category.save": "المخزون", "category.delete": "المخزون",
@@ -74,7 +74,7 @@ export function permissionActionForOperation(snapshot: ShopSnapshot, operation: 
     const code = String(operation.payload?.originalCode || account.code || "");
     return code && snapshot.financeAccounts.some((entry) => entry.code === code) ? "edit" : "add";
   }
-  if (operation.type === "purchaseOrder.receive") return "edit";
+  if (operation.type === "purchaseOrder.receive" || operation.type === "quote.convert") return "edit";
   if (operation.type === "purchaseOrder.delete") return "delete";
   if (operation.type.endsWith(".delete")) return "delete";
   if (operation.type.endsWith(".toggle") || operation.type.endsWith(".status") ||
@@ -202,7 +202,7 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
     const order = snapshot.deliveryOrders.find((row) => row.id === String(payload.orderId || ""));
     return Boolean(order && branchMatches(order.branchId));
   }
-  if (operation.type === "quote.delete" || operation.type === "quote.converted") {
+  if (operation.type === "quote.delete" || operation.type === "quote.converted" || operation.type === "quote.convert") {
     const quote = snapshot.quotes.find((row) => row.id === String(payload.quoteId || ""));
     return Boolean(quote && branchMatches(quote.branchId) && (!payload.branchId || branchMatches(payload.branchId)));
   }
