@@ -134,6 +134,19 @@ export function canAccessHRMSOperation(snapshot: ShopSnapshot, access: AccessCon
   return true;
 }
 
+export function canApproveInvoiceDiscount(snapshot: ShopSnapshot, access: AccessContext, invoice: Record<string, unknown>): boolean {
+  if (String(invoice.name || "") !== "المبيعات") return true;
+  const cart = Array.isArray(invoice.cart) ? invoice.cart as Array<Record<string, unknown>> : [];
+  const gross = cart.reduce((sum, line) => sum + Number(line.q || 0) * Number(line.p || 0), 0);
+  const discount = Number(invoice.disc || 0);
+  const configured = Number(snapshot.systemSettings.preferences?.cashierDiscountLimitPercent ?? 10);
+  const limit = Number.isFinite(configured) ? Math.max(0, Math.min(100, configured)) : 10;
+  if (gross <= 0 || discount / gross * 100 <= limit) return true;
+  const role = String(access.roleName || "").trim().toLowerCase();
+  const canApprove = access.privileged || ["admin", "manager", "مدير", "مدير النظام", "مدير فرع"].includes(role);
+  return canApprove && Boolean(String(invoice.discountApprovedBy || "").trim());
+}
+
 export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessContext, operation: ShopOperation): boolean {
   if (access.privileged || !access.branchId || access.branchId === "*") return true;
   const branchId = access.branchId;
