@@ -290,3 +290,85 @@ test("specialized business records are assigned to an active branch for branch-s
   assert.match(screen, /اختر فرعًا نشطًا لهذا السجل/);
   assert.match(screen, /value=\{form\.branchId \|\| snapshot\.branches\.find/);
 });
+
+
+test("pharmacy returns must reference a sale and only accepted quantities return to stock", () => {
+  const initial = createDefaultSnapshot();
+  initial.balances[0] = 500;
+  initial.systemSettings.preferences = {
+    ...initial.systemSettings.preferences,
+    businessSystems: {
+      pharmacy: {
+        "module-03": [{id:"sale-1",invoiceNo:"S-100",itemCode:"DRUG-1",quantity:5,unitPrice:20,total:100}],
+        "module-04": [{id:"batch-1",itemCode:"DRUG-1",name:"دواء",quantity:10,expiry:"2027-12-31"}],
+        "module-07": []
+      }
+    }
+  };
+  const pending = saveBusiness(initial,"return-pending","pharmacy","module-07",{
+    id:"return-1",returnNo:"RET-1",originalInvoice:"S-100",itemCode:"DRUG-1",quantity:2,unitPrice:20,status:"قيد المراجعة"
+  });
+  let pharmacy = pending.systemSettings.preferences.businessSystems.pharmacy;
+  assert.equal(pharmacy["module-04"][0].quantity,10);
+  assert.equal(pending.expenses.some(entry=>entry.id==="business-finance:pharmacy:return-1"),false);
+
+  const accepted = saveBusiness(pending,"return-accept","pharmacy","module-07",{
+    ...pharmacy["module-07"][0],status:"مقبول"
+  });
+  pharmacy = accepted.systemSettings.preferences.businessSystems.pharmacy;
+  assert.equal(pharmacy["module-04"][0].quantity,12);
+  assert.equal(accepted.expenses.find(entry=>entry.id==="business-finance:pharmacy:return-1")?.amount,40);
+
+  assert.throws(() => saveBusiness(accepted,"return-over","pharmacy","module-07",{
+    id:"return-2",returnNo:"RET-2",originalInvoice:"S-100",itemCode:"DRUG-1",quantity:4,unitPrice:20,status:"مقبول"
+  }),/كمية المرتجعات تتجاوز/);
+  assert.throws(() => deleteBusiness(accepted,"delete-sale-with-return","pharmacy","module-03","sale-1"),/مرتبطة بمرتجع/);
+
+  const deletedReturn = deleteBusiness(accepted,"delete-return","pharmacy","module-07","return-1");
+  assert.equal(deletedReturn.systemSettings.preferences.businessSystems.pharmacy["module-04"][0].quantity,10);
+  assert.equal(deletedReturn.expenses.some(entry=>entry.id==="business-finance:pharmacy:return-1"),false);
+  assert.equal(deletedReturn.balances[0],500);
+});
+
+test("computer and spare-parts trade records increase stock for purchases and decrease it for sales", () => {
+  for (const setup of [
+    {system:"computer-shop",module:"module-06",stock:"module-05",code:"PC-SSD"},
+    {system:"spare-parts",module:"module-07",stock:"module-05",code:"AUTO-FILTER"}
+  ]) {
+    const initial = createDefaultSnapshot();
+    initial.balances[0] = 1000;
+    initial.systemSettings.preferences = {
+      ...initial.systemSettings.preferences,
+      businessSystems: {
+        [setup.system]: {
+          [setup.stock]: [{id:"stock-row",itemCode:setup.code,code:setup.code,name:"صنف",quantity:10}]
+        }
+      }
+    };
+    const purchased = saveBusiness(initial,setup.system+"-purchase",setup.system,setup.module,{
+      id:"trade-purchase",transactionType:"شراء",invoiceNo:"PUR-1",supplier:"مورد",itemCode:setup.code,quantity:5,unitPrice:20,paid:100
+    });
+    assert.equal(purchased.systemSettings.preferences.businessSystems[setup.system][setup.stock][0].quantity,15);
+    assert.equal(purchased.expenses.find(entry=>entry.id==="business-finance:"+setup.system+":trade-purchase")?.kind,"مصروف");
+
+    const purchaseDeleted = deleteBusiness(purchased,setup.system+"-purchase-delete",setup.system,setup.module,"trade-purchase");
+    assert.equal(purchaseDeleted.systemSettings.preferences.businessSystems[setup.system][setup.stock][0].quantity,10);
+    assert.equal(purchaseDeleted.balances[0],1000);
+
+    const sold = saveBusiness(purchaseDeleted,setup.system+"-sale",setup.system,setup.module,{
+      id:"trade-sale",transactionType:"بيع",invoiceNo:"SALE-1",customer:"عميل",itemCode:setup.code,quantity:3,unitPrice:50,paid:120
+    });
+    assert.equal(sold.systemSettings.preferences.businessSystems[setup.system][setup.stock][0].quantity,7);
+    assert.equal(sold.expenses.find(entry=>entry.id==="business-finance:"+setup.system+":trade-sale")?.kind,"إيراد");
+    const saleDeleted = deleteBusiness(sold,setup.system+"-sale-delete",setup.system,setup.module,"trade-sale");
+    assert.equal(saleDeleted.systemSettings.preferences.businessSystems[setup.system][setup.stock][0].quantity,10);
+    assert.equal(saleDeleted.balances[0],1000);
+  }
+});
+
+test("specialized forms expose transaction types and controlled pharmacy return decisions", () => {
+  const source = read("../components/business-systems-screen.tsx");
+  assert.match(source,/f\("transactionType","نوع الحركة","select",\["بيع","شراء"\]\)/);
+  assert.match(source,/initial\.status = "قيد المراجعة"/);
+  assert.match(source,/اختر فاتورة بيع أصلية/);
+});
