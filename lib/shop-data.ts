@@ -1385,8 +1385,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const drugRows = Array.isArray(system["module-02"]) ? system["module-02"] as Array<Record<string, unknown>> : [];
         const drug = drugRows.find((row) => String(row.code || "").trim().toLowerCase() === itemCode.toLowerCase());
         if (!drug) throw new Error("الدواء غير مسجل في دليل الأدوية.");
+        const validExpiry = expiry.length === 10 && expiry[4] === "-" && expiry[7] === "-" &&
+          Number.isFinite(Date.parse(expiry + "T00:00:00Z")) && expiry >= today();
         if (!Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(unitCost) || unitCost < 0 ||
-          !Number.isFinite(sellingPrice) || sellingPrice < 0 || !/^\\d{4}-\\d{2}-\\d{2}$/.test(expiry) || expiry < today()) {
+          !Number.isFinite(sellingPrice) || sellingPrice < 0 || !validExpiry) {
           throw new Error("راجع كمية الشراء والتكلفة وسعر البيع وتاريخ صلاحية التشغيلة.");
         }
         const batch = stockRows.find((row) => String(row.itemCode || row.code || "").trim().toLowerCase() === itemCode.toLowerCase() &&
