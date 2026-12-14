@@ -1243,6 +1243,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         "salon:module-03": ["client","service","employee","date","time"],
         "driving-school:module-05": ["trainee","instructor","vehicle","lessonDate","startTime"],
         "law-office:module-05": ["caseNo","sessionDate","sessionTime"],
+        "pharmacy:module-04": ["code","name","batchNo","quantity","expiry"],
+        "pharmacy:module-06": ["invoiceNo","itemCode","batchNo","expiry","quantity"],
         "restaurant:module-02": ["tableNo"],
         "restaurant:module-03": ["itemCode","name"],
         "restaurant:module-08": ["itemCode","name"]
@@ -1253,6 +1255,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         "salon:module-03": { fields:["employee","date","time"], message:"هذا الموعد محجوز بالفعل للحلاق في نفس الوقت." },
         "driving-school:module-05": { fields:["instructor","vehicle","lessonDate","startTime"], message:"يوجد درس آخر للمدرب أو المركبة في نفس الموعد." },
         "law-office:module-05": { fields:["caseNo","sessionDate","sessionTime"], message:"تم تسجيل جلسة لهذه القضية في نفس الموعد." },
+        "pharmacy:module-04": { fields:["code","batchNo"], message:"رقم التشغيلة مسجل بالفعل لهذا الدواء." },
         "restaurant:module-02": { fields:["tableNo"], message:"رقم الطاولة مسجل بالفعل." },
         "restaurant:module-03": { fields:["itemCode"], message:"كود الصنف مسجل بالفعل في قائمة الطعام." },
         "restaurant:module-08": { fields:["itemCode"], message:"كود الخامة/الصنف موجود بالفعل في المخزون." }
@@ -1345,6 +1348,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         }
         record.unitPrice = sellingPrice;
         record.total = Math.round((gross - discount) * 100) / 100;
+        const paid = Number(record.paid === undefined || String(record.paid).trim() === "" ? record.total : record.paid);
+        if (!Number.isFinite(paid) || paid < 0 || paid > Number(record.total)) throw new Error("المبلغ المدفوع لا يمكن أن يكون سالبًا أو أكبر من إجمالي الفاتورة.");
+        record.paid = Math.round(paid * 100) / 100;
+        record.balanceDue = Math.round((Number(record.total) - Number(record.paid)) * 100) / 100;
       }
       if (systemKey === "pharmacy" && moduleKey === "module-03") {
         const returnRows = Array.isArray(system["module-07"]) ? system["module-07"] as Array<Record<string, unknown>> : [];
@@ -1368,6 +1375,37 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (!Number.isFinite(nextQuantity) || nextQuantity < -0.000001) throw new Error("الكمية المتاحة من الخامـة " + itemCode + " لا تكفي لإتمام الطلب.");
         stockRows[stockIndex] = { ...stockRows[stockIndex], quantity: Math.max(0, Math.round(nextQuantity * 1000000) / 1000000) };
       };
+      if (systemKey === "pharmacy" && moduleKey === "module-06") {
+        const itemCode = String(record.itemCode || "").trim();
+        const batchNo = String(record.batchNo || "").trim();
+        const quantity = Number(record.quantity || 0);
+        const expiry = String(record.expiry || "");
+        const unitCost = Number(record.unitCost || 0);
+        const sellingPrice = Number(record.sellingPrice || 0);
+        const drugRows = Array.isArray(system["module-02"]) ? system["module-02"] as Array<Record<string, unknown>> : [];
+        const drug = drugRows.find((row) => String(row.code || "").trim().toLowerCase() === itemCode.toLowerCase());
+        if (!drug) throw new Error("الدواء غير مسجل في دليل الأدوية.");
+        if (!Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(unitCost) || unitCost < 0 ||
+          !Number.isFinite(sellingPrice) || sellingPrice < 0 || !/^\\d{4}-\\d{2}-\\d{2}$/.test(expiry) || expiry < today()) {
+          throw new Error("راجع كمية الشراء والتكلفة وسعر البيع وتاريخ صلاحية التشغيلة.");
+        }
+        const batch = stockRows.find((row) => String(row.itemCode || row.code || "").trim().toLowerCase() === itemCode.toLowerCase() &&
+          String(row.batchNo || "").trim() === batchNo);
+        if (batch && String(batch.expiry || "") !== expiry) throw new Error("تاريخ صلاحية التشغيلة لا يطابق التشغيلة المسجلة.");
+        if (!batch) stockRows.unshift({
+          id: "pharmacy-batch:" + String(record.id), code: itemCode, itemCode, name: String(drug.name || record.itemName || itemCode),
+          batchNo, quantity: 0, expiry, purchasePrice: unitCost, sellingPrice
+        });
+        record.itemName = String(drug.name || record.itemName || itemCode);
+        record.total = Math.round(quantity * unitCost * 100) / 100;
+        const paid = Number(record.paid === undefined || String(record.paid).trim() === "" ? record.total : record.paid);
+        if (!Number.isFinite(paid) || paid < 0 || paid > Number(record.total)) throw new Error("المبلغ المدفوع للمورد غير صحيح.");
+        record.paid = Math.round(paid * 100) / 100;
+      }
+      if (systemKey === "pharmacy" && moduleKey === "module-04") {
+        const quantity = Number(record.quantity || 0);
+        if (!Number.isFinite(quantity) || quantity < 0) throw new Error("كمية التشغيلة غير صحيحة.");
+      }
       const isSaleModule = (candidate: string) => Boolean(saleModuleKey && candidate === saleModuleKey);
       const isStockIncreaseRecord = (candidate: string, row: Record<string, unknown>) => {
         if (purchaseModuleKey && candidate === purchaseModuleKey) return true;
