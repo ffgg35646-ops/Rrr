@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
+import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
 import { getActiveDevice } from "@/lib/device-sync-auth";
@@ -11,6 +12,7 @@ async function identity(request: Request) {
   if (session?.storeId) return {
     storeId: String(session.storeId),
     accountId: String(session.accountId || ""),
+    userId: String(session.sub || ""),
     side: "web" as const,
     clientId: String(session.deviceId || request.headers.get("x-rrr-client-id") || "web-legacy").slice(0, 120)
   };
@@ -21,6 +23,16 @@ async function identity(request: Request) {
     side: "windows" as const,
     clientId: String(device.deviceId).slice(0, 120)
   } : null;
+}
+
+async function activeWebUser(who: Awaited<ReturnType<typeof identity>>, db: Awaited<ReturnType<typeof getDb>>) {
+  if (!who || who.side !== "web") return true;
+  if (!ObjectId.isValid(who.userId)) return false;
+  const actor = await db.collection("users").findOne({
+    _id: new ObjectId(who.userId),
+    accountId: who.accountId
+  });
+  return Boolean(actor && actor.active !== false);
 }
 
 async function activeLink(db: Awaited<ReturnType<typeof getDb>>, accountId: string, storeId: string) {
@@ -34,6 +46,7 @@ export async function GET(request: Request) {
     const who = await identity(request);
     if (!who) return NextResponse.json({ error: "سجل الدخول أو اربط الجهاز أولًا." }, { status: 401 });
     const db = await getDb();
+    if (!await activeWebUser(who, db)) return NextResponse.json({ error: "الحساب غير نشط ولا يملك صلاحية الوصول." }, { status: 403 });
     const link = await activeLink(db, who.accountId, who.storeId);
     if (!link) return NextResponse.json({ linked: false, request: null });
     const pending = await db.collection("sync_transfer_requests").findOne({
@@ -57,6 +70,7 @@ export async function POST(request: Request) {
     const who = await identity(request);
     if (!who) return NextResponse.json({ error: "سجل الدخول أو اربط الجهاز أولًا." }, { status: 401 });
     const db = await getDb();
+    if (!await activeWebUser(who, db)) return NextResponse.json({ error: "الحساب غير نشط ولا يملك صلاحية الوصول." }, { status: 403 });
     const link = await activeLink(db, who.accountId, who.storeId);
     if (!link) return NextResponse.json({ linked: false, error: "Windows غير مربوط حاليًا بحساب الويب." }, { status: 409 });
     const body = await request.json().catch(() => ({})) as { action?: string; requestId?: string };
