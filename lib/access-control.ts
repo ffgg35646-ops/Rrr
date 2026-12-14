@@ -75,7 +75,7 @@ export function permissionActionForOperation(snapshot: ShopSnapshot, operation: 
     return code && snapshot.financeAccounts.some((entry) => entry.code === code) ? "edit" : "add";
   }
   if (operation.type === "purchaseOrder.receive") return "edit";
-  if (operation.type === "quote.convert") return "add";
+  if (operation.type === "quote.convert") return "edit";
   if (operation.type === "purchaseOrder.delete") return "delete";
   if (operation.type.endsWith(".delete")) return "delete";
   if (operation.type.endsWith(".toggle") || operation.type.endsWith(".status") ||
