@@ -686,8 +686,9 @@ test("specialized appointment and attendance conflicts are rejected by the data 
     {system:"driving-school",module:"module-05",seed:{
       "module-02":[{id:"t1",name:"متدرب 1"},{id:"t2",name:"متدرب 2"}],
       "module-03":[{id:"i1",name:"مدرب 1",status:"متاح"}],
-      "module-04":[{id:"v1",vehicle:"سيارة 1",plateNo:"س 1",status:"جاهزة"}]
-    },first:{trainee:"متدرب 1",instructor:"مدرب 1",vehicle:"سيارة 1",lessonDate:"2026-12-20",startTime:"10:00",endTime:"11:00"},second:{trainee:"متدرب 2",instructor:"مدرب 1",vehicle:"سيارة 1",lessonDate:"2026-12-20",startTime:"10:30",endTime:"11:30"}},
+      "module-04":[{id:"v1",vehicle:"سيارة 1",plateNo:"س 1",status:"جاهزة"}],
+      "module-06":[{id:"curriculum-1",lessonNo:"L-1",title:"تدريب",duration:60,content:"منهج"}]
+    },first:{trainee:"متدرب 1",instructor:"مدرب 1",vehicle:"سيارة 1",lessonNo:"L-1",lessonDate:"2026-12-20",startTime:"10:00",endTime:"11:00",hours:1},second:{trainee:"متدرب 2",instructor:"مدرب 1",vehicle:"سيارة 1",lessonNo:"L-1",lessonDate:"2026-12-20",startTime:"10:30",endTime:"11:30",hours:1}},
     {system:"law-office",module:"module-05",seed:{
       "module-03":[{id:"case1",caseNo:"C-1",court:"محكمة طنطا"}],
       "module-04":[{id:"court1",name:"محكمة طنطا",circuit:"الدائرة الأولى"}]
