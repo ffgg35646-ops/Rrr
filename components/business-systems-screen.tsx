@@ -223,7 +223,7 @@ function getSpecializedWorkflowActions(systemKey: string, moduleKey: string, row
     const total = Number(row.total || 0), paid = Number(row.paid || 0);
     if (total > paid && total > 0) actions.push({
       label: "تحصيل المتبقي (" + (total - paid).toLocaleString("ar-EG") + " ج.م)",
-      patch: { paid: total },
+      patch: { paid: total, status: "مدفوعة" },
       success: "تم تحصيل باقي فاتورة العيادة."
     });
   }
@@ -236,9 +236,8 @@ function getSpecializedWorkflowActions(systemKey: string, moduleKey: string, row
     });
   }
   if (systemKey === "salon" && moduleKey === "module-03") {
-    if (status === "محجوز" || status === "مؤكد") addStatus(["بدء الخدمة", "جاري"], ["إلغاء الحجز", "ملغي"]);
-    else if (status === "جاري") addStatus(["إنهاء الخدمة", "تم"]);
-    else if (status === "تم") actions.push({ label: "تمت الخدمة", patch: { status: "تم" }, success: "الخدمة مكتملة بالفعل." });
+    if (status === "محجوز") addStatus(["تأكيد الحجز", "مؤكد"], ["إلغاء الحجز", "ملغي"]);
+    else if (status === "مؤكد") addStatus(["تأكيد إتمام الخدمة", "تم"], ["تسجيل عدم الحضور", "لم يحضر"], ["إلغاء الحجز", "ملغي"]);
   }
   if (systemKey === "salon" && moduleKey === "module-06") {
     if (status === "منتظر") addStatus(["بدء خدمة العميل", "جاري"], ["إلغاء الدور", "ملغي"]);
