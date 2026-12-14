@@ -344,3 +344,46 @@ test("a return cannot reference a sale invoice from another branch", () => {
     paidAmount:25,paymentParts:[],reason:"إرجاع",date:"2026-12-14",hour:10
   }},"return-cross-branch")),/لا تتبع الفرع المحدد/);
 });
+
+
+test("HRMS prevents duplicate attendance and overlapping leave periods on the data layer", () => {
+  let state = createDefaultSnapshot();
+  state.hrms.employees.push({id:"hr-employee-1",name:"موظف",basicSalary:1000,status:"نشط",branchId:"branch-main"});
+  state = applyShopOperation(state,op("hrms.save",{kind:"attendance",record:{
+    id:"attendance-1",employeeId:"hr-employee-1",date:"2026-12-14",checkIn:"09:00",checkOut:"17:00",lateMinutes:0,status:"حاضر"
+  }},"attendance-1"));
+  assert.throws(() => applyShopOperation(state,op("hrms.save",{kind:"attendance",record:{
+    id:"attendance-2",employeeId:"hr-employee-1",date:"2026-12-14",checkIn:"09:05",checkOut:"17:00",lateMinutes:5,status:"حاضر"
+  }},"attendance-2")),/تم تسجيل حضور الموظف/);
+  state = applyShopOperation(state,op("hrms.save",{kind:"leaves",record:{
+    id:"leave-1",employeeId:"hr-employee-1",type:"سنوية",from:"2026-12-20",to:"2026-12-22",days:3,status:"معلق"
+  }},"leave-1"));
+  assert.throws(() => applyShopOperation(state,op("hrms.save",{kind:"leaves",record:{
+    id:"leave-2",employeeId:"hr-employee-1",type:"عارضة",from:"2026-12-22",to:"2026-12-24",days:3,status:"معلق"
+  }},"leave-2")),/طلب إجازة آخر متداخل/);
+});
+
+test("HRMS paid payroll and loans cannot be paid twice, reopened or edited after payout", () => {
+  let state = createDefaultSnapshot();
+  state.balances[0] = 2000;
+  state.hrms.employees.push({id:"hr-employee-1",name:"موظف",basicSalary:1000,status:"نشط",branchId:"branch-main"});
+  state = applyShopOperation(state,op("hrms.save",{kind:"payroll",record:{
+    id:"payroll-1",employeeId:"hr-employee-1",month:"2026-12",allowances:100,deductions:0,status:"معتمد"
+  }},"payroll-save"));
+  state = applyShopOperation(state,op("hrms.status",{kind:"payroll",recordId:"payroll-1",status:"تم الصرف",account:0},"payroll-payout"));
+  assert.equal(state.balances[0],900);
+  assert.throws(() => applyShopOperation(state,op("hrms.status",{kind:"payroll",recordId:"payroll-1",status:"معتمد"},"payroll-reopen")),/تم الصرف بالفعل/);
+  assert.throws(() => applyShopOperation(state,op("hrms.save",{kind:"payroll",record:{
+    ...state.hrms.payroll[0],deductions:50
+  }},"payroll-edit-after-pay")),/لا يمكن تعديل سجل تم صرفه/);
+
+  state = applyShopOperation(state,op("hrms.save",{kind:"loans",record:{
+    id:"loan-1",employeeId:"hr-employee-1",amount:100,installments:2,status:"معتمد"
+  }},"loan-save"));
+  state = applyShopOperation(state,op("hrms.status",{kind:"loans",recordId:"loan-1",status:"تم الصرف",account:0},"loan-payout"));
+  assert.equal(state.balances[0],800);
+  assert.throws(() => applyShopOperation(state,op("hrms.status",{kind:"loans",recordId:"loan-1",status:"معتمد"},"loan-reopen")),/تم الصرف بالفعل/);
+  assert.throws(() => applyShopOperation(state,op("hrms.save",{kind:"loans",record:{
+    ...state.hrms.loans[0],amount:200
+  }},"loan-edit-after-pay")),/لا يمكن تعديل سجل تم صرفه/);
+});
