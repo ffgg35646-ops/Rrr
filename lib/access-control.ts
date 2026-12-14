@@ -185,8 +185,8 @@ export function canApproveInvoiceDiscount(snapshot: ShopSnapshot, access: Access
 export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessContext, operation: ShopOperation): boolean {
   if (access.privileged) return true;
   if (!access.branchId) return false;
-  if (access.branchId === "*") return true;
   const branchId = access.branchId;
+  const allBranches = branchId === "*";
   const payload = operation.payload || {};
   const nested = (key: string) => payload[key] && typeof payload[key] === "object" ? payload[key] as Record<string, unknown> : {};
   const branchMatches = (value: unknown) => String(value || "") === branchId;
@@ -248,9 +248,11 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
     const protectedRoles = new Set(["admin", "owner"]);
     const requestedRole = String(incoming.role || "").trim().toLowerCase();
     const existingRole = String(existing?.role || "").trim().toLowerCase();
-    if (protectedRoles.has(requestedRole) || protectedRoles.has(existingRole)) return false;
+    if (protectedRoles.has(requestedRole) || protectedRoles.has(existingRole) || !incoming.branchId) return false;
+    if (allBranches) return true;
     return (!existing || branchMatches(existing.branchId)) && branchMatches(incoming.branchId);
   }
+  if (allBranches) return true;
   if (operation.type === "business.record.save") {
     const incoming = nested("record");
     const financeId = "business-finance:" + String(payload.systemKey || "") + ":" + String(incoming.id || "");
@@ -296,7 +298,7 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
   if (operation.type === "user.toggle") {
     const user = snapshot.users.find((row) => row.id === String(payload.userId || ""));
     const role = String(user?.role || "").trim().toLowerCase();
-    return Boolean(user && branchMatches(user.branchId) && role !== "admin" && role !== "owner");
+    return Boolean(user && role !== "admin" && role !== "owner" && (allBranches || branchMatches(user.branchId)));
   }
   if (operation.type === "shift.close") {
     const shift = snapshot.cashierShifts.find((row) => row.id === String(payload.shiftId || ""));
