@@ -1016,8 +1016,9 @@ export default function HomePage() {
 
   const pageIsHome = activePage === "الرئيسية";
   const labelForType = (type: string) => type === "sale" ? "بيع" : type === "purchase" ? "شراء" : type === "expense" ? "مصروف" : type;
-  const localRoleAccess = auth?.localUser && auth.user.role !== "admin"
-    ? { privileged:false, roleName:auth.user.role, branchId:auth.user.branchId || snapshot.branches[0]?.id || "" }
+  const isPrivilegedPageUser = Boolean(auth && (auth.user.role === "admin" || (!auth.localUser && auth.user.role === "owner")));
+  const pageRoleAccess = auth && !isPrivilegedPageUser
+    ? { privileged:false, roleName:auth.user.role, branchId:auth.user.branchId || "*" }
     : null;
   const pagePermission: Record<string, string> = {
     "إضافة فاتورة":"المبيعات","عروض الأسعار":"المبيعات","المبيعات":"المبيعات","مرتجع مبيعات":"المبيعات",
@@ -1030,14 +1031,17 @@ export default function HomePage() {
     "مركز التقارير":"التقارير","تقارير المبيعات":"التقارير","تقارير المخزون":"التقارير","تقارير الحسابات":"التقارير","مركز الاستعلامات":"التقارير","التقارير المالية والموارد البشرية":"التقارير",
     "نظام إدارة الموارد البشرية (HRMS)":"الموارد البشرية",
     "المستخدمين":"المستخدمون","المستخدمين المحليين":"المستخدمون","ربط الجهاز والمزامنة":"الإعدادات","مركز المزامنة":"الإعدادات","استيراد البيانات":"الاستيراد","الفروع":"الفروع","البائعين":"البائعون","العمولات":"البائعون","الإعدادات":"الإعدادات",
-    "إدارة العملاء والصفقات":"إدارة العملاء والصفقات","المشاريع والمهام":"المشاريع والمهام","الموافقات":"الموافقات","المنيو الإلكتروني":"المبيعات","إدارة نشاط الملابس":"المبيعات",
+    "إدارة النظام":"الإعدادات","إدارة العملاء والصفقات":"إدارة العملاء والصفقات","المشاريع والمهام":"المشاريع والمهام","الموافقات":"الموافقات","المنيو الإلكتروني":"المبيعات","إدارة نشاط الملابس":"المبيعات",
     "دليل الأنظمة":"الأنظمة المتخصصة","نظام الكاشير":"نقاط البيع","نظام إدارة المطاعم":"الأنظمة المتخصصة","نظام إدارة الملابس":"الأنظمة المتخصصة","نظام إدارة العيادات":"الأنظمة المتخصصة","نظام إدارة الصيدليات":"الأنظمة المتخصصة","نظام إدارة الجيمات":"الأنظمة المتخصصة","نظام إدارة العقارات":"الأنظمة المتخصصة","نظام إدارة محلات الكمبيوتر":"الأنظمة المتخصصة","نظام إدارة مكاتب المحاماة":"الأنظمة المتخصصة","نظام إدارة قطع الغيار":"الأنظمة المتخصصة","نظام إدارة صالونات الحلاقة":"الأنظمة المتخصصة","نظام إدارة حجز الطيران":"الأنظمة المتخصصة","نظام إدارة مدارس تعليم القيادة":"الأنظمة المتخصصة"
   };
+  const canViewActivePage = (activePage !== "المستخدمين المحليين" || Boolean(auth?.localUser)) &&
+    (!pageRoleAccess || Boolean(pagePermission[activePage] && hasModulePermission(snapshot, pageRoleAccess, pagePermission[activePage], "view")));
   const navGroups = Object.entries(MENU).map(([group, items]) => ({
     group,
     items: items.filter((item) =>
       item.toLowerCase().includes(navSearch.trim().toLowerCase()) &&
-      (!localRoleAccess || (item !== "المستخدمين المحليين" && Boolean(pagePermission[item] && hasModulePermission(snapshot, localRoleAccess, pagePermission[item], "view"))))
+      (item !== "المستخدمين المحليين" || Boolean(auth?.localUser && auth.user.role === "admin")) &&
+      (!pageRoleAccess || Boolean(pagePermission[item] && hasModulePermission(snapshot, pageRoleAccess, pagePermission[item], "view")))
     )
   })).filter((entry) => entry.items.length > 0);
 
@@ -1301,6 +1305,10 @@ export default function HomePage() {
                     </table>
                   </div>
                 </section>
+              </div>
+            ) : !canViewActivePage ? (
+              <div className="dashboard-content">
+                <div className="empty-state">لا تملك صلاحية عرض هذه الصفحة. راجع مدير المنشأة لتعديل صلاحيات دورك.</div>
               </div>
             ) : activePage === "مركز المزامنة" ? (
               <SyncManagementScreen
