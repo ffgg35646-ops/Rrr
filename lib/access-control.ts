@@ -1,7 +1,7 @@
 import type { ShopOperation, ShopSnapshot } from "./shop-data";
 
 export type PermissionAction = "add" | "view" | "edit" | "delete";
-export type AccessContext = { privileged: boolean; roleName?: string };
+export type AccessContext = { privileged: boolean; roleName?: string; branchId?: string };
 type Permission = { add?: boolean; view?: boolean; edit?: boolean; delete?: boolean };
 
 const operationModules: Record<string, string> = {
@@ -139,5 +139,25 @@ export function restrictSnapshotForAccess(snapshot: ShopSnapshot, access: Access
     if (!canView("المصروفات والإيرادات")) { result.expenses = []; result.exp = 0; }
   }
   if (!canView("التقارير")) result.transactions = [];
+  if (access.branchId && access.branchId !== "*") {
+    const branchId = access.branchId;
+    result.branches = result.branches.filter((branch) => branch.id === branchId);
+    result.openedBranches = result.openedBranches.filter((id) => id === branchId);
+    result.items = result.items.map((item) => ({
+      ...item,
+      stock: { [branchId]: Number(item.stock?.[branchId] || 0) },
+      variants: item.variants?.map((variant) => ({ ...variant, stock: { [branchId]: Number(variant.stock?.[branchId] || 0) } }))
+    }));
+    result.docs = result.docs.filter((doc) => !doc.branchId || doc.branchId === branchId);
+    result.quotes = result.quotes.filter((doc) => !doc.branchId || doc.branchId === branchId);
+    result.purchaseOrders = result.purchaseOrders.filter((doc) => doc.branchId === branchId);
+    result.deliveryOrders = result.deliveryOrders.filter((doc) => doc.branchId === branchId);
+    result.stockRequests = result.stockRequests.filter((row) => row.branchId === branchId);
+    result.counts = result.counts.filter((row) => row.branchId === branchId);
+    result.cashierShifts = result.cashierShifts.filter((row) => row.branchId === branchId);
+    result.sellers = result.sellers.filter((row) => row.branchId === branchId);
+    result.users = result.users.filter((row) => row.branchId === branchId);
+    result.treasuries = result.treasuries.filter((row) => row.branchId === branchId);
+  }
   return result;
 }
