@@ -226,7 +226,8 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       "module-05": { trainee:["module-02","name"], instructor:["module-03","name"], vehicle:["module-04","vehicle"] },
       "module-06": { trainee:["module-02","name"], instructor:["module-03","name"] },
       "module-07": { trainee:["module-02","name"] },
-      "module-08": { trainee:["module-02","name"] }
+      "module-08": { trainee:["module-02","name"] },
+      "module-10": { trainee:["module-02","name"], instructor:["module-03","name"], program:["module-05","title"] }
     },
     "spare-parts": {
       "module-09": { originalInvoice:["module-07","invoiceNo"], itemCode:["module-07","itemCode"] }
