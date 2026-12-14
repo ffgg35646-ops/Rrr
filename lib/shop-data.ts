@@ -1505,9 +1505,11 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
             !Number.isFinite(budget) || budget < 0) {
           throw new Error("راجع مسار الرحلة وتواريخ السفر والعودة والميزانية.");
         }
-        if (!["طلب جديد", "عرض سعر", "مؤكد", "مرفوض", "ملغي"].includes(String(record.status || "طلب جديد"))) {
+        const requestStatus = String(record.status || previousRecord?.status || "طلب جديد");
+        if (!["طلب جديد", "عرض سعر", "مؤكد", "مرفوض", "ملغي"].includes(requestStatus)) {
           throw new Error("حالة طلب السفر غير صحيحة.");
         }
+        record.status = requestStatus;
       }
       if (systemKey === "flight-booking" && moduleKey === "module-04") {
         const requestNo = String(record.requestNo || "").trim();
