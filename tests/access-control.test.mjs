@@ -469,6 +469,11 @@ test("branch users may change only their stock, not shared product or variant ma
   assert.equal(canAccessBranchOperation(snapshot,access,changedPrice),false);
   assert.equal(canAccessBranchOperation(snapshot,access,changedVariant),false);
   assert.equal(canAccessBranchOperation(snapshot,access,newItem),false);
+  const changedExtraField = operation("item.save",{item:{
+    ...snapshot.items[0],warrantyMonths:24
+  }});
+  assert.equal(canAccessBranchOperation(snapshot,access,changedExtraField),false);
+  assert.equal(canAccessBranchOperation(snapshot,access,operation("item.delete",{itemId:"item-branch"})),false);
 });
 
 test("branch user administration cannot create or modify central admin and owner accounts", () => {
