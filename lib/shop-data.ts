@@ -1842,7 +1842,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         }
       };
       const isStockDecreaseRecord = (candidate: string, row: Record<string, unknown>) =>
-        Boolean(saleModuleKey && candidate === saleModuleKey && !isStockIncreaseRecord(candidate, row));
+        Boolean(saleModuleKey && candidate === saleModuleKey && !isStockIncreaseRecord(candidate, row) &&
+          (systemKey !== "computer-shop" || String(row.status || "مكتملة") === "مكتملة"));
       if (restaurantSale) {
         const orderNo = String(record.orderNo || "").trim();
         if (!orderNo) throw new Error("رقم الطلب مطلوب.");
@@ -2037,6 +2038,13 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const system = current[systemKey] || {};
       const rows = Array.isArray(system[moduleKey]) ? system[moduleKey] : [];
       const deletedRecord = rows.find((row) => String(row.id) === recordId);
+      if (systemKey === "computer-shop" && moduleKey === "module-06" && deletedRecord) {
+        const invoiceNo = String(deletedRecord.invoiceNo || "").trim().toLowerCase();
+        const returns = Array.isArray(system["module-11"]) ? system["module-11"] as Array<Record<string, unknown>> : [];
+        if (returns.some((row) => String(row.originalInvoice || "").trim().toLowerCase() === invoiceNo && String(row.status || "") !== "مرفوض")) {
+          throw new Error("لا يمكن حذف فاتورة بيع مرتبطة بمرتجع مقبول أو قيد المراجعة.");
+        }
+      }
       if (systemKey === "spare-parts" && moduleKey === "module-07" && deletedRecord) {
         const invoiceNo = String(deletedRecord.invoiceNo || "").trim().toLowerCase();
         const returns = Array.isArray(system["module-09"]) ? system["module-09"] as Array<Record<string, unknown>> : [];
@@ -2069,14 +2077,17 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const stockModuleKey = systemKey === "restaurant" ? "module-08" : systemKey === "pharmacy" ? "module-04" : (systemKey === "computer-shop" || systemKey === "spare-parts") ? "module-05" : "";
       const saleModuleKey = systemKey === "restaurant" ? "" : systemKey === "pharmacy" ? "module-03" : systemKey === "computer-shop" ? "module-06" : systemKey === "spare-parts" ? "module-07" : "";
       const purchaseModuleKey = systemKey === "restaurant" ? "module-07" : systemKey === "pharmacy" ? "module-06" : "";
-      const returnModuleKey = systemKey === "pharmacy" ? "module-07" : systemKey === "spare-parts" ? "module-09" : "";
+      const returnModuleKey = systemKey === "pharmacy" ? "module-07" : systemKey === "spare-parts" ? "module-09" : systemKey === "computer-shop" ? "module-11" : "";
       const restaurantSale = systemKey === "restaurant" && (moduleKey === "module-04" || moduleKey === "module-05");
       const deletedIsStockIncrease = Boolean(deletedRecord && (
         (purchaseModuleKey && moduleKey === purchaseModuleKey) ||
         (returnModuleKey && moduleKey === returnModuleKey && String(deletedRecord.status || "") === "مقبول") ||
-        ((systemKey === "computer-shop" || systemKey === "spare-parts") && moduleKey === saleModuleKey && String(deletedRecord.transactionType || "بيع") === "شراء")
+        ((systemKey === "computer-shop" || systemKey === "spare-parts") && moduleKey === saleModuleKey &&
+          String(deletedRecord.transactionType || "بيع") === "شراء" &&
+          (systemKey !== "computer-shop" || String(deletedRecord.status || "مكتملة") === "مكتملة"))
       ));
-      const deletedIsStockDecrease = Boolean(deletedRecord && saleModuleKey && moduleKey === saleModuleKey && !deletedIsStockIncrease);
+      const deletedIsStockDecrease = Boolean(deletedRecord && saleModuleKey && moduleKey === saleModuleKey && !deletedIsStockIncrease &&
+        (systemKey !== "computer-shop" || String(deletedRecord.status || "مكتملة") === "مكتملة"));
       const stockRows = stockModuleKey && Array.isArray(system[stockModuleKey]) ? [...system[stockModuleKey]] : [];
       const adjustStock = (itemCode: string, delta: number, batchNo?: string) => {
         const stockIndex = stockRows.findIndex((item) =>
