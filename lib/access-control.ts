@@ -85,16 +85,16 @@ export function hasModulePermission(snapshot: ShopSnapshot, access: AccessContex
 
 export function canApplyOperation(snapshot: ShopSnapshot, access: AccessContext, operation: ShopOperation): boolean {
   if (access.privileged) return true;
-  const module = permissionModuleForOperation(operation);
-  if (!module) return false;
+  const moduleName = permissionModuleForOperation(operation);
+  if (!moduleName) return false;
   const action = permissionActionForOperation(snapshot, operation);
-  return hasModulePermission(snapshot, access, module, "view") && hasModulePermission(snapshot, access, module, action);
+  return hasModulePermission(snapshot, access, moduleName, "view") && hasModulePermission(snapshot, access, moduleName, action);
 }
 
 export function canViewOperation(snapshot: ShopSnapshot, access: AccessContext, operation: ShopOperation): boolean {
   if (access.privileged) return true;
-  const module = permissionModuleForOperation(operation);
-  return Boolean(module && hasModulePermission(snapshot, access, module, "view"));
+  const moduleName = permissionModuleForOperation(operation);
+  return Boolean(moduleName && hasModulePermission(snapshot, access, moduleName, "view"));
 }
 
 export function restrictSnapshotForAccess(snapshot: ShopSnapshot, access: AccessContext): ShopSnapshot {
