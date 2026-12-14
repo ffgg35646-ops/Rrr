@@ -195,7 +195,53 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     : {};
   const activeModuleDef = selected?.modules.find((item) => item.key === activeModule);
   const moduleIndex = selected && activeModuleDef ? selected.modules.findIndex((item) => item.key === activeModuleDef.key) : -1;
-  const activeFields = selected && moduleIndex >= 0 ? (moduleFields[selected.key]?.[moduleIndex] || selected.fields) : [];
+  const dynamicFieldRefs: Record<string, Record<string, Record<string, [string, string]>>> = {
+    clinic: {
+      "module-04": { patient:["module-02","name"], doctor:["module-03","name"] },
+      "module-05": { patient:["module-02","name"], doctor:["module-03","name"] },
+      "module-06": { patient:["module-02","name"], doctor:["module-03","name"] },
+      "module-07": { patient:["module-02","name"] },
+      "module-08": { patient:["module-02","name"] }
+    },
+    pharmacy: {
+      "module-03": { itemCode:["module-02","code"], batchNo:["module-04","batchNo"] },
+      "module-04": { code:["module-02","code"] },
+      "module-06": { itemCode:["module-02","code"] },
+      "module-07": { originalInvoice:["module-03","invoiceNo"], itemCode:["module-03","itemCode"] }
+    },
+    gym: {
+      "module-04": { memberNo:["module-02","memberNo"], plan:["module-03","name"] },
+      "module-05": { memberNo:["module-02","memberNo"] },
+      "module-07": { memberNo:["module-02","memberNo"], trainer:["module-06","name"] },
+      "module-08": { memberNo:["module-02","memberNo"] }
+    },
+    salon: {
+      "module-03": { client:["module-02","name"], service:["module-05","name"], employee:["module-04","name"] },
+      "module-06": { client:["module-02","name"], service:["module-05","name"] },
+      "module-07": { employee:["module-04","name"] }
+    },
+    "driving-school": {
+      "module-05": { trainee:["module-02","name"], instructor:["module-03","name"], vehicle:["module-04","vehicle"] },
+      "module-06": { trainee:["module-02","name"], instructor:["module-03","name"] },
+      "module-07": { trainee:["module-02","name"] },
+      "module-08": { trainee:["module-02","name"] }
+    },
+    "law-office": {
+      "module-03": { client:["module-02","name"] },
+      "module-05": { caseNo:["module-03","caseNo"], court:["module-04","name"] },
+      "module-06": { caseNo:["module-03","caseNo"], assignedTo:["module-07","name"] },
+      "module-08": { caseNo:["module-03","caseNo"], client:["module-02","name"] },
+      "module-09": { caseNo:["module-03","caseNo"], client:["module-02","name"] }
+    }
+  };
+  const baseActiveFields = selected && moduleIndex >= 0 ? (moduleFields[selected.key]?.[moduleIndex] || selected.fields) : [];
+  const activeFields = selected && activeModuleDef ? baseActiveFields.map((field) => {
+    const reference = dynamicFieldRefs[selected.key]?.[activeModuleDef.key]?.[field.key];
+    if (!reference) return field;
+    const options = (allData[selected.key]?.[reference[0]] || [])
+      .map((row) => String(row[reference[1]] || "").trim()).filter(Boolean);
+    return options.length ? { ...field, options: [...new Set(options)] } : field;
+  }) : baseActiveFields;
   const rows = selected && activeModuleDef && Array.isArray(allData[selected.key]?.[activeModuleDef.key]) ? allData[selected.key][activeModuleDef.key] : EMPTY_ROWS;
   const isRestaurantOrder = selected?.key === "restaurant" && ["module-04", "module-05"].includes(activeModuleDef?.key || "");
   const restaurantMenu = allData.restaurant?.["module-03"] || [];
