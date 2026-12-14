@@ -1170,7 +1170,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       const quote: SalesQuote = {
         id: makeId(), code: nextCode(), partyId, branchId, cart, disc: canApplyInvoiceDiscount ? Number(discount) || 0 : 0,
         total: net, date: quoteDate, validUntil: validUntil || undefined, notes: notes.trim(),
-        discountApprovedBy: ["admin","manager","مدير","مدير النظام","مدير فرع"].includes(String(userRole || "").toLowerCase()) ? userName : "",
+        discountApprovedBy: ["admin","manager","مدير","مدير النظام","مدير فرع"].includes(String(userRole || "").toLowerCase()) ? (username || userRole || "") : "",
         status: "مفتوح", createdAt: new Date().toISOString()
       };
       if (!(await run("quote.save", { quote }))) return;
