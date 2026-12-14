@@ -628,3 +628,16 @@ test("quotes reject forged prices and expired offers before invoice conversion",
     quoteId:expired.id,invoiceDate:"2026-12-14",pay:-1
   },"quote-expired-convert")),/انتهت صلاحية عرض السعر/);
 });
+
+
+test("a rejected multi-line stock adjustment cannot mutate the source snapshot partially", () => {
+  const state = withTestItem();
+  const before = JSON.stringify(state);
+  assert.throws(() => applyShopOperation(state,op("stock.adjust",{
+    mode:"set",branchId:"branch-main",lines:[
+      {itemId:"item-1",quantity:5},
+      {itemId:"missing-item",quantity:9}
+    ]
+  },"partial-stock-adjustment")));
+  assert.equal(JSON.stringify(state),before);
+});
