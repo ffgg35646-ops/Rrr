@@ -1,0 +1,250 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { applyShopOperation, createDefaultSnapshot } from "../lib/shop-data.ts";
+
+const createdAt = "2026-12-14T10:00:00.000Z";
+const run = (state, type, payload = {}, id = type + "-coverage") => applyShopOperation(state, {
+  id, type, payload, createdAt
+});
+
+const itemRecord = (id, code, branchStock = { "branch-main": 0 }, category = "") => ({
+  id, code, n: "صنف " + code, bar: "991234" + code.replace(/\D/g, "").padStart(4, "0"),
+  cat: category, unit: "قطعة", cost: 10, price: 20, min: 0, stock: branchStock
+});
+
+test("categories can be created, renamed with their items, and deleted without orphaned category labels", () => {
+  let state = createDefaultSnapshot();
+  state = run(state, "category.save", { name: "ملابس" }, "category-create");
+  state = run(state, "item.save", { item: itemRecord("category-item", "CAT-1", { "branch-main": 0 }, "ملابس") }, "category-item-save");
+  state = run(state, "category.save", { name: "أزياء", previous: "ملابس" }, "category-rename");
+  assert.deepEqual(state.categories, ["أزياء"]);
+  assert.equal(state.items[0].cat, "أزياء");
+  state = run(state, "category.delete", { name: "أزياء" }, "category-delete");
+  assert.deepEqual(state.categories, []);
+  assert.equal(state.items[0].cat, "");
+  assert.throws(() => run(state, "category.delete", { name: "غير موجود" }, "category-delete-missing"), /التصنيف غير موجود/);
+});
+
+test("branch, customer, and seller status operations enforce stock and primary-branch protections", () => {
+  let state = createDefaultSnapshot();
+  state = run(state, "branch.save", { branch: { id: "branch-secondary", key: "secondary", n: "فرع ثانوي" } }, "branch-create");
+  state = run(state, "item.save", { item: itemRecord("branch-item", "BR-1", { "branch-main": 0, "branch-secondary": 3 }) }, "branch-item-save");
+  assert.throws(() => run(state, "branch.toggle", { branchId: "branch-secondary", off: true }, "branch-disable-with-stock"), /انقل مخزون الفرع/);
+  state = run(state, "item.save", { item: itemRecord("branch-item", "BR-1", { "branch-main": 0, "branch-secondary": 0 }) }, "branch-item-zero");
+  state = run(state, "branch.toggle", { branchId: "branch-secondary", off: true }, "branch-disable");
+  assert.equal(state.branches.find((entry) => entry.id === "branch-secondary").off, true);
+  assert.throws(() => run(state, "branch.toggle", { branchId: "branch-main", off: true }, "branch-disable-primary"), /الفرع الرئيسي/);
+
+  state.parties.push({ id: "customer-toggle", n: "عميل", c: 1, bal: 0, off: false });
+  state = run(state, "party.toggle", { partyId: "customer-toggle", off: true }, "party-disable");
+  assert.equal(state.parties.find((entry) => entry.id === "customer-toggle").off, true);
+  state = run(state, "seller.save", { seller: { id: "seller-toggle", n: "بائع", rate: 5 } }, "seller-create");
+  state = run(state, "seller.toggle", { sellerId: "seller-toggle", off: true }, "seller-disable");
+  assert.equal(state.sellers.find((entry) => entry.id === "seller-toggle").off, true);
+});
+
+test("CRM leads can be deleted before conversion but converted leads remain linked to customer accounts", () => {
+  let state = createDefaultSnapshot();
+  const lead = (id, stage = "جديدة") => ({
+    id, name: "عميل " + id, company: "", phone: "", email: "", source: "اتصال",
+    stage, owner: "sales", expectedValue: 0, nextFollowUp: "", notes: "", activities: []
+  });
+  state = run(state, "crm.lead.save", { lead: lead("lead-delete") }, "lead-delete-save");
+  state = run(state, "crm.lead.delete", { leadId: "lead-delete" }, "lead-delete");
+  assert.equal(state.crmLeads.some((entry) => entry.id === "lead-delete"), false);
+
+  state = run(state, "crm.lead.save", { lead: lead("lead-converted", "مؤهلة") }, "lead-converted-save");
+  state = run(state, "crm.lead.convert", { leadId: "lead-converted" }, "lead-convert");
+  assert.throws(() => run(state, "crm.lead.delete", { leadId: "lead-converted" }, "lead-delete-converted"), /لا يمكن حذف صفقة تم تحويلها/);
+});
+
+test("project task comments are idempotent and tasks can be removed explicitly", () => {
+  let state = createDefaultSnapshot();
+  state = run(state, "project.save", { project: {
+    id: "project-comments", code: "PC-1", name: "مشروع التعليقات", budget: 0,
+    status: "نشط", startDate: "2026-12-01", dueDate: "2026-12-31"
+  } }, "project-comments-save");
+  state = run(state, "project.task.save", { task: {
+    id: "task-comments", projectId: "project-comments", title: "مهمة", status: "جديدة",
+    estimateHours: 0, actualHours: 0, comments: []
+  } }, "task-comments-save");
+  const comment = { id: "comment-1", text: "تم تحديث الحالة", user: "manager" };
+  state = run(state, "project.task.comment", { taskId: "task-comments", comment }, "task-comment");
+  state = run(state, "project.task.comment", { taskId: "task-comments", comment }, "task-comment-replay");
+  assert.equal(state.projectTasks[0].comments.length, 1);
+  assert.equal(state.projectTasks[0].comments[0].text, "تم تحديث الحالة");
+  state = run(state, "project.task.delete", { taskId: "task-comments" }, "task-delete");
+  assert.equal(state.projectTasks.length, 0);
+  assert.throws(() => run(state, "project.task.delete", { taskId: "task-comments" }, "task-delete-missing"), /المهمة غير موجودة/);
+});
+
+test("expense, account adjustment, and inter-account transfer update balances and ledgers consistently", () => {
+  let state = createDefaultSnapshot();
+  state = run(state, "balances.set", { balances: [200, 100, 50] }, "coverage-opening-balances");
+  state = run(state, "expense.create", { kind: "مصروف", category: "إيجار", amount: 25, account: 0, note: "ديسمبر" }, "coverage-expense");
+  assert.equal(state.balances[0], 175);
+  assert.equal(state.exp, 25);
+  state = run(state, "account.adjust", { account: 0, amount: 10, direction: 1, note: "إيداع يدوي" }, "coverage-adjust-in");
+  assert.equal(state.balances[0], 185);
+  state = run(state, "account.adjust", { account: 0, amount: 20, direction: -1, note: "سحب يدوي" }, "coverage-adjust-out");
+  assert.equal(state.balances[0], 165);
+  state = run(state, "money.transfer", { from: 0, to: 1, amount: 30, note: "إيداع البنك" }, "coverage-transfer");
+  assert.deepEqual(state.balances, [135, 130, 50]);
+  assert.equal(state.ledger.filter((entry) => entry.id.startsWith("coverage-transfer-")).length, 2);
+  state = run(state, "expense.create", { kind: "إيراد", category: "دخل آخر", amount: 15, account: 2 }, "coverage-income");
+  assert.equal(state.balances[2], 65);
+  assert.throws(() => run(state, "money.transfer", { from: 0, to: 0, amount: 1 }, "coverage-transfer-same"), /اختر حسابين مختلفين/);
+});
+
+test("incoming cheques settle once and reconcile the related customer balance", () => {
+  let state = createDefaultSnapshot();
+  state.parties.push({ id: "cheque-customer", n: "عميل شيك", c: 1, bal: 40, off: false });
+  state = run(state, "check.create", { check: {
+    id: "check-1", no: "CH-100", due: "2026-12-20", amount: 20,
+    direction: "in", partyId: "cheque-customer", bank: "بنك الاختبار"
+  } }, "check-create");
+  assert.equal(state.checks[0].status, "منتظر");
+  state = run(state, "check.status", { checkId: "check-1", status: "تم الصرف", account: 1 }, "check-collect");
+  assert.equal(state.checks[0].status, "تم الصرف");
+  assert.equal(state.balances[1], 20);
+  assert.equal(state.parties.find((entry) => entry.id === "cheque-customer").bal, 20);
+  assert.throws(() => run(state, "check.status", { checkId: "check-1", status: "تم الصرف", account: 1 }, "check-collect-again"), /تمت معالجته/);
+  assert.throws(() => run(state, "check.create", { check: {
+    id: "check-duplicate", no: "CH-100", due: "2026-12-21", amount: 10,
+    direction: "in", partyId: "cheque-customer"
+  } }, "check-duplicate"), /رقم الشيك مسجل/);
+});
+
+test("finance chart, treasury, cost center, journal approval and closing periods are connected", () => {
+  let state = createDefaultSnapshot();
+  state = run(state, "finance.account.save", { account: { code: "9900", name: "حساب اختبار", parent: "", active: true } }, "finance-account-parent");
+  state = run(state, "finance.account.save", { account: { code: "9901", name: "حساب فرعي", parent: "9900", active: true } }, "finance-account-child");
+  assert.throws(() => run(state, "finance.account.delete", { code: "9900" }, "finance-account-delete-parent"), /حسابات فرعية/);
+  state = run(state, "finance.account.delete", { code: "9901" }, "finance-account-delete-child");
+  state = run(state, "finance.account.delete", { code: "9900" }, "finance-account-delete-parent-now");
+
+  state = run(state, "finance.center.save", { center: { id: "cc-1", code: "CC-1", name: "مركز تكلفة", active: true } }, "finance-center-save");
+  state = run(state, "finance.treasury.save", { treasury: {
+    id: "treasury-coverage", name: "خزنة اختبار", code: "1101", type: "cash",
+    branchId: "branch-main", receive: true, issue: true, active: true
+  } }, "finance-treasury-save");
+  assert.equal(state.treasuries.some((entry) => entry.id === "treasury-coverage"), true);
+
+  state.systemSettings.preferences = { ...state.systemSettings.preferences, accounting: { enableCostCenters: true } };
+  const journal = {
+    id: "journal-pending", no: "JE-COV-1", date: "2026-12-14", description: "قيد اختبار",
+    status: "معلق",
+    lines: [
+      { account: "1101", note: "نقدية", debit: 100, credit: 0, costCenterId: "cc-1" },
+      { account: "4101", note: "إيراد", debit: 0, credit: 100, costCenterId: "cc-1" }
+    ]
+  };
+  const before = state.balances[0];
+  state = run(state, "finance.entry.save", { entry: journal }, "finance-journal-save");
+  assert.equal(state.balances[0], before);
+  assert.equal(state.journalEntries.find((entry) => entry.id === journal.id).status, "معلق");
+  state = run(state, "finance.entry.status", { entryId: journal.id, status: "تمت", decidedBy: "مراجع" }, "finance-journal-approve");
+  assert.equal(state.balances[0], before + 100);
+  assert.throws(() => run(state, "finance.entry.status", { entryId: journal.id, status: "مرفوض" }, "finance-journal-decide-twice"), /تمت معالجته/);
+
+  const rejectedJournal = { ...journal, id: "journal-rejected", no: "JE-COV-2", date: "2026-12-15", status: "معلق", lines: journal.lines.map((line) => ({ ...line })) };
+  state = run(state, "finance.entry.save", { entry: rejectedJournal }, "finance-journal-save-rejected");
+  const balanceBeforeReject = state.balances[0];
+  state = run(state, "finance.entry.status", { entryId: rejectedJournal.id, status: "مرفوض", decidedBy: "مراجع" }, "finance-journal-reject");
+  assert.equal(state.balances[0], balanceBeforeReject);
+
+  state = run(state, "finance.period.close", { name: "ديسمبر", date: "2026-12-14" }, "finance-close-period");
+  assert.equal(state.accountingPeriods[0].date, "2026-12-14");
+  assert.throws(() => run(state, "finance.entry.save", { entry: {
+    ...journal, id: "journal-closed", no: "JE-COV-CLOSED", date: "2026-12-14", status: "تمت"
+  } }, "finance-journal-in-closed-period"), /فترة محاسبية مغلقة/);
+});
+
+test("system settings persistence retains validated role, template, and preference data", () => {
+  let state = createDefaultSnapshot();
+  const settings = {
+    ...state.systemSettings,
+    roles: [...state.systemSettings.roles, { id: "role-audit", name: "مراجع", permissions: { reports: ["view"] } }],
+    preferences: { ...state.systemSettings.preferences, cashierDiscountLimitPercent: 12, allowNegativeStock: false }
+  };
+  state = run(state, "system.settings.save", { settings }, "settings-save");
+  assert.equal(state.systemSettings.roles.some((role) => role.name === "مراجع"), true);
+  assert.equal(state.systemSettings.preferences.cashierDiscountLimitPercent, 12);
+  assert.equal(state.systemSettings.preferences.allowNegativeStock, false);
+  assert.throws(() => run(state, "system.settings.save", { settings: {
+    ...state.systemSettings,
+    roles: [...state.systemSettings.roles, { id: "role-duplicate", name: "مراجع", permissions: {} }]
+  } }, "settings-save-duplicate"), /أسماء الأدوار/);
+});
+
+test("bank reconciliation stores the statement balance against the book balance at the selected date", () => {
+  let state = createDefaultSnapshot();
+  state.balances[1] = 100;
+  state.ledger = [
+    { id: "bank-before", a: 1, amount: 50, date: "2026-12-10", text: "حركة قبل تاريخ المطابقة" },
+    { id: "bank-after", a: 1, amount: 20, date: "2026-12-20", text: "حركة بعد تاريخ المطابقة" }
+  ];
+  state = run(state, "bank.match", { date: "2026-12-13", statement: 80 }, "bank-match");
+  assert.equal(state.matches[0].book, 80);
+  assert.equal(state.matches[0].statement, 80);
+  assert.throws(() => run(state, "bank.match", { date: "", statement: 80 }, "bank-match-invalid"), /أدخل تاريخ المطابقة/);
+});
+
+test("stock issue and receipt requests are only applied after approval and cannot be approved twice", () => {
+  let state = createDefaultSnapshot();
+  state = run(state, "item.save", { item: itemRecord("stock-request-item", "ST-1", { "branch-main": 4 }) }, "stock-request-item-save");
+  state = run(state, "stock.request", {
+    id: "stock-request-1", branchId: "branch-main", type: "استلام",
+    source: "استلام مورد", requestedBy: "المخزن",
+    lines: [{ itemId: "stock-request-item", quantity: 6 }]
+  }, "stock-request-create");
+  assert.equal(state.items[0].stock["branch-main"], 4);
+  assert.equal(state.stockRequests[0].status, "في انتظار الإذن");
+  state = run(state, "stock.request.approve", { requestId: "stock-request-1", decidedBy: "مدير" }, "stock-request-approve");
+  assert.equal(state.items[0].stock["branch-main"], 10);
+  assert.equal(state.stockRequests[0].status, "تمت");
+  assert.throws(() => run(state, "stock.request.approve", { requestId: "stock-request-1" }, "stock-request-approve-again"), /تمت معالجته/);
+});
+
+test("quote conversion completion links one invoice and refuses mismatched or duplicate completion", () => {
+  let state = createDefaultSnapshot();
+  state.quotes = [{ id: "quote-1", status: "مرسل", invoiceRef: "" }];
+  state.docs = [{ id: "invoice-1", code: "INV-Q-1", quoteId: "quote-1" }];
+  state = run(state, "quote.converted", { quoteId: "quote-1", invoiceId: "invoice-1" }, "quote-converted");
+  assert.equal(state.quotes[0].status, "محول إلى فاتورة");
+  assert.equal(state.quotes[0].invoiceRef, "INV-Q-1");
+  assert.throws(() => run(state, "quote.converted", { quoteId: "quote-1", invoiceId: "invoice-1" }, "quote-converted-again"), /بالفعل/);
+  assert.throws(() => run(state, "quote.converted", { quoteId: "quote-1", invoiceId: "wrong-invoice" }, "quote-converted-wrong"), /تعذر ربط الفاتورة/);
+});
+
+test("cashier shifts enforce one open shift per cashier and reconcile cash sales and returns exactly once", () => {
+  let state = createDefaultSnapshot();
+  state = run(state, "shift.open", {
+    shiftId: "shift-cashier-a", cashier: "كاشير 1", branchId: "branch-main", openingCash: 100
+  }, "shift-open-coverage");
+  assert.equal(state.cashierShifts[0].status, "مفتوحة");
+  assert.throws(() => run(state, "shift.open", {
+    shiftId: "shift-cashier-a-duplicate", cashier: "كاشير 1", branchId: "branch-main", openingCash: 0
+  }, "shift-open-duplicate"), /وردية مفتوحة بالفعل/);
+  assert.throws(() => run(state, "shift.open", {
+    shiftId: "shift-invalid-branch", cashier: "كاشير 2", branchId: "missing-branch", openingCash: 0
+  }, "shift-open-invalid-branch"), /فرعًا نشطًا/);
+
+  state.docs.push(
+    { id: "shift-sale-cash", name: "المبيعات", shiftId: "shift-cashier-a", paymentParts: [{ account: 0, amount: 70 }, { account: 1, amount: 30 }] },
+    { id: "shift-return-cash", name: "مرتجع مبيعات", shiftId: "shift-cashier-a", paymentParts: [{ account: 0, amount: 15 }] },
+    { id: "shift-sale-card", name: "المبيعات", shiftId: "shift-cashier-a", paymentParts: [{ account: 1, amount: 50 }] }
+  );
+  state = run(state, "shift.close", {
+    shiftId: "shift-cashier-a", closingCash: 150, notes: "فرق المراجعة"
+  }, "shift-close-coverage");
+  const closed = state.cashierShifts.find((shift) => shift.id === "shift-cashier-a");
+  assert.equal(closed.status, "مغلقة");
+  assert.equal(closed.expectedCash, 155);
+  assert.equal(closed.variance, -5);
+  assert.equal(closed.notes, "فرق المراجعة");
+  assert.throws(() => run(state, "shift.close", {
+    shiftId: "shift-cashier-a", closingCash: 150
+  }, "shift-close-again"), /مغلقة بالفعل/);
+});
+

@@ -100,7 +100,13 @@ export default function DigitalCommerceScreen({ snapshot, authSession }: Props) 
     } finally { setBusy(false); }
   }
 
-  const invoices = snapshot.docs.filter((doc) => doc.name === "المبيعات").slice(0, 100);
+  const currentShopUser = snapshot.users.find((user) => user.user === authSession?.user.username);
+  const currentRole = String(authSession?.user.role || "").toLowerCase();
+  const canSeeAllInvoices = ["owner","admin","مدير النظام","مدير"].includes(currentRole) || currentShopUser?.role === "admin";
+  const currentBranchId = String(currentShopUser?.branchId || "");
+  const invoices = snapshot.docs.filter((doc) => doc.name === "المبيعات" &&
+    (canSeeAllInvoices || (currentBranchId && (currentBranchId === "*" || doc.branchId === currentBranchId)))
+  ).slice(0, 100);
   const activeBranches = snapshot.branches.filter((branch) => !branch.off);
   const paymentOptions = [
     { value: "-1", label: "آجل / لم يتم التحصيل" },

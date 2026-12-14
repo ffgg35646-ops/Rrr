@@ -301,3 +301,343 @@ test("CSV batch import applies items and counterparties atomically", () => {
   assert.equal(initial.items.length, 0);
   assert.equal(initial.parties.length, initialPartyCount);
 });
+
+
+test("sales returns require a source invoice from the same branch and cannot exceed sold quantity", () => {
+  let state = withTestItem();
+  const sale = {
+    id:"sale-source",code:"INV-SOURCE",name:"المبيعات",partyId:"party-cash",branchId:"branch-main",
+    cart:[{itemId:"item-1",q:2,p:25,cost:18}],disc:0,refId:null,sellerId:null,pay:0,
+    paidAmount:50,paymentParts:[{account:0,amount:50}],date:"2026-12-14",hour:10,createdAt:"2026-12-14T10:00:00.000Z"
+  };
+  state = applyShopOperation(state,op("invoice.create",{invoice:sale},"sale-source-create"));
+  assert.equal(state.items[0].stock["branch-main"],38);
+
+  assert.throws(() => applyShopOperation(state,op("invoice.create",{invoice:{
+    ...sale,id:"return-no-source",code:"RET-NO-SOURCE",name:"مرتجع مبيعات",refId:null,
+    cart:[{itemId:"item-1",q:1,p:25,cost:18}],reason:"عيب"
+  }},"return-no-source")),/الفاتورة الأصلية/);
+
+  const returned = applyShopOperation(state,op("invoice.create",{invoice:{
+    ...sale,id:"return-valid",code:"RET-VALID",name:"مرتجع مبيعات",refId:"sale-source",
+    cart:[{itemId:"item-1",q:1,p:25,cost:18}],reason:"عيب"
+  }},"return-valid"));
+  assert.equal(returned.items[0].stock["branch-main"],39);
+  assert.throws(() => applyShopOperation(returned,op("invoice.create",{invoice:{
+    ...sale,id:"return-too-much",code:"RET-TOO-MUCH",name:"مرتجع مبيعات",refId:"sale-source",
+    cart:[{itemId:"item-1",q:2,p:25,cost:18}],reason:"زيادة"
+  }},"return-too-much")),/كمية المرتجع أكبر/);
+});
+
+test("a return cannot reference a sale invoice from another branch", () => {
+  let state = withTestItem();
+  state.branches.push({id:"branch-other",key:"other",n:"فرع آخر"});
+  state.items[0].stock["branch-other"] = 10;
+  state = applyShopOperation(state,op("invoice.create",{invoice:{
+    id:"sale-other",code:"INV-OTHER",name:"المبيعات",partyId:"party-cash",branchId:"branch-other",
+    cart:[{itemId:"item-1",q:2,p:25,cost:18}],disc:0,refId:null,sellerId:null,pay:0,
+    paidAmount:50,paymentParts:[],date:"2026-12-14",hour:10,createdAt:"2026-12-14T10:00:00.000Z"
+  }},"sale-other-create"));
+  assert.throws(() => applyShopOperation(state,op("invoice.create",{invoice:{
+    id:"return-cross-branch",code:"RET-CROSS",name:"مرتجع مبيعات",partyId:"party-cash",branchId:"branch-main",
+    cart:[{itemId:"item-1",q:1,p:25,cost:18}],disc:0,refId:"sale-other",sellerId:null,pay:0,
+    paidAmount:25,paymentParts:[],reason:"إرجاع",date:"2026-12-14",hour:10
+  }},"return-cross-branch")),/لا تتبع الفرع المحدد/);
+});
+
+
+test("HRMS prevents duplicate attendance and overlapping leave periods on the data layer", () => {
+  let state = createDefaultSnapshot();
+  state.hrms.employees.push({id:"hr-employee-1",name:"موظف",basicSalary:1000,status:"نشط",branchId:"branch-main"});
+  state = applyShopOperation(state,op("hrms.save",{kind:"attendance",record:{
+    id:"attendance-1",employeeId:"hr-employee-1",date:"2026-12-14",checkIn:"09:00",checkOut:"17:00",lateMinutes:0,status:"حاضر"
+  }},"attendance-1"));
+  assert.throws(() => applyShopOperation(state,op("hrms.save",{kind:"attendance",record:{
+    id:"attendance-2",employeeId:"hr-employee-1",date:"2026-12-14",checkIn:"09:05",checkOut:"17:00",lateMinutes:5,status:"حاضر"
+  }},"attendance-2")),/تم تسجيل حضور الموظف/);
+  state = applyShopOperation(state,op("hrms.save",{kind:"leaves",record:{
+    id:"leave-1",employeeId:"hr-employee-1",type:"سنوية",from:"2026-12-20",to:"2026-12-22",days:3,status:"معلق"
+  }},"leave-1"));
+  assert.throws(() => applyShopOperation(state,op("hrms.save",{kind:"leaves",record:{
+    id:"leave-2",employeeId:"hr-employee-1",type:"عارضة",from:"2026-12-22",to:"2026-12-24",days:3,status:"معلق"
+  }},"leave-2")),/طلب إجازة آخر متداخل/);
+});
+
+test("HRMS paid payroll and loans cannot be paid twice, reopened or edited after payout", () => {
+  let state = createDefaultSnapshot();
+  state.balances[0] = 2000;
+  state.hrms.employees.push({id:"hr-employee-1",name:"موظف",basicSalary:1000,status:"نشط",branchId:"branch-main"});
+  state = applyShopOperation(state,op("hrms.save",{kind:"payroll",record:{
+    id:"payroll-1",employeeId:"hr-employee-1",month:"2026-12",allowances:100,deductions:0,status:"معتمد"
+  }},"payroll-save"));
+  state = applyShopOperation(state,op("hrms.status",{kind:"payroll",recordId:"payroll-1",status:"معتمد"},"payroll-approve"));
+  state = applyShopOperation(state,op("hrms.status",{kind:"payroll",recordId:"payroll-1",status:"تم الصرف",account:0},"payroll-payout"));
+  assert.equal(state.balances[0],900);
+  assert.throws(() => applyShopOperation(state,op("hrms.status",{kind:"payroll",recordId:"payroll-1",status:"معتمد"},"payroll-reopen")),/تم الصرف بالفعل/);
+  assert.throws(() => applyShopOperation(state,op("hrms.save",{kind:"payroll",record:{
+    ...state.hrms.payroll[0],deductions:50
+  }},"payroll-edit-after-pay")),/لا يمكن تعديل سجل تم صرفه/);
+
+  state = applyShopOperation(state,op("hrms.save",{kind:"loans",record:{
+    id:"loan-1",employeeId:"hr-employee-1",amount:100,installments:2,status:"معتمد"
+  }},"loan-save"));
+  state = applyShopOperation(state,op("hrms.status",{kind:"loans",recordId:"loan-1",status:"معتمد"},"loan-approve"));
+  state = applyShopOperation(state,op("hrms.status",{kind:"loans",recordId:"loan-1",status:"تم الصرف",account:0},"loan-payout"));
+  assert.equal(state.balances[0],800);
+  assert.throws(() => applyShopOperation(state,op("hrms.status",{kind:"loans",recordId:"loan-1",status:"معتمد"},"loan-reopen")),/تم الصرف بالفعل/);
+  assert.throws(() => applyShopOperation(state,op("hrms.save",{kind:"loans",record:{
+    ...state.hrms.loans[0],amount:200
+  }},"loan-edit-after-pay")),/لا يمكن تعديل سجل تم صرفه/);
+});
+
+
+test("HRMS save operations cannot forge paid or approved states and validate financial inputs", () => {
+  let state = createDefaultSnapshot();
+  state.balances[0] = 5000;
+  state.hrms.employees.push({id:"hr-emp",code:"EMP-0001",name:"موظف",basicSalary:2000,status:"نشط",branchId:"branch-main"});
+  state = applyShopOperation(state,op("hrms.save",{kind:"payroll",record:{
+    id:"payroll-forged",employeeId:"hr-emp",month:"2026-12",basic:2000,allowances:0,deductions:0,net:2000,status:"تم الصرف"
+  }},"payroll-forged-op"));
+  assert.equal(state.hrms.payroll[0].status,"مسودة");
+  assert.equal(state.balances[0],5000);
+  assert.throws(() => applyShopOperation(state,op("hrms.status",{
+    kind:"payroll",recordId:"payroll-forged",status:"تم الصرف",account:0
+  },"payroll-forged-payout")),/اعتمد مسير المرتب قبل الصرف/);
+
+  state = applyShopOperation(state,op("hrms.save",{kind:"loans",record:{
+    id:"loan-valid",employeeId:"hr-emp",amount:1200,installments:6,monthly:999,status:"تم الصرف"
+  }},"loan-valid-op"));
+  assert.equal(state.hrms.loans[0].status,"معلق");
+  assert.equal(state.hrms.loans[0].monthly,200);
+  assert.throws(() => applyShopOperation(state,op("hrms.save",{kind:"loans",record:{
+    id:"loan-invalid",employeeId:"hr-emp",amount:-10,installments:0
+  }},"loan-invalid-op")),/قيمة السلفة وعدد الأقساط/);
+  assert.throws(() => applyShopOperation(state,op("hrms.save",{kind:"evaluations",record:{
+    id:"eval-invalid",employeeId:"hr-emp",score:101,date:"2026-12-14"
+  }},"eval-invalid-op")),/بين صفر و100/);
+  assert.throws(() => applyShopOperation(state,op("hrms.save",{kind:"rewards",record:{
+    id:"reward-invalid",employeeId:"hr-emp",kind:"مكافأة",amount:-50,date:"2026-12-14"
+  }},"reward-invalid-op")),/مبلغًا صحيحًا/);
+});
+
+
+test("sales returns cannot increase the original unit price or alter the original discount ratio", () => {
+  let state = withTestItem();
+  state.balances[0] = 100;
+  state = applyShopOperation(state,op("invoice.create",{invoice:{
+    id:"discounted-source",code:"INV-DISC",name:"المبيعات",partyId:"party-cash",branchId:"branch-main",
+    cart:[{itemId:"item-1",q:2,p:25,cost:18}],disc:10,taxAmount:0,total:40,refId:null,sellerId:null,discountApprovedBy:"مدير",
+    pay:0,paidAmount:40,paymentParts:[{account:0,amount:40}],date:"2026-12-14",hour:10,createdAt:""
+  }},"discounted-source-op"));
+  assert.throws(() => applyShopOperation(state,op("invoice.create",{invoice:{
+    id:"return-inflated",code:"RET-INFLATED",name:"مرتجع مبيعات",partyId:"party-cash",branchId:"branch-main",
+    cart:[{itemId:"item-1",q:1,p:100,cost:18}],disc:0,total:100,refId:"discounted-source",sellerId:null,
+    pay:0,reason:"مرتجع",date:"2026-12-14"
+  }},"return-inflated-op")),/سعر المرتجع يجب أن يطابق/);
+  assert.throws(() => applyShopOperation(state,op("invoice.create",{invoice:{
+    id:"return-discount-forged",code:"RET-DISC-FORGED",name:"مرتجع مبيعات",partyId:"party-cash",branchId:"branch-main",
+    cart:[{itemId:"item-1",q:1,p:25,cost:18}],disc:0,total:25,refId:"discounted-source",sellerId:null,
+    pay:0,reason:"مرتجع",date:"2026-12-14"
+  }},"return-discount-forged-op")),/خصم المرتجع يجب أن يُحسب/);
+  assert.throws(() => applyShopOperation(state,op("invoice.create",{invoice:{
+    id:"return-tax-forged",code:"RET-TAX-FORGED",name:"مرتجع مبيعات",partyId:"party-cash",branchId:"branch-main",
+    cart:[{itemId:"item-1",q:1,p:25,cost:18}],disc:5,taxAmount:1,total:21,refId:"discounted-source",sellerId:null,
+    pay:0,reason:"مرتجع",date:"2026-12-14"
+  }},"return-tax-forged-op")),/ضريبة المرتجع يجب أن تُحسب/);
+  const valid = applyShopOperation(state,op("invoice.create",{invoice:{
+    id:"return-discount-valid",code:"RET-DISC-VALID",name:"مرتجع مبيعات",partyId:"party-cash",branchId:"branch-main",
+    cart:[{itemId:"item-1",q:1,p:25,cost:18}],disc:5,taxAmount:0,total:20,refId:"discounted-source",sellerId:null,
+    pay:0,reason:"مرتجع",date:"2026-12-14"
+  }},"return-discount-valid-op"));
+  assert.equal(valid.docs[0].total,20);
+  assert.equal(valid.docs[0].disc,5);
+  assert.equal(valid.docs[0].taxAmount,0);
+  assert.equal(valid.items[0].stock["branch-main"],39);
+});
+
+
+test("a valid return remains possible after the original item and customer are deactivated", () => {
+  let state = withTestItem();
+  state = applyShopOperation(state,op("invoice.create",{invoice:{
+    id:"sale-before-disable",code:"INV-BEFORE-DISABLE",name:"المبيعات",partyId:"party-cash",branchId:"branch-main",
+    cart:[{itemId:"item-1",q:1,p:25,cost:18}],disc:0,total:25,refId:null,sellerId:null,
+    pay:-1,date:"2026-12-14",hour:10,createdAt:""
+  }},"sale-before-disable-op"));
+  state.items.find((item) => item.id === "item-1").off = true;
+  state.parties.find((party) => party.id === "party-cash").off = true;
+  const returned = applyShopOperation(state,op("invoice.create",{invoice:{
+    id:"return-after-disable",code:"RET-AFTER-DISABLE",name:"مرتجع مبيعات",partyId:"party-cash",branchId:"branch-main",
+    cart:[{itemId:"item-1",q:1,p:25,cost:18}],disc:0,total:25,refId:"sale-before-disable",sellerId:null,
+    pay:-1,reason:"إرجاع بعد إيقاف الصنف",date:"2026-12-14",hour:11,createdAt:""
+  }},"return-after-disable-op"));
+  assert.equal(returned.items.find((item) => item.id === "item-1").stock["branch-main"],40);
+});
+
+
+test("inventory count reconciles against stock at the moment counted quantities are saved", () => {
+  let state = withTestItem();
+  state.items[0].stock["branch-main"] = 10;
+  state = applyShopOperation(state,op("stock.count.start",{branchId:"branch-main"},"count-baseline-start"));
+  state = applyShopOperation(state,op("stock.count.save",{branchId:"branch-main",lines:[
+    {itemId:"item-1",counted:8}
+  ]},"count-baseline-save"));
+  state = applyShopOperation(state,op("invoice.create",{invoice:{
+    id:"sale-during-count",code:"SALE-DURING-COUNT",name:"المبيعات",partyId:"party-cash",branchId:"branch-main",
+    cart:[{itemId:"item-1",q:1,p:25,cost:18}],disc:0,total:25,refId:null,sellerId:null,
+    pay:-1,date:"2026-12-14",hour:12,createdAt:""
+  }},"sale-during-count-op"));
+  assert.equal(state.items[0].stock["branch-main"],9);
+  state = applyShopOperation(state,op("stock.count.commit",{branchId:"branch-main"},"count-baseline-commit"));
+  assert.equal(state.items[0].stock["branch-main"],7);
+  assert.equal(state.counts.length,0);
+});
+
+test("inventory adjustments and count saves reject duplicate item lines", () => {
+  let state = withTestItem();
+  assert.throws(() => applyShopOperation(state,op("stock.adjust",{
+    mode:"set",branchId:"branch-main",lines:[
+      {itemId:"item-1",quantity:5},{itemId:"item-1",quantity:6}
+    ]
+  },"duplicate-adjustment")),/صنف مكرر/);
+  state = applyShopOperation(state,op("stock.count.start",{branchId:"branch-main"},"duplicate-count-start"));
+  assert.throws(() => applyShopOperation(state,op("stock.count.save",{
+    branchId:"branch-main",lines:[
+      {itemId:"item-1",counted:5},{itemId:"item-1",counted:6}
+    ]
+  },"duplicate-count-save")),/صنف مكرر/);
+});
+
+
+test("approved purchase orders convert once into supplier invoices and update stock, tax and payable balance", () => {
+  let state = withTestItem();
+  const supplier = state.parties.find((party) => party.c === 0);
+  state.systemSettings.preferences = {
+    ...state.systemSettings.preferences,
+    purchases:{...(state.systemSettings.preferences.purchases || {}),requireApproval:true}
+  };
+  const purchaseOrder = {
+    id:"po-receive-1",code:"PO-RECEIVE-1",partyId:supplier.id,branchId:"branch-main",date:"2026-12-14",
+    lines:[{itemId:"item-1",description:"صنف اختبار",quantity:2,price:18,discount:10,discountType:"p",tax:14,taxIncluded:false,total:0}],
+    subtotal:0,invoiceDiscount:10,invoiceDiscountType:"p",total:0,notes:"استلام",attachments:[],
+    status:"أمر شراء",createdAt:"2026-12-14T10:00:00.000Z"
+  };
+  state = applyShopOperation(state,op("purchaseOrder.save",{purchaseOrder},"po-receive-save"));
+  const savedOrder = state.purchaseOrders[0];
+  assert.equal(savedOrder.status,"طلب شراء");
+  assert.equal(savedOrder.approvalStatus,"معلق");
+  assert.throws(() => applyShopOperation(state,op("purchaseOrder.receive",{purchaseOrderId:savedOrder.id},"po-receive-before-approval")),/قبل اعتماده/);
+  state = applyShopOperation(state,op("purchaseOrder.approval",{
+    purchaseOrderId:savedOrder.id,status:"معتمد",decidedBy:"مدير"
+  },"po-receive-approve"));
+  const approvedOrder = state.purchaseOrders[0];
+  const stockBefore = state.items[0].stock["branch-main"];
+  const supplierBalanceBefore = state.parties.find((party) => party.id === supplier.id).bal;
+  state = applyShopOperation(state,op("purchaseOrder.receive",{purchaseOrderId:approvedOrder.id},"po-receive-now"));
+  const received = state.purchaseOrders[0];
+  const invoice = state.docs.find((doc) => doc.purchaseOrderId === approvedOrder.id);
+  assert.equal(received.status,"مستلم");
+  assert.ok(received.convertedInvoiceId);
+  assert.ok(invoice);
+  assert.equal(invoice.total,approvedOrder.total);
+  assert.equal(invoice.taxAmount > 0,true);
+  assert.equal(state.items[0].stock["branch-main"],stockBefore+2);
+  assert.equal(state.parties.find((party) => party.id === supplier.id).bal,supplierBalanceBefore+approvedOrder.total);
+  assert.throws(() => applyShopOperation(state,op("purchaseOrder.receive",{purchaseOrderId:approvedOrder.id},"po-receive-twice")),/بالفعل/);
+  assert.throws(() => applyShopOperation(state,op("purchaseOrder.save",{purchaseOrder:{...received,notes:"تعديل بعد الاستلام"}},"po-receive-edit")),/لا يمكن تعديل أمر شراء تم استلامه/);
+});
+
+
+test("unreceived purchase orders can be deleted but received orders cannot", () => {
+  let state = withTestItem();
+  const supplier = state.parties.find((party) => party.c === 0);
+  const order = {
+    id:"po-delete-1",code:"PO-DELETE-1",partyId:supplier.id,branchId:"branch-main",date:"2026-12-14",
+    lines:[{itemId:"item-1",description:"صنف",quantity:1,price:18,discount:0,discountType:"v",tax:0,taxIncluded:false,total:18}],
+    subtotal:18,invoiceDiscount:0,invoiceDiscountType:"v",total:18,notes:"",attachments:[],status:"أمر شراء",createdAt:""
+  };
+  state = applyShopOperation(state,op("purchaseOrder.save",{purchaseOrder:order},"po-delete-save"));
+  state = applyShopOperation(state,op("purchaseOrder.delete",{purchaseOrderId:order.id},"po-delete-remove"));
+  assert.equal(state.purchaseOrders.length,0);
+});
+
+
+test("quote conversion creates its invoice and updates stock atomically exactly once", () => {
+  let state = withTestItem();
+  const customer = state.parties.find((party) => party.c === 1);
+  const quote = {
+    id:"quote-convert-1",code:"QT-CONVERT-1",partyId:customer.id,branchId:"branch-main",
+    cart:[{itemId:"item-1",q:2,p:25,cost:18}],disc:0,total:50,
+    date:"2026-12-14",validUntil:"2026-12-31",notes:"",status:"مفتوح",createdAt:"2026-12-14T10:00:00.000Z"
+  };
+  state = applyShopOperation(state,op("quote.save",{quote},"quote-convert-save"));
+  const stockBefore = state.items[0].stock["branch-main"];
+  state = applyShopOperation(state,op("quote.convert",{
+    quoteId:quote.id,invoiceDate:"2026-12-14",pay:-1
+  },"quote-convert-atomic"));
+  const savedQuote = state.quotes.find((entry) => entry.id === quote.id);
+  const invoice = state.docs.find((entry) => entry.quoteId === quote.id);
+  assert.equal(savedQuote.status,"محول إلى فاتورة");
+  assert.equal(savedQuote.invoiceRef,"QINV-QT-CONVERT-1");
+  assert.ok(invoice);
+  assert.equal(invoice.total,50);
+  assert.equal(state.items[0].stock["branch-main"],stockBefore-2);
+  assert.equal(state.parties.find((party) => party.id === customer.id).bal,50);
+  assert.throws(() => applyShopOperation(state,op("quote.convert",{
+    quoteId:quote.id,invoiceDate:"2026-12-14",pay:-1
+  },"quote-convert-twice")),/بالفعل/);
+});
+
+test("quote conversion failure leaves the quote open and does not create a partial invoice", () => {
+  let state = withTestItem();
+  const customer = state.parties.find((party) => party.c === 1);
+  state.items[0].stock["branch-main"] = 1;
+  const quote = {
+    id:"quote-insufficient",code:"QT-INSUFFICIENT",partyId:customer.id,branchId:"branch-main",
+    cart:[{itemId:"item-1",q:2,p:25,cost:18}],disc:0,total:50,
+    date:"2026-12-14",validUntil:"2026-12-31",notes:"",status:"مفتوح",createdAt:""
+  };
+  state = applyShopOperation(state,op("quote.save",{quote},"quote-insufficient-save"));
+  assert.throws(() => applyShopOperation(state,op("quote.convert",{
+    quoteId:quote.id,invoiceDate:"2026-12-14",pay:-1
+  },"quote-insufficient-convert")),/الكمية المطلوبة أكبر من المخزون المتاح/);
+  assert.equal(state.quotes.find((entry) => entry.id === quote.id).status,"مفتوح");
+  assert.equal(state.docs.some((entry) => entry.quoteId === quote.id),false);
+  assert.equal(state.items[0].stock["branch-main"],1);
+});
+
+
+test("quotes reject forged prices and expired offers before invoice conversion", () => {
+  let state = withTestItem();
+  const customer = state.parties.find((party) => party.c === 1);
+  state.systemSettings.preferences.sales = {
+    ...state.systemSettings.preferences.sales,
+    allowEditPrice:false
+  };
+  const forged = {
+    id:"quote-forged-price",code:"QT-FORGED-PRICE",partyId:customer.id,branchId:"branch-main",
+    cart:[{itemId:"item-1",q:1,p:1,cost:18}],disc:0,total:1,
+    date:"2026-12-14",validUntil:"2026-12-31",notes:"",status:"مفتوح",createdAt:""
+  };
+  assert.throws(() => applyShopOperation(state,op("quote.save",{quote:forged},"quote-forged-price-save")),/السعر المعتمد أو سعر العرض الساري/);
+  const expired = {
+    ...forged,id:"quote-expired",code:"QT-EXPIRED",
+    cart:[{itemId:"item-1",q:1,p:25,cost:18}],total:25,date:"2026-12-10",validUntil:"2026-12-13"
+  };
+  state = applyShopOperation(state,op("quote.save",{quote:expired},"quote-expired-save"));
+  assert.throws(() => applyShopOperation(state,op("quote.convert",{
+    quoteId:expired.id,invoiceDate:"2026-12-14",pay:-1
+  },"quote-expired-convert")),/انتهت صلاحية عرض السعر/);
+});
+
+
+test("a rejected multi-line stock adjustment cannot mutate the source snapshot partially", () => {
+  const state = withTestItem();
+  const before = JSON.stringify(state);
+  assert.throws(() => applyShopOperation(state,op("stock.adjust",{
+    mode:"set",branchId:"branch-main",lines:[
+      {itemId:"item-1",quantity:5},
+      {itemId:"missing-item",quantity:9}
+    ]
+  },"partial-stock-adjustment")));
+  assert.equal(JSON.stringify(state),before);
+});

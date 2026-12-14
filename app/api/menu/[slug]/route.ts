@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { getDb } from "@/lib/mongodb";
+import { rateLimitExceeded, requestIp } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -21,6 +22,7 @@ function selectedBranch(snapshot: { branches?: Array<Record<string, unknown>> },
 }
 
 export async function GET(_request: Request, context: { params: Promise<{ slug: string }> }) {
+  try {
   const { slug } = await context.params;
   const db = await getDb();
   const menu = await db.collection("public_menus").findOne({ slug, enabled: true });
@@ -53,11 +55,25 @@ export async function GET(_request: Request, context: { params: Promise<{ slug: 
     categories: snapshot.categories || [],
     items
   }, { headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    console.error("[menu/public-get] request failed", error);
+    return NextResponse.json({ error: "تعذر تحميل المنيو الآن، يمكنك المحاولة لاحقًا." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+  }
 }
 
 export async function POST(request: Request, context: { params: Promise<{ slug: string }> }) {
+  try {
   const { slug } = await context.params;
-  const body = await request.json().catch(() => ({}));
+  const retryAfter = await rateLimitExceeded([
+    { scope: "public-menu-order-ip", identity: requestIp(request), limit: 30, windowMs: 60 * 1000 },
+    { scope: "public-menu-order-menu", identity: slug, limit: 120, windowMs: 60 * 1000 }
+  ]);
+  if (retryAfter) return NextResponse.json(
+    { error: "وصلت طلبات كثيرة من هذا الاتصال. حاول مرة أخرى بعد قليل." },
+    { status: 429, headers: { "Retry-After": String(retryAfter) } }
+  );
+  const parsedBody = await request.json().catch(() => ({}));
+  const body = parsedBody && typeof parsedBody === "object" ? parsedBody as Record<string, unknown> : {};
   const db = await getDb();
   const menu = await db.collection("public_menus").findOne({ slug, enabled: true });
   if (!menu) return NextResponse.json({ error: "المنيو غير متاح." }, { status: 404 });
@@ -122,7 +138,14 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
     paymentStatus: "لم يتم التحصيل",
     createdAt: new Date()
   };
-  if (!order.customerName || !order.phone) return NextResponse.json({ error: "الاسم ورقم الهاتف مطلوبان." }, { status: 400 });
+  const phoneDigits = [...order.phone].filter((character) => character >= "0" && character <= "9").join("");
+  if (order.customerName.length < 2 || phoneDigits.length < 7 || phoneDigits.length > 15) {
+    return NextResponse.json({ error: "اكتب اسم العميل ورقم هاتف صحيحًا لاستلام الطلب." }, { status: 400 });
+  }
   const result = await db.collection<{ _id: string; storeId: string } & Record<string, unknown>>("menu_orders").insertOne(order);
   return NextResponse.json({ ok: true, orderId: String(result.insertedId), branchName: String(branch.n || "") });
+  } catch (error) {
+    console.error("[menu/public-order] request failed", error);
+    return NextResponse.json({ error: "تعذر استقبال الطلب الآن، يمكنك المحاولة لاحقًا." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+  }
 }

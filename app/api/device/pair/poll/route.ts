@@ -8,7 +8,7 @@ export async function POST(request: Request) {
   try {
     const body = await request.json() as { deviceId?: string; deviceSecret?: string };
     const deviceId = String(body.deviceId || ""), deviceSecret = String(body.deviceSecret || "");
-    if (!deviceId || deviceSecret.length < 32) return NextResponse.json({ error: "بيانات الجهاز غير صالحة." }, { status: 400 });
+    if (!/^[a-zA-Z0-9_-]{12,120}$/.test(deviceId) || deviceSecret.length < 32 || deviceSecret.length > 180) return NextResponse.json({ error: "بيانات الجهاز غير صالحة." }, { status: 400 });
     const db = await getDb();
     const links = db.collection("device_links");
     const link = await links.findOne({ deviceId, deviceSecretHash: hashSecret(deviceSecret), status: "pending" });

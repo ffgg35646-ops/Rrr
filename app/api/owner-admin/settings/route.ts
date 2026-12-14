@@ -13,9 +13,8 @@ export async function GET(request: Request) {
     if (!ownerAdminFromRequest(request)) return NextResponse.json({ error: "غير مصرح." }, { status: 401 });
     const record = await (await getDb()).collection<OwnerSettingsRecord>("owner_admin_settings").findOne({ _id: SETTINGS_ID });
     return NextResponse.json({ whatsapp: String(record?.whatsapp || "") });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "تعذر تحميل الإعدادات.";
-    return NextResponse.json({ error: message }, { status: 503 });
+  } catch {
+    return NextResponse.json({ error: "تعذر تحميل إعدادات لوحة المالك حاليًا." }, { status: 503 });
   }
 }
 
@@ -33,8 +32,7 @@ export async function PUT(request: Request) {
       { upsert: true }
     );
     return NextResponse.json({ ok: true, whatsapp });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "تعذر حفظ رقم واتساب.";
-    return NextResponse.json({ error: message }, { status: 503 });
+  } catch {
+    return NextResponse.json({ error: "تعذر حفظ رقم واتساب حاليًا." }, { status: 503 });
   }
 }

@@ -4,6 +4,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import { getUserFacingError } from "@/lib/user-facing-error";
 import type { ShopSnapshot } from "@/lib/shop-data";
 import { buildBusinessSystemReport } from "@/lib/business-system-reports";
+import { getSpecializedWorkflowActions, type WorkflowAction } from "@/lib/business-workflow-actions";
 
 type Field = { key: string; label: string; type?: string; options?: string[] };
 type Module = { key: string; label: string };
@@ -20,7 +21,7 @@ const systems: System[] = [
   { key: "pharmacy", name: "نظام إدارة الصيدليات", english: "Pharmacy Management", description: "إدارة الأدوية والمخزون والمبيعات والمشتريات والصلاحية.", modules: moduleNames(["لوحة تحكم الصيدلية","الأدوية والتصنيفات","الباركود والبيع السريع","المخزون والتشغيلات","تواريخ الصلاحية والتنبيهات","المشتريات والموردون","المرتجعات","الوصفات الطبية","الخزينة والحسابات","تقارير المبيعات والأرباح"]), fields: [{key:"code",label:"كود الصنف"},{key:"name",label:"اسم الدواء/الصنف"},{key:"barcode",label:"الباركود"},{key:"category",label:"التصنيف"},{key:"quantity",label:"الكمية",type:"number"},{key:"expiry",label:"تاريخ الصلاحية",type:"date"},{key:"cost",label:"سعر التكلفة",type:"number"},{key:"price",label:"سعر البيع",type:"number"},{key:"supplier",label:"المورد"},{key:"status",label:"الحالة",options:["متاح","قارب على الانتهاء","منتهي","موقوف"]}] },
   { key: "gym", name: "نظام إدارة الجيمات", english: "Gym Management", description: "إدارة الأعضاء والاشتراكات والمدربين والحضور والخدمات.", modules: moduleNames(["لوحة تحكم الجيم","الأعضاء والاشتراكات","الباقات والأسعار","تجديد وتجميد الاشتراكات","الحضور والانصراف","المدربون والجداول","برامج التدريب","القياسات والمتابعة","المبيعات والخدمات","الخزينة والتقارير"]), fields: [{key:"code",label:"كود العضوية"},{key:"name",label:"اسم العضو"},{key:"phone",label:"الهاتف",type:"tel"},{key:"plan",label:"الباقة"},{key:"trainer",label:"المدرب"},{key:"startDate",label:"بداية الاشتراك",type:"date"},{key:"endDate",label:"نهاية الاشتراك",type:"date"},{key:"amount",label:"قيمة الاشتراك",type:"number"},{key:"status",label:"الحالة",options:["نشط","موقوف","مجمد","منتهي"]}] },
   { key: "real-estate", name: "نظام إدارة العقارات", english: "Real Estate Management", description: "إدارة العقارات والوحدات والملاك والعملاء والإيجارات والبيع.", modules: moduleNames(["لوحة العقارات","العقارات والوحدات","الملاك والعملاء","عقود الإيجار والبيع","الأقساط والتحصيل","العمولات والوسطاء","الصيانة والبلاغات","المصروفات والإيرادات","المستندات والمرفقات","تقارير الإشغال والتحصيل"]), fields: [{key:"code",label:"كود العقار/العقد"},{key:"name",label:"اسم العميل/المالك"},{key:"phone",label:"الهاتف",type:"tel"},{key:"property",label:"العقار"},{key:"unit",label:"رقم الوحدة"},{key:"contractDate",label:"تاريخ العقد",type:"date"},{key:"dueDate",label:"موعد الاستحقاق",type:"date"},{key:"amount",label:"القيمة",type:"number"},{key:"status",label:"الحالة",options:["متاح","مؤجر","مباع","نشط","منتهي","متأخر"]}] },
-  { key: "computer-shop", name: "نظام إدارة محلات الكمبيوتر", english: "Computer Shop Management", description: "إدارة أجهزة الكمبيوتر وقطع الغيار والتجميعات والمبيعات والضمان.", modules: moduleNames(["لوحة المحل","الأجهزة وقطع الكمبيوتر","التجميعات والمكونات","الأرقام التسلسلية","المخزون والباركود","المبيعات والمشتريات","الضمان والصيانة","طلبات الصيانة","الموردون والعملاء","الأرباح والتقارير"]), fields: [{key:"code",label:"كود الصنف"},{key:"name",label:"اسم الجهاز/القطعة"},{key:"serial",label:"الرقم التسلسلي"},{key:"category",label:"التصنيف"},{key:"quantity",label:"الكمية",type:"number"},{key:"cost",label:"التكلفة",type:"number"},{key:"price",label:"سعر البيع",type:"number"},{key:"warrantyEnd",label:"نهاية الضمان",type:"date"},{key:"customer",label:"العميل"},{key:"status",label:"الحالة",options:["متاح","مباع","تحت الصيانة","داخل الضمان","خارج الضمان"]}] },
+  { key: "computer-shop", name: "نظام إدارة محلات الكمبيوتر", english: "Computer Shop Management", description: "إدارة أجهزة الكمبيوتر وقطع الغيار والتجميعات والمبيعات والضمان.", modules: moduleNames(["لوحة المحل","الأجهزة وقطع الكمبيوتر","التجميعات والمكونات","الأرقام التسلسلية","المخزون والباركود","المبيعات والمشتريات","الضمان والصيانة","طلبات الصيانة","الموردون والعملاء","الأرباح والتقارير","مرتجعات المبيعات"]), fields: [{key:"code",label:"كود الصنف"},{key:"name",label:"اسم الجهاز/القطعة"},{key:"serial",label:"الرقم التسلسلي"},{key:"category",label:"التصنيف"},{key:"quantity",label:"الكمية",type:"number"},{key:"cost",label:"التكلفة",type:"number"},{key:"price",label:"سعر البيع",type:"number"},{key:"warrantyEnd",label:"نهاية الضمان",type:"date"},{key:"customer",label:"العميل"},{key:"status",label:"الحالة",options:["متاح","مباع","تحت الصيانة","داخل الضمان","خارج الضمان"]}] },
   { key: "law-office", name: "نظام إدارة مكاتب المحاماة", english: "Law Office Management", description: "إدارة الموكلين والقضايا والجلسات والمستندات والأتعاب.", modules: moduleNames(["لوحة المكتب","الموكلون والعملاء","القضايا والملفات","المحاكم والدوائر","الجلسات والمواعيد","المهام والتكليفات","المحامون وفريق العمل","المستندات والمذكرات","الأتعاب والمصروفات","التنبيهات والتقارير"]), fields: [{key:"caseNo",label:"رقم القضية"},{key:"name",label:"اسم الموكل"},{key:"phone",label:"الهاتف",type:"tel"},{key:"court",label:"المحكمة"},{key:"caseType",label:"نوع القضية"},{key:"lawyer",label:"المحامي المسؤول"},{key:"nextSession",label:"الجلسة القادمة",type:"date"},{key:"amount",label:"الأتعاب/المصروفات",type:"number"},{key:"status",label:"الحالة",options:["جديدة","منظورة","مؤجلة","تم الحكم","مغلقة"]}] },
   { key: "spare-parts", name: "نظام إدارة قطع الغيار", english: "Spare Parts Management", description: "إدارة قطع الغيار وأرقامها وتوافقها مع الموديلات والمخازن.", modules: moduleNames(["لوحة قطع الغيار","الأصناف وأرقام القطع","الماركات والموديلات","توافق القطع مع المركبات","المخازن والرفوف","الباركود والجرد","المبيعات والمشتريات","الموردون والعملاء","المرتجعات والضمان","تقارير الحركة والأرباح"]), fields: [{key:"code",label:"كود الصنف"},{key:"name",label:"اسم قطعة الغيار"},{key:"partNo",label:"رقم القطعة"},{key:"brand",label:"الماركة"},{key:"vehicle",label:"السيارة/الموديل"},{key:"shelf",label:"المخزن/الرف"},{key:"quantity",label:"الكمية",type:"number"},{key:"cost",label:"التكلفة",type:"number"},{key:"price",label:"سعر البيع",type:"number"},{key:"status",label:"الحالة",options:["متاح","غير متاح","محجوز","مرتجع"]}] },
   { key: "salon", name: "نظام إدارة صالونات الحلاقة", english: "Salon & Barbershop Management", description: "إدارة الحجوزات والعملاء والحلاقين والخدمات والعمولات.", modules: moduleNames(["لوحة الصالون","العملاء وسجل الزيارات","الحجوزات والمواعيد","الحلاقون والموظفون","الخدمات والأسعار","الطوابير وتنظيم الدور","العمولات والمكافآت","الباقات والاشتراكات","المبيعات والمصروفات","تقارير الأداء والإيرادات"]), fields: [{key:"name",label:"اسم العميل"},{key:"phone",label:"الهاتف",type:"tel"},{key:"service",label:"الخدمة"},{key:"employee",label:"الحلاق/الموظف"},{key:"date",label:"التاريخ",type:"date"},{key:"time",label:"الوقت",type:"time"},{key:"duration",label:"المدة بالدقائق",type:"number"},{key:"amount",label:"السعر",type:"number"},{key:"status",label:"الحالة",options:["محجوز","مؤكد","تم","لم يحضر","ملغي"]}] },
@@ -49,11 +50,11 @@ const moduleFields: Record<string, Field[][]> = {
   pharmacy: [
     [],
     [f("code","كود الدواء"),f("name","اسم الدواء"),f("barcode","الباركود"),f("activeIngredient","المادة الفعالة"),f("category","التصنيف"),f("unit","الوحدة"),f("minStock","حد إعادة الطلب","number")],
-    [f("invoiceNo","رقم فاتورة البيع"),f("itemCode","كود/باركود الدواء"),f("itemName","اسم الدواء"),f("quantity","الكمية","number"),f("unitPrice","سعر الوحدة","number"),f("discount","الخصم","number"),f("date","التاريخ","date"),f("customer","العميل"),f("paymentMethod","طريقة الدفع","select",["نقدي","تحويل","بطاقة"])],
+    [f("invoiceNo","رقم فاتورة البيع"),f("itemCode","كود/باركود الدواء"),f("batchNo","رقم التشغيلة"),f("itemName","اسم الدواء"),f("quantity","الكمية","number"),f("unitPrice","سعر الوحدة","number"),f("discount","الخصم","number"),f("total","الإجمالي","number"),f("date","التاريخ","date"),f("customer","العميل"),f("paymentMethod","طريقة الدفع","select",["نقدي","تحويل","بطاقة"])],
     [f("code","كود/باركود الدواء"),f("name","اسم الدواء"),f("batchNo","رقم التشغيلة"),f("quantity","الكمية","number"),f("expiry","تاريخ الصلاحية","date"),f("purchasePrice","سعر الشراء","number"),f("sellingPrice","سعر البيع","number"),f("supplier","المورد")],
     [f("itemCode","كود الدواء"),f("batchNo","رقم التشغيلة"),f("quantity","الكمية","number"),f("expiry","تاريخ الصلاحية","date"),f("alertDays","تنبيه قبل الانتهاء بالأيام","number")],
-    [f("invoiceNo","رقم فاتورة الشراء"),f("supplier","المورد"),f("date","التاريخ","date"),f("itemCode","كود الدواء"),f("quantity","الكمية","number"),f("unitCost","تكلفة الوحدة","number"),f("total","الإجمالي","number"),f("paid","المدفوع","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","تحويل","بطاقة"])],
-    [f("returnNo","رقم المرتجع"),f("originalInvoice","فاتورة البيع الأصلية"),f("itemCode","كود الدواء"),f("quantity","الكمية","number"),f("reason","سبب الإرجاع"),f("date","التاريخ","date")],
+    [f("invoiceNo","رقم فاتورة الشراء"),f("supplier","المورد"),f("date","التاريخ","date"),f("itemCode","كود الدواء"),f("batchNo","رقم التشغيلة"),f("expiry","تاريخ الصلاحية","date"),f("quantity","الكمية","number"),f("unitCost","تكلفة الوحدة","number"),f("sellingPrice","سعر البيع","number"),f("total","الإجمالي","number"),f("paid","المدفوع","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","تحويل","بطاقة"])],
+    [f("returnNo","رقم المرتجع"),f("originalInvoice","فاتورة البيع الأصلية"),f("itemCode","كود الدواء"),f("quantity","الكمية","number"),f("unitPrice","سعر الوحدة","number"),f("amount","قيمة المرتجع","number"),f("reason","سبب الإرجاع"),f("date","التاريخ","date"),f("status","حالة المرتجع","select",["قيد المراجعة","مقبول","مرفوض"])],
     [f("patient","اسم المريض"),f("doctor","الطبيب"),f("prescriptionNo","رقم الروشتة"),f("date","التاريخ","date"),f("notes","تفاصيل الروشتة")],
     [f("date","التاريخ","date"),f("transactionType","نوع الحركة","select",["قبض","صرف"]),f("description","البيان"),f("amount","المبلغ","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","بطاقة","تحويل"])],
     [f("from","من تاريخ","date"),f("to","إلى تاريخ","date"),f("reportType","نوع التقرير","select",["مبيعات","مخزون","صلاحية","أرباح"]),f("notes","ملاحظات")]
@@ -77,7 +78,7 @@ const moduleFields: Record<string, Field[][]> = {
     [f("contractNo","رقم العقد"),f("property","العقار"),f("unit","الوحدة"),f("customer","العميل"),f("contractType","نوع العقد","select",["إيجار","بيع"]),f("startDate","بداية العقد","date"),f("endDate","نهاية العقد","date"),f("amount","قيمة العقد","number")],
     [f("contractNo","رقم العقد"),f("customer","العميل"),f("dueDate","تاريخ الاستحقاق","date"),f("amount","قيمة القسط","number"),f("paid","المدفوع","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","تحويل","بطاقة"]),f("status","الحالة","select",["مستحق","مدفوع جزئيًا","مدفوع","متأخر"])],
     [f("broker","اسم الوسيط"),f("property","العقار"),f("dealNo","رقم الصفقة"),f("rate","نسبة العمولة","number"),f("amount","قيمة العمولة","number"),f("status","الحالة","select",["مستحقة","مدفوعة"])],
-    [f("property","العقار"),f("unit","الوحدة"),f("requestDate","تاريخ البلاغ","date"),f("description","وصف العطل"),f("cost","التكلفة","number"),f("status","الحالة","select",["جديد","قيد التنفيذ","مكتمل"])],
+    [f("property","العقار"),f("unit","الوحدة"),f("requestDate","تاريخ البلاغ","date"),f("description","وصف العطل"),f("cost","التكلفة","number"),f("paid","المبلغ المدفوع","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","تحويل","بطاقة"]),f("status","الحالة","select",["جديد","قيد التنفيذ","مكتمل"])],
     [f("date","التاريخ","date"),f("type","النوع","select",["إيراد","مصروف"]),f("property","العقار"),f("description","البيان"),f("amount","المبلغ","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","تحويل","بطاقة"])],
     [f("documentNo","رقم المستند"),f("property","العقار"),f("documentType","نوع المستند"),f("issueDate","تاريخ الإصدار","date"),f("expiryDate","تاريخ الانتهاء","date"),f("notes","ملاحظات")],
     [f("from","من تاريخ","date"),f("to","إلى تاريخ","date"),f("reportType","نوع التقرير"),f("notes","ملاحظات")]
@@ -88,11 +89,12 @@ const moduleFields: Record<string, Field[][]> = {
     [f("buildNo","رقم التجميعة"),f("customer","العميل"),f("processor","المعالج"),f("motherboard","اللوحة الأم"),f("ram","الرام"),f("storage","التخزين"),f("gpu","كارت الشاشة"),f("total","الإجمالي","number")],
     [f("serial","الرقم التسلسلي"),f("itemCode","كود الصنف"),f("itemName","اسم الجهاز"),f("supplier","المورد"),f("purchaseDate","تاريخ الشراء","date"),f("warrantyEnd","نهاية الضمان","date")],
     [f("itemCode","كود الصنف"),f("itemName","اسم القطعة"),f("barcode","الباركود"),f("quantity","الكمية","number"),f("minStock","حد الطلب","number"),f("warehouse","المخزن")],
-    [f("invoiceNo","رقم الفاتورة"),f("customer","العميل"),f("itemCode","كود الصنف"),f("quantity","الكمية","number"),f("unitPrice","سعر الوحدة","number"),f("date","التاريخ","date"),f("paymentMethod","طريقة الدفع","select",["نقدي","تحويل","بطاقة"]),f("status","الحالة","select",["مكتملة","مرتجع","معلقة"])],
+    [f("transactionType","نوع الحركة","select",["بيع","شراء"]),f("invoiceNo","رقم الفاتورة"),f("customer","العميل"),f("supplier","المورد"),f("itemCode","كود الصنف"),f("quantity","الكمية","number"),f("unitPrice","سعر الوحدة","number"),f("paid","المبلغ المدفوع","number"),f("date","التاريخ","date"),f("paymentMethod","طريقة الدفع","select",["نقدي","تحويل","بطاقة"]),f("status","الحالة","select",["مكتملة","معلقة"])],
     [f("serial","الرقم التسلسلي"),f("customer","العميل"),f("warrantyStart","بداية الضمان","date"),f("warrantyEnd","نهاية الضمان","date"),f("issue","العطل"),f("status","الحالة","select",["ساري","منتهي","موقوف"])],
     [f("requestNo","رقم طلب الصيانة"),f("customer","العميل"),f("phone","الهاتف","tel"),f("device","الجهاز"),f("serial","الرقم التسلسلي"),f("issue","العطل"),f("receivedAt","تاريخ الاستلام","date"),f("status","الحالة","select",["مستلم","قيد الفحص","قيد الإصلاح","جاهز","تم التسليم"])],
     [f("name","اسم المورد/العميل"),f("phone","الهاتف","tel"),f("email","البريد","email"),f("address","العنوان"),f("balance","الرصيد الافتتاحي","number")],
-    [f("from","من تاريخ","date"),f("to","إلى تاريخ","date"),f("reportType","نوع التقرير"),f("notes","ملاحظات")]
+    [f("from","من تاريخ","date"),f("to","إلى تاريخ","date"),f("reportType","نوع التقرير"),f("notes","ملاحظات")],
+    [f("returnNo","رقم المرتجع"),f("originalInvoice","فاتورة البيع الأصلية"),f("itemCode","كود الصنف"),f("quantity","الكمية","number"),f("unitPrice","سعر الوحدة","number"),f("amount","قيمة المرتجع","number"),f("reason","سبب الإرجاع"),f("date","التاريخ","date"),f("status","حالة المرتجع","select",["قيد المراجعة","مقبول","مرفوض"])]
   ],
   "law-office": [
     [],
@@ -113,9 +115,9 @@ const moduleFields: Record<string, Field[][]> = {
     [f("partNo","رقم القطعة"),f("vehicle","المركبة"),f("model","الموديل"),f("year","السنة","number"),f("notes","ملاحظات")],
     [f("code","كود القطعة"),f("name","اسم القطعة"),f("quantity","الكمية","number"),f("warehouse","المخزن"),f("shelf","الرف"),f("minStock","حد الطلب","number")],
     [f("itemCode","كود القطعة"),f("barcode","الباركود"),f("counted","الكمية الفعلية","number"),f("systemQty","كمية النظام","number"),f("date","تاريخ الجرد","date"),f("notes","ملاحظات")],
-    [f("invoiceNo","رقم الفاتورة"),f("customer","العميل"),f("itemCode","كود القطعة"),f("quantity","الكمية","number"),f("unitPrice","سعر الوحدة","number"),f("date","التاريخ","date"),f("paymentMethod","طريقة الدفع","select",["نقدي","تحويل","بطاقة"])],
+    [f("transactionType","نوع الحركة","select",["بيع","شراء"]),f("invoiceNo","رقم الفاتورة"),f("customer","العميل"),f("supplier","المورد"),f("itemCode","كود القطعة"),f("quantity","الكمية","number"),f("unitPrice","سعر الوحدة","number"),f("paid","المبلغ المدفوع","number"),f("date","التاريخ","date"),f("paymentMethod","طريقة الدفع","select",["نقدي","تحويل","بطاقة"])],
     [f("name","اسم المورد/العميل"),f("phone","الهاتف","tel"),f("address","العنوان"),f("balance","الرصيد","number")],
-    [f("returnNo","رقم المرتجع"),f("itemCode","كود القطعة"),f("quantity","الكمية","number"),f("reason","السبب"),f("date","التاريخ","date"),f("status","الحالة","select",["قيد المراجعة","مقبول","مرفوض"])],
+    [f("returnNo","رقم المرتجع"),f("originalInvoice","فاتورة البيع الأصلية"),f("itemCode","كود القطعة"),f("quantity","الكمية","number"),f("unitPrice","سعر الوحدة","number"),f("amount","قيمة المرتجع","number"),f("reason","السبب"),f("date","التاريخ","date"),f("status","الحالة","select",["قيد المراجعة","مقبول","مرفوض"])],
     [f("from","من تاريخ","date"),f("to","إلى تاريخ","date"),f("reportType","نوع التقرير"),f("notes","ملاحظات")]
   ],
   salon: [
@@ -124,7 +126,7 @@ const moduleFields: Record<string, Field[][]> = {
     [f("bookingNo","رقم الحجز"),f("client","العميل"),f("service","الخدمة"),f("employee","الحلاق"),f("date","التاريخ","date"),f("time","الوقت","time"),f("status","الحالة","select",["محجوز","مؤكد","تم","لم يحضر","ملغي"])],
     [f("name","اسم الحلاق"),f("phone","الهاتف","tel"),f("specialty","التخصص"),f("commissionRate","نسبة العمولة","number"),f("status","الحالة","select",["نشط","غير نشط"])],
     [f("name","اسم الخدمة"),f("duration","المدة بالدقائق","number"),f("price","السعر","number"),f("description","الوصف")],
-    [f("ticketNo","رقم الدور"),f("client","العميل"),f("service","الخدمة"),f("joinedAt","وقت الانضمام","time"),f("status","الحالة","select",["منتظر","جاري","انتهى","ملغي"])],
+    [f("ticketNo","رقم الدور"),f("bookingNo","رقم الحجز (اختياري)"),f("client","العميل"),f("service","الخدمة"),f("joinedAt","وقت الانضمام","time"),f("status","الحالة","select",["منتظر","جاري","انتهى","ملغي"])],
     [f("employee","الموظف"),f("period","الفترة"),f("sales","المبيعات","number"),f("rate","النسبة","number"),f("commission","العمولة","number")],
     [f("name","اسم الباقة"),f("visits","عدد الزيارات","number"),f("price","السعر","number"),f("validDays","الصلاحية بالأيام","number")],
     [f("date","التاريخ","date"),f("type","النوع","select",["بيع","مصروف"]),f("description","البيان"),f("amount","المبلغ","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","تحويل","بطاقة"])],
@@ -133,8 +135,8 @@ const moduleFields: Record<string, Field[][]> = {
   "flight-booking": [
     [],
     [f("passengerNo","رقم المسافر"),f("name","اسم المسافر"),f("passportNo","رقم جواز السفر"),f("nationality","الجنسية"),f("birthDate","تاريخ الميلاد","date"),f("phone","الهاتف","tel"),f("email","البريد","email")],
-    [f("requestNo","رقم الطلب"),f("passenger","المسافر"),f("origin","من"),f("destination","إلى"),f("travelDate","تاريخ السفر","date"),f("returnDate","العودة","date"),f("class","الدرجة"),f("budget","الميزانية","number")],
-    [f("bookingNo","رقم الحجز"),f("passenger","المسافر"),f("pnr","مرجع الحجز"),f("airline","شركة الطيران"),f("route","مسار الرحلة"),f("departure","موعد المغادرة","date"),f("status","الحالة","select",["طلب","مؤكد","ملغي"])],
+    [f("requestNo","رقم الطلب"),f("passenger","المسافر"),f("origin","من"),f("destination","إلى"),f("travelDate","تاريخ السفر","date"),f("returnDate","العودة","date"),f("class","الدرجة"),f("budget","الميزانية","number"),f("status","حالة الطلب","select",["طلب جديد","عرض سعر","مؤكد","مرفوض","ملغي"])],
+    [f("bookingNo","رقم الحجز"),f("requestNo","طلب السفر الأصلي"),f("passenger","المسافر"),f("pnr","مرجع الحجز"),f("airline","شركة الطيران"),f("route","مسار الرحلة"),f("departure","موعد المغادرة","date"),f("status","الحالة","select",["طلب","مؤكد","ملغي"])],
     [f("ticketNo","رقم التذكرة"),f("bookingNo","رقم الحجز"),f("passenger","المسافر"),f("issueDate","تاريخ الإصدار","date"),f("amount","قيمة التذكرة","number"),f("currency","العملة"),f("status","الحالة","select",["صادرة","ملغاة","مستردة"])],
     [f("bookingNo","رقم الحجز"),f("changeType","نوع التعديل","select",["تغيير موعد","تغيير مسار","إلغاء","استرداد"]),f("requestDate","تاريخ الطلب","date"),f("fee","رسوم التعديل","number"),f("status","الحالة")],
     [f("bookingNo","رقم الحجز"),f("date","التاريخ","date"),f("type","النوع","select",["تحصيل","استرداد","عمولة"]),f("amount","المبلغ","number"),f("method","طريقة الدفع")],
@@ -159,7 +161,7 @@ const moduleFields: Record<string, Field[][]> = {
     [f("traineeNo","رقم المتدرب"),f("name","اسم المتدرب"),f("nationalId","رقم الهوية"),f("phone","الهاتف","tel"),f("licenseType","نوع الرخصة"),f("registrationDate","تاريخ التسجيل","date"),f("status","الحالة","select",["مسجل","قيد التدريب","مكتمل"])],
     [f("name","اسم المدرب"),f("licenseNo","رقم الرخصة"),f("phone","الهاتف","tel"),f("specialty","الفئة"),f("status","الحالة","select",["متاح","مشغول","غير نشط"])],
     [f("plateNo","رقم اللوحة"),f("vehicle","نوع المركبة"),f("model","الموديل"),f("year","سنة الصنع","number"),f("inspectionDate","موعد الفحص","date"),f("status","الحالة","select",["جاهزة","صيانة","موقوفة"])],
-    [f("trainee","المتدرب"),f("instructor","المدرب"),f("vehicle","المركبة"),f("lessonDate","تاريخ الدرس","date"),f("startTime","من","time"),f("endTime","إلى","time"),f("hours","الساعات","number")],
+    [f("trainee","المتدرب"),f("instructor","المدرب"),f("vehicle","المركبة"),f("lessonNo","رقم الدرس"),f("lessonDate","تاريخ الدرس","date"),f("startTime","من","time"),f("endTime","إلى","time"),f("hours","الساعات","number")],
     [f("lessonNo","رقم الدرس"),f("title","عنوان الدرس"),f("duration","المدة بالدقائق","number"),f("content","المحتوى"),f("status","الحالة")],
     [f("trainee","المتدرب"),f("lessonDate","التاريخ","date"),f("hours","الساعات","number"),f("attendance","الحضور","select",["حضر","غاب","اعتذر"]),f("instructor","المدرب")],
     [f("trainee","المتدرب"),f("examDate","تاريخ الاختبار","date"),f("examType","نوع الاختبار","select",["نظري","عملي"]),f("score","الدرجة","number"),f("result","النتيجة","select",["ناجح","راسب","لم يحضر"])],
@@ -195,7 +197,71 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     : {};
   const activeModuleDef = selected?.modules.find((item) => item.key === activeModule);
   const moduleIndex = selected && activeModuleDef ? selected.modules.findIndex((item) => item.key === activeModuleDef.key) : -1;
-  const activeFields = selected && moduleIndex >= 0 ? (moduleFields[selected.key]?.[moduleIndex] || selected.fields) : [];
+  const dynamicFieldRefs: Record<string, Record<string, Record<string, [string, string]>>> = {
+    clinic: {
+      "module-04": { patient:["module-02","name"], doctor:["module-03","name"] },
+      "module-05": { patient:["module-02","name"], doctor:["module-03","name"] },
+      "module-06": { patient:["module-02","name"], doctor:["module-03","name"] },
+      "module-07": { patient:["module-02","name"] },
+      "module-08": { patient:["module-02","name"] },
+      "module-09": { patient:["module-02","name"] }
+    },
+    pharmacy: {
+      "module-03": { itemCode:["module-02","code"], batchNo:["module-04","batchNo"] },
+      "module-04": { code:["module-02","code"] },
+      "module-06": { itemCode:["module-02","code"] },
+      "module-07": { originalInvoice:["module-03","invoiceNo"], itemCode:["module-03","itemCode"] }
+    },
+    gym: {
+      "module-04": { memberNo:["module-02","memberNo"], plan:["module-03","name"] },
+      "module-05": { memberNo:["module-02","memberNo"] },
+      "module-07": { memberNo:["module-02","memberNo"], trainer:["module-06","name"] },
+      "module-08": { memberNo:["module-02","memberNo"] }
+    },
+    salon: {
+      "module-03": { client:["module-02","name"], service:["module-05","name"], employee:["module-04","name"] },
+      "module-06": { bookingNo:["module-03","bookingNo"], client:["module-02","name"], service:["module-05","name"] },
+      "module-07": { employee:["module-04","name"] }
+    },
+    "driving-school": {
+      "module-05": { trainee:["module-02","name"], instructor:["module-03","name"], vehicle:["module-04","vehicle"], lessonNo:["module-06","lessonNo"] },
+      "module-07": { trainee:["module-02","name"], instructor:["module-03","name"], lessonNo:["module-06","lessonNo"] },
+      "module-08": { trainee:["module-02","name"] },
+      "module-09": { trainee:["module-02","name"] },
+      "module-10": { trainee:["module-02","name"], instructor:["module-03","name"], program:["module-06","title"] }
+    },
+    "computer-shop": {
+      "module-04": { itemCode:["module-05","itemCode"] },
+      "module-07": { serial:["module-04","serial"] },
+      "module-08": { serial:["module-04","serial"] },
+      "module-11": { originalInvoice:["module-06","invoiceNo"], itemCode:["module-06","itemCode"] }
+    },
+    "spare-parts": {
+      "module-04": { partNo:["module-02","partNo"], vehicle:["module-03","brand"], model:["module-03","model"] },
+      "module-09": { originalInvoice:["module-07","invoiceNo"], itemCode:["module-07","itemCode"] }
+    },
+    "real-estate": {
+      "module-06": { broker:["module-03","name"], property:["module-02","name"], dealNo:["module-04","contractNo"] },
+      "module-07": { property:["module-02","name"] },
+      "module-08": { property:["module-02","name"] },
+      "module-09": { property:["module-02","name"] }
+    },
+    "law-office": {
+      "module-03": { client:["module-02","name"], court:["module-04","name"], lawyer:["module-07","name"] },
+      "module-05": { caseNo:["module-03","caseNo"], court:["module-04","name"] },
+      "module-06": { caseNo:["module-03","caseNo"], assignedTo:["module-07","name"] },
+      "module-08": { caseNo:["module-03","caseNo"], client:["module-02","name"] },
+      "module-09": { caseNo:["module-03","caseNo"], client:["module-02","name"] }
+    }
+  };
+  const baseActiveFields = selected && moduleIndex >= 0 ? (moduleFields[selected.key]?.[moduleIndex] || selected.fields) : [];
+  const activeFields = selected && activeModuleDef ? baseActiveFields.map((field) => {
+    const reference = dynamicFieldRefs[selected.key]?.[activeModuleDef.key]?.[field.key];
+    if (!reference) return field;
+    const options = (allData[selected.key]?.[reference[0]] || [])
+      .map((row) => String(row[reference[1]] || "").trim()).filter(Boolean);
+    return options.length ? { ...field, options: [...new Set(options)] } : field;
+  }) : baseActiveFields;
   const rows = selected && activeModuleDef && Array.isArray(allData[selected.key]?.[activeModuleDef.key]) ? allData[selected.key][activeModuleDef.key] : EMPTY_ROWS;
   const isRestaurantOrder = selected?.key === "restaurant" && ["module-04", "module-05"].includes(activeModuleDef?.key || "");
   const restaurantMenu = allData.restaurant?.["module-03"] || [];
@@ -229,6 +295,16 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   const openNew = () => {
     setEditing(null); setCertificateToPrint(null); setOrderToPrint(null); setKitchenToPrint(null);
     const initial = Object.fromEntries(activeFields.map((field) => [field.key, field.type === "date" ? today() : ""]));
+    initial.branchId = snapshot.branches.find((branch) => !branch.off)?.id || "";
+    if (selected?.key === "clinic" && activeModuleDef?.key === "module-04") initial.status = "جديد";
+    if (selected?.key === "gym" && activeModuleDef?.key === "module-04") initial.status = "نشط";
+    if (selected?.key === "salon" && activeModuleDef?.key === "module-03") initial.status = "محجوز";
+    if (selected?.key === "clinic" && activeModuleDef?.key === "module-07") initial.status = "مطلوب";
+    if (selected?.key === "flight-booking" && activeModuleDef?.key === "module-03") initial.status = "طلب جديد";
+    if (selected?.key === "flight-booking" && activeModuleDef?.key === "module-04") initial.status = "طلب";
+    if (selected?.key === "flight-booking" && activeModuleDef?.key === "module-05") initial.status = "صادرة";
+    if ((selected?.key === "pharmacy" && activeModuleDef?.key === "module-07") || (selected?.key === "spare-parts" && activeModuleDef?.key === "module-09") || (selected?.key === "computer-shop" && activeModuleDef?.key === "module-11")) initial.status = "قيد المراجعة";
+    if ((selected?.key === "computer-shop" && activeModuleDef?.key === "module-06") || (selected?.key === "spare-parts" && activeModuleDef?.key === "module-07")) { initial.transactionType = "بيع"; initial.paid = "0"; if (selected?.key === "computer-shop") initial.status = "مكتملة"; }
     if (selected?.key === "restaurant") {
       if (activeModuleDef?.key === "module-03") initial.available = "نعم";
       if (activeModuleDef?.key === "module-04" || activeModuleDef?.key === "module-05") {
@@ -241,7 +317,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     setOrderLines([]); setDraftItemCode(""); setDraftItemQuantity("1");
     setForm(initial); setMessage("");
   };
-  const openEdit = (row: RecordRow) => { setEditing(row); setCertificateToPrint(null); setOrderToPrint(null); setKitchenToPrint(null); if (isRestaurantOrder) { const saved = Array.isArray(row.lines) ? row.lines as Array<{itemCode:string;itemName:string;quantity:number;unitPrice:number}> : []; setOrderLines(saved.length ? saved : [{itemCode:String(row.itemCode || ""),itemName:String(row.itemName || ""),quantity:Number(row.quantity || 1),unitPrice:Number(row.unitPrice || 0)}]); } else setOrderLines([]); setDraftItemCode(""); setDraftItemQuantity("1"); setForm(Object.fromEntries(Object.entries(row).map(([key, value]) => [key, String(value ?? "")]))); setMessage(""); };
+  const openEdit = (row: RecordRow) => { setEditing(row); setCertificateToPrint(null); setOrderToPrint(null); setKitchenToPrint(null); if (isRestaurantOrder) { const saved = Array.isArray(row.lines) ? row.lines as Array<{itemCode:string;itemName:string;quantity:number;unitPrice:number}> : []; setOrderLines(saved.length ? saved : [{itemCode:String(row.itemCode || ""),itemName:String(row.itemName || ""),quantity:Number(row.quantity || 1),unitPrice:Number(row.unitPrice || 0)}]); } else setOrderLines([]); setDraftItemCode(""); setDraftItemQuantity("1"); const values = Object.fromEntries(Object.entries(row).map(([key, value]) => [key, String(value ?? "")])); values.branchId = String(row.branchId || snapshot.branches.find((branch) => !branch.off)?.id || ""); setForm(values); setMessage(""); };
   const addRestaurantOrderLine = () => {
     const menuItem = availableRestaurantMenu.find((item) => String(item.itemCode || "") === draftItemCode);
     const quantity = Number(draftItemQuantity);
@@ -258,6 +334,8 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     event.preventDefault();
     if (!selected || !activeModuleDef) return;
     if (isRestaurantOrder && !orderLines.length) { setMessage("أضف وجبة واحدة على الأقل إلى الطلب."); return; }
+    const branchId = String(form.branchId || editing?.branchId || snapshot.branches.find((branch) => !branch.off)?.id || "");
+    if (!branchId || !snapshot.branches.some((branch) => branch.id === branchId && !branch.off)) { setMessage("اختر فرعًا نشطًا لهذا السجل."); return; }
     const firstField = activeFields[0];
     if (firstField && !String(form[firstField.key] || "").trim()) { setMessage("أدخل " + firstField.label + " أولًا."); return; }
     if (selected.key === "driving-school" && activeModuleDef.key === "module-10") {
@@ -285,6 +363,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     setBusy(true); setMessage("");
     try {
       const values: Record<string, unknown> = Object.fromEntries(activeFields.map((field) => [field.key, field.type === "number" ? Number(form[field.key] || 0) : String(form[field.key] || "")]));
+      values.branchId = branchId;
       if (isRestaurantOrder) {
         const discount = Number(values.discount || 0);
         const deliveryFee = activeModuleDef.key === "module-05" ? Number(values.deliveryFee || 0) : 0;
@@ -302,6 +381,14 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
         const discount = Number(values.discount || 0);
         if (!String(values.itemCode || "").trim() || quantity <= 0 || unitPrice < 0 || discount < 0 || discount > quantity * unitPrice) { setMessage("راجع كود الصنف والكمية والسعر والخصم."); return; }
         values.total = quantity * unitPrice - discount;
+        if (["computer-shop:module-06","spare-parts:module-07"].includes(selected.key + ":" + activeModuleDef.key)) {
+          const transactionType = String(values.transactionType || "بيع");
+          const paid = Number(values.paid || 0);
+          if (!["بيع", "شراء"].includes(transactionType) || !Number.isFinite(paid) || paid < 0 || paid > Number(values.total)) { setMessage("راجع نوع الحركة والمبلغ المدفوع؛ لا يمكن أن يتجاوز المدفوع إجمالي الحركة."); return; }
+          if (transactionType === "شراء" && !String(values.supplier || "").trim()) { setMessage("اختر أو اكتب اسم المورد في حركة الشراء."); return; }
+          if (transactionType === "بيع" && !String(values.customer || "").trim()) { setMessage("اختر أو اكتب اسم العميل في حركة البيع."); return; }
+          values.transactionType = transactionType;
+        }
       }
       const paidAmount = Number(values.paid || 0);
       const dueAmount = Number(values.total ?? values.amount ?? 0);
@@ -316,6 +403,23 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     } catch (error) { setMessage(getUserFacingError(error, "تعذر حفظ السجل.")); }
     finally { setBusy(false); }
   };
+  const runWorkflowAction = async (row: RecordRow, action: WorkflowAction) => {
+    if (!selected || !activeModuleDef || busy) return;
+    setBusy(true); setMessage("");
+    try {
+      await onCommit("business.record.save", {
+        systemKey: selected.key,
+        moduleKey: activeModuleDef.key,
+        record: { ...row, ...action.patch, updatedAt: new Date().toISOString() }
+      });
+      setMessage(action.success);
+    } catch (error) {
+      setMessage(getUserFacingError(error, "تعذر تنفيذ الإجراء."));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const remove = async (row: RecordRow) => {
     if (!selected || !activeModuleDef || !window.confirm("هل تريد حذف هذا السجل؟")) return;
     setBusy(true); setMessage("");
@@ -389,10 +493,11 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
           <div className="erp-total-line"><span>إجمالي الأصناف</span><b>{orderSubtotal.toLocaleString("ar-EG")} ج.م</b></div>
           <div className="erp-total-line"><span>الإجمالي بعد الخصم والتوصيل</span><b>{orderTotal.toLocaleString("ar-EG")} ج.م</b></div>
         </section>}
+        {snapshot.branches.filter((branch) => !branch.off).length > 1 && <label className="erp-field"><span>الفرع</span><select value={form.branchId || snapshot.branches.find((branch) => !branch.off)?.id || ""} onChange={(event) => setValue("branchId", event.target.value)} required><option value="">اختر الفرع</option>{snapshot.branches.filter((branch) => !branch.off).map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</select></label>}
         {activeFields.filter((field) => !(isRestaurantOrder && ["itemCode","itemName","quantity","unitPrice","total"].includes(field.key))).map((field) => <label className="erp-field" key={field.key}><span>{field.label}</span>{field.type === "textarea" ? <textarea rows={4} value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)} placeholder={field.key === "recipe" ? "مثال:\\nRICE-01:0.20\\nCHICKEN-01:0.15" : undefined} /> : selected.key === "restaurant" && activeModuleDef.key === "module-04" && field.key === "tableNo" ? <select value={form.tableNo || ""} onChange={(event) => setValue(field.key, event.target.value)}><option value="">اختر الطاولة</option>{(allData.restaurant?.["module-02"] || []).filter((table) => String(table.status || "") !== "صيانة").map((table) => <option key={table.id} value={String(table.tableNo || "")}>طاولة {String(table.tableNo || "")} · {String(table.status || "")}</option>)}</select> : field.options ? <select value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)}><option value="">اختر</option>{field.options.map((option) => <option key={option} value={option}>{option}</option>)}</select> : <input type={field.type || "text"} value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)} required={field.key === activeFields[0]?.key} />}</label>)}
         <div className="erp-form-actions"><button className="erp-action primary" disabled={busy}>{editing ? "حفظ التعديلات" : "حفظ السجل"}</button><button type="button" className="erp-action secondary" disabled={busy} onClick={() => { setEditing(null); setForm({}); }}>إلغاء</button></div>
       </form>}
-      <div className="erp-table-wrap"><table className="erp-table"><thead><tr>{activeFields.slice(0, 6).map((field) => <th key={field.key}>{field.label}</th>)}<th>الإجراءات</th></tr></thead><tbody>{filteredRows.length ? filteredRows.map((row) => <tr key={row.id}>{activeFields.slice(0, 6).map((field) => <td key={field.key}>{String(row[field.key] ?? "—")}</td>)}<td>{selected.key === "driving-school" && activeModuleDef.key === "module-10" && <button type="button" className="erp-action primary" disabled={busy} onClick={() => setCertificateToPrint(row)}>عرض الشهادة</button>}{selected.key === "restaurant" && ["module-04","module-05"].includes(activeModuleDef.key) && <button type="button" className="erp-action primary" disabled={busy} onClick={() => setOrderToPrint(row)}>طباعة الإيصال</button>}{selected.key === "restaurant" && activeModuleDef.key === "module-06" && <button type="button" className="erp-action primary" disabled={busy} onClick={() => setKitchenToPrint(row)}>طباعة تذكرة</button>}<button type="button" className="erp-action secondary" disabled={busy} onClick={() => openEdit(row)}>تعديل</button> <button type="button" className="erp-action danger" disabled={busy} onClick={() => void remove(row)}>حذف</button></td></tr>) : <tr><td colSpan={7} className="erp-empty">لا توجد سجلات في هذا القسم حتى الآن.</td></tr>}</tbody></table></div>
+      <div className="erp-table-wrap"><table className="erp-table"><thead><tr>{activeFields.slice(0, 6).map((field) => <th key={field.key}>{field.label}</th>)}<th>الإجراءات</th></tr></thead><tbody>{filteredRows.length ? filteredRows.map((row) => <tr key={row.id}>{activeFields.slice(0, 6).map((field) => <td key={field.key}>{String(row[field.key] ?? "—")}</td>)}<td>{getSpecializedWorkflowActions(selected.key, activeModuleDef.key, row).map((action) => <button key={action.label} type="button" className="erp-action primary" disabled={busy} onClick={() => void runWorkflowAction(row, action)}>{action.label}</button>)}{selected.key === "driving-school" && activeModuleDef.key === "module-10" && <button type="button" className="erp-action primary" disabled={busy} onClick={() => setCertificateToPrint(row)}>عرض الشهادة</button>}{selected.key === "restaurant" && ["module-04","module-05"].includes(activeModuleDef.key) && <button type="button" className="erp-action primary" disabled={busy} onClick={() => setOrderToPrint(row)}>طباعة الإيصال</button>}{selected.key === "restaurant" && activeModuleDef.key === "module-06" && <button type="button" className="erp-action primary" disabled={busy} onClick={() => setKitchenToPrint(row)}>طباعة تذكرة</button>}<button type="button" className="erp-action secondary" disabled={busy} onClick={() => openEdit(row)}>تعديل</button> <button type="button" className="erp-action danger" disabled={busy} onClick={() => void remove(row)}>حذف</button></td></tr>) : <tr><td colSpan={7} className="erp-empty">لا توجد سجلات في هذا القسم حتى الآن.</td></tr>}</tbody></table></div>
       {selected.key === "restaurant" && kitchenToPrint && <section className="biz-kitchen-print-panel">
         <style>{`@media print{@page{size:80mm auto;margin:4mm}body *{visibility:hidden!important}.biz-kitchen-ticket,.biz-kitchen-ticket *{visibility:visible!important}.biz-kitchen-ticket{position:absolute!important;inset:0 auto auto 0!important;width:72mm!important;padding:4mm!important;background:#fff!important;color:#111!important;box-shadow:none!important}}`}</style>
         <div className="erp-form-actions no-print"><button type="button" className="erp-action primary" onClick={() => window.print()}>طباعة تذكرة المطبخ 80 مم</button><button type="button" className="erp-action secondary" onClick={() => setKitchenToPrint(null)}>إغلاق</button></div>

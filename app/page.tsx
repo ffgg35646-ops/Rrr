@@ -5,7 +5,7 @@ import {
   AuthSession, EMPTY_SNAPSHOT, LocalOperation, ShopSnapshot, localDb, type LocalUserRecord
 } from "@/lib/local-db";
 import { applyShopOperation, normaliseSnapshot } from "@/lib/shop-data";
-import { canApplyOperation } from "@/lib/access-control";
+import { canApplyOperation, canAccessBranchOperation, hasModulePermission } from "@/lib/access-control";
 import ErpWorkspace from "@/components/erp-workspace";
 import SyncManagementScreen, { type SyncModeName, type SyncSide } from "@/components/sync-management-screen";
 import LicenseGate, { type LicenseStatus } from "@/components/license-gate";
@@ -25,7 +25,7 @@ const MENU: Record<string, string[]> = {
   "المخزون والأصناف": ["المخزون", "الأصناف", "تحويلات بين الفروع", "مخزون أول المدة", "الجرد", "تسوية سريعة", "التوالف والهالك", "ملصقات الباركود"],
   "الخزينة والمالية": ["المالية والمحاسبة", "الورديات", "الخزينة", "المصروفات والإيرادات", "الحسابات", "كشف حساب تفصيلي", "العملاء والموردون", "إضافة عميل", "إضافة مورد", "البنوك", "الرصيد الافتتاحي", "الشيكات", "تقارير البنوك", "المطابقة البنكية", "المحافظ", "التحويلات المالية"],
   "التقارير": ["مركز التقارير", "تقارير المبيعات", "نظام إدارة الموارد البشرية (HRMS)", "التقارير المالية والموارد البشرية", "مركز الاستعلامات", "تقارير المخزون", "تقارير الحسابات", "الحسابات الختامية"],
-  "إدارة النظام": ["المستخدمين", "المستخدمين المحليين", "ربط الجهاز والمزامنة", "مركز المزامنة", "الفروع", "البائعين", "العمولات", "الإعدادات"],
+  "إدارة النظام": ["المستخدمين", "المستخدمين المحليين", "ربط الجهاز والمزامنة", "مركز المزامنة", "استيراد البيانات", "الفروع", "البائعين", "العمولات", "الإعدادات"],
   "إدارة الأعمال": ["إدارة العملاء والصفقات", "المشاريع والمهام", "الموافقات", "المنيو الإلكتروني", "إدارة نشاط الملابس"],
   "الأنظمة المتخصصة": ["دليل الأنظمة", "نظام الكاشير", "نظام إدارة المطاعم", "نظام إدارة الملابس", "نظام إدارة العيادات", "نظام إدارة الصيدليات", "نظام إدارة الجيمات", "نظام إدارة العقارات", "نظام إدارة محلات الكمبيوتر", "نظام إدارة مكاتب المحاماة", "نظام إدارة قطع الغيار", "نظام إدارة صالونات الحلاقة", "نظام إدارة حجز الطيران", "نظام إدارة مدارس تعليم القيادة"]
 };
@@ -837,7 +837,15 @@ export default function HomePage() {
     };
     const isWebStaff = Boolean(auth && !auth.localUser && !["owner", "admin"].includes(String(auth.user.role || "").toLowerCase()));
     const isLocalAdmin = Boolean(auth?.localUser && auth.user.role === "admin");
-    if (isWebStaff && !canApplyOperation(snapshot, { privileged: isLocalAdmin, roleName: auth!.user.role }, operation)) {
+    // The web login response carries branchId; LocalUser is also used by Windows and intentionally remains unchanged.
+    const webBranchId = auth && !auth.localUser
+      ? String((auth.user as typeof auth.user & { branchId?: string }).branchId || "")
+      : "";
+    const webAccess = { privileged: isLocalAdmin, roleName: auth!.user.role, branchId: webBranchId };
+    if (isWebStaff && (
+      !canApplyOperation(snapshot, webAccess, operation) ||
+      !canAccessBranchOperation(snapshot, webAccess, operation)
+    )) {
       throw new Error("ليس لديك صلاحية تنفيذ هذه العملية. راجع مدير المنشأة لتعديل صلاحيات دورك.");
     }
     const next = applyShopOperation(snapshot, operation);
@@ -1009,10 +1017,33 @@ export default function HomePage() {
 
   const pageIsHome = activePage === "الرئيسية";
   const labelForType = (type: string) => type === "sale" ? "بيع" : type === "purchase" ? "شراء" : type === "expense" ? "مصروف" : type;
+  const isPrivilegedPageUser = Boolean(auth && (auth.user.role === "admin" || (!auth.localUser && auth.user.role === "owner")));
+  const pageRoleAccess = auth && !auth.localUser && !isPrivilegedPageUser
+    ? { privileged:false, roleName:auth.user.role }
+    : null;
+  const pagePermission: Record<string, string> = {
+    "إضافة فاتورة":"المبيعات","عروض الأسعار":"المبيعات","المبيعات":"المبيعات","مرتجع مبيعات":"المبيعات",
+    "إضافة طلب شراء":"المشتريات","المشتريات":"المشتريات","مرتجع مشتريات":"المشتريات",
+    "السداد":"الخزينة والبنوك","إضافة عملية دفع عميل":"العملاء","نقاط البيع":"نقاط البيع","الورديات":"نقاط البيع",
+    "المخزون":"المخزون","الأصناف":"المخزون","تحويلات بين الفروع":"المخزون","مخزون أول المدة":"المخزون","الجرد":"المخزون","تسوية سريعة":"المخزون","التوالف والهالك":"المخزون","ملصقات الباركود":"المخزون",
+    "المالية والمحاسبة":"المحاسبة","الحسابات":"المحاسبة","الحسابات الختامية":"المحاسبة",
+    "الخزينة":"الخزينة والبنوك","البنوك":"الخزينة والبنوك","تقارير البنوك":"الخزينة والبنوك","المطابقة البنكية":"الخزينة والبنوك","الشيكات":"الخزينة والبنوك","المحافظ":"الخزينة والبنوك","التحويلات المالية":"الخزينة والبنوك","الرصيد الافتتاحي":"الخزينة والبنوك",
+    "المصروفات والإيرادات":"المصروفات والإيرادات","كشف حساب تفصيلي":"العملاء","العملاء والموردون":"العملاء","إضافة عميل":"العملاء","إضافة مورد":"العملاء",
+    "مركز التقارير":"التقارير","تقارير المبيعات":"التقارير","تقارير المخزون":"التقارير","تقارير الحسابات":"التقارير","مركز الاستعلامات":"التقارير","التقارير المالية والموارد البشرية":"التقارير",
+    "نظام إدارة الموارد البشرية (HRMS)":"الموارد البشرية",
+    "المستخدمين":"المستخدمون","المستخدمين المحليين":"المستخدمون","ربط الجهاز والمزامنة":"الإعدادات","مركز المزامنة":"الإعدادات","استيراد البيانات":"الاستيراد","الفروع":"الفروع","البائعين":"البائعون","العمولات":"البائعون","الإعدادات":"الإعدادات",
+    "إدارة النظام":"الإعدادات","إدارة العملاء والصفقات":"إدارة العملاء والصفقات","المشاريع والمهام":"المشاريع والمهام","الموافقات":"الموافقات","المنيو الإلكتروني":"المبيعات","إدارة نشاط الملابس":"المبيعات",
+    "دليل الأنظمة":"الأنظمة المتخصصة","نظام الكاشير":"نقاط البيع","نظام إدارة المطاعم":"الأنظمة المتخصصة","نظام إدارة الملابس":"الأنظمة المتخصصة","نظام إدارة العيادات":"الأنظمة المتخصصة","نظام إدارة الصيدليات":"الأنظمة المتخصصة","نظام إدارة الجيمات":"الأنظمة المتخصصة","نظام إدارة العقارات":"الأنظمة المتخصصة","نظام إدارة محلات الكمبيوتر":"الأنظمة المتخصصة","نظام إدارة مكاتب المحاماة":"الأنظمة المتخصصة","نظام إدارة قطع الغيار":"الأنظمة المتخصصة","نظام إدارة صالونات الحلاقة":"الأنظمة المتخصصة","نظام إدارة حجز الطيران":"الأنظمة المتخصصة","نظام إدارة مدارس تعليم القيادة":"الأنظمة المتخصصة"
+  };
+  const canViewActivePage = !pageRoleAccess ||
+    Boolean(pagePermission[activePage] && hasModulePermission(snapshot, pageRoleAccess, pagePermission[activePage], "view"));
   const navGroups = Object.entries(MENU).map(([group, items]) => ({
     group,
-    items: items.filter((item) => item.toLowerCase().includes(navSearch.trim().toLowerCase()))
-  })).filter((entry) => !navSearch.trim() || entry.items.length > 0 || entry.group.includes(navSearch.trim()));
+    items: items.filter((item) =>
+      item.toLowerCase().includes(navSearch.trim().toLowerCase()) &&
+      (!pageRoleAccess || Boolean(pagePermission[item] && hasModulePermission(snapshot, pageRoleAccess, pagePermission[item], "view")))
+    )
+  })).filter((entry) => entry.items.length > 0);
 
   return (
     <>
@@ -1274,6 +1305,10 @@ export default function HomePage() {
                     </table>
                   </div>
                 </section>
+              </div>
+            ) : !canViewActivePage ? (
+              <div className="dashboard-content">
+                <div className="empty-state">لا تملك صلاحية عرض هذه الصفحة. راجع مدير المنشأة لتعديل صلاحيات دورك.</div>
               </div>
             ) : activePage === "مركز المزامنة" ? (
               <SyncManagementScreen

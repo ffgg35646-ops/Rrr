@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -42,4 +43,87 @@ test("verification and recovery action links stay on the configured HTTPS origin
 
   assert.throws(() => buildAuthActionUrl("http://app.example.com", "/reset-password", "x"), /HTTPS/);
   assert.throws(() => buildAuthActionUrl("https://app.example.com", "//attacker.example", "x"), /Invalid/);
+});
+
+test("sync mode endpoint validates active web sessions and restricts global changes to owners/admins", () => {
+  const source = readFileSync(new URL("../app/api/sync/mode/route.ts", import.meta.url), "utf8");
+  assert.match(source, /userId: String\(session\.sub \|\| ""\)/);
+  assert.match(source, /actor\.active === false/);
+  assert.match(source, /requireAdmin && !identity\.legacyOwner && !\["owner", "admin"\]/);
+  assert.match(source, /validateWebIdentity\(identity, db, true\)/);
+});
+
+test("public device pairing, license redemption, and owner-admin login are rate-limited", () => {
+  const pairing = readFileSync(new URL("../app/api/device/pair/request/route.ts", import.meta.url), "utf8");
+  const licensing = readFileSync(new URL("../app/api/license/redeem/route.ts", import.meta.url), "utf8");
+  const ownerLogin = readFileSync(new URL("../app/api/owner-admin/login/route.ts", import.meta.url), "utf8");
+  for (const source of [pairing, licensing, ownerLogin]) {
+    assert.match(source, /rateLimitExceeded/);
+    assert.match(source, /requestIp\(request\)/);
+    assert.match(source, /status: 429/);
+    assert.match(source, /Retry-After/);
+  }
+  assert.match(pairing, /device-pair-request-ip/);
+  assert.match(pairing, /createIndex\(\{ expiresAt: 1 \}, \{ expireAfterSeconds: 0 \}\)/);
+  assert.match(licensing, /license-redeem-device/);
+  assert.match(ownerLogin, /owner-admin-login-user/);
+});
+
+test("administrative and sync API server failures do not expose raw database errors", () => {
+  const paths = [
+    "../app/api/sync/mode/route.ts",
+    "../app/api/sync/transfer/route.ts",
+    "../app/api/owner-admin/login/route.ts",
+    "../app/api/owner-admin/settings/route.ts",
+    "../app/api/owner-admin/codes/route.ts",
+    "../app/api/owner-admin/devices/route.ts",
+    "../app/api/license/redeem/route.ts"
+  ];
+  for (const path of paths) {
+    const source = readFileSync(new URL(path, import.meta.url), "utf8");
+    assert.doesNotMatch(source, /error:\s*error\.message/);
+    assert.doesNotMatch(source, /error:\s*message\s*,\s*\{\s*status:\s*503/);
+  }
+});
+
+test("digital menu management API contains outer generic failure responses", () => {
+  const source = readFileSync(new URL("../app/api/menu/manage/route.ts", import.meta.url), "utf8");
+  assert.match(source, /تعذر تحميل إدارة المنيو والطلبات الآن/);
+  assert.match(source, /تعذر تنفيذ طلب المنيو الآن/);
+  assert.match(source, /parsedBody && typeof parsedBody === "object"/);
+  assert.match(source, /canAccessBranchOperation\(currentSnapshot, access, operation\)/);
+});
+
+test("device polling validates bounded device identifiers and secrets", () => {
+  const poll = readFileSync(new URL("../app/api/device/pair/poll/route.ts", import.meta.url), "utf8");
+  const status = readFileSync(new URL("../app/api/device/pair/status/route.ts", import.meta.url), "utf8");
+  for (const source of [poll, status]) {
+    assert.match(source, /\[a-zA-Z0-9_-\]\{12,120\}/);
+    assert.match(source, /deviceSecret\.length > 180/);
+  }
+});
+
+test("sync transfer requests are denied to disabled web accounts", () => {
+  const source = readFileSync(new URL("../app/api/sync/transfer/route.ts", import.meta.url), "utf8");
+  assert.match(source, /activeWebUser\(who, db\)/);
+  assert.match(source, /actor\.active !== false/);
+});
+
+
+test("web staff are blocked by branch scope before local IndexedDB save while Windows local users remain outside the web gate", () => {
+  const page = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
+  assert.match(page, /canApplyOperation\(snapshot, webAccess, operation\)/);
+  assert.match(page, /canAccessBranchOperation\(snapshot, webAccess, operation\)/);
+  assert.match(page, /if \(isWebStaff && \(/);
+  assert.match(page, /!auth\.localUser/);
+});
+
+test("device pairing, unlinking and web license redemption require central store roles", () => {
+  const pair = readFileSync(new URL("../app/api/device/pair/redeem/route.ts", import.meta.url), "utf8");
+  const unlink = readFileSync(new URL("../app/api/device/unlink/route.ts", import.meta.url), "utf8");
+  const license = readFileSync(new URL("../app/api/license/redeem/route.ts", import.meta.url), "utf8");
+  for (const source of [pair, unlink, license]) {
+    assert.match(source, /!session(?:User)?\.legacyOwner && !\["owner", "admin"\]/);
+  }
+  assert.match(license, /if \(platform === "web"\)/);
 });

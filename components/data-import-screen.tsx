@@ -32,6 +32,7 @@ function parseCsv(source: string) {
       row = [];
     } else field += char;
   }
+  if (quoted) throw new Error("يوجد نص محاط بعلامة اقتباس لم يتم إغلاقها.");
   row.push(field.trim());
   if (row.some((value) => value !== "")) rows.push(row);
   return rows;
@@ -72,6 +73,7 @@ export default function DataImportScreen({ snapshot, onCommit }: Props) {
     setErrors([]);
     setMessage("");
     if (!file) return;
+    if (file.size > 5 * 1024 * 1024) { setErrors(["حجم ملف CSV يجب ألا يتجاوز 5 ميجابايت."]); return; }
     if (!file.name.toLowerCase().endsWith(".csv") && file.type !== "text/csv") {
       setErrors(["الاستيراد يدعم ملفات CSV فقط حاليًا. احفظ ملف Excel بصيغة CSV ثم اختره."]);
       return;
@@ -79,8 +81,11 @@ export default function DataImportScreen({ snapshot, onCommit }: Props) {
     try {
       const rows = parseCsv(await file.text());
       if (rows.length < 2) throw new Error("الملف فارغ أو لا يحتوي على صفوف بيانات.");
+      if (rows.length - 1 > 500) throw new Error("الاستيراد يدعم 500 سجل كحد أقصى في الدفعة الواحدة.");
       const headers = rows[0].map(headerKey);
       if (headers.some((header) => !header)) throw new Error("يوجد عمود بدون اسم في صف العناوين.");
+      if (new Set(headers).size !== headers.length) throw new Error("يوجد اسم عمود مكرر بعد توحيد أسماء العناوين.");
+      if (rows.slice(1).some((cells) => cells.length > headers.length)) throw new Error("يوجد صف يحتوي على أعمدة إضافية لا يقابلها عنوان.");
       const records = rows.slice(1).map((cells) => Object.fromEntries(headers.map((header, index) => [header, cells[index] || ""])));
       const prepared: ImportEntry[] = [];
       const problems: string[] = [];
@@ -183,21 +188,21 @@ export default function DataImportScreen({ snapshot, onCommit }: Props) {
         <input type="file" accept=".csv,text/csv" onChange={(event) => void chooseFile(event.target.files?.[0])} style={{ padding: 8, border: "1px solid #d7deea", borderRadius: 8 }} />
       </label>
     </div>
-    <div style={{ background: "#f5f6fa", borderRadius: 8, padding: 12, lineHeight: 1.8 }}>
+    <div style={{ background: "#eff6ff", borderRadius: 8, padding: 12, lineHeight: 1.8 }}>
       <b>الأعمدة المدعومة:</b>
       {kind === "items" ? " code, name, barcode, category, unit, cost, price, min, stock" : " name, phone, email, code, balance"}
-      <div style={{ color: "#667085" }}>يمكن استخدام أسماء الأعمدة العربية أو الإنجليزية. ملف CSV فقط؛ تُراجع البيانات كلها قبل حفظ الدفعة.</div>
+      <div style={{ color: "#1e40af" }}>يمكن استخدام أسماء الأعمدة العربية أو الإنجليزية. ملف CSV فقط؛ تُراجع البيانات كلها قبل حفظ الدفعة.</div>
     </div>
     {fileName && <div>الملف: <b>{fileName}</b></div>}
-    {message && <div role="status" style={{ background: "#effaf3", border: "1px solid #b7e4c7", padding: 11, borderRadius: 8, color: "#18794e" }}>{message}</div>}
+    {message && <div role="status" style={{ background: "#eff6ff", border: "1px solid #bfdbfe", padding: 11, borderRadius: 8, color: "#1d4ed8" }}>{message}</div>}
     {!!errors.length && <div role="alert" style={{ background: "#fff4ed", border: "1px solid #fecdca", padding: 11, borderRadius: 8, color: "#b42318" }}><b>أخطاء تحتاج تصحيحًا:</b><ul>{errors.slice(0, 30).map((error, index) => <li key={index}>{error}</li>)}</ul>{errors.length > 30 && <small>يوجد {errors.length - 30} خطأ إضافي.</small>}</div>}
     {!!entries.length && <div style={{ display: "grid", gap: 8 }}>
       <b>معاينة: {entries.length} سجل جاهز</b>
       <div style={{ overflowX: "auto" }}><table style={{ width: "100%", borderCollapse: "collapse" }}><thead><tr><th style={{ textAlign: "right", padding: 8 }}>#</th><th style={{ textAlign: "right", padding: 8 }}>الاسم</th><th style={{ textAlign: "right", padding: 8 }}>النوع</th></tr></thead><tbody>
-        {entries.slice(0, 10).map((entry, index) => <tr key={index}><td style={{ padding: 8, borderTop: "1px solid #e5e7eb" }}>{index + 1}</td><td style={{ padding: 8, borderTop: "1px solid #e5e7eb" }}>{entry.label}</td><td style={{ padding: 8, borderTop: "1px solid #e5e7eb" }}>{entry.type === "item.save" ? "صنف" : kind === "customers" ? "عميل" : "مورد"}</td></tr>)}
+        {entries.slice(0, 10).map((entry, index) => <tr key={index}><td style={{ padding: 8, borderTop: "1px solid #dbeafe" }}>{index + 1}</td><td style={{ padding: 8, borderTop: "1px solid #dbeafe" }}>{entry.label}</td><td style={{ padding: 8, borderTop: "1px solid #dbeafe" }}>{entry.type === "item.save" ? "صنف" : kind === "customers" ? "عميل" : "مورد"}</td></tr>)}
       </tbody></table></div>
       {entries.length > 10 && <small>يتم عرض أول 10 سجلات فقط في المعاينة.</small>}
-      <button type="button" disabled={busy || !!errors.length} onClick={() => void importRows()} style={{ justifySelf: "start", padding: "10px 16px", border: 0, borderRadius: 8, background: "#3b3396", color: "#fff", cursor: "pointer", opacity: busy || errors.length ? 0.6 : 1 }}>{busy ? "جارٍ استيراد الدفعة..." : "استيراد وحفظ " + entries.length + " سجل"}</button>
+      <button type="button" disabled={busy || !!errors.length} onClick={() => void importRows()} style={{ justifySelf: "start", padding: "10px 16px", border: 0, borderRadius: 8, background: "#2f80ed", color: "#fff", cursor: "pointer", opacity: busy || errors.length ? 0.6 : 1 }}>{busy ? "جارٍ استيراد الدفعة..." : "استيراد وحفظ " + entries.length + " سجل"}</button>
     </div>}
   </div>;
 }

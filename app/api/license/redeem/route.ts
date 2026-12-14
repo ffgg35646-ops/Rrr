@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
+import { ObjectId } from "mongodb";
 import { getDb, getMongoClient } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
 import { getActiveDevice, hashSecret } from "@/lib/device-sync-auth";
 import { hashOwnerCode } from "@/lib/owner-admin";
+import { rateLimitExceeded, requestIp } from "@/lib/rate-limit";
 import { type LicenseDeviceRecord, type LicensePlatform, licenseDeviceKey } from "@/lib/license-device";
 
 export const runtime = "nodejs";
@@ -18,6 +20,15 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "أدخل كود التفعيل وبيانات الجهاز بشكل صحيح." }, { status: 400 });
     }
 
+    const retryAfter = await rateLimitExceeded([
+      { scope: "license-redeem-ip", identity: requestIp(request), limit: 30, windowMs: 15 * 60 * 1000 },
+      { scope: "license-redeem-device", identity: platform + ":" + deviceId, limit: 10, windowMs: 15 * 60 * 1000 }
+    ]);
+    if (retryAfter) return NextResponse.json(
+      { error: "محاولات تفعيل كثيرة لهذا الجهاز أو الاتصال. حاول مرة أخرى بعد انتهاء المهلة." },
+      { status: 429, headers: { "Retry-After": String(retryAfter) } }
+    );
+
     const sessionToken = bearerToken(request);
     const sessionUser = verifySession(sessionToken);
     const linkedDevice = sessionUser ? null : await getActiveDevice(request);
@@ -30,6 +41,14 @@ export async function POST(request: Request) {
 
     const username = String(platform === "web" ? sessionUser?.username : body.username || "Windows User").trim().slice(0, 80);
     const db = await getDb();
+    if (platform === "web") {
+      if (!sessionUser || !ObjectId.isValid(sessionUser.sub)) return NextResponse.json({ error: "سجل الدخول إلى حساب الموقع أولًا." }, { status: 401 });
+      const actor = await db.collection("users").findOne({ _id: new ObjectId(sessionUser.sub), accountId: sessionUser.accountId });
+      if (!actor || actor.active === false) return NextResponse.json({ error: "الحساب غير نشط ولا يمكنه تفعيل الأجهزة." }, { status: 403 });
+      if (!sessionUser.legacyOwner && !["owner", "admin"].includes(String(actor.role || ""))) {
+        return NextResponse.json({ error: "تفعيل الترخيص من الويب متاح لمالك المنشأة أو المدير فقط." }, { status: 403 });
+      }
+    }
     const devices = db.collection<LicenseDeviceRecord>("license_devices");
     const key = licenseDeviceKey(platform, deviceId);
     const currentDevice = await devices.findOne({ _id: key });
@@ -102,8 +121,7 @@ export async function POST(request: Request) {
       status: "active",
       message: "تم تفعيل هذا الجهاز بنجاح. هذا الكود لا يمكن استخدامه مرة أخرى على نفس نوع الجهاز."
     });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "تعذر تفعيل الجهاز.";
-    return NextResponse.json({ error: message }, { status: 503 });
+  } catch {
+    return NextResponse.json({ error: "تعذر تفعيل الجهاز الآن، يمكنك المحاولة لاحقًا." }, { status: 503 });
   }
 }

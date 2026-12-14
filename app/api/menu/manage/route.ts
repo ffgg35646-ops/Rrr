@@ -3,7 +3,7 @@ import { ObjectId } from "mongodb";
 import { randomBytes } from "node:crypto";
 import { getDb, getMongoClient } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
-import { canApplyOperation, canViewOperation, type AccessContext } from "@/lib/access-control";
+import { canApplyOperation, canAccessBranchOperation, canViewOperation, type AccessContext } from "@/lib/access-control";
 import {
   applyShopOperation,
   createDefaultSnapshot,
@@ -23,10 +23,13 @@ async function manager(request: Request) {
   if (!actor || actor.active === false) return null;
   const state = await db.collection<{ _id: string; snapshot?: Partial<ShopSnapshot> }>("shop_state").findOne({ _id: String(session.storeId) });
   const snapshot = normaliseSnapshot(state?.snapshot || (state as unknown as Partial<ShopSnapshot> | null) || createDefaultSnapshot());
+  const privileged = Boolean(session.legacyOwner) || actor.role === "owner" || actor.role === "admin";
+  const branchId = String(actor.branchId || "").trim();
+  if (!privileged && !branchId) return null;
   const access: AccessContext = {
-    privileged: Boolean(session.legacyOwner) || actor.role === "owner" || actor.role === "admin",
+    privileged,
     roleName: String(actor.role || ""),
-    branchId: String(actor.branchId || "*")
+    branchId
   };
   return { session, db, snapshot, access, storeId: String(session.storeId) };
 }
@@ -43,6 +46,7 @@ function canManageMenu(snapshot: ShopSnapshot, access: AccessContext, type: stri
 }
 
 export async function GET(request: Request) {
+  try {
   const context = await manager(request);
   if (!context) return NextResponse.json({ error: "انتهت جلسة الدخول أو الحساب غير نشط." }, { status: 401 });
   if (!canViewOperation(context.snapshot, context.access, permissionOperation("delivery.update"))) {
@@ -61,12 +65,18 @@ export async function GET(request: Request) {
     } : null,
     orders: orders.map(({ _id, storeId, ...order }) => ({ id: String(_id), ...order }))
   }, { headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    console.error("[menu/manage-get] request failed", error);
+    return NextResponse.json({ error: "تعذر تحميل إدارة المنيو والطلبات الآن، يمكنك المحاولة لاحقًا." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+  }
 }
 
 export async function POST(request: Request) {
+  try {
   const context = await manager(request);
   if (!context) return NextResponse.json({ error: "انتهت جلسة الدخول أو الحساب غير نشط." }, { status: 401 });
-  const body = await request.json().catch(() => ({}));
+  const parsedBody = await request.json().catch(() => ({}));
+  const body = parsedBody && typeof parsedBody === "object" ? parsedBody as Record<string, unknown> : {};
   const action = String(body.action || "");
   const { db, storeId, access } = context;
 
@@ -150,11 +160,13 @@ export async function POST(request: Request) {
           return;
         }
         for (const operation of transition.operations) {
-          if (operation.type === "invoice.create" && !canApplyOperation(currentSnapshot, access, operation)) {
-            failure = "لا تملك صلاحية إنشاء فاتورة المبيعات لهذا الطلب."; failureStatus = 403; return;
+          if (operation.type === "invoice.create" &&
+              (!canApplyOperation(currentSnapshot, access, operation) || !canAccessBranchOperation(currentSnapshot, access, operation))) {
+            failure = "لا تملك صلاحية إنشاء فاتورة المبيعات لهذا الطلب في الفرع المحدد."; failureStatus = 403; return;
           }
-          if (operation.type === "voucher.create" && !canApplyOperation(currentSnapshot, access, operation)) {
-            failure = "لا تملك صلاحية تسجيل التحصيل في الخزينة أو البنك أو المحفظة."; failureStatus = 403; return;
+          if (operation.type === "voucher.create" &&
+              (!canApplyOperation(currentSnapshot, access, operation) || !canAccessBranchOperation(currentSnapshot, access, operation))) {
+            failure = "تسجيل التحصيل يتطلب صلاحية مركزية على الخزينة والبنك والمحفظة."; failureStatus = 403; return;
           }
         }
         if (transition.operations.length) {
@@ -235,4 +247,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, token }, { headers: { "Cache-Control": "no-store" } });
   }
   return NextResponse.json({ error: "الطلب غير مدعوم." }, { status: 400 });
+  } catch (error) {
+    console.error("[menu/manage-post] request failed", error);
+    return NextResponse.json({ error: "تعذر تنفيذ طلب المنيو الآن، يمكنك المحاولة لاحقًا." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+  }
 }

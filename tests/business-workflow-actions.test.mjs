@@ -1,0 +1,95 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { getSpecializedWorkflowActions } from "../lib/business-workflow-actions.ts";
+
+const row = (values = {}) => ({ id: "record-1", ...values });
+const patches = (actions) => actions.map((action) => action.patch);
+
+test("specialized returns expose one-way accept and reject decisions only while pending", () => {
+  for (const [system, module] of [
+    ["pharmacy", "module-07"],
+    ["computer-shop", "module-11"],
+    ["spare-parts", "module-09"]
+  ]) {
+    const actions = getSpecializedWorkflowActions(system, module, row({ status: "قيد المراجعة" }));
+    assert.deepEqual(patches(actions), [{ status: "مقبول" }, { status: "مرفوض" }]);
+    assert.deepEqual(getSpecializedWorkflowActions(system, module, row({ status: "مقبول" })), []);
+    assert.deepEqual(getSpecializedWorkflowActions(system, module, row({ status: "مرفوض" })), []);
+  }
+});
+
+test("clinic appointments expose only valid next steps and stop at terminal states", () => {
+  assert.deepEqual(
+    patches(getSpecializedWorkflowActions("clinic", "module-04", row({ status: "جديد" }))),
+    [{ status: "مؤكد" }, { status: "ملغي" }]
+  );
+  assert.deepEqual(
+    patches(getSpecializedWorkflowActions("clinic", "module-04", row({ status: "مؤكد" }))),
+    [{ status: "حضر" }, { status: "لم يحضر" }, { status: "ملغي" }]
+  );
+  assert.deepEqual(getSpecializedWorkflowActions("clinic", "module-04", row({ status: "حضر" })), []);
+});
+
+test("gym subscription reactivation is not offered after the subscription end date", () => {
+  assert.deepEqual(
+    patches(getSpecializedWorkflowActions("gym", "module-04", row({ status: "مجمد", endDate: "2026-12-31" }), "2026-12-14")),
+    [{ status: "نشط" }]
+  );
+  assert.deepEqual(
+    getSpecializedWorkflowActions("gym", "module-04", row({ status: "مجمد", endDate: "2026-12-13" }), "2026-12-14"),
+    []
+  );
+});
+
+test("collection actions request only the remaining amount and reconcile invoice status", () => {
+  const installment = getSpecializedWorkflowActions("real-estate", "module-05", row({ amount: 1000, paid: 350 }));
+  assert.equal(installment.length, 1);
+  assert.deepEqual(installment[0].patch, { paid: 1000 });
+  assert.match(installment[0].label, /تحصيل المتبقي/);
+  assert.equal(Number(installment[0].patch.paid) - 350, 650);
+  const clinicInvoice = getSpecializedWorkflowActions("clinic", "module-08", row({ total: 500, paid: 200 }));
+  assert.deepEqual(clinicInvoice[0].patch, { paid: 500, status: "مدفوعة" });
+  assert.deepEqual(getSpecializedWorkflowActions("law-office", "module-09", row({ amount: 200, paid: 200 })), []);
+});
+
+test("restaurant orders follow preparation and delivery sequence without skipping steps", () => {
+  assert.deepEqual(
+    patches(getSpecializedWorkflowActions("restaurant", "module-04", row({ status: "جديد" }))),
+    [{ status: "قيد التجهيز" }, { status: "ملغي" }]
+  );
+  assert.deepEqual(
+    patches(getSpecializedWorkflowActions("restaurant", "module-05", row({ status: "قيد التجهيز" }))),
+    [{ status: "خرج للتوصيل" }, { status: "ملغي" }]
+  );
+  assert.deepEqual(
+    patches(getSpecializedWorkflowActions("restaurant", "module-06", row({ status: "قيد التحضير" }))),
+    [{ status: "جاهز" }]
+  );
+});
+
+test("flight booking tickets can be cancelled through action, while paid ticket refund remains a separate financial step", () => {
+  assert.deepEqual(
+    patches(getSpecializedWorkflowActions("flight-booking", "module-05", row({ status: "صادرة" }))),
+    [{ status: "ملغاة" }]
+  );
+  assert.deepEqual(getSpecializedWorkflowActions("flight-booking", "module-05", row({ status: "ملغاة" })), []);
+});
+test("computer repair actions expose the sequential received, inspection, repair and handover states", () => {
+  assert.deepEqual(
+    patches(getSpecializedWorkflowActions("computer-shop", "module-08", row({ status: "مستلم" }))),
+    [{ status: "قيد الفحص" }]
+  );
+  assert.deepEqual(
+    patches(getSpecializedWorkflowActions("computer-shop", "module-08", row({ status: "قيد الفحص" }))),
+    [{ status: "قيد الإصلاح" }, { status: "جاهز" }]
+  );
+  assert.deepEqual(
+    patches(getSpecializedWorkflowActions("computer-shop", "module-08", row({ status: "قيد الإصلاح" }))),
+    [{ status: "جاهز" }]
+  );
+  assert.deepEqual(
+    patches(getSpecializedWorkflowActions("computer-shop", "module-08", row({ status: "جاهز" }))),
+    [{ status: "تم التسليم" }]
+  );
+  assert.deepEqual(getSpecializedWorkflowActions("computer-shop", "module-08", row({ status: "تم التسليم" })), []);
+});

@@ -4,7 +4,7 @@ import { getDb, getMongoClient } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
 import { getActiveDevice } from "@/lib/device-sync-auth";
 import { getLicenseAccessError } from "@/lib/license-device";
-import { canApplyOperation, canViewOperation, restrictSnapshotForAccess, type AccessContext } from "@/lib/access-control";
+import { canApplyOperation, canAccessHRMSOperation, canAccessBranchOperation, canApproveInvoiceDiscount, canDecideBusinessReturn, restrictOperationForAccess, restrictSnapshotForAccess, type AccessContext } from "@/lib/access-control";
 import {
   applyShopOperation,
   createDefaultSnapshot,
@@ -47,7 +47,9 @@ async function accessForIdentity(identity: Awaited<ReturnType<typeof authorized>
   const actor = await db.collection("users").findOne({ _id: new ObjectId(identity.sub), accountId: identity.accountId });
   if (!actor || actor.active === false) return null;
   const privileged = Boolean(identity.legacyOwner) || actor.role === "owner" || actor.role === "admin";
-  return { privileged, roleName: String(actor.role || ""), branchId: String(actor.branchId || "*") };
+  const branchId = String(actor.branchId || "").trim();
+  if (!privileged && !branchId) return null;
+  return { privileged, roleName: String(actor.role || ""), branchId };
 }
 
 async function enforceSyncPurpose(storeId: string, side: SyncSide, clientId: string, request: Request, fallback: SyncPurpose = "manual") {
@@ -192,7 +194,7 @@ export async function GET(request: Request) {
         id: String(event._id),
         sequence: Number(event.sequence || 0),
         deviceId: String(event.deviceId || ""),
-        operation: event.operation && canViewOperation(currentSnapshot, access, event.operation) ? event.operation : null
+        operation: event.operation ? restrictOperationForAccess(currentSnapshot, access, event.operation) : null
       })),
       cursor: nextCursor,
       complete,
@@ -261,13 +263,108 @@ export async function POST(request: Request) {
             rejection = "ليس لديك صلاحية تنفيذ هذه العملية. راجع مدير المنشأة لتعديل صلاحيات دورك.";
             return;
           }
+          if (operation.type === "invoice.create") {
+            const invoice = operation.payload?.invoice && typeof operation.payload.invoice === "object"
+              ? operation.payload.invoice as Record<string, unknown> : {};
+            if (!canApproveInvoiceDiscount(currentSnapshot, access, invoice)) {
+              rejection = "الخصم تجاوز الحد المسموح؛ يلزم اعتماد مدير مخوّل قبل تسجيل الفاتورة.";
+              return;
+            }
+          }
+          if (operation.type === "quote.save") {
+            const quote = operation.payload?.quote && typeof operation.payload.quote === "object"
+              ? operation.payload.quote as Record<string, unknown> : {};
+            if (!canApproveInvoiceDiscount(currentSnapshot, access, { ...quote, name: "المبيعات" })) {
+              rejection = "خصم عرض السعر تجاوز الحد المسموح؛ يلزم حفظه واعتماده من مدير مخوّل.";
+              return;
+            }
+          }
+          if (!canAccessHRMSOperation(currentSnapshot, access, operation)) {
+            rejection = "لا يمكنك الوصول إلى سجل موارد بشرية خارج الفرع المحدد لحسابك أو صرف مستحقات من خزينة مشتركة.";
+            return;
+          }
+          if (!canAccessBranchOperation(currentSnapshot, access, operation)) {
+            rejection = "لا يمكنك تنفيذ هذه العملية على بيانات فرع آخر أو على إعدادات مالية مشتركة.";
+            return;
+          }
+          if (operation.type === "business.record.delete") {
+            const payload = operation.payload || {};
+            const systemKey = String(payload.systemKey || "");
+            const moduleKey = String(payload.moduleKey || "");
+            const recordId = String(payload.recordId || "");
+            const returnModules: Record<string, string> = {
+              pharmacy: "module-07",
+              "spare-parts": "module-09",
+              "computer-shop": "module-11"
+            };
+            if (returnModules[systemKey] === moduleKey && recordId) {
+              const systems = currentSnapshot.systemSettings.preferences?.businessSystems;
+              const modules = systems && typeof systems === "object"
+                ? (systems as Record<string, Record<string, Array<Record<string, unknown>>>>)[systemKey]
+                : undefined;
+              const stored = modules?.[moduleKey]?.find((row) => String(row.id || "") === recordId);
+              const storedFinal = Boolean(stored && ["مقبول", "مرفوض"].includes(String(stored.status || "")));
+              if (storedFinal && !canDecideBusinessReturn(access)) {
+                rejection = "حذف مرتجع تم اعتماد قراره أو رفضه متاح لمدير مخوّل فقط.";
+                return;
+              }
+            }
+          }
+          if (operation.type === "business.record.save") {
+            const payload = operation.payload || {};
+            const systemKey = String(payload.systemKey || "");
+            const moduleKey = String(payload.moduleKey || "");
+            const input = payload.record && typeof payload.record === "object" ? payload.record as Record<string, unknown> : {};
+            const returnModules: Record<string, string> = {
+              pharmacy: "module-07",
+              "spare-parts": "module-09",
+              "computer-shop": "module-11"
+            };
+            if (returnModules[systemKey] === moduleKey && input.id) {
+              const systems = currentSnapshot.systemSettings.preferences?.businessSystems;
+              const modules = systems && typeof systems === "object"
+                ? (systems as Record<string, Record<string, Array<Record<string, unknown>>>>)[systemKey]
+                : undefined;
+              const stored = modules?.[moduleKey]?.find((row) => String(row.id || "") === String(input.id));
+              const requestedFinal = ["مقبول", "مرفوض"].includes(String(input.status || ""));
+              const storedFinal = Boolean(stored && ["مقبول", "مرفوض"].includes(String(stored.status || "")));
+              if (requestedFinal && !stored) {
+                rejection = "يجب حفظ المرتجع أولًا قيد المراجعة قبل اعتماد القرار.";
+                return;
+              }
+              if ((requestedFinal || storedFinal) && !canDecideBusinessReturn(access)) {
+                rejection = "اعتماد أو رفض المرتجع وتعديل قرار نهائي متاح لمدير مخوّل فقط.";
+                return;
+              }
+            }
+          }
           if (operation.type === "item.delete" && !access.privileged) {
             rejection = "الحذف النهائي للصنف يؤثر على كل الفروع؛ يلزم تنفيذه من حساب إدارة مركزي مخوّل.";
             return;
           }
           if (!access.privileged && access.branchId && access.branchId !== "*") {
-            const payload = operation.payload || {};
-            const nested = ["invoice", "purchaseOrder", "quote", "deliveryOrder", "request", "shift", "seller", "user", "branch", "check", "party"].map((key) => payload[key]).find((value) => value && typeof value === "object" && "branchId" in value) as { branchId?: unknown } | undefined;
+            let payload = operation.payload || {};
+            if (operation.type === "hrms.save" && String(payload.kind || "") === "employees") {
+              const incomingEmployee = payload.record && typeof payload.record === "object" ? payload.record as Record<string, unknown> : {};
+              operation.payload = { ...payload, record: { ...incomingEmployee, branchId: String(incomingEmployee.branchId || access.branchId) } };
+            }
+            const nestedBranchTargets: Record<string, string> = {
+              "invoice.create": "invoice",
+              "delivery.create": "order",
+              "purchaseOrder.save": "purchaseOrder",
+              "quote.save": "quote",
+              "seller.save": "seller",
+              "user.save": "user"
+            };
+            const nestedTarget = nestedBranchTargets[operation.type];
+            if (nestedTarget && payload[nestedTarget] && typeof payload[nestedTarget] === "object") {
+              const currentRecord = payload[nestedTarget] as Record<string, unknown>;
+              operation.payload = { ...payload, [nestedTarget]: { ...currentRecord, branchId: currentRecord.branchId || access.branchId } };
+            } else if (["shift.open", "stock.request", "stock.adjust", "stock.count.start", "stock.count.save", "stock.count.commit"].includes(operation.type)) {
+              operation.payload = { ...payload, branchId: payload.branchId || access.branchId };
+            }
+            payload = operation.payload || {};
+            const nested = ["invoice", "purchaseOrder", "quote", "deliveryOrder", "order", "request", "shift", "seller", "user", "branch", "check", "party"].map((key) => payload[key]).find((value) => value && typeof value === "object" && "branchId" in value) as { branchId?: unknown } | undefined;
             const operationBranch = String(payload.branchId || nested?.branchId || "");
             if (operationBranch && operationBranch !== access.branchId) {
               rejection = "لا يمكنك تنفيذ عملية على فرع غير الفرع المحدد لحسابك.";
@@ -333,6 +430,40 @@ export async function POST(request: Request) {
                 rejection = "لا يمكن حذف سجل متخصص غير تابع للفرع المحدد.";
                 return;
               }
+              operation.payload = { ...payload, branchId: access.branchId };
+            }
+            if (operation.type === "quote.delete" || operation.type === "quote.converted") {
+              const quote = currentSnapshot.quotes.find((entry) => entry.id === String(payload.quoteId || ""));
+              if (!quote || quote.branchId !== access.branchId) {
+                rejection = "لا يمكنك تعديل عرض سعر تابع لفرع آخر.";
+                return;
+              }
+              operation.payload = { ...payload, branchId: access.branchId };
+            }
+            if (operation.type === "party.toggle") {
+              const party = currentSnapshot.parties.find((entry) => entry.id === String(payload.partyId || ""));
+              if (!party || String(party.branchId || "") !== access.branchId) {
+                rejection = "لا يمكنك إيقاف أو تفعيل عميل أو مورد خارج الفرع المحدد.";
+                return;
+              }
+            }
+            if (operation.type === "seller.toggle") {
+              const seller = currentSnapshot.sellers.find((entry) => entry.id === String(payload.sellerId || ""));
+              if (!seller || String(seller.branchId || "") !== access.branchId) {
+                rejection = "لا يمكنك إيقاف أو تفعيل بائع خارج الفرع المحدد.";
+                return;
+              }
+            }
+            if (operation.type === "shift.close") {
+              const shift = currentSnapshot.cashierShifts.find((entry) => entry.id === String(payload.shiftId || ""));
+              if (!shift || shift.branchId !== access.branchId) {
+                rejection = "لا يمكنك إغلاق وردية خارج الفرع المحدد.";
+                return;
+              }
+            }
+            if (operation.type === "category.save" || operation.type === "category.delete" || operation.type === "item.toggle") {
+              rejection = "إدارة التصنيفات وتفعيل أو إيقاف الأصناف تؤثر على جميع الفروع وتتطلب صلاحية إدارة مركزية.";
+              return;
             }
             if (operation.type === "item.save" && payload.item && typeof payload.item === "object") {
               const incoming = payload.item as Record<string, unknown>;
@@ -354,6 +485,9 @@ export async function POST(request: Request) {
                 });
               }
               operation.payload = { ...payload, item: incoming };
+            }
+            if (operation.type === "business.record.save" || operation.type === "business.record.delete") {
+              operation.payload = { ...(operation.payload || {}), skipFinanceSync: true };
             }
           }
 

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createDefaultSnapshot, applyShopOperation, normaliseSnapshot } from "../lib/shop-data.ts";
@@ -74,4 +75,22 @@ test("a changed product price blocks processing until the customer confirms the 
  snapshot.items[0].price=125;
  assert.throws(()=>transition(snapshot,order(),"قيد التجهيز",-1,at),/تغير سعر أحد الأصناف/);
  assert.equal(snapshot.docs.length,0);
+});
+
+test("digital menu endpoint checks both module permission and treasury branch scope", () => {
+  const source = readFileSync(new URL("../app/api/menu/manage/route.ts", import.meta.url), "utf8");
+  assert.match(source, /canAccessBranchOperation\(currentSnapshot, access, operation\)/);
+  assert.match(source, /operation\.type === "voucher\.create"[\s\S]*?canApplyOperation[\s\S]*?canAccessBranchOperation/);
+});
+
+test("public invoice and menu API failures use generic non-cacheable responses", () => {
+  const invoice = readFileSync(new URL("../app/api/invoice/[token]/route.ts", import.meta.url), "utf8");
+  const menu = readFileSync(new URL("../app/api/menu/[slug]/route.ts", import.meta.url), "utf8");
+  const license = readFileSync(new URL("../app/api/license/check/route.ts", import.meta.url), "utf8");
+  assert.match(invoice, /Cache-Control.*no-store/);
+  assert.match(invoice, /تعذر تحميل الفاتورة الآن/);
+  assert.match(menu, /تعذر تحميل المنيو الآن/);
+  assert.match(menu, /تعذر استقبال الطلب الآن/);
+  assert.match(license, /تعذر التحقق من ترخيص الجهاز حاليًا/);
+  assert.doesNotMatch(license, /error:\s*message\s*,\s*\{\s*status:\s*503/);
 });

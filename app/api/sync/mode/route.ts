@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
 import { getActiveDevice } from "@/lib/device-sync-auth";
@@ -25,6 +26,8 @@ async function getIdentity(request: Request) {
     return {
       storeId: String(session.storeId),
       accountId: String(session.accountId || ""),
+      userId: String(session.sub || ""),
+      legacyOwner: Boolean(session.legacyOwner),
       side: "web" as const,
       clientId: String(session.deviceId || request.headers.get("x-rrr-client-id") || "web-legacy").slice(0, 120)
     };
@@ -38,6 +41,24 @@ async function getIdentity(request: Request) {
     side: "windows" as const,
     clientId: String(device.deviceId).slice(0, 120)
   };
+}
+
+async function validateWebIdentity(
+  identity: Awaited<ReturnType<typeof getIdentity>>,
+  db: Awaited<ReturnType<typeof getDb>>,
+  requireAdmin: boolean
+): Promise<string | null> {
+  if (!identity || identity.side !== "web") return null;
+  if (!ObjectId.isValid(identity.userId)) return "انتهت جلسة الدخول.";
+  const actor = await db.collection("users").findOne({
+    _id: new ObjectId(identity.userId),
+    accountId: identity.accountId
+  });
+  if (!actor || actor.active === false) return "الحساب غير نشط أو لا يملك صلاحية الوصول.";
+  if (requireAdmin && !identity.legacyOwner && !["owner", "admin"].includes(String(actor.role || ""))) {
+    return "تغيير وضع المزامنة العام متاح لمالك المنشأة أو المدير فقط.";
+  }
+  return null;
 }
 
 function normalizeMode(value: unknown): SyncModeName | null {
@@ -65,6 +86,8 @@ export async function GET(request: Request) {
     if (!identity) return NextResponse.json({ error: "سجل الدخول أو اربط الجهاز أولًا." }, { status: 401 });
 
     const db = await getDb();
+    const identityError = await validateWebIdentity(identity, db, false);
+    if (identityError) return NextResponse.json({ error: identityError }, { status: 403 });
     const record = await db.collection<SyncModeRecord>("sync_modes").findOne({ _id: identity.storeId });
     const linkedDevice = await db.collection("device_links").findOne({
       accountId: identity.accountId,
@@ -81,9 +104,8 @@ export async function GET(request: Request) {
       isOwner: Boolean(record && record.mode !== "manual" && record.ownerSide === identity.side && record.ownerClientId === identity.clientId),
       serverTime: new Date().toISOString()
     });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "تعذر قراءة وضع المزامنة.";
-    return NextResponse.json({ error: message }, { status: 503 });
+  } catch {
+    return NextResponse.json({ error: "تعذر قراءة وضع المزامنة حاليًا، يمكنك المحاولة لاحقًا." }, { status: 503 });
   }
 }
 
@@ -104,6 +126,8 @@ export async function POST(request: Request) {
     }
 
     const db = await getDb();
+    const identityError = await validateWebIdentity(identity, db, true);
+    if (identityError) return NextResponse.json({ error: identityError }, { status: 403 });
     const collection = db.collection<SyncModeRecord>("sync_modes");
     const current = await collection.findOne({ _id: identity.storeId });
     const currentMode = current?.mode || "manual";
@@ -185,8 +209,7 @@ export async function POST(request: Request) {
       linked: Boolean(linkedAfterSave),
       isOwner: Boolean(requestedMode !== "manual" && next.ownerClientId === identity.clientId)
     });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "تعذر تغيير وضع المزامنة.";
-    return NextResponse.json({ error: message }, { status: 503 });
+  } catch {
+    return NextResponse.json({ error: "تعذر تغيير وضع المزامنة الآن، يمكنك المحاولة لاحقًا." }, { status: 503 });
   }
 }

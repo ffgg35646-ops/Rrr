@@ -2,13 +2,19 @@ import type { ShopOperation, ShopSnapshot } from "./shop-data";
 
 export type PermissionAction = "add" | "view" | "edit" | "delete";
 export type AccessContext = { privileged: boolean; roleName?: string; branchId?: string };
+
+export function canDecideBusinessReturn(access: AccessContext): boolean {
+  if (access.privileged) return true;
+  const role = String(access.roleName || "").trim().toLowerCase();
+  return ["owner", "admin", "manager", "مدير", "مدير النظام", "مدير فرع"].includes(role) || role.startsWith("مدير ");
+}
 type Permission = { add?: boolean; view?: boolean; edit?: boolean; delete?: boolean };
 
 const operationModules: Record<string, string> = {
   sale: "المبيعات", "invoice.create": "المبيعات", "quote.save": "المبيعات", "quote.delete": "المبيعات",
-  "quote.converted": "المبيعات", "delivery.create": "المبيعات", "delivery.update": "المبيعات",
+  "quote.converted": "المبيعات", "quote.convert": "المبيعات", "delivery.create": "المبيعات", "delivery.update": "المبيعات",
   "promotion.save": "المبيعات", "promotion.delete": "المبيعات", "cashier.discount.limit": "نقاط البيع", "shift.open": "نقاط البيع", "shift.close": "نقاط البيع",
-  purchase: "المشتريات", "purchaseOrder.save": "المشتريات", "purchaseOrder.approval": "المشتريات",
+  purchase: "المشتريات", "purchaseOrder.save": "المشتريات", "purchaseOrder.approval": "المشتريات", "purchaseOrder.receive": "المشتريات", "purchaseOrder.delete": "المشتريات",
   "item.save": "المخزون", "item.toggle": "المخزون", "item.delete": "المخزون", "category.save": "المخزون", "category.delete": "المخزون",
   "stock.request": "المخزون", "stock.request.approve": "المخزون", "stock.request.reject": "المخزون",
   "stock.adjust": "المخزون", "stock.count.start": "المخزون", "stock.count.save": "المخزون",
@@ -50,7 +56,6 @@ export function permissionModuleForOperation(operation: ShopOperation): string |
 
 function findPayloadId(payload: Record<string, unknown> | undefined): string {
   if (!payload) return "";
-  const direct = ["id", "itemId", "userId", "branchId", "sellerId", "recordId", "projectId", "taskId"];
   for (const key of ["id", "recordId"]) if (typeof payload[key] === "string" && payload[key]) return String(payload[key]);
   for (const key of ["item", "user", "branch", "seller", "party", "purchaseOrder", "record", "project", "task", "quote", "entry", "account", "treasury", "center"]) {
     const value = payload[key];
@@ -74,6 +79,9 @@ export function permissionActionForOperation(snapshot: ShopSnapshot, operation: 
     const code = String(operation.payload?.originalCode || account.code || "");
     return code && snapshot.financeAccounts.some((entry) => entry.code === code) ? "edit" : "add";
   }
+  if (operation.type === "purchaseOrder.receive") return "edit";
+  if (operation.type === "quote.convert") return "edit";
+  if (operation.type === "purchaseOrder.delete") return "delete";
   if (operation.type.endsWith(".delete")) return "delete";
   if (operation.type.endsWith(".toggle") || operation.type.endsWith(".status") ||
       operation.type.endsWith(".approval") || operation.type.endsWith(".approve") || operation.type.endsWith(".reject") || operation.type.endsWith(".decide") ||
@@ -97,18 +105,343 @@ export function hasModulePermission(snapshot: ShopSnapshot, access: AccessContex
   return Boolean(permission && permission[action] === true);
 }
 
+
+export function canAccessHRMSOperation(snapshot: ShopSnapshot, access: AccessContext, operation: ShopOperation): boolean {
+  if (access.privileged) return true;
+  if (!access.branchId) return false;
+  const payload = operation.payload || {};
+  const kind = String(payload.kind || "");
+  if (operation.type === "hrms.save" && kind === "shifts") return false;
+  if (access.branchId === "*") return true;
+  const branchId = access.branchId;
+  if (operation.type === "hrms.save") {
+    const incoming = payload.record && typeof payload.record === "object" ? payload.record as Record<string, unknown> : {};
+    const id = String(incoming.id || "");
+    if (kind === "employees") {
+      const existing = snapshot.hrms.employees.find((row) => row.id === id);
+      return (!existing || String(existing.branchId || "") === branchId) &&
+        (!incoming.branchId || String(incoming.branchId) === branchId);
+    }
+    if (kind === "applicants") return false;
+    const employeeId = String(incoming.employeeId || "");
+    const employee = snapshot.hrms.employees.find((row) => row.id === employeeId);
+    if (!employee || String(employee.branchId || "") !== branchId) return false;
+    const rows = snapshot.hrms[kind as keyof ShopSnapshot["hrms"]] as unknown as Array<Record<string, unknown>>;
+    if (!Array.isArray(rows)) return false;
+    const existing = rows.find((row) => String(row.id || "") === id);
+    return !existing || String(existing.employeeId || "") === employeeId;
+  }
+  if (operation.type === "hrms.status") {
+    if (kind === "applicants") return false;
+    const rows = snapshot.hrms[kind as keyof ShopSnapshot["hrms"]] as unknown as Array<Record<string, unknown>>;
+    if (!Array.isArray(rows)) return false;
+    const record = rows.find((row) => String(row.id || "") === String(payload.recordId || ""));
+    if (!record || !record.employeeId) return false;
+    const employee = snapshot.hrms.employees.find((row) => row.id === String(record.employeeId));
+    if (!employee || String(employee.branchId || "") !== branchId) return false;
+    if (String(payload.status || "") === "تم الصرف") return false;
+  }
+  return true;
+}
+
+export function canApproveInvoiceDiscount(snapshot: ShopSnapshot, access: AccessContext, invoice: Record<string, unknown>): boolean {
+  if (String(invoice.name || "") !== "المبيعات") return true;
+  const cart = Array.isArray(invoice.cart) ? invoice.cart as Array<Record<string, unknown>> : [];
+  const gross = cart.reduce((sum, line) => sum + Number(line.q || 0) * Number(line.p || 0), 0);
+  const discount = Number(invoice.disc || 0);
+  const configured = Number(snapshot.systemSettings.preferences?.cashierDiscountLimitPercent ?? 10);
+  const limit = Number.isFinite(configured) ? Math.max(0, Math.min(100, configured)) : 10;
+
+  const linkedDeliveryOrder = invoice.deliveryOrderId
+    ? snapshot.deliveryOrders.find((entry) => entry.id === String(invoice.deliveryOrderId))
+    : undefined;
+  const validDeliveryInvoiceLink = Boolean(linkedDeliveryOrder &&
+    linkedDeliveryOrder.status === "تم التسليم" &&
+    linkedDeliveryOrder.invoiceId === String(invoice.id || "") &&
+    linkedDeliveryOrder.partyId === String(invoice.partyId || "") &&
+    linkedDeliveryOrder.branchId === String(invoice.branchId || "") &&
+    String(linkedDeliveryOrder.sourceSystem || "") === String(invoice.sourceSystem || "") &&
+    linkedDeliveryOrder.lines.length === cart.length &&
+    linkedDeliveryOrder.lines.every((line, index) => {
+      const invoiceLine = cart[index];
+      return line.itemId === String(invoiceLine.itemId || "") &&
+        String(line.variantId || "") === String(invoiceLine.variantId || "") &&
+        Number(line.q) === Number(invoiceLine.q || 0) &&
+        Number(line.p) === Number(invoiceLine.p || 0) &&
+        Number(line.cost) === Number(invoiceLine.cost || 0);
+    }));
+  if (invoice.deliveryOrderId && !validDeliveryInvoiceLink) return false;
+  // Only the saved discount on the delivered order is promotion-approved.
+  const verifiedPromotionDiscount = validDeliveryInvoiceLink && invoice.sourceSystem === "clothing"
+    ? Number(linkedDeliveryOrder?.discountTotal || 0)
+    : 0;
+  const manualDiscount = Math.max(0, discount - verifiedPromotionDiscount);
+  if (gross <= 0 || manualDiscount / gross * 100 <= limit) return true;
+
+  const role = String(access.roleName || "").trim().toLowerCase();
+  const canApprove = access.privileged || ["admin", "manager", "مدير", "مدير النظام", "مدير فرع"].includes(role);
+  return canApprove && Boolean(String(invoice.discountApprovedBy || "").trim());
+}
+
+export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessContext, operation: ShopOperation): boolean {
+  if (access.privileged) return true;
+  if (!access.branchId) return false;
+  const branchId = access.branchId;
+  const allBranches = branchId === "*";
+  const payload = operation.payload || {};
+  const nested = (key: string) => payload[key] && typeof payload[key] === "object" ? payload[key] as Record<string, unknown> : {};
+  const branchMatches = (value: unknown) => allBranches || String(value || "") === branchId;
+  const directBranch = payload.branchId || nested("invoice").branchId || nested("purchaseOrder").branchId ||
+    nested("quote").branchId || nested("deliveryOrder").branchId || nested("order").branchId ||
+    nested("request").branchId || nested("shift").branchId || nested("seller").branchId ||
+    nested("user").branchId || nested("party").branchId;
+  if (directBranch && !branchMatches(directBranch)) return false;
+  if (operation.type === "item.delete") return false;
+  if (operation.type === "item.save") {
+    const incoming = nested("item");
+    const existing = snapshot.items.find((row) => row.id === String(incoming.id || ""));
+    // Product details and variants are shared by all branches; branch users may only update their own stock quantities.
+    if (!existing) return false;
+    const stripStock = (value: Record<string, unknown>) => {
+      const result = { ...value };
+      delete result.id;
+      delete result.stock;
+      result.off = Boolean(result.off);
+      const variants = Array.isArray(result.variants) ? result.variants : [];
+      result.variants = variants.map((raw) => {
+        const variant = raw && typeof raw === "object" ? { ...(raw as Record<string, unknown>) } : {};
+        delete variant.id;
+        delete variant.stock;
+        variant.off = Boolean(variant.off);
+        return variant;
+      }).sort((left, right) => String(left.code || "").localeCompare(String(right.code || "")));
+      return result;
+    };
+    const stable = (value: unknown): unknown => {
+      if (Array.isArray(value)) return value.map(stable);
+      if (!value || typeof value !== "object") return value;
+      return Object.fromEntries(Object.entries(value as Record<string, unknown>)
+        .sort(([left], [right]) => left.localeCompare(right))
+        .map(([key, entry]) => [key, stable(entry)]));
+    };
+    if (JSON.stringify(stable(stripStock(existing as unknown as Record<string, unknown>))) !==
+        JSON.stringify(stable(stripStock(incoming)))) return false;
+    return true;
+  }
+  if (operation.type === "purchaseOrder.save") {
+    const incoming = nested("purchaseOrder");
+    const existing = snapshot.purchaseOrders.find((row) => row.id === String(incoming.id || ""));
+    return (!existing || branchMatches(existing.branchId)) && (!incoming.branchId || branchMatches(incoming.branchId));
+  }
+  if (operation.type === "quote.save") {
+    const incoming = nested("quote");
+    const existing = snapshot.quotes.find((row) => row.id === String(incoming.id || ""));
+    return (!existing || branchMatches(existing.branchId)) && (!incoming.branchId || branchMatches(incoming.branchId));
+  }
+  if (operation.type === "seller.save") {
+    const incoming = nested("seller");
+    const existing = snapshot.sellers.find((row) => row.id === String(incoming.id || ""));
+    return (!existing || branchMatches(existing.branchId)) && (!incoming.branchId || branchMatches(incoming.branchId));
+  }
+  if (operation.type === "user.save") {
+    const incoming = nested("user");
+    const existing = snapshot.users.find((row) => row.id === String(incoming.id || ""));
+    const protectedRoles = new Set(["admin", "owner"]);
+    const requestedRole = String(incoming.role || "").trim().toLowerCase();
+    const existingRole = String(existing?.role || "").trim().toLowerCase();
+    if (protectedRoles.has(requestedRole) || protectedRoles.has(existingRole) || !incoming.branchId) return false;
+    if (allBranches) return true;
+    return (!existing || branchMatches(existing.branchId)) && branchMatches(incoming.branchId);
+  }
+  if (operation.type === "business.record.save") {
+    const incoming = nested("record");
+    const financeId = "business-finance:" + String(payload.systemKey || "") + ":" + String(incoming.id || "");
+    if (snapshot.expenses.some((entry) => entry.id === financeId)) return false;
+    const record = nested("record");
+    const system = snapshot.systemSettings.preferences?.businessSystems;
+    const modules = system && typeof system === "object" ? (system as Record<string, Record<string, Array<Record<string, unknown>>>>)[String(payload.systemKey || "")] : undefined;
+    const existing = modules?.[String(payload.moduleKey || "")]?.find((row) => String(row.id || "") === String(record.id || ""));
+    return existing ? branchMatches(existing.branchId) && (!record.branchId || branchMatches(record.branchId)) : (!record.branchId || branchMatches(record.branchId));
+  }
+  if (operation.type === "business.record.delete") {
+    const financeId = "business-finance:" + String(payload.systemKey || "") + ":" + String(payload.recordId || "");
+    if (snapshot.expenses.some((entry) => entry.id === financeId)) return false;
+    const system = snapshot.systemSettings.preferences?.businessSystems;
+    const modules = system && typeof system === "object" ? (system as Record<string, Record<string, Array<Record<string, unknown>>>>)[String(payload.systemKey || "")] : undefined;
+    const record = modules?.[String(payload.moduleKey || "")]?.find((row) => String(row.id || "") === String(payload.recordId || ""));
+    return Boolean(record && branchMatches(record.branchId));
+  }
+  if (operation.type === "delivery.update") {
+    const order = snapshot.deliveryOrders.find((row) => row.id === String(payload.orderId || ""));
+    return Boolean(order && branchMatches(order.branchId));
+  }
+  if (operation.type === "quote.delete" || operation.type === "quote.converted" || operation.type === "quote.convert") {
+    const quote = snapshot.quotes.find((row) => row.id === String(payload.quoteId || ""));
+    return Boolean(quote && branchMatches(quote.branchId) && (!payload.branchId || branchMatches(payload.branchId)));
+  }
+  if (operation.type === "purchaseOrder.approval" || operation.type === "purchaseOrder.receive" || operation.type === "purchaseOrder.delete") {
+    const order = snapshot.purchaseOrders.find((row) => row.id === String(payload.purchaseOrderId || ""));
+    return Boolean(order && branchMatches(order.branchId));
+  }
+  if (operation.type === "stock.request.approve" || operation.type === "stock.request.reject") {
+    const request = snapshot.stockRequests.find((row) => row.id === String(payload.requestId || ""));
+    return Boolean(request && branchMatches(request.branchId));
+  }
+  if (operation.type === "party.toggle") {
+    const party = snapshot.parties.find((row) => row.id === String(payload.partyId || ""));
+    return Boolean(party && branchMatches(party.branchId));
+  }
+  if (operation.type === "seller.toggle") {
+    const seller = snapshot.sellers.find((row) => row.id === String(payload.sellerId || ""));
+    return Boolean(seller && branchMatches(seller.branchId));
+  }
+  if (operation.type === "user.toggle") {
+    const user = snapshot.users.find((row) => row.id === String(payload.userId || ""));
+    const role = String(user?.role || "").trim().toLowerCase();
+    return Boolean(user && role !== "admin" && role !== "owner" && (allBranches || branchMatches(user.branchId)));
+  }
+  if (operation.type === "shift.close") {
+    const shift = snapshot.cashierShifts.find((row) => row.id === String(payload.shiftId || ""));
+    return Boolean(shift && branchMatches(shift.branchId));
+  }
+  if (operation.type === "hrms.save" || operation.type === "hrms.status") {
+    return canAccessHRMSOperation(snapshot, access, operation);
+  }
+  if (operation.type === "transfer.create") return false;
+  if (operation.type === "item.toggle" || operation.type === "category.save" || operation.type === "category.delete" ||
+      operation.type === "promotion.save" || operation.type === "promotion.delete" || operation.type === "cashier.discount.limit" ||
+      operation.type === "branch.save" || operation.type === "branch.toggle" || operation.type === "system.settings.save" ||
+      operation.type === "data.import" || operation.type === "rename" || operation.type.startsWith("finance.") ||
+      ["sale", "purchase", "expense", "expense.create", "voucher.create", "capital.move", "balances.set", "account.adjust", "money.transfer",
+       "check.create", "check.status", "bank.match", "approval.submit", "approval.decide"].includes(operation.type) ||
+      operation.type.startsWith("crm.") || operation.type.startsWith("project.")) return false;
+  if (operation.type.startsWith("stock.")) return Boolean(directBranch && branchMatches(directBranch));
+  return !directBranch || branchMatches(directBranch);
+}
+
 export function canApplyOperation(snapshot: ShopSnapshot, access: AccessContext, operation: ShopOperation): boolean {
   if (access.privileged) return true;
+  if (!access.branchId) return false;
   const moduleName = permissionModuleForOperation(operation);
   if (!moduleName) return false;
   const action = permissionActionForOperation(snapshot, operation);
   return hasModulePermission(snapshot, access, moduleName, "view") && hasModulePermission(snapshot, access, moduleName, action);
 }
 
+export function restrictOperationForAccess(snapshot: ShopSnapshot, access: AccessContext, operation: ShopOperation): ShopOperation | null {
+  if (!canViewOperation(snapshot, access, operation)) return null;
+  if (access.privileged || !access.branchId || access.branchId === "*") return operation;
+  if (operation.type === "business.record.save" || operation.type === "business.record.delete") {
+    return { ...operation, payload: { ...(operation.payload || {}), skipFinanceSync: true } };
+  }
+  if (operation.type !== "item.save") return operation;
+  const payload = operation.payload || {};
+  const incoming = payload.item && typeof payload.item === "object" ? payload.item as Record<string, unknown> : null;
+  if (!incoming) return null;
+  const branchId = access.branchId;
+  const stock = incoming.stock && typeof incoming.stock === "object" ? incoming.stock as Record<string, unknown> : {};
+  const variants = Array.isArray(incoming.variants) ? incoming.variants.map((value) => {
+    const variant = value && typeof value === "object" ? value as Record<string, unknown> : {};
+    const variantStock = variant.stock && typeof variant.stock === "object" ? variant.stock as Record<string, unknown> : {};
+    return { ...variant, stock: { [branchId]: Number(variantStock[branchId] || 0) } };
+  }) : undefined;
+  return {
+    ...operation,
+    payload: {
+      ...payload,
+      item: {
+        ...incoming,
+        stock: { [branchId]: Number(stock[branchId] || 0) },
+        ...(variants ? { variants } : {})
+      }
+    }
+  };
+}
+
 export function canViewOperation(snapshot: ShopSnapshot, access: AccessContext, operation: ShopOperation): boolean {
   if (access.privileged) return true;
   const moduleName = permissionModuleForOperation(operation);
-  return Boolean(moduleName && hasModulePermission(snapshot, access, moduleName, "view"));
+  if (!moduleName || !hasModulePermission(snapshot, access, moduleName, "view")) return false;
+  const branchId = access.branchId;
+  if (!branchId) return false;
+  if (branchId === "*") return true;
+  const payload = operation.payload || {};
+  const nestedRecord = (key: string) => payload[key] && typeof payload[key] === "object" ? payload[key] as Record<string, unknown> : {};
+  const matchesBranch = (value: unknown) => String(value || "") === branchId;
+  if (operation.type === "hrms.save" || operation.type === "hrms.status") {
+    return canAccessHRMSOperation(snapshot, access, operation);
+  }
+  if (operation.type === "business.record.save") return matchesBranch(nestedRecord("record").branchId);
+  if (operation.type === "business.record.delete") {
+    const system = snapshot.systemSettings.preferences?.businessSystems;
+    const modules = system && typeof system === "object"
+      ? (system as Record<string, Record<string, Array<Record<string, unknown>>>>)[String(payload.systemKey || "")]
+      : undefined;
+    const record = modules?.[String(payload.moduleKey || "")]?.find((row) => String(row.id || "") === String(payload.recordId || ""));
+    return Boolean(record && matchesBranch(record.branchId));
+  }
+  if (operation.type === "invoice.create") return matchesBranch(nestedRecord("invoice").branchId);
+  if (operation.type === "delivery.create") return matchesBranch(nestedRecord("order").branchId);
+  if (operation.type === "delivery.update") {
+    const order = snapshot.deliveryOrders.find((entry) => entry.id === String(payload.orderId || ""));
+    return Boolean(order && matchesBranch(order.branchId));
+  }
+  if (operation.type === "purchaseOrder.save") return matchesBranch(nestedRecord("purchaseOrder").branchId);
+  if (operation.type === "purchaseOrder.approval" || operation.type === "purchaseOrder.receive" || operation.type === "purchaseOrder.delete") {
+    const order = snapshot.purchaseOrders.find((entry) => entry.id === String(payload.purchaseOrderId || ""));
+    return Boolean(order && matchesBranch(order.branchId));
+  }
+  if (operation.type === "party.save") {
+    const party = nestedRecord("party");
+    const existing = snapshot.parties.find((entry) => entry.id === String(party.id || ""));
+    return matchesBranch(party.branchId || existing?.branchId);
+  }
+  if (operation.type === "party.toggle") {
+    const party = snapshot.parties.find((entry) => entry.id === String(payload.partyId || ""));
+    return Boolean(party && matchesBranch(party.branchId));
+  }
+  if (operation.type === "shift.close") {
+    const shift = snapshot.cashierShifts.find((entry) => entry.id === String(payload.shiftId || ""));
+    return Boolean(shift && matchesBranch(shift.branchId));
+  }
+  if (operation.type === "quote.save") return matchesBranch(nestedRecord("quote").branchId);
+  if (operation.type === "quote.delete" || operation.type === "quote.converted" || operation.type === "quote.convert") {
+    const quote = snapshot.quotes.find((entry) => entry.id === String(payload.quoteId || ""));
+    return matchesBranch(payload.branchId || quote?.branchId);
+  }
+  if (operation.type === "seller.save") return matchesBranch(nestedRecord("seller").branchId);
+  if (operation.type === "user.save") return matchesBranch(nestedRecord("user").branchId);
+  if (operation.type === "user.toggle") {
+    const user = snapshot.users.find((entry) => entry.id === String(payload.userId || ""));
+    return Boolean(user && matchesBranch(user.branchId));
+  }
+  if (operation.type === "shift.open") return matchesBranch(payload.branchId);
+  if (operation.type === "branch.save") {
+    const branch = nestedRecord("branch");
+    return String(branch.id || "") === branchId;
+  }
+  if (operation.type === "branch.toggle") return matchesBranch(payload.branchId);
+  if (operation.type === "system.settings.save" || operation.type === "data.import" || operation.type === "rename") return false;
+  if (operation.type === "seller.toggle") {
+    const seller = snapshot.sellers.find((entry) => entry.id === String(payload.sellerId || ""));
+    return Boolean(seller && matchesBranch(seller.branchId));
+  }
+  if (operation.type === "user.toggle") {
+    const user = snapshot.users.find((entry) => entry.id === String(payload.userId || ""));
+    return Boolean(user && matchesBranch(user.branchId));
+  }
+  if (operation.type === "stock.request.approve" || operation.type === "stock.request.reject") {
+    const request = snapshot.stockRequests.find((entry) => entry.id === String(payload.requestId || ""));
+    return Boolean(request && matchesBranch(request.branchId));
+  }
+  if (operation.type.startsWith("stock.") || operation.type === "stock.adjust" || operation.type === "shift.open") {
+    return matchesBranch(payload.branchId || nestedRecord("shift").branchId || nestedRecord("request").branchId);
+  }
+  if (operation.type === "transfer.create" || ["sale", "purchase", "expense"].includes(operation.type)) return false;
+  if (["المحاسبة", "الخزينة والبنوك", "المصروفات والإيرادات"].includes(moduleName)) return false;
+  if (["approval.submit", "approval.decide"].includes(operation.type) ||
+      operation.type.startsWith("crm.") || operation.type.startsWith("project.")) return false;
+  return true;
 }
 
 export function restrictSnapshotForAccess(snapshot: ShopSnapshot, access: AccessContext): ShopSnapshot {

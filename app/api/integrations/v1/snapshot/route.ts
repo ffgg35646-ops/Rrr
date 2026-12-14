@@ -17,10 +17,12 @@ export async function GET(request: Request) {
     const state = await db.collection<{ _id: string; snapshot?: unknown }>("shop_state").findOne({ _id: String(client.storeId) });
     if (!state) return NextResponse.json({ error: "بيانات المنشأة غير متاحة." }, { status: 404 });
     const snapshot = normaliseSnapshot(state.snapshot || state);
+    const branchId = String(client.branchId || "").trim();
+    if (!branchId) return NextResponse.json({ error: "مفتاح API غير مرتبط بفرع أو نطاق فروع صريح." }, { status: 403, headers: { "Cache-Control": "no-store" } });
     const restricted = restrictSnapshotForAccess(snapshot, {
       privileged: false,
       roleName: String(client.role || ""),
-      branchId: String(client.branchId || "*")
+      branchId
     });
     await clients.updateOne({ _id: client._id, active: true }, { $set: { lastUsedAt: new Date() } });
     return NextResponse.json({
