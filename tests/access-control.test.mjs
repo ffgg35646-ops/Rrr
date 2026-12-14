@@ -99,7 +99,8 @@ test("branch-scoped users receive only assigned branch data and no shared cash b
   assert.deepEqual(filtered.branches.map((branch) => branch.id), ["branch-main"]);
   assert.deepEqual(filtered.items[0].stock, { "branch-main": 8 });
   assert.deepEqual(filtered.docs.map((doc) => doc.id), ["invoice-1"]);
-  assert.deepEqual((filtered.systemSettings.preferences?.businessSystems as Record<string, Record<string, Array<{id:string}>>>).clinic["module-02"].map((row) => row.id), ["patient-main"]);
+  const businessSystems = filtered.systemSettings.preferences?.businessSystems || {};
+  assert.deepEqual(businessSystems.clinic["module-02"].map((row) => row.id), ["patient-main"]);
   assert.deepEqual(filtered.parties.map((party) => party.id).sort(), ["party-cash", "party-main", "party-supplier-cash"]);
   assert.deepEqual(filtered.partyLog.map((entry) => entry.partyId), ["party-main"]);
   assert.deepEqual(filtered.balances, [0, 0, 0]);
