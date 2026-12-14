@@ -133,7 +133,8 @@ function createMainWindow() {
     title: "RRR - إدارة المحل",
     webPreferences: {
       partition: PARTITION, preload: path.join(__dirname, "preload.cjs"),
-      contextIsolation: true, nodeIntegration: false, sandbox: true
+      contextIsolation: true, nodeIntegration: false, sandbox: true,
+      backgroundThrottling: false
     }
   });
 
