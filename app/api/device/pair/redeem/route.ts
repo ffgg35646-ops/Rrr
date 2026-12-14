@@ -1,3 +1,4 @@
+import { ObjectId } from "mongodb";
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
@@ -13,6 +14,11 @@ export async function POST(request: Request) {
     const code = String(body.code || "").replace(/\s/g, "").toUpperCase();
     if (!/^[A-Z0-9]{40}$/.test(code)) return NextResponse.json({ error: "كود الربط يجب أن يتكون من 40 حرفًا." }, { status: 400 });
     const db = await getDb();
+    const actor = await db.collection("users").findOne({
+      _id: new ObjectId(session.sub),
+      accountId: session.accountId
+    });
+    if (!actor || actor.active === false) return NextResponse.json({ error: "الحساب غير نشط أو لا يملك صلاحية ربط الأجهزة." }, { status: 403 });
     const codes = db.collection("device_pairing_codes");
     const pairing = await codes.findOne({ codeHash: hashSecret(code), status: "pending", expiresAt: { $gt: new Date() } });
     if (!pairing) return NextResponse.json({ error: "الكود غير صالح أو منتهي أو تم استخدامه." }, { status: 404 });
