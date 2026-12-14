@@ -104,7 +104,7 @@ export default function SyncManagementScreen({
           <div style={{ border: "1px solid #e2e8f0", borderRadius: 11, padding: 15, display: "grid", gap: 10 }}>
             <b>يدوي</b>
             <p style={{ margin: 0, color: "#667085", lineHeight: 1.8 }}>لا تتم مزامنة البيانات بمجرد الحفظ. اضغط الزر في كل مرة تريد فيها إرسال واستقبال التغييرات.</p>
-            <button type="button" disabled={!manualEnabled || !linked} onClick={() => void onManualSync()} style={{ ...button, opacity: manualEnabled && linked ? 1 : 0.5 }}>
+            <button type="button" disabled={!manualEnabled || (side === "windows" && !linked)} onClick={() => void onManualSync()} style={{ ...button, opacity: manualEnabled && (side === "web" || linked) ? 1 : 0.5 }}>
               {busy ? "جارٍ التحديث..." : "تحديث البيانات الآن"}
             </button>
           </div>
@@ -126,7 +126,7 @@ export default function SyncManagementScreen({
         </div>
 
         {loading && <p style={{ margin: 0, color: "#175cd3" }}>جارٍ قراءة إعدادات المزامنة المشتركة...</p>}
-        {!linked && <p style={{ margin: 0, color: "#b54708", lineHeight: 1.8 }}>اربط برنامج Windows بحساب الموقع أولًا قبل تفعيل المزامنة.</p>}
+        {!linked && <p style={{ margin: 0, color: "#b54708", lineHeight: 1.8 }}>{side === "web" ? "لم يتم ربط برنامج Windows بعد. يمكنك استخدام التحديث اليدوي لحفظ بيانات الموقع على السحابة، لكن التبادل مع Windows والتلقائي يحتاجان إتمام الربط." : "اربط برنامج Windows بحساب الموقع أولًا قبل المزامنة."}</p>}
         {!online && <p style={{ margin: 0, color: "#b54708", lineHeight: 1.8 }}>الجهاز أوفلاين. ستظل بياناتك محفوظة محليًا، لكن تغيير الوضع أو تبادل البيانات يحتاج اتصالًا بالإنترنت.</p>}
         {ownedElsewhere && <p style={{ margin: 0, color: "#b54708", lineHeight: 1.8 }}>التلقائي مفعّل من {ownerLabel}. أزرار اليدوي والتلقائي هنا متوقفة، ولا يمكن تغيير الوضع إلا من الجهاز الذي فعّله.</p>}
         {isOwner && <p style={{ margin: 0, color: "#067647", lineHeight: 1.8 }}>هذا الجهاز هو المسؤول الوحيد عن دورة المزامنة الكاملة. اتركه مفتوحًا ومتصلًا بالإنترنت حتى يستمر التحديث التلقائي. أزرار التحكم في الجهاز الآخر متوقفة حتى توقف التلقائي هنا.</p>}
