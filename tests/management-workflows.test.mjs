@@ -599,7 +599,7 @@ test("quote conversion failure leaves the quote open and does not create a parti
   state = applyShopOperation(state,op("quote.save",{quote},"quote-insufficient-save"));
   assert.throws(() => applyShopOperation(state,op("quote.convert",{
     quoteId:quote.id,invoiceDate:"2026-12-14",pay:-1
-  },"quote-insufficient-convert")),/المخزون لا يكفي/);
+  },"quote-insufficient-convert")),/الكمية المطلوبة أكبر من المخزون المتاح/);
   assert.equal(state.quotes.find((entry) => entry.id === quote.id).status,"مفتوح");
   assert.equal(state.docs.some((entry) => entry.quoteId === quote.id),false);
   assert.equal(state.items[0].stock["branch-main"],1);
