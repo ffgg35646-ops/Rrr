@@ -1,25 +1,37 @@
 import { NextResponse } from "next/server";
-import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import { bearerToken, verifySession } from "@/lib/auth";
+import { getAccountOwner } from "@/lib/owner-auth";
 
 export const runtime = "nodejs";
 
 export async function GET(request: Request) {
   try {
-    const session = verifySession(bearerToken(request));
-    if (!session?.accountId || !ObjectId.isValid(session.sub)) return NextResponse.json({ error: "سجل الدخول أولًا." }, { status: 401 });
-    const db = await getDb();
-    const actor = await db.collection("users").findOne({ _id: new ObjectId(session.sub), accountId: session.accountId });
-    if (!actor || actor.active === false) return NextResponse.json({ error: "الحساب غير نشط ولا يملك صلاحية الوصول." }, { status: 403 });
-    const link = await db.collection("device_links").findOne({
-      accountId: session.accountId, status: "active", revokedAt: { $exists: false }
+    const owner = await getAccountOwner(request);
+    if (!owner) return NextResponse.json({ error: "إدارة الأجهزة المرتبطة متاحة لمالك المؤسسة أو المدير فقط." }, { status: 403 });
+    const session = owner.session;
+    const links = await (await getDb()).collection("device_links")
+      .find({ accountId: session.accountId, status: "active", revokedAt: { $exists: false } })
+      .sort({ createdAt: -1 })
+      .toArray();
+    const now = Date.now();
+    const devices = links.map((link) => {
+      const lastSeen = link.lastSeenAt instanceof Date ? link.lastSeenAt : null;
+      const online = Boolean(lastSeen && now - lastSeen.getTime() < 60_000);
+      return {
+        deviceId: String(link.deviceId || ""),
+        label: "جهاز Windows · " + String(link.deviceId || "").slice(-6),
+        online,
+        lastSeenAt: lastSeen?.toISOString() || null,
+        createdAt: link.createdAt instanceof Date ? link.createdAt.toISOString() : null
+      };
     });
-    if (!link) return NextResponse.json({ linked: false, online: false });
-    const lastSeen = link.lastSeenAt instanceof Date ? link.lastSeenAt : null;
-    const online = Boolean(lastSeen && Date.now() - lastSeen.getTime() < 60_000);
-    return NextResponse.json({ linked: true, online, lastSeenAt: lastSeen?.toISOString() || null });
+    return NextResponse.json({
+      linked: devices.length > 0,
+      online: devices.some(device => device.online),
+      deviceCount: devices.length,
+      devices
+    });
   } catch {
-    return NextResponse.json({ error: "تعذر قراءة حالة البرنامج." }, { status: 503 });
+    return NextResponse.json({ error: "تعذر قراءة حالة الأجهزة." }, { status: 503 });
   }
 }
