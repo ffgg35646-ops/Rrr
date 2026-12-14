@@ -189,7 +189,7 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
   const allBranches = branchId === "*";
   const payload = operation.payload || {};
   const nested = (key: string) => payload[key] && typeof payload[key] === "object" ? payload[key] as Record<string, unknown> : {};
-  const branchMatches = (value: unknown) => String(value || "") === branchId;
+  const branchMatches = (value: unknown) => allBranches || String(value || "") === branchId;
   const directBranch = payload.branchId || nested("invoice").branchId || nested("purchaseOrder").branchId ||
     nested("quote").branchId || nested("deliveryOrder").branchId || nested("order").branchId ||
     nested("request").branchId || nested("shift").branchId || nested("seller").branchId ||
