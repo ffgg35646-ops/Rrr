@@ -2,7 +2,6 @@ const { app, BrowserWindow, ipcMain, shell, session, dialog } = require("electro
 const { autoUpdater } = require("electron-updater");
 const fs = require("fs");
 const path = require("path");
-const crypto = require("crypto");
 
 const PARTITION = "persist:rrr-main";
 const UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000;
