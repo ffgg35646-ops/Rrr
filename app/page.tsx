@@ -735,13 +735,16 @@ export default function HomePage() {
         } else {
           const session: AuthSession = { token: "", user: { id: accountId, username, email: loginEmail.trim().toLowerCase(), role: "owner", accountId, storeId }, offlineCredential: { salt, hash }, pendingRegistration: true, offline: true };
           await db.kv.put({ key: "auth", value: session });
+          setLicenseStatus("checking");
           setAuth(session); setLoginPassword("");
           setSyncMessage("تم إنشاء الحساب محليًا. عند عودة الإنترنت أدخل بياناتك مرة أخرى لتسجيله وربطه بالسحابة.");
         }
       } else if (navigator.onLine) {
         const cached = (await db.kv.get("auth"))?.value as AuthSession | undefined;
         const endpoint = cached?.pendingRegistration ? "/api/auth/register" : "/api/auth/login";
-        const payload = cached?.pendingRegistration ? { username, email: loginEmail, password: loginPassword, accountId: cached.user.accountId, storeId: cached.user.storeId } : { username, password: loginPassword };
+        const payload = cached?.pendingRegistration
+          ? { username, email: loginEmail, password: loginPassword, accountId: cached.user.accountId, storeId: cached.user.storeId, deviceId: installationId }
+          : { username, password: loginPassword, deviceId: installationId };
         const response = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
         const data = await response.json() as LoginResponse;
         if (!response.ok) throw new Error(data.error || "تعذر تسجيل الدخول.");
