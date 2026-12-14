@@ -1441,6 +1441,26 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         return Number.isInteger(hour) && hour >= 0 && hour <= 23 && Number.isInteger(minute) && minute >= 0 && minute <= 59
           ? hour * 60 + minute : -1;
       };
+      if (systemKey === "flight-booking" && moduleKey === "module-02") {
+        const oldName = String(previousRecord?.name || "").trim();
+        const nextName = String(record.name || "").trim();
+        if (previousRecord && oldName !== nextName) {
+          const references = [
+            ["module-03", "passenger"], ["module-04", "passenger"], ["module-05", "passenger"], ["module-09", "passenger"]
+          ];
+          if (references.some(([key, field]) => relatedRows(key).some((row) => String(row[field] || "").trim() === oldName))) {
+            throw new Error("لا يمكن تغيير اسم المسافر بعد استخدامه في طلب أو حجز أو تذكرة أو مستند محفوظ.");
+          }
+        }
+      }
+      if (systemKey === "flight-booking" && moduleKey === "module-08") {
+        const oldName = String(previousRecord?.name || "").trim();
+        const nextName = String(record.name || "").trim();
+        if (previousRecord && oldName !== nextName &&
+            relatedRows("module-04").some((row) => String(row.airline || "").trim() === oldName)) {
+          throw new Error("لا يمكن تغيير اسم شركة الطيران بعد ربطها بحجوزات محفوظة.");
+        }
+      }
       if (systemKey === "flight-booking" && moduleKey === "module-03") {
         const passenger = String(record.passenger || "").trim();
         const origin = String(record.origin || "").trim();
@@ -1469,6 +1489,15 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         }
         if (["مرفوض", "ملغي"].includes(String(request.status || ""))) {
           throw new Error("لا يمكن إنشاء حجز من طلب سفر مرفوض أو ملغي.");
+        }
+        const bookingNo = String(record.bookingNo || "").trim();
+        const linkedTickets = relatedRows("module-05").filter((row) => String(row.bookingNo || "").trim() === bookingNo);
+        const linkedPayments = relatedRows("module-07").filter((row) => String(row.bookingNo || "").trim() === bookingNo);
+        if (previousRecord && (linkedTickets.length || linkedPayments.length) &&
+            (String(previousRecord.bookingNo || "").trim() !== bookingNo ||
+             String(previousRecord.requestNo || "").trim() !== requestNo ||
+             String(previousRecord.passenger || "").trim() !== passenger)) {
+          throw new Error("لا يمكن تغيير رقم الحجز أو طلب السفر أو المسافر بعد ربط تذاكر أو حركات مالية به.");
         }
         if (!relatedRows("module-08").some((row) => String(row.name || "").trim() === String(record.airline || "").trim())) {
           throw new Error("شركة الطيران غير مسجلة في دليل الموردين.");
@@ -1504,6 +1533,11 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         }
         if (String(booking.passenger || "").trim() !== passenger) {
           throw new Error("المسافر في التذكرة لا يطابق المسافر المسجل في الحجز.");
+        }
+        if (previousRecord &&
+            (String(previousRecord.bookingNo || "").trim() !== bookingNo ||
+             String(previousRecord.passenger || "").trim() !== passenger)) {
+          throw new Error("لا يمكن نقل التذكرة إلى حجز أو مسافر آخر بعد إصدارها.");
         }
         if (!validDate(record.issueDate) || !Number.isFinite(amount) || amount <= 0 ||
             !String(record.currency || "").trim() ||
@@ -2591,6 +2625,32 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const system = current[systemKey] || {};
       const rows = Array.isArray(system[moduleKey]) ? system[moduleKey] : [];
       const deletedRecord = rows.find((row) => String(row.id) === recordId);
+      if (systemKey === "flight-booking" && deletedRecord) {
+        const flightRows = (key: string) => Array.isArray(system[key]) ? system[key] as Array<Record<string, unknown>> : [];
+        const name = String(deletedRecord.name || "").trim();
+        const bookingNo = String(deletedRecord.bookingNo || "").trim();
+        const requestNo = String(deletedRecord.requestNo || "").trim();
+        if (moduleKey === "module-02" && [
+          ["module-03", "passenger"], ["module-04", "passenger"], ["module-05", "passenger"], ["module-09", "passenger"]
+        ].some(([key, field]) => flightRows(key).some((row) => String(row[field] || "").trim() === name))) {
+          throw new Error("لا يمكن حذف المسافر لوجود طلبات أو حجوزات أو تذاكر أو مستندات سفر مرتبطة به.");
+        }
+        if (moduleKey === "module-03" && flightRows("module-04").some((row) => String(row.requestNo || "").trim() === requestNo)) {
+          throw new Error("لا يمكن حذف طلب سفر تم إنشاء حجز مرتبط به.");
+        }
+        if (moduleKey === "module-04" && (
+          flightRows("module-05").some((row) => String(row.bookingNo || "").trim() === bookingNo) ||
+          flightRows("module-07").some((row) => String(row.bookingNo || "").trim() === bookingNo)
+        )) {
+          throw new Error("لا يمكن حذف حجز مرتبط بتذاكر أو حركات تحصيل أو استرداد أو عمولة.");
+        }
+        if (moduleKey === "module-05" && flightRows("module-07").some((row) => String(row.bookingNo || "").trim() === bookingNo)) {
+          throw new Error("لا يمكن حذف تذكرة مرتبطة بحركة مالية؛ احتفظ بسجل التذكرة لتوثيق التحصيل والاسترداد.");
+        }
+        if (moduleKey === "module-08" && flightRows("module-04").some((row) => String(row.airline || "").trim() === name)) {
+          throw new Error("لا يمكن حذف شركة طيران مرتبطة بحجوزات محفوظة.");
+        }
+      }
       if (systemKey === "computer-shop" && moduleKey === "module-06" && deletedRecord) {
         const invoiceNo = String(deletedRecord.invoiceNo || "").trim().toLowerCase();
         const returns = Array.isArray(system["module-11"]) ? system["module-11"] as Array<Record<string, unknown>> : [];
