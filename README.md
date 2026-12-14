@@ -56,7 +56,7 @@ The desktop wrapper uses Electron 22.3.27, the final Electron major line selecte
 1. Build the installers from a Windows runner with `npm install --prefix desktop` and `npm run desktop:build`.
 2. Install the matching x64 or 32-bit (ia32) setup file.
 3. On first launch, enter the HTTPS URL of the deployed السيستم web application.
-4. On first launch, stay online and allow the home page and required screens to load so the app shell is cached. Sign in locally with `admin` / `1234` and change the default password.
+4. On first launch, stay online and allow the home page and required screens to load so the app shell is cached. Create the local Windows administrator username and password when prompted; there is no default password.
 5. The same Windows profile can then sign in locally while offline. To share data with the website, pair it using the one-time code described below. Local operations remain in IndexedDB and sync after pairing when the connection returns.
 
 The desktop executable is a Windows client, not a bundled MongoDB server. Online authentication and synchronization still require the existing hosted API and MongoDB configuration. First-time setup requires internet access. The Windows 7 build uses an older Chromium/Electron runtime because newer Electron releases dropped Windows 7; keep this client limited to the trusted السيستم application URL and do not browse arbitrary sites inside it.
@@ -72,7 +72,7 @@ The desktop executable is a Windows client, not a bundled MongoDB server. Online
 
 ## Local Windows users and secure device pairing
 
-- The Windows client creates a local `admin` account on first launch with the initial password `1234`; the first successful login is blocked until the administrator chooses a new password of at least eight characters. Local managers can reset another Windows user’s password; that user must change it at the next login.
+- On first launch, the Windows client asks you to create a local administrator username and password (at least eight characters); it does not embed a default password. Existing installations that still use the historical `admin` / `1234` credential are required to change it before entering the program. Local managers can reset another Windows user’s password; that user must change it at the next login.
 - Local managers can create additional managers and users. These credentials live only in that Windows profile's IndexedDB and are never sent to MongoDB or included in sync operations.
 - A local Windows user does not need an online email/password login. To connect the shop to an online account, open **ربط الجهاز والمزامنة** in the Windows program while online and generate a 40-character one-time code.
 - Sign in to the website from another device, open the same screen, and redeem the code. The code expires after 15 minutes. The Windows program polls for approval and receives a device-only sync token; it does not store the website password.
