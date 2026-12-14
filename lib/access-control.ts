@@ -2,6 +2,12 @@ import type { ShopOperation, ShopSnapshot } from "./shop-data";
 
 export type PermissionAction = "add" | "view" | "edit" | "delete";
 export type AccessContext = { privileged: boolean; roleName?: string; branchId?: string };
+
+export function canDecideBusinessReturn(access: AccessContext): boolean {
+  if (access.privileged) return true;
+  const role = String(access.roleName || "").trim().toLowerCase();
+  return ["owner", "admin", "manager", "مدير", "مدير النظام", "مدير فرع"].includes(role) || role.startsWith("مدير ");
+}
 type Permission = { add?: boolean; view?: boolean; edit?: boolean; delete?: boolean };
 
 const operationModules: Record<string, string> = {
