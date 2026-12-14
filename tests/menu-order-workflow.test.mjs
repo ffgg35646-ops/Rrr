@@ -75,3 +75,9 @@ test("a changed product price blocks processing until the customer confirms the 
  assert.throws(()=>transition(snapshot,order(),"قيد التجهيز",-1,at),/تغير سعر أحد الأصناف/);
  assert.equal(snapshot.docs.length,0);
 });
+
+test("digital menu endpoint checks both module permission and treasury branch scope", () => {
+  const source = readFileSync(new URL("../app/api/menu/manage/route.ts", import.meta.url), "utf8");
+  assert.match(source, /canAccessBranchOperation\(currentSnapshot, access, operation\)/);
+  assert.match(source, /operation\.type === "voucher\.create"[\s\S]*?canApplyOperation[\s\S]*?canAccessBranchOperation/);
+});
