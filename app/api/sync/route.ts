@@ -183,8 +183,8 @@ export async function GET(request: Request) {
       serverTime: new Date().toISOString()
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "تعذر قراءة البيانات.";
-    return NextResponse.json({ error: message }, { status: 503 });
+    console.error("[sync] snapshot read failed", error);
+    return NextResponse.json({ error: "تعذر إتمام العملية الآن، يمكنك المحاولة لاحقًا." }, { status: 503 });
   }
 }
 
@@ -289,11 +289,9 @@ export async function POST(request: Request) {
           appliedIds.push(id);
         }
       } catch (error) {
-        const message = error instanceof Error ? error.message : "تعذر تطبيق العملية على قاعدة البيانات.";
-        const retryable = message.includes("حدث تحديث متزامن") ||
-          message.includes("WriteConflict") ||
-          message.includes("TransientTransactionError") ||
-          message.includes("UnknownTransactionCommitResult");
+        const technical = error instanceof Error && /(mongo|mongodb|database|writeconflict|transienttransaction|unknowntransactioncommitresult|econn|timeout|timed out|duplicate key|server selection)/i.test(error.message);
+        const message = technical ? "تعذر إتمام العملية الآن، يمكنك المحاولة لاحقًا." : error instanceof Error ? error.message : "تعذر تطبيق العملية.";
+        const retryable = technical || message.includes("حدث تحديث متزامن");
         rejected.push({ id, reason: message, ...(retryable ? { retryable: true } : {}) });
       } finally {
         await session.endSession();
@@ -308,7 +306,7 @@ export async function POST(request: Request) {
       serverTime: new Date().toISOString()
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "تعذرت المزامنة.";
-    return NextResponse.json({ error: message }, { status: 503 });
+    console.error("[sync] operation failed", error);
+    return NextResponse.json({ error: "تعذر إتمام العملية الآن، يمكنك المحاولة لاحقًا." }, { status: 503 });
   }
 }
