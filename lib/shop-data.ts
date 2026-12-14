@@ -28,6 +28,7 @@ export type InvoiceDoc = {
   date: string; hour: number; createdAt: string;
   paymentParts?: Array<{ account: number; amount: number }>;
   sourceSystem?: string;
+  taxAmount?: number;
   purchaseOrderId?: string;
   returnDueOffset?: number;
 };
@@ -2188,7 +2189,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const grossAmount = totalOf(doc.cart, (line) => Number(line.q) * Number(line.p));
       const discount = Number(doc.disc || 0);
       const taxAmount = Number(doc.taxAmount || 0);
-      if (!Number.isFinite(discount) || discount < 0 || discount > grossAmount ||
+      if (!Number.isFinite(discount) || discount < 0 || discount > grossAmount + taxAmount ||
         !Number.isFinite(taxAmount) || taxAmount < 0) throw new Error("قيمة الخصم أو الضريبة غير صحيحة.");
       const preferences = state.systemSettings.preferences || {};
       const salesSettings = preferences.sales && typeof preferences.sales === "object" ? preferences.sales as Record<string, unknown> : {};
@@ -2258,8 +2259,14 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const expectedReturnDiscount = sourceGross > 0
           ? Math.round((Number(source.disc || 0) * returnedGross / sourceGross) * 100) / 100
           : 0;
+        const expectedReturnTax = sourceGross > 0
+          ? Math.round((Number(source.taxAmount || 0) * returnedGross / sourceGross) * 100) / 100
+          : 0;
         if (Math.abs(discount - expectedReturnDiscount) > 0.01) {
           throw new Error("خصم المرتجع يجب أن يُحسب بنسبة الخصم المسجلة في الفاتورة الأصلية.");
+        }
+        if (Math.abs(taxAmount - expectedReturnTax) > 0.01) {
+          throw new Error("ضريبة المرتجع يجب أن تُحسب بنسبة الضريبة المسجلة في الفاتورة الأصلية.");
         }
         const returnQuantities = new Map<string, number>();
         doc.cart.forEach((line) => {
