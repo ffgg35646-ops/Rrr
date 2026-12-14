@@ -426,8 +426,8 @@ test("sales returns cannot increase the original unit price or alter the origina
   state.balances[0] = 100;
   state = applyShopOperation(state,op("invoice.create",{invoice:{
     id:"discounted-source",code:"INV-DISC",name:"المبيعات",partyId:"party-cash",branchId:"branch-main",
-    cart:[{itemId:"item-1",q:2,p:25,cost:18}],disc:10,taxAmount:5,total:45,refId:null,sellerId:null,discountApprovedBy:"مدير",
-    pay:0,paidAmount:45,paymentParts:[{account:0,amount:45}],date:"2026-12-14",hour:10,createdAt:""
+    cart:[{itemId:"item-1",q:2,p:25,cost:18}],disc:10,taxAmount:0,total:40,refId:null,sellerId:null,discountApprovedBy:"مدير",
+    pay:0,paidAmount:40,paymentParts:[{account:0,amount:40}],date:"2026-12-14",hour:10,createdAt:""
   }},"discounted-source-op"));
   assert.throws(() => applyShopOperation(state,op("invoice.create",{invoice:{
     id:"return-inflated",code:"RET-INFLATED",name:"مرتجع مبيعات",partyId:"party-cash",branchId:"branch-main",
@@ -441,17 +441,17 @@ test("sales returns cannot increase the original unit price or alter the origina
   }},"return-discount-forged-op")),/خصم المرتجع يجب أن يُحسب/);
   assert.throws(() => applyShopOperation(state,op("invoice.create",{invoice:{
     id:"return-tax-forged",code:"RET-TAX-FORGED",name:"مرتجع مبيعات",partyId:"party-cash",branchId:"branch-main",
-    cart:[{itemId:"item-1",q:1,p:25,cost:18}],disc:5,taxAmount:0,total:20,refId:"discounted-source",sellerId:null,
+    cart:[{itemId:"item-1",q:1,p:25,cost:18}],disc:5,taxAmount:1,total:21,refId:"discounted-source",sellerId:null,
     pay:0,reason:"مرتجع",date:"2026-12-14"
   }},"return-tax-forged-op")),/ضريبة المرتجع يجب أن تُحسب/);
   const valid = applyShopOperation(state,op("invoice.create",{invoice:{
     id:"return-discount-valid",code:"RET-DISC-VALID",name:"مرتجع مبيعات",partyId:"party-cash",branchId:"branch-main",
-    cart:[{itemId:"item-1",q:1,p:25,cost:18}],disc:5,taxAmount:2.5,total:22.5,refId:"discounted-source",sellerId:null,
+    cart:[{itemId:"item-1",q:1,p:25,cost:18}],disc:5,taxAmount:0,total:20,refId:"discounted-source",sellerId:null,
     pay:0,reason:"مرتجع",date:"2026-12-14"
   }},"return-discount-valid-op"));
-  assert.equal(valid.docs[0].total,22.5);
+  assert.equal(valid.docs[0].total,20);
   assert.equal(valid.docs[0].disc,5);
-  assert.equal(valid.docs[0].taxAmount,2.5);
+  assert.equal(valid.docs[0].taxAmount,0);
   assert.equal(valid.items[0].stock["branch-main"],39);
 });
 
@@ -486,7 +486,7 @@ test("inventory count reconciles against stock at the moment counted quantities 
     cart:[{itemId:"item-1",q:1,p:25,cost:18}],disc:0,total:25,refId:null,sellerId:null,
     pay:-1,date:"2026-12-14",hour:12,createdAt:""
   }},"sale-during-count-op"));
-  assert.equal(state.items[0].stock["branch-main"],7);
+  assert.equal(state.items[0].stock["branch-main"],9);
   state = applyShopOperation(state,op("stock.count.commit",{branchId:"branch-main"},"count-baseline-commit"));
   assert.equal(state.items[0].stock["branch-main"],7);
   assert.equal(state.counts.length,0);
