@@ -1334,6 +1334,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const previousRecord = index >= 0 ? rows[index] : null;
       const requiredFields: Record<string, string[]> = {
         "clinic:module-04": ["patient","doctor","date","time"],
+        "clinic:module-05": ["patient","doctor","date","diagnosis","treatment"],
+        "clinic:module-06": ["patient","doctor","date","medicine","dose","duration"],
+        "clinic:module-07": ["patient","testName","requestedAt"],
+        "clinic:module-09": ["insurer","policyNo","patient","coverage","expiry"],
         "gym:module-04": ["memberNo","plan","startDate","endDate","amount"],
         "gym:module-05": ["memberNo","date"],
         "real-estate:module-04": ["contractNo","property","customer","contractType","startDate","endDate","amount"],
@@ -1364,6 +1368,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         "real-estate:module-05": { fields:["contractNo","dueDate"], message:"تم تسجيل قسط لهذا العقد في نفس تاريخ الاستحقاق." },
         "law-office:module-03": { fields:["caseNo"], message:"رقم القضية مسجل بالفعل." },
         "clinic:module-08": { fields:["invoiceNo"], message:"رقم فاتورة العيادة مستخدم بالفعل." },
+        "clinic:module-09": { fields:["policyNo"], message:"رقم وثيقة التأمين مسجل بالفعل." },
         "salon:module-03": { fields:["employee","date","time"], message:"هذا الموعد محجوز بالفعل للحلاق في نفس الوقت." },
         "driving-school:module-05": { fields:["instructor","vehicle","lessonDate","startTime"], message:"يوجد درس آخر للمدرب أو المركبة في نفس الموعد." },
         "law-office:module-05": { fields:["caseNo","sessionDate","sessionTime"], message:"تم تسجيل جلسة لهذه القضية في نفس الموعد." },
@@ -1408,6 +1413,47 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const doctorRecord = relatedRows("module-03").find((row) => String(row.name || "").trim() === doctor);
         if (!doctorRecord || String(doctorRecord.status || "نشط") === "غير نشط") throw new Error("الطبيب غير مسجل أو غير نشط.");
         if (!validDate(record.date) || timeMinutes(record.time) < 0) throw new Error("تاريخ أو وقت الموعد غير صحيح.");
+      }
+      if (systemKey === "clinic" && ["module-05","module-06"].includes(moduleKey)) {
+        const patient = String(record.patient || "").trim();
+        const doctor = String(record.doctor || "").trim();
+        if (!relatedRows("module-02").some((row) => String(row.name || "").trim() === patient)) {
+          throw new Error("المريض غير مسجل في ملفات العيادة.");
+        }
+        const doctorRecord = relatedRows("module-03").find((row) => String(row.name || "").trim() === doctor);
+        if (!doctorRecord || String(doctorRecord.status || "نشط") === "غير نشط") {
+          throw new Error("الطبيب غير مسجل أو غير نشط.");
+        }
+        if (!validDate(record.date)) throw new Error("تاريخ الكشف أو الروشتة غير صحيح.");
+        if (moduleKey === "module-05" && (!String(record.diagnosis || "").trim() || !String(record.treatment || "").trim())) {
+          throw new Error("التشخيص وخطة العلاج مطلوبان لحفظ الكشف.");
+        }
+        if (moduleKey === "module-06" && (!String(record.medicine || "").trim() || !String(record.dose || "").trim() || !String(record.duration || "").trim())) {
+          throw new Error("اسم الدواء والجرعة والمدة مطلوبة لحفظ الروشتة.");
+        }
+      }
+      if (systemKey === "clinic" && moduleKey === "module-07") {
+        if (!relatedRows("module-02").some((row) => String(row.name || "").trim() === String(record.patient || "").trim())) {
+          throw new Error("المريض غير مسجل في ملفات العيادة.");
+        }
+        if (!String(record.testName || "").trim() || !validDate(record.requestedAt)) {
+          throw new Error("اسم التحليل أو الأشعة وتاريخ الطلب مطلوبان بشكل صحيح.");
+        }
+        if (!["مطلوب", "قيد التنفيذ", "جاهز", "تم التسليم"].includes(String(record.status || "مطلوب"))) {
+          throw new Error("حالة طلب التحليل أو الأشعة غير صحيحة.");
+        }
+        record.status = String(record.status || "مطلوب");
+      }
+      if (systemKey === "clinic" && moduleKey === "module-09") {
+        if (!relatedRows("module-02").some((row) => String(row.name || "").trim() === String(record.patient || "").trim())) {
+          throw new Error("المريض غير مسجل في ملفات العيادة.");
+        }
+        const coverage = Number(record.coverage);
+        if (!Number.isFinite(coverage) || coverage < 0 || coverage > 100 || !validDate(record.expiry)) {
+          throw new Error("نسبة التغطية يجب أن تكون بين صفر و100 وتاريخ انتهاء الوثيقة صحيحًا.");
+        }
+        record.status = String(record.expiry) < today() ? "منتهية" : String(record.status || "سارية");
+        if (!["سارية", "منتهية", "موقوفة"].includes(String(record.status))) throw new Error("حالة وثيقة التأمين غير صحيحة.");
       }
       if (systemKey === "gym" && moduleKey === "module-05") {
         const memberNo = String(record.memberNo || "").trim();
