@@ -116,16 +116,16 @@ export function canAccessHRMSOperation(snapshot: ShopSnapshot, access: AccessCon
     const employeeId = String(incoming.employeeId || "");
     const employee = snapshot.hrms.employees.find((row) => row.id === employeeId);
     if (!employee || String(employee.branchId || "") !== branchId) return false;
-    const rows = snapshot.hrms[kind as keyof ShopSnapshot["hrms"]];
+    const rows = snapshot.hrms[kind as keyof ShopSnapshot["hrms"]] as unknown as Array<Record<string, unknown>>;
     if (!Array.isArray(rows)) return false;
-    const existing = rows.find((row) => row.id === id);
+    const existing = rows.find((row) => String(row.id || "") === id);
     return !existing || String(existing.employeeId || "") === employeeId;
   }
   if (operation.type === "hrms.status") {
     if (kind === "applicants") return false;
-    const rows = snapshot.hrms[kind as keyof ShopSnapshot["hrms"]];
+    const rows = snapshot.hrms[kind as keyof ShopSnapshot["hrms"]] as unknown as Array<Record<string, unknown>>;
     if (!Array.isArray(rows)) return false;
-    const record = rows.find((row) => row.id === String(payload.recordId || ""));
+    const record = rows.find((row) => String(row.id || "") === String(payload.recordId || ""));
     if (!record || !record.employeeId) return false;
     const employee = snapshot.hrms.employees.find((row) => row.id === String(record.employeeId));
     if (!employee || String(employee.branchId || "") !== branchId) return false;
