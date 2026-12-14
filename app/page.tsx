@@ -72,6 +72,7 @@ export default function HomePage() {
   const [localUsers, setLocalUsers] = useState<LocalUserRecord[]>([]);
   const [selectedLocalUser, setSelectedLocalUser] = useState("admin");
   const [loginError, setLoginError] = useState("");
+  const [loginNotice, setLoginNotice] = useState("");
   const [loginBusy, setLoginBusy] = useState(false);
   const [activePage, setActivePage] = useState("الرئيسية");
   const [expandedMenu, setExpandedMenu] = useState("العمليات");
@@ -441,8 +442,8 @@ export default function HomePage() {
   useEffect(() => {
     setIsOnline(navigator.onLine);
     const verification = new URLSearchParams(window.location.search).get("verification");
-    if (verification === "success") setLoginError("تم تأكيد البريد الإلكتروني بنجاح. يمكنك تسجيل الدخول الآن.");
-    else if (verification === "expired" || verification === "invalid") setLoginError("رابط التأكيد غير صالح أو انتهت صلاحيته. أعد طلب رسالة تأكيد.");
+    if (verification === "success") setLoginNotice("تم تأكيد البريد الإلكتروني بنجاح. يمكنك تسجيل الدخول الآن.");
+    else if (verification === "expired" || verification === "invalid") setLoginNotice("رابط التأكيد غير صالح أو انتهت صلاحيته. يمكنك إعادة إرسال رابط جديد من صفحة التأكيد.");
     const onOnline = () => {
       setIsOnline(true);
       setSyncMessage("عاد الاتصال — يلزم تفعيل الحساب المحلي على السحابة.");
@@ -820,9 +821,11 @@ export default function HomePage() {
           <label className="field">كلمة المرور
             <input className="login-input" type="password" value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} autoComplete="current-password" required />
           </label>
+          {loginNotice && <div className="login-success auth-notice" role="status">{loginNotice}</div>}
           {loginError && <div className="login-error" role="alert">{loginError}</div>}
+          {loginMode === "online" && loginError.includes("تأكيد بريدك") && <a className="auth-button-link" href="/verify-email">إعادة إرسال رابط تأكيد الحساب</a>}
           <button className="primary login-submit" disabled={loginBusy}>{loginBusy ? "جارٍ تسجيل الدخول..." : "دخول"}</button>
-          {loginMode === "online" && <a className="login-submit" href="/signup" style={{ display: "block", textAlign: "center", textDecoration: "none" }}>إنشاء حساب جديد</a>}
+          {loginMode === "online" && <div className="auth-links"><a href="/signup">إنشاء حساب جديد</a><a href="/forgot-password">نسيت كلمة المرور؟</a></div>}
           <div className="login-foot">{isOnline ? "متصل بالإنترنت" : "غير متصل — الدخول المحلي متاح على هذا الجهاز فقط"}</div>
           {whatsappNumber ? (
             <a href={"https://wa.me/" + whatsappNumber.replace(/\D/g, "")} target="_blank" rel="noreferrer" aria-label="تواصل عبر واتساب" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 9, padding: 11, border: "1px solid #a8d8c2", borderRadius: 9, color: "#16845b", textDecoration: "none", fontWeight: 700 }}>
