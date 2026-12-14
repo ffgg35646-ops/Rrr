@@ -1,0 +1,54 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { canApplyOperation, canViewOperation, restrictSnapshotForAccess } from "../lib/access-control.ts";
+import { createDefaultSnapshot } from "../lib/shop-data.ts";
+
+const operation = (type, payload = {}) => ({ id: "op-" + type, type, payload, createdAt: "2026-12-14T00:00:00.000Z" });
+const access = { privileged: false, roleName: "كاشير" };
+const configuredSnapshot = () => {
+  const snapshot = createDefaultSnapshot();
+  snapshot.systemSettings.roles = [{
+    id: "cashier", name: "كاشير", permissions: {
+      "المبيعات": { view: true, add: true, edit: false, delete: false },
+      "المخزون": { view: true, add: false, edit: false, delete: false },
+      "الموارد البشرية": { view: false, add: false, edit: false, delete: false }
+    }
+  }];
+  snapshot.items = [{ id: "item-1", code: "100", n: "صنف", bar: "", cat: "", unit: "قطعة", cost: 1, price: 2, min: 0, stock: {} }];
+  snapshot.hrms.employees = [{ id: "employee-1", name: "موظف" }];
+  snapshot.docs = [{ id: "invoice-1", name: "فاتورة", partyId: "", cart: [], disc: 0, total: 0, refId: null, sellerId: null, pay: 0, date: "2026-12-14", hour: 1, createdAt: "2026-12-14" }];
+  return snapshot;
+};
+
+test("staff can create sales only when both view and add are granted", () => {
+  const snapshot = configuredSnapshot();
+  assert.equal(canApplyOperation(snapshot, access, operation("invoice.create")), true);
+  snapshot.systemSettings.roles[0].permissions["المبيعات"].view = false;
+  assert.equal(canApplyOperation(snapshot, access, operation("invoice.create")), false);
+});
+
+test("staff cannot edit existing inventory or delete records without those permissions", () => {
+  const snapshot = configuredSnapshot();
+  assert.equal(canApplyOperation(snapshot, access, operation("item.save", { item: { id: "item-1" } })), false);
+  assert.equal(canApplyOperation(snapshot, access, operation("item.toggle", { itemId: "item-1", off: true })), false);
+});
+
+test("unknown operations are denied to non-privileged staff", () => {
+  assert.equal(canApplyOperation(configuredSnapshot(), access, operation("unknown.admin.operation")), false);
+});
+
+test("non-privileged reads are filtered by module view permission", () => {
+  const snapshot = configuredSnapshot();
+  const filtered = restrictSnapshotForAccess(snapshot, access);
+  assert.equal(filtered.docs.length, 1);
+  assert.equal(filtered.items.length, 1);
+  assert.equal(filtered.hrms.employees.length, 0);
+  assert.equal(canViewOperation(snapshot, access, operation("hrms.save")), false);
+});
+
+test("owners retain full access regardless of configured role permissions", () => {
+  const snapshot = configuredSnapshot();
+  const owner = { privileged: true };
+  assert.equal(canApplyOperation(snapshot, owner, operation("unknown.admin.operation")), true);
+  assert.equal(restrictSnapshotForAccess(snapshot, owner), snapshot);
+});
