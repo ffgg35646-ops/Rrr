@@ -1685,10 +1685,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (reservedQuantity + quantity > Number(original.quantity || 0)) throw new Error("كمية المرتجعات تتجاوز الكمية المباعة في الفاتورة الأصلية.");
         const unitPrice = Number(original.unitPrice || 0);
         if (!Number.isFinite(unitPrice) || unitPrice < 0) throw new Error("سعر المرتجع غير صحيح.");
-        const status = String(record.status || (previousRecord ? "" : "قيد المراجعة"));
+        const status = previousRecord ? String(record.status || previousRecord.status || "قيد المراجعة") : "قيد المراجعة";
         if (!["قيد المراجعة", "مقبول", "مرفوض"].includes(status)) throw new Error("حالة المرتجع غير صحيحة.");
-        if (previousRecord && String(previousRecord.status || "") === "مقبول" && status !== "مقبول") {
-          throw new Error("لا يمكن إعادة فتح مرتجع مقبول أو تغيير قراره؛ أنشئ حركة عكس مستقلة.");
+        if (previousRecord && ["مقبول", "مرفوض"].includes(String(previousRecord.status || "")) && status !== String(previousRecord.status)) {
+          throw new Error("لا يمكن إعادة فتح مرتجع تم اعتماد قراره أو رفضه؛ أنشئ حركة عكس مستقلة.");
         }
         record.status = status;
         record.unitPrice = unitPrice;
@@ -1717,8 +1717,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (!Number.isFinite(unitPrice) || unitPrice < 0) throw new Error("سعر المرتجع غير صحيح.");
         const status = String(record.status || (previousRecord ? "" : "قيد المراجعة"));
         if (!["قيد المراجعة", "مقبول", "مرفوض"].includes(status)) throw new Error("حالة المرتجع غير صحيحة.");
-        if (previousRecord && String(previousRecord.status || "") === "مقبول" && status !== "مقبول") {
-          throw new Error("لا يمكن إعادة فتح مرتجع مقبول أو تغيير قراره؛ أنشئ حركة عكس مستقلة.");
+        if (previousRecord && ["مقبول", "مرفوض"].includes(String(previousRecord.status || "")) && status !== String(previousRecord.status)) {
+          throw new Error("لا يمكن إعادة فتح مرتجع تم اعتماد قراره أو رفضه؛ أنشئ حركة عكس مستقلة.");
         }
         record.status = status;
         record.unitPrice = unitPrice;
