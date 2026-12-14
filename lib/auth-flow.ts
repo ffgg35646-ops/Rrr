@@ -22,7 +22,7 @@ export function isUnexpiredAction(expiresAt: unknown, now = Date.now()): boolean
 export function buildAuthActionUrl(origin: string, path: string, token: string): string {
   const base = new URL(origin);
   if (base.protocol !== "https:" && !(base.protocol === "http:" && ["localhost", "127.0.0.1"].includes(base.hostname))) {
-    throw new Error("Secure application URL is required.");
+    throw new Error("An HTTPS application URL is required.");
   }
   if (!path.startsWith("/") || path.startsWith("//")) throw new Error("Invalid authentication action path.");
   const target = new URL(path, base.origin);
