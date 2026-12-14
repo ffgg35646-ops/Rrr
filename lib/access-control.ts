@@ -252,7 +252,6 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
     if (allBranches) return true;
     return (!existing || branchMatches(existing.branchId)) && branchMatches(incoming.branchId);
   }
-  if (allBranches) return true;
   if (operation.type === "business.record.save") {
     const incoming = nested("record");
     const financeId = "business-finance:" + String(payload.systemKey || "") + ":" + String(incoming.id || "");
