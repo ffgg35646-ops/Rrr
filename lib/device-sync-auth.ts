@@ -12,7 +12,13 @@ export async function getActiveDevice(request: Request) {
     tokenHash, status: "active", revokedAt: { $exists: false }
   });
   if (!link || !link.accountId || !link.storeId || !link.deviceId) return null;
-  await (await getDb()).collection("device_links").updateOne({ _id: link._id, status: "active" }, { $set: { lastSeenAt: new Date() } });
+  const db = await getDb();
+  const activeUser = await db.collection("users").findOne({
+    accountId: link.accountId,
+    active: { $ne: false }
+  }, { projection: { _id: 1 } });
+  if (!activeUser) return null;
+  await db.collection("device_links").updateOne({ _id: link._id, status: "active" }, { $set: { lastSeenAt: new Date() } });
   return { accountId: String(link.accountId), storeId: String(link.storeId), deviceId: String(link.deviceId) };
 }
 
