@@ -302,6 +302,18 @@ export function canViewOperation(snapshot: ShopSnapshot, access: AccessContext, 
     return matchesBranch(payload.branchId || quote?.branchId);
   }
   if (operation.type === "seller.save") return matchesBranch(nestedRecord("seller").branchId);
+  if (operation.type === "user.save") return matchesBranch(nestedRecord("user").branchId);
+  if (operation.type === "user.toggle") {
+    const user = snapshot.users.find((entry) => entry.id === String(payload.userId || ""));
+    return Boolean(user && matchesBranch(user.branchId));
+  }
+  if (operation.type === "shift.open") return matchesBranch(payload.branchId);
+  if (operation.type === "branch.save") {
+    const branch = nestedRecord("branch");
+    return String(branch.id || "") === branchId;
+  }
+  if (operation.type === "branch.toggle") return matchesBranch(payload.branchId);
+  if (operation.type === "system.settings.save" || operation.type === "data.import" || operation.type === "rename") return false;
   if (operation.type === "seller.toggle") {
     const seller = snapshot.sellers.find((entry) => entry.id === String(payload.sellerId || ""));
     return Boolean(seller && matchesBranch(seller.branchId));
