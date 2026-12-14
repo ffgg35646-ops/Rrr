@@ -237,11 +237,11 @@ test("restaurant payments update the shared cash ledger and order deletion rever
 test("every configured navigation item has a real page route or supported dynamic route", () => {
   const app = read("../app/page.tsx");
   const workspace = read("../components/erp-workspace.tsx");
-  const menu = app.match(/const MENU: Record<string, string\\[\\]> = \\{([\\s\\S]*?)\\n\\};/);
+  const menu = app.match(/const MENU: Record<string, string\[]> = \{([\s\S]*?)\n\};/);
   assert.ok(menu, "main navigation MENU must be defined");
-  const menuItems = [...menu[1].matchAll(/"[^"]+": \\[([^\\]]*)\\]/g)].flatMap(group => [...group[1].matchAll(/"([^"]+)"/g)].map(match => match[1]));
+  const menuItems = [...menu[1].matchAll(/"[^"]+": \[([^\]]*)\]/g)].flatMap(group => [...group[1].matchAll(/"([^"]+)"/g)].map(match => match[1]));
   const explicitRoutes = new Set([...workspace.matchAll(/page === "([^"]+)"/g)].map(match => match[1]));
-  const dynamicList = workspace.match(/const BUSINESS_SYSTEM_PAGES = \\[([^\\]]+)\\]/);
+  const dynamicList = workspace.match(/const BUSINESS_SYSTEM_PAGES = \[([^\]]+)\]/);
   assert.ok(dynamicList, "specialized system route list must be defined");
   const specializedRoutes = new Set([...dynamicList[1].matchAll(/"([^"]+)"/g)].map(match => match[1]));
   const externalRoutes = new Set(["مركز المزامنة"]);
