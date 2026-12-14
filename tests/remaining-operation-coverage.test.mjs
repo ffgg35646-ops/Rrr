@@ -216,3 +216,35 @@ test("quote conversion completion links one invoice and refuses mismatched or du
   assert.throws(() => run(state, "quote.converted", { quoteId: "quote-1", invoiceId: "invoice-1" }, "quote-converted-again"), /بالفعل/);
   assert.throws(() => run(state, "quote.converted", { quoteId: "quote-1", invoiceId: "wrong-invoice" }, "quote-converted-wrong"), /تعذر ربط الفاتورة/);
 });
+
+test("cashier shifts enforce one open shift per cashier and reconcile cash sales and returns exactly once", () => {
+  let state = createDefaultSnapshot();
+  state = run(state, "shift.open", {
+    shiftId: "shift-cashier-a", cashier: "كاشير 1", branchId: "branch-main", openingCash: 100
+  }, "shift-open-coverage");
+  assert.equal(state.cashierShifts[0].status, "مفتوحة");
+  assert.throws(() => run(state, "shift.open", {
+    shiftId: "shift-cashier-a-duplicate", cashier: "كاشير 1", branchId: "branch-main", openingCash: 0
+  }, "shift-open-duplicate"), /وردية مفتوحة بالفعل/);
+  assert.throws(() => run(state, "shift.open", {
+    shiftId: "shift-invalid-branch", cashier: "كاشير 2", branchId: "missing-branch", openingCash: 0
+  }, "shift-open-invalid-branch"), /فرعًا نشطًا/);
+
+  state.docs.push(
+    { id: "shift-sale-cash", name: "المبيعات", shiftId: "shift-cashier-a", paymentParts: [{ account: 0, amount: 70 }, { account: 1, amount: 30 }] },
+    { id: "shift-return-cash", name: "مرتجع مبيعات", shiftId: "shift-cashier-a", paymentParts: [{ account: 0, amount: 15 }] },
+    { id: "shift-sale-card", name: "المبيعات", shiftId: "shift-cashier-a", paymentParts: [{ account: 1, amount: 50 }] }
+  );
+  state = run(state, "shift.close", {
+    shiftId: "shift-cashier-a", closingCash: 150, notes: "فرق المراجعة"
+  }, "shift-close-coverage");
+  const closed = state.cashierShifts.find((shift) => shift.id === "shift-cashier-a");
+  assert.equal(closed.status, "مغلقة");
+  assert.equal(closed.expectedCash, 155);
+  assert.equal(closed.variance, -5);
+  assert.equal(closed.notes, "فرق المراجعة");
+  assert.throws(() => run(state, "shift.close", {
+    shiftId: "shift-cashier-a", closingCash: 150
+  }, "shift-close-again"), /مغلقة بالفعل/);
+});
+
