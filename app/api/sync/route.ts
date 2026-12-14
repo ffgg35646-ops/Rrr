@@ -44,7 +44,7 @@ async function accessForIdentity(identity: Awaited<ReturnType<typeof authorized>
   if (!identity) return null;
   if (identity.side === "windows") return { privileged: true };
   if (!ObjectId.isValid(identity.sub)) return null;
-  const actor = await db.collection("users").findOne({ _id: new ObjectId(identity.sub), accountId: identity.storeId });
+  const actor = await db.collection("users").findOne({ _id: new ObjectId(identity.sub), accountId: identity.accountId });
   if (!actor || actor.active === false) return null;
   const privileged = Boolean(identity.legacyOwner) || actor.role === "owner" || actor.role === "admin";
   return { privileged, roleName: String(actor.role || "") };
