@@ -68,6 +68,12 @@ function containsRecordId(value: unknown, id: string, depth = 0): boolean {
 }
 
 export function permissionActionForOperation(snapshot: ShopSnapshot, operation: ShopOperation): Exclude<PermissionAction, "view"> {
+  if (operation.type === "finance.account.save") {
+    const input = operation.payload?.account;
+    const account = input && typeof input === "object" ? input as Record<string, unknown> : {};
+    const code = String(operation.payload?.originalCode || account.code || "");
+    return code && snapshot.financeAccounts.some((entry) => entry.code === code) ? "edit" : "add";
+  }
   if (operation.type.endsWith(".delete")) return "delete";
   if (operation.type.endsWith(".toggle") || operation.type.endsWith(".status") ||
       operation.type.endsWith(".approval") || operation.type.endsWith(".approve") || operation.type.endsWith(".reject") || operation.type.endsWith(".decide") ||
