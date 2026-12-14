@@ -4,7 +4,7 @@ import { canApplyOperation, canAccessHRMSOperation, canAccessBranchOperation, ca
 import { createDefaultSnapshot } from "../lib/shop-data.ts";
 
 const operation = (type, payload = {}) => ({ id: "op-" + type, type, payload, createdAt: "2026-12-14T00:00:00.000Z" });
-const access = { privileged: false, roleName: "كاشير" };
+const access = { privileged: false, roleName: "كاشير", branchId: "branch-main" };
 const configuredSnapshot = () => {
   const snapshot = createDefaultSnapshot();
   snapshot.systemSettings.roles = [{
