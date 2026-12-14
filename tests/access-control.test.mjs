@@ -546,3 +546,26 @@ test("accounts without an explicit branch fail closed while explicit all-branch 
     invoice:{id:"all-branches-invoice",name:"المبيعات",branchId:"branch-other",cart:[],disc:0,total:0}
   })),true);
 });
+
+test("explicit all-branch managers still cannot create or disable central owner/admin accounts", () => {
+  const snapshot = createDefaultSnapshot();
+  snapshot.users = [
+    {id:"admin-central",n:"مدير مركزي",user:"admin",role:"admin",branchId:"*"},
+    {id:"owner-central",n:"مالك",user:"owner",role:"owner",branchId:"*"},
+    {id:"user-other",n:"موظف فرع",user:"staff",role:"موظف",branchId:"branch-other"}
+  ];
+  snapshot.systemSettings.roles = [{
+    id:"all-branch-users",name:"مسؤول جميع الفروع",permissions:{
+      "المستخدمون":{view:true,add:true,edit:true,delete:true}
+    }
+  }];
+  const access = {privileged:false,roleName:"مسؤول جميع الفروع",branchId:"*"};
+  assert.equal(canAccessBranchOperation(snapshot,access,operation("user.save",{
+    user:{id:"user-new",n:"موظف جديد",user:"new",role:"موظف",branchId:"branch-other"}
+  })),true);
+  assert.equal(canAccessBranchOperation(snapshot,access,operation("user.save",{
+    user:{id:"user-new-admin",n:"مدير",user:"new-admin",role:"admin",branchId:"branch-other"}
+  })),false);
+  assert.equal(canAccessBranchOperation(snapshot,access,operation("user.toggle",{userId:"admin-central",off:true})),false);
+  assert.equal(canAccessBranchOperation(snapshot,access,operation("user.toggle",{userId:"owner-central",off:true})),false);
+});
