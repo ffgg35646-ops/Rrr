@@ -1962,7 +1962,25 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       }
       if (doc.code && state.docs.some((entry) => entry.id !== doc.id && entry.code === doc.code)) throw new Error("رقم الفاتورة مستخدم بالفعل.");
       const configuredLimit = Number(state.systemSettings.preferences?.cashierDiscountLimitPercent ?? 10);
-      if (isSale && doc.name === "المبيعات" && grossAmount > 0 && discount / grossAmount * 100 > configuredLimit && !String(doc.discountApprovedBy || "").trim()) throw new Error("الخصم تجاوز الحد المسموح للكاشير ويحتاج اعتماد مدير.");
+      const verifiedPromotionDiscount = isSale && !isReturn && doc.sourceSystem === "clothing"
+        ? totalOf(doc.cart, (line) => {
+            const item = findItem(state, line.itemId);
+            const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId && !entry.off) : undefined;
+            const basePrice = Number(variant?.price ?? item.price);
+            const promotion = state.clothingPromotions.filter((offer) =>
+              offer.active && offer.startsAt <= String(doc.date || today()) && offer.endsAt >= String(doc.date || today()) &&
+              (offer.target === "all" || (offer.target === "category" && offer.targetId === item.cat) || (offer.target === "item" && offer.targetId === item.id))
+            ).reduce((best, offer) => Math.max(best, Math.min(basePrice,
+              offer.kind === "p" ? basePrice * Number(offer.value) / 100 : Number(offer.value))), 0);
+            return Number(line.q) * promotion;
+          })
+        : 0;
+      if (isSale && doc.name === "المبيعات" && grossAmount > 0 &&
+        discount / grossAmount * 100 > configuredLimit &&
+        discount > verifiedPromotionDiscount + 0.0001 &&
+        !String(doc.discountApprovedBy || "").trim()) {
+        throw new Error("الخصم اليدوي تجاوز الحد المسموح للكاشير ويحتاج اعتماد مدير.");
+      }
       const shippingFee = Number(doc.shippingFee || 0);
       if (!Number.isFinite(shippingFee) || shippingFee < 0) throw new Error("مصاريف الشحن غير صحيحة.");
       const computed = grossAmount - discount + shippingFee;
