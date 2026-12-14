@@ -370,7 +370,7 @@ test("specialized forms expose transaction types and controlled pharmacy return 
   const source = read("../components/business-systems-screen.tsx");
   assert.match(source,/f\("transactionType","نوع الحركة","select",\["بيع","شراء"\]\)/);
   assert.match(source,/initial\.status = "قيد المراجعة"/);
-  assert.match(source,/اختر فاتورة بيع أصلية/);
+  assert.match(source,/f\("originalInvoice","فاتورة البيع الأصلية"\)/);
 });
 
 
@@ -386,7 +386,7 @@ test("specialized appointment and attendance conflicts are rejected by the data 
     let state = createDefaultSnapshot();
     state.systemSettings.preferences = {...state.systemSettings.preferences,businessSystems:{[entry.system]:{[entry.module]:[]}}};
     state = saveBusiness(state,entry.system+"-first",entry.system,entry.module,{id:"first",...entry.first});
-    assert.throws(() => saveBusiness(state,entry.system+"-second",entry.system,entry.module,{id:"second",...entry.second}),/نفس الوقت|هذا الموعد محجوز|تم تسجيل حضور/);
+    assert.throws(() => saveBusiness(state,entry.system+"-second",entry.system,entry.module,{id:"second",...entry.second}),/نفس الوقت|نفس الموعد|هذا الموعد محجوز|تم تسجيل حضور/);
   }
 });
 
