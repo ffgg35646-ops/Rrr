@@ -94,7 +94,7 @@ export default function SignupPage() {
 
   return (
     <div className="login-screen">
-      <form className="login-card signup-card" onSubmit={submit}>
+      <form className="login-card signup-card auth-card" onSubmit={submit}>
         <div className="login-brand">
           <div className="login-mark">س</div>
           <div><strong>السيستم</strong><small>نظام إدارة الأعمال</small></div>
