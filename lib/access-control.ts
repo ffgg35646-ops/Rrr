@@ -279,12 +279,20 @@ export function canViewOperation(snapshot: ShopSnapshot, access: AccessContext, 
   if (operation.type === "quote.save") return matchesBranch(nestedRecord("quote").branchId);
   if (operation.type === "quote.delete" || operation.type === "quote.converted") {
     const quote = snapshot.quotes.find((entry) => entry.id === String(payload.quoteId || ""));
-    return Boolean(quote && matchesBranch(quote.branchId));
+    return matchesBranch(payload.branchId || quote?.branchId);
   }
   if (operation.type === "seller.save") return matchesBranch(nestedRecord("seller").branchId);
   if (operation.type === "seller.toggle") {
     const seller = snapshot.sellers.find((entry) => entry.id === String(payload.sellerId || ""));
     return Boolean(seller && matchesBranch(seller.branchId));
+  }
+  if (operation.type === "user.toggle") {
+    const user = snapshot.users.find((entry) => entry.id === String(payload.userId || ""));
+    return Boolean(user && matchesBranch(user.branchId));
+  }
+  if (operation.type === "stock.request.approve" || operation.type === "stock.request.reject") {
+    const request = snapshot.stockRequests.find((entry) => entry.id === String(payload.requestId || ""));
+    return Boolean(request && matchesBranch(request.branchId));
   }
   if (operation.type.startsWith("stock.") || operation.type === "stock.adjust" || operation.type === "shift.open") {
     return matchesBranch(payload.branchId || nestedRecord("shift").branchId || nestedRecord("request").branchId);
