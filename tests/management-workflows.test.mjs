@@ -5,6 +5,9 @@ import { applyShopOperation, createDefaultSnapshot } from "../lib/shop-data.ts";
 const op = (type, payload, id = type + "-" + Math.random().toString(16).slice(2)) => ({
   id, type, payload, createdAt: "2026-12-13T12:00:00.000Z"
 });
+const withTestItem = () => applyShopOperation(createDefaultSnapshot(), op("item.save", {
+  item: { id: "item-1", code: "1001", n: "صنف اختبار", bar: "6220001001", cat: "اختبار", unit: "قطعة", cost: 18, price: 25, min: 10, stock: { "branch-main": 40 } }
+}, "seed-test-item"));
 
 test("CRM lead keeps a follow-up trail and converts to a customer once", () => {
   let state = createDefaultSnapshot();
@@ -186,7 +189,8 @@ test("expense approval does not post money until approved and cannot be decided 
 });
 
 test("purchase requests remain pending until a manager approves or rejects them", () => {
-  let state = createDefaultSnapshot();
+  let state = withTestItem();
+  state = applyShopOperation(state, op("party.save", { party: { id: "party-supplier-1", n: "مورد اختبار", phone: "", c: 0, bal: 0 } }, "seed-test-supplier"));
   const purchaseOrder = {
     id: "purchase-approval-1", code: "PO-APP-001", partyId: "party-supplier-1", branchId: "branch-main",
     date: "2026-12-13", lines: [{ itemId: "item-1", description: "كشكول", quantity: 2, price: 18, discount: 0, discountType: "p", tax: 0, total: 36 }],
