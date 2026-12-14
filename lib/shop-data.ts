@@ -1243,7 +1243,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         "salon:module-03": ["client","service","employee","date","time"],
         "driving-school:module-05": ["trainee","instructor","vehicle","lessonDate","startTime"],
         "law-office:module-05": ["caseNo","sessionDate","sessionTime"],
+        "pharmacy:module-03": ["invoiceNo","itemCode","quantity","date"],
         "pharmacy:module-04": ["code","name","batchNo","quantity","expiry"],
+        "pharmacy:module-07": ["returnNo","originalInvoice","itemCode","quantity","reason"],
         "pharmacy:module-06": ["invoiceNo","itemCode","batchNo","expiry","quantity"],
         "restaurant:module-02": ["tableNo"],
         "restaurant:module-03": ["itemCode","name"],
@@ -1255,7 +1257,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         "salon:module-03": { fields:["employee","date","time"], message:"هذا الموعد محجوز بالفعل للحلاق في نفس الوقت." },
         "driving-school:module-05": { fields:["instructor","vehicle","lessonDate","startTime"], message:"يوجد درس آخر للمدرب أو المركبة في نفس الموعد." },
         "law-office:module-05": { fields:["caseNo","sessionDate","sessionTime"], message:"تم تسجيل جلسة لهذه القضية في نفس الموعد." },
+        "pharmacy:module-03": { fields:["invoiceNo"], message:"رقم فاتورة البيع مستخدم بالفعل." },
         "pharmacy:module-04": { fields:["code","batchNo"], message:"رقم التشغيلة مسجل بالفعل لهذا الدواء." },
+        "pharmacy:module-06": { fields:["invoiceNo"], message:"رقم فاتورة الشراء مستخدم بالفعل." },
+        "pharmacy:module-07": { fields:["returnNo"], message:"رقم المرتجع مستخدم بالفعل." },
         "restaurant:module-02": { fields:["tableNo"], message:"رقم الطاولة مسجل بالفعل." },
         "restaurant:module-03": { fields:["itemCode"], message:"كود الصنف مسجل بالفعل في قائمة الطعام." },
         "restaurant:module-08": { fields:["itemCode"], message:"كود الخامة/الصنف موجود بالفعل في المخزون." }
@@ -1314,7 +1319,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           String(row.itemCode || "").trim() === itemCode && String(row.status || "") !== "مرفوض"
         ).reduce((sum, row) => sum + Number(row.quantity || 0), 0);
         if (reservedQuantity + quantity > Number(original.quantity || 0)) throw new Error("كمية المرتجعات تتجاوز الكمية المباعة في الفاتورة الأصلية.");
-        const unitPrice = Number(record.unitPrice === undefined || String(record.unitPrice).trim() === "" ? original.unitPrice || 0 : record.unitPrice);
+        const unitPrice = Number(original.total !== undefined && Number(original.quantity) > 0 ? Number(original.total) / Number(original.quantity) : original.unitPrice || 0);
         if (!Number.isFinite(unitPrice) || unitPrice < 0) throw new Error("سعر المرتجع غير صحيح.");
         const status = String(record.status || (previousRecord ? "" : "قيد المراجعة"));
         if (!["قيد المراجعة", "مقبول", "مرفوض"].includes(status)) throw new Error("حالة المرتجع غير صحيحة.");
