@@ -1618,7 +1618,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const employeeId = String(record.employeeId || "");
         const date = String(record.date || "");
         const employee = state.hrms.employees.find((entry) => entry.id === employeeId && entry.status !== "موقوف");
-        if (!employee || !/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) throw new Error("اختر موظفًا نشطًا وتاريخ حضور صحيحًا.");
+        if (!employee || !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("اختر موظفًا نشطًا وتاريخ حضور صحيحًا.");
         if (rows.some((entry) => entry.id !== record.id && entry.employeeId === employeeId && entry.date === date)) {
           throw new Error("تم تسجيل حضور الموظف في هذا اليوم بالفعل.");
         }
