@@ -413,3 +413,20 @@ test("specialized data layer rejects expired pharmacy batches and duplicate rest
     id:"ingredient-2",itemCode:"RICE-1",name:"أرز آخر",quantity:5
   }),/كود الخامة\/الصنف موجود/);
 });
+
+
+test("branch-scoped specialized records do not post to the shared treasury", () => {
+  const initial = createDefaultSnapshot();
+  initial.balances[0] = 100;
+  const operation = {
+    id:"clinic-branch-invoice",type:"business.record.save",baseVersion:initial.version,
+    createdAt:"2026-12-14T10:00:00.000Z",
+    payload:{systemKey:"clinic",moduleKey:"module-08",skipFinanceSync:true,record:{
+      id:"clinic-invoice-1",branchId:"branch-main",invoiceNo:"CL-1",patient:"مريض",total:100,paid:50
+    }}
+  };
+  const saved = applyShopOperation(initial,operation);
+  assert.equal(saved.balances[0],100);
+  assert.equal(saved.expenses.some(entry=>entry.id==="business-finance:clinic:clinic-invoice-1"),false);
+  assert.equal(saved.systemSettings.preferences.businessSystems.clinic["module-08"][0].paid,50);
+});
