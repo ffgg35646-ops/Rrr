@@ -38,7 +38,7 @@ export async function POST(request: Request) {
         });
       } catch (error) {
         console.error("[auth/resend-verification] Email delivery failed", error);
-        return NextResponse.json({ error: "تعذر إرسال الرسالة الآن. تحقق من إعداد Gmail وحاول لاحقًا." }, { status: 503 });
+        return NextResponse.json({ ok: true, message: "إذا كان البريد مرتبطًا بحساب غير مؤكد، فسيصلك رابط تأكيد جديد." });
       }
     }
     return NextResponse.json({ ok: true, message: "إذا كان البريد مرتبطًا بحساب غير مؤكد، فسيصلك رابط تأكيد جديد." });
