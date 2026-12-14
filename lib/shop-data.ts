@@ -1394,6 +1394,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         "pharmacy:module-04": ["code","name","batchNo","quantity","expiry"],
         "pharmacy:module-07": ["returnNo","originalInvoice","itemCode","quantity","reason"],
         "pharmacy:module-06": ["invoiceNo","itemCode","batchNo","expiry","quantity"],
+        "computer-shop:module-04": ["serial","itemCode","purchaseDate"],
+        "computer-shop:module-07": ["serial","customer","warrantyStart","warrantyEnd"],
+        "computer-shop:module-08": ["requestNo","customer","device","serial","issue","receivedAt"],
+        "spare-parts:module-04": ["partNo","vehicle","model","year"],
         "spare-parts:module-09": ["returnNo","originalInvoice","itemCode","quantity","reason","date"],
         "computer-shop:module-11": ["returnNo","originalInvoice","itemCode","quantity","reason","date"],
         "restaurant:module-02": ["tableNo"],
@@ -1428,6 +1432,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         "pharmacy:module-07": { fields:["returnNo"], message:"رقم المرتجع مستخدم بالفعل." },
         "spare-parts:module-09": { fields:["returnNo"], message:"رقم المرتجع مستخدم بالفعل." },
         "computer-shop:module-11": { fields:["returnNo"], message:"رقم المرتجع مستخدم بالفعل." },
+        "computer-shop:module-04": { fields:["serial"], message:"الرقم التسلسلي مسجل بالفعل." },
+        "computer-shop:module-08": { fields:["requestNo"], message:"رقم طلب الصيانة مستخدم بالفعل." },
+        "spare-parts:module-04": { fields:["partNo","vehicle","model","year"], message:"توافق القطعة مع المركبة والموديل والسنة مسجل بالفعل." },
         "restaurant:module-02": { fields:["tableNo"], message:"رقم الطاولة مسجل بالفعل." },
         "restaurant:module-03": { fields:["itemCode"], message:"كود الصنف مسجل بالفعل في قائمة الطعام." },
         "restaurant:module-08": { fields:["itemCode"], message:"كود الخامة/الصنف موجود بالفعل في المخزون." }
@@ -2215,6 +2222,76 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         record.program = program;
         record.issuedBy = issuedBy;
         record.hours = hours;
+      }
+      if (systemKey === "computer-shop" && moduleKey === "module-04") {
+        const serial = String(record.serial || "").trim();
+        const itemCode = String(record.itemCode || "").trim();
+        const stockItem = relatedRows("module-05").find((row) =>
+          [row.itemCode, row.code, row.barcode].some((value) => String(value || "").trim().toLowerCase() === itemCode.toLowerCase())
+        );
+        const purchaseDate = String(record.purchaseDate || "");
+        const warrantyEnd = String(record.warrantyEnd || "");
+        if (!stockItem) throw new Error("لا يمكن ربط الرقم التسلسلي بصنف غير مسجل في مخزون محل الكمبيوتر.");
+        if (!serial || !validDate(purchaseDate) || warrantyEnd && (!validDate(warrantyEnd) || warrantyEnd < purchaseDate)) {
+          throw new Error("راجع الرقم التسلسلي وتاريخ الشراء ونهاية الضمان.");
+        }
+        record.serial = serial;
+        record.itemCode = String(stockItem.itemCode || stockItem.code || itemCode);
+      }
+      if (systemKey === "computer-shop" && moduleKey === "module-07") {
+        const serial = String(record.serial || "").trim();
+        const registeredSerial = relatedRows("module-04").find((row) => String(row.serial || "").trim() === serial);
+        const start = String(record.warrantyStart || ""), end = String(record.warrantyEnd || "");
+        if (!registeredSerial) throw new Error("الرقم التسلسلي غير مسجل في سجل الأجهزة.");
+        if (!validDate(start) || !validDate(end) || end < start) throw new Error("راجع بداية الضمان ونهايته؛ يجب أن تكون النهاية بعد البداية.");
+        if (!["ساري", "منتهي", "موقوف"].includes(String(record.status || "ساري"))) throw new Error("حالة الضمان غير صحيحة.");
+        if (end < today() && String(record.status || "") === "ساري") record.status = "منتهي";
+      }
+      if (systemKey === "computer-shop" && moduleKey === "module-08") {
+        const serial = String(record.serial || "").trim();
+        if (!relatedRows("module-04").some((row) => String(row.serial || "").trim() === serial)) {
+          throw new Error("الجهاز ذو الرقم التسلسلي غير مسجل في سجل الأجهزة.");
+        }
+        if (!validDate(record.receivedAt)) throw new Error("تاريخ استلام جهاز الصيانة غير صحيح.");
+        const status = String(record.status || (previousRecord ? previousRecord.status : "مستلم"));
+        const allowed: Record<string, string[]> = {
+          "مستلم": ["قيد الفحص"],
+          "قيد الفحص": ["قيد الإصلاح", "جاهز"],
+          "قيد الإصلاح": ["جاهز"],
+          "جاهز": ["تم التسليم"],
+          "تم التسليم": []
+        };
+        if (!previousRecord && status !== "مستلم") throw new Error("يجب تسجيل طلب الصيانة أولًا بحالة مستلم.");
+        if (previousRecord && status !== String(previousRecord.status || "مستلم") &&
+            !(allowed[String(previousRecord.status || "مستلم")] || []).includes(status)) {
+          throw new Error("انتقال حالة الصيانة غير مسموح؛ أكمل خطوات الفحص والإصلاح بالتسلسل.");
+        }
+        if (!Object.prototype.hasOwnProperty.call(allowed, status)) throw new Error("حالة طلب الصيانة غير صحيحة.");
+        record.status = status;
+      }
+      if (systemKey === "spare-parts" && moduleKey === "module-04") {
+        const partNo = String(record.partNo || "").trim().toLowerCase();
+        const vehicle = String(record.vehicle || "").trim().toLowerCase();
+        const model = String(record.model || "").trim().toLowerCase();
+        const year = Number(record.year);
+        const part = relatedRows("module-02").find((row) =>
+          [row.partNo, row.code].some((value) => String(value || "").trim().toLowerCase() === partNo)
+        );
+        if (!part) throw new Error("رقم القطعة غير مسجل في دليل قطع الغيار.");
+        if (!Number.isInteger(year) || year < 1950 || year > new Date().getFullYear() + 1) {
+          throw new Error("سنة المركبة غير صحيحة.");
+        }
+        const modelRecord = relatedRows("module-03").find((row) =>
+          String(row.brand || "").trim().toLowerCase() === vehicle &&
+          String(row.model || "").trim().toLowerCase() === model
+        );
+        if (!modelRecord) throw new Error("الماركة والموديل غير مسجلين في دليل المركبات.");
+        const yearFrom = Number(modelRecord.yearFrom || 0), yearTo = Number(modelRecord.yearTo || 9999);
+        if (year < yearFrom || year > yearTo) throw new Error("سنة المركبة خارج نطاق سنوات الموديل المسجل.");
+        record.partNo = String(part.partNo || part.code || record.partNo);
+        record.vehicle = String(modelRecord.brand || record.vehicle);
+        record.model = String(modelRecord.model || record.model);
+        record.year = year;
       }
       const stockModuleKey = systemKey === "restaurant" ? "module-08" : systemKey === "pharmacy" ? "module-04" : (systemKey === "computer-shop" || systemKey === "spare-parts") ? "module-05" : "";
       const saleModuleKey = systemKey === "restaurant" ? "" : systemKey === "pharmacy" ? "module-03" : systemKey === "computer-shop" ? "module-06" : systemKey === "spare-parts" ? "module-07" : "";
