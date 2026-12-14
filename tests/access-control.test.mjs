@@ -297,3 +297,24 @@ test("purchase order receiving is limited to procurement editors in the order's 
   assert.equal(canAccessBranchOperation(snapshot,access,otherDelete),false);
   assert.equal(canDelete(otherDelete),false);
 });
+
+
+test("quote conversion is restricted to sales editors in the quote's branch", () => {
+  const snapshot = createDefaultSnapshot();
+  snapshot.quotes = [
+    {id:"quote-main",code:"QT-M",partyId:"customer-1",branchId:"branch-main",cart:[],disc:0,total:0,date:"2026-12-14",status:"مفتوح",createdAt:""},
+    {id:"quote-other",code:"QT-O",partyId:"customer-2",branchId:"branch-other",cart:[],disc:0,total:0,date:"2026-12-14",status:"مفتوح",createdAt:""}
+  ];
+  snapshot.systemSettings.roles = [{
+    id:"sales-branch",name:"مدير مبيعات فرع",permissions:{
+      "المبيعات":{view:true,add:true,edit:true,delete:false}
+    }
+  }];
+  const access = {privileged:false,roleName:"مدير مبيعات فرع",branchId:"branch-main"};
+  const own = operation("quote.convert",{quoteId:"quote-main"});
+  const other = operation("quote.convert",{quoteId:"quote-other"});
+  assert.equal(canApplyOperation(snapshot,access,own),true);
+  assert.equal(canAccessBranchOperation(snapshot,access,own),true);
+  assert.equal(canApplyOperation(snapshot,access,other),false);
+  assert.equal(canAccessBranchOperation(snapshot,access,other),false);
+});
