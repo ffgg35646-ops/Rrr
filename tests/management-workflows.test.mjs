@@ -387,3 +387,33 @@ test("HRMS paid payroll and loans cannot be paid twice, reopened or edited after
     ...state.hrms.loans[0],amount:200
   }},"loan-edit-after-pay")),/لا يمكن تعديل سجل تم صرفه/);
 });
+
+
+test("HRMS save operations cannot forge paid or approved states and validate financial inputs", () => {
+  let state = createDefaultSnapshot();
+  state.balances[0] = 5000;
+  state.hrms.employees.push({id:"hr-emp",code:"EMP-0001",name:"موظف",basicSalary:2000,status:"نشط",branchId:"branch-main"});
+  state = applyShopOperation(state,op("hrms.save",{kind:"payroll",record:{
+    id:"payroll-forged",employeeId:"hr-emp",month:"2026-12",basic:2000,allowances:0,deductions:0,net:2000,status:"تم الصرف"
+  }},"payroll-forged-op"));
+  assert.equal(state.hrms.payroll[0].status,"مسودة");
+  assert.equal(state.balances[0],5000);
+  assert.throws(() => applyShopOperation(state,op("hrms.status",{
+    kind:"payroll",recordId:"payroll-forged",status:"تم الصرف",account:0
+  },"payroll-forged-payout")),/اعتمد مسير المرتب قبل الصرف/);
+
+  state = applyShopOperation(state,op("hrms.save",{kind:"loans",record:{
+    id:"loan-valid",employeeId:"hr-emp",amount:1200,installments:6,monthly:999,status:"تم الصرف"
+  }},"loan-valid-op"));
+  assert.equal(state.hrms.loans[0].status,"معلق");
+  assert.equal(state.hrms.loans[0].monthly,200);
+  assert.throws(() => applyShopOperation(state,op("hrms.save",{kind:"loans",record:{
+    id:"loan-invalid",employeeId:"hr-emp",amount:-10,installments:0
+  }},"loan-invalid-op")),/قيمة السلفة وعدد الأقساط/);
+  assert.throws(() => applyShopOperation(state,op("hrms.save",{kind:"evaluations",record:{
+    id:"eval-invalid",employeeId:"hr-emp",score:101,date:"2026-12-14"
+  }},"eval-invalid-op")),/بين صفر و100/);
+  assert.throws(() => applyShopOperation(state,op("hrms.save",{kind:"rewards",record:{
+    id:"reward-invalid",employeeId:"hr-emp",kind:"مكافأة",amount:-50,date:"2026-12-14"
+  }},"reward-invalid-op")),/مبلغًا صحيحًا/);
+});
