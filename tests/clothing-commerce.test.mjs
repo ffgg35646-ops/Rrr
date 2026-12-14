@@ -52,3 +52,32 @@ test("capital additions and withdrawals reconcile cash and preserve a movement t
   assert.equal(state.capitalMovements.length,2);
   assert.throws(()=>applyShopOperation(state,op("capital.move",{kind:"سحب",amount:999999,account:0},"capital-too-much")),/لا يكفي/);
 });
+
+
+test("shipment tracking metadata updates only the selected order", () => {
+  let state = withTestItem();
+  const makeOrder = (id, code) => ({
+    id, code, partyId:"party-cash", phone:"01000000000", address:"طنطا",
+    branchId:"branch-main", lines:[{itemId:"item-1",q:1,p:25,cost:18}],
+    shippingFee:0, status:"جديد", company:"", trackingNo:"", notes:""
+  });
+  state = applyShopOperation(state, op("delivery.create", {order:makeOrder("ship-a","SHP-000001")}, "ship-a-create"));
+  state = applyShopOperation(state, op("delivery.create", {order:makeOrder("ship-b","SHP-000002")}, "ship-b-create"));
+  state = applyShopOperation(state, op("delivery.update", {
+    orderId:"ship-a", status:"قيد التجهيز", company:"شركة أ", trackingNo:"TRACK-A"
+  }, "ship-a-update"));
+  assert.deepEqual(
+    state.deliveryOrders.map(order => [order.id, order.company, order.trackingNo]),
+    [["ship-b", "", ""], ["ship-a", "شركة أ", "TRACK-A"]]
+  );
+});
+
+test("clothing shipment UI keeps tracking fields keyed by order and handles failed actions", () => {
+  const source = readFileSync(new URL("../components/clothing-commerce-screen.tsx", import.meta.url), "utf8");
+  assert.match(source, /companyByOrder\[o\.id\]/);
+  assert.match(source, /trackingByOrder\[o\.id\]/);
+  assert.match(source, /company:companyByOrder\[orderId\]/);
+  assert.match(source, /catch \(error\) \{ setMessage\(getUserFacingError\(error,/);
+  assert.doesNotMatch(source, /setCompany\(company\)/);
+  assert.doesNotMatch(source, /setTrackingNo\(trackingNo\)/);
+});
