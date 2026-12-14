@@ -439,3 +439,61 @@ test("CSV import is reachable from the administration menu and wired to the real
   assert.match(workspace,/import DataImportScreen from "@\/components\/data-import-screen"/);
   assert.match(workspace,/page === "استيراد البيانات"\) return <DataImportScreen snapshot=\{snapshot\} onCommit=\{onCommit\}/);
 });
+
+
+test("pharmacy purchases create expiry batches and sales consume the earliest valid batch only", () => {
+  let state = createDefaultSnapshot();
+  state.balances[0] = 1000;
+  state.systemSettings.preferences = {
+    ...state.systemSettings.preferences,
+    businessSystems: {
+      pharmacy: {
+        "module-02":[{id:"drug-1",code:"DRUG-1",name:"دواء اختبار"}],
+        "module-03":[],
+        "module-04":[{id:"expired-batch",code:"DRUG-1",itemCode:"DRUG-1",name:"دواء اختبار",batchNo:"OLD",quantity:100,expiry:"2020-01-01",sellingPrice:9}],
+        "module-06":[],
+        "module-07":[]
+      }
+    }
+  };
+  state = saveBusiness(state,"pharmacy-purchase","pharmacy","module-06",{
+    id:"purchase-1",invoiceNo:"P-100",supplier:"مورد",date:"2026-12-14",itemCode:"DRUG-1",
+    batchNo:"NEW",expiry:"2027-12-31",quantity:10,unitCost:5,sellingPrice:8,total:50,paid:50
+  });
+  let pharmacy = state.systemSettings.preferences.businessSystems.pharmacy;
+  assert.equal(pharmacy["module-04"].find(row=>row.batchNo==="NEW").quantity,10);
+  assert.equal(state.balances[0],950);
+
+  state = saveBusiness(state,"pharmacy-sale","pharmacy","module-03",{
+    id:"sale-1",invoiceNo:"S-100",itemCode:"DRUG-1",quantity:3,unitPrice:999,discount:0,date:"2026-12-14",customer:"عميل",paymentMethod:"نقدي"
+  });
+  pharmacy = state.systemSettings.preferences.businessSystems.pharmacy;
+  const sale = pharmacy["module-03"].find(row=>row.id==="sale-1");
+  assert.equal(sale.batchNo,"NEW");
+  assert.equal(sale.unitPrice,8);
+  assert.equal(sale.total,24);
+  assert.equal(sale.paid,24);
+  assert.equal(pharmacy["module-04"].find(row=>row.batchNo==="NEW").quantity,7);
+  assert.equal(pharmacy["module-04"].find(row=>row.batchNo==="OLD").quantity,100);
+  assert.equal(state.balances[0],974);
+
+  assert.throws(() => saveBusiness(state,"pharmacy-sale-expired","pharmacy","module-03",{
+    id:"sale-expired",invoiceNo:"S-101",itemCode:"DRUG-1",batchNo:"OLD",quantity:1,date:"2026-12-14",discount:0
+  }),/لا توجد تشغيلة صالحة/);
+
+  let pending = saveBusiness(state,"pharmacy-return-pending","pharmacy","module-07",{
+    id:"return-1",returnNo:"RET-1",originalInvoice:"S-100",itemCode:"DRUG-1",quantity:1,reason:"عيب",status:"قيد المراجعة"
+  });
+  pharmacy = pending.systemSettings.preferences.businessSystems.pharmacy;
+  assert.equal(pharmacy["module-07"][0].batchNo,"NEW");
+  assert.equal(pharmacy["module-04"].find(row=>row.batchNo==="NEW").quantity,7);
+  pending = saveBusiness(pending,"pharmacy-return-accept","pharmacy","module-07",{
+    ...pharmacy["module-07"][0],status:"مقبول"
+  });
+  pharmacy = pending.systemSettings.preferences.businessSystems.pharmacy;
+  assert.equal(pharmacy["module-04"].find(row=>row.batchNo==="NEW").quantity,8);
+  const deletedReturn = deleteBusiness(pending,"pharmacy-return-delete","pharmacy","module-07","return-1");
+  assert.equal(deletedReturn.systemSettings.preferences.businessSystems.pharmacy["module-04"].find(row=>row.batchNo==="NEW").quantity,7);
+  const deletedSale = deleteBusiness(deletedReturn,"pharmacy-sale-delete","pharmacy","module-03","sale-1");
+  assert.equal(deletedSale.systemSettings.preferences.businessSystems.pharmacy["module-04"].find(row=>row.batchNo==="NEW").quantity,10);
+});
