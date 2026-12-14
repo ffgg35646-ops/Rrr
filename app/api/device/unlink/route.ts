@@ -12,6 +12,9 @@ export async function POST(request: Request) {
     const db = await getDb();
     const actor = await db.collection("users").findOne({ _id: new ObjectId(session.sub), accountId: session.accountId });
     if (!actor || actor.active === false) return NextResponse.json({ error: "الحساب غير نشط ولا يمكنه فك ربط الأجهزة." }, { status: 403 });
+    if (!session.legacyOwner && !["owner", "admin"].includes(String(actor.role || ""))) {
+      return NextResponse.json({ error: "فك ربط برنامج Windows متاح لمالك المنشأة أو المدير فقط." }, { status: 403 });
+    }
     const result = await db.collection("device_links").updateMany(
       { accountId: session.accountId, status: { $in: ["active", "pending"] }, revokedAt: { $exists: false } },
       { $set: { status: "revoked", revokedAt: new Date() }, $unset: { tokenHash: "", accountLock: "", deviceLock: "" } }
