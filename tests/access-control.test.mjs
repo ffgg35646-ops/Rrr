@@ -207,6 +207,26 @@ test("branch-scoped edits cannot move existing purchase, quote, seller, or user 
 });
 
 
+test("verified clothing promotions are excluded from the cashier's manual discount limit", () => {
+  const snapshot = configuredSnapshot();
+  snapshot.items[0].price = 100;
+  snapshot.systemSettings.preferences.cashierDiscountLimitPercent = 10;
+  snapshot.clothingPromotions = [{
+    id:"offer-active",name:"خصم 20%",kind:"p",value:20,target:"all",targetId:"",
+    startsAt:"2026-12-01",endsAt:"2026-12-31",active:true
+  }];
+  const cashier = {privileged:false,roleName:"كاشير",branchId:"branch-main"};
+  const promotedSale = {name:"المبيعات",sourceSystem:"clothing",date:"2026-12-14",cart:[{itemId:"item-1",q:1,p:100}],disc:20};
+  assert.equal(canApproveInvoiceDiscount(snapshot,cashier,promotedSale),true);
+  // Promotion 20 + manual 5: only the manual 5% is measured against the 10% limit.
+  assert.equal(canApproveInvoiceDiscount(snapshot,cashier,{...promotedSale,disc:25}),true);
+  // Promotion 20 + manual 15 exceeds the limit and still requires an authorized manager.
+  assert.equal(canApproveInvoiceDiscount(snapshot,cashier,{...promotedSale,disc:35,discountApprovedBy:"مدير"}),false);
+  assert.equal(canApproveInvoiceDiscount(snapshot,{...cashier,roleName:"مدير"},{...promotedSale,disc:35,discountApprovedBy:"مدير"}),true);
+  // A clothing label cannot manufacture a promotion when no active matching offer exists.
+  assert.equal(canApproveInvoiceDiscount(snapshot,cashier,{...promotedSale,disc:30,date:"2027-01-15"}),false);
+});
+
 test("POS discount overrides require an authorized manager, not a forged approver name", () => {
   const snapshot = createDefaultSnapshot();
   snapshot.systemSettings.preferences.cashierDiscountLimitPercent = 10;
