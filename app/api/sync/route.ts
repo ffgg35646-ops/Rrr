@@ -16,11 +16,58 @@ export const runtime = "nodejs";
 type ShopStateRecord = Document & { _id: string; version?: number; snapshot?: unknown };
 type ShopEventRecord = Document & { _id: string; type?: string; baseVersion?: number | null; createdAt?: Date; sequence?: number; deviceId?: string; operation?: ShopOperation };
 
+type SyncSide = "web" | "windows";
+type SyncPurpose = "manual" | "automatic" | "passive-upload" | "passive-pull";
+type SyncModeDbRecord = Document & {
+  _id: string;
+  mode?: string;
+  ownerSide?: string | null;
+  ownerClientId?: string | null;
+  lastRunAt?: Date;
+};
+
 async function authorized(request: Request) {
   const session = verifySession(bearerToken(request));
-  if (session?.storeId) return { ...session, deviceId: undefined };
+  if (session?.storeId) return {
+    ...session,
+    deviceId: undefined,
+    side: "web" as const,
+    clientId: String(request.headers.get("x-rrr-client-id") || "web-legacy").slice(0, 120)
+  };
   const device = await getActiveDevice(request);
-  return device ? { ...device, legacyOwner: false } : null;
+  return device ? { ...device, legacyOwner: false, side: "windows" as const, clientId: String(device.deviceId).slice(0, 120) } : null;
+}
+
+async function enforceSyncPurpose(storeId: string, side: SyncSide, clientId: string, request: Request, fallback: SyncPurpose = "manual") {
+  const purposeValue = request.headers.get("x-rrr-sync-purpose") || fallback;
+  const purpose = (["manual", "automatic", "passive-upload", "passive-pull"] as string[]).includes(purposeValue)
+    ? purposeValue as SyncPurpose
+    : fallback;
+  const record = await (await getDb()).collection<SyncModeDbRecord>("sync_modes").findOne({ _id: storeId });
+  const mode = record?.mode || "manual";
+  const ownerSide = record?.ownerSide || (mode === "auto-web" ? "web" : mode === "auto-windows" ? "windows" : null);
+  const ownerClientId = String(record?.ownerClientId || "");
+  const isOwner = side === ownerSide && clientId === ownerClientId;
+
+  if (mode === "manual") {
+    return purpose === "manual"
+      ? null
+      : "وضع المزامنة الحالي يدوي. استخدم زر التحديث اليدوي.";
+  }
+
+  if (purpose === "automatic" && isOwner) return null;
+  if ((purpose === "passive-upload" || purpose === "passive-pull") && !isOwner) return null;
+
+  return ownerSide === "web"
+    ? "التحديث التلقائي مفعّل من الويب؛ تم إيقاف المزامنة اليدوية والتلقائية من Windows."
+    : "التحديث التلقائي مفعّل من Windows؛ تم إيقاف المزامنة اليدوية والتلقائية من الويب.";
+}
+
+async function markAutomaticRun(storeId: string, side: SyncSide, clientId: string) {
+  await (await getDb()).collection<SyncModeDbRecord>("sync_modes").updateOne(
+    { _id: storeId, ownerSide: side, ownerClientId: clientId, mode: side === "web" ? "auto-web" : "auto-windows" },
+    { $set: { lastRunAt: new Date() } }
+  );
 }
 
 async function ensureState(storeId: string, legacyOwner = false) {
@@ -90,6 +137,8 @@ export async function GET(request: Request) {
     }
 
     const storeId = identity.storeId!;
+    const purposeError = await enforceSyncPurpose(storeId, identity.side, identity.clientId, request);
+    if (purposeError) return NextResponse.json({ error: purposeError, modeBlocked: true }, { status: 409 });
     const states = await ensureState(storeId, identity.legacyOwner);
     const state = await states.findOne({ _id: storeId });
     const cursor = Number(state?.version || 1);
@@ -115,6 +164,7 @@ export async function GET(request: Request) {
     const complete = events.length === expectedCount &&
       events.every((event, index) => Number(event.sequence) === since + index + 1);
     const nextCursor = events.length === 500 ? lastSequence : cursor;
+    if (request.headers.get("x-rrr-sync-purpose") === "automatic") await markAutomaticRun(storeId, identity.side, identity.clientId);
 
     return NextResponse.json({
       events: events.map((event) => ({
@@ -141,11 +191,15 @@ export async function POST(request: Request) {
     }
 
     const storeId = identity.storeId!;
+    const purposeError = await enforceSyncPurpose(storeId, identity.side, identity.clientId, request);
+    if (purposeError) return NextResponse.json({ error: purposeError, modeBlocked: true }, { status: 409 });
+    if (request.headers.get("x-rrr-sync-purpose") === "automatic") await markAutomaticRun(storeId, identity.side, identity.clientId);
     const body = await request.json() as { ops?: ShopOperation[]; deviceId?: string };
     const ops = Array.isArray(body.ops) ? body.ops.slice(0, 100) : [];
     const deviceId = String(body.deviceId || identity.deviceId || "unknown-device").slice(0, 120);
-    if (identity.deviceId && deviceId !== identity.deviceId) {
-      return NextResponse.json({ error: "معرّف الجهاز لا يطابق جهاز الربط." }, { status: 403 });
+    const hasClientIdentity = Boolean(request.headers.get("x-rrr-client-id"));
+    if ((identity.deviceId && deviceId !== identity.deviceId) || (identity.side === "web" && hasClientIdentity && deviceId !== identity.clientId)) {
+      return NextResponse.json({ error: "معرّف الجهاز لا يطابق هوية جلسة المزامنة." }, { status: 403 });
     }
     const db = await getDb();
     const states = await ensureState(storeId, identity.legacyOwner);

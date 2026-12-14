@@ -2,15 +2,22 @@
 
 import { useState, type CSSProperties } from "react";
 
-type SyncDirection = "from-other" | "send-to-other";
+export type SyncModeName = "manual" | "auto-web" | "auto-windows";
+export type SyncSide = "web" | "windows";
+
 type Props = {
-  desktop: boolean;
+  side: SyncSide;
   linked: boolean;
   online: boolean;
   pendingCount: number;
   message: string;
   busy: boolean;
-  onSync: (direction?: SyncDirection) => Promise<void>;
+  loading: boolean;
+  mode: SyncModeName;
+  isOwner: boolean;
+  intervalSeconds: 10 | 60;
+  onManualSync: () => Promise<void>;
+  onSetMode: (mode: SyncModeName, intervalSeconds: 10 | 60) => Promise<void>;
 };
 
 const panel: CSSProperties = {
@@ -19,103 +26,124 @@ const panel: CSSProperties = {
   borderRadius: 14,
   padding: 20,
   display: "grid",
-  gap: 16
+  gap: 14
 };
 
 const button: CSSProperties = {
   border: "1px solid #d0d7e2",
   borderRadius: 9,
-  padding: "13px 16px",
+  padding: "12px 16px",
   background: "#10213f",
   color: "#fff",
   fontWeight: 700,
   cursor: "pointer",
-  minHeight: 46
+  minHeight: 44
 };
 
 export default function SyncManagementScreen({
-  desktop, linked, online, pendingCount, message, busy, onSync
+  side, linked, online, pendingCount, message, busy, loading,
+  mode, isOwner, intervalSeconds, onManualSync, onSetMode
 }: Props) {
-  const [requested, setRequested] = useState<SyncDirection | null>(null);
-  const firstLabel = desktop ? "تحديث بيانات Windows من الويب" : "تحديث بيانات الويب من Windows";
-  const secondLabel = desktop ? "إرسال بيانات Windows إلى الويب" : "إرسال بيانات الويب إلى Windows";
-  const canSync = !desktop || linked;
+  const [changing, setChanging] = useState(false);
+  const ownMode: SyncModeName = side === "web" ? "auto-web" : "auto-windows";
+  const ownedElsewhere = mode !== "manual" && !isOwner;
+  const manualEnabled = mode === "manual" && !busy && !loading;
+  const autoEnabled = (mode === "manual" || isOwner) && !changing && !loading && linked && online;
 
-  async function run(direction: SyncDirection) {
-    if (busy || !canSync) return;
-    setRequested(direction);
+  async function toggleAutomatic() {
+    if (!autoEnabled) return;
+    setChanging(true);
     try {
-      await onSync(direction);
+      await onSetMode(isOwner ? "manual" : ownMode, intervalSeconds);
     } finally {
-      setRequested(null);
+      setChanging(false);
     }
   }
+
+  async function changeInterval(value: 10 | 60) {
+    if (!isOwner || changing) return;
+    setChanging(true);
+    try {
+      await onSetMode(ownMode, value);
+    } finally {
+      setChanging(false);
+    }
+  }
+
+  const ownerLabel = mode === "auto-web" ? "الموقع" : mode === "auto-windows" ? "برنامج Windows" : "لا يوجد";
 
   return (
     <section dir="rtl" style={{ display: "grid", gap: 16, color: "#172b46" }}>
       <header style={{ ...panel, background: "#f8fafc" }}>
         <div>
-          <h1 style={{ margin: "0 0 8px", fontSize: 24 }}>مركز المزامنة والتحديثات</h1>
+          <h1 style={{ margin: "0 0 8px", fontSize: 24 }}>مركز المزامنة</h1>
           <p style={{ margin: 0, color: "#5b687a", lineHeight: 1.9 }}>
-            من هنا تقدر تبادل بيانات الموقع وبرنامج Windows يدويًا. كل ضغطة تشغّل مزامنة ثنائية الاتجاه: إرسال العمليات المحفوظة على هذا الجهاز ثم استقبال تغييرات الطرف الآخر، من غير استبدال قاعدة بيانات كاملة.
+            اختر طريقة واحدة للمزامنة بين الموقع وبرنامج Windows. الوضع اليدوي يحتاج ضغطة في كل مرة. الوضع التلقائي يجعل هذا الجهاز هو المسؤول عن دورة المزامنة الكاملة، بينما يستقبل الجهاز الآخر التغييرات ويرسل عملياته المحفوظة دون تشغيل دورة مزامنة كاملة ثانية.
           </p>
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 10 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(145px,1fr))", gap: 10 }}>
           <div style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: 10, padding: 13 }}>
             <small style={{ color: "#667085" }}>اتصال هذا الجهاز</small>
             <b style={{ display: "block", marginTop: 6, color: online ? "#067647" : "#b42318" }}>{online ? "متصل بالإنترنت" : "أوفلاين"}</b>
           </div>
           <div style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: 10, padding: 13 }}>
-            <small style={{ color: "#667085" }}>الجهاز المقابل</small>
-            <b style={{ display: "block", marginTop: 6 }}>{desktop ? (linked ? "مرتبط بحساب الموقع" : "غير مرتبط") : "حالة Windows تظهر بعد الفحص"}</b>
+            <small style={{ color: "#667085" }}>مسؤول التحديث التلقائي</small>
+            <b style={{ display: "block", marginTop: 6 }}>{ownerLabel}</b>
           </div>
           <div style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: 10, padding: 13 }}>
-            <small style={{ color: "#667085" }}>عمليات محلية تنتظر الإرسال</small>
+            <small style={{ color: "#667085" }}>عمليات محلية معلقة</small>
             <b style={{ display: "block", marginTop: 6 }}>{pendingCount}</b>
           </div>
         </div>
       </header>
 
-      <div style={{ ...panel }}>
-        <h2 style={{ margin: 0, fontSize: 18 }}>تحديث البيانات يدويًا</h2>
-        <p style={{ margin: 0, color: "#667085", lineHeight: 1.8 }}>
-          {desktop
-            ? "استخدم الأزرار لاستقبال تغييرات الموقع أو إرسال تغييرات هذا البرنامج. المزامنة الفعلية تجمع الاتجاهين في دورة واحدة."
-            : "استخدم الأزرار لإرسال تغييرات الموقع إلى Windows أو استقبال آخر تغييرات Windows التي وصلت إلى السحابة. إذا كان Windows مفتوحًا ومتصلًا، يستقبل تحديثات الموقع تلقائيًا أيضًا."}
-        </p>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(240px,1fr))", gap: 12 }}>
-          <button type="button" disabled={busy || !canSync} onClick={() => void run("from-other")} style={{ ...button, opacity: busy || !canSync ? 0.55 : 1 }}>
-            {requested === "from-other" ? "جارٍ المزامنة..." : firstLabel}
-          </button>
-          <button type="button" disabled={busy || !canSync} onClick={() => void run("send-to-other")} style={{ ...button, background: "#fff", color: "#10213f", opacity: busy || !canSync ? 0.55 : 1 }}>
-            {requested === "send-to-other" ? "جارٍ المزامنة..." : secondLabel}
-          </button>
+      <section style={panel}>
+        <h2 style={{ margin: 0, fontSize: 18 }}>إعداد المزامنة على {side === "web" ? "الموقع" : "برنامج Windows"}</h2>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(230px,1fr))", gap: 12 }}>
+          <div style={{ border: "1px solid #e2e8f0", borderRadius: 11, padding: 15, display: "grid", gap: 10 }}>
+            <b>يدوي</b>
+            <p style={{ margin: 0, color: "#667085", lineHeight: 1.8 }}>لا تتم مزامنة البيانات بمجرد الحفظ. اضغط الزر في كل مرة تريد فيها إرسال واستقبال التغييرات.</p>
+            <button type="button" disabled={!manualEnabled || (side === "windows" && !linked)} onClick={() => void onManualSync()} style={{ ...button, opacity: manualEnabled && (side === "web" || linked) ? 1 : 0.5 }}>
+              {busy ? "جارٍ التحديث..." : "تحديث البيانات الآن"}
+            </button>
+          </div>
+
+          <div style={{ border: "1px solid " + (isOwner ? "#067647" : "#e2e8f0"), borderRadius: 11, padding: 15, display: "grid", gap: 10 }}>
+            <b>تلقائي</b>
+            <p style={{ margin: 0, color: "#667085", lineHeight: 1.8 }}>يعمل في الخلفية على هذا الجهاز فقط. الجهاز الآخر يصبح مستقبِلًا ويرسل عملياته المحفوظة دون بدء دورة مزامنة ثانية.</p>
+            <label style={{ display: "flex", alignItems: "center", gap: 8, color: "#475467" }}>
+              <span>الفحص كل</span>
+              <select value={intervalSeconds} disabled={!isOwner || changing || loading} onChange={event => void changeInterval(Number(event.target.value) === 10 ? 10 : 60)} style={{ border: "1px solid #cbd5e1", borderRadius: 8, padding: 8, background: "#fff" }}>
+                <option value={10}>10 ثوانٍ</option>
+                <option value={60}>دقيقة واحدة</option>
+              </select>
+            </label>
+            <button type="button" disabled={!autoEnabled} onClick={() => void toggleAutomatic()} style={{ ...button, background: isOwner ? "#067647" : "#fff", color: isOwner ? "#fff" : "#10213f", opacity: autoEnabled ? 1 : 0.5 }}>
+              {changing ? "جارٍ التغيير..." : isOwner ? "إيقاف التلقائي" : ownedElsewhere ? "التلقائي مفعّل على الجهاز الآخر" : "تفعيل التلقائي على هذا الجهاز"}
+            </button>
+          </div>
         </div>
-        {!canSync && (
-          <p style={{ margin: 0, color: "#b54708", lineHeight: 1.8 }}>
-            اربط برنامج Windows بحساب الموقع أولًا من صفحة «ربط الجهاز والمزامنة». بعد الربط ستعمل الأزرار هنا.
-          </p>
-        )}
-        {!online && (
-          <p style={{ margin: 0, padding: 12, borderRadius: 9, background: "#fff7ed", color: "#9a3412", lineHeight: 1.8 }}>
-            الجهاز أوفلاين: تقدر تضغط الزر لحفظ طلب المزامنة محليًا. لن تنتقل البيانات بين الأجهزة دون إنترنت، وسيبدأ التنفيذ تلقائيًا عند عودة الاتصال.
-          </p>
-        )}
-      </div>
 
-      <div style={panel} role="status" aria-live="polite">
-        <h2 style={{ margin: 0, fontSize: 18 }}>حالة آخر عملية</h2>
+        {loading && <p style={{ margin: 0, color: "#175cd3" }}>جارٍ قراءة إعدادات المزامنة المشتركة...</p>}
+        {!linked && <p style={{ margin: 0, color: "#b54708", lineHeight: 1.8 }}>{side === "web" ? "لم يتم ربط برنامج Windows بعد. يمكنك استخدام التحديث اليدوي لحفظ بيانات الموقع على السحابة، لكن التبادل مع Windows والتلقائي يحتاجان إتمام الربط." : "اربط برنامج Windows بحساب الموقع أولًا قبل المزامنة."}</p>}
+        {!online && <p style={{ margin: 0, color: "#b54708", lineHeight: 1.8 }}>الجهاز أوفلاين. ستظل بياناتك محفوظة محليًا، لكن تغيير الوضع أو تبادل البيانات يحتاج اتصالًا بالإنترنت.</p>}
+        {ownedElsewhere && <p style={{ margin: 0, color: "#b54708", lineHeight: 1.8 }}>التلقائي مفعّل من {ownerLabel}. أزرار اليدوي والتلقائي هنا متوقفة، ولا يمكن تغيير الوضع إلا من الجهاز الذي فعّله.</p>}
+        {isOwner && <p style={{ margin: 0, color: "#067647", lineHeight: 1.8 }}>هذا الجهاز هو المسؤول الوحيد عن دورة المزامنة الكاملة. اتركه مفتوحًا ومتصلًا بالإنترنت حتى يستمر التحديث التلقائي. أزرار التحكم في الجهاز الآخر متوقفة حتى توقف التلقائي هنا.</p>}
+      </section>
+
+      <section style={panel} role="status" aria-live="polite">
+        <h2 style={{ margin: 0, fontSize: 18 }}>حالة المزامنة</h2>
         <p style={{ margin: 0, lineHeight: 1.9, color: "#475467" }}>{message}</p>
-        {pendingCount > 0 && <b style={{ color: "#b54708" }}>{pendingCount} عملية محلية ما زالت تنتظر الإرسال.</b>}
+        {pendingCount > 0 && <b style={{ color: "#b54708" }}>{pendingCount} عملية محلية ما زالت تنتظر الإرسال أو المراجعة.</b>}
         {busy && <small style={{ color: "#175cd3" }}>جارٍ تنفيذ المزامنة...</small>}
-      </div>
+      </section>
 
-      <div style={{ ...panel, background: "#f8fafc" }}>
-        <h2 style={{ margin: 0, fontSize: 17 }}>مهم بخصوص وضع أوفلاين</h2>
+      <section style={{ ...panel, background: "#f8fafc" }}>
+        <h2 style={{ margin: 0, fontSize: 17 }}>منع تعارض التعديلات</h2>
         <p style={{ margin: 0, color: "#5b687a", lineHeight: 1.9 }}>
-          الصفحة والأزرار تظل متاحة بدون إنترنت، وكل جهاز يحتفظ بتعديلاته محليًا. لكن لا يمكن لجهاز أوفلاين قراءة تغييرات الجهاز الآخر لحظيًا؛ عند عودة الاتصال تُرفع العمليات المعلقة ثم تُسحب التغييرات الجديدة مع الحفاظ على بيانات الطرفين.
+          لو اتعدل نفس المنتج على الجهازين قبل وصول آخر تحديث، السيرفر يرفض التعديل القديم بدل ما يمسح التعديل الأحدث. العملية المرفوضة تظل محفوظة محليًا ويظهر سبب التعارض؛ لا يتم استبدال قاعدة البيانات أو حذف التعديل المحلي تلقائيًا.
         </p>
-      </div>
+      </section>
     </section>
   );
 }
