@@ -1722,7 +1722,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           throw new Error("تم تسجيل حضور الموظف في هذا اليوم بالفعل.");
         }
         const lateMinutes = Number(record.lateMinutes || 0);
-        const validTime = (value: unknown) => /^([01]\\d|2[0-3]):[0-5]\\d$/.test(String(value || ""));
+        const validTime = (value: unknown) => { const parts = String(value || "").split(":"); const hour = Number(parts[0]), minute = Number(parts[1]); return parts.length === 2 && parts[0].length === 2 && parts[1].length === 2 && Number.isInteger(hour) && hour >= 0 && hour <= 23 && Number.isInteger(minute) && minute >= 0 && minute <= 59; };
         if (!Number.isFinite(lateMinutes) || lateMinutes < 0) throw new Error("دقائق التأخير لا يمكن أن تكون سالبة.");
         if (record.checkIn && !validTime(record.checkIn) || record.checkOut && !validTime(record.checkOut)) throw new Error("وقت الحضور أو الانصراف غير صحيح.");
       }
