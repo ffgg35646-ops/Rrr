@@ -765,6 +765,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const type = sale ? 1 : 0;
     const canEditCurrentPrice = sale ? canEditSalePrice : canEditPurchasePrice;
     const canApplyCurrentInvoiceDiscount = sale ? canApplyInvoiceDiscount : canApplyPurchaseInvoiceDiscount;
+    const [editingId, setEditingId] = useState("");
     const [partyId, setPartyId] = useState("");
     const [branchId, setBranchId] = useState(activeBranches[0]?.id || "");
     const [itemId, setItemId] = useState(activeItems[0]?.id || "");
@@ -976,7 +977,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const total = Math.max(0, subtotal - invoiceDiscountValue);
     const updateLine = (index: number, patch: Partial<DraftLine>) => setLines((old) => old.map((line, i) => i === index ? { ...line, ...patch } : line));
     const reset = () => {
-      setPartyId(""); setBranchId(activeBranches[0]?.id || ""); setDate(today()); setCode(""); setEditingCode(false);
+      setEditingId(""); setPartyId(""); setBranchId(activeBranches[0]?.id || ""); setDate(today()); setCode(""); setEditingCode(false);
       setLines([blankLine()]); setInvoiceDiscount("0"); setInvoiceDiscountType("p"); setNotes(""); setAttachments([]);
     };
     const addFiles = async (files: FileList | null) => {
@@ -999,6 +1000,27 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       setReceivingId("");
       if (ok) feedback("تم استلام أمر الشراء وإنشاء فاتورة المشتريات وتحديث المخزون وحساب المورد.");
     };
+    const editOrder = (order: PurchaseOrder) => {
+      if (order.status === "مستلم" || order.convertedInvoiceId) return;
+      setEditingId(order.id); setPartyId(order.partyId); setBranchId(order.branchId); setDate(order.date);
+      setCode(order.code); setEditingCode(true); setInvoiceDiscount(String(order.invoiceDiscount || 0));
+      setInvoiceDiscountType(order.invoiceDiscountType); setNotes(order.notes || ""); setAttachments(order.attachments || []);
+      setLines(order.lines.map((line) => ({
+        itemId: line.itemId, variantId: line.variantId || "", description: line.description || "",
+        quantity: String(line.quantity), price: String(line.price), discount: String(line.discount || 0),
+        discountType: line.discountType, tax: String(line.tax || 0), taxId: line.taxId || "",
+        taxIncluded: Boolean(line.taxIncluded)
+      })));
+      feedback("تم تحميل أمر الشراء للتعديل.");
+    };
+    const deleteOrder = async (order: PurchaseOrder) => {
+      if (order.status === "مستلم" || order.convertedInvoiceId) return;
+      if (!window.confirm("حذف أمر الشراء " + order.code + "؟ لا يمكن التراجع عن الحذف.")) return;
+      setReceivingId(order.id);
+      const ok = await run("purchaseOrder.delete", { purchaseOrderId: order.id });
+      setReceivingId("");
+      if (ok) { if (editingId === order.id) reset(); feedback("تم حذف أمر الشراء."); }
+    };
     const save = async (event: FormEvent, status: PurchaseOrder["status"]) => {
       event.preventDefault();
       if (!partyId) return feedback("اختر المورد.", "error");
@@ -1008,20 +1030,21 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       if (Number(invoiceDiscount) < 0 || invoiceDiscountValue > subtotal) return feedback("خصم الفاتورة لا يمكن أن يتجاوز الإجمالي.", "error");
       setSaving(true);
       const purchaseOrder: PurchaseOrder = {
-        id: makeId(), code: (code.trim() || nextCode), partyId, branchId, date,
+        id: editingId || makeId(), code: (code.trim() || nextCode), partyId, branchId, date,
         lines: lines.map((line, index) => ({
           itemId: line.itemId, ...(line.variantId ? { variantId: line.variantId } : {}), description: line.description, quantity: Number(line.quantity), price: Number(line.price),
           discount: Number(line.discount) || 0, discountType: line.discountType, tax: Number(line.tax) || 0, ...(line.taxId ? { taxId: line.taxId } : {}), taxIncluded: line.taxIncluded, total: lineAmounts[index]
         })),
         subtotal: Math.round(subtotal * 100) / 100, invoiceDiscount: Number(invoiceDiscount) || 0,
-        invoiceDiscountType, total: Math.round(total * 100) / 100, notes, attachments, status, createdAt: new Date().toISOString()
+        invoiceDiscountType, total: Math.round(total * 100) / 100, notes, attachments, status,
+        createdAt: editingId ? snapshot.purchaseOrders.find((order) => order.id === editingId)?.createdAt || new Date().toISOString() : new Date().toISOString()
       };
       const ok = await run("purchaseOrder.save", { purchaseOrder });
       setSaving(false);
       if (ok) { feedback(status + " محفوظ بنجاح."); reset(); }
     };
     return <>
-      <Panel title="إضافة طلب شراء" hint="أنشئ طلبًا أو أمر شراء للمورد دون التأثير على المخزون أو حساب المورد قبل إصدار فاتورة المشتريات.">
+      <Panel title={editingId ? "تعديل طلب الشراء" : "إضافة طلب شراء"} hint="أنشئ طلبًا أو أمر شراء للمورد، ثم استلمه لإنشاء فاتورة المشتريات وتحديث المخزون وحساب المورد.">
         <form onSubmit={(event) => void save(event, "أمر شراء")}>
           <div className="erp-form-grid">
             <Field label="الرقم"><div className="erp-inline-fields"><TextInput value={code || nextCode} readOnly={!editingCode} onChange={(e) => setCode(e.target.value)} dir="ltr" /><Action type="button" kind="secondary" onClick={() => { setEditingCode(true); setCode(code || nextCode); }}>تعديل</Action></div></Field>
@@ -1074,7 +1097,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         <DataTable headers={["الرقم", "التاريخ", "المورد", "المستودع", "الحالة", "عدد البنود", "الإجمالي", "الإجراء"]}>
           {snapshot.purchaseOrders.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((order) => {
             const linkedInvoice = order.convertedInvoiceId ? snapshot.docs.find((doc) => doc.id === order.convertedInvoiceId) : undefined;
-            return <tr key={order.id}><td>{order.code}</td><td>{dateText(order.date)}</td><td>{snapshot.parties.find((party) => party.id === order.partyId)?.n || "—"}</td><td>{snapshot.branches.find((branch) => branch.id === order.branchId)?.n || "—"}</td><td>{order.status}</td><td>{order.lines.length}</td><td>{formatMoney(order.total)}</td><td>{order.status === "أمر شراء" && !order.convertedInvoiceId ? <Action type="button" disabled={receivingId === order.id} onClick={() => void receive(order)}>{receivingId === order.id ? "جارٍ الاستلام..." : "استلام وإنشاء فاتورة"}</Action> : linkedInvoice ? <span>{linkedInvoice.code || "فاتورة مشتريات"}</span> : "—"}</td></tr>;
+            return <tr key={order.id}><td>{order.code}</td><td>{dateText(order.date)}</td><td>{snapshot.parties.find((party) => party.id === order.partyId)?.n || "—"}</td><td>{snapshot.branches.find((branch) => branch.id === order.branchId)?.n || "—"}</td><td>{order.status}</td><td>{order.lines.length}</td><td>{formatMoney(order.total)}</td><td>{linkedInvoice ? <span>{linkedInvoice.code || "فاتورة مشتريات"}</span> : order.status === "مستلم" ? "تم الاستلام" : <div className="erp-inline-fields">{order.status === "أمر شراء" ? <Action type="button" disabled={receivingId === order.id} onClick={() => void receive(order)}>{receivingId === order.id ? "جارٍ الاستلام..." : "استلام وإنشاء فاتورة"}</Action> : null}<Action type="button" kind="secondary" disabled={receivingId === order.id} onClick={() => editOrder(order)}>تعديل</Action><Action type="button" kind="danger" disabled={receivingId === order.id} onClick={() => void deleteOrder(order)}>حذف</Action></div>}</td></tr>;
           })}
           {!snapshot.purchaseOrders.length && <Empty>لا توجد طلبات شراء مسجلة.</Empty>}
         </DataTable>
