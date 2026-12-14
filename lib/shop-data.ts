@@ -2390,9 +2390,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
             return Number(line.q) * promotion;
           })
         : 0;
+      const manualDiscount = Math.max(0, discount - verifiedPromotionDiscount);
       if (isSale && doc.name === "المبيعات" && grossAmount > 0 &&
-        discount / grossAmount * 100 > configuredLimit &&
-        discount > verifiedPromotionDiscount + 0.0001 &&
+        manualDiscount / grossAmount * 100 > configuredLimit &&
         !String(doc.discountApprovedBy || "").trim()) {
         throw new Error("الخصم اليدوي تجاوز الحد المسموح للكاشير ويحتاج اعتماد مدير.");
       }
