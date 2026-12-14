@@ -32,7 +32,7 @@ test("accepting a public menu order creates one sale invoice and reduces branch 
 test("delivering a prepared order can collect cash and settle its linked invoice once",()=>{
  const prepared=transitionPublicMenuOrder(seeded(),order(),"قيد التجهيز",-1,at);
  const ready=transitionPublicMenuOrder(prepared.snapshot,{...order(),...prepared.patch},"جاهز",-1,new Date("2026-12-14T10:05:00.000Z"));
- const savedOrder={...order(),...ready.patch};
+ const savedOrder={...order(),...prepared.patch,...ready.patch};
  const delivered=transitionPublicMenuOrder(ready.snapshot,savedOrder,"تم التسليم",0,new Date("2026-12-14T10:10:00.000Z"));
  assert.equal(delivered.snapshot.docs[0].paidAmount,200);
  assert.equal(delivered.snapshot.balances[0],200);
