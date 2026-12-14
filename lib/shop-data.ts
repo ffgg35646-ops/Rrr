@@ -760,6 +760,13 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (sign < 0 && state.balances[account] < amount) throw new Error("رصيد الحساب لا يكفي للسحب.");
       state.balances[account] += sign * amount;
       state.capitalMovements.unshift({ id: operation.id, date: today(), kind, amount, account: account as AccountIndex, note: String(payload.note || "").trim() });
+      const cashCode = ["1101", "1102", "1103"][account];
+      const capitalCode = "3101";
+      if (!state.financeAccounts.some((entry) => entry.code === cashCode && entry.active) || !state.financeAccounts.some((entry) => entry.code === capitalCode && entry.active)) throw new Error("حساب النقدية أو رأس المال غير موجود في دليل الحسابات.");
+      const lines: JournalLine[] = kind === "إضافة"
+        ? [{ account: cashCode, note: "إيداع رأس مال", debit: amount, credit: 0 }, { account: capitalCode, note: "رأس المال المدفوع", debit: 0, credit: amount }]
+        : [{ account: capitalCode, note: "مسحوبات المالك", debit: amount, credit: 0 }, { account: cashCode, note: "سحب من الخزينة", debit: 0, credit: amount }];
+      state.journalEntries.unshift({ id: operation.id + "-capital-entry", no: "CAP-" + String(state.capitalMovements.length).padStart(6, "0"), date: today(), description: (kind === "إضافة" ? "إضافة رأس مال" : "سحب من رأس المال") + (payload.note ? " · " + String(payload.note) : ""), source: "رأس المال", lines, total: amount, status: "تمت", createdAt: opDate });
       addLedger(state, operation, account, sign * amount, (kind === "إضافة" ? "إضافة رأس مال" : "سحب من رأس المال") + (payload.note ? " · " + String(payload.note) : ""));
       addTransaction(state, operation, kind === "إضافة" ? "إضافة رأس مال" : "سحب رأس مال", String(payload.note || ""), account, amount);
       break;
