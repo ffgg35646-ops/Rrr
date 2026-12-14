@@ -624,6 +624,49 @@ test("clinic consultations, prescriptions, tests and insurance policies require 
   }),/نسبة التغطية/);
 });
 
+test("law office cases, hearings, tasks and documents stay linked to clients, courts and team", () => {
+  let state = createDefaultSnapshot();
+  state.systemSettings.preferences = {
+    ...state.systemSettings.preferences,
+    businessSystems: {
+      "law-office": {
+        "module-02": [{ id:"client-1",name:"الموكل الأول" }],
+        "module-03": [],
+        "module-04": [{ id:"court-1",name:"محكمة طنطا",circuit:"الدائرة الأولى" }],
+        "module-05": [],
+        "module-06": [],
+        "module-07": [{ id:"lawyer-1",name:"محامي المكتب" }],
+        "module-08": [],
+        "module-09": []
+      }
+    }
+  };
+  state = saveBusiness(state,"case-create","law-office","module-03",{
+    id:"case-1",caseNo:"C-100",client:"الموكل الأول",caseType:"مدني",court:"محكمة طنطا",
+    lawyer:"محامي المكتب",filingDate:"2026-12-14",status:"منظورة"
+  });
+  state = saveBusiness(state,"hearing-create","law-office","module-05",{
+    id:"hearing-1",caseNo:"C-100",court:"محكمة طنطا",sessionDate:"2026-12-20",sessionTime:"10:00"
+  });
+  state = saveBusiness(state,"task-create","law-office","module-06",{
+    id:"task-1",task:"إعداد مذكرة",caseNo:"C-100",assignedTo:"محامي المكتب",dueDate:"2026-12-18",priority:"عالية",status:"جديدة"
+  });
+  state = saveBusiness(state,"document-create","law-office","module-08",{
+    id:"document-1",caseNo:"C-100",documentType:"مذكرة",documentNo:"DOC-100",date:"2026-12-14",description:"مذكرة دفاع"
+  });
+  const legal = state.systemSettings.preferences.businessSystems["law-office"];
+  assert.equal(legal["module-03"].length,1);
+  assert.equal(legal["module-05"].length,1);
+  assert.equal(legal["module-06"].length,1);
+  assert.equal(legal["module-08"].length,1);
+  assert.throws(()=>saveBusiness(state,"bad-task","law-office","module-06",{
+    id:"task-2",task:"مهمة",caseNo:"UNKNOWN",assignedTo:"محامي المكتب",dueDate:"2026-12-18",priority:"عالية",status:"جديدة"
+  }),/رقم القضية غير مسجل/);
+  assert.throws(()=>saveBusiness(state,"bad-document","law-office","module-08",{
+    id:"document-2",caseNo:"UNKNOWN",documentType:"مذكرة",documentNo:"DOC-101",date:"2026-12-14",description:"مستند"
+  }),/رقم القضية غير مسجل/);
+});
+
 test("specialized appointment and attendance conflicts are rejected by the data layer", () => {
   const cases = [
     {system:"clinic",module:"module-04",seed:{
