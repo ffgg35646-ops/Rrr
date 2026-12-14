@@ -1653,6 +1653,20 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const doctorRecord = relatedRows("module-03").find((row) => String(row.name || "").trim() === doctor);
         if (!doctorRecord || String(doctorRecord.status || "نشط") === "غير نشط") throw new Error("الطبيب غير مسجل أو غير نشط.");
         if (!validDate(record.date) || timeMinutes(record.time) < 0) throw new Error("تاريخ أو وقت الموعد غير صحيح.");
+        const status = String(record.status || previousRecord?.status || "جديد");
+        const transitions: Record<string, string[]> = {
+          "جديد": ["مؤكد", "ملغي"],
+          "مؤكد": ["حضر", "لم يحضر", "ملغي"],
+          "حضر": [],
+          "لم يحضر": [],
+          "ملغي": []
+        };
+        if (!Object.prototype.hasOwnProperty.call(transitions, status)) throw new Error("حالة موعد العيادة غير صحيحة.");
+        const previousStatus = String(previousRecord?.status || "جديد");
+        if (previousRecord && status !== previousStatus && !(transitions[previousStatus] || []).includes(status)) {
+          throw new Error("لا يمكن إعادة فتح موعد تم إنهاؤه أو إلغاؤه.");
+        }
+        record.status = status;
       }
       if (systemKey === "clinic" && ["module-05","module-06"].includes(moduleKey)) {
         const patient = String(record.patient || "").trim();
@@ -1736,6 +1750,20 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (overlap) throw new Error("يوجد حجز آخر متداخل مع وقت الحلاق.");
         record.servicePrice = Math.round(servicePrice * 100) / 100;
         record.serviceDuration = serviceDuration;
+        const status = String(record.status || previousRecord?.status || "محجوز");
+        const transitions: Record<string, string[]> = {
+          "محجوز": ["مؤكد", "ملغي"],
+          "مؤكد": ["تم", "لم يحضر", "ملغي"],
+          "تم": [],
+          "لم يحضر": [],
+          "ملغي": []
+        };
+        if (!Object.prototype.hasOwnProperty.call(transitions, status)) throw new Error("حالة حجز الصالون غير صحيحة.");
+        const previousStatus = String(previousRecord?.status || "محجوز");
+        if (previousRecord && status !== previousStatus && !(transitions[previousStatus] || []).includes(status)) {
+          throw new Error("لا يمكن إعادة فتح حجز صالون منتهي أو ملغي.");
+        }
+        record.status = status;
       }
       if (systemKey === "salon" && moduleKey === "module-06") {
         const ticketNo = String(record.ticketNo || "").trim();
@@ -2012,9 +2040,19 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (String(record.status || "نشط") === "نشط" && activeOverlap) {
           throw new Error("يوجد اشتراك نشط متداخل لهذا العضو في نفس الفترة.");
         }
-        if (!["نشط", "مجمد", "منتهي", "ملغي"].includes(String(record.status || "نشط"))) {
-          throw new Error("حالة اشتراك الجيم غير صحيحة.");
+        const status = String(record.status || previousRecord?.status || "نشط");
+        if (!["نشط", "مجمد", "منتهي", "ملغي"].includes(status)) throw new Error("حالة اشتراك الجيم غير صحيحة.");
+        const previousStatus = String(previousRecord?.status || "نشط");
+        const allowedTransitions: Record<string, string[]> = {
+          "نشط": ["مجمد", "منتهي", "ملغي"],
+          "مجمد": ["نشط", "منتهي", "ملغي"],
+          "منتهي": [],
+          "ملغي": []
+        };
+        if (previousRecord && status !== previousStatus && !(allowedTransitions[previousStatus] || []).includes(status)) {
+          throw new Error("لا يمكن إعادة فتح اشتراك منتهي أو ملغي؛ أنشئ اشتراكًا جديدًا.");
         }
+        record.status = status;
       }
       if (systemKey === "real-estate" && moduleKey === "module-02") {
         if (!["سكني", "تجاري", "إداري", "أرض", "مصيفي"].includes(String(record.type || ""))) {
@@ -2244,8 +2282,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const start = String(record.warrantyStart || ""), end = String(record.warrantyEnd || "");
         if (!registeredSerial) throw new Error("الرقم التسلسلي غير مسجل في سجل الأجهزة.");
         if (!validDate(start) || !validDate(end) || end < start) throw new Error("راجع بداية الضمان ونهايته؛ يجب أن تكون النهاية بعد البداية.");
-        if (!["ساري", "منتهي", "موقوف"].includes(String(record.status || "ساري"))) throw new Error("حالة الضمان غير صحيحة.");
-        if (end < today() && String(record.status || "") === "ساري") record.status = "منتهي";
+        const status = String(record.status || "ساري");
+        if (!["ساري", "منتهي", "موقوف"].includes(status)) throw new Error("حالة الضمان غير صحيحة.");
+        record.status = end < today() && status === "ساري" ? "منتهي" : status;
       }
       if (systemKey === "computer-shop" && moduleKey === "module-08") {
         const serial = String(record.serial || "").trim();
