@@ -49,6 +49,7 @@ function makeId() {
 }
 
 function syncBearerForSession(session: AuthSession) {
+  // Remote staff must never inherit the paired device owner's bearer token.
   if (session.localUser) {
     if (session.remoteStaff) return session.token || "";
     return session.deviceOwner ? session.deviceToken || "" : "";
