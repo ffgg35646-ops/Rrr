@@ -119,6 +119,21 @@ test("restaurant sale consumes every recipe ingredient and creates a linked kitc
   assert.equal(ticket.itemName, "وجبة أرز × 3");
 });
 
+test("restaurant ignores client-supplied menu prices and recalculates order totals from the saved menu", () => {
+  const initial = restaurantSnapshot();
+  const forged = makeDineInOrder({
+    quantity: 3,
+    unitPrice: 1,
+    total: 3,
+    lines: [{ itemCode: "MEAL-01", itemName: "وجبة أرز", quantity: 3, unitPrice: 1 }]
+  });
+  const saved = saveBusiness(initial, "op-forged-menu-price", "restaurant", "module-04", forged);
+  const order = saved.systemSettings.preferences.businessSystems.restaurant["module-04"][0];
+  assert.equal(order.lines[0].unitPrice, 90);
+  assert.equal(order.subtotal, 270);
+  assert.equal(order.total, 270);
+});
+
 test("restaurant orders support multiple menu items and combine repeated ingredient consumption", () => {
   const initial = restaurantSnapshot();
   const system = initial.systemSettings.preferences.businessSystems.restaurant;
