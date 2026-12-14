@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { applyShopOperation, EMPTY_SNAPSHOT, normaliseSnapshot } from "../lib/shop-data.ts";
+import { applyShopOperation, createDefaultSnapshot } from "../lib/shop-data.ts";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 
@@ -28,7 +28,7 @@ test("restaurant appears in the specialized menu and has operational modules", (
 });
 
 test("restaurant orders deduct ingredient stock and deleting the order restores it", () => {
-  const initial = normaliseSnapshot(EMPTY_SNAPSHOT);
+  const initial = createDefaultSnapshot();
   initial.systemSettings.preferences = {
     ...initial.systemSettings.preferences,
     businessSystems: {
@@ -69,7 +69,7 @@ test("restaurant orders deduct ingredient stock and deleting the order restores 
 });
 
 test("restaurant purchases add ingredient stock", () => {
-  const initial = normaliseSnapshot(EMPTY_SNAPSHOT);
+  const initial = createDefaultSnapshot();
   initial.systemSettings.preferences = {
     ...initial.systemSettings.preferences,
     businessSystems: {
