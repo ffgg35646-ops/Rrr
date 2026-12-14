@@ -8,8 +8,24 @@ async function deviceIdentity(){
   const db=localDb();
   let id=(await db.kv.get("deviceId"))?.value as string|undefined;
   let secret=(await db.kv.get("deviceSecret"))?.value as string|undefined;
-  if(!id){id="dev_"+randomText(16);await db.kv.put({key:"deviceId",value:id});}
-  if(!secret){secret=randomText(32);await db.kv.put({key:"deviceSecret",value:secret});}
+  const bridge=(window as Window&{rrrDesktop?:{
+    getDeviceIdentity?:()=>Promise<{deviceId?:string;deviceSecret?:string}|null>;
+    saveDeviceIdentity?:(identity:{deviceId:string;deviceSecret:string})=>Promise<{ok?:boolean}>;
+  }}).rrrDesktop;
+  if(bridge){
+    if(id){
+      if(!secret)secret=randomText(32);
+      await bridge.saveDeviceIdentity?.({deviceId:id,deviceSecret:secret});
+    }else{
+      const native=await bridge.getDeviceIdentity?.();
+      if(native?.deviceId&&native.deviceSecret){id=native.deviceId;secret=native.deviceSecret;}
+    }
+  }
+  if(!id)id="dev_"+randomText(16);
+  if(!secret)secret=randomText(32);
+  await db.kv.put({key:"deviceId",value:id});
+  await db.kv.put({key:"deviceSecret",value:secret});
+  if(bridge)await bridge.saveDeviceIdentity?.({deviceId:id,deviceSecret:secret});
   return {deviceId:id,deviceSecret:secret};
 }
 export default function DevicePairingScreen({session,onSessionUpdate}:Props){
