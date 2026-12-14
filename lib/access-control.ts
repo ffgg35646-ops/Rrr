@@ -144,7 +144,31 @@ export function canApproveInvoiceDiscount(snapshot: ShopSnapshot, access: Access
   const discount = Number(invoice.disc || 0);
   const configured = Number(snapshot.systemSettings.preferences?.cashierDiscountLimitPercent ?? 10);
   const limit = Number.isFinite(configured) ? Math.max(0, Math.min(100, configured)) : 10;
-  if (gross <= 0 || discount / gross * 100 <= limit) return true;
+
+  // Verify clothing promotion savings from the server catalog, then apply the
+  // cashier limit only to the remaining manually-entered discount.
+  const verifiedPromotionDiscount = invoice.sourceSystem === "clothing"
+    ? cart.reduce((sum, line) => {
+        const item = snapshot.items.find((entry) => entry.id === String(line.itemId || ""));
+        if (!item) return sum;
+        const variant = line.variantId
+          ? item.variants?.find((entry) => entry.id === String(line.variantId) && !entry.off)
+          : undefined;
+        if (item.variants?.length && !variant) return sum;
+        const basePrice = Number(variant?.price ?? item.price);
+        const date = String(invoice.date || new Date().toISOString().slice(0, 10));
+        const bestPromotion = snapshot.clothingPromotions
+          .filter((offer) => offer.active && offer.startsAt <= date && offer.endsAt >= date &&
+            (offer.target === "all" || (offer.target === "category" && offer.targetId === item.cat) ||
+              (offer.target === "item" && offer.targetId === item.id)))
+          .reduce((best, offer) => Math.max(best, Math.min(basePrice,
+            offer.kind === "p" ? basePrice * Number(offer.value) / 100 : Number(offer.value))), 0);
+        return sum + Number(line.q || 0) * bestPromotion;
+      }, 0)
+    : 0;
+  const manualDiscount = Math.max(0, discount - verifiedPromotionDiscount);
+  if (gross <= 0 || manualDiscount / gross * 100 <= limit) return true;
+
   const role = String(access.roleName || "").trim().toLowerCase();
   const canApprove = access.privileged || ["admin", "manager", "مدير", "مدير النظام", "مدير فرع"].includes(role);
   return canApprove && Boolean(String(invoice.discountApprovedBy || "").trim());
