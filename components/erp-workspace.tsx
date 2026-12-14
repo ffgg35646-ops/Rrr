@@ -2003,7 +2003,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         ["تقرير الحضور","حضور الموظفين حسب الفترة والأقسام والفروع.","hr_attendance"],
         ["تقرير المرتبات","المرتبات المدفوعة حسب الموظف والفرع والشهر أو السنة.","hr_salaries"],
         ["تقارير الإجازات","إجازات الموظفين حسب النوع والفرع والقسم.","hr_leaves"],
-        ["تقرير أرصدة الإجازات","المستحق والمستهلك والمتبقي لكل موظف في تاريخ معين.","hr_leave_balances"],
+        ["تقرير استخدام الإجازات","الأيام المعتمدة والمعلقة لكل موظف؛ الاستحقاق السنوي يحتاج إعداد سياسة منفصلة.","hr_leave_balances"],
         ["تقرير السلف","سلف الموظفين والمسدد منها في تاريخ معين ومرتب خلال فترة.","hr_advances"]
       ] as const;
       rows = <>{hrCards.map(([name,desc,key])=><tr key={key}><td><b>{name}</b><div className="erp-muted">{desc}</div></td><td>{key === "hr_leaves" || key === "hr_advances" ? <><Action kind="secondary" onClick={()=>setReport(key + "_summary")}>ملخص</Action> <Action kind="secondary" onClick={()=>setReport(key + "_detailed")}>تفصيلي</Action></> : <Action kind="secondary" onClick={()=>setReport(key)}>عرض التقرير</Action>}</td></tr>)}</>;
@@ -2033,7 +2033,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         csvRows = records.map((record) => [employeeLabel(String(record.employeeId || "")),String(record.month || ""),Number(record.basic || 0),Number(record.allowances || 0),Number(record.deductions || 0),Number(record.net || 0),String(record.status || "مسودة")]);
         summary = [["عدد مسيرات الرواتب",records.length],["إجمالي صافي المسيرات",fmt(sum(records.map((record) => Number(record.net || 0))))],["المسيرات المصروفة",records.filter((record) => record.status === "تم الصرف").length],["إجمالي المصروف فعليًا",fmt(sum(records.filter((record) => record.status === "تم الصرف").map((record) => Number(record.net || 0))))]];
       } else if (report === "hr_leaves_summary" || report === "hr_leaves_detailed" || report === "hr_leaves") {
-        const records = hr.leaves.filter((record) => inRange(String(record.from || record.date || "")) && employeeInBranch(String(record.employeeId || "")));
+        const records = hr.leaves.filter((record) => (!from || String(record.to || record.from || record.date || "") >= from) && (!to || String(record.from || record.date || "") <= to) && employeeInBranch(String(record.employeeId || "")));
         if (report === "hr_leaves_summary") {
           const grouped = new Map<string,{employee:string;approved:number;pending:number;rejected:number;count:number}>();
           records.forEach((record) => {
@@ -2073,7 +2073,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         if (report === "hr_advances_summary") {
           const total = sum(values.filter((record) => ["معتمد","تم الصرف"].includes(String(record.status || ""))).map((record) => Number(record.amount || 0)));
           headers = ["عدد الطلبات","إجمالي السلف المعتمدة/المصروفة","إجمالي المسدد","المتبقي"];
-          rows = <tr><td>{values.length}</td><td>{fmt(total)}</td><td>{fmt(sum(values.map((record) => Number(record.paid || 0)))}</td><td>{fmt(sum(values.map((record) => record.remaining)))}</td></tr>;
+          rows = <tr><td>{values.length}</td><td>{fmt(total)}</td><td>{fmt(sum(values.map((record) => Number(record.paid || 0))))}</td><td>{fmt(sum(values.map((record) => record.remaining)))}</td></tr>;
           csvRows = [[values.length,total,sum(values.map((record) => Number(record.paid || 0))),sum(values.map((record) => record.remaining))]];
           summary = [["عدد الطلبات",values.length],["إجمالي المتبقي",fmt(sum(values.map((record) => record.remaining)))]];
         } else {
@@ -2111,7 +2111,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           <div className="erp-form-actions"><Action kind="secondary" onClick={()=>window.print()}>طباعة</Action><Action kind="secondary" onClick={()=>setTemplateOpen(true)}>PDF</Action><Action onClick={applyExport}>Excel</Action></div>
         </div>
       </Panel>
-      <div className="erp-page-title"><div><span>{title}</span><h2>{title}</h2></div><small>{hrReport ? "بيانات الموارد البشرية غير متاحة حاليًا" : (isStatement ? "لقطة من الأرصدة الحالية" : "الفترة: "+from+" إلى "+to)}</small></div>
+      <div className="erp-page-title"><div><span>{title}</span><h2>{title}</h2></div><small>{hrReport ? "البيانات من سجلات الموارد البشرية المحفوظة" : (isStatement ? "لقطة من الأرصدة الحالية" : "الفترة: "+from+" إلى "+to)}</small></div>
       {summary.length > 0 && <SummaryCards items={summary} />}
       <Panel title={title}>
         {report === "income_statement" && <p className="erp-muted">القائمة مبنية على فواتير البيع والمرتجعات وتكلفة الأصناف والمصروفات والإيرادات المسجلة. لا تشمل بعد ترحيلًا آليًا شاملًا لكل القيود أو الضرائب، كما أن المصروفات الحالية غير مرتبطة بفرع.</p>}
