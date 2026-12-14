@@ -29,8 +29,7 @@ export async function getLicenseAccessError(db: Db, platform: LicensePlatform, d
   if (!deviceId) return null;
   const record = await db.collection<LicenseDeviceRecord>("license_devices")
     .findOne({ _id: licenseDeviceKey(platform, deviceId) });
-  // Existing installs register themselves at the next successful login/check.
-  if (!record) return null;
+  if (!record) return "هذا الجهاز غير مسجل في نظام التراخيص. افتح التطبيق واتصل بالإنترنت لإكمال تسجيله.";
   if (record.blockedAt) return "هذا الجهاز محظور من لوحة الإدارة. تواصل مع الدعم عبر واتساب.";
   if (record.activatedAt) return null;
   if (record.trialEndsAt && record.trialEndsAt.getTime() <= Date.now()) {
