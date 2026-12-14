@@ -28,6 +28,9 @@ export async function POST(request: Request) {
     if (platform === "web" && !session?.storeId) {
       return NextResponse.json({ error: "سجل الدخول إلى حساب الموقع أولًا." }, { status: 401 });
     }
+    if (platform === "web" && session?.deviceId && session.deviceId !== deviceId) {
+      return NextResponse.json({ error: "هوية متصفح الويب لا تطابق جلسة الدخول." }, { status: 403 });
+    }
     if (platform === "windows" && linkedDevice && linkedDevice.deviceId !== deviceId) {
       return NextResponse.json({ error: "هوية برنامج Windows لا تطابق الجهاز المرتبط." }, { status: 403 });
     }
