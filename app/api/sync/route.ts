@@ -4,6 +4,7 @@ import { getDb, getMongoClient } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
 import { getActiveDevice } from "@/lib/device-sync-auth";
 import { getLicenseAccessError } from "@/lib/license-device";
+import { isAppendOnlyOperation } from "@/lib/sync-policy";
 import { canApplyOperation, canAccessHRMSOperation, canAccessBranchOperation, canApproveInvoiceDiscount, canDecideBusinessReturn, restrictOperationForAccess, restrictSnapshotForAccess, type AccessContext } from "@/lib/access-control";
 import {
   applyShopOperation,
@@ -271,8 +272,6 @@ export async function POST(request: Request) {
     const states = await ensureState(storeId, identity.legacyOwner);
     const appliedIds: string[] = [];
     const rejected: Array<{ id: string; reason: string; retryable?: boolean }> = [];
-    const appendOnlyTypes = new Set(["sale", "purchase", "expense", "invoice.create", "voucher.create", "stock.adjust", "transfer.create", "expense.create", "account.adjust", "money.transfer", "check.create", "bank.match", "hrms.save", "hrms.status", "business.record.save", "business.record.delete", "crm.activity.add", "project.task.comment", "approval.submit", "approval.decide", "purchaseOrder.approval", "data.import"]);
-
     for (const operation of ops) {
       const id = String(operation?.id || "");
       if (!id || id.length > 120 || !String(operation?.type || "")) {
@@ -536,7 +535,7 @@ export async function POST(request: Request) {
           // state. Absolute edits must be rejected when another device changed
           // the shared state after this device's base revision.
           const baseVersion = Number(operation.baseVersion || 0);
-          if (!appendOnlyTypes.has(operation.type) && baseVersion < currentVersion) {
+          if (!isAppendOnlyOperation(currentSnapshot, operation) && baseVersion < currentVersion) {
             const externalChanges = await events.countDocuments({
               tenantId: storeId,
               sequence: { $gt: baseVersion, $exists: true },
