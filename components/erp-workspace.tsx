@@ -297,7 +297,10 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     { id: "bank", name: "تحويل / بطاقة", accountType: "الحسابات البنكية", treasuryId: "" },
     { id: "wallet", name: "محفظة", accountType: "محافظ إلكترونية", treasuryId: "" }
   ];
-  const run = async (type: string, payload: Record<string, unknown>): Promise<boolean> => {
+
+  const customPartyFields = Array.isArray(preferences.customFields)
+    ? preferences.customFields as Array<{ id: string; name: string; entity: string; type: string; required: boolean }>
+    : [];  const run = async (type: string, payload: Record<string, unknown>): Promise<boolean> => {
     feedback("");
     try {
       await onCommit(type, payload);
