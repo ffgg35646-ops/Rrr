@@ -1,12 +1,12 @@
 # السيستم — نظام إدارة الأعمال
 
-Arabic RTL shop-management and point-of-sale system built with an online-first, offline-capable workflow. The interface uses a navy-and-gold visual identity.
+Arabic RTL shop-management and point-of-sale system built with an offline-first workflow and automatic synchronization when connectivity is available. The interface uses a navy-and-gold visual identity.
 
 ## Current functionality
 
 - Arabic login screen, dashboard, store-name editing, online/offline indicator, and pending-sync banner.
 - Local IndexedDB storage using Dexie, with a queue of unique operations waiting for the server.
-- MongoDB-backed online source of truth and a PWA shell for reopening the app after a successful first online visit.
+- Local IndexedDB is the immediate working store; queued operations synchronize with MongoDB when online. The PWA shell supports reopening previously loaded screens.
 - Sales, purchases, sales returns, purchase returns, discounts, multiple payment accounts, deferred invoices, seller attribution, and stock updates.
 - Items, categories, barcode values, customer/supplier accounts, branches, branch transfers, opening inventory, adjustments, waste, stocktaking sessions, and printable Code 39 barcode labels.
 - Apparel product variants with size, color, model, season, distinct SKU/barcode, price/cost/reorder level, and branch-level stock. Variants flow through POS/invoices/returns, purchase orders, quotations, stock adjustments, stocktaking, branch transfers, and printable variant barcode labels.
@@ -29,7 +29,7 @@ In a normal web browser, complete one successful online login before using that 
 
 ## Online/offline priority
 
-- MongoDB is the shared source of truth. Every device reads its latest snapshot from the server when connected.
+- IndexedDB is the local working source for the device. MongoDB is the shared synchronization target; the client must preserve pending local operations and never replace local data with an empty or older cloud snapshot.
 - Offline transactions are submitted as individual operations with unique IDs; retrying the same operation does not apply it twice.
 - Additive operations (invoices, receipts, payments, expense entries, transfers, and stock deltas) are applied to the latest server snapshot, with current balance and stock validation.
 - Absolute edits (for example, store settings, editing an existing item/customer/branch/user/seller, setting opening balances, or replacing stock quantities) carry the server revision they were based on. If a newer online revision exists, the stale offline edit is rejected and the online data is retained.
@@ -78,8 +78,8 @@ The desktop executable is a Windows client, not a bundled MongoDB server. Online
 
 New online registrations require a verified email address. Configure these server environment variables before enabling registration:
 
-- `RESEND_API_KEY`: API key for a Resend account.
-- `EMAIL_FROM`: sender address on a domain verified with Resend.
-- `APP_URL`: public HTTPS origin of the deployed السيستم website.
+- `GMAIL_USER`: your personal Gmail address.
+- `GMAIL_APP_PASSWORD`: a Google App Password generated for this account (not the normal Gmail password).
+- `APP_URL`: public HTTPS origin of the deployed السيستم website. If omitted, the app falls back to the Vercel project/deployment URL.
 
-The verification link expires after 30 minutes and can be used once. Email delivery cannot be tested in CI without a valid Resend key and verified sender domain.
+Enable 2-Step Verification on the Google account and create an App Password. Store the values as server-side environment variables in the hosting environment; never commit the App Password. The verification link expires after 30 minutes and can be used once. CI checks the code path but cannot send a real email without valid Gmail environment variables.
