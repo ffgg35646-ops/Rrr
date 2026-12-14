@@ -285,7 +285,7 @@ export default function HomePage() {
     }
   }
 
-  async function uploadPendingOnly(session: AuthSession): Promise<boolean> {
+  async function uploadPendingOnly(session: AuthSession, purpose: "manual" | "automatic" | "passive-upload" = "passive-upload"): Promise<boolean> {
     const bearer = session.deviceToken || session.token;
     if (!navigator.onLine || !bearer || syncInProgressRef.current) return false;
     syncInProgressRef.current = true;
@@ -302,7 +302,7 @@ export default function HomePage() {
           "Content-Type": "application/json",
           Authorization: "Bearer " + bearer,
           "x-rrr-client-id": deviceId,
-          "x-rrr-sync-purpose": "passive-upload"
+          "x-rrr-sync-purpose": purpose
         },
         body: JSON.stringify({ ops: pending, deviceId })
       });
@@ -334,6 +334,20 @@ export default function HomePage() {
     } finally {
       syncInProgressRef.current = false;
     }
+  }
+
+  async function requestCounterpartTransfer(session: AuthSession): Promise<string | null> {
+    const bearer = session.deviceToken || session.token;
+    if (!bearer || !navigator.onLine) return "يلزم اتصال الجهاز بالإنترنت لإرسال طلب التحديث.";
+    const deviceId = await getLocalClientId();
+    const response = await fetch("/api/sync/transfer", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId },
+      body: JSON.stringify({ action: "request" })
+    });
+    const data = await response.json();
+    if (!response.ok) return data.error || "تعذر إرسال طلب التحديث للطرف الآخر.";
+    return null;
   }
 
   async function pullRemoteOnly(session: AuthSession): Promise<boolean> {
@@ -404,151 +418,9 @@ export default function HomePage() {
   }
 
   async function passiveAutoCycle(session: AuthSession) {
-    const sent = await uploadPendingOnly(session);
-    if (sent) {
-      const received = await pullRemoteOnly(session);
-      if (received) await localDb().kv.delete("manualSyncRequestedAt");
-    }
-  }
-
-  async function syncNow(session: AuthSession, watchedOperationId?: string, purpose: "manual" | "automatic" = "manual"): Promise<string | null> {
-    const bearer = session.deviceToken || session.token;
-    if (!navigator.onLine) return "الجهاز غير متصل بالإنترنت؛ تم الاحتفاظ بالبيانات محليًا.";
-    if (!bearer) return "لا يوجد رمز مزامنة صالح لهذا الجهاز.";
-    if (syncInProgressRef.current) return "توجد مزامنة أخرى قيد التنفيذ بالفعل.";
-    syncInProgressRef.current = true;
-    let watchedOperationError: string | null = null;
-    let uploadedCount = 0;
-    try {
-      const db = localDb();
-      const savedDevice = await db.kv.get("deviceId");
-      const deviceId = typeof savedDevice?.value === "string" ? savedDevice.value : makeId();
-      if (!savedDevice?.value) await db.kv.put({ key: "deviceId", value: deviceId });
-
-      const pending = await db.pending.orderBy("createdAt").toArray();
-      if (pending.length) {
-        const response = await fetch("/api/sync", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId, "x-rrr-sync-purpose": purpose },
-          body: JSON.stringify({ ops: pending, deviceId })
-        });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || "فشلت مزامنة العمليات المحلية.");
-
-        const rejected = (data.rejected || []) as Array<{ id: string; reason: string; retryable?: boolean }>;
-        if (watchedOperationId) {
-          watchedOperationError = rejected.find((item) => item.id === watchedOperationId)?.reason || null;
-        }
-
-        const acceptedIds = (data.appliedIds || []) as string[];
-        uploadedCount += acceptedIds.length;
-        if (acceptedIds.length) await db.pending.bulkDelete(acceptedIds);
-
-        // Keep the locally-applied operations, but advance their shared revision.
-        const stored = await db.kv.get("snapshot");
-        if (stored?.value && data.snapshot?.version) {
-          const local = normaliseSnapshot(stored.value as Partial<ShopSnapshot>);
-          local.version = Number(data.snapshot.version);
-          await db.kv.put({ key: "snapshot", value: local });
-          setSnapshot(local);
-        }
-
-        const remaining = await db.pending.count();
-        setPendingCount(remaining);
-        if (rejected.length || remaining > 0) {
-          const reasonText = rejected.slice(0, 2).map((item) => item.reason).filter(Boolean).join(" — ");
-          setSyncMessage("يوجد تعارض أو عمليات لم تُقبل؛ احتفظنا بها محليًا ولم نستبدل بياناتك. " + reasonText);
-          return watchedOperationError || reasonText || "توجد عمليات لم تتم مزامنتها.";
-        }
-      }
-
-      // Bootstrap only truly new installations. Existing local snapshots are
-      // never replaced: resume from their last known revision and replay the
-      // server change log. If the server cannot provide a complete history,
-      // the pull endpoint will refuse to advance this device's cursor.
-      let cursorRecord = await db.kv.get("syncCursor");
-      if (typeof cursorRecord?.value !== "number") {
-        const response = await fetch("/api/sync?bootstrap=1", {
-          headers: { Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId, "x-rrr-sync-purpose": purpose }
-        });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || "تعذر تحميل نقطة البداية للمزامنة.");
-        const storedLocal = await db.kv.get("snapshot");
-        if (!storedLocal?.value) {
-          const cloud = normaliseSnapshot(data.snapshot as Partial<ShopSnapshot>);
-          cloud.version = Number(data.cursor ?? cloud.version);
-          await db.transaction("rw", db.kv, async () => {
-            await db.kv.put({ key: "snapshot", value: cloud });
-            await db.kv.put({ key: "syncCursor", value: cloud.version });
-          });
-          setSnapshot(cloud);
-          await db.kv.delete("manualSyncRequestedAt");
-          setSyncMessage("تم ربط الجهاز الجديد بقاعدة البيانات المشتركة.");
-          return watchedOperationError;
-        }
-
-        const localVersion = Number((storedLocal.value as Partial<ShopSnapshot>).version || 1);
-        const cloudVersion = Number(data.cursor || 1);
-        if (localVersion > cloudVersion) {
-          setSyncMessage("حافظنا على بيانات هذا الجهاز؛ توجد بيانات محلية أحدث من السحابة وتحتاج مراجعة قبل الربط.");
-          return watchedOperationError || "توجد بيانات محلية أحدث من السحابة وتحتاج مراجعة قبل الربط.";
-        }
-        await db.kv.put({ key: "syncCursor", value: localVersion });
-        cursorRecord = { key: "syncCursor", value: localVersion };
-      }
-
-      // Pull only events newer than this device's own durable cursor.
-      const response = await fetch("/api/sync?since=" + encodeURIComponent(String(cursorRecord.value)), {
-        headers: { Authorization: "Bearer " + bearer, "x-rrr-sync-purpose": purpose }
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "تعذر تنزيل تحديثات الأجهزة الأخرى.");
-      if (data.complete === false) {
-        setSyncMessage("لم نغيّر بياناتك المحلية: سجل التغييرات السحابي لا يحتوي تاريخًا كاملًا لهذا الجهاز القديم. يلزم ترحيل آمن قبل متابعة المزامنة.");
-        return watchedOperationError || "سجل التغييرات السحابي غير مكتمل لهذا الجهاز.";
-      }
-
-      // Never merge remote changes over edits that were created while the
-      // network request was in flight. Leave the cursor unchanged and retry.
-      if (await db.pending.count()) {
-        setPendingCount(await db.pending.count());
-        setSyncMessage("هناك تعديلات محلية جديدة؛ سنرفعها قبل تنزيل تحديثات الأجهزة الأخرى.");
-        return watchedOperationError || "هناك تعديلات محلية جديدة؛ أعد المزامنة بعد رفعها.";
-      }
-
-      const stored = await db.kv.get("snapshot");
-      let nextSnapshot = normaliseSnapshot(stored?.value as Partial<ShopSnapshot> | undefined);
-      const events = Array.isArray(data.events) ? data.events as Array<{
-        id: string; sequence: number; deviceId?: string; operation?: LocalOperation
-      }> : [];
-
-      for (const event of events) {
-        // This device already applied its own operation locally before upload.
-        if (event.deviceId !== deviceId && event.operation) {
-          nextSnapshot = applyShopOperation(nextSnapshot, event.operation);
-        }
-        nextSnapshot.version = Number(event.sequence || nextSnapshot.version);
-      }
-      nextSnapshot.version = Number(data.cursor ?? nextSnapshot.version);
-
-      await db.transaction("rw", db.kv, async () => {
-        await db.kv.put({ key: "snapshot", value: nextSnapshot });
-        await db.kv.put({ key: "syncCursor", value: nextSnapshot.version });
-      });
-      setSnapshot(nextSnapshot);
-      setPendingCount(await db.pending.count());
-      await db.kv.delete("manualSyncRequestedAt");
-      setSyncMessage(uploadedCount || events.length
-        ? "اكتملت المزامنة — أُرسل " + uploadedCount + " عملية واستُلم " + events.length + " تحديث من الطرف الآخر."
-        : "المزامنة مكتملة — لا توجد تغييرات جديدة.");
-      return watchedOperationError;
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "تعذرت المزامنة؛ بياناتك محفوظة محليًا.";
-      setSyncMessage(message);
-      return message;
-    } finally {
-      syncInProgressRef.current = false;
-    }
+    // The non-owner is the receiver in automatic mode; it does not upload
+    // in the opposite direction while the other side owns automatic sync.
+    await pullRemoteOnly(session);
   }
 
   useEffect(() => {
@@ -664,8 +536,15 @@ export default function HomePage() {
         if (queued) await manualSync();
         return;
       }
-      if (isOwner) await syncNow(auth, undefined, "automatic");
-      else await passiveAutoCycle(auth);
+      if (isOwner) {
+        if (await localDb().pending.count()) {
+          const sent = await uploadPendingOnly(auth, "automatic");
+          if (sent) {
+            const transferError = await requestCounterpartTransfer(auth);
+            if (transferError) setSyncMessage(transferError);
+          }
+        }
+      } else await passiveAutoCycle(auth);
     };
 
     const handleOnline = () => {
@@ -698,6 +577,47 @@ export default function HomePage() {
       window.removeEventListener("offline", handleOffline);
     };
   }, [auth, syncMode, syncIntervalSeconds, syncModeLoading, syncIsOwner, licenseStatus]);
+
+  useEffect(() => {
+    if (!auth || (licenseStatus !== "trial" && licenseStatus !== "active")) return;
+    const side: SyncSide = auth.localUser ? "windows" : "web";
+    let checking = false;
+    const receiveRequestedTransfer = async () => {
+      if (!navigator.onLine || checking) return;
+      checking = true;
+      try {
+        const bearer = auth.deviceToken || auth.token;
+        if (!bearer) return;
+        const deviceId = await getLocalClientId();
+        const headers = { Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId };
+        const response = await fetch("/api/sync/transfer", { headers });
+        const data = await response.json();
+        if (!response.ok || !data.linked || !data.request || data.request.sourceSide === side) return;
+        setSyncMessage("وصل طلب تحديث من " + (data.request.sourceSide === "web" ? "الموقع" : "برنامج Windows") + " — جارٍ تطبيق التغييرات...");
+        const received = await pullRemoteOnly(auth);
+        if (!received) return;
+        const completed = await fetch("/api/sync/transfer", {
+          method: "POST",
+          headers: { ...headers, "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "complete", requestId: data.request.id })
+        });
+        if (!completed.ok) throw new Error("تم تطبيق التحديث لكن تعذر تأكيد استلام الطلب.");
+        setSyncMessage("تم استلام وتطبيق تحديثات " + (data.request.sourceSide === "web" ? "الموقع" : "برنامج Windows") + " بنجاح.");
+      } catch (error) {
+        setSyncMessage(error instanceof Error ? error.message : "تعذر استقبال التحديثات المعلقة.");
+      } finally {
+        checking = false;
+      }
+    };
+    void receiveRequestedTransfer();
+    const interval = window.setInterval(receiveRequestedTransfer, 15000);
+    const onOnline = () => { void receiveRequestedTransfer(); };
+    window.addEventListener("online", onOnline);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("online", onOnline);
+    };
+  }, [auth, licenseStatus]);
 
   async function handleLogin(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -771,26 +691,38 @@ export default function HomePage() {
     if (!auth || manualSyncBusy) return;
     if (syncMode !== "manual") {
       setSyncMessage(syncMode === "auto-web"
-        ? "التلقائي مفعّل من الويب. أوقفه من الموقع أولًا قبل استخدام اليدوي."
-        : "التلقائي مفعّل من Windows. أوقفه من البرنامج أولًا قبل استخدام اليدوي.");
+        ? "التحديث التلقائي مفعّل من الويب. أوقفه من الموقع أولًا قبل استخدام التحديث اليدوي."
+        : "التحديث التلقائي مفعّل من Windows. أوقفه من البرنامج أولًا قبل استخدام التحديث اليدوي.");
+      return;
+    }
+    if (!deviceLinked || (auth.localUser && !auth.deviceToken)) {
+      setSyncMessage("Windows غير مربوط حاليًا بالويب. اربط الجهاز أولًا قبل إرسال التحديثات.");
       return;
     }
     if (!navigator.onLine) {
       await localDb().kv.put({ key: "manualSyncRequestedAt", value: new Date().toISOString() });
-      setSyncMessage("تم حفظ طلب التحديث اليدوي. سينفذ مرة واحدة عند عودة الإنترنت.");
-      return;
-    }
-    if (auth.localUser && !auth.deviceToken) {
-      setSyncMessage("هذا البرنامج غير مرتبط بحساب أونلاين. أنشئ كود الربط أولًا.");
+      setSyncMessage("الجهاز غير متصل بالإنترنت. شغّل الإنترنت لإرسال التحديثات إلى الطرف الآخر.");
       return;
     }
 
     setManualSyncBusy(true);
     try {
-      const syncError = await syncNow(auth, undefined, "manual");
-      if (syncError) return;
+      const sent = await uploadPendingOnly(auth, "manual");
+      if (!sent) return;
+      const bearer = auth.deviceToken || auth.token;
+      const deviceId = await getLocalClientId();
+      const response = await fetch("/api/sync/transfer", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId },
+        body: JSON.stringify({ action: "request" })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "تعذر إرسال طلب التحديث للطرف الآخر.");
       await localDb().kv.delete("manualSyncRequestedAt");
-      setSyncMessage("اكتملت المزامنة اليدوية بين هذا الجهاز والطرف الآخر.");
+      const target = auth.localUser ? "الويب" : "Windows";
+      setSyncMessage("تم إرسال تعديلات هذا الجهاز إلى السحابة. ستُطبّق على " + target + " تلقائيًا عند اتصاله بالإنترنت.");
+    } catch (error) {
+      setSyncMessage(error instanceof Error ? error.message : "تعذر إرسال التحديثات.");
     } finally {
       setManualSyncBusy(false);
     }
@@ -821,10 +753,17 @@ export default function HomePage() {
     setSnapshot(next);
     await refreshPendingCount();
     if (auth && syncMode !== "manual" && navigator.onLine && (auth.token || auth.deviceToken)) {
-      if (syncIsOwner) await syncNow(auth, operation.id, "automatic");
-      else await uploadPendingOnly(auth);
+      if (syncIsOwner) {
+        const sent = await uploadPendingOnly(auth, "automatic");
+        if (sent) {
+          const transferError = await requestCounterpartTransfer(auth);
+          if (transferError) setSyncMessage(transferError);
+        }
+      } else {
+        setSyncMessage("تم الحفظ محليًا. الجهاز المسؤول عن التحديث سيرسل بياناته إلى هذا الجهاز؛ لن نرسل تعديلاتك عكس الاتجاه تلقائيًا.");
+      }
     } else if (syncMode === "manual") {
-      setSyncMessage("تم الحفظ محليًا. اضغط «تحديث البيانات الآن» عندما تريد إرسال واستقبال التغييرات.");
+      setSyncMessage("تم الحفظ محليًا. اضغط زر تحديث الطرف الآخر عندما تريد إرسال التغييرات.");
     } else {
       setSyncMessage("تم الحفظ محليًا. ستنتقل العملية عند عودة الاتصال.");
     }
@@ -850,10 +789,17 @@ export default function HomePage() {
     setRenameMode(false);
     await refreshPendingCount();
     if (auth && syncMode !== "manual" && navigator.onLine && (auth.token || auth.deviceToken)) {
-      if (syncIsOwner) await syncNow(auth, op.id, "automatic");
-      else await uploadPendingOnly(auth);
+      if (syncIsOwner) {
+        const sent = await uploadPendingOnly(auth, "automatic");
+        if (sent) {
+          const transferError = await requestCounterpartTransfer(auth);
+          if (transferError) setSyncMessage(transferError);
+        }
+      } else {
+        setSyncMessage("تم حفظ الاسم محليًا. الجهاز المسؤول عن التحديث سيرسل بياناته إلى هذا الجهاز.");
+      }
     } else if (syncMode === "manual") {
-      setSyncMessage("تم حفظ الاسم محليًا. اضغط زر التحديث عند الرغبة في المزامنة.");
+      setSyncMessage("تم حفظ الاسم محليًا. اضغط زر تحديث الطرف الآخر عند الرغبة في الإرسال.");
     } else {
       setSyncMessage("تم حفظ الاسم محليًا وسيتم إرساله عند عودة الاتصال.");
     }

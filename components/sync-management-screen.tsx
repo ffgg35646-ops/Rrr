@@ -47,7 +47,7 @@ export default function SyncManagementScreen({
   const [changing, setChanging] = useState(false);
   const ownMode: SyncModeName = side === "web" ? "auto-web" : "auto-windows";
   const ownedElsewhere = mode !== "manual" && !isOwner;
-  const manualEnabled = mode === "manual" && !busy && !loading;
+  const manualEnabled = mode === "manual" && !busy && !loading && linked;
   const autoEnabled = (mode === "manual" || isOwner) && !changing && !loading && linked && online;
 
   async function toggleAutomatic() {
@@ -102,9 +102,9 @@ export default function SyncManagementScreen({
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(230px,1fr))", gap: 12 }}>
           <div style={{ border: "1px solid #e2e8f0", borderRadius: 11, padding: 15, display: "grid", gap: 10 }}>
             <b>يدوي</b>
-            <p style={{ margin: 0, color: "#667085", lineHeight: 1.8 }}>لا تتم مزامنة البيانات بمجرد الحفظ. اضغط الزر في كل مرة تريد فيها إرسال واستقبال التغييرات.</p>
+            <p style={{ margin: 0, color: "#667085", lineHeight: 1.8 }}>لا تتم مزامنة البيانات بمجرد الحفظ. عند الضغط تُرسل تعديلات هذا الجهاز فقط إلى الطرف الآخر، ويستقبلها تلقائيًا عند اتصاله بالإنترنت.</p>
             <button type="button" disabled={!manualEnabled || (side === "windows" && !linked)} onClick={() => void onManualSync()} style={{ ...button, opacity: manualEnabled && (side === "web" || linked) ? 1 : 0.5 }}>
-              {busy ? "جارٍ التحديث..." : "تحديث البيانات الآن"}
+              {busy ? "جارٍ الإرسال..." : !online ? "يلزم تشغيل الإنترنت" : side === "web" ? "تحديث بيانات Windows" : "تحديث بيانات الويب"}
             </button>
           </div>
 
@@ -125,10 +125,10 @@ export default function SyncManagementScreen({
         </div>
 
         {loading && <p style={{ margin: 0, color: "#175cd3" }}>جارٍ قراءة إعدادات المزامنة المشتركة...</p>}
-        {!linked && <p style={{ margin: 0, color: "#b54708", lineHeight: 1.8 }}>{side === "web" ? "لم يتم ربط برنامج Windows بعد. يمكنك استخدام التحديث اليدوي لحفظ بيانات الموقع على السحابة، لكن التبادل مع Windows والتلقائي يحتاجان إتمام الربط." : "اربط برنامج Windows بحساب الموقع أولًا قبل المزامنة."}</p>}
-        {!online && <p style={{ margin: 0, color: "#b54708", lineHeight: 1.8 }}>الجهاز أوفلاين. ستظل بياناتك محفوظة محليًا، لكن تغيير الوضع أو تبادل البيانات يحتاج اتصالًا بالإنترنت.</p>}
+        {!linked && <p style={{ margin: 0, color: "#b54708", lineHeight: 1.8 }}>{side === "web" ? "برنامج Windows غير مربوط حاليًا بالموقع. اربط الجهاز أولًا قبل إرسال التحديثات إليه." : "برنامج Windows غير مربوط حاليًا بحساب الموقع. اربط الجهاز أولًا قبل إرسال التحديثات."}</p>}
+        {!online && <p style={{ margin: 0, color: "#b54708", lineHeight: 1.8 }}>هذا الجهاز أوفلاين. التعديلات محفوظة محليًا؛ شغّل الإنترنت لإرسال التحديثات، أما الجهاز المستهدف فسيستقبلها عند عودة اتصاله.</p>}
         {ownedElsewhere && <p style={{ margin: 0, color: "#b54708", lineHeight: 1.8 }}>التلقائي مفعّل من {ownerLabel}. أزرار اليدوي والتلقائي هنا متوقفة، ولا يمكن تغيير الوضع إلا من الجهاز الذي فعّله.</p>}
-        {isOwner && <p style={{ margin: 0, color: "#067647", lineHeight: 1.8 }}>هذا الجهاز هو المسؤول الوحيد عن دورة المزامنة الكاملة. اتركه مفتوحًا ومتصلًا بالإنترنت حتى يستمر التحديث التلقائي. أزرار التحكم في الجهاز الآخر متوقفة حتى توقف التلقائي هنا.</p>}
+        {isOwner && <p style={{ margin: 0, color: "#067647", lineHeight: 1.8 }}>هذا الجهاز هو مصدر التحديثات التلقائية. اتركه مفتوحًا ومتصلًا بالإنترنت لإرسال تعديلاته، والطرف الآخر يستقبلها في الخلفية. أزرار التحكم في الجهاز الآخر متوقفة حتى توقف التلقائي هنا.</p>}
       </section>
 
       <section style={panel} role="status" aria-live="polite">
