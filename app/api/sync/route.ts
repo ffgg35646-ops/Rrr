@@ -190,7 +190,8 @@ export async function POST(request: Request) {
     const body = await request.json() as { ops?: ShopOperation[]; deviceId?: string };
     const ops = Array.isArray(body.ops) ? body.ops.slice(0, 100) : [];
     const deviceId = String(body.deviceId || identity.deviceId || "unknown-device").slice(0, 120);
-    if ((identity.deviceId && deviceId !== identity.deviceId) || (identity.side === "web" && deviceId !== identity.clientId)) {
+    const hasClientIdentity = Boolean(request.headers.get("x-rrr-client-id"));
+    if ((identity.deviceId && deviceId !== identity.deviceId) || (identity.side === "web" && hasClientIdentity && deviceId !== identity.clientId)) {
       return NextResponse.json({ error: "معرّف الجهاز لا يطابق هوية جلسة المزامنة." }, { status: 403 });
     }
     const db = await getDb();
