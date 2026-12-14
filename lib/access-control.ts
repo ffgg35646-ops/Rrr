@@ -162,8 +162,8 @@ export function restrictSnapshotForAccess(snapshot: ShopSnapshot, access: Access
       stock: { [branchId]: Number(item.stock?.[branchId] || 0) },
       variants: item.variants?.map((variant) => ({ ...variant, stock: { [branchId]: Number(variant.stock?.[branchId] || 0) } }))
     }));
-    result.docs = result.docs.filter((doc) => !doc.branchId || doc.branchId === branchId);
-    result.quotes = result.quotes.filter((doc) => !doc.branchId || doc.branchId === branchId);
+    result.docs = result.docs.filter((doc) => doc.branchId === branchId);
+    result.quotes = result.quotes.filter((doc) => doc.branchId === branchId);
     result.purchaseOrders = result.purchaseOrders.filter((doc) => doc.branchId === branchId);
     result.deliveryOrders = result.deliveryOrders.filter((doc) => doc.branchId === branchId);
     result.stockRequests = result.stockRequests.filter((row) => row.branchId === branchId);
@@ -210,6 +210,23 @@ export function restrictSnapshotForAccess(snapshot: ShopSnapshot, access: Access
     result.crmLeads = [];
     result.projects = [];
     result.projectTasks = [];
+    const preferences = result.systemSettings.preferences || {};
+    const sourceBusinessSystems = preferences.businessSystems && typeof preferences.businessSystems === "object"
+      ? preferences.businessSystems as Record<string, Record<string, unknown>>
+      : {};
+    const branchBusinessSystems: Record<string, Record<string, unknown>> = {};
+    for (const [systemKey, modules] of Object.entries(sourceBusinessSystems)) {
+      branchBusinessSystems[systemKey] = {};
+      for (const [moduleKey, rows] of Object.entries(modules || {})) {
+        branchBusinessSystems[systemKey][moduleKey] = Array.isArray(rows)
+          ? rows.filter((row) => row && typeof row === "object" && String((row as Record<string, unknown>).branchId || "") === branchId)
+          : rows;
+      }
+    }
+    result.systemSettings = {
+      ...result.systemSettings,
+      preferences: { ...preferences, businessSystems: branchBusinessSystems }
+    };
   }
   return result;
 }
