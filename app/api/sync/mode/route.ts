@@ -158,7 +158,7 @@ export async function POST(request: Request) {
         { _id: identity.storeId, mode: currentMode },
         { $set: fields }
       );
-      if (result.modifiedCount !== 1) {
+      if (result.matchedCount !== 1) {
         const raced = await collection.findOne({ _id: identity.storeId });
         return NextResponse.json({
           error: "تم تغيير وضع المزامنة من الجهاز الآخر في نفس الوقت. حدّث الصفحة وحاول مرة أخرى.",
