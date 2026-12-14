@@ -625,6 +625,54 @@ test("clinic consultations, prescriptions, tests and insurance policies require 
   }),/نسبة التغطية/);
 });
 
+test("driving-school attendance, exams and paid fees use the correct modules and registered trainees", () => {
+  let state = createDefaultSnapshot();
+  state.balances[0] = 500;
+  state.systemSettings.preferences = {
+    ...state.systemSettings.preferences,
+    businessSystems: {
+      "driving-school": {
+        "module-02": [{ id:"trainee-1",name:"متدرب",nationalId:"123",status:"قيد التدريب" }],
+        "module-03": [{ id:"instructor-1",name:"مدرب",status:"متاح" }],
+        "module-04": [{ id:"vehicle-1",vehicle:"سيارة",plateNo:"س-1",status:"جاهزة" }],
+        "module-05": [{ id:"schedule-1",trainee:"متدرب",instructor:"مدرب",vehicle:"سيارة",lessonNo:"L-1",lessonDate:"2026-12-20",startTime:"10:00",endTime:"12:00",hours:2 }],
+        "module-06": [{ id:"curriculum-1",lessonNo:"L-1",title:"أساسيات القيادة",duration:120,content:"منهج" }],
+        "module-07": [],
+        "module-08": [],
+        "module-09": []
+      }
+    }
+  };
+
+  state = saveBusiness(state,"driving-attendance","driving-school","module-07",{
+    id:"attendance-1",trainee:"متدرب",instructor:"مدرب",lessonNo:"L-1",lessonDate:"2026-12-20",hours:2,attendance:"حضر"
+  });
+  assert.equal(state.systemSettings.preferences.businessSystems["driving-school"]["module-07"].length,1);
+  assert.throws(()=>saveBusiness(state,"driving-attendance-duplicate","driving-school","module-07",{
+    id:"attendance-2",trainee:"متدرب",instructor:"مدرب",lessonNo:"L-1",lessonDate:"2026-12-20",hours:1,attendance:"حضر"
+  }),/تم تسجيل حضور/);
+  assert.throws(()=>saveBusiness(state,"driving-attendance-unscheduled","driving-school","module-07",{
+    id:"attendance-3",trainee:"متدرب",instructor:"مدرب",lessonNo:"L-2",lessonDate:"2026-12-20",hours:1,attendance:"حضر"
+  }),/لا يوجد درس مجدول/);
+
+  state = saveBusiness(state,"driving-theory","driving-school","module-08",{
+    id:"exam-1",trainee:"متدرب",examDate:"2026-12-21",examType:"نظري",score:90,result:"ناجح"
+  });
+  state = saveBusiness(state,"driving-practical","driving-school","module-08",{
+    id:"exam-2",trainee:"متدرب",examDate:"2026-12-22",examType:"عملي",score:95,result:"ناجح"
+  });
+  assert.equal(state.systemSettings.preferences.businessSystems["driving-school"]["module-08"].length,2);
+
+  state = saveBusiness(state,"driving-fee","driving-school","module-09",{
+    id:"fee-1",trainee:"متدرب",date:"2026-12-14",description:"رسوم تدريب",amount:100,paid:25,method:"نقدي"
+  });
+  assert.equal(state.expenses.find(entry=>entry.id==="business-finance:driving-school:fee-1")?.amount,25);
+  assert.equal(state.expenses.find(entry=>entry.id==="business-finance:driving-school:fee-1")?.kind,"إيراد");
+  assert.throws(()=>saveBusiness(state,"driving-fee-overpaid","driving-school","module-09",{
+    id:"fee-2",trainee:"متدرب",date:"2026-12-14",description:"رسوم",amount:100,paid:120,method:"نقدي"
+  }),/المبلغ المدفوع/);
+});
+
 test("law office cases, hearings, tasks and documents stay linked to clients, courts and team", () => {
   let state = createDefaultSnapshot();
   state.systemSettings.preferences = {
