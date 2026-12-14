@@ -163,6 +163,11 @@ export function restrictSnapshotForAccess(snapshot: ShopSnapshot, access: Access
     result.stockRequests = result.stockRequests.filter((row) => row.branchId === branchId);
     result.counts = result.counts.filter((row) => row.branchId === branchId);
     result.cashierShifts = result.cashierShifts.filter((row) => row.branchId === branchId);
+    result.parties = result.parties.filter((party) =>
+      party.branchId === branchId || party.id === "party-cash" || party.id === "party-supplier-cash"
+    );
+    const visiblePartyIds = new Set(result.parties.map((party) => party.id));
+    result.partyLog = result.partyLog.filter((entry) => visiblePartyIds.has(entry.partyId));
     result.sellers = result.sellers.filter((row) => row.branchId === branchId);
     result.users = result.users.filter((row) => row.branchId === branchId);
     result.treasuries = result.treasuries.filter((row) => row.branchId === branchId);
