@@ -24,7 +24,7 @@ export type InvoiceLine = { itemId: string; variantId?: string; q: number; p: nu
 export type InvoiceDoc = {
   id: string; code?: string; name: string; partyId: string; branchId?: string; cart: InvoiceLine[]; disc: number; total: number;
   refId: string | null; sellerId: string | null; pay: number | null; paidAmount?: number; reason?: string; quoteId?: string;
-  shiftId?: string; cashier?: string; discountApprovedBy?: string;
+  shiftId?: string; cashier?: string; discountApprovedBy?: string; shippingFee?: number;
   date: string; hour: number; createdAt: string;
   paymentParts?: Array<{ account: number; amount: number }>;
 };
@@ -710,6 +710,17 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const status = String(payload.status || "");
       if (!["جديد", "قيد التجهيز", "خرج للشحن", "تم التسليم", "ملغي"].includes(status)) throw new Error("حالة الشحن غير صحيحة.");
       if (order.status === "تم التسليم" || order.status === "ملغي") throw new Error("لا يمكن تغيير طلب تم تسليمه أو إلغاؤه.");
+      if (status === "تم التسليم") {
+        const invoice = {
+          id: operation.id + "-delivery-invoice", code: "SHP-INV-" + order.code,
+          name: "المبيعات", partyId: order.partyId, branchId: order.branchId, cart: order.lines,
+          disc: 0, shippingFee: order.shippingFee, total: order.total, refId: null, sellerId: null,
+          pay: -1, paidAmount: 0, paymentParts: [], reason: "فاتورة أوردر شحن " + order.code,
+          date: today(), hour: new Date().getHours(), createdAt: opDate
+        } as InvoiceDoc;
+        const posted = applyShopOperation(state, { id: operation.id + "-post-delivery", type: "invoice.create", createdAt: opDate, payload: { invoice } });
+        Object.assign(state, posted);
+      }
       order.status = status as DeliveryOrder["status"];
       order.company = String(payload.company ?? order.company);
       order.trackingNo = String(payload.trackingNo ?? order.trackingNo);
@@ -1387,7 +1398,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!Number.isFinite(discount) || discount < 0 || discount > grossAmount) throw new Error("قيمة الخصم غير صحيحة.");
       const configuredLimit = Number(state.systemSettings.preferences?.cashierDiscountLimitPercent ?? 10);
       if (isSale && doc.name === "المبيعات" && grossAmount > 0 && discount / grossAmount * 100 > configuredLimit && !String(doc.discountApprovedBy || "").trim()) throw new Error("الخصم تجاوز الحد المسموح للكاشير ويحتاج اعتماد مدير.");
-      const computed = grossAmount - discount;
+      const shippingFee = Number(doc.shippingFee || 0);
+      if (!Number.isFinite(shippingFee) || shippingFee < 0) throw new Error("مصاريف الشحن غير صحيحة.");
+      const computed = grossAmount - discount + shippingFee;
       const amount = Math.round(Math.max(computed, 0) * 100) / 100;
       requirePositive(amount, "صافي الفاتورة");
       if (doc.name === "مرتجع مبيعات" && !String(doc.reason || "").trim()) throw new Error("سبب إرجاع المبيعات مطلوب.");
