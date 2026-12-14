@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { canApplyOperation, canViewOperation, restrictSnapshotForAccess } from "../lib/access-control.ts";
+import { canApplyOperation, canViewOperation, restrictSnapshotForAccess, permissionModuleForOperation } from "../lib/access-control.ts";
 import { createDefaultSnapshot } from "../lib/shop-data.ts";
 
 const operation = (type, payload = {}) => ({ id: "op-" + type, type, payload, createdAt: "2026-12-14T00:00:00.000Z" });
@@ -68,7 +68,6 @@ test("branch-scoped users receive only assigned branch data and no shared cash b
 });
 
 test("invoice permissions distinguish purchases, standard sales and POS sales", () => {
-  const { permissionModuleForOperation } = requireAccessControl;
   assert.equal(permissionModuleForOperation(operation("invoice.create", { invoice: { name: "المشتريات" } })), "المشتريات");
   assert.equal(permissionModuleForOperation(operation("invoice.create", { invoice: { name: "مرتجع مشتريات" } })), "المشتريات");
   assert.equal(permissionModuleForOperation(operation("invoice.create", { invoice: { name: "المبيعات" } })), "المبيعات");
