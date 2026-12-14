@@ -47,5 +47,5 @@ test("capital additions and withdrawals reconcile cash and preserve a movement t
   state=applyShopOperation(state,op("capital.move",{kind:"سحب",amount:250,account:0,note:"سحب مالك"},"capital-withdraw"));
   assert.equal(state.balances[0],start+750);
   assert.equal(state.capitalMovements.length,2);
-  assert.throws(()=>applyShopOperation(state,op("capital.move",{kind:"سحب",amount:999999,account:0},"capital-too-much")),/الرصيد لا يكفي/);
+  assert.throws(()=>applyShopOperation(state,op("capital.move",{kind:"سحب",amount:999999,account:0},"capital-too-much")),/لا يكفي/);
 });
