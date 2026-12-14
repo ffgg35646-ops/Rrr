@@ -689,6 +689,9 @@ test("flight booking requests, confirmed bookings, tickets, collection and refun
   state = saveBusiness(state,"flight-ticket-refunded","flight-booking","module-05",{
     ...savedTicket,status:"مستردة"
   });
+  assert.throws(()=>saveBusiness(state,"flight-collect-after-refund","flight-booking","module-07",{
+    id:"payment-after-refund",bookingNo:"BK-1",date:"2026-12-14",type:"تحصيل",amount:1,method:"نقدي"
+  }),/قبل تأكيد الحجز وإصدار التذكرة/);
   state = saveBusiness(state,"flight-booking-cancelled","flight-booking","module-04",{
     ...savedBooking,status:"ملغي"
   });
