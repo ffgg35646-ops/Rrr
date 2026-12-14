@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { getUserFacingError } from "@/lib/user-facing-error";
+import { getUserFacingError } from "@/lib/user-facing-error";
 import { localDb, type LocalUserRecord } from "@/lib/local-db";
 
 async function digest(password: string, salt: string) {
