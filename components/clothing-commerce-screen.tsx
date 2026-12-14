@@ -29,6 +29,7 @@ export default function ClothingCommerceScreen({ snapshot, onCommit }: Props) {
   const [capitalAmount, setCapitalAmount] = useState("");
   const [capitalAccount, setCapitalAccount] = useState("0");
   const [capitalNote, setCapitalNote] = useState("");
+  const [discountLimit, setDiscountLimit] = useState(String(snapshot.systemSettings.preferences?.cashierDiscountLimitPercent ?? 10));
   const [company, setCompany] = useState("");
   const [trackingNo, setTrackingNo] = useState("");
   const [busy, setBusy] = useState(false);
@@ -119,7 +120,7 @@ export default function ClothingCommerceScreen({ snapshot, onCommit }: Props) {
     </>}
     {tab==="capital" && <>
       <div className="erp-summary-grid"><article className="erp-summary"><small>رأس المال المضاف</small><b>{formatMoney(snapshot.capitalMovements.filter(x=>x.kind==="إضافة").reduce((n,x)=>n+x.amount,0))}</b></article><article className="erp-summary"><small>المسحوبات</small><b>{formatMoney(snapshot.capitalMovements.filter(x=>x.kind==="سحب").reduce((n,x)=>n+x.amount,0))}</b></article><article className="erp-summary"><small>صافي الربح التقديري</small><b>{formatMoney(netProfit)}</b></article></div>
-      <section className="erp-panel"><header className="erp-panel-heading"><h2>حركة رأس المال</h2></header><div className="erp-form-grid">
+      <section className="erp-panel"><header className="erp-panel-heading"><h2>حد الخصم المسموح للكاشير</h2><small>أي خصم أعلى من النسبة يتطلب اعتماد مدير من شاشة الكاشير.</small></header><div className="erp-form-grid"><label className="erp-field"><span>الحد الأقصى للخصم (%)</span><input type="number" min="0" max="100" step=".5" value={discountLimit} onChange={e=>setDiscountLimit(e.target.value)}/></label></div><div className="erp-form-actions"><button className="erp-action primary" onClick={()=>onCommit("cashier.discount.limit",{percent:Number(discountLimit)})}>حفظ حد الخصم</button></div></section><section className="erp-panel"><header className="erp-panel-heading"><h2>حركة رأس المال</h2></header><div className="erp-form-grid">
         <label className="erp-field"><span>نوع الحركة</span><select value={capitalKind} onChange={e=>setCapitalKind(e.target.value as "إضافة"|"سحب")}><option>إضافة</option><option>سحب</option></select></label>
         <label className="erp-field"><span>المبلغ</span><input type="number" min=".01" step=".01" value={capitalAmount} onChange={e=>setCapitalAmount(e.target.value)}/></label>
         <label className="erp-field"><span>الحساب</span><select value={capitalAccount} onChange={e=>setCapitalAccount(e.target.value)}><option value="0">الخزينة</option><option value="1">البنك</option><option value="2">المحفظة</option></select></label>
