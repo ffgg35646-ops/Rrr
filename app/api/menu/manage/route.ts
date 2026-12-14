@@ -1,74 +1,231 @@
 import { NextResponse } from "next/server";
+import { ObjectId } from "mongodb";
 import { randomBytes } from "node:crypto";
-import { getDb } from "@/lib/mongodb";
+import { getDb, getMongoClient } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
+import { canApplyOperation, canViewOperation, type AccessContext } from "@/lib/access-control";
+import {
+  createDefaultSnapshot,
+  normaliseSnapshot,
+  type ShopOperation,
+  type ShopSnapshot
+} from "@/lib/shop-data";
+import { transitionPublicMenuOrder, type MenuOrderStatus, type PublicMenuOrder } from "@/lib/menu-order-workflow";
 
 export const runtime = "nodejs";
 
-async function identity(request: Request) {
+async function manager(request: Request) {
   const session = verifySession(bearerToken(request));
-  return session?.storeId ? session : null;
+  if (!session?.storeId || !ObjectId.isValid(session.sub)) return null;
+  const db = await getDb();
+  const actor = await db.collection("users").findOne({ _id: new ObjectId(session.sub), accountId: session.accountId });
+  if (!actor || actor.active === false) return null;
+  const state = await db.collection("shop_state").findOne({ _id: String(session.storeId) });
+  const snapshot = normaliseSnapshot(state?.snapshot || state || createDefaultSnapshot());
+  const access: AccessContext = {
+    privileged: Boolean(session.legacyOwner) || actor.role === "owner" || actor.role === "admin",
+    roleName: String(actor.role || ""),
+    branchId: String(actor.branchId || "*")
+  };
+  return { session, db, snapshot, access, storeId: String(session.storeId) };
+}
+
+const permissionOperation = (type: string): ShopOperation => ({
+  id: "public-menu-permission-check",
+  type,
+  payload: {},
+  createdAt: new Date().toISOString()
+});
+
+function canManageMenu(snapshot: ShopSnapshot, access: AccessContext, type: string) {
+  return canApplyOperation(snapshot, access, permissionOperation(type));
 }
 
 export async function GET(request: Request) {
-  const session = await identity(request);
-  if (!session) return NextResponse.json({ error: "انتهت جلسة الدخول." }, { status: 401 });
-  const db = await getDb();
+  const context = await manager(request);
+  if (!context) return NextResponse.json({ error: "انتهت جلسة الدخول أو الحساب غير نشط." }, { status: 401 });
+  if (!canViewOperation(context.snapshot, context.access, permissionOperation("delivery.update"))) {
+    return NextResponse.json({ error: "ليس لديك صلاحية عرض طلبات المنيو الإلكتروني." }, { status: 403 });
+  }
   const [menu, orders] = await Promise.all([
-    db.collection("public_menus").findOne({ storeId: session.storeId }),
-    db.collection<{ _id: string; storeId: string } & Record<string, unknown>>("menu_orders").find({ storeId: session.storeId }).sort({ createdAt: -1 }).limit(100).toArray()
+    context.db.collection("public_menus").findOne({ storeId: context.storeId }),
+    context.db.collection<{ _id: string; storeId: string } & Record<string, unknown>>("menu_orders")
+      .find({ storeId: context.storeId, ...(context.access.privileged || context.access.branchId === "*" ? {} : { branchId: context.access.branchId }) })
+      .sort({ createdAt: -1 }).limit(100).toArray()
   ]);
   return NextResponse.json({
-    menu: menu ? { slug: menu.slug, title: menu.title, enabled: menu.enabled, phone: menu.phone || "", address: menu.address || "" } : null,
+    menu: menu ? {
+      slug: menu.slug, title: menu.title, enabled: menu.enabled,
+      phone: menu.phone || "", address: menu.address || "", branchId: menu.branchId || ""
+    } : null,
     orders: orders.map(({ _id, storeId, ...order }) => ({ id: String(_id), ...order }))
-  });
+  }, { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function POST(request: Request) {
-  const session = await identity(request);
-  if (!session) return NextResponse.json({ error: "انتهت جلسة الدخول." }, { status: 401 });
+  const context = await manager(request);
+  if (!context) return NextResponse.json({ error: "انتهت جلسة الدخول أو الحساب غير نشط." }, { status: 401 });
   const body = await request.json().catch(() => ({}));
   const action = String(body.action || "");
-  const db = await getDb();
+  const { db, storeId, access } = context;
+
   if (action === "save-menu") {
+    if (!canManageMenu(context.snapshot, access, "delivery.update")) {
+      return NextResponse.json({ error: "ليس لديك صلاحية تعديل إعدادات المنيو الإلكتروني." }, { status: 403 });
+    }
     const slug = String(body.slug || "").trim().toLowerCase().replace(/[^a-z0-9-]/g, "").replace(/-+/g, "-").slice(0, 48);
     const title = String(body.title || "").trim().slice(0, 100);
     if (slug.length < 3 || !title) return NextResponse.json({ error: "أدخل رابطًا من 3 أحرف على الأقل واسم المنيو." }, { status: 400 });
-    const conflict = await db.collection("public_menus").findOne({ slug, storeId: { $ne: session.storeId } });
+    const branchId = String(body.branchId || "");
+    const branch = context.snapshot.branches.find((entry) => entry.id === branchId && !entry.off);
+    if (!branch) return NextResponse.json({ error: "اختر فرعًا نشطًا لاستلام الطلبات." }, { status: 400 });
+    if (!access.privileged && access.branchId !== "*" && access.branchId !== branchId) {
+      return NextResponse.json({ error: "لا يمكنك ربط المنيو بفرع آخر." }, { status: 403 });
+    }
+    const conflict = await db.collection("public_menus").findOne({ slug, storeId: { $ne: storeId } });
     if (conflict) return NextResponse.json({ error: "الرابط مستخدم بالفعل." }, { status: 409 });
-    await db.collection("public_menus").updateOne({ storeId: session.storeId }, { $set: {
-      storeId: session.storeId, slug, title, enabled: body.enabled !== false,
+    await db.collection("public_menus").updateOne({ storeId }, { $set: {
+      storeId, slug, title, branchId, enabled: body.enabled !== false,
       phone: String(body.phone || "").slice(0, 40), address: String(body.address || "").slice(0, 200), updatedAt: new Date()
     } }, { upsert: true });
-    return NextResponse.json({ ok: true, slug });
+    return NextResponse.json({ ok: true, slug, branchId });
   }
+
   if (action === "order-status") {
+    if (!canManageMenu(context.snapshot, access, "delivery.update")) {
+      return NextResponse.json({ error: "ليس لديك صلاحية تحديث طلبات المنيو الإلكتروني." }, { status: 403 });
+    }
     const id = String(body.id || "");
-    const status = String(body.status || "");
-    if (!["جديد", "قيد التجهيز", "جاهز", "تم التسليم", "ملغي"].includes(status)) return NextResponse.json({ error: "حالة الطلب غير صحيحة." }, { status: 400 });
-    const result = await db.collection<{ _id: string; storeId: string } & Record<string, unknown>>("menu_orders").updateOne({ _id: id, storeId: session.storeId }, { $set: { status, updatedAt: new Date() } });
-    if (!result.matchedCount) return NextResponse.json({ error: "الطلب غير موجود." }, { status: 404 });
-    return NextResponse.json({ ok: true });
+    const status = String(body.status || "") as MenuOrderStatus;
+    const validStatuses = ["جديد", "قيد التجهيز", "جاهز", "تم التسليم", "ملغي"];
+    if (!id || id.length > 120 || !validStatuses.includes(status)) {
+      return NextResponse.json({ error: "بيانات الطلب أو الحالة غير صحيحة." }, { status: 400 });
+    }
+    const paymentAccount = Number(body.paymentAccount ?? -1);
+    const client = await getMongoClient();
+    const mongoSession = client.startSession();
+    let response: Record<string, unknown> = { ok: false };
+    let failure = "";
+    let failureStatus = 400;
+    try {
+      await mongoSession.withTransaction(async () => {
+        const orders = db.collection<{ _id: string; storeId: string; status: string } & Record<string, unknown>>("menu_orders");
+        const orderRecord = await orders.findOne({ _id: id, storeId }, { session: mongoSession });
+        if (!orderRecord) { failure = "الطلب غير موجود."; failureStatus = 404; return; }
+        const branchId = String(orderRecord.branchId || context.snapshot.branches.find((branch) => branch.primary && !branch.off)?.id || "");
+        if (!access.privileged && access.branchId !== "*" && branchId !== access.branchId) {
+          failure = "لا يمكنك تحديث طلب تابع لفرع آخر."; failureStatus = 403; return;
+        }
+        const states = db.collection<{ _id: string; version?: number; snapshot?: unknown }>("shop_state");
+        await states.updateOne({ _id: storeId }, { $setOnInsert: { version: 1, snapshot: createDefaultSnapshot(), updatedAt: new Date() } }, { upsert: true, session: mongoSession });
+        const current = await states.findOne({ _id: storeId }, { session: mongoSession });
+        const currentVersion = Number(current?.version || 1);
+        const currentSnapshot = normaliseSnapshot(current?.snapshot || current);
+        currentSnapshot.version = currentVersion;
+        const order: PublicMenuOrder = {
+          id,
+          branchId,
+          customerName: String(orderRecord.customerName || ""),
+          phone: String(orderRecord.phone || ""),
+          address: String(orderRecord.address || ""),
+          note: String(orderRecord.note || ""),
+          lines: Array.isArray(orderRecord.lines) ? orderRecord.lines as PublicMenuOrder["lines"] : [],
+          total: Number(orderRecord.total || 0),
+          status: String(orderRecord.status || "جديد") as MenuOrderStatus,
+          invoiceId: orderRecord.invoiceId ? String(orderRecord.invoiceId) : undefined,
+          invoiceCode: orderRecord.invoiceCode ? String(orderRecord.invoiceCode) : undefined,
+          paymentVoucherId: orderRecord.paymentVoucherId ? String(orderRecord.paymentVoucherId) : undefined,
+          paymentStatus: orderRecord.paymentStatus ? String(orderRecord.paymentStatus) : undefined
+        };
+        let transition;
+        try {
+          transition = transitionPublicMenuOrder(currentSnapshot, order, status, paymentAccount);
+        } catch (error) {
+          failure = error instanceof Error ? error.message : "تعذر تغيير حالة الطلب.";
+          failureStatus = 409;
+          return;
+        }
+        for (const operation of transition.operations) {
+          if (operation.type === "invoice.create" && !canApplyOperation(currentSnapshot, access, operation)) {
+            failure = "لا تملك صلاحية إنشاء فاتورة المبيعات لهذا الطلب."; failureStatus = 403; return;
+          }
+          if (operation.type === "voucher.create" && !canApplyOperation(currentSnapshot, access, operation)) {
+            failure = "لا تملك صلاحية تسجيل التحصيل في الخزينة أو البنك أو المحفظة."; failureStatus = 403; return;
+          }
+        }
+        if (transition.operations.length) {
+          const nextVersion = currentVersion + transition.operations.length;
+          transition.snapshot.version = nextVersion;
+          const saved = await states.updateOne(
+            { _id: storeId, version: currentVersion },
+            { $set: { snapshot: transition.snapshot, updatedAt: new Date() }, $inc: { version: transition.operations.length } },
+            { session: mongoSession }
+          );
+          if (saved.modifiedCount !== 1) throw new Error("حدث تحديث متزامن. حدّث البيانات وأعد المحاولة.");
+          await db.collection("shop_events").insertMany(transition.operations.map((operation, index) => ({
+            _id: storeId + ":" + operation.id,
+            tenantId: storeId,
+            type: operation.type,
+            baseVersion: currentVersion + index,
+            sequence: currentVersion + index + 1,
+            deviceId: "public-menu",
+            operation,
+            createdAt: new Date(operation.createdAt || Date.now()),
+            syncedAt: new Date()
+          })), { session: mongoSession });
+        }
+        const updated = await orders.updateOne(
+          { _id: id, storeId, status: order.status },
+          { $set: transition.patch },
+          { session: mongoSession }
+        );
+        if (updated.matchedCount !== 1) throw new Error("تم تحديث الطلب من جهاز آخر. حدّث القائمة قبل المحاولة.");
+        response = {
+          ok: true,
+          status,
+          invoiceId: transition.patch.invoiceId || order.invoiceId || "",
+          invoiceCode: transition.patch.invoiceCode || order.invoiceCode || "",
+          paymentStatus: transition.patch.paymentStatus || order.paymentStatus || ""
+        };
+      });
+    } catch (error) {
+      const technical = error instanceof Error && /(mongo|mongodb|writeconflict|transienttransaction|unknowntransactioncommitresult|timeout|timed out|server selection)/i.test(error.message);
+      return NextResponse.json({ error: technical ? "تعذر إتمام العملية الآن، يمكنك المحاولة لاحقًا." : error instanceof Error ? error.message : "تعذر تحديث الطلب." }, { status: technical ? 503 : 409 });
+    } finally {
+      await mongoSession.endSession();
+    }
+    if (failure) return NextResponse.json({ error: failure }, { status: failureStatus });
+    return NextResponse.json(response);
   }
+
   if (action === "share-invoice") {
     const invoiceId = String(body.invoiceId || "");
-    const state = await db.collection<{ _id: string; snapshot?: Record<string, unknown> }>("shop_state").findOne({ _id: session.storeId });
-    const snapshot = (state?.snapshot || {}) as { docs?: Array<Record<string, unknown>>; items?: Array<Record<string, unknown>>; parties?: Array<Record<string, unknown>>; name?: string };
-    const doc = (snapshot.docs || []).find((entry) => entry.id === invoiceId && entry.name === "المبيعات");
-    if (!doc) return NextResponse.json({ error: "فاتورة البيع غير موجودة." }, { status: 404 });
+    const invoice = context.snapshot.docs.find((entry) => entry.id === invoiceId && entry.name === "المبيعات");
+    if (!invoice) return NextResponse.json({ error: "فاتورة البيع غير موجودة." }, { status: 404 });
+    if (!canViewOperation(context.snapshot, access, { ...permissionOperation("invoice.create"), payload: { invoice } })) {
+      return NextResponse.json({ error: "ليس لديك صلاحية عرض فواتير المبيعات." }, { status: 403 });
+    }
+    if (!access.privileged && access.branchId !== "*" && invoice.branchId !== access.branchId) {
+      return NextResponse.json({ error: "لا يمكنك مشاركة فاتورة تابعة لفرع آخر." }, { status: 403 });
+    }
     const token = randomBytes(24).toString("hex");
-    const lines = Array.isArray(doc.cart) ? doc.cart as Array<Record<string, unknown>> : [];
-    const invoice = {
-      token, storeId: session.storeId, storeName: snapshot.name || "فاتورة بيع",
-      code: doc.code || "", date: doc.date || "", total: Number(doc.total || 0), discount: Number(doc.disc || 0),
-      customer: (snapshot.parties || []).find((p) => p.id === doc.partyId)?.n || "عميل نقدي",
+    const lines = Array.isArray(invoice.cart) ? invoice.cart as Array<Record<string, unknown>> : [];
+    const publicInvoice = {
+      token, storeId, storeName: context.snapshot.name || "فاتورة بيع",
+      code: invoice.code || "", date: invoice.date || "", total: Number(invoice.total || 0), discount: Number(invoice.disc || 0),
+      customer: context.snapshot.parties.find((party) => party.id === invoice.partyId)?.n || "عميل نقدي",
       lines: lines.map((line) => {
-        const item = (snapshot.items || []).find((entry) => entry.id === line.itemId);
-        return { name: item?.n || "صنف", quantity: Number(line.q || 0), price: Number(line.p || 0) };
-      }), createdAt: new Date(), expiresAt: new Date(Date.now() + 1000 * 60 * 60 * 24 * 365)
+        const item = context.snapshot.items.find((entry) => entry.id === line.itemId);
+        const variant = item?.variants?.find((entry) => entry.id === line.variantId);
+        return {
+          name: String(item?.n || "صنف") + (variant ? " · " + [variant.color, variant.size, variant.model].filter(Boolean).join(" · ") : ""),
+          quantity: Number(line.q || 0), price: Number(line.p || 0)
+        };
+      }),
+      createdAt: new Date(), expiresAt: new Date(Date.now() + 1000 * 60 * 60 * 24 * 365)
     };
-    await db.collection("public_invoices").insertOne(invoice);
-    return NextResponse.json({ ok: true, token });
+    await db.collection("public_invoices").insertOne(publicInvoice);
+    return NextResponse.json({ ok: true, token }, { headers: { "Cache-Control": "no-store" } });
   }
   return NextResponse.json({ error: "الطلب غير مدعوم." }, { status: 400 });
 }
