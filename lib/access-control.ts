@@ -145,6 +145,26 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
     nested("request").branchId || nested("shift").branchId || nested("seller").branchId ||
     nested("user").branchId || nested("party").branchId;
   if (directBranch && !branchMatches(directBranch)) return false;
+  if (operation.type === "purchaseOrder.save") {
+    const incoming = nested("purchaseOrder");
+    const existing = snapshot.purchaseOrders.find((row) => row.id === String(incoming.id || ""));
+    return (!existing || branchMatches(existing.branchId)) && (!incoming.branchId || branchMatches(incoming.branchId));
+  }
+  if (operation.type === "quote.save") {
+    const incoming = nested("quote");
+    const existing = snapshot.quotes.find((row) => row.id === String(incoming.id || ""));
+    return (!existing || branchMatches(existing.branchId)) && (!incoming.branchId || branchMatches(incoming.branchId));
+  }
+  if (operation.type === "seller.save") {
+    const incoming = nested("seller");
+    const existing = snapshot.sellers.find((row) => row.id === String(incoming.id || ""));
+    return (!existing || branchMatches(existing.branchId)) && (!incoming.branchId || branchMatches(incoming.branchId));
+  }
+  if (operation.type === "user.save") {
+    const incoming = nested("user");
+    const existing = snapshot.users.find((row) => row.id === String(incoming.id || ""));
+    return (!existing || branchMatches(existing.branchId)) && (!incoming.branchId || branchMatches(incoming.branchId));
+  }
   if (operation.type === "business.record.save") {
     const record = nested("record");
     const system = snapshot.systemSettings.preferences?.businessSystems;
