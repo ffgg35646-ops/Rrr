@@ -79,7 +79,9 @@ export default function HomePage() {
 
   async function syncNow(session: AuthSession, watchedOperationId?: string): Promise<string | null> {
     const bearer = session.deviceToken || session.token;
-    if (!navigator.onLine || !bearer || syncInProgressRef.current) return null;
+    if (!navigator.onLine) return "الجهاز غير متصل بالإنترنت؛ تم الاحتفاظ بالبيانات محليًا.";
+    if (!bearer) return "لا يوجد رمز مزامنة صالح لهذا الجهاز.";
+    if (syncInProgressRef.current) return "توجد مزامنة أخرى قيد التنفيذ بالفعل.";
     syncInProgressRef.current = true;
     let watchedOperationError: string | null = null;
     let uploadedCount = 0;
