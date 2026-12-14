@@ -10,6 +10,7 @@ const configuredSnapshot = () => {
   snapshot.systemSettings.roles = [{
     id: "cashier", name: "كاشير", permissions: {
       "المبيعات": { view: true, add: true, edit: false, delete: false },
+      "العملاء": { view: true, add: true, edit: false, delete: false },
       "المخزون": { view: true, add: false, edit: false, delete: false },
       "الموارد البشرية": { view: false, add: false, edit: false, delete: false }
     }
