@@ -118,12 +118,37 @@ test("web staff are blocked by branch scope before local IndexedDB save while Wi
   assert.match(page, /!auth\.localUser/);
 });
 
-test("device pairing, unlinking and web license redemption require central store roles", () => {
+test("device pairing and unlinking require an active owner or admin in the same store", () => {
   const pair = readFileSync(new URL("../app/api/device/pair/redeem/route.ts", import.meta.url), "utf8");
   const unlink = readFileSync(new URL("../app/api/device/unlink/route.ts", import.meta.url), "utf8");
+  const status = readFileSync(new URL("../app/api/device/account-status/route.ts", import.meta.url), "utf8");
+  const owner = readFileSync(new URL("../lib/owner-auth.ts", import.meta.url), "utf8");
   const license = readFileSync(new URL("../app/api/license/redeem/route.ts", import.meta.url), "utf8");
-  for (const source of [pair, unlink, license]) {
-    assert.match(source, /!session(?:User)?\.legacyOwner && !\["owner", "admin"\]/);
+  for (const source of [pair, unlink, status]) {
+    assert.match(source, /getAccountOwner\(request\)/);
   }
+  assert.match(owner, /accountId: session\.accountId/);
+  assert.match(owner, /storeId: session\.storeId/);
+  assert.match(owner, /active: \{ \$ne: false \}/);
+  assert.match(owner, /role !== "owner" && role !== "admin"/);
+  assert.match(license, /!sessionUser\.legacyOwner && !\["owner", "admin"\]/);
   assert.match(license, /if \(platform === "web"\)/);
+});
+
+test("device management is limited to the current store and multi-device pairing is atomic", () => {
+  const pair = readFileSync(new URL("../app/api/device/pair/redeem/route.ts", import.meta.url), "utf8");
+  const unlink = readFileSync(new URL("../app/api/device/unlink/route.ts", import.meta.url), "utf8");
+  const status = readFileSync(new URL("../app/api/device/account-status/route.ts", import.meta.url), "utf8");
+  assert.match(pair, /withTransaction/);
+  assert.match(pair, /createIndex\(\{ deviceLock: 1 \}, \{ unique: true/);
+  assert.match(unlink, /storeId: session\.storeId/);
+  assert.match(status, /storeId: session\.storeId/);
+});
+
+test("local Windows staff are restricted by their configured role and branch before local save", () => {
+  const page = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
+  assert.match(page, /auth\.localUser && !auth\.remoteStaff[\s\S]*?!auth\.deviceOwner/);
+  assert.match(page, /canApplyOperation\(snapshot, webAccess, operation\)/);
+  assert.match(page, /canAccessBranchOperation\(snapshot, webAccess, operation\)/);
+  assert.match(page, /auth\.localUser && !auth\.remoteStaff && auth\.deviceOwner/);
 });

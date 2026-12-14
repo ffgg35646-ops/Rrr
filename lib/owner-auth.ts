@@ -22,7 +22,8 @@ export async function getAccountOwner(request: Request): Promise<AccountOwnerCon
     active: { $ne: false }
   });
   if (!user) return null;
-  const role = String(user.role || "owner").toLowerCase();
-  if (role !== "owner" && role !== "admin") return null;
+  const role = String(user.role || "").trim().toLowerCase();
+  const legacyOwnerWithoutRole = session.legacyOwner === true && !role;
+  if (role !== "owner" && role !== "admin" && !legacyOwnerWithoutRole) return null;
   return { session, user };
 }
