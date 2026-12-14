@@ -66,9 +66,7 @@ export default function HomePage() {
   const [pendingCount, setPendingCount] = useState(0);
   const [syncMessage, setSyncMessage] = useState("");
   const [loginUsername, setLoginUsername] = useState("");
-  const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
-  const [authMode, setAuthMode] = useState<"login" | "register">("login");
   const [loginMode, setLoginMode] = useState<"online" | "local">("online");
   const [localUsers, setLocalUsers] = useState<LocalUserRecord[]>([]);
   const [selectedLocalUser, setSelectedLocalUser] = useState("admin");
@@ -447,15 +445,6 @@ export default function HomePage() {
     const onOnline = () => {
       setIsOnline(true);
       setSyncMessage("عاد الاتصال — يلزم تفعيل الحساب المحلي على السحابة.");
-      void (async () => {
-        const saved = (await localDb().kv.get("auth"))?.value as AuthSession | undefined;
-        if (saved?.pendingRegistration) {
-          setLoginUsername(saved.user.username);
-          setLoginEmail(saved.user.email || "");
-          setAuthMode("register");
-          setAuth(null);
-        }
-      })();
     };
     const onOffline = () => {
       setIsOnline(false);
@@ -654,37 +643,10 @@ export default function HomePage() {
         setLicenseStatus("checking");
         setAuth(session); setLoginPassword("");
         setSyncMessage(session.deviceToken ? "تم الدخول محليًا والجهاز مرتبط بالمزامنة." : "تم الدخول محليًا. اربط الجهاز بحساب الموقع لتفعيل المزامنة.");
-      } else if (authMode === "register") {
-        if (!navigator.onLine) throw new Error("إنشاء حساب الموقع يتطلب اتصالًا بالإنترنت.");
-        const savedLocalAuth = (await db.kv.get("auth"))?.value as AuthSession | undefined;
-        const accountId = savedLocalAuth?.pendingRegistration ? (savedLocalAuth.user.accountId || makeId()) : makeId();
-        const storeId = savedLocalAuth?.pendingRegistration ? (savedLocalAuth.user.storeId || makeId()) : makeId();
-        const salt = makeId().replace(/-/g, "");
-        const hash = await passwordDigest(loginPassword, salt);
-        if (navigator.onLine) {
-          const response = await fetch("/api/auth/register", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username, email: loginEmail, password: loginPassword, accountId, storeId, deviceId: installationId }) });
-          const data = await response.json() as LoginResponse;
-          if (!response.ok) throw new Error(data.error || "تعذر إنشاء الحساب.");
-          if (data.verificationRequired) { setLoginError(data.message || "تحقق من بريدك الإلكتروني لتفعيل الحساب."); return; }
-          const session: AuthSession = { token: data.token, user: data.user, offlineCredential: data.offlineCredential || { salt: "", hash: "" } };
-          await db.kv.put({ key: "auth", value: session });
-          setLicenseStatus("checking");
-          setAuth(session); setLoginPassword("");
-          setSyncMessage("تم إنشاء الحساب وربطه بالمحل. جارٍ تجهيز المزامنة.");
-          await refreshSyncMode(session);
-        } else {
-          const session: AuthSession = { token: "", user: { id: accountId, username, email: loginEmail.trim().toLowerCase(), role: "owner", accountId, storeId }, offlineCredential: { salt, hash }, pendingRegistration: true, offline: true };
-          await db.kv.put({ key: "auth", value: session });
-          setLicenseStatus("checking");
-          setAuth(session); setLoginPassword("");
-          setSyncMessage("تم إنشاء الحساب محليًا. عند عودة الإنترنت أدخل بياناتك مرة أخرى لتسجيله وربطه بالسحابة.");
-        }
       } else if (navigator.onLine) {
         const cached = (await db.kv.get("auth"))?.value as AuthSession | undefined;
-        const endpoint = cached?.pendingRegistration ? "/api/auth/register" : "/api/auth/login";
-        const payload = cached?.pendingRegistration
-          ? { username, email: loginEmail, password: loginPassword, accountId: cached.user.accountId, storeId: cached.user.storeId, deviceId: installationId }
-          : { username, password: loginPassword, deviceId: installationId };
+        const endpoint = "/api/auth/login";
+        const payload = { username, password: loginPassword, deviceId: installationId };
         const response = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
         const data = await response.json() as LoginResponse;
         if (!response.ok) throw new Error(data.error || "تعذر تسجيل الدخول.");
@@ -698,7 +660,7 @@ export default function HomePage() {
         const digest = await passwordDigest(loginPassword, cached.offlineCredential.salt);
         if (digest !== cached.offlineCredential.hash) throw new Error("كلمة المرور غير صحيحة.");
         const offlineSession = { ...cached, offline: true }; setLicenseStatus("checking"); setAuth(offlineSession); setLoginPassword("");
-        setSyncMessage(cached.pendingRegistration ? "الحساب محلي ولم يُربط بالسحابة بعد. اتصل بالإنترنت لتفعيله." : "وضع أوفلاين — التعديلات تُحفظ محليًا وتنتظر المزامنة.");
+        setSyncMessage("وضع أوفلاين — التعديلات تُحفظ محليًا وتنتظر المزامنة.");
       }
     } catch (error) { setLoginError(friendlyError(error, "حدث خطأ أثناء تسجيل الدخول.")); }
     finally { setLoginBusy(false); }
@@ -842,22 +804,19 @@ export default function HomePage() {
             <div className="login-mark">س</div>
             <div><strong>السيستم</strong><small>نظام إدارة الأعمال</small></div>
           </div>
-          <h1>{loginMode === "local" ? "دخول البرنامج المحلي" : authMode === "register" ? "إنشاء حساب جديد" : "تسجيل الدخول"}</h1>
-          <p className="login-help">{loginMode === "local" ? "اختر المستخدم المحلي. الحسابات وكلمات المرور محفوظة على هذا الكمبيوتر فقط. أول تشغيل: admin / 1234 — غيّر كلمة المرور بعد الدخول." : authMode === "register" ? "أنشئ حساب الموقع بالبريد الإلكتروني، ثم أكد بريدك لتفعيله." : "سجّل الدخول بحساب الموقع. بعد ذلك يمكنك استخدامه دون اتصال على هذا الجهاز."}</p>
+          <h1>{loginMode === "local" ? "دخول البرنامج المحلي" : "تسجيل الدخول"}</h1>
+          <p className="login-help">{loginMode === "local" ? "اختر المستخدم المحلي. الحسابات وكلمات المرور محفوظة على هذا الكمبيوتر فقط." : "سجّل الدخول بحساب الموقع. بعد ذلك يمكنك استخدامه دون اتصال على هذا الجهاز."}</p>
           {loginMode === "local" ? <label className="field">المستخدم المحلي
             <select className="login-input" value={selectedLocalUser} onChange={(e) => setSelectedLocalUser(e.target.value)}>{localUsers.map((user) => <option key={user.id} value={user.id}>{user.username}{user.role === "admin" ? " · مدير" : " · مستخدم"}</option>)}</select>
           </label> : <label className="field">اسم المستخدم
             <input className="login-input" value={loginUsername} onChange={(e) => setLoginUsername(e.target.value)} autoComplete="username" required />
           </label>}
-          {loginMode === "online" && authMode === "register" && <label className="field">البريد الإلكتروني
-            <input className="login-input" type="email" value={loginEmail} onChange={(e) => setLoginEmail(e.target.value)} autoComplete="email" required />
-          </label>}
           <label className="field">كلمة المرور
-            <input className="login-input" type="password" value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} autoComplete={authMode === "register" ? "new-password" : "current-password"} minLength={authMode === "register" ? 8 : undefined} required />
+            <input className="login-input" type="password" value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} autoComplete="current-password" required />
           </label>
           {loginError && <div className="login-error" role="alert">{loginError}</div>}
-          <button className="primary login-submit" disabled={loginBusy}>{loginBusy ? "جارٍ المعالجة..." : authMode === "register" ? "إنشاء الحساب" : "دخول"}</button>
-          {loginMode === "online" && <button type="button" className="login-submit" onClick={() => { setAuthMode(authMode === "login" ? "register" : "login"); setLoginError(""); }}>{authMode === "login" ? "إنشاء حساب جديد" : "لدي حساب بالفعل"}</button>}
+          <button className="primary login-submit" disabled={loginBusy}>{loginBusy ? "جارٍ تسجيل الدخول..." : "دخول"}</button>
+          {loginMode === "online" && <a className="login-submit" href="/signup" style={{ display: "block", textAlign: "center", textDecoration: "none" }}>إنشاء حساب جديد</a>}
           <div className="login-foot">{isOnline ? "متصل بالإنترنت" : "غير متصل — الدخول المحلي متاح على هذا الجهاز فقط"}</div>
           {whatsappNumber ? (
             <a href={"https://wa.me/" + whatsappNumber.replace(/\D/g, "")} target="_blank" rel="noreferrer" aria-label="تواصل عبر واتساب" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 9, padding: 11, border: "1px solid #a8d8c2", borderRadius: 9, color: "#16845b", textDecoration: "none", fontWeight: 700 }}>

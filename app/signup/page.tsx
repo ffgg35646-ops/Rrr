@@ -1,0 +1,116 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { localDb, type AuthSession } from "@/lib/local-db";
+
+type RegisterResponse = {
+  token?: string;
+  user?: AuthSession["user"];
+  offlineCredential?: AuthSession["offlineCredential"];
+  verificationRequired?: boolean;
+  message?: string;
+  error?: string;
+};
+
+export default function SignupPage() {
+  const router = useRouter();
+  const [fullName, setFullName] = useState("");
+  const [username, setUsername] = useState("");
+  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [desktopBlocked, setDesktopBlocked] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && "rrrDesktop" in window) {
+      setDesktopBlocked(true);
+      router.replace("/");
+    }
+  }, [router]);
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    setMessage("");
+    if (password !== confirmPassword) {
+      setError("تأكيد كلمة المرور غير مطابق.");
+      return;
+    }
+    if (!navigator.onLine) {
+      setError("إنشاء حساب جديد يتطلب اتصالًا بالإنترنت.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const deviceId = (await localDb().kv.get("deviceId"))?.value;
+      const response = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fullName, username, phone, email, password, confirmPassword, deviceId })
+      });
+      const data = await response.json() as RegisterResponse;
+      if (!response.ok) throw new Error(data.error || "تعذر إنشاء الحساب.");
+      if (data.verificationRequired) {
+        setMessage(data.message || "تم إنشاء الحساب. راجع بريدك الإلكتروني لتأكيده.");
+        setPassword("");
+        setConfirmPassword("");
+        return;
+      }
+      if (!data.token || !data.user || !data.offlineCredential) {
+        throw new Error("استجابة إنشاء الحساب غير مكتملة. حاول مرة أخرى.");
+      }
+      const session: AuthSession = { token: data.token, user: data.user, offlineCredential: data.offlineCredential };
+      await localDb().kv.put({ key: "auth", value: session });
+      router.replace("/");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "تعذر إنشاء الحساب الآن، يمكنك المحاولة لاحقًا.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (desktopBlocked) return null;
+
+  return (
+    <div className="login-screen">
+      <form className="login-card signup-card" onSubmit={submit}>
+        <div className="login-brand">
+          <div className="login-mark">س</div>
+          <div><strong>السيستم</strong><small>نظام إدارة الأعمال</small></div>
+        </div>
+        <h1>إنشاء حساب جديد</h1>
+        <p className="login-help">أدخل بياناتك لإنشاء حساب الموقع. ستحتاج إلى تأكيد بريدك الإلكتروني قبل تسجيل الدخول.</p>
+        <label className="field">الاسم بالكامل
+          <input className="login-input" value={fullName} onChange={(event) => setFullName(event.target.value)} autoComplete="name" maxLength={120} required />
+        </label>
+        <label className="field">اسم المستخدم
+          <input className="login-input" value={username} onChange={(event) => setUsername(event.target.value)} autoComplete="username" minLength={3} maxLength={40} pattern="[A-Za-z0-9._-]+" required />
+        </label>
+        <label className="field">رقم الهاتف
+          <input className="login-input" type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} autoComplete="tel" inputMode="tel" maxLength={24} required />
+        </label>
+        <label className="field">البريد الإلكتروني
+          <input className="login-input" type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" maxLength={254} required />
+        </label>
+        <label className="field">كلمة المرور
+          <input className="login-input" type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" minLength={8} maxLength={256} required />
+        </label>
+        <label className="field">تأكيد كلمة المرور
+          <input className="login-input" type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} autoComplete="new-password" minLength={8} maxLength={256} required />
+        </label>
+        {error && <div className="login-error" role="alert">{error}</div>}
+        {message && <div className="login-success" role="status">{message}</div>}
+        <button className="primary login-submit" type="submit" disabled={busy}>
+          {busy ? "جارٍ إنشاء الحساب..." : "إنشاء الحساب"}
+        </button>
+        <a className="login-submit" href="/" style={{ display: "block", textAlign: "center", textDecoration: "none" }}>لدي حساب بالفعل</a>
+        <div className="login-foot">يتطلب إنشاء الحساب اتصالًا بالإنترنت.</div>
+      </form>
+    </div>
+  );
+}

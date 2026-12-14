@@ -70,7 +70,7 @@ export async function POST(request: Request) {
     const token = createSession({ id, username: user.username, accountId: user.accountId, storeId: user.storeId, legacyOwner: user.legacyOwner, deviceId });
     return NextResponse.json({
       token,
-      user: { id, username: user.username, email: user.email, role: user.role || "owner", accountId: user.accountId, storeId: user.storeId },
+      user: { id, username: user.username, fullName: user.fullName, phone: user.phone, email: user.email, role: user.role || "owner", accountId: user.accountId, storeId: user.storeId },
       offlineCredential: { salt: user.salt, hash: user.passwordHash }
     });
   } catch (error) {
