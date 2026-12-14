@@ -23,6 +23,7 @@ export async function POST(request: Request) {
     );
     const db = await getDb();
     const codes = db.collection("device_pairing_codes");
+    await codes.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
     const recent = await codes.countDocuments({ deviceId, createdAt: { $gt: new Date(Date.now() - 60 * 60 * 1000) } });
     if (recent >= 5) return NextResponse.json({ error: "تم تجاوز عدد طلبات الربط. حاول بعد ساعة." }, { status: 429 });
     await codes.updateMany({ deviceId, status: "pending" }, { $set: { status: "superseded", supersededAt: new Date() } });
