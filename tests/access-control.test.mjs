@@ -78,3 +78,16 @@ test("invoice permissions distinguish purchases, standard sales and POS sales", 
   assert.equal(permissionModuleForOperation(operation("invoice.create", { invoice: { name: "المبيعات" } })), "المبيعات");
   assert.equal(permissionModuleForOperation(operation("invoice.create", { invoice: { name: "المبيعات", shiftId: "shift-1" } })), "نقاط البيع");
 });
+
+test("POS-only staff retain the generic cash counterparty without customer data access", () => {
+  const snapshot = createDefaultSnapshot();
+  snapshot.parties.push({ id: "customer-private", n: "عميل خاص", phone: "01000000000", c: 1, bal: 500, branchId: "branch-main" });
+  snapshot.systemSettings.roles = [{
+    id: "pos-only", name: "كاشير", permissions: {
+      "نقاط البيع": { view: true, add: true, edit: false, delete: false }
+    }
+  }];
+  const filtered = restrictSnapshotForAccess(snapshot, access);
+  assert.deepEqual(filtered.parties.map((party) => party.id), ["party-cash", "party-supplier-cash"]);
+  assert.equal(filtered.parties.every((party) => party.bal === 0), true);
+});
