@@ -1037,7 +1037,7 @@ export default function HomePage() {
     group,
     items: items.filter((item) =>
       item.toLowerCase().includes(navSearch.trim().toLowerCase()) &&
-      (!localRoleAccess || Boolean(pagePermission[item] && hasModulePermission(snapshot, localRoleAccess, pagePermission[item], "view")))
+      (!localRoleAccess || (item !== "المستخدمين المحليين" && Boolean(pagePermission[item] && hasModulePermission(snapshot, localRoleAccess, pagePermission[item], "view"))))
     )
   })).filter((entry) => entry.items.length > 0);
 
