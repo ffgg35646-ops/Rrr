@@ -21,8 +21,14 @@ function sessionSecret() {
   return secret;
 }
 
+function signSession(claims: Record<string, unknown>) {
+  const payload = Buffer.from(JSON.stringify(claims)).toString("base64url");
+  const signature = createHmac("sha256", sessionSecret()).update(payload).digest("base64url");
+  return payload + "." + signature;
+}
+
 export function createSession(user: { id: string; username: string; accountId?: string; storeId?: string; legacyOwner?: boolean; deviceId?: string }) {
-  const payload = Buffer.from(JSON.stringify({
+  return signSession({
     sub: user.id,
     username: user.username,
     accountId: user.accountId || user.id,
@@ -30,9 +36,23 @@ export function createSession(user: { id: string; username: string; accountId?: 
     legacyOwner: Boolean(user.legacyOwner),
     deviceId: user.deviceId || "",
     exp: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 14
-  })).toString("base64url");
-  const signature = createHmac("sha256", sessionSecret()).update(payload).digest("base64url");
-  return payload + "." + signature;
+  });
+}
+
+export function createWindowsUserSession(user: {
+  id: string; username: string; accountId: string; storeId: string; deviceId: string; authVersion: number;
+}) {
+  return signSession({
+    sub: user.id,
+    deviceUserId: user.id,
+    sessionType: "windows-user",
+    username: user.username,
+    accountId: user.accountId,
+    storeId: user.storeId,
+    deviceId: user.deviceId,
+    authVersion: user.authVersion,
+    exp: Math.floor(Date.now() / 1000) + 60 * 60 * 8
+  });
 }
 
 export function verifySession(token: string | null) {
@@ -49,7 +69,8 @@ export function verifySession(token: string | null) {
   if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) return null;
   try {
     const payload = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8")) as {
-      sub: string; username: string; accountId?: string; storeId?: string; legacyOwner?: boolean; deviceId?: string; exp: number;
+      sub: string; username: string; accountId?: string; storeId?: string; legacyOwner?: boolean; deviceId?: string;
+      sessionType?: string; deviceUserId?: string; authVersion?: number; exp: number;
     };
     if (!payload.sub || !payload.username || payload.exp < Math.floor(Date.now() / 1000)) return null;
     return payload;
