@@ -164,7 +164,7 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
   }
   if (operation.type === "quote.delete" || operation.type === "quote.converted") {
     const quote = snapshot.quotes.find((row) => row.id === String(payload.quoteId || ""));
-    return Boolean(quote && branchMatches(quote.branchId));
+    return Boolean(quote && branchMatches(quote.branchId) && (!payload.branchId || branchMatches(payload.branchId)));
   }
   if (operation.type === "purchaseOrder.approval") {
     const order = snapshot.purchaseOrders.find((row) => row.id === String(payload.purchaseOrderId || ""));
