@@ -39,8 +39,8 @@ In a normal web browser, complete one successful online login before using that 
 ## Known implementation limits
 
 - User records and roles can be maintained in the system, but separate login credentials and server-enforced per-page permissions for every staff member are not yet connected to the authentication layer.
-- Cashier shift opening and closing are implemented. The POS still permits a sale when no shift is open; those invoices are not included in shift reconciliation, so open a shift before cashier sales.
-- The barcode screen renders Code 39 labels for numeric barcodes. It does not yet include a barcode scanner input workflow.
+- Cashier shift opening and closing are implemented. POS checkout now rejects sales unless the selected cashier has an open shift for the selected branch; the same rule is enforced in the shared operation processor.
+- The barcode screen renders Code 39 labels for numeric barcodes. POS supports USB/Bluetooth keyboard-wedge scanners through the barcode/search field (scan then Enter); camera-based scanning is not included.
 - Use the same MongoDB database and environment variables for every online instance. Deploy over HTTPS and never use an example administrator password.
 
 
