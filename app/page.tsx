@@ -537,10 +537,12 @@ export default function HomePage() {
         return;
       }
       if (isOwner) {
-        const sent = await uploadPendingOnly(auth, "automatic");
-        if (sent) {
-          const transferError = await requestCounterpartTransfer(auth);
-          if (transferError) setSyncMessage(transferError);
+        if (await localDb().pending.count()) {
+          const sent = await uploadPendingOnly(auth, "automatic");
+          if (sent) {
+            const transferError = await requestCounterpartTransfer(auth);
+            if (transferError) setSyncMessage(transferError);
+          }
         }
       } else await passiveAutoCycle(auth);
     };
