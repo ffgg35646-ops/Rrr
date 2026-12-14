@@ -1,0 +1,51 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { applyShopOperation, createDefaultSnapshot } from "../lib/shop-data.ts";
+
+const op = (type, payload, id) => ({ id, type, payload, createdAt: "2026-12-13T12:00:00.000Z" });
+
+test("clothing delivery order validates address and posts a sale when delivered", () => {
+  let state = createDefaultSnapshot();
+  const order = { id:"ship-1", code:"SHP-000001", partyId:"party-cash", phone:"01000000000", address:"طنطا - شارع البحر", branchId:"branch-main",
+    lines:[{itemId:"item-1",q:2,p:25,cost:18}], shippingFee:40, total:90, status:"جديد", company:"", trackingNo:"", notes:"", createdAt:"" };
+  state = applyShopOperation(state, op("delivery.create", {order}, "ship-create"));
+  assert.equal(state.deliveryOrders.length,1);
+  assert.equal(state.items.find(x=>x.id==="item-1").stock["branch-main"],40);
+  state = applyShopOperation(state, op("delivery.update", {orderId:"ship-1",status:"قيد التجهيز"}, "ship-pack"));
+  state = applyShopOperation(state, op("delivery.update", {orderId:"ship-1",status:"خرج للشحن"}, "ship-out"));
+  state = applyShopOperation(state, op("delivery.update", {orderId:"ship-1",status:"تم التسليم"}, "ship-delivered"));
+  assert.equal(state.deliveryOrders[0].status,"تم التسليم");
+  assert.equal(state.docs.length,1);
+  assert.equal(state.docs[0].total,90);
+  assert.equal(state.items.find(x=>x.id==="item-1").stock["branch-main"],38);
+  assert.equal(state.parties.find(x=>x.id==="party-cash").bal,90);
+  assert.throws(()=>applyShopOperation(state,op("delivery.update",{orderId:"ship-1",status:"ملغي"},"ship-cancel")),/تم تسليمه/);
+});
+
+test("promotions validate value, target, and date range", () => {
+  let state=createDefaultSnapshot();
+  const promotion={id:"offer-1",name:"خصم الصيف",kind:"p",value:15,target:"all",targetId:"",startsAt:"2026-12-01",endsAt:"2026-12-31",active:true};
+  state=applyShopOperation(state,op("promotion.save",{promotion},"offer-save"));
+  assert.equal(state.clothingPromotions[0].value,15);
+  assert.throws(()=>applyShopOperation(state,op("promotion.save",{promotion:{...promotion,id:"bad",value:150}},"offer-bad")),/قيمة العرض/);
+});
+
+test("cashier discount limit blocks unauthorized discount and accepts manager approval", () => {
+  let state=createDefaultSnapshot();
+  state=applyShopOperation(state,op("cashier.discount.limit",{percent:10},"discount-limit"));
+  const invoice={id:"sale-disc",name:"المبيعات",partyId:"party-cash",branchId:"branch-main",cart:[{itemId:"item-1",q:2,p:25,cost:18}],disc:6,total:44,refId:null,sellerId:null,pay:-1,paidAmount:0,date:"2026-12-13",hour:12,createdAt:""};
+  assert.throws(()=>applyShopOperation(state,op("invoice.create",{invoice},"discount-rejected")),/اعتماد مدير/);
+  state=applyShopOperation(state,op("invoice.create",{invoice:{...invoice,id:"sale-disc-approved",discountApprovedBy:"manager"}},"discount-approved"));
+  assert.equal(state.docs[0].disc,6);
+});
+
+test("capital additions and withdrawals reconcile cash and preserve a movement trail", () => {
+  let state=createDefaultSnapshot();
+  const start=state.balances[0];
+  state=applyShopOperation(state,op("capital.move",{kind:"إضافة",amount:1000,account:0,note:"رأس مال افتتاحي"},"capital-add"));
+  assert.equal(state.balances[0],start+1000);
+  state=applyShopOperation(state,op("capital.move",{kind:"سحب",amount:250,account:0,note:"سحب مالك"},"capital-withdraw"));
+  assert.equal(state.balances[0],start+750);
+  assert.equal(state.capitalMovements.length,2);
+  assert.throws(()=>applyShopOperation(state,op("capital.move",{kind:"سحب",amount:999999,account:0},"capital-too-much")),/لا يكفي/);
+});

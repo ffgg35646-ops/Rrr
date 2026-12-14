@@ -9,7 +9,7 @@ export async function GET(_request: Request, context: { params: Promise<{ slug: 
   const db = await getDb();
   const menu = await db.collection("public_menus").findOne({ slug, enabled: true });
   if (!menu) return NextResponse.json({ error: "المنيو غير متاح." }, { status: 404 });
-  const state = await db.collection("shop_state").findOne({ _id: menu.storeId });
+  const state = await db.collection<{ _id: string; snapshot?: Record<string, unknown> }>("shop_state").findOne({ _id: String(menu.storeId) });
   const snapshot = (state?.snapshot || {}) as { items?: Array<Record<string, unknown>>; categories?: string[]; branches?: Array<Record<string, unknown>> };
   const items = (snapshot.items || []).filter((item) => !item.off).map((item) => ({
     id: String(item.id), name: String(item.n || ""), category: String(item.cat || "عام"),
@@ -54,6 +54,6 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
     status: "جديد", createdAt: new Date()
   };
   if (!order.customerName || !order.phone) return NextResponse.json({ error: "الاسم ورقم الهاتف مطلوبان." }, { status: 400 });
-  const result = await db.collection("menu_orders").insertOne(order);
+  const result = await db.collection<{ _id: string; storeId: string } & Record<string, unknown>>("menu_orders").insertOne(order);
   return NextResponse.json({ ok: true, orderId: String(result.insertedId) });
 }

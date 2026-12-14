@@ -16,7 +16,7 @@ export async function GET(request: Request) {
   const db = await getDb();
   const [menu, orders] = await Promise.all([
     db.collection("public_menus").findOne({ storeId: session.storeId }),
-    db.collection("menu_orders").find({ storeId: session.storeId }).sort({ createdAt: -1 }).limit(100).toArray()
+    db.collection<{ _id: string; storeId: string } & Record<string, unknown>>("menu_orders").find({ storeId: session.storeId }).sort({ createdAt: -1 }).limit(100).toArray()
   ]);
   return NextResponse.json({
     menu: menu ? { slug: menu.slug, title: menu.title, enabled: menu.enabled, phone: menu.phone || "", address: menu.address || "" } : null,
@@ -46,13 +46,13 @@ export async function POST(request: Request) {
     const id = String(body.id || "");
     const status = String(body.status || "");
     if (!["جديد", "قيد التجهيز", "جاهز", "تم التسليم", "ملغي"].includes(status)) return NextResponse.json({ error: "حالة الطلب غير صحيحة." }, { status: 400 });
-    const result = await db.collection("menu_orders").updateOne({ _id: id, storeId: session.storeId }, { $set: { status, updatedAt: new Date() } });
+    const result = await db.collection<{ _id: string; storeId: string } & Record<string, unknown>>("menu_orders").updateOne({ _id: id, storeId: session.storeId }, { $set: { status, updatedAt: new Date() } });
     if (!result.matchedCount) return NextResponse.json({ error: "الطلب غير موجود." }, { status: 404 });
     return NextResponse.json({ ok: true });
   }
   if (action === "share-invoice") {
     const invoiceId = String(body.invoiceId || "");
-    const state = await db.collection("shop_state").findOne({ _id: session.storeId });
+    const state = await db.collection<{ _id: string; snapshot?: Record<string, unknown> }>("shop_state").findOne({ _id: session.storeId });
     const snapshot = (state?.snapshot || {}) as { docs?: Array<Record<string, unknown>>; items?: Array<Record<string, unknown>>; parties?: Array<Record<string, unknown>>; name?: string };
     const doc = (snapshot.docs || []).find((entry) => entry.id === invoiceId && entry.name === "المبيعات");
     if (!doc) return NextResponse.json({ error: "فاتورة البيع غير موجودة." }, { status: 404 });

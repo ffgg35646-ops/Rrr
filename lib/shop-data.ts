@@ -24,7 +24,7 @@ export type InvoiceLine = { itemId: string; variantId?: string; q: number; p: nu
 export type InvoiceDoc = {
   id: string; code?: string; name: string; partyId: string; branchId?: string; cart: InvoiceLine[]; disc: number; total: number;
   refId: string | null; sellerId: string | null; pay: number | null; paidAmount?: number; reason?: string; quoteId?: string;
-  shiftId?: string; cashier?: string;
+  shiftId?: string; cashier?: string; discountApprovedBy?: string; shippingFee?: number;
   date: string; hour: number; createdAt: string;
   paymentParts?: Array<{ account: number; amount: number }>;
 };
@@ -55,6 +55,9 @@ export type ERPTask = {
   startDate: string; dueDate: string; estimateHours: number; actualHours: number;
   comments: ERPTaskComment[]; createdAt: string; updatedAt: string;
 };
+export type DeliveryOrder = { id: string; code: string; partyId: string; phone: string; address: string; branchId: string; lines: InvoiceLine[]; shippingFee: number; total: number; status: "جديد" | "قيد التجهيز" | "خرج للشحن" | "تم التسليم" | "ملغي"; company: string; trackingNo: string; notes: string; createdAt: string; };
+export type ClothingPromotion = { id: string; name: string; kind: "p" | "v"; value: number; target: "all" | "category" | "item"; targetId: string; startsAt: string; endsAt: string; active: boolean; };
+export type CapitalMovement = { id: string; date: string; kind: "إضافة" | "سحب"; amount: number; account: AccountIndex; note: string; };
 export type CashierShift = {
   id: string; cashier: string; branchId: string; openingCash: number; openedAt: string;
   status: "مفتوحة" | "مغلقة"; closedAt?: string; closingCash?: number;
@@ -119,6 +122,9 @@ export type ShopSnapshot = {
   projects: ERPProject[];
   projectTasks: ERPTask[];
   cashierShifts: CashierShift[];
+  deliveryOrders: DeliveryOrder[];
+  clothingPromotions: ClothingPromotion[];
+  capitalMovements: CapitalMovement[];
   approvals: ApprovalRequest[];
   purchaseOrders: PurchaseOrder[];
   financeAccounts: FinanceAccount[];
@@ -218,6 +224,9 @@ export function createDefaultSnapshot(): ShopSnapshot {
     projects: [],
     projectTasks: [],
     cashierShifts: [],
+    deliveryOrders: [],
+    clothingPromotions: [],
+    capitalMovements: [],
     approvals: [],
     purchaseOrders: [],
     financeAccounts: [
@@ -295,6 +304,9 @@ export function normaliseSnapshot(value: Partial<ShopSnapshot> | null | undefine
   merged.projects = Array.isArray(value.projects) ? value.projects : [];
   merged.projectTasks = Array.isArray(value.projectTasks) ? value.projectTasks.map((task) => ({ ...task, comments: Array.isArray(task.comments) ? task.comments : [] })) : [];
   merged.cashierShifts = Array.isArray(value.cashierShifts) ? value.cashierShifts : [];
+  merged.deliveryOrders = Array.isArray(value.deliveryOrders) ? value.deliveryOrders : [];
+  merged.clothingPromotions = Array.isArray(value.clothingPromotions) ? value.clothingPromotions : [];
+  merged.capitalMovements = Array.isArray(value.capitalMovements) ? value.capitalMovements : [];
   merged.approvals = Array.isArray(value.approvals) ? value.approvals : [];
   merged.financeAccounts = Array.isArray(value.financeAccounts) ? value.financeAccounts : base.financeAccounts;
   merged.journalEntries = Array.isArray(value.journalEntries) ? value.journalEntries : [];
@@ -661,6 +673,102 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const taskId = String(payload.taskId || "");
       if (!state.projectTasks.some((task) => task.id === taskId)) throw new Error("المهمة غير موجودة.");
       state.projectTasks = state.projectTasks.filter((task) => task.id !== taskId);
+      break;
+    }
+    case "delivery.create": {
+      const input = payload.order as DeliveryOrder;
+      if (!input || !Array.isArray(input.lines) || !input.lines.length) throw new Error("أضف أصناف طلب الشحن.");
+      const party = findParty(state, input.partyId, 1);
+      const phone = String(input.phone || party.phone || "").trim();
+      const address = String(input.address || party.address1 || "").trim();
+      if (!phone || !address) throw new Error("رقم الهاتف وعنوان التسليم مطلوبان.");
+      const branchId = String(input.branchId || "");
+      if (!state.branches.some((x) => x.id === branchId && !x.off)) throw new Error("اختر فرعًا نشطًا.");
+      let gross = 0;
+      const lines = input.lines.map((line) => {
+        const item = findItem(state, line.itemId);
+        const variant = line.variantId ? item.variants?.find((x) => x.id === line.variantId && !x.off) : undefined;
+        if (item.variants?.length && !variant) throw new Error("حدد المقاس واللون لكل صنف ملابس.");
+        requirePositive(Number(line.q), "الكمية");
+        const price = Number(line.p);
+        if (!Number.isFinite(price) || price < 0) throw new Error("سعر الصنف غير صحيح.");
+        const available = variant ? Number(variant.stock[branchId] || 0) : Number(item.stock[branchId] || 0);
+        if (available < Number(line.q)) throw new Error("المخزون لا يكفي لطلب الشحن: " + item.n);
+        gross += Number(line.q) * price;
+        return { ...line, q: Number(line.q), p: price, cost: Number(line.cost) || 0 };
+      });
+      const shippingFee = Number(input.shippingFee || 0);
+      if (!Number.isFinite(shippingFee) || shippingFee < 0) throw new Error("مصاريف الشحن غير صحيحة.");
+      const id = String(input.id || operation.id);
+      if (state.deliveryOrders.some((x) => x.id === id)) break;
+      state.deliveryOrders.unshift({ ...input, id, code: String(input.code || "SHP-" + String(state.deliveryOrders.length + 1).padStart(6, "0")), partyId: party.id, phone, address, branchId, lines, shippingFee, total: Math.round((gross + shippingFee) * 100) / 100, status: "جديد", company: String(input.company || ""), trackingNo: String(input.trackingNo || ""), notes: String(input.notes || ""), createdAt: input.createdAt || opDate });
+      break;
+    }
+    case "delivery.update": {
+      const order = state.deliveryOrders.find((x) => x.id === String(payload.orderId || ""));
+      if (!order) throw new Error("طلب الشحن غير موجود.");
+      const status = String(payload.status || "");
+      if (!["جديد", "قيد التجهيز", "خرج للشحن", "تم التسليم", "ملغي"].includes(status)) throw new Error("حالة الشحن غير صحيحة.");
+      if (order.status === "تم التسليم" || order.status === "ملغي") throw new Error("لا يمكن تغيير طلب تم تسليمه أو إلغاؤه.");
+      if (status === "تم التسليم") {
+        const invoice = {
+          id: operation.id + "-delivery-invoice", code: "SHP-INV-" + order.code,
+          name: "المبيعات", partyId: order.partyId, branchId: order.branchId, cart: order.lines,
+          disc: 0, shippingFee: order.shippingFee, total: order.total, refId: null, sellerId: null,
+          pay: -1, paidAmount: 0, paymentParts: [], reason: "فاتورة أوردر شحن " + order.code,
+          date: today(), hour: new Date().getHours(), createdAt: opDate
+        } as InvoiceDoc;
+        const posted = applyShopOperation(state, { id: operation.id + "-post-delivery", type: "invoice.create", createdAt: opDate, payload: { invoice } });
+        Object.assign(state, posted);
+      }
+      const updatedOrder = state.deliveryOrders.find((x) => x.id === String(payload.orderId || ""));
+      if (!updatedOrder) throw new Error("تعذر تحديث طلب الشحن.");
+      updatedOrder.status = status as DeliveryOrder["status"];
+      updatedOrder.company = String(payload.company ?? updatedOrder.company);
+      updatedOrder.trackingNo = String(payload.trackingNo ?? updatedOrder.trackingNo);
+      break;
+    }
+    case "promotion.save": {
+      const input = payload.promotion as ClothingPromotion;
+      if (!input || !String(input.name || "").trim()) throw new Error("اسم العرض مطلوب.");
+      const value = Number(input.value);
+      if (!Number.isFinite(value) || value <= 0 || (input.kind === "p" && value > 100)) throw new Error("قيمة العرض غير صحيحة.");
+      if (input.target === "category" && !state.categories.includes(input.targetId)) throw new Error("التصنيف المحدد غير موجود.");
+      if (input.target === "item" && !state.items.some((x) => x.id === input.targetId)) throw new Error("الصنف المحدد غير موجود.");
+      if (!input.startsAt || !input.endsAt || input.endsAt < input.startsAt) throw new Error("راجع تاريخ بداية ونهاية العرض.");
+      const clean = { ...input, id: String(input.id || operation.id), name: String(input.name).trim(), value, active: input.active !== false };
+      const index = state.clothingPromotions.findIndex((x) => x.id === clean.id);
+      if (index >= 0) state.clothingPromotions[index] = clean; else state.clothingPromotions.unshift(clean);
+      break;
+    }
+    case "promotion.delete": {
+      state.clothingPromotions = state.clothingPromotions.filter((x) => x.id !== String(payload.promotionId || ""));
+      break;
+    }
+    case "cashier.discount.limit": {
+      const limit = Number(payload.percent);
+      if (!Number.isFinite(limit) || limit < 0 || limit > 100) throw new Error("حد الخصم يجب أن يكون بين 0 و100٪.");
+      state.systemSettings.preferences = { ...(state.systemSettings.preferences || {}), cashierDiscountLimitPercent: limit };
+      break;
+    }
+    case "capital.move": {
+      const kind = payload.kind === "سحب" ? "سحب" : "إضافة";
+      const amount = Number(payload.amount), account = Number(payload.account);
+      requirePositive(amount, "مبلغ رأس المال");
+      if (!Number.isInteger(account) || account < 0 || account > 2) throw new Error("الحساب المالي غير صحيح.");
+      const sign = kind === "إضافة" ? 1 : -1;
+      if (sign < 0 && state.balances[account] < amount) throw new Error("رصيد الحساب لا يكفي للسحب.");
+      state.balances[account] += sign * amount;
+      state.capitalMovements.unshift({ id: operation.id, date: today(), kind, amount, account: account as AccountIndex, note: String(payload.note || "").trim() });
+      const cashCode = ["1101", "1102", "1103"][account];
+      const capitalCode = "3101";
+      if (!state.financeAccounts.some((entry) => entry.code === cashCode && entry.active) || !state.financeAccounts.some((entry) => entry.code === capitalCode && entry.active)) throw new Error("حساب النقدية أو رأس المال غير موجود في دليل الحسابات.");
+      const lines: JournalLine[] = kind === "إضافة"
+        ? [{ account: cashCode, note: "إيداع رأس مال", debit: amount, credit: 0 }, { account: capitalCode, note: "رأس المال المدفوع", debit: 0, credit: amount }]
+        : [{ account: capitalCode, note: "مسحوبات المالك", debit: amount, credit: 0 }, { account: cashCode, note: "سحب من الخزينة", debit: 0, credit: amount }];
+      state.journalEntries.unshift({ id: operation.id + "-capital-entry", no: "CAP-" + String(state.capitalMovements.length).padStart(6, "0"), date: today(), description: (kind === "إضافة" ? "إضافة رأس مال" : "سحب من رأس المال") + (payload.note ? " · " + String(payload.note) : ""), source: "رأس المال", lines, total: amount, status: "تمت", createdAt: opDate });
+      addLedger(state, operation, account, sign * amount, (kind === "إضافة" ? "إضافة رأس مال" : "سحب من رأس المال") + (payload.note ? " · " + String(payload.note) : ""));
+      addTransaction(state, operation, kind === "إضافة" ? "إضافة رأس مال" : "سحب رأس مال", String(payload.note || ""), account, amount);
       break;
     }
     case "shift.open": {
@@ -1297,7 +1405,11 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const grossAmount = totalOf(doc.cart, (line) => Number(line.q) * Number(line.p));
       const discount = Number(doc.disc || 0);
       if (!Number.isFinite(discount) || discount < 0 || discount > grossAmount) throw new Error("قيمة الخصم غير صحيحة.");
-      const computed = grossAmount - discount;
+      const configuredLimit = Number(state.systemSettings.preferences?.cashierDiscountLimitPercent ?? 10);
+      if (isSale && doc.name === "المبيعات" && grossAmount > 0 && discount / grossAmount * 100 > configuredLimit && !String(doc.discountApprovedBy || "").trim()) throw new Error("الخصم تجاوز الحد المسموح للكاشير ويحتاج اعتماد مدير.");
+      const shippingFee = Number(doc.shippingFee || 0);
+      if (!Number.isFinite(shippingFee) || shippingFee < 0) throw new Error("مصاريف الشحن غير صحيحة.");
+      const computed = grossAmount - discount + shippingFee;
       const amount = Math.round(Math.max(computed, 0) * 100) / 100;
       requirePositive(amount, "صافي الفاتورة");
       if (doc.name === "مرتجع مبيعات" && !String(doc.reason || "").trim()) throw new Error("سبب إرجاع المبيعات مطلوب.");

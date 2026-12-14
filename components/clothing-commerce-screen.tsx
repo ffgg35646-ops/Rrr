@@ -1,0 +1,133 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { formatMoney, type ShopSnapshot, type InvoiceLine } from "@/lib/shop-data";
+
+type Props = { snapshot: ShopSnapshot; onCommit: (type: string, payload: Record<string, unknown>) => Promise<void> };
+const id = () => crypto.randomUUID();
+const today = () => new Date().toISOString().slice(0, 10);
+
+export default function ClothingCommerceScreen({ snapshot, onCommit }: Props) {
+  const [tab, setTab] = useState("shipping");
+  const [partyId, setPartyId] = useState(snapshot.parties.find(x => x.c === 1)?.id || "");
+  const [phone, setPhone] = useState("");
+  const [address, setAddress] = useState("");
+  const [branchId, setBranchId] = useState(snapshot.branches.find(x => !x.off)?.id || "");
+  const [itemId, setItemId] = useState(snapshot.items.find(x => !x.off)?.id || "");
+  const [variantId, setVariantId] = useState("");
+  const [quantity, setQuantity] = useState("1");
+  const [shippingFee, setShippingFee] = useState("0");
+  const [notes, setNotes] = useState("");
+  const [promotionName, setPromotionName] = useState("");
+  const [promotionKind, setPromotionKind] = useState<"p" | "v">("p");
+  const [promotionValue, setPromotionValue] = useState("10");
+  const [promotionTarget, setPromotionTarget] = useState<"all" | "category" | "item">("all");
+  const [promotionTargetId, setPromotionTargetId] = useState("");
+  const [startsAt, setStartsAt] = useState(today());
+  const [endsAt, setEndsAt] = useState(today());
+  const [capitalKind, setCapitalKind] = useState<"إضافة" | "سحب">("إضافة");
+  const [capitalAmount, setCapitalAmount] = useState("");
+  const [capitalAccount, setCapitalAccount] = useState("0");
+  const [capitalNote, setCapitalNote] = useState("");
+  const [discountLimit, setDiscountLimit] = useState(String(snapshot.systemSettings.preferences?.cashierDiscountLimitPercent ?? 10));
+  const [company, setCompany] = useState("");
+  const [trackingNo, setTrackingNo] = useState("");
+  const [busy, setBusy] = useState(false);
+  const item = snapshot.items.find(x => x.id === itemId);
+  const variant = item?.variants?.find(x => x.id === variantId && !x.off);
+  const customers = snapshot.parties.filter(x => x.c === 1 && !x.off);
+  const [lines, setLines] = useState<InvoiceLine[]>([]);
+  const stock = variant ? Number(variant.stock[branchId] || 0) : Number(item?.stock[branchId] || 0);
+  const activePromotions = useMemo(() => snapshot.clothingPromotions.filter(x => x.active && x.startsAt <= today() && x.endsAt >= today()), [snapshot.clothingPromotions]);
+  const sales = snapshot.docs.filter(x => x.name === "المبيعات");
+  const returns = snapshot.docs.filter(x => x.name === "مرتجع مبيعات");
+  const revenue = sales.reduce((n,x)=>n+x.total,0) - returns.reduce((n,x)=>n+x.total,0);
+  const cost = sales.reduce((n,x)=>n+x.cart.reduce((a,l)=>a+l.q*l.cost,0),0) - returns.reduce((n,x)=>n+x.cart.reduce((a,l)=>a+l.q*l.cost,0),0);
+  const expenses = snapshot.expenses.filter(x=>x.kind==="مصروف").reduce((n,x)=>n+x.amount,0);
+  const grossProfit = revenue - cost;
+  const netProfit = grossProfit - expenses;
+  const addLine = () => {
+    if (!item) return;
+    if (item.variants?.length && !variant) return window.alert("اختر المقاس واللون.");
+    const q = Number(quantity);
+    if (!Number.isInteger(q) || q < 1 || q + lines.filter(x=>x.itemId===item.id && x.variantId===variantId).reduce((n,x)=>n+x.q,0) > stock) return window.alert("راجع الكمية والمخزون.");
+    setLines(old=>[...old,{itemId:item.id,...(variant?{variantId:variant.id}:{}),q,p:variant?.price ?? item.price,cost:variant?.cost ?? item.cost}]);
+    setQuantity("1");
+  };
+  const createOrder = async () => {
+    const party = customers.find(x=>x.id===partyId);
+    if (!party || !lines.length || !phone.trim() || !address.trim()) return window.alert("أكمل العميل والهاتف والعنوان وأضف صنفًا.");
+    setBusy(true);
+    try {
+      await onCommit("delivery.create",{order:{id:id(),code:"SHP-"+String(snapshot.deliveryOrders.length+1).padStart(6,"0"),partyId,phone,address,branchId,lines,shippingFee:Number(shippingFee),status:"جديد",company:"",trackingNo:"",notes}});
+      setLines([]);setNotes("");setShippingFee("0");
+    } finally { setBusy(false); }
+  };
+  const savePromotion = async () => {
+    if (!promotionName.trim()) return window.alert("اكتب اسم العرض.");
+    setBusy(true);
+    try {
+      await onCommit("promotion.save",{promotion:{id:id(),name:promotionName,kind:promotionKind,value:Number(promotionValue),target:promotionTarget,targetId:promotionTargetId,startsAt,endsAt,active:true}});
+      setPromotionName("");
+    } finally {setBusy(false);}
+  };
+  const moveCapital = async () => {
+    const amount=Number(capitalAmount);
+    if (!Number.isFinite(amount)||amount<=0) return window.alert("أدخل مبلغًا صحيحًا.");
+    setBusy(true);
+    try { await onCommit("capital.move",{kind:capitalKind,amount,account:Number(capitalAccount),note:capitalNote});setCapitalAmount("");setCapitalNote(""); }
+    finally {setBusy(false);}
+  };
+  const updateOrder = async (orderId:string,status:string) => { const order=snapshot.deliveryOrders.find(x=>x.id===orderId); return onCommit("delivery.update",{orderId,status,company:company||order?.company||"",trackingNo:trackingNo||order?.trackingNo||""}); };
+  return <div className="erp-workspace">
+    <div className="erp-toolbar">
+      {[[ "shipping","طلبات الشحن" ],[ "offers","العروض" ],[ "capital","رأس المال والأرباح" ]].map(([key,label])=><button key={key} className={"erp-action "+(tab===key?"primary":"secondary")} onClick={()=>setTab(key)}>{label}</button>)}
+    </div>
+    {tab==="shipping" && <>
+      <div className="erp-summary-grid"><article className="erp-summary"><small>طلبات جديدة</small><b>{snapshot.deliveryOrders.filter(x=>x.status==="جديد").length}</b></article><article className="erp-summary"><small>قيد التجهيز / الشحن</small><b>{snapshot.deliveryOrders.filter(x=>["قيد التجهيز","خرج للشحن"].includes(x.status)).length}</b></article><article className="erp-summary"><small>تم التسليم</small><b>{snapshot.deliveryOrders.filter(x=>x.status==="تم التسليم").length}</b></article></div>
+      <section className="erp-panel"><header className="erp-panel-heading"><h2>إنشاء أوردر شحن</h2><small>يتم التحقق من توافر المقاس واللون في مخزون الفرع قبل الحفظ.</small></header>
+        <div className="erp-form-grid">
+          <label className="erp-field"><span>العميل</span><select value={partyId} onChange={e=>{setPartyId(e.target.value);const p=customers.find(x=>x.id===e.target.value);setPhone(p?.phone||"");setAddress(p?.address1||"");}}>{customers.map(x=><option key={x.id} value={x.id}>{x.n}</option>)}</select></label>
+          <label className="erp-field"><span>الهاتف</span><input value={phone} onChange={e=>setPhone(e.target.value)}/></label>
+          <label className="erp-field"><span>عنوان التسليم</span><input value={address} onChange={e=>setAddress(e.target.value)}/></label>
+          <label className="erp-field"><span>الفرع</span><select value={branchId} onChange={e=>setBranchId(e.target.value)}>{snapshot.branches.filter(x=>!x.off).map(x=><option key={x.id} value={x.id}>{x.n}</option>)}</select></label>
+          <label className="erp-field"><span>الصنف</span><select value={itemId} onChange={e=>{setItemId(e.target.value);setVariantId("");}}>{snapshot.items.filter(x=>!x.off).map(x=><option key={x.id} value={x.id}>{x.n}</option>)}</select></label>
+          {item?.variants?.length ? <label className="erp-field"><span>اللون والمقاس</span><select value={variantId} onChange={e=>setVariantId(e.target.value)}><option value="">اختر المتغير</option>{item.variants.filter(x=>!x.off).map(x=><option key={x.id} value={x.id}>{x.color} · {x.size} · متاح {x.stock[branchId]||0}</option>)}</select></label>:null}
+          <label className="erp-field"><span>الكمية</span><input type="number" min="1" step="1" value={quantity} onChange={e=>setQuantity(e.target.value)}/></label>
+          <label className="erp-field"><span>مصاريف الشحن</span><input type="number" min="0" step=".01" value={shippingFee} onChange={e=>setShippingFee(e.target.value)}/></label>
+          <label className="erp-field"><span>ملاحظات</span><input value={notes} onChange={e=>setNotes(e.target.value)}/></label>
+          <div className="erp-form-actions"><button className="erp-action secondary" type="button" onClick={addLine}>إضافة الصنف للطلب</button></div>
+        </div>
+        <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>الصنف</th><th>المقاس/اللون</th><th>الكمية</th><th>السعر</th><th></th></tr></thead><tbody>{lines.map((l,i)=>{const p=snapshot.items.find(x=>x.id===l.itemId);const v=p?.variants?.find(x=>x.id===l.variantId);return <tr key={i}><td>{p?.n}</td><td>{v? v.color+" · "+v.size:"—"}</td><td>{l.q}</td><td>{formatMoney(l.p)}</td><td><button className="erp-action danger" onClick={()=>setLines(old=>old.filter((_,j)=>j!==i))}>حذف</button></td></tr>})}</tbody></table></div>
+        <div className="erp-form-actions"><button className="erp-action primary" disabled={busy} onClick={createOrder}>حفظ أوردر الشحن</button></div>
+      </section>
+      <section className="erp-panel"><header className="erp-panel-heading"><h2>متابعة الطلبات</h2></header><div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>الطلب</th><th>العميل</th><th>الهاتف</th><th>العنوان</th><th>الإجمالي</th><th>الحالة</th><th>شركة الشحن</th><th>رقم التتبع</th><th>الإجراء</th></tr></thead><tbody>{snapshot.deliveryOrders.map(o=><tr key={o.id}><td>{o.code}</td><td>{customers.find(x=>x.id===o.partyId)?.n||"—"}</td><td>{o.phone}</td><td>{o.address}</td><td>{formatMoney(o.total)}</td><td>{o.status}</td><td><input defaultValue={o.company} onChange={e=>setCompany(e.target.value)} placeholder="شركة الشحن"/></td><td><input defaultValue={o.trackingNo} onChange={e=>setTrackingNo(e.target.value)} placeholder="رقم التتبع"/></td><td><select value={o.status} disabled={["تم التسليم","ملغي"].includes(o.status)} onChange={e=>updateOrder(o.id,e.target.value)}><option>جديد</option><option>قيد التجهيز</option><option>خرج للشحن</option><option>تم التسليم</option><option>ملغي</option></select></td></tr>)}</tbody></table></div></section>
+    </>}
+    {tab==="offers" && <>
+      <section className="erp-panel"><header className="erp-panel-heading"><h2>إنشاء عرض ترويجي</h2><small>تحديد نطاق العرض ومدة سريانه.</small></header>
+        <div className="erp-form-grid">
+          <label className="erp-field"><span>اسم العرض</span><input value={promotionName} onChange={e=>setPromotionName(e.target.value)}/></label>
+          <label className="erp-field"><span>نوع الخصم</span><select value={promotionKind} onChange={e=>setPromotionKind(e.target.value as "p"|"v")}><option value="p">نسبة مئوية</option><option value="v">مبلغ ثابت</option></select></label>
+          <label className="erp-field"><span>قيمة الخصم</span><input type="number" min=".01" step=".01" value={promotionValue} onChange={e=>setPromotionValue(e.target.value)}/></label>
+          <label className="erp-field"><span>ينطبق على</span><select value={promotionTarget} onChange={e=>setPromotionTarget(e.target.value as "all"|"category"|"item")}><option value="all">كل المنتجات</option><option value="category">تصنيف</option><option value="item">صنف محدد</option></select></label>
+          {promotionTarget==="category"?<label className="erp-field"><span>التصنيف</span><select value={promotionTargetId} onChange={e=>setPromotionTargetId(e.target.value)}><option value="">اختر</option>{snapshot.categories.map(x=><option key={x}>{x}</option>)}</select></label>:null}
+          {promotionTarget==="item"?<label className="erp-field"><span>الصنف</span><select value={promotionTargetId} onChange={e=>setPromotionTargetId(e.target.value)}>{snapshot.items.map(x=><option key={x.id} value={x.id}>{x.n}</option>)}</select></label>:null}
+          <label className="erp-field"><span>من</span><input type="date" value={startsAt} onChange={e=>setStartsAt(e.target.value)}/></label>
+          <label className="erp-field"><span>إلى</span><input type="date" value={endsAt} onChange={e=>setEndsAt(e.target.value)}/></label>
+        </div><div className="erp-form-actions"><button className="erp-action primary" disabled={busy} onClick={savePromotion}>حفظ العرض</button></div>
+      </section>
+      <section className="erp-panel"><header className="erp-panel-heading"><h2>العروض المسجلة</h2></header><div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>العرض</th><th>الخصم</th><th>النطاق</th><th>المدة</th><th>الحالة</th><th></th></tr></thead><tbody>{snapshot.clothingPromotions.map(p=><tr key={p.id}><td>{p.name}</td><td>{p.kind==="p"?p.value+"%":formatMoney(p.value)}</td><td>{p.target==="all"?"كل المنتجات":p.target==="category"?p.targetId:snapshot.items.find(x=>x.id===p.targetId)?.n}</td><td>{p.startsAt} — {p.endsAt}</td><td>{p.active?"مفعّل":"متوقف"}</td><td><button className="erp-action danger" onClick={()=>onCommit("promotion.delete",{promotionId:p.id})}>حذف</button></td></tr>)}</tbody></table></div></section>
+    </>}
+    {tab==="capital" && <>
+      <div className="erp-summary-grid"><article className="erp-summary"><small>رأس المال المضاف</small><b>{formatMoney(snapshot.capitalMovements.filter(x=>x.kind==="إضافة").reduce((n,x)=>n+x.amount,0))}</b></article><article className="erp-summary"><small>المسحوبات</small><b>{formatMoney(snapshot.capitalMovements.filter(x=>x.kind==="سحب").reduce((n,x)=>n+x.amount,0))}</b></article><article className="erp-summary"><small>صافي الربح التقديري</small><b>{formatMoney(netProfit)}</b></article></div>
+      <section className="erp-panel"><header className="erp-panel-heading"><h2>حد الخصم المسموح للكاشير</h2><small>أي خصم أعلى من النسبة يتطلب اعتماد مدير من شاشة الكاشير.</small></header><div className="erp-form-grid"><label className="erp-field"><span>الحد الأقصى للخصم (%)</span><input type="number" min="0" max="100" step=".5" value={discountLimit} onChange={e=>setDiscountLimit(e.target.value)}/></label></div><div className="erp-form-actions"><button className="erp-action primary" onClick={()=>onCommit("cashier.discount.limit",{percent:Number(discountLimit)})}>حفظ حد الخصم</button></div></section><section className="erp-panel"><header className="erp-panel-heading"><h2>حركة رأس المال</h2></header><div className="erp-form-grid">
+        <label className="erp-field"><span>نوع الحركة</span><select value={capitalKind} onChange={e=>setCapitalKind(e.target.value as "إضافة"|"سحب")}><option>إضافة</option><option>سحب</option></select></label>
+        <label className="erp-field"><span>المبلغ</span><input type="number" min=".01" step=".01" value={capitalAmount} onChange={e=>setCapitalAmount(e.target.value)}/></label>
+        <label className="erp-field"><span>الحساب</span><select value={capitalAccount} onChange={e=>setCapitalAccount(e.target.value)}><option value="0">الخزينة</option><option value="1">البنك</option><option value="2">المحفظة</option></select></label>
+        <label className="erp-field"><span>البيان</span><input value={capitalNote} onChange={e=>setCapitalNote(e.target.value)}/></label>
+      </div><div className="erp-form-actions"><button className="erp-action primary" disabled={busy} onClick={moveCapital}>تسجيل الحركة</button></div></section>
+      <section className="erp-panel"><header className="erp-panel-heading"><h2>حساب الربحية</h2><small>تقديري من فواتير البيع والمرتجعات وتكلفة الأصناف والمصروفات المسجلة.</small></header><div className="erp-table-wrap"><table className="erp-table"><tbody><tr><th>صافي المبيعات</th><td>{formatMoney(revenue)}</td></tr><tr><th>تكلفة البضاعة المباعة بعد المرتجعات</th><td>{formatMoney(cost)}</td></tr><tr><th>مجمل الربح</th><td>{formatMoney(grossProfit)}</td></tr><tr><th>المصروفات المسجلة</th><td>{formatMoney(expenses)}</td></tr><tr><th>صافي الربح التقديري</th><td><b>{formatMoney(netProfit)}</b></td></tr></tbody></table></div></section>
+      <section className="erp-panel"><header className="erp-panel-heading"><h2>سجل رأس المال</h2></header><div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>التاريخ</th><th>الحركة</th><th>المبلغ</th><th>الحساب</th><th>البيان</th></tr></thead><tbody>{snapshot.capitalMovements.map(x=><tr key={x.id}><td>{x.date}</td><td>{x.kind}</td><td>{formatMoney(x.amount)}</td><td>{["الخزينة","البنك","المحفظة"][x.account]}</td><td>{x.note}</td></tr>)}</tbody></table></div></section>
+    </>}
+  </div>;
+}
