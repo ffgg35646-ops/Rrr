@@ -2529,23 +2529,39 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (voucher.type === "صرف لمورد" && party.c !== 0) throw new Error("سند الصرف يجب أن يكون لمورد.");
       if (voucher.type === "رد لعميل" && party.c !== 1) throw new Error("رد المبلغ يجب أن يكون لعميل.");
       if (voucher.parts.length !== 3) throw new Error("يجب تحديد مبالغ الخزينة والبنك والمحفظة.");
-      const parts = voucher.parts.map((x) => Number(x) || 0);
-      if (parts.some((part) => !Number.isFinite(part))) throw new Error("مبالغ السند غير صحيحة.");
+      const parts = voucher.parts.map((value) => value === "" || value === null || value === undefined ? 0 : Number(value));
+      if (parts.some((part) => !Number.isFinite(part) || part < 0)) throw new Error("مبالغ السند يجب أن تكون أرقامًا غير سالبة.");
       const amount = totalOf(parts, (x) => x);
       requirePositive(amount, "مبلغ السند");
-      const allocations = Array.isArray(voucher.allocations) ? voucher.allocations : [];
-      if (allocations.length && !cashIn) throw new Error("توزيع الفواتير متاح لسندات القبض فقط.");
-      const allocationTotal = totalOf(allocations, (row) => Number(row.amount));
-      if (allocations.some((row) => !Number.isFinite(Number(row.amount)) || Number(row.amount) <= 0) || allocationTotal > amount) throw new Error("توزيع مبالغ الفواتير غير صحيح.");
+      const voucherId = String(voucher.id || operation.id);
+      if (state.vouchers.some((entry) => entry.id === voucherId)) throw new Error("رقم السند مستخدم بالفعل.");
+      const voucherDate = String(voucher.date || today());
+      const parsedVoucherDate = Date.parse(voucherDate + "T00:00:00Z");
+      if (voucherDate.length !== 10 || voucherDate[4] !== "-" || voucherDate[7] !== "-" ||
+        !Number.isFinite(parsedVoucherDate) || new Date(parsedVoucherDate).toISOString().slice(0, 10) !== voucherDate) {
+        throw new Error("تاريخ السند غير صحيح.");
+      }
+      const rawAllocations = Array.isArray(voucher.allocations) ? voucher.allocations : [];
+      if (rawAllocations.length && !cashIn) throw new Error("توزيع الفواتير متاح لسندات القبض فقط.");
+      const allocationMap = new Map<string, number>();
+      rawAllocations.forEach((row) => {
+        const invoiceId = String(row.invoiceId || "");
+        const rowAmount = Number(row.amount);
+        if (!invoiceId || !Number.isFinite(rowAmount) || rowAmount <= 0) throw new Error("توزيع مبالغ الفواتير غير صحيح.");
+        allocationMap.set(invoiceId, Math.round(((allocationMap.get(invoiceId) || 0) + rowAmount) * 100) / 100);
+      });
+      const allocations = Array.from(allocationMap, ([invoiceId, rowAmount]) => ({ invoiceId, amount: rowAmount }));
+      const allocationTotal = totalOf(allocations, (row) => row.amount);
+      if (allocationTotal > amount) throw new Error("توزيع مبالغ الفواتير لا يمكن أن يتجاوز مبلغ السند.");
       allocations.forEach((row) => {
         const doc = state.docs.find((entry) => entry.id === row.invoiceId && entry.partyId === party.id && entry.name === "المبيعات" && entry.pay === -1);
         if (!doc) throw new Error("إحدى الفواتير المحددة غير متاحة للتسديد.");
         const due = Math.max(0, Math.round((doc.total - (doc.paidAmount || 0)) * 100) / 100);
-        if (Number(row.amount) > due) throw new Error("مبلغ التسديد أكبر من المتبقي في الفاتورة " + (doc.code || doc.id));
+        if (row.amount > due) throw new Error("مبلغ التسديد أكبر من المتبقي في الفاتورة " + (doc.code || doc.id));
       });
       allocations.forEach((row) => {
         const doc = state.docs.find((entry) => entry.id === row.invoiceId)!;
-        doc.paidAmount = Math.round(((doc.paidAmount || 0) + Number(row.amount)) * 100) / 100;
+        doc.paidAmount = Math.round(((doc.paidAmount || 0) + row.amount) * 100) / 100;
       });
       parts.forEach((part, index) => {
         if (part < 0) throw new Error("قيمة الحساب لا يمكن أن تكون سالبة.");
@@ -2557,7 +2573,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const partyChange = voucher.type === "رد لعميل" ? amount : -amount;
       party.bal += partyChange;
       addPartyMovement(state, operation, party, partyChange, voucher.type);
-      state.vouchers.unshift({ ...voucher, id: String(voucher.id || operation.id), parts, date: voucher.date || today() });
+      state.vouchers.unshift({ ...voucher, id: voucherId, parts, allocations, date: voucherDate });
       const usedAccounts = parts.map((part, index) => part > 0 ? index : -1).filter((index) => index >= 0);
       addTransaction(state, operation, voucher.type, party.n, usedAccounts.length === 1 ? usedAccounts[0] : -1, amount);
       break;
