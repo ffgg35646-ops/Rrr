@@ -72,19 +72,28 @@ The desktop executable is a Windows client, not a bundled MongoDB server. Online
 
 ## Local Windows users and secure device pairing
 
-- The Windows client creates a local `admin` account on first launch with the requested initial password `1234`. Change it from **المستخدمين المحليين** immediately.
+- The Windows client creates a local `admin` account on first launch with the initial password `1234`; the first successful login is blocked until the administrator chooses a new password of at least eight characters. Local managers can reset another Windows user’s password; that user must change it at the next login.
 - Local managers can create additional managers and users. These credentials live only in that Windows profile's IndexedDB and are never sent to MongoDB or included in sync operations.
 - A local Windows user does not need an online email/password login. To connect the shop to an online account, open **ربط الجهاز والمزامنة** in the Windows program while online and generate a 40-character one-time code.
 - Sign in to the website from another device, open the same screen, and redeem the code. The code expires after 15 minutes. The Windows program polls for approval and receives a device-only sync token; it does not store the website password.
 - One online account can have one active Windows device link. Unlinking revokes the device token but does not delete local or cloud shop data.
 - Manual sync is available in both clients. The existing operation/event log remains the sync mechanism; the application does not replace an entire database during sync.
 
-### Email verification configuration
+### Online account lifecycle
 
-New online registrations require a verified email address. Configure these server environment variables before enabling registration:
+- Website registration is available at `/signup`; every new account must verify its email before the first login.
+- The email link opens `/verify-email`; the user confirms the action on the page. A link preview or email security scanner cannot activate the account by simply opening the URL.
+- An expired or missing verification link can be re-sent from the signup/verification screen. Verification links are single-use and expire after 30 minutes.
+- Password recovery starts at `/forgot-password`; a verified account receives a single-use `/reset-password` link that expires after 30 minutes. The new password must be at least eight characters.
+- Login, registration, resend, recovery, and reset endpoints apply shared MongoDB-backed rate limits. Authentication infrastructure errors are logged server-side and shown as safe retry messages.
+- The Windows local login is intentionally separate from the website account. The website signup page can be opened from Windows setup/login in the default browser. After the website account is verified, pair the Windows device to enable synchronization.
+
+### Email verification and password recovery configuration
+
+New online registrations and password recovery require a verified email address. Configure these server environment variables before enabling registration and recovery:
 
 - `GMAIL_USER`: your personal Gmail address.
-- `GMAIL_APP_PASSWORD`: a Google App Password generated for this account (not the normal Gmail password).
-- `APP_URL`: public HTTPS origin of the deployed السيستم website. If omitted, the app falls back to the Vercel project/deployment URL.
+- `GMAIL_APP_PASSWORD`: a Google App Password generated for this same Gmail account (not the normal Gmail password).
+- `APP_URL`: preferred public HTTPS origin of the deployed السيستم website. If omitted, the app falls back to the Vercel project/deployment URL.
 
 Enable 2-Step Verification on the Google account and create an App Password. Store the values as server-side environment variables in the hosting environment; never commit the App Password. The verification link expires after 30 minutes and can be used once. CI checks the code path but cannot send a real email without valid Gmail environment variables.
