@@ -135,7 +135,7 @@ const moduleFields: Record<string, Field[][]> = {
     [],
     [f("passengerNo","رقم المسافر"),f("name","اسم المسافر"),f("passportNo","رقم جواز السفر"),f("nationality","الجنسية"),f("birthDate","تاريخ الميلاد","date"),f("phone","الهاتف","tel"),f("email","البريد","email")],
     [f("requestNo","رقم الطلب"),f("passenger","المسافر"),f("origin","من"),f("destination","إلى"),f("travelDate","تاريخ السفر","date"),f("returnDate","العودة","date"),f("class","الدرجة"),f("budget","الميزانية","number")],
-    [f("bookingNo","رقم الحجز"),f("passenger","المسافر"),f("pnr","مرجع الحجز"),f("airline","شركة الطيران"),f("route","مسار الرحلة"),f("departure","موعد المغادرة","date"),f("status","الحالة","select",["طلب","مؤكد","ملغي"])],
+    [f("bookingNo","رقم الحجز"),f("requestNo","طلب السفر الأصلي"),f("passenger","المسافر"),f("pnr","مرجع الحجز"),f("airline","شركة الطيران"),f("route","مسار الرحلة"),f("departure","موعد المغادرة","date"),f("status","الحالة","select",["طلب","مؤكد","ملغي"])],
     [f("ticketNo","رقم التذكرة"),f("bookingNo","رقم الحجز"),f("passenger","المسافر"),f("issueDate","تاريخ الإصدار","date"),f("amount","قيمة التذكرة","number"),f("currency","العملة"),f("status","الحالة","select",["صادرة","ملغاة","مستردة"])],
     [f("bookingNo","رقم الحجز"),f("changeType","نوع التعديل","select",["تغيير موعد","تغيير مسار","إلغاء","استرداد"]),f("requestDate","تاريخ الطلب","date"),f("fee","رسوم التعديل","number"),f("status","الحالة")],
     [f("bookingNo","رقم الحجز"),f("date","التاريخ","date"),f("type","النوع","select",["تحصيل","استرداد","عمولة"]),f("amount","المبلغ","number"),f("method","طريقة الدفع")],
