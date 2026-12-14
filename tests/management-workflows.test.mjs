@@ -370,6 +370,7 @@ test("HRMS paid payroll and loans cannot be paid twice, reopened or edited after
   state = applyShopOperation(state,op("hrms.save",{kind:"payroll",record:{
     id:"payroll-1",employeeId:"hr-employee-1",month:"2026-12",allowances:100,deductions:0,status:"معتمد"
   }},"payroll-save"));
+  state = applyShopOperation(state,op("hrms.status",{kind:"payroll",recordId:"payroll-1",status:"معتمد"},"payroll-approve"));
   state = applyShopOperation(state,op("hrms.status",{kind:"payroll",recordId:"payroll-1",status:"تم الصرف",account:0},"payroll-payout"));
   assert.equal(state.balances[0],900);
   assert.throws(() => applyShopOperation(state,op("hrms.status",{kind:"payroll",recordId:"payroll-1",status:"معتمد"},"payroll-reopen")),/تم الصرف بالفعل/);
@@ -380,6 +381,7 @@ test("HRMS paid payroll and loans cannot be paid twice, reopened or edited after
   state = applyShopOperation(state,op("hrms.save",{kind:"loans",record:{
     id:"loan-1",employeeId:"hr-employee-1",amount:100,installments:2,status:"معتمد"
   }},"loan-save"));
+  state = applyShopOperation(state,op("hrms.status",{kind:"loans",recordId:"loan-1",status:"معتمد"},"loan-approve"));
   state = applyShopOperation(state,op("hrms.status",{kind:"loans",recordId:"loan-1",status:"تم الصرف",account:0},"loan-payout"));
   assert.equal(state.balances[0],800);
   assert.throws(() => applyShopOperation(state,op("hrms.status",{kind:"loans",recordId:"loan-1",status:"معتمد"},"loan-reopen")),/تم الصرف بالفعل/);
