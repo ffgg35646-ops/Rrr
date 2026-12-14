@@ -435,7 +435,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const save = async (event: FormEvent) => {
       event.preventDefault();
       if (!name.trim()) return feedback("اكتب اسم الحساب.");
-      const party = { id: editing, n: name.trim(), phone, c: Number(kind), branchId: activeBranches[0]?.id || "", customData: customValues, ...(enableResponsibleEmployee && responsibleUserId ? { responsibleUserId } : {}), ...(!editing || allowEditCustomerAccount ? { bal: Number(opening) || 0 } : {}) };
+      const party = { id: editing, n: name.trim(), phone, c: Number(kind), branchId: snapshot.parties.find((entry) => entry.id === editing)?.branchId || activeBranches[0]?.id || "", customData: customValues, ...(enableResponsibleEmployee && responsibleUserId ? { responsibleUserId } : {}), ...(!editing || allowEditCustomerAccount ? { bal: Number(opening) || 0 } : {}) };
       if (!(await run("party.save", { party }))) return;
       setEditing(null); setName(""); setPhone(""); setOpening("0"); setCustomValues({}); setResponsibleUserId("");
     };
