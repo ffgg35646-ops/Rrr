@@ -229,6 +229,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   const openNew = () => {
     setEditing(null); setCertificateToPrint(null); setOrderToPrint(null); setKitchenToPrint(null);
     const initial = Object.fromEntries(activeFields.map((field) => [field.key, field.type === "date" ? today() : ""]));
+    initial.branchId = snapshot.branches.find((branch) => !branch.off)?.id || "";
     if (selected?.key === "restaurant") {
       if (activeModuleDef?.key === "module-03") initial.available = "نعم";
       if (activeModuleDef?.key === "module-04" || activeModuleDef?.key === "module-05") {
@@ -241,7 +242,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     setOrderLines([]); setDraftItemCode(""); setDraftItemQuantity("1");
     setForm(initial); setMessage("");
   };
-  const openEdit = (row: RecordRow) => { setEditing(row); setCertificateToPrint(null); setOrderToPrint(null); setKitchenToPrint(null); if (isRestaurantOrder) { const saved = Array.isArray(row.lines) ? row.lines as Array<{itemCode:string;itemName:string;quantity:number;unitPrice:number}> : []; setOrderLines(saved.length ? saved : [{itemCode:String(row.itemCode || ""),itemName:String(row.itemName || ""),quantity:Number(row.quantity || 1),unitPrice:Number(row.unitPrice || 0)}]); } else setOrderLines([]); setDraftItemCode(""); setDraftItemQuantity("1"); setForm(Object.fromEntries(Object.entries(row).map(([key, value]) => [key, String(value ?? "")]))); setMessage(""); };
+  const openEdit = (row: RecordRow) => { setEditing(row); setCertificateToPrint(null); setOrderToPrint(null); setKitchenToPrint(null); if (isRestaurantOrder) { const saved = Array.isArray(row.lines) ? row.lines as Array<{itemCode:string;itemName:string;quantity:number;unitPrice:number}> : []; setOrderLines(saved.length ? saved : [{itemCode:String(row.itemCode || ""),itemName:String(row.itemName || ""),quantity:Number(row.quantity || 1),unitPrice:Number(row.unitPrice || 0)}]); } else setOrderLines([]); setDraftItemCode(""); setDraftItemQuantity("1"); const values = Object.fromEntries(Object.entries(row).map(([key, value]) => [key, String(value ?? "")])); values.branchId = String(row.branchId || snapshot.branches.find((branch) => !branch.off)?.id || ""); setForm(values); setMessage(""); };
   const addRestaurantOrderLine = () => {
     const menuItem = availableRestaurantMenu.find((item) => String(item.itemCode || "") === draftItemCode);
     const quantity = Number(draftItemQuantity);
@@ -258,6 +259,8 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     event.preventDefault();
     if (!selected || !activeModuleDef) return;
     if (isRestaurantOrder && !orderLines.length) { setMessage("أضف وجبة واحدة على الأقل إلى الطلب."); return; }
+    const branchId = String(form.branchId || editing?.branchId || snapshot.branches.find((branch) => !branch.off)?.id || "");
+    if (!branchId || !snapshot.branches.some((branch) => branch.id === branchId && !branch.off)) { setMessage("اختر فرعًا نشطًا لهذا السجل."); return; }
     const firstField = activeFields[0];
     if (firstField && !String(form[firstField.key] || "").trim()) { setMessage("أدخل " + firstField.label + " أولًا."); return; }
     if (selected.key === "driving-school" && activeModuleDef.key === "module-10") {
@@ -285,6 +288,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     setBusy(true); setMessage("");
     try {
       const values: Record<string, unknown> = Object.fromEntries(activeFields.map((field) => [field.key, field.type === "number" ? Number(form[field.key] || 0) : String(form[field.key] || "")]));
+      values.branchId = branchId;
       if (isRestaurantOrder) {
         const discount = Number(values.discount || 0);
         const deliveryFee = activeModuleDef.key === "module-05" ? Number(values.deliveryFee || 0) : 0;
@@ -389,6 +393,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
           <div className="erp-total-line"><span>إجمالي الأصناف</span><b>{orderSubtotal.toLocaleString("ar-EG")} ج.م</b></div>
           <div className="erp-total-line"><span>الإجمالي بعد الخصم والتوصيل</span><b>{orderTotal.toLocaleString("ar-EG")} ج.م</b></div>
         </section>}
+        {snapshot.branches.filter((branch) => !branch.off).length > 1 && <label className="erp-field"><span>الفرع</span><select value={form.branchId || snapshot.branches.find((branch) => !branch.off)?.id || ""} onChange={(event) => setValue("branchId", event.target.value)} required><option value="">اختر الفرع</option>{snapshot.branches.filter((branch) => !branch.off).map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</select></label>}
         {activeFields.filter((field) => !(isRestaurantOrder && ["itemCode","itemName","quantity","unitPrice","total"].includes(field.key))).map((field) => <label className="erp-field" key={field.key}><span>{field.label}</span>{field.type === "textarea" ? <textarea rows={4} value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)} placeholder={field.key === "recipe" ? "مثال:\\nRICE-01:0.20\\nCHICKEN-01:0.15" : undefined} /> : selected.key === "restaurant" && activeModuleDef.key === "module-04" && field.key === "tableNo" ? <select value={form.tableNo || ""} onChange={(event) => setValue(field.key, event.target.value)}><option value="">اختر الطاولة</option>{(allData.restaurant?.["module-02"] || []).filter((table) => String(table.status || "") !== "صيانة").map((table) => <option key={table.id} value={String(table.tableNo || "")}>طاولة {String(table.tableNo || "")} · {String(table.status || "")}</option>)}</select> : field.options ? <select value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)}><option value="">اختر</option>{field.options.map((option) => <option key={option} value={option}>{option}</option>)}</select> : <input type={field.type || "text"} value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)} required={field.key === activeFields[0]?.key} />}</label>)}
         <div className="erp-form-actions"><button className="erp-action primary" disabled={busy}>{editing ? "حفظ التعديلات" : "حفظ السجل"}</button><button type="button" className="erp-action secondary" disabled={busy} onClick={() => { setEditing(null); setForm({}); }}>إلغاء</button></div>
       </form>}
