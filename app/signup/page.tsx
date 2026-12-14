@@ -25,6 +25,8 @@ export default function SignupPage() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [verificationEmail, setVerificationEmail] = useState("");
+  const [resendBusy, setResendBusy] = useState(false);
   const [desktopBlocked, setDesktopBlocked] = useState(false);
 
   useEffect(() => {
@@ -57,6 +59,7 @@ export default function SignupPage() {
       const data = await response.json() as RegisterResponse;
       if (!response.ok) throw new Error(data.error || "تعذر إنشاء الحساب.");
       if (data.verificationRequired) {
+        setVerificationEmail(email.trim().toLowerCase());
         setMessage(data.message || "تم إنشاء الحساب. راجع بريدك الإلكتروني لتأكيده.");
         setPassword("");
         setConfirmPassword("");
@@ -75,17 +78,30 @@ export default function SignupPage() {
     }
   }
 
+  async function resendVerification() {
+    if (!verificationEmail) return;
+    setError(""); setMessage(""); setResendBusy(true);
+    try {
+      const response = await fetch("/api/auth/resend-verification", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: verificationEmail }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "تعذر إعادة إرسال الرسالة.");
+      setMessage(data.message || "تم تنفيذ الطلب. راجع بريدك الإلكتروني.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "تعذر إعادة الإرسال الآن."); }
+    finally { setResendBusy(false); }
+  }
+
   if (desktopBlocked) return null;
 
   return (
     <div className="login-screen">
-      <form className="login-card signup-card" onSubmit={submit}>
+      <form className="login-card signup-card auth-card" onSubmit={submit}>
         <div className="login-brand">
           <div className="login-mark">س</div>
           <div><strong>السيستم</strong><small>نظام إدارة الأعمال</small></div>
         </div>
         <h1>إنشاء حساب جديد</h1>
         <p className="login-help">أدخل بياناتك لإنشاء حساب الموقع. ستحتاج إلى تأكيد بريدك الإلكتروني قبل تسجيل الدخول.</p>
+        {!verificationEmail ? <>
         <label className="field">الاسم بالكامل
           <input className="login-input" value={fullName} onChange={(event) => setFullName(event.target.value)} autoComplete="name" maxLength={120} required />
         </label>
@@ -104,13 +120,27 @@ export default function SignupPage() {
         <label className="field">تأكيد كلمة المرور
           <input className="login-input" type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} autoComplete="new-password" minLength={8} maxLength={256} required />
         </label>
-        {error && <div className="login-error" role="alert">{error}</div>}
-        {message && <div className="login-success" role="status">{message}</div>}
-        <button className="primary login-submit" type="submit" disabled={busy}>
+
+        </> : <section className="auth-complete">
+          <span className="auth-mail-icon">✉</span>
+          <b>تم حفظ بيانات الحساب</b>
+          <p>أرسلنا رابط التفعيل إلى:</p>
+          <strong className="auth-email-value">{verificationEmail}</strong>
+          {message && <p className="auth-notice" role="status">{message}</p>}
+          {error && <div className="login-error" role="alert">{error}</div>}
+          <button className="primary login-submit" type="button" disabled={resendBusy} onClick={() => void resendVerification()}>
+            {resendBusy ? "جارٍ إعادة الإرسال..." : "إعادة إرسال رابط التأكيد"}
+          </button>
+          <button className="secondary login-submit" type="button" onClick={() => { setVerificationEmail(""); setMessage(""); setError(""); }}>
+            تعديل بيانات التسجيل
+          </button>
+          <Link className="auth-button-link" href="/verify-email">فتح صفحة تأكيد الحساب</Link>
+        </section>}
+        {!verificationEmail && <button className="primary login-submit" type="submit" disabled={busy}>
           {busy ? "جارٍ إنشاء الحساب..." : "إنشاء الحساب"}
-        </button>
-        <Link className="login-submit" href="/" style={{ display: "block", textAlign: "center", textDecoration: "none" }}>لدي حساب بالفعل</Link>
-        <div className="login-foot">يتطلب إنشاء الحساب اتصالًا بالإنترنت.</div>
+        </button>}
+        
+        <div className="auth-links"><Link href="/">لدي حساب بالفعل</Link><Link href="/forgot-password">نسيت كلمة المرور؟</Link></div><div className="login-foot">يتطلب إنشاء الحساب اتصالًا بالإنترنت.</div>
       </form>
     </div>
   );

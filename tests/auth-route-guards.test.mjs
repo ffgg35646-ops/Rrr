@@ -1,0 +1,45 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  normalizeEmail,
+  isValidEmail,
+  passwordValidationError,
+  isUnexpiredAction,
+  buildAuthActionUrl
+} from "../lib/auth-flow.ts";
+
+test("account emails are normalized before uniqueness and rate-limit checks", () => {
+  assert.equal(normalizeEmail("  USER@Example.COM "), "user@example.com");
+  assert.equal(isValidEmail(" User@Example.com "), true);
+  assert.equal(isValidEmail("not-an-email"), false);
+  assert.equal(isValidEmail("a@b"), false);
+});
+
+test("signup and password recovery share the same password and confirmation policy", () => {
+  assert.match(passwordValidationError("short") || "", /8/);
+  assert.match(passwordValidationError("strong-password", "different-password") || "", /غير مطابق/);
+  assert.equal(passwordValidationError("strong-password", "strong-password"), null);
+  assert.match(passwordValidationError("x".repeat(257)) || "", /256/);
+});
+
+test("single-use email action expiry rejects expired and malformed timestamps", () => {
+  const now = Date.parse("2026-12-14T12:00:00.000Z");
+  assert.equal(isUnexpiredAction("2026-12-14T12:30:00.000Z", now), true);
+  assert.equal(isUnexpiredAction("2026-12-14T11:59:59.000Z", now), false);
+  assert.equal(isUnexpiredAction("invalid", now), false);
+  assert.equal(isUnexpiredAction(null, now), false);
+});
+
+test("verification and recovery action links stay on the configured HTTPS origin", () => {
+  const verify = new URL(buildAuthActionUrl("https://app.example.com", "/verify-email", "verify-token"));
+  assert.equal(verify.origin, "https://app.example.com");
+  assert.equal(verify.pathname, "/verify-email");
+  assert.equal(verify.searchParams.get("token"), "verify-token");
+
+  const reset = new URL(buildAuthActionUrl("https://app.example.com", "/reset-password", "reset-token"));
+  assert.equal(reset.pathname, "/reset-password");
+  assert.equal(reset.searchParams.get("token"), "reset-token");
+
+  assert.throws(() => buildAuthActionUrl("http://app.example.com", "/reset-password", "x"), /HTTPS/);
+  assert.throws(() => buildAuthActionUrl("https://app.example.com", "//attacker.example", "x"), /Invalid/);
+});

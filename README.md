@@ -26,7 +26,7 @@ Arabic RTL shop-management and point-of-sale system built with an offline-first 
 4. Set ADMIN_USERNAME and a strong ADMIN_PASSWORD. The first successful login with these credentials creates the owner account.
 5. Install dependencies with npm install, then run npm run dev.
 
-In a normal web browser, complete one successful online login before using that same browser profile offline. The Windows desktop client has separate local users stored in its persistent IndexedDB profile; it starts with local admin credentials and does not require a website login.
+In a normal web browser, complete one successful online login before using that same browser profile offline. The Windows desktop client has separate local users stored in its persistent IndexedDB profile; on first launch it asks you to create the local administrator account and does not require a website login.
 
 ## Online/offline priority
 
@@ -56,7 +56,7 @@ The desktop wrapper uses Electron 22.3.27, the final Electron major line selecte
 1. Build the installers from a Windows runner with `npm install --prefix desktop` and `npm run desktop:build`.
 2. Install the matching x64 or 32-bit (ia32) setup file.
 3. On first launch, enter the HTTPS URL of the deployed السيستم web application.
-4. On first launch, stay online and allow the home page and required screens to load so the app shell is cached. Sign in locally with `admin` / `1234` and change the default password.
+4. On first launch, stay online and allow the home page and required screens to load so the app shell is cached. Create the local Windows administrator username and password when prompted; there is no default password.
 5. The same Windows profile can then sign in locally while offline. To share data with the website, pair it using the one-time code described below. Local operations remain in IndexedDB and sync after pairing when the connection returns.
 
 The desktop executable is a Windows client, not a bundled MongoDB server. Online authentication and synchronization still require the existing hosted API and MongoDB configuration. First-time setup requires internet access. The Windows 7 build uses an older Chromium/Electron runtime because newer Electron releases dropped Windows 7; keep this client limited to the trusted السيستم application URL and do not browse arbitrary sites inside it.
@@ -72,19 +72,28 @@ The desktop executable is a Windows client, not a bundled MongoDB server. Online
 
 ## Local Windows users and secure device pairing
 
-- The Windows client creates a local `admin` account on first launch with the requested initial password `1234`. Change it from **المستخدمين المحليين** immediately.
+- On first launch, the Windows client asks you to create a local administrator username and password (at least eight characters); it does not embed a default password. Existing installations that still use the historical `admin` / `1234` credential are required to change it before entering the program. Local managers can reset another Windows user’s password; that user must change it at the next login.
 - Local managers can create additional managers and users. These credentials live only in that Windows profile's IndexedDB and are never sent to MongoDB or included in sync operations.
 - A local Windows user does not need an online email/password login. To connect the shop to an online account, open **ربط الجهاز والمزامنة** in the Windows program while online and generate a 40-character one-time code.
 - Sign in to the website from another device, open the same screen, and redeem the code. The code expires after 15 minutes. The Windows program polls for approval and receives a device-only sync token; it does not store the website password.
 - One online account can have one active Windows device link. Unlinking revokes the device token but does not delete local or cloud shop data.
 - Manual sync is available in both clients. The existing operation/event log remains the sync mechanism; the application does not replace an entire database during sync.
 
-### Email verification configuration
+### Online account lifecycle
 
-New online registrations require a verified email address. Configure these server environment variables before enabling registration:
+- Website registration is available at `/signup`; every new account must verify its email before the first login.
+- The email link opens `/verify-email`; the user confirms the action on the page. A link preview or email security scanner cannot activate the account by simply opening the URL.
+- An expired or missing verification link can be re-sent from the signup/verification screen. Verification links are single-use and expire after 30 minutes.
+- Password recovery starts at `/forgot-password`; a verified account receives a single-use `/reset-password` link that expires after 30 minutes. The new password must be at least eight characters.
+- Login, registration, resend, recovery, and reset endpoints apply shared MongoDB-backed rate limits. Authentication infrastructure errors are logged server-side and shown as safe retry messages.
+- The Windows local login is intentionally separate from the website account. The website signup page can be opened from Windows setup/login in the default browser. After the website account is verified, pair the Windows device to enable synchronization.
+
+### Email verification and password recovery configuration
+
+New online registrations and password recovery require a verified email address. Configure these server environment variables before enabling registration and recovery:
 
 - `GMAIL_USER`: your personal Gmail address.
-- `GMAIL_APP_PASSWORD`: a Google App Password generated for this account (not the normal Gmail password).
-- `APP_URL`: public HTTPS origin of the deployed السيستم website. If omitted, the app falls back to the Vercel project/deployment URL.
+- `GMAIL_APP_PASSWORD`: a Google App Password generated for this same Gmail account (not the normal Gmail password).
+- `APP_URL`: preferred public HTTPS origin of the deployed السيستم website. If omitted, the app falls back to the Vercel project/deployment URL.
 
 Enable 2-Step Verification on the Google account and create an App Password. Store the values as server-side environment variables in the hosting environment; never commit the App Password. The verification link expires after 30 minutes and can be used once. CI checks the code path but cannot send a real email without valid Gmail environment variables.

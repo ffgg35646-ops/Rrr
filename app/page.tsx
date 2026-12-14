@@ -72,6 +72,16 @@ export default function HomePage() {
   const [localUsers, setLocalUsers] = useState<LocalUserRecord[]>([]);
   const [selectedLocalUser, setSelectedLocalUser] = useState("admin");
   const [loginError, setLoginError] = useState("");
+  const [loginNotice, setLoginNotice] = useState("");
+  const [localFirstSetupNeeded, setLocalFirstSetupNeeded] = useState(false);
+  const [localFirstUsername, setLocalFirstUsername] = useState("admin");
+  const [localFirstPassword, setLocalFirstPassword] = useState("");
+  const [localFirstConfirmPassword, setLocalFirstConfirmPassword] = useState("");
+  const [localFirstSetupError, setLocalFirstSetupError] = useState("");
+  const [localPasswordSetupUser, setLocalPasswordSetupUser] = useState<LocalUserRecord | null>(null);
+  const [localNewPassword, setLocalNewPassword] = useState("");
+  const [localConfirmPassword, setLocalConfirmPassword] = useState("");
+  const [localSetupError, setLocalSetupError] = useState("");
   const [loginBusy, setLoginBusy] = useState(false);
   const [activePage, setActivePage] = useState("الرئيسية");
   const [expandedMenu, setExpandedMenu] = useState("العمليات");
@@ -441,8 +451,8 @@ export default function HomePage() {
   useEffect(() => {
     setIsOnline(navigator.onLine);
     const verification = new URLSearchParams(window.location.search).get("verification");
-    if (verification === "success") setLoginError("تم تأكيد البريد الإلكتروني بنجاح. يمكنك تسجيل الدخول الآن.");
-    else if (verification === "expired" || verification === "invalid") setLoginError("رابط التأكيد غير صالح أو انتهت صلاحيته. أعد طلب رسالة تأكيد.");
+    if (verification === "success") setLoginNotice("تم تأكيد البريد الإلكتروني بنجاح. يمكنك تسجيل الدخول الآن.");
+    else if (verification === "expired" || verification === "invalid") setLoginNotice("رابط التأكيد غير صالح أو انتهت صلاحيته. يمكنك إعادة إرسال رابط جديد من صفحة التأكيد.");
     const onOnline = () => {
       setIsOnline(true);
       setSyncMessage("عاد الاتصال — يلزم تفعيل الحساب المحلي على السحابة.");
@@ -466,14 +476,17 @@ export default function HomePage() {
           setLoginMode("local");
           let users = await db.localUsers.toArray();
           if (!users.length) {
-            const salt = makeId().replace(/-/g, "");
-            const localAdmin: LocalUserRecord = { id: "local-admin", username: "admin", role: "admin", salt, passwordHash: await passwordDigest("1234", salt), active: true, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
-            try { await db.localUsers.add(localAdmin); } catch { /* Another startup pass may have created the first administrator. */ }
+            setLocalFirstSetupNeeded(true);
+          } else {
+            const legacyAdmin = users.find((user) => user.username === "admin" && user.active);
+            if (legacyAdmin && !legacyAdmin.mustChangePassword && await passwordDigest("1234", legacyAdmin.salt) === legacyAdmin.passwordHash) {
+              await db.localUsers.update(legacyAdmin.id, { mustChangePassword: true, updatedAt: new Date().toISOString() });
+            }
             users = await db.localUsers.toArray();
+            setLocalUsers(users.filter((user) => user.active).sort((x, y) => x.username.localeCompare(y.username)));
+            const firstActive = users.find((user) => user.active);
+            if (firstActive) setSelectedLocalUser(firstActive.id);
           }
-          setLocalUsers(users.filter((user) => user.active).sort((x, y) => x.username.localeCompare(y.username)));
-          const firstActive = users.find((user) => user.active);
-          if (firstActive) setSelectedLocalUser(firstActive.id);
         }
         const savedAuth = await db.kv.get("auth");
         const savedSnapshot = await db.kv.get("snapshot");
@@ -638,6 +651,11 @@ export default function HomePage() {
         if (!selected || !selected.active) throw new Error("اختر مستخدمًا محليًا نشطًا.");
         const digest = await passwordDigest(loginPassword, selected.salt);
         if (digest !== selected.passwordHash) throw new Error("كلمة المرور غير صحيحة.");
+        if (selected.mustChangePassword) {
+          setLocalPasswordSetupUser(selected);
+          setLocalNewPassword(""); setLocalConfirmPassword(""); setLocalSetupError(""); setLoginPassword("");
+          return;
+        }
         const saved = (await db.kv.get("auth"))?.value as AuthSession | undefined;
         const session: AuthSession = { token: "", deviceToken: saved?.deviceToken || ((await db.kv.get("deviceToken"))?.value as string | undefined), user: { id: selected.id, username: selected.username, role: selected.role }, offlineCredential: { salt: selected.salt, hash: selected.passwordHash }, localUser: true, offline: !navigator.onLine };
         await db.kv.put({ key: "auth", value: session });
@@ -666,6 +684,95 @@ export default function HomePage() {
     } catch (error) { setLoginError(friendlyError(error, "حدث خطأ أثناء تسجيل الدخول.")); }
     finally { setLoginBusy(false); }
   }
+  async function completeLocalFirstSetup(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setLocalFirstSetupError("");
+    const username = localFirstUsername.trim();
+    if (!/^[a-zA-Z0-9._-]{3,40}$/.test(username)) {
+      setLocalFirstSetupError("اسم المدير يجب أن يكون من 3 إلى 40 حرفًا إنجليزيًا أو رقمًا.");
+      return;
+    }
+    if (localFirstPassword.length < 8 || localFirstPassword.length > 256) {
+      setLocalFirstSetupError("كلمة المرور يجب أن تكون بين 8 و256 حرفًا.");
+      return;
+    }
+    if (localFirstPassword !== localFirstConfirmPassword) {
+      setLocalFirstSetupError("تأكيد كلمة المرور غير مطابق.");
+      return;
+    }
+    setLoginBusy(true);
+    try {
+      const db = localDb();
+      const salt = makeId().replace(/-/g, "");
+      const passwordHash = await passwordDigest(localFirstPassword, salt);
+      const now = new Date().toISOString();
+      const firstAdmin: LocalUserRecord = {
+        id: makeId(), username, role: "admin", salt, passwordHash,
+        active: true, mustChangePassword: false, createdAt: now, updatedAt: now
+      };
+      await db.transaction("rw", db.localUsers, async () => {
+        if (await db.localUsers.count() > 0) throw new Error("تم إنشاء مدير محلي بالفعل. حدّث الشاشة وسجّل الدخول.");
+        await db.localUsers.add(firstAdmin);
+      });
+      const saved = (await db.kv.get("auth"))?.value as AuthSession | undefined;
+      const deviceToken = saved?.deviceToken || ((await db.kv.get("deviceToken"))?.value as string | undefined);
+      const session: AuthSession = {
+        token: "", deviceToken,
+        user: { id: firstAdmin.id, username: firstAdmin.username, role: firstAdmin.role },
+        offlineCredential: { salt, hash: passwordHash },
+        localUser: true, offline: !navigator.onLine
+      };
+      await db.kv.put({ key: "auth", value: session });
+      setLocalUsers([firstAdmin]); setSelectedLocalUser(firstAdmin.id);
+      setLocalFirstSetupNeeded(false);
+      setLocalFirstPassword(""); setLocalFirstConfirmPassword("");
+      setLicenseStatus("checking"); setAuth(session);
+      setSyncMessage("تم إنشاء حساب المدير المحلي وتأمين البرنامج.");
+    } catch (cause) {
+      setLocalFirstSetupError(friendlyError(cause, "تعذر إنشاء حساب المدير المحلي."));
+    } finally { setLoginBusy(false); }
+  }
+
+  async function completeLocalPasswordSetup(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setLocalSetupError("");
+    if (!localPasswordSetupUser) return;
+    if (localNewPassword.length < 8 || localNewPassword.length > 256) {
+      setLocalSetupError("كلمة المرور يجب أن تكون بين 8 و256 حرفًا.");
+      return;
+    }
+    if (localNewPassword !== localConfirmPassword) {
+      setLocalSetupError("تأكيد كلمة المرور غير مطابق.");
+      return;
+    }
+    setLoginBusy(true);
+    try {
+      const db = localDb();
+      const salt = makeId().replace(/-/g, "");
+      const passwordHash = await passwordDigest(localNewPassword, salt);
+      await db.localUsers.update(localPasswordSetupUser.id, {
+        salt, passwordHash, mustChangePassword: false, updatedAt: new Date().toISOString()
+      });
+      const saved = (await db.kv.get("auth"))?.value as AuthSession | undefined;
+      const deviceToken = saved?.deviceToken || ((await db.kv.get("deviceToken"))?.value as string | undefined);
+      const session: AuthSession = {
+        token: "", deviceToken,
+        user: { id: localPasswordSetupUser.id, username: localPasswordSetupUser.username, role: localPasswordSetupUser.role },
+        offlineCredential: { salt, hash: passwordHash },
+        localUser: true, offline: !navigator.onLine
+      };
+      await db.kv.put({ key: "auth", value: session });
+      setLocalUsers((current) => current.map((user) => user.id === localPasswordSetupUser.id
+        ? { ...user, salt, passwordHash, mustChangePassword: false } : user));
+      setLocalPasswordSetupUser(null);
+      setLocalNewPassword(""); setLocalConfirmPassword("");
+      setLicenseStatus("checking"); setAuth(session);
+      setSyncMessage("تم تأمين كلمة مرور المدير المحلي وتسجيل الدخول بنجاح.");
+    } catch (cause) {
+      setLocalSetupError(friendlyError(cause, "تعذر حفظ كلمة المرور الجديدة."));
+    } finally { setLoginBusy(false); }
+  }
+
   async function manualSync() {
     if (!auth || manualSyncBusy) return;
     if (syncMode !== "manual") {
@@ -802,6 +909,53 @@ export default function HomePage() {
   const weekMax = Math.max(1, ...snapshot.week);
   const weekday = new Intl.DateTimeFormat("ar-EG", { weekday: "short" });
 
+  if (!auth && localFirstSetupNeeded) {
+    return (
+      <div className="login-screen">
+        <form className="login-card auth-card" onSubmit={completeLocalFirstSetup}>
+          <div className="login-brand"><div className="login-mark">س</div><div><strong>السيستم</strong><small>إعداد برنامج Windows</small></div></div>
+          <div className="auth-step">أول تشغيل · إنشاء حساب المدير</div>
+          <h1>أنشئ حساب المدير المحلي</h1>
+          <p className="login-help">هذا الحساب يحمي البرنامج على هذا الكمبيوتر. اختر اسم مستخدم وكلمة مرور قوية؛ لا توجد كلمة مرور افتراضية.</p>
+          <label className="field">اسم المدير
+            <input className="login-input" value={localFirstUsername} onChange={(event) => setLocalFirstUsername(event.target.value)} autoComplete="username" minLength={3} maxLength={40} required />
+          </label>
+          <label className="field">كلمة المرور
+            <input className="login-input" type="password" value={localFirstPassword} onChange={(event) => setLocalFirstPassword(event.target.value)} autoComplete="new-password" minLength={8} maxLength={256} required />
+          </label>
+          <label className="field">تأكيد كلمة المرور
+            <input className="login-input" type="password" value={localFirstConfirmPassword} onChange={(event) => setLocalFirstConfirmPassword(event.target.value)} autoComplete="new-password" minLength={8} maxLength={256} required />
+          </label>
+          {localFirstSetupError && <div className="login-error" role="alert">{localFirstSetupError}</div>}
+          <button className="primary login-submit" disabled={loginBusy}>{loginBusy ? "جارٍ إعداد الحساب..." : "إنشاء المدير وفتح البرنامج"}</button>
+          <div className="login-foot">الحساب وكلمة المرور محفوظان محليًا على هذا الكمبيوتر فقط.</div>
+        </form>
+      </div>
+    );
+  }
+
+  if (!auth && localPasswordSetupUser) {
+    return (
+      <div className="login-screen">
+        <form className="login-card auth-card" onSubmit={completeLocalPasswordSetup}>
+          <div className="login-brand"><div className="login-mark">س</div><div><strong>السيستم</strong><small>تأمين برنامج Windows</small></div></div>
+          <div className="auth-step">إعداد أول تشغيل · 02</div>
+          <h1>غيّر كلمة مرور المدير</h1>
+          <p className="login-help">كلمة المرور الأولية لا تصلح للاستخدام الدائم. اختر كلمة مرور جديدة قبل فتح البرنامج.</p>
+          <label className="field">كلمة المرور الجديدة
+            <input className="login-input" type="password" value={localNewPassword} onChange={(event) => setLocalNewPassword(event.target.value)} autoComplete="new-password" minLength={8} maxLength={256} required />
+          </label>
+          <label className="field">تأكيد كلمة المرور
+            <input className="login-input" type="password" value={localConfirmPassword} onChange={(event) => setLocalConfirmPassword(event.target.value)} autoComplete="new-password" minLength={8} maxLength={256} required />
+          </label>
+          {localSetupError && <div className="login-error" role="alert">{localSetupError}</div>}
+          <button className="primary login-submit" disabled={loginBusy}>{loginBusy ? "جارٍ حفظ كلمة المرور..." : "حفظ وتأمين البرنامج"}</button>
+          <div className="login-foot">سيظل حساب Windows محليًا على هذا الكمبيوتر، ولن تُرسل كلمة المرور إلى الموقع.</div>
+        </form>
+      </div>
+    );
+  }
+
   if (!auth) {
     return (
       <div className="login-screen">
@@ -820,9 +974,12 @@ export default function HomePage() {
           <label className="field">كلمة المرور
             <input className="login-input" type="password" value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} autoComplete="current-password" required />
           </label>
+          {loginNotice && <div className="login-success auth-notice" role="status">{loginNotice}</div>}
           {loginError && <div className="login-error" role="alert">{loginError}</div>}
+          {loginMode === "online" && loginError.includes("تأكيد بريدك") && <a className="auth-button-link" href="/verify-email">إعادة إرسال رابط تأكيد الحساب</a>}
           <button className="primary login-submit" disabled={loginBusy}>{loginBusy ? "جارٍ تسجيل الدخول..." : "دخول"}</button>
-          {loginMode === "online" && <a className="login-submit" href="/signup" style={{ display: "block", textAlign: "center", textDecoration: "none" }}>إنشاء حساب جديد</a>}
+          {loginMode === "online" && <div className="auth-links"><a href="/signup">إنشاء حساب جديد</a><a href="/forgot-password">نسيت كلمة المرور؟</a></div>}
+          {loginMode === "local" && <div className="auth-links"><a href="/" target="_blank" rel="noreferrer">لدي حساب موقع — تسجيل الدخول</a><a href="/signup" target="_blank" rel="noreferrer">إنشاء حساب الموقع من المتصفح</a><small>حساب Windows المحلي منفصل. استخدم حساب الموقع لربط الجهاز ومزامنة البيانات.</small></div>}
           <div className="login-foot">{isOnline ? "متصل بالإنترنت" : "غير متصل — الدخول المحلي متاح على هذا الجهاز فقط"}</div>
           {whatsappNumber ? (
             <a href={"https://wa.me/" + whatsappNumber.replace(/\D/g, "")} target="_blank" rel="noreferrer" aria-label="تواصل عبر واتساب" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 9, padding: 11, border: "1px solid #a8d8c2", borderRadius: 9, color: "#16845b", textDecoration: "none", fontWeight: 700 }}>
