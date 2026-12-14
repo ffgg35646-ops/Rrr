@@ -47,7 +47,7 @@ export default function SyncManagementScreen({
   const [changing, setChanging] = useState(false);
   const ownMode: SyncModeName = side === "web" ? "auto-web" : "auto-windows";
   const ownedElsewhere = mode !== "manual" && !isOwner;
-  const manualEnabled = mode === "manual" && !busy && !loading && linked && online;
+  const manualEnabled = mode === "manual" && !busy && !loading && linked;
   const autoEnabled = (mode === "manual" || isOwner) && !changing && !loading && linked && online;
 
   async function toggleAutomatic() {
@@ -104,7 +104,7 @@ export default function SyncManagementScreen({
             <b>يدوي</b>
             <p style={{ margin: 0, color: "#667085", lineHeight: 1.8 }}>لا تتم مزامنة البيانات بمجرد الحفظ. عند الضغط تُرسل تعديلات هذا الجهاز فقط إلى الطرف الآخر، ويستقبلها تلقائيًا عند اتصاله بالإنترنت.</p>
             <button type="button" disabled={!manualEnabled || (side === "windows" && !linked)} onClick={() => void onManualSync()} style={{ ...button, opacity: manualEnabled && (side === "web" || linked) ? 1 : 0.5 }}>
-              {busy ? "جارٍ الإرسال..." : side === "web" ? "تحديث بيانات Windows" : "تحديث بيانات الويب"}
+              {busy ? "جارٍ الإرسال..." : !online ? "يلزم تشغيل الإنترنت" : side === "web" ? "تحديث بيانات Windows" : "تحديث بيانات الويب"}
             </button>
           </div>
 
