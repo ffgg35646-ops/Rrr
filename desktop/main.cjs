@@ -101,7 +101,7 @@ function configureAutoUpdates() {
       const owner = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
       const result = await dialog.showMessageBox(owner, {
         type: "info",
-        title: "تحديث RRR جاهز",
+        title: "تحديث السيستم جاهز",
         message: `تم تنزيل تحديث البرنامج إصدار ${version}.`,
         detail: "يمكنك إعادة تشغيل البرنامج الآن لتثبيت التحديث، أو اختيار لاحقًا. عند إغلاق البرنامج سيتم تثبيت التحديث تلقائيًا.",
         buttons: ["إعادة التشغيل الآن", "لاحقًا"],
