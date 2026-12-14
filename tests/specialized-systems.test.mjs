@@ -372,3 +372,44 @@ test("specialized forms expose transaction types and controlled pharmacy return 
   assert.match(source,/initial\.status = "قيد المراجعة"/);
   assert.match(source,/اختر فاتورة بيع أصلية/);
 });
+
+
+test("specialized appointment and attendance conflicts are rejected by the data layer", () => {
+  const cases = [
+    {system:"clinic",module:"module-04",first:{patient:"مريض 1",doctor:"د. أحمد",date:"2026-12-20",time:"10:00"},second:{patient:"مريض 2",doctor:"د. أحمد",date:"2026-12-20",time:"10:00"}},
+    {system:"gym",module:"module-05",first:{memberNo:"M-1",date:"2026-12-20"},second:{memberNo:"M-1",date:"2026-12-20"}},
+    {system:"salon",module:"module-03",first:{client:"عميل 1",service:"قص شعر",employee:"حلاق 1",date:"2026-12-20",time:"10:00"},second:{client:"عميل 2",service:"قص شعر",employee:"حلاق 1",date:"2026-12-20",time:"10:00"}},
+    {system:"driving-school",module:"module-05",first:{trainee:"متدرب 1",instructor:"مدرب 1",vehicle:"سيارة 1",lessonDate:"2026-12-20",startTime:"10:00"},second:{trainee:"متدرب 2",instructor:"مدرب 1",vehicle:"سيارة 1",lessonDate:"2026-12-20",startTime:"10:00"}},
+    {system:"law-office",module:"module-05",first:{caseNo:"C-1",sessionDate:"2026-12-20",sessionTime:"10:00"},second:{caseNo:"C-1",sessionDate:"2026-12-20",sessionTime:"10:00"}}
+  ];
+  for (const entry of cases) {
+    let state = createDefaultSnapshot();
+    state.systemSettings.preferences = {...state.systemSettings.preferences,businessSystems:{[entry.system]:{[entry.module]:[]}}};
+    state = saveBusiness(state,entry.system+"-first",entry.system,entry.module,{id:"first",...entry.first});
+    assert.throws(() => saveBusiness(state,entry.system+"-second",entry.system,entry.module,{id:"second",...entry.second}),/نفس الوقت|هذا الموعد محجوز|تم تسجيل حضور/);
+  }
+});
+
+test("specialized data layer rejects expired pharmacy batches and duplicate restaurant master records", () => {
+  let state = createDefaultSnapshot();
+  state.systemSettings.preferences = {...state.systemSettings.preferences,businessSystems:{
+    pharmacy:{"module-04":[]},
+    restaurant:{
+      "module-02":[{id:"table-1",tableNo:"1",area:"الصالة",seats:4,status:"متاحة"}],
+      "module-03":[{id:"menu-1",itemCode:"MEAL-1",name:"وجبة",unitPrice:10,available:"نعم"}],
+      "module-08":[{id:"ingredient-1",itemCode:"RICE-1",name:"أرز",quantity:5}]
+    }
+  }};
+  assert.throws(() => saveBusiness(state,"expired-batch","pharmacy","module-04",{
+    id:"batch-expired",code:"DRUG-1",name:"دواء",batchNo:"B-1",quantity:10,expiry:"2020-01-01"
+  }),/تاريخ صلاحية منتهي/);
+  assert.throws(() => saveBusiness(state,"duplicate-table","restaurant","module-02",{
+    id:"table-2",tableNo:"1",area:"الصالة",seats:2,status:"متاحة"
+  }),/رقم الطاولة مسجل/);
+  assert.throws(() => saveBusiness(state,"duplicate-menu","restaurant","module-03",{
+    id:"menu-2",itemCode:"MEAL-1",name:"وجبة ثانية",unitPrice:12,available:"نعم"
+  }),/كود الصنف مسجل/);
+  assert.throws(() => saveBusiness(state,"duplicate-ingredient","restaurant","module-08",{
+    id:"ingredient-2",itemCode:"RICE-1",name:"أرز آخر",quantity:5
+  }),/كود الخامة\/الصنف موجود/);
+});
