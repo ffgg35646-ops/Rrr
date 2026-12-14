@@ -38,6 +38,20 @@ const today = () => {
   const date = new Date();
   return date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0") + "-" + String(date.getDate()).padStart(2, "0");
 };
+function configuredInvoiceCode(snapshot: ShopSnapshot, kind: "sale" | "return", date: string, existingCount: number) {
+  const preferences = snapshot.systemSettings.preferences || {};
+  const raw = preferences.coding;
+  const coding = raw && typeof raw === "object" && !Array.isArray(raw)
+    ? raw as Record<string, unknown>
+    : {};
+  const prefix = String(coding.prefix || "INV").trim().replace(/[^A-Za-z0-9_-]/g, "").slice(0, 16) || "INV";
+  const length = Math.min(12, Math.max(1, Math.trunc(Number(coding.length) || 6)));
+  const configuredSequence = Math.max(1, Math.trunc(Number(coding.sequence) || 1));
+  const sequence = Math.max(configuredSequence, existingCount + 1);
+  const year = /^\\d{4}-/.test(date) ? date.slice(2, 4) : String(new Date().getFullYear()).slice(-2);
+  const kindSuffix = kind === "return" ? "-RET" : "";
+  return prefix + kindSuffix + "-" + year + "-" + String(sequence).padStart(length, "0");
+}
 
 function feedback(text: string, tone: "success" | "error" = "success") {
   if (typeof window !== "undefined") {
@@ -702,7 +716,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const gross = sum(cart.map((line) => line.q * line.p));
     const total = Math.max(0, gross - (Number(discount) || 0));
     const invoiceCount = snapshot.docs.filter((doc) => doc.name === name).length;
-    const invoiceCode = (isReturn ? "RET" : "INV") + "-" + invoiceDate.slice(2, 4) + "-" + String(invoiceCount + 1).padStart(6, "0");
+    const invoiceCode = configuredInvoiceCode(snapshot, isReturn ? "return" : "sale", invoiceDate, invoiceCount);
     const sourceDoc = snapshot.docs.find((doc) => doc.id === sourceId);
     const add = () => {
       if (!itemId) return feedback("اختر الصنف أولًا.");
@@ -1041,7 +1055,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       if (!selected || selected.invoiceRef) return feedback("عرض السعر غير متاح للتحويل.", "error");
       const invoiceId = makeId();
       const count = snapshot.docs.filter((doc) => doc.name === "المبيعات").length;
-      const invoiceCode = "INV-" + invoiceDate.slice(2, 4) + "-" + String(count + 1).padStart(6, "0");
+      const invoiceCode = configuredInvoiceCode(snapshot, "sale", invoiceDate, count);
       const invoice = {
         id: invoiceId, code: invoiceCode, quoteId: selected.id, name: "المبيعات",
         partyId: selected.partyId, branchId: selected.branchId, cart: selected.cart.map((line) => ({ ...line })),
@@ -1287,7 +1301,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       const paidTotal = sum(payments.map((x) => x.amount));
       const due = Math.max(0, total - paidTotal);
       const invoice = {
-        id: makeId(), code: "POS-" + String(snapshot.docs.filter((x) => x.name === "المبيعات").length + 1).padStart(6, "0"),
+        id: makeId(), code: configuredInvoiceCode(snapshot, "sale", today(), snapshot.docs.filter((x) => x.name === "المبيعات").length),
         name: "المبيعات", partyId: cart.partyId, branchId, cart: cart.lines, disc: cart.discount, total,
         refId: null, sellerId: null, pay: due > 0 ? -1 : (payments.find((x) => x.amount > 0)?.account ?? -1),
         paidAmount: paidTotal, paymentParts: payments.filter((x) => x.amount > 0), discountApprovedBy: cart.discountApprovedBy,
@@ -1310,7 +1324,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       const discount = originalGross ? Math.min(gross, doc.disc * gross / originalGross) : 0;
       if (!window.confirm("تأكيد إرجاع الكميات المتبقية من الفاتورة؟")) return;
       if (await run("invoice.create", { invoice: {
-        id: makeId(), code: "RET-" + String(invoices.filter((x) => x.name === "مرتجع مبيعات").length + 1).padStart(6, "0"),
+        id: makeId(), code: configuredInvoiceCode(snapshot, "return", today(), invoices.filter((x) => x.name === "مرتجع مبيعات").length),
         name: "مرتجع مبيعات", partyId: doc.partyId, branchId: doc.branchId || branchId, cart: lines,
         disc: discount, total: Math.round((gross - discount) * 100) / 100, refId: doc.id,
         sellerId: doc.sellerId || null, pay: doc.pay ?? -1, reason: returnReason.trim(),
