@@ -1353,10 +1353,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         }
         record.unitPrice = sellingPrice;
         record.total = Math.round((gross - discount) * 100) / 100;
-        const paid = Number(record.paid === undefined || String(record.paid).trim() === "" ? record.total : record.paid);
-        if (!Number.isFinite(paid) || paid < 0 || paid > Number(record.total)) throw new Error("المبلغ المدفوع لا يمكن أن يكون سالبًا أو أكبر من إجمالي الفاتورة.");
-        record.paid = Math.round(paid * 100) / 100;
-        record.balanceDue = Math.round((Number(record.total) - Number(record.paid)) * 100) / 100;
+        record.paid = Number(record.total);
+        record.balanceDue = 0;
       }
       if (systemKey === "pharmacy" && moduleKey === "module-03") {
         const returnRows = Array.isArray(system["module-07"]) ? system["module-07"] as Array<Record<string, unknown>> : [];
