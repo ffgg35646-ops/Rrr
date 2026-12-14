@@ -228,3 +228,46 @@ test("purchase requests remain pending until a manager approves or rejects them"
     purchaseOrderId: purchaseOrder.id, status: "مرفوض", decidedBy: "manager"
   }, "purchase-approve-again")), /تمت معالجته/);
 });
+
+
+test("POS cashiers cannot post a sale without their own open shift", () => {
+  let state = withTestItem();
+  state = applyShopOperation(state, op("party.save", {
+    party: { id: "pos-customer", n: "عميل POS", phone: "", c: 1, bal: 0 }
+  }, "pos-customer-save"));
+  const invoice = {
+    id: "pos-shift-required", code: "POS-SHIFT-1", name: "المبيعات", partyId: "pos-customer",
+    branchId: "branch-main", cart: [{ itemId: "item-1", q: 1, p: 25, cost: 18 }],
+    disc: 0, total: 25, refId: null, sellerId: null, pay: -1,
+    cashier: "cashier-1", shiftId: undefined, date: "2026-12-14", hour: 12,
+    createdAt: "2026-12-14T12:00:00.000Z"
+  };
+  assert.throws(() => applyShopOperation(state, op("invoice.create", { invoice }, "pos-without-shift")), /افتح وردية/);
+  state = applyShopOperation(state, op("shift.open", {
+    shiftId: "shift-cashier-1", cashier: "cashier-1", branchId: "branch-main", openingCash: 100
+  }, "pos-open-shift"));
+  state = applyShopOperation(state, op("invoice.create", {
+    invoice: { ...invoice, shiftId: "shift-cashier-1" }
+  }, "pos-with-shift"));
+  assert.equal(state.docs[0].shiftId, "shift-cashier-1");
+});
+
+test("inventory allow-negative-stock setting is enforced by invoice operations", () => {
+  const invoice = {
+    id: "negative-stock-sale", code: "INV-NEG-1", name: "المبيعات", partyId: "party-customer-1",
+    branchId: "branch-main", cart: [{ itemId: "item-1", q: 41, p: 25, cost: 18 }],
+    disc: 0, total: 1025, refId: null, sellerId: null, pay: -1,
+    date: "2026-12-14", hour: 12, createdAt: "2026-12-14T12:00:00.000Z"
+  };
+  let state = withTestItem();
+  state = applyShopOperation(state, op("party.save", {
+    party: { id: "party-customer-1", n: "عميل اختبار", phone: "", c: 1, bal: 0 }
+  }, "negative-stock-customer"));
+  assert.throws(() => applyShopOperation(state, op("invoice.create", { invoice }, "negative-stock-denied")), /المخزون المتاح/);
+  state.systemSettings.preferences = {
+    ...(state.systemSettings.preferences || {}),
+    inventory: { allowNegativeStock: true }
+  };
+  state = applyShopOperation(state, op("invoice.create", { invoice }, "negative-stock-allowed"));
+  assert.equal(state.items.find((item) => item.id === "item-1").stock["branch-main"], -1);
+});
