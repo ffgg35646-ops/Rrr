@@ -26,7 +26,7 @@ async function sendVerification(email: string, token: string) {
   }
   const transporter = nodemailer.createTransport({
     service: "gmail",
-    auth: { user: gmailUser, pass: gmailAppPassword.replace(/\\s+/g, "") }
+    auth: { user: gmailUser, pass: gmailAppPassword.replace(/\s+/g, "") }
   });
   await transporter.sendMail({
     from: gmailUser,
