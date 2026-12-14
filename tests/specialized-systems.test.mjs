@@ -82,8 +82,8 @@ test("cashier and clothing remain available as specialized-system entries", () =
   assert.match(app, /"نظام إدارة الملابس"/);
   assert.match(guide, /name: "نظام الكاشير"/);
   assert.match(guide, /name: "نظام إدارة الملابس"/);
-  assert.match(workspace, /page === "نظام الكاشير".*Stable\\.PosScreen/s);
-  assert.match(workspace, /page === "نظام إدارة الملابس".*ClothingCommerceScreen/s);
+  assert.ok(workspace.includes('page === "نقاط البيع" || page === "نظام الكاشير") return <Stable.PosScreen />;'));
+  assert.ok(workspace.includes('page === "إدارة نشاط الملابس" || page === "نظام إدارة الملابس") return <ClothingCommerceScreen snapshot={snapshot} onCommit={onCommit} />;'));
 });
 
 test("restaurant appears in the specialized menu with recipes, kitchen queue and receipt printing", () => {
@@ -116,7 +116,7 @@ test("restaurant sale consumes every recipe ingredient and creates a linked kitc
   assert.ok(ticket, "sale should automatically create a kitchen ticket");
   assert.equal(ticket.orderNo, "R-1001");
   assert.equal(ticket.status, "انتظار");
-  assert.equal(ticket.itemName, "وجبة أرز");
+  assert.equal(ticket.itemName, "وجبة أرز × 3");
 });
 
 test("restaurant orders support multiple menu items and combine repeated ingredient consumption", () => {
@@ -220,7 +220,7 @@ test("restaurant kitchen tickets cannot be deleted while an order is active", ()
 test("restaurant rejects missing menu items, invalid recipes, and insufficient ingredients without partial stock changes", () => {
   const initial = restaurantSnapshot();
   const noMenu = makeDineInOrder({ itemCode: "UNKNOWN" });
-  assert.throws(() => saveBusiness(initial, "op-no-menu", "restaurant", "module-04", noMenu), /الوجبة غير موجودة/);
+  assert.throws(() => saveBusiness(initial, "op-no-menu", "restaurant", "module-04", noMenu), /غير موجودة في قائمة الطعام/);
 
   const menu = initial.systemSettings.preferences.businessSystems.restaurant["module-03"][0];
   const badRecipe = saveBusiness(initial, "op-bad-recipe", "restaurant", "module-03", { ...menu, recipe: "RICE-01:0" });
