@@ -30,9 +30,8 @@ export async function GET(request: Request) {
         userAgent: item.userAgent || ""
       }))
     });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "تعذر تحميل الأجهزة.";
-    return NextResponse.json({ error: message }, { status: 503 });
+  } catch {
+    return NextResponse.json({ error: "تعذر تحميل الأجهزة حاليًا." }, { status: 503 });
   }
 }
 
@@ -72,8 +71,7 @@ export async function PATCH(request: Request) {
       });
     }
     return NextResponse.json({ ok: true, message: action === "block" ? "تم حظر الجهاز." : "تم رفع الحظر عن الجهاز." });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "تعذر تحديث حالة الجهاز.";
-    return NextResponse.json({ error: message }, { status: 503 });
+  } catch {
+    return NextResponse.json({ error: "تعذر تحديث حالة الجهاز حاليًا." }, { status: 503 });
   }
 }
