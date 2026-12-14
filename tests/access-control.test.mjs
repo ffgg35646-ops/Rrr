@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { canApplyOperation, canAccessHRMSOperation, canAccessBranchOperation, restrictOperationForAccess, canViewOperation, restrictSnapshotForAccess, permissionModuleForOperation } from "../lib/access-control.ts";
+import { canApplyOperation, canAccessHRMSOperation, canAccessBranchOperation, canApproveInvoiceDiscount, restrictOperationForAccess, canViewOperation, restrictSnapshotForAccess, permissionModuleForOperation } from "../lib/access-control.ts";
 import { createDefaultSnapshot } from "../lib/shop-data.ts";
 
 const operation = (type, payload = {}) => ({ id: "op-" + type, type, payload, createdAt: "2026-12-14T00:00:00.000Z" });
@@ -204,4 +204,15 @@ test("branch-scoped edits cannot move existing purchase, quote, seller, or user 
   assert.equal(canAccessBranchOperation(snapshot,branchAccess,operation("seller.save",{seller:{id:"seller-other"}})),false);
   assert.equal(canAccessBranchOperation(snapshot,branchAccess,operation("user.save",{user:{id:"user-other"}})),false);
   assert.equal(canAccessBranchOperation(snapshot,branchAccess,operation("quote.save",{quote:{id:"quote-new"}})),true);
+});
+
+
+test("POS discount overrides require an authorized manager, not a forged approver name", () => {
+  const snapshot = createDefaultSnapshot();
+  snapshot.systemSettings.preferences.cashierDiscountLimitPercent = 10;
+  const invoice = {name:"المبيعات",cart:[{q:1,p:100}],disc:30,discountApprovedBy:"مدير"};
+  assert.equal(canApproveInvoiceDiscount(snapshot,{privileged:false,roleName:"كاشير",branchId:"branch-main"},invoice),false);
+  assert.equal(canApproveInvoiceDiscount(snapshot,{privileged:false,roleName:"مدير",branchId:"branch-main"},invoice),true);
+  assert.equal(canApproveInvoiceDiscount(snapshot,{privileged:false,roleName:"مدير",branchId:"branch-main"},{...invoice,discountApprovedBy:""}),false);
+  assert.equal(canApproveInvoiceDiscount(snapshot,{privileged:false,roleName:"كاشير",branchId:"branch-main"},{...invoice,disc:10}),true);
 });
