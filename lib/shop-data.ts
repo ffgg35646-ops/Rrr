@@ -1274,8 +1274,12 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           conflictRule.fields.every((key) => String(row[key] ?? "").trim() === String(record[key] ?? "").trim()));
         if (duplicate) throw new Error(conflictRule.message);
       }
-      if (systemKey === "pharmacy" && moduleKey === "module-04" && record.expiry && String(record.expiry) < today()) {
-        throw new Error("لا يمكن تسجيل تشغيلة بتاريخ صلاحية منتهي.");
+      if (systemKey === "pharmacy" && moduleKey === "module-04") {
+        const expiry = String(record.expiry || "");
+        const parsed = Date.parse(expiry + "T00:00:00Z");
+        const validExpiry = expiry.length === 10 && expiry[4] === "-" && expiry[7] === "-" &&
+          Number.isFinite(parsed) && new Date(parsed).toISOString().slice(0, 10) === expiry;
+        if (!validExpiry || expiry < today()) throw new Error("تاريخ صلاحية التشغيلة غير صحيح أو منتهي.");
       }
       if (systemKey === "driving-school" && moduleKey === "module-10") {
         const certificateNo = String(record.certificateNo || "").trim();
@@ -1388,8 +1392,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const drugRows = Array.isArray(system["module-02"]) ? system["module-02"] as Array<Record<string, unknown>> : [];
         const drug = drugRows.find((row) => String(row.code || "").trim().toLowerCase() === itemCode.toLowerCase());
         if (!drug) throw new Error("الدواء غير مسجل في دليل الأدوية.");
+        const parsedExpiry = Date.parse(expiry + "T00:00:00Z");
         const validExpiry = expiry.length === 10 && expiry[4] === "-" && expiry[7] === "-" &&
-          Number.isFinite(Date.parse(expiry + "T00:00:00Z")) && expiry >= today();
+          Number.isFinite(parsedExpiry) && new Date(parsedExpiry).toISOString().slice(0, 10) === expiry && expiry >= today();
         if (!Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(unitCost) || unitCost < 0 ||
           !Number.isFinite(sellingPrice) || sellingPrice < 0 || !validExpiry) {
           throw new Error("راجع كمية الشراء والتكلفة وسعر البيع وتاريخ صلاحية التشغيلة.");
