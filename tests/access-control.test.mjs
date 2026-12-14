@@ -189,3 +189,19 @@ test("branch-scoped approvals cannot mutate another branch or shared financial b
   assert.equal(canAccessBranchOperation(snapshot,branchAccess,operation("stock.adjust",{branchId:"branch-other"})),false);
   assert.equal(canViewOperation(snapshot,branchAccess,operation("stock.request.reject",{requestId:"request-other"})),false);
 });
+
+
+test("branch-scoped edits cannot move existing purchase, quote, seller, or user records", () => {
+  const snapshot = createDefaultSnapshot();
+  snapshot.branches.push({id:"branch-other",key:"other",n:"فرع آخر"});
+  snapshot.purchaseOrders.push({id:"po-other",code:"PO-OTHER",partyId:"party-supplier-cash",branchId:"branch-other",date:"2026-12-14",lines:[],subtotal:0,invoiceDiscount:0,invoiceDiscountType:"v",total:0,notes:"",attachments:[],status:"طلب شراء",createdAt:"2026-12-14"});
+  snapshot.quotes.push({id:"quote-other",code:"Q-OTHER",partyId:"party-cash",branchId:"branch-other",date:"2026-12-14",cart:[],disc:0,total:0,status:"مفتوح",createdAt:"2026-12-14"});
+  snapshot.sellers.push({id:"seller-other",n:"بائع آخر",rate:1,branchId:"branch-other"});
+  snapshot.users.push({id:"user-other",n:"مستخدم آخر",user:"other",role:"موظف",branchId:"branch-other"});
+  const branchAccess = {privileged:false,roleName:"مدير فرع",branchId:"branch-main"};
+  assert.equal(canAccessBranchOperation(snapshot,branchAccess,operation("purchaseOrder.save",{purchaseOrder:{id:"po-other"}})),false);
+  assert.equal(canAccessBranchOperation(snapshot,branchAccess,operation("quote.save",{quote:{id:"quote-other"}})),false);
+  assert.equal(canAccessBranchOperation(snapshot,branchAccess,operation("seller.save",{seller:{id:"seller-other"}})),false);
+  assert.equal(canAccessBranchOperation(snapshot,branchAccess,operation("user.save",{user:{id:"user-other"}})),false);
+  assert.equal(canAccessBranchOperation(snapshot,branchAccess,operation("quote.save",{quote:{id:"quote-new"}})),true);
+});
