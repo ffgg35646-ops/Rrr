@@ -715,18 +715,10 @@ test("flight booking requests, confirmed bookings, tickets, collection and refun
   assert.throws(()=>saveBusiness(state,"flight-ticket-relink","flight-booking","module-05",{
     ...savedTicket,bookingNo:"BK-OTHER"
   }),/لا يمكن نقل التذكرة/);
-  assert.throws(()=>applyShopOperation(state,operation("business.record.delete",{
-    systemKey:"flight-booking",moduleKey:"module-05",recordId:"ticket-1"
-  },"delete-paid-ticket")),/لا يمكن حذف تذكرة مرتبطة بحركة مالية/);
-  assert.throws(()=>applyShopOperation(state,operation("business.record.delete",{
-    systemKey:"flight-booking",moduleKey:"module-04",recordId:"booking-1"
-  },"delete-booking")),/لا يمكن حذف حجز مرتبط/);
-  assert.throws(()=>applyShopOperation(state,operation("business.record.delete",{
-    systemKey:"flight-booking",moduleKey:"module-03",recordId:"request-1"
-  },"delete-request")),/لا يمكن حذف طلب سفر تم إنشاء حجز/);
-  assert.throws(()=>applyShopOperation(state,operation("business.record.delete",{
-    systemKey:"flight-booking",moduleKey:"module-08",recordId:"airline-1"
-  },"delete-airline")),/لا يمكن حذف شركة طيران مرتبطة/);
+  assert.throws(()=>deleteBusiness(state,"delete-paid-ticket","flight-booking","module-05","ticket-1"),/لا يمكن حذف تذكرة مرتبطة بحركة مالية/);
+  assert.throws(()=>deleteBusiness(state,"delete-booking","flight-booking","module-04","booking-1"),/لا يمكن حذف حجز مرتبط/);
+  assert.throws(()=>deleteBusiness(state,"delete-request","flight-booking","module-03","request-1"),/لا يمكن حذف طلب سفر تم إنشاء حجز/);
+  assert.throws(()=>deleteBusiness(state,"delete-airline","flight-booking","module-08","airline-1"),/لا يمكن حذف شركة طيران مرتبطة/);
 });
 
 test("salon queue entries link to bookings and monthly commissions use completed appointment sales", () => {
