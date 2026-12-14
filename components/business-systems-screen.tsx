@@ -234,7 +234,14 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       "module-09": { originalInvoice:["module-07","invoiceNo"], itemCode:["module-07","itemCode"] }
     },
     "computer-shop": {
+      "module-04": { itemCode:["module-05","itemCode"] },
+      "module-07": { serial:["module-04","serial"] },
+      "module-08": { serial:["module-04","serial"] },
       "module-11": { originalInvoice:["module-06","invoiceNo"], itemCode:["module-06","itemCode"] }
+    },
+    "spare-parts": {
+      "module-04": { partNo:["module-02","partNo"], vehicle:["module-03","brand"], model:["module-03","model"] },
+      "module-09": { originalInvoice:["module-07","invoiceNo"], itemCode:["module-07","itemCode"] }
     },
     "real-estate": {
       "module-06": { broker:["module-03","name"], property:["module-02","name"], dealNo:["module-04","contractNo"] },
