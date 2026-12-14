@@ -59,11 +59,16 @@ test("branch-scoped users receive only assigned branch data and no shared cash b
   snapshot.items[0].stock = { "branch-main": 8, "branch-other": 19 };
   snapshot.docs[0].branchId = "branch-main";
   snapshot.docs.push({ ...snapshot.docs[0], id: "invoice-other", branchId: "branch-other" });
+  snapshot.parties.push({ id: "party-main", n: "عميل الفرع", phone: "", c: 1, bal: 500, branchId: "branch-main" });
+  snapshot.parties.push({ id: "party-other", n: "عميل فرع آخر", phone: "", c: 1, bal: 900, branchId: "branch-other" });
+  snapshot.partyLog = [{ id: "movement-main", date: "2026-12-14", partyId: "party-main", type: "sale", amount: 100, after: 500 }, { id: "movement-other", date: "2026-12-14", partyId: "party-other", type: "sale", amount: 200, after: 900 }];
   snapshot.balances = [1000, 2000, 3000];
   const filtered = restrictSnapshotForAccess(snapshot, { ...access, branchId: "branch-main" });
   assert.deepEqual(filtered.branches.map((branch) => branch.id), ["branch-main"]);
   assert.deepEqual(filtered.items[0].stock, { "branch-main": 8 });
   assert.deepEqual(filtered.docs.map((doc) => doc.id), ["invoice-1"]);
+  assert.deepEqual(filtered.parties.map((party) => party.id).sort(), ["party-cash", "party-main", "party-supplier-cash"]);
+  assert.deepEqual(filtered.partyLog.map((entry) => entry.partyId), ["party-main"]);
   assert.deepEqual(filtered.balances, [0, 0, 0]);
 });
 
