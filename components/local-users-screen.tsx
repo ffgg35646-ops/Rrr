@@ -12,11 +12,11 @@ async function digest(password: string, salt: string) {
 const makeId = () => crypto.randomUUID();
 const makeSalt = () => Array.from(crypto.getRandomValues(new Uint8Array(24))).map(value => value.toString(16).padStart(2, "0")).join("");
 
-export default function LocalUsersScreen({ currentRole, currentUserId }: { currentRole: string; currentUserId?: string }) {
+export default function LocalUsersScreen({ currentRole, currentUserId, availableRoles = [] }: { currentRole: string; currentUserId?: string; availableRoles?: string[] }) {
   const [users, setUsers] = useState<LocalUserRecord[]>([]);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState<"admin" | "user">("user");
+  const [role, setRole] = useState("user");
   const [resetTarget, setResetTarget] = useState<LocalUserRecord | null>(null);
   const [resetPasswordValue, setResetPassword] = useState("");
   const [resetConfirm, setResetConfirm] = useState("");
@@ -95,7 +95,7 @@ export default function LocalUsersScreen({ currentRole, currentUserId }: { curre
     {currentRole === "admin" && <form onSubmit={add} className="erp-form-grid">
       <label className="erp-field"><span>اسم المستخدم</span><input value={username} onChange={event => setUsername(event.target.value)} minLength={2} maxLength={40} required /></label>
       <label className="erp-field"><span>كلمة المرور الأولية</span><input type="password" value={password} onChange={event => setPassword(event.target.value)} minLength={8} maxLength={256} autoComplete="new-password" required /></label>
-      <label className="erp-field"><span>نوع الحساب</span><select value={role} onChange={event => setRole(event.target.value as "admin" | "user")}><option value="user">مستخدم</option><option value="admin">مدير</option></select></label>
+      <label className="erp-field"><span>الدور والصلاحيات</span><select value={role} onChange={event => setRole(event.target.value)}><option value="user">مستخدم للقراءة فقط</option><option value="admin">مدير محلي - كل الصلاحيات</option>{[...new Set(availableRoles)].filter(name => name && name !== "admin" && name !== "user").map(name => <option key={name} value={name}>{name}</option>)}</select></label>
       <div className="erp-form-actions"><button className="erp-action primary" disabled={busy}>{busy ? "جارٍ الحفظ..." : "إنشاء مستخدم"}</button></div>
     </form>}
     {error && <p className="login-error" role="alert">{error}</p>}
@@ -115,7 +115,7 @@ export default function LocalUsersScreen({ currentRole, currentUserId }: { curre
       <thead><tr><th>اسم المستخدم</th><th>النوع</th><th>الحالة</th><th>حالة كلمة المرور</th><th>الإجراءات</th></tr></thead>
       <tbody>{users.map(user => <tr key={user.id}>
         <td>{user.username}{user.id === currentUserId ? " · أنت" : ""}</td>
-        <td>{user.role === "admin" ? "مدير" : "مستخدم"}</td>
+        <td>{user.role === "admin" ? "مدير محلي" : user.role === "user" ? "قراءة فقط" : user.role}</td>
         <td>{user.active ? "نشط" : "موقوف"}</td>
         <td>{user.mustChangePassword ? "يجب تغييرها عند الدخول" : "جاهزة"}</td>
         <td>
