@@ -3,8 +3,8 @@ import { createDefaultSnapshot, type ShopOperation, type ShopSnapshot } from "@/
 
 export type { ShopSnapshot } from "@/lib/shop-data";
 export type OfflineCredential = { salt: string; hash: string };
-export type LocalUser = { id: string; username: string; fullName?: string; phone?: string; role: string; email?: string; accountId?: string; storeId?: string };
-export type LocalUserRecord = { id: string; username: string; role: "admin" | "user"; salt: string; passwordHash: string; active: boolean; mustChangePassword?: boolean; createdAt: string; updatedAt: string };
+export type LocalUser = { id: string; username: string; fullName?: string; phone?: string; role: string; email?: string; accountId?: string; storeId?: string; branchId?: string };
+export type LocalUserRecord = { id: string; username: string; role: string; branchId?: string; remoteUsername?: string; salt: string; passwordHash: string; active: boolean; mustChangePassword?: boolean; createdAt: string; updatedAt: string };
 export type AuthSession = {
   token: string;
   deviceToken?: string;
@@ -13,6 +13,9 @@ export type AuthSession = {
   offline?: boolean;
   pendingRegistration?: boolean;
   localUser?: boolean;
+  remoteStaff?: boolean;
+  remoteUsername?: string;
+  deviceOwner?: boolean;
 };
 export type LocalTransaction = ShopSnapshot["transactions"][number];
 export type LocalOperation = ShopOperation;

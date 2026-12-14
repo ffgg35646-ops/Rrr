@@ -25,7 +25,7 @@ const MENU: Record<string, string[]> = {
   "المخزون والأصناف": ["المخزون", "الأصناف", "تحويلات بين الفروع", "مخزون أول المدة", "الجرد", "تسوية سريعة", "التوالف والهالك", "ملصقات الباركود"],
   "الخزينة والمالية": ["المالية والمحاسبة", "الورديات", "الخزينة", "المصروفات والإيرادات", "الحسابات", "كشف حساب تفصيلي", "العملاء والموردون", "إضافة عميل", "إضافة مورد", "البنوك", "الرصيد الافتتاحي", "الشيكات", "تقارير البنوك", "المطابقة البنكية", "المحافظ", "التحويلات المالية"],
   "التقارير": ["مركز التقارير", "تقارير المبيعات", "نظام إدارة الموارد البشرية (HRMS)", "التقارير المالية والموارد البشرية", "مركز الاستعلامات", "تقارير المخزون", "تقارير الحسابات", "الحسابات الختامية"],
-  "إدارة النظام": ["المستخدمين", "المستخدمين المحليين", "ربط الجهاز والمزامنة", "مركز المزامنة", "استيراد البيانات", "الفروع", "البائعين", "العمولات", "الإعدادات"],
+  "إدارة النظام": ["المستخدمين", "المستخدمين المحليين", "ربط الجهاز والمزامنة", "مركز المزامنة", "استيراد البيانات", "النسخ الاحتياطي", "الفروع", "البائعين", "العمولات", "الإعدادات"],
   "إدارة الأعمال": ["إدارة العملاء والصفقات", "المشاريع والمهام", "الموافقات", "المنيو الإلكتروني", "إدارة نشاط الملابس"],
   "الأنظمة المتخصصة": ["دليل الأنظمة", "نظام الكاشير", "نظام إدارة المطاعم", "نظام إدارة الملابس", "نظام إدارة العيادات", "نظام إدارة الصيدليات", "نظام إدارة الجيمات", "نظام إدارة العقارات", "نظام إدارة محلات الكمبيوتر", "نظام إدارة مكاتب المحاماة", "نظام إدارة قطع الغيار", "نظام إدارة صالونات الحلاقة", "نظام إدارة حجز الطيران", "نظام إدارة مدارس تعليم القيادة"]
 };
@@ -46,6 +46,15 @@ function money(value: number) {
 function makeId() {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
   return "op-" + Date.now() + "-" + Math.random().toString(16).slice(2);
+}
+
+function syncBearerForSession(session: AuthSession) {
+  // Remote staff must never inherit the paired device owner's bearer token.
+  if (session.localUser) {
+    if (session.remoteStaff) return session.token || "";
+    return session.deviceOwner ? session.deviceToken || "" : "";
+  }
+  return session.token || session.deviceToken || "";
 }
 
 async function passwordDigest(password: string, salt: string) {
@@ -236,7 +245,8 @@ export default function HomePage() {
   }
 
   async function refreshSyncMode(session: AuthSession, quiet = false) {
-    const bearer = session.deviceToken || session.token;
+    if (session.localUser && session.remoteStaff) return;
+    const bearer = syncBearerForSession(session);
     const side: SyncSide = session.localUser ? "windows" : "web";
     const db = localDb();
     if (!quiet) setSyncModeLoading(true);
@@ -275,7 +285,11 @@ export default function HomePage() {
 
   async function changeSyncMode(mode: SyncModeName, intervalSeconds: 10 | 60) {
     if (!auth) return;
-    const bearer = auth.deviceToken || auth.token;
+    if (auth.remoteStaff) {
+      setSyncMessage("إدارة وضع المزامنة العام متاحة لمالك المؤسسة أو مديرها فقط.");
+      return;
+    }
+    const bearer = syncBearerForSession(auth);
     if (!navigator.onLine || !bearer) {
       setSyncMessage("تغيير وضع المزامنة يحتاج اتصالًا بالإنترنت وجهازًا مرتبطًا.");
       return;
@@ -311,7 +325,7 @@ export default function HomePage() {
   }
 
   async function uploadPendingOnly(session: AuthSession, purpose: "manual" | "automatic" | "passive-upload" = "passive-upload"): Promise<boolean> {
-    const bearer = session.deviceToken || session.token;
+    const bearer = syncBearerForSession(session);
     if (!navigator.onLine || !bearer || syncInProgressRef.current) return false;
     syncInProgressRef.current = true;
     try {
@@ -327,6 +341,7 @@ export default function HomePage() {
           "Content-Type": "application/json",
           Authorization: "Bearer " + bearer,
           "x-rrr-client-id": deviceId,
+          ...(session.remoteStaff ? { "x-rrr-device-id": deviceId } : {}),
           "x-rrr-sync-purpose": purpose
         },
         body: JSON.stringify({ ops: pending, deviceId })
@@ -362,12 +377,12 @@ export default function HomePage() {
   }
 
   async function requestCounterpartTransfer(session: AuthSession): Promise<string | null> {
-    const bearer = session.deviceToken || session.token;
+    const bearer = syncBearerForSession(session);
     if (!bearer || !navigator.onLine) return "يلزم اتصال الجهاز بالإنترنت لإرسال طلب التحديث.";
     const deviceId = await getLocalClientId();
     const response = await fetch("/api/sync/transfer", {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId },
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId, ...(session.remoteStaff ? { "x-rrr-device-id": deviceId } : {}) },
       body: JSON.stringify({ action: "request" })
     });
     const data = await response.json();
@@ -376,7 +391,7 @@ export default function HomePage() {
   }
 
   async function pullRemoteOnly(session: AuthSession): Promise<boolean> {
-    const bearer = session.deviceToken || session.token;
+    const bearer = syncBearerForSession(session);
     if (!navigator.onLine || !bearer || syncInProgressRef.current) return false;
     syncInProgressRef.current = true;
     try {
@@ -388,7 +403,7 @@ export default function HomePage() {
       let cursor = await db.kv.get("syncCursor");
       if (typeof cursor?.value !== "number") {
         const bootstrap = await fetch("/api/sync?bootstrap=1", {
-          headers: { Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId, "x-rrr-sync-purpose": "passive-pull" }
+          headers: { Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId, ...(session.remoteStaff ? { "x-rrr-device-id": deviceId } : {}), "x-rrr-sync-purpose": "passive-pull" }
         });
         const initial = await bootstrap.json();
         if (!bootstrap.ok) throw new Error(initial.error || "تعذر تجهيز استقبال التحديثات.");
@@ -413,7 +428,7 @@ export default function HomePage() {
         return false;
       }
       const response = await fetch("/api/sync?since=" + encodeURIComponent(String(cursor.value)), {
-        headers: { Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId, "x-rrr-sync-purpose": "passive-pull" }
+        headers: { Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId, ...(session.remoteStaff ? { "x-rrr-device-id": deviceId } : {}), "x-rrr-sync-purpose": "passive-pull" }
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "تعذر استقبال تحديثات الجهاز الآخر.");
@@ -483,6 +498,11 @@ export default function HomePage() {
               await db.localUsers.update(legacyAdmin.id, { mustChangePassword: true, updatedAt: new Date().toISOString() });
             }
             users = await db.localUsers.toArray();
+            const savedDeviceAdmin = await db.kv.get("localDeviceAdminId");
+            if (!savedDeviceAdmin?.value) {
+              const initialAdmin = users.filter((user) => user.role === "admin").sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
+              if (initialAdmin) await db.kv.put({ key: "localDeviceAdminId", value: initialAdmin.id });
+            }
             setLocalUsers(users.filter((user) => user.active).sort((x, y) => x.username.localeCompare(y.username)));
             const firstActive = users.find((user) => user.active);
             if (firstActive) setSelectedLocalUser(firstActive.id);
@@ -605,10 +625,10 @@ export default function HomePage() {
       if (!navigator.onLine || checking) return;
       checking = true;
       try {
-        const bearer = auth.deviceToken || auth.token;
+        const bearer = syncBearerForSession(auth);
         if (!bearer) return;
         const deviceId = await getLocalClientId();
-        const headers = { Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId };
+        const headers = { Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId, ...(auth.remoteStaff ? { "x-rrr-device-id": deviceId } : {}) };
         const response = await fetch("/api/sync/transfer", { headers });
         const data = await response.json();
         if (!response.ok || !data.linked || !data.request || data.request.sourceSide === side) return;
@@ -656,12 +676,66 @@ export default function HomePage() {
           setLocalNewPassword(""); setLocalConfirmPassword(""); setLocalSetupError(""); setLoginPassword("");
           return;
         }
-        const saved = (await db.kv.get("auth"))?.value as AuthSession | undefined;
-        const session: AuthSession = { token: "", deviceToken: saved?.deviceToken || ((await db.kv.get("deviceToken"))?.value as string | undefined), user: { id: selected.id, username: selected.username, role: selected.role }, offlineCredential: { salt: selected.salt, hash: selected.passwordHash }, localUser: true, offline: !navigator.onLine };
+
+        const deviceToken = (await db.kv.get("deviceToken"))?.value as string | undefined;
+        const localAdminId = (await db.kv.get("localDeviceAdminId"))?.value as string | undefined;
+        const deviceOwner = Boolean(localAdminId && selected.id === localAdminId);
+        const offlineCredential = { salt: selected.salt, hash: selected.passwordHash };
+        let session: AuthSession;
+
+        if (selected.remoteUsername?.trim()) {
+          if (loginPassword.length < 10) throw new Error("كلمة مرور حساب الموظف المرتبط يجب ألا تقل عن 10 أحرف.");
+          if (navigator.onLine) {
+            const response = await fetch("/api/auth/login", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ username: selected.remoteUsername.trim(), password: loginPassword, deviceId: installationId })
+            });
+            const data = await response.json() as LoginResponse;
+            if (!response.ok) throw new Error(data.error || "تعذر التحقق من حساب الموظف الأونلاين.");
+            session = {
+              token: data.token,
+              deviceToken,
+              user: { ...data.user, id: selected.id },
+              offlineCredential,
+              localUser: true,
+              remoteStaff: true,
+              remoteUsername: selected.remoteUsername.trim(),
+              deviceOwner: false,
+              offline: false
+            };
+            await db.kv.put({ key: "localAuth:" + selected.id, value: session });
+          } else {
+            const cached = (await db.kv.get("localAuth:" + selected.id))?.value as AuthSession | undefined;
+            if (!cached?.remoteStaff || !cached.token || cached.remoteUsername !== selected.remoteUsername.trim()) {
+              throw new Error("يجب تسجيل دخول هذا الموظف مرة واحدة بالإنترنت قبل استخدام حسابه أوفلاين.");
+            }
+            session = { ...cached, offlineCredential, deviceToken, offline: true, deviceOwner: false };
+          }
+        } else {
+          session = {
+            token: "",
+            deviceToken: deviceOwner ? deviceToken : undefined,
+            user: { id: selected.id, username: selected.username, role: selected.role, branchId: selected.branchId },
+            offlineCredential,
+            localUser: true,
+            deviceOwner,
+            offline: !navigator.onLine
+          };
+        }
+
         await db.kv.put({ key: "auth", value: session });
         setLicenseStatus("checking");
         setAuth(session); setLoginPassword("");
-        setSyncMessage(session.deviceToken ? "تم الدخول محليًا والجهاز مرتبط بالمزامنة." : "تم الدخول محليًا. اربط الجهاز بحساب الموقع لتفعيل المزامنة.");
+        if (session.remoteStaff) {
+          setSyncMessage(session.offline
+            ? "تم الدخول أوفلاين بحساب الموظف المحفوظ. ستنتظر العمليات عودة الاتصال."
+            : "تم التحقق من حساب الموظف على الخادم. ستُطبق صلاحياته وفرعه عند المزامنة.");
+        } else if (session.deviceOwner && session.deviceToken) {
+          setSyncMessage("تم الدخول كمدير الجهاز. الجهاز مرتبط ويمكنه مزامنة بيانات المؤسسة.");
+        } else {
+          setSyncMessage("تم الدخول محليًا. هذا الحساب لا يرفع عملياته إلى المؤسسة حتى يتم ربطه بحساب موظف أونلاين.");
+        }
       } else if (navigator.onLine) {
         const cached = (await db.kv.get("auth"))?.value as AuthSession | undefined;
         const endpoint = "/api/auth/login";
@@ -714,13 +788,14 @@ export default function HomePage() {
         if (await db.localUsers.count() > 0) throw new Error("تم إنشاء مدير محلي بالفعل. حدّث الشاشة وسجّل الدخول.");
         await db.localUsers.add(firstAdmin);
       });
+      await db.kv.put({ key: "localDeviceAdminId", value: firstAdmin.id });
       const saved = (await db.kv.get("auth"))?.value as AuthSession | undefined;
       const deviceToken = saved?.deviceToken || ((await db.kv.get("deviceToken"))?.value as string | undefined);
       const session: AuthSession = {
         token: "", deviceToken,
         user: { id: firstAdmin.id, username: firstAdmin.username, role: firstAdmin.role },
         offlineCredential: { salt, hash: passwordHash },
-        localUser: true, offline: !navigator.onLine
+        localUser: true, deviceOwner: true, offline: !navigator.onLine
       };
       await db.kv.put({ key: "auth", value: session });
       setLocalUsers([firstAdmin]); setSelectedLocalUser(firstAdmin.id);
@@ -755,11 +830,12 @@ export default function HomePage() {
       });
       const saved = (await db.kv.get("auth"))?.value as AuthSession | undefined;
       const deviceToken = saved?.deviceToken || ((await db.kv.get("deviceToken"))?.value as string | undefined);
+      const localAdminId = (await db.kv.get("localDeviceAdminId"))?.value as string | undefined;
       const session: AuthSession = {
-        token: "", deviceToken,
+        token: "", deviceToken: localPasswordSetupUser.id === localAdminId ? deviceToken : undefined,
         user: { id: localPasswordSetupUser.id, username: localPasswordSetupUser.username, role: localPasswordSetupUser.role },
         offlineCredential: { salt, hash: passwordHash },
-        localUser: true, offline: !navigator.onLine
+        localUser: true, deviceOwner: localPasswordSetupUser.id === localAdminId, offline: !navigator.onLine
       };
       await db.kv.put({ key: "auth", value: session });
       setLocalUsers((current) => current.map((user) => user.id === localPasswordSetupUser.id
@@ -795,18 +871,20 @@ export default function HomePage() {
     try {
       const sent = await uploadPendingOnly(auth, "manual");
       if (!sent) return;
-      const bearer = auth.deviceToken || auth.token;
+      const bearer = syncBearerForSession(auth);
       const deviceId = await getLocalClientId();
       const response = await fetch("/api/sync/transfer", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId },
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId, ...(auth.remoteStaff ? { "x-rrr-device-id": deviceId } : {}) },
         body: JSON.stringify({ action: "request" })
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "تعذر إرسال طلب التحديث للطرف الآخر.");
       await localDb().kv.delete("manualSyncRequestedAt");
       const target = auth.localUser ? "الويب" : "Windows";
-      setSyncMessage("تم إرسال تعديلات هذا الجهاز إلى السحابة. ستُطبّق على " + target + " تلقائيًا عند اتصاله بالإنترنت.");
+      setSyncMessage(auth.remoteStaff
+        ? "تم إرسال العمليات المسموح بها من حساب الموظف. سيستقبل الجهاز الآخر التحديث عند المزامنة."
+        : "تم إرسال تعديلات هذا الجهاز إلى السحابة. ستُطبّق على " + target + " تلقائيًا عند اتصاله بالإنترنت.");
     } catch (error) {
       setSyncMessage(friendlyError(error, "تعذر إرسال التحديثات."));
     } finally {
@@ -835,12 +913,13 @@ export default function HomePage() {
       baseVersion: snapshot.version,
       createdAt: new Date().toISOString()
     };
-    const isWebStaff = Boolean(auth && !auth.localUser && !["owner", "admin"].includes(String(auth.user.role || "").toLowerCase()));
-    const isLocalAdmin = Boolean(auth?.localUser && auth.user.role === "admin");
-    // The web login response carries branchId; LocalUser is also used by Windows and intentionally remains unchanged.
-    const webBranchId = auth && !auth.localUser
-      ? String((auth.user as typeof auth.user & { branchId?: string }).branchId || "")
-      : "";
+    const isWebStaff = Boolean(auth && (
+      auth.localUser && !auth.remoteStaff
+        ? !auth.deviceOwner
+        : !["owner", "admin"].includes(String(auth.user.role || "").toLowerCase())
+    ));
+    const isLocalAdmin = Boolean(auth?.localUser && !auth.remoteStaff && auth.deviceOwner && auth.user.role === "admin");
+    const webBranchId = String(auth?.user.branchId || "");
     const webAccess = { privileged: isLocalAdmin, roleName: auth!.user.role, branchId: webBranchId };
     if (isWebStaff && (
       !canApplyOperation(snapshot, webAccess, operation) ||
@@ -1017,8 +1096,14 @@ export default function HomePage() {
 
   const pageIsHome = activePage === "الرئيسية";
   const labelForType = (type: string) => type === "sale" ? "بيع" : type === "purchase" ? "شراء" : type === "expense" ? "مصروف" : type;
-  const isPrivilegedPageUser = Boolean(auth && (auth.user.role === "admin" || (!auth.localUser && auth.user.role === "owner")));
-  const pageRoleAccess = auth && !auth.localUser && !isPrivilegedPageUser
+  const activeRoleName = String(auth?.user.role || "").toLowerCase();
+  const isPrivilegedPageUser = Boolean(auth && (
+    (!auth.localUser && ["owner", "admin"].includes(activeRoleName)) ||
+    (auth.localUser && auth.remoteStaff && ["owner", "admin"].includes(activeRoleName)) ||
+    (auth.localUser && !auth.remoteStaff && auth.deviceOwner && activeRoleName === "admin")
+  ));
+  const pageRoleAccess = auth && !isPrivilegedPageUser &&
+    (!auth.localUser || auth.remoteStaff || !auth.deviceOwner)
     ? { privileged:false, roleName:auth.user.role }
     : null;
   const pagePermission: Record<string, string> = {
@@ -1032,7 +1117,7 @@ export default function HomePage() {
     "مركز التقارير":"التقارير","تقارير المبيعات":"التقارير","تقارير المخزون":"التقارير","تقارير الحسابات":"التقارير","مركز الاستعلامات":"التقارير","التقارير المالية والموارد البشرية":"التقارير",
     "نظام إدارة الموارد البشرية (HRMS)":"الموارد البشرية",
     "المستخدمين":"المستخدمون","المستخدمين المحليين":"المستخدمون","ربط الجهاز والمزامنة":"الإعدادات","مركز المزامنة":"الإعدادات","استيراد البيانات":"الاستيراد","الفروع":"الفروع","البائعين":"البائعون","العمولات":"البائعون","الإعدادات":"الإعدادات",
-    "إدارة النظام":"الإعدادات","إدارة العملاء والصفقات":"إدارة العملاء والصفقات","المشاريع والمهام":"المشاريع والمهام","الموافقات":"الموافقات","المنيو الإلكتروني":"المبيعات","إدارة نشاط الملابس":"المبيعات",
+    "إدارة النظام":"الإعدادات","النسخ الاحتياطي":"النسخ الاحتياطي","إدارة العملاء والصفقات":"إدارة العملاء والصفقات","المشاريع والمهام":"المشاريع والمهام","الموافقات":"الموافقات","المنيو الإلكتروني":"المبيعات","إدارة نشاط الملابس":"المبيعات",
     "دليل الأنظمة":"الأنظمة المتخصصة","نظام الكاشير":"نقاط البيع","نظام إدارة المطاعم":"الأنظمة المتخصصة","نظام إدارة الملابس":"الأنظمة المتخصصة","نظام إدارة العيادات":"الأنظمة المتخصصة","نظام إدارة الصيدليات":"الأنظمة المتخصصة","نظام إدارة الجيمات":"الأنظمة المتخصصة","نظام إدارة العقارات":"الأنظمة المتخصصة","نظام إدارة محلات الكمبيوتر":"الأنظمة المتخصصة","نظام إدارة مكاتب المحاماة":"الأنظمة المتخصصة","نظام إدارة قطع الغيار":"الأنظمة المتخصصة","نظام إدارة صالونات الحلاقة":"الأنظمة المتخصصة","نظام إدارة حجز الطيران":"الأنظمة المتخصصة","نظام إدارة مدارس تعليم القيادة":"الأنظمة المتخصصة"
   };
   const canViewActivePage = !pageRoleAccess ||
