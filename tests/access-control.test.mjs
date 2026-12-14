@@ -66,3 +66,11 @@ test("branch-scoped users receive only assigned branch data and no shared cash b
   assert.deepEqual(filtered.docs.map((doc) => doc.id), ["invoice-1"]);
   assert.deepEqual(filtered.balances, [0, 0, 0]);
 });
+
+test("invoice permissions distinguish purchases, standard sales and POS sales", () => {
+  const { permissionModuleForOperation } = requireAccessControl;
+  assert.equal(permissionModuleForOperation(operation("invoice.create", { invoice: { name: "المشتريات" } })), "المشتريات");
+  assert.equal(permissionModuleForOperation(operation("invoice.create", { invoice: { name: "مرتجع مشتريات" } })), "المشتريات");
+  assert.equal(permissionModuleForOperation(operation("invoice.create", { invoice: { name: "المبيعات" } })), "المبيعات");
+  assert.equal(permissionModuleForOperation(operation("invoice.create", { invoice: { name: "المبيعات", shiftId: "shift-1" } })), "نقاط البيع");
+});
