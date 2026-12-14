@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
-import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
 import { getActiveDevice } from "@/lib/device-sync-auth";
