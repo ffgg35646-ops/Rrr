@@ -47,10 +47,16 @@ function configuredInvoiceCode(snapshot: ShopSnapshot, kind: "sale" | "return", 
   const prefix = String(coding.prefix || "INV").trim().replace(/[^A-Za-z0-9_-]/g, "").slice(0, 16) || "INV";
   const length = Math.min(12, Math.max(1, Math.trunc(Number(coding.length) || 6)));
   const configuredSequence = Math.max(1, Math.trunc(Number(coding.sequence) || 1));
-  const sequence = Math.max(configuredSequence, existingCount + 1);
   const year = /^\\d{4}-/.test(date) ? date.slice(2, 4) : String(new Date().getFullYear()).slice(-2);
   const kindSuffix = kind === "return" ? "-RET" : "";
-  return prefix + kindSuffix + "-" + year + "-" + String(sequence).padStart(length, "0");
+  const codePrefix = prefix + kindSuffix + "-" + year + "-";
+  const documentName = kind === "return" ? "مرتجع مبيعات" : "المبيعات";
+  const usedSequences = snapshot.docs
+    .filter((doc) => doc.name === documentName && String(doc.code || "").startsWith(codePrefix))
+    .map((doc) => Number(String(doc.code).slice(codePrefix.length)))
+    .filter((value) => Number.isSafeInteger(value) && value > 0);
+  const sequence = Math.max(configuredSequence, existingCount + 1, ...usedSequences.map((value) => value + 1));
+  return codePrefix + String(sequence).padStart(length, "0");
 }
 
 function feedback(text: string, tone: "success" | "error" = "success") {
