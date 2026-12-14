@@ -216,3 +216,25 @@ test("POS discount overrides require an authorized manager, not a forged approve
   assert.equal(canApproveInvoiceDiscount(snapshot,{privileged:false,roleName:"مدير",branchId:"branch-main"},{...invoice,discountApprovedBy:""}),false);
   assert.equal(canApproveInvoiceDiscount(snapshot,{privileged:false,roleName:"كاشير",branchId:"branch-main"},{...invoice,disc:10}),true);
 });
+
+
+test("branch-scoped business records cannot rewrite central finance entries", () => {
+  const snapshot = createDefaultSnapshot();
+  snapshot.branches.push({id:"branch-other",key:"other",n:"فرع آخر"});
+  snapshot.systemSettings.roles = [{id:"branch-role",name:"مدير فرع",permissions:{"الأنظمة المتخصصة":{view:true,add:true,edit:true,delete:true}}}];
+  snapshot.expenses.push({id:"business-finance:clinic:paid-record",kind:"إيراد",amount:500,account:0,category:"تحصيل عيادة"});
+  const access = {privileged:false,roleName:"مدير فرع",branchId:"branch-main"};
+  assert.equal(canAccessBranchOperation(snapshot,access,operation("business.record.save",{
+    systemKey:"clinic",moduleKey:"module-08",record:{id:"paid-record",branchId:"branch-main",paid:500}
+  })),false);
+  assert.equal(canAccessBranchOperation(snapshot,access,operation("business.record.delete",{
+    systemKey:"clinic",moduleKey:"module-08",recordId:"paid-record"
+  })),false);
+  assert.equal(canAccessBranchOperation(snapshot,access,operation("business.record.save",{
+    systemKey:"clinic",moduleKey:"module-08",record:{id:"new-record",branchId:"branch-main",paid:500}
+  })),true);
+  const event = restrictOperationForAccess(snapshot,access,operation("business.record.save",{
+    systemKey:"clinic",moduleKey:"module-08",record:{id:"new-record",branchId:"branch-main",paid:500}
+  }));
+  assert.equal(event.payload.skipFinanceSync,true);
+});
