@@ -376,6 +376,7 @@ test("spare-parts returns only restore stock and post refunds when accepted", ()
   assert.equal(accepted.systemSettings.preferences.businessSystems["spare-parts"]["module-05"][0].quantity,18);
   assert.equal(accepted.expenses.find(entry => entry.id === "business-finance:spare-parts:return-1")?.amount,50);
   assert.equal(accepted.expenses.find(entry => entry.id === "business-finance:spare-parts:return-1")?.kind,"مصروف");
+  assert.equal(accepted.balances[0],1050);
 
   assert.throws(() => saveBusiness(accepted,"parts-return-over","spare-parts","module-09",{
     id:"return-2",returnNo:"RET-2",originalInvoice:"SP-100",itemCode:"FILTER-1",
@@ -386,7 +387,7 @@ test("spare-parts returns only restore stock and post refunds when accepted", ()
   const deletedReturn = deleteBusiness(accepted,"parts-delete-return","spare-parts","module-09","return-1");
   assert.equal(deletedReturn.systemSettings.preferences.businessSystems["spare-parts"]["module-05"][0].quantity,16);
   assert.equal(deletedReturn.expenses.some(entry => entry.id === "business-finance:spare-parts:return-1"),false);
-  assert.equal(deletedReturn.balances[0],1000);
+  assert.equal(deletedReturn.balances[0],1100);
 });
 
 test("computer and spare-parts trade records increase stock for purchases and decrease it for sales", () => {
