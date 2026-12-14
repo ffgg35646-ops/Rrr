@@ -345,6 +345,42 @@ test("pharmacy returns must reference a sale and only accepted quantities return
   assert.equal(deletedReturn.balances[0],500);
 });
 
+test("computer-shop returns are linked to completed sales and approval controls stock and refunds", () => {
+  let state = createDefaultSnapshot();
+  state.balances[0] = 1000;
+  state.systemSettings.preferences = {
+    ...state.systemSettings.preferences,
+    businessSystems: {
+      "computer-shop": {
+        "module-05": [{ id:"stock-1", itemCode:"SSD-1", code:"SSD-1", name:"SSD", quantity:10 }],
+        "module-06": [],
+        "module-11": []
+      }
+    }
+  };
+  state = saveBusiness(state,"pc-sale","computer-shop","module-06",{
+    id:"pc-sale-1",transactionType:"بيع",invoiceNo:"PC-100",customer:"عميل",itemCode:"SSD-1",quantity:3,unitPrice:100,paid:300,status:"مكتملة"
+  });
+  const pending = saveBusiness(state,"pc-return-pending","computer-shop","module-11",{
+    id:"pc-return-1",returnNo:"PC-RET-1",originalInvoice:"PC-100",itemCode:"SSD-1",quantity:1,reason:"عطل",date:"2026-12-14",status:"قيد المراجعة"
+  });
+  assert.equal(pending.systemSettings.preferences.businessSystems["computer-shop"]["module-05"][0].quantity,7);
+  assert.equal(pending.expenses.some(entry=>entry.id==="business-finance:computer-shop:pc-return-1"),false);
+  const accepted = saveBusiness(pending,"pc-return-accept","computer-shop","module-11",{
+    ...pending.systemSettings.preferences.businessSystems["computer-shop"]["module-11"][0],status:"مقبول"
+  });
+  assert.equal(accepted.systemSettings.preferences.businessSystems["computer-shop"]["module-05"][0].quantity,8);
+  assert.equal(accepted.expenses.find(entry=>entry.id==="business-finance:computer-shop:pc-return-1")?.amount,100);
+  assert.equal(accepted.balances[0],1200);
+  assert.throws(()=>saveBusiness(accepted,"pc-return-over","computer-shop","module-11",{
+    id:"pc-return-2",returnNo:"PC-RET-2",originalInvoice:"PC-100",itemCode:"SSD-1",quantity:3,reason:"زيادة",date:"2026-12-14",status:"قيد المراجعة"
+  }),/كمية المرتجعات تتجاوز/);
+  assert.throws(()=>deleteBusiness(accepted,"pc-delete-source","computer-shop","module-06","pc-sale-1"),/مرتبطة بمرتجع/);
+  const deleted = deleteBusiness(accepted,"pc-delete-return","computer-shop","module-11","pc-return-1");
+  assert.equal(deleted.systemSettings.preferences.businessSystems["computer-shop"]["module-05"][0].quantity,7);
+  assert.equal(deleted.balances[0],1300);
+});
+
 test("spare-parts returns only restore stock and post refunds when accepted", () => {
   let state = createDefaultSnapshot();
   state.balances[0] = 1000;
