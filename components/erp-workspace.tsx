@@ -368,6 +368,11 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       setEditing(item.id);
       setForm({ ...item, stock: { ...item.stock } });
     };
+    const remove = async (item: ShopItem) => {
+      if (!window.confirm("حذف نهائي للصنف " + item.n + "؟ لن يُسمح بالحذف إذا كان له رصيد أو حركة أو فاتورة محفوظة.")) return;
+      if (!(await run("item.delete", { itemId: item.id }))) return;
+      if (editing === item.id) { setForm(blank()); setEditing(null); }
+    };
     return <>
       <Panel title="بيانات الصنف" hint="إضافة صنف جديد أو تعديل بيانات صنف موجود">
         <form className="erp-form-grid" onSubmit={save}>
@@ -413,6 +418,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
             <td className="erp-actions">
               <Action kind="secondary" onClick={() => edit(item)}>تعديل</Action>
               <Action kind={item.off ? "secondary" : "danger"} onClick={() => run("item.toggle", { itemId: item.id, off: !item.off })}>{item.off ? "تفعيل" : "إيقاف"}</Action>
+              <Action kind="danger" onClick={() => void remove(item)}>حذف نهائي</Action>
             </td>
           </tr>)}
           {!visible.length && <Empty />}
