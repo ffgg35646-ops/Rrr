@@ -81,7 +81,7 @@ export async function POST(request: Request) {
     }
     if (action === "create" && !password) return NextResponse.json({ error: "كلمة المرور مطلوبة لإنشاء حساب الدخول." }, { status: 400 });
 
-    const state = await access.db.collection("shop_state").findOne({ _id: access.session.storeId });
+    const state = await access.db.collection<{ _id: string; snapshot?: unknown }>("shop_state").findOne({ _id: access.session.storeId });
     const snapshot = normaliseSnapshot(state?.snapshot || state);
     const roleExists = snapshot.systemSettings.roles.some((item) => item.name === role);
     const branchExists = branchId === "*" || snapshot.branches.some((item) => item.id === branchId && !item.off);
