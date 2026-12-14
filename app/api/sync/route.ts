@@ -4,7 +4,7 @@ import { getDb, getMongoClient } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
 import { getActiveDevice } from "@/lib/device-sync-auth";
 import { getLicenseAccessError } from "@/lib/license-device";
-import { canApplyOperation, canAccessHRMSOperation, canViewOperation, restrictSnapshotForAccess, type AccessContext } from "@/lib/access-control";
+import { canApplyOperation, canAccessHRMSOperation, restrictOperationForAccess, canViewOperation, restrictSnapshotForAccess, type AccessContext } from "@/lib/access-control";
 import {
   applyShopOperation,
   createDefaultSnapshot,
@@ -192,7 +192,7 @@ export async function GET(request: Request) {
         id: String(event._id),
         sequence: Number(event.sequence || 0),
         deviceId: String(event.deviceId || ""),
-        operation: event.operation && canViewOperation(currentSnapshot, access, event.operation) ? event.operation : null
+        operation: event.operation ? restrictOperationForAccess(currentSnapshot, access, event.operation) : null
       })),
       cursor: nextCursor,
       complete,
