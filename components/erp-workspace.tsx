@@ -785,12 +785,15 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const currentItem = activeItems.find((item) => item.id === itemId);
     const currentVariant = currentItem?.variants?.find((variant) => variant.id === variantId && !variant.off);
     const available = currentItem?.variants?.length ? Number(currentVariant?.stock[branchId] || 0) : currentItem ? getItemStock(currentItem, branchId) : 0;
+    const sourceDoc = snapshot.docs.find((doc) => doc.id === sourceId);
     const gross = sum(cart.map((line) => line.q * line.p));
-    const effectiveDiscount = canApplyCurrentInvoiceDiscount ? Number(discount) || 0 : 0;
+    const sourceGross = sourceDoc ? sum(sourceDoc.cart.map((line) => line.q * line.p)) : 0;
+    const effectiveDiscount = isReturn
+      ? sourceGross > 0 ? Math.round((Number(sourceDoc?.disc || 0) * gross / sourceGross) * 100) / 100 : 0
+      : canApplyCurrentInvoiceDiscount ? Number(discount) || 0 : 0;
     const total = Math.max(0, gross - effectiveDiscount);
     const invoiceCount = snapshot.docs.filter((doc) => doc.name === name).length;
     const invoiceCode = invoiceCodeOverride.trim() || configuredInvoiceCode(snapshot, isReturn ? "return" : "sale", invoiceDate, invoiceCount);
-    const sourceDoc = snapshot.docs.find((doc) => doc.id === sourceId);
     const add = () => {
       if (!itemId) return feedback("اختر الصنف أولًا.");
       if (currentItem?.variants?.length && !currentVariant) return feedback("اختر المقاس واللون للصنف أولًا.");
@@ -908,7 +911,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
             <div className="invoice-tabs-panel">
               <div className="invoice-tabs">{tabs.map((tab) => <button key={tab.id} type="button" className={activeTab === tab.id ? "active" : ""} onClick={() => setActiveTab(tab.id)}>{tab.label}</button>)}</div>
               {activeTab === "pay" && <div className="invoice-tab-content"><Field label="طريقة الدفع"><SelectInput value={pay} onChange={(e) => setPay(e.target.value)}>{paymentMethodsForUI.map((method) => <option key={method.id} value={resolvePaymentAccount(method)}>{method.name}</option>)}<option value="-1">آجل على الحساب</option></SelectInput></Field><p>عند اختيار الآجل يُسجل المبلغ على حساب {sale ? "العميل" : "المورد"}، وعند اختيار حساب نقدي تُسجل الحركة عليه.</p></div>}
-              {activeTab === "discount" && <div className="invoice-tab-content">{canApplyCurrentInvoiceDiscount ? <Field label="خصم على الفاتورة (ج.م)"><TextInput type="number" min="0" max={gross} step="0.01" value={discount} onChange={(e) => setDiscount(e.target.value)} /></Field> : <p className="erp-muted">خصم الفاتورة معطل من الإعدادات.</p>}</div>}
+              {activeTab === "discount" && <div className="invoice-tab-content">{isReturn ? <p className="erp-muted">يُحتسب خصم المرتجع تلقائيًا بنفس نسبة الخصم الأصلية وبحسب الكمية المرتجعة: {formatMoney(effectiveDiscount)}.</p> : canApplyCurrentInvoiceDiscount ? <Field label="خصم على الفاتورة (ج.م)"><TextInput type="number" min="0" max={gross} step="0.01" value={discount} onChange={(e) => setDiscount(e.target.value)} /></Field> : <p className="erp-muted">خصم الفاتورة معطل من الإعدادات.</p>}</div>}
               {activeTab === "store" && <div className="invoice-tab-content"><Field label="المستودع / الفرع"><SelectInput value={branchId} onChange={(e) => setBranchId(e.target.value)}>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field></div>}
             </div>
             <div className="invoice-totals">
