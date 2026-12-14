@@ -435,7 +435,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const save = async (event: FormEvent) => {
       event.preventDefault();
       if (!name.trim()) return feedback("اكتب اسم الحساب.");
-      const party = { id: editing, n: name.trim(), phone, c: Number(kind), customData: customValues, ...(enableResponsibleEmployee && responsibleUserId ? { responsibleUserId } : {}), ...(!editing || allowEditCustomerAccount ? { bal: Number(opening) || 0 } : {}) };
+      const party = { id: editing, n: name.trim(), phone, c: Number(kind), branchId: activeBranches[0]?.id || "", customData: customValues, ...(enableResponsibleEmployee && responsibleUserId ? { responsibleUserId } : {}), ...(!editing || allowEditCustomerAccount ? { bal: Number(opening) || 0 } : {}) };
       if (!(await run("party.save", { party }))) return;
       setEditing(null); setName(""); setPhone(""); setOpening("0"); setCustomValues({}); setResponsibleUserId("");
     };
@@ -515,7 +515,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         const attachments = await Promise.all(files.map(readFile));
         const party = {
           id: makeId(), n: draft.name.trim(), phone: draft.mobile || draft.phone,
-          c: 0, bal: Number(draft.opening) || 0, code: draft.code.trim(),
+          c: 0, bal: Number(draft.opening) || 0, branchId: activeBranches[0]?.id || "", code: draft.code.trim(),
           kind: draft.kind, nationalId: draft.kind === "فردي" ? draft.nationalId : "",
           taxNumber: draft.kind === "تجاري" ? draft.taxNumber : "",
           commercialRegister: draft.kind === "تجاري" ? draft.commercialRegister : "",
@@ -654,7 +654,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         const attachments = await Promise.all(files.map(readFile));
         const party = {
           id: makeId(), n: draft.name.trim(), phone: draft.mobile || draft.phone,
-          c: 1, bal: Number(draft.opening) || 0, code: draft.code.trim(),
+          c: 1, bal: Number(draft.opening) || 0, branchId: activeBranches[0]?.id || "", code: draft.code.trim(),
           kind: draft.kind, nationalId: draft.kind === "فردي" ? draft.nationalId : "",
           taxNumber: draft.kind === "تجاري" ? draft.taxNumber : "",
           commercialRegister: draft.kind === "تجاري" ? draft.commercialRegister : "",
