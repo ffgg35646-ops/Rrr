@@ -1,5 +1,6 @@
 "use client";
 import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { getUserFacingError } from "@/lib/user-facing-error";
 import type { ShopSnapshot } from "@/lib/shop-data";
 import DevicePairingScreen from "@/components/device-pairing-screen";
 import type { AuthSession } from "@/lib/local-db";
