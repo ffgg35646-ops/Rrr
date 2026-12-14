@@ -37,6 +37,14 @@ const operationModules: Record<string, string> = {
 };
 
 export function permissionModuleForOperation(operation: ShopOperation): string | null {
+  if (operation.type === "invoice.create") {
+    const invoice = operation.payload?.invoice;
+    const row = invoice && typeof invoice === "object" ? invoice as Record<string, unknown> : {};
+    const name = String(row.name || "");
+    if (name.includes("مشتريات")) return "المشتريات";
+    if (row.shiftId) return "نقاط البيع";
+    return "المبيعات";
+  }
   return operationModules[operation.type] || null;
 }
 
