@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
-import type { Document } from "mongodb";
+import { ObjectId, type Document } from "mongodb";
 import { getDb, getMongoClient } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
 import { getActiveDevice } from "@/lib/device-sync-auth";
 import { getLicenseAccessError } from "@/lib/license-device";
+import { canApplyOperation, canViewOperation, restrictSnapshotForAccess, type AccessContext } from "@/lib/access-control";
 import {
   applyShopOperation,
   createDefaultSnapshot,
@@ -37,6 +38,16 @@ async function authorized(request: Request) {
   };
   const device = await getActiveDevice(request);
   return device ? { ...device, legacyOwner: false, side: "windows" as const, clientId: String(device.deviceId).slice(0, 120) } : null;
+}
+
+async function accessForIdentity(identity: Awaited<ReturnType<typeof authorized>>, db: Awaited<ReturnType<typeof getDb>>): Promise<AccessContext | null> {
+  if (!identity) return null;
+  if (identity.side === "windows") return { privileged: true };
+  if (!ObjectId.isValid(identity.sub)) return null;
+  const actor = await db.collection("users").findOne({ _id: new ObjectId(identity.sub), accountId: identity.storeId });
+  if (!actor || actor.active === false) return null;
+  const privileged = Boolean(identity.legacyOwner) || actor.role === "owner" || actor.role === "admin";
+  return { privileged, roleName: String(actor.role || "") };
 }
 
 async function enforceSyncPurpose(storeId: string, side: SyncSide, clientId: string, request: Request, fallback: SyncPurpose = "manual") {
@@ -140,7 +151,10 @@ export async function GET(request: Request) {
     }
 
     const storeId = identity.storeId!;
-    const licenseError = await getLicenseAccessError(await getDb(), identity.side, identity.clientId);
+    const db = await getDb();
+    const access = await accessForIdentity(identity, db);
+    if (!access) return NextResponse.json({ error: "الحساب غير نشط أو لا يملك صلاحية الوصول." }, { status: 403 });
+    const licenseError = await getLicenseAccessError(db, identity.side, identity.clientId);
     if (licenseError) return NextResponse.json({ error: licenseError, licenseBlocked: true }, { status: 403 });
     const purposeError = await enforceSyncPurpose(storeId, identity.side, identity.clientId, request);
     if (purposeError) return NextResponse.json({ error: purposeError, modeBlocked: true }, { status: 409 });
@@ -150,8 +164,9 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
 
     if (url.searchParams.get("bootstrap") === "1" || !url.searchParams.has("since")) {
+      const snapshot = await readSnapshot(storeId, identity.legacyOwner);
       return NextResponse.json({
-        snapshot: await readSnapshot(storeId, identity.legacyOwner),
+        snapshot: restrictSnapshotForAccess(snapshot, access),
         cursor,
         serverTime: new Date().toISOString()
       });
@@ -176,7 +191,7 @@ export async function GET(request: Request) {
         id: String(event._id),
         sequence: Number(event.sequence || 0),
         deviceId: String(event.deviceId || ""),
-        operation: event.operation || null
+        operation: event.operation && canViewOperation(await readSnapshot(storeId, identity.legacyOwner), access, event.operation) ? event.operation : null
       })),
       cursor: nextCursor,
       complete,
@@ -195,8 +210,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "انتهت جلسة الدخول أو الحساب غير مرتبط بمحل." }, { status: 401 });
     }
 
-    const storeId = identity.storeId!;
-    const licenseError = await getLicenseAccessError(await getDb(), identity.side, identity.clientId);
+undefined
     if (licenseError) return NextResponse.json({ error: licenseError, licenseBlocked: true }, { status: 403 });
     const purposeError = await enforceSyncPurpose(storeId, identity.side, identity.clientId, request);
     if (purposeError) return NextResponse.json({ error: purposeError, modeBlocked: true }, { status: 409 });
@@ -240,6 +254,10 @@ export async function POST(request: Request) {
           const currentVersion = Number(current?.version || 1);
           const currentSnapshot = normaliseSnapshot(current?.snapshot || current);
           currentSnapshot.version = currentVersion;
+          if (!canApplyOperation(currentSnapshot, access, operation)) {
+            rejection = "ليس لديك صلاحية تنفيذ هذه العملية. راجع مدير المنشأة لتعديل صلاحيات دورك.";
+            return;
+          }
 
           // Append-only transactions can be safely replayed against the latest
           // state. Absolute edits must be rejected when another device changed
@@ -300,7 +318,7 @@ export async function POST(request: Request) {
 
     const snapshot = await readSnapshot(storeId, identity.legacyOwner);
     return NextResponse.json({
-      snapshot,
+      snapshot: restrictSnapshotForAccess(snapshot, access),
       appliedIds,
       rejected,
       serverTime: new Date().toISOString()
