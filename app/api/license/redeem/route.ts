@@ -3,6 +3,7 @@ import { getDb, getMongoClient } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
 import { getActiveDevice, hashSecret } from "@/lib/device-sync-auth";
 import { hashOwnerCode } from "@/lib/owner-admin";
+import { rateLimitExceeded, requestIp } from "@/lib/rate-limit";
 import { type LicenseDeviceRecord, type LicensePlatform, licenseDeviceKey } from "@/lib/license-device";
 
 export const runtime = "nodejs";
@@ -17,6 +18,15 @@ export async function POST(request: Request) {
     if (!/^[A-F0-9]{40}$/.test(code) || !platform || !/^[a-zA-Z0-9_-]{12,120}$/.test(deviceId) || (platform === "windows" && (deviceSecret.length < 32 || deviceSecret.length > 180))) {
       return NextResponse.json({ error: "أدخل كود التفعيل وبيانات الجهاز بشكل صحيح." }, { status: 400 });
     }
+
+    const retryAfter = await rateLimitExceeded([
+      { scope: "license-redeem-ip", identity: requestIp(request), limit: 30, windowMs: 15 * 60 * 1000 },
+      { scope: "license-redeem-device", identity: platform + ":" + deviceId, limit: 10, windowMs: 15 * 60 * 1000 }
+    ]);
+    if (retryAfter) return NextResponse.json(
+      { error: "محاولات تفعيل كثيرة لهذا الجهاز أو الاتصال. حاول مرة أخرى بعد انتهاء المهلة." },
+      { status: 429, headers: { "Retry-After": String(retryAfter) } }
+    );
 
     const sessionToken = bearerToken(request);
     const sessionUser = verifySession(sessionToken);
