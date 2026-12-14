@@ -1606,8 +1606,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           const quantity = Number(line.quantity || 0);
           const menuItem = menuRows.find((item) => String(item.itemCode || "").trim().toLowerCase() === menuCode.toLowerCase());
           if (!menuItem || String(menuItem.available || "نعم") === "لا") throw new Error("إحدى الوجبات غير موجودة في قائمة الطعام أو موقوفة.");
-          const unitPrice = Number(line.unitPrice ?? menuItem.unitPrice ?? 0);
-          if (!Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(unitPrice) || unitPrice < 0) throw new Error("راجع كود كل وجبة وكميتها وسعرها.");
+          // The saved menu is the pricing source of truth; ignore client-submitted prices.
+          const unitPrice = Number(menuItem.unitPrice ?? 0);
+          if (!Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(unitPrice) || unitPrice < 0) throw new Error("راجع كود كل وجبة وكميتها وسعرها المسجل في قائمة الطعام.");
           return { itemCode: menuCode, itemName: String(menuItem.name || menuCode), quantity, unitPrice };
         });
         if (moduleKey === "module-04") {
