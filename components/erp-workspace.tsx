@@ -4110,7 +4110,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     if (page === "تقارير المخزون") return <Stable.StockReports />;
     if (page === "الحسابات الختامية") return <Stable.FinalAccounts />;
     if (page === "الفروع") return <Stable.BranchesScreen />;
-    if (page === "المستخدمين المحليين") return userRole === "admin" ? <LocalUsersScreen currentRole={userRole} /> : <Panel title="المستخدمون المحليون"><p>إدارة الحسابات المحلية متاحة لمدير برنامج Windows فقط.</p></Panel>;
+    if (page === "المستخدمين المحليين") return userRole === "admin" ? <LocalUsersScreen currentRole={userRole} currentUserId={authSession?.user.id} /> : <Panel title="المستخدمون المحليون"><p>إدارة الحسابات المحلية متاحة لمدير برنامج Windows فقط.</p></Panel>;
     if (page === "ربط الجهاز والمزامنة" && authSession) return <DevicePairingScreen session={authSession} onSessionUpdate={onAuthSessionUpdate || (() => undefined)} />;
     if (page === "المستخدمين") return <SystemAdminScreen snapshot={snapshot} onCommit={onCommit} authToken={authSession?.token} />
     if (page === "الإعدادات") return <SystemSettingsScreen snapshot={snapshot} onCommit={onCommit} authSession={authSession} onAuthSessionUpdate={onAuthSessionUpdate} />;
