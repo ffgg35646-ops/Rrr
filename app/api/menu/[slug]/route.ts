@@ -21,8 +21,8 @@ function selectedBranch(snapshot: { branches?: Array<Record<string, unknown>> },
     branches.find((branch) => branch.primary) || branches[0];
 }
 
-export async function GET(_request: Request, context: {
-  try { params: Promise<{ slug: string }> }) {
+export async function GET(_request: Request, context: { params: Promise<{ slug: string }> }) {
+  try {
   const { slug } = await context.params;
   const db = await getDb();
   const menu = await db.collection("public_menus").findOne({ slug, enabled: true });
@@ -61,8 +61,8 @@ export async function GET(_request: Request, context: {
   }
 }
 
-export async function POST(request: Request, context: {
-  try { params: Promise<{ slug: string }> }) {
+export async function POST(request: Request, context: { params: Promise<{ slug: string }> }) {
+  try {
   const { slug } = await context.params;
   const retryAfter = await rateLimitExceeded([
     { scope: "public-menu-order-ip", identity: requestIp(request), limit: 30, windowMs: 60 * 1000 },
