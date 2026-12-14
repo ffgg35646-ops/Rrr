@@ -275,6 +275,7 @@ test("inventory allow-negative-stock setting is enforced by invoice operations",
 
 test("CSV batch import applies items and counterparties atomically", () => {
   const initial = createDefaultSnapshot();
+  const initialPartyCount = initial.parties.length;
   const item = {
     id: "import-item-1", code: "IMP-001", n: "صنف مستورد", bar: "622000009999",
     cat: "مستلزمات", unit: "قطعة", cost: 10, price: 15, min: 2,
@@ -288,8 +289,8 @@ test("CSV batch import applies items and counterparties atomically", () => {
   }, "import-valid-batch"));
   assert.equal(imported.items.length, 1);
   assert.equal(imported.items[0].stock["branch-main"], 8);
-  assert.equal(imported.parties.length, 1);
-  assert.equal(imported.parties[0].bal, 25);
+  assert.equal(imported.parties.length, initialPartyCount + 1);
+  assert.equal(imported.parties.find((party) => party.id === "import-customer-1").bal, 25);
 
   assert.throws(() => applyShopOperation(initial, op("data.import", {
     entries: [
@@ -298,5 +299,5 @@ test("CSV batch import applies items and counterparties atomically", () => {
     ]
   }, "import-invalid-batch")), /اسم العميل أو المورد مطلوب/);
   assert.equal(initial.items.length, 0);
-  assert.equal(initial.parties.length, 0);
+  assert.equal(initial.parties.length, initialPartyCount);
 });
