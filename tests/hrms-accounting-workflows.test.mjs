@@ -1,0 +1,134 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { applyShopOperation, createDefaultSnapshot } from "../lib/shop-data.ts";
+import { canAccessHRMSOperation } from "../lib/access-control.ts";
+
+const op = (id, type, payload) => ({ id, type, payload, createdAt: "2026-12-14T14:00:00.000Z" });
+function setup() {
+  const state = createDefaultSnapshot();
+  state.balances = [1000, 1500, 250];
+  state.hrms.employees.push({
+    id: "employee-1", code: "EMP-1", name: "موظف اختبار", branchId: "branch-main",
+    status: "نشط", basicSalary: 800, username: "staff@example.com"
+  });
+  state.hrms.loans.push({
+    id: "loan-1", employeeId: "employee-1", amount: 300, installments: 3,
+    monthly: 100, paid: 0, remaining: 300, status: "معتمد"
+  });
+  state.hrms.payroll.push({
+    id: "payroll-1", employeeId: "employee-1", month: "2026-12",
+    basic: 800, allowances: 50, deductions: 25, net: 825, status: "معتمد"
+  });
+  return state;
+}
+function assertBalanced(entry) {
+  const debit = entry.lines.reduce((sum, line) => sum + Number(line.debit || 0), 0);
+  const credit = entry.lines.reduce((sum, line) => sum + Number(line.credit || 0), 0);
+  assert.equal(debit, credit);
+  assert.equal(debit, entry.total);
+}
+
+test("payroll payment creates one balanced journal and deducts the selected account once", () => {
+  const state = applyShopOperation(setup(), op("payroll-pay", "hrms.status", {
+    kind: "payroll", recordId: "payroll-1", status: "تم الصرف", account: 1
+  }));
+  assert.equal(state.balances[1], 675);
+  assert.equal(state.exp, 825);
+  const journal = state.journalEntries.find(entry => entry.id === "payroll-pay");
+  assert.ok(journal);
+  assertBalanced(journal);
+  assert.ok(journal.lines.some(line => line.account === "5102" && line.debit === 825));
+  assert.ok(journal.lines.some(line => line.account === "1102" && line.credit === 825));
+  assert.throws(() => applyShopOperation(state, op("payroll-pay-again", "hrms.status", {
+    kind: "payroll", recordId: "payroll-1", status: "تم الصرف", account: 1
+  })), /صرف هذا المرتب بالفعل/);
+});
+
+test("payroll payment rejects insufficient balance without mutating the original snapshot", () => {
+  const state = setup();
+  state.balances[2] = 250;
+  assert.throws(() => applyShopOperation(state, op("payroll-no-money", "hrms.status", {
+    kind: "payroll", recordId: "payroll-1", status: "تم الصرف", account: 2
+  })), /لا يكفي لصرف المرتب/);
+  assert.equal(state.balances[2], 250);
+  assert.equal(state.hrms.payroll[0].status, "معتمد");
+});
+
+test("loan disbursement creates a loan receivable journal and does not book the advance as an expense", () => {
+  const state = applyShopOperation(setup(), op("loan-disburse", "hrms.status", {
+    kind: "loans", recordId: "loan-1", status: "تم الصرف", account: 0
+  }));
+  assert.equal(state.balances[0], 700);
+  assert.equal(state.exp, 0);
+  const journal = state.journalEntries.find(entry => entry.id === "loan-disburse");
+  assert.ok(journal);
+  assertBalanced(journal);
+  assert.ok(journal.lines.some(line => line.account === "1203" && line.debit === 300));
+  assert.ok(journal.lines.some(line => line.account === "1101" && line.credit === 300));
+  assert.equal(state.hrms.loans[0].remaining, 300);
+});
+
+test("loan repayments can be partial and then settle the outstanding amount", () => {
+  let state = applyShopOperation(setup(), op("loan-disburse", "hrms.status", {
+    kind: "loans", recordId: "loan-1", status: "تم الصرف", account: 0
+  }));
+  state = applyShopOperation(state, op("loan-partial", "hrms.loan.repayment", {
+    loanId: "loan-1", amount: 125, account: 1
+  }));
+  assert.equal(state.balances[1], 1625);
+  assert.equal(state.hrms.loans[0].paid, 125);
+  assert.equal(state.hrms.loans[0].remaining, 175);
+  assert.equal(state.hrms.loans[0].status, "تم الصرف");
+  assertBalanced(state.journalEntries.find(entry => entry.id === "loan-partial"));
+  state = applyShopOperation(state, op("loan-final", "hrms.loan.repayment", {
+    loanId: "loan-1", amount: 175, account: 2
+  }));
+  assert.equal(state.balances[2], 425);
+  assert.equal(state.hrms.loans[0].paid, 300);
+  assert.equal(state.hrms.loans[0].remaining, 0);
+  assert.equal(state.hrms.loans[0].status, "مسدد بالكامل");
+  assertBalanced(state.journalEntries.find(entry => entry.id === "loan-final"));
+  assert.throws(() => applyShopOperation(state, op("loan-overpay", "hrms.loan.repayment", {
+    loanId: "loan-1", amount: 1, account: 0
+  })), /غير موجودة أو لم يتم صرفها بعد/);
+});
+
+test("loan repayments reject values above the outstanding amount and preserve the source snapshot", () => {
+  const state = applyShopOperation(setup(), op("loan-disburse", "hrms.status", {
+    kind: "loans", recordId: "loan-1", status: "تم الصرف", account: 0
+  }));
+  assert.throws(() => applyShopOperation(state, op("loan-overpay", "hrms.loan.repayment", {
+    loanId: "loan-1", amount: 301, account: 0
+  })), /لا تتجاوز المتبقي/);
+  assert.equal(state.hrms.loans[0].paid, 0);
+  assert.equal(state.balances[0], 700);
+});
+
+test("leave decisions cannot be changed after approval or rejection, and a paid loan cannot be reopened", () => {
+  let state = setup();
+  state.hrms.leaves.push({ id: "leave-1", employeeId: "employee-1", status: "معلق", from: "2026-12-20", to: "2026-12-22", days: 3 });
+  state = applyShopOperation(state, op("leave-approve", "hrms.status", {
+    kind: "leaves", recordId: "leave-1", status: "معتمد"
+  }));
+  assert.throws(() => applyShopOperation(state, op("leave-reject", "hrms.status", {
+    kind: "leaves", recordId: "leave-1", status: "مرفوض"
+  })), /تم البت في طلب الإجازة/);
+  state = applyShopOperation(state, op("loan-disburse", "hrms.status", {
+    kind: "loans", recordId: "loan-1", status: "تم الصرف", account: 0
+  }));
+  state = applyShopOperation(state, op("loan-full", "hrms.loan.repayment", {
+    loanId: "loan-1", amount: 300, account: 0
+  }));
+  assert.throws(() => applyShopOperation(state, op("loan-reopen", "hrms.status", {
+    kind: "loans", recordId: "loan-1", status: "معتمد"
+  })), /تم صرف السلفة أو سدادها بالفعل/);
+});
+
+test("branch staff may only collect repayments for loans belonging to their assigned branch", () => {
+  const snapshot = setup();
+  const access = { privileged: false, roleName: "مدير فرع", branchId: "branch-main" };
+  const allowed = op("loan-repay-own-branch", "hrms.loan.repayment", { loanId: "loan-1", amount: 50, account: 0 });
+  assert.equal(canAccessHRMSOperation(snapshot, access, allowed), true);
+  snapshot.hrms.employees[0].branchId = "branch-other";
+  assert.equal(canAccessHRMSOperation(snapshot, access, allowed), false);
+});
