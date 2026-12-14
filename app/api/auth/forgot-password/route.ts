@@ -39,7 +39,7 @@ export async function POST(request: Request) {
         });
       } catch (error) {
         console.error("[auth/forgot-password] Email delivery failed", error);
-        return NextResponse.json({ error: "تعذر إرسال الرسالة الآن. تحقق من إعداد Gmail وحاول لاحقًا." }, { status: 503 });
+        return NextResponse.json({ ok: true, message: genericMessage });
       }
     }
     return NextResponse.json({ ok: true, message: genericMessage });
