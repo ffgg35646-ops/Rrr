@@ -28,6 +28,22 @@ test("staff can create sales only when both view and add are granted", () => {
   assert.equal(canApplyOperation(snapshot, access, operation("invoice.create")), false);
 });
 
+test("editing existing customer and purchase order requires edit permission", () => {
+  const snapshot = configuredSnapshot();
+  snapshot.parties.push({ id: "party-edit-1", n: "عميل", phone: "", c: 1, bal: 0 });
+  snapshot.purchaseOrders.push({
+    id: "purchase-edit-1", code: "PO-1", partyId: "party-supplier-cash", branchId: "branch-main",
+    date: "2026-12-14", lines: [], subtotal: 0, invoiceDiscount: 0, invoiceDiscountType: "v",
+    total: 0, notes: "", attachments: [], status: "طلب شراء", createdAt: "2026-12-14"
+  });
+  assert.equal(canApplyOperation(snapshot, access, operation("party.save", { party: { id: "party-edit-1", n: "تعديل" } })), false);
+  assert.equal(canApplyOperation(snapshot, access, operation("purchaseOrder.save", { purchaseOrder: { id: "purchase-edit-1" } })), false);
+  snapshot.systemSettings.roles[0].permissions["العملاء"] = { view: true, add: true, edit: true, delete: false };
+  snapshot.systemSettings.roles[0].permissions["المشتريات"] = { view: true, add: true, edit: true, delete: false };
+  assert.equal(canApplyOperation(snapshot, access, operation("party.save", { party: { id: "party-edit-1", n: "تعديل" } })), true);
+  assert.equal(canApplyOperation(snapshot, access, operation("purchaseOrder.save", { purchaseOrder: { id: "purchase-edit-1" } })), true);
+});
+
 test("staff cannot edit existing inventory or delete records without those permissions", () => {
   const snapshot = configuredSnapshot();
   assert.equal(canApplyOperation(snapshot, access, operation("item.save", { item: { id: "item-1" } })), false);
