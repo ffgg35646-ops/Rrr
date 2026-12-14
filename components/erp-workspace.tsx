@@ -40,6 +40,13 @@ const today = () => {
 };
 function configuredInvoiceCode(snapshot: ShopSnapshot, kind: "sale" | "return", date: string, existingCount: number) {
   const preferences = snapshot.systemSettings.preferences || {};
+  const salesSettings = preferences.sales && typeof preferences.sales === "object" ? preferences.sales as Record<string, unknown> : {};
+  const posSettings = preferences.pos && typeof preferences.pos === "object" ? preferences.pos as Record<string, unknown> : {};
+  const canEditSalePrice = salesSettings.allowEditPrice !== false;
+  const canEditInvoiceNo = salesSettings.allowEditInvoiceNo === true;
+  const canApplyInvoiceDiscount = salesSettings.invoiceDiscount !== false;
+  const defaultPaymentName = String(posSettings.defaultPaymentMethod || "نقدي");
+  const defaultPaymentAccount = /محفظة/.test(defaultPaymentName) ? 2 : /(تحويل|بنك|فيزا|بطاقة)/.test(defaultPaymentName) ? 1 : 0;
   const raw = preferences.coding;
   const coding = raw && typeof raw === "object" && !Array.isArray(raw)
     ? raw as Record<string, unknown>
@@ -712,6 +719,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [sourceId, setSourceId] = useState("");
     const [reason, setReason] = useState("");
     const [invoiceDate, setInvoiceDate] = useState(today());
+    const [invoiceCodeOverride, setInvoiceCodeOverride] = useState("");
     const [activeTab, setActiveTab] = useState("pay");
     const [cart, setCart] = useState<InvoiceLine[]>([]);
     const parties = activeParties.filter((party) => party.c === type);
@@ -720,9 +728,10 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const currentVariant = currentItem?.variants?.find((variant) => variant.id === variantId && !variant.off);
     const available = currentItem?.variants?.length ? Number(currentVariant?.stock[branchId] || 0) : currentItem ? getItemStock(currentItem, branchId) : 0;
     const gross = sum(cart.map((line) => line.q * line.p));
-    const total = Math.max(0, gross - (Number(discount) || 0));
+    const effectiveDiscount = canApplyInvoiceDiscount ? Number(discount) || 0 : 0;
+    const total = Math.max(0, gross - effectiveDiscount);
     const invoiceCount = snapshot.docs.filter((doc) => doc.name === name).length;
-    const invoiceCode = configuredInvoiceCode(snapshot, isReturn ? "return" : "sale", invoiceDate, invoiceCount);
+    const invoiceCode = invoiceCodeOverride.trim() || configuredInvoiceCode(snapshot, isReturn ? "return" : "sale", invoiceDate, invoiceCount);
     const sourceDoc = snapshot.docs.find((doc) => doc.id === sourceId);
     const add = () => {
       if (!itemId) return feedback("اختر الصنف أولًا.");
@@ -737,7 +746,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         const remaining = getAvailableReturnQuantity(snapshot, sourceId, itemId, variantId || undefined);
         if (q + sum(cart.filter((x) => x.itemId === itemId && String(x.variantId || "") === String(variantId || "")).map((x) => x.q)) > remaining) return feedback("الكمية أكبر من المتبقي لنفس المقاس واللون في الفاتورة الأصلية.");
       }
-      const unitPrice = price.trim() ? Number(price) : (sale ? currentVariant?.price ?? currentItem?.price : currentVariant?.cost ?? currentItem?.cost) || 0;
+      const unitPrice = canEditSalePrice && price.trim() ? Number(price) : (sale ? currentVariant?.price ?? currentItem?.price : currentVariant?.cost ?? currentItem?.cost) || 0;
       if (!Number.isFinite(unitPrice) || unitPrice < 0) return feedback("السعر غير صحيح.");
       setCart((old) => {
         const existing = old.find((line) => line.itemId === itemId && String(line.variantId || "") === String(variantId || ""));
@@ -759,7 +768,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const reset = () => {
       setPartyId(""); setItemId(activeItems[0]?.id || ""); setVariantId(""); setQuantity("1"); setPrice("");
       setDiscount("0"); setPay("0"); setSellerId(""); setSourceId(""); setReason("");
-      setCart([]); setInvoiceDate(today()); setActiveTab("pay");
+      setCart([]); setInvoiceDate(today()); setInvoiceCodeOverride(""); setActiveTab("pay");
     };
     const save = async (event: FormEvent) => {
       event.preventDefault();
@@ -767,10 +776,10 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       if (!cart.length) return feedback("أضف صنفًا واحدًا على الأقل.");
       if (isReturn && !reason.trim()) return feedback("اكتب سبب الإرجاع.");
       if (isReturn && !sourceId) return feedback("اختر الفاتورة الأصلية للمرتجع.");
-      if (Number(discount) < 0 || Number(discount) > gross) return feedback("قيمة الخصم يجب ألا تتجاوز إجمالي البنود.");
+      if (effectiveDiscount < 0 || effectiveDiscount > gross) return feedback("قيمة الخصم يجب ألا تتجاوز إجمالي البنود.");
       if (total <= 0) return feedback("صافي الفاتورة يجب أن يكون أكبر من صفر.");
       const invoice = {
-        id: makeId(), code: invoiceCode, name, partyId, branchId, cart, disc: Number(discount) || 0,
+        id: makeId(), code: invoiceCode, name, partyId, branchId, cart, disc: effectiveDiscount,
         total, refId: isReturn ? sourceId : null,
         sellerId: sale ? sellerId || null : null,
         pay: Number(pay), reason: reason.trim(), date: invoiceDate,
@@ -790,8 +799,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       <Panel title={isReturn ? "إضافة فاتورة مرتجع" : "إضافة فاتورة"} hint={name + " · تسجيل العملية وتحديث المخزون والأرصدة تلقائيًا"}>
         <form className="invoice-entry" onSubmit={save}>
           <div className="invoice-entry-head">
-            <div className="invoice-code-field"><span>رقم الفاتورة</span><TextInput value={invoiceCode} readOnly dir="ltr" /></div>
-            <Field label="تاريخ الإصدار"><TextInput type="date" value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} required /></Field>
+            <div className="invoice-code-field"><span>رقم الفاتورة</span><TextInput value={invoiceCode} readOnly={!canEditInvoiceNo} dir="ltr" onChange={(event) => setInvoiceCodeOverride(event.target.value)} /></div>
+            <Field label="تاريخ الإصدار"><TextInput type="date" value={invoiceDate} onChange={(e) => { setInvoiceDate(e.target.value); setInvoiceCodeOverride(""); }} required /></Field>
             <Field label={sale ? "العميل *" : "المورد *"}>
               <SelectInput value={partyId} onChange={(e) => { setPartyId(e.target.value); setCart([]); setSourceId(""); }} required>
                 <option value="">اختر {sale ? "العميل" : "المورد"}</option>
@@ -808,7 +817,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
               <Field label="المنتج"><SelectInput value={itemId} onChange={(e) => { setItemId(e.target.value); setVariantId(""); setPrice(""); }}><option value="">اختر المنتج</option>{activeItems.map((item) => <option value={item.id} key={item.id}>{item.n}</option>)}</SelectInput></Field>
               {currentItem?.variants?.length ? <Field label="المقاس واللون"><SelectInput value={variantId} onChange={(e) => { setVariantId(e.target.value); setPrice(""); }}><option value="">اختر المتغير</option>{currentItem.variants.filter((variant) => !variant.off).map((variant) => <option key={variant.id} value={variant.id}>{variant.color} · {variant.size} · {variant.model || "بدون موديل"} · المتاح {variant.stock[branchId] || 0}</option>)}</SelectInput></Field> : null}
               <Field label="الكمية"><TextInput type="number" min="0.01" step="0.01" value={quantity} onChange={(e) => setQuantity(e.target.value)} /></Field>
-              <Field label="السعر"><TextInput type="number" min="0" step="0.01" value={price} placeholder={String(sale ? currentVariant?.price ?? currentItem?.price ?? 0 : currentVariant?.cost ?? currentItem?.cost ?? 0)} onChange={(e) => setPrice(e.target.value)} /></Field>
+              {canEditSalePrice && <Field label="السعر"><TextInput type="number" min="0" step="0.01" value={price} placeholder={String(sale ? currentVariant?.price ?? currentItem?.price ?? 0 : currentVariant?.cost ?? currentItem?.cost ?? 0)} onChange={(e) => setPrice(e.target.value)} /></Field>}
               <div className="invoice-add-action"><Action type="button" onClick={add}>＋ إضافة بند</Action></div>
             </div>
             <div className="invoice-table-wrap">
@@ -1025,7 +1034,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       if (!itemId) return feedback("اختر الصنف أولًا.", "error");
       if (currentItem?.variants?.length && !currentVariant) return feedback("اختر المقاس واللون للصنف أولًا.", "error");
       const q = Number(quantity);
-      const p = price.trim() ? Number(price) : Number(currentVariant?.price ?? currentItem?.price ?? 0);
+      const p = canEditSalePrice && price.trim() ? Number(price) : Number(currentVariant?.price ?? currentItem?.price ?? 0);
       if (!Number.isFinite(q) || q <= 0 || !Number.isFinite(p) || p < 0) return feedback("تحقق من الكمية والسعر.", "error");
       setCart((old) => {
         const existing = old.find((line) => line.itemId === itemId && String(line.variantId || "") === String(variantId || ""));
@@ -1038,9 +1047,9 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       event.preventDefault();
       if (!partyId) return feedback("اختر العميل.", "error");
       if (!cart.length) return feedback("أضف صنفًا واحدًا على الأقل.", "error");
-      if (Number(discount) < 0 || Number(discount) > gross) return feedback("الخصم لا يمكن أن يتجاوز إجمالي البنود.", "error");
+      if ((canApplyInvoiceDiscount ? Number(discount) : 0) < 0 || (canApplyInvoiceDiscount ? Number(discount) : 0) > gross) return feedback("الخصم لا يمكن أن يتجاوز إجمالي البنود.", "error");
       const quote: SalesQuote = {
-        id: makeId(), code: nextCode(), partyId, branchId, cart, disc: Number(discount) || 0,
+        id: makeId(), code: nextCode(), partyId, branchId, cart, disc: canApplyInvoiceDiscount ? Number(discount) || 0 : 0,
         total: net, date: quoteDate, validUntil: validUntil || undefined, notes: notes.trim(),
         status: "مفتوح", createdAt: new Date().toISOString()
       };
@@ -1132,7 +1141,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
             </div></div>
             <div className="invoice-totals">
               <div><span>الإجمالي قبل الخصم</span><b>{formatMoney(gross)}</b></div>
-              <div><span>الخصم</span><TextInput type="number" min="0" max={gross} step="0.01" value={discount} onChange={(event) => setDiscount(event.target.value)} /></div>
+              {canApplyInvoiceDiscount && <div><span>الخصم</span><TextInput type="number" min="0" max={gross} step="0.01" value={discount} onChange={(event) => setDiscount(event.target.value)} /></div>}
               <div className="grand"><span>الإجمالي النهائي</span><strong>{formatMoney(net)}</strong></div>
               <small>يُحسب العرض وفق إعدادات النظام الحالية؛ لا تُضاف ضريبة غير مفعّلة في النظام.</small>
             </div>
@@ -1277,6 +1286,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       update({ lines }); setSelected(index >= 0 ? index : lines.length - 1);
     };
     const editLine = (field: "q" | "p") => {
+      if (field === "p" && !canEditSalePrice) return feedback("تعديل أسعار البيع غير مسموح حسب إعدادات المبيعات.", "error");
       const line = cart.lines[selected]; if (!line) return;
       const raw = window.prompt(field === "q" ? "الكمية الجديدة" : "السعر الجديد", String(line[field]));
       if (raw === null) return;
@@ -1293,6 +1303,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       if (!cart.lines.length || !customer) return feedback("أضف أصنافًا واختر العميل.", "error");
       if (!activeShift) return feedback("افتح وردية للكاشير في الفرع المحدد قبل تسجيل البيع.", "error");
       if (total <= 0) return feedback("إجمالي الفاتورة يجب أن يكون أكبر من صفر.", "error");
+      if (!canApplyInvoiceDiscount && cart.discount > 0) return feedback("خصم الفاتورة معطل حسب إعدادات المبيعات.", "error");
       if (cart.discount < 0 || cart.discount > subtotal) return feedback("الخصم غير صحيح.", "error");
       if (cart.payments.some((x) => !Number.isFinite(x.amount) || x.amount < 0)) return feedback("راجع مبالغ الدفع.", "error");
       if (paid > total && paid - total > cash) return feedback("الزيادة مسموحة في النقدي فقط.", "error");
@@ -1341,7 +1352,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const openPay = () => {
       if (!cart.lines.length) return feedback("أضف أصنافًا للسلة أولًا.", "error");
       setPayOpen(true);
-      if (!cart.payments.length) update({ payments: [{ account: 0, amount: total }] });
+      if (!cart.payments.length) update({ payments: [{ account: defaultPaymentAccount, amount: total }] });
     };
     const addPay = (account: number) => update({ payments: [...cart.payments, { account, amount: Math.max(0, total - paid) }] });
     return <div className="pos-shell">
@@ -1369,7 +1380,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           {tab === "invoices" && <><TextInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="بحث برقم الفاتورة أو العميل..." />{invoices.filter((x) => ((x.code || "") + (activeParties.find((p) => p.id === x.partyId)?.n || "")).toLowerCase().includes(search.toLowerCase())).slice(0,100).map((doc) => <div className="pos-row" key={doc.id}><span><b>{doc.code || "فاتورة"}</b><br/><small>{activeParties.find((x) => x.id === doc.partyId)?.n || "عميل"} · {dateText(doc.date)}</small></span><b>{formatMoney(doc.total)}</b><span><Action kind="secondary" onClick={() => setReceiptId(doc.id)}>عرض</Action>{doc.name === "المبيعات" && <Action kind="danger" onClick={() => setReturnId(doc.id)}>مرتجع</Action>}</span></div>)}</>}
         </div>
       </div>
-      <aside className="pos-side"><div className="pos-cart-tabs">{carts.map((x,i) => <button key={x.id} className={i === at ? "active" : ""} onClick={() => { setAt(i); setSelected(0); }}>سلة {i+1}</button>)}<button onClick={() => { setCarts((old) => [...old, blank()]); setAt(carts.length); }}>+</button></div><div className="pos-row"><span>{customer?.n || "اختر عميلًا"}</span><button onClick={() => setTab("customers")}>تغيير العميل</button></div><div className="pos-cart-list">{cart.lines.map((line,i) => <div key={line.itemId} className={"pos-line " + (selected === i ? "active" : "")} onClick={() => setSelected(i)}><span><b>{activeItems.find((x) => x.id === line.itemId)?.n || line.itemId}{(() => { const variant = activeItems.find((x) => x.id === line.itemId)?.variants?.find((entry) => entry.id === line.variantId); return variant ? " · " + variant.color + " · " + variant.size : ""; })()}</b><small>الكمية: {line.q} · السعر: {formatMoney(line.p)}</small></span><b>{formatMoney(line.q*line.p)}</b></div>)}{!cart.lines.length && <p className="pos-muted">السلة فارغة.</p>}</div><div className="pos-actions"><Action kind="secondary" onClick={() => editLine("q")}>الكمية</Action><Action kind="secondary" onClick={() => editLine("p")}>السعر</Action><Action kind="secondary" onClick={() => { const x = window.prompt("قيمة الخصم", String(cart.discount)); if (x === null) return; const value = Number(x); const limit = Number(snapshot.systemSettings.preferences?.cashierDiscountLimitPercent ?? 10); const manager = ["admin", "مدير", "مدير النظام"].includes(userRole || ""); if (!Number.isFinite(value) || value < 0 || value > subtotal) return feedback("قيمة الخصم غير صحيحة.", "error"); if (subtotal > 0 && value / subtotal * 100 > limit && !manager) return feedback("تجاوزت حد الخصم المسموح للكاشير (" + limit + "%).", "error"); if (subtotal > 0 && value / subtotal * 100 > limit && !window.confirm("تأكيد اعتماد الخصم الاستثنائي؟")) return; update({ discount: value, discountApprovedBy: subtotal > 0 && value / subtotal * 100 > limit ? (username || userRole || "مدير") : "" }); }}>الخصم</Action><Action kind="danger" onClick={() => update({ lines: cart.lines.filter((_,i) => i !== selected), payments: [] })}>حذف</Action></div><div className="pos-total"><span>عدد البنود</span><b>{cart.lines.length}</b></div><div className="pos-total"><span>الإجمالي</span><b>{formatMoney(total)}</b></div><button className="pos-pay" onClick={() => { if (!cart.lines.length) return feedback("السلة فارغة."); setPayOpen(true); if (!cart.payments.length) update({ payments: [{account:0,amount:total}] }); }} disabled={!cart.lines.length}>عملية الدفع</button></aside>
+      <aside className="pos-side"><div className="pos-cart-tabs">{carts.map((x,i) => <button key={x.id} className={i === at ? "active" : ""} onClick={() => { setAt(i); setSelected(0); }}>سلة {i+1}</button>)}<button onClick={() => { setCarts((old) => [...old, blank()]); setAt(carts.length); }}>+</button></div><div className="pos-row"><span>{customer?.n || "اختر عميلًا"}</span><button onClick={() => setTab("customers")}>تغيير العميل</button></div><div className="pos-cart-list">{cart.lines.map((line,i) => <div key={line.itemId} className={"pos-line " + (selected === i ? "active" : "")} onClick={() => setSelected(i)}><span><b>{activeItems.find((x) => x.id === line.itemId)?.n || line.itemId}{(() => { const variant = activeItems.find((x) => x.id === line.itemId)?.variants?.find((entry) => entry.id === line.variantId); return variant ? " · " + variant.color + " · " + variant.size : ""; })()}</b><small>الكمية: {line.q} · السعر: {formatMoney(line.p)}</small></span><b>{formatMoney(line.q*line.p)}</b></div>)}{!cart.lines.length && <p className="pos-muted">السلة فارغة.</p>}</div><div className="pos-actions"><Action kind="secondary" onClick={() => editLine("q")}>الكمية</Action>{canEditSalePrice && <Action kind="secondary" onClick={() => editLine("p")}>السعر</Action>}{canApplyInvoiceDiscount && <Action kind="secondary" onClick={() => { const x = window.prompt("قيمة الخصم", String(cart.discount)); if (x === null) return; const value = Number(x); const limit = Number(snapshot.systemSettings.preferences?.cashierDiscountLimitPercent ?? 10); const manager = ["admin", "مدير", "مدير النظام"].includes(userRole || ""); if (!Number.isFinite(value) || value < 0 || value > subtotal) return feedback("قيمة الخصم غير صحيحة.", "error"); if (subtotal > 0 && value / subtotal * 100 > limit && !manager) return feedback("تجاوزت حد الخصم المسموح للكاشير (" + limit + "%).", "error"); if (subtotal > 0 && value / subtotal * 100 > limit && !window.confirm("تأكيد اعتماد الخصم الاستثنائي؟")) return; update({ discount: value, discountApprovedBy: subtotal > 0 && value / subtotal * 100 > limit ? (username || userRole || "مدير") : "" }); }}>الخصم</Action>}<Action kind="danger" onClick={() => update({ lines: cart.lines.filter((_,i) => i !== selected), payments: [] })}>حذف</Action></div><div className="pos-total"><span>عدد البنود</span><b>{cart.lines.length}</b></div><div className="pos-total"><span>الإجمالي</span><b>{formatMoney(total)}</b></div><button className="pos-pay" onClick={() => { if (!cart.lines.length) return feedback("السلة فارغة."); setPayOpen(true); if (!cart.payments.length) update({ payments: [{account:0,amount:total}] }); }} disabled={!cart.lines.length}>عملية الدفع</button></aside>
       {payOpen && <div className="pos-modal"><div className="pos-dialog"><h2>إتمام عملية البيع</h2><Field label="العميل"><SelectInput value={cart.partyId} onChange={(e) => update({ partyId: e.target.value })}><option value="">اختر العميل</option>{activeParties.filter((x) => x.c === 1).map((x) => <option key={x.id} value={x.id}>{x.n}</option>)}</SelectInput></Field><div className="pos-grid"><button onClick={() => update({payments:[...cart.payments,{account:0,amount:Math.max(0,total-paid)}]})}>+ نقدي</button><button onClick={() => update({payments:[...cart.payments,{account:1,amount:Math.max(0,total-paid)}]})}>+ تحويل / بطاقة</button><button onClick={() => update({payments:[...cart.payments,{account:2,amount:Math.max(0,total-paid)}]})}>+ محفظة</button><button onClick={() => update({payments:[]})}>مسح الدفعات</button></div>{cart.payments.map((x,i) => <div className="pos-payment" key={i}><SelectInput value={String(x.account)} onChange={(e) => update({payments:cart.payments.map((v,j)=>j===i?{...v,account:Number(e.target.value)}:v)})}><option value="0">نقدي · الخزينة</option><option value="1">تحويل / بطاقة · البنك</option><option value="2">محفظة</option></SelectInput><TextInput type="number" min="0" step="0.01" value={x.amount} onChange={(e) => update({payments:cart.payments.map((v,j)=>j===i?{...v,amount:Math.max(0,Number(e.target.value)||0)}:v)})}/><Action kind="danger" onClick={() => update({payments:cart.payments.filter((_,j)=>j!==i)})}>حذف</Action></div>)}<div className="pos-total"><span>الإجمالي</span><b>{formatMoney(total)}</b></div><div className="pos-total"><span>المدفوع</span><b>{formatMoney(paid)}</b></div><div className="pos-total"><span>{paid > total ? "الباقي للعميل" : "المستحق"}</span><b>{formatMoney(Math.abs(total-paid))}</b></div><div className="pos-grid"><Action onClick={confirmSale}>تأكيد البيع</Action><Action kind="secondary" onClick={() => setPayOpen(false)}>رجوع</Action></div></div></div>}
       {returnId && <div className="pos-modal"><div className="pos-dialog"><h2>مرتجع فاتورة</h2><Field label="سبب المرتجع"><TextInput value={returnReason} onChange={(e) => setReturnReason(e.target.value)}/></Field><p>سيتم إرجاع الكميات المتبقية فقط.</p><div className="pos-grid"><Action kind="danger" onClick={() => void doReturn()}>تأكيد المرتجع</Action><Action kind="secondary" onClick={() => setReturnId("")}>إلغاء</Action></div></div></div>}
       {receipt && <div className="pos-modal"><div className="pos-dialog"><div className="pos-receipt"><h3 style={{textAlign:"center"}}>{snapshot.name || "اسم المحل"}</h3><h2 style={{textAlign:"center"}}>فاتورة بيع</h2><p>{receipt.code}<br/>{dateText(receipt.date)}<br/>العميل: {activeParties.find((x) => x.id === receipt.partyId)?.n || "عميل"}</p><table><tbody>{receipt.cart.map((x,i)=><tr key={i}><td>{activeItems.find((p)=>p.id===x.itemId)?.n || "صنف"}{(() => { const variant = activeItems.find((p)=>p.id===x.itemId)?.variants?.find((entry) => entry.id === x.variantId); return variant ? " · " + variant.color + " · " + variant.size : ""; })()}</td><td>{x.q}</td><td>{formatMoney(x.q*x.p)}</td></tr>)}</tbody></table><p>الخصم: {formatMoney(receipt.disc)}<br/><b>الإجمالي: {formatMoney(receipt.total)}</b><br/>المدفوع: {formatMoney(receipt.paidAmount ?? (receipt.pay === -1 ? 0 : receipt.total))}</p></div><div className="pos-grid"><Action onClick={() => window.print()}>طباعة</Action><Action kind="secondary" onClick={() => setReceiptId("")}>إغلاق</Action></div></div></div>}
