@@ -1332,7 +1332,13 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const previousRecord = index >= 0 ? rows[index] : null;
       const requiredFields: Record<string, string[]> = {
         "clinic:module-04": ["patient","doctor","date","time"],
+        "gym:module-04": ["memberNo","plan","startDate","endDate","amount"],
         "gym:module-05": ["memberNo","date"],
+        "real-estate:module-04": ["contractNo","property","customer","contractType","startDate","endDate","amount"],
+        "real-estate:module-05": ["contractNo","customer","dueDate","amount","paid"],
+        "law-office:module-03": ["caseNo","client","caseType","court","lawyer","filingDate"],
+        "law-office:module-09": ["caseNo","client","date","type","amount","paid"],
+        "clinic:module-08": ["invoiceNo","patient","date","total","paid"],
         "salon:module-03": ["client","service","employee","date","time"],
         "driving-school:module-05": ["trainee","instructor","vehicle","lessonDate","startTime","endTime"],
         "law-office:module-05": ["caseNo","sessionDate","sessionTime"],
@@ -1346,7 +1352,14 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       };
       const conflictRules: Record<string, { fields: string[]; message: string }> = {
         "clinic:module-04": { fields:["doctor","date","time"], message:"لدى الطبيب موعد آخر في نفس الوقت." },
+        "gym:module-02": { fields:["memberNo"], message:"رقم العضوية مسجل بالفعل." },
+        "gym:module-03": { fields:["name"], message:"اسم الباقة مسجل بالفعل." },
         "gym:module-05": { fields:["memberNo","date"], message:"تم تسجيل حضور هذا العضو في هذا اليوم بالفعل." },
+        "real-estate:module-02": { fields:["propertyCode"], message:"كود العقار مسجل بالفعل." },
+        "real-estate:module-04": { fields:["contractNo"], message:"رقم العقد مسجل بالفعل." },
+        "real-estate:module-05": { fields:["contractNo","dueDate"], message:"تم تسجيل قسط لهذا العقد في نفس تاريخ الاستحقاق." },
+        "law-office:module-03": { fields:["caseNo"], message:"رقم القضية مسجل بالفعل." },
+        "clinic:module-08": { fields:["invoiceNo"], message:"رقم فاتورة العيادة مستخدم بالفعل." },
         "salon:module-03": { fields:["employee","date","time"], message:"هذا الموعد محجوز بالفعل للحلاق في نفس الوقت." },
         "driving-school:module-05": { fields:["instructor","vehicle","lessonDate","startTime"], message:"يوجد درس آخر للمدرب أو المركبة في نفس الموعد." },
         "law-office:module-05": { fields:["caseNo","sessionDate","sessionTime"], message:"تم تسجيل جلسة لهذه القضية في نفس الموعد." },
@@ -1444,6 +1457,110 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           throw new Error("رقم القضية غير مسجل في ملفات المكتب.");
         }
         if (!validDate(record.sessionDate) || timeMinutes(record.sessionTime) < 0) throw new Error("تاريخ أو وقت الجلسة غير صحيح.");
+      }
+      if (systemKey === "gym" && moduleKey === "module-04") {
+        const memberNo = String(record.memberNo || "").trim();
+        const planName = String(record.plan || "").trim();
+        const startDate = String(record.startDate || "");
+        const endDate = String(record.endDate || "");
+        const amount = Number(record.amount);
+        if (!relatedRows("module-02").some((row) => String(row.memberNo || "").trim() === memberNo)) {
+          throw new Error("رقم العضوية غير مسجل في الجيم.");
+        }
+        if (!relatedRows("module-03").some((row) => String(row.name || "").trim() === planName)) {
+          throw new Error("الباقة المحددة غير مسجلة في أسعار الجيم.");
+        }
+        if (!validDate(startDate) || !validDate(endDate) || endDate < startDate || !Number.isFinite(amount) || amount <= 0) {
+          throw new Error("راجع تاريخ بداية ونهاية الاشتراك وقيمته.");
+        }
+        const activeOverlap = relatedRows("module-04").some((row) =>
+          String(row.id || "") !== String(record.id || "") &&
+          String(row.memberNo || "").trim() === memberNo &&
+          String(row.status || "نشط") === "نشط" &&
+          startDate <= String(row.endDate || "") && String(row.startDate || "") <= endDate
+        );
+        if (String(record.status || "نشط") === "نشط" && activeOverlap) {
+          throw new Error("يوجد اشتراك نشط متداخل لهذا العضو في نفس الفترة.");
+        }
+        if (!["نشط", "مجمد", "منتهي", "ملغي"].includes(String(record.status || "نشط"))) {
+          throw new Error("حالة اشتراك الجيم غير صحيحة.");
+        }
+      }
+      if (systemKey === "real-estate" && moduleKey === "module-04") {
+        const property = String(record.property || "").trim();
+        const customer = String(record.customer || "").trim();
+        const contractType = String(record.contractType || "");
+        const startDate = String(record.startDate || "");
+        const endDate = String(record.endDate || "");
+        const amount = Number(record.amount);
+        if (!relatedRows("module-02").some((row) => String(row.name || "").trim() === property)) {
+          throw new Error("العقار المحدد غير مسجل في سجل العقارات.");
+        }
+        if (!relatedRows("module-03").some((row) => String(row.customer || row.owner || row.name || "").trim() === customer)) {
+          throw new Error("العميل أو المستأجر غير مسجل في بيانات العملاء والملاك.");
+        }
+        if (!["إيجار", "بيع"].includes(contractType) || !validDate(startDate) || !validDate(endDate) ||
+            endDate < startDate || !Number.isFinite(amount) || amount <= 0) {
+          throw new Error("راجع نوع العقد وتواريخ السريان وقيمة العقد.");
+        }
+        const overlaps = relatedRows("module-04").some((row) =>
+          String(row.id || "") !== String(record.id || "") &&
+          String(row.property || "").trim() === property &&
+          String(row.unit || "").trim() === String(record.unit || "").trim() &&
+          startDate <= String(row.endDate || "") && String(row.startDate || "") <= endDate
+        );
+        if (overlaps) throw new Error("توجد فترة عقد متداخلة للعقار والوحدة نفسيهما.");
+      }
+      if (systemKey === "real-estate" && moduleKey === "module-05") {
+        const contractNo = String(record.contractNo || "").trim();
+        const contract = relatedRows("module-04").find((row) => String(row.contractNo || "").trim() === contractNo);
+        const amount = Number(record.amount), paid = Number(record.paid);
+        if (!contract) throw new Error("رقم العقد غير موجود؛ سجل العقد أولًا.");
+        if (String(record.customer || "").trim() !== String(contract.customer || "").trim()) {
+          throw new Error("اسم العميل في القسط لا يطابق العميل المسجل في العقد.");
+        }
+        if (!validDate(record.dueDate) || !Number.isFinite(amount) || amount <= 0 ||
+            !Number.isFinite(paid) || paid < 0 || paid > amount) {
+          throw new Error("راجع تاريخ استحقاق القسط وقيمته والمبلغ المحصل.");
+        }
+        const installments = relatedRows("module-05").filter((row) =>
+          String(row.id || "") !== String(record.id || "") && String(row.contractNo || "").trim() === contractNo
+        );
+        const scheduledTotal = installments.reduce((sum, row) => sum + Number(row.amount || 0), amount);
+        if (scheduledTotal > Number(contract.amount || 0) + 0.000001) {
+          throw new Error("إجمالي الأقساط يتجاوز قيمة العقد.");
+        }
+        record.status = paid >= amount ? "مدفوع" : paid > 0 ? "مدفوع جزئيًا" : String(record.dueDate) < today() ? "متأخر" : "مستحق";
+      }
+      if (systemKey === "law-office" && moduleKey === "module-03") {
+        if (!relatedRows("module-02").some((row) => String(row.name || "").trim() === String(record.client || "").trim())) {
+          throw new Error("الموكل غير مسجل في دليل عملاء المكتب.");
+        }
+        if (!validDate(record.filingDate)) throw new Error("تاريخ قيد القضية غير صحيح.");
+      }
+      if (systemKey === "law-office" && moduleKey === "module-09") {
+        const caseNo = String(record.caseNo || "").trim();
+        const caseRecord = relatedRows("module-03").find((row) => String(row.caseNo || "").trim() === caseNo);
+        const amount = Number(record.amount), paid = Number(record.paid);
+        if (!caseRecord) throw new Error("رقم القضية غير مسجل في ملفات المكتب.");
+        if (String(record.client || "").trim() !== String(caseRecord.client || "").trim()) {
+          throw new Error("الموكل في الحركة المالية لا يطابق الموكل المسجل في القضية.");
+        }
+        if (!validDate(record.date) || !["أتعاب", "مصروف"].includes(String(record.type || "")) ||
+            !Number.isFinite(amount) || amount <= 0 || !Number.isFinite(paid) || paid < 0 || paid > amount) {
+          throw new Error("راجع نوع الحركة وتاريخها وقيمتها والمبلغ المدفوع.");
+        }
+      }
+      if (systemKey === "clinic" && moduleKey === "module-08") {
+        const patient = String(record.patient || "").trim();
+        const total = Number(record.total), paid = Number(record.paid);
+        if (!relatedRows("module-02").some((row) => String(row.name || "").trim() === patient)) {
+          throw new Error("المريض غير مسجل في ملفات العيادة.");
+        }
+        if (!validDate(record.date) || !Number.isFinite(total) || total <= 0 ||
+            !Number.isFinite(paid) || paid < 0 || paid > total) {
+          throw new Error("راجع تاريخ الفاتورة وإجماليها والمبلغ المحصل.");
+        }
       }
       if (systemKey === "pharmacy" && moduleKey === "module-04") {
         const expiry = String(record.expiry || "");
