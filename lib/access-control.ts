@@ -141,7 +141,7 @@ export function restrictSnapshotForAccess(snapshot: ShopSnapshot, access: Access
   if (!canView("التقارير")) result.transactions = [];
   if (access.branchId && access.branchId !== "*") {
     const branchId = access.branchId;
-    result.branches = result.branches.filter((branch) => branch.id === branchId);
+    result.branches = snapshot.branches.filter((branch) => branch.id === branchId);
     result.openedBranches = result.openedBranches.filter((id) => id === branchId);
     result.items = result.items.map((item) => ({
       ...item,
