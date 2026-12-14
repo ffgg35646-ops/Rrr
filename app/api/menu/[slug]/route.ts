@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { randomUUID } from "node:crypto";
 import { getDb } from "@/lib/mongodb";
 
 export const runtime = "nodejs";
@@ -46,7 +47,7 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
     lines.push({ itemId: String(item.id), ...(variantId ? { variantId } : {}), name: String(item.n || "") + (variant ? " · " + [variant.color, variant.size, variant.model].filter(Boolean).join(" · ") : ""), quantity, price: Number(variant?.price ?? item.price ?? 0) });
   }
   const order = {
-    storeId: menu.storeId, customerName: String(body.customerName || "").trim().slice(0, 100),
+    _id: randomUUID(), storeId: menu.storeId, customerName: String(body.customerName || "").trim().slice(0, 100),
     phone: String(body.phone || "").trim().slice(0, 40), address: String(body.address || "").trim().slice(0, 250),
     note: String(body.note || "").trim().slice(0, 500), lines,
     total: lines.reduce((sum, line) => sum + line.quantity * line.price, 0),
