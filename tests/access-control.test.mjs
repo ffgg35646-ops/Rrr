@@ -402,3 +402,20 @@ test("branch staff can toggle only users assigned to their own branch", () => {
   assert.equal(canApplyOperation(snapshot,access,other),true);
   assert.equal(canAccessBranchOperation(snapshot,access,other),false);
 });
+
+test("branch HRMS users can use but cannot modify shared shift templates", () => {
+  const snapshot = createDefaultSnapshot();
+  snapshot.hrms.shifts = [{id:"shift-main",name:"الوردية الصباحية",start:"08:00",end:"16:00"}];
+  snapshot.systemSettings.roles = [{
+    id:"branch-hr",name:"مسؤول موارد بشرية فرع",permissions:{
+      "الموارد البشرية":{view:true,add:true,edit:true,delete:true}
+    }
+  }];
+  const access = {privileged:false,roleName:"مسؤول موارد بشرية فرع",branchId:"branch-main"};
+  const edit = operation("hrms.save",{kind:"shifts",record:{id:"shift-main",name:"وردية معدلة",start:"09:00",end:"17:00"}});
+  const create = operation("hrms.save",{kind:"shifts",record:{id:"shift-new",name:"وردية جديدة",start:"10:00",end:"18:00"}});
+  assert.equal(canApplyOperation(snapshot,access,edit),true);
+  assert.equal(canAccessHRMSOperation(snapshot,access,edit),false);
+  assert.equal(canAccessHRMSOperation(snapshot,access,create),false);
+  assert.equal(canAccessHRMSOperation(snapshot,{privileged:true},edit),true);
+});
