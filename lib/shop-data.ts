@@ -16,7 +16,7 @@ export type PartyAttachment = { name: string; type: string; size: number; dataUr
 export type Party = {
   id: string; n: string; phone: string; c: 0 | 1; bal: number; off?: boolean;
   code?: string; kind?: "فردي" | "تجاري"; nationalId?: string; taxNumber?: string; commercialRegister?: string;
-  contactName?: string; email?: string; address1?: string; address2?: string; district?: string;
+  contactName?: string; email?: string; address1?: string; address2?: string; district?: string; responsibleUserId?: string;
   city?: string; postalCode?: string; province?: string; country?: string; notes?: string;
   contacts?: PartyContact[]; attachments?: PartyAttachment[]; customData?: Record<string, string>;
 };
@@ -1302,20 +1302,55 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const input = payload.party as Party;
       if (!input || !String(input.n || "").trim()) throw new Error("اسم العميل أو المورد مطلوب.");
       const existing = input.id ? state.parties.find((x) => x.id === input.id) : undefined;
+      const clientSettings = state.systemSettings.preferences?.clients;
+      const responsibleEmployeeEnabled = Boolean(clientSettings && typeof clientSettings === "object" && (clientSettings as Record<string, unknown>).enableResponsibleEmployee);
+      const allowEditAccount = Boolean(clientSettings && typeof clientSettings === "object" && (clientSettings as Record<string, unknown>).allowEditAccount);
+      if (input.responsibleUserId) {
+        if (!responsibleEmployeeEnabled) throw new Error("تعيين الموظف المسؤول غير مفعّل في إعدادات العملاء.");
+        if (!state.users.some((user) => user.id === input.responsibleUserId && !user.off)) throw new Error("الموظف المسؤول غير موجود أو موقوف.");
+      }
+      const entityName = Number(input.c) === 1 ? "العملاء" : "الموردون";
+      const customFields = Array.isArray(state.systemSettings.preferences?.customFields)
+        ? state.systemSettings.preferences.customFields as Array<{ id?: string; entity?: string; required?: boolean }>
+        : [];
+      const definitions = customFields.filter((field) => field.entity === entityName);
+      const sourceCustomData = input.customData || existing?.customData || {};
+      for (const field of definitions) {
+        if (field.required && !String(sourceCustomData[String(field.id || "")] || "").trim()) {
+          throw new Error("الحقل الإضافي " + String(field.id || "") + " مطلوب لإكمال بيانات " + (entityName === "العملاء" ? "العميل" : "المورد") + ".");
+        }
+      }
+      const customData = Object.fromEntries(definitions.map((field) => [String(field.id || ""), String(sourceCustomData[String(field.id || "")] || "").slice(0, 2000)]));
       if (existing) {
+        let balance = Number(existing.bal || 0);
+        if (allowEditAccount && input.bal !== undefined) {
+          const requestedBalance = Number(input.bal);
+          if (!Number.isFinite(requestedBalance)) throw new Error("رصيد الحساب غير صحيح.");
+          if (requestedBalance !== balance) {
+            addPartyMovement(state, operation, existing, requestedBalance - balance, "تسوية يدوية للرصيد");
+            balance = requestedBalance;
+          }
+        }
         Object.assign(existing, input, {
           n: String(input.n).trim(),
           phone: String(input.phone || ""),
-          c: Number(input.c) === 1 ? 1 : 0
+          c: Number(input.c) === 1 ? 1 : 0,
+          bal: balance,
+          customData,
+          ...(responsibleEmployeeEnabled ? {} : { responsibleUserId: undefined })
         });
       } else {
+        const openingBalance = Number(input.bal || 0);
+        if (!Number.isFinite(openingBalance)) throw new Error("الرصيد الافتتاحي غير صحيح.");
         const created: Party = {
           ...input,
           id: String(input.id || operation.id),
           n: String(input.n).trim(),
           phone: String(input.phone || ""),
           c: Number(input.c) === 1 ? 1 : 0,
-          bal: Number(input.bal) || 0,
+          bal: openingBalance,
+          customData,
+          responsibleUserId: responsibleEmployeeEnabled ? input.responsibleUserId : undefined,
           contacts: Array.isArray(input.contacts) ? input.contacts : [],
           attachments: Array.isArray(input.attachments) ? input.attachments : []
         };
