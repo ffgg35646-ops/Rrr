@@ -1,5 +1,6 @@
 "use client";
 import { useEffect,useState } from "react";
+import { getUserFacingError } from "@/lib/user-facing-error";
 import type { AuthSession } from "@/lib/local-db";
 import type { ShopSnapshot } from "@/lib/shop-data";
 type Props={snapshot:ShopSnapshot;authSession?:AuthSession};
@@ -9,8 +10,8 @@ export default function DigitalCommerceScreen({snapshot,authSession}:Props){
  const origin=typeof window!=="undefined"?window.location.origin:"";
  const headers={Authorization:"Bearer "+(authSession?.token||""),"Content-Type":"application/json"};
  async function load(){const r=await fetch("/api/menu/manage",{headers});const d=await r.json();if(!r.ok)throw new Error(d.error);if(d.menu){setSlug(d.menu.slug);setTitle(d.menu.title);setPhone(d.menu.phone);setAddress(d.menu.address);setEnabled(d.menu.enabled);}setOrders(d.orders||[]);}
- useEffect(()=>{void load().catch(e=>setMessage(e.message));},[]);
- async function save(){setBusy(true);try{const r=await fetch("/api/menu/manage",{method:"POST",headers,body:JSON.stringify({action:"save-menu",slug,title,phone,address,enabled})});const d=await r.json();if(!r.ok)throw new Error(d.error);setMessage("تم حفظ إعدادات المنيو.");await load();}catch(e){setMessage(e instanceof Error?e.message:"تعذر الحفظ.");}finally{setBusy(false);}}
+ useEffect(()=>{void load().catch(e=>setMessage(getUserFacingError(e, "تعذر إتمام العملية الآن، يمكنك التجربة لاحقًا.")));},[]);
+ async function save(){setBusy(true);try{const r=await fetch("/api/menu/manage",{method:"POST",headers,body:JSON.stringify({action:"save-menu",slug,title,phone,address,enabled})});const d=await r.json();if(!r.ok)throw new Error(d.error);setMessage("تم حفظ إعدادات المنيو.");await load();}catch(e){setMessage(getUserFacingError(e, "تعذر الحفظ."));}finally{setBusy(false);}}
  async function status(id:string,value:string){const r=await fetch("/api/menu/manage",{method:"POST",headers,body:JSON.stringify({action:"order-status",id,status:value})});const d=await r.json();if(!r.ok){setMessage(d.error);return;}await load();}
  async function share(invoiceId:string){const r=await fetch("/api/menu/manage",{method:"POST",headers,body:JSON.stringify({action:"share-invoice",invoiceId})});const d=await r.json();if(!r.ok){setMessage(d.error);return;}const url=location.origin+"/invoice/"+d.token;await navigator.clipboard.writeText(url);setMessage("تم إنشاء رابط الفاتورة ونسخه: "+url);}
  const invoices=snapshot.docs.filter(d=>d.name==="المبيعات").slice(0,100);
