@@ -500,3 +500,42 @@ test("inventory adjustments and count saves reject duplicate item lines", () => 
     ]
   },"duplicate-count-save")),/صنف مكرر/);
 });
+
+
+test("approved purchase orders convert once into supplier invoices and update stock, tax and payable balance", () => {
+  let state = withTestItem();
+  const supplier = state.parties.find((party) => party.c === 0);
+  state.systemSettings.preferences = {
+    ...state.systemSettings.preferences,
+    purchases:{...(state.systemSettings.preferences.purchases || {}),requireApproval:true}
+  };
+  const purchaseOrder = {
+    id:"po-receive-1",code:"PO-RECEIVE-1",partyId:supplier.id,branchId:"branch-main",date:"2026-12-14",
+    lines:[{itemId:"item-1",description:"صنف اختبار",quantity:2,price:18,discount:10,discountType:"p",tax:14,taxIncluded:false,total:0}],
+    subtotal:0,invoiceDiscount:10,invoiceDiscountType:"p",total:0,notes:"استلام",attachments:[],
+    status:"أمر شراء",createdAt:"2026-12-14T10:00:00.000Z"
+  };
+  state = applyShopOperation(state,op("purchaseOrder.save",{purchaseOrder},"po-receive-save"));
+  const savedOrder = state.purchaseOrders[0];
+  assert.equal(savedOrder.status,"طلب شراء");
+  assert.equal(savedOrder.approvalStatus,"معلق");
+  assert.throws(() => applyShopOperation(state,op("purchaseOrder.receive",{purchaseOrderId:savedOrder.id},"po-receive-before-approval")),/قبل اعتماده/);
+  state = applyShopOperation(state,op("purchaseOrder.approval",{
+    purchaseOrderId:savedOrder.id,status:"معتمد",decidedBy:"مدير"
+  },"po-receive-approve"));
+  const approvedOrder = state.purchaseOrders[0];
+  const stockBefore = state.items[0].stock["branch-main"];
+  const supplierBalanceBefore = state.parties.find((party) => party.id === supplier.id).bal;
+  state = applyShopOperation(state,op("purchaseOrder.receive",{purchaseOrderId:approvedOrder.id},"po-receive-now"));
+  const received = state.purchaseOrders[0];
+  const invoice = state.docs.find((doc) => doc.purchaseOrderId === approvedOrder.id);
+  assert.equal(received.status,"مستلم");
+  assert.ok(received.convertedInvoiceId);
+  assert.ok(invoice);
+  assert.equal(invoice.total,approvedOrder.total);
+  assert.equal(invoice.taxAmount > 0,true);
+  assert.equal(state.items[0].stock["branch-main"],stockBefore+2);
+  assert.equal(state.parties.find((party) => party.id === supplier.id).bal,supplierBalanceBefore+approvedOrder.total);
+  assert.throws(() => applyShopOperation(state,op("purchaseOrder.receive",{purchaseOrderId:approvedOrder.id},"po-receive-twice")),/بالفعل/);
+  assert.throws(() => applyShopOperation(state,op("purchaseOrder.save",{purchaseOrder:{...received,notes:"تعديل بعد الاستلام"}},"po-receive-edit")),/لا يمكن تعديل أمر شراء تم استلامه/);
+});
