@@ -1,5 +1,6 @@
 "use client";
 import { useState, type FormEvent, type ReactNode } from "react";
+import { getUserFacingError } from "@/lib/user-facing-error";
 import type { ShopSnapshot, HRMSRecord } from "@/lib/shop-data";
 
 type Row = HRMSRecord;
@@ -32,8 +33,8 @@ export default function HrmsScreen({snapshot,onCommit,userRole,username}:{snapsh
  const rows=(kind:string):Row[]=>hr[kind]||[];
  const employeeName=(id:string)=>hr.employees.find(e=>e.id===id)?.name||"—";
  const set=(key:string,value:string)=>setForm(p=>({...p,[key]:value}));
- const commit=async(kind:string,record:Row)=>{setBusy(true);setMessage("");try{await onCommit("hrms.save",{kind,record});setForm({});setMessage("تم الحفظ محليًا وسيتم مزامنته تلقائيًا.");}catch(e){setMessage(e instanceof Error?e.message:"تعذر الحفظ.");}finally{setBusy(false);}};
- const changeStatus=async(kind:string,recordId:string,status:string)=>{setBusy(true);try{await onCommit("hrms.status",{kind,recordId,status,account:0});setMessage("تم تحديث الحالة.");}catch(e){setMessage(e instanceof Error?e.message:"تعذر تحديث الحالة.");}finally{setBusy(false);}};
+ const commit=async(kind:string,record:Row)=>{setBusy(true);setMessage("");try{await onCommit("hrms.save",{kind,record});setForm({});setMessage("تم الحفظ محليًا وسيتم مزامنته تلقائيًا.");}catch(e){setMessage(getUserFacingError(e, "تعذر الحفظ."));}finally{setBusy(false);}};
+ const changeStatus=async(kind:string,recordId:string,status:string)=>{setBusy(true);try{await onCommit("hrms.status",{kind,recordId,status,account:0});setMessage("تم تحديث الحالة.");}catch(e){setMessage(getUserFacingError(e, "تعذر تحديث الحالة."));}finally{setBusy(false);}};
  const punchAttendance=async(action:"in"|"out")=>{
   const employeeId=isEmployee?ownEmployee?.id:form.employeeId;
   if(!employeeId){setMessage("اختر الموظف أولًا.");return;}
