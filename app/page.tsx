@@ -6,6 +6,7 @@ import {
 } from "@/lib/local-db";
 import { applyShopOperation, normaliseSnapshot } from "@/lib/shop-data";
 import { canApplyOperation, canAccessBranchOperation, hasModulePermission } from "@/lib/access-control";
+import { chunkSyncOperations } from "@/lib/sync-policy";
 import ErpWorkspace from "@/components/erp-workspace";
 import SyncManagementScreen, { type SyncModeName, type SyncSide } from "@/components/sync-management-screen";
 import LicenseGate, { type LicenseStatus } from "@/components/license-gate";
@@ -335,37 +336,89 @@ export default function HomePage() {
       if (!savedDevice?.value) await db.kv.put({ key: "deviceId", value: deviceId });
       const pending = await db.pending.orderBy("createdAt").toArray();
       if (!pending.length) return true;
-      const response = await fetch("/api/sync", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: "Bearer " + bearer,
-          "x-rrr-client-id": deviceId,
-          ...(session.remoteStaff ? { "x-rrr-device-id": deviceId } : {}),
-          "x-rrr-sync-purpose": purpose
-        },
-        body: JSON.stringify({ ops: pending, deviceId })
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "تعذر إرسال العمليات المحلية.");
-      const acceptedIds = (data.appliedIds || []) as string[];
-      if (acceptedIds.length) await db.pending.bulkDelete(acceptedIds);
-      const rejected = (data.rejected || []) as Array<{ id: string; reason: string }>;
+
+      // The server accepts at most 100 operations per request. Keep each JSON
+      // payload below 3.5 MiB, and acknowledge each batch only after the server
+      // confirms exactly which operations it accepted.
+      const batches = chunkSyncOperations(pending, deviceId);
+      const rejected: Array<{ id: string; reason: string; retryable?: boolean }> = [];
+      let latestSnapshotVersion: number | null = null;
+
+      for (const batch of batches) {
+        const response = await fetch("/api/sync", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer " + bearer,
+            "x-rrr-client-id": deviceId,
+            ...(session.remoteStaff ? { "x-rrr-device-id": deviceId } : {}),
+            "x-rrr-sync-purpose": purpose
+          },
+          body: JSON.stringify({ ops: batch, deviceId })
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "تعذر إرسال إحدى دفعات العمليات المحلية.");
+
+        const acceptedIds = Array.isArray(data.appliedIds) ? data.appliedIds as string[] : [];
+        if (acceptedIds.length) await db.pending.bulkDelete(acceptedIds);
+        if (Array.isArray(data.rejected)) rejected.push(...data.rejected as Array<{ id: string; reason: string; retryable?: boolean }>);
+        const version = Number(data.snapshot?.version);
+        if (Number.isFinite(version) && version > 0) latestSnapshotVersion = version;
+      }
+
       const remaining = await db.pending.count();
       setPendingCount(remaining);
-      if (data.snapshot?.version) {
+
+      if (rejected.length || remaining > 0) {
+        // Pull the authoritative cloud state, then re-apply the still-pending
+        // local operations as an overlay. This keeps the user's edits visible
+        // while preserving every unaccepted operation for review/retry.
+        const bootstrap = await fetch("/api/sync?bootstrap=1", {
+          headers: {
+            Authorization: "Bearer " + bearer,
+            "x-rrr-client-id": deviceId,
+            ...(session.remoteStaff ? { "x-rrr-device-id": deviceId } : {}),
+            "x-rrr-sync-purpose": "passive-pull"
+          }
+        });
+        const cloudData = await bootstrap.json();
+        if (!bootstrap.ok) throw new Error(cloudData.error || "تعذر تحديث بيانات الأجهزة الأخرى بعد التعارض.");
+
+        const cloud = normaliseSnapshot(cloudData.snapshot as Partial<ShopSnapshot>);
+        cloud.version = Number(cloudData.cursor ?? cloud.version);
+        let reconciled = cloud;
+        const overlayErrors: string[] = [];
+
+        await db.transaction("rw", db.kv, db.pending, async () => {
+          const queued = await db.pending.orderBy("createdAt").toArray();
+          for (const operation of queued) {
+            try {
+              reconciled = applyShopOperation(reconciled, operation);
+            } catch (error) {
+              overlayErrors.push(error instanceof Error ? error.message : "تعذر عرض إحدى العمليات المحلية المعلقة.");
+            }
+          }
+          await db.kv.put({ key: "snapshot", value: reconciled });
+          await db.kv.put({ key: "syncCursor", value: cloud.version });
+        });
+
+        setSnapshot(reconciled);
+        const firstReasons = rejected.slice(0, 2).map(item => item.reason).filter(Boolean);
+        const overlayNotice = overlayErrors.length ? " وبعض العمليات المحلية تحتاج مراجعة قبل عرضها." : "";
+        setSyncMessage("تعارض يحتاج مراجعة: احتفظنا بكل العمليات غير المقبولة، وجلبنا تحديثات السحابة مع إبقاء التعديلات المحلية المعلقة." +
+          (firstReasons.length ? " " + firstReasons.join(" — ") : "") + overlayNotice);
+        setPendingCount(await db.pending.count());
+        return false;
+      }
+
+      if (latestSnapshotVersion) {
         const stored = await db.kv.get("snapshot");
         if (stored?.value) {
           const local = normaliseSnapshot(stored.value as Partial<ShopSnapshot>);
-          local.version = Number(data.snapshot.version);
+          local.version = latestSnapshotVersion;
           await db.kv.put({ key: "snapshot", value: local });
           setSnapshot(local);
         }
-      }
-      if (rejected.length || remaining) {
-        const why = rejected.slice(0, 2).map(x => x.reason).filter(Boolean).join(" — ");
-        setSyncMessage("تعارض يحتاج مراجعة: احتفظنا بالتعديلات المحلية ولم نستبدلها. " + why);
-        return false;
       }
       return true;
     } catch (error) {
