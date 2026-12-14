@@ -28,7 +28,7 @@ export type InvoiceDoc = {
   date: string; hour: number; createdAt: string;
   paymentParts?: Array<{ account: number; amount: number }>;
 };
-export type PurchaseOrderLine = { itemId: string; description: string; quantity: number; price: number; discount: number; discountType: "p" | "v"; tax: number; total: number };
+export type PurchaseOrderLine = { itemId: string; variantId?: string; description: string; quantity: number; price: number; discount: number; discountType: "p" | "v"; tax: number; taxId?: string; taxIncluded?: boolean; total: number };
 export type PurchaseOrder = { id: string; code: string; partyId: string; branchId: string; date: string; lines: PurchaseOrderLine[]; subtotal: number; invoiceDiscount: number; invoiceDiscountType: "p" | "v"; total: number; notes: string; attachments: Array<{ name: string; type: string; size: number; dataUrl: string }>; status: "طلب شراء" | "أمر شراء" | "مرفوض"; approvalStatus?: "معلق" | "معتمد" | "مرفوض"; approvalBy?: string; approvalAt?: string; approvalNote?: string; createdAt: string };
 export type SalesQuote = {
   id: string; code: string; partyId: string; branchId: string; cart: InvoiceLine[]; disc: number; total: number;
@@ -990,7 +990,6 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const branchId = String(input.branchId || "");
       const preferences = state.systemSettings.preferences || {};
       const purchaseSettings = preferences.purchases && typeof preferences.purchases === "object" ? preferences.purchases as Record<string, unknown> : {};
-      const inventorySettings = preferences.inventory && typeof preferences.inventory === "object" ? preferences.inventory as Record<string, unknown> : {};
       const configuredTaxes = Array.isArray(preferences.taxRates) ? preferences.taxRates as Array<{ id?: string; name?: string; rate?: number; included?: boolean }> : [];
       const taxesById = new Map(configuredTaxes.map((tax) => [String(tax.id || ""), tax]));
       if (!state.branches.some((branch) => branch.id === branchId && !branch.off)) throw new Error("اختر مستودعًا نشطًا.");
