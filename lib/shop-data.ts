@@ -522,6 +522,25 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
     return recalculate(state);
   }
 
+  if (operation.type === "data.import") {
+    const entries = Array.isArray(payload.entries) ? payload.entries as Array<{ type?: string; payload?: Record<string, unknown> }> : [];
+    if (!entries.length || entries.length > 500) throw new Error("ملف الاستيراد يجب أن يحتوي على 1 إلى 500 سجل.");
+    let importedState = state;
+    entries.forEach((entry, index) => {
+      if (!entry || !["item.save", "party.save"].includes(String(entry.type || "")) || !entry.payload) {
+        throw new Error("نوع سجل غير مسموح في الاستيراد عند السطر " + (index + 1) + ".");
+      }
+      importedState = applyShopOperation(importedState, {
+        id: String(operation.id) + "-import-" + index,
+        type: String(entry.type),
+        payload: entry.payload,
+        createdAt: opDate
+      });
+    });
+    Object.assign(state, importedState);
+    return recalculate(state);
+  }
+
   // Compatibility for quick entries created by the first version of REE.
   if (operation.type === "sale" || operation.type === "purchase" || operation.type === "expense") {
     const amount = Number(operation.amount);
