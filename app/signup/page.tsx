@@ -101,6 +101,7 @@ export default function SignupPage() {
         </div>
         <h1>إنشاء حساب جديد</h1>
         <p className="login-help">أدخل بياناتك لإنشاء حساب الموقع. ستحتاج إلى تأكيد بريدك الإلكتروني قبل تسجيل الدخول.</p>
+        {!verificationEmail ? <>
         <label className="field">الاسم بالكامل
           <input className="login-input" value={fullName} onChange={(event) => setFullName(event.target.value)} autoComplete="name" maxLength={120} required />
         </label>
@@ -119,14 +120,26 @@ export default function SignupPage() {
         <label className="field">تأكيد كلمة المرور
           <input className="login-input" type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} autoComplete="new-password" minLength={8} maxLength={256} required />
         </label>
-        {error && <div className="login-error" role="alert">{error}</div>}
-        {message && <div className="login-success auth-notice" role="status">{message}</div>}
-        {verificationEmail && <button className="secondary login-submit" type="button" disabled={resendBusy} onClick={() => void resendVerification()}>{resendBusy ? "جارٍ إعادة الإرسال..." : "إعادة إرسال رابط التأكيد"}</button>}
-        {verificationEmail && <Link className="auth-button-link" href="/verify-email">فتح صفحة تأكيد الحساب</Link>}
+
+        </> : <section className="auth-complete">
+          <span className="auth-mail-icon">✉</span>
+          <b>تم حفظ بيانات الحساب</b>
+          <p>أرسلنا رابط التفعيل إلى:</p>
+          <strong className="auth-email-value">{verificationEmail}</strong>
+          {message && <p className="auth-notice" role="status">{message}</p>}
+          {error && <div className="login-error" role="alert">{error}</div>}
+          <button className="primary login-submit" type="button" disabled={resendBusy} onClick={() => void resendVerification()}>
+            {resendBusy ? "جارٍ إعادة الإرسال..." : "إعادة إرسال رابط التأكيد"}
+          </button>
+          <button className="secondary login-submit" type="button" onClick={() => { setVerificationEmail(""); setMessage(""); setError(""); }}>
+            تعديل بيانات التسجيل
+          </button>
+          <Link className="auth-button-link" href="/verify-email">فتح صفحة تأكيد الحساب</Link>
+        </section>}
         <button className="primary login-submit" type="submit" disabled={busy}>
           {busy ? "جارٍ إنشاء الحساب..." : "إنشاء الحساب"}
         </button>
-        <Link className="login-submit" href="/" style={{ display: "block", textAlign: "center", textDecoration: "none" }}>لدي حساب بالفعل</Link>
+        
         <div className="auth-links"><Link href="/">لدي حساب بالفعل</Link><Link href="/forgot-password">نسيت كلمة المرور؟</Link></div><div className="login-foot">يتطلب إنشاء الحساب اتصالًا بالإنترنت.</div>
       </form>
     </div>
