@@ -472,6 +472,7 @@ test("specialized forms expose transaction types and controlled pharmacy return 
 
 test("real-estate commissions, maintenance, expenses and documents link to valid properties and contracts", () => {
   let state = createDefaultSnapshot();
+  state.balances[0] = 10000;
   state.systemSettings.preferences = {
     ...state.systemSettings.preferences,
     businessSystems: {
@@ -688,8 +689,9 @@ test("specialized appointment and attendance conflicts are rejected by the data 
       "module-04":[{id:"v1",vehicle:"سيارة 1",plateNo:"س 1",status:"جاهزة"}]
     },first:{trainee:"متدرب 1",instructor:"مدرب 1",vehicle:"سيارة 1",lessonDate:"2026-12-20",startTime:"10:00",endTime:"11:00"},second:{trainee:"متدرب 2",instructor:"مدرب 1",vehicle:"سيارة 1",lessonDate:"2026-12-20",startTime:"10:30",endTime:"11:30"}},
     {system:"law-office",module:"module-05",seed:{
-      "module-03":[{id:"case1",caseNo:"C-1"}]
-    },first:{caseNo:"C-1",sessionDate:"2026-12-20",sessionTime:"10:00"},second:{caseNo:"C-1",sessionDate:"2026-12-20",sessionTime:"10:00"}}
+      "module-03":[{id:"case1",caseNo:"C-1",court:"محكمة طنطا"}],
+      "module-04":[{id:"court1",name:"محكمة طنطا",circuit:"الدائرة الأولى"}]
+    },first:{caseNo:"C-1",court:"محكمة طنطا",sessionDate:"2026-12-20",sessionTime:"10:00"},second:{caseNo:"C-1",court:"محكمة طنطا",sessionDate:"2026-12-20",sessionTime:"10:00"}}
   ];
   for (const entry of cases) {
     let state = createDefaultSnapshot();
