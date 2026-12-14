@@ -51,3 +51,18 @@ test("sync mode endpoint validates active web sessions and restricts global chan
   assert.match(source, /requireAdmin && !identity\.legacyOwner && !\["owner", "admin"\]/);
   assert.match(source, /validateWebIdentity\(identity, db, true\)/);
 });
+
+test("public device pairing, license redemption, and owner-admin login are rate-limited", () => {
+  const pairing = readFileSync(new URL("../app/api/device/pair/request/route.ts", import.meta.url), "utf8");
+  const licensing = readFileSync(new URL("../app/api/license/redeem/route.ts", import.meta.url), "utf8");
+  const ownerLogin = readFileSync(new URL("../app/api/owner-admin/login/route.ts", import.meta.url), "utf8");
+  for (const source of [pairing, licensing, ownerLogin]) {
+    assert.match(source, /rateLimitExceeded/);
+    assert.match(source, /requestIp\(request\)/);
+    assert.match(source, /status: 429/);
+    assert.match(source, /Retry-After/);
+  }
+  assert.match(pairing, /device-pair-request-ip/);
+  assert.match(licensing, /license-redeem-device/);
+  assert.match(ownerLogin, /owner-admin-login-user/);
+});
