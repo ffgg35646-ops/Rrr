@@ -160,7 +160,7 @@ const moduleFields: Record<string, Field[][]> = {
     [f("traineeNo","رقم المتدرب"),f("name","اسم المتدرب"),f("nationalId","رقم الهوية"),f("phone","الهاتف","tel"),f("licenseType","نوع الرخصة"),f("registrationDate","تاريخ التسجيل","date"),f("status","الحالة","select",["مسجل","قيد التدريب","مكتمل"])],
     [f("name","اسم المدرب"),f("licenseNo","رقم الرخصة"),f("phone","الهاتف","tel"),f("specialty","الفئة"),f("status","الحالة","select",["متاح","مشغول","غير نشط"])],
     [f("plateNo","رقم اللوحة"),f("vehicle","نوع المركبة"),f("model","الموديل"),f("year","سنة الصنع","number"),f("inspectionDate","موعد الفحص","date"),f("status","الحالة","select",["جاهزة","صيانة","موقوفة"])],
-    [f("trainee","المتدرب"),f("instructor","المدرب"),f("vehicle","المركبة"),f("lessonDate","تاريخ الدرس","date"),f("startTime","من","time"),f("endTime","إلى","time"),f("hours","الساعات","number")],
+    [f("trainee","المتدرب"),f("instructor","المدرب"),f("vehicle","المركبة"),f("lessonNo","رقم الدرس"),f("lessonDate","تاريخ الدرس","date"),f("startTime","من","time"),f("endTime","إلى","time"),f("hours","الساعات","number")],
     [f("lessonNo","رقم الدرس"),f("title","عنوان الدرس"),f("duration","المدة بالدقائق","number"),f("content","المحتوى"),f("status","الحالة")],
     [f("trainee","المتدرب"),f("lessonDate","التاريخ","date"),f("hours","الساعات","number"),f("attendance","الحضور","select",["حضر","غاب","اعتذر"]),f("instructor","المدرب")],
     [f("trainee","المتدرب"),f("examDate","تاريخ الاختبار","date"),f("examType","نوع الاختبار","select",["نظري","عملي"]),f("score","الدرجة","number"),f("result","النتيجة","select",["ناجح","راسب","لم يحضر"])],
@@ -223,11 +223,11 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       "module-07": { employee:["module-04","name"] }
     },
     "driving-school": {
-      "module-05": { trainee:["module-02","name"], instructor:["module-03","name"], vehicle:["module-04","vehicle"] },
-      "module-06": { trainee:["module-02","name"], instructor:["module-03","name"] },
-      "module-07": { trainee:["module-02","name"] },
+      "module-05": { trainee:["module-02","name"], instructor:["module-03","name"], vehicle:["module-04","vehicle"], lessonNo:["module-06","lessonNo"] },
+      "module-07": { trainee:["module-02","name"], instructor:["module-03","name"], lessonNo:["module-06","lessonNo"] },
       "module-08": { trainee:["module-02","name"] },
-      "module-10": { trainee:["module-02","name"], instructor:["module-03","name"], program:["module-05","title"] }
+      "module-09": { trainee:["module-02","name"] },
+      "module-10": { trainee:["module-02","name"], instructor:["module-03","name"], program:["module-06","title"] }
     },
     "spare-parts": {
       "module-09": { originalInvoice:["module-07","invoiceNo"], itemCode:["module-07","itemCode"] }
