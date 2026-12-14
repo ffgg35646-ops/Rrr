@@ -77,7 +77,7 @@ const moduleFields: Record<string, Field[][]> = {
     [f("contractNo","رقم العقد"),f("property","العقار"),f("unit","الوحدة"),f("customer","العميل"),f("contractType","نوع العقد","select",["إيجار","بيع"]),f("startDate","بداية العقد","date"),f("endDate","نهاية العقد","date"),f("amount","قيمة العقد","number")],
     [f("contractNo","رقم العقد"),f("customer","العميل"),f("dueDate","تاريخ الاستحقاق","date"),f("amount","قيمة القسط","number"),f("paid","المدفوع","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","تحويل","بطاقة"]),f("status","الحالة","select",["مستحق","مدفوع جزئيًا","مدفوع","متأخر"])],
     [f("broker","اسم الوسيط"),f("property","العقار"),f("dealNo","رقم الصفقة"),f("rate","نسبة العمولة","number"),f("amount","قيمة العمولة","number"),f("status","الحالة","select",["مستحقة","مدفوعة"])],
-    [f("property","العقار"),f("unit","الوحدة"),f("requestDate","تاريخ البلاغ","date"),f("description","وصف العطل"),f("cost","التكلفة","number"),f("status","الحالة","select",["جديد","قيد التنفيذ","مكتمل"])],
+    [f("property","العقار"),f("unit","الوحدة"),f("requestDate","تاريخ البلاغ","date"),f("description","وصف العطل"),f("cost","التكلفة","number"),f("paid","المبلغ المدفوع","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","تحويل","بطاقة"]),f("status","الحالة","select",["جديد","قيد التنفيذ","مكتمل"])],
     [f("date","التاريخ","date"),f("type","النوع","select",["إيراد","مصروف"]),f("property","العقار"),f("description","البيان"),f("amount","المبلغ","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","تحويل","بطاقة"])],
     [f("documentNo","رقم المستند"),f("property","العقار"),f("documentType","نوع المستند"),f("issueDate","تاريخ الإصدار","date"),f("expiryDate","تاريخ الانتهاء","date"),f("notes","ملاحظات")],
     [f("from","من تاريخ","date"),f("to","إلى تاريخ","date"),f("reportType","نوع التقرير"),f("notes","ملاحظات")]
@@ -233,6 +233,12 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     },
     "computer-shop": {
       "module-11": { originalInvoice:["module-06","invoiceNo"], itemCode:["module-06","itemCode"] }
+    },
+    "real-estate": {
+      "module-06": { broker:["module-03","name"], property:["module-02","name"], dealNo:["module-04","contractNo"] },
+      "module-07": { property:["module-02","name"] },
+      "module-08": { property:["module-02","name"] },
+      "module-09": { property:["module-02","name"] }
     },
     "law-office": {
       "module-03": { client:["module-02","name"] },
