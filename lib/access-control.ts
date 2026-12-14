@@ -203,14 +203,15 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
       const result = { ...value };
       delete result.id;
       delete result.stock;
-      if (Array.isArray(result.variants)) {
-        result.variants = result.variants.map((raw) => {
-          const variant = raw && typeof raw === "object" ? { ...(raw as Record<string, unknown>) } : {};
-          delete variant.id;
-          delete variant.stock;
-          return variant;
-        });
-      }
+      result.off = Boolean(result.off);
+      const variants = Array.isArray(result.variants) ? result.variants : [];
+      result.variants = variants.map((raw) => {
+        const variant = raw && typeof raw === "object" ? { ...(raw as Record<string, unknown>) } : {};
+        delete variant.id;
+        delete variant.stock;
+        variant.off = Boolean(variant.off);
+        return variant;
+      }).sort((left, right) => String(left.code || "").localeCompare(String(right.code || "")));
       return result;
     };
     const stable = (value: unknown): unknown => {
