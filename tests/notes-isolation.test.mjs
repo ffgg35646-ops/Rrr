@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { applyShopOperation, createDefaultSnapshot, normaliseSnapshot } from "../lib/shop-data.ts";
+import { isAppendOnlyOperation } from "../lib/sync-policy.ts";
 
 const op = (id, type, payload) => ({ id, type, payload, createdAt: "2026-12-14T12:00:00.000Z" });
 const makeNote = (id, ownerId, images = []) => ({
@@ -54,6 +55,20 @@ test("per-note image count, per-image size and per-user total image limits are e
   assert.throws(() => applyShopOperation(snapshot, op("too-much", "note.save", {
     note: makeNote("too-much", "alice", Array.from({ length: 7 }, (_, i) => image("total-" + i, 400_000)))
   })), /2 ميجابايت/);
+});
+
+test("new personal notes are append-only but updates and deletion stay conflict-checked", () => {
+  const snapshot = createDefaultSnapshot();
+  snapshot.notes.push(makeNote("existing-note", "alice"));
+  assert.equal(isAppendOnlyOperation(snapshot, op("new-note", "note.save", {
+    note: makeNote("new-note", "alice")
+  })), true);
+  assert.equal(isAppendOnlyOperation(snapshot, op("update-note", "note.save", {
+    note: makeNote("existing-note", "alice")
+  })), false);
+  assert.equal(isAppendOnlyOperation(snapshot, op("delete-note", "note.delete", {
+    noteId: "existing-note", ownerId: "alice"
+  })), false);
 });
 
 test("sync API stamps the logged-in owner and filters personal note snapshots and events", () => {

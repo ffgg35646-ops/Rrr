@@ -85,6 +85,11 @@ const appendOnlyTypes = new Set([
 export function isAppendOnlyOperation(snapshot: ShopSnapshot, operation: ShopOperation): boolean {
   const payload = record(operation.payload);
 
+  if (operation.type === "note.save") {
+    const noteId = String(record(payload.note).id || "");
+    return Boolean(noteId) && !snapshot.notes.some((note) => note.id === noteId);
+  }
+
   if (operation.type === "business.record.save" || operation.type === "business.record.delete") {
     const systems = record(snapshot.systemSettings?.preferences?.businessSystems);
     const system = record(systems[String(payload.systemKey || "")]);
