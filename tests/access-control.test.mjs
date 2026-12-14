@@ -499,3 +499,23 @@ test("branch user administration cannot create or modify central admin and owner
   assert.equal(canAccessBranchOperation(snapshot,access,operation("user.toggle",{userId:"admin-main",off:true})),false);
   assert.equal(canAccessBranchOperation(snapshot,access,operation("user.toggle",{userId:"owner-main",off:true})),false);
 });
+
+test("branch users cannot change store-wide promotions or cashier discount limits", () => {
+  const snapshot = createDefaultSnapshot();
+  snapshot.systemSettings.roles = [{
+    id:"branch-sales",name:"مدير مبيعات فرع",permissions:{
+      "المبيعات":{view:true,add:true,edit:true,delete:true},
+      "نقاط البيع":{view:true,add:true,edit:true,delete:true}
+    }
+  }];
+  const access = {privileged:false,roleName:"مدير مبيعات فرع",branchId:"branch-main"};
+  assert.equal(canApplyOperation(snapshot,access,operation("promotion.save",{
+    promotion:{id:"promo-1",name:"عرض الفرع",kind:"p",value:10,target:"all",targetId:"",startsAt:"2026-12-14",endsAt:"2026-12-31",active:true}
+  })),true);
+  assert.equal(canAccessBranchOperation(snapshot,access,operation("promotion.save",{
+    promotion:{id:"promo-1",name:"عرض الفرع",kind:"p",value:10,target:"all",targetId:"",startsAt:"2026-12-14",endsAt:"2026-12-31",active:true}
+  })),false);
+  assert.equal(canAccessBranchOperation(snapshot,access,operation("promotion.delete",{promotionId:"promo-1"})),false);
+  assert.equal(canApplyOperation(snapshot,access,operation("cashier.discount.limit",{percent:5})),true);
+  assert.equal(canAccessBranchOperation(snapshot,access,operation("cashier.discount.limit",{percent:5})),false);
+});
