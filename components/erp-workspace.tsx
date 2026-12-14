@@ -496,7 +496,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const set = (key: string, value: string) => setDraft((current) => ({ ...current, [key]: value }));
     const reset = () => {
       setDraft(blank()); setCodeEditable(false); setShowPhone(true); setShowEmail(true);
-      setShowAddress(true); setFiles([]); setContacts([]); setCustomValues({}); setCustomValues({});
+      setShowAddress(true); setFiles([]); setContacts([]); setCustomValues({});
     };
     const readFile = (file: File) => new Promise<{ name: string; type: string; size: number; dataUrl: string }>((resolve, reject) => {
       const reader = new FileReader();
@@ -524,7 +524,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           district: showAddress ? draft.district : "", city: showAddress ? draft.city : "",
           postalCode: showAddress ? draft.postalCode : "", province: showAddress ? draft.province : "",
           country: showAddress ? draft.country : "", notes: draft.notes,
-          contacts, attachments
+          contacts, attachments, customData: customValues
         };
         if (!(await run("party.save", { party }))) return;
         feedback("تم حفظ المورد ومرفقاته محليًا وإضافته إلى قائمة المزامنة.");
@@ -554,6 +554,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
             </div>}
             <Field label="الرصيد الافتتاحي"><TextInput type="number" step="0.01" value={draft.opening} onChange={(event) => set("opening", event.target.value)} /></Field>
             <Field label="ملاحظات"><textarea className="supplier-textarea" value={draft.notes} onChange={(event) => set("notes", event.target.value)} /></Field>
+            {customFields.map((field) => <Field key={field.id} label={field.name}><TextInput type={field.type === "رقم" ? "number" : field.type === "تاريخ" ? "date" : field.type === "بريد إلكتروني" ? "email" : "text"} value={customValues[field.id] || ""} onChange={(event) => setCustomValues((old) => ({ ...old, [field.id]: event.target.value }))} required={field.required} /></Field>)}
              {enableResponsibleEmployee && <Field label="الموظف المسؤول"><SelectInput value={draft.responsibleUserId} onChange={(event) => set("responsibleUserId", event.target.value)}><option value="">بدون موظف مسؤول</option>{snapshot.users.filter((user) => !user.off).map((user) => <option key={user.id} value={user.id}>{user.n}</option>)}</SelectInput></Field>}
             <div className="supplier-field"><span>المرفقات</span>
               <label className="supplier-drop" onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); setFiles((current) => [...current, ...Array.from(event.dataTransfer.files)]); }}>
@@ -662,7 +663,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           district: showAddress ? draft.district : "", city: showAddress ? draft.city : "",
           postalCode: showAddress ? draft.postalCode : "", province: showAddress ? draft.province : "",
           country: showAddress ? draft.country : "", notes: draft.notes,
-          contacts, attachments
+          contacts, attachments, customData: customValues
         };
         if (!(await run("party.save", { party }))) return;
         feedback("تم حفظ العميل ومرفقاته محليًا وإضافته إلى قائمة المزامنة.");
@@ -692,6 +693,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
             </div>}
             <Field label="الرصيد الافتتاحي"><TextInput type="number" step="0.01" value={draft.opening} onChange={(event) => set("opening", event.target.value)} /></Field>
             <Field label="ملاحظات"><textarea className="supplier-textarea" value={draft.notes} onChange={(event) => set("notes", event.target.value)} /></Field>
+            {customFields.map((field) => <Field key={field.id} label={field.name}><TextInput type={field.type === "رقم" ? "number" : field.type === "تاريخ" ? "date" : field.type === "بريد إلكتروني" ? "email" : "text"} value={customValues[field.id] || ""} onChange={(event) => setCustomValues((old) => ({ ...old, [field.id]: event.target.value }))} required={field.required} /></Field>)}
              {enableResponsibleEmployee && <Field label="الموظف المسؤول"><SelectInput value={draft.responsibleUserId} onChange={(event) => set("responsibleUserId", event.target.value)}><option value="">بدون موظف مسؤول</option>{snapshot.users.filter((user) => !user.off).map((user) => <option key={user.id} value={user.id}>{user.n}</option>)}</SelectInput></Field>}
             <div className="supplier-field"><span>المرفقات</span>
               <label className="supplier-drop" onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); setFiles((current) => [...current, ...Array.from(event.dataTransfer.files)]); }}>
