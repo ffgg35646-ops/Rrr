@@ -323,3 +323,31 @@ test("quote conversion is restricted to sales editors in the quote's branch", ()
   assert.equal(canViewOperation(snapshot,access,other),false);
   assert.equal(canApplyOperation(snapshot,{...access,roleName:"مبيعات إضافة فقط"},own),false);
 });
+
+
+test("local branch roles see only permitted modules and their assigned branch data", () => {
+  const snapshot = createDefaultSnapshot();
+  snapshot.systemSettings.roles = [{
+    id:"local-branch-role",name:"كاشير فرع",permissions:{
+      "المبيعات":{view:true,add:true,edit:false,delete:false},
+      "المخزون":{view:true,add:false,edit:false,delete:false}
+    }
+  }];
+  snapshot.docs = [
+    {id:"sale-main",name:"المبيعات",branchId:"branch-main",cart:[],disc:0,total:10},
+    {id:"sale-other",name:"المبيعات",branchId:"branch-other",cart:[],disc:0,total:20}
+  ];
+  snapshot.items = [
+    {id:"item-branch",n:"صنف",stock:{"branch-main":4,"branch-other":8},variants:[],cat:"عام"}
+  ];
+  snapshot.users = [{id:"user-other",branchId:"branch-other",user:"other",role:"موظف"}];
+  const localAccess = {privileged:false,roleName:"كاشير فرع",branchId:"branch-main"};
+  const visible = restrictSnapshotForAccess(snapshot,localAccess);
+  assert.deepEqual(visible.docs.map((doc) => doc.id),["sale-main"]);
+  assert.deepEqual(visible.items[0].stock,{"branch-main":4});
+  assert.deepEqual(visible.branches.map((branch) => branch.id),["branch-main"]);
+  assert.equal(visible.users.length,0);
+  assert.equal(canApplyOperation(snapshot,localAccess,operation("invoice.create",{invoice:{name:"المبيعات",branchId:"branch-main"}})),true);
+  assert.equal(canAccessBranchOperation(snapshot,localAccess,operation("invoice.create",{invoice:{name:"المبيعات",branchId:"branch-main"}})),true);
+  assert.equal(canAccessBranchOperation(snapshot,localAccess,operation("invoice.create",{invoice:{name:"المبيعات",branchId:"branch-other"}})),false);
+});
