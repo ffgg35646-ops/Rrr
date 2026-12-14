@@ -117,3 +117,13 @@ test("web staff are blocked by branch scope before local IndexedDB save while Wi
   assert.match(page, /if \(isWebStaff && \(/);
   assert.match(page, /!auth\.localUser/);
 });
+
+test("device pairing, unlinking and web license redemption require central store roles", () => {
+  const pair = readFileSync(new URL("../app/api/device/pair/redeem/route.ts", import.meta.url), "utf8");
+  const unlink = readFileSync(new URL("../app/api/device/unlink/route.ts", import.meta.url), "utf8");
+  const license = readFileSync(new URL("../app/api/license/redeem/route.ts", import.meta.url), "utf8");
+  for (const source of [pair, unlink, license]) {
+    assert.match(source, /!session(?:User)?\.legacyOwner && !\["owner", "admin"\]/);
+  }
+  assert.match(license, /if \(platform === "web"\)/);
+});
