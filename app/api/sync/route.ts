@@ -30,21 +30,61 @@ type SyncModeDbRecord = Document & {
 
 async function authorized(request: Request) {
   const session = verifySession(bearerToken(request));
-  if (session?.storeId) return {
-    ...session,
-    deviceId: undefined,
-    side: "web" as const,
-    clientId: String(session.deviceId || request.headers.get("x-rrr-client-id") || "web-legacy").slice(0, 120)
-  };
+  const requestedDeviceId = String(request.headers.get("x-rrr-device-id") || "").trim().slice(0, 120);
+
+  if (session?.storeId) {
+    if (requestedDeviceId) {
+      // A remote staff JWT may represent Windows only when it was issued for this
+      // exact installation and the owner has not revoked that device pairing.
+      if (!session.accountId || !ObjectId.isValid(session.sub) || String(session.deviceId || "") !== requestedDeviceId) return null;
+      const db = await getDb();
+      const actor = await db.collection("users").findOne({
+        _id: new ObjectId(session.sub),
+        accountId: session.accountId,
+        storeId: session.storeId
+      });
+      if (!actor || actor.active === false) return null;
+      const linkFilter = {
+        accountId: session.accountId,
+        storeId: session.storeId,
+        deviceId: requestedDeviceId,
+        status: "active",
+        revokedAt: { $exists: false }
+      };
+      const link = await db.collection("device_links").findOne(linkFilter);
+      if (!link) return null;
+      await db.collection("device_links").updateOne(linkFilter, {
+        $set: { lastSeenAt: new Date(), username: String(actor.username || session.username || "") }
+      });
+      return {
+        ...session,
+        deviceId: requestedDeviceId,
+        side: "windows" as const,
+        clientId: requestedDeviceId
+      };
+    }
+
+    return {
+      ...session,
+      deviceId: undefined,
+      side: "web" as const,
+      clientId: String(session.deviceId || request.headers.get("x-rrr-client-id") || "web-legacy").slice(0, 120)
+    };
+  }
+
   const device = await getActiveDevice(request);
   return device ? { ...device, legacyOwner: false, side: "windows" as const, clientId: String(device.deviceId).slice(0, 120) } : null;
 }
 
 async function accessForIdentity(identity: Awaited<ReturnType<typeof authorized>>, db: Awaited<ReturnType<typeof getDb>>): Promise<AccessContext | null> {
   if (!identity) return null;
-  if (identity.side === "windows") return { privileged: true };
+  if (identity.side === "windows" && !identity.sub) return { privileged: true };
   if (!ObjectId.isValid(identity.sub)) return null;
-  const actor = await db.collection("users").findOne({ _id: new ObjectId(identity.sub), accountId: identity.accountId });
+  const actor = await db.collection("users").findOne({
+    _id: new ObjectId(identity.sub),
+    accountId: identity.accountId,
+    storeId: identity.storeId
+  });
   if (!actor || actor.active === false) return null;
   const privileged = Boolean(identity.legacyOwner) || actor.role === "owner" || actor.role === "admin";
   const branchId = String(actor.branchId || "").trim();
