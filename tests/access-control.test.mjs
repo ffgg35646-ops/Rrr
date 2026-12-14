@@ -419,3 +419,24 @@ test("branch HRMS users can use but cannot modify shared shift templates", () =>
   assert.equal(canAccessHRMSOperation(snapshot,access,create),false);
   assert.equal(canAccessHRMSOperation(snapshot,{privileged:true},edit),true);
 });
+
+test("branch users cannot post legacy unscoped sale or purchase cash movements", () => {
+  const snapshot = createDefaultSnapshot();
+  snapshot.systemSettings.roles = [{
+    id:"branch-commerce",name:"مدير مبيعات ومشتريات فرع",permissions:{
+      "المبيعات":{view:true,add:true,edit:true,delete:true},
+      "المشتريات":{view:true,add:true,edit:true,delete:true},
+      "المصروفات والإيرادات":{view:true,add:true,edit:true,delete:true}
+    }
+  }];
+  const access = {privileged:false,roleName:"مدير مبيعات ومشتريات فرع",branchId:"branch-main"};
+  for (const type of ["sale","purchase","expense"]) {
+    const legacy = operation(type,{amount:100,account:0});
+    assert.equal(canApplyOperation(snapshot,access,legacy),true);
+    assert.equal(canAccessBranchOperation(snapshot,access,legacy),false);
+    assert.equal(canViewOperation(snapshot,access,legacy),false);
+  }
+  assert.equal(canAccessBranchOperation(snapshot,access,operation("invoice.create",{
+    invoice:{id:"sale-main",name:"المبيعات",branchId:"branch-main",cart:[],disc:0,total:0}
+  })),true);
+});
