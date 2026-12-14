@@ -104,9 +104,8 @@ export async function GET(request: Request) {
       isOwner: Boolean(record && record.mode !== "manual" && record.ownerSide === identity.side && record.ownerClientId === identity.clientId),
       serverTime: new Date().toISOString()
     });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "تعذر قراءة وضع المزامنة.";
-    return NextResponse.json({ error: message }, { status: 503 });
+  } catch {
+    return NextResponse.json({ error: "تعذر قراءة وضع المزامنة حاليًا، يمكنك المحاولة لاحقًا." }, { status: 503 });
   }
 }
 
@@ -210,8 +209,7 @@ export async function POST(request: Request) {
       linked: Boolean(linkedAfterSave),
       isOwner: Boolean(requestedMode !== "manual" && next.ownerClientId === identity.clientId)
     });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "تعذر تغيير وضع المزامنة.";
-    return NextResponse.json({ error: message }, { status: 503 });
+  } catch {
+    return NextResponse.json({ error: "تعذر تغيير وضع المزامنة الآن، يمكنك المحاولة لاحقًا." }, { status: 503 });
   }
 }
