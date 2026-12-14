@@ -306,7 +306,7 @@ test("pharmacy returns must reference a sale and only accepted quantities return
     }
   };
   const pending = saveBusiness(initial,"return-pending","pharmacy","module-07",{
-    id:"return-1",returnNo:"RET-1",originalInvoice:"S-100",itemCode:"DRUG-1",quantity:2,unitPrice:20,status:"قيد المراجعة"
+    id:"return-1",returnNo:"RET-1",originalInvoice:"S-100",itemCode:"DRUG-1",quantity:2,unitPrice:20,reason:"تالف",status:"قيد المراجعة"
   });
   let pharmacy = pending.systemSettings.preferences.businessSystems.pharmacy;
   assert.equal(pharmacy["module-04"][0].quantity,10);
@@ -320,7 +320,7 @@ test("pharmacy returns must reference a sale and only accepted quantities return
   assert.equal(accepted.expenses.find(entry=>entry.id==="business-finance:pharmacy:return-1")?.amount,40);
 
   assert.throws(() => saveBusiness(accepted,"return-over","pharmacy","module-07",{
-    id:"return-2",returnNo:"RET-2",originalInvoice:"S-100",itemCode:"DRUG-1",quantity:4,unitPrice:20,status:"مقبول"
+    id:"return-2",returnNo:"RET-2",originalInvoice:"S-100",itemCode:"DRUG-1",quantity:4,unitPrice:20,reason:"تالف",status:"مقبول"
   }),/كمية المرتجعات تتجاوز/);
   assert.throws(() => deleteBusiness(accepted,"delete-sale-with-return","pharmacy","module-03","sale-1"),/مرتبطة بمرتجع/);
 
