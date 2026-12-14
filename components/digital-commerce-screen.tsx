@@ -100,7 +100,7 @@ export default function DigitalCommerceScreen({ snapshot, authSession }: Props) 
     } finally { setBusy(false); }
   }
 
-  const currentShopUser = snapshot.users.find((user) => user.username === authSession?.user.username);
+  const currentShopUser = snapshot.users.find((user) => user.user === authSession?.user.username);
   const currentRole = String(authSession?.user.role || "").toLowerCase();
   const canSeeAllInvoices = ["owner","admin","مدير النظام","مدير"].includes(currentRole) || currentShopUser?.role === "admin";
   const currentBranchId = String(currentShopUser?.branchId || "");
