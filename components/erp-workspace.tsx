@@ -423,12 +423,14 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [phone, setPhone] = useState("");
     const [kind, setKind] = useState("1");
     const [opening, setOpening] = useState("0");
+    const [customValues, setCustomValues] = useState<Record<string, string>>({});
+    const partyFields = customPartyFields.filter((field) => field.entity === (kind === "1" ? "العملاء" : "الموردون"));
     const visible = snapshot.parties.filter((party) => (party.n + party.phone).toLowerCase().includes(search.toLowerCase()));
     const save = async (event: FormEvent) => {
       event.preventDefault();
       if (!name.trim()) return feedback("اكتب اسم الحساب.");
-      if (!(await run("party.save", { party: { id: editing, n: name.trim(), phone, c: Number(kind), bal: Number(opening) || 0 } }))) return;
-      setEditing(null); setName(""); setPhone(""); setOpening("0");
+      if (!(await run("party.save", { party: { id: editing, n: name.trim(), phone, c: Number(kind), bal: Number(opening) || 0, customData: customValues } }))) return;
+      setEditing(null); setName(""); setPhone(""); setOpening("0"); setCustomValues({});
     };
     return <>
       <SummaryCards items={[["عدد العملاء", activeParties.filter((p) => p.c === 1).length], ["عدد الموردين", activeParties.filter((p) => p.c === 0).length], ["مستحقات العملاء", formatMoney(customerDue)], ["مستحقات الموردين", formatMoney(supplierDue)]]} />
@@ -438,7 +440,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           <Field label="الهاتف"><TextInput value={phone} onChange={(e) => setPhone(e.target.value)} /></Field>
           <Field label="النوع"><SelectInput value={kind} onChange={(e) => setKind(e.target.value)} disabled={Boolean(editing)}><option value="1">عميل</option><option value="0">مورد</option></SelectInput></Field>
           <Field label="رصيد افتتاحي"><TextInput type="number" value={opening} onChange={(e) => setOpening(e.target.value)} disabled={Boolean(editing)} /></Field>
-          <div className="erp-form-actions"><Action type="submit">{editing ? "حفظ التعديل" : "حفظ الحساب"}</Action><Action kind="secondary" type="button" onClick={() => { setEditing(null); setName(""); setPhone(""); setOpening("0"); }}>جديد</Action></div>
+          {partyFields.map((field) => <Field key={field.id} label={field.name}><TextInput type={field.type === "رقم" ? "number" : field.type === "تاريخ" ? "date" : field.type === "بريد إلكتروني" ? "email" : "text"} value={customValues[field.id] || ""} onChange={(e) => setCustomValues((old) => ({ ...old, [field.id]: e.target.value }))} required={field.required} /></Field>)}
+          <div className="erp-form-actions"><Action type="submit">{editing ? "حفظ التعديل" : "حفظ الحساب"}</Action><Action kind="secondary" type="button" onClick={() => { setEditing(null); setName(""); setPhone(""); setOpening("0"); setCustomValues({}); }}>جديد</Action></div>
         </form>
       </Panel>
       <Panel title="العملاء والموردون" hint={visible.length + " حساب"}>
@@ -448,7 +451,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
             <td>{party.n}</td><td>{party.c ? "عميل" : "مورد"}</td><td>{party.phone || "—"}</td><td>{formatMoney(party.bal)}</td>
             <td><span className="erp-tag">{party.off ? "موقوف" : "نشط"}</span></td>
             <td className="erp-actions">
-              <Action kind="secondary" onClick={() => { setEditing(party.id); setName(party.n); setPhone(party.phone); setKind(String(party.c)); }}>تعديل</Action>
+              <Action kind="secondary" onClick={() => { setEditing(party.id); setName(party.n); setPhone(party.phone); setKind(String(party.c)); setCustomValues(party.customData || {}); }}>تعديل</Action>
               <Action kind={party.off ? "secondary" : "danger"} onClick={() => run("party.toggle", { partyId: party.id, off: !party.off })}>{party.off ? "تفعيل" : "إيقاف"}</Action>
             </td>
           </tr>)}
