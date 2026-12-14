@@ -1,0 +1,102 @@
+import { NextResponse } from "next/server";
+import { getDb, getMongoClient } from "@/lib/mongodb";
+import { bearerToken, verifySession } from "@/lib/auth";
+import { getActiveDevice } from "@/lib/device-sync-auth";
+import { hashOwnerCode } from "@/lib/owner-admin";
+import { type LicenseDeviceRecord, type LicensePlatform, licenseDeviceKey } from "@/lib/license-device";
+
+export const runtime = "nodejs";
+
+export async function POST(request: Request) {
+  try {
+    const body = await request.json() as { code?: string; deviceId?: string; platform?: string; username?: string };
+    const code = String(body.code || "").replace(/\s/g, "").toUpperCase();
+    const deviceId = String(body.deviceId || "");
+    const platform = body.platform === "web" || body.platform === "windows" ? body.platform as LicensePlatform : null;
+    if (!/^[A-F0-9]{40}$/.test(code) || !platform || !/^[a-zA-Z0-9_-]{12,120}$/.test(deviceId)) {
+      return NextResponse.json({ error: "أدخل كود التفعيل وبيانات الجهاز بشكل صحيح." }, { status: 400 });
+    }
+
+    const sessionToken = bearerToken(request);
+    const sessionUser = verifySession(sessionToken);
+    const linkedDevice = sessionUser ? null : await getActiveDevice(request);
+    if (platform === "web" && !sessionUser?.storeId) {
+      return NextResponse.json({ error: "سجل الدخول إلى حساب الموقع أولًا." }, { status: 401 });
+    }
+    if (platform === "windows" && linkedDevice && linkedDevice.deviceId !== deviceId) {
+      return NextResponse.json({ error: "هوية الجهاز غير مطابقة." }, { status: 403 });
+    }
+
+    const username = String(platform === "web" ? sessionUser?.username : body.username || "Windows User").trim().slice(0, 80);
+    const db = await getDb();
+    const devices = db.collection<LicenseDeviceRecord>("license_devices");
+    const key = licenseDeviceKey(platform, deviceId);
+    const currentDevice = await devices.findOne({ _id: key });
+    if (!currentDevice) {
+      return NextResponse.json({ error: "لم يتم تسجيل هذا الجهاز بعد. أعد فتح البرنامج أو سجل الدخول للويب أولًا." }, { status: 409 });
+    }
+    if (currentDevice.blockedAt) return NextResponse.json({ error: "هذا الجهاز محظور ولا يمكن تفعيله." }, { status: 403 });
+    if (currentDevice.activatedAt) return NextResponse.json({ error: "هذا الجهاز مفعل بالفعل." }, { status: 409 });
+
+    const client = await getMongoClient();
+    const mongoSession = client.startSession();
+    const now = new Date();
+    let outcome = "";
+    try {
+      await mongoSession.withTransaction(async () => {
+        const codes = db.collection("activation_codes");
+        const codeRecord = await codes.findOne({
+          codeHash: hashOwnerCode(code),
+          status: "active",
+          [`uses.${platform}`]: { $exists: false }
+        }, { session: mongoSession });
+        if (!codeRecord) {
+          outcome = "الكود غير صالح أو سبق استخدامه على هذا النوع من الأجهزة.";
+          throw new Error(outcome);
+        }
+
+        const claimed = await codes.updateOne({
+          _id: codeRecord._id,
+          status: "active",
+          [`uses.${platform}`]: { $exists: false }
+        }, {
+          $set: {
+            [`uses.${platform}`]: {
+              deviceId,
+              username,
+              usedAt: now
+            }
+          }
+        }, { session: mongoSession });
+        if (claimed.modifiedCount !== 1) {
+          outcome = "تم استخدام هذا الجزء من الكود بالفعل.";
+          throw new Error(outcome);
+        }
+
+        const activated = await devices.updateOne(
+          { _id: key, blockedAt: { $exists: false }, activatedAt: { $exists: false } },
+          { $set: { activatedAt: now, activationCodeId: String(codeRecord._id), status: "active", username, lastSeenAt: now } },
+          { session: mongoSession }
+        );
+        if (activated.modifiedCount !== 1) {
+          outcome = "تعذر تفعيل الجهاز. لم يتم اعتماد استخدام الكود.";
+          throw new Error(outcome);
+        }
+      });
+    } catch (error) {
+      if (outcome) return NextResponse.json({ error: outcome }, { status: 409 });
+      throw error;
+    } finally {
+      await mongoSession.endSession();
+    }
+
+    return NextResponse.json({
+      ok: true,
+      status: "active",
+      message: "تم تفعيل هذا الجهاز بنجاح. هذا الكود لا يمكن استخدامه مرة أخرى على نفس نوع الجهاز."
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "تعذر تفعيل الجهاز.";
+    return NextResponse.json({ error: message }, { status: 503 });
+  }
+}
