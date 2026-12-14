@@ -1506,7 +1506,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           [systemKey]: nextSystem
         }
       };
-      syncBusinessFinance(state, systemKey, String(record.id), businessFinanceEntry(systemKey, moduleKey, record));
+      if (!payload.skipFinanceSync) syncBusinessFinance(state, systemKey, String(record.id), businessFinanceEntry(systemKey, moduleKey, record));
       break;
     }
     case "business.record.delete": {
@@ -1600,7 +1600,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           [systemKey]: nextSystem
         }
       };
-      syncBusinessFinance(state, systemKey, recordId, null);
+      if (!payload.skipFinanceSync) syncBusinessFinance(state, systemKey, recordId, null);
       break;
     }
     case "hrms.save": {
