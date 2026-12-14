@@ -418,6 +418,11 @@ test("branch HRMS users can use but cannot modify shared shift templates", () =>
   assert.equal(canAccessHRMSOperation(snapshot,access,edit),false);
   assert.equal(canAccessHRMSOperation(snapshot,access,create),false);
   assert.equal(canAccessHRMSOperation(snapshot,{privileged:true},edit),true);
+  const allBranchAccess = {privileged:false,roleName:"مدير جميع الفروع",branchId:"*"};
+  assert.equal(canAccessHRMSOperation(snapshot,allBranchAccess,edit),false);
+  assert.equal(canAccessHRMSOperation(snapshot,allBranchAccess,operation("hrms.save",{
+    kind:"payroll",record:{id:"payroll-any",employeeId:"employee-other",net:1000,status:"مسودة"}
+  })),true);
 });
 
 test("branch users cannot post legacy unscoped sale or purchase cash movements", () => {
