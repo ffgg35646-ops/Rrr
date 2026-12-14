@@ -2191,6 +2191,34 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const taxAmount = Number(doc.taxAmount || 0);
       if (!Number.isFinite(discount) || discount < 0 || discount > grossAmount + taxAmount ||
         !Number.isFinite(taxAmount) || taxAmount < 0) throw new Error("قيمة الخصم أو الضريبة غير صحيحة.");
+      if (doc.purchaseOrderId && !isReturn) {
+        if (doc.name !== "المشتريات") throw new Error("أمر الشراء لا يمكن تحويله إلا إلى فاتورة مشتريات.");
+        const order = state.purchaseOrders.find((entry) => entry.id === doc.purchaseOrderId);
+        if (!order || order.status !== "مستلم" || order.convertedInvoiceId !== doc.id) throw new Error("فاتورة أمر الشراء غير مرتبطة باستلام معتمد.");
+        if (doc.cart.length !== order.lines.length || order.lines.some((line, index) => {
+          const invoiceLine = doc.cart[index];
+          return !invoiceLine || invoiceLine.itemId !== line.itemId || String(invoiceLine.variantId || "") !== String(line.variantId || "") ||
+            Number(invoiceLine.q) !== Number(line.quantity) || Math.abs(Number(invoiceLine.p) - Number(line.price)) > 0.0001;
+        })) throw new Error("بنود فاتورة المشتريات لا تطابق أمر الشراء المعتمد.");
+        const lineDiscount = totalOf(order.lines, (line) => {
+          const gross = Number(line.quantity) * Number(line.price);
+          return line.discountType === "p" ? gross * Number(line.discount || 0) / 100 : Number(line.discount || 0);
+        });
+        const taxable = totalOf(order.lines, (line) => {
+          const gross = Number(line.quantity) * Number(line.price);
+          const value = line.discountType === "p" ? gross * Number(line.discount || 0) / 100 : Number(line.discount || 0);
+          return Math.max(0, gross - value);
+        });
+        const orderTax = Math.max(0, Number(order.subtotal) - taxable);
+        const orderDiscount = lineDiscount + (order.invoiceDiscountType === "p"
+          ? Number(order.subtotal) * Number(order.invoiceDiscount || 0) / 100
+          : Number(order.invoiceDiscount || 0));
+        if (Math.abs(taxAmount - orderTax) > 0.01 || Math.abs(discount - orderDiscount) > 0.01) {
+          throw new Error("الخصم أو الضريبة لا يطابقان أمر الشراء المعتمد.");
+        }
+      } else if (!isReturn && taxAmount > 0) {
+        throw new Error("لا يمكن إضافة ضريبة يدوية إلى الفاتورة دون مستند ضريبي معتمد.");
+      }
       const preferences = state.systemSettings.preferences || {};
       const salesSettings = preferences.sales && typeof preferences.sales === "object" ? preferences.sales as Record<string, unknown> : {};
       const purchasesSettings = preferences.purchases && typeof preferences.purchases === "object" ? preferences.purchases as Record<string, unknown> : {};
