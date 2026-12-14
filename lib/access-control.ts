@@ -230,7 +230,11 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
   if (operation.type === "user.save") {
     const incoming = nested("user");
     const existing = snapshot.users.find((row) => row.id === String(incoming.id || ""));
-    return (!existing || branchMatches(existing.branchId)) && (!incoming.branchId || branchMatches(incoming.branchId));
+    const protectedRoles = new Set(["admin", "owner"]);
+    const requestedRole = String(incoming.role || "").trim().toLowerCase();
+    const existingRole = String(existing?.role || "").trim().toLowerCase();
+    if (protectedRoles.has(requestedRole) || protectedRoles.has(existingRole)) return false;
+    return (!existing || branchMatches(existing.branchId)) && branchMatches(incoming.branchId);
   }
   if (operation.type === "business.record.save") {
     const incoming = nested("record");
@@ -276,7 +280,8 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
   }
   if (operation.type === "user.toggle") {
     const user = snapshot.users.find((row) => row.id === String(payload.userId || ""));
-    return Boolean(user && branchMatches(user.branchId));
+    const role = String(user?.role || "").trim().toLowerCase();
+    return Boolean(user && branchMatches(user.branchId) && role !== "admin" && role !== "owner");
   }
   if (operation.type === "user.toggle") {
     const user = snapshot.users.find((row) => row.id === String(payload.userId || ""));
