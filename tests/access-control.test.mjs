@@ -264,3 +264,24 @@ test("branch staff can delete only specialized records belonging to their branch
   assert.equal(canAccessBranchOperation(snapshot,branchAccess,ownDelete),true);
   assert.equal(canAccessBranchOperation(snapshot,branchAccess,otherDelete),false);
 });
+
+
+test("purchase order receiving is limited to procurement editors in the order's branch", () => {
+  const snapshot = createDefaultSnapshot();
+  snapshot.purchaseOrders = [
+    {id:"po-main",code:"PO-M",branchId:"branch-main",status:"أمر شراء",partyId:"supplier-1",date:"2026-12-14",lines:[],subtotal:0,invoiceDiscount:0,invoiceDiscountType:"v",total:0,notes:"",attachments:[],createdAt:""},
+    {id:"po-other",code:"PO-O",branchId:"branch-other",status:"أمر شراء",partyId:"supplier-2",date:"2026-12-14",lines:[],subtotal:0,invoiceDiscount:0,invoiceDiscountType:"v",total:0,notes:"",attachments:[],createdAt:""}
+  ];
+  snapshot.systemSettings.roles = [{
+    id:"procurement-branch",name:"مدير مشتريات فرع",permissions:{
+      "المشتريات":{view:true,add:true,edit:true,delete:false}
+    }
+  }];
+  const access = {privileged:false,roleName:"مدير مشتريات فرع",branchId:"branch-main"};
+  const own = operation("purchaseOrder.receive",{purchaseOrderId:"po-main"});
+  const other = operation("purchaseOrder.receive",{purchaseOrderId:"po-other"});
+  assert.equal(canApplyOperation(snapshot,access,own),true);
+  assert.equal(canAccessBranchOperation(snapshot,access,own),true);
+  assert.equal(canApplyOperation(snapshot,access,other),false);
+  assert.equal(canAccessBranchOperation(snapshot,access,other),false);
+});
