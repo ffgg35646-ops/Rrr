@@ -122,7 +122,7 @@ test("restaurant sale consumes every recipe ingredient and creates a linked kitc
 test("restaurant orders support multiple menu items and combine repeated ingredient consumption", () => {
   const initial = restaurantSnapshot();
   const system = initial.systemSettings.preferences.businessSystems.restaurant;
-  system["module-03"].push({ id: "menu-sandwich", itemCode: "SAND-01", name: "ساندويتش دجاج", unitPrice: 50, available: "نعم", recipe: "RICE-01:0.10\\nBREAD-01:0.25" });
+  system["module-03"].push({ id: "menu-sandwich", itemCode: "SAND-01", name: "ساندويتش دجاج", unitPrice: 50, available: "نعم", recipe: "RICE-01:0.10\nBREAD-01:0.25" });
   system["module-08"].push({ id: "ingredient-bread", itemCode: "BREAD-01", name: "خبز", quantity: 20, cost: 5 });
   const order = makeDineInOrder({
     id: "multi-order", orderNo: "R-MULTI", itemName: "وجبة أرز × 3، ساندويتش دجاج × 2",
