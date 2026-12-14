@@ -7,6 +7,7 @@ import {
 import { applyShopOperation, normaliseSnapshot } from "@/lib/shop-data";
 import ErpWorkspace from "@/components/erp-workspace";
 import SyncManagementScreen, { type SyncModeName, type SyncSide } from "@/components/sync-management-screen";
+import LicenseGate, { type LicenseStatus } from "@/components/license-gate";
 
 const ACCOUNT_NAMES = ["الخزينة", "البنك", "المحفظة"];
 const MENU: Record<string, string[]> = {
@@ -76,6 +77,12 @@ export default function HomePage() {
   const [syncModeLoading, setSyncModeLoading] = useState(false);
   const [deviceLinked, setDeviceLinked] = useState(false);
   const [syncIsOwner, setSyncIsOwner] = useState(false);
+  const [licenseStatus, setLicenseStatus] = useState<LicenseStatus>("checking");
+  const [licenseMessage, setLicenseMessage] = useState("");
+  const [licenseDeviceId, setLicenseDeviceId] = useState("");
+  const [licensePlatform, setLicensePlatform] = useState<"web" | "windows">("web");
+  const [licenseTrialEndsAt, setLicenseTrialEndsAt] = useState("");
+  const [whatsappNumber, setWhatsappNumber] = useState("");
 
   async function refreshPendingCount() {
     const count = await localDb().pending.count();
@@ -84,11 +91,123 @@ export default function HomePage() {
 
   async function getLocalClientId() {
     const db = localDb();
-    const saved = await db.kv.get("deviceId");
-    if (typeof saved?.value === "string" && saved.value) return saved.value;
-    const id = makeId();
+    const savedId = await db.kv.get("deviceId");
+    const savedSecret = await db.kv.get("deviceSecret");
+    const bridge = (window as Window & {
+      rrrDesktop?: {
+        getDeviceIdentity?: () => Promise<{ deviceId?: string; deviceSecret?: string } | null>;
+        saveDeviceIdentity?: (identity: { deviceId: string; deviceSecret: string }) => Promise<{ ok?: boolean }>;
+      }
+    }).rrrDesktop;
+
+    if (bridge) {
+      // The Electron user-data identity is the source of truth on Windows.
+      // Clearing browser storage must never create a new Windows license identity.
+      const nativeIdentity = await bridge.getDeviceIdentity?.();
+      if (nativeIdentity?.deviceId && nativeIdentity.deviceSecret) {
+        await db.kv.put({ key: "deviceId", value: nativeIdentity.deviceId });
+        await db.kv.put({ key: "deviceSecret", value: nativeIdentity.deviceSecret });
+        return nativeIdentity.deviceId;
+      }
+
+      // Migrate a pairing identity created by older app versions into userData.
+      if (typeof savedId?.value === "string" && savedId.value) {
+        const secret = typeof savedSecret?.value === "string" && savedSecret.value.length >= 32
+          ? savedSecret.value
+          : Array.from(crypto.getRandomValues(new Uint8Array(32))).map(value => value.toString(16).padStart(2, "0")).join("");
+        await bridge.saveDeviceIdentity?.({ deviceId: savedId.value, deviceSecret: secret });
+        if (secret !== savedSecret?.value) await db.kv.put({ key: "deviceSecret", value: secret });
+        return savedId.value;
+      }
+    }
+
+    if (typeof savedId?.value === "string" && savedId.value) return savedId.value;
+    const id = bridge ? "dev_" + makeId().replace(/[^a-f0-9]/gi, "").toLowerCase().padEnd(32, "0").slice(0, 32) : makeId();
     await db.kv.put({ key: "deviceId", value: id });
+    if (bridge) {
+      const secret = Array.from(crypto.getRandomValues(new Uint8Array(32))).map(value => value.toString(16).padStart(2, "0")).join("");
+      await db.kv.put({ key: "deviceSecret", value: secret });
+      await bridge.saveDeviceIdentity?.({ deviceId: id, deviceSecret: secret });
+    }
     return id;
+  }
+
+  async function getLocalDeviceSecret() {
+    await getLocalClientId();
+    const db = localDb();
+    const saved = await db.kv.get("deviceSecret");
+    if (typeof saved?.value === "string" && saved.value.length >= 32) return saved.value;
+    const bytes = crypto.getRandomValues(new Uint8Array(32));
+    const secret = Array.from(bytes).map(value => value.toString(16).padStart(2, "0")).join("");
+    await db.kv.put({ key: "deviceSecret", value: secret });
+    return secret;
+  }
+
+  async function refreshLicense(session: AuthSession) {
+    const platform: "web" | "windows" = session.localUser ? "windows" : "web";
+    const db = localDb();
+    const deviceId = await getLocalClientId();
+    setLicenseDeviceId(deviceId);
+    setLicensePlatform(platform);
+    setLicenseMessage("");
+
+    const cached = await db.kv.get("licenseState");
+    const cachedValue = cached?.value as { status?: LicenseStatus; trialEndsAt?: string; activatedAt?: string | null } | undefined;
+    const applyCached = () => {
+      if (cachedValue?.status === "blocked") {
+        setLicenseStatus("blocked");
+        return;
+      }
+      if (cachedValue?.activatedAt || cachedValue?.status === "active") {
+        setLicenseStatus("active");
+        setLicenseTrialEndsAt(cachedValue?.trialEndsAt || "");
+        return;
+      }
+      const ends = cachedValue?.trialEndsAt ? new Date(cachedValue.trialEndsAt).getTime() : 0;
+      if (ends > Date.now()) {
+        setLicenseStatus("trial");
+        setLicenseTrialEndsAt(cachedValue?.trialEndsAt || "");
+      } else if (ends) {
+        setLicenseStatus("activation_required");
+        setLicenseTrialEndsAt(cachedValue?.trialEndsAt || "");
+      } else {
+        setLicenseStatus("offline_unverified");
+      }
+    };
+
+    if (!navigator.onLine) {
+      applyCached();
+      return;
+    }
+
+    try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      const bearer = session.deviceToken || session.token;
+      if (bearer) headers.Authorization = "Bearer " + bearer;
+      const payload: Record<string, string> = { deviceId, platform, username: session.user.username };
+      if (platform === "windows") payload.deviceSecret = await getLocalDeviceSecret();
+      const response = await fetch("/api/license/check", {
+        method: "POST", headers, body: JSON.stringify(payload)
+      });
+      const data = await response.json();
+      if (response.status === 403 && data.status === "blocked") {
+        setLicenseStatus("blocked");
+        setLicenseMessage(data.message || "");
+        await db.kv.put({ key: "licenseState", value: { status: "blocked", checkedAt: new Date().toISOString() } });
+        return;
+      }
+      if (!response.ok) throw new Error(data.error || "تعذر التحقق من ترخيص الجهاز.");
+      const status = data.status as LicenseStatus;
+      setLicenseStatus(status);
+      setLicenseTrialEndsAt(data.trialEndsAt || "");
+      await db.kv.put({ key: "licenseState", value: {
+        status, trialEndsAt: data.trialEndsAt || null, activatedAt: data.activatedAt || null,
+        checkedAt: data.checkedAt || new Date().toISOString()
+      } });
+    } catch (error) {
+      applyCached();
+      setLicenseMessage(error instanceof Error ? error.message : "تعذر الاتصال بخادم التراخيص.");
+    }
   }
 
   async function refreshSyncMode(session: AuthSession, quiet = false) {
@@ -496,20 +615,46 @@ export default function HomePage() {
 
   useEffect(() => {
     if (!auth) {
-      setSyncMode("manual");
-      setSyncIsOwner(false);
-      setSyncModeLoading(false);
+      setLicenseStatus("checking");
       return;
     }
+    setLicenseStatus("checking");
+    void refreshLicense(auth);
+    const check = () => { if (navigator.onLine) void refreshLicense(auth); };
+    const interval = window.setInterval(check, 60000);
+    window.addEventListener("online", check);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("online", check);
+    };
+  }, [auth]);
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const response = await fetch("/api/license/contact");
+        const data = await response.json();
+        const value = String(data.whatsapp || "");
+        setWhatsappNumber(value);
+        await localDb().kv.put({ key: "ownerWhatsapp", value });
+      } catch {
+        const cached = await localDb().kv.get("ownerWhatsapp").catch(() => undefined);
+        if (typeof cached?.value === "string") setWhatsappNumber(cached.value);
+      }
+    })();
+  }, []);
+
+  useEffect(() => {
+    if (!auth || licenseStatus === "checking" || licenseStatus === "activation_required" || licenseStatus === "blocked" || licenseStatus === "offline_unverified") return;
     void refreshSyncMode(auth);
     const statusPoll = window.setInterval(() => {
       if (navigator.onLine) void refreshSyncMode(auth, true);
     }, 15000);
     return () => window.clearInterval(statusPoll);
-  }, [auth]);
+  }, [auth, licenseStatus]);
 
   useEffect(() => {
-    if (!auth || syncModeLoading) return;
+    if (!auth || (licenseStatus !== "trial" && licenseStatus !== "active") || syncModeLoading) return;
     const isOwner = syncIsOwner;
 
     const runBackgroundCycle = async () => {
@@ -552,7 +697,7 @@ export default function HomePage() {
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
     };
-  }, [auth, syncMode, syncIntervalSeconds, syncModeLoading, syncIsOwner]);
+  }, [auth, syncMode, syncIntervalSeconds, syncModeLoading, syncIsOwner, licenseStatus]);
 
   async function handleLogin(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -560,6 +705,7 @@ export default function HomePage() {
     setLoginBusy(true);
     const username = loginUsername.trim();
     const db = localDb();
+    const installationId = await getLocalClientId();
     try {
       if (loginMode === "local") {
         const selected = await db.localUsers.get(selectedLocalUser);
@@ -569,6 +715,7 @@ export default function HomePage() {
         const saved = (await db.kv.get("auth"))?.value as AuthSession | undefined;
         const session: AuthSession = { token: "", deviceToken: saved?.deviceToken || ((await db.kv.get("deviceToken"))?.value as string | undefined), user: { id: selected.id, username: selected.username, role: selected.role }, offlineCredential: { salt: selected.salt, hash: selected.passwordHash }, localUser: true, offline: !navigator.onLine };
         await db.kv.put({ key: "auth", value: session });
+        setLicenseStatus("checking");
         setAuth(session); setLoginPassword("");
         setSyncMessage(session.deviceToken ? "تم الدخول محليًا والجهاز مرتبط بالمزامنة." : "تم الدخول محليًا. اربط الجهاز بحساب الموقع لتفعيل المزامنة.");
       } else if (authMode === "register") {
@@ -579,30 +726,34 @@ export default function HomePage() {
         const salt = makeId().replace(/-/g, "");
         const hash = await passwordDigest(loginPassword, salt);
         if (navigator.onLine) {
-          const response = await fetch("/api/auth/register", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username, email: loginEmail, password: loginPassword, accountId, storeId }) });
+          const response = await fetch("/api/auth/register", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username, email: loginEmail, password: loginPassword, accountId, storeId, deviceId: installationId }) });
           const data = await response.json() as LoginResponse;
           if (!response.ok) throw new Error(data.error || "تعذر إنشاء الحساب.");
           if (data.verificationRequired) { setLoginError(data.message || "تحقق من بريدك الإلكتروني لتفعيل الحساب."); return; }
           const session: AuthSession = { token: data.token, user: data.user, offlineCredential: data.offlineCredential || { salt: "", hash: "" } };
           await db.kv.put({ key: "auth", value: session });
+          setLicenseStatus("checking");
           setAuth(session); setLoginPassword("");
           setSyncMessage("تم إنشاء الحساب وربطه بالمحل. جارٍ تجهيز المزامنة.");
           await refreshSyncMode(session);
         } else {
           const session: AuthSession = { token: "", user: { id: accountId, username, email: loginEmail.trim().toLowerCase(), role: "owner", accountId, storeId }, offlineCredential: { salt, hash }, pendingRegistration: true, offline: true };
           await db.kv.put({ key: "auth", value: session });
+          setLicenseStatus("checking");
           setAuth(session); setLoginPassword("");
           setSyncMessage("تم إنشاء الحساب محليًا. عند عودة الإنترنت أدخل بياناتك مرة أخرى لتسجيله وربطه بالسحابة.");
         }
       } else if (navigator.onLine) {
         const cached = (await db.kv.get("auth"))?.value as AuthSession | undefined;
         const endpoint = cached?.pendingRegistration ? "/api/auth/register" : "/api/auth/login";
-        const payload = cached?.pendingRegistration ? { username, email: loginEmail, password: loginPassword, accountId: cached.user.accountId, storeId: cached.user.storeId } : { username, password: loginPassword };
+        const payload = cached?.pendingRegistration
+          ? { username, email: loginEmail, password: loginPassword, accountId: cached.user.accountId, storeId: cached.user.storeId, deviceId: installationId }
+          : { username, password: loginPassword, deviceId: installationId };
         const response = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
         const data = await response.json() as LoginResponse;
         if (!response.ok) throw new Error(data.error || "تعذر تسجيل الدخول.");
         const session: AuthSession = { token: data.token, user: data.user, offlineCredential: data.offlineCredential };
-        await db.kv.put({ key: "auth", value: session }); setAuth(session); setLoginPassword("");
+        await db.kv.put({ key: "auth", value: session }); setLicenseStatus("checking"); setAuth(session); setLoginPassword("");
         setSyncMessage("تم تسجيل الدخول. جارٍ مزامنة بيانات هذا المحل.");
         await refreshSyncMode(session);
       } else {
@@ -610,7 +761,7 @@ export default function HomePage() {
         if (!cached || cached.user.username !== username || !cached.offlineCredential) throw new Error("لا يوجد حساب محفوظ على هذا الجهاز. أنشئ الحساب أو سجل الدخول أولًا.");
         const digest = await passwordDigest(loginPassword, cached.offlineCredential.salt);
         if (digest !== cached.offlineCredential.hash) throw new Error("كلمة المرور غير صحيحة.");
-        const offlineSession = { ...cached, offline: true }; setAuth(offlineSession); setLoginPassword("");
+        const offlineSession = { ...cached, offline: true }; setLicenseStatus("checking"); setAuth(offlineSession); setLoginPassword("");
         setSyncMessage(cached.pendingRegistration ? "الحساب محلي ولم يُربط بالسحابة بعد. اتصل بالإنترنت لتفعيله." : "وضع أوفلاين — التعديلات تُحفظ محليًا وتنتظر المزامنة.");
       }
     } catch (error) { setLoginError(error instanceof Error ? error.message : "حدث خطأ أثناء تسجيل الدخول."); }
@@ -738,8 +889,29 @@ export default function HomePage() {
           <button className="primary login-submit" disabled={loginBusy}>{loginBusy ? "جارٍ المعالجة..." : authMode === "register" ? "إنشاء الحساب" : "دخول"}</button>
           {loginMode === "online" && <button type="button" className="login-submit" onClick={() => { setAuthMode(authMode === "login" ? "register" : "login"); setLoginError(""); }}>{authMode === "login" ? "إنشاء حساب جديد" : "لدي حساب بالفعل"}</button>}
           <div className="login-foot">{isOnline ? "متصل بالإنترنت" : "غير متصل — الدخول المحلي متاح على هذا الجهاز فقط"}</div>
+          {whatsappNumber ? (
+            <a href={"https://wa.me/" + whatsappNumber.replace(/\D/g, "")} target="_blank" rel="noreferrer" aria-label="تواصل عبر واتساب" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 9, padding: 11, border: "1px solid #a8d8c2", borderRadius: 9, color: "#16845b", textDecoration: "none", fontWeight: 700 }}>
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.5 3.5A11.8 11.8 0 0 0 12.1 0C5.6 0 .3 5.3.3 11.8c0 2.1.6 4.1 1.6 5.9L0 24l6.5-1.7c1.7.9 3.6 1.4 5.6 1.4h.1c6.5 0 11.8-5.3 11.8-11.8 0-3.2-1.2-6.1-3.5-8.4ZM12.1 21.7h-.1c-1.7 0-3.4-.5-4.8-1.3l-.4-.2-3.9 1 1-3.8-.3-.4a9.7 9.7 0 0 1-1.5-5.2c0-5.4 4.5-9.8 9.9-9.8 2.6 0 5.1 1 6.9 2.9a9.7 9.7 0 0 1 2.9 6.9c0 5.4-4.4 9.9-9.7 9.9Zm5.4-7.4c-.3-.1-1.6-.8-1.9-.9-.3-.1-.4-.1-.6.2-.2.3-.7.9-.8 1.1-.2.2-.3.2-.6.1-.3-.1-1.2-.4-2.3-1.4-.8-.7-1.4-1.6-1.5-1.9-.2-.3 0-.4.1-.6l.4-.5c.1-.2.2-.3.3-.5.1-.2 0-.4 0-.5l-.9-2.1c-.2-.5-.5-.4-.6-.4h-.5c-.2 0-.5.1-.7.4-.3.3-1 1-1 2.4s1 2.8 1.1 3c.1.2 2 3.1 4.8 4.3.7.3 1.2.5 1.6.6.7.2 1.3.2 1.8.1.6-.1 1.6-.7 1.8-1.3.2-.7.2-1.2.2-1.3-.1-.2-.3-.3-.6-.4Z"/></svg>
+              تواصل معنا عبر واتساب
+            </a>
+          ) : <span style={{ color: "#8c99a8", fontSize: 11, textAlign: "center" }}>رقم واتساب الدعم لم يُضف بعد من لوحة المالك</span>}
         </form>
       </div>
+    );
+  }
+
+  if (licenseStatus !== "trial" && licenseStatus !== "active") {
+    return (
+      <LicenseGate
+        status={licenseStatus}
+        platform={licensePlatform}
+        deviceId={licenseDeviceId}
+        username={auth.user.username}
+        auth={auth}
+        whatsapp={whatsappNumber}
+        message={licenseMessage}
+        onRetry={() => refreshLicense(auth)}
+      />
     );
   }
 
@@ -856,6 +1028,7 @@ export default function HomePage() {
               <span className={"connection-chip " + (isOnline ? "online" : "offline")}>
                 <i /> {isOnline ? "متصل" : "أوفلاين"}
               </span>
+              {licenseStatus === "trial" && licenseTrialEndsAt && <span className="pending-chip">تجربة حتى {new Date(licenseTrialEndsAt).toLocaleDateString("ar-EG")}</span>}
               {pendingCount > 0 && <span className="pending-chip">{pendingCount} معلقة</span>}
               <button className="sync-button" onClick={() => syncMode === "manual" ? void manualSync() : setActivePage("مركز المزامنة")} disabled={manualSyncBusy || Boolean(auth.localUser && !auth.deviceToken)}>↻ <span>{syncMode === "manual" ? (!isOnline ? "طلب التحديث اليدوي" : "تحديث يدوي") : "التلقائي مفعل"}</span></button>
             </div>

@@ -26,7 +26,7 @@ async function getIdentity(request: Request) {
       storeId: String(session.storeId),
       accountId: String(session.accountId || ""),
       side: "web" as const,
-      clientId: String(request.headers.get("x-rrr-client-id") || "web-legacy").slice(0, 120)
+      clientId: String(session.deviceId || request.headers.get("x-rrr-client-id") || "web-legacy").slice(0, 120)
     };
   }
 

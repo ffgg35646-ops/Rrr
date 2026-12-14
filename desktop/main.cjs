@@ -13,6 +13,26 @@ let appUrl = "";
 let lastUpdateCheckAt = 0;
 let updatePromptOpen = false;
 
+function deviceIdentityPath() { return path.join(app.getPath("userData"), "device-identity.json"); }
+function readDeviceIdentity() {
+  try {
+    const value = JSON.parse(fs.readFileSync(deviceIdentityPath(), "utf8"));
+    if (typeof value.deviceId === "string" && /^dev_[a-f0-9]{32}$/.test(value.deviceId) &&
+        typeof value.deviceSecret === "string" && value.deviceSecret.length >= 32) return value;
+  } catch {}
+  return null;
+}
+function saveDeviceIdentity(value) {
+  const deviceId = String(value && value.deviceId || "");
+  const deviceSecret = String(value && value.deviceSecret || "");
+  if (!/^dev_[a-zA-Z0-9_-]{12,120}$/.test(deviceId) || deviceSecret.length < 32 || deviceSecret.length > 180) {
+    return { ok: false };
+  }
+  fs.mkdirSync(app.getPath("userData"), { recursive: true });
+  fs.writeFileSync(deviceIdentityPath(), JSON.stringify({ deviceId, deviceSecret }, null, 2), "utf8");
+  return { ok: true, deviceId, deviceSecret };
+}
+
 function configPath() { return path.join(app.getPath("userData"), "config.json"); }
 function readConfig() {
   try {
@@ -178,6 +198,10 @@ ipcMain.handle("rrr:save-url", async (_event, value) => {
   createMainWindow();
   return { ok: true };
 });
+
+ipcMain.handle("rrr:get-device-identity", () => readDeviceIdentity());
+
+ipcMain.handle("rrr:save-device-identity", (_event, identity) => saveDeviceIdentity(identity));
 
 ipcMain.handle("rrr:reload", () => {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.loadURL(appUrl);

@@ -3,6 +3,7 @@ import type { Document } from "mongodb";
 import { getDb, getMongoClient } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
 import { getActiveDevice } from "@/lib/device-sync-auth";
+import { getLicenseAccessError } from "@/lib/license-device";
 import {
   applyShopOperation,
   createDefaultSnapshot,
@@ -32,7 +33,7 @@ async function authorized(request: Request) {
     ...session,
     deviceId: undefined,
     side: "web" as const,
-    clientId: String(request.headers.get("x-rrr-client-id") || "web-legacy").slice(0, 120)
+    clientId: String(session.deviceId || request.headers.get("x-rrr-client-id") || "web-legacy").slice(0, 120)
   };
   const device = await getActiveDevice(request);
   return device ? { ...device, legacyOwner: false, side: "windows" as const, clientId: String(device.deviceId).slice(0, 120) } : null;
@@ -137,6 +138,8 @@ export async function GET(request: Request) {
     }
 
     const storeId = identity.storeId!;
+    const licenseError = await getLicenseAccessError(await getDb(), identity.side, identity.clientId);
+    if (licenseError) return NextResponse.json({ error: licenseError, licenseBlocked: true }, { status: 403 });
     const purposeError = await enforceSyncPurpose(storeId, identity.side, identity.clientId, request);
     if (purposeError) return NextResponse.json({ error: purposeError, modeBlocked: true }, { status: 409 });
     const states = await ensureState(storeId, identity.legacyOwner);
@@ -191,14 +194,15 @@ export async function POST(request: Request) {
     }
 
     const storeId = identity.storeId!;
+    const licenseError = await getLicenseAccessError(await getDb(), identity.side, identity.clientId);
+    if (licenseError) return NextResponse.json({ error: licenseError, licenseBlocked: true }, { status: 403 });
     const purposeError = await enforceSyncPurpose(storeId, identity.side, identity.clientId, request);
     if (purposeError) return NextResponse.json({ error: purposeError, modeBlocked: true }, { status: 409 });
     if (request.headers.get("x-rrr-sync-purpose") === "automatic") await markAutomaticRun(storeId, identity.side, identity.clientId);
     const body = await request.json() as { ops?: ShopOperation[]; deviceId?: string };
     const ops = Array.isArray(body.ops) ? body.ops.slice(0, 100) : [];
     const deviceId = String(body.deviceId || identity.deviceId || "unknown-device").slice(0, 120);
-    const hasClientIdentity = Boolean(request.headers.get("x-rrr-client-id"));
-    if ((identity.deviceId && deviceId !== identity.deviceId) || (identity.side === "web" && hasClientIdentity && deviceId !== identity.clientId)) {
+    if ((identity.deviceId && deviceId !== identity.deviceId) || (identity.side === "web" && identity.clientId !== "web-legacy" && deviceId !== identity.clientId)) {
       return NextResponse.json({ error: "معرّف الجهاز لا يطابق هوية جلسة المزامنة." }, { status: 403 });
     }
     const db = await getDb();

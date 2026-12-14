@@ -26,7 +26,7 @@ async function sendVerification(email: string, token: string) {
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json() as { username?: string; email?: string; password?: string; accountId?: string; storeId?: string };
+    const body = await request.json() as { username?: string; email?: string; password?: string; accountId?: string; storeId?: string; deviceId?: string };
     const username = String(body.username || "").trim();
     const email = String(body.email || "").trim().toLowerCase();
     const password = String(body.password || "");
@@ -48,7 +48,8 @@ export async function POST(request: Request) {
       if (candidate !== user.passwordHash) return NextResponse.json({ error: "هذا الحساب موجود بالفعل، لكن كلمة المرور لا تطابقه." }, { status: 409 });
       if (user.emailVerified === true) {
         const id = String(user._id);
-        const token = createSession({ id, username: user.username, accountId: user.accountId, storeId: user.storeId, legacyOwner: user.legacyOwner });
+        const deviceId = String(body.deviceId || "").slice(0, 120);
+        const token = createSession({ id, username: user.username, accountId: user.accountId, storeId: user.storeId, legacyOwner: user.legacyOwner, deviceId });
         return NextResponse.json({ token, user: { id, username: user.username, email: user.email, role: user.role || "owner", accountId: user.accountId, storeId: user.storeId }, offlineCredential: { salt: user.salt, hash: user.passwordHash } });
       }
     } else {

@@ -6,7 +6,7 @@ export const runtime = "nodejs";
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json() as { username?: string; password?: string };
+    const body = await request.json() as { username?: string; password?: string; deviceId?: string };
     const username = String(body.username || "").trim();
     const password = String(body.password || "");
     if (!username || !password || username.length > 80 || password.length > 256) {
@@ -66,7 +66,8 @@ export async function POST(request: Request) {
       user = { ...user, accountId, storeId, legacyOwner: true };
     }
     const id = String(user._id);
-    const token = createSession({ id, username: user.username, accountId: user.accountId, storeId: user.storeId, legacyOwner: user.legacyOwner });
+    const deviceId = String(body.deviceId || "").slice(0, 120);
+    const token = createSession({ id, username: user.username, accountId: user.accountId, storeId: user.storeId, legacyOwner: user.legacyOwner, deviceId });
     return NextResponse.json({
       token,
       user: { id, username: user.username, email: user.email, role: user.role || "owner", accountId: user.accountId, storeId: user.storeId },
