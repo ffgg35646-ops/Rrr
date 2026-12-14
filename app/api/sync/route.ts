@@ -4,7 +4,7 @@ import { getDb, getMongoClient } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
 import { getActiveDevice } from "@/lib/device-sync-auth";
 import { getLicenseAccessError } from "@/lib/license-device";
-import { canApplyOperation, canAccessHRMSOperation, canAccessBranchOperation, canApproveInvoiceDiscount, restrictOperationForAccess, restrictSnapshotForAccess, type AccessContext } from "@/lib/access-control";
+import { canApplyOperation, canAccessHRMSOperation, canAccessBranchOperation, canApproveInvoiceDiscount, canDecideBusinessReturn, restrictOperationForAccess, restrictSnapshotForAccess, type AccessContext } from "@/lib/access-control";
 import {
   applyShopOperation,
   createDefaultSnapshot,
@@ -284,6 +284,34 @@ export async function POST(request: Request) {
           if (!canAccessBranchOperation(currentSnapshot, access, operation)) {
             rejection = "لا يمكنك تنفيذ هذه العملية على بيانات فرع آخر أو على إعدادات مالية مشتركة.";
             return;
+          }
+          if (operation.type === "business.record.save") {
+            const payload = operation.payload || {};
+            const systemKey = String(payload.systemKey || "");
+            const moduleKey = String(payload.moduleKey || "");
+            const input = payload.record && typeof payload.record === "object" ? payload.record as Record<string, unknown> : {};
+            const returnModules: Record<string, string> = {
+              pharmacy: "module-07",
+              "spare-parts": "module-09",
+              "computer-shop": "module-11"
+            };
+            if (returnModules[systemKey] === moduleKey && input.id) {
+              const systems = currentSnapshot.systemSettings.preferences?.businessSystems;
+              const modules = systems && typeof systems === "object"
+                ? (systems as Record<string, Record<string, Array<Record<string, unknown>>>>)[systemKey]
+                : undefined;
+              const stored = modules?.[moduleKey]?.find((row) => String(row.id || "") === String(input.id));
+              const requestedFinal = ["مقبول", "مرفوض"].includes(String(input.status || ""));
+              const storedFinal = Boolean(stored && ["مقبول", "مرفوض"].includes(String(stored.status || "")));
+              if (requestedFinal && !stored) {
+                rejection = "يجب حفظ المرتجع أولًا قيد المراجعة قبل اعتماد القرار.";
+                return;
+              }
+              if ((requestedFinal || storedFinal) && !canDecideBusinessReturn(access)) {
+                rejection = "اعتماد أو رفض المرتجع وتعديل قرار نهائي متاح لمدير مخوّل فقط.";
+                return;
+              }
+            }
           }
           if (operation.type === "item.delete" && !access.privileged) {
             rejection = "الحذف النهائي للصنف يؤثر على كل الفروع؛ يلزم تنفيذه من حساب إدارة مركزي مخوّل.";
