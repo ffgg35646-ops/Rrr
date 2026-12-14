@@ -899,7 +899,7 @@ export default function HomePage() {
           <div className="brand">
             <div className="brand-logo">س</div>
             <div className="brand-copy">
-              <strong>{snapshot.name || "REE"}</strong>
+              <strong>{snapshot.name || "السيستم"}</strong>
               <small>نظام إدارة الأعمال</small>
             </div>
             <span className="brand-version">PRO</span>
