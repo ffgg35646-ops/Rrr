@@ -48,6 +48,14 @@ function makeId() {
   return "op-" + Date.now() + "-" + Math.random().toString(16).slice(2);
 }
 
+function syncBearerForSession(session: AuthSession) {
+  if (session.localUser) {
+    if (session.remoteStaff) return session.token || "";
+    return session.deviceOwner ? session.deviceToken || "" : "";
+  }
+  return session.token || session.deviceToken || "";
+}
+
 async function passwordDigest(password: string, salt: string) {
   const enc = new TextEncoder();
   const key = await window.crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
@@ -236,7 +244,8 @@ export default function HomePage() {
   }
 
   async function refreshSyncMode(session: AuthSession, quiet = false) {
-    const bearer = session.deviceToken || session.token;
+    if (session.localUser && session.remoteStaff) return;
+    const bearer = syncBearerForSession(session);
     const side: SyncSide = session.localUser ? "windows" : "web";
     const db = localDb();
     if (!quiet) setSyncModeLoading(true);
@@ -311,7 +320,7 @@ export default function HomePage() {
   }
 
   async function uploadPendingOnly(session: AuthSession, purpose: "manual" | "automatic" | "passive-upload" = "passive-upload"): Promise<boolean> {
-    const bearer = session.deviceToken || session.token;
+    const bearer = syncBearerForSession(session);
     if (!navigator.onLine || !bearer || syncInProgressRef.current) return false;
     syncInProgressRef.current = true;
     try {
@@ -327,6 +336,7 @@ export default function HomePage() {
           "Content-Type": "application/json",
           Authorization: "Bearer " + bearer,
           "x-rrr-client-id": deviceId,
+          ...(session.remoteStaff ? { "x-rrr-device-id": deviceId } : {}),
           "x-rrr-sync-purpose": purpose
         },
         body: JSON.stringify({ ops: pending, deviceId })
@@ -362,12 +372,12 @@ export default function HomePage() {
   }
 
   async function requestCounterpartTransfer(session: AuthSession): Promise<string | null> {
-    const bearer = session.deviceToken || session.token;
+    const bearer = syncBearerForSession(session);
     if (!bearer || !navigator.onLine) return "يلزم اتصال الجهاز بالإنترنت لإرسال طلب التحديث.";
     const deviceId = await getLocalClientId();
     const response = await fetch("/api/sync/transfer", {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId },
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId, ...(session.remoteStaff ? { "x-rrr-device-id": deviceId } : {}) },
       body: JSON.stringify({ action: "request" })
     });
     const data = await response.json();
@@ -376,7 +386,7 @@ export default function HomePage() {
   }
 
   async function pullRemoteOnly(session: AuthSession): Promise<boolean> {
-    const bearer = session.deviceToken || session.token;
+    const bearer = syncBearerForSession(session);
     if (!navigator.onLine || !bearer || syncInProgressRef.current) return false;
     syncInProgressRef.current = true;
     try {
@@ -388,7 +398,7 @@ export default function HomePage() {
       let cursor = await db.kv.get("syncCursor");
       if (typeof cursor?.value !== "number") {
         const bootstrap = await fetch("/api/sync?bootstrap=1", {
-          headers: { Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId, "x-rrr-sync-purpose": "passive-pull" }
+          headers: { Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId, ...(session.remoteStaff ? { "x-rrr-device-id": deviceId } : {}), "x-rrr-sync-purpose": "passive-pull" }
         });
         const initial = await bootstrap.json();
         if (!bootstrap.ok) throw new Error(initial.error || "تعذر تجهيز استقبال التحديثات.");
@@ -413,7 +423,7 @@ export default function HomePage() {
         return false;
       }
       const response = await fetch("/api/sync?since=" + encodeURIComponent(String(cursor.value)), {
-        headers: { Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId, "x-rrr-sync-purpose": "passive-pull" }
+        headers: { Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId, ...(session.remoteStaff ? { "x-rrr-device-id": deviceId } : {}), "x-rrr-sync-purpose": "passive-pull" }
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "تعذر استقبال تحديثات الجهاز الآخر.");
@@ -835,12 +845,11 @@ export default function HomePage() {
       baseVersion: snapshot.version,
       createdAt: new Date().toISOString()
     };
-    const isWebStaff = Boolean(auth && !auth.localUser && !["owner", "admin"].includes(String(auth.user.role || "").toLowerCase()));
-    const isLocalAdmin = Boolean(auth?.localUser && auth.user.role === "admin");
-    // The web login response carries branchId; LocalUser is also used by Windows and intentionally remains unchanged.
-    const webBranchId = auth && !auth.localUser
-      ? String((auth.user as typeof auth.user & { branchId?: string }).branchId || "")
-      : "";
+    const isWebStaff = Boolean(auth && (!auth.localUser || auth.remoteStaff) && !["owner", "admin"].includes(String(auth.user.role || "").toLowerCase()));
+    const isLocalAdmin = Boolean(auth?.localUser && !auth.remoteStaff && auth.deviceOwner && auth.user.role === "admin");
+    const webBranchId = auth && (!auth.localUser || auth.remoteStaff)
+      ? String(auth.user.branchId || "")
+      : String(auth?.user.branchId || "");
     const webAccess = { privileged: isLocalAdmin, roleName: auth!.user.role, branchId: webBranchId };
     if (isWebStaff && (
       !canApplyOperation(snapshot, webAccess, operation) ||
@@ -1018,7 +1027,7 @@ export default function HomePage() {
   const pageIsHome = activePage === "الرئيسية";
   const labelForType = (type: string) => type === "sale" ? "بيع" : type === "purchase" ? "شراء" : type === "expense" ? "مصروف" : type;
   const isPrivilegedPageUser = Boolean(auth && (auth.user.role === "admin" || (!auth.localUser && auth.user.role === "owner")));
-  const pageRoleAccess = auth && !auth.localUser && !isPrivilegedPageUser
+  const pageRoleAccess = auth && (!auth.localUser || auth.remoteStaff) && !isPrivilegedPageUser
     ? { privileged:false, roleName:auth.user.role }
     : null;
   const pagePermission: Record<string, string> = {
