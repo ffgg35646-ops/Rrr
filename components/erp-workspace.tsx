@@ -799,7 +799,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
                     <td><TextInput className="erp-inline-number" type="number" min="0.01" step="0.01" value={line.q} onChange={(e) => setCart((old) => old.map((x) => x.itemId === line.itemId && String(x.variantId || "") === String(line.variantId || "") ? { ...x, q: Number(e.target.value) } : x))} /></td>
                     <td><TextInput className="erp-inline-number" type="number" min="0" step="0.01" value={line.p} onChange={(e) => setCart((old) => old.map((x) => x.itemId === line.itemId && String(x.variantId || "") === String(line.variantId || "") ? { ...x, p: Number(e.target.value) } : x))} /></td>
                     <td>{formatMoney(line.q * line.p)}</td>
-                    <td><Action kind="danger" type="button" onClick={() => setCart((old) => old.filter((x) => !(x.itemId === line.itemId && String(x.variantId || "") === String(line.variantId || "")))}>×</Action></td>
+                    <td><Action kind="danger" type="button" onClick={() => setCart((old) => old.filter((x) => !(x.itemId === line.itemId && String(x.variantId || "") === String(line.variantId || ""))))}>×</Action></td>
                   </tr>;
                 })}
                 {!cart.length && <Empty>لم تتم إضافة أصناف بعد.</Empty>}
@@ -1098,7 +1098,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
                 <td>{item?.n || "صنف غير موجود"}{variant ? " · " + variant.color + " · " + variant.size : ""}</td><td>{item?.unit || "—"}</td>
                 <td><TextInput className="erp-inline-number" type="number" min="0.01" step="0.01" value={line.q} onChange={(event) => setCart((old) => old.map((entry) => entry.itemId === line.itemId && String(entry.variantId || "") === String(line.variantId || "") ? { ...entry, q: Number(event.target.value) } : entry))} /></td>
                 <td><TextInput className="erp-inline-number" type="number" min="0" step="0.01" value={line.p} onChange={(event) => setCart((old) => old.map((entry) => entry.itemId === line.itemId && String(entry.variantId || "") === String(line.variantId || "") ? { ...entry, p: Number(event.target.value) } : entry))} /></td>
-                <td>{formatMoney(line.q * line.p)}</td><td><Action kind="danger" type="button" onClick={() => setCart((old) => old.filter((entry) => !(entry.itemId === line.itemId && String(entry.variantId || "") === String(line.variantId || "")))}>×</Action></td>
+                <td>{formatMoney(line.q * line.p)}</td><td><Action kind="danger" type="button" onClick={() => setCart((old) => old.filter((entry) => !(entry.itemId === line.itemId && String(entry.variantId || "") === String(line.variantId || ""))))}>×</Action></td>
               </tr>; })}
               {!cart.length && <Empty>أضف الأصناف لعرض السعر.</Empty>}
             </DataTable>
