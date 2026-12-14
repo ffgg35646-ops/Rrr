@@ -101,6 +101,16 @@ export default function HomePage() {
     }).rrrDesktop;
 
     if (bridge) {
+      // The Electron user-data identity is the source of truth on Windows.
+      // Clearing browser storage must never create a new Windows license identity.
+      const nativeIdentity = await bridge.getDeviceIdentity?.();
+      if (nativeIdentity?.deviceId && nativeIdentity.deviceSecret) {
+        await db.kv.put({ key: "deviceId", value: nativeIdentity.deviceId });
+        await db.kv.put({ key: "deviceSecret", value: nativeIdentity.deviceSecret });
+        return nativeIdentity.deviceId;
+      }
+
+      // Migrate a pairing identity created by older app versions into userData.
       if (typeof savedId?.value === "string" && savedId.value) {
         const secret = typeof savedSecret?.value === "string" && savedSecret.value.length >= 32
           ? savedSecret.value
@@ -108,12 +118,6 @@ export default function HomePage() {
         await bridge.saveDeviceIdentity?.({ deviceId: savedId.value, deviceSecret: secret });
         if (secret !== savedSecret?.value) await db.kv.put({ key: "deviceSecret", value: secret });
         return savedId.value;
-      }
-      const nativeIdentity = await bridge.getDeviceIdentity?.();
-      if (nativeIdentity?.deviceId && nativeIdentity.deviceSecret) {
-        await db.kv.put({ key: "deviceId", value: nativeIdentity.deviceId });
-        await db.kv.put({ key: "deviceSecret", value: nativeIdentity.deviceSecret });
-        return nativeIdentity.deviceId;
       }
     }
 
