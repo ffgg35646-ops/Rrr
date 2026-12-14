@@ -524,8 +524,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!stages.includes(input.stage)) throw new Error("مرحلة الصفقة غير صحيحة.");
       const value = Number(input.expectedValue || 0);
       if (!Number.isFinite(value) || value < 0) throw new Error("القيمة المتوقعة لا يمكن أن تكون سالبة.");
-      const phone = String(input.phone || "").replace(/[\\s()-]/g, "");
-      if (phone && state.crmLeads.some((lead) => lead.id !== input.id && String(lead.phone || "").replace(/[\\s()-]/g, "") === phone)) {
+      const phone = String(input.phone || "").replace(/[\s()-]/g, "");
+      if (phone && state.crmLeads.some((lead) => lead.id !== input.id && String(lead.phone || "").replace(/[\s()-]/g, "") === phone)) {
         throw new Error("رقم الهاتف مسجل بالفعل في عميل محتمل آخر.");
       }
       const current = state.crmLeads.find((lead) => lead.id === input.id);
@@ -557,10 +557,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!lead) throw new Error("العميل المحتمل غير موجود.");
       if (lead.partyId) throw new Error("تم تحويل العميل المحتمل إلى حساب عميل بالفعل.");
       if (["مفقودة", "جديدة"].includes(lead.stage)) throw new Error("تواصل مع العميل وتأهلت الصفقة قبل تحويلها إلى عميل.");
-      const phone = String(lead.phone || "").replace(/[\\s()-]/g, "");
+      const phone = String(lead.phone || "").replace(/[\s()-]/g, "");
       const email = String(lead.email || "").trim().toLowerCase();
       const existing = state.parties.find((party) => party.c === 1 && (
-        (phone && String(party.phone || "").replace(/[\\s()-]/g, "") === phone) ||
+        (phone && String(party.phone || "").replace(/[\s()-]/g, "") === phone) ||
         (email && String(party.email || "").trim().toLowerCase() === email)
       ));
       const partyId = existing?.id || ("crm-" + lead.id);
@@ -659,7 +659,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!shift || shift.status !== "مفتوحة") throw new Error("الوردية غير موجودة أو مغلقة بالفعل.");
       if (!Number.isFinite(closingCash) || closingCash < 0) throw new Error("النقدية الفعلية غير صحيحة.");
       const cashMovements = state.docs.filter((doc) => doc.shiftId === shift.id).reduce((total, doc) => {
-        const cashAmount = (doc.paymentParts || []).filter((part) => part.account === 0).reduce((sum, part) => sum + Number(part.amount || 0), 0);
+        const cashAmount = Array.isArray(doc.paymentParts)
+          ? doc.paymentParts.filter((part) => part.account === 0).reduce((sum, part) => sum + Number(part.amount || 0), 0)
+          : (Number(doc.pay) === 0 ? Number(doc.paidAmount ?? doc.total ?? 0) : 0);
         return total + (doc.name === "مرتجع مبيعات" ? -cashAmount : cashAmount);
       }, 0);
       const expectedCash = Math.round((shift.openingCash + cashMovements) * 100) / 100;
