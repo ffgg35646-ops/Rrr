@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { getUserFacingError } from "@/lib/user-facing-error";
 import type { ShopSnapshot } from "@/lib/shop-data";
 import DevicePairingScreen from "@/components/device-pairing-screen";
@@ -41,6 +41,8 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession,onAu
  const [newMethodAccount,setNewMethodAccount]=useState("الخزائن النقدية");
  const [newMethodTreasury,setNewMethodTreasury]=useState("");
  const [newExpenseAccount,setNewExpenseAccount]=useState("");
+ const [apiClients,setApiClients]=useState<ApiClient[]>([]);
+ const [apiKeyOnce,setApiKeyOnce]=useState("");
  const get=<T,>(key:string,fallback:T):T=>(prefs[key]===undefined?fallback:prefs[key]) as T;
  const patch=(key:string,value:unknown)=>setPrefs(old=>({...old,[key]:value}));
  const defaults={
@@ -68,11 +70,43 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession,onAu
  const methods=asArray<PaymentMethod>(get("paymentMethods",[]),[]);
  const expenses=asArray<ExpenseCategory>(get("expenseCategories",[]),[]);
  const taxes=asArray<TaxRate>(get("taxRates",[]),[]);
- const apis=asArray<ApiClient>(get("apiClients",[]),[]);
+
  const customFields=asArray<CustomField>(get("customFields",[]),[]);
  const branches=snapshot.branches.filter(b=>!b.off);
  const templates=snapshot.systemSettings.invoiceTemplates;
  const treasuries=snapshot.treasuries.filter(t=>t.active);
+ useEffect(()=>{
+  const token=authSession?.token;
+  if(!token)return;
+  let cancelled=false;
+  void fetch("/api/integrations/clients",{headers:{authorization:"Bearer "+token},cache:"no-store"})
+   .then(async response=>{const result=await response.json() as {clients?:ApiClient[];error?:string};if(!response.ok)throw new Error(result.error||"تعذر تحميل مفاتيح API.");if(!cancelled)setApiClients(result.clients||[]);})
+   .catch(error=>{if(!cancelled)setNotice(error instanceof Error?error.message:"تعذر تحميل مفاتيح API.");});
+  return ()=>{cancelled=true;};
+ },[authSession?.token]);
+ const createApiClient=async()=>{
+  if(!newName.trim()||!authSession?.token)return;
+  setBusy(true);setNotice("");setApiKeyOnce("");
+  try{
+   const response=await fetch("/api/integrations/clients",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+authSession.token},body:JSON.stringify({action:"create",name:newName.trim(),role:newApiRole,branchId:newApiBranch})});
+   const result=await response.json() as {error?:string;client?:ApiClient;apiKey?:string};
+   if(!response.ok||!result.client||!result.apiKey)throw new Error(result.error||"تعذر إنشاء مفتاح API.");
+   setApiClients(old=>[result.client!,...old]);setApiKeyOnce(result.apiKey);setNewName("");
+   setNotice("تم إنشاء المفتاح. انسخه الآن؛ لن يظهر كاملًا مرة أخرى.");
+  }catch(error){setNotice(getUserFacingError(error,"تعذر إنشاء مفتاح API."));}
+  finally{setBusy(false);}
+ };
+ const revokeApiClient=async(id:string)=>{
+  if(!authSession?.token)return;
+  setBusy(true);setNotice("");
+  try{
+   const response=await fetch("/api/integrations/clients",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+authSession.token},body:JSON.stringify({action:"revoke",id})});
+   const result=await response.json() as {error?:string;success?:boolean};
+   if(!response.ok||!result.success)throw new Error(result.error||"تعذر إيقاف المفتاح.");
+   setApiClients(old=>old.map(client=>client.id===id?{...client,active:false}:client));setNotice("تم إيقاف مفتاح API وإلغاء صلاحيته.");
+  }catch(error){setNotice(getUserFacingError(error,"تعذر إيقاف مفتاح API."));}
+  finally{setBusy(false);}
+ };
  const save=async(next:Preferences=prefs)=>{
   setBusy(true);try{await onCommit("system.settings.save",{settings:{...snapshot.systemSettings,preferences:next}});setPrefs(next);setNotice("تم حفظ الإعدادات محليًا وإضافتها إلى قائمة المزامنة.");}
   catch(error){setNotice(getUserFacingError(error, "تعذر حفظ الإعدادات."));}
@@ -104,7 +138,7 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession,onAu
   {tab==="custom_fields"&&<section style={card}><h2>مجموعات الحقول الإضافية</h2><div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))",gap:9}}><Field label="اسم المجموعة"><input style={input} value={newGroup} onChange={e=>setNewGroup(e.target.value)}/></Field><Field label="اسم الحقل"><input style={input} value={newName} onChange={e=>setNewName(e.target.value)}/></Field></div><button style={button} type="button" onClick={()=>{if(!newGroup.trim()||!newName.trim())return;patch("customFields",[...customFields,{id:makeId(),group:newGroup.trim(),name:newName.trim(),entity:"العملاء",type:"نص",required:false}]);setNewName("");}}>إضافة حقل</button>{customFields.map(f=>row(f.group+" · "+f.name,f.entity+" · "+f.type,()=>patch("customFields",customFields.filter(x=>x.id!==f.id))))}{!customFields.length&&<p style={{color:"#7b8496"}}>لا توجد مجموعات حقول إضافية بعد.</p>}</section>}
   {tab==="importing"&&<section style={card}><h2>استيراد البيانات</h2><p>استيراد أصناف ومخزون وعملاء وموردين من ملفات CSV بعد مراجعة جميع السجلات. تُحفظ الدفعة كعملية واحدة؛ إذا فشل أي سجل تُرفض الدفعة بالكامل.</p><DataImportScreen snapshot={snapshot} onCommit={onCommit}/></section>}
   {tab==="coding"&&<section style={card}><h2>تكويد الفواتير</h2><div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(150px,1fr))",gap:12}}><Field label="البادئة"><input style={input} value={String(coding.prefix)} onChange={e=>updateObject("coding",coding,"prefix",e.target.value.replace(/[^A-Za-z0-9_-]/g,"").slice(0,16))}/></Field><Field label="طول الرقم"><input style={input} type="number" min="1" max="12" value={Number(coding.length)} onChange={e=>updateObject("coding",coding,"length",Number(e.target.value))}/></Field><Field label="التسلسل الحالي"><input style={input} type="number" min="1" value={Number(coding.sequence)} onChange={e=>updateObject("coding",coding,"sequence",Number(e.target.value))}/></Field></div><div style={{background:"#f5f6fa",padding:13,borderRadius:8}}>مثال الرقم التالي: <b>{String(coding.prefix || "INV")}-{String(new Date().getFullYear()).slice(-2)}-{String(Math.max(1,Number(coding.sequence)||1)).padStart(Math.min(12,Math.max(1,Number(coding.length)||6)),"0")}</b><small style={{display:"block",marginTop:6,color:"#667085"}}>يُطبق البادئة وطول التسلسل على فواتير البيع والمرتجعات من الفاتورة العادية ونقاط البيع وتحويل عروض الأسعار.</small></div></section>}
-  {tab==="api"&&<section style={card}><h2>API Clients & WebHooks</h2><div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:9}}><Field label="اسم API Client"><input style={input} value={newName} onChange={e=>setNewName(e.target.value)}/></Field><Field label="الدور الوظيفي"><select style={input} value={newApiRole} onChange={e=>setNewApiRole(e.target.value)}>{snapshot.systemSettings.roles.map(r=><option key={r.id}>{r.name}</option>)}</select></Field><Field label="الفرع"><select style={input} value={newApiBranch} onChange={e=>setNewApiBranch(e.target.value)}>{branches.map(b=><option key={b.id} value={b.id}>{b.n}</option>)}</select></Field></div><button style={button} type="button" onClick={()=>{if(!newName.trim())return;patch("apiClients",[...apis,{id:makeId(),name:newName.trim(),role:newApiRole,branchId:newApiBranch,active:true}]);setNewName("");}}>إنشاء API Client</button>{apis.map(a=>row(a.name,snapshot.branches.find(b=>b.id===a.branchId)?.n+" · "+a.role+(a.active?" · نشط":" · موقوف"),()=>patch("apiClients",apis.filter(x=>x.id!==a.id))))}<small style={{color:"#8a5a00"}}>هذه سجلات تعريفية فقط؛ لم يتم إنشاء مفاتيح API أو تفعيل Webhooks أو منح وصول خارجي.</small></section>}
+  {tab==="api"&&<section style={card}><h2>إدارة مفاتيح API</h2><p>أنشئ مفتاحًا للتكاملات الخارجية. المفتاح يمنح قراءة البيانات المسموح بها فقط حسب الدور والفرع المختارين.</p><div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:9}}><Field label="اسم التكامل"><input style={input} value={newName} onChange={e=>setNewName(e.target.value)}/></Field><Field label="الدور الوظيفي"><select style={input} value={newApiRole} onChange={e=>setNewApiRole(e.target.value)}>{snapshot.systemSettings.roles.map(r=><option key={r.id}>{r.name}</option>)}</select></Field><Field label="الفرع"><select style={input} value={newApiBranch} onChange={e=>setNewApiBranch(e.target.value)}>{branches.map(b=><option key={b.id} value={b.id}>{b.n}</option>)}<option value="*">جميع الفروع</option></select></Field></div><button style={button} type="button" disabled={busy||!authSession?.token} onClick={()=>void createApiClient()}>إنشاء مفتاح API</button>{apiKeyOnce&&<div style={{display:"grid",gap:7,background:"#f4f6fb",padding:12,borderRadius:8}}><b>المفتاح الجديد — انسخه الآن</b><code style={{direction:"ltr",wordBreak:"break-all"}}>{apiKeyOnce}</code><button type="button" style={button} onClick={()=>void navigator.clipboard.writeText(apiKeyOnce)}>نسخ المفتاح</button></div>}{apiClients.map(a=>row(a.name,(snapshot.branches.find(b=>b.id===a.branchId)?.n||"جميع الفروع")+" · "+a.role+" · "+a.keyPrefix+(a.active?" · نشط":" · موقوف"),a.active?()=>void revokeApiClient(a.id):undefined))}<div style={{display:"grid",gap:6}}><b>نقطة القراءة</b><code dir="ltr">GET /api/integrations/v1/snapshot</code><small>أرسل المفتاح في الترويسة x-api-key. يتم تطبيق صلاحيات الدور والفرع، ولا يُسمح بالكتابة عبر هذا المسار.</small><small style={{color:"#8a5a00"}}>إرسال Webhooks تلقائيًا غير مفعّل؛ لا يتم تسجيل أي عنوان ويب خارجي أو ادعاء إرسال أحداث.</small></div></section>}
   {tab==="printer"&&<section style={card}><h2>إعدادات الطباعة</h2><div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))",gap:12}}><Field label="قالب الفاتورة"><select style={input} value={String(printer.templateId)} onChange={e=>updateObject("printer",printer,"templateId",e.target.value)}><option value="">قالب النظام الافتراضي</option>{templates.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></Field><Field label="حجم الورق"><select style={input} value={String(printer.paperSize)} onChange={e=>updateObject("printer",printer,"paperSize",e.target.value)}><option>A4</option><option>80mm حراري</option></select></Field><Field label="اتجاه الورقة"><select style={input} value={String(printer.orientation)} onChange={e=>updateObject("printer",printer,"orientation",e.target.value)}><option>طولي</option><option>عرضي</option></select></Field><Field label="عدد النسخ"><input style={input} type="number" min="1" max="10" value={Number(printer.copies)} onChange={e=>updateObject("printer",printer,"copies",Number(e.target.value))}/></Field></div><Toggle label="الطباعة التلقائية بعد الحفظ" checked={Boolean(printer.autoPrint)} onChange={v=>updateObject("printer",printer,"autoPrint",v)}/><small style={{color:"#8a5a00"}}>حفظ تفضيلات الطباعة لا يثبت تعريف الطابعة؛ ربط الطباعة المباشرة يعتمد على تطبيق سطح المكتب.</small></section>}
   {tab==="sync"&&<section style={card}><DevicePairingScreen session={authSession as AuthSession} onSessionUpdate={onAuthSessionUpdate || (()=>undefined)}/></section>}
   <div style={{display:"flex",justifyContent:"flex-start"}}><button type="button" disabled={busy} style={{...button,opacity:busy ? 0.65 : 1}} onClick={()=>save()}>{busy?"جارٍ الحفظ…":"حفظ الإعدادات"}</button></div>
