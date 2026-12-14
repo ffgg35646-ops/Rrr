@@ -28,6 +28,7 @@ export type InvoiceDoc = {
   date: string; hour: number; createdAt: string;
   paymentParts?: Array<{ account: number; amount: number }>;
   sourceSystem?: string;
+  deliveryOrderId?: string;
   taxAmount?: number;
   purchaseOrderId?: string;
   returnDueOffset?: number;
@@ -59,7 +60,7 @@ export type ERPTask = {
   startDate: string; dueDate: string; estimateHours: number; actualHours: number;
   comments: ERPTaskComment[]; createdAt: string; updatedAt: string;
 };
-export type DeliveryOrder = { id: string; code: string; partyId: string; phone: string; address: string; branchId: string; lines: InvoiceLine[]; shippingFee: number; discountTotal?: number; total: number; sourceSystem?: string; status: "جديد" | "قيد التجهيز" | "خرج للشحن" | "تم التسليم" | "ملغي"; company: string; trackingNo: string; notes: string; createdAt: string; };
+export type DeliveryOrder = { id: string; code: string; partyId: string; phone: string; address: string; branchId: string; lines: InvoiceLine[]; shippingFee: number; discountTotal?: number; total: number; sourceSystem?: string; status: "جديد" | "قيد التجهيز" | "خرج للشحن" | "تم التسليم" | "ملغي"; invoiceId?: string; company: string; trackingNo: string; notes: string; createdAt: string; };
 export type ClothingPromotion = { id: string; name: string; kind: "p" | "v"; value: number; target: "all" | "category" | "item"; targetId: string; startsAt: string; endsAt: string; active: boolean; };
 export type CapitalMovement = { id: string; date: string; kind: "إضافة" | "سحب"; amount: number; account: AccountIndex; note: string; };
 export type CashierShift = {
@@ -802,8 +803,13 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!["جديد", "قيد التجهيز", "خرج للشحن", "تم التسليم", "ملغي"].includes(status)) throw new Error("حالة الشحن غير صحيحة.");
       if (order.status === "تم التسليم" || order.status === "ملغي") throw new Error("لا يمكن تغيير طلب تم تسليمه أو إلغاؤه.");
       if (status === "تم التسليم") {
+        const invoiceId = operation.id + "-delivery-invoice";
+        // Mark the server-stored order as the source of this invoice before posting it.
+        // The outer operation is atomic, so a failed invoice rolls this transition back.
+        order.status = "تم التسليم";
+        order.invoiceId = invoiceId;
         const invoice = {
-          id: operation.id + "-delivery-invoice", code: "SHP-INV-" + order.code,
+          id: invoiceId, deliveryOrderId: order.id, code: "SHP-INV-" + order.code,
           name: "المبيعات", partyId: order.partyId, branchId: order.branchId, cart: order.lines,
           disc: Number(order.discountTotal || 0), shippingFee: order.shippingFee, total: order.total, sourceSystem: order.sourceSystem, refId: null, sellerId: null,
           pay: -1, paidAmount: 0, paymentParts: [], reason: "فاتورة أوردر شحن " + order.code,
@@ -2376,19 +2382,30 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         }
       }
       if (doc.code && state.docs.some((entry) => entry.id !== doc.id && entry.code === doc.code)) throw new Error("رقم الفاتورة مستخدم بالفعل.");
+      const linkedDeliveryOrder = doc.deliveryOrderId
+        ? state.deliveryOrders.find((entry) => entry.id === String(doc.deliveryOrderId))
+        : undefined;
+      const validDeliveryInvoiceLink = Boolean(linkedDeliveryOrder &&
+        linkedDeliveryOrder.status === "تم التسليم" &&
+        linkedDeliveryOrder.invoiceId === doc.id &&
+        linkedDeliveryOrder.partyId === doc.partyId &&
+        linkedDeliveryOrder.branchId === String(doc.branchId || "") &&
+        String(linkedDeliveryOrder.sourceSystem || "") === String(doc.sourceSystem || "") &&
+        linkedDeliveryOrder.lines.length === doc.cart.length &&
+        linkedDeliveryOrder.lines.every((line, index) => {
+          const invoiceLine = doc.cart[index];
+          return line.itemId === invoiceLine.itemId &&
+            String(line.variantId || "") === String(invoiceLine.variantId || "") &&
+            Number(line.q) === Number(invoiceLine.q) &&
+            Number(line.p) === Number(invoiceLine.p) &&
+            Number(line.cost) === Number(invoiceLine.cost);
+        }));
+      if (doc.deliveryOrderId && !validDeliveryInvoiceLink) throw new Error("فاتورة الشحن لا تطابق طلبًا مسلّمًا ومعتمدًا.");
       const configuredLimit = Number(state.systemSettings.preferences?.cashierDiscountLimitPercent ?? 10);
-      const verifiedPromotionDiscount = isSale && !isReturn && doc.sourceSystem === "clothing"
-        ? totalOf(doc.cart, (line) => {
-            const item = findItem(state, line.itemId);
-            const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId && !entry.off) : undefined;
-            const basePrice = Number(variant?.price ?? item.price);
-            const promotion = state.clothingPromotions.filter((offer) =>
-              offer.active && offer.startsAt <= String(doc.date || today()) && offer.endsAt >= String(doc.date || today()) &&
-              (offer.target === "all" || (offer.target === "category" && offer.targetId === item.cat) || (offer.target === "item" && offer.targetId === item.id))
-            ).reduce((best, offer) => Math.max(best, Math.min(basePrice,
-              offer.kind === "p" ? basePrice * Number(offer.value) / 100 : Number(offer.value))), 0);
-            return Number(line.q) * promotion;
-          })
+      // Only the promotion discount persisted on a delivered server-side clothing order
+      // is exempt. A clothing label alone cannot turn manual discounts into promotions.
+      const verifiedPromotionDiscount = isSale && !isReturn && validDeliveryInvoiceLink && doc.sourceSystem === "clothing"
+        ? Number(linkedDeliveryOrder?.discountTotal || 0)
         : 0;
       const manualDiscount = Math.max(0, discount - verifiedPromotionDiscount);
       if (isSale && doc.name === "المبيعات" && grossAmount > 0 &&
