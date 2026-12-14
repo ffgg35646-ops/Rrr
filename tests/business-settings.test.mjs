@@ -74,3 +74,41 @@ test("HR payroll requires attendance when configured and calculates from employe
     record: { id: "payroll-duplicate", employeeId: "employee-payroll-1", month: "2026-12", allowances: 0, deductions: 0 }
   }, "payroll-duplicate")), /بالفعل/);
 });
+
+test("party edits preserve balances unless account editing is enabled", () => {
+  let state = createDefaultSnapshot();
+  state = applyShopOperation(state, operation("party.save", {
+    party: { id: "party-balance-1", n: "عميل اختبار", phone: "", c: 1, bal: 750 }
+  }, "party-create-balance"));
+  state = applyShopOperation(state, operation("party.save", {
+    party: { id: "party-balance-1", n: "عميل اختبار معدل", phone: "", c: 1, bal: 0 }
+  }, "party-edit-preserve"));
+  assert.equal(state.parties.find((party) => party.id === "party-balance-1")?.bal, 750);
+  assert.equal(state.partyLog[0].after, 750);
+  state.systemSettings.preferences = { clients: { allowEditAccount: true } };
+  state = applyShopOperation(state, operation("party.save", {
+    party: { id: "party-balance-1", n: "عميل اختبار معدل", phone: "", c: 1, bal: 500 }
+  }, "party-edit-adjust"));
+  assert.equal(state.parties.find((party) => party.id === "party-balance-1")?.bal, 500);
+  assert.equal(state.partyLog[0].after, 500);
+  assert.equal(state.partyLog[0].amount, -250);
+});
+
+test("party custom required fields and responsible employee settings are enforced", () => {
+  let state = createDefaultSnapshot();
+  state.systemSettings.preferences = {
+    clients: { enableResponsibleEmployee: true },
+    customFields: [{ id: "custom-1", name: "رقم ملف العميل", entity: "العملاء", type: "نص", required: true }]
+  };
+  state = applyShopOperation(state, operation("user.save", {
+    user: { id: "responsible-1", n: "مسؤول", user: "responsible1", branchId: "branch-main", phone: "", email: "", role: "مدير" }
+  }, "seed-responsible"));
+  assert.throws(() => applyShopOperation(state, operation("party.save", {
+    party: { id: "party-custom-invalid", n: "عميل", phone: "", c: 1, bal: 0, responsibleUserId: "responsible-1" }
+  }, "party-custom-invalid")), /الحقل الإضافي/);
+  state = applyShopOperation(state, operation("party.save", {
+    party: { id: "party-custom-valid", n: "عميل", phone: "", c: 1, bal: 0, responsibleUserId: "responsible-1", customData: { "custom-1": "C-100" } }
+  }, "party-custom-valid"));
+  assert.equal(state.parties.find((party) => party.id === "party-custom-valid")?.responsibleUserId, "responsible-1");
+  assert.equal(state.parties.find((party) => party.id === "party-custom-valid")?.customData?.["custom-1"], "C-100");
+});
