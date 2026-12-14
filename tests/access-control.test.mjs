@@ -17,7 +17,7 @@ const configuredSnapshot = () => {
   }];
   snapshot.items = [{ id: "item-1", code: "100", n: "صنف", bar: "", cat: "", unit: "قطعة", cost: 1, price: 2, min: 0, stock: {} }];
   snapshot.hrms.employees = [{ id: "employee-1", name: "موظف" }];
-  snapshot.docs = [{ id: "invoice-1", name: "فاتورة", partyId: "", cart: [], disc: 0, total: 0, refId: null, sellerId: null, pay: 0, date: "2026-12-14", hour: 1, createdAt: "2026-12-14" }];
+  snapshot.docs = [{ id: "invoice-1", name: "فاتورة", partyId: "", branchId: "branch-main", cart: [], disc: 0, total: 0, refId: null, sellerId: null, pay: 0, date: "2026-12-14", hour: 1, createdAt: "2026-12-14" }];
   return snapshot;
 };
 
