@@ -14,8 +14,11 @@ export default function VerifyEmailPage() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    setToken(params.get("token") || "");
-    setShowResend(!params.get("token"));
+    const value = params.get("token") || "";
+    setToken(value);
+    setShowResend(!value);
+    if (params.get("invalid") === "1") setError("رابط التأكيد غير صالح. افتح أحدث رسالة من Gmail أو اطلب رابطًا جديدًا.");
+    else if (!value) setError("أدخل بريد الحساب لإرسال رابط تأكيد جديد، أو افتح رابط التأكيد الموجود في رسالة Gmail.");
   }, []);
 
   async function confirm() {
@@ -54,7 +57,7 @@ export default function VerifyEmailPage() {
       <div className="login-brand"><div className="login-mark">س</div><div><strong>السيستم</strong><small>تفعيل حساب الموقع</small></div></div>
       <div className="auth-step">تأكيد البريد الإلكتروني · 01</div>
       <h1>{verified ? "تم تفعيل حسابك" : "تأكيد ملكية البريد الإلكتروني"}</h1>
-      <p className="login-help">{verified ? "أصبح حسابك جاهزًا. يمكنك الآن تسجيل الدخول واستخدام النظام." : "اضغط على زر التأكيد بعد فتح الرابط من بريدك. لن يتم تفعيل الحساب بمجرد معاينة الرسالة."}</p>
+      <p className="login-help">{verified ? "أصبح حسابك جاهزًا. يمكنك الآن تسجيل الدخول واستخدام النظام." : token ? "افتح رابط التأكيد من رسالة Gmail، ثم اضغط تأكيد الحساب. لن يتم تفعيل الحساب بمجرد معاينة الرسالة." : "لا يوجد رمز تأكيد في هذه الصفحة. اكتب بريد الحساب لإعادة إرسال رابط جديد من Gmail."}</p>
       {verified ? <div className="auth-complete"><span>✓</span><b>الحساب مؤكد</b><p>{message}</p><Link className="primary login-submit auth-button-link" href="/">الانتقال لتسجيل الدخول</Link></div> : <>
         {token && <button className="primary login-submit" disabled={busy} onClick={() => void confirm()}>{busy ? "جارٍ التأكيد..." : "تأكيد الحساب الآن"}</button>}
         {showResend && <form onSubmit={resend} className="auth-resend">
