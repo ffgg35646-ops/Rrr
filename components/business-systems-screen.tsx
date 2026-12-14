@@ -182,6 +182,9 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   const [message, setMessage] = useState("");
   const [certificateToPrint, setCertificateToPrint] = useState<RecordRow | null>(null);
   const [orderToPrint, setOrderToPrint] = useState<RecordRow | null>(null);
+  const [orderLines, setOrderLines] = useState<Array<{ itemCode: string; itemName: string; quantity: number; unitPrice: number }>>([]);
+  const [draftItemCode, setDraftItemCode] = useState("");
+  const [draftItemQuantity, setDraftItemQuantity] = useState("1");
   const [reportFrom, setReportFrom] = useState("");
   const [reportTo, setReportTo] = useState("");
   const [reportSection, setReportSection] = useState("all");
@@ -193,6 +196,11 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   const moduleIndex = selected && activeModuleDef ? selected.modules.findIndex((item) => item.key === activeModuleDef.key) : -1;
   const activeFields = selected && moduleIndex >= 0 ? (moduleFields[selected.key]?.[moduleIndex] || selected.fields) : [];
   const rows = selected && activeModuleDef && Array.isArray(allData[selected.key]?.[activeModuleDef.key]) ? allData[selected.key][activeModuleDef.key] : EMPTY_ROWS;
+  const isRestaurantOrder = selected?.key === "restaurant" && ["module-04", "module-05"].includes(activeModuleDef?.key || "");
+  const restaurantMenu = allData.restaurant?.["module-03"] || [];
+  const availableRestaurantMenu = restaurantMenu.filter((item) => String(item.available || "نعم") !== "لا");
+  const orderSubtotal = orderLines.reduce((sum, line) => sum + line.quantity * line.unitPrice, 0);
+  const orderTotal = Math.max(0, orderSubtotal - Number(form.discount || 0) + (activeModuleDef?.key === "module-05" ? Number(form.deliveryFee || 0) : 0));
   const dashboardStats = selected ? selected.modules.slice(1).map((item) => {
     const records = allData[selected.key]?.[item.key] || [];
     const total = records.reduce((sum, row) => sum + Number(row.amount || row.total || row.paid || 0), 0);
@@ -229,12 +237,26 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       }
       if (activeModuleDef?.key === "module-06") initial.status = "انتظار";
     }
+    setOrderLines([]); setDraftItemCode(""); setDraftItemQuantity("1");
     setForm(initial); setMessage("");
   };
-  const openEdit = (row: RecordRow) => { setEditing(row); setCertificateToPrint(null); setOrderToPrint(null); setForm(Object.fromEntries(Object.entries(row).map(([key, value]) => [key, String(value ?? "")]))); setMessage(""); };
+  const openEdit = (row: RecordRow) => { setEditing(row); setCertificateToPrint(null); setOrderToPrint(null); if (isRestaurantOrder) { const saved = Array.isArray(row.lines) ? row.lines as Array<{itemCode:string;itemName:string;quantity:number;unitPrice:number}> : []; setOrderLines(saved.length ? saved : [{itemCode:String(row.itemCode || ""),itemName:String(row.itemName || ""),quantity:Number(row.quantity || 1),unitPrice:Number(row.unitPrice || 0)}]); } else setOrderLines([]); setDraftItemCode(""); setDraftItemQuantity("1"); setForm(Object.fromEntries(Object.entries(row).map(([key, value]) => [key, String(value ?? "")]))); setMessage(""); };
+  const addRestaurantOrderLine = () => {
+    const menuItem = availableRestaurantMenu.find((item) => String(item.itemCode || "") === draftItemCode);
+    const quantity = Number(draftItemQuantity);
+    if (!menuItem || !Number.isFinite(quantity) || quantity <= 0) { setMessage("اختر وجبة وأدخل كمية أكبر من صفر."); return; }
+    setOrderLines((current) => {
+      const existing = current.find((line) => line.itemCode === draftItemCode);
+      if (existing) return current.map((line) => line.itemCode === draftItemCode ? { ...line, quantity: line.quantity + quantity } : line);
+      return [...current, { itemCode: draftItemCode, itemName: String(menuItem.name || draftItemCode), quantity, unitPrice: Number(menuItem.unitPrice || 0) }];
+    });
+    setDraftItemQuantity("1"); setMessage("");
+  };
+  
   const save = async (event: FormEvent) => {
     event.preventDefault();
     if (!selected || !activeModuleDef) return;
+    if (isRestaurantOrder && !orderLines.length) { setMessage("أضف وجبة واحدة على الأقل إلى الطلب."); return; }
     const firstField = activeFields[0];
     if (firstField && !String(form[firstField.key] || "").trim()) { setMessage("أدخل " + firstField.label + " أولًا."); return; }
     if (selected.key === "driving-school" && activeModuleDef.key === "module-10") {
@@ -262,14 +284,23 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     setBusy(true); setMessage("");
     try {
       const values = Object.fromEntries(activeFields.map((field) => [field.key, field.type === "number" ? Number(form[field.key] || 0) : String(form[field.key] || "")]));
-      if (["pharmacy:module-03","computer-shop:module-06","spare-parts:module-07","restaurant:module-04","restaurant:module-05"].includes(selected.key + ":" + activeModuleDef.key)) {
+      if (isRestaurantOrder) {
+        const discount = Number(values.discount || 0);
+        const deliveryFee = activeModuleDef.key === "module-05" ? Number(values.deliveryFee || 0) : 0;
+        if (!Number.isFinite(discount) || discount < 0 || discount > orderSubtotal || !Number.isFinite(deliveryFee) || deliveryFee < 0) { setMessage("راجع الخصم ورسوم التوصيل."); return; }
+        values.lines = orderLines;
+        values.itemCode = orderLines[0].itemCode;
+        values.itemName = orderLines.map((line) => line.itemName + " × " + line.quantity).join("، ");
+        values.quantity = orderLines.reduce((sum, line) => sum + line.quantity, 0);
+        values.unitPrice = orderLines[0].unitPrice;
+        values.subtotal = orderSubtotal;
+        values.total = orderSubtotal - discount + deliveryFee;
+      } else if (["pharmacy:module-03","computer-shop:module-06","spare-parts:module-07"].includes(selected.key + ":" + activeModuleDef.key)) {
         const quantity = Number(values.quantity || 0);
         const unitPrice = Number(values.unitPrice || 0);
         const discount = Number(values.discount || 0);
         if (!String(values.itemCode || "").trim() || quantity <= 0 || unitPrice < 0 || discount < 0 || discount > quantity * unitPrice) { setMessage("راجع كود الصنف والكمية والسعر والخصم."); return; }
-        const deliveryFee = selected.key === "restaurant" && activeModuleDef.key === "module-05" ? Number(values.deliveryFee || 0) : 0;
-        if (deliveryFee < 0) { setMessage("رسوم التوصيل لا يمكن أن تكون سالبة."); return; }
-        values.total = quantity * unitPrice - discount + deliveryFee;
+        values.total = quantity * unitPrice - discount;
       }
       const paidAmount = Number(values.paid || 0);
       const dueAmount = Number(values.total ?? values.amount ?? 0);
@@ -280,7 +311,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
         setMessage("أدخل مبلغًا أكبر من صفر لتسجيل الحركة المالية."); return;
       }
       await onCommit("business.record.save", { systemKey: selected.key, moduleKey: activeModuleDef.key, record: { ...values, id: editing?.id || makeId(), createdAt: editing?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() } });
-      setForm({}); setEditing(null); setCertificateToPrint(null); setMessage("تم حفظ السجل محليًا، وسيتم إدراجه في المزامنة تلقائيًا.");
+      setForm({}); setEditing(null); setOrderLines([]); setDraftItemCode(""); setCertificateToPrint(null); setOrderToPrint(null); setMessage("تم حفظ السجل محليًا، وسيتم إدراجه في المزامنة تلقائيًا.");
     } catch (error) { setMessage(getUserFacingError(error, "تعذر حفظ السجل.")); }
     finally { setBusy(false); }
   };
@@ -299,7 +330,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
 
   return <div className="erp-workspace">
     <section className="erp-panel"><div className="erp-page-title"><div><span>{selected.english}</span><h1>{selected.name}</h1></div><button type="button" className="erp-action secondary" onClick={() => onNavigate("دليل الأنظمة")}>دليل الأنظمة</button></div><p className="erp-muted">{selected.description}</p>{selected.note && <p className="erp-message">{selected.note}</p>}</section>
-    <section className="erp-panel"><h2>أقسام النظام</h2><div className="erp-tabs">{selected.modules.map((item) => <button type="button" key={item.key} className={"erp-tab " + (activeModule === item.key ? "active" : "")} onClick={() => { setActiveModule(item.key); setEditing(null); setForm({}); setCertificateToPrint(null); setQuery(""); setMessage(""); }}>{item.label} <small>({(allData[selected.key]?.[item.key] || []).length})</small></button>)}</div></section>
+    <section className="erp-panel"><h2>أقسام النظام</h2><div className="erp-tabs">{selected.modules.map((item) => <button type="button" key={item.key} className={"erp-tab " + (activeModule === item.key ? "active" : "")} onClick={() => { setActiveModule(item.key); setEditing(null); setForm({}); setOrderLines([]); setDraftItemCode(""); setCertificateToPrint(null); setOrderToPrint(null); setQuery(""); setMessage(""); }}>{item.label} <small>({(allData[selected.key]?.[item.key] || []).length})</small></button>)}</div></section>
     {activeModuleDef?.key === "module-01" && <section className="erp-panel"><h2>ملخص النشاط</h2><div className="erp-summary-grid">{dashboardStats.map((stat) => <article className="erp-summary" key={stat.label}><small>{stat.label}</small><strong>{stat.count}</strong><span className="erp-muted">إجمالي السجلات · {stat.total.toLocaleString("en-US")}</span></article>)}</div><h3>الملخص المالي المرتبط بالخزينة</h3><div className="erp-summary-grid"><article className="erp-summary"><small>الإيرادات المحصلة</small><strong>{financeSummary.income.toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</strong></article><article className="erp-summary"><small>المصروفات المسجلة</small><strong>{financeSummary.expense.toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</strong></article><article className="erp-summary"><small>صافي الحركة</small><strong>{(financeSummary.income-financeSummary.expense).toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</strong></article><article className="erp-summary"><small>القيود المرحلة</small><strong>{financeSummary.journals}</strong></article></div><p className="erp-muted">تُسجل الحركات المالية هنا تلقائيًا في الخزينة والمصروفات والإيرادات والقيود المحاسبية. اختر أي قسم بالأعلى لإدارة سجلات النشاط.</p></section>}
     {activeModuleDef && isReportModule && liveReport && <section className="erp-panel">
       <div className="erp-page-title">
