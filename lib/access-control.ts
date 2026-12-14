@@ -158,6 +158,9 @@ export function restrictSnapshotForAccess(snapshot: ShopSnapshot, access: Access
     result.sellers = result.sellers.filter((row) => row.branchId === branchId);
     result.users = result.users.filter((row) => row.branchId === branchId);
     result.treasuries = result.treasuries.filter((row) => row.branchId === branchId);
+    result.stockLog = result.stockLog.filter((row) => row.branchId === branchId);
+    result.moves = [];
+    result.approvals = [];
     result.parties = result.parties.map((party) => ({ ...party, bal: 0 }));
     result.partyLog = [];
     result.receivables = 0;
