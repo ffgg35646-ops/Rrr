@@ -988,23 +988,37 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!input || !Array.isArray(input.lines) || !input.lines.length) throw new Error("أضف صنفًا واحدًا على الأقل لطلب الشراء.");
       const supplier = findParty(state, input.partyId, 0);
       const branchId = String(input.branchId || "");
+      const preferences = state.systemSettings.preferences || {};
+      const purchaseSettings = preferences.purchases && typeof preferences.purchases === "object" ? preferences.purchases as Record<string, unknown> : {};
+      const inventorySettings = preferences.inventory && typeof preferences.inventory === "object" ? preferences.inventory as Record<string, unknown> : {};
+      const configuredTaxes = Array.isArray(preferences.taxRates) ? preferences.taxRates as Array<{ id?: string; name?: string; rate?: number; included?: boolean }> : [];
+      const taxesById = new Map(configuredTaxes.map((tax) => [String(tax.id || ""), tax]));
       if (!state.branches.some((branch) => branch.id === branchId && !branch.off)) throw new Error("اختر مستودعًا نشطًا.");
       let subtotal = 0;
       const lines = input.lines.map((line) => {
         const item = findItem(state, String(line.itemId));
-        const quantity = Number(line.quantity), price = Number(line.price), discount = Number(line.discount || 0);
-        const tax = Number(line.tax || 0);
+        const variant = item.variants?.find((entry) => entry.id === String((line as PurchaseOrderLine & { variantId?: string }).variantId || ""));
+        const quantity = Number(line.quantity);
+        const requestedPrice = Number(line.price);
+        const price = purchaseSettings.allowEditPrice === false ? Number(variant?.cost ?? item.cost) : requestedPrice;
+        const discount = purchaseSettings.itemDiscount === false ? 0 : Number(line.discount || 0);
+        const selectedTax = (line as PurchaseOrderLine & { taxId?: string }).taxId ? taxesById.get(String((line as PurchaseOrderLine & { taxId?: string }).taxId)) : undefined;
+        if ((line as PurchaseOrderLine & { taxId?: string }).taxId && !selectedTax) throw new Error("الضريبة المحددة غير موجودة في إعدادات النظام.");
+        const tax = selectedTax ? Number(selectedTax.rate) : Number(line.tax || 0);
+        const taxIncluded = selectedTax ? Boolean(selectedTax.included) : Boolean((line as PurchaseOrderLine & { taxIncluded?: boolean }).taxIncluded);
         requirePositive(quantity, "الكمية");
         if (!Number.isFinite(price) || price < 0) throw new Error("سعر الصنف غير صحيح.");
-        if (!Number.isFinite(discount) || discount < 0 || ![0, 14].includes(tax)) throw new Error("الخصم أو الضريبة غير صحيحين.");
+        const allowedTaxRates = configuredTaxes.length ? configuredTaxes.map((entry) => Number(entry.rate)) : [0, 14];
+        if (!Number.isFinite(discount) || discount < 0 || !Number.isFinite(tax) || tax < 0 || tax > 100 || !allowedTaxRates.includes(tax)) throw new Error("الخصم أو الضريبة غير صحيحين.");
         const gross = quantity * price;
         const lineDiscount = line.discountType === "p" ? gross * discount / 100 : discount;
         if (lineDiscount > gross) throw new Error("خصم البند لا يمكن أن يتجاوز قيمته.");
-        const total = Math.round((gross - lineDiscount) * (1 + tax / 100) * 100) / 100;
+        const taxable = Math.max(0, gross - lineDiscount);
+        const total = Math.round((taxIncluded ? taxable : taxable * (1 + tax / 100)) * 100) / 100;
         subtotal += total;
-        return { itemId: item.id, description: String(line.description || item.n), quantity, price, discount, discountType: line.discountType === "p" ? "p" as const : "v" as const, tax, total };
+        return { itemId: item.id, description: String(line.description || item.n), quantity, price, discount, discountType: line.discountType === "p" ? "p" as const : "v" as const, tax, ...(selectedTax && (line as PurchaseOrderLine & { taxId?: string }).taxId ? { taxId: String((line as PurchaseOrderLine & { taxId?: string }).taxId) } : {}), taxIncluded, total };
       });
-      const invoiceDiscount = Number(input.invoiceDiscount || 0);
+      const invoiceDiscount = purchaseSettings.invoiceDiscount === false ? 0 : Number(input.invoiceDiscount || 0);
       if (!Number.isFinite(invoiceDiscount) || invoiceDiscount < 0) throw new Error("خصم الفاتورة غير صحيح.");
       const invoiceDiscountValue = input.invoiceDiscountType === "p" ? subtotal * invoiceDiscount / 100 : invoiceDiscount;
       if (invoiceDiscountValue > subtotal) throw new Error("خصم الفاتورة لا يمكن أن يتجاوز الإجمالي.");
@@ -1024,8 +1038,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         total: Math.round((subtotal - invoiceDiscountValue) * 100) / 100,
         notes: String(input.notes || ""),
         attachments,
-        status: input.status === "أمر شراء" ? "أمر شراء" : "طلب شراء",
-        approvalStatus: input.status === "أمر شراء" ? "معتمد" : "معلق",
+        status: purchaseSettings.requireApproval === true ? "طلب شراء" : input.status === "أمر شراء" ? "أمر شراء" : "طلب شراء",
+        approvalStatus: purchaseSettings.requireApproval === true ? "معلق" : input.status === "أمر شراء" ? "معتمد" : "معلق",
         createdAt: input.createdAt || opDate
       };
       const index = state.purchaseOrders.findIndex((entry) => entry.id === clean.id);
