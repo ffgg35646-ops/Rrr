@@ -4,7 +4,7 @@ import { getDb, getMongoClient } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
 import { getActiveDevice } from "@/lib/device-sync-auth";
 import { getLicenseAccessError } from "@/lib/license-device";
-import { canApplyOperation, canAccessHRMSOperation, canAccessBranchOperation, restrictOperationForAccess, restrictSnapshotForAccess, type AccessContext } from "@/lib/access-control";
+import { canApplyOperation, canAccessHRMSOperation, canAccessBranchOperation, canApproveInvoiceDiscount, restrictOperationForAccess, restrictSnapshotForAccess, type AccessContext } from "@/lib/access-control";
 import {
   applyShopOperation,
   createDefaultSnapshot,
@@ -260,6 +260,14 @@ export async function POST(request: Request) {
           if (!canApplyOperation(currentSnapshot, access, operation)) {
             rejection = "ليس لديك صلاحية تنفيذ هذه العملية. راجع مدير المنشأة لتعديل صلاحيات دورك.";
             return;
+          }
+          if (operation.type === "invoice.create") {
+            const invoice = operation.payload?.invoice && typeof operation.payload.invoice === "object"
+              ? operation.payload.invoice as Record<string, unknown> : {};
+            if (!canApproveInvoiceDiscount(currentSnapshot, access, invoice)) {
+              rejection = "الخصم تجاوز الحد المسموح؛ يلزم اعتماد مدير مخوّل قبل تسجيل الفاتورة.";
+              return;
+            }
           }
           if (!canAccessHRMSOperation(currentSnapshot, access, operation)) {
             rejection = "لا يمكنك الوصول إلى سجل موارد بشرية خارج الفرع المحدد لحسابك أو صرف مستحقات من خزينة مشتركة.";
