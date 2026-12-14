@@ -62,7 +62,7 @@ async function checkForDesktopUpdates(force = false) {
   } catch (error) {
     // Network errors are expected when the computer is offline. Retry on a later
     // window focus or scheduled check without interrupting the local application.
-    console.warn("[RRR updater] Update check failed:", error && error.message ? error.message : error);
+    console.warn("[السيستم updater] Update check failed:", error && error.message ? error.message : error);
     clearUpdateProgress();
   }
 }
@@ -115,7 +115,7 @@ function configureAutoUpdates() {
         autoUpdater.quitAndInstall(false, true);
       }
     } catch (error) {
-      console.warn("[RRR updater] Could not show update prompt:", error && error.message ? error.message : error);
+      console.warn("[السيستم updater] Could not show update prompt:", error && error.message ? error.message : error);
     } finally {
       updatePromptOpen = false;
     }
@@ -124,7 +124,7 @@ function configureAutoUpdates() {
   autoUpdater.on("error", (error) => {
     clearUpdateProgress();
     // Do not show an error dialog for offline PCs or temporary GitHub outages.
-    console.warn("[RRR updater] Update error:", error && error.message ? error.message : error);
+    console.warn("[السيستم updater] Update error:", error && error.message ? error.message : error);
   });
 
   // First check shortly after startup, then retry hourly. Focusing the app also
@@ -136,7 +136,7 @@ function configureAutoUpdates() {
 function createSetupWindow() {
   setupWindow = new BrowserWindow({
     width: 560, height: 440, resizable: false, maximizable: false,
-    autoHideMenuBar: true, title: "إعداد RRR",
+    autoHideMenuBar: true, title: "إعداد السيستم",
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true, nodeIntegration: false, sandbox: true
@@ -150,7 +150,7 @@ function createMainWindow() {
   mainWindow = new BrowserWindow({
     width: 1360, height: 860, minWidth: 980, minHeight: 640,
     show: false, autoHideMenuBar: true, backgroundColor: "#f5f7fb",
-    title: "RRR - إدارة المحل",
+    title: "السيستم - إدارة الأعمال",
     webPreferences: {
       partition: PARTITION, preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true, nodeIntegration: false, sandbox: true,
