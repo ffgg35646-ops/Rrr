@@ -78,10 +78,11 @@ async function authorized(request: Request) {
 
 async function accessForIdentity(identity: Awaited<ReturnType<typeof authorized>>, db: Awaited<ReturnType<typeof getDb>>): Promise<AccessContext | null> {
   if (!identity) return null;
-  if (identity.side === "windows" && !identity.sub) return { privileged: true };
-  if (!ObjectId.isValid(identity.sub)) return null;
+  const subject = "sub" in identity ? String(identity.sub || "") : "";
+  if (identity.side === "windows" && !subject) return { privileged: true };
+  if (!ObjectId.isValid(subject)) return null;
   const actor = await db.collection("users").findOne({
-    _id: new ObjectId(identity.sub),
+    _id: new ObjectId(subject),
     accountId: identity.accountId,
     storeId: identity.storeId
   });

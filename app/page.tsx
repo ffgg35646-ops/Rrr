@@ -57,14 +57,6 @@ function syncBearerForSession(session: AuthSession) {
   return session.token || session.deviceToken || "";
 }
 
-function syncBearerForSession(session: AuthSession) {
-  if (session.localUser) {
-    if (session.remoteStaff) return session.token || "";
-    return session.deviceOwner ? session.deviceToken || "" : "";
-  }
-  return session.token || session.deviceToken || "";
-}
-
 async function passwordDigest(password: string, salt: string) {
   const enc = new TextEncoder();
   const key = await window.crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
