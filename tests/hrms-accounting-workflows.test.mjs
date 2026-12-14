@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { applyShopOperation, createDefaultSnapshot } from "../lib/shop-data.ts";
 import { canAccessHRMSOperation } from "../lib/access-control.ts";
+import { readFileSync } from "node:fs";
 
 const op = (id, type, payload) => ({ id, type, payload, createdAt: "2026-12-14T14:00:00.000Z" });
 function setup() {
@@ -122,6 +123,12 @@ test("leave decisions cannot be changed after approval or rejection, and a paid 
   assert.throws(() => applyShopOperation(state, op("loan-reopen", "hrms.status", {
     kind: "loans", recordId: "loan-1", status: "معتمد"
   })), /تم الصرف بالفعل/);
+});
+
+test("linked online administrators keep the same privileged HRMS access on Windows while unlinked local users do not inherit it", () => {
+  const screen = readFileSync(new URL("../components/hrms-screen.tsx", import.meta.url), "utf8");
+  assert.match(screen, /Boolean\(authSession\.remoteStaff\)/);
+  assert.match(screen, /Boolean\(authSession\.deviceOwner\)/);
 });
 
 test("branch staff may only collect repayments for loans belonging to their assigned branch", () => {

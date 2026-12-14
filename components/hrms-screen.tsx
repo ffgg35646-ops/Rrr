@@ -30,7 +30,7 @@ export default function HrmsScreen({snapshot,onCommit,userRole,username,authSess
  const [payoutAccount,setPayoutAccount]=useState("0");
  const [repaymentAmounts,setRepaymentAmounts]=useState<Record<string,string>>({});
  const role=String(userRole||"").toLowerCase();
- const privilegedRole=["owner","admin"].includes(role) && (!authSession?.localUser || (Boolean(authSession.deviceOwner) && !Boolean(authSession.remoteStaff)));
+ const privilegedRole=["owner","admin"].includes(role) && (!authSession?.localUser || Boolean(authSession.remoteStaff) || (Boolean(authSession.deviceOwner) && !Boolean(authSession.remoteStaff)));
  const access:AccessContext={privileged:privilegedRole,roleName:userRole,branchId:String(authSession?.user.branchId || (privilegedRole ? "*" : ""))};
  const canViewData=hasModulePermission(snapshot,access,"الموارد البشرية","view");
  const canAddData=hasModulePermission(snapshot,access,"الموارد البشرية","add");
