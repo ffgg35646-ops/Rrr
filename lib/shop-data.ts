@@ -1506,8 +1506,22 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           throw new Error("راجع مسار الرحلة وتواريخ السفر والعودة والميزانية.");
         }
         const requestStatus = String(record.status || previousRecord?.status || "طلب جديد");
-        if (!["طلب جديد", "عرض سعر", "مؤكد", "مرفوض", "ملغي"].includes(requestStatus)) {
-          throw new Error("حالة طلب السفر غير صحيحة.");
+        const requestTransitions: Record<string, string[]> = {
+          "طلب جديد": ["عرض سعر", "مرفوض", "ملغي"],
+          "عرض سعر": ["مؤكد", "مرفوض", "ملغي"],
+          "مؤكد": ["ملغي"],
+          "مرفوض": [],
+          "ملغي": []
+        };
+        if (!Object.prototype.hasOwnProperty.call(requestTransitions, requestStatus)) throw new Error("حالة طلب السفر غير صحيحة.");
+        const previousRequestStatus = String(previousRecord?.status || "طلب جديد");
+        if (previousRecord && requestStatus !== previousRequestStatus &&
+            !(requestTransitions[previousRequestStatus] || []).includes(requestStatus)) {
+          throw new Error("لا يمكن تخطي مراحل طلب السفر أو إعادة فتح طلب مرفوض أو ملغي.");
+        }
+        if (previousRecord && requestStatus !== previousRequestStatus &&
+            relatedRows("module-04").some((row) => String(row.requestNo || "").trim() === oldRequestNo)) {
+          throw new Error("لا يمكن تغيير حالة طلب سفر مرتبط بحجز؛ عالج حالة الحجز أولًا.");
         }
         record.status = requestStatus;
       }
@@ -1540,8 +1554,11 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
             !["طلب", "مؤكد", "ملغي"].includes(bookingStatus)) {
           throw new Error("راجع مسار الرحلة وموعد المغادرة وحالة الحجز.");
         }
-        if (previousRecord && String(previousRecord.status || "") === "ملغي" && bookingStatus !== "ملغي") {
-          throw new Error("حجز الطيران الملغي لا يمكن إعادة فتحه؛ أنشئ حجزًا جديدًا مرتبطًا بطلب صحيح.");
+        const previousBookingStatus = String(previousRecord?.status || "طلب");
+        const bookingTransitions: Record<string, string[]> = { "طلب": ["مؤكد", "ملغي"], "مؤكد": ["ملغي"], "ملغي": [] };
+        if (previousRecord && bookingStatus !== previousBookingStatus &&
+            !(bookingTransitions[previousBookingStatus] || []).includes(bookingStatus)) {
+          throw new Error("لا يمكن إرجاع الحجز المؤكد إلى حالة الطلب أو إعادة فتح حجز ملغي.");
         }
         if (bookingStatus === "ملغي") {
           const bookingNo = String(record.bookingNo || "").trim();
@@ -1576,6 +1593,13 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
             !String(record.currency || "").trim() ||
             !["صادرة", "ملغاة", "مستردة"].includes(String(record.status || ""))) {
           throw new Error("راجع تاريخ إصدار التذكرة وقيمتها وعملتها وحالتها.");
+        }
+        const previousTicketStatus = String(previousRecord?.status || "صادرة");
+        const ticketStatus = String(record.status || "");
+        const ticketTransitions: Record<string, string[]> = { "صادرة": ["ملغاة", "مستردة"], "ملغاة": [], "مستردة": [] };
+        if (previousRecord && ticketStatus !== previousTicketStatus &&
+            !(ticketTransitions[previousTicketStatus] || []).includes(ticketStatus)) {
+          throw new Error("لا يمكن إعادة إصدار تذكرة ملغاة أو مستردة.");
         }
         const otherIssuedTicketValue = relatedRows("module-05").filter((row) =>
           String(row.id || "") !== String(record.id || "") &&
@@ -1695,10 +1719,19 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (!String(record.testName || "").trim() || !validDate(record.requestedAt)) {
           throw new Error("اسم التحليل أو الأشعة وتاريخ الطلب مطلوبان بشكل صحيح.");
         }
-        if (!["مطلوب", "قيد التنفيذ", "جاهز", "تم التسليم"].includes(String(record.status || "مطلوب"))) {
-          throw new Error("حالة طلب التحليل أو الأشعة غير صحيحة.");
+        const status = String(record.status || previousRecord?.status || "مطلوب");
+        const transitions: Record<string, string[]> = {
+          "مطلوب": ["قيد التنفيذ"],
+          "قيد التنفيذ": ["جاهز"],
+          "جاهز": ["تم التسليم"],
+          "تم التسليم": []
+        };
+        if (!Object.prototype.hasOwnProperty.call(transitions, status)) throw new Error("حالة طلب التحليل أو الأشعة غير صحيحة.");
+        const previousStatus = String(previousRecord?.status || "مطلوب");
+        if (previousRecord && status !== previousStatus && !(transitions[previousStatus] || []).includes(status)) {
+          throw new Error("يجب إكمال خطوات التحليل أو الأشعة بالتسلسل ولا يمكن إعادة فتح نتيجة تم تسليمها.");
         }
-        record.status = String(record.status || "مطلوب");
+        record.status = status;
       }
       if (systemKey === "clinic" && moduleKey === "module-09") {
         if (!relatedRows("module-02").some((row) => String(row.name || "").trim() === String(record.patient || "").trim())) {
@@ -2478,8 +2511,11 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (reservedQuantity + quantity > Number(original.quantity || 0)) throw new Error("كمية المرتجعات تتجاوز الكمية المباعة في الفاتورة الأصلية.");
         const unitPrice = Number(original.total !== undefined && Number(original.quantity) > 0 ? Number(original.total) / Number(original.quantity) : original.unitPrice || 0);
         if (!Number.isFinite(unitPrice) || unitPrice < 0) throw new Error("سعر المرتجع غير صحيح.");
-        const status = String(record.status || (previousRecord ? "" : "قيد المراجعة"));
+        const status = String(record.status || previousRecord?.status || "قيد المراجعة");
         if (!["قيد المراجعة", "مقبول", "مرفوض"].includes(status)) throw new Error("حالة المرتجع غير صحيحة.");
+        if (previousRecord && ["مقبول", "مرفوض"].includes(String(previousRecord.status || "")) && status !== String(previousRecord.status)) {
+          throw new Error("لا يمكن إعادة فتح مرتجع تم اعتماد قراره أو رفضه؛ أنشئ حركة عكس مستقلة.");
+        }
         record.status = status;
         record.unitPrice = unitPrice;
         record.batchNo = String(original.batchNo || record.batchNo || "");
