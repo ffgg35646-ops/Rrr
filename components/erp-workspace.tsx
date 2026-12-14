@@ -2,6 +2,7 @@
 
 import SystemAdminScreen from "@/components/system-admin-screen";
 import DigitalCommerceScreen from "@/components/digital-commerce-screen";
+import ClothingCommerceScreen from "@/components/clothing-commerce-screen";
 import ManagementWorkspaces from "@/components/management-workspaces-screen";
 import ApprovalsScreen from "@/components/approvals-screen";
 import SystemSettingsScreen from "@/components/system-settings-screen";
@@ -3930,6 +3931,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     if (page === "إدارة العملاء والصفقات" || page === "المشاريع والمهام") return <ManagementWorkspaces page={page} snapshot={snapshot} onCommit={onCommit} username={username || ""} />;
     if (page === "الموافقات") return <ApprovalsScreen snapshot={snapshot} onCommit={onCommit} username={username || ""} />;
     if (page === "المنيو الإلكتروني") return <DigitalCommerceScreen snapshot={snapshot} authSession={authSession} />;
+    if (page === "إدارة نشاط الملابس") return <ClothingCommerceScreen snapshot={snapshot} onCommit={onCommit} />;
     if (page === "دليل الأنظمة" || BUSINESS_SYSTEM_PAGES.includes(page)) return <BusinessSystemsScreen page={page} snapshot={snapshot} onCommit={onCommit} onNavigate={onNavigate || (() => undefined)} />;
     if (page === "التقارير المالية والموارد البشرية") return <Stable.ExtendedReportsScreen />;
     if (page === "مركز الاستعلامات") return <Stable.QueryScreen />;
