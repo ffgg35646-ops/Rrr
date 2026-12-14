@@ -1015,7 +1015,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const taxable = Math.max(0, gross - lineDiscount);
         const total = Math.round((taxIncluded ? taxable : taxable * (1 + tax / 100)) * 100) / 100;
         subtotal += total;
-        return { itemId: item.id, description: String(line.description || item.n), quantity, price, discount, discountType: line.discountType === "p" ? "p" as const : "v" as const, tax, ...(selectedTax && (line as PurchaseOrderLine & { taxId?: string }).taxId ? { taxId: String((line as PurchaseOrderLine & { taxId?: string }).taxId) } : {}), taxIncluded, total };
+        return { itemId: item.id, ...(variant ? { variantId: variant.id } : {}), description: String(line.description || item.n), quantity, price, discount, discountType: line.discountType === "p" ? "p" as const : "v" as const, tax, ...(selectedTax && line.taxId ? { taxId: String(line.taxId) } : {}), taxIncluded, total };
       });
       const invoiceDiscount = purchaseSettings.invoiceDiscount === false ? 0 : Number(input.invoiceDiscount || 0);
       if (!Number.isFinite(invoiceDiscount) || invoiceDiscount < 0) throw new Error("خصم الفاتورة غير صحيح.");
@@ -1442,6 +1442,23 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const grossAmount = totalOf(doc.cart, (line) => Number(line.q) * Number(line.p));
       const discount = Number(doc.disc || 0);
       if (!Number.isFinite(discount) || discount < 0 || discount > grossAmount) throw new Error("قيمة الخصم غير صحيحة.");
+      const preferences = state.systemSettings.preferences || {};
+      const salesSettings = preferences.sales && typeof preferences.sales === "object" ? preferences.sales as Record<string, unknown> : {};
+      const purchasesSettings = preferences.purchases && typeof preferences.purchases === "object" ? preferences.purchases as Record<string, unknown> : {};
+      if (!isReturn && ((isSale && salesSettings.invoiceDiscount === false) || (!isSale && purchasesSettings.invoiceDiscount === false)) && discount > 0) {
+        throw new Error("خصم الفاتورة معطل حسب إعدادات النظام.");
+      }
+      if (!isReturn && ((isSale && salesSettings.allowEditPrice === false) || (!isSale && purchasesSettings.allowEditPrice === false))) {
+        for (const line of doc.cart) {
+          const item = findItem(state, line.itemId);
+          const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId && !entry.off) : undefined;
+          const expectedPrice = isSale ? Number(variant?.price ?? item.price) : Number(variant?.cost ?? item.cost);
+          if (Math.abs(Number(line.p) - expectedPrice) > 0.0001) {
+            throw new Error(isSale ? "تعديل أسعار البيع معطل؛ أعد تحميل السعر المعتمد للصنف." : "تعديل أسعار الشراء معطل؛ أعد تحميل تكلفة الصنف المعتمدة.");
+          }
+        }
+      }
+      if (doc.code && state.docs.some((entry) => entry.id !== doc.id && entry.code === doc.code)) throw new Error("رقم الفاتورة مستخدم بالفعل.");
       const configuredLimit = Number(state.systemSettings.preferences?.cashierDiscountLimitPercent ?? 10);
       if (isSale && doc.name === "المبيعات" && grossAmount > 0 && discount / grossAmount * 100 > configuredLimit && !String(doc.discountApprovedBy || "").trim()) throw new Error("الخصم تجاوز الحد المسموح للكاشير ويحتاج اعتماد مدير.");
       const shippingFee = Number(doc.shippingFee || 0);
