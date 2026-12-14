@@ -1007,7 +1007,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const taxIncluded = selectedTax ? Boolean(selectedTax.included) : Boolean((line as PurchaseOrderLine & { taxIncluded?: boolean }).taxIncluded);
         requirePositive(quantity, "الكمية");
         if (!Number.isFinite(price) || price < 0) throw new Error("سعر الصنف غير صحيح.");
-        const allowedTaxRates = configuredTaxes.length ? configuredTaxes.map((entry) => Number(entry.rate)) : [0, 14];
+        const allowedTaxRates = configuredTaxes.length ? [0, ...configuredTaxes.map((entry) => Number(entry.rate))] : [0, 14];
         if (!Number.isFinite(discount) || discount < 0 || !Number.isFinite(tax) || tax < 0 || tax > 100 || !allowedTaxRates.includes(tax)) throw new Error("الخصم أو الضريبة غير صحيحين.");
         const gross = quantity * price;
         const lineDiscount = line.discountType === "p" ? gross * discount / 100 : discount;
