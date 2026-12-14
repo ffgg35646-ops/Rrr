@@ -12,10 +12,10 @@ test("driving-school certificates require completed training, attendance and pas
   "module-02":[{id:"trainee-1",traineeNo:"T-1",name:"متدرب",nationalId:"123",registrationDate:"2026-01-01",status:"مكتمل"}],
   "module-03":[{id:"instructor-1",name:"مدرب",status:"متاح"}],
   "module-04":[{id:"vehicle-1",vehicle:"سيارة",plateNo:"س-1",status:"جاهزة"}],
-  "module-05":[{id:"lesson-1",trainee:"متدرب",instructor:"مدرب",vehicle:"سيارة",lessonDate:"2026-12-10",startTime:"10:00",endTime:"12:00",hours:2,title:"تدريب قيادة"}],
-  "module-06":[{id:"attendance-1",trainee:"متدرب",instructor:"مدرب",lessonDate:"2026-12-10",hours:2,attendance:"حضر"}],
-  "module-07":[{id:"exam-1",trainee:"متدرب",examDate:"2026-12-11",examType:"نظري",score:90,result:"ناجح"},{id:"exam-2",trainee:"متدرب",examDate:"2026-12-12",examType:"عملي",score:95,result:"ناجح"}],
-  "module-08":[],
+  "module-05":[{id:"lesson-1",trainee:"متدرب",instructor:"مدرب",vehicle:"سيارة",lessonNo:"L-1",lessonDate:"2026-12-10",startTime:"10:00",endTime:"12:00",hours:2}],
+  "module-06":[{id:"curriculum-1",lessonNo:"L-1",title:"تدريب قيادة",duration:120,content:"تدريب عملي"}],
+  "module-07":[{id:"attendance-1",trainee:"متدرب",instructor:"مدرب",lessonNo:"L-1",lessonDate:"2026-12-10",hours:2,attendance:"حضر"}],
+  "module-08":[{id:"exam-1",trainee:"متدرب",examDate:"2026-12-11",examType:"نظري",score:90,result:"ناجح"},{id:"exam-2",trainee:"متدرب",examDate:"2026-12-12",examType:"عملي",score:95,result:"ناجح"}],
   "module-09":[],
   "module-10":[]
  }}};
