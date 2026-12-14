@@ -11,8 +11,8 @@ type ImportKind = "items" | "customers" | "suppliers";
 type ImportEntry = { type: "item.save" | "party.save"; payload: Record<string, unknown>; label: string };
 
 function parseCsv(source: string) {
-  const text = source.replace(/^\\uFEFF/, "");
-  const firstLine = text.split(/\\r?\\n/, 1)[0] || "";
+  const text = source.replace(/^\uFEFF/, "");
+  const firstLine = text.split(/\r?\n/, 1)[0] || "";
   const delimiter = (firstLine.match(/;/g) || []).length > (firstLine.match(/,/g) || []).length ? ";" : ",";
   const rows: string[][] = [];
   let row: string[] = [];
@@ -25,8 +25,8 @@ function parseCsv(source: string) {
       else quoted = !quoted;
     } else if (char === delimiter && !quoted) {
       row.push(field.trim()); field = "";
-    } else if ((char === "\\n" || char === "\\r") && !quoted) {
-      if (char === "\\r" && text[i + 1] === "\\n") i++;
+    } else if ((char === "\n" || char === "\r") && !quoted) {
+      if (char === "\r" && text[i + 1] === "\n") i++;
       row.push(field.trim()); field = "";
       if (row.some((value) => value !== "")) rows.push(row);
       row = [];
@@ -38,7 +38,7 @@ function parseCsv(source: string) {
 }
 
 function headerKey(value: string) {
-  return value.toLowerCase().replace(/[\\s_،-]+/g, "").trim();
+  return value.toLowerCase().replace(/[\s_،-]+/g, "").trim();
 }
 function readCell(record: Record<string, string>, aliases: string[]) {
   for (const alias of aliases) {
@@ -96,7 +96,7 @@ export default function DataImportScreen({ snapshot, onCommit }: Props) {
             const name = readCell(record, ["name", "اسم", "اسم الصنف", "الصنف"]);
             const barcode = readCell(record, ["barcode", "bar", "باركود", "الباركود"]);
             if (!code || !name) throw new Error("كود الصنف واسمه مطلوبان.");
-            if (!/^\\d+$/.test(barcode)) throw new Error("الباركود مطلوب ويجب أن يكون رقميًا.");
+            if (!/^\d+$/.test(barcode)) throw new Error("الباركود مطلوب ويجب أن يكون رقميًا.");
             const key = "item:" + code.toLowerCase();
             if (seen.has(key) || snapshot.items.some((item) => item.code.toLowerCase() === code.toLowerCase())) throw new Error("كود الصنف مسجل بالفعل.");
             seen.add(key);
@@ -119,8 +119,8 @@ export default function DataImportScreen({ snapshot, onCommit }: Props) {
             if (!name) throw new Error("الاسم مطلوب.");
             const phone = readCell(record, ["phone", "الهاتف", "رقم الهاتف", "موبايل"]);
             const c = kind === "customers" ? 1 : 0;
-            const key = "party:" + c + ":" + name.toLowerCase() + ":" + phone.replace(/\\s/g, "");
-            if (seen.has(key) || snapshot.parties.some((party) => party.c === c && party.n.toLowerCase() === name.toLowerCase() && party.phone.replace(/\\s/g, "") === phone.replace(/\\s/g, ""))) {
+            const key = "party:" + c + ":" + name.toLowerCase() + ":" + phone.replace(/\s/g, "");
+            if (seen.has(key) || snapshot.parties.some((party) => party.c === c && party.n.toLowerCase() === name.toLowerCase() && party.phone.replace(/\s/g, "") === phone.replace(/\s/g, ""))) {
               throw new Error("الاسم ورقم الهاتف مسجلان بالفعل.");
             }
             seen.add(key);
