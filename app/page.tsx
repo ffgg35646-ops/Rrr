@@ -10,6 +10,15 @@ import SyncManagementScreen, { type SyncModeName, type SyncSide } from "@/compon
 import LicenseGate, { type LicenseStatus } from "@/components/license-gate";
 
 const ACCOUNT_NAMES = ["الخزينة", "البنك", "المحفظة"];
+function friendlyError(error: unknown, fallback: string) {
+  const message = error instanceof Error ? error.message : "";
+  if (!message) return fallback;
+  if (/(mongo|mongodb|database|server|internal server|network|fetch failed|timeout|timed out|econn|enotfound|writeconflict|transienttransaction|authentication failed|unsupported state|unable to authenticate|500|502|503|504)/i.test(message)) {
+    return "تعذر إتمام العملية الآن، يمكنك المحاولة لاحقًا.";
+  }
+  return message;
+}
+
 const MENU: Record<string, string[]> = {
   "العمليات": ["إضافة فاتورة", "إضافة طلب شراء", "عروض الأسعار", "المبيعات", "المشتريات", "مرتجع مبيعات", "مرتجع مشتريات", "السداد", "إضافة عملية دفع عميل", "نقاط البيع"],
   "المخزون والأصناف": ["المخزون", "الأصناف", "تحويلات بين الفروع", "مخزون أول المدة", "الجرد", "تسوية سريعة", "التوالف والهالك", "ملصقات الباركود"],
@@ -55,7 +64,7 @@ export default function HomePage() {
   const [snapshot, setSnapshot] = useState<ShopSnapshot>(EMPTY_SNAPSHOT);
   const [isOnline, setIsOnline] = useState(true);
   const [pendingCount, setPendingCount] = useState(0);
-  const [syncMessage, setSyncMessage] = useState("البيانات التجريبية حتى ربط قاعدة البيانات.");
+  const [syncMessage, setSyncMessage] = useState("");
   const [loginUsername, setLoginUsername] = useState("");
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
@@ -213,7 +222,7 @@ export default function HomePage() {
       } });
     } catch (error) {
       applyCached();
-      setLicenseMessage(error instanceof Error ? error.message : "تعذر الاتصال بخادم التراخيص.");
+      setLicenseMessage(friendlyError(error, "تعذر الاتصال بخادم التراخيص."));
     }
   }
 
@@ -249,7 +258,7 @@ export default function HomePage() {
       setSyncIsOwner(Boolean(data.isOwner));
       await db.kv.put({ key: "syncMode", value: { mode, intervalSeconds, linked: Boolean(data.linked), isOwner: Boolean(data.isOwner), updatedAt: data.updatedAt || null } });
     } catch (error) {
-      setSyncMessage(error instanceof Error ? error.message : "تعذر قراءة إعدادات المزامنة.");
+      setSyncMessage(friendlyError(error, "تعذر قراءة إعدادات المزامنة."));
     } finally {
       if (!quiet) setSyncModeLoading(false);
     }
@@ -285,7 +294,7 @@ export default function HomePage() {
         ? "تم إيقاف التحديث التلقائي. المزامنة الآن يدوية من الموقع أو Windows."
         : "تم تفعيل التحديث التلقائي من هذا الجهاز فقط. أزرار التحكم في الجهاز الآخر توقفت.");
     } catch (error) {
-      setSyncMessage(error instanceof Error ? error.message : "تعذر تغيير وضع المزامنة.");
+      setSyncMessage(friendlyError(error, "تعذر تغيير وضع المزامنة."));
       await refreshSyncMode(auth);
     } finally {
       setSyncModeLoading(false);
@@ -336,7 +345,7 @@ export default function HomePage() {
       }
       return true;
     } catch (error) {
-      setSyncMessage(error instanceof Error ? error.message : "تعذر إرسال العمليات المحلية.");
+      setSyncMessage(friendlyError(error, "تعذر إرسال العمليات المحلية."));
       return false;
     } finally {
       syncInProgressRef.current = false;
@@ -417,7 +426,7 @@ export default function HomePage() {
       if (events.length) setSyncMessage("استقبل هذا الجهاز " + events.length + " تحديث من الجهاز المسؤول عن المزامنة.");
       return true;
     } catch (error) {
-      setSyncMessage(error instanceof Error ? error.message : "تعذر استقبال التحديثات.");
+      setSyncMessage(friendlyError(error, "تعذر استقبال التحديثات."));
       return false;
     } finally {
       syncInProgressRef.current = false;
@@ -611,7 +620,7 @@ export default function HomePage() {
         if (!completed.ok) throw new Error("تم تطبيق التحديث لكن تعذر تأكيد استلام الطلب.");
         setSyncMessage("تم استلام وتطبيق تحديثات " + (data.request.sourceSide === "web" ? "الموقع" : "برنامج Windows") + " بنجاح.");
       } catch (error) {
-        setSyncMessage(error instanceof Error ? error.message : "تعذر استقبال التحديثات المعلقة.");
+        setSyncMessage(friendlyError(error, "تعذر استقبال التحديثات المعلقة."));
       } finally {
         checking = false;
       }
@@ -691,7 +700,7 @@ export default function HomePage() {
         const offlineSession = { ...cached, offline: true }; setLicenseStatus("checking"); setAuth(offlineSession); setLoginPassword("");
         setSyncMessage(cached.pendingRegistration ? "الحساب محلي ولم يُربط بالسحابة بعد. اتصل بالإنترنت لتفعيله." : "وضع أوفلاين — التعديلات تُحفظ محليًا وتنتظر المزامنة.");
       }
-    } catch (error) { setLoginError(error instanceof Error ? error.message : "حدث خطأ أثناء تسجيل الدخول."); }
+    } catch (error) { setLoginError(friendlyError(error, "حدث خطأ أثناء تسجيل الدخول.")); }
     finally { setLoginBusy(false); }
   }
   async function manualSync() {
@@ -729,7 +738,7 @@ export default function HomePage() {
       const target = auth.localUser ? "الويب" : "Windows";
       setSyncMessage("تم إرسال تعديلات هذا الجهاز إلى السحابة. ستُطبّق على " + target + " تلقائيًا عند اتصاله بالإنترنت.");
     } catch (error) {
-      setSyncMessage(error instanceof Error ? error.message : "تعذر إرسال التحديثات.");
+      setSyncMessage(friendlyError(error, "تعذر إرسال التحديثات."));
     } finally {
       setManualSyncBusy(false);
     }
@@ -1005,13 +1014,6 @@ export default function HomePage() {
             )}
             {pageIsHome ? (
               <div className="dashboard-content">
-                <div className="demo-banner">
-                  <span className="demo-dot" />
-                  <b>أنت تشاهد بيانات تجريبية</b>
-                  <span>·</span>
-                  <button onClick={() => setActivePage("إدارة النظام")}>ابدأ بإدخال بياناتك الحقيقية</button>
-                </div>
-
                 <section className="setup-banner">
                   <div className="setup-copy">
                     <small>خطة البداية</small>

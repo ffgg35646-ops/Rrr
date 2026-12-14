@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { getUserFacingError } from "@/lib/user-facing-error";
 import { localDb, type LocalUserRecord } from "@/lib/local-db";
 
 async function digest(password: string, salt: string) {
@@ -29,7 +30,7 @@ export default function LocalUsersScreen({ currentRole }: { currentRole: string 
       const salt=makeSalt(), now=new Date().toISOString();
       await localDb().localUsers.add({id:makeId(),username:username.trim(),role,salt,passwordHash:await digest(password,salt),active:true,createdAt:now,updatedAt:now});
       setUsername("");setPassword("");setRole("user");setMessage("تم إنشاء المستخدم على هذا الجهاز فقط.");await load();
-    }catch(e){setMessage(e instanceof Error?e.message:"تعذر إنشاء المستخدم.");}finally{setBusy(false);}
+    }catch(e){setMessage(getUserFacingError(e, "تعذر إنشاء المستخدم."));}finally{setBusy(false);}
   }
   async function reset(user:LocalUserRecord){
     if(currentRole!=="admin")return;

@@ -3,9 +3,12 @@ import assert from "node:assert/strict";
 import { applyShopOperation, createDefaultSnapshot } from "../lib/shop-data.ts";
 
 const op = (type, payload, id) => ({ id, type, payload, createdAt: "2026-12-13T12:00:00.000Z" });
+const withTestItem = () => applyShopOperation(createDefaultSnapshot(), op("item.save", {
+  item: { id: "item-1", code: "1001", n: "صنف اختبار", bar: "6220001001", cat: "اختبار", unit: "قطعة", cost: 18, price: 25, min: 10, stock: { "branch-main": 40 } }
+}, "seed-test-item"));
 
 test("clothing delivery order validates address and posts a sale when delivered", () => {
-  let state = createDefaultSnapshot();
+  let state = withTestItem();
   const order = { id:"ship-1", code:"SHP-000001", partyId:"party-cash", phone:"01000000000", address:"طنطا - شارع البحر", branchId:"branch-main",
     lines:[{itemId:"item-1",q:2,p:25,cost:18}], shippingFee:40, total:90, status:"جديد", company:"", trackingNo:"", notes:"", createdAt:"" };
   state = applyShopOperation(state, op("delivery.create", {order}, "ship-create"));
@@ -31,7 +34,7 @@ test("promotions validate value, target, and date range", () => {
 });
 
 test("cashier discount limit blocks unauthorized discount and accepts manager approval", () => {
-  let state=createDefaultSnapshot();
+  let state=withTestItem();
   state=applyShopOperation(state,op("cashier.discount.limit",{percent:10},"discount-limit"));
   const invoice={id:"sale-disc",name:"المبيعات",partyId:"party-cash",branchId:"branch-main",cart:[{itemId:"item-1",q:2,p:25,cost:18}],disc:6,total:44,refId:null,sellerId:null,pay:-1,paidAmount:0,date:"2026-12-13",hour:12,createdAt:""};
   assert.throws(()=>applyShopOperation(state,op("invoice.create",{invoice},"discount-rejected")),/اعتماد مدير/);

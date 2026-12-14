@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { getUserFacingError } from "@/lib/user-facing-error";
 import { localDb, type AuthSession } from "@/lib/local-db";
 
 export type LicenseStatus = "checking" | "trial" | "active" | "activation_required" | "blocked" | "offline_unverified";
@@ -52,7 +53,7 @@ export default function LicenseGate({ status, platform, deviceId, username, auth
       setCode("");
       await onRetry();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "تعذر تفعيل الجهاز.");
+      setError(getUserFacingError(e, "تعذر تفعيل الجهاز."));
     } finally { setBusy(false); }
   }
 

@@ -197,26 +197,19 @@ export function createDefaultSnapshot(): ShopSnapshot {
   return {
     version: 1,
     name: "السيستم",
-    balances: [7200, 12500, 3300],
-    week: [900, 1400, 1100, 2600, 700, 0, 1250],
-    buy: 4300,
-    exp: 650,
+    balances: [0, 0, 0],
+    week: [0, 0, 0, 0, 0, 0, 0],
+    buy: 0,
+    exp: 0,
     branches: [
-      { id: "branch-main", key: "main", n: "الفرع الرئيسي", primary: true },
-      { id: "branch-2", key: "branch2", n: "الفرع الثاني" }
+      { id: "branch-main", key: "main", n: "الفرع الرئيسي", primary: true }
     ],
-    categories: ["قرطاسية", "أدوات مكتبية"],
+    categories: [],
     stockRequests: [],
-    items: [
-      { id: "item-1", code: "1001", n: "كشكول 100 ورقة", bar: "6220001001", cat: "قرطاسية", unit: "قطعة", cost: 18, price: 25, min: 10, stock: { "branch-main": 40, "branch-2": 0 } },
-      { id: "item-2", code: "1002", n: "قلم جاف أزرق", bar: "6220001002", cat: "أدوات مكتبية", unit: "قطعة", cost: 3, price: 5, min: 30, stock: { "branch-main": 200, "branch-2": 0 } },
-      { id: "item-3", code: "1003", n: "آلة حاسبة", bar: "6220001003", cat: "أدوات مكتبية", unit: "قطعة", cost: 140, price: 180, min: 10, stock: { "branch-main": 8, "branch-2": 0 } }
-    ],
+    items: [],
     parties: [
       { id: "party-cash", n: "عميل نقدي", phone: "", c: 1, bal: 0 },
-      { id: "party-client-1", n: "مكتبة النور", phone: "", c: 1, bal: 5400 },
-      { id: "party-supplier-cash", n: "مورد نقدي", phone: "", c: 0, bal: 0 },
-      { id: "party-supplier-1", n: "مصنع الأمل", phone: "", c: 0, bal: 3100 }
+      { id: "party-supplier-cash", n: "مورد نقدي", phone: "", c: 0, bal: 0 }
     ],
     docs: [],
     quotes: [],
@@ -256,9 +249,7 @@ export function createDefaultSnapshot(): ShopSnapshot {
     costCenters: [],
     accountingPeriods: [],
     vouchers: [],
-    ledger: [
-      { id: "ledger-seed", a: 0, amount: 1250, date: today(), text: "فاتورة نقدية تجريبية" }
-    ],
+    ledger: [],
     checks: [],
     matches: [],
     stockLog: [],
@@ -278,12 +269,10 @@ export function createDefaultSnapshot(): ShopSnapshot {
     },
     openedBranches: [],
     counts: [],
-    transactions: [
-      { id: "demo-first", type: "بيع", note: "فاتورة نقدي", account: 0, amount: 1250, createdAt: nowIso() }
-    ],
-    receivables: 5400,
-    payables: 3100,
-    lowStockCount: 1
+    transactions: [],
+    receivables: 0,
+    payables: 0,
+    lowStockCount: 0
   };
 }
 
@@ -291,10 +280,10 @@ export function normaliseSnapshot(value: Partial<ShopSnapshot> | null | undefine
   const base = createDefaultSnapshot();
   if (!value) return base;
   const merged = { ...base, ...value } as ShopSnapshot;
-  merged.balances = Array.isArray(value.balances) ? value.balances : base.balances;
-  merged.week = Array.isArray(value.week) ? value.week : base.week;
-  merged.branches = Array.isArray(value.branches) ? value.branches : base.branches;
-  merged.items = Array.isArray(value.items) ? value.items : base.items;
+  merged.balances = Array.isArray(value.balances) ? value.balances : [0, 0, 0];
+  merged.week = Array.isArray(value.week) ? value.week : [0, 0, 0, 0, 0, 0, 0];
+  merged.branches = Array.isArray(value.branches) ? value.branches : base.branches.slice(0, 1);
+  merged.items = Array.isArray(value.items) ? value.items : [];
   merged.categories = Array.isArray(value.categories) ? value.categories : Array.from(new Set(merged.items.map((item) => item.cat).filter(Boolean)));
   merged.stockRequests = Array.isArray(value.stockRequests) ? value.stockRequests : [];
   merged.parties = Array.isArray(value.parties) ? value.parties.map((party) => ({ ...party, contacts: Array.isArray(party.contacts) ? party.contacts : [], attachments: Array.isArray(party.attachments) ? party.attachments : [] })) : base.parties;

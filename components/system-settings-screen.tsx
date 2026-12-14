@@ -1,5 +1,6 @@
 "use client";
 import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { getUserFacingError } from "@/lib/user-facing-error";
 import type { ShopSnapshot } from "@/lib/shop-data";
 import DevicePairingScreen from "@/components/device-pairing-screen";
 import type { AuthSession } from "@/lib/local-db";
@@ -73,7 +74,7 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession,onAu
  const treasuries=snapshot.treasuries.filter(t=>t.active);
  const save=async(next:Preferences=prefs)=>{
   setBusy(true);try{await onCommit("system.settings.save",{settings:{...snapshot.systemSettings,preferences:next}});setPrefs(next);setNotice("تم حفظ الإعدادات محليًا وإضافتها إلى قائمة المزامنة.");}
-  catch(error){setNotice(error instanceof Error?error.message:"تعذر حفظ الإعدادات.");}
+  catch(error){setNotice(getUserFacingError(error, "تعذر حفظ الإعدادات."));}
   finally{setBusy(false);}
  };
  const updateObject=(key:string,part:Record<string,unknown>,field:string,value:unknown)=>patch(key,{...part,[field]:value});

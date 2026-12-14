@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { getUserFacingError } from "@/lib/user-facing-error";
 import { localDb, type AuthSession } from "@/lib/local-db";
 
 type Props={session:AuthSession;onSessionUpdate:(session:AuthSession)=>void};
@@ -80,7 +81,7 @@ export default function DevicePairingScreen({session,onSessionUpdate}:Props){
         }
       }
       if(!paired)setMessage("انتهت مهلة انتظار الربط. أنشئ كودًا جديدًا.");
-    }catch(e){setMessage(e instanceof Error?e.message:"حدث خطأ أثناء الربط.");}
+    }catch(e){setMessage(getUserFacingError(e, "حدث خطأ أثناء الربط."));}
     finally{setBusy(false);}
   }
   async function redeem(){
@@ -89,7 +90,7 @@ export default function DevicePairingScreen({session,onSessionUpdate}:Props){
       const response=await fetch("/api/device/pair/redeem",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.token},body:JSON.stringify({code:entry})});
       const data=await response.json();if(!response.ok)throw new Error(data.error||"تعذر قبول كود الربط.");
       setEntry("");setMessage(data.message||"تم قبول الكود. انتظر تأكيد البرنامج.");
-    }catch(e){setMessage(e instanceof Error?e.message:"تعذر ربط الحساب.");}
+    }catch(e){setMessage(getUserFacingError(e, "تعذر ربط الحساب."));}
     finally{setBusy(false);}
   }
   async function unlink(){
@@ -99,7 +100,7 @@ export default function DevicePairingScreen({session,onSessionUpdate}:Props){
       const response=await fetch("/api/device/unlink",{method:"POST",headers:{Authorization:"Bearer "+session.token}});
       const data=await response.json();if(!response.ok)throw new Error(data.error||"تعذر فك الربط.");
       setLinked(false);setMessage(data.message||"تم فك الربط.");
-    }catch(e){setMessage(e instanceof Error?e.message:"تعذر فك الربط.");}
+    }catch(e){setMessage(getUserFacingError(e, "تعذر فك الربط."));}
     finally{setBusy(false);}
   }
   return <section dir="rtl" style={{background:"#fff",border:"1px solid #e2e8f0",borderRadius:14,padding:20,display:"grid",gap:14}}>

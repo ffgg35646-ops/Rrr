@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
+import { getUserFacingError } from "@/lib/user-facing-error";
 import type { ShopSnapshot } from "@/lib/shop-data";
 
 type Field = { key: string; label: string; type?: string; options?: string[] };
@@ -223,14 +224,14 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       }
       await onCommit("business.record.save", { systemKey: selected.key, moduleKey: activeModuleDef.key, record: { ...values, id: editing?.id || makeId(), createdAt: editing?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() } });
       setForm({}); setEditing(null); setMessage("تم حفظ السجل محليًا، وسيتم إدراجه في المزامنة تلقائيًا.");
-    } catch (error) { setMessage(error instanceof Error ? error.message : "تعذر حفظ السجل."); }
+    } catch (error) { setMessage(getUserFacingError(error, "تعذر حفظ السجل.")); }
     finally { setBusy(false); }
   };
   const remove = async (row: RecordRow) => {
     if (!selected || !activeModuleDef || !window.confirm("هل تريد حذف هذا السجل؟")) return;
     setBusy(true); setMessage("");
     try { await onCommit("business.record.delete", { systemKey: selected.key, moduleKey: activeModuleDef.key, recordId: row.id }); setMessage("تم حذف السجل."); if (editing?.id === row.id) { setEditing(null); setForm({}); } }
-    catch (error) { setMessage(error instanceof Error ? error.message : "تعذر حذف السجل."); }
+    catch (error) { setMessage(getUserFacingError(error, "تعذر حذف السجل.")); }
     finally { setBusy(false); }
   };
 

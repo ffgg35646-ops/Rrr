@@ -5,6 +5,26 @@ import { applyShopOperation, createDefaultSnapshot } from "../lib/shop-data.ts";
 const op = (type, payload, id = type + "-" + Math.random().toString(16).slice(2)) => ({
   id, type, payload, createdAt: "2026-12-13T12:00:00.000Z"
 });
+const withTestItem = () => applyShopOperation(createDefaultSnapshot(), op("item.save", {
+  item: { id: "item-1", code: "1001", n: "صنف اختبار", bar: "6220001001", cat: "اختبار", unit: "قطعة", cost: 18, price: 25, min: 10, stock: { "branch-main": 40 } }
+}, "seed-test-item"));
+
+test("new stores start with no invented sales, stock, balances, or counterparties", () => {
+  const state = createDefaultSnapshot();
+  assert.deepEqual(state.balances, [0, 0, 0]);
+  assert.deepEqual(state.week, [0, 0, 0, 0, 0, 0, 0]);
+  assert.equal(state.buy, 0);
+  assert.equal(state.exp, 0);
+  assert.deepEqual(state.items, []);
+  assert.deepEqual(state.categories, []);
+  assert.deepEqual(state.ledger, []);
+  assert.deepEqual(state.transactions, []);
+  assert.equal(state.receivables, 0);
+  assert.equal(state.payables, 0);
+  assert.equal(state.lowStockCount, 0);
+  assert.equal(state.branches.length, 1);
+  assert.equal(state.parties.some((party) => party.n === "مكتبة النور" || party.n === "مصنع الأمل"), false);
+});
 
 test("CRM lead keeps a follow-up trail and converts to a customer once", () => {
   let state = createDefaultSnapshot();
@@ -127,7 +147,7 @@ test("apparel variants keep independent stock through POS sales and returns", ()
 });
 
 test("apparel variant stock supports branch transfers and stocktaking", () => {
-  let state = createDefaultSnapshot();
+  let state = applyShopOperation(createDefaultSnapshot(), op("branch.save", { branch: { id: "branch-2", key: "branch2", n: "فرع اختبار" } }, "seed-test-branch"));
   const item = {
     id: "apparel-2", code: "JEANS", n: "بنطلون", bar: "", cat: "ملابس", unit: "قطعة",
     cost: 150, price: 260, min: 0, stock: { "branch-main": 0, "branch-2": 0 },
@@ -152,7 +172,7 @@ test("apparel variant stock supports branch transfers and stocktaking", () => {
 });
 
 test("expense approval does not post money until approved and cannot be decided twice", () => {
-  let state = createDefaultSnapshot();
+  let state = applyShopOperation(createDefaultSnapshot(), op("balances.set", { balances: [1000, 0, 0] }, "seed-test-balance"));
   const openingBalance = state.balances[0];
   state = applyShopOperation(state, op("approval.submit", { approval: {
     id: "expense-approval-1", kind: "مصروف", category: "صيانة", amount: 500,
@@ -186,7 +206,8 @@ test("expense approval does not post money until approved and cannot be decided 
 });
 
 test("purchase requests remain pending until a manager approves or rejects them", () => {
-  let state = createDefaultSnapshot();
+  let state = withTestItem();
+  state = applyShopOperation(state, op("party.save", { party: { id: "party-supplier-1", n: "مورد اختبار", phone: "", c: 0, bal: 0 } }, "seed-test-supplier"));
   const purchaseOrder = {
     id: "purchase-approval-1", code: "PO-APP-001", partyId: "party-supplier-1", branchId: "branch-main",
     date: "2026-12-13", lines: [{ itemId: "item-1", description: "كشكول", quantity: 2, price: 18, discount: 0, discountType: "p", tax: 0, total: 36 }],
