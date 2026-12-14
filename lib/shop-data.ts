@@ -1610,6 +1610,26 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!allowed.includes(kind) || !record || !String(record.id || "")) throw new Error("بيانات الموارد البشرية غير صحيحة.");
       const rows = state.hrms[kind as keyof ShopSnapshot["hrms"]];
       if (!Array.isArray(rows)) throw new Error("قسم الموارد البشرية غير معروف.");
+      const existingRecord = rows.find((entry) => entry.id === record.id);
+      if ((kind === "payroll" || kind === "loans") && existingRecord?.status === "تم الصرف") {
+        throw new Error("لا يمكن تعديل سجل تم صرفه؛ استخدم حركة تسوية مستقلة للحفاظ على تطابق الخزينة.");
+      }
+      if (kind === "attendance") {
+        const employeeId = String(record.employeeId || "");
+        const date = String(record.date || "");
+        const employee = state.hrms.employees.find((entry) => entry.id === employeeId && entry.status !== "موقوف");
+        if (!employee || !/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) throw new Error("اختر موظفًا نشطًا وتاريخ حضور صحيحًا.");
+        if (rows.some((entry) => entry.id !== record.id && entry.employeeId === employeeId && entry.date === date)) {
+          throw new Error("تم تسجيل حضور الموظف في هذا اليوم بالفعل.");
+        }
+        const lateMinutes = Number(record.lateMinutes || 0);
+        if (!Number.isFinite(lateMinutes) || lateMinutes < 0) throw new Error("دقائق التأخير لا يمكن أن تكون سالبة.");
+      }
+      if (kind === "leaves") {
+        const employeeId = String(record.employeeId || "");
+        const employee = state.hrms.employees.find((entry) => entry.id === employeeId && entry.status !== "موقوف");
+        if (!employee) throw new Error("اختر موظفًا نشطًا لطلب الإجازة.");
+      }
       if (kind === "payroll") {
         const employeeId = String(record.employeeId || "");
         const employee = state.hrms.employees.find((entry) => entry.id === employeeId && entry.status !== "موقوف");
@@ -1637,6 +1657,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from > to || !Number.isFinite(days) || days <= 0) {
           throw new Error("راجع تاريخ بداية ونهاية الإجازة وعدد الأيام.");
         }
+        const overlap = state.hrms.leaves.some((entry) => entry.id !== record.id && entry.employeeId === record.employeeId &&
+          entry.status !== "مرفوض" && String(entry.from || "") <= to && String(entry.to || "") >= from);
+        if (overlap) throw new Error("لدى الموظف طلب إجازة آخر متداخل مع هذه الفترة.");
       }
       const existing = rows.findIndex((row) => row.id === record.id);
       if (existing >= 0) rows[existing] = { ...rows[existing], ...record };
@@ -1650,6 +1673,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const rows = state.hrms[kind as keyof ShopSnapshot["hrms"]];
       const record = rows.find((row) => row.id === String(payload.recordId || ""));
       if (!record) throw new Error("السجل غير موجود.");
+      if ((kind === "payroll" || kind === "loans") && record.status === "تم الصرف") throw new Error("تم الصرف بالفعل ولا يمكن إعادة اعتماد أو صرف السجل مرة أخرى.");
       const nextStatus = String(payload.status || "");
       if (kind === "leaves" && !["معتمد","مرفوض"].includes(nextStatus)) throw new Error("حالة الإجازة غير صحيحة.");
       if (kind === "payroll" && !["معتمد","مرفوض","تم الصرف"].includes(nextStatus)) throw new Error("حالة المرتب غير صحيحة.");
