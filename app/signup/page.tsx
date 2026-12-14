@@ -25,6 +25,8 @@ export default function SignupPage() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [verificationEmail, setVerificationEmail] = useState("");
+  const [resendBusy, setResendBusy] = useState(false);
   const [desktopBlocked, setDesktopBlocked] = useState(false);
 
   useEffect(() => {
@@ -57,6 +59,7 @@ export default function SignupPage() {
       const data = await response.json() as RegisterResponse;
       if (!response.ok) throw new Error(data.error || "تعذر إنشاء الحساب.");
       if (data.verificationRequired) {
+        setVerificationEmail(email.trim().toLowerCase());
         setMessage(data.message || "تم إنشاء الحساب. راجع بريدك الإلكتروني لتأكيده.");
         setPassword("");
         setConfirmPassword("");
@@ -73,6 +76,18 @@ export default function SignupPage() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function resendVerification() {
+    if (!verificationEmail) return;
+    setError(""); setMessage(""); setResendBusy(true);
+    try {
+      const response = await fetch("/api/auth/resend-verification", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: verificationEmail }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "تعذر إعادة إرسال الرسالة.");
+      setMessage(data.message || "تم تنفيذ الطلب. راجع بريدك الإلكتروني.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "تعذر إعادة الإرسال الآن."); }
+    finally { setResendBusy(false); }
   }
 
   if (desktopBlocked) return null;
@@ -105,12 +120,14 @@ export default function SignupPage() {
           <input className="login-input" type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} autoComplete="new-password" minLength={8} maxLength={256} required />
         </label>
         {error && <div className="login-error" role="alert">{error}</div>}
-        {message && <div className="login-success" role="status">{message}</div>}
+        {message && <div className="login-success auth-notice" role="status">{message}</div>}
+        {verificationEmail && <button className="secondary login-submit" type="button" disabled={resendBusy} onClick={() => void resendVerification()}>{resendBusy ? "جارٍ إعادة الإرسال..." : "إعادة إرسال رابط التأكيد"}</button>}
+        {verificationEmail && <Link className="auth-button-link" href="/verify-email">فتح صفحة تأكيد الحساب</Link>}
         <button className="primary login-submit" type="submit" disabled={busy}>
           {busy ? "جارٍ إنشاء الحساب..." : "إنشاء الحساب"}
         </button>
         <Link className="login-submit" href="/" style={{ display: "block", textAlign: "center", textDecoration: "none" }}>لدي حساب بالفعل</Link>
-        <div className="login-foot">يتطلب إنشاء الحساب اتصالًا بالإنترنت.</div>
+        <div className="auth-links"><Link href="/">لدي حساب بالفعل</Link><Link href="/forgot-password">نسيت كلمة المرور؟</Link></div><div className="login-foot">يتطلب إنشاء الحساب اتصالًا بالإنترنت.</div>
       </form>
     </div>
   );
