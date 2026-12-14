@@ -890,7 +890,7 @@ export default function HomePage() {
           {mobileNavOpen ? "✕" : "☰"}
         </button>
         <div className="mobile-brand-mark">س</div>
-        <strong>{snapshot.name || "السيستم"}</strong>
+        <strong>السيستم</strong>
         <span className={"mobile-online-dot " + (isOnline ? "is-online" : "is-offline")} />
       </div>
 
@@ -899,7 +899,7 @@ export default function HomePage() {
           <div className="brand">
             <div className="brand-logo">س</div>
             <div className="brand-copy">
-              <strong>{snapshot.name || "السيستم"}</strong>
+              <strong>السيستم</strong>
               <small>نظام إدارة الأعمال</small>
             </div>
             <span className="brand-version">PRO</span>
@@ -1053,12 +1053,12 @@ export default function HomePage() {
                     </div>
                     {renameMode ? (
                       <form className="rename-form" onSubmit={saveName}>
-                        <input value={renameValue} onChange={(event) => setRenameValue(event.target.value)} aria-label="اسم المنصة" autoFocus maxLength={80} />
+                        <input value={renameValue} onChange={(event) => setRenameValue(event.target.value)} aria-label="اسم المحل" autoFocus maxLength={80} />
                         <button className="rename-save" type="submit">حفظ</button>
                         <button className="rename-cancel" type="button" onClick={() => setRenameMode(false)}>إلغاء</button>
                       </form>
                     ) : (
-                      <button className="rename-toggle" onClick={() => { setRenameValue(snapshot.name); setRenameMode(true); }}>تغيير اسم المنصة</button>
+                      <button className="rename-toggle" onClick={() => { setRenameValue(snapshot.name); setRenameMode(true); }}>تغيير اسم المحل</button>
                     )}
                   </div>
                 </section>
