@@ -3350,7 +3350,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const existingReserved = new Set(state.systemSettings.roles
         .map((role) => String(role.name || "").trim().toLowerCase())
         .filter((name) => name === "owner" || name === "admin"));
-      const addedReserved = names.find((name) => ["owner", "admin"].includes(name.toLowerCase()) && !existingReserved.has(name.toLowerCase()));
+      const addedReserved = names.find((name) => {
+        const normalized = name.toLowerCase();
+        return (normalized === "owner" || normalized === "admin") && !existingReserved.has(normalized);
+      });
       if (addedReserved) throw new Error("أدوار owner وadmin محجوزة لحسابات الإدارة ولا يمكن إنشاؤها كأدوار موظفين.");
       state.systemSettings = {
         roles: input.roles,
