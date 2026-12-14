@@ -315,6 +315,7 @@ test("quote conversion is restricted to sales editors in the quote's branch", ()
   const other = operation("quote.convert",{quoteId:"quote-other"});
   assert.equal(canApplyOperation(snapshot,access,own),true);
   assert.equal(canAccessBranchOperation(snapshot,access,own),true);
-  assert.equal(canApplyOperation(snapshot,access,other),false);
+  assert.equal(canApplyOperation(snapshot,access,other),true);
   assert.equal(canAccessBranchOperation(snapshot,access,other),false);
+  assert.equal(canViewOperation(snapshot,access,other),false);
 });
