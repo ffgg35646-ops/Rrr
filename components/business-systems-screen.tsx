@@ -230,6 +230,8 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     setEditing(null); setCertificateToPrint(null); setOrderToPrint(null); setKitchenToPrint(null);
     const initial = Object.fromEntries(activeFields.map((field) => [field.key, field.type === "date" ? today() : ""]));
     initial.branchId = snapshot.branches.find((branch) => !branch.off)?.id || "";
+    if (selected?.key === "pharmacy" && activeModuleDef?.key === "module-07") initial.status = "قيد المراجعة";
+    if ((selected?.key === "computer-shop" && activeModuleDef?.key === "module-06") || (selected?.key === "spare-parts" && activeModuleDef?.key === "module-07")) { initial.transactionType = "بيع"; initial.paid = "0"; }
     if (selected?.key === "restaurant") {
       if (activeModuleDef?.key === "module-03") initial.available = "نعم";
       if (activeModuleDef?.key === "module-04" || activeModuleDef?.key === "module-05") {
@@ -306,6 +308,14 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
         const discount = Number(values.discount || 0);
         if (!String(values.itemCode || "").trim() || quantity <= 0 || unitPrice < 0 || discount < 0 || discount > quantity * unitPrice) { setMessage("راجع كود الصنف والكمية والسعر والخصم."); return; }
         values.total = quantity * unitPrice - discount;
+        if (["computer-shop:module-06","spare-parts:module-07"].includes(selected.key + ":" + activeModuleDef.key)) {
+          const transactionType = String(values.transactionType || "بيع");
+          const paid = Number(values.paid || 0);
+          if (!["بيع", "شراء"].includes(transactionType) || !Number.isFinite(paid) || paid < 0 || paid > Number(values.total)) { setMessage("راجع نوع الحركة والمبلغ المدفوع؛ لا يمكن أن يتجاوز المدفوع إجمالي الحركة."); return; }
+          if (transactionType === "شراء" && !String(values.supplier || "").trim()) { setMessage("اختر أو اكتب اسم المورد في حركة الشراء."); return; }
+          if (transactionType === "بيع" && !String(values.customer || "").trim()) { setMessage("اختر أو اكتب اسم العميل في حركة البيع."); return; }
+          values.transactionType = transactionType;
+        }
       }
       const paidAmount = Number(values.paid || 0);
       const dueAmount = Number(values.total ?? values.amount ?? 0);
