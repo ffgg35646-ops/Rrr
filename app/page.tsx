@@ -146,6 +146,7 @@ export default function HomePage() {
             await db.kv.put({ key: "syncCursor", value: cloud.version });
           });
           setSnapshot(cloud);
+          await db.kv.delete("manualSyncRequestedAt");
           setSyncMessage("تم ربط الجهاز الجديد بقاعدة البيانات المشتركة.");
           return watchedOperationError;
         }
@@ -168,7 +169,7 @@ export default function HomePage() {
       if (!response.ok) throw new Error(data.error || "تعذر تنزيل تحديثات الأجهزة الأخرى.");
       if (data.complete === false) {
         setSyncMessage("لم نغيّر بياناتك المحلية: سجل التغييرات السحابي لا يحتوي تاريخًا كاملًا لهذا الجهاز القديم. يلزم ترحيل آمن قبل متابعة المزامنة.");
-        return watchedOperationError;
+        return watchedOperationError || "سجل التغييرات السحابي غير مكتمل لهذا الجهاز.";
       }
 
       // Never merge remote changes over edits that were created while the
@@ -176,7 +177,7 @@ export default function HomePage() {
       if (await db.pending.count()) {
         setPendingCount(await db.pending.count());
         setSyncMessage("هناك تعديلات محلية جديدة؛ سنرفعها قبل تنزيل تحديثات الأجهزة الأخرى.");
-        return watchedOperationError;
+        return watchedOperationError || "هناك تعديلات محلية جديدة؛ أعد المزامنة بعد رفعها.";
       }
 
       const stored = await db.kv.get("snapshot");
