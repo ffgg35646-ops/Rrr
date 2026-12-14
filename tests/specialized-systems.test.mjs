@@ -430,3 +430,12 @@ test("branch-scoped specialized records do not post to the shared treasury", () 
   assert.equal(saved.expenses.some(entry=>entry.id==="business-finance:clinic:clinic-invoice-1"),false);
   assert.equal(saved.systemSettings.preferences.businessSystems.clinic["module-08"][0].paid,50);
 });
+
+
+test("CSV import is reachable from the administration menu and wired to the real commit flow", () => {
+  const menu = read("../app/page.tsx");
+  const workspace = read("../components/erp-workspace.tsx");
+  assert.match(menu,/استيراد البيانات/);
+  assert.match(workspace,/import DataImportScreen from "@\/components\/data-import-screen"/);
+  assert.match(workspace,/page === "استيراد البيانات"\) return <DataImportScreen snapshot=\{snapshot\} onCommit=\{onCommit\}/);
+});
