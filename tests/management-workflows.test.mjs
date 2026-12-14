@@ -147,7 +147,7 @@ test("apparel variants keep independent stock through POS sales and returns", ()
 });
 
 test("apparel variant stock supports branch transfers and stocktaking", () => {
-  let state = createDefaultSnapshot();
+  let state = applyShopOperation(createDefaultSnapshot(), op("branch.save", { branch: { id: "branch-2", key: "branch2", n: "فرع اختبار" } }, "seed-test-branch"));
   const item = {
     id: "apparel-2", code: "JEANS", n: "بنطلون", bar: "", cat: "ملابس", unit: "قطعة",
     cost: 150, price: 260, min: 0, stock: { "branch-main": 0, "branch-2": 0 },
@@ -172,7 +172,7 @@ test("apparel variant stock supports branch transfers and stocktaking", () => {
 });
 
 test("expense approval does not post money until approved and cannot be decided twice", () => {
-  let state = createDefaultSnapshot();
+  let state = applyShopOperation(createDefaultSnapshot(), op("balances.set", { balances: [1000, 0, 0] }, "seed-test-balance"));
   const openingBalance = state.balances[0];
   state = applyShopOperation(state, op("approval.submit", { approval: {
     id: "expense-approval-1", kind: "مصروف", category: "صيانة", amount: 500,
