@@ -47,7 +47,9 @@ async function accessForIdentity(identity: Awaited<ReturnType<typeof authorized>
   const actor = await db.collection("users").findOne({ _id: new ObjectId(identity.sub), accountId: identity.accountId });
   if (!actor || actor.active === false) return null;
   const privileged = Boolean(identity.legacyOwner) || actor.role === "owner" || actor.role === "admin";
-  return { privileged, roleName: String(actor.role || ""), branchId: String(actor.branchId || "*") };
+  const branchId = String(actor.branchId || "").trim();
+  if (!privileged && !branchId) return null;
+  return { privileged, roleName: String(actor.role || ""), branchId };
 }
 
 async function enforceSyncPurpose(storeId: string, side: SyncSide, clientId: string, request: Request, fallback: SyncPurpose = "manual") {
