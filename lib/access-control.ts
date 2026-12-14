@@ -274,7 +274,7 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
   if (operation.type === "item.toggle" || operation.type === "category.save" || operation.type === "category.delete" ||
       operation.type === "branch.save" || operation.type === "branch.toggle" || operation.type === "system.settings.save" ||
       operation.type === "data.import" || operation.type === "rename" || operation.type.startsWith("finance.") ||
-      ["expense", "expense.create", "voucher.create", "capital.move", "balances.set", "account.adjust", "money.transfer",
+      ["sale", "purchase", "expense", "expense.create", "voucher.create", "capital.move", "balances.set", "account.adjust", "money.transfer",
        "check.create", "check.status", "bank.match", "approval.submit", "approval.decide"].includes(operation.type) ||
       operation.type.startsWith("crm.") || operation.type.startsWith("project.")) return false;
   if (operation.type.startsWith("stock.")) return Boolean(directBranch && branchMatches(directBranch));
@@ -397,7 +397,7 @@ export function canViewOperation(snapshot: ShopSnapshot, access: AccessContext, 
   if (operation.type.startsWith("stock.") || operation.type === "stock.adjust" || operation.type === "shift.open") {
     return matchesBranch(payload.branchId || nestedRecord("shift").branchId || nestedRecord("request").branchId);
   }
-  if (operation.type === "transfer.create") return false;
+  if (operation.type === "transfer.create" || ["sale", "purchase", "expense"].includes(operation.type)) return false;
   if (["المحاسبة", "الخزينة والبنوك", "المصروفات والإيرادات"].includes(moduleName)) return false;
   if (["approval.submit", "approval.decide"].includes(operation.type) ||
       operation.type.startsWith("crm.") || operation.type.startsWith("project.")) return false;
