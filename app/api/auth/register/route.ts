@@ -51,6 +51,9 @@ export async function POST(request: Request) {
       }
       const candidate = await makePasswordHash(password, user.salt);
       if (candidate !== user.passwordHash) return NextResponse.json({ error: "هذا الحساب موجود بالفعل، لكن كلمة المرور لا تطابقه." }, { status: 409 });
+      if (user.active === false) {
+        return NextResponse.json({ error: "تم إيقاف هذا الحساب. تواصل مع مدير المؤسسة." }, { status: 403 });
+      }
       if (user.emailVerified === true) {
         const accountId = String(user.accountId || randomUUID());
         const storeId = String(user.storeId || randomUUID());
