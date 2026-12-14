@@ -1024,13 +1024,18 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const cashIndex = cashAccounts[line.account];
         if (cashIndex !== undefined) cashDeltas.set(cashIndex, (cashDeltas.get(cashIndex) || 0) + line.debit - line.credit);
       }
-      for (const [cashIndex, delta] of cashDeltas) {
-        if (state.balances[cashIndex] + delta < 0) throw new Error("رصيد " + ["الخزنة", "البنك", "المحفظة"][cashIndex] + " لا يكفي لترحيل القيد.");
+      // Draft journals must not move cash until an authorized approval posts them.
+      if (entry.status === "تمت") {
+        for (const [cashIndex, delta] of cashDeltas) {
+          if (state.balances[cashIndex] + delta < 0) throw new Error("رصيد " + ["الخزنة", "البنك", "المحفظة"][cashIndex] + " لا يكفي لترحيل القيد.");
+        }
       }
       state.journalEntries.unshift(entry);
-      for (const [cashIndex, delta] of cashDeltas) {
-        state.balances[cashIndex] += delta;
-        if (delta) state.ledger.unshift({ id: operation.id + "-finance-" + cashIndex, a: cashIndex as AccountIndex, amount: delta, date, text: "قيد " + no + (entry.description ? " · " + entry.description : "") });
+      if (entry.status === "تمت") {
+        for (const [cashIndex, delta] of cashDeltas) {
+          state.balances[cashIndex] += delta;
+          if (delta) state.ledger.unshift({ id: operation.id + "-finance-" + cashIndex, a: cashIndex as AccountIndex, amount: delta, date, text: "قيد " + no + (entry.description ? " · " + entry.description : "") });
+        }
       }
       break;
     }
