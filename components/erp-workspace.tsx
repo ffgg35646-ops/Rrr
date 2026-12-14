@@ -4167,7 +4167,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     if (page === "الحسابات الختامية") return <Stable.FinalAccounts />;
     if (page === "الفروع") return <Stable.BranchesScreen />;
     if (page === "استيراد البيانات") return <DataImportScreen snapshot={snapshot} onCommit={onCommit} />;
-    if (page === "المستخدمين المحليين") return userRole === "admin" && authSession?.localUser ? <LocalUsersScreen currentRole={userRole} currentUserId={authSession.user.id} roles={snapshot.systemSettings.roles.map(role => role.name)} branches={activeBranches.map(branch => ({ id: branch.id, n: branch.n }))} /> : <Panel title="المستخدمون المحليون"><p>إدارة الحسابات المحلية متاحة لمدير برنامج Windows فقط.</p></Panel>;
+    if (page === "المستخدمين المحليين") return userRole === "admin" && authSession?.localUser ? <LocalUsersScreen currentRole={userRole} roles={snapshot.systemSettings.roles.map(role => role.name)} branches={activeBranches.map(branch => ({ id: branch.id, n: branch.n }))} /> : <Panel title="المستخدمون المحليون"><p>إدارة الحسابات المحلية متاحة لمدير برنامج Windows فقط.</p></Panel>;
     if (page === "ربط الجهاز والمزامنة" && authSession) return <DevicePairingScreen session={authSession} onSessionUpdate={onAuthSessionUpdate || (() => undefined)} />;
     if (page === "النسخ الاحتياطي") {
       const role = String(userRole || authSession?.user.role || "").trim().toLowerCase();
