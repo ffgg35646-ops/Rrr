@@ -274,7 +274,7 @@ test("purchase order receiving is limited to procurement editors in the order's 
   ];
   snapshot.systemSettings.roles = [{
     id:"procurement-branch",name:"مدير مشتريات فرع",permissions:{
-      "المشتريات":{view:true,add:true,edit:true,delete:false}
+      "المشتريات":{view:true,add:true,edit:true,delete:true}
     }
   }];
   const access = {privileged:false,roleName:"مدير مشتريات فرع",branchId:"branch-main"};
@@ -284,4 +284,10 @@ test("purchase order receiving is limited to procurement editors in the order's 
   assert.equal(canAccessBranchOperation(snapshot,access,own),true);
   assert.equal(canApplyOperation(snapshot,access,other),false);
   assert.equal(canAccessBranchOperation(snapshot,access,other),false);
+  const ownDelete = operation("purchaseOrder.delete",{purchaseOrderId:"po-main"});
+  const otherDelete = operation("purchaseOrder.delete",{purchaseOrderId:"po-other"});
+  assert.equal(canApplyOperation(snapshot,access,ownDelete),true);
+  assert.equal(canAccessBranchOperation(snapshot,access,ownDelete),true);
+  assert.equal(canApplyOperation(snapshot,access,otherDelete),false);
+  assert.equal(canAccessBranchOperation(snapshot,access,otherDelete),false);
 });
