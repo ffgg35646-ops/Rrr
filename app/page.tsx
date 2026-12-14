@@ -81,7 +81,7 @@ export default function HomePage() {
     setPendingCount(count);
   }
 
-  async function refreshSyncMode(session: AuthSession) {
+  async function refreshSyncMode(session: AuthSession, quiet = false) {
     const bearer = session.deviceToken || session.token;
     const side: SyncSide = session.localUser ? "windows" : "web";
     const db = localDb();
@@ -97,7 +97,7 @@ export default function HomePage() {
         setDeviceLinked(side === "windows" && Boolean(session.deviceToken));
         return;
       }
-      setSyncModeLoading(true);
+      if (!quiet) setSyncModeLoading(true);
       const response = await fetch("/api/sync/mode", { headers: { Authorization: "Bearer " + bearer } });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "تعذر قراءة إعدادات المزامنة.");
@@ -110,7 +110,7 @@ export default function HomePage() {
     } catch (error) {
       setSyncMessage(error instanceof Error ? error.message : "تعذر قراءة إعدادات المزامنة.");
     } finally {
-      setSyncModeLoading(false);
+      if (!quiet) setSyncModeLoading(false);
     }
   }
 
@@ -479,7 +479,7 @@ export default function HomePage() {
     }
     void refreshSyncMode(auth);
     const statusPoll = window.setInterval(() => {
-      if (navigator.onLine) void refreshSyncMode(auth);
+      if (navigator.onLine) void refreshSyncMode(auth, true);
     }, 15000);
     return () => window.clearInterval(statusPoll);
   }, [auth]);
