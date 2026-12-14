@@ -1,4 +1,4 @@
-import type { ShopOperation, ShopSnapshot } from "@/lib/shop-data";
+import type { ShopOperation, ShopSnapshot } from "./shop-data";
 
 export type PermissionAction = "add" | "view" | "edit" | "delete";
 export type AccessContext = { privileged: boolean; roleName?: string };
@@ -43,7 +43,7 @@ export function permissionModuleForOperation(operation: ShopOperation): string |
 function findPayloadId(payload: Record<string, unknown> | undefined): string {
   if (!payload) return "";
   const direct = ["id", "itemId", "userId", "branchId", "sellerId", "recordId", "projectId", "taskId"];
-  for (const key of direct) if (typeof payload[key] === "string" && payload[key]) return String(payload[key]);
+  for (const key of ["id", "recordId"]) if (typeof payload[key] === "string" && payload[key]) return String(payload[key]);
   for (const key of ["item", "user", "branch", "seller", "record", "project", "task", "quote", "entry", "account", "treasury", "center"]) {
     const value = payload[key];
     if (value && typeof value === "object" && "id" in value && typeof (value as { id?: unknown }).id === "string") return String((value as { id: string }).id);
