@@ -3347,6 +3347,11 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!input || !Array.isArray(input.roles) || !Array.isArray(input.partnerLists) || !Array.isArray(input.productLists) || !Array.isArray(input.generalTemplates) || !Array.isArray(input.invoiceTemplates)) throw new Error("بيانات إعدادات النظام غير صحيحة.");
       const names = input.roles.map((role) => String(role.name || "").trim());
       if (names.some((name) => !name) || new Set(names).size !== names.length) throw new Error("أسماء الأدوار مطلوبة ويجب ألا تتكرر.");
+      const existingReserved = new Set(state.systemSettings.roles
+        .map((role) => String(role.name || "").trim().toLowerCase())
+        .filter((name) => name === "owner" || name === "admin"));
+      const addedReserved = names.find((name) => ["owner", "admin"].includes(name.toLowerCase()) && !existingReserved.has(name.toLowerCase()));
+      if (addedReserved) throw new Error("أدوار owner وadmin محجوزة لحسابات الإدارة ولا يمكن إنشاؤها كأدوار موظفين.");
       state.systemSettings = {
         roles: input.roles,
         partnerLists: input.partnerLists.map(String),
