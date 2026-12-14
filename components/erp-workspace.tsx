@@ -791,7 +791,10 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const effectiveDiscount = isReturn
       ? sourceGross > 0 ? Math.round((Number(sourceDoc?.disc || 0) * gross / sourceGross) * 100) / 100 : 0
       : canApplyCurrentInvoiceDiscount ? Number(discount) || 0 : 0;
-    const total = Math.max(0, gross - effectiveDiscount);
+    const effectiveTaxAmount = isReturn && sourceGross > 0
+      ? Math.round((Number(sourceDoc?.taxAmount || 0) * gross / sourceGross) * 100) / 100
+      : 0;
+    const total = Math.max(0, gross - effectiveDiscount + effectiveTaxAmount);
     const invoiceCount = snapshot.docs.filter((doc) => doc.name === name).length;
     const invoiceCode = invoiceCodeOverride.trim() || configuredInvoiceCode(snapshot, isReturn ? "return" : "sale", invoiceDate, invoiceCount);
     const add = () => {
@@ -851,7 +854,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       if (effectiveDiscount < 0 || effectiveDiscount > gross) return feedback("قيمة الخصم يجب ألا تتجاوز إجمالي البنود.");
       if (total <= 0) return feedback("صافي الفاتورة يجب أن يكون أكبر من صفر.");
       const invoice = {
-        id: makeId(), code: invoiceCode, name, partyId, branchId, cart, disc: effectiveDiscount,
+        id: makeId(), code: invoiceCode, name, partyId, branchId, cart, disc: effectiveDiscount, taxAmount: effectiveTaxAmount,
         total, refId: isReturn ? sourceId : null,
         sellerId: sale ? sellerId || null : null,
         pay: Number(pay), reason: reason.trim(), date: invoiceDate,
@@ -914,7 +917,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
             <div className="invoice-tabs-panel">
               <div className="invoice-tabs">{tabs.map((tab) => <button key={tab.id} type="button" className={activeTab === tab.id ? "active" : ""} onClick={() => setActiveTab(tab.id)}>{tab.label}</button>)}</div>
               {activeTab === "pay" && <div className="invoice-tab-content"><Field label="طريقة الدفع"><SelectInput value={pay} onChange={(e) => setPay(e.target.value)}>{paymentMethodsForUI.map((method) => <option key={method.id} value={resolvePaymentAccount(method)}>{method.name}</option>)}<option value="-1">آجل على الحساب</option></SelectInput></Field><p>عند اختيار الآجل يُسجل المبلغ على حساب {sale ? "العميل" : "المورد"}، وعند اختيار حساب نقدي تُسجل الحركة عليه.</p></div>}
-              {activeTab === "discount" && <div className="invoice-tab-content">{isReturn ? <p className="erp-muted">يُحتسب خصم المرتجع تلقائيًا بنفس نسبة الخصم الأصلية وبحسب الكمية المرتجعة: {formatMoney(effectiveDiscount)}.</p> : canApplyCurrentInvoiceDiscount ? <Field label="خصم على الفاتورة (ج.م)"><TextInput type="number" min="0" max={gross} step="0.01" value={discount} onChange={(e) => setDiscount(e.target.value)} /></Field> : <p className="erp-muted">خصم الفاتورة معطل من الإعدادات.</p>}</div>}
+              {activeTab === "discount" && <div className="invoice-tab-content">{isReturn ? <p className="erp-muted">يُحتسب خصم وضريبة المرتجع تلقائيًا بنسبة الفاتورة الأصلية وبحسب الكمية المرتجعة: خصم {formatMoney(effectiveDiscount)} · ضريبة {formatMoney(effectiveTaxAmount)}.</p> : canApplyCurrentInvoiceDiscount ? <Field label="خصم على الفاتورة (ج.م)"><TextInput type="number" min="0" max={gross} step="0.01" value={discount} onChange={(e) => setDiscount(e.target.value)} /></Field> : <p className="erp-muted">خصم الفاتورة معطل من الإعدادات.</p>}</div>}
               {activeTab === "store" && <div className="invoice-tab-content"><Field label="المستودع / الفرع"><SelectInput value={branchId} onChange={(e) => setBranchId(e.target.value)}>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field></div>}
             </div>
             <div className="invoice-totals">
@@ -1425,11 +1428,12 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       const gross = sum(lines.map((x) => x.q * x.p));
       const originalGross = sum(doc.cart.map((x) => x.q * x.p));
       const discount = originalGross ? Math.min(gross, doc.disc * gross / originalGross) : 0;
+      const taxAmount = originalGross ? Math.round((Number(doc.taxAmount || 0) * gross / originalGross) * 100) / 100 : 0;
       if (!window.confirm("تأكيد إرجاع الكميات المتبقية من الفاتورة؟")) return;
       if (await run("invoice.create", { invoice: {
         id: makeId(), code: configuredInvoiceCode(snapshot, "return", today(), invoices.filter((x) => x.name === "مرتجع مبيعات").length),
         name: "مرتجع مبيعات", partyId: doc.partyId, branchId: doc.branchId || branchId, cart: lines,
-        disc: discount, total: Math.round((gross - discount) * 100) / 100, refId: doc.id,
+        disc: discount, taxAmount, total: Math.round((gross - discount + taxAmount) * 100) / 100, refId: doc.id,
         sellerId: doc.sellerId || null, pay: doc.pay ?? -1, reason: returnReason.trim(),
         shiftId: doc.shiftId, cashier: doc.cashier,
         date: today(), hour: new Date().getHours(), createdAt: new Date().toISOString()
