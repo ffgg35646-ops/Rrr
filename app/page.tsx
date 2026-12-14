@@ -5,7 +5,7 @@ import {
   AuthSession, EMPTY_SNAPSHOT, LocalOperation, ShopSnapshot, localDb, type LocalUserRecord
 } from "@/lib/local-db";
 import { applyShopOperation, normaliseSnapshot } from "@/lib/shop-data";
-import { canApplyOperation, canAccessBranchOperation, canViewOperation, restrictSnapshotForAccess } from "@/lib/access-control";
+import { canApplyOperation, canAccessBranchOperation, canViewOperation, restrictSnapshotForAccess, hasModulePermission } from "@/lib/access-control";
 import ErpWorkspace from "@/components/erp-workspace";
 import SyncManagementScreen, { type SyncModeName, type SyncSide } from "@/components/sync-management-screen";
 import LicenseGate, { type LicenseStatus } from "@/components/license-gate";
@@ -1016,10 +1016,30 @@ export default function HomePage() {
 
   const pageIsHome = activePage === "الرئيسية";
   const labelForType = (type: string) => type === "sale" ? "بيع" : type === "purchase" ? "شراء" : type === "expense" ? "مصروف" : type;
+  const localRoleAccess = auth?.localUser && auth.user.role !== "admin"
+    ? { privileged:false, roleName:auth.user.role, branchId:auth.user.branchId || snapshot.branches[0]?.id || "" }
+    : null;
+  const pagePermission: Record<string, string> = {
+    "إضافة فاتورة":"المبيعات","عروض الأسعار":"المبيعات","المبيعات":"المبيعات","مرتجع مبيعات":"المبيعات",
+    "إضافة طلب شراء":"المشتريات","المشتريات":"المشتريات","مرتجع مشتريات":"المشتريات",
+    "السداد":"الخزينة والبنوك","إضافة عملية دفع عميل":"العملاء","نقاط البيع":"نقاط البيع","الورديات":"نقاط البيع",
+    "المخزون":"المخزون","الأصناف":"المخزون","تحويلات بين الفروع":"المخزون","مخزون أول المدة":"المخزون","الجرد":"المخزون","تسوية سريعة":"المخزون","التوالف والهالك":"المخزون","ملصقات الباركود":"المخزون",
+    "المالية والمحاسبة":"المحاسبة","الحسابات":"المحاسبة","الحسابات الختامية":"المحاسبة",
+    "الخزينة":"الخزينة والبنوك","البنوك":"الخزينة والبنوك","تقارير البنوك":"الخزينة والبنوك","المطابقة البنكية":"الخزينة والبنوك","الشيكات":"الخزينة والبنوك","المحافظ":"الخزينة والبنوك","التحويلات المالية":"الخزينة والبنوك","الرصيد الافتتاحي":"الخزينة والبنوك",
+    "المصروفات والإيرادات":"المصروفات والإيرادات","كشف حساب تفصيلي":"العملاء","العملاء والموردون":"العملاء","إضافة عميل":"العملاء","إضافة مورد":"العملاء",
+    "مركز التقارير":"التقارير","تقارير المبيعات":"التقارير","تقارير المخزون":"التقارير","تقارير الحسابات":"التقارير","مركز الاستعلامات":"التقارير","التقارير المالية والموارد البشرية":"التقارير",
+    "نظام إدارة الموارد البشرية (HRMS)":"الموارد البشرية",
+    "المستخدمين":"إدارة المستخدمين","المستخدمين المحليين":"إدارة المستخدمين","ربط الجهاز والمزامنة":"إدارة المزامنة","مركز المزامنة":"إدارة المزامنة","استيراد البيانات":"استيراد البيانات","الفروع":"الفروع","البائعين":"إدارة المبيعات","العمولات":"إدارة المبيعات","الإعدادات":"إعدادات النظام",
+    "إدارة العملاء والصفقات":"إدارة العملاء والصفقات","المشاريع والمهام":"المشاريع والمهام","الموافقات":"الموافقات","المنيو الإلكتروني":"المبيعات","إدارة نشاط الملابس":"المبيعات",
+    "دليل الأنظمة":"الأنظمة المتخصصة","نظام الكاشير":"نقاط البيع","نظام إدارة المطاعم":"الأنظمة المتخصصة","نظام إدارة الملابس":"الأنظمة المتخصصة","نظام إدارة العيادات":"الأنظمة المتخصصة","نظام إدارة الصيدليات":"الأنظمة المتخصصة","نظام إدارة الجيمات":"الأنظمة المتخصصة","نظام إدارة العقارات":"الأنظمة المتخصصة","نظام إدارة محلات الكمبيوتر":"الأنظمة المتخصصة","نظام إدارة مكاتب المحاماة":"الأنظمة المتخصصة","نظام إدارة قطع الغيار":"الأنظمة المتخصصة","نظام إدارة صالونات الحلاقة":"الأنظمة المتخصصة","نظام إدارة حجز الطيران":"الأنظمة المتخصصة","نظام إدارة مدارس تعليم القيادة":"الأنظمة المتخصصة"
+  };
   const navGroups = Object.entries(MENU).map(([group, items]) => ({
     group,
-    items: items.filter((item) => item.toLowerCase().includes(navSearch.trim().toLowerCase()))
-  })).filter((entry) => !navSearch.trim() || entry.items.length > 0 || entry.group.includes(navSearch.trim()));
+    items: items.filter((item) =>
+      item.toLowerCase().includes(navSearch.trim().toLowerCase()) &&
+      (!localRoleAccess || Boolean(pagePermission[item] && hasModulePermission(snapshot, localRoleAccess, pagePermission[item], "view")))
+    )
+  })).filter((entry) => entry.items.length > 0);
 
   return (
     <>
