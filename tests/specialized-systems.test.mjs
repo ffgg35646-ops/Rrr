@@ -625,6 +625,50 @@ test("clinic consultations, prescriptions, tests and insurance policies require 
   }),/نسبة التغطية/);
 });
 
+test("salon queue entries link to bookings and monthly commissions use completed appointment sales", () => {
+  let state = createDefaultSnapshot();
+  state.systemSettings.preferences = {
+    ...state.systemSettings.preferences,
+    businessSystems: {
+      salon: {
+        "module-02": [{id:"client-1",name:"عميل الصالون"}],
+        "module-03": [],
+        "module-04": [{id:"employee-1",name:"حلاق 1",status:"نشط",commissionRate:10}],
+        "module-05": [{id:"service-1",name:"قص شعر",duration:45,price:100}],
+        "module-06": [],
+        "module-07": [],
+        "module-08": [],
+        "module-09": []
+      }
+    }
+  };
+  state = saveBusiness(state,"salon-booking","salon","module-03",{
+    id:"booking-1",bookingNo:"B-100",client:"عميل الصالون",service:"قص شعر",employee:"حلاق 1",
+    date:"2026-12-14",time:"10:00",status:"مؤكد"
+  });
+  state = saveBusiness(state,"salon-queue","salon","module-06",{
+    id:"queue-1",ticketNo:"Q-100",bookingNo:"B-100",client:"عميل الصالون",service:"قص شعر",joinedAt:"10:05",status:"منتظر"
+  });
+  assert.equal(state.systemSettings.preferences.businessSystems.salon["module-06"][0].bookingNo,"B-100");
+  assert.throws(()=>saveBusiness(state,"salon-queue-forged","salon","module-06",{
+    id:"queue-2",ticketNo:"Q-101",bookingNo:"B-100",client:"عميل آخر",service:"قص شعر",joinedAt:"10:06",status:"منتظر"
+  }),/لا يطابق الحجز/);
+
+  state = saveBusiness(state,"salon-complete","salon","module-03",{
+    ...state.systemSettings.preferences.businessSystems.salon["module-03"][0],status:"تم"
+  });
+  state = saveBusiness(state,"salon-commission","salon","module-07",{
+    id:"commission-1",employee:"حلاق 1",period:"2026-12",sales:99999,rate:99,commission:99999
+  });
+  const commission = state.systemSettings.preferences.businessSystems.salon["module-07"][0];
+  assert.equal(commission.sales,100);
+  assert.equal(commission.rate,10);
+  assert.equal(commission.commission,10);
+  assert.throws(()=>saveBusiness(state,"salon-commission-duplicate","salon","module-07",{
+    id:"commission-2",employee:"حلاق 1",period:"2026-12",sales:0,rate:0,commission:0
+  }),/تم احتساب عمولة/);
+});
+
 test("driving-school attendance, exams and paid fees use the correct modules and registered trainees", () => {
   let state = createDefaultSnapshot();
   state.balances[0] = 500;
@@ -728,9 +772,9 @@ test("specialized appointment and attendance conflicts are rejected by the data 
     },first:{memberNo:"M-1",date:"2026-12-20"},second:{memberNo:"M-1",date:"2026-12-20"}},
     {system:"salon",module:"module-03",seed:{
       "module-02":[{id:"c1",name:"عميل 1"},{id:"c2",name:"عميل 2"}],
-      "module-04":[{id:"e1",name:"حلاق 1",status:"نشط"}],
-      "module-05":[{id:"s1",name:"قص شعر",duration:60}]
-    },first:{client:"عميل 1",service:"قص شعر",employee:"حلاق 1",date:"2026-12-20",time:"10:00"},second:{client:"عميل 2",service:"قص شعر",employee:"حلاق 1",date:"2026-12-20",time:"10:30"}},
+      "module-04":[{id:"e1",name:"حلاق 1",status:"نشط",commissionRate:10}],
+      "module-05":[{id:"s1",name:"قص شعر",duration:60,price:100}]
+    },first:{bookingNo:"B-1",client:"عميل 1",service:"قص شعر",employee:"حلاق 1",date:"2026-12-20",time:"10:00"},second:{bookingNo:"B-2",client:"عميل 2",service:"قص شعر",employee:"حلاق 1",date:"2026-12-20",time:"10:30"}},
     {system:"driving-school",module:"module-05",seed:{
       "module-02":[{id:"t1",name:"متدرب 1"},{id:"t2",name:"متدرب 2"}],
       "module-03":[{id:"i1",name:"مدرب 1",status:"متاح"}],
