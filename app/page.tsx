@@ -75,10 +75,20 @@ export default function HomePage() {
   const [syncIntervalSeconds, setSyncIntervalSeconds] = useState<10 | 60>(60);
   const [syncModeLoading, setSyncModeLoading] = useState(false);
   const [deviceLinked, setDeviceLinked] = useState(false);
+  const [syncIsOwner, setSyncIsOwner] = useState(false);
 
   async function refreshPendingCount() {
     const count = await localDb().pending.count();
     setPendingCount(count);
+  }
+
+  async function getLocalClientId() {
+    const db = localDb();
+    const saved = await db.kv.get("deviceId");
+    if (typeof saved?.value === "string" && saved.value) return saved.value;
+    const id = makeId();
+    await db.kv.put({ key: "deviceId", value: id });
+    return id;
   }
 
   async function refreshSyncMode(session: AuthSession, quiet = false) {
@@ -88,17 +98,21 @@ export default function HomePage() {
     try {
       const cached = await db.kv.get("syncMode");
       if (cached?.value && typeof cached.value === "object") {
-        const value = cached.value as { mode?: SyncModeName; intervalSeconds?: number; linked?: boolean };
+        const value = cached.value as { mode?: SyncModeName; intervalSeconds?: number; linked?: boolean; isOwner?: boolean };
         if (value.mode === "manual" || value.mode === "auto-web" || value.mode === "auto-windows") setSyncMode(value.mode);
         setSyncIntervalSeconds(Number(value.intervalSeconds) === 10 ? 10 : 60);
         if (typeof value.linked === "boolean") setDeviceLinked(value.linked);
+        setSyncIsOwner(Boolean(value.isOwner));
       }
       if (!bearer || !navigator.onLine) {
         if (side === "windows" && session.deviceToken) setDeviceLinked(true);
         return;
       }
       if (!quiet) setSyncModeLoading(true);
-      const response = await fetch("/api/sync/mode", { headers: { Authorization: "Bearer " + bearer } });
+      const clientId = await getLocalClientId();
+      const response = await fetch("/api/sync/mode", {
+        headers: { Authorization: "Bearer " + bearer, "x-rrr-client-id": clientId }
+      });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "تعذر قراءة إعدادات المزامنة.");
       const mode = (data.mode === "auto-web" || data.mode === "auto-windows" ? data.mode : "manual") as SyncModeName;
@@ -106,7 +120,8 @@ export default function HomePage() {
       setSyncMode(mode);
       setSyncIntervalSeconds(intervalSeconds);
       setDeviceLinked(Boolean(data.linked));
-      await db.kv.put({ key: "syncMode", value: { mode, intervalSeconds, linked: Boolean(data.linked), updatedAt: data.updatedAt || null } });
+      setSyncIsOwner(Boolean(data.isOwner));
+      await db.kv.put({ key: "syncMode", value: { mode, intervalSeconds, linked: Boolean(data.linked), isOwner: Boolean(data.isOwner), updatedAt: data.updatedAt || null } });
     } catch (error) {
       setSyncMessage(error instanceof Error ? error.message : "تعذر قراءة إعدادات المزامنة.");
     } finally {
@@ -123,19 +138,22 @@ export default function HomePage() {
     }
     setSyncModeLoading(true);
     try {
+      const clientId = await getLocalClientId();
       const response = await fetch("/api/sync/mode", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: "Bearer " + bearer },
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + bearer, "x-rrr-client-id": clientId },
         body: JSON.stringify({ mode, intervalSeconds })
       });
       const data = await response.json();
       if (!response.ok) {
         if (data.mode === "manual" || data.mode === "auto-web" || data.mode === "auto-windows") setSyncMode(data.mode);
+        if (typeof data.isOwner === "boolean") setSyncIsOwner(data.isOwner);
         throw new Error(data.error || "تعذر تغيير وضع المزامنة.");
       }
       setSyncMode(data.mode);
       setSyncIntervalSeconds(Number(data.intervalSeconds) === 10 ? 10 : 60);
-      await localDb().kv.put({ key: "syncMode", value: { mode: data.mode, intervalSeconds: data.intervalSeconds, linked: true, updatedAt: data.updatedAt || null } });
+      setSyncIsOwner(Boolean(data.isOwner));
+      await localDb().kv.put({ key: "syncMode", value: { mode: data.mode, intervalSeconds: data.intervalSeconds, linked: true, isOwner: Boolean(data.isOwner), updatedAt: data.updatedAt || null } });
       setSyncMessage(mode === "manual"
         ? "تم إيقاف التحديث التلقائي. المزامنة الآن يدوية من الموقع أو Windows."
         : "تم تفعيل التحديث التلقائي من هذا الجهاز فقط. أزرار التحكم في الجهاز الآخر توقفت.");
@@ -163,6 +181,7 @@ export default function HomePage() {
         headers: {
           "Content-Type": "application/json",
           Authorization: "Bearer " + bearer,
+          "x-rrr-client-id": deviceId,
           "x-rrr-sync-purpose": "passive-upload"
         },
         body: JSON.stringify({ ops: pending, deviceId })
@@ -210,7 +229,7 @@ export default function HomePage() {
       let cursor = await db.kv.get("syncCursor");
       if (typeof cursor?.value !== "number") {
         const bootstrap = await fetch("/api/sync?bootstrap=1", {
-          headers: { Authorization: "Bearer " + bearer, "x-rrr-sync-purpose": "passive-pull" }
+          headers: { Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId, "x-rrr-sync-purpose": "passive-pull" }
         });
         const initial = await bootstrap.json();
         if (!bootstrap.ok) throw new Error(initial.error || "تعذر تجهيز استقبال التحديثات.");
@@ -266,7 +285,10 @@ export default function HomePage() {
 
   async function passiveAutoCycle(session: AuthSession) {
     const sent = await uploadPendingOnly(session);
-    if (sent) await pullRemoteOnly(session);
+    if (sent) {
+      const received = await pullRemoteOnly(session);
+      if (received) await localDb().kv.delete("manualSyncRequestedAt");
+    }
   }
 
   async function syncNow(session: AuthSession, watchedOperationId?: string, purpose: "manual" | "automatic" = "manual"): Promise<string | null> {
@@ -287,7 +309,7 @@ export default function HomePage() {
       if (pending.length) {
         const response = await fetch("/api/sync", {
           method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: "Bearer " + bearer, "x-rrr-sync-purpose": purpose },
+          headers: { "Content-Type": "application/json", Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId, "x-rrr-sync-purpose": purpose },
           body: JSON.stringify({ ops: pending, deviceId })
         });
         const data = await response.json();
@@ -327,7 +349,7 @@ export default function HomePage() {
       let cursorRecord = await db.kv.get("syncCursor");
       if (typeof cursorRecord?.value !== "number") {
         const response = await fetch("/api/sync?bootstrap=1", {
-          headers: { Authorization: "Bearer " + bearer, "x-rrr-sync-purpose": purpose }
+          headers: { Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId, "x-rrr-sync-purpose": purpose }
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "تعذر تحميل نقطة البداية للمزامنة.");
@@ -474,6 +496,7 @@ export default function HomePage() {
   useEffect(() => {
     if (!auth) {
       setSyncMode("manual");
+      setSyncIsOwner(false);
       setSyncModeLoading(false);
       return;
     }
@@ -486,8 +509,7 @@ export default function HomePage() {
 
   useEffect(() => {
     if (!auth || syncModeLoading) return;
-    const side: SyncSide = auth.localUser ? "windows" : "web";
-    const isOwner = syncMode === (side === "web" ? "auto-web" : "auto-windows");
+    const isOwner = syncIsOwner;
 
     const runBackgroundCycle = async () => {
       if (!navigator.onLine) return;
@@ -529,7 +551,7 @@ export default function HomePage() {
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
     };
-  }, [auth, syncMode, syncIntervalSeconds, syncModeLoading]);
+  }, [auth, syncMode, syncIntervalSeconds, syncModeLoading, syncIsOwner]);
 
   async function handleLogin(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -647,8 +669,7 @@ export default function HomePage() {
     setSnapshot(next);
     await refreshPendingCount();
     if (auth && syncMode !== "manual" && navigator.onLine && (auth.token || auth.deviceToken)) {
-      const ownerMode = auth.localUser ? "auto-windows" : "auto-web";
-      if (syncMode === ownerMode) await syncNow(auth, operation.id, "automatic");
+      if (syncIsOwner) await syncNow(auth, operation.id, "automatic");
       else await uploadPendingOnly(auth);
     } else if (syncMode === "manual") {
       setSyncMessage("تم الحفظ محليًا. اضغط «تحديث البيانات الآن» عندما تريد إرسال واستقبال التغييرات.");
@@ -677,8 +698,7 @@ export default function HomePage() {
     setRenameMode(false);
     await refreshPendingCount();
     if (auth && syncMode !== "manual" && navigator.onLine && (auth.token || auth.deviceToken)) {
-      const ownerMode = auth.localUser ? "auto-windows" : "auto-web";
-      if (syncMode === ownerMode) await syncNow(auth, op.id, "automatic");
+      if (syncIsOwner) await syncNow(auth, op.id, "automatic");
       else await uploadPendingOnly(auth);
     } else if (syncMode === "manual") {
       setSyncMessage("تم حفظ الاسم محليًا. اضغط زر التحديث عند الرغبة في المزامنة.");
@@ -1006,6 +1026,7 @@ export default function HomePage() {
                 busy={manualSyncBusy}
                 loading={syncModeLoading}
                 mode={syncMode}
+                isOwner={syncIsOwner}
                 intervalSeconds={syncIntervalSeconds}
                 onManualSync={manualSync}
                 onSetMode={changeSyncMode}
