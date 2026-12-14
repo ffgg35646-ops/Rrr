@@ -79,7 +79,7 @@ export default function SyncManagementScreen({
         <div>
           <h1 style={{ margin: "0 0 8px", fontSize: 24 }}>مركز المزامنة</h1>
           <p style={{ margin: 0, color: "#5b687a", lineHeight: 1.9 }}>
-            اختر طريقة واحدة للمزامنة بين الموقع وبرنامج Windows. الوضع اليدوي يحتاج ضغطة في كل مرة. الوضع التلقائي يجعل هذا الجهاز هو المسؤول عن دورة المزامنة، بينما يستقبل الجهاز الآخر التغييرات ويرسل عملياته دون تشغيل دورة مزامنة ثانية متعارضة.
+            اختر طريقة واحدة للمزامنة بين الموقع وبرنامج Windows. الوضع اليدوي يحتاج ضغطة في كل مرة. الوضع التلقائي يجعل هذا الجهاز هو المسؤول عن دورة المزامنة الكاملة، بينما يستقبل الجهاز الآخر التغييرات ويرسل عملياته المحفوظة دون تشغيل دورة مزامنة كاملة ثانية.
           </p>
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(145px,1fr))", gap: 10 }}>
@@ -104,7 +104,7 @@ export default function SyncManagementScreen({
           <div style={{ border: "1px solid #e2e8f0", borderRadius: 11, padding: 15, display: "grid", gap: 10 }}>
             <b>يدوي</b>
             <p style={{ margin: 0, color: "#667085", lineHeight: 1.8 }}>لا تتم مزامنة البيانات بمجرد الحفظ. اضغط الزر في كل مرة تريد فيها إرسال واستقبال التغييرات.</p>
-            <button type="button" disabled={!manualEnabled || !online || !linked} onClick={() => void onManualSync()} style={{ ...button, opacity: manualEnabled && online && linked ? 1 : 0.5 }}>
+            <button type="button" disabled={!manualEnabled || !linked} onClick={() => void onManualSync()} style={{ ...button, opacity: manualEnabled && linked ? 1 : 0.5 }}>
               {busy ? "جارٍ التحديث..." : "تحديث البيانات الآن"}
             </button>
           </div>
@@ -129,7 +129,7 @@ export default function SyncManagementScreen({
         {!linked && <p style={{ margin: 0, color: "#b54708", lineHeight: 1.8 }}>اربط برنامج Windows بحساب الموقع أولًا قبل تفعيل المزامنة.</p>}
         {!online && <p style={{ margin: 0, color: "#b54708", lineHeight: 1.8 }}>الجهاز أوفلاين. ستظل بياناتك محفوظة محليًا، لكن تغيير الوضع أو تبادل البيانات يحتاج اتصالًا بالإنترنت.</p>}
         {ownedElsewhere && <p style={{ margin: 0, color: "#b54708", lineHeight: 1.8 }}>التلقائي مفعّل من {ownerLabel}. أزرار اليدوي والتلقائي هنا متوقفة، ولا يمكن تغيير الوضع إلا من الجهاز الذي فعّله.</p>}
-        {isOwner && <p style={{ margin: 0, color: "#067647", lineHeight: 1.8 }}>هذا الجهاز هو المسؤول الوحيد عن دورة المزامنة. أزرار التحكم في الجهاز الآخر متوقفة حتى توقف التلقائي هنا.</p>}
+        {isOwner && <p style={{ margin: 0, color: "#067647", lineHeight: 1.8 }}>هذا الجهاز هو المسؤول الوحيد عن دورة المزامنة الكاملة. اتركه مفتوحًا ومتصلًا بالإنترنت حتى يستمر التحديث التلقائي. أزرار التحكم في الجهاز الآخر متوقفة حتى توقف التلقائي هنا.</p>}
       </section>
 
       <section style={panel} role="status" aria-live="polite">
