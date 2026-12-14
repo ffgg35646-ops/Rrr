@@ -61,8 +61,22 @@ export async function GET(request: Request) {
     const identity = await getIdentity(request);
     if (!identity) return NextResponse.json({ error: "سجل الدخول أو اربط الجهاز أولًا." }, { status: 401 });
 
-    const record = await (await getDb()).collection<SyncModeRecord>("sync_modes").findOne({ _id: identity.storeId });
-    return NextResponse.json({ ...publicMode(record), side: identity.side, serverTime: new Date().toISOString() });
+    const db = await getDb();
+    const record = await db.collection<SyncModeRecord>("sync_modes").findOne({ _id: identity.storeId });
+    const linkedDevice = await db.collection("device_links").findOne({
+      accountId: identity.accountId,
+      storeId: identity.storeId,
+      status: "active",
+      revokedAt: { $exists: false }
+    });
+    const lastSeenAt = linkedDevice?.lastSeenAt instanceof Date ? linkedDevice.lastSeenAt : null;
+    return NextResponse.json({
+      ...publicMode(record),
+      side: identity.side,
+      linked: Boolean(linkedDevice),
+      otherOnline: Boolean(lastSeenAt && Date.now() - lastSeenAt.getTime() < 60_000),
+      serverTime: new Date().toISOString()
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : "تعذر قراءة وضع المزامنة.";
     return NextResponse.json({ error: message }, { status: 503 });
