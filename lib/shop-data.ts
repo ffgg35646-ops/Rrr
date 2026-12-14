@@ -1144,6 +1144,16 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const invoiceDiscountValue = order.invoiceDiscountType === "p"
         ? order.subtotal * Number(order.invoiceDiscount || 0) / 100
         : Number(order.invoiceDiscount || 0);
+      const lineDiscountValue = totalOf(order.lines, (line) => {
+        const gross = Number(line.quantity) * Number(line.price);
+        return line.discountType === "p" ? gross * Number(line.discount || 0) / 100 : Number(line.discount || 0);
+      });
+      const taxableBeforeTax = totalOf(order.lines, (line) => {
+        const gross = Number(line.quantity) * Number(line.price);
+        const lineDiscount = line.discountType === "p" ? gross * Number(line.discount || 0) / 100 : Number(line.discount || 0);
+        return Math.max(0, gross - lineDiscount);
+      });
+      const taxAmount = Math.max(0, Number(order.subtotal) - taxableBeforeTax);
       const invoice: InvoiceDoc = {
         id: "purchase-order-invoice:" + order.id,
         code: "PINV-" + order.code,
@@ -1156,7 +1166,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           if (item.variants?.length && !variant) throw new Error("متغير الصنف في أمر الشراء لم يعد متاحًا.");
           return { itemId: item.id, ...(variant ? { variantId: variant.id } : {}), q: line.quantity, p: line.price, cost: Number(variant?.cost ?? item.cost) };
         }),
-        disc: Math.round(invoiceDiscountValue * 100) / 100,
+        disc: Math.round((lineDiscountValue + invoiceDiscountValue) * 100) / 100,
+        taxAmount: Math.round(taxAmount * 100) / 100,
         total: order.total,
         refId: null,
         sellerId: null,
@@ -2176,7 +2187,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!Number.isInteger(account) || account < -1 || account > 2) throw new Error("طريقة الدفع غير صحيحة.");
       const grossAmount = totalOf(doc.cart, (line) => Number(line.q) * Number(line.p));
       const discount = Number(doc.disc || 0);
-      if (!Number.isFinite(discount) || discount < 0 || discount > grossAmount) throw new Error("قيمة الخصم غير صحيحة.");
+      const taxAmount = Number(doc.taxAmount || 0);
+      if (!Number.isFinite(discount) || discount < 0 || discount > grossAmount ||
+        !Number.isFinite(taxAmount) || taxAmount < 0) throw new Error("قيمة الخصم أو الضريبة غير صحيحة.");
       const preferences = state.systemSettings.preferences || {};
       const salesSettings = preferences.sales && typeof preferences.sales === "object" ? preferences.sales as Record<string, unknown> : {};
       const purchasesSettings = preferences.purchases && typeof preferences.purchases === "object" ? preferences.purchases as Record<string, unknown> : {};
@@ -2225,7 +2238,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       }
       const shippingFee = Number(doc.shippingFee || 0);
       if (!Number.isFinite(shippingFee) || shippingFee < 0) throw new Error("مصاريف الشحن غير صحيحة.");
-      const computed = grossAmount - discount + shippingFee;
+      const computed = grossAmount - discount + taxAmount + shippingFee;
       const amount = Math.round(Math.max(computed, 0) * 100) / 100;
       requirePositive(amount, "صافي الفاتورة");
       if (doc.name === "مرتجع مبيعات" && !String(doc.reason || "").trim()) throw new Error("سبب إرجاع المبيعات مطلوب.");
@@ -2327,6 +2340,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         cart: doc.cart.map((line) => ({ ...line, q: Number(line.q), p: Number(line.p), cost: Number(line.cost) || 0 })),
         total: amount,
         disc: Number(doc.disc) || 0,
+        taxAmount,
         pay: account,
         paidAmount: paymentParts ? Math.round(totalOf(paymentParts, (part) => Number(part.amount)) * 100) / 100 : doc.paidAmount,
         paymentParts: paymentParts ? paymentParts.map((part) => ({ account: Number(part.account), amount: Number(part.amount) })) : undefined,
