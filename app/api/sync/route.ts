@@ -4,7 +4,7 @@ import { getDb, getMongoClient } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
 import { getActiveDevice } from "@/lib/device-sync-auth";
 import { getLicenseAccessError } from "@/lib/license-device";
-import { canApplyOperation, canAccessHRMSOperation, restrictOperationForAccess, canViewOperation, restrictSnapshotForAccess, type AccessContext } from "@/lib/access-control";
+import { canApplyOperation, canAccessHRMSOperation, restrictOperationForAccess, restrictSnapshotForAccess, type AccessContext } from "@/lib/access-control";
 import {
   applyShopOperation,
   createDefaultSnapshot,
@@ -341,6 +341,32 @@ export async function POST(request: Request) {
                 rejection = "لا يمكن حذف سجل متخصص غير تابع للفرع المحدد.";
                 return;
               }
+              operation.payload = { ...payload, branchId: access.branchId };
+            }
+            if (operation.type === "party.toggle") {
+              const party = currentSnapshot.parties.find((entry) => entry.id === String(payload.partyId || ""));
+              if (!party || String(party.branchId || "") !== access.branchId) {
+                rejection = "لا يمكنك إيقاف أو تفعيل عميل أو مورد خارج الفرع المحدد.";
+                return;
+              }
+            }
+            if (operation.type === "seller.toggle") {
+              const seller = currentSnapshot.sellers.find((entry) => entry.id === String(payload.sellerId || ""));
+              if (!seller || String(seller.branchId || "") !== access.branchId) {
+                rejection = "لا يمكنك إيقاف أو تفعيل بائع خارج الفرع المحدد.";
+                return;
+              }
+            }
+            if (operation.type === "shift.close") {
+              const shift = currentSnapshot.cashierShifts.find((entry) => entry.id === String(payload.shiftId || ""));
+              if (!shift || shift.branchId !== access.branchId) {
+                rejection = "لا يمكنك إغلاق وردية خارج الفرع المحدد.";
+                return;
+              }
+            }
+            if (operation.type === "category.save" || operation.type === "category.delete" || operation.type === "item.toggle") {
+              rejection = "إدارة التصنيفات وتفعيل أو إيقاف الأصناف تؤثر على جميع الفروع وتتطلب صلاحية إدارة مركزية.";
+              return;
             }
             if (operation.type === "item.save" && payload.item && typeof payload.item === "object") {
               const incoming = payload.item as Record<string, unknown>;
