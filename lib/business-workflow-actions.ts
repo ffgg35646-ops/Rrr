@@ -87,6 +87,12 @@ export function getSpecializedWorkflowActions(
   if (systemKey === "flight-booking" && moduleKey === "module-05" && status === "صادرة") {
     addStatus(["إلغاء التذكرة", "ملغاة"]);
   }
+  if (systemKey === "computer-shop" && moduleKey === "module-08") {
+    if (status === "مستلم") addStatus(["بدء الفحص", "قيد الفحص"]);
+    else if (status === "قيد الفحص") addStatus(["بدء الإصلاح", "قيد الإصلاح"], ["تجهيز الجهاز", "جاهز"]);
+    else if (status === "قيد الإصلاح") addStatus(["الجهاز جاهز", "جاهز"]);
+    else if (status === "جاهز") addStatus(["تسليم الجهاز", "تم التسليم"]);
+  }
   if (systemKey === "restaurant" && moduleKey === "module-04") {
     if (status === "جديد") addStatus(["إرسال للمطبخ", "قيد التجهيز"], ["إلغاء الطلب", "ملغي"]);
     else if (status === "قيد التجهيز") addStatus(["الطلب جاهز", "جاهز"], ["إلغاء الطلب", "ملغي"]);
