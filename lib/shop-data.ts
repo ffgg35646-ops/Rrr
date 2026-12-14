@@ -3,9 +3,13 @@ export type Branch = {
   id: string; key: string; n: string; phone?: string; activity?: string;
   address?: string; register?: string; tax?: string; email?: string; city?: string; country?: string; partnerList?: string; productList?: string; off?: boolean; primary?: boolean;
 };
+export type ItemVariant = {
+  id: string; code: string; bar: string; color: string; size: string; model: string; season: string;
+  cost: number; price: number; min: number; stock: Record<string, number>; off?: boolean;
+};
 export type ShopItem = {
   id: string; code: string; n: string; bar: string; cat: string; unit: string;
-  cost: number; price: number; min: number; stock: Record<string, number>; off?: boolean;
+  cost: number; price: number; min: number; stock: Record<string, number>; variants?: ItemVariant[]; off?: boolean;
 };
 export type PartyContact = { name: string; phone: string; email: string };
 export type PartyAttachment = { name: string; type: string; size: number; dataUrl: string };
@@ -16,19 +20,50 @@ export type Party = {
   city?: string; postalCode?: string; province?: string; country?: string; notes?: string;
   contacts?: PartyContact[]; attachments?: PartyAttachment[];
 };
-export type InvoiceLine = { itemId: string; q: number; p: number; cost: number };
+export type InvoiceLine = { itemId: string; variantId?: string; q: number; p: number; cost: number };
 export type InvoiceDoc = {
   id: string; code?: string; name: string; partyId: string; branchId?: string; cart: InvoiceLine[]; disc: number; total: number;
   refId: string | null; sellerId: string | null; pay: number | null; paidAmount?: number; reason?: string; quoteId?: string;
+  shiftId?: string; cashier?: string;
   date: string; hour: number; createdAt: string;
   paymentParts?: Array<{ account: number; amount: number }>;
 };
 export type PurchaseOrderLine = { itemId: string; description: string; quantity: number; price: number; discount: number; discountType: "p" | "v"; tax: number; total: number };
-export type PurchaseOrder = { id: string; code: string; partyId: string; branchId: string; date: string; lines: PurchaseOrderLine[]; subtotal: number; invoiceDiscount: number; invoiceDiscountType: "p" | "v"; total: number; notes: string; attachments: Array<{ name: string; type: string; size: number; dataUrl: string }>; status: "طلب شراء" | "أمر شراء"; createdAt: string };
+export type PurchaseOrder = { id: string; code: string; partyId: string; branchId: string; date: string; lines: PurchaseOrderLine[]; subtotal: number; invoiceDiscount: number; invoiceDiscountType: "p" | "v"; total: number; notes: string; attachments: Array<{ name: string; type: string; size: number; dataUrl: string }>; status: "طلب شراء" | "أمر شراء" | "مرفوض"; approvalStatus?: "معلق" | "معتمد" | "مرفوض"; approvalBy?: string; approvalAt?: string; approvalNote?: string; createdAt: string };
 export type SalesQuote = {
   id: string; code: string; partyId: string; branchId: string; cart: InvoiceLine[]; disc: number; total: number;
   date: string; validUntil?: string; notes?: string; status: "مفتوح" | "محول إلى فاتورة" | "ملغي"; invoiceRef?: string;
   createdAt: string; updatedAt?: string;
+};
+export type CRMActivity = { id: string; type: "اتصال" | "اجتماع" | "بريد" | "ملاحظة"; date: string; text: string; user: string };
+export type CRMLead = {
+  id: string; name: string; company: string; phone: string; email: string; source: string;
+  stage: "جديدة" | "تم التواصل" | "مؤهلة" | "عرض سعر" | "تفاوض" | "تم كسبها" | "مفقودة";
+  owner: string; expectedValue: number; nextFollowUp: string; notes: string; activities: CRMActivity[];
+  partyId?: string; createdAt: string; updatedAt: string;
+};
+export type ERPProject = {
+  id: string; code: string; name: string; clientId?: string; manager: string; description: string;
+  startDate: string; dueDate: string; budget: number; status: "مخطط" | "نشط" | "متوقف" | "مكتمل" | "ملغي";
+  createdAt: string; updatedAt: string;
+};
+export type ERPTaskComment = { id: string; text: string; user: string; createdAt: string };
+export type ERPTask = {
+  id: string; projectId: string; title: string; description: string; assignee: string;
+  priority: "منخفضة" | "متوسطة" | "عالية" | "عاجلة";
+  status: "جديدة" | "قيد التنفيذ" | "بانتظار" | "مكتملة" | "ملغاة";
+  startDate: string; dueDate: string; estimateHours: number; actualHours: number;
+  comments: ERPTaskComment[]; createdAt: string; updatedAt: string;
+};
+export type CashierShift = {
+  id: string; cashier: string; branchId: string; openingCash: number; openedAt: string;
+  status: "مفتوحة" | "مغلقة"; closedAt?: string; closingCash?: number;
+  expectedCash?: number; variance?: number; notes?: string;
+};
+export type ApprovalRequest = {
+  id: string; kind: "مصروف"; category: string; amount: number; account: AccountIndex; note: string;
+  requestedBy: string; requestedAt: string; status: "معلق" | "معتمد" | "مرفوض";
+  decidedBy?: string; decidedAt?: string; decisionNote?: string; expenseId?: string;
 };
 export type Voucher = { id: string; type: string; partyId: string; parts: number[]; note: string; date: string; allocations?: Array<{ invoiceId: string; amount: number }>; off?: boolean };
 export type LedgerEntry = { id: string; a: AccountIndex; amount: number; date: string; text: string };
@@ -47,11 +82,11 @@ export type ShopUser = {
 };
 export type Seller = { id: string; n: string; code: string; branchId: string; user: string; rate: number; off?: boolean };
 export type StockCount = { branchId: string; start: Record<string, number>; counted: Record<string, number>; openedAt: string };
-export type StockRequest = { id: string; branchId: string; type: "استلام" | "صرف"; source: string; note: string; date: string; lines: Array<{ itemId: string; quantity: number }>; status: "في انتظار الإذن" | "تمت" | "مرفوضة" };
+export type StockRequest = { id: string; branchId: string; type: "استلام" | "صرف"; source: string; note: string; date: string; requestedBy?: string; decidedBy?: string; decidedAt?: string; decisionNote?: string; lines: Array<{ itemId: string; quantity: number }>; status: "في انتظار الإذن" | "تمت" | "مرفوضة" };
 
 export type FinanceAccount = { code: string; name: string; parent: string; branchId?: string; active: boolean };
 export type JournalLine = { account: string; note: string; debit: number; credit: number; costCenterId?: string };
-export type JournalEntry = { id: string; no: string; date: string; description: string; source: string; lines: JournalLine[]; total: number; status: "معلق" | "تمت" | "مرفوض"; createdAt: string };
+export type JournalEntry = { id: string; no: string; date: string; description: string; source: string; lines: JournalLine[]; total: number; status: "معلق" | "تمت" | "مرفوض"; createdAt: string; decidedBy?: string; decidedAt?: string; decisionNote?: string };
 export type FinanceTreasury = { id: string; name: string; code: string; type: "cash" | "bank"; branchId: string; receive: boolean; issue: boolean; active: boolean };
 export type CostCenter = { id: string; code: string; name: string; active: boolean };
 export type AccountingPeriod = { id: string; name: string; date: string; closedAt: string; closingEntryId?: string };
@@ -80,6 +115,11 @@ export type ShopSnapshot = {
   parties: Party[];
   docs: InvoiceDoc[];
   quotes: SalesQuote[];
+  crmLeads: CRMLead[];
+  projects: ERPProject[];
+  projectTasks: ERPTask[];
+  cashierShifts: CashierShift[];
+  approvals: ApprovalRequest[];
   purchaseOrders: PurchaseOrder[];
   financeAccounts: FinanceAccount[];
   journalEntries: JournalEntry[];
@@ -174,6 +214,11 @@ export function createDefaultSnapshot(): ShopSnapshot {
     ],
     docs: [],
     quotes: [],
+    crmLeads: [],
+    projects: [],
+    projectTasks: [],
+    cashierShifts: [],
+    approvals: [],
     purchaseOrders: [],
     financeAccounts: [
       { code: "1", name: "الأصول", parent: "", active: true },
@@ -246,6 +291,11 @@ export function normaliseSnapshot(value: Partial<ShopSnapshot> | null | undefine
   merged.parties = Array.isArray(value.parties) ? value.parties.map((party) => ({ ...party, contacts: Array.isArray(party.contacts) ? party.contacts : [], attachments: Array.isArray(party.attachments) ? party.attachments : [] })) : base.parties;
   merged.docs = Array.isArray(value.docs) ? value.docs : [];
   merged.quotes = Array.isArray(value.quotes) ? value.quotes : [];
+  merged.crmLeads = Array.isArray(value.crmLeads) ? value.crmLeads.map((lead) => ({ ...lead, activities: Array.isArray(lead.activities) ? lead.activities : [] })) : [];
+  merged.projects = Array.isArray(value.projects) ? value.projects : [];
+  merged.projectTasks = Array.isArray(value.projectTasks) ? value.projectTasks.map((task) => ({ ...task, comments: Array.isArray(task.comments) ? task.comments : [] })) : [];
+  merged.cashierShifts = Array.isArray(value.cashierShifts) ? value.cashierShifts : [];
+  merged.approvals = Array.isArray(value.approvals) ? value.approvals : [];
   merged.financeAccounts = Array.isArray(value.financeAccounts) ? value.financeAccounts : base.financeAccounts;
   merged.journalEntries = Array.isArray(value.journalEntries) ? value.journalEntries : [];
   merged.treasuries = Array.isArray(value.treasuries) ? value.treasuries : base.treasuries;
@@ -284,13 +334,22 @@ function totalOf<T>(list: T[], selector: (value: T) => number): number {
 }
 
 function stockOf(item: ShopItem) {
+  if (Array.isArray(item.variants) && item.variants.length) {
+    return item.variants.filter((variant) => !variant.off).reduce((sum, variant) => sum + Object.values(variant.stock || {}).reduce((branchSum, value) => branchSum + Number(value || 0), 0), 0);
+  }
   return Object.values(item.stock || {}).reduce((sum, value) => sum + Number(value || 0), 0);
 }
 
 function recalculate(state: ShopSnapshot) {
   state.receivables = totalOf(state.parties.filter((p) => p.c === 1 && !p.off), (p) => Math.max(Number(p.bal) || 0, 0));
   state.payables = totalOf(state.parties.filter((p) => p.c === 0 && !p.off), (p) => Math.max(Number(p.bal) || 0, 0));
-  state.lowStockCount = state.items.filter((item) => !item.off && stockOf(item) < Number(item.min || 0)).length;
+  state.lowStockCount = state.items.reduce((count, item) => {
+    if (item.off) return count;
+    if (Array.isArray(item.variants) && item.variants.length) {
+      return count + item.variants.filter((variant) => !variant.off && Object.values(variant.stock || {}).reduce((sum, value) => sum + Number(value || 0), 0) < Number(variant.min || 0)).length;
+    }
+    return count + (stockOf(item) < Number(item.min || 0) ? 1 : 0);
+  }, 0);
   return state;
 }
 
@@ -479,6 +538,215 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
   }
 
   switch (operation.type) {
+    case "crm.lead.save": {
+      const input = payload.lead as CRMLead;
+      if (!input || !String(input.name || "").trim() || !String(input.id || "")) throw new Error("اسم العميل المحتمل مطلوب.");
+      const stages: CRMLead["stage"][] = ["جديدة", "تم التواصل", "مؤهلة", "عرض سعر", "تفاوض", "تم كسبها", "مفقودة"];
+      if (!stages.includes(input.stage)) throw new Error("مرحلة الصفقة غير صحيحة.");
+      const value = Number(input.expectedValue || 0);
+      if (!Number.isFinite(value) || value < 0) throw new Error("القيمة المتوقعة لا يمكن أن تكون سالبة.");
+      const phone = String(input.phone || "").replace(/[\s()-]/g, "");
+      if (phone && state.crmLeads.some((lead) => lead.id !== input.id && String(lead.phone || "").replace(/[\s()-]/g, "") === phone)) {
+        throw new Error("رقم الهاتف مسجل بالفعل في عميل محتمل آخر.");
+      }
+      const current = state.crmLeads.find((lead) => lead.id === input.id);
+      if (current?.partyId && input.stage !== "تم كسبها") throw new Error("لا يمكن إعادة صفقة محولة إلى عميل إلى مرحلة سابقة.");
+      const clean: CRMLead = {
+        ...input, name: String(input.name).trim(), company: String(input.company || "").trim(),
+        phone, email: String(input.email || "").trim().toLowerCase(), expectedValue: value,
+        owner: String(input.owner || "").trim(), nextFollowUp: String(input.nextFollowUp || ""),
+        notes: String(input.notes || ""), activities: current?.activities || (Array.isArray(input.activities) ? input.activities : []),
+        createdAt: current?.createdAt || input.createdAt || opDate, updatedAt: opDate
+      };
+      const index = state.crmLeads.findIndex((lead) => lead.id === clean.id);
+      if (index >= 0) state.crmLeads[index] = clean; else state.crmLeads.unshift(clean);
+      break;
+    }
+    case "crm.activity.add": {
+      const lead = state.crmLeads.find((entry) => entry.id === String(payload.leadId || ""));
+      const activity = payload.activity as CRMActivity;
+      if (!lead || !activity || !String(activity.text || "").trim()) throw new Error("اكتب تفاصيل المتابعة أولًا.");
+      if (!["اتصال", "اجتماع", "بريد", "ملاحظة"].includes(activity.type)) throw new Error("نوع المتابعة غير صحيح.");
+      if (lead.partyId) throw new Error("تم تحويل العميل المحتمل إلى حساب عميل؛ أضف المتابعة من سجل العميل.");
+      if (lead.activities.some((item) => item.id === activity.id)) break;
+      lead.activities.unshift({ ...activity, text: String(activity.text).trim(), date: activity.date || opDate, user: String(activity.user || "") });
+      lead.updatedAt = opDate;
+      break;
+    }
+    case "crm.lead.convert": {
+      const lead = state.crmLeads.find((entry) => entry.id === String(payload.leadId || ""));
+      if (!lead) throw new Error("العميل المحتمل غير موجود.");
+      if (lead.partyId) throw new Error("تم تحويل العميل المحتمل إلى حساب عميل بالفعل.");
+      if (["مفقودة", "جديدة"].includes(lead.stage)) throw new Error("تواصل مع العميل وتأهلت الصفقة قبل تحويلها إلى عميل.");
+      const phone = String(lead.phone || "").replace(/[\s()-]/g, "");
+      const email = String(lead.email || "").trim().toLowerCase();
+      const existing = state.parties.find((party) => party.c === 1 && (
+        (phone && String(party.phone || "").replace(/[\s()-]/g, "") === phone) ||
+        (email && String(party.email || "").trim().toLowerCase() === email)
+      ));
+      const partyId = existing?.id || ("crm-" + lead.id);
+      if (!existing) {
+        state.parties.unshift({
+          id: partyId, n: lead.name, phone: lead.phone, c: 1, bal: 0,
+          email: lead.email, contactName: lead.name, notes: lead.notes
+        });
+      }
+      lead.partyId = partyId;
+      lead.stage = "تم كسبها";
+      lead.updatedAt = opDate;
+      break;
+    }
+    case "crm.lead.delete": {
+      const lead = state.crmLeads.find((entry) => entry.id === String(payload.leadId || ""));
+      if (!lead) throw new Error("العميل المحتمل غير موجود.");
+      if (lead.partyId) throw new Error("لا يمكن حذف صفقة تم تحويلها إلى حساب عميل.");
+      state.crmLeads = state.crmLeads.filter((entry) => entry.id !== lead.id);
+      break;
+    }
+    case "project.save": {
+      const input = payload.project as ERPProject;
+      if (!input || !String(input.id || "") || !String(input.name || "").trim()) throw new Error("اسم المشروع مطلوب.");
+      const budget = Number(input.budget || 0);
+      if (!Number.isFinite(budget) || budget < 0) throw new Error("ميزانية المشروع غير صحيحة.");
+      if (input.startDate && input.dueDate && input.dueDate < input.startDate) throw new Error("تاريخ نهاية المشروع يسبق تاريخ بدايته.");
+      const current = state.projects.find((project) => project.id === input.id);
+      if (current?.status === "مكتمل" && input.status !== "مكتمل") throw new Error("لا يمكن إعادة فتح مشروع مكتمل من نموذج التعديل.");
+      const clean: ERPProject = { ...input, name: String(input.name).trim(), code: String(input.code || "").trim(), budget, createdAt: current?.createdAt || input.createdAt || opDate, updatedAt: opDate };
+      const duplicateCode = clean.code && state.projects.some((project) => project.id !== clean.id && project.code === clean.code);
+      if (duplicateCode) throw new Error("كود المشروع مستخدم بالفعل.");
+      const index = state.projects.findIndex((project) => project.id === clean.id);
+      if (index >= 0) state.projects[index] = clean; else state.projects.unshift(clean);
+      break;
+    }
+    case "project.delete": {
+      const projectId = String(payload.projectId || "");
+      const linkedTasks = state.projectTasks.filter((task) => task.projectId === projectId);
+      if (linkedTasks.some((task) => !["مكتملة", "ملغاة"].includes(task.status))) throw new Error("أغلق أو ألغِ المهام المفتوحة قبل حذف المشروع.");
+      state.projectTasks = state.projectTasks.filter((task) => task.projectId !== projectId);
+      state.projects = state.projects.filter((project) => project.id !== projectId);
+      break;
+    }
+    case "project.task.save": {
+      const input = payload.task as ERPTask;
+      if (!input || !String(input.id || "") || !String(input.projectId || "") || !String(input.title || "").trim()) throw new Error("عنوان المهمة والمشروع مطلوبان.");
+      if (!state.projects.some((project) => project.id === input.projectId && project.status !== "ملغي")) throw new Error("المشروع غير موجود أو ملغي.");
+      if (input.startDate && input.dueDate && input.dueDate < input.startDate) throw new Error("تاريخ استحقاق المهمة يسبق تاريخ بدايتها.");
+      const estimates = [Number(input.estimateHours || 0), Number(input.actualHours || 0)];
+      if (estimates.some((value) => !Number.isFinite(value) || value < 0)) throw new Error("ساعات المهمة غير صحيحة.");
+      const current = state.projectTasks.find((task) => task.id === input.id);
+      const clean: ERPTask = { ...input, title: String(input.title).trim(), description: String(input.description || ""), comments: current?.comments || (Array.isArray(input.comments) ? input.comments : []), createdAt: current?.createdAt || input.createdAt || opDate, updatedAt: opDate };
+      const index = state.projectTasks.findIndex((task) => task.id === clean.id);
+      if (index >= 0) state.projectTasks[index] = clean; else state.projectTasks.unshift(clean);
+      break;
+    }
+    case "project.task.status": {
+      const task = state.projectTasks.find((entry) => entry.id === String(payload.taskId || ""));
+      const status = String(payload.status || "");
+      if (!task) throw new Error("المهمة غير موجودة.");
+      if (!["جديدة", "قيد التنفيذ", "بانتظار", "مكتملة", "ملغاة"].includes(status)) throw new Error("حالة المهمة غير صحيحة.");
+      task.status = status as ERPTask["status"];
+      task.updatedAt = opDate;
+      break;
+    }
+    case "project.task.comment": {
+      const task = state.projectTasks.find((entry) => entry.id === String(payload.taskId || ""));
+      const comment = payload.comment as ERPTaskComment;
+      if (!task || !comment || !String(comment.text || "").trim()) throw new Error("اكتب تحديث المهمة أولًا.");
+      if (task.comments.some((entry) => entry.id === comment.id)) break;
+      task.comments.unshift({ ...comment, text: String(comment.text).trim(), createdAt: comment.createdAt || opDate });
+      task.updatedAt = opDate;
+      break;
+    }
+    case "project.task.delete": {
+      const taskId = String(payload.taskId || "");
+      if (!state.projectTasks.some((task) => task.id === taskId)) throw new Error("المهمة غير موجودة.");
+      state.projectTasks = state.projectTasks.filter((task) => task.id !== taskId);
+      break;
+    }
+    case "shift.open": {
+      const cashier = String(payload.cashier || "").trim();
+      const branchId = String(payload.branchId || "");
+      const openingCash = Number(payload.openingCash);
+      if (!cashier) throw new Error("اسم الكاشير مطلوب.");
+      if (!state.branches.some((branch) => branch.id === branchId && !branch.off)) throw new Error("اختر فرعًا نشطًا.");
+      if (!Number.isFinite(openingCash) || openingCash < 0) throw new Error("عهدة بداية الوردية غير صحيحة.");
+      if (state.cashierShifts.some((shift) => shift.cashier === cashier && shift.branchId === branchId && shift.status === "مفتوحة")) throw new Error("لدى هذا الكاشير وردية مفتوحة بالفعل في الفرع.");
+      state.cashierShifts.unshift({ id: String(payload.shiftId || operation.id), cashier, branchId, openingCash, openedAt: opDate, status: "مفتوحة" });
+      break;
+    }
+    case "shift.close": {
+      const shift = state.cashierShifts.find((entry) => entry.id === String(payload.shiftId || ""));
+      const closingCash = Number(payload.closingCash);
+      if (!shift || shift.status !== "مفتوحة") throw new Error("الوردية غير موجودة أو مغلقة بالفعل.");
+      if (!Number.isFinite(closingCash) || closingCash < 0) throw new Error("النقدية الفعلية غير صحيحة.");
+      const cashMovements = state.docs.filter((doc) => doc.shiftId === shift.id).reduce((total, doc) => {
+        const cashAmount = Array.isArray(doc.paymentParts)
+          ? doc.paymentParts.filter((part) => part.account === 0).reduce((sum, part) => sum + Number(part.amount || 0), 0)
+          : (Number(doc.pay) === 0 ? Number(doc.paidAmount ?? doc.total ?? 0) : 0);
+        return total + (doc.name === "مرتجع مبيعات" ? -cashAmount : cashAmount);
+      }, 0);
+      const expectedCash = Math.round((shift.openingCash + cashMovements) * 100) / 100;
+      shift.closingCash = closingCash;
+      shift.expectedCash = expectedCash;
+      shift.variance = Math.round((closingCash - expectedCash) * 100) / 100;
+      shift.closedAt = opDate;
+      shift.notes = String(payload.notes || "").trim();
+      shift.status = "مغلقة";
+      break;
+    }
+    case "approval.submit": {
+      const input = payload.approval as Omit<ApprovalRequest, "status" | "requestedAt"> & { requestedAt?: string };
+      if (!input || input.kind !== "مصروف") throw new Error("نوع طلب الاعتماد غير مدعوم.");
+      const category = String(input.category || "").trim();
+      const amount = Number(input.amount);
+      const account = Number(input.account);
+      if (!category) throw new Error("بند المصروف مطلوب.");
+      requirePositive(amount, "المبلغ");
+      if (!Number.isInteger(account) || account < 0 || account > 2) throw new Error("الحساب غير صحيح.");
+      const id = String(input.id || operation.id);
+      if (state.approvals.some((request) => request.id === id)) break;
+      state.approvals.unshift({
+        id, kind: "مصروف", category, amount, account: account as AccountIndex,
+        note: String(input.note || "").trim(), requestedBy: String(input.requestedBy || ""),
+        requestedAt: input.requestedAt || opDate, status: "معلق"
+      });
+      break;
+    }
+    case "approval.decide": {
+      const request = state.approvals.find((entry) => entry.id === String(payload.approvalId || ""));
+      if (!request || request.status !== "معلق") throw new Error("طلب الاعتماد غير موجود أو تمت معالجته.");
+      const status = String(payload.status || "");
+      if (status !== "معتمد" && status !== "مرفوض") throw new Error("قرار الاعتماد غير صحيح.");
+      const decisionNote = String(payload.note || "").trim();
+      const requestId = request.id;
+      if (status === "معتمد") {
+        const applied = applyShopOperation(state, {
+          id: operation.id + "-approved-expense", type: "expense.create", createdAt: operation.createdAt,
+          payload: { kind: "مصروف", category: request.category, amount: request.amount, account: request.account, note: request.note }
+        });
+        Object.assign(state, applied);
+      }
+      const current = state.approvals.find((entry) => entry.id === requestId);
+      if (!current) throw new Error("تعذر تحديث سجل طلب الاعتماد.");
+      current.status = status as ApprovalRequest["status"];
+      current.decidedBy = String(payload.decidedBy || "");
+      current.decidedAt = opDate;
+      current.decisionNote = decisionNote;
+      current.expenseId = status === "معتمد" ? operation.id + "-approved-expense" : undefined;
+      break;
+    }
+    case "purchaseOrder.approval": {
+      const order = state.purchaseOrders.find((entry) => entry.id === String(payload.purchaseOrderId || ""));
+      if (!order || (order.approvalStatus ?? (order.status === "طلب شراء" ? "معلق" : "معتمد")) !== "معلق") throw new Error("طلب الشراء غير موجود أو تمت معالجته.");
+      const status = String(payload.status || "");
+      if (status !== "معتمد" && status !== "مرفوض") throw new Error("قرار اعتماد طلب الشراء غير صحيح.");
+      order.approvalStatus = status as PurchaseOrder["approvalStatus"];
+      order.status = status === "معتمد" ? "أمر شراء" : "مرفوض";
+      order.approvalBy = String(payload.decidedBy || "");
+      order.approvalAt = opDate;
+      order.approvalNote = String(payload.note || "").trim();
+      break;
+    }
     case "finance.account.save": {
       const input = payload.account as FinanceAccount;
       if (!input || !String(input.code || "").trim() || !String(input.name || "").trim()) throw new Error("كود واسم الحساب مطلوبان.");
@@ -565,6 +833,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         }
       }
       entry.status = payload.status;
+      entry.decidedBy = String(payload.decidedBy || "");
+      entry.decidedAt = opDate;
+      entry.decisionNote = String(payload.note || "").trim();
       break;
     }
     case "finance.treasury.save": {
@@ -637,6 +908,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         notes: String(input.notes || ""),
         attachments,
         status: input.status === "أمر شراء" ? "أمر شراء" : "طلب شراء",
+        approvalStatus: input.status === "أمر شراء" ? "معتمد" : "معلق",
         createdAt: input.createdAt || opDate
       };
       const index = state.purchaseOrders.findIndex((entry) => entry.id === clean.id);
@@ -646,10 +918,43 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
     }
     case "item.save": {
       const item = payload.item as ShopItem;
-      if (!item || !String(item.n || "").trim()) throw new Error("اسم الصنف مطلوب.");
-      if (state.items.some((x) => x.id !== item.id && (x.code === item.code || x.bar === item.bar))) {
+      if (!item || !String(item.n || "").trim() || !String(item.code || "").trim()) throw new Error("اسم الصنف والكود مطلوبان.");
+      const variants = Array.isArray(item.variants) ? item.variants : [];
+      if (!variants.length && !/^\d+$/.test(String(item.bar || ""))) throw new Error("أدخل باركودًا رقميًا للصنف.");
+      const otherItems = state.items.filter((entry) => entry.id !== item.id);
+      const usedCodes = new Set(otherItems.flatMap((entry) => [entry.code, ...(entry.variants || []).map((variant) => variant.code)]).filter(Boolean));
+      const usedBarcodes = new Set(otherItems.flatMap((entry) => [entry.bar, ...(entry.variants || []).map((variant) => variant.bar)]).filter(Boolean));
+      const ownVariantIds = new Set<string>();
+      const ownVariantCodes = new Set<string>();
+      const ownVariantBarcodes = new Set<string>();
+      for (const variant of variants) {
+        if (!String(variant.id || "") || !String(variant.color || "").trim() || !String(variant.size || "").trim() || !String(variant.code || "").trim() || !/^\d+$/.test(String(variant.bar || ""))) {
+          throw new Error("كل متغير يحتاج لونًا ومقاسًا وكودًا وباركودًا رقميًا.");
+        }
+        if (ownVariantIds.has(variant.id) || ownVariantCodes.has(variant.code) || usedCodes.has(variant.code) ||
+            ownVariantBarcodes.has(variant.bar) || usedBarcodes.has(variant.bar) || variant.bar === String(item.bar || "")) {
+          throw new Error("أكواد أو باركودات المتغيرات يجب أن تكون فريدة.");
+        }
+        ownVariantIds.add(variant.id);
+        ownVariantCodes.add(variant.code);
+        ownVariantBarcodes.add(variant.bar);
+        for (const value of [variant.cost, variant.price, variant.min]) {
+          if (!Number.isFinite(Number(value)) || Number(value) < 0) throw new Error("أسعار وتكاليف وحدود المتغير لا يمكن أن تكون سالبة.");
+        }
+      }
+      if (usedCodes.has(String(item.code).trim()) || (item.bar && (usedBarcodes.has(String(item.bar).trim()) || ownVariantBarcodes.has(String(item.bar).trim())))) {
         throw new Error("الكود أو الباركود مسجل من قبل.");
       }
+      const cleanVariants = variants.map((variant) => ({
+        ...variant, id: String(variant.id), code: String(variant.code).trim(), bar: String(variant.bar).trim(),
+        color: String(variant.color).trim(), size: String(variant.size).trim(),
+        model: String(variant.model || "").trim(), season: String(variant.season || "").trim(),
+        cost: Number(variant.cost) || 0, price: Number(variant.price) || 0, min: Number(variant.min) || 0,
+        stock: Object.fromEntries(state.branches.map((branch) => [branch.id, Math.max(0, Number(variant.stock?.[branch.id] || 0))]))
+      }));
+      const aggregateStock = cleanVariants.length
+        ? Object.fromEntries(state.branches.map((branch) => [branch.id, cleanVariants.reduce((sum, variant) => sum + Number(variant.stock[branch.id] || 0), 0)]))
+        : (item.stock || Object.fromEntries(state.branches.map((branch) => [branch.id, 0])));
       const clean: ShopItem = {
         ...item,
         id: String(item.id || operation.id),
@@ -661,9 +966,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         cost: Number(item.cost) || 0,
         price: Number(item.price) || 0,
         min: Number(item.min) || 0,
-        stock: item.stock || Object.fromEntries(state.branches.map((b) => [b.id, 0]))
+        stock: aggregateStock,
+        variants: cleanVariants
       };
-      const index = state.items.findIndex((x) => x.id === clean.id);
+      const index = state.items.findIndex((entry) => entry.id === clean.id);
       if (index >= 0) state.items[index] = clean;
       else state.items.push(clean);
       break;
@@ -804,7 +1110,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!record) throw new Error("السجل غير موجود.");
       const nextStatus = String(payload.status || "");
       if (kind === "leaves" && !["معتمد","مرفوض"].includes(nextStatus)) throw new Error("حالة الإجازة غير صحيحة.");
-      if (kind === "payroll" && !["معتمد","تم الصرف"].includes(nextStatus)) throw new Error("حالة المرتب غير صحيحة.");
+      if (kind === "payroll" && !["معتمد","مرفوض","تم الصرف"].includes(nextStatus)) throw new Error("حالة المرتب غير صحيحة.");
       if (kind === "loans" && !["معتمد","مرفوض","تم الصرف"].includes(nextStatus)) throw new Error("حالة السلفة غير صحيحة.");
       if (kind === "applicants" && !["مقابلة","مقبول","مرفوض","تم التعيين"].includes(nextStatus)) throw new Error("مرحلة التوظيف غير صحيحة.");
       if (kind === "payroll" && nextStatus === "تم الصرف") {
@@ -816,6 +1122,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         addLedger(state, { ...operation, id: operation.id }, account, -amount, "صرف مرتبات " + record.month);
         addTransaction(state, operation, "صرف مرتبات", "مسير " + record.month, account, amount);
       }
+      record.decidedBy = String(payload.decidedBy || "");
+      record.decidedAt = opDate;
+      record.decisionNote = String(payload.note || "").trim();
       if (kind === "loans" && nextStatus === "تم الصرف") {
         if (record.status !== "معتمد") throw new Error("اعتمد السلفة قبل صرفها.");
         const account = Number(payload.account ?? 0);
@@ -997,29 +1306,47 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const source = state.docs.find((x) => x.id === doc.refId && x.partyId === doc.partyId && x.name === (doc.name === "مرتجع مبيعات" ? "المبيعات" : "المشتريات"));
         if (!source) throw new Error("الفاتورة الأصلية غير موجودة لهذا الطرف.");
         const returnQuantities = new Map<string, number>();
-        doc.cart.forEach((line) => returnQuantities.set(line.itemId, (returnQuantities.get(line.itemId) || 0) + Number(line.q)));
-        for (const [itemId, quantity] of returnQuantities) {
-          const sold = totalOf(source.cart.filter((x) => x.itemId === itemId), (x) => x.q);
-          const returned = totalOf(state.docs.filter((x) => x.refId === doc.refId), (x: InvoiceDoc) => totalOf(x.cart.filter((y: InvoiceLine) => y.itemId === itemId), (y: InvoiceLine) => y.q));
-          if (quantity > sold - returned) throw new Error("كمية المرتجع أكبر من الكمية المتبقية في الفاتورة.");
+        doc.cart.forEach((line) => {
+          const key = String(line.itemId) + "::" + String(line.variantId || "");
+          returnQuantities.set(key, (returnQuantities.get(key) || 0) + Number(line.q));
+        });
+        for (const [key, quantity] of returnQuantities) {
+          const [itemId, variantId] = key.split("::");
+          const sameVariant = (line: InvoiceLine) => line.itemId === itemId && String(line.variantId || "") === variantId;
+          const sold = totalOf(source.cart.filter(sameVariant), (line) => line.q);
+          const returned = totalOf(state.docs.filter((x) => x.refId === doc.refId), (returnDoc: InvoiceDoc) => totalOf(returnDoc.cart.filter(sameVariant), (line: InvoiceLine) => line.q));
+          if (quantity > sold - returned) throw new Error("كمية المرتجع أكبر من الكمية المتبقية لنفس المقاس واللون في الفاتورة.");
         }
       }
       const invoiceQuantities = new Map<string, number>();
       doc.cart.forEach((line) => {
         requirePositive(Number(line.q), "الكمية");
         if (!Number.isFinite(Number(line.p)) || Number(line.p) < 0) throw new Error("سعر الصنف غير صحيح.");
-        invoiceQuantities.set(line.itemId, (invoiceQuantities.get(line.itemId) || 0) + Number(line.q));
+        const key = String(line.itemId) + "::" + String(line.variantId || "");
+        invoiceQuantities.set(key, (invoiceQuantities.get(key) || 0) + Number(line.q));
       });
-      invoiceQuantities.forEach((quantity, itemId) => {
+      invoiceQuantities.forEach((quantity, key) => {
+        const [itemId, variantId] = key.split("::");
         const item = findItem(state, itemId);
-        if (stockDirection < 0 && Number(item.stock[branchId] || 0) < quantity) {
-          throw new Error("الكمية المطلوبة أكبر من مخزون الصنف " + item.n);
+        const variant = variantId ? item.variants?.find((entry) => entry.id === variantId && !entry.off) : undefined;
+        if (item.variants?.length && !variantId) throw new Error("اختر المقاس واللون للصنف " + item.n + " قبل تسجيل الحركة.");
+        if (variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف.");
+        const available = variant ? Number(variant.stock[branchId] || 0) : Number(item.stock[branchId] || 0);
+        if (stockDirection < 0 && available < quantity) {
+          throw new Error("الكمية المطلوبة أكبر من المخزون المتاح للصنف " + item.n + (variant ? " · " + variant.color + " · " + variant.size : ""));
         }
       });
       doc.cart.forEach((line) => {
         const item = findItem(state, line.itemId);
-        item.stock[branchId] = Number(item.stock[branchId] || 0) + stockDirection * Number(line.q);
-        addStockMovement(state, operation, item, branchId, stockDirection * Number(line.q), doc.name, party.n);
+        const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId && !entry.off) : undefined;
+        if (item.variants?.length && !line.variantId) throw new Error("اختر المقاس واللون للصنف " + item.n + " قبل تسجيل الحركة.");
+        if (line.variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف.");
+        if (variant) {
+          variant.stock[branchId] = Number(variant.stock[branchId] || 0) + stockDirection * Number(line.q);
+          item.stock[branchId] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[branchId] || 0), 0);
+        } else item.stock[branchId] = Number(item.stock[branchId] || 0) + stockDirection * Number(line.q);
+        const detail = variant ? party.n + " · " + variant.color + " · " + variant.size + (variant.model ? " · " + variant.model : "") : party.n;
+        addStockMovement(state, operation, item, branchId, stockDirection * Number(line.q), doc.name, detail);
       });
       const paymentParts = Array.isArray(doc.paymentParts) ? doc.paymentParts : null;
       if (isSale && !isReturn && paymentParts) {
@@ -1150,7 +1477,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       state.stockRequests.unshift({
         id: String(payload.id || operation.id), branchId, type,
         source: String(payload.source || "حركة مخزنية"), note: String(payload.note || ""),
-        date: String(payload.date || today()), lines: clean, status: "في انتظار الإذن"
+        date: String(payload.date || today()), requestedBy: String(payload.requestedBy || ""),
+        lines: clean, status: "في انتظار الإذن"
       });
       break;
     }
@@ -1169,6 +1497,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         addStockMovement(state, operation, item, request.branchId, delta, request.type, request.note || request.source);
       });
       request.status = "تمت";
+      request.decidedBy = String(payload.decidedBy || "");
+      request.decidedAt = opDate;
+      request.decisionNote = String(payload.note || "").trim();
       const branch = state.branches.find((entry) => entry.id === request.branchId);
       state.moves.unshift({ id: operation.id, name: request.type, text: request.source + " · " + (branch?.n || ""), date: request.date });
       addTransaction(state, operation, request.type + " مخزني", request.source, 0, request.lines.reduce((n, line) => n + line.quantity, 0));
@@ -1178,30 +1509,39 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const request = state.stockRequests.find((entry) => entry.id === String(payload.requestId));
       if (!request || request.status !== "في انتظار الإذن") throw new Error("الإذن غير موجود أو تمت معالجته.");
       request.status = "مرفوضة";
+      request.decidedBy = String(payload.decidedBy || "");
+      request.decidedAt = opDate;
+      request.decisionNote = String(payload.note || "").trim();
       break;
     }
     case "stock.adjust": {
       const mode = String(payload.mode);
       const branchId = String(payload.branchId);
-      const lines = payload.lines as Array<{ itemId: string; quantity: number }>;
+      const lines = payload.lines as Array<{ itemId: string; variantId?: string; quantity: number }>;
       if (!state.branches.some((branch) => branch.id === branchId && !branch.off)) throw new Error("الفرع غير موجود أو موقوف.");
       if (!Array.isArray(lines) || !lines.length) throw new Error("أدخل كميات الأصناف.");
       if (mode === "opening" && state.openedBranches.includes(branchId)) throw new Error("تم تسجيل مخزون أول المدة لهذا الفرع من قبل.");
       lines.forEach((line) => {
         const item = findItem(state, line.itemId);
+        const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId && !entry.off) : undefined;
+        if (item.variants?.length && !line.variantId) throw new Error("حدد المقاس واللون عند تسوية الصنف " + item.n + ".");
+        if (line.variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف.");
         const quantity = Number(line.quantity);
         if (!Number.isFinite(quantity) || quantity < 0) throw new Error("أدخل كميات صحيحة.");
-        const current = Number(item.stock[branchId] || 0);
+        const stock = variant ? variant.stock : item.stock;
+        const current = Number(stock[branchId] || 0);
         let difference = 0;
         if (mode === "opening" || mode === "set") {
-          item.stock[branchId] = quantity;
+          stock[branchId] = quantity;
           difference = quantity - current;
         } else if (mode === "waste") {
           if (quantity > current) throw new Error("كمية التالف أكبر من الرصيد المتاح.");
-          item.stock[branchId] = current - quantity;
+          stock[branchId] = current - quantity;
           difference = -quantity;
         } else throw new Error("نوع تسوية المخزون غير صحيح.");
-        addStockMovement(state, operation, item, branchId, difference, mode === "waste" ? "التوالف والهالك" : mode === "opening" ? "مخزون أول المدة" : "تسوية سريعة", String(payload.note || ""));
+        if (variant) item.stock[branchId] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[branchId] || 0), 0);
+        const detail = String(payload.note || "") + (variant ? " · " + variant.color + " · " + variant.size : "");
+        addStockMovement(state, operation, item, branchId, difference, mode === "waste" ? "التوالف والهالك" : mode === "opening" ? "مخزون أول المدة" : "تسوية سريعة", detail);
       });
       if (mode === "opening") state.openedBranches.push(branchId);
       const branch = state.branches.find((x) => x.id === branchId);
@@ -1213,12 +1553,12 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const branchId = String(payload.branchId);
       if (!state.branches.some((branch) => branch.id === branchId && !branch.off)) throw new Error("الفرع غير موجود.");
       if (state.counts.some((count) => count.branchId === branchId)) throw new Error("توجد جلسة جرد مفتوحة لهذا الفرع.");
-      state.counts.push({
-        branchId,
-        start: Object.fromEntries(state.items.map((item) => [item.id, Number(item.stock[branchId] || 0)])),
-        counted: {},
-        openedAt: opDate
+      const start: Record<string, number> = {};
+      state.items.forEach((item) => {
+        if (item.variants?.length) item.variants.filter((variant) => !variant.off).forEach((variant) => { start[item.id + "::" + variant.id] = Number(variant.stock[branchId] || 0); });
+        else start[item.id] = Number(item.stock[branchId] || 0);
       });
+      state.counts.push({ branchId, start, counted: {}, openedAt: opDate });
       break;
     }
     case "stock.count.save": {
@@ -1226,13 +1566,16 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!state.branches.some((branch) => branch.id === branchId && !branch.off)) throw new Error("الفرع غير موجود أو موقوف.");
       const session = state.counts.find((count) => count.branchId === branchId);
       if (!session) throw new Error("لا توجد جلسة جرد مفتوحة لهذا الفرع.");
-      const lines = payload.lines as Array<{ itemId: string; counted: number }>;
+      const lines = payload.lines as Array<{ itemId: string; variantId?: string; counted: number }>;
       if (!Array.isArray(lines)) throw new Error("بيانات الجرد غير صحيحة.");
       lines.forEach((line) => {
         const item = findItem(state, line.itemId);
+        const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId && !entry.off) : undefined;
+        if (item.variants?.length && !line.variantId) throw new Error("حدد المقاس واللون في بيانات الجرد للصنف " + item.n + ".");
+        if (line.variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف.");
         const counted = Number(line.counted);
         if (!Number.isFinite(counted) || counted < 0) throw new Error("كمية الجرد غير صحيحة.");
-        session.counted[item.id] = counted;
+        session.counted[variant ? item.id + "::" + variant.id : item.id] = counted;
       });
       break;
     }
@@ -1243,12 +1586,20 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!session) throw new Error("لا توجد جلسة جرد مفتوحة لهذا الفرع.");
       const entries = Object.entries(session.counted);
       if (!entries.length) throw new Error("احفظ الكميات المعدودة أولًا.");
-      entries.forEach(([itemId, rawCounted]) => {
+      entries.forEach(([key, rawCounted]) => {
+        const [itemId, variantId] = key.split("::");
         const item = findItem(state, itemId);
+        const variant = variantId ? item.variants?.find((entry) => entry.id === variantId && !entry.off) : undefined;
+        if (variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف أثناء اعتماد الجرد.");
         const counted = Number(rawCounted);
-        const difference = counted - Number(session.start[itemId] || 0);
-        item.stock[branchId] = Math.max(Number(item.stock[branchId] || 0) + difference, 0);
-        addStockMovement(state, operation, item, branchId, difference, "الجرد", "اعتماد جرد");
+        const current = variant ? Number(variant.stock[branchId] || 0) : Number(item.stock[branchId] || 0);
+        const difference = counted - Number(session.start[key] || 0);
+        if (variant) {
+          variant.stock[branchId] = Math.max(current + difference, 0);
+          item.stock[branchId] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[branchId] || 0), 0);
+        } else item.stock[branchId] = Math.max(current + difference, 0);
+        const detail = variant ? "اعتماد جرد · " + variant.color + " · " + variant.size : "اعتماد جرد";
+        addStockMovement(state, operation, item, branchId, difference, "الجرد", detail);
       });
       state.counts = state.counts.filter((x) => x.branchId !== branchId);
       state.moves.unshift({ id: operation.id, name: "الجرد", text: "اعتماد جرد " + entries.length + " صنف", date: today() });
@@ -1256,18 +1607,27 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
     }
     case "transfer.create": {
       const item = findItem(state, String(payload.itemId));
+      const variant = payload.variantId ? item.variants?.find((entry) => entry.id === String(payload.variantId) && !entry.off) : undefined;
+      if (item.variants?.length && !payload.variantId) throw new Error("اختر المقاس واللون قبل تحويل الصنف.");
+      if (payload.variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف.");
       const from = String(payload.from);
       const to = String(payload.to);
       const quantity = Number(payload.quantity);
       requirePositive(quantity, "الكمية");
       if (from === to) throw new Error("اختر فرعين مختلفين.");
       if (!state.branches.some((x) => x.id === from && !x.off) || !state.branches.some((x) => x.id === to && !x.off)) throw new Error("الفرع غير موجود أو موقوف.");
-      if (Number(item.stock[from] || 0) < quantity) throw new Error("الكمية غير متاحة في الفرع المصدر.");
-      item.stock[from] -= quantity;
-      item.stock[to] = Number(item.stock[to] || 0) + quantity;
-      addStockMovement(state, operation, item, from, -quantity, "تحويل صادر", "إلى " + to);
-      addStockMovement(state, operation, item, to, quantity, "تحويل وارد", "من " + from);
-      state.moves.unshift({ id: operation.id, name: "تحويلات بين الفروع", text: quantity + " × " + item.n + " من " + from + " إلى " + to, date: today() });
+      const stock = variant ? variant.stock : item.stock;
+      if (Number(stock[from] || 0) < quantity) throw new Error("الكمية غير متاحة في الفرع المصدر.");
+      stock[from] = Number(stock[from] || 0) - quantity;
+      stock[to] = Number(stock[to] || 0) + quantity;
+      if (variant) {
+        item.stock[from] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[from] || 0), 0);
+        item.stock[to] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[to] || 0), 0);
+      }
+      const detail = (variant ? " · " + variant.color + " · " + variant.size : "") + " · من " + from + " إلى " + to;
+      addStockMovement(state, operation, item, from, -quantity, "تحويل صادر", detail);
+      addStockMovement(state, operation, item, to, quantity, "تحويل وارد", detail);
+      state.moves.unshift({ id: operation.id, name: "تحويلات بين الفروع", text: quantity + " × " + item.n + (variant ? " · " + variant.color + " · " + variant.size : "") + " من " + from + " إلى " + to, date: today() });
       break;
     }
     case "balances.set": {
@@ -1374,16 +1734,23 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
 }
 
 export function getItemStock(item: ShopItem, branchId?: string) {
+  if (Array.isArray(item.variants) && item.variants.length) {
+    return item.variants.filter((variant) => !variant.off).reduce((sum, variant) => {
+      const values = branchId ? [Number(variant.stock?.[branchId] || 0)] : Object.values(variant.stock || {}).map(Number);
+      return sum + values.reduce((branchSum, value) => branchSum + Number(value || 0), 0);
+    }, 0);
+  }
   if (branchId) return Number(item.stock?.[branchId] || 0);
   return stockOf(item);
 }
 
-export function getAvailableReturnQuantity(state: ShopSnapshot, sourceId: string, itemId: string) {
+export function getAvailableReturnQuantity(state: ShopSnapshot, sourceId: string, itemId: string, variantId?: string) {
   const source = state.docs.find((x) => x.id === sourceId);
   if (!source) return 0;
-  const sold = totalOf(source.cart.filter((x) => x.itemId === itemId), (x) => x.q);
+  const matches = (line: InvoiceLine) => line.itemId === itemId && String(line.variantId || "") === String(variantId || "");
+  const sold = totalOf(source.cart.filter(matches), (x) => x.q);
   const returned = totalOf(state.docs.filter((x) => x.refId === sourceId), (doc: InvoiceDoc) =>
-    totalOf(doc.cart.filter((x: InvoiceLine) => x.itemId === itemId), (x: InvoiceLine) => x.q)
+    totalOf(doc.cart.filter(matches), (x: InvoiceLine) => x.q)
   );
   return Math.max(0, sold - returned);
 }

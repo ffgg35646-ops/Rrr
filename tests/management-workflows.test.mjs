@@ -1,0 +1,209 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { applyShopOperation, createDefaultSnapshot } from "../lib/shop-data.ts";
+
+const op = (type, payload, id = type + "-" + Math.random().toString(16).slice(2)) => ({
+  id, type, payload, createdAt: "2026-12-13T12:00:00.000Z"
+});
+
+test("CRM lead keeps a follow-up trail and converts to a customer once", () => {
+  let state = createDefaultSnapshot();
+  const lead = {
+    id: "lead-1", name: "عميل تجريبي", company: "شركة تجريبية", phone: "01000000000",
+    email: "client@example.com", source: "اتصال", stage: "مؤهلة", owner: "sales",
+    expectedValue: 15000, nextFollowUp: "2026-12-14", notes: "طلب عرض سعر",
+    activities: [], createdAt: "2026-12-13T09:00:00.000Z", updatedAt: "2026-12-13T09:00:00.000Z"
+  };
+  state = applyShopOperation(state, op("crm.lead.save", { lead }, "crm-save"));
+  state = applyShopOperation(state, op("crm.activity.add", {
+    leadId: lead.id,
+    activity: { id: "activity-1", type: "اتصال", date: "2026-12-13T12:00:00.000Z", text: "تم الاتفاق على إرسال عرض السعر", user: "sales" }
+  }, "crm-activity"));
+  assert.equal(state.crmLeads[0].activities.length, 1);
+  state = applyShopOperation(state, op("crm.lead.convert", { leadId: lead.id }, "crm-convert"));
+  assert.equal(state.crmLeads[0].stage, "تم كسبها");
+  assert.ok(state.crmLeads[0].partyId);
+  assert.equal(state.parties.filter((party) => party.id === state.crmLeads[0].partyId && party.c === 1).length, 1);
+  assert.throws(() => applyShopOperation(state, op("crm.lead.convert", { leadId: lead.id }, "crm-convert-again")), /بالفعل/);
+});
+
+test("CRM rejects duplicate phone numbers and negative opportunity value", () => {
+  let state = createDefaultSnapshot();
+  const base = {
+    id: "lead-a", name: "أ", company: "", phone: "01011111111", email: "",
+    source: "اتصال", stage: "جديدة", owner: "sales", expectedValue: 0,
+    nextFollowUp: "", notes: "", activities: [], createdAt: "", updatedAt: ""
+  };
+  state = applyShopOperation(state, op("crm.lead.save", { lead: base }, "lead-a-save"));
+  assert.throws(() => applyShopOperation(state, op("crm.lead.save", { lead: { ...base, id: "lead-b", name: "ب" } }, "lead-b-save")), /مسجل بالفعل/);
+  assert.throws(() => applyShopOperation(createDefaultSnapshot(), op("crm.lead.save", { lead: { ...base, expectedValue: -1 } }, "lead-negative")), /سالبة/);
+});
+
+test("project task lifecycle preserves project links and blocks deletion with open tasks", () => {
+  let state = createDefaultSnapshot();
+  const project = {
+    id: "project-1", code: "P-001", name: "مشروع تجريبي", manager: "manager",
+    description: "نطاق العمل", startDate: "2026-12-13", dueDate: "2026-12-30",
+    budget: 50000, status: "نشط", createdAt: "", updatedAt: ""
+  };
+  state = applyShopOperation(state, op("project.save", { project }, "project-save"));
+  const task = {
+    id: "task-1", projectId: project.id, title: "تنفيذ المرحلة الأولى", description: "",
+    assignee: "employee", priority: "عالية", status: "جديدة", startDate: "2026-12-13",
+    dueDate: "2026-12-20", estimateHours: 8, actualHours: 0, comments: [], createdAt: "", updatedAt: ""
+  };
+  state = applyShopOperation(state, op("project.task.save", { task }, "task-save"));
+  assert.equal(state.projectTasks.length, 1);
+  assert.throws(() => applyShopOperation(state, op("project.delete", { projectId: project.id }, "project-delete-open")), /المهام المفتوحة/);
+  state = applyShopOperation(state, op("project.task.status", { taskId: task.id, status: "مكتملة" }, "task-complete"));
+  state = applyShopOperation(state, op("project.delete", { projectId: project.id }, "project-delete-closed"));
+  assert.equal(state.projects.length, 0);
+  assert.equal(state.projectTasks.length, 0);
+});
+
+test("cashier shift reconciles opening custody with linked POS cash payments", () => {
+  let state = createDefaultSnapshot();
+  state = applyShopOperation(state, op("shift.open", {
+    shiftId: "shift-1", cashier: "cashier-1", branchId: "branch-main", openingCash: 500
+  }, "shift-open"));
+  state.docs.push({
+    id: "pos-1", name: "المبيعات", partyId: "party-cash", cart: [], disc: 0, total: 600,
+    refId: null, sellerId: null, pay: 0, paidAmount: 600,
+    paymentParts: [{ account: 0, amount: 600 }], shiftId: "shift-1",
+    date: "2026-12-13", hour: 12, createdAt: "2026-12-13T12:00:00.000Z"
+  });
+  state = applyShopOperation(state, op("shift.close", {
+    shiftId: "shift-1", closingCash: 1090, notes: "فرق 10 جنيه"
+  }, "shift-close"));
+  const shift = state.cashierShifts[0];
+  assert.equal(shift.expectedCash, 1100);
+  assert.equal(shift.variance, -10);
+  assert.equal(shift.status, "مغلقة");
+  assert.throws(() => applyShopOperation(state, op("shift.close", { shiftId: "shift-1", closingCash: 1100 }, "shift-close-again")), /مغلقة بالفعل/);
+});
+
+test("apparel variants keep independent stock through POS sales and returns", () => {
+  let state = createDefaultSnapshot();
+  const item = {
+    id: "apparel-1", code: "TSHIRT", n: "تيشيرت", bar: "", cat: "ملابس", unit: "قطعة",
+    cost: 100, price: 180, min: 0, stock: { "branch-main": 0, "branch-2": 0 },
+    variants: [
+      { id: "black-m", code: "TSHIRT-BLK-M", bar: "990000000001", color: "أسود", size: "M", model: "Classic", season: "صيف", cost: 100, price: 180, min: 1, stock: { "branch-main": 5, "branch-2": 1 } },
+      { id: "white-m", code: "TSHIRT-WHT-M", bar: "990000000002", color: "أبيض", size: "M", model: "Classic", season: "صيف", cost: 100, price: 180, min: 1, stock: { "branch-main": 2, "branch-2": 0 } }
+    ]
+  };
+  state = applyShopOperation(state, op("item.save", { item }, "variant-item-save"));
+  let savedItem = state.items.find((entry) => entry.id === item.id);
+  assert.equal(savedItem.stock["branch-main"], 7);
+  assert.equal(savedItem.variants.find((variant) => variant.id === "black-m").stock["branch-main"], 5);
+
+  state = applyShopOperation(state, op("invoice.create", { invoice: {
+    id: "variant-sale-1", code: "INV-V-1", name: "المبيعات", partyId: "party-cash",
+    branchId: "branch-main", cart: [{ itemId: item.id, variantId: "black-m", q: 3, p: 180, cost: 100 }],
+    disc: 0, total: 540, refId: null, sellerId: null, pay: -1, date: "2026-12-13",
+    hour: 12, createdAt: "2026-12-13T12:00:00.000Z"
+  } }, "variant-sale"));
+  savedItem = state.items.find((entry) => entry.id === item.id);
+  assert.equal(savedItem.variants.find((variant) => variant.id === "black-m").stock["branch-main"], 2);
+  assert.equal(savedItem.variants.find((variant) => variant.id === "white-m").stock["branch-main"], 2);
+  assert.equal(savedItem.stock["branch-main"], 4);
+
+  state = applyShopOperation(state, op("invoice.create", { invoice: {
+    id: "variant-return-1", code: "RET-V-1", name: "مرتجع مبيعات", partyId: "party-cash",
+    branchId: "branch-main", cart: [{ itemId: item.id, variantId: "black-m", q: 1, p: 180, cost: 100 }],
+    disc: 0, total: 180, refId: "variant-sale-1", sellerId: null, pay: -1, reason: "تجربة المرتجع",
+    date: "2026-12-13", hour: 13, createdAt: "2026-12-13T13:00:00.000Z"
+  } }, "variant-return"));
+  savedItem = state.items.find((entry) => entry.id === item.id);
+  assert.equal(savedItem.variants.find((variant) => variant.id === "black-m").stock["branch-main"], 3);
+  assert.equal(savedItem.stock["branch-main"], 5);
+
+  assert.throws(() => applyShopOperation(state, op("invoice.create", { invoice: {
+    id: "variant-return-over", code: "RET-V-OVER", name: "مرتجع مبيعات", partyId: "party-cash",
+    branchId: "branch-main", cart: [{ itemId: item.id, variantId: "black-m", q: 3, p: 180, cost: 100 }],
+    disc: 0, total: 540, refId: "variant-sale-1", sellerId: null, pay: -1, reason: "محاولة كمية زائدة",
+    date: "2026-12-13", hour: 13, createdAt: "2026-12-13T13:01:00.000Z"
+  } }, "variant-return-over")), /المتبقية لنفس المقاس واللون/);
+});
+
+test("apparel variant stock supports branch transfers and stocktaking", () => {
+  let state = createDefaultSnapshot();
+  const item = {
+    id: "apparel-2", code: "JEANS", n: "بنطلون", bar: "", cat: "ملابس", unit: "قطعة",
+    cost: 150, price: 260, min: 0, stock: { "branch-main": 0, "branch-2": 0 },
+    variants: [
+      { id: "blue-32", code: "JEANS-BLU-32", bar: "990000000011", color: "أزرق", size: "32", model: "Slim", season: "شتاء", cost: 150, price: 260, min: 1, stock: { "branch-main": 6, "branch-2": 0 } }
+    ]
+  };
+  state = applyShopOperation(state, op("item.save", { item }, "variant-item-save-2"));
+  state = applyShopOperation(state, op("transfer.create", { itemId: item.id, variantId: "blue-32", from: "branch-main", to: "branch-2", quantity: 2 }, "variant-transfer"));
+  let saved = state.items.find((entry) => entry.id === item.id);
+  assert.equal(saved.variants[0].stock["branch-main"], 4);
+  assert.equal(saved.variants[0].stock["branch-2"], 2);
+  assert.equal(saved.stock["branch-main"], 4);
+  assert.equal(saved.stock["branch-2"], 2);
+
+  state = applyShopOperation(state, op("stock.count.start", { branchId: "branch-2" }, "variant-count-start"));
+  state = applyShopOperation(state, op("stock.count.save", { branchId: "branch-2", lines: [{ itemId: item.id, variantId: "blue-32", counted: 1 }] }, "variant-count-save"));
+  state = applyShopOperation(state, op("stock.count.commit", { branchId: "branch-2" }, "variant-count-commit"));
+  saved = state.items.find((entry) => entry.id === item.id);
+  assert.equal(saved.variants[0].stock["branch-2"], 1);
+  assert.equal(saved.stock["branch-2"], 1);
+});
+
+test("expense approval does not post money until approved and cannot be decided twice", () => {
+  let state = createDefaultSnapshot();
+  const openingBalance = state.balances[0];
+  state = applyShopOperation(state, op("approval.submit", { approval: {
+    id: "expense-approval-1", kind: "مصروف", category: "صيانة", amount: 500,
+    account: 0, note: "إصلاح جهاز", requestedBy: "cashier"
+  } }, "expense-request"));
+  assert.equal(state.balances[0], openingBalance);
+  assert.equal(state.expenses.length, 0);
+  assert.equal(state.approvals[0].status, "معلق");
+
+  state = applyShopOperation(state, op("approval.decide", {
+    approvalId: "expense-approval-1", status: "معتمد", decidedBy: "manager"
+  }, "expense-approve"));
+  assert.equal(state.balances[0], openingBalance - 500);
+  assert.equal(state.expenses.length, 1);
+  assert.equal(state.expenses[0].category, "صيانة");
+  assert.equal(state.approvals[0].status, "معتمد");
+  assert.throws(() => applyShopOperation(state, op("approval.decide", {
+    approvalId: "expense-approval-1", status: "معتمد", decidedBy: "manager"
+  }, "expense-approve-again")), /تمت معالجته/);
+
+  state = applyShopOperation(state, op("approval.submit", { approval: {
+    id: "expense-approval-2", kind: "مصروف", category: "نقل", amount: 100,
+    account: 0, note: "", requestedBy: "cashier"
+  } }, "expense-request-2"));
+  state = applyShopOperation(state, op("approval.decide", {
+    approvalId: "expense-approval-2", status: "مرفوض", decidedBy: "manager", note: "غير معتمد"
+  }, "expense-reject"));
+  assert.equal(state.balances[0], openingBalance - 500);
+  assert.equal(state.expenses.length, 1);
+  assert.equal(state.approvals.find((entry) => entry.id === "expense-approval-2").status, "مرفوض");
+});
+
+test("purchase requests remain pending until a manager approves or rejects them", () => {
+  let state = createDefaultSnapshot();
+  const purchaseOrder = {
+    id: "purchase-approval-1", code: "PO-APP-001", partyId: "party-supplier-1", branchId: "branch-main",
+    date: "2026-12-13", lines: [{ itemId: "item-1", description: "كشكول", quantity: 2, price: 18, discount: 0, discountType: "p", tax: 0, total: 36 }],
+    subtotal: 36, invoiceDiscount: 0, invoiceDiscountType: "v", total: 36,
+    notes: "احتياج مخزن", attachments: [], status: "طلب شراء", createdAt: "2026-12-13T10:00:00.000Z"
+  };
+  state = applyShopOperation(state, op("purchaseOrder.save", { purchaseOrder }, "purchase-request"));
+  assert.equal(state.purchaseOrders[0].approvalStatus, "معلق");
+  assert.equal(state.purchaseOrders[0].status, "طلب شراء");
+
+  state = applyShopOperation(state, op("purchaseOrder.approval", {
+    purchaseOrderId: purchaseOrder.id, status: "معتمد", decidedBy: "manager"
+  }, "purchase-approve"));
+  assert.equal(state.purchaseOrders[0].approvalStatus, "معتمد");
+  assert.equal(state.purchaseOrders[0].status, "أمر شراء");
+  assert.equal(state.purchaseOrders[0].approvalBy, "manager");
+  assert.throws(() => applyShopOperation(state, op("purchaseOrder.approval", {
+    purchaseOrderId: purchaseOrder.id, status: "مرفوض", decidedBy: "manager"
+  }, "purchase-approve-again")), /تمت معالجته/);
+});

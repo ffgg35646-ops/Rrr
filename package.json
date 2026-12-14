@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "desktop:build": "npm --prefix desktop run dist"
+    "desktop:build": "npm --prefix desktop run dist",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs"
   },
   "dependencies": {
     "dexie": "^4.2.0",

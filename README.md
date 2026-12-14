@@ -9,8 +9,13 @@ Arabic RTL shop-management and point-of-sale system built with an online-first, 
 - MongoDB-backed online source of truth and a PWA shell for reopening the app after a successful first online visit.
 - Sales, purchases, sales returns, purchase returns, discounts, multiple payment accounts, deferred invoices, seller attribution, and stock updates.
 - Items, categories, barcode values, customer/supplier accounts, branches, branch transfers, opening inventory, adjustments, waste, stocktaking sessions, and printable Code 39 barcode labels.
+- Apparel product variants with size, color, model, season, distinct SKU/barcode, price/cost/reorder level, and branch-level stock. Variants flow through POS/invoices/returns, purchase orders, quotations, stock adjustments, stocktaking, branch transfers, and printable variant barcode labels.
+- Central approval inbox for expenses, purchase requests, stock requests, journal entries, employee leave/loan requests, and payroll, with decision history. Expense requests only affect balances after approval; rejected purchase requests remain recorded.
 - Cash receipts, supplier payments, customer refunds, cash/bank/wallet movements, categorized expenses and income, opening balances, financial transfers, cheques, and bank reconciliation.
 - Sales/purchase reports, return reports, comparison between periods, payment-method and peak-hour reports, seller commissions, inventory movement/catalog/stock-card/minimum-level reports, account reports, customer/supplier analysis, and debt aging.
+- CRM pipeline for prospective customers, contact history, next follow-up dates, expected deal value, and conversion into customer accounts.
+- Project tracking with project budgets and dates, assigned tasks, priorities, due dates, task status, and update history.
+- Cashier shifts with opening cash custody, POS invoice linkage, expected-cash calculation, physical closing count, and variance reporting.
 
 ## First setup
 

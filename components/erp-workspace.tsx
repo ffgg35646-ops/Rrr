@@ -1,6 +1,8 @@
 "use client";
 
 import SystemAdminScreen from "@/components/system-admin-screen";
+import ManagementWorkspaces from "@/components/management-workspaces-screen";
+import ApprovalsScreen from "@/components/approvals-screen";
 import SystemSettingsScreen from "@/components/system-settings-screen";
 import HrmsScreen from "@/components/hrms-screen";
 import BusinessSystemsScreen from "@/components/business-systems-screen";
@@ -263,16 +265,25 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [search, setSearch] = useState("");
     const blank = (): Omit<ShopItem, "id"> => ({
       code: "", n: "", bar: "", cat: "", unit: "قطعة", cost: 0, price: 0, min: 0,
-      stock: Object.fromEntries(snapshot.branches.map((branch) => [branch.id, 0]))
+      stock: Object.fromEntries(snapshot.branches.map((branch) => [branch.id, 0])),
+      variants: []
     });
     const [form, setForm] = useState<ShopItem | Omit<ShopItem, "id">>(blank());
     const [editing, setEditing] = useState<string | null>(null);
-    const visible = snapshot.items.filter((item) => (item.code + item.n + item.bar + item.cat).toLowerCase().includes(search.toLowerCase()));
+    const visible = snapshot.items.filter((item) => (item.code + item.n + item.bar + item.cat + (item.variants || []).map((variant) => [variant.code, variant.bar, variant.color, variant.size, variant.model, variant.season].join(" ")).join(" ")).toLowerCase().includes(search.toLowerCase()));
     const set = (key: string, value: unknown) => setForm((old) => ({ ...old, [key]: value }));
+    const variants = form.variants || [];
+    const addVariant = () => set("variants", [...variants, {
+      id: makeId(), code: "", bar: "", color: "", size: "", model: "", season: "",
+      cost: Number(form.cost) || 0, price: Number(form.price) || 0, min: Number(form.min) || 0,
+      stock: variants.length ? Object.fromEntries(snapshot.branches.map((branch) => [branch.id, 0])) : { ...(form.stock || {}) }
+    }]);
+    const updateVariant = (index: number, key: string, value: unknown) => set("variants", variants.map((variant, at) => at === index ? { ...variant, [key]: value } : variant));
+    const updateVariantStock = (index: number, branchId: string, value: number) => set("variants", variants.map((variant, at) => at === index ? { ...variant, stock: { ...variant.stock, [branchId]: value } } : variant));
     const save = async (event: FormEvent) => {
       event.preventDefault();
-      if (!form.n.trim() || !form.code.trim() || !/^\d+$/.test(form.bar)) {
-        feedback("أدخل اسم الصنف والكود وباركود مكوّنًا من أرقام.");
+      if (!form.n.trim() || !form.code.trim() || (!(form.variants || []).length && !/^\d+$/.test(form.bar))) {
+        feedback("أدخل اسم الصنف والكود وباركود رقميًا، أو أضف متغيرات بمقاس ولون وباركود لكل متغير.");
         return;
       }
       if (Number(form.cost) < 0 || Number(form.price) < 0 || Number(form.min) < 0) {
@@ -310,12 +321,34 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           <Field label="حد الطلب"><TextInput type="number" min="0" value={form.min} onChange={(e) => set("min", Number(e.target.value))} /></Field>
           <div className="erp-form-actions"><Action type="submit">{editing ? "حفظ التعديلات" : "حفظ الصنف"}</Action><Action kind="secondary" type="button" onClick={() => { setForm(blank()); setEditing(null); }}>تفريغ الحقول</Action></div>
         </form>
+        <div className="erp-panel">
+          <div className="erp-page-title"><div><h3>المقاسات والألوان والموديلات</h3><small>لكل متغير باركود وسعر ومخزون مستقل لكل فرع.</small></div><Action type="button" onClick={addVariant}>إضافة متغير</Action></div>
+          {variants.map((variant, index) => <section className="erp-panel" key={variant.id}>
+            <div className="erp-page-title"><h3>متغير {index + 1}</h3><Action type="button" kind="danger" onClick={() => set("variants", variants.filter((_, at) => at !== index))}>حذف المتغير</Action></div>
+            <div className="erp-form-grid">
+              <Field label="اللون"><TextInput value={variant.color} onChange={(event) => updateVariant(index, "color", event.target.value)} required /></Field>
+              <Field label="المقاس"><TextInput value={variant.size} onChange={(event) => updateVariant(index, "size", event.target.value)} required /></Field>
+              <Field label="الموديل"><TextInput value={variant.model} onChange={(event) => updateVariant(index, "model", event.target.value)} /></Field>
+              <Field label="الموسم"><TextInput value={variant.season} onChange={(event) => updateVariant(index, "season", event.target.value)} /></Field>
+              <Field label="كود المتغير"><TextInput value={variant.code} onChange={(event) => updateVariant(index, "code", event.target.value)} required /></Field>
+              <Field label="باركود المتغير"><TextInput value={variant.bar} onChange={(event) => updateVariant(index, "bar", event.target.value)} inputMode="numeric" required /></Field>
+              <Field label="التكلفة"><TextInput type="number" min="0" step="0.01" value={variant.cost} onChange={(event) => updateVariant(index, "cost", Number(event.target.value))} /></Field>
+              <Field label="سعر البيع"><TextInput type="number" min="0" step="0.01" value={variant.price} onChange={(event) => updateVariant(index, "price", Number(event.target.value))} /></Field>
+              <Field label="حد الطلب"><TextInput type="number" min="0" value={variant.min} onChange={(event) => updateVariant(index, "min", Number(event.target.value))} /></Field>
+            </div>
+            <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>الفرع</th><th>الرصيد الافتتاحي للمتغير</th></tr></thead><tbody>
+              {snapshot.branches.filter((branch) => !branch.off).map((branch) => <tr key={branch.id}><td>{branch.n}</td><td><TextInput type="number" min="0" step="1" value={variant.stock[branch.id] || 0} onChange={(event) => updateVariantStock(index, branch.id, Math.max(0, Number(event.target.value) || 0))} /></td></tr>)}
+            </tbody></table></div>
+          </section>)}
+          {!variants.length && <p className="erp-muted">لم تتم إضافة متغيرات. يظل الصنف يعمل بطريقة المخزون التقليدية.</p>}
+        </div>
       </Panel>
       <Panel title="قائمة الأصناف" hint={visible.length + " صنف"}>
         <div className="erp-toolbar"><Field label="بحث بالاسم أو الكود أو الباركود"><TextInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="اكتب كلمة البحث..." /></Field></div>
-        <DataTable headers={["الكود", "الصنف", "التصنيف", "التكلفة", "السعر", "المخزون", "الإجراءات"]}>
+        <DataTable headers={["الكود", "الصنف", "التصنيف", "المتغيرات", "التكلفة", "السعر", "المخزون", "الإجراءات"]}>
           {visible.map((item) => <tr key={item.id}>
             <td>{item.code}</td><td>{item.n}</td><td>{item.cat || "—"}</td>
+            <td>{item.variants?.length ? item.variants.length + " متغير" : "—"}</td>
             <td>{formatMoney(item.cost)}</td><td>{formatMoney(item.price)}</td><td>{getItemStock(item)}</td>
             <td className="erp-actions">
               <Action kind="secondary" onClick={() => edit(item)}>تعديل</Action>
@@ -647,6 +680,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [partyId, setPartyId] = useState("");
     const [branchId, setBranchId] = useState(activeBranches[0]?.id || "");
     const [itemId, setItemId] = useState(activeItems[0]?.id || "");
+    const [variantId, setVariantId] = useState("");
     const [quantity, setQuantity] = useState("1");
     const [price, setPrice] = useState("");
     const [discount, setDiscount] = useState("0");
@@ -660,7 +694,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const parties = activeParties.filter((party) => party.c === type);
     const sources = snapshot.docs.filter((doc) => doc.name === (name === "مرتجع مبيعات" ? "المبيعات" : "المشتريات") && (!partyId || doc.partyId === partyId));
     const currentItem = activeItems.find((item) => item.id === itemId);
-    const available = currentItem ? getItemStock(currentItem, branchId) : 0;
+    const currentVariant = currentItem?.variants?.find((variant) => variant.id === variantId && !variant.off);
+    const available = currentItem?.variants?.length ? Number(currentVariant?.stock[branchId] || 0) : currentItem ? getItemStock(currentItem, branchId) : 0;
     const gross = sum(cart.map((line) => line.q * line.p));
     const total = Math.max(0, gross - (Number(discount) || 0));
     const invoiceCount = snapshot.docs.filter((doc) => doc.name === name).length;
@@ -668,22 +703,23 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const sourceDoc = snapshot.docs.find((doc) => doc.id === sourceId);
     const add = () => {
       if (!itemId) return feedback("اختر الصنف أولًا.");
+      if (currentItem?.variants?.length && !currentVariant) return feedback("اختر المقاس واللون للصنف أولًا.");
       const q = Number(quantity);
       if (!Number.isFinite(q) || q <= 0) return feedback("أدخل كمية صحيحة.");
-      if (!isReturn && name === "المبيعات" && q + sum(cart.filter((x) => x.itemId === itemId).map((x) => x.q)) > available) {
-        return feedback("الكمية المطلوبة أكبر من المتاح بالمخزون.");
+      if (!isReturn && name === "المبيعات" && q + sum(cart.filter((x) => x.itemId === itemId && String(x.variantId || "") === String(variantId || "")).map((x) => x.q)) > available) {
+        return feedback("الكمية المطلوبة أكبر من المتاح لهذا المقاس واللون بالمخزون.");
       }
       if (isReturn) {
         if (!sourceDoc) return feedback("اختر الفاتورة الأصلية للمرتجع.");
-        const remaining = getAvailableReturnQuantity(snapshot, sourceId, itemId);
-        if (q + sum(cart.filter((x) => x.itemId === itemId).map((x) => x.q)) > remaining) return feedback("الكمية أكبر من المتبقي في الفاتورة الأصلية.");
+        const remaining = getAvailableReturnQuantity(snapshot, sourceId, itemId, variantId || undefined);
+        if (q + sum(cart.filter((x) => x.itemId === itemId && String(x.variantId || "") === String(variantId || "")).map((x) => x.q)) > remaining) return feedback("الكمية أكبر من المتبقي لنفس المقاس واللون في الفاتورة الأصلية.");
       }
-      const unitPrice = price.trim() ? Number(price) : (sale ? currentItem?.price : currentItem?.cost) || 0;
+      const unitPrice = price.trim() ? Number(price) : (sale ? currentVariant?.price ?? currentItem?.price : currentVariant?.cost ?? currentItem?.cost) || 0;
       if (!Number.isFinite(unitPrice) || unitPrice < 0) return feedback("السعر غير صحيح.");
       setCart((old) => {
-        const existing = old.find((line) => line.itemId === itemId);
-        if (existing) return old.map((line) => line.itemId === itemId ? { ...line, q: line.q + q, p: unitPrice } : line);
-        return [...old, { itemId, q, p: unitPrice, cost: currentItem?.cost || 0 }];
+        const existing = old.find((line) => line.itemId === itemId && String(line.variantId || "") === String(variantId || ""));
+        if (existing) return old.map((line) => line.itemId === itemId && String(line.variantId || "") === String(variantId || "") ? { ...line, q: line.q + q, p: unitPrice } : line);
+        return [...old, { itemId, ...(variantId ? { variantId } : {}), q, p: unitPrice, cost: currentVariant?.cost ?? currentItem?.cost ?? 0 }];
       });
       setQuantity("1"); setPrice(""); feedback("");
     };
@@ -693,12 +729,12 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       if (!doc) { setCart([]); return; }
       setCart(doc.cart.map((line) => ({
         ...line,
-        q: getAvailableReturnQuantity(snapshot, id, line.itemId),
+        q: getAvailableReturnQuantity(snapshot, id, line.itemId, line.variantId),
         p: line.p
       })).filter((line) => line.q > 0));
     };
     const reset = () => {
-      setPartyId(""); setItemId(activeItems[0]?.id || ""); setQuantity("1"); setPrice("");
+      setPartyId(""); setItemId(activeItems[0]?.id || ""); setVariantId(""); setQuantity("1"); setPrice("");
       setDiscount("0"); setPay("0"); setSellerId(""); setSourceId(""); setReason("");
       setCart([]); setInvoiceDate(today()); setActiveTab("pay");
     };
@@ -746,21 +782,24 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           <div className="invoice-items-block">
             <div className="invoice-section-title"><b>أصناف الفاتورة</b><span>{cart.length} بند</span></div>
             <div className="invoice-add-row">
-              <Field label="المنتج"><SelectInput value={itemId} onChange={(e) => { setItemId(e.target.value); setPrice(""); }}><option value="">اختر المنتج</option>{activeItems.map((item) => <option value={item.id} key={item.id}>{item.n}</option>)}</SelectInput></Field>
+              <Field label="المنتج"><SelectInput value={itemId} onChange={(e) => { setItemId(e.target.value); setVariantId(""); setPrice(""); }}><option value="">اختر المنتج</option>{activeItems.map((item) => <option value={item.id} key={item.id}>{item.n}</option>)}</SelectInput></Field>
+              {currentItem?.variants?.length ? <Field label="المقاس واللون"><SelectInput value={variantId} onChange={(e) => { setVariantId(e.target.value); setPrice(""); }}><option value="">اختر المتغير</option>{currentItem.variants.filter((variant) => !variant.off).map((variant) => <option key={variant.id} value={variant.id}>{variant.color} · {variant.size} · {variant.model || "بدون موديل"} · المتاح {variant.stock[branchId] || 0}</option>)}</SelectInput></Field> : null}
               <Field label="الكمية"><TextInput type="number" min="0.01" step="0.01" value={quantity} onChange={(e) => setQuantity(e.target.value)} /></Field>
-              <Field label="السعر"><TextInput type="number" min="0" step="0.01" value={price} placeholder={String(sale ? currentItem?.price ?? 0 : currentItem?.cost ?? 0)} onChange={(e) => setPrice(e.target.value)} /></Field>
+              <Field label="السعر"><TextInput type="number" min="0" step="0.01" value={price} placeholder={String(sale ? currentVariant?.price ?? currentItem?.price ?? 0 : currentVariant?.cost ?? currentItem?.cost ?? 0)} onChange={(e) => setPrice(e.target.value)} /></Field>
               <div className="invoice-add-action"><Action type="button" onClick={add}>＋ إضافة بند</Action></div>
             </div>
             <div className="invoice-table-wrap">
               <DataTable headers={["المنتج", "الكمية", "السعر", "الإجمالي", ""]}>
                 {cart.map((line) => {
                   const item = snapshot.items.find((x) => x.id === line.itemId);
-                  return <tr key={line.itemId}>
-                    <td>{item?.n || "صنف محذوف"}</td>
-                    <td><TextInput className="erp-inline-number" type="number" min="0.01" step="0.01" value={line.q} onChange={(e) => setCart((old) => old.map((x) => x.itemId === line.itemId ? { ...x, q: Number(e.target.value) } : x))} /></td>
-                    <td><TextInput className="erp-inline-number" type="number" min="0" step="0.01" value={line.p} onChange={(e) => setCart((old) => old.map((x) => x.itemId === line.itemId ? { ...x, p: Number(e.target.value) } : x))} /></td>
+                  const key = line.itemId + "::" + String(line.variantId || "");
+                  const variant = item?.variants?.find((entry) => entry.id === line.variantId);
+                  return <tr key={key}>
+                    <td>{item?.n || "صنف محذوف"}{variant ? " · " + variant.color + " · " + variant.size + (variant.model ? " · " + variant.model : "") : ""}</td>
+                    <td><TextInput className="erp-inline-number" type="number" min="0.01" step="0.01" value={line.q} onChange={(e) => setCart((old) => old.map((x) => x.itemId === line.itemId && String(x.variantId || "") === String(line.variantId || "") ? { ...x, q: Number(e.target.value) } : x))} /></td>
+                    <td><TextInput className="erp-inline-number" type="number" min="0" step="0.01" value={line.p} onChange={(e) => setCart((old) => old.map((x) => x.itemId === line.itemId && String(x.variantId || "") === String(line.variantId || "") ? { ...x, p: Number(e.target.value) } : x))} /></td>
                     <td>{formatMoney(line.q * line.p)}</td>
-                    <td><Action kind="danger" type="button" onClick={() => setCart((old) => old.filter((x) => x.itemId !== line.itemId))}>×</Action></td>
+                    <td><Action kind="danger" type="button" onClick={() => setCart((old) => old.filter((x) => !(x.itemId === line.itemId && String(x.variantId || "") === String(line.variantId || ""))))}>×</Action></td>
                   </tr>;
                 })}
                 {!cart.length && <Empty>لم تتم إضافة أصناف بعد.</Empty>}
@@ -800,8 +839,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
   }
 
   function PurchaseOrderScreen() {
-    type DraftLine = { itemId: string; description: string; quantity: string; price: string; discount: string; discountType: "p" | "v"; tax: string };
-    const blankLine = (): DraftLine => ({ itemId: activeItems[0]?.id || "", description: activeItems[0]?.n || "", quantity: "1", price: String(activeItems[0]?.cost || 0), discount: "0", discountType: "p", tax: "0" });
+    type DraftLine = { itemId: string; variantId: string; description: string; quantity: string; price: string; discount: string; discountType: "p" | "v"; tax: string };
+    const blankLine = (): DraftLine => ({ itemId: activeItems[0]?.id || "", variantId: "", description: activeItems[0]?.n || "", quantity: "1", price: String(activeItems[0]?.cost || 0), discount: "0", discountType: "p", tax: "0" });
     const [partyId, setPartyId] = useState("");
     const [branchId, setBranchId] = useState(activeBranches[0]?.id || "");
     const [date, setDate] = useState(today());
@@ -846,14 +885,14 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       event.preventDefault();
       if (!partyId) return feedback("اختر المورد.", "error");
       if (!branchId) return feedback("اختر المستودع.", "error");
-      if (!lines.length || lines.some((line) => !line.itemId || Number(line.quantity) <= 0 || Number(line.price) < 0)) return feedback("راجع الأصناف والكميات والأسعار.", "error");
+      if (!lines.length || lines.some((line) => !line.itemId || Number(line.quantity) <= 0 || Number(line.price) < 0 || (activeItems.find((item) => item.id === line.itemId)?.variants?.length && !line.variantId))) return feedback("راجع الأصناف والكميات والأسعار وحدد المقاس واللون للأصناف التي لها متغيرات.", "error");
       if (lines.some((line, index) => (line.discountType === "p" ? Number(line.discount) > 100 : Number(line.discount) > Number(line.quantity) * Number(line.price)))) return feedback("خصم أحد البنود أكبر من قيمته.", "error");
       if (Number(invoiceDiscount) < 0 || invoiceDiscountValue > subtotal) return feedback("خصم الفاتورة لا يمكن أن يتجاوز الإجمالي.", "error");
       setSaving(true);
       const purchaseOrder: PurchaseOrder = {
         id: makeId(), code: (code.trim() || nextCode), partyId, branchId, date,
         lines: lines.map((line, index) => ({
-          itemId: line.itemId, description: line.description, quantity: Number(line.quantity), price: Number(line.price),
+          itemId: line.itemId, ...(line.variantId ? { variantId: line.variantId } : {}), description: line.description, quantity: Number(line.quantity), price: Number(line.price),
           discount: Number(line.discount) || 0, discountType: line.discountType, tax: Number(line.tax) || 0, total: lineAmounts[index]
         })),
         subtotal: Math.round(subtotal * 100) / 100, invoiceDiscount: Number(invoiceDiscount) || 0,
@@ -873,10 +912,11 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
             <Field label="المستودع"><SelectInput value={branchId} onChange={(e) => setBranchId(e.target.value)} required>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field>
           </div>
           <Panel title="بنود طلب الشراء">
-            <div className="erp-purchase-lines"><DataTable headers={["المنتج *", "الوصف", "الكمية", "السعر", "الخصم", "الضريبة", "الإجمالي", ""]}>
+            <div className="erp-purchase-lines"><DataTable headers={["المنتج *", "المقاس / اللون", "الوصف", "الكمية", "السعر", "الخصم", "الضريبة", "الإجمالي", ""]}>
               {lines.map((line, index) => {
                 return <tr key={index}>
-                  <td><SelectInput value={line.itemId} onChange={(e) => { const selected = activeItems.find((entry) => entry.id === e.target.value); updateLine(index, { itemId: e.target.value, description: selected?.n || "", price: String(selected?.cost || 0) }); }}><option value="">اختر صنفًا</option>{activeItems.map((entry) => <option key={entry.id} value={entry.id}>{entry.n} · {entry.code}</option>)}</SelectInput></td>
+                  <td><SelectInput value={line.itemId} onChange={(e) => { const selected = activeItems.find((entry) => entry.id === e.target.value); const firstVariant = selected?.variants?.find((variant) => !variant.off); updateLine(index, { itemId: e.target.value, variantId: firstVariant?.id || "", description: selected?.n || "", price: String(firstVariant?.cost ?? selected?.cost ?? 0) }); }}><option value="">اختر صنفًا</option>{activeItems.map((entry) => <option key={entry.id} value={entry.id}>{entry.n} · {entry.code}</option>)}</SelectInput></td>
+                  <td>{(() => { const selected = activeItems.find((entry) => entry.id === line.itemId); return selected?.variants?.length ? <SelectInput value={line.variantId} onChange={(event) => { const variant = selected.variants?.find((entry) => entry.id === event.target.value); updateLine(index, { variantId: event.target.value, price: String(variant?.cost ?? 0) }); }}><option value="">اختر المقاس واللون</option>{selected.variants.filter((variant) => !variant.off).map((variant) => <option key={variant.id} value={variant.id}>{variant.color} · {variant.size} · {variant.model || ""}</option>)}</SelectInput> : "—"; })()}</td>
                   <td><TextInput value={line.description} onChange={(e) => updateLine(index, { description: e.target.value })} /></td>
                   <td><TextInput type="number" min="0.001" step="any" value={line.quantity} onChange={(e) => updateLine(index, { quantity: e.target.value })} /></td>
                   <td><TextInput type="number" min="0" step="0.01" value={line.price} onChange={(e) => updateLine(index, { price: e.target.value })} /></td>
@@ -933,6 +973,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [notes, setNotes] = useState("");
     const [discount, setDiscount] = useState("0");
     const [itemId, setItemId] = useState(activeItems[0]?.id || "");
+    const [variantId, setVariantId] = useState("");
     const [quantity, setQuantity] = useState("1");
     const [price, setPrice] = useState("");
     const [cart, setCart] = useState<InvoiceLine[]>([]);
@@ -941,6 +982,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const selected = snapshot.quotes.find((quote) => quote.id === selectedId) || null;
     const activeCustomer = activeParties.filter((party) => party.c === 1);
     const currentItem = activeItems.find((item) => item.id === itemId);
+    const currentVariant = currentItem?.variants?.find((variant) => variant.id === variantId && !variant.off);
     const gross = sum(cart.map((line) => line.q * line.p));
     const net = Math.max(0, gross - (Number(discount) || 0));
     const visibleQuotes = snapshot.quotes.filter((quote) => {
@@ -953,18 +995,19 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     };
     const reset = () => {
       setPartyId(""); setBranchId(activeBranches[0]?.id || ""); setQuoteDate(today());
-      setValidUntil(""); setNotes(""); setDiscount("0"); setItemId(activeItems[0]?.id || "");
+      setValidUntil(""); setNotes(""); setDiscount("0"); setItemId(activeItems[0]?.id || ""); setVariantId("");
       setQuantity("1"); setPrice(""); setCart([]); setMode("list"); setSelectedId("");
     };
     const addLine = () => {
       if (!itemId) return feedback("اختر الصنف أولًا.", "error");
+      if (currentItem?.variants?.length && !currentVariant) return feedback("اختر المقاس واللون للصنف أولًا.", "error");
       const q = Number(quantity);
-      const p = price.trim() ? Number(price) : Number(currentItem?.price || 0);
+      const p = price.trim() ? Number(price) : Number(currentVariant?.price ?? currentItem?.price ?? 0);
       if (!Number.isFinite(q) || q <= 0 || !Number.isFinite(p) || p < 0) return feedback("تحقق من الكمية والسعر.", "error");
       setCart((old) => {
-        const existing = old.find((line) => line.itemId === itemId);
-        if (existing) return old.map((line) => line.itemId === itemId ? { ...line, q: line.q + q, p } : line);
-        return [...old, { itemId, q, p, cost: Number(currentItem?.cost || 0) }];
+        const existing = old.find((line) => line.itemId === itemId && String(line.variantId || "") === String(variantId || ""));
+        if (existing) return old.map((line) => line.itemId === itemId && String(line.variantId || "") === String(variantId || "") ? { ...line, q: line.q + q, p } : line);
+        return [...old, { itemId, ...(variantId ? { variantId } : {}), q, p, cost: Number(currentVariant?.cost ?? currentItem?.cost ?? 0) }];
       });
       setQuantity("1"); setPrice("");
     };
@@ -985,7 +1028,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const beginCreate = () => {
       setPartyId(""); setBranchId(activeBranches[0]?.id || ""); setQuoteDate(today());
       setValidUntil(""); setNotes(""); setDiscount("0"); setCart([]);
-      setItemId(activeItems[0]?.id || ""); setQuantity("1"); setPrice(""); setMode("create");
+      setItemId(activeItems[0]?.id || ""); setVariantId(""); setQuantity("1"); setPrice(""); setMode("create");
     };
     const beginConvert = (quote: SalesQuote) => {
       if (quote.invoiceRef || quote.status === "محول إلى فاتورة") return feedback("عرض السعر تم تحويله بالفعل.", "error");
@@ -1044,17 +1087,18 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           <div className="invoice-items-block">
             <div className="invoice-section-title"><b>بنود عرض السعر</b><span>{cart.length} بند</span></div>
             <div className="invoice-add-row">
-              <Field label="الصنف"><SelectInput value={itemId} onChange={(event) => { setItemId(event.target.value); setPrice(""); }}><option value="">اختر الصنف</option>{activeItems.map((item) => <option key={item.id} value={item.id}>{item.code} · {item.n}</option>)}</SelectInput></Field>
+              <Field label="الصنف"><SelectInput value={itemId} onChange={(event) => { setItemId(event.target.value); setVariantId(""); setPrice(""); }}><option value="">اختر الصنف</option>{activeItems.map((item) => <option key={item.id} value={item.id}>{item.code} · {item.n}</option>)}</SelectInput></Field>
+              {currentItem?.variants?.length ? <Field label="المقاس واللون"><SelectInput value={variantId} onChange={(event) => { setVariantId(event.target.value); setPrice(""); }}><option value="">اختر المتغير</option>{currentItem.variants.filter((variant) => !variant.off).map((variant) => <option key={variant.id} value={variant.id}>{variant.color} · {variant.size} · {variant.model || ""}</option>)}</SelectInput></Field> : null}
               <Field label="الكمية"><TextInput type="number" min="0.01" step="0.01" value={quantity} onChange={(event) => setQuantity(event.target.value)} /></Field>
-              <Field label="سعر الوحدة"><TextInput type="number" min="0" step="0.01" value={price} placeholder={String(currentItem?.price || 0)} onChange={(event) => setPrice(event.target.value)} /></Field>
+              <Field label="سعر الوحدة"><TextInput type="number" min="0" step="0.01" value={price} placeholder={String(currentVariant?.price ?? currentItem?.price ?? 0)} onChange={(event) => setPrice(event.target.value)} /></Field>
               <div className="invoice-add-action"><Action type="button" onClick={addLine}>＋ إضافة بند</Action></div>
             </div>
             <DataTable headers={["الصنف", "الوحدة", "الكمية", "السعر", "الإجمالي", ""]}>
-              {cart.map((line) => { const item = snapshot.items.find((entry) => entry.id === line.itemId); return <tr key={line.itemId}>
-                <td>{item?.n || "صنف غير موجود"}</td><td>{item?.unit || "—"}</td>
-                <td><TextInput className="erp-inline-number" type="number" min="0.01" step="0.01" value={line.q} onChange={(event) => setCart((old) => old.map((entry) => entry.itemId === line.itemId ? { ...entry, q: Number(event.target.value) } : entry))} /></td>
-                <td><TextInput className="erp-inline-number" type="number" min="0" step="0.01" value={line.p} onChange={(event) => setCart((old) => old.map((entry) => entry.itemId === line.itemId ? { ...entry, p: Number(event.target.value) } : entry))} /></td>
-                <td>{formatMoney(line.q * line.p)}</td><td><Action kind="danger" type="button" onClick={() => setCart((old) => old.filter((entry) => entry.itemId !== line.itemId))}>×</Action></td>
+              {cart.map((line) => { const item = snapshot.items.find((entry) => entry.id === line.itemId); const variant = item?.variants?.find((entry) => entry.id === line.variantId); const key = line.itemId + "::" + String(line.variantId || ""); return <tr key={key}>
+                <td>{item?.n || "صنف غير موجود"}{variant ? " · " + variant.color + " · " + variant.size : ""}</td><td>{item?.unit || "—"}</td>
+                <td><TextInput className="erp-inline-number" type="number" min="0.01" step="0.01" value={line.q} onChange={(event) => setCart((old) => old.map((entry) => entry.itemId === line.itemId && String(entry.variantId || "") === String(line.variantId || "") ? { ...entry, q: Number(event.target.value) } : entry))} /></td>
+                <td><TextInput className="erp-inline-number" type="number" min="0" step="0.01" value={line.p} onChange={(event) => setCart((old) => old.map((entry) => entry.itemId === line.itemId && String(entry.variantId || "") === String(line.variantId || "") ? { ...entry, p: Number(event.target.value) } : entry))} /></td>
+                <td>{formatMoney(line.q * line.p)}</td><td><Action kind="danger" type="button" onClick={() => setCart((old) => old.filter((entry) => !(entry.itemId === line.itemId && String(entry.variantId || "") === String(line.variantId || ""))))}>×</Action></td>
               </tr>; })}
               {!cart.length && <Empty>أضف الأصناف لعرض السعر.</Empty>}
             </DataTable>
@@ -1081,7 +1125,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
             <div><span>الفاتورة المرتبطة</span><b>{selected.invoiceRef || "—"}</b></div>
           </div>
           <DataTable headers={["الصنف", "الكمية", "السعر", "الإجمالي"]}>
-            {selected.cart.map((line) => <tr key={line.itemId}><td>{snapshot.items.find((item) => item.id === line.itemId)?.n || "صنف محذوف"}</td><td>{line.q}</td><td>{formatMoney(line.p)}</td><td>{formatMoney(line.q * line.p)}</td></tr>)}
+            {selected.cart.map((line) => { const item = snapshot.items.find((entry) => entry.id === line.itemId); const variant = item?.variants?.find((entry) => entry.id === line.variantId); return <tr key={line.itemId + "::" + String(line.variantId || "")}><td>{item?.n || "صنف محذوف"}{variant ? " · " + variant.color + " · " + variant.size : ""}</td><td>{line.q}</td><td>{formatMoney(line.p)}</td><td>{formatMoney(line.q * line.p)}</td></tr>; })}
           </DataTable>
           <div className="invoice-totals"><div><span>الخصم</span><b>{formatMoney(selected.disc)}</b></div><div className="grand"><span>الإجمالي</span><strong>{formatMoney(selected.total)}</strong></div></div>
           {selected.validUntil && <p>صالح حتى: {dateText(selected.validUntil)}</p>}
@@ -1095,7 +1139,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
             <Field label="تاريخ الفاتورة"><TextInput type="date" value={invoiceDate} onChange={(event) => setInvoiceDate(event.target.value)} /></Field>
             <Field label="طريقة الدفع"><SelectInput value={invoicePay} onChange={(event) => setInvoicePay(event.target.value)}><option value="-1">آجل على حساب العميل</option><option value="0">نقدي — الخزينة</option><option value="1">البنك</option><option value="2">المحفظة</option></SelectInput></Field>
           </div>
-          <DataTable headers={["الصنف", "الكمية", "السعر", "الإجمالي"]}>{selected.cart.map((line) => <tr key={line.itemId}><td>{snapshot.items.find((item) => item.id === line.itemId)?.n || "صنف محذوف"}</td><td>{line.q}</td><td>{formatMoney(line.p)}</td><td>{formatMoney(line.q * line.p)}</td></tr>)}</DataTable>
+          <DataTable headers={["الصنف", "الكمية", "السعر", "الإجمالي"]}>{selected.cart.map((line) => { const item = snapshot.items.find((entry) => entry.id === line.itemId); const variant = item?.variants?.find((entry) => entry.id === line.variantId); return <tr key={line.itemId + "::" + String(line.variantId || "")}><td>{item?.n || "صنف محذوف"}{variant ? " · " + variant.color + " · " + variant.size : ""}</td><td>{line.q}</td><td>{formatMoney(line.p)}</td><td>{formatMoney(line.q * line.p)}</td></tr>; })}</DataTable>
           <div className="invoice-totals"><div><span>الإجمالي بعد الخصم</span><strong>{formatMoney(selected.total)}</strong></div></div>
           <div className="invoice-form-actions"><Action kind="secondary" type="button" onClick={() => setMode("view")}>رجوع</Action><Action type="button" onClick={convertToInvoice}>تأكيد إصدار فاتورة المبيعات</Action></div>
         </>}
@@ -1187,17 +1231,20 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const total = Math.max(0, Math.round((subtotal - cart.discount) * 100) / 100);
     const paid = sum(cart.payments.map((x) => x.amount));
     const cash = sum(cart.payments.filter((x) => x.account === 0).map((x) => x.amount));
-    const products = activeItems.filter((x) => (!category || x.cat === category) && (x.n + x.code + x.bar).toLowerCase().includes(search.toLowerCase()));
+    const products = activeItems.filter((x) => (!category || x.cat === category) && (x.n + x.code + x.bar + (x.variants || []).map((variant) => [variant.code, variant.bar, variant.color, variant.size, variant.model].join(" ")).join(" ")).toLowerCase().includes(search.toLowerCase()));
     const categories = Array.from(new Set(activeItems.map((x) => x.cat).filter(Boolean)));
     const invoices = snapshot.docs.filter((x) => x.name === "المبيعات" || x.name === "مرتجع مبيعات");
+    const activeShift = snapshot.cashierShifts.find((shift) => shift.cashier === username && shift.branchId === branchId && shift.status === "مفتوحة");
     const receipt = snapshot.docs.find((x) => x.id === receiptId);
-    const addItem = (item: ShopItem) => {
-      const line = cart.lines.find((x) => x.itemId === item.id);
-      if (Number(item.stock[branchId] || 0) <= (line?.q || 0)) return feedback("الكمية غير متاحة بالمخزون.", "error");
-      const index = cart.lines.findIndex((x) => x.itemId === item.id);
+    const addItem = (item: ShopItem, variant?: NonNullable<ShopItem["variants"]>[number]) => {
+      const variantId = variant?.id;
+      const currentQuantity = cart.lines.filter((line) => line.itemId === item.id && String(line.variantId || "") === String(variantId || "")).reduce((sum, line) => sum + line.q, 0);
+      const available = variant ? Number(variant.stock[branchId] || 0) : Number(item.stock[branchId] || 0);
+      if (available <= currentQuantity) return feedback("الكمية غير متاحة لهذا المقاس واللون في الفرع المحدد.", "error");
+      const index = cart.lines.findIndex((line) => line.itemId === item.id && String(line.variantId || "") === String(variantId || ""));
       const lines = cart.lines.slice();
       if (index >= 0) lines[index] = { ...lines[index], q: lines[index].q + 1 };
-      else lines.push({ itemId: item.id, q: 1, p: item.price, cost: item.cost });
+      else lines.push({ itemId: item.id, ...(variantId ? { variantId } : {}), q: 1, p: variant?.price ?? item.price, cost: variant?.cost ?? item.cost });
       update({ lines }); setSelected(index >= 0 ? index : lines.length - 1);
     };
     const editLine = (field: "q" | "p") => {
@@ -1207,7 +1254,10 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       const value = Number(raw);
       if (!Number.isFinite(value) || value < 0 || (field === "q" && value <= 0)) return feedback("القيمة غير صحيحة.", "error");
       const item = activeItems.find((x) => x.id === line.itemId);
-      if (field === "q" && value > Number(item?.stock[branchId] || 0)) return feedback("الكمية أكبر من المخزون المتاح.", "error");
+      const variant = item?.variants?.find((entry) => entry.id === line.variantId);
+      const available = variant ? Number(variant.stock[branchId] || 0) : Number(item?.stock[branchId] || 0);
+      const otherQuantity = cart.lines.filter((entry, index) => index !== selected && entry.itemId === line.itemId && String(entry.variantId || "") === String(line.variantId || "")).reduce((sum, entry) => sum + entry.q, 0);
+      if (field === "q" && value + otherQuantity > available) return feedback("الكمية أكبر من المخزون المتاح لهذا المتغير.", "error");
       update({ lines: cart.lines.map((x, i) => i === selected ? { ...x, [field]: value } : x) });
     };
     const confirmSale = async () => {
@@ -1231,6 +1281,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         name: "المبيعات", partyId: cart.partyId, branchId, cart: cart.lines, disc: cart.discount, total,
         refId: null, sellerId: null, pay: due > 0 ? -1 : (payments.find((x) => x.amount > 0)?.account ?? -1),
         paidAmount: paidTotal, paymentParts: payments.filter((x) => x.amount > 0),
+        shiftId: activeShift?.id, cashier: username || "غير محدد",
         date: today(), hour: new Date().getHours(), createdAt: new Date().toISOString()
       };
       if (!(await run("invoice.create", { invoice }))) return;
@@ -1242,7 +1293,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       const doc = snapshot.docs.find((x) => x.id === returnId);
       if (!doc) return;
       if (!returnReason.trim()) return feedback("اكتب سبب المرتجع.", "error");
-      const lines = doc.cart.map((x) => ({ ...x, q: getAvailableReturnQuantity(snapshot, doc.id, x.itemId) })).filter((x) => x.q > 0);
+      const lines = doc.cart.map((x) => ({ ...x, q: getAvailableReturnQuantity(snapshot, doc.id, x.itemId, x.variantId) })).filter((x) => x.q > 0);
       if (!lines.length) return feedback("لا توجد كمية متبقية قابلة للإرجاع.", "error");
       const gross = sum(lines.map((x) => x.q * x.p));
       const originalGross = sum(doc.cart.map((x) => x.q * x.p));
@@ -1253,6 +1304,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         name: "مرتجع مبيعات", partyId: doc.partyId, branchId: doc.branchId || branchId, cart: lines,
         disc: discount, total: Math.round((gross - discount) * 100) / 100, refId: doc.id,
         sellerId: doc.sellerId || null, pay: doc.pay ?? -1, reason: returnReason.trim(),
+        shiftId: doc.shiftId, cashier: doc.cashier,
         date: today(), hour: new Date().getHours(), createdAt: new Date().toISOString()
       } })) setReturnId("");
     };
@@ -1264,17 +1316,33 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const addPay = (account: number) => update({ payments: [...cart.payments, { account, amount: Math.max(0, total - paid) }] });
     return <div className="pos-shell">
       <style>{".pos-shell{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:12px;min-height:calc(100vh - 170px)}.pos-main,.pos-side{background:var(--erp-card,#fff);border:1px solid var(--erp-line,#e5e7eb);border-radius:12px;min-width:0;overflow:hidden}.pos-main{display:flex;flex-direction:column}.pos-tabs,.pos-cart-tabs{display:flex;gap:6px;flex-wrap:wrap;padding:10px;background:var(--erp-soft,#f4f6fb)}.pos-tabs button,.pos-cart-tabs button,.pos-chip{border:1px solid var(--erp-line,#e5e7eb);border-radius:8px;padding:8px 12px;background:var(--erp-card,#fff);cursor:pointer}.pos-tabs button.active,.pos-cart-tabs button.active{background:var(--erp-primary,#4f46e5);color:#fff}.pos-content{padding:12px;overflow:auto;flex:1}.pos-toolbar{display:grid;grid-template-columns:1fr 190px;gap:8px}.pos-products{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:9px;margin-top:12px}.pos-product{border:1px solid var(--erp-line,#e5e7eb);border-radius:10px;padding:12px;text-align:right;background:var(--erp-card,#fff);cursor:pointer;display:grid;gap:6px}.pos-product:disabled{opacity:.45;cursor:not-allowed}.pos-product strong{color:var(--erp-primary,#4f46e5)}.pos-categories{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.pos-chip.active{background:var(--erp-soft,#eef2ff);border-color:var(--erp-primary,#4f46e5)}.pos-side{display:flex;flex-direction:column}.pos-cart-list{padding:8px;overflow:auto;flex:1;min-height:170px}.pos-line{display:grid;grid-template-columns:1fr auto;gap:8px;padding:10px;border-bottom:1px solid var(--erp-line,#e5e7eb);cursor:pointer}.pos-line.active{background:var(--erp-soft,#eef2ff)}.pos-line small{display:block;color:var(--erp-muted,#667085);margin-top:4px}.pos-actions{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;padding:8px}.pos-actions button{padding:8px 3px}.pos-total{display:flex;justify-content:space-between;padding:9px 12px;border-top:1px solid var(--erp-line,#e5e7eb)}.pos-pay{margin:8px;background:#16a34a;color:white;border:0;border-radius:9px;padding:14px;font-weight:700;font-size:17px;cursor:pointer}.pos-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.pos-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px;border-bottom:1px solid var(--erp-line,#e5e7eb)}.pos-modal{position:fixed;z-index:1000;inset:0;background:#0008;display:flex;align-items:flex-start;justify-content:center;padding:24px;overflow:auto}.pos-dialog{width:min(760px,100%);background:var(--erp-card,#fff);color:var(--erp-text,#202938);border-radius:12px;padding:18px;box-shadow:0 15px 50px #0003}.pos-payment{display:grid;grid-template-columns:1fr 160px 70px;gap:8px;align-items:center;margin:8px 0}.pos-receipt{max-width:360px;margin:auto;background:#fff;color:#111;padding:18px;font-size:13px}.pos-receipt table{width:100%;border-collapse:collapse}.pos-receipt td,.pos-receipt th{border-bottom:1px solid #ddd;padding:6px 3px;text-align:right}.pos-muted{color:var(--erp-muted,#667085)}@media(max-width:850px){.pos-shell{grid-template-columns:1fr}.pos-toolbar{grid-template-columns:1fr}}@media print{body *{visibility:hidden!important}.pos-receipt,.pos-receipt *{visibility:visible!important}.pos-receipt{position:absolute;inset:0 auto auto 0;width:80mm;max-width:80mm}.pos-modal{position:static;background:white;padding:0}.pos-dialog{box-shadow:none;padding:0}.pos-dialog>:not(.pos-receipt){display:none!important}}"} </style>
-      <div className="pos-main"><div className="pos-tabs"><button className={tab === "products" ? "active" : ""} onClick={() => setTab("products")}>المنتجات</button><button className={tab === "customers" ? "active" : ""} onClick={() => setTab("customers")}>العميل</button><button className={tab === "invoices" ? "active" : ""} onClick={() => setTab("invoices")}>الفواتير</button></div>
+      <div className="pos-main">{!activeShift && <div className="erp-message">لا توجد وردية مفتوحة للكاشير الحالي في هذا الفرع؛ ستُسجل فاتورة البيع خارج تسوية الورديات.</div>}<div className="pos-tabs"><button className={tab === "products" ? "active" : ""} onClick={() => setTab("products")}>المنتجات</button><button className={tab === "customers" ? "active" : ""} onClick={() => setTab("customers")}>العميل</button><button className={tab === "invoices" ? "active" : ""} onClick={() => setTab("invoices")}>الفواتير</button></div>
         <div className="pos-content">
-          {tab === "products" && <><div className="pos-toolbar"><TextInput value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { const found = activeItems.find((x) => x.bar === search.trim() || x.code.toLowerCase() === search.trim().toLowerCase()); if (found) { addItem(found); setSearch(""); } } }} placeholder="بحث بالاسم أو الكود أو الباركود..." /><SelectInput value={branchId} onChange={(e) => setBranchId(e.target.value)}>{activeBranches.map((x) => <option key={x.id} value={x.id}>{x.n}</option>)}</SelectInput></div><div className="pos-categories"><button className={"pos-chip " + (!category ? "active" : "")} onClick={() => setCategory("")}>كل التصنيفات</button>{categories.map((x) => <button key={x} className={"pos-chip " + (category === x ? "active" : "")} onClick={() => setCategory(x)}>{x}</button>)}</div><div className="pos-products">{products.map((item) => { const stock = Number(item.stock[branchId] || 0); return <button key={item.id} className="pos-product" disabled={stock <= (cart.lines.find((x) => x.itemId === item.id)?.q || 0)} onClick={() => addItem(item)}><b>{item.n}</b><span className="pos-muted">{item.code} · {item.unit}</span><strong>{formatMoney(item.price)}</strong><small>المتاح: {stock}</small></button>; })}{!products.length && <p className="pos-muted">لا توجد أصناف مطابقة.</p>}</div></>}
+          {tab === "products" && <><div className="pos-toolbar"><TextInput value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { const barcode = search.trim();
+                const parent = activeItems.find((x) => x.bar === barcode || x.code.toLowerCase() === barcode.toLowerCase());
+                const variantMatch = activeItems.flatMap((item) => (item.variants || []).map((variant) => ({ item, variant }))).find(({ variant }) => variant.bar === barcode || variant.code.toLowerCase() === barcode.toLowerCase());
+                if (variantMatch) { addItem(variantMatch.item, variantMatch.variant); setSearch(""); }
+                else if (parent) { addItem(parent); setSearch(""); } } }} placeholder="مرر قارئ الباركود أو اكتب الاسم / الكود / الباركود ثم Enter..." /><SelectInput value={branchId} onChange={(e) => setBranchId(e.target.value)}>{activeBranches.map((x) => <option key={x.id} value={x.id}>{x.n}</option>)}</SelectInput></div><div className="pos-categories"><button className={"pos-chip " + (!category ? "active" : "")} onClick={() => setCategory("")}>كل التصنيفات</button>{categories.map((x) => <button key={x} className={"pos-chip " + (category === x ? "active" : "")} onClick={() => setCategory(x)}>{x}</button>)}</div><div className="pos-products">{products.map((item) => <article key={item.id} className="pos-product">
+              <b>{item.n}</b><span className="pos-muted">{item.code} · {item.unit}</span>
+              {item.variants?.length ? <div className="erp-form-grid">{item.variants.filter((variant) => !variant.off).map((variant) => {
+                const stock = Number(variant.stock[branchId] || 0);
+                const inCart = cart.lines.filter((line) => line.itemId === item.id && line.variantId === variant.id).reduce((sum, line) => sum + line.q, 0);
+                return <button key={variant.id} type="button" disabled={stock <= inCart} onClick={() => addItem(item, variant)}>
+                  <b>{variant.color} · {variant.size}</b><small>{[variant.model, variant.season].filter(Boolean).join(" · ")}</small>
+                  <strong>{formatMoney(variant.price)}</strong><small>المتاح: {stock}</small><small>كود: {variant.code} · {variant.bar}</small>
+                </button>;
+              })}</div> : <button type="button" disabled={Number(item.stock[branchId] || 0) <= cart.lines.filter((line) => line.itemId === item.id && !line.variantId).reduce((sum, line) => sum + line.q, 0)} onClick={() => addItem(item)}>
+                <strong>{formatMoney(item.price)}</strong><small>المتاح: {Number(item.stock[branchId] || 0)}</small>
+              </button>}
+            </article>)}{!products.length && <p className="pos-muted">لا توجد أصناف مطابقة.</p>}</div></>}
           {tab === "customers" && <><Field label="العميل"><SelectInput value={cart.partyId} onChange={(e) => update({ partyId: e.target.value })}><option value="">اختر العميل</option>{activeParties.filter((x) => x.c === 1).map((x) => <option key={x.id} value={x.id}>{x.n}</option>)}</SelectInput></Field><div className="pos-row"><span>رصيد العميل</span><b>{formatMoney(customer?.bal || 0)}</b></div></>}
           {tab === "invoices" && <><TextInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="بحث برقم الفاتورة أو العميل..." />{invoices.filter((x) => ((x.code || "") + (activeParties.find((p) => p.id === x.partyId)?.n || "")).toLowerCase().includes(search.toLowerCase())).slice(0,100).map((doc) => <div className="pos-row" key={doc.id}><span><b>{doc.code || "فاتورة"}</b><br/><small>{activeParties.find((x) => x.id === doc.partyId)?.n || "عميل"} · {dateText(doc.date)}</small></span><b>{formatMoney(doc.total)}</b><span><Action kind="secondary" onClick={() => setReceiptId(doc.id)}>عرض</Action>{doc.name === "المبيعات" && <Action kind="danger" onClick={() => setReturnId(doc.id)}>مرتجع</Action>}</span></div>)}</>}
         </div>
       </div>
-      <aside className="pos-side"><div className="pos-cart-tabs">{carts.map((x,i) => <button key={x.id} className={i === at ? "active" : ""} onClick={() => { setAt(i); setSelected(0); }}>سلة {i+1}</button>)}<button onClick={() => { setCarts((old) => [...old, blank()]); setAt(carts.length); }}>+</button></div><div className="pos-row"><span>{customer?.n || "اختر عميلًا"}</span><button onClick={() => setTab("customers")}>تغيير العميل</button></div><div className="pos-cart-list">{cart.lines.map((line,i) => <div key={line.itemId} className={"pos-line " + (selected === i ? "active" : "")} onClick={() => setSelected(i)}><span><b>{activeItems.find((x) => x.id === line.itemId)?.n || line.itemId}</b><small>الكمية: {line.q} · السعر: {formatMoney(line.p)}</small></span><b>{formatMoney(line.q*line.p)}</b></div>)}{!cart.lines.length && <p className="pos-muted">السلة فارغة.</p>}</div><div className="pos-actions"><Action kind="secondary" onClick={() => editLine("q")}>الكمية</Action><Action kind="secondary" onClick={() => editLine("p")}>السعر</Action><Action kind="secondary" onClick={() => { const x = window.prompt("قيمة الخصم", String(cart.discount)); if (x !== null) update({ discount: Math.max(0, Number(x) || 0) }); }}>الخصم</Action><Action kind="danger" onClick={() => update({ lines: cart.lines.filter((_,i) => i !== selected), payments: [] })}>حذف</Action></div><div className="pos-total"><span>عدد البنود</span><b>{cart.lines.length}</b></div><div className="pos-total"><span>الإجمالي</span><b>{formatMoney(total)}</b></div><button className="pos-pay" onClick={() => { if (!cart.lines.length) return feedback("السلة فارغة."); setPayOpen(true); if (!cart.payments.length) update({ payments: [{account:0,amount:total}] }); }} disabled={!cart.lines.length}>عملية الدفع</button></aside>
+      <aside className="pos-side"><div className="pos-cart-tabs">{carts.map((x,i) => <button key={x.id} className={i === at ? "active" : ""} onClick={() => { setAt(i); setSelected(0); }}>سلة {i+1}</button>)}<button onClick={() => { setCarts((old) => [...old, blank()]); setAt(carts.length); }}>+</button></div><div className="pos-row"><span>{customer?.n || "اختر عميلًا"}</span><button onClick={() => setTab("customers")}>تغيير العميل</button></div><div className="pos-cart-list">{cart.lines.map((line,i) => <div key={line.itemId} className={"pos-line " + (selected === i ? "active" : "")} onClick={() => setSelected(i)}><span><b>{activeItems.find((x) => x.id === line.itemId)?.n || line.itemId}{(() => { const variant = activeItems.find((x) => x.id === line.itemId)?.variants?.find((entry) => entry.id === line.variantId); return variant ? " · " + variant.color + " · " + variant.size : ""; })()}</b><small>الكمية: {line.q} · السعر: {formatMoney(line.p)}</small></span><b>{formatMoney(line.q*line.p)}</b></div>)}{!cart.lines.length && <p className="pos-muted">السلة فارغة.</p>}</div><div className="pos-actions"><Action kind="secondary" onClick={() => editLine("q")}>الكمية</Action><Action kind="secondary" onClick={() => editLine("p")}>السعر</Action><Action kind="secondary" onClick={() => { const x = window.prompt("قيمة الخصم", String(cart.discount)); if (x !== null) update({ discount: Math.max(0, Number(x) || 0) }); }}>الخصم</Action><Action kind="danger" onClick={() => update({ lines: cart.lines.filter((_,i) => i !== selected), payments: [] })}>حذف</Action></div><div className="pos-total"><span>عدد البنود</span><b>{cart.lines.length}</b></div><div className="pos-total"><span>الإجمالي</span><b>{formatMoney(total)}</b></div><button className="pos-pay" onClick={() => { if (!cart.lines.length) return feedback("السلة فارغة."); setPayOpen(true); if (!cart.payments.length) update({ payments: [{account:0,amount:total}] }); }} disabled={!cart.lines.length}>عملية الدفع</button></aside>
       {payOpen && <div className="pos-modal"><div className="pos-dialog"><h2>إتمام عملية البيع</h2><Field label="العميل"><SelectInput value={cart.partyId} onChange={(e) => update({ partyId: e.target.value })}><option value="">اختر العميل</option>{activeParties.filter((x) => x.c === 1).map((x) => <option key={x.id} value={x.id}>{x.n}</option>)}</SelectInput></Field><div className="pos-grid"><button onClick={() => update({payments:[...cart.payments,{account:0,amount:Math.max(0,total-paid)}]})}>+ نقدي</button><button onClick={() => update({payments:[...cart.payments,{account:1,amount:Math.max(0,total-paid)}]})}>+ تحويل / بطاقة</button><button onClick={() => update({payments:[...cart.payments,{account:2,amount:Math.max(0,total-paid)}]})}>+ محفظة</button><button onClick={() => update({payments:[]})}>مسح الدفعات</button></div>{cart.payments.map((x,i) => <div className="pos-payment" key={i}><SelectInput value={String(x.account)} onChange={(e) => update({payments:cart.payments.map((v,j)=>j===i?{...v,account:Number(e.target.value)}:v)})}><option value="0">نقدي · الخزينة</option><option value="1">تحويل / بطاقة · البنك</option><option value="2">محفظة</option></SelectInput><TextInput type="number" min="0" step="0.01" value={x.amount} onChange={(e) => update({payments:cart.payments.map((v,j)=>j===i?{...v,amount:Math.max(0,Number(e.target.value)||0)}:v)})}/><Action kind="danger" onClick={() => update({payments:cart.payments.filter((_,j)=>j!==i)})}>حذف</Action></div>)}<div className="pos-total"><span>الإجمالي</span><b>{formatMoney(total)}</b></div><div className="pos-total"><span>المدفوع</span><b>{formatMoney(paid)}</b></div><div className="pos-total"><span>{paid > total ? "الباقي للعميل" : "المستحق"}</span><b>{formatMoney(Math.abs(total-paid))}</b></div><div className="pos-grid"><Action onClick={confirmSale}>تأكيد البيع</Action><Action kind="secondary" onClick={() => setPayOpen(false)}>رجوع</Action></div></div></div>}
       {returnId && <div className="pos-modal"><div className="pos-dialog"><h2>مرتجع فاتورة</h2><Field label="سبب المرتجع"><TextInput value={returnReason} onChange={(e) => setReturnReason(e.target.value)}/></Field><p>سيتم إرجاع الكميات المتبقية فقط.</p><div className="pos-grid"><Action kind="danger" onClick={() => void doReturn()}>تأكيد المرتجع</Action><Action kind="secondary" onClick={() => setReturnId("")}>إلغاء</Action></div></div></div>}
-      {receipt && <div className="pos-modal"><div className="pos-dialog"><div className="pos-receipt"><h3 style={{textAlign:"center"}}>{snapshot.name || "اسم المحل"}</h3><h2 style={{textAlign:"center"}}>فاتورة بيع</h2><p>{receipt.code}<br/>{dateText(receipt.date)}<br/>العميل: {activeParties.find((x) => x.id === receipt.partyId)?.n || "عميل"}</p><table><tbody>{receipt.cart.map((x,i)=><tr key={i}><td>{activeItems.find((p)=>p.id===x.itemId)?.n || "صنف"}</td><td>{x.q}</td><td>{formatMoney(x.q*x.p)}</td></tr>)}</tbody></table><p>الخصم: {formatMoney(receipt.disc)}<br/><b>الإجمالي: {formatMoney(receipt.total)}</b><br/>المدفوع: {formatMoney(receipt.paidAmount ?? (receipt.pay === -1 ? 0 : receipt.total))}</p></div><div className="pos-grid"><Action onClick={() => window.print()}>طباعة</Action><Action kind="secondary" onClick={() => setReceiptId("")}>إغلاق</Action></div></div></div>}
+      {receipt && <div className="pos-modal"><div className="pos-dialog"><div className="pos-receipt"><h3 style={{textAlign:"center"}}>{snapshot.name || "اسم المحل"}</h3><h2 style={{textAlign:"center"}}>فاتورة بيع</h2><p>{receipt.code}<br/>{dateText(receipt.date)}<br/>العميل: {activeParties.find((x) => x.id === receipt.partyId)?.n || "عميل"}</p><table><tbody>{receipt.cart.map((x,i)=><tr key={i}><td>{activeItems.find((p)=>p.id===x.itemId)?.n || "صنف"}{(() => { const variant = activeItems.find((p)=>p.id===x.itemId)?.variants?.find((entry) => entry.id === x.variantId); return variant ? " · " + variant.color + " · " + variant.size : ""; })()}</td><td>{x.q}</td><td>{formatMoney(x.q*x.p)}</td></tr>)}</tbody></table><p>الخصم: {formatMoney(receipt.disc)}<br/><b>الإجمالي: {formatMoney(receipt.total)}</b><br/>المدفوع: {formatMoney(receipt.paidAmount ?? (receipt.pay === -1 ? 0 : receipt.total))}</p></div><div className="pos-grid"><Action onClick={() => window.print()}>طباعة</Action><Action kind="secondary" onClick={() => setReceiptId("")}>إغلاق</Action></div></div></div>}
     </div>;
   }
 
@@ -1356,7 +1424,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       const lines = movementLines.filter((line) => line.itemId && line.quantity !== "").map((line) => ({ itemId: line.itemId, quantity: Number(line.quantity) }));
       if (!branchId || !source.trim() || !lines.length || lines.some((line) => !Number.isFinite(line.quantity) || line.quantity <= 0)) return feedback("راجع المستودع والبيان وكميات الأصناف.", "error");
       if (movementType === "صرف" && lines.some((line) => Number(activeItems.find((item) => item.id === line.itemId)?.stock[branchId] || 0) < line.quantity)) return feedback("يوجد صنف رصيده أقل من الكمية المطلوبة.", "error");
-      if (await run("stock.request", { id: makeId(), branchId, type: movementType, source, note, lines })) {
+      if (await run("stock.request", { id: makeId(), branchId, type: movementType, source, note, lines, requestedBy: username || "" })) {
         setSource(""); setNote(""); setMovementLines([{ itemId: activeItems[0]?.id || "", quantity: "1" }]);
       }
     };
@@ -1386,7 +1454,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
             {movementLines.map((line, index) => <div className="erp-form-grid" key={index}><Field label="الصنف"><SelectInput value={line.itemId} onChange={(event) => setMovementLines((old) => old.map((entry, i) => i === index ? { ...entry, itemId: event.target.value } : entry))}>{activeItems.map((item) => <option key={item.id} value={item.id}>{item.n} · المتاح {getItemStock(item, branchId)}</option>)}</SelectInput></Field><Field label="الكمية"><TextInput type="number" min="0.01" step="0.01" value={line.quantity} onChange={(event) => setMovementLines((old) => old.map((entry, i) => i === index ? { ...entry, quantity: event.target.value } : entry))} required /></Field><Action kind="danger" type="button" onClick={() => setMovementLines((old) => old.filter((_, i) => i !== index))}>حذف البند</Action></div>)}
             <div className="erp-form-actions"><Action kind="secondary" type="button" onClick={() => setMovementLines((old) => [...old, { itemId: activeItems[0]?.id || "", quantity: "1" }])}>＋ إضافة صنف</Action><Action type="submit">إرسال الإذن للمراجعة</Action></div>
           </form>
-          <DataTable headers={["التاريخ","النوع","المصدر","المستودع","الحالة","الإجراءات"]}>{snapshot.stockRequests.map((request) => <tr key={request.id}><td>{dateText(request.date)}</td><td>{request.type}</td><td>{request.source}</td><td>{snapshot.branches.find((branch) => branch.id === request.branchId)?.n || "—"}</td><td>{request.status}</td><td className="erp-actions">{request.status === "في انتظار الإذن" && <><Action onClick={() => run("stock.request.approve", { requestId: request.id })}>موافقة</Action><Action kind="danger" onClick={() => run("stock.request.reject", { requestId: request.id })}>رفض</Action></>}</td></tr>)}{!snapshot.stockRequests.length && <Empty />}</DataTable>
+          <DataTable headers={["التاريخ","النوع","المصدر","المستودع","الحالة","الإجراءات"]}>{snapshot.stockRequests.map((request) => <tr key={request.id}><td>{dateText(request.date)}</td><td>{request.type}</td><td>{request.source}</td><td>{snapshot.branches.find((branch) => branch.id === request.branchId)?.n || "—"}</td><td>{request.status}</td><td className="erp-actions">{request.status === "في انتظار الإذن" && <><Action onClick={() => run("stock.request.approve", { requestId: request.id, decidedBy: username || "" })}>موافقة</Action><Action kind="danger" onClick={() => run("stock.request.reject", { requestId: request.id, decidedBy: username || "", note: window.prompt("سبب الرفض (اختياري):") || "" })}>رفض</Action></>}</td></tr>)}{!snapshot.stockRequests.length && <Empty />}</DataTable>
         </>}
         {tab === "stores" && <>
           <form className="erp-form-grid" onSubmit={saveBranch}><Field label="اسم المستودع / الفرع"><TextInput value={branchName} onChange={(event) => setBranchName(event.target.value)} required /></Field><Field label="العنوان"><TextInput value={branchAddress} onChange={(event) => setBranchAddress(event.target.value)} /></Field><Field label="الهاتف"><TextInput value={branchPhone} onChange={(event) => setBranchPhone(event.target.value)} /></Field><div className="erp-form-actions"><Action type="submit">إضافة مستودع</Action></div></form>
@@ -1412,14 +1480,19 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const canOpen = mode !== "opening" || !snapshot.openedBranches.includes(branchId);
     const countSession = mode === "count" ? snapshot.counts.find((session) => session.branchId === branchId) : undefined;
     const startCount = () => run("stock.count.start", { branchId });
+    const stockRows = activeItems.flatMap((item) => item.variants?.length
+      ? item.variants.filter((variant) => !variant.off).map((variant) => ({
+          key: item.id + "::" + variant.id, itemId: item.id, variantId: variant.id,
+          label: item.n + " · " + variant.color + " · " + variant.size + (variant.model ? " · " + variant.model : ""),
+          current: Number(variant.stock[branchId] || 0)
+        }))
+      : [{ key: item.id, itemId: item.id, variantId: undefined as string | undefined, label: item.n, current: Number(item.stock[branchId] || 0) }]);
     const save = async () => {
-      const lines = activeItems.filter((item) => quantities[item.id] !== undefined && quantities[item.id] !== "")
-        .map((item) => ({ itemId: item.id, quantity: Number(quantities[item.id]) }));
-      if (!lines.length || lines.some((line) => !Number.isFinite(line.quantity) || line.quantity < 0)) {
-        return feedback("أدخل كميات صحيحة.", "error");
-      }
+      const lines = stockRows.filter((row) => quantities[row.key] !== undefined && quantities[row.key] !== "")
+        .map((row) => ({ itemId: row.itemId, ...(row.variantId ? { variantId: row.variantId } : {}), quantity: Number(quantities[row.key]) }));
+      if (!lines.length || lines.some((line) => !Number.isFinite(line.quantity) || line.quantity < 0)) return feedback("أدخل كميات صحيحة.", "error");
       if (mode === "count") {
-        if (!(await run("stock.count.save", { branchId, lines: lines.map((line) => ({ itemId: line.itemId, counted: line.quantity })) }))) return;
+        if (!(await run("stock.count.save", { branchId, lines: lines.map((line) => ({ itemId: line.itemId, variantId: line.variantId, counted: line.quantity })) }))) return;
       } else {
         if (!(await run("stock.adjust", { mode, branchId, lines, note }))) return;
         setQuantities({}); setNote("");
@@ -1427,7 +1500,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     };
     const commitCount = () => run("stock.count.commit", { branchId });
     return <>
-      <Panel title={title} hint="حدد الفرع ثم أدخل الكميات المطلوبة">
+      <Panel title={title} hint="حدد الفرع ثم أدخل الكميات المطلوبة. الأصناف ذات المتغيرات تظهر كسطر مستقل لكل مقاس ولون.">
         <div className="erp-form-grid">
           <Field label="الفرع"><SelectInput value={branchId} onChange={(e) => { setBranchId(e.target.value); setQuantities({}); }}>{activeBranches.map((b) => <option key={b.id} value={b.id}>{b.n}</option>)}</SelectInput></Field>
           {mode === "waste" && <Field label="سبب الهالك"><TextInput value={note} onChange={(e) => setNote(e.target.value)} required /></Field>}
@@ -1436,13 +1509,12 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         {mode === "count" && !countSession && <Action onClick={startCount}>＋ بدء جلسة جرد جديدة</Action>}
         {mode === "count" && countSession && <div className="erp-message warning">جلسة جرد مفتوحة منذ {dateText(countSession.openedAt)}. أدخل الكميات ثم احفظ العدّ قبل الاعتماد.</div>}
         {(mode !== "count" || Boolean(countSession)) && canOpen && <>
-          <DataTable headers={["الصنف", "رصيد النظام", mode === "count" ? "الكمية المعدودة" : "الكمية الجديدة / التالفة", ...(mode === "count" ? ["الفرق"] : [])]}>
-            {activeItems.map((item) => {
-              const current = getItemStock(item, branchId);
-              const baseline = countSession?.start[item.id] ?? current;
-              const value = quantities[item.id] ?? (mode === "count" ? String(countSession?.counted[item.id] ?? "") : "");
-              return <tr key={item.id}><td>{item.n}</td><td>{current}</td>
-                <td><TextInput className="erp-inline-number" type="number" min="0" step="0.01" value={value} placeholder={mode === "count" ? "اكتب المعدود" : ""} onChange={(e) => setQuantities((old) => ({ ...old, [item.id]: e.target.value }))} /></td>
+          <DataTable headers={["الصنف / المتغير", "رصيد النظام", mode === "count" ? "الكمية المعدودة" : "الكمية الجديدة / التالفة", ...(mode === "count" ? ["الفرق"] : [])]}>
+            {stockRows.map((row) => {
+              const baseline = countSession?.start[row.key] ?? row.current;
+              const value = quantities[row.key] ?? (mode === "count" ? String(countSession?.counted[row.key] ?? "") : "");
+              return <tr key={row.key}><td>{row.label}</td><td>{row.current}</td>
+                <td><TextInput className="erp-inline-number" type="number" min="0" step="0.01" value={value} placeholder={mode === "count" ? "اكتب المعدود" : ""} onChange={(e) => setQuantities((old) => ({ ...old, [row.key]: e.target.value }))} /></td>
                 {mode === "count" && <td>{value === "" ? "—" : Number(value) - baseline}</td>}
               </tr>;
             })}
@@ -1467,20 +1539,25 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [from, setFrom] = useState(activeBranches[0]?.id || "");
     const [to, setTo] = useState(activeBranches[1]?.id || activeBranches[0]?.id || "");
     const [itemId, setItemId] = useState(activeItems[0]?.id || "");
+    const [variantId, setVariantId] = useState("");
     const [quantity, setQuantity] = useState("1");
     const selected = activeItems.find((x) => x.id === itemId);
+    const selectedVariant = selected?.variants?.find((variant) => variant.id === variantId);
+    const available = selected?.variants?.length ? Number(selectedVariant?.stock[from] || 0) : selected ? getItemStock(selected, from) : 0;
     const save = async (event: FormEvent) => {
       event.preventDefault();
-      await run("transfer.create", { from, to, itemId, quantity: Number(quantity) });
+      if (selected?.variants?.length && !selectedVariant) return feedback("اختر المقاس واللون قبل التحويل.", "error");
+      await run("transfer.create", { from, to, itemId, ...(variantId ? { variantId } : {}), quantity: Number(quantity) });
     };
     return <>
       <Panel title="تحويل مخزون بين الفروع">
         <form className="erp-form-grid" onSubmit={save}>
           <Field label="من فرع"><SelectInput value={from} onChange={(e) => setFrom(e.target.value)}>{activeBranches.map((b) => <option key={b.id} value={b.id}>{b.n}</option>)}</SelectInput></Field>
           <Field label="إلى فرع"><SelectInput value={to} onChange={(e) => setTo(e.target.value)}>{activeBranches.map((b) => <option key={b.id} value={b.id}>{b.n}</option>)}</SelectInput></Field>
-          <Field label="الصنف"><SelectInput value={itemId} onChange={(e) => setItemId(e.target.value)}>{activeItems.map((x) => <option key={x.id} value={x.id}>{x.n}</option>)}</SelectInput></Field>
-          <Field label="الكمية المتاحة"><TextInput type="number" value={quantity} min="0.01" step="0.01" onChange={(e) => setQuantity(e.target.value)} /></Field>
-          <div className="erp-form-actions"><Action type="submit">تنفيذ التحويل</Action><span className="erp-muted">المتاح في الفرع المصدر: {selected ? getItemStock(selected, from) : 0}</span></div>
+          <Field label="الصنف"><SelectInput value={itemId} onChange={(e) => { setItemId(e.target.value); setVariantId(""); }}>{activeItems.map((x) => <option key={x.id} value={x.id}>{x.n}</option>)}</SelectInput></Field>
+          {selected?.variants?.length ? <Field label="المقاس واللون"><SelectInput value={variantId} onChange={(e) => setVariantId(e.target.value)}><option value="">اختر المتغير</option>{selected.variants.filter((variant) => !variant.off).map((variant) => <option key={variant.id} value={variant.id}>{variant.color} · {variant.size} · {variant.model || ""} · المتاح {variant.stock[from] || 0}</option>)}</SelectInput></Field> : null}
+          <Field label="الكمية"><TextInput type="number" value={quantity} min="0.01" step="0.01" onChange={(e) => setQuantity(e.target.value)} /></Field>
+          <div className="erp-form-actions"><Action type="submit">تنفيذ التحويل</Action><span className="erp-muted">المتاح في الفرع المصدر: {available}</span></div>
         </form>
       </Panel>
       <Panel title="سجل التحويلات"><DataTable headers={["التاريخ", "البيان"]}>{snapshot.moves.filter((m) => m.name === "تحويلات بين الفروع").map((m) => <tr key={m.id}><td>{dateText(m.date)}</td><td>{m.text}</td></tr>)}{!snapshot.moves.some((m) => m.name === "تحويلات بين الفروع") && <Empty />}</DataTable></Panel>
@@ -1537,6 +1614,15 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       if (!(await run("expense.create", { kind, category, account: Number(account), amount: Number(amount), note }))) return;
       setAmount(""); setNote("");
     };
+    const requestApproval = async () => {
+      const value = Number(amount);
+      if (kind !== "مصروف" || !category.trim() || !Number.isFinite(value) || value <= 0) return feedback("طلبات الاعتماد متاحة للمصروفات؛ أدخل بندًا ومبلغًا صحيحًا.", "error");
+      if (!(await run("approval.submit", { approval: {
+        id: makeId(), kind: "مصروف", category: category.trim(), amount: value, account: Number(account),
+        note: note.trim(), requestedBy: username || "", requestedAt: new Date().toISOString()
+      } }))) return;
+      setAmount(""); setNote("");
+    };
     return <>
       <SummaryCards items={[
         ["إجمالي المصروفات", formatMoney(expensesTotal)],
@@ -1551,7 +1637,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           <Field label="الحساب"><SelectInput value={account} onChange={(e) => setAccount(e.target.value)}>{ACCOUNTS.map((name, index) => <option key={name} value={index}>{name}</option>)}</SelectInput></Field>
           <Field label="المبلغ"><TextInput type="number" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} required /></Field>
           <Field label="البيان"><TextInput value={note} onChange={(e) => setNote(e.target.value)} /></Field>
-          <div className="erp-form-actions"><Action type="submit">حفظ الحركة</Action></div>
+          <div className="erp-form-actions"><Action type="submit">تسجيل مباشر</Action>{kind === "مصروف" && <Action kind="secondary" type="button" onClick={() => void requestApproval()}>إرسال للموافقة</Action>}</div>
         </form>
       </Panel>
       <Panel title="سجل المصروفات والإيرادات">
@@ -3474,23 +3560,103 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
   }
 
   function ShiftScreen() {
+    const [cashier, setCashier] = useState(username || "");
+    const [branchId, setBranchId] = useState(activeBranches[0]?.id || "");
+    const [openingCash, setOpeningCash] = useState("0");
+    const [closingShiftId, setClosingShiftId] = useState("");
+    const [closingCash, setClosingCash] = useState("");
+    const [closingNotes, setClosingNotes] = useState("");
+    const openShifts = snapshot.cashierShifts.filter((shift) => shift.status === "مفتوحة");
+    const closedShifts = snapshot.cashierShifts.filter((shift) => shift.status === "مغلقة");
+    const cashForShift = (shiftId: string) => snapshot.docs.filter((doc) => doc.shiftId === shiftId).reduce((total, doc) => {
+      const cash = (doc.paymentParts || []).filter((part) => part.account === 0).reduce((sum, part) => sum + Number(part.amount || 0), 0);
+      return total + (doc.name === "مرتجع مبيعات" ? -cash : cash);
+    }, 0);
+    const openShift = async (event: FormEvent) => {
+      event.preventDefault();
+      if (!cashier.trim() || !branchId || Number(openingCash) < 0) return feedback("راجع اسم الكاشير والفرع والعهدة الافتتاحية.", "error");
+      if (await run("shift.open", { shiftId: makeId(), cashier: cashier.trim(), branchId, openingCash: Number(openingCash) })) {
+        setOpeningCash("0");
+        feedback("تم فتح الوردية وتسجيل عهدة البداية.");
+      }
+    };
+    const closeShift = async (event: FormEvent) => {
+      event.preventDefault();
+      if (!closingShiftId || closingCash === "" || !Number.isFinite(Number(closingCash)) || Number(closingCash) < 0) return feedback("أدخل النقدية الفعلية الموجودة في درج الكاشير.", "error");
+      if (await run("shift.close", { shiftId: closingShiftId, closingCash: Number(closingCash), notes: closingNotes })) {
+        setClosingShiftId("");
+        setClosingCash("");
+        setClosingNotes("");
+        feedback("تم إغلاق الوردية وحساب العجز أو الزيادة.");
+      }
+    };
+    const selectedShift = openShifts.find((shift) => shift.id === closingShiftId);
     return <>
-      <SummaryCards items={[["الرصيد النقدي", formatMoney(snapshot.balances[0])], ["حركات اليوم", snapshot.ledger.filter((x) => x.date === today() && x.a === 0).length], ["مبيعات اليوم", formatMoney(snapshot.week[6])]]} />
-      <Panel title="ملخص الوردية"><p className="erp-muted">تظهر هنا حركات الخزينة المسجلة لهذا اليوم. إدارة فتح وإغلاق الورديات والتحويل بين الكاشير والخزينة تتطلب ربط مستخدمين فعليين بجلسات دخول مستقلة.</p><DataTable headers={["التاريخ", "البيان", "وارد", "صادر"]}>{snapshot.ledger.filter((x) => x.a === 0 && x.date === today()).map((x) => <tr key={x.id}><td>{dateText(x.date)}</td><td>{x.text}</td><td>{x.amount > 0 ? formatMoney(x.amount) : "—"}</td><td>{x.amount < 0 ? formatMoney(-x.amount) : "—"}</td></tr>)}</DataTable></Panel>
+      <SummaryCards items={[
+        ["الورديات المفتوحة", openShifts.length],
+        ["الورديات المغلقة", closedShifts.length],
+        ["مبيعات نقدية مرتبطة بورديات مفتوحة", formatMoney(openShifts.reduce((sum, shift) => sum + cashForShift(shift.id), 0))],
+        ["حركات الخزينة اليوم", snapshot.ledger.filter((x) => x.date === today() && x.a === 0).length]
+      ]} />
+      <Panel title="فتح وردية كاشير" hint="تسجيل الكاشير والفرع وعهدة بداية الوردية">
+        <form className="erp-form-grid" onSubmit={openShift}>
+          <Field label="اسم الكاشير"><TextInput value={cashier} onChange={(event) => setCashier(event.target.value)} required /></Field>
+          <Field label="الفرع"><SelectInput value={branchId} onChange={(event) => setBranchId(event.target.value)} required>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field>
+          <Field label="عهدة بداية الوردية"><TextInput type="number" min="0" step="0.01" value={openingCash} onChange={(event) => setOpeningCash(event.target.value)} required /></Field>
+          <div className="erp-form-actions"><Action type="submit">فتح الوردية</Action></div>
+        </form>
+      </Panel>
+      <Panel title="الورديات المفتوحة" hint="تُربط فواتير نقاط البيع بالوردية المفتوحة للكاشير والفرع">
+        <DataTable headers={["الكاشير", "الفرع", "وقت الفتح", "عهدة البداية", "مبيعات نقدية", "النقدية المتوقعة", "الإجراء"]}>
+          {openShifts.map((shift) => <tr key={shift.id}>
+            <td>{shift.cashier}</td><td>{activeBranches.find((branch) => branch.id === shift.branchId)?.n || "—"}</td>
+            <td>{new Date(shift.openedAt).toLocaleString("ar-EG")}</td><td>{formatMoney(shift.openingCash)}</td>
+            <td>{formatMoney(cashForShift(shift.id))}</td><td>{formatMoney(shift.openingCash + cashForShift(shift.id))}</td>
+            <td><Action onClick={() => { setClosingShiftId(shift.id); setClosingCash(""); setClosingNotes(""); }}>إغلاق وتسوية</Action></td>
+          </tr>)}
+          {!openShifts.length && <Empty>لا توجد ورديات مفتوحة.</Empty>}
+        </DataTable>
+        {selectedShift && <form className="erp-form-grid" onSubmit={closeShift}>
+          <Field label="الكاشير"><TextInput value={selectedShift.cashier} readOnly /></Field>
+          <Field label="النقدية المتوقعة"><TextInput value={formatMoney(selectedShift.openingCash + cashForShift(selectedShift.id))} readOnly /></Field>
+          <Field label="النقدية الفعلية عند الإغلاق"><TextInput type="number" min="0" step="0.01" value={closingCash} onChange={(event) => setClosingCash(event.target.value)} required /></Field>
+          <Field label="ملاحظات التسوية"><TextInput value={closingNotes} onChange={(event) => setClosingNotes(event.target.value)} /></Field>
+          <div className="erp-form-actions"><Action type="submit">تأكيد الإغلاق وحساب الفرق</Action><Action kind="secondary" type="button" onClick={() => setClosingShiftId("")}>إلغاء</Action></div>
+        </form>}
+      </Panel>
+      <Panel title="سجل الورديات المغلقة">
+        <DataTable headers={["الكاشير", "الفرع", "وقت الفتح", "وقت الإغلاق", "المتوقع", "الفعلي", "الفرق", "ملاحظات"]}>
+          {closedShifts.map((shift) => <tr key={shift.id}>
+            <td>{shift.cashier}</td><td>{activeBranches.find((branch) => branch.id === shift.branchId)?.n || "—"}</td>
+            <td>{new Date(shift.openedAt).toLocaleString("ar-EG")}</td><td>{shift.closedAt ? new Date(shift.closedAt).toLocaleString("ar-EG") : "—"}</td>
+            <td>{formatMoney(shift.expectedCash || 0)}</td><td>{formatMoney(shift.closingCash || 0)}</td>
+            <td>{formatMoney(shift.variance || 0)}</td><td>{shift.notes || "—"}</td>
+          </tr>)}
+          {!closedShifts.length && <Empty>لم يتم إغلاق أي وردية حتى الآن.</Empty>}
+        </DataTable>
+      </Panel>
     </>;
   }
 
   function BarcodeScreen() {
     const [itemId, setItemId] = useState(activeItems[0]?.id || "");
+    const [variantId, setVariantId] = useState("");
     const [copies, setCopies] = useState("4");
     const item = snapshot.items.find((x) => x.id === itemId);
-    return <Panel title="ملصقات الباركود" hint="اختر الصنف وعدد الملصقات ثم اطبع">
+    const variants = item?.variants?.filter((variant) => !variant.off) || [];
+    const variant = variants.find((entry) => entry.id === variantId);
+    const labelName = item ? item.n + (variant ? " · " + variant.color + " · " + variant.size + (variant.model ? " · " + variant.model : "") + (variant.season ? " · " + variant.season : "") : "") : "";
+    const barcode = variant?.bar || item?.bar || "";
+    const price = variant?.price ?? item?.price ?? 0;
+    return <Panel title="ملصقات الباركود" hint="اختر الصنف أو المتغير ثم حدّد عدد الملصقات واطبع">
       <div className="erp-form-grid">
-        <Field label="الصنف"><SelectInput value={itemId} onChange={(e) => setItemId(e.target.value)}>{activeItems.map((x) => <option key={x.id} value={x.id}>{x.n}</option>)}</SelectInput></Field>
+        <Field label="الصنف"><SelectInput value={itemId} onChange={(e) => { setItemId(e.target.value); setVariantId(""); }}>{activeItems.map((x) => <option key={x.id} value={x.id}>{x.n}</option>)}</SelectInput></Field>
+        {variants.length > 0 && <Field label="المقاس واللون"><SelectInput value={variantId} onChange={(e) => setVariantId(e.target.value)}><option value="">باركود الصنف الرئيسي</option>{variants.map((entry) => <option key={entry.id} value={entry.id}>{entry.color} · {entry.size} · {entry.model || "بدون موديل"} · {entry.bar}</option>)}</SelectInput></Field>}
         <Field label="عدد الملصقات"><TextInput type="number" min="1" max="100" value={copies} onChange={(e) => setCopies(e.target.value)} /></Field>
-        <div className="erp-form-actions no-print"><Action onClick={() => window.print()}>طباعة الملصقات</Action></div>
+        <div className="erp-form-actions no-print"><Action onClick={() => window.print()} disabled={!barcode}>طباعة الملصقات</Action></div>
       </div>
-      <div className="erp-labels">{item && Array.from({ length: Math.min(100, Math.max(1, Number(copies) || 1)) }, (_, i) => <div className="erp-barcode-label" key={i}><b>{item.n}</b><strong>{formatMoney(item.price)}</strong><BarcodePattern value={item.bar} /><small>{item.bar}</small></div>)}</div>
+      <div className="erp-labels">{item && barcode && Array.from({ length: Math.min(100, Math.max(1, Number(copies) || 1)) }, (_, i) => <div className="erp-barcode-label" key={i}><b>{labelName}</b><strong>{formatMoney(price)}</strong><BarcodePattern value={barcode} /><small>{barcode}</small></div>)}</div>
+      {item && !barcode && <div className="erp-message warning">لا يوجد باركود لهذا الصنف؛ أضف باركودًا قبل الطباعة.</div>}
     </Panel>;
   }
 
@@ -3760,6 +3926,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     if (page === "مركز التقارير") return <Stable.ReportsScreen />;
     if (page === "تقارير المبيعات") return <Stable.SalesReportsScreen />;
     if (page === "نظام إدارة الموارد البشرية (HRMS)") return <HrmsScreen snapshot={snapshot} onCommit={onCommit} userRole={userRole || ""} username={username || ""} />;
+    if (page === "إدارة العملاء والصفقات" || page === "المشاريع والمهام") return <ManagementWorkspaces page={page} snapshot={snapshot} onCommit={onCommit} username={username || ""} />;
+    if (page === "الموافقات") return <ApprovalsScreen snapshot={snapshot} onCommit={onCommit} username={username || ""} />;
     if (page === "دليل الأنظمة" || BUSINESS_SYSTEM_PAGES.includes(page)) return <BusinessSystemsScreen page={page} snapshot={snapshot} onCommit={onCommit} onNavigate={onNavigate || (() => undefined)} />;
     if (page === "التقارير المالية والموارد البشرية") return <Stable.ExtendedReportsScreen />;
     if (page === "مركز الاستعلامات") return <Stable.QueryScreen />;
