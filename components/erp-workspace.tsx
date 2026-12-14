@@ -40,13 +40,6 @@ const today = () => {
 };
 function configuredInvoiceCode(snapshot: ShopSnapshot, kind: "sale" | "return", date: string, existingCount: number) {
   const preferences = snapshot.systemSettings.preferences || {};
-  const salesSettings = preferences.sales && typeof preferences.sales === "object" ? preferences.sales as Record<string, unknown> : {};
-  const posSettings = preferences.pos && typeof preferences.pos === "object" ? preferences.pos as Record<string, unknown> : {};
-  const canEditSalePrice = salesSettings.allowEditPrice !== false;
-  const canEditInvoiceNo = salesSettings.allowEditInvoiceNo === true;
-  const canApplyInvoiceDiscount = salesSettings.invoiceDiscount !== false;
-  const defaultPaymentName = String(posSettings.defaultPaymentMethod || "نقدي");
-  const defaultPaymentAccount = /محفظة/.test(defaultPaymentName) ? 2 : /(تحويل|بنك|فيزا|بطاقة)/.test(defaultPaymentName) ? 1 : 0;
   const raw = preferences.coding;
   const coding = raw && typeof raw === "object" && !Array.isArray(raw)
     ? raw as Record<string, unknown>
@@ -275,6 +268,14 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
   const activeItems = snapshot.items.filter((item) => !item.off);
   const activeParties = snapshot.parties.filter((party) => !party.off);
   const activeSellers = snapshot.sellers.filter((seller) => !seller.off);
+  const preferences = snapshot.systemSettings.preferences || {};
+  const salesSettings = preferences.sales && typeof preferences.sales === "object" ? preferences.sales as Record<string, unknown> : {};
+  const posSettings = preferences.pos && typeof preferences.pos === "object" ? preferences.pos as Record<string, unknown> : {};
+  const canEditSalePrice = salesSettings.allowEditPrice !== false;
+  const canEditInvoiceNo = salesSettings.allowEditInvoiceNo === true;
+  const canApplyInvoiceDiscount = salesSettings.invoiceDiscount !== false;
+  const defaultPaymentName = String(posSettings.defaultPaymentMethod || "نقدي");
+  const defaultPaymentAccount = /محفظة/.test(defaultPaymentName) ? 2 : /(تحويل|بنك|فيزا|بطاقة)/.test(defaultPaymentName) ? 1 : 0;
   const run = async (type: string, payload: Record<string, unknown>): Promise<boolean> => {
     feedback("");
     try {
