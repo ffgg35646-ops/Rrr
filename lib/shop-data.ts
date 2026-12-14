@@ -1357,10 +1357,11 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         "law-office:module-09": ["caseNo","client","date","type","amount","paid"],
         "clinic:module-08": ["invoiceNo","patient","date","total","paid"],
         "salon:module-03": ["client","service","employee","date","time"],
-        "driving-school:module-05": ["trainee","instructor","vehicle","lessonDate","startTime","endTime"],
-        "driving-school:module-06": ["trainee","lessonDate","hours","attendance","instructor"],
-        "driving-school:module-07": ["trainee","examDate","examType","score","result"],
-        "driving-school:module-08": ["trainee","date","description","amount","paid"],
+        "driving-school:module-05": ["trainee","instructor","vehicle","lessonNo","lessonDate","startTime","endTime","hours"],
+        "driving-school:module-06": ["lessonNo","title","duration","content"],
+        "driving-school:module-07": ["trainee","lessonNo","lessonDate","hours","attendance","instructor"],
+        "driving-school:module-08": ["trainee","examDate","examType","score","result"],
+        "driving-school:module-09": ["trainee","date","description","amount","paid"],
         "driving-school:module-10": ["certificateNo","trainee","nationalId","program","completionDate","hours","instructor","result","issuedAt","issuedBy"],
         "law-office:module-05": ["caseNo","sessionDate","sessionTime"],
         "pharmacy:module-03": ["invoiceNo","itemCode","quantity","date"],
@@ -1386,8 +1387,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         "law-office:module-04": { fields:["name"], message:"اسم المحكمة مسجل بالفعل." },
         "law-office:module-08": { fields:["documentNo"], message:"رقم المستند مسجل بالفعل لهذه القضية." },
         "clinic:module-08": { fields:["invoiceNo"], message:"رقم فاتورة العيادة مستخدم بالفعل." },
-        "driving-school:module-06": { fields:["trainee","lessonDate"], message:"تم تسجيل حضور هذا المتدرب لهذا التاريخ بالفعل." },
-        "driving-school:module-07": { fields:["trainee","examDate","examType"], message:"تم تسجيل هذا الاختبار للمتدرب في هذا التاريخ بالفعل." },
+        "driving-school:module-07": { fields:["trainee","lessonDate"], message:"تم تسجيل حضور هذا المتدرب لهذا التاريخ بالفعل." },
+        "driving-school:module-08": { fields:["trainee","examDate","examType"], message:"تم تسجيل هذا الاختبار للمتدرب في هذا التاريخ بالفعل." },
         "clinic:module-09": { fields:["policyNo"], message:"رقم وثيقة التأمين مسجل بالفعل." },
         "salon:module-03": { fields:["employee","date","time"], message:"هذا الموعد محجوز بالفعل للحلاق في نفس الوقت." },
         "driving-school:module-05": { fields:["instructor","vehicle","lessonDate","startTime"], message:"يوجد درس آخر للمدرب أو المركبة في نفس الموعد." },
@@ -1535,8 +1536,19 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         }
       }
       if (systemKey === "driving-school" && moduleKey === "module-06") {
+        const lessonNo = String(record.lessonNo || "").trim();
+        const duration = Number(record.duration);
+        if (!Number.isFinite(duration) || duration <= 0 || !String(record.title || "").trim() || !String(record.content || "").trim()) {
+          throw new Error("رقم الدرس وعنوانه ومحتواه ومدته مطلوبة.");
+        }
+        if (rows.some((row) => String(row.id) !== String(record.id) && String(row.lessonNo || "").trim().toLowerCase() === lessonNo.toLowerCase())) {
+          throw new Error("رقم الدرس مسجل بالفعل.");
+        }
+      }
+      if (systemKey === "driving-school" && moduleKey === "module-07") {
         const trainee = String(record.trainee || "").trim();
         const instructor = String(record.instructor || "").trim();
+        const lessonNo = String(record.lessonNo || "").trim();
         const lessonDate = String(record.lessonDate || "");
         const hours = Number(record.hours);
         if (!relatedRows("module-02").some((row) => String(row.name || "").trim() === trainee)) {
@@ -1545,9 +1557,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const lesson = relatedRows("module-05").find((row) =>
           String(row.trainee || "").trim() === trainee &&
           String(row.instructor || "").trim() === instructor &&
+          String(row.lessonNo || "").trim() === lessonNo &&
           String(row.lessonDate || "") === lessonDate
         );
-        if (!lesson) throw new Error("لا يوجد درس مجدول لهذا المتدرب والمدرب في التاريخ المحدد.");
+        if (!lesson) throw new Error("لا يوجد درس مجدول لهذا المتدرب والمدرب ورقم الدرس في التاريخ المحدد.");
         if (!validDate(lessonDate) || !Number.isFinite(hours) || hours <= 0 || hours > Number(lesson.hours || 0)) {
           throw new Error("ساعات الحضور يجب أن تكون أكبر من صفر وألا تتجاوز ساعات الدرس المجدول.");
         }
@@ -1555,7 +1568,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           throw new Error("حالة الحضور غير صحيحة.");
         }
       }
-      if (systemKey === "driving-school" && moduleKey === "module-07") {
+      if (systemKey === "driving-school" && moduleKey === "module-08") {
         const trainee = String(record.trainee || "").trim();
         const score = Number(record.score);
         if (!relatedRows("module-02").some((row) => String(row.name || "").trim() === trainee)) {
@@ -1567,7 +1580,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           throw new Error("راجع تاريخ الاختبار ونوعه والدرجة والنتيجة.");
         }
       }
-      if (systemKey === "driving-school" && moduleKey === "module-08") {
+      if (systemKey === "driving-school" && moduleKey === "module-09") {
         const trainee = String(record.trainee || "").trim();
         const amount = Number(record.amount), paid = Number(record.paid);
         if (!relatedRows("module-02").some((row) => String(row.name || "").trim() === trainee)) {
@@ -1841,16 +1854,19 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (String(traineeRecord.status || "") !== "مكتمل") {
           throw new Error("لا تصدر شهادة قبل إكمال حالة تدريب المتدرب.");
         }
-        if (!relatedRows("module-05").some((row) => String(row.title || "").trim() === program)) {
-          throw new Error("برنامج الشهادة غير موجود ضمن الدروس التدريبية المسجلة.");
+        if (!relatedRows("module-06").some((row) => String(row.title || "").trim() === program)) {
+          throw new Error("برنامج الشهادة غير موجود ضمن المناهج التدريبية المسجلة.");
         }
-        const passedExamTypes = new Set(relatedRows("module-07").filter((row) =>
+        if (!relatedRows("module-03").some((row) => String(row.name || "").trim() === String(record.instructor || "").trim())) {
+          throw new Error("المدرب المذكور في الشهادة غير مسجل بالمدرسة.");
+        }
+        const passedExamTypes = new Set(relatedRows("module-08").filter((row) =>
           String(row.trainee || "").trim() === trainee && String(row.result || "") === "ناجح"
         ).map((row) => String(row.examType || "")));
         if (!passedExamTypes.has("نظري") || !passedExamTypes.has("عملي")) {
           throw new Error("يشترط اجتياز الاختبار النظري والاختبار العملي قبل إصدار الشهادة.");
         }
-        const attendedHours = relatedRows("module-06").filter((row) =>
+        const attendedHours = relatedRows("module-07").filter((row) =>
           String(row.trainee || "").trim() === trainee && String(row.attendance || "") === "حضر" &&
           String(row.lessonDate || "") <= completionDate
         ).reduce((sum, row) => sum + Number(row.hours || 0), 0);
