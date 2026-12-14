@@ -9,6 +9,23 @@ const withTestItem = () => applyShopOperation(createDefaultSnapshot(), op("item.
   item: { id: "item-1", code: "1001", n: "صنف اختبار", bar: "6220001001", cat: "اختبار", unit: "قطعة", cost: 18, price: 25, min: 10, stock: { "branch-main": 40 } }
 }, "seed-test-item"));
 
+test("new stores start with no invented sales, stock, balances, or counterparties", () => {
+  const state = createDefaultSnapshot();
+  assert.deepEqual(state.balances, [0, 0, 0]);
+  assert.deepEqual(state.week, [0, 0, 0, 0, 0, 0, 0]);
+  assert.equal(state.buy, 0);
+  assert.equal(state.exp, 0);
+  assert.deepEqual(state.items, []);
+  assert.deepEqual(state.categories, []);
+  assert.deepEqual(state.ledger, []);
+  assert.deepEqual(state.transactions, []);
+  assert.equal(state.receivables, 0);
+  assert.equal(state.payables, 0);
+  assert.equal(state.lowStockCount, 0);
+  assert.equal(state.branches.length, 1);
+  assert.equal(state.parties.some((party) => party.n === "مكتبة النور" || party.n === "مصنع الأمل"), false);
+});
+
 test("CRM lead keeps a follow-up trail and converts to a customer once", () => {
   let state = createDefaultSnapshot();
   const lead = {
