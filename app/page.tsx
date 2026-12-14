@@ -903,6 +903,7 @@ export default function HomePage() {
           {loginMode === "online" && loginError.includes("تأكيد بريدك") && <a className="auth-button-link" href="/verify-email">إعادة إرسال رابط تأكيد الحساب</a>}
           <button className="primary login-submit" disabled={loginBusy}>{loginBusy ? "جارٍ تسجيل الدخول..." : "دخول"}</button>
           {loginMode === "online" && <div className="auth-links"><a href="/signup">إنشاء حساب جديد</a><a href="/forgot-password">نسيت كلمة المرور؟</a></div>}
+          {loginMode === "local" && <div className="auth-links"><a href="/signup" target="_blank" rel="noreferrer">إنشاء حساب الموقع من المتصفح</a><small>حساب Windows المحلي منفصل. بعد تأكيد حساب الموقع يمكنك ربط الجهاز للمزامنة.</small></div>}
           <div className="login-foot">{isOnline ? "متصل بالإنترنت" : "غير متصل — الدخول المحلي متاح على هذا الجهاز فقط"}</div>
           {whatsappNumber ? (
             <a href={"https://wa.me/" + whatsappNumber.replace(/\D/g, "")} target="_blank" rel="noreferrer" aria-label="تواصل عبر واتساب" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 9, padding: 11, border: "1px solid #a8d8c2", borderRadius: 9, color: "#16845b", textDecoration: "none", fontWeight: 700 }}>
