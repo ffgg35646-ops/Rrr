@@ -125,7 +125,7 @@ const moduleFields: Record<string, Field[][]> = {
     [f("bookingNo","رقم الحجز"),f("client","العميل"),f("service","الخدمة"),f("employee","الحلاق"),f("date","التاريخ","date"),f("time","الوقت","time"),f("status","الحالة","select",["محجوز","مؤكد","تم","لم يحضر","ملغي"])],
     [f("name","اسم الحلاق"),f("phone","الهاتف","tel"),f("specialty","التخصص"),f("commissionRate","نسبة العمولة","number"),f("status","الحالة","select",["نشط","غير نشط"])],
     [f("name","اسم الخدمة"),f("duration","المدة بالدقائق","number"),f("price","السعر","number"),f("description","الوصف")],
-    [f("ticketNo","رقم الدور"),f("client","العميل"),f("service","الخدمة"),f("joinedAt","وقت الانضمام","time"),f("status","الحالة","select",["منتظر","جاري","انتهى","ملغي"])],
+    [f("ticketNo","رقم الدور"),f("bookingNo","رقم الحجز (اختياري)"),f("client","العميل"),f("service","الخدمة"),f("joinedAt","وقت الانضمام","time"),f("status","الحالة","select",["منتظر","جاري","انتهى","ملغي"])],
     [f("employee","الموظف"),f("period","الفترة"),f("sales","المبيعات","number"),f("rate","النسبة","number"),f("commission","العمولة","number")],
     [f("name","اسم الباقة"),f("visits","عدد الزيارات","number"),f("price","السعر","number"),f("validDays","الصلاحية بالأيام","number")],
     [f("date","التاريخ","date"),f("type","النوع","select",["بيع","مصروف"]),f("description","البيان"),f("amount","المبلغ","number"),f("paymentMethod","طريقة الدفع","select",["نقدي","تحويل","بطاقة"])],
@@ -219,7 +219,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     },
     salon: {
       "module-03": { client:["module-02","name"], service:["module-05","name"], employee:["module-04","name"] },
-      "module-06": { client:["module-02","name"], service:["module-05","name"] },
+      "module-06": { bookingNo:["module-03","bookingNo"], client:["module-02","name"], service:["module-05","name"] },
       "module-07": { employee:["module-04","name"] }
     },
     "driving-school": {
