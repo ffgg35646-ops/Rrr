@@ -569,3 +569,23 @@ test("explicit all-branch managers still cannot create or disable central owner/
   assert.equal(canAccessBranchOperation(snapshot,access,operation("user.toggle",{userId:"admin-central",off:true})),false);
   assert.equal(canAccessBranchOperation(snapshot,access,operation("user.toggle",{userId:"owner-central",off:true})),false);
 });
+
+test("branch and all-branch staff cannot create shared treasury vouchers", () => {
+  const snapshot = configuredSnapshot();
+  snapshot.systemSettings.roles = [{
+    id:"branch-cashier",name:"كاشير فرع",permissions:{
+      "الخزينة والبنوك":{view:true,add:true,edit:true,delete:true},
+      "المبيعات":{view:true,add:true,edit:true,delete:true}
+    }
+  }];
+  const voucher = operation("voucher.create",{
+    voucher:{id:"voucher-1",type:"قبض من عميل",partyId:"party-cash",parts:[100,0,0],date:"2026-12-14",note:"اختبار"}
+  });
+  const branchAccess = {privileged:false,roleName:"كاشير فرع",branchId:"branch-main"};
+  const allBranchAccess = {privileged:false,roleName:"كاشير فرع",branchId:"*"};
+  assert.equal(canApplyOperation(snapshot,branchAccess,voucher),true);
+  assert.equal(canAccessBranchOperation(snapshot,branchAccess,voucher),false);
+  assert.equal(canApplyOperation(snapshot,allBranchAccess,voucher),true);
+  assert.equal(canAccessBranchOperation(snapshot,allBranchAccess,voucher),false);
+  assert.equal(canAccessBranchOperation(snapshot,{privileged:true},voucher),true);
+});
