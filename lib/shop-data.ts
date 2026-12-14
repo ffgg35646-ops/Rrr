@@ -1261,12 +1261,19 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const isSaleModule = (candidate: string) => Boolean(saleModuleKey && candidate === saleModuleKey);
       if (restaurantSale) {
         const orderNo = String(record.orderNo || "").trim();
-        const menuCode = String(record.itemCode || "").trim();
-        const quantity = Number(record.quantity || 0);
-        if (!orderNo || !menuCode || !Number.isFinite(quantity) || quantity <= 0) throw new Error("رقم الطلب وكود الوجبة والكمية حقول مطلوبة.");
+        if (!orderNo) throw new Error("رقم الطلب مطلوب.");
         const menuRows = Array.isArray(system["module-03"]) ? system["module-03"] as Array<Record<string, unknown>> : [];
-        const menuItem = menuRows.find((item) => String(item.itemCode || "").trim().toLowerCase() === menuCode.toLowerCase());
-        if (!menuItem || String(menuItem.available || "نعم") === "لا") throw new Error("الوجبة غير موجودة في قائمة الطعام أو موقوفة.");
+        const submittedLines = Array.isArray(record.lines) ? record.lines as Array<Record<string, unknown>> : [{ itemCode: record.itemCode, quantity: record.quantity, unitPrice: record.unitPrice }];
+        if (!submittedLines.length) throw new Error("أضف وجبة واحدة على الأقل إلى الطلب.");
+        const normalizedLines = submittedLines.map((line) => {
+          const menuCode = String(line.itemCode || "").trim();
+          const quantity = Number(line.quantity || 0);
+          const menuItem = menuRows.find((item) => String(item.itemCode || "").trim().toLowerCase() === menuCode.toLowerCase());
+          if (!menuItem || String(menuItem.available || "نعم") === "لا") throw new Error("إحدى الوجبات غير موجودة في قائمة الطعام أو موقوفة.");
+          const unitPrice = Number(line.unitPrice ?? menuItem.unitPrice ?? 0);
+          if (!Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(unitPrice) || unitPrice < 0) throw new Error("راجع كود كل وجبة وكميتها وسعرها.");
+          return { itemCode: menuCode, itemName: String(menuItem.name || menuCode), quantity, unitPrice };
+        });
         if (moduleKey === "module-04") {
           const tableNo = String(record.tableNo || "").trim();
           const tables = Array.isArray(system["module-02"]) ? system["module-02"] as Array<Record<string, unknown>> : [];
@@ -1277,17 +1284,21 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (moduleKey === "module-05" && (!String(record.customer || "").trim() || !String(record.phone || "").trim() || !String(record.address || "").trim())) {
           throw new Error("اسم العميل والهاتف وعنوان التوصيل مطلوبة لطلب التوصيل.");
         }
-        const unitPrice = Number(record.unitPrice || menuItem.unitPrice || 0);
         const discount = Number(record.discount || 0);
         const deliveryFee = moduleKey === "module-05" ? Number(record.deliveryFee || 0) : 0;
-        const gross = quantity * unitPrice;
-        if (!Number.isFinite(unitPrice) || unitPrice < 0 || !Number.isFinite(discount) || discount < 0 || discount > gross || !Number.isFinite(deliveryFee) || deliveryFee < 0) {
-          throw new Error("راجع سعر الوجبة والخصم ورسوم التوصيل.");
+        const gross = normalizedLines.reduce((sum, line) => sum + line.quantity * line.unitPrice, 0);
+        if (!Number.isFinite(discount) || discount < 0 || discount > gross || !Number.isFinite(deliveryFee) || deliveryFee < 0) {
+          throw new Error("راجع الخصم ورسوم التوصيل.");
         }
         const total = Math.round((gross - discount + deliveryFee) * 100) / 100;
         const paid = Number(record.paid || 0);
         if (!Number.isFinite(paid) || paid < 0 || paid > total) throw new Error("المبلغ المدفوع يجب ألا يقل عن صفر أو يتجاوز إجمالي الطلب.");
-        record.unitPrice = unitPrice;
+        record.lines = normalizedLines;
+        record.itemCode = normalizedLines[0].itemCode;
+        record.itemName = normalizedLines.map((line) => line.itemName + " × " + line.quantity).join("، ");
+        record.quantity = normalizedLines.reduce((sum, line) => sum + line.quantity, 0);
+        record.unitPrice = normalizedLines[0].unitPrice;
+        record.subtotal = gross;
         record.discount = discount;
         record.deliveryFee = deliveryFee;
         record.total = total;
@@ -1309,11 +1320,17 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           const oldQuantity = Number(part.quantity || 0);
           if (oldCode && oldQuantity > 0) adjustStock(oldCode, oldQuantity);
         });
-        const recipe = parseRestaurantRecipe(menuItem.recipe);
-        const consumption = recipe.map((part) => ({ itemCode: part.itemCode, quantity: Math.round(part.quantity * quantity * 1000000) / 1000000 }));
+        const consumptionMap = new Map<string, number>();
+        normalizedLines.forEach((line) => {
+          const menuItem = menuRows.find((item) => String(item.itemCode || "").trim().toLowerCase() === line.itemCode.toLowerCase());
+          const recipe = parseRestaurantRecipe(menuItem?.recipe);
+          recipe.forEach((part) => {
+            const key = part.itemCode.trim();
+            consumptionMap.set(key, (consumptionMap.get(key) || 0) + part.quantity * line.quantity);
+          });
+        });
+        const consumption = [...consumptionMap.entries()].map(([itemCode, quantity]) => ({ itemCode, quantity: Math.round(quantity * 1000000) / 1000000 }));
         consumption.forEach((part) => adjustStock(part.itemCode, -part.quantity));
-        record.itemName = String(menuItem.name || record.itemName || "");
-        record.unitPrice = Number(record.unitPrice || menuItem.unitPrice || 0);
         record._stockConsumption = consumption;
       } else if (isSaleModule(moduleKey)) {
         if (previousRecord) {
@@ -1358,6 +1375,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         record.itemCode = linkedOrder.itemCode;
         record.itemName = linkedOrder.itemName;
         record.quantity = linkedOrder.quantity;
+        record.lines = linkedOrder.lines;
         const nextStatus = restaurantOrderStatus(ticketStatus, linkedOrderModule === "module-05");
         linkedRows[linkedIndex] = { ...linkedOrder, status: nextStatus, updatedAt: nowIso() };
         linkedRestaurantOrder = { moduleKey: linkedOrderModule, rows: linkedRows };
@@ -1388,6 +1406,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
             itemCode: record.itemCode,
             itemName: record.itemName,
             quantity: record.quantity,
+            lines: record.lines,
             notes: record.notes || "",
             priority: record.priority || "عادي",
             status: mappedStatus,
