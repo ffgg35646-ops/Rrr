@@ -1323,11 +1323,12 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const customData = Object.fromEntries(definitions.map((field) => [String(field.id || ""), String(sourceCustomData[String(field.id || "")] || "").slice(0, 2000)]));
       if (existing) {
         let balance = Number(existing.bal || 0);
+        let balanceDelta = 0;
         if (allowEditAccount && input.bal !== undefined) {
           const requestedBalance = Number(input.bal);
           if (!Number.isFinite(requestedBalance)) throw new Error("رصيد الحساب غير صحيح.");
           if (requestedBalance !== balance) {
-            addPartyMovement(state, operation, existing, requestedBalance - balance, "تسوية يدوية للرصيد");
+            balanceDelta = requestedBalance - balance;
             balance = requestedBalance;
           }
         }
@@ -1339,6 +1340,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           customData,
           ...(responsibleEmployeeEnabled ? {} : { responsibleUserId: undefined })
         });
+        if (balanceDelta) addPartyMovement(state, operation, existing, balanceDelta, "تسوية يدوية للرصيد");
       } else {
         const openingBalance = Number(input.bal || 0);
         if (!Number.isFinite(openingBalance)) throw new Error("الرصيد الافتتاحي غير صحيح.");
