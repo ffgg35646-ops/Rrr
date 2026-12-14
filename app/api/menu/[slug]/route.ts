@@ -131,8 +131,8 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
     paymentStatus: "لم يتم التحصيل",
     createdAt: new Date()
   };
-  const phoneDigits = order.phone.replace(/\\D/g, "");
-  if (order.customerName.length < 2 || !/^.{2,100}$/.test(order.customerName) || phoneDigits.length < 7 || phoneDigits.length > 15) {
+  const phoneDigits = [...order.phone].filter((character) => character >= "0" && character <= "9").join("");
+  if (order.customerName.length < 2 || phoneDigits.length < 7 || phoneDigits.length > 15) {
     return NextResponse.json({ error: "اكتب اسم العميل ورقم هاتف صحيحًا لاستلام الطلب." }, { status: 400 });
   }
   const result = await db.collection<{ _id: string; storeId: string } & Record<string, unknown>>("menu_orders").insertOne(order);
