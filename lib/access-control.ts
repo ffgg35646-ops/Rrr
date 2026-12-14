@@ -174,8 +174,6 @@ export function restrictSnapshotForAccess(snapshot: ShopSnapshot, access: Access
     result.stockLog = result.stockLog.filter((row) => row.branchId === branchId);
     result.moves = [];
     result.approvals = [];
-    result.parties = result.parties.map((party) => ({ ...party, bal: 0 }));
-    result.partyLog = [];
     result.receivables = 0;
     result.payables = 0;
     result.balances = [0, 0, 0];
