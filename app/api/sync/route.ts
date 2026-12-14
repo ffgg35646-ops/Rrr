@@ -47,7 +47,7 @@ async function accessForIdentity(identity: Awaited<ReturnType<typeof authorized>
   const actor = await db.collection("users").findOne({ _id: new ObjectId(identity.sub), accountId: identity.accountId });
   if (!actor || actor.active === false) return null;
   const privileged = Boolean(identity.legacyOwner) || actor.role === "owner" || actor.role === "admin";
-  return { privileged, roleName: String(actor.role || "") };
+  return { privileged, roleName: String(actor.role || ""), branchId: String(actor.branchId || "*") };
 }
 
 async function enforceSyncPurpose(storeId: string, side: SyncSide, clientId: string, request: Request, fallback: SyncPurpose = "manual") {
@@ -258,6 +258,15 @@ undefined
           if (!canApplyOperation(currentSnapshot, access, operation)) {
             rejection = "ليس لديك صلاحية تنفيذ هذه العملية. راجع مدير المنشأة لتعديل صلاحيات دورك.";
             return;
+          }
+          if (!access.privileged && access.branchId && access.branchId !== "*") {
+            const payload = operation.payload || {};
+            const nested = ["invoice", "purchaseOrder", "quote", "deliveryOrder", "request", "shift", "seller", "user", "branch", "check"].map((key) => payload[key]).find((value) => value && typeof value === "object" && "branchId" in value) as { branchId?: unknown } | undefined;
+            const operationBranch = String(payload.branchId || nested?.branchId || "");
+            if (operationBranch && operationBranch !== access.branchId) {
+              rejection = "لا يمكنك تنفيذ عملية على فرع غير الفرع المحدد لحسابك.";
+              return;
+            }
           }
 
           // Append-only transactions can be safely replayed against the latest
