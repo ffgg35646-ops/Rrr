@@ -47,8 +47,8 @@ export async function GET(request: Request) {
         requestedAt: pending.requestedAt instanceof Date ? pending.requestedAt.toISOString() : null
       } : null
     });
-  } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "تعذر فحص طلبات التحديث." }, { status: 503 });
+  } catch {
+    return NextResponse.json({ error: "تعذر فحص طلبات التحديث حاليًا." }, { status: 503 });
   }
 }
 
@@ -81,7 +81,7 @@ export async function POST(request: Request) {
       status: "pending", requestedAt: new Date()
     });
     return NextResponse.json({ ok: true, requestId: requestId.toHexString(), pending: true });
-  } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "تعذر إنشاء طلب التحديث." }, { status: 503 });
+  } catch {
+    return NextResponse.json({ error: "تعذر إنشاء طلب التحديث حاليًا، يمكنك المحاولة لاحقًا." }, { status: 503 });
   }
 }
