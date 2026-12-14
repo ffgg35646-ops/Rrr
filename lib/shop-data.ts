@@ -902,7 +902,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (!state.financeAccounts.some((a) => a.code === account && a.active && !state.financeAccounts.some((child) => child.parent === account && child.active))) throw new Error("اختر حسابًا نشطًا تفصيليًا لكل سطر.");
         const debit = Number(line.debit), credit = Number(line.credit);
         if (!Number.isFinite(debit) || !Number.isFinite(credit) || debit < 0 || credit < 0 || ((debit > 0) === (credit > 0))) throw new Error("كل سطر يجب أن يحتوي مدينًا أو دائنًا فقط.");
+        const accountingSettings = state.systemSettings.preferences?.accounting;
+        const costCentersEnabled = Boolean(accountingSettings && typeof accountingSettings === "object" && (accountingSettings as Record<string, unknown>).enableCostCenters);
         const costCenterId = String(line.costCenterId || "");
+        if (costCenterId && !costCentersEnabled) throw new Error("مراكز التكلفة غير مفعّلة في إعدادات المحاسبة.");
         if (costCenterId && !state.costCenters.some((center) => center.id === costCenterId && center.active)) throw new Error("مركز التكلفة غير صحيح.");
         return { account, note: String(line.note || ""), debit: Math.round(debit * 100) / 100, credit: Math.round(credit * 100) / 100, costCenterId: costCenterId || undefined };
       });
