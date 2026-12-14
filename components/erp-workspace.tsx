@@ -47,7 +47,7 @@ function configuredInvoiceCode(snapshot: ShopSnapshot, kind: "sale" | "return", 
   const prefix = String(coding.prefix || "INV").trim().replace(/[^A-Za-z0-9_-]/g, "").slice(0, 16) || "INV";
   const length = Math.min(12, Math.max(1, Math.trunc(Number(coding.length) || 6)));
   const configuredSequence = Math.max(1, Math.trunc(Number(coding.sequence) || 1));
-  const year = /^\\d{4}-/.test(date) ? date.slice(2, 4) : String(new Date().getFullYear()).slice(-2);
+  const year = /^\d{4}-/.test(date) ? date.slice(2, 4) : String(new Date().getFullYear()).slice(-2);
   const kindSuffix = kind === "return" ? "-RET" : "";
   const codePrefix = prefix + kindSuffix + "-" + year + "-";
   const documentName = kind === "return" ? "مرتجع مبيعات" : "المبيعات";
