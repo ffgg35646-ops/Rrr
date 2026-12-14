@@ -299,7 +299,10 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     if (selected?.key === "clinic" && activeModuleDef?.key === "module-04") initial.status = "جديد";
     if (selected?.key === "gym" && activeModuleDef?.key === "module-04") initial.status = "نشط";
     if (selected?.key === "salon" && activeModuleDef?.key === "module-03") initial.status = "محجوز";
+    if (selected?.key === "clinic" && activeModuleDef?.key === "module-07") initial.status = "مطلوب";
     if (selected?.key === "flight-booking" && activeModuleDef?.key === "module-03") initial.status = "طلب جديد";
+    if (selected?.key === "flight-booking" && activeModuleDef?.key === "module-04") initial.status = "طلب";
+    if (selected?.key === "flight-booking" && activeModuleDef?.key === "module-05") initial.status = "صادرة";
     if ((selected?.key === "pharmacy" && activeModuleDef?.key === "module-07") || (selected?.key === "spare-parts" && activeModuleDef?.key === "module-09") || (selected?.key === "computer-shop" && activeModuleDef?.key === "module-11")) initial.status = "قيد المراجعة";
     if ((selected?.key === "computer-shop" && activeModuleDef?.key === "module-06") || (selected?.key === "spare-parts" && activeModuleDef?.key === "module-07")) { initial.transactionType = "بيع"; initial.paid = "0"; if (selected?.key === "computer-shop") initial.status = "مكتملة"; }
     if (selected?.key === "restaurant") {
