@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { AuthSession } from "@/lib/local-db";
+import { localDb, type AuthSession } from "@/lib/local-db";
 
 export type LicenseStatus = "checking" | "trial" | "active" | "activation_required" | "blocked" | "offline_unverified";
 type Props = {
@@ -39,10 +39,13 @@ export default function LicenseGate({ status, platform, deviceId, username, auth
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       const bearer = auth.deviceToken || auth.token;
       if (bearer) headers.Authorization = "Bearer " + bearer;
+      const deviceSecret = platform === "windows"
+        ? String((await localDb().kv.get("deviceSecret"))?.value || "")
+        : "";
       const response = await fetch("/api/license/redeem", {
         method: "POST",
         headers,
-        body: JSON.stringify({ code, deviceId, platform, username })
+        body: JSON.stringify({ code, deviceId, deviceSecret, platform, username })
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "تعذر تفعيل الجهاز.");
