@@ -5,7 +5,7 @@ import {
   type InvoiceDoc,
   type ShopOperation,
   type ShopSnapshot
-} from "./shop-data";
+} from "./shop-data.ts";
 
 export type MenuOrderStatus = "جديد" | "قيد التجهيز" | "جاهز" | "تم التسليم" | "ملغي";
 export type MenuOrderLine = { itemId: string; variantId?: string; name: string; quantity: number; price: number };
