@@ -281,3 +281,12 @@ test("every configured navigation item has a real page route or supported dynami
   const missing = menuItems.filter(item => !explicitRoutes.has(item) && !specializedRoutes.has(item) && !externalRoutes.has(item));
   assert.deepEqual(missing, [], "every visible menu item must resolve to a page component");
 });
+
+
+test("specialized business records are assigned to an active branch for branch-scoped access", () => {
+  const screen = read("../components/business-systems-screen.tsx");
+  assert.match(screen, /initial\.branchId = snapshot\.branches\.find/);
+  assert.match(screen, /values\.branchId = branchId/);
+  assert.match(screen, /اختر فرعًا نشطًا لهذا السجل/);
+  assert.match(screen, /value=\{form\.branchId \|\| snapshot\.branches\.find/);
+});
