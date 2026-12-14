@@ -51,7 +51,9 @@ async function enforceSyncPurpose(storeId: string, side: SyncSide, clientId: str
   const isOwner = side === ownerSide && clientId === ownerClientId;
 
   if (mode === "manual") {
-    return purpose === "manual"
+    // In manual mode the source uploads only after an explicit click.
+    // The linked target may passively pull that queued transfer in the background.
+    return purpose === "manual" || purpose === "passive-pull"
       ? null
       : "وضع المزامنة الحالي يدوي. استخدم زر التحديث اليدوي.";
   }
