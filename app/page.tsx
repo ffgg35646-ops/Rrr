@@ -445,15 +445,6 @@ export default function HomePage() {
     const onOnline = () => {
       setIsOnline(true);
       setSyncMessage("عاد الاتصال — يلزم تفعيل الحساب المحلي على السحابة.");
-      void (async () => {
-        const saved = (await localDb().kv.get("auth"))?.value as AuthSession | undefined;
-        if (saved?.pendingRegistration) {
-          setLoginUsername(saved.user.username);
-          setLoginEmail(saved.user.email || "");
-          setAuthMode("register");
-          setAuth(null);
-        }
-      })();
     };
     const onOffline = () => {
       setIsOnline(false);
