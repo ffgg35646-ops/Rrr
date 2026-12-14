@@ -1036,7 +1036,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         id: editingId || makeId(), code: (code.trim() || nextCode), partyId, branchId, date,
         lines: lines.map((line, index) => ({
           itemId: line.itemId, ...(line.variantId ? { variantId: line.variantId } : {}), description: line.description, quantity: Number(line.quantity), price: Number(line.price),
-          discount: Number(line.discount) || 0, discountType: line.discountType, tax: Number(line.tax) || 0, ...(line.taxId ? { taxId: line.taxId } : {}), taxIncluded: line.taxIncluded, total: lineAmounts[index]
+          discount: Number(line.discount) || 0, discountType: line.discountType, tax: Number(line.tax) || 0, ...(line.taxId && line.taxId !== "legacy-14" ? { taxId: line.taxId } : {}), taxIncluded: line.taxIncluded, total: lineAmounts[index]
         })),
         subtotal: Math.round(subtotal * 100) / 100, invoiceDiscount: Number(invoiceDiscount) || 0,
         invoiceDiscountType, total: Math.round(total * 100) / 100, notes, attachments, status,
