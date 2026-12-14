@@ -2225,9 +2225,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
               Number(invoiceLine.q) === Number(line.q) && Math.abs(Number(invoiceLine.p) - Number(line.p)) <= 0.0001;
           });
         if (!matchesQuote) throw new Error("الفاتورة المرتبطة لا تطابق عرض السعر؛ راجع الربط قبل التحويل.");
-        quote.status = "محول إلى فاتورة";
-        quote.invoiceRef = existingInvoice.code || existingInvoice.id;
-        quote.updatedAt = opDate;
+        state.quotes = state.quotes.map((entry) => entry.id === quote.id
+          ? { ...entry, status: "محول إلى فاتورة", invoiceRef: existingInvoice.code || existingInvoice.id, updatedAt: opDate }
+          : entry);
         break;
       }
       const invoiceDate = String(payload.invoiceDate || today());
@@ -2238,19 +2238,24 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const invoiceId = "quote-invoice:" + quote.id;
       const invoiceCode = "QINV-" + quote.code;
       if (state.docs.some((entry) => entry.id !== invoiceId && entry.code === invoiceCode)) throw new Error("رقم فاتورة عرض السعر مستخدم بالفعل.");
+      // Stage the quote transition and invoice against an isolated snapshot.
+      // A rejected invoice must not leave the caller's quote partially converted.
+      const stagedState = normaliseSnapshot(JSON.parse(JSON.stringify(state)) as ShopSnapshot);
+      const stagedQuote = stagedState.quotes.find((entry) => entry.id === quote.id);
+      if (!stagedQuote) throw new Error("عرض السعر غير موجود.");
       const invoice: InvoiceDoc = {
-        id: invoiceId, code: invoiceCode, quoteId: quote.id, name: "المبيعات",
-        partyId: quote.partyId, branchId: quote.branchId,
-        cart: quote.cart.map((line) => ({ ...line })),
-        disc: quote.disc, taxAmount: 0, total: quote.total,
+        id: invoiceId, code: invoiceCode, quoteId: stagedQuote.id, name: "المبيعات",
+        partyId: stagedQuote.partyId, branchId: stagedQuote.branchId,
+        cart: stagedQuote.cart.map((line) => ({ ...line })),
+        disc: stagedQuote.disc, taxAmount: 0, total: stagedQuote.total,
         refId: null, sellerId: null, pay: Number(payload.pay ?? -1),
-        discountApprovedBy: quote.discountApprovedBy,
+        discountApprovedBy: stagedQuote.discountApprovedBy,
         date: invoiceDate, hour: 0, createdAt: opDate
       };
-      quote.status = "محول إلى فاتورة";
-      quote.invoiceRef = invoiceCode;
-      quote.updatedAt = opDate;
-      const nestedState = applyShopOperation(state, {
+      stagedQuote.status = "محول إلى فاتورة";
+      stagedQuote.invoiceRef = invoiceCode;
+      stagedQuote.updatedAt = opDate;
+      const nestedState = applyShopOperation(stagedState, {
         id: operation.id + ":invoice",
         type: "invoice.create",
         payload: { invoice },
