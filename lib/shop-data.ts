@@ -1317,7 +1317,33 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (!["قيد المراجعة", "مقبول", "مرفوض"].includes(status)) throw new Error("حالة المرتجع غير صحيحة.");
         record.status = status;
         record.unitPrice = unitPrice;
+        record.batchNo = String(original.batchNo || record.batchNo || "");
         record.amount = Math.round(quantity * unitPrice * 100) / 100;
+      }
+      if (systemKey === "pharmacy" && moduleKey === "module-03") {
+        const itemCode = String(record.itemCode || "").trim();
+        const quantity = Number(record.quantity || 0);
+        const saleDate = String(record.date || today());
+        const requestedBatch = String(record.batchNo || "").trim();
+        const candidates = stockRows.filter((batch) =>
+          String(batch.itemCode || batch.code || batch.barcode || "").trim().toLowerCase() === itemCode.toLowerCase() &&
+          (!requestedBatch || String(batch.batchNo || "").trim() === requestedBatch) &&
+          String(batch.expiry || "") >= saleDate && Number(batch.quantity || 0) >= quantity
+        ).sort((a, b) => String(a.expiry || "9999-12-31").localeCompare(String(b.expiry || "9999-12-31")));
+        const selectedBatch = candidates[0];
+        if (!itemCode || !Number.isFinite(quantity) || quantity <= 0 || !selectedBatch) {
+          throw new Error("لا توجد تشغيلة صالحة وبكمية كافية لهذا الدواء. اختر تشغيلة غير منتهية وتحقق من المخزون.");
+        }
+        record.batchNo = String(selectedBatch.batchNo || "");
+        record.itemName = String(selectedBatch.name || record.itemName || itemCode);
+        const sellingPrice = Number(selectedBatch.sellingPrice ?? record.unitPrice ?? 0);
+        const discount = Number(record.discount || 0);
+        const gross = quantity * sellingPrice;
+        if (!Number.isFinite(sellingPrice) || sellingPrice < 0 || !Number.isFinite(discount) || discount < 0 || discount > gross) {
+          throw new Error("سعر البيع أو الخصم غير صحيح.");
+        }
+        record.unitPrice = sellingPrice;
+        record.total = Math.round((gross - discount) * 100) / 100;
       }
       if (systemKey === "pharmacy" && moduleKey === "module-03") {
         const returnRows = Array.isArray(system["module-07"]) ? system["module-07"] as Array<Record<string, unknown>> : [];
@@ -1330,8 +1356,11 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const restaurantSale = systemKey === "restaurant" && (moduleKey === "module-04" || moduleKey === "module-05");
       const restaurantKitchen = systemKey === "restaurant" && moduleKey === "module-06";
       const stockRows = stockModuleKey && Array.isArray(system[stockModuleKey]) ? [...system[stockModuleKey]] : [];
-      const adjustStock = (itemCode: string, delta: number) => {
-        const stockIndex = stockRows.findIndex((item) => [item.code, item.itemCode, item.barcode, item.partNo].some((value) => String(value || "").trim().toLowerCase() === itemCode.trim().toLowerCase()));
+      const adjustStock = (itemCode: string, delta: number, batchNo?: string) => {
+        const stockIndex = stockRows.findIndex((item) =>
+          [item.code, item.itemCode, item.barcode, item.partNo].some((value) => String(value || "").trim().toLowerCase() === itemCode.trim().toLowerCase()) &&
+          (!batchNo || String(item.batchNo || "").trim() === batchNo)
+        );
         if (stockIndex < 0) throw new Error("الخامة ذات الكود " + itemCode + " غير موجودة في مخزون المطعم. أضفها أولًا.");
         const currentQuantity = Number(stockRows[stockIndex].quantity || 0);
         const nextQuantity = currentQuantity + delta;
@@ -1428,13 +1457,13 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           if (previousRecord && previousHasStock) {
             const oldCode = String(previousRecord.itemCode || "");
             const oldQuantity = Number(previousRecord.quantity || 0);
-            if (oldCode && oldQuantity > 0) adjustStock(oldCode, isStockIncreaseRecord(moduleKey, previousRecord) ? -oldQuantity : oldQuantity);
+            if (oldCode && oldQuantity > 0) adjustStock(oldCode, isStockIncreaseRecord(moduleKey, previousRecord) ? -oldQuantity : oldQuantity, systemKey === "pharmacy" ? String(previousRecord.batchNo || "") || undefined : undefined);
           }
           if (nextHasStock) {
             const itemCode = String(record.itemCode || "");
             const quantity = Number(record.quantity || 0);
             if (!itemCode || !Number.isFinite(quantity) || quantity <= 0) throw new Error("أدخل كود الصنف وكمية صحيحة لحركة المخزون.");
-            adjustStock(itemCode, isStockIncreaseRecord(moduleKey, record) ? quantity : -quantity);
+            adjustStock(itemCode, isStockIncreaseRecord(moduleKey, record) ? quantity : -quantity, systemKey === "pharmacy" ? String(record.batchNo || "") || undefined : undefined);
           }
         }
       }
@@ -1573,8 +1602,11 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       ));
       const deletedIsStockDecrease = Boolean(deletedRecord && saleModuleKey && moduleKey === saleModuleKey && !deletedIsStockIncrease);
       const stockRows = stockModuleKey && Array.isArray(system[stockModuleKey]) ? [...system[stockModuleKey]] : [];
-      const adjustStock = (itemCode: string, delta: number) => {
-        const stockIndex = stockRows.findIndex((item) => [item.code, item.itemCode, item.barcode, item.partNo].some((value) => String(value || "").trim().toLowerCase() === itemCode.trim().toLowerCase()));
+      const adjustStock = (itemCode: string, delta: number, batchNo?: string) => {
+        const stockIndex = stockRows.findIndex((item) =>
+          [item.code, item.itemCode, item.barcode, item.partNo].some((value) => String(value || "").trim().toLowerCase() === itemCode.trim().toLowerCase()) &&
+          (!batchNo || String(item.batchNo || "").trim() === batchNo)
+        );
         if (stockIndex < 0) throw new Error("الخامة ذات الكود " + itemCode + " غير موجودة في مخزون المطعم.");
         const nextQuantity = Number(stockRows[stockIndex].quantity || 0) + delta;
         if (nextQuantity < -0.000001) throw new Error("لا يمكن عكس الحركة لأن كمية الخامة أصبحت مستخدمة في حركات أخرى.");
@@ -1592,7 +1624,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       } else if (deletedRecord && stockModuleKey && (deletedIsStockIncrease || deletedIsStockDecrease)) {
         const itemCode = String(deletedRecord.itemCode || "");
         const quantity = Number(deletedRecord.quantity || 0);
-        if (itemCode && quantity > 0) adjustStock(itemCode, deletedIsStockIncrease ? -quantity : quantity);
+        if (itemCode && quantity > 0) adjustStock(itemCode, deletedIsStockIncrease ? -quantity : quantity, systemKey === "pharmacy" ? String(deletedRecord.batchNo || "") || undefined : undefined);
       }
       const nextSystem: Record<string, unknown> = {
         ...system,
