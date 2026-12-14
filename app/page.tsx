@@ -792,13 +792,14 @@ export default function HomePage() {
         if (await db.localUsers.count() > 0) throw new Error("تم إنشاء مدير محلي بالفعل. حدّث الشاشة وسجّل الدخول.");
         await db.localUsers.add(firstAdmin);
       });
+      await db.kv.put({ key: "localDeviceAdminId", value: firstAdmin.id });
       const saved = (await db.kv.get("auth"))?.value as AuthSession | undefined;
       const deviceToken = saved?.deviceToken || ((await db.kv.get("deviceToken"))?.value as string | undefined);
       const session: AuthSession = {
         token: "", deviceToken,
         user: { id: firstAdmin.id, username: firstAdmin.username, role: firstAdmin.role },
         offlineCredential: { salt, hash: passwordHash },
-        localUser: true, offline: !navigator.onLine
+        localUser: true, deviceOwner: true, offline: !navigator.onLine
       };
       await db.kv.put({ key: "auth", value: session });
       setLocalUsers([firstAdmin]); setSelectedLocalUser(firstAdmin.id);
@@ -833,11 +834,12 @@ export default function HomePage() {
       });
       const saved = (await db.kv.get("auth"))?.value as AuthSession | undefined;
       const deviceToken = saved?.deviceToken || ((await db.kv.get("deviceToken"))?.value as string | undefined);
+      const localAdminId = (await db.kv.get("localDeviceAdminId"))?.value as string | undefined;
       const session: AuthSession = {
-        token: "", deviceToken,
+        token: "", deviceToken: localPasswordSetupUser.id === localAdminId ? deviceToken : undefined,
         user: { id: localPasswordSetupUser.id, username: localPasswordSetupUser.username, role: localPasswordSetupUser.role },
         offlineCredential: { salt, hash: passwordHash },
-        localUser: true, offline: !navigator.onLine
+        localUser: true, deviceOwner: localPasswordSetupUser.id === localAdminId, offline: !navigator.onLine
       };
       await db.kv.put({ key: "auth", value: session });
       setLocalUsers((current) => current.map((user) => user.id === localPasswordSetupUser.id
