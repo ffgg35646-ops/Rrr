@@ -120,7 +120,8 @@ export function canAccessHRMSOperation(snapshot: ShopSnapshot, access: AccessCon
       return (!existing || String(existing.branchId || "") === branchId) &&
         (!incoming.branchId || String(incoming.branchId) === branchId);
     }
-    if (kind === "shifts") return true;
+    // Shift templates are shared across branches; only central administrators may change them.
+    if (kind === "shifts") return false;
     if (kind === "applicants") return false;
     const employeeId = String(incoming.employeeId || "");
     const employee = snapshot.hrms.employees.find((row) => row.id === employeeId);
