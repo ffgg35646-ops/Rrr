@@ -417,8 +417,8 @@ function businessFinanceEntry(systemKey: string, moduleKey: string, record: Reco
   else if (systemKey === "salon" && moduleKey === "module-09") { kind = textOf("type") === "مصروف" ? "مصروف" : "إيراد"; category = kind === "مصروف" ? "مصروفات الصالون" : "مبيعات الصالون"; amount = amountOf("amount"); }
   else if (systemKey === "flight-booking" && moduleKey === "module-07") { kind = textOf("type") === "استرداد" ? "مصروف" : "إيراد"; category = kind === "مصروف" ? "استردادات حجوزات الطيران" : "تحصيل وعمولات الطيران"; amount = amountOf("amount"); }
   else if (systemKey === "driving-school" && moduleKey === "module-09") { category = "رسوم مدرسة القيادة"; amount = amountOf("paid"); }
-  else if (systemKey === "restaurant" && moduleKey === "module-04") { category = "مبيعات المطعم داخل الصالة"; amount = amountOf("paid"); }
-  else if (systemKey === "restaurant" && moduleKey === "module-05") { category = "مبيعات توصيل المطعم"; amount = amountOf("paid"); }
+  else if (systemKey === "restaurant" && moduleKey === "module-04" && textOf("status") !== "ملغي") { category = "مبيعات المطعم داخل الصالة"; amount = amountOf("paid"); }
+  else if (systemKey === "restaurant" && moduleKey === "module-05" && textOf("status") !== "ملغي") { category = "مبيعات توصيل المطعم"; amount = amountOf("paid"); }
   else if (systemKey === "restaurant" && moduleKey === "module-07") { category = "مشتريات المطعم"; kind = "مصروف"; amount = amountOf("paid"); }
   else if (systemKey === "restaurant" && moduleKey === "module-09") { kind = textOf("transactionType") === "مصروف" ? "مصروف" : "إيراد"; category = kind === "مصروف" ? "مصروفات المطعم" : "إيرادات المطعم"; amount = amountOf("amount"); }
 
@@ -1321,14 +1321,16 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           if (oldCode && oldQuantity > 0) adjustStock(oldCode, oldQuantity);
         });
         const consumptionMap = new Map<string, number>();
-        normalizedLines.forEach((line) => {
-          const menuItem = menuRows.find((item) => String(item.itemCode || "").trim().toLowerCase() === line.itemCode.toLowerCase());
-          const recipe = parseRestaurantRecipe(menuItem?.recipe);
-          recipe.forEach((part) => {
-            const key = part.itemCode.trim();
-            consumptionMap.set(key, (consumptionMap.get(key) || 0) + part.quantity * line.quantity);
+        if (String(record.status || "جديد") !== "ملغي") {
+          normalizedLines.forEach((line) => {
+            const menuItem = menuRows.find((item) => String(item.itemCode || "").trim().toLowerCase() === line.itemCode.toLowerCase());
+            const recipe = parseRestaurantRecipe(menuItem?.recipe);
+            recipe.forEach((part) => {
+              const key = part.itemCode.trim();
+              consumptionMap.set(key, (consumptionMap.get(key) || 0) + part.quantity * line.quantity);
+            });
           });
-        });
+        }
         const consumption = [...consumptionMap.entries()].map(([itemCode, quantity]) => ({ itemCode, quantity: Math.round(quantity * 1000000) / 1000000 }));
         consumption.forEach((part) => adjustStock(part.itemCode, -part.quantity));
         record._stockConsumption = consumption;
@@ -1366,7 +1368,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const matchingOrder = (system[linkedOrderModule] as Array<Record<string, unknown>>).find((order) => String(order.id) === String(record.orderId || "") || String(order.orderNo || "").trim().toLowerCase() === orderNo.toLowerCase());
         const duplicateTicket = rows.find((ticket) => ticket.id !== record.id && String(ticket.orderId || "") === String(matchingOrder?.id || ""));
         if (duplicateTicket) throw new Error("يوجد بالفعل تذكرة مطبخ مرتبطة بهذا الطلب.");
-        if (!["انتظار", "قيد التحضير", "جاهز", "تم التسليم", "ملغي"].includes(ticketStatus)) throw new Error("حالة تذكرة المطبخ غير صحيحة.");
+        if (!["انتظار", "قيد التحضير", "جاهز", "تم التسليم"].includes(ticketStatus)) throw new Error("حالة تذكرة المطبخ غير صحيحة. يتم إلغاء الطلب من شاشة الطلبات.");
         const linkedRows = [...(system[linkedOrderModule] as Array<Record<string, unknown>>)];
         const linkedIndex = linkedRows.findIndex((order) => String(order.id) === String(record.orderId || "") || String(order.orderNo || "").trim().toLowerCase() === orderNo.toLowerCase());
         const linkedOrder = linkedRows[linkedIndex];
