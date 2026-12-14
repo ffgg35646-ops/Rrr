@@ -77,6 +77,8 @@ test("clothing shipment UI keeps tracking fields keyed by order and handles fail
   const source = readFileSync(new URL("../components/clothing-commerce-screen.tsx", import.meta.url), "utf8");
   assert.match(source, /companyByOrder\[o\.id\]/);
   assert.match(source, /trackingByOrder\[o\.id\]/);
+  assert.match(source, /nextShipmentStatuses\(o\.status\)/);
+  assert.match(source, /onClick=\{\(\)=>updateOrder\(o\.id,o\.status\)\}/);
   assert.match(source, /company:companyByOrder\[orderId\]/);
   assert.match(source, /catch \(error\) \{ setMessage\(getUserFacingError\(error,/);
   assert.doesNotMatch(source, /setCompany\(company\)/);
