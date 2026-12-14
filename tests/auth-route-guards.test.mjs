@@ -68,3 +68,20 @@ test("public device pairing, license redemption, and owner-admin login are rate-
   assert.match(licensing, /license-redeem-device/);
   assert.match(ownerLogin, /owner-admin-login-user/);
 });
+
+test("administrative and sync API server failures do not expose raw database errors", () => {
+  const paths = [
+    "../app/api/sync/mode/route.ts",
+    "../app/api/sync/transfer/route.ts",
+    "../app/api/owner-admin/login/route.ts",
+    "../app/api/owner-admin/settings/route.ts",
+    "../app/api/owner-admin/codes/route.ts",
+    "../app/api/owner-admin/devices/route.ts",
+    "../app/api/license/redeem/route.ts"
+  ];
+  for (const path of paths) {
+    const source = readFileSync(new URL(path, import.meta.url), "utf8");
+    assert.doesNotMatch(source, /error:\s*error\.message/);
+    assert.doesNotMatch(source, /error:\s*message\s*,\s*\{\s*status:\s*503/);
+  }
+});
