@@ -5,7 +5,7 @@ import {
   AuthSession, EMPTY_SNAPSHOT, LocalOperation, ShopSnapshot, localDb, type LocalUserRecord
 } from "@/lib/local-db";
 import { applyShopOperation, normaliseSnapshot } from "@/lib/shop-data";
-import { canApplyOperation, canAccessBranchOperation, canViewOperation, restrictSnapshotForAccess, hasModulePermission } from "@/lib/access-control";
+import { canApplyOperation, hasModulePermission } from "@/lib/access-control";
 import ErpWorkspace from "@/components/erp-workspace";
 import SyncManagementScreen, { type SyncModeName, type SyncSide } from "@/components/sync-management-screen";
 import LicenseGate, { type LicenseStatus } from "@/components/license-gate";
@@ -657,7 +657,7 @@ export default function HomePage() {
           return;
         }
         const saved = (await db.kv.get("auth"))?.value as AuthSession | undefined;
-        const session: AuthSession = { token: "", deviceToken: saved?.deviceToken || ((await db.kv.get("deviceToken"))?.value as string | undefined), user: { id: selected.id, username: selected.username, role: selected.role, branchId: selected.branchId || snapshot.branches[0]?.id }, offlineCredential: { salt: selected.salt, hash: selected.passwordHash }, localUser: true, offline: !navigator.onLine };
+        const session: AuthSession = { token: "", deviceToken: saved?.deviceToken || ((await db.kv.get("deviceToken"))?.value as string | undefined), user: { id: selected.id, username: selected.username, role: selected.role }, offlineCredential: { salt: selected.salt, hash: selected.passwordHash }, localUser: true, offline: !navigator.onLine };
         await db.kv.put({ key: "auth", value: session });
         setLicenseStatus("checking");
         setAuth(session); setLoginPassword("");
@@ -757,7 +757,7 @@ export default function HomePage() {
       const deviceToken = saved?.deviceToken || ((await db.kv.get("deviceToken"))?.value as string | undefined);
       const session: AuthSession = {
         token: "", deviceToken,
-        user: { id: localPasswordSetupUser.id, username: localPasswordSetupUser.username, role: localPasswordSetupUser.role, branchId: localPasswordSetupUser.branchId || snapshot.branches[0]?.id },
+        user: { id: localPasswordSetupUser.id, username: localPasswordSetupUser.username, role: localPasswordSetupUser.role },
         offlineCredential: { salt, hash: passwordHash },
         localUser: true, offline: !navigator.onLine
       };
@@ -837,15 +837,8 @@ export default function HomePage() {
     };
     const isWebStaff = Boolean(auth && !auth.localUser && !["owner", "admin"].includes(String(auth.user.role || "").toLowerCase()));
     const isLocalAdmin = Boolean(auth?.localUser && auth.user.role === "admin");
-    const isLocalStaff = Boolean(auth?.localUser && !isLocalAdmin);
-    const accessRole = auth?.user.role || "";
-    const access = { privileged:false, roleName:accessRole, branchId:auth?.user.branchId || "" };
-    if ((isWebStaff || isLocalStaff) && (
-      !canApplyOperation(snapshot, access, operation) ||
-      !canViewOperation(snapshot, access, operation) ||
-      !canAccessBranchOperation(snapshot, access, operation)
-    )) {
-      throw new Error("ليس لديك صلاحية تنفيذ هذه العملية في هذا الفرع. راجع مدير المنشأة لتعديل صلاحيات دورك.");
+    if (isWebStaff && !canApplyOperation(snapshot, { privileged: isLocalAdmin, roleName: auth!.user.role }, operation)) {
+      throw new Error("ليس لديك صلاحية تنفيذ هذه العملية. راجع مدير المنشأة لتعديل صلاحيات دورك.");
     }
     const next = applyShopOperation(snapshot, operation);
     await localDb().transaction("rw", localDb().kv, localDb().pending, async () => {
@@ -1017,8 +1010,8 @@ export default function HomePage() {
   const pageIsHome = activePage === "الرئيسية";
   const labelForType = (type: string) => type === "sale" ? "بيع" : type === "purchase" ? "شراء" : type === "expense" ? "مصروف" : type;
   const isPrivilegedPageUser = Boolean(auth && (auth.user.role === "admin" || (!auth.localUser && auth.user.role === "owner")));
-  const pageRoleAccess = auth && !isPrivilegedPageUser
-    ? { privileged:false, roleName:auth.user.role, branchId:auth.user.branchId || "*" }
+  const pageRoleAccess = auth && !auth.localUser && !isPrivilegedPageUser
+    ? { privileged:false, roleName:auth.user.role }
     : null;
   const pagePermission: Record<string, string> = {
     "إضافة فاتورة":"المبيعات","عروض الأسعار":"المبيعات","المبيعات":"المبيعات","مرتجع مبيعات":"المبيعات",
@@ -1034,13 +1027,12 @@ export default function HomePage() {
     "إدارة النظام":"الإعدادات","إدارة العملاء والصفقات":"إدارة العملاء والصفقات","المشاريع والمهام":"المشاريع والمهام","الموافقات":"الموافقات","المنيو الإلكتروني":"المبيعات","إدارة نشاط الملابس":"المبيعات",
     "دليل الأنظمة":"الأنظمة المتخصصة","نظام الكاشير":"نقاط البيع","نظام إدارة المطاعم":"الأنظمة المتخصصة","نظام إدارة الملابس":"الأنظمة المتخصصة","نظام إدارة العيادات":"الأنظمة المتخصصة","نظام إدارة الصيدليات":"الأنظمة المتخصصة","نظام إدارة الجيمات":"الأنظمة المتخصصة","نظام إدارة العقارات":"الأنظمة المتخصصة","نظام إدارة محلات الكمبيوتر":"الأنظمة المتخصصة","نظام إدارة مكاتب المحاماة":"الأنظمة المتخصصة","نظام إدارة قطع الغيار":"الأنظمة المتخصصة","نظام إدارة صالونات الحلاقة":"الأنظمة المتخصصة","نظام إدارة حجز الطيران":"الأنظمة المتخصصة","نظام إدارة مدارس تعليم القيادة":"الأنظمة المتخصصة"
   };
-  const canViewActivePage = (activePage !== "المستخدمين المحليين" || Boolean(auth?.localUser)) &&
-    (!pageRoleAccess || Boolean(pagePermission[activePage] && hasModulePermission(snapshot, pageRoleAccess, pagePermission[activePage], "view")));
+  const canViewActivePage = !pageRoleAccess ||
+    Boolean(pagePermission[activePage] && hasModulePermission(snapshot, pageRoleAccess, pagePermission[activePage], "view"));
   const navGroups = Object.entries(MENU).map(([group, items]) => ({
     group,
     items: items.filter((item) =>
       item.toLowerCase().includes(navSearch.trim().toLowerCase()) &&
-      (item !== "المستخدمين المحليين" || Boolean(auth?.localUser && auth.user.role === "admin")) &&
       (!pageRoleAccess || Boolean(pagePermission[item] && hasModulePermission(snapshot, pageRoleAccess, pagePermission[item], "view")))
     )
   })).filter((entry) => entry.items.length > 0);
@@ -1326,7 +1318,7 @@ export default function HomePage() {
                 onSetMode={changeSyncMode}
               />
             ) : (
-              <ErpWorkspace page={activePage} snapshot={auth.localUser && auth.user.role !== "admin" ? restrictSnapshotForAccess(snapshot, { privileged:false, roleName:auth.user.role, branchId:auth.user.branchId || snapshot.branches[0]?.id }) : snapshot} onCommit={commitOperation} userRole={auth.user.role} username={auth.user.username} authSession={auth} onAuthSessionUpdate={(next) => { setAuth(next); void refreshSyncMode(next); }} onNavigate={(nextPage) => setActivePage(nextPage)} />
+              <ErpWorkspace page={activePage} snapshot={snapshot} onCommit={commitOperation} userRole={auth.user.role} username={auth.user.username} authSession={auth} onAuthSessionUpdate={(next) => { setAuth(next); void refreshSyncMode(next); }} onNavigate={(nextPage) => setActivePage(nextPage)} />
             )}
           </main>
         </div>
