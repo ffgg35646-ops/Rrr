@@ -12,8 +12,26 @@ export async function getActiveDevice(request: Request) {
     tokenHash, status: "active", revokedAt: { $exists: false }
   });
   if (!link || !link.accountId || !link.storeId || !link.deviceId) return null;
-  await (await getDb()).collection("device_links").updateOne({ _id: link._id, status: "active" }, { $set: { lastSeenAt: new Date() } });
-  return { accountId: String(link.accountId), storeId: String(link.storeId), deviceId: String(link.deviceId) };
+  const db = await getDb();
+  const ownerFilter = {
+    accountId: String(link.accountId),
+    storeId: String(link.storeId),
+    active: { $ne: false }
+  };
+  const owner = await db.collection("users").findOne(
+    { ...ownerFilter, role: "owner" },
+    { projection: { username: 1 } }
+  );
+  const admin = owner ? null : await db.collection("users").findOne(
+    { ...ownerFilter, role: "admin" },
+    { projection: { username: 1 } }
+  );
+  const username = String(owner?.username || admin?.username || link.username || "admin");
+  await db.collection("device_links").updateOne(
+    { _id: link._id, status: "active" },
+    { $set: { lastSeenAt: new Date(), username } }
+  );
+  return { accountId: String(link.accountId), storeId: String(link.storeId), deviceId: String(link.deviceId), username };
 }
 
 export function safeEqualHex(a: string, b: string) {
