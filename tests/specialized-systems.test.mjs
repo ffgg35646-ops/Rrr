@@ -625,6 +625,55 @@ test("clinic consultations, prescriptions, tests and insurance policies require 
   }),/نسبة التغطية/);
 });
 
+test("flight booking requests, confirmed bookings, tickets, collection and refunds remain linked and balanced", () => {
+  let state = createDefaultSnapshot();
+  state.balances[0] = 1000;
+  state.systemSettings.preferences = {
+    ...state.systemSettings.preferences,
+    businessSystems: {
+      "flight-booking": {
+        "module-02": [{id:"passenger-1",passengerNo:"P-1",name:"مسافر",passportNo:"A12345"}],
+        "module-03": [],
+        "module-04": [],
+        "module-05": [],
+        "module-06": [],
+        "module-07": [],
+        "module-08": [{id:"airline-1",name:"شركة الطيران",code:"AIR-1"}],
+        "module-09": []
+      }
+    }
+  };
+  state = saveBusiness(state,"flight-request","flight-booking","module-03",{
+    id:"request-1",requestNo:"REQ-1",passenger:"مسافر",origin:"القاهرة",destination:"جدة",
+    travelDate:"2026-12-20",returnDate:"2026-12-25",budget:8000,status:"عرض سعر"
+  });
+  state = saveBusiness(state,"flight-booking","flight-booking","module-04",{
+    id:"booking-1",bookingNo:"BK-1",requestNo:"REQ-1",passenger:"مسافر",pnr:"PNR-100",
+    airline:"شركة الطيران",route:"القاهرة - جدة",departure:"2026-12-20",status:"مؤكد"
+  });
+  state = saveBusiness(state,"flight-ticket","flight-booking","module-05",{
+    id:"ticket-1",ticketNo:"TKT-1",bookingNo:"BK-1",passenger:"مسافر",issueDate:"2026-12-14",amount:500,currency:"SAR",status:"صادرة"
+  });
+  state = saveBusiness(state,"flight-collection","flight-booking","module-07",{
+    id:"payment-1",bookingNo:"BK-1",date:"2026-12-14",type:"تحصيل",amount:500,method:"نقدي"
+  });
+  assert.equal(state.expenses.find(entry=>entry.id==="business-finance:flight-booking:payment-1")?.amount,500);
+  assert.throws(()=>saveBusiness(state,"flight-overcollection","flight-booking","module-07",{
+    id:"payment-2",bookingNo:"BK-1",date:"2026-12-14",type:"تحصيل",amount:1,method:"نقدي"
+  }),/التحصيل لا يجوز/);
+  assert.throws(()=>saveBusiness(state,"flight-overrefund","flight-booking","module-07",{
+    id:"refund-1",bookingNo:"BK-1",date:"2026-12-14",type:"استرداد",amount:501,method:"نقدي"
+  }),/قيمة الاسترداد/);
+  state = saveBusiness(state,"flight-refund","flight-booking","module-07",{
+    id:"refund-2",bookingNo:"BK-1",date:"2026-12-14",type:"استرداد",amount:200,method:"نقدي"
+  });
+  assert.equal(state.expenses.find(entry=>entry.id==="business-finance:flight-booking:refund-2")?.kind,"مصروف");
+  assert.equal(state.balances[0],1300);
+  assert.throws(()=>saveBusiness(state,"flight-ticket-unconfirmed","flight-booking","module-05",{
+    id:"ticket-2",ticketNo:"TKT-2",bookingNo:"UNKNOWN",passenger:"مسافر",issueDate:"2026-12-14",amount:100,currency:"SAR",status:"صادرة"
+  }),/حجز مؤكد/);
+});
+
 test("salon queue entries link to bookings and monthly commissions use completed appointment sales", () => {
   let state = createDefaultSnapshot();
   state.systemSettings.preferences = {
