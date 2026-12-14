@@ -5,7 +5,7 @@ import { transitionPublicMenuOrder } from "../lib/menu-order-workflow.ts";
 
 const at = new Date("2026-12-14T10:00:00.000Z");
 const operation = (type,payload,id) => ({type,payload,id,createdAt:at.toISOString()});
-const transition = (snapshot,order,status,paymentAccount,at) => transition(
+const transition = (snapshot,order,status,paymentAccount,at) => transitionPublicMenuOrder(
   snapshot,order,status,paymentAccount,{applyShopOperation,normaliseSnapshot},at
 );
 function seeded() {
