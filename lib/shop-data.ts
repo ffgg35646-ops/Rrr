@@ -18,7 +18,7 @@ export type Party = {
   code?: string; kind?: "فردي" | "تجاري"; nationalId?: string; taxNumber?: string; commercialRegister?: string;
   contactName?: string; email?: string; address1?: string; address2?: string; district?: string;
   city?: string; postalCode?: string; province?: string; country?: string; notes?: string;
-  contacts?: PartyContact[]; attachments?: PartyAttachment[];
+  contacts?: PartyContact[]; attachments?: PartyAttachment[]; customData?: Record<string, string>;
 };
 export type InvoiceLine = { itemId: string; variantId?: string; q: number; p: number; cost: number };
 export type InvoiceDoc = {
