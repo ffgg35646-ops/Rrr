@@ -85,7 +85,7 @@ export type ShopUser = {
   role: string; type?: "مستخدم" | "موظف"; off?: boolean;
 };
 export type Seller = { id: string; n: string; code: string; branchId: string; user: string; rate: number; off?: boolean };
-export type StockCount = { branchId: string; start: Record<string, number>; counted: Record<string, number>; openedAt: string };
+export type StockCount = { branchId: string; start: Record<string, number>; baseline?: Record<string, number>; counted: Record<string, number>; openedAt: string };
 export type StockRequest = { id: string; branchId: string; type: "استلام" | "صرف"; source: string; note: string; date: string; requestedBy?: string; decidedBy?: string; decidedAt?: string; decisionNote?: string; lines: Array<{ itemId: string; quantity: number }>; status: "في انتظار الإذن" | "تمت" | "مرفوضة" };
 
 export type FinanceAccount = { code: string; name: string; parent: string; branchId?: string; active: boolean };
@@ -2414,6 +2414,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const lines = payload.lines as Array<{ itemId: string; variantId?: string; quantity: number }>;
       if (!state.branches.some((branch) => branch.id === branchId && !branch.off)) throw new Error("الفرع غير موجود أو موقوف.");
       if (!Array.isArray(lines) || !lines.length) throw new Error("أدخل كميات الأصناف.");
+      const adjustmentKeys = lines.map((line) => String(line.itemId) + "::" + String(line.variantId || ""));
+      if (new Set(adjustmentKeys).size !== adjustmentKeys.length) throw new Error("يوجد صنف مكرر في قائمة التسوية.");
       if (mode === "opening" && state.openedBranches.includes(branchId)) throw new Error("تم تسجيل مخزون أول المدة لهذا الفرع من قبل.");
       lines.forEach((line) => {
         const item = findItem(state, line.itemId);
@@ -2452,7 +2454,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (item.variants?.length) item.variants.filter((variant) => !variant.off).forEach((variant) => { start[item.id + "::" + variant.id] = Number(variant.stock[branchId] || 0); });
         else start[item.id] = Number(item.stock[branchId] || 0);
       });
-      state.counts.push({ branchId, start, counted: {}, openedAt: opDate });
+      state.counts.push({ branchId, start, baseline: { ...start }, counted: {}, openedAt: opDate });
       break;
     }
     case "stock.count.save": {
@@ -2462,6 +2464,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!session) throw new Error("لا توجد جلسة جرد مفتوحة لهذا الفرع.");
       const lines = payload.lines as Array<{ itemId: string; variantId?: string; counted: number }>;
       if (!Array.isArray(lines)) throw new Error("بيانات الجرد غير صحيحة.");
+      const countKeys = lines.map((line) => String(line.itemId) + "::" + String(line.variantId || ""));
+      if (new Set(countKeys).size !== countKeys.length) throw new Error("يوجد صنف مكرر في بيانات الجرد.");
+      session.baseline ||= { ...session.start };
       lines.forEach((line) => {
         const item = findItem(state, line.itemId);
         const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId && !entry.off) : undefined;
@@ -2469,7 +2474,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (line.variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف.");
         const counted = Number(line.counted);
         if (!Number.isFinite(counted) || counted < 0) throw new Error("كمية الجرد غير صحيحة.");
-        session.counted[variant ? item.id + "::" + variant.id : item.id] = counted;
+        const key = variant ? item.id + "::" + variant.id : item.id;
+        const stock = variant ? variant.stock : item.stock;
+        session.baseline![key] = Number(stock[branchId] || 0);
+        session.counted[key] = counted;
       });
       break;
     }
@@ -2487,11 +2495,14 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف أثناء اعتماد الجرد.");
         const counted = Number(rawCounted);
         const current = variant ? Number(variant.stock[branchId] || 0) : Number(item.stock[branchId] || 0);
-        const difference = counted - Number(session.start[key] || 0);
+        const baseline = Number(session.baseline?.[key] ?? session.start[key] ?? current);
+        const difference = counted - baseline;
+        const nextStock = current + difference;
+        if (nextStock < 0) throw new Error("حركات المخزون بعد حفظ كمية الجرد تجاوزت الرصيد المعدود. راجع الحركات ثم أعد حفظ العد.");
         if (variant) {
-          variant.stock[branchId] = Math.max(current + difference, 0);
+          variant.stock[branchId] = nextStock;
           item.stock[branchId] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[branchId] || 0), 0);
-        } else item.stock[branchId] = Math.max(current + difference, 0);
+        } else item.stock[branchId] = nextStock;
         const detail = variant ? "اعتماد جرد · " + variant.color + " · " + variant.size : "اعتماد جرد";
         addStockMovement(state, operation, item, branchId, difference, "الجرد", detail);
       });
