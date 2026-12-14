@@ -32,6 +32,7 @@ function parseCsv(source: string) {
       row = [];
     } else field += char;
   }
+  if (quoted) throw new Error("يوجد نص محاط بعلامة اقتباس لم يتم إغلاقها.");
   row.push(field.trim());
   if (row.some((value) => value !== "")) rows.push(row);
   return rows;
@@ -72,6 +73,7 @@ export default function DataImportScreen({ snapshot, onCommit }: Props) {
     setErrors([]);
     setMessage("");
     if (!file) return;
+    if (file.size > 5 * 1024 * 1024) { setErrors(["حجم ملف CSV يجب ألا يتجاوز 5 ميجابايت."]); return; }
     if (!file.name.toLowerCase().endsWith(".csv") && file.type !== "text/csv") {
       setErrors(["الاستيراد يدعم ملفات CSV فقط حاليًا. احفظ ملف Excel بصيغة CSV ثم اختره."]);
       return;
@@ -79,8 +81,11 @@ export default function DataImportScreen({ snapshot, onCommit }: Props) {
     try {
       const rows = parseCsv(await file.text());
       if (rows.length < 2) throw new Error("الملف فارغ أو لا يحتوي على صفوف بيانات.");
+      if (rows.length - 1 > 500) throw new Error("الاستيراد يدعم 500 سجل كحد أقصى في الدفعة الواحدة.");
       const headers = rows[0].map(headerKey);
       if (headers.some((header) => !header)) throw new Error("يوجد عمود بدون اسم في صف العناوين.");
+      if (new Set(headers).size !== headers.length) throw new Error("يوجد اسم عمود مكرر بعد توحيد أسماء العناوين.");
+      if (rows.slice(1).some((cells) => cells.length > headers.length)) throw new Error("يوجد صف يحتوي على أعمدة إضافية لا يقابلها عنوان.");
       const records = rows.slice(1).map((cells) => Object.fromEntries(headers.map((header, index) => [header, cells[index] || ""])));
       const prepared: ImportEntry[] = [];
       const problems: string[] = [];
