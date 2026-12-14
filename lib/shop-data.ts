@@ -1452,7 +1452,14 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         for (const line of doc.cart) {
           const item = findItem(state, line.itemId);
           const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId && !entry.off) : undefined;
-          const expectedPrice = isSale ? Number(variant?.price ?? item.price) : Number(variant?.cost ?? item.cost);
+          const basePrice = isSale ? Number(variant?.price ?? item.price) : Number(variant?.cost ?? item.cost);
+          const promotion = isSale ? state.clothingPromotions.filter((offer) =>
+            offer.active && offer.startsAt <= String(doc.date || today()) && offer.endsAt >= String(doc.date || today()) &&
+            (offer.target === "all" || (offer.target === "category" && offer.targetId === item.cat) || (offer.target === "item" && offer.targetId === item.id))
+          ).sort((a, b) =>
+            (b.kind === "p" ? basePrice * b.value / 100 : b.value) - (a.kind === "p" ? basePrice * a.value / 100 : a.value)
+          )[0] : undefined;
+          const expectedPrice = promotion ? Math.max(0, basePrice - (promotion.kind === "p" ? basePrice * promotion.value / 100 : promotion.value)) : basePrice;
           if (Math.abs(Number(line.p) - expectedPrice) > 0.0001) {
             throw new Error(isSale ? "تعديل أسعار البيع معطل؛ أعد تحميل السعر المعتمد للصنف." : "تعديل أسعار الشراء معطل؛ أعد تحميل تكلفة الصنف المعتمدة.");
           }
