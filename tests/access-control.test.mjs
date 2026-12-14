@@ -52,3 +52,17 @@ test("owners retain full access regardless of configured role permissions", () =
   assert.equal(canApplyOperation(snapshot, owner, operation("unknown.admin.operation")), true);
   assert.equal(restrictSnapshotForAccess(snapshot, owner), snapshot);
 });
+
+test("branch-scoped users receive only assigned branch data and no shared cash balances", () => {
+  const snapshot = configuredSnapshot();
+  snapshot.branches.push({ id: "branch-other", key: "other", n: "فرع آخر" });
+  snapshot.items[0].stock = { "branch-main": 8, "branch-other": 19 };
+  snapshot.docs[0].branchId = "branch-main";
+  snapshot.docs.push({ ...snapshot.docs[0], id: "invoice-other", branchId: "branch-other" });
+  snapshot.balances = [1000, 2000, 3000];
+  const filtered = restrictSnapshotForAccess(snapshot, { ...access, branchId: "branch-main" });
+  assert.deepEqual(filtered.branches.map((branch) => branch.id), ["branch-main"]);
+  assert.deepEqual(filtered.items[0].stock, { "branch-main": 8 });
+  assert.deepEqual(filtered.docs.map((doc) => doc.id), ["invoice-1"]);
+  assert.deepEqual(filtered.balances, [0, 0, 0]);
+});
