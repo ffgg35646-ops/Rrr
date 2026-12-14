@@ -20,6 +20,7 @@ export type InvoiceLine = { itemId: string; q: number; p: number; cost: number }
 export type InvoiceDoc = {
   id: string; code?: string; name: string; partyId: string; branchId?: string; cart: InvoiceLine[]; disc: number; total: number;
   refId: string | null; sellerId: string | null; pay: number | null; paidAmount?: number; reason?: string; quoteId?: string;
+  shiftId?: string; cashier?: string;
   date: string; hour: number; createdAt: string;
   paymentParts?: Array<{ account: number; amount: number }>;
 };
@@ -29,6 +30,31 @@ export type SalesQuote = {
   id: string; code: string; partyId: string; branchId: string; cart: InvoiceLine[]; disc: number; total: number;
   date: string; validUntil?: string; notes?: string; status: "مفتوح" | "محول إلى فاتورة" | "ملغي"; invoiceRef?: string;
   createdAt: string; updatedAt?: string;
+};
+export type CRMActivity = { id: string; type: "اتصال" | "اجتماع" | "بريد" | "ملاحظة"; date: string; text: string; user: string };
+export type CRMLead = {
+  id: string; name: string; company: string; phone: string; email: string; source: string;
+  stage: "جديدة" | "تم التواصل" | "مؤهلة" | "عرض سعر" | "تفاوض" | "تم كسبها" | "مفقودة";
+  owner: string; expectedValue: number; nextFollowUp: string; notes: string; activities: CRMActivity[];
+  partyId?: string; createdAt: string; updatedAt: string;
+};
+export type ERPProject = {
+  id: string; code: string; name: string; clientId?: string; manager: string; description: string;
+  startDate: string; dueDate: string; budget: number; status: "مخطط" | "نشط" | "متوقف" | "مكتمل" | "ملغي";
+  createdAt: string; updatedAt: string;
+};
+export type ERPTaskComment = { id: string; text: string; user: string; createdAt: string };
+export type ERPTask = {
+  id: string; projectId: string; title: string; description: string; assignee: string;
+  priority: "منخفضة" | "متوسطة" | "عالية" | "عاجلة";
+  status: "جديدة" | "قيد التنفيذ" | "بانتظار" | "مكتملة" | "ملغاة";
+  startDate: string; dueDate: string; estimateHours: number; actualHours: number;
+  comments: ERPTaskComment[]; createdAt: string; updatedAt: string;
+};
+export type CashierShift = {
+  id: string; cashier: string; branchId: string; openingCash: number; openedAt: string;
+  status: "مفتوحة" | "مغلقة"; closedAt?: string; closingCash?: number;
+  expectedCash?: number; variance?: number; notes?: string;
 };
 export type Voucher = { id: string; type: string; partyId: string; parts: number[]; note: string; date: string; allocations?: Array<{ invoiceId: string; amount: number }>; off?: boolean };
 export type LedgerEntry = { id: string; a: AccountIndex; amount: number; date: string; text: string };
@@ -80,6 +106,10 @@ export type ShopSnapshot = {
   parties: Party[];
   docs: InvoiceDoc[];
   quotes: SalesQuote[];
+  crmLeads: CRMLead[];
+  projects: ERPProject[];
+  projectTasks: ERPTask[];
+  cashierShifts: CashierShift[];
   purchaseOrders: PurchaseOrder[];
   financeAccounts: FinanceAccount[];
   journalEntries: JournalEntry[];
@@ -174,6 +204,10 @@ export function createDefaultSnapshot(): ShopSnapshot {
     ],
     docs: [],
     quotes: [],
+    crmLeads: [],
+    projects: [],
+    projectTasks: [],
+    cashierShifts: [],
     purchaseOrders: [],
     financeAccounts: [
       { code: "1", name: "الأصول", parent: "", active: true },
@@ -246,6 +280,10 @@ export function normaliseSnapshot(value: Partial<ShopSnapshot> | null | undefine
   merged.parties = Array.isArray(value.parties) ? value.parties.map((party) => ({ ...party, contacts: Array.isArray(party.contacts) ? party.contacts : [], attachments: Array.isArray(party.attachments) ? party.attachments : [] })) : base.parties;
   merged.docs = Array.isArray(value.docs) ? value.docs : [];
   merged.quotes = Array.isArray(value.quotes) ? value.quotes : [];
+  merged.crmLeads = Array.isArray(value.crmLeads) ? value.crmLeads.map((lead) => ({ ...lead, activities: Array.isArray(lead.activities) ? lead.activities : [] })) : [];
+  merged.projects = Array.isArray(value.projects) ? value.projects : [];
+  merged.projectTasks = Array.isArray(value.projectTasks) ? value.projectTasks.map((task) => ({ ...task, comments: Array.isArray(task.comments) ? task.comments : [] })) : [];
+  merged.cashierShifts = Array.isArray(value.cashierShifts) ? value.cashierShifts : [];
   merged.financeAccounts = Array.isArray(value.financeAccounts) ? value.financeAccounts : base.financeAccounts;
   merged.journalEntries = Array.isArray(value.journalEntries) ? value.journalEntries : [];
   merged.treasuries = Array.isArray(value.treasuries) ? value.treasuries : base.treasuries;
@@ -479,6 +517,160 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
   }
 
   switch (operation.type) {
+    case "crm.lead.save": {
+      const input = payload.lead as CRMLead;
+      if (!input || !String(input.name || "").trim() || !String(input.id || "")) throw new Error("اسم العميل المحتمل مطلوب.");
+      const stages: CRMLead["stage"][] = ["جديدة", "تم التواصل", "مؤهلة", "عرض سعر", "تفاوض", "تم كسبها", "مفقودة"];
+      if (!stages.includes(input.stage)) throw new Error("مرحلة الصفقة غير صحيحة.");
+      const value = Number(input.expectedValue || 0);
+      if (!Number.isFinite(value) || value < 0) throw new Error("القيمة المتوقعة لا يمكن أن تكون سالبة.");
+      const phone = String(input.phone || "").replace(/[\\s()-]/g, "");
+      if (phone && state.crmLeads.some((lead) => lead.id !== input.id && String(lead.phone || "").replace(/[\\s()-]/g, "") === phone)) {
+        throw new Error("رقم الهاتف مسجل بالفعل في عميل محتمل آخر.");
+      }
+      const current = state.crmLeads.find((lead) => lead.id === input.id);
+      if (current?.partyId && input.stage !== "تم كسبها") throw new Error("لا يمكن إعادة صفقة محولة إلى عميل إلى مرحلة سابقة.");
+      const clean: CRMLead = {
+        ...input, name: String(input.name).trim(), company: String(input.company || "").trim(),
+        phone, email: String(input.email || "").trim().toLowerCase(), expectedValue: value,
+        owner: String(input.owner || "").trim(), nextFollowUp: String(input.nextFollowUp || ""),
+        notes: String(input.notes || ""), activities: current?.activities || (Array.isArray(input.activities) ? input.activities : []),
+        createdAt: current?.createdAt || input.createdAt || opDate, updatedAt: opDate
+      };
+      const index = state.crmLeads.findIndex((lead) => lead.id === clean.id);
+      if (index >= 0) state.crmLeads[index] = clean; else state.crmLeads.unshift(clean);
+      break;
+    }
+    case "crm.activity.add": {
+      const lead = state.crmLeads.find((entry) => entry.id === String(payload.leadId || ""));
+      const activity = payload.activity as CRMActivity;
+      if (!lead || !activity || !String(activity.text || "").trim()) throw new Error("اكتب تفاصيل المتابعة أولًا.");
+      if (!["اتصال", "اجتماع", "بريد", "ملاحظة"].includes(activity.type)) throw new Error("نوع المتابعة غير صحيح.");
+      if (lead.partyId) throw new Error("تم تحويل العميل المحتمل إلى حساب عميل؛ أضف المتابعة من سجل العميل.");
+      if (lead.activities.some((item) => item.id === activity.id)) break;
+      lead.activities.unshift({ ...activity, text: String(activity.text).trim(), date: activity.date || opDate, user: String(activity.user || "") });
+      lead.updatedAt = opDate;
+      break;
+    }
+    case "crm.lead.convert": {
+      const lead = state.crmLeads.find((entry) => entry.id === String(payload.leadId || ""));
+      if (!lead) throw new Error("العميل المحتمل غير موجود.");
+      if (lead.partyId) throw new Error("تم تحويل العميل المحتمل إلى حساب عميل بالفعل.");
+      if (["مفقودة", "جديدة"].includes(lead.stage)) throw new Error("تواصل مع العميل وتأهلت الصفقة قبل تحويلها إلى عميل.");
+      const phone = String(lead.phone || "").replace(/[\\s()-]/g, "");
+      const email = String(lead.email || "").trim().toLowerCase();
+      const existing = state.parties.find((party) => party.c === 1 && (
+        (phone && String(party.phone || "").replace(/[\\s()-]/g, "") === phone) ||
+        (email && String(party.email || "").trim().toLowerCase() === email)
+      ));
+      const partyId = existing?.id || ("crm-" + lead.id);
+      if (!existing) {
+        state.parties.unshift({
+          id: partyId, n: lead.name, phone: lead.phone, c: 1, bal: 0,
+          email: lead.email, contactName: lead.name, notes: lead.notes
+        });
+      }
+      lead.partyId = partyId;
+      lead.stage = "تم كسبها";
+      lead.updatedAt = opDate;
+      break;
+    }
+    case "crm.lead.delete": {
+      const lead = state.crmLeads.find((entry) => entry.id === String(payload.leadId || ""));
+      if (!lead) throw new Error("العميل المحتمل غير موجود.");
+      if (lead.partyId) throw new Error("لا يمكن حذف صفقة تم تحويلها إلى حساب عميل.");
+      state.crmLeads = state.crmLeads.filter((entry) => entry.id !== lead.id);
+      break;
+    }
+    case "project.save": {
+      const input = payload.project as ERPProject;
+      if (!input || !String(input.id || "") || !String(input.name || "").trim()) throw new Error("اسم المشروع مطلوب.");
+      const budget = Number(input.budget || 0);
+      if (!Number.isFinite(budget) || budget < 0) throw new Error("ميزانية المشروع غير صحيحة.");
+      if (input.startDate && input.dueDate && input.dueDate < input.startDate) throw new Error("تاريخ نهاية المشروع يسبق تاريخ بدايته.");
+      const current = state.projects.find((project) => project.id === input.id);
+      if (current?.status === "مكتمل" && input.status !== "مكتمل") throw new Error("لا يمكن إعادة فتح مشروع مكتمل من نموذج التعديل.");
+      const clean: ERPProject = { ...input, name: String(input.name).trim(), code: String(input.code || "").trim(), budget, createdAt: current?.createdAt || input.createdAt || opDate, updatedAt: opDate };
+      const duplicateCode = clean.code && state.projects.some((project) => project.id !== clean.id && project.code === clean.code);
+      if (duplicateCode) throw new Error("كود المشروع مستخدم بالفعل.");
+      const index = state.projects.findIndex((project) => project.id === clean.id);
+      if (index >= 0) state.projects[index] = clean; else state.projects.unshift(clean);
+      break;
+    }
+    case "project.delete": {
+      const projectId = String(payload.projectId || "");
+      const linkedTasks = state.projectTasks.filter((task) => task.projectId === projectId);
+      if (linkedTasks.some((task) => !["مكتملة", "ملغاة"].includes(task.status))) throw new Error("أغلق أو ألغِ المهام المفتوحة قبل حذف المشروع.");
+      state.projectTasks = state.projectTasks.filter((task) => task.projectId !== projectId);
+      state.projects = state.projects.filter((project) => project.id !== projectId);
+      break;
+    }
+    case "project.task.save": {
+      const input = payload.task as ERPTask;
+      if (!input || !String(input.id || "") || !String(input.projectId || "") || !String(input.title || "").trim()) throw new Error("عنوان المهمة والمشروع مطلوبان.");
+      if (!state.projects.some((project) => project.id === input.projectId && project.status !== "ملغي")) throw new Error("المشروع غير موجود أو ملغي.");
+      if (input.startDate && input.dueDate && input.dueDate < input.startDate) throw new Error("تاريخ استحقاق المهمة يسبق تاريخ بدايتها.");
+      const estimates = [Number(input.estimateHours || 0), Number(input.actualHours || 0)];
+      if (estimates.some((value) => !Number.isFinite(value) || value < 0)) throw new Error("ساعات المهمة غير صحيحة.");
+      const current = state.projectTasks.find((task) => task.id === input.id);
+      const clean: ERPTask = { ...input, title: String(input.title).trim(), description: String(input.description || ""), comments: current?.comments || (Array.isArray(input.comments) ? input.comments : []), createdAt: current?.createdAt || input.createdAt || opDate, updatedAt: opDate };
+      const index = state.projectTasks.findIndex((task) => task.id === clean.id);
+      if (index >= 0) state.projectTasks[index] = clean; else state.projectTasks.unshift(clean);
+      break;
+    }
+    case "project.task.status": {
+      const task = state.projectTasks.find((entry) => entry.id === String(payload.taskId || ""));
+      const status = String(payload.status || "");
+      if (!task) throw new Error("المهمة غير موجودة.");
+      if (!["جديدة", "قيد التنفيذ", "بانتظار", "مكتملة", "ملغاة"].includes(status)) throw new Error("حالة المهمة غير صحيحة.");
+      task.status = status as ERPTask["status"];
+      task.updatedAt = opDate;
+      break;
+    }
+    case "project.task.comment": {
+      const task = state.projectTasks.find((entry) => entry.id === String(payload.taskId || ""));
+      const comment = payload.comment as ERPTaskComment;
+      if (!task || !comment || !String(comment.text || "").trim()) throw new Error("اكتب تحديث المهمة أولًا.");
+      if (task.comments.some((entry) => entry.id === comment.id)) break;
+      task.comments.unshift({ ...comment, text: String(comment.text).trim(), createdAt: comment.createdAt || opDate });
+      task.updatedAt = opDate;
+      break;
+    }
+    case "project.task.delete": {
+      const taskId = String(payload.taskId || "");
+      if (!state.projectTasks.some((task) => task.id === taskId)) throw new Error("المهمة غير موجودة.");
+      state.projectTasks = state.projectTasks.filter((task) => task.id !== taskId);
+      break;
+    }
+    case "shift.open": {
+      const cashier = String(payload.cashier || "").trim();
+      const branchId = String(payload.branchId || "");
+      const openingCash = Number(payload.openingCash);
+      if (!cashier) throw new Error("اسم الكاشير مطلوب.");
+      if (!state.branches.some((branch) => branch.id === branchId && !branch.off)) throw new Error("اختر فرعًا نشطًا.");
+      if (!Number.isFinite(openingCash) || openingCash < 0) throw new Error("عهدة بداية الوردية غير صحيحة.");
+      if (state.cashierShifts.some((shift) => shift.cashier === cashier && shift.branchId === branchId && shift.status === "مفتوحة")) throw new Error("لدى هذا الكاشير وردية مفتوحة بالفعل في الفرع.");
+      state.cashierShifts.unshift({ id: String(payload.shiftId || operation.id), cashier, branchId, openingCash, openedAt: opDate, status: "مفتوحة" });
+      break;
+    }
+    case "shift.close": {
+      const shift = state.cashierShifts.find((entry) => entry.id === String(payload.shiftId || ""));
+      const closingCash = Number(payload.closingCash);
+      if (!shift || shift.status !== "مفتوحة") throw new Error("الوردية غير موجودة أو مغلقة بالفعل.");
+      if (!Number.isFinite(closingCash) || closingCash < 0) throw new Error("النقدية الفعلية غير صحيحة.");
+      const cashMovements = state.docs.filter((doc) => doc.shiftId === shift.id).reduce((total, doc) => {
+        const cashAmount = (doc.paymentParts || []).filter((part) => part.account === 0).reduce((sum, part) => sum + Number(part.amount || 0), 0);
+        return total + (doc.name === "مرتجع مبيعات" ? -cashAmount : cashAmount);
+      }, 0);
+      const expectedCash = Math.round((shift.openingCash + cashMovements) * 100) / 100;
+      shift.closingCash = closingCash;
+      shift.expectedCash = expectedCash;
+      shift.variance = Math.round((closingCash - expectedCash) * 100) / 100;
+      shift.closedAt = opDate;
+      shift.notes = String(payload.notes || "").trim();
+      shift.status = "مغلقة";
+      break;
+    }
     case "finance.account.save": {
       const input = payload.account as FinanceAccount;
       if (!input || !String(input.code || "").trim() || !String(input.name || "").trim()) throw new Error("كود واسم الحساب مطلوبان.");

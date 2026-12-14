@@ -11,6 +11,9 @@ Arabic RTL shop-management and point-of-sale system built with an online-first, 
 - Items, categories, barcode values, customer/supplier accounts, branches, branch transfers, opening inventory, adjustments, waste, stocktaking sessions, and printable Code 39 barcode labels.
 - Cash receipts, supplier payments, customer refunds, cash/bank/wallet movements, categorized expenses and income, opening balances, financial transfers, cheques, and bank reconciliation.
 - Sales/purchase reports, return reports, comparison between periods, payment-method and peak-hour reports, seller commissions, inventory movement/catalog/stock-card/minimum-level reports, account reports, customer/supplier analysis, and debt aging.
+- CRM pipeline for prospective customers, contact history, next follow-up dates, expected deal value, and conversion into customer accounts.
+- Project tracking with project budgets and dates, assigned tasks, priorities, due dates, task status, and update history.
+- Cashier shifts with opening cash custody, POS invoice linkage, expected-cash calculation, physical closing count, and variance reporting.
 
 ## First setup
 
