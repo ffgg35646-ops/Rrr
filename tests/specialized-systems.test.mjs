@@ -389,6 +389,72 @@ test("specialized forms expose transaction types and controlled pharmacy return 
 });
 
 
+test("gym subscriptions, real-estate contracts and installments, law fees, and clinic invoices enforce their relationships", () => {
+  let state = createDefaultSnapshot();
+  state.systemSettings.preferences = {
+    ...state.systemSettings.preferences,
+    businessSystems: {
+      gym: {
+        "module-02": [{ id: "member-1", memberNo: "M-1", name: "عضو" }],
+        "module-03": [{ id: "plan-1", name: "شهري" }],
+        "module-04": []
+      },
+      "real-estate": {
+        "module-02": [{ id: "property-1", propertyCode: "P-1", name: "عقار النخيل" }],
+        "module-03": [{ id: "person-1", customer: "عميل العقار", owner: "مالك العقار" }],
+        "module-04": [],
+        "module-05": []
+      },
+      "law-office": {
+        "module-02": [{ id: "client-1", name: "الموكل الأول" }],
+        "module-03": [{ id: "case-1", caseNo: "C-1", client: "الموكل الأول" }],
+        "module-09": []
+      },
+      clinic: {
+        "module-02": [{ id: "patient-1", name: "مريض العيادة" }],
+        "module-08": []
+      }
+    }
+  };
+
+  state = saveBusiness(state, "gym-subscription", "gym", "module-04", {
+    id: "sub-1", memberNo: "M-1", plan: "شهري", startDate: "2026-12-01", endDate: "2026-12-31", amount: 500, status: "نشط"
+  });
+  assert.equal(state.systemSettings.preferences.businessSystems.gym["module-04"][0].status, "نشط");
+  assert.throws(() => saveBusiness(state, "gym-sub-overlap", "gym", "module-04", {
+    id: "sub-2", memberNo: "M-1", plan: "شهري", startDate: "2026-12-15", endDate: "2027-01-14", amount: 500, status: "نشط"
+  }), /اشتراك نشط متداخل/);
+
+  state = saveBusiness(state, "property-contract", "real-estate", "module-04", {
+    id: "contract-1", contractNo: "RE-1", property: "عقار النخيل", customer: "عميل العقار", contractType: "إيجار",
+    startDate: "2026-12-01", endDate: "2027-11-30", amount: 120000
+  });
+  state = saveBusiness(state, "property-installment", "real-estate", "module-05", {
+    id: "installment-1", contractNo: "RE-1", customer: "عميل العقار", dueDate: "2027-01-01", amount: 10000, paid: 2500
+  });
+  assert.equal(state.systemSettings.preferences.businessSystems["real-estate"]["module-05"][0].status, "مدفوع جزئيًا");
+  assert.equal(state.expenses.some(entry => entry.id === "business-finance:real-estate:installment-1" && entry.amount === 2500), true);
+  assert.throws(() => saveBusiness(state, "installment-wrong-contract", "real-estate", "module-05", {
+    id: "installment-2", contractNo: "UNKNOWN", customer: "عميل العقار", dueDate: "2027-02-01", amount: 10000, paid: 0
+  }), /رقم العقد غير موجود/);
+
+  state = saveBusiness(state, "law-fee", "law-office", "module-09", {
+    id: "fee-1", caseNo: "C-1", client: "الموكل الأول", date: "2026-12-14", type: "أتعاب", amount: 4000, paid: 1000
+  });
+  assert.equal(state.expenses.some(entry => entry.id === "business-finance:law-office:fee-1" && entry.amount === 1000), true);
+  assert.throws(() => saveBusiness(state, "law-fee-forged", "law-office", "module-09", {
+    id: "fee-2", caseNo: "C-1", client: "موكل مزور", date: "2026-12-14", type: "أتعاب", amount: 4000, paid: 1000
+  }), /لا يطابق الموكل/);
+
+  state = saveBusiness(state, "clinic-invoice", "clinic", "module-08", {
+    id: "clinic-invoice-1", invoiceNo: "CL-1", patient: "مريض العيادة", date: "2026-12-14", total: 700, paid: 500
+  });
+  assert.equal(state.expenses.some(entry => entry.id === "business-finance:clinic:clinic-invoice-1" && entry.amount === 500), true);
+  assert.throws(() => saveBusiness(state, "clinic-invoice-forged", "clinic", "module-08", {
+    id: "clinic-invoice-2", invoiceNo: "CL-2", patient: "مريض غير موجود", date: "2026-12-14", total: 700, paid: 500
+  }), /المريض غير مسجل/);
+});
+
 test("specialized appointment and attendance conflicts are rejected by the data layer", () => {
   const cases = [
     {system:"clinic",module:"module-04",seed:{
