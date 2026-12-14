@@ -157,3 +157,32 @@ test("clothing sales returns inherit the source activity tag for accurate report
   }},"clothing-return-source-op"));
   assert.equal(state.docs[0].sourceSystem,"clothing");
 });
+
+test("clothing shipment states cannot skip steps or cancel after dispatch", () => {
+  let state = withTestItem();
+  const order = {
+    id:"ship-state-1",code:"SHP-STATE-1",partyId:"party-cash",phone:"01000000000",
+    address:"طنطا",branchId:"branch-main",
+    lines:[{itemId:"item-1",q:1,p:25,cost:18}],
+    shippingFee:0,status:"جديد",company:"",trackingNo:"",notes:""
+  };
+  state = applyShopOperation(state,op("delivery.create",{order},"ship-state-create"));
+  assert.throws(()=>applyShopOperation(state,op("delivery.update",{
+    orderId:order.id,status:"تم التسليم"
+  },"ship-state-skip")),/انتقال حالة الشحنة غير مسموح/);
+  state = applyShopOperation(state,op("delivery.update",{
+    orderId:order.id,status:"قيد التجهيز",company:"شركة شحن",trackingNo:"TRACK-1"
+  },"ship-state-pack"));
+  state = applyShopOperation(state,op("delivery.update",{
+    orderId:order.id,status:"خرج للشحن",company:"شركة شحن",trackingNo:"TRACK-1"
+  },"ship-state-dispatch"));
+  assert.throws(()=>applyShopOperation(state,op("delivery.update",{
+    orderId:order.id,status:"ملغي"
+  },"ship-state-cancel")),/انتقال حالة الشحنة غير مسموح/);
+  state = applyShopOperation(state,op("delivery.update",{
+    orderId:order.id,status:"خرج للشحن",company:"شركة شحن جديدة",trackingNo:"TRACK-2"
+  },"ship-state-tracking"));
+  assert.equal(state.deliveryOrders[0].company,"شركة شحن جديدة");
+  assert.equal(state.deliveryOrders[0].trackingNo,"TRACK-2");
+  assert.equal(state.docs.length,0);
+});
