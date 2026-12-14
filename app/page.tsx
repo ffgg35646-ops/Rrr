@@ -94,7 +94,7 @@ export default function HomePage() {
         if (typeof value.linked === "boolean") setDeviceLinked(value.linked);
       }
       if (!bearer || !navigator.onLine) {
-        setDeviceLinked(side === "windows" && Boolean(session.deviceToken));
+        if (side === "windows" && session.deviceToken) setDeviceLinked(true);
         return;
       }
       if (!quiet) setSyncModeLoading(true);
