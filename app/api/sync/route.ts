@@ -210,8 +210,11 @@ export async function POST(request: Request) {
     if (!identity) {
       return NextResponse.json({ error: "انتهت جلسة الدخول أو الحساب غير مرتبط بمحل." }, { status: 401 });
     }
-
-undefined
+    const storeId = identity.storeId!;
+    const db = await getDb();
+    const access = await accessForIdentity(identity, db);
+    if (!access) return NextResponse.json({ error: "الحساب غير نشط أو لا يملك صلاحية الوصول." }, { status: 403 });
+    const licenseError = await getLicenseAccessError(db, identity.side, identity.clientId);
     if (licenseError) return NextResponse.json({ error: licenseError, licenseBlocked: true }, { status: 403 });
     const purposeError = await enforceSyncPurpose(storeId, identity.side, identity.clientId, request);
     if (purposeError) return NextResponse.json({ error: purposeError, modeBlocked: true }, { status: 409 });
@@ -222,7 +225,6 @@ undefined
     if ((identity.deviceId && deviceId !== identity.deviceId) || (identity.side === "web" && identity.clientId !== "web-legacy" && deviceId !== identity.clientId)) {
       return NextResponse.json({ error: "معرّف الجهاز لا يطابق هوية جلسة المزامنة." }, { status: 403 });
     }
-    const db = await getDb();
     const states = await ensureState(storeId, identity.legacyOwner);
     const appliedIds: string[] = [];
     const rejected: Array<{ id: string; reason: string; retryable?: boolean }> = [];
