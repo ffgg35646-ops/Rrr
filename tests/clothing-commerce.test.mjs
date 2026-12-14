@@ -82,3 +82,41 @@ test("clothing shipment UI keeps tracking fields keyed by order and handles fail
   assert.doesNotMatch(source, /setCompany\(company\)/);
   assert.doesNotMatch(source, /setTrackingNo\(trackingNo\)/);
 });
+
+
+test("clothing delivery uses catalog prices, applies the best matching promotion once and tags the sale", () => {
+  let state = withTestItem();
+  const promotions = [
+    {id:"offer-percent",name:"خصم 20%",kind:"p",value:20,target:"all",targetId:"",startsAt:"2026-12-01",endsAt:"2026-12-31",active:true},
+    {id:"offer-fixed",name:"خصم 7",kind:"v",value:7,target:"item",targetId:"item-1",startsAt:"2026-12-01",endsAt:"2026-12-31",active:true}
+  ];
+  for (const promotion of promotions) state = applyShopOperation(state,op("promotion.save",{promotion},"save-"+promotion.id));
+  const order = {id:"ship-promo",code:"SHP-PROMO",partyId:"party-cash",phone:"01000000000",address:"طنطا",branchId:"branch-main",
+    lines:[{itemId:"item-1",q:2,p:0,cost:0}],shippingFee:40,sourceSystem:"clothing",status:"جديد",company:"",trackingNo:"",notes:""};
+  state = applyShopOperation(state,op("delivery.create",{order},"ship-promo-create"));
+  assert.equal(state.deliveryOrders[0].lines[0].p,25);
+  assert.equal(state.deliveryOrders[0].lines[0].cost,18);
+  assert.equal(state.deliveryOrders[0].discountTotal,14);
+  assert.equal(state.deliveryOrders[0].total,76);
+  state = applyShopOperation(state,op("delivery.update",{orderId:"ship-promo",status:"قيد التجهيز"},"ship-promo-pack"));
+  state = applyShopOperation(state,op("delivery.update",{orderId:"ship-promo",status:"خرج للشحن"},"ship-promo-out"));
+  state = applyShopOperation(state,op("delivery.update",{orderId:"ship-promo",status:"تم التسليم"},"ship-promo-delivered"));
+  assert.equal(state.docs[0].disc,14);
+  assert.equal(state.docs[0].total,76);
+  assert.equal(state.docs[0].sourceSystem,"clothing");
+});
+
+test("clothing sales returns inherit the source activity tag for accurate reporting", () => {
+  let state = withTestItem();
+  state = applyShopOperation(state,op("invoice.create",{invoice:{
+    id:"clothing-sale-source",code:"CL-001",name:"المبيعات",partyId:"party-cash",branchId:"branch-main",
+    cart:[{itemId:"item-1",q:2,p:25,cost:18}],disc:0,total:50,sourceSystem:"clothing",
+    refId:null,sellerId:null,pay:0,paidAmount:50,paymentParts:[{account:0,amount:50}],date:"2026-12-14",hour:10,createdAt:""
+  }},"clothing-sale-source-op"));
+  state = applyShopOperation(state,op("invoice.create",{invoice:{
+    id:"clothing-return-source",code:"CL-RET-001",name:"مرتجع مبيعات",partyId:"party-cash",branchId:"branch-main",
+    cart:[{itemId:"item-1",q:1,p:25,cost:18}],disc:0,total:25,refId:"clothing-sale-source",
+    sellerId:null,pay:0,paidAmount:0,reason:"عيب",date:"2026-12-14",hour:11,createdAt:""
+  }},"clothing-return-source-op"));
+  assert.equal(state.docs[0].sourceSystem,"clothing");
+});
