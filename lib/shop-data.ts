@@ -286,7 +286,7 @@ export function normaliseSnapshot(value: Partial<ShopSnapshot> | null | undefine
   merged.items = Array.isArray(value.items) ? value.items : [];
   merged.categories = Array.isArray(value.categories) ? value.categories : Array.from(new Set(merged.items.map((item) => item.cat).filter(Boolean)));
   merged.stockRequests = Array.isArray(value.stockRequests) ? value.stockRequests : [];
-  merged.parties = Array.isArray(value.parties) ? value.parties.map((party) => ({ ...party, contacts: Array.isArray(party.contacts) ? party.contacts : [], attachments: Array.isArray(party.attachments) ? party.attachments : [] })) : [];
+  merged.parties = Array.isArray(value.parties) ? value.parties.map((party) => ({ ...party, contacts: Array.isArray(party.contacts) ? party.contacts : [], attachments: Array.isArray(party.attachments) ? party.attachments : [] })) : base.parties;
   merged.docs = Array.isArray(value.docs) ? value.docs : [];
   merged.quotes = Array.isArray(value.quotes) ? value.quotes : [];
   merged.crmLeads = Array.isArray(value.crmLeads) ? value.crmLeads.map((lead) => ({ ...lead, activities: Array.isArray(lead.activities) ? lead.activities : [] })) : [];
