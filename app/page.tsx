@@ -5,7 +5,7 @@ import {
   AuthSession, EMPTY_SNAPSHOT, LocalOperation, ShopSnapshot, localDb, type LocalUserRecord
 } from "@/lib/local-db";
 import { applyShopOperation, normaliseSnapshot } from "@/lib/shop-data";
-import { canApplyOperation, hasModulePermission } from "@/lib/access-control";
+import { canApplyOperation, canAccessBranchOperation, hasModulePermission } from "@/lib/access-control";
 import ErpWorkspace from "@/components/erp-workspace";
 import SyncManagementScreen, { type SyncModeName, type SyncSide } from "@/components/sync-management-screen";
 import LicenseGate, { type LicenseStatus } from "@/components/license-gate";
@@ -841,7 +841,11 @@ export default function HomePage() {
     const webBranchId = auth && !auth.localUser
       ? String((auth.user as typeof auth.user & { branchId?: string }).branchId || "")
       : "";
-    if (isWebStaff && !canApplyOperation(snapshot, { privileged: isLocalAdmin, roleName: auth!.user.role, branchId: webBranchId }, operation)) {
+    const webAccess = { privileged: isLocalAdmin, roleName: auth!.user.role, branchId: webBranchId };
+    if (isWebStaff && (
+      !canApplyOperation(snapshot, webAccess, operation) ||
+      !canAccessBranchOperation(snapshot, webAccess, operation)
+    )) {
       throw new Error("ليس لديك صلاحية تنفيذ هذه العملية. راجع مدير المنشأة لتعديل صلاحيات دورك.");
     }
     const next = applyShopOperation(snapshot, operation);
