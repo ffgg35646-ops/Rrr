@@ -73,6 +73,10 @@ export default function HomePage() {
   const [selectedLocalUser, setSelectedLocalUser] = useState("admin");
   const [loginError, setLoginError] = useState("");
   const [loginNotice, setLoginNotice] = useState("");
+  const [localPasswordSetupUser, setLocalPasswordSetupUser] = useState<LocalUserRecord | null>(null);
+  const [localNewPassword, setLocalNewPassword] = useState("");
+  const [localConfirmPassword, setLocalConfirmPassword] = useState("");
+  const [localSetupError, setLocalSetupError] = useState("");
   const [loginBusy, setLoginBusy] = useState(false);
   const [activePage, setActivePage] = useState("الرئيسية");
   const [expandedMenu, setExpandedMenu] = useState("العمليات");
@@ -468,10 +472,16 @@ export default function HomePage() {
           let users = await db.localUsers.toArray();
           if (!users.length) {
             const salt = makeId().replace(/-/g, "");
-            const localAdmin: LocalUserRecord = { id: "local-admin", username: "admin", role: "admin", salt, passwordHash: await passwordDigest("1234", salt), active: true, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+            const localAdmin: LocalUserRecord = { id: "local-admin", username: "admin", role: "admin", salt, passwordHash: await passwordDigest("1234", salt), active: true, mustChangePassword: true, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
             try { await db.localUsers.add(localAdmin); } catch { /* Another startup pass may have created the first administrator. */ }
             users = await db.localUsers.toArray();
           }
+          const legacyAdmin = users.find((user) => user.username === "admin" && user.active);
+          if (legacyAdmin && !legacyAdmin.mustChangePassword && await passwordDigest("1234", legacyAdmin.salt) === legacyAdmin.passwordHash) {
+            await db.localUsers.update(legacyAdmin.id, { mustChangePassword: true, updatedAt: new Date().toISOString() });
+            legacyAdmin.mustChangePassword = true;
+          }
+          users = await db.localUsers.toArray();
           setLocalUsers(users.filter((user) => user.active).sort((x, y) => x.username.localeCompare(y.username)));
           const firstActive = users.find((user) => user.active);
           if (firstActive) setSelectedLocalUser(firstActive.id);
@@ -639,6 +649,11 @@ export default function HomePage() {
         if (!selected || !selected.active) throw new Error("اختر مستخدمًا محليًا نشطًا.");
         const digest = await passwordDigest(loginPassword, selected.salt);
         if (digest !== selected.passwordHash) throw new Error("كلمة المرور غير صحيحة.");
+        if (selected.mustChangePassword) {
+          setLocalPasswordSetupUser(selected);
+          setLocalNewPassword(""); setLocalConfirmPassword(""); setLocalSetupError(""); setLoginPassword("");
+          return;
+        }
         const saved = (await db.kv.get("auth"))?.value as AuthSession | undefined;
         const session: AuthSession = { token: "", deviceToken: saved?.deviceToken || ((await db.kv.get("deviceToken"))?.value as string | undefined), user: { id: selected.id, username: selected.username, role: selected.role }, offlineCredential: { salt: selected.salt, hash: selected.passwordHash }, localUser: true, offline: !navigator.onLine };
         await db.kv.put({ key: "auth", value: session });
@@ -667,6 +682,46 @@ export default function HomePage() {
     } catch (error) { setLoginError(friendlyError(error, "حدث خطأ أثناء تسجيل الدخول.")); }
     finally { setLoginBusy(false); }
   }
+  async function completeLocalPasswordSetup(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setLocalSetupError("");
+    if (!localPasswordSetupUser) return;
+    if (localNewPassword.length < 8 || localNewPassword.length > 256) {
+      setLocalSetupError("كلمة المرور يجب أن تكون بين 8 و256 حرفًا.");
+      return;
+    }
+    if (localNewPassword !== localConfirmPassword) {
+      setLocalSetupError("تأكيد كلمة المرور غير مطابق.");
+      return;
+    }
+    setLoginBusy(true);
+    try {
+      const db = localDb();
+      const salt = makeId().replace(/-/g, "");
+      const passwordHash = await passwordDigest(localNewPassword, salt);
+      await db.localUsers.update(localPasswordSetupUser.id, {
+        salt, passwordHash, mustChangePassword: false, updatedAt: new Date().toISOString()
+      });
+      const saved = (await db.kv.get("auth"))?.value as AuthSession | undefined;
+      const deviceToken = saved?.deviceToken || ((await db.kv.get("deviceToken"))?.value as string | undefined);
+      const session: AuthSession = {
+        token: "", deviceToken,
+        user: { id: localPasswordSetupUser.id, username: localPasswordSetupUser.username, role: localPasswordSetupUser.role },
+        offlineCredential: { salt, hash: passwordHash },
+        localUser: true, offline: !navigator.onLine
+      };
+      await db.kv.put({ key: "auth", value: session });
+      setLocalUsers((current) => current.map((user) => user.id === localPasswordSetupUser.id
+        ? { ...user, salt, passwordHash, mustChangePassword: false } : user));
+      setLocalPasswordSetupUser(null);
+      setLocalNewPassword(""); setLocalConfirmPassword("");
+      setLicenseStatus("checking"); setAuth(session);
+      setSyncMessage("تم تأمين كلمة مرور المدير المحلي وتسجيل الدخول بنجاح.");
+    } catch (cause) {
+      setLocalSetupError(friendlyError(cause, "تعذر حفظ كلمة المرور الجديدة."));
+    } finally { setLoginBusy(false); }
+  }
+
   async function manualSync() {
     if (!auth || manualSyncBusy) return;
     if (syncMode !== "manual") {
@@ -802,6 +857,28 @@ export default function HomePage() {
   const weekTotal = useMemo(() => snapshot.week.reduce((sum, value) => sum + Number(value || 0), 0), [snapshot.week]);
   const weekMax = Math.max(1, ...snapshot.week);
   const weekday = new Intl.DateTimeFormat("ar-EG", { weekday: "short" });
+
+  if (!auth && localPasswordSetupUser) {
+    return (
+      <div className="login-screen">
+        <form className="login-card auth-card" onSubmit={completeLocalPasswordSetup}>
+          <div className="login-brand"><div className="login-mark">س</div><div><strong>السيستم</strong><small>تأمين برنامج Windows</small></div></div>
+          <div className="auth-step">إعداد أول تشغيل · 02</div>
+          <h1>غيّر كلمة مرور المدير</h1>
+          <p className="login-help">كلمة المرور الأولية لا تصلح للاستخدام الدائم. اختر كلمة مرور جديدة قبل فتح البرنامج.</p>
+          <label className="field">كلمة المرور الجديدة
+            <input className="login-input" type="password" value={localNewPassword} onChange={(event) => setLocalNewPassword(event.target.value)} autoComplete="new-password" minLength={8} maxLength={256} required />
+          </label>
+          <label className="field">تأكيد كلمة المرور
+            <input className="login-input" type="password" value={localConfirmPassword} onChange={(event) => setLocalConfirmPassword(event.target.value)} autoComplete="new-password" minLength={8} maxLength={256} required />
+          </label>
+          {localSetupError && <div className="login-error" role="alert">{localSetupError}</div>}
+          <button className="primary login-submit" disabled={loginBusy}>{loginBusy ? "جارٍ حفظ كلمة المرور..." : "حفظ وتأمين البرنامج"}</button>
+          <div className="login-foot">سيظل حساب Windows محليًا على هذا الكمبيوتر، ولن تُرسل كلمة المرور إلى الموقع.</div>
+        </form>
+      </div>
+    );
+  }
 
   if (!auth) {
     return (
