@@ -59,6 +59,7 @@ export async function POST(request: Request) {
           username,
           lastSeenAt: now,
           userAgent: String(request.headers.get("user-agent") || "").slice(0, 500),
+          ...(deviceSecretHash ? { deviceSecretHash } : {}),
           ...(session ? { accountId: String(session.accountId || ""), storeId: String(session.storeId || "") } : {}),
           ...(linkedDevice ? { accountId: linkedDevice.accountId, storeId: linkedDevice.storeId } : {})
         },
@@ -66,8 +67,7 @@ export async function POST(request: Request) {
           firstSeenAt: now,
           trialStartedAt: now,
           trialEndsAt: new Date(now.getTime() + TRIAL_DAYS * 24 * 60 * 60 * 1000),
-          status: "trial",
-          ...(deviceSecretHash ? { deviceSecretHash } : {})
+          status: "trial"
         }
       },
       { upsert: true }
