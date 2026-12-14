@@ -3,6 +3,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { getUserFacingError } from "@/lib/user-facing-error";
 import type { ShopSnapshot } from "@/lib/shop-data";
+import { buildBusinessSystemReport } from "@/lib/business-system-reports";
 
 type Field = { key: string; label: string; type?: string; options?: string[] };
 type Module = { key: string; label: string };
@@ -164,6 +165,9 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [certificateToPrint, setCertificateToPrint] = useState<RecordRow | null>(null);
+  const [reportFrom, setReportFrom] = useState("");
+  const [reportTo, setReportTo] = useState("");
+  const [reportSection, setReportSection] = useState("all");
   const preferences = snapshot.systemSettings?.preferences || {};
   const allData = preferences.businessSystems && typeof preferences.businessSystems === "object"
     ? preferences.businessSystems as Record<string, Record<string, RecordRow[]>>
@@ -184,6 +188,17 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     journals: selected ? snapshot.journalEntries.filter((entry) => entry.source === "نظام متخصص: " + selected.key && entry.status === "تمت").length : 0
   };
   const filteredRows = useMemo(() => rows.filter((row) => !query || Object.values(row).some((value) => String(value ?? "").toLowerCase().includes(query.toLowerCase()))), [rows, query]);
+  const isReportModule = Boolean(activeModuleDef && /تقارير|التقارير/.test(activeModuleDef.label));
+  const liveReport = useMemo(() => {
+    if (!selected || !isReportModule) return null;
+    return buildBusinessSystemReport(
+      allData[selected.key] || {},
+      selected.modules.filter((module) => module.key !== "module-01" && module.key !== activeModuleDef?.key),
+      reportFrom,
+      reportTo,
+      reportSection
+    );
+  }, [selected, allData, isReportModule, activeModuleDef, reportFrom, reportTo, reportSection]);
   const setValue = (key: string, value: string) => setForm((current) => ({ ...current, [key]: value }));
   const openNew = () => { setEditing(null); setCertificateToPrint(null); setForm(Object.fromEntries(activeFields.map((field) => [field.key, field.type === "date" ? today() : ""]))); setMessage(""); };
   const openEdit = (row: RecordRow) => { setEditing(row); setCertificateToPrint(null); setForm(Object.fromEntries(Object.entries(row).map(([key, value]) => [key, String(value ?? "")]))); setMessage(""); };
@@ -251,7 +266,47 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     <section className="erp-panel"><div className="erp-page-title"><div><span>{selected.english}</span><h1>{selected.name}</h1></div><button type="button" className="erp-action secondary" onClick={() => onNavigate("دليل الأنظمة")}>دليل الأنظمة</button></div><p className="erp-muted">{selected.description}</p>{selected.note && <p className="erp-message">{selected.note}</p>}</section>
     <section className="erp-panel"><h2>أقسام النظام</h2><div className="erp-tabs">{selected.modules.map((item) => <button type="button" key={item.key} className={"erp-tab " + (activeModule === item.key ? "active" : "")} onClick={() => { setActiveModule(item.key); setEditing(null); setForm({}); setCertificateToPrint(null); setQuery(""); setMessage(""); }}>{item.label} <small>({(allData[selected.key]?.[item.key] || []).length})</small></button>)}</div></section>
     {activeModuleDef?.key === "module-01" && <section className="erp-panel"><h2>ملخص النشاط</h2><div className="erp-summary-grid">{dashboardStats.map((stat) => <article className="erp-summary" key={stat.label}><small>{stat.label}</small><strong>{stat.count}</strong><span className="erp-muted">إجمالي السجلات · {stat.total.toLocaleString("en-US")}</span></article>)}</div><h3>الملخص المالي المرتبط بالخزينة</h3><div className="erp-summary-grid"><article className="erp-summary"><small>الإيرادات المحصلة</small><strong>{financeSummary.income.toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</strong></article><article className="erp-summary"><small>المصروفات المسجلة</small><strong>{financeSummary.expense.toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</strong></article><article className="erp-summary"><small>صافي الحركة</small><strong>{(financeSummary.income-financeSummary.expense).toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</strong></article><article className="erp-summary"><small>القيود المرحلة</small><strong>{financeSummary.journals}</strong></article></div><p className="erp-muted">تُسجل الحركات المالية هنا تلقائيًا في الخزينة والمصروفات والإيرادات والقيود المحاسبية. اختر أي قسم بالأعلى لإدارة سجلات النشاط.</p></section>}
-    {activeModuleDef && activeModuleDef.key !== "module-01" && <section className="erp-panel">
+    {activeModuleDef && isReportModule && liveReport && <section className="erp-panel">
+      <div className="erp-page-title">
+        <div><span>{selected.english}</span><h2>{activeModuleDef.label}</h2></div>
+        <button type="button" className="erp-action secondary no-print" onClick={() => window.print()}>طباعة التقرير</button>
+      </div>
+      <p className="erp-muted">تقرير مباشر من سجلات {selected.name} المحفوظة. لا تُنشأ سجلات تقارير وهمية؛ يتم احتساب النتائج من بيانات الأقسام الفعلية.</p>
+      <div className="erp-form-grid no-print">
+        <label className="erp-field"><span>من تاريخ</span><input type="date" value={reportFrom} onChange={(event) => setReportFrom(event.target.value)} /></label>
+        <label className="erp-field"><span>إلى تاريخ</span><input type="date" min={reportFrom || undefined} value={reportTo} onChange={(event) => setReportTo(event.target.value)} /></label>
+        <label className="erp-field"><span>القسم</span><select value={reportSection} onChange={(event) => setReportSection(event.target.value)}>
+          <option value="all">كل الأقسام</option>
+          {selected.modules.filter((module) => module.key !== "module-01" && module.key !== activeModuleDef.key).map((module) => <option key={module.key} value={module.key}>{module.label}</option>)}
+        </select></label>
+        <div className="erp-form-actions"><button type="button" className="erp-action secondary" onClick={() => { setReportFrom(""); setReportTo(""); setReportSection("all"); }}>مسح الفلاتر</button></div>
+      </div>
+      <div className="erp-summary-grid">
+        <article className="erp-summary"><small>عدد السجلات في التقرير</small><strong>{liveReport.count.toLocaleString("ar-EG")}</strong></article>
+        <article className="erp-summary"><small>إجمالي القيم المالية المعروفة</small><strong>{liveReport.total.toLocaleString("ar-EG",{maximumFractionDigits:2})} ج.م</strong></article>
+        <article className="erp-summary"><small>الأقسام المشمولة</small><strong>{liveReport.sections.length.toLocaleString("ar-EG")}</strong></article>
+      </div>
+      <h3>ملخص الأقسام</h3>
+      <div className="erp-table-wrap"><table className="erp-table">
+        <thead><tr><th>القسم</th><th>عدد السجلات</th><th>إجمالي القيم المسجلة</th><th className="no-print">الإجراء</th></tr></thead>
+        <tbody>{liveReport.sections.map((section) => <tr key={section.key}>
+          <td>{section.label}</td><td>{section.count.toLocaleString("ar-EG")}</td>
+          <td>{section.total.toLocaleString("ar-EG",{maximumFractionDigits:2})} ج.م</td>
+          <td className="no-print"><button type="button" className="erp-action secondary" onClick={() => { setActiveModule(section.key); setQuery(""); setForm({}); setEditing(null); }}>عرض السجلات</button></td>
+        </tr>)}{!liveReport.sections.length && <tr><td colSpan={4} className="erp-empty">لا توجد أقسام ضمن التقرير المحدد.</td></tr>}</tbody>
+      </table></div>
+      <h3>تفاصيل السجلات</h3>
+      <div className="erp-table-wrap"><table className="erp-table">
+        <thead><tr><th>القسم</th><th>السجل / الرقم</th><th>التاريخ</th><th>الحالة</th><th>القيمة المالية</th></tr></thead>
+        <tbody>{liveReport.entries.slice(0,500).map((entry) => <tr key={entry.moduleKey + ":" + entry.id}>
+          <td>{entry.moduleLabel}</td><td>{entry.label}</td><td>{entry.date || "—"}</td><td>{entry.status}</td>
+          <td>{entry.amount.toLocaleString("ar-EG",{maximumFractionDigits:2})} ج.م</td>
+        </tr>)}{!liveReport.entries.length && <tr><td colSpan={5} className="erp-empty">لا توجد بيانات مطابقة للفترة المحددة.</td></tr>}</tbody>
+      </table></div>
+      {liveReport.entries.length > 500 && <p className="erp-muted">يعرض التقرير أول 500 سجل. إجماليات التقرير محسوبة على جميع السجلات المطابقة.</p>}
+      <p className="erp-muted">يُحسب المبلغ من أول حقل مالي متاح في كل سجل، حسب بنية القسم؛ والسجلات بلا تاريخ لا تدخل عند تحديد فترة زمنية.</p>
+    </section>}
+    {activeModuleDef && activeModuleDef.key !== "module-01" && !isReportModule && <section className="erp-panel">
       <div className="erp-page-title"><div><span>{selected.english}</span><h2>{activeModuleDef.label}</h2></div><button type="button" className="erp-action primary" onClick={openNew}>إضافة سجل جديد</button></div>
       {message && <div className="erp-message" role="status">{message}</div>}
       <label className="erp-field"><span>بحث داخل السجلات</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="ابحث بالاسم أو الرقم أو الحالة..." /></label>
