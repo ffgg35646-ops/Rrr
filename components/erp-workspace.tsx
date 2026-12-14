@@ -878,8 +878,11 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
   }
 
   function PurchaseOrderScreen() {
-    type DraftLine = { itemId: string; variantId: string; description: string; quantity: string; price: string; discount: string; discountType: "p" | "v"; tax: string };
-    const blankLine = (): DraftLine => ({ itemId: activeItems[0]?.id || "", variantId: "", description: activeItems[0]?.n || "", quantity: "1", price: String(activeItems[0]?.cost || 0), discount: "0", discountType: "p", tax: "0" });
+    type DraftLine = { itemId: string; variantId: string; description: string; quantity: string; price: string; discount: string; discountType: "p" | "v"; tax: string; taxId: string; taxIncluded: boolean };
+    const configuredTaxes = Array.isArray(preferences.taxRates) ? preferences.taxRates as Array<{id:string;name:string;rate:number;included:boolean}> : [];
+    const defaultTaxId = String((preferences.inventory && typeof preferences.inventory === "object" ? (preferences.inventory as Record<string, unknown>).defaultTaxId : "") || "");
+    const defaultTax = configuredTaxes.find((tax) => tax.id === defaultTaxId);
+    const blankLine = (): DraftLine => ({ itemId: activeItems[0]?.id || "", variantId: "", description: activeItems[0]?.n || "", quantity: "1", price: String(activeItems[0]?.cost || 0), discount: "0", discountType: "p", tax: String(defaultTax?.rate || 0), taxId: defaultTax?.id || "", taxIncluded: Boolean(defaultTax?.included) });
     const [partyId, setPartyId] = useState("");
     const [branchId, setBranchId] = useState(activeBranches[0]?.id || "");
     const [date, setDate] = useState(today());
@@ -932,7 +935,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         id: makeId(), code: (code.trim() || nextCode), partyId, branchId, date,
         lines: lines.map((line, index) => ({
           itemId: line.itemId, ...(line.variantId ? { variantId: line.variantId } : {}), description: line.description, quantity: Number(line.quantity), price: Number(line.price),
-          discount: Number(line.discount) || 0, discountType: line.discountType, tax: Number(line.tax) || 0, total: lineAmounts[index]
+          discount: Number(line.discount) || 0, discountType: line.discountType, tax: Number(line.tax) || 0, ...(line.taxId ? { taxId: line.taxId } : {}), taxIncluded: line.taxIncluded, total: lineAmounts[index]
         })),
         subtotal: Math.round(subtotal * 100) / 100, invoiceDiscount: Number(invoiceDiscount) || 0,
         invoiceDiscountType, total: Math.round(total * 100) / 100, notes, attachments, status, createdAt: new Date().toISOString()
@@ -960,7 +963,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
                   <td><TextInput type="number" min="0.001" step="any" value={line.quantity} onChange={(e) => updateLine(index, { quantity: e.target.value })} /></td>
                   <td><TextInput type="number" min="0" step="0.01" value={line.price} disabled={!canEditPurchasePrice} onChange={(e) => updateLine(index, { price: e.target.value })} /></td>
                   <td>{canApplyPurchaseItemDiscount ? <div className="erp-inline-fields"><TextInput type="number" min="0" step="0.01" value={line.discount} onChange={(e) => updateLine(index, { discount: e.target.value })} /><SelectInput value={line.discountType} onChange={(e) => updateLine(index, { discountType: e.target.value as "p" | "v" })}><option value="p">%</option><option value="v">ج.م</option></SelectInput></div> : "—"}</td>
-                  <td><SelectInput value={line.tax} onChange={(e) => updateLine(index, { tax: e.target.value })}><option value="0">بدون ضريبة</option><option value="14">14%</option></SelectInput></td>
+                  <td><SelectInput value={line.taxId} onChange={(e) => { const tax = configuredTaxes.find((entry) => entry.id === e.target.value); updateLine(index, { taxId: tax?.id || "", tax: String(tax?.rate || 0), taxIncluded: Boolean(tax?.included) }); }}>{configuredTaxes.length ? <><option value="">بدون ضريبة</option>{configuredTaxes.map((tax) => <option key={tax.id} value={tax.id}>{tax.name} · {tax.rate}%{tax.included ? " · شاملة" : ""}</option>)}</> : <><option value="">بدون ضريبة</option><option value="legacy-14" disabled>14% (أضف الضريبة من الإعدادات لاستخدامها)</option></>}</SelectInput></td>
                   <td>{formatMoney(lineAmounts[index] || 0)}</td>
                   <td><Action type="button" kind="danger" disabled={lines.length === 1} onClick={() => setLines((old) => old.filter((_, i) => i !== index))}>×</Action></td>
                 </tr>;
