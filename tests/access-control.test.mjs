@@ -440,3 +440,33 @@ test("branch users cannot post legacy unscoped sale or purchase cash movements",
     invoice:{id:"sale-main",name:"المبيعات",branchId:"branch-main",cart:[],disc:0,total:0}
   })),true);
 });
+
+test("branch users may change only their stock, not shared product or variant master data", () => {
+  const snapshot = createDefaultSnapshot();
+  snapshot.items = [{
+    id:"item-branch",code:"SKU-1",n:"صنف مشترك",bar:"6221",cat:"عام",unit:"قطعة",
+    cost:10,price:20,min:1,stock:{"branch-main":4,"branch-other":8},
+    variants:[{id:"variant-1",code:"SKU-1-B",bar:"6222",color:"أسود",size:"M",model:"موديل",season:"2026",cost:10,price:20,min:1,stock:{"branch-main":2,"branch-other":3}}]
+  }];
+  snapshot.systemSettings.roles = [{
+    id:"branch-inventory",name:"مدير مخزون فرع",permissions:{
+      "المخزون":{view:true,add:true,edit:true,delete:true}
+    }
+  }];
+  const access = {privileged:false,roleName:"مدير مخزون فرع",branchId:"branch-main"};
+  const ownStock = operation("item.save",{item:{
+    ...snapshot.items[0],stock:{"branch-main":6,"branch-other":8},
+    variants:[{...snapshot.items[0].variants[0],stock:{"branch-main":4,"branch-other":3}}]
+  }});
+  const changedPrice = operation("item.save",{item:{...snapshot.items[0],price:25}});
+  const changedVariant = operation("item.save",{item:{
+    ...snapshot.items[0],
+    variants:[{...snapshot.items[0].variants[0],price:25}]
+  }});
+  const newItem = operation("item.save",{item:{id:"new-item",code:"SKU-2",n:"صنف جديد",price:10}});
+  assert.equal(canApplyOperation(snapshot,access,ownStock),true);
+  assert.equal(canAccessBranchOperation(snapshot,access,ownStock),true);
+  assert.equal(canAccessBranchOperation(snapshot,access,changedPrice),false);
+  assert.equal(canAccessBranchOperation(snapshot,access,changedVariant),false);
+  assert.equal(canAccessBranchOperation(snapshot,access,newItem),false);
+});
