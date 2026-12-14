@@ -2214,6 +2214,17 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (quote.validUntil && String(quote.validUntil) < today()) throw new Error("انتهت صلاحية عرض السعر ولا يمكن تحويله إلى فاتورة.");
       const existingInvoice = state.docs.find((entry) => entry.quoteId === quote.id);
       if (existingInvoice) {
+        const matchesQuote = existingInvoice.id === "quote-invoice:" + quote.id &&
+          existingInvoice.code === "QINV-" + quote.code && existingInvoice.name === "المبيعات" &&
+          existingInvoice.partyId === quote.partyId && existingInvoice.branchId === quote.branchId &&
+          Math.abs(Number(existingInvoice.disc || 0) - Number(quote.disc || 0)) <= 0.01 &&
+          existingInvoice.cart.length === quote.cart.length && quote.cart.every((line, index) => {
+            const invoiceLine = existingInvoice.cart[index];
+            return invoiceLine && invoiceLine.itemId === line.itemId &&
+              String(invoiceLine.variantId || "") === String(line.variantId || "") &&
+              Number(invoiceLine.q) === Number(line.q) && Math.abs(Number(invoiceLine.p) - Number(line.p)) <= 0.0001;
+          });
+        if (!matchesQuote) throw new Error("الفاتورة المرتبطة لا تطابق عرض السعر؛ راجع الربط قبل التحويل.");
         quote.status = "محول إلى فاتورة";
         quote.invoiceRef = existingInvoice.code || existingInvoice.id;
         quote.updatedAt = opDate;
@@ -2292,6 +2303,19 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const taxAmount = Number(doc.taxAmount || 0);
       if (!Number.isFinite(discount) || discount < 0 || discount > grossAmount + taxAmount ||
         !Number.isFinite(taxAmount) || taxAmount < 0) throw new Error("قيمة الخصم أو الضريبة غير صحيحة.");
+      if (doc.quoteId && !isReturn) {
+        const quote = state.quotes.find((entry) => entry.id === doc.quoteId);
+        if (!quote || quote.status !== "محول إلى فاتورة" || quote.invoiceRef !== doc.code ||
+          doc.id !== "quote-invoice:" + quote.id || doc.name !== "المبيعات" ||
+          quote.partyId !== doc.partyId || quote.branchId !== branchId ||
+          Math.abs(Number(doc.disc || 0) - Number(quote.disc || 0)) > 0.01 ||
+          doc.cart.length !== quote.cart.length || quote.cart.some((line, index) => {
+            const invoiceLine = doc.cart[index];
+            return !invoiceLine || invoiceLine.itemId !== line.itemId ||
+              String(invoiceLine.variantId || "") !== String(line.variantId || "") ||
+              Number(invoiceLine.q) !== Number(line.q) || Math.abs(Number(invoiceLine.p) - Number(line.p)) > 0.0001;
+          })) throw new Error("الفاتورة لا تطابق عرض السعر المعتمد للتحويل.");
+      }
       if (doc.purchaseOrderId && !isReturn) {
         if (doc.name !== "المشتريات") throw new Error("أمر الشراء لا يمكن تحويله إلا إلى فاتورة مشتريات.");
         const order = state.purchaseOrders.find((entry) => entry.id === doc.purchaseOrderId);
