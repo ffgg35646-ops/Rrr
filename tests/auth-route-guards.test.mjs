@@ -114,3 +114,11 @@ test("paired Windows device authentication requires an active account user", () 
   assert.match(source, /collection\("users"\)\.findOne\([\s\S]*?accountId: link\.accountId[\s\S]*?active: \{ \$ne: false \}/);
   assert.match(source, /if \(!activeUser\) return null/);
 });
+
+test("web staff are blocked by branch scope before local IndexedDB save while Windows local users remain outside the web gate", () => {
+  const page = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
+  assert.match(page, /canApplyOperation\(snapshot, webAccess, operation\)/);
+  assert.match(page, /canAccessBranchOperation\(snapshot, webAccess, operation\)/);
+  assert.match(page, /if \(isWebStaff && \(/);
+  assert.match(page, /!auth\.localUser/);
+});
