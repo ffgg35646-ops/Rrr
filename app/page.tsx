@@ -187,7 +187,7 @@ export default function HomePage() {
       const payload: Record<string, string> = { deviceId, platform, username: session.user.username };
       if (platform === "windows") payload.deviceSecret = await getLocalDeviceSecret();
       const response = await fetch("/api/license/check", {
-        method: "POST", headers, body: JSON.stringify({ ...payload, deviceId: installationId })
+        method: "POST", headers, body: JSON.stringify(payload)
       });
       const data = await response.json();
       if (response.status === 403 && data.status === "blocked") {
