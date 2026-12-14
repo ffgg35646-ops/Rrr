@@ -328,7 +328,7 @@ export function canViewOperation(snapshot: ShopSnapshot, access: AccessContext, 
     return Boolean(shift && matchesBranch(shift.branchId));
   }
   if (operation.type === "quote.save") return matchesBranch(nestedRecord("quote").branchId);
-  if (operation.type === "quote.delete" || operation.type === "quote.converted") {
+  if (operation.type === "quote.delete" || operation.type === "quote.converted" || operation.type === "quote.convert") {
     const quote = snapshot.quotes.find((entry) => entry.id === String(payload.quoteId || ""));
     return matchesBranch(payload.branchId || quote?.branchId);
   }
