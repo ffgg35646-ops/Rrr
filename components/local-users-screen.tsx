@@ -53,7 +53,7 @@ export default function LocalUsersScreen({ currentRole, currentUserId }: { curre
   async function submitResetPassword(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); setMessage(""); setError("");
     if (currentRole !== "admin" || !resetTarget) return;
-    if (resetPasswordValueValueError()) return;
+    if (resetPasswordValueError()) return;
     setBusy(true);
     try {
       const salt = makeSalt();
@@ -72,7 +72,7 @@ export default function LocalUsersScreen({ currentRole, currentUserId }: { curre
     finally { setBusy(false); }
   }
 
-  function resetPasswordValueValueError() {
+  function resetPasswordValueError() {
     if (resetPasswordValue.length < 8 || resetPasswordValue.length > 256) { setError("كلمة المرور يجب أن تكون بين 8 و256 حرفًا."); return true; }
     if (resetPasswordValue !== resetConfirm) { setError("تأكيد كلمة المرور غير مطابق."); return true; }
     return false;
