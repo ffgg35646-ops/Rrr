@@ -577,7 +577,8 @@ function findParty(state: ShopSnapshot, id: string, kind?: 0 | 1, includeOff = f
 }
 
 export function applyShopOperation(source: ShopSnapshot, operation: ShopOperation): ShopSnapshot {
-  const state = normaliseSnapshot(source);
+  // Isolate every operation so a rejected operation cannot partially mutate its caller's snapshot.
+  const state = normaliseSnapshot(JSON.parse(JSON.stringify(source)) as ShopSnapshot);
   const payload = operation.payload || {};
   const opDate = operation.createdAt || nowIso();
 
