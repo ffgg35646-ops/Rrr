@@ -30,7 +30,7 @@ type Props = {
 };
 
 const ACCOUNTS = ["الخزينة", "البنك", "المحفظة"];
-const BUSINESS_SYSTEM_PAGES = ["نظام إدارة العيادات", "نظام إدارة الصيدليات", "نظام إدارة الجيمات", "نظام إدارة العقارات", "نظام إدارة محلات الكمبيوتر", "نظام إدارة مكاتب المحاماة", "نظام إدارة قطع الغيار", "نظام إدارة صالونات الحلاقة", "نظام إدارة حجز الطيران", "نظام إدارة مدارس تعليم القيادة"];
+const BUSINESS_SYSTEM_PAGES = ["نظام إدارة العيادات", "نظام إدارة الصيدليات", "نظام إدارة الجيمات", "نظام إدارة العقارات", "نظام إدارة محلات الكمبيوتر", "نظام إدارة مكاتب المحاماة", "نظام إدارة قطع الغيار", "نظام إدارة صالونات الحلاقة", "نظام إدارة حجز الطيران", "نظام إدارة مدارس تعليم القيادة", "نظام إدارة المطاعم"];
 const makeId = () => typeof crypto !== "undefined" && "randomUUID" in crypto
   ? crypto.randomUUID()
   : "id-" + Date.now() + "-" + Math.random().toString(16).slice(2);
@@ -4067,7 +4067,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
   const Stable = stableScreensRef.current!;
 
   function PageContent() {
-    if (page === "نقاط البيع") return <Stable.PosScreen />;
+    if (page === "نقاط البيع" || page === "نظام الكاشير") return <Stable.PosScreen />;
     if (page === "المخزون") return <Stable.InventoryScreen />;
     if (page === "المالية والمحاسبة") return <Stable.FinanceAccountingScreen />;
     if (page === "عروض الأسعار") return <Stable.QuotesScreen />;
@@ -4103,7 +4103,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     if (page === "إدارة العملاء والصفقات" || page === "المشاريع والمهام") return <ManagementWorkspaces page={page} snapshot={snapshot} onCommit={onCommit} username={username || ""} />;
     if (page === "الموافقات") return <ApprovalsScreen snapshot={snapshot} onCommit={onCommit} username={username || ""} />;
     if (page === "المنيو الإلكتروني") return <DigitalCommerceScreen snapshot={snapshot} authSession={authSession} />;
-    if (page === "إدارة نشاط الملابس") return <ClothingCommerceScreen snapshot={snapshot} onCommit={onCommit} />;
+    if (page === "إدارة نشاط الملابس" || page === "نظام إدارة الملابس") return <ClothingCommerceScreen snapshot={snapshot} onCommit={onCommit} />;
     if (page === "دليل الأنظمة" || BUSINESS_SYSTEM_PAGES.includes(page)) return <BusinessSystemsScreen page={page} snapshot={snapshot} onCommit={onCommit} onNavigate={onNavigate || (() => undefined)} />;
     if (page === "التقارير المالية والموارد البشرية") return <Stable.ExtendedReportsScreen />;
     if (page === "مركز الاستعلامات") return <Stable.QueryScreen />;
