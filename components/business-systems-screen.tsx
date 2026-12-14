@@ -169,6 +169,109 @@ const moduleFields: Record<string, Field[][]> = {
   ]
 };
 const EMPTY_ROWS: RecordRow[] = [];
+type WorkflowAction = { label: string; patch: Record<string, unknown>; success: string };
+function getSpecializedWorkflowActions(systemKey: string, moduleKey: string, row: RecordRow): WorkflowAction[] {
+  const status = String(row.status || "");
+  const transition = (label: string, next: string, success: string): WorkflowAction => ({
+    label, patch: { status: next }, success
+  });
+  const actions: WorkflowAction[] = [];
+  const addStatus = (...values: Array<[string, string]>) => {
+    values.forEach(([label, next]) => actions.push(transition(label, next, "تم تحديث الحالة إلى: " + next)));
+  };
+
+  if (["pharmacy:module-07", "computer-shop:module-11", "spare-parts:module-09"].includes(systemKey + ":" + moduleKey) && status === "قيد المراجعة") {
+    addStatus(["قبول المرتجع", "مقبول"], ["رفض المرتجع", "مرفوض"]);
+  }
+  if (systemKey === "clinic" && moduleKey === "module-04") {
+    if (status === "جديد") addStatus(["تأكيد الموعد", "مؤكد"], ["إلغاء الموعد", "ملغي"]);
+    else if (status === "مؤكد") addStatus(["تسجيل حضور المريض", "حضر"], ["تسجيل عدم الحضور", "لم يحضر"], ["إلغاء الموعد", "ملغي"]);
+  }
+  if (systemKey === "clinic" && moduleKey === "module-07") {
+    if (status === "مطلوب") addStatus(["بدء التحليل", "قيد التنفيذ"]);
+    else if (status === "قيد التنفيذ") addStatus(["النتيجة جاهزة", "جاهز"]);
+    else if (status === "جاهز") addStatus(["تسليم النتيجة", "تم التسليم"]);
+  }
+  if (systemKey === "gym" && moduleKey === "module-04") {
+    if (status === "نشط") addStatus(["تجميد الاشتراك", "مجمد"], ["إنهاء الاشتراك", "منتهي"]);
+    else if (status === "مجمد" && String(row.endDate || "") >= today()) addStatus(["إعادة تنشيط الاشتراك", "نشط"]);
+  }
+  if (systemKey === "real-estate" && moduleKey === "module-05") {
+    const amount = Number(row.amount || 0), paid = Number(row.paid || 0);
+    if (amount > paid && amount > 0) actions.push({
+      label: "تحصيل المتبقي (" + (amount - paid).toLocaleString("ar-EG") + " ج.م)",
+      patch: { paid: amount },
+      success: "تم تحصيل كامل المتبقي من القسط."
+    });
+  }
+  if (systemKey === "real-estate" && moduleKey === "module-06" && status === "مستحقة") {
+    addStatus(["تسجيل دفع العمولة", "مدفوعة"]);
+  }
+  if (systemKey === "real-estate" && moduleKey === "module-07") {
+    if (status === "جديد") addStatus(["بدء الصيانة", "قيد التنفيذ"]);
+    else if (status === "قيد التنفيذ") addStatus(["إنهاء الصيانة", "مكتمل"]);
+  }
+  if (systemKey === "law-office" && moduleKey === "module-09") {
+    const amount = Number(row.amount || 0), paid = Number(row.paid || 0);
+    if (amount > paid && amount > 0) actions.push({
+      label: "تحصيل المتبقي (" + (amount - paid).toLocaleString("ar-EG") + " ج.م)",
+      patch: { paid: amount },
+      success: "تم تحصيل كامل المتبقي من أتعاب القضية."
+    });
+  }
+  if (systemKey === "clinic" && moduleKey === "module-08") {
+    const total = Number(row.total || 0), paid = Number(row.paid || 0);
+    if (total > paid && total > 0) actions.push({
+      label: "تحصيل المتبقي (" + (total - paid).toLocaleString("ar-EG") + " ج.م)",
+      patch: { paid: total },
+      success: "تم تحصيل باقي فاتورة العيادة."
+    });
+  }
+  if (systemKey === "driving-school" && moduleKey === "module-09") {
+    const amount = Number(row.amount || 0), paid = Number(row.paid || 0);
+    if (amount > paid && amount > 0) actions.push({
+      label: "تحصيل المتبقي (" + (amount - paid).toLocaleString("ar-EG") + " ج.م)",
+      patch: { paid: amount },
+      success: "تم تحصيل باقي رسوم التدريب."
+    });
+  }
+  if (systemKey === "salon" && moduleKey === "module-03") {
+    if (status === "محجوز" || status === "مؤكد") addStatus(["بدء الخدمة", "جاري"], ["إلغاء الحجز", "ملغي"]);
+    else if (status === "جاري") addStatus(["إنهاء الخدمة", "تم"]);
+    else if (status === "تم") actions.push({ label: "تمت الخدمة", patch: { status: "تم" }, success: "الخدمة مكتملة بالفعل." });
+  }
+  if (systemKey === "salon" && moduleKey === "module-06") {
+    if (status === "منتظر") addStatus(["بدء خدمة العميل", "جاري"], ["إلغاء الدور", "ملغي"]);
+    else if (status === "جاري") addStatus(["إنهاء الدور", "انتهى"]);
+  }
+  if (systemKey === "flight-booking" && moduleKey === "module-03") {
+    if (status === "طلب جديد") addStatus(["إرسال عرض سعر", "عرض سعر"], ["رفض الطلب", "مرفوض"]);
+    else if (status === "عرض سعر") addStatus(["تأكيد طلب السفر", "مؤكد"], ["رفض الطلب", "مرفوض"]);
+  }
+  if (systemKey === "flight-booking" && moduleKey === "module-04" && status === "طلب") {
+    addStatus(["تأكيد الحجز", "مؤكد"], ["إلغاء الحجز", "ملغي"]);
+  }
+  if (systemKey === "flight-booking" && moduleKey === "module-05" && status === "صادرة") {
+    addStatus(["إلغاء التذكرة", "ملغاة"]);
+  }
+  if (systemKey === "restaurant" && moduleKey === "module-04") {
+    if (status === "جديد") addStatus(["إرسال للمطبخ", "قيد التجهيز"], ["إلغاء الطلب", "ملغي"]);
+    else if (status === "قيد التجهيز") addStatus(["الطلب جاهز", "جاهز"], ["إلغاء الطلب", "ملغي"]);
+    else if (status === "جاهز") addStatus(["تسليم الطلب", "تم التسليم"]);
+  }
+  if (systemKey === "restaurant" && moduleKey === "module-05") {
+    if (status === "جديد") addStatus(["تأكيد طلب التوصيل", "تم التأكيد"], ["إلغاء الطلب", "ملغي"]);
+    else if (status === "تم التأكيد") addStatus(["بدء التجهيز", "قيد التجهيز"], ["إلغاء الطلب", "ملغي"]);
+    else if (status === "قيد التجهيز") addStatus(["خروج للتوصيل", "خرج للتوصيل"], ["إلغاء الطلب", "ملغي"]);
+    else if (status === "خرج للتوصيل") addStatus(["تأكيد التسليم", "تم التسليم"]);
+  }
+  if (systemKey === "restaurant" && moduleKey === "module-06") {
+    if (status === "انتظار") addStatus(["بدء التحضير", "قيد التحضير"]);
+    else if (status === "قيد التحضير") addStatus(["الطلب جاهز", "جاهز"]);
+    else if (status === "جاهز") addStatus(["تم التسليم", "تم التسليم"]);
+  }
+  return actions;
+}
 const makeId = () => typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : "biz-" + Date.now() + "-" + Math.random().toString(16).slice(2);
 const today = () => new Date().toLocaleDateString("en-CA");
 type Props = { page: string; snapshot: ShopSnapshot; onCommit: (type: string, payload: Record<string, unknown>) => Promise<void>; onNavigate: (page: string) => void };
@@ -391,6 +494,23 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     } catch (error) { setMessage(getUserFacingError(error, "تعذر حفظ السجل.")); }
     finally { setBusy(false); }
   };
+  const runWorkflowAction = async (row: RecordRow, action: WorkflowAction) => {
+    if (!selected || !activeModuleDef || busy) return;
+    setBusy(true); setMessage("");
+    try {
+      await onCommit("business.record.save", {
+        systemKey: selected.key,
+        moduleKey: activeModuleDef.key,
+        record: { ...row, ...action.patch, updatedAt: new Date().toISOString() }
+      });
+      setMessage(action.success);
+    } catch (error) {
+      setMessage(getUserFacingError(error, "تعذر تنفيذ الإجراء."));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const remove = async (row: RecordRow) => {
     if (!selected || !activeModuleDef || !window.confirm("هل تريد حذف هذا السجل؟")) return;
     setBusy(true); setMessage("");
@@ -468,7 +588,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
         {activeFields.filter((field) => !(isRestaurantOrder && ["itemCode","itemName","quantity","unitPrice","total"].includes(field.key))).map((field) => <label className="erp-field" key={field.key}><span>{field.label}</span>{field.type === "textarea" ? <textarea rows={4} value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)} placeholder={field.key === "recipe" ? "مثال:\\nRICE-01:0.20\\nCHICKEN-01:0.15" : undefined} /> : selected.key === "restaurant" && activeModuleDef.key === "module-04" && field.key === "tableNo" ? <select value={form.tableNo || ""} onChange={(event) => setValue(field.key, event.target.value)}><option value="">اختر الطاولة</option>{(allData.restaurant?.["module-02"] || []).filter((table) => String(table.status || "") !== "صيانة").map((table) => <option key={table.id} value={String(table.tableNo || "")}>طاولة {String(table.tableNo || "")} · {String(table.status || "")}</option>)}</select> : field.options ? <select value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)}><option value="">اختر</option>{field.options.map((option) => <option key={option} value={option}>{option}</option>)}</select> : <input type={field.type || "text"} value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)} required={field.key === activeFields[0]?.key} />}</label>)}
         <div className="erp-form-actions"><button className="erp-action primary" disabled={busy}>{editing ? "حفظ التعديلات" : "حفظ السجل"}</button><button type="button" className="erp-action secondary" disabled={busy} onClick={() => { setEditing(null); setForm({}); }}>إلغاء</button></div>
       </form>}
-      <div className="erp-table-wrap"><table className="erp-table"><thead><tr>{activeFields.slice(0, 6).map((field) => <th key={field.key}>{field.label}</th>)}<th>الإجراءات</th></tr></thead><tbody>{filteredRows.length ? filteredRows.map((row) => <tr key={row.id}>{activeFields.slice(0, 6).map((field) => <td key={field.key}>{String(row[field.key] ?? "—")}</td>)}<td>{selected.key === "driving-school" && activeModuleDef.key === "module-10" && <button type="button" className="erp-action primary" disabled={busy} onClick={() => setCertificateToPrint(row)}>عرض الشهادة</button>}{selected.key === "restaurant" && ["module-04","module-05"].includes(activeModuleDef.key) && <button type="button" className="erp-action primary" disabled={busy} onClick={() => setOrderToPrint(row)}>طباعة الإيصال</button>}{selected.key === "restaurant" && activeModuleDef.key === "module-06" && <button type="button" className="erp-action primary" disabled={busy} onClick={() => setKitchenToPrint(row)}>طباعة تذكرة</button>}<button type="button" className="erp-action secondary" disabled={busy} onClick={() => openEdit(row)}>تعديل</button> <button type="button" className="erp-action danger" disabled={busy} onClick={() => void remove(row)}>حذف</button></td></tr>) : <tr><td colSpan={7} className="erp-empty">لا توجد سجلات في هذا القسم حتى الآن.</td></tr>}</tbody></table></div>
+      <div className="erp-table-wrap"><table className="erp-table"><thead><tr>{activeFields.slice(0, 6).map((field) => <th key={field.key}>{field.label}</th>)}<th>الإجراءات</th></tr></thead><tbody>{filteredRows.length ? filteredRows.map((row) => <tr key={row.id}>{activeFields.slice(0, 6).map((field) => <td key={field.key}>{String(row[field.key] ?? "—")}</td>)}<td>{getSpecializedWorkflowActions(selected.key, activeModuleDef.key, row).map((action) => <button key={action.label} type="button" className="erp-action primary" disabled={busy} onClick={() => void runWorkflowAction(row, action)}>{action.label}</button>)}{selected.key === "driving-school" && activeModuleDef.key === "module-10" && <button type="button" className="erp-action primary" disabled={busy} onClick={() => setCertificateToPrint(row)}>عرض الشهادة</button>}{selected.key === "restaurant" && ["module-04","module-05"].includes(activeModuleDef.key) && <button type="button" className="erp-action primary" disabled={busy} onClick={() => setOrderToPrint(row)}>طباعة الإيصال</button>}{selected.key === "restaurant" && activeModuleDef.key === "module-06" && <button type="button" className="erp-action primary" disabled={busy} onClick={() => setKitchenToPrint(row)}>طباعة تذكرة</button>}<button type="button" className="erp-action secondary" disabled={busy} onClick={() => openEdit(row)}>تعديل</button> <button type="button" className="erp-action danger" disabled={busy} onClick={() => void remove(row)}>حذف</button></td></tr>) : <tr><td colSpan={7} className="erp-empty">لا توجد سجلات في هذا القسم حتى الآن.</td></tr>}</tbody></table></div>
       {selected.key === "restaurant" && kitchenToPrint && <section className="biz-kitchen-print-panel">
         <style>{`@media print{@page{size:80mm auto;margin:4mm}body *{visibility:hidden!important}.biz-kitchen-ticket,.biz-kitchen-ticket *{visibility:visible!important}.biz-kitchen-ticket{position:absolute!important;inset:0 auto auto 0!important;width:72mm!important;padding:4mm!important;background:#fff!important;color:#111!important;box-shadow:none!important}}`}</style>
         <div className="erp-form-actions no-print"><button type="button" className="erp-action primary" onClick={() => window.print()}>طباعة تذكرة المطبخ 80 مم</button><button type="button" className="erp-action secondary" onClick={() => setKitchenToPrint(null)}>إغلاق</button></div>
