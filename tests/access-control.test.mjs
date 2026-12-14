@@ -381,3 +381,24 @@ test("local branch roles see only permitted modules and their assigned branch da
   assert.equal(canAccessBranchOperation(snapshot,localAccess,operation("invoice.create",{invoice:{name:"المبيعات",branchId:"branch-main"}})),true);
   assert.equal(canAccessBranchOperation(snapshot,localAccess,operation("invoice.create",{invoice:{name:"المبيعات",branchId:"branch-other"}})),false);
 });
+
+test("branch staff can toggle only users assigned to their own branch", () => {
+  const snapshot = createDefaultSnapshot();
+  snapshot.branches.push({id:"branch-other",key:"other",n:"فرع آخر"});
+  snapshot.users = [
+    {id:"user-main",n:"مستخدم الفرع",user:"main",role:"موظف",branchId:"branch-main"},
+    {id:"user-other",n:"مستخدم فرع آخر",user:"other",role:"موظف",branchId:"branch-other"}
+  ];
+  snapshot.systemSettings.roles = [{
+    id:"branch-user-admin",name:"مسؤول مستخدمي الفرع",permissions:{
+      "المستخدمون":{view:true,add:true,edit:true,delete:true}
+    }
+  }];
+  const access = {privileged:false,roleName:"مسؤول مستخدمي الفرع",branchId:"branch-main"};
+  const own = operation("user.toggle",{userId:"user-main",active:false});
+  const other = operation("user.toggle",{userId:"user-other",active:false});
+  assert.equal(canApplyOperation(snapshot,access,own),true);
+  assert.equal(canAccessBranchOperation(snapshot,access,own),true);
+  assert.equal(canApplyOperation(snapshot,access,other),true);
+  assert.equal(canAccessBranchOperation(snapshot,access,other),false);
+});
