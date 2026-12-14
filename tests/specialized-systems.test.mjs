@@ -376,15 +376,31 @@ test("specialized forms expose transaction types and controlled pharmacy return 
 
 test("specialized appointment and attendance conflicts are rejected by the data layer", () => {
   const cases = [
-    {system:"clinic",module:"module-04",first:{patient:"مريض 1",doctor:"د. أحمد",date:"2026-12-20",time:"10:00"},second:{patient:"مريض 2",doctor:"د. أحمد",date:"2026-12-20",time:"10:00"}},
-    {system:"gym",module:"module-05",first:{memberNo:"M-1",date:"2026-12-20"},second:{memberNo:"M-1",date:"2026-12-20"}},
-    {system:"salon",module:"module-03",first:{client:"عميل 1",service:"قص شعر",employee:"حلاق 1",date:"2026-12-20",time:"10:00"},second:{client:"عميل 2",service:"قص شعر",employee:"حلاق 1",date:"2026-12-20",time:"10:00"}},
-    {system:"driving-school",module:"module-05",first:{trainee:"متدرب 1",instructor:"مدرب 1",vehicle:"سيارة 1",lessonDate:"2026-12-20",startTime:"10:00"},second:{trainee:"متدرب 2",instructor:"مدرب 1",vehicle:"سيارة 1",lessonDate:"2026-12-20",startTime:"10:00"}},
-    {system:"law-office",module:"module-05",first:{caseNo:"C-1",sessionDate:"2026-12-20",sessionTime:"10:00"},second:{caseNo:"C-1",sessionDate:"2026-12-20",sessionTime:"10:00"}}
+    {system:"clinic",module:"module-04",seed:{
+      "module-02":[{id:"p1",name:"مريض 1"},{id:"p2",name:"مريض 2"}],
+      "module-03":[{id:"d1",name:"د. أحمد",status:"نشط"}]
+    },first:{patient:"مريض 1",doctor:"د. أحمد",date:"2026-12-20",time:"10:00"},second:{patient:"مريض 2",doctor:"د. أحمد",date:"2026-12-20",time:"10:00"}},
+    {system:"gym",module:"module-05",seed:{
+      "module-02":[{id:"m1",memberNo:"M-1",name:"عضو"}],
+      "module-04":[{id:"sub1",memberNo:"M-1",startDate:"2026-01-01",endDate:"2027-01-01",status:"نشط"}]
+    },first:{memberNo:"M-1",date:"2026-12-20"},second:{memberNo:"M-1",date:"2026-12-20"}},
+    {system:"salon",module:"module-03",seed:{
+      "module-02":[{id:"c1",name:"عميل 1"},{id:"c2",name:"عميل 2"}],
+      "module-04":[{id:"e1",name:"حلاق 1",status:"نشط"}],
+      "module-05":[{id:"s1",name:"قص شعر",duration:30}]
+    },first:{client:"عميل 1",service:"قص شعر",employee:"حلاق 1",date:"2026-12-20",time:"10:00"},second:{client:"عميل 2",service:"قص شعر",employee:"حلاق 1",date:"2026-12-20",time:"10:00"}},
+    {system:"driving-school",module:"module-05",seed:{
+      "module-02":[{id:"t1",name:"متدرب 1"},{id:"t2",name:"متدرب 2"}],
+      "module-03":[{id:"i1",name:"مدرب 1",status:"متاح"}],
+      "module-04":[{id:"v1",vehicle:"سيارة 1",plateNo:"س 1",status:"جاهزة"}]
+    },first:{trainee:"متدرب 1",instructor:"مدرب 1",vehicle:"سيارة 1",lessonDate:"2026-12-20",startTime:"10:00",endTime:"11:00"},second:{trainee:"متدرب 2",instructor:"مدرب 1",vehicle:"سيارة 1",lessonDate:"2026-12-20",startTime:"10:00",endTime:"11:00"}},
+    {system:"law-office",module:"module-05",seed:{
+      "module-03":[{id:"case1",caseNo:"C-1"}]
+    },first:{caseNo:"C-1",sessionDate:"2026-12-20",sessionTime:"10:00"},second:{caseNo:"C-1",sessionDate:"2026-12-20",sessionTime:"10:00"}}
   ];
   for (const entry of cases) {
     let state = createDefaultSnapshot();
-    state.systemSettings.preferences = {...state.systemSettings.preferences,businessSystems:{[entry.system]:{[entry.module]:[]}}};
+    state.systemSettings.preferences = {...state.systemSettings.preferences,businessSystems:{[entry.system]:{...(entry.seed || {}),[entry.module]:[]}}};
     state = saveBusiness(state,entry.system+"-first",entry.system,entry.module,{id:"first",...entry.first});
     assert.throws(() => saveBusiness(state,entry.system+"-second",entry.system,entry.module,{id:"second",...entry.second}),/نفس الوقت|نفس الموعد|هذا الموعد محجوز|تم تسجيل حضور/);
   }
