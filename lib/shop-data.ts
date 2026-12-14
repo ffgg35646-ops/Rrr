@@ -28,9 +28,11 @@ export type InvoiceDoc = {
   date: string; hour: number; createdAt: string;
   paymentParts?: Array<{ account: number; amount: number }>;
   sourceSystem?: string;
+  purchaseOrderId?: string;
+  returnDueOffset?: number;
 };
 export type PurchaseOrderLine = { itemId: string; variantId?: string; description: string; quantity: number; price: number; discount: number; discountType: "p" | "v"; tax: number; taxId?: string; taxIncluded?: boolean; total: number };
-export type PurchaseOrder = { id: string; code: string; partyId: string; branchId: string; date: string; lines: PurchaseOrderLine[]; subtotal: number; invoiceDiscount: number; invoiceDiscountType: "p" | "v"; total: number; notes: string; attachments: Array<{ name: string; type: string; size: number; dataUrl: string }>; status: "طلب شراء" | "أمر شراء" | "مرفوض"; approvalStatus?: "معلق" | "معتمد" | "مرفوض"; approvalBy?: string; approvalAt?: string; approvalNote?: string; createdAt: string };
+export type PurchaseOrder = { id: string; code: string; partyId: string; branchId: string; date: string; lines: PurchaseOrderLine[]; subtotal: number; invoiceDiscount: number; invoiceDiscountType: "p" | "v"; total: number; notes: string; attachments: Array<{ name: string; type: string; size: number; dataUrl: string }>; status: "طلب شراء" | "أمر شراء" | "مرفوض" | "مستلم"; approvalStatus?: "معلق" | "معتمد" | "مرفوض"; approvalBy?: string; approvalAt?: string; approvalNote?: string; convertedInvoiceId?: string; createdAt: string };
 export type SalesQuote = {
   id: string; code: string; partyId: string; branchId: string; cart: InvoiceLine[]; disc: number; total: number;
   date: string; validUntil?: string; notes?: string; status: "مفتوح" | "محول إلى فاتورة" | "ملغي"; invoiceRef?: string;
@@ -1123,8 +1125,57 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         createdAt: input.createdAt || opDate
       };
       const index = state.purchaseOrders.findIndex((entry) => entry.id === clean.id);
-      if (index >= 0) state.purchaseOrders[index] = clean;
-      else state.purchaseOrders.unshift(clean);
+      if (index >= 0) {
+        if (state.purchaseOrders[index].status === "مستلم" || state.purchaseOrders[index].convertedInvoiceId) {
+          throw new Error("لا يمكن تعديل أمر شراء تم استلامه وتحويله إلى فاتورة.");
+        }
+        state.purchaseOrders[index] = clean;
+      } else state.purchaseOrders.unshift(clean);
+      break;
+    }
+    case "purchaseOrder.receive": {
+      const order = state.purchaseOrders.find((entry) => entry.id === String(payload.purchaseOrderId || ""));
+      if (!order || order.status !== "أمر شراء" || order.approvalStatus === "مرفوض") {
+        throw new Error("لا يمكن استلام الطلب قبل اعتماده وتحويله إلى أمر شراء.");
+      }
+      if (order.convertedInvoiceId || state.docs.some((doc) => doc.purchaseOrderId === order.id)) {
+        throw new Error("تم استلام أمر الشراء وإنشاء فاتورته بالفعل.");
+      }
+      const invoiceDiscountValue = order.invoiceDiscountType === "p"
+        ? order.subtotal * Number(order.invoiceDiscount || 0) / 100
+        : Number(order.invoiceDiscount || 0);
+      const invoice: InvoiceDoc = {
+        id: "purchase-order-invoice:" + order.id,
+        code: "PINV-" + order.code,
+        name: "المشتريات",
+        partyId: order.partyId,
+        branchId: order.branchId,
+        cart: order.lines.map((line) => {
+          const item = findItem(state, line.itemId);
+          const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId) : undefined;
+          if (item.variants?.length && !variant) throw new Error("متغير الصنف في أمر الشراء لم يعد متاحًا.");
+          return { itemId: item.id, ...(variant ? { variantId: variant.id } : {}), q: line.quantity, p: line.price, cost: Number(variant?.cost ?? item.cost) };
+        }),
+        disc: Math.round(invoiceDiscountValue * 100) / 100,
+        total: order.total,
+        refId: null,
+        sellerId: null,
+        pay: -1,
+        paidAmount: 0,
+        purchaseOrderId: order.id,
+        date: order.date,
+        hour: 0,
+        createdAt: opDate
+      };
+      order.status = "مستلم";
+      order.convertedInvoiceId = invoice.id;
+      const nestedState = applyShopOperation(state, {
+        id: operation.id + ":invoice",
+        type: "invoice.create",
+        payload: { invoice },
+        createdAt: opDate
+      });
+      Object.assign(state, nestedState);
       break;
     }
     case "item.save": {
