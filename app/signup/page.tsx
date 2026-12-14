@@ -136,9 +136,9 @@ export default function SignupPage() {
           </button>
           <Link className="auth-button-link" href="/verify-email">فتح صفحة تأكيد الحساب</Link>
         </section>}
-        <button className="primary login-submit" type="submit" disabled={busy}>
+        {!verificationEmail && <button className="primary login-submit" type="submit" disabled={busy}>
           {busy ? "جارٍ إنشاء الحساب..." : "إنشاء الحساب"}
-        </button>
+        </button>}
         
         <div className="auth-links"><Link href="/">لدي حساب بالفعل</Link><Link href="/forgot-password">نسيت كلمة المرور؟</Link></div><div className="login-foot">يتطلب إنشاء الحساب اتصالًا بالإنترنت.</div>
       </form>
