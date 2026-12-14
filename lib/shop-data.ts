@@ -27,6 +27,7 @@ export type InvoiceDoc = {
   shiftId?: string; cashier?: string; discountApprovedBy?: string; shippingFee?: number;
   date: string; hour: number; createdAt: string;
   paymentParts?: Array<{ account: number; amount: number }>;
+  sourceSystem?: string;
 };
 export type PurchaseOrderLine = { itemId: string; variantId?: string; description: string; quantity: number; price: number; discount: number; discountType: "p" | "v"; tax: number; taxId?: string; taxIncluded?: boolean; total: number };
 export type PurchaseOrder = { id: string; code: string; partyId: string; branchId: string; date: string; lines: PurchaseOrderLine[]; subtotal: number; invoiceDiscount: number; invoiceDiscountType: "p" | "v"; total: number; notes: string; attachments: Array<{ name: string; type: string; size: number; dataUrl: string }>; status: "طلب شراء" | "أمر شراء" | "مرفوض"; approvalStatus?: "معلق" | "معتمد" | "مرفوض"; approvalBy?: string; approvalAt?: string; approvalNote?: string; createdAt: string };
@@ -55,7 +56,7 @@ export type ERPTask = {
   startDate: string; dueDate: string; estimateHours: number; actualHours: number;
   comments: ERPTaskComment[]; createdAt: string; updatedAt: string;
 };
-export type DeliveryOrder = { id: string; code: string; partyId: string; phone: string; address: string; branchId: string; lines: InvoiceLine[]; shippingFee: number; total: number; status: "جديد" | "قيد التجهيز" | "خرج للشحن" | "تم التسليم" | "ملغي"; company: string; trackingNo: string; notes: string; createdAt: string; };
+export type DeliveryOrder = { id: string; code: string; partyId: string; phone: string; address: string; branchId: string; lines: InvoiceLine[]; shippingFee: number; discountTotal?: number; total: number; sourceSystem?: string; status: "جديد" | "قيد التجهيز" | "خرج للشحن" | "تم التسليم" | "ملغي"; company: string; trackingNo: string; notes: string; createdAt: string; };
 export type ClothingPromotion = { id: string; name: string; kind: "p" | "v"; value: number; target: "all" | "category" | "item"; targetId: string; startsAt: string; endsAt: string; active: boolean; };
 export type CapitalMovement = { id: string; date: string; kind: "إضافة" | "سحب"; amount: number; account: AccountIndex; note: string; };
 export type CashierShift = {
@@ -756,23 +757,38 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const branchId = String(input.branchId || "");
       if (!state.branches.some((x) => x.id === branchId && !x.off)) throw new Error("اختر فرعًا نشطًا.");
       let gross = 0;
+      let discountTotal = 0;
+      const sourceSystem = input.sourceSystem === "clothing" ? "clothing" : undefined;
+      const promotionDate = today();
       const lines = input.lines.map((line) => {
         const item = findItem(state, line.itemId);
         const variant = line.variantId ? item.variants?.find((x) => x.id === line.variantId && !x.off) : undefined;
         if (item.variants?.length && !variant) throw new Error("حدد المقاس واللون لكل صنف ملابس.");
         requirePositive(Number(line.q), "الكمية");
-        const price = Number(line.p);
+        const quantity = Number(line.q);
+        const price = Number(variant?.price ?? item.price);
+        const cost = Number(variant?.cost ?? item.cost);
         if (!Number.isFinite(price) || price < 0) throw new Error("سعر الصنف غير صحيح.");
         const available = variant ? Number(variant.stock[branchId] || 0) : Number(item.stock[branchId] || 0);
-        if (available < Number(line.q)) throw new Error("المخزون لا يكفي لطلب الشحن: " + item.n);
-        gross += Number(line.q) * price;
-        return { ...line, q: Number(line.q), p: price, cost: Number(line.cost) || 0 };
+        if (available < quantity) throw new Error("المخزون لا يكفي لطلب الشحن: " + item.n);
+        gross += quantity * price;
+        if (sourceSystem === "clothing") {
+          const bestDiscount = state.clothingPromotions
+            .filter((promotion) => promotion.active && promotion.startsAt <= promotionDate && promotion.endsAt >= promotionDate &&
+              (promotion.target === "all" || (promotion.target === "category" && promotion.targetId === item.cat) ||
+                (promotion.target === "item" && promotion.targetId === item.id)))
+            .reduce((best, promotion) => Math.max(best, Math.min(price,
+              promotion.kind === "p" ? price * Number(promotion.value) / 100 : Number(promotion.value))), 0);
+          discountTotal += quantity * bestDiscount;
+        }
+        return { ...line, q: quantity, p: price, cost };
       });
       const shippingFee = Number(input.shippingFee || 0);
       if (!Number.isFinite(shippingFee) || shippingFee < 0) throw new Error("مصاريف الشحن غير صحيحة.");
       const id = String(input.id || operation.id);
       if (state.deliveryOrders.some((x) => x.id === id)) break;
-      state.deliveryOrders.unshift({ ...input, id, code: String(input.code || "SHP-" + String(state.deliveryOrders.length + 1).padStart(6, "0")), partyId: party.id, phone, address, branchId, lines, shippingFee, total: Math.round((gross + shippingFee) * 100) / 100, status: "جديد", company: String(input.company || ""), trackingNo: String(input.trackingNo || ""), notes: String(input.notes || ""), createdAt: input.createdAt || opDate });
+      const cleanDiscount = Math.round(discountTotal * 100) / 100;
+      state.deliveryOrders.unshift({ ...input, id, code: String(input.code || "SHP-" + String(state.deliveryOrders.length + 1).padStart(6, "0")), partyId: party.id, phone, address, branchId, lines, shippingFee, discountTotal: cleanDiscount, sourceSystem, total: Math.round((gross - cleanDiscount + shippingFee) * 100) / 100, status: "جديد", company: String(input.company || ""), trackingNo: String(input.trackingNo || ""), notes: String(input.notes || ""), createdAt: input.createdAt || opDate });
       break;
     }
     case "delivery.update": {
@@ -785,7 +801,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const invoice = {
           id: operation.id + "-delivery-invoice", code: "SHP-INV-" + order.code,
           name: "المبيعات", partyId: order.partyId, branchId: order.branchId, cart: order.lines,
-          disc: 0, shippingFee: order.shippingFee, total: order.total, refId: null, sellerId: null,
+          disc: Number(order.discountTotal || 0), shippingFee: order.shippingFee, total: order.total, sourceSystem: order.sourceSystem, refId: null, sellerId: null,
           pay: -1, paidAmount: 0, paymentParts: [], reason: "فاتورة أوردر شحن " + order.code,
           date: today(), hour: new Date().getHours(), createdAt: opDate
         } as InvoiceDoc;
