@@ -830,8 +830,8 @@ export default function HomePage() {
       <div className="login-screen">
         <form className="login-card" onSubmit={handleLogin}>
           <div className="login-brand">
-            <div className="login-mark">R</div>
-            <div><strong>REE</strong><small>نظام إدارة المحل</small></div>
+            <div className="login-mark">س</div>
+            <div><strong>السيستم</strong><small>نظام إدارة الأعمال</small></div>
           </div>
           <h1>{loginMode === "local" ? "دخول البرنامج المحلي" : authMode === "register" ? "إنشاء حساب جديد" : "تسجيل الدخول"}</h1>
           <p className="login-help">{loginMode === "local" ? "اختر المستخدم المحلي. الحسابات وكلمات المرور محفوظة على هذا الكمبيوتر فقط. أول تشغيل: admin / 1234 — غيّر كلمة المرور بعد الدخول." : authMode === "register" ? "أنشئ حساب الموقع بالبريد الإلكتروني، ثم أكد بريدك لتفعيله." : "سجّل الدخول بحساب الموقع. بعد ذلك يمكنك استخدامه دون اتصال على هذا الجهاز."}</p>
@@ -889,18 +889,18 @@ export default function HomePage() {
         <button className="mobile-menu-toggle" onClick={() => setMobileNavOpen(!mobileNavOpen)} aria-label="فتح القائمة">
           {mobileNavOpen ? "✕" : "☰"}
         </button>
-        <div className="mobile-brand-mark">R</div>
-        <strong>{snapshot.name || "REE"}</strong>
+        <div className="mobile-brand-mark">س</div>
+        <strong>{snapshot.name || "السيستم"}</strong>
         <span className={"mobile-online-dot " + (isOnline ? "is-online" : "is-offline")} />
       </div>
 
       <div className="app-shell">
         <aside className={"sidebar" + (mobileNavOpen ? " open" : "")}>
           <div className="brand">
-            <div className="brand-logo">R</div>
+            <div className="brand-logo">س</div>
             <div className="brand-copy">
               <strong>{snapshot.name || "REE"}</strong>
-              <small>نظام إدارة المحلات</small>
+              <small>نظام إدارة الأعمال</small>
             </div>
             <span className="brand-version">PRO</span>
           </div>
@@ -961,12 +961,12 @@ export default function HomePage() {
 
           <div className="sidebar-bottom">
             <div className="user-card">
-              <div className="user-avatar">{(auth.user.username || "R").slice(0, 1).toUpperCase()}</div>
+              <div className="user-avatar">{(auth.user.username || "س").slice(0, 1).toUpperCase()}</div>
               <div className="user-meta"><b>{auth.user.username}</b><small>مالك الحساب</small></div>
               <span className="user-help">؟</span>
             </div>
             <button className="logout-button" onClick={logout}><span>⇥</span> تسجيل الخروج</button>
-            <div className="sidebar-copyright">REE ERP · إدارة متكاملة للمحل</div>
+            <div className="sidebar-copyright">السيستم · إدارة متكاملة للأعمال</div>
           </div>
         </aside>
 
@@ -975,16 +975,16 @@ export default function HomePage() {
             <div className="topbar-right">
               <div className="branch-meta">
                 <b>الفرع الرئيسي</b>
-                <small>قاعدة بيانات REE الرئيسية</small>
+                <small>قاعدة بيانات السيستم الرئيسية</small>
               </div>
-              <div className="branch-avatar">R</div>
+              <div className="branch-avatar">س</div>
               <button className="top-menu-button" onClick={() => setMobileNavOpen(!mobileNavOpen)} aria-label="القائمة">☰</button>
             </div>
             <div className="topbar-left">
               <span className="top-icon">♙</span>
               <span className="top-icon">▣</span>
               <span className="top-icon">♧</span>
-              <span className="trial-chip">✦ تشغيل REE</span>
+              <span className="trial-chip">✦ تشغيل السيستم</span>
               <span className="database-chip">⌄　البيانات الرئيسية</span>
               <span className={"connection-chip " + (isOnline ? "online" : "offline")}>
                 <i /> {isOnline ? "متصل" : "أوفلاين"}
@@ -1026,9 +1026,9 @@ export default function HomePage() {
                 <section className="mobile-app-banner">
                   <div className="mobile-app-copy">
                     <b>شغلك موجود كمان على موبايلك</b>
-                    <span>استخدم REE من الهاتف أو ثبّته كتطبيق للوصول السريع إلى حسابك.</span>
+                    <span>استخدم السيستم من الهاتف أو ثبّته كتطبيق للوصول السريع إلى حسابك.</span>
                     <small>نفس الحساب · نفس البيانات · مزامنة تلقائية عند الاتصال</small>
-                    <button className="gold-button install-help" onClick={() => setSyncMessage("لتثبيت REE: افتح قائمة المتصفح على الهاتف واختر تثبيت التطبيق أو إضافة إلى الشاشة الرئيسية.")}>طريقة تثبيت التطبيق</button>
+                    <button className="gold-button install-help" onClick={() => setSyncMessage("لتثبيت السيستم: افتح قائمة المتصفح على الهاتف واختر تثبيت التطبيق أو إضافة إلى الشاشة الرئيسية.")}>طريقة تثبيت التطبيق</button>
                   </div>
                   <div className="qr-decoration" aria-hidden="true">
                     <svg viewBox="0 0 84 84" role="presentation">
