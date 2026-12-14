@@ -17,6 +17,7 @@ export type LicenseDeviceRecord = Document & {
   blockedAt?: Date;
   blockedReason?: string;
   userAgent?: string;
+  deviceSecretHash?: string;
   status?: string;
 };
 
