@@ -5,7 +5,7 @@
   "description": "السيستم - نسخة Windows محلية تعمل دون إنترنت",
   "main": "main.cjs",
   "scripts": {
-    "dist": "electron-builder --win nsis --ia32 --x64"
+    "dist": "electron-builder --win nsis --ia32 --x64 --publish never"
   },
   "devDependencies": {
     "electron": "22.3.27",
