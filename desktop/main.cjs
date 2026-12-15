@@ -213,23 +213,23 @@ async function listPrinters(event) {
   })).filter((printer) => printer.deviceName);
 }
 
-function printCurrentPage(event, options = {}) {
+async function printCurrentPage(event, options = {}) {
   assertTrustedAppSender(event);
   const silent = options.silent === true;
   const requestedName = String(options.deviceName || "").trim();
-  return new Promise(async (resolve) => {
-    try {
-      const printers = await event.sender.getPrintersAsync();
-      let deviceName = requestedName;
-      if (silent) {
-        if (!deviceName) deviceName = String(printers.find((printer) => printer.isDefault)?.name || "");
-        if (!deviceName || !printers.some((printer) => printer.name === deviceName)) {
-          return resolve({ ok: false, error: "اختر طابعة مثبتة قبل الطباعة الصامتة." });
-        }
-      } else if (deviceName && !printers.some((printer) => printer.name === deviceName)) {
-        return resolve({ ok: false, error: "الطابعة المحددة غير موجودة في هذا الكمبيوتر." });
+  try {
+    const printers = await event.sender.getPrintersAsync();
+    let deviceName = requestedName;
+    if (silent) {
+      if (!deviceName) deviceName = String(printers.find((printer) => printer.isDefault)?.name || "");
+      if (!deviceName || !printers.some((printer) => printer.name === deviceName)) {
+        return { ok: false, error: "اختر طابعة مثبتة قبل الطباعة الصامتة." };
       }
+    } else if (deviceName && !printers.some((printer) => printer.name === deviceName)) {
+      return { ok: false, error: "الطابعة المحددة غير موجودة في هذا الكمبيوتر." };
+    }
 
+    return await new Promise((resolve) => {
       event.sender.print({
         silent,
         printBackground: true,
@@ -239,10 +239,10 @@ function printCurrentPage(event, options = {}) {
           ? { ok: true }
           : { ok: false, error: String(failureReason || "تعذرت الطباعة.") });
       });
-    } catch (error) {
-      resolve({ ok: false, error: String(error && error.message || error) });
-    }
-  });
+    });
+  } catch (error) {
+    return { ok: false, error: String(error && error.message || error) };
+  }
 }
 
 async function saveCurrentPagePdf(event) {
