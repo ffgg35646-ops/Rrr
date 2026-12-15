@@ -281,7 +281,7 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
     const financeId = "business-finance:" + String(payload.systemKey || "") + ":" + String(incoming.id || "");
     if (snapshot.expenses.some((entry) => entry.id === financeId)) return false;
     const record = nested("record");
-    const system = snapshot.systemSettings.preferences?.businessSystems;
+    const system = snapshot.businessSystems;
     const modules = system && typeof system === "object" ? (system as Record<string, Record<string, Array<Record<string, unknown>>>>)[String(payload.systemKey || "")] : undefined;
     const existing = modules?.[String(payload.moduleKey || "")]?.find((row) => String(row.id || "") === String(record.id || ""));
     return existing ? branchMatches(existing.branchId) && (!record.branchId || branchMatches(record.branchId)) : (!record.branchId || branchMatches(record.branchId));
@@ -289,7 +289,7 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
   if (operation.type === "business.record.delete") {
     const financeId = "business-finance:" + String(payload.systemKey || "") + ":" + String(payload.recordId || "");
     if (snapshot.expenses.some((entry) => entry.id === financeId)) return false;
-    const system = snapshot.systemSettings.preferences?.businessSystems;
+    const system = snapshot.businessSystems;
     const modules = system && typeof system === "object" ? (system as Record<string, Record<string, Array<Record<string, unknown>>>>)[String(payload.systemKey || "")] : undefined;
     const record = modules?.[String(payload.moduleKey || "")]?.find((row) => String(row.id || "") === String(payload.recordId || ""));
     return Boolean(record && branchMatches(record.branchId));
@@ -398,7 +398,7 @@ export function canViewOperation(snapshot: ShopSnapshot, access: AccessContext, 
   }
   if (operation.type === "business.record.save") return matchesBranch(nestedRecord("record").branchId);
   if (operation.type === "business.record.delete") {
-    const system = snapshot.systemSettings.preferences?.businessSystems;
+    const system = snapshot.businessSystems;
     const modules = system && typeof system === "object"
       ? (system as Record<string, Record<string, Array<Record<string, unknown>>>>)[String(payload.systemKey || "")]
       : undefined;
@@ -492,7 +492,7 @@ export function restrictSnapshotForAccess(snapshot: ShopSnapshot, access: Access
     result.hrms = { employees: [], attendance: [], leaves: [], payroll: [], loans: [], shifts: [], rewards: [], applicants: [], evaluations: [] };
   }
   if (!canView("الأنظمة المتخصصة")) {
-    result.systemSettings = { ...result.systemSettings, preferences: { ...result.systemSettings.preferences, businessSystems: {} } };
+    result.businessSystems = {};
   }
   if (!canView("المستخدمون")) result.users = [];
   if (!canView("البائعون")) result.sellers = [];
@@ -572,23 +572,17 @@ export function restrictSnapshotForAccess(snapshot: ShopSnapshot, access: Access
     result.crmLeads = [];
     result.projects = [];
     result.projectTasks = [];
-    const preferences = result.systemSettings.preferences || {};
-    const sourceBusinessSystems = preferences.businessSystems && typeof preferences.businessSystems === "object"
-      ? preferences.businessSystems as Record<string, Record<string, unknown>>
-      : {};
-    const branchBusinessSystems: Record<string, Record<string, unknown>> = {};
+    const sourceBusinessSystems = result.businessSystems || {};
+    const branchBusinessSystems: ShopSnapshot["businessSystems"] = {};
     for (const [systemKey, modules] of Object.entries(sourceBusinessSystems)) {
       branchBusinessSystems[systemKey] = {};
       for (const [moduleKey, rows] of Object.entries(modules || {})) {
         branchBusinessSystems[systemKey][moduleKey] = Array.isArray(rows)
           ? rows.filter((row) => row && typeof row === "object" && String((row as Record<string, unknown>).branchId || "") === branchId)
-          : rows;
+          : [];
       }
     }
-    result.systemSettings = {
-      ...result.systemSettings,
-      preferences: { ...preferences, businessSystems: branchBusinessSystems }
-    };
+    result.businessSystems = branchBusinessSystems;
   }
   return result;
 }
