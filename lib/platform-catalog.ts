@@ -20,6 +20,7 @@ export type CustomDomain = {
   name: string;
   enabled: boolean;
   pageIds: string[];
+  aliases?: string[];
 };
 
 export type PlatformCatalog = {
@@ -123,7 +124,10 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
     const nameKey = name.toLocaleLowerCase();
     if (seenCustomDomainNames.has(nameKey)) return [];
     seenCustomDomainNames.add(nameKey);
-    return [{ ...item, name, enabled: item.enabled !== false, pageIds: Array.isArray(item.pageIds) ? [...new Set(item.pageIds.filter((id) => pages.some((page) => page.id === id)))] : [] }];
+    const aliases = Array.isArray(item.aliases)
+      ? [...new Set(item.aliases.filter((alias): alias is string => typeof alias === "string").map((alias) => alias.trim()).filter((alias) => alias && alias.toLocaleLowerCase() !== nameKey))]
+      : [];
+    return [{ ...item, name, aliases, enabled: item.enabled !== false, pageIds: Array.isArray(item.pageIds) ? [...new Set(item.pageIds.filter((id) => pages.some((page) => page.id === id)))] : [] }];
   });
   return { pages, systems, customDomains };
 }
@@ -132,7 +136,10 @@ export function pagesForDomain(catalogValue: unknown, domainKey: string, customD
   const catalog = normalisePlatformCatalog(catalogValue);
   if (domainKey === "custom") {
     const name = customDomainName.trim().toLocaleLowerCase();
-    const rule = catalog.customDomains.find((entry) => entry.enabled && entry.name.trim().toLocaleLowerCase() === name);
+    const rule = catalog.customDomains.find((entry) => entry.enabled && (
+      entry.name.trim().toLocaleLowerCase() === name ||
+      (entry.aliases || []).some((alias) => alias.trim().toLocaleLowerCase() === name)
+    ));
     return new Set(rule?.pageIds || []);
   }
   const system = catalog.systems.find((entry) => entry.key === domainKey && entry.enabled);
