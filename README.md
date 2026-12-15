@@ -56,7 +56,7 @@ The Windows portable build packages the application interface and static assets 
 1. Build on a Windows GitHub Actions runner with `npm install`, `npm install --prefix desktop`, then `npm run desktop:build`.
 2. Download the `System-Windows-Portable` artifact from the Windows Offline Portable Build workflow and run the x64 or ia32 executable matching the computer.
 3. On first run, the app creates the local administrator automatically.
-4. Sign in with **admin / 1234**. Change this initial password after signing in.
+4. Sign in with **admin / 1234** on a fresh installation. The program requires a new password of at least eight characters before opening the workspace. Existing installations still using the factory password are prompted to change it on the next launch.
 5. Create other local users and roles from **المستخدمين المحليين**. Supported sales, purchases, stock, cash, accounting and management records are saved on that computer.
 
 The local database uses the Windows app's persistent browser-storage profile (IndexedDB/Dexie). It is not a shared cloud database, and the portable build intentionally does not pair or synchronize with the website. Public internet features such as the hosted customer menu, public invoice links, email delivery and remote device pairing require an online service and are not available in this standalone build. Keep regular backups using the local backup screen. The Windows package uses Electron 22.3.27 for the existing legacy-Windows compatibility target.
