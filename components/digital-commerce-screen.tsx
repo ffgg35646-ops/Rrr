@@ -23,6 +23,7 @@ export default function DigitalCommerceScreen({ snapshot, authSession }: Props) 
   const [paymentAccounts, setPaymentAccounts] = useState<Record<string, string>>({});
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [offlineOnly, setOfflineOnly] = useState(false);
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const headers = { Authorization: "Bearer " + (authSession?.token || ""), "Content-Type": "application/json" };
 
@@ -41,6 +42,12 @@ export default function DigitalCommerceScreen({ snapshot, authSession }: Props) 
     setOrders(data.orders || []);
   }
   useEffect(() => {
+    const desktopOffline = Boolean((window as Window & { rrrDesktop?: { offlineOnly?: boolean } }).rrrDesktop?.offlineOnly);
+    setOfflineOnly(desktopOffline);
+    if (desktopOffline) {
+      setMessage("المنيو العام واستقبال طلبات العملاء يحتاجان إلى موقع متصل بالإنترنت. بقية إدارة المتجر تعمل محليًا دون اتصال.");
+      return;
+    }
     void load().catch((error) => setMessage(getUserFacingError(error, "تعذر إتمام العملية الآن، يمكنك التجربة لاحقًا.")));
   }, []);
 
@@ -134,9 +141,9 @@ export default function DigitalCommerceScreen({ snapshot, authSession }: Props) 
         </label>
         <label><input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} /> تفعيل المنيو</label>
       </div>
-      <button type="button" className="erp-action primary" disabled={busy || !branchId} onClick={() => void save()}>حفظ المنيو</button>
-      {slug && <p>الرابط: <a href={"/menu/" + slug} target="_blank" rel="noreferrer">{origin}/menu/{slug}</a></p>}
-      {slug && <p><a href={"https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=" + encodeURIComponent(origin + "/menu/" + slug)} target="_blank" rel="noreferrer">عرض QR Code</a></p>}
+      <button type="button" className="erp-action primary" disabled={offlineOnly || busy || !branchId} onClick={() => void save()}>حفظ المنيو</button>
+      {!offlineOnly && slug && <p>الرابط: <a href={"/menu/" + slug} target="_blank" rel="noreferrer">{origin}/menu/{slug}</a></p>}
+      {!offlineOnly && slug && <p><a href={"https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=" + encodeURIComponent(origin + "/menu/" + slug)} target="_blank" rel="noreferrer">عرض QR Code</a></p>}
     </section>
 
     <section className="erp-panel">
@@ -151,17 +158,17 @@ export default function DigitalCommerceScreen({ snapshot, authSession }: Props) 
           <td>{activeBranches.find((branch) => branch.id === order.branchId)?.n || "—"}</td>
           <td>{order.total.toLocaleString("ar-EG")} ج.م</td>
           <td>{order.invoiceId
-            ? <><b>{order.invoiceCode || order.invoiceId}</b> <button type="button" className="erp-action secondary" disabled={busy} onClick={() => void share(order.invoiceId!)}>رابط الفاتورة</button></>
+            ? <><b>{order.invoiceCode || order.invoiceId}</b> <button type="button" className="erp-action secondary" disabled={offlineOnly || busy} onClick={() => void share(order.invoiceId!)}>رابط الفاتورة</button></>
             : "لم تصدر بعد"}</td>
-          <td><select aria-label={"طريقة تحصيل الطلب " + order.id} value={paymentAccounts[order.id] ?? "-1"} disabled={busy || order.status !== "جاهز"} onChange={(event) => setPaymentAccounts((current) => ({ ...current, [order.id]: event.target.value }))}>
+          <td><select aria-label={"طريقة تحصيل الطلب " + order.id} value={paymentAccounts[order.id] ?? "-1"} disabled={offlineOnly || busy || order.status !== "جاهز"} onChange={(event) => setPaymentAccounts((current) => ({ ...current, [order.id]: event.target.value }))}>
             {paymentOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
           </select><small>{order.paymentStatus || ""}</small></td>
-          <td><select aria-label={"حالة الطلب " + order.id} value={order.status} disabled={busy || ["تم التسليم", "ملغي"].includes(order.status)} onChange={(event) => void status(order, event.target.value)}>
+          <td><select aria-label={"حالة الطلب " + order.id} value={order.status} disabled={offlineOnly || busy || ["تم التسليم", "ملغي"].includes(order.status)} onChange={(event) => void status(order, event.target.value)}>
             {nextStatuses(order.status).map((next) => <option key={next} value={next}>{next}</option>)}
           </select></td>
         </tr>)}{!orders.length && <tr><td colSpan={8}>لا توجد طلبات واردة.</td></tr>}</tbody>
       </table></div>
-      <button type="button" className="erp-action secondary" disabled={busy} onClick={() => void load()}>تحديث الطلبات</button>
+      <button type="button" className="erp-action secondary" disabled={offlineOnly || busy} onClick={() => void load()}>تحديث الطلبات</button>
     </section>
 
     <section className="erp-panel">
@@ -172,7 +179,7 @@ export default function DigitalCommerceScreen({ snapshot, authSession }: Props) 
         <tbody>{invoices.map((doc) => <tr key={doc.id}>
           <td>{doc.code}</td><td>{doc.date}</td><td>{doc.total.toLocaleString("ar-EG")} ج.م</td>
           <td>{snapshot.parties.find((party) => party.id === doc.partyId)?.n || "عميل نقدي"}</td>
-          <td><button type="button" className="erp-action secondary" disabled={busy} onClick={() => void share(doc.id)}>إنشاء رابط ومشاركته</button></td>
+          <td><button type="button" className="erp-action secondary" disabled={offlineOnly || busy} onClick={() => void share(doc.id)}>إنشاء رابط ومشاركته</button></td>
         </tr>)}{!invoices.length && <tr><td colSpan={5}>لا توجد فواتير بيع.</td></tr>}</tbody>
       </table></div>
     </section>
