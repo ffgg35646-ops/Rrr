@@ -55,38 +55,41 @@ jobs:
       - name: Install application dependencies
         run: npm install --no-audit --no-fund
 
-      - name: Build the offline application bundle
-        run: npm run desktop:build
-
       - name: Install desktop packaging dependencies
         run: npm install --prefix desktop --no-audit --no-fund
 
-      - name: Build Windows 7 offline setup installers (ia32 + x64)
-        run: npm --prefix desktop run dist -- --publish never
+      - name: Build offline app bundle and Windows 7 setup installers
+        run: npm run desktop:build
 
-      - name: Install x64 setup silently and smoke-test the installed application
+      - name: Install and smoke-test both offline setup architectures
         shell: pwsh
         run: |
-          $setup = Get-ChildItem -Path "desktop/release/*x64*Setup.exe" -File | Select-Object -First 1
-          if (-not $setup) { throw "The x64 offline setup installer was not produced." }
+          foreach ($arch in @("x64", "ia32")) {
+            $setup = Get-ChildItem -Path "desktop/release/*$arch*Setup.exe" -File | Select-Object -First 1
+            if (-not $setup) { throw "The $arch offline setup installer was not produced." }
 
-          $installDir = Join-Path $env:RUNNER_TEMP "RRR-Windows7-Smoke"
-          if (Test-Path $installDir) { Remove-Item -LiteralPath $installDir -Recurse -Force }
-          Start-Process -FilePath $setup.FullName -ArgumentList @("/S", "/D=$installDir") -Wait -NoNewWindow
+            $installDir = Join-Path $env:RUNNER_TEMP ("RRR-Windows7-Smoke-" + $arch)
+            if (Test-Path $installDir) { Remove-Item -LiteralPath $installDir -Recurse -Force }
+            Start-Process -FilePath $setup.FullName -ArgumentList @("/S", "/D=$installDir") -Wait -NoNewWindow
 
-          $application = Get-ChildItem -LiteralPath $installDir -Filter "*.exe" -File -Recurse |
-            Where-Object { $_.Name -notmatch "Uninstall" } | Select-Object -First 1
-          if (-not $application) { throw "The application executable was not found after silent installation." }
+            $application = Get-ChildItem -LiteralPath $installDir -Filter "*.exe" -File -Recurse |
+              Where-Object { $_.Name -notmatch "Uninstall" } | Select-Object -First 1
+            if (-not $application) { throw "The $arch application executable was not found after installation." }
 
-          $resultFile = Join-Path $env:RUNNER_TEMP "rrr-smoke-result.json"
-          $env:RRR_PORTABLE_SMOKE_TEST = "1"
-          $env:RRR_PORTABLE_SMOKE_RESULT = $resultFile
-          $process = Start-Process -FilePath $application.FullName -PassThru -Wait -NoNewWindow
-          if ($process.ExitCode -ne 0) { throw "Installed application smoke test failed with exit code $($process.ExitCode)." }
-          if (-not (Test-Path $resultFile)) { throw "The installed application did not write its smoke-test result." }
-          $smoke = Get-Content -LiteralPath $resultFile -Raw | ConvertFrom-Json
-          if (-not $smoke.ok) { throw "Installed application smoke test failed: $($smoke | ConvertTo-Json -Depth 8)" }
-          Write-Host "Installed offline application started successfully. Loaded assets: $($smoke.loadedAssetCount)"
+            $resultFile = Join-Path $env:RUNNER_TEMP ("rrr-smoke-" + $arch + ".json")
+            Remove-Item -LiteralPath $resultFile -Force -ErrorAction SilentlyContinue
+            $env:RRR_PORTABLE_SMOKE_TEST = "1"
+            $env:RRR_PORTABLE_SMOKE_RESULT = $resultFile
+            $process = Start-Process -FilePath $application.FullName -PassThru -Wait -NoNewWindow
+            if ($process.ExitCode -ne 0) { throw "$arch installed application smoke test failed with exit code $($process.ExitCode)." }
+            if (-not (Test-Path $resultFile)) { throw "The $arch application did not write its smoke-test result." }
+            $smoke = Get-Content -LiteralPath $resultFile -Raw | ConvertFrom-Json
+            if (-not $smoke.ok) { throw "$arch installed application smoke test failed: $($smoke | ConvertTo-Json -Depth 8)" }
+            Write-Host "$arch Windows 7 offline installer and application passed. Loaded assets: $($smoke.loadedAssetCount)"
+          }
+
+          Remove-Item Env:RRR_PORTABLE_SMOKE_TEST -ErrorAction SilentlyContinue
+          Remove-Item Env:RRR_PORTABLE_SMOKE_RESULT -ErrorAction SilentlyContinue
 
       - name: Upload Windows 7 offline setup installers
         uses: actions/upload-artifact@v4
