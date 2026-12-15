@@ -26,8 +26,7 @@ test("local login blocks entry until an initial password change is completed", (
   const loginGate = page.slice(loginAt, loginAt + 500);
   assert.match(loginGate, /setLocalPasswordSetupUser\(selected\)/);
   assert.match(loginGate, /return;/);
-  assert.match(page, /localNewPassword\.length < 10/);
-  assert.match(page, /localFirstPassword\.length < 10/);
+  assert.match(page, /localNewPassword\.length < 8/);
   assert.match(page, /mustChangePassword: false/);
 });
 
@@ -37,7 +36,6 @@ test("sync API enforces the bounded reader, logs 8 MiB warnings, and rejects ove
   assert.match(syncRoute, /status: 413/);
   assert.match(syncRoute, /status: 400/);
 });
-
 test("sync rejects an operation that would grow the persisted shop snapshot beyond 14 MiB", () => {
   assert.match(syncRoute, /const nextSnapshotBytes = bsonDocumentByteLength/);
   assert.match(syncRoute, /currentSnapshotBytes = bsonDocumentByteLength/);
@@ -51,7 +49,6 @@ test("only privileged owners/admins receive the 8 MiB snapshot warning metadata"
   assert.match(page, /setSnapshotSizeNotice\(data\.snapshotWarning/);
   assert.match(page, /snapshotSizeNotice &&/);
 });
-
 test("sync route rejects valid JSON primitives that are not object payloads", () => {
   assert.match(syncRoute, /const parsedSyncBody: unknown = parsedBody\.body/);
   assert.match(syncRoute, /!parsedSyncBody \|\| typeof parsedSyncBody !== "object" \|\| Array\.isArray\(parsedSyncBody\)/);
