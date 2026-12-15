@@ -63,7 +63,7 @@ The Windows installer contains the complete local application and static assets.
 3. The installer places the complete offline app bundle locally and creates Start Menu and Desktop shortcuts. No online bootstrap or OTA download is performed.
 4. On a fresh installation, sign in with **admin / 1234**. The existing first-run password-change screen and eight-character minimum remain unchanged.
 5. Create other local users and roles from **المستخدمين المحليين**. Records stay in the local Windows profile and remain available without internet.
-6. The app includes native printer discovery and selection, silent printing through the installed Windows printer driver, saving the current page as PDF, and RAW ESC/POS spooler support for compatible thermal printers.
+6. The app includes native printer discovery and selection, silent page printing, silent PDF file printing with automatic or selected paper sizing, saving the current page as PDF, RAW ESC/POS spooler support, app-version display, and local diagnostic log/error events.
 
 ### Windows offline printing
 
