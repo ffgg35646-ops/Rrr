@@ -58,8 +58,8 @@ In a normal web browser, complete one successful online login before using that 
 
 The Windows portable build packages the application interface and static assets inside the executable. It opens directly into the local application; it does not ask for a website URL, does not require Vercel or MongoDB, and does not need an internet connection for normal local work.
 
-1. Build on a Windows GitHub Actions runner with `npm install`, `npm install --prefix desktop`, then `npm run desktop:build`.
-2. Download the `System-Windows-Portable` artifact from the Windows Offline Portable Build workflow and run the x64 or ia32 executable matching the computer.
+1. Build on a Windows GitHub Actions runner with `npm install`, `npm install --prefix desktop`, then `npm run desktop:build`. This creates the static offline app bundle before packaging.
+2. Download the `System-Windows-Portable` artifact from the REE Build Check workflow. It contains separate x64 and ia32 executables for Windows 7 compatibility.
 3. On first run, the app creates the local administrator automatically.
 4. Sign in with **admin / 1234** on a fresh installation. The program requires a new password of at least ten characters before opening the workspace. Existing installations still using the factory password are prompted to change it on the next launch.
 5. Create other local users and roles from **المستخدمين المحليين**. Supported sales, purchases, stock, cash, accounting and management records are saved on that computer.
