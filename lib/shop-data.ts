@@ -4061,7 +4061,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!originalJournal) {
         const paid = paymentParts ? totalOf(paymentParts, (part) => Number(part.amount)) : 0;
         const due = isSale && !isReturn ? (paymentParts ? Math.max(0, amount - paid) : account < 0 ? amount : 0) : 0;
-        postInvoiceJournal(state, { ...operation, id: invoiceId, createdAt: doc.createdAt } as ShopOperation, doc, amount, isSale, isReturn, account, paymentParts, due, doc.date || cancellationDate);
+        postInvoiceJournal(state, { ...operation, id: invoiceId, createdAt: doc.createdAt } as ShopOperation, doc, amount, isSale, isReturn, account, paymentParts, due, cancellationDate);
       }
       const sourceJournal = state.journalEntries.find((entry) => entry.id === "invoice-journal:" + invoiceId || entry.sourceDocumentId === invoiceId);
       if (sourceJournal && !state.journalEntries.some((entry) => entry.reversalOf === sourceJournal.id)) {
