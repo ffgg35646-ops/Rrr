@@ -1,15 +1,21 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ChangeEvent } from "react";
 import { getSavedPrinterName, savePrinterName } from "@/lib/desktop-print";
 
 type PrinterInfo = { name: string; displayName: string; description?: string; isDefault: boolean; status?: number };
+type DesktopLogEntry = { at: string; level: string; message: string; details?: unknown };
 type Bridge = {
   offlineOnly?: boolean;
   getPrinters?: () => Promise<PrinterInfo[]>;
-  printCurrentPage?: (options?: { printerName?: string; silent?: boolean }) => Promise<{ ok: boolean; error?: string }>;
+  printCurrentPage?: (options?: { printerName?: string; silent?: boolean }) => Promise<{ ok: boolean; error?: string; code?: string }>;
+  printPdf?: (payload: { printerName?: string; dataBase64: string; paperSize?: string | { width: number; height: number } }) => Promise<{ ok: boolean; error?: string; code?: string; pageWidthMicrons?: number; pageHeightMicrons?: number }>;
   saveCurrentPagePdf?: () => Promise<{ ok: boolean; canceled?: boolean; error?: string; filePath?: string }>;
   printRaw?: (payload: { printerName?: string; dataBase64: string }) => Promise<{ ok: boolean; error?: string }>;
+  getAppVersion?: () => Promise<string>;
+  getLogs?: () => Promise<DesktopLogEntry[]>;
+  onLog?: (callback: (entry: DesktopLogEntry) => void) => () => void;
+  onError?: (callback: (entry: DesktopLogEntry) => void) => () => void;
 };
 
 function api(): Bridge | undefined {
@@ -29,9 +35,37 @@ export default function DesktopPrinterSettings() {
   const [selected, setSelected] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [version, setVersion] = useState("");
+  const [logs, setLogs] = useState<DesktopLogEntry[]>([]);
 
   useEffect(() => {
-    setDesktop(Boolean(api()?.offlineOnly));
+    const bridge = api();
+    const available = Boolean(bridge?.offlineOnly);
+    setDesktop(available);
+    if (!bridge || !available) return;
+
+    let active = true;
+    const append = (entry: DesktopLogEntry) => {
+      if (!active) return;
+      setLogs((current) => [...current, entry].slice(-12));
+    };
+    const unsubscribeLog = bridge.onLog?.(append);
+    const unsubscribeError = bridge.onError?.(append);
+
+    void bridge.getAppVersion?.().then((value) => {
+      if (active) setVersion(String(value || ""));
+    }).catch(() => undefined);
+    void bridge.getLogs?.().then((items) => {
+      if (active && Array.isArray(items)) {
+        setLogs((current) => [...items, ...current].slice(-12));
+      }
+    }).catch(() => undefined);
+
+    return () => {
+      active = false;
+      unsubscribeLog?.();
+      unsubscribeError?.();
+    };
   }, []);
 
   async function printPage() {
@@ -41,7 +75,7 @@ export default function DesktopPrinterSettings() {
     setMessage("");
     try {
       const result = await bridge.printCurrentPage({ printerName: selected, silent: true });
-      setMessage(result.ok ? "تم إرسال الصفحة إلى الطابعة." : result.error || "تعذرت الطباعة.");
+      setMessage(result.ok ? "تم إرسال الصفحة إلى الطابعة." : (result.error || "تعذرت الطباعة.") + (result.code ? " · " + result.code : ""));
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "تعذرت الطباعة.");
     } finally {
@@ -83,6 +117,38 @@ export default function DesktopPrinterSettings() {
     }
   }
 
+  async function printPdfFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    const bridge = api();
+    if (!file || !bridge?.printPdf) return;
+    if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
+      setMessage("اختر ملف PDF فقط.");
+      return;
+    }
+    if (file.size <= 0 || file.size > 20 * 1024 * 1024) {
+      setMessage("حجم ملف PDF يجب ألا يتجاوز 20 ميجابايت.");
+      return;
+    }
+    setBusy(true);
+    setMessage("جارٍ فحص أبعاد PDF وإرساله للطابعة...");
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const result = await bridge.printPdf({
+        printerName: selected,
+        dataBase64: base64(bytes),
+        paperSize: "auto"
+      });
+      setMessage(result.ok
+        ? "تم إرسال ملف PDF للطابعة " + selected + " بمقاس " + Math.round(Number(result.pageWidthMicrons || 0) / 1000) + " × " + Math.round(Number(result.pageHeightMicrons || 0) / 1000) + " مم."
+        : (result.error || "تعذرت طباعة ملف PDF.") + (result.code ? " · " + result.code : ""));
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "تعذرت طباعة ملف PDF.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function rawTest() {
     const bridge = api();
     if (!bridge?.printRaw || !selected) return;
@@ -109,9 +175,12 @@ export default function DesktopPrinterSettings() {
   return <>
     <button type="button" className="sync-button" onClick={() => { setOpen(true); void refresh(); }}>الطابعات والطباعة</button>
     {open && <div role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setOpen(false); }} style={{ position: "fixed", inset: 0, zIndex: 10000, background: "#0b1c32a8", display: "grid", placeItems: "center", padding: 18 }}>
-      <section role="dialog" aria-modal="true" aria-labelledby="desktop-printer-title" dir="rtl" style={{ width: "min(520px, 100%)", maxHeight: "85vh", overflow: "auto", background: "#fff", color: "#10213f", borderRadius: 16, padding: 22, boxShadow: "0 24px 80px #0003", display: "grid", gap: 14 }}>
+      <section role="dialog" aria-modal="true" aria-labelledby="desktop-printer-title" dir="rtl" style={{ width: "min(560px, 100%)", maxHeight: "88vh", overflow: "auto", background: "#fff", color: "#10213f", borderRadius: 16, padding: 22, boxShadow: "0 24px 80px #0003", display: "grid", gap: 14 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
-          <h2 id="desktop-printer-title" style={{ margin: 0 }}>إعدادات الطابعات</h2>
+          <div>
+            <h2 id="desktop-printer-title" style={{ margin: 0 }}>إعدادات الطابعات</h2>
+            <small style={{ color: "#667085" }}>نسخة Windows المحلية · {version ? "الإصدار " + version : "قراءة الإصدار..."}</small>
+          </div>
           <button type="button" onClick={() => setOpen(false)} aria-label="إغلاق" style={{ border: 0, background: "#eef2f7", borderRadius: 8, padding: "7px 12px", cursor: "pointer" }}>✕</button>
         </div>
         <div style={{ display: "grid", gap: 7 }}>
@@ -123,13 +192,32 @@ export default function DesktopPrinterSettings() {
           <button type="button" disabled={busy} onClick={() => void refresh()} style={{ justifySelf: "start", border: 0, background: "transparent", color: "#245a86", cursor: "pointer" }}>تحديث قائمة الطابعات</button>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button type="button" disabled={busy || !selected} onClick={() => { savePrinterName(selected); setMessage("تم حفظ الطابعة المختارة."); }} style={{ border: 0, borderRadius: 8, background: "#173653", color: "#fff", padding: "10px 14px", cursor: "pointer" }}>حفظ الاختيار</button>
-          <button type="button" disabled={busy || !selected} onClick={() => void printPage()} style={{ border: 0, borderRadius: 8, background: "#e9eff6", color: "#173653", padding: "10px 14px", cursor: "pointer" }}>طباعة صامتة</button>
+          <button type="button" disabled={busy || !selected} onClick={() => { savePrinterName(selected); setMessage("تم حفظ الطابعة المختارة على هذا الكمبيوتر."); }} style={{ border: 0, borderRadius: 8, background: "#173653", color: "#fff", padding: "10px 14px", cursor: "pointer" }}>حفظ الاختيار</button>
+          <button type="button" disabled={busy || !selected} onClick={() => void printPage()} style={{ border: 0, borderRadius: 8, background: "#e9eff6", color: "#173653", padding: "10px 14px", cursor: "pointer" }}>طباعة صامتة للصفحة</button>
           <button type="button" disabled={busy} onClick={() => void savePdf()} style={{ border: 0, borderRadius: 8, background: "#e9eff6", color: "#173653", padding: "10px 14px", cursor: "pointer" }}>حفظ الصفحة PDF</button>
           <button type="button" disabled={busy || !selected} onClick={() => void rawTest()} style={{ border: 0, borderRadius: 8, background: "#e9eff6", color: "#173653", padding: "10px 14px", cursor: "pointer" }}>اختبار طباعة RAW</button>
         </div>
-        <small style={{ color: "#667085", lineHeight: 1.8 }}>اختبار RAW يرسل أمر ESC/POS مباشرًا لطباعة نص اختباري باللغة الإنجليزية وقص الورق. الطباعة العادية تستخدم تعريف الطابعة وتدعم المستندات العربية.</small>
+        <div style={{ display: "grid", gap: 7, borderTop: "1px solid #e5eaf1", paddingTop: 13 }}>
+          <b>طباعة ملف PDF مباشر</b>
+          <small style={{ color: "#667085", lineHeight: 1.7 }}>اختر ملف PDF من الجهاز. يتم فحص مقاس الصفحة الأولى تلقائيًا ثم إرسال الملف للطابعة المحددة دون فتح نافذة طباعة Windows.</small>
+          <input type="file" accept="application/pdf,.pdf" disabled={busy || !selected} onChange={(event) => void printPdfFile(event)} />
+        </div>
+        <small style={{ color: "#667085", lineHeight: 1.8 }}>الطباعة الصامتة تستخدم تعريف Windows. وRAW مخصص للطابعات الحرارية المتوافقة؛ يجب أن تتوافق أوامر ESC/POS وترميز النص مع موديل الطابعة.</small>
         {message && <p role="status" style={{ margin: 0, padding: 10, background: "#f2f6fb", borderRadius: 8, lineHeight: 1.7 }}>{message}</p>}
+        <div style={{ borderTop: "1px solid #e5eaf1", paddingTop: 12, display: "grid", gap: 7 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <b>سجل التشغيل والأخطاء</b>
+            <button type="button" disabled={busy} onClick={() => void api()?.getLogs?.().then((items) => setLogs((items || []).slice(-12)))} style={{ border: 0, background: "transparent", color: "#245a86", cursor: "pointer" }}>تحديث السجل</button>
+          </div>
+          <div aria-live="polite" style={{ display: "grid", gap: 6, maxHeight: 150, overflow: "auto" }}>
+            {!logs.length && <small style={{ color: "#667085" }}>لا توجد أحداث مسجلة بعد.</small>}
+            {logs.slice(-12).reverse().map((entry, index) => <div key={entry.at + entry.message + index} style={{ padding: 8, borderRadius: 7, background: entry.level === "error" ? "#fff1f0" : "#f5f7fa", color: entry.level === "error" ? "#9b1c1c" : "#344054", fontSize: 12, display: "grid", gap: 3 }}>
+              <span><b>{entry.level === "error" ? "خطأ" : "سجل"}:</b> {entry.message}</span>
+              <small dir="ltr" style={{ textAlign: "right", color: "#667085" }}>{entry.at}</small>
+              {entry.details !== undefined && entry.details !== null && <code dir="ltr" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{typeof entry.details === "string" ? entry.details : JSON.stringify(entry.details)}</code>}
+            </div>)}
+          </div>
+        </div>
       </section>
     </div>}
   </>;
