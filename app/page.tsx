@@ -1356,8 +1356,8 @@ export default function HomePage() {
     if (page === "ملاحظاتي") return true;
     const explicit = roleDefinition?.pages?.[page];
     if (typeof explicit === "boolean") return explicit;
-    const module = pagePermission[page];
-    return Boolean(module && hasModulePermission(snapshot, pageRoleAccess, module, "view"));
+    const permissionModuleName = pagePermission[page];
+    return Boolean(permissionModuleName && hasModulePermission(snapshot, pageRoleAccess, permissionModuleName, "view"));
   };
   const domainAllowsPage = (page: string) => isPrivilegedPageUser || domainPageIds.has("page:" + page) || domainPages.some(entry => entry.targetPage === page);
   const canViewActivePage = activePage === "الرئيسية" || (domainAllowsPage(activePage) && roleAllowsPage(activePage));
