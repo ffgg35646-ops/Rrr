@@ -97,22 +97,24 @@ export default function OwnerAdminPage() {
     return data;
   }, [token]);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (includeCatalog = true) => {
     const [deviceData, codeData, settingsData] = await Promise.all([
       api("/api/owner-admin/devices"),
       api("/api/owner-admin/codes"),
-      api("/api/owner-admin/settings")
+      includeCatalog ? api("/api/owner-admin/settings") : Promise.resolve(null)
     ]);
     setDevices(deviceData.devices || []);
     setCodes(codeData.codes || []);
-    setWhatsapp(settingsData.whatsapp || "");
-    const nextCatalog = settingsData.systemCatalog || DEFAULT_PLATFORM_CATALOG;
-    const nextCatalogJson = JSON.stringify(nextCatalog);
-    savedCatalogJsonRef.current = nextCatalogJson;
-    latestCatalogJsonRef.current = nextCatalogJson;
-    catalogReadyRef.current = true;
-    setCatalogSaveState("saved");
-    setSystemCatalog(nextCatalog);
+    if (settingsData) {
+      setWhatsapp(settingsData.whatsapp || "");
+      const nextCatalog = settingsData.systemCatalog || DEFAULT_PLATFORM_CATALOG;
+      const nextCatalogJson = JSON.stringify(nextCatalog);
+      savedCatalogJsonRef.current = nextCatalogJson;
+      latestCatalogJsonRef.current = nextCatalogJson;
+      catalogReadyRef.current = true;
+      setCatalogSaveState("saved");
+      setSystemCatalog(nextCatalog);
+    }
   }, [api]);
 
   useEffect(() => {
@@ -200,7 +202,7 @@ export default function OwnerAdminPage() {
         method: "PATCH",
         body: JSON.stringify({ deviceId: device.deviceId, platform: device.platform, action: block ? "block" : "unblock", reason })
       });
-      await refresh();
+      await refresh(false);
       setMessage(block ? "تم حظر الجهاز." : "تم رفع الحظر.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "تعذر تحديث حالة الجهاز.");
@@ -212,7 +214,7 @@ export default function OwnerAdminPage() {
     try {
       const data = await api("/api/owner-admin/codes", { method: "POST", body: JSON.stringify({}) });
       setNewCode(data.code || "");
-      await refresh();
+      await refresh(false);
       setMessage("تم إنشاء كود جديد. انسخه الآن، فلن يظهر كاملًا مرة أخرى داخل سجل الأكواد.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "تعذر إنشاء الكود.");
