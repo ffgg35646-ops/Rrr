@@ -14,6 +14,7 @@ type DesktopPrintBridgeApi = {
   getPrinters?: () => Promise<DesktopPrinter[]>;
   printCurrentPage?: (options?: { silent?: boolean; deviceName?: string }) => Promise<NativePrintResult>;
   saveCurrentPagePdf?: () => Promise<NativePrintResult>;
+  printRaw?: (printerName: string, data: Uint8Array) => Promise<{ ok: boolean; bytesWritten?: number; error?: string }>;
 };
 
 declare global {
@@ -107,6 +108,28 @@ export default function DesktopPrintBridge() {
       setBusy(false);
     }
   }
+  async function rawPrinterTest() {
+    const bridge = window.rrrDesktop;
+    if (!selectedPrinter || !bridge?.printRaw) {
+      setMessage("اختر طابعة قبل اختبار RAW.");
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    try {
+      const text = new TextEncoder().encode("RRR RAW PRINTER TEST\\r\\n----------------------\\r\\nIf this text is readable, RAW printing is working.\\r\\n\\r\\n\\r\\n");
+      const prefix = new Uint8Array([0x1b, 0x40]);
+      const bytes = new Uint8Array(prefix.length + text.length);
+      bytes.set(prefix, 0);
+      bytes.set(text, prefix.length);
+      const result = await bridge.printRaw(selectedPrinter, bytes);
+      setMessage(result.ok ? "تم إرسال اختبار RAW إلى الطابعة." : result.error || "تعذر إرسال اختبار RAW.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "فشل اختبار الطباعة الخام.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   if (!desktop) return null;
 
@@ -136,6 +159,7 @@ export default function DesktopPrintBridge() {
               <button type="button" onClick={() => window.print()} disabled={busy}>طباعة عادية</button>
               <button type="button" onClick={() => void savePdf()} disabled={busy}>حفظ PDF</button>
             </div>
+            <button type="button" onClick={() => void rawPrinterTest()} disabled={busy || !selectedPrinter}>اختبار الطباعة الحرارية RAW</button>
             {message && <small role="status" style={{ lineHeight: 1.7, color: "#344054" }}>{message}</small>}
           </section>
         )}
