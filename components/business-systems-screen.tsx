@@ -173,9 +173,9 @@ const moduleFields: Record<string, Field[][]> = {
 const EMPTY_ROWS: RecordRow[] = [];
 const makeId = () => typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : "biz-" + Date.now() + "-" + Math.random().toString(16).slice(2);
 const today = () => new Date().toLocaleDateString("en-CA");
-type Props = { page: string; snapshot: ShopSnapshot; onCommit: (type: string, payload: Record<string, unknown>) => Promise<void>; onNavigate: (page: string) => void };
+type Props = { page: string; snapshot: ShopSnapshot; onCommit: (type: string, payload: Record<string, unknown>) => Promise<void>; onNavigate: (page: string) => void; allowedSystemKeys?: string[] };
 
-export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavigate }: Props) {
+export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavigate, allowedSystemKeys }: Props) {
   const selected = systems.find((system) => system.name === page);
   const [activeModule, setActiveModule] = useState("");
   const [editing, setEditing] = useState<RecordRow | null>(null);
@@ -428,9 +428,11 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     finally { setBusy(false); }
   };
 
+  const visibleSystems = allowedSystemKeys ? systems.filter(system => allowedSystemKeys.includes(system.key)) : systems;
+  if (selected && allowedSystemKeys && !allowedSystemKeys.includes(selected.key)) return <div className="erp-workspace"><section className="erp-panel"><h2>هذا النظام غير متاح لمجالك الحالي</h2><p className="erp-muted">غيّر مجال النشاط أو راجع مدير النظام لتحديث الصفحات المسموح بها.</p><button type="button" className="erp-action secondary" onClick={() => onNavigate("الرئيسية")}>العودة للرئيسية</button></section></div>;
   if (!selected) return <div className="erp-workspace">
     <section className="erp-panel"><div className="erp-page-title"><div><span>RRR BUSINESS SUITE</span><h2>الأنظمة المتخصصة</h2></div><small>منصة واحدة لإدارة أنشطة متعددة</small></div><p className="erp-muted">اختر النشاط لبدء تسجيل بياناته. كل نشاط وقسم يحتفظ بسجلاته بصورة مستقلة داخل قاعدة بيانات RRR المحلية.</p></section>
-    <div className="erp-summary-grid">{systems.map((system) => <article className="erp-panel" key={system.key}><div className="erp-page-title"><div><span>{system.english}</span><h2>{system.name}</h2></div><b>{system.modules.length} أقسام</b></div><p className="erp-muted">{system.description}</p><button type="button" className="erp-action primary" onClick={() => { setActiveModule(""); onNavigate(system.name); }}>فتح النظام</button></article>)}</div>
+    <div className="erp-summary-grid">{visibleSystems.map((system) => <article className="erp-panel" key={system.key}><div className="erp-page-title"><div><span>{system.english}</span><h2>{system.name}</h2></div><b>{system.modules.length} أقسام</b></div><p className="erp-muted">{system.description}</p><button type="button" className="erp-action primary" onClick={() => { setActiveModule(""); onNavigate(system.name); }}>فتح النظام</button></article>)}</div>
   </div>;
 
   return <div className="erp-workspace">

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { DEFAULT_PLATFORM_CATALOG, PAGE_GROUPS, type PlatformCatalog } from "@/lib/platform-catalog";
 
 type Device = {
   deviceId: string;
@@ -64,6 +65,12 @@ export default function OwnerAdminPage() {
   const [devices, setDevices] = useState<Device[]>([]);
   const [codes, setCodes] = useState<CodeRecord[]>([]);
   const [whatsapp, setWhatsapp] = useState("");
+  const [systemCatalog, setSystemCatalog] = useState<PlatformCatalog>(DEFAULT_PLATFORM_CATALOG);
+  const [newDomainName, setNewDomainName] = useState("");
+  const [newSystemName, setNewSystemName] = useState("");
+  const [newSystemTarget, setNewSystemTarget] = useState("");
+  const [newPageLabel, setNewPageLabel] = useState("");
+  const [newPageTarget, setNewPageTarget] = useState("");
   const [newCode, setNewCode] = useState("");
   const [query, setQuery] = useState("");
   const [platformFilter, setPlatformFilter] = useState("all");
@@ -91,6 +98,7 @@ export default function OwnerAdminPage() {
     setDevices(deviceData.devices || []);
     setCodes(codeData.codes || []);
     setWhatsapp(settingsData.whatsapp || "");
+    setSystemCatalog(settingsData.systemCatalog || DEFAULT_PLATFORM_CATALOG);
   }, [api]);
 
   useEffect(() => {
@@ -161,6 +169,57 @@ export default function OwnerAdminPage() {
     } finally { setBusy(false); }
   }
 
+  async function saveSystemCatalog() {
+    setBusy(true); setMessage("");
+    try {
+      const data = await api("/api/owner-admin/settings", { method: "PUT", body: JSON.stringify({ systemCatalog }) });
+      setSystemCatalog(data.systemCatalog || systemCatalog);
+      setMessage("تم حفظ الأنظمة والصفحات وقواعد المجالات.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "تعذر حفظ إعدادات الأنظمة.");
+    } finally { setBusy(false); }
+  }
+
+  function toggleSystemPage(systemKey: string, pageId: string, checked: boolean) {
+    setSystemCatalog(current => ({ ...current, systems: current.systems.map(system => system.key === systemKey
+      ? { ...system, pageIds: checked ? [...new Set([...system.pageIds, pageId])] : system.pageIds.filter(id => id !== pageId) }
+      : system) }));
+  }
+
+  function toggleDomainPage(domainId: string, pageId: string, checked: boolean) {
+    setSystemCatalog(current => ({ ...current, customDomains: current.customDomains.map(domain => domain.id === domainId
+      ? { ...domain, pageIds: checked ? [...new Set([...domain.pageIds, pageId])] : domain.pageIds.filter(id => id !== pageId) }
+      : domain) }));
+  }
+
+  function addCustomSystem(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const name = newSystemName.trim();
+    const targetPage = newSystemTarget;
+    if (!name || !targetPage) return;
+    const key = "custom-" + Date.now();
+    const targetId = "page:" + targetPage;
+    setSystemCatalog(current => ({ ...current, systems: [...current.systems, { key, name, targetPage, enabled: true, pageIds: [targetId] }] }));
+    setNewSystemName(""); setNewSystemTarget("");
+  }
+
+  function addCustomDomain(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const name = newDomainName.trim();
+    if (!name) return;
+    setSystemCatalog(current => ({ ...current, customDomains: [...current.customDomains, { id: "domain-" + Date.now(), name, enabled: true, pageIds: [] }] }));
+    setNewDomainName("");
+  }
+
+  function addCustomPage(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const label = newPageLabel.trim();
+    const targetPage = newPageTarget;
+    if (!label || !targetPage) return;
+    setSystemCatalog(current => ({ ...current, pages: [...current.pages, { id: "custom-page:" + Date.now(), label, targetPage, group: "صفحات مخصصة", enabled: true }] }));
+    setNewPageLabel(""); setNewPageTarget("");
+  }
+
   async function saveWhatsapp(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setMessage("");
     try {
@@ -220,6 +279,65 @@ export default function OwnerAdminPage() {
                 ["أجهزة Windows", stats.windows], ["الأجهزة المحظورة", stats.blocked]
               ].map(([label, value]) => <div key={label} style={{ ...panel, padding: 17 }}><small style={{ color: "#718096" }}>{label}</small><strong style={{ display: "block", fontSize: 27, marginTop: 6 }}>{value}</strong></div>)}
             </div>
+
+            <section style={{ ...panel, display: "grid", gap: 14 }}>
+              <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,flexWrap:"wrap"}}>
+                <div><h2 style={{margin:"0 0 5px"}}>إدارة الأنظمة والصفحات والمجالات</h2><p style={{margin:0,color:"#718096",lineHeight:1.8}}>حدد الأنظمة المتاحة، والصفحات التابعة لكل نظام، والصفحات التي تظهر عندما يكتب المستخدم مجالًا مخصصًا. الصفحة الجديدة هنا هي رابط وظيفي لشاشة موجودة بالفعل.</p></div>
+                <button style={primary} disabled={busy} onClick={()=>void saveSystemCatalog()}>حفظ إعدادات الأنظمة</button>
+              </div>
+              <div style={{display:"grid",gap:12}}>
+                <h3 style={{margin:"8px 0 0"}}>إضافة نظام أو مجال جديد</h3>
+                <form onSubmit={addCustomSystem} style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(210px,1fr))",gap:8}}>
+                  <input style={input} placeholder="اسم النظام الجديد" value={newSystemName} onChange={e=>setNewSystemName(e.target.value)} required/>
+                  <select style={input} value={newSystemTarget} onChange={e=>setNewSystemTarget(e.target.value)} required><option value="">اختر الشاشة الوظيفية الأساسية</option>{Object.values(PAGE_GROUPS).flat().filter((v,i,a)=>a.indexOf(v)===i).map(page=><option key={page} value={page}>{page}</option>)}</select>
+                  <button style={primary} type="submit">إضافة النظام</button>
+                </form>
+                <h3 style={{margin:"8px 0 0"}}>الأنظمة الجاهزة</h3>
+                {systemCatalog.systems.map(system=><details key={system.key} style={{border:"1px solid #e4eaf1",borderRadius:10,padding:12,background:"#fbfdff"}}>
+                  <summary style={{display:"flex",alignItems:"center",gap:10,cursor:"pointer",fontWeight:700}}>
+                    <input type="checkbox" checked={system.enabled} onChange={e=>setSystemCatalog(current=>({...current,systems:current.systems.map(x=>x.key===system.key?{...x,enabled:e.target.checked}:x)}))}/>
+                    <span>{system.name}</span><small style={{color:"#718096",fontWeight:400}}>({system.pageIds.length} صفحة)</small>
+                  </summary>
+                  <label style={{display:"grid",gap:5,margin:"12px 0"}}>اسم النظام الظاهر<input style={input} value={system.name} onChange={e=>setSystemCatalog(current=>({...current,systems:current.systems.map(x=>x.key===system.key?{...x,name:e.target.value}:x)}))}/></label>
+                  <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(190px,1fr))",gap:8}}>
+                    {systemCatalog.pages.filter(p=>p.enabled).map(page=><label key={page.id} style={{display:"flex",alignItems:"center",gap:7,fontSize:13}}><input type="checkbox" checked={system.pageIds.includes(page.id)} onChange={e=>toggleSystemPage(system.key,page.id,e.target.checked)}/>{page.label}</label>)}
+                  </div>
+                </details>)}
+                <h3 style={{margin:"8px 0 0"}}>مجالات يكتب المستخدم اسمها بنفسه</h3>
+                <form onSubmit={addCustomDomain} style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+                  <input style={{...input,flex:"1 1 240px"}} placeholder="مثال: مركز صيانة أجهزة" value={newDomainName} onChange={e=>setNewDomainName(e.target.value)} required/>
+                  <button style={primary} type="submit">إضافة مجال</button>
+                </form>
+                {systemCatalog.customDomains.map(domain=><details key={domain.id} style={{border:"1px solid #e4eaf1",borderRadius:10,padding:12}}>
+                  <summary style={{display:"flex",alignItems:"center",gap:10,cursor:"pointer",fontWeight:700}}>
+                    <input type="checkbox" checked={domain.enabled} onChange={e=>setSystemCatalog(current=>({...current,customDomains:current.customDomains.map(x=>x.id===domain.id?{...x,enabled:e.target.checked}:x)}))}/>
+                    {domain.name} <small style={{color:"#718096",fontWeight:400}}>({domain.pageIds.length} صفحة)</small>
+                  </summary>
+                  <div style={{display:"flex",gap:8,margin:"12px 0"}}>
+                    <input style={input} value={domain.name} onChange={e=>setSystemCatalog(current=>({...current,customDomains:current.customDomains.map(x=>x.id===domain.id?{...x,name:e.target.value}:x)}))}/>
+                    <button type="button" style={{...secondary,color:"#b42318"}} onClick={()=>setSystemCatalog(current=>({...current,customDomains:current.customDomains.filter(x=>x.id!==domain.id)}))}>حذف</button>
+                  </div>
+                  <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(190px,1fr))",gap:8}}>
+                    {systemCatalog.pages.filter(p=>p.enabled).map(page=><label key={page.id} style={{display:"flex",alignItems:"center",gap:7,fontSize:13}}><input type="checkbox" checked={domain.pageIds.includes(page.id)} onChange={e=>toggleDomainPage(domain.id,page.id,e.target.checked)}/>{page.label}</label>)}
+                  </div>
+                </details>)}
+                <h3 style={{margin:"8px 0 0"}}>إدارة الصفحات</h3>
+                <form onSubmit={addCustomPage} style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(200px,1fr))",gap:8}}>
+                  <input style={input} placeholder="اسم الصفحة الجديد" value={newPageLabel} onChange={e=>setNewPageLabel(e.target.value)} required/>
+                  <select style={input} value={newPageTarget} onChange={e=>setNewPageTarget(e.target.value)} required><option value="">اختر الشاشة الوظيفية المرتبطة</option>{Object.values(PAGE_GROUPS).flat().filter((v,i,a)=>a.indexOf(v)===i).map(page=><option key={page} value={page}>{page}</option>)}</select>
+                  <button style={primary} type="submit">إضافة صفحة</button>
+                </form>
+                <div style={{display:"grid",gap:7}}>
+                  {systemCatalog.pages.map(page=><div key={page.id} style={{display:"grid",gridTemplateColumns:"auto minmax(160px,1fr) minmax(160px,1fr) auto",gap:8,alignItems:"center",borderBottom:"1px solid #edf1f5",padding:"7px 0"}}>
+                    <input aria-label="تفعيل الصفحة" type="checkbox" checked={page.enabled} onChange={e=>setSystemCatalog(current=>({...current,pages:current.pages.map(x=>x.id===page.id?{...x,enabled:e.target.checked}:x)}))}/>
+                    <input style={input} value={page.label} onChange={e=>setSystemCatalog(current=>({...current,pages:current.pages.map(x=>x.id===page.id?{...x,label:e.target.value}:x)}))}/>
+                    <small style={{color:"#718096"}}>تفتح: {page.targetPage}</small>
+                    {page.id.startsWith("custom-page:")&&<button type="button" style={{...secondary,color:"#b42318"}} onClick={()=>setSystemCatalog(current=>({...current,pages:current.pages.filter(x=>x.id!==page.id),systems:current.systems.map(x=>({...x,pageIds:x.pageIds.filter(id=>id!==page.id)})),customDomains:current.customDomains.map(x=>({...x,pageIds:x.pageIds.filter(id=>id!==page.id)}))}))}>حذف</button>}
+                  </div>)}
+                </div>
+              </div>
+              <div style={{display:"flex",justifyContent:"flex-end"}}><button style={primary} disabled={busy} onClick={()=>void saveSystemCatalog()}>حفظ الأنظمة والصفحات</button></div>
+            </section>
 
             <section style={{ ...panel, display: "grid", gap: 14 }}>
               <div><h2 style={{ margin: "0 0 5px" }}>رقم واتساب الدعم</h2><p style={{ margin: 0, color: "#718096" }}>أدخل الرقم بمفتاح الدولة من غير علامة +. سيظهر زر واتساب في شاشة الدخول على الويب وWindows.</p></div>

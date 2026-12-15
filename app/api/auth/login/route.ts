@@ -78,7 +78,7 @@ export async function POST(request: Request) {
       token,
       user: {
         id, username: user.username, fullName: user.fullName, phone: user.phone, email: user.email,
-        role: user.role || "owner", accountId: user.accountId, storeId: user.storeId, branchId: user.branchId
+        role: user.role || "owner", accountId: user.accountId, storeId: user.storeId, branchId: user.branchId, businessDomainKey: String(user.businessDomainKey || ""), businessDomainName: String(user.businessDomainName || "")
       },
       offlineCredential: { salt: user.salt, hash: user.passwordHash }
     });

@@ -1,0 +1,122 @@
+export type PlatformPage = {
+  id: string;
+  label: string;
+  targetPage: string;
+  group: string;
+  enabled: boolean;
+};
+
+export type PlatformSystem = {
+  key: string;
+  name: string;
+  targetPage: string;
+  enabled: boolean;
+  pageIds: string[];
+};
+
+export type CustomDomain = {
+  id: string;
+  name: string;
+  enabled: boolean;
+  pageIds: string[];
+};
+
+export type PlatformCatalog = {
+  pages: PlatformPage[];
+  systems: PlatformSystem[];
+  customDomains: CustomDomain[];
+};
+
+export const PAGE_GROUPS: Record<string, string[]> = {
+  "العمليات": ["إضافة فاتورة", "إضافة طلب شراء", "عروض الأسعار", "المبيعات", "المشتريات", "مرتجع مبيعات", "مرتجع مشتريات", "السداد", "إضافة عملية دفع عميل", "نقاط البيع"],
+  "المخزون والأصناف": ["المخزون", "الأصناف", "تحويلات بين الفروع", "مخزون أول المدة", "الجرد", "تسوية سريعة", "التوالف والهالك", "ملصقات الباركود"],
+  "الخزينة والمالية": ["المالية والمحاسبة", "الورديات", "الخزينة", "المصروفات والإيرادات", "الحسابات", "كشف حساب تفصيلي", "العملاء والموردون", "إضافة عميل", "إضافة مورد", "البنوك", "الرصيد الافتتاحي", "الشيكات", "تقارير البنوك", "المطابقة البنكية", "المحافظ", "التحويلات المالية"],
+  "التقارير": ["مركز التقارير", "تقارير المبيعات", "نظام إدارة الموارد البشرية (HRMS)", "التقارير المالية والموارد البشرية", "مركز الاستعلامات", "تقارير المخزون", "تقارير الحسابات", "الحسابات الختامية"],
+  "إدارة النظام": ["المستخدمين", "المستخدمين المحليين", "ربط الجهاز والمزامنة", "مركز المزامنة", "استيراد البيانات", "النسخ الاحتياطي", "الفروع", "البائعين", "العمولات", "الإعدادات"],
+  "مساحتي": ["ملاحظاتي"],
+  "إدارة الأعمال": ["إدارة العملاء والصفقات", "المشاريع والمهام", "الموافقات", "المنيو الإلكتروني", "إدارة نشاط الملابس"],
+  "الأنظمة المتخصصة": ["دليل الأنظمة", "نظام الكاشير", "نظام إدارة المطاعم", "نظام إدارة الملابس", "نظام إدارة العيادات", "نظام إدارة الصيدليات", "نظام إدارة الجيمات", "نظام إدارة العقارات", "نظام إدارة محلات الكمبيوتر", "نظام إدارة مكاتب المحاماة", "نظام إدارة قطع الغيار", "نظام إدارة صالونات الحلاقة", "نظام إدارة حجز الطيران", "نظام إدارة مدارس تعليم القيادة"]
+};
+
+const idForPage = (page: string) => "page:" + page;
+const pageEntries: PlatformPage[] = Object.entries(PAGE_GROUPS).flatMap(([group, pages]) =>
+  pages.map((targetPage) => ({ id: idForPage(targetPage), label: targetPage, targetPage, group, enabled: true }))
+);
+
+const common = ["المبيعات", "إضافة فاتورة", "المخزون", "الأصناف", "العملاء والموردون", "مركز التقارير"];
+const systemDefinitions: Array<{ key: string; name: string; target: string; pages: string[] }> = [
+  { key: "cashier", name: "نظام الكاشير", target: "نظام الكاشير", pages: ["نظام الكاشير", "نقاط البيع", "الورديات", "المخزون", "الأصناف", "المبيعات", "مركز التقارير"] },
+  { key: "restaurant", name: "نظام إدارة المطاعم", target: "نظام إدارة المطاعم", pages: ["نظام إدارة المطاعم", "نقاط البيع", "الورديات", "المخزون", "الأصناف", "المشتريات", "العملاء والموردون", "الخزينة", "المصروفات والإيرادات", "مركز التقارير"] },
+  { key: "clothing-commerce", name: "نظام إدارة الملابس", target: "نظام إدارة الملابس", pages: ["نظام إدارة الملابس", "إدارة نشاط الملابس", ...common, "نقاط البيع", "المشتريات", "مرتجع مبيعات"] },
+  { key: "clinic", name: "نظام إدارة العيادات", target: "نظام إدارة العيادات", pages: ["نظام إدارة العيادات", ...common, "نقاط البيع"] },
+  { key: "pharmacy", name: "نظام إدارة الصيدليات", target: "نظام إدارة الصيدليات", pages: ["نظام إدارة الصيدليات", ...common, "نقاط البيع", "المشتريات"] },
+  { key: "gym", name: "نظام إدارة الجيمات", target: "نظام إدارة الجيمات", pages: ["نظام إدارة الجيمات", ...common, "نقاط البيع"] },
+  { key: "real-estate", name: "نظام إدارة العقارات", target: "نظام إدارة العقارات", pages: ["نظام إدارة العقارات", ...common, "المشاريع والمهام"] },
+  { key: "computer-shop", name: "نظام إدارة محلات الكمبيوتر", target: "نظام إدارة محلات الكمبيوتر", pages: ["نظام إدارة محلات الكمبيوتر", ...common, "نقاط البيع", "المشتريات"] },
+  { key: "law-office", name: "نظام إدارة مكاتب المحاماة", target: "نظام إدارة مكاتب المحاماة", pages: ["نظام إدارة مكاتب المحاماة", "العملاء والموردون", "المبيعات", "المصروفات والإيرادات", "مركز التقارير", "المشاريع والمهام"] },
+  { key: "spare-parts", name: "نظام إدارة قطع الغيار", target: "نظام إدارة قطع الغيار", pages: ["نظام إدارة قطع الغيار", ...common, "نقاط البيع", "المشتريات"] },
+  { key: "salon", name: "نظام إدارة صالونات الحلاقة", target: "نظام إدارة صالونات الحلاقة", pages: ["نظام إدارة صالونات الحلاقة", ...common, "نقاط البيع"] },
+  { key: "flight-booking", name: "نظام إدارة حجز الطيران", target: "نظام إدارة حجز الطيران", pages: ["نظام إدارة حجز الطيران", "العملاء والموردون", "المبيعات", "المشتريات", "مركز التقارير"] },
+  { key: "driving-school", name: "نظام إدارة مدارس تعليم القيادة", target: "نظام إدارة مدارس تعليم القيادة", pages: ["نظام إدارة مدارس تعليم القيادة", ...common, "الموارد البشرية"] }
+];
+
+export const DEFAULT_PLATFORM_CATALOG: PlatformCatalog = {
+  pages: pageEntries,
+  systems: systemDefinitions.map((system) => ({
+    key: system.key,
+    name: system.name,
+    targetPage: system.target,
+    enabled: true,
+    pageIds: [...new Set([ "page:الرئيسية", ...system.pages.map(idForPage) ])]
+  })),
+  customDomains: []
+};
+
+export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
+  const defaults = DEFAULT_PLATFORM_CATALOG;
+  const source = value && typeof value === "object" ? value as Partial<PlatformCatalog> : {};
+  const savedPages = Array.isArray(source.pages) ? source.pages : [];
+  const savedSystems = Array.isArray(source.systems) ? source.systems : [];
+  const savedRules = Array.isArray(source.customDomains) ? source.customDomains : [];
+  const pages = defaults.pages.map((item) => {
+    const saved = savedPages.find((entry) => entry && typeof entry === "object" && String((entry as PlatformPage).id) === item.id) as Partial<PlatformPage> | undefined;
+    return saved ? { ...item, ...saved, id: item.id, targetPage: item.targetPage, group: item.group } as PlatformPage : item;
+  });
+  for (const raw of savedPages) {
+    if (!raw || typeof raw !== "object") continue;
+    const page = raw as PlatformPage;
+    if (typeof page.id !== "string" || !page.id.startsWith("custom-page:") || !page.label?.trim()) continue;
+    const targetExists = defaults.pages.some((entry) => entry.targetPage === page.targetPage);
+    if (targetExists && !pages.some((entry) => entry.id === page.id)) {
+      pages.push({ ...page, label: page.label.trim(), enabled: page.enabled !== false });
+    }
+  }
+  const systems = defaults.systems.map((item) => {
+    const saved = savedSystems.find((entry) => entry && typeof entry === "object" && String((entry as PlatformSystem).key) === item.key) as Partial<PlatformSystem> | undefined;
+    return saved ? { ...item, ...saved, key: item.key, targetPage: item.targetPage, pageIds: Array.isArray(saved.pageIds) ? saved.pageIds.filter((id) => typeof id === "string") : item.pageIds } : item;
+  });
+  for (const raw of savedSystems) {
+    if (!raw || typeof raw !== "object") continue;
+    const item = raw as PlatformSystem;
+    if (typeof item.key !== "string" || !item.key.startsWith("custom-") || !item.name?.trim()) continue;
+    if (!systems.some((entry) => entry.key === item.key)) systems.push({ ...item, name: item.name.trim(), targetPage: String(item.targetPage || ""), enabled: item.enabled !== false, pageIds: Array.isArray(item.pageIds) ? item.pageIds.filter((id) => pages.some((page) => page.id === id)) : [] });
+  }
+  const customDomains: CustomDomain[] = savedRules.flatMap((raw) => {
+    if (!raw || typeof raw !== "object") return [];
+    const item = raw as CustomDomain;
+    if (typeof item.id !== "string" || !item.name?.trim()) return [];
+    return [{ ...item, name: item.name.trim(), enabled: item.enabled !== false, pageIds: Array.isArray(item.pageIds) ? item.pageIds.filter((id) => pages.some((page) => page.id === id)) : [] }];
+  });
+  return { pages, systems, customDomains };
+}
+
+export function pagesForDomain(catalogValue: unknown, domainKey: string, customDomainName = ""): Set<string> {
+  const catalog = normalisePlatformCatalog(catalogValue);
+  if (domainKey === "custom") {
+    const name = customDomainName.trim().toLocaleLowerCase();
+    const rule = catalog.customDomains.find((entry) => entry.enabled && entry.name.trim().toLocaleLowerCase() === name);
+    return new Set(rule?.pageIds || []);
+  }
+  const system = catalog.systems.find((entry) => entry.key === domainKey && entry.enabled);
+  return new Set(system?.pageIds || []);
+}
