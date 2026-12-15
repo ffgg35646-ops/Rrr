@@ -17,7 +17,7 @@ export async function readSyncRequestBody<T = unknown>(
   request: Request
 ): Promise<{ body: T; byteLength: number }> {
   const declaredLength = request.headers.get("content-length");
-  if (declaredLength && /^\\d+$/.test(declaredLength)) {
+  if (declaredLength && /^[0-9]+$/.test(declaredLength)) {
     const declaredBytes = Number(declaredLength);
     if (!Number.isSafeInteger(declaredBytes) || declaredBytes > SYNC_REQUEST_MAX_BYTES) {
       throw new SyncRequestBodyTooLargeError(declaredBytes);
