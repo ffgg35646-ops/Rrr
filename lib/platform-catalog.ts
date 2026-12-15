@@ -20,6 +20,7 @@ export type CustomDomain = {
   name: string;
   enabled: boolean;
   pageIds: string[];
+  aliases?: string[];
 };
 
 export type PlatformCatalog = {
@@ -40,6 +41,15 @@ export const PAGE_GROUPS: Record<string, string[]> = {
 };
 
 const idForPage = (page: string) => "page:" + page;
+
+function isSafeExternalHttpUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return (url.protocol === "https:" || url.protocol === "http:") && Boolean(url.hostname);
+  } catch {
+    return false;
+  }
+}
 const pageEntries: PlatformPage[] = Object.entries(PAGE_GROUPS).flatMap(([group, pages]) =>
   pages.map((targetPage) => ({ id: idForPage(targetPage), label: targetPage, targetPage, group, enabled: true }))
 );
@@ -90,7 +100,7 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
     const target = String(page.targetPage || "");
     const targetExists = defaults.pages.some((entry) => entry.targetPage === target);
     const externalUrl = target.startsWith("external:") ? target.slice("external:".length) : "";
-    const validExternal = /^https?:\/\//i.test(externalUrl);
+    const validExternal = isSafeExternalHttpUrl(externalUrl);
     if ((targetExists || validExternal) && !pages.some((entry) => entry.id === page.id)) {
       pages.push({ ...page, label: page.label.trim(), targetPage: target, kind: validExternal ? "external" : "internal", enabled: page.enabled !== false });
     }
@@ -105,11 +115,19 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
     if (typeof item.key !== "string" || !item.key.startsWith("custom-") || !item.name?.trim()) continue;
     if (!systems.some((entry) => entry.key === item.key)) systems.push({ ...item, name: item.name.trim(), targetPage: String(item.targetPage || ""), enabled: item.enabled !== false, pageIds: Array.isArray(item.pageIds) ? item.pageIds.filter((id) => pages.some((page) => page.id === id)) : [] });
   }
+  const seenCustomDomainNames = new Set<string>();
   const customDomains: CustomDomain[] = savedRules.flatMap((raw) => {
     if (!raw || typeof raw !== "object") return [];
     const item = raw as CustomDomain;
     if (typeof item.id !== "string" || !item.name?.trim()) return [];
-    return [{ ...item, name: item.name.trim(), enabled: item.enabled !== false, pageIds: Array.isArray(item.pageIds) ? item.pageIds.filter((id) => pages.some((page) => page.id === id)) : [] }];
+    const name = item.name.trim();
+    const nameKey = name.toLocaleLowerCase();
+    if (seenCustomDomainNames.has(nameKey)) return [];
+    seenCustomDomainNames.add(nameKey);
+    const aliases = Array.isArray(item.aliases)
+      ? [...new Set(item.aliases.filter((alias): alias is string => typeof alias === "string").map((alias) => alias.trim()).filter((alias) => alias && alias.toLocaleLowerCase() !== nameKey))]
+      : [];
+    return [{ ...item, name, aliases, enabled: item.enabled !== false, pageIds: Array.isArray(item.pageIds) ? [...new Set(item.pageIds.filter((id) => pages.some((page) => page.id === id)))] : [] }];
   });
   return { pages, systems, customDomains };
 }
@@ -118,7 +136,10 @@ export function pagesForDomain(catalogValue: unknown, domainKey: string, customD
   const catalog = normalisePlatformCatalog(catalogValue);
   if (domainKey === "custom") {
     const name = customDomainName.trim().toLocaleLowerCase();
-    const rule = catalog.customDomains.find((entry) => entry.enabled && entry.name.trim().toLocaleLowerCase() === name);
+    const rule = catalog.customDomains.find((entry) => entry.enabled && (
+      entry.name.trim().toLocaleLowerCase() === name ||
+      (entry.aliases || []).some((alias) => alias.trim().toLocaleLowerCase() === name)
+    ));
     return new Set(rule?.pageIds || []);
   }
   const system = catalog.systems.find((entry) => entry.key === domainKey && entry.enabled);
