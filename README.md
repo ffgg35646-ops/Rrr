@@ -67,11 +67,11 @@ The Windows installer contains the complete local application and static assets.
 
 ### Windows offline printing
 
-The top-bar **الطابعات** control lists printers installed in Windows and stores the selected printer locally on that device. Existing receipt, kitchen ticket, report, and barcode print buttons route through the native printer service in Desktop builds. PDF save uses Electron's native PDF output and a Windows Save dialog. RAW printing sends the supplied bytes directly to the selected printer through the Windows spooler; printer encoding and ESC/POS commands must match the specific printer model.
+The top-bar **الطابعات والطباعة** control lists printers installed in Windows and stores the selected printer locally on that device. Existing receipt, kitchen ticket, report, and barcode print buttons route through the native printer service in Desktop builds. PDF save uses Electron's native PDF output and a Windows Save dialog. RAW printing sends the supplied bytes directly to the selected printer through the Windows spooler; printer encoding and ESC/POS commands must match the specific printer model.
 
 ### Offline update and service boundaries
 
-The Windows 7 build is intentionally offline. It does not run Capgo OTA updates, Google web sign-in, cloud licensing, remote device pairing, or cloud synchronization. Those are online-service features and are not part of this standalone installation. To update the offline program, install a newer signed-offline setup build manually; the application profile and local database are preserved by the installer configuration. The Windows package remains on Electron `22.3.27` for Windows 7 compatibility.
+The Windows 7 build is intentionally offline. It does not run Capgo OTA updates, Google web sign-in, cloud licensing, remote device pairing, or cloud synchronization. Those are online-service features and are not part of this standalone installation. To update the offline program, install a newer approved offline setup build manually; the application profile and local database are preserved by the installer configuration. The Windows package remains on Electron `22.3.27` for Windows 7 compatibility.
 
 ## Local Windows users
 
