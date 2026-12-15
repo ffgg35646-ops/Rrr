@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import SystemLogo from "@/components/system-logo";
 import { DEFAULT_PLATFORM_CATALOG, PAGE_GROUPS, type PlatformCatalog } from "@/lib/platform-catalog";
 
 type Device = {
@@ -72,6 +73,7 @@ export default function OwnerAdminPage() {
   const [newPageLabel, setNewPageLabel] = useState("");
   const [newPageTarget, setNewPageTarget] = useState("");
   const [newPageUrl, setNewPageUrl] = useState("");
+  const [newPageDomainTarget, setNewPageDomainTarget] = useState("");
   const [newCode, setNewCode] = useState("");
   const [query, setQuery] = useState("");
   const [platformFilter, setPlatformFilter] = useState("all");
@@ -79,6 +81,11 @@ export default function OwnerAdminPage() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [loggedIn, setLoggedIn] = useState(false);
+  const [catalogSaveState, setCatalogSaveState] = useState<"saved" | "saving" | "error">("saved");
+  const savedCatalogJsonRef = useRef("");
+  const latestCatalogJsonRef = useRef("");
+  const catalogReadyRef = useRef(false);
+  const catalogSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
 
   const api = useCallback(async (path: string, init: RequestInit = {}) => {
     const headers = new Headers(init.headers);
@@ -99,7 +106,13 @@ export default function OwnerAdminPage() {
     setDevices(deviceData.devices || []);
     setCodes(codeData.codes || []);
     setWhatsapp(settingsData.whatsapp || "");
-    setSystemCatalog(settingsData.systemCatalog || DEFAULT_PLATFORM_CATALOG);
+    const nextCatalog = settingsData.systemCatalog || DEFAULT_PLATFORM_CATALOG;
+    const nextCatalogJson = JSON.stringify(nextCatalog);
+    savedCatalogJsonRef.current = nextCatalogJson;
+    latestCatalogJsonRef.current = nextCatalogJson;
+    catalogReadyRef.current = true;
+    setCatalogSaveState("saved");
+    setSystemCatalog(nextCatalog);
   }, [api]);
 
   useEffect(() => {
@@ -121,6 +134,42 @@ export default function OwnerAdminPage() {
       }
     });
   }, [loggedIn, token, refresh]);
+
+  async function persistCatalogSnapshot(snapshotJson: string) {
+    const queuedSave = catalogSaveQueueRef.current.catch(() => undefined).then(async () => {
+      if (snapshotJson === savedCatalogJsonRef.current) return;
+      const snapshot = JSON.parse(snapshotJson) as PlatformCatalog;
+      const data = await api("/api/owner-admin/settings", {
+        method: "PUT",
+        body: JSON.stringify({ systemCatalog: snapshot })
+      });
+      const persisted = data.systemCatalog || snapshot;
+      savedCatalogJsonRef.current = JSON.stringify(persisted);
+      if (latestCatalogJsonRef.current === snapshotJson) {
+        setSystemCatalog(persisted);
+        setCatalogSaveState("saved");
+        setMessage("تم حفظ تغييرات المجالات والصفحات تلقائيًا.");
+      }
+    });
+    catalogSaveQueueRef.current = queuedSave.catch(() => undefined);
+    await queuedSave;
+  }
+
+  useEffect(() => {
+    const snapshotJson = JSON.stringify(systemCatalog);
+    latestCatalogJsonRef.current = snapshotJson;
+    if (!loggedIn || !token || !catalogReadyRef.current || snapshotJson === savedCatalogJsonRef.current) return;
+    const timeout = window.setTimeout(() => {
+      setCatalogSaveState("saving");
+      void persistCatalogSnapshot(snapshotJson).catch((error) => {
+        if (latestCatalogJsonRef.current === snapshotJson) {
+          setCatalogSaveState("error");
+          setMessage(error instanceof Error ? error.message : "تعذر حفظ تغييرات المجالات والصفحات.");
+        }
+      });
+    }, 550);
+    return () => window.clearTimeout(timeout);
+  }, [systemCatalog, loggedIn, token, api]);
 
   async function login(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -171,14 +220,14 @@ export default function OwnerAdminPage() {
   }
 
   async function saveSystemCatalog() {
-    setBusy(true); setMessage("");
+    setCatalogSaveState("saving");
+    setMessage("");
     try {
-      const data = await api("/api/owner-admin/settings", { method: "PUT", body: JSON.stringify({ systemCatalog }) });
-      setSystemCatalog(data.systemCatalog || systemCatalog);
-      setMessage("تم حفظ الأنظمة والصفحات وقواعد المجالات.");
+      await persistCatalogSnapshot(JSON.stringify(systemCatalog));
     } catch (error) {
+      setCatalogSaveState("error");
       setMessage(error instanceof Error ? error.message : "تعذر حفظ إعدادات الأنظمة.");
-    } finally { setBusy(false); }
+    }
   }
 
   function toggleSystemPage(systemKey: string, pageId: string, checked: boolean) {
@@ -208,8 +257,13 @@ export default function OwnerAdminPage() {
     event.preventDefault();
     const name = newDomainName.trim();
     if (!name) return;
+    if (systemCatalog.customDomains.some(domain => domain.name.trim().toLocaleLowerCase() === name.toLocaleLowerCase())) {
+      setMessage("اسم المجال موجود بالفعل. اختر اسمًا مختلفًا أو عدّل المجال الموجود.");
+      return;
+    }
     setSystemCatalog(current => ({ ...current, customDomains: [...current.customDomains, { id: "domain-" + Date.now(), name, enabled: true, pageIds: [] }] }));
     setNewDomainName("");
+    setMessage("تمت إضافة المجال. سيُحفظ تلقائيًا خلال لحظات.");
   }
 
   function addCustomPage(event: React.FormEvent<HTMLFormElement>) {
@@ -221,8 +275,20 @@ export default function OwnerAdminPage() {
       setMessage("أدخل رابطًا صحيحًا يبدأ بـ https:// أو http://.");
       return;
     }
-    setSystemCatalog(current => ({ ...current, pages: [...current.pages, { id: "custom-page:" + Date.now(), label, targetPage, group: "صفحات مخصصة", enabled: true, kind: newPageTarget === "__external__" ? "external" : "internal" }] }));
-    setNewPageLabel(""); setNewPageTarget(""); setNewPageUrl("");
+    const pageId = "custom-page:" + Date.now() + "-" + Math.random().toString(36).slice(2, 7);
+    const newPage = { id: pageId, label, targetPage, group: "صفحات مخصصة", enabled: true, kind: newPageTarget === "__external__" ? "external" as const : "internal" as const };
+    setSystemCatalog(current => ({
+      ...current,
+      pages: [...current.pages, newPage],
+      customDomains: current.customDomains.map(domain => newPageDomainTarget === "domain:" + domain.id
+        ? { ...domain, pageIds: [...new Set([...domain.pageIds, pageId])] }
+        : domain),
+      systems: current.systems.map(system => newPageDomainTarget === "system:" + system.key
+        ? { ...system, pageIds: [...new Set([...system.pageIds, pageId])] }
+        : system)
+    }));
+    setNewPageLabel(""); setNewPageTarget(""); setNewPageUrl(""); setNewPageDomainTarget("");
+    setMessage("تمت إضافة الصفحة وربطها بالمجال المحدد. جارٍ الحفظ تلقائيًا.");
   }
 
   async function saveWhatsapp(event: React.FormEvent<HTMLFormElement>) {
@@ -240,6 +306,7 @@ export default function OwnerAdminPage() {
     window.sessionStorage.removeItem("rrr-owner-admin-token");
     window.sessionStorage.removeItem("rrr-owner-admin-name");
     setToken(""); setLoggedIn(false); setAdminName(""); setDevices([]); setCodes([]);
+    catalogReadyRef.current = false; savedCatalogJsonRef.current = ""; latestCatalogJsonRef.current = ""; setCatalogSaveState("saved");
   }
 
   const filtered = devices.filter((device) => {
@@ -257,13 +324,13 @@ export default function OwnerAdminPage() {
   };
 
   return (
-    <main dir="rtl" style={{ minHeight: "100vh", background: "#f3f6fa", color: "#182b43", padding: "26px 18px", fontFamily: "Tahoma,Arial,sans-serif" }}>
-      <div style={{ maxWidth: 1320, margin: "0 auto", display: "grid", gap: 18 }}>
+    <main className="owner-admin-shell" dir="rtl" style={{ minHeight: "100vh", background: "#f3f6fa", color: "#182b43", padding: "26px 18px", fontFamily: "Tahoma,Arial,sans-serif" }}>
+      <div className="owner-admin-content" style={{ maxWidth: 1320, margin: "0 auto", display: "grid", gap: 18 }}>
         {!loggedIn ? (
           <section style={{ ...panel, maxWidth: 460, width: "100%", margin: "8vh auto 0", padding: 28 }}>
-            <div className="rrr-brand-mark" aria-label="RRR">R</div>
-            <h1 style={{ margin: "18px 0 6px", fontSize: 25 }}>لوحة المالك المستقلة</h1>
-            <p style={{ color: "#68798e", lineHeight: 1.8, margin: "0 0 22px" }}>إدارة الأجهزة والتراخيص وأكواد التفعيل ووسيلة التواصل. هذه اللوحة منفصلة عن حسابات مستخدمي برنامج RRR.</p>
+            <div className="owner-brand-lockup"><span className="owner-brand-mark"><SystemLogo /></span><span><strong>السيستم</strong><small>لوحة إدارة المالك</small></span></div>
+            <h1 style={{ margin: "18px 0 6px", fontSize: 25 }}>لوحة المالك</h1>
+            <p style={{ color: "#68798e", lineHeight: 1.8, margin: "0 0 22px" }}>إدارة المجالات والأنظمة والصفحات والأجهزة والتراخيص من مكان واحد.</p>
             <form onSubmit={login} style={{ display: "grid", gap: 13 }}>
               <label style={{ display: "grid", gap: 6 }}>اسم دخول المالك<input style={input} autoComplete="username" value={username} onChange={e => setUsername(e.target.value)} required /></label>
               <label style={{ display: "grid", gap: 6 }}>كلمة المرور<input style={input} type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required /></label>
@@ -274,7 +341,7 @@ export default function OwnerAdminPage() {
         ) : (
           <>
             <header style={{ ...panel, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
-              <div><div className="rrr-owner-heading"><span className="rrr-brand-mark">R</span><div><h1 style={{ margin: "0 0 4px", fontSize: 25 }}>إدارة RRR — لوحة المالك</h1><span style={{ color: "#718096" }}>مسجل الدخول: {adminName} · لوحة مستقلة عن البرنامج</span></div></div></div>
+              <div className="owner-brand-lockup"><span className="owner-brand-mark"><SystemLogo /></span><span><strong>السيستم</strong><small>لوحة المالك · {adminName}</small></span></div>
               <button style={secondary} onClick={logout}>تسجيل خروج المالك</button>
             </header>
 
@@ -287,8 +354,8 @@ export default function OwnerAdminPage() {
 
             <section style={{ ...panel, display: "grid", gap: 14 }}>
               <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,flexWrap:"wrap"}}>
-                <div><h2 style={{margin:"0 0 5px"}}>إدارة الأنظمة والصفحات والمجالات</h2><p style={{margin:0,color:"#718096",lineHeight:1.8}}>حدد الأنظمة المتاحة، والصفحات التابعة لكل نظام، والصفحات التي تظهر عندما يكتب المستخدم مجالًا مخصصًا. الصفحة الجديدة هنا هي رابط وظيفي لشاشة موجودة بالفعل.</p></div>
-                <button style={primary} disabled={busy} onClick={()=>void saveSystemCatalog()}>حفظ إعدادات الأنظمة</button>
+                <div className="owner-section-heading"><div><h2 style={{margin:"0 0 5px"}}>إدارة الأنظمة والصفحات والمجالات</h2><p style={{margin:0,color:"#718096",lineHeight:1.8}}>أضف المجالات التي تريد إظهارها للمستخدمين، وأنشئ صفحات داخلية أو روابط خارجية واربط كل صفحة بالمجال المناسب. التغييرات تُحفظ تلقائيًا وتظهر عند فتح اختيار المجال أو تحديثه.</p></div></div>
+                <div className="owner-catalog-actions"><span className="owner-save-status" data-state={catalogSaveState} role="status">{catalogSaveState === "saving" ? "جارٍ الحفظ تلقائيًا…" : catalogSaveState === "error" ? "تعذر الحفظ — اضغط حفظ الآن" : "كل التغييرات محفوظة تلقائيًا"}</span><button style={primary} disabled={busy || catalogSaveState === "saving"} onClick={()=>void saveSystemCatalog()}>حفظ الآن</button></div>
               </div>
               <div style={{display:"grid",gap:12}}>
                 <h3 style={{margin:"8px 0 0"}}>إضافة نظام أو مجال جديد</h3>
@@ -308,7 +375,7 @@ export default function OwnerAdminPage() {
                     {systemCatalog.pages.filter(p=>p.enabled).map(page=><label key={page.id} style={{display:"flex",alignItems:"center",gap:7,fontSize:13}}><input type="checkbox" checked={system.pageIds.includes(page.id)} onChange={e=>toggleSystemPage(system.key,page.id,e.target.checked)}/>{page.label}</label>)}
                   </div>
                 </details>)}
-                <h3 style={{margin:"8px 0 0"}}>مجالات يكتب المستخدم اسمها بنفسه</h3>
+                <h3 style={{margin:"8px 0 0"}}>المجالات التي تظهر للمستخدمين</h3>
                 <form onSubmit={addCustomDomain} style={{display:"flex",gap:8,flexWrap:"wrap"}}>
                   <input style={{...input,flex:"1 1 240px"}} placeholder="مثال: مركز صيانة أجهزة" value={newDomainName} onChange={e=>setNewDomainName(e.target.value)} required/>
                   <button style={primary} type="submit">إضافة مجال</button>
@@ -326,12 +393,13 @@ export default function OwnerAdminPage() {
                     {systemCatalog.pages.filter(p=>p.enabled).map(page=><label key={page.id} style={{display:"flex",alignItems:"center",gap:7,fontSize:13}}><input type="checkbox" checked={domain.pageIds.includes(page.id)} onChange={e=>toggleDomainPage(domain.id,page.id,e.target.checked)}/>{page.label}</label>)}
                   </div>
                 </details>)}
-                <h3 style={{margin:"8px 0 0"}}>إدارة الصفحات</h3>
+                <h3 style={{margin:"8px 0 0"}}>إدارة الصفحات وربطها بالمجالات</h3>
                 <form onSubmit={addCustomPage} style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(200px,1fr))",gap:8}}>
                   <input style={input} placeholder="اسم الصفحة الجديد" value={newPageLabel} onChange={e=>setNewPageLabel(e.target.value)} required/>
                   <select style={input} value={newPageTarget} onChange={e=>setNewPageTarget(e.target.value)} required><option value="">نوع الصفحة / الشاشة</option><option value="__external__">رابط موقع خارجي</option>{Object.values(PAGE_GROUPS).flat().filter((v,i,a)=>a.indexOf(v)===i).map(page=><option key={page} value={page}>{page}</option>)}</select>
                   {newPageTarget === "__external__" && <input style={{...input,direction:"ltr",textAlign:"left"}} type="url" placeholder="https://example.com" value={newPageUrl} onChange={e=>setNewPageUrl(e.target.value)} required/>}
-                  <button style={primary} type="submit">إضافة صفحة</button>
+                  <select style={input} value={newPageDomainTarget} onChange={e=>setNewPageDomainTarget(e.target.value)}><option value="">ربط الصفحة بمجال أو نظام (اختياري)</option>{systemCatalog.customDomains.length > 0 && <optgroup label="المجالات المخصصة">{systemCatalog.customDomains.map(domain=><option key={domain.id} value={"domain:"+domain.id}>{domain.name}</option>)}</optgroup>}<optgroup label="الأنظمة">{systemCatalog.systems.map(system=><option key={system.key} value={"system:"+system.key}>{system.name}</option>)}</optgroup></select>
+                  <button style={primary} type="submit">إضافة وربط الصفحة</button>
                 </form>
                 <div style={{display:"grid",gap:7}}>
                   {systemCatalog.pages.map(page=><div key={page.id} style={{display:"grid",gridTemplateColumns:"auto minmax(160px,1fr) minmax(160px,1fr) auto",gap:8,alignItems:"center",borderBottom:"1px solid #edf1f5",padding:"7px 0"}}>
@@ -342,7 +410,6 @@ export default function OwnerAdminPage() {
                   </div>)}
                 </div>
               </div>
-              <div style={{display:"flex",justifyContent:"flex-end"}}><button style={primary} disabled={busy} onClick={()=>void saveSystemCatalog()}>حفظ الأنظمة والصفحات</button></div>
             </section>
 
             <section style={{ ...panel, display: "grid", gap: 14 }}>
