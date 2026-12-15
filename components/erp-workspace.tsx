@@ -2288,7 +2288,19 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         {report === "hr_leave_balances" && <p className="erp-muted">لا يحتفظ النظام حاليًا بسياسة استحقاق سنوي للإجازات؛ يعرض التقرير الأيام المعتمدة والمعلقة فقط دون افتراض رصيد مستحق.</p>}{report.startsWith("hr_advances") && <p className="erp-muted">المتبقي محسوب من قيمة السلفة ناقص المبالغ المسجلة في حقل المسدد؛ يلزم تسجيل السداد في النظام حتى يتحدث الرصيد.</p>}
         <DataTable headers={headers}>{rows || <Empty>لا توجد بيانات مطابقة.</Empty>}</DataTable>
       </Panel>
-      {templateOpen && <div className="erp-modal-backdrop"><div className="erp-modal"><h3>اختر قالب المستند</h3><Field label="القالب"><SelectInput value={template} onChange={(e)=>setTemplate(e.target.value)}><option>قالب عام عربي</option></SelectInput></Field><div className="erp-form-actions"><Action kind="secondary" onClick={()=>setTemplateOpen(false)}>إلغاء</Action><Action onClick={()=>{setTemplateOpen(false);window.print();}}>موافق · طباعة PDF</Action></div></div></div>}
+      {templateOpen && <div className="erp-modal-backdrop"><div className="erp-modal"><h3>اختر قالب المستند</h3><Field label="القالب"><SelectInput value={template} onChange={(e)=>setTemplate(e.target.value)}><option>قالب عام عربي</option></SelectInput></Field><div className="erp-form-actions"><Action kind="secondary" onClick={()=>setTemplateOpen(false)}>إلغاء</Action><Action onClick={()=>{
+            setTemplateOpen(false);
+            const bridge = (window as Window & { rrrDesktop?: { offlineOnly?: boolean; saveCurrentPagePdf?: () => Promise<{ ok: boolean; canceled?: boolean; error?: string }> } }).rrrDesktop;
+            if (bridge?.offlineOnly && bridge.saveCurrentPagePdf) {
+              window.setTimeout(() => {
+                void bridge.saveCurrentPagePdf?.().then((result) => {
+                  if (!result.ok && !result.canceled) window.alert(result.error || "تعذر حفظ ملف PDF.");
+                }).catch(() => window.alert("تعذر إنشاء ملف PDF."));
+              }, 100);
+            } else {
+              window.print();
+            }
+          }}>موافق · حفظ PDF</Action></div></div></div>}
     </>;
   }
 
