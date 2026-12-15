@@ -59,7 +59,7 @@ jobs:
         run: npm install --prefix desktop --no-audit --no-fund
 
       - name: Build offline app bundle and Windows 7 setup installers
-        run: npm run desktop:build
+        run: node desktop/build-app.mjs
 
       - name: Install and smoke-test both offline setup architectures
         shell: pwsh
