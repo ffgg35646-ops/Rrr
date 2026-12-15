@@ -37,6 +37,10 @@ export default function DesktopPrinterSettings() {
   const [message, setMessage] = useState("");
   const [version, setVersion] = useState("");
   const [logs, setLogs] = useState<DesktopLogEntry[]>([]);
+  const [pdfPaperSize, setPdfPaperSize] = useState("auto");
+  const [customWidth, setCustomWidth] = useState("80000");
+  const [customHeight, setCustomHeight] = useState("297000");
+  const [loadTimeoutMs, setLoadTimeoutMs] = useState("20000");
 
   useEffect(() => {
     const bridge = api();
@@ -131,13 +135,26 @@ export default function DesktopPrinterSettings() {
       return;
     }
     setBusy(true);
+    const width = Number(customWidth);
+    const height = Number(customHeight);
+    if (pdfPaperSize === "custom" &&
+        (!Number.isInteger(width) || !Number.isInteger(height) || width < 1000 || height < 1000 || width > 2000000 || height > 2000000)) {
+      setMessage("أبعاد الورق المخصصة يجب أن تكون أرقامًا صحيحة بالميكرون بين 1000 و2000000.");
+      return;
+    }
+    const timeout = Number(loadTimeoutMs);
+    if (!Number.isInteger(timeout) || timeout < 1000 || timeout > 60000) {
+      setMessage("مهلة تحميل PDF يجب أن تكون من 1000 إلى 60000 مللي ثانية.");
+      return;
+    }
     setMessage("جارٍ فحص أبعاد PDF وإرساله للطابعة...");
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const result = await bridge.printPdf({
         printerName: selected,
         dataBase64: base64(bytes),
-        paperSize: "auto"
+        paperSize: pdfPaperSize === "custom" ? { width, height } : pdfPaperSize,
+        loadTimeoutMs: timeout
       });
       setMessage(result.ok
         ? "تم إرسال ملف PDF للطابعة " + selected + " بمقاس " + Math.round(Number(result.pageWidthMicrons || 0) / 1000) + " × " + Math.round(Number(result.pageHeightMicrons || 0) / 1000) + " مم."
@@ -200,6 +217,31 @@ export default function DesktopPrinterSettings() {
         <div style={{ display: "grid", gap: 7, borderTop: "1px solid #e5eaf1", paddingTop: 13 }}>
           <b>طباعة ملف PDF مباشر</b>
           <small style={{ color: "#667085", lineHeight: 1.7 }}>اختر ملف PDF من الجهاز. يتم فحص مقاس الصفحة الأولى تلقائيًا ثم إرسال الملف للطابعة المحددة دون فتح نافذة طباعة Windows.</small>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(140px,1fr))", gap: 8 }}>
+            <label style={{ display: "grid", gap: 5 }}>مقاس الورق
+              <select value={pdfPaperSize} onChange={(event) => setPdfPaperSize(event.target.value)} disabled={busy} style={{ width: "100%", padding: 9, border: "1px solid #cbd5e1", borderRadius: 8, background: "#fff" }}>
+                <option value="auto">تلقائي حسب PDF</option>
+                <option value="A4">A4</option>
+                <option value="LETTER">LETTER</option>
+                <option value="A3">A3</option>
+                <option value="A5">A5</option>
+                <option value="80MM">حراري 80 مم</option>
+                <option value="58MM">حراري 58 مم</option>
+                <option value="custom">مقاس مخصص</option>
+              </select>
+            </label>
+            <label style={{ display: "grid", gap: 5 }}>مهلة تحميل الملف (ms)
+              <input type="number" min="1000" max="60000" step="1000" value={loadTimeoutMs} onChange={(event) => setLoadTimeoutMs(event.target.value)} disabled={busy} style={{ width: "100%", padding: 9, border: "1px solid #cbd5e1", borderRadius: 8 }} />
+            </label>
+          </div>
+          {pdfPaperSize === "custom" && <div style={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: 8 }}>
+            <label style={{ display: "grid", gap: 5 }}>العرض بالميكرون
+              <input type="number" min="1000" max="2000000" value={customWidth} onChange={(event) => setCustomWidth(event.target.value)} disabled={busy} style={{ width: "100%", padding: 9, border: "1px solid #cbd5e1", borderRadius: 8 }} />
+            </label>
+            <label style={{ display: "grid", gap: 5 }}>الارتفاع بالميكرون
+              <input type="number" min="1000" max="2000000" value={customHeight} onChange={(event) => setCustomHeight(event.target.value)} disabled={busy} style={{ width: "100%", padding: 9, border: "1px solid #cbd5e1", borderRadius: 8 }} />
+            </label>
+          </div>}
           <input type="file" accept="application/pdf,.pdf" disabled={busy || !selected} onChange={(event) => void printPdfFile(event)} />
         </div>
         <small style={{ color: "#667085", lineHeight: 1.8 }}>الطباعة الصامتة تستخدم تعريف Windows. وRAW مخصص للطابعات الحرارية المتوافقة؛ يجب أن تتوافق أوامر ESC/POS وترميز النص مع موديل الطابعة.</small>
