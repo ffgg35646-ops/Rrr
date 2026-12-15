@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import DesktopPrintBridge from "@/components/desktop-print-bridge";
+import DesktopPrinterSettings from "@/components/desktop-printer-settings";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -20,7 +20,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="ar" dir="rtl">
       <body>
-        <DesktopPrintBridge />
+        <DesktopPrinterSettings />
         {children}
       </body>
     </html>
