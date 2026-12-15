@@ -49,17 +49,17 @@ In a normal web browser, complete one successful online login before using that 
 - Use the same MongoDB database and environment variables for every online instance. Deploy over HTTPS and never use an example administrator password.
 
 
-## Windows 7 desktop application
+## Windows offline portable application
 
-The desktop wrapper uses Electron 22.3.27, the final Electron major line selected for Windows 7 compatibility. It opens the hosted السيستم web application in a persistent browser profile; IndexedDB and the service-worker cache remain on the Windows device between launches.
+The Windows portable build packages the application interface and static assets inside the executable. It opens directly into the local application; it does not ask for a website URL, does not require Vercel or MongoDB, and does not need an internet connection for normal local work.
 
-1. Build the installers from a Windows runner with `npm install --prefix desktop` and `npm run desktop:build`.
-2. Install the matching x64 or 32-bit (ia32) setup file.
-3. On first launch, enter the HTTPS URL of the deployed السيستم web application.
-4. On first launch, stay online and allow the home page and required screens to load so the app shell is cached. Create the local Windows administrator username and password when prompted; there is no default password.
-5. The same Windows profile can then sign in locally while offline. To share data with the website, pair it using the one-time code described below. Local operations remain in IndexedDB and sync after pairing when the connection returns.
+1. Build on a Windows GitHub Actions runner with `npm install`, `npm install --prefix desktop`, then `npm run desktop:build`.
+2. Download the `System-Windows-Portable` artifact from the Windows Offline Portable Build workflow and run the x64 or ia32 executable matching the computer.
+3. On first run, the app creates the local administrator automatically.
+4. Sign in with **admin / 1234**. Change this initial password after signing in.
+5. Create other local users and roles from **المستخدمين المحليين**. Supported sales, purchases, stock, cash, accounting and management records are saved on that computer.
 
-The desktop executable is a Windows client, not a bundled MongoDB server. Online authentication and synchronization still require the existing hosted API and MongoDB configuration. First-time setup requires internet access. The Windows 7 build uses an older Chromium/Electron runtime because newer Electron releases dropped Windows 7; keep this client limited to the trusted السيستم application URL and do not browse arbitrary sites inside it.
+The local database uses the Windows app's persistent browser-storage profile (IndexedDB/Dexie). It is not a shared cloud database, and the portable build intentionally does not pair or synchronize with the website. Public internet features such as the hosted customer menu, public invoice links, email delivery and remote device pairing require an online service and are not available in this standalone build. Keep regular backups using the local backup screen. The Windows package uses Electron 22.3.27 for the existing legacy-Windows compatibility target.
 
 ### Automatic Windows application updates
 
@@ -70,14 +70,12 @@ The desktop executable is a Windows client, not a bundled MongoDB server. Online
 - The first installer that contains the updater must be installed manually once. Installers built before this feature do not contain the updater and cannot update themselves. After that one-time upgrade, later desktop releases can install automatically.
 - Updating the hosted website through Vercel remains separate: web pages refresh from the hosted site, while changes to the Electron desktop shell require a new tagged Windows release.
 
-## Local Windows users and secure device pairing
+## Local Windows users
 
-- On first launch, the Windows client asks you to create a local administrator username and password (at least eight characters); it does not embed a default password. Existing installations that still use the historical `admin` / `1234` credential are required to change it before entering the program. Local managers can reset another Windows user’s password; that user must change it at the next login.
-- Local managers can create additional managers and users. These credentials live only in that Windows profile's IndexedDB and are never sent to MongoDB or included in sync operations.
-- A local Windows user does not need an online email/password login. To connect the shop to an online account, open **ربط الجهاز والمزامنة** in the Windows program while online and generate a 40-character one-time code.
-- Sign in to the website from another device, open the same screen, and redeem the code. The code expires after 15 minutes. The Windows program polls for approval and receives a device-only sync token; it does not store the website password.
-- One online account can have one active Windows device link. Unlinking revokes the device token but does not delete local or cloud shop data.
-- Manual sync is available in both clients. The existing operation/event log remains the sync mechanism; the application does not replace an entire database during sync.
+- The portable build creates `admin` with the initial password `1234` on first launch, with no email verification, hosted login or license-server check.
+- A local manager can create additional managers and employees, assign their local roles/branches, reset passwords, and disable or re-enable accounts from **المستخدمين المحليين**.
+- User credentials and business records remain in the local Windows profile. They are not uploaded to a website or synchronized with another device in this offline-only build.
+- Use the local backup and restore screen to protect or move the business data. Restoring a backup on another computer is a separate operation; there is no automatic cloud sync.
 
 ### Online account lifecycle
 
