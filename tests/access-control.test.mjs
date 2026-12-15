@@ -45,6 +45,22 @@ test("invoice cancellation requires delete permission on the invoice module and 
   assert.equal(canAccessBranchOperation(snapshot, access, cancel), false);
 });
 
+test("invoice correction requires edit permission on the source invoice and matching branch", () => {
+  const snapshot = configuredSnapshot();
+  snapshot.docs[0].name = "المبيعات";
+  const correction = operation("invoice.replace", {
+    invoiceId: "invoice-1",
+    reason: "تصحيح",
+    replacement: { id: "invoice-2", name: "المبيعات", branchId: "branch-main", cart: [{ itemId: "item-1", q: 1, p: 2, cost: 1 }] }
+  });
+  assert.equal(permissionModuleForOperation(correction, snapshot), "المبيعات");
+  assert.equal(canApplyOperation(snapshot, access, correction), false);
+  snapshot.systemSettings.roles[0].permissions["المبيعات"].edit = true;
+  assert.equal(canApplyOperation(snapshot, access, correction), true);
+  snapshot.docs[0].branchId = "branch-other";
+  assert.equal(canAccessBranchOperation(snapshot, access, correction), false);
+});
+
 test("editing an existing chart-of-accounts code requires edit permission", () => {
   const snapshot = configuredSnapshot();
   snapshot.systemSettings.roles[0].permissions["المحاسبة"] = { view: true, add: true, edit: false, delete: false };
