@@ -40,12 +40,12 @@ const input: CSSProperties = {
   borderRadius: 9, background: "#fff", color: "#14263d", outlineColor: "#315d91"
 };
 const primary: CSSProperties = {
-  border: 0, borderRadius: 9, padding: "11px 16px", background: "#183b61",
-  color: "#fff", fontWeight: 700, cursor: "pointer"
+  border: 0, borderRadius: 12, padding: "11px 16px", background: "var(--owner-primary)",
+  color: "var(--owner-primary-ink)", fontWeight: 700, cursor: "pointer"
 };
 const secondary: CSSProperties = {
-  border: "1px solid #cbd6e2", borderRadius: 9, padding: "10px 14px",
-  background: "#fff", color: "#183b61", fontWeight: 700, cursor: "pointer"
+  border: "1px solid var(--owner-secondary-border)", borderRadius: 12, padding: "10px 14px",
+  background: "var(--owner-secondary)", color: "var(--owner-secondary-ink)", fontWeight: 700, cursor: "pointer"
 };
 
 function dateText(value?: string | null) {
@@ -340,19 +340,19 @@ export default function OwnerAdminPage() {
           </section>
         ) : (
           <>
-            <header style={{ ...panel, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
+            <header className="owner-admin-header" style={{ ...panel, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
               <div className="owner-brand-lockup"><span className="owner-brand-mark"><SystemLogo /></span><span><strong>السيستم</strong><small>لوحة المالك · {adminName}</small></span></div>
               <button style={secondary} onClick={logout}>تسجيل خروج المالك</button>
             </header>
 
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(160px,1fr))", gap: 12 }}>
+            <div className="owner-admin-stats" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(160px,1fr))", gap: 12 }}>
               {[
                 ["كل الأجهزة", stats.total], ["أجهزة الويب", stats.web],
                 ["أجهزة Windows", stats.windows], ["الأجهزة المحظورة", stats.blocked]
               ].map(([label, value]) => <div key={label} style={{ ...panel, padding: 17 }}><small style={{ color: "#718096" }}>{label}</small><strong style={{ display: "block", fontSize: 27, marginTop: 6 }}>{value}</strong></div>)}
             </div>
 
-            <section style={{ ...panel, display: "grid", gap: 14 }}>
+            <section className="owner-admin-section" style={{ ...panel, display: "grid", gap: 14 }}>
               <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,flexWrap:"wrap"}}>
                 <div className="owner-section-heading"><div><h2 style={{margin:"0 0 5px"}}>إدارة الأنظمة والصفحات والمجالات</h2><p style={{margin:0,color:"#718096",lineHeight:1.8}}>أضف المجالات التي تريد إظهارها للمستخدمين، وأنشئ صفحات داخلية أو روابط خارجية واربط كل صفحة بالمجال المناسب. التغييرات تُحفظ تلقائيًا وتظهر عند فتح اختيار المجال أو تحديثه.</p></div></div>
                 <div className="owner-catalog-actions"><span className="owner-save-status" data-state={catalogSaveState} role="status">{catalogSaveState === "saving" ? "جارٍ الحفظ تلقائيًا…" : catalogSaveState === "error" ? "تعذر الحفظ — اضغط حفظ الآن" : "كل التغييرات محفوظة تلقائيًا"}</span><button style={primary} disabled={busy || catalogSaveState === "saving"} onClick={()=>void saveSystemCatalog()}>حفظ الآن</button></div>
@@ -365,7 +365,7 @@ export default function OwnerAdminPage() {
                   <button style={primary} type="submit">إضافة النظام</button>
                 </form>
                 <h3 style={{margin:"8px 0 0"}}>الأنظمة الجاهزة</h3>
-                {systemCatalog.systems.map(system=><details key={system.key} style={{border:"1px solid #e4eaf1",borderRadius:10,padding:12,background:"#fbfdff"}}>
+                {systemCatalog.systems.map(system=><details className="owner-admin-detail" key={system.key} style={{border:"1px solid #e4eaf1",borderRadius:10,padding:12,background:"#fbfdff"}}>
                   <summary style={{display:"flex",alignItems:"center",gap:10,cursor:"pointer",fontWeight:700}}>
                     <input type="checkbox" checked={system.enabled} onChange={e=>setSystemCatalog(current=>({...current,systems:current.systems.map(x=>x.key===system.key?{...x,enabled:e.target.checked}:x)}))}/>
                     <span>{system.name}</span><small style={{color:"#718096",fontWeight:400}}>({system.pageIds.length} صفحة)</small>
@@ -380,14 +380,14 @@ export default function OwnerAdminPage() {
                   <input style={{...input,flex:"1 1 240px"}} placeholder="مثال: مركز صيانة أجهزة" value={newDomainName} onChange={e=>setNewDomainName(e.target.value)} required/>
                   <button style={primary} type="submit">إضافة مجال</button>
                 </form>
-                {systemCatalog.customDomains.map(domain=><details key={domain.id} style={{border:"1px solid #e4eaf1",borderRadius:10,padding:12}}>
+                {systemCatalog.customDomains.map(domain=><details className="owner-admin-detail" key={domain.id} style={{border:"1px solid #e4eaf1",borderRadius:10,padding:12}}>
                   <summary style={{display:"flex",alignItems:"center",gap:10,cursor:"pointer",fontWeight:700}}>
                     <input type="checkbox" checked={domain.enabled} onChange={e=>setSystemCatalog(current=>({...current,customDomains:current.customDomains.map(x=>x.id===domain.id?{...x,enabled:e.target.checked}:x)}))}/>
                     {domain.name} <small style={{color:"#718096",fontWeight:400}}>({domain.pageIds.length} صفحة)</small>
                   </summary>
                   <div style={{display:"flex",gap:8,margin:"12px 0"}}>
                     <input style={input} value={domain.name} onChange={e=>setSystemCatalog(current=>({...current,customDomains:current.customDomains.map(x=>x.id===domain.id?{...x,name:e.target.value}:x)}))}/>
-                    <button type="button" style={{...secondary,color:"#b42318"}} onClick={()=>setSystemCatalog(current=>({...current,customDomains:current.customDomains.filter(x=>x.id!==domain.id)}))}>حذف</button>
+                    <button type="button" className="owner-danger-button" style={{...secondary,color:"#b42318"}} onClick={()=>setSystemCatalog(current=>({...current,customDomains:current.customDomains.filter(x=>x.id!==domain.id)}))}>حذف</button>
                   </div>
                   <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(190px,1fr))",gap:8}}>
                     {systemCatalog.pages.filter(p=>p.enabled).map(page=><label key={page.id} style={{display:"flex",alignItems:"center",gap:7,fontSize:13}}><input type="checkbox" checked={domain.pageIds.includes(page.id)} onChange={e=>toggleDomainPage(domain.id,page.id,e.target.checked)}/>{page.label}</label>)}
@@ -401,18 +401,18 @@ export default function OwnerAdminPage() {
                   <select style={input} value={newPageDomainTarget} onChange={e=>setNewPageDomainTarget(e.target.value)}><option value="">ربط الصفحة بمجال أو نظام (اختياري)</option>{systemCatalog.customDomains.length > 0 && <optgroup label="المجالات المخصصة">{systemCatalog.customDomains.map(domain=><option key={domain.id} value={"domain:"+domain.id}>{domain.name}</option>)}</optgroup>}<optgroup label="الأنظمة">{systemCatalog.systems.map(system=><option key={system.key} value={"system:"+system.key}>{system.name}</option>)}</optgroup></select>
                   <button style={primary} type="submit">إضافة وربط الصفحة</button>
                 </form>
-                <div style={{display:"grid",gap:7}}>
-                  {systemCatalog.pages.map(page=><div key={page.id} style={{display:"grid",gridTemplateColumns:"auto minmax(160px,1fr) minmax(160px,1fr) auto",gap:8,alignItems:"center",borderBottom:"1px solid #edf1f5",padding:"7px 0"}}>
+                <div className="owner-admin-page-list" style={{display:"grid",gap:7}}>
+                  {systemCatalog.pages.map(page=><div className="owner-admin-page-row" key={page.id} style={{display:"grid",gridTemplateColumns:"auto minmax(160px,1fr) minmax(160px,1fr) auto",gap:8,alignItems:"center",borderBottom:"1px solid #edf1f5",padding:"7px 0"}}>
                     <input aria-label="تفعيل الصفحة" type="checkbox" checked={page.enabled} onChange={e=>setSystemCatalog(current=>({...current,pages:current.pages.map(x=>x.id===page.id?{...x,enabled:e.target.checked}:x)}))}/>
                     <input style={input} value={page.label} onChange={e=>setSystemCatalog(current=>({...current,pages:current.pages.map(x=>x.id===page.id?{...x,label:e.target.value}:x)}))}/>
                     <small style={{color:"#718096",direction:page.targetPage.startsWith("external:")?"ltr":"rtl",textAlign:page.targetPage.startsWith("external:")?"left":"right"}}>{page.targetPage.startsWith("external:") ? "رابط خارجي: " + page.targetPage.slice(9) : "تفتح الشاشة: " + page.targetPage}</small>
-                    {page.id.startsWith("custom-page:")&&<button type="button" style={{...secondary,color:"#b42318"}} onClick={()=>setSystemCatalog(current=>({...current,pages:current.pages.filter(x=>x.id!==page.id),systems:current.systems.map(x=>({...x,pageIds:x.pageIds.filter(id=>id!==page.id)})),customDomains:current.customDomains.map(x=>({...x,pageIds:x.pageIds.filter(id=>id!==page.id)}))}))}>حذف</button>}
+                    {page.id.startsWith("custom-page:")&&<button type="button" className="owner-danger-button" style={{...secondary,color:"#b42318"}} onClick={()=>setSystemCatalog(current=>({...current,pages:current.pages.filter(x=>x.id!==page.id),systems:current.systems.map(x=>({...x,pageIds:x.pageIds.filter(id=>id!==page.id)})),customDomains:current.customDomains.map(x=>({...x,pageIds:x.pageIds.filter(id=>id!==page.id)}))}))}>حذف</button>}
                   </div>)}
                 </div>
               </div>
             </section>
 
-            <section style={{ ...panel, display: "grid", gap: 14 }}>
+            <section className="owner-admin-section" style={{ ...panel, display: "grid", gap: 14 }}>
               <div><h2 style={{ margin: "0 0 5px" }}>رقم واتساب الدعم</h2><p style={{ margin: 0, color: "#718096" }}>أدخل الرقم بمفتاح الدولة من غير علامة +. سيظهر زر واتساب في شاشة الدخول على الويب وWindows.</p></div>
               <form onSubmit={saveWhatsapp} style={{ display: "grid", gridTemplateColumns: "minmax(220px,1fr) auto", gap: 10 }}>
                 <input style={{ ...input, direction: "ltr", textAlign: "left" }} inputMode="numeric" placeholder="مثال: 201xxxxxxxxx" value={whatsapp} onChange={e => setWhatsapp(e.target.value)} />
@@ -421,7 +421,7 @@ export default function OwnerAdminPage() {
               {whatsapp && <a href={"https://wa.me/" + whatsapp.replace(/\D/g, "")} target="_blank" rel="noreferrer" style={{ color: "#087f5b", fontWeight: 700, width: "fit-content" }}>اختبار رابط واتساب</a>}
             </section>
 
-            <section style={{ ...panel, display: "grid", gap: 14 }}>
+            <section className="owner-admin-section" style={{ ...panel, display: "grid", gap: 14 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
                 <div><h2 style={{ margin: "0 0 5px" }}>أكواد التفعيل</h2><p style={{ margin: 0, color: "#718096" }}>كل كود يقبل تفعيل جهاز ويب واحد وجهاز Windows واحد فقط. لا يمكن تكرار الاستخدام على نفس النوع.</p></div>
                 <button style={primary} disabled={busy} onClick={() => void generateCode()}>＋ إنشاء كود تفعيل</button>
@@ -446,7 +446,7 @@ export default function OwnerAdminPage() {
               </div>
             </section>
 
-            <section style={{ ...panel, display: "grid", gap: 14 }}>
+            <section className="owner-admin-section" style={{ ...panel, display: "grid", gap: 14 }}>
               <div><h2 style={{ margin: "0 0 5px" }}>الأجهزة التي استخدمت النظام</h2><p style={{ margin: 0, color: "#718096" }}>تظهر الأجهزة بعد تسجيل الدخول أو أول اتصال ناجح بالترخيص. الحظر يمنع الجهاز من المزامنة ويقفل واجهة النظام عند وصول التحديث إليه.</p></div>
               <div style={{ display: "grid", gridTemplateColumns: "minmax(180px,1fr) repeat(2,minmax(150px,190px))", gap: 9 }}>
                 <input style={input} placeholder="بحث باسم المستخدم أو رقم الجهاز..." value={query} onChange={e => setQuery(e.target.value)} />
