@@ -9,6 +9,7 @@ import { canApplyOperation, canAccessBranchOperation, hasModulePermission } from
 import { chunkSyncOperations } from "@/lib/sync-policy";
 import ErpWorkspace from "@/components/erp-workspace";
 import SyncManagementScreen, { type SyncModeName, type SyncSide } from "@/components/sync-management-screen";
+import SystemLogo from "@/components/system-logo";
 import LicenseGate, { type LicenseStatus } from "@/components/license-gate";
 import { DEFAULT_PLATFORM_CATALOG, normalisePlatformCatalog, pagesForDomain, type PlatformCatalog } from "@/lib/platform-catalog";
 
@@ -830,7 +831,20 @@ export default function HomePage() {
     } finally { setDomainBusy(false); }
   }
 
-  function openDomainChooser() {
+  async function openDomainChooser() {
+    if (auth?.token && !auth.offline && navigator.onLine) {
+      try {
+        const response = await fetch("/api/platform/catalog", { cache: "no-store" });
+        const data = await response.json();
+        if (response.ok && data.systemCatalog) {
+          const nextCatalog = normalisePlatformCatalog(data.systemCatalog);
+          setPlatformCatalog(nextCatalog);
+          await localDb().kv.put({ key: "platformCatalog", value: nextCatalog });
+        }
+      } catch {
+        // Keep the last locally cached catalogue if the owner settings cannot be reached.
+      }
+    }
     setSelectedDomainKey(auth?.user.businessDomainKey || "");
     setCustomDomainName(auth?.user.businessDomainKey === "custom" ? auth.user.businessDomainName || "" : "");
     setDomainError("");
@@ -1204,7 +1218,7 @@ export default function HomePage() {
     return (
       <div className="login-screen">
         <form className="login-card auth-card" onSubmit={completeLocalFirstSetup}>
-          <div className="login-brand"><div className="login-mark">R</div><div><strong>السيستم</strong><small>إعداد برنامج Windows</small></div></div>
+          <div className="login-brand"><div className="login-mark"><SystemLogo /></div><div><strong>السيستم</strong><small>إعداد برنامج Windows</small></div></div>
           <div className="auth-step">أول تشغيل · إنشاء حساب المدير</div>
           <h1>أنشئ حساب المدير المحلي</h1>
           <p className="login-help">هذا الحساب يحمي البرنامج على هذا الكمبيوتر. اختر اسم مستخدم وكلمة مرور قوية؛ لا توجد كلمة مرور افتراضية.</p>
@@ -1229,7 +1243,7 @@ export default function HomePage() {
     return (
       <div className="login-screen">
         <form className="login-card auth-card" onSubmit={completeLocalPasswordSetup}>
-          <div className="login-brand"><div className="login-mark">R</div><div><strong>السيستم</strong><small>تأمين برنامج Windows</small></div></div>
+          <div className="login-brand"><div className="login-mark"><SystemLogo /></div><div><strong>السيستم</strong><small>تأمين برنامج Windows</small></div></div>
           <div className="auth-step">إعداد أول تشغيل · 02</div>
           <h1>غيّر كلمة مرور المدير</h1>
           <p className="login-help">كلمة المرور الأولية لا تصلح للاستخدام الدائم. اختر كلمة مرور جديدة قبل فتح البرنامج.</p>
@@ -1252,7 +1266,7 @@ export default function HomePage() {
       <div className="login-screen">
         <form className="login-card" onSubmit={handleLogin}>
           <div className="login-brand">
-            <div className="login-mark">R</div>
+            <div className="login-mark"><SystemLogo /></div>
             <div><strong>السيستم</strong><small>نظام إدارة الأعمال</small></div>
           </div>
           <h1>{loginMode === "local" ? "دخول البرنامج المحلي" : "تسجيل الدخول"}</h1>
@@ -1301,19 +1315,44 @@ export default function HomePage() {
   const initialDomainMissing = !String(auth.user.businessDomainKey || "").trim();
   if (initialDomainMissing || showDomainChooser) {
     const enabledSystems = platformCatalog.systems.filter(item => item.enabled);
+    const enabledCustomDomains = platformCatalog.customDomains.filter(item => item.enabled);
+    const selectedCustomDomainIsManaged = enabledCustomDomains.some(item =>
+      item.name.trim().toLocaleLowerCase() === customDomainName.trim().toLocaleLowerCase()
+    );
     return (
       <div className="login-screen">
         <form className="login-card auth-card" onSubmit={saveBusinessDomain} style={{maxWidth:620,width:"min(94vw,620px)"}}>
-          <div className="login-brand"><div className="login-mark">R</div><div><strong>السيستم</strong><small>اختيار مجال النشاط</small></div></div>
+          <div className="login-brand"><div className="login-mark"><SystemLogo /></div><div><strong>السيستم</strong><small>اختيار مجال النشاط</small></div></div>
           <div className="auth-step">{initialDomainMissing ? "إعداد أول دخول" : "تغيير مجال النشاط"}</div>
           <h1>{initialDomainMissing ? "تعمل في أي مجال؟" : "اختر المجال الجديد"}</h1>
           <p className="login-help">اختيارك يحدد الأنظمة والصفحات التي ستظهر في حسابك. يمكنك تغيير المجال لاحقًا، وتظل صلاحيات الدور الوظيفي مطبقة أيضًا.</p>
-          <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(210px,1fr))",gap:10}}>
-            {enabledSystems.map(system=><button type="button" key={system.key} onClick={()=>setSelectedDomainKey(system.key)} style={{padding:13,borderRadius:10,border:selectedDomainKey===system.key?"2px solid #315d91":"1px solid #d5deea",background:selectedDomainKey===system.key?"#eef5fc":"#fff",color:"#183b61",fontWeight:700,textAlign:"right",cursor:"pointer"}}>{system.name}<small style={{display:"block",fontWeight:400,color:"#68798e",marginTop:5}}>{system.pageIds.length} صفحة مخصصة</small></button>)}
-            <button type="button" onClick={()=>setSelectedDomainKey("custom")} style={{padding:13,borderRadius:10,border:selectedDomainKey==="custom"?"2px solid #315d91":"1px solid #d5deea",background:selectedDomainKey==="custom"?"#eef5fc":"#fff",color:"#183b61",fontWeight:700,textAlign:"right",cursor:"pointer"}}>مجال آخر — أكتب اسم مجالي<small style={{display:"block",fontWeight:400,color:"#68798e",marginTop:5}}>تُعرض الصفحات التي تحددها الإدارة لهذا الاسم فقط</small></button>
+          <div className="domain-choice-grid">
+            {enabledSystems.map(system=>(
+              <button type="button" key={system.key} className={"domain-choice"+(selectedDomainKey===system.key?" selected":"")} aria-pressed={selectedDomainKey===system.key} onClick={()=>setSelectedDomainKey(system.key)}>
+                <span className="domain-choice-icon"><SystemLogo /></span>
+                <span className="domain-choice-copy"><strong>{system.name}</strong><small>{system.pageIds.length} صفحة متاحة</small></span>
+                <span className="domain-choice-check">{selectedDomainKey===system.key?"✓":""}</span>
+              </button>
+            ))}
+            {enabledCustomDomains.map(domain=>{
+              const selected = selectedDomainKey==="custom" && customDomainName.trim().toLocaleLowerCase()===domain.name.trim().toLocaleLowerCase();
+              return (
+                <button type="button" key={domain.id} className={"domain-choice"+(selected?" selected":"")} aria-pressed={selected} onClick={()=>{setSelectedDomainKey("custom");setCustomDomainName(domain.name);}}>
+                  <span className="domain-choice-icon"><SystemLogo /></span>
+                  <span className="domain-choice-copy"><strong>{domain.name}</strong><small>{domain.pageIds.length} صفحة خصصها المالك</small></span>
+                  <span className="domain-choice-check">{selected?"✓":""}</span>
+                </button>
+              );
+            })}
+            <button type="button" className={"domain-choice domain-choice-custom"+(selectedDomainKey==="custom"&&!selectedCustomDomainIsManaged?" selected":"")} aria-pressed={selectedDomainKey==="custom"&&!selectedCustomDomainIsManaged} onClick={()=>{setSelectedDomainKey("custom");if(selectedCustomDomainIsManaged)setCustomDomainName("");}}>
+              <span className="domain-choice-icon"><SystemLogo /></span>
+              <span className="domain-choice-copy"><strong>مجال باسم مخصص</strong><small>اكتب اسمًا غير موجود بالقائمة</small></span>
+              <span className="domain-choice-check">{selectedDomainKey==="custom"&&!selectedCustomDomainIsManaged?"✓":""}</span>
+            </button>
           </div>
-          {selectedDomainKey==="custom"&&<label className="field">اسم المجال<input className="login-input" value={customDomainName} onChange={e=>setCustomDomainName(e.target.value)} placeholder="مثال: مركز صيانة أجهزة" maxLength={100} required/></label>}
-          {selectedDomainKey==="custom"&&customDomainName.trim()&&!platformCatalog.customDomains.some(item=>item.enabled&&item.name.toLocaleLowerCase()===customDomainName.trim().toLocaleLowerCase())&&<div className="login-foot">هذا الاسم غير مضاف في إعدادات الإدارة بعد؛ سيتم حفظه، لكن لن تظهر له صفحات متخصصة حتى تعيّن الإدارة الصفحات المسموح بها.</div>}
+          {selectedDomainKey==="custom"&&!selectedCustomDomainIsManaged&&<label className="field">اسم المجال<input className="login-input" value={customDomainName} onChange={e=>setCustomDomainName(e.target.value)} placeholder="اكتب اسم المجال" maxLength={100} required/></label>}
+          {selectedDomainKey==="custom"&&selectedCustomDomainIsManaged&&<div className="domain-assignment-note">هذا المجال مُعدّ بواسطة المالك، وستظهر لك الصفحات التي خصصها لك فقط.</div>}
+          {selectedDomainKey==="custom"&&!selectedCustomDomainIsManaged&&customDomainName.trim()&&<div className="login-foot">هذا الاسم غير مضاف من المالك بعد؛ يمكنك المتابعة، لكن لن تظهر صفحات متخصصة حتى يضيفه المالك ويربط الصفحات به.</div>}
           {domainError&&<div className="login-error" role="alert">{domainError}</div>}
           <button className="primary login-submit" disabled={domainBusy||!selectedDomainKey}>{domainBusy?"جارٍ حفظ المجال...":"حفظ وفتح البرنامج"}</button>
           {!initialDomainMissing&&<button type="button" className="auth-button-link" onClick={()=>setShowDomainChooser(false)}>إلغاء والعودة</button>}
@@ -1382,7 +1421,7 @@ export default function HomePage() {
         <button className="mobile-menu-toggle" onClick={() => setMobileNavOpen(!mobileNavOpen)} aria-label="فتح القائمة">
           {mobileNavOpen ? "✕" : "☰"}
         </button>
-        <div className="mobile-brand-mark">R</div>
+        <div className="mobile-brand-mark"><SystemLogo /></div>
         <strong>السيستم</strong>
         <span className={"mobile-online-dot " + (isOnline ? "is-online" : "is-offline")} />
       </div>
@@ -1390,7 +1429,7 @@ export default function HomePage() {
       <div className="app-shell">
         <aside className={"sidebar" + (mobileNavOpen ? " open" : "")}>
           <div className="brand">
-            <div className="brand-logo">R</div>
+            <div className="brand-logo"><SystemLogo /></div>
             <div className="brand-copy">
               <strong>السيستم</strong>
               <small>نظام إدارة الأعمال</small>
@@ -1471,7 +1510,7 @@ export default function HomePage() {
                 <b>الفرع الرئيسي</b>
                 <small>قاعدة بيانات السيستم الرئيسية</small>
               </div>
-              <div className="branch-avatar">R</div>
+              <div className="branch-avatar"><SystemLogo /></div>
               <button className="top-menu-button" onClick={() => setMobileNavOpen(!mobileNavOpen)} aria-label="القائمة">☰</button>
             </div>
             <div className="topbar-left">
