@@ -333,11 +333,15 @@ function normaliseBusinessSystems(value: unknown): BusinessSystems {
 function migrateBusinessSystems(topLevel: unknown, legacyPreferencesValue: unknown): BusinessSystems {
   const current = normaliseBusinessSystems(topLevel);
   const legacy = normaliseBusinessSystems(legacyPreferencesValue);
-  // A module explicitly supplied by an older client is authoritative for that
-  // module during migration. The old key is removed after normalization.
+  // Preserve the new top-level copy when both formats exist. Older clients
+  // can still contribute modules that have not yet been migrated.
   for (const [systemKey, modules] of Object.entries(legacy)) {
     current[systemKey] ||= {};
-    for (const [moduleKey, rows] of Object.entries(modules)) current[systemKey][moduleKey] = rows;
+    for (const [moduleKey, rows] of Object.entries(modules)) {
+      if (!Object.prototype.hasOwnProperty.call(current[systemKey], moduleKey)) {
+        current[systemKey][moduleKey] = rows;
+      }
+    }
   }
   return current;
 }
