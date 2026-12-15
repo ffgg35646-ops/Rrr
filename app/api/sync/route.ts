@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { readSyncRequestBody, SyncRequestBodyTooLargeError, SYNC_REQUEST_MAX_BYTES, SYNC_REQUEST_WARNING_BYTES } from "@/lib/sync-request-body";
+import { readSyncRequestBody, jsonByteLength, SyncRequestBodyTooLargeError, SYNC_REQUEST_MAX_BYTES, SYNC_REQUEST_WARNING_BYTES } from "@/lib/sync-request-body";
 import { ObjectId, type Document } from "mongodb";
 import { getDb, getMongoClient } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
@@ -218,11 +218,17 @@ export async function GET(request: Request) {
 
     if (url.searchParams.get("bootstrap") === "1" || !url.searchParams.has("since")) {
       const snapshot = await readSnapshot(storeId, identity.legacyOwner);
+      const snapshotSizeBytes = jsonByteLength(snapshot);
       const ownerId = String(identity.username || "").trim().toLowerCase();
       const personalSnapshot = { ...snapshot, notes: snapshot.notes.filter((note) => note.ownerId.toLowerCase() === ownerId) };
       return NextResponse.json({
         snapshot: restrictSnapshotForAccess(personalSnapshot, access),
         cursor,
+        ...(access.privileged ? {
+          snapshotSizeBytes,
+          snapshotWarning: snapshotSizeBytes >= SYNC_REQUEST_WARNING_BYTES,
+          snapshotLimitBytes: SYNC_REQUEST_MAX_BYTES
+        } : {}),
         serverTime: new Date().toISOString()
       });
     }
@@ -613,6 +619,11 @@ export async function POST(request: Request) {
           const nextSnapshot = applyShopOperation(currentSnapshot, operation);
           const nextVersion = currentVersion + 1;
           nextSnapshot.version = nextVersion;
+          const nextSnapshotBytes = jsonByteLength(nextSnapshot);
+          if (nextSnapshotBytes > SYNC_REQUEST_MAX_BYTES) {
+            rejection = "تم إيقاف العملية لأن حجم بيانات المحل سيزيد على 14 ميجابايت. صدّر نسخة احتياطية وأزل المرفقات الكبيرة أو أرشف البيانات القديمة قبل المتابعة.";
+            return;
+          }
 
           const result = await states.updateOne(
             { _id: storeId, version: currentVersion },
@@ -652,12 +663,18 @@ export async function POST(request: Request) {
     }
 
     const snapshot = await readSnapshot(storeId, identity.legacyOwner);
+    const snapshotSizeBytes = jsonByteLength(snapshot);
     const ownerId = String(identity.username || "").trim().toLowerCase();
     const personalSnapshot = { ...snapshot, notes: snapshot.notes.filter((note) => note.ownerId.toLowerCase() === ownerId) };
     return NextResponse.json({
       snapshot: restrictSnapshotForAccess(personalSnapshot, access),
       appliedIds,
       rejected,
+      ...(access.privileged ? {
+        snapshotSizeBytes,
+        snapshotWarning: snapshotSizeBytes >= SYNC_REQUEST_WARNING_BYTES,
+        snapshotLimitBytes: SYNC_REQUEST_MAX_BYTES
+      } : {}),
       serverTime: new Date().toISOString()
     });
   } catch (error) {
