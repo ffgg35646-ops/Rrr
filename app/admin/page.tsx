@@ -395,7 +395,11 @@ export default function OwnerAdminPage() {
                         setMessage("يوجد مجال آخر بالاسم نفسه. يجب أن تكون أسماء المجالات المخصصة فريدة.");
                         return;
                       }
-                      setSystemCatalog(current=>({...current,customDomains:current.customDomains.map(x=>x.id===domain.id?{...x,name:nextName}:x)}));
+                      setSystemCatalog(current=>({...current,customDomains:current.customDomains.map(x=>{
+                        if (x.id !== domain.id) return x;
+                        const aliases = [...new Set([...(x.aliases || []), x.name.trim()].filter(alias => alias && alias.toLocaleLowerCase() !== nextName.trim().toLocaleLowerCase()))].slice(-20);
+                        return { ...x, name: nextName, aliases };
+                      })}));
                     }}/>
                     <button type="button" className="owner-danger-button" style={{...secondary,color:"#b42318"}} onClick={()=>setSystemCatalog(current=>({...current,customDomains:current.customDomains.filter(x=>x.id!==domain.id)}))}>حذف</button>
                   </div>
