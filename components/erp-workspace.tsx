@@ -18,7 +18,7 @@ import type { AuthSession } from "@/lib/local-db";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type ButtonHTMLAttributes, Fragment } from "react";
 import {
   formatMoney, getAvailableReturnQuantity, getItemStock,
-  type ShopSnapshot, type ShopItem, type Branch, type InvoiceLine, type SalesQuote, type PurchaseOrder
+  type ShopSnapshot, type ShopItem, type Branch, type InvoiceLine, type InvoiceDoc, type SalesQuote, type PurchaseOrder
 } from "@/lib/shop-data";
 
 type Props = {
@@ -55,7 +55,7 @@ function configuredInvoiceCode(snapshot: ShopSnapshot, kind: "sale" | "return", 
   const codePrefix = prefix + kindSuffix + "-" + year + "-";
   const documentName = kind === "return" ? "مرتجع مبيعات" : "المبيعات";
   const usedSequences = snapshot.docs
-    .filter((doc) => doc.name === documentName && String(doc.code || "").startsWith(codePrefix))
+    .filter((doc) => (doc.name === documentName || doc.originalName === documentName) && String(doc.code || "").startsWith(codePrefix))
     .map((doc) => Number(String(doc.code).slice(codePrefix.length)))
     .filter((value) => Number.isSafeInteger(value) && value > 0);
   const sequence = Math.max(configuredSequence, existingCount + 1, ...usedSequences.map((value) => value + 1));
@@ -442,6 +442,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [phone, setPhone] = useState("");
     const [kind, setKind] = useState("1");
     const [opening, setOpening] = useState("0");
+    const [creditLimit, setCreditLimit] = useState("");
     const [customValues, setCustomValues] = useState<Record<string, string>>({});
     const [responsibleUserId, setResponsibleUserId] = useState("");
     const partyFields = customPartyFields.filter((field) => field.entity === (kind === "1" ? "العملاء" : "الموردون"));
@@ -449,9 +450,9 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const save = async (event: FormEvent) => {
       event.preventDefault();
       if (!name.trim()) return feedback("اكتب اسم الحساب.");
-      const party = { id: editing, n: name.trim(), phone, c: Number(kind), branchId: snapshot.parties.find((entry) => entry.id === editing)?.branchId || activeBranches[0]?.id || "", customData: customValues, ...(enableResponsibleEmployee && responsibleUserId ? { responsibleUserId } : {}), ...(!editing || allowEditCustomerAccount ? { bal: Number(opening) || 0 } : {}) };
+      const party = { id: editing, n: name.trim(), phone, c: Number(kind), branchId: snapshot.parties.find((entry) => entry.id === editing)?.branchId || activeBranches[0]?.id || "", customData: customValues, ...(kind === "1" && creditLimit.trim() ? { creditLimit: Number(creditLimit) } : { creditLimit: undefined }), ...(enableResponsibleEmployee && responsibleUserId ? { responsibleUserId } : {}), ...(!editing || allowEditCustomerAccount ? { bal: Number(opening) || 0 } : {}) };
       if (!(await run("party.save", { party }))) return;
-      setEditing(null); setName(""); setPhone(""); setOpening("0"); setCustomValues({}); setResponsibleUserId("");
+      setEditing(null); setName(""); setPhone(""); setOpening("0"); setCreditLimit(""); setCustomValues({}); setResponsibleUserId("");
     };
     return <>
       <SummaryCards items={[["عدد العملاء", activeParties.filter((p) => p.c === 1).length], ["عدد الموردين", activeParties.filter((p) => p.c === 0).length], ["مستحقات العملاء", formatMoney(customerDue)], ["مستحقات الموردين", formatMoney(supplierDue)]]} />
@@ -461,19 +462,20 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           <Field label="الهاتف"><TextInput value={phone} onChange={(e) => setPhone(e.target.value)} /></Field>
           <Field label="النوع"><SelectInput value={kind} onChange={(e) => setKind(e.target.value)} disabled={Boolean(editing)}><option value="1">عميل</option><option value="0">مورد</option></SelectInput></Field>
           <Field label="رصيد افتتاحي"><TextInput type="number" value={opening} onChange={(e) => setOpening(e.target.value)} disabled={Boolean(editing) && !allowEditCustomerAccount} /></Field>
+          {kind === "1" && <Field label="حد ائتمان العميل (اتركه فارغًا بلا حد)"><TextInput type="number" min="0" step="0.01" value={creditLimit} onChange={(e) => setCreditLimit(e.target.value)} placeholder="بدون حد ائتماني" /></Field>}
           {enableResponsibleEmployee && <Field label="الموظف المسؤول"><SelectInput value={responsibleUserId} onChange={(e) => setResponsibleUserId(e.target.value)}><option value="">بدون موظف مسؤول</option>{snapshot.users.filter((user) => !user.off).map((user) => <option key={user.id} value={user.id}>{user.n}</option>)}</SelectInput></Field>}
           {partyFields.map((field) => <Field key={field.id} label={field.name}><TextInput type={field.type === "رقم" ? "number" : field.type === "تاريخ" ? "date" : field.type === "بريد إلكتروني" ? "email" : "text"} value={customValues[field.id] || ""} onChange={(e) => setCustomValues((old) => ({ ...old, [field.id]: e.target.value }))} required={field.required} /></Field>)}
-          <div className="erp-form-actions"><Action type="submit">{editing ? "حفظ التعديل" : "حفظ الحساب"}</Action><Action kind="secondary" type="button" onClick={() => { setEditing(null); setName(""); setPhone(""); setOpening("0"); setCustomValues({}); setResponsibleUserId(""); }}>جديد</Action></div>
+          <div className="erp-form-actions"><Action type="submit">{editing ? "حفظ التعديل" : "حفظ الحساب"}</Action><Action kind="secondary" type="button" onClick={() => { setEditing(null); setName(""); setPhone(""); setOpening("0"); setCreditLimit(""); setCustomValues({}); setResponsibleUserId(""); }}>جديد</Action></div>
         </form>
       </Panel>
       <Panel title="العملاء والموردون" hint={visible.length + " حساب"}>
         <Field label="بحث"><TextInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="اسم أو هاتف" /></Field>
-        <DataTable headers={["الاسم", "النوع", "الهاتف", "الرصيد", "الحالة", "إجراءات"]}>
+        <DataTable headers={["الاسم", "النوع", "الهاتف", "الرصيد", "حد الائتمان", "الحالة", "إجراءات"]}>
           {visible.map((party) => <tr key={party.id}>
-            <td>{party.n}</td><td>{party.c ? "عميل" : "مورد"}</td><td>{party.phone || "—"}</td><td>{formatMoney(party.bal)}</td>
+            <td>{party.n}</td><td>{party.c ? "عميل" : "مورد"}</td><td>{party.phone || "—"}</td><td>{formatMoney(party.bal)}</td><td>{party.c === 1 && party.creditLimit !== undefined ? formatMoney(party.creditLimit) : "—"}</td>
             <td><span className="erp-tag">{party.off ? "موقوف" : "نشط"}</span></td>
             <td className="erp-actions">
-              <Action kind="secondary" onClick={() => { setEditing(party.id); setName(party.n); setPhone(party.phone); setKind(String(party.c)); setCustomValues(party.customData || {}); setOpening(String(party.bal || 0)); setResponsibleUserId(party.responsibleUserId || ""); }}>تعديل</Action>
+              <Action kind="secondary" onClick={() => { setEditing(party.id); setName(party.n); setPhone(party.phone); setKind(String(party.c)); setCustomValues(party.customData || {}); setOpening(String(party.bal || 0)); setCreditLimit(party.creditLimit === undefined ? "" : String(party.creditLimit)); setResponsibleUserId(party.responsibleUserId || ""); }}>تعديل</Action>
               <Action kind={party.off ? "secondary" : "danger"} onClick={() => run("party.toggle", { partyId: party.id, off: !party.off })}>{party.off ? "تفعيل" : "إيقاف"}</Action>
             </td>
           </tr>)}
@@ -632,7 +634,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     };
     const blank = () => ({
       kind: "فردي" as "فردي" | "تجاري", code: nextCode(), name: "", nationalId: "",
-      taxNumber: "", commercialRegister: "", opening: "0", notes: "", contactName: "",
+      taxNumber: "", commercialRegister: "", opening: "0", creditLimit: "", notes: "", contactName: "",
       phone: "", mobile: "", email: "", address1: "", address2: "", district: "",
       city: "", postalCode: "", province: "", country: "", responsibleUserId: ""
     });
@@ -668,7 +670,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         const attachments = await Promise.all(files.map(readFile));
         const party = {
           id: makeId(), n: draft.name.trim(), phone: draft.mobile || draft.phone,
-          c: 1, bal: Number(draft.opening) || 0, branchId: activeBranches[0]?.id || "", code: draft.code.trim(),
+          c: 1, bal: Number(draft.opening) || 0, ...(draft.creditLimit.trim() ? { creditLimit: Number(draft.creditLimit) } : {}), branchId: activeBranches[0]?.id || "", code: draft.code.trim(),
           kind: draft.kind, nationalId: draft.kind === "فردي" ? draft.nationalId : "",
           taxNumber: draft.kind === "تجاري" ? draft.taxNumber : "",
           commercialRegister: draft.kind === "تجاري" ? draft.commercialRegister : "",
@@ -706,6 +708,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
               <Field label="السجل التجاري"><TextInput value={draft.commercialRegister} onChange={(event) => set("commercialRegister", event.target.value)} /></Field>
             </div>}
             <Field label="الرصيد الافتتاحي"><TextInput type="number" step="0.01" value={draft.opening} onChange={(event) => set("opening", event.target.value)} /></Field>
+            <Field label="حد الائتمان (اختياري — اتركه فارغًا بلا حد)"><TextInput type="number" min="0" step="0.01" value={draft.creditLimit} onChange={(event) => set("creditLimit", event.target.value)} /></Field>
             <Field label="ملاحظات"><textarea className="supplier-textarea" value={draft.notes} onChange={(event) => set("notes", event.target.value)} /></Field>
             {customFields.map((field) => <Field key={field.id} label={field.name}><TextInput type={field.type === "رقم" ? "number" : field.type === "تاريخ" ? "date" : field.type === "بريد إلكتروني" ? "email" : "text"} value={customValues[field.id] || ""} onChange={(event) => setCustomValues((old) => ({ ...old, [field.id]: event.target.value }))} required={field.required} /></Field>)}
              {enableResponsibleEmployee && <Field label="الموظف المسؤول"><SelectInput value={draft.responsibleUserId} onChange={(event) => set("responsibleUserId", event.target.value)}><option value="">بدون موظف مسؤول</option>{snapshot.users.filter((user) => !user.off).map((user) => <option key={user.id} value={user.id}>{user.n}</option>)}</SelectInput></Field>}
@@ -782,6 +785,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [invoiceCodeOverride, setInvoiceCodeOverride] = useState("");
     const [activeTab, setActiveTab] = useState("pay");
     const [cart, setCart] = useState<InvoiceLine[]>([]);
+    const [editingInvoiceId, setEditingInvoiceId] = useState("");
+    const [editingReason, setEditingReason] = useState("");
     const parties = activeParties.filter((party) => party.c === type);
     const sources = snapshot.docs.filter((doc) => doc.name === (name === "مرتجع مبيعات" ? "المبيعات" : "المشتريات") && (!partyId || doc.partyId === partyId));
     const currentItem = activeItems.find((item) => item.id === itemId);
@@ -846,6 +851,27 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       setPartyId(""); setItemId(activeItems[0]?.id || ""); setVariantId(""); setQuantity("1"); setPrice("");
       setDiscount("0"); setPay("0"); setSellerId(""); setSourceId(""); setReason("");
       setCart([]); setInvoiceDate(today()); setInvoiceCodeOverride(""); setActiveTab("pay");
+      setEditingInvoiceId(""); setEditingReason("");
+    };
+    const beginEdit = (doc: InvoiceDoc) => {
+      if (doc.name !== name || doc.status === "cancelled") return;
+      if (Array.isArray(doc.paymentParts) && doc.paymentParts.length) {
+        return feedback("التصحيح المباشر غير متاح لفاتورة الدفع المقسم. ألغِها ثم أعد إصدارها من نقطة البيع.");
+      }
+      setEditingInvoiceId(doc.id);
+      setEditingReason("");
+      setPartyId(doc.partyId);
+      setBranchId(doc.branchId || activeBranches[0]?.id || "");
+      setCart(doc.cart.map((line) => ({ ...line })));
+      setDiscount(String(doc.disc || 0));
+      setPay(String(doc.pay ?? -1));
+      setSellerId(doc.sellerId || "");
+      setSourceId(doc.refId || "");
+      setReason(doc.reason || "");
+      setInvoiceDate(doc.date || today());
+      setInvoiceCodeOverride(configuredInvoiceCode(snapshot, isReturn ? "return" : "sale", doc.date || today(), invoiceCount));
+      setActiveTab("pay");
+      feedback("تم تحميل الفاتورة للتصحيح. احفظها بسبب واضح؛ سيُعكس الأصل ويصدر رقم جديد مع حفظ سجل التعديل.");
     };
     const save = async (event: FormEvent) => {
       event.preventDefault();
@@ -855,6 +881,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       if (isReturn && !sourceId) return feedback("اختر الفاتورة الأصلية للمرتجع.");
       if (effectiveDiscount < 0 || effectiveDiscount > gross) return feedback("قيمة الخصم يجب ألا تتجاوز إجمالي البنود.");
       if (total <= 0) return feedback("صافي الفاتورة يجب أن يكون أكبر من صفر.");
+      if (editingInvoiceId && !editingReason.trim()) return feedback("اكتب سبب تعديل الفاتورة.");
       const invoice = {
         id: makeId(), code: invoiceCode, name, partyId, branchId, cart, disc: effectiveDiscount, taxAmount: effectiveTaxAmount,
         total, refId: isReturn ? sourceId : null,
@@ -862,7 +889,10 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         pay: Number(pay), reason: reason.trim(), date: invoiceDate,
         hour: new Date().getHours(), createdAt: new Date().toISOString()
       };
-      if (!(await run("invoice.create", { invoice }))) return;
+      const saved = editingInvoiceId
+        ? await run("invoice.replace", { invoiceId: editingInvoiceId, replacement: invoice, reason: editingReason.trim(), cancelledBy: username || "" })
+        : await run("invoice.create", { invoice });
+      if (!saved) return;
       reset();
     };
     const tabs = [{ id: "pay", label: "الدفع" }, { id: "discount", label: "الخصم" }, { id: "store", label: "المستودع" }];
@@ -873,8 +903,9 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         ["الأصناف المتاحة", activeItems.length],
         ["إجمالي الفاتورة الحالية", formatMoney(total)]
       ]} />
-      <Panel title={isReturn ? "إضافة فاتورة مرتجع" : "إضافة فاتورة"} hint={name + " · تسجيل العملية وتحديث المخزون والأرصدة تلقائيًا"}>
+      <Panel title={editingInvoiceId ? "تصحيح وإعادة إصدار الفاتورة" : isReturn ? "إضافة فاتورة مرتجع" : "إضافة فاتورة"} hint={editingInvoiceId ? "سيتم عكس الفاتورة الأصلية وإصدار فاتورة جديدة مع ربط سجل التصحيح." : name + " · تسجيل العملية وتحديث المخزون والأرصدة تلقائيًا"}>
         <form className="invoice-entry" onSubmit={save}>
+          {editingInvoiceId && <div className="invoice-return-note"><Field label="سبب تعديل الفاتورة *"><TextInput value={editingReason} onChange={(event) => setEditingReason(event.target.value)} placeholder="اشرح سبب التصحيح" required /></Field></div>}
           <div className="invoice-entry-head">
             <div className="invoice-code-field"><span>رقم الفاتورة</span><TextInput value={invoiceCode} readOnly={!canEditInvoiceNo} dir="ltr" onChange={(event) => setInvoiceCodeOverride(event.target.value)} /></div>
             <Field label="تاريخ الإصدار"><TextInput type="date" value={invoiceDate} onChange={(e) => { setInvoiceDate(e.target.value); setInvoiceCodeOverride(""); }} required /></Field>
@@ -929,18 +960,28 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
             </div>
           </div>
           <div className="invoice-form-actions">
-            <Action kind="secondary" type="button" onClick={reset}>إلغاء / تفريغ</Action>
-            <Action type="submit">{isReturn ? "إصدار فاتورة المرتجع" : "إصدار الفاتورة"}</Action>
+            <Action kind="secondary" type="button" onClick={reset}>{editingInvoiceId ? "إلغاء التصحيح" : "إلغاء / تفريغ"}</Action>
+            <Action type="submit">{editingInvoiceId ? "حفظ التصحيح وإصدار رقم جديد" : isReturn ? "إصدار فاتورة المرتجع" : "إصدار الفاتورة"}</Action>
           </div>
         </form>
       </Panel>
-      <Panel title={"سجل " + name} hint="أحدث الفواتير المسجلة">
-        <DataTable headers={["رقم الفاتورة", "التاريخ", "الطرف", "عدد الأصناف", "طريقة الدفع", "الإجمالي"]}>
-          {snapshot.docs.filter((doc) => doc.name === name).slice(0, 30).map((doc) => <tr key={doc.id}>
+      <Panel title={"سجل " + name} hint="أحدث الفواتير المسجلة — الإلغاء يعكس الحركة ويحتفظ بالسجل">
+        <DataTable headers={["رقم الفاتورة", "التاريخ", "الطرف", "عدد الأصناف", "طريقة الدفع", "الإجمالي", "الحالة", "إجراءات"]}>
+          {snapshot.docs.filter((doc) => doc.name === name || doc.originalName === name).slice(0, 30).map((doc) => <tr key={doc.id}>
             <td>{doc.code || "—"}</td><td>{dateText(doc.date)}</td><td>{snapshot.parties.find((x) => x.id === doc.partyId)?.n || "—"}</td>
             <td>{doc.cart.length}</td><td>{doc.pay === -1 ? "آجل" : doc.pay === null ? "—" : ACCOUNTS[doc.pay] || "—"}</td><td>{formatMoney(doc.total)}</td>
+            <td>{doc.status === "cancelled" ? "ملغاة" : "سارية"}{doc.replacedByInvoiceId ? " · استبدلت بفاتورة مصححة" : ""}</td>
+            <td className="erp-actions">{doc.status === "cancelled" ? (doc.cancellationReason || "—") : <>
+              <Action kind="secondary" type="button" onClick={() => beginEdit(doc)}>تصحيح</Action>
+              <Action kind="danger" type="button" onClick={() => {
+                const reason = window.prompt("اكتب سبب إلغاء الفاتورة");
+                if (!reason?.trim()) return;
+                if (!window.confirm("سيتم عكس المخزون والأرصدة مع الاحتفاظ بسجل الفاتورة. هل تريد المتابعة؟")) return;
+                void run("invoice.cancel", { invoiceId: doc.id, reason: reason.trim(), cancelledBy: username || "" });
+              }}>إلغاء الفاتورة</Action>
+            </>}</td>
           </tr>)}
-          {!snapshot.docs.some((doc) => doc.name === name) && <Empty />}
+          {!snapshot.docs.some((doc) => doc.name === name || doc.originalName === name) && <Empty />}
         </DataTable>
       </Panel>
       {messageBox()}
