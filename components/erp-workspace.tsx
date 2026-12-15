@@ -55,7 +55,7 @@ function configuredInvoiceCode(snapshot: ShopSnapshot, kind: "sale" | "return", 
   const codePrefix = prefix + kindSuffix + "-" + year + "-";
   const documentName = kind === "return" ? "مرتجع مبيعات" : "المبيعات";
   const usedSequences = snapshot.docs
-    .filter((doc) => doc.name === documentName && String(doc.code || "").startsWith(codePrefix))
+    .filter((doc) => (doc.name === documentName || doc.originalName === documentName) && String(doc.code || "").startsWith(codePrefix))
     .map((doc) => Number(String(doc.code).slice(codePrefix.length)))
     .filter((value) => Number.isSafeInteger(value) && value > 0);
   const sequence = Math.max(configuredSequence, existingCount + 1, ...usedSequences.map((value) => value + 1));
