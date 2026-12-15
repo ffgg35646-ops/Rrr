@@ -1,3 +1,5 @@
+import { BSON, type Document } from "mongodb";
+
 export const SYNC_REQUEST_WARNING_BYTES = 8 * 1024 * 1024;
 export const SYNC_REQUEST_MAX_BYTES = 14 * 1024 * 1024;
 
@@ -66,4 +68,8 @@ export function jsonByteLength(value: unknown): number {
   const json = JSON.stringify(value);
   if (typeof json !== "string") throw new TypeError("تعذر قياس حجم بيانات المزامنة.");
   return new TextEncoder().encode(json).byteLength;
+}
+
+export function bsonDocumentByteLength(value: Document): number {
+  return BSON.calculateObjectSize(value);
 }
