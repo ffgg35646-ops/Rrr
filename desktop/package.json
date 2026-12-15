@@ -22,7 +22,6 @@
       "main.cjs",
       "preload.cjs",
       "printer.cjs",
-      "raw-print.ps1",
       "package.json"
     ],
     "extraResources": [
