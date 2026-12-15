@@ -320,7 +320,11 @@ export async function POST(request: Request) {
         maxBytes: SYNC_REQUEST_MAX_BYTES
       });
     }
-    const body = parsedBody.body;
+    const parsedSyncBody: unknown = parsedBody.body;
+    if (!parsedSyncBody || typeof parsedSyncBody !== "object" || Array.isArray(parsedSyncBody)) {
+      return NextResponse.json({ error: "بيانات المزامنة يجب أن تكون كائن JSON صالحًا." }, { status: 400 });
+    }
+    const body = parsedSyncBody as { ops?: ShopOperation[]; deviceId?: string };
     const ops = Array.isArray(body.ops) ? body.ops.slice(0, 100) : [];
     const deviceId = String(body.deviceId || identity.deviceId || "unknown-device").slice(0, 120);
     if ((identity.deviceId && deviceId !== identity.deviceId) || (identity.side === "web" && identity.clientId !== "web-legacy" && deviceId !== identity.clientId)) {
