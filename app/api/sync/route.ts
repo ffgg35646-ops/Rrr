@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readSyncRequestBody, SyncRequestBodyTooLargeError, SYNC_REQUEST_MAX_BYTES, SYNC_REQUEST_WARNING_BYTES } from "@/lib/sync-request-body";
 import { ObjectId, type Document } from "mongodb";
 import { getDb, getMongoClient } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
@@ -285,7 +286,29 @@ export async function POST(request: Request) {
     const purposeError = await enforceSyncPurpose(storeId, identity.side, identity.clientId, request);
     if (purposeError) return NextResponse.json({ error: purposeError, modeBlocked: true }, { status: 409 });
     if (request.headers.get("x-rrr-sync-purpose") === "automatic") await markAutomaticRun(storeId, identity.side, identity.clientId);
-    const body = await request.json() as { ops?: ShopOperation[]; deviceId?: string };
+    let parsedBody: { body: { ops?: ShopOperation[]; deviceId?: string }; byteLength: number };
+    try {
+      parsedBody = await readSyncRequestBody<{ ops?: ShopOperation[]; deviceId?: string }>(request);
+    } catch (error) {
+      if (error instanceof SyncRequestBodyTooLargeError) {
+        return NextResponse.json(
+          { error: "حجم بيانات المزامنة تجاوز الحد الأقصى (14 ميجابايت). قسّم البيانات أو أزل المرفقات الكبيرة ثم أعد المحاولة." },
+          { status: 413 }
+        );
+      }
+      if (error instanceof SyntaxError || error instanceof TypeError) {
+        return NextResponse.json({ error: "صيغة بيانات المزامنة غير صالحة." }, { status: 400 });
+      }
+      throw error;
+    }
+    if (parsedBody.byteLength >= SYNC_REQUEST_WARNING_BYTES) {
+      console.warn("[sync] large incoming request", {
+        bytes: parsedBody.byteLength,
+        warningThresholdBytes: SYNC_REQUEST_WARNING_BYTES,
+        maxBytes: SYNC_REQUEST_MAX_BYTES
+      });
+    }
+    const body = parsedBody.body;
     const ops = Array.isArray(body.ops) ? body.ops.slice(0, 100) : [];
     const deviceId = String(body.deviceId || identity.deviceId || "unknown-device").slice(0, 120);
     if ((identity.deviceId && deviceId !== identity.deviceId) || (identity.side === "web" && identity.clientId !== "web-legacy" && deviceId !== identity.clientId)) {
