@@ -304,7 +304,7 @@ export async function POST(request: Request) {
     } catch (error) {
       if (error instanceof SyncRequestBodyTooLargeError) {
         return NextResponse.json(
-          { error: "حجم بيانات المزامنة تجاوز الحد الأقصى (14 ميجابايت). قسّم البيانات أو أزل المرفقات الكبيرة ثم أعد المحاولة." },
+          { error: "حجم بيانات المزامنة بلغ الحد الأقصى (14 ميجابايت) أو تجاوزه. قسّم البيانات أو أزل المرفقات الكبيرة ثم أعد المحاولة." },
           { status: 413 }
         );
       }
