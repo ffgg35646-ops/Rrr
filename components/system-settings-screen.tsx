@@ -46,6 +46,7 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession,onAu
  const [newExpenseAccount,setNewExpenseAccount]=useState("");
  const [apiClients,setApiClients]=useState<ApiClient[]>([]);
  const [apiKeyOnce,setApiKeyOnce]=useState("");
+ const [offlineOnly,setOfflineOnly]=useState(false);
  const get=<T,>(key:string,fallback:T):T=>(prefs[key]===undefined?fallback:prefs[key]) as T;
  const patch=(key:string,value:unknown)=>setPrefs(old=>({...old,[key]:value}));
  const defaults={
@@ -79,6 +80,9 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession,onAu
  const templates=snapshot.systemSettings.invoiceTemplates;
  const treasuries=snapshot.treasuries.filter(t=>t.active);
  useEffect(()=>{
+  const localOnly=Boolean((window as Window & {rrrDesktop?:{offlineOnly?:boolean}}).rrrDesktop?.offlineOnly);
+  setOfflineOnly(localOnly);
+  if(localOnly)return;
   const token=authSession?.token;
   if(!token)return;
   let cancelled=false;
@@ -88,6 +92,7 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession,onAu
   return ()=>{cancelled=true;};
  },[authSession?.token]);
  const createApiClient=async()=>{
+  if(offlineOnly){setNotice("تكاملات API الخارجية غير متاحة في النسخة المحلية المستقلة.");return;}
   if(!newName.trim()||!authSession?.token)return;
   setBusy(true);setNotice("");setApiKeyOnce("");
   try{
@@ -100,6 +105,7 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession,onAu
   finally{setBusy(false);}
  };
  const revokeApiClient=async(id:string)=>{
+  if(offlineOnly){setNotice("تكاملات API الخارجية غير متاحة في النسخة المحلية المستقلة.");return;}
   if(!authSession?.token)return;
   setBusy(true);setNotice("");
   try{
@@ -119,7 +125,7 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession,onAu
  const addTextItem=(key:string,items:{id:string;name:string}[],name:string,extra:Record<string,unknown>={})=>{if(!name.trim())return;patch(key,[...items,{id:makeId(),name:name.trim(),...extra}]);setNewName("");};
  const row=(name:string,detail:ReactNode,remove?:()=>void)=><div key={name} style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,padding:"11px 0",borderBottom:"1px solid #edf0f5"}}><div><b>{name}</b><div style={{color:"#7b8496",marginTop:4}}>{detail}</div></div>{remove&&<button type="button" style={{...button,background:"#b42318"}} onClick={remove}>حذف</button>}</div>;
  return <div dir="rtl" style={{display:"grid",gap:16,color:"#344054",fontSize:13}}>
-  <div style={{display:"flex",gap:7,flexWrap:"wrap"}}>{NAV.map(n=><button type="button" key={n.id} onClick={()=>setTab(n.id)} style={{...button,background:tab===n.id?"#3b3396":"#eef0f6",color:tab===n.id?"#fff":"#475467",padding:"8px 11px"}}>{n.label}</button>)}</div>
+  <div style={{display:"flex",gap:7,flexWrap:"wrap"}}>{NAV.filter(n=>!(offlineOnly&&n.id==="api")).map(n=><button type="button" key={n.id} onClick={()=>setTab(n.id)} style={{...button,background:tab===n.id?"#3b3396":"#eef0f6",color:tab===n.id?"#fff":"#475467",padding:"8px 11px"}}>{n.label}</button>)}</div>
   {notice&&<div role="status" style={{background:"#effaf3",border:"1px solid #b7e4c7",padding:11,borderRadius:8,color:"#18794e"}}>{notice}</div>}
   {tab==="general"&&<section style={card}><h2>الإعدادات العامة</h2><div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:14}}>
    <Field label="اسم الشركة / المؤسسة *"><input style={input} value={String(general.companyName)} onChange={e=>updateObject("general",general,"companyName",e.target.value)}/></Field>

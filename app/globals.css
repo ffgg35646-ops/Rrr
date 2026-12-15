@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Alexandria:wght@400;500;600;700;800&display=swap");
+/* Offline desktop builds use system fonts; no external font request is required. */
 
 :root {
   --bg: #071726;

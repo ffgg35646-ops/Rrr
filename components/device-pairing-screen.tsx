@@ -49,7 +49,7 @@ export default function DevicePairingScreen({ session, onSessionUpdate }: Props)
   }, [desktop, online, session.token, refreshDevices]);
 
   useEffect(() => {
-    if (!desktop || !session.deviceToken || !online) return;
+    if (desktop || !session.deviceToken || !online) return;
     void (async () => {
       const identity = await deviceIdentity();
       const response = await fetch("/api/device/pair/status", {
@@ -163,21 +163,10 @@ export default function DevicePairingScreen({ session, onSessionUpdate }: Props)
       <h2 style={{ margin: "0 0 6px" }}>ربط الأجهزة والمزامنة</h2>
       <p style={{ margin: 0, color: "#667085", lineHeight: 1.8 }}>يمكن ربط أكثر من جهاز Windows بالحساب نفسه. كل جهاز يحتفظ بقاعدة بياناته المحلية ويرسل عملياته إلى قاعدة المتجر المشتركة.</p>
     </div>
-    {desktop ? <>
-      <div style={{ padding: 12, background: linked ? "#ecfdf3" : "#eff6ff", borderRadius: 9 }}>
-        <b>{linked ? "هذا الجهاز مرتبط بالحساب" : "البرنامج غير مرتبط"}</b>
-        <p style={{ margin: "5px 0 0" }}>{linked
-          ? "رمز المزامنة خاص بهذا الجهاز. يمكن ربط أجهزة Windows أخرى بالحساب نفسه."
-          : "أنشئ كودًا من هذا البرنامج وهو متصل بالإنترنت، ثم أدخله في حساب الموقع من جهاز آخر."}</p>
-      </div>
-      {!linked && <button disabled={busy || !online} onClick={() => void createCode()} style={button}>{busy ? "في انتظار تأكيد الربط..." : "إنشاء كود ربط جديد"}</button>}
-      {code && <div style={{ display: "grid", gap: 8 }}>
-        <label>كود الربط (صالح لمدة 15 دقيقة)</label>
-        <div style={{ fontFamily: "monospace", fontSize: 19, letterSpacing: 1, wordBreak: "break-all", padding: 14, background: "#f3f5f8", borderRadius: 8 }}>{code}</div>
-        <button onClick={() => void navigator.clipboard.writeText(code)} style={{ ...button, background: "#475569" }}>نسخ الكود</button>
-        <small>ينتهي: {new Date(expires).toLocaleTimeString("ar-EG")}</small>
-      </div>}
-    </> : <>
+    {desktop ? <div style={{ padding: 14, background: "#eff6ff", borderRadius: 9, lineHeight: 1.9 }}>
+      <b>هذه نسخة محلية مستقلة</b>
+      <p style={{ margin: "6px 0 0" }}>بيانات البرنامج والمستخدمون محفوظون على هذا الكمبيوتر. هذه النسخة لا تتصل بالسحابة ولا تحتاج إلى الإنترنت؛ لذلك ربط الأجهزة والمزامنة غير مفعّلين فيها.</p>
+    </div> : <>
       <label style={{ display: "grid", gap: 7 }}>أدخل كود الربط الذي ظهر داخل برنامج Windows
         <input value={entry} onChange={event => setEntry(event.target.value.toUpperCase().replace(/\s/g, "").slice(0, 40))} maxLength={40} placeholder="40 حرفًا" style={{ padding: 12, border: "1px solid #cbd5e1", borderRadius: 8, direction: "ltr", fontFamily: "monospace" }} />
       </label>

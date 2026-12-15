@@ -1,19 +1,15 @@
 {
   "name": "system-windows-desktop",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
-  "description": "السيستم Windows desktop shell compatible with Windows 7",
+  "description": "السيستم - نسخة Windows محلية تعمل دون إنترنت",
   "main": "main.cjs",
   "scripts": {
-    "dist": "electron-builder --win nsis --x64 --ia32",
-    "dist:publish": "electron-builder --win nsis --x64 --ia32 --publish always"
+    "dist": "electron-builder --win portable --x64 --ia32"
   },
   "devDependencies": {
     "electron": "22.3.27",
     "electron-builder": "24.13.3"
-  },
-  "dependencies": {
-    "electron-updater": "6.8.12"
   },
   "build": {
     "appId": "com.rrr.shop",
@@ -25,37 +21,28 @@
     "files": [
       "main.cjs",
       "preload.cjs",
-      "setup.html",
-      "offline.html",
       "package.json"
     ],
-    "publish": [
+    "extraResources": [
       {
-        "provider": "github",
-        "owner": "ffgg35646-ops",
-        "repo": "Rrr",
-        "releaseType": "release"
+        "from": "app-bundle",
+        "to": "app-bundle",
+        "filter": [
+          "**/*"
+        ]
       }
     ],
     "win": {
       "target": [
         {
-          "target": "nsis",
+          "target": "portable",
           "arch": [
             "x64",
             "ia32"
           ]
         }
       ],
-      "artifactName": "System-Windows-${arch}-Setup-${version}.exe"
-    },
-    "nsis": {
-      "oneClick": false,
-      "perMachine": false,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "shortcutName": "السيستم - إدارة الأعمال"
+      "artifactName": "System-Windows-${arch}-Portable-${version}.exe"
     }
   }
 }
