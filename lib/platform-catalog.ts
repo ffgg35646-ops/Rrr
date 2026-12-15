@@ -4,6 +4,7 @@ export type PlatformPage = {
   targetPage: string;
   group: string;
   enabled: boolean;
+  kind?: "internal" | "external";
 };
 
 export type PlatformSystem = {
@@ -86,9 +87,12 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
     if (!raw || typeof raw !== "object") continue;
     const page = raw as PlatformPage;
     if (typeof page.id !== "string" || !page.id.startsWith("custom-page:") || !page.label?.trim()) continue;
-    const targetExists = defaults.pages.some((entry) => entry.targetPage === page.targetPage);
-    if (targetExists && !pages.some((entry) => entry.id === page.id)) {
-      pages.push({ ...page, label: page.label.trim(), enabled: page.enabled !== false });
+    const target = String(page.targetPage || "");
+    const targetExists = defaults.pages.some((entry) => entry.targetPage === target);
+    const externalUrl = target.startsWith("external:") ? target.slice("external:".length) : "";
+    const validExternal = /^https?:\/\//i.test(externalUrl);
+    if ((targetExists || validExternal) && !pages.some((entry) => entry.id === page.id)) {
+      pages.push({ ...page, label: page.label.trim(), targetPage: target, kind: validExternal ? "external" : "internal", enabled: page.enabled !== false });
     }
   }
   const systems = defaults.systems.map((item) => {

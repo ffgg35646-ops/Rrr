@@ -1204,7 +1204,7 @@ export default function HomePage() {
     return (
       <div className="login-screen">
         <form className="login-card auth-card" onSubmit={completeLocalFirstSetup}>
-          <div className="login-brand"><div className="login-mark">س</div><div><strong>السيستم</strong><small>إعداد برنامج Windows</small></div></div>
+          <div className="login-brand"><div className="login-mark">R</div><div><strong>السيستم</strong><small>إعداد برنامج Windows</small></div></div>
           <div className="auth-step">أول تشغيل · إنشاء حساب المدير</div>
           <h1>أنشئ حساب المدير المحلي</h1>
           <p className="login-help">هذا الحساب يحمي البرنامج على هذا الكمبيوتر. اختر اسم مستخدم وكلمة مرور قوية؛ لا توجد كلمة مرور افتراضية.</p>
@@ -1229,7 +1229,7 @@ export default function HomePage() {
     return (
       <div className="login-screen">
         <form className="login-card auth-card" onSubmit={completeLocalPasswordSetup}>
-          <div className="login-brand"><div className="login-mark">س</div><div><strong>السيستم</strong><small>تأمين برنامج Windows</small></div></div>
+          <div className="login-brand"><div className="login-mark">R</div><div><strong>السيستم</strong><small>تأمين برنامج Windows</small></div></div>
           <div className="auth-step">إعداد أول تشغيل · 02</div>
           <h1>غيّر كلمة مرور المدير</h1>
           <p className="login-help">كلمة المرور الأولية لا تصلح للاستخدام الدائم. اختر كلمة مرور جديدة قبل فتح البرنامج.</p>
@@ -1252,7 +1252,7 @@ export default function HomePage() {
       <div className="login-screen">
         <form className="login-card" onSubmit={handleLogin}>
           <div className="login-brand">
-            <div className="login-mark">س</div>
+            <div className="login-mark">R</div>
             <div><strong>السيستم</strong><small>نظام إدارة الأعمال</small></div>
           </div>
           <h1>{loginMode === "local" ? "دخول البرنامج المحلي" : "تسجيل الدخول"}</h1>
@@ -1304,7 +1304,7 @@ export default function HomePage() {
     return (
       <div className="login-screen">
         <form className="login-card auth-card" onSubmit={saveBusinessDomain} style={{maxWidth:620,width:"min(94vw,620px)"}}>
-          <div className="login-brand"><div className="login-mark">س</div><div><strong>السيستم</strong><small>اختيار مجال النشاط</small></div></div>
+          <div className="login-brand"><div className="login-mark">R</div><div><strong>السيستم</strong><small>اختيار مجال النشاط</small></div></div>
           <div className="auth-step">{initialDomainMissing ? "إعداد أول دخول" : "تغيير مجال النشاط"}</div>
           <h1>{initialDomainMissing ? "تعمل في أي مجال؟" : "اختر المجال الجديد"}</h1>
           <p className="login-help">اختيارك يحدد الأنظمة والصفحات التي ستظهر في حسابك. يمكنك تغيير المجال لاحقًا، وتظل صلاحيات الدور الوظيفي مطبقة أيضًا.</p>
@@ -1382,7 +1382,7 @@ export default function HomePage() {
         <button className="mobile-menu-toggle" onClick={() => setMobileNavOpen(!mobileNavOpen)} aria-label="فتح القائمة">
           {mobileNavOpen ? "✕" : "☰"}
         </button>
-        <div className="mobile-brand-mark">س</div>
+        <div className="mobile-brand-mark">R</div>
         <strong>السيستم</strong>
         <span className={"mobile-online-dot " + (isOnline ? "is-online" : "is-offline")} />
       </div>
@@ -1390,7 +1390,7 @@ export default function HomePage() {
       <div className="app-shell">
         <aside className={"sidebar" + (mobileNavOpen ? " open" : "")}>
           <div className="brand">
-            <div className="brand-logo">س</div>
+            <div className="brand-logo">R</div>
             <div className="brand-copy">
               <strong>السيستم</strong>
               <small>نظام إدارة الأعمال</small>
@@ -1441,7 +1441,7 @@ export default function HomePage() {
                     <button
                       key={item.id}
                       className={"nav-item" + (activePage === item.targetPage ? " active" : "")}
-                      onClick={() => { setActivePage(item.targetPage); setMobileNavOpen(false); }}
+                      onClick={() => { if (item.targetPage.startsWith("external:")) window.open(item.targetPage.slice("external:".length), "_blank", "noopener,noreferrer"); else setActivePage(item.targetPage); setMobileNavOpen(false); }}
                     >
                       {item.label}
                     </button>
@@ -1471,7 +1471,7 @@ export default function HomePage() {
                 <b>الفرع الرئيسي</b>
                 <small>قاعدة بيانات السيستم الرئيسية</small>
               </div>
-              <div className="branch-avatar">س</div>
+              <div className="branch-avatar">R</div>
               <button className="top-menu-button" onClick={() => setMobileNavOpen(!mobileNavOpen)} aria-label="القائمة">☰</button>
             </div>
             <div className="topbar-left">

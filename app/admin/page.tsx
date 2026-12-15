@@ -71,6 +71,7 @@ export default function OwnerAdminPage() {
   const [newSystemTarget, setNewSystemTarget] = useState("");
   const [newPageLabel, setNewPageLabel] = useState("");
   const [newPageTarget, setNewPageTarget] = useState("");
+  const [newPageUrl, setNewPageUrl] = useState("");
   const [newCode, setNewCode] = useState("");
   const [query, setQuery] = useState("");
   const [platformFilter, setPlatformFilter] = useState("all");
@@ -214,10 +215,14 @@ export default function OwnerAdminPage() {
   function addCustomPage(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const label = newPageLabel.trim();
-    const targetPage = newPageTarget;
+    const targetPage = newPageTarget === "__external__" ? "external:" + newPageUrl.trim() : newPageTarget;
     if (!label || !targetPage) return;
-    setSystemCatalog(current => ({ ...current, pages: [...current.pages, { id: "custom-page:" + Date.now(), label, targetPage, group: "صفحات مخصصة", enabled: true }] }));
-    setNewPageLabel(""); setNewPageTarget("");
+    if (newPageTarget === "__external__" && !/^https?:\/\//i.test(newPageUrl.trim())) {
+      setMessage("أدخل رابطًا صحيحًا يبدأ بـ https:// أو http://.");
+      return;
+    }
+    setSystemCatalog(current => ({ ...current, pages: [...current.pages, { id: "custom-page:" + Date.now(), label, targetPage, group: "صفحات مخصصة", enabled: true, kind: newPageTarget === "__external__" ? "external" : "internal" }] }));
+    setNewPageLabel(""); setNewPageTarget(""); setNewPageUrl("");
   }
 
   async function saveWhatsapp(event: React.FormEvent<HTMLFormElement>) {
@@ -256,7 +261,7 @@ export default function OwnerAdminPage() {
       <div style={{ maxWidth: 1320, margin: "0 auto", display: "grid", gap: 18 }}>
         {!loggedIn ? (
           <section style={{ ...panel, maxWidth: 460, width: "100%", margin: "8vh auto 0", padding: 28 }}>
-            <div style={{ width: 54, height: 54, display: "grid", placeItems: "center", borderRadius: 14, background: "#183b61", color: "#fff", fontSize: 22, fontWeight: 800 }}>R</div>
+            <div className="rrr-brand-mark" aria-label="RRR">R</div>
             <h1 style={{ margin: "18px 0 6px", fontSize: 25 }}>لوحة المالك المستقلة</h1>
             <p style={{ color: "#68798e", lineHeight: 1.8, margin: "0 0 22px" }}>إدارة الأجهزة والتراخيص وأكواد التفعيل ووسيلة التواصل. هذه اللوحة منفصلة عن حسابات مستخدمي برنامج RRR.</p>
             <form onSubmit={login} style={{ display: "grid", gap: 13 }}>
@@ -269,7 +274,7 @@ export default function OwnerAdminPage() {
         ) : (
           <>
             <header style={{ ...panel, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
-              <div><h1 style={{ margin: "0 0 4px", fontSize: 25 }}>إدارة RRR — لوحة المالك</h1><span style={{ color: "#718096" }}>مسجل الدخول: {adminName} · لوحة مستقلة عن البرنامج</span></div>
+              <div><div className="rrr-owner-heading"><span className="rrr-brand-mark">R</span><div><h1 style={{ margin: "0 0 4px", fontSize: 25 }}>إدارة RRR — لوحة المالك</h1><span style={{ color: "#718096" }}>مسجل الدخول: {adminName} · لوحة مستقلة عن البرنامج</span></div></div></div>
               <button style={secondary} onClick={logout}>تسجيل خروج المالك</button>
             </header>
 
@@ -324,14 +329,15 @@ export default function OwnerAdminPage() {
                 <h3 style={{margin:"8px 0 0"}}>إدارة الصفحات</h3>
                 <form onSubmit={addCustomPage} style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(200px,1fr))",gap:8}}>
                   <input style={input} placeholder="اسم الصفحة الجديد" value={newPageLabel} onChange={e=>setNewPageLabel(e.target.value)} required/>
-                  <select style={input} value={newPageTarget} onChange={e=>setNewPageTarget(e.target.value)} required><option value="">اختر الشاشة الوظيفية المرتبطة</option>{Object.values(PAGE_GROUPS).flat().filter((v,i,a)=>a.indexOf(v)===i).map(page=><option key={page} value={page}>{page}</option>)}</select>
+                  <select style={input} value={newPageTarget} onChange={e=>setNewPageTarget(e.target.value)} required><option value="">نوع الصفحة / الشاشة</option><option value="__external__">رابط موقع خارجي</option>{Object.values(PAGE_GROUPS).flat().filter((v,i,a)=>a.indexOf(v)===i).map(page=><option key={page} value={page}>{page}</option>)}</select>
+                  {newPageTarget === "__external__" && <input style={{...input,direction:"ltr",textAlign:"left"}} type="url" placeholder="https://example.com" value={newPageUrl} onChange={e=>setNewPageUrl(e.target.value)} required/>}
                   <button style={primary} type="submit">إضافة صفحة</button>
                 </form>
                 <div style={{display:"grid",gap:7}}>
                   {systemCatalog.pages.map(page=><div key={page.id} style={{display:"grid",gridTemplateColumns:"auto minmax(160px,1fr) minmax(160px,1fr) auto",gap:8,alignItems:"center",borderBottom:"1px solid #edf1f5",padding:"7px 0"}}>
                     <input aria-label="تفعيل الصفحة" type="checkbox" checked={page.enabled} onChange={e=>setSystemCatalog(current=>({...current,pages:current.pages.map(x=>x.id===page.id?{...x,enabled:e.target.checked}:x)}))}/>
                     <input style={input} value={page.label} onChange={e=>setSystemCatalog(current=>({...current,pages:current.pages.map(x=>x.id===page.id?{...x,label:e.target.value}:x)}))}/>
-                    <small style={{color:"#718096"}}>تفتح: {page.targetPage}</small>
+                    <small style={{color:"#718096",direction:page.targetPage.startsWith("external:")?"ltr":"rtl",textAlign:page.targetPage.startsWith("external:")?"left":"right"}}>{page.targetPage.startsWith("external:") ? "رابط خارجي: " + page.targetPage.slice(9) : "تفتح الشاشة: " + page.targetPage}</small>
                     {page.id.startsWith("custom-page:")&&<button type="button" style={{...secondary,color:"#b42318"}} onClick={()=>setSystemCatalog(current=>({...current,pages:current.pages.filter(x=>x.id!==page.id),systems:current.systems.map(x=>({...x,pageIds:x.pageIds.filter(id=>id!==page.id)})),customDomains:current.customDomains.map(x=>({...x,pageIds:x.pageIds.filter(id=>id!==page.id)}))}))}>حذف</button>}
                   </div>)}
                 </div>
