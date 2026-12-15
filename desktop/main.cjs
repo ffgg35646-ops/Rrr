@@ -1,18 +1,62 @@
 const { app, BrowserWindow, ipcMain, protocol, session, shell, dialog } = require("electron");
 const fs = require("fs");
 const path = require("path");
-require("./printer.cjs");
+const printerService = require("./printer.cjs");
 
 const SCHEME = "rrr";
 const HOST = "app";
 const APP_URL = SCHEME + "://" + HOST + "/";
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 let mainWindow = null;
+const desktopLogs = [];
+
+function serialiseDetails(value) {
+  if (value instanceof Error) return { name: value.name, message: value.message, stack: value.stack || "" };
+  if (value === undefined || value === null) return null;
+  try { return JSON.parse(JSON.stringify(value)); }
+  catch { return String(value); }
+}
+
+function publishDesktopEvent(channel, entry) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    try { mainWindow.webContents.send(channel, entry); } catch {}
+  }
+}
+
+function desktopLog(message, details = null) {
+  const entry = {
+    at: new Date().toISOString(),
+    level: "info",
+    message: String(message || "Desktop event"),
+    details: serialiseDetails(details)
+  };
+  desktopLogs.push(entry);
+  if (desktopLogs.length > 200) desktopLogs.splice(0, desktopLogs.length - 200);
+  publishDesktopEvent("rrr:log", entry);
+  return entry;
+}
+
+function desktopError(message, error = null) {
+  const entry = {
+    at: new Date().toISOString(),
+    level: "error",
+    message: String(message || "Desktop error"),
+    details: serialiseDetails(error)
+  };
+  desktopLogs.push(entry);
+  if (desktopLogs.length > 200) desktopLogs.splice(0, desktopLogs.length - 200);
+  publishDesktopEvent("rrr:error", entry);
+  publishDesktopEvent("rrr:log", entry);
+  return entry;
+}
+
+printerService.setLogger({ log: desktopLog, error: desktopError });
 
 if (!hasSingleInstanceLock) {
   app.quit();
 } else {
   app.on("second-instance", () => {
+    desktopLog("تم منع تشغيل نسخة ثانية وإعادة النافذة الأساسية.");
     if (!mainWindow || mainWindow.isDestroyed()) return;
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.show();
@@ -148,6 +192,12 @@ function createMainWindow() {
   });
 
   const contents = mainWindow.webContents;
+  contents.on("render-process-gone", (_event, details) => {
+    desktopError("تعطل محرك عرض واجهة السيستم.", details);
+  });
+  contents.on("console-message", (_event, level, message, line, sourceId) => {
+    if (level >= 2) desktopError("خطأ داخل واجهة السيستم.", { level, message, line, sourceId });
+  });
   contents.setWindowOpenHandler(({ url }) => {
     if (/^https:\/\//i.test(url) || /^mailto:/i.test(url)) {
       void shell.openExternal(url);
@@ -172,6 +222,7 @@ function createMainWindow() {
   });
   contents.on("did-fail-load", (_event, errorCode, _description, _validatedURL, isMainFrame) => {
     if (isMainFrame && errorCode !== -3 && mainWindow && !mainWindow.isDestroyed()) {
+      desktopError("فشل تحميل ملف من التطبيق المحلي.", { errorCode, description: _description, url: _validatedURL });
       dialog.showErrorBox(
         "تعذر تشغيل السيستم",
         "لم يتم تحميل ملفات النسخة المحلية. أغلق البرنامج وأعد تثبيت حزمة Windows 7 Offline الصحيحة.\n\nرمز الخطأ: " + errorCode
@@ -181,16 +232,20 @@ function createMainWindow() {
   });
   mainWindow.on("closed", () => { mainWindow = null; });
   mainWindow.loadURL(APP_URL).catch((error) => {
+    desktopError("تعذر فتح واجهة التطبيق المحلي.", error);
     dialog.showErrorBox("تعذر تشغيل السيستم", String(error && error.message || error));
     app.quit();
   });
 }
 
+ipcMain.handle("rrr:get-app-version", () => app.getVersion());
+ipcMain.handle("rrr:logs:list", () => desktopLogs.slice(-100));
 ipcMain.handle("rrr:get-device-identity", () => readDeviceIdentity());
 ipcMain.handle("rrr:save-device-identity", (_event, identity) => saveDeviceIdentity(identity));
 
 app.whenReady().then(() => {
   if (!hasSingleInstanceLock) return;
+  desktopLog("بدأ تشغيل السيستم.", { version: app.getVersion(), packaged: app.isPackaged, platform: process.platform });
   if (process.env.RRR_PORTABLE_SMOKE_TEST === "1") {
     const resultPath = process.env.RRR_PORTABLE_SMOKE_RESULT;
     let smokeWindow = null;
@@ -262,20 +317,33 @@ app.whenReady().then(() => {
             "readyState: document.readyState,",
             "url: location.href,",
             "title: document.title,",
+            "desktopBridge: Boolean(window.rrrDesktop),",
             "bodyText: (document.body && document.body.innerText || '').trim().slice(0, 1200),",
             "scriptCount: document.querySelectorAll('script[src]').length,",
             "nextScripts: Array.from(document.querySelectorAll('script[src]')).map((script) => script.src).filter((src) => src.includes('/_next/'))",
             "})"
           ].join("\n"));
+          const desktopApi = await contents.executeJavaScript([
+            "({",
+            "hasPrinterDiscovery: Boolean(window.rrrDesktop && typeof window.rrrDesktop.getPrinters === 'function'),",
+            "hasPdfPrinting: Boolean(window.rrrDesktop && typeof window.rrrDesktop.printPdf === 'function'),",
+            "hasVersion: Boolean(window.rrrDesktop && typeof window.rrrDesktop.getAppVersion === 'function'),",
+            "hasLogs: Boolean(window.rrrDesktop && typeof window.rrrDesktop.onLog === 'function' && typeof window.rrrDesktop.onError === 'function'),",
+            "version: window.rrrDesktop && typeof window.rrrDesktop.getAppVersion === 'function' ? await window.rrrDesktop.getAppVersion() : ''",
+            "})"
+          ].join("\\n"));
           const loadedAssets = protocolRequests.filter((url) => url.includes("/_next/"));
           const failedAssets = protocolFailures.filter((item) => item.url && item.url.includes("/_next/"));
           const ok = page.readyState === "complete" &&
             page.url.startsWith(APP_URL) &&
             page.scriptCount > 0 &&
+            page.desktopBridge &&
+            desktopApi.hasPrinterDiscovery && desktopApi.hasPdfPrinting &&
+            desktopApi.hasVersion && desktopApi.hasLogs && Boolean(desktopApi.version) &&
             loadedAssets.length > 0 &&
             failedAssets.length === 0;
           finish({
-            ok, page, bundleRoot: root,
+            ok, page, desktopApi, bundleRoot: root,
             indexHtmlExists: fs.existsSync(path.join(root, "index.html")),
             protocolRequestCount: protocolRequests.length,
             loadedAssetCount: loadedAssets.length,
