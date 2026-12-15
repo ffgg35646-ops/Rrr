@@ -33,7 +33,7 @@ test("sync body warning threshold is 8 MiB and hard limit is 14 MiB", () => {
 test("sync body reader rejects an oversized declared content length before reading", async () => {
   const request = new Request("https://rrr.test/api/sync", {
     method: "POST",
-    headers: { "content-type": "application/json", "content-length": String(SYNC_REQUEST_MAX_BYTES + 1) },
+    headers: { "content-type": "application/json", "content-length": String(SYNC_REQUEST_MAX_BYTES) },
     body: "{}"
   });
 
@@ -67,18 +67,19 @@ test("sync body reader rejects malformed JSON", async () => {
 
 test("snapshot size is measured using MongoDB BSON encoding", () => {
   const value = { name: "فاتورة", description: "x".repeat(32) };
+  assert.equal(jsonByteLength({ a: "b" }), 9);
+  assert.equal(bsonDocumentByteLength({ a: "b" }), 14);
   assert.ok(bsonDocumentByteLength(value) > 0);
-  assert.ok(bsonDocumentByteLength(value) > jsonByteLength(value));
 });
 
-test("JSON snapshot size includes the full payload and identifies the 14 MiB cap", () => {
+test("BSON snapshot size includes the full payload and reaches the 14 MiB cap", () => {
   const oversized = { attachment: "x".repeat(SYNC_REQUEST_MAX_BYTES + 1) };
-  assert.ok(bsonDocumentByteLength(oversized) > SYNC_REQUEST_MAX_BYTES);
+  assert.ok(bsonDocumentByteLength(oversized) >= SYNC_REQUEST_MAX_BYTES);
 });
 
 test("an operation that grows a snapshot beyond 14 MiB is rejected", () => {
   const currentBytes = SYNC_REQUEST_MAX_BYTES - 1024;
-  const nextBytes = SYNC_REQUEST_MAX_BYTES + 1;
+  const nextBytes = SYNC_REQUEST_MAX_BYTES;
   assert.equal(shouldRejectSnapshotGrowth(currentBytes, nextBytes), true);
   assert.match(SYNC_SNAPSHOT_TOO_LARGE_MESSAGE, /14 ميجابايت/);
 });
@@ -89,6 +90,6 @@ test("a snapshot already above 14 MiB can still be reduced by cleanup operations
   assert.equal(shouldRejectSnapshotGrowth(currentBytes, reducedBytes), false);
 });
 
-test("a snapshot exactly at 14 MiB is within the configured document cap", () => {
-  assert.equal(shouldRejectSnapshotGrowth(SYNC_REQUEST_MAX_BYTES - 1, SYNC_REQUEST_MAX_BYTES), false);
+test("a snapshot reaching exactly 14 MiB is rejected when it grows", () => {
+  assert.equal(shouldRejectSnapshotGrowth(SYNC_REQUEST_MAX_BYTES - 1, SYNC_REQUEST_MAX_BYTES), true);
 });
