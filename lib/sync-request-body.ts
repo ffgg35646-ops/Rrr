@@ -61,3 +61,9 @@ export async function readSyncRequestBody<T = unknown>(
   const json = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   return { body: JSON.parse(json) as T, byteLength };
 }
+
+export function jsonByteLength(value: unknown): number {
+  const json = JSON.stringify(value);
+  if (typeof json !== "string") throw new TypeError("تعذر قياس حجم بيانات المزامنة.");
+  return new TextEncoder().encode(json).byteLength;
+}
