@@ -79,6 +79,12 @@ export default function HomePage() {
   const [pendingCount, setPendingCount] = useState(0);
   const [syncMessage, setSyncMessage] = useState("");
   const [snapshotSizeNotice, setSnapshotSizeNotice] = useState("");
+  function applySnapshotSizeMetadata(data: Record<string, unknown>) {
+    if (typeof data.snapshotWarning !== "boolean") return;
+    setSnapshotSizeNotice(data.snapshotWarning
+      ? "تحذير للمالك: حجم بيانات المحل وصل إلى " + (Number(data.snapshotSizeBytes || 0) / (1024 * 1024)).toFixed(2) + " ميجابايت. الحد الأقصى 14 ميجابايت؛ راجع المرفقات والبيانات القديمة قبل أن تتوقف المزامنة."
+      : "");
+  }
   const [loginUsername, setLoginUsername] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
   const [loginMode, setLoginMode] = useState<"online" | "local">("online");
@@ -380,11 +386,7 @@ export default function HomePage() {
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "تعذر إرسال إحدى دفعات العمليات المحلية.");
-        if (typeof data.snapshotWarning === "boolean") {
-          setSnapshotSizeNotice(data.snapshotWarning
-            ? "تحذير للمالك: حجم بيانات المحل وصل إلى " + (Number(data.snapshotSizeBytes || 0) / (1024 * 1024)).toFixed(2) + " ميجابايت. الحد الأقصى 14 ميجابايت؛ راجع المرفقات والبيانات القديمة قبل أن تتوقف المزامنة."
-            : "");
-        }
+        applySnapshotSizeMetadata(data);
 
         const acceptedIds = Array.isArray(data.appliedIds) ? data.appliedIds as string[] : [];
         if (acceptedIds.length) await db.pending.bulkDelete(acceptedIds);
@@ -410,6 +412,7 @@ export default function HomePage() {
         });
         const cloudData = await bootstrap.json();
         if (!bootstrap.ok) throw new Error(cloudData.error || "تعذر تحديث بيانات الأجهزة الأخرى بعد التعارض.");
+        applySnapshotSizeMetadata(cloudData);
 
         const cloud = normaliseSnapshot(cloudData.snapshot as Partial<ShopSnapshot>);
         cloud.version = Number(cloudData.cursor ?? cloud.version);
@@ -487,6 +490,7 @@ export default function HomePage() {
         });
         const initial = await bootstrap.json();
         if (!bootstrap.ok) throw new Error(initial.error || "تعذر تجهيز استقبال التحديثات.");
+        applySnapshotSizeMetadata(initial);
         const local = await db.kv.get("snapshot");
         if (!local?.value) {
           const cloud = normaliseSnapshot(initial.snapshot as Partial<ShopSnapshot>);
@@ -512,6 +516,7 @@ export default function HomePage() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "تعذر استقبال تحديثات الجهاز الآخر.");
+      applySnapshotSizeMetadata(data);
       if (data.complete === false) throw new Error("سجل التغييرات غير مكتمل؛ لم نغيّر بيانات هذا الجهاز.");
       const stored = await db.kv.get("snapshot");
       let next = normaliseSnapshot(stored?.value as Partial<ShopSnapshot> | undefined);
