@@ -1,11 +1,27 @@
 const { app, BrowserWindow, ipcMain, protocol, session, shell, dialog } = require("electron");
 const fs = require("fs");
 const path = require("path");
+const os = require("os");
+const { execFile } = require("child_process");
+const { promisify } = require("util");
+const execFileAsync = promisify(execFile);
 
 const SCHEME = "rrr";
 const HOST = "app";
 const APP_URL = SCHEME + "://" + HOST + "/";
+const hasSingleInstanceLock = app.requestSingleInstanceLock();
 let mainWindow = null;
+
+if (!hasSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on("second-instance", () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+  });
+}
 let protocolRequests = [];
 let protocolFailures = [];
 
@@ -173,10 +189,144 @@ function createMainWindow() {
   });
 }
 
+function isTrustedAppSender(event) {
+  try {
+    const parsed = new URL(event.sender.getURL());
+    return parsed.protocol === SCHEME + ":" && parsed.hostname === HOST;
+  } catch {
+    return false;
+  }
+}
+
+function assertTrustedAppSender(event) {
+  if (!isTrustedAppSender(event)) throw new Error("طلب الطباعة غير صادر من واجهة السيستم المحلية.");
+}
+
+async function listPrinters(event) {
+  assertTrustedAppSender(event);
+  const printers = await event.sender.getPrintersAsync();
+  return printers.map((printer) => ({
+    deviceName: String(printer.name || ""),
+    displayName: String(printer.displayName || printer.name || ""),
+    isDefault: Boolean(printer.isDefault),
+    status: Number(printer.status || 0)
+  })).filter((printer) => printer.deviceName);
+}
+
+function printCurrentPage(event, options = {}) {
+  assertTrustedAppSender(event);
+  const silent = options.silent === true;
+  const requestedName = String(options.deviceName || "").trim();
+  return new Promise(async (resolve) => {
+    try {
+      const printers = await event.sender.getPrintersAsync();
+      let deviceName = requestedName;
+      if (silent) {
+        if (!deviceName) deviceName = String(printers.find((printer) => printer.isDefault)?.name || "");
+        if (!deviceName || !printers.some((printer) => printer.name === deviceName)) {
+          return resolve({ ok: false, error: "اختر طابعة مثبتة قبل الطباعة الصامتة." });
+        }
+      } else if (deviceName && !printers.some((printer) => printer.name === deviceName)) {
+        return resolve({ ok: false, error: "الطابعة المحددة غير موجودة في هذا الكمبيوتر." });
+      }
+
+      event.sender.print({
+        silent,
+        printBackground: true,
+        ...(deviceName ? { deviceName } : {})
+      }, (success, failureReason) => {
+        resolve(success
+          ? { ok: true }
+          : { ok: false, error: String(failureReason || "تعذرت الطباعة.") });
+      });
+    } catch (error) {
+      resolve({ ok: false, error: String(error && error.message || error) });
+    }
+  });
+}
+
+async function saveCurrentPagePdf(event) {
+  assertTrustedAppSender(event);
+  const parent = BrowserWindow.fromWebContents(event.sender);
+  const defaultName = "RRR-" + new Date().toISOString().slice(0, 10) + ".pdf";
+  const dialogOptions = {
+    title: "حفظ المستند بصيغة PDF",
+    defaultPath: path.join(app.getPath("documents"), defaultName),
+    filters: [{ name: "PDF", extensions: ["pdf"] }]
+  };
+  const choice = parent
+    ? await dialog.showSaveDialog(parent, dialogOptions)
+    : await dialog.showSaveDialog(dialogOptions);
+  if (choice.canceled || !choice.filePath) return { ok: false, canceled: true };
+
+  const pdf = await event.sender.printToPDF({
+    printBackground: true,
+    pageSize: "A4",
+    marginsType: 0,
+    landscape: false,
+    preferCSSPageSize: true
+  });
+  fs.writeFileSync(choice.filePath, pdf);
+  return { ok: true, filePath: choice.filePath };
+}
+
+async function printRaw(event, payload) {
+  assertTrustedAppSender(event);
+  if (process.platform !== "win32") throw new Error("الطباعة الخام مدعومة في نسخة Windows فقط.");
+  const printerName = String(payload && payload.printerName || "").trim();
+  if (!printerName || printerName.length > 256) throw new Error("اسم الطابعة غير صالح.");
+
+  const printers = await event.sender.getPrintersAsync();
+  if (!printers.some((printer) => printer.name === printerName)) {
+    throw new Error("الطابعة المحددة غير مثبتة أو غير متاحة.");
+  }
+
+  const raw = payload && payload.data;
+  let bytes;
+  if (typeof raw === "string") {
+    if (raw.length > 6 * 1024 * 1024 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(raw)) {
+      throw new Error("بيانات RAW غير صالحة أو كبيرة جدًا.");
+    }
+    bytes = Buffer.from(raw, "base64");
+  } else if (raw instanceof Uint8Array) {
+    bytes = Buffer.from(raw);
+  } else if (raw instanceof ArrayBuffer) {
+    bytes = Buffer.from(new Uint8Array(raw));
+  } else {
+    throw new Error("أرسل بيانات الطباعة كـ Uint8Array أو Base64.");
+  }
+  if (!bytes.length || bytes.length > 4 * 1024 * 1024) throw new Error("حجم مهمة RAW يجب أن يكون بين 1 بايت و4 ميجابايت.");
+
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "rrr-raw-print-"));
+  const dataPath = path.join(tempDir, "job.prn");
+  const scriptPath = app.isPackaged
+    ? path.join(process.resourcesPath, "print-raw.ps1")
+    : path.join(__dirname, "print-raw.ps1");
+  try {
+    if (!fs.existsSync(scriptPath)) throw new Error("ملف دعم الطباعة الخام غير موجود داخل الحزمة.");
+    fs.writeFileSync(dataPath, bytes);
+    await execFileAsync("powershell.exe", [
+      "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+      "-File", scriptPath, "-PrinterName", printerName, "-FilePath", dataPath
+    ], { windowsHide: true, timeout: 30000, maxBuffer: 1024 * 1024 });
+    return { ok: true, bytesWritten: bytes.length, printerName };
+  } catch (error) {
+    const detail = error && error.stderr ? String(error.stderr) : String(error && error.message || error);
+    throw new Error("فشلت الطباعة الخام: " + detail.slice(0, 1200));
+  } finally {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
 ipcMain.handle("rrr:get-device-identity", () => readDeviceIdentity());
 ipcMain.handle("rrr:save-device-identity", (_event, identity) => saveDeviceIdentity(identity));
+ipcMain.handle("rrr:printers:list", (event) => listPrinters(event));
+ipcMain.handle("rrr:print:current-page", (event, options) => printCurrentPage(event, options || {}));
+ipcMain.handle("rrr:print:save-pdf", (event) => saveCurrentPagePdf(event));
+ipcMain.handle("rrr:print:raw", (event, payload) => printRaw(event, payload || {}));
 
 app.whenReady().then(() => {
+  if (!hasSingleInstanceLock) return;
   if (process.env.RRR_PORTABLE_SMOKE_TEST === "1") {
     const resultPath = process.env.RRR_PORTABLE_SMOKE_RESULT;
     let smokeWindow = null;
