@@ -57,7 +57,7 @@
       "createStartMenuShortcut": true,
       "shortcutName": "السيستم - إدارة الأعمال",
       "deleteAppDataOnUninstall": false,
-      "runAfterFinish": true
+      "runAfterFinish": false
     }
   }
 }
