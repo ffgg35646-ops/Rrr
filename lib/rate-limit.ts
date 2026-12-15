@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { isIP } from "node:net";
 import { getDb } from "@/lib/mongodb";
 import type { Document } from "mongodb";
 
@@ -26,11 +25,12 @@ export async function rateLimitExceeded(dimensions: RateLimitDimension[]): Promi
       .update(dimension.scope + "\0" + identity + "\0" + String(windowStart))
       .digest("hex");
 
-    const bucket = await counters.findOneAndUpdate(
+    await counters.updateOne(
       { _id: id },
       { $inc: { count: 1 }, $setOnInsert: { expiresAt: new Date(windowEnd), scope: dimension.scope } },
-      { upsert: true, returnDocument: "after", projection: { count: 1 } }
+      { upsert: true }
     );
+    const bucket = await counters.findOne({ _id: id }, { projection: { count: 1 } });
     if (Number(bucket?.count || 0) > dimension.limit) {
       retryAfter = Math.max(retryAfter, Math.ceil((windowEnd - now) / 1000));
     }
@@ -39,13 +39,7 @@ export async function rateLimitExceeded(dimensions: RateLimitDimension[]): Promi
 }
 
 export function requestIp(request: Request): string {
-  const real = request.headers.get("x-real-ip")?.trim() || "";
-  if (isIP(real) !== 0) return real;
-
-  // When the hosting proxy does not provide x-real-ip, use the nearest
-  // syntactically valid address in the forwarded chain, not the client-
-  // supplied first entry.
-  const forwarded = request.headers.get("x-forwarded-for") || "";
-  const candidates = forwarded.split(",").map((value) => value.trim()).reverse();
-  return candidates.find((value) => isIP(value) !== 0) || "unknown";
+  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  const real = request.headers.get("x-real-ip")?.trim();
+  return forwarded || real || "unknown";
 }
