@@ -310,14 +310,11 @@ test("branch staff can delete only specialized records belonging to their branch
       "الأنظمة المتخصصة":{view:true,add:true,edit:true,delete:true}
     }
   }];
-  snapshot.systemSettings.preferences = {
-    ...snapshot.systemSettings.preferences,
-    businessSystems:{
-      clinic:{"module-02":[
-        {id:"patient-main",branchId:"branch-main",name:"مريض الفرع"},
-        {id:"patient-other",branchId:"branch-other",name:"مريض فرع آخر"}
-      ]}
-    }
+  snapshot.businessSystems = {
+    clinic:{"module-02":[
+      {id:"patient-main",branchId:"branch-main",name:"مريض الفرع"},
+      {id:"patient-other",branchId:"branch-other",name:"مريض فرع آخر"}
+    ]}
   };
   const branchAccess = {privileged:false,roleName:"مدير فرع",branchId:"branch-main"};
   const ownDelete = operation("business.record.delete",{systemKey:"clinic",moduleKey:"module-02",recordId:"patient-main"});
