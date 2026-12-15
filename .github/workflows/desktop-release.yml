@@ -72,8 +72,11 @@ jobs:
             $process = Start-Process -FilePath $exe.FullName -Wait -PassThru -WindowStyle Hidden
             if (-not (Test-Path $resultFile)) { throw "Portable EXE did not report a startup smoke-test result. Exit code: $($process.ExitCode)" }
             $result = Get-Content -Raw $resultFile
-            if ($result -notmatch '"ok":\s*true') { throw "Portable EXE failed its startup smoke test: $result" }
-            Write-Host "Portable startup smoke test passed: $result"
+            $parsed = $result | ConvertFrom-Json
+            if ($parsed.ok -ne $true) { throw "Portable EXE failed its startup smoke test: $result" }
+            if ($parsed.protocolRequestCount -lt 1 -or $parsed.loadedAssetCount -lt 1) { throw "Portable EXE did not load the local app assets through rrr://: $result" }
+            if ($parsed.page.readyState -ne "complete" -or $parsed.page.scriptCount -lt 1) { throw "Portable EXE did not finish loading the app page: $result" }
+            Write-Host "Portable app page and local assets loaded successfully: $result"
           }
           finally {
             Remove-Item Env:RRR_PORTABLE_SMOKE_TEST -ErrorAction SilentlyContinue
