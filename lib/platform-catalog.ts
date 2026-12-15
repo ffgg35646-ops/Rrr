@@ -40,6 +40,15 @@ export const PAGE_GROUPS: Record<string, string[]> = {
 };
 
 const idForPage = (page: string) => "page:" + page;
+
+function isSafeExternalHttpUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return (url.protocol === "https:" || url.protocol === "http:") && Boolean(url.hostname);
+  } catch {
+    return false;
+  }
+}
 const pageEntries: PlatformPage[] = Object.entries(PAGE_GROUPS).flatMap(([group, pages]) =>
   pages.map((targetPage) => ({ id: idForPage(targetPage), label: targetPage, targetPage, group, enabled: true }))
 );
@@ -90,7 +99,7 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
     const target = String(page.targetPage || "");
     const targetExists = defaults.pages.some((entry) => entry.targetPage === target);
     const externalUrl = target.startsWith("external:") ? target.slice("external:".length) : "";
-    const validExternal = /^https?:\/\//i.test(externalUrl);
+    const validExternal = isSafeExternalHttpUrl(externalUrl);
     if ((targetExists || validExternal) && !pages.some((entry) => entry.id === page.id)) {
       pages.push({ ...page, label: page.label.trim(), targetPage: target, kind: validExternal ? "external" : "internal", enabled: page.enabled !== false });
     }
