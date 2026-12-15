@@ -110,7 +110,10 @@ function createMainWindow() {
   });
   contents.on("will-navigate", (event, targetUrl) => {
     let sameApp = false;
-    try { sameApp = new URL(targetUrl).origin === SCHEME + "://" + HOST; } catch {}
+    try {
+      const parsed = new URL(targetUrl);
+      sameApp = parsed.protocol === SCHEME + ":" && parsed.hostname === HOST;
+    } catch {}
     if (!sameApp) {
       event.preventDefault();
       if (/^https:\/\//i.test(targetUrl) || /^mailto:/i.test(targetUrl)) {
