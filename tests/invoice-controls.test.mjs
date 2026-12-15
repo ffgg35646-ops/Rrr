@@ -161,6 +161,39 @@ test("cancellation reverses stock, balances, and journal while preserving an aud
   );
 });
 
+test("invoice correction atomically reverses the old invoice and issues a linked replacement", () => {
+  let state = withItem();
+  state = applyShopOperation(state, operation("invoice.create", {
+    invoice: invoice({ pay: 0 })
+  }, "invoice-before-correction"));
+
+  state = applyShopOperation(state, operation("invoice.replace", {
+    invoiceId: "invoice-test-1",
+    reason: "تصحيح الكمية",
+    replacement: invoice({
+      id: "invoice-test-revision-2",
+      code: "INV-TEST-002",
+      cart: [{ itemId: "invoice-test-item", q: 2, p: 20, cost: 9999 }],
+      total: 40,
+      pay: 0,
+      createdAt: "2026-12-14T12:30:00.000Z"
+    })
+  }, "correct-invoice", "2026-12-14T12:30:00.000Z"));
+
+  const original = state.docs.find((entry) => entry.id === "invoice-test-1");
+  const replacement = state.docs.find((entry) => entry.id === "invoice-test-revision-2");
+  assert.equal(original.status, "cancelled");
+  assert.equal(original.replacedByInvoiceId, "invoice-test-revision-2");
+  assert.equal(replacement.status, "active");
+  assert.equal(replacement.supersedesInvoiceId, "invoice-test-1");
+  assert.equal(replacement.correctionReason, "تصحيح الكمية");
+  assert.equal(replacement.cart[0].cost, 10);
+  assert.equal(state.items[0].stock["branch-main"], 8);
+  assert.equal(state.balances[0], 40);
+  assert.ok(state.journalEntries.some((entry) => entry.reversalOf === "invoice-journal:invoice-test-1"));
+  assert.ok(state.journalEntries.some((entry) => entry.sourceDocumentId === "invoice-test-revision-2"));
+});
+
 test("cancellation is blocked when a linked active return exists", () => {
   let state = withItem();
   state = applyShopOperation(state, operation("invoice.create", {
