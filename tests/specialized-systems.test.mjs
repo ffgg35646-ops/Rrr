@@ -505,7 +505,7 @@ test("real-estate commissions, maintenance, expenses and documents link to valid
   state = saveBusiness(state,"real-document","real-estate","module-09",{
     id:"document-1",documentNo:"DOC-1",property:"عقار النخيل",documentType:"عقد ملكية",issueDate:"2026-12-01",expiryDate:"2027-12-01"
   });
-  assert.equal(state.systemSettings.preferences.businessSystems["real-estate"]["module-09"].length,1);
+  assert.equal(state.businessSystems["real-estate"]["module-09"].length,1);
 
   assert.throws(()=>saveBusiness(state,"real-bad-commission","real-estate","module-06",{
     id:"commission-2",broker:"وسيط غير مسجل",property:"عقار النخيل",dealNo:"RE-1",rate:5,amount:6000,status:"مدفوعة"
@@ -546,7 +546,7 @@ test("gym subscriptions, real-estate contracts and installments, law fees, and c
   state = saveBusiness(state, "gym-subscription", "gym", "module-04", {
     id: "sub-1", memberNo: "M-1", plan: "شهري", startDate: "2026-12-01", endDate: "2026-12-31", amount: 500, status: "نشط"
   });
-  assert.equal(state.systemSettings.preferences.businessSystems.gym["module-04"][0].status, "نشط");
+  assert.equal(state.businessSystems.gym["module-04"][0].status, "نشط");
   assert.throws(() => saveBusiness(state, "gym-sub-overlap", "gym", "module-04", {
     id: "sub-2", memberNo: "M-1", plan: "شهري", startDate: "2026-12-15", endDate: "2027-01-14", amount: 500, status: "نشط"
   }), /اشتراك نشط متداخل/);
@@ -558,7 +558,7 @@ test("gym subscriptions, real-estate contracts and installments, law fees, and c
   state = saveBusiness(state, "property-installment", "real-estate", "module-05", {
     id: "installment-1", contractNo: "RE-1", customer: "عميل العقار", dueDate: "2027-01-01", amount: 10000, paid: 2500
   });
-  assert.equal(state.systemSettings.preferences.businessSystems["real-estate"]["module-05"][0].status, "مدفوع جزئيًا");
+  assert.equal(state.businessSystems["real-estate"]["module-05"][0].status, "مدفوع جزئيًا");
   assert.equal(state.expenses.some(entry => entry.id === "business-finance:real-estate:installment-1" && entry.amount === 2500), true);
   assert.throws(() => saveBusiness(state, "installment-wrong-contract", "real-estate", "module-05", {
     id: "installment-2", contractNo: "UNKNOWN", customer: "عميل العقار", dueDate: "2027-02-01", amount: 10000, paid: 0
@@ -608,7 +608,7 @@ test("clinic consultations, prescriptions, tests and insurance policies require 
   state = saveBusiness(state,"clinic-policy","clinic","module-09",{
     id:"policy-1",insurer:"شركة التأمين",policyNo:"POL-1",patient:"مريض مسجل",coverage:80,expiry:"2027-12-31"
   });
-  const clinic = state.systemSettings.preferences.businessSystems.clinic;
+  const clinic = state.businessSystems.clinic;
   assert.equal(clinic["module-05"].length,1);
   assert.equal(clinic["module-06"].length,1);
   assert.equal(clinic["module-07"][0].status,"مطلوب");
@@ -677,8 +677,8 @@ test("flight booking requests, confirmed bookings, tickets, collection and refun
   assert.equal(state.expenses.find(entry=>entry.id==="business-finance:flight-booking:refund-2")?.kind,"مصروف");
   assert.equal(state.balances[0],1300);
 
-  const savedTicket = state.systemSettings.preferences.businessSystems["flight-booking"]["module-05"][0];
-  const savedBooking = state.systemSettings.preferences.businessSystems["flight-booking"]["module-04"][0];
+  const savedTicket = state.businessSystems["flight-booking"]["module-05"][0];
+  const savedBooking = state.businessSystems["flight-booking"]["module-04"][0];
   assert.throws(()=>saveBusiness(state,"flight-ticket-lower-than-collected","flight-booking","module-05",{
     ...savedTicket,amount:250
   }),/لا يمكن تخفيض قيمة التذاكر/);
@@ -702,12 +702,12 @@ test("flight booking requests, confirmed bookings, tickets, collection and refun
   state = saveBusiness(state,"flight-booking-cancelled","flight-booking","module-04",{
     ...savedBooking,status:"ملغي"
   });
-  assert.equal(state.systemSettings.preferences.businessSystems["flight-booking"]["module-04"][0].status,"ملغي");
+  assert.equal(state.businessSystems["flight-booking"]["module-04"][0].status,"ملغي");
   assert.throws(()=>saveBusiness(state,"flight-booking-reopen","flight-booking","module-04",{
     ...savedBooking,status:"مؤكد"
   }),/لا يمكن.*إعادة فتح حجز ملغي/);
   assert.throws(()=>saveBusiness(state,"flight-request-relink","flight-booking","module-03",{
-    ...state.systemSettings.preferences.businessSystems["flight-booking"]["module-03"][0],requestNo:"REQ-CHANGED"
+    ...state.businessSystems["flight-booking"]["module-03"][0],requestNo:"REQ-CHANGED"
   }),/لا يمكن تغيير رقم الطلب/);
   assert.throws(()=>saveBusiness(state,"flight-ticket-unconfirmed","flight-booking","module-05",{
     id:"ticket-2",ticketNo:"TKT-2",bookingNo:"UNKNOWN",passenger:"مسافر",issueDate:"2026-12-14",amount:100,currency:"SAR",status:"صادرة"
@@ -745,18 +745,18 @@ test("salon queue entries link to bookings and monthly commissions use completed
   state = saveBusiness(state,"salon-queue","salon","module-06",{
     id:"queue-1",ticketNo:"Q-100",bookingNo:"B-100",client:"عميل الصالون",service:"قص شعر",joinedAt:"10:05",status:"منتظر"
   });
-  assert.equal(state.systemSettings.preferences.businessSystems.salon["module-06"][0].bookingNo,"B-100");
+  assert.equal(state.businessSystems.salon["module-06"][0].bookingNo,"B-100");
   assert.throws(()=>saveBusiness(state,"salon-queue-forged","salon","module-06",{
     id:"queue-2",ticketNo:"Q-101",bookingNo:"B-100",client:"عميل آخر",service:"قص شعر",joinedAt:"10:06",status:"منتظر"
   }),/لا يطابق الحجز/);
 
   state = saveBusiness(state,"salon-complete","salon","module-03",{
-    ...state.systemSettings.preferences.businessSystems.salon["module-03"][0],status:"تم"
+    ...state.businessSystems.salon["module-03"][0],status:"تم"
   });
   state = saveBusiness(state,"salon-commission","salon","module-07",{
     id:"commission-1",employee:"حلاق 1",period:"2026-12",sales:99999,rate:99,commission:99999
   });
-  const commission = state.systemSettings.preferences.businessSystems.salon["module-07"][0];
+  const commission = state.businessSystems.salon["module-07"][0];
   assert.equal(commission.sales,100);
   assert.equal(commission.rate,10);
   assert.equal(commission.commission,10);
@@ -787,7 +787,7 @@ test("driving-school attendance, exams and paid fees use the correct modules and
   state = saveBusiness(state,"driving-attendance","driving-school","module-07",{
     id:"attendance-1",trainee:"متدرب",instructor:"مدرب",lessonNo:"L-1",lessonDate:"2026-12-20",hours:2,attendance:"حضر"
   });
-  assert.equal(state.systemSettings.preferences.businessSystems["driving-school"]["module-07"].length,1);
+  assert.equal(state.businessSystems["driving-school"]["module-07"].length,1);
   assert.throws(()=>saveBusiness(state,"driving-attendance-duplicate","driving-school","module-07",{
     id:"attendance-2",trainee:"متدرب",instructor:"مدرب",lessonNo:"L-1",lessonDate:"2026-12-20",hours:1,attendance:"حضر"
   }),/تم تسجيل حضور/);
@@ -801,7 +801,7 @@ test("driving-school attendance, exams and paid fees use the correct modules and
   state = saveBusiness(state,"driving-practical","driving-school","module-08",{
     id:"exam-2",trainee:"متدرب",examDate:"2026-12-22",examType:"عملي",score:95,result:"ناجح"
   });
-  assert.equal(state.systemSettings.preferences.businessSystems["driving-school"]["module-08"].length,2);
+  assert.equal(state.businessSystems["driving-school"]["module-08"].length,2);
 
   state = saveBusiness(state,"driving-fee","driving-school","module-09",{
     id:"fee-1",trainee:"متدرب",date:"2026-12-14",description:"رسوم تدريب",amount:100,paid:25,method:"نقدي"
@@ -843,7 +843,7 @@ test("law office cases, hearings, tasks and documents stay linked to clients, co
   state = saveBusiness(state,"document-create","law-office","module-08",{
     id:"document-1",caseNo:"C-100",documentType:"مذكرة",documentNo:"DOC-100",date:"2026-12-14",description:"مذكرة دفاع"
   });
-  const legal = state.systemSettings.preferences.businessSystems["law-office"];
+  const legal = state.businessSystems["law-office"];
   assert.equal(legal["module-03"].length,1);
   assert.equal(legal["module-05"].length,1);
   assert.equal(legal["module-06"].length,1);
@@ -967,14 +967,14 @@ test("pharmacy purchases create expiry batches and sales consume the earliest va
     id:"purchase-1",invoiceNo:"P-100",supplier:"مورد",date:"2026-12-14",itemCode:"DRUG-1",
     batchNo:"NEW",expiry:"2027-12-31",quantity:10,unitCost:5,sellingPrice:8,total:50,paid:50
   });
-  let pharmacy = state.systemSettings.preferences.businessSystems.pharmacy;
+  let pharmacy = state.businessSystems.pharmacy;
   assert.equal(pharmacy["module-04"].find(row=>row.batchNo==="NEW").quantity,10);
   assert.equal(state.balances[0],950);
 
   state = saveBusiness(state,"pharmacy-sale","pharmacy","module-03",{
     id:"sale-1",invoiceNo:"S-100",itemCode:"DRUG-1",quantity:3,unitPrice:999,discount:0,date:"2026-12-14",customer:"عميل",paymentMethod:"نقدي"
   });
-  pharmacy = state.systemSettings.preferences.businessSystems.pharmacy;
+  pharmacy = state.businessSystems.pharmacy;
   const sale = pharmacy["module-03"].find(row=>row.id==="sale-1");
   assert.equal(sale.batchNo,"NEW");
   assert.equal(sale.unitPrice,8);
