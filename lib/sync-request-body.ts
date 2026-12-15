@@ -73,3 +73,17 @@ export function jsonByteLength(value: unknown): number {
 export function bsonDocumentByteLength(value: Document): number {
   return BSON.calculateObjectSize(value);
 }
+
+export const SYNC_SNAPSHOT_TOO_LARGE_MESSAGE =
+  "تم إيقاف العملية لأنها ستزيد حجم بيانات المحل فوق 14 ميجابايت. صدّر نسخة احتياطية ونظّف المرفقات الكبيرة أو أرشف البيانات القديمة. ما زال مسموحًا بعمليات التنظيف التي تقلل الحجم.";
+
+export function shouldRejectSnapshotGrowth(
+  currentBytes: number,
+  nextBytes: number,
+  limitBytes = SYNC_REQUEST_MAX_BYTES
+): boolean {
+  return Number.isFinite(currentBytes) &&
+    Number.isFinite(nextBytes) &&
+    nextBytes > limitBytes &&
+    nextBytes >= currentBytes;
+}
