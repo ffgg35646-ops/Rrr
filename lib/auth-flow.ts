@@ -9,7 +9,7 @@ export function isValidEmail(value: unknown): boolean {
 
 export function passwordValidationError(password: unknown, confirmation?: unknown): string | null {
   const value = String(password || "");
-  if (value.length < 8 || value.length > 256) return "كلمة المرور يجب أن تكون بين 8 و256 حرفًا.";
+  if (value.length < 10 || value.length > 256) return "كلمة المرور يجب أن تكون بين 10 و256 حرفًا.";
   if (confirmation !== undefined && value !== String(confirmation)) return "تأكيد كلمة المرور غير مطابق.";
   return null;
 }
