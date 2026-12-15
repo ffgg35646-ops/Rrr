@@ -45,17 +45,38 @@ function saveDeviceIdentity(identity) {
   return { ok: true, deviceId, deviceSecret };
 }
 
+function appBundleCandidates() {
+  const appPath = app.getAppPath();
+  const executableDir = path.dirname(process.execPath);
+  const candidates = [
+    process.resourcesPath ? path.join(process.resourcesPath, "app-bundle") : null,
+    path.join(executableDir, "resources", "app-bundle"),
+    appPath ? path.join(path.dirname(appPath), "app-bundle") : null,
+    path.join(__dirname, "app-bundle")
+  ].filter(Boolean);
+  return [...new Set(candidates.map((candidate) => path.resolve(candidate)))];
+}
+
 function packagedAppRoot() {
-  return app.isPackaged
-    ? path.join(process.resourcesPath, "app-bundle")
-    : path.join(__dirname, "app-bundle");
+  const candidates = appBundleCandidates();
+  return candidates.find((candidate) => fs.existsSync(path.join(candidate, "index.html"))) || candidates[0];
 }
 
 function registerLocalApplication() {
+  const candidates = appBundleCandidates();
   const root = path.resolve(packagedAppRoot());
   const entry = path.join(root, "index.html");
   if (!fs.existsSync(entry)) {
-    throw new Error("ملفات التطبيق المحلي غير موجودة. أعد بناء نسخة Windows من أمر desktop:build.");
+    const diagnostics = [
+      "app.isPackaged=" + String(app.isPackaged),
+      "process.resourcesPath=" + String(process.resourcesPath),
+      "app.getAppPath()=" + String(app.getAppPath()),
+      "process.execPath=" + String(process.execPath),
+      "checked=" + candidates.map((candidate) =>
+        candidate + " [index.html: " + String(fs.existsSync(path.join(candidate, "index.html"))) + "]"
+      ).join(" | ")
+    ].join("\\n");
+    throw new Error("ملفات التطبيق المحلي غير موجودة. لم يتم العثور على index.html داخل موارد النسخة.\\n" + diagnostics);
   }
 
   protocol.registerFileProtocol(SCHEME, (request, callback) => {
@@ -144,6 +165,33 @@ ipcMain.handle("rrr:get-device-identity", () => readDeviceIdentity());
 ipcMain.handle("rrr:save-device-identity", (_event, identity) => saveDeviceIdentity(identity));
 
 app.whenReady().then(() => {
+  if (process.env.RRR_PORTABLE_SMOKE_TEST === "1") {
+    const resultPath = process.env.RRR_PORTABLE_SMOKE_RESULT;
+    try {
+      const root = packagedAppRoot();
+      const entry = path.join(root, "index.html");
+      if (!fs.existsSync(entry)) {
+        throw new Error("index.html is missing. Checked: " + appBundleCandidates().join(" | "));
+      }
+      if (resultPath) {
+        fs.writeFileSync(resultPath, JSON.stringify({
+          ok: true,
+          appIsPackaged: app.isPackaged,
+          resourcesPath: process.resourcesPath,
+          appPath: app.getAppPath(),
+          bundleRoot: root
+        }), "utf8");
+      }
+      app.exit(0);
+    } catch (error) {
+      if (resultPath) {
+        fs.writeFileSync(resultPath, "ERROR: " + String(error && error.stack || error), "utf8");
+      }
+      app.exit(1);
+    }
+    return;
+  }
+
   try {
     app.setAppUserModelId("com.rrr.shop");
     registerLocalApplication();
