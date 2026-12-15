@@ -36,6 +36,7 @@ In a normal web browser, complete one successful online login before using that 
 
 - IndexedDB is the local working source for the device. MongoDB is the shared synchronization target; the client must preserve pending local operations and never replace local data with an empty or older cloud snapshot.
 - Offline transactions are submitted as individual operations with unique IDs; retrying the same operation does not apply it twice.
+- Specialized activity records are stored in the top-level `ShopSnapshot.businessSystems` field, separate from system preferences. Existing snapshots using `systemSettings.preferences.businessSystems` are migrated automatically during normalization. They remain in the same `shop_state.snapshot` MongoDB document, so the existing size warning and write guard still apply.
 - Additive operations (invoices, receipts, payments, expense entries, transfers, and stock deltas) are applied to the latest server snapshot, with current balance and stock validation.
 - Absolute edits (for example, store settings, editing an existing item/customer/branch/user/seller, setting opening balances, or replacing stock quantities) carry the server revision they were based on. If a newer online revision exists, the stale offline edit is rejected and the online data is retained.
 - Operations created while a clean sync is in progress are rebased only when every operation in that sync was accepted and no external server revision appeared during the request.
