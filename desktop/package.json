@@ -30,6 +30,10 @@
         "filter": [
           "**/*"
         ]
+      },
+      {
+        "from": "print-raw.ps1",
+        "to": "print-raw.ps1"
       }
     ],
     "win": {
