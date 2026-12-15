@@ -386,7 +386,14 @@ export default function OwnerAdminPage() {
                     {domain.name} <small style={{color:"#718096",fontWeight:400}}>({domain.pageIds.length} صفحة)</small>
                   </summary>
                   <div style={{display:"flex",gap:8,margin:"12px 0"}}>
-                    <input style={input} value={domain.name} onChange={e=>setSystemCatalog(current=>({...current,customDomains:current.customDomains.map(x=>x.id===domain.id?{...x,name:e.target.value}:x)}))}/>
+                    <input style={input} value={domain.name} onChange={e=>{
+                      const nextName = e.target.value;
+                      if (systemCatalog.customDomains.some(other => other.id !== domain.id && other.name.trim().toLocaleLowerCase() === nextName.trim().toLocaleLowerCase())) {
+                        setMessage("يوجد مجال آخر بالاسم نفسه. يجب أن تكون أسماء المجالات المخصصة فريدة.");
+                        return;
+                      }
+                      setSystemCatalog(current=>({...current,customDomains:current.customDomains.map(x=>x.id===domain.id?{...x,name:nextName}:x)}));
+                    }}/>
                     <button type="button" className="owner-danger-button" style={{...secondary,color:"#b42318"}} onClick={()=>setSystemCatalog(current=>({...current,customDomains:current.customDomains.filter(x=>x.id!==domain.id)}))}>حذف</button>
                   </div>
                   <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(190px,1fr))",gap:8}}>
