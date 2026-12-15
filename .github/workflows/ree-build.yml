@@ -34,26 +34,44 @@ jobs:
       - name: Check TypeScript
         run: npx tsc --noEmit
 
+      - name: Run ESLint
+        run: npm run lint
+
       - name: Build Next.js
         run: npm run build
 
   windows-7-desktop:
     runs-on: windows-latest
-    timeout-minutes: 30
+    needs: build
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install desktop dependencies
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install application dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Prepare offline Windows application bundle
+        run: node desktop/build-app.mjs
+
+      - name: Install desktop packaging dependencies
         run: npm install --prefix desktop --no-audit --no-fund
 
-      - name: Build Windows 7 installers (x64 + ia32)
+      - name: Build Windows 7 portable executables (x64 + ia32)
         run: npm --prefix desktop run dist -- --publish never
 
-      - name: Upload Windows installers
+      - name: Smoke-test both packaged executables
+        run: node desktop/smoke-test.cjs
+
+      - name: Upload Windows portable executables
         uses: actions/upload-artifact@v4
         with:
-          name: RRR-Windows-7-Installers
+          name: System-Windows-Portable
           path: desktop/release/*.exe
           if-no-files-found: error
           retention-days: 14
