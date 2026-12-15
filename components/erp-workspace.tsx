@@ -442,6 +442,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [phone, setPhone] = useState("");
     const [kind, setKind] = useState("1");
     const [opening, setOpening] = useState("0");
+    const [creditLimit, setCreditLimit] = useState("");
     const [customValues, setCustomValues] = useState<Record<string, string>>({});
     const [responsibleUserId, setResponsibleUserId] = useState("");
     const partyFields = customPartyFields.filter((field) => field.entity === (kind === "1" ? "العملاء" : "الموردون"));
@@ -449,9 +450,9 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const save = async (event: FormEvent) => {
       event.preventDefault();
       if (!name.trim()) return feedback("اكتب اسم الحساب.");
-      const party = { id: editing, n: name.trim(), phone, c: Number(kind), branchId: snapshot.parties.find((entry) => entry.id === editing)?.branchId || activeBranches[0]?.id || "", customData: customValues, ...(enableResponsibleEmployee && responsibleUserId ? { responsibleUserId } : {}), ...(!editing || allowEditCustomerAccount ? { bal: Number(opening) || 0 } : {}) };
+      const party = { id: editing, n: name.trim(), phone, c: Number(kind), branchId: snapshot.parties.find((entry) => entry.id === editing)?.branchId || activeBranches[0]?.id || "", customData: customValues, ...(kind === "1" && creditLimit.trim() ? { creditLimit: Number(creditLimit) } : { creditLimit: undefined }), ...(enableResponsibleEmployee && responsibleUserId ? { responsibleUserId } : {}), ...(!editing || allowEditCustomerAccount ? { bal: Number(opening) || 0 } : {}) };
       if (!(await run("party.save", { party }))) return;
-      setEditing(null); setName(""); setPhone(""); setOpening("0"); setCustomValues({}); setResponsibleUserId("");
+      setEditing(null); setName(""); setPhone(""); setOpening("0"); setCreditLimit(""); setCustomValues({}); setResponsibleUserId("");
     };
     return <>
       <SummaryCards items={[["عدد العملاء", activeParties.filter((p) => p.c === 1).length], ["عدد الموردين", activeParties.filter((p) => p.c === 0).length], ["مستحقات العملاء", formatMoney(customerDue)], ["مستحقات الموردين", formatMoney(supplierDue)]]} />
@@ -461,19 +462,20 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           <Field label="الهاتف"><TextInput value={phone} onChange={(e) => setPhone(e.target.value)} /></Field>
           <Field label="النوع"><SelectInput value={kind} onChange={(e) => setKind(e.target.value)} disabled={Boolean(editing)}><option value="1">عميل</option><option value="0">مورد</option></SelectInput></Field>
           <Field label="رصيد افتتاحي"><TextInput type="number" value={opening} onChange={(e) => setOpening(e.target.value)} disabled={Boolean(editing) && !allowEditCustomerAccount} /></Field>
+          {kind === "1" && <Field label="حد ائتمان العميل (اتركه فارغًا بلا حد)"><TextInput type="number" min="0" step="0.01" value={creditLimit} onChange={(e) => setCreditLimit(e.target.value)} placeholder="بدون حد ائتماني" /></Field>}
           {enableResponsibleEmployee && <Field label="الموظف المسؤول"><SelectInput value={responsibleUserId} onChange={(e) => setResponsibleUserId(e.target.value)}><option value="">بدون موظف مسؤول</option>{snapshot.users.filter((user) => !user.off).map((user) => <option key={user.id} value={user.id}>{user.n}</option>)}</SelectInput></Field>}
           {partyFields.map((field) => <Field key={field.id} label={field.name}><TextInput type={field.type === "رقم" ? "number" : field.type === "تاريخ" ? "date" : field.type === "بريد إلكتروني" ? "email" : "text"} value={customValues[field.id] || ""} onChange={(e) => setCustomValues((old) => ({ ...old, [field.id]: e.target.value }))} required={field.required} /></Field>)}
-          <div className="erp-form-actions"><Action type="submit">{editing ? "حفظ التعديل" : "حفظ الحساب"}</Action><Action kind="secondary" type="button" onClick={() => { setEditing(null); setName(""); setPhone(""); setOpening("0"); setCustomValues({}); setResponsibleUserId(""); }}>جديد</Action></div>
+          <div className="erp-form-actions"><Action type="submit">{editing ? "حفظ التعديل" : "حفظ الحساب"}</Action><Action kind="secondary" type="button" onClick={() => { setEditing(null); setName(""); setPhone(""); setOpening("0"); setCreditLimit(""); setCustomValues({}); setResponsibleUserId(""); }}>جديد</Action></div>
         </form>
       </Panel>
       <Panel title="العملاء والموردون" hint={visible.length + " حساب"}>
         <Field label="بحث"><TextInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="اسم أو هاتف" /></Field>
-        <DataTable headers={["الاسم", "النوع", "الهاتف", "الرصيد", "الحالة", "إجراءات"]}>
+        <DataTable headers={["الاسم", "النوع", "الهاتف", "الرصيد", "حد الائتمان", "الحالة", "إجراءات"]}>
           {visible.map((party) => <tr key={party.id}>
-            <td>{party.n}</td><td>{party.c ? "عميل" : "مورد"}</td><td>{party.phone || "—"}</td><td>{formatMoney(party.bal)}</td>
+            <td>{party.n}</td><td>{party.c ? "عميل" : "مورد"}</td><td>{party.phone || "—"}</td><td>{formatMoney(party.bal)}</td><td>{party.c === 1 && party.creditLimit !== undefined ? formatMoney(party.creditLimit) : "—"}</td>
             <td><span className="erp-tag">{party.off ? "موقوف" : "نشط"}</span></td>
             <td className="erp-actions">
-              <Action kind="secondary" onClick={() => { setEditing(party.id); setName(party.n); setPhone(party.phone); setKind(String(party.c)); setCustomValues(party.customData || {}); setOpening(String(party.bal || 0)); setResponsibleUserId(party.responsibleUserId || ""); }}>تعديل</Action>
+              <Action kind="secondary" onClick={() => { setEditing(party.id); setName(party.n); setPhone(party.phone); setKind(String(party.c)); setCustomValues(party.customData || {}); setOpening(String(party.bal || 0)); setCreditLimit(party.creditLimit === undefined ? "" : String(party.creditLimit)); setResponsibleUserId(party.responsibleUserId || ""); }}>تعديل</Action>
               <Action kind={party.off ? "secondary" : "danger"} onClick={() => run("party.toggle", { partyId: party.id, off: !party.off })}>{party.off ? "تفعيل" : "إيقاف"}</Action>
             </td>
           </tr>)}
@@ -934,13 +936,20 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           </div>
         </form>
       </Panel>
-      <Panel title={"سجل " + name} hint="أحدث الفواتير المسجلة">
-        <DataTable headers={["رقم الفاتورة", "التاريخ", "الطرف", "عدد الأصناف", "طريقة الدفع", "الإجمالي"]}>
-          {snapshot.docs.filter((doc) => doc.name === name).slice(0, 30).map((doc) => <tr key={doc.id}>
+      <Panel title={"سجل " + name} hint="أحدث الفواتير المسجلة — الإلغاء يعكس الحركة ويحتفظ بالسجل">
+        <DataTable headers={["رقم الفاتورة", "التاريخ", "الطرف", "عدد الأصناف", "طريقة الدفع", "الإجمالي", "الحالة", "إجراءات"]}>
+          {snapshot.docs.filter((doc) => doc.name === name || doc.originalName === name).slice(0, 30).map((doc) => <tr key={doc.id}>
             <td>{doc.code || "—"}</td><td>{dateText(doc.date)}</td><td>{snapshot.parties.find((x) => x.id === doc.partyId)?.n || "—"}</td>
             <td>{doc.cart.length}</td><td>{doc.pay === -1 ? "آجل" : doc.pay === null ? "—" : ACCOUNTS[doc.pay] || "—"}</td><td>{formatMoney(doc.total)}</td>
+            <td>{doc.status === "cancelled" ? "ملغاة" : "سارية"}</td>
+            <td className="erp-actions">{doc.status === "cancelled" ? (doc.cancellationReason || "—") : <Action kind="danger" type="button" onClick={() => {
+              const reason = window.prompt("اكتب سبب إلغاء الفاتورة");
+              if (!reason?.trim()) return;
+              if (!window.confirm("سيتم عكس المخزون والأرصدة مع الاحتفاظ بسجل الفاتورة. هل تريد المتابعة؟")) return;
+              void run("invoice.cancel", { invoiceId: doc.id, reason: reason.trim() });
+            }}>إلغاء الفاتورة</Action>}</td>
           </tr>)}
-          {!snapshot.docs.some((doc) => doc.name === name) && <Empty />}
+          {!snapshot.docs.some((doc) => doc.name === name || doc.originalName === name) && <Empty />}
         </DataTable>
       </Panel>
       {messageBox()}
