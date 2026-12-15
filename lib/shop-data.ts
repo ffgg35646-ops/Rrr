@@ -38,6 +38,9 @@ export type InvoiceDoc = {
   cancelledAt?: string;
   cancelledBy?: string;
   cancellationReason?: string;
+  replacedByInvoiceId?: string;
+  supersedesInvoiceId?: string;
+  correctionReason?: string;
 };
 export type PurchaseOrderLine = { itemId: string; variantId?: string; description: string; quantity: number; price: number; discount: number; discountType: "p" | "v"; tax: number; taxId?: string; taxIncluded?: boolean; total: number };
 export type PurchaseOrder = { id: string; code: string; partyId: string; branchId: string; date: string; lines: PurchaseOrderLine[]; subtotal: number; invoiceDiscount: number; invoiceDiscountType: "p" | "v"; total: number; notes: string; attachments: Array<{ name: string; type: string; size: number; dataUrl: string }>; status: "طلب شراء" | "أمر شراء" | "مرفوض" | "مستلم"; approvalStatus?: "معلق" | "معتمد" | "مرفوض"; approvalBy?: string; approvalAt?: string; approvalNote?: string; convertedInvoiceId?: string; createdAt: string };
@@ -4093,6 +4096,46 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       doc.cancelledAt = opDate;
       doc.cancelledBy = String(payload.cancelledBy || "");
       doc.cancellationReason = String(payload.reason || "").trim().slice(0, 500);
+      break;
+    }
+    case "invoice.replace": {
+      const invoiceId = String(payload.invoiceId || "");
+      const original = state.docs.find((entry) => entry.id === invoiceId);
+      const replacementInput = payload.replacement as InvoiceDoc;
+      const correctionReason = String(payload.reason || "").trim().slice(0, 500);
+      if (!original || original.status === "cancelled" || String(original.name || "").startsWith("ملغي: ")) {
+        throw new Error("الفاتورة المطلوب تعديلها غير موجودة أو ملغاة.");
+      }
+      if (!replacementInput || !Array.isArray(replacementInput.cart) || !replacementInput.cart.length) {
+        throw new Error("بيانات الفاتورة البديلة غير مكتملة.");
+      }
+      if (!correctionReason) throw new Error("سبب تعديل الفاتورة مطلوب.");
+      if (String(replacementInput.id || "") === invoiceId || state.docs.some((entry) => entry.id === String(replacementInput.id || ""))) {
+        throw new Error("يجب إنشاء معرف جديد للفاتورة المصححة.");
+      }
+      const cancelled = applyShopOperation(state, {
+        id: operation.id + "-cancel-original",
+        type: "invoice.cancel",
+        createdAt: operation.createdAt || nowIso(),
+        payload: { invoiceId, reason: "تصحيح الفاتورة: " + correctionReason, cancelledBy: payload.cancelledBy }
+      });
+      const replacement: InvoiceDoc = {
+        ...replacementInput,
+        supersedesInvoiceId: invoiceId,
+        correctionReason,
+        originalName: undefined,
+        status: "active"
+      };
+      const corrected = applyShopOperation(cancelled, {
+        id: operation.id + "-create-replacement",
+        type: "invoice.create",
+        createdAt: operation.createdAt || nowIso(),
+        payload: { invoice: replacement }
+      });
+      const oldInvoice = corrected.docs.find((entry) => entry.id === invoiceId);
+      if (!oldInvoice) throw new Error("تعذر ربط الفاتورة المصححة بالفاتورة الأصلية.");
+      oldInvoice.replacedByInvoiceId = String(replacement.id);
+      Object.assign(state, corrected);
       break;
     }
     case "voucher.create": {
