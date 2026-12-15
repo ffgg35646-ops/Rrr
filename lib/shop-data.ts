@@ -4109,6 +4109,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!replacementInput || !Array.isArray(replacementInput.cart) || !replacementInput.cart.length) {
         throw new Error("بيانات الفاتورة البديلة غير مكتملة.");
       }
+      const originalName = String(original.originalName || original.name);
+      if (String(replacementInput.name || "") !== originalName) throw new Error("لا يمكن تغيير نوع الفاتورة أثناء التصحيح.");
+      if (String(replacementInput.branchId || "") !== String(original.branchId || "")) throw new Error("يجب أن تظل الفاتورة المصححة في نفس الفرع.");
       if (!correctionReason) throw new Error("سبب تعديل الفاتورة مطلوب.");
       if (String(replacementInput.id || "") === invoiceId || state.docs.some((entry) => entry.id === String(replacementInput.id || ""))) {
         throw new Error("يجب إنشاء معرف جديد للفاتورة المصححة.");
