@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type FormEvent } from "react";
 import { getUserFacingError } from "@/lib/user-facing-error";
-import { printDocument } from "@/lib/desktop-print";
+import { printDocument, saveDocumentPdf } from "@/lib/desktop-print";
 import type { ShopSnapshot } from "@/lib/shop-data";
 import { buildBusinessSystemReport } from "@/lib/business-system-reports";
 import { getSpecializedWorkflowActions, type WorkflowAction } from "@/lib/business-workflow-actions";
@@ -546,7 +546,8 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
           @media print{@page{size:A4 landscape;margin:12mm}body *{visibility:hidden!important}.biz-certificate-print,.biz-certificate-print *{visibility:visible!important}.biz-certificate-print{position:absolute!important;inset:0!important;width:100%!important;min-height:0!important;box-shadow:none!important}.biz-certificate-actions{display:none!important}}
         `}</style>
         <div className="biz-certificate-actions erp-form-actions">
-          <button type="button" className="erp-action primary" onClick={() => void printDocument()}>طباعة الشهادة / حفظ PDF</button>
+          <button type="button" className="erp-action primary" onClick={() => void printDocument()}>طباعة الشهادة</button>
+          <button type="button" className="erp-action secondary" onClick={() => void saveDocumentPdf()}>حفظ PDF</button>
           <button type="button" className="erp-action secondary" onClick={() => setCertificateToPrint(null)}>إغلاق</button>
         </div>
         <article className="biz-certificate-print" dir="rtl">
