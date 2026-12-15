@@ -248,3 +248,22 @@ test("cashier shifts enforce one open shift per cashier and reconcile cash sales
   }, "shift-close-again"), /مغلقة بالفعل/);
 });
 
+
+
+test("system settings cannot create new owner/admin role aliases but preserve legacy reserved entries", () => {
+  const initial = createDefaultSnapshot();
+  const invalid = {
+    ...initial.systemSettings,
+    roles: [...initial.systemSettings.roles, { id: "role-escalation", name: "ADMIN", permissions: {} }]
+  };
+  assert.throws(() => run(initial, "system.settings.save", { settings: invalid }, "reserved-admin-role"), /أدوار owner وadmin محجوزة/);
+
+  const legacy = createDefaultSnapshot();
+  legacy.systemSettings.roles.push({ id: "legacy-admin", name: "admin", permissions: {} });
+  const retained = {
+    ...legacy.systemSettings,
+    partnerLists: [...legacy.systemSettings.partnerLists, "قائمة محفوظة"]
+  };
+  const saved = run(legacy, "system.settings.save", { settings: retained }, "retain-legacy-admin-role");
+  assert.ok(saved.systemSettings.roles.some((role) => role.name === "admin"));
+});
