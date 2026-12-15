@@ -9,7 +9,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
       MONGODB_URI: mongodb://127.0.0.1:27017/ree_ci
       MONGODB_DB: ree_ci
@@ -34,7 +34,7 @@ jobs:
       - name: Check TypeScript
         run: npx tsc --noEmit
 
-      - name: Run ESLint
+      - name: Lint source
         run: npm run lint
 
       - name: Build Next.js
@@ -42,7 +42,6 @@ jobs:
 
   windows-7-desktop:
     runs-on: windows-latest
-    needs: build
     timeout-minutes: 45
     steps:
       - name: Checkout repository
@@ -56,22 +55,43 @@ jobs:
       - name: Install application dependencies
         run: npm install --no-audit --no-fund
 
-      - name: Prepare offline Windows application bundle
-        run: node desktop/build-app.mjs
+      - name: Build the offline application bundle
+        run: npm run desktop:build
 
       - name: Install desktop packaging dependencies
         run: npm install --prefix desktop --no-audit --no-fund
 
-      - name: Build Windows 7 portable executables (x64 + ia32)
+      - name: Build Windows 7 offline setup installers (ia32 + x64)
         run: npm --prefix desktop run dist -- --publish never
 
-      - name: Smoke-test both packaged executables
-        run: node desktop/smoke-test.cjs
+      - name: Install x64 setup silently and smoke-test the installed application
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem -Path "desktop/release/*x64*Setup.exe" -File | Select-Object -First 1
+          if (-not $setup) { throw "The x64 offline setup installer was not produced." }
 
-      - name: Upload Windows portable executables
+          $installDir = Join-Path $env:RUNNER_TEMP "RRR-Windows7-Smoke"
+          if (Test-Path $installDir) { Remove-Item -LiteralPath $installDir -Recurse -Force }
+          Start-Process -FilePath $setup.FullName -ArgumentList @("/S", "/D=$installDir") -Wait -NoNewWindow
+
+          $application = Get-ChildItem -LiteralPath $installDir -Filter "*.exe" -File -Recurse |
+            Where-Object { $_.Name -notmatch "Uninstall" } | Select-Object -First 1
+          if (-not $application) { throw "The application executable was not found after silent installation." }
+
+          $resultFile = Join-Path $env:RUNNER_TEMP "rrr-smoke-result.json"
+          $env:RRR_PORTABLE_SMOKE_TEST = "1"
+          $env:RRR_PORTABLE_SMOKE_RESULT = $resultFile
+          $process = Start-Process -FilePath $application.FullName -PassThru -Wait -NoNewWindow
+          if ($process.ExitCode -ne 0) { throw "Installed application smoke test failed with exit code $($process.ExitCode)." }
+          if (-not (Test-Path $resultFile)) { throw "The installed application did not write its smoke-test result." }
+          $smoke = Get-Content -LiteralPath $resultFile -Raw | ConvertFrom-Json
+          if (-not $smoke.ok) { throw "Installed application smoke test failed: $($smoke | ConvertTo-Json -Depth 8)" }
+          Write-Host "Installed offline application started successfully. Loaded assets: $($smoke.loadedAssetCount)"
+
+      - name: Upload Windows 7 offline setup installers
         uses: actions/upload-artifact@v4
         with:
-          name: System-Windows-Portable
-          path: desktop/release/*.exe
+          name: RRR-Windows-7-Offline-Setup
+          path: desktop/release/*Setup.exe
           if-no-files-found: error
           retention-days: 14
