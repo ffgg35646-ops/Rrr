@@ -62,3 +62,28 @@ test("new specialized saves update the top-level field without reintroducing set
   assert.equal(persisted.systemSettings.preferences.businessSystems, undefined);
   assert.deepEqual(persisted.businessSystems.clinic["module-02"].map((row) => row.id), ["patient-2", "patient-1"]);
 });
+
+test("top-level specialized modules win over stale legacy copies while missing modules migrate", () => {
+  const defaults = createDefaultSnapshot();
+  const topLevel = {
+    restaurant: {
+      "module-02": [{ id: "table-new", tableNo: "A1" }]
+    }
+  };
+  const legacy = {
+    restaurant: {
+      "module-02": [{ id: "table-stale", tableNo: "OLD" }],
+      "module-03": [{ id: "menu-legacy", name: "قائمة قديمة" }]
+    }
+  };
+  const migrated = normaliseSnapshot({
+    ...defaults,
+    businessSystems: topLevel,
+    systemSettings: {
+      ...defaults.systemSettings,
+      preferences: { businessSystems: legacy }
+    }
+  });
+  assert.deepEqual(migrated.businessSystems.restaurant["module-02"], topLevel.restaurant["module-02"]);
+  assert.deepEqual(migrated.businessSystems.restaurant["module-03"], legacy.restaurant["module-03"]);
+});
