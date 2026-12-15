@@ -41,12 +41,9 @@ test("sync chunk limits reject invalid values above the server's operation cap",
 
 test("new business records are append-only, while edits and deletion of existing records conflict-check", () => {
   const snapshot = createDefaultSnapshot();
-  snapshot.systemSettings.preferences = {
-    ...snapshot.systemSettings.preferences,
-    businessSystems: {
-      restaurant: {
-        "module-01": [{ id: "existing", name: "طاولة 1" }]
-      }
+  snapshot.businessSystems = {
+    restaurant: {
+      "module-01": [{ id: "existing", name: "طاولة 1" }]
     }
   };
   assert.equal(isAppendOnlyOperation(snapshot, makeOperation("new", "business.record.save", {
