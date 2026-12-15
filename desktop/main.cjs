@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, protocol, shell, dialog } = require("electron");
+const { app, BrowserWindow, ipcMain, protocol, session, shell, dialog } = require("electron");
 const fs = require("fs");
 const path = require("path");
 
@@ -6,6 +6,8 @@ const SCHEME = "rrr";
 const HOST = "app";
 const APP_URL = SCHEME + "://" + HOST + "/";
 let mainWindow = null;
+let protocolRequests = [];
+let protocolFailures = [];
 
 protocol.registerSchemesAsPrivileged([{
   scheme: SCHEME,
@@ -63,6 +65,8 @@ function packagedAppRoot() {
 }
 
 function registerLocalApplication() {
+  protocolRequests = [];
+  protocolFailures = [];
   const candidates = appBundleCandidates();
   const root = path.resolve(packagedAppRoot());
   const entry = path.join(root, "index.html");
@@ -79,25 +83,33 @@ function registerLocalApplication() {
     throw new Error("ملفات التطبيق المحلي غير موجودة. لم يتم العثور على index.html داخل موارد النسخة.\\n" + diagnostics);
   }
 
-  protocol.registerFileProtocol(SCHEME, (request, callback) => {
+  const appSession = session.fromPartition("persist:rrr-main");
+  appSession.protocol.registerFileProtocol(SCHEME, (request, callback) => {
     try {
       const parsed = new URL(request.url);
-      if (parsed.hostname !== HOST) return callback({ error: -10 });
+      if (parsed.hostname !== HOST) {
+        protocolFailures.push({ url: request.url, reason: "invalid host" });
+        return callback({ error: -10 });
+      }
       let pathname = decodeURIComponent(parsed.pathname || "/");
       if (pathname === "/") pathname = "/index.html";
       let target = path.resolve(root, "." + pathname);
       if (target !== root && !target.startsWith(root + path.sep)) {
+        protocolFailures.push({ url: request.url, reason: "path outside app bundle" });
         return callback({ error: -10 });
       }
       if (fs.existsSync(target) && fs.statSync(target).isDirectory()) {
         target = path.join(target, "index.html");
       }
       if (!fs.existsSync(target) || !fs.statSync(target).isFile()) {
+        protocolFailures.push({ url: request.url, target, reason: "file not found" });
         return callback({ error: -6 });
       }
+      protocolRequests.push(request.url);
       callback({ path: target });
-    } catch {
-      callback({ error: -6 });
+    } catch (error) {
+      protocolFailures.push({ url: request.url, reason: String(error && error.message || error) });
+      return callback({ error: -6 });
     }
   });
 }
@@ -167,27 +179,115 @@ ipcMain.handle("rrr:save-device-identity", (_event, identity) => saveDeviceIdent
 app.whenReady().then(() => {
   if (process.env.RRR_PORTABLE_SMOKE_TEST === "1") {
     const resultPath = process.env.RRR_PORTABLE_SMOKE_RESULT;
+    let smokeWindow = null;
+    let completed = false;
+    const finishSmokeTest = (result, exitCode) => {
+      if (completed) return;
+      completed = true;
+      try {
+        if (resultPath) fs.writeFileSync(resultPath, JSON.stringify(result, null, 2), "utf8");
+      } catch (writeError) {
+        process.stderr.write("Unable to write smoke-test result: " + String(writeError) + "\n");
+        exitCode = 1;
+      }
+      try {
+        if (smokeWindow && !smokeWindow.isDestroyed()) smokeWindow.destroy();
+      } catch {}
+      app.exit(exitCode);
+    };
+    const smokeTimeout = setTimeout(() => {
+      finishSmokeTest({ ok: false, error: "Timed out while loading " + APP_URL, protocolRequests, protocolFailures }, 1);
+    }, 30000);
+    const finish = (result, exitCode) => {
+      clearTimeout(smokeTimeout);
+      finishSmokeTest(result, exitCode);
+    };
+
     try {
+      app.setAppUserModelId("com.rrr.shop");
+      registerLocalApplication();
       const root = packagedAppRoot();
-      const entry = path.join(root, "index.html");
-      if (!fs.existsSync(entry)) {
-        throw new Error("index.html is missing. Checked: " + appBundleCandidates().join(" | "));
-      }
-      if (resultPath) {
-        fs.writeFileSync(resultPath, JSON.stringify({
-          ok: true,
-          appIsPackaged: app.isPackaged,
-          resourcesPath: process.resourcesPath,
-          appPath: app.getAppPath(),
-          bundleRoot: root
-        }), "utf8");
-      }
-      app.exit(0);
+      smokeWindow = new BrowserWindow({
+        width: 1100,
+        height: 760,
+        show: false,
+        webPreferences: {
+          partition: "persist:rrr-main",
+          preload: path.join(__dirname, "preload.cjs"),
+          contextIsolation: true,
+          nodeIntegration: false,
+          sandbox: true,
+          backgroundThrottling: false
+        }
+      });
+      const contents = smokeWindow.webContents;
+      const consoleErrors = [];
+      contents.on("console-message", (_event, level, message, line, sourceId) => {
+        if (level >= 2) consoleErrors.push({ message, line, sourceId });
+      });
+      contents.on("did-fail-load", (_event, errorCode, description, validatedURL, isMainFrame) => {
+        if (isMainFrame && errorCode !== -3) {
+          finish({
+            ok: false, error: "did-fail-load " + errorCode + ": " + description,
+            url: validatedURL, bundleRoot: root, protocolRequests, protocolFailures, consoleErrors
+          }, 1);
+        } else if (!isMainFrame && errorCode !== -3) {
+          protocolFailures.push({ url: validatedURL, reason: "resource load failed " + errorCode + ": " + description });
+        }
+      });
+      contents.on("render-process-gone", (_event, details) => {
+        finish({
+          ok: false, error: "renderer process exited: " + JSON.stringify(details),
+          bundleRoot: root, protocolRequests, protocolFailures, consoleErrors
+        }, 1);
+      });
+      contents.once("did-finish-load", async () => {
+        try {
+          const page = await contents.executeJavaScript([
+            "({",
+            "readyState: document.readyState,",
+            "url: location.href,",
+            "title: document.title,",
+            "bodyText: (document.body && document.body.innerText || '').trim().slice(0, 1200),",
+            "scriptCount: document.querySelectorAll('script[src]').length,",
+            "nextScripts: Array.from(document.querySelectorAll('script[src]')).map((script) => script.src).filter((src) => src.includes('/_next/'))",
+            "})"
+          ].join("\n"));
+          const loadedAssets = protocolRequests.filter((url) => url.includes("/_next/"));
+          const failedAssets = protocolFailures.filter((item) => item.url && item.url.includes("/_next/"));
+          const ok = page.readyState === "complete" &&
+            page.url.startsWith(APP_URL) &&
+            page.scriptCount > 0 &&
+            loadedAssets.length > 0 &&
+            failedAssets.length === 0;
+          finish({
+            ok, page, bundleRoot: root,
+            indexHtmlExists: fs.existsSync(path.join(root, "index.html")),
+            protocolRequestCount: protocolRequests.length,
+            loadedAssetCount: loadedAssets.length,
+            failedAssets, protocolFailures, consoleErrors
+          }, ok ? 0 : 1);
+        } catch (error) {
+          finish({
+            ok: false, error: String(error && error.stack || error),
+            bundleRoot: root, protocolRequests, protocolFailures, consoleErrors
+          }, 1);
+        }
+      });
+      smokeWindow.loadURL(APP_URL).catch((error) => {
+        finish({
+          ok: false, error: String(error && error.stack || error),
+          bundleRoot: root, protocolRequests, protocolFailures, consoleErrors
+        }, 1);
+      });
     } catch (error) {
-      if (resultPath) {
-        fs.writeFileSync(resultPath, "ERROR: " + String(error && error.stack || error), "utf8");
-      }
-      app.exit(1);
+      clearTimeout(smokeTimeout);
+      finishSmokeTest({
+        ok: false, error: String(error && error.stack || error),
+        appIsPackaged: app.isPackaged, resourcesPath: process.resourcesPath,
+        appPath: app.getAppPath(), executablePath: process.execPath,
+        checkedPaths: appBundleCandidates(), protocolRequests, protocolFailures
+      }, 1);
     }
     return;
   }
