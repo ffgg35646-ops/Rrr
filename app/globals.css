@@ -889,6 +889,8 @@ main[dir="rtl"] button:active:not(:disabled) { transform:scale(.985); box-shadow
 }
 
 .owner-admin-shell {
+  --owner-primary:#347fbd; --owner-primary-ink:#fff;
+  --owner-secondary:#f5f9fd; --owner-secondary-border:#d7e4f0; --owner-secondary-ink:#315d83;
   min-height:100vh;
   padding:clamp(18px,3vw,34px) clamp(12px,2vw,24px) !important;
   background:
