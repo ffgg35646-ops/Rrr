@@ -57,8 +57,13 @@ export default function DesktopPrintBridge() {
 
     const browserPrint = window.print.bind(window);
     window.print = () => {
-      void bridge.printCurrentPage?.({ silent: false }).then((result) => {
-        if (result && !result.ok) window.alert(result.error || "تعذرت الطباعة من السيستم.");
+      const printCurrentPage = bridge.printCurrentPage;
+      if (!printCurrentPage) {
+        window.alert("خدمة الطباعة غير متاحة في هذه النسخة.");
+        return;
+      }
+      void printCurrentPage({ silent: false }).then((result) => {
+        if (!result.ok) window.alert(result.error || "تعذرت الطباعة من السيستم.");
       }).catch(() => {
         window.alert("تعذر الاتصال بخدمة الطباعة في نسخة Windows.");
       });
