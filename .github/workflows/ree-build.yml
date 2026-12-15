@@ -58,8 +58,11 @@ jobs:
       - name: Install desktop packaging dependencies
         run: npm install --prefix desktop --no-audit --no-fund
 
-      - name: Build offline app bundle and Windows 7 setup installers
+      - name: Build the offline app bundle
         run: node desktop/build-app.mjs
+
+      - name: Package Windows 7 offline setup installers (ia32 + x64)
+        run: npm --prefix desktop run dist -- --publish never
 
       - name: Install and smoke-test both offline setup architectures
         shell: pwsh
