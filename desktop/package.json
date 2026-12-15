@@ -1,6 +1,6 @@
 {
   "name": "system-windows-desktop",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "private": true,
   "description": "السيستم - نسخة Windows محلية تعمل دون إنترنت",
   "main": "main.cjs",
@@ -55,5 +55,8 @@
       "deleteAppDataOnUninstall": false,
       "runAfterFinish": false
     }
+  },
+  "dependencies": {
+    "pdf-lib": "1.17.1"
   }
 }
