@@ -10,6 +10,7 @@ import { chunkSyncOperations } from "@/lib/sync-policy";
 import ErpWorkspace from "@/components/erp-workspace";
 import SyncManagementScreen, { type SyncModeName, type SyncSide } from "@/components/sync-management-screen";
 import LicenseGate, { type LicenseStatus } from "@/components/license-gate";
+import { DEFAULT_PLATFORM_CATALOG, normalisePlatformCatalog, pagesForDomain, type PlatformCatalog } from "@/lib/platform-catalog";
 
 const ACCOUNT_NAMES = ["الخزينة", "البنك", "المحفظة"];
 function friendlyError(error: unknown, fallback: string) {
@@ -121,6 +122,12 @@ export default function HomePage() {
   const [licensePlatform, setLicensePlatform] = useState<"web" | "windows">("web");
   const [licenseTrialEndsAt, setLicenseTrialEndsAt] = useState("");
   const [whatsappNumber, setWhatsappNumber] = useState("");
+  const [platformCatalog, setPlatformCatalog] = useState<PlatformCatalog>(DEFAULT_PLATFORM_CATALOG);
+  const [showDomainChooser, setShowDomainChooser] = useState(false);
+  const [selectedDomainKey, setSelectedDomainKey] = useState("");
+  const [customDomainName, setCustomDomainName] = useState("");
+  const [domainBusy, setDomainBusy] = useState(false);
+  const [domainError, setDomainError] = useState("");
 
   async function refreshPendingCount() {
     const desktopOffline = Boolean((window as Window & { rrrDesktop?: { offlineOnly?: boolean } }).rrrDesktop?.offlineOnly);
@@ -575,6 +582,19 @@ export default function HomePage() {
       try {
         const db = localDb();
         const desktop = Boolean((window as Window & { rrrDesktop?: unknown }).rrrDesktop);
+        const savedCatalog = await db.kv.get("platformCatalog");
+        if (savedCatalog?.value) setPlatformCatalog(normalisePlatformCatalog(savedCatalog.value));
+        if (!desktop && navigator.onLine) {
+          try {
+            const catalogResponse = await fetch("/api/platform/catalog", { cache: "no-store" });
+            const catalogData = await catalogResponse.json();
+            if (catalogResponse.ok && catalogData.systemCatalog) {
+              const nextCatalog = normalisePlatformCatalog(catalogData.systemCatalog);
+              setPlatformCatalog(nextCatalog);
+              await db.kv.put({ key: "platformCatalog", value: nextCatalog });
+            }
+          } catch { /* retain the last cached catalogue for offline use */ }
+        }
         if (desktop) {
           setLoginMode("local");
           // This portable build is deliberately local-only: never reuse an old web session or cloud pairing token.
@@ -772,6 +792,51 @@ export default function HomePage() {
     };
   }, [auth, licenseStatus]);
 
+  async function saveBusinessDomain(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!auth || !selectedDomainKey) return;
+    if (selectedDomainKey === "custom" && !customDomainName.trim()) {
+      setDomainError("اكتب اسم المجال الذي تعمل فيه.");
+      return;
+    }
+    setDomainBusy(true); setDomainError("");
+    try {
+      const domainName = selectedDomainKey === "custom"
+        ? customDomainName.trim()
+        : platformCatalog.systems.find(item => item.key === selectedDomainKey)?.name || "";
+      const profile = { businessDomainKey: selectedDomainKey, businessDomainName: domainName };
+      if (auth.token && !auth.offline && navigator.onLine) {
+        const response = await fetch("/api/auth/domain", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json", Authorization: "Bearer " + auth.token },
+          body: JSON.stringify({ domainKey: selectedDomainKey, customDomainName: selectedDomainKey === "custom" ? domainName : "" })
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "تعذر حفظ المجال.");
+      } else {
+        await localDb().kv.put({ key: "pendingBusinessDomain", value: profile });
+      }
+      if (auth.localUser) {
+        await localDb().localUsers.update(auth.user.id, { ...profile, updatedAt: new Date().toISOString() });
+      }
+      const nextSession: AuthSession = { ...auth, user: { ...auth.user, ...profile } };
+      await localDb().kv.put({ key: "auth", value: nextSession });
+      setAuth(nextSession);
+      setShowDomainChooser(false);
+      setActivePage("الرئيسية");
+      setDomainError("");
+    } catch (error) {
+      setDomainError(error instanceof Error ? error.message : "تعذر حفظ المجال.");
+    } finally { setDomainBusy(false); }
+  }
+
+  function openDomainChooser() {
+    setSelectedDomainKey(auth?.user.businessDomainKey || "");
+    setCustomDomainName(auth?.user.businessDomainKey === "custom" ? auth.user.businessDomainName || "" : "");
+    setDomainError("");
+    setShowDomainChooser(true);
+  }
+
   async function handleLogin(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setLoginError("");
@@ -830,7 +895,7 @@ export default function HomePage() {
           session = {
             token: "",
             deviceToken: deviceOwner ? deviceToken : undefined,
-            user: { id: selected.id, username: selected.username, role: selected.role, branchId: selected.branchId },
+            user: { id: selected.id, username: selected.username, role: selected.role, branchId: selected.branchId, businessDomainKey: selected.businessDomainKey, businessDomainName: selected.businessDomainName },
             offlineCredential,
             localUser: true,
             deviceOwner,
@@ -858,6 +923,18 @@ export default function HomePage() {
         const data = await response.json() as LoginResponse;
         if (!response.ok) throw new Error(data.error || "تعذر تسجيل الدخول.");
         const session: AuthSession = { token: data.token, user: data.user, offlineCredential: data.offlineCredential };
+        const pendingDomain = await db.kv.get("pendingBusinessDomain");
+        if (pendingDomain?.value && (pendingDomain.value as { businessDomainKey?: string }).businessDomainKey) {
+          const pending = pendingDomain.value as { businessDomainKey: string; businessDomainName: string };
+          try {
+            const profileResponse = await fetch("/api/auth/domain", { method: "PATCH", headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.token }, body: JSON.stringify({ domainKey: pending.businessDomainKey, customDomainName: pending.businessDomainKey === "custom" ? pending.businessDomainName : "" }) });
+            if (profileResponse.ok) {
+              session.user.businessDomainKey = pending.businessDomainKey;
+              session.user.businessDomainName = pending.businessDomainName;
+              await db.kv.delete("pendingBusinessDomain");
+            }
+          } catch { /* keep the profile queued until the next online login */ }
+        }
         await db.kv.put({ key: "auth", value: session }); setLicenseStatus("checking"); setAuth(session); setLoginPassword("");
         setSyncMessage("تم تسجيل الدخول. جارٍ مزامنة بيانات هذا المحل.");
         await refreshSyncMode(session);
@@ -1181,7 +1258,7 @@ export default function HomePage() {
           <h1>{loginMode === "local" ? "دخول البرنامج المحلي" : "تسجيل الدخول"}</h1>
           <p className="login-help">{loginMode === "local" ? "اختر المستخدم المحلي. الحسابات وكلمات المرور محفوظة على هذا الكمبيوتر فقط." : "سجّل الدخول بحساب الموقع. بعد ذلك يمكنك استخدامه دون اتصال على هذا الجهاز."}</p>
           {loginMode === "local" ? <label className="field">المستخدم المحلي
-            <select className="login-input" value={selectedLocalUser} onChange={(e) => setSelectedLocalUser(e.target.value)}>{localUsers.map((user) => <option key={user.id} value={user.id}>{user.username}{user.role === "admin" ? " · مدير" : " · مستخدم"}</option>)}</select>
+            <select className="login-input" value={selectedLocalUser} onChange={(e) => setSelectedLocalUser(e.target.value)}>{localUsers.map((user) => <option key={user.id} value={user.id}>{user.username} · {user.role === "admin" ? "مدير" : (user.role || "مستخدم")}</option>)}</select>
           </label> : <label className="field">اسم المستخدم
             <input className="login-input" value={loginUsername} onChange={(e) => setLoginUsername(e.target.value)} autoComplete="username" required />
           </label>}
@@ -1221,6 +1298,30 @@ export default function HomePage() {
     );
   }
 
+  const initialDomainMissing = !String(auth.user.businessDomainKey || "").trim();
+  if (initialDomainMissing || showDomainChooser) {
+    const enabledSystems = platformCatalog.systems.filter(item => item.enabled);
+    return (
+      <div className="login-screen">
+        <form className="login-card auth-card" onSubmit={saveBusinessDomain} style={{maxWidth:620,width:"min(94vw,620px)"}}>
+          <div className="login-brand"><div className="login-mark">س</div><div><strong>السيستم</strong><small>اختيار مجال النشاط</small></div></div>
+          <div className="auth-step">{initialDomainMissing ? "إعداد أول دخول" : "تغيير مجال النشاط"}</div>
+          <h1>{initialDomainMissing ? "تعمل في أي مجال؟" : "اختر المجال الجديد"}</h1>
+          <p className="login-help">اختيارك يحدد الأنظمة والصفحات التي ستظهر في حسابك. يمكنك تغيير المجال لاحقًا، وتظل صلاحيات الدور الوظيفي مطبقة أيضًا.</p>
+          <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(210px,1fr))",gap:10}}>
+            {enabledSystems.map(system=><button type="button" key={system.key} onClick={()=>setSelectedDomainKey(system.key)} style={{padding:13,borderRadius:10,border:selectedDomainKey===system.key?"2px solid #315d91":"1px solid #d5deea",background:selectedDomainKey===system.key?"#eef5fc":"#fff",color:"#183b61",fontWeight:700,textAlign:"right",cursor:"pointer"}}>{system.name}<small style={{display:"block",fontWeight:400,color:"#68798e",marginTop:5}}>{system.pageIds.length} صفحة مخصصة</small></button>)}
+            <button type="button" onClick={()=>setSelectedDomainKey("custom")} style={{padding:13,borderRadius:10,border:selectedDomainKey==="custom"?"2px solid #315d91":"1px solid #d5deea",background:selectedDomainKey==="custom"?"#eef5fc":"#fff",color:"#183b61",fontWeight:700,textAlign:"right",cursor:"pointer"}}>مجال آخر — أكتب اسم مجالي<small style={{display:"block",fontWeight:400,color:"#68798e",marginTop:5}}>تُعرض الصفحات التي تحددها الإدارة لهذا الاسم فقط</small></button>
+          </div>
+          {selectedDomainKey==="custom"&&<label className="field">اسم المجال<input className="login-input" value={customDomainName} onChange={e=>setCustomDomainName(e.target.value)} placeholder="مثال: مركز صيانة أجهزة" maxLength={100} required/></label>}
+          {selectedDomainKey==="custom"&&customDomainName.trim()&&!platformCatalog.customDomains.some(item=>item.enabled&&item.name.toLocaleLowerCase()===customDomainName.trim().toLocaleLowerCase())&&<div className="login-foot">هذا الاسم غير مضاف في إعدادات الإدارة بعد؛ سيتم حفظه، لكن لن تظهر له صفحات متخصصة حتى تعيّن الإدارة الصفحات المسموح بها.</div>}
+          {domainError&&<div className="login-error" role="alert">{domainError}</div>}
+          <button className="primary login-submit" disabled={domainBusy||!selectedDomainKey}>{domainBusy?"جارٍ حفظ المجال...":"حفظ وفتح البرنامج"}</button>
+          {!initialDomainMissing&&<button type="button" className="auth-button-link" onClick={()=>setShowDomainChooser(false)}>إلغاء والعودة</button>}
+        </form>
+      </div>
+    );
+  }
+
   const pageIsHome = activePage === "الرئيسية";
   const labelForType = (type: string) => type === "sale" ? "بيع" : type === "purchase" ? "شراء" : type === "expense" ? "مصروف" : type;
   const activeRoleName = String(auth?.user.role || "").toLowerCase();
@@ -1247,15 +1348,33 @@ export default function HomePage() {
     "إدارة النظام":"الإعدادات","النسخ الاحتياطي":"النسخ الاحتياطي","ملاحظاتي":"ملاحظاتي","إدارة العملاء والصفقات":"إدارة العملاء والصفقات","المشاريع والمهام":"المشاريع والمهام","الموافقات":"الموافقات","المنيو الإلكتروني":"المبيعات","إدارة نشاط الملابس":"المبيعات",
     "دليل الأنظمة":"الأنظمة المتخصصة","نظام الكاشير":"نقاط البيع","نظام إدارة المطاعم":"الأنظمة المتخصصة","نظام إدارة الملابس":"الأنظمة المتخصصة","نظام إدارة العيادات":"الأنظمة المتخصصة","نظام إدارة الصيدليات":"الأنظمة المتخصصة","نظام إدارة الجيمات":"الأنظمة المتخصصة","نظام إدارة العقارات":"الأنظمة المتخصصة","نظام إدارة محلات الكمبيوتر":"الأنظمة المتخصصة","نظام إدارة مكاتب المحاماة":"الأنظمة المتخصصة","نظام إدارة قطع الغيار":"الأنظمة المتخصصة","نظام إدارة صالونات الحلاقة":"الأنظمة المتخصصة","نظام إدارة حجز الطيران":"الأنظمة المتخصصة","نظام إدارة مدارس تعليم القيادة":"الأنظمة المتخصصة"
   };
-  const canViewActivePage = activePage === "ملاحظاتي" || !pageRoleAccess ||
-    Boolean(pagePermission[activePage] && hasModulePermission(snapshot, pageRoleAccess, pagePermission[activePage], "view"));
-  const navGroups = Object.entries(MENU).map(([group, items]) => ({
+  const domainPageIds = pagesForDomain(platformCatalog, auth.user.businessDomainKey || "", auth.user.businessDomainName || "");
+  const domainPages = platformCatalog.pages.filter(page => page.enabled && (isPrivilegedPageUser || domainPageIds.has(page.id)));
+  const roleDefinition = pageRoleAccess ? snapshot.systemSettings.roles.find(role => role.name === pageRoleAccess.roleName) : undefined;
+  const roleAllowsPage = (page: string) => {
+    if (!pageRoleAccess) return true;
+    if (page === "ملاحظاتي") return true;
+    const explicit = roleDefinition?.pages?.[page];
+    if (typeof explicit === "boolean") return explicit;
+    const module = pagePermission[page];
+    return Boolean(module && hasModulePermission(snapshot, pageRoleAccess, module, "view"));
+  };
+  const domainAllowsPage = (page: string) => isPrivilegedPageUser || domainPageIds.has("page:" + page) || domainPages.some(entry => entry.targetPage === page);
+  const canViewActivePage = activePage === "الرئيسية" || (domainAllowsPage(activePage) && roleAllowsPage(activePage));
+  const groupNames = [...new Set([...Object.keys(MENU), ...domainPages.map(page => page.group)])];
+  const navGroups = groupNames.map(group => ({
     group,
-    items: items.filter((item) =>
-      item.toLowerCase().includes(navSearch.trim().toLowerCase()) &&
-      (item === "ملاحظاتي" || !pageRoleAccess || Boolean(pagePermission[item] && hasModulePermission(snapshot, pageRoleAccess, pagePermission[item], "view")))
+    items: domainPages.filter(page =>
+      page.group === group &&
+      (MENU[group]?.includes(page.targetPage) || page.id.startsWith("custom-page:")) &&
+      page.label.toLowerCase().includes(navSearch.trim().toLowerCase()) &&
+      roleAllowsPage(page.targetPage)
     )
-  })).filter((entry) => entry.items.length > 0);
+  })).filter(entry => entry.items.length > 0);
+  const allowedBusinessSystemKeys = platformCatalog.systems
+    .filter(system => system.enabled && system.pageIds.includes("page:" + system.targetPage) &&
+      (isPrivilegedPageUser || domainPageIds.has("page:" + system.targetPage)) && roleAllowsPage(system.targetPage))
+    .map(system => DEFAULT_PLATFORM_CATALOG.systems.find(builtin => builtin.targetPage === system.targetPage)?.key || system.key);
 
   return (
     <>
@@ -1320,11 +1439,11 @@ export default function HomePage() {
                 <div className="nav-children">
                   {items.map((item) => (
                     <button
-                      key={item}
-                      className={"nav-item" + (activePage === item ? " active" : "")}
-                      onClick={() => { setActivePage(item); setMobileNavOpen(false); }}
+                      key={item.id}
+                      className={"nav-item" + (activePage === item.targetPage ? " active" : "")}
+                      onClick={() => { setActivePage(item.targetPage); setMobileNavOpen(false); }}
                     >
-                      {item}
+                      {item.label}
                     </button>
                   ))}
                   {items.length === 0 && navSearch.trim() && <span className="nav-empty">لا توجد نتائج</span>}
@@ -1336,9 +1455,10 @@ export default function HomePage() {
           <div className="sidebar-bottom">
             <div className="user-card">
               <div className="user-avatar">{(auth.user.username || "س").slice(0, 1).toUpperCase()}</div>
-              <div className="user-meta"><b>{auth.user.username}</b><small>مالك الحساب</small></div>
+              <div className="user-meta"><b>{auth.user.username}</b><small>{auth.user.businessDomainName || "مجال غير محدد"}</small></div>
               <span className="user-help">؟</span>
             </div>
+            <button className="logout-button" onClick={openDomainChooser}>تغيير المجال: {auth.user.businessDomainName || "غير محدد"}</button>
             <button className="logout-button" onClick={logout}><span>⇥</span> تسجيل الخروج</button>
             <div className="sidebar-copyright">السيستم · إدارة متكاملة للأعمال</div>
           </div>
@@ -1545,7 +1665,7 @@ export default function HomePage() {
                 onSetMode={changeSyncMode}
               />
             ) : (
-              <ErpWorkspace page={activePage} snapshot={snapshot} onCommit={commitOperation} userRole={auth.user.role} username={auth.user.username} authSession={auth} onAuthSessionUpdate={(next) => { setAuth(next); void refreshSyncMode(next); }} onNavigate={(nextPage) => setActivePage(nextPage)} />
+              <ErpWorkspace page={activePage} snapshot={snapshot} onCommit={commitOperation} allowedSystemKeys={allowedBusinessSystemKeys} userRole={auth.user.role} username={auth.user.username} authSession={auth} onAuthSessionUpdate={(next) => { setAuth(next); void refreshSyncMode(next); }} onNavigate={(nextPage) => setActivePage(nextPage)} />
             )}
           </main>
         </div>

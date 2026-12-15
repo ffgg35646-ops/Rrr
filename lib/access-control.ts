@@ -342,12 +342,69 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
   return !directBranch || branchMatches(directBranch);
 }
 
+function operationPageForPermission(snapshot: ShopSnapshot, operation: ShopOperation): string | null {
+  const type = operation.type;
+  const fixed: Record<string, string> = {
+    sale: "إضافة فاتورة", "invoice.create": "إضافة فاتورة", "invoice.cancel": "مرتجع مبيعات", "invoice.replace": "مرتجع مبيعات",
+    "quote.save": "عروض الأسعار", "quote.delete": "عروض الأسعار", "quote.convert": "عروض الأسعار",
+    purchase: "إضافة طلب شراء", "purchaseOrder.save": "إضافة طلب شراء", "purchaseOrder.receive": "المشتريات",
+    "purchaseOrder.approval": "المشتريات", "purchaseOrder.delete": "المشتريات",
+    "item.save": "الأصناف", "item.toggle": "الأصناف", "item.delete": "الأصناف",
+    "category.save": "الأصناف", "category.delete": "الأصناف",
+    "party.save": "العملاء والموردون", "party.toggle": "العملاء والموردون",
+    "user.save": "المستخدمين", "user.toggle": "المستخدمين", "branch.save": "الفروع", "branch.toggle": "الفروع",
+    "seller.save": "البائعين", "seller.toggle": "البائعين",
+    "hrms.save": "نظام إدارة الموارد البشرية (HRMS)", "hrms.status": "نظام إدارة الموارد البشرية (HRMS)",
+    "crm.lead.save": "إدارة العملاء والصفقات", "crm.activity.add": "إدارة العملاء والصفقات",
+    "crm.lead.convert": "إدارة العملاء والصفقات", "crm.lead.delete": "إدارة العملاء والصفقات",
+    "project.save": "المشاريع والمهام", "project.delete": "المشاريع والمهام",
+    "project.task.save": "المشاريع والمهام", "project.task.status": "المشاريع والمهام",
+    "project.task.comment": "المشاريع والمهام", "project.task.delete": "المشاريع والمهام",
+    "system.settings.save": "الإعدادات", "data.import": "استيراد البيانات",
+    "finance.account.save": "الحسابات", "finance.account.delete": "الحسابات",
+    "finance.entry.save": "الحسابات", "finance.entry.status": "الحسابات",
+    "finance.treasury.save": "الخزينة", "finance.center.save": "الحسابات",
+    "finance.period.close": "الحسابات", "voucher.create": "الخزينة",
+    "expense.create": "المصروفات والإيرادات", expense: "المصروفات والإيرادات",
+    "capital.move": "الخزينة", "balances.set": "الخزينة",
+    "account.adjust": "الحسابات", "money.transfer": "التحويلات المالية",
+    "check.create": "الشيكات", "check.status": "الشيكات", "bank.match": "المطابقة البنكية",
+    "shift.open": "الورديات", "shift.close": "الورديات",
+    "delivery.create": "المبيعات", "delivery.update": "المبيعات",
+    "stock.request": "المخزون", "stock.request.approve": "المخزون", "stock.request.reject": "المخزون",
+    "stock.adjust": "المخزون", "stock.count.start": "الجرد", "stock.count.save": "الجرد",
+    "stock.count.commit": "الجرد", "transfer.create": "تحويلات بين الفروع",
+    rename: "الإعدادات", "promotion.save": "إدارة نشاط الملابس", "promotion.delete": "إدارة نشاط الملابس"
+  };
+  if (type === "business.record.save" || type === "business.record.delete") {
+    const names: Record<string, string> = {
+      clinic: "نظام إدارة العيادات", pharmacy: "نظام إدارة الصيدليات", gym: "نظام إدارة الجيمات",
+      "real-estate": "نظام إدارة العقارات", "computer-shop": "نظام إدارة محلات الكمبيوتر",
+      "law-office": "نظام إدارة مكاتب المحاماة", "spare-parts": "نظام إدارة قطع الغيار",
+      salon: "نظام إدارة صالونات الحلاقة", "flight-booking": "نظام إدارة حجز الطيران",
+      "driving-school": "نظام إدارة مدارس تعليم القيادة", restaurant: "نظام إدارة المطاعم",
+      cashier: "نظام الكاشير", "clothing-commerce": "نظام إدارة الملابس"
+    };
+    return names[String(operation.payload?.systemKey || "")] || null;
+  }
+  return fixed[type] || null;
+}
+
+function hasOperationPageAccess(snapshot: ShopSnapshot, access: AccessContext, operation: ShopOperation): boolean {
+  if (access.privileged) return true;
+  const page = operationPageForPermission(snapshot, operation);
+  if (!page) return true;
+  const role = snapshot.systemSettings.roles.find((item) => item.name === access.roleName);
+  const setting = role?.pages?.[page];
+  return setting !== false;
+}
+
 export function canApplyOperation(snapshot: ShopSnapshot, access: AccessContext, operation: ShopOperation): boolean {
   if (operation.type === "note.save" || operation.type === "note.delete") return true;
   if (access.privileged) return true;
   if (!access.branchId) return false;
   const moduleName = permissionModuleForOperation(operation, snapshot);
-  if (!moduleName) return false;
+  if (!moduleName || !hasOperationPageAccess(snapshot, access, operation)) return false;
   const action = permissionActionForOperation(snapshot, operation);
   return hasModulePermission(snapshot, access, moduleName, "view") && hasModulePermission(snapshot, access, moduleName, action);
 }
@@ -386,7 +443,7 @@ export function canViewOperation(snapshot: ShopSnapshot, access: AccessContext, 
   if (operation.type === "note.save" || operation.type === "note.delete") return true;
   if (access.privileged) return true;
   const moduleName = permissionModuleForOperation(operation, snapshot);
-  if (!moduleName || !hasModulePermission(snapshot, access, moduleName, "view")) return false;
+  if (!moduleName || !hasOperationPageAccess(snapshot, access, operation) || !hasModulePermission(snapshot, access, moduleName, "view")) return false;
   const branchId = access.branchId;
   if (!branchId) return false;
   if (branchId === "*") return true;
