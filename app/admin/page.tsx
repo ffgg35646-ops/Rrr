@@ -86,6 +86,7 @@ export default function OwnerAdminPage() {
   const latestCatalogJsonRef = useRef("");
   const catalogReadyRef = useRef(false);
   const catalogSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const domainNameEditStartRef = useRef<Record<string, string>>({});
 
   const api = useCallback(async (path: string, init: RequestInit = {}) => {
     const headers = new Headers(init.headers);
@@ -388,17 +389,22 @@ export default function OwnerAdminPage() {
                     {domain.name} <small style={{color:"#718096",fontWeight:400}}>({domain.pageIds.length} صفحة)</small>
                   </summary>
                   <div style={{display:"flex",gap:8,margin:"12px 0"}}>
-                    <input style={input} value={domain.name} onChange={e=>{
+                    <input style={input} value={domain.name} onFocus={() => { domainNameEditStartRef.current[domain.id] = domain.name; }} onChange={e=>{
                       const nextName = e.target.value;
                       if (!nextName.trim()) return;
                       if (systemCatalog.customDomains.some(other => other.id !== domain.id && other.name.trim().toLocaleLowerCase() === nextName.trim().toLocaleLowerCase())) {
                         setMessage("يوجد مجال آخر بالاسم نفسه. يجب أن تكون أسماء المجالات المخصصة فريدة.");
                         return;
                       }
+                      setSystemCatalog(current=>({...current,customDomains:current.customDomains.map(x=>x.id===domain.id?{...x,name:nextName}:x)}));
+                    }} onBlur={() => {
+                      const originalName = domainNameEditStartRef.current[domain.id]?.trim();
+                      delete domainNameEditStartRef.current[domain.id];
+                      if (!originalName || originalName.toLocaleLowerCase() === domain.name.trim().toLocaleLowerCase()) return;
                       setSystemCatalog(current=>({...current,customDomains:current.customDomains.map(x=>{
                         if (x.id !== domain.id) return x;
-                        const aliases = [...new Set([...(x.aliases || []), x.name.trim()].filter(alias => alias && alias.toLocaleLowerCase() !== nextName.trim().toLocaleLowerCase()))].slice(-20);
-                        return { ...x, name: nextName, aliases };
+                        const aliases = [...new Set([...(x.aliases || []), originalName].filter(alias => alias && alias.toLocaleLowerCase() !== x.name.trim().toLocaleLowerCase()))].slice(-20);
+                        return { ...x, aliases };
                       })}));
                     }}/>
                     <button type="button" className="owner-danger-button" style={{...secondary,color:"#b42318"}} onClick={()=>setSystemCatalog(current=>({...current,customDomains:current.customDomains.filter(x=>x.id!==domain.id)}))}>حذف</button>
