@@ -3445,7 +3445,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         }
       }
       const customData = Object.fromEntries(definitions.map((field) => [String(field.id || ""), String(sourceCustomData[String(field.id || "")] || "").slice(0, 2000)]));
-      if (input.creditLimit !== undefined && input.creditLimit !== null && input.creditLimit !== "") {
+      if (input.creditLimit !== undefined && input.creditLimit !== null) {
         const creditLimit = Number(input.creditLimit);
         if (Number(input.c) !== 1 || !Number.isFinite(creditLimit) || creditLimit < 0) throw new Error("حد ائتمان العميل غير صحيح.");
       }
