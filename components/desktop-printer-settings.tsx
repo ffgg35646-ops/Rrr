@@ -1,11 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { getSavedPrinterName, savePrinterName } from "@/lib/desktop-print";
 
 type PrinterInfo = { name: string; displayName: string; description?: string; isDefault: boolean; status?: number };
 type Bridge = {
+  offlineOnly?: boolean;
   getPrinters?: () => Promise<PrinterInfo[]>;
+  printCurrentPage?: (options?: { printerName?: string; silent?: boolean }) => Promise<{ ok: boolean; error?: string }>;
   saveCurrentPagePdf?: () => Promise<{ ok: boolean; canceled?: boolean; error?: string; filePath?: string }>;
   printRaw?: (payload: { printerName?: string; dataBase64: string }) => Promise<{ ok: boolean; error?: string }>;
 };
@@ -21,11 +23,31 @@ function base64(bytes: Uint8Array): string {
 }
 
 export default function DesktopPrinterSettings() {
+  const [desktop, setDesktop] = useState(false);
   const [open, setOpen] = useState(false);
   const [printers, setPrinters] = useState<PrinterInfo[]>([]);
   const [selected, setSelected] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    setDesktop(Boolean(api()?.offlineOnly));
+  }, []);
+
+  async function printPage() {
+    const bridge = api();
+    if (!bridge?.printCurrentPage) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      const result = await bridge.printCurrentPage({ printerName: selected, silent: true });
+      setMessage(result.ok ? "تم إرسال الصفحة إلى الطابعة." : result.error || "تعذرت الطباعة.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "تعذرت الطباعة.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function refresh() {
     const bridge = api();
@@ -82,8 +104,10 @@ export default function DesktopPrinterSettings() {
     }
   }
 
+  if (!desktop) return null;
+
   return <>
-    <button type="button" className="sync-button" onClick={() => { setOpen(true); void refresh(); }}>الطابعات</button>
+    <button type="button" className="sync-button" onClick={() => { setOpen(true); void refresh(); }}>الطابعات والطباعة</button>
     {open && <div role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setOpen(false); }} style={{ position: "fixed", inset: 0, zIndex: 10000, background: "#0b1c32a8", display: "grid", placeItems: "center", padding: 18 }}>
       <section role="dialog" aria-modal="true" aria-labelledby="desktop-printer-title" dir="rtl" style={{ width: "min(520px, 100%)", maxHeight: "85vh", overflow: "auto", background: "#fff", color: "#10213f", borderRadius: 16, padding: 22, boxShadow: "0 24px 80px #0003", display: "grid", gap: 14 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
@@ -100,6 +124,7 @@ export default function DesktopPrinterSettings() {
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <button type="button" disabled={busy || !selected} onClick={() => { savePrinterName(selected); setMessage("تم حفظ الطابعة المختارة."); }} style={{ border: 0, borderRadius: 8, background: "#173653", color: "#fff", padding: "10px 14px", cursor: "pointer" }}>حفظ الاختيار</button>
+          <button type="button" disabled={busy || !selected} onClick={() => void printPage()} style={{ border: 0, borderRadius: 8, background: "#e9eff6", color: "#173653", padding: "10px 14px", cursor: "pointer" }}>طباعة صامتة</button>
           <button type="button" disabled={busy} onClick={() => void savePdf()} style={{ border: 0, borderRadius: 8, background: "#e9eff6", color: "#173653", padding: "10px 14px", cursor: "pointer" }}>حفظ الصفحة PDF</button>
           <button type="button" disabled={busy || !selected} onClick={() => void rawTest()} style={{ border: 0, borderRadius: 8, background: "#e9eff6", color: "#173653", padding: "10px 14px", cursor: "pointer" }}>اختبار طباعة RAW</button>
         </div>
