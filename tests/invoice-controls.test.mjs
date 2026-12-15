@@ -161,6 +161,32 @@ test("cancellation reverses stock, balances, and journal while preserving an aud
   );
 });
 
+test("legacy invoices without a journal are adjusted only in the open cancellation period", () => {
+  let state = withItem();
+  state = applyShopOperation(state, operation("invoice.create", {
+    invoice: invoice({ pay: 0 })
+  }, "legacy-invoice-without-journal"));
+  state.journalEntries = state.journalEntries.filter((entry) => entry.sourceDocumentId !== "invoice-test-1");
+  state.accountingPeriods.push({
+    id: "closed-through-invoice-date",
+    name: "فترة سابقة مقفولة",
+    date: "2026-12-13",
+    closedAt: "2026-12-14T08:00:00.000Z"
+  });
+
+  state = applyShopOperation(state, operation("invoice.cancel", {
+    invoiceId: "invoice-test-1",
+    reason: "تسوية فاتورة قديمة"
+  }, "cancel-legacy-invoice", "2026-12-14T12:30:00.000Z"));
+
+  const originalJournal = state.journalEntries.find((entry) => entry.id === "invoice-journal:invoice-test-1");
+  const reversal = state.journalEntries.find((entry) => entry.reversalOf === originalJournal.id);
+  assert.ok(originalJournal);
+  assert.ok(reversal);
+  assert.equal(originalJournal.date, "2026-12-14");
+  assert.equal(reversal.date, "2026-12-14");
+});
+
 test("invoice correction atomically reverses the old invoice and issues a linked replacement", () => {
   let state = withItem();
   state = applyShopOperation(state, operation("invoice.create", {
