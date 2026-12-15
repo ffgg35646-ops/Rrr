@@ -18,7 +18,7 @@ import type { AuthSession } from "@/lib/local-db";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type ButtonHTMLAttributes, Fragment } from "react";
 import {
   formatMoney, getAvailableReturnQuantity, getItemStock,
-  type ShopSnapshot, type ShopItem, type Branch, type InvoiceLine, type SalesQuote, type PurchaseOrder
+  type ShopSnapshot, type ShopItem, type Branch, type InvoiceLine, type InvoiceDoc, type SalesQuote, type PurchaseOrder
 } from "@/lib/shop-data";
 
 type Props = {
