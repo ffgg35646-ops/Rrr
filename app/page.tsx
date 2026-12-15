@@ -78,6 +78,7 @@ export default function HomePage() {
   const [isDesktopApp, setIsDesktopApp] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
   const [syncMessage, setSyncMessage] = useState("");
+  const [snapshotSizeNotice, setSnapshotSizeNotice] = useState("");
   const [loginUsername, setLoginUsername] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
   const [loginMode, setLoginMode] = useState<"online" | "local">("online");
@@ -379,6 +380,11 @@ export default function HomePage() {
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "تعذر إرسال إحدى دفعات العمليات المحلية.");
+        if (typeof data.snapshotWarning === "boolean") {
+          setSnapshotSizeNotice(data.snapshotWarning
+            ? "تحذير للمالك: حجم بيانات المحل وصل إلى " + (Number(data.snapshotSizeBytes || 0) / (1024 * 1024)).toFixed(2) + " ميجابايت. الحد الأقصى 14 ميجابايت؛ راجع المرفقات والبيانات القديمة قبل أن تتوقف المزامنة."
+            : "");
+        }
 
         const acceptedIds = Array.isArray(data.appliedIds) ? data.appliedIds as string[] : [];
         if (acceptedIds.length) await db.pending.bulkDelete(acceptedIds);
@@ -1359,6 +1365,13 @@ export default function HomePage() {
           </header>
 
           <main className="main">
+            {!isDesktopApp && snapshotSizeNotice && (
+              <div className="sync-notice warning" role="alert">
+                <span className="sync-notice-dot" />
+                <span>{snapshotSizeNotice}</span>
+                <button type="button" onClick={() => setSnapshotSizeNotice("")} aria-label="إغلاق التحذير">×</button>
+              </div>
+            )}
             {(!isDesktopApp && (pendingCount > 0 || !isOnline || /تعارض|رُفض|تعذر|تثبيت/.test(syncMessage))) && (
               <div className={"sync-notice " + (!isOnline ? "offline" : pendingCount > 0 ? "pending" : "warning")} role="status">
                 <span className="sync-notice-dot" />
