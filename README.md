@@ -56,21 +56,21 @@ In a normal web browser, complete one successful online login before using that 
 
 ## Windows offline portable application
 
-The Windows portable build packages the application interface and static assets inside the executable. It opens directly into the local application; it does not ask for a website URL, does not require Vercel or MongoDB, and does not need an internet connection for normal local work.
+The Windows portable build packages the complete application interface and static assets inside the executable. It opens directly into the local application and remains offline-only: it does not ask for a website URL, does not require Vercel or MongoDB, and does not need an internet connection for normal local work.
 
-1. Build on a Windows GitHub Actions runner with `npm install`, `npm install --prefix desktop`, then `npm run desktop:build`.
-2. Download the `System-Windows-Portable` artifact from the Windows Offline Portable Build workflow and run the x64 or ia32 executable matching the computer.
+1. The GitHub Actions Windows 7 workflow builds both `ia32` and `x64` portable executables using Electron `22.3.27`.
+2. Download the `System-Windows-Portable` artifact from the REE Build Check workflow and run the executable matching the computer.
 3. On first run, the app creates the local administrator automatically.
-4. Sign in with **admin / 1234** on a fresh installation. The program requires a new password of at least eight characters before opening the workspace. Existing installations still using the factory password are prompted to change it on the next launch.
+4. Sign in with **admin / 1234** on a fresh installation. The existing first-run password-change step and the eight-character minimum are intentionally unchanged.
 5. Create other local users and roles from **المستخدمين المحليين**. Supported sales, purchases, stock, cash, accounting and management records are saved on that computer.
+6. The Windows app now exposes a native **الطابعات والطباعة** panel: list/select installed printers, normal printing, silent printing to a selected printer, save the current page as PDF, and send a RAW test job to a thermal printer.
 
 The local database uses the Windows app's persistent browser-storage profile (IndexedDB/Dexie). It is not a shared cloud database, and the portable build intentionally does not pair or synchronize with the website. Public internet features such as the hosted customer menu, public invoice links, email delivery and remote device pairing require an online service and are not available in this standalone build. Keep regular backups using the local backup screen. The Windows package uses Electron 22.3.27 for the existing legacy-Windows compatibility target.
 
 ### Portable build delivery
 
-- Pushes to the offline portable branch and matching pull requests run the Windows build workflow and publish a downloadable `System-Windows-Portable` artifact.
-- Version tags such as `v1.0.1` publish the x64 and ia32 portable executables to a GitHub Release.
-- The portable application does not download or install updates itself. Download and replace the EXE manually; the local Windows profile and its database remain separate from the executable.
+- Pull requests and pushes to `main` run the REE Build Check workflow. It prepares the static offline app bundle, packages both Windows portable architectures, starts each EXE in a smoke test, and uploads the `System-Windows-Portable` artifact.
+- The portable application does not download or install updates itself. It is deliberately offline-only; distribute a new build manually and replace the EXE while keeping the local Windows profile and database intact.
 
 ## Local Windows users
 
