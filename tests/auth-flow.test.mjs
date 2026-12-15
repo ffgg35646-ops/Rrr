@@ -16,8 +16,9 @@ test("email normalization and validation are deterministic", () => {
 });
 
 test("password policy rejects weak, long, or mismatched passwords", () => {
-  assert.match(passwordValidationError("short") || "", /8/);
+  assert.match(passwordValidationError("123456789") || "", /10/);
   assert.match(passwordValidationError("long-enough", "different") || "", /غير مطابق/);
+  assert.equal(passwordValidationError("1234567890"), null);
   assert.equal(passwordValidationError("a-strong-password"), null);
   assert.match(passwordValidationError("x".repeat(257)) || "", /256/);
 });
