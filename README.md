@@ -63,11 +63,11 @@ The Windows installer contains the complete local application and static assets.
 3. The installer places the complete offline app bundle locally and creates Start Menu and Desktop shortcuts. No online bootstrap or OTA download is performed.
 4. On a fresh installation, sign in with **admin / 1234**. The existing first-run password-change screen and eight-character minimum remain unchanged.
 5. Create other local users and roles from **المستخدمين المحليين**. Records stay in the local Windows profile and remain available without internet.
-6. The app includes native printer discovery and selection, silent printing through the installed Windows printer driver, saving the current page as PDF, and RAW ESC/POS spooler support for compatible thermal printers.
+6. The app includes native printer discovery and selection, silent page printing, silent PDF file printing with automatic or selected paper sizing, saving the current page as PDF, RAW ESC/POS spooler support, app-version display, and local diagnostic log/error events.
 
 ### Windows offline printing
 
-The top-bar **الطابعات والطباعة** control lists printers installed in Windows and stores the selected printer locally on that device. Existing receipt, kitchen ticket, report, and barcode print buttons route through the native printer service in Desktop builds. PDF save uses Electron's native PDF output and a Windows Save dialog. RAW printing sends the supplied bytes directly to the selected printer through the Windows spooler; printer encoding and ESC/POS commands must match the specific printer model.
+The **إعدادات النظام ← الطباعة ← الطابعات والطباعة** control lists printers installed in Windows and stores the selected printer locally on that device. Existing receipt, kitchen ticket, report, and barcode print buttons route through the native printer service in Desktop builds. External PDF files can be selected and printed silently; the first-page dimensions are read locally and converted from PDF points to printer microns, with automatic sizing, A4/LETTER presets, and custom micron dimensions supported by the native bridge. PDF save uses Electron's native PDF output and a Windows Save dialog. RAW printing sends the supplied bytes directly to the selected printer through the Windows spooler; printer encoding and ESC/POS commands must match the specific printer model. The same screen shows the installed app version and the recent local log/error events.
 
 ### Offline update and service boundaries
 
