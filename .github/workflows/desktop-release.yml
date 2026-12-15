@@ -60,7 +60,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: System-Windows-Portable
-          path: desktop/release/*.exe
+          path: desktop/release/System-Windows-32-64-Portable-*.exe
           if-no-files-found: error
           retention-days: 14
 
