@@ -22,7 +22,7 @@ test("computer serial registration must reference an inventory item and remain u
     id: "serial-1", serial: "SN-100", itemCode: "PC-1",
     purchaseDate: "2026-12-01", warrantyEnd: "2027-12-01"
   });
-  assert.equal(state.systemSettings.preferences.businessSystems["computer-shop"]["module-04"][0].itemCode, "PC-1");
+  assert.equal(state.businessSystems["computer-shop"]["module-04"][0].itemCode, "PC-1");
   assert.throws(() => save(state, "serial-unknown", "computer-shop", "module-04", {
     id: "serial-2", serial: "SN-200", itemCode: "UNKNOWN",
     purchaseDate: "2026-12-01", warrantyEnd: "2027-12-01"
@@ -49,7 +49,7 @@ test("computer warranties and repair orders require registered serials and a seq
     id: "warranty-1", serial: "SN-100", customer: "عميل", warrantyStart: "2026-12-01",
     warrantyEnd: "2027-12-01", status: "ساري"
   });
-  assert.equal(state.systemSettings.preferences.businessSystems["computer-shop"]["module-07"].length, 1);
+  assert.equal(state.businessSystems["computer-shop"]["module-07"].length, 1);
   assert.throws(() => save(state, "warranty-invalid", "computer-shop", "module-07", {
     id: "warranty-2", serial: "SN-MISSING", customer: "عميل", warrantyStart: "2026-12-01",
     warrantyEnd: "2027-12-01", status: "ساري"
@@ -63,19 +63,19 @@ test("computer warranties and repair orders require registered serials and a seq
     id: "repair-1", requestNo: "REP-1", customer: "عميل", device: "حاسب مكتبي",
     serial: "SN-100", issue: "لا يعمل", receivedAt: "2026-12-14"
   });
-  assert.equal(state.systemSettings.preferences.businessSystems["computer-shop"]["module-08"][0].status, "مستلم");
+  assert.equal(state.businessSystems["computer-shop"]["module-08"][0].status, "مستلم");
   assert.throws(() => save(state, "repair-skip", "computer-shop", "module-08", {
-    ...state.systemSettings.preferences.businessSystems["computer-shop"]["module-08"][0],
+    ...state.businessSystems["computer-shop"]["module-08"][0],
     status: "جاهز"
   }), /انتقال حالة الصيانة غير مسموح/);
 
   for (const status of ["قيد الفحص", "قيد الإصلاح", "جاهز", "تم التسليم"]) {
-    const current = state.systemSettings.preferences.businessSystems["computer-shop"]["module-08"][0];
+    const current = state.businessSystems["computer-shop"]["module-08"][0];
     state = save(state, "repair-" + status, "computer-shop", "module-08", { ...current, status });
   }
-  assert.equal(state.systemSettings.preferences.businessSystems["computer-shop"]["module-08"][0].status, "تم التسليم");
+  assert.equal(state.businessSystems["computer-shop"]["module-08"][0].status, "تم التسليم");
   assert.throws(() => save(state, "repair-reopen", "computer-shop", "module-08", {
-    ...state.systemSettings.preferences.businessSystems["computer-shop"]["module-08"][0],
+    ...state.businessSystems["computer-shop"]["module-08"][0],
     status: "قيد الفحص"
   }), /انتقال حالة الصيانة غير مسموح/);
 });
@@ -96,7 +96,7 @@ test("spare-part vehicle compatibility requires a registered part, make and mode
     id: "compat-1", partNo: "ALT-1", vehicle: "Toyota", model: "Corolla", year: 2020,
     notes: "محرك 1.6"
   });
-  assert.equal(state.systemSettings.preferences.businessSystems["spare-parts"]["module-04"][0].year, 2020);
+  assert.equal(state.businessSystems["spare-parts"]["module-04"][0].year, 2020);
   assert.throws(() => save(state, "compatibility-year", "spare-parts", "module-04", {
     id: "compat-2", partNo: "ALT-1", vehicle: "Toyota", model: "Corolla", year: 2014
   }), /خارج نطاق سنوات الموديل/);
