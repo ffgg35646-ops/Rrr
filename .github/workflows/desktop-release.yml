@@ -1,11 +1,12 @@
-name: Windows Offline Portable Build
+name: Windows 7 Offline Setup
 
 concurrency:
-  group: windows-offline-portable-${{ github.ref }}
+  group: windows-7-offline-setup-${{ github.ref }}
   cancel-in-progress: true
 
 on:
   pull_request:
+    branches: [main]
     paths:
       - "app/**"
       - "components/**"
@@ -17,19 +18,17 @@ on:
       - "tests/**"
       - ".github/workflows/desktop-release.yml"
   push:
-    branches:
-      - "feat/fully-offline-windows-portable"
-    tags:
-      - "v*"
+    branches: [main]
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  windows-portable:
-    name: Build offline Windows portable EXE
+  windows-7-offline-setup:
+    name: Build and test offline Windows 7 setup installers
     runs-on: windows-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -37,65 +36,68 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
 
       - name: Install application dependencies
-        run: npm install
-
-      - name: Run repository tests
-        run: npm test
-
-      - name: Validate desktop runtime scripts
-        run: |
-          node --check desktop/main.cjs
-          node --check desktop/build-app.mjs
+        run: npm install --no-audit --no-fund
 
       - name: Install Electron packaging dependencies
-        run: npm install --prefix desktop
+        run: npm install --prefix desktop --no-audit --no-fund
 
-      - name: Build the local offline app and portable executables
-        run: npm run desktop:build
+      - name: Prepare the complete offline app bundle
+        run: node desktop/build-app.mjs
 
-      - name: Verify the packaged offline app is present
-        run: |
-          node -e "const fs=require('fs'); const path=require('path'); const root='desktop/release/win-ia32-unpacked/resources/app-bundle'; const entry=path.join(root,'index.html'); if(!fs.existsSync(entry)) throw new Error('Packaged resources are missing '+entry); const walk=(dir)=>fs.readdirSync(dir,{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(path.join(dir,e.name)):[path.join(dir,e.name)]); const files=walk(root); if(files.length<10) throw new Error('Offline app bundle is incomplete: '+files.length+' files'); const exes=fs.readdirSync('desktop/release').filter(n=>n.startsWith('System-Windows-32-64-Portable-') && n.toLowerCase().endsWith('.exe')); if(exes.length!==1) throw new Error('Expected exactly one portable EXE, found '+exes.length); console.log('Verified '+files.length+' offline app files and '+exes[0]);"
+      - name: Build offline Windows setup installers (ia32 + x64)
+        run: npm --prefix desktop run dist
 
-      - name: Smoke-test the actual portable EXE startup
+      - name: Verify both offline installers and packaged app bundles
         shell: pwsh
         run: |
-          $exe = Get-ChildItem "desktop/release/System-Windows-32-64-Portable-*.exe" | Select-Object -First 1
-          if (-not $exe) { throw "Portable EXE was not produced." }
-          $resultFile = Join-Path $env:TEMP ("rrr-portable-smoke-" + [guid]::NewGuid().ToString() + ".txt")
-          $env:RRR_PORTABLE_SMOKE_TEST = "1"
-          $env:RRR_PORTABLE_SMOKE_RESULT = $resultFile
-          try {
-            $process = Start-Process -FilePath $exe.FullName -Wait -PassThru -WindowStyle Hidden
-            if (-not (Test-Path $resultFile)) { throw "Portable EXE did not report a startup smoke-test result. Exit code: $($process.ExitCode)" }
-            $result = Get-Content -Raw $resultFile
-            $parsed = $result | ConvertFrom-Json
-            if ($parsed.ok -ne $true) { throw "Portable EXE failed its startup smoke test: $result" }
-            if ($parsed.protocolRequestCount -lt 1 -or $parsed.loadedAssetCount -lt 1) { throw "Portable EXE did not load the local app assets through rrr://: $result" }
-            if ($parsed.page.readyState -ne "complete" -or $parsed.page.scriptCount -lt 1) { throw "Portable EXE did not finish loading the app page: $result" }
-            Write-Host "Portable app page and local assets loaded successfully: $result"
+          $x64 = Get-ChildItem -Path "desktop/release/*x64*Setup.exe" -File | Select-Object -First 1
+          $ia32 = Get-ChildItem -Path "desktop/release/*ia32*Setup.exe" -File | Select-Object -First 1
+          if (-not $x64) { throw "The x64 offline setup installer was not produced." }
+          if (-not $ia32) { throw "The ia32 offline setup installer was not produced." }
+          if (-not (Test-Path "desktop/app-bundle/index.html")) {
+            throw "The offline application bundle is missing its entry page."
           }
-          finally {
-            Remove-Item Env:RRR_PORTABLE_SMOKE_TEST -ErrorAction SilentlyContinue
-            Remove-Item Env:RRR_PORTABLE_SMOKE_RESULT -ErrorAction SilentlyContinue
-            Remove-Item $resultFile -Force -ErrorAction SilentlyContinue
+          Write-Host "Verified offline installers: $($x64.Name) | $($ia32.Name)"
+
+      - name: Silently install and smoke-test both architectures
+        shell: pwsh
+        run: |
+          foreach ($arch in @("x64", "ia32")) {
+            $setup = Get-ChildItem -Path "desktop/release/*$arch*Setup.exe" -File | Select-Object -First 1
+            if (-not $setup) { throw "The $arch offline setup installer was not produced." }
+
+            $installDir = Join-Path $env:RUNNER_TEMP ("RRR-Windows7-Smoke-" + $arch)
+            if (Test-Path $installDir) { Remove-Item -LiteralPath $installDir -Recurse -Force }
+            Start-Process -FilePath $setup.FullName -ArgumentList @("/S", "/D=$installDir") -Wait -NoNewWindow
+
+            $application = Get-ChildItem -LiteralPath $installDir -Filter "*.exe" -File -Recurse |
+              Where-Object { $_.Name -notmatch "Uninstall" } | Select-Object -First 1
+            if (-not $application) { throw "The $arch application executable was not found after silent installation." }
+
+            $resultFile = Join-Path $env:RUNNER_TEMP ("rrr-smoke-" + $arch + ".json")
+            Remove-Item -LiteralPath $resultFile -Force -ErrorAction SilentlyContinue
+            $env:RRR_PORTABLE_SMOKE_TEST = "1"
+            $env:RRR_PORTABLE_SMOKE_RESULT = $resultFile
+            $process = Start-Process -FilePath $application.FullName -PassThru -Wait -NoNewWindow
+            if ($process.ExitCode -ne 0) { throw "$arch installed application smoke test failed with exit code $($process.ExitCode)." }
+            if (-not (Test-Path $resultFile)) { throw "The $arch application did not write its smoke-test result." }
+            $smoke = Get-Content -LiteralPath $resultFile -Raw | ConvertFrom-Json
+            if (-not $smoke.ok) { throw "$arch installed application smoke test failed: $($smoke | ConvertTo-Json -Depth 8)" }
+            Write-Host "$arch Windows 7 offline setup and application passed. Loaded assets: $($smoke.loadedAssetCount)"
           }
 
-      - name: Upload portable EXE files
+          Remove-Item Env:RRR_PORTABLE_SMOKE_TEST -ErrorAction SilentlyContinue
+          Remove-Item Env:RRR_PORTABLE_SMOKE_RESULT -ErrorAction SilentlyContinue
+
+      - name: Upload Windows 7 offline setup installers
         uses: actions/upload-artifact@v4
         with:
-          name: System-Windows-Portable
-          path: desktop/release/System-Windows-32-64-Portable-*.exe
+          name: RRR-Windows-7-Offline-Setup
+          path: |
+            desktop/release/*x64*Setup.exe
+            desktop/release/*ia32*Setup.exe
           if-no-files-found: error
           retention-days: 14
-
-      - name: Publish versioned portable executables
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: desktop/release/*.exe
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

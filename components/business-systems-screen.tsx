@@ -2,6 +2,7 @@
 
 import { useMemo, useState, type FormEvent } from "react";
 import { getUserFacingError } from "@/lib/user-facing-error";
+import { printDocument, saveDocumentPdf } from "@/lib/desktop-print";
 import type { ShopSnapshot } from "@/lib/shop-data";
 import { buildBusinessSystemReport } from "@/lib/business-system-reports";
 import { getSpecializedWorkflowActions, type WorkflowAction } from "@/lib/business-workflow-actions";
@@ -439,7 +440,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     {activeModuleDef && isReportModule && liveReport && <section className="erp-panel">
       <div className="erp-page-title">
         <div><span>{selected.english}</span><h2>{activeModuleDef.label}</h2></div>
-        <button type="button" className="erp-action secondary no-print" onClick={() => window.print()}>طباعة التقرير</button>
+        <button type="button" className="erp-action secondary no-print" onClick={() => void printDocument()}>طباعة التقرير</button>
       </div>
       <p className="erp-muted">تقرير مباشر من سجلات {selected.name} المحفوظة. لا تُنشأ سجلات تقارير وهمية؛ يتم احتساب النتائج من بيانات الأقسام الفعلية.</p>
       <div className="erp-form-grid no-print">
@@ -499,7 +500,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       <div className="erp-table-wrap"><table className="erp-table"><thead><tr>{activeFields.slice(0, 6).map((field) => <th key={field.key}>{field.label}</th>)}<th>الإجراءات</th></tr></thead><tbody>{filteredRows.length ? filteredRows.map((row) => <tr key={row.id}>{activeFields.slice(0, 6).map((field) => <td key={field.key}>{String(row[field.key] ?? "—")}</td>)}<td>{getSpecializedWorkflowActions(selected.key, activeModuleDef.key, row).map((action) => <button key={action.label} type="button" className="erp-action primary" disabled={busy} onClick={() => void runWorkflowAction(row, action)}>{action.label}</button>)}{selected.key === "driving-school" && activeModuleDef.key === "module-10" && <button type="button" className="erp-action primary" disabled={busy} onClick={() => setCertificateToPrint(row)}>عرض الشهادة</button>}{selected.key === "restaurant" && ["module-04","module-05"].includes(activeModuleDef.key) && <button type="button" className="erp-action primary" disabled={busy} onClick={() => setOrderToPrint(row)}>طباعة الإيصال</button>}{selected.key === "restaurant" && activeModuleDef.key === "module-06" && <button type="button" className="erp-action primary" disabled={busy} onClick={() => setKitchenToPrint(row)}>طباعة تذكرة</button>}<button type="button" className="erp-action secondary" disabled={busy} onClick={() => openEdit(row)}>تعديل</button> <button type="button" className="erp-action danger" disabled={busy} onClick={() => void remove(row)}>حذف</button></td></tr>) : <tr><td colSpan={7} className="erp-empty">لا توجد سجلات في هذا القسم حتى الآن.</td></tr>}</tbody></table></div>
       {selected.key === "restaurant" && kitchenToPrint && <section className="biz-kitchen-print-panel">
         <style>{`@media print{@page{size:80mm auto;margin:4mm}body *{visibility:hidden!important}.biz-kitchen-ticket,.biz-kitchen-ticket *{visibility:visible!important}.biz-kitchen-ticket{position:absolute!important;inset:0 auto auto 0!important;width:72mm!important;padding:4mm!important;background:#fff!important;color:#111!important;box-shadow:none!important}}`}</style>
-        <div className="erp-form-actions no-print"><button type="button" className="erp-action primary" onClick={() => window.print()}>طباعة تذكرة المطبخ 80 مم</button><button type="button" className="erp-action secondary" onClick={() => setKitchenToPrint(null)}>إغلاق</button></div>
+        <div className="erp-form-actions no-print"><button type="button" className="erp-action primary" onClick={() => void printDocument()}>طباعة تذكرة المطبخ 80 مم</button><button type="button" className="erp-action secondary" onClick={() => setKitchenToPrint(null)}>إغلاق</button></div>
         <article className="biz-kitchen-ticket" dir="rtl"><h2>تذكرة تجهيز المطبخ</h2><p><b>رقم الطلب:</b> {String(kitchenToPrint.orderNo || "—")}</p><p><b>رقم التذكرة:</b> {String(kitchenToPrint.ticketNo || "—")}</p><hr /><table><thead><tr><th>الصنف</th><th>الكمية</th></tr></thead><tbody>{(Array.isArray(kitchenToPrint.lines) ? kitchenToPrint.lines as Array<{itemName:string;quantity:number}> : [{itemName:String(kitchenToPrint.itemName || "—"),quantity:Number(kitchenToPrint.quantity || 0)}]).map((line,index) => <tr key={index}><td>{line.itemName}</td><td>{line.quantity}</td></tr>)}</tbody></table><p><b>ملاحظات:</b> {String(kitchenToPrint.notes || "—")}</p><h3>{String(kitchenToPrint.priority || "عادي")}</h3></article>
       </section>}
       {selected.key === "restaurant" && orderToPrint && <section className="biz-order-print-panel">
@@ -513,7 +514,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
           }
         `}</style>
         <div className="erp-form-actions no-print">
-          <button type="button" className="erp-action primary" onClick={() => window.print()}>طباعة إيصال 80 مم</button>
+          <button type="button" className="erp-action primary" onClick={() => void printDocument()}>طباعة إيصال 80 مم</button>
           <button type="button" className="erp-action secondary" onClick={() => setOrderToPrint(null)}>إغلاق</button>
         </div>
         <article className="biz-order-receipt" dir="rtl">
@@ -545,7 +546,8 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
           @media print{@page{size:A4 landscape;margin:12mm}body *{visibility:hidden!important}.biz-certificate-print,.biz-certificate-print *{visibility:visible!important}.biz-certificate-print{position:absolute!important;inset:0!important;width:100%!important;min-height:0!important;box-shadow:none!important}.biz-certificate-actions{display:none!important}}
         `}</style>
         <div className="biz-certificate-actions erp-form-actions">
-          <button type="button" className="erp-action primary" onClick={() => window.print()}>طباعة الشهادة / حفظ PDF</button>
+          <button type="button" className="erp-action primary" onClick={() => void printDocument()}>طباعة الشهادة</button>
+          <button type="button" className="erp-action secondary" onClick={() => void saveDocumentPdf()}>حفظ PDF</button>
           <button type="button" className="erp-action secondary" onClick={() => setCertificateToPrint(null)}>إغلاق</button>
         </div>
         <article className="biz-certificate-print" dir="rtl">

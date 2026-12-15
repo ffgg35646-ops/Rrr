@@ -5,7 +5,7 @@
   "description": "السيستم - نسخة Windows محلية تعمل دون إنترنت",
   "main": "main.cjs",
   "scripts": {
-    "dist": "electron-builder --win portable --ia32"
+    "dist": "electron-builder --win nsis --x64 --publish never && electron-builder --win nsis --ia32 --publish never"
   },
   "devDependencies": {
     "electron": "22.3.27",
@@ -21,6 +21,7 @@
     "files": [
       "main.cjs",
       "preload.cjs",
+      "printer.cjs",
       "package.json"
     ],
     "extraResources": [
@@ -30,18 +31,29 @@
         "filter": [
           "**/*"
         ]
+      },
+      {
+        "from": "raw-print.ps1",
+        "to": "raw-print.ps1"
       }
     ],
     "win": {
       "target": [
         {
-          "target": "portable",
-          "arch": [
-            "ia32"
-          ]
+          "target": "nsis"
         }
       ],
-      "artifactName": "System-Windows-32-64-Portable-${version}.exe"
+      "artifactName": "RRR-Windows-7-Offline-${arch}-${version}-Setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "السيستم - إدارة الأعمال",
+      "deleteAppDataOnUninstall": false,
+      "runAfterFinish": false
     }
   }
 }

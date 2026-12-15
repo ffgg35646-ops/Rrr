@@ -1,11 +1,24 @@
 const { app, BrowserWindow, ipcMain, protocol, session, shell, dialog } = require("electron");
 const fs = require("fs");
 const path = require("path");
+require("./printer.cjs");
 
 const SCHEME = "rrr";
 const HOST = "app";
 const APP_URL = SCHEME + "://" + HOST + "/";
+const hasSingleInstanceLock = app.requestSingleInstanceLock();
 let mainWindow = null;
+
+if (!hasSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on("second-instance", () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+  });
+}
 let protocolRequests = [];
 let protocolFailures = [];
 
@@ -161,7 +174,7 @@ function createMainWindow() {
     if (isMainFrame && errorCode !== -3 && mainWindow && !mainWindow.isDestroyed()) {
       dialog.showErrorBox(
         "تعذر تشغيل السيستم",
-        "لم يتم تحميل ملفات النسخة المحلية. أغلق البرنامج وأعد تثبيت ملف Portable الصحيح.\n\nرمز الخطأ: " + errorCode
+        "لم يتم تحميل ملفات النسخة المحلية. أغلق البرنامج وأعد تثبيت حزمة Windows 7 Offline الصحيحة.\n\nرمز الخطأ: " + errorCode
       );
       app.quit();
     }
@@ -177,6 +190,7 @@ ipcMain.handle("rrr:get-device-identity", () => readDeviceIdentity());
 ipcMain.handle("rrr:save-device-identity", (_event, identity) => saveDeviceIdentity(identity));
 
 app.whenReady().then(() => {
+  if (!hasSingleInstanceLock) return;
   if (process.env.RRR_PORTABLE_SMOKE_TEST === "1") {
     const resultPath = process.env.RRR_PORTABLE_SMOKE_RESULT;
     let smokeWindow = null;

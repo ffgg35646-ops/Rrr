@@ -54,27 +54,28 @@ In a normal web browser, complete one successful online login before using that 
 - Use the same MongoDB database and environment variables for every online instance. Deploy over HTTPS and never use an example administrator password.
 
 
-## Windows offline portable application
+## Windows 7 offline setup installer
 
-The Windows portable build packages the application interface and static assets inside the executable. It opens directly into the local application; it does not ask for a website URL, does not require Vercel or MongoDB, and does not need an internet connection for normal local work.
+The Windows installer contains the complete local application and static assets. Installation and normal operation do not require a website, Vercel, MongoDB, Capgo, or an internet connection.
 
-1. Build on a Windows GitHub Actions runner with `npm install`, `npm install --prefix desktop`, then `npm run desktop:build`.
-2. Download the `System-Windows-Portable` artifact from the Windows Offline Portable Build workflow and run the x64 or ia32 executable matching the computer.
-3. On first run, the app creates the local administrator automatically.
-4. Sign in with **admin / 1234** on a fresh installation. The program requires a new password of at least eight characters before opening the workspace. Existing installations still using the factory password are prompted to change it on the next launch.
-5. Create other local users and roles from **المستخدمين المحليين**. Supported sales, purchases, stock, cash, accounting and management records are saved on that computer.
+1. GitHub Actions builds separate `ia32` and `x64` Windows installers with Electron `22.3.27`, preserving the Windows 7 compatibility target.
+2. Download `RRR-Windows-7-Offline-Setup` from the REE Build Check workflow and run the setup matching the computer architecture.
+3. The installer places the complete offline app bundle locally and creates Start Menu and Desktop shortcuts. No online bootstrap or OTA download is performed.
+4. On a fresh installation, sign in with **admin / 1234**. The existing first-run password-change screen and eight-character minimum remain unchanged.
+5. Create other local users and roles from **المستخدمين المحليين**. Records stay in the local Windows profile and remain available without internet.
+6. The app includes native printer discovery and selection, silent printing through the installed Windows printer driver, saving the current page as PDF, and RAW ESC/POS spooler support for compatible thermal printers.
 
-The local database uses the Windows app's persistent browser-storage profile (IndexedDB/Dexie). It is not a shared cloud database, and the portable build intentionally does not pair or synchronize with the website. Public internet features such as the hosted customer menu, public invoice links, email delivery and remote device pairing require an online service and are not available in this standalone build. Keep regular backups using the local backup screen. The Windows package uses Electron 22.3.27 for the existing legacy-Windows compatibility target.
+### Windows offline printing
 
-### Portable build delivery
+The top-bar **الطابعات والطباعة** control lists printers installed in Windows and stores the selected printer locally on that device. Existing receipt, kitchen ticket, report, and barcode print buttons route through the native printer service in Desktop builds. PDF save uses Electron's native PDF output and a Windows Save dialog. RAW printing sends the supplied bytes directly to the selected printer through the Windows spooler; printer encoding and ESC/POS commands must match the specific printer model.
 
-- Pushes to the offline portable branch and matching pull requests run the Windows build workflow and publish a downloadable `System-Windows-Portable` artifact.
-- Version tags such as `v1.0.1` publish the x64 and ia32 portable executables to a GitHub Release.
-- The portable application does not download or install updates itself. Download and replace the EXE manually; the local Windows profile and its database remain separate from the executable.
+### Offline update and service boundaries
+
+The Windows 7 build is intentionally offline. It does not run Capgo OTA updates, Google web sign-in, cloud licensing, remote device pairing, or cloud synchronization. Those are online-service features and are not part of this standalone installation. To update the offline program, install a newer approved offline setup build manually; the application profile and local database are preserved by the installer configuration. The Windows package remains on Electron `22.3.27` for Windows 7 compatibility.
 
 ## Local Windows users
 
-- The portable build creates `admin` with the initial password `1234` on first launch, with no email verification, hosted login or license-server check.
+- The offline installer creates `admin` with the initial password `1234` on first launch, with no email verification, hosted login or license-server check.
 - A local manager can create additional managers and employees, assign their local roles/branches, reset passwords, and disable or re-enable accounts from **المستخدمين المحليين**.
 - User credentials and business records remain in the local Windows profile. They are not uploaded to a website or synchronized with another device in this offline-only build.
 - Use the local backup and restore screen to protect or move the business data. Restoring a backup on another computer is a separate operation; there is no automatic cloud sync.
@@ -86,7 +87,7 @@ The local database uses the Windows app's persistent browser-storage profile (In
 - An expired or missing verification link can be re-sent from the signup/verification screen. Verification links are single-use and expire after 30 minutes.
 - Password recovery starts at `/forgot-password`; a verified account receives a single-use `/reset-password` link that expires after 30 minutes. The new password must be at least eight characters.
 - Login, registration, resend, recovery, and reset endpoints apply shared MongoDB-backed rate limits. Authentication infrastructure errors are logged server-side and shown as safe retry messages.
-- The website login, email verification and password recovery apply only to the hosted web edition. The standalone portable Windows build does not expose cloud pairing or synchronization.
+- The website login, email verification and password recovery apply only to the hosted web edition. The standalone Windows 7 offline installation does not expose cloud pairing or synchronization.
 
 ### Email verification and password recovery configuration
 
