@@ -4181,7 +4181,14 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       if (role !== "admin" && role !== "owner") return <Panel title="النسخ الاحتياطي"><p>النسخ الاحتياطي والاستعادة متاحان لمدير البرنامج أو مالك المؤسسة فقط.</p></Panel>;
       return <LocalBackupScreen session={authSession} />;
     }
-    if (page === "المستخدمين") return <SystemAdminScreen snapshot={snapshot} onCommit={onCommit} authToken={authSession?.token} />
+    if (page === "المستخدمين") {
+      if (authSession?.localUser && !authSession.remoteStaff) {
+        return userRole === "admin"
+          ? <LocalUsersScreen currentRole={userRole} roles={snapshot.systemSettings.roles.map(role => role.name)} branches={activeBranches.map(branch => ({ id: branch.id, n: branch.n }))} />
+          : <Panel title="المستخدمون"><p>إدارة المستخدمين المحليين متاحة لمدير البرنامج فقط.</p></Panel>;
+      }
+      return <SystemAdminScreen snapshot={snapshot} onCommit={onCommit} authToken={authSession?.token} />;
+    }
     if (page === "الإعدادات") return <SystemSettingsScreen snapshot={snapshot} onCommit={onCommit} authSession={authSession} onAuthSessionUpdate={onAuthSessionUpdate} />;
     if (page === "البائعين") return <Stable.CrudPeopleScreen mode="sellers" />;
     if (page === "العمولات") return <Stable.CommissionScreen />;
