@@ -105,11 +105,16 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
     if (typeof item.key !== "string" || !item.key.startsWith("custom-") || !item.name?.trim()) continue;
     if (!systems.some((entry) => entry.key === item.key)) systems.push({ ...item, name: item.name.trim(), targetPage: String(item.targetPage || ""), enabled: item.enabled !== false, pageIds: Array.isArray(item.pageIds) ? item.pageIds.filter((id) => pages.some((page) => page.id === id)) : [] });
   }
+  const seenCustomDomainNames = new Set<string>();
   const customDomains: CustomDomain[] = savedRules.flatMap((raw) => {
     if (!raw || typeof raw !== "object") return [];
     const item = raw as CustomDomain;
     if (typeof item.id !== "string" || !item.name?.trim()) return [];
-    return [{ ...item, name: item.name.trim(), enabled: item.enabled !== false, pageIds: Array.isArray(item.pageIds) ? item.pageIds.filter((id) => pages.some((page) => page.id === id)) : [] }];
+    const name = item.name.trim();
+    const nameKey = name.toLocaleLowerCase();
+    if (seenCustomDomainNames.has(nameKey)) return [];
+    seenCustomDomainNames.add(nameKey);
+    return [{ ...item, name, enabled: item.enabled !== false, pageIds: Array.isArray(item.pageIds) ? [...new Set(item.pageIds.filter((id) => pages.some((page) => page.id === id)))] : [] }];
   });
   return { pages, systems, customDomains };
 }
