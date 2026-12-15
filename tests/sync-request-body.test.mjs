@@ -4,7 +4,8 @@ import {
   readSyncRequestBody,
   SyncRequestBodyTooLargeError,
   SYNC_REQUEST_WARNING_BYTES,
-  SYNC_REQUEST_MAX_BYTES
+  SYNC_REQUEST_MAX_BYTES,
+  jsonByteLength
 } from "../lib/sync-request-body.ts";
 
 test("sync body reader accepts valid UTF-8 JSON and reports its exact byte size", async () => {
@@ -59,4 +60,14 @@ test("sync body reader rejects malformed JSON", async () => {
     body: "{broken"
   });
   await assert.rejects(readSyncRequestBody(request), SyntaxError);
+});
+
+test("JSON snapshot size is measured in UTF-8 bytes", () => {
+  const value = { name: "فاتورة", description: "x".repeat(32) };
+  assert.equal(jsonByteLength(value), new TextEncoder().encode(JSON.stringify(value)).byteLength);
+});
+
+test("JSON snapshot size includes the full payload and identifies the 14 MiB cap", () => {
+  const oversized = { attachment: "x".repeat(SYNC_REQUEST_MAX_BYTES + 1) };
+  assert.ok(jsonByteLength(oversized) > SYNC_REQUEST_MAX_BYTES);
 });
