@@ -1653,7 +1653,6 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           return hasSpecializedCodeReference(nested);
         });
       };
-      const prefs = state.systemSettings.preferences || {};
       const systems = state.businessSystems || {};
       const historical = [state.docs, state.quotes, state.purchaseOrders, state.deliveryOrders, state.stockLog, state.stockRequests, state.moves];
       const counted = state.counts.some((count) => Object.prototype.hasOwnProperty.call(count.start || {}, itemId) || Object.prototype.hasOwnProperty.call(count.counted || {}, itemId));
@@ -1670,7 +1669,6 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!/^[a-z0-9-]{2,64}$/.test(systemKey) || !/^[a-z0-9-]{2,64}$/.test(moduleKey) || !record || !String(record.id || "")) {
         throw new Error("بيانات سجل النظام المتخصص غير صحيحة.");
       }
-      const preferences = state.systemSettings.preferences || {};
       const current = state.businessSystems || {};
       const system = current[systemKey] || {};
       const rows = Array.isArray(system[moduleKey]) ? [...system[moduleKey]] : [];
@@ -3127,7 +3125,6 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!/^[a-z0-9-]{2,64}$/.test(systemKey) || !/^[a-z0-9-]{2,64}$/.test(moduleKey) || !recordId) {
         throw new Error("بيانات حذف السجل غير صحيحة.");
       }
-      const preferences = state.systemSettings.preferences || {};
       const current = state.businessSystems || {};
       const system = current[systemKey] || {};
       const rows = Array.isArray(system[moduleKey]) ? system[moduleKey] : [];
