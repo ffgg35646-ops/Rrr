@@ -36,3 +36,15 @@ test("sync API enforces the bounded reader, logs 8 MiB warnings, and rejects ove
   assert.match(syncRoute, /status: 413/);
   assert.match(syncRoute, /status: 400/);
 });
+test("sync rejects an operation that would grow the persisted shop snapshot beyond 14 MiB", () => {
+  assert.match(syncRoute, /const nextSnapshotBytes = jsonByteLength\(nextSnapshot\)/);
+  assert.match(syncRoute, /nextSnapshotBytes > SYNC_REQUEST_MAX_BYTES/);
+  assert.match(syncRoute, /حجم بيانات المحل سيزيد على 14 ميجابايت/);
+});
+
+test("only privileged owners/admins receive the 8 MiB snapshot warning metadata", () => {
+  assert.match(syncRoute, /access\.privileged \? \{/);
+  assert.match(syncRoute, /snapshotWarning: snapshotSizeBytes >= SYNC_REQUEST_WARNING_BYTES/);
+  assert.match(page, /setSnapshotSizeNotice\(data\.snapshotWarning/);
+  assert.match(page, /snapshotSizeNotice &&/);
+});
