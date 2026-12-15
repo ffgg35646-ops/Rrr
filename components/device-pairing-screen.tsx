@@ -18,7 +18,6 @@ async function deviceIdentity() {
 export default function DevicePairingScreen({ session, onSessionUpdate }: Props) {
   const [desktop, setDesktop] = useState(false);
   const [online, setOnline] = useState(false);
-  const [entry, setEntry] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [devices, setDevices] = useState<PairedDevice[]>([]);
@@ -69,26 +68,6 @@ export default function DevicePairingScreen({ session, onSessionUpdate }: Props)
     })().catch(() => undefined);
   }, [desktop, session, online, onSessionUpdate]);
 
-  async function redeem() {
-    setBusy(true); setMessage("");
-    try {
-      const response = await fetch("/api/device/pair/redeem", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.token },
-        body: JSON.stringify({ code: entry })
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "تعذر قبول كود الربط.");
-      setEntry("");
-      setMessage(data.message || "تم قبول الكود. انتظر تأكيد البرنامج.");
-      await refreshDevices();
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "تعذر ربط الحساب.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function unlink(deviceId?: string) {
     const question = deviceId
       ? "هل تريد فك ربط هذا الجهاز فقط؟ ستظل بياناته المحلية محفوظة."
@@ -122,10 +101,9 @@ export default function DevicePairingScreen({ session, onSessionUpdate }: Props)
       <b>هذه نسخة محلية مستقلة</b>
       <p style={{ margin: "6px 0 0" }}>بيانات البرنامج والمستخدمون محفوظون على هذا الكمبيوتر. هذه النسخة لا تتصل بالسحابة ولا تحتاج إلى الإنترنت؛ لذلك ربط الأجهزة والمزامنة غير مفعّلين فيها.</p>
     </div> : <>
-      <label style={{ display: "grid", gap: 7 }}>أدخل كود الربط الذي ظهر داخل برنامج Windows
-        <input value={entry} onChange={event => setEntry(event.target.value.toUpperCase().replace(/\s/g, "").slice(0, 40))} maxLength={40} placeholder="40 حرفًا" style={{ padding: 12, border: "1px solid #cbd5e1", borderRadius: 8, direction: "ltr", fontFamily: "monospace" }} />
-      </label>
-      <button disabled={busy || entry.length !== 40 || !session.token} onClick={() => void redeem()} style={button}>{busy ? "جارٍ التحقق..." : "تأكيد ربط الجهاز بهذا الحساب"}</button>
+      <div style={{ padding: 12, background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 9, lineHeight: 1.8 }}>
+        إصدار Windows الحالي مستقل ويعمل دون اتصال؛ لذلك لا ينشئ أكواد ربط ولا يزامن مع السحابة. يمكنك مراجعة سجلات الأجهزة القديمة وفك ربطها من هنا، دون حذف أي بيانات محلية.
+      </div>
       <div style={{ display: "grid", gap: 9 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
           <b>أجهزة Windows المرتبطة ({devices.length})</b>
