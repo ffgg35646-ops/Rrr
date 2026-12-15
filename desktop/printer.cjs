@@ -79,6 +79,31 @@ function printWithTimeout(contents, options, timeoutMs = 60000) {
   });
 }
 
+function loadPdfWithTimeout(window, url, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      reject(Object.assign(new Error("انتهت مهلة تحميل ملف PDF قبل بدء الطباعة."), { code: "PDF_LOAD_TIMEOUT" }));
+    }, timeoutMs);
+    window.loadURL(url).then(() => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve();
+    }).catch((error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(Object.assign(new Error("تعذر تحميل ملف PDF داخل نافذة الطباعة المخفية: " + String(error && error.message || error)), {
+        code: "PDF_LOAD_FAILED",
+        cause: error
+      }));
+    });
+  });
+}
+
 function decodePdf(value) {
   const encoded = String(value || "");
   if (!encoded || encoded.length > 28 * 1024 * 1024 || !/^[A-Za-z0-9+/]*={0,2}$/.test(encoded) || encoded.length % 4 === 1) {
@@ -150,17 +175,22 @@ function resolvePaperSize(requested, detected) {
 }
 
 ipcMain.handle("rrr:printers:list", async (event) => {
-  trusted(event);
-  const printers = await event.sender.getPrintersAsync();
-  const result = (printers || []).map((printer) => ({
-    name: String(printer.name || ""),
-    displayName: String(printer.displayName || printer.name || ""),
-    description: String(printer.description || ""),
-    isDefault: Boolean(printer.isDefault),
-    status: Number(printer.status || 0)
-  }));
-  log("تم تحديث قائمة الطابعات.", { count: result.length });
-  return result;
+  try {
+    trusted(event);
+    const printers = await event.sender.getPrintersAsync();
+    const result = (printers || []).map((printer) => ({
+      name: String(printer.name || ""),
+      displayName: String(printer.displayName || printer.name || ""),
+      description: String(printer.description || ""),
+      isDefault: Boolean(printer.isDefault),
+      status: Number(printer.status || 0)
+    }));
+    log("تم تحديث قائمة الطابعات.", { count: result.length });
+    return result;
+  } catch (error) {
+    reportError("تعذر اكتشاف طابعات Windows.", error);
+    throw error;
+  }
 });
 
 ipcMain.handle("rrr:print:page", async (event, options = {}) => {
@@ -227,8 +257,9 @@ ipcMain.handle("rrr:print:pdf-file", async (event, payload = {}) => {
       }
     });
 
-    await printWindow.loadURL(pathToFileURL(pdfPath).toString());
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    const loadTimeoutMs = Math.min(60000, Math.max(1000, Number(payload.loadTimeoutMs) || 20000));
+    await loadPdfWithTimeout(printWindow, pathToFileURL(pdfPath).toString(), loadTimeoutMs);
+    await new Promise((resolve) => setTimeout(resolve, 350));
 
     const result = await printWithTimeout(printWindow.webContents, {
       silent: true,
