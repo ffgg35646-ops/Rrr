@@ -10,6 +10,7 @@ import { chunkSyncOperations } from "@/lib/sync-policy";
 import ErpWorkspace from "@/components/erp-workspace";
 import SyncManagementScreen, { type SyncModeName, type SyncSide } from "@/components/sync-management-screen";
 import LicenseGate, { type LicenseStatus } from "@/components/license-gate";
+import DesktopPrinterSettings from "@/components/desktop-printer-settings";
 
 const ACCOUNT_NAMES = ["الخزينة", "البنك", "المحفظة"];
 function friendlyError(error: unknown, fallback: string) {
@@ -1366,6 +1367,7 @@ export default function HomePage() {
               {licenseStatus === "trial" && licenseTrialEndsAt && <span className="pending-chip">تجربة حتى {new Date(licenseTrialEndsAt).toLocaleDateString("ar-EG")}</span>}
               {!isDesktopApp && pendingCount > 0 && <span className="pending-chip">{pendingCount} معلقة</span>}
               {!isDesktopApp && <button className="sync-button" onClick={() => syncMode === "manual" ? void manualSync() : setActivePage("مركز المزامنة")} disabled={manualSyncBusy || Boolean(auth.localUser && !auth.deviceToken)}>↻ <span>{syncMode === "manual" ? (!isOnline ? "طلب التحديث اليدوي" : "تحديث يدوي") : "التلقائي مفعل"}</span></button>}
+              {isDesktopApp && <DesktopPrinterSettings />}
             </div>
           </header>
 
