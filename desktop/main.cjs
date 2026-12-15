@@ -165,6 +165,33 @@ ipcMain.handle("rrr:get-device-identity", () => readDeviceIdentity());
 ipcMain.handle("rrr:save-device-identity", (_event, identity) => saveDeviceIdentity(identity));
 
 app.whenReady().then(() => {
+  if (process.env.RRR_PORTABLE_SMOKE_TEST === "1") {
+    const resultPath = process.env.RRR_PORTABLE_SMOKE_RESULT;
+    try {
+      const root = packagedAppRoot();
+      const entry = path.join(root, "index.html");
+      if (!fs.existsSync(entry)) {
+        throw new Error("index.html is missing. Checked: " + appBundleCandidates().join(" | "));
+      }
+      if (resultPath) {
+        fs.writeFileSync(resultPath, JSON.stringify({
+          ok: true,
+          appIsPackaged: app.isPackaged,
+          resourcesPath: process.resourcesPath,
+          appPath: app.getAppPath(),
+          bundleRoot: root
+        }), "utf8");
+      }
+      app.exit(0);
+    } catch (error) {
+      if (resultPath) {
+        fs.writeFileSync(resultPath, "ERROR: " + String(error && error.stack || error), "utf8");
+      }
+      app.exit(1);
+    }
+    return;
+  }
+
   try {
     app.setAppUserModelId("com.rrr.shop");
     registerLocalApplication();
