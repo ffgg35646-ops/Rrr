@@ -58,13 +58,13 @@ In a normal web browser, complete one successful online login before using that 
 
 The Windows portable build packages the application interface and static assets inside the executable. It opens directly into the local application; it does not ask for a website URL, does not require Vercel or MongoDB, and does not need an internet connection for normal local work.
 
-1. Build on a Windows GitHub Actions runner with `npm install`, `npm install --prefix desktop`, then `npm run desktop:build`. This creates the static offline app bundle before packaging.
-2. Download the `System-Windows-Portable` artifact from the REE Build Check workflow. It contains separate x64 and ia32 executables for Windows 7 compatibility.
+1. Build on a Windows GitHub Actions runner with `npm install`, `npm install --prefix desktop`, then `npm run desktop:build`.
+2. Download the `System-Windows-Portable` artifact from the Windows Offline Portable Build workflow and run the x64 or ia32 executable matching the computer.
 3. On first run, the app creates the local administrator automatically.
-4. Sign in with **admin / 1234** on a fresh installation. The program requires a new password of at least ten characters before opening the workspace. Existing installations still using the factory password are prompted to change it on the next launch.
+4. Sign in with **admin / 1234** on a fresh installation. The program requires a new password of at least eight characters before opening the workspace. Existing installations still using the factory password are prompted to change it on the next launch.
 5. Create other local users and roles from **المستخدمين المحليين**. Supported sales, purchases, stock, cash, accounting and management records are saved on that computer.
 
-The local database uses the Windows app's persistent browser-storage profile (IndexedDB/Dexie). It is not a shared cloud database, and the portable build intentionally does not pair or synchronize with the website. Public internet features such as the hosted customer menu, public invoice links, email delivery and remote device pairing require an online service and are not available in this standalone build. The current Windows portable build never issues a device-pairing code; the web device-management screen is retained only to inspect or unlink legacy registrations. Keep regular backups using the local backup screen. The Windows package uses Electron 22.3.27 for the existing legacy-Windows compatibility target.
+The local database uses the Windows app's persistent browser-storage profile (IndexedDB/Dexie). It is not a shared cloud database, and the portable build intentionally does not pair or synchronize with the website. Public internet features such as the hosted customer menu, public invoice links, email delivery and remote device pairing require an online service and are not available in this standalone build. Keep regular backups using the local backup screen. The Windows package uses Electron 22.3.27 for the existing legacy-Windows compatibility target.
 
 ### Portable build delivery
 
@@ -74,7 +74,7 @@ The local database uses the Windows app's persistent browser-storage profile (In
 
 ## Local Windows users
 
-- The portable build creates `admin` with the temporary first-run password `1234`. The account is forced to change it to a password of at least ten characters before the workspace opens. No email verification, hosted login or license-server check is required.
+- The portable build creates `admin` with the initial password `1234` on first launch, with no email verification, hosted login or license-server check.
 - A local manager can create additional managers and employees, assign their local roles/branches, reset passwords, and disable or re-enable accounts from **المستخدمين المحليين**.
 - User credentials and business records remain in the local Windows profile. They are not uploaded to a website or synchronized with another device in this offline-only build.
 - Use the local backup and restore screen to protect or move the business data. Restoring a backup on another computer is a separate operation; there is no automatic cloud sync.
@@ -84,7 +84,7 @@ The local database uses the Windows app's persistent browser-storage profile (In
 - Website registration is available at `/signup`; every new account must verify its email before the first login.
 - The email link opens `/verify-email`; the user confirms the action on the page. A link preview or email security scanner cannot activate the account by simply opening the URL.
 - An expired or missing verification link can be re-sent from the signup/verification screen. Verification links are single-use and expire after 30 minutes.
-- Password recovery starts at `/forgot-password`; a verified account receives a single-use `/reset-password` link that expires after 30 minutes. The new password must be at least ten characters.
+- Password recovery starts at `/forgot-password`; a verified account receives a single-use `/reset-password` link that expires after 30 minutes. The new password must be at least eight characters.
 - Login, registration, resend, recovery, and reset endpoints apply shared MongoDB-backed rate limits. Authentication infrastructure errors are logged server-side and shown as safe retry messages.
 - The website login, email verification and password recovery apply only to the hosted web edition. The standalone portable Windows build does not expose cloud pairing or synchronization.
 
