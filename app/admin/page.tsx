@@ -137,7 +137,7 @@ export default function OwnerAdminPage() {
     });
   }, [loggedIn, token, refresh]);
 
-  async function persistCatalogSnapshot(snapshotJson: string) {
+  const persistCatalogSnapshot = useCallback(async (snapshotJson: string) => {
     const queuedSave = catalogSaveQueueRef.current.catch(() => undefined).then(async () => {
       if (snapshotJson === savedCatalogJsonRef.current) return;
       const snapshot = JSON.parse(snapshotJson) as PlatformCatalog;
@@ -155,7 +155,7 @@ export default function OwnerAdminPage() {
     });
     catalogSaveQueueRef.current = queuedSave.catch(() => undefined);
     await queuedSave;
-  }
+  }, [api]);
 
   useEffect(() => {
     const snapshotJson = JSON.stringify(systemCatalog);
@@ -171,7 +171,7 @@ export default function OwnerAdminPage() {
       });
     }, 550);
     return () => window.clearTimeout(timeout);
-  }, [systemCatalog, loggedIn, token, api]);
+  }, [systemCatalog, loggedIn, token, api, persistCatalogSnapshot]);
 
   async function login(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
