@@ -1354,7 +1354,7 @@ export default function HomePage() {
           {selectedDomainKey==="custom"&&selectedCustomDomainIsManaged&&<div className="domain-assignment-note">هذا المجال مُعدّ بواسطة المالك، وستظهر لك الصفحات التي خصصها لك فقط.</div>}
           {selectedDomainKey==="custom"&&!selectedCustomDomainIsManaged&&customDomainName.trim()&&<div className="login-foot">هذا الاسم غير مضاف من المالك بعد؛ يمكنك المتابعة، لكن لن تظهر صفحات متخصصة حتى يضيفه المالك ويربط الصفحات به.</div>}
           {domainError&&<div className="login-error" role="alert">{domainError}</div>}
-          <button className="primary login-submit" disabled={domainBusy||!selectedDomainKey}>{domainBusy?"جارٍ حفظ المجال...":"حفظ وفتح البرنامج"}</button>
+          <button className="primary login-submit" disabled={domainBusy||!selectedDomainKey||(selectedDomainKey==="custom"&&!customDomainName.trim())}>{domainBusy?"جارٍ حفظ المجال...":"حفظ وفتح البرنامج"}</button>
           {!initialDomainMissing&&<button type="button" className="auth-button-link" onClick={()=>setShowDomainChooser(false)}>إلغاء والعودة</button>}
         </form>
       </div>
@@ -1387,6 +1387,9 @@ export default function HomePage() {
     "إدارة النظام":"الإعدادات","النسخ الاحتياطي":"النسخ الاحتياطي","ملاحظاتي":"ملاحظاتي","إدارة العملاء والصفقات":"إدارة العملاء والصفقات","المشاريع والمهام":"المشاريع والمهام","الموافقات":"الموافقات","المنيو الإلكتروني":"المبيعات","إدارة نشاط الملابس":"المبيعات",
     "دليل الأنظمة":"الأنظمة المتخصصة","نظام الكاشير":"نقاط البيع","نظام إدارة المطاعم":"الأنظمة المتخصصة","نظام إدارة الملابس":"الأنظمة المتخصصة","نظام إدارة العيادات":"الأنظمة المتخصصة","نظام إدارة الصيدليات":"الأنظمة المتخصصة","نظام إدارة الجيمات":"الأنظمة المتخصصة","نظام إدارة العقارات":"الأنظمة المتخصصة","نظام إدارة محلات الكمبيوتر":"الأنظمة المتخصصة","نظام إدارة مكاتب المحاماة":"الأنظمة المتخصصة","نظام إدارة قطع الغيار":"الأنظمة المتخصصة","نظام إدارة صالونات الحلاقة":"الأنظمة المتخصصة","نظام إدارة حجز الطيران":"الأنظمة المتخصصة","نظام إدارة مدارس تعليم القيادة":"الأنظمة المتخصصة"
   };
+  const activeBusinessDomainName = auth.user.businessDomainKey === "custom"
+    ? platformCatalog.customDomains.find(item => item.enabled && item.name.trim().toLocaleLowerCase() === String(auth.user.businessDomainName || "").trim().toLocaleLowerCase())?.name || auth.user.businessDomainName
+    : platformCatalog.systems.find(item => item.enabled && item.key === auth.user.businessDomainKey)?.name || auth.user.businessDomainName;
   const domainPageIds = pagesForDomain(platformCatalog, auth.user.businessDomainKey || "", auth.user.businessDomainName || "");
   const domainPages = platformCatalog.pages.filter(page => page.enabled && (isPrivilegedPageUser || domainPageIds.has(page.id)));
   const roleDefinition = pageRoleAccess ? snapshot.systemSettings.roles.find(role => role.name === pageRoleAccess.roleName) : undefined;
@@ -1407,7 +1410,7 @@ export default function HomePage() {
       page.group === group &&
       (MENU[group]?.includes(page.targetPage) || page.id.startsWith("custom-page:")) &&
       page.label.toLowerCase().includes(navSearch.trim().toLowerCase()) &&
-      roleAllowsPage(page.targetPage)
+      (page.targetPage.startsWith("external:") || roleAllowsPage(page.targetPage))
     )
   })).filter(entry => entry.items.length > 0);
   const allowedBusinessSystemKeys = platformCatalog.systems
@@ -1494,10 +1497,10 @@ export default function HomePage() {
           <div className="sidebar-bottom">
             <div className="user-card">
               <div className="user-avatar">{(auth.user.username || "س").slice(0, 1).toUpperCase()}</div>
-              <div className="user-meta"><b>{auth.user.username}</b><small>{auth.user.businessDomainName || "مجال غير محدد"}</small></div>
+              <div className="user-meta"><b>{auth.user.username}</b><small>{activeBusinessDomainName || "مجال غير محدد"}</small></div>
               <span className="user-help">؟</span>
             </div>
-            <button className="logout-button" onClick={openDomainChooser}>تغيير المجال: {auth.user.businessDomainName || "غير محدد"}</button>
+            <button className="logout-button" onClick={() => void openDomainChooser()}>تغيير المجال: {activeBusinessDomainName || "غير محدد"}</button>
             <button className="logout-button" onClick={logout}><span>⇥</span> تسجيل الخروج</button>
             <div className="sidebar-copyright">السيستم · إدارة متكاملة للأعمال</div>
           </div>
