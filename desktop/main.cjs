@@ -174,7 +174,7 @@ function createMainWindow() {
     if (isMainFrame && errorCode !== -3 && mainWindow && !mainWindow.isDestroyed()) {
       dialog.showErrorBox(
         "تعذر تشغيل السيستم",
-        "لم يتم تحميل ملفات النسخة المحلية. أغلق البرنامج وأعد تثبيت ملف Portable الصحيح.\n\nرمز الخطأ: " + errorCode
+        "لم يتم تحميل ملفات النسخة المحلية. أغلق البرنامج وأعد تثبيت حزمة Windows 7 Offline الصحيحة.\n\nرمز الخطأ: " + errorCode
       );
       app.quit();
     }
