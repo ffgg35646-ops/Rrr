@@ -2,10 +2,6 @@ const { app, BrowserWindow, ipcMain, protocol, session, shell, dialog } = requir
 const fs = require("fs");
 const path = require("path");
 require("./printer.cjs");
-const os = require("os");
-const { execFile } = require("child_process");
-const { promisify } = require("util");
-const execFileAsync = promisify(execFile);
 
 const SCHEME = "rrr";
 const HOST = "app";
@@ -25,14 +21,6 @@ if (!hasSingleInstanceLock) {
 }
 let protocolRequests = [];
 let protocolFailures = [];
-
-const hasSingleInstanceLock = app.requestSingleInstanceLock();
-if (!hasSingleInstanceLock) app.quit();
-else app.on("second-instance", () => {
-  if (!mainWindow || mainWindow.isDestroyed()) return;
-  if (mainWindow.isMinimized()) mainWindow.restore();
-  mainWindow.focus();
-});
 
 protocol.registerSchemesAsPrivileged([{
   scheme: SCHEME,
@@ -197,8 +185,6 @@ function createMainWindow() {
     app.quit();
   });
 }
-
-require("./printer.cjs");
 
 ipcMain.handle("rrr:get-device-identity", () => readDeviceIdentity());
 ipcMain.handle("rrr:save-device-identity", (_event, identity) => saveDeviceIdentity(identity));
