@@ -17,9 +17,9 @@ test("account emails are normalized before uniqueness and rate-limit checks", ()
 });
 
 test("signup and password recovery share the same password and confirmation policy", () => {
-  assert.match(passwordValidationError("short") || "", /8/);
+  assert.match(passwordValidationError("123456789") || "", /10/);
   assert.match(passwordValidationError("strong-password", "different-password") || "", /غير مطابق/);
-  assert.equal(passwordValidationError("strong-password", "strong-password"), null);
+  assert.equal(passwordValidationError("1234567890", "1234567890"), null);
   assert.match(passwordValidationError("x".repeat(257)) || "", /256/);
 });
 
@@ -66,7 +66,7 @@ test("public device pairing, license redemption, and owner-admin login are rate-
   assert.match(pairing, /device-pair-request-ip/);
   assert.match(pairing, /createIndex\(\{ expiresAt: 1 \}, \{ expireAfterSeconds: 0 \}\)/);
   assert.match(licensing, /license-redeem-device/);
-  assert.match(ownerLogin, /owner-admin-login-user/);
+  assert.match(ownerLogin, /owner-admin-login-user-ip/);
 });
 
 test("administrative and sync API server failures do not expose raw database errors", () => {
