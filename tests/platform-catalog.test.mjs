@@ -49,3 +49,14 @@ test("an unconfigured custom name receives no owner-assigned pages", () => {
 
   assert.equal(pagesForDomain(catalog, "custom", "اسم غير معروف").size, 0);
 });
+
+test("malformed HTTP URLs without a hostname are rejected", () => {
+  const catalog = normalisePlatformCatalog({
+    pages: [
+      { id: "custom-page:bad-host", label: "رابط ناقص", targetPage: "external:https://", group: "صفحات مخصصة", enabled: true },
+      { id: "custom-page:good-host", label: "رابط صحيح", targetPage: "external:https://example.com", group: "صفحات مخصصة", enabled: true }
+    ]
+  });
+  assert.equal(catalog.pages.some(page => page.id === "custom-page:bad-host"), false);
+  assert.equal(catalog.pages.some(page => page.id === "custom-page:good-host"), true);
+});
