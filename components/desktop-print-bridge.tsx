@@ -117,7 +117,7 @@ export default function DesktopPrintBridge() {
     setBusy(true);
     setMessage("");
     try {
-      const text = new TextEncoder().encode("RRR RAW PRINTER TEST\\r\\n----------------------\\r\\nIf this text is readable, RAW printing is working.\\r\\n\\r\\n\\r\\n");
+      const text = new TextEncoder().encode("RRR RAW PRINTER TEST\r\n----------------------\r\nIf this text is readable, RAW printing is working.\r\n\r\n\r\n");
       const prefix = new Uint8Array([0x1b, 0x40]);
       const bytes = new Uint8Array(prefix.length + text.length);
       bytes.set(prefix, 0);
