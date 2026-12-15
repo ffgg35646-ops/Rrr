@@ -9,7 +9,7 @@ type Bridge = {
   offlineOnly?: boolean;
   getPrinters?: () => Promise<PrinterInfo[]>;
   printCurrentPage?: (options?: { printerName?: string; silent?: boolean }) => Promise<{ ok: boolean; error?: string; code?: string }>;
-  printPdf?: (payload: { printerName?: string; dataBase64: string; paperSize?: string | { width: number; height: number } }) => Promise<{ ok: boolean; error?: string; code?: string; pageWidthMicrons?: number; pageHeightMicrons?: number }>;
+  printPdf?: (payload: { printerName?: string; dataBase64: string; paperSize?: string | { width: number; height: number }; loadTimeoutMs?: number }) => Promise<{ ok: boolean; error?: string; code?: string; pageWidthMicrons?: number; pageHeightMicrons?: number }>;
   saveCurrentPagePdf?: () => Promise<{ ok: boolean; canceled?: boolean; error?: string; filePath?: string }>;
   printRaw?: (payload: { printerName?: string; dataBase64: string }) => Promise<{ ok: boolean; error?: string }>;
   getAppVersion?: () => Promise<string>;
