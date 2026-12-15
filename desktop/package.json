@@ -5,7 +5,7 @@
   "description": "السيستم - نسخة Windows محلية تعمل دون إنترنت",
   "main": "main.cjs",
   "scripts": {
-    "dist": "electron-builder --win portable --x64 --ia32"
+    "dist": "electron-builder --win portable --ia32"
   },
   "devDependencies": {
     "electron": "22.3.27",
@@ -37,12 +37,11 @@
         {
           "target": "portable",
           "arch": [
-            "x64",
             "ia32"
           ]
         }
       ],
-      "artifactName": "System-Windows-${arch}-Portable-${version}.exe"
+      "artifactName": "System-Windows-32-64-Portable-${version}.exe"
     }
   }
 }
