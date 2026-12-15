@@ -67,7 +67,7 @@ The Windows installer contains the complete local application and static assets.
 
 ### Windows offline printing
 
-The top-bar **الطابعات والطباعة** control lists printers installed in Windows and stores the selected printer locally on that device. Existing receipt, kitchen ticket, report, and barcode print buttons route through the native printer service in Desktop builds. PDF save uses Electron's native PDF output and a Windows Save dialog. RAW printing sends the supplied bytes directly to the selected printer through the Windows spooler; printer encoding and ESC/POS commands must match the specific printer model.
+The **إعدادات النظام ← الطباعة ← الطابعات والطباعة** control lists printers installed in Windows and stores the selected printer locally on that device. Existing receipt, kitchen ticket, report, and barcode print buttons route through the native printer service in Desktop builds. External PDF files can be selected and printed silently; the first-page dimensions are read locally and converted from PDF points to printer microns, with automatic sizing, A4/LETTER presets, and custom micron dimensions supported by the native bridge. PDF save uses Electron's native PDF output and a Windows Save dialog. RAW printing sends the supplied bytes directly to the selected printer through the Windows spooler; printer encoding and ESC/POS commands must match the specific printer model. The same screen shows the installed app version and the recent local log/error events.
 
 ### Offline update and service boundaries
 
