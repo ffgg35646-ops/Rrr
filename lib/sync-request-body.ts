@@ -75,7 +75,7 @@ export function bsonDocumentByteLength(value: Document): number {
 }
 
 export const SYNC_SNAPSHOT_TOO_LARGE_MESSAGE =
-  "تم إيقاف العملية لأنها ستزيد حجم بيانات المحل فوق 14 ميجابايت. صدّر نسخة احتياطية ونظّف المرفقات الكبيرة أو أرشف البيانات القديمة. ما زال مسموحًا بعمليات التنظيف التي تقلل الحجم.";
+  "تم إيقاف العملية لأنها ستجعل حجم بيانات المحل 14 ميجابايت أو أكثر. صدّر نسخة احتياطية ونظّف المرفقات الكبيرة أو أرشف البيانات القديمة. ما زال مسموحًا بعمليات التنظيف التي تقلل الحجم.";
 
 export function shouldRejectSnapshotGrowth(
   currentBytes: number,
