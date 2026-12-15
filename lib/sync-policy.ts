@@ -85,7 +85,7 @@ const appendOnlyTypes = new Set([
 export function isAppendOnlyOperation(snapshot: ShopSnapshot, operation: ShopOperation): boolean {
   // A cancellation reverses shared balances and inventory; it must conflict-check
   // against newer device activity instead of being replayed as an additive event.
-  if (operation.type === "invoice.cancel") return false;
+  if (operation.type === "invoice.cancel" || operation.type === "invoice.replace") return false;
   const payload = record(operation.payload);
 
   if (operation.type === "note.save") {
