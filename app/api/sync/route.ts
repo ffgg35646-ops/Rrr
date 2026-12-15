@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { readSyncRequestBody, bsonDocumentByteLength, SyncRequestBodyTooLargeError, SYNC_REQUEST_MAX_BYTES, SYNC_REQUEST_WARNING_BYTES } from "@/lib/sync-request-body";
+import { readSyncRequestBody, bsonDocumentByteLength, shouldRejectSnapshotGrowth, SYNC_SNAPSHOT_TOO_LARGE_MESSAGE, SyncRequestBodyTooLargeError, SYNC_REQUEST_MAX_BYTES, SYNC_REQUEST_WARNING_BYTES } from "@/lib/sync-request-body";
 import { ObjectId, type Document } from "mongodb";
 import { getDb, getMongoClient } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
@@ -634,8 +634,8 @@ export async function POST(request: Request) {
             updatedAt: new Date()
           };
           const nextSnapshotBytes = bsonDocumentByteLength(nextStoredRecord);
-          if (nextSnapshotBytes > SYNC_REQUEST_MAX_BYTES && nextSnapshotBytes >= currentSnapshotBytes) {
-            rejection = "تم إيقاف العملية لأنها ستزيد حجم بيانات المحل فوق 14 ميجابايت. صدّر نسخة احتياطية ونظّف المرفقات الكبيرة أو أرشف البيانات القديمة. ما زال مسموحًا بعمليات التنظيف التي تقلل الحجم.";
+          if (shouldRejectSnapshotGrowth(currentSnapshotBytes, nextSnapshotBytes)) {
+            rejection = SYNC_SNAPSHOT_TOO_LARGE_MESSAGE;
             return;
           }
 
