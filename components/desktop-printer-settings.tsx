@@ -134,7 +134,6 @@ export default function DesktopPrinterSettings() {
       setMessage("حجم ملف PDF يجب ألا يتجاوز 20 ميجابايت.");
       return;
     }
-    setBusy(true);
     const width = Number(customWidth);
     const height = Number(customHeight);
     if (pdfPaperSize === "custom" &&
@@ -147,6 +146,7 @@ export default function DesktopPrinterSettings() {
       setMessage("مهلة تحميل PDF يجب أن تكون من 1000 إلى 60000 مللي ثانية.");
       return;
     }
+    setBusy(true);
     setMessage("جارٍ فحص أبعاد PDF وإرساله للطابعة...");
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
