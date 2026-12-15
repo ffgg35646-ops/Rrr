@@ -135,6 +135,8 @@ export type UserNote = {
   updatedAt: string;
 };
 
+export type BusinessSystems = Record<string, Record<string, Array<Record<string, unknown>>>>;
+
 export type ShopSnapshot = {
   version: number;
   name: string;
@@ -174,6 +176,7 @@ export type ShopSnapshot = {
   users: ShopUser[];
   notes: UserNote[];
   sellers: Seller[];
+  businessSystems: BusinessSystems;
   hrms: {
     employees: HRMSRecord[];
     attendance: HRMSRecord[];
@@ -291,6 +294,7 @@ export function createDefaultSnapshot(): ShopSnapshot {
     users: [],
     notes: [],
     sellers: [],
+    businessSystems: {},
     hrms: { employees: [], attendance: [], leaves: [], payroll: [], loans: [], shifts: [], rewards: [], applicants: [], evaluations: [] },
     systemSettings: {
       roles: [{ id: "role-default", name: "الدور الوظيفي", permissions: {} }, { id: "role-manager", name: "المدير", permissions: {} }, { id: "role-hr-manager", name: "مدير الموارد البشرية", permissions: {} }, { id: "role-accounting", name: "المحاسبة", permissions: {} }, { id: "role-employee", name: "موظف", permissions: {} }],
@@ -307,6 +311,39 @@ export function createDefaultSnapshot(): ShopSnapshot {
     payables: 0,
     lowStockCount: 0
   };
+}
+
+function normaliseBusinessSystems(value: unknown): BusinessSystems {
+  const result: BusinessSystems = {};
+  if (!value || typeof value !== "object" || Array.isArray(value)) return result;
+  for (const [systemKey, rawSystem] of Object.entries(value as Record<string, unknown>)) {
+    if (!rawSystem || typeof rawSystem !== "object" || Array.isArray(rawSystem)) continue;
+    const modules: Record<string, Array<Record<string, unknown>>> = {};
+    for (const [moduleKey, rawRows] of Object.entries(rawSystem as Record<string, unknown>)) {
+      if (!Array.isArray(rawRows)) continue;
+      modules[moduleKey] = rawRows
+        .filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === "object" && !Array.isArray(row))
+        .map((row) => ({ ...row }));
+    }
+    if (Object.keys(modules).length) result[systemKey] = modules;
+  }
+  return result;
+}
+
+function migrateBusinessSystems(topLevel: unknown, legacyPreferencesValue: unknown): BusinessSystems {
+  const current = normaliseBusinessSystems(topLevel);
+  const legacy = normaliseBusinessSystems(legacyPreferencesValue);
+  // Preserve the new top-level copy when both formats exist. Older clients
+  // can still contribute modules that have not yet been migrated.
+  for (const [systemKey, modules] of Object.entries(legacy)) {
+    current[systemKey] ||= {};
+    for (const [moduleKey, rows] of Object.entries(modules)) {
+      if (!Object.prototype.hasOwnProperty.call(current[systemKey], moduleKey)) {
+        current[systemKey][moduleKey] = rows;
+      }
+    }
+  }
+  return current;
 }
 
 export function normaliseSnapshot(value: Partial<ShopSnapshot> | null | undefined): ShopSnapshot {
@@ -357,6 +394,11 @@ export function normaliseSnapshot(value: Partial<ShopSnapshot> | null | undefine
         invoiceTemplates: Array.isArray(value.systemSettings.invoiceTemplates) ? value.systemSettings.invoiceTemplates : base.systemSettings.invoiceTemplates,
         preferences: value.systemSettings.preferences && typeof value.systemSettings.preferences === "object" ? value.systemSettings.preferences : {} }
     : base.systemSettings;
+  const legacyBusinessSystems = merged.systemSettings.preferences?.businessSystems;
+  merged.businessSystems = migrateBusinessSystems(value.businessSystems, legacyBusinessSystems);
+  const cleanPreferences = { ...(merged.systemSettings.preferences || {}) };
+  delete cleanPreferences.businessSystems;
+  merged.systemSettings = { ...merged.systemSettings, preferences: cleanPreferences };
   merged.openedBranches = Array.isArray(value.openedBranches) ? value.openedBranches : [];
   merged.counts = Array.isArray(value.counts) ? value.counts : [];
   merged.transactions = Array.isArray(value.transactions) ? value.transactions : [];
@@ -1615,8 +1657,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           return hasSpecializedCodeReference(nested);
         });
       };
-      const prefs = state.systemSettings.preferences || {};
-      const systems = prefs.businessSystems && typeof prefs.businessSystems === "object" ? prefs.businessSystems : {};
+      const systems = state.businessSystems || {};
       const historical = [state.docs, state.quotes, state.purchaseOrders, state.deliveryOrders, state.stockLog, state.stockRequests, state.moves];
       const counted = state.counts.some((count) => Object.prototype.hasOwnProperty.call(count.start || {}, itemId) || Object.prototype.hasOwnProperty.call(count.counted || {}, itemId));
       if (historical.some(hasItemIdReference) || counted || hasSpecializedCodeReference(systems)) {
@@ -1632,10 +1673,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!/^[a-z0-9-]{2,64}$/.test(systemKey) || !/^[a-z0-9-]{2,64}$/.test(moduleKey) || !record || !String(record.id || "")) {
         throw new Error("بيانات سجل النظام المتخصص غير صحيحة.");
       }
-      const preferences = state.systemSettings.preferences || {};
-      const current = preferences.businessSystems && typeof preferences.businessSystems === "object"
-        ? preferences.businessSystems as Record<string, Record<string, Array<Record<string, unknown>>>>
-        : {};
+      const current = state.businessSystems || {};
       const system = current[systemKey] || {};
       const rows = Array.isArray(system[moduleKey]) ? [...system[moduleKey]] : [];
       const index = rows.findIndex((row) => String(row.id) === String(record.id));
@@ -3077,12 +3115,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           ...(Array.isArray(nextSystem["module-05"]) ? nextSystem["module-05"] as Array<Record<string, unknown>> : [])];
         nextSystem["module-02"] = restaurantTableRowsAfterOrder(nextSystem, allOrders);
       }
-      state.systemSettings.preferences = {
-        ...preferences,
-        businessSystems: {
-          ...current,
-          [systemKey]: nextSystem
-        }
+      state.businessSystems = {
+        ...current,
+        [systemKey]: nextSystem as Record<string, Array<Record<string, unknown>>>
       };
       if (!payload.skipFinanceSync) syncBusinessFinance(state, systemKey, String(record.id), businessFinanceEntry(systemKey, moduleKey, record));
       break;
@@ -3094,10 +3129,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!/^[a-z0-9-]{2,64}$/.test(systemKey) || !/^[a-z0-9-]{2,64}$/.test(moduleKey) || !recordId) {
         throw new Error("بيانات حذف السجل غير صحيحة.");
       }
-      const preferences = state.systemSettings.preferences || {};
-      const current = preferences.businessSystems && typeof preferences.businessSystems === "object"
-        ? preferences.businessSystems as Record<string, Record<string, Array<Record<string, unknown>>>>
-        : {};
+      const current = state.businessSystems || {};
       const system = current[systemKey] || {};
       const rows = Array.isArray(system[moduleKey]) ? system[moduleKey] : [];
       const deletedRecord = rows.find((row) => String(row.id) === recordId);
@@ -3217,12 +3249,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           nextSystem["module-02"] = restaurantTableRowsAfterOrder(nextSystem, allOrders);
         }
       }
-      state.systemSettings.preferences = {
-        ...preferences,
-        businessSystems: {
-          ...current,
-          [systemKey]: nextSystem
-        }
+      state.businessSystems = {
+        ...current,
+        [systemKey]: nextSystem as Record<string, Array<Record<string, unknown>>>
       };
       if (!payload.skipFinanceSync) syncBusinessFinance(state, systemKey, recordId, null);
       break;
@@ -3510,13 +3539,17 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         return (normalized === "owner" || normalized === "admin") && !existingReserved.has(normalized);
       });
       if (addedReserved) throw new Error("أدوار owner وadmin محجوزة لحسابات الإدارة ولا يمكن إنشاؤها كأدوار موظفين.");
+      const nextPreferences = input.preferences && typeof input.preferences === "object"
+        ? { ...input.preferences }
+        : { ...(state.systemSettings.preferences || {}) };
+      delete nextPreferences.businessSystems;
       state.systemSettings = {
         roles: input.roles,
         partnerLists: input.partnerLists.map(String),
         productLists: input.productLists.map(String),
         generalTemplates: input.generalTemplates,
         invoiceTemplates: input.invoiceTemplates,
-        preferences: input.preferences && typeof input.preferences === "object" ? input.preferences : state.systemSettings.preferences || {}
+        preferences: nextPreferences
       };
       break;
     }

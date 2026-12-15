@@ -418,7 +418,7 @@ export async function POST(request: Request) {
               "computer-shop": "module-11"
             };
             if (returnModules[systemKey] === moduleKey && recordId) {
-              const systems = currentSnapshot.systemSettings.preferences?.businessSystems;
+              const systems = currentSnapshot.businessSystems;
               const modules = systems && typeof systems === "object"
                 ? (systems as Record<string, Record<string, Array<Record<string, unknown>>>>)[systemKey]
                 : undefined;
@@ -441,7 +441,7 @@ export async function POST(request: Request) {
               "computer-shop": "module-11"
             };
             if (returnModules[systemKey] === moduleKey && input.id) {
-              const systems = currentSnapshot.systemSettings.preferences?.businessSystems;
+              const systems = currentSnapshot.businessSystems;
               const modules = systems && typeof systems === "object"
                 ? (systems as Record<string, Record<string, Array<Record<string, unknown>>>>)[systemKey]
                 : undefined;
@@ -518,10 +518,7 @@ export async function POST(request: Request) {
                 rejection = "بيانات السجل المتخصص غير صحيحة.";
                 return;
               }
-              const prefs = currentSnapshot.systemSettings.preferences || {};
-              const systems = prefs.businessSystems && typeof prefs.businessSystems === "object"
-                ? prefs.businessSystems as Record<string, Record<string, Array<Record<string, unknown>>>>
-                : {};
+              const systems = currentSnapshot.businessSystems || {};
               const existingRows = systems[systemKey]?.[moduleKey] || [];
               const existingRecord = existingRows.find((row) => String(row.id || "") === String(incoming.id || ""));
               if (existingRecord && String(existingRecord.branchId || "") !== access.branchId) {
@@ -541,10 +538,7 @@ export async function POST(request: Request) {
               const systemKey = String(payload.systemKey || "");
               const moduleKey = String(payload.moduleKey || "");
               const recordId = String(payload.recordId || "");
-              const prefs = currentSnapshot.systemSettings.preferences || {};
-              const systems = prefs.businessSystems && typeof prefs.businessSystems === "object"
-                ? prefs.businessSystems as Record<string, Record<string, Array<Record<string, unknown>>>>
-                : {};
+              const systems = currentSnapshot.businessSystems || {};
               const existingRecord = (systems[systemKey]?.[moduleKey] || []).find((row) => String(row.id || "") === recordId);
               if (!existingRecord || String(existingRecord.branchId || "") !== access.branchId) {
                 rejection = "لا يمكن حذف سجل متخصص غير تابع للفرع المحدد.";

@@ -94,7 +94,7 @@ export function isAppendOnlyOperation(snapshot: ShopSnapshot, operation: ShopOpe
   }
 
   if (operation.type === "business.record.save" || operation.type === "business.record.delete") {
-    const systems = record(snapshot.systemSettings?.preferences?.businessSystems);
+    const systems = record(snapshot.businessSystems);
     const system = record(systems[String(payload.systemKey || "")]);
     const moduleRows = rows(system[String(payload.moduleKey || "")]);
     const recordId = operation.type === "business.record.save"

@@ -191,9 +191,8 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   const [reportFrom, setReportFrom] = useState("");
   const [reportTo, setReportTo] = useState("");
   const [reportSection, setReportSection] = useState("all");
-  const preferences = snapshot.systemSettings?.preferences || {};
-  const allData = preferences.businessSystems && typeof preferences.businessSystems === "object"
-    ? preferences.businessSystems as Record<string, Record<string, RecordRow[]>>
+  const allData = snapshot.businessSystems && typeof snapshot.businessSystems === "object"
+    ? snapshot.businessSystems as Record<string, Record<string, RecordRow[]>>
     : {};
   const activeModuleDef = selected?.modules.find((item) => item.key === activeModule);
   const moduleIndex = selected && activeModuleDef ? selected.modules.findIndex((item) => item.key === activeModuleDef.key) : -1;
