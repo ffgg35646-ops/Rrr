@@ -1,6 +1,6 @@
 {
   "name": "system-windows-desktop",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "private": true,
   "description": "السيستم - نسخة Windows محلية تعمل دون إنترنت",
   "main": "main.cjs",
