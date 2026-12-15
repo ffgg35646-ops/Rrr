@@ -880,8 +880,8 @@ export default function HomePage() {
       setLocalFirstSetupError("اسم المدير يجب أن يكون من 3 إلى 40 حرفًا إنجليزيًا أو رقمًا.");
       return;
     }
-    if (localFirstPassword.length < 10 || localFirstPassword.length > 256) {
-      setLocalFirstSetupError("كلمة المرور يجب أن تكون بين 10 و256 حرفًا.");
+    if (localFirstPassword.length < 8 || localFirstPassword.length > 256) {
+      setLocalFirstSetupError("كلمة المرور يجب أن تكون بين 8 و256 حرفًا.");
       return;
     }
     if (localFirstPassword !== localFirstConfirmPassword) {
@@ -926,8 +926,8 @@ export default function HomePage() {
     event.preventDefault();
     setLocalSetupError("");
     if (!localPasswordSetupUser) return;
-    if (localNewPassword.length < 10 || localNewPassword.length > 256) {
-      setLocalSetupError("كلمة المرور يجب أن تكون بين 10 و256 حرفًا.");
+    if (localNewPassword.length < 8 || localNewPassword.length > 256) {
+      setLocalSetupError("كلمة المرور يجب أن تكون بين 8 و256 حرفًا.");
       return;
     }
     if (localNewPassword !== localConfirmPassword) {
@@ -1130,15 +1130,15 @@ export default function HomePage() {
           <div className="login-brand"><div className="login-mark">س</div><div><strong>السيستم</strong><small>إعداد برنامج Windows</small></div></div>
           <div className="auth-step">أول تشغيل · إنشاء حساب المدير</div>
           <h1>أنشئ حساب المدير المحلي</h1>
-          <p className="login-help">هذا الحساب يحمي البرنامج على هذا الكمبيوتر. في التثبيت الجديد استخدم admin / 1234 للدخول الأول فقط، ثم سيُطلب منك تعيين كلمة مرور جديدة لا تقل عن 10 أحرف.</p>
+          <p className="login-help">هذا الحساب يحمي البرنامج على هذا الكمبيوتر. اختر اسم مستخدم وكلمة مرور قوية؛ لا توجد كلمة مرور افتراضية.</p>
           <label className="field">اسم المدير
             <input className="login-input" value={localFirstUsername} onChange={(event) => setLocalFirstUsername(event.target.value)} autoComplete="username" minLength={3} maxLength={40} required />
           </label>
           <label className="field">كلمة المرور
-            <input className="login-input" type="password" value={localFirstPassword} onChange={(event) => setLocalFirstPassword(event.target.value)} autoComplete="new-password" minLength={10} maxLength={256} required />
+            <input className="login-input" type="password" value={localFirstPassword} onChange={(event) => setLocalFirstPassword(event.target.value)} autoComplete="new-password" minLength={8} maxLength={256} required />
           </label>
           <label className="field">تأكيد كلمة المرور
-            <input className="login-input" type="password" value={localFirstConfirmPassword} onChange={(event) => setLocalFirstConfirmPassword(event.target.value)} autoComplete="new-password" minLength={10} maxLength={256} required />
+            <input className="login-input" type="password" value={localFirstConfirmPassword} onChange={(event) => setLocalFirstConfirmPassword(event.target.value)} autoComplete="new-password" minLength={8} maxLength={256} required />
           </label>
           {localFirstSetupError && <div className="login-error" role="alert">{localFirstSetupError}</div>}
           <button className="primary login-submit" disabled={loginBusy}>{loginBusy ? "جارٍ إعداد الحساب..." : "إنشاء المدير وفتح البرنامج"}</button>
@@ -1157,10 +1157,10 @@ export default function HomePage() {
           <h1>غيّر كلمة مرور المدير</h1>
           <p className="login-help">كلمة المرور الأولية لا تصلح للاستخدام الدائم. اختر كلمة مرور جديدة قبل فتح البرنامج.</p>
           <label className="field">كلمة المرور الجديدة
-            <input className="login-input" type="password" value={localNewPassword} onChange={(event) => setLocalNewPassword(event.target.value)} autoComplete="new-password" minLength={10} maxLength={256} required />
+            <input className="login-input" type="password" value={localNewPassword} onChange={(event) => setLocalNewPassword(event.target.value)} autoComplete="new-password" minLength={8} maxLength={256} required />
           </label>
           <label className="field">تأكيد كلمة المرور
-            <input className="login-input" type="password" value={localConfirmPassword} onChange={(event) => setLocalConfirmPassword(event.target.value)} autoComplete="new-password" minLength={10} maxLength={256} required />
+            <input className="login-input" type="password" value={localConfirmPassword} onChange={(event) => setLocalConfirmPassword(event.target.value)} autoComplete="new-password" minLength={8} maxLength={256} required />
           </label>
           {localSetupError && <div className="login-error" role="alert">{localSetupError}</div>}
           <button className="primary login-submit" disabled={loginBusy}>{loginBusy ? "جارٍ حفظ كلمة المرور..." : "حفظ وتأمين البرنامج"}</button>
