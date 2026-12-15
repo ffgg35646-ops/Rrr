@@ -260,8 +260,11 @@ export default function OwnerAdminPage() {
     event.preventDefault();
     const name = newDomainName.trim();
     if (!name) return;
-    if (systemCatalog.customDomains.some(domain => domain.name.trim().toLocaleLowerCase() === name.toLocaleLowerCase())) {
-      setMessage("اسم المجال موجود بالفعل. اختر اسمًا مختلفًا أو عدّل المجال الموجود.");
+    if (systemCatalog.customDomains.some(domain =>
+      domain.name.trim().toLocaleLowerCase() === name.toLocaleLowerCase() ||
+      (domain.aliases || []).some(alias => alias.trim().toLocaleLowerCase() === name.toLocaleLowerCase())
+    )) {
+      setMessage("اسم المجال مستخدم حاليًا أو محفوظ كاسم سابق لمجال آخر. اختر اسمًا مختلفًا.");
       return;
     }
     setSystemCatalog(current => ({ ...current, customDomains: [...current.customDomains, { id: "domain-" + Date.now(), name, enabled: true, pageIds: [] }] }));
@@ -274,9 +277,18 @@ export default function OwnerAdminPage() {
     const label = newPageLabel.trim();
     const targetPage = newPageTarget === "__external__" ? "external:" + newPageUrl.trim() : newPageTarget;
     if (!label || !targetPage) return;
-    if (newPageTarget === "__external__" && !/^https?:\/\//i.test(newPageUrl.trim())) {
-      setMessage("أدخل رابطًا صحيحًا يبدأ بـ https:// أو http://.");
-      return;
+    if (newPageTarget === "__external__") {
+      let validExternalUrl = false;
+      try {
+        const parsedUrl = new URL(newPageUrl.trim());
+        validExternalUrl = (parsedUrl.protocol === "https:" || parsedUrl.protocol === "http:") && Boolean(parsedUrl.hostname);
+      } catch {
+        validExternalUrl = false;
+      }
+      if (!validExternalUrl) {
+        setMessage("أدخل رابطًا صحيحًا يبدأ بـ https:// أو http:// ويحتوي على اسم موقع صالح.");
+        return;
+      }
     }
     const pageId = "custom-page:" + Date.now() + "-" + Math.random().toString(36).slice(2, 7);
     const newPage = { id: pageId, label, targetPage, group: "صفحات مخصصة", enabled: true, kind: newPageTarget === "__external__" ? "external" as const : "internal" as const };
@@ -392,8 +404,11 @@ export default function OwnerAdminPage() {
                     <input style={input} value={domain.name} onFocus={() => { domainNameEditStartRef.current[domain.id] = domain.name; }} onChange={e=>{
                       const nextName = e.target.value;
                       if (!nextName.trim()) return;
-                      if (systemCatalog.customDomains.some(other => other.id !== domain.id && other.name.trim().toLocaleLowerCase() === nextName.trim().toLocaleLowerCase())) {
-                        setMessage("يوجد مجال آخر بالاسم نفسه. يجب أن تكون أسماء المجالات المخصصة فريدة.");
+                      if (systemCatalog.customDomains.some(other => other.id !== domain.id && (
+                        other.name.trim().toLocaleLowerCase() === nextName.trim().toLocaleLowerCase() ||
+                        (other.aliases || []).some(alias => alias.trim().toLocaleLowerCase() === nextName.trim().toLocaleLowerCase())
+                      ))) {
+                        setMessage("اسم المجال مستخدم حاليًا أو محفوظ كاسم سابق لمجال آخر.");
                         return;
                       }
                       setSystemCatalog(current=>({...current,customDomains:current.customDomains.map(x=>x.id===domain.id?{...x,name:nextName}:x)}));
