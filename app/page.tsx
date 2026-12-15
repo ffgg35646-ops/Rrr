@@ -578,18 +578,35 @@ export default function HomePage() {
             const now = new Date().toISOString();
             const firstAdmin: LocalUserRecord = {
               id: makeId(), username: "admin", role: "admin", salt, passwordHash,
-              active: true, mustChangePassword: false, createdAt: now, updatedAt: now
+              active: true, mustChangePassword: true, createdAt: now, updatedAt: now
             };
             await db.localUsers.add(firstAdmin);
             await db.kv.put({ key: "localDeviceAdminId", value: firstAdmin.id });
             users = [firstAdmin];
           }
-            const savedDeviceAdmin = await db.kv.get("localDeviceAdminId");
-            if (!savedDeviceAdmin?.value) {
-              const initialAdmin = users.filter((user) => user.role === "admin").sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
-              if (initialAdmin) await db.kv.put({ key: "localDeviceAdminId", value: initialAdmin.id });
+          let localDeviceAdminId = String((await db.kv.get("localDeviceAdminId"))?.value || "");
+          if (!localDeviceAdminId) {
+            const initialAdmin = users.filter((user) => user.role === "admin").sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
+            if (initialAdmin) {
+              localDeviceAdminId = initialAdmin.id;
+              await db.kv.put({ key: "localDeviceAdminId", value: initialAdmin.id });
             }
-            setLocalUsers(users.filter((user) => user.active).sort((x, y) => x.username.localeCompare(y.username)));
+          }
+
+          // Upgrade existing installations only when the device owner still uses
+          // the factory password. Custom passwords are left untouched.
+          const localDeviceAdmin = users.find((user) => user.id === localDeviceAdminId);
+          if (localDeviceAdmin && localDeviceAdmin.mustChangePassword !== true) {
+            const factoryPasswordHash = await passwordDigest("1234", localDeviceAdmin.salt);
+            if (localDeviceAdmin.passwordHash === factoryPasswordHash) {
+              await db.localUsers.update(localDeviceAdmin.id, {
+                mustChangePassword: true,
+                updatedAt: new Date().toISOString()
+              });
+              localDeviceAdmin.mustChangePassword = true;
+            }
+          }
+          setLocalUsers(users.filter((user) => user.active).sort((x, y) => x.username.localeCompare(y.username)));
             const firstActive = users.find((user) => user.active);
             if (firstActive) setSelectedLocalUser(firstActive.id);
         }
