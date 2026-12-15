@@ -603,7 +603,7 @@ function addPartyMovement(state: ShopSnapshot, operation: ShopOperation, party: 
 
 function validDateOnly(value: string) {
   const parsed = Date.parse(value + "T00:00:00Z");
-  return /^\\d{4}-\\d{2}-\\d{2}$/.test(value) && Number.isFinite(parsed) && new Date(parsed).toISOString().slice(0, 10) === value;
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(parsed) && new Date(parsed).toISOString().slice(0, 10) === value;
 }
 
 function requirePositive(value: number, label: string) {
