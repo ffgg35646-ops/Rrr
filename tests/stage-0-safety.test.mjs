@@ -49,3 +49,8 @@ test("only privileged owners/admins receive the 8 MiB snapshot warning metadata"
   assert.match(page, /setSnapshotSizeNotice\(data\.snapshotWarning/);
   assert.match(page, /snapshotSizeNotice &&/);
 });
+test("sync route rejects valid JSON primitives that are not object payloads", () => {
+  assert.match(syncRoute, /const parsedSyncBody: unknown = parsedBody\.body/);
+  assert.match(syncRoute, /!parsedSyncBody \|\| typeof parsedSyncBody !== "object" \|\| Array\.isArray\(parsedSyncBody\)/);
+  assert.match(syncRoute, /بيانات المزامنة يجب أن تكون كائن JSON صالحًا/);
+});
