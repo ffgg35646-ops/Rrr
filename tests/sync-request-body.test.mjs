@@ -6,7 +6,9 @@ import {
   SYNC_REQUEST_WARNING_BYTES,
   SYNC_REQUEST_MAX_BYTES,
   jsonByteLength,
-  bsonDocumentByteLength
+  bsonDocumentByteLength,
+  shouldRejectSnapshotGrowth,
+  SYNC_SNAPSHOT_TOO_LARGE_MESSAGE
 } from "../lib/sync-request-body.ts";
 
 test("sync body reader accepts valid UTF-8 JSON and reports its exact byte size", async () => {
@@ -72,4 +74,21 @@ test("snapshot size is measured using MongoDB BSON encoding", () => {
 test("JSON snapshot size includes the full payload and identifies the 14 MiB cap", () => {
   const oversized = { attachment: "x".repeat(SYNC_REQUEST_MAX_BYTES + 1) };
   assert.ok(bsonDocumentByteLength(oversized) > SYNC_REQUEST_MAX_BYTES);
+});
+
+test("an operation that grows a snapshot beyond 14 MiB is rejected", () => {
+  const currentBytes = SYNC_REQUEST_MAX_BYTES - 1024;
+  const nextBytes = SYNC_REQUEST_MAX_BYTES + 1;
+  assert.equal(shouldRejectSnapshotGrowth(currentBytes, nextBytes), true);
+  assert.match(SYNC_SNAPSHOT_TOO_LARGE_MESSAGE, /14 ميجابايت/);
+});
+
+test("a snapshot already above 14 MiB can still be reduced by cleanup operations", () => {
+  const currentBytes = SYNC_REQUEST_MAX_BYTES + 2 * 1024 * 1024;
+  const reducedBytes = SYNC_REQUEST_MAX_BYTES + 1024;
+  assert.equal(shouldRejectSnapshotGrowth(currentBytes, reducedBytes), false);
+});
+
+test("a snapshot exactly at 14 MiB is within the configured document cap", () => {
+  assert.equal(shouldRejectSnapshotGrowth(SYNC_REQUEST_MAX_BYTES - 1, SYNC_REQUEST_MAX_BYTES), false);
 });
