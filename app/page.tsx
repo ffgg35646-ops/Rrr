@@ -1317,7 +1317,8 @@ export default function HomePage() {
     const enabledSystems = platformCatalog.systems.filter(item => item.enabled);
     const enabledCustomDomains = platformCatalog.customDomains.filter(item => item.enabled);
     const selectedCustomDomainIsManaged = enabledCustomDomains.some(item =>
-      item.name.trim().toLocaleLowerCase() === customDomainName.trim().toLocaleLowerCase()
+      item.name.trim().toLocaleLowerCase() === customDomainName.trim().toLocaleLowerCase() ||
+      (item.aliases || []).some(alias => alias.trim().toLocaleLowerCase() === customDomainName.trim().toLocaleLowerCase())
     );
     return (
       <div className="login-screen">
@@ -1335,7 +1336,10 @@ export default function HomePage() {
               </button>
             ))}
             {enabledCustomDomains.map(domain=>{
-              const selected = selectedDomainKey==="custom" && customDomainName.trim().toLocaleLowerCase()===domain.name.trim().toLocaleLowerCase();
+              const selected = selectedDomainKey==="custom" && (
+                customDomainName.trim().toLocaleLowerCase()===domain.name.trim().toLocaleLowerCase() ||
+                (domain.aliases || []).some(alias => alias.trim().toLocaleLowerCase()===customDomainName.trim().toLocaleLowerCase())
+              );
               return (
                 <button type="button" key={domain.id} className={"domain-choice"+(selected?" selected":"")} aria-pressed={selected} onClick={()=>{setSelectedDomainKey("custom");setCustomDomainName(domain.name);}}>
                   <span className="domain-choice-icon"><SystemLogo /></span>
@@ -1388,7 +1392,10 @@ export default function HomePage() {
     "دليل الأنظمة":"الأنظمة المتخصصة","نظام الكاشير":"نقاط البيع","نظام إدارة المطاعم":"الأنظمة المتخصصة","نظام إدارة الملابس":"الأنظمة المتخصصة","نظام إدارة العيادات":"الأنظمة المتخصصة","نظام إدارة الصيدليات":"الأنظمة المتخصصة","نظام إدارة الجيمات":"الأنظمة المتخصصة","نظام إدارة العقارات":"الأنظمة المتخصصة","نظام إدارة محلات الكمبيوتر":"الأنظمة المتخصصة","نظام إدارة مكاتب المحاماة":"الأنظمة المتخصصة","نظام إدارة قطع الغيار":"الأنظمة المتخصصة","نظام إدارة صالونات الحلاقة":"الأنظمة المتخصصة","نظام إدارة حجز الطيران":"الأنظمة المتخصصة","نظام إدارة مدارس تعليم القيادة":"الأنظمة المتخصصة"
   };
   const activeBusinessDomainName = auth.user.businessDomainKey === "custom"
-    ? platformCatalog.customDomains.find(item => item.enabled && item.name.trim().toLocaleLowerCase() === String(auth.user.businessDomainName || "").trim().toLocaleLowerCase())?.name || auth.user.businessDomainName
+    ? platformCatalog.customDomains.find(item => item.enabled && (
+        item.name.trim().toLocaleLowerCase() === String(auth.user.businessDomainName || "").trim().toLocaleLowerCase() ||
+        (item.aliases || []).some(alias => alias.trim().toLocaleLowerCase() === String(auth.user.businessDomainName || "").trim().toLocaleLowerCase())
+      ))?.name || auth.user.businessDomainName
     : platformCatalog.systems.find(item => item.enabled && item.key === auth.user.businessDomainKey)?.name || auth.user.businessDomainName;
   const domainPageIds = pagesForDomain(platformCatalog, auth.user.businessDomainKey || "", auth.user.businessDomainName || "");
   const domainPages = platformCatalog.pages.filter(page => page.enabled && (isPrivilegedPageUser || domainPageIds.has(page.id)));
