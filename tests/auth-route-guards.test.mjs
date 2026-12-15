@@ -152,3 +152,21 @@ test("local Windows staff are restricted by their configured role and branch bef
   assert.match(page, /canAccessBranchOperation\(snapshot, webAccess, operation\)/);
   assert.match(page, /auth\.localUser && !auth\.remoteStaff && auth\.deviceOwner/);
 });
+
+
+test("staff account management is tenant-scoped, rate-limited, and rejects reserved administrator roles", () => {
+  const route = readFileSync(new URL("../app/api/staff-users/route.ts", import.meta.url), "utf8");
+  const shop = readFileSync(new URL("../lib/shop-data.ts", import.meta.url), "utf8");
+  const screen = readFileSync(new URL("../components/system-admin-screen.tsx", import.meta.url), "utf8");
+  assert.match(route, /_id: new ObjectId\(session\.sub\),[\s\S]*accountId: session\.accountId,[\s\S]*storeId: session\.storeId/);
+  assert.match(route, /find\(\{[\s\S]*accountId: access\.session\.accountId,[\s\S]*storeId: access\.session\.storeId/);
+  assert.match(route, /updateOne\(\{[\s\S]*accountId: access\.session\.accountId,[\s\S]*storeId: access\.session\.storeId/);
+  assert.match(route, /rateLimitExceeded\(\[/);
+  assert.match(route, /staff-user-write-account/);
+  assert.match(route, /staff-user-write-ip/);
+  assert.match(route, /\["owner", "admin"\]\.includes\(role\.trim\(\)\.toLowerCase\(\)\)/);
+  assert.match(route, /password\.length < 10/);
+  assert.match(shop, /addedReserved/);
+  assert.match(shop, /أدوار owner وadmin محجوزة/);
+  assert.match(screen, /minLength=\{10\}/);
+});
