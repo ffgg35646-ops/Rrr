@@ -328,10 +328,10 @@ app.whenReady().then(() => {
             "hasPrinterDiscovery: Boolean(window.rrrDesktop && typeof window.rrrDesktop.getPrinters === 'function'),",
             "hasPdfPrinting: Boolean(window.rrrDesktop && typeof window.rrrDesktop.printPdf === 'function'),",
             "hasVersion: Boolean(window.rrrDesktop && typeof window.rrrDesktop.getAppVersion === 'function'),",
-            "hasLogs: Boolean(window.rrrDesktop && typeof window.rrrDesktop.onLog === 'function' && typeof window.rrrDesktop.onError === 'function'),",
-            "version: window.rrrDesktop && typeof window.rrrDesktop.getAppVersion === 'function' ? await window.rrrDesktop.getAppVersion() : ''",
+            "hasLogs: Boolean(window.rrrDesktop && typeof window.rrrDesktop.onLog === 'function' && typeof window.rrrDesktop.onError === 'function')",
             "})"
-          ].join("\\n"));
+          ].join("\n"));
+          desktopApi.version = desktopApi.hasVersion ? await contents.executeJavaScript("window.rrrDesktop.getAppVersion()") : "";
           const loadedAssets = protocolRequests.filter((url) => url.includes("/_next/"));
           const failedAssets = protocolFailures.filter((item) => item.url && item.url.includes("/_next/"));
           const ok = page.readyState === "complete" &&
