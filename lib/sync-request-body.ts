@@ -21,7 +21,7 @@ export async function readSyncRequestBody<T = unknown>(
   const declaredLength = request.headers.get("content-length");
   if (declaredLength && /^[0-9]+$/.test(declaredLength)) {
     const declaredBytes = Number(declaredLength);
-    if (!Number.isSafeInteger(declaredBytes) || declaredBytes > SYNC_REQUEST_MAX_BYTES) {
+    if (!Number.isSafeInteger(declaredBytes) || declaredBytes >= SYNC_REQUEST_MAX_BYTES) {
       throw new SyncRequestBodyTooLargeError(declaredBytes);
     }
   }
@@ -39,7 +39,7 @@ export async function readSyncRequestBody<T = unknown>(
       if (!value) continue;
 
       byteLength += value.byteLength;
-      if (byteLength > SYNC_REQUEST_MAX_BYTES) {
+      if (byteLength >= SYNC_REQUEST_MAX_BYTES) {
         try {
           await reader.cancel();
         } catch {
@@ -84,6 +84,6 @@ export function shouldRejectSnapshotGrowth(
 ): boolean {
   return Number.isFinite(currentBytes) &&
     Number.isFinite(nextBytes) &&
-    nextBytes > limitBytes &&
+    nextBytes >= limitBytes &&
     nextBytes >= currentBytes;
 }
