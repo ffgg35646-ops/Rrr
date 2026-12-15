@@ -8,6 +8,10 @@ Arabic RTL shop-management and point-of-sale system built with an offline-first 
 - Local IndexedDB storage using Dexie, with a queue of unique operations waiting for the server.
 - Local IndexedDB is the immediate working store; queued operations synchronize with MongoDB when online. The PWA shell supports reopening previously loaded screens.
 - Sales, purchases, sales returns, purchase returns, discounts, multiple payment accounts, deferred invoices, seller attribution, and stock updates.
+- Invoice dates are validated against closed accounting periods; stock/cash/customer movements keep the invoice date. Sales costs are read from the saved item/variant, not trusted from browser payloads.
+- Sales, purchases, and returns create balanced, invoice-linked general-ledger entries. Sales costing posts COGS/inventory, output VAT is posted separately, and purchase input VAT is posted to a dedicated recoverable-tax account.
+- Customer accounts may have an optional credit limit. Unpaid invoice amounts beyond that limit are rejected before inventory or balances are changed.
+- Invoice cancellation is a soft cancellation: it preserves the original invoice, records the reason, and creates dated stock, balance, and reversing-journal entries. Cancellation is blocked for linked returns, allocated vouchers, received purchase orders, delivered shipments, closed periods, insufficient cash, or insufficient stock.
 - Items, categories, barcode values, customer/supplier accounts, branches, branch transfers, opening inventory, adjustments, waste, stocktaking sessions, and printable Code 39 barcode labels.
 - Apparel product variants with size, color, model, season, distinct SKU/barcode, price/cost/reorder level, and branch-level stock. Variants flow through POS/invoices/returns, purchase orders, quotations, stock adjustments, stocktaking, branch transfers, and printable variant barcode labels.
 - CSV import for items with opening stock, customers, and suppliers. Each import batch is validated and applied atomically; duplicate item codes and counterparties are rejected.
