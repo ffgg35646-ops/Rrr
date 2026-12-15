@@ -374,6 +374,7 @@ export async function POST(request: Request) {
           const currentVersion = Number(current?.version || 1);
           const currentSnapshot = normaliseSnapshot(current?.snapshot || current);
           currentSnapshot.version = currentVersion;
+          const currentSnapshotBytes = jsonByteLength(currentSnapshot);
           if (!canApplyOperation(currentSnapshot, access, operation)) {
             rejection = "ليس لديك صلاحية تنفيذ هذه العملية. راجع مدير المنشأة لتعديل صلاحيات دورك.";
             return;
@@ -626,8 +627,8 @@ export async function POST(request: Request) {
           const nextVersion = currentVersion + 1;
           nextSnapshot.version = nextVersion;
           const nextSnapshotBytes = jsonByteLength(nextSnapshot);
-          if (nextSnapshotBytes > SYNC_REQUEST_MAX_BYTES) {
-            rejection = "تم إيقاف العملية لأن حجم بيانات المحل سيزيد على 14 ميجابايت. صدّر نسخة احتياطية وأزل المرفقات الكبيرة أو أرشف البيانات القديمة قبل المتابعة.";
+          if (nextSnapshotBytes > SYNC_REQUEST_MAX_BYTES && nextSnapshotBytes >= currentSnapshotBytes) {
+            rejection = "تم إيقاف العملية لأنها ستزيد حجم بيانات المحل فوق 14 ميجابايت. صدّر نسخة احتياطية ونظّف المرفقات الكبيرة أو أرشف البيانات القديمة. ما زال مسموحًا بعمليات التنظيف التي تقلل الحجم.";
             return;
           }
 
