@@ -3,6 +3,7 @@ import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { bearerToken, makePasswordHash, newPasswordSalt, verifySession } from "@/lib/auth";
 import { normaliseSnapshot } from "@/lib/shop-data";
+import { rateLimitExceeded, requestIp } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -11,9 +12,14 @@ async function requireOwner(request: Request) {
   if (!session?.storeId || !session.accountId || !ObjectId.isValid(session.sub)) return { error: "انتهت جلسة الدخول.", status: 401 as const };
   const db = await getDb();
   const users = db.collection("users");
-  const actor = await users.findOne({ _id: new ObjectId(session.sub), accountId: session.accountId });
+  const actor = await users.findOne({
+    _id: new ObjectId(session.sub),
+    accountId: session.accountId,
+    storeId: session.storeId
+  });
   if (actor?.active === false) return { error: "تم إيقاف هذا الحساب.", status: 403 as const };
-  const allowed = Boolean(session.legacyOwner) || actor?.role === "owner" || actor?.role === "admin";
+  const actorRole = String(actor?.role || "").trim().toLowerCase();
+  const allowed = Boolean(session.legacyOwner) || Boolean(actor && ["owner", "admin"].includes(actorRole));
   if (!allowed) return { error: "ليس لديك صلاحية إدارة حسابات المستخدمين.", status: 403 as const };
   return { db, session };
 }
@@ -35,7 +41,10 @@ export async function GET(request: Request) {
   try {
     const access = await requireOwner(request);
     if ("error" in access) return NextResponse.json({ error: access.error }, { status: access.status });
-    const users = await access.db.collection("users").find({ accountId: access.session.accountId }).toArray();
+    const users = await access.db.collection("users").find({
+      accountId: access.session.accountId,
+      storeId: access.session.storeId
+    }).toArray();
     return NextResponse.json({ users: users.map((user) => publicUser(user as Record<string, unknown>)) });
   } catch {
     return NextResponse.json({ error: "تعذر تحميل المستخدمين حاليًا." }, { status: 503 });
@@ -52,6 +61,17 @@ export async function POST(request: Request) {
       password?: string;
       active?: boolean;
     };
+    const retryAfter = await rateLimitExceeded([
+      { scope: "staff-user-write-account", identity: String(access.session.accountId), limit: 30, windowMs: 60 * 60 * 1000 },
+      { scope: "staff-user-write-ip", identity: requestIp(request), limit: 60, windowMs: 60 * 60 * 1000 }
+    ]);
+    if (retryAfter) {
+      return NextResponse.json(
+        { error: "تجاوزت عدد محاولات تعديل حسابات الموظفين. حاول لاحقًا." },
+        { status: 429, headers: { "Retry-After": String(retryAfter) } }
+      );
+    }
+
     const action = String(body.action || "");
     const users = access.db.collection("users");
     const shopUserId = String(body.user?.id || "").trim();
@@ -59,7 +79,7 @@ export async function POST(request: Request) {
 
     if (action === "disable" || action === "enable") {
       const result = await users.updateOne(
-        { accountId: access.session.accountId, shopUserId },
+        { accountId: access.session.accountId, storeId: access.session.storeId, shopUserId },
         { $set: { active: action === "enable", updatedAt: new Date() } }
       );
       if (!result.matchedCount) return NextResponse.json({ error: "حساب الدخول المرتبط بالمستخدم غير موجود." }, { status: 404 });
@@ -76,18 +96,24 @@ export async function POST(request: Request) {
     if (name.length < 2 || name.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || !role || !branchId) {
       return NextResponse.json({ error: "راجع الاسم والبريد والدور والفرع." }, { status: 400 });
     }
-    if (password && (password.length < 8 || password.length > 256)) {
-      return NextResponse.json({ error: "كلمة المرور يجب أن تكون 8 أحرف على الأقل." }, { status: 400 });
+    if (password && (password.length < 10 || password.length > 256)) {
+      return NextResponse.json({ error: "كلمة المرور يجب أن تكون 10 أحرف على الأقل." }, { status: 400 });
     }
     if (action === "create" && !password) return NextResponse.json({ error: "كلمة المرور مطلوبة لإنشاء حساب الدخول." }, { status: 400 });
 
     const state = await access.db.collection<{ _id: string; snapshot?: unknown }>("shop_state").findOne({ _id: access.session.storeId });
     const snapshot = normaliseSnapshot(state?.snapshot || state);
     const roleExists = snapshot.systemSettings.roles.some((item) => item.name === role);
+    const reservedRole = ["owner", "admin"].includes(role.trim().toLowerCase());
     const branchExists = branchId === "*" || snapshot.branches.some((item) => item.id === branchId && !item.off);
+    if (reservedRole) return NextResponse.json({ error: "أدوار مالك المؤسسة ومدير النظام محجوزة ولا تُسند من شاشة الموظفين." }, { status: 400 });
     if (!roleExists || !branchExists) return NextResponse.json({ error: "الدور الوظيفي أو الفرع المحدد غير موجود أو غير نشط." }, { status: 400 });
 
-    const existing = await users.findOne({ accountId: access.session.accountId, shopUserId });
+    const existing = await users.findOne({
+      accountId: access.session.accountId,
+      storeId: access.session.storeId,
+      shopUserId
+    });
     const duplicate = await users.findOne({
       $or: [{ username: email }, { email }],
       ...(existing?._id ? { _id: { $ne: existing._id } } : {})
@@ -108,7 +134,11 @@ export async function POST(request: Request) {
       update.passwordHash = await makePasswordHash(password, salt);
     }
     if (existing) {
-      await users.updateOne({ _id: existing._id, accountId: access.session.accountId }, { $set: update });
+      await users.updateOne({
+        _id: existing._id,
+        accountId: access.session.accountId,
+        storeId: access.session.storeId
+      }, { $set: update });
     } else {
       update.createdAt = new Date();
       await users.insertOne(update);
