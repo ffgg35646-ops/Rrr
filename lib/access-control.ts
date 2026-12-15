@@ -43,7 +43,7 @@ const operationModules: Record<string, string> = {
 };
 
 export function permissionModuleForOperation(operation: ShopOperation, snapshot?: ShopSnapshot): string | null {
-  if (operation.type === "invoice.cancel") {
+  if (operation.type === "invoice.cancel" || operation.type === "invoice.replace") {
     const invoiceId = String(operation.payload?.invoiceId || "");
     const invoice = snapshot?.docs.find((entry) => entry.id === invoiceId);
     if (!invoice) return null;
@@ -83,6 +83,7 @@ function containsRecordId(value: unknown, id: string, depth = 0): boolean {
 
 export function permissionActionForOperation(snapshot: ShopSnapshot, operation: ShopOperation): Exclude<PermissionAction, "view"> {
   if (operation.type === "invoice.cancel") return "delete";
+  if (operation.type === "invoice.replace") return "edit";
   if (operation.type === "finance.account.save") {
     const input = operation.payload?.account;
     const account = input && typeof input === "object" ? input as Record<string, unknown> : {};
@@ -214,7 +215,7 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
     nested("request").branchId || nested("shift").branchId || nested("seller").branchId ||
     nested("user").branchId || nested("party").branchId;
   if (directBranch && !branchMatches(directBranch)) return false;
-  if (operation.type === "invoice.cancel") {
+  if (operation.type === "invoice.cancel" || operation.type === "invoice.replace") {
     const invoice = snapshot.docs.find((entry) => entry.id === String(payload.invoiceId || ""));
     return Boolean(invoice && branchMatches(invoice.branchId));
   }
@@ -405,7 +406,7 @@ export function canViewOperation(snapshot: ShopSnapshot, access: AccessContext, 
     return Boolean(record && matchesBranch(record.branchId));
   }
   if (operation.type === "invoice.create") return matchesBranch(nestedRecord("invoice").branchId);
-  if (operation.type === "invoice.cancel") {
+  if (operation.type === "invoice.cancel" || operation.type === "invoice.replace") {
     const invoice = snapshot.docs.find((entry) => entry.id === String(payload.invoiceId || ""));
     return Boolean(invoice && matchesBranch(invoice.branchId));
   }
