@@ -739,6 +739,10 @@ function postInvoiceJournal(
     ensureFinanceAccount(state, "22", "الضرائب المستحقة", "2");
     return ensureFinanceAccount(state, "2201", "ضريبة القيمة المضافة المستحقة", "22").code;
   };
+  const inputTaxCode = () => {
+    ensureFinanceAccount(state, "12", "المخزون والمدينون", "1");
+    return ensureFinanceAccount(state, "1204", "ضريبة القيمة المضافة المدفوعة", "12").code;
+  };
 
   const tax = Math.min(amount, Math.max(0, Number(doc.taxAmount || 0)));
   const net = Math.round((amount - tax) * 100) / 100;
@@ -773,13 +777,15 @@ function postInvoiceJournal(
       add(costCode(), note + " · عكس التكلفة", 0, cost);
     }
   } else if (!isSale && !isReturn) {
-    add(inventoryCode(), note, amount, 0);
+    if (net > 0) add(inventoryCode(), note, net, 0);
+    if (tax > 0) add(inputTaxCode(), note + " · ضريبة مدخلات", tax, 0);
     if (account >= 0) add(cashCode(account), note, 0, amount);
     else add(supplierCode(), note + " · آجل", 0, amount);
   } else {
     if (account >= 0) add(cashCode(account), note, amount, 0);
     else add(supplierCode(), note + " · تخفيض مديونية المورد", amount, 0);
-    add(inventoryCode(), note, 0, amount);
+    if (net > 0) add(inventoryCode(), note, 0, net);
+    if (tax > 0) add(inputTaxCode(), note + " · عكس ضريبة المدخلات", 0, tax);
   }
 
   const debitTotal = Math.round(totalOf(lines, (line) => line.debit) * 100) / 100;
@@ -3988,6 +3994,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (state.purchaseOrders.some((order) => order.convertedInvoiceId === invoiceId)) throw new Error("لا يمكن إلغاء فاتورة مرتبطة بأمر شراء مستلم.");
       if (state.deliveryOrders.some((order) => order.invoiceId === invoiceId)) throw new Error("لا يمكن إلغاء فاتورة مرتبطة بطلب شحن مُسلّم.");
       const cancellationDate = String(opDate).slice(0, 10);
+      if (!String(payload.reason || "").trim()) throw new Error("سبب إلغاء الفاتورة مطلوب.");
       if (!validDateOnly(cancellationDate)) throw new Error("تاريخ الإلغاء غير صحيح.");
       if (state.accountingPeriods.some((period) => cancellationDate <= period.date)) throw new Error("لا يمكن إلغاء الفاتورة داخل فترة محاسبية مقفولة.");
       const amount = Number(doc.total || 0);
@@ -4023,11 +4030,18 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       }
       const branchId = String(doc.branchId || state.branches.find((entry) => entry.primary)?.id || "");
       const stockDirection = originalName === "المبيعات" || originalName === "مرتجع مشتريات" ? -1 : 1;
+      const inventorySettings = state.systemSettings.preferences?.inventory;
+      const allowNegativeStock = Boolean(inventorySettings && typeof inventorySettings === "object" && !Array.isArray(inventorySettings) &&
+        (inventorySettings as Record<string, unknown>).allowNegativeStock);
       for (const line of doc.cart) {
         const item = findItem(state, line.itemId, true);
         const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId) : undefined;
         if (line.variantId && !variant) throw new Error("تعذر عكس المخزون: متغير الصنف غير موجود.");
         const reverseQuantity = -stockDirection * Number(line.q);
+        const availableStock = variant ? Number(variant.stock[branchId] || 0) : Number(item.stock[branchId] || 0);
+        if (reverseQuantity < 0 && availableStock < Math.abs(reverseQuantity) && !allowNegativeStock) {
+          throw new Error("لا يمكن إلغاء الفاتورة لأن المخزون الحالي لا يكفي لعكس الكمية. أعد الإذن/الجرد أو راجع الحركات اللاحقة أولًا.");
+        }
         if (variant) {
           variant.stock[branchId] = Number(variant.stock[branchId] || 0) + reverseQuantity;
           item.stock[branchId] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[branchId] || 0), 0);
@@ -4079,7 +4093,6 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       doc.cancelledAt = opDate;
       doc.cancelledBy = String(payload.cancelledBy || "");
       doc.cancellationReason = String(payload.reason || "").trim().slice(0, 500);
-      if (!doc.cancellationReason) throw new Error("سبب إلغاء الفاتورة مطلوب.");
       break;
     }
     case "voucher.create": {
