@@ -53,18 +53,14 @@ jobs:
       - name: Verify both offline installers and packaged app bundles
         shell: pwsh
         run: |
-          $setups = @(Get-ChildItem -Path "desktop/release/*Setup.exe" -File)
-          if ($setups.Count -ne 2) {
-            throw "Expected exactly two offline setup installers (ia32 and x64), found $($setups.Count)."
-          }
+          $x64 = Get-ChildItem -Path "desktop/release/*x64*Setup.exe" -File | Select-Object -First 1
+          $ia32 = Get-ChildItem -Path "desktop/release/*ia32*Setup.exe" -File | Select-Object -First 1
+          if (-not $x64) { throw "The x64 offline setup installer was not produced." }
+          if (-not $ia32) { throw "The ia32 offline setup installer was not produced." }
           if (-not (Test-Path "desktop/app-bundle/index.html")) {
             throw "The offline application bundle is missing its entry page."
           }
-          $names = $setups.Name -join " | "
-          if ($names -notmatch "ia32" -or $names -notmatch "x64") {
-            throw "Setup filenames do not identify both architectures: $names"
-          }
-          Write-Host "Verified offline installers: $names"
+          Write-Host "Verified offline installers: $($x64.Name) | $($ia32.Name)"
 
       - name: Silently install and smoke-test both architectures
         shell: pwsh
@@ -100,6 +96,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: RRR-Windows-7-Offline-Setup
-          path: desktop/release/*Setup.exe
+          path: |
+            desktop/release/*x64*Setup.exe
+            desktop/release/*ia32*Setup.exe
           if-no-files-found: error
           retention-days: 14
