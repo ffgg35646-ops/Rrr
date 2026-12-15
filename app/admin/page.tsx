@@ -372,7 +372,7 @@ export default function OwnerAdminPage() {
                     <input type="checkbox" checked={system.enabled} onChange={e=>setSystemCatalog(current=>({...current,systems:current.systems.map(x=>x.key===system.key?{...x,enabled:e.target.checked}:x)}))}/>
                     <span>{system.name}</span><small style={{color:"#718096",fontWeight:400}}>({system.pageIds.length} صفحة)</small>
                   </summary>
-                  <label style={{display:"grid",gap:5,margin:"12px 0"}}>اسم النظام الظاهر<input style={input} value={system.name} onChange={e=>setSystemCatalog(current=>({...current,systems:current.systems.map(x=>x.key===system.key?{...x,name:e.target.value}:x)}))}/></label>
+                  <label style={{display:"grid",gap:5,margin:"12px 0"}}>اسم النظام الظاهر<input style={input} value={system.name} onChange={e=>{const nextName=e.target.value;if(!nextName.trim())return;setSystemCatalog(current=>({...current,systems:current.systems.map(x=>x.key===system.key?{...x,name:nextName}:x)}));}}/></label>
                   <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(190px,1fr))",gap:8}}>
                     {systemCatalog.pages.filter(p=>p.enabled).map(page=><label key={page.id} style={{display:"flex",alignItems:"center",gap:7,fontSize:13}}><input type="checkbox" checked={system.pageIds.includes(page.id)} onChange={e=>toggleSystemPage(system.key,page.id,e.target.checked)}/>{page.label}</label>)}
                   </div>
@@ -390,6 +390,7 @@ export default function OwnerAdminPage() {
                   <div style={{display:"flex",gap:8,margin:"12px 0"}}>
                     <input style={input} value={domain.name} onChange={e=>{
                       const nextName = e.target.value;
+                      if (!nextName.trim()) return;
                       if (systemCatalog.customDomains.some(other => other.id !== domain.id && other.name.trim().toLocaleLowerCase() === nextName.trim().toLocaleLowerCase())) {
                         setMessage("يوجد مجال آخر بالاسم نفسه. يجب أن تكون أسماء المجالات المخصصة فريدة.");
                         return;
@@ -413,7 +414,7 @@ export default function OwnerAdminPage() {
                 <div className="owner-admin-page-list" style={{display:"grid",gap:7}}>
                   {systemCatalog.pages.map(page=><div className="owner-admin-page-row" key={page.id} style={{display:"grid",gridTemplateColumns:"auto minmax(160px,1fr) minmax(160px,1fr) auto",gap:8,alignItems:"center",borderBottom:"1px solid #edf1f5",padding:"7px 0"}}>
                     <input aria-label="تفعيل الصفحة" type="checkbox" checked={page.enabled} onChange={e=>setSystemCatalog(current=>({...current,pages:current.pages.map(x=>x.id===page.id?{...x,enabled:e.target.checked}:x)}))}/>
-                    <input style={input} value={page.label} onChange={e=>setSystemCatalog(current=>({...current,pages:current.pages.map(x=>x.id===page.id?{...x,label:e.target.value}:x)}))}/>
+                    <input style={input} value={page.label} onChange={e=>{const nextLabel=e.target.value;if(!nextLabel.trim())return;setSystemCatalog(current=>({...current,pages:current.pages.map(x=>x.id===page.id?{...x,label:nextLabel}:x)}));}}/>
                     <small style={{color:"#718096",direction:page.targetPage.startsWith("external:")?"ltr":"rtl",textAlign:page.targetPage.startsWith("external:")?"left":"right"}}>{page.targetPage.startsWith("external:") ? "رابط خارجي: " + page.targetPage.slice(9) : "تفتح الشاشة: " + page.targetPage}</small>
                     {page.id.startsWith("custom-page:")&&<button type="button" className="owner-danger-button" style={{...secondary,color:"#b42318"}} onClick={()=>setSystemCatalog(current=>({...current,pages:current.pages.filter(x=>x.id!==page.id),systems:current.systems.map(x=>({...x,pageIds:x.pageIds.filter(id=>id!==page.id)})),customDomains:current.customDomains.map(x=>({...x,pageIds:x.pageIds.filter(id=>id!==page.id)}))}))}>حذف</button>}
                   </div>)}
