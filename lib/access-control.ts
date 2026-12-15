@@ -42,7 +42,16 @@ const operationModules: Record<string, string> = {
   "bank.match": "الخزينة والبنوك", rename: "الإعدادات"
 };
 
-export function permissionModuleForOperation(operation: ShopOperation): string | null {
+export function permissionModuleForOperation(operation: ShopOperation, snapshot?: ShopSnapshot): string | null {
+  if (operation.type === "invoice.cancel") {
+    const invoiceId = String(operation.payload?.invoiceId || "");
+    const invoice = snapshot?.docs.find((entry) => entry.id === invoiceId);
+    if (!invoice) return null;
+    const name = String(invoice.originalName || invoice.name || "");
+    if (name.includes("مشتريات")) return "المشتريات";
+    if (invoice.shiftId) return "نقاط البيع";
+    return "المبيعات";
+  }
   if (operation.type === "invoice.create") {
     const invoice = operation.payload?.invoice;
     const row = invoice && typeof invoice === "object" ? invoice as Record<string, unknown> : {};
@@ -73,6 +82,7 @@ function containsRecordId(value: unknown, id: string, depth = 0): boolean {
 }
 
 export function permissionActionForOperation(snapshot: ShopSnapshot, operation: ShopOperation): Exclude<PermissionAction, "view"> {
+  if (operation.type === "invoice.cancel") return "delete";
   if (operation.type === "finance.account.save") {
     const input = operation.payload?.account;
     const account = input && typeof input === "object" ? input as Record<string, unknown> : {};
@@ -204,6 +214,10 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
     nested("request").branchId || nested("shift").branchId || nested("seller").branchId ||
     nested("user").branchId || nested("party").branchId;
   if (directBranch && !branchMatches(directBranch)) return false;
+  if (operation.type === "invoice.cancel") {
+    const invoice = snapshot.docs.find((entry) => entry.id === String(payload.invoiceId || ""));
+    return Boolean(invoice && branchMatches(invoice.branchId));
+  }
   if (operation.type === "item.delete") return false;
   if (operation.type === "item.save") {
     const incoming = nested("item");
@@ -331,7 +345,7 @@ export function canApplyOperation(snapshot: ShopSnapshot, access: AccessContext,
   if (operation.type === "note.save" || operation.type === "note.delete") return true;
   if (access.privileged) return true;
   if (!access.branchId) return false;
-  const moduleName = permissionModuleForOperation(operation);
+  const moduleName = permissionModuleForOperation(operation, snapshot);
   if (!moduleName) return false;
   const action = permissionActionForOperation(snapshot, operation);
   return hasModulePermission(snapshot, access, moduleName, "view") && hasModulePermission(snapshot, access, moduleName, action);
@@ -370,7 +384,7 @@ export function restrictOperationForAccess(snapshot: ShopSnapshot, access: Acces
 export function canViewOperation(snapshot: ShopSnapshot, access: AccessContext, operation: ShopOperation): boolean {
   if (operation.type === "note.save" || operation.type === "note.delete") return true;
   if (access.privileged) return true;
-  const moduleName = permissionModuleForOperation(operation);
+  const moduleName = permissionModuleForOperation(operation, snapshot);
   if (!moduleName || !hasModulePermission(snapshot, access, moduleName, "view")) return false;
   const branchId = access.branchId;
   if (!branchId) return false;
@@ -391,6 +405,10 @@ export function canViewOperation(snapshot: ShopSnapshot, access: AccessContext, 
     return Boolean(record && matchesBranch(record.branchId));
   }
   if (operation.type === "invoice.create") return matchesBranch(nestedRecord("invoice").branchId);
+  if (operation.type === "invoice.cancel") {
+    const invoice = snapshot.docs.find((entry) => entry.id === String(payload.invoiceId || ""));
+    return Boolean(invoice && matchesBranch(invoice.branchId));
+  }
   if (operation.type === "delivery.create") return matchesBranch(nestedRecord("order").branchId);
   if (operation.type === "delivery.update") {
     const order = snapshot.deliveryOrders.find((entry) => entry.id === String(payload.orderId || ""));
