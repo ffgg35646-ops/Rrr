@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from "next";
-import DesktopPrinterSettings from "@/components/desktop-printer-settings";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -19,10 +18,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="ar" dir="rtl">
-      <body>
-        <DesktopPrinterSettings />
-        {children}
-      </body>
+      <body>{children}</body>
     </html>
   );
 }
