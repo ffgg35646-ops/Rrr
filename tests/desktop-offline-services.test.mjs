@@ -75,6 +75,10 @@ test("desktop log/error events and installed application version are exposed to 
   assert.match(screen, /getAppVersion/);
   assert.match(screen, /onLog/);
   assert.match(screen, /onError/);
+  assert.match(screen, /pdfPaperSize/);
+  assert.match(screen, /customWidth/);
+  assert.match(screen, /customHeight/);
+  assert.match(screen, /loadTimeoutMs/);
   assert.match(settings, /DesktopPrinterSettings/);
 });
 
