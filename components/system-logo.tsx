@@ -5,7 +5,7 @@ type SystemLogoProps = {
 export default function SystemLogo({ className }: SystemLogoProps) {
   return (
     <svg
-      className={className}
+      className={["system-logo-svg", className].filter(Boolean).join(" ")}
       viewBox="0 0 48 48"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
