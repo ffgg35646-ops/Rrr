@@ -247,6 +247,7 @@ export async function GET(request: Request) {
     const nextCursor = events.length === 500 ? lastSequence : cursor;
     if (request.headers.get("x-rrr-sync-purpose") === "automatic") await markAutomaticRun(storeId, identity.side, identity.clientId);
     const currentSnapshot = await readSnapshot(storeId, identity.legacyOwner);
+    const snapshotSizeBytes = jsonByteLength(currentSnapshot);
     const ownerId = String(identity.username || "").trim().toLowerCase();
     const isOwnPersonalNote = (operation: ShopOperation) => {
       if (operation.type === "note.save") {
@@ -269,6 +270,11 @@ export async function GET(request: Request) {
       })),
       cursor: nextCursor,
       complete,
+      ...(access.privileged ? {
+        snapshotSizeBytes,
+        snapshotWarning: snapshotSizeBytes >= SYNC_REQUEST_WARNING_BYTES,
+        snapshotLimitBytes: SYNC_REQUEST_MAX_BYTES
+      } : {}),
       serverTime: new Date().toISOString()
     });
   } catch (error) {
