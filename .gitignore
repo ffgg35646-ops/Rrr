@@ -1,6 +1,8 @@
 node_modules
 .next
 out
+desktop/app-bundle
+desktop/release
 .env
 .env.local
 .env.*.local
