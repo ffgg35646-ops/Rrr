@@ -592,7 +592,6 @@ export default function HomePage() {
             setLocalUsers(users.filter((user) => user.active).sort((x, y) => x.username.localeCompare(y.username)));
             const firstActive = users.find((user) => user.active);
             if (firstActive) setSelectedLocalUser(firstActive.id);
-          }
         }
         const savedAuth = await db.kv.get("auth");
         const savedSnapshot = await db.kv.get("snapshot");
