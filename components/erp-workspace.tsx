@@ -2292,8 +2292,9 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
             setTemplateOpen(false);
             const bridge = (window as Window & { rrrDesktop?: { offlineOnly?: boolean; saveCurrentPagePdf?: () => Promise<{ ok: boolean; canceled?: boolean; error?: string }> } }).rrrDesktop;
             if (bridge?.offlineOnly && bridge.saveCurrentPagePdf) {
+              const savePdf = bridge.saveCurrentPagePdf;
               window.setTimeout(() => {
-                void bridge.saveCurrentPagePdf?.().then((result) => {
+                void savePdf().then((result) => {
                   if (!result.ok && !result.canceled) window.alert(result.error || "تعذر حفظ ملف PDF.");
                 }).catch(() => window.alert("تعذر إنشاء ملف PDF."));
               }, 100);
