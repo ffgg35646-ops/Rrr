@@ -26,7 +26,7 @@ Arabic RTL shop-management and point-of-sale system built with an offline-first 
 4. Set ADMIN_USERNAME and a strong ADMIN_PASSWORD. The first successful login with these credentials creates the owner account.
 5. Install dependencies with npm install, then run npm run dev.
 
-In a normal web browser, complete one successful online login before using that same browser profile offline. The Windows desktop client has separate local users stored in its persistent IndexedDB profile; on first launch it asks you to create the local administrator account and does not require a website login.
+In a normal web browser, complete one successful online login before using that same browser profile offline. The standalone Windows portable build uses a separate local profile and creates its initial `admin` / `1234` account without a website login.
 
 ## Online/offline priority
 
@@ -61,14 +61,11 @@ The Windows portable build packages the application interface and static assets 
 
 The local database uses the Windows app's persistent browser-storage profile (IndexedDB/Dexie). It is not a shared cloud database, and the portable build intentionally does not pair or synchronize with the website. Public internet features such as the hosted customer menu, public invoice links, email delivery and remote device pairing require an online service and are not available in this standalone build. Keep regular backups using the local backup screen. The Windows package uses Electron 22.3.27 for the existing legacy-Windows compatibility target.
 
-### Automatic Windows application updates
+### Portable build delivery
 
-- The Windows client checks GitHub Releases shortly after startup, when its window regains focus, and every hour while running.
-- New installer packages download in the background. When the download finishes, the program offers **إعادة التشغيل الآن** or **لاحقًا**; choosing later installs the downloaded update when the program is next closed.
-- Update checks and downloads are skipped while offline. The application and its local IndexedDB data remain available as before.
-- To publish a desktop update, push a version tag such as `v1.0.1`. The **Publish Windows Desktop Update** workflow builds both x64 and ia32 NSIS installers and publishes the installer files plus updater metadata to a public GitHub Release.
-- The first installer that contains the updater must be installed manually once. Installers built before this feature do not contain the updater and cannot update themselves. After that one-time upgrade, later desktop releases can install automatically.
-- Updating the hosted website through Vercel remains separate: web pages refresh from the hosted site, while changes to the Electron desktop shell require a new tagged Windows release.
+- Pushes to the offline portable branch and matching pull requests run the Windows build workflow and publish a downloadable `System-Windows-Portable` artifact.
+- Version tags such as `v1.0.1` publish the x64 and ia32 portable executables to a GitHub Release.
+- The portable application does not download or install updates itself. Download and replace the EXE manually; the local Windows profile and its database remain separate from the executable.
 
 ## Local Windows users
 
@@ -84,7 +81,7 @@ The local database uses the Windows app's persistent browser-storage profile (In
 - An expired or missing verification link can be re-sent from the signup/verification screen. Verification links are single-use and expire after 30 minutes.
 - Password recovery starts at `/forgot-password`; a verified account receives a single-use `/reset-password` link that expires after 30 minutes. The new password must be at least eight characters.
 - Login, registration, resend, recovery, and reset endpoints apply shared MongoDB-backed rate limits. Authentication infrastructure errors are logged server-side and shown as safe retry messages.
-- The Windows local login is intentionally separate from the website account. The website signup page can be opened from Windows setup/login in the default browser. After the website account is verified, pair the Windows device to enable synchronization.
+- The website login, email verification and password recovery apply only to the hosted web edition. The standalone portable Windows build does not expose cloud pairing or synchronization.
 
 ### Email verification and password recovery configuration
 
