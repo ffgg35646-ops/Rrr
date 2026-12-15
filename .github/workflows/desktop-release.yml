@@ -42,6 +42,14 @@ jobs:
       - name: Install application dependencies
         run: npm install
 
+      - name: Run repository tests
+        run: npm test
+
+      - name: Validate desktop runtime scripts
+        run: |
+          node --check desktop/main.cjs
+          node --check desktop/build-app.mjs
+
       - name: Install Electron packaging dependencies
         run: npm install --prefix desktop
 
