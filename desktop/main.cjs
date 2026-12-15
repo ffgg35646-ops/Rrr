@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, protocol, shell, dialog } = require("electron");
+const { app, BrowserWindow, ipcMain, protocol, session, shell, dialog } = require("electron");
 const fs = require("fs");
 const path = require("path");
 
@@ -83,7 +83,8 @@ function registerLocalApplication() {
     throw new Error("ملفات التطبيق المحلي غير موجودة. لم يتم العثور على index.html داخل موارد النسخة.\\n" + diagnostics);
   }
 
-  protocol.registerFileProtocol(SCHEME, (request, callback) => {
+  const appSession = session.fromPartition("persist:rrr-main");
+  appSession.protocol.registerFileProtocol(SCHEME, (request, callback) => {
     try {
       const parsed = new URL(request.url);
       if (parsed.hostname !== HOST) {
@@ -211,7 +212,7 @@ app.whenReady().then(() => {
         height: 760,
         show: false,
         webPreferences: {
-          partition: "persist:rrr-smoke-test",
+          partition: "persist:rrr-main",
           preload: path.join(__dirname, "preload.cjs"),
           contextIsolation: true,
           nodeIntegration: false,
