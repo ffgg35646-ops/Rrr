@@ -80,7 +80,8 @@ ipcMain.handle("rrr:print:raw", async (event, payload = {}) => {
   if (!bytes.length || bytes.length > 2 * 1024 * 1024) return { ok: false, error: "حجم بيانات الطباعة RAW غير مسموح." };
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "rrr-raw-print-"));
   const dataFile = path.join(temp, "payload.bin");
-  const script = path.join(__dirname, "raw-print.ps1");
+  const packagedScript = path.join(process.resourcesPath || path.dirname(process.execPath), "raw-print.ps1");
+  const script = fs.existsSync(packagedScript) ? packagedScript : path.join(__dirname, "raw-print.ps1");
   try {
     fs.writeFileSync(dataFile, bytes);
     const result = spawnSync("powershell.exe", [
