@@ -60,3 +60,19 @@ test("malformed HTTP URLs without a hostname are rejected", () => {
   assert.equal(catalog.pages.some(page => page.id === "custom-page:bad-host"), false);
   assert.equal(catalog.pages.some(page => page.id === "custom-page:good-host"), true);
 });
+
+test("renaming a managed domain preserves page access through its previous name", () => {
+  const catalog = normalisePlatformCatalog({
+    pages: [{ id: "custom-page:service", label: "صفحة الخدمة", targetPage: "المبيعات", group: "صفحات مخصصة", enabled: true }],
+    customDomains: [{
+      id: "domain-service",
+      name: "مركز خدمة جديد",
+      aliases: ["مركز الخدمة القديم"],
+      enabled: true,
+      pageIds: ["custom-page:service"]
+    }]
+  });
+
+  assert.deepEqual([...pagesForDomain(catalog, "custom", "مركز خدمة جديد")], ["custom-page:service"]);
+  assert.deepEqual([...pagesForDomain(catalog, "custom", "مركز الخدمة القديم")], ["custom-page:service"]);
+});
