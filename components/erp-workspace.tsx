@@ -890,7 +890,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         hour: new Date().getHours(), createdAt: new Date().toISOString()
       };
       const saved = editingInvoiceId
-        ? await run("invoice.replace", { invoiceId: editingInvoiceId, replacement: invoice, reason: editingReason.trim() })
+        ? await run("invoice.replace", { invoiceId: editingInvoiceId, replacement: invoice, reason: editingReason.trim(), cancelledBy: username || "" })
         : await run("invoice.create", { invoice });
       if (!saved) return;
       reset();
@@ -977,7 +977,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
                 const reason = window.prompt("اكتب سبب إلغاء الفاتورة");
                 if (!reason?.trim()) return;
                 if (!window.confirm("سيتم عكس المخزون والأرصدة مع الاحتفاظ بسجل الفاتورة. هل تريد المتابعة؟")) return;
-                void run("invoice.cancel", { invoiceId: doc.id, reason: reason.trim() });
+                void run("invoice.cancel", { invoiceId: doc.id, reason: reason.trim(), cancelledBy: username || "" });
               }}>إلغاء الفاتورة</Action>
             </>}</td>
           </tr>)}
