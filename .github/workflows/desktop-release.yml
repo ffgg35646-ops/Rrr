@@ -1,20 +1,30 @@
-name: Windows Desktop Build and Release
+name: Windows Offline Portable Build
 
 on:
   pull_request:
     paths:
+      - "app/**"
+      - "components/**"
+      - "lib/**"
+      - "public/**"
       - "desktop/**"
+      - "package.json"
+      - "next.config.ts"
+      - "tests/**"
       - ".github/workflows/desktop-release.yml"
   push:
+    branches:
+      - "feat/fully-offline-windows-portable"
     tags:
       - "v*"
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  windows-desktop:
-    name: Build Windows x64 and ia32 installers
+  windows-portable:
+    name: Build offline Windows portable EXE
     runs-on: windows-latest
     steps:
       - name: Checkout source
@@ -23,27 +33,29 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
-      - name: Set desktop version from release tag
-        if: startsWith(github.ref, 'refs/tags/')
-        shell: pwsh
-        run: |
-          $version = $env:GITHUB_REF_NAME -replace '^v', ''
-          if ($version -notmatch '^\d+\.\d+\.\d+([+-][0-9A-Za-z.-]+)?$') {
-            throw "Release tag must be vMAJOR.MINOR.PATCH (received: $env:GITHUB_REF_NAME)"
-          }
-          npm --prefix desktop version $version --no-git-tag-version
+      - name: Install application dependencies
+        run: npm install
 
-      - name: Install desktop dependencies
+      - name: Install Electron packaging dependencies
         run: npm install --prefix desktop
 
-      - name: Verify installer build on pull requests
-        if: github.event_name == 'pull_request'
-        run: npm run dist --prefix desktop
+      - name: Build the local offline app and portable executables
+        run: npm run desktop:build
 
-      - name: Publish installers and update metadata on version tags
+      - name: Upload portable EXE files
+        uses: actions/upload-artifact@v4
+        with:
+          name: System-Windows-Portable
+          path: desktop/release/*.exe
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish versioned portable executables
         if: startsWith(github.ref, 'refs/tags/')
-        run: npm run dist:publish --prefix desktop
+        uses: softprops/action-gh-release@v2
+        with:
+          files: desktop/release/*.exe
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
