@@ -116,7 +116,8 @@ export default function HomePage() {
   const [whatsappNumber, setWhatsappNumber] = useState("");
 
   async function refreshPendingCount() {
-    const count = await localDb().pending.count();
+    const desktopOffline = Boolean((window as Window & { rrrDesktop?: { offlineOnly?: boolean } }).rrrDesktop?.offlineOnly);
+    const count = desktopOffline ? 0 : await localDb().pending.count();
     setPendingCount(count);
   }
 
@@ -259,6 +260,10 @@ export default function HomePage() {
   }
 
   async function refreshSyncMode(session: AuthSession, quiet = false) {
+    if (Boolean((window as Window & { rrrDesktop?: { offlineOnly?: boolean } }).rrrDesktop?.offlineOnly)) {
+      setSyncMode("manual"); setDeviceLinked(false); setSyncIsOwner(false); setSyncModeLoading(false);
+      return;
+    }
     if (session.localUser && session.remoteStaff) return;
     const bearer = syncBearerForSession(session);
     const side: SyncSide = session.localUser ? "windows" : "web";
@@ -298,6 +303,9 @@ export default function HomePage() {
   }
 
   async function changeSyncMode(mode: SyncModeName, intervalSeconds: 10 | 60) {
+    if (Boolean((window as Window & { rrrDesktop?: { offlineOnly?: boolean } }).rrrDesktop?.offlineOnly)) {
+      setSyncMessage("هذه نسخة محلية مستقلة ولا تستخدم المزامنة السحابية."); return;
+    }
     if (!auth) return;
     if (auth.remoteStaff) {
       setSyncMessage("إدارة وضع المزامنة العام متاحة لمالك المؤسسة أو مديرها فقط.");
@@ -558,6 +566,11 @@ export default function HomePage() {
         const desktop = Boolean((window as Window & { rrrDesktop?: unknown }).rrrDesktop);
         if (desktop) {
           setLoginMode("local");
+          // This portable build is deliberately local-only: never reuse an old web session or cloud pairing token.
+          await db.kv.delete("auth");
+          await db.kv.delete("deviceToken");
+          await db.kv.delete("syncMode");
+          await db.kv.delete("manualSyncRequestedAt");
           let users = await db.localUsers.toArray();
           if (!users.length) {
             const salt = makeId().replace(/-/g, "");
@@ -583,9 +596,9 @@ export default function HomePage() {
         }
         const savedAuth = await db.kv.get("auth");
         const savedSnapshot = await db.kv.get("snapshot");
-        if (savedAuth?.value && !(savedAuth.value as AuthSession).localUser) setAuth(savedAuth.value as AuthSession);
+        if (savedAuth?.value && !desktop && !(savedAuth.value as AuthSession).localUser) setAuth(savedAuth.value as AuthSession);
         if (savedSnapshot?.value) setSnapshot(normaliseSnapshot(savedSnapshot.value as Partial<ShopSnapshot>));
-        setPendingCount(await db.pending.count());
+        setPendingCount(desktop ? 0 : await db.pending.count());
       } catch {
         setSyncMessage("تعذر فتح قاعدة البيانات المحلية في هذا المتصفح.");
       }
@@ -924,6 +937,9 @@ export default function HomePage() {
   }
 
   async function manualSync() {
+    if (Boolean((window as Window & { rrrDesktop?: { offlineOnly?: boolean } }).rrrDesktop?.offlineOnly)) {
+      setSyncMessage("هذه النسخة تعمل محليًا ولا تحتاج إلى اتصال أو مزامنة."); return;
+    }
     if (!auth || manualSyncBusy) return;
     if (syncMode !== "manual") {
       setSyncMessage(syncMode === "auto-web"
