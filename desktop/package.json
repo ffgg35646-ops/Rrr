@@ -34,8 +34,8 @@
         ]
       },
       {
-        "from": "print-raw.ps1",
-        "to": "print-raw.ps1"
+        "from": "raw-print.ps1",
+        "to": "raw-print.ps1"
       }
     ],
     "win": {
