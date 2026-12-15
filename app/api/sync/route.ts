@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readSyncRequestBody, bsonDocumentByteLength, shouldRejectSnapshotGrowth, SYNC_SNAPSHOT_TOO_LARGE_MESSAGE, SyncRequestBodyTooLargeError, SYNC_REQUEST_MAX_BYTES, SYNC_REQUEST_WARNING_BYTES } from "@/lib/sync-request-body";
 import { ObjectId, type Document } from "mongodb";
 import { getDb, getMongoClient } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
@@ -217,11 +218,17 @@ export async function GET(request: Request) {
 
     if (url.searchParams.get("bootstrap") === "1" || !url.searchParams.has("since")) {
       const snapshot = await readSnapshot(storeId, identity.legacyOwner);
+      const snapshotSizeBytes = bsonDocumentByteLength(state || { _id: storeId, version: snapshot.version, snapshot });
       const ownerId = String(identity.username || "").trim().toLowerCase();
       const personalSnapshot = { ...snapshot, notes: snapshot.notes.filter((note) => note.ownerId.toLowerCase() === ownerId) };
       return NextResponse.json({
         snapshot: restrictSnapshotForAccess(personalSnapshot, access),
         cursor,
+        ...(access.privileged ? {
+          snapshotSizeBytes,
+          snapshotWarning: snapshotSizeBytes >= SYNC_REQUEST_WARNING_BYTES,
+          snapshotLimitBytes: SYNC_REQUEST_MAX_BYTES
+        } : {}),
         serverTime: new Date().toISOString()
       });
     }
@@ -240,6 +247,7 @@ export async function GET(request: Request) {
     const nextCursor = events.length === 500 ? lastSequence : cursor;
     if (request.headers.get("x-rrr-sync-purpose") === "automatic") await markAutomaticRun(storeId, identity.side, identity.clientId);
     const currentSnapshot = await readSnapshot(storeId, identity.legacyOwner);
+    const snapshotSizeBytes = bsonDocumentByteLength(state || { _id: storeId, version: currentSnapshot.version, snapshot: currentSnapshot });
     const ownerId = String(identity.username || "").trim().toLowerCase();
     const isOwnPersonalNote = (operation: ShopOperation) => {
       if (operation.type === "note.save") {
@@ -262,6 +270,11 @@ export async function GET(request: Request) {
       })),
       cursor: nextCursor,
       complete,
+      ...(access.privileged ? {
+        snapshotSizeBytes,
+        snapshotWarning: snapshotSizeBytes >= SYNC_REQUEST_WARNING_BYTES,
+        snapshotLimitBytes: SYNC_REQUEST_MAX_BYTES
+      } : {}),
       serverTime: new Date().toISOString()
     });
   } catch (error) {
@@ -285,7 +298,33 @@ export async function POST(request: Request) {
     const purposeError = await enforceSyncPurpose(storeId, identity.side, identity.clientId, request);
     if (purposeError) return NextResponse.json({ error: purposeError, modeBlocked: true }, { status: 409 });
     if (request.headers.get("x-rrr-sync-purpose") === "automatic") await markAutomaticRun(storeId, identity.side, identity.clientId);
-    const body = await request.json() as { ops?: ShopOperation[]; deviceId?: string };
+    let parsedBody: { body: { ops?: ShopOperation[]; deviceId?: string }; byteLength: number };
+    try {
+      parsedBody = await readSyncRequestBody<{ ops?: ShopOperation[]; deviceId?: string }>(request);
+    } catch (error) {
+      if (error instanceof SyncRequestBodyTooLargeError) {
+        return NextResponse.json(
+          { error: "حجم بيانات المزامنة بلغ الحد الأقصى (14 ميجابايت) أو تجاوزه. قسّم البيانات أو أزل المرفقات الكبيرة ثم أعد المحاولة." },
+          { status: 413 }
+        );
+      }
+      if (error instanceof SyntaxError || error instanceof TypeError) {
+        return NextResponse.json({ error: "صيغة بيانات المزامنة غير صالحة." }, { status: 400 });
+      }
+      throw error;
+    }
+    if (parsedBody.byteLength >= SYNC_REQUEST_WARNING_BYTES) {
+      console.warn("[sync] large incoming request", {
+        bytes: parsedBody.byteLength,
+        warningThresholdBytes: SYNC_REQUEST_WARNING_BYTES,
+        maxBytes: SYNC_REQUEST_MAX_BYTES
+      });
+    }
+    const parsedSyncBody: unknown = parsedBody.body;
+    if (!parsedSyncBody || typeof parsedSyncBody !== "object" || Array.isArray(parsedSyncBody)) {
+      return NextResponse.json({ error: "بيانات المزامنة يجب أن تكون كائن JSON صالحًا." }, { status: 400 });
+    }
+    const body = parsedSyncBody as { ops?: ShopOperation[]; deviceId?: string };
     const ops = Array.isArray(body.ops) ? body.ops.slice(0, 100) : [];
     const deviceId = String(body.deviceId || identity.deviceId || "unknown-device").slice(0, 120);
     if ((identity.deviceId && deviceId !== identity.deviceId) || (identity.side === "web" && identity.clientId !== "web-legacy" && deviceId !== identity.clientId)) {
@@ -339,6 +378,7 @@ export async function POST(request: Request) {
           const currentVersion = Number(current?.version || 1);
           const currentSnapshot = normaliseSnapshot(current?.snapshot || current);
           currentSnapshot.version = currentVersion;
+          const currentSnapshotBytes = bsonDocumentByteLength(current || { _id: storeId, version: currentVersion, snapshot: currentSnapshot });
           if (!canApplyOperation(currentSnapshot, access, operation)) {
             rejection = "ليس لديك صلاحية تنفيذ هذه العملية. راجع مدير المنشأة لتعديل صلاحيات دورك.";
             return;
@@ -590,6 +630,18 @@ export async function POST(request: Request) {
           const nextSnapshot = applyShopOperation(currentSnapshot, operation);
           const nextVersion = currentVersion + 1;
           nextSnapshot.version = nextVersion;
+          const nextStoredRecord: Document = {
+            ...(current || {}),
+            _id: storeId,
+            version: nextVersion,
+            snapshot: nextSnapshot,
+            updatedAt: new Date()
+          };
+          const nextSnapshotBytes = bsonDocumentByteLength(nextStoredRecord);
+          if (shouldRejectSnapshotGrowth(currentSnapshotBytes, nextSnapshotBytes)) {
+            rejection = SYNC_SNAPSHOT_TOO_LARGE_MESSAGE;
+            return;
+          }
 
           const result = await states.updateOne(
             { _id: storeId, version: currentVersion },
@@ -629,12 +681,19 @@ export async function POST(request: Request) {
     }
 
     const snapshot = await readSnapshot(storeId, identity.legacyOwner);
+    const storedState = await states.findOne({ _id: storeId });
+    const snapshotSizeBytes = bsonDocumentByteLength(storedState || { _id: storeId, version: snapshot.version, snapshot });
     const ownerId = String(identity.username || "").trim().toLowerCase();
     const personalSnapshot = { ...snapshot, notes: snapshot.notes.filter((note) => note.ownerId.toLowerCase() === ownerId) };
     return NextResponse.json({
       snapshot: restrictSnapshotForAccess(personalSnapshot, access),
       appliedIds,
       rejected,
+      ...(access.privileged ? {
+        snapshotSizeBytes,
+        snapshotWarning: snapshotSizeBytes >= SYNC_REQUEST_WARNING_BYTES,
+        snapshotLimitBytes: SYNC_REQUEST_MAX_BYTES
+      } : {}),
       serverTime: new Date().toISOString()
     });
   } catch (error) {

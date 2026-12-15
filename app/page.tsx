@@ -78,6 +78,13 @@ export default function HomePage() {
   const [isDesktopApp, setIsDesktopApp] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
   const [syncMessage, setSyncMessage] = useState("");
+  const [snapshotSizeNotice, setSnapshotSizeNotice] = useState("");
+  function applySnapshotSizeMetadata(data: Record<string, unknown>) {
+    if (typeof data.snapshotWarning !== "boolean") return;
+    setSnapshotSizeNotice(data.snapshotWarning
+      ? "تحذير للمالك: حجم بيانات المحل وصل إلى " + (Number(data.snapshotSizeBytes || 0) / (1024 * 1024)).toFixed(2) + " ميجابايت. الحد الأقصى 14 ميجابايت؛ راجع المرفقات والبيانات القديمة قبل أن تتوقف المزامنة."
+      : "");
+  }
   const [loginUsername, setLoginUsername] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
   const [loginMode, setLoginMode] = useState<"online" | "local">("online");
@@ -379,6 +386,7 @@ export default function HomePage() {
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "تعذر إرسال إحدى دفعات العمليات المحلية.");
+        applySnapshotSizeMetadata(data);
 
         const acceptedIds = Array.isArray(data.appliedIds) ? data.appliedIds as string[] : [];
         if (acceptedIds.length) await db.pending.bulkDelete(acceptedIds);
@@ -404,6 +412,7 @@ export default function HomePage() {
         });
         const cloudData = await bootstrap.json();
         if (!bootstrap.ok) throw new Error(cloudData.error || "تعذر تحديث بيانات الأجهزة الأخرى بعد التعارض.");
+        applySnapshotSizeMetadata(cloudData);
 
         const cloud = normaliseSnapshot(cloudData.snapshot as Partial<ShopSnapshot>);
         cloud.version = Number(cloudData.cursor ?? cloud.version);
@@ -481,6 +490,7 @@ export default function HomePage() {
         });
         const initial = await bootstrap.json();
         if (!bootstrap.ok) throw new Error(initial.error || "تعذر تجهيز استقبال التحديثات.");
+        applySnapshotSizeMetadata(initial);
         const local = await db.kv.get("snapshot");
         if (!local?.value) {
           const cloud = normaliseSnapshot(initial.snapshot as Partial<ShopSnapshot>);
@@ -506,6 +516,7 @@ export default function HomePage() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "تعذر استقبال تحديثات الجهاز الآخر.");
+      applySnapshotSizeMetadata(data);
       if (data.complete === false) throw new Error("سجل التغييرات غير مكتمل؛ لم نغيّر بيانات هذا الجهاز.");
       const stored = await db.kv.get("snapshot");
       let next = normaliseSnapshot(stored?.value as Partial<ShopSnapshot> | undefined);
@@ -578,18 +589,35 @@ export default function HomePage() {
             const now = new Date().toISOString();
             const firstAdmin: LocalUserRecord = {
               id: makeId(), username: "admin", role: "admin", salt, passwordHash,
-              active: true, mustChangePassword: false, createdAt: now, updatedAt: now
+              active: true, mustChangePassword: true, createdAt: now, updatedAt: now
             };
             await db.localUsers.add(firstAdmin);
             await db.kv.put({ key: "localDeviceAdminId", value: firstAdmin.id });
             users = [firstAdmin];
           }
-            const savedDeviceAdmin = await db.kv.get("localDeviceAdminId");
-            if (!savedDeviceAdmin?.value) {
-              const initialAdmin = users.filter((user) => user.role === "admin").sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
-              if (initialAdmin) await db.kv.put({ key: "localDeviceAdminId", value: initialAdmin.id });
+          let localDeviceAdminId = String((await db.kv.get("localDeviceAdminId"))?.value || "");
+          if (!localDeviceAdminId) {
+            const initialAdmin = users.filter((user) => user.role === "admin").sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
+            if (initialAdmin) {
+              localDeviceAdminId = initialAdmin.id;
+              await db.kv.put({ key: "localDeviceAdminId", value: initialAdmin.id });
             }
-            setLocalUsers(users.filter((user) => user.active).sort((x, y) => x.username.localeCompare(y.username)));
+          }
+
+          // Upgrade existing installations only when the device owner still uses
+          // the factory password. Custom passwords are left untouched.
+          const localDeviceAdmin = users.find((user) => user.id === localDeviceAdminId);
+          if (localDeviceAdmin && localDeviceAdmin.mustChangePassword !== true) {
+            const factoryPasswordHash = await passwordDigest("1234", localDeviceAdmin.salt);
+            if (localDeviceAdmin.passwordHash === factoryPasswordHash) {
+              await db.localUsers.update(localDeviceAdmin.id, {
+                mustChangePassword: true,
+                updatedAt: new Date().toISOString()
+              });
+              localDeviceAdmin.mustChangePassword = true;
+            }
+          }
+          setLocalUsers(users.filter((user) => user.active).sort((x, y) => x.username.localeCompare(y.username)));
             const firstActive = users.find((user) => user.active);
             if (firstActive) setSelectedLocalUser(firstActive.id);
         }
@@ -1342,6 +1370,13 @@ export default function HomePage() {
           </header>
 
           <main className="main">
+            {!isDesktopApp && snapshotSizeNotice && (
+              <div className="sync-notice warning" role="alert">
+                <span className="sync-notice-dot" />
+                <span>{snapshotSizeNotice}</span>
+                <button type="button" onClick={() => setSnapshotSizeNotice("")} aria-label="إغلاق التحذير">×</button>
+              </div>
+            )}
             {(!isDesktopApp && (pendingCount > 0 || !isOnline || /تعارض|رُفض|تعذر|تثبيت/.test(syncMessage))) && (
               <div className={"sync-notice " + (!isOnline ? "offline" : pendingCount > 0 ? "pending" : "warning")} role="status">
                 <span className="sync-notice-dot" />
