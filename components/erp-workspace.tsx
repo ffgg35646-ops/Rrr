@@ -634,7 +634,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     };
     const blank = () => ({
       kind: "فردي" as "فردي" | "تجاري", code: nextCode(), name: "", nationalId: "",
-      taxNumber: "", commercialRegister: "", opening: "0", notes: "", contactName: "",
+      taxNumber: "", commercialRegister: "", opening: "0", creditLimit: "", notes: "", contactName: "",
       phone: "", mobile: "", email: "", address1: "", address2: "", district: "",
       city: "", postalCode: "", province: "", country: "", responsibleUserId: ""
     });
@@ -670,7 +670,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         const attachments = await Promise.all(files.map(readFile));
         const party = {
           id: makeId(), n: draft.name.trim(), phone: draft.mobile || draft.phone,
-          c: 1, bal: Number(draft.opening) || 0, branchId: activeBranches[0]?.id || "", code: draft.code.trim(),
+          c: 1, bal: Number(draft.opening) || 0, ...(draft.creditLimit.trim() ? { creditLimit: Number(draft.creditLimit) } : {}), branchId: activeBranches[0]?.id || "", code: draft.code.trim(),
           kind: draft.kind, nationalId: draft.kind === "فردي" ? draft.nationalId : "",
           taxNumber: draft.kind === "تجاري" ? draft.taxNumber : "",
           commercialRegister: draft.kind === "تجاري" ? draft.commercialRegister : "",
@@ -708,6 +708,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
               <Field label="السجل التجاري"><TextInput value={draft.commercialRegister} onChange={(event) => set("commercialRegister", event.target.value)} /></Field>
             </div>}
             <Field label="الرصيد الافتتاحي"><TextInput type="number" step="0.01" value={draft.opening} onChange={(event) => set("opening", event.target.value)} /></Field>
+            <Field label="حد الائتمان (اختياري — اتركه فارغًا بلا حد)"><TextInput type="number" min="0" step="0.01" value={draft.creditLimit} onChange={(event) => set("creditLimit", event.target.value)} /></Field>
             <Field label="ملاحظات"><textarea className="supplier-textarea" value={draft.notes} onChange={(event) => set("notes", event.target.value)} /></Field>
             {customFields.map((field) => <Field key={field.id} label={field.name}><TextInput type={field.type === "رقم" ? "number" : field.type === "تاريخ" ? "date" : field.type === "بريد إلكتروني" ? "email" : "text"} value={customValues[field.id] || ""} onChange={(event) => setCustomValues((old) => ({ ...old, [field.id]: event.target.value }))} required={field.required} /></Field>)}
              {enableResponsibleEmployee && <Field label="الموظف المسؤول"><SelectInput value={draft.responsibleUserId} onChange={(event) => set("responsibleUserId", event.target.value)}><option value="">بدون موظف مسؤول</option>{snapshot.users.filter((user) => !user.off).map((user) => <option key={user.id} value={user.id}>{user.n}</option>)}</SelectInput></Field>}
