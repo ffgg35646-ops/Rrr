@@ -1,0 +1,158 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { applyShopOperation, createDefaultSnapshot } from "../lib/shop-data.ts";
+
+const createdAt = "2026-12-15T10:00:00.000Z";
+const run = (state, type, payload, id) => applyShopOperation(state, {
+  id, type, payload, createdAt
+});
+
+function seededState() {
+  let state = createDefaultSnapshot();
+  state = run(state, "item.save", {
+    item: {
+      id: "all-invoice-types-item",
+      code: "INV-ALL-1",
+      n: "صنف اختبار جميع الفواتير",
+      bar: "622000000002",
+      cat: "اختبار",
+      unit: "قطعة",
+      cost: 10,
+      price: 20,
+      min: 0,
+      stock: { "branch-main": 10 }
+    }
+  }, "seed-all-invoice-types");
+  state.balances[0] = 100;
+  return state;
+}
+
+function makeInvoice(overrides = {}) {
+  return {
+    id: "all-types-sale",
+    code: "ALL-SALE-001",
+    name: "المبيعات",
+    partyId: "party-cash",
+    branchId: "branch-main",
+    cart: [{ itemId: "all-invoice-types-item", q: 1, p: 20, cost: 9999 }],
+    disc: 0,
+    total: 20,
+    refId: null,
+    sellerId: null,
+    pay: 0,
+    date: "2026-12-15",
+    hour: 12,
+    createdAt,
+    ...overrides
+  };
+}
+
+function assertBalanced(entry) {
+  assert.ok(entry, "invoice journal must exist");
+  const debit = entry.lines.reduce((sum, line) => sum + Number(line.debit || 0), 0);
+  const credit = entry.lines.reduce((sum, line) => sum + Number(line.credit || 0), 0);
+  assert.equal(debit, credit, "invoice journal debits and credits must balance");
+  assert.ok(debit > 0);
+  assert.equal(entry.status, "تمت");
+}
+
+test("sales, purchases and both return types create balanced linked journals", () => {
+  let state = seededState();
+
+  state = run(state, "invoice.create", { invoice: makeInvoice() }, "all-types-create-sale");
+  const saleJournal = state.journalEntries.find((entry) => entry.sourceDocumentId === "all-types-sale");
+  assertBalanced(saleJournal);
+  assert.equal(saleJournal.lines.find((line) => line.account === "4101").credit, 20);
+  assert.equal(saleJournal.lines.find((line) => line.account === "5102").debit, 10);
+  assert.equal(saleJournal.lines.find((line) => line.account === "1201").credit, 10);
+
+  state = run(state, "invoice.create", {
+    invoice: makeInvoice({
+      id: "all-types-sales-return",
+      code: "ALL-RETURN-S-001",
+      name: "مرتجع مبيعات",
+      refId: "all-types-sale",
+      reason: "مرتجع اختبار"
+    })
+  }, "all-types-create-sales-return");
+  const salesReturnJournal = state.journalEntries.find((entry) => entry.sourceDocumentId === "all-types-sales-return");
+  assertBalanced(salesReturnJournal);
+  assert.equal(salesReturnJournal.lines.find((line) => line.account === "4102").debit, 20);
+  assert.equal(salesReturnJournal.lines.find((line) => line.account === "1201").debit, 10);
+  assert.equal(salesReturnJournal.lines.find((line) => line.account === "5102").credit, 10);
+
+  state = run(state, "invoice.create", {
+    invoice: makeInvoice({
+      id: "all-types-purchase",
+      code: "ALL-PURCHASE-001",
+      name: "المشتريات",
+      partyId: "party-supplier-cash"
+    })
+  }, "all-types-create-purchase");
+  const purchaseJournal = state.journalEntries.find((entry) => entry.sourceDocumentId === "all-types-purchase");
+  assertBalanced(purchaseJournal);
+  assert.equal(purchaseJournal.lines.find((line) => line.account === "1201").debit, 20);
+  assert.equal(purchaseJournal.lines.find((line) => line.account === "1101").credit, 20);
+
+  state = run(state, "invoice.create", {
+    invoice: makeInvoice({
+      id: "all-types-purchase-return",
+      code: "ALL-RETURN-P-001",
+      name: "مرتجع مشتريات",
+      partyId: "party-supplier-cash",
+      refId: "all-types-purchase",
+      reason: "مرتجع للمورد"
+    })
+  }, "all-types-create-purchase-return");
+  const purchaseReturnJournal = state.journalEntries.find((entry) => entry.sourceDocumentId === "all-types-purchase-return");
+  assertBalanced(purchaseReturnJournal);
+  assert.equal(purchaseReturnJournal.lines.find((line) => line.account === "1101").debit, 20);
+  assert.equal(purchaseReturnJournal.lines.find((line) => line.account === "1201").credit, 20);
+
+  assert.equal(state.items.find((item) => item.id === "all-invoice-types-item").stock["branch-main"], 10);
+  assert.equal(state.balances[0], 100);
+});
+
+test("split invoice payment applies the customer credit limit to only the unpaid balance", () => {
+  let state = seededState();
+  state = run(state, "party.save", {
+    party: {
+      id: "party-cash",
+      n: "عميل نقدي",
+      phone: "",
+      c: 1,
+      branchId: "branch-main",
+      creditLimit: 15
+    }
+  }, "all-types-set-credit-limit");
+
+  const source = state;
+  assert.throws(() => run(state, "invoice.create", {
+    invoice: makeInvoice({
+      id: "split-over-limit",
+      code: "ALL-SPLIT-001",
+      pay: -1,
+      paymentParts: [{ account: 0, amount: 4 }]
+    })
+  }, "all-types-split-over-limit"), /حد ائتمان العميل/);
+  assert.equal(source.balances[0], 100);
+  assert.equal(source.parties.find((party) => party.id === "party-cash").bal, 0);
+  assert.equal(source.items.find((item) => item.id === "all-invoice-types-item").stock["branch-main"], 10);
+
+  state = run(state, "invoice.create", {
+    invoice: makeInvoice({
+      id: "split-within-limit",
+      code: "ALL-SPLIT-002",
+      pay: -1,
+      paymentParts: [{ account: 0, amount: 5 }]
+    })
+  }, "all-types-split-within-limit");
+
+  const party = state.parties.find((entry) => entry.id === "party-cash");
+  const journal = state.journalEntries.find((entry) => entry.sourceDocumentId === "split-within-limit");
+  assert.equal(party.bal, 15);
+  assert.equal(state.balances[0], 105);
+  assertBalanced(journal);
+  assert.equal(journal.lines.find((line) => line.account === "1101").debit, 5);
+  assert.equal(journal.lines.find((line) => line.account === "1202").debit, 15);
+});
