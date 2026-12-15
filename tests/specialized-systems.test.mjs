@@ -7,9 +7,7 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 
 function restaurantSnapshot() {
   const state = createDefaultSnapshot();
-  state.systemSettings.preferences = {
-    ...state.systemSettings.preferences,
-    businessSystems: {
+  state.businessSystems = {
       restaurant: {
         "module-02": [
           { id: "table-1", tableNo: "1", area: "الصالة الرئيسية", seats: 4, status: "متاحة" },
@@ -27,8 +25,7 @@ function restaurantSnapshot() {
           { id: "ingredient-chicken", itemCode: "CHICKEN-01", name: "دجاج", quantity: 10, cost: 100 }
         ]
       }
-    }
-  };
+    };
   return state;
 }
 
@@ -101,7 +98,7 @@ test("restaurant appears in the specialized menu with recipes, kitchen queue and
 test("restaurant sale consumes every recipe ingredient and creates a linked kitchen ticket", () => {
   const initial = restaurantSnapshot();
   const sold = saveBusiness(initial, "op-order", "restaurant", "module-04", makeDineInOrder());
-  const system = sold.systemSettings.preferences.businessSystems.restaurant;
+  const system = sold.businessSystems.restaurant;
 
   assert.equal(system["module-08"].find(row => row.itemCode === "RICE-01").quantity, 11.4);
   assert.equal(system["module-08"].find(row => row.itemCode === "CHICKEN-01").quantity, 9.7);
@@ -128,7 +125,7 @@ test("restaurant ignores client-supplied menu prices and recalculates order tota
     lines: [{ itemCode: "MEAL-01", itemName: "وجبة أرز", quantity: 3, unitPrice: 1 }]
   });
   const saved = saveBusiness(initial, "op-forged-menu-price", "restaurant", "module-04", forged);
-  const order = saved.systemSettings.preferences.businessSystems.restaurant["module-04"][0];
+  const order = saved.businessSystems.restaurant["module-04"][0];
   assert.equal(order.lines[0].unitPrice, 90);
   assert.equal(order.subtotal, 270);
   assert.equal(order.total, 270);
@@ -136,7 +133,7 @@ test("restaurant ignores client-supplied menu prices and recalculates order tota
 
 test("restaurant orders support multiple menu items and combine repeated ingredient consumption", () => {
   const initial = restaurantSnapshot();
-  const system = initial.systemSettings.preferences.businessSystems.restaurant;
+  const system = initial.businessSystems.restaurant;
   system["module-03"].push({ id: "menu-sandwich", itemCode: "SAND-01", name: "ساندويتش دجاج", unitPrice: 50, available: "نعم", recipe: "RICE-01:0.10\nBREAD-01:0.25" });
   system["module-08"].push({ id: "ingredient-bread", itemCode: "BREAD-01", name: "خبز", quantity: 20, cost: 5 });
   const order = makeDineInOrder({
@@ -148,7 +145,7 @@ test("restaurant orders support multiple menu items and combine repeated ingredi
     ]
   });
   const sold = saveBusiness(initial, "op-multi-order", "restaurant", "module-04", order);
-  const result = sold.systemSettings.preferences.businessSystems.restaurant;
+  const result = sold.businessSystems.restaurant;
   assert.equal(result["module-08"].find(row => row.itemCode === "RICE-01").quantity, 11.2);
   assert.equal(result["module-08"].find(row => row.itemCode === "CHICKEN-01").quantity, 9.7);
   assert.equal(result["module-08"].find(row => row.itemCode === "BREAD-01").quantity, 19.5);
@@ -166,7 +163,7 @@ test("restaurant order edits reverse the old recipe usage and apply the new quan
     makeDineInOrder({ quantity: 4, total: 360 }),
     "2026-12-14T10:10:00.000Z"
   );
-  const system = edited.systemSettings.preferences.businessSystems.restaurant;
+  const system = edited.businessSystems.restaurant;
   assert.equal(system["module-08"].find(row => row.itemCode === "RICE-01").quantity, 11.2);
   assert.equal(system["module-08"].find(row => row.itemCode === "CHICKEN-01").quantity, 9.6);
   assert.equal(system["module-06"].filter(row => row.orderId === "restaurant-order-1").length, 1);
@@ -176,7 +173,7 @@ test("restaurant order edits reverse the old recipe usage and apply the new quan
 test("recipe edits do not rewrite stock already consumed by an existing order", () => {
   const initial = restaurantSnapshot();
   const sold = saveBusiness(initial, "op-order", "restaurant", "module-04", makeDineInOrder());
-  const menu = sold.systemSettings.preferences.businessSystems.restaurant["module-03"][0];
+  const menu = sold.businessSystems.restaurant["module-03"][0];
   const changedMenu = saveBusiness(
     sold,
     "op-menu-edit",
@@ -186,29 +183,29 @@ test("recipe edits do not rewrite stock already consumed by an existing order", 
     "2026-12-14T10:15:00.000Z"
   );
   const deleted = deleteBusiness(changedMenu, "op-order-delete", "restaurant", "module-04", "restaurant-order-1");
-  const stock = deleted.systemSettings.preferences.businessSystems.restaurant["module-08"];
+  const stock = deleted.businessSystems.restaurant["module-08"];
   assert.equal(stock.find(row => row.itemCode === "RICE-01").quantity, 12);
   assert.equal(stock.find(row => row.itemCode === "CHICKEN-01").quantity, 10);
-  assert.equal(deleted.systemSettings.preferences.businessSystems.restaurant["module-06"].length, 0);
-  assert.equal(deleted.systemSettings.preferences.businessSystems.restaurant["module-02"].find(row => row.tableNo === "1").status, "متاحة");
+  assert.equal(deleted.businessSystems.restaurant["module-06"].length, 0);
+  assert.equal(deleted.businessSystems.restaurant["module-02"].find(row => row.tableNo === "1").status, "متاحة");
 });
 
 test("restaurant kitchen statuses update the linked dine-in order and release the table after delivery", () => {
   const initial = restaurantSnapshot();
   const sold = saveBusiness(initial, "op-order", "restaurant", "module-04", makeDineInOrder());
-  const system = sold.systemSettings.preferences.businessSystems.restaurant;
+  const system = sold.businessSystems.restaurant;
   const ticket = system["module-06"][0];
 
   const preparing = saveBusiness(sold, "op-kitchen-preparing", "restaurant", "module-06", { ...ticket, status: "قيد التحضير" });
-  assert.equal(preparing.systemSettings.preferences.businessSystems.restaurant["module-04"][0].status, "قيد التجهيز");
+  assert.equal(preparing.businessSystems.restaurant["module-04"][0].status, "قيد التجهيز");
 
-  const readyTicket = preparing.systemSettings.preferences.businessSystems.restaurant["module-06"][0];
+  const readyTicket = preparing.businessSystems.restaurant["module-06"][0];
   const ready = saveBusiness(preparing, "op-kitchen-ready", "restaurant", "module-06", { ...readyTicket, status: "جاهز" });
-  assert.equal(ready.systemSettings.preferences.businessSystems.restaurant["module-04"][0].status, "جاهز");
+  assert.equal(ready.businessSystems.restaurant["module-04"][0].status, "جاهز");
 
-  const readyTicketAgain = ready.systemSettings.preferences.businessSystems.restaurant["module-06"][0];
+  const readyTicketAgain = ready.businessSystems.restaurant["module-06"][0];
   const delivered = saveBusiness(ready, "op-kitchen-delivered", "restaurant", "module-06", { ...readyTicketAgain, status: "تم التسليم" });
-  const result = delivered.systemSettings.preferences.businessSystems.restaurant;
+  const result = delivered.businessSystems.restaurant;
   assert.equal(result["module-04"][0].status, "تم التسليم");
   assert.equal(result["module-02"].find(row => row.tableNo === "1").status, "متاحة");
 });
@@ -216,7 +213,7 @@ test("restaurant kitchen statuses update the linked dine-in order and release th
 test("cancelling an order restores recipe stock, releases its table and reverses payment", () => {
   const sold = saveBusiness(restaurantSnapshot(), "op-order", "restaurant", "module-04", makeDineInOrder({ paid: 120 }));
   const cancelled = saveBusiness(sold, "op-cancel", "restaurant", "module-04", makeDineInOrder({ status: "ملغي", paid: 120 }), "2026-12-14T10:20:00.000Z");
-  const system = cancelled.systemSettings.preferences.businessSystems.restaurant;
+  const system = cancelled.businessSystems.restaurant;
   assert.equal(system["module-08"].find(row => row.itemCode === "RICE-01").quantity, 12);
   assert.equal(system["module-08"].find(row => row.itemCode === "CHICKEN-01").quantity, 10);
   assert.equal(system["module-02"].find(row => row.tableNo === "1").status, "متاحة");
@@ -225,7 +222,7 @@ test("cancelling an order restores recipe stock, releases its table and reverses
 });
 test("restaurant kitchen tickets cannot be deleted while an order is active", () => {
   const sold = saveBusiness(restaurantSnapshot(), "op-order", "restaurant", "module-04", makeDineInOrder());
-  const ticket = sold.systemSettings.preferences.businessSystems.restaurant["module-06"][0];
+  const ticket = sold.businessSystems.restaurant["module-06"][0];
   assert.throws(
     () => deleteBusiness(sold, "op-ticket-delete", "restaurant", "module-06", ticket.id),
     /لا يمكن حذف تذكرة مطبخ/
@@ -237,14 +234,14 @@ test("restaurant rejects missing menu items, invalid recipes, and insufficient i
   const noMenu = makeDineInOrder({ itemCode: "UNKNOWN" });
   assert.throws(() => saveBusiness(initial, "op-no-menu", "restaurant", "module-04", noMenu), /غير موجودة في قائمة الطعام/);
 
-  const menu = initial.systemSettings.preferences.businessSystems.restaurant["module-03"][0];
+  const menu = initial.businessSystems.restaurant["module-03"][0];
   const badRecipe = saveBusiness(initial, "op-bad-recipe", "restaurant", "module-03", { ...menu, recipe: "RICE-01:0" });
   assert.throws(() => saveBusiness(badRecipe, "op-bad-order", "restaurant", "module-04", makeDineInOrder()), /صيغة الوصفة غير صحيحة|أكبر من صفر/);
 
   const shortStock = restaurantSnapshot();
-  shortStock.systemSettings.preferences.businessSystems.restaurant["module-08"][0].quantity = 0.2;
+  shortStock.businessSystems.restaurant["module-08"][0].quantity = 0.2;
   assert.throws(() => saveBusiness(shortStock, "op-short-stock", "restaurant", "module-04", makeDineInOrder()), /لا تكفي/);
-  assert.equal(shortStock.systemSettings.preferences.businessSystems.restaurant["module-08"][0].quantity, 0.2);
+  assert.equal(shortStock.businessSystems.restaurant["module-08"][0].quantity, 0.2);
 });
 
 test("restaurant delivery orders require customer contact and address", () => {
@@ -260,12 +257,12 @@ test("restaurant purchases add ingredient stock", () => {
     itemCode: "RICE-01", itemName: "أرز", quantity: 5,
     unitCost: 20, total: 100, paid: 0, date: "2026-12-14"
   }, "2026-12-14T11:00:00.000Z");
-  assert.equal(purchased.systemSettings.preferences.businessSystems.restaurant["module-08"].find(row => row.itemCode === "RICE-01").quantity, 17);
+  assert.equal(purchased.businessSystems.restaurant["module-08"].find(row => row.itemCode === "RICE-01").quantity, 17);
 });
 
 test("restaurant cannot delete ingredients referenced by a menu recipe", () => {
   const initial = restaurantSnapshot();
-  const system = initial.systemSettings.preferences.businessSystems.restaurant;
+  const system = initial.businessSystems.restaurant;
   assert.throws(
     () => deleteBusiness(initial, "op-delete-ingredient", "restaurant", "module-08", "ingredient-rice"),
     /لا يمكن حذف خامة مرتبطة بوصفة/
@@ -323,14 +320,14 @@ test("pharmacy returns must reference a sale and only accepted quantities return
   const pending = saveBusiness(initial,"return-pending","pharmacy","module-07",{
     id:"return-1",returnNo:"RET-1",originalInvoice:"S-100",itemCode:"DRUG-1",quantity:2,unitPrice:20,reason:"تالف",status:"قيد المراجعة"
   });
-  let pharmacy = pending.systemSettings.preferences.businessSystems.pharmacy;
+  let pharmacy = pending.businessSystems.pharmacy;
   assert.equal(pharmacy["module-04"][0].quantity,10);
   assert.equal(pending.expenses.some(entry=>entry.id==="business-finance:pharmacy:return-1"),false);
 
   const accepted = saveBusiness(pending,"return-accept","pharmacy","module-07",{
     ...pharmacy["module-07"][0],status:"مقبول"
   });
-  pharmacy = accepted.systemSettings.preferences.businessSystems.pharmacy;
+  pharmacy = accepted.businessSystems.pharmacy;
   assert.equal(pharmacy["module-04"][0].quantity,12);
   assert.equal(accepted.expenses.find(entry=>entry.id==="business-finance:pharmacy:return-1")?.amount,40);
 
@@ -340,7 +337,7 @@ test("pharmacy returns must reference a sale and only accepted quantities return
   assert.throws(() => deleteBusiness(accepted,"delete-sale-with-return","pharmacy","module-03","sale-1"),/مرتبطة بمرتجع/);
 
   const deletedReturn = deleteBusiness(accepted,"delete-return","pharmacy","module-07","return-1");
-  assert.equal(deletedReturn.systemSettings.preferences.businessSystems.pharmacy["module-04"][0].quantity,10);
+  assert.equal(deletedReturn.businessSystems.pharmacy["module-04"][0].quantity,10);
   assert.equal(deletedReturn.expenses.some(entry=>entry.id==="business-finance:pharmacy:return-1"),false);
   assert.equal(deletedReturn.balances[0],500);
 });
@@ -364,12 +361,12 @@ test("computer-shop returns are linked to completed sales and approval controls 
   const pending = saveBusiness(state,"pc-return-pending","computer-shop","module-11",{
     id:"pc-return-1",returnNo:"PC-RET-1",originalInvoice:"PC-100",itemCode:"SSD-1",quantity:1,reason:"عطل",date:"2026-12-14",status:"قيد المراجعة"
   });
-  assert.equal(pending.systemSettings.preferences.businessSystems["computer-shop"]["module-05"][0].quantity,7);
+  assert.equal(pending.businessSystems["computer-shop"]["module-05"][0].quantity,7);
   assert.equal(pending.expenses.some(entry=>entry.id==="business-finance:computer-shop:pc-return-1"),false);
   const accepted = saveBusiness(pending,"pc-return-accept","computer-shop","module-11",{
-    ...pending.systemSettings.preferences.businessSystems["computer-shop"]["module-11"][0],status:"مقبول"
+    ...pending.businessSystems["computer-shop"]["module-11"][0],status:"مقبول"
   });
-  assert.equal(accepted.systemSettings.preferences.businessSystems["computer-shop"]["module-05"][0].quantity,8);
+  assert.equal(accepted.businessSystems["computer-shop"]["module-05"][0].quantity,8);
   assert.equal(accepted.expenses.find(entry=>entry.id==="business-finance:computer-shop:pc-return-1")?.amount,100);
   assert.equal(accepted.balances[0],1200);
   assert.throws(()=>saveBusiness(accepted,"pc-return-over","computer-shop","module-11",{
@@ -377,7 +374,7 @@ test("computer-shop returns are linked to completed sales and approval controls 
   }),/كمية المرتجعات تتجاوز/);
   assert.throws(()=>deleteBusiness(accepted,"pc-delete-source","computer-shop","module-06","pc-sale-1"),/مرتبطة بمرتجع/);
   const deleted = deleteBusiness(accepted,"pc-delete-return","computer-shop","module-11","pc-return-1");
-  assert.equal(deleted.systemSettings.preferences.businessSystems["computer-shop"]["module-05"][0].quantity,7);
+  assert.equal(deleted.businessSystems["computer-shop"]["module-05"][0].quantity,7);
   assert.equal(deleted.balances[0],1300);
 });
 
@@ -402,14 +399,14 @@ test("spare-parts returns only restore stock and post refunds when accepted", ()
     id:"return-1", returnNo:"RET-1", originalInvoice:"SP-100", itemCode:"FILTER-1",
     quantity:2, reason:"قطعة غير مناسبة", date:"2026-12-14", status:"قيد المراجعة"
   });
-  assert.equal(pending.systemSettings.preferences.businessSystems["spare-parts"]["module-05"][0].quantity,16);
+  assert.equal(pending.businessSystems["spare-parts"]["module-05"][0].quantity,16);
   assert.equal(pending.expenses.some(entry => entry.id === "business-finance:spare-parts:return-1"),false);
 
   const accepted = saveBusiness(pending, "parts-return-accept", "spare-parts", "module-09", {
-    ...pending.systemSettings.preferences.businessSystems["spare-parts"]["module-09"][0],
+    ...pending.businessSystems["spare-parts"]["module-09"][0],
     status:"مقبول"
   });
-  assert.equal(accepted.systemSettings.preferences.businessSystems["spare-parts"]["module-05"][0].quantity,18);
+  assert.equal(accepted.businessSystems["spare-parts"]["module-05"][0].quantity,18);
   assert.equal(accepted.expenses.find(entry => entry.id === "business-finance:spare-parts:return-1")?.amount,50);
   assert.equal(accepted.expenses.find(entry => entry.id === "business-finance:spare-parts:return-1")?.kind,"مصروف");
   assert.equal(accepted.balances[0],1050);
@@ -421,7 +418,7 @@ test("spare-parts returns only restore stock and post refunds when accepted", ()
   assert.throws(() => deleteBusiness(accepted,"parts-delete-sale","spare-parts","module-07","sale-1"),/مرتبطة بمرتجع/);
 
   const deletedReturn = deleteBusiness(accepted,"parts-delete-return","spare-parts","module-09","return-1");
-  assert.equal(deletedReturn.systemSettings.preferences.businessSystems["spare-parts"]["module-05"][0].quantity,16);
+  assert.equal(deletedReturn.businessSystems["spare-parts"]["module-05"][0].quantity,16);
   assert.equal(deletedReturn.expenses.some(entry => entry.id === "business-finance:spare-parts:return-1"),false);
   assert.equal(deletedReturn.balances[0],1100);
 });
@@ -444,20 +441,20 @@ test("computer and spare-parts trade records increase stock for purchases and de
     const purchased = saveBusiness(initial,setup.system+"-purchase",setup.system,setup.module,{
       id:"trade-purchase",transactionType:"شراء",invoiceNo:"PUR-1",supplier:"مورد",itemCode:setup.code,quantity:5,unitPrice:20,paid:100
     });
-    assert.equal(purchased.systemSettings.preferences.businessSystems[setup.system][setup.stock][0].quantity,15);
+    assert.equal(purchased.businessSystems[setup.system][setup.stock][0].quantity,15);
     assert.equal(purchased.expenses.find(entry=>entry.id==="business-finance:"+setup.system+":trade-purchase")?.kind,"مصروف");
 
     const purchaseDeleted = deleteBusiness(purchased,setup.system+"-purchase-delete",setup.system,setup.module,"trade-purchase");
-    assert.equal(purchaseDeleted.systemSettings.preferences.businessSystems[setup.system][setup.stock][0].quantity,10);
+    assert.equal(purchaseDeleted.businessSystems[setup.system][setup.stock][0].quantity,10);
     assert.equal(purchaseDeleted.balances[0],1000);
 
     const sold = saveBusiness(purchaseDeleted,setup.system+"-sale",setup.system,setup.module,{
       id:"trade-sale",transactionType:"بيع",invoiceNo:"SALE-1",customer:"عميل",itemCode:setup.code,quantity:3,unitPrice:50,paid:120
     });
-    assert.equal(sold.systemSettings.preferences.businessSystems[setup.system][setup.stock][0].quantity,7);
+    assert.equal(sold.businessSystems[setup.system][setup.stock][0].quantity,7);
     assert.equal(sold.expenses.find(entry=>entry.id==="business-finance:"+setup.system+":trade-sale")?.kind,"إيراد");
     const saleDeleted = deleteBusiness(sold,setup.system+"-sale-delete",setup.system,setup.module,"trade-sale");
-    assert.equal(saleDeleted.systemSettings.preferences.businessSystems[setup.system][setup.stock][0].quantity,10);
+    assert.equal(saleDeleted.businessSystems[setup.system][setup.stock][0].quantity,10);
     assert.equal(saleDeleted.balances[0],1000);
   }
 });
@@ -935,7 +932,7 @@ test("branch-scoped specialized records do not post to the shared treasury", () 
   const saved = applyShopOperation(initial,operation);
   assert.equal(saved.balances[0],100);
   assert.equal(saved.expenses.some(entry=>entry.id==="business-finance:clinic:clinic-invoice-1"),false);
-  assert.equal(saved.systemSettings.preferences.businessSystems.clinic["module-08"][0].paid,50);
+  assert.equal(saved.businessSystems.clinic["module-08"][0].paid,50);
 });
 
 
@@ -991,16 +988,16 @@ test("pharmacy purchases create expiry batches and sales consume the earliest va
   let pending = saveBusiness(state,"pharmacy-return-pending","pharmacy","module-07",{
     id:"return-1",returnNo:"RET-1",originalInvoice:"S-100",itemCode:"DRUG-1",quantity:1,reason:"عيب",status:"قيد المراجعة"
   });
-  pharmacy = pending.systemSettings.preferences.businessSystems.pharmacy;
+  pharmacy = pending.businessSystems.pharmacy;
   assert.equal(pharmacy["module-07"][0].batchNo,"NEW");
   assert.equal(pharmacy["module-04"].find(row=>row.batchNo==="NEW").quantity,7);
   pending = saveBusiness(pending,"pharmacy-return-accept","pharmacy","module-07",{
     ...pharmacy["module-07"][0],status:"مقبول"
   });
-  pharmacy = pending.systemSettings.preferences.businessSystems.pharmacy;
+  pharmacy = pending.businessSystems.pharmacy;
   assert.equal(pharmacy["module-04"].find(row=>row.batchNo==="NEW").quantity,8);
   const deletedReturn = deleteBusiness(pending,"pharmacy-return-delete","pharmacy","module-07","return-1");
-  assert.equal(deletedReturn.systemSettings.preferences.businessSystems.pharmacy["module-04"].find(row=>row.batchNo==="NEW").quantity,7);
+  assert.equal(deletedReturn.businessSystems.pharmacy["module-04"].find(row=>row.batchNo==="NEW").quantity,7);
   const deletedSale = deleteBusiness(deletedReturn,"pharmacy-sale-delete","pharmacy","module-03","sale-1");
-  assert.equal(deletedSale.systemSettings.preferences.businessSystems.pharmacy["module-04"].find(row=>row.batchNo==="NEW").quantity,10);
+  assert.equal(deletedSale.businessSystems.pharmacy["module-04"].find(row=>row.batchNo==="NEW").quantity,10);
 });
