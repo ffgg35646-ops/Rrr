@@ -36,6 +36,9 @@ test("PDF files are parsed locally and printed silently with detected or custom 
   assert.match(printer, /custom-microns/);
   assert.match(printer, /new BrowserWindow\([\s\S]*?show:\s*false/);
   assert.match(printer, /pathToFileURL\(pdfPath\)/);
+  assert.match(printer, /loadPdfWithTimeout/);
+  assert.match(printer, /PDF_LOAD_TIMEOUT/);
+  assert.match(printer, /payload\.loadTimeoutMs/);
   assert.match(printer, /pageSize:\s*\{\s*width:\s*paper\.width,\s*height:\s*paper\.height\s*\}/);
   assert.match(printer, /silent:\s*true/);
   assert.match(printer, /fs\.rmSync\(temporaryDirectory,\s*\{\s*recursive:\s*true,\s*force:\s*true\s*\}\)/);
