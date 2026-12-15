@@ -26,8 +26,8 @@ test("local login blocks entry until an initial password change is completed", (
   const loginGate = page.slice(loginAt, loginAt + 500);
   assert.match(loginGate, /setLocalPasswordSetupUser\(selected\)/);
   assert.match(loginGate, /return;/);
-  assert.match(page, /localNewPassword\.length < 8/);
-  assert.match(page, /localFirstPassword\\.length < 10/);\n  assert.match(page, /mustChangePassword: false/);
+  assert.match(page, /localNewPassword\.length < 10/);
+  assert.match(page, /localFirstPassword\.length < 10/);\n  assert.match(page, /mustChangePassword: false/);
 });
 
 test("sync API enforces the bounded reader, logs 8 MiB warnings, and rejects over-limit bodies", () => {
