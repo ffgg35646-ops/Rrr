@@ -18,12 +18,9 @@ async function deviceIdentity() {
 export default function DevicePairingScreen({ session, onSessionUpdate }: Props) {
   const [desktop, setDesktop] = useState(false);
   const [online, setOnline] = useState(false);
-  const [code, setCode] = useState("");
-  const [expires, setExpires] = useState("");
   const [entry, setEntry] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  const [linked, setLinked] = useState(Boolean(session.deviceToken));
   const [devices, setDevices] = useState<PairedDevice[]>([]);
 
   const refreshDevices = useCallback(async () => {
@@ -32,7 +29,6 @@ export default function DevicePairingScreen({ session, onSessionUpdate }: Props)
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "تعذر قراءة الأجهزة المرتبطة.");
     setDevices(Array.isArray(data.devices) ? data.devices : []);
-    setLinked(Boolean(data.linked));
   }, [session.token]);
 
   useEffect(() => {
@@ -61,10 +57,8 @@ export default function DevicePairingScreen({ session, onSessionUpdate }: Props)
         await localDb().kv.delete("deviceToken");
         await localDb().kv.put({ key: "auth", value: next });
         onSessionUpdate(next);
-        setLinked(false);
         setMessage("تم فك ربط هذا الجهاز من حساب الموقع. يمكنك إنشاء كود ربط جديد.");
       } else {
-        setLinked(true);
         const ownerUsername = String(data.ownerUsername || "").trim().toLowerCase();
         if (ownerUsername && ownerUsername !== String(session.remoteUsername || "").toLowerCase()) {
           const next = { ...session, remoteUsername: ownerUsername };
@@ -73,46 +67,7 @@ export default function DevicePairingScreen({ session, onSessionUpdate }: Props)
         }
       }
     })().catch(() => undefined);
-  }, [desktop, session.deviceToken, online]);
-
-  async function createCode() {
-    setBusy(true); setMessage("");
-    try {
-      if (!navigator.onLine) throw new Error("يجب توصيل البرنامج بالإنترنت لإنشاء كود الربط.");
-      const identity = await deviceIdentity();
-      const response = await fetch("/api/device/pair/request", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(identity)
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "تعذر إنشاء الكود.");
-      setCode(data.code); setExpires(data.expiresAt);
-      setMessage("انسخ الكود وأدخله في الحساب الأونلاين خلال 15 دقيقة.");
-      const stopAt = Date.now() + 15 * 60 * 1000;
-      let paired = false;
-      while (Date.now() < stopAt) {
-        await new Promise(resolve => setTimeout(resolve, 4000));
-        if (!navigator.onLine) continue;
-        const poll = await fetch("/api/device/pair/poll", {
-          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(identity)
-        });
-        const result = await poll.json();
-        if (result.linked && result.deviceToken) {
-          const next = { ...session, deviceToken: result.deviceToken, remoteUsername: String(result.ownerUsername || session.remoteUsername || "").trim().toLowerCase(), offline: false };
-          paired = true;
-          await localDb().kv.put({ key: "deviceToken", value: result.deviceToken });
-          await localDb().kv.put({ key: "auth", value: next });
-          onSessionUpdate(next); setLinked(true); setCode("");
-          setMessage("تم ربط هذا الجهاز بالحساب الأونلاين. بدأت المزامنة.");
-          break;
-        }
-      }
-      if (!paired) setMessage("انتهت مهلة انتظار الربط. أنشئ كودًا جديدًا.");
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "حدث خطأ أثناء الربط.");
-    } finally {
-      setBusy(false);
-    }
-  }
+  }, [desktop, session, online, onSessionUpdate]);
 
   async function redeem() {
     setBusy(true); setMessage("");
