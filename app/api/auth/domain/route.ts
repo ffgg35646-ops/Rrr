@@ -20,7 +20,7 @@ export async function PATCH(request: Request) {
       _id: new ObjectId(session.sub), accountId: session.accountId, storeId: session.storeId, active: { $ne: false }
     });
     if (!user) return NextResponse.json({ error: "الحساب غير موجود أو موقوف." }, { status: 403 });
-    const settings = await db.collection("owner_admin_settings").findOne({ _id: "owner-global" });
+    const settings = await db.collection<{ _id: string; systemCatalog?: unknown }>("owner_admin_settings").findOne({ _id: "owner-global" });
     const catalog = normalisePlatformCatalog(settings?.systemCatalog);
     if (domainKey === "custom") {
       if (!customDomainName) return NextResponse.json({ error: "اكتب اسم المجال." }, { status: 400 });
