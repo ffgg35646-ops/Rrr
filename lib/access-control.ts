@@ -275,7 +275,10 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
   if (operation.type === "quote.save") {
     const incoming = nested("quote");
     const existing = snapshot.quotes.find((row) => row.id === String(incoming.id || ""));
-    return (!existing || branchMatches(existing.branchId)) && (!incoming.branchId || branchMatches(incoming.branchId));
+    const lines = Array.isArray(incoming.cart) ? incoming.cart as Array<Record<string, unknown>> : [];
+    return (!existing || branchMatches(existing.branchId)) &&
+      (!incoming.branchId || branchMatches(incoming.branchId)) &&
+      lines.every((line) => !line.branchId || branchMatches(line.branchId));
   }
   if (operation.type === "seller.save") {
     const incoming = nested("seller");

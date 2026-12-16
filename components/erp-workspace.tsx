@@ -17,7 +17,7 @@ import LocalBackupScreen from "@/components/local-backup-screen";
 import NotesScreen from "@/components/notes-screen";
 import InvoiceManagementScreen from "@/components/invoice-management-screen";
 import type { AuthSession } from "@/lib/local-db";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type ButtonHTMLAttributes, Fragment } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ChangeEvent, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type ButtonHTMLAttributes, Fragment } from "react";
 import {
   formatMoney, getAvailableReturnQuantity, getItemStock,
   type ShopSnapshot, type ShopItem, type Branch, type InvoiceLine, type InvoiceDoc, type SalesQuote, type PurchaseOrder, type PartyAttachment
@@ -1021,6 +1021,19 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
   }
 
   function QuotesScreen() {
+    type QuoteAttachment = { name: string; type: string; size: number; dataUrl: string };
+    const quotePreferences = snapshot.systemSettings.preferences || {};
+    const quoteSalesSettings = quotePreferences.sales && typeof quotePreferences.sales === "object"
+      ? quotePreferences.sales as Record<string, unknown>
+      : {};
+    const quoteTaxRates = (Array.isArray(quotePreferences.taxRates) ? quotePreferences.taxRates : []) as Array<{ id: string; name: string; rate: number; included: boolean }>;
+    const quoteInventorySettings = quotePreferences.inventory && typeof quotePreferences.inventory === "object"
+      ? quotePreferences.inventory as Record<string, unknown>
+      : {};
+    const requestedDefaultQuoteTaxId = String(quoteInventorySettings.defaultTaxId || "");
+    const defaultQuoteTaxId = quoteTaxRates.some((tax) => tax.id === requestedDefaultQuoteTaxId) ? requestedDefaultQuoteTaxId : "";
+    const defaultQuoteTax = quoteTaxRates.find((tax) => tax.id === defaultQuoteTaxId);
+    const canApplyQuoteItemDiscount = quoteSalesSettings.itemDiscount !== false;
     const [mode, setMode] = useState<"list" | "create" | "edit" | "view" | "convert">("list");
     const [selectedId, setSelectedId] = useState("");
     const [search, setSearch] = useState("");
@@ -1031,16 +1044,24 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [pageSize, setPageSize] = useState(20);
     const [partyId, setPartyId] = useState("");
     const [branchId, setBranchId] = useState(activeBranches[0]?.id || "");
+    const [quoteCode, setQuoteCode] = useState("");
     const [quoteDate, setQuoteDate] = useState(today());
     const [validUntil, setValidUntil] = useState("");
     const [notes, setNotes] = useState("");
     const [discountPercent, setDiscountPercent] = useState("0");
     const [bottomTab, setBottomTab] = useState<"discount" | "warehouse">("discount");
+    const [warehouseMode, setWarehouseMode] = useState<"single" | "per-item">("single");
     const [itemId, setItemId] = useState(activeItems[0]?.id || "");
     const [variantId, setVariantId] = useState("");
     const [quantity, setQuantity] = useState("1");
     const [price, setPrice] = useState("");
+    const [lineDescription, setLineDescription] = useState("");
+    const [lineDiscount, setLineDiscount] = useState("0");
+    const [lineDiscountType, setLineDiscountType] = useState<"p" | "v">("p");
+    const [lineTaxId, setLineTaxId] = useState(defaultQuoteTaxId);
+    const [lineBranchId, setLineBranchId] = useState(activeBranches[0]?.id || "");
     const [cart, setCart] = useState<InvoiceLine[]>([]);
+    const [attachments, setAttachments] = useState<QuoteAttachment[]>([]);
     const [invoicePay, setInvoicePay] = useState("-1");
     const [invoiceDate, setInvoiceDate] = useState(today());
 
@@ -1048,11 +1069,37 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const activeCustomer = activeParties.filter((party) => party.c === 1);
     const currentItem = activeItems.find((item) => item.id === itemId);
     const currentVariant = currentItem?.variants?.find((variant) => variant.id === variantId && !variant.off);
-    const gross = Math.round(sum(cart.map((line) => line.q * line.p)) * 100) / 100;
+    const gross = Math.round(sum(cart.map((line) => Number(line.q) * Number(line.p))) * 100) / 100;
+    const lineDiscountAmount = (line: InvoiceLine) => {
+      const base = Number(line.q) * Number(line.p);
+      const value = Number(line.discount || 0);
+      return line.discountType === "p" ? base * value / 100 : value;
+    };
+    const lineDiscountTotal = Math.round(sum(cart.map(lineDiscountAmount)) * 100) / 100;
+    const discountBase = Math.max(0, gross - lineDiscountTotal);
     const percentValue = Number(discountPercent) || 0;
-    const discountValue = Math.round((gross * percentValue / 100) * 100) / 100;
-    const appliedDiscount = canApplyInvoiceDiscount ? discountValue : (mode === "edit" && selected ? Number(selected.disc) || 0 : 0);
-    const net = Math.max(0, Math.round((gross - appliedDiscount) * 100) / 100);
+    const invoiceDiscountValue = canApplyInvoiceDiscount
+      ? Math.round((discountBase * percentValue / 100) * 100) / 100
+      : mode === "edit" && selected
+        ? Math.max(0, Number(selected.invoiceDiscountAmount ?? (selected.disc - lineDiscountTotal)) || 0)
+        : 0;
+    const appliedDiscount = Math.round((lineDiscountTotal + invoiceDiscountValue) * 100) / 100;
+    let quoteTaxAmount = 0;
+    let quoteIncludedTaxAmount = 0;
+    cart.forEach((line) => {
+      const lineBase = Math.max(0, Number(line.q) * Number(line.p) - lineDiscountAmount(line));
+      const invoiceDiscountShare = discountBase > 0 ? invoiceDiscountValue * lineBase / discountBase : 0;
+      const taxable = Math.max(0, lineBase - invoiceDiscountShare);
+      const rate = Math.max(0, Number(line.taxRate || 0));
+      const tax = rate > 0
+        ? (line.taxIncluded ? taxable * rate / (100 + rate) : taxable * rate / 100)
+        : 0;
+      quoteTaxAmount += tax;
+      if (line.taxIncluded) quoteIncludedTaxAmount += tax;
+    });
+    quoteTaxAmount = Math.round(quoteTaxAmount * 100) / 100;
+    quoteIncludedTaxAmount = Math.round(quoteIncludedTaxAmount * 100) / 100;
+    const net = Math.max(0, Math.round((gross - appliedDiscount + quoteTaxAmount - quoteIncludedTaxAmount) * 100) / 100);
     const visibleQuotes = snapshot.quotes.filter((quote) => {
       const party = snapshot.parties.find((entry) => entry.id === quote.partyId);
       const searchable = [quote.code, party?.n || "", quote.status, quote.invoiceRef || ""].join(" ").toLowerCase();
@@ -1070,76 +1117,176 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const branchName = (id: string) => snapshot.branches.find((branch) => branch.id === id)?.n || "—";
     const lineItem = (line: InvoiceLine) => snapshot.items.find((item) => item.id === line.itemId);
     const lineVariant = (line: InvoiceLine) => lineItem(line)?.variants?.find((variant) => variant.id === line.variantId);
-    const quoteStatusClass = (status: string) => status === "محول إلى فاتورة" ? "quote-status quote-status--converted" : status === "ملغي" ? "quote-status quote-status--cancelled" : "quote-status quote-status--open";
-
+    const quoteStatusText = (status: string) =>
+      status === "أمر بيع" ? "أمر بيع" : status === "محول إلى فاتورة" ? "محول إلى فاتورة" : status === "ملغي" ? "ملغي" : "عرض سعر";
+    const quoteStatusClass = (status: string) =>
+      status === "محول إلى فاتورة" ? "quote-status quote-status--converted" :
+      status === "أمر بيع" ? "quote-status quote-status--order" :
+      status === "ملغي" ? "quote-status quote-status--cancelled" : "quote-status quote-status--open";
+    const quoteTaxName = (line: InvoiceLine) => quoteTaxRates.find((tax) => tax.id === line.taxId)?.name || "بدون ضريبة";
+    const setQuoteBranch = (nextBranchId: string) => {
+      setBranchId(nextBranchId);
+      setLineBranchId(nextBranchId);
+      if (warehouseMode === "single") {
+        setCart((old) => old.map((line) => ({ ...line, branchId: nextBranchId })));
+      }
+    };
     const closeModal = () => { setMode("list"); setActionMenuId(""); };
     const beginCreate = () => {
-      setSelectedId(""); setPartyId(""); setBranchId(activeBranches[0]?.id || ""); setQuoteDate(today());
-      setValidUntil(""); setNotes(""); setDiscountPercent("0"); setBottomTab("discount");
-      setItemId(activeItems[0]?.id || ""); setVariantId(""); setQuantity("1"); setPrice(""); setCart([]);
+      const defaultBranch = activeBranches[0]?.id || "";
+      setSelectedId(""); setPartyId(""); setBranchId(defaultBranch); setQuoteCode(nextCode()); setQuoteDate(today());
+      setValidUntil(""); setNotes(""); setDiscountPercent("0"); setBottomTab("discount"); setWarehouseMode("single");
+      setItemId(activeItems[0]?.id || ""); setVariantId(""); setQuantity("1"); setPrice(""); setLineDescription("");
+      setLineDiscount("0"); setLineDiscountType("p"); setLineTaxId(defaultQuoteTaxId); setLineBranchId(defaultBranch);
+      setCart([]); setAttachments([]);
       setMode("create");
     };
     const openQuote = (quote: SalesQuote) => { setSelectedId(quote.id); setMode("view"); setActionMenuId(""); };
     const beginEdit = (quote: SalesQuote) => {
-      if (quote.status !== "مفتوح" || quote.invoiceRef) return feedback("لا يمكن تعديل عرض سعر غير مفتوح أو تم تحويله.", "error");
-      const oldGross = sum(quote.cart.map((line) => line.q * line.p));
-      setSelectedId(quote.id); setPartyId(quote.partyId); setBranchId(quote.branchId); setQuoteDate(quote.date);
+      if (!["مفتوح", "أمر بيع"].includes(quote.status) || quote.invoiceRef) return feedback("لا يمكن تعديل عرض سعر أو أمر بيع تم تحويله أو إلغاؤه.", "error");
+      const baseAfterLineDiscount = Math.max(0, sum(quote.cart.map((line) => line.q * line.p - lineDiscountAmount(line))));
+      const globalDiscount = Number(quote.invoiceDiscountAmount ?? Math.max(0, quote.disc - sum(quote.cart.map(lineDiscountAmount))));
+      setSelectedId(quote.id); setPartyId(quote.partyId); setBranchId(quote.branchId); setQuoteCode(quote.code); setQuoteDate(quote.date);
       setValidUntil(quote.validUntil || ""); setNotes(quote.notes || "");
-      setDiscountPercent(String(oldGross > 0 ? Math.round((quote.disc / oldGross) * 10000) / 100 : 0));
-      setBottomTab("discount"); setCart(quote.cart.map((line) => ({ ...line })));
-      setItemId(activeItems[0]?.id || ""); setVariantId(""); setQuantity("1"); setPrice("");
+      setDiscountPercent(String(baseAfterLineDiscount > 0 ? Math.round((globalDiscount / baseAfterLineDiscount) * 10000) / 100 : 0));
+      setBottomTab("discount"); setWarehouseMode(quote.warehouseMode || (quote.cart.some((line) => line.branchId && line.branchId !== quote.branchId) ? "per-item" : "single"));
+      setCart(quote.cart.map((line) => ({ ...line })));
+      setAttachments(Array.isArray(quote.attachments) ? quote.attachments.map((file) => ({ ...file })) : []);
+      setItemId(activeItems[0]?.id || ""); setVariantId(""); setQuantity("1"); setPrice(""); setLineDescription("");
+      setLineDiscount("0"); setLineDiscountType("p"); setLineTaxId(defaultQuoteTaxId); setLineBranchId(quote.branchId);
       setMode("edit"); setActionMenuId("");
     };
     const addLine = () => {
-      if (!itemId) return feedback("اختر الصنف أولًا.", "error");
-      if (currentItem?.variants?.length && !currentVariant) return feedback("اختر المقاس واللون للصنف أولًا.", "error");
+      if (!itemId || !currentItem) return feedback("اختر الصنف أولًا.", "error");
+      if (currentItem.variants?.length && !currentVariant) return feedback("اختر المقاس واللون للصنف أولًا.", "error");
       const q = Number(quantity);
-      const p = canEditSalePrice && price.trim() ? Number(price) : Number(currentVariant?.price ?? currentItem?.price ?? 0);
+      const p = canEditSalePrice && price.trim() ? Number(price) : Number(currentVariant?.price ?? currentItem.price ?? 0);
+      const selectedBranchId = warehouseMode === "per-item" ? lineBranchId : branchId;
+      if (!selectedBranchId || !activeBranches.some((entry) => entry.id === selectedBranchId)) return feedback("اختر فرعًا نشطًا للبند.", "error");
       if (!Number.isFinite(q) || q <= 0 || !Number.isFinite(p) || p < 0) return feedback("تحقق من الكمية والسعر.", "error");
+      const selectedTax = quoteTaxRates.find((tax) => tax.id === lineTaxId);
+      if (lineTaxId && !selectedTax) return feedback("الضريبة المحددة غير موجودة في إعدادات النظام.", "error");
+      const rawLineDiscount = Number(lineDiscount) || 0;
+      const rowGross = q * p;
+      const rowDiscount = lineDiscountType === "p" ? rowGross * rawLineDiscount / 100 : rawLineDiscount;
+      if (!Number.isFinite(rawLineDiscount) || rawLineDiscount < 0 || rowDiscount > rowGross + 0.01) return feedback("خصم البند غير صحيح.", "error");
+      if (!canApplyQuoteItemDiscount && rawLineDiscount > 0) return feedback("خصم البنود معطل حسب إعدادات النظام.", "error");
+      const newLine: InvoiceLine = {
+        itemId,
+        ...(variantId ? { variantId } : {}),
+        q, p,
+        cost: Number(currentVariant?.cost ?? currentItem.cost ?? 0),
+        description: lineDescription.trim() || currentItem.n,
+        unit: currentItem.unit || "—",
+        discount: canApplyQuoteItemDiscount ? rawLineDiscount : 0,
+        discountType: lineDiscountType,
+        taxId: selectedTax?.id || "",
+        taxRate: Number(selectedTax?.rate || 0),
+        taxIncluded: Boolean(selectedTax?.included),
+        branchId: selectedBranchId
+      };
+      const rowKey = (line: InvoiceLine) =>
+        line.itemId + "::" + String(line.variantId || "") + "::" + String(line.branchId || branchId);
       setCart((old) => {
-        const existing = old.find((line) => line.itemId === itemId && String(line.variantId || "") === String(variantId || ""));
-        if (existing) return old.map((line) => line.itemId === itemId && String(line.variantId || "") === String(variantId || "") ? { ...line, q: line.q + q, p } : line);
-        return [...old, { itemId, ...(variantId ? { variantId } : {}), q, p, cost: Number(currentVariant?.cost ?? currentItem?.cost ?? 0) }];
+        const existing = old.find((line) => rowKey(line) === rowKey(newLine));
+        if (existing) return old.map((line) => rowKey(line) === rowKey(newLine) ? { ...line, q: Number(line.q) + q, p } : line);
+        return [...old, newLine];
       });
-      setQuantity("1"); setPrice("");
+      setQuantity("1"); setPrice(""); setLineDescription(""); setLineDiscount("0"); setLineTaxId(defaultQuoteTaxId);
     };
-    const saveQuote = async (event: FormEvent) => {
-      event.preventDefault();
+    const addQuoteAttachments = async (event: ChangeEvent<HTMLInputElement>) => {
+      const files = Array.from(event.target.files || []);
+      if (!files.length) return;
+      if (files.some((file) => file.size > 2 * 1024 * 1024) ||
+          attachments.reduce((total, file) => total + file.size, 0) + files.reduce((total, file) => total + file.size, 0) > 5 * 1024 * 1024) {
+        feedback("الحد الأقصى للمرفق الواحد 2 ميجابايت ومجموع المرفقات 5 ميجابايت.", "error");
+        event.target.value = "";
+        return;
+      }
+      try {
+        const loaded = await Promise.all(files.map((file) => new Promise<QuoteAttachment>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve({ name: file.name, type: file.type, size: file.size, dataUrl: String(reader.result || "") });
+          reader.onerror = () => reject(new Error("تعذر قراءة أحد المرفقات."));
+          reader.readAsDataURL(file);
+        })));
+        setAttachments((old) => [...old, ...loaded]);
+      } catch (error) {
+        feedback(error instanceof Error ? error.message : "تعذر تحميل المرفق.", "error");
+      } finally {
+        event.target.value = "";
+      }
+    };
+    const persistQuote = async (status: "مفتوح" | "أمر بيع") => {
       if (!partyId || !activeCustomer.some((party) => party.id === partyId)) return feedback("اختر عميلًا نشطًا من سجل العملاء.", "error");
       if (!branchId || !activeBranches.some((branch) => branch.id === branchId)) return feedback("اختر فرعًا نشطًا.", "error");
+      if (!quoteCode.trim()) return feedback("رقم عرض السعر مطلوب.", "error");
+      if (!quoteDate || (validUntil && validUntil < quoteDate)) return feedback("تاريخ الصلاحية لا يمكن أن يسبق تاريخ الإصدار.", "error");
       if (!cart.length) return feedback("أضف صنفًا واحدًا على الأقل.", "error");
-      if (canApplyInvoiceDiscount && (!Number.isFinite(percentValue) || percentValue < 0 || percentValue > 100)) return feedback("نسبة الخصم يجب أن تكون بين 0 و100٪.", "error");
-      if (appliedDiscount < 0 || appliedDiscount > gross) return feedback("قيمة الخصم الحالية أكبر من إجمالي البنود؛ راجع الخصم أو الأصناف.", "error");
+      if (cart.some((line) => !lineItem(line) || !activeBranches.some((branch) => branch.id === String(line.branchId || branchId)))) {
+        return feedback("يوجد صنف أو فرع غير متاح في بنود العرض.", "error");
+      }
+      if (canApplyInvoiceDiscount && (!Number.isFinite(percentValue) || percentValue < 0 || percentValue > 100)) {
+        return feedback("نسبة الخصم يجب أن تكون بين 0 و100٪.", "error");
+      }
+      if (canApplyQuoteItemDiscount === false && lineDiscountTotal > 0) return feedback("خصم البنود معطل حسب إعدادات النظام.", "error");
+      if (appliedDiscount < 0 || appliedDiscount > gross + 0.01) return feedback("قيمة الخصم أكبر من إجمالي البنود.", "error");
       if (net <= 0) return feedback("إجمالي عرض السعر يجب أن يكون أكبر من صفر.", "error");
+      const editingExistingOrder = mode === "edit" && selected?.status === "أمر بيع";
+      if (status === "أمر بيع" && validUntil && validUntil < today() && !editingExistingOrder) {
+        return feedback("انتهت صلاحية العرض؛ لا يمكن حفظه كأمر بيع جديد.", "error");
+      }
       const quote: SalesQuote = {
         id: mode === "edit" && selected ? selected.id : makeId(),
-        code: mode === "edit" && selected ? selected.code : nextCode(),
-        partyId, branchId, cart,
+        code: quoteCode.trim(),
+        partyId, branchId,
+        cart: cart.map((line) => ({ ...line, branchId: String(line.branchId || branchId) })),
         disc: appliedDiscount,
+        invoiceDiscountAmount: invoiceDiscountValue,
+        taxAmount: quoteTaxAmount,
+        taxIncludedAmount: quoteIncludedTaxAmount,
         total: net,
-        date: quoteDate, validUntil: validUntil || undefined, notes: notes.trim(),
+        date: quoteDate,
+        validUntil: validUntil || undefined,
+        notes: notes.trim(),
+        attachments,
+        warehouseMode,
         discountApprovedBy: mode === "edit" && selected?.discountApprovedBy
           ? selected.discountApprovedBy
           : (["admin", "manager", "مدير", "مدير النظام", "مدير فرع"].includes(String(userRole || "").toLowerCase()) ? (username || userRole || "") : ""),
         createdBy: mode === "edit" ? selected?.createdBy : (username || ""),
-        status: "مفتوح",
+        status,
         createdAt: mode === "edit" && selected ? selected.createdAt : new Date().toISOString()
       };
       if (!(await run("quote.save", { quote }))) return;
       setSelectedId(quote.id); setMode("view"); setActionMenuId("");
-      feedback(mode === "edit" ? "تم حفظ تعديلات عرض السعر." : "تم حفظ عرض السعر بنجاح.");
+      feedback(status === "أمر بيع" ? "تم حفظ أمر البيع بنجاح." : mode === "edit" ? "تم حفظ تعديلات عرض السعر." : "تم حفظ عرض السعر بنجاح.");
+    };
+    const saveQuote = async (event: FormEvent) => {
+      event.preventDefault();
+      await persistQuote(mode === "edit" && selected?.status === "أمر بيع" ? "أمر بيع" : "مفتوح");
+    };
+    const updateQuoteStatus = async (quote: SalesQuote, status: "مفتوح" | "أمر بيع") => {
+      if (quote.invoiceRef || quote.status === "محول إلى فاتورة") return feedback("لا يمكن تغيير حالة عرض سعر تم تحويله إلى فاتورة.", "error");
+      if (quote.status === "ملغي") return feedback("لا يمكن تغيير حالة عرض سعر ملغي.", "error");
+      if (quote.validUntil && quote.validUntil < today()) return feedback("انتهت صلاحية العرض ولا يمكن تحويله إلى أمر بيع أو إعادته كعرض سعر مفتوح.", "error");
+      const ok = await run("quote.save", { quote: { ...quote, status } });
+      if (ok) {
+        setSelectedId(quote.id); setMode("view"); setActionMenuId("");
+        feedback(status === "أمر بيع" ? "تم تحويل العرض إلى أمر بيع دون ترحيل المخزون أو الحسابات." : "تم حفظ المستند كعرض سعر.");
+      }
     };
     const beginConvert = (quote: SalesQuote) => {
       if (quote.invoiceRef || quote.status === "محول إلى فاتورة") return feedback("عرض السعر تم تحويله بالفعل.", "error");
-      if (quote.status !== "مفتوح") return feedback("لا يمكن تحويل عرض سعر غير مفتوح.", "error");
-      if (quote.validUntil && quote.validUntil < today()) return feedback("انتهت صلاحية عرض السعر.", "error");
+      if (!["مفتوح", "أمر بيع"].includes(quote.status)) return feedback("لا يمكن تحويل مستند ملغي أو غير مفتوح.", "error");
+      if (quote.status === "مفتوح" && quote.validUntil && quote.validUntil < today()) return feedback("انتهت صلاحية عرض السعر.", "error");
       setSelectedId(quote.id); setInvoiceDate(today()); setInvoicePay("-1"); setMode("convert"); setActionMenuId("");
     };
     const convertToInvoice = async () => {
-      if (!selected || selected.invoiceRef || selected.status !== "مفتوح") return feedback("عرض السعر غير متاح للتحويل.", "error");
+      if (!selected || selected.invoiceRef || !["مفتوح", "أمر بيع"].includes(selected.status)) return feedback("عرض السعر غير متاح للتحويل.", "error");
       const ok = await run("quote.convert", { quoteId: selected.id, invoiceDate, pay: Number(invoicePay) });
       if (!ok) return;
-      feedback("تم تحويل عرض السعر إلى فاتورة مبيعات وتحديث المخزون والحسابات.");
+      feedback("تم تحويل عرض السعر / أمر البيع إلى فاتورة مبيعات وتحديث المخزون والحسابات.");
       setMode("view");
     };
     const duplicateQuote = async (quote: SalesQuote) => {
@@ -1171,7 +1318,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         const variantText = variant ? " (" + [variant.color, variant.size, variant.model].filter(Boolean).join(" - ") + ")" : "";
         return (item?.n || "صنف غير موجود") + variantText + " | " + line.q + " × " + formatMoney(line.p) + " = " + formatMoney(line.q * line.p);
       });
-      const shareText = [snapshot.name, "عرض سعر: " + selected.code, "العميل: " + partyName(selected.partyId), "التاريخ: " + dateText(selected.date), "الإجمالي: " + formatMoney(selected.total), ...itemLines].join("\n");
+      const shareText = [snapshot.name, quoteStatusText(selected.status) + ": " + selected.code, "العميل: " + partyName(selected.partyId), "التاريخ: " + dateText(selected.date), "الإجمالي: " + formatMoney(selected.total), ...itemLines].join("\n");
       try {
         if (navigator.share) await navigator.share({ title: "عرض سعر " + selected.code, text: shareText });
         else if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(shareText); feedback("تم نسخ تفاصيل عرض السعر."); }
@@ -1192,7 +1339,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       <div className={"quote-filter-panel" + (filtersOpen ? " is-open" : "")}>
         <label className="quote-field"><span>رقم عرض السعر أو العميل</span><input value={search} onChange={(event) => { setSearch(event.target.value); setPageNumber(1); }} placeholder="ابحث برقم العرض أو اسم العميل" /></label>
         <label className="quote-field"><span>الحالة</span><select value={filterStatus} onChange={(event) => { setFilterStatus(event.target.value); setPageNumber(1); }}>
-          <option value="">كل الحالات</option><option value="مفتوح">عرض سعر مفتوح</option><option value="محول إلى فاتورة">محول إلى فاتورة</option><option value="ملغي">ملغي</option>
+          <option value="">كل الحالات</option><option value="مفتوح">عرض سعر</option><option value="أمر بيع">أمر بيع</option><option value="محول إلى فاتورة">محول إلى فاتورة</option><option value="ملغي">ملغي</option>
         </select></label>
         <button type="button" className="quote-btn quote-btn--light" onClick={() => { setSearch(""); setFilterStatus(""); setPageNumber(1); }}>إعادة ضبط</button>
       </div>
@@ -1204,17 +1351,18 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
               <button type="button" className="quote-dots" aria-label="خيارات عرض السعر" aria-expanded={actionMenuId === quote.id} onClick={() => setActionMenuId((current) => current === quote.id ? "" : quote.id)}>⋮</button>
               {actionMenuId === quote.id && <div className="quote-action-menu">
                 <button type="button" onClick={() => openQuote(quote)}>عرض التفاصيل</button>
-                {quote.status === "مفتوح" && <button type="button" onClick={() => beginConvert(quote)}>تحويل إلى فاتورة</button>}
-                {quote.status === "مفتوح" && <button type="button" onClick={() => beginEdit(quote)}>تعديل العرض</button>}
-                <button type="button" onClick={() => void duplicateQuote(quote)}>تكرار العرض</button>
-                {quote.status === "مفتوح" && !quote.invoiceRef && <button type="button" className="is-danger" onClick={() => void deleteQuote(quote)}>حذف العرض</button>}
+                {quote.status === "مفتوح" && <button type="button" onClick={() => void updateQuoteStatus(quote, "أمر بيع")}>حفظ كأمر بيع</button>}
+                {["مفتوح", "أمر بيع"].includes(quote.status) && <button type="button" onClick={() => beginConvert(quote)}>إنشاء فاتورة مبيعات</button>}
+                {["مفتوح", "أمر بيع"].includes(quote.status) && <button type="button" onClick={() => beginEdit(quote)}>تعديل المستند</button>}
+                <button type="button" onClick={() => void duplicateQuote(quote)}>تكرار المستند</button>
+                {["مفتوح", "أمر بيع"].includes(quote.status) && !quote.invoiceRef && <button type="button" className="is-danger" onClick={() => void deleteQuote(quote)}>حذف المستند</button>}
               </div>}
             </div></td>
-            <td dir="ltr">{quote.invoiceRef || "—"}</td><td><span className={quoteStatusClass(quote.status)}>{quote.status}</span></td>
+            <td dir="ltr">{quote.invoiceRef || "—"}</td><td><span className={quoteStatusClass(quote.status)}>{quoteStatusText(quote.status)}</span></td>
             <td>{dateText(quote.date)}</td><td><strong>{formatMoney(quote.total)}</strong></td>
             <td><b className="quote-document-code" dir="ltr">{quote.code}</b><small className="quote-client-name">{partyName(quote.partyId)}</small></td>
           </tr>)}
-          {!pagedQuotes.length && <tr><td colSpan={6} className="quote-empty">لا توجد عروض أسعار محفوظة تطابق البحث. لن تظهر هنا إلا العروض المسجلة فعليًا في النظام.</td></tr>}
+          {!pagedQuotes.length && <tr><td colSpan={6} className="quote-empty">لا توجد عروض أسعار أو أوامر بيع مسجلة تطابق البحث. ستظهر هنا المستندات المحفوظة فعليًا فقط.</td></tr>}
         </tbody>
       </table></div>
       <div className="quote-pagination">
@@ -1225,13 +1373,13 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         <span>من {pageCount}</span>
         <select value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setPageNumber(1); }}>
           <option value={10}>10</option><option value={20}>20</option><option value={50}>50</option><option value={100}>100</option>
-        </select><small>إجمالي العروض: {visibleQuotes.length}</small>
+        </select><small>إجمالي المستندات: {visibleQuotes.length}</small>
       </div>
     </>;
 
     const renderEditor = () => <form className="quote-form" onSubmit={saveQuote}>
       <div className="quote-form-row">
-        <label className="quote-field"><span>الرقم</span><input value={mode === "edit" && selected ? selected.code : "يُنشأ تلقائيًا عند الحفظ"} readOnly dir="ltr" /></label>
+        <label className="quote-field"><span>الرقم</span><input value={quoteCode} readOnly={!canEditInvoiceNo} dir="ltr" onChange={(event) => setQuoteCode(event.target.value)} /></label>
         <label className="quote-field"><span>تاريخ الإصدار <b>*</b></span><input type="date" value={quoteDate} onChange={(event) => setQuoteDate(event.target.value)} required /></label>
       </div>
       <div className="quote-client-field">
@@ -1241,49 +1389,79 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       </div>
       <div className="quote-form-row">
         <label className="quote-field"><span>صالح حتى</span><input type="date" value={validUntil} min={quoteDate} onChange={(event) => setValidUntil(event.target.value)} /></label>
-        <label className="quote-field"><span>الفرع</span><select value={branchId} onChange={(event) => setBranchId(event.target.value)} required>
+        <label className="quote-field"><span>الفرع الافتراضي</span><select value={branchId} onChange={(event) => setQuoteBranch(event.target.value)} required>
           {activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}
         </select></label>
       </div>
       <div className="quote-items-section">
         <div className="quote-section-heading"><b>بنود عرض السعر</b><span>{cart.length} بند</span></div>
-        <div className="quote-add-line">
+        <div className="quote-add-line quote-add-line--extended">
           <label className="quote-field"><span>الصنف</span><select value={itemId} onChange={(event) => { setItemId(event.target.value); setVariantId(""); setPrice(""); }}>
             <option value="">اختر صنفًا مسجلًا</option>{activeItems.map((item) => <option key={item.id} value={item.id}>{item.code} · {item.n}</option>)}
           </select></label>
           {currentItem?.variants?.length ? <label className="quote-field"><span>المقاس واللون / المتغير</span><select value={variantId} onChange={(event) => { setVariantId(event.target.value); setPrice(""); }}>
             <option value="">اختر المتغير</option>{currentItem.variants.filter((variant) => !variant.off).map((variant) => <option key={variant.id} value={variant.id}>{[variant.color, variant.size, variant.model].filter(Boolean).join(" · ")}</option>)}
           </select></label> : null}
+          {warehouseMode === "per-item" && <label className="quote-field"><span>المستودع</span><select value={lineBranchId} onChange={(event) => setLineBranchId(event.target.value)}>
+            {activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}
+          </select></label>}
+          <label className="quote-field"><span>الوصف</span><input value={lineDescription} onChange={(event) => setLineDescription(event.target.value)} placeholder={currentItem?.n || "وصف البند"} /></label>
           <label className="quote-field quote-quantity-field"><span>الكمية</span><input type="number" min="0.01" step="0.01" value={quantity} onChange={(event) => setQuantity(event.target.value)} /></label>
-          <label className="quote-field quote-price-field"><span>سعر الوحدة</span><input type="number" min="0" step="0.01" value={price} placeholder={String(currentVariant?.price ?? currentItem?.price ?? "")} disabled={!canEditSalePrice} onChange={(event) => setPrice(event.target.value)} /></label>
+          <label className="quote-field quote-price-field"><span>السعر</span><input type="number" min="0" step="0.01" value={price} placeholder={String(currentVariant?.price ?? currentItem?.price ?? "")} disabled={!canEditSalePrice} onChange={(event) => setPrice(event.target.value)} /></label>
+          <label className="quote-field"><span>الخصم</span><div className="quote-number-wrap"><input type="number" min="0" step="0.01" value={lineDiscount} disabled={!canApplyQuoteItemDiscount} onChange={(event) => setLineDiscount(event.target.value)} /><select aria-label="نوع خصم البند" value={lineDiscountType} disabled={!canApplyQuoteItemDiscount} onChange={(event) => setLineDiscountType(event.target.value as "p" | "v")}><option value="p">%</option><option value="v">ج.م</option></select></div></label>
+          <label className="quote-field"><span>الضريبة</span><select value={lineTaxId} onChange={(event) => setLineTaxId(event.target.value)}>
+            <option value="">بدون ضريبة</option>{quoteTaxRates.map((tax) => <option key={tax.id} value={tax.id}>{tax.name} · {tax.rate}%{tax.included ? " شامل" : ""}</option>)}
+          </select></label>
           <button type="button" className="quote-btn quote-btn--primary quote-add-button" onClick={addLine}>＋ إضافة بند</button>
         </div>
-        <div className="quote-items-table-wrap"><table className="quote-items-table">
-          <thead><tr><th>الصنف</th><th>المقاس / اللون</th><th>الكمية</th><th>الوحدة</th><th>السعر</th><th>الإجمالي</th><th></th></tr></thead>
+        <div className="quote-items-table-wrap"><table className="quote-items-table quote-items-table--full">
+          <thead><tr><th>الصنف</th>{warehouseMode === "per-item" && <th>المستودع</th>}<th>الوصف</th><th>الكمية</th><th>الوحدة</th><th>السعر</th><th>الخصم</th><th>الضريبة</th><th>الإجمالي</th><th></th></tr></thead>
           <tbody>
             {cart.map((line, index) => {
               const item = lineItem(line); const variant = lineVariant(line);
-              return <tr key={line.itemId + "::" + String(line.variantId || "")}>
-                <td>{item?.n || "صنف غير موجود"}</td><td>{variant ? [variant.color, variant.size, variant.model].filter(Boolean).join(" · ") : "—"}</td>
+              const base = Number(line.q) * Number(line.p);
+              const discounted = Math.max(0, base - lineDiscountAmount(line));
+              const lineTax = Number(line.taxRate || 0) > 0 ? (line.taxIncluded ? discounted * Number(line.taxRate) / (100 + Number(line.taxRate)) : discounted * Number(line.taxRate) / 100) : 0;
+              const lineTotal = discounted + (line.taxIncluded ? 0 : lineTax);
+              return <tr key={line.itemId + "::" + String(line.variantId || "") + "::" + String(line.branchId || branchId)}>
+                <td>{item?.n || "صنف غير موجود"}{variant ? <small className="quote-row-subtext">{[variant.color, variant.size, variant.model].filter(Boolean).join(" · ")}</small> : null}</td>
+                {warehouseMode === "per-item" && <td><select className="quote-inline-select" value={line.branchId || branchId} onChange={(event) => setCart((old) => old.map((entry, at) => at === index ? { ...entry, branchId: event.target.value } : entry))}>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</select></td>}
+                <td><input className="quote-inline-description" value={line.description || item?.n || ""} onChange={(event) => setCart((old) => old.map((entry, at) => at === index ? { ...entry, description: event.target.value } : entry))} /></td>
                 <td><input className="quote-inline-number" type="number" min="0.01" step="0.01" value={line.q} onChange={(event) => setCart((old) => old.map((entry, at) => at === index ? { ...entry, q: Number(event.target.value) || 0 } : entry))} /></td>
-                <td>{item?.unit || "—"}</td>
+                <td><input className="quote-inline-description" aria-label="الوحدة" value={line.unit || item?.unit || "—"} onChange={(event) => setCart((old) => old.map((entry, at) => at === index ? { ...entry, unit: event.target.value } : entry))} /></td>
                 <td><input className="quote-inline-number" type="number" min="0" step="0.01" value={line.p} disabled={!canEditSalePrice} onChange={(event) => setCart((old) => old.map((entry, at) => at === index ? { ...entry, p: Number(event.target.value) || 0 } : entry))} /></td>
-                <td><strong>{formatMoney(line.q * line.p)}</strong></td>
+                <td><div className="quote-inline-discount"><input className="quote-inline-number" type="number" min="0" step="0.01" value={Number(line.discount || 0)} disabled={!canApplyQuoteItemDiscount} onChange={(event) => setCart((old) => old.map((entry, at) => at === index ? { ...entry, discount: Number(event.target.value) || 0 } : entry))} /><select value={line.discountType || "p"} disabled={!canApplyQuoteItemDiscount} onChange={(event) => setCart((old) => old.map((entry, at) => at === index ? { ...entry, discountType: event.target.value as "p" | "v" } : entry))}><option value="p">%</option><option value="v">ج.م</option></select></div></td>
+                <td><select className="quote-inline-select" aria-label="ضريبة البند" value={line.taxId || ""} onChange={(event) => {
+                  const tax = quoteTaxRates.find((entry) => entry.id === event.target.value);
+                  setCart((old) => old.map((entry, at) => at === index ? {
+                    ...entry,
+                    taxId: tax?.id || "",
+                    taxRate: Number(tax?.rate || 0),
+                    taxIncluded: Boolean(tax?.included)
+                  } : entry));
+                }}>
+                  <option value="">بدون ضريبة</option>
+                  {quoteTaxRates.map((tax) => <option key={tax.id} value={tax.id}>{tax.name} · {tax.rate}%{tax.included ? " شامل" : ""}</option>)}
+                </select></td>
+                <td><strong>{formatMoney(lineTotal)}</strong></td>
                 <td><button type="button" className="quote-remove-line" aria-label="حذف البند" onClick={() => setCart((old) => old.filter((_, at) => at !== index))}>×</button></td>
               </tr>;
             })}
-            {!cart.length && <tr><td colSpan={7} className="quote-empty">اختر صنفًا من الأصناف الفعلية المسجلة لإضافته إلى العرض.</td></tr>}
+            {!cart.length && <tr><td colSpan={warehouseMode === "per-item" ? 10 : 9} className="quote-empty">اختر صنفًا من الأصناف الفعلية المسجلة لإضافته إلى العرض.</td></tr>}
           </tbody>
         </table></div>
       </div>
       <div className="quote-totals">
         <div><span>الإجمالي قبل الخصم</span><b>{formatMoney(gross)}</b></div>
-        <div><span>قيمة الخصم</span><b>{formatMoney(appliedDiscount)}</b></div>
-        <div className="quote-grand-total"><span>الإجمالي النهائي</span><strong>{formatMoney(canApplyInvoiceDiscount ? net : gross)}</strong></div>
+        <div><span>خصم البنود</span><b>{formatMoney(lineDiscountTotal)}</b></div>
+        <div><span>خصم العرض</span><b>{formatMoney(invoiceDiscountValue)}</b></div>
+        <div><span>الضريبة</span><b>{formatMoney(quoteTaxAmount)}</b></div>
+        {quoteIncludedTaxAmount > 0 && <div><span>الضريبة المشمولة داخل السعر</span><b>{formatMoney(quoteIncludedTaxAmount)}</b></div>}
+        <div className="quote-grand-total"><span>الإجمالي النهائي</span><strong>{formatMoney(net)}</strong></div>
       </div>
       <div className="quote-bottom-tabs">
         <button type="button" className={bottomTab === "discount" ? "active" : ""} onClick={() => setBottomTab("discount")}>الخصم</button>
-        <button type="button" className={bottomTab === "warehouse" ? "active" : ""} onClick={() => setBottomTab("warehouse")}>المخزون</button>
+        <button type="button" className={bottomTab === "warehouse" ? "active" : ""} onClick={() => setBottomTab("warehouse")}>المستودع</button>
       </div>
       {bottomTab === "discount" ? <div className="quote-tab-content">
         <label className="quote-field quote-discount-field"><span>الخصم على مستوى عرض السعر</span>
@@ -1291,106 +1469,144 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           {!canApplyInvoiceDiscount && <small>الخصم غير متاح حسب صلاحيات المستخدم وإعدادات النظام.</small>}
         </label>
       </div> : <div className="quote-tab-content quote-warehouse-content">
-        <label className="quote-field"><span>الفرع المسؤول عن المخزون</span><select value={branchId} onChange={(event) => setBranchId(event.target.value)}>
-          {activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}
-        </select></label>
-        <small>عرض السعر مرتبط بفرع فعلي مسجل، ويُستخدم الفرع نفسه عند تحويله إلى فاتورة وتحديث المخزون.</small>
+        <div className="quote-warehouse-mode">
+          <label><input type="radio" name="quoteWarehouseMode" checked={warehouseMode === "single"} onChange={() => { setWarehouseMode("single"); setCart((old) => old.map((line) => ({ ...line, branchId }))); }} /> مستودع واحد لكل البنود</label>
+          <label><input type="radio" name="quoteWarehouseMode" checked={warehouseMode === "per-item"} onChange={() => { setWarehouseMode("per-item"); setCart((old) => old.map((line) => ({ ...line, branchId: line.branchId || branchId }))); }} /> مستودع لكل بند</label>
+        </div>
+        {warehouseMode === "single" && <label className="quote-field"><span>المستودع الافتراضي</span><select value={branchId} onChange={(event) => setQuoteBranch(event.target.value)}>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</select></label>}
+        <small>المخزون لا يتغير عند حفظ عرض السعر أو أمر البيع؛ يتم الترحيل عند إصدار فاتورة المبيعات فقط.</small>
       </div>}
       <div className="quote-notes-grid">
         <label className="quote-field"><span>ملاحظات وشروط العرض</span><textarea value={notes} onChange={(event) => setNotes(event.target.value)} rows={3} /></label>
-        <div className="quote-data-note"><b>مصدر البيانات</b><span>العملاء والأصناف والأسعار والفروع مأخوذة من سجلات النظام الحالية، ولا تُضاف سجلات افتراضية.</span></div>
+        <div className="quote-attachment-panel">
+          <b>المرفقات</b>
+          <label className="quote-upload-zone">اضغط لاختيار الملفات<input type="file" multiple onChange={(event) => void addQuoteAttachments(event)} /></label>
+          {attachments.map((file, index) => <div className="quote-attachment-row" key={file.name + index}><span>{file.name} · {Math.ceil(file.size / 1024)} ك.ب</span><button type="button" onClick={() => setAttachments((old) => old.filter((_, at) => at !== index))}>حذف</button></div>)}
+        </div>
       </div>
       <div className="quote-modal-footer">
         <button type="button" className="quote-btn quote-btn--light" onClick={closeModal}>إلغاء</button>
-        <button type="submit" className="quote-btn quote-btn--cyan">{mode === "edit" ? "حفظ التعديلات" : "حفظ عرض السعر"}</button>
+        <button type="button" className="quote-btn quote-btn--success" onClick={() => void persistQuote("أمر بيع")}>حفظ كأمر بيع</button>
+        <button type="submit" className="quote-btn quote-btn--cyan">حفظ كعرض سعر</button>
       </div>
     </form>;
 
     const renderView = () => selected ? <>
       <div className="quote-summary-grid">
         <article><small>العميل</small><b className="quote-value-link">{partyName(selected.partyId)}</b></article>
-        <article><small>الحالة</small><b className={selected.status === "محول إلى فاتورة" ? "quote-value-green" : "quote-value-cyan"}>{selected.status}</b></article>
+        <article><small>الحالة</small><b className={selected.status === "محول إلى فاتورة" || selected.status === "أمر بيع" ? "quote-value-green" : "quote-value-cyan"}>{quoteStatusText(selected.status)}</b></article>
         <article><small>المستند</small><div className="quote-document-actions">
           <button type="button" onClick={() => void printDocument()}>طباعة</button><button type="button" onClick={() => void saveDocumentPdf()}>PDF</button><button type="button" className="quote-share-button" onClick={() => void shareSelectedQuote()}>مشاركة</button>
         </div></article>
         <article><small>المستخدم</small><b>{selected.createdBy || "—"}</b></article>
       </div>
       <div className="quote-view-meta">
-        <div><small>رقم عرض السعر</small><b dir="ltr">{selected.code}</b></div><div><small>تاريخ الإصدار</small><b>{dateText(selected.date)}</b></div>
-        <div><small>صالح حتى</small><b>{selected.validUntil ? dateText(selected.validUntil) : "—"}</b></div><div><small>الفرع</small><b>{branchName(selected.branchId)}</b></div>
+        <div><small>رقم المستند</small><b dir="ltr">{selected.code}</b></div>
+        <div><small>تاريخ الإصدار</small><b>{dateText(selected.date)}</b></div>
+        <div><small>صالح حتى</small><b>{selected.validUntil ? dateText(selected.validUntil) : "—"}</b></div>
+        <div><small>الفرع الافتراضي</small><b>{branchName(selected.branchId)}</b></div>
         <div><small>الفاتورة المرتبطة</small><b dir="ltr">{selected.invoiceRef || "—"}</b></div>
       </div>
-      <div className="quote-items-section"><div className="quote-section-heading"><b>بنود عرض السعر</b><span>{selected.cart.length} بند</span></div>
-        <div className="quote-items-table-wrap"><table className="quote-items-table">
-          <thead><tr><th>الصنف</th><th>المقاس / اللون</th><th>الكمية</th><th>الوحدة</th><th>السعر</th><th>الإجمالي</th></tr></thead>
-          <tbody>{selected.cart.map((line) => {
+      <div className="quote-items-section"><div className="quote-section-heading"><b>بنود {quoteStatusText(selected.status)}</b><span>{selected.cart.length} بند</span></div>
+        <div className="quote-items-table-wrap"><table className="quote-items-table quote-items-table--full">
+          <thead><tr><th>الصنف</th><th>المستودع</th><th>الوصف</th><th>المتغير</th><th>الكمية</th><th>الوحدة</th><th>السعر</th><th>الخصم</th><th>الضريبة</th><th>الإجمالي</th></tr></thead>
+          <tbody>{selected.cart.map((line, index) => {
             const item = lineItem(line); const variant = lineVariant(line);
-            return <tr key={line.itemId + "::" + String(line.variantId || "")}>
-              <td>{item?.n || "صنف محذوف"}</td><td>{variant ? [variant.color, variant.size, variant.model].filter(Boolean).join(" · ") : "—"}</td>
-              <td>{line.q}</td><td>{item?.unit || "—"}</td><td>{formatMoney(line.p)}</td><td><strong>{formatMoney(line.q * line.p)}</strong></td>
+            const grossLine = Number(line.q) * Number(line.p);
+            const rawLineDiscount = Number(line.discount || 0);
+            const discountLine = line.discountType === "p" ? grossLine * rawLineDiscount / 100 : rawLineDiscount;
+            const baseLine = Math.max(0, grossLine - discountLine);
+            const lineTax = Number(line.taxRate || 0) > 0 ? (line.taxIncluded ? baseLine * Number(line.taxRate) / (100 + Number(line.taxRate)) : baseLine * Number(line.taxRate) / 100) : 0;
+            return <tr key={line.itemId + "::" + String(line.variantId || "") + "::" + String(line.branchId || selected.branchId) + index}>
+              <td>{item?.n || "صنف محذوف"}</td>
+              <td>{branchName(String(line.branchId || selected.branchId))}</td>
+              <td>{line.description || item?.n || "—"}</td>
+              <td>{variant ? [variant.color, variant.size, variant.model].filter(Boolean).join(" · ") : "—"}</td>
+              <td>{line.q}</td><td>{line.unit || item?.unit || "—"}</td><td>{formatMoney(line.p)}</td>
+              <td>{rawLineDiscount > 0 ? formatMoney(discountLine) : "—"}</td><td>{quoteTaxName(line)}{line.taxIncluded ? " (شامل)" : ""}</td>
+              <td><strong>{formatMoney(baseLine + (line.taxIncluded ? 0 : lineTax))}</strong></td>
             </tr>;
           })}</tbody>
         </table></div>
       </div>
       <div className="quote-view-bottom">
-        <div className="quote-view-notes"><small>ملاحظات</small><p>{selected.notes || "لا توجد ملاحظات مسجلة."}</p></div>
+        <div className="quote-view-notes"><small>ملاحظات وشروط العرض</small><p>{selected.notes || "لا توجد ملاحظات مسجلة."}</p>
+          <small className="quote-attachments-heading">المرفقات</small>
+          {(selected.attachments || []).map((file, index) => <a className="quote-attachment-link" key={file.name + index} href={file.dataUrl} download={file.name}>{file.name}</a>)}
+          {!(selected.attachments || []).length && <p>لا توجد مرفقات مسجلة.</p>}
+        </div>
         <div className="quote-totals">
           <div><span>الإجمالي قبل الخصم</span><b>{formatMoney(sum(selected.cart.map((line) => line.q * line.p)))}</b></div>
           <div><span>الخصم</span><b>{formatMoney(selected.disc)}</b></div>
+          <div><span>الضريبة</span><b>{formatMoney(selected.taxAmount || 0)}</b></div>
+          {(selected.taxIncludedAmount || 0) > 0 && <div><span>ضريبة مشمولة</span><b>{formatMoney(selected.taxIncludedAmount || 0)}</b></div>}
           <div className="quote-grand-total"><span>الإجمالي النهائي</span><strong>{formatMoney(selected.total)}</strong></div>
         </div>
       </div>
       <div className="quote-modal-footer">
         <button type="button" className="quote-btn quote-btn--light" onClick={closeModal}>إغلاق</button>
-        {selected.status === "مفتوح" && <button type="button" className="quote-btn quote-btn--light" onClick={() => beginEdit(selected)}>تعديل العرض</button>}
-        {selected.status === "مفتوح" && <button type="button" className="quote-btn quote-btn--success" onClick={() => beginConvert(selected)}>إنشاء فاتورة مبيعات</button>}
+        {["مفتوح", "أمر بيع"].includes(selected.status) && !selected.invoiceRef && <button type="button" className="quote-btn quote-btn--light" onClick={() => beginEdit(selected)}>تعديل المستند</button>}
+        {["مفتوح", "أمر بيع"].includes(selected.status) && !selected.invoiceRef && <button type="button" className="quote-btn quote-btn--cyan" onClick={() => void updateQuoteStatus(selected, "مفتوح")}>حفظ كعرض سعر</button>}
+        {["مفتوح", "أمر بيع"].includes(selected.status) && !selected.invoiceRef && <button type="button" className="quote-btn quote-btn--success" onClick={() => void updateQuoteStatus(selected, "أمر بيع")}>حفظ كأمر بيع</button>}
+        {["مفتوح", "أمر بيع"].includes(selected.status) && !selected.invoiceRef && <button type="button" className="quote-btn quote-btn--primary" onClick={() => beginConvert(selected)}>إصدار فاتورة مبيعات</button>}
       </div>
       <div className="quote-print-sheet">
-        <header><h1>{snapshot.name || "—"}</h1><h2>عرض سعر</h2></header>
+        <header><h1>{snapshot.name || "—"}</h1><h2>{quoteStatusText(selected.status)}</h2></header>
         <div className="quote-print-meta">
-          <p>رقم العرض: <b dir="ltr">{selected.code}</b></p><p>العميل: <b>{partyName(selected.partyId)}</b></p>
+          <p>رقم المستند: <b dir="ltr">{selected.code}</b></p><p>العميل: <b>{partyName(selected.partyId)}</b></p>
           <p>تاريخ الإصدار: <b>{dateText(selected.date)}</b></p><p>صالح حتى: <b>{selected.validUntil ? dateText(selected.validUntil) : "—"}</b></p>
           <p>الفرع: <b>{branchName(selected.branchId)}</b></p>
         </div>
-        <table><thead><tr><th>الصنف</th><th>المتغير</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead>
-          <tbody>{selected.cart.map((line) => {
+        <table><thead><tr><th>الصنف</th><th>المتغير</th><th>المستودع</th><th>الكمية</th><th>السعر</th><th>الخصم</th><th>الإجمالي</th></tr></thead>
+          <tbody>{selected.cart.map((line, index) => {
             const item = lineItem(line); const variant = lineVariant(line);
-            return <tr key={line.itemId + "::" + String(line.variantId || "")}>
+            const rowGross = Number(line.q) * Number(line.p);
+            const rowDiscount = line.discountType === "p" ? rowGross * Number(line.discount || 0) / 100 : Number(line.discount || 0);
+            const rowBase = Math.max(0, rowGross - rowDiscount);
+            const rate = Number(line.taxRate || 0);
+            const tax = rate > 0 ? (line.taxIncluded ? rowBase * rate / (100 + rate) : rowBase * rate / 100) : 0;
+            return <tr key={line.itemId + index}>
               <td>{item?.n || "صنف محذوف"}</td><td>{variant ? [variant.color, variant.size, variant.model].filter(Boolean).join(" · ") : "—"}</td>
-              <td>{line.q}</td><td>{formatMoney(line.p)}</td><td>{formatMoney(line.q * line.p)}</td>
+              <td>{branchName(String(line.branchId || selected.branchId))}</td><td>{line.q}</td><td>{formatMoney(line.p)}</td>
+              <td>{formatMoney(rowDiscount)}</td><td>{formatMoney(rowBase + (line.taxIncluded ? 0 : tax))}</td>
             </tr>;
           })}</tbody>
         </table>
-        <div className="quote-print-total"><p>الخصم: {formatMoney(selected.disc)}</p><h3>الإجمالي النهائي: {formatMoney(selected.total)}</h3></div>
+        <div className="quote-print-total"><p>الخصم: {formatMoney(selected.disc)}</p><p>الضريبة: {formatMoney(selected.taxAmount || 0)}</p><h3>الإجمالي النهائي: {formatMoney(selected.total)}</h3></div>
         {selected.notes && <p className="quote-print-notes">ملاحظات: {selected.notes}</p>}
       </div>
-    </> : <div className="quote-empty">عرض السعر غير موجود في السجلات الحالية.</div>;
+    </> : <div className="quote-empty">المستند غير موجود في السجلات الحالية.</div>;
 
     const renderConvert = () => selected ? <>
       <div className="quote-convert-grid">
         <label className="quote-field"><span>العميل</span><input value={partyName(selected.partyId)} readOnly /></label>
-        <label className="quote-field"><span>عرض السعر المرجعي</span><input value={selected.code} readOnly dir="ltr" /></label>
+        <label className="quote-field"><span>عرض السعر / أمر البيع المرجعي</span><input value={selected.code} readOnly dir="ltr" /></label>
         <label className="quote-field"><span>تاريخ الفاتورة</span><input type="date" min={selected.date} value={invoiceDate} onChange={(event) => setInvoiceDate(event.target.value)} /></label>
         <label className="quote-field"><span>طريقة الدفع</span><select value={invoicePay} onChange={(event) => setInvoicePay(event.target.value)}>
           <option value="-1">آجل على حساب العميل</option><option value="0">نقدي — الخزينة</option><option value="1">البنك</option><option value="2">المحفظة</option>
         </select></label>
       </div>
       <div className="quote-items-section"><div className="quote-section-heading"><b>بنود الفاتورة التي سيتم إنشاؤها</b><span>{selected.cart.length} بند</span></div>
-        <div className="quote-items-table-wrap"><table className="quote-items-table"><thead><tr><th>الصنف</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead>
-          <tbody>{selected.cart.map((line) => {
+        <div className="quote-items-table-wrap"><table className="quote-items-table"><thead><tr><th>الصنف</th><th>المستودع</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead>
+          <tbody>{selected.cart.map((line, index) => {
             const item = lineItem(line); const variant = lineVariant(line);
-            return <tr key={line.itemId + "::" + String(line.variantId || "")}>
+            return <tr key={line.itemId + index}>
               <td>{item?.n || "صنف محذوف"}{variant ? " · " + [variant.color, variant.size, variant.model].filter(Boolean).join(" · ") : ""}</td>
+              <td>{branchName(String(line.branchId || selected.branchId))}</td>
               <td>{line.q}</td><td>{formatMoney(line.p)}</td><td>{formatMoney(line.q * line.p)}</td>
             </tr>;
           })}</tbody>
         </table></div>
       </div>
-      <div className="quote-totals"><div><span>الإجمالي بعد الخصم</span><strong>{formatMoney(selected.total)}</strong></div></div>
-      <p className="quote-convert-note">عند التأكيد سيتم إنشاء فاتورة مبيعات مرتبطة بهذا العرض، وتحديث المخزون وحساب العميل والقيود المحاسبية من خلال دورة النظام الحالية.</p>
+      <div className="quote-totals">
+        <div><span>الخصم</span><b>{formatMoney(selected.disc)}</b></div>
+        <div><span>الضريبة</span><b>{formatMoney(selected.taxAmount || 0)}</b></div>
+        <div className="quote-grand-total"><span>الإجمالي النهائي</span><strong>{formatMoney(selected.total)}</strong></div>
+      </div>
+      <p className="quote-convert-note">لن يتم ترحيل المخزون أو الحسابات عند حفظ عرض السعر أو أمر البيع. عند تأكيد إصدار الفاتورة سيتم تمرير المستند عبر دورة المبيعات والمخزون والقيود المحاسبية الحالية، مرة واحدة فقط.</p>
       <div className="quote-modal-footer"><button type="button" className="quote-btn quote-btn--light" onClick={() => setMode("view")}>رجوع</button>
         <button type="button" className="quote-btn quote-btn--success" onClick={() => void convertToInvoice()}>تأكيد إصدار فاتورة المبيعات</button></div>
-    </> : <div className="quote-empty">عرض السعر غير موجود في السجلات الحالية.</div>;
+    </> : <div className="quote-empty">المستند غير موجود في السجلات الحالية.</div>;
 
     return <section className="quote-screen">
       <div className="quote-page">{renderList()}</div>
