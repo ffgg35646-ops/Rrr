@@ -3846,9 +3846,87 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!Number.isInteger(account) || account < -1 || account > 2) throw new Error("طريقة الدفع غير صحيحة.");
       const grossAmount = totalOf(doc.cart, (line) => Number(line.q) * Number(line.p));
       const discount = Number(doc.disc || 0);
-      const taxAmount = Number(doc.taxAmount || 0);
+      let taxAmount = Number(doc.taxAmount || 0);
+      let taxIncludedAmount = Number(doc.taxIncludedAmount || 0);
+      const invoiceDiscountAmount = Number(doc.invoiceDiscountAmount ?? 0);
+      const settlementAmount = Number(doc.settlementAmount || 0);
       if (!Number.isFinite(discount) || discount < 0 || discount > grossAmount + taxAmount ||
-        !Number.isFinite(taxAmount) || taxAmount < 0) throw new Error("قيمة الخصم أو الضريبة غير صحيحة.");
+        !Number.isFinite(taxAmount) || taxAmount < 0 ||
+        !Number.isFinite(taxIncludedAmount) || taxIncludedAmount < 0 ||
+        !Number.isFinite(settlementAmount) || settlementAmount < 0 ||
+        !Number.isFinite(invoiceDiscountAmount) || invoiceDiscountAmount < 0) {
+        throw new Error("قيمة الخصم أو الضريبة أو التسوية غير صحيحة.");
+      }
+      const preferencesForInvoice = state.systemSettings.preferences || {};
+      const configuredInvoiceTaxes = Array.isArray(preferencesForInvoice.taxRates)
+        ? preferencesForInvoice.taxRates as Array<{ id?: string; name?: string; rate?: number; included?: boolean }>
+        : [];
+      const hasLineTaxMetadata = doc.cart.some((line) => Boolean(line.taxId) || Number(line.taxRate || 0) > 0);
+      if (!isReturn) {
+        const itemDiscountTotal = totalOf(doc.cart, (line) => {
+          const lineGross = Number(line.q) * Number(line.p);
+          const rawDiscount = Number(line.discount || 0);
+          return line.discountType === "p" ? lineGross * rawDiscount / 100 : rawDiscount;
+        });
+        const resolvedInvoiceDiscount = Number(doc.invoiceDiscountAmount ?? Math.max(0, discount - itemDiscountTotal));
+        if (Math.abs(discount - itemDiscountTotal - resolvedInvoiceDiscount) > 0.01) {
+          throw new Error("تفاصيل خصومات بنود الفاتورة غير متطابقة.");
+        }
+        for (const line of doc.cart) {
+          const lineGross = Number(line.q) * Number(line.p);
+          const rawDiscount = Number(line.discount || 0);
+          const lineDiscount = line.discountType === "p" ? lineGross * rawDiscount / 100 : rawDiscount;
+          if (!Number.isFinite(lineDiscount) || lineDiscount < 0 || lineDiscount > lineGross + 0.01) {
+            throw new Error("خصم بند الفاتورة غير صحيح.");
+          }
+        }
+        if (!doc.quoteId && !doc.purchaseOrderId && hasLineTaxMetadata) {
+          const bases = doc.cart.map((line) => {
+            const lineGross = Number(line.q) * Number(line.p);
+            const rawDiscount = Number(line.discount || 0);
+            const lineDiscount = line.discountType === "p" ? lineGross * rawDiscount / 100 : rawDiscount;
+            return Math.max(0, lineGross - lineDiscount);
+          });
+          const baseTotal = totalOf(bases, (value) => value);
+          if (resolvedInvoiceDiscount > baseTotal + 0.01) {
+            throw new Error("خصم الفاتورة لا يمكن أن يتجاوز إجمالي البنود بعد خصم البنود.");
+          }
+          let calculatedTax = 0;
+          let calculatedIncludedTax = 0;
+          doc.cart.forEach((line, index) => {
+            const selectedTax = line.taxId
+              ? configuredInvoiceTaxes.find((entry) => String(entry.id || "") === String(line.taxId))
+              : undefined;
+            if (line.taxId && !selectedTax) throw new Error("الضريبة المحددة غير موجودة في إعدادات النظام.");
+            const requestedRate = Number(line.taxRate || 0);
+            const configuredRate = selectedTax ? Number(selectedTax.rate) : 0;
+            if (requestedRate > 0 && !selectedTax) throw new Error("اختر ضريبة معرفة من إعدادات النظام بدل إدخال نسبة غير معتمدة.");
+            if (selectedTax && Math.abs(requestedRate - configuredRate) > 0.0001) {
+              throw new Error("نسبة الضريبة لا تطابق إعدادات النظام.");
+            }
+            const included = selectedTax ? Boolean(selectedTax.included) : false;
+            if (selectedTax && Boolean(line.taxIncluded) !== included) {
+              throw new Error("نوع احتساب الضريبة لا يطابق إعدادات النظام.");
+            }
+            const share = baseTotal > 0 ? resolvedInvoiceDiscount * bases[index] / baseTotal : 0;
+            const taxable = Math.max(0, bases[index] - share);
+            const tax = configuredRate > 0
+              ? (included ? taxable * configuredRate / (100 + configuredRate) : taxable * configuredRate / 100)
+              : 0;
+            calculatedTax += tax;
+            if (included) calculatedIncludedTax += tax;
+          });
+          calculatedTax = Math.round(calculatedTax * 100) / 100;
+          calculatedIncludedTax = Math.round(calculatedIncludedTax * 100) / 100;
+          if (Math.abs(taxAmount - calculatedTax) > 0.02 || Math.abs(taxIncludedAmount - calculatedIncludedTax) > 0.02) {
+            throw new Error("قيمة الضريبة في الفاتورة لا تطابق الضرائب المعرفة في إعدادات النظام.");
+          }
+          taxAmount = calculatedTax;
+          taxIncludedAmount = calculatedIncludedTax;
+        } else if (!doc.quoteId && !doc.purchaseOrderId && taxAmount > 0 && !hasLineTaxMetadata) {
+          throw new Error("لا يمكن إضافة ضريبة يدوية إلى الفاتورة دون اختيار ضريبة معتمدة من إعدادات النظام.");
+        }
+      }
       if (doc.quoteId && !isReturn) {
         const quote = state.quotes.find((entry) => entry.id === doc.quoteId);
         if (!quote || quote.status !== "محول إلى فاتورة" || quote.invoiceRef !== doc.code ||
@@ -3887,8 +3965,6 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (Math.abs(taxAmount - orderTax) > 0.01 || Math.abs(discount - orderDiscount) > 0.01) {
           throw new Error("الخصم أو الضريبة لا يطابقان أمر الشراء المعتمد.");
         }
-      } else if (!isReturn && taxAmount > 0) {
-        throw new Error("لا يمكن إضافة ضريبة يدوية إلى الفاتورة دون مستند ضريبي معتمد.");
       }
       const preferences = state.systemSettings.preferences || {};
       const salesSettings = preferences.sales && typeof preferences.sales === "object" ? preferences.sales as Record<string, unknown> : {};
@@ -3949,7 +4025,24 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       }
       const shippingFee = Number(doc.shippingFee || 0);
       if (!Number.isFinite(shippingFee) || shippingFee < 0) throw new Error("مصاريف الشحن غير صحيحة.");
-      const computed = grossAmount - discount + taxAmount + shippingFee;
+      if (taxIncludedAmount > taxAmount + 0.01) throw new Error("قيمة الضريبة الشاملة غير صحيحة.");
+      if (!Number.isFinite(settlementAmount) || settlementAmount < 0 || settlementAmount > grossAmount + taxAmount + shippingFee + 0.01) {
+        throw new Error("مبلغ التسوية غير صحيح.");
+      }
+      if (doc.dueDate && !validDateOnly(String(doc.dueDate))) throw new Error("تاريخ الاستحقاق غير صحيح.");
+      const attachments = Array.isArray(doc.attachments) ? doc.attachments.map((file) => ({
+        name: String(file.name || ""),
+        type: String(file.type || ""),
+        size: Number(file.size || 0),
+        dataUrl: String(file.dataUrl || "")
+      })) : [];
+      if (attachments.some((file) =>
+        !file.name || !file.dataUrl.startsWith("data:") || !Number.isFinite(file.size) ||
+        file.size < 0 || file.size > 2 * 1024 * 1024
+      ) || attachments.reduce((total, file) => total + file.size, 0) > 5 * 1024 * 1024) {
+        throw new Error("المرفقات غير صحيحة أو تجاوزت الحد المسموح.");
+      }
+      const computed = grossAmount - discount + taxAmount - taxIncludedAmount + shippingFee - settlementAmount;
       const amount = Math.round(Math.max(computed, 0) * 100) / 100;
       requirePositive(amount, "صافي الفاتورة");
       if (doc.name === "مرتجع مبيعات" && !String(doc.reason || "").trim()) throw new Error("سبب إرجاع المبيعات مطلوب.");
@@ -3960,9 +4053,14 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (!source || String(source.branchId || branchId) !== branchId) throw new Error("الفاتورة الأصلية غير موجودة لهذا الطرف أو لا تتبع الفرع المحدد.");
         const sourceGross = totalOf(source.cart, (line) => Number(line.q) * Number(line.p));
         const returnedGross = totalOf(doc.cart, (line) => {
-          const sourceLine = source.cart.find((entry) => entry.itemId === line.itemId && String(entry.variantId || "") === String(line.variantId || ""));
-          if (!sourceLine) throw new Error("لا يمكن إرجاع صنف أو متغير غير موجود في الفاتورة الأصلية.");
+          const sourceLine = source.cart.find((entry) =>
+            entry.itemId === line.itemId &&
+            String(entry.variantId || "") === String(line.variantId || "") &&
+            String(entry.branchId || source.branchId || branchId) === String(line.branchId || branchId)
+          );
+          if (!sourceLine) throw new Error("لا يمكن إرجاع صنف أو متغير من فرع غير مطابق للفاتورة الأصلية.");
           if (Math.abs(Number(line.p) - Number(sourceLine.p)) > 0.0001) throw new Error("سعر المرتجع يجب أن يطابق سعر الصنف في الفاتورة الأصلية.");
+          line.branchId = String(line.branchId || sourceLine.branchId || source.branchId || branchId);
           line.cost = Number(sourceLine.cost) || 0;
           return Number(line.q) * Number(sourceLine.p);
         });
@@ -3972,22 +4070,41 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const expectedReturnTax = sourceGross > 0
           ? Math.round((Number(source.taxAmount || 0) * returnedGross / sourceGross) * 100) / 100
           : 0;
+        const expectedIncludedReturnTax = sourceGross > 0
+          ? Math.round((Number(source.taxIncludedAmount || 0) * returnedGross / sourceGross) * 100) / 100
+          : 0;
+        const expectedReturnSettlement = sourceGross > 0
+          ? Math.round((Number(source.settlementAmount || 0) * returnedGross / sourceGross) * 100) / 100
+          : 0;
+        const expectedReturnShipping = sourceGross > 0
+          ? Math.round((Number(source.shippingFee || 0) * returnedGross / sourceGross) * 100) / 100
+          : 0;
         if (Math.abs(discount - expectedReturnDiscount) > 0.01) {
           throw new Error("خصم المرتجع يجب أن يُحسب بنسبة الخصم المسجلة في الفاتورة الأصلية.");
         }
-        if (Math.abs(taxAmount - expectedReturnTax) > 0.01) {
-          throw new Error("ضريبة المرتجع يجب أن تُحسب بنسبة الضريبة المسجلة في الفاتورة الأصلية.");
+        if (Math.abs(taxAmount - expectedReturnTax) > 0.01 ||
+            Math.abs(taxIncludedAmount - expectedIncludedReturnTax) > 0.01 ||
+            Math.abs(settlementAmount - expectedReturnSettlement) > 0.01 ||
+            Math.abs(shippingFee - expectedReturnShipping) > 0.01) {
+          throw new Error("الضريبة أو التسوية أو الشحن في المرتجع يجب أن تُحسب بنسبة القيم المسجلة في الفاتورة الأصلية.");
         }
         const returnQuantities = new Map<string, number>();
         doc.cart.forEach((line) => {
-          const key = String(line.itemId) + "::" + String(line.variantId || "");
+          const lineBranchId = String(line.branchId || branchId);
+          const key = String(line.itemId) + "::" + String(line.variantId || "") + "::" + lineBranchId;
           returnQuantities.set(key, (returnQuantities.get(key) || 0) + Number(line.q));
         });
         for (const [key, quantity] of returnQuantities) {
-          const [itemId, variantId] = key.split("::");
-          const sameVariant = (line: InvoiceLine) => line.itemId === itemId && String(line.variantId || "") === variantId;
-          const sold = totalOf(source.cart.filter(sameVariant), (line) => line.q);
-          const returned = totalOf(state.docs.filter((x) => x.refId === doc.refId && x.status !== "cancelled"), (returnDoc: InvoiceDoc) => totalOf(returnDoc.cart.filter(sameVariant), (line: InvoiceLine) => line.q));
+          const [itemId, variantId, lineBranchId] = key.split("::");
+          const sameVariant = (line: InvoiceLine, invoiceBranchId?: string) =>
+            line.itemId === itemId &&
+            String(line.variantId || "") === variantId &&
+            String(line.branchId || invoiceBranchId || branchId) === lineBranchId;
+          const sold = totalOf(source.cart.filter((line) => sameVariant(line, source.branchId)), (line) => line.q);
+          const returned = totalOf(
+            state.docs.filter((entry) => entry.refId === doc.refId && entry.status !== "cancelled"),
+            (returnDoc: InvoiceDoc) => totalOf(returnDoc.cart.filter((line) => sameVariant(line, returnDoc.branchId)), (line: InvoiceLine) => line.q)
+          );
           if (quantity > sold - returned) throw new Error("كمية المرتجع أكبر من الكمية المتبقية لنفس المقاس واللون في الفاتورة.");
         }
       }
@@ -3996,22 +4113,30 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId && (isReturn || !entry.off)) : undefined;
         const trustedCost = isReturn ? Number(line.cost || 0) : isSale ? Number(variant?.cost ?? item.cost) : Number(line.p);
         if (!Number.isFinite(trustedCost) || trustedCost < 0) throw new Error("تكلفة الصنف غير صحيحة ولا يمكن اعتمادها في الفاتورة.");
-        return { ...line, cost: Math.round(trustedCost * 100) / 100 };
+        const lineBranchId = String(line.branchId || branchId);
+        if (!state.branches.some((entry) => entry.id === lineBranchId && !entry.off)) {
+          throw new Error("فرع أحد بنود الفاتورة غير متاح.");
+        }
+        return { ...line, branchId: lineBranchId, cost: Math.round(trustedCost * 100) / 100 };
       });
       const invoiceQuantities = new Map<string, number>();
       doc.cart.forEach((line) => {
         requirePositive(Number(line.q), "الكمية");
         if (!Number.isFinite(Number(line.p)) || Number(line.p) < 0) throw new Error("سعر الصنف غير صحيح.");
-        const key = String(line.itemId) + "::" + String(line.variantId || "");
+        const lineBranchId = String(line.branchId || branchId);
+        const key = String(line.itemId) + "::" + String(line.variantId || "") + "::" + lineBranchId;
         invoiceQuantities.set(key, (invoiceQuantities.get(key) || 0) + Number(line.q));
       });
       invoiceQuantities.forEach((quantity, key) => {
-        const [itemId, variantId] = key.split("::");
+        const [itemId, variantId, lineBranchId] = key.split("::");
+        if (!state.branches.some((entry) => entry.id === lineBranchId && !entry.off)) {
+          throw new Error("فرع أحد بنود الفاتورة غير متاح.");
+        }
         const item = findItem(state, itemId, isReturn);
         const variant = variantId ? item.variants?.find((entry) => entry.id === variantId && (isReturn || !entry.off)) : undefined;
         if (item.variants?.length && !variantId) throw new Error("اختر المقاس واللون للصنف " + item.n + " قبل تسجيل الحركة.");
         if (variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف.");
-        const available = variant ? Number(variant.stock[branchId] || 0) : Number(item.stock[branchId] || 0);
+        const available = variant ? Number(variant.stock[lineBranchId] || 0) : Number(item.stock[lineBranchId] || 0);
         if (stockDirection < 0 && available < quantity && !allowNegativeStock) {
           throw new Error("الكمية المطلوبة أكبر من المخزون المتاح للصنف " + item.n + (variant ? " · " + variant.color + " · " + variant.size : ""));
         }
@@ -4037,14 +4162,15 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       doc.cart.forEach((line) => {
         const item = findItem(state, line.itemId, isReturn);
         const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId && (isReturn || !entry.off)) : undefined;
+        const lineBranchId = String(line.branchId || branchId);
         if (item.variants?.length && !line.variantId) throw new Error("اختر المقاس واللون للصنف " + item.n + " قبل تسجيل الحركة.");
         if (line.variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف.");
         if (variant) {
-          variant.stock[branchId] = Number(variant.stock[branchId] || 0) + stockDirection * Number(line.q);
-          item.stock[branchId] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[branchId] || 0), 0);
-        } else item.stock[branchId] = Number(item.stock[branchId] || 0) + stockDirection * Number(line.q);
+          variant.stock[lineBranchId] = Number(variant.stock[lineBranchId] || 0) + stockDirection * Number(line.q);
+          item.stock[lineBranchId] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[lineBranchId] || 0), 0);
+        } else item.stock[lineBranchId] = Number(item.stock[lineBranchId] || 0) + stockDirection * Number(line.q);
         const detail = variant ? party.n + " · " + variant.color + " · " + variant.size + (variant.model ? " · " + variant.model : "") : party.n;
-        addStockMovement(state, operation, item, branchId, stockDirection * Number(line.q), doc.name, detail, docDate);
+        addStockMovement(state, operation, item, lineBranchId, stockDirection * Number(line.q), doc.name, detail, docDate, String(doc.id || operation.id));
       });
       if (isSale && !isReturn && paymentParts) {
         paymentParts.forEach((part) => {
@@ -4079,6 +4205,11 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         total: amount,
         disc: Number(doc.disc) || 0,
         taxAmount,
+        taxIncludedAmount,
+        invoiceDiscountAmount: Number(doc.invoiceDiscountAmount ?? 0),
+        settlementAmount,
+        shippingFee,
+        attachments,
         pay: account,
         paidAmount: paymentParts ? Math.round(totalOf(paymentParts, (part) => Number(part.amount)) * 100) / 100 : doc.paidAmount,
         paymentParts: paymentParts ? paymentParts.map((part) => ({ account: Number(part.account), amount: Number(part.amount) })) : undefined,
@@ -4087,6 +4218,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         createdAt: doc.createdAt || opDate
       };
       state.docs.unshift(cleanDoc);
+      if (doc.draftId) state.invoiceDrafts = state.invoiceDrafts.filter((entry) => entry.id !== String(doc.draftId));
       const transactionAt = new Date(docDate + "T00:00:00.000Z").toISOString();
       addTransaction(state, operation, doc.name, party.n + (account < 0 ? " (آجل)" : ""), account, amount, transactionAt);
       postInvoiceJournal(state, operation, cleanDoc, amount, isSale, isReturn, account, paymentParts, outstanding, docDate);
@@ -4149,19 +4281,23 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const item = findItem(state, line.itemId, true);
         const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId) : undefined;
         if (line.variantId && !variant) throw new Error("تعذر عكس المخزون: متغير الصنف غير موجود.");
+        const lineBranchId = String(line.branchId || branchId);
+        if (!state.branches.some((entry) => entry.id === lineBranchId && !entry.off)) {
+          throw new Error("لا يمكن عكس المخزون لأن فرع أحد البنود غير متاح.");
+        }
         const reverseQuantity = -stockDirection * Number(line.q);
-        const availableStock = variant ? Number(variant.stock[branchId] || 0) : Number(item.stock[branchId] || 0);
+        const availableStock = variant ? Number(variant.stock[lineBranchId] || 0) : Number(item.stock[lineBranchId] || 0);
         if (reverseQuantity < 0 && availableStock < Math.abs(reverseQuantity) && !allowNegativeStock) {
           throw new Error("لا يمكن إلغاء الفاتورة لأن المخزون الحالي لا يكفي لعكس الكمية. أعد الإذن/الجرد أو راجع الحركات اللاحقة أولًا.");
         }
         if (variant) {
-          variant.stock[branchId] = Number(variant.stock[branchId] || 0) + reverseQuantity;
-          item.stock[branchId] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[branchId] || 0), 0);
+          variant.stock[lineBranchId] = Number(variant.stock[lineBranchId] || 0) + reverseQuantity;
+          item.stock[lineBranchId] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[lineBranchId] || 0), 0);
         } else {
-          item.stock[branchId] = Number(item.stock[branchId] || 0) + reverseQuantity;
+          item.stock[lineBranchId] = Number(item.stock[lineBranchId] || 0) + reverseQuantity;
         }
         const detail = party.n + (variant ? " · " + variant.color + " · " + variant.size : "");
-        addStockMovement(state, operation, item, branchId, reverseQuantity, "إلغاء: " + originalName, detail, cancellationDate);
+        addStockMovement(state, operation, item, lineBranchId, reverseQuantity, "إلغاء: " + originalName, detail, cancellationDate, invoiceId);
       }
       if (isSale) state.week[6] -= isReturn ? -amount : amount;
       else state.buy -= isReturn ? -amount : amount;
