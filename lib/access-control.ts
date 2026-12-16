@@ -590,8 +590,8 @@ export function restrictSnapshotForAccess(snapshot: ShopSnapshot, access: Access
   }
   if (!canView("المشتريات")) result.purchaseOrders = [];
   result.invoiceDrafts = (result.invoiceDrafts || []).filter((draft) => {
-    const module = draft.name.includes("مشتريات") ? "المشتريات" : "المبيعات";
-    return canView(module) && (!access.branchId || access.branchId === "*" || draft.branchId === access.branchId);
+    const moduleName = draft.name.includes("مشتريات") ? "المشتريات" : "المبيعات";
+    return canView(moduleName) && (!access.branchId || access.branchId === "*" || draft.branchId === access.branchId);
   });
   if (!canView("المخزون")) {
     result.items = []; result.categories = []; result.stockRequests = []; result.counts = [];
