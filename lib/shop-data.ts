@@ -3289,7 +3289,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const runName = String(payload.runName || "").trim();
       const dueDate = String(payload.dueDate || "");
       const employeeIds = Array.isArray(payload.employeeIds) ? Array.from(new Set(payload.employeeIds.map(String).filter(Boolean))) : [];
-      if (!runName || !/^[0-9]{4}-(0[1-9]|1[0-2])$/.test(month) || !/^\\d{4}-\\d{2}-\\d{2}$/.test(dueDate) || !employeeIds.length) throw new Error("أدخل اسم المسير والشهر وتاريخ الاستحقاق واختر موظفًا واحدًا على الأقل.");
+      if (!runName || !/^[0-9]{4}-(0[1-9]|1[0-2])$/.test(month) || !/^\d{4}-\d{2}-\d{2}$/.test(dueDate) || !employeeIds.length) throw new Error("أدخل اسم المسير والشهر وتاريخ الاستحقاق واختر موظفًا واحدًا على الأقل.");
       const employees = employeeIds.map((id) => state.hrms.employees.find((employee) => employee.id === id && employee.status !== "موقوف"));
       if (employees.some((employee) => !employee)) throw new Error("يوجد موظف غير نشط أو غير موجود ضمن المسير.");
       const selected = employees as HRMSRecord[];
