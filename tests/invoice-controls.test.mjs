@@ -43,6 +43,47 @@ function invoice(overrides = {}) {
   };
 }
 
+test("invoice draft saves real lines without changing stock, balances, party account or issued documents", () => {
+  const state = withItem();
+  const before = {
+    stock: state.items.find((item) => item.id === "invoice-test-item").stock["branch-main"],
+    cash: state.balances[0],
+    partyBalance: state.parties.find((party) => party.id === "party-cash").bal,
+    docs: state.docs.length,
+    stockRows: state.stockLog.length,
+    journals: state.journalEntries.length
+  };
+  const draft = {
+    id: "invoice-draft-real-1",
+    name: "المبيعات",
+    code: "DRAFT-REAL-001",
+    partyId: "party-cash",
+    branchId: "branch-main",
+    cart: [{ itemId: "invoice-test-item", q: 2, p: 20, cost: 10 }],
+    disc: 0,
+    pay: -1,
+    paymentMode: "credit",
+    date: "2026-12-13",
+    dueDate: "2026-12-20",
+    attachments: [],
+    refId: null,
+    updatedAt: "2026-12-14T12:00:00.000Z"
+  };
+  const saved = applyShopOperation(state, operation("invoice.draft.save", { draft }, "save-real-invoice-draft"));
+  assert.equal(saved.invoiceDrafts.length, 1);
+  assert.equal(saved.invoiceDrafts[0].id, draft.id);
+  assert.equal(saved.items.find((item) => item.id === "invoice-test-item").stock["branch-main"], before.stock);
+  assert.equal(saved.balances[0], before.cash);
+  assert.equal(saved.parties.find((party) => party.id === "party-cash").bal, before.partyBalance);
+  assert.equal(saved.docs.length, before.docs);
+  assert.equal(saved.stockLog.length, before.stockRows);
+  assert.equal(saved.journalEntries.length, before.journals);
+
+  const deleted = applyShopOperation(saved, operation("invoice.draft.delete", { draftId: draft.id }, "delete-real-invoice-draft"));
+  assert.equal(deleted.invoiceDrafts.length, 0);
+  assert.equal(deleted.items.find((item) => item.id === "invoice-test-item").stock["branch-main"], before.stock);
+});
+
 test("invoice posting uses invoice date, trusted item cost, and creates a balanced linked journal", () => {
   const state = applyShopOperation(withItem(), operation("invoice.create", {
     invoice: invoice()
