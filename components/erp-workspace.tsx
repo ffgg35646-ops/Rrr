@@ -1189,7 +1189,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
                 {editable && <td><Action kind="danger" type="button" onClick={() => setCart((old) => old.filter((_, i) => i !== index))}>حذف</Action></td>}
               </tr>;
             })}
-            {!doc.cart.length && <tr><td colSpan={editable ? 7 : 6}><Empty>لا توجد بنود في الفاتورة.</Empty></td></tr>}
+            {!doc.cart.length && <Empty>لا توجد بنود في الفاتورة.</Empty>}
           </tbody>
         </table>
       </div>
@@ -1264,7 +1264,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
                   </td>
                 </tr>;
               })}
-              {!visibleDocs.length && <tr><td colSpan={8}><Empty>{documents.length ? "لا توجد فواتير تطابق البحث والتصفية." : "لا توجد فواتير مسجلة لهذا النوع حتى الآن."}</Empty></td></tr>}
+              {!visibleDocs.length && <Empty>{documents.length ? "لا توجد فواتير تطابق البحث والتصفية." : "لا توجد فواتير مسجلة لهذا النوع حتى الآن."}</Empty>}
             </DataTable>
           </div>
 
@@ -1380,7 +1380,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
                         <td><Action kind="danger" type="button" onClick={() => setCart((old) => old.filter((_, i) => i !== index))}>حذف</Action></td>
                       </tr>;
                     })}
-                    {!cart.length && <tr><td colSpan={7}><Empty>لم تتم إضافة أصناف بعد.</Empty></td></tr>}
+                    {!cart.length && <Empty>لم تتم إضافة أصناف بعد.</Empty>}
                   </tbody>
                 </table>
               </div>
@@ -1505,7 +1505,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
               <Panel title="دفعات إصدار الفاتورة">
                 <DataTable headers={["الحساب", "المبلغ"]}>
                   {(selectedInvoice.paymentParts || []).map((part, index) => <tr key={selectedInvoice.id + "-part-" + index}><td>{ACCOUNTS[part.account] || "حساب غير محدد"}</td><td>{formatMoney(part.amount)}</td></tr>)}
-                  {!selectedInvoice.paymentParts?.length && <tr><td colSpan={2}><Empty>لا توجد دفعات مقسمة مسجلة على الفاتورة.</Empty></td></tr>}
+                  {!selectedInvoice.paymentParts?.length && <Empty>لا توجد دفعات مقسمة مسجلة على الفاتورة.</Empty>}
                 </DataTable>
                 {!selectedInvoice.paymentParts?.length && <p className="invoice-manager-detail-note">طريقة الدفع عند الإصدار: {paymentMethodName(selectedInvoice)}.</p>}
               </Panel>
@@ -1514,7 +1514,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
                   {selectedVoucherPayments.map(({ voucher, allocation }, index) => <tr key={voucher.id + "-" + index}>
                     <td>{dateText(voucher.date)}</td><td>{voucher.type}</td><td>{voucher.note || "—"}</td><td>{formatMoney(allocation.amount)}</td>
                   </tr>)}
-                  {!selectedVoucherPayments.length && <tr><td colSpan={4}><Empty>لا توجد دفعات لاحقة موزعة على هذه الفاتورة.</Empty></td></tr>}
+                  {!selectedVoucherPayments.length && <Empty>لا توجد دفعات لاحقة موزعة على هذه الفاتورة.</Empty>}
                 </DataTable>
               </Panel>
               <Panel title="القيد المحاسبي">
@@ -1524,7 +1524,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
                     {selectedJournal.lines.map((line, index) => <tr key={selectedJournal.id + "-" + index}><td>{line.account}</td><td>{line.note}</td><td>{formatMoney(line.debit)}</td><td>{formatMoney(line.credit)}</td></tr>)}
                   </DataTable>
                   {selectedReversals.map((entry) => <p className="invoice-manager-detail-note" key={entry.id}>قيد عكس فعلي: {entry.no} · {entry.status}</p>)}
-                </> : <Empty>لا يوجد قيد يومية مرتبط بالفاتورة في السجل الحالي.</Empty>}
+                </> : <div className="invoice-manager-detail-note">لا يوجد قيد يومية مرتبط بالفاتورة في السجل الحالي.</div>}
               </Panel>
             </div>}
 
@@ -1544,7 +1544,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
                     <td>{branchName(selectedInvoice.branchId)}</td>
                   </tr>;
                 })}
-                {!selectedInvoice.cart.length && <tr><td colSpan={5}><Empty>لا توجد بنود مخزون مرتبطة.</Empty></td></tr>}
+                {!selectedInvoice.cart.length && <Empty>لا توجد بنود مخزون مرتبطة.</Empty>}
               </DataTable>
               {selectedInvoice.status === "cancelled" && <p className="invoice-manager-cancel-note">المستند ملغى؛ اتجاه الحركة المعروض أعلاه معكوس عند الإلغاء.</p>}
             </div>}
