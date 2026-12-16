@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ChangeEvent, type FormEvent, type ReactNode, type ButtonHTMLAttributes } from "react";
-import { formatMoney, getAvailableReturnQuantity, getItemStock, type InvoiceDoc, type InvoiceDraft, type InvoiceLine, type ShopSnapshot } from "@/lib/shop-data";
+import { formatMoney, getItemStock, type InvoiceDoc, type InvoiceDraft, type InvoiceLine, type ShopSnapshot } from "@/lib/shop-data";
 import { printDocument, saveDocumentPdf } from "@/lib/desktop-print";
 
 type TaxOption = { id: string; name: string; rate: number; included: boolean };
@@ -236,6 +236,18 @@ export default function InvoiceManagementScreen(props: Props) {
     if (paid > 0) return "مدفوعة جزئياً";
     return "آجلة";
   }
+  const availableReturnQuantityInBranch = (sourceDoc: InvoiceDoc, itemId: string, variantId: string | undefined, branchId?: string) => {
+    const targetBranch = String(branchId || sourceDoc.branchId || "");
+    const matches = (line: InvoiceLine, parentBranch?: string) =>
+      line.itemId === itemId &&
+      String(line.variantId || "") === String(variantId || "") &&
+      String(line.branchId || parentBranch || "") === targetBranch;
+    const sold = sourceDoc.cart.filter((line) => matches(line, sourceDoc.branchId)).reduce((sum, line) => sum + amount(line.q), 0);
+    const returned = snapshot.docs
+      .filter((doc) => doc.refId === sourceDoc.id && doc.status !== "cancelled" && !String(doc.name).startsWith("ملغي: "))
+      .reduce((sum, doc) => sum + doc.cart.filter((line) => matches(line, doc.branchId)).reduce((lineTotal, line) => lineTotal + amount(line.q), 0), 0);
+    return Math.max(0, sold - returned);
+  };
   const invoiceRows: InvoiceDoc[] = invoices.filter((doc) => {
     const party = snapshot.parties.find((entry) => entry.id === doc.partyId);
     const text = [doc.code, doc.id, party?.n, party?.phone, doc.date].join(" ").toLowerCase();
@@ -394,7 +406,7 @@ export default function InvoiceManagementScreen(props: Props) {
     setPartyId(doc.partyId);
     setCart(doc.cart.map((line) => ({
       ...line,
-      q: getAvailableReturnQuantity(snapshot, id, line.itemId, line.variantId),
+      q: availableReturnQuantityInBranch(doc, line.itemId, line.variantId, line.branchId || doc.branchId),
       description: line.description || itemOf(line)?.n || "",
       unit: line.unit || itemOf(line)?.unit || "—",
       discount: 0,
@@ -414,10 +426,14 @@ export default function InvoiceManagementScreen(props: Props) {
     if (!selectedBranch || !branches.some((entry) => entry.id === selectedBranch)) return tell("اختر فرعًا أو مستودعًا نشطًا.", true);
     if (isReturn) {
       if (!sourceDoc) return tell("اختر الفاتورة الأصلية قبل إضافة بند مرتجع.", true);
-      const remaining = getAvailableReturnQuantity(snapshot, sourceDoc.id, currentItem.id, variantId || undefined);
-      if (q > remaining) return tell("الكمية أكبر من المتبقي من هذا الصنف في الفاتورة الأصلية.", true);
-      const sourceLine = sourceDoc.cart.find((line) => line.itemId === currentItem.id && String(line.variantId || "") === String(variantId || ""));
-      if (!sourceLine) return tell("الصنف غير موجود في الفاتورة الأصلية.", true);
+      const sourceLine = sourceDoc.cart.find((line) =>
+        line.itemId === currentItem.id &&
+        String(line.variantId || "") === String(variantId || "") &&
+        String(line.branchId || sourceDoc.branchId || "") === selectedBranch
+      );
+      if (!sourceLine) return tell("الصنف أو الفرع غير موجود في الفاتورة الأصلية.", true);
+      const remaining = availableReturnQuantityInBranch(sourceDoc, currentItem.id, variantId || undefined, selectedBranch);
+      if (q > remaining) return tell("الكمية أكبر من المتبقي من هذا الصنف في الفرع الأصلي.", true);
     } else if (name === "المبيعات") {
       const available = currentItem.variants?.length ? amount(currentVariant?.stock[selectedBranch]) : getItemStock(currentItem, selectedBranch);
       const existing = cart.filter((line) => line.itemId === currentItem.id && String(line.variantId || "") === String(variantId || "") && String(line.branchId || branchId) === selectedBranch).reduce((sum, line) => sum + amount(line.q), 0);
@@ -698,7 +714,7 @@ export default function InvoiceManagementScreen(props: Props) {
     if (doc.status === "cancelled" || doc.name !== name) return tell("لا يمكن إنشاء مرتجع من فاتورة غير سارية.", true);
     const remainingLines = doc.cart.map((line) => ({
       ...line,
-      q: getAvailableReturnQuantity(snapshot, doc.id, line.itemId, line.variantId),
+      q: availableReturnQuantityInBranch(doc, line.itemId, line.variantId, line.branchId || doc.branchId),
       description: line.description || itemOf(line)?.n || "",
       unit: line.unit || itemOf(line)?.unit || "—",
       branchId: line.branchId || doc.branchId || branches[0]?.id || ""
@@ -829,7 +845,7 @@ export default function InvoiceManagementScreen(props: Props) {
                     <button type="button" onClick={() => printCurrent(doc)}>طباعة</button>
                     <button type="button" onClick={() => openTemplate(doc)}>قالب المستند / PDF</button>
                     <button type="button" onClick={() => void shareInvoice(doc)}>مشاركة</button>
-                    <button type="button" onClick={() => void createReturnFrom(doc)} disabled={doc.status === "cancelled" || !doc.cart.some((line) => getAvailableReturnQuantity(snapshot, doc.id, line.itemId, line.variantId) > 0)}>إنشاء فاتورة مرتجعات</button>
+                    <button type="button" onClick={() => void createReturnFrom(doc)} disabled={doc.status === "cancelled" || !doc.cart.some((line) => availableReturnQuantityInBranch(doc, line.itemId, line.variantId, line.branchId || doc.branchId) > 0)}>إنشاء فاتورة مرتجعات</button>
                     {!isReturn && <button type="button" onClick={() => duplicateInvoice(doc)} disabled={doc.status === "cancelled"}>تكرار</button>}
                     <button type="button" onClick={() => toggleInvoiceSelection(doc.id)}>{selectedInvoiceIds.includes(doc.id) ? "إلغاء التحديد" : "تحديد"}</button>
                     <button type="button" onClick={() => loadInvoiceForEdit(doc)} disabled={doc.status === "cancelled"}>تصحيح الفاتورة</button>
