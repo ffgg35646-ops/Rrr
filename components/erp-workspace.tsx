@@ -1313,7 +1313,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         const variantText = variant ? " (" + [variant.color, variant.size, variant.model].filter(Boolean).join(" - ") + ")" : "";
         return (item?.n || "صنف غير موجود") + variantText + " | " + line.q + " × " + formatMoney(line.p) + " = " + formatMoney(line.q * line.p);
       });
-      const shareText = [snapshot.name, "عرض سعر: " + selected.code, "العميل: " + partyName(selected.partyId), "التاريخ: " + dateText(selected.date), "الإجمالي: " + formatMoney(selected.total), ...itemLines].join("\n");
+      const shareText = [snapshot.name, quoteStatusText(selected.status) + ": " + selected.code, "العميل: " + partyName(selected.partyId), "التاريخ: " + dateText(selected.date), "الإجمالي: " + formatMoney(selected.total), ...itemLines].join("\n");
       try {
         if (navigator.share) await navigator.share({ title: "عرض سعر " + selected.code, text: shareText });
         else if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(shareText); feedback("تم نسخ تفاصيل عرض السعر."); }
@@ -1423,10 +1423,21 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
                 {warehouseMode === "per-item" && <td><select className="quote-inline-select" value={line.branchId || branchId} onChange={(event) => setCart((old) => old.map((entry, at) => at === index ? { ...entry, branchId: event.target.value } : entry))}>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</select></td>}
                 <td><input className="quote-inline-description" value={line.description || item?.n || ""} onChange={(event) => setCart((old) => old.map((entry, at) => at === index ? { ...entry, description: event.target.value } : entry))} /></td>
                 <td><input className="quote-inline-number" type="number" min="0.01" step="0.01" value={line.q} onChange={(event) => setCart((old) => old.map((entry, at) => at === index ? { ...entry, q: Number(event.target.value) || 0 } : entry))} /></td>
-                <td>{item?.unit || line.unit || "—"}</td>
+                <td><input className="quote-inline-description" aria-label="الوحدة" value={line.unit || item?.unit || "—"} onChange={(event) => setCart((old) => old.map((entry, at) => at === index ? { ...entry, unit: event.target.value } : entry))} /></td>
                 <td><input className="quote-inline-number" type="number" min="0" step="0.01" value={line.p} disabled={!canEditSalePrice} onChange={(event) => setCart((old) => old.map((entry, at) => at === index ? { ...entry, p: Number(event.target.value) || 0 } : entry))} /></td>
                 <td><div className="quote-inline-discount"><input className="quote-inline-number" type="number" min="0" step="0.01" value={Number(line.discount || 0)} disabled={!canApplyQuoteItemDiscount} onChange={(event) => setCart((old) => old.map((entry, at) => at === index ? { ...entry, discount: Number(event.target.value) || 0 } : entry))} /><select value={line.discountType || "p"} disabled={!canApplyQuoteItemDiscount} onChange={(event) => setCart((old) => old.map((entry, at) => at === index ? { ...entry, discountType: event.target.value as "p" | "v" } : entry))}><option value="p">%</option><option value="v">ج.م</option></select></div></td>
-                <td>{quoteTaxName(line)}</td>
+                <td><select className="quote-inline-select" aria-label="ضريبة البند" value={line.taxId || ""} onChange={(event) => {
+                  const tax = quoteTaxRates.find((entry) => entry.id === event.target.value);
+                  setCart((old) => old.map((entry, at) => at === index ? {
+                    ...entry,
+                    taxId: tax?.id || "",
+                    taxRate: Number(tax?.rate || 0),
+                    taxIncluded: Boolean(tax?.included)
+                  } : entry));
+                }}>
+                  <option value="">بدون ضريبة</option>
+                  {quoteTaxRates.map((tax) => <option key={tax.id} value={tax.id}>{tax.name} · {tax.rate}%{tax.included ? " شامل" : ""}</option>)}
+                </select></td>
                 <td><strong>{formatMoney(lineTotal)}</strong></td>
                 <td><button type="button" className="quote-remove-line" aria-label="حذف البند" onClick={() => setCart((old) => old.filter((_, at) => at !== index))}>×</button></td>
               </tr>;
