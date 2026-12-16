@@ -111,3 +111,46 @@ export function getSpecializedWorkflowActions(
   }
   return actions;
 }
+
+export type WorkflowNextStep = { moduleKey: string; label: string; values: Record<string, string> };
+
+/** Prepare the next screen from the selected source record; the user reviews and saves it. */
+export function getSpecializedWorkflowNextStep(systemKey: string, moduleKey: string, row: Record<string, unknown>): WorkflowNextStep | null {
+  const steps: Record<string, { moduleKey: string; label: string; fields: Array<[string, string]> }> = {
+    "clinic:module-04": { moduleKey: "module-05", label: "إنشاء سجل الكشف", fields: [["patient","patient"],["doctor","doctor"],["date","date"]] },
+    "clinic:module-05": { moduleKey: "module-06", label: "إنشاء الروشتة الطبية", fields: [["patient","patient"],["doctor","doctor"]] },
+    "clinic:module-06": { moduleKey: "module-07", label: "طلب تحليل أو أشعة", fields: [["patient","patient"]] },
+    "pharmacy:module-02": { moduleKey: "module-04", label: "تسجيل تشغيلة ومخزون", fields: [["code","code"],["name","name"]] },
+    "pharmacy:module-04": { moduleKey: "module-03", label: "إنشاء فاتورة بيع", fields: [["code","itemCode"],["batchNo","batchNo"],["name","itemName"]] },
+    "gym:module-02": { moduleKey: "module-04", label: "إنشاء اشتراك للعضو", fields: [["memberNo","memberNo"]] },
+    "gym:module-04": { moduleKey: "module-05", label: "تسجيل حضور العضو", fields: [["memberNo","memberNo"]] },
+    "real-estate:module-02": { moduleKey: "module-04", label: "إنشاء عقد للعقار", fields: [["name","property"],["owner","customer"]] },
+    "real-estate:module-04": { moduleKey: "module-05", label: "إنشاء قسط للعقد", fields: [["contractNo","contractNo"],["customer","customer"]] },
+    "law-office:module-02": { moduleKey: "module-03", label: "فتح قضية للموكل", fields: [["name","client"]] },
+    "law-office:module-03": { moduleKey: "module-05", label: "تحديد جلسة للقضية", fields: [["caseNo","caseNo"],["court","court"]] },
+    "salon:module-03": { moduleKey: "module-06", label: "إضافة العميل إلى الطابور", fields: [["bookingNo","bookingNo"],["client","client"],["service","service"]] },
+    "flight-booking:module-03": { moduleKey: "module-04", label: "إنشاء حجز من طلب السفر", fields: [["requestNo","requestNo"],["passenger","passenger"]] },
+    "flight-booking:module-04": { moduleKey: "module-05", label: "إصدار تذكرة للحجز", fields: [["bookingNo","bookingNo"],["passenger","passenger"]] },
+    "flight-booking:module-05": { moduleKey: "module-07", label: "تسجيل تحصيل أو استرداد", fields: [["bookingNo","bookingNo"]] },
+    "driving-school:module-02": { moduleKey: "module-05", label: "جدولة درس للمتدرب", fields: [["name","trainee"]] },
+    "driving-school:module-05": { moduleKey: "module-07", label: "تسجيل حضور الدرس", fields: [["trainee","trainee"],["lessonNo","lessonNo"],["lessonDate","lessonDate"],["instructor","instructor"]] },
+    "driving-school:module-07": { moduleKey: "module-08", label: "تسجيل اختبار للمتدرب", fields: [["trainee","trainee"]] },
+    "computer-shop:module-05": { moduleKey: "module-06", label: "إنشاء حركة بيع أو شراء", fields: [["itemCode","itemCode"],["itemName","itemName"]] },
+    "computer-shop:module-06": { moduleKey: "module-07", label: "تسجيل الضمان", fields: [["serial","serial"],["customer","customer"]] },
+    "computer-shop:module-08": { moduleKey: "module-07", label: "فتح سجل الضمان للجهاز", fields: [["serial","serial"],["customer","customer"]] },
+    "spare-parts:module-02": { moduleKey: "module-07", label: "إنشاء حركة بيع أو شراء", fields: [["code","itemCode"]] },
+    "spare-parts:module-07": { moduleKey: "module-09", label: "إنشاء مرتجع مرتبط بالفاتورة", fields: [["invoiceNo","originalInvoice"],["itemCode","itemCode"]] },
+    "restaurant:module-03": { moduleKey: "module-04", label: "إنشاء طلب من قائمة الطعام", fields: [["itemCode","itemCode"],["name","itemName"],["unitPrice","unitPrice"]] }
+  };
+  const step = steps[systemKey + ':' + moduleKey];
+  if (!step) return null;
+  const values: Record<string, string> = {};
+  for (const [source, target] of step.fields) {
+    const value = row[source];
+    if (value !== undefined && value !== null && String(value).trim()) values[target] = String(value);
+  }
+  if (row.branchId) values.branchId = String(row.branchId);
+  if (systemKey === "computer-shop" && moduleKey === "module-05") values.transactionType = "بيع";
+  if (systemKey === "spare-parts" && moduleKey === "module-02") values.transactionType = "بيع";
+  return { ...step, values };
+}
