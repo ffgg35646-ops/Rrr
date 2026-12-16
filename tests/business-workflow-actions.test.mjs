@@ -98,7 +98,7 @@ import { getSpecializedWorkflowNextStep } from "../lib/business-workflow-actions
 
 test("next-step actions prefill the next screen from the source business record", () => {
   const clinic = getSpecializedWorkflowNextStep("clinic", "module-04", row({
-    patient: "محمود", doctor: "د. أحمد", date: "2026-12-16", branchId: "branch-main"
+    patient: "محمود", doctor: "د. أحمد", date: "2026-12-16", branchId: "branch-main", status: "حضر"
   }));
   assert.deepEqual(clinic, {
     moduleKey: "module-05",
