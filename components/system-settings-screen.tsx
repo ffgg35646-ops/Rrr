@@ -81,7 +81,6 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession,onAu
  const accounting={...defaults.accounting,...asRecord(get("accounting",defaults.accounting))};
  const hr={...defaults.hr,...asRecord(get("hr",defaults.hr))};
  const coding={...defaults.coding,...asRecord(get("coding",defaults.coding))};
- const printer={...defaults.printer,...asRecord(get("printer",defaults.printer))};
  const methods=asArray<PaymentMethod>(get("paymentMethods",[]),[]);
  const expenses=asArray<ExpenseCategory>(get("expenseCategories",[]),[]);
  const taxes=asArray<TaxRate>(get("taxRates",[]),[]);
