@@ -350,7 +350,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [showCategoryCreator, setShowCategoryCreator] = useState(false);
     const categories = categoriesFor(snapshot);
     const blank = (): Omit<ShopItem, "id"> => ({
-      code: "", n: "", bar: "", cat: "", unit: "قطعة", cost: 0, price: 0, min: 0,
+      code: "", n: "", bar: "", cat: "", unit: "قطعة", cost: 0, price: 0, min: 0, kind: "stock", components: [],
       stock: Object.fromEntries(snapshot.branches.map((branch) => [branch.id, 0])),
       variants: []
     });
@@ -375,6 +375,10 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       }
     };
     const variants = form.variants || [];
+    const components = form.components || [];
+    const componentCandidates = snapshot.items.filter((item) => !item.off && item.id !== editing && item.kind !== "service" && item.kind !== "composite");
+    const addComponent = () => set("components", [...components, { itemId: componentCandidates[0]?.id || "", quantity: 1 }]);
+    const updateComponent = (index: number, key: string, value: unknown) => set("components", components.map((component, at) => at === index ? { ...component, [key]: value } : component));
     const addVariant = () => set("variants", [...variants, {
       id: makeId(), code: "", bar: "", color: "", size: "", model: "", season: "",
       cost: Number(form.cost) || 0, price: Number(form.price) || 0, min: Number(form.min) || 0,
@@ -384,8 +388,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const updateVariantStock = (index: number, branchId: string, value: number) => set("variants", variants.map((variant, at) => at === index ? { ...variant, stock: { ...variant.stock, [branchId]: value } } : variant));
     const save = async (event: FormEvent) => {
       event.preventDefault();
-      if (!form.n.trim() || !form.code.trim() || (!(form.variants || []).length && !/^\d+$/.test(form.bar))) {
-        feedback("أدخل اسم الصنف والكود وباركود رقميًا، أو أضف متغيرات بمقاس ولون وباركود لكل متغير.");
+      if (!form.n.trim() || !form.code.trim() || (form.kind !== "service" && !(form.variants || []).length && !/^\d+$/.test(form.bar))) {
+        feedback("أدخل اسم الصنف والكود، وأدخل باركودًا رقميًا للأصناف المخزنية والمجمعة.");
         return;
       }
       if (Number(form.cost) < 0 || Number(form.price) < 0 || Number(form.min) < 0) {
@@ -420,7 +424,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         <form className="erp-form-grid" onSubmit={save}>
           <Field label="كود الصنف"><TextInput value={form.code} onChange={(e) => set("code", e.target.value)} required /></Field>
           <Field label="اسم الصنف"><TextInput value={form.n} onChange={(e) => set("n", e.target.value)} required /></Field>
-          <Field label="الباركود (أرقام)"><TextInput value={form.bar} onChange={(e) => set("bar", e.target.value)} inputMode="numeric" required /></Field>
+          <Field label="الباركود (أرقام)"><TextInput value={form.bar} onChange={(e) => set("bar", e.target.value)} inputMode="numeric" required={form.kind !== "service"} /></Field>
+          <Field label="نوع الصنف"><SelectInput value={form.kind || "stock"} onChange={(e) => set("kind", e.target.value)}><option value="stock">منتج مخزني</option><option value="service">خدمة غير مخزنية</option><option value="composite">منتج مجمع</option></SelectInput></Field>
           <Field label="التصنيف">
             <div className="item-category-controls">
               <SelectInput value={form.cat} onChange={(e) => set("cat", e.target.value)}>
@@ -439,6 +444,10 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           <Field label="التكلفة"><TextInput type="number" min="0" step="0.01" value={form.cost} onChange={(e) => set("cost", Number(e.target.value))} /></Field>
           <Field label="سعر البيع"><TextInput type="number" min="0" step="0.01" value={form.price} onChange={(e) => set("price", Number(e.target.value))} /></Field>
           <Field label="حد الطلب"><TextInput type="number" min="0" value={form.min} onChange={(e) => set("min", Number(e.target.value))} /></Field>
+          {form.kind === "composite" && <section className="erp-panel" style={{gridColumn:"1 / -1"}}><div className="erp-page-title"><div><h3>مكونات المنتج المجمع</h3><small>حدد كمية كل مكوّن اللازمة لإنتاج وحدة واحدة من المنتج المجمع.</small></div><Action type="button" onClick={addComponent}>＋ إضافة مكوّن</Action></div>{components.map((component,index)=>{const part=snapshot.items.find((item)=>item.id===component.itemId);const partVariants=part?.variants?.filter((variant)=>!variant.off)||[];return <div className="erp-form-grid" key={index}><Field label="المكوّن"><SelectInput value={component.itemId} onChange={(event)=>{updateComponent(index,"itemId",event.target.value);updateComponent(index,"variantId","");}}><option value="">اختر مكوّنًا</option>{componentCandidates.map((item)=><option key={item.id} value={item.id}>{item.code} · {item.n}</option>)}</SelectInput></Field>{partVariants.length>0&&<Field label="المقاس / اللون"><SelectInput value={component.variantId||""} onChange={(event)=>updateComponent(index,"variantId",event.target.value)}><option value="">اختر المتغير</option>{partVariants.map((variant)=><option key={variant.id} value={variant.id}>{variant.color} · {variant.size} · {variant.model||""}</option>)}</SelectInput></Field>}<Field label="الكمية لكل وحدة"><TextInput type="number" min="0.001" step="0.001" value={component.quantity} onChange={(event)=>updateComponent(index,"quantity",Number(event.target.value))}/></Field><Action type="button" kind="danger" onClick={()=>set("components",components.filter((_,at)=>at!==index))}>حذف المكوّن</Action></div>;})}{!components.length&&<p className="erp-muted">لم تتم إضافة مكونات بعد.</p>}</section>}
+          {form.kind !== "service" && form.kind !== "composite" && <div className="erp-form-actions" style={{gridColumn:"1 / -1"}}><Action type="button" onClick={addVariant}>＋ إضافة متغير</Action></div>}
+          {form.kind === "service" && <p className="erp-muted" style={{gridColumn:"1 / -1"}}>الخدمة لا تتطلب رصيدًا مخزنيًا أو باركودًا، وستظهر في الفواتير دون خصم أو إضافة مخزون.</p>}
+          {form.kind !== "stock" && variants.length > 0 && <div className="erp-message warning" style={{gridColumn:"1 / -1"}}>هذا النوع لا يدعم متغيرات المقاس واللون. أزل المتغيرات الحالية قبل الحفظ.</div>}
           <div className="erp-form-actions"><Action type="submit">{editing ? "حفظ التعديلات" : "حفظ الصنف"}</Action><Action kind="secondary" type="button" onClick={() => { setForm(blank()); setEditing(null); }}>تفريغ الحقول</Action></div>
         </form>
         <div className="erp-panel">
@@ -465,10 +474,10 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       </Panel>
       <Panel title="قائمة الأصناف" hint={visible.length + " صنف"}>
         <div className="erp-toolbar"><Field label="بحث بالاسم أو الكود أو الباركود"><TextInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="اكتب كلمة البحث..." /></Field></div>
-        <DataTable headers={["الكود", "الصنف", "التصنيف", "المتغيرات", "التكلفة", "السعر", "المخزون", "الإجراءات"]}>
+        <DataTable headers={["الكود", "الصنف", "النوع", "التصنيف", "المتغيرات", "التكلفة", "السعر", "المخزون", "الإجراءات"]}>
           {visible.map((item) => <tr key={item.id}>
-            <td>{item.code}</td><td>{item.n}</td><td>{item.cat || "—"}</td>
-            <td>{item.variants?.length ? item.variants.length + " متغير" : "—"}</td>
+            <td>{item.code}</td><td>{item.n}</td><td>{item.kind === "service" ? "خدمة" : item.kind === "composite" ? "منتج مجمع" : "مخزني"}</td><td>{item.cat || "—"}</td>
+            <td>{item.kind === "composite" ? (item.components?.length || 0) + " مكوّن" : item.variants?.length ? item.variants.length + " متغير" : "—"}</td>
             <td>{formatMoney(item.cost)}</td><td>{formatMoney(item.price)}</td><td>{getItemStock(item)}</td>
             <td className="erp-actions">
               <Action kind="secondary" onClick={() => edit(item)}>تعديل</Action>
