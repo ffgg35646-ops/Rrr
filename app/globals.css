@@ -1835,3 +1835,103 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
   .pos-receipt-stage { max-height:calc(100dvh - 96px); padding:14px 8px 28px; }
   .pos-receipt-sheet { padding:18px 13px 22px; }
 }
+
+
+/* EFG Pro reference theme — shared ERP shell and controls */
+:root {
+  --bg:#f4f5f8; --bg-deep:#f4f5f8; --surface:#ffffff; --surface-2:#fafbfc;
+  --card:#ffffff; --ink:#25243a; --mut:#77788a; --line:#e7e8ee;
+  --side:#49338f; --side-line:#59469a; --gold:#f28b24; --gold-2:#ffad50;
+  --pri:#593ba6; --bank:#6849b6; --wal:#8060c6; --warn:#e7a33b;
+  --danger:#d95e65; color-scheme:light;
+}
+html,body {background:#f4f5f8;color:#25243a}
+body {color:#25243a;background:#f4f5f8}
+button,input,select,textarea {color:#29283d}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible {outline:2px solid #7656c5;outline-offset:2px}
+.app-shell {background:#f4f5f8}
+.sidebar {background:#49338f;color:#fff;border-left:1px solid #5b469e;box-shadow:2px 0 12px #29204418}
+.brand {border-bottom-color:#ffffff26}
+.brand-logo,.mobile-brand-mark {background:#ffffff;color:#49338f;box-shadow:none}
+.brand-copy strong,.group-copy b {color:#fff}
+.brand-copy small,.group-copy small,.sidebar-copyright {color:#d0c8e9}
+.brand-version {color:#fff;border-color:#ffffff66}
+.side-search {background:#3f2d7e;border-color:#6c59a9;color:#fff}
+.side-search input {color:#fff}
+.side-search kbd {color:#d0c8e9}
+.nav {scrollbar-color:#a99bd1 transparent}
+.nav-home,.nav-item {color:#f1eff8}
+.nav-home .nav-icon,.group-icon,.nav-group:first-of-type .group-icon {color:#fff}
+.nav-home.active,.nav-group[open]>summary {background:#ffffff20;color:#fff;border-color:#ffffff24;box-shadow:inset -3px 0 #ffad50}
+.nav-home.active .nav-icon,.nav-item.active {color:#fff}
+.nav-home.active i {background:#ffad50;box-shadow:0 0 8px #ffad50}
+.nav-group summary {border-color:transparent}
+.nav-item {color:#e7e2f4}
+.nav-item:hover,.nav-item.active {background:#ffffff1c;color:#fff}
+.nav-item.active {box-shadow:inset -2px 0 #ffad50}
+.nav-empty,.chevron {color:#d0c8e9}
+.user-card {background:#3f2d7e;border-color:#ffffff35}
+.user-avatar {background:#fff;color:#49338f}
+.user-meta small,.user-help {color:#e2dcf2}
+.user-help {border-color:#ffffff66}
+.logout-button {background:#ffffff18;border-color:#ffffff44;color:#fff}
+.sidebar-bottom {border-top-color:#ffffff30}
+.main-area {background:#f4f5f8}
+.topbar {background:#fff;border-bottom:1px solid #e7e8ee;color:#29283d}
+.trial-chip {background:#f28b24;color:#fff;border:1px solid #e77e17;font-weight:800}
+.database-chip,.top-icon,.connection-chip,.pending-chip,.top-menu-button,.sync-button {background:#fff;color:#55546b;border-color:#e4e4ec}
+.connection-chip i {background:#22a06b}
+.connection-chip.offline i {background:#d95e65}
+.pending-chip,.sync-button {color:#7954bd;border-color:#ddd3f0}
+.branch-meta b {color:#29283d}.branch-meta small {color:#858598}
+.branch-avatar {background:#f1edfa;border-color:#ded5f1;color:#593ba6}
+.main {background:#f4f5f8}
+.welcome-row h1 {color:#29283d}.welcome-row h1 span,.welcome-row h1 i {color:#593ba6}
+.welcome-row small,.welcome-date b {color:#77788a}.welcome-date span {color:#593ba6}
+.section-heading {color:#77788a}.section-heading span {background:linear-gradient(90deg,transparent,#dedfe7)}
+.demo-banner {background:#fff3e5;color:#8a4c0b;box-shadow:none;border:1px solid #f5d4b1}
+.demo-banner button {color:#8a4c0b}
+.setup-banner {background:#fff;border:1px solid #e7e2f0;box-shadow:0 2px 10px #29204408}
+.setup-copy b,.setup-count b {color:#29283d}.setup-copy small {color:#9b641f}.setup-copy span,.setup-count small {color:#77788a}
+.gold-button {background:#593ba6;border:1px solid #593ba6;color:#fff;box-shadow:none}
+.quick-actions {background:#593ba6;border:1px solid #4e3298;box-shadow:none}
+.quick-actions button {background:#593ba6;color:#fff;border-left-color:#765db4;text-shadow:none}
+.quick-actions button:hover {background:#6a4ab6}
+.metric-card {background:#fff;border:1px solid #e7e8ee;box-shadow:0 2px 9px #25243a08}
+.metric-card * {color:#29283d}
+.metric-card::before {opacity:.06}
+.erp-card,.erp-panel,.erp-section,.erp-stat-card,.erp-modal,.erp-dialog,.erp-form-card,.erp-table-card,.erp-content-card {
+ background:#fff!important;color:#29283d!important;border:1px solid #e7e8ee!important;
+ box-shadow:0 2px 10px #25243a08!important;
+}
+.erp-page,.erp-screen,.erp-workspace,.erp-content,.erp-screen-content {background:#f4f5f8!important;color:#29283d}
+.erp-page h1,.erp-page h2,.erp-page h3,.erp-screen h1,.erp-screen h2,.erp-screen h3,
+.erp-workspace h1,.erp-workspace h2,.erp-workspace h3 {color:#29283d}
+.erp-field span,.erp-field label,.erp-label {color:#55546b}
+.erp-field input,.erp-field select,.erp-field textarea,.erp-input,.erp-select,
+.erp-toolbar input,.erp-toolbar select {
+ background:#fff!important;color:#29283d!important;border:1px solid #dedfe7!important;border-radius:7px;
+}
+.erp-table-wrap {background:#fff;border:1px solid #e7e8ee;border-radius:9px;overflow:auto}
+.erp-table {background:#fff;color:#29283d;border-collapse:collapse}
+.erp-table th {background:#f7f6fa;color:#55546b;border-bottom:1px solid #e7e8ee}
+.erp-table td {background:#fff;color:#333247;border-bottom:1px solid #ececf1}
+.erp-table tr:hover td {background:#faf9fd}
+.erp-action.primary,.erp-button.primary,.erp-primary-button,.primary-button {
+ background:#593ba6!important;color:#fff!important;border:1px solid #593ba6!important;
+}
+.erp-action.success,.erp-button.success,.erp-save-button,.save-button {
+ background:#24945f!important;color:#fff!important;border:1px solid #218653!important;
+}
+.erp-action:not(.primary):not(.success),.erp-button:not(.primary):not(.success) {
+ border:1px solid #dedfe7;color:#55546b;background:#fff;
+}
+.erp-tabs button,.erp-tab {color:#66647a}
+.erp-tabs button.active,.erp-tab.active {color:#593ba6;border-color:#593ba6}
+.erp-modal-backdrop,.modal-backdrop {background:#17132680}
+.erp-modal,.erp-dialog {border-radius:12px!important}
+.erp-empty,.empty-state {background:#fff;color:#77788a;border:1px dashed #d9d8e3;border-radius:10px}
+@media(max-width:900px) {
+ .main-area {margin-right:0}
+ .sidebar {box-shadow:0 4px 20px #17132630}
+}
