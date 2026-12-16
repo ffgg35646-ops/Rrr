@@ -836,6 +836,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       getInvoiceCode={getInvoiceCode}
       getReturnCode={getReturnCode}
       onNavigate={onNavigate}
+      userRole={userRole}
     />;
   }
 
