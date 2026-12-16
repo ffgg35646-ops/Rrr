@@ -5,7 +5,7 @@ import { formatMoney, getItemStock, type InvoiceDoc, type InvoiceDraft, type Inv
 import { printDocument, saveDocumentPdf } from "@/lib/desktop-print";
 
 type TaxOption = { id: string; name: string; rate: number; included: boolean };
-type TemplateOption = { id: string; name: string; base: string; paperSize?: string; orientation?: string };
+type TemplateOption = { id: string; name: string; base: string; paperSize?: string; orientation?: string; accentColor?: string; footerText?: string; showCompany?: boolean; showTaxNumbers?: boolean; showDiscount?: boolean; showNotes?: boolean; showJournal?: boolean };
 type PaymentMethod = { id: string; name: string; accountType: string; treasuryId: string };
 type Props = {
   name: "المبيعات" | "المشتريات" | "مرتجع مبيعات" | "مرتجع مشتريات";
@@ -781,19 +781,27 @@ export default function InvoiceManagementScreen(props: Props) {
     const totals = totalsForDocument(doc);
     const paid = paidFor(doc);
     const journal = journalFor(doc);
-    return <article className={"rrr-invoice-print-document" + (isThermal ? " thermal" : "")} key={doc.id}>
+    const accentColor = /^#[0-9a-fA-F]{6}$/.test(String(selectedTemplate?.accentColor || "")) ? String(selectedTemplate?.accentColor) : "#3b3396";
+    const showCompany = selectedTemplate?.showCompany !== false;
+    const showTaxNumbers = selectedTemplate?.showTaxNumbers !== false;
+    const showDiscount = selectedTemplate?.showDiscount !== false;
+    const showNotes = selectedTemplate?.showNotes !== false;
+    const showJournal = selectedTemplate?.showJournal !== false;
+    const paperSizeClass = String(selectedTemplate?.paperSize || "A4").includes("80") ? " thermal" : String(selectedTemplate?.paperSize || "A4").includes("A5") ? " a5" : "";
+    const orientationClass = selectedTemplate?.orientation === "عرضي" ? " landscape" : "";
+    return <article className={"rrr-invoice-print-document" + (isThermal ? " thermal" : paperSizeClass) + orientationClass} key={doc.id} style={{borderTop:"4px solid "+accentColor}}>
       <header className="rrr-invoice-paper-head">
-        <div><h1>{snapshot.name || branch?.n || " "}</h1><p>{branch?.address || ""}</p><p>{[branch?.phone, branch?.email].filter(Boolean).join(" · ")}</p><p>{branch?.tax ? "الرقم الضريبي: " + branch.tax : ""}</p></div>
-        <div className="rrr-invoice-paper-title"><strong>{selectedTemplate?.name || "فاتورة"}</strong><b>{doc.code || doc.id}</b><span>{doc.name}</span></div>
+        <div>{showCompany&&<><h1>{snapshot.name || branch?.n || " "}</h1><p>{branch?.address || ""}</p><p>{[branch?.phone, branch?.email].filter(Boolean).join(" · ")}</p>{showTaxNumbers&&<p>{branch?.tax ? "الرقم الضريبي: " + branch.tax : ""}</p>}</>}</div>
+        <div className="rrr-invoice-paper-title"><strong style={{color:accentColor}}>{selectedTemplate?.name || "فاتورة"}</strong><b>{doc.code || doc.id}</b><span>{doc.name}</span></div>
       </header>
       <div className="rrr-invoice-paper-meta">
-        <div><b>{counterpartyLabel}</b><span>{party?.n || "—"}</span><span>{party?.phone || ""}</span><span>{party?.address1 || ""}</span><span>{party?.taxNumber ? "الرقم الضريبي: " + party.taxNumber : ""}</span></div>
+        <div><b>{counterpartyLabel}</b><span>{party?.n || "—"}</span><span>{party?.phone || ""}</span><span>{party?.address1 || ""}</span>{showTaxNumbers&&<span>{party?.taxNumber ? "الرقم الضريبي: " + party.taxNumber : ""}</span>}</div>
         <div><b>بيانات المستند</b><span>تاريخ الإصدار: {dateLabel(doc.date)}</span><span>تاريخ الاستحقاق: {dateLabel(doc.dueDate)}</span><span>الفرع: {branch?.n || "—"}</span><span>المستخدم: {doc.createdBy || "غير مسجل"}</span></div>
       </div>
       <table className="rrr-invoice-paper-table"><thead><tr><th>#</th><th>المنتج / البيان</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>{printableRows(doc)}</tbody></table>
       <div className="rrr-invoice-paper-totals">
         <div><span>الإجمالي قبل الخصم</span><b>{money(totals.gross)}</b></div>
-        <div><span>الخصم</span><b>{money(totals.discount)}</b></div>
+        {showDiscount&&<div><span>الخصم</span><b>{money(totals.discount)}</b></div>}
         {totals.tax > 0 && <div><span>الضريبة</span><b>{money(totals.tax)}</b></div>}
         {totals.shipping > 0 && <div><span>الشحن</span><b>{money(totals.shipping)}</b></div>}
         {totals.settlement > 0 && <div><span>التسوية</span><b>{money(totals.settlement)}</b></div>}
@@ -801,8 +809,8 @@ export default function InvoiceManagementScreen(props: Props) {
         <div><span>المدفوع</span><b>{money(paid)}</b></div>
         <div><span>المتبقي</span><b>{money(Math.max(0, amount(doc.total) - paid))}</b></div>
       </div>
-      {doc.notes && <div className="rrr-invoice-paper-notes"><b>ملاحظات</b><p>{doc.notes}</p></div>}
-      <footer className="rrr-invoice-paper-foot"><span>قيد اليومية: {journal?.no || "غير مرتبط"}</span><span>حالة الفاتورة: {doc.status === "cancelled" ? "ملغاة" : getPaymentStatus(doc, snapshot)}</span></footer>
+      {showNotes&&doc.notes && <div className="rrr-invoice-paper-notes"><b>ملاحظات</b><p>{doc.notes}</p></div>}
+      <footer className="rrr-invoice-paper-foot">{showJournal&&<span>قيد اليومية: {journal?.no || "غير مرتبط"}</span>}<span>حالة الفاتورة: {doc.status === "cancelled" ? "ملغاة" : getPaymentStatus(doc, snapshot)}</span></footer>{selectedTemplate?.footerText&&<div className="rrr-invoice-paper-custom-foot" style={{color:accentColor}}>{selectedTemplate.footerText}</div>}
     </article>;
   };
 
