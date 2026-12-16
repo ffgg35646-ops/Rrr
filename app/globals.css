@@ -2022,3 +2022,62 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
  .erp-table th,.erp-table td {padding:8px 7px!important}
  .quote-toolbar,.payment-toolbar {flex-wrap:wrap}
 }
+
+
+/* Batch 3 — page headers, workflow action variants, reporting and responsive layouts */
+.erp-page-title {align-items:center!important;padding:5px 2px 12px!important;border-bottom:1px solid #e7e8ee!important}
+.erp-page-title span {color:#8a6bc4!important;letter-spacing:1px!important;font-weight:800}
+.erp-page-title h1 {color:#29283d!important;font-size:20px!important;font-weight:800}
+.erp-page-title small {color:#77788a!important}
+.erp-workspace {gap:16px!important;color:#29283d!important}
+.erp-toolbar {align-items:center!important;flex-wrap:wrap!important;padding:10px 12px!important;background:#fff!important;border:1px solid #e7e8ee!important;border-radius:9px!important}
+.erp-toolbar .erp-field {width:min(340px,100%)}
+.erp-toolbar input,.erp-toolbar select {background:#fff!important;color:#29283d!important;border:1px solid #dedfe7!important;border-radius:7px!important}
+.erp-actions {gap:7px!important}
+.erp-action:disabled {opacity:.48!important}
+.erp-action.primary:hover,.quote-btn--primary:hover,.payment-btn--primary:hover {background:#49318f!important}
+.quote-btn,.payment-btn {border-radius:7px!important;box-shadow:none!important}
+.quote-btn--primary,.payment-btn--primary {background:#593ba6!important;color:#fff!important}
+.quote-btn--success,.payment-btn--success {background:#24945f!important;color:#fff!important}
+.quote-btn--cyan,.payment-btn--cyan {background:#593ba6!important;color:#fff!important}
+.quote-btn--danger,.payment-btn--danger {background:#fff!important;color:#bd4d57!important;border-color:#e7c6c8!important}
+.quote-btn:not([class*="--primary"]):not([class*="--success"]):not([class*="--cyan"]):not([class*="--danger"]),
+.payment-btn:not([class*="--primary"]):not([class*="--success"]):not([class*="--cyan"]):not([class*="--danger"]) {
+ background:#fff!important;color:#55546b!important;border-color:#dedfe7!important
+}
+.erp-summary-grid {grid-template-columns:repeat(auto-fit,minmax(165px,1fr))!important;gap:12px!important}
+.erp-summary {padding:15px!important;gap:8px!important}
+.erp-summary small {font-size:10px!important}
+.erp-summary b {font-size:18px!important;font-weight:800!important}
+.erp-message {border-radius:8px!important}
+.erp-message[role="status"] {background:#edf8f1!important;border-color:#cdebd8!important;color:#24784d!important}
+.erp-workspace .erp-tabs {overflow-x:auto;scrollbar-width:thin;white-space:nowrap}
+.erp-workspace .erp-tabs button {white-space:nowrap}
+.erp-form-actions .erp-action {min-width:90px}
+.erp-table-wrap {max-width:100%;overscroll-behavior-x:contain}
+.erp-table {min-width:560px}
+.erp-table td .erp-action {margin:2px}
+.quote-screen,.quote-page,.payment-page {min-width:0}
+.quote-toolbar-group,.payment-toolbar-group {gap:8px!important}
+.quote-field,.payment-field {color:#55546b!important}
+.quote-field label,.payment-field label {color:#55546b!important}
+.quote-btn:focus-visible,.payment-btn:focus-visible,.erp-action:focus-visible {outline:2px solid #7656bd!important;outline-offset:2px}
+@media(max-width:900px) {
+ .erp-summary-grid {grid-template-columns:repeat(auto-fit,minmax(140px,1fr))!important}
+ .erp-page-title h1 {font-size:17px!important}
+ .erp-toolbar {align-items:stretch!important}
+}
+@media(max-width:600px) {
+ .erp-workspace {gap:11px!important}
+ .erp-page-title {align-items:flex-start!important;flex-direction:column!important}
+ .erp-page-title small {text-align:right!important}
+ .erp-summary-grid {grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ .erp-summary {padding:11px!important}
+ .erp-summary b {font-size:15px!important}
+ .erp-panel {padding:11px!important}
+ .erp-form-actions {grid-column:1/-1}
+ .erp-form-actions .erp-action {flex:1}
+ .quote-toolbar,.payment-toolbar {align-items:stretch!important}
+ .quote-toolbar-group,.payment-toolbar-group {width:100%}
+ .quote-btn,.payment-btn {flex:1}
+}
