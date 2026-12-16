@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ChangeEvent, type FormEvent, type ReactNode, type ButtonHTMLAttributes } from "react";
-import { formatMoney, getAvailableReturnQuantity, getItemStock, type Branch, type InvoiceDoc, type InvoiceDraft, type InvoiceLine, type ShopItem, type ShopSnapshot } from "@/lib/shop-data";
+import { formatMoney, getAvailableReturnQuantity, getItemStock, type InvoiceDoc, type InvoiceDraft, type InvoiceLine, type ShopSnapshot } from "@/lib/shop-data";
 import { printDocument, saveDocumentPdf } from "@/lib/desktop-print";
 
 type TaxOption = { id: string; name: string; rate: number; included: boolean };
@@ -21,7 +21,6 @@ type Props = {
 
 type DraftLine = InvoiceLine & { description: string; unit: string; discount: number; discountType: "p" | "v"; taxId: string; taxRate: number; taxIncluded: boolean; branchId: string };
 type Attachment = { name: string; type: string; size: number; dataUrl: string };
-type InvoiceTotals = { gross: number; itemDiscount: number; invoiceDiscount: number; discount: number; tax: number; includedTax: number; shipping: number; settlement: number; total: number; lineTotals: number[] };
 
 const accountNames = ["الخزينة", "البنك", "المحفظة"];
 const makeId = () => typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : "invoice-" + Date.now() + "-" + Math.random().toString(16).slice(2);
@@ -183,9 +182,6 @@ export default function InvoiceManagementScreen(props: Props) {
     ? paymentMode === "full" ? total : paymentMode === "partial" ? paymentTotal : 0
     : 0;
   const dueAmount = Math.max(0, total - initialPaid);
-  const invoiceRows: InvoiceDoc[] = [];
-  const totalPages = Math.max(1, Math.ceil(invoiceRows.length / pageSize));
-  const pagedInvoices = invoiceRows.slice((page - 1) * pageSize, page * pageSize);
   const templates = snapshot.systemSettings.invoiceTemplates || [];
   const rawPrinter = rawPreferences.printer && typeof rawPreferences.printer === "object" ? rawPreferences.printer as Record<string, unknown> : {};
   const rawPos = rawPreferences.pos && typeof rawPreferences.pos === "object" ? rawPreferences.pos as Record<string, unknown> : {};
@@ -227,6 +223,8 @@ export default function InvoiceManagementScreen(props: Props) {
     const status = getPaymentStatus(doc, snapshot);
     return (!search || text.includes(search.toLowerCase())) && (!statusFilter || status === statusFilter);
   });
+  const totalPages = Math.max(1, Math.ceil(invoiceRows.length / pageSize));
+  const pagedInvoices = invoiceRows.slice((page - 1) * pageSize, page * pageSize);
   const tell = (message: string, isError = false) => {
     setNotice(message);
     setNoticeError(isError);
