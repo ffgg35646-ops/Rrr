@@ -813,7 +813,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const editableDiscount = isSaleInvoice ? canApplyInvoiceDiscount : canApplyPurchaseInvoiceDiscount;
     const getInvoiceCode = (date: string) => configuredInvoiceCode(
       snapshot,
-      isReturnInvoice ? "return" : "sale",
+      isReturnInvoice ? "return" : name === "المشتريات" ? "purchase" : "sale",
       date,
       snapshot.docs.filter((doc) => doc.name === name || doc.originalName === name).length +
         snapshot.invoiceDrafts.filter((draft) => draft.name === name).length
