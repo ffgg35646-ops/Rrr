@@ -550,6 +550,9 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [customValues, setCustomValues] = useState<Record<string, string>>({});
     const customFields = customPartyFields.filter((field) => field.entity === "الموردون");
     const [saving, setSaving] = useState(false);
+    const [paidNow, setPaidNow] = useState("0");
+    const [templateChoice, setTemplateChoice] = useState<"tax" | "normal" | "thermal">("tax");
+    const [templateModalOpen, setTemplateModalOpen] = useState(false);
     const set = (key: string, value: string) => setDraft((current) => ({ ...current, [key]: value }));
     const reset = () => {
       setDraft(blank()); setCodeEditable(false); setShowPhone(true); setShowEmail(true);
@@ -873,7 +876,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const lineDiscountAmount = sum(cart.map((line) =>
       Number(line.q) * Number(line.p) * Math.max(0, Math.min(100, Number(line.discountPercent || 0))) / 100
     ));
-    const invoiceDiscountAmount = canApplyCurrentInvoiceDiscount ? gross * Math.max(0, Number(discount) || 0) / 100 : 0;
+    const invoiceDiscountAmount = canApplyCurrentInvoiceDiscount ? Math.max(0, gross - lineDiscountAmount) * Math.max(0, Number(discount) || 0) / 100 : 0;
     const effectiveSettlementAmount = isReturn ? 0 : Math.max(0, Number(settlementAmount) || 0);
     const effectiveDiscount = isReturn
       ? sourceGross > 0 ? Math.round((Number(sourceDoc?.disc || 0) * gross / sourceGross) * 100) / 100 : 0
@@ -887,7 +890,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       }));
     const effectiveShippingFee = isReturn ? 0 : Math.max(0, Number(shippingFee) || 0);
     const total = Math.max(0, gross - effectiveDiscount + effectiveTaxAmount + effectiveShippingFee);
-    const invoiceCount = snapshot.docs.filter((doc) => doc.name === name || doc.originalName === name).length;
+    const invoiceCount = [...snapshot.invoiceDrafts, ...snapshot.docs].filter((doc) => doc.name === name || doc.originalName === name).length;
     const invoiceCode = invoiceCodeOverride.trim() || configuredInvoiceCode(snapshot, isReturn ? "return" : "sale", invoiceDate, invoiceCount);
     const documents = [...snapshot.invoiceDrafts, ...snapshot.docs]
       .filter((doc) => doc.name === name || doc.originalName === name)
@@ -952,6 +955,15 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     };
     const itemName = (id: string) => snapshot.items.find((item) => item.id === id)?.n || "صنف محذوف";
     const branchName = (id?: string) => snapshot.branches.find((branch) => branch.id === id)?.n || "—";
+    const deliveryOrderFor = (doc: InvoiceDoc) => snapshot.deliveryOrders.find((order) => order.id === doc.deliveryOrderId || order.invoiceId === doc.id);
+    const deliveryStatusFor = (doc: InvoiceDoc) => deliveryOrderFor(doc)?.status || "لا يوجد طلب تسليم مرتبط";
+    const invoiceStockMovementsFor = (doc: InvoiceDoc) => snapshot.stockLog.filter((entry) => entry.sourceDocumentId === doc.id);
+    const stockPostingStatusFor = (doc: InvoiceDoc) => {
+      if (doc.status === "draft") return "لم يُرحّل المخزون";
+      if (doc.status === "cancelled") return "تم عكس الحركة";
+      return invoiceStockMovementsFor(doc).length ? "تم ترحيل المخزون" : "غير متاح في سجل الحركة القديم";
+    };
+    const createdByFor = (doc: InvoiceDoc) => doc.createdBy || doc.cashier || "غير مسجل";
 
     const add = () => {
       if (!itemId) return feedback("اختر الصنف أولًا.", "error");
@@ -1035,10 +1047,12 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       setCart([]);
       setInvoiceDate(today());
       setDueDate("");
-      setInvoiceCodeOverride(doc.status === "draft" ? String(doc.code || "") : "");
+      setInvoiceCodeOverride("");
       setActiveTab("pay");
       setNotes("");
       setAttachments([]);
+      setPaidNow("0");
+      setTemplateChoice("tax");
       setEditingInvoiceId("");
       setEditingReason("");
     };
@@ -1054,6 +1068,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const openView = (doc: InvoiceDoc) => {
       setSelectedInvoiceId(doc.id);
       setViewTab("invoice");
+      setTemplateChoice(doc.templateType || "tax");
       setModalMode("view");
     };
     const beginEdit = (doc: InvoiceDoc) => {
@@ -1081,6 +1096,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       setDueDate(doc.dueDate || "");
       setNotes(doc.notes || "");
       setAttachments(doc.attachments || []);
+      setPaidNow(String(paidAmountFor(doc)));
+      setTemplateChoice(doc.templateType || "tax");
       setInvoiceCodeOverride("");
       setActiveTab("pay");
       setSelectedInvoiceId("");
@@ -1137,6 +1154,11 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       if (!isReturn && !savingDraft && !canApplyCurrentInvoiceDiscount && (lineDiscountAmount > 0 || invoiceDiscountAmount > 0)) {
         return feedback("خصم البنود والفاتورة معطل حسب إعدادات النظام الحالية.", "error");
       }
+      const paidValue = sale && !isReturn && !savingDraft ? Math.max(0, Number(paidNow) || 0) : 0;
+      if (sale && !isReturn && !savingDraft && paidValue > total + 0.01) return feedback("المبلغ المدفوع لا يمكن أن يتجاوز إجمالي الفاتورة.", "error");
+      const paymentParts = sale && !isReturn && !savingDraft && paidValue > 0
+        ? [{ account: Math.max(0, Math.min(2, Number(pay) < 0 ? defaultPaymentAccount : Number(pay))), amount: Math.round(paidValue * 100) / 100 }]
+        : [];
       const invoice: InvoiceDoc = {
         id: editingDraft?.id || makeId(),
         code: invoiceCode,
@@ -1152,7 +1174,10 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         total: savingDraft ? total : total,
         refId: isReturn ? sourceId || null : null,
         sellerId: sale ? sellerId || null : null,
-        pay: Number(pay),
+        pay: sale && !isReturn && !savingDraft && paidValue < total - 0.01 ? -1 : Number(pay),
+        ...(sale && !isReturn && !savingDraft ? { paidAmount: paidValue, paymentParts } : {}),
+        createdBy: username || "",
+        templateType: templateChoice,
         reason: reason.trim(),
         date: invoiceDate,
         ...(dueDate ? { dueDate } : {}),
@@ -1186,6 +1211,11 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     };
 
     const startCancel = (doc: InvoiceDoc) => {
+      if (doc.status === "draft") {
+        if (!window.confirm("حذف مسودة الفاتورة؟ لن يتم ترحيل أي حركة مخزون أو حساب.")) return;
+        void run("invoice.draft.delete", { invoiceId: doc.id });
+        return;
+      }
       const cancelReason = window.prompt("اكتب سبب إلغاء الفاتورة");
       if (!cancelReason?.trim()) return;
       if (!window.confirm("سيتم عكس حركة المخزون والحسابات مع الاحتفاظ بسجل الفاتورة. هل تريد المتابعة؟")) return;
@@ -1194,6 +1224,18 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         reason: cancelReason.trim(),
         cancelledBy: username || ""
       });
+    };
+
+    const openTemplateModal = () => {
+      if (!selectedInvoice || selectedInvoice.status === "draft") return feedback("لا يمكن اختيار قالب طباعة لمسودة غير صادرة.", "error");
+      setTemplateChoice(selectedInvoice.templateType || "tax");
+      setTemplateModalOpen(true);
+    };
+    const confirmTemplateSelection = async () => {
+      if (!selectedInvoice) return;
+      if (!(await run("invoice.template.select", { invoiceId: selectedInvoice.id, templateType: templateChoice }))) return;
+      setTemplateModalOpen(false);
+      feedback("تم حفظ قالب المستند على الفاتورة الفعلية.");
     };
 
     const renderInvoiceLines = (doc: InvoiceDoc, editable: boolean) => (
