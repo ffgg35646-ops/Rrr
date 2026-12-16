@@ -58,8 +58,9 @@ export function permissionModuleForOperation(operation: ShopOperation, snapshot?
   }
   if (operation.type === "invoice.draft.delete") {
     const draft = snapshot?.invoiceDrafts.find((entry) => entry.id === String(operation.payload?.draftId || ""));
-    if (!draft) return null;
-    return draft.name.includes("مشتريات") ? "المشتريات" : "المبيعات";
+    const draftName = String(operation.payload?.name || draft?.name || "");
+    if (!draftName) return null;
+    return draftName.includes("مشتريات") ? "المشتريات" : "المبيعات";
   }
   if (operation.type === "invoice.create") {
     const invoice = operation.payload?.invoice;
@@ -240,7 +241,7 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
   }
   if (operation.type === "invoice.draft.delete") {
     const draft = snapshot.invoiceDrafts.find((entry) => entry.id === String(payload.draftId || ""));
-    return Boolean(draft && branchMatches(draft.branchId));
+    return branchMatches(payload.branchId || draft?.branchId);
   }
   if (operation.type === "item.delete") return false;
   if (operation.type === "item.save") {
@@ -493,7 +494,7 @@ export function canViewOperation(snapshot: ShopSnapshot, access: AccessContext, 
   }
   if (operation.type === "invoice.draft.delete") {
     const draft = snapshot.invoiceDrafts.find((entry) => entry.id === String(payload.draftId || ""));
-    return Boolean(draft && matchesBranch(draft.branchId));
+    return matchesBranch(payload.branchId || draft?.branchId);
   }
   if (operation.type === "invoice.cancel" || operation.type === "invoice.replace") {
     const invoice = snapshot.docs.find((entry) => entry.id === String(payload.invoiceId || ""));
