@@ -15,6 +15,7 @@ import DataImportScreen from "@/components/data-import-screen";
 import DevicePairingScreen from "@/components/device-pairing-screen";
 import LocalBackupScreen from "@/components/local-backup-screen";
 import NotesScreen from "@/components/notes-screen";
+import InvoiceManagementScreen from "@/components/invoice-management-screen";
 import type { AuthSession } from "@/lib/local-db";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type ButtonHTMLAttributes, Fragment } from "react";
 import {
@@ -806,243 +807,44 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
   }
 
   function InvoiceScreen({ name }: { name: string }) {
-    const sale = name === "المبيعات" || name === "مرتجع مبيعات";
-    const isReturn = name.startsWith("مرتجع");
-    const type = sale ? 1 : 0;
-    const canEditCurrentPrice = sale ? canEditSalePrice : canEditPurchasePrice;
-    const canApplyCurrentInvoiceDiscount = sale ? canApplyInvoiceDiscount : canApplyPurchaseInvoiceDiscount;
-    const [partyId, setPartyId] = useState("");
-    const [branchId, setBranchId] = useState(activeBranches[0]?.id || "");
-    const [itemId, setItemId] = useState(activeItems[0]?.id || "");
-    const [variantId, setVariantId] = useState("");
-    const [quantity, setQuantity] = useState("1");
-    const [price, setPrice] = useState("");
-    const [discount, setDiscount] = useState("0");
-    const [pay, setPay] = useState(String(defaultPaymentAccount));
-    const [sellerId, setSellerId] = useState("");
-    const [sourceId, setSourceId] = useState("");
-    const [reason, setReason] = useState("");
-    const [invoiceDate, setInvoiceDate] = useState(today());
-    const [invoiceCodeOverride, setInvoiceCodeOverride] = useState("");
-    const [activeTab, setActiveTab] = useState("pay");
-    const [cart, setCart] = useState<InvoiceLine[]>([]);
-    const [editingInvoiceId, setEditingInvoiceId] = useState("");
-    const [editingReason, setEditingReason] = useState("");
-    const parties = activeParties.filter((party) => party.c === type);
-    const sources = snapshot.docs.filter((doc) => doc.name === (name === "مرتجع مبيعات" ? "المبيعات" : "المشتريات") && (!partyId || doc.partyId === partyId));
-    const currentItem = activeItems.find((item) => item.id === itemId);
-    const invoiceCategories = categoriesFor(snapshot);
-    const invoiceCategoryGroups = invoiceCategories.map((category) => ({
-      category,
-      items: activeItems.filter((item) => String(item.cat || "").trim() === category)
-    })).filter((group) => group.items.length > 0);
-    const uncategorizedInvoiceItems = activeItems.filter((item) => !String(item.cat || "").trim());
-    const currentVariant = currentItem?.variants?.find((variant) => variant.id === variantId && !variant.off);
-    const available = currentItem?.variants?.length ? Number(currentVariant?.stock[branchId] || 0) : currentItem ? getItemStock(currentItem, branchId) : 0;
-    const sourceDoc = snapshot.docs.find((doc) => doc.id === sourceId);
-    const gross = sum(cart.map((line) => line.q * line.p));
-    const sourceGross = sourceDoc ? sum(sourceDoc.cart.map((line) => line.q * line.p)) : 0;
-    const effectiveDiscount = isReturn
-      ? sourceGross > 0 ? Math.round((Number(sourceDoc?.disc || 0) * gross / sourceGross) * 100) / 100 : 0
-      : canApplyCurrentInvoiceDiscount ? Number(discount) || 0 : 0;
-    const effectiveTaxAmount = isReturn && sourceGross > 0
-      ? Math.round((Number(sourceDoc?.taxAmount || 0) * gross / sourceGross) * 100) / 100
-      : 0;
-    const total = Math.max(0, gross - effectiveDiscount + effectiveTaxAmount);
-    const invoiceCount = snapshot.docs.filter((doc) => doc.name === name).length;
-    const invoiceCode = invoiceCodeOverride.trim() || configuredInvoiceCode(snapshot, isReturn ? "return" : "sale", invoiceDate, invoiceCount);
-    const add = () => {
-      if (!itemId) return feedback("اختر الصنف أولًا.");
-      if (currentItem?.variants?.length && !currentVariant) return feedback("اختر المقاس واللون للصنف أولًا.");
-      const q = Number(quantity);
-      if (!Number.isFinite(q) || q <= 0) return feedback("أدخل كمية صحيحة.");
-      if (!isReturn && name === "المبيعات" && q + sum(cart.filter((x) => x.itemId === itemId && String(x.variantId || "") === String(variantId || "")).map((x) => x.q)) > available) {
-        return feedback("الكمية المطلوبة أكبر من المتاح لهذا المقاس واللون بالمخزون.");
-      }
-      if (isReturn) {
-        if (!sourceDoc) return feedback("اختر الفاتورة الأصلية للمرتجع.");
-        const remaining = getAvailableReturnQuantity(snapshot, sourceId, itemId, variantId || undefined);
-        if (q + sum(cart.filter((x) => x.itemId === itemId && String(x.variantId || "") === String(variantId || "")).map((x) => x.q)) > remaining) return feedback("الكمية أكبر من المتبقي لنفس المقاس واللون في الفاتورة الأصلية.");
-      }
-      const baseUnitPrice = (sale ? currentVariant?.price ?? currentItem?.price : currentVariant?.cost ?? currentItem?.cost) || 0;
-      const promotion = sale && !isReturn ? snapshot.clothingPromotions.filter((offer) =>
-        offer.active && offer.startsAt <= invoiceDate && offer.endsAt >= invoiceDate &&
-        (offer.target === "all" || (offer.target === "category" && offer.targetId === currentItem?.cat) ||
-          (offer.target === "item" && offer.targetId === currentItem?.id))
-      ).reduce((best, offer) => Math.max(best, Math.min(baseUnitPrice,
-        offer.kind === "p" ? baseUnitPrice * offer.value / 100 : offer.value)), 0) : 0;
-      const defaultUnitPrice = Math.max(0, baseUnitPrice - promotion);
-      const sourceLine = isReturn ? sourceDoc?.cart.find((line) => line.itemId === itemId && String(line.variantId || "") === String(variantId || "")) : undefined;
-      if (isReturn && !sourceLine) return feedback("الصنف غير موجود في الفاتورة الأصلية.");
-      const unitPrice = isReturn ? Number(sourceLine?.p || 0) : canEditCurrentPrice && price.trim() ? Number(price) : defaultUnitPrice;
-      if (!Number.isFinite(unitPrice) || unitPrice < 0) return feedback("السعر غير صحيح.");
-      setCart((old) => {
-        const existing = old.find((line) => line.itemId === itemId && String(line.variantId || "") === String(variantId || ""));
-        if (existing) return old.map((line) => line.itemId === itemId && String(line.variantId || "") === String(variantId || "") ? { ...line, q: line.q + q, p: unitPrice } : line);
-        return [...old, { itemId, ...(variantId ? { variantId } : {}), q, p: unitPrice, cost: isReturn ? Number(sourceLine?.cost || 0) : currentVariant?.cost ?? currentItem?.cost ?? 0 }];
-      });
-      setQuantity("1"); setPrice(""); feedback("");
-    };
-    const chooseSource = (id: string) => {
-      setSourceId(id);
-      const doc = snapshot.docs.find((x) => x.id === id);
-      if (!doc) { setCart([]); return; }
-      setPay(String(doc.pay ?? -1));
-      setCart(doc.cart.map((line) => ({
-        ...line,
-        q: getAvailableReturnQuantity(snapshot, id, line.itemId, line.variantId),
-        p: line.p
-      })).filter((line) => line.q > 0));
-    };
-    const reset = () => {
-      setPartyId(""); setItemId(activeItems[0]?.id || ""); setVariantId(""); setQuantity("1"); setPrice("");
-      setDiscount("0"); setPay("0"); setSellerId(""); setSourceId(""); setReason("");
-      setCart([]); setInvoiceDate(today()); setInvoiceCodeOverride(""); setActiveTab("pay");
-      setEditingInvoiceId(""); setEditingReason("");
-    };
-    const beginEdit = (doc: InvoiceDoc) => {
-      if (doc.name !== name || doc.status === "cancelled") return;
-      if (Array.isArray(doc.paymentParts) && doc.paymentParts.length) {
-        return feedback("التصحيح المباشر غير متاح لفاتورة الدفع المقسم. ألغِها ثم أعد إصدارها من نقطة البيع.");
-      }
-      setEditingInvoiceId(doc.id);
-      setEditingReason("");
-      setPartyId(doc.partyId);
-      setBranchId(doc.branchId || activeBranches[0]?.id || "");
-      setCart(doc.cart.map((line) => ({ ...line })));
-      setDiscount(String(doc.disc || 0));
-      setPay(String(doc.pay ?? -1));
-      setSellerId(doc.sellerId || "");
-      setSourceId(doc.refId || "");
-      setReason(doc.reason || "");
-      setInvoiceDate(doc.date || today());
-      setInvoiceCodeOverride(configuredInvoiceCode(snapshot, isReturn ? "return" : "sale", doc.date || today(), invoiceCount));
-      setActiveTab("pay");
-      feedback("تم تحميل الفاتورة للتصحيح. احفظها بسبب واضح؛ سيُعكس الأصل ويصدر رقم جديد مع حفظ سجل التعديل.");
-    };
-    const save = async (event: FormEvent) => {
-      event.preventDefault();
-      if (!partyId) return feedback(sale ? "اختر العميل." : "اختر المورد.");
-      if (!cart.length) return feedback("أضف صنفًا واحدًا على الأقل.");
-      if (isReturn && !reason.trim()) return feedback("اكتب سبب الإرجاع.");
-      if (isReturn && !sourceId) return feedback("اختر الفاتورة الأصلية للمرتجع.");
-      if (effectiveDiscount < 0 || effectiveDiscount > gross) return feedback("قيمة الخصم يجب ألا تتجاوز إجمالي البنود.");
-      if (total <= 0) return feedback("صافي الفاتورة يجب أن يكون أكبر من صفر.");
-      if (editingInvoiceId && !editingReason.trim()) return feedback("اكتب سبب تعديل الفاتورة.");
-      const invoice = {
-        id: makeId(), code: invoiceCode, name, partyId, branchId, cart, disc: effectiveDiscount, taxAmount: effectiveTaxAmount,
-        total, refId: isReturn ? sourceId : null,
-        sellerId: sale ? sellerId || null : null,
-        pay: Number(pay), reason: reason.trim(), date: invoiceDate,
-        hour: new Date().getHours(), createdAt: new Date().toISOString()
-      };
-      const saved = editingInvoiceId
-        ? await run("invoice.replace", { invoiceId: editingInvoiceId, replacement: invoice, reason: editingReason.trim(), cancelledBy: username || "" })
-        : await run("invoice.create", { invoice });
-      if (!saved) return;
-      reset();
-    };
-    const tabs = [{ id: "pay", label: "الدفع" }, { id: "discount", label: "الخصم" }, { id: "store", label: "المستودع" }];
-    return <>
-      <SummaryCards items={[
-        ["عدد الفواتير", invoiceCount],
-        ["إجمالي الحركة", formatMoney(sum(snapshot.docs.filter((x) => x.name === name).map((x) => x.total)))],
-        ["الأصناف المتاحة", activeItems.length],
-        ["إجمالي الفاتورة الحالية", formatMoney(total)]
-      ]} />
-      <Panel title={editingInvoiceId ? "تصحيح وإعادة إصدار الفاتورة" : isReturn ? "إضافة فاتورة مرتجع" : "إضافة فاتورة"} hint={editingInvoiceId ? "سيتم عكس الفاتورة الأصلية وإصدار فاتورة جديدة مع ربط سجل التصحيح." : name + " · تسجيل العملية وتحديث المخزون والأرصدة تلقائيًا"}>
-        <form className="invoice-entry" onSubmit={save}>
-          {editingInvoiceId && <div className="invoice-return-note"><Field label="سبب تعديل الفاتورة *"><TextInput value={editingReason} onChange={(event) => setEditingReason(event.target.value)} placeholder="اشرح سبب التصحيح" required /></Field></div>}
-          <div className="invoice-entry-head">
-            <div className="invoice-code-field"><span>رقم الفاتورة</span><TextInput value={invoiceCode} readOnly={!canEditInvoiceNo} dir="ltr" onChange={(event) => setInvoiceCodeOverride(event.target.value)} /></div>
-            <Field label="تاريخ الإصدار"><TextInput type="date" value={invoiceDate} onChange={(e) => { setInvoiceDate(e.target.value); setInvoiceCodeOverride(""); }} required /></Field>
-            <Field label={sale ? "العميل *" : "المورد *"}>
-              <SelectInput value={partyId} onChange={(e) => { setPartyId(e.target.value); setCart([]); setSourceId(""); }} required>
-                <option value="">اختر {sale ? "العميل" : "المورد"}</option>
-                {parties.map((party) => <option key={party.id} value={party.id}>{party.n}</option>)}
-              </SelectInput>
-            </Field>
-            {isReturn && <Field label="الفاتورة الأصلية *"><SelectInput value={sourceId} onChange={(e) => chooseSource(e.target.value)} required><option value="">اختر الفاتورة الأصلية</option>{sources.map((doc) => <option key={doc.id} value={doc.id}>{doc.code || dateText(doc.date)} · {formatMoney(doc.total)}</option>)}</SelectInput></Field>}
-            {sale && <Field label="البائع"><SelectInput value={sellerId} onChange={(e) => setSellerId(e.target.value)}><option value="">بدون بائع</option>{activeSellers.map((seller) => <option key={seller.id} value={seller.id}>{seller.n}</option>)}</SelectInput></Field>}
-          </div>
-          {isReturn && <div className="invoice-return-note"><Field label="سبب الإرجاع *"><TextInput value={reason} onChange={(e) => setReason(e.target.value)} placeholder="اكتب سبب إرجاع الأصناف" required /></Field></div>}
-          <div className="invoice-items-block">
-            <div className="invoice-section-title"><b>أصناف الفاتورة</b><span>{cart.length} بند</span></div>
-            <div className="invoice-add-row">
-              <Field label="المنتج">
-                <SelectInput value={itemId} onChange={(e) => { setItemId(e.target.value); setVariantId(""); setPrice(""); }}>
-                  <option value="">اختر المنتج</option>
-                  {invoiceCategoryGroups.map((group) => <optgroup key={group.category} label={group.category}>
-                    {group.items.map((item) => <option value={item.id} key={item.id}>{item.n}</option>)}
-                  </optgroup>)}
-                  {uncategorizedInvoiceItems.length > 0 && <optgroup label="بدون تصنيف">
-                    {uncategorizedInvoiceItems.map((item) => <option value={item.id} key={item.id}>{item.n}</option>)}
-                  </optgroup>}
-                </SelectInput>
-              </Field>
-              {currentItem?.variants?.length ? <Field label="المقاس واللون"><SelectInput value={variantId} onChange={(e) => { setVariantId(e.target.value); setPrice(""); }}><option value="">اختر المتغير</option>{currentItem.variants.filter((variant) => !variant.off).map((variant) => <option key={variant.id} value={variant.id}>{variant.color} · {variant.size} · {variant.model || "بدون موديل"} · المتاح {variant.stock[branchId] || 0}</option>)}</SelectInput></Field> : null}
-              <Field label="الكمية"><TextInput type="number" min="0.01" step="0.01" value={quantity} onChange={(e) => setQuantity(e.target.value)} /></Field>
-              {canEditCurrentPrice && <Field label="السعر"><TextInput type="number" min="0" step="0.01" value={price} placeholder={String(sale ? currentVariant?.price ?? currentItem?.price ?? 0 : currentVariant?.cost ?? currentItem?.cost ?? 0)} onChange={(e) => setPrice(e.target.value)} /></Field>}
-              <div className="invoice-add-action"><Action type="button" onClick={add}>＋ إضافة بند</Action></div>
-            </div>
-            <div className="invoice-table-wrap">
-              <DataTable headers={["المنتج", "الكمية", "السعر", "الإجمالي", ""]}>
-                {cart.map((line) => {
-                  const item = snapshot.items.find((x) => x.id === line.itemId);
-                  const key = line.itemId + "::" + String(line.variantId || "");
-                  const variant = item?.variants?.find((entry) => entry.id === line.variantId);
-                  return <tr key={key}>
-                    <td>{item?.n || "صنف محذوف"}{variant ? " · " + variant.color + " · " + variant.size + (variant.model ? " · " + variant.model : "") : ""}</td>
-                    <td><TextInput className="erp-inline-number" type="number" min="0.01" step="0.01" value={line.q} onChange={(e) => setCart((old) => old.map((x) => x.itemId === line.itemId && String(x.variantId || "") === String(line.variantId || "") ? { ...x, q: Number(e.target.value) } : x))} /></td>
-                    <td><TextInput className="erp-inline-number" type="number" min="0" step="0.01" value={line.p} disabled={isReturn || !canEditSalePrice} onChange={(e) => setCart((old) => old.map((x) => x.itemId === line.itemId && String(x.variantId || "") === String(line.variantId || "") ? { ...x, p: Number(e.target.value) } : x))} /></td>
-                    <td>{formatMoney(line.q * line.p)}</td>
-                    <td><Action kind="danger" type="button" onClick={() => setCart((old) => old.filter((x) => !(x.itemId === line.itemId && String(x.variantId || "") === String(line.variantId || ""))))}>×</Action></td>
-                  </tr>;
-                })}
-                {!cart.length && <Empty>لم تتم إضافة أصناف بعد.</Empty>}
-              </DataTable>
-            </div>
-          </div>
-          <div className="invoice-bottom-grid">
-            <div className="invoice-tabs-panel">
-              <div className="invoice-tabs">{tabs.map((tab) => <button key={tab.id} type="button" className={activeTab === tab.id ? "active" : ""} onClick={() => setActiveTab(tab.id)}>{tab.label}</button>)}</div>
-              {activeTab === "pay" && <div className="invoice-tab-content"><Field label="طريقة الدفع"><SelectInput value={pay} onChange={(e) => setPay(e.target.value)}>{paymentMethodsForUI.map((method) => <option key={method.id} value={resolvePaymentAccount(method)}>{method.name}</option>)}<option value="-1">آجل على الحساب</option></SelectInput></Field><p>عند اختيار الآجل يُسجل المبلغ على حساب {sale ? "العميل" : "المورد"}، وعند اختيار حساب نقدي تُسجل الحركة عليه.</p></div>}
-              {activeTab === "discount" && <div className="invoice-tab-content">{isReturn ? <p className="erp-muted">يُحتسب خصم وضريبة المرتجع تلقائيًا بنسبة الفاتورة الأصلية وبحسب الكمية المرتجعة: خصم {formatMoney(effectiveDiscount)} · ضريبة {formatMoney(effectiveTaxAmount)}.</p> : canApplyCurrentInvoiceDiscount ? <Field label="خصم على الفاتورة (ج.م)"><TextInput type="number" min="0" max={gross} step="0.01" value={discount} onChange={(e) => setDiscount(e.target.value)} /></Field> : <p className="erp-muted">خصم الفاتورة معطل من الإعدادات.</p>}</div>}
-              {activeTab === "store" && <div className="invoice-tab-content"><Field label="المستودع / الفرع"><SelectInput value={branchId} onChange={(e) => setBranchId(e.target.value)}>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field></div>}
-            </div>
-            <div className="invoice-totals">
-              <div><span>الإجمالي الفرعي</span><b>{formatMoney(gross)}</b></div>
-              {canApplyCurrentInvoiceDiscount && <div><span>الخصم</span><b>{formatMoney(effectiveDiscount)}</b></div>}
-              <div className="grand"><span>الإجمالي النهائي</span><strong>{formatMoney(total)}</strong></div>
-            </div>
-          </div>
-          <div className="invoice-form-actions">
-            <Action kind="secondary" type="button" onClick={reset}>{editingInvoiceId ? "إلغاء التصحيح" : "إلغاء / تفريغ"}</Action>
-            <Action type="submit">{editingInvoiceId ? "حفظ التصحيح وإصدار رقم جديد" : isReturn ? "إصدار فاتورة المرتجع" : "إصدار الفاتورة"}</Action>
-          </div>
-        </form>
-      </Panel>
-      <Panel title={"سجل " + name} hint="أحدث الفواتير المسجلة — الإلغاء يعكس الحركة ويحتفظ بالسجل">
-        <DataTable headers={["رقم الفاتورة", "التاريخ", "الطرف", "عدد الأصناف", "طريقة الدفع", "الإجمالي", "الحالة", "إجراءات"]}>
-          {snapshot.docs.filter((doc) => doc.name === name || doc.originalName === name).slice(0, 30).map((doc) => <tr key={doc.id}>
-            <td>{doc.code || "—"}</td><td>{dateText(doc.date)}</td><td>{snapshot.parties.find((x) => x.id === doc.partyId)?.n || "—"}</td>
-            <td>{doc.cart.length}</td><td>{doc.pay === -1 ? "آجل" : doc.pay === null ? "—" : ACCOUNTS[doc.pay] || "—"}</td><td>{formatMoney(doc.total)}</td>
-            <td>{doc.status === "cancelled" ? "ملغاة" : "سارية"}{doc.replacedByInvoiceId ? " · استبدلت بفاتورة مصححة" : ""}</td>
-            <td className="erp-actions">{doc.status === "cancelled" ? (doc.cancellationReason || "—") : <>
-              <Action kind="secondary" type="button" onClick={() => beginEdit(doc)}>تصحيح</Action>
-              <Action kind="danger" type="button" onClick={() => {
-                const reason = window.prompt("اكتب سبب إلغاء الفاتورة");
-                if (!reason?.trim()) return;
-                if (!window.confirm("سيتم عكس المخزون والأرصدة مع الاحتفاظ بسجل الفاتورة. هل تريد المتابعة؟")) return;
-                void run("invoice.cancel", { invoiceId: doc.id, reason: reason.trim(), cancelledBy: username || "" });
-              }}>إلغاء الفاتورة</Action>
-            </>}</td>
-          </tr>)}
-          {!snapshot.docs.some((doc) => doc.name === name || doc.originalName === name) && <Empty />}
-        </DataTable>
-      </Panel>
-      {messageBox()}
-    </>;
+    const isSaleInvoice = name === "المبيعات" || name === "مرتجع مبيعات";
+    const isReturnInvoice = name === "مرتجع مبيعات" || name === "مرتجع مشتريات";
+    const editablePrice = isSaleInvoice ? canEditSalePrice : canEditPurchasePrice;
+    const editableDiscount = isSaleInvoice ? canApplyInvoiceDiscount : canApplyPurchaseInvoiceDiscount;
+    const getInvoiceCode = (date: string) => configuredInvoiceCode(
+      snapshot,
+      isReturnInvoice ? "return" : "sale",
+      date,
+      snapshot.docs.filter((doc) => doc.name === name || doc.originalName === name).length +
+        snapshot.invoiceDrafts.filter((draft) => draft.name === name).length
+    );
+    const getReturnCode = (date: string) => configuredInvoiceCode(
+      snapshot,
+      "return",
+      date,
+      snapshot.docs.filter((doc) =>
+        doc.name === "مرتجع مبيعات" || doc.name === "مرتجع مشتريات" ||
+        doc.originalName === "مرتجع مبيعات" || doc.originalName === "مرتجع مشتريات"
+      ).length +
+        snapshot.invoiceDrafts.filter((draft) =>
+          draft.name === "مرتجع مبيعات" || draft.name === "مرتجع مشتريات"
+        ).length
+    );
+    return <InvoiceManagementScreen
+      name={name as "المبيعات" | "المشتريات" | "مرتجع مبيعات" | "مرتجع مشتريات"}
+      snapshot={snapshot}
+      onCommit={onCommit}
+      username={username || ""}
+      canEditPrice={editablePrice}
+      canEditDiscount={editableDiscount}
+      canEditInvoiceNo={canEditInvoiceNo}
+      defaultPaymentAccount={defaultPaymentAccount}
+      paymentMethods={paymentMethodsForUI}
+      getInvoiceCode={getInvoiceCode}
+      getReturnCode={getReturnCode}
+      onNavigate={onNavigate}
+      userRole={userRole}
+    />;
   }
 
   function PurchaseOrderScreen() {
