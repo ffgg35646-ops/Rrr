@@ -570,7 +570,7 @@ export function restrictSnapshotForAccess(snapshot: ShopSnapshot, access: Access
   if (!canView("إدارة العملاء والصفقات")) result.crmLeads = [];
   if (!canView("المشاريع والمهام")) { result.projects = []; result.projectTasks = []; }
   if (!canView("الموارد البشرية")) {
-    result.hrms = { employees: [], attendance: [], leaves: [], payroll: [], loans: [], shifts: [], rewards: [], applicants: [], evaluations: [] };
+    result.hrms = { employees: [], attendance: [], leaves: [], payroll: [], loans: [], shifts: [], rewards: [], applicants: [], evaluations: [], contracts: [] };
   }
   if (!canView("الأنظمة المتخصصة")) {
     result.businessSystems = {};
@@ -648,7 +648,8 @@ export function restrictSnapshotForAccess(snapshot: ShopSnapshot, access: Access
       shifts: result.hrms.shifts,
       rewards: result.hrms.rewards.filter((record) => employeeIds.has(String(record.employeeId || ""))),
       applicants: [],
-      evaluations: result.hrms.evaluations.filter((record) => employeeIds.has(String(record.employeeId || "")))
+      evaluations: result.hrms.evaluations.filter((record) => employeeIds.has(String(record.employeeId || ""))),
+      contracts: result.hrms.contracts.filter((record) => employeeIds.has(String(record.employeeId || "")))
     };
     result.crmLeads = [];
     result.projects = [];
