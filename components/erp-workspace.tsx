@@ -1244,7 +1244,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const gross = Math.round(sum(cart.map((line) => line.q * line.p)) * 100) / 100;
     const percentValue = Number(discountPercent) || 0;
     const discountValue = Math.round((gross * percentValue / 100) * 100) / 100;
-    const net = Math.max(0, Math.round((gross - discountValue) * 100) / 100);
+    const appliedDiscount = canApplyInvoiceDiscount ? discountValue : (mode === "edit" && selected ? Number(selected.disc) || 0 : 0);
+    const net = Math.max(0, Math.round((gross - appliedDiscount) * 100) / 100);
     const visibleQuotes = snapshot.quotes.filter((quote) => {
       const party = snapshot.parties.find((entry) => entry.id === quote.partyId);
       const searchable = [quote.code, party?.n || "", quote.status, quote.invoiceRef || ""].join(" ").toLowerCase();
@@ -1300,20 +1301,20 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       if (!partyId || !activeCustomer.some((party) => party.id === partyId)) return feedback("اختر عميلًا نشطًا من سجل العملاء.", "error");
       if (!branchId || !activeBranches.some((branch) => branch.id === branchId)) return feedback("اختر فرعًا نشطًا.", "error");
       if (!cart.length) return feedback("أضف صنفًا واحدًا على الأقل.", "error");
-      if (!Number.isFinite(percentValue) || percentValue < 0 || percentValue > 100) return feedback("نسبة الخصم يجب أن تكون بين 0 و100٪.", "error");
-      if (!canApplyInvoiceDiscount && percentValue > 0) return feedback("ليس لديك صلاحية تطبيق خصم على عرض السعر.", "error");
-      if ((canApplyInvoiceDiscount ? net : gross) <= 0) return feedback("إجمالي عرض السعر يجب أن يكون أكبر من صفر.", "error");
+      if (canApplyInvoiceDiscount && (!Number.isFinite(percentValue) || percentValue < 0 || percentValue > 100)) return feedback("نسبة الخصم يجب أن تكون بين 0 و100٪.", "error");
+      if (appliedDiscount < 0 || appliedDiscount > gross) return feedback("قيمة الخصم الحالية أكبر من إجمالي البنود؛ راجع الخصم أو الأصناف.", "error");
+      if (net <= 0) return feedback("إجمالي عرض السعر يجب أن يكون أكبر من صفر.", "error");
       const quote: SalesQuote = {
         id: mode === "edit" && selected ? selected.id : makeId(),
         code: mode === "edit" && selected ? selected.code : nextCode(),
         partyId, branchId, cart,
-        disc: canApplyInvoiceDiscount ? discountValue : 0,
-        total: canApplyInvoiceDiscount ? net : gross,
+        disc: appliedDiscount,
+        total: net,
         date: quoteDate, validUntil: validUntil || undefined, notes: notes.trim(),
         discountApprovedBy: mode === "edit" && selected?.discountApprovedBy
           ? selected.discountApprovedBy
           : (["admin", "manager", "مدير", "مدير النظام", "مدير فرع"].includes(String(userRole || "").toLowerCase()) ? (username || userRole || "") : ""),
-        createdBy: mode === "edit" ? (selected?.createdBy || username || "") : (username || ""),
+        createdBy: mode === "edit" ? selected?.createdBy : (username || ""),
         status: "مفتوح",
         createdAt: mode === "edit" && selected ? selected.createdAt : new Date().toISOString()
       };
@@ -1333,6 +1334,22 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       if (!ok) return;
       feedback("تم تحويل عرض السعر إلى فاتورة مبيعات وتحديث المخزون والحسابات.");
       setMode("view");
+    };
+    const duplicateQuote = async (quote: SalesQuote) => {
+      const duplicate: SalesQuote = {
+        ...quote,
+        id: makeId(),
+        code: nextCode(),
+        date: today(),
+        validUntil: undefined,
+        status: "مفتوح",
+        invoiceRef: undefined,
+        createdAt: new Date().toISOString(),
+        updatedAt: undefined,
+        createdBy: username || ""
+      };
+      const ok = await run("quote.save", { quote: duplicate });
+      if (ok) { setSelectedId(duplicate.id); setMode("view"); setActionMenuId(""); }
     };
     const deleteQuote = async (quote: SalesQuote) => {
       if (quote.invoiceRef || quote.status === "محول إلى فاتورة") return feedback("لا يمكن حذف عرض سعر تم تحويله إلى فاتورة.", "error");
@@ -1382,6 +1399,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
                 <button type="button" onClick={() => openQuote(quote)}>عرض التفاصيل</button>
                 {quote.status === "مفتوح" && <button type="button" onClick={() => beginConvert(quote)}>تحويل إلى فاتورة</button>}
                 {quote.status === "مفتوح" && <button type="button" onClick={() => beginEdit(quote)}>تعديل العرض</button>}
+                <button type="button" onClick={() => void duplicateQuote(quote)}>تكرار العرض</button>
                 {quote.status === "مفتوح" && !quote.invoiceRef && <button type="button" className="is-danger" onClick={() => void deleteQuote(quote)}>حذف العرض</button>}
               </div>}
             </div></td>
@@ -1453,12 +1471,12 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       </div>
       <div className="quote-totals">
         <div><span>الإجمالي قبل الخصم</span><b>{formatMoney(gross)}</b></div>
-        <div><span>قيمة الخصم</span><b>{formatMoney(canApplyInvoiceDiscount ? discountValue : 0)}</b></div>
+        <div><span>قيمة الخصم</span><b>{formatMoney(appliedDiscount)}</b></div>
         <div className="quote-grand-total"><span>الإجمالي النهائي</span><strong>{formatMoney(canApplyInvoiceDiscount ? net : gross)}</strong></div>
       </div>
       <div className="quote-bottom-tabs">
         <button type="button" className={bottomTab === "discount" ? "active" : ""} onClick={() => setBottomTab("discount")}>الخصم</button>
-        <button type="button" className={bottomTab === "warehouse" ? "active" : ""} onClick={() => setBottomTab("warehouse")}>المستودع</button>
+        <button type="button" className={bottomTab === "warehouse" ? "active" : ""} onClick={() => setBottomTab("warehouse")}>المخزون</button>
       </div>
       {bottomTab === "discount" ? <div className="quote-tab-content">
         <label className="quote-field quote-discount-field"><span>الخصم على مستوى عرض السعر</span>
@@ -1466,10 +1484,10 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           {!canApplyInvoiceDiscount && <small>الخصم غير متاح حسب صلاحيات المستخدم وإعدادات النظام.</small>}
         </label>
       </div> : <div className="quote-tab-content quote-warehouse-content">
-        <label className="quote-field"><span>الفرع / المخزن المسؤول عن الحركة</span><select value={branchId} onChange={(event) => setBranchId(event.target.value)}>
+        <label className="quote-field"><span>الفرع المسؤول عن المخزون</span><select value={branchId} onChange={(event) => setBranchId(event.target.value)}>
           {activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}
         </select></label>
-        <small>يُحفظ العرض على الفرع المحدد، ويُستخدم نفس الفرع عند تحويله إلى فاتورة وتحديث المخزون.</small>
+        <small>عرض السعر مرتبط بفرع فعلي مسجل، ويُستخدم الفرع نفسه عند تحويله إلى فاتورة وتحديث المخزون.</small>
       </div>}
       <div className="quote-notes-grid">
         <label className="quote-field"><span>ملاحظات وشروط العرض</span><textarea value={notes} onChange={(event) => setNotes(event.target.value)} rows={3} /></label>
