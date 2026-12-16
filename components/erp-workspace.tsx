@@ -17,7 +17,7 @@ import LocalBackupScreen from "@/components/local-backup-screen";
 import NotesScreen from "@/components/notes-screen";
 import InvoiceManagementScreen from "@/components/invoice-management-screen";
 import type { AuthSession } from "@/lib/local-db";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type ButtonHTMLAttributes, Fragment } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ChangeEvent, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type ButtonHTMLAttributes, Fragment } from "react";
 import {
   formatMoney, getAvailableReturnQuantity, getItemStock,
   type ShopSnapshot, type ShopItem, type Branch, type InvoiceLine, type InvoiceDoc, type SalesQuote, type PurchaseOrder, type PartyAttachment
@@ -1021,6 +1021,18 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
   }
 
   function QuotesScreen() {
+    type QuoteAttachment = { name: string; type: string; size: number; dataUrl: string };
+    const quotePreferences = snapshot.systemSettings.preferences || {};
+    const quoteSalesSettings = quotePreferences.sales && typeof quotePreferences.sales === "object"
+      ? quotePreferences.sales as Record<string, unknown>
+      : {};
+    const quoteTaxRates = (Array.isArray(quotePreferences.taxRates) ? quotePreferences.taxRates : []) as Array<{ id: string; name: string; rate: number; included: boolean }>;
+    const quoteInventorySettings = quotePreferences.inventory && typeof quotePreferences.inventory === "object"
+      ? quotePreferences.inventory as Record<string, unknown>
+      : {};
+    const defaultQuoteTaxId = String(quoteInventorySettings.defaultTaxId || "");
+    const defaultQuoteTax = quoteTaxRates.find((tax) => tax.id === defaultQuoteTaxId);
+    const canApplyQuoteItemDiscount = quoteSalesSettings.itemDiscount !== false;
     const [mode, setMode] = useState<"list" | "create" | "edit" | "view" | "convert">("list");
     const [selectedId, setSelectedId] = useState("");
     const [search, setSearch] = useState("");
@@ -1031,16 +1043,24 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [pageSize, setPageSize] = useState(20);
     const [partyId, setPartyId] = useState("");
     const [branchId, setBranchId] = useState(activeBranches[0]?.id || "");
+    const [quoteCode, setQuoteCode] = useState("");
     const [quoteDate, setQuoteDate] = useState(today());
     const [validUntil, setValidUntil] = useState("");
     const [notes, setNotes] = useState("");
     const [discountPercent, setDiscountPercent] = useState("0");
     const [bottomTab, setBottomTab] = useState<"discount" | "warehouse">("discount");
+    const [warehouseMode, setWarehouseMode] = useState<"single" | "per-item">("single");
     const [itemId, setItemId] = useState(activeItems[0]?.id || "");
     const [variantId, setVariantId] = useState("");
     const [quantity, setQuantity] = useState("1");
     const [price, setPrice] = useState("");
+    const [lineDescription, setLineDescription] = useState("");
+    const [lineDiscount, setLineDiscount] = useState("0");
+    const [lineDiscountType, setLineDiscountType] = useState<"p" | "v">("p");
+    const [lineTaxId, setLineTaxId] = useState(defaultQuoteTaxId);
+    const [lineBranchId, setLineBranchId] = useState(activeBranches[0]?.id || "");
     const [cart, setCart] = useState<InvoiceLine[]>([]);
+    const [attachments, setAttachments] = useState<QuoteAttachment[]>([]);
     const [invoicePay, setInvoicePay] = useState("-1");
     const [invoiceDate, setInvoiceDate] = useState(today());
 
@@ -1048,11 +1068,37 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const activeCustomer = activeParties.filter((party) => party.c === 1);
     const currentItem = activeItems.find((item) => item.id === itemId);
     const currentVariant = currentItem?.variants?.find((variant) => variant.id === variantId && !variant.off);
-    const gross = Math.round(sum(cart.map((line) => line.q * line.p)) * 100) / 100;
+    const gross = Math.round(sum(cart.map((line) => Number(line.q) * Number(line.p))) * 100) / 100;
+    const lineDiscountAmount = (line: InvoiceLine) => {
+      const base = Number(line.q) * Number(line.p);
+      const value = Number(line.discount || 0);
+      return line.discountType === "p" ? base * value / 100 : value;
+    };
+    const lineDiscountTotal = Math.round(sum(cart.map(lineDiscountAmount)) * 100) / 100;
+    const discountBase = Math.max(0, gross - lineDiscountTotal);
     const percentValue = Number(discountPercent) || 0;
-    const discountValue = Math.round((gross * percentValue / 100) * 100) / 100;
-    const appliedDiscount = canApplyInvoiceDiscount ? discountValue : (mode === "edit" && selected ? Number(selected.disc) || 0 : 0);
-    const net = Math.max(0, Math.round((gross - appliedDiscount) * 100) / 100);
+    const invoiceDiscountValue = canApplyInvoiceDiscount
+      ? Math.round((discountBase * percentValue / 100) * 100) / 100
+      : mode === "edit" && selected
+        ? Math.max(0, Number(selected.invoiceDiscountAmount ?? (selected.disc - lineDiscountTotal)) || 0)
+        : 0;
+    const appliedDiscount = Math.round((lineDiscountTotal + invoiceDiscountValue) * 100) / 100;
+    let quoteTaxAmount = 0;
+    let quoteIncludedTaxAmount = 0;
+    cart.forEach((line) => {
+      const lineBase = Math.max(0, Number(line.q) * Number(line.p) - lineDiscountAmount(line));
+      const invoiceDiscountShare = discountBase > 0 ? invoiceDiscountValue * lineBase / discountBase : 0;
+      const taxable = Math.max(0, lineBase - invoiceDiscountShare);
+      const rate = Math.max(0, Number(line.taxRate || 0));
+      const tax = rate > 0
+        ? (line.taxIncluded ? taxable * rate / (100 + rate) : taxable * rate / 100)
+        : 0;
+      quoteTaxAmount += tax;
+      if (line.taxIncluded) quoteIncludedTaxAmount += tax;
+    });
+    quoteTaxAmount = Math.round(quoteTaxAmount * 100) / 100;
+    quoteIncludedTaxAmount = Math.round(quoteIncludedTaxAmount * 100) / 100;
+    const net = Math.max(0, Math.round((gross - appliedDiscount + quoteTaxAmount - quoteIncludedTaxAmount) * 100) / 100);
     const visibleQuotes = snapshot.quotes.filter((quote) => {
       const party = snapshot.parties.find((entry) => entry.id === quote.partyId);
       const searchable = [quote.code, party?.n || "", quote.status, quote.invoiceRef || ""].join(" ").toLowerCase();
