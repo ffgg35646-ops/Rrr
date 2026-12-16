@@ -1200,3 +1200,39 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 @media(prefers-reduced-motion:reduce) {
   *,*:before,*:after { scroll-behavior:auto!important;transition:none!important;animation:none!important; }
 }
+
+
+/* Wider desktop navigation and compact category creation controls */
+.item-category-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.item-category-controls select { flex: 1; min-width: 0; }
+.item-category-controls .erp-action { flex: none; white-space: nowrap; }
+.item-category-create {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: end;
+  gap: 9px;
+  padding: 11px;
+  border: 1px dashed #d7e1eb;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+@media (min-width: 1101px) {
+  .sidebar { width: 327px !important; }
+  .main-area { margin-right: 327px !important; }
+}
+@media (min-width: 761px) and (max-width: 1100px) {
+  .sidebar { width: 280px !important; }
+  .main-area { margin-right: 280px !important; }
+}
+@media (max-width: 760px) {
+  .sidebar { width: min(327px, 86vw) !important; }
+  .main-area { margin-right: 0 !important; }
+  .item-category-create { grid-template-columns: minmax(0, 1fr) auto; }
+  .item-category-create .erp-field { grid-column: 1 / -1; }
+}
