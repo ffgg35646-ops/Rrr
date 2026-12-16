@@ -1586,7 +1586,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     </> : <div className="quote-empty">عرض السعر غير موجود في السجلات الحالية.</div>;
 
     return <section className="quote-screen">
-      <div className="quote-page">{mode === "list" ? renderList() : null}</div>
+      <div className="quote-page">{renderList()}</div>
       {mode !== "list" && <div className="quote-modal-backdrop" onClick={closeModal}>
         <section className="quote-modal" role="dialog" aria-modal="true" aria-label={mode === "create" ? "إضافة عرض سعر" : mode === "edit" ? "تعديل عرض السعر" : mode === "convert" ? "إنشاء فاتورة من عرض سعر" : "تفاصيل عرض السعر"} onClick={(event) => event.stopPropagation()}>
           <header className="quote-modal-header"><h2>{mode === "create" ? "إضافة عرض سعر" : mode === "edit" ? "تعديل عرض السعر" : mode === "convert" ? "إنشاء فاتورة من عرض سعر" : "عرض عرض سعر"}</h2>
