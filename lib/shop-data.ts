@@ -4062,11 +4062,20 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           doc.id !== "quote-invoice:" + quote.id || doc.name !== "المبيعات" ||
           quote.partyId !== doc.partyId || quote.branchId !== branchId ||
           Math.abs(Number(doc.disc || 0) - Number(quote.disc || 0)) > 0.01 ||
+          Math.abs(Number(doc.invoiceDiscountAmount || 0) - Number(quote.invoiceDiscountAmount || 0)) > 0.01 ||
+          Math.abs(Number(doc.taxAmount || 0) - Number(quote.taxAmount || 0)) > 0.02 ||
+          Math.abs(Number(doc.taxIncludedAmount || 0) - Number(quote.taxIncludedAmount || 0)) > 0.02 ||
           doc.cart.length !== quote.cart.length || quote.cart.some((line, index) => {
             const invoiceLine = doc.cart[index];
             return !invoiceLine || invoiceLine.itemId !== line.itemId ||
               String(invoiceLine.variantId || "") !== String(line.variantId || "") ||
-              Number(invoiceLine.q) !== Number(line.q) || Math.abs(Number(invoiceLine.p) - Number(line.p)) > 0.0001;
+              String(invoiceLine.branchId || branchId) !== String(line.branchId || branchId) ||
+              Number(invoiceLine.q) !== Number(line.q) || Math.abs(Number(invoiceLine.p) - Number(line.p)) > 0.0001 ||
+              Math.abs(Number(invoiceLine.discount || 0) - Number(line.discount || 0)) > 0.0001 ||
+              String(invoiceLine.discountType || "v") !== String(line.discountType || "v") ||
+              String(invoiceLine.taxId || "") !== String(line.taxId || "") ||
+              Math.abs(Number(invoiceLine.taxRate || 0) - Number(line.taxRate || 0)) > 0.0001 ||
+              Boolean(invoiceLine.taxIncluded) !== Boolean(line.taxIncluded);
           })) throw new Error("الفاتورة لا تطابق عرض السعر المعتمد للتحويل.");
       }
       if (doc.purchaseOrderId && !isReturn) {
@@ -4098,7 +4107,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const preferences = state.systemSettings.preferences || {};
       const salesSettings = preferences.sales && typeof preferences.sales === "object" ? preferences.sales as Record<string, unknown> : {};
       const purchasesSettings = preferences.purchases && typeof preferences.purchases === "object" ? preferences.purchases as Record<string, unknown> : {};
-      if (!isReturn && ((isSale && salesSettings.invoiceDiscount === false) || (!isSale && purchasesSettings.invoiceDiscount === false)) && discount > 0) {
+      if (!isReturn && ((isSale && salesSettings.invoiceDiscount === false &&
+        (doc.quoteId ? Number(doc.invoiceDiscountAmount || 0) > 0 : discount > 0)) ||
+        (!isSale && purchasesSettings.invoiceDiscount === false && discount > 0))) {
         throw new Error("خصم الفاتورة معطل حسب إعدادات النظام.");
       }
       if (!isReturn && ((isSale && salesSettings.allowEditPrice === false) || (!isSale && purchasesSettings.allowEditPrice === false))) {
