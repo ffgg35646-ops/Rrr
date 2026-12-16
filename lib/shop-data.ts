@@ -55,8 +55,12 @@ export type PurchaseOrderLine = { itemId: string; variantId?: string; descriptio
 export type PurchaseOrder = { id: string; code: string; partyId: string; branchId: string; date: string; lines: PurchaseOrderLine[]; subtotal: number; invoiceDiscount: number; invoiceDiscountType: "p" | "v"; total: number; notes: string; attachments: Array<{ name: string; type: string; size: number; dataUrl: string }>; status: "طلب شراء" | "أمر شراء" | "مرفوض" | "مستلم"; approvalStatus?: "معلق" | "معتمد" | "مرفوض"; approvalBy?: string; approvalAt?: string; approvalNote?: string; convertedInvoiceId?: string; createdAt: string };
 export type SalesQuote = {
   id: string; code: string; partyId: string; branchId: string; cart: InvoiceLine[]; disc: number; total: number;
-  date: string; validUntil?: string; notes?: string; status: "مفتوح" | "محول إلى فاتورة" | "ملغي"; invoiceRef?: string; discountApprovedBy?: string;
-  createdAt: string; updatedAt?: string; createdBy?: string;
+  date: string; validUntil?: string; notes?: string;
+  status: "مفتوح" | "أمر بيع" | "محول إلى فاتورة" | "ملغي";
+  invoiceRef?: string; discountApprovedBy?: string; createdAt: string; updatedAt?: string; createdBy?: string;
+  invoiceDiscountAmount?: number; taxAmount?: number; taxIncludedAmount?: number;
+  warehouseMode?: "single" | "per-item";
+  attachments?: Array<{ name: string; type: string; size: number; dataUrl: string }>;
 };
 export type CRMActivity = { id: string; type: "اتصال" | "اجتماع" | "بريد" | "ملاحظة"; date: string; text: string; user: string };
 export type CRMLead = {
@@ -374,7 +378,10 @@ export function normaliseSnapshot(value: Partial<ShopSnapshot> | null | undefine
   merged.parties = Array.isArray(value.parties) ? value.parties.map((party) => ({ ...party, contacts: Array.isArray(party.contacts) ? party.contacts : [], attachments: Array.isArray(party.attachments) ? party.attachments : [] })) : base.parties;
   merged.docs = Array.isArray(value.docs) ? value.docs : [];
   merged.invoiceDrafts = Array.isArray(value.invoiceDrafts) ? value.invoiceDrafts : [];
-  merged.quotes = Array.isArray(value.quotes) ? value.quotes : [];
+  merged.quotes = Array.isArray(value.quotes) ? value.quotes.map((quote) => ({
+    ...quote,
+    attachments: Array.isArray(quote.attachments) ? quote.attachments : []
+  })) : [];
   merged.crmLeads = Array.isArray(value.crmLeads) ? value.crmLeads.map((lead) => ({ ...lead, activities: Array.isArray(lead.activities) ? lead.activities : [] })) : [];
   merged.projects = Array.isArray(value.projects) ? value.projects : [];
   merged.projectTasks = Array.isArray(value.projectTasks) ? value.projectTasks.map((task) => ({ ...task, comments: Array.isArray(task.comments) ? task.comments : [] })) : [];
@@ -3628,62 +3635,173 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       break;
     }
     case "quote.save": {
-      const quote = payload.quote as SalesQuote;
-      if (!quote || !Array.isArray(quote.cart) || !quote.cart.length) throw new Error("أضف صنفًا واحدًا على الأقل لعرض السعر.");
-      const party = findParty(state, quote.partyId, 1);
-      const branchId = String(quote.branchId || state.branches.find((x) => x.primary && !x.off)?.id || "");
-      if (!branchId || !state.branches.some((x) => x.id === branchId && !x.off)) throw new Error("اختر فرعًا نشطًا.");
-      const gross = totalOf(quote.cart, (line) => Number(line.q) * Number(line.p));
-      const discount = Number(quote.disc || 0);
-      const saleSettings = state.systemSettings.preferences?.sales && typeof state.systemSettings.preferences.sales === "object"
-        ? state.systemSettings.preferences.sales as Record<string, unknown> : {};
-      if (!Number.isFinite(discount) || discount < 0 || discount > gross) throw new Error("قيمة الخصم غير صحيحة.");
-      if (saleSettings.invoiceDiscount === false && discount > 0) throw new Error("خصم عروض الأسعار معطل حسب إعدادات النظام.");
-      const quoteDate = String(quote.date || today());
+      const input = payload.quote as SalesQuote;
+      if (!input || !Array.isArray(input.cart) || !input.cart.length) throw new Error("أضف صنفًا واحدًا على الأقل لعرض السعر.");
+      const party = findParty(state, input.partyId, 1);
+      const branchId = String(input.branchId || state.branches.find((entry) => entry.primary && !entry.off)?.id || "");
+      if (!branchId || !state.branches.some((entry) => entry.id === branchId && !entry.off)) throw new Error("اختر فرعًا نشطًا.");
+      const quoteDate = String(input.date || today());
       const validDate = (value: string) => {
         const parsed = Date.parse(value + "T00:00:00Z");
         return value.length === 10 && value[4] === "-" && value[7] === "-" &&
           Number.isFinite(parsed) && new Date(parsed).toISOString().slice(0, 10) === value;
       };
-      if (!validDate(quoteDate) || (quote.validUntil && (!validDate(String(quote.validUntil)) || String(quote.validUntil) < quoteDate))) {
+      if (!validDate(quoteDate) || (input.validUntil && (!validDate(String(input.validUntil)) || String(input.validUntil) < quoteDate))) {
         throw new Error("تاريخ عرض السعر أو تاريخ صلاحيته غير صحيح.");
       }
-      const cart = quote.cart.map((line) => {
+      const existing = state.quotes.find((entry) => entry.id === String(input.id || ""));
+      if (existing?.invoiceRef || existing?.status === "محول إلى فاتورة") throw new Error("لا يمكن تعديل عرض سعر تم تحويله إلى فاتورة.");
+      const code = String(input.code || "").trim();
+      if (!code || state.quotes.some((entry) => entry.id !== input.id && entry.code === code)) {
+        throw new Error("رقم عرض السعر فارغ أو مستخدم بالفعل.");
+      }
+      const preferences = state.systemSettings.preferences || {};
+      const salesSettings = preferences.sales && typeof preferences.sales === "object"
+        ? preferences.sales as Record<string, unknown>
+        : {};
+      const configuredTaxes = Array.isArray(preferences.taxRates)
+        ? preferences.taxRates as Array<{ id?: string; name?: string; rate?: number; included?: boolean }>
+        : [];
+      const cart = input.cart.map((line) => {
         requirePositive(Number(line.q), "الكمية");
         if (!Number.isFinite(Number(line.p)) || Number(line.p) < 0) throw new Error("سعر الصنف غير صحيح.");
         const item = findItem(state, line.itemId);
         const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId && !entry.off) : undefined;
         if ((line.variantId && !variant) || (item.variants?.length && !variant)) throw new Error("اختر متغيرًا صحيحًا للصنف في عرض السعر.");
-        if (saleSettings.allowEditPrice === false) {
+        const lineBranchId = String(line.branchId || branchId);
+        if (!state.branches.some((entry) => entry.id === lineBranchId && !entry.off)) {
+          throw new Error("اختر فرعًا نشطًا لكل بند في عرض السعر.");
+        }
+        const lineGross = Number(line.q) * Number(line.p);
+        const rawDiscount = Number(line.discount || 0);
+        const discountType = line.discountType === "p" ? "p" : "v";
+        const lineDiscount = discountType === "p" ? lineGross * rawDiscount / 100 : rawDiscount;
+        if (!Number.isFinite(rawDiscount) || rawDiscount < 0 || !Number.isFinite(lineDiscount) || lineDiscount > lineGross + 0.01) {
+          throw new Error("خصم أحد بنود عرض السعر غير صحيح.");
+        }
+        const selectedTax = line.taxId
+          ? configuredTaxes.find((entry) => String(entry.id || "") === String(line.taxId))
+          : undefined;
+        const lineTaxRate = Number(line.taxRate || 0);
+        if (line.taxId && !selectedTax) throw new Error("الضريبة المحددة غير موجودة في إعدادات النظام.");
+        if (lineTaxRate > 0 && !selectedTax) throw new Error("اختر ضريبة معرفة من إعدادات النظام بدل إدخال نسبة غير معتمدة.");
+        if (selectedTax && Math.abs(lineTaxRate - Number(selectedTax.rate || 0)) > 0.0001) {
+          throw new Error("نسبة الضريبة لا تطابق إعدادات النظام.");
+        }
+        if (selectedTax && Boolean(line.taxIncluded) !== Boolean(selectedTax.included)) {
+          throw new Error("طريقة احتساب الضريبة لا تطابق إعدادات النظام.");
+        }
+        if (salesSettings.allowEditPrice === false) {
           const basePrice = Number(variant?.price ?? item.price);
           const promotion = state.clothingPromotions.filter((offer) =>
             offer.active && offer.startsAt <= quoteDate && offer.endsAt >= quoteDate &&
             (offer.target === "all" || (offer.target === "category" && offer.targetId === item.cat) || (offer.target === "item" && offer.targetId === item.id))
-          ).sort((a, b) =>
-            (b.kind === "p" ? basePrice * b.value / 100 : b.value) - (a.kind === "p" ? basePrice * a.value / 100 : a.value)
+          ).sort((left, right) =>
+            (right.kind === "p" ? basePrice * right.value / 100 : right.value) -
+            (left.kind === "p" ? basePrice * left.value / 100 : left.value)
           )[0];
-          const promotedPrice = promotion ? Math.max(0, basePrice - (promotion.kind === "p" ? basePrice * promotion.value / 100 : promotion.value)) : basePrice;
+          const promotedPrice = promotion
+            ? Math.max(0, basePrice - (promotion.kind === "p" ? basePrice * promotion.value / 100 : promotion.value))
+            : basePrice;
           if (Math.abs(Number(line.p) - basePrice) > 0.0001 && Math.abs(Number(line.p) - promotedPrice) > 0.0001) {
             throw new Error("تعديل أسعار عروض الأسعار معطل؛ استخدم السعر المعتمد أو سعر العرض الساري.");
           }
         }
-        return { ...line, q: Number(line.q), p: Number(line.p), cost: Number(variant?.cost ?? item.cost) };
+        return {
+          ...line,
+          q: Number(line.q),
+          p: Number(line.p),
+          cost: Math.max(0, Number(variant?.cost ?? item.cost) || 0),
+          description: String(line.description || item.n || "").slice(0, 500),
+          unit: String(line.unit || item.unit || "—").slice(0, 40),
+          discount: rawDiscount,
+          discountType,
+          taxId: selectedTax ? String(selectedTax.id || "") : "",
+          taxRate: selectedTax ? Number(selectedTax.rate || 0) : 0,
+          taxIncluded: selectedTax ? Boolean(selectedTax.included) : false,
+          branchId: lineBranchId
+        };
       });
-      const total = Math.round((gross - discount) * 100) / 100;
+      const gross = totalOf(cart, (line) => Number(line.q) * Number(line.p));
+      const lineDiscountTotal = totalOf(cart, (line) => {
+        const value = Number(line.q) * Number(line.p);
+        const raw = Number(line.discount || 0);
+        return line.discountType === "p" ? value * raw / 100 : raw;
+      });
+      const invoiceDiscount = Number(input.invoiceDiscountAmount ?? Math.max(0, Number(input.disc || 0) - lineDiscountTotal));
+      if (!Number.isFinite(invoiceDiscount) || invoiceDiscount < 0 || invoiceDiscount > gross - lineDiscountTotal + 0.01) {
+        throw new Error("خصم عرض السعر على مستوى الفاتورة غير صحيح.");
+      }
+      if (salesSettings.invoiceDiscount === false && invoiceDiscount > 0) {
+        throw new Error("خصم عروض الأسعار على مستوى الفاتورة معطل حسب إعدادات النظام.");
+      }
+      if (salesSettings.itemDiscount === false && lineDiscountTotal > 0) {
+        throw new Error("خصم بنود عروض الأسعار معطل حسب إعدادات النظام.");
+      }
+      const discount = Math.round((lineDiscountTotal + invoiceDiscount) * 100) / 100;
+      const baseAfterLineDiscount = Math.max(0, gross - lineDiscountTotal);
+      let calculatedTax = 0;
+      let calculatedIncludedTax = 0;
+      cart.forEach((line) => {
+        const lineGross = Number(line.q) * Number(line.p);
+        const rawDiscount = Number(line.discount || 0);
+        const lineDiscount = line.discountType === "p" ? lineGross * rawDiscount / 100 : rawDiscount;
+        const lineBase = Math.max(0, lineGross - lineDiscount);
+        const globalDiscountShare = baseAfterLineDiscount > 0 ? invoiceDiscount * lineBase / baseAfterLineDiscount : 0;
+        const taxable = Math.max(0, lineBase - globalDiscountShare);
+        const rate = Number(line.taxRate || 0);
+        const tax = rate > 0
+          ? (line.taxIncluded ? taxable * rate / (100 + rate) : taxable * rate / 100)
+          : 0;
+        calculatedTax += tax;
+        if (line.taxIncluded) calculatedIncludedTax += tax;
+      });
+      calculatedTax = Math.round(calculatedTax * 100) / 100;
+      calculatedIncludedTax = Math.round(calculatedIncludedTax * 100) / 100;
+      const hasTaxMetadata = cart.some((line) => Boolean(line.taxId) || Number(line.taxRate || 0) > 0);
+      if (!hasTaxMetadata && (Number(input.taxAmount || 0) > 0 || Number(input.taxIncludedAmount || 0) > 0)) {
+        throw new Error("لا يمكن إضافة ضريبة يدوية إلى عرض السعر دون اختيار ضريبة معتمدة من إعدادات النظام.");
+      }
+      if (hasTaxMetadata &&
+          (Math.abs(Number(input.taxAmount || 0) - calculatedTax) > 0.02 ||
+           Math.abs(Number(input.taxIncludedAmount || 0) - calculatedIncludedTax) > 0.02)) {
+        throw new Error("قيمة الضريبة لا تطابق الضرائب المحددة في إعدادات النظام.");
+      }
+      const total = Math.round(Math.max(0, gross - discount + calculatedTax - calculatedIncludedTax) * 100) / 100;
       if (total <= 0) throw new Error("إجمالي عرض السعر يجب أن يكون أكبر من صفر.");
-      const code = String(quote.code || "").trim();
-      if (!code || state.quotes.some((entry) => entry.id !== quote.id && entry.code === code)) throw new Error("رقم عرض السعر فارغ أو مستخدم بالفعل.");
-      const existing = state.quotes.find((entry) => entry.id === String(quote.id || ""));
-      if (existing?.invoiceRef || existing?.status === "محول إلى فاتورة") throw new Error("لا يمكن تعديل عرض سعر تم تحويله إلى فاتورة.");
+      const attachments = Array.isArray(input.attachments) ? input.attachments.map((file) => ({
+        name: String(file.name || ""),
+        type: String(file.type || ""),
+        size: Number(file.size || 0),
+        dataUrl: String(file.dataUrl || "")
+      })) : [];
+      if (attachments.some((file) =>
+        !file.name || !file.dataUrl.startsWith("data:") || !Number.isFinite(file.size) ||
+        file.size < 0 || file.size > 2 * 1024 * 1024
+      ) || attachments.reduce((sum, file) => sum + file.size, 0) > 5 * 1024 * 1024) {
+        throw new Error("المرفقات غير صحيحة أو تجاوزت الحد المسموح.");
+      }
+      const nextStatus = input.status === "أمر بيع" ? "أمر بيع" : "مفتوح";
       const clean: SalesQuote = {
-        ...quote, id: String(quote.id || operation.id), code,
-        partyId: party.id, branchId, cart,
-        disc: discount, total,
-        status: existing?.status === "ملغي" ? "ملغي" : "مفتوح",
+        ...input,
+        id: String(input.id || operation.id),
+        code,
+        partyId: party.id,
+        branchId,
+        cart,
+        disc: discount,
+        invoiceDiscountAmount: Math.round(invoiceDiscount * 100) / 100,
+        taxAmount: calculatedTax,
+        taxIncludedAmount: calculatedIncludedTax,
+        total,
+        attachments,
+        status: existing?.status === "ملغي" ? "ملغي" : nextStatus,
         invoiceRef: existing?.invoiceRef,
-        date: quoteDate, createdAt: existing?.createdAt || quote.createdAt || opDate, updatedAt: opDate
+        date: quoteDate,
+        createdAt: existing?.createdAt || input.createdAt || opDate,
+        updatedAt: opDate
       };
-      const index = state.quotes.findIndex((x) => x.id === clean.id);
+      const index = state.quotes.findIndex((entry) => entry.id === clean.id);
       if (index >= 0) state.quotes[index] = clean;
       else state.quotes.unshift(clean);
       break;
@@ -3699,18 +3817,23 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const quote = state.quotes.find((entry) => entry.id === String(payload.quoteId || ""));
       if (!quote) throw new Error("عرض السعر غير موجود.");
       if (quote.invoiceRef || quote.status === "محول إلى فاتورة") throw new Error("تم تحويل عرض السعر إلى فاتورة بالفعل.");
-      if (quote.status !== "مفتوح") throw new Error("لا يمكن تحويل عرض سعر ملغي أو غير مفتوح.");
-      if (quote.validUntil && String(quote.validUntil) < today()) throw new Error("انتهت صلاحية عرض السعر ولا يمكن تحويله إلى فاتورة.");
+      if (!["مفتوح", "أمر بيع"].includes(quote.status)) throw new Error("لا يمكن تحويل عرض سعر ملغي أو غير مفتوح.");
+      if (quote.status === "مفتوح" && quote.validUntil && String(quote.validUntil) < today()) {
+        throw new Error("انتهت صلاحية عرض السعر ولا يمكن تحويله إلى فاتورة.");
+      }
       const existingInvoice = state.docs.find((entry) => entry.quoteId === quote.id);
       if (existingInvoice) {
         const matchesQuote = existingInvoice.id === "quote-invoice:" + quote.id &&
           existingInvoice.code === "QINV-" + quote.code && existingInvoice.name === "المبيعات" &&
           existingInvoice.partyId === quote.partyId && existingInvoice.branchId === quote.branchId &&
           Math.abs(Number(existingInvoice.disc || 0) - Number(quote.disc || 0)) <= 0.01 &&
+          Math.abs(Number(existingInvoice.taxAmount || 0) - Number(quote.taxAmount || 0)) <= 0.02 &&
+          Math.abs(Number(existingInvoice.taxIncludedAmount || 0) - Number(quote.taxIncludedAmount || 0)) <= 0.02 &&
           existingInvoice.cart.length === quote.cart.length && quote.cart.every((line, index) => {
             const invoiceLine = existingInvoice.cart[index];
             return invoiceLine && invoiceLine.itemId === line.itemId &&
               String(invoiceLine.variantId || "") === String(line.variantId || "") &&
+              String(invoiceLine.branchId || quote.branchId) === String(line.branchId || quote.branchId) &&
               Number(invoiceLine.q) === Number(line.q) && Math.abs(Number(invoiceLine.p) - Number(line.p)) <= 0.0001;
           });
         if (!matchesQuote) throw new Error("الفاتورة المرتبطة لا تطابق عرض السعر؛ راجع الربط قبل التحويل.");
@@ -3736,7 +3859,13 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         id: invoiceId, code: invoiceCode, quoteId: stagedQuote.id, name: "المبيعات",
         partyId: stagedQuote.partyId, branchId: stagedQuote.branchId,
         cart: stagedQuote.cart.map((line) => ({ ...line })),
-        disc: stagedQuote.disc, taxAmount: 0, total: stagedQuote.total,
+        disc: stagedQuote.disc,
+        invoiceDiscountAmount: Number(stagedQuote.invoiceDiscountAmount || 0),
+        taxAmount: Number(stagedQuote.taxAmount || 0),
+        taxIncludedAmount: Number(stagedQuote.taxIncludedAmount || 0),
+        attachments: stagedQuote.attachments || [],
+        notes: stagedQuote.notes || "",
+        total: stagedQuote.total,
         refId: null, sellerId: null, pay: Number(payload.pay ?? -1),
         discountApprovedBy: stagedQuote.discountApprovedBy,
         date: invoiceDate, hour: 0, createdAt: opDate
