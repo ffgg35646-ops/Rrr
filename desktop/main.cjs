@@ -358,9 +358,13 @@ app.whenReady().then(() => {
             desktopApi.hasPrinterDiscovery && desktopApi.hasPdfPrinting &&
             desktopApi.hasVersion && desktopApi.hasLogs && Boolean(desktopApi.version) &&
             loadedAssets.length > 0 &&
-            failedAssets.length === 0;
+            failedAssets.length === 0 &&
+            (!portableExecutableDirectory || app.getPath("userData").startsWith(path.join(portableExecutableDirectory, "RRR-Data")));
           finish({
             ok, page, desktopApi, bundleRoot: root,
+            portableDataMode: Boolean(portableExecutableDirectory),
+            portableDataPath: app.getPath("userData"),
+            portableSessionDataPath: app.getPath("sessionData"),
             indexHtmlExists: fs.existsSync(path.join(root, "index.html")),
             protocolRequestCount: protocolRequests.length,
             loadedAssetCount: loadedAssets.length,
