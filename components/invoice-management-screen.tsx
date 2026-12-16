@@ -19,7 +19,7 @@ type Props = {
   getInvoiceCode: (date: string) => string;
 };
 
-type DraftLine = InvoiceLine & { description: string; unit: string; discount: number; discountType: "p" | "v"; taxId: string; taxRate: number; taxIncluded: boolean; branchId: string };
+type DraftLine = InvoiceLine & { description: string; unit: string; discount: number; discountType: "p" | "v"; taxId: string; taxRate: number; taxIncluded: boolean };
 type Attachment = { name: string; type: string; size: number; dataUrl: string };
 
 const accountNames = ["الخزينة", "البنك", "المحفظة"];
@@ -62,6 +62,8 @@ export default function InvoiceManagementScreen(props: Props) {
   const sellers = snapshot.sellers.filter((entry) => !entry.off);
   const rawPreferences = snapshot.systemSettings.preferences || {};
   const taxRates = (Array.isArray(rawPreferences.taxRates) ? rawPreferences.taxRates : []) as TaxOption[];
+  const inventorySettings = rawPreferences.inventory && typeof rawPreferences.inventory === "object" ? rawPreferences.inventory as Record<string, unknown> : {};
+  const defaultTaxId = String(inventorySettings.defaultTaxId || "");
   const invoices = snapshot.docs.filter((doc) => sameKind(doc, name)).slice().sort((a, b) =>
     String(b.createdAt || b.date).localeCompare(String(a.createdAt || a.date))
   );
@@ -86,6 +88,7 @@ export default function InvoiceManagementScreen(props: Props) {
   const [invoiceDate, setInvoiceDate] = useState(localToday());
   const [dueDate, setDueDate] = useState(localToday());
   const [invoiceCode, setInvoiceCode] = useState("");
+  const [invoiceCodeTouched, setInvoiceCodeTouched] = useState(false);
   const [itemId, setItemId] = useState(items[0]?.id || "");
   const [variantId, setVariantId] = useState("");
   const [quantity, setQuantity] = useState("1");
@@ -189,7 +192,8 @@ export default function InvoiceManagementScreen(props: Props) {
   const viewingDoc = snapshot.docs.find((doc) => doc.id === viewDocId);
   const printDoc = snapshot.docs.find((doc) => doc.id === printDocId);
   const receiptDoc = snapshot.docs.find((doc) => doc.id === receiptDocId);
-  const isThermal = Boolean(selectedTemplate && (String(selectedTemplate.paperSize || "").includes("80") || String(selectedTemplate.base || "").includes("حراري")));
+  const printPaperSize = String(selectedTemplate?.paperSize || rawPrinter.paperSize || "");
+  const isThermal = printPaperSize.includes("80") || String(selectedTemplate?.base || "").includes("حراري");
   const accountForMethod = (method?: PaymentMethod) => {
     const treasury = snapshot.treasuries.find((entry) => entry.id === method?.treasuryId && entry.active);
     if (treasury?.type === "bank") return 1;
@@ -249,6 +253,7 @@ export default function InvoiceManagementScreen(props: Props) {
     setInvoiceDate(localToday());
     setDueDate(localToday());
     setInvoiceCode("");
+    setInvoiceCodeTouched(false);
     setItemId(items[0]?.id || "");
     setVariantId("");
     setQuantity("1");
@@ -289,6 +294,7 @@ export default function InvoiceManagementScreen(props: Props) {
     clearEditor();
     const date = localToday();
     setInvoiceCode(getInvoiceCode(date));
+    setInvoiceCodeTouched(false);
     setEditorView("create");
     setViewDocId("");
     setViewTab("invoice");
@@ -303,6 +309,7 @@ export default function InvoiceManagementScreen(props: Props) {
     setInvoiceDate(draft.date);
     setDueDate(draft.dueDate || draft.date);
     setInvoiceCode(draft.code);
+    setInvoiceCodeTouched(Boolean(draft.code));
     setCart(draft.cart.map((line) => ({ ...line, description: line.description || itemOf(line)?.n || "", unit: line.unit || itemOf(line)?.unit || "—", discount: amount(line.discount), discountType: line.discountType || "v", taxId: line.taxId || "", taxRate: amount(line.taxRate), taxIncluded: Boolean(line.taxIncluded), branchId: line.branchId || draft.branchId })));
     setInvoiceDiscountInput(String(amount(draft.invoiceDiscountAmount)));
     setInvoiceDiscountType("v");
@@ -332,6 +339,7 @@ export default function InvoiceManagementScreen(props: Props) {
     setInvoiceDate(doc.date);
     setDueDate(doc.dueDate || doc.date);
     setInvoiceCode(getInvoiceCode(doc.date));
+    setInvoiceCodeTouched(false);
     setCart(doc.cart.map((line) => {
       const item = itemOf(line);
       return { ...line, description: line.description || item?.n || "", unit: line.unit || item?.unit || "—", discount: amount(line.discount), discountType: line.discountType || "v", taxId: line.taxId || "", taxRate: amount(line.taxRate), taxIncluded: Boolean(line.taxIncluded), branchId: line.branchId || doc.branchId || "" };
@@ -783,8 +791,8 @@ export default function InvoiceManagementScreen(props: Props) {
       <form onSubmit={issueInvoice} className="rrr-invoice-editor">
         {editingInvoiceId && <div className="rrr-invoice-warning"><Field label="سبب تعديل الفاتورة *"><input value={editingReason} onChange={(event) => setEditingReason(event.target.value)} required placeholder="سبب واضح للتصحيح" /></Field></div>}
         <div className="rrr-invoice-form-grid">
-          <Field label="رقم الفاتورة"><input value={invoiceCode || getInvoiceCode(invoiceDate)} readOnly={!canEditInvoiceNo} dir="ltr" onChange={(event) => setInvoiceCode(event.target.value)} /></Field>
-          <Field label="تاريخ الإصدار"><input type="date" value={invoiceDate} onChange={(event) => { setInvoiceDate(event.target.value); if (!invoiceCode) setInvoiceCode(getInvoiceCode(event.target.value)); }} required /></Field>
+          <Field label="رقم الفاتورة"><input value={invoiceCode || getInvoiceCode(invoiceDate)} readOnly={!canEditInvoiceNo} dir="ltr" onChange={(event) => { setInvoiceCode(event.target.value); setInvoiceCodeTouched(true); }} /></Field>
+          <Field label="تاريخ الإصدار"><input type="date" value={invoiceDate} onChange={(event) => { setInvoiceDate(event.target.value); if (!invoiceCodeTouched) setInvoiceCode(getInvoiceCode(event.target.value)); }} required /></Field>
           <Field label="تاريخ الاستحقاق"><input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></Field>
           <Field label={counterpartyLabel + " *"}><select value={partyId} onChange={(event) => { setPartyId(event.target.value); if (isReturn) setSourceId(""); }} required><option value="">اختر {counterpartyLabel}</option>{parties.map((party) => <option key={party.id} value={party.id}>{party.n}{party.phone ? " · " + party.phone : ""}</option>)}</select></Field>
           {isReturn && <Field label="الفاتورة الأصلية *"><select value={sourceId} onChange={(event) => chooseSource(event.target.value)} required><option value="">اختر فاتورة أصلية مسجلة</option>{snapshot.docs.filter((doc) => doc.name === (name === "مرتجع مبيعات" ? "المبيعات" : "المشتريات") && doc.status !== "cancelled" && (!partyId || doc.partyId === partyId)).map((doc) => <option key={doc.id} value={doc.id}>{doc.code || doc.id} · {dateLabel(doc.date)} · {money(doc.total)}</option>)}</select></Field>}
