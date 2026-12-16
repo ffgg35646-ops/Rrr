@@ -92,6 +92,40 @@ jobs:
           Remove-Item Env:RRR_PORTABLE_SMOKE_TEST -ErrorAction SilentlyContinue
           Remove-Item Env:RRR_PORTABLE_SMOKE_RESULT -ErrorAction SilentlyContinue
 
+      - name: Build standalone Windows portable executable
+        run: npm --prefix desktop run portable
+
+      - name: Smoke-test portable EXE and verify portable data folder
+        shell: pwsh
+        run: |
+          $portable = Get-ChildItem -Path "desktop/release-portable/*Portable*.exe" -File | Select-Object -First 1
+          if (-not $portable) { throw "The standalone portable EXE was not produced." }
+
+          $resultFile = Join-Path $env:RUNNER_TEMP "rrr-portable-smoke.json"
+          Remove-Item -LiteralPath $resultFile -Force -ErrorAction SilentlyContinue
+          $env:RRR_PORTABLE_SMOKE_TEST = "1"
+          $env:RRR_PORTABLE_SMOKE_RESULT = $resultFile
+          $process = Start-Process -FilePath $portable.FullName -PassThru -Wait -NoNewWindow
+          if ($process.ExitCode -ne 0) { throw "Portable application smoke test failed with exit code $($process.ExitCode)." }
+          if (-not (Test-Path $resultFile)) { throw "Portable application did not write its smoke-test result." }
+          $smoke = Get-Content -LiteralPath $resultFile -Raw | ConvertFrom-Json
+          if (-not $smoke.ok) { throw "Portable app smoke test failed: $($smoke | ConvertTo-Json -Depth 8)" }
+          if (-not $smoke.portableDataMode -or $smoke.portableDataPath -notlike "*RRR-Data*") {
+            throw "Portable app data is not stored beside the executable: $($smoke | ConvertTo-Json -Depth 8)"
+          }
+          Write-Host "Portable EXE passed. Local data path: $($smoke.portableDataPath). Loaded assets: $($smoke.loadedAssetCount)"
+
+          Remove-Item Env:RRR_PORTABLE_SMOKE_TEST -ErrorAction SilentlyContinue
+          Remove-Item Env:RRR_PORTABLE_SMOKE_RESULT -ErrorAction SilentlyContinue
+
+      - name: Upload standalone Windows portable executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: RRR-Windows-Portable
+          path: desktop/release-portable/*Portable*.exe
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Upload Windows 7 offline setup installers
         uses: actions/upload-artifact@v4
         with:

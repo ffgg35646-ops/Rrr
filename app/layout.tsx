@@ -5,6 +5,7 @@ export const metadata: Metadata = {
   title: "السيستم | إدارة الأعمال",
   description: "نظام إدارة المبيعات والمشتريات والمخزون والخزينة، مع وضع يعمل دون اتصال.",
   manifest: "/manifest.webmanifest",
+  icons: { icon: "/icon.svg", shortcut: "/icon.svg", apple: "/icon.svg" },
   applicationName: "السيستم"
 };
 

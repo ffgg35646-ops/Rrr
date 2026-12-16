@@ -1,0 +1,23 @@
+appId: com.rrr.shop
+productName: السيستم - إدارة الأعمال
+asar: true
+directories:
+  output: release-portable
+files:
+  - main.cjs
+  - preload.cjs
+  - printer.cjs
+  - package.json
+extraResources:
+  - from: app-bundle
+    to: app-bundle
+    filter:
+      - "**/*"
+  - from: raw-print.ps1
+    to: raw-print.ps1
+win:
+  target:
+    - target: portable
+      arch:
+        - ia32
+  artifactName: RRR-Windows-Portable-${version}.${ext}

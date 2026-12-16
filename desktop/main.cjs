@@ -3,6 +3,23 @@ const fs = require("fs");
 const path = require("path");
 const printerService = require("./printer.cjs");
 
+// A portable build keeps its complete local database and device identity beside the EXE.
+const portableExecutableDirectory = process.env.PORTABLE_EXECUTABLE_DIR;
+if (portableExecutableDirectory) {
+  const portableDataRoot = path.join(portableExecutableDirectory, "RRR-Data");
+  const portableUserData = path.join(portableDataRoot, "UserData");
+  const portableSessionData = path.join(portableDataRoot, "SessionData");
+  try {
+    fs.mkdirSync(portableUserData, { recursive: true });
+    fs.mkdirSync(portableSessionData, { recursive: true });
+    app.setPath("userData", portableUserData);
+    app.setPath("sessionData", portableSessionData);
+  } catch (error) {
+    process.stderr.write("Unable to prepare portable data folder: " + String(error && error.message || error) + "\\n");
+  }
+}
+
+
 const SCHEME = "rrr";
 const HOST = "app";
 const APP_URL = SCHEME + "://" + HOST + "/";
@@ -341,9 +358,13 @@ app.whenReady().then(() => {
             desktopApi.hasPrinterDiscovery && desktopApi.hasPdfPrinting &&
             desktopApi.hasVersion && desktopApi.hasLogs && Boolean(desktopApi.version) &&
             loadedAssets.length > 0 &&
-            failedAssets.length === 0;
+            failedAssets.length === 0 &&
+            (!portableExecutableDirectory || app.getPath("userData").startsWith(path.join(portableExecutableDirectory, "RRR-Data")));
           finish({
             ok, page, desktopApi, bundleRoot: root,
+            portableDataMode: Boolean(portableExecutableDirectory),
+            portableDataPath: app.getPath("userData"),
+            portableSessionDataPath: app.getPath("sessionData"),
             indexHtmlExists: fs.existsSync(path.join(root, "index.html")),
             protocolRequestCount: protocolRequests.length,
             loadedAssetCount: loadedAssets.length,

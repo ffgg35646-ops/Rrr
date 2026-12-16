@@ -1,11 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
   <defs>
-    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#f5df9b"/>
-      <stop offset="1" stop-color="#c49332"/>
-    </linearGradient>
+    <linearGradient id="navy" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1B3553"/><stop offset="1" stop-color="#091827"/></linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F5D98E"/><stop offset="1" stop-color="#C49436"/></linearGradient>
   </defs>
-  <rect width="128" height="128" rx="28" fill="#10243a"/>
-  <path d="M18 0h92a18 18 0 0 1 18 18v92a18 18 0 0 1-18 18H18A18 18 0 0 1 0 110V18A18 18 0 0 1 18 0Z" fill="none" stroke="#d9b45c" stroke-opacity=".45" stroke-width="2"/>
-  <text x="64" y="88" text-anchor="middle" font-family="Tahoma,Arial,sans-serif" font-size="82" font-weight="800" fill="url(#gold)">س</text>
+  <rect width="128" height="128" rx="30" fill="url(#navy)"/>
+  <path d="M64 8 112 35.5v57L64 120 16 92.5v-57L64 8Z" fill="none" stroke="url(#gold)" stroke-width="3.5" stroke-linejoin="round"/>
+  <path d="M88 37H57.5C46.7 37 38 45 38 55s8.7 18 19.5 18h13C81.3 73 90 81 90 91s-8.7 18-19.5 18H40" fill="none" stroke="#F8FAFC" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M88 37h9M31 109h9" stroke="url(#gold)" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="97" cy="37" r="5" fill="#E9C66D"/>
+  <circle cx="31" cy="109" r="5" fill="#E9C66D"/>
 </svg>

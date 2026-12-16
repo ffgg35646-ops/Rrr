@@ -1055,3 +1055,148 @@ main[dir="rtl"] button:active:not(:disabled) { transform:scale(.985); box-shadow
   .domain-choice,.owner-admin-shell button,.owner-admin-detail,.owner-admin-page-row { transition:none !important; }
   .domain-choice:hover,.owner-admin-shell button:hover { transform:none !important; }
 }
+
+
+/* RRR 1.0.5 — refined business workspace */
+:root {
+  --bg:#f3f5f8; --bg-deep:#edf1f5; --surface:#fff; --surface-2:#f8fafc;
+  --card:#fff; --ink:#17283d; --mut:#718096; --line:#e2e8f0;
+  --side:#10243a; --side-line:#243a52; --gold:#c89b43; --gold-2:#e3bf70;
+  --pri:#244f78; --bank:#367c9b; --wal:#7963a8; --warn:#b7822d;
+  color-scheme:light;
+}
+html,body { background:var(--bg)!important; color:var(--ink)!important; }
+body { font-family:Tahoma,Arial,sans-serif; letter-spacing:0; }
+.app-shell { background:var(--bg)!important; }
+.sidebar {
+  background:linear-gradient(180deg,#142c45 0%,#0d2034 100%)!important;
+  color:#e8eef5!important; border-left:1px solid #263e57!important;
+  box-shadow:-12px 0 32px rgba(13,32,52,.12)!important;
+}
+.brand { border-bottom-color:#2b4158!important; padding-bottom:15px!important; }
+.brand-logo,.mobile-brand-mark,.login-mark,.branch-avatar,.rrr-brand-mark {
+  background:linear-gradient(145deg,#244564,#10243a)!important;
+  color:#fff!important; border:1px solid rgba(226,190,111,.58)!important;
+  box-shadow:0 8px 22px rgba(5,17,30,.2),inset 0 1px rgba(255,255,255,.12)!important;
+}
+.brand-logo { width:42px!important;height:42px!important;border-radius:14px!important; }
+.brand-copy strong { color:#fff!important;font-size:15px!important;letter-spacing:.1px; }
+.brand-copy small { color:#a8b8c8!important;font-size:9px!important; }
+.brand-version { color:#f0d38d!important;border-color:#8e713b!important;background:#283d52!important; }
+.side-search { background:#0b1d30!important;border-color:#30465d!important;color:#b3c0ce!important; }
+.side-search input { color:#f5f7fa!important; }
+.side-search input::placeholder { color:#8799aa!important; }
+.side-search kbd { color:#8da0b3!important; }
+.nav-home,.nav-item { color:#d4deea!important; }
+.nav-home { font-weight:700!important; }
+.nav-home .nav-icon { color:#e2bd70!important; }
+.nav-home.active,.nav-group[open]>summary {
+  background:rgba(218,181,102,.12)!important;border-color:rgba(218,181,102,.25)!important;
+}
+.nav-home.active { color:#f7dfaa!important;box-shadow:inset -3px 0 #e2bd70!important; }
+.nav-item:hover,.nav-item.active { color:#ffe4a8!important;background:rgba(255,255,255,.08)!important; }
+.nav-item.active { box-shadow:inset -2px 0 #e2bd70!important; }
+.group-icon,.nav-group:first-of-type .group-icon { color:#e2bd70!important; }
+.group-copy b { color:#f1f5f9!important; }
+.group-copy small,.chevron,.nav-empty { color:#93a5b8!important; }
+.user-card { background:rgba(255,255,255,.06)!important;border-color:#344b63!important; }
+.user-meta b { color:#fff!important; }
+.user-meta small,.sidebar-copyright { color:#a6b5c5!important; }
+.user-avatar { background:#e7c77e!important;color:#1b2d40!important; }
+.user-help { color:#e7c77e!important;border-color:#8c7448!important; }
+.logout-button { background:rgba(255,255,255,.06)!important;border-color:#40546a!important;color:#f2d9a2!important; }
+.main-area { background:linear-gradient(180deg,#f5f7fa 0%,#eef2f6 100%)!important; }
+.topbar { min-height:70px!important;background:rgba(255,255,255,.94)!important;border-bottom:1px solid #e1e7ee!important;box-shadow:0 4px 18px rgba(21,43,66,.035)!important; }
+.branch-avatar { background:#17344f!important;border-color:#d2b36d!important; }
+.branch-meta b { color:#1b334d!important;font-size:11px!important; }
+.branch-meta small { color:#78899b!important; }
+.top-icon,.top-menu-button,.database-chip,.connection-chip { background:#f8fafc!important;border-color:#e0e7ef!important;color:#53677d!important; }
+.trial-chip { background:#fff9ec!important;border-color:#efdfb8!important;color:#8a692c!important; }
+.pending-chip { background:#fff7e7!important;border-color:#edd9a8!important;color:#896322!important; }
+.connection-chip i { background:#2b9b74!important; }
+.connection-chip.offline i { background:#c17b39!important; }
+.sync-button { background:#183b5b!important;border-color:#183b5b!important;color:#f8e4b4!important; }
+.main { padding:22px 24px 34px!important; }
+.dashboard-content { gap:16px!important; }
+.setup-banner {
+  position:relative;overflow:hidden;min-height:100px!important;padding:17px 20px!important;
+  border:1px solid #d8c18f!important;border-radius:17px!important;
+  background:linear-gradient(112deg,#183650 0%,#244a68 62%,#315a70 100%)!important;
+  box-shadow:0 12px 28px rgba(22,51,76,.12)!important;
+}
+.setup-banner:after { content:"";position:absolute;width:190px;height:190px;border:1px solid rgba(239,210,151,.18);border-radius:50%;left:-45px;top:-105px;box-shadow:0 0 0 18px rgba(239,210,151,.035),0 0 0 38px rgba(239,210,151,.025);pointer-events:none; }
+.setup-copy small { color:#e4c77f!important; }
+.setup-copy b,.setup-count b { color:#fff!important;font-size:14px!important; }
+.setup-copy span,.setup-count small { color:#d0dbe5!important; }
+.setup-progress { border-color:#5c7185!important;color:#fff!important; }
+.setup-progress span { border-top-color:#e7c77e!important; }
+.gold-button,.primary,.erp-action.primary {
+  background:linear-gradient(180deg,#d9b76e,#bd9140)!important;border:1px solid #b88b38!important;
+  color:#17283d!important;font-weight:800!important;box-shadow:0 4px 12px rgba(166,126,51,.16)!important;
+}
+.gold-button:hover,.primary:hover,.erp-action.primary:hover { background:linear-gradient(180deg,#e5c982,#c99c4a)!important; }
+.panel,.metric-card,.finance-card,.erp-panel {
+  border-radius:15px!important;border-color:#e0e7ef!important;background:#fff!important;
+  box-shadow:0 7px 22px rgba(28,52,76,.045)!important;
+}
+.panel { padding:17px!important; }
+.panel h2,.erp-panel h2,.erp-panel h3 { color:#1c3550!important; }
+.panel-heading { margin-bottom:13px!important; }
+.panel-heading span,.metric-label,.finance-card small,.erp-muted { color:#75869a!important; }
+.metric-card,.finance-card { transition:transform .18s ease,box-shadow .18s ease!important; }
+.metric-card:hover,.finance-card:hover { transform:translateY(-2px)!important;box-shadow:0 12px 26px rgba(28,52,76,.085)!important; }
+.metric-value,.finance-card b { color:#1b3855!important; }
+.metric-icon,.finance-top i { background:#f4eddd!important;color:#98712e!important; }
+.metric-tag,.finance-top span { background:#f8f5ed!important;border-color:#eee4cf!important;color:#8b713f!important; }
+.section-heading { color:#536a81!important;font-weight:800!important; }
+.section-heading span { background:linear-gradient(90deg,transparent,#d6c49c)!important; }
+.chart-bar { background:linear-gradient(180deg,#d7b76f,#9c783a)!important; }
+.erp-workspace { color:#1d334a!important; }
+.erp-page-title h1 { color:#1b3550!important;letter-spacing:-.2px; }
+.erp-page-title span { color:#a27c37!important; }
+.erp-panel { padding:17px!important; }
+.erp-field>span { color:#52677d!important;font-weight:700!important; }
+.erp-field input,.erp-field select,.erp-field textarea,.erp-textarea,
+.erp-purchase-lines input,.erp-purchase-lines select,.field input,.field select,
+.login-input,.rename-input {
+  border:1px solid #d7e0e9!important;border-radius:9px!important;background:#fff!important;color:#1e344b!important;
+  min-height:39px;
+}
+.erp-field input:focus,.erp-field select:focus,.erp-field textarea:focus,.login-input:focus {
+  border-color:#c6a25d!important;box-shadow:0 0 0 3px rgba(198,162,93,.14)!important;outline:0!important;
+}
+.erp-table { border:1px solid #e2e8ef!important;border-radius:12px!important;overflow:hidden; }
+.erp-table th { background:#f4f6f8!important;color:#53677d!important;font-weight:800!important; }
+.erp-table td { color:#334b63!important; }
+.erp-table th,.erp-table td { border-bottom-color:#e8edf2!important; }
+.erp-table tr:hover td { background:#fbf8f1!important; }
+.erp-summary { background:#f8f5ed!important;border-color:#eadfc6!important;border-radius:12px!important; }
+.erp-summary b,.erp-total-line b,.erp-finance-total b,.erp-invoice-totals .grand { color:#98702f!important; }
+.erp-tabs { border-bottom-color:#e4e9ef!important; }
+.erp-tabs button.active { color:#8b672d!important;background:#faf6ed!important;border-bottom-color:#c9a65e!important; }
+.erp-action.secondary,.secondary { background:#f7f9fb!important;border:1px solid #dce4ec!important;color:#35516d!important; }
+.erp-action.danger { background:#fff5f4!important;border:1px solid #f1d5d1!important;color:#b0443b!important; }
+.erp-message { background:#f6f2e9!important;border-color:#e8dabb!important;color:#765b2b!important; }
+.erp-message.error { background:#fff3f1!important;border-color:#efd0ca!important;color:#a63d35!important; }
+.login-screen { background:radial-gradient(circle at 12% 10%,#e9ddbd 0,transparent 32%),linear-gradient(135deg,#eef2f6,#e7edf3)!important; }
+.login-card { border:1px solid #e0e5eb!important;border-radius:22px!important;box-shadow:0 22px 65px rgba(17,39,61,.13)!important; }
+.login-mark { border-radius:17px!important; }
+.login-brand strong,.login-card h1 { color:#18334e!important; }
+.login-brand small,.login-help,.login-foot { color:#728397!important; }
+.mobile-head { background:#10243a!important;color:#fff!important;border-bottom:1px solid #29435d!important; }
+.mobile-head strong { color:#fff!important; }
+.mobile-menu-toggle { background:#203e5a!important;color:#f0d18c!important;border-color:#496078!important; }
+.mobile-brand-mark { width:36px!important;height:36px!important;border-radius:12px!important; }
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible {
+  outline:2px solid #c8a35d!important;outline-offset:3px!important;
+}
+@media(max-width:760px) {
+  .main { padding:14px 12px 24px!important; }
+  .topbar { min-height:58px!important;padding:8px 12px!important;flex-wrap:wrap; }
+  .setup-banner { flex-wrap:wrap;gap:10px!important; }
+  .setup-count { min-width:0!important;flex:1; }
+  .setup-button { margin-left:0!important; }
+}
+@media(prefers-reduced-motion:reduce) {
+  *,*:before,*:after { scroll-behavior:auto!important;transition:none!important;animation:none!important; }
+}

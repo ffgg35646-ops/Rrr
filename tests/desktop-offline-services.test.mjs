@@ -91,3 +91,35 @@ test("offline Windows installer packages the local app bundle and native printin
   assert.match(workflow, /x64/);
   assert.match(workflow, /RRR_PORTABLE_SMOKE_TEST/);
 });
+
+test("portable Windows EXE supports both Windows architectures and stores its local profile beside the EXE", () => {
+  const desktop = JSON.parse(read("desktop/package.json"));
+  const portableConfig = read("desktop/electron-builder.portable.yml");
+  const main = read("desktop/main.cjs");
+  const workflow = read(".github/workflows/desktop-release.yml");
+  assert.match(desktop.scripts.portable, /electron-builder --config electron-builder\.portable\.yml/);
+  assert.match(portableConfig, /target: portable/);
+  assert.match(portableConfig, /ia32/);
+  assert.match(portableConfig, /RRR-Windows-Portable/);
+  assert.match(main, /PORTABLE_EXECUTABLE_DIR/);
+  assert.match(main, /app\.setPath\("userData", portableUserData\)/);
+  assert.match(main, /app\.setPath\("sessionData", portableSessionData\)/);
+  assert.match(main, /portableDataPath: app\.getPath\("userData"\)/);
+  assert.match(workflow, /Build standalone Windows portable executable/);
+  assert.match(workflow, /RRR-Windows-Portable/);
+  assert.match(workflow, /portableDataPath -notlike "\*RRR-Data\*"/);
+});
+
+test("the refreshed system mark and installed app icon share the same identity", () => {
+  const logo = read("components/system-logo.tsx");
+  const icon = read("public/icon.svg");
+  const layout = read("app/layout.tsx");
+  const css = read("app/globals.css");
+  assert.match(logo, /aria-label="شعار السيستم"/);
+  assert.match(logo, /#E9C66D/);
+  assert.match(icon, /#10243a|#091827/);
+  assert.match(icon, /#F5D98E|#E9C66D/);
+  assert.match(layout, /icons: \{ icon: "\/icon\.svg"/);
+  assert.match(css, /RRR 1\.0\.5 — refined business workspace/);
+  assert.match(css, /#10243a/);
+});
