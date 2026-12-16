@@ -83,6 +83,13 @@ function ErpFeedback() {
 }
 const sum = (values: number[]) => values.reduce((a, b) => a + (Number(b) || 0), 0);
 
+function categoriesFor(snapshot: ShopSnapshot): string[] {
+  return Array.from(new Set([
+    ...(Array.isArray(snapshot.categories) ? snapshot.categories : []),
+    ...snapshot.items.map((item) => String(item.cat || "").trim())
+  ].map((category) => String(category).trim()).filter(Boolean)));
+}
+
 function Panel({ title, hint, children }: { title?: string; hint?: string; children: ReactNode }) {
   return <section className="erp-panel">
     {(title || hint) && <header className="erp-panel-heading">{title && <h2>{title}</h2>}{hint && <small>{hint}</small>}</header>}
@@ -333,6 +340,9 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
 
   function ItemsScreen() {
     const [search, setSearch] = useState("");
+    const [newCategoryName, setNewCategoryName] = useState("");
+    const [showCategoryCreator, setShowCategoryCreator] = useState(false);
+    const categories = categoriesFor(snapshot);
     const blank = (): Omit<ShopItem, "id"> => ({
       code: "", n: "", bar: "", cat: "", unit: "قطعة", cost: 0, price: 0, min: 0,
       stock: Object.fromEntries(snapshot.branches.map((branch) => [branch.id, 0])),
@@ -342,6 +352,22 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [editing, setEditing] = useState<string | null>(null);
     const visible = snapshot.items.filter((item) => (item.code + item.n + item.bar + item.cat + (item.variants || []).map((variant) => [variant.code, variant.bar, variant.color, variant.size, variant.model, variant.season].join(" ")).join(" ")).toLowerCase().includes(search.toLowerCase()));
     const set = (key: string, value: unknown) => setForm((old) => ({ ...old, [key]: value }));
+    const addCategory = async () => {
+      const name = newCategoryName.trim();
+      if (!name) return feedback("اكتب اسم التصنيف الجديد.", "error");
+      const existing = categories.find((category) => category.toLowerCase() === name.toLowerCase());
+      if (existing) {
+        set("cat", existing);
+        setNewCategoryName("");
+        setShowCategoryCreator(false);
+        return feedback("التصنيف موجود بالفعل وتم اختياره.");
+      }
+      if (await run("category.save", { name })) {
+        set("cat", name);
+        setNewCategoryName("");
+        setShowCategoryCreator(false);
+      }
+    };
     const variants = form.variants || [];
     const addVariant = () => set("variants", [...variants, {
       id: makeId(), code: "", bar: "", color: "", size: "", model: "", season: "",
@@ -389,7 +415,20 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           <Field label="كود الصنف"><TextInput value={form.code} onChange={(e) => set("code", e.target.value)} required /></Field>
           <Field label="اسم الصنف"><TextInput value={form.n} onChange={(e) => set("n", e.target.value)} required /></Field>
           <Field label="الباركود (أرقام)"><TextInput value={form.bar} onChange={(e) => set("bar", e.target.value)} inputMode="numeric" required /></Field>
-          <Field label="التصنيف"><SelectInput value={form.cat} onChange={(e) => set("cat", e.target.value)}><option value="">بدون تصنيف</option>{snapshot.categories.map((category) => <option key={category} value={category}>{category}</option>)}</SelectInput></Field>
+          <Field label="التصنيف">
+            <div className="item-category-controls">
+              <SelectInput value={form.cat} onChange={(e) => set("cat", e.target.value)}>
+                <option value="">بدون تصنيف</option>
+                {categories.map((category) => <option key={category} value={category}>{category}</option>)}
+              </SelectInput>
+              <Action kind="secondary" type="button" onClick={() => setShowCategoryCreator((value) => !value)}>＋ إضافة تصنيف</Action>
+            </div>
+          </Field>
+          {showCategoryCreator && <div className="item-category-create">
+            <Field label="اسم التصنيف الجديد"><TextInput value={newCategoryName} onChange={(event) => setNewCategoryName(event.target.value)} placeholder="مثال: الجبن" /></Field>
+            <Action type="button" onClick={() => void addCategory()}>حفظ التصنيف</Action>
+            <Action kind="secondary" type="button" onClick={() => { setShowCategoryCreator(false); setNewCategoryName(""); }}>إلغاء</Action>
+          </div>}
           <Field label="الوحدة"><TextInput value={form.unit} onChange={(e) => set("unit", e.target.value)} /></Field>
           <Field label="التكلفة"><TextInput type="number" min="0" step="0.01" value={form.cost} onChange={(e) => set("cost", Number(e.target.value))} /></Field>
           <Field label="سعر البيع"><TextInput type="number" min="0" step="0.01" value={form.price} onChange={(e) => set("price", Number(e.target.value))} /></Field>
@@ -792,6 +831,12 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const parties = activeParties.filter((party) => party.c === type);
     const sources = snapshot.docs.filter((doc) => doc.name === (name === "مرتجع مبيعات" ? "المبيعات" : "المشتريات") && (!partyId || doc.partyId === partyId));
     const currentItem = activeItems.find((item) => item.id === itemId);
+    const invoiceCategories = categoriesFor(snapshot);
+    const invoiceCategoryGroups = invoiceCategories.map((category) => ({
+      category,
+      items: activeItems.filter((item) => String(item.cat || "").trim() === category)
+    })).filter((group) => group.items.length > 0);
+    const uncategorizedInvoiceItems = activeItems.filter((item) => !String(item.cat || "").trim());
     const currentVariant = currentItem?.variants?.find((variant) => variant.id === variantId && !variant.off);
     const available = currentItem?.variants?.length ? Number(currentVariant?.stock[branchId] || 0) : currentItem ? getItemStock(currentItem, branchId) : 0;
     const sourceDoc = snapshot.docs.find((doc) => doc.id === sourceId);
@@ -924,7 +969,17 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           <div className="invoice-items-block">
             <div className="invoice-section-title"><b>أصناف الفاتورة</b><span>{cart.length} بند</span></div>
             <div className="invoice-add-row">
-              <Field label="المنتج"><SelectInput value={itemId} onChange={(e) => { setItemId(e.target.value); setVariantId(""); setPrice(""); }}><option value="">اختر المنتج</option>{activeItems.map((item) => <option value={item.id} key={item.id}>{item.n}</option>)}</SelectInput></Field>
+              <Field label="المنتج">
+                <SelectInput value={itemId} onChange={(e) => { setItemId(e.target.value); setVariantId(""); setPrice(""); }}>
+                  <option value="">اختر المنتج</option>
+                  {invoiceCategoryGroups.map((group) => <optgroup key={group.category} label={group.category}>
+                    {group.items.map((item) => <option value={item.id} key={item.id}>{item.n}</option>)}
+                  </optgroup>)}
+                  {uncategorizedInvoiceItems.length > 0 && <optgroup label="بدون تصنيف">
+                    {uncategorizedInvoiceItems.map((item) => <option value={item.id} key={item.id}>{item.n}</option>)}
+                  </optgroup>}
+                </SelectInput>
+              </Field>
               {currentItem?.variants?.length ? <Field label="المقاس واللون"><SelectInput value={variantId} onChange={(e) => { setVariantId(e.target.value); setPrice(""); }}><option value="">اختر المتغير</option>{currentItem.variants.filter((variant) => !variant.off).map((variant) => <option key={variant.id} value={variant.id}>{variant.color} · {variant.size} · {variant.model || "بدون موديل"} · المتاح {variant.stock[branchId] || 0}</option>)}</SelectInput></Field> : null}
               <Field label="الكمية"><TextInput type="number" min="0.01" step="0.01" value={quantity} onChange={(e) => setQuantity(e.target.value)} /></Field>
               {canEditCurrentPrice && <Field label="السعر"><TextInput type="number" min="0" step="0.01" value={price} placeholder={String(sale ? currentVariant?.price ?? currentItem?.price ?? 0 : currentVariant?.cost ?? currentItem?.cost ?? 0)} onChange={(e) => setPrice(e.target.value)} /></Field>}
@@ -1600,7 +1655,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [source, setSource] = useState("");
     const [note, setNote] = useState("");
     const [movementLines, setMovementLines] = useState<Array<{ itemId: string; quantity: string }>>([{ itemId: activeItems[0]?.id || "", quantity: "1" }]);
-    const categories = snapshot.categories || Array.from(new Set(snapshot.items.map((item) => item.cat).filter(Boolean)));
+    const categories = categoriesFor(snapshot);
     const filtered = activeItems.filter((item) => (item.n + item.code + item.bar + item.cat).toLowerCase().includes(search.toLowerCase()));
     const pending = snapshot.stockRequests.filter((request) => request.status === "في انتظار الإذن");
     const totalUnits = activeItems.reduce((sum, item) => sum + getItemStock(item), 0);
