@@ -10,6 +10,8 @@ export type ItemVariant = {
 export type ShopItem = {
   id: string; code: string; n: string; bar: string; cat: string; unit: string;
   cost: number; price: number; min: number; stock: Record<string, number>; variants?: ItemVariant[]; off?: boolean;
+  kind?: "stock" | "service" | "composite";
+  components?: Array<{ itemId: string; variantId?: string; quantity: number }>;
 };
 export type PartyContact = { name: string; phone: string; email: string };
 export type PartyAttachment = { name: string; type: string; size: number; dataUrl: string };
@@ -1602,8 +1604,33 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
     case "item.save": {
       const item = payload.item as ShopItem;
       if (!item || !String(item.n || "").trim() || !String(item.code || "").trim()) throw new Error("اسم الصنف والكود مطلوبان.");
+      const kind = item.kind === "service" || item.kind === "composite" ? item.kind : "stock";
       const variants = Array.isArray(item.variants) ? item.variants : [];
-      if (!variants.length && !/^\d+$/.test(String(item.bar || ""))) throw new Error("أدخل باركودًا رقميًا للصنف.");
+      const components = Array.isArray(item.components) ? item.components : [];
+      if (kind !== "stock" && variants.length) throw new Error("الخدمات والمنتجات المجمعة لا تستخدم متغيرات مقاس/لون؛ أزل المتغيرات قبل تغيير النوع.");
+      if (kind !== "service" && !variants.length && !/^\d+$/.test(String(item.bar || ""))) throw new Error("أدخل باركودًا رقميًا للصنف.");
+      if (kind === "service" && Object.values(item.stock || {}).some((quantity) => Number(quantity) > 0)) throw new Error("لا يمكن تحويل صنف له رصيد فعلي إلى خدمة قبل تصفية رصيده.");
+      const cleanComponents = components.map((component) => ({
+        itemId: String(component.itemId || ""),
+        ...(component.variantId ? { variantId: String(component.variantId) } : {}),
+        quantity: Number(component.quantity)
+      }));
+      if (kind === "composite") {
+        if (!cleanComponents.length) throw new Error("المنتج المجمع يحتاج إلى مكوّن واحد على الأقل.");
+        const keys = cleanComponents.map((component) => component.itemId + "::" + String(component.variantId || ""));
+        if (new Set(keys).size !== keys.length) throw new Error("لا تكرر المكوّن نفسه في وصفة المنتج المجمع.");
+        for (const component of cleanComponents) {
+          if (component.itemId === String(item.id || "")) throw new Error("لا يمكن إضافة المنتج المجمع إلى مكوناته.");
+          const componentItem = state.items.find((entry) => entry.id === component.itemId && !entry.off);
+          if (!componentItem || componentItem.kind === "service" || componentItem.kind === "composite") throw new Error("مكونات المنتج المجمع يجب أن تكون أصنافًا مخزنية نشطة وليست خدمات أو منتجات مجمعة.");
+          requirePositive(component.quantity, "كمية المكوّن");
+          const componentVariant = component.variantId ? componentItem.variants?.find((entry) => entry.id === component.variantId && !entry.off) : undefined;
+          if (componentItem.variants?.length && !componentVariant) throw new Error("اختر المقاس واللون لمكوّن المنتج المجمع: " + componentItem.n);
+          if (component.variantId && !componentVariant) throw new Error("متغير أحد مكونات المنتج المجمع غير موجود أو موقوف.");
+        }
+      } else if (cleanComponents.length) {
+        throw new Error("وصفة المكونات متاحة للمنتجات المجمعة فقط.");
+      }
       const otherItems = state.items.filter((entry) => entry.id !== item.id);
       const usedCodes = new Set(otherItems.flatMap((entry) => [entry.code, ...(entry.variants || []).map((variant) => variant.code)]).filter(Boolean));
       const usedBarcodes = new Set(otherItems.flatMap((entry) => [entry.bar, ...(entry.variants || []).map((variant) => variant.bar)]).filter(Boolean));
@@ -1635,9 +1662,16 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         cost: Number(variant.cost) || 0, price: Number(variant.price) || 0, min: Number(variant.min) || 0,
         stock: Object.fromEntries(state.branches.map((branch) => [branch.id, Math.max(0, Number(variant.stock?.[branch.id] || 0))]))
       }));
-      const aggregateStock = cleanVariants.length
-        ? Object.fromEntries(state.branches.map((branch) => [branch.id, cleanVariants.reduce((sum, variant) => sum + Number(variant.stock[branch.id] || 0), 0)]))
-        : (item.stock || Object.fromEntries(state.branches.map((branch) => [branch.id, 0])));
+      const aggregateStock = kind === "service"
+        ? Object.fromEntries(state.branches.map((branch) => [branch.id, 0]))
+        : cleanVariants.length
+          ? Object.fromEntries(state.branches.map((branch) => [branch.id, cleanVariants.reduce((sum, variant) => sum + Number(variant.stock[branch.id] || 0), 0)]))
+          : (item.stock || Object.fromEntries(state.branches.map((branch) => [branch.id, 0])));
+      const recipeCost = kind === "composite" ? cleanComponents.reduce((total, component) => {
+        const componentItem = state.items.find((entry) => entry.id === component.itemId)!;
+        const variant = component.variantId ? componentItem.variants?.find((entry) => entry.id === component.variantId) : undefined;
+        return total + Number(variant?.cost ?? componentItem.cost) * component.quantity;
+      }, 0) : Number(item.cost) || 0;
       const clean: ShopItem = {
         ...item,
         id: String(item.id || operation.id),
@@ -1646,7 +1680,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         bar: String(item.bar || "").trim(),
         cat: String(item.cat || "").trim(),
         unit: String(item.unit || "قطعة"),
-        cost: Number(item.cost) || 0,
+        kind,
+        components: cleanComponents,
+        cost: Math.round(recipeCost * 100) / 100,
         price: Number(item.price) || 0,
         min: Number(item.min) || 0,
         stock: aggregateStock,
@@ -4324,6 +4360,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           throw new Error("فرع أحد بنود الفاتورة غير متاح.");
         }
         const item = findItem(state, itemId, isReturn);
+        if (item.kind === "service") return;
         const variant = variantId ? item.variants?.find((entry) => entry.id === variantId && (isReturn || !entry.off)) : undefined;
         if (item.variants?.length && !variantId) throw new Error("اختر المقاس واللون للصنف " + item.n + " قبل تسجيل الحركة.");
         if (variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف.");
@@ -4352,6 +4389,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       }
       doc.cart.forEach((line) => {
         const item = findItem(state, line.itemId, isReturn);
+        if (item.kind === "service") return;
         const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId && (isReturn || !entry.off)) : undefined;
         const lineBranchId = String(line.branchId || branchId);
         if (item.variants?.length && !line.variantId) throw new Error("اختر المقاس واللون للصنف " + item.n + " قبل تسجيل الحركة.");
@@ -4715,6 +4753,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const totals = new Map<string, number>();
       lines.forEach((line) => {
         const item = findItem(state, String(line.itemId));
+        if (item.kind === "service") throw new Error("الخدمات لا تدخل في حركات المخزون.");
         const quantity = Number(line.quantity);
         requirePositive(quantity, "الكمية");
         totals.set(item.id, (totals.get(item.id) || 0) + quantity);
@@ -4775,6 +4814,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (mode === "opening" && state.openedBranches.includes(branchId)) throw new Error("تم تسجيل مخزون أول المدة لهذا الفرع من قبل.");
       lines.forEach((line) => {
         const item = findItem(state, line.itemId);
+        if (item.kind === "service") throw new Error("الخدمات لا تدخل في التسويات المخزنية.");
         const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId && !entry.off) : undefined;
         if (item.variants?.length && !line.variantId) throw new Error("حدد المقاس واللون عند تسوية الصنف " + item.n + ".");
         if (line.variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف.");
@@ -4807,6 +4847,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (state.counts.some((count) => count.branchId === branchId)) throw new Error("توجد جلسة جرد مفتوحة لهذا الفرع.");
       const start: Record<string, number> = {};
       state.items.forEach((item) => {
+        if (item.kind === "service") return;
         if (item.variants?.length) item.variants.filter((variant) => !variant.off).forEach((variant) => { start[item.id + "::" + variant.id] = Number(variant.stock[branchId] || 0); });
         else start[item.id] = Number(item.stock[branchId] || 0);
       });
@@ -4825,6 +4866,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       session.baseline ||= { ...session.start };
       lines.forEach((line) => {
         const item = findItem(state, line.itemId);
+        if (item.kind === "service") throw new Error("الخدمات لا تدخل في الجرد المخزني.");
         const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId && !entry.off) : undefined;
         if (item.variants?.length && !line.variantId) throw new Error("حدد المقاس واللون في بيانات الجرد للصنف " + item.n + ".");
         if (line.variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف.");
@@ -4847,6 +4889,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       entries.forEach(([key, rawCounted]) => {
         const [itemId, variantId] = key.split("::");
         const item = findItem(state, itemId);
+        if (item.kind === "service") throw new Error("الخدمات لا تدخل في الجرد المخزني.");
         const variant = variantId ? item.variants?.find((entry) => entry.id === variantId && !entry.off) : undefined;
         if (variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف أثناء اعتماد الجرد.");
         const counted = Number(rawCounted);
@@ -4866,8 +4909,54 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       state.moves.unshift({ id: operation.id, name: "الجرد", text: "اعتماد جرد " + entries.length + " صنف", date: today() });
       break;
     }
+    case "item.composition": {
+      const item = findItem(state, String(payload.itemId || ""));
+      if (item.kind !== "composite") throw new Error("اختر منتجًا مجمعًا لتنفيذ التجميع أو التفكيك.");
+      const branchId = String(payload.branchId || "");
+      if (!state.branches.some((branch) => branch.id === branchId && !branch.off)) throw new Error("اختر مستودعًا نشطًا.");
+      const quantity = Number(payload.quantity);
+      requirePositive(quantity, "كمية المنتج المجمع");
+      const mode = payload.mode === "disassemble" ? "disassemble" : payload.mode === "assemble" ? "assemble" : "";
+      if (!mode) throw new Error("نوع العملية غير صحيح.");
+      if (!Array.isArray(item.components) || !item.components.length) throw new Error("المنتج المجمع ليس له وصفة مكونات محفوظة.");
+      const resolved = item.components.map((component) => {
+        const componentItem = findItem(state, component.itemId);
+        const variant = component.variantId ? componentItem.variants?.find((entry) => entry.id === component.variantId && !entry.off) : undefined;
+        if (componentItem.kind === "service" || componentItem.kind === "composite") throw new Error("وصفة المنتج تحتوي على مكوّن غير مخزني.");
+        if (componentItem.variants?.length && !variant) throw new Error("متغير أحد المكونات غير متاح؛ راجع وصفة المنتج.");
+        if (component.variantId && !variant) throw new Error("متغير أحد المكونات غير متاح؛ راجع وصفة المنتج.");
+        const lineQuantity = Number(component.quantity) * quantity;
+        requirePositive(lineQuantity, "كمية المكوّن");
+        const stock = variant ? variant.stock : componentItem.stock;
+        return { componentItem, variant, stock, lineQuantity };
+      });
+      const parentCurrent = Number(item.stock[branchId] || 0);
+      if (mode === "assemble") {
+        const shortage = resolved.find((entry) => Number(entry.stock[branchId] || 0) < entry.lineQuantity);
+        if (shortage) throw new Error("الرصيد لا يكفي لتجميع المنتج؛ المكوّن الناقص: " + shortage.componentItem.n);
+        resolved.forEach(({ componentItem, variant, stock, lineQuantity }) => {
+          stock[branchId] = Number(stock[branchId] || 0) - lineQuantity;
+          if (variant) componentItem.stock[branchId] = componentItem.variants!.reduce((total, entry) => total + Number(entry.stock[branchId] || 0), 0);
+          addStockMovement(state, operation, componentItem, branchId, -lineQuantity, "استهلاك مكونات للتجميع", item.n, String(payload.date || today()));
+        });
+        item.stock[branchId] = parentCurrent + quantity;
+        addStockMovement(state, operation, item, branchId, quantity, "تجميع منتج", String(payload.note || "تجميع"), String(payload.date || today()));
+      } else {
+        if (parentCurrent < quantity) throw new Error("رصيد المنتج المجمع لا يكفي لعملية التفكيك.");
+        item.stock[branchId] = parentCurrent - quantity;
+        addStockMovement(state, operation, item, branchId, -quantity, "تفكيك منتج", String(payload.note || "تفكيك"), String(payload.date || today()));
+        resolved.forEach(({ componentItem, variant, stock, lineQuantity }) => {
+          stock[branchId] = Number(stock[branchId] || 0) + lineQuantity;
+          if (variant) componentItem.stock[branchId] = componentItem.variants!.reduce((total, entry) => total + Number(entry.stock[branchId] || 0), 0);
+          addStockMovement(state, operation, componentItem, branchId, lineQuantity, "ناتج تفكيك", item.n, String(payload.date || today()));
+        });
+      }
+      state.moves.unshift({ id: operation.id, name: mode === "assemble" ? "تجميع منتجات" : "تفكيك منتجات", text: quantity + " × " + item.n + " · " + (state.branches.find((branch) => branch.id === branchId)?.n || branchId) + (String(payload.note || "").trim() ? " · " + String(payload.note).trim() : ""), date: String(payload.date || today()) });
+      break;
+    }
     case "transfer.create": {
       const item = findItem(state, String(payload.itemId));
+      if (item.kind === "service") throw new Error("لا يمكن تحويل خدمة كمخزون.");
       const variant = payload.variantId ? item.variants?.find((entry) => entry.id === String(payload.variantId) && !entry.off) : undefined;
       if (item.variants?.length && !payload.variantId) throw new Error("اختر المقاس واللون قبل تحويل الصنف.");
       if (payload.variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف.");
