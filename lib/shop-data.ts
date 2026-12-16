@@ -354,7 +354,11 @@ export function normaliseSnapshot(value: Partial<ShopSnapshot> | null | undefine
   merged.week = Array.isArray(value.week) ? value.week : [0, 0, 0, 0, 0, 0, 0];
   merged.branches = Array.isArray(value.branches) ? value.branches : base.branches.slice(0, 1);
   merged.items = Array.isArray(value.items) ? value.items : [];
-  merged.categories = Array.isArray(value.categories) ? value.categories : Array.from(new Set(merged.items.map((item) => item.cat).filter(Boolean)));
+  const storedCategories = Array.isArray(value.categories) ? value.categories : [];
+  merged.categories = Array.from(new Set([
+    ...storedCategories,
+    ...merged.items.map((item) => String(item.cat || "").trim())
+  ].map((category) => String(category).trim()).filter(Boolean)));
   merged.stockRequests = Array.isArray(value.stockRequests) ? value.stockRequests : [];
   merged.parties = Array.isArray(value.parties) ? value.parties.map((party) => ({ ...party, contacts: Array.isArray(party.contacts) ? party.contacts : [], attachments: Array.isArray(party.attachments) ? party.attachments : [] })) : base.parties;
   merged.docs = Array.isArray(value.docs) ? value.docs : [];
@@ -1617,7 +1621,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         code: String(item.code || "").trim(),
         n: String(item.n).trim(),
         bar: String(item.bar || "").trim(),
-        cat: String(item.cat || ""),
+        cat: String(item.cat || "").trim(),
         unit: String(item.unit || "قطعة"),
         cost: Number(item.cost) || 0,
         price: Number(item.price) || 0,
@@ -1628,6 +1632,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const index = state.items.findIndex((entry) => entry.id === clean.id);
       if (index >= 0) state.items[index] = clean;
       else state.items.push(clean);
+      if (clean.cat && !state.categories.some((category) => String(category).toLowerCase() === clean.cat.toLowerCase())) {
+        state.categories.push(clean.cat);
+      }
       break;
     }
     case "item.toggle": {
