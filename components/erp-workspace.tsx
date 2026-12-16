@@ -2359,12 +2359,18 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [movementType, setMovementType] = useState<"استلام" | "صرف">("استلام");
     const [source, setSource] = useState("");
     const [note, setNote] = useState("");
-    const [movementLines, setMovementLines] = useState<Array<{ itemId: string; quantity: string }>>([{ itemId: activeItems[0]?.id || "", quantity: "1" }]);
+    const [movementLines, setMovementLines] = useState<Array<{ itemId: string; quantity: string }>>([{ itemId: activeItems.find((item) => item.kind !== "service")?.id || "", quantity: "1" }]);
+    const [compositionItemId, setCompositionItemId] = useState(activeItems.find((item) => item.kind === "composite")?.id || "");
+    const [compositionQuantity, setCompositionQuantity] = useState("1");
+    const [compositionNote, setCompositionNote] = useState("");
     const categories = categoriesFor(snapshot);
+    const trackedItems = activeItems.filter((item) => item.kind !== "service");
+    const compositeItems = activeItems.filter((item) => item.kind === "composite");
+    const selectedComposite = compositeItems.find((item) => item.id === compositionItemId);
     const filtered = activeItems.filter((item) => (item.n + item.code + item.bar + item.cat).toLowerCase().includes(search.toLowerCase()));
     const pending = snapshot.stockRequests.filter((request) => request.status === "في انتظار الإذن");
-    const totalUnits = activeItems.reduce((sum, item) => sum + getItemStock(item), 0);
-    const lowItems = activeItems.filter((item) => getItemStock(item) <= Number(item.min || 0));
+    const totalUnits = trackedItems.reduce((sum, item) => sum + getItemStock(item), 0);
+    const lowItems = trackedItems.filter((item) => getItemStock(item) <= Number(item.min || 0));
     const submitCategory = async (event: FormEvent) => {
       event.preventDefault();
       const name = categoryName.trim();
@@ -2389,15 +2395,15 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         setSource(""); setNote(""); setMovementLines([{ itemId: activeItems[0]?.id || "", quantity: "1" }]);
       }
     };
-    const tabs = [["products","المنتجات"],["categories","التصنيفات"],["transactions","العمليات"],["requisitions","الأذونات"],["stores","المستودعات"],["takes","الجرد"]];
+    const tabs = [["products","المنتجات"],["categories","التصنيفات"],["composition","التجميع والتفكيك"],["transactions","العمليات"],["requisitions","الأذونات"],["stores","المستودعات"],["takes","الجرد"]];
     return <>
       <SummaryCards items={[[ "عدد المنتجات", activeItems.length ], [ "إجمالي الوحدات", totalUnits ], [ "أصناف منخفضة", lowItems.length ], [ "أذونات معلقة", pending.length ]]} />
       <Panel title="إدارة المخزون" hint="بيانات موحدة مرتبطة بالأصناف والفروع وحركات المخزون ونقاط البيع">
         <div className="erp-toolbar">{tabs.map(([key, label]) => <Action key={key} type="button" kind={tab === key ? "primary" : "secondary"} onClick={() => setTab(key)}>{label}</Action>)}</div>
         {tab === "products" && <>
           <div className="erp-toolbar"><Field label="بحث بالاسم أو الكود أو الباركود"><TextInput value={search} onChange={(event) => setSearch(event.target.value)} placeholder="ابحث عن منتج..." /></Field></div>
-          <DataTable headers={["الكود","المنتج","التصنيف","سعر البيع","إجمالي الرصيد","حالة المخزون"]}>
-            {filtered.map((item) => <tr key={item.id}><td>{item.code}</td><td>{item.n}</td><td>{item.cat || "—"}</td><td>{formatMoney(item.price)}</td><td>{getItemStock(item)}</td><td>{getItemStock(item) <= Number(item.min || 0) ? "منخفض" : "متاح"}</td></tr>)}
+          <DataTable headers={["الكود","المنتج","النوع","التصنيف","سعر البيع","إجمالي الرصيد","حالة المخزون"]}>
+            {filtered.map((item) => <tr key={item.id}><td>{item.code}</td><td>{item.n}</td><td>{item.kind === "service" ? "خدمة" : item.kind === "composite" ? "منتج مجمع" : "مخزني"}</td><td>{item.cat || "—"}</td><td>{formatMoney(item.price)}</td><td>{item.kind === "service" ? "—" : getItemStock(item)}</td><td>{item.kind === "service" ? "غير مخزني" : getItemStock(item) <= Number(item.min || 0) ? "منخفض" : "متاح"}</td></tr>)}
             {!filtered.length && <Empty />}
           </DataTable>
         </>}
@@ -2412,7 +2418,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
             <Field label="المستودع"><SelectInput value={branchId} onChange={(event) => setBranchId(event.target.value)}>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field>
             <Field label="المصدر / المرجع"><TextInput value={source} onChange={(event) => setSource(event.target.value)} required /></Field>
             <Field label="ملاحظات"><TextInput value={note} onChange={(event) => setNote(event.target.value)} /></Field>
-            {movementLines.map((line, index) => <div className="erp-form-grid" key={index}><Field label="الصنف"><SelectInput value={line.itemId} onChange={(event) => setMovementLines((old) => old.map((entry, i) => i === index ? { ...entry, itemId: event.target.value } : entry))}>{activeItems.map((item) => <option key={item.id} value={item.id}>{item.n} · المتاح {getItemStock(item, branchId)}</option>)}</SelectInput></Field><Field label="الكمية"><TextInput type="number" min="0.01" step="0.01" value={line.quantity} onChange={(event) => setMovementLines((old) => old.map((entry, i) => i === index ? { ...entry, quantity: event.target.value } : entry))} required /></Field><Action kind="danger" type="button" onClick={() => setMovementLines((old) => old.filter((_, i) => i !== index))}>حذف البند</Action></div>)}
+            {movementLines.map((line, index) => <div className="erp-form-grid" key={index}><Field label="الصنف"><SelectInput value={line.itemId} onChange={(event) => setMovementLines((old) => old.map((entry, i) => i === index ? { ...entry, itemId: event.target.value } : entry))}>{trackedItems.map((item) => <option key={item.id} value={item.id}>{item.n} · المتاح {getItemStock(item, branchId)}</option>)}</SelectInput></Field><Field label="الكمية"><TextInput type="number" min="0.01" step="0.01" value={line.quantity} onChange={(event) => setMovementLines((old) => old.map((entry, i) => i === index ? { ...entry, quantity: event.target.value } : entry))} required /></Field><Action kind="danger" type="button" onClick={() => setMovementLines((old) => old.filter((_, i) => i !== index))}>حذف البند</Action></div>)}
             <div className="erp-form-actions"><Action kind="secondary" type="button" onClick={() => setMovementLines((old) => [...old, { itemId: activeItems[0]?.id || "", quantity: "1" }])}>＋ إضافة صنف</Action><Action type="submit">إرسال الإذن للمراجعة</Action></div>
           </form>
           <DataTable headers={["التاريخ","النوع","المصدر","المستودع","الحالة","الإجراءات"]}>{snapshot.stockRequests.map((request) => <tr key={request.id}><td>{dateText(request.date)}</td><td>{request.type}</td><td>{request.source}</td><td>{snapshot.branches.find((branch) => branch.id === request.branchId)?.n || "—"}</td><td>{request.status}</td><td className="erp-actions">{request.status === "في انتظار الإذن" && <><Action onClick={() => run("stock.request.approve", { requestId: request.id, decidedBy: username || "" })}>موافقة</Action><Action kind="danger" onClick={() => run("stock.request.reject", { requestId: request.id, decidedBy: username || "", note: window.prompt("سبب الرفض (اختياري):") || "" })}>رفض</Action></>}</td></tr>)}{!snapshot.stockRequests.length && <Empty />}</DataTable>
@@ -2422,10 +2428,25 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           <DataTable headers={["المستودع","العنوان","الهاتف","عدد الأصناف ذات الرصيد"]}>{activeBranches.map((branch) => <tr key={branch.id}><td>{branch.n}</td><td>{branch.address || "—"}</td><td>{branch.phone || "—"}</td><td>{activeItems.filter((item) => Number(item.stock[branch.id] || 0) > 0).length}</td></tr>)}{!activeBranches.length && <Empty />}</DataTable>
           <p className="erp-muted">المستودعات مرتبطة بسجلات الفروع الحالية؛ أي حركة مخزون تنعكس على رصيد الفرع نفسه.</p>
         </>}
+        {tab === "composition" && <>
+          <Panel title="تجميع أو تفكيك منتج" hint="تُخصم مكونات الوصفة عند التجميع، ويُعاد صرفها للمخزون عند التفكيك. يتم اعتماد حركة المكونات والمنتج في عملية واحدة.">
+            {compositeItems.length ? <>
+              <div className="erp-form-grid">
+                <Field label="المنتج المجمع"><SelectInput value={compositionItemId} onChange={(event) => setCompositionItemId(event.target.value)}><option value="">اختر المنتج</option>{compositeItems.map((item) => <option key={item.id} value={item.id}>{item.code} · {item.n}</option>)}</SelectInput></Field>
+                <Field label="المستودع"><SelectInput value={branchId} onChange={(event) => setBranchId(event.target.value)}>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field>
+                <Field label="الكمية"><TextInput type="number" min="0.001" step="0.001" value={compositionQuantity} onChange={(event) => setCompositionQuantity(event.target.value)} /></Field>
+                <Field label="البيان"><TextInput value={compositionNote} onChange={(event) => setCompositionNote(event.target.value)} placeholder="أمر تشغيل أو سبب التفكيك" /></Field>
+              </div>
+              {selectedComposite && <DataTable headers={["المكوّن","الكمية لكل وحدة","إجمالي الكمية المطلوبة","المتاح في المستودع"]}>{(selectedComposite.components || []).map((component,index)=>{const part=snapshot.items.find((item)=>item.id===component.itemId);const variant=part?.variants?.find((entry)=>entry.id===component.variantId);const available=variant?Number(variant.stock[branchId]||0):Number(part?.stock[branchId]||0);return <tr key={index}><td>{part?.n||"مكوّن غير موجود"}{variant?" · "+variant.color+" · "+variant.size:""}</td><td>{component.quantity}</td><td>{Number(component.quantity)*Number(compositionQuantity||0)}</td><td>{available}</td></tr>;})}</DataTable>}
+              <div className="erp-form-actions"><Action type="button" onClick={()=>void run("item.composition",{itemId:compositionItemId,branchId,quantity:Number(compositionQuantity),mode:"assemble",note:compositionNote})} disabled={!selectedComposite||!Number.isFinite(Number(compositionQuantity))||Number(compositionQuantity)<=0}>تنفيذ التجميع</Action><Action type="button" kind="secondary" onClick={()=>void run("item.composition",{itemId:compositionItemId,branchId,quantity:Number(compositionQuantity),mode:"disassemble",note:compositionNote})} disabled={!selectedComposite||!Number.isFinite(Number(compositionQuantity))||Number(compositionQuantity)<=0}>تنفيذ التفكيك</Action></div>
+            </> : <p className="erp-muted">لا توجد منتجات مجمعة. أنشئ منتجًا من نوع «منتج مجمع» وحدد مكوناته في شاشة بيانات الصنف.</p>}
+          </Panel>
+          <DataTable headers={["التاريخ","نوع العملية","الصنف","المستودع","الكمية","البيان"]}>{snapshot.stockLog.filter((entry)=>entry.type==="تجميع منتج"||entry.type==="تفكيك منتج"||entry.type==="استهلاك مكونات للتجميع"||entry.type==="ناتج تفكيك").slice().reverse().map((entry)=><tr key={entry.id}><td>{dateText(entry.date)}</td><td>{entry.type}</td><td>{snapshot.items.find((item)=>item.id===entry.itemId)?.n||"—"}</td><td>{snapshot.branches.find((branch)=>branch.id===entry.branchId)?.n||"—"}</td><td>{entry.quantity}</td><td>{entry.note||"—"}</td></tr>)}{!snapshot.stockLog.some((entry)=>entry.type==="تجميع منتج"||entry.type==="تفكيك منتج")&&<Empty />}</DataTable>
+        </>}
         {tab === "takes" && <>
           <div className="erp-form-grid"><Field label="الفرع"><SelectInput value={branchId} onChange={(event) => setBranchId(event.target.value)}>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field></div>
-          <DataTable headers={["الصنف","رصيد النظام","الكمية المعدودة","الفرق"]}>{activeItems.map((item) => { const session = snapshot.counts.find((entry) => entry.branchId === branchId); const counted = session?.counted[item.id]; return <tr key={item.id}><td>{item.n}</td><td>{getItemStock(item, branchId)}</td><td><TextInput type="number" min="0" step="0.01" value={countValues[item.id] ?? (counted === undefined ? "" : String(counted))} onChange={(event) => setCountValues((old) => ({ ...old, [item.id]: event.target.value }))} /></td><td>{(Number(countValues[item.id] ?? counted ?? 0) - Number(session?.start[item.id] || 0)).toLocaleString("en-US")}</td></tr>; })}{!activeItems.length && <Empty />}</DataTable>
-          {snapshot.counts.some((entry) => entry.branchId === branchId) ? <><Action onClick={() => run("stock.count.save", { branchId, lines: activeItems.filter((item) => countValues[item.id] !== undefined && countValues[item.id] !== "").map((item) => ({ itemId: item.id, counted: Number(countValues[item.id]) })) })}>حفظ الكميات المعدودة</Action><Action onClick={() => run("stock.count.commit", { branchId })}>اعتماد الجرد المحفوظ</Action></> : <Action onClick={() => run("stock.count.start", { branchId })}>بدء جلسة جرد</Action>}
+          <DataTable headers={["الصنف","رصيد النظام","الكمية المعدودة","الفرق"]}>{trackedItems.map((item) => { const session = snapshot.counts.find((entry) => entry.branchId === branchId); const counted = session?.counted[item.id]; return <tr key={item.id}><td>{item.n}</td><td>{getItemStock(item, branchId)}</td><td><TextInput type="number" min="0" step="0.01" value={countValues[item.id] ?? (counted === undefined ? "" : String(counted))} onChange={(event) => setCountValues((old) => ({ ...old, [item.id]: event.target.value }))} /></td><td>{(Number(countValues[item.id] ?? counted ?? 0) - Number(session?.start[item.id] || 0)).toLocaleString("en-US")}</td></tr>; })}{!activeItems.length && <Empty />}</DataTable>
+          {snapshot.counts.some((entry) => entry.branchId === branchId) ? <><Action onClick={() => run("stock.count.save", { branchId, lines: trackedItems.filter((item) => countValues[item.id] !== undefined && countValues[item.id] !== "").map((item) => ({ itemId: item.id, counted: Number(countValues[item.id]) })) })}>حفظ الكميات المعدودة</Action><Action onClick={() => run("stock.count.commit", { branchId })}>اعتماد الجرد المحفوظ</Action></> : <Action onClick={() => run("stock.count.start", { branchId })}>بدء جلسة جرد</Action>}
           
         </>}
       </Panel>
