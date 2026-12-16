@@ -60,6 +60,17 @@ export function permissionModuleForOperation(operation: ShopOperation, snapshot?
     if (row.shiftId) return "نقاط البيع";
     return "المبيعات";
   }
+  if (operation.type === "invoice.draft.save") {
+    const draft = operation.payload?.draft;
+    const row = draft && typeof draft === "object" ? draft as Record<string, unknown> : {};
+    return String(row.name || "").includes("مشتريات") ? "المشتريات" : "المبيعات";
+  }
+  if (operation.type === "invoice.draft.delete") {
+    const draft = snapshot?.invoiceDrafts.find((entry) => entry.id === String(operation.payload?.draftId || ""));
+    const draftName = String(operation.payload?.name || draft?.name || "");
+    if (!draftName) return null;
+    return draftName.includes("مشتريات") ? "المشتريات" : "المبيعات";
+  }
   return operationModules[operation.type] || null;
 }
 
@@ -82,7 +93,7 @@ function containsRecordId(value: unknown, id: string, depth = 0): boolean {
 }
 
 export function permissionActionForOperation(snapshot: ShopSnapshot, operation: ShopOperation): Exclude<PermissionAction, "view"> {
-  if (operation.type === "invoice.cancel" || operation.type === "voucher.cancel") return "delete";
+  if (operation.type === "invoice.cancel" || operation.type === "voucher.cancel" || operation.type === "invoice.draft.delete") return "delete";
   if (operation.type === "invoice.replace") return "edit";
   if (operation.type === "finance.account.save") {
     const input = operation.payload?.account;
@@ -103,6 +114,11 @@ export function permissionActionForOperation(snapshot: ShopSnapshot, operation: 
       operation.type === "capital.move" || operation.type === "account.adjust" ||
       operation.type === "money.transfer" || operation.type === "check.status" ||
       operation.type === "bank.match" || operation.type === "stock.count.start") return "edit";
+  if (operation.type === "invoice.draft.save") {
+    const draft = operation.payload?.draft && typeof operation.payload.draft === "object" ? operation.payload.draft as Record<string, unknown> : {};
+    const id = String(draft.id || "");
+    return id && snapshot.invoiceDrafts.some((entry) => entry.id === id) ? "edit" : "add";
+  }
   if (operation.type.endsWith(".save")) {
     const id = findPayloadId(operation.payload);
     return id && containsRecordId(snapshot, id) ? "edit" : "add";
