@@ -1116,76 +1116,172 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const branchName = (id: string) => snapshot.branches.find((branch) => branch.id === id)?.n || "—";
     const lineItem = (line: InvoiceLine) => snapshot.items.find((item) => item.id === line.itemId);
     const lineVariant = (line: InvoiceLine) => lineItem(line)?.variants?.find((variant) => variant.id === line.variantId);
-    const quoteStatusClass = (status: string) => status === "محول إلى فاتورة" ? "quote-status quote-status--converted" : status === "ملغي" ? "quote-status quote-status--cancelled" : "quote-status quote-status--open";
-
+    const quoteStatusText = (status: string) =>
+      status === "أمر بيع" ? "أمر بيع" : status === "محول إلى فاتورة" ? "محول إلى فاتورة" : status === "ملغي" ? "ملغي" : "عرض سعر";
+    const quoteStatusClass = (status: string) =>
+      status === "محول إلى فاتورة" ? "quote-status quote-status--converted" :
+      status === "أمر بيع" ? "quote-status quote-status--order" :
+      status === "ملغي" ? "quote-status quote-status--cancelled" : "quote-status quote-status--open";
+    const quoteTaxName = (line: InvoiceLine) => quoteTaxRates.find((tax) => tax.id === line.taxId)?.name || "بدون ضريبة";
+    const setQuoteBranch = (nextBranchId: string) => {
+      setBranchId(nextBranchId);
+      setLineBranchId(nextBranchId);
+      if (warehouseMode === "single") {
+        setCart((old) => old.map((line) => ({ ...line, branchId: nextBranchId })));
+      }
+    };
     const closeModal = () => { setMode("list"); setActionMenuId(""); };
     const beginCreate = () => {
-      setSelectedId(""); setPartyId(""); setBranchId(activeBranches[0]?.id || ""); setQuoteDate(today());
-      setValidUntil(""); setNotes(""); setDiscountPercent("0"); setBottomTab("discount");
-      setItemId(activeItems[0]?.id || ""); setVariantId(""); setQuantity("1"); setPrice(""); setCart([]);
+      const defaultBranch = activeBranches[0]?.id || "";
+      setSelectedId(""); setPartyId(""); setBranchId(defaultBranch); setQuoteCode(nextCode()); setQuoteDate(today());
+      setValidUntil(""); setNotes(""); setDiscountPercent("0"); setBottomTab("discount"); setWarehouseMode("single");
+      setItemId(activeItems[0]?.id || ""); setVariantId(""); setQuantity("1"); setPrice(""); setLineDescription("");
+      setLineDiscount("0"); setLineDiscountType("p"); setLineTaxId(defaultQuoteTaxId); setLineBranchId(defaultBranch);
+      setCart([]); setAttachments([]);
       setMode("create");
     };
     const openQuote = (quote: SalesQuote) => { setSelectedId(quote.id); setMode("view"); setActionMenuId(""); };
     const beginEdit = (quote: SalesQuote) => {
-      if (quote.status !== "مفتوح" || quote.invoiceRef) return feedback("لا يمكن تعديل عرض سعر غير مفتوح أو تم تحويله.", "error");
-      const oldGross = sum(quote.cart.map((line) => line.q * line.p));
-      setSelectedId(quote.id); setPartyId(quote.partyId); setBranchId(quote.branchId); setQuoteDate(quote.date);
+      if (!["مفتوح", "أمر بيع"].includes(quote.status) || quote.invoiceRef) return feedback("لا يمكن تعديل عرض سعر أو أمر بيع تم تحويله أو إلغاؤه.", "error");
+      const baseAfterLineDiscount = Math.max(0, sum(quote.cart.map((line) => line.q * line.p - lineDiscountAmount(line))));
+      const globalDiscount = Number(quote.invoiceDiscountAmount ?? Math.max(0, quote.disc - sum(quote.cart.map(lineDiscountAmount))));
+      setSelectedId(quote.id); setPartyId(quote.partyId); setBranchId(quote.branchId); setQuoteCode(quote.code); setQuoteDate(quote.date);
       setValidUntil(quote.validUntil || ""); setNotes(quote.notes || "");
-      setDiscountPercent(String(oldGross > 0 ? Math.round((quote.disc / oldGross) * 10000) / 100 : 0));
-      setBottomTab("discount"); setCart(quote.cart.map((line) => ({ ...line })));
-      setItemId(activeItems[0]?.id || ""); setVariantId(""); setQuantity("1"); setPrice("");
+      setDiscountPercent(String(baseAfterLineDiscount > 0 ? Math.round((globalDiscount / baseAfterLineDiscount) * 10000) / 100 : 0));
+      setBottomTab("discount"); setWarehouseMode(quote.warehouseMode || (quote.cart.some((line) => line.branchId && line.branchId !== quote.branchId) ? "per-item" : "single"));
+      setCart(quote.cart.map((line) => ({ ...line })));
+      setAttachments(Array.isArray(quote.attachments) ? quote.attachments.map((file) => ({ ...file })) : []);
+      setItemId(activeItems[0]?.id || ""); setVariantId(""); setQuantity("1"); setPrice(""); setLineDescription("");
+      setLineDiscount("0"); setLineDiscountType("p"); setLineTaxId(defaultQuoteTaxId); setLineBranchId(quote.branchId);
       setMode("edit"); setActionMenuId("");
     };
     const addLine = () => {
-      if (!itemId) return feedback("اختر الصنف أولًا.", "error");
-      if (currentItem?.variants?.length && !currentVariant) return feedback("اختر المقاس واللون للصنف أولًا.", "error");
+      if (!itemId || !currentItem) return feedback("اختر الصنف أولًا.", "error");
+      if (currentItem.variants?.length && !currentVariant) return feedback("اختر المقاس واللون للصنف أولًا.", "error");
       const q = Number(quantity);
-      const p = canEditSalePrice && price.trim() ? Number(price) : Number(currentVariant?.price ?? currentItem?.price ?? 0);
+      const p = canEditSalePrice && price.trim() ? Number(price) : Number(currentVariant?.price ?? currentItem.price ?? 0);
+      const selectedBranchId = warehouseMode === "per-item" ? lineBranchId : branchId;
+      if (!selectedBranchId || !activeBranches.some((entry) => entry.id === selectedBranchId)) return feedback("اختر فرعًا نشطًا للبند.", "error");
       if (!Number.isFinite(q) || q <= 0 || !Number.isFinite(p) || p < 0) return feedback("تحقق من الكمية والسعر.", "error");
+      const selectedTax = quoteTaxRates.find((tax) => tax.id === lineTaxId);
+      if (lineTaxId && !selectedTax) return feedback("الضريبة المحددة غير موجودة في إعدادات النظام.", "error");
+      const rawLineDiscount = Number(lineDiscount) || 0;
+      const rowGross = q * p;
+      const rowDiscount = lineDiscountType === "p" ? rowGross * rawLineDiscount / 100 : rawLineDiscount;
+      if (!Number.isFinite(rawLineDiscount) || rawLineDiscount < 0 || rowDiscount > rowGross + 0.01) return feedback("خصم البند غير صحيح.", "error");
+      if (!canApplyQuoteItemDiscount && rawLineDiscount > 0) return feedback("خصم البنود معطل حسب إعدادات النظام.", "error");
+      const newLine: InvoiceLine = {
+        itemId,
+        ...(variantId ? { variantId } : {}),
+        q, p,
+        cost: Number(currentVariant?.cost ?? currentItem.cost ?? 0),
+        description: lineDescription.trim() || currentItem.n,
+        unit: currentItem.unit || "—",
+        discount: canApplyQuoteItemDiscount ? rawLineDiscount : 0,
+        discountType: lineDiscountType,
+        taxId: selectedTax?.id || "",
+        taxRate: Number(selectedTax?.rate || 0),
+        taxIncluded: Boolean(selectedTax?.included),
+        branchId: selectedBranchId
+      };
+      const rowKey = (line: InvoiceLine) =>
+        line.itemId + "::" + String(line.variantId || "") + "::" + String(line.branchId || branchId);
       setCart((old) => {
-        const existing = old.find((line) => line.itemId === itemId && String(line.variantId || "") === String(variantId || ""));
-        if (existing) return old.map((line) => line.itemId === itemId && String(line.variantId || "") === String(variantId || "") ? { ...line, q: line.q + q, p } : line);
-        return [...old, { itemId, ...(variantId ? { variantId } : {}), q, p, cost: Number(currentVariant?.cost ?? currentItem?.cost ?? 0) }];
+        const existing = old.find((line) => rowKey(line) === rowKey(newLine));
+        if (existing) return old.map((line) => rowKey(line) === rowKey(newLine) ? { ...line, q: Number(line.q) + q, p } : line);
+        return [...old, newLine];
       });
-      setQuantity("1"); setPrice("");
+      setQuantity("1"); setPrice(""); setLineDescription(""); setLineDiscount("0"); setLineTaxId(defaultQuoteTaxId);
     };
-    const saveQuote = async (event: FormEvent) => {
-      event.preventDefault();
+    const addQuoteAttachments = async (event: ChangeEvent<HTMLInputElement>) => {
+      const files = Array.from(event.target.files || []);
+      if (!files.length) return;
+      if (files.some((file) => file.size > 2 * 1024 * 1024) ||
+          attachments.reduce((total, file) => total + file.size, 0) + files.reduce((total, file) => total + file.size, 0) > 5 * 1024 * 1024) {
+        feedback("الحد الأقصى للمرفق الواحد 2 ميجابايت ومجموع المرفقات 5 ميجابايت.", "error");
+        event.target.value = "";
+        return;
+      }
+      try {
+        const loaded = await Promise.all(files.map((file) => new Promise<QuoteAttachment>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve({ name: file.name, type: file.type, size: file.size, dataUrl: String(reader.result || "") });
+          reader.onerror = () => reject(new Error("تعذر قراءة أحد المرفقات."));
+          reader.readAsDataURL(file);
+        })));
+        setAttachments((old) => [...old, ...loaded]);
+      } catch (error) {
+        feedback(error instanceof Error ? error.message : "تعذر تحميل المرفق.", "error");
+      } finally {
+        event.target.value = "";
+      }
+    };
+    const persistQuote = async (status: "مفتوح" | "أمر بيع") => {
       if (!partyId || !activeCustomer.some((party) => party.id === partyId)) return feedback("اختر عميلًا نشطًا من سجل العملاء.", "error");
       if (!branchId || !activeBranches.some((branch) => branch.id === branchId)) return feedback("اختر فرعًا نشطًا.", "error");
+      if (!quoteCode.trim()) return feedback("رقم عرض السعر مطلوب.", "error");
+      if (!quoteDate || (validUntil && validUntil < quoteDate)) return feedback("تاريخ الصلاحية لا يمكن أن يسبق تاريخ الإصدار.", "error");
       if (!cart.length) return feedback("أضف صنفًا واحدًا على الأقل.", "error");
-      if (canApplyInvoiceDiscount && (!Number.isFinite(percentValue) || percentValue < 0 || percentValue > 100)) return feedback("نسبة الخصم يجب أن تكون بين 0 و100٪.", "error");
-      if (appliedDiscount < 0 || appliedDiscount > gross) return feedback("قيمة الخصم الحالية أكبر من إجمالي البنود؛ راجع الخصم أو الأصناف.", "error");
+      if (cart.some((line) => !lineItem(line) || !activeBranches.some((branch) => branch.id === String(line.branchId || branchId)))) {
+        return feedback("يوجد صنف أو فرع غير متاح في بنود العرض.", "error");
+      }
+      if (canApplyInvoiceDiscount && (!Number.isFinite(percentValue) || percentValue < 0 || percentValue > 100)) {
+        return feedback("نسبة الخصم يجب أن تكون بين 0 و100٪.", "error");
+      }
+      if (canApplyQuoteItemDiscount === false && lineDiscountTotal > 0) return feedback("خصم البنود معطل حسب إعدادات النظام.", "error");
+      if (appliedDiscount < 0 || appliedDiscount > gross + 0.01) return feedback("قيمة الخصم أكبر من إجمالي البنود.", "error");
       if (net <= 0) return feedback("إجمالي عرض السعر يجب أن يكون أكبر من صفر.", "error");
       const quote: SalesQuote = {
         id: mode === "edit" && selected ? selected.id : makeId(),
-        code: mode === "edit" && selected ? selected.code : nextCode(),
-        partyId, branchId, cart,
+        code: quoteCode.trim(),
+        partyId, branchId,
+        cart: cart.map((line) => ({ ...line, branchId: String(line.branchId || branchId) })),
         disc: appliedDiscount,
+        invoiceDiscountAmount: invoiceDiscountValue,
+        taxAmount: quoteTaxAmount,
+        taxIncludedAmount: quoteIncludedTaxAmount,
         total: net,
-        date: quoteDate, validUntil: validUntil || undefined, notes: notes.trim(),
+        date: quoteDate,
+        validUntil: validUntil || undefined,
+        notes: notes.trim(),
+        attachments,
+        warehouseMode,
         discountApprovedBy: mode === "edit" && selected?.discountApprovedBy
           ? selected.discountApprovedBy
           : (["admin", "manager", "مدير", "مدير النظام", "مدير فرع"].includes(String(userRole || "").toLowerCase()) ? (username || userRole || "") : ""),
         createdBy: mode === "edit" ? selected?.createdBy : (username || ""),
-        status: "مفتوح",
+        status,
         createdAt: mode === "edit" && selected ? selected.createdAt : new Date().toISOString()
       };
       if (!(await run("quote.save", { quote }))) return;
       setSelectedId(quote.id); setMode("view"); setActionMenuId("");
-      feedback(mode === "edit" ? "تم حفظ تعديلات عرض السعر." : "تم حفظ عرض السعر بنجاح.");
+      feedback(status === "أمر بيع" ? "تم حفظ أمر البيع بنجاح." : mode === "edit" ? "تم حفظ تعديلات عرض السعر." : "تم حفظ عرض السعر بنجاح.");
+    };
+    const saveQuote = async (event: FormEvent) => {
+      event.preventDefault();
+      await persistQuote(mode === "edit" && selected?.status === "أمر بيع" ? "أمر بيع" : "مفتوح");
+    };
+    const updateQuoteStatus = async (quote: SalesQuote, status: "مفتوح" | "أمر بيع") => {
+      if (quote.invoiceRef || quote.status === "محول إلى فاتورة") return feedback("لا يمكن تغيير حالة عرض سعر تم تحويله إلى فاتورة.", "error");
+      if (quote.status === "ملغي") return feedback("لا يمكن تغيير حالة عرض سعر ملغي.", "error");
+      if (status === "مفتوح" && quote.validUntil && quote.validUntil < today()) return feedback("انتهت صلاحية العرض ولا يمكن إعادته كعرض سعر مفتوح.", "error");
+      const ok = await run("quote.save", { quote: { ...quote, status } });
+      if (ok) {
+        setSelectedId(quote.id); setMode("view"); setActionMenuId("");
+        feedback(status === "أمر بيع" ? "تم تحويل العرض إلى أمر بيع دون ترحيل المخزون أو الحسابات." : "تم حفظ المستند كعرض سعر.");
+      }
     };
     const beginConvert = (quote: SalesQuote) => {
       if (quote.invoiceRef || quote.status === "محول إلى فاتورة") return feedback("عرض السعر تم تحويله بالفعل.", "error");
-      if (quote.status !== "مفتوح") return feedback("لا يمكن تحويل عرض سعر غير مفتوح.", "error");
-      if (quote.validUntil && quote.validUntil < today()) return feedback("انتهت صلاحية عرض السعر.", "error");
+      if (!["مفتوح", "أمر بيع"].includes(quote.status)) return feedback("لا يمكن تحويل مستند ملغي أو غير مفتوح.", "error");
+      if (quote.status === "مفتوح" && quote.validUntil && quote.validUntil < today()) return feedback("انتهت صلاحية عرض السعر.", "error");
       setSelectedId(quote.id); setInvoiceDate(today()); setInvoicePay("-1"); setMode("convert"); setActionMenuId("");
     };
     const convertToInvoice = async () => {
-      if (!selected || selected.invoiceRef || selected.status !== "مفتوح") return feedback("عرض السعر غير متاح للتحويل.", "error");
+      if (!selected || selected.invoiceRef || !["مفتوح", "أمر بيع"].includes(selected.status)) return feedback("عرض السعر غير متاح للتحويل.", "error");
       const ok = await run("quote.convert", { quoteId: selected.id, invoiceDate, pay: Number(invoicePay) });
       if (!ok) return;
-      feedback("تم تحويل عرض السعر إلى فاتورة مبيعات وتحديث المخزون والحسابات.");
+      feedback("تم تحويل عرض السعر / أمر البيع إلى فاتورة مبيعات وتحديث المخزون والحسابات.");
       setMode("view");
     };
     const duplicateQuote = async (quote: SalesQuote) => {
