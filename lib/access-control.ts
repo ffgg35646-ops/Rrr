@@ -19,7 +19,7 @@ const operationModules: Record<string, string> = {
   "stock.request": "المخزون", "stock.request.approve": "المخزون", "stock.request.reject": "المخزون",
   "stock.adjust": "المخزون", "stock.count.start": "المخزون", "stock.count.save": "المخزون",
   "stock.count.commit": "المخزون", "transfer.create": "المخزون",
-  "party.save": "العملاء", "party.toggle": "العملاء",
+  "party.save": "العملاء", "party.toggle": "العملاء", "party.delete": "العملاء",
   "crm.lead.save": "إدارة العملاء والصفقات", "crm.activity.add": "إدارة العملاء والصفقات",
   "crm.lead.convert": "إدارة العملاء والصفقات", "crm.lead.delete": "إدارة العملاء والصفقات",
   "project.save": "المشاريع والمهام", "project.delete": "المشاريع والمهام",
@@ -310,7 +310,7 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
     const request = snapshot.stockRequests.find((row) => row.id === String(payload.requestId || ""));
     return Boolean(request && branchMatches(request.branchId));
   }
-  if (operation.type === "party.toggle") {
+  if (operation.type === "party.toggle" || operation.type === "party.delete") {
     const party = snapshot.parties.find((row) => row.id === String(payload.partyId || ""));
     return Boolean(party && branchMatches(party.branchId));
   }
@@ -351,7 +351,7 @@ function operationPageForPermission(snapshot: ShopSnapshot, operation: ShopOpera
     "purchaseOrder.approval": "المشتريات", "purchaseOrder.delete": "المشتريات",
     "item.save": "الأصناف", "item.toggle": "الأصناف", "item.delete": "الأصناف",
     "category.save": "الأصناف", "category.delete": "الأصناف",
-    "party.save": "العملاء والموردون", "party.toggle": "العملاء والموردون",
+    "party.save": "العملاء والموردون", "party.toggle": "العملاء والموردون", "party.delete": "العملاء والموردون",
     "user.save": "المستخدمين", "user.toggle": "المستخدمين", "branch.save": "الفروع", "branch.toggle": "الفروع",
     "seller.save": "البائعين", "seller.toggle": "البائعين",
     "hrms.save": "نظام إدارة الموارد البشرية (HRMS)", "hrms.status": "نظام إدارة الموارد البشرية (HRMS)",
