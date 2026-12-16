@@ -582,8 +582,8 @@ export function restrictSnapshotForAccess(snapshot: ShopSnapshot, access: Access
   const result: ShopSnapshot = { ...snapshot };
   const canView = (module: string) => hasModulePermission(snapshot, access, module, "view");
   result.docs = result.docs.filter((doc) => {
-    const module = String(doc.originalName || doc.name || "").includes("مشتريات") ? "المشتريات" : "المبيعات";
-    return module === "المشتريات" ? canView("المشتريات") : (canView("المبيعات") || canView("نقاط البيع"));
+    const documentModule = String(doc.originalName || doc.name || "").includes("مشتريات") ? "المشتريات" : "المبيعات";
+    return documentModule === "المشتريات" ? canView("المشتريات") : (canView("المبيعات") || canView("نقاط البيع"));
   });
   if (!canView("المبيعات") && !canView("نقاط البيع")) {
     result.quotes = []; result.deliveryOrders = []; result.clothingPromotions = [];
