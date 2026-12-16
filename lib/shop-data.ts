@@ -3461,7 +3461,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!input || !String(input.n || "").trim()) throw new Error("اسم العميل أو المورد مطلوب.");
       const existing = input.id ? state.parties.find((x) => x.id === input.id) : undefined;
       const requestedCode = String(input.code || "").trim();
-      if (requestedCode && state.parties.some((entry) => entry.id !== input.id && String(entry.code || "").trim().toLocaleLowerCase() === requestedCode.toLocaleLowerCase())) {
+      if (requestedCode && state.parties.some((entry) => entry.id !== input.id && Number(entry.c) === (Number(input.c) === 1 ? 1 : 0) && String(entry.code || "").trim().toLocaleLowerCase() === requestedCode.toLocaleLowerCase())) {
         throw new Error("كود العميل أو المورد مستخدم بالفعل.");
       }
       const partyBranchId = String(input.branchId || existing?.branchId || "");
