@@ -817,6 +817,12 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       date,
       snapshot.docs.filter((doc) => doc.name === name || doc.originalName === name).length
     );
+    const getReturnCode = (date: string) => configuredInvoiceCode(
+      snapshot,
+      "return",
+      date,
+      snapshot.docs.filter((doc) => doc.name === "مرتجع مبيعات" || doc.name === "مرتجع مشتريات" || doc.originalName === "مرتجع مبيعات" || doc.originalName === "مرتجع مشتريات").length
+    );
     return <InvoiceManagementScreen
       name={name as "المبيعات" | "المشتريات" | "مرتجع مبيعات" | "مرتجع مشتريات"}
       snapshot={snapshot}
@@ -828,6 +834,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       defaultPaymentAccount={defaultPaymentAccount}
       paymentMethods={paymentMethodsForUI}
       getInvoiceCode={getInvoiceCode}
+      getReturnCode={getReturnCode}
+      onNavigate={onNavigate}
     />;
   }
 
