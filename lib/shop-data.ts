@@ -3652,6 +3652,13 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const existing = state.quotes.find((entry) => entry.id === String(input.id || ""));
       if (existing?.invoiceRef || existing?.status === "محول إلى فاتورة") throw new Error("لا يمكن تعديل عرض سعر تم تحويله إلى فاتورة.");
       if (existing?.status === "ملغي") throw new Error("لا يمكن تعديل مستند ملغي.");
+      const isExpired = Boolean(input.validUntil && String(input.validUntil) < today());
+      if (isExpired && input.status === "أمر بيع" && existing?.status !== "أمر بيع") {
+        throw new Error("انتهت صلاحية عرض السعر؛ لا يمكن تحويله إلى أمر بيع جديد.");
+      }
+      if (isExpired && input.status === "مفتوح" && existing?.status === "أمر بيع") {
+        throw new Error("انتهت صلاحية أمر البيع؛ لا يمكن إعادته إلى عرض سعر مفتوح.");
+      }
       const code = String(input.code || "").trim();
       if (!code || state.quotes.some((entry) => entry.id !== input.id && entry.code === code)) {
         throw new Error("رقم عرض السعر فارغ أو مستخدم بالفعل.");
