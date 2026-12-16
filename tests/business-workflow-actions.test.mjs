@@ -105,7 +105,7 @@ test("next-step actions prefill the next screen from the source business record"
     label: "إنشاء سجل الكشف",
     values: { patient: "محمود", doctor: "د. أحمد", date: "2026-12-16", branchId: "branch-main" }
   });
-  const flight = getSpecializedWorkflowNextStep("flight-booking", "module-04", row({ bookingNo: "BK-100", passenger: "محمد" }));
+  const flight = getSpecializedWorkflowNextStep("flight-booking", "module-04", row({ bookingNo: "BK-100", passenger: "محمد", status: "مؤكد" }));
   assert.deepEqual(flight.values, { bookingNo: "BK-100", passenger: "محمد" });
   assert.equal(getSpecializedWorkflowNextStep("unknown", "module-01", row()), null);
 });
