@@ -1862,7 +1862,10 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           <button type="button" className="payment-btn payment-btn--primary" onClick={openAdd}><span>＋</span> إضافة</button>
           <button type="button" className="payment-btn payment-btn--light" onClick={() => setFiltersOpen((open) => !open)}>⌕ البحث والتصفية</button>
         </div>
-        <nav className="payment-breadcrumb" aria-label="مسار التنقل"><span>الرئيسية</span><i>‹</i><span>المبيعات</span><i>‹</i><b>مدفوعات العملاء</b></nav>
+        <div className="payment-toolbar-group">
+          <button type="button" className="payment-refresh" title="تحديث قائمة المدفوعات" aria-label="تحديث قائمة المدفوعات" onClick={() => window.location.reload()}>↻</button>
+          <nav className="payment-breadcrumb" aria-label="مسار التنقل"><span aria-label="الرئيسية">⌂</span><i>‹</i><span>المبيعات</span><i>‹</i><b>مدفوعات العملاء</b></nav>
+        </div>
       </div>
       <div className={"payment-filter-panel" + (filtersOpen ? " is-open" : "")}>
         <label className="payment-field"><span>السند أو العميل أو الفاتورة</span><input value={search} onChange={(event) => { setSearch(event.target.value); setPageNumber(1); }} placeholder="ابحث برقم السند أو اسم العميل أو الفاتورة" /></label>
