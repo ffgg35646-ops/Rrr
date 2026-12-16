@@ -1504,3 +1504,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
   .client-print-sheet,.client-print-sheet * { visibility:visible !important; }
   .client-print-sheet { display:block !important; position:fixed !important; inset:0 !important; z-index:2147483647 !important; width:100% !important; padding:22px !important; background:#fff !important; color:#111827 !important; font:12px/1.6 Arial,sans-serif !important; }
 }
+
+.client-payment-sections { display:grid; gap:14px; }
+.client-payment-heading { margin:3px 0 -5px; color:#1f2937; font-size:13px; font-weight:800; }
