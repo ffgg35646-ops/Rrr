@@ -3675,7 +3675,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         }
         const lineGross = Number(line.q) * Number(line.p);
         const rawDiscount = Number(line.discount || 0);
-        const discountType = line.discountType === "p" ? "p" : "v";
+        const discountType: "p" | "v" = line.discountType === "p" ? "p" : "v";
         const lineDiscount = discountType === "p" ? lineGross * rawDiscount / 100 : rawDiscount;
         if (!Number.isFinite(rawDiscount) || rawDiscount < 0 || !Number.isFinite(lineDiscount) || lineDiscount > lineGross + 0.01) {
           throw new Error("خصم أحد بنود عرض السعر غير صحيح.");
@@ -3796,7 +3796,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         taxIncludedAmount: calculatedIncludedTax,
         total,
         attachments,
-        status: existing?.status === "ملغي" ? "ملغي" : nextStatus,
+        status: nextStatus,
         invoiceRef: existing?.invoiceRef,
         date: quoteDate,
         createdAt: existing?.createdAt || input.createdAt || opDate,
