@@ -2106,3 +2106,12 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
  .topbar-left .database-chip {display:none}
  .topbar-left .connection-chip {font-size:9px}
 }
+
+
+/* Invoice template paper options */
+.rrr-invoice-print-document.a5:not(.thermal) { width:148mm !important; min-height:210mm !important; }
+.rrr-invoice-print-document.landscape:not(.thermal) { width:297mm !important; min-height:210mm !important; }
+.rrr-invoice-print-document.a5.landscape:not(.thermal) { width:210mm !important; min-height:148mm !important; }
+.rrr-invoice-preview-frame .rrr-invoice-print-document.a5:not(.thermal) { width:100% !important; min-width:0 !important; }
+.rrr-invoice-preview-frame .rrr-invoice-print-document.landscape:not(.thermal) { width:100% !important; min-width:0 !important; }
+.rrr-invoice-paper-custom-foot { margin-top:18px; padding-top:8px; border-top:1px solid #e5e7eb; text-align:center; font-weight:700; }
