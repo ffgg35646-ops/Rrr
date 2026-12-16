@@ -44,7 +44,7 @@ const today = () => {
   const date = new Date();
   return date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0") + "-" + String(date.getDate()).padStart(2, "0");
 };
-function configuredInvoiceCode(snapshot: ShopSnapshot, kind: "sale" | "return", date: string, existingCount: number) {
+function configuredInvoiceCode(snapshot: ShopSnapshot, kind: "sale" | "purchase" | "return", date: string, existingCount: number) {
   const preferences = snapshot.systemSettings.preferences || {};
   const raw = preferences.coding;
   const coding = raw && typeof raw === "object" && !Array.isArray(raw)
@@ -54,9 +54,9 @@ function configuredInvoiceCode(snapshot: ShopSnapshot, kind: "sale" | "return", 
   const length = Math.min(12, Math.max(1, Math.trunc(Number(coding.length) || 6)));
   const configuredSequence = Math.max(1, Math.trunc(Number(coding.sequence) || 1));
   const year = /^\d{4}-/.test(date) ? date.slice(2, 4) : String(new Date().getFullYear()).slice(-2);
-  const kindSuffix = kind === "return" ? "-RET" : "";
+  const kindSuffix = kind === "return" ? "-RET" : kind === "purchase" ? "-PUR" : "";
   const codePrefix = prefix + kindSuffix + "-" + year + "-";
-  const documentName = kind === "return" ? "مرتجع مبيعات" : "المبيعات";
+  const documentName = kind === "return" ? "مرتجع مبيعات" : kind === "purchase" ? "المشتريات" : "المبيعات";
   const usedSequences = snapshot.docs
     .filter((doc) => (doc.name === documentName || doc.originalName === documentName) && String(doc.code || "").startsWith(codePrefix))
     .map((doc) => Number(String(doc.code).slice(codePrefix.length)))
