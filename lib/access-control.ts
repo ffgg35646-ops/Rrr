@@ -482,7 +482,7 @@ export function canViewOperation(snapshot: ShopSnapshot, access: AccessContext, 
     const existing = snapshot.parties.find((entry) => entry.id === String(party.id || ""));
     return matchesBranch(party.branchId || existing?.branchId);
   }
-  if (operation.type === "party.toggle") {
+  if (operation.type === "party.toggle" || operation.type === "party.delete") {
     const party = snapshot.parties.find((entry) => entry.id === String(payload.partyId || ""));
     return Boolean(party && matchesBranch(party.branchId));
   }
