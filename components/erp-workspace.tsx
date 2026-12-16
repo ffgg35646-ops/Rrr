@@ -837,7 +837,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [pageSize, setPageSize] = useState(20);
     const [menuId, setMenuId] = useState("");
     const [selectedRowId, setSelectedRowId] = useState("");
-    const [modalMode, setModalMode] = useState<"list" | "add" | "view">("list");
+    const [modalMode, setModalMode] = useState<"list" | "add" | "view">(initialMode === "add" ? "add" : "list");
     const [selectedId, setSelectedId] = useState("");
     const [activeTab, setActiveTab] = useState<"summary" | "invoices" | "payments">("summary");
     const [draft, setDraft] = useState<CustomerDraft>(blankDraft);
@@ -869,7 +869,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         kind: party.kind || "فردي", code: party.code || "", name: party.n, nationalId: party.nationalId || "",
         taxNumber: party.taxNumber || "", commercialRegister: party.commercialRegister || "",
         opening: String(party.bal || 0), creditLimit: party.creditLimit === undefined ? "" : String(party.creditLimit),
-        notes: party.notes || "", contactName: party.contactName || "", phone: party.mobile ? party.phone : "",
+        notes: party.notes || "", contactName: party.contactName || "", phone: party.phone || "",
         mobile: party.mobile || "", email: party.email || "", address1: party.address1 || "", address2: party.address2 || "",
         district: party.district || "", city: party.city || "", postalCode: party.postalCode || "",
         province: party.province || "", country: party.country || "", responsibleUserId: party.responsibleUserId || "",
@@ -880,9 +880,6 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       setKeptAttachments((party.attachments || []).slice()); setNewFiles([]);
       setCustomValues({ ...(party.customData || {}) }); setCodeEditable(false);
     };
-    useEffect(() => {
-      if (initialMode === "add") openAdd();
-    }, [initialMode]);
     const filtered = customers.filter((party) => {
       const query = search.trim().toLocaleLowerCase();
       const searchable = [party.n, party.code || "", party.phone || "", party.mobile || "", party.email || ""].join(" ").toLocaleLowerCase();
@@ -906,7 +903,6 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       ? snapshot.partyLog.filter((movement) => movement.partyId === selectedClient.id)
         .slice().sort((left, right) => String(right.date).localeCompare(String(left.date)) || String(right.id).localeCompare(String(left.id)))
       : [];
-    const customerInvoiceTotal = customerDocs.reduce((total, doc) => total + Number(doc.total || 0), 0);
     const readAttachment = (file: File) => new Promise<{ name: string; type: string; size: number; dataUrl: string }>((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve({ name: file.name, type: file.type || "application/octet-stream", size: file.size, dataUrl: String(reader.result || "") });
@@ -4788,9 +4784,9 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     if (page === "السداد") return <Stable.VoucherScreen />;
     if (page === "إضافة عملية دفع عميل") return <Stable.CustomerPaymentScreen />;
     if (page === "الأصناف") return <Stable.ItemsScreen />;
-    if (page === "العملاء والموردون" || page === "العملاء") return <Stable.CustomersScreen />;
+    if (page === "العملاء والموردون" || page === "العملاء") return <Stable.CustomersScreen key={page} />;
     if (page === "إضافة مورد") return <Stable.SupplierAddScreen />;
-    if (page === "إضافة عميل") return <Stable.CustomersScreen initialMode="add" />;
+    if (page === "إضافة عميل") return <Stable.CustomersScreen key={page} initialMode="add" />;
     if (page === "تحويلات بين الفروع") return <Stable.TransferScreen />;
     if (page === "مخزون أول المدة") return <Stable.StockScreen mode="opening" />;
     if (page === "تسوية سريعة") return <Stable.StockScreen mode="set" />;
