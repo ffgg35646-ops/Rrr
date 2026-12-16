@@ -1030,7 +1030,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const quoteInventorySettings = quotePreferences.inventory && typeof quotePreferences.inventory === "object"
       ? quotePreferences.inventory as Record<string, unknown>
       : {};
-    const defaultQuoteTaxId = String(quoteInventorySettings.defaultTaxId || "");
+    const requestedDefaultQuoteTaxId = String(quoteInventorySettings.defaultTaxId || "");
+    const defaultQuoteTaxId = quoteTaxRates.some((tax) => tax.id === requestedDefaultQuoteTaxId) ? requestedDefaultQuoteTaxId : "";
     const defaultQuoteTax = quoteTaxRates.find((tax) => tax.id === defaultQuoteTaxId);
     const canApplyQuoteItemDiscount = quoteSalesSettings.itemDiscount !== false;
     const [mode, setMode] = useState<"list" | "create" | "edit" | "view" | "convert">("list");
@@ -1231,6 +1232,10 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       if (canApplyQuoteItemDiscount === false && lineDiscountTotal > 0) return feedback("خصم البنود معطل حسب إعدادات النظام.", "error");
       if (appliedDiscount < 0 || appliedDiscount > gross + 0.01) return feedback("قيمة الخصم أكبر من إجمالي البنود.", "error");
       if (net <= 0) return feedback("إجمالي عرض السعر يجب أن يكون أكبر من صفر.", "error");
+      const editingExistingOrder = mode === "edit" && selected?.status === "أمر بيع";
+      if (status === "أمر بيع" && validUntil && validUntil < today() && !editingExistingOrder) {
+        return feedback("انتهت صلاحية العرض؛ لا يمكن حفظه كأمر بيع جديد.", "error");
+      }
       const quote: SalesQuote = {
         id: mode === "edit" && selected ? selected.id : makeId(),
         code: quoteCode.trim(),
@@ -1264,7 +1269,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const updateQuoteStatus = async (quote: SalesQuote, status: "مفتوح" | "أمر بيع") => {
       if (quote.invoiceRef || quote.status === "محول إلى فاتورة") return feedback("لا يمكن تغيير حالة عرض سعر تم تحويله إلى فاتورة.", "error");
       if (quote.status === "ملغي") return feedback("لا يمكن تغيير حالة عرض سعر ملغي.", "error");
-      if (status === "مفتوح" && quote.validUntil && quote.validUntil < today()) return feedback("انتهت صلاحية العرض ولا يمكن إعادته كعرض سعر مفتوح.", "error");
+      if (quote.validUntil && quote.validUntil < today()) return feedback("انتهت صلاحية العرض ولا يمكن تحويله إلى أمر بيع أو إعادته كعرض سعر مفتوح.", "error");
       const ok = await run("quote.save", { quote: { ...quote, status } });
       if (ok) {
         setSelectedId(quote.id); setMode("view"); setActionMenuId("");
