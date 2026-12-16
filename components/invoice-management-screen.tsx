@@ -136,7 +136,7 @@ export default function InvoiceManagementScreen(props: Props) {
   const currentItem = items.find((item) => item.id === itemId);
   const currentVariant = currentItem?.variants?.find((variant) => variant.id === variantId && !variant.off);
   const addBranch = branches.find((entry) => entry.id === (warehouseMode === "per-item" ? lineBranchId : branchId));
-  const availableStock = currentItem
+  const availableStock = currentItem?.kind === "service" ? Number.POSITIVE_INFINITY : currentItem
     ? currentItem.variants?.length
       ? amount(currentVariant?.stock[addBranch?.id || ""])
       : getItemStock(currentItem, addBranch?.id)
@@ -438,7 +438,7 @@ export default function InvoiceManagementScreen(props: Props) {
       const available = currentItem.variants?.length ? amount(currentVariant?.stock[selectedBranch]) : getItemStock(currentItem, selectedBranch);
       const existing = cart.filter((line) => line.itemId === currentItem.id && String(line.variantId || "") === String(variantId || "") && String(line.branchId || branchId) === selectedBranch).reduce((sum, line) => sum + amount(line.q), 0);
       const inventoryPreferences = rawPreferences.inventory && typeof rawPreferences.inventory === "object" ? rawPreferences.inventory as Record<string, unknown> : {};
-      if (!inventoryPreferences.allowNegativeStock && q + existing > available) return tell("الكمية المطلوبة أكبر من الرصيد المتاح في الفرع المحدد.", true);
+      if (currentItem.kind !== "service" && !inventoryPreferences.allowNegativeStock && q + existing > available) return tell("الكمية المطلوبة أكبر من الرصيد المتاح في الفرع المحدد.", true);
     }
     const basePrice = isReturn
       ? amount(sourceDoc?.cart.find((line) => line.itemId === currentItem.id && String(line.variantId || "") === String(variantId || ""))?.p)
