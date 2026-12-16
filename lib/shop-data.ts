@@ -210,7 +210,7 @@ export type ShopSnapshot = {
     partnerLists: string[];
     productLists: string[];
     generalTemplates: Array<{ id: string; name: string; base: string; language?: string; paperSize?: string; orientation?: string }>;
-    invoiceTemplates: Array<{ id: string; name: string; base: string; language?: string; paperSize?: string; orientation?: string }>;
+    invoiceTemplates: Array<{ id: string; name: string; base: string; language?: string; paperSize?: string; orientation?: string; accentColor?: string; footerText?: string; showCompany?: boolean; showTaxNumbers?: boolean; showDiscount?: boolean; showNotes?: boolean; showJournal?: boolean }>;
     preferences?: Record<string, unknown>;
   };
   openedBranches: string[];
