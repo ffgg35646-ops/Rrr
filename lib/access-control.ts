@@ -34,7 +34,7 @@ const operationModules: Record<string, string> = {
   "finance.account.save": "المحاسبة", "finance.account.delete": "المحاسبة",
   "finance.entry.save": "المحاسبة", "finance.entry.status": "المحاسبة",
   "finance.treasury.save": "الخزينة والبنوك", "finance.center.save": "المحاسبة",
-  "finance.period.close": "المحاسبة", "voucher.create": "الخزينة والبنوك",
+  "finance.period.close": "المحاسبة", "voucher.create": "الخزينة والبنوك", "voucher.cancel": "الخزينة والبنوك",
   "expense.create": "المصروفات والإيرادات", "expense": "المصروفات والإيرادات",
   "capital.move": "الخزينة والبنوك", "balances.set": "الخزينة والبنوك",
   "account.adjust": "الخزينة والبنوك", "money.transfer": "الخزينة والبنوك",
@@ -82,7 +82,7 @@ function containsRecordId(value: unknown, id: string, depth = 0): boolean {
 }
 
 export function permissionActionForOperation(snapshot: ShopSnapshot, operation: ShopOperation): Exclude<PermissionAction, "view"> {
-  if (operation.type === "invoice.cancel") return "delete";
+  if (operation.type === "invoice.cancel" || operation.type === "voucher.cancel") return "delete";
   if (operation.type === "invoice.replace") return "edit";
   if (operation.type === "finance.account.save") {
     const input = operation.payload?.account;

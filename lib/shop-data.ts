@@ -82,7 +82,7 @@ export type ApprovalRequest = {
   requestedBy: string; requestedAt: string; status: "معلق" | "معتمد" | "مرفوض";
   decidedBy?: string; decidedAt?: string; decisionNote?: string; expenseId?: string;
 };
-export type Voucher = { id: string; type: string; partyId: string; parts: number[]; note: string; date: string; allocations?: Array<{ invoiceId: string; amount: number }>; off?: boolean };
+export type Voucher = { id: string; code?: string; type: string; partyId: string; parts: number[]; note: string; date: string; allocations?: Array<{ invoiceId: string; amount: number }>; attachments?: PartyAttachment[]; paymentMethodId?: string; methodName?: string; treasuryId?: string; treasuryName?: string; createdBy?: string; createdAt?: string; cancelledAt?: string; cancelledBy?: string; off?: boolean };
 export type LedgerEntry = { id: string; a: AccountIndex; amount: number; date: string; text: string };
 export type CheckRecord = {
   id: string; no: string; partyId: string; amount: number; due: string;
@@ -4206,6 +4206,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       requirePositive(amount, "مبلغ السند");
       const voucherId = String(voucher.id || operation.id);
       if (state.vouchers.some((entry) => entry.id === voucherId)) throw new Error("رقم السند مستخدم بالفعل.");
+      const voucherCode = String(voucher.code || "").trim();
+      if (voucherCode && state.vouchers.some((entry) => entry.id !== voucherId && String(entry.code || "") === voucherCode)) {
+        throw new Error("رقم السند مستخدم بالفعل.");
+      }
       const voucherDate = String(voucher.date || today());
       const parsedVoucherDate = Date.parse(voucherDate + "T00:00:00Z");
       if (voucherDate.length !== 10 || voucherDate[4] !== "-" || voucherDate[7] !== "-" ||
@@ -4244,9 +4248,55 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const partyChange = voucher.type === "رد لعميل" ? amount : -amount;
       party.bal += partyChange;
       addPartyMovement(state, operation, party, partyChange, voucher.type);
-      state.vouchers.unshift({ ...voucher, id: voucherId, parts, allocations, date: voucherDate });
+      state.vouchers.unshift({ ...voucher, id: voucherId, ...(voucherCode ? { code: voucherCode } : {}), parts, allocations, date: voucherDate });
       const usedAccounts = parts.map((part, index) => part > 0 ? index : -1).filter((index) => index >= 0);
       addTransaction(state, operation, voucher.type, party.n, usedAccounts.length === 1 ? usedAccounts[0] : -1, amount);
+      break;
+    }
+    case "voucher.cancel": {
+      const voucher = state.vouchers.find((entry) => entry.id === String(payload.voucherId || ""));
+      if (!voucher || voucher.off || voucher.cancelledAt) throw new Error("السند غير موجود أو تم إلغاؤه بالفعل.");
+      const party = findParty(state, voucher.partyId);
+      const cashIn = voucher.type === "قبض من عميل";
+      const cashOut = voucher.type === "صرف لمورد" || voucher.type === "رد لعميل";
+      if (!cashIn && !cashOut) throw new Error("نوع السند لا يدعم الإلغاء.");
+      const parts = Array.isArray(voucher.parts) ? voucher.parts.map(Number) : [];
+      if (parts.length !== 3 || parts.some((part) => !Number.isFinite(part) || part < 0)) throw new Error("تفاصيل حسابات السند غير صالحة؛ لم يتم تنفيذ الإلغاء.");
+      const amount = totalOf(parts, (part) => part);
+      requirePositive(amount, "مبلغ السند");
+      const reverseSign = cashIn ? -1 : 1;
+      parts.forEach((part, index) => {
+        if (reverseSign < 0 && Number(state.balances[index] || 0) - part < -0.009) {
+          throw new Error("لا يمكن إلغاء السند لأن رصيد " + ["الخزينة", "البنك", "المحفظة"][index] + " الحالي لا يكفي لعكس المبلغ.");
+        }
+      });
+      const allocations = Array.isArray(voucher.allocations) ? voucher.allocations : [];
+      const allocationDocuments = allocations.map((row) => {
+        const invoice = state.docs.find((entry) => entry.id === String(row.invoiceId || ""));
+        const rowAmount = Number(row.amount);
+        if (!invoice || invoice.partyId !== party.id || invoice.name !== "المبيعات" ||
+            !Number.isFinite(rowAmount) || rowAmount <= 0 ||
+            Number(invoice.paidAmount || 0) + 0.009 < rowAmount) {
+          throw new Error("تعذر عكس توزيع إحدى الفواتير المرتبطة؛ لم يتم تعديل الأرصدة.");
+        }
+        return { invoice, amount: rowAmount };
+      });
+      parts.forEach((part, index) => {
+        const reversal = reverseSign * part;
+        state.balances[index] = Math.round((Number(state.balances[index] || 0) + reversal) * 100) / 100;
+        addLedger(state, operation, index, reversal, "إلغاء " + voucher.type + " · " + party.n, String(voucher.date || today()));
+      });
+      allocationDocuments.forEach(({ invoice, amount: allocated }) => {
+        invoice.paidAmount = Math.max(0, Math.round((Number(invoice.paidAmount || 0) - allocated) * 100) / 100);
+      });
+      const originalPartyChange = voucher.type === "رد لعميل" ? amount : -amount;
+      party.bal = Math.round((Number(party.bal || 0) - originalPartyChange) * 100) / 100;
+      addPartyMovement(state, operation, party, -originalPartyChange, "إلغاء " + voucher.type, String(voucher.date || today()));
+      voucher.off = true;
+      voucher.cancelledAt = opDate;
+      voucher.cancelledBy = String(payload.cancelledBy || "");
+      const usedAccounts = parts.map((part, index) => part > 0 ? index : -1).filter((index) => index >= 0);
+      addTransaction(state, operation, "إلغاء " + voucher.type, party.n, usedAccounts.length === 1 ? usedAccounts[0] : -1, amount);
       break;
     }
     case "category.save": {
