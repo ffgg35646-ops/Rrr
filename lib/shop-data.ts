@@ -21,7 +21,7 @@ export type Party = {
   city?: string; postalCode?: string; province?: string; country?: string; notes?: string;
   contacts?: PartyContact[]; attachments?: PartyAttachment[]; customData?: Record<string, string>;
 };
-export type InvoiceLine = { itemId: string; variantId?: string; q: number; p: number; cost: number; description?: string };
+export type InvoiceLine = { itemId: string; variantId?: string; q: number; p: number; cost: number; description?: string; discountPercent?: number; taxId?: string; taxRate?: number };
 export type InvoiceDoc = {
   id: string; code?: string; name: string; partyId: string; branchId?: string; cart: InvoiceLine[]; disc: number; total: number;
   refId: string | null; sellerId: string | null; pay: number | null; paidAmount?: number; reason?: string; quoteId?: string;
@@ -31,6 +31,8 @@ export type InvoiceDoc = {
   sourceSystem?: string;
   deliveryOrderId?: string;
   taxAmount?: number;
+  invoiceDiscountPercent?: number;
+  settlementAmount?: number;
   purchaseOrderId?: string;
   returnDueOffset?: number;
   notes?: string;
@@ -3822,6 +3824,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!["المبيعات", "المشتريات", "مرتجع مبيعات", "مرتجع مشتريات"].includes(doc.name)) throw new Error("نوع الفاتورة غير صحيح.");
       const account = doc.pay === null ? -1 : Number(doc.pay);
       if (!Number.isInteger(account) || account < -1 || account > 2) throw new Error("طريقة الدفع غير صحيحة.");
+      const taxSettings = state.systemSettings.preferences || {};
+      const configuredInvoiceTaxes = Array.isArray(taxSettings.taxRates)
+        ? taxSettings.taxRates as Array<{ id: string; name: string; rate: number; included?: boolean }>
+        : [];
       const grossAmount = totalOf(doc.cart, (line) => Number(line.q) * Number(line.p));
       const discount = Number(doc.disc || 0);
       const taxAmount = Number(doc.taxAmount || 0);
@@ -3866,7 +3872,23 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           throw new Error("الخصم أو الضريبة لا يطابقان أمر الشراء المعتمد.");
         }
       } else if (!isReturn && taxAmount > 0) {
-        throw new Error("لا يمكن إضافة ضريبة يدوية إلى الفاتورة دون مستند ضريبي معتمد.");
+        const lineTaxTotal = totalOf(doc.cart, (line) => {
+          const rate = Number(line.taxRate || 0);
+          if (rate <= 0) {
+            if (line.taxId) throw new Error("اختيار الضريبة في أحد البنود غير صحيح.");
+            return 0;
+          }
+          const tax = configuredInvoiceTaxes.find((entry) => entry.id === String(line.taxId || ""));
+          if (!tax || !Number.isFinite(Number(tax.rate)) || Math.abs(Number(tax.rate) - rate) > 0.0001 || tax.included) {
+            throw new Error("اختر ضريبة بيع/شراء معتمدة من إعدادات النظام لكل بند خاضع للضريبة.");
+          }
+          const lineGross = Number(line.q) * Number(line.p);
+          const lineDiscount = lineGross * Math.max(0, Math.min(100, Number(line.discountPercent || 0))) / 100;
+          return Math.round(Math.max(0, lineGross - lineDiscount) * rate) / 100;
+        });
+        if (Math.abs(lineTaxTotal - taxAmount) > 0.02) {
+          throw new Error("قيمة الضريبة لا تطابق نسب الضرائب المعتمدة في بنود الفاتورة.");
+        }
       }
       const preferences = state.systemSettings.preferences || {};
       const salesSettings = preferences.sales && typeof preferences.sales === "object" ? preferences.sales as Record<string, unknown> : {};
@@ -4062,6 +4084,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         paymentParts: paymentParts ? paymentParts.map((part) => ({ account: Number(part.account), amount: Number(part.amount) })) : undefined,
         date: docDate,
         hour: Number(doc.hour ?? new Date().getHours()),
+        invoiceDiscountPercent: Math.max(0, Number(doc.invoiceDiscountPercent) || 0),
+        settlementAmount: Math.max(0, Number(doc.settlementAmount) || 0),
         status: "active",
         createdAt: doc.createdAt || opDate
       };
