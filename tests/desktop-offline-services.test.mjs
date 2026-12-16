@@ -128,7 +128,6 @@ test("the refreshed system mark and installed app icon share the same identity",
 test("Windows icon generator creates a valid multi-size 32-bit BGRA ICO for NSIS", async () => {
   const { mkdtempSync, readFileSync, rmSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
-  const { pathToFileURL } = await import("node:url");
   const { generateWindowsIcon } = await import("../desktop/icon-generator.mjs");
   const directory = mkdtempSync(path.join(tmpdir(), "rrr-icon-test-"));
   try {
