@@ -260,7 +260,7 @@ export default function InvoiceManagementScreen(props: Props) {
     setPrice("");
     setLineDiscount("0");
     setLineDiscountType("p");
-    setLineTaxId("");
+    setLineTaxId(defaultTaxId);
     setLineDescription("");
     setLineBranchId(branches[0]?.id || "");
     setCart([]);
@@ -436,7 +436,7 @@ export default function InvoiceManagementScreen(props: Props) {
     setQuantity("1");
     setPrice("");
     setLineDiscount("0");
-    setLineTaxId("");
+    setLineTaxId(defaultTaxId);
     setLineDescription("");
     setNotice("");
   };
