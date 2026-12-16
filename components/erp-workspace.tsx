@@ -58,7 +58,12 @@ function configuredInvoiceCode(snapshot: ShopSnapshot, kind: "sale" | "purchase"
   const codePrefix = prefix + kindSuffix + "-" + year + "-";
   const documentName = kind === "return" ? "مرتجع مبيعات" : kind === "purchase" ? "المشتريات" : "المبيعات";
   const usedSequences = snapshot.docs
-    .filter((doc) => (doc.name === documentName || doc.originalName === documentName) && String(doc.code || "").startsWith(codePrefix))
+    .filter((doc) => {
+      const nameMatches = kind === "return"
+        ? ["مرتجع مبيعات", "مرتجع مشتريات"].includes(String(doc.originalName || doc.name))
+        : String(doc.originalName || doc.name) === documentName;
+      return nameMatches && String(doc.code || "").startsWith(codePrefix);
+    })
     .map((doc) => Number(String(doc.code).slice(codePrefix.length)))
     .filter((value) => Number.isSafeInteger(value) && value > 0);
   const sequence = Math.max(configuredSequence, existingCount + 1, ...usedSequences.map((value) => value + 1));
@@ -811,9 +816,9 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const isReturnInvoice = name === "مرتجع مبيعات" || name === "مرتجع مشتريات";
     const editablePrice = isSaleInvoice ? canEditSalePrice : canEditPurchasePrice;
     const editableDiscount = isSaleInvoice ? canApplyInvoiceDiscount : canApplyPurchaseInvoiceDiscount;
-    const getInvoiceCode = (date: string) => configuredInvoiceCode(
+    const getInvoiceCode = (date: string) => isReturnInvoice ? getReturnCode(date) : configuredInvoiceCode(
       snapshot,
-      isReturnInvoice ? "return" : name === "المشتريات" ? "purchase" : "sale",
+      name === "المشتريات" ? "purchase" : "sale",
       date,
       snapshot.docs.filter((doc) => doc.name === name || doc.originalName === name).length +
         snapshot.invoiceDrafts.filter((draft) => draft.name === name).length
