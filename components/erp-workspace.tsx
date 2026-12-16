@@ -19,7 +19,7 @@ import type { AuthSession } from "@/lib/local-db";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type ButtonHTMLAttributes, Fragment } from "react";
 import {
   formatMoney, getAvailableReturnQuantity, getItemStock,
-  type ShopSnapshot, type ShopItem, type Branch, type InvoiceLine, type InvoiceDoc, type SalesQuote, type PurchaseOrder, type Party
+  type ShopSnapshot, type ShopItem, type Branch, type InvoiceLine, type InvoiceDoc, type SalesQuote, type PurchaseOrder
 } from "@/lib/shop-data";
 
 type Props = {
@@ -1116,14 +1116,26 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
               })}
               {!customerDocs.length && <tr><td colSpan={7} className="client-empty">لا توجد فواتير مرتبطة بهذا العميل في السجل.</td></tr>}
             </tbody></table></div>}
-            {activeTab === "payments" && <div className="client-detail-table-wrap"><table className="client-detail-table"><thead><tr><th>التاريخ</th><th>نوع السند</th><th>الحساب</th><th>المبلغ</th><th>ملاحظات</th></tr></thead><tbody>
-              {customerVouchers.map((voucher) => {
-                const amount = voucher.parts.reduce((total, part) => total + Number(part || 0), 0);
-                const accounts = voucher.parts.map((part, index) => Number(part) > 0 ? ACCOUNTS[index] + ": " + formatMoney(part) : "").filter(Boolean).join(" · ");
-                return <tr key={voucher.id}><td>{dateText(voucher.date)}</td><td>{voucher.type}</td><td>{accounts || "—"}</td><td>{formatMoney(amount)}</td><td>{voucher.note || "—"}</td></tr>;
-              })}
-              {!customerVouchers.length && <tr><td colSpan={5} className="client-empty">لا توجد سندات قبض أو رد مسجلة لهذا العميل.</td></tr>}
-            </tbody></table></div>}
+            {activeTab === "payments" && <div className="client-payment-sections">
+              <div className="client-detail-table-wrap"><table className="client-detail-table"><thead><tr><th>التاريخ</th><th>نوع السند</th><th>الحساب</th><th>المبلغ</th><th>ملاحظات</th></tr></thead><tbody>
+                {customerVouchers.map((voucher) => {
+                  const amount = voucher.parts.reduce((total, part) => total + Number(part || 0), 0);
+                  const accounts = voucher.parts.map((part, index) => Number(part) > 0 ? ACCOUNTS[index] + ": " + formatMoney(part) : "").filter(Boolean).join(" · ");
+                  return <tr key={voucher.id}><td>{dateText(voucher.date)}</td><td>{voucher.type}</td><td>{accounts || "—"}</td><td>{formatMoney(amount)}</td><td>{voucher.note || "—"}</td></tr>;
+                })}
+                {!customerVouchers.length && <tr><td colSpan={5} className="client-empty">لا توجد سندات قبض أو رد مسجلة لهذا العميل.</td></tr>}
+              </tbody></table></div>
+              <h3 className="client-payment-heading">المدفوعات المسجلة مباشرة على الفواتير</h3>
+              <div className="client-detail-table-wrap"><table className="client-detail-table"><thead><tr><th>الفاتورة</th><th>التاريخ</th><th>طريقة التحصيل</th><th>المبلغ المحصل</th></tr></thead><tbody>
+                {customerDocs.filter((doc) => doc.status !== "cancelled" && (Array.isArray(doc.paymentParts) ? doc.paymentParts.some((part) => Number(part.amount) > 0) : doc.pay !== -1 && doc.pay !== null)).map((doc) => {
+                  const parts = Array.isArray(doc.paymentParts) ? doc.paymentParts : [{ account: Number(doc.pay), amount: Number(doc.paidAmount ?? doc.total) }];
+                  const paid = parts.reduce((total, part) => total + Math.max(0, Number(part.amount) || 0), 0);
+                  const method = parts.map((part) => ACCOUNTS[Number(part.account)] + ": " + formatMoney(part.amount)).join(" · ");
+                  return <tr key={doc.id}><td>{doc.code || doc.id}</td><td>{dateText(doc.date)}</td><td>{method}</td><td>{formatMoney(paid)}</td></tr>;
+                })}
+                {!customerDocs.some((doc) => doc.status !== "cancelled" && (Array.isArray(doc.paymentParts) ? doc.paymentParts.some((part) => Number(part.amount) > 0) : doc.pay !== -1 && doc.pay !== null)) && <tr><td colSpan={4} className="client-empty">لا توجد مدفوعات مباشرة على فواتير هذا العميل.</td></tr>}
+              </tbody></table></div>
+            </div>}
           </div>
         </div>
       </div>}
