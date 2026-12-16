@@ -93,3 +93,19 @@ test("computer repair actions expose the sequential received, inspection, repair
   );
   assert.deepEqual(getSpecializedWorkflowActions("computer-shop", "module-08", row({ status: "تم التسليم" })), []);
 });
+
+import { getSpecializedWorkflowNextStep } from "../lib/business-workflow-actions.ts";
+
+test("next-step actions prefill the next screen from the source business record", () => {
+  const clinic = getSpecializedWorkflowNextStep("clinic", "module-04", row({
+    patient: "محمود", doctor: "د. أحمد", date: "2026-12-16", branchId: "branch-main"
+  }));
+  assert.deepEqual(clinic, {
+    moduleKey: "module-05",
+    label: "إنشاء سجل الكشف",
+    values: { patient: "محمود", doctor: "د. أحمد", date: "2026-12-16", branchId: "branch-main" }
+  });
+  const flight = getSpecializedWorkflowNextStep("flight-booking", "module-04", row({ bookingNo: "BK-100", passenger: "محمد" }));
+  assert.deepEqual(flight.values, { bookingNo: "BK-100", passenger: "محمد" });
+  assert.equal(getSpecializedWorkflowNextStep("unknown", "module-01", row()), null);
+});
