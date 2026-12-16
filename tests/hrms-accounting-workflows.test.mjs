@@ -139,3 +139,27 @@ test("branch staff may only collect repayments for loans belonging to their assi
   snapshot.hrms.employees[0].branchId = "branch-other";
   assert.equal(canAccessHRMSOperation(snapshot, access, allowed), false);
 });
+
+
+test("annual leave approvals enforce the employee annual entitlement from approved paid leave only", () => {
+  const state = setup();
+  state.hrms.employees[0].annualLeaveDays = 5;
+  state.hrms.leaves.push({ id: "leave-approved-4", employeeId: "employee-1", status: "معتمد", from: "2026-01-05", to: "2026-01-08", days: 4, deductAnnualBalance: "نعم" });
+  state.hrms.leaves.push({ id: "leave-pending-2", employeeId: "employee-1", status: "معلق", from: "2026-02-01", to: "2026-02-02", days: 2, deductAnnualBalance: "نعم" });
+  assert.throws(() => applyShopOperation(state, op("leave-over-limit", "hrms.status", {
+    kind: "leaves", recordId: "leave-pending-2", status: "معتمد"
+  })), /يتجاوز الرصيد السنوي المتبقي/);
+  assert.equal(state.hrms.leaves.find(row => row.id === "leave-pending-2").status, "معلق");
+});
+
+test("annual-leave-exempt requests do not consume paid annual leave entitlement", () => {
+  const state = setup();
+  state.hrms.employees[0].annualLeaveDays = 1;
+  state.hrms.leaves.push({ id: "leave-approved-annual", employeeId: "employee-1", status: "معتمد", from: "2026-01-05", to: "2026-01-05", days: 1, deductAnnualBalance: "نعم" });
+  state.hrms.leaves.push({ id: "leave-sick", employeeId: "employee-1", status: "معلق", from: "2026-02-01", to: "2026-02-03", days: 3, deductAnnualBalance: "لا" });
+  const approved = applyShopOperation(state, op("leave-sick-approve", "hrms.status", {
+    kind: "leaves", recordId: "leave-sick", status: "معتمد"
+  }));
+  assert.equal(approved.hrms.leaves.find(row => row.id === "leave-sick").status, "معتمد");
+  assert.equal(approved.hrms.leaves.filter(row => row.status === "معتمد" && row.deductAnnualBalance !== "لا").reduce((sum,row) => sum + Number(row.days || 0), 0), 1);
+});
