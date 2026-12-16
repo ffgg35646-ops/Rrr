@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { applyShopOperation, createDefaultSnapshot } from "../lib/shop-data.ts";
+import { applyShopOperation, createDefaultSnapshot, getAvailableReturnQuantity } from "../lib/shop-data.ts";
 
 const operation = (type, payload, id, createdAt = "2026-12-14T12:00:00.000Z") => ({
   id, type, payload, createdAt
@@ -245,4 +245,41 @@ test("cancellation is blocked when a linked active return exists", () => {
     }, "cancel-original-with-return", "2026-12-14T12:30:00.000Z")),
     /مرتجع نشط/
   );
+});
+
+test("cancelling a return restores the available quantity on the original invoice", () => {
+  let state = withItem();
+  state = applyShopOperation(state, operation("invoice.create", {
+    invoice: invoice({
+      id: "return-quantity-source",
+      code: "RETURN-SOURCE-001",
+      pay: 0,
+      cart: [{ itemId: "invoice-test-item", q: 2, p: 20, cost: 9999 }]
+    })
+  }, "create-return-quantity-source"));
+
+  assert.equal(getAvailableReturnQuantity(state, "return-quantity-source", "invoice-test-item"), 2);
+
+  state = applyShopOperation(state, operation("invoice.create", {
+    invoice: invoice({
+      id: "return-quantity-child",
+      code: "RETURN-CHILD-001",
+      name: "مرتجع مبيعات",
+      refId: "return-quantity-source",
+      reason: "إرجاع جزء من الكمية",
+      pay: 0,
+      cart: [{ itemId: "invoice-test-item", q: 1, p: 20, cost: 10 }]
+    })
+  }, "create-return-quantity-child"));
+
+  assert.equal(getAvailableReturnQuantity(state, "return-quantity-source", "invoice-test-item"), 1);
+
+  state = applyShopOperation(state, operation("invoice.cancel", {
+    invoiceId: "return-quantity-child",
+    reason: "إلغاء مستند المرتجع",
+    cancelledBy: "test"
+  }, "cancel-return-quantity-child", "2026-12-16T12:00:00.000Z"));
+
+  assert.equal(getAvailableReturnQuantity(state, "return-quantity-source", "invoice-test-item"), 2);
+  assert.equal(state.items.find((item) => item.id === "invoice-test-item").stock["branch-main"], 8);
 });
