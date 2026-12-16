@@ -2815,6 +2815,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [to, setTo] = useState(today());
     const [branchId, setBranchId] = useState("all");
     const [partyId, setPartyId] = useState("");
+    const [responsibleUserId, setResponsibleUserId] = useState("");
+    const [showAllAccounts, setShowAllAccounts] = useState(true);
     const [mode, setMode] = useState("تفصيلي");
     const [templateOpen, setTemplateOpen] = useState(false);
     const [template, setTemplate] = useState("قالب عام عربي");
@@ -2834,9 +2836,9 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       const quantity = getItemStock(item, branch.id);
       return { item, branch, quantity, value: quantity * item.cost };
     }));
-    const clientRows = snapshot.parties.filter((p) => p.c === 1 && !p.off && (!partyId || p.id === partyId));
+    const clientRows = snapshot.parties.filter((p) => p.c === 1 && !p.off && (!partyId || p.id === partyId) && (!responsibleUserId || p.responsibleUserId === responsibleUserId) && (showAllAccounts || Number(p.bal || 0) !== 0));
     const supplierRows = snapshot.parties.filter((p) => p.c === 0 && !p.off && (!partyId || p.id === partyId));
-    const ledgerParty = partyId ? snapshot.parties.find((p) => p.id === partyId) : undefined;
+    const ledgerParty = partyId ? snapshot.parties.find((p) => p.id === partyId && (!responsibleUserId || p.responsibleUserId === responsibleUserId)) : undefined;
     const ledgerMoves = ledgerParty ? snapshot.partyLog.filter((m) => m.partyId === ledgerParty.id && inRange(m.date)).slice().sort((a,b) => a.date.localeCompare(b.date)) : [];
     const allPartyMoves = ledgerParty ? snapshot.partyLog.filter((m) => m.partyId === ledgerParty.id) : [];
     const openingBalance = ledgerParty ? Number(ledgerParty.bal || 0) - sum(allPartyMoves.map((m) => m.amount)) : 0;
@@ -3029,6 +3031,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           </SelectInput></Field>
           {(!hrReport || report !== "hr_hub") && <><Field label="من تاريخ"><TextInput type="date" value={from} onChange={(e)=>setFrom(e.target.value)} /></Field><Field label="إلى تاريخ"><TextInput type="date" value={to} onChange={(e)=>setTo(e.target.value)} /></Field><Field label="الفرع"><SelectInput value={branchId} onChange={(e)=>setBranchId(e.target.value)}><option value="all">كل الفروع</option>{activeBranches.map((b)=><option key={b.id} value={b.id}>{b.n}</option>)}</SelectInput></Field></>}
           {(report === "client_ledger" || report === "supplier_ledger" || report === "client_aging") && <Field label={report === "supplier_ledger" ? "المورد" : "العميل"}><SelectInput value={partyId} onChange={(e)=>setPartyId(e.target.value)}><option value="">كل الحسابات</option>{(report === "supplier_ledger" ? supplierRows : clientRows).map((p)=><option key={p.id} value={p.id}>{p.n}</option>)}</SelectInput></Field>}
+          {report === "client_ledger" && <><Field label="الموظف المسؤول"><SelectInput value={responsibleUserId} onChange={e=>{setResponsibleUserId(e.target.value);setPartyId("");}}><option value="">كل الموظفين</option>{snapshot.users.filter(user=>!user.off).map(user=><option key={user.id} value={user.id}>{user.n}</option>)}</SelectInput></Field><label className="erp-field" style={{display:"flex",alignItems:"center",gap:8}}><input type="checkbox" checked={showAllAccounts} onChange={e=>{setShowAllAccounts(e.target.checked);setPartyId("");}}/> إظهار الحسابات ذات الرصيد الصفري</label></>}
           {report === "inventory_detailed" || report === "inventory_summary" ? <Field label="طريقة العرض"><SelectInput value={mode} onChange={(e)=>setMode(e.target.value)}><option>تفصيلي</option><option>ملخص</option></SelectInput></Field> : null}
           <div className="erp-form-actions"><Action kind="secondary" onClick={()=>void printDocument()}>طباعة</Action><Action kind="secondary" onClick={()=>setTemplateOpen(true)}>PDF</Action><Action onClick={applyExport}>تصدير CSV</Action></div>
         </div>
