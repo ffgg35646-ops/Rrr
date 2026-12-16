@@ -464,6 +464,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     const priceOf = (entry: RecordRow) => Number(entry.price || 0);
     const costOf = (entry: RecordRow) => Number(entry.cost || 0);
     if (related.some((entry) => !Number.isFinite(priceOf(entry)) || priceOf(entry) < 0 || !Number.isFinite(costOf(entry)) || costOf(entry) < 0)) { setMessage("راجع سعر البيع والتكلفة؛ يجب أن تكون أرقامًا غير سالبة."); return; }
+    if (related.some((entry) => String(entry.name || "").trim() !== name)) { setMessage("نفس كود الصنف مرتبط بأسماء مختلفة؛ راجع السجلات قبل الربط."); return; }
     setBusy(true); setMessage("");
     try {
       const stock = emptyStock();
@@ -473,7 +474,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
         const groups = new Map<string, { size: string; color: string; barcode: string; price: number; cost: number; stock: Record<string, number> }>();
         for (const entry of related) {
           const entryBarcode = String(entry.barcode || "").trim();
-          if (!/^\\d+$/.test(entryBarcode)) throw new Error("كل مقاس/لون يحتاج باركودًا رقميًا قبل ربطه بالمخزون.");
+          if (!/^\d+$/.test(entryBarcode)) throw new Error("كل مقاس/لون يحتاج باركودًا رقميًا قبل ربطه بالمخزون.");
           const size = String(entry.size || "مقاس موحد").trim();
           const color = String(entry.color || "لون موحد").trim();
           const key = JSON.stringify([size, color]);
@@ -491,7 +492,8 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
         });
       } else {
         barcode = String(row.barcode || "").trim();
-        if (!/^\\d+$/.test(barcode)) throw new Error("أدخل باركودًا رقميًا للصنف قبل ربطه بالمخزون والفواتير.");
+        if (!/^\d+$/.test(barcode)) throw new Error("أدخل باركودًا رقميًا للصنف قبل ربطه بالمخزون والفواتير.");
+        if (related.some((entry) => String(entry.barcode || "").trim() !== barcode)) throw new Error("توجد باركودات مختلفة لنفس كود الصنف؛ راجع السجلات أولًا.");
         for (const entry of related) {
           if (priceOf(entry) !== priceOf(row) || costOf(entry) !== costOf(row)) throw new Error("توجد أسعار مختلفة لنفس كود الصنف؛ افصل الأكواد أو راجع الأسعار أولًا.");
           addQuantity(stock, entry);
