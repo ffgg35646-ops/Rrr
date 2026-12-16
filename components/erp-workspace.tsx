@@ -1466,7 +1466,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
               </div>
               <div className="invoice-manager-print-area">
                 <div className="invoice-manager-print-head">
-                  <div><small>{snapshot.name || "بيانات المنشأة المسجلة"}</small><h3>{selectedInvoice.originalName || selectedInvoice.name}</h3></div>
+                  <div><small>{snapshot.name || "اسم المنشأة غير محدد"}</small><h3>{selectedInvoice.originalName || selectedInvoice.name}</h3></div>
                   <strong dir="ltr">{selectedInvoice.code || selectedInvoice.id}</strong>
                 </div>
                 <div className="invoice-manager-view-grid">
@@ -1491,9 +1491,6 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
                 {selectedJournal ? <div className="invoice-manager-journal-ref">القيد اليومي الفعلي: <b>{selectedJournal.no}</b> · {selectedJournal.status}</div> : <div className="invoice-manager-journal-ref">لا يوجد قيد يومية مرتبط بهذا المستند.</div>}
                 {selectedInvoice.status === "cancelled" && <div className="invoice-manager-cancel-note">هذا المستند ملغى وتم عكس أثره حسب سجل الإلغاء. {selectedInvoice.cancellationReason || ""}</div>}
               </div>
-              <footer className="invoice-manager-footer invoice-manager-no-print">
-                <Action type="button" kind="secondary" onClick={closeModal}>إغلاق</Action>
-              </footer>
             </div>}
 
             {viewTab === "payments" && <div className="invoice-manager-view-body">
