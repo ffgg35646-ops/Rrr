@@ -201,6 +201,7 @@ export type ShopSnapshot = {
     rewards: HRMSRecord[];
     applicants: HRMSRecord[];
     evaluations: HRMSRecord[];
+    contracts: HRMSRecord[];
   };
   systemSettings: {
     roles: Array<{ id: string; name: string; permissions: Record<string, { add: boolean; view: boolean; edit: boolean; delete: boolean; scope: "الكل" | "الخاص به فقط" }>; pages?: Record<string, boolean> }>;
@@ -310,7 +311,7 @@ export function createDefaultSnapshot(): ShopSnapshot {
     notes: [],
     sellers: [],
     businessSystems: {},
-    hrms: { employees: [], attendance: [], leaves: [], payroll: [], loans: [], shifts: [], rewards: [], applicants: [], evaluations: [] },
+    hrms: { employees: [], attendance: [], leaves: [], payroll: [], loans: [], shifts: [], rewards: [], applicants: [], evaluations: [], contracts: [] },
     systemSettings: {
       roles: [{ id: "role-default", name: "الدور الوظيفي", permissions: {} }, { id: "role-manager", name: "المدير", permissions: {} }, { id: "role-hr-manager", name: "مدير الموارد البشرية", permissions: {} }, { id: "role-accounting", name: "المحاسبة", permissions: {} }, { id: "role-employee", name: "موظف", permissions: {} }],
       partnerLists: ["قائمة العملاء والموردين", "قائمة العملاء والموردين الافتراضية"],
@@ -406,7 +407,7 @@ export function normaliseSnapshot(value: Partial<ShopSnapshot> | null | undefine
   merged.users = Array.isArray(value.users) ? value.users : [];
   merged.notes = Array.isArray(value.notes) ? value.notes.filter((note) => note && typeof note.id === "string" && typeof note.ownerId === "string" && Array.isArray(note.images)) : [];
   merged.sellers = Array.isArray(value.sellers) ? value.sellers : [];
-  const emptyHrms = { employees: [], attendance: [], leaves: [], payroll: [], loans: [], shifts: [], rewards: [], applicants: [], evaluations: [] };
+  const emptyHrms = { employees: [], attendance: [], leaves: [], payroll: [], loans: [], shifts: [], rewards: [], applicants: [], evaluations: [], contracts: [] };
   merged.hrms = value.hrms && typeof value.hrms === "object" ? { ...emptyHrms, ...value.hrms } : emptyHrms;
   merged.systemSettings = value.systemSettings && typeof value.systemSettings === "object"
     ? { ...base.systemSettings, ...value.systemSettings,
@@ -3286,7 +3287,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
     case "hrms.save": {
       const kind = String(payload.kind || "");
       const record = payload.record as HRMSRecord;
-      const allowed = ["employees","attendance","leaves","payroll","loans","shifts","rewards","applicants","evaluations"];
+      const allowed = ["employees","attendance","leaves","payroll","loans","shifts","rewards","applicants","evaluations","contracts"];
       if (!allowed.includes(kind) || !record || !String(record.id || "")) throw new Error("بيانات الموارد البشرية غير صحيحة.");
       const rows = state.hrms[kind as keyof ShopSnapshot["hrms"]];
       if (!Array.isArray(rows)) throw new Error("قسم الموارد البشرية غير معروف.");
