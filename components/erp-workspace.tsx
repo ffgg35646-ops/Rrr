@@ -4700,7 +4700,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     CommissionScreen, CashLedger, OpeningBalances, ShiftScreen, BarcodeScreen
   });
   screenRenderersRef.current = {
-    ItemsScreen, PartiesScreen, SupplierAddScreen, CustomerAddScreen, CustomerPaymentScreen, InvoiceScreen, PurchaseOrderScreen, QuotesScreen, VoucherScreen, InventoryScreen, FinanceAccountingScreen, StockScreen, SalesReportsScreen, ExtendedReportsScreen,
+    ItemsScreen, PartiesScreen, SupplierAddScreen, CustomerAddScreen, CustomersScreen, CustomerPaymentScreen, InvoiceScreen, PurchaseOrderScreen, QuotesScreen, VoucherScreen, InventoryScreen, FinanceAccountingScreen, StockScreen, SalesReportsScreen, ExtendedReportsScreen,
     TransferScreen, AccountScreen, ExpensesScreen, ChecksScreen, BankMatchScreen,
     MoneyTransferScreen, BranchesScreen, CrudPeopleScreen, ReportsScreen, PosScreen,
     QueryScreen, StockReports, AccountReports, FinalAccounts, BankReports,
@@ -4750,7 +4750,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       PartiesScreen: () => renderers.current.PartiesScreen(),
       SupplierAddScreen: () => renderers.current.SupplierAddScreen(),
       CustomerAddScreen: () => renderers.current.CustomerAddScreen(),
-      CustomersScreen: (props) => renderers.current.CustomersScreen(props),
+      CustomersScreen: (props) => renderers.current.CustomersScreen(props || {}),
       CustomerPaymentScreen: () => renderers.current.CustomerPaymentScreen(),
       InvoiceScreen: (props) => renderers.current.InvoiceScreen(props),
       PurchaseOrderScreen: () => renderers.current.PurchaseOrderScreen(),
