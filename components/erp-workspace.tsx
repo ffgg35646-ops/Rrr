@@ -1334,7 +1334,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       <div className={"quote-filter-panel" + (filtersOpen ? " is-open" : "")}>
         <label className="quote-field"><span>رقم عرض السعر أو العميل</span><input value={search} onChange={(event) => { setSearch(event.target.value); setPageNumber(1); }} placeholder="ابحث برقم العرض أو اسم العميل" /></label>
         <label className="quote-field"><span>الحالة</span><select value={filterStatus} onChange={(event) => { setFilterStatus(event.target.value); setPageNumber(1); }}>
-          <option value="">كل الحالات</option><option value="مفتوح">عرض سعر مفتوح</option><option value="محول إلى فاتورة">محول إلى فاتورة</option><option value="ملغي">ملغي</option>
+          <option value="">كل الحالات</option><option value="مفتوح">عرض سعر</option><option value="أمر بيع">أمر بيع</option><option value="محول إلى فاتورة">محول إلى فاتورة</option><option value="ملغي">ملغي</option>
         </select></label>
         <button type="button" className="quote-btn quote-btn--light" onClick={() => { setSearch(""); setFilterStatus(""); setPageNumber(1); }}>إعادة ضبط</button>
       </div>
@@ -1346,17 +1346,18 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
               <button type="button" className="quote-dots" aria-label="خيارات عرض السعر" aria-expanded={actionMenuId === quote.id} onClick={() => setActionMenuId((current) => current === quote.id ? "" : quote.id)}>⋮</button>
               {actionMenuId === quote.id && <div className="quote-action-menu">
                 <button type="button" onClick={() => openQuote(quote)}>عرض التفاصيل</button>
-                {quote.status === "مفتوح" && <button type="button" onClick={() => beginConvert(quote)}>تحويل إلى فاتورة</button>}
-                {quote.status === "مفتوح" && <button type="button" onClick={() => beginEdit(quote)}>تعديل العرض</button>}
-                <button type="button" onClick={() => void duplicateQuote(quote)}>تكرار العرض</button>
-                {quote.status === "مفتوح" && !quote.invoiceRef && <button type="button" className="is-danger" onClick={() => void deleteQuote(quote)}>حذف العرض</button>}
+                {quote.status === "مفتوح" && <button type="button" onClick={() => void updateQuoteStatus(quote, "أمر بيع")}>حفظ كأمر بيع</button>}
+                {["مفتوح", "أمر بيع"].includes(quote.status) && <button type="button" onClick={() => beginConvert(quote)}>إنشاء فاتورة مبيعات</button>}
+                {["مفتوح", "أمر بيع"].includes(quote.status) && <button type="button" onClick={() => beginEdit(quote)}>تعديل المستند</button>}
+                <button type="button" onClick={() => void duplicateQuote(quote)}>تكرار المستند</button>
+                {["مفتوح", "أمر بيع"].includes(quote.status) && !quote.invoiceRef && <button type="button" className="is-danger" onClick={() => void deleteQuote(quote)}>حذف المستند</button>}
               </div>}
             </div></td>
-            <td dir="ltr">{quote.invoiceRef || "—"}</td><td><span className={quoteStatusClass(quote.status)}>{quote.status}</span></td>
+            <td dir="ltr">{quote.invoiceRef || "—"}</td><td><span className={quoteStatusClass(quote.status)}>{quoteStatusText(quote.status)}</span></td>
             <td>{dateText(quote.date)}</td><td><strong>{formatMoney(quote.total)}</strong></td>
             <td><b className="quote-document-code" dir="ltr">{quote.code}</b><small className="quote-client-name">{partyName(quote.partyId)}</small></td>
           </tr>)}
-          {!pagedQuotes.length && <tr><td colSpan={6} className="quote-empty">لا توجد عروض أسعار محفوظة تطابق البحث. لن تظهر هنا إلا العروض المسجلة فعليًا في النظام.</td></tr>}
+          {!pagedQuotes.length && <tr><td colSpan={6} className="quote-empty">لا توجد عروض أسعار أو أوامر بيع مسجلة تطابق البحث. ستظهر هنا المستندات المحفوظة فعليًا فقط.</td></tr>}
         </tbody>
       </table></div>
       <div className="quote-pagination">
@@ -1367,13 +1368,13 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         <span>من {pageCount}</span>
         <select value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setPageNumber(1); }}>
           <option value={10}>10</option><option value={20}>20</option><option value={50}>50</option><option value={100}>100</option>
-        </select><small>إجمالي العروض: {visibleQuotes.length}</small>
+        </select><small>إجمالي المستندات: {visibleQuotes.length}</small>
       </div>
     </>;
 
     const renderEditor = () => <form className="quote-form" onSubmit={saveQuote}>
       <div className="quote-form-row">
-        <label className="quote-field"><span>الرقم</span><input value={mode === "edit" && selected ? selected.code : "يُنشأ تلقائيًا عند الحفظ"} readOnly dir="ltr" /></label>
+        <label className="quote-field"><span>الرقم</span><input value={quoteCode} readOnly={!canEditInvoiceNo} dir="ltr" onChange={(event) => setQuoteCode(event.target.value)} /></label>
         <label className="quote-field"><span>تاريخ الإصدار <b>*</b></span><input type="date" value={quoteDate} onChange={(event) => setQuoteDate(event.target.value)} required /></label>
       </div>
       <div className="quote-client-field">
@@ -1383,49 +1384,68 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       </div>
       <div className="quote-form-row">
         <label className="quote-field"><span>صالح حتى</span><input type="date" value={validUntil} min={quoteDate} onChange={(event) => setValidUntil(event.target.value)} /></label>
-        <label className="quote-field"><span>الفرع</span><select value={branchId} onChange={(event) => setBranchId(event.target.value)} required>
+        <label className="quote-field"><span>الفرع الافتراضي</span><select value={branchId} onChange={(event) => setQuoteBranch(event.target.value)} required>
           {activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}
         </select></label>
       </div>
       <div className="quote-items-section">
         <div className="quote-section-heading"><b>بنود عرض السعر</b><span>{cart.length} بند</span></div>
-        <div className="quote-add-line">
+        <div className="quote-add-line quote-add-line--extended">
           <label className="quote-field"><span>الصنف</span><select value={itemId} onChange={(event) => { setItemId(event.target.value); setVariantId(""); setPrice(""); }}>
             <option value="">اختر صنفًا مسجلًا</option>{activeItems.map((item) => <option key={item.id} value={item.id}>{item.code} · {item.n}</option>)}
           </select></label>
           {currentItem?.variants?.length ? <label className="quote-field"><span>المقاس واللون / المتغير</span><select value={variantId} onChange={(event) => { setVariantId(event.target.value); setPrice(""); }}>
             <option value="">اختر المتغير</option>{currentItem.variants.filter((variant) => !variant.off).map((variant) => <option key={variant.id} value={variant.id}>{[variant.color, variant.size, variant.model].filter(Boolean).join(" · ")}</option>)}
           </select></label> : null}
+          {warehouseMode === "per-item" && <label className="quote-field"><span>المستودع</span><select value={lineBranchId} onChange={(event) => setLineBranchId(event.target.value)}>
+            {activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}
+          </select></label>}
+          <label className="quote-field"><span>الوصف</span><input value={lineDescription} onChange={(event) => setLineDescription(event.target.value)} placeholder={currentItem?.n || "وصف البند"} /></label>
           <label className="quote-field quote-quantity-field"><span>الكمية</span><input type="number" min="0.01" step="0.01" value={quantity} onChange={(event) => setQuantity(event.target.value)} /></label>
-          <label className="quote-field quote-price-field"><span>سعر الوحدة</span><input type="number" min="0" step="0.01" value={price} placeholder={String(currentVariant?.price ?? currentItem?.price ?? "")} disabled={!canEditSalePrice} onChange={(event) => setPrice(event.target.value)} /></label>
+          <label className="quote-field quote-price-field"><span>السعر</span><input type="number" min="0" step="0.01" value={price} placeholder={String(currentVariant?.price ?? currentItem?.price ?? "")} disabled={!canEditSalePrice} onChange={(event) => setPrice(event.target.value)} /></label>
+          <label className="quote-field"><span>الخصم</span><div className="quote-number-wrap"><input type="number" min="0" step="0.01" value={lineDiscount} disabled={!canApplyQuoteItemDiscount} onChange={(event) => setLineDiscount(event.target.value)} /><select aria-label="نوع خصم البند" value={lineDiscountType} disabled={!canApplyQuoteItemDiscount} onChange={(event) => setLineDiscountType(event.target.value as "p" | "v")}><option value="p">%</option><option value="v">ج.م</option></select></div></label>
+          <label className="quote-field"><span>الضريبة</span><select value={lineTaxId} onChange={(event) => setLineTaxId(event.target.value)}>
+            <option value="">بدون ضريبة</option>{quoteTaxRates.map((tax) => <option key={tax.id} value={tax.id}>{tax.name} · {tax.rate}%{tax.included ? " شامل" : ""}</option>)}
+          </select></label>
           <button type="button" className="quote-btn quote-btn--primary quote-add-button" onClick={addLine}>＋ إضافة بند</button>
         </div>
-        <div className="quote-items-table-wrap"><table className="quote-items-table">
-          <thead><tr><th>الصنف</th><th>المقاس / اللون</th><th>الكمية</th><th>الوحدة</th><th>السعر</th><th>الإجمالي</th><th></th></tr></thead>
+        <div className="quote-items-table-wrap"><table className="quote-items-table quote-items-table--full">
+          <thead><tr><th>الصنف</th>{warehouseMode === "per-item" && <th>المستودع</th>}<th>الوصف</th><th>الكمية</th><th>الوحدة</th><th>السعر</th><th>الخصم</th><th>الضريبة</th><th>الإجمالي</th><th></th></tr></thead>
           <tbody>
             {cart.map((line, index) => {
               const item = lineItem(line); const variant = lineVariant(line);
-              return <tr key={line.itemId + "::" + String(line.variantId || "")}>
-                <td>{item?.n || "صنف غير موجود"}</td><td>{variant ? [variant.color, variant.size, variant.model].filter(Boolean).join(" · ") : "—"}</td>
+              const base = Number(line.q) * Number(line.p);
+              const discounted = Math.max(0, base - lineDiscountAmount(line));
+              const lineTax = Number(line.taxRate || 0) > 0 ? (line.taxIncluded ? discounted * Number(line.taxRate) / (100 + Number(line.taxRate)) : discounted * Number(line.taxRate) / 100) : 0;
+              const lineTotal = discounted + (line.taxIncluded ? 0 : lineTax);
+              return <tr key={line.itemId + "::" + String(line.variantId || "") + "::" + String(line.branchId || branchId)}>
+                <td>{item?.n || "صنف غير موجود"}{variant ? <small className="quote-row-subtext">{[variant.color, variant.size, variant.model].filter(Boolean).join(" · ")}</small> : null}</td>
+                {warehouseMode === "per-item" && <td><select className="quote-inline-select" value={line.branchId || branchId} onChange={(event) => setCart((old) => old.map((entry, at) => at === index ? { ...entry, branchId: event.target.value } : entry))}>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</select></td>}
+                <td><input className="quote-inline-description" value={line.description || item?.n || ""} onChange={(event) => setCart((old) => old.map((entry, at) => at === index ? { ...entry, description: event.target.value } : entry))} /></td>
                 <td><input className="quote-inline-number" type="number" min="0.01" step="0.01" value={line.q} onChange={(event) => setCart((old) => old.map((entry, at) => at === index ? { ...entry, q: Number(event.target.value) || 0 } : entry))} /></td>
-                <td>{item?.unit || "—"}</td>
+                <td>{item?.unit || line.unit || "—"}</td>
                 <td><input className="quote-inline-number" type="number" min="0" step="0.01" value={line.p} disabled={!canEditSalePrice} onChange={(event) => setCart((old) => old.map((entry, at) => at === index ? { ...entry, p: Number(event.target.value) || 0 } : entry))} /></td>
-                <td><strong>{formatMoney(line.q * line.p)}</strong></td>
+                <td><div className="quote-inline-discount"><input className="quote-inline-number" type="number" min="0" step="0.01" value={Number(line.discount || 0)} disabled={!canApplyQuoteItemDiscount} onChange={(event) => setCart((old) => old.map((entry, at) => at === index ? { ...entry, discount: Number(event.target.value) || 0 } : entry))} /><select value={line.discountType || "p"} disabled={!canApplyQuoteItemDiscount} onChange={(event) => setCart((old) => old.map((entry, at) => at === index ? { ...entry, discountType: event.target.value as "p" | "v" } : entry))}><option value="p">%</option><option value="v">ج.م</option></select></div></td>
+                <td>{quoteTaxName(line)}</td>
+                <td><strong>{formatMoney(lineTotal)}</strong></td>
                 <td><button type="button" className="quote-remove-line" aria-label="حذف البند" onClick={() => setCart((old) => old.filter((_, at) => at !== index))}>×</button></td>
               </tr>;
             })}
-            {!cart.length && <tr><td colSpan={7} className="quote-empty">اختر صنفًا من الأصناف الفعلية المسجلة لإضافته إلى العرض.</td></tr>}
+            {!cart.length && <tr><td colSpan={warehouseMode === "per-item" ? 10 : 9} className="quote-empty">اختر صنفًا من الأصناف الفعلية المسجلة لإضافته إلى العرض.</td></tr>}
           </tbody>
         </table></div>
       </div>
       <div className="quote-totals">
         <div><span>الإجمالي قبل الخصم</span><b>{formatMoney(gross)}</b></div>
-        <div><span>قيمة الخصم</span><b>{formatMoney(appliedDiscount)}</b></div>
-        <div className="quote-grand-total"><span>الإجمالي النهائي</span><strong>{formatMoney(canApplyInvoiceDiscount ? net : gross)}</strong></div>
+        <div><span>خصم البنود</span><b>{formatMoney(lineDiscountTotal)}</b></div>
+        <div><span>خصم العرض</span><b>{formatMoney(invoiceDiscountValue)}</b></div>
+        <div><span>الضريبة</span><b>{formatMoney(quoteTaxAmount)}</b></div>
+        {quoteIncludedTaxAmount > 0 && <div><span>الضريبة المشمولة داخل السعر</span><b>{formatMoney(quoteIncludedTaxAmount)}</b></div>}
+        <div className="quote-grand-total"><span>الإجمالي النهائي</span><strong>{formatMoney(net)}</strong></div>
       </div>
       <div className="quote-bottom-tabs">
         <button type="button" className={bottomTab === "discount" ? "active" : ""} onClick={() => setBottomTab("discount")}>الخصم</button>
-        <button type="button" className={bottomTab === "warehouse" ? "active" : ""} onClick={() => setBottomTab("warehouse")}>المخزون</button>
+        <button type="button" className={bottomTab === "warehouse" ? "active" : ""} onClick={() => setBottomTab("warehouse")}>المستودع</button>
       </div>
       {bottomTab === "discount" ? <div className="quote-tab-content">
         <label className="quote-field quote-discount-field"><span>الخصم على مستوى عرض السعر</span>
@@ -1433,18 +1453,25 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           {!canApplyInvoiceDiscount && <small>الخصم غير متاح حسب صلاحيات المستخدم وإعدادات النظام.</small>}
         </label>
       </div> : <div className="quote-tab-content quote-warehouse-content">
-        <label className="quote-field"><span>الفرع المسؤول عن المخزون</span><select value={branchId} onChange={(event) => setBranchId(event.target.value)}>
-          {activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}
-        </select></label>
-        <small>عرض السعر مرتبط بفرع فعلي مسجل، ويُستخدم الفرع نفسه عند تحويله إلى فاتورة وتحديث المخزون.</small>
+        <div className="quote-warehouse-mode">
+          <label><input type="radio" name="quoteWarehouseMode" checked={warehouseMode === "single"} onChange={() => { setWarehouseMode("single"); setCart((old) => old.map((line) => ({ ...line, branchId }))); }} /> مستودع واحد لكل البنود</label>
+          <label><input type="radio" name="quoteWarehouseMode" checked={warehouseMode === "per-item"} onChange={() => { setWarehouseMode("per-item"); setCart((old) => old.map((line) => ({ ...line, branchId: line.branchId || branchId }))); }} /> مستودع لكل بند</label>
+        </div>
+        {warehouseMode === "single" && <label className="quote-field"><span>المستودع الافتراضي</span><select value={branchId} onChange={(event) => setQuoteBranch(event.target.value)}>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</select></label>}
+        <small>المخزون لا يتغير عند حفظ عرض السعر أو أمر البيع؛ يتم الترحيل عند إصدار فاتورة المبيعات فقط.</small>
       </div>}
       <div className="quote-notes-grid">
         <label className="quote-field"><span>ملاحظات وشروط العرض</span><textarea value={notes} onChange={(event) => setNotes(event.target.value)} rows={3} /></label>
-        <div className="quote-data-note"><b>مصدر البيانات</b><span>العملاء والأصناف والأسعار والفروع مأخوذة من سجلات النظام الحالية، ولا تُضاف سجلات افتراضية.</span></div>
+        <div className="quote-attachment-panel">
+          <b>المرفقات</b>
+          <label className="quote-upload-zone">اضغط لاختيار الملفات<input type="file" multiple onChange={(event) => void addQuoteAttachments(event)} /></label>
+          {attachments.map((file, index) => <div className="quote-attachment-row" key={file.name + index}><span>{file.name} · {Math.ceil(file.size / 1024)} ك.ب</span><button type="button" onClick={() => setAttachments((old) => old.filter((_, at) => at !== index))}>حذف</button></div>)}
+        </div>
       </div>
       <div className="quote-modal-footer">
         <button type="button" className="quote-btn quote-btn--light" onClick={closeModal}>إلغاء</button>
-        <button type="submit" className="quote-btn quote-btn--cyan">{mode === "edit" ? "حفظ التعديلات" : "حفظ عرض السعر"}</button>
+        <button type="button" className="quote-btn quote-btn--success" onClick={() => void persistQuote("أمر بيع")}>حفظ كأمر بيع</button>
+        <button type="submit" className="quote-btn quote-btn--cyan">حفظ كعرض سعر</button>
       </div>
     </form>;
 
