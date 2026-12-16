@@ -98,3 +98,13 @@ New online registrations and password recovery require a verified email address.
 - `APP_URL`: preferred public HTTPS origin of the deployed السيستم website. If omitted, the app falls back to the Vercel project/deployment URL.
 
 Enable 2-Step Verification on the Google account and create an App Password. Store the values as server-side environment variables in the hosting environment; never commit the App Password. The verification link expires after 30 minutes and can be used once. CI checks the code path but cannot send a real email without valid Gmail environment variables.
+
+
+## Standalone Windows portable EXE
+
+- The portable artifact is a single **32-bit Electron executable**. The 32-bit build runs on both 32-bit and 64-bit Windows, including the supported Windows 7 target.
+- It opens directly without running an installer or requiring a website, MongoDB, or an internet connection.
+- On first run, it creates an `RRR-Data` folder beside the EXE. The local IndexedDB profile, business data, and device identity are kept under that folder.
+- To move the portable program to another computer or folder, copy **both** the EXE and its adjacent `RRR-Data` folder. Keep the folder beside the EXE; do not copy only the EXE if you need to preserve the local database.
+- The portable build is smoke-tested by launching the actual packaged EXE and verifying its local app assets, printer/PDF bridge, and portable data path.
+- GitHub Actions publishes the `RRR-Windows-Portable` artifact separately from the optional x64/ia32 setup installers.
