@@ -67,6 +67,7 @@ function quoteRecord(state, overrides = {}) {
     }],
     warehouseMode: "per-item",
     status: "أمر بيع",
+    discountApprovedBy: "manager",
     createdAt: at,
     createdBy: "sales",
     ...overrides
