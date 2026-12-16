@@ -309,6 +309,7 @@ export default function InvoiceManagementScreen(props: Props) {
     setInvoiceDiscountInput(String(amount(draft.invoiceDiscountAmount)));
     setInvoiceDiscountType("v");
     setSettlementInput(String(amount(draft.settlementAmount)));
+    setShippingInput(String(amount(draft.shippingFee)));
     setPaymentMode(draft.paymentParts?.length ? "partial" : draft.pay === -1 ? "credit" : "full");
     setPaymentAccount(String(draft.pay >= 0 ? draft.pay : defaultPaymentAccount));
     setPaymentValues(draft.paymentParts ? ["0", "1", "2"].map((key) => String(amount(draft.paymentParts?.find((part) => part.account === Number(key))?.amount))) as [string, string, string] : ["", "", ""]);
@@ -471,6 +472,7 @@ export default function InvoiceManagementScreen(props: Props) {
       disc: discountValue,
       invoiceDiscountAmount: isReturn ? 0 : invoiceDiscountValue,
       settlementAmount: settlementValue,
+      shippingFee: shippingValue,
       pay: paymentMode === "credit" ? -1 : Number(paymentAccount),
       paymentParts: isSale && !isReturn ? (paymentMode === "credit" ? [] : paymentMode === "partial" ? paymentAmounts.map((value, account) => ({ account, amount: value })).filter((part) => part.amount > 0) : [{ account: Number(paymentAccount), amount: total }]) : undefined,
       date: invoiceDate,
