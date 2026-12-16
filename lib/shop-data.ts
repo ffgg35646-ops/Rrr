@@ -3363,7 +3363,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           throw new Error("كود الموظف مستخدم بالفعل.");
         }
         record.basicSalary = salary;
-        if (record.annualLeaveDays !== undefined && record.annualLeaveDays !== null && record.annualLeaveDays !== "") {
+        if (record.annualLeaveDays !== undefined && record.annualLeaveDays !== null) {
           const leaveDays = Number(record.annualLeaveDays);
           if (!Number.isFinite(leaveDays) || leaveDays < 0 || leaveDays > 365) throw new Error("استحقاق الإجازة السنوي يجب أن يكون بين صفر و365 يومًا.");
           record.annualLeaveDays = leaveDays;
