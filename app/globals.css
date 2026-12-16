@@ -1394,6 +1394,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .payment-btn--danger:hover { background:#b91c1c; }
 .payment-btn--light { color:#273244; background:#fff; border-color:#d8dee6; }
 .payment-btn--light:hover { background:#f8f9fb; }
+.payment-refresh { width:30px; height:30px; border:0; border-radius:6px; background:transparent; color:#4b5563; font:inherit; font-size:19px; cursor:pointer; }
+.payment-refresh:hover { background:#f1f3f7; color:#5c49d8; }
 .payment-breadcrumb { display:flex; align-items:center; gap:10px; padding:6px 12px; border:1px solid #e5e7eb; border-radius:6px; background:#f8f9fb; color:#4b5563; font-size:12px; font-weight:700; }
 .payment-breadcrumb i { color:#9ca3af; font-size:16px; font-style:normal; }
 .payment-breadcrumb b { color:#1f2937; }
