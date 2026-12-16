@@ -52,6 +52,15 @@ export function permissionModuleForOperation(operation: ShopOperation, snapshot?
     if (invoice.shiftId) return "نقاط البيع";
     return "المبيعات";
   }
+  if (operation.type === "invoice.draft.save") {
+    const draft = operation.payload?.draft && typeof operation.payload.draft === "object" ? operation.payload.draft as Record<string, unknown> : {};
+    return String(draft.name || "").includes("مشتريات") ? "المشتريات" : "المبيعات";
+  }
+  if (operation.type === "invoice.draft.delete") {
+    const draft = snapshot?.invoiceDrafts.find((entry) => entry.id === String(operation.payload?.draftId || ""));
+    if (!draft) return null;
+    return draft.name.includes("مشتريات") ? "المشتريات" : "المبيعات";
+  }
   if (operation.type === "invoice.create") {
     const invoice = operation.payload?.invoice;
     const row = invoice && typeof invoice === "object" ? invoice as Record<string, unknown> : {};
@@ -82,6 +91,11 @@ function containsRecordId(value: unknown, id: string, depth = 0): boolean {
 }
 
 export function permissionActionForOperation(snapshot: ShopSnapshot, operation: ShopOperation): Exclude<PermissionAction, "view"> {
+  if (operation.type === "invoice.draft.delete") return "delete";
+  if (operation.type === "invoice.draft.save") {
+    const draft = operation.payload?.draft && typeof operation.payload.draft === "object" ? operation.payload.draft as Record<string, unknown> : {};
+    return snapshot.invoiceDrafts.some((entry) => entry.id === String(draft.id || "")) ? "edit" : "add";
+  }
   if (operation.type === "invoice.cancel") return "delete";
   if (operation.type === "invoice.replace") return "edit";
   if (operation.type === "finance.account.save") {
@@ -210,7 +224,7 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
   const payload = operation.payload || {};
   const nested = (key: string) => payload[key] && typeof payload[key] === "object" ? payload[key] as Record<string, unknown> : {};
   const branchMatches = (value: unknown) => allBranches || String(value || "") === branchId;
-  const directBranch = payload.branchId || nested("invoice").branchId || nested("purchaseOrder").branchId ||
+  const directBranch = payload.branchId || nested("invoice").branchId || nested("draft").branchId || nested("purchaseOrder").branchId ||
     nested("quote").branchId || nested("deliveryOrder").branchId || nested("order").branchId ||
     nested("request").branchId || nested("shift").branchId || nested("seller").branchId ||
     nested("user").branchId || nested("party").branchId;
@@ -218,6 +232,15 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
   if (operation.type === "invoice.cancel" || operation.type === "invoice.replace") {
     const invoice = snapshot.docs.find((entry) => entry.id === String(payload.invoiceId || ""));
     return Boolean(invoice && branchMatches(invoice.branchId));
+  }
+  if (operation.type === "invoice.draft.save") {
+    const draft = nested("draft");
+    const existing = snapshot.invoiceDrafts.find((entry) => entry.id === String(draft.id || ""));
+    return Boolean(draft.id && branchMatches(draft.branchId) && (!existing || branchMatches(existing.branchId)));
+  }
+  if (operation.type === "invoice.draft.delete") {
+    const draft = snapshot.invoiceDrafts.find((entry) => entry.id === String(payload.draftId || ""));
+    return Boolean(draft && branchMatches(draft.branchId));
   }
   if (operation.type === "item.delete") return false;
   if (operation.type === "item.save") {
@@ -345,7 +368,7 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
 function operationPageForPermission(snapshot: ShopSnapshot, operation: ShopOperation): string | null {
   const type = operation.type;
   const fixed: Record<string, string> = {
-    sale: "إضافة فاتورة", "invoice.create": "إضافة فاتورة", "invoice.cancel": "مرتجع مبيعات", "invoice.replace": "مرتجع مبيعات",
+    sale: "إضافة فاتورة", "invoice.create": "إضافة فاتورة", "invoice.draft.save": "إضافة فاتورة", "invoice.draft.delete": "إضافة فاتورة", "invoice.cancel": "مرتجع مبيعات", "invoice.replace": "مرتجع مبيعات",
     "quote.save": "عروض الأسعار", "quote.delete": "عروض الأسعار", "quote.convert": "عروض الأسعار",
     purchase: "إضافة طلب شراء", "purchaseOrder.save": "إضافة طلب شراء", "purchaseOrder.receive": "المشتريات",
     "purchaseOrder.approval": "المشتريات", "purchaseOrder.delete": "المشتريات",
@@ -463,6 +486,15 @@ export function canViewOperation(snapshot: ShopSnapshot, access: AccessContext, 
     return Boolean(record && matchesBranch(record.branchId));
   }
   if (operation.type === "invoice.create") return matchesBranch(nestedRecord("invoice").branchId);
+  if (operation.type === "invoice.draft.save") {
+    const draft = nestedRecord("draft");
+    const existing = snapshot.invoiceDrafts.find((entry) => entry.id === String(draft.id || ""));
+    return matchesBranch(draft.branchId || existing?.branchId);
+  }
+  if (operation.type === "invoice.draft.delete") {
+    const draft = snapshot.invoiceDrafts.find((entry) => entry.id === String(payload.draftId || ""));
+    return Boolean(draft && matchesBranch(draft.branchId));
+  }
   if (operation.type === "invoice.cancel" || operation.type === "invoice.replace") {
     const invoice = snapshot.docs.find((entry) => entry.id === String(payload.invoiceId || ""));
     return Boolean(invoice && matchesBranch(invoice.branchId));
@@ -538,6 +570,10 @@ export function restrictSnapshotForAccess(snapshot: ShopSnapshot, access: Access
     result.docs = []; result.quotes = []; result.deliveryOrders = []; result.clothingPromotions = [];
   }
   if (!canView("المشتريات")) result.purchaseOrders = [];
+  result.invoiceDrafts = (result.invoiceDrafts || []).filter((draft) => {
+    const module = draft.name.includes("مشتريات") ? "المشتريات" : "المبيعات";
+    return canView(module) && (!access.branchId || access.branchId === "*" || draft.branchId === access.branchId);
+  });
   if (!canView("المخزون")) {
     result.items = []; result.categories = []; result.stockRequests = []; result.counts = [];
     result.stockLog = []; result.moves = []; result.lowStockCount = 0;
