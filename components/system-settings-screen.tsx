@@ -15,7 +15,7 @@ type ApiClient = { id: string; name: string; role: string; branchId: string; key
 type CustomField = { id: string; group: string; name: string; entity: string; type: string; required: boolean };
 type Preferences = Record<string, unknown>;
 const NAV = [
- {id:"general",label:"عام"},{id:"sales",label:"المبيعات"},{id:"pos",label:"نقاط البيع"},{id:"purchases",label:"المشتريات"},
+ {id:"general",label:"عام"},{id:"sales",label:"المبيعات"},{id:"pos",label:"نقاط البيع"},{id:"purchases",label:"المشتريات"},{id:"product_lists",label:"قوائم المنتجات"},{id:"partner_lists",label:"قوائم العملاء والموردين"},
  {id:"inventory",label:"المخزون"},{id:"clients",label:"العملاء"},{id:"accounting",label:"المحاسبة"},{id:"finance",label:"المالية"},
  {id:"hr",label:"الموارد البشرية"},{id:"taxes",label:"الضرائب"},{id:"payment_methods",label:"طرق الدفع"},
  {id:"custom_fields",label:"الحقول الإضافية"},{id:"importing",label:"الاستيراد"},{id:"coding",label:"التكويد"},
@@ -36,6 +36,10 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession,onAu
  const [notice,setNotice]=useState("");
  const [busy,setBusy]=useState(false);
  const [newName,setNewName]=useState("");
+ const [newProductList,setNewProductList]=useState("");
+ const [newPartnerList,setNewPartnerList]=useState("");
+ const [productLists,setProductLists]=useState<string[]>(snapshot.systemSettings.productLists||[]);
+ const [partnerLists,setPartnerLists]=useState<string[]>(snapshot.systemSettings.partnerLists||[]);
  const [newGroup,setNewGroup]=useState("");
  const [newCustomEntity,setNewCustomEntity]=useState("العملاء");
  const [newCustomType,setNewCustomType]=useState("نص");
@@ -118,7 +122,7 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession,onAu
   finally{setBusy(false);}
  };
  const save=async(next:Preferences=prefs)=>{
-  setBusy(true);try{await onCommit("system.settings.save",{settings:{...snapshot.systemSettings,preferences:next}});setPrefs(next);setNotice("تم حفظ الإعدادات محليًا وإضافتها إلى قائمة المزامنة.");}
+  setBusy(true);try{await onCommit("system.settings.save",{settings:{...snapshot.systemSettings,productLists,partnerLists,preferences:next}});setPrefs(next);setNotice("تم حفظ الإعدادات محليًا وإضافتها إلى قائمة المزامنة.");}
   catch(error){setNotice(getUserFacingError(error, "تعذر حفظ الإعدادات."));}
   finally{setBusy(false);}
  };
@@ -138,6 +142,8 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession,onAu
   {tab==="sales"&&<section style={card}><h2>إعدادات المبيعات</h2>{([["allowEditInvoiceNo","السماح بتحرير رقم الفاتورة"],["allowEditPrice","السماح بتحرير سعر المنتج"],["invoiceDiscount","تفعيل الخصم على مستوى الفاتورة"]] as [keyof typeof defaults.sales,string][]).map(([k,l])=><Toggle key={k} label={l} checked={Boolean(sales[k])} onChange={v=>updateObject("sales",sales,k,v)}/>)}</section>}
   {tab==="pos"&&<section style={card}><h2>إعدادات نقاط البيع</h2><div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:14}}><Field label="طريقة الدفع الافتراضية"><select style={input} value={String(pos.defaultPaymentMethod)} onChange={e=>updateObject("pos",pos,"defaultPaymentMethod",e.target.value)}>{(methods.length?methods.map(m=>m.name):["نقدي","فيزا","تحويل بنكي"]).map(m=><option key={m}>{m}</option>)}</select></Field><Field label="قالب الفاتورة"><select style={input} value={String(pos.templateId)} onChange={e=>updateObject("pos",pos,"templateId",e.target.value)}><option value="">قالب النظام الافتراضي</option>{templates.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></Field></div></section>}
   {tab==="purchases"&&<section style={card}><h2>إعدادات المشتريات</h2>{([["allowEditPrice","السماح بتعديل سعر الشراء"],["itemDiscount","تفعيل الخصم على مستوى البند"],["invoiceDiscount","تفعيل الخصم على مستوى الفاتورة"],["requireApproval","اشتراط اعتماد طلبات الشراء"]] as [keyof typeof defaults.purchases,string][]).map(([k,l])=><Toggle key={k} label={l} checked={Boolean(purchases[k])} onChange={v=>updateObject("purchases",purchases,k,v)}/>)}</section>}
+  {tab==="product_lists"&&<section style={card}><h2>قوائم المنتجات</h2><p style={{margin:0,color:"#667085"}}>أنشئ قوائم المنتجات التي يمكن ربطها بالفروع. لا يتم إنشاء أصناف جديدة عند إضافة قائمة.</p><div style={{display:"flex",gap:8,flexWrap:"wrap"}}><input style={{...input,maxWidth:320}} placeholder="اسم قائمة المنتجات" value={newProductList} onChange={e=>setNewProductList(e.target.value)}/><button type="button" style={button} onClick={()=>{const name=newProductList.trim();if(!name||productLists.some(x=>x.toLowerCase()===name.toLowerCase()))return;setProductLists(old=>[...old,name]);setNewProductList("");}}>+ إضافة قائمة</button></div>{productLists.length?productLists.map(name=>row(name,"قائمة منتجات",()=>setProductLists(old=>old.filter(x=>x!==name)))):<p style={{color:"#7b8496"}}>لا توجد قوائم منتجات معرفة.</p>}</section>}
+  {tab==="partner_lists"&&<section style={card}><h2>قوائم العملاء والموردين</h2><p style={{margin:0,color:"#667085"}}>أنشئ قوائم لتصنيف العملاء والموردين وربطها بالفروع.</p><div style={{display:"flex",gap:8,flexWrap:"wrap"}}><input style={{...input,maxWidth:320}} placeholder="اسم القائمة" value={newPartnerList} onChange={e=>setNewPartnerList(e.target.value)}/><button type="button" style={button} onClick={()=>{const name=newPartnerList.trim();if(!name||partnerLists.some(x=>x.toLowerCase()===name.toLowerCase()))return;setPartnerLists(old=>[...old,name]);setNewPartnerList("");}}>+ إضافة قائمة</button></div>{partnerLists.length?partnerLists.map(name=>row(name,"قائمة عملاء وموردين",()=>setPartnerLists(old=>old.filter(x=>x!==name)))):<p style={{color:"#7b8496"}}>لا توجد قوائم عملاء وموردين معرفة.</p>}</section>}
   {tab==="inventory"&&<section style={card}><h2>إعدادات المخزون</h2><Field label="الضريبة الافتراضية لفواتير الشراء"><select style={input} value={String(inventory.defaultTaxId)} onChange={e=>updateObject("inventory",inventory,"defaultTaxId",e.target.value)}><option value="">بدون ضريبة</option>{taxes.map(t=><option key={t.id} value={t.id}>{t.name} ({t.rate}%)</option>)}</select></Field><Toggle label="السماح بالمخزون السالب" checked={Boolean(inventory.allowNegativeStock)} onChange={v=>updateObject("inventory",inventory,"allowNegativeStock",v)}/></section>}
   {tab==="clients"&&<section style={card}><h2>إعدادات العملاء</h2><Toggle label="السماح بتعديل حساب العميل" checked={Boolean(clients.allowEditAccount)} onChange={v=>updateObject("clients",clients,"allowEditAccount",v)}/><Toggle label="تفعيل الموظف المسؤول عن العميل" checked={Boolean(clients.enableResponsibleEmployee)} onChange={v=>updateObject("clients",clients,"enableResponsibleEmployee",v)}/></section>}
   {tab==="accounting"&&<section style={card}><h2>إعدادات المحاسبة</h2><Toggle label="تفعيل مراكز التكلفة" checked={Boolean(accounting.enableCostCenters)} onChange={v=>updateObject("accounting",accounting,"enableCostCenters",v)}/></section>}
