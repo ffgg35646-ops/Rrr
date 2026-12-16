@@ -123,3 +123,48 @@ test("the refreshed system mark and installed app icon share the same identity",
   assert.match(css, /RRR 1\.0\.5 — refined business workspace/);
   assert.match(css, /#10243a/);
 });
+
+
+test("Windows icon generator creates a valid multi-size 32-bit BGRA ICO for NSIS", async () => {
+  const { mkdtempSync, readFileSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { pathToFileURL } = await import("node:url");
+  const { generateWindowsIcon } = await import("../desktop/icon-generator.mjs");
+  const directory = mkdtempSync(path.join(tmpdir(), "rrr-icon-test-"));
+  try {
+    const iconPath = path.join(directory, "icon.ico");
+    generateWindowsIcon(iconPath);
+    const icon = readFileSync(iconPath);
+    assert.equal(icon.readUInt16LE(0), 0);
+    assert.equal(icon.readUInt16LE(2), 1);
+    assert.equal(icon.readUInt16LE(4), 4);
+    let expectedOffset = 6 + 4 * 16;
+    for (const size of [16, 32, 48, 256]) {
+      const entryIndex = [16, 32, 48, 256].indexOf(size);
+      const entryOffset = 6 + entryIndex * 16;
+      assert.equal(icon.readUInt8(entryOffset), size === 256 ? 0 : size);
+      assert.equal(icon.readUInt8(entryOffset + 1), size === 256 ? 0 : size);
+      assert.equal(icon.readUInt16LE(entryOffset + 4), 1);
+      assert.equal(icon.readUInt16LE(entryOffset + 6), 32);
+      const imageLength = icon.readUInt32LE(entryOffset + 8);
+      const imageOffset = icon.readUInt32LE(entryOffset + 12);
+      assert.equal(imageOffset, expectedOffset);
+      assert.equal(icon.readUInt32LE(imageOffset), 40);
+      assert.equal(icon.readInt32LE(imageOffset + 4), size);
+      assert.equal(icon.readInt32LE(imageOffset + 8), size * 2);
+      assert.equal(icon.readUInt16LE(imageOffset + 12), 1);
+      assert.equal(icon.readUInt16LE(imageOffset + 14), 32);
+      const xorLength = size * size * 4;
+      const andLength = Math.ceil(size / 32) * 4 * size;
+      assert.equal(icon.readUInt32LE(imageOffset + 20), xorLength + andLength);
+      assert.equal(imageLength, 40 + xorLength + andLength);
+      const firstPixel = imageOffset + 40;
+      assert.equal(icon[firstPixel + 3], 255);
+      assert.equal(icon.subarray(firstPixel + xorLength, firstPixel + xorLength + andLength).every(value => value === 0), true);
+      expectedOffset += imageLength;
+    }
+    assert.equal(expectedOffset, icon.length);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
