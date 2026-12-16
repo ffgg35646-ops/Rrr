@@ -835,7 +835,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [sourceId, setSourceId] = useState("");
     const [reason, setReason] = useState("");
     const [invoiceDate, setInvoiceDate] = useState(today());
-    const [dueDate, setDueDate] = useState(today());
+    const [dueDate, setDueDate] = useState("");
     const [invoiceCodeOverride, setInvoiceCodeOverride] = useState("");
     const [activeTab, setActiveTab] = useState("pay");
     const [cart, setCart] = useState<InvoiceLine[]>([]);
@@ -1014,7 +1014,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       setReason("");
       setCart([]);
       setInvoiceDate(today());
-      setDueDate(today());
+      setDueDate("");
       setInvoiceCodeOverride("");
       setActiveTab("pay");
       setNotes("");
@@ -1054,7 +1054,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       setSourceId(doc.refId || "");
       setReason(doc.reason || "");
       setInvoiceDate(doc.date || today());
-      setDueDate(doc.dueDate || doc.date || today());
+      setDueDate(doc.dueDate || "");
       setNotes(doc.notes || "");
       setAttachments(doc.attachments || []);
       setInvoiceCodeOverride("");
