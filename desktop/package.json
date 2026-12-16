@@ -1,11 +1,12 @@
 {
   "name": "system-windows-desktop",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "private": true,
   "description": "السيستم - نسخة Windows محلية تعمل دون إنترنت",
   "main": "main.cjs",
   "scripts": {
-    "dist": "electron-builder --win nsis --x64 --publish never && electron-builder --win nsis --ia32 --publish never"
+    "dist": "electron-builder --win nsis --x64 --publish never && electron-builder --win nsis --ia32 --publish never",
+    "portable": "electron-builder --config electron-builder.portable.yml --publish never"
   },
   "devDependencies": {
     "electron": "22.3.27",
