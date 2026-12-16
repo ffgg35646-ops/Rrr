@@ -17,6 +17,8 @@ type Props = {
   defaultPaymentAccount: number;
   paymentMethods: PaymentMethod[];
   getInvoiceCode: (date: string) => string;
+  getReturnCode: (date: string) => string;
+  onNavigate?: (page: string) => void;
 };
 
 type DraftLine = InvoiceLine & { description: string; unit: string; discount: number; discountType: "p" | "v"; taxId: string; taxRate: number; taxIncluded: boolean };
@@ -52,7 +54,7 @@ function Modal({ children, onClose, wide = false }: { children: ReactNode; onClo
 }
 
 export default function InvoiceManagementScreen(props: Props) {
-  const { name, snapshot, onCommit, username, canEditPrice, canEditDiscount, canEditInvoiceNo, defaultPaymentAccount, paymentMethods, getInvoiceCode } = props;
+  const { name, snapshot, onCommit, username, canEditPrice, canEditDiscount, canEditInvoiceNo, defaultPaymentAccount, paymentMethods, getInvoiceCode, getReturnCode, onNavigate } = props;
   const isSale = name === "المبيعات" || name === "مرتجع مبيعات";
   const isReturn = name === "مرتجع مبيعات" || name === "مرتجع مشتريات";
   const counterpartyLabel = isSale ? "العميل" : "المورد";
@@ -74,6 +76,7 @@ export default function InvoiceManagementScreen(props: Props) {
   const [filterOpen, setFilterOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
+  const [selectedInvoiceIds, setSelectedInvoiceIds] = useState<string[]>([]);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editorView, setEditorView] = useState<"create" | "edit">("create");
   const [viewDocId, setViewDocId] = useState("");
@@ -667,6 +670,44 @@ export default function InvoiceManagementScreen(props: Props) {
     if (!window.confirm("هل تريد حذف المسودة " + (draft.code || draft.id) + "؟")) return;
     await commit("invoice.draft.delete", { draftId: draft.id, name: draft.name, branchId: draft.branchId });
   };
+  const createReturnFrom = async (doc: InvoiceDoc) => {
+    if (doc.status === "cancelled" || doc.name !== name) return tell("لا يمكن إنشاء مرتجع من فاتورة غير سارية.", true);
+    const remainingLines = doc.cart.map((line) => ({
+      ...line,
+      q: getAvailableReturnQuantity(snapshot, doc.id, line.itemId, line.variantId),
+      description: line.description || itemOf(line)?.n || "",
+      unit: line.unit || itemOf(line)?.unit || "—",
+      branchId: line.branchId || doc.branchId || branches[0]?.id || ""
+    })).filter((line) => line.q > 0);
+    if (!remainingLines.length) return tell("تم إرجاع كل الكميات المسجلة في هذه الفاتورة بالفعل.", true);
+    const returnName = name === "المبيعات" ? "مرتجع مبيعات" : "مرتجع مشتريات";
+    const sourceBranchId = doc.branchId || branches[0]?.id || "";
+    const draft: InvoiceDraft = {
+      id: makeId(),
+      name: returnName,
+      code: getReturnCode(localToday()),
+      partyId: doc.partyId,
+      branchId: sourceBranchId,
+      cart: remainingLines,
+      disc: 0,
+      pay: doc.pay ?? -1,
+      date: localToday(),
+      dueDate: localToday(),
+      attachments: [],
+      refId: doc.id,
+      reason: "",
+      warehouseMode: remainingLines.some((line) => line.branchId && line.branchId !== sourceBranchId) ? "per-item" : "single",
+      updatedAt: new Date().toISOString()
+    };
+    if (await commit("invoice.draft.save", { draft })) {
+      tell("تم إنشاء مسودة مرتجع مرتبطة بالفاتورة الأصلية.");
+      onNavigate?.(returnName);
+    }
+  };
+  const toggleInvoiceSelection = (id: string) => {
+    setSelectedInvoiceIds((current) => current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id]);
+    tell("تم تحديث تحديد الفاتورة.");
+  };
   const cancelInvoice = async (doc: InvoiceDoc) => {
     const hasReceipt = snapshot.vouchers.some((voucher) => (voucher.allocations || []).some((row) => row.invoiceId === doc.id));
     if (hasReceipt) return tell("لا يمكن إلغاء الفاتورة بعد ربط سند قبض بها. راجع سند التحصيل أولًا.", true);
@@ -764,8 +805,11 @@ export default function InvoiceManagementScreen(props: Props) {
                     <button type="button" onClick={() => printCurrent(doc)}>طباعة</button>
                     <button type="button" onClick={() => openTemplate(doc)}>قالب المستند / PDF</button>
                     <button type="button" onClick={() => void shareInvoice(doc)}>مشاركة</button>
+                    <button type="button" onClick={() => void createReturnFrom(doc)} disabled={doc.status === "cancelled" || !doc.cart.some((line) => getAvailableReturnQuantity(snapshot, doc.id, line.itemId, line.variantId) > 0)}>إنشاء فاتورة مرتجعات</button>
+                    {!isReturn && <button type="button" onClick={() => duplicateInvoice(doc)} disabled={doc.status === "cancelled"}>تكرار</button>}
+                    <button type="button" onClick={() => toggleInvoiceSelection(doc.id)}>{selectedInvoiceIds.includes(doc.id) ? "إلغاء التحديد" : "تحديد"}</button>
                     <button type="button" onClick={() => loadInvoiceForEdit(doc)} disabled={doc.status === "cancelled"}>تصحيح الفاتورة</button>
-                    {isSale && doc.name === "المبيعات" && doc.pay === -1 && <button type="button" onClick={() => { setReceiptDocId(doc.id); setReceiptParts(["", "", ""]); setReceiptNote(""); }}>تسجيل تحصيل</button>}
+                    {isSale && doc.name === "المبيعات" && amount(doc.total) - paidFor(doc) > 0.01 && <button type="button" onClick={() => { setReceiptDocId(doc.id); setReceiptParts(["", "", ""]); setReceiptNote(""); }}>دفع الفاتورة / تسجيل تحصيل</button>}
                     <button type="button" className="danger" onClick={() => void cancelInvoice(doc)} disabled={doc.status === "cancelled"}>إلغاء الفاتورة</button>
                   </div></details>
                 </div></td>
