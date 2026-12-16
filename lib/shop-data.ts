@@ -3763,6 +3763,54 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       quote.updatedAt = opDate;
       break;
     }
+    case "invoice.draft.save": {
+      const draft = payload.draft as InvoiceDraft;
+      if (!draft || !String(draft.id || "").trim()) throw new Error("بيانات مسودة الفاتورة غير مكتملة.");
+      if (!["المبيعات", "المشتريات", "مرتجع مبيعات", "مرتجع مشتريات"].includes(draft.name)) throw new Error("نوع مسودة الفاتورة غير صحيح.");
+      if (!state.branches.some((entry) => entry.id === String(draft.branchId || "") && !entry.off)) throw new Error("اختر فرعًا نشطًا للمسودة.");
+      if (!Array.isArray(draft.cart) || !Array.isArray(draft.attachments)) throw new Error("بنود أو مرفقات المسودة غير صحيحة.");
+      const draftDate = String(draft.date || today());
+      if (!validDateOnly(draftDate)) throw new Error("تاريخ المسودة غير صحيح.");
+      const attachments = draft.attachments.map((file) => ({
+        name: String(file.name || ""),
+        type: String(file.type || ""),
+        size: Number(file.size || 0),
+        dataUrl: String(file.dataUrl || "")
+      }));
+      if (attachments.some((file) =>
+        !file.name || !file.dataUrl.startsWith("data:") || !Number.isFinite(file.size) ||
+        file.size < 0 || file.size > 2 * 1024 * 1024
+      ) || attachments.reduce((total, file) => total + file.size, 0) > 5 * 1024 * 1024) {
+        throw new Error("المرفقات غير صحيحة أو تجاوزت الحد المسموح.");
+      }
+      if (draft.cart.some((line) =>
+        line.branchId && !state.branches.some((entry) => entry.id === String(line.branchId) && !entry.off)
+      )) throw new Error("أحد فروع بنود المسودة غير متاح.");
+      const cleanDraft: InvoiceDraft = {
+        ...draft,
+        id: String(draft.id),
+        code: String(draft.code || "").trim(),
+        partyId: String(draft.partyId || ""),
+        branchId: String(draft.branchId),
+        date: draftDate,
+        cart: draft.cart.map((line) => ({
+          ...line,
+          q: Number(line.q) || 0,
+          p: Number(line.p) || 0,
+          cost: Number(line.cost) || 0
+        })),
+        attachments,
+        updatedAt: opDate
+      };
+      state.invoiceDrafts = [cleanDraft, ...state.invoiceDrafts.filter((entry) => entry.id !== cleanDraft.id)];
+      break;
+    }
+    case "invoice.draft.delete": {
+      const draftId = String(payload.draftId || "");
+      if (!draftId) throw new Error("حدد المسودة المطلوب حذفها.");
+      state.invoiceDrafts = state.invoiceDrafts.filter((entry) => entry.id !== draftId);
+      break;
+    }
     case "invoice.create": {
       const doc = payload.invoice as InvoiceDoc;
       if (!doc || !Array.isArray(doc.cart) || !doc.cart.length) throw new Error("أضف صنفًا واحدًا على الأقل.");
