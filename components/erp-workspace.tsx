@@ -351,6 +351,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [form, setForm] = useState<ShopItem | Omit<ShopItem, "id">>(blank());
     const [editing, setEditing] = useState<string | null>(null);
     const visible = snapshot.items.filter((item) => (item.code + item.n + item.bar + item.cat + (item.variants || []).map((variant) => [variant.code, variant.bar, variant.color, variant.size, variant.model, variant.season].join(" ")).join(" ")).toLowerCase().includes(search.toLowerCase()));
+    const categoryGroups = Array.from(new Set(visible.map((item) => item.cat?.trim() || "بدون تصنيف"))).sort((a, b) => a.localeCompare(b, "ar"));
     const set = (key: string, value: unknown) => setForm((old) => ({ ...old, [key]: value }));
     const addCategory = async () => {
       const name = newCategoryName.trim();
@@ -460,16 +461,19 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       <Panel title="قائمة الأصناف" hint={visible.length + " صنف"}>
         <div className="erp-toolbar"><Field label="بحث بالاسم أو الكود أو الباركود"><TextInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="اكتب كلمة البحث..." /></Field></div>
         <DataTable headers={["الكود", "الصنف", "التصنيف", "المتغيرات", "التكلفة", "السعر", "المخزون", "الإجراءات"]}>
-          {visible.map((item) => <tr key={item.id}>
-            <td>{item.code}</td><td>{item.n}</td><td>{item.cat || "—"}</td>
-            <td>{item.variants?.length ? item.variants.length + " متغير" : "—"}</td>
-            <td>{formatMoney(item.cost)}</td><td>{formatMoney(item.price)}</td><td>{getItemStock(item)}</td>
-            <td className="erp-actions">
-              <Action kind="secondary" onClick={() => edit(item)}>تعديل</Action>
-              <Action kind={item.off ? "secondary" : "danger"} onClick={() => run("item.toggle", { itemId: item.id, off: !item.off })}>{item.off ? "تفعيل" : "إيقاف"}</Action>
-              <Action kind="danger" onClick={() => void remove(item)}>حذف نهائي</Action>
-            </td>
-          </tr>)}
+          {categoryGroups.flatMap((category) => [
+            <tr key={"category-" + category} className="erp-category-heading"><td colSpan={8}><strong>قسم {category}</strong><span>{visible.filter((item) => (item.cat?.trim() || "بدون تصنيف") === category).length} صنف</span></td></tr>,
+            ...visible.filter((item) => (item.cat?.trim() || "بدون تصنيف") === category).map((item) => <tr key={item.id}>
+              <td>{item.code}</td><td>{item.n}</td><td>{item.cat || "—"}</td>
+              <td>{item.variants?.length ? item.variants.length + " متغير" : "—"}</td>
+              <td>{formatMoney(item.cost)}</td><td>{formatMoney(item.price)}</td><td>{getItemStock(item)}</td>
+              <td className="erp-actions">
+                <Action kind="secondary" onClick={() => edit(item)}>تعديل</Action>
+                <Action kind={item.off ? "secondary" : "danger"} onClick={() => run("item.toggle", { itemId: item.id, off: !item.off })}>{item.off ? "تفعيل" : "إيقاف"}</Action>
+                <Action kind="danger" onClick={() => void remove(item)}>حذف نهائي</Action>
+              </td>
+            </tr>)
+          ])}
           {!visible.length && <Empty />}
         </DataTable>
       </Panel>
@@ -1376,7 +1380,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           <div className="invoice-totals"><div><span>الخصم</span><b>{formatMoney(selected.disc)}</b></div><div className="grand"><span>الإجمالي</span><strong>{formatMoney(selected.total)}</strong></div></div>
           {selected.validUntil && <p>صالح حتى: {dateText(selected.validUntil)}</p>}
           {selected.notes && <p>ملاحظات: {selected.notes}</p>}
-          <div className="invoice-form-actions"><Action kind="secondary" type="button" onClick={() => setMode("list")}>رجوع للقائمة</Action><Action kind="secondary" type="button" onClick={() => void printDocument()}>طباعة / PDF</Action>{selected.status === "مفتوح" && <Action type="button" onClick={() => beginConvert(selected)}>إنشاء فاتورة</Action>}</div>
+          <div className="invoice-form-actions"><Action kind="secondary" type="button" onClick={() => setMode("list")}>رجوع للقائمة</Action><Action kind="secondary" type="button" onClick={async () => { try { await printDocument(); } catch (error) { feedback(getUserFacingError(error, "تعذرت طباعة الفاتورة أو حفظها PDF."), "error"); } }}>طباعة / PDF</Action>{selected.status === "مفتوح" && <Action type="button" onClick={() => beginConvert(selected)}>إنشاء فاتورة</Action>}</div>
         </>}
         {mode === "convert" && selected && <>
           <div className="erp-form-grid">
