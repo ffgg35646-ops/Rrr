@@ -21,7 +21,7 @@ export type Party = {
   city?: string; postalCode?: string; province?: string; country?: string; notes?: string;
   contacts?: PartyContact[]; attachments?: PartyAttachment[]; customData?: Record<string, string>;
 };
-export type InvoiceLine = { itemId: string; variantId?: string; q: number; p: number; cost: number };
+export type InvoiceLine = { itemId: string; variantId?: string; q: number; p: number; cost: number; description?: string; unit?: string; discount?: number; discountType?: "p" | "v"; taxId?: string; taxRate?: number; taxIncluded?: boolean; branchId?: string };
 export type InvoiceDoc = {
   id: string; code?: string; name: string; partyId: string; branchId?: string; cart: InvoiceLine[]; disc: number; total: number;
   refId: string | null; sellerId: string | null; pay: number | null; paidAmount?: number; reason?: string; quoteId?: string;
@@ -31,6 +31,14 @@ export type InvoiceDoc = {
   sourceSystem?: string;
   deliveryOrderId?: string;
   taxAmount?: number;
+  taxIncludedAmount?: number;
+  invoiceDiscountAmount?: number;
+  settlementAmount?: number;
+  dueDate?: string;
+  notes?: string;
+  attachments?: Array<{ name: string; type: string; size: number; dataUrl: string }>;
+  createdBy?: string;
+  draftId?: string;
   purchaseOrderId?: string;
   returnDueOffset?: number;
   status?: "active" | "cancelled";
@@ -42,6 +50,7 @@ export type InvoiceDoc = {
   supersedesInvoiceId?: string;
   correctionReason?: string;
 };
+export type InvoiceDraft = { id: string; name: "المبيعات" | "المشتريات" | "مرتجع مبيعات" | "مرتجع مشتريات"; code: string; partyId: string; branchId: string; cart: InvoiceLine[]; disc: number; invoiceDiscountAmount?: number; invoiceDiscountType?: "p" | "v"; settlementAmount?: number; shippingFee?: number; pay: number; paymentMode?: "full" | "partial" | "credit"; paymentParts?: Array<{ account: number; amount: number }>; date: string; dueDate?: string; notes?: string; attachments: Array<{ name: string; type: string; size: number; dataUrl: string }>; refId?: string | null; sellerId?: string | null; reason?: string; warehouseMode?: "single" | "per-item"; updatedAt: string };
 export type PurchaseOrderLine = { itemId: string; variantId?: string; description: string; quantity: number; price: number; discount: number; discountType: "p" | "v"; tax: number; taxId?: string; taxIncluded?: boolean; total: number };
 export type PurchaseOrder = { id: string; code: string; partyId: string; branchId: string; date: string; lines: PurchaseOrderLine[]; subtotal: number; invoiceDiscount: number; invoiceDiscountType: "p" | "v"; total: number; notes: string; attachments: Array<{ name: string; type: string; size: number; dataUrl: string }>; status: "طلب شراء" | "أمر شراء" | "مرفوض" | "مستلم"; approvalStatus?: "معلق" | "معتمد" | "مرفوض"; approvalBy?: string; approvalAt?: string; approvalNote?: string; convertedInvoiceId?: string; createdAt: string };
 export type SalesQuote = {
@@ -89,7 +98,7 @@ export type CheckRecord = {
   status: "منتظر" | "تم الصرف" | "مرتد"; direction: "in" | "out";
 };
 export type BankMatch = { id: string; date: string; statement: number; book: number };
-export type StockMovement = { id: string; date: string; type: string; itemId: string; branchId: string; quantity: number; unitCost: number; note: string };
+export type StockMovement = { id: string; date: string; type: string; itemId: string; branchId: string; quantity: number; unitCost: number; note: string; sourceDocumentId?: string };
 export type PartyMovement = { id: string; date: string; partyId: string; type: string; amount: number; after: number };
 export type ExpenseEntry = { id: string; date: string; kind: "مصروف" | "إيراد"; category: string; amount: number; account: AccountIndex; note: string };
 export type StockMove = { id: string; name: string; text: string; date: string };
@@ -150,6 +159,7 @@ export type ShopSnapshot = {
   items: ShopItem[];
   parties: Party[];
   docs: InvoiceDoc[];
+  invoiceDrafts: InvoiceDraft[];
   quotes: SalesQuote[];
   crmLeads: CRMLead[];
   projects: ERPProject[];
@@ -247,6 +257,7 @@ export function createDefaultSnapshot(): ShopSnapshot {
       { id: "party-supplier-cash", n: "مورد نقدي", phone: "", c: 0, bal: 0 }
     ],
     docs: [],
+    invoiceDrafts: [],
     quotes: [],
     crmLeads: [],
     projects: [],
@@ -362,6 +373,7 @@ export function normaliseSnapshot(value: Partial<ShopSnapshot> | null | undefine
   merged.stockRequests = Array.isArray(value.stockRequests) ? value.stockRequests : [];
   merged.parties = Array.isArray(value.parties) ? value.parties.map((party) => ({ ...party, contacts: Array.isArray(party.contacts) ? party.contacts : [], attachments: Array.isArray(party.attachments) ? party.attachments : [] })) : base.parties;
   merged.docs = Array.isArray(value.docs) ? value.docs : [];
+  merged.invoiceDrafts = Array.isArray(value.invoiceDrafts) ? value.invoiceDrafts : [];
   merged.quotes = Array.isArray(value.quotes) ? value.quotes : [];
   merged.crmLeads = Array.isArray(value.crmLeads) ? value.crmLeads.map((lead) => ({ ...lead, activities: Array.isArray(lead.activities) ? lead.activities : [] })) : [];
   merged.projects = Array.isArray(value.projects) ? value.projects : [];
@@ -621,7 +633,7 @@ function syncBusinessFinance(state: ShopSnapshot, systemKey: string, recordId: s
   state.transactions = state.transactions.slice(0, 60);
 }
 
-function addStockMovement(state: ShopSnapshot, operation: ShopOperation, item: ShopItem, branchId: string, quantity: number, type: string, note = "", date = today()) {
+function addStockMovement(state: ShopSnapshot, operation: ShopOperation, item: ShopItem, branchId: string, quantity: number, type: string, note = "", date = today(), sourceDocumentId?: string) {
   if (!quantity) return;
   state.stockLog.unshift({
     id: operation.id + "-stock-" + state.stockLog.length,
@@ -631,7 +643,8 @@ function addStockMovement(state: ShopSnapshot, operation: ShopOperation, item: S
     branchId,
     quantity,
     unitCost: Number(item.cost) || 0,
-    note
+    note,
+    ...(sourceDocumentId ? { sourceDocumentId } : {})
   });
 }
 
