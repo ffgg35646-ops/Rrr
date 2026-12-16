@@ -1,6 +1,4 @@
-type SystemLogoProps = {
-  className?: string;
-};
+type SystemLogoProps = { className?: string };
 
 export default function SystemLogo({ className }: SystemLogoProps) {
   return (
@@ -9,23 +7,15 @@ export default function SystemLogo({ className }: SystemLogoProps) {
       viewBox="0 0 48 48"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
-      aria-hidden="true"
+      role="img"
+      aria-label="شعار السيستم"
       focusable="false"
     >
-      <path
-        d="M33 10.5H21.5C17.36 10.5 14 13.86 14 18s3.36 7.5 7.5 7.5h5C30.64 25.5 34 28.86 34 33s-3.36 7.5-7.5 7.5H14"
-        stroke="currentColor"
-        strokeWidth="5.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M14 10.5H10.5M37.5 40.5H34"
-        stroke="#B9E1FF"
-        strokeWidth="3"
-        strokeLinecap="round"
-      />
-      <circle cx="36.5" cy="12" r="2.2" fill="#B9E1FF" />
+      <path d="M24 3.5 42 13.8v20.4L24 44.5 6 34.2V13.8L24 3.5Z" stroke="#E9C66D" strokeWidth="1.8" strokeLinejoin="round" opacity=".95"/>
+      <path d="M32.8 13.4H21.1c-4.2 0-7.6 3.1-7.6 7s3.4 7 7.6 7h5.8c4.2 0 7.6 3.1 7.6 7s-3.4 7-7.6 7H15.2" stroke="currentColor" strokeWidth="4.1" strokeLinecap="round" strokeLinejoin="round"/>
+      <path d="M32.8 13.4h3.1M12.1 34.4h3.1" stroke="#E9C66D" strokeWidth="3" strokeLinecap="round"/>
+      <circle cx="36.1" cy="13.4" r="2.2" fill="#E9C66D"/>
+      <circle cx="11.9" cy="34.4" r="2.2" fill="#E9C66D"/>
     </svg>
   );
 }
