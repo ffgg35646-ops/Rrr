@@ -54,7 +54,7 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession,onAu
  const [offlineOnly,setOfflineOnly]=useState(false);
  const [financeSubTab,setFinanceSubTab]=useState("expenses");
  const [baseCurrency,setBaseCurrency]=useState(String(asRecord(saved).baseCurrency||"EGP"));
- const [currencies,setCurrencies]=useState<Array<{code:string;name:string;rate:number}>>(()=>asArray(get("currencies",[{code:"EGP",name:"جنيه مصري",rate:1}]),[{code:"EGP",name:"جنيه مصري",rate:1}]));
+ const [currencies,setCurrencies]=useState<Array<{code:string;name:string;rate:number}>>(()=>asArray(asRecord(saved).currencies,[{code:"EGP",name:"جنيه مصري",rate:1}]));
  const [newCurrencyCode,setNewCurrencyCode]=useState(""); const [newCurrencyName,setNewCurrencyName]=useState(""); const [newCurrencyRate,setNewCurrencyRate]=useState("1");
  const get=<T,>(key:string,fallback:T):T=>(prefs[key]===undefined?fallback:prefs[key]) as T;
  const patch=(key:string,value:unknown)=>setPrefs(old=>({...old,[key]:value}));
