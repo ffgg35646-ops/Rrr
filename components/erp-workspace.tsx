@@ -929,7 +929,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         (statusFilter === "draft" && paymentStatus === "مسودة") ||
         (statusFilter === "cancelled" && paymentStatus === "ملغاة") ||
         (statusFilter === "paid" && paymentStatus === "مدفوعة") ||
-        (statusFilter === "unpaid" && paymentStatus !== "مدفوعة" && paymentStatus !== "ملغاة");
+        (statusFilter === "unpaid" && paymentStatus !== "مدفوعة" && paymentStatus !== "ملغاة" && paymentStatus !== "مسودة");
       return matchesSearch && matchesStatus;
     });
     const totalPages = Math.max(1, Math.ceil(filteredDocs.length / pageSize));
@@ -1074,6 +1074,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const beginEdit = (doc: InvoiceDoc) => {
       if (doc.name !== name && doc.originalName !== name) return;
       if (doc.status === "cancelled" || String(doc.name || "").startsWith("ملغي: ")) return feedback("الفاتورة ملغاة ولا يمكن تعديلها مباشرة.", "error");
+      if (doc.status !== "draft" && allocatedPaymentsFor(doc).length) return feedback("لا يمكن تصحيح فاتورة عليها سندات قبض موزعة. راجع السندات المرتبطة أولًا.", "error");
       if (doc.status !== "draft" && Array.isArray(doc.paymentParts) && doc.paymentParts.length) {
         return feedback("التصحيح المباشر غير متاح لفاتورة الدفع المقسم. ألغِها ثم أعد إصدارها من نقطة البيع.", "error");
       }
@@ -1211,6 +1212,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     };
 
     const startCancel = (doc: InvoiceDoc) => {
+      if (doc.status !== "draft" && allocatedPaymentsFor(doc).length) return feedback("لا يمكن إلغاء الفاتورة لوجود سندات قبض موزعة عليها. راجع السندات المرتبطة أولًا.", "error");
       if (doc.status === "draft") {
         if (!window.confirm("حذف مسودة الفاتورة؟ لن يتم ترحيل أي حركة مخزون أو حساب.")) return;
         void run("invoice.draft.delete", { invoiceId: doc.id });
@@ -1313,6 +1315,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
                 <SelectInput value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }}>
                   <option value="all">كل الحالات</option>
                   <option value="active">السارية</option>
+                  <option value="draft">المسودات</option>
                   <option value="paid">المدفوعة</option>
                   <option value="unpaid">غير مكتملة السداد</option>
                   <option value="cancelled">الملغاة</option>
@@ -1370,7 +1373,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         <section className="invoice-manager-modal" role="dialog" aria-modal="true" aria-labelledby="invoice-manager-modal-title">
           <header className="invoice-manager-modal-head">
             <div>
-              <h2 id="invoice-manager-modal-title">{modalMode === "view" ? "تفاصيل " + name : editingInvoiceId ? "تصحيح الفاتورة" : "إضافة " + name}</h2>
+              <h2 id="invoice-manager-modal-title">{modalMode === "view" ? "تفاصيل " + name : editingInvoiceId ? (snapshot.invoiceDrafts.some((entry) => entry.id === editingInvoiceId) ? "استكمال مسودة الفاتورة" : "تصحيح الفاتورة") : "إضافة " + name}</h2>
               <p>{modalMode === "view" ? "عرض بيانات الفاتورة وحركاتها المحاسبية والمخزنية المسجلة." : "أدخل بيانات المستند؛ لن تظهر أي بيانات غير موجودة في سجلات النظام."}</p>
             </div>
             <button type="button" className="invoice-manager-close" onClick={closeModal} aria-label="إغلاق">×</button>
