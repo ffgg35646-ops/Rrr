@@ -4086,7 +4086,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
             Math.abs(taxIncludedAmount - expectedIncludedReturnTax) > 0.01 ||
             Math.abs(settlementAmount - expectedReturnSettlement) > 0.01 ||
             Math.abs(shippingFee - expectedReturnShipping) > 0.01) {
-          throw new Error("الضريبة أو التسوية أو الشحن في المرتجع يجب أن تُحسب بنسبة القيم المسجلة في الفاتورة الأصلية.");
+          throw new Error("ضريبة المرتجع يجب أن تُحسب بنسبة الضريبة المسجلة في الفاتورة الأصلية، كما يجب احتساب التسوية والشحن بنسبة القيم المسجلة.");
         }
         const returnQuantities = new Map<string, number>();
         doc.cart.forEach((line) => {
