@@ -2910,13 +2910,25 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     let csvRows: Array<Array<string | number>> = [];
     if (report === "trial_balance") {
       const postedEntries = (snapshot.journalEntries || []).filter((entry) => entry.status === "تمت");
+      const cashCodes = ["1101", "1102", "1103"];
+      const cashMovements = (snapshot.ledger || []).map((entry) => ({
+        account: cashCodes[entry.a], date: entry.date,
+        debit: Math.max(0, Number(entry.amount) || 0),
+        credit: Math.max(0, -(Number(entry.amount) || 0))
+      })).filter((line) => Boolean(line.account));
+      const nonCashJournalMovements = postedEntries.flatMap((entry) => entry.lines
+        .filter((line) => !cashCodes.includes(line.account))
+        .map((line) => ({ account: line.account, date: entry.date, debit: Number(line.debit) || 0, credit: Number(line.credit) || 0 })));
+      const allMovements = [...cashMovements, ...nonCashJournalMovements];
       const activeLeafAccounts = (snapshot.financeAccounts || []).filter((account) =>
         account.active && !(snapshot.financeAccounts || []).some((child) => child.parent === account.code && child.active));
       const balances = activeLeafAccounts.map((account) => {
-        const movements = postedEntries.flatMap((entry) => entry.lines
-          .filter((line) => line.account === account.code)
-          .map((line) => ({ date: entry.date, debit: Number(line.debit) || 0, credit: Number(line.credit) || 0 })));
-        const opening = sum(movements.filter((line) => from && line.date < from).map((line) => line.debit - line.credit));
+        const movements = allMovements.filter((line) => line.account === account.code);
+        const cashIndex = cashCodes.indexOf(account.code);
+        const startingBalance = cashIndex >= 0
+          ? Number(snapshot.balances[cashIndex] || 0) - sum((snapshot.ledger || []).filter((entry) => entry.a === cashIndex).map((entry) => Number(entry.amount) || 0))
+          : 0;
+        const opening = startingBalance + sum(movements.filter((line) => from && line.date < from).map((line) => line.debit - line.credit));
         const period = movements.filter((line) => inRange(line.date));
         const debit = sum(period.map((line) => line.debit));
         const credit = sum(period.map((line) => line.credit));
@@ -4806,7 +4818,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
   }
 
   function FinanceAccountingScreen() {
-    const [tab, setTab] = useState("journal");
+    const [tab, setTab] = useState("transactions");
     const [showEntry, setShowEntry] = useState(false);
     const [approvalRequired, setApprovalRequired] = useState(false);
     const [statementCode, setStatementCode] = useState("");
@@ -4820,6 +4832,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [treasuryName, setTreasuryName] = useState("");
     const [treasuryCode, setTreasuryCode] = useState("1101");
     const [treasuryType, setTreasuryType] = useState<"cash" | "bank">("cash");
+    const [treasuryCategory, setTreasuryCategory] = useState<"cash" | "bank" | "employee" | "pos">("cash");
+    const [treasuryTab, setTreasuryTab] = useState<"cash" | "bank" | "employee" | "pos">("cash");
     const [treasuryBranch, setTreasuryBranch] = useState(activeBranches[0]?.id || "");
     const [treasuryReceive, setTreasuryReceive] = useState(true);
     const [treasuryIssue, setTreasuryIssue] = useState(true);
@@ -4884,7 +4898,12 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       })).filter((line) => ledgerAccountCodes.has(line.account) && !cashAccountCodes.includes(line.account)));
     const ledgerMovements = [...cashLedgerMovements, ...journalMovements]
       .sort((a, b) => a.date.localeCompare(b.date) || a.no.localeCompare(b.no));
-    const ledgerOpeningBalance = sum(ledgerMovements
+    const cashBaseBalance = sum(cashAccountCodes.map((code, index) => {
+      if (!ledgerAccountCodes.has(code)) return 0;
+      const recordedMovements = sum((snapshot.ledger || []).filter((entry) => entry.a === index).map((entry) => Number(entry.amount) || 0));
+      return Number(snapshot.balances[index] || 0) - recordedMovements;
+    }));
+    const ledgerOpeningBalance = cashBaseBalance + sum(ledgerMovements
       .filter((line) => Boolean(ledgerFrom) && line.date < ledgerFrom)
       .map((line) => line.debit - line.credit));
     const ledgerPeriodRows = ledgerMovements.filter((line) =>
@@ -4942,7 +4961,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     };
     const saveTreasury = async (event: FormEvent) => {
       event.preventDefault();
-      if (!(await run("finance.treasury.save", { treasury: { id: makeId(), name: treasuryName, code: treasuryCode, type: treasuryType, branchId: treasuryBranch, receive: treasuryReceive, issue: treasuryIssue, active: true } }))) return;
+      if (!(await run("finance.treasury.save", { treasury: { id: makeId(), name: treasuryName, code: treasuryCode, type: treasuryType, category: treasuryCategory, branchId: treasuryBranch, receive: treasuryReceive, issue: treasuryIssue, active: true } }))) return;
       setTreasuryName("");
     };
     const saveCenter = async (event: FormEvent) => {
@@ -5046,14 +5065,15 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           {statementCode && <Panel title={"كشف حساب · " + (accounts.find((a) => a.code === statementCode)?.name || statementCode)}><Action kind="secondary" onClick={() => setStatementCode("")}>إغلاق الكشف</Action><DataTable headers={["القيد", "التاريخ", "البيان", "مدين", "دائن"]}>{(snapshot.journalEntries || []).filter((entry) => entry.status === "تمت").flatMap((entry) => entry.lines.filter((line) => line.account === statementCode).map((line) => <tr key={entry.id + statementCode}><td>{entry.no}</td><td>{dateText(entry.date)}</td><td>{line.note || entry.description}</td><td>{fmt(line.debit)}</td><td>{fmt(line.credit)}</td></tr>))}</DataTable></Panel>}
         </>}
         {tab === "treasuries" && <>
+          <div className="erp-finance-tabs">{[["cash", "الخزائن النقدية"], ["bank", "الحسابات البنكية"], ["employee", "عهد الموظفين"], ["pos", "صناديق نقاط البيع"]].map(([key, label]) => <button type="button" key={key} className={treasuryTab === key ? "active" : ""} onClick={() => setTreasuryTab(key as "cash" | "bank" | "employee" | "pos")}>{label}</button>)}</div>
           <form className="erp-form-grid" onSubmit={saveTreasury}>
             <Field label="اسم الخزنة / البنك"><TextInput value={treasuryName} onChange={(e) => setTreasuryName(e.target.value)} required /></Field>
-            <Field label="نوع الحساب"><SelectInput value={treasuryType} onChange={(e) => setTreasuryType(e.target.value as "cash" | "bank")}><option value="cash">خزنة نقدية</option><option value="bank">حساب بنكي</option></SelectInput></Field>
+            <Field label="تصنيف الخزينة / الصندوق"><SelectInput value={treasuryCategory} onChange={(e) => { const category = e.target.value as "cash" | "bank" | "employee" | "pos"; setTreasuryCategory(category); setTreasuryType(category === "bank" ? "bank" : "cash"); }}><option value="cash">خزينة نقدية</option><option value="bank">حساب بنكي</option><option value="employee">عهدة موظف</option><option value="pos">صندوق نقطة بيع</option></SelectInput></Field>
             <Field label="الحساب المحاسبي"><SelectInput value={treasuryCode} onChange={(e) => setTreasuryCode(e.target.value)}>{leafAccounts.map((a) => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</SelectInput></Field>
             <Field label="الفرع"><SelectInput value={treasuryBranch} onChange={(e) => setTreasuryBranch(e.target.value)}>{activeBranches.map((b) => <option key={b.id} value={b.id}>{b.n}</option>)}</SelectInput></Field><label className="erp-finance-check"><input type="checkbox" checked={treasuryReceive} onChange={(e) => setTreasuryReceive(e.target.checked)} /> أذونات الاستلام</label><label className="erp-finance-check"><input type="checkbox" checked={treasuryIssue} onChange={(e) => setTreasuryIssue(e.target.checked)} /> أذونات الصرف</label>
             <div className="erp-form-actions"><Action type="submit">إضافة خزنة / بنك</Action></div>
           </form>
-          <DataTable headers={["الاسم", "النوع", "الحساب", "الفرع", "الرصيد", "الصلاحيات"]}>{(snapshot.treasuries || []).map((t) => <tr key={t.id}><td>{t.name}</td><td>{t.type === "cash" ? "نقدية" : "بنك"}</td><td>{t.code}</td><td>{snapshot.branches.find((b) => b.id === t.branchId)?.n || "—"}</td><td>{fmt(accountBalance(t.code))}</td><td>{t.receive ? "استلام" : ""} {t.issue ? "صرف" : ""}</td></tr>)}{!(snapshot.treasuries || []).length && <Empty />}</DataTable>
+          <DataTable headers={["الاسم", "التصنيف", "الحساب", "الفرع", "الرصيد", "الصلاحيات"]}>{(snapshot.treasuries || []).filter((t) => (t.category || (t.type === "bank" ? "bank" : "cash")) === treasuryTab).map((t) => <tr key={t.id}><td>{t.name}</td><td>{t.category === "employee" ? "عهدة موظف" : t.category === "pos" ? "صندوق نقطة بيع" : t.type === "bank" ? "حساب بنكي" : "خزينة نقدية"}</td><td>{t.code}</td><td>{snapshot.branches.find((b) => b.id === t.branchId)?.n || "—"}</td><td>{fmt(accountBalance(t.code))}</td><td>{t.receive ? "استلام" : ""} {t.issue ? "صرف" : ""}</td></tr>)}{!(snapshot.treasuries || []).some((t) => (t.category || (t.type === "bank" ? "bank" : "cash")) === treasuryTab) && <Empty>لا توجد سجلات في هذا التصنيف.</Empty>}</DataTable>
         </>}
         {tab === "requisitions" && <DataTable headers={["رقم القيد", "البيان", "المبلغ", "التاريخ", "الإجراء"]}>
           {(snapshot.journalEntries || []).filter((entry) => entry.status === "معلق").map((entry) => <tr key={entry.id}><td>{entry.no}</td><td>{entry.description}</td><td>{fmt(entry.total)}</td><td>{dateText(entry.date)}</td><td><Action onClick={() => run("finance.entry.status", { entryId: entry.id, status: "تمت" })}>اعتماد</Action> <Action kind="danger" onClick={() => run("finance.entry.status", { entryId: entry.id, status: "مرفوض" })}>رفض</Action></td></tr>)}
