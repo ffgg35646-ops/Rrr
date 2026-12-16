@@ -506,6 +506,31 @@ export async function POST(request: Request) {
                 return;
               }
             }
+            if (["invoice.cancel", "invoice.replace"].includes(operation.type)) {
+              const sourceInvoice = currentSnapshot.docs.find((entry) => entry.id === String(payload.invoiceId || ""));
+              if (!sourceInvoice || String(sourceInvoice.branchId || "") !== access.branchId) {
+                rejection = "لا يمكنك تعديل أو إلغاء فاتورة خارج الفرع المحدد لحسابك.";
+                return;
+              }
+              if (operation.type === "invoice.replace") {
+                const replacement = payload.replacement && typeof payload.replacement === "object"
+                  ? payload.replacement as Record<string, unknown>
+                  : {};
+                const replacementLines = Array.isArray(replacement.cart) ? replacement.cart as Array<Record<string, unknown>> : [];
+                if (String(replacement.branchId || "") !== access.branchId ||
+                    replacementLines.some((line) => line.branchId && String(line.branchId) !== access.branchId)) {
+                  rejection = "لا يمكنك تصحيح فاتورة ببنود تابعة لفرع آخر.";
+                  return;
+                }
+              }
+            }
+            if (operation.type === "invoice.draft.delete") {
+              const sourceDraft = currentSnapshot.invoiceDrafts.find((entry) => entry.id === String(payload.draftId || ""));
+              if (!sourceDraft || sourceDraft.branchId !== access.branchId) {
+                rejection = "لا يمكنك حذف مسودة فاتورة خارج الفرع المحدد لحسابك.";
+                return;
+              }
+            }
             if (operation.type === "transfer.create") {
               rejection = "تحويل المخزون بين الفروع يتطلب صلاحية إدارة متعددة الفروع.";
               return;
