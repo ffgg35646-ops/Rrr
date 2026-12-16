@@ -5,7 +5,7 @@ import { getUserFacingError } from "@/lib/user-facing-error";
 import { printDocument, saveDocumentPdf } from "@/lib/desktop-print";
 import type { ShopSnapshot } from "@/lib/shop-data";
 import { buildBusinessSystemReport } from "@/lib/business-system-reports";
-import { getSpecializedWorkflowActions, type WorkflowAction } from "@/lib/business-workflow-actions";
+import { getSpecializedWorkflowActions, getSpecializedWorkflowNextStep, type WorkflowAction } from "@/lib/business-workflow-actions";
 
 type Field = { key: string; label: string; type?: string; options?: string[] };
 type Module = { key: string; label: string };
@@ -209,7 +209,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     pharmacy: {
       "module-03": { itemCode:["module-02","code"], batchNo:["module-04","batchNo"] },
       "module-04": { code:["module-02","code"] },
-      "module-06": { itemCode:["module-02","code"] },
+      "module-06": { itemCode:["module-02","code"], batchNo:["module-04","batchNo"] },
       "module-07": { originalInvoice:["module-03","invoiceNo"], itemCode:["module-03","itemCode"] }
     },
     gym: {
@@ -234,13 +234,17 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       "module-04": { itemCode:["module-05","itemCode"] },
       "module-07": { serial:["module-04","serial"] },
       "module-08": { serial:["module-04","serial"] },
+      "module-06": { itemCode:["module-05","itemCode"], customer:["module-09","name"], supplier:["module-09","name"] },
       "module-11": { originalInvoice:["module-06","invoiceNo"], itemCode:["module-06","itemCode"] }
     },
     "spare-parts": {
       "module-04": { partNo:["module-02","partNo"], vehicle:["module-03","brand"], model:["module-03","model"] },
+      "module-07": { itemCode:["module-02","code"], customer:["module-08","name"], supplier:["module-08","name"] },
       "module-09": { originalInvoice:["module-07","invoiceNo"], itemCode:["module-07","itemCode"] }
     },
     "real-estate": {
+      "module-04": { property:["module-02","name"], customer:["module-03","name"] },
+      "module-05": { contractNo:["module-04","contractNo"], customer:["module-03","name"] },
       "module-06": { broker:["module-03","name"], property:["module-02","name"], dealNo:["module-04","contractNo"] },
       "module-07": { property:["module-02","name"] },
       "module-08": { property:["module-02","name"] },
@@ -252,6 +256,12 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       "module-06": { caseNo:["module-03","caseNo"], assignedTo:["module-07","name"] },
       "module-08": { caseNo:["module-03","caseNo"], client:["module-02","name"] },
       "module-09": { caseNo:["module-03","caseNo"], client:["module-02","name"] }
+    },
+    "clothing-commerce": {
+      "module-03": { code:["module-02","code"], name:["module-02","name"] },
+      "module-04": { code:["module-02","code"], name:["module-02","name"], barcode:["module-02","barcode"] },
+      "module-05": { code:["module-02","code"], name:["module-02","name"], barcode:["module-02","barcode"] },
+      "module-06": { code:["module-02","code"], name:["module-02","name"] }
     }
   };
   const baseActiveFields = selected && moduleIndex >= 0 ? (moduleFields[selected.key]?.[moduleIndex] || selected.fields) : [];
@@ -262,6 +272,19 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       .map((row) => String(row[reference[1]] || "").trim()).filter(Boolean);
     return options.length ? { ...field, options: [...new Set(options)] } : field;
   }) : baseActiveFields;
+  const coreWorkflowLinks = selected?.key === "clothing-commerce" ? ({
+    "module-02": [{ label: "فتح كتالوج الأصناف المرتبط بالمخزون والفواتير", page: "الأصناف" }],
+    "module-04": [{ label: "فتح المخزون والباركود", page: "المخزون" }],
+    "module-05": [{ label: "إنشاء فاتورة بيع", page: "المبيعات" }, { label: "تسجيل مرتجع مبيعات", page: "مرتجع مبيعات" }],
+    "module-06": [{ label: "إنشاء طلب شراء للمورد", page: "إضافة طلب شراء" }],
+    "module-07": [{ label: "إدارة عروض وطلبات الملابس", page: "إدارة نشاط الملابس" }],
+    "module-08": [{ label: "فتح تقارير المبيعات والمخزون", page: "مركز التقارير" }]
+  } as Record<string, Array<{ label: string; page: string }>>) : selected?.key === "cashier" ? ({
+    "module-02": [{ label: "فتح الكاشير لاختيار الأصناف والباركود", page: "نقاط البيع" }],
+    "module-03": [{ label: "فتح سلة البيع والخصومات", page: "نقاط البيع" }],
+    "module-04": [{ label: "فتح شاشة الدفع والتحصيل", page: "نقاط البيع" }],
+    "module-05": [{ label: "عرض فواتير البيع", page: "المبيعات" }, { label: "عرض مرتجعات البيع", page: "مرتجع مبيعات" }]
+  } as Record<string, Array<{ label: string; page: string }>>) : null;
   const rows = selected && activeModuleDef && Array.isArray(allData[selected.key]?.[activeModuleDef.key]) ? allData[selected.key][activeModuleDef.key] : EMPTY_ROWS;
   const isRestaurantOrder = selected?.key === "restaurant" && ["module-04", "module-05"].includes(activeModuleDef?.key || "");
   const restaurantMenu = allData.restaurant?.["module-03"] || [];
@@ -420,6 +443,83 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     }
   };
 
+  const syncClothingProductToCatalog = async (row: RecordRow) => {
+    if (selected?.key !== "clothing-commerce" || activeModuleDef?.key !== "module-02" || busy) return;
+    const code = String(row.code || "").trim();
+    const name = String(row.name || "").trim();
+    const related = rows.filter((entry) => String(entry.code || "").trim() === code);
+    if (!code || !name || !related.length) { setMessage("أكمل كود الصنف واسمه قبل ربطه بالمخزون."); return; }
+    if (snapshot.items.some((item) => String(item.code || "").trim() === code)) { setMessage("هذا الكود موجود بالفعل في كتالوج الأصناف الرئيسي."); return; }
+    const activeBranches = snapshot.branches.filter((branch) => !branch.off);
+    const defaultBranchId = String(row.branchId || activeBranches.find((branch) => branch.primary)?.id || activeBranches[0]?.id || "");
+    if (!defaultBranchId || !activeBranches.some((branch) => branch.id === defaultBranchId)) { setMessage("لا يوجد فرع نشط لإسناد رصيد الصنف إليه."); return; }
+    const emptyStock = () => Object.fromEntries(activeBranches.map((branch) => [branch.id, 0])) as Record<string, number>;
+    const addQuantity = (stock: Record<string, number>, entry: RecordRow) => {
+      const branchId = String(entry.branchId || defaultBranchId);
+      const quantity = Number(entry.quantity || 0);
+      if (!Object.prototype.hasOwnProperty.call(stock, branchId) || !Number.isFinite(quantity) || quantity < 0) throw new Error("راجع الفرع والكمية في سجلات الصنف قبل الربط.");
+      stock[branchId] += quantity;
+    };
+    const hasVariants = related.some((entry) => String(entry.size || "").trim() || String(entry.color || "").trim());
+    const priceOf = (entry: RecordRow) => Number(entry.price || 0);
+    const costOf = (entry: RecordRow) => Number(entry.cost || 0);
+    if (related.some((entry) => !Number.isFinite(priceOf(entry)) || priceOf(entry) < 0 || !Number.isFinite(costOf(entry)) || costOf(entry) < 0)) { setMessage("راجع سعر البيع والتكلفة؛ يجب أن تكون أرقامًا غير سالبة."); return; }
+    if (related.some((entry) => String(entry.name || "").trim() !== name)) { setMessage("نفس كود الصنف مرتبط بأسماء مختلفة؛ راجع السجلات قبل الربط."); return; }
+    setBusy(true); setMessage("");
+    try {
+      const stock = emptyStock();
+      let variants: Array<Record<string, unknown>> = [];
+      let barcode = "";
+      if (hasVariants) {
+        const groups = new Map<string, { size: string; color: string; barcode: string; price: number; cost: number; stock: Record<string, number> }>();
+        for (const entry of related) {
+          const entryBarcode = String(entry.barcode || "").trim();
+          if (!/^\d+$/.test(entryBarcode)) throw new Error("كل مقاس/لون يحتاج باركودًا رقميًا قبل ربطه بالمخزون.");
+          const size = String(entry.size || "مقاس موحد").trim();
+          const color = String(entry.color || "لون موحد").trim();
+          const key = JSON.stringify([size, color]);
+          let group = groups.get(key);
+          if (!group) { group = { size, color, barcode: entryBarcode, price: priceOf(entry), cost: costOf(entry), stock: emptyStock() }; groups.set(key, group); }
+          if (group.barcode !== entryBarcode || group.price !== priceOf(entry) || group.cost !== costOf(entry)) throw new Error("توجد بيانات مختلفة لنفس المقاس واللون؛ راجع الباركود والسعر والتكلفة.");
+          addQuantity(group.stock, entry);
+        }
+        const usedBarcodes = new Set<string>();
+        variants = Array.from(groups.values()).map((group, index) => {
+          if (usedBarcodes.has(group.barcode)) throw new Error("لا يمكن تكرار الباركود بين متغيرات الصنف.");
+          usedBarcodes.add(group.barcode);
+          for (const branch of activeBranches) stock[branch.id] += group.stock[branch.id] || 0;
+          return { id: makeId(), code: code + "-" + String(index + 1).padStart(2, "0"), bar: group.barcode, size: group.size, color: group.color, cost: group.cost, price: group.price, min: 0, stock: group.stock };
+        });
+      } else {
+        barcode = String(row.barcode || "").trim();
+        if (!/^\d+$/.test(barcode)) throw new Error("أدخل باركودًا رقميًا للصنف قبل ربطه بالمخزون والفواتير.");
+        if (related.some((entry) => String(entry.barcode || "").trim() !== barcode)) throw new Error("توجد باركودات مختلفة لنفس كود الصنف؛ راجع السجلات أولًا.");
+        for (const entry of related) {
+          if (priceOf(entry) !== priceOf(row) || costOf(entry) !== costOf(row)) throw new Error("توجد أسعار مختلفة لنفس كود الصنف؛ افصل الأكواد أو راجع الأسعار أولًا.");
+          addQuantity(stock, entry);
+        }
+      }
+      const item = { id: makeId(), code, n: name, bar: hasVariants ? "" : barcode, cat: String(row.category || ""), unit: "قطعة", cost: costOf(row), price: priceOf(row), min: 0, stock, variants };
+      await onCommit("item.save", { item });
+      setMessage("تم ربط الصنف بكتالوج المخزون الرئيسي. أصبح متاحًا الآن في شاشة المبيعات والفواتير.");
+    } catch (error) { setMessage(getUserFacingError(error, "تعذر ربط الصنف بكتالوج المخزون.")); }
+    finally { setBusy(false); }
+  };
+  const openNextWorkflowStep = (row: RecordRow) => {
+    if (!selected || !activeModuleDef) return;
+    const next = getSpecializedWorkflowNextStep(selected.key, activeModuleDef.key, row);
+    if (!next) return;
+    setActiveModule(next.moduleKey);
+    setEditing(null);
+    setOrderLines([]);
+    setDraftItemCode(selected.key === "restaurant" ? String(row.itemCode || "") : "");
+    setDraftItemQuantity("1");
+    setForm({ branchId: String(row.branchId || snapshot.branches.find((branch) => !branch.off)?.id || ""), ...next.values });
+    setCertificateToPrint(null);
+    setOrderToPrint(null);
+    setKitchenToPrint(null);
+    setMessage("تم تجهيز الخطوة التالية ببيانات السجل السابق. راجع البيانات ثم احفظ.");
+  };
   const remove = async (row: RecordRow) => {
     if (!selected || !activeModuleDef || !window.confirm("هل تريد حذف هذا السجل؟")) return;
     setBusy(true); setMessage("");
@@ -483,6 +583,11 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       <div className="erp-page-title"><div><span>{selected.english}</span><h2>{activeModuleDef.label}</h2>{selected.key === "restaurant" && activeModuleDef.key === "module-06" && <small>تذاكر المطبخ تُنشأ تلقائيًا من الطلبات وتُدار من هذه الشاشة.</small>}</div>{!(selected.key === "restaurant" && activeModuleDef.key === "module-06") && <button type="button" className="erp-action primary" onClick={openNew}>إضافة سجل جديد</button>}</div>
       {message && <div className="erp-message" role="status">{message}</div>}
       <label className="erp-field"><span>بحث داخل السجلات</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="ابحث بالاسم أو الرقم أو الحالة..." /></label>
+      {coreWorkflowLinks?.[activeModuleDef.key] && <section className="erp-panel">
+        {selected.key === "clothing-commerce" && <p className="erp-muted">لإكمال دورة الملابس على المخزون والفواتير والحسابات المشتركة، استخدم الشاشة المرتبطة أدناه. السجل العام هنا لا يتحول تلقائيًا إلى صنف مخزني أو فاتورة بيع.</p>}
+        {selected.key === "cashier" && <p className="erp-muted">شاشات الكاشير والفواتير الرئيسية تستخدم سلة بيع ومخزونًا وحسابات مشتركة؛ افتح الشاشة الفعلية لإكمال العملية وحفظ أثرها.</p>}
+        <div className="erp-form-actions">{coreWorkflowLinks[activeModuleDef.key].map((link) => <button key={link.page} type="button" className="erp-action primary" onClick={() => onNavigate(link.page)}>{link.label}</button>)}</div>
+      </section>}
       {(editing || Object.keys(form).length > 0) && <form className="erp-form-grid" onSubmit={save}>
         {isRestaurantOrder && <section className="erp-panel restaurant-order-lines">
           <div className="erp-panel-heading"><h3>أصناف الطلب</h3><small>{orderLines.length} أصناف</small></div>
@@ -499,7 +604,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
         {activeFields.filter((field) => !(isRestaurantOrder && ["itemCode","itemName","quantity","unitPrice","total"].includes(field.key))).map((field) => <label className="erp-field" key={field.key}><span>{field.label}</span>{field.type === "textarea" ? <textarea rows={4} value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)} placeholder={field.key === "recipe" ? "مثال:\\nRICE-01:0.20\\nCHICKEN-01:0.15" : undefined} /> : selected.key === "restaurant" && activeModuleDef.key === "module-04" && field.key === "tableNo" ? <select value={form.tableNo || ""} onChange={(event) => setValue(field.key, event.target.value)}><option value="">اختر الطاولة</option>{(allData.restaurant?.["module-02"] || []).filter((table) => String(table.status || "") !== "صيانة").map((table) => <option key={table.id} value={String(table.tableNo || "")}>طاولة {String(table.tableNo || "")} · {String(table.status || "")}</option>)}</select> : field.options ? <select value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)}><option value="">اختر</option>{field.options.map((option) => <option key={option} value={option}>{option}</option>)}</select> : <input type={field.type || "text"} value={form[field.key] || ""} onChange={(event) => setValue(field.key, event.target.value)} required={field.key === activeFields[0]?.key} />}</label>)}
         <div className="erp-form-actions"><button className="erp-action primary" disabled={busy}>{editing ? "حفظ التعديلات" : "حفظ السجل"}</button><button type="button" className="erp-action secondary" disabled={busy} onClick={() => { setEditing(null); setForm({}); }}>إلغاء</button></div>
       </form>}
-      <div className="erp-table-wrap"><table className="erp-table"><thead><tr>{activeFields.slice(0, 6).map((field) => <th key={field.key}>{field.label}</th>)}<th>الإجراءات</th></tr></thead><tbody>{filteredRows.length ? filteredRows.map((row) => <tr key={row.id}>{activeFields.slice(0, 6).map((field) => <td key={field.key}>{String(row[field.key] ?? "—")}</td>)}<td>{getSpecializedWorkflowActions(selected.key, activeModuleDef.key, row).map((action) => <button key={action.label} type="button" className="erp-action primary" disabled={busy} onClick={() => void runWorkflowAction(row, action)}>{action.label}</button>)}{selected.key === "driving-school" && activeModuleDef.key === "module-10" && <button type="button" className="erp-action primary" disabled={busy} onClick={() => setCertificateToPrint(row)}>عرض الشهادة</button>}{selected.key === "restaurant" && ["module-04","module-05"].includes(activeModuleDef.key) && <button type="button" className="erp-action primary" disabled={busy} onClick={() => setOrderToPrint(row)}>طباعة الإيصال</button>}{selected.key === "restaurant" && activeModuleDef.key === "module-06" && <button type="button" className="erp-action primary" disabled={busy} onClick={() => setKitchenToPrint(row)}>طباعة تذكرة</button>}<button type="button" className="erp-action secondary" disabled={busy} onClick={() => openEdit(row)}>تعديل</button> <button type="button" className="erp-action danger" disabled={busy} onClick={() => void remove(row)}>حذف</button></td></tr>) : <tr><td colSpan={7} className="erp-empty">لا توجد سجلات في هذا القسم حتى الآن.</td></tr>}</tbody></table></div>
+      <div className="erp-table-wrap"><table className="erp-table"><thead><tr>{activeFields.slice(0, 6).map((field) => <th key={field.key}>{field.label}</th>)}<th>الإجراءات</th></tr></thead><tbody>{filteredRows.length ? filteredRows.map((row) => <tr key={row.id}>{activeFields.slice(0, 6).map((field) => <td key={field.key}>{String(row[field.key] ?? "—")}</td>)}<td>{getSpecializedWorkflowActions(selected.key, activeModuleDef.key, row).map((action) => <button key={action.label} type="button" className="erp-action primary" disabled={busy} onClick={() => void runWorkflowAction(row, action)}>{action.label}</button>)}{getSpecializedWorkflowNextStep(selected.key, activeModuleDef.key, row) && <button type="button" className="erp-action primary" disabled={busy} onClick={() => openNextWorkflowStep(row)}>{getSpecializedWorkflowNextStep(selected.key, activeModuleDef.key, row)?.label}</button>}{selected.key === "clothing-commerce" && activeModuleDef.key === "module-02" && <button type="button" className="erp-action primary" disabled={busy || snapshot.items.some((item) => String(item.code || "").trim() === String(row.code || "").trim())} onClick={() => void syncClothingProductToCatalog(row)}>{snapshot.items.some((item) => String(item.code || "").trim() === String(row.code || "").trim()) ? "موجود في المخزون الرئيسي" : "ربط الصنف بالمخزون والفواتير"}</button>}{selected.key === "driving-school" && activeModuleDef.key === "module-10" && <button type="button" className="erp-action primary" disabled={busy} onClick={() => setCertificateToPrint(row)}>عرض الشهادة</button>}{selected.key === "restaurant" && ["module-04","module-05"].includes(activeModuleDef.key) && <button type="button" className="erp-action primary" disabled={busy} onClick={() => setOrderToPrint(row)}>طباعة الإيصال</button>}{selected.key === "restaurant" && activeModuleDef.key === "module-06" && <button type="button" className="erp-action primary" disabled={busy} onClick={() => setKitchenToPrint(row)}>طباعة تذكرة</button>}<button type="button" className="erp-action secondary" disabled={busy} onClick={() => openEdit(row)}>تعديل</button> <button type="button" className="erp-action danger" disabled={busy} onClick={() => void remove(row)}>حذف</button></td></tr>) : <tr><td colSpan={7} className="erp-empty">لا توجد سجلات في هذا القسم حتى الآن.</td></tr>}</tbody></table></div>
       {selected.key === "restaurant" && kitchenToPrint && <section className="biz-kitchen-print-panel">
         <style>{`@media print{@page{size:80mm auto;margin:4mm}body *{visibility:hidden!important}.biz-kitchen-ticket,.biz-kitchen-ticket *{visibility:visible!important}.biz-kitchen-ticket{position:absolute!important;inset:0 auto auto 0!important;width:72mm!important;padding:4mm!important;background:#fff!important;color:#111!important;box-shadow:none!important}}`}</style>
         <div className="erp-form-actions no-print"><button type="button" className="erp-action primary" onClick={() => void printDocument()}>طباعة تذكرة المطبخ 80 مم</button><button type="button" className="erp-action secondary" onClick={() => setKitchenToPrint(null)}>إغلاق</button></div>

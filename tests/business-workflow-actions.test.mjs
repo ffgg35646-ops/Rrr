@@ -93,3 +93,36 @@ test("computer repair actions expose the sequential received, inspection, repair
   );
   assert.deepEqual(getSpecializedWorkflowActions("computer-shop", "module-08", row({ status: "تم التسليم" })), []);
 });
+
+import { getSpecializedWorkflowNextStep } from "../lib/business-workflow-actions.ts";
+
+test("next-step actions prefill the next screen from the source business record", () => {
+  const clinic = getSpecializedWorkflowNextStep("clinic", "module-04", row({
+    patient: "محمود", doctor: "د. أحمد", date: "2026-12-16", branchId: "branch-main", status: "حضر"
+  }));
+  assert.deepEqual(clinic, {
+    moduleKey: "module-05",
+    label: "إنشاء سجل الكشف",
+    values: { patient: "محمود", doctor: "د. أحمد", date: "2026-12-16", branchId: "branch-main" }
+  });
+  const flight = getSpecializedWorkflowNextStep("flight-booking", "module-04", row({ bookingNo: "BK-100", passenger: "محمد", status: "مؤكد" }));
+  assert.deepEqual(flight.values, { bookingNo: "BK-100", passenger: "محمد" });
+  assert.equal(getSpecializedWorkflowNextStep("unknown", "module-01", row()), null);
+});
+
+test("next-step actions also connect stock batches, returns and service workflows", () => {
+  const pharmacyReturn = getSpecializedWorkflowNextStep("pharmacy", "module-03", row({ invoiceNo: "PH-20", itemCode: "MED-1" }));
+  assert.deepEqual(pharmacyReturn.values, { originalInvoice: "PH-20", itemCode: "MED-1" });
+  const service = getSpecializedWorkflowNextStep("computer-shop", "module-04", row({ serial: "SN-1", itemCode: "PC-1" }));
+  assert.deepEqual(service.values, { serial: "SN-1", device: "PC-1" });
+  const task = getSpecializedWorkflowNextStep("law-office", "module-05", row({ caseNo: "CASE-9" }));
+  assert.deepEqual(task.values, { caseNo: "CASE-9" });
+});
+
+test("next-step actions are hidden until the source workflow reaches a valid state", () => {
+  assert.equal(getSpecializedWorkflowNextStep("clinic", "module-04", row({ status: "ملغي" })), null);
+  assert.equal(getSpecializedWorkflowNextStep("clinic", "module-04", row({ status: "حضر" })).moduleKey, "module-05");
+  assert.equal(getSpecializedWorkflowNextStep("flight-booking", "module-04", row({ status: "طلب" })), null);
+  assert.equal(getSpecializedWorkflowNextStep("flight-booking", "module-04", row({ status: "مؤكد" })).moduleKey, "module-05");
+  assert.equal(getSpecializedWorkflowNextStep("driving-school", "module-07", row({ attendance: "غاب" })), null);
+});
