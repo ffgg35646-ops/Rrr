@@ -19,7 +19,7 @@ import type { AuthSession } from "@/lib/local-db";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type ButtonHTMLAttributes, Fragment } from "react";
 import {
   formatMoney, getAvailableReturnQuantity, getItemStock,
-  type ShopSnapshot, type ShopItem, type Branch, type InvoiceLine, type InvoiceDoc, type SalesQuote, type PurchaseOrder
+  type ShopSnapshot, type ShopItem, type Branch, type InvoiceLine, type InvoiceDoc, type SalesQuote, type PurchaseOrder, type PartyAttachment
 } from "@/lib/shop-data";
 
 type Props = {
@@ -1609,6 +1609,9 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [type, setType] = useState<"قبض" | "صرف">("قبض");
     const [amount, setAmount] = useState("");
     const [note, setNote] = useState("");
+    const [files, setFiles] = useState<File[]>([]);
+    const [saving, setSaving] = useState(false);
+    const [isDraggingFiles, setIsDraggingFiles] = useState(false);
     const [linkedRows, setLinkedRows] = useState<LinkedRow[]>([]);
     const [selectedId, setSelectedId] = useState("");
     const [search, setSearch] = useState("");
@@ -1715,6 +1718,9 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       setType("قبض");
       setAmount("");
       setNote("");
+      setFiles([]);
+      setSaving(false);
+      setIsDraggingFiles(false);
       setLinkedRows([]);
       setSelectedId("");
       setActionMenuId("");
@@ -1752,43 +1758,75 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       setAmount(outstanding.toFixed(2));
       setLinkedRows(distribute(partyId, outstanding));
     };
+    const readAttachment = (file: File): Promise<PartyAttachment> => new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve({
+        name: file.name,
+        type: file.type || "application/octet-stream",
+        size: file.size,
+        dataUrl: String(reader.result || "")
+      });
+      reader.onerror = () => reject(new Error("تعذر قراءة الملف " + file.name));
+      reader.readAsDataURL(file);
+    });
+    const addFiles = (incoming: File[]) => {
+      if (!incoming.length) return;
+      setFiles((current) => [...current, ...incoming]);
+    };
     const save = async (event: FormEvent) => {
       event.preventDefault();
+      if (saving) return;
       if (!party || !partyId) return feedback("اختر العميل من الحسابات الفعلية.", "error");
       if (!date) return feedback("تاريخ العملية مطلوب.", "error");
       if (!Number.isFinite(value) || value <= 0) return feedback("أدخل مبلغًا صحيحًا أكبر من صفر.", "error");
       if (!selectedMethod) return feedback("لا توجد طريقة دفع متاحة في إعدادات النظام.", "error");
+      if (files.some((file) => file.size > 2 * 1024 * 1024) || files.reduce((total, file) => total + file.size, 0) > 5 * 1024 * 1024) {
+        return feedback("الحد الأقصى للمرفق الواحد 2 ميجابايت وإجمالي المرفقات 5 ميجابايت.", "error");
+      }
+      if (type === "قبض" && linkedRows.some((row) => !Number.isFinite(Number(row.amount)) || Number(row.amount) < 0)) {
+        return feedback("راجع مبالغ توزيع الفواتير.", "error");
+      }
       if (type === "قبض" && linkedTotal > value + 0.009) return feedback("إجمالي توزيع الفواتير أكبر من مبلغ السند.", "error");
       const accountIndex = resolvePaymentAccount(selectedMethod);
       if (!Number.isInteger(accountIndex) || accountIndex < 0 || accountIndex > 2) return feedback("طريقة الدفع مرتبطة بحساب غير صالح.", "error");
       const parts = [0, 0, 0];
       parts[accountIndex] = value;
-      const voucher = {
-        id: makeId(),
-        code: nextVoucherCode(date),
-        type: type === "قبض" ? "قبض من عميل" : "رد لعميل",
-        partyId,
-        parts,
-        note: note.trim(),
-        date,
-        allocations: type === "قبض"
-          ? linkedRows.filter((row) => Number(row.amount) > 0).map((row) => ({ invoiceId: row.invoiceId, amount: Math.round(Number(row.amount) * 100) / 100 }))
-          : [],
-        paymentMethodId: selectedMethod.id,
-        methodName: selectedMethod.name,
-        treasuryId: selectedMethod.treasuryId || "",
-        treasuryName: selectedTreasury?.name || "",
-        createdBy: username || "",
-        createdAt: new Date().toISOString()
-      };
-      if (!(await run("voucher.create", { voucher }))) return;
-      setMode("list");
-      setSelectedId(voucher.id);
-      setAmount("");
-      setNote("");
-      setPartyId("");
-      setLinkedRows([]);
-      setDate(today());
+      setSaving(true);
+      try {
+        const attachments = await Promise.all(files.map(readAttachment));
+        const voucher = {
+          id: makeId(),
+          code: nextVoucherCode(date),
+          type: type === "قبض" ? "قبض من عميل" : "رد لعميل",
+          partyId,
+          parts,
+          note: note.trim(),
+          date,
+          allocations: type === "قبض"
+            ? linkedRows.filter((row) => Number(row.amount) > 0).map((row) => ({ invoiceId: row.invoiceId, amount: Math.round(Number(row.amount) * 100) / 100 }))
+            : [],
+          attachments,
+          paymentMethodId: selectedMethod.id,
+          methodName: selectedMethod.name,
+          treasuryId: selectedMethod.treasuryId || "",
+          treasuryName: selectedTreasury?.name || "",
+          createdBy: username || "",
+          createdAt: new Date().toISOString()
+        };
+        if (!(await run("voucher.create", { voucher }))) return;
+        setMode("list");
+        setSelectedId(voucher.id);
+        setAmount("");
+        setNote("");
+        setFiles([]);
+        setPartyId("");
+        setLinkedRows([]);
+        setDate(today());
+      } catch (error) {
+        feedback(getUserFacingError(error, "تعذر حفظ السند أو مرفقاته."), "error");
+      } finally {
+        setSaving(false);
+      }
     };
     const cancelVoucher = async (voucher: VoucherRow) => {
       if (voucher.off || voucher.cancelledAt) return;
@@ -1898,21 +1936,26 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         <label className="payment-field"><span>التاريخ <b>*</b></span><input type="date" value={date} onChange={(event) => setDate(event.target.value)} required /></label>
         <label className="payment-field"><span>العميل <b>*</b></span><select value={partyId} onChange={(event) => handlePartyChange(event.target.value)} required><option value="">اختر العميل</option>{activeParties.filter((entry) => entry.c === 1).map((entry) => <option key={entry.id} value={entry.id}>{entry.n} · {formatMoney(entry.bal)}</option>)}</select></label>
       </div>
-      <div className="payment-form-grid">
-        <div className="payment-field"><span>طريقة الدفع <b>*</b></span>
-          <select value={methodId} onChange={(event) => setMethodId(event.target.value)} required>
-            {paymentMethodsForUI.map((method) => <option key={method.id} value={method.id}>{method.name}</option>)}
-          </select>
+      <div className="payment-form-grid payment-form-grid--method">
+        <div className="payment-method-treasury">
+          <label className="payment-field"><span>طريقة الدفع <b>*</b></span>
+            <select value={methodId} onChange={(event) => setMethodId(event.target.value)} required>
+              {paymentMethodsForUI.map((method) => <option key={method.id} value={method.id}>{method.name}</option>)}
+            </select>
+          </label>
+          <div className="payment-field"><span>الخزينة / الحساب المرتبط</span><div className="payment-readonly-number">{selectedTreasury?.name || accountNames[selectedAccount] || "—"}</div></div>
         </div>
-        <div className="payment-field"><span>الخزينة / الحساب المرتبط</span><div className="payment-readonly-number">{selectedTreasury?.name || accountNames[selectedAccount] || "—"}</div></div>
         <label className="payment-field"><span>نوع العملية <b>*</b></span><select value={type} onChange={(event) => {
           const nextType = event.target.value as "قبض" | "صرف";
           setType(nextType);
           setLinkedRows(nextType === "قبض" && partyId ? distribute(partyId, value) : []);
         }}><option value="قبض">قبض من العميل</option><option value="صرف">صرف / رد للعميل</option></select></label>
+      </div>
+      <div className="payment-form-grid payment-form-grid--amount">
         <label className="payment-field"><span>المبلغ <b>*</b></span><input type="number" min="0.01" step="0.01" value={amount} onChange={(event) => handleAmountChange(event.target.value)} required />
           {type === "قبض" && partyId && outstanding > 0 && <button type="button" className="payment-full-balance" onClick={fillOutstanding}>تحصيل كامل رصيد الفواتير الآجلة · {formatMoney(outstanding)}</button>}
         </label>
+        <div />
       </div>
       {type === "قبض" && partyId && <section className="payment-invoices-section">
         <div className="payment-section-heading"><b>ربط الفواتير بالدفعة</b><span>الفواتير الفعلية المفتوحة لهذا العميل، مرتبة من الأقدم</span></div>
@@ -1921,23 +1964,45 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       </section>}
       <div className="payment-notes-section">
         <label className="payment-field"><span>الوصف / ملاحظات</span><textarea value={note} onChange={(event) => setNote(event.target.value)} rows={3} /></label>
-        <div className="payment-data-note"><b>ربط محاسبي مباشر</b><span>حفظ السند يستخدم عملية القبض / رد العميل الموجودة، ويحدّث الرصيد وحساب الدفع والفواتير المرتبطة داخل بيانات النظام.</span></div>
+        <div className={"payment-attachment-panel" + (isDraggingFiles ? " is-dragging" : "")}
+          onDragOver={(event) => { event.preventDefault(); setIsDraggingFiles(true); }}
+          onDragLeave={(event) => { event.preventDefault(); setIsDraggingFiles(false); }}
+          onDrop={(event) => { event.preventDefault(); setIsDraggingFiles(false); addFiles(Array.from(event.dataTransfer.files || [])); }}>
+          <input className="payment-file-input" id="paymentVoucherAttachments" type="file" multiple
+            accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt"
+            onChange={(event) => { addFiles(Array.from(event.target.files || [])); event.target.value = ""; }} />
+          <label htmlFor="paymentVoucherAttachments" className="payment-attachment-pick">
+            <span aria-hidden="true">▧</span>
+            <b>اضغط لرفع الملفات أو اسحبها هنا</b>
+            <small>حتى 2 ميجابايت للملف الواحد و5 ميجابايت إجماليًا</small>
+          </label>
+          {files.length > 0 && <div className="payment-pending-files">
+            {files.map((file, index) => <div key={file.name + "-" + file.size + "-" + index}>
+              <span>{file.name} · {(file.size / 1024).toFixed(0)} KB</span>
+              <button type="button" aria-label={"إزالة " + file.name} onClick={() => setFiles((current) => current.filter((_, fileIndex) => fileIndex !== index))}>×</button>
+            </div>)}
+          </div>}
+        </div>
       </div>
       <div className="payment-modal-footer">
-        <button type="submit" className="payment-btn payment-btn--success">حفظ العملية · {formatMoney(value)}</button>
-        <button type="button" className="payment-btn payment-btn--light" onClick={closeModal}>إغلاق</button>
+        <button type="submit" className="payment-btn payment-btn--success" disabled={saving}>{saving ? "جارٍ حفظ السند..." : "حفظ العملية · " + formatMoney(value)}</button>
+        <button type="button" className="payment-btn payment-btn--light" onClick={closeModal} disabled={saving}>إغلاق</button>
       </div>
     </form>;
     const renderView = (voucher: VoucherRow) => {
       const allocations = voucherInvoices(voucher);
       const reversed = voucher.off || Boolean(voucher.cancelledAt);
       return <>
-        <div className="payment-summary-grid">
-          <article><small>العميل</small><b className="payment-value-link">{voucherPartyName(voucher)}</b></article>
-          <article><small>المستند</small><div className="payment-document-actions"><button type="button" onClick={() => void printDocument()}>طباعة</button><button type="button" onClick={() => void saveDocumentPdf()}>PDF</button><button type="button" onClick={() => void shareVoucher(voucher)}>مشاركة</button></div></article>
-          <article><small>الحالة</small><b className={reversed ? "payment-value-danger" : "payment-value-green"}>{voucherStatus(voucher)}</b></article>
-          <article><small>رقم السند</small><b className="payment-value-link">{voucherNumber(voucher)}</b></article>
-          <article><small>المستخدم</small><b>{voucher.createdBy || "غير مسجل في السجل القديم"}</b></article>
+        <div className="payment-summary-cards">
+          <div className="payment-summary-grid payment-summary-grid--top">
+            <article><small>العميل</small><b className="payment-value-link">{voucherPartyName(voucher)}</b></article>
+            <article><small>المستند</small><div className="payment-document-actions"><button type="button" onClick={() => void printDocument()}>طباعة</button><button type="button" onClick={() => void saveDocumentPdf()}>PDF</button><button type="button" onClick={() => void shareVoucher(voucher)}>مشاركة</button></div></article>
+            <article><small>الحالة</small><b className={reversed ? "payment-value-danger" : "payment-value-green"}>{voucherStatus(voucher)}</b></article>
+            <article><small>سند القبض</small><b className="payment-value-link">{voucherNumber(voucher)}</b></article>
+          </div>
+          <div className="payment-summary-grid payment-summary-grid--bottom">
+            <article><small>المستخدم</small><b>{voucher.createdBy || "غير مسجل في السجل القديم"}</b></article>
+          </div>
         </div>
         <div className="payment-view-meta">
           <div><small>التاريخ</small><b>{dateText(voucher.date)}</b></div>
@@ -1955,7 +2020,12 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         </section>}
         <div className="payment-notes-section payment-view-notes">
           <div><small>الوصف / ملاحظات</small><p>{voucher.note || "لا توجد ملاحظات محفوظة."}</p></div>
-          <div><small>معرّف السجل</small><p dir="ltr">{voucher.id}</p></div>
+          <div><small>معرّف السجل</small><p dir="ltr">{voucher.id}</p>
+            <div className="payment-saved-attachments"><small>المرفقات</small>
+              {(voucher.attachments || []).map((attachment, index) => <a key={attachment.name + "-" + index} href={attachment.dataUrl} download={attachment.name} target="_blank" rel="noreferrer">{attachment.name}</a>)}
+              {!(voucher.attachments || []).length && <p>لا توجد مرفقات محفوظة.</p>}
+            </div>
+          </div>
         </div>
         {voucher.cancelledAt && <div className="payment-cancel-note">تم إلغاء السند بتاريخ {dateText(voucher.cancelledAt.slice(0, 10))} بواسطة {voucher.cancelledBy || "مستخدم غير محدد"} مع عكس أثره المحاسبي.</div>}
         <div className="payment-modal-footer">
@@ -1981,6 +2051,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         </tbody></table>
         <div className="payment-print-total"><b>إجمالي السند: {formatMoney(voucherAmount(selectedVoucher))}</b></div>
         <p className="payment-print-notes">البيان: {selectedVoucher.note || "—"}</p>
+        <p className="payment-print-notes">المرفقات: {(selectedVoucher.attachments || []).map((attachment) => attachment.name).join("، ") || "—"}</p>
       </div>}
     </section>;
   }
