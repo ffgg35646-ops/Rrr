@@ -225,15 +225,9 @@ export default function InvoiceManagementScreen(props: Props) {
   const stockFor = (doc: InvoiceDoc) => snapshot.stockLog.filter((movement) => movement.sourceDocumentId === doc.id);
   const journalFor = (doc: InvoiceDoc) => snapshot.journalEntries.find((entry) => entry.sourceDocumentId === doc.id || entry.id === "invoice-journal:" + doc.id);
   const paidFor = (doc: InvoiceDoc) => {
-    const initialPaid = doc.paidAmount !== undefined
-      ? Math.max(0, amount(doc.paidAmount))
-      : Array.isArray(doc.paymentParts)
-        ? doc.paymentParts.reduce((sum, part) => sum + amount(part.amount), 0)
-        : doc.pay !== null && doc.pay !== undefined && doc.pay >= 0 ? amount(doc.total) : 0;
-    const allocatedReceipts = snapshot.vouchers.reduce((sum, voucher) => sum + (voucher.allocations || [])
-      .filter((allocation) => allocation.invoiceId === doc.id)
-      .reduce((voucherSum, allocation) => voucherSum + amount(allocation.amount), 0), 0);
-    return Math.min(amount(doc.total), initialPaid + allocatedReceipts);
+    if (doc.paidAmount !== undefined) return Math.min(amount(doc.total), Math.max(0, amount(doc.paidAmount)));
+    if (Array.isArray(doc.paymentParts)) return Math.min(amount(doc.total), doc.paymentParts.reduce((sum, part) => sum + amount(part.amount), 0));
+    return doc.pay !== null && doc.pay !== undefined && doc.pay >= 0 ? amount(doc.total) : 0;
   };
   function getPaymentStatus(doc: InvoiceDoc, _snapshot: ShopSnapshot) {
     if (doc.status === "cancelled" || String(doc.name).startsWith("ملغي:")) return "ملغاة";
