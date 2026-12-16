@@ -890,7 +890,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         ? Number(doc.paidAmount) || 0
         : Array.isArray(doc.paymentParts)
           ? splitPaid
-          : Number(doc.pay) >= 0 ? Number(doc.total) : 0;
+          : doc.pay !== null && doc.pay !== undefined && Number(doc.pay) >= 0 ? Number(doc.total) : 0;
       const laterPaid = sum(allocatedPaymentsFor(doc).map((entry) => Number(entry.allocation.amount) || 0));
       return Math.min(Math.max(0, Number(doc.total) || 0), Math.max(0, directPaid + laterPaid));
     };
