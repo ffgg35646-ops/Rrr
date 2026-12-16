@@ -56,7 +56,7 @@ function configuredInvoiceCode(snapshot: ShopSnapshot, kind: "sale" | "return", 
   const kindSuffix = kind === "return" ? "-RET" : "";
   const codePrefix = prefix + kindSuffix + "-" + year + "-";
   const documentName = kind === "return" ? "مرتجع مبيعات" : "المبيعات";
-  const usedSequences = snapshot.docs
+  const usedSequences = [...snapshot.docs, ...snapshot.invoiceDrafts]
     .filter((doc) => (doc.name === documentName || doc.originalName === documentName) && String(doc.code || "").startsWith(codePrefix))
     .map((doc) => Number(String(doc.code).slice(codePrefix.length)))
     .filter((value) => Number.isSafeInteger(value) && value > 0);
