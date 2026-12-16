@@ -37,7 +37,7 @@ export function calculateAnnualLeaveBalance(
   if (!validYear(year)) throw new Error("سنة حساب رصيد الإجازات غير صحيحة.");
 
   const rawEntitlement = employee.annualLeaveDays;
-  const entitlement = rawEntitlement === undefined || rawEntitlement === null || rawEntitlement === ""
+  const entitlement = rawEntitlement === undefined || rawEntitlement === null
     ? null
     : Number(rawEntitlement);
   if (entitlement !== null && (!Number.isFinite(entitlement) || entitlement < 0 || entitlement > 365)) {
