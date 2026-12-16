@@ -3855,7 +3855,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!Number.isFinite(invoiceDiscountPercent) || invoiceDiscountPercent < 0 || invoiceDiscountPercent > 100 ||
           !Number.isFinite(settlementAmount) || settlementAmount < 0) throw new Error("خصم الفاتورة أو التسوية غير صحيحين.");
       const invoiceDiscountValue = Math.round(Math.max(0, grossAmount - lineDiscountTotal) * invoiceDiscountPercent) / 100;
-      if (!isReturn && Math.abs(discount - lineDiscountTotal - invoiceDiscountValue - settlementAmount) > 0.03) {
+      if (!isReturn && !doc.purchaseOrderId && Math.abs(discount - lineDiscountTotal - invoiceDiscountValue - settlementAmount) > 0.03) {
         throw new Error("إجمالي الخصم والتسوية لا يطابق خصومات البنود وإعداد الفاتورة.");
       }
       if (doc.quoteId && !isReturn) {
