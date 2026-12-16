@@ -85,6 +85,9 @@ test("customer deletion never removes default cash accounts or suppliers", () =>
   });
   const supplierBefore = state.parties.find((party) => party.id === "party-supplier-cash");
   assert.ok(supplierBefore);
+  assert.throws(() => applyShopOperation(state, operation("party.delete", {
+    partyId: "party-supplier-cash"
+  }, "customer-cannot-delete-supplier")), /لا يمكن حذف حساب مورد من شاشة العملاء/);
   state = applyShopOperation(state, operation("party.delete", {
     partyId: "customer-safe-delete"
   }, "customer-delete-safe"));
