@@ -118,3 +118,11 @@ test("next-step actions also connect stock batches, returns and service workflow
   const task = getSpecializedWorkflowNextStep("law-office", "module-05", row({ caseNo: "CASE-9" }));
   assert.deepEqual(task.values, { caseNo: "CASE-9" });
 });
+
+test("next-step actions are hidden until the source workflow reaches a valid state", () => {
+  assert.equal(getSpecializedWorkflowNextStep("clinic", "module-04", row({ status: "ملغي" })), null);
+  assert.equal(getSpecializedWorkflowNextStep("clinic", "module-04", row({ status: "حضر" })).moduleKey, "module-05");
+  assert.equal(getSpecializedWorkflowNextStep("flight-booking", "module-04", row({ status: "طلب" })), null);
+  assert.equal(getSpecializedWorkflowNextStep("flight-booking", "module-04", row({ status: "مؤكد" })).moduleKey, "module-05");
+  assert.equal(getSpecializedWorkflowNextStep("driving-school", "module-07", row({ attendance: "غاب" })), null);
+});
