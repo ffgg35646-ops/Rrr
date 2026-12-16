@@ -35,7 +35,7 @@ export type InvoiceDoc = {
   returnDueOffset?: number;
   notes?: string;
   attachments?: Array<{ name: string; type: string; size: number; dataUrl: string }>;
-  status?: "active" | "cancelled";
+  status?: "draft" | "active" | "cancelled";
   originalName?: string;
   cancelledAt?: string;
   cancelledBy?: string;
@@ -152,6 +152,7 @@ export type ShopSnapshot = {
   items: ShopItem[];
   parties: Party[];
   docs: InvoiceDoc[];
+  invoiceDrafts: InvoiceDoc[];
   quotes: SalesQuote[];
   crmLeads: CRMLead[];
   projects: ERPProject[];
@@ -249,6 +250,7 @@ export function createDefaultSnapshot(): ShopSnapshot {
       { id: "party-supplier-cash", n: "مورد نقدي", phone: "", c: 0, bal: 0 }
     ],
     docs: [],
+    invoiceDrafts: [],
     quotes: [],
     crmLeads: [],
     projects: [],
@@ -364,6 +366,7 @@ export function normaliseSnapshot(value: Partial<ShopSnapshot> | null | undefine
   merged.stockRequests = Array.isArray(value.stockRequests) ? value.stockRequests : [];
   merged.parties = Array.isArray(value.parties) ? value.parties.map((party) => ({ ...party, contacts: Array.isArray(party.contacts) ? party.contacts : [], attachments: Array.isArray(party.attachments) ? party.attachments : [] })) : base.parties;
   merged.docs = Array.isArray(value.docs) ? value.docs : [];
+  merged.invoiceDrafts = Array.isArray(value.invoiceDrafts) ? value.invoiceDrafts : [];
   merged.quotes = Array.isArray(value.quotes) ? value.quotes : [];
   merged.crmLeads = Array.isArray(value.crmLeads) ? value.crmLeads.map((lead) => ({ ...lead, activities: Array.isArray(lead.activities) ? lead.activities : [] })) : [];
   merged.projects = Array.isArray(value.projects) ? value.projects : [];
@@ -3752,6 +3755,39 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       quote.updatedAt = opDate;
       break;
     }
+    case "invoice.draft.save": {
+      const input = payload.invoice as InvoiceDoc;
+      if (!input || !String(input.id || "").trim()) throw new Error("رقم المسودة غير مكتمل.");
+      if (!["المبيعات", "المشتريات", "مرتجع مبيعات", "مرتجع مشتريات"].includes(String(input.name || ""))) throw new Error("نوع مسودة الفاتورة غير صحيح.");
+      const isSaleDraft = input.name === "المبيعات" || input.name === "مرتجع مبيعات";
+      if (!input.partyId || !state.parties.some((party) => party.id === input.partyId && !party.off && party.c === (isSaleDraft ? 1 : 0))) {
+        throw new Error("اختر عميلًا أو موردًا مسجلًا قبل حفظ المسودة.");
+      }
+      const branchId = String(input.branchId || "");
+      if (!branchId || !state.branches.some((branch) => branch.id === branchId && !branch.off)) throw new Error("اختر فرعًا نشطًا للمسودة.");
+      if (!validDateOnly(String(input.date || ""))) throw new Error("تاريخ الفاتورة غير صحيح.");
+      if (!Array.isArray(input.cart)) throw new Error("بنود المسودة غير صحيحة.");
+      if (state.docs.some((entry) => entry.id === input.id)) throw new Error("لا يمكن تحويل فاتورة صادرة إلى مسودة.");
+      const code = String(input.code || "").trim();
+      if (code && (state.docs.some((entry) => entry.code === code) ||
+          state.invoiceDrafts.some((entry) => entry.id !== input.id && entry.code === code))) throw new Error("رقم الفاتورة مستخدم بالفعل.");
+      const draft: InvoiceDoc = {
+        ...input, id: String(input.id), code, status: "draft",
+        cart: input.cart.map((line) => ({ ...line, q: Number(line.q) || 0, p: Number(line.p) || 0, cost: Number(line.cost) || 0 })),
+        disc: Number(input.disc) || 0, taxAmount: Number(input.taxAmount) || 0,
+        shippingFee: Number(input.shippingFee) || 0, total: Number(input.total) || 0,
+        createdAt: input.createdAt || opDate
+      };
+      state.invoiceDrafts = state.invoiceDrafts.filter((entry) => entry.id !== draft.id);
+      state.invoiceDrafts.unshift(draft);
+      break;
+    }
+    case "invoice.draft.delete": {
+      const draftId = String(payload.invoiceId || "");
+      if (!state.invoiceDrafts.some((entry) => entry.id === draftId)) throw new Error("المسودة المطلوب حذفها غير موجودة.");
+      state.invoiceDrafts = state.invoiceDrafts.filter((entry) => entry.id !== draftId);
+      break;
+    }
     case "invoice.create": {
       const doc = payload.invoice as InvoiceDoc;
       if (!doc || !Array.isArray(doc.cart) || !doc.cart.length) throw new Error("أضف صنفًا واحدًا على الأقل.");
@@ -3759,6 +3795,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!validDateOnly(docDate)) throw new Error("تاريخ الفاتورة غير صحيح.");
       if (state.accountingPeriods.some((period) => docDate <= period.date)) throw new Error("لا يمكن إصدار فاتورة بتاريخ داخل فترة محاسبية مقفولة.");
       if (state.docs.some((entry) => entry.id === String(doc.id || operation.id))) throw new Error("الفاتورة مسجلة بالفعل.");
+      state.invoiceDrafts = state.invoiceDrafts.filter((entry) => entry.id !== String(doc.id || operation.id));
       const isSale = doc.name === "المبيعات" || doc.name === "مرتجع مبيعات";
       const isReturn = doc.name === "مرتجع مبيعات" || doc.name === "مرتجع مشتريات";
       const party = findParty(state, doc.partyId, isSale ? 1 : 0, isReturn);
@@ -4025,6 +4062,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         paymentParts: paymentParts ? paymentParts.map((part) => ({ account: Number(part.account), amount: Number(part.amount) })) : undefined,
         date: docDate,
         hour: Number(doc.hour ?? new Date().getHours()),
+        status: "active",
         createdAt: doc.createdAt || opDate
       };
       state.docs.unshift(cleanDoc);
