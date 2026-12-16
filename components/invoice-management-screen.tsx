@@ -23,7 +23,7 @@ type Props = {
   userRole?: string;
 };
 
-type DraftLine = InvoiceLine & { description: string; unit: string; discount: number; discountType: "p" | "v"; taxId: string; taxRate: number; taxIncluded: boolean };
+type DraftLine = InvoiceLine & { description: string; unit: string };
 type Attachment = { name: string; type: string; size: number; dataUrl: string };
 
 const accountNames = ["الخزينة", "البنك", "المحفظة"];
