@@ -310,7 +310,7 @@ export default function InvoiceManagementScreen(props: Props) {
     setInvoiceDiscountType("v");
     setSettlementInput(String(amount(draft.settlementAmount)));
     setShippingInput(String(amount(draft.shippingFee)));
-    setPaymentMode(draft.paymentParts?.length ? "partial" : draft.pay === -1 ? "credit" : "full");
+    setPaymentMode(draft.paymentMode || (draft.paymentParts?.length ? "partial" : draft.pay === -1 ? "credit" : "full"));
     setPaymentAccount(String(draft.pay >= 0 ? draft.pay : defaultPaymentAccount));
     setPaymentValues(draft.paymentParts ? ["0", "1", "2"].map((key) => String(amount(draft.paymentParts?.find((part) => part.account === Number(key))?.amount))) as [string, string, string] : ["", "", ""]);
     setSellerId(draft.sellerId || "");
@@ -473,8 +473,9 @@ export default function InvoiceManagementScreen(props: Props) {
       invoiceDiscountAmount: isReturn ? 0 : invoiceDiscountValue,
       settlementAmount: settlementValue,
       shippingFee: shippingValue,
-      pay: paymentMode === "credit" ? -1 : Number(paymentAccount),
-      paymentParts: isSale && !isReturn ? (paymentMode === "credit" ? [] : paymentMode === "partial" ? paymentAmounts.map((value, account) => ({ account, amount: value })).filter((part) => part.amount > 0) : [{ account: Number(paymentAccount), amount: total }]) : undefined,
+      pay: paymentMode === "credit" || paymentMode === "partial" ? -1 : Number(paymentAccount),
+      paymentMode: isSale && !isReturn ? paymentMode : undefined,
+      paymentParts: isSale && !isReturn && paymentMode === "partial" ? paymentAmounts.map((value, account) => ({ account, amount: value })).filter((part) => part.amount > 0) : undefined,
       date: invoiceDate,
       dueDate,
       notes,
@@ -505,14 +506,16 @@ export default function InvoiceManagementScreen(props: Props) {
       const sourceTotals = sourceDoc.cart.reduce((sum, line) => sum + amount(line.q) * amount(line.p), 0);
       if (sourceTotals <= 0) return tell("تعذر حساب قيمة الفاتورة الأصلية.", true);
     }
-    const paidParts = isSale && !isReturn
-      ? paymentMode === "credit" ? [] : paymentMode === "partial"
-        ? paymentAmounts.map((value, account) => ({ account, amount: value })).filter((part) => part.amount > 0)
-        : [{ account: Number(paymentAccount), amount: total }]
+    const paidParts = isSale && !isReturn && paymentMode === "partial"
+      ? paymentAmounts.map((value, account) => ({ account, amount: value })).filter((part) => part.amount > 0)
       : undefined;
-    const paid = paidParts?.reduce((sum, part) => sum + part.amount, 0) || 0;
+    const paid = isSale && !isReturn
+      ? paymentMode === "full" ? total : paymentMode === "partial" ? (paidParts || []).reduce((sum, part) => sum + part.amount, 0) : 0
+      : 0;
     const payValue = isSale && !isReturn
-      ? paid < total - 0.01 ? -1 : (paidParts?.find((part) => part.amount > 0)?.account ?? Number(paymentAccount))
+      ? paymentMode === "credit" || (paymentMode === "partial" && paid < total - 0.01) ? -1
+        : paymentMode === "full" ? Number(paymentAccount)
+        : (paidParts?.find((part) => part.amount > 0)?.account ?? -1)
       : Number(paymentAccount);
     const invoice: InvoiceDoc = {
       id: makeId(),
@@ -657,7 +660,7 @@ export default function InvoiceManagementScreen(props: Props) {
   };
   const cancelInvoice = async (doc: InvoiceDoc) => {
     const hasReceipt = snapshot.vouchers.some((voucher) => (voucher.allocations || []).some((row) => row.invoiceId === doc.id));
-    if (hasReceipt || (doc.paidAmount || 0) > 0) return tell("لا يمكن إلغاء الفاتورة بعد تسجيل تحصيلات مرتبطة بها. راجع سندات القبض أولًا.", true);
+    if (hasReceipt) return tell("لا يمكن إلغاء الفاتورة بعد ربط سند قبض بها. راجع سند التحصيل أولًا.", true);
     const reasonValue = window.prompt("اكتب سبب إلغاء الفاتورة");
     if (!reasonValue?.trim()) return;
     if (!window.confirm("سيتم عكس المخزون والأرصدة والقيود مع الاحتفاظ بالفاتورة كسجل ملغى. هل تريد المتابعة؟")) return;
