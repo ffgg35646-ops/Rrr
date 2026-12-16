@@ -3541,6 +3541,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const partyId = String(payload.partyId || "");
       const party = state.parties.find((entry) => entry.id === partyId);
       if (!party) throw new Error("العميل غير موجود.");
+      if (Number(party.c) !== 1) throw new Error("لا يمكن حذف حساب مورد من شاشة العملاء.");
       if (partyId === "party-cash" || partyId === "party-supplier-cash") throw new Error("لا يمكن حذف حسابات النقدية الافتراضية.");
       const hasPartyReference = (value: unknown, depth = 0): boolean => {
         if (depth > 12 || value === null || typeof value !== "object") return false;
