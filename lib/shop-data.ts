@@ -3651,6 +3651,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       }
       const existing = state.quotes.find((entry) => entry.id === String(input.id || ""));
       if (existing?.invoiceRef || existing?.status === "محول إلى فاتورة") throw new Error("لا يمكن تعديل عرض سعر تم تحويله إلى فاتورة.");
+      if (existing?.status === "ملغي") throw new Error("لا يمكن تعديل مستند ملغي.");
       const code = String(input.code || "").trim();
       if (!code || state.quotes.some((entry) => entry.id !== input.id && entry.code === code)) {
         throw new Error("رقم عرض السعر فارغ أو مستخدم بالفعل.");
