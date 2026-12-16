@@ -253,31 +253,6 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       "module-08": { caseNo:["module-03","caseNo"], client:["module-02","name"] },
       "module-09": { caseNo:["module-03","caseNo"], client:["module-02","name"] }
     },
-    "computer-shop": {
-      "module-06": { itemCode:["module-05","itemCode"], customer:["module-09","name"], supplier:["module-09","name"] },
-      "module-11": { originalInvoice:["module-06","invoiceNo"], itemCode:["module-06","itemCode"] }
-    },
-    "spare-parts": {
-      "module-07": { itemCode:["module-02","code"], customer:["module-08","name"], supplier:["module-08","name"] },
-      "module-09": { originalInvoice:["module-07","invoiceNo"], itemCode:["module-07","itemCode"] }
-    },
-    pharmacy: {
-      "module-06": { itemCode:["module-02","code"], batchNo:["module-04","batchNo"] },
-      "module-07": { originalInvoice:["module-03","invoiceNo"], itemCode:["module-03","itemCode"] }
-    },
-    "real-estate": {
-      "module-04": { property:["module-02","name"], customer:["module-03","name"] },
-      "module-05": { contractNo:["module-04","contractNo"], customer:["module-03","name"] },
-      "module-07": { property:["module-02","name"] },
-      "module-08": { property:["module-02","name"] },
-      "module-09": { property:["module-02","name"] }
-    },
-    "driving-school": {
-      "module-07": { trainee:["module-02","name"], instructor:["module-03","name"], lessonNo:["module-06","lessonNo"] },
-      "module-08": { trainee:["module-02","name"] },
-      "module-09": { trainee:["module-02","name"] },
-      "module-10": { trainee:["module-02","name"], instructor:["module-03","name"], program:["module-06","title"] }
-    },
     "clothing-commerce": {
       "module-03": { code:["module-02","code"], name:["module-02","name"] },
       "module-04": { code:["module-02","code"], name:["module-02","name"], barcode:["module-02","barcode"] },
