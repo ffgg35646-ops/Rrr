@@ -20,6 +20,7 @@ type Props = {
   getInvoiceCode: (date: string) => string;
   getReturnCode: (date: string) => string;
   onNavigate?: (page: string) => void;
+  userRole?: string;
 };
 
 type DraftLine = InvoiceLine & { description: string; unit: string; discount: number; discountType: "p" | "v"; taxId: string; taxRate: number; taxIncluded: boolean };
@@ -60,7 +61,7 @@ function Modal({ children, onClose, wide = false }: { children: ReactNode; onClo
 }
 
 export default function InvoiceManagementScreen(props: Props) {
-  const { name, snapshot, onCommit, username, canEditPrice, canEditDiscount, canEditInvoiceNo, defaultPaymentAccount, paymentMethods, getInvoiceCode, getReturnCode, onNavigate } = props;
+  const { name, snapshot, onCommit, username, canEditPrice, canEditDiscount, canEditInvoiceNo, defaultPaymentAccount, paymentMethods, getInvoiceCode, getReturnCode, onNavigate, userRole } = props;
   const isSale = name === "المبيعات" || name === "مرتجع مبيعات";
   const isReturn = name === "مرتجع مبيعات" || name === "مرتجع مشتريات";
   const counterpartyLabel = isSale ? "العميل" : "المورد";
@@ -224,9 +225,15 @@ export default function InvoiceManagementScreen(props: Props) {
   const stockFor = (doc: InvoiceDoc) => snapshot.stockLog.filter((movement) => movement.sourceDocumentId === doc.id);
   const journalFor = (doc: InvoiceDoc) => snapshot.journalEntries.find((entry) => entry.sourceDocumentId === doc.id || entry.id === "invoice-journal:" + doc.id);
   const paidFor = (doc: InvoiceDoc) => {
-    if (doc.paidAmount !== undefined) return Math.max(0, amount(doc.paidAmount));
-    if (Array.isArray(doc.paymentParts)) return doc.paymentParts.reduce((sum, part) => sum + amount(part.amount), 0);
-    return doc.pay !== null && doc.pay !== undefined && doc.pay >= 0 ? amount(doc.total) : 0;
+    const initialPaid = doc.paidAmount !== undefined
+      ? Math.max(0, amount(doc.paidAmount))
+      : Array.isArray(doc.paymentParts)
+        ? doc.paymentParts.reduce((sum, part) => sum + amount(part.amount), 0)
+        : doc.pay !== null && doc.pay !== undefined && doc.pay >= 0 ? amount(doc.total) : 0;
+    const allocatedReceipts = snapshot.vouchers.reduce((sum, voucher) => sum + (voucher.allocations || [])
+      .filter((allocation) => allocation.invoiceId === doc.id)
+      .reduce((voucherSum, allocation) => voucherSum + amount(allocation.amount), 0), 0);
+    return Math.min(amount(doc.total), initialPaid + allocatedReceipts);
   };
   function getPaymentStatus(doc: InvoiceDoc, _snapshot: ShopSnapshot) {
     if (doc.status === "cancelled" || String(doc.name).startsWith("ملغي:")) return "ملغاة";
@@ -522,6 +529,12 @@ export default function InvoiceManagementScreen(props: Props) {
     if (!branchId || !branches.some((entry) => entry.id === branchId)) return tell("اختر فرعًا نشطًا.", true);
     if (!cart.length) return tell("أضف صنفًا واحدًا على الأقل.", true);
     if (isReturn && (!sourceId || !reason.trim())) return tell("اختر الفاتورة الأصلية واكتب سبب الإرجاع.", true);
+    const discountLimit = Math.max(0, Math.min(100, amount(rawPreferences.cashierDiscountLimitPercent ?? 10)));
+    const role = String(userRole || "").trim().toLowerCase();
+    const canApproveDiscount = ["admin", "owner", "manager", "مدير", "مدير النظام", "مدير فرع"].includes(role);
+    const requiresDiscountApproval = isSale && !isReturn && gross > 0 && discountValue / gross * 100 > discountLimit;
+    if (requiresDiscountApproval && !canApproveDiscount) return tell("الخصم تجاوز الحد المسموح (" + discountLimit + "%). يلزم اعتماد مدير مخوّل.", true);
+    if (requiresDiscountApproval && !window.confirm("الخصم تجاوز الحد المسموح (" + discountLimit + "%). هل تعتمد إصدار الفاتورة كمدير؟")) return;
     if (editingInvoiceId && !editingReason.trim()) return tell("اكتب سبب تصحيح الفاتورة.", true);
     if (!isReturn && discountValue > gross + 0.01) return tell("إجمالي الخصم أكبر من قيمة البنود.", true);
     if (isSale && !isReturn && paymentMode === "partial" && (paymentTotal <= 0 || paymentTotal > total + 0.01)) return tell("إجمالي الدفعات الجزئية يجب أن يكون أكبر من صفر ولا يتجاوز صافي الفاتورة.", true);
@@ -531,8 +544,11 @@ export default function InvoiceManagementScreen(props: Props) {
       const sourceTotals = sourceDoc.cart.reduce((sum, line) => sum + amount(line.q) * amount(line.p), 0);
       if (sourceTotals <= 0) return tell("تعذر حساب قيمة الفاتورة الأصلية.", true);
     }
-    const paidParts = isSale && !isReturn && paymentMode === "partial"
-      ? paymentAmounts.map((value, account) => ({ account, amount: value })).filter((part) => part.amount > 0)
+    const paidParts = isSale && !isReturn
+      ? paymentMode === "credit" ? undefined
+        : paymentMode === "partial"
+          ? paymentAmounts.map((value, account) => ({ account, amount: value })).filter((part) => part.amount > 0)
+          : [{ account: Number(paymentAccount), amount: total }]
       : undefined;
     const paid = isSale && !isReturn
       ? paymentMode === "full" ? total : paymentMode === "partial" ? (paidParts || []).reduce((sum, part) => sum + part.amount, 0) : 0
@@ -569,6 +585,7 @@ export default function InvoiceManagementScreen(props: Props) {
       notes,
       attachments,
       reason: reason.trim(),
+      ...(requiresDiscountApproval ? { discountApprovedBy: username || userRole || "مدير" } : {}),
       ...(draftId ? { draftId } : {})
     };
     const saved = editingInvoiceId
