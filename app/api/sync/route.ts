@@ -470,6 +470,7 @@ export async function POST(request: Request) {
             }
             const nestedBranchTargets: Record<string, string> = {
               "invoice.create": "invoice",
+              "invoice.draft.save": "draft",
               "delivery.create": "order",
               "purchaseOrder.save": "purchaseOrder",
               "quote.save": "quote",
@@ -484,7 +485,7 @@ export async function POST(request: Request) {
               operation.payload = { ...payload, branchId: payload.branchId || access.branchId };
             }
             payload = operation.payload || {};
-            const nested = ["invoice", "purchaseOrder", "quote", "deliveryOrder", "order", "request", "shift", "seller", "user", "branch", "check", "party"].map((key) => payload[key]).find((value) => value && typeof value === "object" && "branchId" in value) as { branchId?: unknown } | undefined;
+            const nested = ["invoice", "draft", "purchaseOrder", "quote", "deliveryOrder", "order", "request", "shift", "seller", "user", "branch", "check", "party"].map((key) => payload[key]).find((value) => value && typeof value === "object" && "branchId" in value) as { branchId?: unknown } | undefined;
             const operationBranch = String(payload.branchId || nested?.branchId || "");
             if (operationBranch && operationBranch !== access.branchId) {
               rejection = "لا يمكنك تنفيذ عملية على فرع غير الفرع المحدد لحسابك.";
