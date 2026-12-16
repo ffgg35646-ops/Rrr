@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent, type ReactNode, type ButtonHTMLAttributes } from "react";
+import { useEffect, useState, type ChangeEvent, type FormEvent, type ReactNode, type ButtonHTMLAttributes } from "react";
 import { formatMoney, getAvailableReturnQuantity, getItemStock, type Branch, type InvoiceDoc, type InvoiceDraft, type InvoiceLine, type ShopItem, type ShopSnapshot } from "@/lib/shop-data";
 import { printDocument, saveDocumentPdf } from "@/lib/desktop-print";
 
@@ -165,8 +165,9 @@ export default function InvoiceManagementScreen(props: Props) {
   }, 0);
   const taxValue = isReturn && sourceDoc && sourceGross > 0 ? amount(sourceDoc.taxAmount) * gross / sourceGross : exclusiveTaxes + inclusiveTaxes;
   const includedTaxValue = isReturn && sourceDoc && sourceGross > 0 ? amount(sourceDoc.taxIncludedAmount) * gross / sourceGross : inclusiveTaxes;
-  const shippingValue = amount(shippingInput);
-  const settlementValue = amount(settlementInput);
+  const returnRatio = isReturn && sourceGross > 0 ? gross / sourceGross : 0;
+  const shippingValue = isReturn && sourceDoc ? amount(sourceDoc.shippingFee) * returnRatio : amount(shippingInput);
+  const settlementValue = isReturn && sourceDoc ? amount(sourceDoc.settlementAmount) * returnRatio : amount(settlementInput);
   const total = Math.round(Math.max(0, gross - discountValue + taxValue - includedTaxValue + shippingValue - settlementValue) * 100) / 100;
   const computedLineTotals = cart.map((line) => {
     const baseBeforeInvoice = Math.max(0, amount(line.q) * amount(line.p) - (line.discountType === "p" ? amount(line.q) * amount(line.p) * amount(line.discount) / 100 : amount(line.discount)));
@@ -182,13 +183,7 @@ export default function InvoiceManagementScreen(props: Props) {
     ? paymentMode === "full" ? total : paymentMode === "partial" ? paymentTotal : 0
     : 0;
   const dueAmount = Math.max(0, total - initialPaid);
-  const selectedParty = snapshot.parties.find((party) => party.id === partyId);
-  const invoiceRows = useMemo(() => invoices.filter((doc) => {
-    const party = snapshot.parties.find((entry) => entry.id === doc.partyId);
-    const text = [doc.code, doc.id, party?.n, party?.phone, doc.date].join(" ").toLowerCase();
-    const status = getPaymentStatus(doc, snapshot);
-    return (!search || text.includes(search.toLowerCase())) && (!statusFilter || status === statusFilter);
-  }), [invoices, search, statusFilter, snapshot]);
+  const invoiceRows: InvoiceDoc[] = [];
   const totalPages = Math.max(1, Math.ceil(invoiceRows.length / pageSize));
   const pagedInvoices = invoiceRows.slice((page - 1) * pageSize, page * pageSize);
   const templates = snapshot.systemSettings.invoiceTemplates || [];
@@ -226,7 +221,12 @@ export default function InvoiceManagementScreen(props: Props) {
     if (paid > 0) return "مدفوعة جزئياً";
     return "آجلة";
   }
-  const branchStockTotal = (item: ShopItem, branch: Branch) => getItemStock(item, branch.id);
+  const invoiceRows: InvoiceDoc[] = invoices.filter((doc) => {
+    const party = snapshot.parties.find((entry) => entry.id === doc.partyId);
+    const text = [doc.code, doc.id, party?.n, party?.phone, doc.date].join(" ").toLowerCase();
+    const status = getPaymentStatus(doc, snapshot);
+    return (!search || text.includes(search.toLowerCase())) && (!statusFilter || status === statusFilter);
+  });
   const tell = (message: string, isError = false) => {
     setNotice(message);
     setNoticeError(isError);
@@ -323,7 +323,7 @@ export default function InvoiceManagementScreen(props: Props) {
   const loadInvoiceForEdit = (doc: InvoiceDoc) => {
     const hasAllocatedReceipts = snapshot.vouchers.some((voucher) => (voucher.allocations || []).some((row) => row.invoiceId === doc.id));
     if (doc.status === "cancelled") return tell("لا يمكن تصحيح فاتورة ملغاة.", true);
-    if ((doc.paymentParts || []).length || hasAllocatedReceipts) return tell("التصحيح المباشر غير متاح لفاتورة ذات دفعات موزعة أو سندات قبض مرتبطة. استخدم الإجراء المحاسبي المعتمد بدل تغيير سجل التحصيل.", true);
+    if ((doc.paymentParts || []).length || hasAllocatedReceipts || (doc.paidAmount || 0) > 0) return tell("التصحيح المباشر غير متاح لفاتورة ذات تحصيلات مسجلة. راجع سندات القبض المرتبطة أولًا.", true);
     clearEditor();
     setEditingInvoiceId(doc.id);
     setEditingReason("");
@@ -456,18 +456,6 @@ export default function InvoiceManagementScreen(props: Props) {
     } finally {
       event.target.value = "";
     }
-  };
-  const totals: InvoiceTotals = {
-    gross,
-    itemDiscount: isReturn ? 0 : itemDiscountValue,
-    invoiceDiscount: isReturn ? Math.max(0, discountValue) : invoiceDiscountValue,
-    discount: discountValue,
-    tax: taxValue,
-    includedTax: includedTaxValue,
-    shipping: shippingValue,
-    settlement: settlementValue,
-    total,
-    lineTotals: computedLineTotals
   };
   const saveDraft = async () => {
     if (!branchId) return tell("اختر فرعًا نشطًا لحفظ المسودة.", true);
@@ -667,36 +655,11 @@ export default function InvoiceManagementScreen(props: Props) {
   };
   const cancelInvoice = async (doc: InvoiceDoc) => {
     const hasReceipt = snapshot.vouchers.some((voucher) => (voucher.allocations || []).some((row) => row.invoiceId === doc.id));
-    if (hasReceipt) return tell("لا يمكن إلغاء الفاتورة بعد ربط سند قبض بها. راجع سند التحصيل أولًا.", true);
+    if (hasReceipt || (doc.paidAmount || 0) > 0) return tell("لا يمكن إلغاء الفاتورة بعد تسجيل تحصيلات مرتبطة بها. راجع سندات القبض أولًا.", true);
     const reasonValue = window.prompt("اكتب سبب إلغاء الفاتورة");
     if (!reasonValue?.trim()) return;
     if (!window.confirm("سيتم عكس المخزون والأرصدة والقيود مع الاحتفاظ بالفاتورة كسجل ملغى. هل تريد المتابعة؟")) return;
     await commit("invoice.cancel", { invoiceId: doc.id, reason: reasonValue.trim(), cancelledBy: username });
-  };
-  const createReturnFrom = (doc: InvoiceDoc) => {
-    clearEditor();
-    setSourceId(doc.id);
-    setPartyId(doc.partyId);
-    setBranchId(doc.branchId || branches[0]?.id || "");
-    setLineBranchId(doc.branchId || branches[0]?.id || "");
-    setPaymentAccount(String(doc.pay ?? -1));
-    setCart(doc.cart.map((line) => {
-      const item = itemOf(line);
-      return {
-        ...line,
-        q: getAvailableReturnQuantity(snapshot, doc.id, line.itemId, line.variantId),
-        description: line.description || item?.n || "",
-        unit: line.unit || item?.unit || "—",
-        discount: 0,
-        discountType: "v",
-        taxId: "",
-        taxRate: 0,
-        taxIncluded: false,
-        branchId: line.branchId || doc.branchId || ""
-      };
-    }).filter((line) => line.q > 0));
-    setEditorView("create");
-    setEditorOpen(true);
   };
   const totalsForDocument = (doc: InvoiceDoc) => {
     const lineDiscounts = doc.cart.reduce((sum, line) => {
@@ -787,7 +750,6 @@ export default function InvoiceManagementScreen(props: Props) {
                     <button type="button" onClick={() => printCurrent(doc)}>طباعة</button>
                     <button type="button" onClick={() => openTemplate(doc)}>قالب المستند / PDF</button>
                     <button type="button" onClick={() => void shareInvoice(doc)}>مشاركة</button>
-                    <button type="button" onClick={() => createReturnFrom(doc)} disabled={doc.status === "cancelled" || !doc.cart.some((line) => getAvailableReturnQuantity(snapshot, doc.id, line.itemId, line.variantId) > 0)}>إنشاء مرتجع مرتبط</button>
                     <button type="button" onClick={() => loadInvoiceForEdit(doc)} disabled={doc.status === "cancelled"}>تصحيح الفاتورة</button>
                     {isSale && doc.name === "المبيعات" && doc.pay === -1 && <button type="button" onClick={() => { setReceiptDocId(doc.id); setReceiptParts(["", "", ""]); setReceiptNote(""); }}>تسجيل تحصيل</button>}
                     <button type="button" className="danger" onClick={() => void cancelInvoice(doc)} disabled={doc.status === "cancelled"}>إلغاء الفاتورة</button>
