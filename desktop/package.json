@@ -44,7 +44,8 @@
           "target": "nsis"
         }
       ],
-      "artifactName": "RRR-Windows-7-Offline-${arch}-${version}-Setup.${ext}"
+      "artifactName": "RRR-Windows-7-Offline-${arch}-${version}-Setup.${ext}",
+      "icon": "build/icon.ico"
     },
     "nsis": {
       "oneClick": false,

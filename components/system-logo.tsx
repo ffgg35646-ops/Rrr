@@ -4,18 +4,29 @@ export default function SystemLogo({ className }: SystemLogoProps) {
   return (
     <svg
       className={["system-logo-svg", className].filter(Boolean).join(" ")}
-      viewBox="0 0 48 48"
+      viewBox="0 0 128 128"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       role="img"
       aria-label="شعار السيستم"
       focusable="false"
     >
-      <path d="M24 3.5 42 13.8v20.4L24 44.5 6 34.2V13.8L24 3.5Z" stroke="#E9C66D" strokeWidth="1.8" strokeLinejoin="round" opacity=".95"/>
-      <path d="M32.8 13.4H21.1c-4.2 0-7.6 3.1-7.6 7s3.4 7 7.6 7h5.8c4.2 0 7.6 3.1 7.6 7s-3.4 7-7.6 7H15.2" stroke="currentColor" strokeWidth="4.1" strokeLinecap="round" strokeLinejoin="round"/>
-      <path d="M32.8 13.4h3.1M12.1 34.4h3.1" stroke="#E9C66D" strokeWidth="3" strokeLinecap="round"/>
-      <circle cx="36.1" cy="13.4" r="2.2" fill="#E9C66D"/>
-      <circle cx="11.9" cy="34.4" r="2.2" fill="#E9C66D"/>
+      <defs>
+        <linearGradient id="system-logo-navy" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#1B3553" />
+          <stop offset="1" stopColor="#091827" />
+        </linearGradient>
+        <linearGradient id="system-logo-gold" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#F5D98E" />
+          <stop offset="1" stopColor="#C49436" />
+        </linearGradient>
+      </defs>
+      <rect width="128" height="128" rx="30" fill="url(#system-logo-navy)" />
+      <path d="M64 8 112 35.5v57L64 120 16 92.5v-57L64 8Z" stroke="url(#system-logo-gold)" strokeWidth="3.5" strokeLinejoin="round" />
+      <path d="M88 37H57.5C46.7 37 38 45 38 55s8.7 18 19.5 18h13C81.3 73 90 81 90 91s-8.7 18-19.5 18H40" stroke="#F8FAFC" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M88 37h9M31 109h9" stroke="url(#system-logo-gold)" strokeWidth="6" strokeLinecap="round" />
+      <circle cx="97" cy="37" r="5" fill="#E9C66D" />
+      <circle cx="31" cy="109" r="5" fill="#E9C66D" />
     </svg>
   );
 }
