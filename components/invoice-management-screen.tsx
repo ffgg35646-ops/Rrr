@@ -5,6 +5,7 @@ import { formatMoney, getAvailableReturnQuantity, getItemStock, type InvoiceDoc,
 import { printDocument, saveDocumentPdf } from "@/lib/desktop-print";
 
 type TaxOption = { id: string; name: string; rate: number; included: boolean };
+type TemplateOption = { id: string; name: string; base: string; paperSize?: string; orientation?: string };
 type PaymentMethod = { id: string; name: string; accountType: string; treasuryId: string };
 type Props = {
   name: "المبيعات" | "المشتريات" | "مرتجع مبيعات" | "مرتجع مشتريات";
@@ -25,6 +26,11 @@ type DraftLine = InvoiceLine & { description: string; unit: string; discount: nu
 type Attachment = { name: string; type: string; size: number; dataUrl: string };
 
 const accountNames = ["الخزينة", "البنك", "المحفظة"];
+const builtinTemplates: TemplateOption[] = [
+  { id: "builtin-tax", name: "قالب فاتورة ضريبية عربي", base: "فاتورة ضريبية مبسطة", paperSize: "A4", orientation: "طولي" },
+  { id: "builtin-normal", name: "قالب فاتورة مبيعات عادية", base: "فاتورة مبيعات عادية", paperSize: "A4", orientation: "طولي" },
+  { id: "builtin-thermal", name: "قالب فاتورة طابعة حرارية عربي", base: "إيصال حراري", paperSize: "80mm حراري", orientation: "طولي" }
+];
 const makeId = () => typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : "invoice-" + Date.now() + "-" + Math.random().toString(16).slice(2);
 const localToday = () => {
   const date = new Date();
@@ -119,7 +125,7 @@ export default function InvoiceManagementScreen(props: Props) {
   const [draftId, setDraftId] = useState("");
   const [selectedDocForTemplate, setSelectedDocForTemplate] = useState("");
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
-  const [selectedTemplateId, setSelectedTemplateId] = useState("");
+  const [selectedTemplateId, setSelectedTemplateId] = useState("builtin-tax");
   const [printDocId, setPrintDocId] = useState("");
   const [printAction, setPrintAction] = useState<"print" | "pdf" | null>(null);
   const [receiptDocId, setReceiptDocId] = useState("");
@@ -189,9 +195,10 @@ export default function InvoiceManagementScreen(props: Props) {
     : 0;
   const dueAmount = Math.max(0, total - initialPaid);
   const templates = snapshot.systemSettings.invoiceTemplates || [];
+  const availableTemplates: TemplateOption[] = [...builtinTemplates, ...templates];
   const rawPrinter = rawPreferences.printer && typeof rawPreferences.printer === "object" ? rawPreferences.printer as Record<string, unknown> : {};
   const rawPos = rawPreferences.pos && typeof rawPreferences.pos === "object" ? rawPreferences.pos as Record<string, unknown> : {};
-  const selectedTemplate = templates.find((template) => template.id === selectedTemplateId) || templates[0];
+  const selectedTemplate = availableTemplates.find((template) => template.id === selectedTemplateId) || availableTemplates[0];
   const viewingDoc = snapshot.docs.find((doc) => doc.id === viewDocId);
   const printDoc = snapshot.docs.find((doc) => doc.id === printDocId);
   const receiptDoc = snapshot.docs.find((doc) => doc.id === receiptDocId);
@@ -320,7 +327,7 @@ export default function InvoiceManagementScreen(props: Props) {
     setSettlementInput(String(amount(draft.settlementAmount)));
     setShippingInput(String(amount(draft.shippingFee)));
     setPaymentMode(draft.paymentMode || (draft.paymentParts?.length ? "partial" : draft.pay === -1 ? "credit" : "full"));
-    setPaymentAccount(String(draft.pay >= 0 ? draft.pay : defaultPaymentAccount));
+    setPaymentAccount(String(isReturn ? draft.pay : (draft.pay >= 0 ? draft.pay : defaultPaymentAccount)));
     setPaymentValues(draft.paymentParts ? ["0", "1", "2"].map((key) => String(amount(draft.paymentParts?.find((part) => part.account === Number(key))?.amount))) as [string, string, string] : ["", "", ""]);
     setSellerId(draft.sellerId || "");
     setSourceId(draft.refId || "");
@@ -333,7 +340,7 @@ export default function InvoiceManagementScreen(props: Props) {
   const loadInvoiceForEdit = (doc: InvoiceDoc) => {
     const hasAllocatedReceipts = snapshot.vouchers.some((voucher) => (voucher.allocations || []).some((row) => row.invoiceId === doc.id));
     if (doc.status === "cancelled") return tell("لا يمكن تصحيح فاتورة ملغاة.", true);
-    if ((doc.paymentParts || []).length || hasAllocatedReceipts || (doc.paidAmount || 0) > 0) return tell("التصحيح المباشر غير متاح لفاتورة ذات تحصيلات مسجلة. راجع سندات القبض المرتبطة أولًا.", true);
+    if ((doc.paymentParts || []).length || hasAllocatedReceipts) return tell("التصحيح المباشر غير متاح لفاتورة ذات دفعات موزعة أو سندات قبض مرتبطة. راجع سندات القبض المرتبطة أولًا.", true);
     clearEditor();
     setEditingInvoiceId(doc.id);
     setEditingReason("");
@@ -575,7 +582,7 @@ export default function InvoiceManagementScreen(props: Props) {
   };
   const openTemplate = (doc: InvoiceDoc) => {
     setSelectedDocForTemplate(doc.id);
-    setSelectedTemplateId(String(rawPrinter.templateId || rawPos.templateId || templates[0]?.id || ""));
+    setSelectedTemplateId(String(rawPrinter.templateId || rawPos.templateId || templates[0]?.id || "builtin-tax"));
     setTemplateModalOpen(true);
   };
   const printCurrent = (doc: InvoiceDoc) => {
@@ -809,7 +816,7 @@ export default function InvoiceManagementScreen(props: Props) {
                     {!isReturn && <button type="button" onClick={() => duplicateInvoice(doc)} disabled={doc.status === "cancelled"}>تكرار</button>}
                     <button type="button" onClick={() => toggleInvoiceSelection(doc.id)}>{selectedInvoiceIds.includes(doc.id) ? "إلغاء التحديد" : "تحديد"}</button>
                     <button type="button" onClick={() => loadInvoiceForEdit(doc)} disabled={doc.status === "cancelled"}>تصحيح الفاتورة</button>
-                    {isSale && doc.name === "المبيعات" && amount(doc.total) - paidFor(doc) > 0.01 && <button type="button" onClick={() => { setReceiptDocId(doc.id); setReceiptParts(["", "", ""]); setReceiptNote(""); }}>دفع الفاتورة / تسجيل تحصيل</button>}
+                    {isSale && doc.name === "المبيعات" && doc.pay === -1 && amount(doc.total) - paidFor(doc) > 0.01 && <button type="button" onClick={() => { setReceiptDocId(doc.id); setReceiptParts(["", "", ""]); setReceiptNote(""); }}>دفع الفاتورة / تسجيل تحصيل</button>}
                     <button type="button" className="danger" onClick={() => void cancelInvoice(doc)} disabled={doc.status === "cancelled"}>إلغاء الفاتورة</button>
                   </div></details>
                 </div></td>
@@ -975,8 +982,7 @@ export default function InvoiceManagementScreen(props: Props) {
         <div className="rrr-invoice-template-body">
           <div className="rrr-invoice-preview-frame">{doc ? renderPrintDocument(doc) : <p>اختر فاتورة محفوظة لمعاينة القالب.</p>}</div>
           <div className="rrr-invoice-template-options">
-            {templates.map((template) => <label key={template.id} className={selectedTemplateId === template.id ? "selected" : ""}><span><b>{template.name}</b><small>{template.paperSize || template.base || "قالب محفوظ في الإعدادات"}</small></span><input type="radio" name="invoice-template" checked={selectedTemplateId === template.id} onChange={() => setSelectedTemplateId(template.id)} /></label>)}
-            {!templates.length && <p className="rrr-invoice-muted">لا توجد قوالب معرفة في إعدادات النظام. أضف قالبًا من إعدادات الطباعة قبل الاعتماد.</p>}
+            {availableTemplates.map((template) => <label key={template.id} className={selectedTemplateId === template.id ? "selected" : ""}><span><b>{template.name}</b><small>{template.paperSize || template.base || "قالب محفوظ في الإعدادات"}</small></span><input type="radio" name="invoice-template" checked={selectedTemplateId === template.id} onChange={() => setSelectedTemplateId(template.id)} /></label>)}
           </div>
         </div>
         <footer className="rrr-invoice-modal-footer"><Action kind="secondary" onClick={() => setTemplateModalOpen(false)}>إغلاق</Action><Action onClick={() => { if (doc) { setTemplateModalOpen(false); setPrintDocId(doc.id); setPrintAction("pdf"); } }} disabled={!doc}>طباعة / PDF</Action></footer>
