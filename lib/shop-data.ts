@@ -3430,7 +3430,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           const entitlement = employee?.annualLeaveDays;
           if (entitlement !== undefined && entitlement !== null) {
             const from = String(record.from || ""), to = String(record.to || "");
-            if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(from) || !/^\\d{4}-\\d{2}-\\d{2}$/.test(to) || from.slice(0, 4) !== to.slice(0, 4)) {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from.slice(0, 4) !== to.slice(0, 4)) {
               throw new Error("الإجازة التي تخصم من الرصيد السنوي يجب أن تقع داخل سنة ميلادية واحدة.");
             }
             const used = state.hrms.leaves.filter((entry) => entry.id !== record.id && entry.employeeId === record.employeeId && entry.status === "معتمد" && String(entry.deductAnnualBalance || "نعم") !== "لا" && String(entry.from || "").slice(0, 4) === from.slice(0, 4)).reduce((total, entry) => total + Number(entry.days || 0), 0);
