@@ -2141,7 +2141,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       const variantId = variant?.id;
       const currentQuantity = cart.lines.filter((line) => line.itemId === item.id && String(line.variantId || "") === String(variantId || "")).reduce((sum, line) => sum + line.q, 0);
       const available = variant ? Number(variant.stock[branchId] || 0) : Number(item.stock[branchId] || 0);
-      if (available <= currentQuantity) return feedback("الكمية غير متاحة لهذا المقاس واللون في الفرع المحدد.", "error");
+      if (item.kind !== "service" && available <= currentQuantity) return feedback("الكمية غير متاحة لهذا المقاس واللون في الفرع المحدد.", "error");
       const basePrice = variant?.price ?? item.price;
       const todayKey = today();
       const promotion = snapshot.clothingPromotions.filter((offer) => offer.active && offer.startsAt <= todayKey && offer.endsAt >= todayKey &&
@@ -2165,7 +2165,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       const variant = item?.variants?.find((entry) => entry.id === line.variantId);
       const available = variant ? Number(variant.stock[branchId] || 0) : Number(item?.stock[branchId] || 0);
       const otherQuantity = cart.lines.filter((entry, index) => index !== selected && entry.itemId === line.itemId && String(entry.variantId || "") === String(line.variantId || "")).reduce((sum, entry) => sum + entry.q, 0);
-      if (field === "q" && value + otherQuantity > available) return feedback("الكمية أكبر من المخزون المتاح لهذا المتغير.", "error");
+      if (field === "q" && item?.kind !== "service" && value + otherQuantity > available) return feedback("الكمية أكبر من المخزون المتاح لهذا المتغير.", "error");
       update({ lines: cart.lines.map((x, i) => i === selected ? { ...x, [field]: value } : x) });
     };
     const confirmSale = async () => {
@@ -2244,8 +2244,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
                   <b>{variant.color} · {variant.size}</b><small>{[variant.model, variant.season].filter(Boolean).join(" · ")}</small>
                   <strong>{formatMoney(variant.price)}</strong><small>المتاح: {stock}</small><small>كود: {variant.code} · {variant.bar}</small>
                 </button>;
-              })}</div> : <button type="button" disabled={Number(item.stock[branchId] || 0) <= cart.lines.filter((line) => line.itemId === item.id && !line.variantId).reduce((sum, line) => sum + line.q, 0)} onClick={() => addItem(item)}>
-                <strong>{formatMoney(item.price)}</strong><small>المتاح: {Number(item.stock[branchId] || 0)}</small>
+              })}</div> : <button type="button" disabled={item.kind !== "service" && Number(item.stock[branchId] || 0) <= cart.lines.filter((line) => line.itemId === item.id && !line.variantId).reduce((sum, line) => sum + line.q, 0)} onClick={() => addItem(item)}>
+                <strong>{formatMoney(item.price)}</strong><small>{item.kind === "service" ? "خدمة غير مخزنية" : "المتاح: " + Number(item.stock[branchId] || 0)}</small>
               </button>}
             </article>)}{!products.length && <p className="pos-muted">لا توجد أصناف مطابقة.</p>}</div></>}
           {tab === "customers" && <><Field label="العميل"><SelectInput value={cart.partyId} onChange={(e) => update({ partyId: e.target.value })}><option value="">اختر العميل</option>{activeParties.filter((x) => x.c === 1).map((x) => <option key={x.id} value={x.id}>{x.n}</option>)}</SelectInput></Field><div className="pos-row"><span>رصيد العميل</span><b>{formatMoney(customer?.bal || 0)}</b></div></>}
