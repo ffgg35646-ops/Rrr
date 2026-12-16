@@ -4508,6 +4508,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         (inventorySettings as Record<string, unknown>).allowNegativeStock);
       for (const line of doc.cart) {
         const item = findItem(state, line.itemId, true);
+        if (item.kind === "service") continue;
         const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId) : undefined;
         if (line.variantId && !variant) throw new Error("تعذر عكس المخزون: متغير الصنف غير موجود.");
         const lineBranchId = String(line.branchId || branchId);
@@ -4776,6 +4777,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!request || request.status !== "في انتظار الإذن") throw new Error("الإذن غير موجود أو تمت معالجته.");
       request.lines.forEach((line) => {
         const item = findItem(state, line.itemId);
+        if (item.kind === "service") throw new Error("الخدمات لا يمكن استلامها أو صرفها كمخزون.");
         const current = Number(item.stock[request.branchId] || 0);
         if (request.type === "صرف" && current < line.quantity) throw new Error("الرصيد الحالي لا يكفي للصنف: " + item.n);
       });
