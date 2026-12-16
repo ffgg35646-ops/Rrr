@@ -157,5 +157,5 @@ export function getSpecializedWorkflowNextStep(systemKey: string, moduleKey: str
   if (row.branchId) values.branchId = String(row.branchId);
   if (systemKey === "computer-shop" && moduleKey === "module-05") values.transactionType = "بيع";
   if (systemKey === "spare-parts" && moduleKey === "module-02") values.transactionType = "بيع";
-  return { ...step, values };
+  return { moduleKey: step.moduleKey, label: step.label, values };
 }
