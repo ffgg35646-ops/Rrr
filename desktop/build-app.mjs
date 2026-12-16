@@ -10,9 +10,8 @@ const backupDir = path.join(root, ".desktop-app-build-backup");
 const essentialFiles = ["page.tsx", "layout.tsx", "globals.css"];
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 
-// Build a classic BMP-backed multi-size ICO. NSIS cannot read PNG-compressed
-// ICO entries reliably, so generate the Windows icon from vector-like pixels
-// before Electron Builder packages either the installer or portable EXE.
+// Generate a conventional 32-bit BGRA DIB ICO before Electron Builder packages
+// either the Windows installer or portable EXE.
 generateWindowsIcon(path.join(root, "desktop", "build", "icon.ico"));
 
 if (!existsSync(appDir)) throw new Error("app directory is missing.");
