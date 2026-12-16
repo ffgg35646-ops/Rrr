@@ -128,6 +128,8 @@ export type HRMSRecord = {
   date?: string; checkIn?: string; checkOut?: string; lateMinutes?: number; type?: string; from?: string; to?: string; days?: number | string[]; reason?: string;
   basic?: number; allowances?: number; deductions?: number; installments?: number; monthly?: number; paid?: number;
   start?: string; end?: string; graceMinutes?: number; kind?: string; interviewDate?: string; stage?: string; score?: number; evaluator?: string; notes?: string;
+  paymentAccount?: number; durationMonths?: number; startDate?: string; endDate?: string; firstInstallmentDate?: string; autoRenew?: string;
+  runId?: string; runName?: string; dueDate?: string; attachments?: PartyAttachment[]; leavePolicy?: string; description?: string;
   [key: string]: unknown;
 };
 
