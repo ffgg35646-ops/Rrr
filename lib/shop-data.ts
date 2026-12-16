@@ -36,6 +36,8 @@ export type InvoiceDoc = {
   purchaseOrderId?: string;
   returnDueOffset?: number;
   notes?: string;
+  createdBy?: string;
+  templateType?: "tax" | "normal" | "thermal";
   attachments?: Array<{ name: string; type: string; size: number; dataUrl: string }>;
   status?: "draft" | "active" | "cancelled";
   originalName?: string;
@@ -93,7 +95,7 @@ export type CheckRecord = {
   status: "منتظر" | "تم الصرف" | "مرتد"; direction: "in" | "out";
 };
 export type BankMatch = { id: string; date: string; statement: number; book: number };
-export type StockMovement = { id: string; date: string; type: string; itemId: string; branchId: string; quantity: number; unitCost: number; note: string };
+export type StockMovement = { id: string; date: string; type: string; itemId: string; branchId: string; quantity: number; unitCost: number; note: string; sourceDocumentId?: string };
 export type PartyMovement = { id: string; date: string; partyId: string; type: string; amount: number; after: number };
 export type ExpenseEntry = { id: string; date: string; kind: "مصروف" | "إيراد"; category: string; amount: number; account: AccountIndex; note: string };
 export type StockMove = { id: string; name: string; text: string; date: string };
@@ -628,7 +630,7 @@ function syncBusinessFinance(state: ShopSnapshot, systemKey: string, recordId: s
   state.transactions = state.transactions.slice(0, 60);
 }
 
-function addStockMovement(state: ShopSnapshot, operation: ShopOperation, item: ShopItem, branchId: string, quantity: number, type: string, note = "", date = today()) {
+function addStockMovement(state: ShopSnapshot, operation: ShopOperation, item: ShopItem, branchId: string, quantity: number, type: string, note = "", date = today(), sourceDocumentId?: string) {
   if (!quantity) return;
   state.stockLog.unshift({
     id: operation.id + "-stock-" + state.stockLog.length,
@@ -638,7 +640,8 @@ function addStockMovement(state: ShopSnapshot, operation: ShopOperation, item: S
     branchId,
     quantity,
     unitCost: Number(item.cost) || 0,
-    note
+    note,
+    ...(sourceDocumentId ? { sourceDocumentId } : {})
   });
 }
 
@@ -3790,6 +3793,15 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       state.invoiceDrafts = state.invoiceDrafts.filter((entry) => entry.id !== draftId);
       break;
     }
+    case "invoice.template.select": {
+      const invoiceId = String(payload.invoiceId || "");
+      const templateType = String(payload.templateType || "");
+      if (!["tax", "normal", "thermal"].includes(templateType)) throw new Error("قالب الفاتورة غير صالح.");
+      const invoice = state.docs.find((entry) => entry.id === invoiceId && entry.status !== "cancelled");
+      if (!invoice) throw new Error("الفاتورة المطلوب تغيير قالبها غير موجودة أو ملغاة.");
+      invoice.templateType = templateType as InvoiceDoc["templateType"];
+      break;
+    }
     case "invoice.create": {
       const doc = payload.invoice as InvoiceDoc;
       if (!doc || !Array.isArray(doc.cart) || !doc.cart.length) throw new Error("أضف صنفًا واحدًا على الأقل.");
@@ -3833,6 +3845,19 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const taxAmount = Number(doc.taxAmount || 0);
       if (!Number.isFinite(discount) || discount < 0 || discount > grossAmount + taxAmount ||
         !Number.isFinite(taxAmount) || taxAmount < 0) throw new Error("قيمة الخصم أو الضريبة غير صحيحة.");
+      const lineDiscountTotal = totalOf(doc.cart, (line) => {
+        const percent = Number(line.discountPercent || 0);
+        if (!Number.isFinite(percent) || percent < 0 || percent > 100) throw new Error("خصم البند يجب أن يكون بين صفر و100.");
+        return Number(line.q) * Number(line.p) * percent / 100;
+      });
+      const invoiceDiscountPercent = Number(doc.invoiceDiscountPercent || 0);
+      const settlementAmount = Number(doc.settlementAmount || 0);
+      if (!Number.isFinite(invoiceDiscountPercent) || invoiceDiscountPercent < 0 || invoiceDiscountPercent > 100 ||
+          !Number.isFinite(settlementAmount) || settlementAmount < 0) throw new Error("خصم الفاتورة أو التسوية غير صحيحين.");
+      const invoiceDiscountValue = Math.round(Math.max(0, grossAmount - lineDiscountTotal) * invoiceDiscountPercent) / 100;
+      if (!isReturn && Math.abs(discount - lineDiscountTotal - invoiceDiscountValue - settlementAmount) > 0.03) {
+        throw new Error("إجمالي الخصم والتسوية لا يطابق خصومات البنود وإعداد الفاتورة.");
+      }
       if (doc.quoteId && !isReturn) {
         const quote = state.quotes.find((entry) => entry.id === doc.quoteId);
         if (!quote || quote.status !== "محول إلى فاتورة" || quote.invoiceRef !== doc.code ||
@@ -3871,8 +3896,12 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (Math.abs(taxAmount - orderTax) > 0.01 || Math.abs(discount - orderDiscount) > 0.01) {
           throw new Error("الخصم أو الضريبة لا يطابقان أمر الشراء المعتمد.");
         }
-      } else if (!isReturn && taxAmount > 0) {
+      } else if (!isReturn && (taxAmount > 0 || doc.cart.some((line) => Number(line.taxRate || 0) > 0 || Boolean(line.taxId)))) {
         const lineTaxTotal = totalOf(doc.cart, (line) => {
+          const discountPercent = Number(line.discountPercent || 0);
+          if (!Number.isFinite(discountPercent) || discountPercent < 0 || discountPercent > 100) {
+            throw new Error("نسبة خصم البند يجب أن تكون بين صفر و100.");
+          }
           const rate = Number(line.taxRate || 0);
           if (rate <= 0) {
             if (line.taxId) throw new Error("اختيار الضريبة في أحد البنود غير صحيح.");
@@ -3880,10 +3909,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           }
           const tax = configuredInvoiceTaxes.find((entry) => entry.id === String(line.taxId || ""));
           if (!tax || !Number.isFinite(Number(tax.rate)) || Math.abs(Number(tax.rate) - rate) > 0.0001 || tax.included) {
-            throw new Error("اختر ضريبة بيع/شراء معتمدة من إعدادات النظام لكل بند خاضع للضريبة.");
+            throw new Error("اختر ضريبة غير مضمنة ومعتمدة من إعدادات النظام لكل بند خاضع للضريبة.");
           }
           const lineGross = Number(line.q) * Number(line.p);
-          const lineDiscount = lineGross * Math.max(0, Math.min(100, Number(line.discountPercent || 0))) / 100;
+          const lineDiscount = lineGross * discountPercent / 100;
           return Math.round(Math.max(0, lineGross - lineDiscount) * rate) / 100;
         });
         if (Math.abs(lineTaxTotal - taxAmount) > 0.02) {
@@ -3893,8 +3922,11 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const preferences = state.systemSettings.preferences || {};
       const salesSettings = preferences.sales && typeof preferences.sales === "object" ? preferences.sales as Record<string, unknown> : {};
       const purchasesSettings = preferences.purchases && typeof preferences.purchases === "object" ? preferences.purchases as Record<string, unknown> : {};
-      if (!isReturn && ((isSale && salesSettings.invoiceDiscount === false) || (!isSale && purchasesSettings.invoiceDiscount === false)) && discount > 0) {
+      if (!isReturn && ((isSale && salesSettings.invoiceDiscount === false) || (!isSale && purchasesSettings.invoiceDiscount === false)) && invoiceDiscountPercent > 0) {
         throw new Error("خصم الفاتورة معطل حسب إعدادات النظام.");
+      }
+      if (!isReturn && ((isSale && salesSettings.itemDiscount === false) || (!isSale && purchasesSettings.itemDiscount === false)) && lineDiscountTotal > 0) {
+        throw new Error("خصم بنود الفاتورة معطل حسب إعدادات النظام.");
       }
       if (!isReturn && ((isSale && salesSettings.allowEditPrice === false) || (!isSale && purchasesSettings.allowEditPrice === false))) {
         for (const line of doc.cart) {
@@ -4044,7 +4076,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           item.stock[branchId] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[branchId] || 0), 0);
         } else item.stock[branchId] = Number(item.stock[branchId] || 0) + stockDirection * Number(line.q);
         const detail = variant ? party.n + " · " + variant.color + " · " + variant.size + (variant.model ? " · " + variant.model : "") : party.n;
-        addStockMovement(state, operation, item, branchId, stockDirection * Number(line.q), doc.name, detail, docDate);
+        addStockMovement(state, operation, item, branchId, stockDirection * Number(line.q), doc.name, detail, docDate, doc.id);
       });
       if (isSale && !isReturn && paymentParts) {
         paymentParts.forEach((part) => {
@@ -4164,7 +4196,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           item.stock[branchId] = Number(item.stock[branchId] || 0) + reverseQuantity;
         }
         const detail = party.n + (variant ? " · " + variant.color + " · " + variant.size : "");
-        addStockMovement(state, operation, item, branchId, reverseQuantity, "إلغاء: " + originalName, detail, cancellationDate);
+        addStockMovement(state, operation, item, branchId, reverseQuantity, "إلغاء: " + originalName, detail, cancellationDate, doc.id);
       }
       if (isSale) state.week[6] -= isReturn ? -amount : amount;
       else state.buy -= isReturn ? -amount : amount;
