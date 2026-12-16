@@ -368,8 +368,22 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
 
 function operationPageForPermission(snapshot: ShopSnapshot, operation: ShopOperation): string | null {
   const type = operation.type;
+  const invoiceName = operation.type === "invoice.create"
+    ? String(operation.payload?.invoice && typeof operation.payload.invoice === "object" ? (operation.payload.invoice as Record<string, unknown>).name || "" : "")
+    : operation.type === "invoice.draft.save"
+      ? String(operation.payload?.draft && typeof operation.payload.draft === "object" ? (operation.payload.draft as Record<string, unknown>).name || "" : "")
+      : operation.type === "invoice.draft.delete"
+        ? String(operation.payload?.name || snapshot.invoiceDrafts.find((entry) => entry.id === String(operation.payload?.draftId || ""))?.name || "")
+        : operation.type === "invoice.cancel" || operation.type === "invoice.replace"
+          ? String(snapshot.docs.find((entry) => entry.id === String(operation.payload?.invoiceId || ""))?.originalName || snapshot.docs.find((entry) => entry.id === String(operation.payload?.invoiceId || ""))?.name || "")
+          : "";
+  if (["invoice.create", "invoice.draft.save", "invoice.draft.delete", "invoice.cancel", "invoice.replace"].includes(type)) {
+    if (invoiceName.includes("مشتريات")) return invoiceName === "مرتجع مشتريات" ? "مرتجع مشتريات" : "المشتريات";
+    if (invoiceName === "مرتجع مبيعات" || type === "invoice.cancel" || type === "invoice.replace") return "مرتجع مبيعات";
+    return "إضافة فاتورة";
+  }
   const fixed: Record<string, string> = {
-    sale: "إضافة فاتورة", "invoice.create": "إضافة فاتورة", "invoice.draft.save": "إضافة فاتورة", "invoice.draft.delete": "إضافة فاتورة", "invoice.cancel": "مرتجع مبيعات", "invoice.replace": "مرتجع مبيعات",
+    sale: "إضافة فاتورة",
     "quote.save": "عروض الأسعار", "quote.delete": "عروض الأسعار", "quote.convert": "عروض الأسعار",
     purchase: "إضافة طلب شراء", "purchaseOrder.save": "إضافة طلب شراء", "purchaseOrder.receive": "المشتريات",
     "purchaseOrder.approval": "المشتريات", "purchaseOrder.delete": "المشتريات",
