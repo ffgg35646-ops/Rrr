@@ -1597,67 +1597,396 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     </section>;
   }
   function CustomerPaymentScreen() {
+    type LinkedRow = { invoiceId: string; amount: string };
+    type VoucherRow = ShopSnapshot["vouchers"][number];
+    const [mode, setMode] = useState<"list" | "create" | "view">("list");
     const [date, setDate] = useState(today());
     const [partyId, setPartyId] = useState("");
-    const [account, setAccount] = useState("0");
-    const [type, setType] = useState("قبض");
+    const [methodId, setMethodId] = useState(
+      paymentMethodsForUI.find((method) => method.id === defaultPaymentName || method.name === defaultPaymentName)?.id ||
+      paymentMethodsForUI[0]?.id || "cash"
+    );
+    const [type, setType] = useState<"قبض" | "صرف">("قبض");
     const [amount, setAmount] = useState("");
     const [note, setNote] = useState("");
-    const party = activeParties.find((p) => p.id === partyId && p.c === 1);
+    const [linkedRows, setLinkedRows] = useState<LinkedRow[]>([]);
+    const [selectedId, setSelectedId] = useState("");
+    const [search, setSearch] = useState("");
+    const [filterType, setFilterType] = useState("");
+    const [filtersOpen, setFiltersOpen] = useState(false);
+    const [actionMenuId, setActionMenuId] = useState("");
+    const [pageNumber, setPageNumber] = useState(1);
+    const pageSize = 10;
     const value = Math.round((Number(amount) || 0) * 100) / 100;
-    const outstanding = party ? snapshot.docs.filter((doc) => doc.partyId === partyId && doc.name === "المبيعات" && doc.pay === -1)
-      .reduce((total, doc) => total + Math.max(0, doc.total - (doc.paidAmount || 0)), 0) : 0;
-    const allocations = (() => {
-      let left = Math.round(value * 100) / 100;
-      return snapshot.docs.filter((doc) => doc.partyId === partyId && doc.name === "المبيعات" && doc.pay === -1)
-        .slice().sort((x, y) => String(x.date).localeCompare(String(y.date)) || String(x.createdAt).localeCompare(String(y.createdAt)))
+    const party = activeParties.find((entry) => entry.id === partyId && entry.c === 1);
+    const selectedMethod = paymentMethodsForUI.find((entry) => entry.id === methodId) || paymentMethodsForUI[0];
+    const selectedAccount = selectedMethod ? resolvePaymentAccount(selectedMethod) : 0;
+    const selectedTreasury = selectedMethod?.treasuryId
+      ? snapshot.treasuries.find((entry) => entry.id === selectedMethod.treasuryId && entry.active)
+      : undefined;
+    const accountNames = ["الخزينة", "البنك", "المحفظة"];
+    const customerVouchers = snapshot.vouchers
+      .filter((voucher) => voucher.type === "قبض من عميل" || voucher.type === "رد لعميل")
+      .slice()
+      .sort((left, right) => String(right.createdAt || right.date).localeCompare(String(left.createdAt || left.date)));
+    const selectedVoucher = customerVouchers.find((voucher) => voucher.id === selectedId);
+    const invoiceCandidates = partyId ? snapshot.docs
+      .filter((doc) => doc.partyId === partyId && doc.name === "المبيعات" && doc.pay === -1)
+      .map((doc) => ({
+        doc,
+        due: Math.max(0, Math.round((Number(doc.total || 0) - Number(doc.paidAmount || 0)) * 100) / 100)
+      }))
+      .filter((entry) => entry.due > 0)
+      .sort((left, right) =>
+        String(left.doc.date).localeCompare(String(right.doc.date)) ||
+        String(left.doc.createdAt || "").localeCompare(String(right.doc.createdAt || ""))
+      ) : [];
+    const outstanding = Math.round(invoiceCandidates.reduce((total, entry) => total + entry.due, 0) * 100) / 100;
+    const linkedTotal = Math.round(linkedRows.reduce((total, row) => total + (Number(row.amount) || 0), 0) * 100) / 100;
+    const unallocated = Math.max(0, Math.round((value - linkedTotal) * 100) / 100);
+    const distribute = (customerId: string, total: number): LinkedRow[] => {
+      let remaining = Math.max(0, Math.round((Number(total) || 0) * 100) / 100);
+      return snapshot.docs
+        .filter((doc) => doc.partyId === customerId && doc.name === "المبيعات" && doc.pay === -1)
+        .slice()
+        .sort((left, right) =>
+          String(left.date).localeCompare(String(right.date)) ||
+          String(left.createdAt || "").localeCompare(String(right.createdAt || ""))
+        )
         .map((doc) => {
-          const due = Math.max(0, Math.round((doc.total - (doc.paidAmount || 0)) * 100) / 100);
-          const paid = Math.min(due, left);
-          left = Math.round((left - paid) * 100) / 100;
-          return { doc, due, paid, after: Math.round((due - paid) * 100) / 100 };
-        }).filter((row) => row.due > 0);
-    })();
-    const credit = Math.max(0, Math.round((value - allocations.reduce((n, row) => n + row.paid, 0)) * 100) / 100);
+          const due = Math.max(0, Math.round((Number(doc.total || 0) - Number(doc.paidAmount || 0)) * 100) / 100);
+          const allocated = Math.min(due, remaining);
+          remaining = Math.round((remaining - allocated) * 100) / 100;
+          return { invoiceId: doc.id, amount: allocated > 0 ? allocated.toFixed(2) : "0" };
+        })
+        .filter((row) => Number(row.amount) > 0);
+    };
+    const voucherAmount = (voucher: VoucherRow) => sum(voucher.parts.map(Number));
+    const voucherPartyName = (voucher: VoucherRow) =>
+      snapshot.parties.find((entry) => entry.id === voucher.partyId)?.n || "حساب غير موجود";
+    const voucherInvoices = (voucher: VoucherRow) =>
+      (voucher.allocations || []).map((allocation) => {
+        const invoice = snapshot.docs.find((doc) => doc.id === allocation.invoiceId);
+        return {
+          code: invoice?.code || invoice?.id || allocation.invoiceId,
+          amount: Number(allocation.amount) || 0
+        };
+      });
+    const voucherAccounts = (voucher: VoucherRow) =>
+      voucher.parts.map((part, index) => Number(part) > 0 ? accountNames[index] : "").filter(Boolean).join("، ") || "—";
+    const voucherTreasury = (voucher: VoucherRow) =>
+      voucher.treasuryName ||
+      snapshot.treasuries.find((entry) => entry.id === voucher.treasuryId)?.name ||
+      voucherAccounts(voucher);
+    const voucherStatus = (voucher: VoucherRow) =>
+      voucher.cancelledAt ? "ملغي" : voucher.off ? "موقوف" : "تمت";
+    const voucherNumber = (voucher: VoucherRow) => voucher.code || voucher.id.slice(0, 12);
+    const nextVoucherCode = (voucherDate: string) => {
+      const prefix = String(voucherDate).slice(2, 4) + "-1-";
+      const sequences = snapshot.vouchers
+        .map((voucher) => String(voucher.code || ""))
+        .filter((code) => code.startsWith(prefix))
+        .map((code) => Number(code.slice(prefix.length)))
+        .filter((sequence) => Number.isSafeInteger(sequence) && sequence > 0);
+      return prefix + String(Math.max(0, ...sequences) + 1).padStart(6, "0");
+    };
+    const filteredVouchers = customerVouchers.filter((voucher) => {
+      const invoices = voucherInvoices(voucher).map((entry) => entry.code).join(" ");
+      const text = [
+        voucher.code || voucher.id,
+        voucher.id,
+        voucherPartyName(voucher),
+        voucher.note || "",
+        voucher.methodName || "",
+        invoices
+      ].join(" ").toLowerCase();
+      const queryMatches = !search.trim() || text.includes(search.trim().toLowerCase());
+      const typeMatches = !filterType ||
+        (filterType === "قبض" ? voucher.type === "قبض من عميل" : voucher.type === "رد لعميل");
+      return queryMatches && typeMatches;
+    });
+    const pageCount = Math.max(1, Math.ceil(filteredVouchers.length / pageSize));
+    const currentPage = Math.min(pageNumber, pageCount);
+    const pagedVouchers = filteredVouchers.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+    const openAdd = () => {
+      setDate(today());
+      setPartyId("");
+      setMethodId(paymentMethodsForUI.find((method) => method.id === defaultPaymentName || method.name === defaultPaymentName)?.id || paymentMethodsForUI[0]?.id || "cash");
+      setType("قبض");
+      setAmount("");
+      setNote("");
+      setLinkedRows([]);
+      setSelectedId("");
+      setActionMenuId("");
+      setMode("create");
+    };
+    const openView = (voucher: VoucherRow) => {
+      setSelectedId(voucher.id);
+      setActionMenuId("");
+      setMode("view");
+    };
+    const closeModal = () => setMode("list");
+    const handlePartyChange = (nextPartyId: string) => {
+      setPartyId(nextPartyId);
+      setLinkedRows(type === "قبض" ? distribute(nextPartyId, value) : []);
+    };
+    const handleAmountChange = (raw: string) => {
+      setAmount(raw);
+      setLinkedRows(type === "قبض" && partyId ? distribute(partyId, Number(raw) || 0) : []);
+    };
+    const addLinkedInvoice = () => {
+      const nextInvoice = invoiceCandidates.find((entry) => !linkedRows.some((row) => row.invoiceId === entry.doc.id));
+      if (!nextInvoice) return feedback("لا توجد فاتورة آجلة أخرى غير مضافة لهذا العميل.", "error");
+      setLinkedRows((rows) => [...rows, { invoiceId: nextInvoice.doc.id, amount: "0" }]);
+    };
+    const changeLinkedInvoice = (index: number, invoiceId: string) => {
+      if (linkedRows.some((row, rowIndex) => rowIndex !== index && row.invoiceId === invoiceId)) {
+        return feedback("الفاتورة مضافة بالفعل.", "error");
+      }
+      setLinkedRows((rows) => rows.map((row, rowIndex) => rowIndex === index ? { ...row, invoiceId } : row));
+    };
+    const changeLinkedAmount = (index: number, raw: string) => {
+      setLinkedRows((rows) => rows.map((row, rowIndex) => rowIndex === index ? { ...row, amount: raw } : row));
+    };
+    const fillOutstanding = () => {
+      setAmount(outstanding.toFixed(2));
+      setLinkedRows(distribute(partyId, outstanding));
+    };
     const save = async (event: FormEvent) => {
       event.preventDefault();
-      if (!partyId || !party) return feedback("اختر العميل.", "error");
+      if (!party || !partyId) return feedback("اختر العميل من الحسابات الفعلية.", "error");
+      if (!date) return feedback("تاريخ العملية مطلوب.", "error");
       if (!Number.isFinite(value) || value <= 0) return feedback("أدخل مبلغًا صحيحًا أكبر من صفر.", "error");
-      const accountIndex = Number(account);
-      const parts = [0, 0, 0]; parts[accountIndex] = value;
-      const voucherType = type === "قبض" ? "قبض من عميل" : "رد لعميل";
-      if (!(await run("voucher.create", { voucher: {
-        id: makeId(), type: voucherType, partyId, parts, note, date,
-        allocations: type === "قبض" ? allocations.filter((row) => row.paid > 0).map((row) => ({ invoiceId: row.doc.id, amount: row.paid })) : []
-      } }))) return;
-      setAmount(""); setNote(""); setPartyId(""); setDate(today());
+      if (!selectedMethod) return feedback("لا توجد طريقة دفع متاحة في إعدادات النظام.", "error");
+      if (type === "قبض" && linkedTotal > value + 0.009) return feedback("إجمالي توزيع الفواتير أكبر من مبلغ السند.", "error");
+      const accountIndex = resolvePaymentAccount(selectedMethod);
+      if (!Number.isInteger(accountIndex) || accountIndex < 0 || accountIndex > 2) return feedback("طريقة الدفع مرتبطة بحساب غير صالح.", "error");
+      const parts = [0, 0, 0];
+      parts[accountIndex] = value;
+      const voucher = {
+        id: makeId(),
+        code: nextVoucherCode(date),
+        type: type === "قبض" ? "قبض من عميل" : "رد لعميل",
+        partyId,
+        parts,
+        note: note.trim(),
+        date,
+        allocations: type === "قبض"
+          ? linkedRows.filter((row) => Number(row.amount) > 0).map((row) => ({ invoiceId: row.invoiceId, amount: Math.round(Number(row.amount) * 100) / 100 }))
+          : [],
+        paymentMethodId: selectedMethod.id,
+        methodName: selectedMethod.name,
+        treasuryId: selectedMethod.treasuryId || "",
+        treasuryName: selectedTreasury?.name || "",
+        createdBy: username || "",
+        createdAt: new Date().toISOString()
+      };
+      if (!(await run("voucher.create", { voucher }))) return;
+      setMode("list");
+      setSelectedId(voucher.id);
+      setAmount("");
+      setNote("");
+      setPartyId("");
+      setLinkedRows([]);
+      setDate(today());
     };
-    return <>
-      <SummaryCards items={[[ "رصيد العميل", formatMoney(party?.bal || 0) ], [ "فواتير آجلة متبقية", formatMoney(outstanding) ], [ "مبلغ العملية", formatMoney(value) ]]} />
-      <Panel title="إضافة عملية دفع عميل" hint="تسجيل قبض أو رد مبلغ وربطه بالفواتير الآجلة تلقائيًا من الأقدم">
-        <form className="erp-form-grid" onSubmit={save}>
-          <Field label="التاريخ"><TextInput type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></Field>
-          <Field label="العميل"><SelectInput value={partyId} onChange={(e) => setPartyId(e.target.value)} required><option value="">اختر العميل</option>{activeParties.filter((p) => p.c === 1).map((p) => <option key={p.id} value={p.id}>{p.n}</option>)}</SelectInput></Field>
-          <Field label="طريقة الدفع"><SelectInput value={account} onChange={(e) => setAccount(e.target.value)}><option value="0">نقدي · الخزينة</option><option value="1">تحويل بنكي · البنك</option><option value="2">بطاقة · المحفظة</option></SelectInput></Field>
-          <Field label="نوع العملية"><SelectInput value={type} onChange={(e) => setType(e.target.value)}><option value="قبض">قبض</option><option value="صرف">صرف</option></SelectInput></Field>
-          <Field label="المبلغ"><TextInput type="number" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} required /></Field>
-          <Field label="ملاحظات"><TextInput value={note} onChange={(e) => setNote(e.target.value)} /></Field>
-          {type === "قبض" && partyId && <div className="erp-full-width">
-            <Panel title="توزيع المبلغ على الفواتير من الأقدم">
-              <DataTable headers={["الفاتورة", "المتبقي قبل", "المسدد", "المتبقي بعد", "الحالة"]}>
-                {allocations.map(({ doc, due, paid, after }) => <tr key={doc.id}><td>{doc.code || dateText(doc.date)}</td><td>{formatMoney(due)}</td><td>{formatMoney(paid)}</td><td>{formatMoney(after)}</td><td>{after === 0 ? "مدفوعة" : paid > 0 ? "مدفوعة جزئيًا" : "غير مدفوعة"}</td></tr>)}
-                {!allocations.length && <Empty />}
-              </DataTable>
-              <p>رصيد زائد للعميل: <b>{formatMoney(credit)}</b></p>
-            </Panel>
-          </div>}
-          <div className="erp-form-actions"><Action type="submit">حفظ العملية · {formatMoney(value)}</Action></div>
-        </form>
-      </Panel>
+    const cancelVoucher = async (voucher: VoucherRow) => {
+      if (voucher.off || voucher.cancelledAt) return;
+      const label = voucherNumber(voucher);
+      if (!window.confirm("سيتم إلغاء السند " + label + " وعكس أثره على الأرصدة والفواتير المرتبطة. هل تريد المتابعة؟")) return;
+      setActionMenuId("");
+      await run("voucher.cancel", { voucherId: voucher.id, cancelledBy: username || "" });
+    };
+    const shareVoucher = async (voucher: VoucherRow) => {
+      const lines = [
+        snapshot.name,
+        "السند: " + voucherNumber(voucher),
+        "العميل: " + voucherPartyName(voucher),
+        "النوع: " + (voucher.type === "قبض من عميل" ? "قبض" : "صرف"),
+        "التاريخ: " + dateText(voucher.date),
+        "المبلغ: " + formatMoney(voucherAmount(voucher)),
+        "طريقة الدفع: " + (voucher.methodName || voucherAccounts(voucher)),
+        "البيان: " + (voucher.note || "—")
+      ];
+      try {
+        if (navigator.share) await navigator.share({ title: "سند " + voucherNumber(voucher), text: lines.join("\n") });
+        else if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(lines.join("\n"));
+          feedback("تم نسخ تفاصيل السند.");
+        } else window.prompt("انسخ تفاصيل السند:", lines.join("\n"));
+      } catch (error) {
+        if (!(error instanceof DOMException && error.name === "AbortError")) feedback("تعذرت مشاركة السند على هذا الجهاز.", "error");
+      }
+    };
+    const renderList = () => <>
+      <div className="payment-toolbar">
+        <div className="payment-toolbar-group">
+          <button type="button" className="payment-btn payment-btn--primary" onClick={openAdd}><span>＋</span> إضافة</button>
+          <button type="button" className="payment-btn payment-btn--light" onClick={() => setFiltersOpen((open) => !open)}>⌕ البحث والتصفية</button>
+        </div>
+        <nav className="payment-breadcrumb" aria-label="مسار التنقل"><span>الرئيسية</span><i>‹</i><span>المبيعات</span><i>‹</i><b>مدفوعات العملاء</b></nav>
+      </div>
+      <div className={"payment-filter-panel" + (filtersOpen ? " is-open" : "")}>
+        <label className="payment-field"><span>السند أو العميل أو الفاتورة</span><input value={search} onChange={(event) => { setSearch(event.target.value); setPageNumber(1); }} placeholder="ابحث برقم السند أو اسم العميل أو الفاتورة" /></label>
+        <label className="payment-field"><span>نوع العملية</span><select value={filterType} onChange={(event) => { setFilterType(event.target.value); setPageNumber(1); }}><option value="">كل العمليات</option><option value="قبض">قبض</option><option value="صرف">صرف</option></select></label>
+        <button type="button" className="payment-btn payment-btn--light" onClick={() => { setSearch(""); setFilterType(""); setPageNumber(1); }}>إعادة ضبط</button>
+      </div>
+      <div className="payment-table-wrap"><table className="payment-table">
+        <thead><tr><th className="payment-actions-column">الخيارات</th><th>الحالة</th><th>التاريخ</th><th>الفواتير المرتبطة</th><th>الخزينة / الحساب</th><th>المبلغ</th><th>نوع العملية</th><th>العميل</th><th>السند</th><th>الرقم</th></tr></thead>
+        <tbody>
+          {pagedVouchers.map((voucher) => <tr key={voucher.id}>
+            <td><div className="payment-row-menu">
+              <button type="button" className="payment-dots" aria-label="خيارات السند" aria-expanded={actionMenuId === voucher.id} onClick={() => setActionMenuId((current) => current === voucher.id ? "" : voucher.id)}>⋮</button>
+              {actionMenuId === voucher.id && <div className="payment-action-menu">
+                <button type="button" onClick={() => openView(voucher)}>عرض التفاصيل</button>
+                <button type="button" onClick={() => { openView(voucher); void shareVoucher(voucher); }}>مشاركة التفاصيل</button>
+                {!voucher.off && !voucher.cancelledAt && <button type="button" className="is-danger" onClick={() => void cancelVoucher(voucher)}>إلغاء السند وعكسه</button>}
+              </div>}
+            </div></td>
+            <td><span className={"payment-status" + (voucher.off || voucher.cancelledAt ? " payment-status--cancelled" : "")}>{voucherStatus(voucher)}</span></td>
+            <td>{dateText(voucher.date)}</td>
+            <td title={voucherInvoices(voucher).map((entry) => entry.code).join("، ")}>{voucherInvoices(voucher).map((entry) => entry.code).join("، ") || "—"}</td>
+            <td>{voucherTreasury(voucher)}</td>
+            <td><strong>{formatMoney(voucherAmount(voucher))}</strong></td>
+            <td>{voucher.type === "قبض من عميل" ? "قبض" : "صرف"}</td>
+            <td>{voucherPartyName(voucher)}</td>
+            <td><b>{voucherNumber(voucher)}</b></td>
+            <td title={voucher.id}>{voucher.id.slice(-8)}</td>
+          </tr>)}
+          {!pagedVouchers.length && <tr><td colSpan={10} className="payment-empty">لا توجد مدفوعات مسجلة تطابق البحث الحالي. ستظهر هنا السجلات الفعلية بعد تسجيل العمليات.</td></tr>}
+        </tbody>
+      </table></div>
+      <div className="payment-pagination">
+        <button type="button" className="payment-page-button" disabled={currentPage <= 1} onClick={() => setPageNumber((page) => Math.max(1, page - 1))}>‹</button>
+        <span className="payment-page-current">{currentPage}</span>
+        <button type="button" className="payment-page-button" disabled={currentPage >= pageCount} onClick={() => setPageNumber((page) => Math.min(pageCount, page + 1))}>›</button>
+        <span>الصفحة</span>
+        <input type="number" min="1" max={pageCount} value={currentPage} onChange={(event) => setPageNumber(Math.max(1, Math.min(pageCount, Number(event.target.value) || 1)))} />
+        <span>من {pageCount}</span>
+        <small>الإجمالي {filteredVouchers.length}</small>
+      </div>
     </>;
+    const renderAllocationRows = () => <>
+      <table className="payment-linked-table">
+        <thead><tr><th>الفاتورة</th><th>الإجمالي</th><th>المتبقي</th><th>المبلغ الموزع</th><th></th></tr></thead>
+        <tbody>
+          {linkedRows.map((row, index) => {
+            const invoice = invoiceCandidates.find((entry) => entry.doc.id === row.invoiceId);
+            const choices = invoiceCandidates.filter((entry) =>
+              entry.doc.id === row.invoiceId || !linkedRows.some((other, otherIndex) => otherIndex !== index && other.invoiceId === entry.doc.id)
+            );
+            return <tr key={row.invoiceId}>
+              <td><select value={row.invoiceId} onChange={(event) => changeLinkedInvoice(index, event.target.value)}>
+                {choices.map((entry) => <option key={entry.doc.id} value={entry.doc.id}>{entry.doc.code || dateText(entry.doc.date)}</option>)}
+              </select></td>
+              <td><span className="payment-readonly-number">{formatMoney(invoice?.doc.total || 0)}</span></td>
+              <td><span className="payment-readonly-number">{formatMoney(invoice?.due || 0)}</span></td>
+              <td><input type="number" min="0" max={invoice?.due || 0} step="0.01" value={row.amount} onChange={(event) => changeLinkedAmount(index, event.target.value)} /></td>
+              <td><button type="button" className="payment-remove-line" aria-label="إزالة الفاتورة" onClick={() => setLinkedRows((rows) => rows.filter((_, rowIndex) => rowIndex !== index))}>×</button></td>
+            </tr>;
+          })}
+          {!linkedRows.length && <tr><td colSpan={5} className="payment-empty">لا توجد فواتير آجلة مفتوحة لهذا العميل، أو لم يتم توزيع مبلغ عليها بعد.</td></tr>}
+        </tbody>
+      </table>
+      <div className="payment-linked-footer">
+        <button type="button" className="payment-btn payment-btn--primary" onClick={addLinkedInvoice}>＋ إضافة فاتورة</button>
+        <div><span>إجمالي التوزيع</span><b>{formatMoney(linkedTotal)}</b><span>غير موزع</span><b>{formatMoney(unallocated)}</b></div>
+      </div>
+    </>;
+    const renderCreate = () => <form className="payment-form" onSubmit={(event) => void save(event)}>
+      <div className="payment-form-grid">
+        <label className="payment-field"><span>التاريخ <b>*</b></span><input type="date" value={date} onChange={(event) => setDate(event.target.value)} required /></label>
+        <label className="payment-field"><span>العميل <b>*</b></span><select value={partyId} onChange={(event) => handlePartyChange(event.target.value)} required><option value="">اختر العميل</option>{activeParties.filter((entry) => entry.c === 1).map((entry) => <option key={entry.id} value={entry.id}>{entry.n} · {formatMoney(entry.bal)}</option>)}</select></label>
+      </div>
+      <div className="payment-form-grid">
+        <div className="payment-field"><span>طريقة الدفع <b>*</b></span>
+          <select value={methodId} onChange={(event) => setMethodId(event.target.value)} required>
+            {paymentMethodsForUI.map((method) => <option key={method.id} value={method.id}>{method.name}</option>)}
+          </select>
+        </div>
+        <div className="payment-field"><span>الخزينة / الحساب المرتبط</span><div className="payment-readonly-number">{selectedTreasury?.name || accountNames[selectedAccount] || "—"}</div></div>
+        <label className="payment-field"><span>نوع العملية <b>*</b></span><select value={type} onChange={(event) => {
+          const nextType = event.target.value as "قبض" | "صرف";
+          setType(nextType);
+          setLinkedRows(nextType === "قبض" && partyId ? distribute(partyId, value) : []);
+        }}><option value="قبض">قبض من العميل</option><option value="صرف">صرف / رد للعميل</option></select></label>
+        <label className="payment-field"><span>المبلغ <b>*</b></span><input type="number" min="0.01" step="0.01" value={amount} onChange={(event) => handleAmountChange(event.target.value)} required />
+          {type === "قبض" && partyId && outstanding > 0 && <button type="button" className="payment-full-balance" onClick={fillOutstanding}>تحصيل كامل رصيد الفواتير الآجلة · {formatMoney(outstanding)}</button>}
+        </label>
+      </div>
+      {type === "قبض" && partyId && <section className="payment-invoices-section">
+        <div className="payment-section-heading"><b>ربط الفواتير بالدفعة</b><span>الفواتير الفعلية المفتوحة لهذا العميل، مرتبة من الأقدم</span></div>
+        {renderAllocationRows()}
+        {linkedTotal > value + 0.009 && <p className="payment-validation-error">إجمالي التوزيع أكبر من مبلغ السند.</p>}
+      </section>}
+      <div className="payment-notes-section">
+        <label className="payment-field"><span>الوصف / ملاحظات</span><textarea value={note} onChange={(event) => setNote(event.target.value)} rows={3} /></label>
+        <div className="payment-data-note"><b>ربط محاسبي مباشر</b><span>حفظ السند يستخدم عملية القبض / رد العميل الموجودة، ويحدّث الرصيد وحساب الدفع والفواتير المرتبطة داخل بيانات النظام.</span></div>
+      </div>
+      <div className="payment-modal-footer">
+        <button type="submit" className="payment-btn payment-btn--success">حفظ العملية · {formatMoney(value)}</button>
+        <button type="button" className="payment-btn payment-btn--light" onClick={closeModal}>إغلاق</button>
+      </div>
+    </form>;
+    const renderView = (voucher: VoucherRow) => {
+      const allocations = voucherInvoices(voucher);
+      const reversed = voucher.off || Boolean(voucher.cancelledAt);
+      return <>
+        <div className="payment-summary-grid">
+          <article><small>العميل</small><b className="payment-value-link">{voucherPartyName(voucher)}</b></article>
+          <article><small>المستند</small><div className="payment-document-actions"><button type="button" onClick={() => void printDocument()}>طباعة</button><button type="button" onClick={() => void saveDocumentPdf()}>PDF</button><button type="button" onClick={() => void shareVoucher(voucher)}>مشاركة</button></div></article>
+          <article><small>الحالة</small><b className={reversed ? "payment-value-danger" : "payment-value-green"}>{voucherStatus(voucher)}</b></article>
+          <article><small>رقم السند</small><b className="payment-value-link">{voucherNumber(voucher)}</b></article>
+          <article><small>المستخدم</small><b>{voucher.createdBy || "غير مسجل في السجل القديم"}</b></article>
+        </div>
+        <div className="payment-view-meta">
+          <div><small>التاريخ</small><b>{dateText(voucher.date)}</b></div>
+          <div><small>نوع العملية</small><b>{voucher.type === "قبض من عميل" ? "قبض" : "صرف / رد لعميل"}</b></div>
+          <div><small>طريقة الدفع</small><b>{voucher.methodName || voucherAccounts(voucher)}</b></div>
+          <div><small>الخزينة / الحساب</small><b>{voucherTreasury(voucher)}</b></div>
+          <div><small>المبلغ</small><b>{formatMoney(voucherAmount(voucher))}</b></div>
+        </div>
+        {voucher.type === "قبض من عميل" && <section className="payment-invoices-section">
+          <div className="payment-section-heading"><b>الفواتير المرتبطة</b><span>توزيع محفوظ داخل السند</span></div>
+          <table className="payment-linked-table"><thead><tr><th>الفاتورة</th><th>المبلغ المسدد</th></tr></thead><tbody>
+            {allocations.map((entry) => <tr key={entry.code}><td>{entry.code}</td><td>{formatMoney(entry.amount)}</td></tr>)}
+            {!allocations.length && <tr><td colSpan={2} className="payment-empty">لا يوجد توزيع فواتير مسجل لهذا السند.</td></tr>}
+          </tbody></table>
+        </section>}
+        <div className="payment-notes-section payment-view-notes">
+          <div><small>الوصف / ملاحظات</small><p>{voucher.note || "لا توجد ملاحظات محفوظة."}</p></div>
+          <div><small>معرّف السجل</small><p dir="ltr">{voucher.id}</p></div>
+        </div>
+        {voucher.cancelledAt && <div className="payment-cancel-note">تم إلغاء السند بتاريخ {dateText(voucher.cancelledAt.slice(0, 10))} بواسطة {voucher.cancelledBy || "مستخدم غير محدد"} مع عكس أثره المحاسبي.</div>}
+        <div className="payment-modal-footer">
+          {!reversed && <button type="button" className="payment-btn payment-btn--danger" onClick={() => void cancelVoucher(voucher)}>إلغاء السند وعكسه</button>}
+          <button type="button" className="payment-btn payment-btn--light" onClick={closeModal}>إغلاق</button>
+        </div>
+      </>;
+    };
+    return <section className="payment-page">
+      {mode === "list" && renderList()}
+      {(mode === "create" || (mode === "view" && selectedVoucher)) && <div className="payment-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) closeModal(); }}>
+        <section className="payment-modal" role="dialog" aria-modal="true" aria-label={mode === "create" ? "إضافة عملية دفع عميل" : "عرض عملية دفع عميل"}>
+          <header className="payment-modal-header"><h2>{mode === "create" ? "إضافة عملية دفع عميل" : "عرض عملية دفع عميل"}</h2><button type="button" aria-label="إغلاق" onClick={closeModal}>×</button></header>
+          <div className="payment-modal-body">{mode === "create" ? renderCreate() : selectedVoucher ? renderView(selectedVoucher) : null}</div>
+        </section>
+      </div>}
+      {mode === "view" && selectedVoucher && <div className="payment-print-sheet">
+        <header><div><h1>{snapshot.name}</h1><p>سند {selectedVoucher.type === "قبض من عميل" ? "قبض عميل" : "رد مبلغ لعميل"}</p></div><div><b>{voucherNumber(selectedVoucher)}</b><p>{dateText(selectedVoucher.date)}</p></div></header>
+        <div className="payment-print-meta"><p>العميل: {voucherPartyName(selectedVoucher)}</p><p>نوع العملية: {selectedVoucher.type === "قبض من عميل" ? "قبض" : "صرف / رد"}</p><p>طريقة الدفع: {selectedVoucher.methodName || voucherAccounts(selectedVoucher)}</p><p>الحساب: {voucherTreasury(selectedVoucher)}</p><p>المستخدم: {selectedVoucher.createdBy || "—"}</p><p>الحالة: {voucherStatus(selectedVoucher)}</p></div>
+        <table><thead><tr><th>الفاتورة</th><th>المبلغ</th></tr></thead><tbody>
+          {voucherInvoices(selectedVoucher).map((entry) => <tr key={entry.code}><td>{entry.code}</td><td>{formatMoney(entry.amount)}</td></tr>)}
+          {!voucherInvoices(selectedVoucher).length && <tr><td colSpan={2}>لا توجد فواتير مرتبطة</td></tr>}
+        </tbody></table>
+        <div className="payment-print-total"><b>إجمالي السند: {formatMoney(voucherAmount(selectedVoucher))}</b></div>
+        <p className="payment-print-notes">البيان: {selectedVoucher.note || "—"}</p>
+      </div>}
+    </section>;
   }
 
-  function PosScreen() {
+
+    function PosScreen() {
     type Payment = { account: number; amount: number };
     type Cart = { id: string; partyId: string; lines: InvoiceLine[]; discount: number; discountApprovedBy?: string; payments: Payment[] };
     const blank = (): Cart => ({ id: makeId(), partyId: activeParties.find((x) => x.c === 1)?.id || "", lines: [], discount: 0, payments: [] });
