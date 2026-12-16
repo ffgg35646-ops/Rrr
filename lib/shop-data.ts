@@ -17,7 +17,7 @@ export type Party = {
   id: string; n: string; phone: string; c: 0 | 1; bal: number; off?: boolean; branchId?: string;
   code?: string; kind?: "فردي" | "تجاري"; nationalId?: string; taxNumber?: string; commercialRegister?: string;
   creditLimit?: number;
-  contactName?: string; email?: string; address1?: string; address2?: string; district?: string; responsibleUserId?: string;
+  contactName?: string; mobile?: string; email?: string; address1?: string; address2?: string; district?: string; responsibleUserId?: string;
   city?: string; postalCode?: string; province?: string; country?: string; notes?: string;
   contacts?: PartyContact[]; attachments?: PartyAttachment[]; customData?: Record<string, string>;
 };
@@ -3460,6 +3460,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const input = payload.party as Party;
       if (!input || !String(input.n || "").trim()) throw new Error("اسم العميل أو المورد مطلوب.");
       const existing = input.id ? state.parties.find((x) => x.id === input.id) : undefined;
+      const requestedCode = String(input.code || "").trim();
+      if (requestedCode && state.parties.some((entry) => entry.id !== input.id && String(entry.code || "").trim().toLocaleLowerCase() === requestedCode.toLocaleLowerCase())) {
+        throw new Error("كود العميل أو المورد مستخدم بالفعل.");
+      }
       const partyBranchId = String(input.branchId || existing?.branchId || "");
       if (partyBranchId && !state.branches.some((branch) => branch.id === partyBranchId && !branch.off)) throw new Error("الفرع المحدد للعميل أو المورد غير موجود أو غير نشط.");
       const clientSettings = state.systemSettings.preferences?.clients;
@@ -3531,6 +3535,28 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const party = state.parties.find((x) => x.id === String(payload.partyId));
       if (!party) throw new Error("الحساب غير موجود.");
       party.off = Boolean(payload.off);
+      break;
+    }
+    case "party.delete": {
+      const partyId = String(payload.partyId || "");
+      const party = state.parties.find((entry) => entry.id === partyId);
+      if (!party) throw new Error("العميل غير موجود.");
+      if (partyId === "party-cash" || partyId === "party-supplier-cash") throw new Error("لا يمكن حذف حسابات النقدية الافتراضية.");
+      const hasPartyReference = (value: unknown, depth = 0): boolean => {
+        if (depth > 12 || value === null || typeof value !== "object") return false;
+        if (Array.isArray(value)) return value.some((entry) => hasPartyReference(entry, depth + 1));
+        const record = value as Record<string, unknown>;
+        if (String(record.partyId || "") === partyId) return true;
+        return Object.values(record).some((entry) => hasPartyReference(entry, depth + 1));
+      };
+      const relatedCollections: unknown[] = [
+        state.docs, state.quotes, state.purchaseOrders, state.vouchers, state.checks,
+        state.partyLog, state.deliveryOrders, state.crmLeads, state.businessSystems
+      ];
+      if (relatedCollections.some((collection) => hasPartyReference(collection))) {
+        throw new Error("لا يمكن حذف العميل لوجود فواتير أو سندات أو حركات أو سجلات مرتبطة به. استخدم الأرشفة بدلًا من ذلك.");
+      }
+      state.parties = state.parties.filter((entry) => entry.id !== partyId);
       break;
     }
     case "system.settings.save": {
