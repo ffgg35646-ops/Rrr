@@ -275,7 +275,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   const coreWorkflowLinks = selected?.key === "clothing-commerce" ? ({
     "module-02": [{ label: "فتح كتالوج الأصناف المرتبط بالمخزون والفواتير", page: "الأصناف" }],
     "module-04": [{ label: "فتح المخزون والباركود", page: "المخزون" }],
-    "module-05": [{ label: "إنشاء فاتورة بيع أو مرتجع", page: "المبيعات" }],
+    "module-05": [{ label: "إنشاء فاتورة بيع", page: "المبيعات" }, { label: "تسجيل مرتجع مبيعات", page: "مرتجع مبيعات" }],
     "module-06": [{ label: "إنشاء طلب شراء للمورد", page: "إضافة طلب شراء" }],
     "module-07": [{ label: "إدارة عروض وطلبات الملابس", page: "إدارة نشاط الملابس" }],
     "module-08": [{ label: "فتح تقارير المبيعات والمخزون", page: "مركز التقارير" }]
