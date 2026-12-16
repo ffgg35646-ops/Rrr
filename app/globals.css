@@ -1415,6 +1415,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .rrr-invoice-template-body { display:grid; grid-template-columns:1.1fr .9fr; gap:14px; padding:16px; }
 .rrr-invoice-preview-frame { display:flex; min-height:300px; align-items:flex-start; justify-content:center; overflow:auto; padding:12px; border-radius:8px; background:#6b7280; }
 .rrr-invoice-preview-frame .rrr-invoice-print-document { display:block; width:100%; min-height:0; margin:0; padding:12px; border-radius:2px; font-size:9px; }
+.rrr-invoice-preview-frame .rrr-invoice-print-document { display:block !important; }
 .rrr-invoice-preview-frame .rrr-invoice-print-document.thermal { width:80mm; min-width:80mm; }
 .rrr-invoice-template-options { display:flex; flex-direction:column; gap:8px; }
 .rrr-invoice-template-options label { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:10px 12px; border:1px solid #d8dee6; border-radius:7px; cursor:pointer; }
