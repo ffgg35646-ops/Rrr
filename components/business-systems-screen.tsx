@@ -272,6 +272,14 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       .map((row) => String(row[reference[1]] || "").trim()).filter(Boolean);
     return options.length ? { ...field, options: [...new Set(options)] } : field;
   }) : baseActiveFields;
+  const clothingCoreLinks = selected?.key === "clothing-commerce" ? ({
+    "module-02": [{ label: "فتح كتالوج الأصناف المرتبط بالمخزون والفواتير", page: "الأصناف" }],
+    "module-04": [{ label: "فتح المخزون والباركود", page: "المخزون" }],
+    "module-05": [{ label: "إنشاء فاتورة بيع أو مرتجع", page: "المبيعات" }],
+    "module-06": [{ label: "إنشاء طلب شراء للمورد", page: "إضافة طلب شراء" }],
+    "module-07": [{ label: "إدارة عروض وطلبات الملابس", page: "إدارة نشاط الملابس" }],
+    "module-08": [{ label: "فتح تقارير المبيعات والمخزون", page: "مركز التقارير" }]
+  } as Record<string, Array<{ label: string; page: string }>>) : null;
   const rows = selected && activeModuleDef && Array.isArray(allData[selected.key]?.[activeModuleDef.key]) ? allData[selected.key][activeModuleDef.key] : EMPTY_ROWS;
   const isRestaurantOrder = selected?.key === "restaurant" && ["module-04", "module-05"].includes(activeModuleDef?.key || "");
   const restaurantMenu = allData.restaurant?.["module-03"] || [];
@@ -508,6 +516,10 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       <div className="erp-page-title"><div><span>{selected.english}</span><h2>{activeModuleDef.label}</h2>{selected.key === "restaurant" && activeModuleDef.key === "module-06" && <small>تذاكر المطبخ تُنشأ تلقائيًا من الطلبات وتُدار من هذه الشاشة.</small>}</div>{!(selected.key === "restaurant" && activeModuleDef.key === "module-06") && <button type="button" className="erp-action primary" onClick={openNew}>إضافة سجل جديد</button>}</div>
       {message && <div className="erp-message" role="status">{message}</div>}
       <label className="erp-field"><span>بحث داخل السجلات</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="ابحث بالاسم أو الرقم أو الحالة..." /></label>
+      {clothingCoreLinks?.[activeModuleDef.key] && <section className="erp-panel">
+        <p className="erp-muted">لإكمال دورة الملابس على المخزون والفواتير والحسابات المشتركة، استخدم الشاشة المرتبطة أدناه. السجل العام هنا لا يتحول تلقائيًا إلى صنف مخزني أو فاتورة بيع.</p>
+        <div className="erp-form-actions">{clothingCoreLinks[activeModuleDef.key].map((link) => <button key={link.page} type="button" className="erp-action primary" onClick={() => onNavigate(link.page)}>{link.label}</button>)}</div>
+      </section>}
       {(editing || Object.keys(form).length > 0) && <form className="erp-form-grid" onSubmit={save}>
         {isRestaurantOrder && <section className="erp-panel restaurant-order-lines">
           <div className="erp-panel-heading"><h3>أصناف الطلب</h3><small>{orderLines.length} أصناف</small></div>
