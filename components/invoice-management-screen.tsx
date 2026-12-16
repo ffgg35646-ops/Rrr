@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent, type ReactNode, type ButtonHTMLAttributes } from "react";
 import { formatMoney, getAvailableReturnQuantity, getItemStock, type Branch, type InvoiceDoc, type InvoiceDraft, type InvoiceLine, type ShopItem, type ShopSnapshot } from "@/lib/shop-data";
 import { printDocument, saveDocumentPdf } from "@/lib/desktop-print";
 
@@ -40,13 +40,13 @@ const dateLabel = (value?: string) => {
 };
 const sameKind = (doc: InvoiceDoc, name: string) => doc.name === name || doc.originalName === name;
 
-function Field({ label, children, className = "" }: { label: string; children: React.ReactNode; className?: string }) {
+function Field({ label, children, className = "" }: { label: string; children: ReactNode; className?: string }) {
   return <label className={"rrr-invoice-field " + className}><span>{label}</span>{children}</label>;
 }
-function Action({ children, kind = "primary", ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & { kind?: "primary" | "secondary" | "danger" }) {
+function Action({ children, kind = "primary", ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { kind?: "primary" | "secondary" | "danger" }) {
   return <button {...props} className={"rrr-invoice-action " + kind + (props.className ? " " + props.className : "")}>{children}</button>;
 }
-function Modal({ children, onClose, wide = false }: { children: React.ReactNode; onClose: () => void; wide?: boolean }) {
+function Modal({ children, onClose, wide = false }: { children: ReactNode; onClose: () => void; wide?: boolean }) {
   return <div className="rrr-invoice-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <section className={"rrr-invoice-modal" + (wide ? " wide" : "")} role="dialog" aria-modal="true">{children}</section>
   </div>;
@@ -116,6 +116,7 @@ export default function InvoiceManagementScreen(props: Props) {
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
   const [selectedTemplateId, setSelectedTemplateId] = useState("");
   const [printDocId, setPrintDocId] = useState("");
+  const [printAction, setPrintAction] = useState<"print" | "pdf" | null>(null);
   const [receiptDocId, setReceiptDocId] = useState("");
   const [receiptParts, setReceiptParts] = useState<[string, string, string]>(["", "", ""]);
   const [receiptNote, setReceiptNote] = useState("");
@@ -574,32 +575,26 @@ export default function InvoiceManagementScreen(props: Props) {
   };
   const printCurrent = (doc: InvoiceDoc) => {
     setPrintDocId(doc.id);
+    setPrintAction("print");
   };
   useEffect(() => {
-    if (!printDocId) return;
+    if (!printDocId || !printAction) return;
     const frame = window.requestAnimationFrame(() => {
       void (async () => {
         try {
-          await printDocument();
+          if (printAction === "pdf") await saveDocumentPdf();
+          else await printDocument();
         } finally {
           setPrintDocId("");
+          setPrintAction(null);
         }
       })();
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [printDocId]);
-  const savePdf = async (doc: InvoiceDoc) => {
+  }, [printDocId, printAction]);
+  const savePdf = (doc: InvoiceDoc) => {
     setPrintDocId(doc.id);
-    const frame = window.requestAnimationFrame(() => {
-      void (async () => {
-        try {
-          await saveDocumentPdf();
-        } finally {
-          setPrintDocId("");
-        }
-      })();
-    });
-    window.setTimeout(() => window.cancelAnimationFrame(frame), 15000);
+    setPrintAction("pdf");
   };
   const shareInvoice = async (doc: InvoiceDoc) => {
     const party = partyOf(doc);
@@ -964,7 +959,7 @@ export default function InvoiceManagementScreen(props: Props) {
             {!templates.length && <p className="rrr-invoice-muted">لا توجد قوالب معرفة في إعدادات النظام. أضف قالبًا من إعدادات الطباعة قبل الاعتماد.</p>}
           </div>
         </div>
-        <footer className="rrr-invoice-modal-footer"><Action kind="secondary" onClick={() => setTemplateModalOpen(false)}>إغلاق</Action><Action onClick={() => { if (doc) { setTemplateModalOpen(false); setPrintDocId(doc.id); } }} disabled={!doc}>طباعة / PDF</Action></footer>
+        <footer className="rrr-invoice-modal-footer"><Action kind="secondary" onClick={() => setTemplateModalOpen(false)}>إغلاق</Action><Action onClick={() => { if (doc) { setTemplateModalOpen(false); setPrintDocId(doc.id); setPrintAction("pdf"); } }} disabled={!doc}>طباعة / PDF</Action></footer>
       </Modal>;
     })()}
 
