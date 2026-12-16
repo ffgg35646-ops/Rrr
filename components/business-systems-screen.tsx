@@ -209,7 +209,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     pharmacy: {
       "module-03": { itemCode:["module-02","code"], batchNo:["module-04","batchNo"] },
       "module-04": { code:["module-02","code"] },
-      "module-06": { itemCode:["module-02","code"] },
+      "module-06": { itemCode:["module-02","code"], batchNo:["module-04","batchNo"] },
       "module-07": { originalInvoice:["module-03","invoiceNo"], itemCode:["module-03","itemCode"] }
     },
     gym: {
@@ -234,13 +234,17 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       "module-04": { itemCode:["module-05","itemCode"] },
       "module-07": { serial:["module-04","serial"] },
       "module-08": { serial:["module-04","serial"] },
+      "module-06": { itemCode:["module-05","itemCode"], customer:["module-09","name"], supplier:["module-09","name"] },
       "module-11": { originalInvoice:["module-06","invoiceNo"], itemCode:["module-06","itemCode"] }
     },
     "spare-parts": {
       "module-04": { partNo:["module-02","partNo"], vehicle:["module-03","brand"], model:["module-03","model"] },
+      "module-07": { itemCode:["module-02","code"], customer:["module-08","name"], supplier:["module-08","name"] },
       "module-09": { originalInvoice:["module-07","invoiceNo"], itemCode:["module-07","itemCode"] }
     },
     "real-estate": {
+      "module-04": { property:["module-02","name"], customer:["module-03","name"] },
+      "module-05": { contractNo:["module-04","contractNo"], customer:["module-03","name"] },
       "module-06": { broker:["module-03","name"], property:["module-02","name"], dealNo:["module-04","contractNo"] },
       "module-07": { property:["module-02","name"] },
       "module-08": { property:["module-02","name"] },
