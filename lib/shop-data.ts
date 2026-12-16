@@ -4053,16 +4053,18 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       doc.cart.forEach((line) => {
         requirePositive(Number(line.q), "الكمية");
         if (!Number.isFinite(Number(line.p)) || Number(line.p) < 0) throw new Error("سعر الصنف غير صحيح.");
-        const key = String(line.itemId) + "::" + String(line.variantId || "");
+        const lineBranchId = String(line.branchId || branchId);
+        if (!state.branches.some((entry) => entry.id === lineBranchId && !entry.off)) throw new Error("اختر فرعًا نشطًا لكل بند في الفاتورة.");
+        const key = String(line.itemId) + "::" + String(line.variantId || "") + "::" + lineBranchId;
         invoiceQuantities.set(key, (invoiceQuantities.get(key) || 0) + Number(line.q));
       });
       invoiceQuantities.forEach((quantity, key) => {
-        const [itemId, variantId] = key.split("::");
+        const [itemId, variantId, lineBranchId] = key.split("::");
         const item = findItem(state, itemId, isReturn);
         const variant = variantId ? item.variants?.find((entry) => entry.id === variantId && (isReturn || !entry.off)) : undefined;
         if (item.variants?.length && !variantId) throw new Error("اختر المقاس واللون للصنف " + item.n + " قبل تسجيل الحركة.");
         if (variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف.");
-        const available = variant ? Number(variant.stock[branchId] || 0) : Number(item.stock[branchId] || 0);
+        const available = variant ? Number(variant.stock[lineBranchId] || 0) : Number(item.stock[lineBranchId] || 0);
         if (stockDirection < 0 && available < quantity && !allowNegativeStock) {
           throw new Error("الكمية المطلوبة أكبر من المخزون المتاح للصنف " + item.n + (variant ? " · " + variant.color + " · " + variant.size : ""));
         }
@@ -4090,12 +4092,13 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId && (isReturn || !entry.off)) : undefined;
         if (item.variants?.length && !line.variantId) throw new Error("اختر المقاس واللون للصنف " + item.n + " قبل تسجيل الحركة.");
         if (line.variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف.");
+        const lineBranchId = String(line.branchId || branchId);
         if (variant) {
-          variant.stock[branchId] = Number(variant.stock[branchId] || 0) + stockDirection * Number(line.q);
-          item.stock[branchId] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[branchId] || 0), 0);
-        } else item.stock[branchId] = Number(item.stock[branchId] || 0) + stockDirection * Number(line.q);
+          variant.stock[lineBranchId] = Number(variant.stock[lineBranchId] || 0) + stockDirection * Number(line.q);
+          item.stock[lineBranchId] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[lineBranchId] || 0), 0);
+        } else item.stock[lineBranchId] = Number(item.stock[lineBranchId] || 0) + stockDirection * Number(line.q);
         const detail = variant ? party.n + " · " + variant.color + " · " + variant.size + (variant.model ? " · " + variant.model : "") : party.n;
-        addStockMovement(state, operation, item, String(line.branchId || branchId), stockDirection * Number(line.q), doc.name, detail, docDate, String(doc.id || operation.id));
+        addStockMovement(state, operation, item, lineBranchId, stockDirection * Number(line.q), doc.name, detail, docDate, String(doc.id || operation.id));
       });
       if (isSale && !isReturn && paymentParts) {
         paymentParts.forEach((part) => {
@@ -4203,19 +4206,21 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const item = findItem(state, line.itemId, true);
         const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId) : undefined;
         if (line.variantId && !variant) throw new Error("تعذر عكس المخزون: متغير الصنف غير موجود.");
+        const lineBranchId = String(line.branchId || branchId);
+        if (!state.branches.some((entry) => entry.id === lineBranchId && !entry.off)) throw new Error("لا يمكن عكس المخزون لأن فرع أحد البنود غير متاح.");
         const reverseQuantity = -stockDirection * Number(line.q);
-        const availableStock = variant ? Number(variant.stock[branchId] || 0) : Number(item.stock[branchId] || 0);
+        const availableStock = variant ? Number(variant.stock[lineBranchId] || 0) : Number(item.stock[lineBranchId] || 0);
         if (reverseQuantity < 0 && availableStock < Math.abs(reverseQuantity) && !allowNegativeStock) {
           throw new Error("لا يمكن إلغاء الفاتورة لأن المخزون الحالي لا يكفي لعكس الكمية. أعد الإذن/الجرد أو راجع الحركات اللاحقة أولًا.");
         }
         if (variant) {
-          variant.stock[branchId] = Number(variant.stock[branchId] || 0) + reverseQuantity;
-          item.stock[branchId] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[branchId] || 0), 0);
+          variant.stock[lineBranchId] = Number(variant.stock[lineBranchId] || 0) + reverseQuantity;
+          item.stock[lineBranchId] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[lineBranchId] || 0), 0);
         } else {
-          item.stock[branchId] = Number(item.stock[branchId] || 0) + reverseQuantity;
+          item.stock[lineBranchId] = Number(item.stock[lineBranchId] || 0) + reverseQuantity;
         }
         const detail = party.n + (variant ? " · " + variant.color + " · " + variant.size : "");
-        addStockMovement(state, operation, item, String(line.branchId || branchId), reverseQuantity, "إلغاء: " + originalName, detail, cancellationDate, doc.id);
+        addStockMovement(state, operation, item, lineBranchId, reverseQuantity, "إلغاء: " + originalName, detail, cancellationDate, doc.id);
       }
       if (isSale) state.week[6] -= isReturn ? -amount : amount;
       else state.buy -= isReturn ? -amount : amount;
