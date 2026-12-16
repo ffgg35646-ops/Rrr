@@ -1242,7 +1242,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const currentItem = activeItems.find((item) => item.id === itemId);
     const currentVariant = currentItem?.variants?.find((variant) => variant.id === variantId && !variant.off);
     const gross = Math.round(sum(cart.map((line) => line.q * line.p)) * 100) / 100;
-    const percentValue = Math.min(100, Math.max(0, Number(discountPercent) || 0));
+    const percentValue = Number(discountPercent) || 0;
     const discountValue = Math.round((gross * percentValue / 100) * 100) / 100;
     const net = Math.max(0, Math.round((gross - discountValue) * 100) / 100);
     const visibleQuotes = snapshot.quotes.filter((quote) => {
