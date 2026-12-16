@@ -44,6 +44,18 @@ test("customer save keeps phone/mobile separately and rejects duplicate account 
       code: "1-000001"
     }
   }, "customer-save-duplicate")), /كود العميل أو المورد مستخدم بالفعل/);
+
+  assert.doesNotThrow(() => applyShopOperation(state, operation("party.save", {
+    party: {
+      id: "supplier-same-sequence",
+      n: "مورد مستقل",
+      c: 0,
+      phone: "",
+      bal: 0,
+      branchId: "branch-main",
+      code: "1-000001"
+    }
+  }, "supplier-same-sequence-save")));
 });
 
 test("customer deletion succeeds only when the customer has no linked records", () => {
