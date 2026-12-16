@@ -98,11 +98,11 @@ export function generateWindowsIcon(iconPath) {
     return { size, data: Buffer.concat([dib, xor, andMask]), xorLength: xor.length, andMaskLength: andMask.length };
   });
 
-  const directory = Buffer.alloc(6 + frames.length * 16);
+  const directory = Buffer.alloc(6);
   directory.writeUInt16LE(0, 0);
   directory.writeUInt16LE(1, 2);
   directory.writeUInt16LE(frames.length, 4);
-  let offset = directory.length;
+  let offset = directory.length + frames.length * 16;
   const entries = frames.map(({ size, data }, index) => {
     const entry = Buffer.alloc(16);
     entry.writeUInt8(size === 256 ? 0 : size, 0);
