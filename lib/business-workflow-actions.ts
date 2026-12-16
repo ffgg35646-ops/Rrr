@@ -147,6 +147,15 @@ export function getSpecializedWorkflowNextStep(systemKey: string, moduleKey: str
     "spare-parts:module-07": { moduleKey: "module-09", label: "إنشاء مرتجع مرتبط بالفاتورة", fields: [["invoiceNo","originalInvoice"],["itemCode","itemCode"]] },
     "restaurant:module-03": { moduleKey: "module-04", label: "إنشاء طلب من قائمة الطعام", fields: [["itemCode","itemCode"],["name","itemName"],["unitPrice","unitPrice"]] }
   };
+  const sourceStatus = String(row.status || "");
+  if (systemKey === "clinic" && moduleKey === "module-04" && sourceStatus !== "حضر") return null;
+  if (systemKey === "gym" && moduleKey === "module-04" && sourceStatus !== "نشط") return null;
+  if (systemKey === "salon" && moduleKey === "module-03" && ["ملغي","لم يحضر","تم"].includes(sourceStatus)) return null;
+  if (systemKey === "flight-booking" && moduleKey === "module-04" && sourceStatus !== "مؤكد") return null;
+  if (systemKey === "driving-school" && moduleKey === "module-07" && String(row.attendance || "") !== "حضر") return null;
+  if (systemKey === "computer-shop" && moduleKey === "module-06" && String(row.transactionType || "") !== "بيع") return null;
+  if (systemKey === "spare-parts" && moduleKey === "module-07" && String(row.transactionType || "") !== "بيع") return null;
+  if (systemKey === "restaurant" && moduleKey === "module-03" && String(row.available || "نعم") === "لا") return null;
   const step = steps[systemKey + ':' + moduleKey];
   if (!step) return null;
   const values: Record<string, string> = {};
