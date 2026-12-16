@@ -1935,3 +1935,90 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
  .main-area {margin-right:0}
  .sidebar {box-shadow:0 4px 20px #17132630}
 }
+
+
+/* Batch 2 — reference styling for real ERP forms, tables, tabs and document dialogs */
+.erp-panel {padding:18px!important;border:1px solid #e6e6ed!important;border-radius:10px!important;background:#fff!important;box-shadow:0 2px 9px #29243b08!important}
+.erp-panel-heading {padding-bottom:10px;border-bottom:1px solid #eeeef2}
+.erp-panel-heading h2 {color:#29283d!important;font-size:14px!important}
+.erp-panel-heading small,.erp-muted {color:#858598!important}
+.erp-form-grid {gap:14px!important}
+.erp-field {color:#55546b!important;font-size:11px!important}
+.erp-field>span {color:#55546b!important;font-weight:650}
+.erp-field input,.erp-field select,.erp-field textarea,.erp-textarea,
+.erp-purchase-lines input,.erp-purchase-lines select,.erp-inline-number {
+ background:#fff!important;color:#29283d!important;border:1px solid #dedfe7!important;border-radius:7px!important;box-shadow:none!important
+}
+.erp-field input:focus,.erp-field select:focus,.erp-field textarea:focus {border-color:#7656bd!important;box-shadow:0 0 0 3px #7656bd18!important}
+.erp-form-actions {gap:9px!important}
+.erp-action {border-radius:7px!important;font-weight:700!important;box-shadow:none!important}
+.erp-action.primary {background:#593ba6!important;border-color:#593ba6!important;color:#fff!important}
+.erp-action.secondary {background:#fff!important;border-color:#dedfe7!important;color:#55546b!important}
+.erp-action.danger {background:#fff!important;border-color:#e7c6c8!important;color:#bd4d57!important}
+.erp-action.success {background:#24945f!important;border-color:#218653!important;color:#fff!important}
+.erp-table-wrap,.quote-table-wrap,.quote-items-table-wrap,.payment-table-wrap {
+ overflow:auto!important;background:#fff!important;border:1px solid #e7e8ee!important;border-radius:9px!important
+}
+.erp-table,.quote-table,.quote-items-table,.payment-table,.payment-linked-table {
+ width:100%;border-collapse:collapse!important;background:#fff!important;color:#29283d!important
+}
+.erp-table th,.erp-table td,.quote-table th,.quote-table td,.quote-items-table th,.quote-items-table td,
+.payment-table th,.payment-table td,.payment-linked-table th,.payment-linked-table td {
+ padding:10px 9px!important;border-bottom:1px solid #ececf1!important;text-align:right!important
+}
+.erp-table th,.quote-table th,.quote-items-table th,.payment-table th,.payment-linked-table th {
+ background:#f7f6fa!important;color:#5d5b70!important;font-size:10px!important;font-weight:750!important
+}
+.erp-table td,.quote-table td,.quote-items-table td,.payment-table td,.payment-linked-table td {
+ background:#fff!important;color:#333247!important;font-size:11px!important
+}
+.erp-table tr:hover td,.quote-table tr:hover td,.quote-items-table tr:hover td,
+.payment-table tr:hover td,.payment-linked-table tr:hover td {background:#faf9fd!important}
+.erp-empty,.quote-empty,.payment-empty,.empty-state {
+ padding:30px 18px!important;background:#fff!important;color:#77788a!important;
+ border:1px dashed #d9d8e3!important;border-radius:10px!important;text-align:center!important
+}
+.erp-summary {background:#fff!important;border:1px solid #e7e8ee!important;border-radius:9px!important;box-shadow:0 2px 8px #25243a08}
+.erp-summary small {color:#77788a!important}
+.erp-summary b {color:#593ba6!important}
+.erp-message {background:#edf8f1!important;border:1px solid #cdebd8!important;color:#24784d!important}
+.erp-message.warning {background:#fff7e9!important;border-color:#f1dfba!important;color:#94641b!important}
+.erp-tag {background:#edf8f1!important;border:1px solid #cdebd8!important;color:#24784d!important}
+.erp-tabs {gap:6px!important;border-bottom:1px solid #e7e8ee!important}
+.erp-tabs button {padding:9px 13px!important;color:#66647a!important}
+.erp-tabs button.active {color:#593ba6!important;border-bottom:2px solid #593ba6!important;background:#f7f4fc!important}
+.erp-invoice-totals>div {border-color:#ececf1!important;color:#66647a!important}
+.erp-invoice-totals .grand {color:#593ba6!important}
+.quote-screen,.quote-page,.payment-page {background:#f4f5f8!important;color:#29283d!important}
+.quote-toolbar,.payment-toolbar,.erp-toolbar,.erp-finance-toolbar {
+ background:#fff!important;border:1px solid #e7e8ee!important;border-radius:9px!important;color:#55546b!important
+}
+.quote-toolbar input,.quote-toolbar select,.quote-field input,.quote-field select,
+.payment-toolbar input,.payment-toolbar select,.payment-field input,.payment-field select,
+.quote-form input,.quote-form select,.payment-form input,.payment-form select {
+ background:#fff!important;color:#29283d!important;border:1px solid #dedfe7!important;border-radius:7px!important
+}
+.quote-page-button,.quote-add-button,.quote-share-button {background:#593ba6!important;color:#fff!important;border-color:#593ba6!important}
+.quote-page-current {background:#593ba6!important;color:#fff!important}
+.quote-bottom-tabs {border-bottom:1px solid #e7e8ee!important}
+.quote-bottom-tabs button {color:#66647a!important}
+.quote-bottom-tabs button.active {color:#593ba6!important;border-bottom-color:#593ba6!important}
+.quote-modal-backdrop,.payment-modal-backdrop {background:#17132680!important;backdrop-filter:blur(2px)}
+.quote-modal,.payment-modal,.pos-modal,.pos-dialog,.pos-receipt-modal,.pos-receipt-dialog {
+ background:#fff!important;color:#29283d!important;border:1px solid #e7e8ee!important;border-radius:12px!important;
+ box-shadow:0 18px 60px #17132630!important
+}
+.quote-modal-header,.payment-modal-header,.quote-modal-footer,.payment-modal-footer {
+ background:#fff!important;color:#29283d!important;border-color:#ececf1!important
+}
+.quote-modal-body,.payment-modal-body {background:#fff!important;color:#29283d!important}
+.payment-summary-cards>* {background:#fff!important;border:1px solid #e7e8ee!important;color:#29283d!important}
+.erp-finance-tabs button.active {color:#593ba6!important;border-bottom-color:#593ba6!important}
+.query-report-card {background:#fff!important;border:1px solid #e7e8ee!important;color:#29283d!important;box-shadow:0 2px 9px #25243a08!important}
+.query-category-header {color:#29283d!important}
+@media(max-width:700px) {
+ .erp-panel {padding:12px!important}
+ .erp-form-grid {grid-template-columns:1fr!important}
+ .erp-table th,.erp-table td {padding:8px 7px!important}
+ .quote-toolbar,.payment-toolbar {flex-wrap:wrap}
+}
