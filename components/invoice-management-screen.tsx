@@ -665,7 +665,7 @@ export default function InvoiceManagementScreen(props: Props) {
   };
   const deleteDraft = async (draft: InvoiceDraft) => {
     if (!window.confirm("هل تريد حذف المسودة " + (draft.code || draft.id) + "؟")) return;
-    await commit("invoice.draft.delete", { draftId: draft.id });
+    await commit("invoice.draft.delete", { draftId: draft.id, name: draft.name, branchId: draft.branchId });
   };
   const cancelInvoice = async (doc: InvoiceDoc) => {
     const hasReceipt = snapshot.vouchers.some((voucher) => (voucher.allocations || []).some((row) => row.invoiceId === doc.id));
