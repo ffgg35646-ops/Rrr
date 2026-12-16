@@ -815,6 +815,11 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const type = sale ? 1 : 0;
     const canEditCurrentPrice = sale ? canEditSalePrice : canEditPurchasePrice;
     const canApplyCurrentInvoiceDiscount = sale ? canApplyInvoiceDiscount : canApplyPurchaseInvoiceDiscount;
+    const configuredInvoiceTaxes = Array.isArray(preferences.taxRates)
+      ? preferences.taxRates as Array<{ id: string; name: string; rate: number; included?: boolean }>
+      : [];
+    const defaultTaxId = String((preferences.inventory && typeof preferences.inventory === "object" ? (preferences.inventory as Record<string, unknown>).defaultTaxId : "") || "");
+    const defaultTax = configuredInvoiceTaxes.find((tax) => tax.id === defaultTaxId && !tax.included);
     const [modalMode, setModalMode] = useState<ModalMode>("closed");
     const [viewTab, setViewTab] = useState<ViewTab>("invoice");
     const [selectedInvoiceId, setSelectedInvoiceId] = useState("");
@@ -829,6 +834,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [quantity, setQuantity] = useState("1");
     const [price, setPrice] = useState("");
     const [discount, setDiscount] = useState("0");
+    const [settlementAmount, setSettlementAmount] = useState("0");
     const [shippingFee, setShippingFee] = useState("0");
     const [pay, setPay] = useState(String(defaultPaymentAccount));
     const [sellerId, setSellerId] = useState("");
@@ -864,17 +870,26 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const sourceDoc = snapshot.docs.find((doc) => doc.id === sourceId && doc.status !== "cancelled");
     const gross = sum(cart.map((line) => Number(line.q) * Number(line.p)));
     const sourceGross = sourceDoc ? sum(sourceDoc.cart.map((line) => Number(line.q) * Number(line.p))) : 0;
+    const lineDiscountAmount = sum(cart.map((line) =>
+      Number(line.q) * Number(line.p) * Math.max(0, Math.min(100, Number(line.discountPercent || 0))) / 100
+    ));
+    const invoiceDiscountAmount = canApplyCurrentInvoiceDiscount ? gross * Math.max(0, Number(discount) || 0) / 100 : 0;
+    const effectiveSettlementAmount = isReturn ? 0 : Math.max(0, Number(settlementAmount) || 0);
     const effectiveDiscount = isReturn
       ? sourceGross > 0 ? Math.round((Number(sourceDoc?.disc || 0) * gross / sourceGross) * 100) / 100 : 0
-      : canApplyCurrentInvoiceDiscount ? Number(discount) || 0 : 0;
+      : lineDiscountAmount + invoiceDiscountAmount + effectiveSettlementAmount;
     const effectiveTaxAmount = isReturn && sourceGross > 0
       ? Math.round((Number(sourceDoc?.taxAmount || 0) * gross / sourceGross) * 100) / 100
-      : 0;
+      : sum(cart.map((line) => {
+        const lineGross = Number(line.q) * Number(line.p);
+        const lineDiscount = lineGross * Math.max(0, Math.min(100, Number(line.discountPercent || 0))) / 100;
+        return Math.round(Math.max(0, lineGross - lineDiscount) * Math.max(0, Number(line.taxRate || 0))) / 100;
+      }));
     const effectiveShippingFee = isReturn ? 0 : Math.max(0, Number(shippingFee) || 0);
     const total = Math.max(0, gross - effectiveDiscount + effectiveTaxAmount + effectiveShippingFee);
     const invoiceCount = snapshot.docs.filter((doc) => doc.name === name || doc.originalName === name).length;
     const invoiceCode = invoiceCodeOverride.trim() || configuredInvoiceCode(snapshot, isReturn ? "return" : "sale", invoiceDate, invoiceCount);
-    const documents = snapshot.docs
+    const documents = [...snapshot.invoiceDrafts, ...snapshot.docs]
       .filter((doc) => doc.name === name || doc.originalName === name)
       .slice()
       .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
@@ -895,6 +910,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       return Math.min(Math.max(0, Number(doc.total) || 0), Math.max(0, directPaid + laterPaid));
     };
     const paymentStatusFor = (doc: InvoiceDoc) => {
+      if (doc.status === "draft") return "مسودة";
       if (doc.status === "cancelled" || String(doc.name || "").startsWith("ملغي: ")) return "ملغاة";
       const paid = paidAmountFor(doc);
       const due = Math.max(0, Number(doc.total || 0) - paid);
@@ -906,7 +922,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         [doc.code, partyName, doc.reason, doc.id].some((value) => String(value || "").toLowerCase().includes(search.trim().toLowerCase()));
       const paymentStatus = paymentStatusFor(doc);
       const matchesStatus = statusFilter === "all" ||
-        (statusFilter === "active" && paymentStatus !== "ملغاة") ||
+        (statusFilter === "active" && paymentStatus !== "ملغاة" && paymentStatus !== "مسودة") ||
+        (statusFilter === "draft" && paymentStatus === "مسودة") ||
         (statusFilter === "cancelled" && paymentStatus === "ملغاة") ||
         (statusFilter === "paid" && paymentStatus === "مدفوعة") ||
         (statusFilter === "unpaid" && paymentStatus !== "مدفوعة" && paymentStatus !== "ملغاة");
@@ -915,8 +932,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const totalPages = Math.max(1, Math.ceil(filteredDocs.length / pageSize));
     const safePage = Math.min(page, totalPages);
     const visibleDocs = filteredDocs.slice((safePage - 1) * pageSize, safePage * pageSize);
-    const activeDocs = documents.filter((doc) => paymentStatusFor(doc) !== "ملغاة");
-    const selectedInvoice = snapshot.docs.find((doc) => doc.id === selectedInvoiceId);
+    const activeDocs = documents.filter((doc) => paymentStatusFor(doc) !== "ملغاة" && paymentStatusFor(doc) !== "مسودة");
+    const selectedInvoice = snapshot.docs.find((doc) => doc.id === selectedInvoiceId) || snapshot.invoiceDrafts.find((doc) => doc.id === selectedInvoiceId);
     const selectedParty = selectedInvoice ? snapshot.parties.find((party) => party.id === selectedInvoice.partyId) : undefined;
     const selectedBranch = selectedInvoice ? snapshot.branches.find((branch) => branch.id === selectedInvoice.branchId) : undefined;
     const selectedVoucherPayments = selectedInvoice ? allocatedPaymentsFor(selectedInvoice) : [];
@@ -979,7 +996,9 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           q,
           p: unitPrice,
           cost: isReturn ? Number(sourceLine?.cost || 0) : currentVariant?.cost ?? currentItem?.cost ?? 0,
-          description: ""
+          description: "",
+          discountPercent: isReturn ? Number(sourceLine?.discountPercent || 0) : 0,
+          ...(isReturn && sourceLine?.taxId ? { taxId: sourceLine.taxId, taxRate: sourceLine.taxRate } : defaultTax ? { taxId: defaultTax.id, taxRate: Number(defaultTax.rate) } : {})
         }];
       });
       setQuantity("1");
@@ -1007,6 +1026,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       setQuantity("1");
       setPrice("");
       setDiscount("0");
+      setSettlementAmount("0");
       setShippingFee("0");
       setPay(String(defaultPaymentAccount));
       setSellerId("");
@@ -1015,7 +1035,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       setCart([]);
       setInvoiceDate(today());
       setDueDate("");
-      setInvoiceCodeOverride("");
+      setInvoiceCodeOverride(doc.status === "draft" ? String(doc.code || "") : "");
       setActiveTab("pay");
       setNotes("");
       setAttachments([]);
@@ -1039,7 +1059,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const beginEdit = (doc: InvoiceDoc) => {
       if (doc.name !== name && doc.originalName !== name) return;
       if (doc.status === "cancelled" || String(doc.name || "").startsWith("ملغي: ")) return feedback("الفاتورة ملغاة ولا يمكن تعديلها مباشرة.", "error");
-      if (Array.isArray(doc.paymentParts) && doc.paymentParts.length) {
+      if (doc.status !== "draft" && Array.isArray(doc.paymentParts) && doc.paymentParts.length) {
         return feedback("التصحيح المباشر غير متاح لفاتورة الدفع المقسم. ألغِها ثم أعد إصدارها من نقطة البيع.", "error");
       }
       setEditingInvoiceId(doc.id);
@@ -1047,7 +1067,11 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       setPartyId(doc.partyId);
       setBranchId(doc.branchId || activeBranches[0]?.id || "");
       setCart(doc.cart.map((line) => ({ ...line })));
-      setDiscount(String(doc.disc || 0));
+      const originalGross = sum(doc.cart.map((line) => Number(line.q) * Number(line.p)));
+      const savedLineDiscount = sum(doc.cart.map((line) => Number(line.q) * Number(line.p) * Number(line.discountPercent || 0) / 100));
+      const legacyInvoiceDiscount = originalGross > 0 ? Math.max(0, (Number(doc.disc || 0) - savedLineDiscount - Number(doc.settlementAmount || 0)) / originalGross * 100) : 0;
+      setDiscount(String(doc.invoiceDiscountPercent ?? legacyInvoiceDiscount));
+      setSettlementAmount(String(doc.settlementAmount || 0));
       setShippingFee(String(doc.shippingFee || 0));
       setPay(String(doc.pay ?? -1));
       setSellerId(doc.sellerId || "");
@@ -1061,7 +1085,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       setActiveTab("pay");
       setSelectedInvoiceId("");
       setModalMode("create");
-      feedback("تم تحميل الفاتورة للتصحيح. احفظها بسبب واضح؛ سيُعكس الأصل ويصدر رقم جديد مع حفظ سجل التعديل.");
+      feedback(doc.status === "draft" ? "تم تحميل المسودة. أكمل بياناتها ثم احفظها أو أصدرها." : "تم تحميل الفاتورة للتصحيح. احفظها بسبب واضح؛ سيُعكس الأصل ويصدر رقم جديد مع حفظ سجل التعديل.");
     };
 
     const addFiles = async (files: FileList | null) => {
