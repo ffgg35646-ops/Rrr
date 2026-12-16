@@ -47,7 +47,7 @@ export type PurchaseOrder = { id: string; code: string; partyId: string; branchI
 export type SalesQuote = {
   id: string; code: string; partyId: string; branchId: string; cart: InvoiceLine[]; disc: number; total: number;
   date: string; validUntil?: string; notes?: string; status: "مفتوح" | "محول إلى فاتورة" | "ملغي"; invoiceRef?: string; discountApprovedBy?: string;
-  createdAt: string; updatedAt?: string;
+  createdAt: string; updatedAt?: string; createdBy?: string;
 };
 export type CRMActivity = { id: string; type: "اتصال" | "اجتماع" | "بريد" | "ملاحظة"; date: string; text: string; user: string };
 export type CRMLead = {
