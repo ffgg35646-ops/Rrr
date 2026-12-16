@@ -3284,6 +3284,27 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!payload.skipFinanceSync) syncBusinessFinance(state, systemKey, recordId, null);
       break;
     }
+    case "hrms.payroll.run": {
+      const month = String(payload.month || "");
+      const runName = String(payload.runName || "").trim();
+      const dueDate = String(payload.dueDate || "");
+      const employeeIds = Array.isArray(payload.employeeIds) ? Array.from(new Set(payload.employeeIds.map(String).filter(Boolean))) : [];
+      if (!runName || !/^[0-9]{4}-(0[1-9]|1[0-2])$/.test(month) || !/^\\d{4}-\\d{2}-\\d{2}$/.test(dueDate) || !employeeIds.length) throw new Error("أدخل اسم المسير والشهر وتاريخ الاستحقاق واختر موظفًا واحدًا على الأقل.");
+      const employees = employeeIds.map((id) => state.hrms.employees.find((employee) => employee.id === id && employee.status !== "موقوف"));
+      if (employees.some((employee) => !employee)) throw new Error("يوجد موظف غير نشط أو غير موجود ضمن المسير.");
+      const selected = employees as HRMSRecord[];
+      if (selected.some((employee) => state.hrms.payroll.some((row) => row.employeeId === employee.id && row.month === month))) throw new Error("يوجد مسير راتب سابق لموظف محدد في الشهر نفسه؛ راجع المسيرات قبل إعادة الإنشاء.");
+      const hrSettings = state.systemSettings.preferences?.hr;
+      const requireAttendance = Boolean(hrSettings && typeof hrSettings === "object" && (hrSettings as Record<string, unknown>).requireAttendance);
+      if (requireAttendance && selected.some((employee) => !state.hrms.attendance.some((row) => row.employeeId === employee.id && String(row.date || "").startsWith(month)))) throw new Error("لا يمكن إنشاء المسير قبل تسجيل حضور جميع الموظفين المحددين خلال الشهر.");
+      const records: HRMSRecord[] = selected.map((employee) => {
+        const basic = Number(employee.basicSalary || 0);
+        if (!Number.isFinite(basic) || basic < 0) throw new Error("يوجد راتب أساسي غير صحيح لأحد الموظفين.");
+        return { id: operation.id + "-" + employee.id, employeeId: employee.id, month, runId: operation.id, runName, dueDate, branchId: String(employee.branchId || ""), department: String(employee.department || ""), basic, allowances: 0, deductions: 0, net: basic, status: "مسودة", createdAt: operation.createdAt };
+      });
+      state.hrms.payroll.unshift(...records);
+      break;
+    }
     case "hrms.save": {
       const kind = String(payload.kind || "");
       const record = payload.record as HRMSRecord;
