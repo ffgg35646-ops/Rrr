@@ -587,13 +587,21 @@ export async function POST(request: Request) {
               }
               operation.payload = { ...payload, branchId: access.branchId };
             }
-            if (operation.type === "quote.delete" || operation.type === "quote.converted") {
+            if (operation.type === "quote.delete" || operation.type === "quote.converted" || operation.type === "quote.convert") {
               const quote = currentSnapshot.quotes.find((entry) => entry.id === String(payload.quoteId || ""));
               if (!quote || quote.branchId !== access.branchId) {
                 rejection = "لا يمكنك تعديل عرض سعر تابع لفرع آخر.";
                 return;
               }
               operation.payload = { ...payload, branchId: access.branchId };
+            }
+            if (operation.type === "quote.save") {
+              const quote = payload.quote && typeof payload.quote === "object" ? payload.quote as Record<string, unknown> : {};
+              const lines = Array.isArray(quote.cart) ? quote.cart as Array<Record<string, unknown>> : [];
+              if (String(quote.branchId || "") !== access.branchId || lines.some((line) => line.branchId && String(line.branchId) !== access.branchId)) {
+                rejection = "لا يمكنك حفظ عرض سعر أو بند تابع لفرع آخر.";
+                return;
+              }
             }
             if (operation.type === "party.toggle") {
               const party = currentSnapshot.parties.find((entry) => entry.id === String(payload.partyId || ""));
