@@ -312,7 +312,8 @@ export default function InvoiceManagementScreen(props: Props) {
     setInvoiceCodeTouched(Boolean(draft.code));
     setCart(draft.cart.map((line) => ({ ...line, description: line.description || itemOf(line)?.n || "", unit: line.unit || itemOf(line)?.unit || "—", discount: amount(line.discount), discountType: line.discountType || "v", taxId: line.taxId || "", taxRate: amount(line.taxRate), taxIncluded: Boolean(line.taxIncluded), branchId: line.branchId || draft.branchId })));
     setInvoiceDiscountInput(String(amount(draft.invoiceDiscountAmount)));
-    setInvoiceDiscountType("v");
+    setInvoiceDiscountType(draft.invoiceDiscountType || "v");
+    setWarehouseMode(draft.warehouseMode || (draft.cart.some((line) => Boolean(line.branchId && line.branchId !== draft.branchId)) ? "per-item" : "single"));
     setSettlementInput(String(amount(draft.settlementAmount)));
     setShippingInput(String(amount(draft.shippingFee)));
     setPaymentMode(draft.paymentMode || (draft.paymentParts?.length ? "partial" : draft.pay === -1 ? "credit" : "full"));
@@ -477,6 +478,8 @@ export default function InvoiceManagementScreen(props: Props) {
       cart,
       disc: discountValue,
       invoiceDiscountAmount: isReturn ? 0 : invoiceDiscountValue,
+      invoiceDiscountType,
+      warehouseMode,
       settlementAmount: settlementValue,
       shippingFee: shippingValue,
       pay: paymentMode === "credit" || paymentMode === "partial" ? -1 : Number(paymentAccount),
