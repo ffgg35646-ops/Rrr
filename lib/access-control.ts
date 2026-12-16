@@ -25,7 +25,7 @@ const operationModules: Record<string, string> = {
   "project.save": "المشاريع والمهام", "project.delete": "المشاريع والمهام",
   "project.task.save": "المشاريع والمهام", "project.task.status": "المشاريع والمهام",
   "project.task.comment": "المشاريع والمهام", "project.task.delete": "المشاريع والمهام",
-  "hrms.save": "الموارد البشرية", "hrms.status": "الموارد البشرية", "hrms.loan.repayment": "الموارد البشرية",
+  "hrms.save": "الموارد البشرية", "hrms.status": "الموارد البشرية", "hrms.loan.repayment": "الموارد البشرية", "hrms.payroll.run": "الموارد البشرية",
   "business.record.save": "الأنظمة المتخصصة", "business.record.delete": "الأنظمة المتخصصة",
   "user.save": "المستخدمون", "user.toggle": "المستخدمون", "branch.save": "الفروع",
   "branch.toggle": "الفروع", "seller.save": "البائعون", "seller.toggle": "البائعون",
@@ -139,6 +139,11 @@ export function canAccessHRMSOperation(snapshot: ShopSnapshot, access: AccessCon
   if (!access.branchId) return false;
   const payload = operation.payload || {};
   const kind = String(payload.kind || "");
+  if (operation.type === "hrms.payroll.run") {
+    if (access.branchId === "*") return true;
+    const ids = Array.isArray(payload.employeeIds) ? payload.employeeIds.map(String) : [];
+    return ids.length > 0 && ids.every((id) => snapshot.hrms.employees.some((employee) => employee.id === id && String(employee.branchId || "") === access.branchId));
+  }
   if (operation.type === "hrms.save" && kind === "shifts") return false;
   if (access.branchId === "*") return true;
   const branchId = access.branchId;
