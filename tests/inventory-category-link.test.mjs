@@ -1,3 +1,4 @@
+// Regression coverage for category persistence, legacy recovery, rename, and deletion.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { applyShopOperation, createDefaultSnapshot, normaliseSnapshot } from "../lib/shop-data.ts";
