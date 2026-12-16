@@ -1113,23 +1113,32 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       }
     };
 
-    const save = async (event: FormEvent) => {
+    const save = async (event: FormEvent, mode: "issued" | "draft" = "issued") => {
       event.preventDefault();
+      const savingDraft = mode === "draft";
+      const editingDraft = editingInvoiceId
+        ? snapshot.invoiceDrafts.find((entry) => entry.id === editingInvoiceId)
+        : undefined;
       if (!partyId) return feedback(sale ? "اختر العميل." : "اختر المورد.", "error");
       if (!branchId) return feedback("اختر الفرع أو المستودع.", "error");
-      if (!cart.length) return feedback("أضف صنفًا واحدًا على الأقل.", "error");
+      if (!savingDraft && !cart.length) return feedback("أضف صنفًا واحدًا على الأقل.", "error");
       if (cart.some((line) => !Number.isFinite(Number(line.q)) || Number(line.q) <= 0 || !Number.isFinite(Number(line.p)) || Number(line.p) < 0)) {
         return feedback("راجع كميات وأسعار أصناف الفاتورة.", "error");
       }
-      if (isReturn && !reason.trim()) return feedback("اكتب سبب الإرجاع.", "error");
-      if (isReturn && (!sourceId || !sourceDoc)) return feedback("اختر الفاتورة الأصلية للمرتجع.", "error");
+      if (!savingDraft && isReturn && !reason.trim()) return feedback("اكتب سبب الإرجاع.", "error");
+      if (!savingDraft && isReturn && (!sourceId || !sourceDoc)) return feedback("اختر الفاتورة الأصلية للمرتجع.", "error");
       if (dueDate && dueDate < invoiceDate) return feedback("تاريخ الاستحقاق لا يمكن أن يسبق تاريخ إصدار الفاتورة.", "error");
-      if (effectiveDiscount < 0 || effectiveDiscount > gross + effectiveTaxAmount) return feedback("قيمة الخصم يجب ألا تتجاوز إجمالي البنود.", "error");
+      if (!savingDraft && (!Number.isFinite(effectiveDiscount) || effectiveDiscount < 0 || effectiveDiscount > gross + effectiveTaxAmount)) {
+        return feedback("قيمة الخصومات والتسوية يجب ألا تتجاوز إجمالي البنود والضريبة.", "error");
+      }
       if (!Number.isFinite(effectiveShippingFee) || effectiveShippingFee < 0) return feedback("مصاريف الشحن غير صحيحة.", "error");
-      if (total <= 0) return feedback("صافي الفاتورة يجب أن يكون أكبر من صفر.", "error");
-      if (editingInvoiceId && !editingReason.trim()) return feedback("اكتب سبب تعديل الفاتورة.", "error");
+      if (!savingDraft && total <= 0) return feedback("صافي الفاتورة يجب أن يكون أكبر من صفر.", "error");
+      if (editingInvoiceId && !editingDraft && !editingReason.trim()) return feedback("اكتب سبب تعديل الفاتورة.", "error");
+      if (!isReturn && !savingDraft && !canApplyCurrentInvoiceDiscount && (lineDiscountAmount > 0 || invoiceDiscountAmount > 0)) {
+        return feedback("خصم البنود والفاتورة معطل حسب إعدادات النظام الحالية.", "error");
+      }
       const invoice: InvoiceDoc = {
-        id: makeId(),
+        id: editingDraft?.id || makeId(),
         code: invoiceCode,
         name,
         partyId,
@@ -1137,9 +1146,11 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         cart: cart.map((line) => ({ ...line, description: String(line.description || "").trim() })),
         disc: effectiveDiscount,
         taxAmount: effectiveTaxAmount,
+        invoiceDiscountPercent: isReturn ? 0 : Math.max(0, Number(discount) || 0),
+        settlementAmount: effectiveSettlementAmount,
         shippingFee: effectiveShippingFee,
-        total,
-        refId: isReturn ? sourceId : null,
+        total: savingDraft ? total : total,
+        refId: isReturn ? sourceId || null : null,
         sellerId: sale ? sellerId || null : null,
         pay: Number(pay),
         reason: reason.trim(),
@@ -1148,17 +1159,27 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         notes: notes.trim(),
         attachments: attachments.map((file) => ({ ...file })),
         hour: new Date().getHours(),
-        createdAt: new Date().toISOString()
+        createdAt: editingDraft?.createdAt || new Date().toISOString()
       };
       setSaving(true);
       try {
-        const saved = editingInvoiceId
-          ? await run("invoice.replace", { invoiceId: editingInvoiceId, replacement: invoice, reason: editingReason.trim(), cancelledBy: username || "" })
-          : await run("invoice.create", { invoice });
+        const saved = savingDraft
+          ? await run("invoice.draft.save", { invoice })
+          : editingInvoiceId
+            ? editingDraft
+              ? await run("invoice.create", { invoice })
+              : await run("invoice.replace", { invoiceId: editingInvoiceId, replacement: invoice, reason: editingReason.trim(), cancelledBy: username || "" })
+            : await run("invoice.create", { invoice });
         if (!saved) return;
         setModalMode("closed");
         reset();
-        feedback(editingInvoiceId ? "تم حفظ تصحيح الفاتورة وربطه بالمستند الأصلي." : "تم حفظ الفاتورة وتسجيل أثرها الفعلي على المخزون والحسابات.");
+        feedback(savingDraft
+          ? "تم حفظ المسودة دون ترحيل المخزون أو الحسابات."
+          : editingDraft
+            ? "تم إصدار المسودة وتسجيل حركة المخزون والحسابات."
+            : editingInvoiceId
+              ? "تم حفظ تصحيح الفاتورة وربطه بالمستند الأصلي."
+              : "تم حفظ الفاتورة وتسجيل أثرها الفعلي على المخزون والحسابات.");
       } finally {
         setSaving(false);
       }
