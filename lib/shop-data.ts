@@ -128,7 +128,7 @@ export type HRMSRecord = {
   date?: string; checkIn?: string; checkOut?: string; lateMinutes?: number; type?: string; from?: string; to?: string; days?: number | string[]; reason?: string;
   basic?: number; allowances?: number; deductions?: number; installments?: number; monthly?: number; paid?: number;
   start?: string; end?: string; graceMinutes?: number; kind?: string; interviewDate?: string; stage?: string; score?: number; evaluator?: string; notes?: string;
-  paymentAccount?: number; durationMonths?: number; startDate?: string; endDate?: string; firstInstallmentDate?: string; autoRenew?: string;
+  paymentAccount?: number; durationMonths?: number; startDate?: string; endDate?: string; firstInstallmentDate?: string; autoRenew?: string; annualLeaveDays?: number; deductAnnualBalance?: string;
   runId?: string; runName?: string; dueDate?: string; attachments?: PartyAttachment[]; leavePolicy?: string; description?: string;
   [key: string]: unknown;
 };
@@ -3363,6 +3363,11 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           throw new Error("كود الموظف مستخدم بالفعل.");
         }
         record.basicSalary = salary;
+        if (record.annualLeaveDays !== undefined && record.annualLeaveDays !== null && record.annualLeaveDays !== "") {
+          const leaveDays = Number(record.annualLeaveDays);
+          if (!Number.isFinite(leaveDays) || leaveDays < 0 || leaveDays > 365) throw new Error("استحقاق الإجازة السنوي يجب أن يكون بين صفر و365 يومًا.");
+          record.annualLeaveDays = leaveDays;
+        } else delete record.annualLeaveDays;
       }
       if (kind === "leaves") {
         const employeeId = String(record.employeeId || "");
@@ -3420,6 +3425,20 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (kind === "leaves") {
         if (!["معتمد", "مرفوض"].includes(nextStatus)) throw new Error("حالة الإجازة غير صحيحة.");
         if (!["معلق", ""].includes(String(record.status || ""))) throw new Error("تم البت في طلب الإجازة ولا يمكن تغيير القرار مرة أخرى.");
+        if (nextStatus === "معتمد" && String(record.deductAnnualBalance || "نعم") !== "لا") {
+          const employee = state.hrms.employees.find((entry) => entry.id === record.employeeId);
+          const entitlement = employee?.annualLeaveDays;
+          if (entitlement !== undefined && entitlement !== null) {
+            const from = String(record.from || ""), to = String(record.to || "");
+            if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(from) || !/^\\d{4}-\\d{2}-\\d{2}$/.test(to) || from.slice(0, 4) !== to.slice(0, 4)) {
+              throw new Error("الإجازة التي تخصم من الرصيد السنوي يجب أن تقع داخل سنة ميلادية واحدة.");
+            }
+            const used = state.hrms.leaves.filter((entry) => entry.id !== record.id && entry.employeeId === record.employeeId && entry.status === "معتمد" && String(entry.deductAnnualBalance || "نعم") !== "لا" && String(entry.from || "").slice(0, 4) === from.slice(0, 4)).reduce((total, entry) => total + Number(entry.days || 0), 0);
+            if (used + Number(record.days || 0) > Number(entitlement) + 0.0001) {
+              throw new Error("لا يمكن اعتماد الإجازة؛ عدد الأيام المطلوبة يتجاوز الرصيد السنوي المتبقي للموظف.");
+            }
+          }
+        }
       }
       if (kind === "payroll") {
         if (!["معتمد", "مرفوض", "تم الصرف"].includes(nextStatus)) throw new Error("حالة المرتب غير صحيحة.");
