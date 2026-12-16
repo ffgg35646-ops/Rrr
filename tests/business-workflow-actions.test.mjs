@@ -109,3 +109,12 @@ test("next-step actions prefill the next screen from the source business record"
   assert.deepEqual(flight.values, { bookingNo: "BK-100", passenger: "محمد" });
   assert.equal(getSpecializedWorkflowNextStep("unknown", "module-01", row()), null);
 });
+
+test("next-step actions also connect stock batches, returns and service workflows", () => {
+  const pharmacyReturn = getSpecializedWorkflowNextStep("pharmacy", "module-03", row({ invoiceNo: "PH-20", itemCode: "MED-1" }));
+  assert.deepEqual(pharmacyReturn.values, { originalInvoice: "PH-20", itemCode: "MED-1" });
+  const service = getSpecializedWorkflowNextStep("computer-shop", "module-04", row({ serial: "SN-1", itemCode: "PC-1" }));
+  assert.deepEqual(service.values, { serial: "SN-1", device: "PC-1" });
+  const task = getSpecializedWorkflowNextStep("law-office", "module-05", row({ caseNo: "CASE-9" }));
+  assert.deepEqual(task.values, { caseNo: "CASE-9" });
+});
