@@ -470,6 +470,7 @@ export async function POST(request: Request) {
             }
             const nestedBranchTargets: Record<string, string> = {
               "invoice.create": "invoice",
+              "invoice.draft.save": "draft",
               "delivery.create": "order",
               "purchaseOrder.save": "purchaseOrder",
               "quote.save": "quote",
@@ -484,11 +485,51 @@ export async function POST(request: Request) {
               operation.payload = { ...payload, branchId: payload.branchId || access.branchId };
             }
             payload = operation.payload || {};
-            const nested = ["invoice", "purchaseOrder", "quote", "deliveryOrder", "order", "request", "shift", "seller", "user", "branch", "check", "party"].map((key) => payload[key]).find((value) => value && typeof value === "object" && "branchId" in value) as { branchId?: unknown } | undefined;
+            const nested = ["invoice", "draft", "purchaseOrder", "quote", "deliveryOrder", "order", "request", "shift", "seller", "user", "branch", "check", "party"].map((key) => payload[key]).find((value) => value && typeof value === "object" && "branchId" in value) as { branchId?: unknown } | undefined;
             const operationBranch = String(payload.branchId || nested?.branchId || "");
             if (operationBranch && operationBranch !== access.branchId) {
               rejection = "لا يمكنك تنفيذ عملية على فرع غير الفرع المحدد لحسابك.";
               return;
+            }
+            if (operation.type === "invoice.create" || operation.type === "invoice.draft.save") {
+              const targetKey = operation.type === "invoice.create" ? "invoice" : "draft";
+              const invoiceRecord = payload[targetKey] && typeof payload[targetKey] === "object"
+                ? payload[targetKey] as Record<string, unknown>
+                : null;
+              const lines = Array.isArray(invoiceRecord?.cart) ? invoiceRecord.cart as Array<Record<string, unknown>> : [];
+              if (lines.some((line) => line.branchId && String(line.branchId) !== access.branchId)) {
+                rejection = "لا يمكنك تسجيل بند فاتورة في فرع غير الفرع المحدد لحسابك.";
+                return;
+              }
+              if (invoiceRecord?.branchId && String(invoiceRecord.branchId) !== access.branchId) {
+                rejection = "لا يمكنك تسجيل فاتورة في فرع غير الفرع المحدد لحسابك.";
+                return;
+              }
+            }
+            if (["invoice.cancel", "invoice.replace"].includes(operation.type)) {
+              const sourceInvoice = currentSnapshot.docs.find((entry) => entry.id === String(payload.invoiceId || ""));
+              if (!sourceInvoice || String(sourceInvoice.branchId || "") !== access.branchId) {
+                rejection = "لا يمكنك تعديل أو إلغاء فاتورة خارج الفرع المحدد لحسابك.";
+                return;
+              }
+              if (operation.type === "invoice.replace") {
+                const replacement = payload.replacement && typeof payload.replacement === "object"
+                  ? payload.replacement as Record<string, unknown>
+                  : {};
+                const replacementLines = Array.isArray(replacement.cart) ? replacement.cart as Array<Record<string, unknown>> : [];
+                if (String(replacement.branchId || "") !== access.branchId ||
+                    replacementLines.some((line) => line.branchId && String(line.branchId) !== access.branchId)) {
+                  rejection = "لا يمكنك تصحيح فاتورة ببنود تابعة لفرع آخر.";
+                  return;
+                }
+              }
+            }
+            if (operation.type === "invoice.draft.delete") {
+              const sourceDraft = currentSnapshot.invoiceDrafts.find((entry) => entry.id === String(payload.draftId || ""));
+              if (!sourceDraft || sourceDraft.branchId !== access.branchId) {
+                rejection = "لا يمكنك حذف مسودة فاتورة خارج الفرع المحدد لحسابك.";
+                return;
+              }
             }
             if (operation.type === "transfer.create") {
               rejection = "تحويل المخزون بين الفروع يتطلب صلاحية إدارة متعددة الفروع.";
