@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import type { Document } from "mongodb";
 import { createOwnerAdminToken, hashOwnerAdminPassword, verifyOwnerAdminCredentials, verifyOwnerAdminPassword } from "@/lib/owner-admin";
 import { getDb } from "@/lib/mongodb";
 import { rateLimitExceeded, requestIp } from "@/lib/rate-limit";
@@ -21,7 +22,7 @@ export async function POST(request: Request) {
       { error: "محاولات تسجيل دخول كثيرة. حاول مرة أخرى بعد انتهاء المهلة." },
       { status: 429, headers: { "Retry-After": String(retryAfter) } }
     );
-    const collection = (await getDb()).collection("owner_admin_settings");
+    const collection = (await getDb()).collection<Document & { _id: string; ownerCredentials?: { email?: string; salt?: string; hash?: string; updatedAt?: Date } }>("owner_admin_settings");
     const current = await collection.findOne({ _id: "owner-global" });
     const saved = current?.ownerCredentials as { email?: string; salt?: string; hash?: string } | undefined;
     let ownerEmail = "";
