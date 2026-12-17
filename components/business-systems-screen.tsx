@@ -182,7 +182,14 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   const [form, setForm] = useState<Record<string, string>>({});
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
+  const [message, setMessageState] = useState("");
+  const setMessage = (value: string) => {
+    setMessageState(value);
+    if (typeof window !== "undefined") {
+      const tone = /تعذر|لا يمكن|خطأ|غير صحيح|غير متاح|مرفوض|فشل|مطلوب|يلزم|لا يكفي/.test(value) ? "error" : "success";
+      window.dispatchEvent(new CustomEvent("ree:feedback", { detail: value ? { text: value, tone } : null }));
+    }
+  };
   const [certificateToPrint, setCertificateToPrint] = useState<RecordRow | null>(null);
   const [orderToPrint, setOrderToPrint] = useState<RecordRow | null>(null);
   const [kitchenToPrint, setKitchenToPrint] = useState<RecordRow | null>(null);
