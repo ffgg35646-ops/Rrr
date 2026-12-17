@@ -224,7 +224,7 @@ export default function HomePage() {
     setLicenseMessage("");
 
     const cached = await db.kv.get("licenseState");
-    const cachedValue = cached?.value as { status?: LicenseStatus; trialEndsAt?: string; activatedAt?: string | null; checkedAt?: string } | undefined;
+    const cachedValue = cached?.value as { status?: LicenseStatus; trialEndsAt?: string; activatedAt?: string | null; checkedAt?: string; localOnly?: boolean } | undefined;
     const applyCached = () => {
       if (cachedValue?.status === "blocked") {
         setLicenseStatus("blocked");
