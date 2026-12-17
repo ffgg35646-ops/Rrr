@@ -1096,6 +1096,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         </section>
       </div>}
     </div>;
+  }
 
   function QuotesScreen() {
     type QuoteAttachment = { name: string; type: string; size: number; dataUrl: string };
