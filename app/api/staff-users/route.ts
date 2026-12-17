@@ -123,9 +123,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "هذا المستخدم ليس له حساب دخول بعد. أدخل كلمة مرور لإنشاء الحساب." }, { status: 400 });
     }
 
+    const accountAdmin = await users.findOne({
+      accountId: access.session.accountId, storeId: access.session.storeId,
+      role: { $in: ["owner", "admin"] }, businessDomainKey: { $exists: true, $ne: "" }
+    });
     const update: Record<string, unknown> = {
       shopUserId, accountId: access.session.accountId, storeId: access.session.storeId,
       username: email, email, fullName: name, phone, role, branchId,
+      ...(accountAdmin ? { businessDomainKey: accountAdmin.businessDomainKey, businessDomainName: accountAdmin.businessDomainName || "" } : {}),
       active: body.active !== false, emailVerified: true, updatedAt: new Date()
     };
     if (password) {
