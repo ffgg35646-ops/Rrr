@@ -5,6 +5,9 @@ export type PlatformPage = {
   group: string;
   enabled: boolean;
   kind?: "internal" | "external";
+  icon?: string;
+  sortOrder?: number;
+  contentLabels?: Record<string, string>;
 };
 
 export type DashboardCard = {
@@ -46,6 +49,8 @@ export type PlatformCatalog = {
   systems: PlatformSystem[];
   customDomains: CustomDomain[];
   appearance: PlatformAppearance;
+  groupOrder: string[];
+  groupIcons: Record<string, string>;
 };
 
 export const DEFAULT_PLATFORM_APPEARANCE: PlatformAppearance = {
@@ -113,7 +118,9 @@ export const DEFAULT_PLATFORM_CATALOG: PlatformCatalog = {
     return { key: system.key, name: system.name, targetPage: system.target, enabled: true, pageIds, dashboardCards };
   }),
   customDomains: [],
-  appearance: { ...DEFAULT_PLATFORM_APPEARANCE }
+  appearance: { ...DEFAULT_PLATFORM_APPEARANCE },
+  groupOrder: Object.keys(PAGE_GROUPS),
+  groupIcons: { "العمليات": "🧾", "المخزون والأصناف": "📦", "الخزينة والمالية": "💰", "التقارير": "📊", "إدارة النظام": "⚙️", "مساحتي": "👤", "الأنظمة المتخصصة": "🧩" }
 };
 
 export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
@@ -124,7 +131,7 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
   const savedRules = Array.isArray(source.customDomains) ? source.customDomains : [];
   const pages = defaults.pages.map((item) => {
     const saved = savedPages.find((entry) => entry && typeof entry === "object" && String((entry as PlatformPage).id) === item.id) as Partial<PlatformPage> | undefined;
-    return saved ? { ...item, ...saved, id: item.id, targetPage: item.targetPage, group: item.group } as PlatformPage : item;
+    return saved ? { ...item, ...saved, id: item.id, targetPage: item.targetPage, group: item.group, sortOrder: Number.isFinite(Number(saved.sortOrder)) ? Number(saved.sortOrder) : defaults.pages.indexOf(item), contentLabels: saved.contentLabels && typeof saved.contentLabels === "object" ? saved.contentLabels : {} } as PlatformPage : { ...item, sortOrder: defaults.pages.indexOf(item), contentLabels: {} };
   });
   for (const raw of savedPages) {
     if (!raw || typeof raw !== "object") continue;
@@ -135,7 +142,7 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
     const externalUrl = target.startsWith("external:") ? target.slice("external:".length) : "";
     const validExternal = isSafeExternalHttpUrl(externalUrl);
     if ((targetExists || validExternal) && !pages.some((entry) => entry.id === page.id)) {
-      pages.push({ ...page, label: page.label.trim(), targetPage: target, kind: validExternal ? "external" : "internal", enabled: page.enabled !== false });
+      pages.push({ ...page, label: page.label.trim(), targetPage: target, kind: validExternal ? "external" : "internal", enabled: page.enabled !== false, sortOrder: Number.isFinite(Number(page.sortOrder)) ? Number(page.sortOrder) : pages.length, contentLabels: page.contentLabels && typeof page.contentLabels === "object" ? page.contentLabels : {} });
     }
   }
   const systems = defaults.systems.map((item) => {
@@ -172,7 +179,11 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
     accent: validColor(rawAppearance.accent, DEFAULT_PLATFORM_APPEARANCE.accent),
     text: validColor(rawAppearance.text, DEFAULT_PLATFORM_APPEARANCE.text)
   };
-  return { pages, systems, customDomains, appearance };
+  const groupOrder = Array.isArray(source.groupOrder) ? [...new Set(source.groupOrder.filter((group): group is string => typeof group === "string" && [...Object.keys(PAGE_GROUPS), ...pages.map(page => page.group)].includes(group)))] : [...defaults.groupOrder];
+  for (const group of [...Object.keys(PAGE_GROUPS), ...pages.map(page => page.group)]) if (!groupOrder.includes(group)) groupOrder.push(group);
+  const rawGroupIcons = source.groupIcons && typeof source.groupIcons === "object" ? source.groupIcons as Record<string, unknown> : {};
+  const groupIcons = Object.fromEntries(groupOrder.map(group => [group, typeof rawGroupIcons[group] === "string" ? String(rawGroupIcons[group]).slice(0, 8) : defaults.groupIcons[group] || "📁"]));
+  return { pages: pages.map((page, index) => ({ ...page, sortOrder: Number.isFinite(Number(page.sortOrder)) ? Number(page.sortOrder) : index })), systems, customDomains, appearance, groupOrder, groupIcons };
 }
 
 export function pagesForDomain(catalogValue: unknown, domainKey: string, customDomainName = ""): Set<string> {
