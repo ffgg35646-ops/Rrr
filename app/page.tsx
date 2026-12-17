@@ -225,8 +225,27 @@ export default function HomePage() {
     setLicenseMessage("");
 
     const cached = await db.kv.get("licenseState");
-    const cachedValue = cached?.value as { status?: LicenseStatus; trialEndsAt?: string; activatedAt?: string | null; linkStatus?: string; checkedAt?: string; localOnly?: boolean } | undefined;
-    const applyCached = () => {
+    const cachedValue = cached?.value as { status?: LicenseStatus; trialStartedAt?: string; trialEndsAt?: string; activatedAt?: string | null; linkStatus?: string; checkedAt?: string; localOnly?: boolean } | undefined;
+    const ensureLocalTrial = async () => {
+      const startedAt = cachedValue?.trialStartedAt && Number.isFinite(new Date(cachedValue.trialStartedAt).getTime())
+        ? new Date(cachedValue.trialStartedAt)
+        : new Date();
+      const endsAt = cachedValue?.trialEndsAt && Number.isFinite(new Date(cachedValue.trialEndsAt).getTime())
+        ? new Date(cachedValue.trialEndsAt)
+        : new Date(startedAt.getTime() + 1000 * 24 * 60 * 60 * 1000);
+      const state = {
+        status: endsAt.getTime() > Date.now() ? "trial" as const : "activation_required" as const,
+        trialStartedAt: startedAt.toISOString(),
+        trialEndsAt: endsAt.toISOString(),
+        activatedAt: cachedValue?.activatedAt || null,
+        linkStatus: cachedValue?.linkStatus || null,
+        checkedAt: cachedValue?.checkedAt || startedAt.toISOString(),
+        localOnly: !cachedValue?.activatedAt && cachedValue?.localOnly !== false
+      };
+      await db.kv.put({ key: "licenseState", value: state });
+      return state;
+    };
+    const applyCached = async () => {
       if (cachedValue?.status === "blocked") {
         setLicenseStatus("blocked");
         return;
@@ -237,26 +256,13 @@ export default function HomePage() {
         setLicenseLinkStatus(cachedValue?.linkStatus || "");
         return;
       }
-      const ends = cachedValue?.trialEndsAt ? new Date(cachedValue.trialEndsAt).getTime() : 0;
-      const checkedAt = cachedValue?.checkedAt ? new Date(cachedValue.checkedAt).getTime() : 0;
-      // A trial entitlement is based on server time. If the local clock is
-      // moved materially behind the last server check, fail closed while offline.
-      if (ends > 0 && checkedAt > 0 && Date.now() < checkedAt - 5 * 60 * 1000) {
-        setLicenseStatus("activation_required");
-        setLicenseMessage("تم اكتشاف تغيير في ساعة الجهاز. اتصل بالإنترنت لإعادة التحقق من الترخيص.");
-      } else if (ends > Date.now()) {
-        setLicenseStatus("trial");
-        setLicenseTrialEndsAt(cachedValue?.trialEndsAt || "");
-      } else if (ends) {
-        setLicenseStatus("activation_required");
-        setLicenseTrialEndsAt(cachedValue?.trialEndsAt || "");
-      } else {
-        setLicenseStatus("offline_unverified");
-      }
+      const localTrial = await ensureLocalTrial();
+      setLicenseTrialEndsAt(localTrial.trialEndsAt);
+      setLicenseStatus(localTrial.status);
     };
 
     if (!navigator.onLine) {
-      applyCached();
+      await applyCached();
       return;
     }
 
@@ -264,7 +270,11 @@ export default function HomePage() {
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       const bearer = session.deviceToken || session.token;
       if (bearer) headers.Authorization = "Bearer " + bearer;
-      const payload: Record<string, string> = { deviceId, platform, username: session.user.username };
+      const localTrial = await ensureLocalTrial();
+      const payload: Record<string, string> = {
+        deviceId, platform, username: session.user.username,
+        trialStartedAt: localTrial.trialStartedAt
+      };
       if (platform === "windows") payload.deviceSecret = await getLocalDeviceSecret();
       const response = await fetch(licenseApiUrl("/api/license/check"), {
         method: "POST", headers, body: JSON.stringify(payload)
@@ -286,8 +296,8 @@ export default function HomePage() {
         checkedAt: data.checkedAt || new Date().toISOString()
       } });
     } catch (error) {
-      applyCached();
-      setLicenseMessage(friendlyError(error, "تعذر الاتصال بخادم التراخيص."));
+      await applyCached();
+      setLicenseMessage("");
     }
   }
 
