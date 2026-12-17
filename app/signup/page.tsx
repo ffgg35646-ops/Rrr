@@ -151,6 +151,8 @@ export default function SignupPage() {
           </button>
           <Link className="auth-button-link" href="/verify-email">فتح صفحة تأكيد الحساب</Link>
         </section>}
+        {!verificationEmail && error && <div className="login-error" role="alert" aria-live="assertive">{error}</div>}
+        {!verificationEmail && message && <p className="auth-notice" role="status" aria-live="polite">{message}</p>}
         {!verificationEmail && <button className="primary login-submit" type="submit" disabled={busy}>
           {busy ? "جارٍ إنشاء الحساب..." : "إنشاء الحساب"}
         </button>}
