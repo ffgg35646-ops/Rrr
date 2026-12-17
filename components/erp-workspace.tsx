@@ -18,6 +18,7 @@ import NotesScreen from "@/components/notes-screen";
 import InvoiceManagementScreen from "@/components/invoice-management-screen";
 import type { AuthSession } from "@/lib/local-db";
 import { useEffect, useRef, useState, type FormEvent, type ChangeEvent, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type ButtonHTMLAttributes, Fragment } from "react";
+import { createPortal } from "react-dom";
 import {
   formatMoney, getAvailableReturnQuantity, getItemStock,
   type ShopSnapshot, type ShopItem, type Branch, type InvoiceLine, type InvoiceDoc, type SalesQuote, type PurchaseOrder, type PartyAttachment
@@ -85,7 +86,16 @@ function ErpFeedback() {
     window.addEventListener("ree:feedback", onMessage);
     return () => window.removeEventListener("ree:feedback", onMessage);
   }, []);
-  return value ? <div className={"erp-message " + (value.tone === "error" ? "error" : "")} role="status">{value.text}<button type="button" onClick={() => setValue(null)} aria-label="إغلاق" className="erp-message-close">×</button></div> : null;
+  if (!value || typeof document === "undefined") return null;
+  return createPortal(
+    <div className={"erp-message erp-message-global " + (value.tone === "error" ? "error" : "")}
+      role={value.tone === "error" ? "alert" : "status"}
+      aria-live={value.tone === "error" ? "assertive" : "polite"}
+      style={{ position: "fixed", top: 16, left: "50%", transform: "translateX(-50%)", zIndex: 20000, width: "min(92vw, 680px)", boxSizing: "border-box", padding: "13px 16px", borderRadius: 12, boxShadow: "0 14px 40px rgba(0,0,0,.28)", fontSize: 13, lineHeight: 1.7 }}>
+      {value.text}<button type="button" onClick={() => setValue(null)} aria-label="إغلاق" className="erp-message-close">×</button>
+    </div>,
+    document.body
+  );
 }
 const sum = (values: number[]) => values.reduce((a, b) => a + (Number(b) || 0), 0);
 
