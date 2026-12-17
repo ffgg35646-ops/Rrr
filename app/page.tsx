@@ -940,7 +940,7 @@ export default function HomePage() {
             const data = await response.json().catch(() => ({})) as LoginResponse;
             if (!response.ok) {
               if (response.status === 401) throw new Error("اسم مستخدم الموظف أو كلمة مروره غير صحيح.");
-              if (response.status >= 500) throw new Error("موقع السيستم متاح، لكن خدمة التحقق من حساب الموظف بها عطل داخلي.");
+              if (response.status >= 500) throw new Error(data.error || "موقع السيستم متاح، لكن خدمة التحقق من حساب الموظف بها عطل داخلي.");
               throw new Error(data.error || "تعذر التحقق من حساب الموظف الأونلاين.");
             }
             session = {
@@ -1004,7 +1004,7 @@ export default function HomePage() {
           if (response.status === 401) throw new Error("اسم المستخدم أو كلمة المرور غير صحيحة. راجع الاثنين ثم حاول مرة أخرى.");
           if (response.status === 403) throw new Error(data.error || "الحساب موقوف أو يحتاج إلى تأكيد البريد الإلكتروني.");
           if (response.status === 429) throw new Error(data.error || "محاولات كثيرة. انتظر قليلًا ثم حاول مرة أخرى.");
-          if (response.status >= 500) throw new Error("وصلنا إلى موقع السيستم، لكن خدمة الحسابات بها عطل داخلي. البريد وكلمة المرور لم يتم رفضهما؛ راجع إعدادات السيرفر وسجلاته.");
+          if (response.status >= 500) throw new Error(data.error || "وصلنا إلى موقع السيستم، لكن خدمة الحسابات بها عطل داخلي. راجع إعدادات قاعدة البيانات وسجلات السيرفر.");
           throw new Error(data.error || "تعذر تسجيل الدخول بسبب بيانات أو طلب غير صحيح.");
         }
         const session: AuthSession = { token: data.token, user: data.user, offlineCredential: data.offlineCredential };

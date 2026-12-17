@@ -6,6 +6,7 @@ import { rateLimitExceeded, requestIp } from "@/lib/rate-limit";
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
+  let diagnosticStage = "request";
   try {
     const body = await request.json().catch(() => ({})) as { username?: string; password?: string; deviceId?: string };
     const username = String(body.username || "").trim();
@@ -14,6 +15,23 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "اكتب اسم المستخدم وكلمة المرور بشكل صحيح." }, { status: 400 });
     }
 
+    diagnosticStage = "database_config";
+    if (!process.env.MONGODB_URI) {
+      return NextResponse.json({ error: "إعداد اتصال قاعدة البيانات غير مكتمل: متغير MONGODB_URI غير موجود.", diagnosticCode: "DATABASE_CONFIG_MISSING" }, { status: 503 });
+    }
+
+    diagnosticStage = "database_connection";
+    const db = await getDb();
+    await db.command({ ping: 1 });
+
+    diagnosticStage = "users_collection";
+    const usersCollectionExists = await db.listCollections({ name: "users" }, { nameOnly: true }).hasNext();
+    const canBootstrapOwner = Boolean(process.env.ADMIN_USERNAME && process.env.ADMIN_PASSWORD);
+    if (!usersCollectionExists && !canBootstrapOwner) {
+      return NextResponse.json({ error: "اتصال قاعدة البيانات ناجح، لكن مجموعة حسابات المستخدمين (users) غير موجودة. راجع قاعدة البيانات أو أنشئ الحساب الأول من مسار التسجيل.", diagnosticCode: "USERS_COLLECTION_MISSING" }, { status: 503 });
+    }
+
+    diagnosticStage = "rate_limit";
     const retryAfter = await rateLimitExceeded([
       { scope: "auth-login-ip", identity: requestIp(request), limit: 40, windowMs: 15 * 60 * 1000 },
       { scope: "auth-login-user", identity: username, limit: 12, windowMs: 15 * 60 * 1000 }
@@ -23,7 +41,7 @@ export async function POST(request: Request) {
       { status: 429, headers: { "Retry-After": String(retryAfter) } }
     );
 
-    const db = await getDb();
+    diagnosticStage = "user_lookup";
     const users = db.collection("users");
     let user = await users.findOne({ $or: [{ username }, { email: username.toLowerCase() }] });
 
@@ -50,6 +68,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "اسم المستخدم أو كلمة المرور غير صحيحة." }, { status: 401 });
     }
 
+    diagnosticStage = "password_verification";
     const candidate = await makePasswordHash(password, user.salt);
     const valid = candidate.length === user.passwordHash.length &&
       Buffer.from(candidate, "hex").equals(Buffer.from(user.passwordHash, "hex"));
@@ -79,6 +98,7 @@ export async function POST(request: Request) {
       }
     }
 
+    diagnosticStage = "session_creation";
     const id = String(user._id);
     const deviceId = String(body.deviceId || "").slice(0, 120);
     const token = createSession({
@@ -94,7 +114,33 @@ export async function POST(request: Request) {
       offlineCredential: { salt: user.salt, hash: user.passwordHash }
     });
   } catch (error) {
-    console.error("[auth/login] Authentication service failure", error);
-    return NextResponse.json({ error: "تعذر تسجيل الدخول الآن، يمكنك المحاولة لاحقًا." }, { status: 503 });
+    console.error("[auth/login] Authentication service failure at stage:", diagnosticStage, error);
+    const message = error instanceof Error ? error.message : "";
+    const code = error && typeof error === "object" && "code" in error ? String((error as { code?: unknown }).code || "") : "";
+    let diagnosticCode = "AUTH_SERVICE_FAILURE";
+    let userMessage = "تعذر إكمال فحص تسجيل الدخول في مرحلة " + diagnosticStage + ". راجع سجلات السيرفر لمعرفة التفاصيل.";
+    if (/MONGODB_URI is missing/i.test(message)) {
+      diagnosticCode = "DATABASE_CONFIG_MISSING";
+      userMessage = "إعداد اتصال قاعدة البيانات غير مكتمل: متغير MONGODB_URI غير موجود.";
+    } else if (diagnosticStage === "database_connection" && (/authentication failed|bad auth|auth failed/i.test(message) || code === "18")) {
+      diagnosticCode = "DATABASE_CREDENTIALS_INVALID";
+      userMessage = "تعذر الاتصال بقاعدة البيانات بسبب رفض بيانات مستخدم MongoDB. راجع اسم المستخدم وكلمة مروره وصلاحياته في Atlas.";
+    } else if (diagnosticStage === "database_connection" && /server selection|timeout|ENOTFOUND|ECONN|network/i.test(message)) {
+      diagnosticCode = "DATABASE_UNREACHABLE";
+      userMessage = "تعذر الوصول إلى خادم قاعدة البيانات. راجع عنوان الاتصال وقائمة IP المسموح بها وحالة Atlas.";
+    } else if (diagnosticStage === "users_collection") {
+      diagnosticCode = "DATABASE_INSPECTION_FAILED";
+      userMessage = "تم الاتصال بقاعدة البيانات، لكن تعذر فحص مجموعة حسابات المستخدمين. راجع صلاحيات القراءة في MongoDB.";
+    } else if (diagnosticStage === "rate_limit") {
+      diagnosticCode = "RATE_LIMIT_STORAGE_FAILURE";
+      userMessage = "قاعدة البيانات متصلة، لكن تعذر قراءة أو تحديث سجل حماية محاولات الدخول.";
+    } else if (diagnosticStage === "user_lookup") {
+      diagnosticCode = "USER_LOOKUP_FAILED";
+      userMessage = "قاعدة البيانات متصلة، لكن تعذر البحث عن حساب المستخدم. راجع صلاحيات مجموعة users.";
+    } else if (diagnosticStage === "session_creation") {
+      diagnosticCode = "SESSION_CREATION_FAILED";
+      userMessage = "تم التحقق من الحساب وكلمة المرور، لكن تعذر إنشاء جلسة الدخول. راجع إعداد SESSION_SECRET.";
+    }
+    return NextResponse.json({ error: userMessage, diagnosticCode, diagnosticStage }, { status: 503 });
   }
 }
