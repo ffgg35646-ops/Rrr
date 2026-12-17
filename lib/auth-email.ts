@@ -1,4 +1,5 @@
 import nodemailer from "nodemailer";
+import type { Document } from "mongodb";
 import { buildAuthActionUrl } from "@/lib/auth-flow";
 import { getDb } from "@/lib/mongodb";
 import { decryptEmailSecret } from "@/lib/email-settings";
@@ -18,7 +19,7 @@ export function applicationOrigin(): string {
 }
 
 async function getGmailCredentials() {
-  const settings = await (await getDb()).collection("owner_admin_settings").findOne(
+  const settings = await (await getDb()).collection<Document & { _id: string; gmail?: { user?: string; encryptedAppPassword?: string } }>("owner_admin_settings").findOne(
     { _id: "owner-global" },
     { projection: { "gmail.user": 1, "gmail.encryptedAppPassword": 1 } }
   );
