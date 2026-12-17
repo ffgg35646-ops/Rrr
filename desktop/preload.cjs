@@ -17,6 +17,11 @@ contextBridge.exposeInMainWorld("rrrDesktop", {
   printRaw: (payload) => ipcRenderer.invoke("rrr:print:raw", payload || {}),
   getAppVersion: () => ipcRenderer.invoke("rrr:get-app-version"),
   getLogs: () => ipcRenderer.invoke("rrr:logs:list"),
+  checkForUpdates: () => ipcRenderer.invoke("rrr:updates:check"),
+  installDownloadedUpdate: () => ipcRenderer.invoke("rrr:updates:install"),
+  onUpdateAvailable: (callback) => subscribe("rrr:update-available", callback),
+  onUpdateDownloaded: (callback) => subscribe("rrr:update-downloaded", callback),
+  onUpdateError: (callback) => subscribe("rrr:update-error", callback),
   onLog: (callback) => subscribe("rrr:log", callback),
   onError: (callback) => subscribe("rrr:error", callback),
   offlineOnly: true
