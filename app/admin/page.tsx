@@ -33,7 +33,7 @@ type CodeRecord = {
 
 const panel: CSSProperties = {
   background: "#fff",
-  border: "1px solid #e4eaf1",
+  border: "1px solid #e7ddfa",
   borderRadius: 16,
   padding: 20,
   boxShadow: "0 8px 30px rgba(15,35,60,.04)"
@@ -43,12 +43,12 @@ const input: CSSProperties = {
   borderRadius: 9, background: "#fff", color: "#14263d", outlineColor: "#315d91"
 };
 const primary: CSSProperties = {
-  border: 0, borderRadius: 12, padding: "11px 16px", background: "var(--owner-primary)",
-  color: "var(--owner-primary-ink)", fontWeight: 700, cursor: "pointer"
+  border: 0, borderRadius: 12, padding: "11px 16px", background: "var(--owner-primary, #6d28d9)",
+  color: "var(--owner-primary-ink, #fff)", fontWeight: 700, cursor: "pointer"
 };
 const secondary: CSSProperties = {
-  border: "1px solid var(--owner-secondary-border)", borderRadius: 12, padding: "10px 14px",
-  background: "var(--owner-secondary)", color: "var(--owner-secondary-ink)", fontWeight: 700, cursor: "pointer"
+  border: "1px solid var(--owner-secondary-border, #d8c8f3)", borderRadius: 12, padding: "10px 14px",
+  background: "var(--owner-secondary, #f5f0ff)", color: "var(--owner-secondary-ink, #54229b)", fontWeight: 700, cursor: "pointer"
 };
 
 function dateText(value?: string | null) {
@@ -466,7 +466,7 @@ export default function OwnerAdminPage() {
   };
 
   return (
-    <main className="owner-admin-shell" dir="rtl" style={{ minHeight: "100vh", background: "#f3f6fa", color: "#182b43", padding: "26px 18px", fontFamily: "Tahoma,Arial,sans-serif" }}>
+    <main className="owner-admin-shell" dir="rtl" style={{ minHeight: "100vh", background: "#f7f3ff", color: "#24163d", padding: "26px 18px", fontFamily: "Tahoma,Arial,sans-serif" }}>
       <div className="owner-admin-content" style={{ maxWidth: 1320, margin: "0 auto", display: "grid", gap: 18 }}>
         {!loggedIn ? (
           <section style={{ ...panel, maxWidth: 460, width: "100%", margin: "8vh auto 0", padding: 28 }}>
@@ -488,7 +488,11 @@ export default function OwnerAdminPage() {
               <button style={secondary} onClick={logout}>تسجيل خروج المالك</button>
             </header>
 
-            <section className="owner-admin-section" style={{ ...panel, display: "grid", gap: 12 }}>
+            <nav aria-label="أقسام لوحة المالك" className="owner-admin-nav" style={{ position: "sticky", top: 8, zIndex: 20, display: "flex", gap: 8, overflowX: "auto", padding: 10, border: "1px solid #e7ddfa", borderRadius: 16, background: "rgba(255,255,255,.96)", boxShadow: "0 8px 24px rgba(80,45,130,.08)", scrollbarWidth: "thin" }}>
+              {[["owner-overview","نظرة عامة"],["owner-profile","حساب المالك"],["owner-catalog","الأنظمة والألوان"],["owner-trial","مدة التجربة"],["owner-whatsapp","واتساب الدعم"],["owner-codes","أكواد التفعيل"],["owner-devices","الأجهزة"]].map(([target,label]) => <a key={target} href={"#"+target} style={{ flex: "0 0 auto", whiteSpace: "nowrap", padding: "10px 15px", borderRadius: 11, background: "#f3ecff", color: "#54229b", border: "1px solid #e2d4fa", textDecoration: "none", fontWeight: 700, fontSize: 13 }}>{label}</a>)}
+            </nav>
+
+            <section id="owner-profile" className="owner-admin-section" style={{ ...panel, display: "grid", gap: 12 }}>
               <div>
                 <h2 style={{ margin: "0 0 5px" }}>بيانات حساب المالك</h2>
                 <p style={{ margin: 0, color: "#718096" }}>البريد الحالي: {ownerEmail}. يمكنك تغييره أو تعيين كلمة مرور جديدة. يلزم إدخال كلمة المرور الحالية لتأكيد أي تعديل.</p>
@@ -510,14 +514,14 @@ export default function OwnerAdminPage() {
               </form>
             </section>
 
-            <div className="owner-admin-stats" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(160px,1fr))", gap: 12 }}>
+            <div id="owner-overview" className="owner-admin-stats" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(160px,1fr))", gap: 12 }}>
               {[
                 ["كل الأجهزة", stats.total], ["أجهزة الويب", stats.web],
                 ["أجهزة Windows", stats.windows], ["الأجهزة المحظورة", stats.blocked]
               ].map(([label, value]) => <div key={label} style={{ ...panel, padding: 17 }}><small style={{ color: "#718096" }}>{label}</small><strong style={{ display: "block", fontSize: 27, marginTop: 6 }}>{value}</strong></div>)}
             </div>
 
-            <section className="owner-admin-section" style={{ ...panel, display: "grid", gap: 14 }}>
+            <section id="owner-catalog" className="owner-admin-section" style={{ ...panel, display: "grid", gap: 14 }}>
               <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,flexWrap:"wrap"}}>
                 <div className="owner-section-heading"><div><h2 style={{margin:"0 0 5px"}}>إدارة الأنظمة والصفحات والمجالات</h2><p style={{margin:0,color:"#718096",lineHeight:1.8}}>أضف المجالات التي تريد إظهارها للمستخدمين، وأنشئ صفحات داخلية أو روابط خارجية واربط كل صفحة بالمجال المناسب. التغييرات تُحفظ تلقائيًا وتظهر عند فتح اختيار المجال أو تحديثه.</p></div></div>
                 <div className="owner-catalog-actions"><span className="owner-save-status" data-state={catalogSaveState} role="status">{catalogSaveState === "saving" ? "جارٍ الحفظ تلقائيًا…" : catalogSaveState === "error" ? "تعذر الحفظ — اضغط حفظ الآن" : "كل التغييرات محفوظة تلقائيًا"}</span><button style={primary} disabled={busy || catalogSaveState === "saving"} onClick={()=>void saveSystemCatalog()}>حفظ الآن</button></div>
@@ -687,7 +691,7 @@ export default function OwnerAdminPage() {
               </div>
             </section>
 
-            <section className="owner-admin-section" style={{ ...panel, display: "grid", gap: 14 }}>
+            <section id="owner-trial" className="owner-admin-section" style={{ ...panel, display: "grid", gap: 14 }}>
               <div><h2 style={{ margin: "0 0 5px" }}>مدة الفترة التجريبية</h2><p style={{ margin: 0, color: "#718096" }}>حدد مدة التجربة الافتراضية للأجهزة الجديدة. يمكنك اختيار الساعات أو الأيام، والتغيير يسري أيضًا على الأجهزة التي لم تُفعّل بعد.</p></div>
               <form onSubmit={saveTrialDuration} style={{ display: "grid", gridTemplateColumns: "minmax(120px,1fr) minmax(140px,220px) auto", gap: 10 }}>
                 <input style={input} type="number" min={1} max={876000} step={1} required value={trialValue} onChange={e => setTrialValue(Math.max(1, Math.min(876000, Number(e.target.value) || 1)))} />
@@ -697,7 +701,7 @@ export default function OwnerAdminPage() {
               <small style={{ color: "#718096" }}>المدة الافتراضية الحالية: {trialValue} {trialUnit === "hours" ? "ساعة" : "يوم"}. الحد الأعلى 876000.</small>
             </section>
 
-            <section className="owner-admin-section" style={{ ...panel, display: "grid", gap: 14 }}>
+            <section id="owner-whatsapp" className="owner-admin-section" style={{ ...panel, display: "grid", gap: 14 }}>
               <div><h2 style={{ margin: "0 0 5px" }}>رقم واتساب الدعم</h2><p style={{ margin: 0, color: "#718096" }}>أدخل الرقم بمفتاح الدولة من غير علامة +. سيظهر زر واتساب في شاشة الدخول على الويب وWindows.</p></div>
               <form onSubmit={saveWhatsapp} style={{ display: "grid", gridTemplateColumns: "minmax(220px,1fr) auto", gap: 10 }}>
                 <input style={{ ...input, direction: "ltr", textAlign: "left" }} inputMode="numeric" placeholder="مثال: 201xxxxxxxxx" value={whatsapp} onChange={e => setWhatsapp(e.target.value)} />
@@ -706,7 +710,7 @@ export default function OwnerAdminPage() {
               {whatsapp && <a href={"https://wa.me/" + whatsapp.replace(/\D/g, "")} target="_blank" rel="noreferrer" style={{ color: "#087f5b", fontWeight: 700, width: "fit-content" }}>اختبار رابط واتساب</a>}
             </section>
 
-            <section className="owner-admin-section" style={{ ...panel, display: "grid", gap: 14 }}>
+            <section id="owner-codes" className="owner-admin-section" style={{ ...panel, display: "grid", gap: 14 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
                 <div><h2 style={{ margin: "0 0 5px" }}>أكواد التفعيل</h2><p style={{ margin: 0, color: "#718096" }}>كل كود يقبل تفعيل جهاز ويب واحد وجهاز Windows واحد فقط. لا يمكن تكرار الاستخدام على نفس النوع.</p></div>
                 <button style={primary} disabled={busy} onClick={() => void generateCode()}>＋ إنشاء كود تفعيل</button>
@@ -731,7 +735,7 @@ export default function OwnerAdminPage() {
               </div>
             </section>
 
-            <section className="owner-admin-section" style={{ ...panel, display: "grid", gap: 14 }}>
+            <section id="owner-devices" className="owner-admin-section" style={{ ...panel, display: "grid", gap: 14 }}>
               <div><h2 style={{ margin: "0 0 5px" }}>الأجهزة التي استخدمت النظام</h2><p style={{ margin: 0, color: "#718096" }}>تظهر الأجهزة بعد تسجيل الدخول أو أول اتصال ناجح بالترخيص. الحظر يمنع الجهاز من المزامنة ويقفل واجهة النظام عند وصول التحديث إليه.</p></div>
               <div style={{ display: "grid", gridTemplateColumns: "minmax(180px,1fr) repeat(2,minmax(150px,190px))", gap: 9 }}>
                 <input style={input} placeholder="بحث باسم المستخدم أو رقم الجهاز..." value={query} onChange={e => setQuery(e.target.value)} />
