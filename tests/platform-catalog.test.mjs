@@ -151,3 +151,26 @@ test("owner-managed dashboard cards persist per system and custom systems start 
   assert.deepEqual(repairs.dashboardCards, [{ id: "card-repairs", label: "طلبات الصيانة", targetPage: "المبيعات", icon: "🔧", enabled: true }]);
   assert.deepEqual(sales.dashboardCards, []);
 });
+
+
+test("owner appearance palette defaults to the violet brand and validates persisted colors", () => {
+  const defaults = normalisePlatformCatalog({});
+  assert.equal(defaults.appearance.sidebar, "#49338f");
+  assert.equal(defaults.appearance.primary, "#593ba6");
+  assert.equal(defaults.appearance.accent, "#7654c5");
+
+  const saved = normalisePlatformCatalog({ appearance: {
+    background: "#101010",
+    surface: "#202020",
+    sidebar: "not-a-color",
+    primary: "#123456",
+    accent: "#abcdef",
+    text: "#fefefe"
+  } });
+  assert.equal(saved.appearance.background, "#101010");
+  assert.equal(saved.appearance.surface, "#202020");
+  assert.equal(saved.appearance.sidebar, defaults.appearance.sidebar);
+  assert.equal(saved.appearance.primary, "#123456");
+  assert.equal(saved.appearance.accent, "#abcdef");
+  assert.equal(saved.appearance.text, "#fefefe");
+});
