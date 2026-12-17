@@ -904,7 +904,7 @@ export default function InvoiceManagementScreen(props: Props) {
       <form onSubmit={issueInvoice} className="rrr-invoice-editor">
         {editingInvoiceId && <div className="rrr-invoice-warning"><Field label="سبب تعديل الفاتورة *"><input value={editingReason} onChange={(event) => setEditingReason(event.target.value)} required placeholder="سبب واضح للتصحيح" /></Field></div>}
         <div className="rrr-invoice-form-grid">
-          <Field label="رقم الفاتورة"><input value={invoiceCode || getInvoiceCode(invoiceDate)} readOnly={!canEditInvoiceNo} dir="ltr" onChange={(event) => { setInvoiceCode(event.target.value); setInvoiceCodeTouched(true); }} /></Field>
+          <Field label="رقم الفاتورة"><input value={invoiceCode || getInvoiceCode(invoiceDate)} dir="ltr" onChange={(event) => { setInvoiceCode(event.target.value); setInvoiceCodeTouched(true); }} /></Field>
           <Field label="تاريخ الإصدار"><input type="date" value={invoiceDate} onChange={(event) => { setInvoiceDate(event.target.value); if (!invoiceCodeTouched) setInvoiceCode(getInvoiceCode(event.target.value)); }} required /></Field>
           <Field label="تاريخ الاستحقاق"><input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></Field>
           <Field label={counterpartyLabel + " *"}><select value={partyId} onChange={(event) => { setPartyId(event.target.value); if (isReturn) setSourceId(""); }} required><option value="">اختر {counterpartyLabel}</option>{parties.map((party) => <option key={party.id} value={party.id}>{party.n}{party.phone ? " · " + party.phone : ""}</option>)}</select></Field>
