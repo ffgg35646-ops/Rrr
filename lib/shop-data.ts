@@ -4422,7 +4422,24 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           }
         }
       }
-      if (doc.code && state.docs.some((entry) => entry.id !== doc.id && entry.code === doc.code)) throw new Error("رقم الفاتورة مستخدم بالفعل.");
+      if (doc.code && state.docs.some((entry) => entry.id !== doc.id && entry.code === doc.code)) {
+        if (payload.autoCode === true) {
+          const originalCode = String(doc.code).trim();
+          const match = originalCode.match(/^(.*?)(\\d+)$/);
+          const stem = match ? match[1] : originalCode + "-";
+          const width = match ? match[2].length : 2;
+          let sequence = match ? Number(match[2]) : 1;
+          let candidate = originalCode;
+          const used = new Set(state.docs.filter((entry) => entry.id !== doc.id).map((entry) => String(entry.code || "")));
+          do {
+            sequence += 1;
+            candidate = stem + String(sequence).padStart(width, "0");
+          } while (used.has(candidate));
+          doc.code = candidate;
+        } else {
+          throw new Error("رقم الفاتورة مستخدم بالفعل. أدخل رقمًا مختلفًا أو اترك الرقم التلقائي.");
+        }
+      }
       const linkedDeliveryOrder = doc.deliveryOrderId
         ? state.deliveryOrders.find((entry) => entry.id === String(doc.deliveryOrderId))
         : undefined;
