@@ -36,7 +36,7 @@ export async function PUT(request: Request) {
     const newPassword = String(body.newPassword || "");
 
     if (!currentPassword) return NextResponse.json({ error: "أدخل كلمة المرور الحالية لتأكيد التغيير." }, { status: 400 });
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 254) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
       return NextResponse.json({ error: "أدخل بريدًا إلكترونيًا صحيحًا." }, { status: 400 });
     }
     if (newPassword && (newPassword.length < 12 || newPassword.length > 128)) {
