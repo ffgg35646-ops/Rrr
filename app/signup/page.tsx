@@ -65,7 +65,7 @@ export default function SignupPage() {
       if (!response.ok) {
         if (response.status === 409) throw new Error(data.error || "اسم المستخدم أو البريد الإلكتروني مستخدم بالفعل.");
         if (response.status === 429) throw new Error(data.error || "محاولات إنشاء الحساب كثيرة. انتظر قليلًا ثم حاول.");
-        if (response.status >= 500) throw new Error("وصلنا إلى موقع السيستم، لكن خدمة إنشاء الحساب بها عطل داخلي. راجع إعدادات السيرفر وسجلاته.");
+        if (response.status >= 500) throw new Error(data.error || "وصلنا إلى موقع السيستم، لكن خدمة إنشاء الحساب بها عطل داخلي. راجع إعدادات قاعدة البيانات وسجلات السيرفر.");
         throw new Error(data.error || "تعذر إنشاء الحساب بسبب بيانات غير صحيحة.");
       }
       if (data.verificationRequired) {
