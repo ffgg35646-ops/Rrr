@@ -3054,8 +3054,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       headers = ["رقم الفاتورة","التاريخ","النوع","العميل","الفرع","الإجمالي بدون الضرائب","التكلفة","الربح"];
       rows = values.map((value)=><tr key={value.doc.id}><td>{value.doc.code||value.doc.id.slice(-8)}</td><td>{dateText(value.doc.date)}</td><td>فاتورة مبيعات</td><td>{partyName(value.doc.partyId)}</td><td>{branchName(value.doc.branchId)}</td><td>{fmt(value.net)}</td><td>{fmt(value.cost)}</td><td>{fmt(value.profit)}</td></tr>);
       csvRows = values.map((value)=>[value.doc.code||value.doc.id,value.doc.date,"فاتورة مبيعات",partyName(value.doc.partyId),branchName(value.doc.branchId),value.net,value.cost,value.profit]);
-      const grossSales = sum(salesDocs.map((doc)=>Math.max(0,Number(doc.total||0)-Number(doc.taxAmount||0)));
-      const grossReturns = sum(returnDocs.map((doc)=>Math.max(0,Number(doc.total||0)-Number(doc.taxAmount||0)));
+      const grossSales = sum(salesDocs.map((doc)=>Math.max(0,Number(doc.total||0)-Number(doc.taxAmount||0))));
+      const grossReturns = sum(returnDocs.map((doc)=>Math.max(0,Number(doc.total||0)-Number(doc.taxAmount||0))));
       const netSalesValue = grossSales-grossReturns;
       const netCostValue = sum(salesDocs.flatMap((doc)=>doc.cart.map((line)=>line.q*line.cost)))-sum(returnDocs.flatMap((doc)=>doc.cart.map((line)=>line.q*line.cost)));
       summary = [["عدد فواتير المبيعات",salesDocs.length],["المبيعات بدون الضرائب",fmt(grossSales)],["المرتجعات بدون الضرائب",fmt(grossReturns)],["صافي المبيعات",fmt(netSalesValue)],["التكلفة بعد المرتجعات",fmt(netCostValue)],["إجمالي الربح",fmt(netSalesValue-netCostValue)]];
