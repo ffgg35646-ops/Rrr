@@ -225,7 +225,7 @@ export default function HomePage() {
     setLicenseMessage("");
 
     const cached = await db.kv.get("licenseState");
-    const cachedValue = cached?.value as { status?: LicenseStatus; trialEndsAt?: string; activatedAt?: string | null; checkedAt?: string; localOnly?: boolean } | undefined;
+    const cachedValue = cached?.value as { status?: LicenseStatus; trialEndsAt?: string; activatedAt?: string | null; linkStatus?: string; checkedAt?: string; localOnly?: boolean } | undefined;
     const applyCached = () => {
       if (cachedValue?.status === "blocked") {
         setLicenseStatus("blocked");
@@ -234,6 +234,7 @@ export default function HomePage() {
       if (!cachedValue?.localOnly && (cachedValue?.activatedAt || cachedValue?.status === "active")) {
         setLicenseStatus("active");
         setLicenseTrialEndsAt(cachedValue?.trialEndsAt || "");
+        setLicenseLinkStatus(cachedValue?.linkStatus || "");
         return;
       }
       const ends = cachedValue?.trialEndsAt ? new Date(cachedValue.trialEndsAt).getTime() : 0;
