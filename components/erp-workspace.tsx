@@ -17,7 +17,7 @@ import LocalBackupScreen from "@/components/local-backup-screen";
 import NotesScreen from "@/components/notes-screen";
 import InvoiceManagementScreen from "@/components/invoice-management-screen";
 import type { AuthSession } from "@/lib/local-db";
-import { useEffect, useRef, useState, type FormEvent, type ChangeEvent, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type ButtonHTMLAttributes, Fragment } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type FormEvent, type ChangeEvent, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type ButtonHTMLAttributes, Fragment } from "react";
 import { createPortal } from "react-dom";
 import {
   formatMoney, getAvailableReturnQuantity, getItemStock,
@@ -356,9 +356,10 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
 
   function ItemsScreen() {
     const [search, setSearch] = useState("");
+    const deferredSearch = useDeferredValue(search);
     const [newCategoryName, setNewCategoryName] = useState("");
     const [showCategoryCreator, setShowCategoryCreator] = useState(false);
-    const categories = categoriesFor(snapshot);
+    const categories = useMemo(() => categoriesFor(snapshot), [snapshot.categories, snapshot.items]);
     const blank = (): Omit<ShopItem, "id"> => ({
       code: "", n: "", bar: "", cat: "", unit: "قطعة", cost: 0, price: 0, min: 0, kind: "stock", components: [],
       stock: Object.fromEntries(snapshot.branches.map((branch) => [branch.id, 0])),
@@ -366,7 +367,16 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     });
     const [form, setForm] = useState<ShopItem | Omit<ShopItem, "id">>(blank());
     const [editing, setEditing] = useState<string | null>(null);
-    const visible = snapshot.items.filter((item) => (item.code + item.n + item.bar + item.cat + (item.variants || []).map((variant) => [variant.code, variant.bar, variant.color, variant.size, variant.model, variant.season].join(" ")).join(" ")).toLowerCase().includes(search.toLowerCase()));
+    const itemSearchIndex = useMemo(() => snapshot.items.map((item) => ({
+      item,
+      searchText: (item.code + item.n + item.bar + item.cat + (item.variants || []).map((variant) => [variant.code, variant.bar, variant.color, variant.size, variant.model, variant.season].join(" ")).join(" ")).toLowerCase()
+    })), [snapshot.items]);
+    const searchTerm = deferredSearch.trim().toLowerCase();
+    const visible = useMemo(() => searchTerm
+      ? itemSearchIndex.filter((entry) => entry.searchText.includes(searchTerm)).map((entry) => entry.item)
+      : snapshot.items,
+      [itemSearchIndex, searchTerm, snapshot.items]
+    );
     const set = (key: string, value: unknown) => setForm((old) => ({ ...old, [key]: value }));
     const addCategory = async () => {
       const name = newCategoryName.trim();
@@ -386,7 +396,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     };
     const variants = form.variants || [];
     const components = form.components || [];
-    const componentCandidates = snapshot.items.filter((item) => !item.off && item.id !== editing && item.kind !== "service" && item.kind !== "composite");
+    const componentCandidates = useMemo(() => snapshot.items.filter((item) => !item.off && item.id !== editing && item.kind !== "service" && item.kind !== "composite"), [snapshot.items, editing]);
     const addComponent = () => set("components", [...components, { itemId: componentCandidates[0]?.id || "", quantity: 1 }]);
     const updateComponent = (index: number, key: string, value: unknown) => set("components", components.map((component, at) => at === index ? { ...component, [key]: value } : component));
     const addVariant = () => set("variants", [...variants, {
@@ -2109,6 +2119,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [at, setAt] = useState(0);
     const [tab, setTab] = useState("products");
     const [search, setSearch] = useState("");
+    const deferredSearch = useDeferredValue(search);
     const [category, setCategory] = useState("");
     const [selected, setSelected] = useState(0);
     const [branchId, setBranchId] = useState(activeBranches[0]?.id || "");
@@ -2124,9 +2135,16 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const total = Math.max(0, Math.round((subtotal - cart.discount) * 100) / 100);
     const paid = sum(cart.payments.map((x) => x.amount));
     const cash = sum(cart.payments.filter((x) => x.account === 0).map((x) => x.amount));
-    const products = activeItems.filter((x) => (!category || x.cat === category) && (x.n + x.code + x.bar + (x.variants || []).map((variant) => [variant.code, variant.bar, variant.color, variant.size, variant.model].join(" ")).join(" ")).toLowerCase().includes(search.toLowerCase()));
-    const categories = Array.from(new Set(activeItems.map((x) => x.cat).filter(Boolean)));
-    const invoices = snapshot.docs.filter((x) => x.name === "المبيعات" || x.name === "مرتجع مبيعات");
+    const productSearchIndex = useMemo(() => activeItems.map((item) => ({
+      item,
+      searchText: (item.n + item.code + item.bar + (item.variants || []).map((variant) => [variant.code, variant.bar, variant.color, variant.size, variant.model].join(" ")).join(" ")).toLowerCase()
+    })), [activeItems]);
+    const productSearchTerm = deferredSearch.trim().toLowerCase();
+    const products = useMemo(() => productSearchIndex
+      .filter((entry) => (!category || entry.item.cat === category) && (!productSearchTerm || entry.searchText.includes(productSearchTerm)))
+      .map((entry) => entry.item), [productSearchIndex, category, productSearchTerm]);
+    const categories = useMemo(() => Array.from(new Set(activeItems.map((x) => x.cat).filter(Boolean))), [activeItems]);
+    const invoices = useMemo(() => snapshot.docs.filter((x) => x.name === "المبيعات" || x.name === "مرتجع مبيعات"), [snapshot.docs]);
     const activeShift = snapshot.cashierShifts.find((shift) => shift.cashier === username && shift.branchId === branchId && shift.status === "مفتوحة");
     const receipt = receiptDraft?.id === receiptId ? receiptDraft : snapshot.docs.find((x) => x.id === receiptId);
     const receiptBranch = receipt ? snapshot.branches.find((entry) => entry.id === receipt.branchId) : undefined;
