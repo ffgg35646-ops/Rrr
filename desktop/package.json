@@ -23,6 +23,8 @@
       "main.cjs",
       "preload.cjs",
       "printer.cjs",
+      "updater.cjs",
+      "build-info.json",
       "package.json"
     ],
     "extraResources": [

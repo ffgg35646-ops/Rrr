@@ -22,7 +22,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   windows-7-offline-setup:
@@ -135,3 +135,27 @@ jobs:
             desktop/release/*ia32*Setup.exe
           if-no-files-found: error
           retention-days: 14
+
+      - name: Generate portable update checksum
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: pwsh
+        run: |
+          $portable = Get-ChildItem -Path "desktop/release-portable/*Portable*.exe" -File | Select-Object -First 1
+          if (-not $portable) { throw "Portable executable missing before release." }
+          $hash = (Get-FileHash -LiteralPath $portable.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content -LiteralPath ($portable.FullName + ".sha256") -Value ($hash + "  " + $portable.Name) -NoNewline -Encoding ascii
+
+      - name: Publish portable update release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: rrr-desktop-${{ github.run_number }}
+          name: RRR Desktop ${{ github.run_number }}
+          target_commitish: main
+          make_latest: true
+          draft: false
+          prerelease: false
+          fail_on_unmatched_files: true
+          files: |
+            desktop/release-portable/*Portable*.exe
+            desktop/release-portable/*Portable*.exe.sha256
