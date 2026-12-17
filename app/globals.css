@@ -2499,3 +2499,48 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   border-color: color-mix(in srgb, var(--rrr-theme-success), #fff 72%) !important;
   color: var(--rrr-theme-success) !important;
 }
+
+
+/* Homepage polish: larger shortcut icons and a consistent violet primary-action palette. */
+.app-shell .quick-actions.dashboard-page-cards button span {
+  width: 46px !important;
+  height: 46px !important;
+  border-radius: 12px !important;
+  font-size: 27px !important;
+}
+.app-shell .quick-actions.dashboard-page-cards button {
+  min-height: 94px;
+}
+.app-shell .erp-action.primary,
+.app-shell .erp-button.primary,
+.app-shell .erp-primary-button,
+.app-shell .primary-button,
+.app-shell button.primary,
+.app-shell .save-button,
+.app-shell .quote-btn--primary,
+.app-shell .payment-btn--primary,
+.app-shell .quote-btn--cyan,
+.app-shell .payment-btn--cyan,
+.app-shell .sync-button,
+.app-shell .pos-receipt-toolbar button.primary,
+.app-shell button[style*="#183b61"],
+.app-shell button[style*="#10213f"],
+.app-shell button[style*="#10243a"],
+.app-shell button[style*="#1e3a5f"] {
+  background: var(--rrr-theme-button, var(--rrr-theme-primary, #683ba6)) !important;
+  border-color: var(--rrr-theme-button, var(--rrr-theme-primary, #683ba6)) !important;
+  color: #fff !important;
+}
+.app-shell .erp-action.primary:hover,
+.app-shell .erp-button.primary:hover,
+.app-shell .erp-primary-button:hover,
+.app-shell .primary-button:hover,
+.app-shell button.primary:hover,
+.app-shell .save-button:hover,
+.app-shell .quote-btn--primary:hover,
+.app-shell .payment-btn--primary:hover,
+.app-shell .quote-btn--cyan:hover,
+.app-shell .payment-btn--cyan:hover,
+.app-shell .sync-button:hover {
+  filter: brightness(.92);
+}
