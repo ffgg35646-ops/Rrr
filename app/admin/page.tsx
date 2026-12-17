@@ -58,7 +58,7 @@ function statusLabel(status: Device["status"]) {
   if (status === "blocked") return "محظور";
   if (status === "active") return "مفعل";
   if (status === "activation_required") return "بانتظار التفعيل";
-  return "تجربة 7 أيام";
+  return "فترة تجريبية";
 }
 
 export default function OwnerAdminPage() {
@@ -69,6 +69,8 @@ export default function OwnerAdminPage() {
   const [devices, setDevices] = useState<Device[]>([]);
   const [codes, setCodes] = useState<CodeRecord[]>([]);
   const [whatsapp, setWhatsapp] = useState("");
+  const [trialValue, setTrialValue] = useState(1000);
+  const [trialUnit, setTrialUnit] = useState<"hours" | "days">("days");
   const [systemCatalog, setSystemCatalog] = useState<PlatformCatalog>(DEFAULT_PLATFORM_CATALOG);
   const [newDomainName, setNewDomainName] = useState("");
   const [newSystemName, setNewSystemName] = useState("");
@@ -118,6 +120,8 @@ export default function OwnerAdminPage() {
     setCodes(codeData.codes || []);
     if (settingsData) {
       setWhatsapp(settingsData.whatsapp || "");
+      setTrialValue(Number(settingsData.trialDuration?.value) || 1000);
+      setTrialUnit(settingsData.trialDuration?.unit === "hours" ? "hours" : "days");
       const nextCatalog = settingsData.systemCatalog || DEFAULT_PLATFORM_CATALOG;
       const nextCatalogJson = JSON.stringify(nextCatalog);
       savedCatalogJsonRef.current = nextCatalogJson;
@@ -378,6 +382,18 @@ export default function OwnerAdminPage() {
     setMessage("تمت إضافة الصفحة وربطها بالمجال المحدد. جارٍ الحفظ تلقائيًا.");
   }
 
+  async function saveTrialDuration(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setBusy(true); setMessage("");
+    try {
+      const data = await api("/api/owner-admin/settings", { method: "PUT", body: JSON.stringify({ trialDuration: { value: trialValue, unit: trialUnit } }) });
+      setTrialValue(data.trialDuration.value); setTrialUnit(data.trialDuration.unit);
+      setMessage("تم حفظ مدة التجربة. سيُعاد احتساب المتبقي للأجهزة التي لم تُفعّل بعد.");
+      await refresh(false);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "تعذر حفظ مدة التجربة.");
+    } finally { setBusy(false); }
+  }
+
   async function saveWhatsapp(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setMessage("");
     try {
@@ -607,6 +623,16 @@ export default function OwnerAdminPage() {
                   </div>)}
                 </div>
               </div>
+            </section>
+
+            <section className="owner-admin-section" style={{ ...panel, display: "grid", gap: 14 }}>
+              <div><h2 style={{ margin: "0 0 5px" }}>مدة الفترة التجريبية</h2><p style={{ margin: 0, color: "#718096" }}>حدد مدة التجربة الافتراضية للأجهزة الجديدة. يمكنك اختيار الساعات أو الأيام، والتغيير يسري أيضًا على الأجهزة التي لم تُفعّل بعد.</p></div>
+              <form onSubmit={saveTrialDuration} style={{ display: "grid", gridTemplateColumns: "minmax(120px,1fr) minmax(140px,220px) auto", gap: 10 }}>
+                <input style={input} type="number" min={1} max={876000} step={1} required value={trialValue} onChange={e => setTrialValue(Math.max(1, Math.min(876000, Number(e.target.value) || 1)))} />
+                <select style={input} value={trialUnit} onChange={e => setTrialUnit(e.target.value as "hours" | "days")}><option value="hours">ساعة / ساعات</option><option value="days">يوم / أيام</option></select>
+                <button style={primary} disabled={busy}>حفظ مدة التجربة</button>
+              </form>
+              <small style={{ color: "#718096" }}>المدة الافتراضية الحالية: {trialValue} {trialUnit === "hours" ? "ساعة" : "يوم"}. الحد الأعلى 876000.</small>
             </section>
 
             <section className="owner-admin-section" style={{ ...panel, display: "grid", gap: 14 }}>
