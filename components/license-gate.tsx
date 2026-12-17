@@ -66,14 +66,14 @@ export default function LicenseGate({ status, platform, deviceId, username, auth
         <div style={{ width: 50, height: 50, display: "grid", placeItems: "center", borderRadius: 13, background: "#183b61", color: "#fff", fontWeight: 800, fontSize: 22 }}>R</div>
         <h1 style={{ margin: 0, fontSize: 23 }}>
           {status === "blocked" ? "تم إيقاف هذا الجهاز" :
-            status === "offline_unverified" ? "يلزم الاتصال بالإنترنت" :
+            status === "offline_unverified" ? "الفترة التجريبية تعمل دون إنترنت" :
             status === "activation_required" ? "انتهت فترة التجربة" : "جارٍ التحقق من الترخيص"}
         </h1>
         <p style={{ margin: 0, lineHeight: 1.9, color: "#5e6e82" }}>
           {status === "blocked"
             ? "تم حظر هذا الجهاز من لوحة المالك. لن تتمكن من استخدام النظام أو مزامنته حتى يرفع المالك الحظر."
             : status === "offline_unverified"
-              ? "يجب الاتصال بالإنترنت لأول تشغيل لتسجيل الجهاز وبدء فترة التجربة. بعد ذلك يمكن استخدام النظام أوفلاين ضمن صلاحية الجهاز المحفوظة."
+              ? "يمكنك بدء واستخدام الفترة التجريبية دون اتصال بالإنترنت. سيتم حفظ تاريخ البداية على هذا الجهاز."
               : status === "activation_required"
                 ? "انتهت الفترة التجريبية. أدخل كود التفعيل الذي أنشأه مالك النظام للمتابعة."
                 : "يتم التحقق من صلاحية الجهاز."}
