@@ -15,7 +15,7 @@ type Props = {
   onRetry: () => Promise<void>;
 };
 
-export default function LicenseHomeCard({ status, platform, deviceId, trialEndsAt, linkStatus, username, auth, onRetry }: Props) {
+export default function LicenseHomeCard({ status, platform, deviceId, trialEndsAt, username, auth, onRetry }: Props) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
@@ -54,7 +54,7 @@ export default function LicenseHomeCard({ status, platform, deviceId, trialEndsA
 
   const date = trialEndsAt ? new Date(trialEndsAt).toLocaleString("ar-EG") : "";
   return (
-    <section dir="rtl" style={{ marginBottom: 20, padding: 20, borderRadius: 16, border: "1px solid " + (status === "active" ? "#a7dfc1" : "#e8d39b"), background: status === "active" ? "#f0fbf5" : "#fffaf0", color: "#26364b", display: "grid", gap: 12 }}>
+    <section dir="rtl" style={{ marginBottom: 20, padding: 20, borderRadius: 16, border: "1px solid #e8d39b", background: "#fffaf0", color: "#26364b", display: "grid", gap: 12 }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
         <strong style={{ fontSize: 17 }}>فترة السماح</strong>
       </div>
@@ -62,7 +62,7 @@ export default function LicenseHomeCard({ status, platform, deviceId, trialEndsA
           {date && <span style={{ fontSize: 13, lineHeight: 1.8 }}>تنتهي فترة السماح: <b>{date}</b></span>}
           <form onSubmit={activate} style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) auto", gap: 9 }}>
             <input value={code} onChange={event => setCode(event.target.value.toUpperCase().replace(/\s/g, "").slice(0, 40))} maxLength={40} required placeholder="أدخل كود التفعيل المكوّن من 40 حرفًا" aria-label="كود التفعيل" style={{ minWidth: 0, padding: 12, border: "1px solid #d6dce5", borderRadius: 9, direction: "ltr", letterSpacing: 1, fontFamily: "monospace" }} />
-            <button type="submit" disabled={busy || code.length !== 40} style={{ border: 0, borderRadius: 9, padding: "0 18px", background: "#593ba6", color: "#fff", fontWeight: 700, opacity: busy || code.length !== 40 ? .55 : 1 }}>{busy ? "جارٍ التحقق..." : "تفعيل مدى الحياة"}</button>
+            <button type="submit" disabled={busy || code.length !== 40} style={{ border: 0, borderRadius: 9, padding: "0 18px", background: "#593ba6", color: "#fff", fontWeight: 700, opacity: busy || code.length !== 40 ? .55 : 1 }}>{busy ? "جارٍ التفعيل..." : "تفعيل مدى الحياة"}</button>
           </form>
       </>
       {failed && feedback && <span role="alert" style={{ color: "#b42318", fontSize: 13 }}>{feedback}</span>}
