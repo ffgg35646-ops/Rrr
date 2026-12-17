@@ -51,8 +51,7 @@ const MENU: Record<string, string[]> = {
   "المخزون والأصناف": ["المخزون", "الأصناف", "تحويلات بين الفروع", "مخزون أول المدة", "الجرد", "تسوية سريعة", "التوالف والهالك", "ملصقات الباركود"],
   "الخزينة والمالية": ["المالية والمحاسبة", "الورديات", "الخزينة", "المصروفات والإيرادات", "الحسابات", "كشف حساب تفصيلي", "العملاء والموردون", "إضافة عميل", "إضافة مورد", "البنوك", "الرصيد الافتتاحي", "الشيكات", "تقارير البنوك", "المطابقة البنكية", "المحافظ", "التحويلات المالية"],
   "التقارير": ["مركز التقارير", "تقارير المبيعات", "نظام إدارة الموارد البشرية (HRMS)", "التقارير المالية والموارد البشرية", "مركز الاستعلامات", "تقارير المخزون", "تقارير الحسابات", "الحسابات الختامية"],
-  "إدارة النظام": ["المستخدمين", "المستخدمين المحليين", "ربط الجهاز والمزامنة", "مركز المزامنة", "استيراد البيانات", "النسخ الاحتياطي", "الفروع", "البائعين", "العمولات", "الإعدادات"],
-  "مساحتي": ["ملاحظاتي"],
+  "إدارة النظام": ["المستخدمين", "المستخدمين المحليين", "ربط الجهاز والمزامنة", "مركز المزامنة", "استيراد البيانات", "النسخ الاحتياطي", "الفروع", "البائعين", "العمولات", "الإعدادات", "ملاحظاتي"],
   "الأنظمة المتخصصة": ["دليل الأنظمة", "نظام الكاشير", "نظام إدارة المطاعم", "نظام إدارة الملابس", "نظام إدارة العيادات", "نظام إدارة الصيدليات", "نظام إدارة الجيمات", "نظام إدارة العقارات", "نظام إدارة محلات الكمبيوتر", "نظام إدارة مكاتب المحاماة", "نظام إدارة قطع الغيار", "نظام إدارة صالونات الحلاقة", "نظام إدارة حجز الطيران", "نظام إدارة مدارس تعليم القيادة", "إدارة العملاء والصفقات", "المشاريع والمهام", "الموافقات", "المنيو الإلكتروني", "إدارة نشاط الملابس"]
 };
 
@@ -1432,7 +1431,7 @@ export default function HomePage() {
       ))?.name || auth.user.businessDomainName
     : platformCatalog.systems.find(item => item.enabled && item.key === auth.user.businessDomainKey)?.name || auth.user.businessDomainName;
   const domainPageIds = pagesForDomain(platformCatalog, auth.user.businessDomainKey || "", auth.user.businessDomainName || "");
-  const domainPages = platformCatalog.pages.filter(page => page.enabled && (isPrivilegedPageUser || domainPageIds.has(page.id)));
+  const domainPages = platformCatalog.pages.filter(page => page.enabled && (page.targetPage === "ملاحظاتي" || isPrivilegedPageUser || domainPageIds.has(page.id)));
   const roleDefinition = pageRoleAccess ? snapshot.systemSettings.roles.find(role => role.name === pageRoleAccess.roleName) : undefined;
   const roleAllowsPage = (page: string) => {
     if (!pageRoleAccess) return true;
@@ -1442,7 +1441,7 @@ export default function HomePage() {
     const permissionModuleName = pagePermission[page];
     return Boolean(permissionModuleName && hasModulePermission(snapshot, pageRoleAccess, permissionModuleName, "view"));
   };
-  const domainAllowsPage = (page: string) => isPrivilegedPageUser || domainPageIds.has("page:" + page) || domainPages.some(entry => entry.targetPage === page);
+  const domainAllowsPage = (page: string) => page === "ملاحظاتي" || isPrivilegedPageUser || domainPageIds.has("page:" + page) || domainPages.some(entry => entry.targetPage === page);
   const canViewActivePage = activePage === "الرئيسية" || (domainAllowsPage(activePage) && roleAllowsPage(activePage));
   const activeDashboardSystem = platformCatalog.systems.find(system => system.enabled && system.key === auth.user.businessDomainKey);
   const activeDashboardCards = (activeDashboardSystem?.dashboardCards || []).filter(card =>
@@ -1643,7 +1642,12 @@ export default function HomePage() {
                       <span>{card.icon || "▣"}</span>{card.label}
                     </button>
                   ))}
-                  {!activeDashboardCards.length && <p className="dashboard-cards-empty">لا توجد كروت مفعلة لهذا النظام. يمكن للمالك إضافتها من إدارة الأنظمة.</p>}
+                  {domainAllowsPage("ملاحظاتي") && roleAllowsPage("ملاحظاتي") && (
+                    <button type="button" onClick={() => setActivePage("ملاحظاتي")} aria-label="فتح النوت">
+                      <span>📝</span>النوت
+                    </button>
+                  )}
+                  {!activeDashboardCards.length && <p className="dashboard-cards-empty">يمكنك فتح النوت من الكارت المخصص لها، وإضافة كروت أخرى من إدارة الأنظمة.</p>}
                 </section>
 
                 <section className="dashboard-section">
