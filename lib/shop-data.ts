@@ -110,7 +110,7 @@ export type ExpenseEntry = { id: string; date: string; kind: "مصروف" | "إ�
 export type StockMove = { id: string; name: string; text: string; date: string };
 export type ShopUser = {
   id: string; n: string; user: string; branchId: string; phone: string; email: string;
-  role: string; type?: "مستخدم" | "موظف"; off?: boolean;
+  role: string; type?: "مستخدم" | "موظف"; pages?: Record<string, boolean>; off?: boolean;
 };
 export type Seller = { id: string; n: string; code: string; branchId: string; user: string; rate: number; off?: boolean };
 export type StockCount = { branchId: string; start: Record<string, number>; baseline?: Record<string, number>; counted: Record<string, number>; openedAt: string };
