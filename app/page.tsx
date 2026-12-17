@@ -12,6 +12,7 @@ import { type SyncModeName, type SyncSide } from "@/components/sync-management-s
 import SyncWorkspaceScreen from "@/components/sync-workspace-screen";
 import SystemLogo from "@/components/system-logo";
 import LicenseGate, { type LicenseStatus } from "@/components/license-gate";
+import LicenseHomeCard from "@/components/license-home-card";
 import { licenseApiUrl } from "@/lib/license-server";
 import { DEFAULT_PLATFORM_CATALOG, normalisePlatformCatalog, pagesForDomain, type PlatformCatalog } from "@/lib/platform-catalog";
 
@@ -1632,6 +1633,7 @@ export default function HomePage() {
             )}
             {pageIsHome ? (
               <div className="dashboard-content">
+                <LicenseHomeCard status={licenseStatus === "active" ? "active" : "trial"} platform={licensePlatform} deviceId={licenseDeviceId} trialEndsAt={licenseTrialEndsAt} linkStatus={licenseLinkStatus} username={auth.user.username} auth={auth} onRetry={() => refreshLicense(auth)} />
                 <section className="setup-banner">
                   <div className="setup-copy">
                     <small>خطة البداية</small>
