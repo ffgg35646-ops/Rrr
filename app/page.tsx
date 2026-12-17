@@ -225,7 +225,7 @@ export default function HomePage() {
     setLicenseMessage("");
 
     const cached = await db.kv.get("licenseState");
-    const cachedValue = cached?.value as { status?: LicenseStatus; trialEndsAt?: string; activatedAt?: string | null; linkStatus?: string; checkedAt?: string; localOnly?: boolean } | undefined;
+    const cachedValue = cached?.value as { status?: LicenseStatus; trialStartedAt?: string; trialEndsAt?: string; activatedAt?: string | null; linkStatus?: string; checkedAt?: string; localOnly?: boolean } | undefined;
     const ensureLocalTrial = async () => {
       const startedAt = cachedValue?.trialStartedAt && Number.isFinite(new Date(cachedValue.trialStartedAt).getTime())
         ? new Date(cachedValue.trialStartedAt)
