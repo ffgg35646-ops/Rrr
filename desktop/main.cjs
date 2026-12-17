@@ -2,6 +2,7 @@ const { app, BrowserWindow, ipcMain, protocol, session, shell, dialog } = requir
 const fs = require("fs");
 const path = require("path");
 const printerService = require("./printer.cjs");
+const { createPortableUpdater } = require("./updater.cjs");
 
 // A portable build keeps its complete local database and device identity beside the EXE.
 const portableExecutableDirectory = process.env.PORTABLE_EXECUTABLE_DIR;
@@ -25,6 +26,7 @@ const HOST = "app";
 const APP_URL = SCHEME + "://" + HOST + "/";
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 let mainWindow = null;
+let portableUpdater = null;
 const desktopLogs = [];
 
 function serialiseDetails(value) {
@@ -259,6 +261,8 @@ ipcMain.handle("rrr:get-app-version", () => app.getVersion());
 ipcMain.handle("rrr:logs:list", () => desktopLogs.slice(-100));
 ipcMain.handle("rrr:get-device-identity", () => readDeviceIdentity());
 ipcMain.handle("rrr:save-device-identity", (_event, identity) => saveDeviceIdentity(identity));
+ipcMain.handle("rrr:updates:check", () => portableUpdater ? portableUpdater.check({ force: true }) : { ok: false, reason: "not-portable" });
+ipcMain.handle("rrr:updates:install", () => portableUpdater ? portableUpdater.install() : { ok: false, reason: "not-portable" });
 
 app.whenReady().then(() => {
   if (!hasSingleInstanceLock) return;
@@ -399,6 +403,8 @@ app.whenReady().then(() => {
     app.setAppUserModelId("com.rrr.shop");
     registerLocalApplication();
     createMainWindow();
+    portableUpdater = createPortableUpdater({ app, dialog, log: desktopLog, error: desktopError, publish: publishDesktopEvent });
+    portableUpdater.start();
   } catch (error) {
     dialog.showErrorBox("تعذر تشغيل النسخة المحلية", String(error && error.message || error));
     app.quit();
