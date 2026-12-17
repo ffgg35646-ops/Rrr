@@ -909,7 +909,10 @@ export default function HomePage() {
 
         const deviceToken = (await db.kv.get("deviceToken"))?.value as string | undefined;
         const localAdminId = (await db.kv.get("localDeviceAdminId"))?.value as string | undefined;
+        const localAdminUser = localAdminId ? await db.localUsers.get(localAdminId) : undefined;
         const deviceOwner = Boolean(localAdminId && selected.id === localAdminId);
+        const inheritedBusinessDomainKey = selected.businessDomainKey || localAdminUser?.businessDomainKey || "";
+        const inheritedBusinessDomainName = selected.businessDomainName || localAdminUser?.businessDomainName || "";
         const offlineCredential = { salt: selected.salt, hash: selected.passwordHash };
         let session: AuthSession;
 
@@ -946,7 +949,7 @@ export default function HomePage() {
           session = {
             token: "",
             deviceToken: deviceOwner ? deviceToken : undefined,
-            user: { id: selected.id, username: selected.username, role: selected.role, branchId: selected.branchId, businessDomainKey: selected.businessDomainKey, businessDomainName: selected.businessDomainName },
+            user: { id: selected.id, username: selected.username, role: selected.role, branchId: selected.branchId, businessDomainKey: inheritedBusinessDomainKey, businessDomainName: inheritedBusinessDomainName },
             offlineCredential,
             localUser: true,
             deviceOwner,
