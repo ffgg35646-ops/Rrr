@@ -230,7 +230,7 @@ export default function HomePage() {
         setLicenseStatus("blocked");
         return;
       }
-      if (cachedValue?.activatedAt || cachedValue?.status === "active") {
+      if (!cachedValue?.localOnly && (cachedValue?.activatedAt || cachedValue?.status === "active")) {
         setLicenseStatus("active");
         setLicenseTrialEndsAt(cachedValue?.trialEndsAt || "");
         return;
