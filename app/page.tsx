@@ -43,8 +43,11 @@ const ACCOUNT_NAMES = ["الخزينة", "البنك", "المحفظة"];
 function friendlyError(error: unknown, fallback: string) {
   const message = error instanceof Error ? error.message : "";
   if (!message) return fallback;
-  if (/(mongo|mongodb|database|server|internal server|network|fetch failed|timeout|timed out|econn|enotfound|writeconflict|transienttransaction|authentication failed|unsupported state|unable to authenticate|500|502|503|504)/i.test(message)) {
-    return "تعذر إتمام العملية الآن، يمكنك المحاولة لاحقًا.";
+  if (/(failed to fetch|networkerror|network request failed|fetch failed|econn|enotfound|timeout|timed out|err_name_not_resolved|err_connection|load failed)/i.test(message)) {
+    return "تعذر الاتصال بموقع السيستم. تأكد من اتصال الإنترنت ورابط الموقع، ثم أعد المحاولة. لم يتم التحقق من البريد أو كلمة المرور.";
+  }
+  if (/(mongo|mongodb|database|server|internal server|writeconflict|transienttransaction|authentication failed|unsupported state|unable to authenticate|500|502|503|504)/i.test(message)) {
+    return "وصلنا إلى موقع السيستم، لكن خدمة الحسابات غير متاحة حاليًا. المشكلة ليست حكمًا على البريد أو كلمة المرور؛ حاول لاحقًا أو راجع إعدادات السيرفر.";
   }
   return message;
 }
@@ -924,13 +927,22 @@ export default function HomePage() {
         if (selected.remoteUsername?.trim()) {
           if (loginPassword.length < 10) throw new Error("كلمة مرور حساب الموظف المرتبط يجب ألا تقل عن 10 أحرف.");
           if (navigator.onLine) {
-            const response = await fetch("/api/auth/login", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ username: selected.remoteUsername.trim(), password: loginPassword, deviceId: installationId })
-            });
-            const data = await response.json() as LoginResponse;
-            if (!response.ok) throw new Error(data.error || "تعذر التحقق من حساب الموظف الأونلاين.");
+            let response: Response;
+            try {
+              response = await fetch("/api/auth/login", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ username: selected.remoteUsername.trim(), password: loginPassword, deviceId: installationId })
+              });
+            } catch {
+              throw new Error("تعذر الاتصال بموقع السيستم للتحقق من حساب الموظف. حساب Windows المحلي لم يتغير.");
+            }
+            const data = await response.json().catch(() => ({})) as LoginResponse;
+            if (!response.ok) {
+              if (response.status === 401) throw new Error("اسم مستخدم الموظف أو كلمة مروره غير صحيح.");
+              if (response.status >= 500) throw new Error("موقع السيستم متاح، لكن خدمة التحقق من حساب الموظف بها عطل داخلي.");
+              throw new Error(data.error || "تعذر التحقق من حساب الموظف الأونلاين.");
+            }
             session = {
               token: data.token,
               deviceToken,
@@ -979,9 +991,22 @@ export default function HomePage() {
         const cached = (await db.kv.get("auth"))?.value as AuthSession | undefined;
         const endpoint = "/api/auth/login";
         const payload = { username, password: loginPassword, deviceId: installationId };
-        const response = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
-        const data = await response.json() as LoginResponse;
-        if (!response.ok) throw new Error(data.error || "تعذر تسجيل الدخول.");
+        let response: Response;
+        try {
+          response = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+        } catch {
+          throw new Error("تعذر الاتصال بموقع السيستم. تأكد من اتصال الإنترنت ورابط الموقع. لم يتم إرسال بيانات الدخول إلى الخادم.");
+        }
+        let data: LoginResponse;
+        try { data = await response.json() as LoginResponse; }
+        catch { throw new Error("وصلنا إلى الموقع لكن استجابة خدمة الحسابات غير مفهومة. قد تكون الخدمة متوقفة أو يوجد خطأ في إعدادات النشر."); }
+        if (!response.ok) {
+          if (response.status === 401) throw new Error("اسم المستخدم أو كلمة المرور غير صحيحة. راجع الاثنين ثم حاول مرة أخرى.");
+          if (response.status === 403) throw new Error(data.error || "الحساب موقوف أو يحتاج إلى تأكيد البريد الإلكتروني.");
+          if (response.status === 429) throw new Error(data.error || "محاولات كثيرة. انتظر قليلًا ثم حاول مرة أخرى.");
+          if (response.status >= 500) throw new Error("وصلنا إلى موقع السيستم، لكن خدمة الحسابات بها عطل داخلي. البريد وكلمة المرور لم يتم رفضهما؛ راجع إعدادات السيرفر وسجلاته.");
+          throw new Error(data.error || "تعذر تسجيل الدخول بسبب بيانات أو طلب غير صحيح.");
+        }
         const session: AuthSession = { token: data.token, user: data.user, offlineCredential: data.offlineCredential };
         const pendingDomain = await db.kv.get("pendingBusinessDomain");
         if (pendingDomain?.value && (pendingDomain.value as { businessDomainKey?: string }).businessDomainKey) {
