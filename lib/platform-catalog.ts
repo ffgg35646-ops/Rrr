@@ -32,10 +32,29 @@ export type CustomDomain = {
   aliases?: string[];
 };
 
+export type PlatformAppearance = {
+  background: string;
+  surface: string;
+  sidebar: string;
+  primary: string;
+  accent: string;
+  text: string;
+};
+
 export type PlatformCatalog = {
   pages: PlatformPage[];
   systems: PlatformSystem[];
   customDomains: CustomDomain[];
+  appearance: PlatformAppearance;
+};
+
+export const DEFAULT_PLATFORM_APPEARANCE: PlatformAppearance = {
+  background: "#f4f5f8",
+  surface: "#ffffff",
+  sidebar: "#49338f",
+  primary: "#593ba6",
+  accent: "#7654c5",
+  text: "#29283d"
 };
 
 export const PAGE_GROUPS: Record<string, string[]> = {
@@ -93,7 +112,8 @@ export const DEFAULT_PLATFORM_CATALOG: PlatformCatalog = {
     }));
     return { key: system.key, name: system.name, targetPage: system.target, enabled: true, pageIds, dashboardCards };
   }),
-  customDomains: []
+  customDomains: [],
+  appearance: { ...DEFAULT_PLATFORM_APPEARANCE }
 };
 
 export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
@@ -142,7 +162,17 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
       : [];
     return [{ ...item, name, aliases, enabled: item.enabled !== false, pageIds: Array.isArray(item.pageIds) ? [...new Set(item.pageIds.filter((id) => pages.some((page) => page.id === id)))] : [] }];
   });
-  return { pages, systems, customDomains };
+  const rawAppearance = source.appearance && typeof source.appearance === "object" ? source.appearance as Partial<PlatformAppearance> : {};
+  const validColor = (value: unknown, fallback: string) => typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value) ? value : fallback;
+  const appearance: PlatformAppearance = {
+    background: validColor(rawAppearance.background, DEFAULT_PLATFORM_APPEARANCE.background),
+    surface: validColor(rawAppearance.surface, DEFAULT_PLATFORM_APPEARANCE.surface),
+    sidebar: validColor(rawAppearance.sidebar, DEFAULT_PLATFORM_APPEARANCE.sidebar),
+    primary: validColor(rawAppearance.primary, DEFAULT_PLATFORM_APPEARANCE.primary),
+    accent: validColor(rawAppearance.accent, DEFAULT_PLATFORM_APPEARANCE.accent),
+    text: validColor(rawAppearance.text, DEFAULT_PLATFORM_APPEARANCE.text)
+  };
+  return { pages, systems, customDomains, appearance };
 }
 
 export function pagesForDomain(catalogValue: unknown, domainKey: string, customDomainName = ""): Set<string> {
