@@ -1621,7 +1621,7 @@ export default function HomePage() {
             )}
             {pageIsHome ? (
               <div className="dashboard-content">
-                <LicenseHomeCard status={licenseStatus === "active" ? "active" : "trial"} platform={licensePlatform} deviceId={licenseDeviceId} trialEndsAt={licenseTrialEndsAt} username={auth.user.username} auth={auth} onRetry={() => refreshLicense(auth)} />
+                <LicenseHomeCard status={licenseStatus === "active" ? "active" : "trial"} platform={licensePlatform} deviceId={licenseDeviceId} trialEndsAt={licenseTrialEndsAt} linkStatus={licenseLinkStatus} username={auth.user.username} auth={auth} onRetry={() => refreshLicense(auth)} />
                 <section className="setup-banner">
                   <div className="setup-copy">
                     <small>خطة البداية</small>
