@@ -2351,6 +2351,18 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 
 /* Owner-controlled application palette. Values are supplied by the saved owner settings. */
 .app-shell {
+  --bg: var(--rrr-theme-bg, #f4f5f8);
+  --bg-deep: var(--rrr-theme-bg, #f4f5f8);
+  --surface: var(--rrr-theme-surface, #ffffff);
+  --surface-2: var(--rrr-theme-surface, #ffffff);
+  --card: var(--rrr-theme-surface, #ffffff);
+  --ink: var(--rrr-theme-text, #29283d);
+  --side: var(--rrr-theme-side, #49338f);
+  --gold: var(--rrr-theme-accent, #7654c5);
+  --gold-2: var(--rrr-theme-accent, #7654c5);
+  --pri: var(--rrr-theme-primary, #593ba6);
+  --bank: var(--rrr-theme-accent, #7654c5);
+  --wal: var(--rrr-theme-primary, #593ba6);
   background: var(--rrr-theme-bg, #f4f5f8);
   color: var(--rrr-theme-text, #29283d);
 }
