@@ -824,6 +824,8 @@ export default function HomePage() {
   async function saveBusinessDomain(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!auth || !selectedDomainKey) return;
+    if (auth.localUser && !auth.deviceOwner) { setDomainError("اختيار نظام المنشأة متاح لمدير الجهاز فقط."); return; }
+    if (auth.token && !["owner", "admin"].includes(String(auth.user.role || "").toLowerCase())) { setDomainError("اختيار نظام المنشأة متاح للمالك أو المدير فقط."); return; }
     if (selectedDomainKey === "custom" && !customDomainName.trim()) {
       setDomainError("اكتب اسم المجال الذي تعمل فيه.");
       return;
@@ -846,7 +848,13 @@ export default function HomePage() {
         await localDb().kv.put({ key: "pendingBusinessDomain", value: profile });
       }
       if (auth.localUser) {
-        await localDb().localUsers.update(auth.user.id, { ...profile, updatedAt: new Date().toISOString() });
+        const updatedAt = new Date().toISOString();
+        if (auth.deviceOwner) {
+          const localUsers = await localDb().localUsers.toArray();
+          await Promise.all(localUsers.map(user => localDb().localUsers.update(user.id, { ...profile, updatedAt })));
+        } else {
+          await localDb().localUsers.update(auth.user.id, { ...profile, updatedAt });
+        }
       }
       const nextSession: AuthSession = { ...auth, user: { ...auth.user, ...profile } };
       await localDb().kv.put({ key: "auth", value: nextSession });
