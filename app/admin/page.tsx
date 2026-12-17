@@ -66,6 +66,11 @@ export default function OwnerAdminPage() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [adminName, setAdminName] = useState("");
+  const [ownerEmail, setOwnerEmail] = useState("ffgg35646@gmail.com");
+  const [nextOwnerEmail, setNextOwnerEmail] = useState("ffgg35646@gmail.com");
+  const [currentOwnerPassword, setCurrentOwnerPassword] = useState("");
+  const [newOwnerPassword, setNewOwnerPassword] = useState("");
+  const [confirmOwnerPassword, setConfirmOwnerPassword] = useState("");
   const [devices, setDevices] = useState<Device[]>([]);
   const [codes, setCodes] = useState<CodeRecord[]>([]);
   const [whatsapp, setWhatsapp] = useState("");
@@ -111,11 +116,14 @@ export default function OwnerAdminPage() {
   }, [token]);
 
   const refresh = useCallback(async (includeCatalog = true) => {
-    const [deviceData, codeData, settingsData] = await Promise.all([
+    const [deviceData, codeData, settingsData, profileData] = await Promise.all([
       api("/api/owner-admin/devices"),
       api("/api/owner-admin/codes"),
-      includeCatalog ? api("/api/owner-admin/settings") : Promise.resolve(null)
+      includeCatalog ? api("/api/owner-admin/settings") : Promise.resolve(null),
+      api("/api/owner-admin/profile")
     ]);
+    setOwnerEmail(profileData.email || "");
+    setNextOwnerEmail(profileData.email || "");
     setDevices(deviceData.devices || []);
     setCodes(codeData.codes || []);
     if (settingsData) {
@@ -405,6 +413,37 @@ export default function OwnerAdminPage() {
     } finally { setBusy(false); }
   }
 
+  async function saveOwnerProfile(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (newOwnerPassword && newOwnerPassword !== confirmOwnerPassword) {
+      setMessage("تأكيد كلمة المرور الجديدة غير متطابق.");
+      return;
+    }
+    setBusy(true); setMessage("");
+    try {
+      const data = await api("/api/owner-admin/profile", {
+        method: "PUT",
+        body: JSON.stringify({
+          currentPassword: currentOwnerPassword,
+          email: nextOwnerEmail,
+          newPassword: newOwnerPassword || undefined
+        })
+      });
+      window.sessionStorage.setItem("rrr-owner-admin-token", data.token);
+      window.sessionStorage.setItem("rrr-owner-admin-name", data.email);
+      setToken(data.token);
+      setAdminName(data.email);
+      setOwnerEmail(data.email);
+      setNextOwnerEmail(data.email);
+      setCurrentOwnerPassword("");
+      setNewOwnerPassword("");
+      setConfirmOwnerPassword("");
+      setMessage("تم تحديث البريد وكلمة المرور بنجاح.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "تعذر تحديث حساب المالك.");
+    } finally { setBusy(false); }
+  }
+
   function logout() {
     window.sessionStorage.removeItem("rrr-owner-admin-token");
     window.sessionStorage.removeItem("rrr-owner-admin-name");
@@ -435,7 +474,7 @@ export default function OwnerAdminPage() {
             <h1 style={{ margin: "18px 0 6px", fontSize: 25 }}>لوحة المالك</h1>
             <p style={{ color: "#68798e", lineHeight: 1.8, margin: "0 0 22px" }}>إدارة المجالات والأنظمة والصفحات والأجهزة والتراخيص من مكان واحد.</p>
             <form onSubmit={login} style={{ display: "grid", gap: 13 }}>
-              <label style={{ display: "grid", gap: 6 }}>اسم دخول المالك<input style={input} autoComplete="username" value={username} onChange={e => setUsername(e.target.value)} required /></label>
+              <label style={{ display: "grid", gap: 6 }}>البريد الإلكتروني / اسم الدخول الحالي<input style={input} autoComplete="username" placeholder="ffgg35646@gmail.com" value={username} onChange={e => setUsername(e.target.value)} required /></label>
               <label style={{ display: "grid", gap: 6 }}>كلمة المرور<input style={input} type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required /></label>
               <button style={{ ...primary, minHeight: 46 }} disabled={busy}>{busy ? "جارٍ التحقق..." : "دخول لوحة المالك"}</button>
             </form>
@@ -448,6 +487,28 @@ export default function OwnerAdminPage() {
               <a href="/admin/email" style={{ ...secondary, textDecoration: "none", display: "inline-block" }}>إعدادات Gmail</a>
               <button style={secondary} onClick={logout}>تسجيل خروج المالك</button>
             </header>
+
+            <section className="owner-admin-section" style={{ ...panel, display: "grid", gap: 12 }}>
+              <div>
+                <h2 style={{ margin: "0 0 5px" }}>بيانات حساب المالك</h2>
+                <p style={{ margin: 0, color: "#718096" }}>البريد الحالي: {ownerEmail}. يمكنك تغييره أو تعيين كلمة مرور جديدة. يلزم إدخال كلمة المرور الحالية لتأكيد أي تعديل.</p>
+              </div>
+              <form onSubmit={saveOwnerProfile} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 12, alignItems: "end" }}>
+                <label style={{ display: "grid", gap: 6 }}>البريد الإلكتروني الجديد
+                  <input style={input} type="email" autoComplete="email" value={nextOwnerEmail} onChange={e => setNextOwnerEmail(e.target.value)} required />
+                </label>
+                <label style={{ display: "grid", gap: 6 }}>كلمة المرور الحالية
+                  <input style={input} type="password" autoComplete="current-password" value={currentOwnerPassword} onChange={e => setCurrentOwnerPassword(e.target.value)} required />
+                </label>
+                <label style={{ display: "grid", gap: 6 }}>كلمة المرور الجديدة (اختياري)
+                  <input style={input} type="password" autoComplete="new-password" minLength={12} maxLength={128} value={newOwnerPassword} onChange={e => setNewOwnerPassword(e.target.value)} />
+                </label>
+                <label style={{ display: "grid", gap: 6 }}>تأكيد كلمة المرور الجديدة
+                  <input style={input} type="password" autoComplete="new-password" minLength={12} maxLength={128} value={confirmOwnerPassword} onChange={e => setConfirmOwnerPassword(e.target.value)} />
+                </label>
+                <button style={{ ...primary, minHeight: 44 }} disabled={busy}>حفظ بيانات حساب المالك</button>
+              </form>
+            </section>
 
             <div className="owner-admin-stats" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(160px,1fr))", gap: 12 }}>
               {[
