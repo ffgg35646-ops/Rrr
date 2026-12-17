@@ -1032,3 +1032,24 @@ test("invoice cancellation uses an in-app reason dialog and errors are broadcast
   assert.match(workspace, /createPortal/);
   assert.match(workspace, /zIndex: 20000/);
 });
+
+
+test("selected business domain opens its own landing page after restoring or signing in", () => {
+  const app = read("../app/page.tsx");
+  assert.match(app, /const getDomainLandingPage =/);
+  assert.match(app, /const startupCatalog = savedCatalog\?\.value \? normalisePlatformCatalog\(savedCatalog\.value\) : DEFAULT_PLATFORM_CATALOG/);
+  assert.match(app, /if \(landing\) setActivePage\(landing\.targetPage\)/);
+  assert.match(app, /setActivePage\(getDomainLandingPage\(session\.user\.businessDomainKey\)\)/);
+});
+
+test("messages from specialized, management, approvals and settings screens reach the global overlay", () => {
+  for (const path of [
+    "../components/business-systems-screen.tsx",
+    "../components/management-workspaces-screen.tsx",
+    "../components/approvals-screen.tsx",
+    "../components/system-settings-screen.tsx"
+  ]) {
+    const source = read(path);
+    assert.match(source, /new CustomEvent\(["']ree:feedback["']/);
+  }
+});
