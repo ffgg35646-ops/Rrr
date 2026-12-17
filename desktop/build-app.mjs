@@ -65,5 +65,5 @@ const buildInfo = {
   commit: process.env.GITHUB_SHA || "",
   builtAt: new Date().toISOString()
 };
-writeFileSync(path.join(root, "desktop", "build-info.json"), JSON.stringify(buildInfo, null, 2) + "\\n", "utf8");
+writeFileSync(path.join(root, "desktop", "build-info.json"), JSON.stringify(buildInfo, null, 2) + String.fromCharCode(10), "utf8");
 console.log("Offline desktop app prepared at desktop/app-bundle.");
