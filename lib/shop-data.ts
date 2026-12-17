@@ -4835,6 +4835,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         !Number.isFinite(parsedVoucherDate) || new Date(parsedVoucherDate).toISOString().slice(0, 10) !== voucherDate) {
         throw new Error("تاريخ السند غير صحيح.");
       }
+      if (state.accountingPeriods.some((period) => voucherDate <= period.date)) throw new Error("لا يمكن تسجيل السند داخل فترة محاسبية مغلقة.");
       const rawAllocations = Array.isArray(voucher.allocations) ? voucher.allocations : [];
       if (rawAllocations.length && !cashIn) throw new Error("توزيع الفواتير متاح لسندات القبض فقط.");
       const allocationMap = new Map<string, number>();
@@ -4867,7 +4868,13 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const partyChange = voucher.type === "رد لعميل" ? amount : -amount;
       party.bal += partyChange;
       addPartyMovement(state, operation, party, partyChange, voucher.type);
-      state.vouchers.unshift({ ...voucher, id: voucherId, ...(voucherCode ? { code: voucherCode } : {}), parts, allocations, date: voucherDate });
+      const savedVoucher: Voucher = {
+        ...voucher, id: voucherId, ...(voucherCode ? { code: voucherCode } : {}),
+        parts, allocations, date: voucherDate,
+        ...(voucher.createdAt ? {} : { createdAt: operation.createdAt || nowIso() })
+      };
+      state.vouchers.unshift(savedVoucher);
+      postVoucherJournal(state, operation, savedVoucher, party.n);
       const usedAccounts = parts.map((part, index) => part > 0 ? index : -1).filter((index) => index >= 0);
       addTransaction(state, operation, voucher.type, party.n, usedAccounts.length === 1 ? usedAccounts[0] : -1, amount);
       break;
@@ -4911,6 +4918,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const originalPartyChange = voucher.type === "رد لعميل" ? amount : -amount;
       party.bal = Math.round((Number(party.bal || 0) - originalPartyChange) * 100) / 100;
       addPartyMovement(state, operation, party, -originalPartyChange, "إلغاء " + voucher.type, String(voucher.date || today()));
+      reverseVoucherJournal(state, operation, voucher);
       voucher.off = true;
       voucher.cancelledAt = opDate;
       voucher.cancelledBy = String(payload.cancelledBy || "");
