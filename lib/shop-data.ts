@@ -4425,7 +4425,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (doc.code && state.docs.some((entry) => entry.id !== doc.id && entry.code === doc.code)) {
         if (payload.autoCode === true) {
           const originalCode = String(doc.code).trim();
-          const match = originalCode.match(/^(.*?)(\\d+)$/);
+          const match = originalCode.match(/^(.*?)(\d+)$/);
           const stem = match ? match[1] : originalCode + "-";
           const width = match ? match[2].length : 2;
           let sequence = match ? Number(match[2]) : 1;
