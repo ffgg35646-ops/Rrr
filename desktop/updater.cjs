@@ -79,6 +79,7 @@ function validateManifest(manifest) {
       !/^RRR-Windows-Portable-[0-9.]+\.exe$/i.test(manifest.assetName)) {
     throw new Error("اسم ملف التحديث غير صالح.");
   }
+  if (manifest.assetName !== "RRR-Windows-Portable-" + manifest.version + ".exe") throw new Error("اسم ملف التحديث لا يطابق رقم الإصدار.");
   if (!/^[a-f0-9]{64}$/i.test(String(manifest.sha256 || ""))) throw new Error("بصمة ملف التحديث غير صالحة.");
   if (!Number.isSafeInteger(manifest.size) || manifest.size < 1024 * 1024 || manifest.size > MAX_DOWNLOAD_BYTES) {
     throw new Error("حجم ملف التحديث غير مقبول.");
@@ -133,6 +134,7 @@ function createPortableUpdater({ app, dialog, log, error, publish }) {
   let checking = false;
   let downloadedPath = "";
   let downloadedVersion = "";
+  let stagingPath = "";
   let started = false;
 
   function portableExecutablePath() {
@@ -166,9 +168,9 @@ function createPortableUpdater({ app, dialog, log, error, publish }) {
       publish("rrr:update-available", { version: manifest.version, currentVersion: app.getVersion() });
       log("تم العثور على تحديث جديد للبرنامج.", { currentVersion: app.getVersion(), version: manifest.version });
       const target = portableExecutablePath();
-      const staging = path.join(path.dirname(target), ".rrr-update-" + manifest.version + ".exe");
-      await downloadVerified(executableAsset.browser_download_url, staging, manifest);
-      downloadedPath = staging;
+      stagingPath = path.join(path.dirname(target), ".rrr-update-" + manifest.version + ".exe");
+      await downloadVerified(executableAsset.browser_download_url, stagingPath, manifest);
+      downloadedPath = stagingPath;
       downloadedVersion = manifest.version;
       publish("rrr:update-downloaded", { version: manifest.version });
       log("اكتمل تنزيل التحديث والتحقق من سلامته.", { version: manifest.version });
@@ -187,6 +189,8 @@ function createPortableUpdater({ app, dialog, log, error, publish }) {
       if (choice.response === 0) install();
       return { ok: true, updateAvailable: true, downloaded: true, version: manifest.version };
     } catch (failure) {
+      if (stagingPath) { try { fs.unlinkSync(stagingPath); } catch {} }
+      downloadedPath = "";
       const message = String(failure && failure.message || failure);
       error("تعذر فحص أو تنزيل تحديث البرنامج.", failure);
       publish("rrr:update-error", { message });
