@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ChangeEvent, type FormEvent, type ReactNode, type ButtonHTMLAttributes } from "react";
+import { useDeferredValue, useEffect, useMemo, useState, type ChangeEvent, type FormEvent, type ReactNode, type ButtonHTMLAttributes } from "react";
 import { formatMoney, getItemStock, type InvoiceDoc, type InvoiceDraft, type InvoiceLine, type ShopSnapshot } from "@/lib/shop-data";
 import { printDocument, saveDocumentPdf } from "@/lib/desktop-print";
 
@@ -65,20 +65,21 @@ export default function InvoiceManagementScreen(props: Props) {
   const isSale = name === "المبيعات" || name === "مرتجع مبيعات";
   const isReturn = name === "مرتجع مبيعات" || name === "مرتجع مشتريات";
   const counterpartyLabel = isSale ? "العميل" : "المورد";
-  const branches = snapshot.branches.filter((entry) => !entry.off);
-  const items = snapshot.items.filter((entry) => !entry.off);
-  const parties = snapshot.parties.filter((entry) => !entry.off && entry.c === (isSale ? 1 : 0));
-  const sellers = snapshot.sellers.filter((entry) => !entry.off);
+  const branches = useMemo(() => snapshot.branches.filter((entry) => !entry.off), [snapshot.branches]);
+  const items = useMemo(() => snapshot.items.filter((entry) => !entry.off), [snapshot.items]);
+  const parties = useMemo(() => snapshot.parties.filter((entry) => !entry.off && entry.c === (isSale ? 1 : 0)), [snapshot.parties, isSale]);
+  const sellers = useMemo(() => snapshot.sellers.filter((entry) => !entry.off), [snapshot.sellers]);
   const rawPreferences = snapshot.systemSettings.preferences || {};
   const taxRates = (Array.isArray(rawPreferences.taxRates) ? rawPreferences.taxRates : []) as TaxOption[];
   const inventorySettings = rawPreferences.inventory && typeof rawPreferences.inventory === "object" ? rawPreferences.inventory as Record<string, unknown> : {};
   const defaultTaxId = String(inventorySettings.defaultTaxId || "");
-  const invoices = snapshot.docs.filter((doc) => sameKind(doc, name)).slice().sort((a, b) =>
+  const invoices = useMemo(() => snapshot.docs.filter((doc) => sameKind(doc, name)).slice().sort((a, b) =>
     String(b.createdAt || b.date).localeCompare(String(a.createdAt || a.date))
-  );
-  const drafts = (snapshot.invoiceDrafts || []).filter((draft) => draft.name === name).slice().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  ), [snapshot.docs, name]);
+  const drafts = useMemo(() => (snapshot.invoiceDrafts || []).filter((draft) => draft.name === name).slice().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), [snapshot.invoiceDrafts, name]);
   const [listMode, setListMode] = useState<"invoices" | "drafts">("invoices");
   const [search, setSearch] = useState("");
+  const deferredSearch = useDeferredValue(search);
   const [statusFilter, setStatusFilter] = useState("");
   const [filterOpen, setFilterOpen] = useState(false);
   const [page, setPage] = useState(1);
@@ -250,14 +251,16 @@ export default function InvoiceManagementScreen(props: Props) {
       .reduce((sum, doc) => sum + doc.cart.filter((line) => matches(line, doc.branchId)).reduce((lineTotal, line) => lineTotal + amount(line.q), 0), 0);
     return Math.max(0, sold - returned);
   };
-  const invoiceRows: InvoiceDoc[] = invoices.filter((doc) => {
-    const party = snapshot.parties.find((entry) => entry.id === doc.partyId);
+  const partyById = useMemo(() => new Map(snapshot.parties.map((party) => [party.id, party])), [snapshot.parties]);
+  const searchTerm = deferredSearch.trim().toLowerCase();
+  const invoiceRows = useMemo<InvoiceDoc[]>(() => invoices.filter((doc) => {
+    const party = partyById.get(doc.partyId);
     const text = [doc.code, doc.id, party?.n, party?.phone, doc.date].join(" ").toLowerCase();
     const status = getPaymentStatus(doc, snapshot);
-    return (!search || text.includes(search.toLowerCase())) && (!statusFilter || status === statusFilter);
-  });
+    return (!searchTerm || text.includes(searchTerm)) && (!statusFilter || status === statusFilter);
+  }), [invoices, partyById, searchTerm, statusFilter, snapshot]);
   const totalPages = Math.max(1, Math.ceil(invoiceRows.length / pageSize));
-  const pagedInvoices = invoiceRows.slice((page - 1) * pageSize, page * pageSize);
+  const pagedInvoices = useMemo(() => invoiceRows.slice((page - 1) * pageSize, page * pageSize), [invoiceRows, page, pageSize]);
   const tell = (message: string, isError = false) => {
     setNotice(message);
     setNoticeError(isError);
