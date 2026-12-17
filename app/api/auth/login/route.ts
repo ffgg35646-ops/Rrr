@@ -68,6 +68,17 @@ export async function POST(request: Request) {
       user = { ...user, accountId, storeId, legacyOwner: true };
     }
 
+    if (!user.businessDomainKey && user.accountId && user.storeId) {
+      const accountAdmin = await users.findOne({
+        accountId: user.accountId, storeId: user.storeId,
+        role: { $in: ["owner", "admin"] }, businessDomainKey: { $exists: true, $ne: "" }
+      });
+      if (accountAdmin?.businessDomainKey) {
+        user = { ...user, businessDomainKey: accountAdmin.businessDomainKey, businessDomainName: accountAdmin.businessDomainName || "" };
+        await users.updateOne({ _id: user._id, accountId: user.accountId, storeId: user.storeId }, { $set: { businessDomainKey: user.businessDomainKey, businessDomainName: user.businessDomainName } });
+      }
+    }
+
     const id = String(user._id);
     const deviceId = String(body.deviceId || "").slice(0, 120);
     const token = createSession({
