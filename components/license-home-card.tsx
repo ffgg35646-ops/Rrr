@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { localDb, type AuthSession } from "@/lib/local-db";
 import { licenseApiUrl } from "@/lib/license-server";
 
@@ -21,6 +21,12 @@ export default function LicenseHomeCard({ status, platform, deviceId, trialEndsA
   const [feedback, setFeedback] = useState("");
   const [failed, setFailed] = useState(false);
   const [activationSucceeded, setActivationSucceeded] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   async function activate(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -52,19 +58,19 @@ export default function LicenseHomeCard({ status, platform, deviceId, trialEndsA
   }
   if (status === "active") return null;
 
-  const date = trialEndsAt ? new Date(trialEndsAt).toLocaleString("ar-EG") : "";
+  const remainingDays = trialEndsAt
+    ? Math.max(0, Math.ceil((new Date(trialEndsAt).getTime() - now) / (24 * 60 * 60 * 1000)))
+    : null;
+
   return (
-    <section dir="rtl" style={{ marginBottom: 20, padding: 20, borderRadius: 16, border: "1px solid #e8d39b", background: "#fffaf0", color: "#26364b", display: "grid", gap: 12 }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
-        <strong style={{ fontSize: 17 }}>فترة السماح</strong>
-      </div>
-      <>
-          {date && <span style={{ fontSize: 13, lineHeight: 1.8 }}>تنتهي فترة السماح: <b>{date}</b></span>}
-          <form onSubmit={activate} style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) auto", gap: 9 }}>
-            <input value={code} onChange={event => setCode(event.target.value.toUpperCase().replace(/\s/g, "").slice(0, 40))} maxLength={40} required placeholder="أدخل كود التفعيل المكوّن من 40 حرفًا" aria-label="كود التفعيل" style={{ minWidth: 0, padding: 12, border: "1px solid #d6dce5", borderRadius: 9, direction: "ltr", letterSpacing: 1, fontFamily: "monospace" }} />
-            <button type="submit" disabled={busy || code.length !== 40} style={{ border: 0, borderRadius: 9, padding: "0 18px", background: "#593ba6", color: "#fff", fontWeight: 700, opacity: busy || code.length !== 40 ? .55 : 1 }}>{busy ? "جارٍ التفعيل..." : "تفعيل مدى الحياة"}</button>
-          </form>
-      </>
+    <section dir="rtl" style={{ marginBottom: 20, padding: "14px 18px", borderRadius: 12, border: "1px solid #e2d9f5", background: "#fff", color: "#26364b", display: "grid", gap: 12 }}>
+      <strong style={{ fontSize: 15, color: "#593ba6" }}>
+        {remainingDays === null ? "فترة السماح" : remainingDays > 0 ? `تنتهي فترة السماح بعد ${remainingDays} أيام فقط` : "انتهت فترة السماح"}
+      </strong>
+      <form onSubmit={activate} style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) auto", gap: 9 }}>
+        <input value={code} onChange={event => setCode(event.target.value.toUpperCase().replace(/\s/g, "").slice(0, 40))} maxLength={40} required placeholder="أدخل كود التفعيل المكوّن من 40 حرفًا" aria-label="كود التفعيل" style={{ minWidth: 0, padding: 12, border: "1px solid #d6dce5", borderRadius: 9, direction: "ltr", letterSpacing: 1, fontFamily: "monospace" }} />
+        <button type="submit" disabled={busy || code.length !== 40} style={{ border: 0, borderRadius: 9, padding: "0 18px", background: "#593ba6", color: "#fff", fontWeight: 700, opacity: busy || code.length !== 40 ? .55 : 1 }}>{busy ? "جارٍ التفعيل..." : "تفعيل مدى الحياة"}</button>
+      </form>
       {failed && feedback && <span role="alert" style={{ color: "#b42318", fontSize: 13 }}>{feedback}</span>}
     </section>
   );
