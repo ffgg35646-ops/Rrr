@@ -74,6 +74,8 @@ export default function OwnerAdminPage() {
   const [newPageTarget, setNewPageTarget] = useState("");
   const [newPageUrl, setNewPageUrl] = useState("");
   const [newPageDomainTarget, setNewPageDomainTarget] = useState("");
+  const [contentLabelKey, setContentLabelKey] = useState("");
+  const [contentLabelValue, setContentLabelValue] = useState("");
   const [dashboardSystemKey, setDashboardSystemKey] = useState(DEFAULT_PLATFORM_CATALOG.systems[0]?.key || "");
   const [dashboardCardLabel, setDashboardCardLabel] = useState("");
   const [dashboardCardTarget, setDashboardCardTarget] = useState("");
@@ -566,11 +568,23 @@ export default function OwnerAdminPage() {
                 </form>
                 <p style={{margin:"0 0 6px",fontSize:13,color:"#667085"}}>غيّر اسم الصفحة من حقل الاسم. زر الإزالة العامة يخفي الصفحة من كل الأنظمة والمجالات؛ أما إلغاء تحديدها داخل نظام بعينه فيزيلها من ذلك النظام فقط.</p>
                 <div className="owner-admin-page-list" style={{display:"grid",gap:7}}>
-                  {systemCatalog.pages.map(page=><div className="owner-admin-page-row" key={page.id} style={{display:"grid",gridTemplateColumns:"auto minmax(160px,1fr) minmax(160px,1fr) minmax(150px,auto)",gap:8,alignItems:"center",borderBottom:"1px solid #edf1f5",padding:"7px 0"}}>
+                  {systemCatalog.pages.slice().sort((a,b)=>(a.sortOrder??0)-(b.sortOrder??0)).map((page,index,orderedPages)=><div className="owner-admin-page-row" key={page.id} style={{display:"grid",gridTemplateColumns:"auto minmax(130px,1fr) 64px minmax(140px,1fr) auto auto",gap:8,alignItems:"center",borderBottom:"1px solid #edf1f5",padding:"7px 0"}}>
                     <input aria-label={"تفعيل الصفحة: "+page.label} type="checkbox" checked={page.enabled} onChange={e=>setSystemCatalog(current=>({...current,pages:current.pages.map(x=>x.id===page.id?{...x,enabled:e.target.checked}:x)}))}/>
                     <input style={input} aria-label={"الاسم الظاهر للصفحة: "+page.label} placeholder="الاسم الظاهر في القائمة" value={page.label} onChange={e=>{const nextLabel=e.target.value;if(!nextLabel.trim())return;setSystemCatalog(current=>({...current,pages:current.pages.map(x=>x.id===page.id?{...x,label:nextLabel}:x)}));}}/>
+                    <input style={{...input,textAlign:"center"}} aria-label={"أيقونة الصفحة: "+page.label} value={page.icon || ""} placeholder="📄" maxLength={8} onChange={e=>setSystemCatalog(current=>({...current,pages:current.pages.map(x=>x.id===page.id?{...x,icon:e.target.value}:x)}))}/>
                     <small style={{color:"#718096",direction:page.targetPage.startsWith("external:")?"ltr":"rtl",textAlign:page.targetPage.startsWith("external:")?"left":"right"}}>{page.targetPage.startsWith("external:") ? "رابط خارجي: " + page.targetPage.slice(9) : "تفتح الشاشة: " + page.targetPage}</small>
+                    <div style={{display:"flex",gap:3}}><button type="button" style={secondary} disabled={index===0} aria-label="تحريك الصفحة لأعلى" onClick={()=>setSystemCatalog(current=>({...current,pages:current.pages.map(item=>item.id===page.id?{...item,sortOrder:(orderedPages[index-1].sortOrder??index-1)}:item.id===orderedPages[index-1].id?{...item,sortOrder:(page.sortOrder??index)+0.5}:item)}))}>↑</button><button type="button" style={secondary} disabled={index===orderedPages.length-1} aria-label="تحريك الصفحة لأسفل" onClick={()=>setSystemCatalog(current=>({...current,pages:current.pages.map(item=>item.id===page.id?{...item,sortOrder:(orderedPages[index+1].sortOrder??index+1)}:item.id===orderedPages[index+1].id?{...item,sortOrder:(page.sortOrder??index)+0.5}:item)}))}>↓</button></div>
                     <button type="button" className="owner-danger-button" style={{...secondary,color:"#b42318",whiteSpace:"nowrap"}} onClick={()=>removePageGlobally(page.id)}>{page.id.startsWith("custom-page:")?"حذف الصفحة المخصصة":"إزالة من جميع الأنظمة"}</button>
+                    <details style={{gridColumn:"1 / -1",background:"#faf8fd",borderRadius:9,padding:10}}>
+                      <summary style={{cursor:"pointer",fontWeight:700}}>تخصيص النصوص داخل هذه الصفحة فقط</summary>
+                      <p style={{fontSize:12,color:"#667085",margin:"8px 0"}}>اكتب النص الأصلي كما يظهر في عنوان أو تسمية حقل أو رأس جدول، ثم اكتب البديل. سيظهر التغيير في هذه الصفحة فقط.</p>
+                      <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))",gap:7,marginBottom:8}}>
+                        <input style={input} value={contentLabelKey} onChange={e=>setContentLabelKey(e.target.value)} placeholder="النص الأصلي كما يظهر"/>
+                        <input style={input} value={contentLabelValue} onChange={e=>setContentLabelValue(e.target.value)} placeholder="النص البديل"/>
+                        <button type="button" style={primary} disabled={!contentLabelKey.trim()||!contentLabelValue.trim()} onClick={()=>{setSystemCatalog(current=>({...current,pages:current.pages.map(item=>item.id===page.id?{...item,contentLabels:{...(item.contentLabels||{}),[contentLabelKey.trim()]:contentLabelValue.trim()}}:item)}));setContentLabelKey("");setContentLabelValue("");}}>إضافة / حفظ التسمية</button>
+                      </div>
+                      {Object.entries(page.contentLabels||{}).map(([from,to])=><div key={from} style={{display:"flex",gap:8,alignItems:"center",justifyContent:"space-between",padding:"5px 0",borderTop:"1px solid #e8e2f0"}}><span style={{fontSize:12}}>{from} ← <b>{to}</b></span><button type="button" style={{...secondary,color:"#b42318"}} onClick={()=>setSystemCatalog(current=>({...current,pages:current.pages.map(item=>item.id===page.id?{...item,contentLabels:Object.fromEntries(Object.entries(item.contentLabels||{}).filter(([key])=>key!==from))}:item)}))}>إزالة</button></div>)}
+                    </details>
                   </div>)}
                 </div>
               </div>
