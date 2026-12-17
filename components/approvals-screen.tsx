@@ -29,7 +29,14 @@ const dateText = (value?: string) => value ? new Date(value).toLocaleString("ar-
 export default function ApprovalsScreen({ snapshot, onCommit, username }: Props) {
   const [filter, setFilter] = useState("الكل");
   const [busyKey, setBusyKey] = useState("");
-  const [message, setMessage] = useState("");
+  const [message, setMessageState] = useState("");
+  const setMessage = (value: string) => {
+    setMessageState(value);
+    if (typeof window !== "undefined") {
+      const tone = /تعذر|لا يمكن|خطأ|غير صحيح|غير متاح|مرفوض|فشل|مطلوب|يلزم|لا يكفي/.test(value) ? "error" : "success";
+      window.dispatchEvent(new CustomEvent("ree:feedback", { detail: value ? { text: value, tone } : null }));
+    }
+  };
 
   const items = useMemo<QueueItem[]>(() => {
     const rows: QueueItem[] = [];
