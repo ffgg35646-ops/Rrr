@@ -132,7 +132,7 @@ export async function POST(request: Request) {
     const catalogSettings = await access.db.collection<{ _id: string; systemCatalog?: unknown }>("owner_admin_settings").findOne({ _id: "owner-global" });
     const platformCatalog = normalisePlatformCatalog(catalogSettings?.systemCatalog);
     const allowedDomainIds = pagesForDomain(platformCatalog, String(accountAdmin?.businessDomainKey || ""), String(accountAdmin?.businessDomainName || ""));
-    const allowedUserPages = platformCatalog.pages.filter(page => allowedDomainIds.has(page.id) && page.enabled).map(page => page.targetPage);
+    const allowedUserPages = platformCatalog.pages.filter(page => page.enabled && (allowedDomainIds.has(page.id) || page.targetPage === "ملاحظاتي")).map(page => page.targetPage);
     const submittedPages = body.user?.pages && typeof body.user.pages === "object" ? body.user.pages : {};
     const safePages = Object.fromEntries(allowedUserPages.map(page => [page, submittedPages[page] === true]));
     const update: Record<string, unknown> = {
