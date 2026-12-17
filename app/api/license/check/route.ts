@@ -101,6 +101,8 @@ export async function POST(request: Request) {
       firstSeenAt: record.firstSeenAt,
       trialEndsAt: record.trialEndsAt,
       activatedAt: record.activatedAt || null,
+      linkStatus: record.linkStatus || (record.activatedAt ? "legacy_unpaired" : null),
+      linkedAt: record.linkedAt || null,
       remainingMs: status === "trial" ? Math.max(0, record.trialEndsAt.getTime() - now.getTime()) : null,
       checkedAt: now.toISOString()
     });
