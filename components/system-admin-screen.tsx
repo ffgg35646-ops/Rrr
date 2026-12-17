@@ -14,7 +14,8 @@ const inp:CSSProperties={width:"100%",padding:10,border:"1px solid #d8deea",bord
 const btn:CSSProperties={padding:"9px 14px",border:0,borderRadius:8,background:"#3b3396",color:"#fff",cursor:"pointer"};
 export default function SystemAdminScreen({snapshot,onCommit,authToken,allowedPages}:Props){
  const manageablePages=allowedPages??Object.values(PAGE_GROUPS).flat();
- const visiblePageGroups=Object.entries(PAGE_GROUPS).map(([group,pages])=>[group,pages.filter(page=>manageablePages.includes(page))] as const).filter(([,pages])=>pages.length>0);
+ const knownPages=Object.values(PAGE_GROUPS).flat();
+ const visiblePageGroups=[...Object.entries(PAGE_GROUPS).map(([group,pages])=>[group,pages.filter(page=>manageablePages.includes(page))] as const).filter(([,pages])=>pages.length>0),...(manageablePages.some(page=>!knownPages.includes(page))?[["صفحات مخصصة",manageablePages.filter(page=>!knownPages.includes(page))] as const]:[])];
  const [tab,setTab]=useState("users"),[settings,setSettings]=useState<Settings>({...defaults,...snapshot.systemSettings});
  const [name,setName]=useState(""),[kind,setKind]=useState<"مستخدم"|"موظف">("مستخدم"),[phone,setPhone]=useState(""),[email,setEmail]=useState(""),[password,setPassword]=useState(""),[role,setRole]=useState("المدير"),[branchId,setBranchId]=useState(snapshot.branches.find(b=>b.primary&&!b.off)?.id||snapshot.branches.find(b=>!b.off)?.id||""),[editingUser,setEditingUser]=useState<string|null>(null),[busy,setBusy]=useState(false);
  const [roleName,setRoleName]=useState(""),[editingRole,setEditingRole]=useState<string|null>(null),[permissions,setPermissions]=useState<Record<string,Permission>>({}),[pageAccess,setPageAccess]=useState<Record<string,boolean>>({});
