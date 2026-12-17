@@ -279,6 +279,7 @@ export default function HomePage() {
       const status = data.status as LicenseStatus;
       setLicenseStatus(status);
       setLicenseTrialEndsAt(data.trialEndsAt || "");
+      setLicenseLinkStatus(data.linkStatus || "");
       await db.kv.put({ key: "licenseState", value: {
         status, trialEndsAt: data.trialEndsAt || null, activatedAt: data.activatedAt || null, linkStatus: data.linkStatus || null,
         checkedAt: data.checkedAt || new Date().toISOString()
