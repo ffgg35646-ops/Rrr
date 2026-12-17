@@ -1001,3 +1001,31 @@ test("pharmacy purchases create expiry batches and sales consume the earliest va
   const deletedSale = deleteBusiness(deletedReturn,"pharmacy-sale-delete","pharmacy","module-03","sale-1");
   assert.equal(deletedSale.businessSystems.pharmacy["module-04"].find(row=>row.batchNo==="NEW").quantity,10);
 });
+
+
+test("business management is a selectable domain inside the specialized-systems navigation", () => {
+  const app = read("../app/page.tsx");
+  const catalog = read("../lib/platform-catalog.ts");
+
+  assert.match(catalog, /key: "business-management", name: "إدارة الأعمال", target: "إدارة العملاء والصفقات"/);
+  assert.doesNotMatch(catalog, /"إدارة الأعمال": \[/);
+  assert.match(catalog, /"الأنظمة المتخصصة": \[[^\]]*"إدارة العملاء والصفقات"/s);
+  assert.doesNotMatch(app, /"إدارة الأعمال": \[/);
+  assert.match(app, /group !== "الأنظمة المتخصصة" \|\| domainPageIds\.has\(page\.id\)/);
+  assert.match(app, /domainPageIds\.has\("page:" \+ system\.targetPage\)/);
+});
+
+test("invoice cancellation uses an in-app reason dialog and errors are broadcast above dialogs", () => {
+  const invoice = read("../components/invoice-management-screen.tsx");
+  const workspace = read("../components/erp-workspace.tsx");
+
+  assert.match(invoice, /const openCancelInvoice/);
+  assert.match(invoice, /const confirmCancelInvoice/);
+  assert.match(invoice, /setCancelDocId/);
+  assert.match(invoice, /new CustomEvent\("ree:feedback"/);
+  assert.match(invoice, /＋ إضافة صنف/);
+  assert.doesNotMatch(invoice, /window\.prompt\("اكتب سبب إلغاء الفاتورة"\)/);
+  assert.doesNotMatch(invoice, /window\.confirm\("سيتم عكس المخزون/);
+  assert.match(workspace, /createPortal/);
+  assert.match(workspace, /zIndex: 20000/);
+});
