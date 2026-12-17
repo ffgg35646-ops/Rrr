@@ -280,7 +280,7 @@ export default function HomePage() {
       setLicenseStatus(status);
       setLicenseTrialEndsAt(data.trialEndsAt || "");
       await db.kv.put({ key: "licenseState", value: {
-        status, trialEndsAt: data.trialEndsAt || null, activatedAt: data.activatedAt || null,
+        status, trialEndsAt: data.trialEndsAt || null, activatedAt: data.activatedAt || null, linkStatus: data.linkStatus || null,
         checkedAt: data.checkedAt || new Date().toISOString()
       } });
     } catch (error) {
