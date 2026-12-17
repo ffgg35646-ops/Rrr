@@ -112,13 +112,16 @@ function categoriesFor(snapshot: ShopSnapshot): string[] {
 }
 
 function Panel({ title, hint, children }: { title?: string; hint?: string; children: ReactNode }) {
+  const translatedTitle = usePageText(title || "");
+  const translatedHint = usePageText(hint || "");
   return <section className="erp-panel">
-    {(title || hint) && <header className="erp-panel-heading">{title && <h2>{usePageText(title)}</h2>}{hint && <small>{usePageText(hint)}</small>}</header>}
+    {(title || hint) && <header className="erp-panel-heading">{title && <h2>{translatedTitle}</h2>}{hint && <small>{translatedHint}</small>}</header>}
     {children}
   </section>;
 }
 function Field({ label, children }: { label: string; children: ReactNode }) {
-  return <label className="erp-field"><span>{usePageText(label)}</span>{children}</label>;
+  const translatedLabel = usePageText(label);
+  return <label className="erp-field"><span>{translatedLabel}</span>{children}</label>;
 }
 function TextInput(props: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} />;
@@ -127,7 +130,8 @@ function SelectInput(props: SelectHTMLAttributes<HTMLSelectElement>) {
   return <select {...props} />;
 }
 function DataTable({ headers, children }: { headers: string[]; children: ReactNode }) {
-  return <div className="erp-table-wrap"><table className="erp-table"><thead><tr>{headers.map((h) => <th key={h}>{usePageText(h)}</th>)}</tr></thead><tbody>{children}</tbody></table></div>;
+  const textOverrides = useContext(PageTextOverridesContext);
+  return <div className="erp-table-wrap"><table className="erp-table"><thead><tr>{headers.map((header) => <th key={header}>{textOverrides[header] || header}</th>)}</tr></thead><tbody>{children}</tbody></table></div>;
 }
 function Empty({ children = "لا توجد بيانات مسجلة." }: { children?: ReactNode }) {
   return <tr><td className="erp-empty" colSpan={12}>{children}</td></tr>;
@@ -136,7 +140,8 @@ function Action({ children, kind = "primary", ...props }: ButtonHTMLAttributes<H
   return <button {...props} className={"erp-action " + kind + (props.className ? " " + props.className : "")}>{children}</button>;
 }
 function SummaryCards({ items }: { items: Array<[string, string | number]> }) {
-  return <div className="erp-summary-grid">{items.map(([label, value]) => <article className="erp-summary" key={label}><small>{usePageText(label)}</small><b>{value}</b></article>)}</div>;
+  const textOverrides = useContext(PageTextOverridesContext);
+  return <div className="erp-summary-grid">{items.map(([label, value]) => <article className="erp-summary" key={label}><small>{textOverrides[label] || label}</small><b>{value}</b></article>)}</div>;
 }
 function dateText(value: string) {
   const date = new Date(value);
