@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import type { Document } from "mongodb";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
@@ -6,7 +7,12 @@ import { getActiveDevice, hashSecret } from "@/lib/device-sync-auth";
 import { type LicenseDeviceRecord, type LicensePlatform, licenseDeviceKey } from "@/lib/license-device";
 
 export const runtime = "nodejs";
-const TRIAL_DAYS = 7;
+const DEFAULT_TRIAL_DURATION = { value: 1000, unit: "days" as const };
+type OwnerSettings = Document & { _id: string; trialDuration?: { value?: number; unit?: "hours" | "days" } };
+
+function durationMs(value: number, unit: "hours" | "days") {
+  return value * (unit === "hours" ? 60 * 60 * 1000 : 24 * 60 * 60 * 1000);
+}
 
 export async function POST(request: Request) {
   try {
@@ -48,6 +54,11 @@ export async function POST(request: Request) {
       const actor = await db.collection("users").findOne({ _id: new ObjectId(session.sub), accountId: session.accountId });
       if (!actor || actor.active === false) return NextResponse.json({ error: "الحساب غير نشط ولا يملك صلاحية الوصول." }, { status: 403 });
     }
+    const ownerSettings = await db.collection<OwnerSettings>("owner_admin_settings").findOne({ _id: "owner-global" });
+    const configured = ownerSettings?.trialDuration;
+    const trialValue = Number.isInteger(configured?.value) && Number(configured?.value) >= 1 ? Number(configured?.value) : DEFAULT_TRIAL_DURATION.value;
+    const trialUnit = configured?.unit === "hours" ? "hours" : "days";
+    const trialMs = durationMs(trialValue, trialUnit);
     const devices = db.collection<LicenseDeviceRecord>("license_devices");
     const now = new Date();
     const key = licenseDeviceKey(platform, deviceId);
@@ -72,15 +83,23 @@ export async function POST(request: Request) {
         $setOnInsert: {
           firstSeenAt: now,
           trialStartedAt: now,
-          trialEndsAt: new Date(now.getTime() + TRIAL_DAYS * 24 * 60 * 60 * 1000),
+          trialEndsAt: new Date(now.getTime() + trialMs),
           status: "trial"
         }
       },
       { upsert: true }
     );
 
-    const record = await devices.findOne({ _id: key });
+    let record = await devices.findOne({ _id: key });
     if (!record) return NextResponse.json({ error: "تعذر تسجيل الجهاز." }, { status: 503 });
+    if (!record.activatedAt) {
+      const trialStart = record.trialStartedAt || record.firstSeenAt || now;
+      const configuredEnd = new Date(trialStart.getTime() + trialMs);
+      if (!record.trialEndsAt || record.trialEndsAt.getTime() !== configuredEnd.getTime()) {
+        await devices.updateOne({ _id: key }, { $set: { trialStartedAt: trialStart, trialEndsAt: configuredEnd } });
+        record = { ...record, trialStartedAt: trialStart, trialEndsAt: configuredEnd };
+      }
+    }
     if (record.blockedAt) {
       return NextResponse.json({
         status: "blocked",
