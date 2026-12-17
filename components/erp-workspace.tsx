@@ -2939,9 +2939,11 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [template, setTemplate] = useState("قالب عام عربي");
     const reportGroups = [
       { key: "hr", label: "الموارد البشرية", reports: [
-        { key: "hr_contracts", label: "تقرير العقود" }, { key: "hr_salaries", label: "تقرير المرتبات" },
-        { key: "hr_leaves_detailed", label: "تقرير الإجازات" }, { key: "hr_leave_balances", label: "تقرير أرصدة الإجازات" },
-        { key: "hr_advances_detailed", label: "تقرير السلف" }, { key: "hr_advances_summary", label: "ملخص السلف" }
+        { key: "hr_contracts", label: "تقرير العقود" }, { key: "hr_employees", label: "تقرير الموظفين" },
+        { key: "hr_attendance", label: "تقرير الحضور" }, { key: "hr_salaries", label: "تقرير المرتبات" },
+        { key: "hr_leaves_detailed", label: "تقرير الإجازات" }, { key: "hr_leaves_summary", label: "ملخص الإجازات" },
+        { key: "hr_leave_balances", label: "تقرير أرصدة الإجازات" }, { key: "hr_advances_detailed", label: "تقرير السلف" },
+        { key: "hr_advances_summary", label: "ملخص السلف" }
       ]},
       { key: "inventory", label: "المخزون", reports: [
         { key: "inventory_movement", label: "حركة المخزون" }, { key: "inventory_detailed", label: "تفصيل قيمة المخزون" },
@@ -2953,7 +2955,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       ]},
       { key: "accounting", label: "المحاسبة", reports: [
         { key: "balance_sheet", label: "الميزانية العمومية" }, { key: "income_statement", label: "قائمة الدخل" },
-        { key: "trial_balance", label: "ميزان المراجعة" }, { key: "account_ledger", label: "حساب الأستاذ" }
+        { key: "trial_balance", label: "ميزان المراجعة" }, { key: "account_ledger", label: "حساب الأستاذ" },
+        { key: "tax_report", label: "تقرير الضرائب" }
       ]},
       { key: "salesPurchases", label: "المبيعات والمشتريات", reports: [
         { key: "sales_profit", label: "أرباح بيع المنتجات" }, { key: "purchases_summary", label: "المشتريات الملخص" },
@@ -3070,9 +3073,9 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         csvRows=[["المشتريات",purchaseDocs.length,purchaseTotal],["مرتجعات المشتريات",returnDocs.length,returnTotal],["صافي المشتريات",purchaseDocs.length+returnDocs.length,purchaseTotal-returnTotal]];
       } else {
         const values=[...purchaseDocs.map((doc)=>({...doc,reportType:"مشتريات"})),...returnDocs.map((doc)=>({...doc,reportType:"مرتجع مشتريات"}))].sort((a,b)=>a.date.localeCompare(b.date));
-        headers=["رقم المستند","التاريخ","النوع","المورد","الفرع","الإجمالي بدون الضرائب","الضريبة","المدفوع","المتبقي"];
-        rows=values.map((doc)=><tr key={doc.id}><td>{doc.code||doc.id.slice(-8)}</td><td>{dateText(doc.date)}</td><td>{doc.reportType}</td><td>{partyName(doc.partyId)}</td><td>{branchName(doc.branchId)}</td><td>{fmt(Number(doc.total||0)-Number(doc.taxAmount||0))}</td><td>{fmt(Number(doc.taxAmount||0))}</td><td>{fmt(Number(doc.paidAmount||0))}</td><td>{fmt(Math.max(0,Number(doc.total||0)-Number(doc.paidAmount||0)))}</td></tr>);
-        csvRows=values.map((doc)=>[doc.code||doc.id,doc.date,doc.reportType,partyName(doc.partyId),branchName(doc.branchId),Number(doc.total||0)-Number(doc.taxAmount||0),Number(doc.taxAmount||0),Number(doc.paidAmount||0),Math.max(0,Number(doc.total||0)-Number(doc.paidAmount||0))]);
+        headers=["رقم المستند","التاريخ","النوع","المورد","الفرع","الإجمالي بدون الضرائب","الضريبة"];
+        rows=values.map((doc)=><tr key={doc.id}><td>{doc.code||doc.id.slice(-8)}</td><td>{dateText(doc.date)}</td><td>{doc.reportType}</td><td>{partyName(doc.partyId)}</td><td>{branchName(doc.branchId)}</td><td>{fmt(Number(doc.total||0)-Number(doc.taxAmount||0))}</td><td>{fmt(Number(doc.taxAmount||0))}</td></tr>);
+        csvRows=values.map((doc)=>[doc.code||doc.id,doc.date,doc.reportType,partyName(doc.partyId),branchName(doc.branchId),Number(doc.total||0)-Number(doc.taxAmount||0),Number(doc.taxAmount||0)]);
       }
       summary=[["عدد فواتير الشراء",purchaseDocs.length],["قيمة المشتريات بدون الضرائب",fmt(purchaseTotal)],["عدد مرتجعات الشراء",returnDocs.length],["قيمة المرتجعات",fmt(returnTotal)],["صافي المشتريات",fmt(purchaseTotal-returnTotal)]];
     } else if (report === "customer_payments" || report === "supplier_payments") {
@@ -3102,8 +3105,11 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         let balance=cashOpening+sum(values.filter((entry)=>from&&entry.date<from).map((entry)=>entry.debit-entry.credit));
         const periodValues=values.filter((entry)=>inRange(entry.date));
         headers=["التاريخ","رقم القيد","المصدر","البيان","مدين","دائن","الرصيد"];
-        rows=periodValues.map((entry)=>(balance+=entry.debit-entry.credit,<tr key={entry.id}><td>{dateText(entry.date)}</td><td>{entry.number}</td><td>{entry.source}</td><td>{entry.description}</td><td>{fmt(entry.debit)}</td><td>{fmt(entry.credit)}</td><td>{fmt(balance)}</td></tr>));
-        csvRows=periodValues.map((entry)=>[entry.date,entry.number,entry.source,entry.description,entry.debit,entry.credit,entry.debit-entry.credit]);
+        rows=periodValues.map((entry)=>{
+          balance+=entry.debit-entry.credit;
+          csvRows.push([entry.date,entry.number,entry.source,entry.description,entry.debit,entry.credit,balance]);
+          return <tr key={entry.id}><td>{dateText(entry.date)}</td><td>{entry.number}</td><td>{entry.source}</td><td>{entry.description}</td><td>{fmt(entry.debit)}</td><td>{fmt(entry.credit)}</td><td>{fmt(balance)}</td></tr>;
+        });
         summary=[["الحساب",(snapshot.financeAccounts||[]).find((entry)=>entry.code===accountCode)?.name||ACCOUNTS[cashIndex]||accountCode],["عدد الحركات",periodValues.length],["الرصيد الافتتاحي",fmt(cashOpening+sum(values.filter((entry)=>from&&entry.date<from).map((entry)=>entry.debit-entry.credit)))],["صافي حركة الفترة",fmt(sum(periodValues.map((entry)=>entry.debit-entry.credit)))],["الرصيد الختامي",fmt(balance)]];
       }
     } else if (report === "trial_balance") {
