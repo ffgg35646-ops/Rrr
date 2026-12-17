@@ -2922,16 +2922,55 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
 
 
   function ExtendedReportsScreen() {
-    const [report, setReport] = useState("income_statement");
+    const [report, setReport] = useState("hr_contracts");
+    const [category, setCategory] = useState("hr");
     const [from, setFrom] = useState(today().slice(0, 7) + "-01");
     const [to, setTo] = useState(today());
+    const [period, setPeriod] = useState("month");
     const [branchId, setBranchId] = useState("all");
     const [partyId, setPartyId] = useState("");
+    const [employeeFilter, setEmployeeFilter] = useState("all");
+    const [departmentFilter, setDepartmentFilter] = useState("all");
+    const [accountCode, setAccountCode] = useState("");
     const [responsibleUserId, setResponsibleUserId] = useState("");
     const [showAllAccounts, setShowAllAccounts] = useState(true);
     const [mode, setMode] = useState("تفصيلي");
     const [templateOpen, setTemplateOpen] = useState(false);
     const [template, setTemplate] = useState("قالب عام عربي");
+    const reportGroups = [
+      { key: "hr", label: "الموارد البشرية", reports: [
+        { key: "hr_contracts", label: "تقرير العقود" }, { key: "hr_salaries", label: "تقرير المرتبات" },
+        { key: "hr_leaves_detailed", label: "تقرير الإجازات" }, { key: "hr_leave_balances", label: "تقرير أرصدة الإجازات" },
+        { key: "hr_advances_detailed", label: "تقرير السلف" }, { key: "hr_advances_summary", label: "ملخص السلف" }
+      ]},
+      { key: "inventory", label: "المخزون", reports: [
+        { key: "inventory_movement", label: "حركة المخزون" }, { key: "inventory_detailed", label: "تفصيل قيمة المخزون" },
+        { key: "inventory_summary", label: "قيمة المخزون" }
+      ]},
+      { key: "partners", label: "الموردين والعملاء", reports: [
+        { key: "client_ledger", label: "كشف حساب العميل" }, { key: "supplier_ledger", label: "كشف حساب المورد" },
+        { key: "client_aging", label: "أعمار ديون العملاء" }, { key: "supplier_aging", label: "أعمار ديون الموردين" }
+      ]},
+      { key: "accounting", label: "المحاسبة", reports: [
+        { key: "balance_sheet", label: "الميزانية العمومية" }, { key: "income_statement", label: "قائمة الدخل" },
+        { key: "trial_balance", label: "ميزان المراجعة" }, { key: "account_ledger", label: "حساب الأستاذ" }
+      ]},
+      { key: "salesPurchases", label: "المبيعات والمشتريات", reports: [
+        { key: "sales_profit", label: "أرباح بيع المنتجات" }, { key: "purchases_summary", label: "المشتريات الملخص" },
+        { key: "purchases_detailed", label: "المشتريات التفصيلي" }, { key: "customer_payments", label: "مدفوعات العملاء" },
+        { key: "supplier_payments", label: "مدفوعات الموردين" }
+      ]}
+    ] as const;
+    const activeReportGroup = reportGroups.find((group) => group.key === category) || reportGroups[0];
+    const hrDepartments = Array.from(new Set(snapshot.hrms.employees.map((employee) => String(employee.department || "").trim()).filter(Boolean))).sort((a,b)=>a.localeCompare(b,"ar"));
+    const hrEmployeeOptions = snapshot.hrms.employees.filter((employee) => branchId === "all" || employee.branchId === branchId);
+    const selectReport = (key: string) => { setReport(key); setPartyId(""); };
+    const selectCategory = (key: string) => {
+      const group = reportGroups.find((entry) => entry.key === key);
+      if (!group) return;
+      setCategory(key); setReport(group.reports[0].key); setPartyId("");
+      setEmployeeFilter("all"); setDepartmentFilter("all"); setAccountCode("");
+    };
     const fmt = (value: number) => formatMoney(Number(value) || 0);
     const inRange = (date: string) => (!from || date >= from) && (!to || date <= to);
     const branchName = (id?: string) => snapshot.branches.find((b) => b.id === id)?.n || "الفرع الرئيسي";
@@ -2960,28 +2999,36 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       return [move.date, move.type, move.id, move.amount > 0 ? fmt(move.amount) : "—", move.amount < 0 ? fmt(-move.amount) : "—", fmt(runningBalance)];
     });
     const agingCutoff = to ? new Date(to + "T23:59:59").getTime() : Date.now();
-    const agingRows = snapshot.parties.filter((p) => p.c === 1 && !p.off && p.bal > 0).map((party) => {
-      const openDocs = snapshot.docs.filter((d) => d.name === "المبيعات" && d.partyId === party.id && d.date <= (to || today()) && d.pay === -1)
-        .slice().sort((a,b) => a.date.localeCompare(b.date));
-      let remaining = party.bal;
-      const buckets = [0,0,0,0];
-      for (const doc of openDocs) {
-        if (remaining <= 0) break;
-        const due = Math.min(remaining, Math.max(0, doc.total - Number(doc.paidAmount || 0)));
-        if (!due) continue;
-        const days = Math.max(0, Math.floor((agingCutoff - new Date(doc.date + "T00:00:00").getTime()) / 86400000));
-        buckets[days <= 30 ? 0 : days <= 60 ? 1 : days <= 90 ? 2 : 3] += due;
-        remaining -= due;
-      }
-      if (remaining > 0) buckets[3] += remaining;
-      return { party, buckets, total: sum(buckets) };
-    }).filter((r) => !partyId || r.party.id === partyId);
+    const buildAgingRows = (partyType: 0 | 1, invoiceType: "المبيعات" | "المشتريات") => snapshot.parties
+      .filter((party) => party.c === partyType && !party.off && party.bal > 0 && (branchId === "all" || !party.branchId || party.branchId === branchId))
+      .map((party) => {
+        const openDocs = snapshot.docs.filter((doc) => doc.name === invoiceType && doc.partyId === party.id &&
+          doc.date <= (to || today()) && doc.pay === -1 && (branchId === "all" || (doc.branchId || snapshot.branches.find((branch) => branch.primary && !branch.off)?.id) === branchId))
+          .slice().sort((a,b) => a.date.localeCompare(b.date));
+        let remaining = Number(party.bal || 0);
+        const buckets = [0,0,0,0];
+        for (const doc of openDocs) {
+          if (remaining <= 0) break;
+          const due = Math.min(remaining, Math.max(0, doc.total - Number(doc.paidAmount || 0)));
+          if (!due) continue;
+          const days = Math.max(0, Math.floor((agingCutoff - new Date(doc.date + "T00:00:00").getTime()) / 86400000));
+          buckets[days <= 30 ? 0 : days <= 60 ? 1 : days <= 90 ? 2 : 3] += due;
+          remaining -= due;
+        }
+        if (remaining > 0) buckets[3] += remaining;
+        return { party, buckets, total: sum(buckets) };
+      }).filter((row) => !partyId || row.party.id === partyId);
+    const agingRows = buildAgingRows(1, "المبيعات");
+    const supplierAgingRows = buildAgingRows(0, "المشتريات");
     const hrReport = report.startsWith("hr_");
     const titleMap: Record<string,string> = {
-      balance_sheet:"الميزانية العمومية", income_statement:"قائمة الدخل", client_ledger:"كشف حساب العميل",
-      client_aging:"أعمار ديون العملاء", supplier_ledger:"كشف حساب المورد", inventory_detailed:"تقييم المخزون (تفصيلي)",
+      balance_sheet:"الميزانية العمومية", income_statement:"قائمة الدخل", account_ledger:"حساب الأستاذ", client_ledger:"كشف حساب العميل",
+      client_aging:"أعمار ديون العملاء", supplier_aging:"أعمار ديون الموردين", supplier_ledger:"كشف حساب المورد",
+      inventory_movement:"حركة المخزون التفصيلية", inventory_detailed:"تقييم المخزون (تفصيلي)",
       inventory_summary:"تقييم المخزون (ملخص)", trial_balance:"ميزان المراجعة", tax_report:"تقرير الضرائب",
-      supplier_payments:"تقرير مدفوعات المشتريات", hr_hub:"تقارير الموارد البشرية", hr_employees:"تقرير الموظفين",
+      supplier_payments:"تقرير مدفوعات الموردين", customer_payments:"تقرير مدفوعات العملاء", sales_profit:"تقرير أرباح بيع المنتجات",
+      purchases_summary:"تقرير المشتريات الملخص", purchases_detailed:"تقرير المشتريات التفصيلي",
+      hr_contracts:"تقرير العقود", hr_hub:"تقارير الموارد البشرية", hr_employees:"تقرير الموظفين",
       hr_attendance:"تقرير الحضور", hr_salaries:"تقرير المرتبات", hr_leaves_summary:"ملخص تقارير الإجازات",
       hr_leaves_detailed:"تفاصيل تقارير الإجازات", hr_leave_balances:"تقرير أرصدة الإجازات",
       hr_advances_summary:"ملخص تقرير السلف", hr_advances_detailed:"تفاصيل تقرير السلف"
@@ -2991,7 +3038,75 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     let rows: ReactNode = [];
     let summary: Array<[string,string | number]> = [];
     let csvRows: Array<Array<string | number>> = [];
-    if (report === "trial_balance") {
+    if (report === "sales_profit") {
+      const salesDocs = snapshot.docs.filter((doc) => doc.name === "المبيعات" && inRange(doc.date) &&
+        (branchId === "all" || (doc.branchId || snapshot.branches.find((branch) => branch.primary && !branch.off)?.id) === branchId));
+      const returnDocs = snapshot.docs.filter((doc) => doc.name === "مرتجع مبيعات" && inRange(doc.date) &&
+        (branchId === "all" || (doc.branchId || snapshot.branches.find((branch) => branch.primary && !branch.off)?.id) === branchId));
+      const returnsByInvoice = new Map<string,{amount:number;cost:number}>();
+      returnDocs.forEach((doc) => { if (!doc.refId) return; const old = returnsByInvoice.get(doc.refId) || {amount:0,cost:0}; old.amount += Math.max(0,Number(doc.total||0)-Number(doc.taxAmount||0)); old.cost += sum(doc.cart.map((line)=>Number(line.q||0)*Number(line.cost||0))); returnsByInvoice.set(doc.refId,old); });
+      const values = salesDocs.map((doc) => {
+        const returned = returnsByInvoice.get(doc.id) || {amount:0,cost:0};
+        const net = Math.max(0,Number(doc.total||0)-Number(doc.taxAmount||0)-returned.amount);
+        const cost = Math.max(0,sum(doc.cart.map((line)=>Number(line.q||0)*Number(line.cost||0)))-returned.cost);
+        return {doc,net,cost,profit:net-cost};
+      });
+      headers = ["رقم الفاتورة","التاريخ","النوع","العميل","الفرع","الإجمالي بدون الضرائب","التكلفة","الربح"];
+      rows = values.map((value)=><tr key={value.doc.id}><td>{value.doc.code||value.doc.id.slice(-8)}</td><td>{dateText(value.doc.date)}</td><td>فاتورة مبيعات</td><td>{partyName(value.doc.partyId)}</td><td>{branchName(value.doc.branchId)}</td><td>{fmt(value.net)}</td><td>{fmt(value.cost)}</td><td>{fmt(value.profit)}</td></tr>);
+      csvRows = values.map((value)=>[value.doc.code||value.doc.id,value.doc.date,"فاتورة مبيعات",partyName(value.doc.partyId),branchName(value.doc.branchId),value.net,value.cost,value.profit]);
+      const grossSales = sum(salesDocs.map((doc)=>Math.max(0,Number(doc.total||0)-Number(doc.taxAmount||0)));
+      const grossReturns = sum(returnDocs.map((doc)=>Math.max(0,Number(doc.total||0)-Number(doc.taxAmount||0)));
+      const netSalesValue = grossSales-grossReturns;
+      const netCostValue = sum(salesDocs.flatMap((doc)=>doc.cart.map((line)=>line.q*line.cost)))-sum(returnDocs.flatMap((doc)=>doc.cart.map((line)=>line.q*line.cost)));
+      summary = [["عدد فواتير المبيعات",salesDocs.length],["المبيعات بدون الضرائب",fmt(grossSales)],["المرتجعات بدون الضرائب",fmt(grossReturns)],["صافي المبيعات",fmt(netSalesValue)],["التكلفة بعد المرتجعات",fmt(netCostValue)],["إجمالي الربح",fmt(netSalesValue-netCostValue)]];
+    } else if (report === "purchases_summary" || report === "purchases_detailed") {
+      const purchaseDocs = snapshot.docs.filter((doc)=>doc.name==="المشتريات"&&inRange(doc.date)&&(branchId==="all"||(doc.branchId||snapshot.branches.find((branch)=>branch.primary&&!branch.off)?.id)===branchId));
+      const returnDocs = snapshot.docs.filter((doc)=>doc.name==="مرتجع مشتريات"&&inRange(doc.date)&&(branchId==="all"||(doc.branchId||snapshot.branches.find((branch)=>branch.primary&&!branch.off)?.id)===branchId));
+      const purchaseTotal = sum(purchaseDocs.map((doc)=>Math.max(0,Number(doc.total||0)-Number(doc.taxAmount||0))));
+      const returnTotal = sum(returnDocs.map((doc)=>Math.max(0,Number(doc.total||0)-Number(doc.taxAmount||0))));
+      if(report==="purchases_summary"){
+        headers=["البيان","عدد المستندات","القيمة بدون الضرائب"];
+        rows=<><tr><td>المشتريات</td><td>{purchaseDocs.length}</td><td>{fmt(purchaseTotal)}</td></tr><tr><td>مرتجعات المشتريات</td><td>{returnDocs.length}</td><td>{fmt(returnTotal)}</td></tr><tr className="erp-total-row"><td>صافي المشتريات</td><td>{purchaseDocs.length+returnDocs.length}</td><td>{fmt(purchaseTotal-returnTotal)}</td></tr></>;
+        csvRows=[["المشتريات",purchaseDocs.length,purchaseTotal],["مرتجعات المشتريات",returnDocs.length,returnTotal],["صافي المشتريات",purchaseDocs.length+returnDocs.length,purchaseTotal-returnTotal]];
+      } else {
+        const values=[...purchaseDocs.map((doc)=>({...doc,reportType:"مشتريات"})),...returnDocs.map((doc)=>({...doc,reportType:"مرتجع مشتريات"}))].sort((a,b)=>a.date.localeCompare(b.date));
+        headers=["رقم المستند","التاريخ","النوع","المورد","الفرع","الإجمالي بدون الضرائب","الضريبة","المدفوع","المتبقي"];
+        rows=values.map((doc)=><tr key={doc.id}><td>{doc.code||doc.id.slice(-8)}</td><td>{dateText(doc.date)}</td><td>{doc.reportType}</td><td>{partyName(doc.partyId)}</td><td>{branchName(doc.branchId)}</td><td>{fmt(Number(doc.total||0)-Number(doc.taxAmount||0))}</td><td>{fmt(Number(doc.taxAmount||0))}</td><td>{fmt(Number(doc.paidAmount||0))}</td><td>{fmt(Math.max(0,Number(doc.total||0)-Number(doc.paidAmount||0)))}</td></tr>);
+        csvRows=values.map((doc)=>[doc.code||doc.id,doc.date,doc.reportType,partyName(doc.partyId),branchName(doc.branchId),Number(doc.total||0)-Number(doc.taxAmount||0),Number(doc.taxAmount||0),Number(doc.paidAmount||0),Math.max(0,Number(doc.total||0)-Number(doc.paidAmount||0))]);
+      }
+      summary=[["عدد فواتير الشراء",purchaseDocs.length],["قيمة المشتريات بدون الضرائب",fmt(purchaseTotal)],["عدد مرتجعات الشراء",returnDocs.length],["قيمة المرتجعات",fmt(returnTotal)],["صافي المشتريات",fmt(purchaseTotal-returnTotal)]];
+    } else if (report === "customer_payments" || report === "supplier_payments") {
+      const customerReport=report==="customer_payments";
+      const expectedPartyType=customerReport?1:0;
+      const acceptedTypes=customerReport?["قبض من عميل","رد لعميل"]:["صرف لمورد"];
+      const vouchers=snapshot.vouchers.filter((voucher)=>!voucher.off&&!voucher.cancelledAt&&acceptedTypes.includes(voucher.type)&&inRange(voucher.date)&&
+        (!partyId||voucher.partyId===partyId)&&snapshot.parties.some((party)=>party.id===voucher.partyId&&party.c===expectedPartyType&&
+        (branchId==="all"||!party.branchId||party.branchId===branchId)));
+      headers=["رقم السند","التاريخ","النوع","العميل / المورد","الحساب / الخزينة","المبلغ","البيان"];
+      rows=vouchers.map((voucher)=><tr key={voucher.id}><td>{voucher.code||voucher.id.slice(-8)}</td><td>{dateText(voucher.date)}</td><td>{voucher.type}</td><td>{partyName(voucher.partyId)}</td><td>{voucher.treasuryName||voucher.parts.map((part,index)=>Number(part)>0?ACCOUNTS[index]:"").filter(Boolean).join("، ")||"—"}</td><td>{fmt(sum(voucher.parts.map(Number)))}</td><td>{voucher.note||"—"}</td></tr>);
+      csvRows=vouchers.map((voucher)=>[voucher.code||voucher.id,voucher.date,voucher.type,partyName(voucher.partyId),voucher.treasuryName||voucher.parts.map((part,index)=>Number(part)>0?ACCOUNTS[index]:"").filter(Boolean).join("، "),sum(voucher.parts.map(Number)),voucher.note||""]);
+      summary=[["عدد السندات",vouchers.length],["إجمالي المبالغ",fmt(sum(vouchers.map((voucher)=>sum(voucher.parts.map(Number)))))],["عدد الأطراف",new Set(vouchers.map((voucher)=>voucher.partyId)).size]];
+    } else if (report === "account_ledger") {
+      const cashCodes=["1101","1102","1103"];
+      const allMovements=[
+        ...(snapshot.ledger||[]).map((entry)=>({id:entry.id,date:entry.date,number:entry.id,source:"حركة خزينة",description:entry.text,account:cashCodes[entry.a],debit:Math.max(0,entry.amount),credit:Math.max(0,-entry.amount)})).filter((entry)=>Boolean(entry.account)),
+        ...(snapshot.journalEntries||[]).filter((entry)=>entry.status==="تمت").flatMap((entry)=>entry.lines.filter((line)=>!cashCodes.includes(line.account)).map((line,index)=>({id:entry.id+"-"+index,date:entry.date,number:entry.no,source:entry.source,description:line.note||entry.description,account:line.account,debit:Number(line.debit||0),credit:Number(line.credit||0)})))
+      ];
+      const values=allMovements.filter((entry)=>entry.account===accountCode).sort((a,b)=>a.date.localeCompare(b.date)||a.number.localeCompare(b.number));
+      if(!accountCode){
+        headers=["الحساب","التاريخ","رقم القيد","المصدر","البيان","مدين","دائن","الرصيد"];
+        rows=<tr><td colSpan={8} className="erp-empty">اختر الحساب لعرض حركات الأستاذ.</td></tr>;
+      }else{
+        const cashIndex=cashCodes.indexOf(accountCode);
+        const cashOpening=cashIndex>=0?Number(snapshot.balances[cashIndex]||0)-sum((snapshot.ledger||[]).filter((entry)=>entry.a===cashIndex).map((entry)=>entry.amount)):0;
+        let balance=cashOpening+sum(values.filter((entry)=>from&&entry.date<from).map((entry)=>entry.debit-entry.credit));
+        const periodValues=values.filter((entry)=>inRange(entry.date));
+        headers=["التاريخ","رقم القيد","المصدر","البيان","مدين","دائن","الرصيد"];
+        rows=periodValues.map((entry)=>(balance+=entry.debit-entry.credit,<tr key={entry.id}><td>{dateText(entry.date)}</td><td>{entry.number}</td><td>{entry.source}</td><td>{entry.description}</td><td>{fmt(entry.debit)}</td><td>{fmt(entry.credit)}</td><td>{fmt(balance)}</td></tr>));
+        csvRows=periodValues.map((entry)=>[entry.date,entry.number,entry.source,entry.description,entry.debit,entry.credit,entry.debit-entry.credit]);
+        summary=[["الحساب",(snapshot.financeAccounts||[]).find((entry)=>entry.code===accountCode)?.name||ACCOUNTS[cashIndex]||accountCode],["عدد الحركات",periodValues.length],["الرصيد الافتتاحي",fmt(cashOpening+sum(values.filter((entry)=>from&&entry.date<from).map((entry)=>entry.debit-entry.credit)))],["صافي حركة الفترة",fmt(sum(periodValues.map((entry)=>entry.debit-entry.credit)))],["الرصيد الختامي",fmt(balance)]];
+      }
+    } else if (report === "trial_balance") {
       const postedEntries = (snapshot.journalEntries || []).filter((entry) => entry.status === "تمت");
       const cashCodes = ["1101", "1102", "1103"];
       const cashMovements = (snapshot.ledger || []).map((entry) => ({
@@ -3071,7 +3186,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         sum(voucher.parts.map(Number)), voucher.note || ""]);
       summary = [["عدد سندات الصرف", vouchers.length], ["إجمالي مدفوعات الموردين", fmt(sum(vouchers.map((voucher) => sum(voucher.parts.map(Number))))) ]];
     } else if (report === "hr_employees") {
-      const records = snapshot.hrms.employees.filter((employee) => branchId === "all" || employee.branchId === branchId);
+      const records = snapshot.hrms.employees.filter((employee) => (branchId === "all" || employee.branchId === branchId) &&
+        (employeeFilter === "all" || employee.id === employeeFilter) && (departmentFilter === "all" || String(employee.department||"") === departmentFilter));
       headers = ["كود الموظف", "اسم الموظف", "القسم", "المسمى الوظيفي", "الفرع", "الهاتف", "تاريخ التعيين", "الراتب الأساسي", "الحالة"];
       rows = records.map((employee) => <tr key={employee.id}>
         <td>{String(employee.code || "—")}</td><td>{String(employee.name || "—")}</td><td>{String(employee.department || "—")}</td>
@@ -3116,11 +3232,28 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       rows = <>{ledgerParty && <tr><td colSpan={5}>الرصيد الافتتاحي المستنتج</td><td>{fmt(openingBalance + sum(allPartyMoves.filter((m) => from && m.date < from).map((m) => m.amount)))}</td></tr>}{ledgerRows.map((r,i)=><tr key={i}>{r.map((v,j)=><td key={j}>{v}</td>)}</tr>)}</>;
       csvRows = ledgerRows;
       summary = [[ledgerParty ? ledgerParty.n : "الحساب",""+(ledgerParty ? fmt(ledgerParty.bal) : "اختر حسابًا لعرض كشفه")],["عدد الحركات",ledgerMoves.length]];
-    } else if (report === "client_aging") {
-      headers = ["العميل","0–30 يوم","31–60 يوم","61–90 يوم","أكثر من 90 يوم","الإجمالي"];
-      rows = agingRows.map((r)=><tr key={r.party.id}><td>{r.party.n}</td>{r.buckets.map((v,i)=><td key={i}>{fmt(v)}</td>)}<td>{fmt(r.total)}</td></tr>);
-      csvRows = agingRows.map((r)=>[r.party.n,...r.buckets.map(fmt),r.total]);
-      summary = [["عدد العملاء المدينين",agingRows.length],["إجمالي الديون",fmt(sum(agingRows.map((r)=>r.total)))]];
+    } else if (report === "client_aging" || report === "supplier_aging") {
+      const agingValues = report === "supplier_aging" ? supplierAgingRows : agingRows;
+      const partnerLabel = report === "supplier_aging" ? "المورد" : "العميل";
+      headers = [partnerLabel,"0–30 يوم","31–60 يوم","61–90 يوم","أكثر من 90 يوم","الإجمالي"];
+      rows = agingValues.map((r)=><tr key={r.party.id}><td>{r.party.n}</td>{r.buckets.map((v,i)=><td key={i}>{fmt(v)}</td>)}<td>{fmt(r.total)}</td></tr>);
+      csvRows = agingValues.map((r)=>[r.party.n,...r.buckets,r.total]);
+      summary = [["عدد الحسابات",agingValues.length],["إجمالي الديون",fmt(sum(agingValues.map((r)=>r.total)))]];
+    } else if (report === "inventory_movement") {
+      const movements = snapshot.stockLog || [];
+      const groups = new Map<string,typeof movements>();
+      movements.forEach((entry)=>{const key=entry.itemId+"::"+entry.branchId;const group=groups.get(key)||[];group.push(entry);groups.set(key,group);});
+      const afterById = new Map<string,number>();
+      groups.forEach((entries)=>{
+        const first=entries[0]; const item=snapshot.items.find((row)=>row.id===first.itemId);
+        let balance=(item?getItemStock(item,first.branchId):0)-sum(entries.map((entry)=>Number(entry.quantity||0)));
+        entries.slice().sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id)).forEach((entry)=>{balance+=Number(entry.quantity||0);afterById.set(entry.id,balance);});
+      });
+      const values=movements.filter((entry)=>inRange(entry.date)&&(branchId==="all"||entry.branchId===branchId)).slice().sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
+      headers=["العملية المخزنية","المرجع","التاريخ","الصنف","الفرع","الكمية","الكمية بعد","القيمة"];
+      rows=values.map((entry)=><tr key={entry.id}><td>{entry.type}</td><td>{entry.sourceDocumentId||entry.id}</td><td>{dateText(entry.date)}</td><td>{snapshot.items.find((item)=>item.id===entry.itemId)?.n||"صنف محذوف"}</td><td>{branchName(entry.branchId)}</td><td className={entry.quantity>=0?"erp-positive":"erp-negative"}>{entry.quantity}</td><td>{afterById.get(entry.id)??"—"}</td><td>{fmt(Math.abs(Number(entry.quantity||0)*Number(entry.unitCost||0)))}</td></tr>);
+      csvRows=values.map((entry)=>[entry.type,entry.sourceDocumentId||entry.id,entry.date,snapshot.items.find((item)=>item.id===entry.itemId)?.n||"صنف محذوف",branchName(entry.branchId),entry.quantity,afterById.get(entry.id)??"",Math.abs(Number(entry.quantity||0)*Number(entry.unitCost||0))]);
+      summary=[["عدد الحركات",values.length],["إجمالي الوارد",sum(values.filter((entry)=>entry.quantity>0).map((entry)=>entry.quantity))],["إجمالي المنصرف",sum(values.filter((entry)=>entry.quantity<0).map((entry)=>-entry.quantity))],["قيمة الحركات بالتكلفة",fmt(sum(values.map((entry)=>Math.abs(entry.quantity*entry.unitCost))))]];
     } else if (report === "inventory_detailed" || report === "inventory_summary") {
       const grouped = new Map<string,{name:string;quantity:number;value:number;count:number}>();
       inventoryRows.forEach((r)=>{const old=grouped.get(r.item.id)||{name:r.item.n,quantity:0,value:0,count:0};old.quantity+=r.quantity;old.value+=r.value;old.count+=1;grouped.set(r.item.id,old);});
@@ -3145,14 +3278,25 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       const employeeFor = (id: string) => hr.employees.find((employee) => employee.id === id);
       const employeeInBranch = (id: string) => {
         const employee = employeeFor(id);
-        return branchId === "all" || employee?.branchId === branchId;
+        return Boolean(employee) && (branchId === "all" || employee?.branchId === branchId) &&
+          (employeeFilter === "all" || employee?.id === employeeFilter) &&
+          (departmentFilter === "all" || String(employee?.department || "") === departmentFilter);
       };
       const employeeLabel = (id: string) => {
         const employee = employeeFor(id);
         return employee ? String(employee.name || employee.code || id) : "موظف غير مسجل";
       };
       const inMonthRange = (month: string) => (!from || month + "-31" >= from) && (!to || month + "-01" <= to);
-      if (report === "hr_attendance") {
+      if (report === "hr_contracts") {
+        const records = hr.contracts.filter((record) => {
+          const start=String(record.startDate||record.date||""); const end=String(record.endDate||start);
+          return employeeInBranch(String(record.employeeId||"")) && (!from||!end||end>=from) && (!to||!start||start<=to);
+        });
+        headers=["الموظف","القسم","الفرع","بداية العقد","نهاية العقد","المستحقات","الاستقطاعات","الصافي","الحالة"];
+        rows=records.map((record)=><tr key={record.id}><td>{employeeLabel(String(record.employeeId||""))}</td><td>{String(record.department||"—")}</td><td>{branchName(String(record.branchId||""))}</td><td>{String(record.startDate||"—")}</td><td>{String(record.endDate||"—")}</td><td>{fmt(Number(record.basicSalary||0)+Number(record.allowances||0))}</td><td>{fmt(Number(record.deductions||0))}</td><td>{fmt(Number(record.basicSalary||0)+Number(record.allowances||0)-Number(record.deductions||0))}</td><td>{String(record.status||"—")}</td></tr>);
+        csvRows=records.map((record)=>[employeeLabel(String(record.employeeId||"")),String(record.department||""),branchName(String(record.branchId||"")),String(record.startDate||""),String(record.endDate||""),Number(record.basicSalary||0)+Number(record.allowances||0),Number(record.deductions||0),Number(record.basicSalary||0)+Number(record.allowances||0)-Number(record.deductions||0),String(record.status||"")]);
+        summary=[["عدد العقود",records.length],["إجمالي المستحقات",fmt(sum(records.map((record)=>Number(record.basicSalary||0)+Number(record.allowances||0))))],["إجمالي الاستقطاعات",fmt(sum(records.map((record)=>Number(record.deductions||0))))],["صافي العقود",fmt(sum(records.map((record)=>Number(record.basicSalary||0)+Number(record.allowances||0)-Number(record.deductions||0))))]];
+      } else if (report === "hr_attendance") {
         const records = hr.attendance.filter((record) => inRange(String(record.date || "")) && employeeInBranch(String(record.employeeId || "")));
         headers = ["الموظف","التاريخ","الحضور","الانصراف","التأخير بالدقائق","الحالة"];
         rows = records.map((record) => <tr key={record.id}><td>{employeeLabel(String(record.employeeId || ""))}</td><td>{String(record.date || "—")}</td><td>{String(record.checkIn || "—")}</td><td>{String(record.checkOut || "—")}</td><td>{Number(record.lateMinutes || 0)}</td><td>{String(record.status || "—")}</td></tr>);
@@ -3191,14 +3335,18 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         }
       } else if (report === "hr_leave_balances") {
         const employees = hr.employees.filter((employee) => employeeInBranch(employee.id));
+        const balanceYear=(to||today()).slice(0,4);
         const values = employees.map((employee) => {
-          const records = hr.leaves.filter((record) => record.employeeId === employee.id);
-          return {employee,approved:sum(records.filter((record) => record.status === "معتمد").map((record) => Number(record.days || 0))),pending:sum(records.filter((record) => record.status === "معلق").map((record) => Number(record.days || 0)))};
+          const records = hr.leaves.filter((record) => record.employeeId === employee.id && String(record.from||"").slice(0,4)===balanceYear);
+          const approved= sum(records.filter((record) => record.status === "معتمد" && String(record.deductAnnualBalance||"نعم")!=="لا").map((record) => Number(record.days || 0)));
+          const pending= sum(records.filter((record) => record.status === "معلق" && String(record.deductAnnualBalance||"نعم")!=="لا").map((record) => Number(record.days || 0)));
+          const entitlement=employee.annualLeaveDays;
+          return {employee,approved,pending,entitlement,remaining:entitlement===undefined||entitlement===null?null:Math.max(0,Number(entitlement)-approved)};
         });
-        headers = ["الموظف","القسم","أيام إجازة معتمدة","أيام طلبات معلقة","الرصيد السنوي المستحق"];
-        rows = values.map((record) => <tr key={record.employee.id}><td>{String(record.employee.name || record.employee.code || "—")}</td><td>{String(record.employee.department || "—")}</td><td>{record.approved}</td><td>{record.pending}</td><td>غير محدد</td></tr>);
-        csvRows = values.map((record) => [String(record.employee.name || record.employee.code || ""),String(record.employee.department || ""),record.approved,record.pending,"غير محدد"]);
-        summary = [["عدد الموظفين",values.length],["إجمالي الأيام المعتمدة",sum(values.map((record) => record.approved))],["تنبيه","لا يوجد رصيد استحقاق سنوي محفوظ في بيانات الموظف؛ لم يتم افتراض رصيد." ]];
+        headers = ["الموظف","القسم","الاستحقاق السنوي","أيام معتمدة مستخدمة","أيام معلقة","المتبقي"];
+        rows = values.map((record) => <tr key={record.employee.id}><td>{String(record.employee.name || record.employee.code || "—")}</td><td>{String(record.employee.department || "—")}</td><td>{record.entitlement===undefined||record.entitlement===null?"غير محدد":Number(record.entitlement)}</td><td>{record.approved}</td><td>{record.pending}</td><td>{record.remaining===null?"غير محدد":record.remaining}</td></tr>);
+        csvRows = values.map((record) => [String(record.employee.name || record.employee.code || ""),String(record.employee.department || ""),record.entitlement===undefined||record.entitlement===null?"غير محدد":Number(record.entitlement),record.approved,record.pending,record.remaining===null?"غير محدد":record.remaining]);
+        summary = [["عدد الموظفين",values.length],["إجمالي الأيام المعتمدة المستخدمة",sum(values.map((record) => record.approved))],["إجمالي الأيام المعلقة",sum(values.map((record) => record.pending))],["سنة الرصيد",balanceYear]];
       } else if (report === "hr_advances_summary" || report === "hr_advances_detailed" || report === "hr_advances") {
         const records = hr.loans.filter((record) => inRange(String(record.date || "")) && employeeInBranch(String(record.employeeId || "")));
         const values = records.map((record) => ({...record,remaining:Math.max(0,Number(record.amount || 0)-Number(record.paid || 0))}));
@@ -3219,29 +3367,35 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       if (!rows || (Array.isArray(rows) && rows.length === 0)) rows = <tr><td colSpan={headers.length} className="erp-empty">لا توجد سجلات مطابقة للفترة والفلاتر المحددة.</td></tr>;
     }
     const applyExport = () => {
-      if (hrReport && report !== "hr_hub" && !headers.length) return feedback("لا توجد بيانات قابلة للتصدير لهذا التقرير.", "error");
-      const quote = (v: unknown) => '"' + String(v ?? "").replace(/"/g,'""') + '"';
-      const csv = "\uFEFF" + [headers.map(quote).join(","),...csvRows.map((r)=>r.map(quote).join(","))].join("\r\n");
-      const blob = new Blob([csv],{type:"text/csv;charset=utf-8;"});
+      if (!headers.length || !csvRows.length) return feedback("لا توجد بيانات مسجلة قابلة للتصدير لهذا التقرير.", "error");
+      const htmlEscape = (value: unknown) => String(value ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+      const tableRows = [headers,...csvRows].map((row)=>"<tr>"+row.map((cell)=>"<td>"+htmlEscape(cell)+"</td>").join("")+"</tr>").join("");
+      const workbook = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet><x:Name>Report</x:Name><x:WorksheetOptions><x:DisplayRightToLeft/></x:WorksheetOptions></x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]--></head><body dir="rtl"><table border="1">'+tableRows+"</table></body></html>";
+      const blob = new Blob(["\uFEFF",workbook],{type:"application/vnd.ms-excel;charset=utf-8;"});
       const url = URL.createObjectURL(blob); const link = document.createElement("a");
-      link.href=url; link.download=title+".csv"; document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
+      link.href=url; link.download=title+".xls"; document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
     };
     const isStatement = report === "balance_sheet";
     return <>
       <Panel title="التقارير المالية والموارد البشرية" hint="تقارير مرتبطة ببيانات النظام الحالية، مع توضيح نطاق البيانات المتاحة">
         <div className="erp-form-grid">
-          <Field label="نوع التقرير"><SelectInput value={report} onChange={(e)=>setReport(e.target.value)}>
-            <optgroup label="التقارير المالية والمحاسبية">
-              <option value="balance_sheet">الميزانية العمومية</option><option value="income_statement">قائمة الدخل</option><option value="trial_balance">ميزان المراجعة</option><option value="tax_report">تقرير الضرائب</option><option value="supplier_payments">تقرير مدفوعات المشتريات</option>
-              <option value="client_ledger">كشف حساب العميل</option><option value="client_aging">أعمار ديون العملاء</option>
-              <option value="supplier_ledger">كشف حساب المورد</option><option value="inventory_detailed">تقييم المخزون (تفصيلي)</option><option value="inventory_summary">تقييم المخزون (ملخص)</option>
-            </optgroup><optgroup label="تقارير الموارد البشرية"><option value="hr_hub">مركز تقارير الموارد البشرية</option><option value="hr_employees">تقرير الموظفين</option><option value="hr_attendance">تقرير الحضور</option><option value="hr_salaries">تقرير المرتبات</option><option value="hr_leaves">تقارير الإجازات</option><option value="hr_leaves_summary">ملخص الإجازات</option><option value="hr_leaves_detailed">تفاصيل الإجازات</option><option value="hr_leave_balances">استخدام الإجازات حسب الموظف</option><option value="hr_advances">تفاصيل السلف</option><option value="hr_advances_summary">ملخص السلف</option><option value="hr_advances_detailed">تفاصيل السلف</option></optgroup>
-          </SelectInput></Field>
-          {(!hrReport || report !== "hr_hub") && <><Field label="من تاريخ"><TextInput type="date" value={from} onChange={(e)=>setFrom(e.target.value)} /></Field><Field label="إلى تاريخ"><TextInput type="date" value={to} onChange={(e)=>setTo(e.target.value)} /></Field><Field label="الفرع"><SelectInput value={branchId} onChange={(e)=>setBranchId(e.target.value)}><option value="all">كل الفروع</option>{activeBranches.map((b)=><option key={b.id} value={b.id}>{b.n}</option>)}</SelectInput></Field></>}
-          {(report === "client_ledger" || report === "supplier_ledger" || report === "client_aging") && <Field label={report === "supplier_ledger" ? "المورد" : "العميل"}><SelectInput value={partyId} onChange={(e)=>setPartyId(e.target.value)}><option value="">كل الحسابات</option>{(report === "supplier_ledger" ? supplierRows : clientRows).map((p)=><option key={p.id} value={p.id}>{p.n}</option>)}</SelectInput></Field>}
+          <nav className="erp-tabs" aria-label="أقسام التقارير">{reportGroups.map((group)=><button key={group.key} type="button" className={"erp-tab "+(category===group.key?"active":"")} onClick={()=>selectCategory(group.key)}>{group.label}</button>)}</nav>
+          <div className="erp-tabs" aria-label="أنواع التقارير">{activeReportGroup.reports.map((entry)=><button key={entry.key} type="button" className={"erp-tab "+(report===entry.key?"active":"")} onClick={()=>selectReport(entry.key)}>{entry.label}</button>)}</div>
+          {(!hrReport || report !== "hr_hub") && <>
+            <Field label="الفترة"><SelectInput value={period} onChange={(e)=>{const value=e.target.value;setPeriod(value);if(value==="month"){const date=today();setFrom(date.slice(0,7)+"-01");setTo(date);}else{setFrom("");setTo("");}}}><option value="month">الشهر الحالي</option><option value="custom">مخصص</option></SelectInput></Field>
+            <Field label="من تاريخ"><TextInput type="date" value={from} onChange={(e)=>{setFrom(e.target.value);setPeriod("custom");}} /></Field>
+            <Field label="إلى تاريخ"><TextInput type="date" value={to} onChange={(e)=>{setTo(e.target.value);setPeriod("custom");}} /></Field>
+            <Field label="الفرع"><SelectInput value={branchId} onChange={(e)=>setBranchId(e.target.value)}><option value="all">كل الفروع</option>{activeBranches.map((b)=><option key={b.id} value={b.id}>{b.n}</option>)}</SelectInput></Field>
+          </>}
+          {hrReport && report!=="hr_hub" && <>
+            <Field label="الموظف"><SelectInput value={employeeFilter} onChange={(e)=>setEmployeeFilter(e.target.value)}><option value="all">كل الموظفين</option>{hrEmployeeOptions.map((employee)=><option key={employee.id} value={employee.id}>{employee.code?employee.code+" — ":""}{employee.name||"موظف"}</option>)}</SelectInput></Field>
+            <Field label="القسم"><SelectInput value={departmentFilter} onChange={(e)=>setDepartmentFilter(e.target.value)}><option value="all">كل الأقسام</option>{hrDepartments.map((item)=><option key={item} value={item}>{item}</option>)}</SelectInput></Field>
+          </>}
+          {(["client_ledger","supplier_ledger","client_aging","supplier_aging","customer_payments","supplier_payments"].includes(report)) && <Field label={["supplier_ledger","supplier_aging","supplier_payments"].includes(report)?"المورد":"العميل"}><SelectInput value={partyId} onChange={(e)=>setPartyId(e.target.value)}><option value="">كل الحسابات</option>{(["supplier_ledger","supplier_aging","supplier_payments"].includes(report)?supplierRows:clientRows).map((p)=><option key={p.id} value={p.id}>{p.n}</option>)}</SelectInput></Field>}
+          {report==="account_ledger" && <Field label="الحساب"><SelectInput value={accountCode} onChange={(e)=>setAccountCode(e.target.value)}><option value="">اختر الحساب</option>{(snapshot.financeAccounts||[]).filter((account)=>account.active).map((account)=><option key={account.code} value={account.code}>{account.code} — {account.name}</option>)}</SelectInput></Field>}
           {report === "client_ledger" && <><Field label="الموظف المسؤول"><SelectInput value={responsibleUserId} onChange={e=>{setResponsibleUserId(e.target.value);setPartyId("");}}><option value="">كل الموظفين</option>{snapshot.users.filter(user=>!user.off).map(user=><option key={user.id} value={user.id}>{user.n}</option>)}</SelectInput></Field><label className="erp-field" style={{display:"flex",alignItems:"center",gap:8}}><input type="checkbox" checked={showAllAccounts} onChange={e=>{setShowAllAccounts(e.target.checked);setPartyId("");}}/> إظهار الحسابات ذات الرصيد الصفري</label></>}
           {report === "inventory_detailed" || report === "inventory_summary" ? <Field label="طريقة العرض"><SelectInput value={mode} onChange={(e)=>setMode(e.target.value)}><option>تفصيلي</option><option>ملخص</option></SelectInput></Field> : null}
-          <div className="erp-form-actions"><Action kind="secondary" onClick={()=>void printDocument()}>طباعة</Action><Action kind="secondary" onClick={()=>setTemplateOpen(true)}>PDF</Action><Action onClick={applyExport}>تصدير CSV</Action></div>
+          <div className="erp-form-actions"><Action kind="secondary" onClick={()=>void printDocument()}>طباعة</Action><Action kind="secondary" onClick={()=>setTemplateOpen(true)}>PDF</Action><Action onClick={applyExport}>Excel</Action></div>
         </div>
       </Panel>
       <div className="erp-page-title"><div><span>{title}</span><h2>{title}</h2></div><small>{hrReport ? "البيانات من سجلات الموارد البشرية المحفوظة" : (isStatement ? "لقطة من الأرصدة الحالية" : "الفترة: "+from+" إلى "+to)}</small></div>
@@ -3251,7 +3405,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         {report === "tax_report" && <p className="erp-muted">هذا كشف استرشادي لقيم الضريبة المسجلة في المستندات المحفوظة، ويعرض أثر المرتجعات بالسالب. لا يحل محل الإقرار الضريبي أو مراجعة المعالجة الضريبية المعتمدة.</p>}
         {report === "trial_balance" && <p className="erp-muted">يعتمد التقرير على القيود المرحلة للحسابات غير النقدية وعلى سجل حركة الخزائن والبنوك والمحافظ للحسابات النقدية. بعض الحركات التشغيلية القديمة قد لا يكون لها قيد مقابل مستقل؛ لذلك لا يُعد التقرير ميزانًا قانونيًا مكتملًا قبل استكمال ترحيل جميع تلك الحركات.</p>}
         {report === "balance_sheet" && <p className="erp-muted">هذه لقطة تشغيلية للأرصدة المتاحة وليست ميزانية قانونية مكتملة؛ لا تتضمن بعد جميع حسابات حقوق الملكية والضرائب والأصول والالتزامات.</p>}
-        {report === "hr_leave_balances" && <p className="erp-muted">لا يحتفظ النظام حاليًا بسياسة استحقاق سنوي للإجازات؛ يعرض التقرير الأيام المعتمدة والمعلقة فقط دون افتراض رصيد مستحق.</p>}{report.startsWith("hr_advances") && <p className="erp-muted">المتبقي محسوب من قيمة السلفة ناقص المبالغ المسجلة في حقل المسدد؛ يلزم تسجيل السداد في النظام حتى يتحدث الرصيد.</p>}
+        {report === "hr_leave_balances" && <p className="erp-muted">يُحسب المتبقي من استحقاق الإجازة السنوي المسجل لكل موظف، ويُخصم منه المعتمد فقط والمحدد عليه الخصم من الرصيد. الموظف الذي لم يُحدد له استحقاق يظهر رصيده «غير محدد».</p>}{report.startsWith("hr_advances") && <p className="erp-muted">المتبقي محسوب من قيمة السلفة ناقص المبالغ المسددة المسجلة؛ بيانات السداد الفعلية تُحدّث من شاشة السلف والقروض.</p>}
         <DataTable headers={headers}>{rows || <Empty>لا توجد بيانات مطابقة.</Empty>}</DataTable>
       </Panel>
       {templateOpen && <div className="erp-modal-backdrop"><div className="erp-modal"><h3>اختر قالب المستند</h3><Field label="القالب"><SelectInput value={template} onChange={(e)=>setTemplate(e.target.value)}><option>قالب عام عربي</option></SelectInput></Field><div className="erp-form-actions"><Action kind="secondary" onClick={()=>setTemplateOpen(false)}>إلغاء</Action><Action onClick={()=>{
