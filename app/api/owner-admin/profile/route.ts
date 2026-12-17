@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import type { Document } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { createOwnerAdminToken, hashOwnerAdminPassword, ownerAdminFromRequest, verifyOwnerAdminPassword } from "@/lib/owner-admin";
 
@@ -6,12 +7,14 @@ export const runtime = "nodejs";
 const SETTINGS_ID = "owner-global";
 
 type OwnerCredentials = { email: string; salt: string; hash: string; updatedAt?: Date };
+type OwnerSettings = Document & { _id: string; ownerCredentials?: OwnerCredentials };
 
 export async function GET(request: Request) {
   try {
     const admin = ownerAdminFromRequest(request);
     if (!admin) return NextResponse.json({ error: "غير مصرح." }, { status: 401 });
-    const record = await (await getDb()).collection("owner_admin_settings").findOne(
+    const collection = (await getDb()).collection<OwnerSettings>("owner_admin_settings");
+    const record = await collection.findOne(
       { _id: SETTINGS_ID },
       { projection: { ownerCredentials: 1 } }
     );
@@ -43,7 +46,7 @@ export async function PUT(request: Request) {
       return NextResponse.json({ error: "كلمة المرور الجديدة يجب أن تكون من 12 إلى 128 حرفًا." }, { status: 400 });
     }
 
-    const collection = (await getDb()).collection("owner_admin_settings");
+    const collection = (await getDb()).collection<OwnerSettings>("owner_admin_settings");
     const record = await collection.findOne({ _id: SETTINGS_ID });
     const current = record?.ownerCredentials as OwnerCredentials | undefined;
     if (!current?.email || current.email.toLowerCase() !== admin.username.toLowerCase() ||
