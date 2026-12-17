@@ -1442,9 +1442,9 @@ export default function HomePage() {
   const domainPages = platformCatalog.pages.filter(page => page.enabled && (page.targetPage === "ملاحظاتي" || isPrivilegedPageUser || domainPageIds.has(page.id)));
   const roleDefinition = pageRoleAccess ? snapshot.systemSettings.roles.find(role => role.name === pageRoleAccess.roleName) : undefined;
   const roleAllowsPage = (page: string) => {
-    if (!pageRoleAccess) return true;
     const userPageAllowed = auth.user.pages?.[page];
     if (typeof userPageAllowed === "boolean") return userPageAllowed;
+    if (!pageRoleAccess) return true;
     if (page === "ملاحظاتي") return true;
     const explicit = roleDefinition?.pages?.[page];
     if (typeof explicit === "boolean") return explicit;
