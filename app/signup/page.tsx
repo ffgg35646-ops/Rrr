@@ -51,13 +51,23 @@ export default function SignupPage() {
     setBusy(true);
     try {
       const deviceId = (await localDb().kv.get("deviceId"))?.value;
-      const response = await fetch("/api/auth/register", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fullName, username, phone, email, password, confirmPassword, deviceId })
-      });
-      const data = await response.json() as RegisterResponse;
-      if (!response.ok) throw new Error(data.error || "تعذر إنشاء الحساب.");
+      let response: Response;
+      try {
+        response = await fetch("/api/auth/register", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ fullName, username, phone, email, password, confirmPassword, deviceId })
+        });
+      } catch {
+        throw new Error("تعذر الاتصال بموقع السيستم. تأكد من الإنترنت ورابط الموقع؛ لم يتم إرسال طلب إنشاء الحساب إلى الخادم.");
+      }
+      const data = await response.json().catch(() => ({})) as RegisterResponse;
+      if (!response.ok) {
+        if (response.status === 409) throw new Error(data.error || "اسم المستخدم أو البريد الإلكتروني مستخدم بالفعل.");
+        if (response.status === 429) throw new Error(data.error || "محاولات إنشاء الحساب كثيرة. انتظر قليلًا ثم حاول.");
+        if (response.status >= 500) throw new Error("وصلنا إلى موقع السيستم، لكن خدمة إنشاء الحساب بها عطل داخلي. راجع إعدادات السيرفر وسجلاته.");
+        throw new Error(data.error || "تعذر إنشاء الحساب بسبب بيانات غير صحيحة.");
+      }
       if (data.verificationRequired) {
         setVerificationEmail(email.trim().toLowerCase());
         setMessage(data.message || "تم إنشاء الحساب. راجع بريدك الإلكتروني لتأكيده.");
@@ -86,7 +96,12 @@ export default function SignupPage() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "تعذر إعادة إرسال الرسالة.");
       setMessage(data.message || "تم تنفيذ الطلب. راجع بريدك الإلكتروني.");
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "تعذر إعادة الإرسال الآن."); }
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : "";
+      setError(/failed to fetch|networkerror|fetch failed|econn|enotfound/i.test(message)
+        ? "تعذر الاتصال بموقع السيستم لإعادة إرسال الرسالة. تحقق من الإنترنت ورابط الموقع."
+        : message || "تعذر إعادة الإرسال الآن.");
+    }
     finally { setResendBusy(false); }
   }
 
