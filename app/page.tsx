@@ -1483,7 +1483,9 @@ export default function HomePage() {
           "--rrr-theme-side": platformCatalog.appearance?.sidebar || "#49338f",
           "--rrr-theme-primary": platformCatalog.appearance?.primary || "#593ba6",
           "--rrr-theme-accent": platformCatalog.appearance?.accent || "#7654c5",
-          "--rrr-theme-text": platformCatalog.appearance?.text || "#29283d"
+          "--rrr-theme-text": platformCatalog.appearance?.text || "#29283d",
+          "--rrr-theme-button": platformCatalog.appearance?.button || "#593ba6",
+          "--rrr-theme-success": platformCatalog.appearance?.successMessage || "#24784d"
         } as CSSProperties}>
         <aside className={"sidebar" + (mobileNavOpen ? " open" : "")}>
           <div className="brand">
