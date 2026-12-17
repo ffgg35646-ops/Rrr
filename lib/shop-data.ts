@@ -130,7 +130,12 @@ export type HRMSRecord = {
   date?: string; checkIn?: string; checkOut?: string; lateMinutes?: number; type?: string; from?: string; to?: string; days?: number | string[]; reason?: string;
   basic?: number; allowances?: number; deductions?: number; installments?: number; monthly?: number; paid?: number;
   start?: string; end?: string; graceMinutes?: number; kind?: string; interviewDate?: string; stage?: string; score?: number; evaluator?: string; notes?: string;
-  paymentAccount?: number; durationMonths?: number; startDate?: string; endDate?: string; firstInstallmentDate?: string; autoRenew?: string; annualLeaveDays?: number; deductAnnualBalance?: string;
+  paymentAccount?: number; paymentMethod?: string; autoPayrollDeduct?: string;
+  repayments?: Array<{ id: string; date: string; amount: number; account: number; method: string; note?: string; source?: string; payrollId?: string }>;
+  loanDeductions?: Array<{ loanId: string; amount: number }>; gross?: number;
+  salaryItems?: Array<{ id?: string; name: string; kind: "earning" | "deduction"; calculationType?: "fixed" | "percentage"; amount: number }>;
+  contractNo?: string; runCriteria?: string; runBranch?: string; runDepartment?: string; halfDay?: boolean;
+  durationMonths?: number; startDate?: string; endDate?: string; firstInstallmentDate?: string; autoRenew?: string; annualLeaveDays?: number; deductAnnualBalance?: string;
   runId?: string; runName?: string; dueDate?: string; attachments?: PartyAttachment[]; leavePolicy?: string; description?: string;
   [key: string]: unknown;
 };
@@ -533,6 +538,33 @@ function postHrmsLoanRepaymentJournal(state: ShopSnapshot, operation: ShopOperat
       { account: "1203", note: description, debit: 0, credit: amount }
     ],
     total: amount,
+    status: "تمت",
+    createdAt: operation.createdAt || nowIso()
+  });
+}
+
+function postHrmsPayrollWithLoanDeductions(state: ShopSnapshot, operation: ShopOperation, accountIndex: number, netAmount: number, loanDeductions: Array<{ loanId: string; amount: number }>, description: string) {
+  const cashCode = ["1101", "1102", "1103"][accountIndex];
+  const loanTotal = loanDeductions.reduce((sum, row) => sum + Number(row.amount || 0), 0);
+  if (!cashCode || !Number.isFinite(netAmount) || netAmount <= 0 || !Number.isFinite(loanTotal) || loanTotal < 0) throw new Error("بيانات صرف المرتب أو خصم السلفة غير صحيحة.");
+  const cashAccount = state.financeAccounts.find((entry) => entry.code === cashCode && entry.active);
+  const wageAccount = state.financeAccounts.find((entry) => entry.code === "5102" && entry.active);
+  const loanAccount = loanTotal > 0 ? state.financeAccounts.find((entry) => entry.code === "1203" && entry.active) : undefined;
+  if (!cashAccount || !wageAccount || (loanTotal > 0 && !loanAccount)) throw new Error("حساب الراتب أو الخزينة أو سلف الموظفين غير موجود أو موقوف.");
+  if (state.journalEntries.some((entry) => entry.id === operation.id)) return;
+  const grossAmount = Math.round((netAmount + loanTotal) * 100) / 100;
+  state.journalEntries.unshift({
+    id: operation.id,
+    no: "HR-" + operation.id.slice(0, 16),
+    date: today(),
+    description,
+    source: "الموارد البشرية",
+    lines: [
+      { account: "5102", note: description, debit: grossAmount, credit: 0 },
+      { account: cashCode, note: description, debit: 0, credit: netAmount },
+      ...(loanTotal > 0 ? [{ account: "1203", note: "خصم سلف الموظفين من مسير الراتب", debit: 0, credit: loanTotal }] : [])
+    ],
+    total: grossAmount,
     status: "تمت",
     createdAt: operation.createdAt || nowIso()
   });
@@ -3335,10 +3367,43 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const hrSettings = state.systemSettings.preferences?.hr;
       const requireAttendance = Boolean(hrSettings && typeof hrSettings === "object" && (hrSettings as Record<string, unknown>).requireAttendance);
       if (requireAttendance && selected.some((employee) => !state.hrms.attendance.some((row) => row.employeeId === employee.id && String(row.date || "").startsWith(month)))) throw new Error("لا يمكن إنشاء المسير قبل تسجيل حضور جميع الموظفين المحددين خلال الشهر.");
+      const runCriteria = String(payload.criteria || "عام");
+      const runBranch = String(payload.branch || "*");
+      const runDepartment = String(payload.department || "*");
+      const monthEnd = month + "-31";
       const records: HRMSRecord[] = selected.map((employee) => {
-        const basic = Number(employee.basicSalary || 0);
-        if (!Number.isFinite(basic) || basic < 0) throw new Error("يوجد راتب أساسي غير صحيح لأحد الموظفين.");
-        return { id: operation.id + "-" + employee.id, employeeId: employee.id, month, runId: operation.id, runName, dueDate, branchId: String(employee.branchId || ""), department: String(employee.department || ""), basic, allowances: 0, deductions: 0, net: basic, status: "مسودة", createdAt: operation.createdAt };
+        const contract = state.hrms.contracts
+          .filter((entry) => entry.employeeId === employee.id && entry.status === "نشط" &&
+            String(entry.startDate || "") <= monthEnd && (!entry.endDate || String(entry.endDate) >= month + "-01"))
+          .sort((a, b) => String(b.startDate || "").localeCompare(String(a.startDate || "")))[0];
+        const basic = Number(contract?.basicSalary ?? employee.basicSalary ?? 0);
+        const allowances = Number(contract?.allowances || 0);
+        const contractDeductions = Number(contract?.deductions || 0);
+        if (![basic, allowances, contractDeductions].every(Number.isFinite) || basic < 0 || allowances < 0 || contractDeductions < 0 || contractDeductions > basic + allowances) {
+          throw new Error("يوجد راتب أو بدل أو استقطاع غير صحيح بأحد عقود الموظفين.");
+        }
+        const loanDeductions = state.hrms.loans
+          .filter((loan) => loan.employeeId === employee.id && loan.status === "تم الصرف" &&
+            String(loan.autoPayrollDeduct || "لا") === "نعم" &&
+            Number(loan.remaining ?? Math.max(0, Number(loan.amount || 0) - Number(loan.paid || 0))) > 0 &&
+            String(loan.firstInstallmentDate || loan.date || "") <= monthEnd)
+          .map((loan) => ({
+            loanId: loan.id,
+            amount: Math.round(Math.min(Number(loan.monthly || 0), Number(loan.remaining ?? Math.max(0, Number(loan.amount || 0) - Number(loan.paid || 0)))) * 100) / 100
+          }))
+          .filter((row) => row.amount > 0);
+        const loanDeductionTotal = loanDeductions.reduce((sum, row) => sum + row.amount, 0);
+        const deductions = Math.round((contractDeductions + loanDeductionTotal) * 100) / 100;
+        const gross = Math.round((basic + allowances) * 100) / 100;
+        const net = Math.round((gross - deductions) * 100) / 100;
+        if (net <= 0) throw new Error("إجمالي الخصومات بما فيها أقساط السلف يتجاوز الراتب المستحق لأحد الموظفين.");
+        return {
+          id: operation.id + "-" + employee.id, employeeId: employee.id, month, runId: operation.id, runName, dueDate,
+          branchId: String(employee.branchId || ""), department: String(contract?.department || employee.department || ""),
+          basic, allowances, deductions, gross, net, loanDeductions,
+          runCriteria, runBranch, runDepartment, contractId: contract?.id || "",
+          status: "مسودة", createdAt: operation.createdAt
+        };
       });
       state.hrms.payroll.unshift(...records);
       break;
@@ -3497,15 +3562,50 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (kind === "payroll" && nextStatus === "تم الصرف") {
         const account = Number(payload.account ?? 0);
         const amount = Number(record.net || 0);
+        const loanDeductions = Array.isArray(record.loanDeductions)
+          ? record.loanDeductions as Array<{ loanId: string; amount: number }>
+          : [];
+        const loanTotal = loanDeductions.reduce((sum, row) => sum + Number(row.amount || 0), 0);
         if (!Number.isInteger(account) || account < 0 || account > 2 || !Number.isFinite(amount) || amount <= 0 || amount > state.balances[account]) {
           throw new Error("رصيد الحساب المختار لا يكفي لصرف المرتب.");
         }
+        if (!Number.isFinite(loanTotal) || loanTotal < 0) throw new Error("خصومات السلف المسجلة في المسير غير صحيحة.");
+        for (const deduction of loanDeductions) {
+          const loan = state.hrms.loans.find((entry) => entry.id === deduction.loanId && entry.employeeId === record.employeeId && entry.status === "تم الصرف");
+          const remaining = loan ? Number(loan.remaining ?? Math.max(0, Number(loan.amount || 0) - Number(loan.paid || 0))) : 0;
+          if (!loan || !Number.isFinite(Number(deduction.amount)) || Number(deduction.amount) <= 0 || Number(deduction.amount) > remaining + 0.001) {
+            throw new Error("تعذر تسوية قسط سلفة مرتبط بالمسير؛ راجع رصيد السلفة قبل صرف المرتب.");
+          }
+        }
         ensureFinanceAccount(state, "5102", "مصروف الرواتب والأجور", "51");
+        if (loanTotal > 0) ensureFinanceAccount(state, "1203", "سلف الموظفين", "12");
         state.balances[account] -= amount;
-        state.exp += amount;
+        state.exp += amount + loanTotal;
         addLedger(state, operation, account, -amount, "صرف مرتبات " + String(record.month || ""));
         addTransaction(state, operation, "صرف مرتبات", "مسير " + String(record.month || ""), account, amount);
-        postHrmsCashJournal(state, operation, account, amount, "5102", "صرف مرتبات " + String(record.month || ""));
+        if (loanTotal > 0) {
+          postHrmsPayrollWithLoanDeductions(state, operation, account, amount, loanDeductions, "صرف مرتبات " + String(record.month || "") + " بعد خصم أقساط السلف");
+          for (const deduction of loanDeductions) {
+            const loan = state.hrms.loans.find((entry) => entry.id === deduction.loanId)!;
+            const paid = Math.round((Number(loan.paid || 0) + Number(deduction.amount)) * 100) / 100;
+            const remaining = Math.max(0, Math.round((Number(loan.amount || 0) - paid) * 100) / 100);
+            loan.paid = paid;
+            loan.remaining = remaining;
+            if (remaining <= 0.001) {
+              loan.remaining = 0;
+              loan.status = "مسدد بالكامل";
+            }
+            const repayments = Array.isArray(loan.repayments) ? loan.repayments : [];
+            loan.repayments = [...repayments, {
+              id: operation.id + "-" + loan.id, date: String(record.dueDate || (String(record.month || "") + "-01")),
+              amount: Number(deduction.amount), account: -1, method: "خصم آلي من مسير الراتب",
+              note: "خصم آلي من " + String(record.runName || record.month || "مسير الرواتب"),
+              source: "payroll", payrollId: record.id
+            }];
+          }
+        } else {
+          postHrmsCashJournal(state, operation, account, amount, "5102", "صرف مرتبات " + String(record.month || ""));
+        }
       }
 
       if (kind === "loans" && nextStatus === "تم الصرف") {
@@ -3550,6 +3650,11 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         loan.remaining = 0;
         loan.status = "مسدد بالكامل";
       }
+      const repayments = Array.isArray(loan.repayments) ? loan.repayments : [];
+      loan.repayments = [...repayments, {
+        id: operation.id, date: String(payload.date || opDate || today()), amount,
+        account, method: String(payload.method || "نقدي"), note: String(payload.note || "").trim(), source: "manual"
+      }];
       addLedger(state, operation, account, amount, description);
       addTransaction(state, operation, "تحصيل قسط سلفة", description, account, amount);
       postHrmsLoanRepaymentJournal(state, operation, account, amount, description);
