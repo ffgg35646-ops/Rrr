@@ -42,6 +42,8 @@ export type PlatformAppearance = {
   primary: string;
   accent: string;
   text: string;
+  button: string;
+  successMessage: string;
 };
 
 export type PlatformCatalog = {
@@ -59,7 +61,9 @@ export const DEFAULT_PLATFORM_APPEARANCE: PlatformAppearance = {
   sidebar: "#49338f",
   primary: "#593ba6",
   accent: "#7654c5",
-  text: "#29283d"
+  text: "#29283d",
+  button: "#593ba6",
+  successMessage: "#24784d"
 };
 
 export const PAGE_GROUPS: Record<string, string[]> = {
@@ -177,7 +181,9 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
     sidebar: validColor(rawAppearance.sidebar, DEFAULT_PLATFORM_APPEARANCE.sidebar),
     primary: validColor(rawAppearance.primary, DEFAULT_PLATFORM_APPEARANCE.primary),
     accent: validColor(rawAppearance.accent, DEFAULT_PLATFORM_APPEARANCE.accent),
-    text: validColor(rawAppearance.text, DEFAULT_PLATFORM_APPEARANCE.text)
+    text: validColor(rawAppearance.text, DEFAULT_PLATFORM_APPEARANCE.text),
+    button: validColor(rawAppearance.button, DEFAULT_PLATFORM_APPEARANCE.button),
+    successMessage: validColor(rawAppearance.successMessage, DEFAULT_PLATFORM_APPEARANCE.successMessage)
   };
   const groupOrder = Array.isArray(source.groupOrder) ? [...new Set(source.groupOrder.filter((group): group is string => typeof group === "string" && [...Object.keys(PAGE_GROUPS), ...pages.map(page => page.group)].includes(group)))] : [...defaults.groupOrder];
   for (const group of [...Object.keys(PAGE_GROUPS), ...pages.map(page => page.group)]) if (!groupOrder.includes(group)) groupOrder.push(group);
