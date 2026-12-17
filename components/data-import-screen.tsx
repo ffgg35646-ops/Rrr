@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { ShopSnapshot } from "@/lib/shop-data";
+import { getItemStock, type ShopSnapshot } from "@/lib/shop-data";
 
 type Props = {
   snapshot: ShopSnapshot;
@@ -57,8 +57,10 @@ function numeric(value: string, label: string, line: number, allowNegative = fal
   return parsed;
 }
 const id = () => crypto.randomUUID();
+const csvValue = (value: unknown) => '"' + String(value ?? "").replace(/"/g, '""') + '"';
 
 export default function DataImportScreen({ snapshot, onCommit }: Props) {
+  const [tab, setTab] = useState<"import" | "export">("import");
   const [kind, setKind] = useState<ImportKind>("items");
   const [branchId, setBranchId] = useState(snapshot.branches.find((branch) => branch.primary && !branch.off)?.id || snapshot.branches.find((branch) => !branch.off)?.id || "");
   const [fileName, setFileName] = useState("");
@@ -172,37 +174,83 @@ export default function DataImportScreen({ snapshot, onCommit }: Props) {
   }
 
   const branchOptions = snapshot.branches.filter((branch) => !branch.off);
-  return <div style={{ display: "grid", gap: 14 }}>
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))", gap: 10 }}>
-      <label style={{ display: "grid", gap: 6 }}>نوع البيانات
-        <select value={kind} onChange={(event) => { setKind(event.target.value as ImportKind); setEntries([]); setErrors([]); setMessage(""); }} style={{ padding: 10, border: "1px solid #d7deea", borderRadius: 8 }}>
-          <option value="items">الأصناف والمخزون</option><option value="customers">العملاء</option><option value="suppliers">الموردون</option>
-        </select>
-      </label>
-      {kind === "items" && <label style={{ display: "grid", gap: 6 }}>فرع الرصيد الافتتاحي
-        <select value={branchId} onChange={(event) => { setBranchId(event.target.value); setEntries([]); setErrors([]); }} style={{ padding: 10, border: "1px solid #d7deea", borderRadius: 8 }}>
-          {branchOptions.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}
-        </select>
-      </label>}
-      <label style={{ display: "grid", gap: 6 }}>ملف CSV
-        <input type="file" accept=".csv,text/csv" onChange={(event) => void chooseFile(event.target.files?.[0])} style={{ padding: 8, border: "1px solid #d7deea", borderRadius: 8 }} />
-      </label>
-    </div>
-    <div style={{ background: "#eff6ff", borderRadius: 8, padding: 12, lineHeight: 1.8 }}>
-      <b>الأعمدة المدعومة:</b>
-      {kind === "items" ? " code, name, barcode, category, unit, cost, price, min, stock" : " name, phone, email, code, balance"}
-      <div style={{ color: "#1e40af" }}>يمكن استخدام أسماء الأعمدة العربية أو الإنجليزية. ملف CSV فقط؛ تُراجع البيانات كلها قبل حفظ الدفعة.</div>
-    </div>
-    {fileName && <div>الملف: <b>{fileName}</b></div>}
-    {message && <div role="status" style={{ background: "#eff6ff", border: "1px solid #bfdbfe", padding: 11, borderRadius: 8, color: "#1d4ed8" }}>{message}</div>}
-    {!!errors.length && <div role="alert" style={{ background: "#fff4ed", border: "1px solid #fecdca", padding: 11, borderRadius: 8, color: "#b42318" }}><b>أخطاء تحتاج تصحيحًا:</b><ul>{errors.slice(0, 30).map((error, index) => <li key={index}>{error}</li>)}</ul>{errors.length > 30 && <small>يوجد {errors.length - 30} خطأ إضافي.</small>}</div>}
-    {!!entries.length && <div style={{ display: "grid", gap: 8 }}>
-      <b>معاينة: {entries.length} سجل جاهز</b>
-      <div style={{ overflowX: "auto" }}><table style={{ width: "100%", borderCollapse: "collapse" }}><thead><tr><th style={{ textAlign: "right", padding: 8 }}>#</th><th style={{ textAlign: "right", padding: 8 }}>الاسم</th><th style={{ textAlign: "right", padding: 8 }}>النوع</th></tr></thead><tbody>
-        {entries.slice(0, 10).map((entry, index) => <tr key={index}><td style={{ padding: 8, borderTop: "1px solid #dbeafe" }}>{index + 1}</td><td style={{ padding: 8, borderTop: "1px solid #dbeafe" }}>{entry.label}</td><td style={{ padding: 8, borderTop: "1px solid #dbeafe" }}>{entry.type === "item.save" ? "صنف" : kind === "customers" ? "عميل" : "مورد"}</td></tr>)}
-      </tbody></table></div>
-      {entries.length > 10 && <small>يتم عرض أول 10 سجلات فقط في المعاينة.</small>}
-      <button type="button" disabled={busy || !!errors.length} onClick={() => void importRows()} style={{ justifySelf: "start", padding: "10px 16px", border: 0, borderRadius: 8, background: "#2f80ed", color: "#fff", cursor: "pointer", opacity: busy || errors.length ? 0.6 : 1 }}>{busy ? "جارٍ استيراد الدفعة..." : "استيراد وحفظ " + entries.length + " سجل"}</button>
-    </div>}
+  const exportHeaders = kind === "items"
+    ? ["code", "name", "barcode", "category", "unit", "cost", "price", "min", "stock"]
+    : ["name", "phone", "email", "code", "balance"];
+  const exportRows = kind === "items"
+    ? snapshot.items.filter(item => !item.off).map(item => [item.code, item.n, item.bar, item.cat, item.unit, item.cost, item.price, item.min, getItemStock(item, branchId)])
+    : snapshot.parties.filter(party => !party.off && party.c === (kind === "customers" ? 1 : 0)).map(party => [party.n, party.phone, party.email || "", party.code || "", party.bal]);
+  const exportData = () => {
+    if (!exportRows.length) { setMessage("لا توجد بيانات محفوظة من النوع المحدد لتصديرها."); return; }
+    const csv = "\uFEFF" + [exportHeaders, ...exportRows].map(row => row.map(csvValue).join(",")).join("\r\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "RRR-" + (kind === "items" ? "items" : kind === "customers" ? "customers" : "suppliers") + "-" + new Date().toISOString().slice(0, 10) + ".csv";
+    document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
+    setMessage("تم تصدير " + exportRows.length + " سجل من البيانات المحفوظة.");
+  };
+
+  return <div style={{ display: "grid", gap: 16, color: "#2b203a" }}>
+    <header style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,flexWrap:"wrap",padding:17,border:"1px solid #e8e1f1",borderRadius:13,background:"linear-gradient(110deg,#f7f3fc,#fff)"}}>
+      <div><span style={{fontSize:11,fontWeight:800,color:"#7958a6"}}>إدارة البيانات</span><h2 style={{margin:"3px 0",fontSize:22}}>استيراد وتصدير البيانات</h2><p style={{margin:0,color:"#786e86",fontSize:13}}>انقل الأصناف والعملاء والموردين بملفات CSV، مع مراجعة السجلات قبل الاستيراد.</p></div>
+      <div style={{display:"flex",gap:7,flexWrap:"wrap"}}>
+        <button type="button" onClick={()=>{setTab("import");setMessage("");}} style={{padding:"9px 15px",borderRadius:9,border:tab==="import"?"1px solid #5b3698":"1px solid #e5dfed",background:tab==="import"?"#5b3698":"#fff",color:tab==="import"?"#fff":"#5d526e",fontWeight:700,cursor:"pointer"}}>استيراد البيانات</button>
+        <button type="button" onClick={()=>{setTab("export");setMessage("");}} style={{padding:"9px 15px",borderRadius:9,border:tab==="export"?"1px solid #5b3698":"1px solid #e5dfed",background:tab==="export"?"#5b3698":"#fff",color:tab==="export"?"#fff":"#5d526e",fontWeight:700,cursor:"pointer"}}>تصدير البيانات</button>
+      </div>
+    </header>
+    <section style={{display:"grid",gap:13,padding:17,border:"1px solid #e9e3f0",borderRadius:13,background:"#fff"}}>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(190px,1fr))",gap:10}}>
+        <label style={{display:"grid",gap:6,fontSize:12,fontWeight:700,color:"#544762"}}>نوع البيانات
+          <select value={kind} onChange={(event)=>{setKind(event.target.value as ImportKind);setEntries([]);setErrors([]);setMessage("");}} style={{padding:10,border:"1px solid #ddd5e8",borderRadius:9,background:"#fff",color:"#2b203a"}}>
+            <option value="items">الأصناف والمخزون</option><option value="customers">العملاء</option><option value="suppliers">الموردون</option>
+          </select>
+        </label>
+        {kind==="items"&&<label style={{display:"grid",gap:6,fontSize:12,fontWeight:700,color:"#544762"}}>{tab==="import"?"فرع الرصيد الافتتاحي":"فرع حساب رصيد المخزون"}
+          <select value={branchId} onChange={(event)=>{setBranchId(event.target.value);setEntries([]);setErrors([]);setMessage("");}} style={{padding:10,border:"1px solid #ddd5e8",borderRadius:9,background:"#fff",color:"#2b203a"}}>
+            {branchOptions.map(branch=><option key={branch.id} value={branch.id}>{branch.n}</option>)}
+          </select>
+        </label>}
+      </div>
+      {tab==="import"?<>
+        <label style={{display:"grid",gap:6,fontSize:12,fontWeight:700,color:"#544762"}}>ملف CSV
+          <input type="file" accept=".csv,text/csv" onChange={(event)=>void chooseFile(event.target.files?.[0])} style={{padding:9,border:"1px solid #ddd5e8",borderRadius:9,background:"#fff"}}/>
+        </label>
+        <div style={{background:"#f5f1fa",border:"1px solid #e9e1f2",borderRadius:9,padding:12,lineHeight:1.8,fontSize:12}}>
+          <b>الأعمدة المدعومة:</b><div dir="ltr" style={{textAlign:"left",color:"#684d8a",marginTop:4}}>{kind==="items"?"code, name, barcode, category, unit, cost, price, min, stock":"name, phone, email, code, balance"}</div>
+          <div style={{color:"#756783",marginTop:5}}>يمكن استخدام أسماء الأعمدة العربية أو الإنجليزية. تُراجع البيانات كلها قبل حفظ الدفعة.</div>
+        </div>
+        {fileName&&<div style={{fontSize:13}}>الملف المحدد: <b>{fileName}</b></div>}
+        {message&&<div role="status" style={{background:"#f1f8f5",border:"1px solid #d8eee1",padding:11,borderRadius:8,color:"#176b48",fontSize:13}}>{message}</div>}
+        {!!errors.length&&<div role="alert" style={{background:"#fff4ed",border:"1px solid #fecdca",padding:11,borderRadius:8,color:"#b42318"}}><b>أخطاء تحتاج تصحيحًا:</b><ul>{errors.slice(0,30).map((error,index)=><li key={index}>{error}</li>)}</ul>{errors.length>30&&<small>يوجد {errors.length-30} خطأ إضافي.</small>}</div>}
+        {!!entries.length&&<div style={{display:"grid",gap:9}}>
+          <b>معاينة: {entries.length} سجل جاهز</b>
+          <div style={{overflowX:"auto"}}><table style={{width:"100%",borderCollapse:"collapse"}}><thead><tr><th style={{textAlign:"right",padding:8}}>#</th><th style={{textAlign:"right",padding:8}}>الاسم</th><th style={{textAlign:"right",padding:8}}>النوع</th></tr></thead><tbody>
+            {entries.slice(0,10).map((entry,index)=><tr key={index}><td style={{padding:8,borderTop:"1px solid #eee8f4"}}>{index+1}</td><td style={{padding:8,borderTop:"1px solid #eee8f4"}}>{entry.label}</td><td style={{padding:8,borderTop:"1px solid #eee8f4"}}>{entry.type==="item.save"?"صنف":kind==="customers"?"عميل":"مورد"}</td></tr>)}
+          </tbody></table></div>
+          {entries.length>10&&<small>يتم عرض أول 10 سجلات فقط في المعاينة.</small>}
+          <button type="button" disabled={busy||!!errors.length} onClick={()=>void importRows()} style={{justifySelf:"start",padding:"10px 16px",border:0,borderRadius:9,background:"#5b3698",color:"#fff",fontWeight:700,cursor:"pointer",opacity:busy||errors.length?0.6:1}}>{busy?"جارٍ استيراد الدفعة...":"استيراد وحفظ "+entries.length+" سجل"}</button>
+        </div>}
+      </>:<>
+        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,flexWrap:"wrap",padding:13,borderRadius:10,background:"#f8f5fb",border:"1px solid #eee7f5"}}>
+          <div><b style={{fontSize:15}}>بيانات {kind==="items"?"الأصناف والمخزون":kind==="customers"?"العملاء":"الموردين"}</b><small style={{display:"block",color:"#7c7189",marginTop:4}}>سيتم التصدير من السجلات المحفوظة حاليًا، وليس من بيانات تجريبية.</small></div>
+          <div style={{textAlign:"left"}}><small style={{display:"block",color:"#81758e"}}>عدد السجلات</small><b style={{fontSize:22,color:"#5b3698"}}>{exportRows.length}</b></div>
+        </div>
+        <div style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center"}}>
+          <button type="button" disabled={!exportRows.length} onClick={exportData} style={{padding:"11px 17px",border:0,borderRadius:9,background:"#5b3698",color:"#fff",fontWeight:700,cursor:"pointer",opacity:exportRows.length?1:0.55}}>تصدير CSV</button>
+          <span style={{fontSize:12,color:"#796f86"}}>الملف الناتج متوافق مع نموذج الاستيراد لنوع البيانات نفسه.</span>
+        </div>
+        {message&&<div role="status" style={{background:"#f1f8f5",border:"1px solid #d8eee1",padding:11,borderRadius:8,color:"#176b48",fontSize:13}}>{message}</div>}
+        {!!exportRows.length&&<div style={{overflowX:"auto",border:"1px solid #eee8f4",borderRadius:9}}>
+          <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
+            <thead style={{background:"#f8f5fb"}}><tr>{(kind==="items"?["الكود","الصنف","الباركود","التصنيف","الوحدة","التكلفة","السعر","الحد الأدنى","الرصيد"]:["الاسم","الهاتف","البريد","الكود","الرصيد"]).map(label=><th key={label} style={{textAlign:"right",padding:9,whiteSpace:"nowrap"}}>{label}</th>)}</tr></thead>
+            <tbody>{exportRows.slice(0,5).map((row,index)=><tr key={index}>{row.map((cell,cellIndex)=><td key={cellIndex} style={{padding:9,borderTop:"1px solid #eee8f4",whiteSpace:"nowrap"}}>{String(cell??"")}</td>)}</tr>)}</tbody>
+          </table>
+          {exportRows.length>5&&<small style={{display:"block",padding:9,color:"#81758e"}}>معاينة أول 5 سجلات فقط من إجمالي {exportRows.length} سجل.</small>}
+        </div>}
+        {!exportRows.length&&<div style={{padding:20,textAlign:"center",border:"1px dashed #ddd4e8",borderRadius:10,color:"#80758c"}}>لا توجد بيانات محفوظة من النوع المحدد للتصدير.</div>}
+      </>}
+    </section>
   </div>;
 }
