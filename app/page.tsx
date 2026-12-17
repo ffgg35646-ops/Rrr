@@ -146,6 +146,7 @@ export default function HomePage() {
   const [licenseDeviceId, setLicenseDeviceId] = useState("");
   const [licensePlatform, setLicensePlatform] = useState<"web" | "windows">("web");
   const [licenseTrialEndsAt, setLicenseTrialEndsAt] = useState("");
+  const [licenseLinkStatus, setLicenseLinkStatus] = useState<string>("");
   const [whatsappNumber, setWhatsappNumber] = useState("");
   const [platformCatalog, setPlatformCatalog] = useState<PlatformCatalog>(DEFAULT_PLATFORM_CATALOG);
   const [showDomainChooser, setShowDomainChooser] = useState(false);
