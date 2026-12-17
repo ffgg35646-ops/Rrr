@@ -30,8 +30,7 @@ const MENU: Record<string, string[]> = {
   "التقارير": ["مركز التقارير", "تقارير المبيعات", "نظام إدارة الموارد البشرية (HRMS)", "التقارير المالية والموارد البشرية", "مركز الاستعلامات", "تقارير المخزون", "تقارير الحسابات", "الحسابات الختامية"],
   "إدارة النظام": ["المستخدمين", "المستخدمين المحليين", "ربط الجهاز والمزامنة", "مركز المزامنة", "استيراد البيانات", "النسخ الاحتياطي", "الفروع", "البائعين", "العمولات", "الإعدادات"],
   "مساحتي": ["ملاحظاتي"],
-  "إدارة الأعمال": ["إدارة العملاء والصفقات", "المشاريع والمهام", "الموافقات", "المنيو الإلكتروني", "إدارة نشاط الملابس"],
-  "الأنظمة المتخصصة": ["دليل الأنظمة", "نظام الكاشير", "نظام إدارة المطاعم", "نظام إدارة الملابس", "نظام إدارة العيادات", "نظام إدارة الصيدليات", "نظام إدارة الجيمات", "نظام إدارة العقارات", "نظام إدارة محلات الكمبيوتر", "نظام إدارة مكاتب المحاماة", "نظام إدارة قطع الغيار", "نظام إدارة صالونات الحلاقة", "نظام إدارة حجز الطيران", "نظام إدارة مدارس تعليم القيادة"]
+  "الأنظمة المتخصصة": ["دليل الأنظمة", "نظام الكاشير", "نظام إدارة المطاعم", "نظام إدارة الملابس", "نظام إدارة العيادات", "نظام إدارة الصيدليات", "نظام إدارة الجيمات", "نظام إدارة العقارات", "نظام إدارة محلات الكمبيوتر", "نظام إدارة مكاتب المحاماة", "نظام إدارة قطع الغيار", "نظام إدارة صالونات الحلاقة", "نظام إدارة حجز الطيران", "نظام إدارة مدارس تعليم القيادة", "إدارة العملاء والصفقات", "المشاريع والمهام", "الموافقات", "المنيو الإلكتروني", "إدارة نشاط الملابس"]
 };
 
 type LoginResponse = {
@@ -1415,6 +1414,7 @@ export default function HomePage() {
     group,
     items: domainPages.filter(page =>
       page.group === group &&
+      (group !== "الأنظمة المتخصصة" || domainPageIds.has(page.id)) &&
       (MENU[group]?.includes(page.targetPage) || page.id.startsWith("custom-page:")) &&
       page.label.toLowerCase().includes(navSearch.trim().toLowerCase()) &&
       (page.targetPage.startsWith("external:") || roleAllowsPage(page.targetPage))
@@ -1422,7 +1422,7 @@ export default function HomePage() {
   })).filter(entry => entry.items.length > 0);
   const allowedBusinessSystemKeys = platformCatalog.systems
     .filter(system => system.enabled && system.pageIds.includes("page:" + system.targetPage) &&
-      (isPrivilegedPageUser || domainPageIds.has("page:" + system.targetPage)) && roleAllowsPage(system.targetPage))
+      domainPageIds.has("page:" + system.targetPage) && roleAllowsPage(system.targetPage))
     .map(system => DEFAULT_PLATFORM_CATALOG.systems.find(builtin => builtin.targetPage === system.targetPage)?.key || system.key);
 
   return (
