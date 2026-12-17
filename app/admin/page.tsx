@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import SystemLogo from "@/components/system-logo";
-import { DEFAULT_PLATFORM_CATALOG, PAGE_GROUPS, type PlatformCatalog } from "@/lib/platform-catalog";
+import { DEFAULT_PLATFORM_CATALOG, PAGE_GROUPS, removeCustomSystem, removePageFromEverywhere, removePageFromSystem, type PlatformCatalog } from "@/lib/platform-catalog";
 
 type Device = {
   deviceId: string;
@@ -234,9 +234,35 @@ export default function OwnerAdminPage() {
   }
 
   function toggleSystemPage(systemKey: string, pageId: string, checked: boolean) {
+    if (!checked) {
+      setSystemCatalog(current => removePageFromSystem(current, systemKey, pageId));
+      return;
+    }
     setSystemCatalog(current => ({ ...current, systems: current.systems.map(system => system.key === systemKey
-      ? { ...system, pageIds: checked ? [...new Set([...system.pageIds, pageId])] : system.pageIds.filter(id => id !== pageId) }
+      ? { ...system, pageIds: [...new Set([...system.pageIds, pageId])] }
       : system) }));
+  }
+
+  function deleteCustomSystem(systemKey: string) {
+    const system = systemCatalog.systems.find(entry => entry.key === systemKey);
+    if (!system || !systemKey.startsWith("custom-")) return;
+    if (!window.confirm("حذف النظام المخصص «" + system.name + "» من قائمة الأنظمة؟ لن تُحذف بيانات الصفحات أو العمليات المحفوظة.")) return;
+    setSystemCatalog(current => removeCustomSystem(current, systemKey));
+    setMessage("تم حذف النظام المخصص من القائمة. بيانات الصفحات والعمليات الأصلية لم تُحذف.");
+  }
+
+  function removePageGlobally(pageId: string) {
+    const page = systemCatalog.pages.find(entry => entry.id === pageId);
+    if (!page) return;
+    const custom = page.id.startsWith("custom-page:");
+    const prompt = custom
+      ? "حذف الصفحة المخصصة من الكتالوج وإزالة ربطها من جميع الأنظمة والمجالات؟"
+      : "إزالة الصفحة من جميع الأنظمة والمجالات وإخفاؤها؟ لن تُحذف الشاشة الأصلية أو بياناتها وسجلاتها.";
+    if (!window.confirm(prompt)) return;
+    setSystemCatalog(current => removePageFromEverywhere(current, pageId));
+    setMessage(custom
+      ? "تم حذف تعريف الصفحة المخصصة وإزالة كل روابطها."
+      : "تم إخفاء الصفحة وإزالة ربطها من كل الأنظمة. بياناتها الأصلية ما زالت محفوظة.");
   }
 
   function toggleDomainPage(domainId: string, pageId: string, checked: boolean) {
@@ -376,7 +402,7 @@ export default function OwnerAdminPage() {
                 <h3 style={{margin:"8px 0 0"}}>إضافة نظام أو مجال جديد</h3>
                 <form onSubmit={addCustomSystem} style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(210px,1fr))",gap:8}}>
                   <input style={input} placeholder="اسم النظام الجديد" value={newSystemName} onChange={e=>setNewSystemName(e.target.value)} required/>
-                  <select style={input} value={newSystemTarget} onChange={e=>setNewSystemTarget(e.target.value)} required><option value="">اختر الشاشة الوظيفية الأساسية</option>{Object.values(PAGE_GROUPS).flat().filter((v,i,a)=>a.indexOf(v)===i).map(page=><option key={page} value={page}>{page}</option>)}</select>
+                  <select style={input} value={newSystemTarget} onChange={e=>setNewSystemTarget(e.target.value)} required><option value="">اختر الشاشة الوظيفية الأساسية</option>{systemCatalog.pages.filter(page=>page.enabled&&!page.targetPage.startsWith("external:")).map(page=><option key={page.id} value={page.targetPage}>{page.label}</option>)}</select>
                   <button style={primary} type="submit">إضافة النظام</button>
                 </form>
                 <h3 style={{margin:"8px 0 0"}}>الأنظمة الجاهزة</h3>
@@ -385,10 +411,12 @@ export default function OwnerAdminPage() {
                     <input type="checkbox" checked={system.enabled} onChange={e=>setSystemCatalog(current=>({...current,systems:current.systems.map(x=>x.key===system.key?{...x,enabled:e.target.checked}:x)}))}/>
                     <span>{system.name}</span><small style={{color:"#718096",fontWeight:400}}>({system.pageIds.length} صفحة)</small>
                   </summary>
-                  <label style={{display:"grid",gap:5,margin:"12px 0"}}>اسم النظام الظاهر<input style={input} value={system.name} onChange={e=>{const nextName=e.target.value;if(!nextName.trim())return;setSystemCatalog(current=>({...current,systems:current.systems.map(x=>x.key===system.key?{...x,name:nextName}:x)}));}}/></label>
+                  <label style={{display:"grid",gap:5,margin:"12px 0"}}>اسم النظام الظاهر<input style={input} value={system.name} aria-label={"اسم النظام الظاهر: "+system.name} onChange={e=>{const nextName=e.target.value;if(!nextName.trim())return;setSystemCatalog(current=>({...current,systems:current.systems.map(x=>x.key===system.key?{...x,name:nextName}:x)}));}}/></label>
+                  <p style={{margin:"4px 0 8px",fontSize:13,color:"#667085"}}>علّم على الصفحات التي تريد إظهارها داخل هذا النظام، وأزل العلامة لإخراج الصفحة منه فقط.</p>
                   <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(190px,1fr))",gap:8}}>
                     {systemCatalog.pages.filter(p=>p.enabled).map(page=><label key={page.id} style={{display:"flex",alignItems:"center",gap:7,fontSize:13}}><input type="checkbox" checked={system.pageIds.includes(page.id)} onChange={e=>toggleSystemPage(system.key,page.id,e.target.checked)}/>{page.label}</label>)}
                   </div>
+                  {system.key.startsWith("custom-")&&<div style={{display:"flex",justifyContent:"flex-end",marginTop:12}}><button type="button" className="owner-danger-button" style={{...secondary,color:"#b42318"}} onClick={()=>deleteCustomSystem(system.key)}>حذف النظام المخصص</button></div>}
                 </details>)}
                 <h3 style={{margin:"8px 0 0"}}>المجالات التي تظهر للمستخدمين</h3>
                 <form onSubmit={addCustomDomain} style={{display:"flex",gap:8,flexWrap:"wrap"}}>
@@ -436,12 +464,13 @@ export default function OwnerAdminPage() {
                   <select style={input} value={newPageDomainTarget} onChange={e=>setNewPageDomainTarget(e.target.value)}><option value="">ربط الصفحة بمجال أو نظام (اختياري)</option>{systemCatalog.customDomains.length > 0 && <optgroup label="المجالات المخصصة">{systemCatalog.customDomains.map(domain=><option key={domain.id} value={"domain:"+domain.id}>{domain.name}</option>)}</optgroup>}<optgroup label="الأنظمة">{systemCatalog.systems.map(system=><option key={system.key} value={"system:"+system.key}>{system.name}</option>)}</optgroup></select>
                   <button style={primary} type="submit">إضافة وربط الصفحة</button>
                 </form>
+                <p style={{margin:"0 0 6px",fontSize:13,color:"#667085"}}>غيّر اسم الصفحة من حقل الاسم. زر الإزالة العامة يخفي الصفحة من كل الأنظمة والمجالات؛ أما إلغاء تحديدها داخل نظام بعينه فيزيلها من ذلك النظام فقط.</p>
                 <div className="owner-admin-page-list" style={{display:"grid",gap:7}}>
-                  {systemCatalog.pages.map(page=><div className="owner-admin-page-row" key={page.id} style={{display:"grid",gridTemplateColumns:"auto minmax(160px,1fr) minmax(160px,1fr) auto",gap:8,alignItems:"center",borderBottom:"1px solid #edf1f5",padding:"7px 0"}}>
-                    <input aria-label="تفعيل الصفحة" type="checkbox" checked={page.enabled} onChange={e=>setSystemCatalog(current=>({...current,pages:current.pages.map(x=>x.id===page.id?{...x,enabled:e.target.checked}:x)}))}/>
-                    <input style={input} value={page.label} onChange={e=>{const nextLabel=e.target.value;if(!nextLabel.trim())return;setSystemCatalog(current=>({...current,pages:current.pages.map(x=>x.id===page.id?{...x,label:nextLabel}:x)}));}}/>
+                  {systemCatalog.pages.map(page=><div className="owner-admin-page-row" key={page.id} style={{display:"grid",gridTemplateColumns:"auto minmax(160px,1fr) minmax(160px,1fr) minmax(150px,auto)",gap:8,alignItems:"center",borderBottom:"1px solid #edf1f5",padding:"7px 0"}}>
+                    <input aria-label={"تفعيل الصفحة: "+page.label} type="checkbox" checked={page.enabled} onChange={e=>setSystemCatalog(current=>({...current,pages:current.pages.map(x=>x.id===page.id?{...x,enabled:e.target.checked}:x)}))}/>
+                    <input style={input} aria-label={"الاسم الظاهر للصفحة: "+page.label} placeholder="الاسم الظاهر في القائمة" value={page.label} onChange={e=>{const nextLabel=e.target.value;if(!nextLabel.trim())return;setSystemCatalog(current=>({...current,pages:current.pages.map(x=>x.id===page.id?{...x,label:nextLabel}:x)}));}}/>
                     <small style={{color:"#718096",direction:page.targetPage.startsWith("external:")?"ltr":"rtl",textAlign:page.targetPage.startsWith("external:")?"left":"right"}}>{page.targetPage.startsWith("external:") ? "رابط خارجي: " + page.targetPage.slice(9) : "تفتح الشاشة: " + page.targetPage}</small>
-                    {page.id.startsWith("custom-page:")&&<button type="button" className="owner-danger-button" style={{...secondary,color:"#b42318"}} onClick={()=>setSystemCatalog(current=>({...current,pages:current.pages.filter(x=>x.id!==page.id),systems:current.systems.map(x=>({...x,pageIds:x.pageIds.filter(id=>id!==page.id)})),customDomains:current.customDomains.map(x=>({...x,pageIds:x.pageIds.filter(id=>id!==page.id)}))}))}>حذف</button>}
+                    <button type="button" className="owner-danger-button" style={{...secondary,color:"#b42318",whiteSpace:"nowrap"}} onClick={()=>removePageGlobally(page.id)}>{page.id.startsWith("custom-page:")?"حذف الصفحة المخصصة":"إزالة من جميع الأنظمة"}</button>
                   </div>)}
                 </div>
               </div>
