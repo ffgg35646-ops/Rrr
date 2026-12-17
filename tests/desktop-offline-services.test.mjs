@@ -121,7 +121,7 @@ test("the refreshed system mark and installed app icon share the same identity",
   assert.match(icon, /#F5D98E|#E9C66D/);
   assert.match(layout, /icons: \{ icon: "\/icon\.svg"/);
   assert.match(css, /RRR 1\.0\.5 — refined business workspace/);
-  assert.match(css, /#10243a/);
+  assert.match(css, /#140726/);
 });
 
 
