@@ -26,7 +26,7 @@ async function getGmailCredentials() {
   const user = typeof settings?.gmail?.user === "string" ? settings.gmail.user : "";
   const encrypted = typeof settings?.gmail?.encryptedAppPassword === "string" ? settings.gmail.encryptedAppPassword : "";
   if (!user || !encrypted) throw new Error("إعدادات Gmail غير مكتملة في قاعدة البيانات. افتح لوحة المالك ثم إعدادات Gmail واحفظ البريد وApp Password.");
-  const password = decryptEmailSecret(encrypted);
+  const password = await decryptEmailSecret(encrypted);
   return { user, password };
 }
 

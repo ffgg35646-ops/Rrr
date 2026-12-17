@@ -57,7 +57,7 @@ export async function PUT(request: Request) {
       const current = existing?.gmail || {};
       if (gmailUser && !/^[^\s@]+@gmail\.com$/i.test(gmailUser)) return NextResponse.json({ error: "أدخل عنوان Gmail صحيحًا." }, { status: 400 });
       if (password && password.length !== 16) return NextResponse.json({ error: "كلمة مرور التطبيقات من Google يجب أن تتكون من 16 حرفًا." }, { status: 400 });
-      const nextPassword = password ? encryptEmailSecret(password) : current.encryptedAppPassword;
+      const nextPassword = password ? await encryptEmailSecret(password) : current.encryptedAppPassword;
       if (gmailUser && !nextPassword) return NextResponse.json({ error: "أدخل App Password لحفظ إعدادات Gmail لأول مرة." }, { status: 400 });
       update.gmail = gmailUser ? { user: gmailUser, ...(nextPassword ? { encryptedAppPassword: nextPassword } : {}) } : current;
     }
@@ -75,7 +75,7 @@ export async function POST(request: Request) {
     const user = record?.gmail?.user;
     const encrypted = record?.gmail?.encryptedAppPassword;
     if (!user || !encrypted) return NextResponse.json({ error: "احفظ بريد Gmail وApp Password أولًا." }, { status: 400 });
-    const transporter = nodemailer.createTransport({ service: "gmail", auth: { user, pass: decryptEmailSecret(encrypted) } });
+    const transporter = nodemailer.createTransport({ service: "gmail", auth: { user, pass: await decryptEmailSecret(encrypted) } });
     await transporter.verify();
     return NextResponse.json({ ok: true, message: "اتصال Gmail ناجح وجاهز لإرسال الرسائل." });
   } catch (error) {
