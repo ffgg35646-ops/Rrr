@@ -232,7 +232,7 @@ export default function HomePage() {
         : new Date();
       const endsAt = cachedValue?.trialEndsAt && Number.isFinite(new Date(cachedValue.trialEndsAt).getTime())
         ? new Date(cachedValue.trialEndsAt)
-        : new Date(startedAt.getTime() + 1000 * 24 * 60 * 60 * 1000);
+        : new Date(startedAt.getTime() + 7 * 24 * 60 * 60 * 1000);
       const state = {
         status: endsAt.getTime() > Date.now() ? "trial" as const : "activation_required" as const,
         trialStartedAt: startedAt.toISOString(),

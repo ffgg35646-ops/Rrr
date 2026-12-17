@@ -7,7 +7,7 @@ import { getActiveDevice, hashSecret } from "@/lib/device-sync-auth";
 import { type LicenseDeviceRecord, type LicensePlatform, licenseDeviceKey } from "@/lib/license-device";
 
 export const runtime = "nodejs";
-const DEFAULT_TRIAL_DURATION = { value: 1000, unit: "days" as const };
+const DEFAULT_TRIAL_DURATION = { value: 7, unit: "days" as const };
 type OwnerSettings = Document & { _id: string; trialDuration?: { value?: number; unit?: "hours" | "days" } };
 
 function durationMs(value: number, unit: "hours" | "days") {
