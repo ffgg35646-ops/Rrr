@@ -116,7 +116,7 @@ export default function OwnerAdminPage() {
   }, [token]);
 
   const refresh = useCallback(async (includeCatalog = true) => {
-    const [deviceData, codeData, settingsData] = await Promise.all([
+    const [deviceData, codeData, settingsData, profileData] = await Promise.all([
       api("/api/owner-admin/devices"),
       api("/api/owner-admin/codes"),
       includeCatalog ? api("/api/owner-admin/settings") : Promise.resolve(null),
