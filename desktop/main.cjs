@@ -26,6 +26,7 @@ const HOST = "app";
 const APP_URL = SCHEME + "://" + HOST + "/";
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 let mainWindow = null;
+let portableUpdateCheckRunning = false;
 const desktopLogs = [];
 
 function serialiseDetails(value) {
@@ -400,14 +401,21 @@ app.whenReady().then(() => {
     app.setAppUserModelId("com.rrr.shop");
     registerLocalApplication();
     createMainWindow();
-    // Check portable releases after the local application is visible; network failure never blocks offline startup.
-    setTimeout(() => {
+    // Poll published desktop releases; offline failures never block local startup or local data sync.
+    const checkPortableUpdates = () => {
+      if (portableUpdateCheckRunning || !mainWindow || mainWindow.isDestroyed()) return;
+      portableUpdateCheckRunning = true;
       portableUpdater.checkForPortableUpdate({ window: mainWindow }).then((result) => {
         if (result && result.updateAvailable) desktopLog("يتوفر تحديث للنسخة المحمولة.", result);
       }).catch((error) => {
         desktopError("تعذر فحص تحديثات النسخة المحمولة. سيستمر البرنامج بالإصدار المحلي.", error);
+      }).finally(() => {
+        portableUpdateCheckRunning = false;
       });
-    }, 8000);
+    };
+    setTimeout(checkPortableUpdates, 8000);
+    setInterval(checkPortableUpdates, 60 * 60 * 1000);
+    app.on("browser-window-focus", checkPortableUpdates);
   } catch (error) {
     dialog.showErrorBox("تعذر تشغيل النسخة المحلية", String(error && error.message || error));
     app.quit();
