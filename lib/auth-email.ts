@@ -18,7 +18,8 @@ export function applicationOrigin(): string {
 }
 
 async function getGmailCredentials() {
-  const settings = await (await getDb()).collection("owner_admin_settings").findOne(
+  type OwnerAdminSettings = { _id: string; gmail?: { user?: unknown; encryptedAppPassword?: unknown } };
+  const settings = await (await getDb()).collection<OwnerAdminSettings>("owner_admin_settings").findOne(
     { _id: "owner-global" },
     { projection: { "gmail.user": 1, "gmail.encryptedAppPassword": 1 } }
   );
