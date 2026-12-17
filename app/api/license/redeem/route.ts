@@ -129,6 +129,12 @@ export async function POST(request: Request) {
         }
 
         if (otherUse) {
+          const otherDeviceKey = licenseDeviceKey(otherPlatform, String(otherUse.deviceId || ""));
+          const otherDevice = await devices.findOne({ _id: otherDeviceKey, activationCodeId: licenseId, activatedAt: { $exists: true } }, { session: mongoSession });
+          if (!otherDevice) {
+            outcome = "تم تسجيل استخدام الطرف الآخر لكن تعذر العثور على جهازه المرتبط. لم يكتمل الربط."; 
+            throw new Error(outcome);
+          }
           linked = true;
           await codes.updateOne(
             { _id: codeRecord._id },
