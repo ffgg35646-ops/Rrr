@@ -3,6 +3,7 @@ import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { bearerToken, makePasswordHash, newPasswordSalt, verifySession } from "@/lib/auth";
 import { normaliseSnapshot } from "@/lib/shop-data";
+import { normalisePlatformCatalog, pagesForDomain } from "@/lib/platform-catalog";
 import { rateLimitExceeded, requestIp } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
@@ -33,6 +34,7 @@ function publicUser(user: Record<string, unknown>) {
     phone: String(user.phone || ""),
     role: String(user.role || "user"),
     branchId: String(user.branchId || ""),
+    pages: user.pages && typeof user.pages === "object" ? user.pages : undefined,
     active: user.active !== false
   };
 }
@@ -57,7 +59,7 @@ export async function POST(request: Request) {
     if ("error" in access) return NextResponse.json({ error: access.error }, { status: access.status });
     const body = await request.json() as {
       action?: string;
-      user?: { id?: string; name?: string; email?: string; phone?: string; role?: string; branchId?: string };
+      user?: { id?: string; name?: string; email?: string; phone?: string; role?: string; branchId?: string; pages?: Record<string, boolean> };
       password?: string;
       active?: boolean;
     };
@@ -127,9 +129,15 @@ export async function POST(request: Request) {
       accountId: access.session.accountId, storeId: access.session.storeId,
       role: { $in: ["owner", "admin"] }, businessDomainKey: { $exists: true, $ne: "" }
     });
+    const catalogSettings = await access.db.collection<{ _id: string; systemCatalog?: unknown }>("owner_admin_settings").findOne({ _id: "owner-global" });
+    const platformCatalog = normalisePlatformCatalog(catalogSettings?.systemCatalog);
+    const allowedDomainIds = pagesForDomain(platformCatalog, String(accountAdmin?.businessDomainKey || ""), String(accountAdmin?.businessDomainName || ""));
+    const allowedUserPages = platformCatalog.pages.filter(page => allowedDomainIds.has(page.id) && page.enabled).map(page => page.targetPage);
+    const submittedPages = body.user?.pages && typeof body.user.pages === "object" ? body.user.pages : {};
+    const safePages = Object.fromEntries(allowedUserPages.map(page => [page, submittedPages[page] === true]));
     const update: Record<string, unknown> = {
       shopUserId, accountId: access.session.accountId, storeId: access.session.storeId,
-      username: email, email, fullName: name, phone, role, branchId,
+      username: email, email, fullName: name, phone, role, branchId, pages: safePages,
       ...(accountAdmin ? { businessDomainKey: accountAdmin.businessDomainKey, businessDomainName: accountAdmin.businessDomainName || "" } : {}),
       active: body.active !== false, emailVerified: true, updatedAt: new Date()
     };
