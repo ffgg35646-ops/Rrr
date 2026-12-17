@@ -2475,3 +2475,27 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   background: #f1ebfa !important;
   color: #bda2e8 !important;
 }
+
+
+/* Owner-controlled button and success-message colors. */
+.app-shell {
+  --rrr-theme-button: var(--rrr-theme-primary, #593ba6);
+  --rrr-theme-success: #24784d;
+}
+.app-shell .gold-button,
+.app-shell .setup-button,
+.app-shell .install-help,
+.app-shell .primary-button,
+.app-shell button.primary,
+.app-shell .quote-btn--primary,
+.app-shell .payment-btn--primary,
+.app-shell .quote-btn--cyan,
+.app-shell .payment-btn--cyan {
+  background: var(--rrr-theme-button) !important;
+  border-color: var(--rrr-theme-button) !important;
+}
+.app-shell .erp-message[role="status"] {
+  background: color-mix(in srgb, var(--rrr-theme-success), #fff 91%) !important;
+  border-color: color-mix(in srgb, var(--rrr-theme-success), #fff 72%) !important;
+  color: var(--rrr-theme-success) !important;
+}
