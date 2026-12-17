@@ -74,7 +74,7 @@ export default function OwnerAdminPage() {
   const [newPageTarget, setNewPageTarget] = useState("");
   const [newPageUrl, setNewPageUrl] = useState("");
   const [newPageDomainTarget, setNewPageDomainTarget] = useState("");
-  const [dashboardSystemKey, setDashboardSystemKey] = useState("");
+  const [dashboardSystemKey, setDashboardSystemKey] = useState(DEFAULT_PLATFORM_CATALOG.systems[0]?.key || "");
   const [dashboardCardLabel, setDashboardCardLabel] = useState("");
   const [dashboardCardTarget, setDashboardCardTarget] = useState("");
   const [dashboardCardIcon, setDashboardCardIcon] = useState("▣");
