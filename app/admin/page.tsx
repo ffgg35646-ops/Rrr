@@ -7,7 +7,10 @@ import { DEFAULT_PLATFORM_CATALOG, PAGE_GROUPS, removeCustomSystem, removePageFr
 type Device = {
   deviceId: string;
   platform: "web" | "windows";
+  name: string;
   username: string;
+  activationCodeId: string | null;
+  linkStatus: string | null;
   accountId: string | null;
   storeId: string | null;
   firstSeenAt: string;
@@ -395,7 +398,7 @@ export default function OwnerAdminPage() {
 
   const filtered = devices.filter((device) => {
     const search = query.trim().toLowerCase();
-    const matchesQuery = !search || [device.username, device.deviceId, device.accountId || "", device.storeId || ""].some(value => value.toLowerCase().includes(search));
+    const matchesQuery = !search || [device.name, device.username, device.deviceId, device.accountId || "", device.storeId || ""].some(value => value.toLowerCase().includes(search));
     const matchesPlatform = platformFilter === "all" || device.platform === platformFilter;
     const matchesStatus = statusFilter === "all" || device.status === statusFilter;
     return matchesQuery && matchesPlatform && matchesStatus;
@@ -649,17 +652,18 @@ export default function OwnerAdminPage() {
               </div>
               <div style={{ overflowX: "auto" }}>
                 <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 1050 }}>
-                  <thead><tr>{["النوع", "اسم المستخدم", "معرّف الجهاز", "أول تشغيل", "آخر ظهور", "نهاية التجربة", "الحالة", "الإجراء"].map(x => <th key={x} style={{ textAlign: "right", padding: 11, color: "#63748a", borderBottom: "1px solid #e5eaf0", whiteSpace: "nowrap" }}>{x}</th>)}</tr></thead>
+                  <thead><tr>{["النوع", "الاسم / اليوزر", "معرّف الجهاز", "أول تشغيل", "آخر ظهور", "تاريخ التفعيل / نهاية التجربة", "الربط", "الحالة", "الإجراء"].map(x => <th key={x} style={{ textAlign: "right", padding: 11, color: "#63748a", borderBottom: "1px solid #e5eaf0", whiteSpace: "nowrap" }}>{x}</th>)}</tr></thead>
                   <tbody>{filtered.map(device => <tr key={device.platform + ":" + device.deviceId}>
                     <td style={{ padding: 11, borderBottom: "1px solid #edf1f5" }}>{device.platform === "windows" ? "Windows" : "ويب"}</td>
-                    <td style={{ padding: 11, borderBottom: "1px solid #edf1f5", fontWeight: 700 }}>{device.username}</td>
+                    <td style={{ padding: 11, borderBottom: "1px solid #edf1f5", fontWeight: 700 }}>{device.name !== device.username ? <>{device.name}<div style={{fontSize:12,color:"#718096",fontWeight:400}}>@{device.username}</div></> : device.username}</td>
                     <td style={{ padding: 11, borderBottom: "1px solid #edf1f5", fontFamily: "monospace", fontSize: 11, direction: "ltr" }}>{device.deviceId}</td>
                     <td style={{ padding: 11, borderBottom: "1px solid #edf1f5", whiteSpace: "nowrap" }}>{dateText(device.firstSeenAt)}</td>
                     <td style={{ padding: 11, borderBottom: "1px solid #edf1f5", whiteSpace: "nowrap" }}>{dateText(device.lastSeenAt)}</td>
-                    <td style={{ padding: 11, borderBottom: "1px solid #edf1f5", whiteSpace: "nowrap" }}>{device.activatedAt ? "مفعل" : dateText(device.trialEndsAt)}</td>
+                    <td style={{ padding: 11, borderBottom: "1px solid #edf1f5", whiteSpace: "nowrap" }}>{device.activatedAt ? dateText(device.activatedAt) : dateText(device.trialEndsAt)}</td>
+                    <td style={{ padding: 11, borderBottom: "1px solid #edf1f5" }}>{device.linkStatus === "linked" ? "مرتبط بالويب وWindows" : device.linkStatus === "waiting_for_other_side" ? "بانتظار الطرف الآخر" : "—"}</td>
                     <td style={{ padding: 11, borderBottom: "1px solid #edf1f5" }}>{statusLabel(device.status)}</td>
                     <td style={{ padding: 11, borderBottom: "1px solid #edf1f5" }}>
-                      <button style={{ ...secondary, color: device.status === "blocked" ? "#087f5b" : "#b42318", borderColor: device.status === "blocked" ? "#9bd5bd" : "#efc0c0", whiteSpace: "nowrap" }} disabled={busy} onClick={() => void toggleBlock(device)}>{device.status === "blocked" ? "رفع الحظر" : "حظر الجهاز"}</button>
+                      <button style={{ ...secondary, color: device.status === "blocked" ? "#087f5b" : "#b42318", borderColor: device.status === "blocked" ? "#9bd5bd" : "#efc0c0", whiteSpace: "nowrap" }} disabled={busy} onClick={() => void toggleBlock(device)}>{device.status === "blocked" ? "رفع الحظر" : device.linkStatus === "linked" ? "حظر المستخدم والطرفين" : "حظر المستخدم"}</button>
                     </td>
                   </tr>)}</tbody>
                 </table>
