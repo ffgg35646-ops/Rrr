@@ -1421,6 +1421,10 @@ export default function HomePage() {
   };
   const domainAllowsPage = (page: string) => isPrivilegedPageUser || domainPageIds.has("page:" + page) || domainPages.some(entry => entry.targetPage === page);
   const canViewActivePage = activePage === "الرئيسية" || (domainAllowsPage(activePage) && roleAllowsPage(activePage));
+  const activeDashboardSystem = platformCatalog.systems.find(system => system.enabled && system.key === auth.user.businessDomainKey);
+  const activeDashboardCards = (activeDashboardSystem?.dashboardCards || []).filter(card =>
+    card.enabled && domainAllowsPage(card.targetPage) && roleAllowsPage(card.targetPage)
+  );
   const groupNames = [...new Set([...Object.keys(MENU), ...domainPages.map(page => page.group)])];
   const businessManagementPages = ["إدارة العملاء والصفقات", "المشاريع والمهام", "الموافقات", "المنيو الإلكتروني", "إدارة نشاط الملابس"];
   const showBusinessManagementNavigation = auth.user.businessDomainKey === "business-management";
@@ -1620,13 +1624,13 @@ export default function HomePage() {
                   </div>
                 </section>
 
-                <section className="quick-actions" aria-label="اختصارات سريعة">
-                  <button onClick={() => setActivePage("المبيعات")}><span>▱</span> المبيعات</button>
-                  <button onClick={() => setActivePage("المشتريات")}><span>♧</span> المشتريات</button>
-                  <button onClick={() => setActivePage("السداد")}><span>▤</span> السدادات</button>
-                  <button onClick={() => setActivePage("تحويلات بين الفروع")}><span>↕</span> حركة الأصناف</button>
-                  <button onClick={() => setActivePage("الأصناف")}><span>⬡</span> إضافة صنف</button>
-                  <button onClick={() => setActivePage("العملاء والموردون")}><span>♙</span> إضافة عميل/مورد</button>
+                <section className="quick-actions dashboard-page-cards" aria-label="كروت صفحات النظام">
+                  {activeDashboardCards.map(card => (
+                    <button key={card.id} type="button" onClick={() => setActivePage(card.targetPage)}>
+                      <span>{card.icon || "▣"}</span>{card.label}
+                    </button>
+                  ))}
+                  {!activeDashboardCards.length && <p className="dashboard-cards-empty">لا توجد كروت مفعلة لهذا النظام. يمكن للمالك إضافتها من إدارة الأنظمة.</p>}
                 </section>
 
                 <section className="dashboard-section">
