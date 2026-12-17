@@ -627,15 +627,20 @@ export default function HomePage() {
           if (landing) setActivePage(landing.targetPage);
         }
         if (!desktop && navigator.onLine) {
-          try {
-            const catalogResponse = await fetch("/api/platform/catalog", { cache: "no-store" });
-            const catalogData = await catalogResponse.json();
-            if (catalogResponse.ok && catalogData.systemCatalog) {
-              const nextCatalog = normalisePlatformCatalog(catalogData.systemCatalog);
-              setPlatformCatalog(nextCatalog);
-              await db.kv.put({ key: "platformCatalog", value: nextCatalog });
-            }
-          } catch { /* retain the last cached catalogue for offline use */ }
+          // Refresh the platform catalogue without holding the first screen hostage.
+          // The cached catalogue and local workspace are rendered immediately; newer
+          // navigation/settings arrive in the background and are cached for next time.
+          void (async () => {
+            try {
+              const catalogResponse = await fetch("/api/platform/catalog", { cache: "no-store" });
+              const catalogData = await catalogResponse.json();
+              if (catalogResponse.ok && catalogData.systemCatalog) {
+                const nextCatalog = normalisePlatformCatalog(catalogData.systemCatalog);
+                setPlatformCatalog(nextCatalog);
+                await db.kv.put({ key: "platformCatalog", value: nextCatalog });
+              }
+            } catch { /* retain the last cached catalogue for offline use */ }
+          })();
         }
         if (desktop) {
           setLoginMode("local");
