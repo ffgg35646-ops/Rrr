@@ -123,3 +123,31 @@ test("only owner-created systems can be hard-deleted from the catalogue", () => 
   assert.equal(withCustomRemoved.systems.some(system => system.key === "clothing-commerce"), true);
   assert.equal(builtInUnaffected.systems.some(system => system.key === "clothing-commerce"), true);
 });
+
+test("built-in systems receive independent homepage cards linked only to their assigned pages", () => {
+  const catalog = normalisePlatformCatalog({});
+  const clothing = catalog.systems.find(system => system.key === "clothing-commerce");
+  const restaurant = catalog.systems.find(system => system.key === "restaurant");
+
+  assert.ok(clothing.dashboardCards.length > 0);
+  assert.ok(restaurant.dashboardCards.length > 0);
+  assert.ok(clothing.dashboardCards.every(card => clothing.pageIds.includes("page:" + card.targetPage)));
+  assert.ok(restaurant.dashboardCards.every(card => restaurant.pageIds.includes("page:" + card.targetPage)));
+  assert.notDeepEqual(clothing.dashboardCards, restaurant.dashboardCards);
+});
+
+test("owner-managed dashboard cards persist per system and custom systems start with no cards", () => {
+  const catalog = normalisePlatformCatalog({
+    systems: [
+      { key: "custom-repairs", name: "الصيانة", targetPage: "المبيعات", enabled: true, pageIds: ["page:المبيعات"], dashboardCards: [
+        { id: "card-repairs", label: "طلبات الصيانة", targetPage: "المبيعات", icon: "🔧", enabled: true }
+      ] },
+      { key: "custom-sales", name: "المبيعات الخاصة", targetPage: "المبيعات", enabled: true, pageIds: ["page:المبيعات"] }
+    ]
+  });
+  const repairs = catalog.systems.find(system => system.key === "custom-repairs");
+  const sales = catalog.systems.find(system => system.key === "custom-sales");
+
+  assert.deepEqual(repairs.dashboardCards, [{ id: "card-repairs", label: "طلبات الصيانة", targetPage: "المبيعات", icon: "🔧", enabled: true }]);
+  assert.deepEqual(sales.dashboardCards, []);
+});
