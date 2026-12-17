@@ -4334,30 +4334,44 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const unavailable = ["تقارير الضرائب", "تقارير السيريالات", "الصلاحية والدفعات", "تقارير الأقساط", "سجل التدقيق التفصيلي"];
     return <>
       <div className="query-layout">
-        <aside className="query-side erp-panel no-print">
-          <div className="query-brand"><div className="query-brand-mark">R</div><div><b>REE ERP</b><small>مركز الاستعلامات والتحليلات</small></div></div>
-          <div className="query-search">
-            <TextInput id="query-category-search" value={categorySearch} onChange={(event) => setCategorySearch(event.target.value)} placeholder="ابحث عن أي تقرير..." aria-label="ابحث عن تقرير" />
-            <kbd>Ctrl+K</kbd>
+        <details className="query-category-dropdown erp-panel no-print">
+          <summary className="query-category-dropdown-summary">
+            <span className="query-category-dropdown-mark">{activeCategory.icon}</span>
+            <span className="query-category-dropdown-copy">
+              <small>القسم الحالي · اختر قسمًا آخر</small>
+              <b>{activeCategory.title}</b>
+            </span>
+            <span className="query-category-dropdown-count">{activeCategory.reports.length} تقرير</span>
+            <span className="query-category-dropdown-arrow">⌄</span>
+          </summary>
+          <div className="query-category-dropdown-panel">
+            <div className="query-search">
+              <TextInput id="query-category-search" value={categorySearch} onChange={(event) => setCategorySearch(event.target.value)} placeholder="ابحث عن أي تقرير..." aria-label="ابحث عن تقرير" />
+              <kbd>Ctrl+K</kbd>
+            </div>
+            <nav className="query-category-list">
+              {filteredCategories.map((category) => (
+                <button key={category.id} type="button" className={"query-category-button " + (view === "hub" && category.id === categoryId ? "active" : "")}
+                  onClick={(event) => {
+                    setCategoryId(category.id);
+                    setView("hub");
+                    (event.currentTarget.closest("details") as HTMLDetailsElement | null)?.removeAttribute("open");
+                  }}>
+                  <span className="query-category-icon">{category.icon}</span>
+                  <span className="query-category-name">{category.title}</span>
+                  <small>{category.reports.length}</small>
+                </button>
+              ))}
+              {!filteredCategories.length && <p className="erp-muted">لا توجد أقسام مطابقة.</p>}
+            </nav>
+            <div className="query-side-links">
+              <b>التقارير التحليلية السريعة</b>
+              <button type="button" onClick={() => openReport("suppliers_analysis")}>تحليل الموردين</button>
+              <button type="button" onClick={() => openReport("branches_compare")}>مقارنة الفروع</button>
+            </div>
+            <div className="query-side-foot"><span>مصدر البيانات: قاعدة المتجر</span><b>{snapshot.docs.length.toLocaleString("en")} مستند</b></div>
           </div>
-          <nav className="query-category-list">
-            {filteredCategories.map((category) => (
-              <button key={category.id} type="button" className={"query-category-button " + (view === "hub" && category.id === categoryId ? "active" : "")}
-                onClick={() => { setCategoryId(category.id); setView("hub"); }}>
-                <span className="query-category-icon">{category.icon}</span>
-                <span className="query-category-name">{category.title}</span>
-                <small>{category.reports.length}</small>
-              </button>
-            ))}
-            {!filteredCategories.length && <p className="erp-muted">لا توجد أقسام مطابقة.</p>}
-          </nav>
-          <div className="query-side-links">
-            <b>التقارير التحليلية السريعة</b>
-            <button type="button" onClick={() => openReport("suppliers_analysis")}>تحليل الموردين</button>
-            <button type="button" onClick={() => openReport("branches_compare")}>مقارنة الفروع</button>
-          </div>
-          <div className="query-side-foot"><span>مصدر البيانات: قاعدة المتجر</span><b>{snapshot.docs.length.toLocaleString("en")} مستند</b></div>
-        </aside>
+        </details>
 
         <section className="query-main">
           <div className="query-utility erp-panel no-print">
