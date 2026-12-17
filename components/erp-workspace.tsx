@@ -111,9 +111,8 @@ function categoriesFor(snapshot: ShopSnapshot): string[] {
 }
 
 function Panel({ title, hint, children }: { title?: string; hint?: string; children: ReactNode }) {
-  const displayText = usePageText;
   return <section className="erp-panel">
-    {(title || hint) && <header className="erp-panel-heading">{title && <h2>{displayText(title)}</h2>}{hint && <small>{displayText(hint)}</small>}</header>}
+    {(title || hint) && <header className="erp-panel-heading">{title && <h2>{usePageText(title)}</h2>}{hint && <small>{usePageText(hint)}</small>}</header>}
     {children}
   </section>;
 }
@@ -127,8 +126,7 @@ function SelectInput(props: SelectHTMLAttributes<HTMLSelectElement>) {
   return <select {...props} />;
 }
 function DataTable({ headers, children }: { headers: string[]; children: ReactNode }) {
-  const displayText = usePageText;
-  return <div className="erp-table-wrap"><table className="erp-table"><thead><tr>{headers.map((h) => <th key={h}>{displayText(h)}</th>)}</tr></thead><tbody>{children}</tbody></table></div>;
+  return <div className="erp-table-wrap"><table className="erp-table"><thead><tr>{headers.map((h) => <th key={h}>{usePageText(h)}</th>)}</tr></thead><tbody>{children}</tbody></table></div>;
 }
 function Empty({ children = "لا توجد بيانات مسجلة." }: { children?: ReactNode }) {
   return <tr><td className="erp-empty" colSpan={12}>{children}</td></tr>;
@@ -137,8 +135,7 @@ function Action({ children, kind = "primary", ...props }: ButtonHTMLAttributes<H
   return <button {...props} className={"erp-action " + kind + (props.className ? " " + props.className : "")}>{children}</button>;
 }
 function SummaryCards({ items }: { items: Array<[string, string | number]> }) {
-  const displayText = usePageText;
-  return <div className="erp-summary-grid">{items.map(([label, value]) => <article className="erp-summary" key={label}><small>{displayText(label)}</small><b>{value}</b></article>)}</div>;
+  return <div className="erp-summary-grid">{items.map(([label, value]) => <article className="erp-summary" key={label}><small>{usePageText(label)}</small><b>{value}</b></article>)}</div>;
 }
 function dateText(value: string) {
   const date = new Date(value);
