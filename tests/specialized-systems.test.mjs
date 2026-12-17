@@ -289,7 +289,9 @@ test("every configured navigation item has a real page route or supported dynami
   const dynamicList = workspace.match(/const BUSINESS_SYSTEM_PAGES = \[([^\]]+)\]/);
   assert.ok(dynamicList, "specialized system route list must be defined");
   const specializedRoutes = new Set([...dynamicList[1].matchAll(/"([^"]+)"/g)].map(match => match[1]));
-  const externalRoutes = new Set(["مركز المزامنة"]);
+  const externalRoutes = new Set(["المزامنة"]);
+  assert.match(app,/activePage === "المزامنة"\s*\?\s*\(/);
+  assert.match(app,/SyncWorkspaceScreen/);
   const missing = menuItems.filter(item => !explicitRoutes.has(item) && !specializedRoutes.has(item) && !externalRoutes.has(item));
   assert.deepEqual(missing, [], "every visible menu item must resolve to a page component");
 });
@@ -936,12 +938,17 @@ test("branch-scoped specialized records do not post to the shared treasury", () 
 });
 
 
-test("CSV import is reachable from the administration menu and wired to the real commit flow", () => {
+test("CSV import and export are reachable from one administration page and use the real saved data", () => {
   const menu = read("../app/page.tsx");
   const workspace = read("../components/erp-workspace.tsx");
-  assert.match(menu,/استيراد البيانات/);
+  const screen = read("../components/data-import-screen.tsx");
+  assert.match(menu,/استيراد وتصدير البيانات/);
   assert.match(workspace,/import DataImportScreen from "@\/components\/data-import-screen"/);
-  assert.match(workspace,/page === "استيراد البيانات"\) return <DataImportScreen snapshot=\{snapshot\} onCommit=\{onCommit\}/);
+  assert.match(workspace,/page === "استيراد وتصدير البيانات"\) return <DataImportScreen snapshot=\{snapshot\} onCommit=\{onCommit\}/);
+  assert.match(screen,/const exportRows = kind === "items"/);
+  assert.match(screen,/snapshot\.parties\.filter\(party => !party\.off && party\.c === \(kind === "customers" \? 1 : 0\)\)/);
+  assert.match(screen,/const exportData = \(\) =>/);
+  assert.match(screen,/getItemStock\(item, branchId\)/);
 });
 
 
