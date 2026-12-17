@@ -12,6 +12,8 @@ import { type SyncModeName, type SyncSide } from "@/components/sync-management-s
 import SyncWorkspaceScreen from "@/components/sync-workspace-screen";
 import SystemLogo from "@/components/system-logo";
 import LicenseGate, { type LicenseStatus } from "@/components/license-gate";
+import LicenseHomeCard from "@/components/license-home-card";
+import { licenseApiUrl } from "@/lib/license-server";
 import { DEFAULT_PLATFORM_CATALOG, normalisePlatformCatalog, pagesForDomain, type PlatformCatalog } from "@/lib/platform-catalog";
 
 const PAGE_ICONS: Record<string, string> = {
@@ -216,17 +218,6 @@ export default function HomePage() {
   async function refreshLicense(session: AuthSession) {
     const platform: "web" | "windows" = session.localUser ? "windows" : "web";
     const db = localDb();
-    const desktopBridge = (window as Window & { rrrDesktop?: { offlineOnly?: boolean } }).rrrDesktop;
-    if (desktopBridge?.offlineOnly && session.localUser && !session.remoteStaff) {
-      const deviceId = await getLocalClientId();
-      setLicenseDeviceId(deviceId);
-      setLicensePlatform("windows");
-      setLicenseMessage("");
-      setLicenseTrialEndsAt("");
-      await db.kv.put({ key: "licenseState", value: { status: "active", localOnly: true, checkedAt: new Date().toISOString() } });
-      setLicenseStatus("active");
-      return;
-    }
     const deviceId = await getLocalClientId();
     setLicenseDeviceId(deviceId);
     setLicensePlatform(platform);
@@ -273,7 +264,7 @@ export default function HomePage() {
       if (bearer) headers.Authorization = "Bearer " + bearer;
       const payload: Record<string, string> = { deviceId, platform, username: session.user.username };
       if (platform === "windows") payload.deviceSecret = await getLocalDeviceSecret();
-      const response = await fetch("/api/license/check", {
+      const response = await fetch(licenseApiUrl("/api/license/check"), {
         method: "POST", headers, body: JSON.stringify(payload)
       });
       const data = await response.json();
@@ -1629,6 +1620,7 @@ export default function HomePage() {
             )}
             {pageIsHome ? (
               <div className="dashboard-content">
+                <LicenseHomeCard status={licenseStatus === "active" ? "active" : "trial"} platform={licensePlatform} deviceId={licenseDeviceId} trialEndsAt={licenseTrialEndsAt} username={auth.user.username} auth={auth} onRetry={() => refreshLicense(auth)} />
                 <section className="setup-banner">
                   <div className="setup-copy">
                     <small>خطة البداية</small>
