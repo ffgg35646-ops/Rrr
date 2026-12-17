@@ -2461,3 +2461,17 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   background: color-mix(in srgb, var(--rrr-theme-accent, #8354c5), #fff 90%) !important;
   color: var(--rrr-theme-primary, #683ba6) !important;
 }
+
+
+/* Soft violet replacements for the former turquoise and sky-blue accents. */
+.nav-group:first-of-type .group-icon { color: #cbb8ed !important; }
+.metric-card.emerald::before { background: #e9e0f8 !important; opacity: .32 !important; }
+.emerald .metric-icon {
+  background: #f2ecfb !important;
+  color: #c1a8e9 !important;
+}
+.metric-card.cyan::before { background: #e6dcf7 !important; opacity: .32 !important; }
+.cyan .metric-icon {
+  background: #f1ebfa !important;
+  color: #bda2e8 !important;
+}
