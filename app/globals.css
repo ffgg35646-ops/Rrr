@@ -2084,31 +2084,6 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 }
 
 
-/* Batch 14 — full-width subscription strip above the user/branch toolbar */
-.topbar {
- position:relative!important;height:100px!important;min-height:100px!important;
- padding:34px 21px 0!important;align-items:center!important;background:#fff!important;
-}
-.topbar::before {
- content:"نظام السيستم لإدارة أعمالك  ·  اشترك الآن";
- position:absolute;top:0;right:0;left:0;height:30px;display:flex;align-items:center;
- padding:0 21px;background:#f28b24;color:#fff;font-size:11px;font-weight:800;
- letter-spacing:.1px;border-bottom:1px solid #e77e17;
-}
-.topbar-right,.topbar-left {min-width:0}
-@media(max-width:900px) {
- .topbar {height:auto!important;min-height:104px!important;padding:34px 12px 10px!important;align-items:flex-start!important;flex-direction:column!important;gap:8px!important}
- .topbar::before {padding:0 12px;font-size:10px}
- .topbar-right,.topbar-left {width:100%;flex-wrap:wrap}
- .topbar-left {gap:6px}
-}
-@media(max-width:520px) {
- .topbar {min-height:118px!important}
- .topbar-left .database-chip {display:none}
- .topbar-left .connection-chip {font-size:9px}
-}
-
-
 /* Invoice template paper options */
 .rrr-invoice-print-document.a5:not(.thermal) { width:148mm !important; min-height:210mm !important; }
 .rrr-invoice-print-document.landscape:not(.thermal) { width:297mm !important; min-height:210mm !important; }

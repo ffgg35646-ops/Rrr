@@ -102,6 +102,7 @@ async function passwordDigest(password: string, salt: string) {
 
 export default function HomePage() {
   const [auth, setAuth] = useState<AuthSession | null>(null);
+  const [startupReady, setStartupReady] = useState(false);
   const [snapshot, setSnapshot] = useState<ShopSnapshot>(EMPTY_SNAPSHOT);
   const [isOnline, setIsOnline] = useState(true);
   const [isDesktopApp, setIsDesktopApp] = useState(false);
@@ -616,6 +617,15 @@ export default function HomePage() {
         const savedCatalog = await db.kv.get("platformCatalog");
         const startupCatalog = savedCatalog?.value ? normalisePlatformCatalog(savedCatalog.value) : DEFAULT_PLATFORM_CATALOG;
         if (savedCatalog?.value) setPlatformCatalog(startupCatalog);
+        // Restore the saved login immediately, before any network request for catalog updates.
+        const savedAuth = await db.kv.get("auth");
+        if (savedAuth?.value && !desktop && !(savedAuth.value as AuthSession).localUser) {
+          const restoredSession = savedAuth.value as AuthSession;
+          setLicenseStatus("trial");
+          setAuth(restoredSession);
+          const landing = startupCatalog.systems.find(item => item.enabled && item.key === restoredSession.user.businessDomainKey);
+          if (landing) setActivePage(landing.targetPage);
+        }
         if (!desktop && navigator.onLine) {
           try {
             const catalogResponse = await fetch("/api/platform/catalog", { cache: "no-store" });
@@ -673,19 +683,13 @@ export default function HomePage() {
             const firstActive = users.find((user) => user.active);
             if (firstActive) setSelectedLocalUser(firstActive.id);
         }
-        const savedAuth = await db.kv.get("auth");
         const savedSnapshot = await db.kv.get("snapshot");
-        if (savedAuth?.value && !desktop && !(savedAuth.value as AuthSession).localUser) {
-          const restoredSession = savedAuth.value as AuthSession;
-          setLicenseStatus("trial");
-          setAuth(restoredSession);
-          const landing = startupCatalog.systems.find(item => item.enabled && item.key === restoredSession.user.businessDomainKey);
-          if (landing) setActivePage(landing.targetPage);
-        }
         if (savedSnapshot?.value) setSnapshot(normaliseSnapshot(savedSnapshot.value as Partial<ShopSnapshot>));
         setPendingCount(desktop ? 0 : await db.pending.count());
       } catch {
         setSyncMessage("تعذر فتح قاعدة البيانات المحلية في هذا المتصفح.");
+      } finally {
+        setStartupReady(true);
       }
     })();
 
@@ -1338,6 +1342,19 @@ export default function HomePage() {
     );
   }
 
+  if (!startupReady) {
+    return (
+      <div className="login-screen">
+        <div className="login-card" role="status" aria-live="polite">
+          <div className="login-brand">
+            <div className="login-mark"><SystemLogo /></div>
+            <div><strong>السيستم</strong><small>جارٍ تجهيز مساحة العمل</small></div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (!auth) {
     return (
       <div className="login-screen">
@@ -1662,17 +1679,6 @@ export default function HomePage() {
             {pageIsHome ? (
               <div className="dashboard-content">
                 <LicenseHomeCard status={licenseStatus === "active" ? "active" : "trial"} platform={licensePlatform} deviceId={licenseDeviceId} trialEndsAt={licenseTrialEndsAt} linkStatus={licenseLinkStatus} username={auth.user.username} auth={auth} onRetry={() => refreshLicense(auth)} />
-                <section className="setup-banner">
-                  <div className="setup-copy">
-                    <small>خطة البداية</small>
-                    <b>جاهز لبدء إدارة محلك؟</b>
-                    <span>أكمل الخطوات الأساسية لتجهيز نظامك والانطلاق بثقة.</span>
-                  </div>
-                  <button className="gold-button setup-button" onClick={() => setActivePage("الأصناف")}>ابدأ الخطوة <span>←</span></button>
-                  <div className="setup-progress"><b>0%</b><span /></div>
-                  <div className="setup-count"><b>خلصت 0 من 11</b><small>خطوات البداية تساعدك على تهيئة لوحة التحكم والبدء ببياناتك.</small></div>
-                </section>
-
                 <section className="welcome-row">
                   <div>
                     <h1>صباح الخير، <span>{auth.user.username}</span> <i>✦</i></h1>
