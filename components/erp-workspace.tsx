@@ -17,7 +17,7 @@ import LocalBackupScreen from "@/components/local-backup-screen";
 import NotesScreen from "@/components/notes-screen";
 import InvoiceManagementScreen from "@/components/invoice-management-screen";
 import type { AuthSession } from "@/lib/local-db";
-import { useDeferredValue, useEffect, useMemo, useRef, useState, type FormEvent, type ChangeEvent, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type ButtonHTMLAttributes, Fragment } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type FormEvent, type ChangeEvent, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type ButtonHTMLAttributes, Fragment, createContext, useContext } from "react";
 import { createPortal } from "react-dom";
 import {
   formatMoney, getAvailableReturnQuantity, getItemStock,
@@ -34,7 +34,11 @@ type Props = {
   onAuthSessionUpdate?: (session: AuthSession) => void;
   onNavigate?: (page: string) => void;
   allowedSystemKeys?: string[];
+  textOverrides?: Record<string, string>;
 };
+
+const PageTextOverridesContext = createContext<Record<string, string>>({});
+const usePageText = (value: string) => useContext(PageTextOverridesContext)[value] || value;
 
 const ACCOUNTS = ["الخزينة", "البنك", "المحفظة"];
 const BUSINESS_SYSTEM_PAGES = ["نظام الكاشير", "نظام إدارة العيادات", "نظام إدارة الصيدليات", "نظام إدارة الجيمات", "نظام إدارة العقارات", "نظام إدارة محلات الكمبيوتر", "نظام إدارة مكاتب المحاماة", "نظام إدارة قطع الغيار", "نظام إدارة صالونات الحلاقة", "نظام إدارة حجز الطيران", "نظام إدارة مدارس تعليم القيادة", "نظام إدارة المطاعم"];
@@ -107,13 +111,14 @@ function categoriesFor(snapshot: ShopSnapshot): string[] {
 }
 
 function Panel({ title, hint, children }: { title?: string; hint?: string; children: ReactNode }) {
+  const displayText = usePageText;
   return <section className="erp-panel">
-    {(title || hint) && <header className="erp-panel-heading">{title && <h2>{title}</h2>}{hint && <small>{hint}</small>}</header>}
+    {(title || hint) && <header className="erp-panel-heading">{title && <h2>{displayText(title)}</h2>}{hint && <small>{displayText(hint)}</small>}</header>}
     {children}
   </section>;
 }
 function Field({ label, children }: { label: string; children: ReactNode }) {
-  return <label className="erp-field"><span>{label}</span>{children}</label>;
+  return <label className="erp-field"><span>{usePageText(label)}</span>{children}</label>;
 }
 function TextInput(props: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} />;
@@ -122,7 +127,8 @@ function SelectInput(props: SelectHTMLAttributes<HTMLSelectElement>) {
   return <select {...props} />;
 }
 function DataTable({ headers, children }: { headers: string[]; children: ReactNode }) {
-  return <div className="erp-table-wrap"><table className="erp-table"><thead><tr>{headers.map((h) => <th key={h}>{h}</th>)}</tr></thead><tbody>{children}</tbody></table></div>;
+  const displayText = usePageText;
+  return <div className="erp-table-wrap"><table className="erp-table"><thead><tr>{headers.map((h) => <th key={h}>{displayText(h)}</th>)}</tr></thead><tbody>{children}</tbody></table></div>;
 }
 function Empty({ children = "لا توجد بيانات مسجلة." }: { children?: ReactNode }) {
   return <tr><td className="erp-empty" colSpan={12}>{children}</td></tr>;
@@ -131,7 +137,8 @@ function Action({ children, kind = "primary", ...props }: ButtonHTMLAttributes<H
   return <button {...props} className={"erp-action " + kind + (props.className ? " " + props.className : "")}>{children}</button>;
 }
 function SummaryCards({ items }: { items: Array<[string, string | number]> }) {
-  return <div className="erp-summary-grid">{items.map(([label, value]) => <article className="erp-summary" key={label}><small>{label}</small><b>{value}</b></article>)}</div>;
+  const displayText = usePageText;
+  return <div className="erp-summary-grid">{items.map(([label, value]) => <article className="erp-summary" key={label}><small>{displayText(label)}</small><b>{value}</b></article>)}</div>;
 }
 function dateText(value: string) {
   const date = new Date(value);
@@ -296,7 +303,7 @@ function BarcodePattern({ value }: { value: string }) {
   </div>;
 }
 
-export default function ErpWorkspace({ page, snapshot, onCommit, userRole, username, authSession, onAuthSessionUpdate, onNavigate, allowedSystemKeys }: Props) {
+export default function ErpWorkspace({ page, snapshot, onCommit, userRole, username, authSession, onAuthSessionUpdate, onNavigate, allowedSystemKeys, textOverrides = {} }: Props) {
   const activeBranches = snapshot.branches.filter((branch) => !branch.off);
   const activeItems = snapshot.items.filter((item) => !item.off);
   const activeParties = snapshot.parties.filter((party) => !party.off);
@@ -5375,12 +5382,12 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     return <Panel title={page}><p className="erp-muted">هذه الشاشة غير مفعّلة بعد.</p></Panel>;
   }
 
-  return <div className="erp-workspace">
+  return <PageTextOverridesContext.Provider value={textOverrides}><div className="erp-workspace">
     <div className="erp-page-title">
-      <div><span>REE ERP</span><h1>{page}</h1></div>
+      <div><span>REE ERP</span><h1>{usePageText(page)}</h1></div>
       <small>بيانات محدثة من قاعدة المتجر · {new Date().toLocaleDateString("ar-EG")}</small>
     </div>
     {PageContent()}
     {messageBox()}
-  </div>;
+  </div></PageTextOverridesContext.Provider>;
 }
