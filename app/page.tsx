@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   AuthSession, EMPTY_SNAPSHOT, LocalOperation, ShopSnapshot, localDb, type LocalUserRecord
 } from "@/lib/local-db";
@@ -12,6 +12,29 @@ import SyncManagementScreen, { type SyncModeName, type SyncSide } from "@/compon
 import SystemLogo from "@/components/system-logo";
 import LicenseGate, { type LicenseStatus } from "@/components/license-gate";
 import { DEFAULT_PLATFORM_CATALOG, normalisePlatformCatalog, pagesForDomain, type PlatformCatalog } from "@/lib/platform-catalog";
+
+const PAGE_ICONS: Record<string, string> = {
+  "الرئيسية": "⌂", "إضافة فاتورة": "🧾", "إضافة طلب شراء": "🛍️", "عروض الأسعار": "📑",
+  "المبيعات": "🛒", "المشتريات": "📦", "مرتجع مبيعات": "↩️", "مرتجع مشتريات": "↪️",
+  "السداد": "💳", "إضافة عملية دفع عميل": "💰", "نقاط البيع": "🧮",
+  "العملاء والموردون": "👥", "إضافة عميل": "👤", "إضافة مورد": "🏭",
+  "المخزون": "📦", "الأصناف": "🏷️", "تحويلات بين الفروع": "🔄", "الجرد": "📋",
+  "الخزينة": "🏦", "البنوك": "🏛️", "المحافظ": "👛", "المصروفات والإيرادات": "💵",
+  "الحسابات": "🧮", "كشف حساب تفصيلي": "📃", "مركز التقارير": "📊",
+  "مركز الاستعلامات": "🔎", "تقارير المبيعات": "📈", "تقارير المخزون": "📦",
+  "المستخدمين": "👥", "الفروع": "🏢", "الإعدادات": "⚙️", "النسخ الاحتياطي": "💾",
+  "الورديات": "🕒", "الموافقات": "✅", "المشاريع والمهام": "🗂️", "ملاحظاتي": "📝",
+  "نظام إدارة المطاعم": "🍽️", "نظام إدارة الملابس": "👕", "نظام إدارة العيادات": "🩺",
+  "نظام إدارة الصيدليات": "💊", "نظام إدارة الجيمات": "🏋️", "نظام إدارة العقارات": "🏠"
+};
+function pageIcon(label: string, group = ""): string {
+  if (PAGE_ICONS[label]) return PAGE_ICONS[label];
+  if (group === "التقارير") return "📊";
+  if (group === "الخزينة والمالية") return "💼";
+  if (group === "المخزون والأصناف") return "📦";
+  if (group === "إدارة النظام") return "⚙️";
+  return "📁";
+}
 
 const ACCOUNT_NAMES = ["الخزينة", "البنك", "المحفظة"];
 function friendlyError(error: unknown, fallback: string) {
@@ -1454,7 +1477,14 @@ export default function HomePage() {
         <span className={"mobile-online-dot " + (isOnline ? "is-online" : "is-offline")} />
       </div>
 
-      <div className="app-shell">
+      <div className="app-shell" style={{
+          "--rrr-theme-bg": platformCatalog.appearance?.background || "#f4f5f8",
+          "--rrr-theme-surface": platformCatalog.appearance?.surface || "#ffffff",
+          "--rrr-theme-side": platformCatalog.appearance?.sidebar || "#49338f",
+          "--rrr-theme-primary": platformCatalog.appearance?.primary || "#593ba6",
+          "--rrr-theme-accent": platformCatalog.appearance?.accent || "#7654c5",
+          "--rrr-theme-text": platformCatalog.appearance?.text || "#29283d"
+        } as CSSProperties}>
         <aside className={"sidebar" + (mobileNavOpen ? " open" : "")}>
           <div className="brand">
             <div className="brand-logo"><SystemLogo /></div>
@@ -1476,7 +1506,7 @@ export default function HomePage() {
               className={"nav-home" + (pageIsHome ? " active" : "")}
               onClick={() => { setActivePage("الرئيسية"); setMobileNavOpen(false); }}
             >
-              <span className="nav-icon">▦</span><span>الرئيسية</span><i />
+              <span className="nav-icon">⌂</span><span>الرئيسية</span><i />
             </button>
 
             {navGroups.map(({ group, items }) => (
@@ -1490,7 +1520,7 @@ export default function HomePage() {
               >
                 <summary>
                   <span className="group-icon">
-                    {group === "العمليات" ? "▣" : group === "المخزون والأصناف" ? "⬡" : group === "الخزينة والمالية" ? "▤" : group === "التقارير" ? "▥" : group === "الأنظمة المتخصصة" ? "▦" : "♙"}
+                    {group === "العمليات" ? "🧾" : group === "المخزون والأصناف" ? "📦" : group === "الخزينة والمالية" ? "💰" : group === "التقارير" ? "📊" : group === "الأنظمة المتخصصة" ? "🧩" : group === "إدارة النظام" ? "⚙️" : "👤"}
                   </span>
                   <span className="group-copy">
                     <b>{group}</b>
@@ -1510,7 +1540,8 @@ export default function HomePage() {
                       className={"nav-item" + (activePage === item.targetPage ? " active" : "")}
                       onClick={() => { if (item.targetPage.startsWith("external:")) window.open(item.targetPage.slice("external:".length), "_blank", "noopener,noreferrer"); else setActivePage(item.targetPage); setMobileNavOpen(false); }}
                     >
-                      {item.label}
+                      <span className="nav-item-icon" aria-hidden="true">{pageIcon(item.label, group)}</span>
+                      <span className="nav-item-label">{item.label}</span>
                     </button>
                   ))}
                   {items.length === 0 && navSearch.trim() && <span className="nav-empty">لا توجد نتائج</span>}
