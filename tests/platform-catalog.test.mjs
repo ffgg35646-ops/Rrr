@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalisePlatformCatalog, pagesForDomain } from "../lib/platform-catalog.ts";
+import { normalisePlatformCatalog, pagesForDomain, removeCustomSystem, removePageFromEverywhere, removePageFromSystem } from "../lib/platform-catalog.ts";
 
 test("owner-managed custom domains expose only the pages assigned by the owner", () => {
   const catalog = normalisePlatformCatalog({
@@ -75,4 +75,51 @@ test("renaming a managed domain preserves page access through its previous name"
 
   assert.deepEqual([...pagesForDomain(catalog, "custom", "مركز خدمة جديد")], ["custom-page:service"]);
   assert.deepEqual([...pagesForDomain(catalog, "custom", "مركز الخدمة القديم")], ["custom-page:service"]);
+});
+
+
+test("removing a page from one system leaves the page and other system assignments intact", () => {
+  const original = normalisePlatformCatalog({});
+  const updated = removePageFromSystem(original, "clothing-commerce", "page:المشتريات");
+
+  const clothing = updated.systems.find(system => system.key === "clothing-commerce");
+  const restaurant = updated.systems.find(system => system.key === "restaurant");
+  assert.equal(clothing.pageIds.includes("page:المشتريات"), false);
+  assert.equal(restaurant.pageIds.includes("page:المشتريات"), true);
+  assert.equal(updated.pages.find(page => page.id === "page:المشتريات").enabled, true);
+});
+
+test("removing a built-in page globally disables it and clears every assignment without deleting its definition", () => {
+  const original = normalisePlatformCatalog({});
+  const updated = removePageFromEverywhere(original, "page:المبيعات");
+
+  assert.equal(updated.pages.some(page => page.id === "page:المبيعات"), true);
+  assert.equal(updated.pages.find(page => page.id === "page:المبيعات").enabled, false);
+  assert.equal(updated.systems.every(system => !system.pageIds.includes("page:المبيعات")), true);
+  assert.equal(updated.customDomains.every(domain => !domain.pageIds.includes("page:المبيعات")), true);
+});
+
+test("removing an owner-created page deletes it and clears its system/domain links", () => {
+  const original = normalisePlatformCatalog({
+    pages: [{ id: "custom-page:returns", label: "طلبات الإرجاع", targetPage: "المبيعات", group: "صفحات مخصصة", enabled: true }],
+    systems: [{ key: "custom-repairs", name: "الصيانة", targetPage: "المبيعات", enabled: true, pageIds: ["page:المبيعات", "custom-page:returns"] }],
+    customDomains: [{ id: "domain-repairs", name: "مركز الصيانة", enabled: true, pageIds: ["custom-page:returns"] }]
+  });
+  const updated = removePageFromEverywhere(original, "custom-page:returns");
+
+  assert.equal(updated.pages.some(page => page.id === "custom-page:returns"), false);
+  assert.equal(updated.systems.find(system => system.key === "custom-repairs").pageIds.includes("custom-page:returns"), false);
+  assert.equal(updated.customDomains[0].pageIds.includes("custom-page:returns"), false);
+});
+
+test("only owner-created systems can be hard-deleted from the catalogue", () => {
+  const original = normalisePlatformCatalog({
+    systems: [{ key: "custom-repairs", name: "الصيانة", targetPage: "المبيعات", enabled: true, pageIds: ["page:المبيعات"] }]
+  });
+  const withCustomRemoved = removeCustomSystem(original, "custom-repairs");
+  const builtInUnaffected = removeCustomSystem(original, "clothing-commerce");
+
+  assert.equal(withCustomRemoved.systems.some(system => system.key === "custom-repairs"), false);
+  assert.equal(withCustomRemoved.systems.some(system => system.key === "clothing-commerce"), true);
+  assert.equal(builtInUnaffected.systems.some(system => system.key === "clothing-commerce"), true);
 });
