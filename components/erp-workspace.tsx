@@ -4366,8 +4366,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
             </nav>
             <div className="query-side-links">
               <b>التقارير التحليلية السريعة</b>
-              <button type="button" onClick={() => openReport("suppliers_analysis")}>تحليل الموردين</button>
-              <button type="button" onClick={() => openReport("branches_compare")}>مقارنة الفروع</button>
+              <button type="button" onClick={(event) => { openReport("suppliers_analysis"); (event.currentTarget.closest("details") as HTMLDetailsElement | null)?.removeAttribute("open"); }}>تحليل الموردين</button>
+              <button type="button" onClick={(event) => { openReport("branches_compare"); (event.currentTarget.closest("details") as HTMLDetailsElement | null)?.removeAttribute("open"); }}>مقارنة الفروع</button>
             </div>
             <div className="query-side-foot"><span>مصدر البيانات: قاعدة المتجر</span><b>{snapshot.docs.length.toLocaleString("en")} مستند</b></div>
           </div>
