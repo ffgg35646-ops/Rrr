@@ -73,7 +73,7 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession,onAu
  const defaults={
   general:{companyName:snapshot.name||"REE لإدارة المحل",country:"جمهورية مصر العربية",city:"",governorate:"",businessRegistrationNumber:"",taxNumber:"",language:"العربية",timezone:"Africa/Cairo",logoDataUrl:""},
   sales:{allowEditInvoiceNo:false,allowEditSalesAccount:false,enableSalesResponsible:false,showCustomerPurchaseNumbers:false,allowEditPrice:true,enableMinimumSalePrice:false,allowBelowCostSale:false,groupSimilarProductsOnShortage:false,itemDiscount:false,invoiceDiscount:true,accountingDiscount:false,allowCreateProductInInvoice:false,enableSettlement:false},
-  pos:{defaultPaymentMethod:"نقدي",allowedPaymentMethods:[],templateId:"",printAfterCreate:true,showInvoiceAfterCreate:false,showOnScreenKeypad:false},
+  pos:{defaultPaymentMethod:"نقدي",allowedPaymentMethods:[] as string[],templateId:"",printAfterCreate:true,showInvoiceAfterCreate:false,showOnScreenKeypad:false},
   purchases:{allowEditPrice:true,itemDiscount:true,invoiceDiscount:true,requireApproval:false},
   inventory:{defaultTaxId:"",allowNegativeStock:false},
   clients:{allowEditAccount:false,enableResponsibleEmployee:false},
