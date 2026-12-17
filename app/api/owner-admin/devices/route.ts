@@ -71,7 +71,6 @@ export async function PATCH(request: Request) {
     } else {
       const now = new Date();
       const status = current.activatedAt ? "active" : current.trialEndsAt.getTime() > now.getTime() ? "trial" : "activation_required";
-      const linkedRecords = await devices.find(linkedFilter).toArray();
       await devices.updateMany(linkedFilter, {
         $set: { status: current.activatedAt ? "active" : status },
         $unset: { blockedAt: "", blockedReason: "" }
