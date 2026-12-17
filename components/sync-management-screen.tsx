@@ -76,7 +76,7 @@ export default function SyncManagementScreen({
     <section dir="rtl" style={{ display: "grid", gap: 16, color: "#172b46" }}>
       <header style={{ ...panel, background: "#f8fafc" }}>
         <div>
-          <h1 style={{ margin: "0 0 8px", fontSize: 24 }}>مركز المزامنة</h1>
+          <h2 style={{ margin: "0 0 8px", fontSize: 19 }}>حالة المزامنة</h2>
           <p style={{ margin: 0, color: "#5b687a", lineHeight: 1.9 }}>
             اختر طريقة واحدة للمزامنة بين الموقع وبرنامج Windows. الوضع اليدوي يحتاج ضغطة في كل مرة. الوضع التلقائي يجعل هذا الجهاز هو المسؤول عن دورة المزامنة الكاملة، بينما يستقبل الجهاز الآخر التغييرات ويرسل عملياته المحفوظة دون تشغيل دورة مزامنة كاملة ثانية.
           </p>
