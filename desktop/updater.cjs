@@ -95,11 +95,14 @@ function schedulePortableReplacement(stagedExe, targetExe, releaseTag) {
     "if (Test-Path -LiteralPath $target) { Move-Item -LiteralPath $target -Destination $backup -Force }",
     "try {",
     "  Move-Item -LiteralPath $replacement -Destination $target -Force",
-    "  Start-Process -FilePath $target",
-    "  Start-Sleep -Seconds 3",
+    "  $newProcess = Start-Process -FilePath $target -PassThru",
+    "  Start-Sleep -Seconds 15",
+    "  $newProcess.Refresh()",
+    "  if ($newProcess.HasExited) { throw 'Updated application exited during startup.' }",
     "  if (Test-Path -LiteralPath $backup) { Remove-Item -LiteralPath $backup -Force }",
     "} catch {",
-    "  if ((-not (Test-Path -LiteralPath $target)) -and (Test-Path -LiteralPath $backup)) { Move-Item -LiteralPath $backup -Destination $target -Force }",
+    "  if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Force }",
+    "  if (Test-Path -LiteralPath $backup) { Move-Item -LiteralPath $backup -Destination $target -Force }",
     "  exit 22",
     "}"
   ].join("\r\n");
