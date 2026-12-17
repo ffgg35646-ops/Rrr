@@ -71,8 +71,7 @@ export const PAGE_GROUPS: Record<string, string[]> = {
   "المخزون والأصناف": ["المخزون", "الأصناف", "تحويلات بين الفروع", "مخزون أول المدة", "الجرد", "تسوية سريعة", "التوالف والهالك", "ملصقات الباركود"],
   "الخزينة والمالية": ["المالية والمحاسبة", "الورديات", "الخزينة", "المصروفات والإيرادات", "الحسابات", "كشف حساب تفصيلي", "العملاء والموردون", "إضافة عميل", "إضافة مورد", "البنوك", "الرصيد الافتتاحي", "الشيكات", "تقارير البنوك", "المطابقة البنكية", "المحافظ", "التحويلات المالية"],
   "التقارير": ["مركز التقارير", "تقارير المبيعات", "نظام إدارة الموارد البشرية (HRMS)", "التقارير المالية والموارد البشرية", "مركز الاستعلامات", "تقارير المخزون", "تقارير الحسابات", "الحسابات الختامية"],
-  "إدارة النظام": ["المستخدمين", "المستخدمين المحليين", "ربط الجهاز والمزامنة", "مركز المزامنة", "استيراد البيانات", "النسخ الاحتياطي", "الفروع", "البائعين", "العمولات", "الإعدادات"],
-  "مساحتي": ["ملاحظاتي"],
+  "إدارة النظام": ["المستخدمين", "المستخدمين المحليين", "ربط الجهاز والمزامنة", "مركز المزامنة", "استيراد البيانات", "النسخ الاحتياطي", "الفروع", "البائعين", "العمولات", "الإعدادات", "ملاحظاتي"],
   "الأنظمة المتخصصة": ["دليل الأنظمة", "نظام الكاشير", "نظام إدارة المطاعم", "نظام إدارة الملابس", "نظام إدارة العيادات", "نظام إدارة الصيدليات", "نظام إدارة الجيمات", "نظام إدارة العقارات", "نظام إدارة محلات الكمبيوتر", "نظام إدارة مكاتب المحاماة", "نظام إدارة قطع الغيار", "نظام إدارة صالونات الحلاقة", "نظام إدارة حجز الطيران", "نظام إدارة مدارس تعليم القيادة", "إدارة العملاء والصفقات", "المشاريع والمهام", "الموافقات", "المنيو الإلكتروني", "إدارة نشاط الملابس"]
 };
 
@@ -87,7 +86,7 @@ function isSafeExternalHttpUrl(value: string): boolean {
   }
 }
 const pageEntries: PlatformPage[] = Object.entries(PAGE_GROUPS).flatMap(([group, pages]) =>
-  pages.map((targetPage) => ({ id: idForPage(targetPage), label: targetPage, targetPage, group, enabled: true }))
+  pages.map((targetPage) => ({ id: idForPage(targetPage), label: targetPage === "ملاحظاتي" ? "النوت" : targetPage, targetPage, group, enabled: true }))
 );
 
 const common = ["المبيعات", "إضافة فاتورة", "المخزون", "الأصناف", "العملاء والموردون", "مركز التقارير"];
@@ -111,7 +110,7 @@ const systemDefinitions: Array<{ key: string; name: string; target: string; page
 export const DEFAULT_PLATFORM_CATALOG: PlatformCatalog = {
   pages: pageEntries,
   systems: systemDefinitions.map((system) => {
-    const pageIds = [...new Set([ "page:الرئيسية", ...system.pages.map(idForPage) ])];
+    const pageIds = [...new Set([ "page:الرئيسية", "page:ملاحظاتي", ...system.pages.map(idForPage) ])];
     const dashboardCards = system.pages.filter((page) => page !== system.target && page !== "مركز التقارير" && pageEntries.some((entry) => entry.targetPage === page)).slice(0, 6).map((page, index) => ({
       id: "default-" + system.key + "-" + index,
       label: page,
@@ -124,7 +123,7 @@ export const DEFAULT_PLATFORM_CATALOG: PlatformCatalog = {
   customDomains: [],
   appearance: { ...DEFAULT_PLATFORM_APPEARANCE },
   groupOrder: Object.keys(PAGE_GROUPS),
-  groupIcons: { "العمليات": "🧾", "المخزون والأصناف": "📦", "الخزينة والمالية": "💰", "التقارير": "📊", "إدارة النظام": "⚙️", "مساحتي": "👤", "الأنظمة المتخصصة": "🧩" }
+  groupIcons: { "العمليات": "🧾", "المخزون والأصناف": "📦", "الخزينة والمالية": "💰", "التقارير": "📊", "إدارة النظام": "⚙️", "الأنظمة المتخصصة": "🧩" }
 };
 
 export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
@@ -135,7 +134,7 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
   const savedRules = Array.isArray(source.customDomains) ? source.customDomains : [];
   const pages = defaults.pages.map((item) => {
     const saved = savedPages.find((entry) => entry && typeof entry === "object" && String((entry as PlatformPage).id) === item.id) as Partial<PlatformPage> | undefined;
-    return saved ? { ...item, ...saved, id: item.id, targetPage: item.targetPage, group: item.group, sortOrder: Number.isFinite(Number(saved.sortOrder)) ? Number(saved.sortOrder) : defaults.pages.indexOf(item), contentLabels: saved.contentLabels && typeof saved.contentLabels === "object" ? saved.contentLabels : {} } as PlatformPage : { ...item, sortOrder: defaults.pages.indexOf(item), contentLabels: {} };
+    return saved ? { ...item, ...saved, id: item.id, label: item.targetPage === "ملاحظاتي" ? "النوت" : item.label, targetPage: item.targetPage, group: item.group, sortOrder: Number.isFinite(Number(saved.sortOrder)) ? Number(saved.sortOrder) : defaults.pages.indexOf(item), contentLabels: saved.contentLabels && typeof saved.contentLabels === "object" ? saved.contentLabels : {} } as PlatformPage : { ...item, sortOrder: defaults.pages.indexOf(item), contentLabels: {} };
   });
   for (const raw of savedPages) {
     if (!raw || typeof raw !== "object") continue;
@@ -151,7 +150,7 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
   }
   const systems = defaults.systems.map((item) => {
     const saved = savedSystems.find((entry) => entry && typeof entry === "object" && String((entry as PlatformSystem).key) === item.key) as Partial<PlatformSystem> | undefined;
-    return saved ? { ...item, ...saved, key: item.key, targetPage: item.targetPage, pageIds: Array.isArray(saved.pageIds) ? saved.pageIds.filter((id) => typeof id === "string") : item.pageIds, dashboardCards: Array.isArray(saved.dashboardCards) ? saved.dashboardCards.filter((card) => card && typeof card.id === "string" && typeof card.label === "string" && typeof card.targetPage === "string").map((card) => ({ ...card, icon: String(card.icon || "▣"), enabled: card.enabled !== false })) : item.dashboardCards } : item;
+    return saved ? { ...item, ...saved, key: item.key, targetPage: item.targetPage, pageIds: Array.isArray(saved.pageIds) ? [...new Set([...saved.pageIds.filter((id) => typeof id === "string"), "page:ملاحظاتي"])] : item.pageIds, dashboardCards: Array.isArray(saved.dashboardCards) ? saved.dashboardCards.filter((card) => card && typeof card.id === "string" && typeof card.label === "string" && typeof card.targetPage === "string").map((card) => ({ ...card, icon: String(card.icon || "▣"), enabled: card.enabled !== false })) : item.dashboardCards } : item;
   });
   for (const raw of savedSystems) {
     if (!raw || typeof raw !== "object") continue;
