@@ -3240,7 +3240,9 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       summary = [["إجمالي الأصول المتاحة",fmt(assetTotal)],["الخصوم المسجلة",fmt(payables)],["صافي الأصول بعد الخصوم",fmt(assetTotal-payables)]];
     } else if (report === "client_ledger" || report === "supplier_ledger") {
       headers = ["التاريخ","الوصف","رقم الحركة","مدين / زيادة","دائن / نقص","الرصيد"];
-      rows = <>{ledgerParty && <tr><td colSpan={5}>الرصيد الافتتاحي المستنتج</td><td>{fmt(openingBalance + sum(allPartyMoves.filter((m) => from && m.date < from).map((m) => m.amount)))}</td></tr>}{ledgerRows.map((r,i)=><tr key={i}>{r.map((v,j)=><td key={j}>{v}</td>)}</tr>)}</>;
+      rows = ledgerParty
+        ? <>{<tr><td colSpan={5}>الرصيد الافتتاحي المستنتج</td><td>{fmt(openingBalance + sum(allPartyMoves.filter((m) => from && m.date < from).map((m) => m.amount)))}</td></tr>}{ledgerRows.map((r,i)=><tr key={i}>{r.map((v,j)=><td key={j}>{v}</td>)}</tr>)}</>
+        : <tr><td colSpan={6} className="erp-empty">اختر حسابًا لعرض كشف الحساب.</td></tr>;
       csvRows = ledgerRows;
       summary = [[ledgerParty ? ledgerParty.n : "الحساب",""+(ledgerParty ? fmt(ledgerParty.bal) : "اختر حسابًا لعرض كشفه")],["عدد الحركات",ledgerMoves.length]];
     } else if (report === "client_aging" || report === "supplier_aging") {
@@ -3377,6 +3379,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       if (!headers.length) headers = ["البيان"];
       if (!rows || (Array.isArray(rows) && rows.length === 0)) rows = <tr><td colSpan={headers.length} className="erp-empty">لا توجد سجلات مطابقة للفترة والفلاتر المحددة.</td></tr>;
     }
+    if (!headers.length) headers = ["البيان"];
+    if (!rows || (Array.isArray(rows) && rows.length === 0)) rows = <tr><td colSpan={headers.length} className="erp-empty">لا توجد بيانات مطابقة للفترة والفلاتر المحددة.</td></tr>;
     const applyExport = () => {
       if (!headers.length || !csvRows.length) return feedback("لا توجد بيانات مسجلة قابلة للتصدير لهذا التقرير.", "error");
       const htmlEscape = (value: unknown) => String(value ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
