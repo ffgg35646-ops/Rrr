@@ -86,6 +86,7 @@ export default function LicenseGate({ status, platform, deviceId, username, auth
             <button disabled={busy || code.length !== 40} style={{ border: 0, borderRadius: 9, padding: 13, background: "#183b61", color: "#fff", fontWeight: 700, opacity: busy || code.length !== 40 ? .55 : 1 }}>{busy ? "جارٍ التفعيل..." : "تفعيل الجهاز"}</button>
           </form>
         )}
+        <button type="button" onClick={() => void onRetry()} style={{ border: "1px solid #cbd5e1", borderRadius: 9, padding: 12, background: "#fff", color: "#183b61", fontWeight: 700 }}>إعادة التحقق من الترخيص عبر الإنترنت</button>
         {message && <p role="status" style={{ margin: 0, color: "#b42318", lineHeight: 1.8 }}>{message}</p>}
         {error && <p role="alert" style={{ margin: 0, color: "#b42318", lineHeight: 1.8 }}>{error}</p>}
         {whatsapp && <a href={contact} target="_blank" rel="noreferrer" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, border: "1px solid #9bd5bd", borderRadius: 9, padding: 12, color: "#087f5b", textDecoration: "none", fontWeight: 700 }}>تواصل مع الدعم عبر واتساب</a>}
