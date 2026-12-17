@@ -36,13 +36,13 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: "بيانات دخول المالك الأولية غير صحيحة." }, { status: 401 });
       }
       const initialEmail = String(process.env.OWNER_ADMIN_EMAIL || "ffgg35646@gmail.com").trim().toLowerCase();
-      if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(initialEmail)) {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(initialEmail)) {
         return NextResponse.json({ error: "إعداد بريد المالك الأولي غير صحيح." }, { status: 503 });
       }
       const credentials = { email: initialEmail, ...hashOwnerAdminPassword(password), updatedAt: new Date() };
       await collection.updateOne(
         { _id: "owner-global" },
-        { $setOnInsert: { ownerCredentials: credentials, updatedAt: new Date() } },
+        { $set: { ownerCredentials: credentials, updatedAt: new Date() } },
         { upsert: true }
       );
       const afterBootstrap = await collection.findOne({ _id: "owner-global" });
