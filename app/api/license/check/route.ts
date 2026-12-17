@@ -16,7 +16,7 @@ function durationMs(value: number, unit: "hours" | "days") {
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json() as { deviceId?: string; deviceSecret?: string; platform?: string; username?: string };
+    const body = await request.json() as { deviceId?: string; deviceSecret?: string; platform?: string; username?: string; trialStartedAt?: string };
     const deviceId = String(body.deviceId || "");
     const platform = body.platform === "web" || body.platform === "windows" ? body.platform as LicensePlatform : null;
     if (!platform || !/^[a-zA-Z0-9_-]{12,120}$/.test(deviceId)) {
@@ -61,6 +61,10 @@ export async function POST(request: Request) {
     const trialMs = durationMs(trialValue, trialUnit);
     const devices = db.collection<LicenseDeviceRecord>("license_devices");
     const now = new Date();
+    const requestedStart = body.trialStartedAt ? new Date(body.trialStartedAt) : now;
+    const initialTrialStart = Number.isFinite(requestedStart.getTime()) && requestedStart.getTime() <= now.getTime()
+      ? requestedStart
+      : now;
     const key = licenseDeviceKey(platform, deviceId);
     const existing = await devices.findOne({ _id: key });
     const deviceSecretHash = platform === "windows" ? hashSecret(deviceSecret) : undefined;
@@ -81,9 +85,9 @@ export async function POST(request: Request) {
           ...(linkedDevice ? { accountId: linkedDevice.accountId, storeId: linkedDevice.storeId } : {})
         },
         $setOnInsert: {
-          firstSeenAt: now,
-          trialStartedAt: now,
-          trialEndsAt: new Date(now.getTime() + trialMs),
+          firstSeenAt: initialTrialStart,
+          trialStartedAt: initialTrialStart,
+          trialEndsAt: new Date(initialTrialStart.getTime() + trialMs),
           status: "trial"
         }
       },
