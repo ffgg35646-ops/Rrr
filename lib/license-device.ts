@@ -43,7 +43,7 @@ export async function getLicenseAccessError(db: Db, platform: LicensePlatform, d
     return null;
   }
   if (record.trialEndsAt && record.trialEndsAt.getTime() <= Date.now()) {
-    return "انتهت فترة التجربة المجانية (7 أيام). أدخل كود التفعيل للمتابعة.";
+    return "انتهت الفترة التجريبية. أدخل كود التفعيل للمتابعة.";
   }
   return null;
 }
