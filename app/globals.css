@@ -761,10 +761,11 @@ button, input, select, textarea { color-scheme: light; }
 }
 body { background:#f4f7fb; color:#172b45; }
 button,a,.nav-group summary,.nav-item,.panel,.metric-card,.finance-card,.brand-logo,.top-icon {
- transition:color .18s ease,background-color .18s ease,border-color .18s ease,box-shadow .18s ease,transform .18s ease,filter .18s ease;
+ transition:color .12s ease,background-color .12s ease,border-color .12s ease;
 }
-button:not(:disabled):hover { filter:brightness(1.045); transform:translateY(-1px); box-shadow:0 7px 18px rgba(42,94,145,.13); }
-button:not(:disabled):active { transform:translateY(0) scale(.985); filter:brightness(.97); box-shadow:inset 0 2px 5px rgba(22,55,90,.12); }
+/* Keep pointer interaction lightweight on dense ERP tables and form screens. */
+button:not(:disabled):hover { filter:none; transform:none; box-shadow:none; }
+button:not(:disabled):active { transform:none; filter:none; box-shadow:none; }
 button:disabled { cursor:not-allowed; opacity:.58; }
 .sidebar { background:#fff; color:#203751; border-left-color:#e2eaf3; box-shadow:-8px 0 28px rgba(35,70,110,.035); }
 .brand { border-bottom-color:#e8eef5; }
