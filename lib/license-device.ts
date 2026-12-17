@@ -14,6 +14,8 @@ export type LicenseDeviceRecord = Document & {
   trialEndsAt: Date;
   activatedAt?: Date;
   activationCodeId?: string;
+  linkStatus?: "waiting_for_other_side" | "linked";
+  linkedAt?: Date;
   blockedAt?: Date;
   blockedReason?: string;
   userAgent?: string;
@@ -31,7 +33,12 @@ export async function getLicenseAccessError(db: Db, platform: LicensePlatform, d
     .findOne({ _id: licenseDeviceKey(platform, deviceId) });
   if (!record) return "هذا الجهاز غير مسجل في نظام التراخيص. افتح التطبيق واتصل بالإنترنت لإكمال تسجيله.";
   if (record.blockedAt) return "هذا الجهاز محظور من لوحة الإدارة. تواصل مع الدعم عبر واتساب.";
-  if (record.activatedAt) return null;
+  if (record.activatedAt) {
+    if (record.activationCodeId && record.linkStatus !== "linked") {
+      return "تم تفعيل هذا الطرف، لكن المزامنة تنتظر إدخال نفس كود التفعيل في الطرف الآخر لإكمال الربط.";
+    }
+    return null;
+  }
   if (record.trialEndsAt && record.trialEndsAt.getTime() <= Date.now()) {
     return "انتهت فترة التجربة المجانية (7 أيام). أدخل كود التفعيل للمتابعة.";
   }
