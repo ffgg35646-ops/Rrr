@@ -11,7 +11,7 @@ const MAX_DOWNLOAD_BYTES = 500 * 1024 * 1024;
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
 function compareVersions(left, right) {
-  const parse = (value) => String(value || "").replace(/^v/i, "").split(/[.+-]/)[0]
+  const parse = (value) => String(value || "").replace(/^v/i, "").split("-")[0].split("+")[0]
     .split(".").map((part) => Number.parseInt(part, 10) || 0);
   const a = parse(left);
   const b = parse(right);
@@ -211,9 +211,9 @@ function createPortableUpdater({ app, dialog, log, error, publish }) {
       "$target = " + quotePowerShell(target),
       "$staged = " + quotePowerShell(downloadedPath),
       "$backup = " + quotePowerShell(backupPath),
-      "$processId = " + String(process.pid),
+      "$rrrProcessId = " + String(process.pid),
       "try {",
-      "  Wait-Process -Id $processId -ErrorAction SilentlyContinue",
+      "  Wait-Process -Id $rrrProcessId -ErrorAction SilentlyContinue",
       "  Start-Sleep -Seconds 1",
       "  if (Test-Path -LiteralPath $backup) { Remove-Item -LiteralPath $backup -Force }",
       "  Move-Item -LiteralPath $target -Destination $backup -Force",
