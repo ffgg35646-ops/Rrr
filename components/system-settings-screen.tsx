@@ -69,7 +69,7 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession,onAu
  const get=<T,>(key:string,fallback:T):T=>(prefs[key]===undefined?fallback:prefs[key]) as T;
  const patch=(key:string,value:unknown)=>setPrefs(old=>({...old,[key]:value}));
  const defaults={
-  general:{companyName:snapshot.name||"REE لإدارة المحل",country:"جمهورية مصر العربية",city:"",governorate:"",language:"العربية"},
+  general:{companyName:snapshot.name||"REE لإدارة المحل",country:"جمهورية مصر العربية",city:"",governorate:"",businessRegistrationNumber:"",taxNumber:"",language:"العربية"},
   sales:{allowEditInvoiceNo:false,allowEditPrice:true,invoiceDiscount:true},
   pos:{defaultPaymentMethod:"نقدي",templateId:""},
   purchases:{allowEditPrice:true,itemDiscount:true,invoiceDiscount:true,requireApproval:false},
@@ -150,7 +150,9 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession,onAu
   {notice&&<div role="status" style={{background:"#effaf3",border:"1px solid #b7e4c7",padding:11,borderRadius:8,color:"#18794e"}}>{notice}</div>}
   {tab==="general"&&<section style={card}><h2>الإعدادات العامة</h2><div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:14}}>
    <Field label="اسم الشركة / المؤسسة *"><input style={input} value={String(general.companyName)} onChange={e=>updateObject("general",general,"companyName",e.target.value)}/></Field>
-   <Field label="الدولة"><select style={input} value={String(general.country)} onChange={e=>updateObject("general",general,"country",e.target.value)}><option>جمهورية مصر العربية</option><option>المملكة العربية السعودية</option></select></Field>
+   <Field label="الدولة"><select style={input} value={String(general.country)} onChange={e=>updateObject("general",general,"country",e.target.value)}>{["جمهورية مصر العربية","المملكة العربية السعودية","الإمارات العربية المتحدة","دولة الكويت","دولة قطر","مملكة البحرين","سلطنة عُمان","الجمهورية اليمنية","المملكة الأردنية الهاشمية","دولة فلسطين","الجمهورية اللبنانية","الجمهورية العربية السورية","جمهورية العراق","الجمهورية الجزائرية الديمقراطية الشعبية","المملكة المغربية","الجمهورية التونسية","دولة ليبيا","جمهورية السودان","جمهورية الصومال الفيدرالية","جمهورية جيبوتي","جمهورية القمر المتحدة","الجمهورية الإسلامية الموريتانية"].map(country=><option key={country}>{country}</option>)}</select></Field>
+   <Field label="السجل التجاري"><input style={input} value={String(general.businessRegistrationNumber||"")} onChange={e=>updateObject("general",general,"businessRegistrationNumber",e.target.value)}/></Field>
+   <Field label="الرقم الضريبي"><><input style={input} type="text" inputMode="numeric" maxLength={15} value={String(general.taxNumber||"")} onChange={e=>updateObject("general",general,"taxNumber",e.target.value.replace(/\\D/g,"").slice(0,15))}/><small style={{color:"#667085"}}>عادةً يتكون الرقم الضريبي من 15 رقمًا.</small></></Field>
    <Field label="المدينة"><input style={input} value={String(general.city)} onChange={e=>updateObject("general",general,"city",e.target.value)}/></Field>
    <Field label="المنطقة / المحافظة"><input style={input} value={String(general.governorate)} onChange={e=>updateObject("general",general,"governorate",e.target.value)}/></Field>
    <Field label="اللغة الافتراضية"><select style={input} value={String(general.language)} onChange={e=>updateObject("general",general,"language",e.target.value)}><option>العربية</option><option>English</option></select></Field>
