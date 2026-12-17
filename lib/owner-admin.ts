@@ -2,7 +2,7 @@ import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypt
 
 export type OwnerAdminClaims = { sub: "owner-admin"; username: string; exp: number };
 
-function ownerAdminSecret() {
+export function ownerAdminSecret() {
   const secret = process.env.OWNER_ADMIN_SECRET || process.env.SESSION_SECRET;
   if (!secret || secret.length < 32) {
     throw new Error("OWNER_ADMIN_SECRET أو SESSION_SECRET يجب أن يحتوي على 32 حرفًا على الأقل.");
