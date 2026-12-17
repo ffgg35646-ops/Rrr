@@ -1000,7 +1000,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
                 </tr>;
               })}
             </DataTable></div>
-            <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => setLines((old) => [...old, blankLine()])}>+ إضافة بند</Action></div>
+            <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => setLines((old) => [...old, blankLine()])}>+ إضافة صنف</Action></div>
             <div className="erp-invoice-totals">
               <div><span>الإجمالي الفرعي</span><b>{formatMoney(subtotal)}</b></div>
               <div><span>خصم الفاتورة</span><b>{formatMoney(invoiceDiscountValue)}</b></div>
@@ -1430,7 +1430,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           <label className="quote-field"><span>الضريبة</span><select value={lineTaxId} onChange={(event) => setLineTaxId(event.target.value)}>
             <option value="">بدون ضريبة</option>{quoteTaxRates.map((tax) => <option key={tax.id} value={tax.id}>{tax.name} · {tax.rate}%{tax.included ? " شامل" : ""}</option>)}
           </select></label>
-          <button type="button" className="quote-btn quote-btn--primary quote-add-button" onClick={addLine}>＋ إضافة بند</button>
+          <button type="button" className="quote-btn quote-btn--primary quote-add-button" onClick={addLine}>＋ إضافة صنف</button>
         </div>
         <div className="quote-items-table-wrap"><table className="quote-items-table quote-items-table--full">
           <thead><tr><th>الصنف</th>{warehouseMode === "per-item" && <th>المستودع</th>}<th>الوصف</th><th>الكمية</th><th>الوحدة</th><th>السعر</th><th>الخصم</th><th>الضريبة</th><th>الإجمالي</th><th></th></tr></thead>
