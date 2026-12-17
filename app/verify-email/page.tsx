@@ -46,7 +46,7 @@ export default function VerifyEmailPage() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "تعذر إعادة إرسال رابط التأكيد.");
-      setMessage(data.message || "تم تنفيذ الطلب. راجع بريدك الإلكتروني.");
+      setMessage("تم إرسال رابط التأكيد في Gmail. من المحتمل أن يظهر في رسائل Spam.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "تعذر إعادة الإرسال الآن.");
     } finally { setBusy(false); }
@@ -54,10 +54,8 @@ export default function VerifyEmailPage() {
 
   return <div className="login-screen">
     <main className="login-card auth-card">
-      <div className="login-brand"><div className="login-mark">س</div><div><strong>السيستم</strong><small>تفعيل حساب الموقع</small></div></div>
-      <div className="auth-step">تأكيد البريد الإلكتروني · 01</div>
-      <h1>{verified ? "تم تفعيل حسابك" : "تأكيد ملكية البريد الإلكتروني"}</h1>
-      <p className="login-help">{verified ? "أصبح حسابك جاهزًا. يمكنك الآن تسجيل الدخول واستخدام النظام." : token ? "افتح رابط التأكيد من رسالة Gmail، ثم اضغط تأكيد الحساب. لن يتم تفعيل الحساب بمجرد معاينة الرسالة." : "لا يوجد رمز تأكيد في هذه الصفحة. اكتب بريد الحساب لإعادة إرسال رابط جديد من Gmail."}</p>
+      {!message && <h1>{verified ? "تم تفعيل حسابك" : "تأكيد البريد الإلكتروني"}</h1>}
+      {!message && <p className="login-help">{verified ? "أصبح حسابك جاهزًا. يمكنك الآن تسجيل الدخول واستخدام النظام." : token ? "افتح رابط التأكيد الذي وصلك في Gmail ثم اضغط تأكيد الحساب." : "أدخل بريد الحساب لإرسال رابط التأكيد."}</p>}
       {verified ? <div className="auth-complete"><span>✓</span><b>الحساب مؤكد</b><p>{message}</p><Link className="primary login-submit auth-button-link" href="/">الانتقال لتسجيل الدخول</Link></div> : <>
         {token && <button className="primary login-submit" disabled={busy} onClick={() => void confirm()}>{busy ? "جارٍ التأكيد..." : "تأكيد الحساب الآن"}</button>}
         {showResend && <form onSubmit={resend} className="auth-resend">
@@ -67,10 +65,10 @@ export default function VerifyEmailPage() {
           <button className="secondary login-submit" disabled={busy}>{busy ? "جارٍ الإرسال..." : "إعادة إرسال رابط التأكيد"}</button>
         </form>}
         {error && <div className="login-error" role="alert">{error}</div>}
-        {message && <div className="login-success auth-notice" role="status">{message}</div>}
+        {message && <div className="login-success auth-notice" role="status" style={{ textAlign: "center", lineHeight: 1.9, padding: "18px 16px", borderRadius: 12 }}>{message}</div>}
       </>}
-      <div className="auth-links"><Link href="/">تسجيل الدخول</Link><Link href="/signup">إنشاء حساب</Link></div>
-      <div className="login-foot">رابط التأكيد صالح لمدة 30 دقيقة ويستخدم مرة واحدة.</div>
+      {!message && !verified && <div className="auth-links"><Link href="/">تسجيل الدخول</Link><Link href="/signup">إنشاء حساب</Link></div>}
+      {verified && <div className="auth-links"><Link href="/">تسجيل الدخول</Link></div>}
     </main>
   </div>;
 }
