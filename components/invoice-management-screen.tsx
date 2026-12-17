@@ -608,7 +608,7 @@ export default function InvoiceManagementScreen(props: Props) {
     };
     const saved = editingInvoiceId
       ? await commit("invoice.replace", { invoiceId: editingInvoiceId, replacement: invoice, reason: editingReason.trim(), cancelledBy: username })
-      : await commit("invoice.create", { invoice });
+      : await commit("invoice.create", { invoice, autoCode: !invoiceCodeTouched });
     if (saved) {
       setEditorOpen(false);
       clearEditor();
