@@ -1749,7 +1749,7 @@ export default function HomePage() {
                 onSetMode={changeSyncMode}
               />
             ) : (
-              <ErpWorkspace page={activePage} textOverrides={platformCatalog.pages.find(entry => entry.targetPage === activePage)?.contentLabels || {}} snapshot={snapshot} onCommit={commitOperation} allowedSystemKeys={allowedBusinessSystemKeys} userRole={auth.user.role} username={auth.user.username} authSession={auth} onAuthSessionUpdate={(next) => { setAuth(next); void refreshSyncMode(next); }} onNavigate={(nextPage) => setActivePage(nextPage)} />
+              <ErpWorkspace page={activePage} textOverrides={platformCatalog.pages.find(entry => entry.targetPage === activePage)?.contentLabels || {}} snapshot={snapshot} onCommit={commitOperation} allowedSystemKeys={allowedBusinessSystemKeys} allowedPages={domainPages.filter(page => !page.targetPage.startsWith("external:")).map(page => page.targetPage)} userRole={auth.user.role} username={auth.user.username} authSession={auth} onAuthSessionUpdate={(next) => { setAuth(next); void refreshSyncMode(next); }} onNavigate={(nextPage) => setActivePage(nextPage)} />
             )}
           </main>
         </div>
