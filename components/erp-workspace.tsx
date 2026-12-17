@@ -2990,9 +2990,14 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       const quantity = getItemStock(item, branch.id);
       return { item, branch, quantity, value: quantity * item.cost };
     }));
-    const clientRows = snapshot.parties.filter((p) => p.c === 1 && !p.off && (!partyId || p.id === partyId) && (!responsibleUserId || p.responsibleUserId === responsibleUserId) && (showAllAccounts || Number(p.bal || 0) !== 0));
-    const supplierRows = snapshot.parties.filter((p) => p.c === 0 && !p.off && (!partyId || p.id === partyId));
-    const ledgerParty = partyId ? snapshot.parties.find((p) => p.id === partyId && (!responsibleUserId || p.responsibleUserId === responsibleUserId)) : undefined;
+    const clientRows = snapshot.parties.filter((p) => p.c === 1 && !p.off && (!partyId || p.id === partyId) &&
+      (branchId === "all" || !p.branchId || p.branchId === branchId) &&
+      (!responsibleUserId || p.responsibleUserId === responsibleUserId) && (showAllAccounts || Number(p.bal || 0) !== 0));
+    const supplierRows = snapshot.parties.filter((p) => p.c === 0 && !p.off && (!partyId || p.id === partyId) &&
+      (branchId === "all" || !p.branchId || p.branchId === branchId));
+    const ledgerParty = partyId ? snapshot.parties.find((p) => p.id === partyId &&
+      (branchId === "all" || !p.branchId || p.branchId === branchId) &&
+      (!responsibleUserId || p.responsibleUserId === responsibleUserId)) : undefined;
     const ledgerMoves = ledgerParty ? snapshot.partyLog.filter((m) => m.partyId === ledgerParty.id && inRange(m.date)).slice().sort((a,b) => a.date.localeCompare(b.date)) : [];
     const allPartyMoves = ledgerParty ? snapshot.partyLog.filter((m) => m.partyId === ledgerParty.id) : [];
     const openingBalance = ledgerParty ? Number(ledgerParty.bal || 0) - sum(allPartyMoves.map((m) => m.amount)) : 0;
@@ -3343,7 +3348,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         const employees = hr.employees.filter((employee) => employeeInBranch(employee.id));
         const balanceYear=(to||today()).slice(0,4);
         const values = employees.map((employee) => {
-          const records = hr.leaves.filter((record) => record.employeeId === employee.id && String(record.from||"").slice(0,4)===balanceYear);
+          const records = hr.leaves.filter((record) => record.employeeId === employee.id && String(record.from||"").slice(0,4)===balanceYear && (!to || String(record.from||"")<=to));
           const approved= sum(records.filter((record) => record.status === "معتمد" && String(record.deductAnnualBalance||"نعم")!=="لا").map((record) => Number(record.days || 0)));
           const pending= sum(records.filter((record) => record.status === "معلق" && String(record.deductAnnualBalance||"نعم")!=="لا").map((record) => Number(record.days || 0)));
           const entitlement=employee.annualLeaveDays;
