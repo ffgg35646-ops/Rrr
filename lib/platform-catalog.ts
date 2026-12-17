@@ -84,7 +84,7 @@ export const DEFAULT_PLATFORM_CATALOG: PlatformCatalog = {
   pages: pageEntries,
   systems: systemDefinitions.map((system) => {
     const pageIds = [...new Set([ "page:الرئيسية", ...system.pages.map(idForPage) ])];
-    const dashboardCards = system.pages.filter((page) => page !== system.target && page !== "مركز التقارير").slice(0, 6).map((page, index) => ({
+    const dashboardCards = system.pages.filter((page) => page !== system.target && page !== "مركز التقارير" && pageEntries.some((entry) => entry.targetPage === page)).slice(0, 6).map((page, index) => ({
       id: "default-" + system.key + "-" + index,
       label: page,
       targetPage: page,
