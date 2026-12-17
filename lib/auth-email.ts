@@ -23,10 +23,10 @@ async function getGmailCredentials() {
     { _id: "owner-global" },
     { projection: { "gmail.user": 1, "gmail.encryptedAppPassword": 1 } }
   );
-  const user = typeof settings?.gmail?.user === "string" ? settings.gmail.user : process.env.GMAIL_USER;
+  const user = typeof settings?.gmail?.user === "string" ? settings.gmail.user : "";
   const encrypted = typeof settings?.gmail?.encryptedAppPassword === "string" ? settings.gmail.encryptedAppPassword : "";
-  const password = encrypted ? decryptEmailSecret(encrypted) : process.env.GMAIL_APP_PASSWORD?.replace(/\s+/g, "");
-  if (!user || !password) throw new Error("إعدادات Gmail غير مكتملة. افتح لوحة المالك ثم إعدادات Gmail.");
+  if (!user || !encrypted) throw new Error("إعدادات Gmail غير مكتملة في قاعدة البيانات. افتح لوحة المالك ثم إعدادات Gmail واحفظ البريد وApp Password.");
+  const password = decryptEmailSecret(encrypted);
   return { user, password };
 }
 
