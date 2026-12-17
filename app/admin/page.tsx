@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import SystemLogo from "@/components/system-logo";
-import { DEFAULT_PLATFORM_CATALOG, PAGE_GROUPS, removeCustomSystem, removePageFromEverywhere, removePageFromSystem, type DashboardCard, type PlatformCatalog } from "@/lib/platform-catalog";
+import { DEFAULT_PLATFORM_CATALOG, PAGE_GROUPS, removeCustomSystem, removePageFromEverywhere, removePageFromSystem, type DashboardCard, type PlatformAppearance, type PlatformCatalog } from "@/lib/platform-catalog";
 
 type Device = {
   deviceId: string;
@@ -237,6 +237,10 @@ export default function OwnerAdminPage() {
     }
   }
 
+  function updateAppearance(key: keyof PlatformAppearance, value: string) {
+    setSystemCatalog(current => ({ ...current, appearance: { ...current.appearance, [key]: value } }));
+  }
+
   function toggleSystemPage(systemKey: string, pageId: string, checked: boolean) {
     if (!checked) {
       setSystemCatalog(current => removePageFromSystem(current, systemKey, pageId));
@@ -431,6 +435,29 @@ export default function OwnerAdminPage() {
                 <div className="owner-section-heading"><div><h2 style={{margin:"0 0 5px"}}>إدارة الأنظمة والصفحات والمجالات</h2><p style={{margin:0,color:"#718096",lineHeight:1.8}}>أضف المجالات التي تريد إظهارها للمستخدمين، وأنشئ صفحات داخلية أو روابط خارجية واربط كل صفحة بالمجال المناسب. التغييرات تُحفظ تلقائيًا وتظهر عند فتح اختيار المجال أو تحديثه.</p></div></div>
                 <div className="owner-catalog-actions"><span className="owner-save-status" data-state={catalogSaveState} role="status">{catalogSaveState === "saving" ? "جارٍ الحفظ تلقائيًا…" : catalogSaveState === "error" ? "تعذر الحفظ — اضغط حفظ الآن" : "كل التغييرات محفوظة تلقائيًا"}</span><button style={primary} disabled={busy || catalogSaveState === "saving"} onClick={()=>void saveSystemCatalog()}>حفظ الآن</button></div>
               </div>
+              <section style={{border:"1px solid #d9d0eb",borderRadius:13,padding:15,background:"#faf8fd",display:"grid",gap:12}}>
+                <div>
+                  <h3 style={{margin:"0 0 5px",color:"#49338f"}}>التحكم في ألوان البرنامج بالكامل</h3>
+                  <p style={{margin:0,color:"#667085",fontSize:13,lineHeight:1.8}}>غيّر ألوان خلفية الصفحات والكروت والقائمة الجانبية والأزرار والسلايدر والعناصر النشطة. التعديلات تُحفظ تلقائيًا وتظهر في واجهة البرنامج للمستخدمين.</p>
+                </div>
+                <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(190px,1fr))",gap:10}}>
+                  {([
+                    ["background","خلفية البرنامج"],
+                    ["surface","خلفية الكروت والنوافذ"],
+                    ["sidebar","القائمة الجانبية"],
+                    ["primary","الأزرار الرئيسية"],
+                    ["accent","السلايدر والتحديد والتنبيهات"],
+                    ["text","لون النصوص"]
+                  ] as Array<[keyof PlatformAppearance,string]>).map(([key,label])=><label key={key} style={{display:"flex",alignItems:"center",gap:10,padding:10,border:"1px solid #e5e0ef",borderRadius:10,background:"#fff",fontSize:13,fontWeight:700}}>
+                    <input type="color" aria-label={label} value={systemCatalog.appearance?.[key] || DEFAULT_PLATFORM_CATALOG.appearance[key]} onChange={e=>updateAppearance(key,e.target.value)} style={{width:43,height:38,padding:2,border:"1px solid #d8d2e3",borderRadius:8,background:"#fff",cursor:"pointer"}}/>
+                    <span style={{flex:1}}>{label}<small style={{display:"block",fontSize:10,fontWeight:400,color:"#7a7487"}}>{systemCatalog.appearance?.[key] || DEFAULT_PLATFORM_CATALOG.appearance[key]}</small></span>
+                  </label>)}
+                </div>
+                <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
+                  <button type="button" style={secondary} onClick={()=>setSystemCatalog(current=>({...current,appearance:{...DEFAULT_PLATFORM_CATALOG.appearance}}))}>استعادة الألوان الافتراضية</button>
+                  <span style={{fontSize:11,color:catalogSaveState==="error"?"#b42318":"#667085"}}>{catalogSaveState==="saving"?"جارٍ حفظ الألوان…":catalogSaveState==="error"?"تعذر حفظ الألوان": "الألوان تحفظ تلقائيًا"}</span>
+                </div>
+              </section>
               <div style={{display:"grid",gap:12}}>
                 <h3 style={{margin:"8px 0 0"}}>إضافة نظام أو مجال جديد</h3>
                 <form onSubmit={addCustomSystem} style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(210px,1fr))",gap:8}}>
