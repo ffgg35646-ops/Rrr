@@ -5673,7 +5673,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       }
       return <SystemAdminScreen snapshot={snapshot} onCommit={onCommit} authToken={authSession?.token} allowedPages={allowedPages} />;
     }
-    if (page === "الإعدادات") return <SystemSettingsScreen snapshot={snapshot} onCommit={onCommit} authSession={authSession} onAuthSessionUpdate={onAuthSessionUpdate} />;
+    if (page === "الإعدادات") return <SystemSettingsScreen snapshot={snapshot} onCommit={onCommit} authSession={authSession} />;
     if (page === "البائعين") return <Stable.CrudPeopleScreen mode="sellers" />;
     if (page === "العمولات") return <Stable.CommissionScreen />;
     if (page === "الورديات") return <Stable.ShiftScreen />;
