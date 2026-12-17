@@ -16,10 +16,14 @@ export async function PATCH(request: Request) {
     const domainKey = String(body.domainKey || "").trim();
     const customDomainName = String(body.customDomainName || "").trim().slice(0, 100);
     const db = await getDb();
-    const user = await db.collection("users").findOne({
+    const users = db.collection("users");
+    const user = await users.findOne({
       _id: new ObjectId(session.sub), accountId: session.accountId, storeId: session.storeId, active: { $ne: false }
     });
     if (!user) return NextResponse.json({ error: "الحساب غير موجود أو موقوف." }, { status: 403 });
+    if (!session.legacyOwner && !["owner", "admin"].includes(String(user.role || "").trim().toLowerCase())) {
+      return NextResponse.json({ error: "تغيير نظام المنشأة متاح للمالك أو المدير فقط." }, { status: 403 });
+    }
     const settings = await db.collection<{ _id: string; systemCatalog?: unknown }>("owner_admin_settings").findOne({ _id: "owner-global" });
     const catalog = normalisePlatformCatalog(settings?.systemCatalog);
     if (domainKey === "custom") {
@@ -29,7 +33,7 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: "هذا النظام غير متاح حاليًا. تواصل مع الإدارة." }, { status: 403 });
     }
     const update = { businessDomainKey: domainKey, businessDomainName: domainKey === "custom" ? customDomainName : String(catalog.systems.find((item) => item.key === domainKey)?.name || ""), businessDomainUpdatedAt: new Date() };
-    await db.collection("users").updateOne({ _id: user._id, accountId: session.accountId, storeId: session.storeId }, { $set: update });
+    await users.updateMany({ accountId: session.accountId, storeId: session.storeId }, { $set: update });
     return NextResponse.json({ success: true, ...update, businessDomainUpdatedAt: update.businessDomainUpdatedAt.toISOString(), allowedPageIds: [...pagesForDomain(catalog, domainKey, customDomainName)] });
   } catch {
     return NextResponse.json({ error: "تعذر حفظ مجال الحساب." }, { status: 503 });
