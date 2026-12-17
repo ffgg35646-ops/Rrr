@@ -1422,9 +1422,10 @@ export default function HomePage() {
   const domainAllowsPage = (page: string) => isPrivilegedPageUser || domainPageIds.has("page:" + page) || domainPages.some(entry => entry.targetPage === page);
   const canViewActivePage = activePage === "الرئيسية" || (domainAllowsPage(activePage) && roleAllowsPage(activePage));
   const activeDashboardSystem = platformCatalog.systems.find(system => system.enabled && system.key === auth.user.businessDomainKey);
-  const activeDashboardCards = (activeDashboardSystem?.dashboardCards || []).filter(card =>
-    card.enabled && domainAllowsPage(card.targetPage) && roleAllowsPage(card.targetPage)
-  );
+  const activeDashboardCards = (activeDashboardSystem?.dashboardCards || []).filter(card => {
+    const page = platformCatalog.pages.find(item => item.enabled && item.targetPage === card.targetPage);
+    return card.enabled && Boolean(page && domainPageIds.has(page.id)) && domainAllowsPage(card.targetPage) && roleAllowsPage(card.targetPage);
+  });
   const groupNames = [...new Set([...Object.keys(MENU), ...domainPages.map(page => page.group)])];
   const businessManagementPages = ["إدارة العملاء والصفقات", "المشاريع والمهام", "الموافقات", "المنيو الإلكتروني", "إدارة نشاط الملابس"];
   const showBusinessManagementNavigation = auth.user.businessDomainKey === "business-management";
