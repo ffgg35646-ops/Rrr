@@ -887,6 +887,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const defaultTaxId = String((preferences.inventory && typeof preferences.inventory === "object" ? (preferences.inventory as Record<string, unknown>).defaultTaxId : "") || "");
     const defaultTax = configuredTaxes.find((tax) => tax.id === defaultTaxId);
     const blankLine = (): DraftLine => ({ itemId: activeItems[0]?.id || "", variantId: "", description: activeItems[0]?.n || "", quantity: "1", price: String(activeItems[0]?.cost || 0), discount: "0", discountType: "p", tax: String(defaultTax?.rate || 0), taxId: defaultTax?.id || "", taxIncluded: Boolean(defaultTax?.included) });
+    const [editorOpen, setEditorOpen] = useState(false);
     const [editingId, setEditingId] = useState("");
     const [partyId, setPartyId] = useState("");
     const [branchId, setBranchId] = useState(activeBranches[0]?.id || "");
@@ -917,6 +918,10 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const reset = () => {
       setEditingId(""); setPartyId(""); setBranchId(activeBranches[0]?.id || ""); setDate(today()); setCode(""); setEditingCode(false);
       setLines([blankLine()]); setInvoiceDiscount("0"); setInvoiceDiscountType("p"); setNotes(""); setAttachments([]);
+    };
+    const closeEditor = () => {
+      setEditorOpen(false);
+      reset();
     };
     const addFiles = async (files: FileList | null) => {
       if (!files?.length) return;
@@ -950,6 +955,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         discountType: line.discountType, tax: String(line.tax || 0), taxId: line.taxId || "",
         taxIncluded: Boolean(line.taxIncluded)
       })));
+      setEditorOpen(true);
       feedback("تم تحميل أمر الشراء للتعديل.");
     };
     const deleteOrder = async (order: PurchaseOrder) => {
@@ -958,7 +964,10 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       setReceivingId(order.id);
       const ok = await run("purchaseOrder.delete", { purchaseOrderId: order.id });
       setReceivingId("");
-      if (ok) { if (editingId === order.id) reset(); feedback("تم حذف أمر الشراء."); }
+      if (ok) {
+        if (editingId === order.id) closeEditor();
+        feedback("تم حذف أمر الشراء.");
+      }
     };
     const save = async (event: FormEvent, status: PurchaseOrder["status"]) => {
       event.preventDefault();
@@ -983,70 +992,110 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       if (ok) {
         feedback(purchaseSettings.requireApproval === true ? "تم الحفظ وإرسال طلب الشراء للاعتماد." : status + " محفوظ بنجاح.");
         reset();
+        setEditorOpen(false);
       }
     };
-    return <>
-      <Panel title={editingId ? "تعديل طلب الشراء" : "إضافة طلب شراء"} hint="أنشئ طلبًا أو أمر شراء للمورد، ثم استلمه لإنشاء فاتورة المشتريات وتحديث المخزون وحساب المورد.">
-        <form onSubmit={(event) => void save(event, "أمر شراء")}>
-          <div className="erp-form-grid">
-            <Field label="الرقم"><div className="erp-inline-fields"><TextInput value={code || nextCode} readOnly={!editingCode} onChange={(e) => setCode(e.target.value)} dir="ltr" /><Action type="button" kind="secondary" onClick={() => { setEditingCode(true); setCode(code || nextCode); }}>تعديل</Action></div></Field>
-            <Field label="تاريخ الإصدار"><TextInput type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></Field>
-            <Field label="المورد *"><SelectInput value={partyId} onChange={(e) => setPartyId(e.target.value)} required><option value="">اختر المورد</option>{suppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.n}</option>)}</SelectInput></Field>
-            <Field label="المستودع"><SelectInput value={branchId} onChange={(e) => setBranchId(e.target.value)} required>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field>
+    return <div className="rrr-invoice-ui" dir="rtl">
+      <section className="rrr-invoice-list">
+        <div className="rrr-invoice-toolbar">
+          <div className="rrr-invoice-toolbar-actions">
+            <Action onClick={() => { reset(); setEditorOpen(true); }}>＋ إضافة طلب شراء</Action>
           </div>
-          <Panel title="بنود طلب الشراء">
-            <div className="erp-purchase-lines"><DataTable headers={["المنتج *", "المقاس / اللون", "الوصف", "الكمية", "السعر", "الخصم", "الضريبة", "الإجمالي", ""]}>
-              {lines.map((line, index) => {
-                return <tr key={index}>
-                  <td><SelectInput value={line.itemId} onChange={(e) => { const selected = activeItems.find((entry) => entry.id === e.target.value); const firstVariant = selected?.variants?.find((variant) => !variant.off); updateLine(index, { itemId: e.target.value, variantId: firstVariant?.id || "", description: selected?.n || "", price: String(firstVariant?.cost ?? selected?.cost ?? 0) }); }}><option value="">اختر صنفًا</option>{activeItems.map((entry) => <option key={entry.id} value={entry.id}>{entry.n} · {entry.code}</option>)}</SelectInput></td>
-                  <td>{(() => { const selected = activeItems.find((entry) => entry.id === line.itemId); return selected?.variants?.length ? <SelectInput value={line.variantId} onChange={(event) => { const variant = selected.variants?.find((entry) => entry.id === event.target.value); updateLine(index, { variantId: event.target.value, price: String(variant?.cost ?? 0) }); }}><option value="">اختر المقاس واللون</option>{selected.variants.filter((variant) => !variant.off).map((variant) => <option key={variant.id} value={variant.id}>{variant.color} · {variant.size} · {variant.model || ""}</option>)}</SelectInput> : "—"; })()}</td>
-                  <td><TextInput value={line.description} onChange={(e) => updateLine(index, { description: e.target.value })} /></td>
-                  <td><TextInput type="number" min="0.001" step="any" value={line.quantity} onChange={(e) => updateLine(index, { quantity: e.target.value })} /></td>
-                  <td><TextInput type="number" min="0" step="0.01" value={line.price} disabled={!canEditPurchasePrice} onChange={(e) => updateLine(index, { price: e.target.value })} /></td>
-                  <td>{canApplyPurchaseItemDiscount ? <div className="erp-inline-fields"><TextInput type="number" min="0" step="0.01" value={line.discount} onChange={(e) => updateLine(index, { discount: e.target.value })} /><SelectInput value={line.discountType} onChange={(e) => updateLine(index, { discountType: e.target.value as "p" | "v" })}><option value="p">%</option><option value="v">ج.م</option></SelectInput></div> : "—"}</td>
-                  <td><SelectInput value={line.taxId} onChange={(e) => { const tax = configuredTaxes.find((entry) => entry.id === e.target.value); updateLine(index, { taxId: tax?.id || "", tax: e.target.value === "legacy-14" ? "14" : String(tax?.rate || 0), taxIncluded: Boolean(tax?.included) }); }}>{configuredTaxes.length ? <><option value="">بدون ضريبة</option>{configuredTaxes.map((tax) => <option key={tax.id} value={tax.id}>{tax.name} · {tax.rate}%{tax.included ? " · شاملة" : ""}</option>)}</> : <><option value="">بدون ضريبة</option><option value="legacy-14">14% (افتراضي)</option></>}</SelectInput></td>
-                  <td>{formatMoney(lineAmounts[index] || 0)}</td>
-                  <td><Action type="button" kind="danger" disabled={lines.length === 1} onClick={() => setLines((old) => old.filter((_, i) => i !== index))}>×</Action></td>
+          <div className="rrr-invoice-breadcrumb"><span>الرئيسية</span><i>‹</i><span>المشتريات</span><i>‹</i><b>طلبات الشراء</b></div>
+        </div>
+        <div className="rrr-invoice-heading">
+          <div><h2>طلبات وأوامر الشراء</h2><p>طلبات الشراء المسجلة فعليًا، ويمكن فتح الطلب للتعديل أو استلامه وتحويله إلى فاتورة مشتريات.</p></div>
+          <div className="rrr-invoice-heading-count"><b>{snapshot.purchaseOrders.length}</b><span>طلب / أمر شراء</span></div>
+        </div>
+        <div className="rrr-invoice-table-wrap">
+          <table className="rrr-invoice-table">
+            <thead><tr><th>الإجراءات</th><th>الحالة</th><th>التاريخ</th><th>الإجمالي</th><th>رقم الطلب / المورد</th></tr></thead>
+            <tbody>
+              {snapshot.purchaseOrders.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((order) => {
+                const linkedInvoice = order.convertedInvoiceId ? snapshot.docs.find((doc) => doc.id === order.convertedInvoiceId) : undefined;
+                const supplierName = snapshot.parties.find((party) => party.id === order.partyId)?.n || "—";
+                const branchName = snapshot.branches.find((branch) => branch.id === order.branchId)?.n || "—";
+                return <tr key={order.id}>
+                  <td><div className="rrr-invoice-row-actions">
+                    {linkedInvoice
+                      ? <span>{linkedInvoice.code || "فاتورة مشتريات"}</span>
+                      : order.status === "مستلم"
+                        ? <span>تم الاستلام</span>
+                        : <>
+                          {order.status === "أمر شراء" && <Action disabled={receivingId === order.id} onClick={() => void receive(order)}>{receivingId === order.id ? "جارٍ الاستلام..." : "استلام وإنشاء فاتورة"}</Action>}
+                          <Action kind="secondary" disabled={receivingId === order.id} onClick={() => editOrder(order)}>تعديل</Action>
+                          <Action kind="danger" disabled={receivingId === order.id} onClick={() => void deleteOrder(order)}>حذف</Action>
+                        </>}
+                  </div></td>
+                  <td><span className={"rrr-invoice-badge " + (order.status === "مستلم" ? "success" : "")}>{order.status}</span></td>
+                  <td>{dateText(order.date)}</td>
+                  <td><b>{formatMoney(order.total)}</b></td>
+                  <td><b>{order.code}</b><small style={{display:"block",marginTop:4,color:"#6b7280"}}>{supplierName} · {branchName} · {order.lines.length} بند</small></td>
                 </tr>;
               })}
-            </DataTable></div>
-            <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => setLines((old) => [...old, blankLine()])}>+ إضافة صنف</Action></div>
-            <div className="erp-invoice-totals">
-              <div><span>الإجمالي الفرعي</span><b>{formatMoney(subtotal)}</b></div>
-              <div><span>خصم الفاتورة</span><b>{formatMoney(invoiceDiscountValue)}</b></div>
-              <div className="grand"><span>الإجمالي</span><strong>{formatMoney(total)}</strong></div>
-            </div>
-          </Panel>
-          <Panel title="تفاصيل إضافية">
-            <div className="erp-tabs">
-              <button type="button" className={tab === "discount" ? "active" : ""} onClick={() => setTab("discount")}>الخصم</button>
-              <button type="button" className={tab === "store" ? "active" : ""} onClick={() => setTab("store")}>المستودع</button>
-            </div>
-            {tab === "discount" ? (canApplyPurchaseInvoiceDiscount ? <div className="erp-form-grid"><Field label="الخصم على مستوى الفاتورة"><div className="erp-inline-fields"><TextInput type="number" min="0" step="0.01" value={invoiceDiscount} onChange={(e) => setInvoiceDiscount(e.target.value)} /><SelectInput value={invoiceDiscountType} onChange={(e) => setInvoiceDiscountType(e.target.value as "p" | "v")}><option value="p">%</option><option value="v">ج.م</option></SelectInput></div></Field></div> : <p className="erp-muted">خصم الفاتورة معطل من الإعدادات.</p>) : <div className="erp-form-grid"><Field label="المستودع"><SelectInput value={branchId} onChange={(e) => setBranchId(e.target.value)}>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field></div>}
+              {!snapshot.purchaseOrders.length && <tr><td className="rrr-invoice-empty" colSpan={5}>لا توجد طلبات شراء مسجلة. اضغط «إضافة طلب شراء» لبدء طلب جديد.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        {messageBox()}
+      </section>
+
+      {editorOpen && <div className="rrr-invoice-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) closeEditor(); }}>
+        <section className="rrr-invoice-modal wide" role="dialog" aria-modal="true" aria-label={editingId ? "تعديل طلب الشراء" : "إضافة طلب شراء"}>
+          <header className="rrr-invoice-modal-head">
+            <div><h2>{editingId ? "تعديل طلب الشراء" : "إضافة طلب شراء"}</h2><p>أدخل بيانات المورد والأصناف، ثم احفظ الطلب أو أمر الشراء.</p></div>
+            <button type="button" className="rrr-invoice-close" aria-label="إغلاق" onClick={closeEditor}>×</button>
+          </header>
+          <form onSubmit={(event) => void save(event, "أمر شراء")} className="rrr-invoice-editor">
             <div className="erp-form-grid">
-              <Field label="الملاحظات"><textarea className="erp-textarea" value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
-              <Field label="المرفقات"><div className="erp-upload"><label>اضغط لاختيار الملفات<input type="file" multiple onChange={(e) => { void addFiles(e.target.files); e.currentTarget.value = ""; }} /></label>{attachments.map((file, index) => <div key={index}>{file.name}<Action type="button" kind="danger" onClick={() => setAttachments((old) => old.filter((_, i) => i !== index))}>حذف</Action></div>)}</div></Field>
+              <Field label="الرقم"><div className="erp-inline-fields"><TextInput value={code || nextCode} readOnly={!editingCode} onChange={(e) => setCode(e.target.value)} dir="ltr" /><Action type="button" kind="secondary" onClick={() => { setEditingCode(true); setCode(code || nextCode); }}>تعديل</Action></div></Field>
+              <Field label="تاريخ الإصدار"><TextInput type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></Field>
+              <Field label="المورد *"><SelectInput value={partyId} onChange={(e) => setPartyId(e.target.value)} required><option value="">اختر المورد</option>{suppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.n}</option>)}</SelectInput></Field>
+              <Field label="المستودع"><SelectInput value={branchId} onChange={(e) => setBranchId(e.target.value)} required>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field>
             </div>
-          </Panel>
-          <div className="erp-form-actions">
-            <Action type="button" kind="secondary" onClick={reset}>{editingId ? "إلغاء التعديل" : "إلغاء / تفريغ"}</Action>
-            <Action type="button" kind="secondary" disabled={saving} onClick={(event) => { const form = event.currentTarget.closest("form"); if (form) void save({ preventDefault: () => undefined } as FormEvent, "طلب شراء"); }}>حفظ كطلب شراء</Action>
-            <Action type="submit" disabled={saving}>{saving ? "جارٍ الحفظ..." : purchaseSettings.requireApproval === true ? "حفظ وإرسال للاعتماد" : editingId ? "حفظ تعديلات أمر الشراء" : "حفظ كأمر شراء"}</Action>
-          </div>
-        </form>
-      </Panel>
-      <Panel title="طلبات وأوامر الشراء المسجلة">
-        <DataTable headers={["الرقم", "التاريخ", "المورد", "المستودع", "الحالة", "عدد البنود", "الإجمالي", "الإجراء"]}>
-          {snapshot.purchaseOrders.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((order) => {
-            const linkedInvoice = order.convertedInvoiceId ? snapshot.docs.find((doc) => doc.id === order.convertedInvoiceId) : undefined;
-            return <tr key={order.id}><td>{order.code}</td><td>{dateText(order.date)}</td><td>{snapshot.parties.find((party) => party.id === order.partyId)?.n || "—"}</td><td>{snapshot.branches.find((branch) => branch.id === order.branchId)?.n || "—"}</td><td>{order.status}</td><td>{order.lines.length}</td><td>{formatMoney(order.total)}</td><td>{linkedInvoice ? <span>{linkedInvoice.code || "فاتورة مشتريات"}</span> : order.status === "مستلم" ? "تم الاستلام" : <div className="erp-inline-fields">{order.status === "أمر شراء" ? <Action type="button" disabled={receivingId === order.id} onClick={() => void receive(order)}>{receivingId === order.id ? "جارٍ الاستلام..." : "استلام وإنشاء فاتورة"}</Action> : null}<Action type="button" kind="secondary" disabled={receivingId === order.id} onClick={() => editOrder(order)}>تعديل</Action><Action type="button" kind="danger" disabled={receivingId === order.id} onClick={() => void deleteOrder(order)}>حذف</Action></div>}</td></tr>;
-          })}
-          {!snapshot.purchaseOrders.length && <Empty>لا توجد طلبات شراء مسجلة.</Empty>}
-        </DataTable>
-      </Panel>
-      {messageBox()}
-    </>;
-  }
+            <Panel title="بنود طلب الشراء">
+              <div className="erp-purchase-lines"><DataTable headers={["المنتج *", "المقاس / اللون", "الوصف", "الكمية", "السعر", "الخصم", "الضريبة", "الإجمالي", ""]}>
+                {lines.map((line, index) => {
+                  return <tr key={index}>
+                    <td><SelectInput value={line.itemId} onChange={(e) => { const selected = activeItems.find((entry) => entry.id === e.target.value); const firstVariant = selected?.variants?.find((variant) => !variant.off); updateLine(index, { itemId: e.target.value, variantId: firstVariant?.id || "", description: selected?.n || "", price: String(firstVariant?.cost ?? selected?.cost ?? 0) }); }}><option value="">اختر صنفًا</option>{activeItems.map((entry) => <option key={entry.id} value={entry.id}>{entry.n} · {entry.code}</option>)}</SelectInput></td>
+                    <td>{(() => { const selected = activeItems.find((entry) => entry.id === line.itemId); return selected?.variants?.length ? <SelectInput value={line.variantId} onChange={(event) => { const variant = selected.variants?.find((entry) => entry.id === event.target.value); updateLine(index, { variantId: event.target.value, price: String(variant?.cost ?? 0) }); }}><option value="">اختر المقاس واللون</option>{selected.variants.filter((variant) => !variant.off).map((variant) => <option key={variant.id} value={variant.id}>{variant.color} · {variant.size} · {variant.model || ""}</option>)}</SelectInput> : "—"; })()}</td>
+                    <td><TextInput value={line.description} onChange={(e) => updateLine(index, { description: e.target.value })} /></td>
+                    <td><TextInput type="number" min="0.001" step="any" value={line.quantity} onChange={(e) => updateLine(index, { quantity: e.target.value })} /></td>
+                    <td><TextInput type="number" min="0" step="0.01" value={line.price} disabled={!canEditPurchasePrice} onChange={(e) => updateLine(index, { price: e.target.value })} /></td>
+                    <td>{canApplyPurchaseItemDiscount ? <div className="erp-inline-fields"><TextInput type="number" min="0" step="0.01" value={line.discount} onChange={(e) => updateLine(index, { discount: e.target.value })} /><SelectInput value={line.discountType} onChange={(e) => updateLine(index, { discountType: e.target.value as "p" | "v" })}><option value="p">%</option><option value="v">ج.م</option></SelectInput></div> : "—"}</td>
+                    <td><SelectInput value={line.taxId} onChange={(e) => { const tax = configuredTaxes.find((entry) => entry.id === e.target.value); updateLine(index, { taxId: tax?.id || "", tax: e.target.value === "legacy-14" ? "14" : String(tax?.rate || 0), taxIncluded: Boolean(tax?.included) }); }}>{configuredTaxes.length ? <><option value="">بدون ضريبة</option>{configuredTaxes.map((tax) => <option key={tax.id} value={tax.id}>{tax.name} · {tax.rate}%{tax.included ? " · شاملة" : ""}</option>)}</> : <><option value="">بدون ضريبة</option><option value="legacy-14">14% (افتراضي)</option></>}</SelectInput></td>
+                    <td>{formatMoney(lineAmounts[index] || 0)}</td>
+                    <td><Action type="button" kind="danger" disabled={lines.length === 1} onClick={() => setLines((old) => old.filter((_, i) => i !== index))}>×</Action></td>
+                  </tr>;
+                })}
+              </DataTable></div>
+              <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => setLines((old) => [...old, blankLine()])}>+ إضافة صنف</Action></div>
+              <div className="erp-invoice-totals">
+                <div><span>الإجمالي الفرعي</span><b>{formatMoney(subtotal)}</b></div>
+                <div><span>خصم الفاتورة</span><b>{formatMoney(invoiceDiscountValue)}</b></div>
+                <div className="grand"><span>الإجمالي</span><strong>{formatMoney(total)}</strong></div>
+              </div>
+            </Panel>
+            <Panel title="تفاصيل إضافية">
+              <div className="erp-tabs">
+                <button type="button" className={tab === "discount" ? "active" : ""} onClick={() => setTab("discount")}>الخصم</button>
+                <button type="button" className={tab === "store" ? "active" : ""} onClick={() => setTab("store")}>المستودع</button>
+              </div>
+              {tab === "discount" ? (canApplyPurchaseInvoiceDiscount ? <div className="erp-form-grid"><Field label="الخصم على مستوى الفاتورة"><div className="erp-inline-fields"><TextInput type="number" min="0" step="0.01" value={invoiceDiscount} onChange={(e) => setInvoiceDiscount(e.target.value)} /><SelectInput value={invoiceDiscountType} onChange={(e) => setInvoiceDiscountType(e.target.value as "p" | "v")}><option value="p">%</option><option value="v">ج.م</option></SelectInput></div></Field></div> : <p className="erp-muted">خصم الفاتورة معطل من الإعدادات.</p>) : <div className="erp-form-grid"><Field label="المستودع"><SelectInput value={branchId} onChange={(e) => setBranchId(e.target.value)}>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field></div>}
+              <div className="erp-form-grid">
+                <Field label="الملاحظات"><textarea className="erp-textarea" value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
+                <Field label="المرفقات"><div className="erp-upload"><label>اضغط لاختيار الملفات<input type="file" multiple onChange={(e) => { void addFiles(e.target.files); e.currentTarget.value = ""; }} /></label>{attachments.map((file, index) => <div key={index}>{file.name}<Action type="button" kind="danger" onClick={() => setAttachments((old) => old.filter((_, i) => i !== index))}>حذف</Action></div>)}</div></Field>
+              </div>
+            </Panel>
+            <div className="rrr-invoice-modal-footer">
+              <Action kind="secondary" type="button" onClick={closeEditor}>{editingId ? "إلغاء التعديل" : "إلغاء"}</Action>
+              <Action kind="secondary" type="button" disabled={saving} onClick={(event) => { const form = event.currentTarget.closest("form"); if (form) void save({ preventDefault: () => undefined } as FormEvent, "طلب شراء"); }}>حفظ كطلب شراء</Action>
+              <Action type="submit" disabled={saving}>{saving ? "جارٍ الحفظ..." : purchaseSettings.requireApproval === true ? "حفظ وإرسال للاعتماد" : editingId ? "حفظ تعديلات أمر الشراء" : "حفظ كأمر شراء"}</Action>
+            </div>
+          </form>
+        </section>
+      </div>}
+    </div>;
 
   function QuotesScreen() {
     type QuoteAttachment = { name: string; type: string; size: number; dataUrl: string };
