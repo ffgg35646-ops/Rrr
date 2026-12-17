@@ -7,12 +7,21 @@ export type PlatformPage = {
   kind?: "internal" | "external";
 };
 
+export type DashboardCard = {
+  id: string;
+  label: string;
+  targetPage: string;
+  icon: string;
+  enabled: boolean;
+};
+
 export type PlatformSystem = {
   key: string;
   name: string;
   targetPage: string;
   enabled: boolean;
   pageIds: string[];
+  dashboardCards: DashboardCard[];
 };
 
 export type CustomDomain = {
@@ -73,13 +82,17 @@ const systemDefinitions: Array<{ key: string; name: string; target: string; page
 
 export const DEFAULT_PLATFORM_CATALOG: PlatformCatalog = {
   pages: pageEntries,
-  systems: systemDefinitions.map((system) => ({
-    key: system.key,
-    name: system.name,
-    targetPage: system.target,
-    enabled: true,
-    pageIds: [...new Set([ "page:الرئيسية", ...system.pages.map(idForPage) ])]
-  })),
+  systems: systemDefinitions.map((system) => {
+    const pageIds = [...new Set([ "page:الرئيسية", ...system.pages.map(idForPage) ])];
+    const dashboardCards = system.pages.filter((page) => page !== system.target && page !== "مركز التقارير").slice(0, 6).map((page, index) => ({
+      id: "default-" + system.key + "-" + index,
+      label: page,
+      targetPage: page,
+      icon: ["▣", "↗", "◇", "▤", "⌂", "✦"][index % 6],
+      enabled: true
+    }));
+    return { key: system.key, name: system.name, targetPage: system.target, enabled: true, pageIds, dashboardCards };
+  }),
   customDomains: []
 };
 
@@ -107,13 +120,13 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
   }
   const systems = defaults.systems.map((item) => {
     const saved = savedSystems.find((entry) => entry && typeof entry === "object" && String((entry as PlatformSystem).key) === item.key) as Partial<PlatformSystem> | undefined;
-    return saved ? { ...item, ...saved, key: item.key, targetPage: item.targetPage, pageIds: Array.isArray(saved.pageIds) ? saved.pageIds.filter((id) => typeof id === "string") : item.pageIds } : item;
+    return saved ? { ...item, ...saved, key: item.key, targetPage: item.targetPage, pageIds: Array.isArray(saved.pageIds) ? saved.pageIds.filter((id) => typeof id === "string") : item.pageIds, dashboardCards: Array.isArray(saved.dashboardCards) ? saved.dashboardCards.filter((card) => card && typeof card.id === "string" && typeof card.label === "string" && typeof card.targetPage === "string").map((card) => ({ ...card, icon: String(card.icon || "▣"), enabled: card.enabled !== false })) : item.dashboardCards } : item;
   });
   for (const raw of savedSystems) {
     if (!raw || typeof raw !== "object") continue;
     const item = raw as PlatformSystem;
     if (typeof item.key !== "string" || !item.key.startsWith("custom-") || !item.name?.trim()) continue;
-    if (!systems.some((entry) => entry.key === item.key)) systems.push({ ...item, name: item.name.trim(), targetPage: String(item.targetPage || ""), enabled: item.enabled !== false, pageIds: Array.isArray(item.pageIds) ? item.pageIds.filter((id) => pages.some((page) => page.id === id)) : [] });
+    if (!systems.some((entry) => entry.key === item.key)) systems.push({ ...item, name: item.name.trim(), targetPage: String(item.targetPage || ""), enabled: item.enabled !== false, pageIds: Array.isArray(item.pageIds) ? item.pageIds.filter((id) => pages.some((page) => page.id === id)) : [], dashboardCards: Array.isArray(item.dashboardCards) ? item.dashboardCards.filter((card) => card && typeof card.id === "string" && typeof card.label === "string" && typeof card.targetPage === "string").map((card) => ({ ...card, icon: String(card.icon || "▣"), enabled: card.enabled !== false })) : [] });
   }
   const seenCustomDomainNames = new Set<string>();
   const customDomains: CustomDomain[] = savedRules.flatMap((raw) => {
