@@ -558,6 +558,15 @@ export default function OwnerAdminPage() {
                     {systemCatalog.pages.filter(p=>p.enabled).map(page=><label key={page.id} style={{display:"flex",alignItems:"center",gap:7,fontSize:13}}><input type="checkbox" checked={domain.pageIds.includes(page.id)} onChange={e=>toggleDomainPage(domain.id,page.id,e.target.checked)}/>{page.label}</label>)}
                   </div>
                 </details>)}
+                <h3 style={{margin:"8px 0 0"}}>ترتيب القوائم وأيقوناتها</h3>
+                <p style={{margin:0,fontSize:13,color:"#667085"}}>غيّر ترتيب مجموعات القائمة الجانبية وأيقونة كل مجموعة. الترتيب مستقل عن ترتيب الصفحات داخل المجموعة.</p>
+                <div style={{display:"grid",gap:6}}>
+                  {systemCatalog.groupOrder.map((group,index)=><div key={group} style={{display:"grid",gridTemplateColumns:"minmax(150px,1fr) 80px auto",gap:8,alignItems:"center",padding:7,border:"1px solid #e8e2f0",borderRadius:9,background:"#fff"}}>
+                    <b style={{fontSize:13}}>{group}</b>
+                    <input style={{...input,textAlign:"center"}} aria-label={"أيقونة مجموعة "+group} value={systemCatalog.groupIcons?.[group]||"📁"} maxLength={8} onChange={e=>setSystemCatalog(current=>({...current,groupIcons:{...current.groupIcons,[group]:e.target.value}}))}/>
+                    <div style={{display:"flex",gap:4}}><button type="button" style={secondary} disabled={index===0} onClick={()=>setSystemCatalog(current=>{const next=[...current.groupOrder];[next[index-1],next[index]]=[next[index],next[index-1]];return {...current,groupOrder:next};})}>↑</button><button type="button" style={secondary} disabled={index===systemCatalog.groupOrder.length-1} onClick={()=>setSystemCatalog(current=>{const next=[...current.groupOrder];[next[index+1],next[index]]=[next[index],next[index+1]];return {...current,groupOrder:next};})}>↓</button></div>
+                  </div>)}
+                </div>
                 <h3 style={{margin:"8px 0 0"}}>إدارة الصفحات وربطها بالمجالات</h3>
                 <form onSubmit={addCustomPage} style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(200px,1fr))",gap:8}}>
                   <input style={input} placeholder="اسم الصفحة الجديد" value={newPageLabel} onChange={e=>setNewPageLabel(e.target.value)} required/>
