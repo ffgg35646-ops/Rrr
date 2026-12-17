@@ -295,20 +295,20 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   const rows = selected && activeModuleDef && Array.isArray(allData[selected.key]?.[activeModuleDef.key]) ? allData[selected.key][activeModuleDef.key] : EMPTY_ROWS;
   const isRestaurantOrder = selected?.key === "restaurant" && ["module-04", "module-05"].includes(activeModuleDef?.key || "");
   const restaurantMenu = allData.restaurant?.["module-03"] || [];
-  const availableRestaurantMenu = restaurantMenu.filter((item) => String(item.available || "نعم") !== "لا");
+  const availableRestaurantMenu = useMemo(() => restaurantMenu.filter((item) => String(item.available || "نعم") !== "لا"), [restaurantMenu]);
   const orderSubtotal = orderLines.reduce((sum, line) => sum + line.quantity * line.unitPrice, 0);
   const orderTotal = Math.max(0, orderSubtotal - Number(form.discount || 0) + (activeModuleDef?.key === "module-05" ? Number(form.deliveryFee || 0) : 0));
-  const dashboardStats = selected ? selected.modules.slice(1).map((item) => {
+  const dashboardStats = useMemo(() => selected ? selected.modules.slice(1).map((item) => {
     const records = allData[selected.key]?.[item.key] || [];
     const total = records.reduce((sum, row) => sum + Number(row.amount || row.total || row.paid || 0), 0);
     return { label: item.label, count: records.length, total };
-  }) : [];
-  const financeEntries = selected ? snapshot.expenses.filter((entry) => (entry as typeof entry & { sourceSystem?: string }).sourceSystem === selected.key) : [];
-  const financeSummary = {
+  }) : [], [selected, allData]);
+  const financeEntries = useMemo(() => selected ? snapshot.expenses.filter((entry) => (entry as typeof entry & { sourceSystem?: string }).sourceSystem === selected.key) : [], [snapshot.expenses, selected]);
+  const financeSummary = useMemo(() => ({
     income: financeEntries.filter((entry) => entry.kind === "إيراد").reduce((sum, entry) => sum + entry.amount, 0),
     expense: financeEntries.filter((entry) => entry.kind === "مصروف").reduce((sum, entry) => sum + entry.amount, 0),
     journals: selected ? snapshot.journalEntries.filter((entry) => entry.source === "نظام متخصص: " + selected.key && entry.status === "تمت").length : 0
-  };
+  }), [financeEntries, selected, snapshot.journalEntries]);
   const filteredRows = useMemo(() => rows.filter((row) => !query || Object.values(row).some((value) => String(value ?? "").toLowerCase().includes(query.toLowerCase()))), [rows, query]);
   const isReportModule = Boolean(activeModuleDef && /تقارير|التقارير/.test(activeModuleDef.label));
   const liveReport = useMemo(() => {
