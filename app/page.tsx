@@ -1608,27 +1608,9 @@ export default function HomePage() {
                     <b>جاهز لبدء إدارة محلك؟</b>
                     <span>أكمل الخطوات الأساسية لتجهيز نظامك والانطلاق بثقة.</span>
                   </div>
-                  <button className="gold-button setup-button" onClick={() => setActivePage("إدارة النظام")}>ابدأ الخطوة <span>←</span></button>
+                  <button className="gold-button setup-button" onClick={() => setActivePage("الأصناف")}>ابدأ الخطوة <span>←</span></button>
                   <div className="setup-progress"><b>0%</b><span /></div>
                   <div className="setup-count"><b>خلصت 0 من 11</b><small>خطوات البداية تساعدك على تهيئة لوحة التحكم والبدء ببياناتك.</small></div>
-                </section>
-
-                <section className="mobile-app-banner">
-                  <div className="mobile-app-copy">
-                    <b>شغلك موجود كمان على موبايلك</b>
-                    <span>استخدم السيستم من الهاتف أو ثبّته كتطبيق للوصول السريع إلى حسابك.</span>
-                    <small>نفس الحساب · نفس البيانات · مزامنة تلقائية عند الاتصال</small>
-                    <button className="gold-button install-help" onClick={() => setSyncMessage("لتثبيت السيستم: افتح قائمة المتصفح على الهاتف واختر تثبيت التطبيق أو إضافة إلى الشاشة الرئيسية.")}>طريقة تثبيت التطبيق</button>
-                  </div>
-                  <div className="qr-decoration" aria-hidden="true">
-                    <svg viewBox="0 0 84 84" role="presentation">
-                      <rect width="84" height="84" rx="5" fill="#fff"/>
-                      <g fill="#101923">
-                        <path d="M5 5h24v24H5zm5 5v14h14V10zM55 5h24v24H55zm5 5v14h14V10zM5 55h24v24H5zm5 5v14h14V60z"/>
-                        <path d="M35 5h6v6h-6zm8 0h6v12h-6zm-8 12h6v6h-6zm8 6h6v6h-6zm8-12h6v6h-6zm-16 8h6v6h-6zm8 10h6v6h-6zm8 0h6v6h-6zm8 8h6v6h-6zm8-8h6v6h-6zm8 8h6v6h-6zm-48 8h6v6h-6zm8 0h6v6h-6zm8 0h6v6h-6zm16 0h6v6h-6zm8 8h6v6h-6zm8 8h6v6h-6zm-32 0h6v6h-6zm8 8h6v6h-6zm8 8h6v6h-6zm-24-8h6v6h-6zm40-8h6v6h-6z"/>
-                      </g>
-                    </svg>
-                  </div>
                 </section>
 
                 <section className="welcome-row">
