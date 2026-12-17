@@ -17,7 +17,10 @@ export async function GET(request: Request) {
       devices: records.map((item) => ({
         deviceId: item.deviceId,
         platform: item.platform,
+        name: item.name || item.fullName || item.displayName || item.username || "—",
         username: item.username || "—",
+        activationCodeId: item.activationCodeId || null,
+        linkStatus: item.linkStatus || null,
         accountId: item.accountId || null,
         storeId: item.storeId || null,
         firstSeenAt: item.firstSeenAt,
@@ -54,8 +57,11 @@ export async function PATCH(request: Request) {
     const current = await devices.findOne({ _id: key });
     if (!current) return NextResponse.json({ error: "الجهاز غير موجود." }, { status: 404 });
 
+    const linkedFilter = current.activationCodeId && current.linkStatus === "linked"
+      ? { activationCodeId: current.activationCodeId }
+      : { _id: key };
     if (action === "block") {
-      await devices.updateOne({ _id: key }, {
+      await devices.updateMany(linkedFilter, {
         $set: {
           blockedAt: new Date(),
           blockedReason: String(body.reason || "تم الحظر بواسطة مالك النظام.").slice(0, 300),
@@ -65,12 +71,16 @@ export async function PATCH(request: Request) {
     } else {
       const now = new Date();
       const status = current.activatedAt ? "active" : current.trialEndsAt.getTime() > now.getTime() ? "trial" : "activation_required";
-      await devices.updateOne({ _id: key }, {
-        $set: { status },
+      const linkedRecords = await devices.find(linkedFilter).toArray();
+      await devices.updateMany(linkedFilter, {
+        $set: { status: current.activatedAt ? "active" : status },
         $unset: { blockedAt: "", blockedReason: "" }
       });
     }
-    return NextResponse.json({ ok: true, message: action === "block" ? "تم حظر الجهاز." : "تم رفع الحظر عن الجهاز." });
+    const affectedCount = current.activationCodeId && current.linkStatus === "linked"
+      ? await devices.countDocuments({ activationCodeId: current.activationCodeId })
+      : 1;
+    return NextResponse.json({ ok: true, affectedCount, message: action === "block" ? (affectedCount > 1 ? "تم حظر البرنامج والموقع المرتبطين بهذا الترخيص." : "تم حظر الجهاز.") : (affectedCount > 1 ? "تم رفع الحظر عن البرنامج والموقع المرتبطين بهذا الترخيص." : "تم رفع الحظر عن الجهاز.") });
   } catch {
     return NextResponse.json({ error: "تعذر تحديث حالة الجهاز حاليًا." }, { status: 503 });
   }
