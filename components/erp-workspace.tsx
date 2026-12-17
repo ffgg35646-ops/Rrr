@@ -2201,9 +2201,9 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     })), [activeItems]);
     const productSearchTerm = deferredSearch.trim().toLowerCase();
     const products = useMemo(() => productSearchIndex
-      .filter((entry) => (!category || entry.item.cat === category) && (!productSearchTerm || entry.searchText.includes(productSearchTerm)))
+      .filter((entry) => (!category || String(entry.item.cat || "").trim().toLocaleLowerCase() === category.trim().toLocaleLowerCase()) && (!productSearchTerm || entry.searchText.includes(productSearchTerm)))
       .map((entry) => entry.item), [productSearchIndex, category, productSearchTerm]);
-    const categories = useMemo(() => Array.from(new Set(activeItems.map((x) => x.cat).filter(Boolean))), [activeItems]);
+    const categories = useMemo(() => Array.from(new Set(activeItems.map((item) => String(item.cat || "").trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b, "ar")), [activeItems]);
     const invoices = useMemo(() => snapshot.docs.filter((x) => x.name === "المبيعات" || x.name === "مرتجع مبيعات"), [snapshot.docs]);
     const activeShift = snapshot.cashierShifts.find((shift) => shift.cashier === username && shift.branchId === branchId && shift.status === "مفتوحة");
     const receipt = receiptDraft?.id === receiptId ? receiptDraft : snapshot.docs.find((x) => x.id === receiptId);
@@ -2282,7 +2282,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         shiftId: activeShift?.id, cashier: username || "غير محدد",
         date: today(), hour: new Date().getHours(), createdAt: new Date().toISOString()
       };
-      if (!(await run("invoice.create", { invoice }))) return;
+      if (!(await run("invoice.create", { invoice, autoCode: true }))) return;
       setReceiptDraft(invoice);
       setReceiptId(invoice.id);
       setCarts((old) => old.map((x, i) => i === at ? blank() : x));
@@ -2300,7 +2300,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       const discount = originalGross ? Math.min(gross, doc.disc * gross / originalGross) : 0;
       const taxAmount = originalGross ? Math.round((Number(doc.taxAmount || 0) * gross / originalGross) * 100) / 100 : 0;
       if (!window.confirm("تأكيد إرجاع الكميات المتبقية من الفاتورة؟")) return;
-      if (await run("invoice.create", { invoice: {
+      if (await run("invoice.create", { autoCode: true, invoice: {
         id: makeId(), code: configuredInvoiceCode(snapshot, "return", today(), invoices.filter((x) => x.name === "مرتجع مبيعات").length),
         name: "مرتجع مبيعات", partyId: doc.partyId, branchId: doc.branchId || branchId, cart: lines,
         disc: discount, taxAmount, total: Math.round((gross - discount + taxAmount) * 100) / 100, refId: doc.id,
@@ -2323,7 +2323,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
                 const parent = activeItems.find((x) => x.bar === barcode || x.code.toLowerCase() === barcode.toLowerCase());
                 const variantMatch = activeItems.flatMap((item) => (item.variants || []).map((variant) => ({ item, variant }))).find(({ variant }) => variant.bar === barcode || variant.code.toLowerCase() === barcode.toLowerCase());
                 if (variantMatch) { addItem(variantMatch.item, variantMatch.variant); setSearch(""); }
-                else if (parent) { addItem(parent); setSearch(""); } } }} placeholder="مرر قارئ الباركود أو اكتب الاسم / الكود / الباركود ثم Enter..." /><SelectInput value={branchId} onChange={(e) => setBranchId(e.target.value)}>{activeBranches.map((x) => <option key={x.id} value={x.id}>{x.n}</option>)}</SelectInput></div><div className="pos-categories"><button className={"pos-chip " + (!category ? "active" : "")} onClick={() => setCategory("")}>كل التصنيفات</button>{categories.map((x) => <button key={x} className={"pos-chip " + (category === x ? "active" : "")} onClick={() => setCategory(x)}>{x}</button>)}</div><div className="pos-products">{products.map((item) => <article key={item.id} className="pos-product">
+                else if (parent) { addItem(parent); setSearch(""); } } }} placeholder="مرر قارئ الباركود أو اكتب الاسم / الكود / الباركود ثم Enter..." /><SelectInput value={branchId} onChange={(e) => setBranchId(e.target.value)}>{activeBranches.map((x) => <option key={x.id} value={x.id}>{x.n}</option>)}</SelectInput></div><div className="pos-categories"><button className={"pos-chip " + (!category ? "active" : "")} onClick={() => setCategory("")}>كل التصنيفات</button>{categories.map((x) => <button key={x} className={"pos-chip " + (category === x ? "active" : "")} aria-pressed={category === x} onClick={() => { setCategory(x); setSearch(""); }}>{x} ({activeItems.filter((item) => String(item.cat || "").trim().toLocaleLowerCase() === x.toLocaleLowerCase()).length})</button>)}</div><div className="pos-products">{products.map((item) => <article key={item.id} className="pos-product">
               <b>{item.n}</b><span className="pos-muted">{item.code} · {item.unit}</span>
               {item.variants?.length ? <div className="erp-form-grid">{item.variants.filter((variant) => !variant.off).map((variant) => {
                 const stock = Number(variant.stock[branchId] || 0);

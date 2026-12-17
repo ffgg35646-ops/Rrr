@@ -246,3 +246,26 @@ test("cancellation is blocked when a linked active return exists", () => {
     /مرتجع نشط/
   );
 });
+
+test("automatically generated invoice numbers advance when a stale screen submits a duplicate", () => {
+  let state = withItem();
+  state = applyShopOperation(state, operation("invoice.create", {
+    invoice: invoice({ id: "invoice-first", code: "INV-26-000001" })
+  }, "invoice-first-op"));
+  state = applyShopOperation(state, operation("invoice.create", {
+    invoice: invoice({ id: "invoice-second", code: "INV-26-000001" }),
+    autoCode: true
+  }, "invoice-second-op"));
+  assert.equal(state.docs.find((entry) => entry.id === "invoice-second").code, "INV-26-000002");
+});
+
+test("manually entered duplicate invoice numbers remain protected", () => {
+  let state = withItem();
+  state = applyShopOperation(state, operation("invoice.create", {
+    invoice: invoice({ id: "invoice-first", code: "CUSTOM-100" })
+  }, "invoice-first-manual-op"));
+  assert.throws(() => applyShopOperation(state, operation("invoice.create", {
+    invoice: invoice({ id: "invoice-second", code: "CUSTOM-100" }),
+    autoCode: false
+  }, "invoice-second-manual-op")), /رقم الفاتورة مستخدم بالفعل/);
+});
