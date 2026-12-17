@@ -9,12 +9,13 @@ type Props = {
   platform: "web" | "windows";
   deviceId: string;
   trialEndsAt: string;
+  linkStatus?: string;
   username: string;
   auth: AuthSession;
   onRetry: () => Promise<void>;
 };
 
-export default function LicenseHomeCard({ status, platform, deviceId, trialEndsAt, username, auth, onRetry }: Props) {
+export default function LicenseHomeCard({ status, platform, deviceId, trialEndsAt, linkStatus, username, auth, onRetry }: Props) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
@@ -37,7 +38,7 @@ export default function LicenseHomeCard({ status, platform, deviceId, trialEndsA
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "تعذر تفعيل الجهاز.");
       setCode("");
-      setFeedback("تم التفعيل بنجاح. الترخيص دائم ومربوط بهذا الجهاز.");
+      setFeedback(data.linked ? "اكتمل التفعيل والربط بين البرنامج والموقع. المزامنة أصبحت متاحة." : "تم تفعيل هذا الطرف. أدخل نفس الكود في الطرف الآخر لإكمال الربط وتشغيل المزامنة.");
       await onRetry();
     } catch (error) {
       setFailed(true);
@@ -62,7 +63,7 @@ export default function LicenseHomeCard({ status, platform, deviceId, trialEndsA
             <button type="submit" disabled={busy || code.length !== 40} style={{ border: 0, borderRadius: 9, padding: "0 18px", background: "#593ba6", color: "#fff", fontWeight: 700, opacity: busy || code.length !== 40 ? .55 : 1 }}>{busy ? "جارٍ التحقق..." : "تفعيل مدى الحياة"}</button>
           </form>
         </>
-      ) : <span style={{ fontSize: 13 }}>تم تفعيل هذا الجهاز نهائيًا. لا يلزم إدخال كود مرة أخرى.</span>}
+      ) : <span style={{ fontSize: 13 }}>{linkStatus === "linked" ? "تم تفعيل وربط البرنامج والموقع. الاتصال والمزامنة متاحان حسب إعدادات المزامنة." : linkStatus === "waiting_for_other_side" ? "هذا الطرف مفعل، وينتظر إدخال نفس الكود في الطرف الآخر لإكمال الربط. المزامنة ستبدأ بعد اكتمال الربط." : "تم تفعيل هذا الجهاز نهائيًا."}</span>}
       {feedback && <span role={failed ? "alert" : "status"} style={{ color: failed ? "#b42318" : "#17633d", fontSize: 13 }}>{feedback}</span>}
       <small style={{ color: "#778397" }}>يتم التحقق من كود التفعيل أونلاين وربطه بهوية هذا الجهاز.</small>
     </section>
