@@ -453,7 +453,9 @@ export default function OwnerAdminPage() {
                     ["sidebar","القائمة الجانبية"],
                     ["primary","الأزرار الرئيسية"],
                     ["accent","السلايدر والتحديد والتنبيهات"],
-                    ["text","لون النصوص"]
+                    ["text","لون النصوص"],
+                    ["button","لون الأزرار"],
+                    ["successMessage","لون رسائل النجاح"]
                   ] as Array<[keyof PlatformAppearance,string]>).map(([key,label])=><label key={key} style={{display:"flex",alignItems:"center",gap:10,padding:10,border:"1px solid #e5e0ef",borderRadius:10,background:"#fff",fontSize:13,fontWeight:700}}>
                     <input type="color" aria-label={label} value={systemCatalog.appearance?.[key] || DEFAULT_PLATFORM_CATALOG.appearance[key]} onChange={e=>updateAppearance(key,e.target.value)} style={{width:43,height:38,padding:2,border:"1px solid #d8d2e3",borderRadius:8,background:"#fff",cursor:"pointer"}}/>
                     <span style={{flex:1}}>{label}<small style={{display:"block",fontSize:10,fontWeight:400,color:"#7a7487"}}>{systemCatalog.appearance?.[key] || DEFAULT_PLATFORM_CATALOG.appearance[key]}</small></span>
