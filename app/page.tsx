@@ -8,7 +8,8 @@ import { applyShopOperation, normaliseSnapshot } from "@/lib/shop-data";
 import { canApplyOperation, canAccessBranchOperation, hasModulePermission } from "@/lib/access-control";
 import { chunkSyncOperations } from "@/lib/sync-policy";
 import ErpWorkspace from "@/components/erp-workspace";
-import SyncManagementScreen, { type SyncModeName, type SyncSide } from "@/components/sync-management-screen";
+import { type SyncModeName, type SyncSide } from "@/components/sync-management-screen";
+import SyncWorkspaceScreen from "@/components/sync-workspace-screen";
 import SystemLogo from "@/components/system-logo";
 import LicenseGate, { type LicenseStatus } from "@/components/license-gate";
 import { DEFAULT_PLATFORM_CATALOG, normalisePlatformCatalog, pagesForDomain, type PlatformCatalog } from "@/lib/platform-catalog";
@@ -22,7 +23,7 @@ const PAGE_ICONS: Record<string, string> = {
   "الخزينة": "🏦", "البنوك": "🏛️", "المحافظ": "👛", "المصروفات والإيرادات": "💵",
   "الحسابات": "🧮", "كشف حساب تفصيلي": "📃", "مركز التقارير": "📊",
   "مركز الاستعلامات": "🔎", "تقارير المبيعات": "📈", "تقارير المخزون": "📦",
-  "المستخدمين": "👥", "الفروع": "🏢", "الإعدادات": "⚙️", "النسخ الاحتياطي": "💾",
+  "المستخدمين": "👥", "المزامنة": "🔄", "استيراد وتصدير البيانات": "⇅", "الفروع": "🏢", "الإعدادات": "⚙️", "النسخ الاحتياطي": "💾",
   "الورديات": "🕒", "الموافقات": "✅", "المشاريع والمهام": "🗂️", "ملاحظاتي": "📝",
   "نظام إدارة المطاعم": "🍽️", "نظام إدارة الملابس": "👕", "نظام إدارة العيادات": "🩺",
   "نظام إدارة الصيدليات": "💊", "نظام إدارة الجيمات": "🏋️", "نظام إدارة العقارات": "🏠"
@@ -51,7 +52,7 @@ const MENU: Record<string, string[]> = {
   "المخزون والأصناف": ["المخزون", "الأصناف", "تحويلات بين الفروع", "مخزون أول المدة", "الجرد", "تسوية سريعة", "التوالف والهالك", "ملصقات الباركود"],
   "الخزينة والمالية": ["المالية والمحاسبة", "الورديات", "الخزينة", "المصروفات والإيرادات", "الحسابات", "كشف حساب تفصيلي", "العملاء والموردون", "إضافة عميل", "إضافة مورد", "البنوك", "الرصيد الافتتاحي", "الشيكات", "تقارير البنوك", "المطابقة البنكية", "المحافظ", "التحويلات المالية"],
   "التقارير": ["مركز التقارير", "تقارير المبيعات", "نظام إدارة الموارد البشرية (HRMS)", "التقارير المالية والموارد البشرية", "مركز الاستعلامات", "تقارير المخزون", "تقارير الحسابات", "الحسابات الختامية"],
-  "إدارة النظام": ["المستخدمين", "المستخدمين المحليين", "ربط الجهاز والمزامنة", "مركز المزامنة", "استيراد البيانات", "النسخ الاحتياطي", "الفروع", "البائعين", "العمولات", "الإعدادات", "ملاحظاتي"],
+  "إدارة النظام": ["المستخدمين", "المزامنة", "استيراد وتصدير البيانات", "النسخ الاحتياطي", "الفروع", "البائعين", "العمولات", "الإعدادات", "ملاحظاتي"],
   "الأنظمة المتخصصة": ["دليل الأنظمة", "نظام الكاشير", "نظام إدارة المطاعم", "نظام إدارة الملابس", "نظام إدارة العيادات", "نظام إدارة الصيدليات", "نظام إدارة الجيمات", "نظام إدارة العقارات", "نظام إدارة محلات الكمبيوتر", "نظام إدارة مكاتب المحاماة", "نظام إدارة قطع الغيار", "نظام إدارة صالونات الحلاقة", "نظام إدارة حجز الطيران", "نظام إدارة مدارس تعليم القيادة", "إدارة العملاء والصفقات", "المشاريع والمهام", "الموافقات", "المنيو الإلكتروني", "إدارة نشاط الملابس"]
 };
 
@@ -1431,7 +1432,7 @@ export default function HomePage() {
     "المصروفات والإيرادات":"المصروفات والإيرادات","كشف حساب تفصيلي":"العملاء","العملاء والموردون":"العملاء","إضافة عميل":"العملاء","إضافة مورد":"العملاء",
     "مركز التقارير":"التقارير","تقارير المبيعات":"التقارير","تقارير المخزون":"التقارير","تقارير الحسابات":"التقارير","مركز الاستعلامات":"التقارير","التقارير المالية والموارد البشرية":"التقارير",
     "نظام إدارة الموارد البشرية (HRMS)":"الموارد البشرية",
-    "المستخدمين":"المستخدمون","المستخدمين المحليين":"المستخدمون","ربط الجهاز والمزامنة":"الإعدادات","مركز المزامنة":"الإعدادات","استيراد البيانات":"الاستيراد","الفروع":"الفروع","البائعين":"البائعون","العمولات":"البائعون","الإعدادات":"الإعدادات",
+    "المستخدمين":"المستخدمون","المزامنة":"الإعدادات","المستخدمين المحليين":"المستخدمون","ربط الجهاز والمزامنة":"الإعدادات","مركز المزامنة":"الإعدادات","استيراد وتصدير البيانات":"الاستيراد","استيراد البيانات":"الاستيراد","الفروع":"الفروع","البائعين":"البائعون","العمولات":"البائعون","الإعدادات":"الإعدادات",
     "إدارة النظام":"الإعدادات","النسخ الاحتياطي":"النسخ الاحتياطي","ملاحظاتي":"ملاحظاتي","إدارة العملاء والصفقات":"إدارة العملاء والصفقات","المشاريع والمهام":"المشاريع والمهام","الموافقات":"الموافقات","المنيو الإلكتروني":"المبيعات","إدارة نشاط الملابس":"المبيعات",
     "دليل الأنظمة":"الأنظمة المتخصصة","نظام الكاشير":"نقاط البيع","نظام إدارة المطاعم":"الأنظمة المتخصصة","نظام إدارة الملابس":"الأنظمة المتخصصة","نظام إدارة العيادات":"الأنظمة المتخصصة","نظام إدارة الصيدليات":"الأنظمة المتخصصة","نظام إدارة الجيمات":"الأنظمة المتخصصة","نظام إدارة العقارات":"الأنظمة المتخصصة","نظام إدارة محلات الكمبيوتر":"الأنظمة المتخصصة","نظام إدارة مكاتب المحاماة":"الأنظمة المتخصصة","نظام إدارة قطع الغيار":"الأنظمة المتخصصة","نظام إدارة صالونات الحلاقة":"الأنظمة المتخصصة","نظام إدارة حجز الطيران":"الأنظمة المتخصصة","نظام إدارة مدارس تعليم القيادة":"الأنظمة المتخصصة"
   };
@@ -1441,15 +1442,28 @@ export default function HomePage() {
         (item.aliases || []).some(alias => alias.trim().toLocaleLowerCase() === String(auth.user.businessDomainName || "").trim().toLocaleLowerCase())
       ))?.name || auth.user.businessDomainName
     : platformCatalog.systems.find(item => item.enabled && item.key === auth.user.businessDomainKey)?.name || auth.user.businessDomainName;
-  const domainPageIds = pagesForDomain(platformCatalog, auth.user.businessDomainKey || "", auth.user.businessDomainName || "");
+  const rawDomainPageIds = pagesForDomain(platformCatalog, auth.user.businessDomainKey || "", auth.user.businessDomainName || "");
+  const pageAliases: Record<string, string[]> = {
+    "المزامنة": ["مركز المزامنة", "ربط الجهاز والمزامنة"],
+    "استيراد وتصدير البيانات": ["استيراد البيانات"],
+    "المستخدمين": ["المستخدمين المحليين"]
+  };
+  const domainPageIds = new Set([
+    ...rawDomainPageIds,
+    ...Object.entries(pageAliases).flatMap(([page, aliases]) =>
+      aliases.some(alias => rawDomainPageIds.has("page:" + alias)) ? ["page:" + page] : []
+    )
+  ]);
   const domainPages = platformCatalog.pages.filter(page => page.enabled && (page.targetPage === "ملاحظاتي" || isPrivilegedPageUser || domainPageIds.has(page.id)));
   const roleDefinition = pageRoleAccess ? snapshot.systemSettings.roles.find(role => role.name === pageRoleAccess.roleName) : undefined;
   const roleAllowsPage = (page: string) => {
-    if (auth.user.pages) return auth.user.pages[page] === true;
+    if (auth.user.pages) return auth.user.pages[page] === true || (pageAliases[page] || []).some(alias => auth.user.pages?.[alias] === true);
     if (!pageRoleAccess) return true;
     if (page === "ملاحظاتي") return true;
     const explicit = roleDefinition?.pages?.[page];
     if (typeof explicit === "boolean") return explicit;
+    const legacyExplicit = (pageAliases[page] || []).map(alias => roleDefinition?.pages?.[alias]).find(value => typeof value === "boolean");
+    if (typeof legacyExplicit === "boolean") return legacyExplicit;
     const permissionModuleName = pagePermission[page];
     return Boolean(permissionModuleName && hasModulePermission(snapshot, pageRoleAccess, permissionModuleName, "view"));
   };
@@ -1745,8 +1759,10 @@ export default function HomePage() {
               <div className="dashboard-content">
                 <div className="empty-state">لا تملك صلاحية عرض هذه الصفحة. راجع مدير المنشأة لتعديل صلاحيات دورك.</div>
               </div>
-            ) : activePage === "مركز المزامنة" ? (
-              <SyncManagementScreen
+            ) : activePage === "المزامنة" ? (
+              <SyncWorkspaceScreen
+                session={auth}
+                onSessionUpdate={(next) => { setAuth(next); void refreshSyncMode(next); }}
                 side={auth.localUser ? "windows" : "web"}
                 linked={deviceLinked && (!auth.localUser || Boolean(auth.deviceToken))}
                 online={isOnline}
