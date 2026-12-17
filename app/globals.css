@@ -2347,3 +2347,105 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   .quick-actions.dashboard-page-cards { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px !important; }
   .quick-actions.dashboard-page-cards button { min-height: 74px; font-size: 11px; }
 }
+
+
+/* Owner-controlled application palette. Values are supplied by the saved owner settings. */
+.app-shell {
+  background: var(--rrr-theme-bg, #f4f5f8);
+  color: var(--rrr-theme-text, #29283d);
+}
+.app-shell .main-area {
+  background: var(--rrr-theme-bg, #f4f5f8) !important;
+}
+.app-shell .main {
+  background: transparent;
+}
+.app-shell .sidebar {
+  background: var(--rrr-theme-side, #49338f) !important;
+  border-color: color-mix(in srgb, var(--rrr-theme-side, #49338f), #000 18%) !important;
+}
+.app-shell .brand-logo,
+.app-shell .mobile-brand-mark {
+  background: linear-gradient(145deg, var(--rrr-theme-accent, #7654c5), var(--rrr-theme-primary, #593ba6)) !important;
+  color: #fff !important;
+  box-shadow: 0 4px 18px color-mix(in srgb, var(--rrr-theme-primary, #593ba6), transparent 65%) !important;
+}
+.app-shell .nav-home.active,
+.app-shell .nav-item.active {
+  color: #fff !important;
+  background: color-mix(in srgb, var(--rrr-theme-accent, #7654c5), transparent 72%) !important;
+  box-shadow: inset -3px 0 var(--rrr-theme-accent, #7654c5) !important;
+}
+.app-shell .nav-home .nav-icon,
+.app-shell .nav-home.active,
+.app-shell .nav-item.active .nav-item-icon,
+.app-shell .group-icon {
+  color: var(--rrr-theme-accent, #7654c5);
+}
+.app-shell .nav-item-icon {
+  width: 25px;
+  min-width: 25px;
+  height: 25px;
+  display: inline-grid;
+  place-items: center;
+  margin-left: 7px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--rrr-theme-accent, #7654c5), transparent 88%);
+  font-size: 14px;
+  line-height: 1;
+}
+.app-shell .nav-item {
+  align-items: center;
+  gap: 0;
+}
+.app-shell .nav-item-label { min-width: 0; }
+.app-shell .topbar {
+  background: var(--rrr-theme-surface, #fff) !important;
+  border-color: color-mix(in srgb, var(--rrr-theme-primary, #593ba6), transparent 82%) !important;
+}
+.app-shell .top-icon,
+.app-shell .database-chip {
+  border-color: color-mix(in srgb, var(--rrr-theme-primary, #593ba6), transparent 75%) !important;
+}
+.app-shell .trial-chip,
+.app-shell .top-icon:hover,
+.app-shell .database-chip:hover {
+  background: color-mix(in srgb, var(--rrr-theme-accent, #7654c5), transparent 88%) !important;
+  border-color: var(--rrr-theme-accent, #7654c5) !important;
+}
+.app-shell .setup-banner,
+.app-shell .mobile-app-banner,
+.app-shell .metric-card,
+.app-shell .finance-card,
+.app-shell .panel,
+.app-shell .recent-panel {
+  background-color: var(--rrr-theme-surface, #fff);
+}
+.app-shell .gold-button,
+.app-shell .setup-button,
+.app-shell .install-help,
+.app-shell .primary-button,
+.app-shell button.primary {
+  background: var(--rrr-theme-primary, #593ba6) !important;
+  border-color: var(--rrr-theme-primary, #593ba6) !important;
+  color: #fff !important;
+}
+.app-shell .setup-progress > span,
+.app-shell .slider-track,
+.app-shell input[type="range"]::-webkit-slider-thumb,
+.app-shell input[type="range"]::-moz-range-thumb {
+  background: var(--rrr-theme-accent, #7654c5) !important;
+}
+.app-shell input[type="range"] { accent-color: var(--rrr-theme-accent, #7654c5); }
+.app-shell button:focus-visible,
+.app-shell input:focus-visible,
+.app-shell select:focus-visible {
+  outline-color: var(--rrr-theme-accent, #7654c5) !important;
+}
+.app-shell .quick-actions.dashboard-page-cards button {
+  border-color: color-mix(in srgb, var(--rrr-theme-primary, #593ba6), #fff 82%) !important;
+}
+.app-shell .quick-actions.dashboard-page-cards button span {
+  background: color-mix(in srgb, var(--rrr-theme-accent, #7654c5), #fff 90%) !important;
+  color: var(--rrr-theme-primary, #593ba6) !important;
+}
