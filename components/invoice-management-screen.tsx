@@ -85,6 +85,8 @@ export default function InvoiceManagementScreen(props: Props) {
   const [pageSize, setPageSize] = useState(20);
   const [selectedInvoiceIds, setSelectedInvoiceIds] = useState<string[]>([]);
   const [editorOpen, setEditorOpen] = useState(false);
+  const [cancelDocId, setCancelDocId] = useState("");
+  const [cancelReason, setCancelReason] = useState("");
   const [editorView, setEditorView] = useState<"create" | "edit">("create");
   const [viewDocId, setViewDocId] = useState("");
   const [viewTab, setViewTab] = useState<"invoice" | "payments" | "stock">("invoice");
@@ -259,6 +261,9 @@ export default function InvoiceManagementScreen(props: Props) {
   const tell = (message: string, isError = false) => {
     setNotice(message);
     setNoticeError(isError);
+    if (typeof window !== "undefined" && message) {
+      window.dispatchEvent(new CustomEvent("ree:feedback", { detail: { text: message, tone: isError ? "error" : "success" } }));
+    }
   };
   const commit = async (type: string, payload: Record<string, unknown>) => {
     setBusy(true);
@@ -748,13 +753,23 @@ export default function InvoiceManagementScreen(props: Props) {
     setSelectedInvoiceIds((current) => current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id]);
     tell("تم تحديث تحديد الفاتورة.");
   };
-  const cancelInvoice = async (doc: InvoiceDoc) => {
+  const openCancelInvoice = (doc: InvoiceDoc) => {
+    if (doc.status === "cancelled") return;
     const hasReceipt = snapshot.vouchers.some((voucher) => (voucher.allocations || []).some((row) => row.invoiceId === doc.id));
     if (hasReceipt) return tell("لا يمكن إلغاء الفاتورة بعد ربط سند قبض بها. راجع سند التحصيل أولًا.", true);
-    const reasonValue = window.prompt("اكتب سبب إلغاء الفاتورة");
-    if (!reasonValue?.trim()) return;
-    if (!window.confirm("سيتم عكس المخزون والأرصدة والقيود مع الاحتفاظ بالفاتورة كسجل ملغى. هل تريد المتابعة؟")) return;
-    await commit("invoice.cancel", { invoiceId: doc.id, reason: reasonValue.trim(), cancelledBy: username });
+    setCancelReason("");
+    setCancelDocId(doc.id);
+  };
+  const confirmCancelInvoice = async () => {
+    const doc = snapshot.docs.find((entry) => entry.id === cancelDocId);
+    const reasonValue = cancelReason.trim();
+    if (!doc) return tell("الفاتورة المطلوب إلغاؤها لم تعد موجودة.", true);
+    if (!reasonValue) return tell("اكتب سبب إلغاء الفاتورة أولًا.", true);
+    const saved = await commit("invoice.cancel", { invoiceId: doc.id, reason: reasonValue, cancelledBy: username });
+    if (saved) {
+      setCancelDocId("");
+      setCancelReason("");
+    }
   };
   const totalsForDocument = (doc: InvoiceDoc) => {
     const lineDiscounts = doc.cart.reduce((sum, line) => {
@@ -858,7 +873,7 @@ export default function InvoiceManagementScreen(props: Props) {
                     <button type="button" onClick={() => toggleInvoiceSelection(doc.id)}>{selectedInvoiceIds.includes(doc.id) ? "إلغاء التحديد" : "تحديد"}</button>
                     <button type="button" onClick={() => loadInvoiceForEdit(doc)} disabled={doc.status === "cancelled"}>تصحيح الفاتورة</button>
                     {isSale && doc.name === "المبيعات" && doc.pay === -1 && amount(doc.total) - paidFor(doc) > 0.01 && <button type="button" onClick={() => { setReceiptDocId(doc.id); setReceiptParts(["", "", ""]); setReceiptNote(""); }}>دفع الفاتورة / تسجيل تحصيل</button>}
-                    <button type="button" className="danger" onClick={() => void cancelInvoice(doc)} disabled={doc.status === "cancelled"}>إلغاء الفاتورة</button>
+                    <button type="button" className="danger" onClick={() => openCancelInvoice(doc)} disabled={doc.status === "cancelled"}>إلغاء الفاتورة</button>
                   </div></details>
                 </div></td>
                 <td><div className="rrr-invoice-status-stack"><span className={"rrr-invoice-badge " + (doc.status === "cancelled" ? "danger" : "success")}>{doc.status === "cancelled" ? "ملغاة" : "سارية"}</span><span className={"rrr-invoice-badge " + (paymentStatus === "مدفوعة" ? "paid" : paymentStatus === "مدفوعة جزئياً" ? "partial" : paymentStatus === "ملغاة" ? "danger" : "neutral")}>{paymentStatus}</span>{stockCount > 0 && <span className="rrr-invoice-stock-mini">حركة مخزون</span>}</div></td>
@@ -904,7 +919,7 @@ export default function InvoiceManagementScreen(props: Props) {
             {!isReturn && canEditDiscount && <Field label="خصم البند"><div className="rrr-invoice-inline-input"><input type="number" min="0" step="0.01" value={lineDiscount} onChange={(event) => setLineDiscount(event.target.value)} /><select value={lineDiscountType} onChange={(event) => setLineDiscountType(event.target.value as "p" | "v")}><option value="p">%</option><option value="v">ج.م</option></select></div></Field>}
             {!isReturn && <Field label="الضريبة"><select value={lineTaxId} onChange={(event) => setLineTaxId(event.target.value)}><option value="">بدون ضريبة</option>{taxRates.map((tax) => <option key={tax.id} value={tax.id}>{tax.name} ({tax.rate}%) {tax.included ? "شاملة" : "غير شاملة"}</option>)}</select></Field>}
             {warehouseMode === "per-item" && <Field label="المستودع"><select value={lineBranchId} onChange={(event) => setLineBranchId(event.target.value)}>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</select></Field>}
-            <Action type="button" onClick={addLine} disabled={busy}>＋ إضافة بند</Action>
+            <Action type="button" onClick={addLine} disabled={busy}>＋ إضافة صنف</Action>
           </div>
           <div className="rrr-invoice-items-table-wrap"><table className="rrr-invoice-items-table"><thead><tr><th></th><th>المنتج</th><th className={warehouseMode === "per-item" ? "" : "hidden"}>المستودع</th><th>الوصف</th><th>الكمية</th><th>الوحدة</th><th>السعر</th><th>الخصم</th><th>الضريبة</th><th>الإجمالي</th></tr></thead><tbody>
             {cart.map((line, index) => {
@@ -968,6 +983,19 @@ export default function InvoiceManagementScreen(props: Props) {
         </footer>
       </form>
     </Modal>}
+
+    {cancelDocId && (() => {
+      const doc = snapshot.docs.find((entry) => entry.id === cancelDocId);
+      if (!doc) return null;
+      return <Modal onClose={() => { setCancelDocId(""); setCancelReason(""); }}>
+        <header className="rrr-invoice-modal-head"><div><h2>تأكيد إلغاء الفاتورة</h2><p>{doc.code || doc.id} · {doc.name} · {money(doc.total)}</p></div><button type="button" className="rrr-invoice-close" onClick={() => { setCancelDocId(""); setCancelReason(""); }}>×</button></header>
+        <div className="rrr-invoice-receipt-form">
+          <div className="rrr-invoice-warning">سيتم عكس أثر الفاتورة على المخزون والأرصدة والقيود المحاسبية مع الاحتفاظ بها في سجل العمليات كفاتورة ملغاة. لن يتم حذف سجل الفاتورة.</div>
+          <Field label="سبب الإلغاء *"><textarea rows={4} value={cancelReason} onChange={(event) => setCancelReason(event.target.value)} placeholder="اكتب سببًا واضحًا لإلغاء الفاتورة" /></Field>
+        </div>
+        <footer className="rrr-invoice-modal-footer"><Action kind="secondary" type="button" onClick={() => { setCancelDocId(""); setCancelReason(""); }}>رجوع</Action><Action kind="danger" type="button" onClick={() => void confirmCancelInvoice()} disabled={busy || !cancelReason.trim()}>تأكيد إلغاء الفاتورة</Action></footer>
+      </Modal>;
+    })()}
 
     {viewingDoc && <Modal wide onClose={() => setViewDocId("")}>
       <header className="rrr-invoice-modal-head"><div><h2>عرض الفاتورة · {viewingDoc.code || viewingDoc.id}</h2><p>{partyOf(viewingDoc)?.n || "طرف غير موجود"} · {dateLabel(viewingDoc.date)}</p></div><button type="button" className="rrr-invoice-close" onClick={() => setViewDocId("")}>×</button></header>
