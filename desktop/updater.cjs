@@ -253,8 +253,10 @@ function createPortableUpdater({ app, dialog, log, error, publish }) {
     if (started || !portableExecutablePath()) return;
     started = true;
     // Let the local app finish opening before making a network request.
-    setTimeout(() => { void check(); }, 30000);
-    setInterval(() => { void check(); }, CHECK_INTERVAL_MS);
+    const initialCheck = setTimeout(() => { void check(); }, 30000);
+    const periodicCheck = setInterval(() => { void check(); }, CHECK_INTERVAL_MS);
+    if (typeof initialCheck.unref === "function") initialCheck.unref();
+    if (typeof periodicCheck.unref === "function") periodicCheck.unref();
     log("تم تشغيل فحص تحديثات نسخة Portable تلقائياً.");
   }
 
