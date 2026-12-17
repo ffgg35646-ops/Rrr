@@ -677,6 +677,7 @@ export default function HomePage() {
         const savedSnapshot = await db.kv.get("snapshot");
         if (savedAuth?.value && !desktop && !(savedAuth.value as AuthSession).localUser) {
           const restoredSession = savedAuth.value as AuthSession;
+          setLicenseStatus("trial");
           setAuth(restoredSession);
           const landing = startupCatalog.systems.find(item => item.enabled && item.key === restoredSession.user.businessDomainKey);
           if (landing) setActivePage(landing.targetPage);
@@ -699,7 +700,9 @@ export default function HomePage() {
       setLicenseStatus("checking");
       return;
     }
-    setLicenseStatus("checking");
+    // Keep the workspace available while the license is checked in the background.
+    // A server response that requires activation or blocks the device will still
+    // switch to the license gate as soon as verification completes.
     void refreshLicense(auth);
     const check = () => { if (navigator.onLine) void refreshLicense(auth); };
     const interval = window.setInterval(check, 60000);
@@ -975,7 +978,7 @@ export default function HomePage() {
         }
 
         await db.kv.put({ key: "auth", value: session });
-        setLicenseStatus("checking");
+        setLicenseStatus("trial");
         setAuth(session); setLoginPassword("");
         setActivePage(getDomainLandingPage(session.user.businessDomainKey));
         if (session.remoteStaff) {
@@ -1020,7 +1023,7 @@ export default function HomePage() {
             }
           } catch { /* keep the profile queued until the next online login */ }
         }
-        await db.kv.put({ key: "auth", value: session }); setLicenseStatus("checking"); setAuth(session); setLoginPassword("");
+        await db.kv.put({ key: "auth", value: session }); setLicenseStatus("trial"); setAuth(session); setLoginPassword("");
         setActivePage(getDomainLandingPage(session.user.businessDomainKey));
         setSyncMessage("تم تسجيل الدخول. جارٍ مزامنة بيانات هذا المحل.");
         await refreshSyncMode(session);
@@ -1029,7 +1032,7 @@ export default function HomePage() {
         if (!cached || cached.user.username !== username || !cached.offlineCredential) throw new Error("لا يوجد حساب محفوظ على هذا الجهاز. أنشئ الحساب أو سجل الدخول أولًا.");
         const digest = await passwordDigest(loginPassword, cached.offlineCredential.salt);
         if (digest !== cached.offlineCredential.hash) throw new Error("كلمة المرور غير صحيحة.");
-        const offlineSession = { ...cached, offline: true }; setLicenseStatus("checking"); setAuth(offlineSession); setLoginPassword("");
+        const offlineSession = { ...cached, offline: true }; setLicenseStatus("trial"); setAuth(offlineSession); setLoginPassword("");
         setActivePage(getDomainLandingPage(offlineSession.user.businessDomainKey));
         setSyncMessage("وضع أوفلاين — التعديلات تُحفظ محليًا وتنتظر المزامنة.");
       }
@@ -1079,7 +1082,7 @@ export default function HomePage() {
       setLocalUsers([firstAdmin]); setSelectedLocalUser(firstAdmin.id);
       setLocalFirstSetupNeeded(false);
       setLocalFirstPassword(""); setLocalFirstConfirmPassword("");
-      setLicenseStatus("checking"); setAuth(session);
+      setLicenseStatus("trial"); setAuth(session);
       setSyncMessage("تم إنشاء حساب المدير المحلي وتأمين البرنامج.");
     } catch (cause) {
       setLocalFirstSetupError(friendlyError(cause, "تعذر إنشاء حساب المدير المحلي."));
@@ -1120,7 +1123,7 @@ export default function HomePage() {
         ? { ...user, salt, passwordHash, mustChangePassword: false } : user));
       setLocalPasswordSetupUser(null);
       setLocalNewPassword(""); setLocalConfirmPassword("");
-      setLicenseStatus("checking"); setAuth(session);
+      setLicenseStatus("trial"); setAuth(session);
       setActivePage(getDomainLandingPage(session.user.businessDomainKey));
       setSyncMessage("تم تأمين كلمة مرور المدير المحلي وتسجيل الدخول بنجاح.");
     } catch (cause) {
