@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { getUserFacingError } from "@/lib/user-facing-error";
 import { localDb, type AuthSession } from "@/lib/local-db";
+import { licenseApiUrl } from "@/lib/license-server";
 
 export type LicenseStatus = "checking" | "trial" | "active" | "activation_required" | "blocked" | "offline_unverified";
 type Props = {
@@ -43,7 +44,7 @@ export default function LicenseGate({ status, platform, deviceId, username, auth
       const deviceSecret = platform === "windows"
         ? String((await localDb().kv.get("deviceSecret"))?.value || "")
         : "";
-      const response = await fetch("/api/license/redeem", {
+      const response = await fetch(licenseApiUrl("/api/license/redeem"), {
         method: "POST",
         headers,
         body: JSON.stringify({ code, deviceId, deviceSecret, platform, username })
