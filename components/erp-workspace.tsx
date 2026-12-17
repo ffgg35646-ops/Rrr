@@ -62,14 +62,15 @@ function configuredInvoiceCode(snapshot: ShopSnapshot, kind: "sale" | "purchase"
   const kindSuffix = kind === "return" ? "-RET" : kind === "purchase" ? "-PUR" : "";
   const codePrefix = prefix + kindSuffix + "-" + year + "-";
   const documentName = kind === "return" ? "مرتجع مبيعات" : kind === "purchase" ? "المشتريات" : "المبيعات";
-  const usedSequences = snapshot.docs
-    .filter((doc) => {
-      const nameMatches = kind === "return"
-        ? ["مرتجع مبيعات", "مرتجع مشتريات"].includes(String(doc.originalName || doc.name))
-        : String(doc.originalName || doc.name) === documentName;
-      return nameMatches && String(doc.code || "").startsWith(codePrefix);
-    })
-    .map((doc) => Number(String(doc.code).slice(codePrefix.length)))
+  // Invoice codes are globally unique across all document types. Include every
+  // issued document and every saved draft when choosing the next sequence.
+  const usedCodes = [
+    ...snapshot.docs.map((doc) => doc.code),
+    ...(snapshot.invoiceDrafts || []).map((draft) => draft.code)
+  ];
+  const usedSequences = usedCodes
+    .filter((code) => String(code || "").startsWith(codePrefix))
+    .map((code) => Number(String(code).slice(codePrefix.length)))
     .filter((value) => Number.isSafeInteger(value) && value > 0);
   const sequence = Math.max(configuredSequence, existingCount + 1, ...usedSequences.map((value) => value + 1));
   return codePrefix + String(sequence).padStart(length, "0");
