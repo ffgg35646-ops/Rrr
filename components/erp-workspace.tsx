@@ -2658,25 +2658,47 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
   }
 
   function ExpensesScreen() {
+    const [section, setSection] = useState<"expenses" | "supplierPayments">("expenses");
     const [searchText, setSearchText] = useState("");
     const [kind, setKind] = useState("مصروف");
-    const [category, setCategory] = useState("عام");
+    const [category, setCategory] = useState("");
     const [account, setAccount] = useState("0");
     const [amount, setAmount] = useState("");
     const [note, setNote] = useState("");
+    const [payer, setPayer] = useState("");
+    const [paymentMethod, setPaymentMethod] = useState("نقدي");
+    const [date, setDate] = useState(today());
     const [from, setFrom] = useState("");
     const [to, setTo] = useState("");
+    const [supplierId, setSupplierId] = useState("");
+    const [supplierAmount, setSupplierAmount] = useState("");
+    const [supplierAccount, setSupplierAccount] = useState("0");
+    const [supplierDate, setSupplierDate] = useState(today());
+    const [supplierNote, setSupplierNote] = useState("");
+    const [supplierSearch, setSupplierSearch] = useState("");
+    const [busy, setBusy] = useState(false);
+    const suppliers = activeParties.filter((party) => party.c === 0);
     const entries = snapshot.expenses.filter((entry) =>
       (!from || entry.date >= from) && (!to || entry.date <= to) &&
-      (entry.category + entry.note).toLowerCase().includes(searchText.toLowerCase())
-    );
-    const expensesTotal = sum(entries.filter((x) => x.kind === "مصروف").map((x) => x.amount));
-    const incomeTotal = sum(entries.filter((x) => x.kind === "إيراد").map((x) => x.amount));
+      [entry.category, entry.note, entry.payer || "", entry.paymentMethod || ""].join(" ").toLowerCase().includes(searchText.trim().toLowerCase())
+    ).slice().sort((left, right) => right.date.localeCompare(left.date));
+    const vouchers = snapshot.vouchers.filter((voucher) =>
+      voucher.type === "صرف لمورد" &&
+      (!from || voucher.date >= from) && (!to || voucher.date <= to) &&
+      [voucher.code || voucher.id, snapshot.parties.find((party) => party.id === voucher.partyId)?.n || "", voucher.note || "", voucher.methodName || ""]
+        .join(" ").toLowerCase().includes(supplierSearch.trim().toLowerCase())
+    ).slice().sort((left, right) => right.date.localeCompare(left.date));
+    const expensesTotal = sum(entries.filter((entry) => entry.kind === "مصروف").map((entry) => entry.amount));
+    const incomeTotal = sum(entries.filter((entry) => entry.kind === "إيراد").map((entry) => entry.amount));
     const save = async (event: FormEvent) => {
       event.preventDefault();
-      if (!category.trim() || Number(amount) <= 0) return feedback("أدخل بندًا ومبلغًا صحيحًا.", "error");
-      if (!(await run("expense.create", { kind, category, account: Number(account), amount: Number(amount), note }))) return;
-      setAmount(""); setNote("");
+      if (!category.trim() || !Number.isFinite(Number(amount)) || Number(amount) <= 0 || !date) return feedback("أدخل بندًا ومبلغًا وتاريخًا صحيحًا.", "error");
+      if (kind === "مصروف" && !payer.trim()) return feedback("أدخل اسم الدافع أو الجهة التي قامت بالصرف.", "error");
+      if (!(await run("expense.create", {
+        kind, category, account: Number(account), amount: Number(amount), note,
+        date, payer: payer.trim(), paymentMethod, createdBy: username || ""
+      }))) return;
+      setAmount(""); setNote(""); setPayer(""); setCategory(""); setDate(today());
     };
     const requestApproval = async () => {
       const value = Number(amount);
@@ -2687,34 +2709,111 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       } }))) return;
       setAmount(""); setNote("");
     };
+    const saveSupplierPayment = async (event: FormEvent) => {
+      event.preventDefault();
+      const value = Number(supplierAmount);
+      if (!supplierId || !suppliers.some((party) => party.id === supplierId)) return feedback("اختر موردًا نشطًا.", "error");
+      if (!Number.isFinite(value) || value <= 0 || !supplierDate) return feedback("أدخل مبلغًا وتاريخًا صحيحين لمدفوعات المورد.", "error");
+      const selectedAccount = Number(supplierAccount);
+      if (!Number.isInteger(selectedAccount) || selectedAccount < 0 || selectedAccount > 2) return feedback("اختر حساب صرف صحيحًا.", "error");
+      const parts = [0, 0, 0];
+      parts[selectedAccount] = value;
+      setBusy(true);
+      try {
+        const saved = await run("voucher.create", { voucher: {
+          id: makeId(), type: "صرف لمورد", partyId: supplierId, parts,
+          note: supplierNote.trim(), date: supplierDate,
+          methodName: ["نقدي", "تحويل بنكي", "محفظة إلكترونية"][selectedAccount],
+          createdBy: username || "", createdAt: new Date().toISOString()
+        } });
+        if (!saved) return;
+        setSupplierId(""); setSupplierAmount(""); setSupplierNote(""); setSupplierDate(today());
+        feedback("تم تسجيل سند صرف المورد وتحديث رصيد المورد والحساب والقيد المحاسبي.");
+      } finally {
+        setBusy(false);
+      }
+    };
+    const cancelSupplierPayment = async (voucher: ShopSnapshot["vouchers"][number]) => {
+      if (voucher.off || voucher.cancelledAt) return;
+      const label = voucher.code || voucher.id.slice(-8);
+      if (!window.confirm("إلغاء سند الصرف " + label + " وعكس أثره على رصيد المورد والحساب والقيد المحاسبي؟")) return;
+      await run("voucher.cancel", { voucherId: voucher.id, cancelledBy: username || "" });
+    };
     return <>
-      <SummaryCards items={[
-        ["إجمالي المصروفات", formatMoney(expensesTotal)],
-        ["إجمالي الإيرادات", formatMoney(incomeTotal)],
-        ["الصافي", formatMoney(incomeTotal - expensesTotal)],
-        ["عدد الحركات", entries.length]
-      ]} />
-      <Panel title="تسجيل مصروف أو إيراد" hint="يتم خصم المصروف من الحساب المختار أو إضافة الإيراد إليه">
-        <form className="erp-form-grid" onSubmit={save}>
-          <Field label="نوع الحركة"><SelectInput value={kind} onChange={(e) => setKind(e.target.value)}><option>مصروف</option><option>إيراد</option></SelectInput></Field>
-          <Field label="البند / التصنيف"><TextInput value={category} onChange={(e) => setCategory(e.target.value)} placeholder="إيجار، كهرباء، رواتب، صيانة..." required /></Field>
-          <Field label="الحساب"><SelectInput value={account} onChange={(e) => setAccount(e.target.value)}>{ACCOUNTS.map((name, index) => <option key={name} value={index}>{name}</option>)}</SelectInput></Field>
-          <Field label="المبلغ"><TextInput type="number" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} required /></Field>
-          <Field label="البيان"><TextInput value={note} onChange={(e) => setNote(e.target.value)} /></Field>
-          <div className="erp-form-actions"><Action type="submit">تسجيل مباشر</Action>{kind === "مصروف" && <Action kind="secondary" type="button" onClick={() => void requestApproval()}>إرسال للموافقة</Action>}</div>
-        </form>
-      </Panel>
-      <Panel title="سجل المصروفات والإيرادات">
-        <div className="erp-form-grid">
-          <Field label="من تاريخ"><TextInput type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
-          <Field label="إلى تاريخ"><TextInput type="date" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
-          <Field label="بحث بالبند أو البيان"><TextInput value={searchText} onChange={(e) => setSearchText(e.target.value)} /></Field>
-        </div>
-        <DataTable headers={["التاريخ", "النوع", "البند", "الحساب", "المبلغ", "البيان"]}>
-          {entries.map((entry) => <tr key={entry.id}><td>{dateText(entry.date)}</td><td>{entry.kind}</td><td>{entry.category}</td><td>{ACCOUNTS[entry.account]}</td><td>{formatMoney(entry.amount)}</td><td>{entry.note || "—"}</td></tr>)}
-          {!entries.length && <Empty />}
-        </DataTable>
-      </Panel>
+      <div className="erp-finance-tabs">
+        <button type="button" className={section === "expenses" ? "active" : ""} onClick={() => setSection("expenses")}>المصروفات والإيرادات</button>
+        <button type="button" className={section === "supplierPayments" ? "active" : ""} onClick={() => setSection("supplierPayments")}>مدفوعات الموردين</button>
+      </div>
+      {section === "expenses" ? <>
+        <SummaryCards items={[
+          ["إجمالي المصروفات", formatMoney(expensesTotal)],
+          ["إجمالي الإيرادات", formatMoney(incomeTotal)],
+          ["الصافي", formatMoney(incomeTotal - expensesTotal)],
+          ["عدد الحركات", entries.length]
+        ]} />
+        <Panel title="تسجيل مصروف أو إيراد" hint="يحفظ المصروف أو الإيراد في سجل الحركة ويُرحّل قيده للحسابات تلقائيًا.">
+          <form className="erp-form-grid" onSubmit={save}>
+            <Field label="نوع الحركة"><SelectInput value={kind} onChange={(event) => setKind(event.target.value)}><option>مصروف</option><option>إيراد</option></SelectInput></Field>
+            <Field label="بند المصروف / الإيراد"><TextInput value={category} onChange={(event) => setCategory(event.target.value)} placeholder="اكتب بند الحركة" required /></Field>
+            <Field label="التاريخ"><TextInput type="date" value={date} onChange={(event) => setDate(event.target.value)} required /></Field>
+            {kind === "مصروف" && <Field label="الدافع / الجهة"><TextInput value={payer} onChange={(event) => setPayer(event.target.value)} required /></Field>}
+            <Field label="طريقة الدفع"><SelectInput value={account} onChange={(event) => { setAccount(event.target.value); setPaymentMethod(["نقدي", "تحويل بنكي", "محفظة إلكترونية"][Number(event.target.value)] || "نقدي"); }}><option value="0">الخزينة النقدية</option><option value="1">الحساب البنكي</option><option value="2">المحفظة الإلكترونية</option></SelectInput></Field>
+            <Field label="المبلغ"><TextInput type="number" min="0.01" step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} required /></Field>
+            <Field label="الوصف"><TextInput value={note} onChange={(event) => setNote(event.target.value)} /></Field>
+            <div className="erp-form-actions"><Action type="submit">تسجيل الحركة</Action>{kind === "مصروف" && <Action kind="secondary" type="button" onClick={() => void requestApproval()}>إرسال للموافقة</Action>}</div>
+          </form>
+        </Panel>
+        <Panel title="سجل المصروفات والإيرادات">
+          <div className="erp-form-grid">
+            <Field label="من تاريخ"><TextInput type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></Field>
+            <Field label="إلى تاريخ"><TextInput type="date" value={to} onChange={(event) => setTo(event.target.value)} /></Field>
+            <Field label="بحث بالبند أو الدافع أو البيان"><TextInput value={searchText} onChange={(event) => setSearchText(event.target.value)} /></Field>
+          </div>
+          <DataTable headers={["التاريخ", "النوع", "البند", "الدافع", "طريقة الدفع", "الحساب", "المبلغ", "البيان"]}>
+            {entries.map((entry) => <tr key={entry.id}>
+              <td>{dateText(entry.date)}</td><td>{entry.kind}</td><td>{entry.category}</td>
+              <td>{entry.payer || "—"}</td><td>{entry.paymentMethod || ACCOUNTS[entry.account]}</td>
+              <td>{ACCOUNTS[entry.account]}</td><td>{formatMoney(entry.amount)}</td><td>{entry.note || "—"}</td>
+            </tr>)}
+            {!entries.length && <Empty>لا توجد مصروفات أو إيرادات مسجلة تطابق البحث.</Empty>}
+          </DataTable>
+        </Panel>
+      </> : <>
+        <SummaryCards items={[
+          ["عدد سندات الصرف", vouchers.length],
+          ["إجمالي المدفوعات", formatMoney(sum(vouchers.filter((voucher) => !voucher.off && !voucher.cancelledAt).map((voucher) => sum(voucher.parts.map(Number)))))],
+          ["موردون تم الدفع لهم", new Set(vouchers.filter((voucher) => !voucher.off && !voucher.cancelledAt).map((voucher) => voucher.partyId)).size]
+        ]} />
+        <Panel title="تسجيل مدفوعات مورد" hint="يُحدّث رصيد المورد والحساب المحدد، ويحفظ سند الصرف وقيده المحاسبي في نفس العملية.">
+          <form className="erp-form-grid" onSubmit={saveSupplierPayment}>
+            <Field label="المورد"><SelectInput value={supplierId} onChange={(event) => setSupplierId(event.target.value)} required><option value="">اختر المورد</option>{suppliers.map((party) => <option key={party.id} value={party.id}>{party.n} · الرصيد {formatMoney(party.bal)}</option>)}</SelectInput></Field>
+            <Field label="التاريخ"><TextInput type="date" value={supplierDate} onChange={(event) => setSupplierDate(event.target.value)} required /></Field>
+            <Field label="طريقة الدفع / الحساب"><SelectInput value={supplierAccount} onChange={(event) => setSupplierAccount(event.target.value)}><option value="0">نقدي · الخزينة</option><option value="1">تحويل بنكي</option><option value="2">محفظة إلكترونية</option></SelectInput></Field>
+            <Field label="المبلغ"><TextInput type="number" min="0.01" step="0.01" value={supplierAmount} onChange={(event) => setSupplierAmount(event.target.value)} required /></Field>
+            <Field label="البيان"><TextInput value={supplierNote} onChange={(event) => setSupplierNote(event.target.value)} /></Field>
+            <div className="erp-form-actions"><Action type="submit" disabled={busy}>حفظ سند الصرف</Action></div>
+          </form>
+        </Panel>
+        <Panel title="مدفوعات الموردين المسجلة">
+          <div className="erp-form-grid">
+            <Field label="من تاريخ"><TextInput type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></Field>
+            <Field label="إلى تاريخ"><TextInput type="date" value={to} onChange={(event) => setTo(event.target.value)} /></Field>
+            <Field label="بحث برقم السند أو المورد أو البيان"><TextInput value={supplierSearch} onChange={(event) => setSupplierSearch(event.target.value)} /></Field>
+          </div>
+          <DataTable headers={["سند الصرف", "المورد", "التاريخ", "الخزينة", "البنك", "المحفظة", "الإجمالي", "الحالة", "الإجراء"]}>
+            {vouchers.map((voucher) => <tr key={voucher.id}>
+              <td>{voucher.code || voucher.id.slice(-8)}</td>
+              <td>{snapshot.parties.find((party) => party.id === voucher.partyId)?.n || "مورد غير موجود"}</td>
+              <td>{dateText(voucher.date)}</td>
+              {voucher.parts.map((part, index) => <td key={index}>{formatMoney(Number(part || 0))}</td>)}
+              <td>{formatMoney(sum(voucher.parts.map(Number)))}</td>
+              <td>{voucher.cancelledAt || voucher.off ? "ملغي" : "تمت"}</td>
+              <td>{!voucher.off && !voucher.cancelledAt ? <Action type="button" kind="danger" onClick={() => void cancelSupplierPayment(voucher)}>إلغاء وعكس</Action> : "—"}</td>
+            </tr>)}
+            {!vouchers.length && <Empty>لا توجد مدفوعات موردين مسجلة تطابق البحث والفترة.</Empty>}
+          </DataTable>
+        </Panel>
+      </>}
       {messageBox()}
     </>;
   }
