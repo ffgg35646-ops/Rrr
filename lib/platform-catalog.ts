@@ -135,7 +135,7 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
   const savedRules = Array.isArray(source.customDomains) ? source.customDomains : [];
   const pages = defaults.pages.map((item) => {
     const saved = savedPages.find((entry) => entry && typeof entry === "object" && String((entry as PlatformPage).id) === item.id) as Partial<PlatformPage> | undefined;
-    return saved ? { ...item, ...saved, id: item.id, label: item.targetPage === "ملاحظاتي" ? "النوت" : item.label, targetPage: item.targetPage, group: item.group, sortOrder: Number.isFinite(Number(saved.sortOrder)) ? Number(saved.sortOrder) : defaults.pages.indexOf(item), contentLabels: saved.contentLabels && typeof saved.contentLabels === "object" ? saved.contentLabels : {} } as PlatformPage : { ...item, sortOrder: defaults.pages.indexOf(item), contentLabels: {} };
+    return saved ? { ...item, ...saved, id: item.id, label: item.targetPage === "ملاحظاتي" ? "النوت" : (String(saved.label || item.label).trim() || item.label), targetPage: item.targetPage, group: item.group, sortOrder: Number.isFinite(Number(saved.sortOrder)) ? Number(saved.sortOrder) : defaults.pages.indexOf(item), contentLabels: saved.contentLabels && typeof saved.contentLabels === "object" ? saved.contentLabels : {} } as PlatformPage : { ...item, sortOrder: defaults.pages.indexOf(item), contentLabels: {} };
   });
   for (const raw of savedPages) {
     if (!raw || typeof raw !== "object") continue;
