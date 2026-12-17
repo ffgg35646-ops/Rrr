@@ -823,7 +823,8 @@ export default function HomePage() {
       await localDb().kv.put({ key: "auth", value: nextSession });
       setAuth(nextSession);
       setShowDomainChooser(false);
-      setActivePage("الرئيسية");
+      const selectedDomain = platformCatalog.systems.find(item => item.enabled && item.key === selectedDomainKey);
+      setActivePage(selectedDomain?.targetPage || "الرئيسية");
       setDomainError("");
     } catch (error) {
       setDomainError(error instanceof Error ? error.message : "تعذر حفظ المجال.");
@@ -1410,11 +1411,13 @@ export default function HomePage() {
   const domainAllowsPage = (page: string) => isPrivilegedPageUser || domainPageIds.has("page:" + page) || domainPages.some(entry => entry.targetPage === page);
   const canViewActivePage = activePage === "الرئيسية" || (domainAllowsPage(activePage) && roleAllowsPage(activePage));
   const groupNames = [...new Set([...Object.keys(MENU), ...domainPages.map(page => page.group)])];
+  const businessManagementPages = ["إدارة العملاء والصفقات", "المشاريع والمهام", "الموافقات", "المنيو الإلكتروني", "إدارة نشاط الملابس"];
+  const showBusinessManagementNavigation = auth.user.businessDomainKey === "business-management";
   const navGroups = groupNames.map(group => ({
     group,
     items: domainPages.filter(page =>
       page.group === group &&
-      (group !== "الأنظمة المتخصصة" || domainPageIds.has(page.id)) &&
+      (group !== "الأنظمة المتخصصة" || (showBusinessManagementNavigation && businessManagementPages.includes(page.targetPage) && domainPageIds.has(page.id))) &&
       (MENU[group]?.includes(page.targetPage) || page.id.startsWith("custom-page:")) &&
       page.label.toLowerCase().includes(navSearch.trim().toLowerCase()) &&
       (page.targetPage.startsWith("external:") || roleAllowsPage(page.targetPage))
