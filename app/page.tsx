@@ -1448,7 +1448,7 @@ export default function HomePage() {
   const activeDashboardCards = (activeDashboardSystem?.dashboardCards || []).filter(card =>
     card.enabled && domainPages.some(page => page.targetPage === card.targetPage) && domainAllowsPage(card.targetPage) && roleAllowsPage(card.targetPage)
   );
-  const groupNames = [...new Set([...Object.keys(MENU), ...domainPages.map(page => page.group)])];
+  const groupNames = [...new Set([...platformCatalog.groupOrder, ...Object.keys(MENU), ...domainPages.map(page => page.group)])];
   const businessManagementPages = ["إدارة العملاء والصفقات", "المشاريع والمهام", "الموافقات", "المنيو الإلكتروني", "إدارة نشاط الملابس"];
   const showBusinessManagementNavigation = auth.user.businessDomainKey === "business-management";
   const navGroups = groupNames.map(group => ({
@@ -1459,7 +1459,7 @@ export default function HomePage() {
       (MENU[group]?.includes(page.targetPage) || page.id.startsWith("custom-page:")) &&
       page.label.toLowerCase().includes(navSearch.trim().toLowerCase()) &&
       (page.targetPage.startsWith("external:") || roleAllowsPage(page.targetPage))
-    )
+    ).sort((left, right) => (left.sortOrder ?? 0) - (right.sortOrder ?? 0))
   })).filter(entry => entry.items.length > 0);
   const allowedBusinessSystemKeys = platformCatalog.systems
     .filter(system => system.enabled && system.pageIds.includes("page:" + system.targetPage) &&
@@ -1519,9 +1519,7 @@ export default function HomePage() {
                 }}
               >
                 <summary>
-                  <span className="group-icon">
-                    {group === "العمليات" ? "🧾" : group === "المخزون والأصناف" ? "📦" : group === "الخزينة والمالية" ? "💰" : group === "التقارير" ? "📊" : group === "الأنظمة المتخصصة" ? "🧩" : group === "إدارة النظام" ? "⚙️" : "👤"}
-                  </span>
+                  <span className="group-icon">{platformCatalog.groupIcons?.[group] || (group === "العمليات" ? "🧾" : group === "المخزون والأصناف" ? "📦" : group === "الخزينة والمالية" ? "💰" : group === "التقارير" ? "📊" : group === "الأنظمة المتخصصة" ? "🧩" : group === "إدارة النظام" ? "⚙️" : "👤")}</span>
                   <span className="group-copy">
                     <b>{group}</b>
                     <small>
@@ -1540,7 +1538,7 @@ export default function HomePage() {
                       className={"nav-item" + (activePage === item.targetPage ? " active" : "")}
                       onClick={() => { if (item.targetPage.startsWith("external:")) window.open(item.targetPage.slice("external:".length), "_blank", "noopener,noreferrer"); else setActivePage(item.targetPage); setMobileNavOpen(false); }}
                     >
-                      <span className="nav-item-icon" aria-hidden="true">{pageIcon(item.label, group)}</span>
+                      <span className="nav-item-icon" aria-hidden="true">{item.icon || pageIcon(item.label, group)}</span>
                       <span className="nav-item-label">{item.label}</span>
                     </button>
                   ))}
@@ -1763,7 +1761,7 @@ export default function HomePage() {
                 onSetMode={changeSyncMode}
               />
             ) : (
-              <ErpWorkspace page={activePage} snapshot={snapshot} onCommit={commitOperation} allowedSystemKeys={allowedBusinessSystemKeys} userRole={auth.user.role} username={auth.user.username} authSession={auth} onAuthSessionUpdate={(next) => { setAuth(next); void refreshSyncMode(next); }} onNavigate={(nextPage) => setActivePage(nextPage)} />
+              <ErpWorkspace page={activePage} textOverrides={platformCatalog.pages.find(entry => entry.targetPage === activePage)?.contentLabels || {}} snapshot={snapshot} onCommit={commitOperation} allowedSystemKeys={allowedBusinessSystemKeys} userRole={auth.user.role} username={auth.user.username} authSession={auth} onAuthSessionUpdate={(next) => { setAuth(next); void refreshSyncMode(next); }} onNavigate={(nextPage) => setActivePage(nextPage)} />
             )}
           </main>
         </div>
