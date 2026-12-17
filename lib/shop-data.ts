@@ -3473,7 +3473,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           .filter((loan) => loan.employeeId === employee.id && loan.status === "تم الصرف" &&
             String(loan.autoPayrollDeduct || "لا") === "نعم" &&
             Number(loan.remaining ?? Math.max(0, Number(loan.amount || 0) - Number(loan.paid || 0))) > 0 &&
-            String(loan.firstInstallmentDate || loan.date || "") <= monthEnd)
+            String(loan.firstInstallmentDate || loan.date || "") <= dueDate)
           .map((loan) => ({
             loanId: loan.id,
             amount: Math.round(Math.min(Number(loan.monthly || 0), Number(loan.remaining ?? Math.max(0, Number(loan.amount || 0) - Number(loan.paid || 0)))) * 100) / 100
