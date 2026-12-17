@@ -2284,3 +2284,66 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Owner-managed homepage shortcut cards: three cards per desktop row. */
+.quick-actions.dashboard-page-cards {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 12px !important;
+  padding: 0 !important;
+  overflow: visible !important;
+  border: 0 !important;
+  background: transparent !important;
+}
+.quick-actions.dashboard-page-cards button {
+  min-width: 0;
+  min-height: 82px;
+  display: flex !important;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 10px !important;
+  border: 1px solid #e7e2f0 !important;
+  border-radius: 11px;
+  background: #fff !important;
+  color: #29283d !important;
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 0 2px 9px rgba(37,36,58,.05);
+  transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+}
+.quick-actions.dashboard-page-cards button:hover {
+  transform: translateY(-3px);
+  border-color: #cfc1e8 !important;
+  box-shadow: 0 9px 22px rgba(73,51,143,.12);
+}
+.quick-actions.dashboard-page-cards button span {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  margin: 0 !important;
+  border-radius: 9px;
+  background: #f1edfa;
+  color: #593ba6;
+  font-size: 18px;
+}
+.dashboard-cards-empty {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 18px;
+  border: 1px dashed #d9d1e8;
+  border-radius: 10px;
+  background: #fff;
+  color: #777188;
+  text-align: center;
+  font-size: 12px;
+}
+@media (max-width: 850px) {
+  .quick-actions.dashboard-page-cards { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+}
+@media (max-width: 560px) {
+  .quick-actions.dashboard-page-cards { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px !important; }
+  .quick-actions.dashboard-page-cards button { min-height: 74px; font-size: 11px; }
+}
