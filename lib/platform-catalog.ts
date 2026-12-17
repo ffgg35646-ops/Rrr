@@ -145,3 +145,49 @@ export function pagesForDomain(catalogValue: unknown, domainKey: string, customD
   const system = catalog.systems.find((entry) => entry.key === domainKey && entry.enabled);
   return new Set(system?.pageIds || []);
 }
+
+
+/** Remove one existing page from a single system without changing the page itself. */
+export function removePageFromSystem(catalogValue: unknown, systemKey: string, pageId: string): PlatformCatalog {
+  const catalog = normalisePlatformCatalog(catalogValue);
+  return {
+    ...catalog,
+    systems: catalog.systems.map((system) => system.key === systemKey
+      ? { ...system, pageIds: system.pageIds.filter((id) => id !== pageId) }
+      : system)
+  };
+}
+
+/**
+ * Remove a page from every system/domain. Built-in pages are disabled rather
+ * than deleted so their underlying ERP screen and data remain intact.
+ * Owner-created pages are removed from the catalogue after their assignments
+ * are cleared.
+ */
+export function removePageFromEverywhere(catalogValue: unknown, pageId: string): PlatformCatalog {
+  const catalog = normalisePlatformCatalog(catalogValue);
+  const page = catalog.pages.find((entry) => entry.id === pageId);
+  if (!page) return catalog;
+
+  return {
+    ...catalog,
+    pages: page.id.startsWith("custom-page:")
+      ? catalog.pages.filter((entry) => entry.id !== pageId)
+      : catalog.pages.map((entry) => entry.id === pageId ? { ...entry, enabled: false } : entry),
+    systems: catalog.systems.map((system) => ({
+      ...system,
+      pageIds: system.pageIds.filter((id) => id !== pageId)
+    })),
+    customDomains: catalog.customDomains.map((domain) => ({
+      ...domain,
+      pageIds: domain.pageIds.filter((id) => id !== pageId)
+    }))
+  };
+}
+
+/** Only owner-created systems can be hard-deleted; built-in systems are disabled instead. */
+export function removeCustomSystem(catalogValue: unknown, systemKey: string): PlatformCatalog {
+  const catalog = normalisePlatformCatalog(catalogValue);
+  if (!systemKey.startsWith("custom-")) return catalog;
+  return { ...catalog, systems: catalog.systems.filter((system) => system.key !== systemKey) };
+}
