@@ -128,6 +128,7 @@ export default function HomePage() {
   const [customDomainName, setCustomDomainName] = useState("");
   const [domainBusy, setDomainBusy] = useState(false);
   const [domainError, setDomainError] = useState("");
+  const getDomainLandingPage = (domainKey?: string) => platformCatalog.systems.find(item => item.enabled && item.key === domainKey)?.targetPage || "الرئيسية";
 
   async function refreshPendingCount() {
     const desktopOffline = Boolean((window as Window & { rrrDesktop?: { offlineOnly?: boolean } }).rrrDesktop?.offlineOnly);
@@ -583,7 +584,8 @@ export default function HomePage() {
         const db = localDb();
         const desktop = Boolean((window as Window & { rrrDesktop?: unknown }).rrrDesktop);
         const savedCatalog = await db.kv.get("platformCatalog");
-        if (savedCatalog?.value) setPlatformCatalog(normalisePlatformCatalog(savedCatalog.value));
+        const startupCatalog = savedCatalog?.value ? normalisePlatformCatalog(savedCatalog.value) : DEFAULT_PLATFORM_CATALOG;
+        if (savedCatalog?.value) setPlatformCatalog(startupCatalog);
         if (!desktop && navigator.onLine) {
           try {
             const catalogResponse = await fetch("/api/platform/catalog", { cache: "no-store" });
@@ -643,7 +645,12 @@ export default function HomePage() {
         }
         const savedAuth = await db.kv.get("auth");
         const savedSnapshot = await db.kv.get("snapshot");
-        if (savedAuth?.value && !desktop && !(savedAuth.value as AuthSession).localUser) setAuth(savedAuth.value as AuthSession);
+        if (savedAuth?.value && !desktop && !(savedAuth.value as AuthSession).localUser) {
+          const restoredSession = savedAuth.value as AuthSession;
+          setAuth(restoredSession);
+          const landing = startupCatalog.systems.find(item => item.enabled && item.key === restoredSession.user.businessDomainKey);
+          if (landing) setActivePage(landing.targetPage);
+        }
         if (savedSnapshot?.value) setSnapshot(normaliseSnapshot(savedSnapshot.value as Partial<ShopSnapshot>));
         setPendingCount(desktop ? 0 : await db.pending.count());
       } catch {
@@ -920,6 +927,7 @@ export default function HomePage() {
         await db.kv.put({ key: "auth", value: session });
         setLicenseStatus("checking");
         setAuth(session); setLoginPassword("");
+        setActivePage(getDomainLandingPage(session.user.businessDomainKey));
         if (session.remoteStaff) {
           setSyncMessage(session.offline
             ? "تم الدخول أوفلاين بحساب الموظف المحفوظ. ستنتظر العمليات عودة الاتصال."
@@ -950,6 +958,7 @@ export default function HomePage() {
           } catch { /* keep the profile queued until the next online login */ }
         }
         await db.kv.put({ key: "auth", value: session }); setLicenseStatus("checking"); setAuth(session); setLoginPassword("");
+        setActivePage(getDomainLandingPage(session.user.businessDomainKey));
         setSyncMessage("تم تسجيل الدخول. جارٍ مزامنة بيانات هذا المحل.");
         await refreshSyncMode(session);
       } else {
@@ -958,6 +967,7 @@ export default function HomePage() {
         const digest = await passwordDigest(loginPassword, cached.offlineCredential.salt);
         if (digest !== cached.offlineCredential.hash) throw new Error("كلمة المرور غير صحيحة.");
         const offlineSession = { ...cached, offline: true }; setLicenseStatus("checking"); setAuth(offlineSession); setLoginPassword("");
+        setActivePage(getDomainLandingPage(offlineSession.user.businessDomainKey));
         setSyncMessage("وضع أوفلاين — التعديلات تُحفظ محليًا وتنتظر المزامنة.");
       }
     } catch (error) { setLoginError(friendlyError(error, "حدث خطأ أثناء تسجيل الدخول.")); }
@@ -1048,6 +1058,7 @@ export default function HomePage() {
       setLocalPasswordSetupUser(null);
       setLocalNewPassword(""); setLocalConfirmPassword("");
       setLicenseStatus("checking"); setAuth(session);
+      setActivePage(getDomainLandingPage(session.user.businessDomainKey));
       setSyncMessage("تم تأمين كلمة مرور المدير المحلي وتسجيل الدخول بنجاح.");
     } catch (cause) {
       setLocalSetupError(friendlyError(cause, "تعذر حفظ كلمة المرور الجديدة."));
