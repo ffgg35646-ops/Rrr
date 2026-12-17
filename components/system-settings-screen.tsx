@@ -27,7 +27,7 @@ function Field({label,children}:{label:string;children:ReactNode}){return <label
 function Toggle({label,checked,onChange}:{label:string;checked:boolean;onChange:(v:boolean)=>void}){return <label style={{display:"flex",alignItems:"center",gap:9,padding:"5px 0",cursor:"pointer"}}><input type="checkbox" checked={checked} onChange={e=>onChange(e.target.checked)}/><span>{label}</span></label>}
 function asRecord(value:unknown):Record<string,unknown>{return value&&typeof value==="object"&&!Array.isArray(value)?value as Record<string,unknown>:{}}
 function asArray<T>(value:unknown,fallback:T[]):T[]{return Array.isArray(value)?value as T[]:fallback}
-export default function SystemSettingsScreen({snapshot,onCommit,authSession,onAuthSessionUpdate}:Props){
+export default function SystemSettingsScreen({snapshot,onCommit,authSession}:Props){
  const saved=useMemo(()=>asRecord(snapshot.systemSettings.preferences),[snapshot.systemSettings.preferences]);
  const [tab,setTab]=useState("general");
  const [prefs,setPrefs]=useState<Preferences>(saved);
