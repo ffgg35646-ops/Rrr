@@ -174,3 +174,28 @@ test("owner appearance palette defaults to the violet brand and validates persis
   assert.equal(saved.appearance.accent, "#abcdef");
   assert.equal(saved.appearance.text, "#fefefe");
 });
+
+test("owner navigation order, icons, and page-scoped content labels are preserved", () => {
+  const catalog = normalisePlatformCatalog({
+    groupOrder: ["التقارير", "العمليات"],
+    groupIcons: { "التقارير": "🧭" },
+    pages: [{
+      id: "page:المبيعات",
+      label: "فواتير المتجر",
+      targetPage: "المبيعات",
+      group: "العمليات",
+      enabled: true,
+      icon: "🧾",
+      sortOrder: 2,
+      contentLabels: { "العميل": "اسم المشتري" }
+    }]
+  });
+
+  const sales = catalog.pages.find(page => page.id === "page:المبيعات");
+  assert.equal(catalog.groupOrder[0], "التقارير");
+  assert.equal(catalog.groupIcons["التقارير"], "🧭");
+  assert.equal(sales.label, "فواتير المتجر");
+  assert.equal(sales.icon, "🧾");
+  assert.equal(sales.sortOrder, 2);
+  assert.deepEqual(sales.contentLabels, { "العميل": "اسم المشتري" });
+});
