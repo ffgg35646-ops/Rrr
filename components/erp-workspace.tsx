@@ -5205,9 +5205,14 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [treasuryIssue, setTreasuryIssue] = useState(true);
     const [centerCode, setCenterCode] = useState("");
     const [centerName, setCenterName] = useState("");
+    const [editingCenterId, setEditingCenterId] = useState("");
+    const [centerActive, setCenterActive] = useState(true);
     const [periodName, setPeriodName] = useState("");
     const [periodDate, setPeriodDate] = useState(today());
     const [search, setSearch] = useState("");
+    const [journalFrom, setJournalFrom] = useState("");
+    const [journalTo, setJournalTo] = useState("");
+    const [journalStatus, setJournalStatus] = useState("all");
     const [ledgerAccountCode, setLedgerAccountCode] = useState("");
     const [ledgerFrom, setLedgerFrom] = useState(today().slice(0, 7) + "-01");
     const [ledgerTo, setLedgerTo] = useState(today());
@@ -5332,8 +5337,11 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     };
     const saveCenter = async (event: FormEvent) => {
       event.preventDefault();
-      if (!(await run("finance.center.save", { center: { id: makeId(), code: centerCode, name: centerName, active: true } }))) return;
-      setCenterCode(""); setCenterName("");
+      if (!(await run("finance.center.save", { center: { id: editingCenterId || makeId(), code: centerCode, name: centerName, active: centerActive } }))) return;
+      setCenterCode(""); setCenterName(""); setEditingCenterId(""); setCenterActive(true);
+    };
+    const editCenter = (center: ShopSnapshot["costCenters"][number]) => {
+      setEditingCenterId(center.id); setCenterCode(center.code); setCenterName(center.name); setCenterActive(center.active);
     };
     const savePeriod = async (event: FormEvent) => {
       event.preventDefault();
@@ -5351,7 +5359,19 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       {treeRows(a.code, depth + 1)}
     </Fragment>);
     const nav = [["transactions", "المعاملات المالية"], ["requisitions", "الأذونات المالية"], ["treasuries", "الخزائن"], ["ledger", "تقرير حساب الأستاذ"], ["journal", "قيود اليومية"], ["accounts", "شجرة الحسابات"], ["centers", "مراكز التكلفة"], ["periods", "الفترات المغلقة"]];
-    const journals = (snapshot.journalEntries || []).filter((entry) => !search || (entry.no + entry.description + entry.source).toLowerCase().includes(search.toLowerCase()));
+    const journals = (snapshot.journalEntries || []).filter((entry) =>
+      (!journalFrom || entry.date >= journalFrom) && (!journalTo || entry.date <= journalTo) &&
+      (journalStatus === "all" || entry.status === journalStatus) &&
+      (!search.trim() || (entry.no + entry.description + entry.source + entry.status).toLowerCase().includes(search.trim().toLowerCase()))
+    ).slice().sort((left, right) => right.date.localeCompare(left.date) || String(right.no || "").localeCompare(String(left.no || "")));
+    const journalReference = (entry: ShopSnapshot["journalEntries"][number]) => {
+      if (!entry.sourceDocumentId) return entry.reversalOf ? "عكس " + entry.reversalOf.slice(-8) : "—";
+      const invoice = snapshot.docs.find((doc) => doc.id === entry.sourceDocumentId);
+      if (invoice) return invoice.code || invoice.id.slice(-8);
+      const voucher = snapshot.vouchers.find((row) => row.id === entry.sourceDocumentId);
+      if (voucher) return voucher.code || voucher.id.slice(-8);
+      return entry.sourceDocumentId.slice(-8);
+    };
     return <>
       <SummaryCards items={[
         ["عدد الحسابات", accounts.length],
@@ -5399,7 +5419,12 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           </div>
         </>}
         {tab === "journal" && <>
-          <div className="erp-finance-toolbar"><Field label="بحث في القيود"><TextInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="رقم القيد أو البيان" /></Field><Action onClick={() => setShowEntry((v) => !v)}>{showEntry ? "إغلاق نموذج القيد" : "+ إضافة قيد يومية"}</Action></div>
+          <div className="erp-finance-toolbar"><Field label="بحث في القيود"><TextInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="رقم القيد أو البيان أو المصدر" /></Field><Action onClick={() => setShowEntry((v) => !v)}>{showEntry ? "إغلاق نموذج القيد" : "+ إضافة قيد يومية"}</Action></div>
+          <div className="erp-form-grid">
+            <Field label="من تاريخ"><TextInput type="date" value={journalFrom} onChange={(event) => setJournalFrom(event.target.value)} /></Field>
+            <Field label="إلى تاريخ"><TextInput type="date" value={journalTo} onChange={(event) => setJournalTo(event.target.value)} /></Field>
+            <Field label="الحالة"><SelectInput value={journalStatus} onChange={(event) => setJournalStatus(event.target.value)}><option value="all">كل الحالات</option><option value="تمت">مرحلة</option><option value="معلق">معلقة</option><option value="مرفوض">مرفوضة</option></SelectInput></Field>
+          </div>
           {showEntry && <form className="erp-finance-entry" onSubmit={saveEntry}>
             <div className="erp-form-grid"><Field label="التاريخ"><TextInput type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></Field><Field label="البيان"><TextInput value={description} onChange={(e) => setDescription(e.target.value)} /></Field><label className="erp-finance-check"><input type="checkbox" checked={approvalRequired} onChange={(e) => setApprovalRequired(e.target.checked)} /> يتطلب اعتمادًا قبل الترحيل</label></div>
             <DataTable headers={enableCostCenters ? ["الحساب", "مركز التكلفة", "البيان", "مدين", "دائن", ""] : ["الحساب", "البيان", "مدين", "دائن", ""]}>
@@ -5415,9 +5440,9 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
             <div className="erp-finance-total"><span>المدين: {fmt(debitTotal)}</span><span>الدائن: {fmt(creditTotal)}</span><b>{Math.abs(debitTotal-creditTotal)<0.001 && debitTotal>0 ? "القيد متزن" : "القيد غير متزن"}</b></div>
             <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => setLines((old) => [...old, { account: "", note: "", debit: "", credit: "", costCenterId: "" }])}>+ إضافة سطر</Action><Action type="submit">حفظ وترحيل القيد</Action></div>
           </form>}
-          <DataTable headers={["رقم القيد", "البيان / المصدر", "المبلغ", "التاريخ", "الحالة"]}>
-            {journals.slice().reverse().map((entry) => <tr key={entry.id}><td>{entry.no}</td><td>{entry.description || entry.source}</td><td>{fmt(entry.total)}</td><td>{dateText(entry.date)}</td><td>{entry.status}</td></tr>)}
-            {!journals.length && <Empty>لا توجد قيود يومية مسجلة.</Empty>}
+          <DataTable headers={["رقم القيد اليومي", "المصدر / البيان", "المرجع", "التاريخ", "المبلغ", "الحالة"]}>
+            {journals.map((entry) => <tr key={entry.id}><td>{entry.no}</td><td>{entry.description || entry.source}</td><td>{journalReference(entry)}</td><td>{dateText(entry.date)}</td><td>{fmt(entry.total)}</td><td>{entry.status}</td></tr>)}
+            {!journals.length && <Empty>لا توجد قيود يومية تطابق البحث والفترة والحالة المحددة.</Empty>}
           </DataTable>
         </>}
         {tab === "accounts" && <>
@@ -5446,8 +5471,13 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           {!(snapshot.journalEntries || []).some((entry) => entry.status === "معلق") && <Empty>لا توجد أذونات مالية معلقة.</Empty>}
         </DataTable>}
         {tab === "centers" && <>
-          <form className="erp-form-grid" onSubmit={saveCenter}><Field label="كود المركز"><TextInput value={centerCode} onChange={(e) => setCenterCode(e.target.value)} required /></Field><Field label="اسم مركز التكلفة"><TextInput value={centerName} onChange={(e) => setCenterName(e.target.value)} required /></Field><div className="erp-form-actions"><Action type="submit">إضافة مركز تكلفة</Action></div></form>
-          <DataTable headers={["الكود", "مركز التكلفة", "الحالة"]}>{(snapshot.costCenters || []).map((c) => <tr key={c.id}><td>{c.code}</td><td>{c.name}</td><td>{c.active ? "نشط" : "موقوف"}</td></tr>)}{!(snapshot.costCenters || []).length && <Empty>لا توجد مراكز تكلفة.</Empty>}</DataTable>
+          <form className="erp-form-grid" onSubmit={saveCenter}>
+            <Field label="كود المركز"><TextInput value={centerCode} onChange={(event) => setCenterCode(event.target.value)} required /></Field>
+            <Field label="اسم مركز التكلفة"><TextInput value={centerName} onChange={(event) => setCenterName(event.target.value)} required /></Field>
+            <Field label="الحالة"><SelectInput value={centerActive ? "active" : "inactive"} onChange={(event) => setCenterActive(event.target.value === "active")}><option value="active">نشط</option><option value="inactive">موقوف</option></SelectInput></Field>
+            <div className="erp-form-actions"><Action type="submit">{editingCenterId ? "حفظ التعديل" : "إضافة مركز تكلفة"}</Action>{editingCenterId && <Action type="button" kind="secondary" onClick={() => { setEditingCenterId(""); setCenterCode(""); setCenterName(""); setCenterActive(true); }}>إلغاء التعديل</Action>}</div>
+          </form>
+          <DataTable headers={["الكود", "مركز التكلفة", "الحالة", "الإجراءات"]}>{(snapshot.costCenters || []).map((center) => <tr key={center.id}><td>{center.code}</td><td>{center.name}</td><td>{center.active ? "نشط" : "موقوف"}</td><td><Action kind="secondary" onClick={() => editCenter(center)}>تعديل</Action> <Action kind="secondary" onClick={() => void run("finance.center.save", { center: { ...center, active: !center.active } })}>{center.active ? "إيقاف" : "تفعيل"}</Action></td></tr>)}{!(snapshot.costCenters || []).length && <Empty>لا توجد مراكز تكلفة.</Empty>}</DataTable>
         </>}
         {tab === "periods" && <>
           <form className="erp-form-grid" onSubmit={savePeriod}><Field label="اسم الفترة"><TextInput value={periodName} onChange={(e) => setPeriodName(e.target.value)} required /></Field><Field label="إقفال حتى تاريخ"><TextInput type="date" value={periodDate} onChange={(e) => setPeriodDate(e.target.value)} required /></Field><div className="erp-form-actions"><Action type="submit" kind="danger">إقفال الفترة</Action></div></form>
