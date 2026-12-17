@@ -12,7 +12,6 @@ import HrmsScreen from "@/components/hrms-screen";
 import BusinessSystemsScreen from "@/components/business-systems-screen";
 import LocalUsersScreen from "@/components/local-users-screen";
 import DataImportScreen from "@/components/data-import-screen";
-import DevicePairingScreen from "@/components/device-pairing-screen";
 import LocalBackupScreen from "@/components/local-backup-screen";
 import NotesScreen from "@/components/notes-screen";
 import InvoiceManagementScreen from "@/components/invoice-management-screen";
@@ -5654,9 +5653,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     if (page === "تقارير المخزون") return <Stable.StockReports />;
     if (page === "الحسابات الختامية") return <Stable.FinalAccounts />;
     if (page === "الفروع") return <Stable.BranchesScreen />;
-    if (page === "استيراد البيانات") return <DataImportScreen snapshot={snapshot} onCommit={onCommit} />;
-    if (page === "المستخدمين المحليين") return userRole === "admin" && authSession?.localUser ? <LocalUsersScreen currentRole={userRole} roles={snapshot.systemSettings.roles.map(role => role.name)} branches={activeBranches.map(branch => ({ id: branch.id, n: branch.n }))} /> : <Panel title="المستخدمون المحليون"><p>إدارة الحسابات المحلية متاحة لمدير برنامج Windows فقط.</p></Panel>;
-    if (page === "ربط الجهاز والمزامنة" && authSession) return <DevicePairingScreen session={authSession} onSessionUpdate={onAuthSessionUpdate || (() => undefined)} />;
+    if (page === "استيراد وتصدير البيانات") return <DataImportScreen snapshot={snapshot} onCommit={onCommit} />;
     if (page === "ملاحظاتي") {
       const noteOwnerId = (authSession?.deviceOwner
         ? authSession.remoteUsername || authSession.user.username
