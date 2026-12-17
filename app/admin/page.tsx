@@ -445,6 +445,7 @@ export default function OwnerAdminPage() {
           <>
             <header className="owner-admin-header" style={{ ...panel, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
               <div className="owner-brand-lockup"><span className="owner-brand-mark"><SystemLogo /></span><span><strong>السيستم</strong><small>لوحة المالك · {adminName}</small></span></div>
+              <a href="/admin/email" style={{ ...secondary, textDecoration: "none", display: "inline-block" }}>إعدادات Gmail</a>
               <button style={secondary} onClick={logout}>تسجيل خروج المالك</button>
             </header>
 
