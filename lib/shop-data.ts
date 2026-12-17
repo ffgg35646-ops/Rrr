@@ -3524,10 +3524,19 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (kind === "loans") {
         const amount = Number(record.amount || 0);
         const installments = Number(record.installments || 0);
+        const requestedMonthly = Number(record.monthly || 0);
         if (!Number.isFinite(amount) || amount <= 0 || !Number.isInteger(installments) || installments < 1) {
           throw new Error("قيمة السلفة وعدد الأقساط يجب أن يكونا أكبر من صفر.");
         }
-        record.monthly = Math.round((amount / installments) * 100) / 100;
+        if (record.monthly !== undefined && record.monthly !== null && String(record.monthly).trim() !== "") {
+          if (!Number.isFinite(requestedMonthly) || requestedMonthly <= 0 || requestedMonthly > amount) {
+            throw new Error("قيمة القسط الشهري يجب أن تكون أكبر من صفر ولا تتجاوز قيمة السلفة.");
+          }
+          record.monthly = Math.round(requestedMonthly * 100) / 100;
+          record.installments = Math.ceil(amount / Number(record.monthly));
+        } else {
+          record.monthly = Math.round((amount / installments) * 100) / 100;
+        }
         const paid = Number(existingRecord?.paid || 0);
         if (!Number.isFinite(paid) || paid < 0 || paid > amount) throw new Error("إجمالي المسدد من السلفة غير صحيح.");
         record.paid = Math.round(paid * 100) / 100;
