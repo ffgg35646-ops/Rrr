@@ -293,7 +293,7 @@ export async function POST(request: Request) {
     const db = await getDb();
     const access = await accessForIdentity(identity, db);
     if (!access) return NextResponse.json({ error: "الحساب غير نشط أو لا يملك صلاحية الوصول." }, { status: 403 });
-    const licenseError = await getLicenseAccessError(db, identity.side, identity.clientId);
+    const licenseError = await getLicenseAccessError(db, identity.side, identity.clientId, { accountId: identity.accountId, storeId: identity.storeId });
     if (licenseError) return NextResponse.json({ error: licenseError, licenseBlocked: true }, { status: 403 });
     const purposeError = await enforceSyncPurpose(storeId, identity.side, identity.clientId, request);
     if (purposeError) return NextResponse.json({ error: purposeError, modeBlocked: true }, { status: 409 });
