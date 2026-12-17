@@ -1082,7 +1082,7 @@ export default function HomePage() {
       setLocalUsers([firstAdmin]); setSelectedLocalUser(firstAdmin.id);
       setLocalFirstSetupNeeded(false);
       setLocalFirstPassword(""); setLocalFirstConfirmPassword("");
-      setLicenseStatus("checking"); setAuth(session);
+      setLicenseStatus("trial"); setAuth(session);
       setSyncMessage("تم إنشاء حساب المدير المحلي وتأمين البرنامج.");
     } catch (cause) {
       setLocalFirstSetupError(friendlyError(cause, "تعذر إنشاء حساب المدير المحلي."));
@@ -1123,7 +1123,7 @@ export default function HomePage() {
         ? { ...user, salt, passwordHash, mustChangePassword: false } : user));
       setLocalPasswordSetupUser(null);
       setLocalNewPassword(""); setLocalConfirmPassword("");
-      setLicenseStatus("checking"); setAuth(session);
+      setLicenseStatus("trial"); setAuth(session);
       setActivePage(getDomainLandingPage(session.user.businessDomainKey));
       setSyncMessage("تم تأمين كلمة مرور المدير المحلي وتسجيل الدخول بنجاح.");
     } catch (cause) {
