@@ -34,6 +34,7 @@ type Props = {
   onAuthSessionUpdate?: (session: AuthSession) => void;
   onNavigate?: (page: string) => void;
   allowedSystemKeys?: string[];
+  allowedPages?: string[];
   textOverrides?: Record<string, string>;
 };
 
@@ -300,7 +301,7 @@ function BarcodePattern({ value }: { value: string }) {
   </div>;
 }
 
-export default function ErpWorkspace({ page, snapshot, onCommit, userRole, username, authSession, onAuthSessionUpdate, onNavigate, allowedSystemKeys, textOverrides = {} }: Props) {
+export default function ErpWorkspace({ page, snapshot, onCommit, userRole, username, authSession, onAuthSessionUpdate, onNavigate, allowedSystemKeys, allowedPages, textOverrides = {} }: Props) {
   const activeBranches = snapshot.branches.filter((branch) => !branch.off);
   const activeItems = snapshot.items.filter((item) => !item.off);
   const activeParties = snapshot.parties.filter((party) => !party.off);
@@ -5370,7 +5371,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           ? <LocalUsersScreen currentRole={userRole} roles={snapshot.systemSettings.roles.map(role => role.name)} branches={activeBranches.map(branch => ({ id: branch.id, n: branch.n }))} />
           : <Panel title="المستخدمون"><p>إدارة المستخدمين المحليين متاحة لمدير البرنامج فقط.</p></Panel>;
       }
-      return <SystemAdminScreen snapshot={snapshot} onCommit={onCommit} authToken={authSession?.token} />;
+      return <SystemAdminScreen snapshot={snapshot} onCommit={onCommit} authToken={authSession?.token} allowedPages={allowedPages} />;
     }
     if (page === "الإعدادات") return <SystemSettingsScreen snapshot={snapshot} onCommit={onCommit} authSession={authSession} onAuthSessionUpdate={onAuthSessionUpdate} />;
     if (page === "البائعين") return <Stable.CrudPeopleScreen mode="sellers" />;
