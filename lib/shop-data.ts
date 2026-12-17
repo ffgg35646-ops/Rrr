@@ -130,7 +130,7 @@ export type HRMSRecord = {
   date?: string; checkIn?: string; checkOut?: string; lateMinutes?: number; type?: string; from?: string; to?: string; days?: number | string[]; reason?: string;
   basic?: number; allowances?: number; deductions?: number; installments?: number; monthly?: number; paid?: number;
   start?: string; end?: string; graceMinutes?: number; kind?: string; interviewDate?: string; stage?: string; score?: number; evaluator?: string; notes?: string;
-  paymentAccount?: number; paymentMethod?: string; autoPayrollDeduct?: string;
+  paymentAccount?: number; paymentMethod?: string; autoPayrollDeduct?: string; installmentAmount?: number;
   repayments?: Array<{ id: string; date: string; amount: number; account: number; method: string; note?: string; source?: string; payrollId?: string }>;
   loanDeductions?: Array<{ loanId: string; amount: number }>; gross?: number;
   salaryItems?: Array<{ id?: string; name: string; kind: "earning" | "deduction"; calculationType?: "fixed" | "percentage"; amount: number }>;
@@ -3524,19 +3524,22 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (kind === "loans") {
         const amount = Number(record.amount || 0);
         const installments = Number(record.installments || 0);
-        const requestedMonthly = Number(record.monthly || 0);
+        const requestedInstallment = Number(record.installmentAmount || 0);
         if (!Number.isFinite(amount) || amount <= 0 || !Number.isInteger(installments) || installments < 1) {
           throw new Error("قيمة السلفة وعدد الأقساط يجب أن يكونا أكبر من صفر.");
         }
-        if (record.monthly !== undefined && record.monthly !== null && String(record.monthly).trim() !== "") {
-          if (!Number.isFinite(requestedMonthly) || requestedMonthly <= 0 || requestedMonthly > amount) {
-            throw new Error("قيمة القسط الشهري يجب أن تكون أكبر من صفر ولا تتجاوز قيمة السلفة.");
+        if (record.installmentAmount !== undefined && record.installmentAmount !== null && String(record.installmentAmount).trim() !== "") {
+          if (!Number.isFinite(requestedInstallment) || requestedInstallment <= 0 || requestedInstallment > amount) {
+            throw new Error("قيمة القسط يجب أن تكون أكبر من صفر ولا تتجاوز قيمة السلفة.");
           }
-          record.monthly = Math.round(requestedMonthly * 100) / 100;
+          record.monthly = Math.round(requestedInstallment * 100) / 100;
           record.installments = Math.ceil(amount / Number(record.monthly));
         } else {
+          // Legacy callers may still provide a monthly field. Ignore it and derive
+          // the trusted installment amount from the validated amount/count pair.
           record.monthly = Math.round((amount / installments) * 100) / 100;
         }
+        delete record.installmentAmount;
         const paid = Number(existingRecord?.paid || 0);
         if (!Number.isFinite(paid) || paid < 0 || paid > amount) throw new Error("إجمالي المسدد من السلفة غير صحيح.");
         record.paid = Math.round(paid * 100) / 100;
