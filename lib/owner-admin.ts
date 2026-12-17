@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 
 export type OwnerAdminClaims = { sub: "owner-admin"; username: string; exp: number };
 
@@ -14,6 +14,20 @@ function safeEqual(left: string, right: string) {
   const a = Buffer.from(left);
   const b = Buffer.from(right);
   return a.length === b.length && timingSafeEqual(a, b);
+}
+
+export function hashOwnerAdminPassword(password: string, salt = randomBytes(16).toString("hex")) {
+  return { salt, hash: scryptSync(password, salt, 64).toString("hex") };
+}
+
+export function verifyOwnerAdminPassword(password: string, salt: string, hash: string) {
+  try {
+    const expected = Buffer.from(hash, "hex");
+    const actual = scryptSync(password, salt, 64);
+    return expected.length === actual.length && timingSafeEqual(actual, expected);
+  } catch {
+    return false;
+  }
 }
 
 export function verifyOwnerAdminCredentials(username: string, password: string) {
