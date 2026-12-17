@@ -33,7 +33,8 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession,onAu
  const saved=useMemo(()=>asRecord(snapshot.systemSettings.preferences),[snapshot.systemSettings.preferences]);
  const [tab,setTab]=useState("general");
  const [prefs,setPrefs]=useState<Preferences>(saved);
- const [notice,setNotice]=useState("");
+ const [notice,setNoticeState]=useState("");
+ const setNotice=(value:string)=>{setNoticeState(value);if(typeof window!=="undefined"){const tone=/تعذر|لا يمكن|خطأ|غير صحيح|غير متاح|مرفوض|فشل|مطلوب|يلزم|لا يكفي/.test(value)?"error":"success";window.dispatchEvent(new CustomEvent("ree:feedback",{detail:value?{text:value,tone}:null}));}};
  const [busy,setBusy]=useState(false);
  const [newName,setNewName]=useState("");
  const [newProductList,setNewProductList]=useState("");
