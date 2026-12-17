@@ -74,6 +74,7 @@ export default function OwnerAdminPage() {
   const [newPageTarget, setNewPageTarget] = useState("");
   const [newPageUrl, setNewPageUrl] = useState("");
   const [newPageDomainTarget, setNewPageDomainTarget] = useState("");
+  const [newPageGroup, setNewPageGroup] = useState("صفحات مخصصة");
   const [contentLabelKey, setContentLabelKey] = useState("");
   const [contentLabelValue, setContentLabelValue] = useState("");
   const [dashboardSystemKey, setDashboardSystemKey] = useState(DEFAULT_PLATFORM_CATALOG.systems[0]?.key || "");
@@ -356,10 +357,13 @@ export default function OwnerAdminPage() {
       }
     }
     const pageId = "custom-page:" + Date.now() + "-" + Math.random().toString(36).slice(2, 7);
-    const newPage = { id: pageId, label, targetPage, group: "صفحات مخصصة", enabled: true, kind: newPageTarget === "__external__" ? "external" as const : "internal" as const };
+    const group = newPageGroup.trim() || "صفحات مخصصة";
+    const newPage = { id: pageId, label, targetPage, group, enabled: true, kind: newPageTarget === "__external__" ? "external" as const : "internal" as const, sortOrder: systemCatalog.pages.length, contentLabels: {} };
     setSystemCatalog(current => ({
       ...current,
       pages: [...current.pages, newPage],
+      groupOrder: current.groupOrder.includes(group) ? current.groupOrder : [...current.groupOrder, group],
+      groupIcons: current.groupIcons[group] ? current.groupIcons : { ...current.groupIcons, [group]: "📁" },
       customDomains: current.customDomains.map(domain => newPageDomainTarget === "domain:" + domain.id
         ? { ...domain, pageIds: [...new Set([...domain.pageIds, pageId])] }
         : domain),
@@ -367,7 +371,7 @@ export default function OwnerAdminPage() {
         ? { ...system, pageIds: [...new Set([...system.pageIds, pageId])] }
         : system)
     }));
-    setNewPageLabel(""); setNewPageTarget(""); setNewPageUrl(""); setNewPageDomainTarget("");
+    setNewPageLabel(""); setNewPageTarget(""); setNewPageUrl(""); setNewPageDomainTarget(""); setNewPageGroup("صفحات مخصصة");
     setMessage("تمت إضافة الصفحة وربطها بالمجال المحدد. جارٍ الحفظ تلقائيًا.");
   }
 
@@ -570,6 +574,7 @@ export default function OwnerAdminPage() {
                 <h3 style={{margin:"8px 0 0"}}>إدارة الصفحات وربطها بالمجالات</h3>
                 <form onSubmit={addCustomPage} style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(200px,1fr))",gap:8}}>
                   <input style={input} placeholder="اسم الصفحة الجديد" value={newPageLabel} onChange={e=>setNewPageLabel(e.target.value)} required/>
+                  <input style={input} placeholder="اسم مجموعة القائمة (يمكن إنشاء مجموعة جديدة)" value={newPageGroup} onChange={e=>setNewPageGroup(e.target.value)} />
                   <select style={input} value={newPageTarget} onChange={e=>setNewPageTarget(e.target.value)} required><option value="">نوع الصفحة / الشاشة</option><option value="__external__">رابط موقع خارجي</option>{Object.values(PAGE_GROUPS).flat().filter((v,i,a)=>a.indexOf(v)===i).map(page=><option key={page} value={page}>{page}</option>)}</select>
                   {newPageTarget === "__external__" && <input style={{...input,direction:"ltr",textAlign:"left"}} type="url" placeholder="https://example.com" value={newPageUrl} onChange={e=>setNewPageUrl(e.target.value)} required/>}
                   <select style={input} value={newPageDomainTarget} onChange={e=>setNewPageDomainTarget(e.target.value)}><option value="">ربط الصفحة بمجال أو نظام (اختياري)</option>{systemCatalog.customDomains.length > 0 && <optgroup label="المجالات المخصصة">{systemCatalog.customDomains.map(domain=><option key={domain.id} value={"domain:"+domain.id}>{domain.name}</option>)}</optgroup>}<optgroup label="الأنظمة">{systemCatalog.systems.map(system=><option key={system.key} value={"system:"+system.key}>{system.name}</option>)}</optgroup></select>
