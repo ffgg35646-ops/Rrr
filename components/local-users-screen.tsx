@@ -20,7 +20,11 @@ export default function LocalUsersScreen({ currentRole, roles, branches }: { cur
   const [message,setMessage]=useState("");
   const [editingId,setEditingId]=useState<string|null>(null);
   const [busy,setBusy]=useState(false);
+  const [userFilter,setUserFilter]=useState<"all"|"online"|"local">("all");
   const load=async()=>setUsers(await localDb().localUsers.orderBy("username").toArray());
+  const onlineUsers=users.filter(user=>Boolean(user.remoteUsername?.trim()));
+  const localOnlyUsers=users.filter(user=>!user.remoteUsername?.trim());
+  const visibleUsers=users.filter(user=>userFilter==="all"||(userFilter==="online"?Boolean(user.remoteUsername?.trim()):!user.remoteUsername?.trim()));
   useEffect(()=>{void load();},[]);
   async function add(event:React.FormEvent){
     event.preventDefault();setMessage("");
@@ -78,8 +82,15 @@ export default function LocalUsersScreen({ currentRole, roles, branches }: { cur
     if(currentRole!=="admin"||user.username==="admin")return;
     await localDb().localUsers.update(user.id,{active:!user.active,updatedAt:new Date().toISOString()});await load();
   }
-  return <section dir="rtl" style={{background:"#fff",border:"1px solid #e2e8f0",borderRadius:14,padding:20,display:"grid",gap:16}}>
-    <div><h2 style={{margin:"0 0 6px"}}>المستخدمون المحليون</h2><p style={{margin:0,color:"#667085"}}>حسابات الدخول المحلي وكلمات مرورها المحفوظة تظل على هذا الكمبيوتر. يمكن ربط المستخدم بحساب موظف أونلاين موجود مسبقًا؛ عندها يتحقق الخادم من كلمة المرور ويطبق صلاحيات الموظف وفرعه عند المزامنة. المستخدم غير المرتبط يعمل محليًا فقط ولا يرفع عملياته.</p></div>
+  return <section dir="rtl" style={{background:"#fff",border:"1px solid #e7e0ef",borderRadius:16,padding:22,display:"grid",gap:17,color:"#2b203a",boxShadow:"0 5px 18px rgba(44,25,73,.045)"}}>
+    <header style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:14,flexWrap:"wrap",paddingBottom:14,borderBottom:"1px solid #eee9f3"}}>
+      <div><span style={{fontSize:11,fontWeight:800,color:"#7958a6"}}>إدارة الحسابات</span><h2 style={{margin:"3px 0 5px",fontSize:22}}>المستخدمون</h2><p style={{margin:0,color:"#786e86",lineHeight:1.8,fontSize:13}}>حسابات هذا الجهاز، مع إمكانية ربط الحساب المحلي بحساب الموظف الموجود على الموقع.</p></div>
+      <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+        <div style={{background:"#f8f5fb",border:"1px solid #eee7f5",borderRadius:10,padding:"9px 12px",minWidth:88}}><small style={{display:"block",color:"#847895"}}>الإجمالي</small><b style={{fontSize:18}}>{users.length}</b></div>
+        <div style={{background:"#f1f8f5",border:"1px solid #dcefe5",borderRadius:10,padding:"9px 12px",minWidth:88}}><small style={{display:"block",color:"#4b8067"}}>أونلاين</small><b style={{fontSize:18,color:"#16734b"}}>{onlineUsers.length}</b></div>
+        <div style={{background:"#f5f2fa",border:"1px solid #e8e0f2",borderRadius:10,padding:"9px 12px",minWidth:88}}><small style={{display:"block",color:"#806e98"}}>محلي فقط</small><b style={{fontSize:18,color:"#5d3f8d"}}>{localOnlyUsers.length}</b></div>
+      </div>
+    </header>
     {currentRole==="admin"&&<form onSubmit={add} style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(160px,1fr))",gap:10}}>
       <h3 style={{gridColumn:"1 / -1",margin:"0 0 2px"}}>{editingId?"تعديل حساب محلي":"إنشاء حساب محلي"}</h3>
       <label style={{display:"grid",gap:5}}>اسم المستخدم<input value={username} onChange={e=>setUsername(e.target.value)} required style={{padding:10,border:"1px solid #cbd5e1",borderRadius:8}}/></label>
@@ -91,10 +102,21 @@ export default function LocalUsersScreen({ currentRole, roles, branches }: { cur
       </>}
       <div style={{display:"flex",gap:7,alignSelf:"end"}}><button disabled={busy} style={{padding:11,border:0,borderRadius:8,background:"#10213f",color:"#fff"}}>{busy?"جارٍ الحفظ...":editingId?"حفظ التعديلات":"إنشاء المستخدم"}</button>{editingId&&<button type="button" disabled={busy} onClick={()=>{setEditingId(null);setUsername("");setRemoteUsername("");setPassword("");setRole(roles.includes("موظف")?"موظف":roles[0]||"موظف");}} style={{padding:11,border:0,borderRadius:8,background:"#64748b",color:"#fff"}}>إلغاء</button>}</div>
     </form>}
-    {message&&<p role="status" style={{margin:0,color:"#175cd3"}}>{message}</p>}
-    <div style={{display:"grid",gap:8}}>{users.map(user=><div key={user.id} style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,borderBottom:"1px solid #eef2f6",padding:"10px 0",flexWrap:"wrap"}}>
-      <div><b>{user.username}</b><small style={{display:"block",color:"#667085"}}>{user.username==="admin"?"المدير الافتراضي":user.role} · {branches.find(branch=>branch.id===user.branchId)?.n || (user.branchId==="*"?"جميع الفروع":"—")} · {user.remoteUsername?"مرتبط بحساب أونلاين: "+user.remoteUsername:"محلي فقط"} · {user.active?"نشط":"موقوف"}</small></div>
+    {message&&<p role="status" style={{margin:0,padding:11,borderRadius:9,background:"#f1f8f5",border:"1px solid #d9eee2",color:"#176b48",fontSize:13,lineHeight:1.8}}>{message}</p>}
+    <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,flexWrap:"wrap"}}>
+      <div><h3 style={{margin:"0 0 4px",fontSize:16}}>قائمة المستخدمين</h3><small style={{color:"#81758e"}}>فلتر سريع حسب نوع الحساب.</small></div>
+      <div style={{display:"flex",gap:7,flexWrap:"wrap"}}>
+        {(["all","online","local"] as const).map(filter=><button key={filter} type="button" onClick={()=>setUserFilter(filter)} aria-pressed={userFilter===filter} style={{padding:"8px 12px",borderRadius:9,border:userFilter===filter?"1px solid #6541a5":"1px solid #e5dfed",background:userFilter===filter?"#5b3698":"#fff",color:userFilter===filter?"#fff":"#5d526e",fontWeight:700,cursor:"pointer",fontSize:12}}>{filter==="all"?"الكل":filter==="online"?"أونلاين فقط":"محلي فقط"} · {filter==="all"?users.length:filter==="online"?onlineUsers.length:localOnlyUsers.length}</button>)}
+      </div>
+    </div>
+    <div style={{display:"grid",gap:9}}>{visibleUsers.map(user=><div key={user.id} style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,border:"1px solid #eee9f3",borderRadius:12,padding:"13px 14px",background:"#fff",flexWrap:"wrap"}}>
+      <div><b style={{color:"#312440"}}>{user.username}</b><small style={{display:"block",color:"#80758c",marginTop:4}}>{user.username==="admin"?"المدير الافتراضي":user.role} · {branches.find(branch=>branch.id===user.branchId)?.n || (user.branchId==="*"?"جميع الفروع":"—")}{user.remoteUsername?" · "+user.remoteUsername:""}</small></div>
+      <div style={{display:"flex",alignItems:"center",gap:7,flexWrap:"wrap"}}>
+        <span style={{padding:"4px 9px",borderRadius:99,background:user.remoteUsername?"#edf8f2":"#f2eef8",color:user.remoteUsername?"#20744c":"#65458e",fontSize:11,fontWeight:800}}>{user.remoteUsername?"أونلاين":"محلي"}</span>
+        <span style={{padding:"4px 9px",borderRadius:99,background:user.active?"#edf8f2":"#fff2f0",color:user.active?"#20744c":"#b42318",fontSize:11,fontWeight:700}}>{user.active?"نشط":"موقوف"}</span>
       {currentRole==="admin"&&<div style={{display:"flex",gap:7,flexWrap:"wrap"}}>{user.username!=="admin"&&<button onClick={()=>{setEditingId(user.id);setUsername(user.username);setRemoteUsername(user.remoteUsername||"");setPassword("");setRole(user.role);setBranchId(user.branchId||"*");setMessage("");}} style={{padding:"7px 10px",border:0,borderRadius:7,background:"#eaf0f8"}}>تعديل / ربط حساب</button>}<button onClick={()=>void reset(user)} style={{padding:"7px 10px",border:0,borderRadius:7,background:"#eaf0f8"}}>إعادة تعيين كلمة المرور</button>{user.username!=="admin"&&<button onClick={()=>void toggle(user)} style={{padding:"7px 10px",border:0,borderRadius:7,background:user.active?"#fff1f0":"#ecfdf3",color:user.active?"#b42318":"#027a48"}}>{user.active?"إيقاف":"تفعيل"}</button>}</div>}
-    </div>)}</div>
+    </div>)}
+    {!visibleUsers.length&&<div style={{padding:24,textAlign:"center",border:"1px dashed #ddd4e8",borderRadius:12,color:"#80758c"}}>لا توجد حسابات في هذا النوع.</div>}
+    </div>
   </section>;
 }
