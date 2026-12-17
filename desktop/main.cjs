@@ -2,6 +2,7 @@ const { app, BrowserWindow, ipcMain, protocol, session, shell, dialog } = requir
 const fs = require("fs");
 const path = require("path");
 const printerService = require("./printer.cjs");
+const portableUpdater = require("./updater.cjs");
 
 // A portable build keeps its complete local database and device identity beside the EXE.
 const portableExecutableDirectory = process.env.PORTABLE_EXECUTABLE_DIR;
@@ -399,6 +400,14 @@ app.whenReady().then(() => {
     app.setAppUserModelId("com.rrr.shop");
     registerLocalApplication();
     createMainWindow();
+    // Check portable releases after the local application is visible; network failure never blocks offline startup.
+    setTimeout(() => {
+      portableUpdater.checkForPortableUpdate({ window: mainWindow }).then((result) => {
+        if (result && result.updateAvailable) desktopLog("يتوفر تحديث للنسخة المحمولة.", result);
+      }).catch((error) => {
+        desktopError("تعذر فحص تحديثات النسخة المحمولة. سيستمر البرنامج بالإصدار المحلي.", error);
+      });
+    }, 8000);
   } catch (error) {
     dialog.showErrorBox("تعذر تشغيل النسخة المحلية", String(error && error.message || error));
     app.quit();
