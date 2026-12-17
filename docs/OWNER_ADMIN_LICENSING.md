@@ -14,9 +14,9 @@ The portal manages registered web and Windows installations, block/unblock, acti
 
 ## Trial and activation
 
-A device starts its seven-day trial on its first successful online license check after login. An installation must connect online at least once to register and start the trial. A previously registered device can continue offline using its locally cached entitlement until the trial expiry; a first-time offline installation must connect before it can enter the app.
+A device starts its trial on its first successful online license check after login. The owner controls the duration from the owner portal and can choose any whole-number duration in hours or days (default: 1,000 days). The configured duration is recalculated for registered devices that have not yet been activated; activated devices are unaffected. An installation must connect online at least once to register and start the trial. A previously registered device can continue offline using its locally cached entitlement until the trial expiry; a first-time offline installation must connect before it can enter the app.
 
-After the seven days, the device requires an activation code. A code generated in the owner portal has two independent redemption slots:
+After the configured trial duration, the device requires an activation code. A code generated in the owner portal has two independent redemption slots:
 
 - One redemption on a single web installation.
 - One redemption on a single Windows installation.
