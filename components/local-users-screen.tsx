@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { localDb, type LocalUserRecord } from "@/lib/local-db";
+import { localDb, type AuthSession, type LocalUserRecord } from "@/lib/local-db";
 
 async function digest(password: string, salt: string) {
   const key = await window.crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
@@ -42,7 +42,12 @@ export default function LocalUsersScreen({ currentRole, roles, branches }: { cur
       }
       const salt=password?makeSalt():existing?.salt||makeSalt();
       const passwordHash=password?await digest(password,salt):existing?.passwordHash||await digest("",salt);
-      const values={username:username.trim(),remoteUsername:remoteUsername.trim(),role,branchId,salt,passwordHash,updatedAt:now};
+      const adminId=String((await localDb().kv.get("localDeviceAdminId"))?.value||"");
+      const adminUser=adminId?await localDb().localUsers.get(adminId):undefined;
+      const currentSession=(await localDb().kv.get("auth"))?.value as AuthSession|undefined;
+      const inheritedDomainKey=existing?.businessDomainKey||adminUser?.businessDomainKey||(currentSession?.deviceOwner?currentSession.user.businessDomainKey:undefined);
+      const inheritedDomainName=existing?.businessDomainName||adminUser?.businessDomainName||(currentSession?.deviceOwner?currentSession.user.businessDomainName:undefined);
+      const values={username:username.trim(),remoteUsername:remoteUsername.trim(),role,branchId,...(inheritedDomainKey?{businessDomainKey:inheritedDomainKey,businessDomainName:inheritedDomainName||""}:{}),salt,passwordHash,updatedAt:now};
       if(existing) await localDb().localUsers.update(existing.id,values);
       else await localDb().localUsers.add({id:makeId(),...values,active:true,createdAt:now});
       const linked=Boolean(remoteUsername.trim());
