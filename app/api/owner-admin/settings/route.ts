@@ -5,10 +5,11 @@ import { ownerAdminFromRequest } from "@/lib/owner-admin";
 import { encryptEmailSecret } from "@/lib/email-settings";
 import nodemailer from "nodemailer";
 import { decryptEmailSecret } from "@/lib/email-settings";
+import { normalisePlatformCatalog, type PlatformCatalog } from "@/lib/platform-catalog";
 
 export const runtime = "nodejs";
 const SETTINGS_ID = "owner-global";
-type Settings = Document & { _id: string; whatsapp?: string; systemCatalog?: unknown; trialDuration?: { value: number; unit: "hours" | "days" }; gmail?: { user?: string; encryptedAppPassword?: string }; updatedAt?: Date };
+type Settings = Document & { _id: string; whatsapp?: string; systemCatalog?: PlatformCatalog; trialDuration?: { value: number; unit: "hours" | "days" }; gmail?: { user?: string; encryptedAppPassword?: string }; updatedAt?: Date };
 
 async function settingsCollection() {
   return (await getDb()).collection<Settings>("owner_admin_settings");
@@ -20,7 +21,7 @@ export async function GET(request: Request) {
     const record = await (await settingsCollection()).findOne({ _id: SETTINGS_ID });
     return NextResponse.json({
       whatsapp: String(record?.whatsapp || ""),
-      systemCatalog: record?.systemCatalog,
+      systemCatalog: normalisePlatformCatalog(record?.systemCatalog),
       trialDuration: record?.trialDuration || { value: 1000, unit: "days" },
       gmailUser: String(record?.gmail?.user || ""),
       gmailConfigured: Boolean(record?.gmail?.user && record?.gmail?.encryptedAppPassword)
@@ -46,7 +47,6 @@ export async function PUT(request: Request) {
     const update: Record<string, unknown> = { updatedAt: new Date() };
     if (whatsapp !== undefined) update.whatsapp = whatsapp;
     if (body.systemCatalog !== undefined) {
-      const { normalisePlatformCatalog } = await import("@/lib/platform-catalog");
       update.systemCatalog = normalisePlatformCatalog(body.systemCatalog);
     }
     if (trialDuration) update.trialDuration = trialDuration;
