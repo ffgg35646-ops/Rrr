@@ -429,7 +429,7 @@ export default function InvoiceManagementScreen(props: Props) {
     setShippingInput(String(amount(doc.shippingFee)));
     const originalPaymentParts = Array.isArray(doc.paymentParts) ? doc.paymentParts : [];
     const originalPaid = paidFor(doc);
-    const hasRecordedPartialPayment = originalPaymentParts.length > 0 && originalPaid < amount(doc.total) - 0.01;
+    const hasRecordedPartialPayment = originalPaymentParts.length > 1 || (originalPaymentParts.length === 1 && originalPaid < amount(doc.total) - 0.01);
     setPaymentMode(hasRecordedPartialPayment ? "partial" : doc.pay === -1 && originalPaymentParts.length === 0 ? "credit" : "full");
     setPaymentAccount(String(originalPaymentParts.find((part) => amount(part.amount) > 0)?.account ?? (doc.pay !== null && doc.pay !== undefined && doc.pay >= 0 ? doc.pay : defaultPaymentAccount)));
     setPaymentValues(originalPaymentParts.length
