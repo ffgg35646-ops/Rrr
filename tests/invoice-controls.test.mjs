@@ -336,3 +336,69 @@ test("manually entered duplicate invoice numbers remain protected", () => {
     autoCode: false
   }, "invoice-second-manual-op")), /رقم الفاتورة مستخدم بالفعل/);
 });
+
+
+test("partial sales and purchase returns restore only returned stock and offset only the unpaid invoice balance", () => {
+  let state = withItem();
+  state.balances[0] = 100;
+
+  state = applyShopOperation(state, operation("invoice.create", {
+    invoice: invoice({
+      cart: [{ itemId: "invoice-test-item", q: 5, p: 20, cost: 10 }],
+      total: 100,
+      pay: -1,
+      paymentParts: [{ account: 0, amount: 50 }],
+      paidAmount: 50
+    })
+  }, "sale-for-partial-return"));
+
+  state = applyShopOperation(state, operation("invoice.create", {
+    invoice: invoice({
+      id: "sale-partial-return-10",
+      code: "INV-RETURN-S-010",
+      name: "مرتجع مبيعات",
+      cart: [{ itemId: "invoice-test-item", q: 1, p: 20, cost: 10 }],
+      total: 20,
+      pay: -1,
+      refId: "invoice-test-1",
+      reason: "إرجاع قطعة"
+    })
+  }, "create-sale-partial-return"));
+
+  const saleReturn = state.docs.find((entry) => entry.id === "sale-partial-return-10");
+  assert.equal(saleReturn.returnDueOffset, 20);
+  assert.equal(state.items[0].stock["branch-main"], 6);
+  assert.equal(state.parties.find((entry) => entry.id === "party-cash").bal, 30);
+
+  state = applyShopOperation(state, operation("invoice.create", {
+    invoice: invoice({
+      id: "purchase-for-partial-return",
+      code: "INV-PURCHASE-PARTIAL-001",
+      name: "المشتريات",
+      partyId: "party-supplier-cash",
+      cart: [{ itemId: "invoice-test-item", q: 5, p: 20, cost: 10 }],
+      total: 100,
+      pay: -1,
+      paidAmount: 50
+    })
+  }, "create-purchase-for-partial-return"));
+
+  state = applyShopOperation(state, operation("invoice.create", {
+    invoice: invoice({
+      id: "purchase-partial-return-10",
+      code: "INV-RETURN-P-010",
+      name: "مرتجع مشتريات",
+      partyId: "party-supplier-cash",
+      cart: [{ itemId: "invoice-test-item", q: 1, p: 20, cost: 10 }],
+      total: 20,
+      pay: -1,
+      refId: "purchase-for-partial-return",
+      reason: "إرجاع قطعة للمورد"
+    })
+  }, "create-purchase-partial-return"));
+
+  const purchaseReturn = state.docs.find((entry) => entry.id === "purchase-partial-return-10");
+  assert.equal(purchaseReturn.returnDueOffset, 20);
+  assert.equal(state.items[0].stock["branch-main"], 10);
+  assert.equal(state.parties.find((entry) => entry.id === "party-supplier-cash").bal, 80);
+});
