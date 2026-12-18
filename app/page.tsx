@@ -135,7 +135,7 @@ export default function HomePage() {
   const [localSetupError, setLocalSetupError] = useState("");
   const [loginBusy, setLoginBusy] = useState(false);
   const [activePage, setActivePage] = useState("الرئيسية");
-  const [expandedMenu, setExpandedMenu] = useState("المبيعات");
+  const [expandedMenu, setExpandedMenu] = useState("");
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [renameMode, setRenameMode] = useState(false);
   const [renameValue, setRenameValue] = useState("");
@@ -627,7 +627,7 @@ export default function HomePage() {
           setLicenseStatus("trial");
           setAuth(restoredSession);
           // Always return to the dashboard after a browser refresh.
-          setActivePage("الرئيسية");
+          setActivePage("الرئيسية"); setExpandedMenu("");
         }
         if (!desktop && navigator.onLine) {
           // Refresh the platform catalogue without holding the first screen hostage.
@@ -729,6 +729,11 @@ export default function HomePage() {
     if (Boolean((window as Window & { rrrDesktop?: unknown }).rrrDesktop)) return;
     void (async () => {
       try {
+        const db = localDb();
+        const cachedWhatsapp = await db.kv.get("ownerWhatsapp");
+        const cachedFacebook = await db.kv.get("ownerFacebook");
+        if (typeof cachedWhatsapp?.value === "string") setWhatsappNumber(cachedWhatsapp.value);
+        if (typeof cachedFacebook?.value === "string") setFacebookUrl(cachedFacebook.value);
         const response = await fetch("/api/license/contact");
         const data = await response.json();
         const value = String(data.whatsapp || "");
@@ -1728,6 +1733,7 @@ export default function HomePage() {
                   </div>
                 </section>
 
+                <div className="homepage-utility-cards">
                 {(whatsappNumber || facebookUrl) && (
                   <section className="support-contact-card" aria-label="التواصل مع الدعم">
                     <div className="support-contact-copy">
@@ -1778,6 +1784,7 @@ export default function HomePage() {
                     </span>
                   </a>
                 )}
+                </div>
 
                 <section className="quick-actions dashboard-page-cards" aria-label="كروت صفحات النظام">
                   {activeDashboardCards.map(card => (
