@@ -4758,7 +4758,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const isReturn = originalName === "مرتجع مبيعات" || originalName === "مرتجع مشتريات";
       if (!["المبيعات", "المشتريات", "مرتجع مبيعات", "مرتجع مشتريات"].includes(originalName)) throw new Error("نوع الفاتورة غير صالح للإلغاء.");
       if (state.docs.some((entry) => entry.refId === invoiceId && entry.status !== "cancelled")) throw new Error("لا يمكن إلغاء الفاتورة لوجود مرتجع نشط مرتبط بها. ألغِ المرتجع أولًا.");
-      if (!payload.allowAllocatedVouchers && state.vouchers.some((voucher) => (voucher.allocations || []).some((allocation) => allocation.invoiceId === invoiceId))) throw new Error("لا يمكن إلغاء الفاتورة لوجود سند قبض أو صرف موزع عليها.");
+      if (state.vouchers.some((voucher) => (voucher.allocations || []).some((allocation) => allocation.invoiceId === invoiceId))) throw new Error("لا يمكن إلغاء الفاتورة لوجود سند قبض أو صرف موزع عليها.");
       if (state.purchaseOrders.some((order) => order.convertedInvoiceId === invoiceId)) throw new Error("لا يمكن إلغاء فاتورة مرتبطة بأمر شراء مستلم.");
       if (state.deliveryOrders.some((order) => order.invoiceId === invoiceId)) throw new Error("لا يمكن إلغاء فاتورة مرتبطة بطلب شحن مُسلّم.");
       const cancellationDate = String(opDate).slice(0, 10);
@@ -4886,9 +4886,11 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         throw new Error("يجب إنشاء معرف جديد للفاتورة المصححة.");
       }
       const linkedVoucherRows = state.vouchers.flatMap((voucher) =>
-        (voucher.allocations || [])
-          .filter((allocation) => allocation.invoiceId === invoiceId)
-          .map((allocation) => ({ voucherId: voucher.id, amount: Number(allocation.amount || 0) }))
+        !voucher.cancelledAt && !voucher.off
+          ? (voucher.allocations || [])
+            .filter((allocation) => allocation.invoiceId === invoiceId)
+            .map((allocation) => ({ voucherId: voucher.id, amount: Number(allocation.amount || 0) }))
+          : []
       );
       const directPaid = Array.isArray(replacementInput.paymentParts)
         ? totalOf(replacementInput.paymentParts, (part) => Number(part.amount))
