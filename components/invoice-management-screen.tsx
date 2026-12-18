@@ -916,7 +916,7 @@ export default function InvoiceManagementScreen(props: Props) {
                     <button type="button" onClick={() => void createReturnFrom(doc)} disabled={doc.status === "cancelled" || !doc.cart.some((line) => availableReturnQuantityInBranch(doc, line.itemId, line.variantId, line.branchId || doc.branchId) > 0)}>إنشاء فاتورة مرتجعات</button>
                     {!isReturn && <button type="button" onClick={() => duplicateInvoice(doc)} disabled={doc.status === "cancelled"}>تكرار</button>}
                     <button type="button" onClick={() => toggleInvoiceSelection(doc.id)}>{selectedInvoiceIds.includes(doc.id) ? "إلغاء التحديد" : "تحديد"}</button>
-                    {(doc.name === "المبيعات" || doc.name === "المشتريات") && doc.pay === -1 && amount(doc.total) - paidFor(doc) > 0.01 && <button type="button" onClick={() => { setReceiptDocId(doc.id); setReceiptParts(["", "", ""]); setReceiptNote(""); }}>{doc.name === "المبيعات" ? "تسجيل تحصيل" : "تسجيل دفعة للمورد"}</button>}
+                    {doc.name === "المشتريات" && doc.pay === -1 && amount(doc.total) - paidFor(doc) > 0.01 && <button type="button" onClick={() => { setReceiptDocId(doc.id); setReceiptParts(["", "", ""]); setReceiptNote(""); }}>تسجيل دفعة للمورد</button>}
                     <button type="button" className="danger" onClick={() => openCancelInvoice(doc)} disabled={doc.status === "cancelled"}>إلغاء الفاتورة</button>
                     <button type="button" className="danger" onClick={() => void deleteInvoice(doc)} disabled={doc.status === "cancelled"}>حذف الفاتورة</button>
                   </div></details>
