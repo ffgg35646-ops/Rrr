@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { LICENSE_SERVER_BASE_URL } from "@/lib/license-server";
 import { localDb, type AuthSession } from "@/lib/local-db";
 
 type RegisterResponse = {
@@ -110,7 +111,7 @@ export default function SignupPage() {
         <div className="login-brand"><div className="login-mark">س</div><div><strong>السيستم</strong><small>تفعيل تجربة 7 أيام</small></div></div>
         <h1>إنشاء حساب الموقع</h1>
         <p className="login-help">إنشاء الحساب يحتاج اتصالًا مباشرًا بموقع السيستم. افتح صفحة التسجيل في المتصفح لإكمال بياناتك وتأكيد بريدك الإلكتروني، ثم ارجع إلى برنامج Windows وسجّل الدخول بنفس الحساب.</p>
-        <a className="primary login-submit" href="https://rrr-opal-eight.vercel.app/signup" target="_blank" rel="noreferrer" style={{ display: "block", textAlign: "center", textDecoration: "none" }}>فتح التسجيل في المتصفح</a>
+        <a className="primary login-submit" href={LICENSE_SERVER_BASE_URL + "/signup"} target="_blank" rel="noreferrer" style={{ display: "block", textAlign: "center", textDecoration: "none" }}>فتح التسجيل في المتصفح</a>
         <Link className="auth-button-link" href="/">العودة لتسجيل الدخول</Link>
       </section>
     </div>
