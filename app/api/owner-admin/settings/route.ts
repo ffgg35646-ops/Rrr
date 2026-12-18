@@ -9,7 +9,7 @@ import { normalisePlatformCatalog, type PlatformCatalog } from "@/lib/platform-c
 
 export const runtime = "nodejs";
 const SETTINGS_ID = "owner-global";
-type Settings = Document & { _id: string; whatsapp?: string; systemCatalog?: PlatformCatalog; trialDuration?: { value: number; unit: "hours" | "days" }; gmail?: { user?: string; encryptedAppPassword?: string }; updatedAt?: Date };
+type Settings = Document & { _id: string; whatsapp?: string; facebookUrl?: string; systemCatalog?: PlatformCatalog; trialDuration?: { value: number; unit: "hours" | "days" }; gmail?: { user?: string; encryptedAppPassword?: string }; updatedAt?: Date };
 
 async function settingsCollection() {
   return (await getDb()).collection<Settings>("owner_admin_settings");
@@ -21,6 +21,7 @@ export async function GET(request: Request) {
     const record = await (await settingsCollection()).findOne({ _id: SETTINGS_ID });
     return NextResponse.json({
       whatsapp: String(record?.whatsapp || ""),
+      facebookUrl: String(record?.facebookUrl || ""),
       systemCatalog: normalisePlatformCatalog(record?.systemCatalog),
       trialDuration: record?.trialDuration || { value: 1000, unit: "days" },
       gmailUser: String(record?.gmail?.user || ""),
@@ -34,8 +35,17 @@ export async function GET(request: Request) {
 export async function PUT(request: Request) {
   try {
     if (!ownerAdminFromRequest(request)) return NextResponse.json({ error: "غير مصرح." }, { status: 401 });
-    const body = await request.json() as { whatsapp?: string; systemCatalog?: unknown; trialDuration?: { value?: number; unit?: string }; gmailUser?: string; gmailAppPassword?: string };
+    const body = await request.json() as { whatsapp?: string; facebookUrl?: string; systemCatalog?: unknown; trialDuration?: { value?: number; unit?: string }; gmailUser?: string; gmailAppPassword?: string };
     const whatsapp = body.whatsapp === undefined ? undefined : String(body.whatsapp || "").replace(/[^0-9]/g, "");
+    const facebookUrl = body.facebookUrl === undefined ? undefined : String(body.facebookUrl || "").trim();
+    if (facebookUrl) {
+      try {
+        const url = new URL(facebookUrl);
+        if (url.protocol !== "https:" || !["facebook.com", "www.facebook.com", "m.facebook.com", "fb.me"].includes(url.hostname.toLowerCase())) throw new Error();
+      } catch {
+        return NextResponse.json({ error: "أدخل رابط صفحة فيسبوك صحيحًا يبدأ بـ https." }, { status: 400 });
+      }
+    }
     if (whatsapp && (whatsapp.length < 8 || whatsapp.length > 15)) return NextResponse.json({ error: "أدخل رقم واتساب مع مفتاح الدولة، من 8 إلى 15 رقمًا." }, { status: 400 });
     let trialDuration: { value: number; unit: "hours" | "days" } | undefined;
     if (body.trialDuration !== undefined) {
@@ -46,6 +56,7 @@ export async function PUT(request: Request) {
     }
     const update: Record<string, unknown> = { updatedAt: new Date() };
     if (whatsapp !== undefined) update.whatsapp = whatsapp;
+    if (facebookUrl !== undefined) update.facebookUrl = facebookUrl;
     if (body.systemCatalog !== undefined) {
       update.systemCatalog = normalisePlatformCatalog(body.systemCatalog);
     }
@@ -62,7 +73,7 @@ export async function PUT(request: Request) {
       update.gmail = gmailUser ? { user: gmailUser, ...(nextPassword ? { encryptedAppPassword: nextPassword } : {}) } : current;
     }
     await (await settingsCollection()).updateOne({ _id: SETTINGS_ID }, { $set: update }, { upsert: true });
-    return NextResponse.json({ ok: true, ...(whatsapp !== undefined ? { whatsapp } : {}), ...(trialDuration ? { trialDuration } : {}), ...(body.gmailUser !== undefined || body.gmailAppPassword !== undefined ? { gmailUser: String((update.gmail as {user?:string})?.user || ""), gmailConfigured: Boolean((update.gmail as {encryptedAppPassword?:string})?.encryptedAppPassword) } : {}) });
+    return NextResponse.json({ ok: true, ...(whatsapp !== undefined ? { whatsapp } : {}), ...(facebookUrl !== undefined ? { facebookUrl } : {}), ...(trialDuration ? { trialDuration } : {}), ...(body.gmailUser !== undefined || body.gmailAppPassword !== undefined ? { gmailUser: String((update.gmail as {user?:string})?.user || ""), gmailConfigured: Boolean((update.gmail as {encryptedAppPassword?:string})?.encryptedAppPassword) } : {}) });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "تعذر حفظ الإعدادات حاليًا." }, { status: 503 });
   }
