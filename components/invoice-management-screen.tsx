@@ -460,7 +460,9 @@ export default function InvoiceManagementScreen(props: Props) {
     }
     const basePrice = isReturn
       ? amount(sourceDoc?.cart.find((line) => line.itemId === currentItem.id && String(line.variantId || "") === String(variantId || ""))?.p)
-      : amount(currentVariant?.price ?? currentItem.price);
+      : name === "المشتريات"
+        ? amount(currentVariant?.cost ?? currentItem.cost)
+        : amount(currentVariant?.price ?? currentItem.price);
     const unitCost = isReturn
       ? amount(sourceDoc?.cart.find((line) => line.itemId === currentItem.id && String(line.variantId || "") === String(variantId || ""))?.cost)
       : amount(currentVariant?.cost ?? currentItem.cost);
@@ -968,7 +970,7 @@ export default function InvoiceManagementScreen(props: Props) {
             <Field label="المنتج"><select value={itemId} onChange={(event) => { setItemId(event.target.value); setVariantId(""); setPrice(""); }}><option value="">اختر منتجًا مسجلًا</option>{itemOptions}</select></Field>
             {currentItem?.variants?.length ? <Field label="المقاس / اللون"><select value={variantId} onChange={(event) => setVariantId(event.target.value)}><option value="">اختر المتغير</option>{currentItem.variants.filter((variant) => !variant.off).map((variant) => <option key={variant.id} value={variant.id}>{[variant.color, variant.size, variant.model].filter(Boolean).join(" · ")} · المتاح {amount(variant.stock[addBranch?.id || ""])}</option>)}</select></Field> : null}
             <Field label="الكمية"><input type="number" min="0.01" step="0.01" value={quantity} onChange={(event) => setQuantity(event.target.value)} /></Field>
-            {canEditPrice && <Field label="السعر"><input type="number" min="0" step="0.01" value={price} placeholder={String(currentVariant?.price ?? currentItem?.price ?? "")} onChange={(event) => setPrice(event.target.value)} /></Field>}
+            {canEditPrice && <Field label="السعر"><input type="number" min="0" step="0.01" value={price} placeholder={String(name === "المشتريات" ? (currentVariant?.cost ?? currentItem?.cost ?? "") : (currentVariant?.price ?? currentItem?.price ?? ""))} onChange={(event) => setPrice(event.target.value)} /></Field>}
             {!isReturn && canEditDiscount && <Field label="خصم البند"><div className="rrr-invoice-inline-input"><input type="number" min="0" step="0.01" value={lineDiscount} onChange={(event) => setLineDiscount(event.target.value)} /><select value={lineDiscountType} onChange={(event) => setLineDiscountType(event.target.value as "p" | "v")}><option value="p">%</option><option value="v">ج.م</option></select></div></Field>}
             {!isReturn && <Field label="الضريبة"><select value={lineTaxId} onChange={(event) => setLineTaxId(event.target.value)}><option value="">بدون ضريبة</option>{taxRates.map((tax) => <option key={tax.id} value={tax.id}>{tax.name} ({tax.rate}%) {tax.included ? "شاملة" : "غير شاملة"}</option>)}</select></Field>}
             {warehouseMode === "per-item" && <Field label="المستودع"><select value={lineBranchId} onChange={(event) => setLineBranchId(event.target.value)}>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</select></Field>}
