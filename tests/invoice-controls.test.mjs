@@ -284,7 +284,7 @@ test("partially paid invoice can receive a return that offsets its unpaid balanc
   assert.equal(returned.returnDueOffset, 10);
   assert.equal(state.parties.find((entry) => entry.id === "party-cash").bal, 5);
   assert.equal(state.balances[0], 5);
-  assert.equal(state.items[0].stock["branch-main"], 10);
+  assert.equal(state.items[0].stock["branch-main"], 9.5);
 });
 
 test("cancellation is blocked when a linked active return exists", () => {

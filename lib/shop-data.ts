@@ -3837,7 +3837,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           attachments: Array.isArray(input.attachments) ? input.attachments : []
         };
         state.parties.push(created);
-        addPartyMovement(state, operation, created, created.bal, "رصيد افتتاحي");
+        if (created.bal !== 0) addPartyMovement(state, operation, created, created.bal, "رصيد افتتاحي");
       }
       break;
     }

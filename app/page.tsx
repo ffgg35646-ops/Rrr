@@ -1375,39 +1375,38 @@ export default function HomePage() {
 
   if (!auth) {
     return (
-      <div className="login-screen">
-        {!isDesktopApp && <a className="website-download-link" href="https://github.com/ffgg35646-ops/Rrr/releases/latest/download/RRR-Windows-Portable.exe" aria-label="تحميل أحدث نسخة من برنامج السيستم">
-          <span aria-hidden="true">⬇</span> تحميل البرنامج
-        </a>}
-        <form className="login-card" onSubmit={handleLogin}>
-          <div className="login-brand">
-            <div className="login-mark"><SystemLogo /></div>
-            <div><strong>السيستم</strong><small>نظام إدارة الأعمال</small></div>
-          </div>
-          <h1>{loginMode === "local" ? "دخول البرنامج المحلي" : "تسجيل الدخول"}</h1>
-          <p className="login-help">{loginMode === "local" ? "اختر المستخدم المحلي. الحسابات وكلمات المرور محفوظة على هذا الكمبيوتر فقط." : "سجّل الدخول بحساب الموقع. بعد ذلك يمكنك استخدامه دون اتصال على هذا الجهاز."}</p>
-          {loginMode === "local" ? <label className="field">المستخدم المحلي
-            <select className="login-input" value={selectedLocalUser} onChange={(e) => setSelectedLocalUser(e.target.value)}>{localUsers.map((user) => <option key={user.id} value={user.id}>{user.username} · {user.role === "admin" ? "مدير" : (user.role || "مستخدم")}</option>)}</select>
-          </label> : <label className="field">اسم المستخدم
-            <input className="login-input" value={loginUsername} onChange={(e) => setLoginUsername(e.target.value)} autoComplete="username" required />
-          </label>}
-          <label className="field">كلمة المرور
-            <input className="login-input" type="password" value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} autoComplete="current-password" required />
-          </label>
-          {loginNotice && <div className="login-success auth-notice" role="status">{loginNotice}</div>}
-          {loginError && <div className="login-error" role="alert">{loginError}</div>}
-          {loginMode === "online" && loginError.includes("تأكيد بريدك") && <a className="auth-button-link" href="/verify-email">إعادة إرسال رابط تأكيد الحساب</a>}
-          <button className="primary login-submit" disabled={loginBusy}>{loginBusy ? "جارٍ تسجيل الدخول..." : "دخول"}</button>
-          {loginMode === "online" && <div className="auth-links"><a href="/signup">إنشاء حساب جديد</a><a href="/forgot-password">نسيت كلمة المرور؟</a></div>}
-          {loginMode === "local" && !isDesktopApp && <div className="auth-links"><a href="/" target="_blank" rel="noreferrer">لدي حساب موقع — تسجيل الدخول</a><a href="/signup" target="_blank" rel="noreferrer">إنشاء حساب الموقع من المتصفح</a><small>حساب Windows المحلي منفصل. استخدم حساب الموقع لربط الجهاز ومزامنة البيانات.</small></div>}
-          <div className="login-foot">{isDesktopApp ? "نسخة محلية كاملة — لا تحتاج إلى الإنترنت" : isOnline ? "متصل بالإنترنت" : "غير متصل — الدخول المحلي متاح على هذا الجهاز فقط"}</div>
-          {whatsappNumber ? (
-            <a href={"https://wa.me/" + whatsappNumber.replace(/\D/g, "")} target="_blank" rel="noreferrer" aria-label="تواصل عبر واتساب" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 9, padding: 11, border: "1px solid #a8d8c2", borderRadius: 9, color: "#16845b", textDecoration: "none", fontWeight: 700 }}>
-              <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.5 3.5A11.8 11.8 0 0 0 12.1 0C5.6 0 .3 5.3.3 11.8c0 2.1.6 4.1 1.6 5.9L0 24l6.5-1.7c1.7.9 3.6 1.4 5.6 1.4h.1c6.5 0 11.8-5.3 11.8-11.8 0-3.2-1.2-6.1-3.5-8.4ZM12.1 21.7h-.1c-1.7 0-3.4-.5-4.8-1.3l-.4-.2-3.9 1 1-3.8-.3-.4a9.7 9.7 0 0 1-1.5-5.2c0-5.4 4.5-9.8 9.9-9.8 2.6 0 5.1 1 6.9 2.9a9.7 9.7 0 0 1 2.9 6.9c0 5.4-4.4 9.9-9.7 9.9Zm5.4-7.4c-.3-.1-1.6-.8-1.9-.9-.3-.1-.4-.1-.6.2-.2.3-.7.9-.8 1.1-.2.2-.3.2-.6.1-.3-.1-1.2-.4-2.3-1.4-.8-.7-1.4-1.6-1.5-1.9-.2-.3 0-.4.1-.6l.4-.5c.1-.2.2-.3.3-.5.1-.2 0-.4 0-.5l-.9-2.1c-.2-.5-.5-.4-.6-.4h-.5c-.2 0-.5.1-.7.4-.3.3-1 1-1 2.4s1 2.8 1.1 3c.1.2 2 3.1 4.8 4.3.7.3 1.2.5 1.6.6.7.2 1.3.2 1.8.1.6-.1 1.6-.7 1.8-1.3.2-.7.2-1.2.2-1.3-.1-.2-.3-.3-.6-.4Z"/></svg>
-              تواصل معنا عبر واتساب
-            </a>
-          ) : <span style={{ color: "#8c99a8", fontSize: 11, textAlign: "center" }}>رقم واتساب الدعم لم يُضف بعد من لوحة المالك</span>}
-        </form>
+      <div className="system-login-page" dir="rtl">
+        <header className="system-login-header"><div className="system-login-header-logo"><SystemLogo /></div></header>
+        <main className="system-login-layout">
+          <section className="system-login-intro">
+            <div className="system-login-hero-logo"><SystemLogo /></div>
+            <h1>أهلاً بيك في <span>السيستم</span></h1>
+            <p>مبيعاتك ومخزونك وحساباتك في مكان واحد — من الكمبيوتر أو الموبايل.</p>
+            <ul><li><i>▤</i> فواتير البيع والشراء والمرتجعات في ثواني</li><li><i>⬡</i> مخزونك كل فروعك لحظة بلحظة</li><li><i>▣</i> الخزينة وحسابات العملاء والموردين والتقارير</li></ul>
+            <div className="system-login-divider" /><p className="system-login-new">جديد على السيستم؟</p>
+            <a className="system-trial-link" href="/signup"><span>🚀</span><span><small>ما عندكش حساب؟</small><b>جرّب مجانًا 7 أيام</b></span><i>‹</i></a>
+            <a className="system-training-link" href="/training">▶　إزاي تبدأ؟ شاهد الفيديو</a>
+          </section>
+          <form className="system-login-card" onSubmit={handleLogin}>
+            <h2>تسجيل الدخول</h2><p>نظام إدارة الأعمال — النسخة الإلكترونية</p>
+            <div className="system-login-tabs">
+              <button type="button" className={loginMode==="online"?"active":""} onClick={()=>setLoginMode("online")}>دخول كمالك</button>
+              <button type="button" className={loginMode==="local"?"active":""} onClick={()=>setLoginMode("local")}>دخول كمستخدم</button>
+            </div>
+            {loginMode==="local" ? <label className="field">المستخدم المحلي<select className="login-input" value={selectedLocalUser} onChange={e=>setSelectedLocalUser(e.target.value)}>{localUsers.map(user=><option key={user.id} value={user.id}>{user.username} · {user.role==="admin"?"مدير":(user.role||"مستخدم")}</option>)}</select></label> : <label className="field">البريد الإلكتروني<input className="login-input" type="text" value={loginUsername} onChange={e=>setLoginUsername(e.target.value)} autoComplete="username" required /></label>}
+            <label className="field">كلمة المرور<input className="login-input" type="password" value={loginPassword} onChange={e=>setLoginPassword(e.target.value)} autoComplete="current-password" required /></label>
+            {loginNotice&&<div className="login-success auth-notice" role="status">{loginNotice}</div>}{loginError&&<div className="login-error" role="alert">{loginError}</div>}
+            {loginMode==="online"&&loginError.includes("تأكيد بريدك")&&<a className="auth-button-link" href="/verify-email">إعادة إرسال رابط تأكيد الحساب</a>}
+            {loginMode==="online"&&<a className="system-forgot-link" href="/forgot-password">نسيت كلمة المرور؟</a>}
+            <button className="system-login-submit" disabled={loginBusy}>{loginBusy?"جارٍ تسجيل الدخول...":"تسجيل الدخول　←"}</button>
+            {loginMode==="online"&&<div className="system-google-placeholder" aria-label="تسجيل Google غير مفعّل">G　 تسجيل الدخول باستخدام Google</div>}
+            {loginMode==="online"&&<p className="system-google-note">تسجيل Google غير مفعّل حاليًا. استخدم البريد الإلكتروني وكلمة المرور.</p>}
+            {loginMode==="local"&&!isDesktopApp&&<div className="auth-links"><a href="/" target="_blank" rel="noreferrer">لدي حساب موقع — تسجيل الدخول</a><a href="/signup" target="_blank" rel="noreferrer">إنشاء حساب الموقع من المتصفح</a><small>حساب Windows المحلي منفصل. استخدم حساب الموقع لربط الجهاز ومزامنة البيانات.</small></div>}
+            <div className="system-login-policies"><a href="/privacy">سياسة الخصوصية</a><a href="/refund">سياسة الإلغاء والاسترداد</a></div>
+            <div className="login-foot">{isDesktopApp?"نسخة محلية كاملة — لا تحتاج إلى الإنترنت":isOnline?"متصل بالإنترنت":"غير متصل — الدخول المحلي متاح على هذا الجهاز فقط"}</div>
+            {whatsappNumber&&<a href={"https://wa.me/"+whatsappNumber.replace(/\D/g,"")} target="_blank" rel="noreferrer" className="system-login-support">تواصل معنا عبر واتساب</a>}
+          </form>
+        </main>
       </div>
     );
   }

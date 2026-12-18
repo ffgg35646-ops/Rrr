@@ -876,6 +876,8 @@ export default function InvoiceManagementScreen(props: Props) {
     const companyLogo = String(generalSettings.logoDataUrl || "").trim();
     const commercialRegistration = String(generalSettings.businessRegistrationNumber || "").trim();
     const companyTaxNumber = String(generalSettings.taxNumber || "").trim();
+    const showCompany = selectedTemplate?.showCompany !== false;
+    const showTaxNumbers = selectedTemplate?.showTaxNumbers !== false;
     const showDiscount = selectedTemplate?.showDiscount !== false;
     const showNotes = selectedTemplate?.showNotes !== false;
     const showJournal = selectedTemplate?.showJournal !== false;
@@ -883,18 +885,18 @@ export default function InvoiceManagementScreen(props: Props) {
     const orientationClass = selectedTemplate?.orientation === "عرضي" ? " landscape" : "";
     return <article className={"rrr-invoice-print-document" + (isThermal ? " thermal" : paperSizeClass) + orientationClass} key={doc.id} style={{borderTop:"4px solid "+accentColor}}>
       <header className="rrr-invoice-paper-head">
-        {(companyLogo || companyName) && <div className="rrr-invoice-paper-company">
+        {showCompany && (companyLogo || companyName || commercialRegistration || (showTaxNumbers && companyTaxNumber)) && <div className="rrr-invoice-paper-company">
           {companyLogo && <img src={companyLogo} alt="شعار الشركة" />}
           {companyName && <h1>{companyName}</h1>}
-          {commercialRegistration && <p>السجل التجاري: {commercialRegistration}</p>}
-          {companyTaxNumber && <p>الرقم الضريبي: {companyTaxNumber}</p>}
+          {showTaxNumbers && commercialRegistration && <p>السجل التجاري: {commercialRegistration}</p>}
+          {showTaxNumbers && companyTaxNumber && <p>الرقم الضريبي: {companyTaxNumber}</p>}
           {branch?.address && <p>{branch.address}</p>}
           {(branch?.phone || branch?.email) && <p>{[branch?.phone, branch?.email].filter(Boolean).join(" · ")}</p>}
         </div>}
         <div className="rrr-invoice-paper-title"><b>رقم الفاتورة: {doc.code || doc.id}</b><span>التاريخ: {dateLabel(doc.date)}</span></div>
       </header>
       <div className="rrr-invoice-paper-meta">
-        <div><b>{counterpartyLabel}</b><span>{party?.n || "—"}</span><span>{party?.phone || ""}</span><span>{party?.address1 || ""}</span>{party?.taxNumber && <span>الرقم الضريبي: {party.taxNumber}</span>}</div>
+        <div><b>{counterpartyLabel}</b><span>{party?.n || "—"}</span><span>{party?.phone || ""}</span><span>{party?.address1 || ""}</span>{showTaxNumbers && party?.taxNumber && <span>الرقم الضريبي: {party.taxNumber}</span>}</div>
         <div><b>بيانات المستند</b><span>تاريخ الاستحقاق: {dateLabel(doc.dueDate)}</span><span>الفرع: {branch?.n || "—"}</span><span>المستخدم: {doc.createdBy || "غير مسجل"}</span></div>
       </div>
       <table className="rrr-invoice-paper-table"><thead><tr><th>#</th><th>المنتج / البيان</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>{printableRows(doc)}</tbody></table>
