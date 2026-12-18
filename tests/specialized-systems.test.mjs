@@ -1033,7 +1033,7 @@ test("invoice cancellation uses an in-app reason dialog and errors are broadcast
   assert.match(invoice, /const confirmCancelInvoice/);
   assert.match(invoice, /setCancelDocId/);
   assert.match(invoice, /new CustomEvent\("ree:feedback"/);
-  assert.match(invoice, /＋ إضافة صنف/);
+  assert.match(invoice, /＋ إضافة منتج/);
   assert.doesNotMatch(invoice, /window\.prompt\("اكتب سبب إلغاء الفاتورة"\)/);
   assert.doesNotMatch(invoice, /window\.confirm\("سيتم عكس المخزون/);
   assert.match(workspace, /createPortal/);
