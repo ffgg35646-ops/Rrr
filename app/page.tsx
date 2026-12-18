@@ -1733,7 +1733,7 @@ export default function HomePage() {
                   </div>
                 </section>
 
-                <div className={"homepage-utility-cards" + (!isDesktopApp ? " has-download" : "")}>
+                <div className={"homepage-utility-cards" + (!isDesktopApp ? " has-download" : "") + ((whatsappNumber || facebookUrl) && !isDesktopApp ? " has-two-cards" : "")}>
                 {(whatsappNumber || facebookUrl) && (
                   <section className="support-contact-card" aria-label="التواصل مع الدعم">
                     <div className="support-contact-copy">
@@ -1784,6 +1784,20 @@ export default function HomePage() {
                     </span>
                   </a>
                 )}
+                {domainAllowsPage("ملاحظاتي") && roleAllowsPage("ملاحظاتي") && (
+                  <button
+                    type="button"
+                    className="dashboard-notes-card"
+                    onClick={() => setActivePage("ملاحظاتي")}
+                    aria-label="فتح ملاحظاتي"
+                  >
+                    <span className="dashboard-notes-icon" aria-hidden="true">📝</span>
+                    <span className="dashboard-notes-copy">
+                      <strong>ملاحظاتي</strong>
+                      <small>افتح ملاحظاتك وسجّل أفكارك ومتابعاتك بسرعة</small>
+                    </span>
+                  </button>
+                )}
                 </div>
 
                 <section className="quick-actions dashboard-page-cards" aria-label="كروت صفحات النظام">
@@ -1792,11 +1806,6 @@ export default function HomePage() {
                       <span>{card.icon || "▣"}</span>{card.label}
                     </button>
                   ))}
-                  {domainAllowsPage("ملاحظاتي") && roleAllowsPage("ملاحظاتي") && (
-                    <button type="button" onClick={() => setActivePage("ملاحظاتي")} aria-label="فتح ملاحظاتي">
-                      <span>📝</span>ملاحظاتي
-                    </button>
-                  )}
                   {!activeDashboardCards.length && <p className="dashboard-cards-empty">يمكنك فتح ملاحظاتي من الكارت المخصص لها، وإضافة كروت أخرى من إدارة الأنظمة.</p>}
                 </section>
 
