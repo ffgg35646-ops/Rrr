@@ -22,7 +22,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   windows-7-offline-setup:
@@ -135,3 +135,16 @@ jobs:
             desktop/release/*ia32*Setup.exe
           if-no-files-found: error
           retention-days: 14
+
+
+      - name: Publish the latest portable app download
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $portable = Get-ChildItem -Path "desktop/release-portable/RRR-Windows-Portable.exe" -File | Select-Object -First 1
+          if (-not $portable) { throw "The portable download file was not produced." }
+          $tag = "desktop-build-${{ github.run_number }}"
+          gh release create $tag $portable.FullName --title "نسخة البرنامج المحمولة - ${{ github.run_number }}" --notes "أحدث نسخة محمولة من برنامج السيستم. تعمل محليًا وتحتفظ ببياناتها بجوار ملف التشغيل."
+          if ($LASTEXITCODE -ne 0) { throw "Failed to publish the portable download release." }
