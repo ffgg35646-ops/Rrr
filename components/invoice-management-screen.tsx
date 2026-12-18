@@ -851,11 +851,10 @@ export default function InvoiceManagementScreen(props: Props) {
   };
   const printableRows = (doc: InvoiceDoc) => doc.cart.map((line, index) => {
     const item = itemOf(line);
-    const variant = item?.variants?.find((entry) => entry.id === line.variantId);
-    const displayName = line.description || item?.n || "—";
+    const displayName = item?.n || "—";
     return <tr key={doc.id + "-print-" + index}>
       <td>{index + 1}</td>
-      <td>{displayName}{variant ? " · " + variant.color + " · " + variant.size : ""}</td>
+      <td>{displayName}</td>
       <td>{amount(line.q)} {line.unit || item?.unit || ""}</td>
       <td>{money(line.p)}</td>
       <td>{money(amount(line.q) * amount(line.p))}</td>
@@ -909,10 +908,7 @@ export default function InvoiceManagementScreen(props: Props) {
     </article>;
   };
 
-  const itemOptions = items.map((item) => {
-    const variantLabel = item.variants?.filter((variant) => !variant.off).map((variant) => [variant.color, variant.size, variant.model].filter(Boolean).join(" / ")).join("، ");
-    return <option key={item.id} value={item.id}>{item.code ? item.code + " · " : ""}{item.n}{variantLabel ? " · " + variantLabel : ""}</option>;
-  });
+  const itemOptions = items.map((item) => <option key={item.id} value={item.id}>{item.n}</option>);
 
   return <div className="rrr-invoice-ui" dir="rtl">
     <section className="rrr-invoice-list">
@@ -1005,10 +1001,9 @@ export default function InvoiceManagementScreen(props: Props) {
           <div className="rrr-invoice-items-table-wrap"><table className="rrr-invoice-items-table"><thead><tr><th></th><th>المنتج</th><th className={warehouseMode === "per-item" ? "" : "hidden"}>المستودع</th><th>الوصف</th><th>الكمية</th><th>الوحدة</th><th>السعر</th><th>الخصم</th><th>الضريبة</th><th>الإجمالي</th></tr></thead><tbody>
             {cart.map((line, index) => {
               const item = itemOf(line);
-              const variant = item?.variants?.find((entry) => entry.id === line.variantId);
-              return <tr key={line.itemId + "::" + String(line.variantId || "") + "::" + index}>
+                        return <tr key={line.itemId + "::" + String(line.variantId || "") + "::" + index}>
                 <td><button type="button" className="rrr-invoice-remove-line" onClick={() => setCart((old) => old.filter((_, row) => row !== index))} aria-label="حذف البند">×</button></td>
-                <td><b>{item?.n || "منتج غير موجود"}{variant ? " · " + variant.color + " · " + variant.size : ""}</b></td>
+                <td><b>{item?.n || "منتج غير موجود"}</b></td>
                 <td className={warehouseMode === "per-item" ? "" : "hidden"}><select value={line.branchId || branchId} onChange={(event) => setExistingLine(index, { branchId: event.target.value })}>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</select></td>
                 <td><input value={line.description || item?.n || ""} onChange={(event) => setExistingLine(index, { description: event.target.value })} /></td>
                 <td><input type="number" min="0.01" step="0.01" value={line.q} onChange={(event) => setExistingLine(index, { q: amount(event.target.value) })} /></td>
@@ -1037,7 +1032,7 @@ export default function InvoiceManagementScreen(props: Props) {
             {bottomTab === "discount" && <div className="rrr-invoice-tab-pane">
               {isReturn ? <p>يتم احتساب خصم وضريبة المرتجع تلقائيًا بنسبة قيمة البنود المرتجعة إلى الفاتورة الأصلية، ولا يتم إدخال خصم أو ضريبة جديدة.</p> : canEditDiscount ? <><Field label="خصم على مستوى الفاتورة"><div className="rrr-invoice-inline-input"><input type="number" min="0" step="0.01" value={invoiceDiscountInput} onChange={(event) => setInvoiceDiscountInput(event.target.value)} /><select value={invoiceDiscountType} onChange={(event) => setInvoiceDiscountType(event.target.value as "p" | "v")}><option value="v">ج.م</option><option value="p">%</option></select></div></Field><p>إجمالي خصومات البنود والفاتورة: {money(discountValue)}.</p></> : <p>خصم الفاتورة معطل من إعدادات النظام.</p>}
             </div>}
-            {bottomTab === "settlement" && <div className="rrr-invoice-tab-pane"><Field label="مبلغ التسوية (يخصم من الإجمالي)"><input type="number" min="0" max={Math.max(0, gross - discountValue + taxValue)} step="0.01" value={settlementInput} onChange={(event) => setSettlementInput(event.target.value)} /></Field><Field label="مصاريف الشحن"><input type="number" min="0" step="0.01" value={shippingInput} onChange={(event) => setShippingInput(event.target.value)} /></Field></div>}
+            {bottomTab === "settlement" && <div className="rrr-invoice-tab-pane"><Field label="مبلغ التسوية (يخصم من الإجمالي)"><input type="number" min="0" max={Math.max(0, gross - discountValue + taxValue - includedTaxValue + shippingValue - 0.01)} step="0.01" value={settlementInput} onChange={(event) => setSettlementInput(event.target.value)} /></Field><Field label="مصاريف الشحن"><input type="number" min="0" step="0.01" value={shippingInput} onChange={(event) => setShippingInput(event.target.value)} /></Field></div>}
             {bottomTab === "warehouse" && <div className="rrr-invoice-tab-pane"><Field label="الفرع الافتراضي"><select value={branchId} onChange={(event) => { setBranchId(event.target.value); setLineBranchId(event.target.value); }}>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</select></Field><p>يتم تحديث مخزون الفرع المختار عند اعتماد الفاتورة، ويمكن اختيار فرع مختلف لكل بند من خيار المستودع أعلى الجدول.</p></div>}
           </div>
           <aside className="rrr-invoice-totals">
