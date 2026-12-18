@@ -1370,6 +1370,9 @@ export default function HomePage() {
   if (!auth) {
     return (
       <div className="login-screen">
+        {!isDesktopApp && <a className="website-download-link" href="https://github.com/ffgg35646-ops/Rrr/releases/latest/download/RRR-Windows-Portable.exe" aria-label="تحميل أحدث نسخة من برنامج السيستم">
+          <span aria-hidden="true">⬇</span> تحميل البرنامج
+        </a>}
         <form className="login-card" onSubmit={handleLogin}>
           <div className="login-brand">
             <div className="login-mark"><SystemLogo /></div>
