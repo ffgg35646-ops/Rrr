@@ -2619,3 +2619,37 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   .owner-admin-nav button { justify-content: flex-start; font-size: 12px; }
   .owner-admin-page-heading h1 { font-size: 20px; }
 }
+
+
+/* Keep homepage download and owner-managed support cards aligned. */
+.homepage-utility-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  align-items: stretch;
+}
+.homepage-utility-cards.has-download {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.homepage-utility-cards .support-contact-card,
+.homepage-utility-cards .dashboard-download-link {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  min-height: 82px;
+  box-sizing: border-box;
+}
+.homepage-utility-cards .support-contact-card {
+  flex-wrap: nowrap;
+}
+.homepage-utility-cards .dashboard-download-link {
+  justify-content: space-between;
+}
+@media (max-width: 680px) {
+  .homepage-utility-cards.has-download {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .homepage-utility-cards .support-contact-card {
+    flex-wrap: wrap;
+  }
+}
