@@ -40,6 +40,36 @@ function pageIcon(label: string, group = ""): string {
   return "📁";
 }
 
+function businessDomainIcon(key: string, name = ""): string {
+  const icons: Record<string, string> = {
+    cashier: "🧾", restaurant: "🍽️", "clothing-commerce": "👕", clinic: "🩺",
+    teachers: "👨‍🏫", supermarket: "🛒", farms: "🌾", factories: "🏭",
+    pharmacy: "💊", gym: "🏋️", "real-estate": "🏠", "computer-shop": "💻",
+    "law-office": "⚖️", "spare-parts": "⚙️", salon: "💈",
+    "flight-booking": "✈️", "driving-school": "🚗", "business-management": "💼",
+    "mobile-electronics": "📱", "home-electrical": "🔌", "building-materials": "🧱",
+    "cosmetics-perfumes": "🧴", "car-parts": "🚘", bookstores: "📚",
+    "computers-laptops": "🖥️", "electrical-lighting": "💡", "tools-hardware": "🛠️",
+    paints: "🎨", furniture: "🛋️", "detergents-plastics": "🧼",
+    "toys-gifts": "🧸", "medical-supplies": "🩹", "agri-supplies": "🌱",
+    "motorcycle-parts": "🏍️", "watches-accessories": "⌚", "other-business": "🏢"
+  };
+  if (icons[key]) return icons[key];
+  const value = name.toLocaleLowerCase();
+  if (/مطعم|مقهى|كافيه|مخبز|طعام/.test(value)) return "🍽️";
+  if (/ملابس|أزياء|أقمشة/.test(value)) return "👕";
+  if (/عياد|طبي|مستشفى/.test(value)) return "🩺";
+  if (/صيدل|دواء/.test(value)) return "💊";
+  if (/مدرس|تعليم|تدريب/.test(value)) return "👨‍🏫";
+  if (/سوبر|بقال|ماركت/.test(value)) return "🛒";
+  if (/مزرع|زراع|أعلاف/.test(value)) return "🌾";
+  if (/مصنع|تصنيع/.test(value)) return "🏭";
+  if (/عقار|مقاول|بناء/.test(value)) return "🏠";
+  if (/كمبيوتر|إلكترون|موبايل/.test(value)) return "💻";
+  if (/سيار|قطع غيار/.test(value)) return "🚘";
+  return "🧩";
+}
+
 const ACCOUNT_NAMES = ["الخزينة", "البنك", "المحفظة"];
 function friendlyError(error: unknown, fallback: string) {
   const message = error instanceof Error ? error.message : "";
@@ -1444,7 +1474,7 @@ export default function HomePage() {
           <div className="domain-choice-grid">
             {enabledSystems.map(system=>(
               <button type="button" key={system.key} className={"domain-choice"+(selectedDomainKey===system.key?" selected":"")} aria-pressed={selectedDomainKey===system.key} onClick={()=>setSelectedDomainKey(system.key)}>
-                <span className="domain-choice-icon"><SystemLogo /></span>
+                <span className="domain-choice-icon" aria-hidden="true">{businessDomainIcon(system.key, system.name)}</span>
                 <span className="domain-choice-copy"><strong>{system.name}</strong><small>{system.pageIds.length} صفحة متاحة</small></span>
                 <span className="domain-choice-check">{selectedDomainKey===system.key?"✓":""}</span>
               </button>
@@ -1456,14 +1486,14 @@ export default function HomePage() {
               );
               return (
                 <button type="button" key={domain.id} className={"domain-choice"+(selected?" selected":"")} aria-pressed={selected} onClick={()=>{setSelectedDomainKey("custom");setCustomDomainName(domain.name);}}>
-                  <span className="domain-choice-icon"><SystemLogo /></span>
+                  <span className="domain-choice-icon" aria-hidden="true">{businessDomainIcon("custom", domain.name)}</span>
                   <span className="domain-choice-copy"><strong>{domain.name}</strong><small>{domain.pageIds.length} صفحة خصصها المالك</small></span>
                   <span className="domain-choice-check">{selected?"✓":""}</span>
                 </button>
               );
             })}
             <button type="button" className={"domain-choice domain-choice-custom"+(selectedDomainKey==="custom"&&!selectedCustomDomainIsManaged?" selected":"")} aria-pressed={selectedDomainKey==="custom"&&!selectedCustomDomainIsManaged} onClick={()=>{setSelectedDomainKey("custom");if(selectedCustomDomainIsManaged)setCustomDomainName("");}}>
-              <span className="domain-choice-icon"><SystemLogo /></span>
+              <span className="domain-choice-icon" aria-hidden="true">🧩</span>
               <span className="domain-choice-copy"><strong>مجال باسم مخصص</strong><small>اكتب اسمًا غير موجود بالقائمة</small></span>
               <span className="domain-choice-check">{selectedDomainKey==="custom"&&!selectedCustomDomainIsManaged?"✓":""}</span>
             </button>
