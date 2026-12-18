@@ -32,7 +32,6 @@ export default function SignupPage() {
   useEffect(() => {
     if (typeof window !== "undefined" && "rrrDesktop" in window) {
       setDesktopBlocked(true);
-      router.replace("/");
     }
   }, [router]);
 
@@ -105,7 +104,17 @@ export default function SignupPage() {
     finally { setResendBusy(false); }
   }
 
-  if (desktopBlocked) return null;
+  if (desktopBlocked) return (
+    <div className="login-screen" dir="rtl">
+      <section className="login-card auth-card" style={{ maxWidth: 520, margin: "8vh auto", padding: 28 }}>
+        <div className="login-brand"><div className="login-mark">س</div><div><strong>السيستم</strong><small>تفعيل تجربة 7 أيام</small></div></div>
+        <h1>إنشاء حساب الموقع</h1>
+        <p className="login-help">إنشاء الحساب يحتاج اتصالًا مباشرًا بموقع السيستم. افتح صفحة التسجيل في المتصفح لإكمال بياناتك وتأكيد بريدك الإلكتروني، ثم ارجع إلى برنامج Windows وسجّل الدخول بنفس الحساب.</p>
+        <a className="primary login-submit" href="https://rrr-opal-eight.vercel.app/signup" target="_blank" rel="noreferrer" style={{ display: "block", textAlign: "center", textDecoration: "none" }}>فتح التسجيل في المتصفح</a>
+        <Link className="auth-button-link" href="/">العودة لتسجيل الدخول</Link>
+      </section>
+    </div>
+  );
 
   return (
     <div className="login-screen">
