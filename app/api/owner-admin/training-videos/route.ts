@@ -51,7 +51,7 @@ export async function POST(request: Request) {
     const upload = grid.openUploadStream(filename, { contentType, metadata: { title, contentType, uploadedAt: new Date() } });
     const source = Readable.from((async function* () {
       const cursor = chunks.find({ uploadId }).sort({ index: 1 });
-      for await (const item of cursor) yield Buffer.from(item.data as Uint8Array);
+      for await (const item of cursor) { const binary = item.data as { value: (asRaw?: boolean) => Uint8Array }; yield Buffer.from(binary.value(true)); }
     })());
     await pipeline(source, upload);
     await chunks.deleteMany({ uploadId });
