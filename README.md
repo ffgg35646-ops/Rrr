@@ -69,9 +69,14 @@ The Windows installer contains the complete local application and static assets.
 
 The **إعدادات النظام ← الطباعة ← الطابعات والطباعة** control lists printers installed in Windows and stores the selected printer locally on that device. Existing receipt, kitchen ticket, report, and barcode print buttons route through the native printer service in Desktop builds. External PDF files can be selected and printed silently; the first-page dimensions are read locally and converted from PDF points to printer microns, with automatic sizing, A4/LETTER presets, and custom micron dimensions supported by the native bridge. PDF save uses Electron's native PDF output and a Windows Save dialog. RAW printing sends the supplied bytes directly to the selected printer through the Windows spooler; printer encoding and ESC/POS commands must match the specific printer model. The same screen shows the installed app version and the recent local log/error events.
 
-### Offline update and service boundaries
+### Portable automatic updates and service boundaries
 
-The Windows 7 build is intentionally offline. It does not run Capgo OTA updates, Google web sign-in, cloud licensing, remote device pairing, or cloud synchronization. Those are online-service features and are not part of this standalone installation. To update the offline program, install a newer approved offline setup build manually; the application profile and local database are preserved by the installer configuration. The Windows package remains on Electron `22.3.27` for Windows 7 compatibility.
+- The Portable EXE checks the public GitHub Releases feed 30 seconds after startup and every six hours while online. If there is no connection, the installed version continues working offline and the check is retried later.
+- When a newer stable release exists, the app downloads the complete portable EXE, verifies its declared size and SHA-256 hash, and asks before restarting to apply it. The replacement is performed after the running app and its portable launcher have exited.
+- The updater replaces only the EXE. The adjacent `RRR-Data` folder, IndexedDB profile, business records, device identity, and cached license are kept separate and are not deleted or overwritten. A previous EXE is retained as a recovery copy.
+- A successful push/merge to `main` builds and smoke-tests the Windows packages, then publishes the portable EXE and its update manifest as a GitHub Release. The Vercel website deployment remains independent; a Vercel-only redeploy without a new `main` build does not publish a Windows update.
+- The standalone NSIS setup installers remain downloadable build artifacts; this self-update mechanism currently targets the Portable EXE.
+- The Windows package remains on Electron `22.3.27` for the Windows 7 compatibility target. The business application itself continues to work offline; internet is needed only for release checks/downloads and online license activation/validation.
 
 ## Local Windows users
 

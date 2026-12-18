@@ -1,6 +1,6 @@
 {
   "name": "system-windows-desktop",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "private": true,
   "description": "السيستم - نسخة Windows محلية مع ترخيص تجريبي وتفعيل أونلاين",
   "main": "main.cjs",
@@ -23,7 +23,8 @@
       "main.cjs",
       "preload.cjs",
       "printer.cjs",
-      "package.json"
+      "package.json",
+      "updater.cjs"
     ],
     "extraResources": [
       {

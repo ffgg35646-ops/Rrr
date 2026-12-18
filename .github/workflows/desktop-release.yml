@@ -22,7 +22,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   windows-7-offline-setup:
@@ -32,6 +32,13 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+
+      - name: Read desktop release version
+        id: desktop-version
+        shell: pwsh
+        run: |
+          $desktop = Get-Content "desktop/package.json" -Raw | ConvertFrom-Json
+          "version=$($desktop.version)" >> $env:GITHUB_OUTPUT
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -118,6 +125,9 @@ jobs:
           Remove-Item Env:RRR_PORTABLE_SMOKE_TEST -ErrorAction SilentlyContinue
           Remove-Item Env:RRR_PORTABLE_SMOKE_RESULT -ErrorAction SilentlyContinue
 
+      - name: Create SHA-256 update manifest
+        run: node desktop/create-update-manifest.mjs
+
       - name: Upload standalone Windows portable executable
         uses: actions/upload-artifact@v4
         with:
@@ -135,3 +145,28 @@ jobs:
             desktop/release/*ia32*Setup.exe
           if-no-files-found: error
           retention-days: 14
+
+      - name: Ensure this desktop version has not already been released
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "v${{ steps.desktop-version.outputs.version }}"
+          gh release view $tag --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -eq 0) { throw "Release $tag already exists. Bump desktop/package.json before publishing another update." }
+          $global:LASTEXITCODE = 0
+
+      - name: Publish portable auto-update release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.desktop-version.outputs.version }}
+          name: RRR Windows Portable v${{ steps.desktop-version.outputs.version }}
+          body: "Automatic Windows Portable update. The updater verifies the SHA-256 manifest and preserves the local RRR-Data folder."
+          files: |
+            desktop/release-portable/*Portable*.exe
+            desktop/release-portable/rrr-update.json
+          fail_on_unmatched_files: true
+          generate_release_notes: true
+          token: ${{ secrets.GITHUB_TOKEN }}
