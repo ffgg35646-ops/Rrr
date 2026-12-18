@@ -911,8 +911,7 @@ export default function InvoiceManagementScreen(props: Props) {
                   <Action kind="secondary" onClick={() => openView(doc)}>عرض</Action>
                   <details className="rrr-invoice-action-menu"><summary>⋮</summary><div>
                     <button type="button" onClick={() => loadInvoiceForEdit(doc)} disabled={doc.status === "cancelled"}>تعديل الفاتورة</button>
-                    <button type="button" onClick={() => printCurrent(doc)}>طباعة</button>
-                    <button type="button" onClick={() => openTemplate(doc)}>قالب المستند / PDF</button>
+                    <button type="button" onClick={() => openTemplate(doc)}>قالب المستند</button>
                     <button type="button" onClick={() => void shareInvoice(doc)}>مشاركة</button>
                     <button type="button" onClick={() => void createReturnFrom(doc)} disabled={doc.status === "cancelled" || !doc.cart.some((line) => availableReturnQuantityInBranch(doc, line.itemId, line.variantId, line.branchId || doc.branchId) > 0)}>إنشاء فاتورة مرتجعات</button>
                     {!isReturn && <button type="button" onClick={() => duplicateInvoice(doc)} disabled={doc.status === "cancelled"}>تكرار</button>}
@@ -1100,7 +1099,7 @@ export default function InvoiceManagementScreen(props: Props) {
             {availableTemplates.map((template) => <label key={template.id} className={selectedTemplateId === template.id ? "selected" : ""}><span><b>{template.name}</b><small>{template.paperSize || template.base || "قالب محفوظ في الإعدادات"}</small></span><input type="radio" name="invoice-template" checked={selectedTemplateId === template.id} onChange={() => setSelectedTemplateId(template.id)} /></label>)}
           </div>
         </div>
-        <footer className="rrr-invoice-modal-footer"><Action kind="secondary" onClick={() => setTemplateModalOpen(false)}>إغلاق</Action><Action onClick={() => { if (doc) { setTemplateModalOpen(false); setPrintDocId(doc.id); setPrintAction("pdf"); } }} disabled={!doc}>طباعة / PDF</Action></footer>
+        <footer className="rrr-invoice-modal-footer"><Action kind="secondary" onClick={() => setTemplateModalOpen(false)}>إغلاق</Action><Action onClick={() => { if (doc) { setTemplateModalOpen(false); setPrintDocId(doc.id); setPrintAction("print"); } }} disabled={!doc}>طباعة</Action></footer>
       </Modal>;
     })()}
 
