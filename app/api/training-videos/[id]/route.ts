@@ -18,11 +18,11 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     let status = 200;
     if (range) {
       const match = /^bytes=(\d*)-(\d*)$/.exec(range);
-      if (!match) return new Response(null, { status: 416, headers: { "Content-Range": "bytes */" + size } });
+      if (!match || (!match[1] && !match[2]) || size <= 0) return new Response(null, { status: 416, headers: { "Content-Range": "bytes */" + size } });
       if (match[1]) start = Number(match[1]);
       if (match[2]) end = Number(match[2]);
       if (!match[1] && match[2]) start = Math.max(0, size - Number(match[2]));
-      if (start > end || start >= size || !Number.isFinite(start) || !Number.isFinite(end)) {
+      if (start > end || start >= size || !Number.isFinite(start) || !Number.isFinite(end) || end < 0) {
         return new Response(null, { status: 416, headers: { "Content-Range": "bytes */" + size } });
       }
       end = Math.min(end, size - 1);
