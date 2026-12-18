@@ -23,7 +23,7 @@ export async function GET(request: Request) {
       whatsapp: String(record?.whatsapp || ""),
       facebookUrl: String(record?.facebookUrl || ""),
       systemCatalog: normalisePlatformCatalog(record?.systemCatalog),
-      trialDuration: record?.trialDuration || { value: 1000, unit: "days" },
+      trialDuration: record?.trialDuration || { value: 7, unit: "days" },
       gmailUser: String(record?.gmail?.user || ""),
       gmailConfigured: Boolean(record?.gmail?.user && record?.gmail?.encryptedAppPassword)
     });
