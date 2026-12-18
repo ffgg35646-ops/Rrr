@@ -271,6 +271,26 @@ export default function OwnerAdminPage() {
       : system) }));
   }
 
+  function updateSystemPageLabel(systemKey: string, pageId: string, value: string) {
+    const label = value.trim().slice(0, 80);
+    setSystemCatalog(current => ({ ...current, systems: current.systems.map(system => {
+      if (system.key !== systemKey) return system;
+      const pageLabels = { ...(system.pageLabels || {}) };
+      if (label) pageLabels[pageId] = label; else delete pageLabels[pageId];
+      return { ...system, pageLabels };
+    }) }));
+  }
+
+  function updateDomainPageLabel(domainId: string, pageId: string, value: string) {
+    const label = value.trim().slice(0, 80);
+    setSystemCatalog(current => ({ ...current, customDomains: current.customDomains.map(domain => {
+      if (domain.id !== domainId) return domain;
+      const pageLabels = { ...(domain.pageLabels || {}) };
+      if (label) pageLabels[pageId] = label; else delete pageLabels[pageId];
+      return { ...domain, pageLabels };
+    }) }));
+  }
+
   function deleteCustomSystem(systemKey: string) {
     const system = systemCatalog.systems.find(entry => entry.key === systemKey);
     if (!system || !systemKey.startsWith("custom-")) return;
@@ -608,9 +628,15 @@ export default function OwnerAdminPage() {
                     <span>{system.name}</span><small style={{color:"#718096",fontWeight:400}}>({system.pageIds.length} صفحة)</small>
                   </summary>
                   <label style={{display:"grid",gap:5,margin:"12px 0"}}>اسم النظام الظاهر<input style={input} value={system.name} aria-label={"اسم النظام الظاهر: "+system.name} onChange={e=>{const nextName=e.target.value;if(!nextName.trim())return;setSystemCatalog(current=>({...current,systems:current.systems.map(x=>x.key===system.key?{...x,name:nextName}:x)}));}}/></label>
-                  <p style={{margin:"4px 0 8px",fontSize:13,color:"#667085"}}>علّم على الصفحات التي تريد إظهارها داخل هذا النظام، وأزل العلامة لإخراج الصفحة منه فقط.</p>
-                  <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(190px,1fr))",gap:8}}>
-                    {systemCatalog.pages.filter(p=>p.enabled).map(page=><label key={page.id} style={{display:"flex",alignItems:"center",gap:7,fontSize:13}}><input type="checkbox" checked={system.pageIds.includes(page.id)} onChange={e=>toggleSystemPage(system.key,page.id,e.target.checked)}/>{page.label}</label>)}
+                  <p style={{margin:"4px 0 8px",fontSize:13,color:"#667085",lineHeight:1.8}}>اختر الصفحات التي تظهر داخل هذا النظام. ويمكنك كتابة اسم مخصص لكل صفحة هنا فقط؛ اترك الاسم فارغًا ليظل الاسم الافتراضي كما هو في باقي الأنظمة.</p>
+                  <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(290px,1fr))",gap:8}}>
+                    {systemCatalog.pages.filter(p=>p.enabled).map(page=>{
+                      const assigned = system.pageIds.includes(page.id);
+                      return <div key={page.id} style={{display:"grid",gridTemplateColumns:"minmax(120px,.8fr) minmax(150px,1fr)",gap:8,alignItems:"center",padding:"7px 8px",border:"1px solid #e8e2f0",borderRadius:9,background:"#fff"}}>
+                        <label style={{display:"flex",alignItems:"center",gap:7,fontSize:13,minWidth:0}}><input type="checkbox" checked={assigned} onChange={e=>toggleSystemPage(system.key,page.id,e.target.checked)}/><span>{page.label}</span></label>
+                        <input style={input} aria-label={"الاسم المخصص لصفحة "+page.label+" في "+system.name} value={system.pageLabels?.[page.id] || ""} placeholder={"الافتراضي: "+page.label} disabled={!assigned} maxLength={80} onChange={e=>updateSystemPageLabel(system.key,page.id,e.target.value)}/>
+                      </div>;
+                    })}
                   </div>
                   {system.key.startsWith("custom-")&&<div style={{display:"flex",justifyContent:"flex-end",marginTop:12}}><button type="button" className="owner-danger-button" style={{...secondary,color:"#b42318"}} onClick={()=>deleteCustomSystem(system.key)}>حذف النظام المخصص</button></div>}
                 </details>)}
@@ -648,8 +674,15 @@ export default function OwnerAdminPage() {
                     }}/>
                     <button type="button" className="owner-danger-button" style={{...secondary,color:"#b42318"}} onClick={()=>setSystemCatalog(current=>({...current,customDomains:current.customDomains.filter(x=>x.id!==domain.id)}))}>حذف</button>
                   </div>
-                  <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(190px,1fr))",gap:8}}>
-                    {systemCatalog.pages.filter(p=>p.enabled).map(page=><label key={page.id} style={{display:"flex",alignItems:"center",gap:7,fontSize:13}}><input type="checkbox" checked={domain.pageIds.includes(page.id)} onChange={e=>toggleDomainPage(domain.id,page.id,e.target.checked)}/>{page.label}</label>)}
+                  <p style={{margin:"4px 0 8px",fontSize:13,color:"#667085",lineHeight:1.8}}>اكتب اسمًا مخصصًا للصفحات التابعة لهذا المجال فقط. اترك الخانة فارغة للاحتفاظ بالاسم الافتراضي.</p>
+                  <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(290px,1fr))",gap:8}}>
+                    {systemCatalog.pages.filter(p=>p.enabled).map(page=>{
+                      const assigned = domain.pageIds.includes(page.id);
+                      return <div key={page.id} style={{display:"grid",gridTemplateColumns:"minmax(120px,.8fr) minmax(150px,1fr)",gap:8,alignItems:"center",padding:"7px 8px",border:"1px solid #e8e2f0",borderRadius:9,background:"#fff"}}>
+                        <label style={{display:"flex",alignItems:"center",gap:7,fontSize:13,minWidth:0}}><input type="checkbox" checked={assigned} onChange={e=>toggleDomainPage(domain.id,page.id,e.target.checked)}/><span>{page.label}</span></label>
+                        <input style={input} aria-label={"الاسم المخصص لصفحة "+page.label+" في "+domain.name} value={domain.pageLabels?.[page.id] || ""} placeholder={"الافتراضي: "+page.label} disabled={!assigned} maxLength={80} onChange={e=>updateDomainPageLabel(domain.id,page.id,e.target.value)}/>
+                      </div>;
+                    })}
                   </div>
                 </details>)}
                 <h3 style={{margin:"8px 0 0"}}>ترتيب القوائم وأيقوناتها</h3>
