@@ -2,6 +2,7 @@ const { app, BrowserWindow, ipcMain, protocol, session, shell, dialog } = requir
 const fs = require("fs");
 const path = require("path");
 const printerService = require("./printer.cjs");
+const portableUpdater = require("./updater.cjs");
 
 // A portable build keeps its complete local database and device identity beside the EXE.
 const portableExecutableDirectory = process.env.PORTABLE_EXECUTABLE_DIR;
@@ -25,6 +26,7 @@ const HOST = "app";
 const APP_URL = SCHEME + "://" + HOST + "/";
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 let mainWindow = null;
+let portableUpdateCheckRunning = false;
 const desktopLogs = [];
 
 function serialiseDetails(value) {
@@ -399,6 +401,21 @@ app.whenReady().then(() => {
     app.setAppUserModelId("com.rrr.shop");
     registerLocalApplication();
     createMainWindow();
+    // Poll published desktop releases; offline failures never block local startup or local data sync.
+    const checkPortableUpdates = () => {
+      if (portableUpdateCheckRunning || !mainWindow || mainWindow.isDestroyed()) return;
+      portableUpdateCheckRunning = true;
+      portableUpdater.checkForPortableUpdate({ window: mainWindow }).then((result) => {
+        if (result && result.updateAvailable) desktopLog("يتوفر تحديث للنسخة المحمولة.", result);
+      }).catch((error) => {
+        desktopError("تعذر فحص تحديثات النسخة المحمولة. سيستمر البرنامج بالإصدار المحلي.", error);
+      }).finally(() => {
+        portableUpdateCheckRunning = false;
+      });
+    };
+    setTimeout(checkPortableUpdates, 8000);
+    setInterval(checkPortableUpdates, 60 * 60 * 1000);
+    app.on("browser-window-focus", checkPortableUpdates);
   } catch (error) {
     dialog.showErrorBox("تعذر تشغيل النسخة المحلية", String(error && error.message || error));
     app.quit();
