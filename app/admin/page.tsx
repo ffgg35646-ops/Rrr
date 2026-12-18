@@ -104,6 +104,7 @@ export default function OwnerAdminPage() {
   const [trainingVideos, setTrainingVideos] = useState<Array<{id:string;title:string;filename:string;size:number;createdAt:string}>>([]);
   const [trainingTitle, setTrainingTitle] = useState("");
   const [trainingFile, setTrainingFile] = useState<File | null>(null);
+  const [trainingProgress, setTrainingProgress] = useState(0);
   const savedCatalogJsonRef = useRef("");
   const latestCatalogJsonRef = useRef("");
   const catalogReadyRef = useRef(false);
@@ -422,15 +423,28 @@ export default function OwnerAdminPage() {
     if (!trainingFile || !trainingTitle.trim()) { setMessage("اكتب اسم الدرس واختر ملف الفيديو."); return; }
     setBusy(true); setMessage("");
     try {
-      const body = new FormData(); body.set("title", trainingTitle.trim()); body.set("file", trainingFile);
-      const response = await fetch("/api/owner-admin/training-videos", { method: "POST", headers: { Authorization: "Bearer " + token }, body });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "تعذر رفع الفيديو.");
-      setTrainingVideos(current => [data.video, ...current]); setTrainingTitle(""); setTrainingFile(null);
+      const uploadId = crypto.randomUUID();
+      const chunkSize = 3 * 1024 * 1024;
+      const totalChunks = Math.ceil(trainingFile.size / chunkSize);
+      let uploadedVideo: {id:string;title:string;filename:string;size:number;createdAt:string} | null = null;
+      for (let index = 0; index < totalChunks; index++) {
+        const chunk = trainingFile.slice(index * chunkSize, Math.min(trainingFile.size, (index + 1) * chunkSize), trainingFile.type);
+        const body = new FormData();
+        body.set("title", trainingTitle.trim()); body.set("uploadId", uploadId); body.set("filename", trainingFile.name);
+        body.set("contentType", trainingFile.type); body.set("totalBytes", String(trainingFile.size));
+        body.set("chunkIndex", String(index)); body.set("totalChunks", String(totalChunks)); body.set("chunk", chunk, trainingFile.name);
+        const response = await fetch("/api/owner-admin/training-videos", { method: "POST", headers: { Authorization: "Bearer " + token }, body });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "تعذر رفع الفيديو.");
+        setTrainingProgress(Math.round(((index + 1) / totalChunks) * 100));
+        if (data.video) uploadedVideo = data.video;
+      }
+      if (!uploadedVideo) throw new Error("لم يكتمل حفظ الفيديو.");
+      setTrainingVideos(current => [uploadedVideo!, ...current]); setTrainingTitle(""); setTrainingFile(null);
       const fileInput = document.getElementById("owner-training-file") as HTMLInputElement | null; if (fileInput) fileInput.value = "";
       setMessage("تم رفع الفيديو وإضافته إلى قائمة الدروس.");
     } catch (error) { setMessage(error instanceof Error ? error.message : "تعذر رفع الفيديو."); }
-    finally { setBusy(false); }
+    finally { setBusy(false); setTrainingProgress(0); }
   }
   async function deleteTrainingVideo(id: string) {
     if (!window.confirm("هل تريد حذف هذا الدرس؟")) return;
@@ -791,7 +805,7 @@ export default function OwnerAdminPage() {
               <form onSubmit={uploadTrainingVideo} style={{ display: "grid", gridTemplateColumns: "minmax(180px,1fr) minmax(220px,1.4fr) auto", gap: 10, alignItems: "end" }}>
                 <label style={{ display: "grid", gap: 6 }}>اسم الدرس<input style={input} value={trainingTitle} onChange={e=>setTrainingTitle(e.target.value)} maxLength={120} required placeholder="مثال: إنشاء أول فاتورة"/></label>
                 <label style={{ display: "grid", gap: 6 }}>ملف الفيديو<input id="owner-training-file" style={input} type="file" accept="video/mp4,video/webm,video/ogg,video/quicktime" onChange={e=>setTrainingFile(e.target.files?.[0]||null)} required/></label>
-                <button style={primary} disabled={busy||!trainingFile||!trainingTitle.trim()}>رفع الدرس</button>
+                <button style={primary} disabled={busy||!trainingFile||!trainingTitle.trim()}>{busy ? "جارٍ الرفع " + trainingProgress + "%" : "رفع الدرس"}</button>
               </form>
               <small style={{ color: "#718096" }}>يتم حفظ الفيديو في تخزين MongoDB GridFS، ويمكن رفع ملفات كبيرة دون وضع الفيديو داخل مستند واحد.</small>
               <div style={{ display: "grid", gap: 8 }}>
