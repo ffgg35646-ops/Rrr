@@ -2519,3 +2519,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .app-shell .sync-button:hover {
   filter: brightness(.92);
 }
+
+.rrr-invoice-paper-company { display:grid; justify-items:start; gap:2px; min-width:0; }
+.rrr-invoice-paper-company img { display:block; width:auto; max-width:132px; height:auto; max-height:68px; object-fit:contain; margin-bottom:4px; }
+.rrr-invoice-paper-company h1 { margin:0 0 4px; }
