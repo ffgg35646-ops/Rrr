@@ -626,7 +626,7 @@ export default function HomePage() {
           setLicenseStatus("trial");
           setAuth(restoredSession);
           const landing = startupCatalog.systems.find(item => item.enabled && item.key === restoredSession.user.businessDomainKey);
-          if (landing) setActivePage(landing.targetPage);
+          if (landing) setActivePage("الرئيسية");
         }
         if (!desktop && navigator.onLine) {
           // Refresh the platform catalogue without holding the first screen hostage.
@@ -996,7 +996,7 @@ export default function HomePage() {
         await db.kv.put({ key: "auth", value: session });
         setLicenseStatus("trial");
         setAuth(session); setLoginPassword("");
-        setActivePage(getDomainLandingPage(session.user.businessDomainKey));
+        setActivePage("الرئيسية");
         if (session.remoteStaff) {
           setSyncMessage(session.offline
             ? "تم الدخول أوفلاين بحساب الموظف المحفوظ. ستنتظر العمليات عودة الاتصال."
@@ -1040,7 +1040,7 @@ export default function HomePage() {
           } catch { /* keep the profile queued until the next online login */ }
         }
         await db.kv.put({ key: "auth", value: session }); setLicenseStatus("trial"); setAuth(session); setLoginPassword("");
-        setActivePage(getDomainLandingPage(session.user.businessDomainKey));
+        setActivePage("الرئيسية");
         setSyncMessage("تم تسجيل الدخول. جارٍ مزامنة بيانات هذا المحل.");
         await refreshSyncMode(session);
       } else {
@@ -1049,7 +1049,7 @@ export default function HomePage() {
         const digest = await passwordDigest(loginPassword, cached.offlineCredential.salt);
         if (digest !== cached.offlineCredential.hash) throw new Error("كلمة المرور غير صحيحة.");
         const offlineSession = { ...cached, offline: true }; setLicenseStatus("trial"); setAuth(offlineSession); setLoginPassword("");
-        setActivePage(getDomainLandingPage(offlineSession.user.businessDomainKey));
+        setActivePage("الرئيسية");
         setSyncMessage("وضع أوفلاين — التعديلات تُحفظ محليًا وتنتظر المزامنة.");
       }
     } catch (error) { setLoginError(friendlyError(error, "حدث خطأ أثناء تسجيل الدخول.")); }
@@ -1140,7 +1140,7 @@ export default function HomePage() {
       setLocalPasswordSetupUser(null);
       setLocalNewPassword(""); setLocalConfirmPassword("");
       setLicenseStatus("trial"); setAuth(session);
-      setActivePage(getDomainLandingPage(session.user.businessDomainKey));
+      setActivePage("الرئيسية");
       setSyncMessage("تم تأمين كلمة مرور المدير المحلي وتسجيل الدخول بنجاح.");
     } catch (cause) {
       setLocalSetupError(friendlyError(cause, "تعذر حفظ كلمة المرور الجديدة."));
