@@ -1724,7 +1724,7 @@ export default function HomePage() {
                       <span>📝</span>ملاحظاتي
                     </button>
                   )}
-                  {!activeDashboardCards.length && <p className="dashboard-cards-empty">يمكنك فتح النوت من الكارت المخصص لها، وإضافة كروت أخرى من إدارة الأنظمة.</p>}
+                  {!activeDashboardCards.length && <p className="dashboard-cards-empty">يمكنك فتح ملاحظاتي من الكارت المخصص لها، وإضافة كروت أخرى من إدارة الأنظمة.</p>}
                 </section>
 
                 {(whatsappNumber || facebookUrl) && (
