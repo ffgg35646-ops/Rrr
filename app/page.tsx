@@ -40,34 +40,72 @@ function pageIcon(label: string, group = ""): string {
   return "📁";
 }
 
-function businessDomainIcon(key: string, name = ""): string {
-  const icons: Record<string, string> = {
-    cashier: "🧾", restaurant: "🍽️", "clothing-commerce": "👕", clinic: "🩺",
-    teachers: "👨‍🏫", supermarket: "🛒", farms: "🌾", factories: "🏭",
-    pharmacy: "💊", gym: "🏋️", "real-estate": "🏠", "computer-shop": "💻",
-    "law-office": "⚖️", "spare-parts": "⚙️", salon: "💈",
-    "flight-booking": "✈️", "driving-school": "🚗", "business-management": "💼",
-    "mobile-electronics": "📱", "home-electrical": "🔌", "building-materials": "🧱",
-    "cosmetics-perfumes": "🧴", "car-parts": "🚘", bookstores: "📚",
-    "computers-laptops": "🖥️", "electrical-lighting": "💡", "tools-hardware": "🛠️",
-    paints: "🎨", furniture: "🛋️", "detergents-plastics": "🧼",
-    "toys-gifts": "🧸", "medical-supplies": "🩹", "agri-supplies": "🌱",
-    "motorcycle-parts": "🏍️", "watches-accessories": "⌚", "other-business": "🏢"
-  };
-  if (icons[key]) return icons[key];
+const DOMAIN_ICON_PATHS: Record<string, string> = {
+  cashier: "M6 3h12v18l-3-2-3 2-3-2-3 2V3ZM9 8h6M9 12h6M9 16h3",
+  restaurant: "M7 3v7a3 3 0 0 0 6 0V3M10 3v18M18 3v18M18 3c-2 3-2 6 0 8",
+  "clothing-commerce": "M8 4 4 7l2 5 3-1v9h6v-9l3 1 2-5-4-3-2 2h-4L8 4Z",
+  clinic: "M12 3v5m-2.5-2.5h5M7 8v5a5 5 0 0 0 10 0V8M12 18v3",
+  teachers: "M3 5h18v13H3zM8 21h8M8 9h8M8 13h5",
+  supermarket: "M3 4h2l2.2 11.2a2 2 0 0 0 2 1.6h8.6a2 2 0 0 0 1.9-1.4L22 8H6M10 21h.01M18 21h.01",
+  farms: "M12 21V11m0 4C5 15 4 9 4 7c5 0 8 2 8 8Zm0-3c0-6 4-9 8-9 0 5-2 9-8 9Z",
+  factories: "M3 21V10l6 3V9l6 4V6h3v7l3-2v10H3ZM7 17h2m3 0h2m3 0h2",
+  pharmacy: "M8 4a4 4 0 0 0 0 8h8a4 4 0 0 0 0-8H8Zm4 0v8m-3 5h6m-3-3v6",
+  gym: "M3 9v6m4-9v12m10-12v12m4-9v6M7 12h10",
+  "real-estate": "m3 11 9-8 9 8M5 10v11h14V10M9 21v-7h6v7",
+  "computer-shop": "M3 4h18v13H3zM8 21h8m-4-4v4",
+  "law-office": "M12 3v17m-7 0h14M5 7h14M7 7l-4 7h8L7 7Zm10 0-4 7h8l-4-7ZM9 3h6",
+  "spare-parts": "M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1m0-12.8-2.1 2.1m-8.6 8.6-2.1 2.1M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z",
+  salon: "M5 5l14 14M19 5 5 19M5 5a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm14 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z",
+  "flight-booking": "m3 11 18-6-6 18-3-8-9-4Zm9 4 5-5",
+  "driving-school": "M3 15l2-6h14l2 6v5h-3v-2H6v2H3v-5Zm3-6 2-4h8l2 4M6 14h.01M18 14h.01",
+  "business-management": "M3 21V7h18v14H3Zm5-14V4h8v3M7 11h10M7 15h10",
+  "mobile-electronics": "M7 2h10v20H7zM10 5h4m-2 14h.01",
+  "home-electrical": "M9 3v6m6-6v6M7 9h10v3a5 5 0 0 1-10 0V9Zm5 8v4m-3 0h6",
+  "building-materials": "M3 7h8v6H3zM13 7h8v6h-8zM3 15h8v6H3zM13 15h8v6h-8z",
+  "cosmetics-perfumes": "M9 3h6v4H9zM8 7h8l2 14H6L8 7Zm2 5h4",
+  "car-parts": "M3 14l2-6h14l2 6v5h-3v-2H6v2H3v-5Zm4-6 2-3h6l2 3M7 14h.01M17 14h.01",
+  bookstores: "M4 4h6a3 3 0 0 1 3 3v14a3 3 0 0 0-3-3H4zM20 4h-4a3 3 0 0 0-3 3v14a3 3 0 0 1 3-3h4z",
+  "computers-laptops": "M4 4h16v12H4zM2 20h20l-2-4H4l-2 4Z",
+  "electrical-lighting": "M9 18h6m-5 3h4m-2-19a7 7 0 0 0-4 12c1 1 1 2 1 4h6c0-2 0-3 1-4a7 7 0 0 0-4-12Z",
+  "tools-hardware": "m14 6 4-3 4 4-3 4-3-1-8 8a2 2 0 0 1-3-3l8-8-1-1Z",
+  paints: "M12 3a9 9 0 1 0 0 18h2a2 2 0 0 0 0-4h-1a1 1 0 0 1 0-2h3a5 5 0 0 0 5-5c0-4-4-7-9-7ZM7 11h.01M10 7h.01M15 7h.01M18 11h.01",
+  furniture: "M4 11V7a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v4M3 12h18v6H3zM5 18v3m14-3v3M3 12V9m18 3V9",
+  "detergents-plastics": "M9 3h6v3l2 2v13H7V8l2-2V3Zm0 5h6m-5 5h4",
+  "toys-gifts": "M4 10h16v11H4zM2 7h20v3H2zM12 7v14m0-14c-5 0-7-5-3-5 2 0 3 3 3 5Zm0 0c5 0 7-5 3-5-2 0-3 3-3 5Z",
+  "medical-supplies": "M8 3h8v18H8zM3 8h18v8H3z",
+  "agri-supplies": "M12 21V9m0 5C5 14 4 9 4 6c5 0 8 2 8 8Zm0-4c0-5 4-8 8-8 0 5-2 8-8 8Z",
+  "motorcycle-parts": "M5 17a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm14 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM8 14h5l3-5h3M10 9h3l3 5M4 11l3-4h4",
+  "watches-accessories": "M9 2h6l1 4H8l1-4Zm-1 16h8l-1 4H9l-1-4Zm0-12h8a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3Z",
+  "other-business": "M3 21V6h18v15H3ZM7 6V3h10v3M7 11h3m4 0h3m-10 5h3m4 0h3",
+  custom: "M4 21V8l8-5 8 5v13H4Zm5 0v-7h6v7M8 10h.01M16 10h.01"
+};
+
+function businessDomainIconKey(key: string, name = ""): string {
+  if (DOMAIN_ICON_PATHS[key]) return key;
   const value = name.toLocaleLowerCase();
-  if (/مطعم|مقهى|كافيه|مخبز|طعام/.test(value)) return "🍽️";
-  if (/ملابس|أزياء|أقمشة/.test(value)) return "👕";
-  if (/عياد|طبي|مستشفى/.test(value)) return "🩺";
-  if (/صيدل|دواء/.test(value)) return "💊";
-  if (/مدرس|تعليم|تدريب/.test(value)) return "👨‍🏫";
-  if (/سوبر|بقال|ماركت/.test(value)) return "🛒";
-  if (/مزرع|زراع|أعلاف/.test(value)) return "🌾";
-  if (/مصنع|تصنيع/.test(value)) return "🏭";
-  if (/عقار|مقاول|بناء/.test(value)) return "🏠";
-  if (/كمبيوتر|إلكترون|موبايل/.test(value)) return "💻";
-  if (/سيار|قطع غيار/.test(value)) return "🚘";
-  return "🧩";
+  if (/مطعم|مقهى|كافيه|مخبز|طعام|restaurant|cafe/.test(value)) return "restaurant";
+  if (/ملابس|أزياء|أقمشة|clothing|fashion/.test(value)) return "clothing-commerce";
+  if (/عياد|طبي|مستشفى|clinic|medical/.test(value)) return "clinic";
+  if (/صيدل|دواء|pharmacy/.test(value)) return "pharmacy";
+  if (/مدرس|تعليم|تدريب|teacher|school/.test(value)) return "teachers";
+  if (/سوبر|بقال|ماركت|supermarket|grocery/.test(value)) return "supermarket";
+  if (/مزرع|زراع|أعلاف|farm|agri/.test(value)) return "farms";
+  if (/مصنع|تصنيع|factory/.test(value)) return "factories";
+  if (/عقار|مقاول|بناء|real estate/.test(value)) return "real-estate";
+  if (/كمبيوتر|إلكترون|موبايل|computer|electronics/.test(value)) return "computer-shop";
+  if (/سيار|قطع غيار|car parts/.test(value)) return "car-parts";
+  if (/صالون|حلاق|تجميل|salon/.test(value)) return "salon";
+  if (/محاسب|كاشير|نقدية|cashier/.test(value)) return "cashier";
+  return "custom";
+}
+
+function BusinessDomainIcon({domainKey, name}: {domainKey: string; name?: string}) {
+  const iconKey = businessDomainIconKey(domainKey, name);
+  return (
+    <svg viewBox="0 0 24 24" width="27" height="27" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <path d={DOMAIN_ICON_PATHS[iconKey]} />
+    </svg>
+  );
 }
 
 const ACCOUNT_NAMES = ["الخزينة", "البنك", "المحفظة"];
@@ -1474,7 +1512,7 @@ export default function HomePage() {
           <div className="domain-choice-grid">
             {enabledSystems.map(system=>(
               <button type="button" key={system.key} className={"domain-choice"+(selectedDomainKey===system.key?" selected":"")} aria-pressed={selectedDomainKey===system.key} onClick={()=>setSelectedDomainKey(system.key)}>
-                <span className="domain-choice-icon" aria-hidden="true">{businessDomainIcon(system.key, system.name)}</span>
+                <span className="domain-choice-icon" aria-hidden="true"><BusinessDomainIcon domainKey={system.key} name={system.name} /></span>
                 <span className="domain-choice-copy"><strong>{system.name}</strong></span>
                 <span className="domain-choice-check">{selectedDomainKey===system.key?"✓":""}</span>
               </button>
@@ -1486,7 +1524,7 @@ export default function HomePage() {
               );
               return (
                 <button type="button" key={domain.id} className={"domain-choice"+(selected?" selected":"")} aria-pressed={selected} onClick={()=>{setSelectedDomainKey("custom");setCustomDomainName(domain.name);}}>
-                  <span className="domain-choice-icon" aria-hidden="true">{businessDomainIcon("custom", domain.name)}</span>
+                  <span className="domain-choice-icon" aria-hidden="true"><BusinessDomainIcon domainKey="custom" name={domain.name} /></span>
                   <span className="domain-choice-copy"><strong>{domain.name}</strong></span>
                   <span className="domain-choice-check">{selected?"✓":""}</span>
                 </button>
