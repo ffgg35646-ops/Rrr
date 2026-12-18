@@ -690,15 +690,18 @@ export default function InvoiceManagementScreen(props: Props) {
     const parts = receiptParts.map((value) => Math.max(0, amount(value)));
     const paidNow = parts.reduce((sum, value) => sum + value, 0);
     const due = Math.max(0, amount(receiptDoc.total) - paidFor(receiptDoc));
-    if (receiptDoc.name !== "المبيعات" || receiptDoc.pay !== -1) return tell("التحصيل الموزع متاح لفواتير المبيعات الآجلة فقط.", true);
-    if (paidNow <= 0 || paidNow > due + 0.01) return tell("قيمة التحصيل يجب أن تكون أكبر من صفر ولا تتجاوز المبلغ المتبقي.", true);
+    const isCustomerInvoice = receiptDoc.name === "المبيعات";
+    const isSupplierInvoice = receiptDoc.name === "المشتريات";
+    if ((!isCustomerInvoice && !isSupplierInvoice) || receiptDoc.pay !== -1) return tell("تسجيل الدفعات متاح لفواتير البيع والشراء الآجلة فقط.", true);
+    if (paidNow <= 0 || paidNow > due + 0.01) return tell("قيمة الدفعة يجب أن تكون أكبر من صفر ولا تتجاوز المبلغ المتبقي.", true);
+    const voucherType = isCustomerInvoice ? "قبض من عميل" : "صرف لمورد";
     const success = await commit("voucher.create", {
       voucher: {
         id: makeId(),
-        type: "قبض من عميل",
+        type: voucherType,
         partyId: receiptDoc.partyId,
         parts,
-        note: receiptNote.trim() || "تحصيل على الفاتورة " + (receiptDoc.code || receiptDoc.id),
+        note: receiptNote.trim() || (isCustomerInvoice ? "تحصيل على الفاتورة " : "دفعة للمورد على الفاتورة ") + (receiptDoc.code || receiptDoc.id),
         date: localToday(),
         allocations: [{ invoiceId: receiptDoc.id, amount: paidNow }]
       }
@@ -918,9 +921,9 @@ export default function InvoiceManagementScreen(props: Props) {
                     {!isReturn && <button type="button" onClick={() => duplicateInvoice(doc)} disabled={doc.status === "cancelled"}>تكرار</button>}
                     <button type="button" onClick={() => toggleInvoiceSelection(doc.id)}>{selectedInvoiceIds.includes(doc.id) ? "إلغاء التحديد" : "تحديد"}</button>
                     <button type="button" onClick={() => loadInvoiceForEdit(doc)} disabled={doc.status === "cancelled"}>تصحيح الفاتورة</button>
-                    {isSale && doc.name === "المبيعات" && doc.pay === -1 && amount(doc.total) - paidFor(doc) > 0.01 && <>
-                      <button type="button" onClick={() => { setReceiptDocId(doc.id); setReceiptParts(["", "", ""]); setReceiptNote(""); }}>دفع الفاتورة / تسجيل تحصيل</button>
-                      {paidFor(doc) > 0 && <button type="button" onClick={() => void markInvoicePaid(doc)}>تم دفع الفاتورة</button>}
+                    {(doc.name === "المبيعات" || doc.name === "المشتريات") && doc.pay === -1 && amount(doc.total) - paidFor(doc) > 0.01 && <>
+                      <button type="button" onClick={() => { setReceiptDocId(doc.id); setReceiptParts(["", "", ""]); setReceiptNote(""); }}>{doc.name === "المبيعات" ? "دفع الفاتورة / تسجيل تحصيل" : "تسجيل دفعة للمورد"}</button>
+                      {doc.name === "المبيعات" && paidFor(doc) > 0 && <button type="button" onClick={() => void markInvoicePaid(doc)}>تم دفع الفاتورة</button>}
                     </>}
                     <button type="button" className="danger" onClick={() => openCancelInvoice(doc)} disabled={doc.status === "cancelled"}>إلغاء الفاتورة</button>
                     <button type="button" className="danger" onClick={() => void deleteInvoice(doc)} disabled={doc.status === "cancelled"}>حذف الفاتورة</button>
@@ -1109,9 +1112,9 @@ export default function InvoiceManagementScreen(props: Props) {
     })()}
 
     {receiptDoc && <Modal onClose={() => setReceiptDocId("")}>
-      <header className="rrr-invoice-modal-head"><div><h2>تسجيل تحصيل على الفاتورة</h2><p>{receiptDoc.code || receiptDoc.id} · المتبقي {money(Math.max(0, amount(receiptDoc.total) - paidFor(receiptDoc)))}</p></div><button type="button" className="rrr-invoice-close" onClick={() => setReceiptDocId("")}>×</button></header>
-      <div className="rrr-invoice-receipt-form"><div className="rrr-invoice-payment-grid">{paymentAccountNames.map((label, index) => <Field key={label} label={label}><input type="number" min="0" step="0.01" value={receiptParts[index]} onChange={(event) => setReceiptParts((old) => old.map((value, row) => row === index ? event.target.value : value) as [string, string, string])} /></Field>)}</div><Field label="بيان سند القبض"><input value={receiptNote} onChange={(event) => setReceiptNote(event.target.value)} placeholder="وصف التحصيل (اختياري)" /></Field><div className="rrr-invoice-receipt-total"><span>إجمالي التحصيل</span><b>{money(receiptParts.reduce((sum, value) => sum + amount(value), 0))}</b></div></div>
-      <footer className="rrr-invoice-modal-footer"><Action kind="secondary" onClick={() => setReceiptDocId("")}>إلغاء</Action><Action onClick={() => void recordReceipt()} disabled={busy}>حفظ سند القبض</Action></footer>
+      <header className="rrr-invoice-modal-head"><div><h2>{receiptDoc.name === "المبيعات" ? "تسجيل تحصيل على الفاتورة" : "تسجيل دفعة للمورد"}</h2><p>{receiptDoc.code || receiptDoc.id} · المتبقي {money(Math.max(0, amount(receiptDoc.total) - paidFor(receiptDoc)))}</p></div><button type="button" className="rrr-invoice-close" onClick={() => setReceiptDocId("")}>×</button></header>
+      <div className="rrr-invoice-receipt-form"><div className="rrr-invoice-payment-grid">{paymentAccountNames.map((label, index) => <Field key={label} label={label}><input type="number" min="0" step="0.01" value={receiptParts[index]} onChange={(event) => setReceiptParts((old) => old.map((value, row) => row === index ? event.target.value : value) as [string, string, string])} /></Field>)}</div><Field label={receiptDoc.name === "المبيعات" ? "بيان سند القبض" : "بيان سند الصرف"}><input value={receiptNote} onChange={(event) => setReceiptNote(event.target.value)} placeholder="وصف الدفعة (اختياري)" /></Field><div className="rrr-invoice-receipt-total"><span>إجمالي الدفعة</span><b>{money(receiptParts.reduce((sum, value) => sum + amount(value), 0))}</b></div></div>
+      <footer className="rrr-invoice-modal-footer"><Action kind="secondary" onClick={() => setReceiptDocId("")}>إلغاء</Action><Action onClick={() => void recordReceipt()} disabled={busy}>{receiptDoc.name === "المبيعات" ? "حفظ سند القبض" : "حفظ سند الصرف"}</Action></footer>
     </Modal>}
 
     {printDoc && <div className="rrr-invoice-print-host">{renderPrintDocument(printDoc)}</div>}
