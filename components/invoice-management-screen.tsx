@@ -867,8 +867,9 @@ export default function InvoiceManagementScreen(props: Props) {
         {totals.shipping > 0 && <div><span>الشحن</span><b>{money(totals.shipping)}</b></div>}
         {totals.settlement > 0 && <div><span>التسوية</span><b>{money(totals.settlement)}</b></div>}
         <div className="grand"><span>الإجمالي النهائي</span><strong>{money(doc.total)}</strong></div>
+        {returnedAmountFor(doc) > 0 && <><div><span>إجمالي المرتجعات المرتبطة</span><b>{money(returnedAmountFor(doc))}</b></div><div className="grand"><span>الصافي بعد المرتجعات</span><strong>{money(netAfterReturns(doc))}</strong></div></>}
         <div><span>المدفوع</span><b>{money(paid)}</b></div>
-        <div><span>المتبقي</span><b>{money(Math.max(0, amount(doc.total) - paid))}</b></div>
+        <div><span>المتبقي بعد المرتجعات</span><b>{money(doc.name.startsWith("مرتجع") ? 0 : dueAfterReturns(doc))}</b></div>
       </div>
       {showNotes&&doc.notes && <div className="rrr-invoice-paper-notes"><b>ملاحظات</b><p>{doc.notes}</p></div>}
       <footer className="rrr-invoice-paper-foot">{showJournal&&<span>قيد اليومية: {journal?.no || "غير مرتبط"}</span>}<span>حالة الفاتورة: {invoiceStatusLabel(doc)}</span></footer>{selectedTemplate?.footerText&&<div className="rrr-invoice-paper-custom-foot" style={{color:accentColor}}>{selectedTemplate.footerText}</div>}
@@ -913,7 +914,7 @@ export default function InvoiceManagementScreen(props: Props) {
                     <button type="button" onClick={() => loadInvoiceForEdit(doc)} disabled={doc.status === "cancelled"}>تعديل الفاتورة</button>
                     <button type="button" onClick={() => openTemplate(doc)}>قالب المستند</button>
                     <button type="button" onClick={() => void shareInvoice(doc)}>مشاركة</button>
-                    <button type="button" onClick={() => void createReturnFrom(doc)} disabled={doc.status === "cancelled" || !doc.cart.some((line) => availableReturnQuantityInBranch(doc, line.itemId, line.variantId, line.branchId || doc.branchId) > 0)}>إنشاء فاتورة مرتجعات</button>
+                    {!doc.name.startsWith("مرتجع") && <button type="button" onClick={() => void createReturnFrom(doc)} disabled={doc.status === "cancelled" || !doc.cart.some((line) => availableReturnQuantityInBranch(doc, line.itemId, line.variantId, line.branchId || doc.branchId) > 0)}>إنشاء فاتورة مرتجعات</button>}
                     {!isReturn && <button type="button" onClick={() => duplicateInvoice(doc)} disabled={doc.status === "cancelled"}>تكرار</button>}
                     <button type="button" onClick={() => toggleInvoiceSelection(doc.id)}>{selectedInvoiceIds.includes(doc.id) ? "إلغاء التحديد" : "تحديد"}</button>
                     {doc.name === "المشتريات" && doc.pay === -1 && amount(doc.total) - paidFor(doc) > 0.01 && <button type="button" onClick={() => { setReceiptDocId(doc.id); setReceiptParts(["", "", ""]); setReceiptNote(""); }}>تسجيل دفعة للمورد</button>}
@@ -923,7 +924,7 @@ export default function InvoiceManagementScreen(props: Props) {
                 </div></td>
                 <td><div className="rrr-invoice-status-stack"><span className={"rrr-invoice-badge " + invoiceStatusTone(doc)}>{invoiceStatusLabel(doc)}</span>{stockCount > 0 && <span className="rrr-invoice-stock-mini">حركة مخزون</span>}</div></td>
                 <td>{dateLabel(doc.date)}</td>
-                <td><strong>{money(doc.total)}</strong><small>المتبقي {money(Math.max(0, amount(doc.total) - paidFor(doc)))}</small></td>
+                <td><strong>{money(doc.total)}</strong>{returnedAmountFor(doc) > 0 && <><small>إجمالي المرتجعات: {money(returnedAmountFor(doc))}</small><small>الصافي بعد المرتجعات: {money(netAfterReturns(doc))}</small></>}<small>المتبقي {money(doc.name.startsWith("مرتجع") ? 0 : dueAfterReturns(doc))}</small></td>
                 <td><b className="rrr-invoice-code">{doc.code || doc.id}</b><small>{party?.n || "طرف غير موجود"}{party?.phone ? " · " + party.phone : ""}</small></td>
               </tr>;
             })}
@@ -1068,8 +1069,9 @@ export default function InvoiceManagementScreen(props: Props) {
             <div><span>الخصم</span><b>{money(viewingDoc.disc)}</b></div>
             <div><span>الضريبة</span><b>{money(viewingDoc.taxAmount)}</b></div>
             <div className="grand"><span>الإجمالي النهائي</span><strong>{money(viewingDoc.total)}</strong></div>
+            {returnedAmountFor(viewingDoc) > 0 && <><div><span>إجمالي المرتجعات المرتبطة</span><b>{money(returnedAmountFor(viewingDoc))}</b></div><div className="grand"><span>الصافي بعد المرتجعات</span><strong>{money(netAfterReturns(viewingDoc))}</strong></div></>}
             <div><span>المدفوع</span><b>{money(paidFor(viewingDoc))}</b></div>
-            <div><span>المتبقي</span><b>{money(Math.max(0, amount(viewingDoc.total) - paidFor(viewingDoc)))}</b></div>
+            <div><span>المتبقي بعد المرتجعات</span><b>{money(viewingDoc.name.startsWith("مرتجع") ? 0 : dueAfterReturns(viewingDoc))}</b></div>
           </div>
           {viewingDoc.notes && <div className="rrr-invoice-paper-notes"><b>ملاحظات</b><p>{viewingDoc.notes}</p></div>}
           {viewingDoc.attachments?.length ? <div className="rrr-invoice-attachment-list">{viewingDoc.attachments.map((file, index) => <a key={index} href={file.dataUrl} download={file.name}>{file.name} · تنزيل</a>)}</div> : <p className="rrr-invoice-muted">لا توجد مرفقات مسجلة.</p>}
