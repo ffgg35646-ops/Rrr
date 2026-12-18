@@ -183,7 +183,8 @@ export default function InvoiceManagementScreen(props: Props) {
   const returnRatio = isReturn && sourceGross > 0 ? gross / sourceGross : 0;
   const shippingValue = isReturn && sourceDoc ? amount(sourceDoc.shippingFee) * returnRatio : amount(shippingInput);
   const settlementValue = isReturn && sourceDoc ? amount(sourceDoc.settlementAmount) * returnRatio : amount(settlementInput);
-  const total = Math.round(Math.max(0, gross - discountValue + taxValue - includedTaxValue + shippingValue - settlementValue) * 100) / 100;
+  const finalInvoiceTotal = Math.round(Math.max(0, gross - discountValue + taxValue - includedTaxValue + shippingValue - settlementValue) * 100) / 100;
+  const total = finalInvoiceTotal;
   const computedLineTotals = cart.map((line) => {
     const baseBeforeInvoice = Math.max(0, amount(line.q) * amount(line.p) - (line.discountType === "p" ? amount(line.q) * amount(line.p) * amount(line.discount) / 100 : amount(line.discount)));
     const invoiceShare = preInvoiceDiscount > 0 && !isReturn ? invoiceDiscountValue * baseBeforeInvoice / preInvoiceDiscount : 0;
@@ -195,9 +196,9 @@ export default function InvoiceManagementScreen(props: Props) {
   const paymentAmounts = paymentValues.map((value) => Math.max(0, amount(value)));
   const paymentTotal = paymentAmounts.reduce((sum, value) => sum + value, 0);
   const initialPaid = isSale && !isReturn
-    ? paymentMode === "full" ? total : paymentMode === "partial" ? paymentTotal : 0
+    ? paymentMode === "full" ? finalInvoiceTotal : paymentMode === "partial" ? paymentTotal : 0
     : 0;
-  const dueAmount = Math.max(0, total - initialPaid);
+  const dueAmount = Math.max(0, finalInvoiceTotal - initialPaid);
   const templates = snapshot.systemSettings.invoiceTemplates || [];
   const availableTemplates: TemplateOption[] = [...builtinTemplates, ...templates];
   const rawPrinter = rawPreferences.printer && typeof rawPreferences.printer === "object" ? rawPreferences.printer as Record<string, unknown> : {};
@@ -802,7 +803,26 @@ export default function InvoiceManagementScreen(props: Props) {
   };
   const toggleInvoiceSelection = (id: string) => {
     setSelectedInvoiceIds((current) => current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id]);
-    tell("تم تحديث تحديد الفاتورة.");
+  };
+  const allFilteredInvoicesSelected = invoiceRows.length > 0 && invoiceRows.every((doc) => selectedInvoiceIds.includes(doc.id));
+  const toggleSelectAllInvoices = () => {
+    const visibleIds = invoiceRows.map((doc) => doc.id);
+    setSelectedInvoiceIds((current) => allFilteredInvoicesSelected
+      ? current.filter((id) => !visibleIds.includes(id))
+      : [...new Set([...current, ...visibleIds])]);
+  };
+  const deleteSelectedInvoices = async () => {
+    const selectedDocs = invoices.filter((doc) => selectedInvoiceIds.includes(doc.id) && doc.status !== "cancelled");
+    if (!selectedDocs.length) return tell("حدد فاتورة واحدة صالحة للمسح على الأقل.", true);
+    if (!window.confirm("مسح " + selectedDocs.length + " فاتورة محددة فقط؟ سيتم عكس أثرها المحاسبي والمخزني والاحتفاظ بسجل التدقيق.")) return;
+    const remainingIds = [...selectedInvoiceIds];
+    for (const doc of selectedDocs) {
+      const success = await commit("invoice.delete", { invoiceId: doc.id, deletedBy: username });
+      if (!success) break;
+      const index = remainingIds.indexOf(doc.id);
+      if (index >= 0) remainingIds.splice(index, 1);
+      setSelectedInvoiceIds([...remainingIds]);
+    }
   };
   const openCancelInvoice = (doc: InvoiceDoc) => {
     if (doc.status === "cancelled") return;
@@ -899,6 +919,8 @@ export default function InvoiceManagementScreen(props: Props) {
       <div className="rrr-invoice-toolbar">
         <div className="rrr-invoice-toolbar-actions">
           <Action onClick={openCreate}>＋ إضافة</Action>
+          {listMode === "invoices" && <Action kind="secondary" onClick={toggleSelectAllInvoices}>{allFilteredInvoicesSelected ? "إلغاء تحديد الكل" : "تحديد الكل"}</Action>}
+          {listMode === "invoices" && selectedInvoiceIds.length > 0 && <Action kind="danger" onClick={() => void deleteSelectedInvoices()} disabled={busy}>مسح المحدد ({selectedInvoiceIds.length})</Action>}
         </div>
         <div className="rrr-invoice-breadcrumb"><span>الرئيسية</span><i>‹</i><span>{isSale ? "المبيعات" : "المشتريات"}</span><i>‹</i><b>{name}</b></div>
       </div>
@@ -922,13 +944,15 @@ export default function InvoiceManagementScreen(props: Props) {
               return <tr key={doc.id}>
                 <td><div className="rrr-invoice-row-actions">
                   <Action kind="secondary" onClick={() => openView(doc)}>عرض</Action>
+                  <label className="rrr-invoice-row-select" title="تحديد الفاتورة">
+                    <input type="checkbox" checked={selectedInvoiceIds.includes(doc.id)} onChange={() => toggleInvoiceSelection(doc.id)} aria-label={"تحديد الفاتورة " + (doc.code || doc.id)} />
+                  </label>
                   <details className="rrr-invoice-action-menu"><summary>⋮</summary><div>
                     <button type="button" onClick={() => loadInvoiceForEdit(doc)} disabled={doc.status === "cancelled"}>تعديل الفاتورة</button>
                     <button type="button" onClick={() => openTemplate(doc)}>قالب المستند</button>
                     <button type="button" onClick={() => void shareInvoice(doc)}>مشاركة</button>
                     <button type="button" onClick={() => void createReturnFrom(doc)} disabled={doc.status === "cancelled" || !doc.cart.some((line) => availableReturnQuantityInBranch(doc, line.itemId, line.variantId, line.branchId || doc.branchId) > 0)}>إنشاء فاتورة مرتجعات</button>
                     {!isReturn && <button type="button" onClick={() => duplicateInvoice(doc)} disabled={doc.status === "cancelled"}>تكرار</button>}
-                    <button type="button" onClick={() => toggleInvoiceSelection(doc.id)}>{selectedInvoiceIds.includes(doc.id) ? "إلغاء التحديد" : "تحديد"}</button>
                     {doc.name === "المشتريات" && doc.pay === -1 && amount(doc.total) - paidFor(doc) > 0.01 && <button type="button" onClick={() => { setReceiptDocId(doc.id); setReceiptParts(["", "", ""]); setReceiptNote(""); }}>تسجيل دفعة للمورد</button>}
                     <button type="button" className="danger" onClick={() => openCancelInvoice(doc)} disabled={doc.status === "cancelled"}>إلغاء الفاتورة</button>
                     <button type="button" className="danger" onClick={() => void deleteInvoice(doc)} disabled={doc.status === "cancelled"}>حذف الفاتورة</button>
@@ -1008,7 +1032,7 @@ export default function InvoiceManagementScreen(props: Props) {
                 <Field label="حالة الدفع"><select value={paymentMode} onChange={(event) => setPaymentMode(event.target.value as "full" | "partial" | "credit")}><option value="full">مدفوعة بالكامل</option><option value="partial">مدفوعة جزئيًا / دفع موزع</option><option value="credit">آجل على حساب العميل</option></select></Field>
                 {paymentMode === "full" && <Field label="طريقة الدفع"><select value={paymentAccount} onChange={(event) => setPaymentAccount(event.target.value)}>{paymentMethods.length ? paymentMethods.map((method) => <option key={method.id} value={accountForMethod(method)}>{method.name}</option>) : paymentAccountNames.map((label, index) => <option key={label} value={index}>{label}</option>)}</select></Field>}
                 {paymentMode === "partial" && <div className="rrr-invoice-payment-grid">{paymentAccountNames.map((label, index) => <Field key={label} label={label + " · مبلغ التحصيل"}><input type="number" min="0" step="0.01" value={paymentValues[index]} onChange={(event) => setPaymentValues((old) => old.map((value, row) => row === index ? event.target.value : value) as [string, string, string])} /></Field>)}</div>}
-                <div className="rrr-invoice-payment-summary"><p>إجمالي الفاتورة: {money(total)} · المدفوع: {money(initialPaid)} · المتبقي: {money(dueAmount)}</p><strong>حالة الفاتورة بعد الإصدار: {dueAmount <= 0.01 ? "مدفوعة بالكامل" : initialPaid > 0 ? "مدفوعة جزئيًا" : "آجلة"}</strong><small>مثال: فاتورة 200 ج.م ودفع العميل 100 ج.م تُسجل «مدفوعة جزئيًا»، وعند تحصيل الـ100 ج.م المتبقية تتحول تلقائيًا إلى «مدفوعة بالكامل».</small><p>التحصيل اللاحق يسجل كسند قبض مرتبط بهذه الفاتورة ويحدّث الحالة تلقائيًا.</p></div>
+                <div className="rrr-invoice-payment-summary"><p>الإجمالي النهائي: {money(finalInvoiceTotal)} · المدفوع الآن: {money(initialPaid)} · المتبقي: {money(dueAmount)}</p><strong>حالة الفاتورة بعد الإصدار: {dueAmount <= 0.01 ? "مدفوعة بالكامل" : initialPaid > 0 ? "مدفوعة جزئيًا" : "آجلة"}</strong><small>مثال: فاتورة 200 ج.م ودفع العميل 100 ج.م تُسجل «مدفوعة جزئيًا»، وعند تحصيل الـ100 ج.م المتبقية تتحول تلقائيًا إلى «مدفوعة بالكامل».</small><p>التحصيل اللاحق يسجل كسند قبض مرتبط بهذه الفاتورة ويحدّث الحالة تلقائيًا.</p></div>
               </> : <Field label="الحساب المستخدم"><select value={paymentAccount} onChange={(event) => setPaymentAccount(event.target.value)}><option value="-1">آجل على حساب {isSale ? "العميل" : "المورد"}</option>{paymentAccountNames.map((label, index) => <option key={label} value={index}>{label}</option>)}</select></Field>}
             </div>}
             {bottomTab === "discount" && <div className="rrr-invoice-tab-pane">
