@@ -596,7 +596,6 @@ export default function InvoiceManagementScreen(props: Props) {
     const requiresDiscountApproval = isSale && !isReturn && gross > 0 && discountValue / gross * 100 > discountLimit;
     if (requiresDiscountApproval && !canApproveDiscount) return tell("الخصم تجاوز الحد المسموح (" + discountLimit + "%). يلزم اعتماد مدير مخوّل.", true);
     if (requiresDiscountApproval && !window.confirm("الخصم تجاوز الحد المسموح (" + discountLimit + "%). هل تعتمد إصدار الفاتورة كمدير؟")) return;
-    if (editingInvoiceId && !editingReason.trim()) return tell("اكتب سبب تصحيح الفاتورة.", true);
     if (!isReturn && discountValue > gross + 0.01) return tell("إجمالي الخصم أكبر من قيمة البنود.", true);
     if (isSale && !isReturn && paymentMode === "partial" && (paymentTotal <= 0 || paymentTotal > total + 0.01)) return tell("إجمالي الدفعات الجزئية يجب أن يكون أكبر من صفر ولا يتجاوز صافي الفاتورة.", true);
     if (isSale && !isReturn && paymentMode === "full" && total <= 0) return tell("إجمالي الفاتورة غير صحيح.", true);
@@ -980,7 +979,7 @@ export default function InvoiceManagementScreen(props: Props) {
     {editorOpen && <Modal wide onClose={() => setEditorOpen(false)}>
       <header className="rrr-invoice-modal-head"><div><h2>{editingInvoiceId ? "تصحيح وإعادة إصدار الفاتورة" : draftId ? "متابعة مسودة الفاتورة" : "إضافة فاتورة"}</h2><p>{name} · الفاتورة تحفظ ضمن بيانات النظام الفعلية.</p></div><button type="button" className="rrr-invoice-close" onClick={() => setEditorOpen(false)}>×</button></header>
       <form onSubmit={issueInvoice} className="rrr-invoice-editor">
-        {editingInvoiceId && <div className="rrr-invoice-warning"><Field label="سبب تعديل الفاتورة *"><input value={editingReason} onChange={(event) => setEditingReason(event.target.value)} required placeholder="سبب واضح للتصحيح" /></Field></div>}
+        {editingInvoiceId && <div className="rrr-invoice-warning"><Field label="سبب تعديل الفاتورة (اختياري)"><input value={editingReason} onChange={(event) => setEditingReason(event.target.value)} placeholder="يمكنك كتابة سبب التصحيح (اختياري)" /></Field></div>}
         <div className="rrr-invoice-form-grid">
           <Field label="رقم الفاتورة"><input value={invoiceCode || getInvoiceCode(invoiceDate)} dir="ltr" onChange={(event) => { setInvoiceCode(event.target.value); setInvoiceCodeTouched(true); }} /></Field>
           <Field label="تاريخ الإصدار"><input type="date" value={invoiceDate} onChange={(event) => { setInvoiceDate(event.target.value); if (!invoiceCodeTouched) setInvoiceCode(getInvoiceCode(event.target.value)); }} required /></Field>
