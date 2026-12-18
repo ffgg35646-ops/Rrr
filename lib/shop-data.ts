@@ -44,6 +44,8 @@ export type InvoiceDoc = {
   purchaseOrderId?: string;
   returnDueOffset?: number;
   status?: "active" | "cancelled";
+  deletedAt?: string;
+  deletedBy?: string;
   originalName?: string;
   cancelledAt?: string;
   cancelledBy?: string;
@@ -4672,6 +4674,24 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const transactionAt = new Date(docDate + "T00:00:00.000Z").toISOString();
       addTransaction(state, operation, doc.name, party.n + (account < 0 ? " (آجل)" : ""), account, amount, transactionAt);
       postInvoiceJournal(state, operation, cleanDoc, amount, isSale, isReturn, account, paymentParts, outstanding, docDate);
+      break;
+    }
+    case "invoice.delete": {
+      const invoiceId = String(payload.invoiceId || "");
+      const original = state.docs.find((entry) => entry.id === invoiceId);
+      if (!original) throw new Error("الفاتورة المطلوب حذفها غير موجودة.");
+      if (original.deletedAt) throw new Error("تم حذف الفاتورة بالفعل.");
+      const cancelled = applyShopOperation(state, {
+        id: operation.id + "-reverse",
+        type: "invoice.cancel",
+        createdAt: operation.createdAt || nowIso(),
+        payload: { invoiceId, reason: "حذف الفاتورة من قائمة الفواتير الصادرة", cancelledBy: payload.deletedBy }
+      });
+      const deleted = cancelled.docs.find((entry) => entry.id === invoiceId);
+      if (!deleted) throw new Error("تعذر استكمال حذف الفاتورة.");
+      deleted.deletedAt = operation.createdAt || nowIso();
+      deleted.deletedBy = String(payload.deletedBy || "");
+      Object.assign(state, cancelled);
       break;
     }
     case "invoice.cancel": {
