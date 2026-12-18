@@ -70,6 +70,7 @@ export default function InvoiceManagementScreen(props: Props) {
   const parties = useMemo(() => snapshot.parties.filter((entry) => !entry.off && entry.c === (isSale ? 1 : 0)), [snapshot.parties, isSale]);
   const sellers = useMemo(() => snapshot.sellers.filter((entry) => !entry.off), [snapshot.sellers]);
   const rawPreferences = snapshot.systemSettings.preferences || {};
+  const generalSettings = rawPreferences.general && typeof rawPreferences.general === "object" ? rawPreferences.general as Record<string, unknown> : {};
   const taxRates = (Array.isArray(rawPreferences.taxRates) ? rawPreferences.taxRates : []) as TaxOption[];
   const inventorySettings = rawPreferences.inventory && typeof rawPreferences.inventory === "object" ? rawPreferences.inventory as Record<string, unknown> : {};
   const defaultTaxId = String(inventorySettings.defaultTaxId || "");
@@ -800,8 +801,10 @@ export default function InvoiceManagementScreen(props: Props) {
     const paid = paidFor(doc);
     const journal = journalFor(doc);
     const accentColor = /^#[0-9a-fA-F]{6}$/.test(String(selectedTemplate?.accentColor || "")) ? String(selectedTemplate?.accentColor) : "#3b3396";
-    const showCompany = selectedTemplate?.showCompany !== false;
-    const showTaxNumbers = selectedTemplate?.showTaxNumbers !== false;
+    const companyName = String(generalSettings.companyName || "").trim();
+    const companyLogo = String(generalSettings.logoDataUrl || "").trim();
+    const commercialRegistration = String(generalSettings.businessRegistrationNumber || "").trim();
+    const companyTaxNumber = String(generalSettings.taxNumber || "").trim();
     const showDiscount = selectedTemplate?.showDiscount !== false;
     const showNotes = selectedTemplate?.showNotes !== false;
     const showJournal = selectedTemplate?.showJournal !== false;
@@ -809,12 +812,18 @@ export default function InvoiceManagementScreen(props: Props) {
     const orientationClass = selectedTemplate?.orientation === "عرضي" ? " landscape" : "";
     return <article className={"rrr-invoice-print-document" + (isThermal ? " thermal" : paperSizeClass) + orientationClass} key={doc.id} style={{borderTop:"4px solid "+accentColor}}>
       <header className="rrr-invoice-paper-head">
-        <div>{showCompany&&<><h1>{snapshot.name || branch?.n || " "}</h1><p>{branch?.address || ""}</p><p>{[branch?.phone, branch?.email].filter(Boolean).join(" · ")}</p>{showTaxNumbers&&<p>{branch?.tax ? "الرقم الضريبي: " + branch.tax : ""}</p>}</>}</div>
-        <div className="rrr-invoice-paper-title"><strong style={{color:accentColor}}>{selectedTemplate?.name || "فاتورة"}</strong><b>{doc.code || doc.id}</b><span>{doc.name}</span></div>
+        <div className="rrr-invoice-paper-company">
+          {companyLogo && <img src={companyLogo} alt="شعار الشركة" />}
+          {companyName && <h1>{companyName}</h1>}
+          {commercialRegistration && <p>السجل التجاري: {commercialRegistration}</p>}
+          {companyTaxNumber && <p>الرقم الضريبي: {companyTaxNumber}</p>}
+          <p>{branch?.address || ""}</p><p>{[branch?.phone, branch?.email].filter(Boolean).join(" · ")}</p>
+        </div>
+        <div className="rrr-invoice-paper-title"><b>رقم الفاتورة: {doc.code || doc.id}</b><span>التاريخ: {dateLabel(doc.date)}</span></div>
       </header>
       <div className="rrr-invoice-paper-meta">
-        <div><b>{counterpartyLabel}</b><span>{party?.n || "—"}</span><span>{party?.phone || ""}</span><span>{party?.address1 || ""}</span>{showTaxNumbers&&<span>{party?.taxNumber ? "الرقم الضريبي: " + party.taxNumber : ""}</span>}</div>
-        <div><b>بيانات المستند</b><span>تاريخ الإصدار: {dateLabel(doc.date)}</span><span>تاريخ الاستحقاق: {dateLabel(doc.dueDate)}</span><span>الفرع: {branch?.n || "—"}</span><span>المستخدم: {doc.createdBy || "غير مسجل"}</span></div>
+        <div><b>{counterpartyLabel}</b><span>{party?.n || "—"}</span><span>{party?.phone || ""}</span><span>{party?.address1 || ""}</span>{party?.taxNumber && <span>الرقم الضريبي: {party.taxNumber}</span>}</div>
+        <div><b>بيانات المستند</b><span>تاريخ الاستحقاق: {dateLabel(doc.dueDate)}</span><span>الفرع: {branch?.n || "—"}</span><span>المستخدم: {doc.createdBy || "غير مسجل"}</span></div>
       </div>
       <table className="rrr-invoice-paper-table"><thead><tr><th>#</th><th>المنتج / البيان</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>{printableRows(doc)}</tbody></table>
       <div className="rrr-invoice-paper-totals">
