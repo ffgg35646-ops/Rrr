@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
-import { GridFSBucket, ObjectId } from "mongodb";
-import { finished } from "node:stream/promises";
+import { GridFSBucket } from "mongodb";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { getDb } from "@/lib/mongodb";
 import { ownerAdminFromRequest } from "@/lib/owner-admin";
 
 export const runtime = "nodejs";
+const MAX_VIDEO_BYTES = 1024 * 1024 * 1024;
 const bucket = async () => new GridFSBucket(await getDb(), { bucketName: "training_videos" });
 
 export async function GET(request: Request) {
@@ -23,21 +25,44 @@ export async function POST(request: Request) {
   try {
     const form = await request.formData();
     const title = String(form.get("title") || "").trim().slice(0, 120);
-    const file = form.get("file");
-    if (!title || !(file instanceof File)) return NextResponse.json({ error: "اكتب اسم الدرس واختر ملف فيديو." }, { status: 400 });
-    if (!file.type.startsWith("video/")) return NextResponse.json({ error: "الملف المختار ليس فيديو." }, { status: 400 });
-    if (file.size < 1 || file.size > 1024 * 1024 * 1024) return NextResponse.json({ error: "حجم الفيديو يجب ألا يتجاوز 1 جيجابايت." }, { status: 400 });
+    const uploadId = String(form.get("uploadId") || "").slice(0, 80);
+    const filename = String(form.get("filename") || "").slice(0, 180);
+    const contentType = String(form.get("contentType") || "");
+    const totalBytes = Number(form.get("totalBytes"));
+    const chunkIndex = Number(form.get("chunkIndex"));
+    const totalChunks = Number(form.get("totalChunks"));
+    const chunk = form.get("chunk");
+    if (!title || !/^[a-zA-Z0-9-]{12,80}$/.test(uploadId) || !filename || !contentType.startsWith("video/") ||
+        !Number.isSafeInteger(totalBytes) || totalBytes < 1 || totalBytes > MAX_VIDEO_BYTES ||
+        !Number.isInteger(chunkIndex) || !Number.isInteger(totalChunks) || totalChunks < 1 || totalChunks > 400 ||
+        chunkIndex < 0 || chunkIndex >= totalChunks || !(chunk instanceof File)) {
+      return NextResponse.json({ error: "بيانات رفع الفيديو غير مكتملة أو غير صحيحة." }, { status: 400 });
+    }
+    if (chunk.size < 1 || chunk.size > 4 * 1024 * 1024) return NextResponse.json({ error: "حجم جزء الرفع غير صالح." }, { status: 400 });
+    const db = await getDb();
+    const chunks = db.collection("training_video_upload_chunks");
+    await chunks.updateOne({ uploadId, index: chunkIndex }, { $set: {
+      title, filename, contentType, totalBytes, totalChunks, data: Buffer.from(await chunk.arrayBuffer()), createdAt: new Date()
+    } }, { upsert: true });
+    if (chunkIndex !== totalChunks - 1) return NextResponse.json({ ok: true, received: chunkIndex + 1, total: totalChunks });
+    const received = await chunks.countDocuments({ uploadId });
+    if (received !== totalChunks) return NextResponse.json({ error: "بعض أجزاء الفيديو لم تصل بعد. أعد المحاولة." }, { status: 409 });
     const grid = await bucket();
-    const upload = grid.openUploadStream(file.name.slice(0, 180), { contentType: file.type, metadata: { title, contentType: file.type, uploadedAt: new Date() } });
-    upload.end(Buffer.from(await file.arrayBuffer()));
-    await finished(upload);
-    return NextResponse.json({ video: { id: String(upload.id), title, filename: file.name, size: file.size, createdAt: new Date().toISOString() } }, { status: 201 });
+    const upload = grid.openUploadStream(filename, { contentType, metadata: { title, contentType, uploadedAt: new Date() } });
+    const source = Readable.from((async function* () {
+      const cursor = chunks.find({ uploadId }).sort({ index: 1 });
+      for await (const item of cursor) yield Buffer.from(item.data as Uint8Array);
+    })());
+    await pipeline(source, upload);
+    await chunks.deleteMany({ uploadId });
+    return NextResponse.json({ video: { id: String(upload.id), title, filename, size: totalBytes, createdAt: new Date().toISOString() } }, { status: 201 });
   } catch { return NextResponse.json({ error: "تعذر رفع الفيديو إلى قاعدة البيانات. تحقق من اتصال MongoDB ومساحة التخزين." }, { status: 503 }); }
 }
 
 export async function DELETE(request: Request) {
   if (!ownerAdminFromRequest(request)) return NextResponse.json({ error: "غير مصرح." }, { status: 401 });
   const id = new URL(request.url).searchParams.get("id") || "";
+  const { ObjectId } = await import("mongodb");
   if (!ObjectId.isValid(id)) return NextResponse.json({ error: "معرّف الدرس غير صحيح." }, { status: 400 });
   try { await (await bucket()).delete(new ObjectId(id)); return NextResponse.json({ ok: true }); }
   catch { return NextResponse.json({ error: "تعذر حذف الفيديو." }, { status: 503 }); }
