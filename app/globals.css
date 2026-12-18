@@ -2580,10 +2580,10 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 }
 
 
-/* Business domain chooser: three cards across on desktop, responsive fallbacks. */
-.domain-choice-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-@media(max-width:850px) { .domain-choice-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media(max-width:560px) { .domain-choice-grid { grid-template-columns: 1fr; } }
+/* Business domain chooser: keep three cards across on desktop and laptop widths. */
+.domain-choice-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+@media(max-width:679px) { .domain-choice-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } }
+@media(max-width:560px) { .domain-choice-grid { grid-template-columns: 1fr !important; } }
 
 /* Owner console uses one focused workspace per navigation item. */
 .owner-admin-nav {
