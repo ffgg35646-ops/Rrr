@@ -233,6 +233,21 @@ export default function InvoiceManagementScreen(props: Props) {
     if (Array.isArray(doc.paymentParts)) return Math.min(amount(doc.total), doc.paymentParts.reduce((sum, part) => sum + amount(part.amount), 0));
     return doc.pay !== null && doc.pay !== undefined && doc.pay >= 0 ? amount(doc.total) : 0;
   };
+  const activeReturnsFor = (doc: InvoiceDoc) => snapshot.docs.filter((entry) =>
+    entry.refId === doc.id &&
+    entry.status !== "cancelled" &&
+    !String(entry.name).startsWith("ملغي:") &&
+    (entry.name === "مرتجع مبيعات" || entry.name === "مرتجع مشتريات")
+  );
+  const returnedAmountFor = (doc: InvoiceDoc) =>
+    activeReturnsFor(doc).reduce((sum, entry) => sum + amount(entry.total), 0);
+  const returnDueOffsetFor = (doc: InvoiceDoc) =>
+    activeReturnsFor(doc).reduce((sum, entry) =>
+      sum + amount(entry.returnDueOffset ?? (Number(entry.pay) < 0 ? entry.total : 0)), 0);
+  const netTotalAfterReturns = (doc: InvoiceDoc) =>
+    Math.max(0, Math.round((amount(doc.total) - returnedAmountFor(doc)) * 100) / 100);
+  const remainingAfterReturns = (doc: InvoiceDoc) =>
+    Math.max(0, Math.round((amount(doc.total) - paidFor(doc) - returnDueOffsetFor(doc)) * 100) / 100);
   function getPaymentStatus(doc: InvoiceDoc, _snapshot: ShopSnapshot) {
     if (doc.status === "cancelled" || String(doc.name).startsWith("ملغي:")) return "ملغاة";
     const paid = paidFor(doc);
@@ -923,7 +938,7 @@ export default function InvoiceManagementScreen(props: Props) {
                 </div></td>
                 <td><div className="rrr-invoice-status-stack"><span className={"rrr-invoice-badge " + invoiceStatusTone(doc)}>{invoiceStatusLabel(doc)}</span>{stockCount > 0 && <span className="rrr-invoice-stock-mini">حركة مخزون</span>}</div></td>
                 <td>{dateLabel(doc.date)}</td>
-                <td><strong>{money(doc.total)}</strong><small>المتبقي {money(Math.max(0, amount(doc.total) - paidFor(doc)))}</small></td>
+                <td><strong>{money(netTotalAfterReturns(doc))}</strong>{returnedAmountFor(doc) > 0.009 && <small>الأصل {money(doc.total)} · المرتجعات {money(returnedAmountFor(doc))}</small>}<small>المتبقي {money(remainingAfterReturns(doc))}</small></td>
                 <td><b className="rrr-invoice-code">{doc.code || doc.id}</b><small>{party?.n || "طرف غير موجود"}{party?.phone ? " · " + party.phone : ""}</small></td>
               </tr>;
             })}
@@ -1067,9 +1082,10 @@ export default function InvoiceManagementScreen(props: Props) {
             <div><span>الإجمالي قبل الخصم</span><b>{money(totalsForDocument(viewingDoc).gross)}</b></div>
             <div><span>الخصم</span><b>{money(viewingDoc.disc)}</b></div>
             <div><span>الضريبة</span><b>{money(viewingDoc.taxAmount)}</b></div>
-            <div className="grand"><span>الإجمالي النهائي</span><strong>{money(viewingDoc.total)}</strong></div>
-            <div><span>المدفوع</span><b>{money(paidFor(viewingDoc))}</b></div>
-            <div><span>المتبقي</span><b>{money(Math.max(0, amount(viewingDoc.total) - paidFor(viewingDoc)))}</b></div>
+            <div className="grand"><span>الإجمالي الأصلي</span><strong>{money(viewingDoc.total)}</strong></div>
+            {returnedAmountFor(viewingDoc) > 0.009 && <><div><span>إجمالي المرتجعات</span><b>{money(returnedAmountFor(viewingDoc))}</b></div><div className="grand"><span>صافي الفاتورة بعد المرتجعات</span><strong>{money(netTotalAfterReturns(viewingDoc))}</strong></div></>}
+            <div><span>المدفوع المسجل</span><b>{money(paidFor(viewingDoc))}</b></div>
+            <div><span>المتبقي بعد تسوية المرتجعات</span><b>{money(remainingAfterReturns(viewingDoc))}</b></div>
           </div>
           {viewingDoc.notes && <div className="rrr-invoice-paper-notes"><b>ملاحظات</b><p>{viewingDoc.notes}</p></div>}
           {viewingDoc.attachments?.length ? <div className="rrr-invoice-attachment-list">{viewingDoc.attachments.map((file, index) => <a key={index} href={file.dataUrl} download={file.name}>{file.name} · تنزيل</a>)}</div> : <p className="rrr-invoice-muted">لا توجد مرفقات مسجلة.</p>}
@@ -1079,7 +1095,7 @@ export default function InvoiceManagementScreen(props: Props) {
           {Array.isArray(viewingDoc.paymentParts) && viewingDoc.paymentParts.map((part, index) => <div key={index}><b>دفعة عند الإصدار · {paymentAccountNames[part.account] || "حساب غير محدد"}</b><span>{money(part.amount)}</span></div>)}
           {receiptsFor(viewingDoc).map((voucher) => <div key={voucher.id}><b>{voucher.type} · {dateLabel(voucher.date)} · {voucher.id}</b><span>{money((voucher.allocations || []).filter((row) => row.invoiceId === viewingDoc.id).reduce((sum, row) => sum + amount(row.amount), 0))}</span><small>{voucher.parts.map((part, index) => part > 0 ? paymentAccountNames[index] + ": " + money(part) : "").filter(Boolean).join(" · ")}</small></div>)}
           {!viewingDoc.paymentParts?.length && !receiptsFor(viewingDoc).length && <p className="rrr-invoice-muted">لا توجد دفعات تفصيلية مرتبطة بهذه الفاتورة. طريقة السداد المسجلة: {viewingDoc.pay === -1 ? "آجل" : viewingDoc.pay === null ? "غير محدد" : paymentAccountNames[viewingDoc.pay] || "غير محدد"}.</p>}
-          <div className="rrr-invoice-payment-status-line"><span>إجمالي المدفوع المسجل</span><b>{money(paidFor(viewingDoc))}</b><span>المتبقي</span><b>{money(Math.max(0, amount(viewingDoc.total) - paidFor(viewingDoc)))}</b></div>
+          <div className="rrr-invoice-payment-status-line"><span>إجمالي المدفوع المسجل</span><b>{money(paidFor(viewingDoc))}</b><span>قيمة المرتجعات</span><b>{money(returnedAmountFor(viewingDoc))}</b><span>المتبقي بعد تسوية المرتجعات</span><b>{money(remainingAfterReturns(viewingDoc))}</b></div>
         </div>}
         {viewTab === "stock" && <div className="rrr-invoice-related-list">
           {stockFor(viewingDoc).map((movement) => <div key={movement.id}><b>{itemOf({ itemId: movement.itemId } as InvoiceLine)?.n || "منتج غير موجود"}</b><span>{movement.type} · {dateLabel(movement.date)}</span><small>{branchOf(movement.branchId)?.n || "فرع غير موجود"} · الكمية {movement.quantity} · {movement.note}</small></div>)}
