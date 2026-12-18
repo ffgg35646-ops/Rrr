@@ -1001,7 +1001,7 @@ export default function InvoiceManagementScreen(props: Props) {
             {warehouseMode === "per-item" && <Field label="المستودع"><select value={lineBranchId} onChange={(event) => setLineBranchId(event.target.value)}>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</select></Field>}
             <Action type="button" onClick={addLine} disabled={busy}>＋ إضافة منتج</Action>
           </div>
-          <div className="rrr-invoice-items-table-wrap"><table className="rrr-invoice-items-table"><thead><tr><th></th><th>المنتج</th><th className={warehouseMode === "per-item" ? "" : "hidden"}>المستودع</th><th>الوصف</th><th>الكمية</th><th>الوحدة</th><th>السعر</th><th>الخصم</th><th>الضريبة</th><th>الإجمالي</th></tr></thead><tbody>
+          <div className="rrr-invoice-items-table-wrap"><table className="rrr-invoice-items-table"><thead><tr><th></th><th>المنتج</th><th className={warehouseMode === "per-item" ? "" : "hidden"}>المستودع</th><th>الوصف</th><th>الكمية</th><th>الوحدة</th><th>السعر</th><th>الخصم</th><th>الضريبة</th><th>إجمالي البند</th></tr></thead><tbody>
             {cart.map((line, index) => {
               const item = itemOf(line);
                         return <tr key={line.itemId + "::" + String(line.variantId || "") + "::" + index}>
@@ -1014,7 +1014,7 @@ export default function InvoiceManagementScreen(props: Props) {
                 <td><input type="number" min="0" step="0.01" value={line.p} disabled={!canEditPrice || isReturn} onChange={(event) => setExistingLine(index, { p: amount(event.target.value) })} /></td>
                 <td><input type="number" min="0" step="0.01" value={amount(line.discount)} disabled={!canEditDiscount || isReturn} onChange={(event) => setExistingLine(index, { discount: amount(event.target.value) })} /></td>
                 <td>{isReturn ? "حسب الأصل" : taxRates.find((tax) => tax.id === line.taxId)?.name || "بدون ضريبة"}</td>
-                <td><strong>{money(computedLineTotals[index] || (amount(line.q) * amount(line.p)))}</strong></td>
+                <td><input aria-label={"إجمالي بند " + (item?.n || index + 1)} type="number" min="0" step="0.01" value={Math.round(amount(line.q) * amount(line.p) * 100) / 100} disabled={!canEditPrice || isReturn || amount(line.q) <= 0} onChange={(event) => { const q = amount(line.q); if (q > 0) setExistingLine(index, { p: Math.round((amount(event.target.value) / q) * 10000) / 10000 }); }} /></td>
               </tr>;
             })}
             {!cart.length && <tr><td colSpan={10} className="rrr-invoice-empty">لم تتم إضافة منتجات للفاتورة.</td></tr>}
