@@ -153,6 +153,7 @@ export default function HomePage() {
   const [licenseTrialEndsAt, setLicenseTrialEndsAt] = useState("");
   const [licenseLinkStatus, setLicenseLinkStatus] = useState<string>("");
   const [whatsappNumber, setWhatsappNumber] = useState("");
+  const [facebookUrl, setFacebookUrl] = useState("");
   const [platformCatalog, setPlatformCatalog] = useState<PlatformCatalog>(DEFAULT_PLATFORM_CATALOG);
   const [showDomainChooser, setShowDomainChooser] = useState(false);
   const [selectedDomainKey, setSelectedDomainKey] = useState("");
@@ -730,11 +731,16 @@ export default function HomePage() {
         const response = await fetch("/api/license/contact");
         const data = await response.json();
         const value = String(data.whatsapp || "");
+        const facebook = String(data.facebookUrl || "");
         setWhatsappNumber(value);
+        setFacebookUrl(facebook);
         await localDb().kv.put({ key: "ownerWhatsapp", value });
+        await localDb().kv.put({ key: "ownerFacebook", value: facebook });
       } catch {
         const cached = await localDb().kv.get("ownerWhatsapp").catch(() => undefined);
         if (typeof cached?.value === "string") setWhatsappNumber(cached.value);
+        const cachedFacebook = await localDb().kv.get("ownerFacebook").catch(() => undefined);
+        if (typeof cachedFacebook?.value === "string") setFacebookUrl(cachedFacebook.value);
       }
     })();
   }, []);
@@ -1714,12 +1720,35 @@ export default function HomePage() {
                     </button>
                   ))}
                   {domainAllowsPage("ملاحظاتي") && roleAllowsPage("ملاحظاتي") && (
-                    <button type="button" onClick={() => setActivePage("ملاحظاتي")} aria-label="فتح النوت">
-                      <span>📝</span>النوت
+                    <button type="button" onClick={() => setActivePage("ملاحظاتي")} aria-label="فتح ملاحظاتي">
+                      <span>📝</span>ملاحظاتي
                     </button>
                   )}
                   {!activeDashboardCards.length && <p className="dashboard-cards-empty">يمكنك فتح النوت من الكارت المخصص لها، وإضافة كروت أخرى من إدارة الأنظمة.</p>}
                 </section>
+
+                {(whatsappNumber || facebookUrl) && (
+                  <section className="panel" aria-label="التواصل مع الدعم" style={{ display: "grid", gap: 12, padding: 18 }}>
+                    <div>
+                      <h2 style={{ margin: 0, fontSize: 18 }}>التواصل مع الدعم</h2>
+                      <p style={{ margin: "5px 0 0", color: "#718096", fontSize: 13 }}>يسعدنا مساعدتك والإجابة عن استفساراتك.</p>
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                      {whatsappNumber && (
+                        <a href={"https://wa.me/" + whatsappNumber.replace(/\D/g, "")} target="_blank" rel="noreferrer" aria-label="التواصل مع الدعم عبر واتساب" style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "10px 15px", border: "1px solid #b7e4ca", borderRadius: 10, color: "#16845b", textDecoration: "none", fontWeight: 700 }}>
+                          <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.5 3.5A11.8 11.8 0 0 0 12.1 0C5.6 0 .3 5.3.3 11.8c0 2.1.6 4.1 1.6 5.9L0 24l6.5-1.7c1.7.9 3.6 1.4 5.6 1.4h.1c6.5 0 11.8-5.3 11.8-11.8 0-3.2-1.2-6.1-3.5-8.4ZM12.1 21.7h-.1c-1.7 0-3.4-.5-4.8-1.3l-.4-.2-3.9 1 1-3.8-.3-.4a9.7 9.7 0 0 1-1.5-5.2c0-5.4 4.5-9.8 9.9-9.8 2.6 0 5.1 1 6.9 2.9a9.7 9.7 0 0 1 2.9 6.9c0 5.4-4.4 9.9-9.7 9.9Zm5.4-7.4c-.3-.1-1.6-.8-1.9-.9-.3-.1-.4-.1-.6.2-.2.3-.7.9-.8 1.1-.2.2-.3.2-.6.1-.3-.1-1.2-.4-2.3-1.4-.8-.7-1.4-1.6-1.5-1.9-.2-.3 0-.4.1-.6l.4-.5c.1-.2.2-.3.3-.5.1-.2 0-.4 0-.5l-.9-2.1c-.2-.5-.5-.4-.6-.4h-.5c-.2 0-.5.1-.7.4-.3.3-1 1-1 2.4s1 2.8 1.1 3c.1.2 2 3.1 4.8 4.3.7.3 1.2.5 1.6.6.7.2 1.3.2 1.8.1.6-.1 1.6-.7 1.8-1.3.2-.7.2-1.2.2-1.3-.1-.2-.3-.3-.6-.4Z"/></svg>
+                          واتساب
+                        </a>
+                      )}
+                      {facebookUrl && (
+                        <a href={facebookUrl} target="_blank" rel="noreferrer" aria-label="صفحة الدعم على فيسبوك" style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "10px 15px", border: "1px solid #c9d8f4", borderRadius: 10, color: "#2463b8", textDecoration: "none", fontWeight: 700 }}>
+                          <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M24 12.073C24 5.405 18.627 0 12 0S0 5.405 0 12.073C0 18.1 4.388 23.093 10.125 24v-8.437H7.078v-3.49h3.047V9.413c0-3.025 1.792-4.697 4.533-4.697 1.312 0 2.686.236 2.686.236v2.97h-1.513c-1.49 0-1.956.93-1.956 1.886v2.265h3.328l-.532 3.49h-2.796V24C19.612 23.093 24 18.1 24 12.073Z"/></svg>
+                          فيسبوك
+                        </a>
+                      )}
+                    </div>
+                  </section>
+                )}
 
                 <section className="dashboard-section">
                   <div className="section-heading"><b>البيع والشراء</b><span /></div>
