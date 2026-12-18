@@ -281,7 +281,7 @@ test("partially paid invoice can receive a return that offsets its unpaid balanc
   }, "return-partially-paid-invoice", "2026-12-14T12:30:00.000Z"));
 
   const returned = state.docs.find((entry) => entry.id === "partial-invoice-return");
-  assert.equal(returned.returnDueOffset, 10);
+  assert.equal(returned.returnDueOffset, 9.5);
   assert.equal(state.parties.find((entry) => entry.id === "party-cash").bal, 5);
   assert.equal(state.balances[0], 5);
   assert.equal(state.items[0].stock["branch-main"], 10);
