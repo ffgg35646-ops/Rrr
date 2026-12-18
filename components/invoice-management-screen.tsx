@@ -727,24 +727,6 @@ export default function InvoiceManagementScreen(props: Props) {
       setReceiptNote("");
     }
   };
-  const markInvoicePaid = async (doc: InvoiceDoc) => {
-    const due = Math.max(0, Math.round((amount(doc.total) - paidFor(doc)) * 100) / 100);
-    if (doc.name !== "المبيعات" || doc.status === "cancelled" || doc.pay !== -1 || due <= 0.01) return tell("لا يمكن استكمال سداد هذه الفاتورة.", true);
-    if (!window.confirm("تأكيد استلام باقي قيمة الفاتورة (" + money(due) + ") وتحديث حالتها إلى مدفوعة؟")) return;
-    const parts: [number, number, number] = [0, 0, 0];
-    parts[Math.max(0, Math.min(2, defaultPaymentAccount))] = due;
-    await commit("voucher.create", {
-      voucher: {
-        id: makeId(),
-        type: "قبض من عميل",
-        partyId: doc.partyId,
-        parts,
-        note: "استكمال سداد الفاتورة " + (doc.code || doc.id),
-        date: localToday(),
-        allocations: [{ invoiceId: doc.id, amount: due }]
-      }
-    });
-  };
   const deleteInvoice = async (doc: InvoiceDoc) => {
     if (doc.status === "cancelled") return tell("الفاتورة ملغاة بالفعل.", true);
     if (!window.confirm("حذف الفاتورة " + (doc.code || doc.id) + "؟ سيتم عكس أثرها المحاسبي والمخزني وإخفاؤها من الفواتير الصادرة مع الاحتفاظ بسجل التدقيق.")) return;
@@ -928,17 +910,13 @@ export default function InvoiceManagementScreen(props: Props) {
                 <td><div className="rrr-invoice-row-actions">
                   <Action kind="secondary" onClick={() => openView(doc)}>عرض</Action>
                   <details className="rrr-invoice-action-menu"><summary>⋮</summary><div>
-                    <button type="button" onClick={() => printCurrent(doc)}>طباعة</button>
-                    <button type="button" onClick={() => openTemplate(doc)}>قالب المستند / PDF</button>
+                    <button type="button" onClick={() => loadInvoiceForEdit(doc)} disabled={doc.status === "cancelled"}>تعديل الفاتورة</button>
+                    <button type="button" onClick={() => openTemplate(doc)}>قالب المستند</button>
                     <button type="button" onClick={() => void shareInvoice(doc)}>مشاركة</button>
                     <button type="button" onClick={() => void createReturnFrom(doc)} disabled={doc.status === "cancelled" || !doc.cart.some((line) => availableReturnQuantityInBranch(doc, line.itemId, line.variantId, line.branchId || doc.branchId) > 0)}>إنشاء فاتورة مرتجعات</button>
                     {!isReturn && <button type="button" onClick={() => duplicateInvoice(doc)} disabled={doc.status === "cancelled"}>تكرار</button>}
                     <button type="button" onClick={() => toggleInvoiceSelection(doc.id)}>{selectedInvoiceIds.includes(doc.id) ? "إلغاء التحديد" : "تحديد"}</button>
-                    <button type="button" onClick={() => loadInvoiceForEdit(doc)} disabled={doc.status === "cancelled"}>تصحيح الفاتورة</button>
-                    {(doc.name === "المبيعات" || doc.name === "المشتريات") && doc.pay === -1 && amount(doc.total) - paidFor(doc) > 0.01 && <>
-                      <button type="button" onClick={() => { setReceiptDocId(doc.id); setReceiptParts(["", "", ""]); setReceiptNote(""); }}>{doc.name === "المبيعات" ? "دفع الفاتورة / تسجيل تحصيل" : "تسجيل دفعة للمورد"}</button>
-                      {doc.name === "المبيعات" && paidFor(doc) > 0 && <button type="button" onClick={() => void markInvoicePaid(doc)}>تم دفع الفاتورة</button>}
-                    </>}
+                    {(doc.name === "المبيعات" || doc.name === "المشتريات") && doc.pay === -1 && amount(doc.total) - paidFor(doc) > 0.01 && <button type="button" onClick={() => { setReceiptDocId(doc.id); setReceiptParts(["", "", ""]); setReceiptNote(""); }}>{doc.name === "المبيعات" ? "تسجيل تحصيل" : "تسجيل دفعة للمورد"}</button>}
                     <button type="button" className="danger" onClick={() => openCancelInvoice(doc)} disabled={doc.status === "cancelled"}>إلغاء الفاتورة</button>
                     <button type="button" className="danger" onClick={() => void deleteInvoice(doc)} disabled={doc.status === "cancelled"}>حذف الفاتورة</button>
                   </div></details>
@@ -1121,7 +1099,7 @@ export default function InvoiceManagementScreen(props: Props) {
             {availableTemplates.map((template) => <label key={template.id} className={selectedTemplateId === template.id ? "selected" : ""}><span><b>{template.name}</b><small>{template.paperSize || template.base || "قالب محفوظ في الإعدادات"}</small></span><input type="radio" name="invoice-template" checked={selectedTemplateId === template.id} onChange={() => setSelectedTemplateId(template.id)} /></label>)}
           </div>
         </div>
-        <footer className="rrr-invoice-modal-footer"><Action kind="secondary" onClick={() => setTemplateModalOpen(false)}>إغلاق</Action><Action onClick={() => { if (doc) { setTemplateModalOpen(false); setPrintDocId(doc.id); setPrintAction("pdf"); } }} disabled={!doc}>طباعة / PDF</Action></footer>
+        <footer className="rrr-invoice-modal-footer"><Action kind="secondary" onClick={() => setTemplateModalOpen(false)}>إغلاق</Action><Action onClick={() => { if (doc) { setTemplateModalOpen(false); setPrintDocId(doc.id); setPrintAction("print"); } }} disabled={!doc}>طباعة</Action></footer>
       </Modal>;
     })()}
 
