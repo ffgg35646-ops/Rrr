@@ -790,7 +790,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         feedback(getUserFacingError(error, "تعذر حفظ المرفقات."), "error");
       } finally { setSaving(false); }
     };
-    return <Panel title="إضافة عميل" hint="إدخال بيانات العميل وحفظها محليًا">
+    return <>
+    <Panel title="إضافة عميل" hint="إدخال بيانات العميل وحفظها محليًا">
       <form className="supplier-form" onSubmit={save}>
         <div className="supplier-columns">
           <div className="supplier-column">
@@ -902,7 +903,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         <span className="erp-muted">صفحة {customerPage.toLocaleString("ar-EG")} من {customerPageCount.toLocaleString("ar-EG")}</span>
         <Action kind="secondary" type="button" disabled={customerPage >= customerPageCount} onClick={() => setCustomerPage((page) => Math.min(customerPageCount, page + 1))}>التالي</Action>
       </div>
-    </Panel>;
+    </Panel>
+    </>;
   }
 
   function InvoiceScreen({ name }: { name: string }) {
