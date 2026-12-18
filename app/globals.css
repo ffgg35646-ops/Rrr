@@ -2621,35 +2621,82 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 }
 
 
-/* Keep homepage download and owner-managed support cards aligned. */
+/* Homepage utility cards: support + download side by side, notes centered below. */
 .homepage-utility-cards {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 14px;
+  gap: 12px;
   align-items: stretch;
 }
-.homepage-utility-cards.has-download {
+.homepage-utility-cards.has-two-cards {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .homepage-utility-cards .support-contact-card,
-.homepage-utility-cards .dashboard-download-link {
+.homepage-utility-cards .dashboard-download-link,
+.homepage-utility-cards .dashboard-notes-card {
   width: 100%;
   max-width: none;
   min-width: 0;
-  min-height: 82px;
+  min-height: 86px;
   box-sizing: border-box;
+  border-radius: 14px;
 }
 .homepage-utility-cards .support-contact-card {
   flex-wrap: nowrap;
+  background: linear-gradient(135deg, #f5efff, #eee3ff) !important;
+  border: 1px solid #ddcaf8 !important;
+  color: #45216f !important;
 }
+.homepage-utility-cards .support-contact-copy strong,
+.homepage-utility-cards .support-contact-copy span { color: #56317d !important; }
 .homepage-utility-cards .dashboard-download-link {
   justify-content: space-between;
+  background: linear-gradient(135deg, #e5d3fb, #d7bdf5) !important;
+  border: 1px solid #c6a3ed !important;
+  color: #3f1b69 !important;
 }
+.homepage-utility-cards .dashboard-download-copy strong,
+.homepage-utility-cards .dashboard-download-copy small { color: #48236f !important; }
+.homepage-utility-cards .dashboard-download-icon {
+  background: #c9a7ed !important;
+  color: #3e1a68 !important;
+}
+.homepage-utility-cards .dashboard-notes-card {
+  grid-column: 1 / -1;
+  justify-self: center;
+  width: min(100%, 520px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 13px;
+  padding: 14px 20px;
+  border: 1px solid #ddcaf8;
+  background: linear-gradient(135deg, #f0e7fc, #e7d9f8);
+  color: #48236f;
+  text-align: right;
+  cursor: pointer;
+}
+.dashboard-notes-card:hover { filter: brightness(.98); }
+.dashboard-notes-icon {
+  width: 42px;
+  height: 42px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: #d8c1f2;
+  font-size: 21px;
+}
+.dashboard-notes-copy { display: grid; gap: 4px; }
+.dashboard-notes-copy strong { color: #48236f; font-size: 13px; }
+.dashboard-notes-copy small { color: #765a96; font-size: 10px; }
 @media (max-width: 680px) {
-  .homepage-utility-cards.has-download {
+  .homepage-utility-cards.has-two-cards {
     grid-template-columns: minmax(0, 1fr);
   }
-  .homepage-utility-cards .support-contact-card {
-    flex-wrap: wrap;
+  .homepage-utility-cards .support-contact-card { flex-wrap: wrap; }
+  .homepage-utility-cards .dashboard-notes-card {
+    grid-column: auto;
+    width: 100%;
   }
 }
