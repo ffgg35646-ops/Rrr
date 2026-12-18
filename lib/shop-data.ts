@@ -4645,9 +4645,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           entry.refId === sourceInvoice.id && entry.status !== "cancelled" &&
           (entry.name === "مرتجع مبيعات" || entry.name === "مرتجع مشتريات")
         ), (entry) => Number(entry.returnDueOffset ?? (Number(entry.pay) < 0 ? entry.total : 0)));
-        returnDueOffset = account < 0
-          ? amount
-          : Math.min(amount, Math.max(0, sourceDue - priorOffsets));
+        // Apply the return against the original invoice's actual remaining balance first,
+        // regardless of the return's selected cash account. Any amount beyond the due
+        // balance is a refund/credit to the customer or supplier.
+        returnDueOffset = Math.min(amount, Math.max(0, sourceDue - priorOffsets));
         returnDueOffset = Math.round(returnDueOffset * 100) / 100;
       }
       if (outstanding > 0 && party.creditLimit !== undefined) {
