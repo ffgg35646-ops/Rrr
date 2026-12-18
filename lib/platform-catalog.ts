@@ -23,6 +23,8 @@ export type PlatformSystem = {
   name: string;
   targetPage: string;
   enabled: boolean;
+  maintenanceMode?: boolean;
+  maintenanceMessage?: string;
   pageIds: string[];
   dashboardCards: DashboardCard[];
 };
@@ -152,7 +154,7 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
   }
   const systems = defaults.systems.map((item) => {
     const saved = savedSystems.find((entry) => entry && typeof entry === "object" && String((entry as PlatformSystem).key) === item.key) as Partial<PlatformSystem> | undefined;
-    return saved ? { ...item, ...saved, key: item.key, targetPage: item.targetPage, pageIds: Array.isArray(saved.pageIds) ? [...new Set([...saved.pageIds.filter((id) => typeof id === "string"), "page:ملاحظاتي"])] : item.pageIds, dashboardCards: Array.isArray(saved.dashboardCards) ? saved.dashboardCards.filter((card) => card && typeof card.id === "string" && typeof card.label === "string" && typeof card.targetPage === "string").map((card) => ({ ...card, icon: String(card.icon || "▣"), enabled: card.enabled !== false })) : item.dashboardCards } : item;
+    return saved ? { ...item, ...saved, key: item.key, targetPage: item.targetPage, maintenanceMode: saved.maintenanceMode === true, maintenanceMessage: typeof saved.maintenanceMessage === "string" ? saved.maintenanceMessage : "", pageIds: Array.isArray(saved.pageIds) ? [...new Set([...saved.pageIds.filter((id) => typeof id === "string"), "page:ملاحظاتي"])] : item.pageIds, dashboardCards: Array.isArray(saved.dashboardCards) ? saved.dashboardCards.filter((card) => card && typeof card.id === "string" && typeof card.label === "string" && typeof card.targetPage === "string").map((card) => ({ ...card, icon: String(card.icon || "▣"), enabled: card.enabled !== false })) : item.dashboardCards } : item;
   });
   for (const raw of savedSystems) {
     if (!raw || typeof raw !== "object") continue;

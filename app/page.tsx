@@ -851,6 +851,11 @@ export default function HomePage() {
       setDomainError("اكتب اسم المجال الذي تعمل فيه.");
       return;
     }
+    const selectedSystemForDomain = platformCatalog.systems.find(item => item.key === selectedDomainKey);
+    if (selectedSystemForDomain?.maintenanceMode) {
+      setDomainError(selectedSystemForDomain.maintenanceMessage?.trim() || "هذا النظام غير متاح حاليًا.");
+      return;
+    }
     setDomainBusy(true); setDomainError("");
     try {
       const domainName = selectedDomainKey === "custom"
@@ -1429,10 +1434,10 @@ export default function HomePage() {
           <p className="login-help">اختيارك يحدد الأنظمة والصفحات التي ستظهر في حسابك. يمكنك تغيير المجال لاحقًا، وتظل صلاحيات الدور الوظيفي مطبقة أيضًا.</p>
           <div className="domain-choice-grid">
             {enabledSystems.map(system=>(
-              <button type="button" key={system.key} className={"domain-choice"+(selectedDomainKey===system.key?" selected":"")} aria-pressed={selectedDomainKey===system.key} onClick={()=>setSelectedDomainKey(system.key)}>
+              <button type="button" key={system.key} disabled={system.maintenanceMode===true} className={"domain-choice"+(selectedDomainKey===system.key?" selected":"")} aria-pressed={selectedDomainKey===system.key} onClick={()=>setSelectedDomainKey(system.key)}>
                 <span className="domain-choice-icon"><SystemLogo /></span>
-                <span className="domain-choice-copy"><strong>{system.name}</strong><small>{system.pageIds.length} صفحة متاحة</small></span>
-                <span className="domain-choice-check">{selectedDomainKey===system.key?"✓":""}</span>
+                <span className="domain-choice-copy"><strong>{system.name}</strong><small>{system.maintenanceMode===true?(system.maintenanceMessage?.trim()||"غير متاح حاليًا"):system.pageIds.length+" صفحة متاحة"}</small></span>
+                <span className="domain-choice-check">{system.maintenanceMode===true?"⏸":selectedDomainKey===system.key?"✓":""}</span>
               </button>
             ))}
             {enabledCustomDomains.map(domain=>{
@@ -1525,6 +1530,7 @@ export default function HomePage() {
   const domainAllowsPage = (page: string) => page === "ملاحظاتي" || isPrivilegedPageUser || domainPageIds.has("page:" + page) || domainPages.some(entry => entry.targetPage === page);
   const canViewActivePage = activePage === "الرئيسية" || (domainAllowsPage(activePage) && roleAllowsPage(activePage));
   const activeDashboardSystem = platformCatalog.systems.find(system => system.enabled && system.key === auth.user.businessDomainKey);
+  const activeSystemMaintenance = platformCatalog.systems.find(system => system.key === auth.user.businessDomainKey && system.enabled && system.maintenanceMode === true);
   const activeDashboardCards = (activeDashboardSystem?.dashboardCards || []).filter(card =>
     card.enabled && domainPages.some(page => page.targetPage === card.targetPage) && domainAllowsPage(card.targetPage) && roleAllowsPage(card.targetPage)
   );
@@ -1682,7 +1688,16 @@ export default function HomePage() {
                 {pendingCount > 0 && <b>{pendingCount} عملية تنتظر المزامنة</b>}
               </div>
             )}
-            {pageIsHome ? (
+            {activeSystemMaintenance ? (
+              <div className="dashboard-content">
+                <section className="panel" style={{maxWidth:760,margin:"48px auto",padding:32,textAlign:"center",border:"1px solid #e4d7f5"}}>
+                  <div style={{fontSize:42,marginBottom:12}}>⏸</div>
+                  <h2 style={{margin:"0 0 12px"}}>{activeSystemMaintenance.name}</h2>
+                  <p style={{fontSize:18,lineHeight:1.9,whiteSpace:"pre-wrap",margin:0}}>{activeSystemMaintenance.maintenanceMessage?.trim() || "هذا النظام غير متاح حاليًا."}</p>
+                  <small style={{display:"block",marginTop:16,color:"#777"}}>يرجى المحاولة مرة أخرى لاحقًا.</small>
+                </section>
+              </div>
+            ) : pageIsHome ? (
               <div className="dashboard-content">
                 <LicenseHomeCard status={licenseStatus === "active" ? "active" : "trial"} platform={licensePlatform} deviceId={licenseDeviceId} trialEndsAt={licenseTrialEndsAt} linkStatus={licenseLinkStatus} username={auth.user.username} auth={auth} onRetry={() => refreshLicense(auth)} />
                 <section className="welcome-row">
