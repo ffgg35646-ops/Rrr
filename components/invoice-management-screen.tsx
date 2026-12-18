@@ -82,7 +82,6 @@ export default function InvoiceManagementScreen(props: Props) {
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search);
   const [statusFilter, setStatusFilter] = useState("");
-  const [filterOpen, setFilterOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [selectedInvoiceIds, setSelectedInvoiceIds] = useState<string[]>([]);
@@ -900,7 +899,6 @@ export default function InvoiceManagementScreen(props: Props) {
       <div className="rrr-invoice-toolbar">
         <div className="rrr-invoice-toolbar-actions">
           <Action onClick={openCreate}>＋ إضافة</Action>
-          <Action kind="secondary" onClick={() => setFilterOpen((value) => !value)}>⌕ البحث والتصفية</Action>
         </div>
         <div className="rrr-invoice-breadcrumb"><span>الرئيسية</span><i>‹</i><span>{isSale ? "المبيعات" : "المشتريات"}</span><i>‹</i><b>{name}</b></div>
       </div>
@@ -909,7 +907,7 @@ export default function InvoiceManagementScreen(props: Props) {
         <button type="button" className={listMode === "invoices" ? "active" : ""} onClick={() => { setListMode("invoices"); setPage(1); }}>الفواتير الصادرة <span>{invoices.length}</span></button>
         <button type="button" className={listMode === "drafts" ? "active" : ""} onClick={() => { setListMode("drafts"); setPage(1); }}>المسودات <span>{drafts.length}</span></button>
       </div>
-      {filterOpen && <div className="rrr-invoice-filters">
+      {listMode === "invoices" && <div className="rrr-invoice-filters">
         <Field label="رقم الفاتورة أو اسم الطرف"><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="ابحث برقم الفاتورة أو الاسم أو الهاتف" /></Field>
         <Field label="حالة الدفع"><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }}><option value="">كل الحالات</option><option value="مدفوعة">مدفوعة</option><option value="مدفوعة جزئيًا">مدفوعة جزئيًا</option><option value="آجلة">آجلة</option><option value="ملغاة">ملغاة</option></select></Field>
         <Action kind="secondary" onClick={resetFilters}>إعادة ضبط</Action>
