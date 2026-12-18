@@ -4758,7 +4758,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const isReturn = originalName === "مرتجع مبيعات" || originalName === "مرتجع مشتريات";
       if (!["المبيعات", "المشتريات", "مرتجع مبيعات", "مرتجع مشتريات"].includes(originalName)) throw new Error("نوع الفاتورة غير صالح للإلغاء.");
       if (state.docs.some((entry) => entry.refId === invoiceId && entry.status !== "cancelled")) throw new Error("لا يمكن إلغاء الفاتورة لوجود مرتجع نشط مرتبط بها. ألغِ المرتجع أولًا.");
-      if (state.vouchers.some((voucher) => (voucher.allocations || []).some((allocation) => allocation.invoiceId === invoiceId))) throw new Error("لا يمكن إلغاء الفاتورة لوجود سند قبض أو صرف موزع عليها.");
+      if (!payload.allowAllocatedVouchers && state.vouchers.some((voucher) => (voucher.allocations || []).some((allocation) => allocation.invoiceId === invoiceId))) throw new Error("لا يمكن إلغاء الفاتورة لوجود سند قبض أو صرف موزع عليها.");
       if (state.purchaseOrders.some((order) => order.convertedInvoiceId === invoiceId)) throw new Error("لا يمكن إلغاء فاتورة مرتبطة بأمر شراء مستلم.");
       if (state.deliveryOrders.some((order) => order.invoiceId === invoiceId)) throw new Error("لا يمكن إلغاء فاتورة مرتبطة بطلب شحن مُسلّم.");
       const cancellationDate = String(opDate).slice(0, 10);
@@ -4882,20 +4882,35 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const originalName = String(original.originalName || original.name);
       if (String(replacementInput.name || "") !== originalName) throw new Error("لا يمكن تغيير نوع الفاتورة أثناء التصحيح.");
       if (String(replacementInput.branchId || "") !== String(original.branchId || "")) throw new Error("يجب أن تظل الفاتورة المصححة في نفس الفرع.");
-      if (!correctionReason) throw new Error("سبب تعديل الفاتورة مطلوب.");
       if (String(replacementInput.id || "") === invoiceId || state.docs.some((entry) => entry.id === String(replacementInput.id || ""))) {
         throw new Error("يجب إنشاء معرف جديد للفاتورة المصححة.");
       }
+      const linkedVoucherRows = state.vouchers.flatMap((voucher) =>
+        (voucher.allocations || [])
+          .filter((allocation) => allocation.invoiceId === invoiceId)
+          .map((allocation) => ({ voucherId: voucher.id, amount: Number(allocation.amount || 0) }))
+      );
+      const directPaid = Array.isArray(replacementInput.paymentParts)
+        ? totalOf(replacementInput.paymentParts, (part) => Number(part.amount))
+        : Number(replacementInput.pay) >= 0 ? Number(replacementInput.total || 0) : 0;
+      if (!Number.isFinite(directPaid) || directPaid < 0 || directPaid > Number(replacementInput.total || 0) + 0.01) {
+        throw new Error("قيمة المدفوع في الفاتورة المصححة غير صحيحة.");
+      }
+      // Detach allocations only inside this atomic correction. The voucher cash and
+      // journal remain untouched; allocations are reattached to the replacement below.
+      state.vouchers.forEach((voucher) => {
+        voucher.allocations = (voucher.allocations || []).filter((allocation) => allocation.invoiceId !== invoiceId);
+      });
       const cancelled = applyShopOperation(state, {
         id: operation.id + "-cancel-original",
         type: "invoice.cancel",
         createdAt: operation.createdAt || nowIso(),
-        payload: { invoiceId, reason: "تصحيح الفاتورة: " + correctionReason, cancelledBy: payload.cancelledBy }
+        payload: { invoiceId, reason: "تصحيح الفاتورة" + (correctionReason ? ": " + correctionReason : ""), cancelledBy: payload.cancelledBy }
       });
       const replacement: InvoiceDoc = {
         ...replacementInput,
         supersedesInvoiceId: invoiceId,
-        correctionReason,
+        correctionReason: correctionReason || undefined,
         originalName: undefined,
         status: "active"
       };
@@ -4905,8 +4920,22 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         createdAt: operation.createdAt || nowIso(),
         payload: { invoice: replacement }
       });
+      const newInvoice = corrected.docs.find((entry) => entry.id === String(replacement.id));
       const oldInvoice = corrected.docs.find((entry) => entry.id === invoiceId);
-      if (!oldInvoice) throw new Error("تعذر ربط الفاتورة المصححة بالفاتورة الأصلية.");
+      if (!oldInvoice || !newInvoice) throw new Error("تعذر ربط الفاتورة المصححة بالفاتورة الأصلية.");
+      let voucherCapacity = Math.max(0, Number(newInvoice.total || 0) - directPaid);
+      let transferredVoucherPaid = 0;
+      linkedVoucherRows.forEach((row) => {
+        const voucher = corrected.vouchers.find((entry) => entry.id === row.voucherId);
+        if (!voucher || voucherCapacity <= 0 || row.amount <= 0) return;
+        const moved = Math.min(row.amount, voucherCapacity);
+        if (moved > 0) {
+          voucher.allocations = [...(voucher.allocations || []), { invoiceId: newInvoice.id, amount: Math.round(moved * 100) / 100 }];
+          voucherCapacity = Math.round((voucherCapacity - moved) * 100) / 100;
+          transferredVoucherPaid = Math.round((transferredVoucherPaid + moved) * 100) / 100;
+        }
+      });
+      newInvoice.paidAmount = Math.min(Number(newInvoice.total || 0), Math.round((directPaid + transferredVoucherPaid) * 100) / 100);
       oldInvoice.replacedByInvoiceId = String(replacement.id);
       Object.assign(state, corrected);
       break;
