@@ -851,7 +851,6 @@ export default function InvoiceManagementScreen(props: Props) {
   };
   const printableRows = (doc: InvoiceDoc) => doc.cart.map((line, index) => {
     const item = itemOf(line);
-    const variant = item?.variants?.find((entry) => entry.id === line.variantId);
     const displayName = item?.n || "—";
     return <tr key={doc.id + "-print-" + index}>
       <td>{index + 1}</td>
@@ -1002,8 +1001,7 @@ export default function InvoiceManagementScreen(props: Props) {
           <div className="rrr-invoice-items-table-wrap"><table className="rrr-invoice-items-table"><thead><tr><th></th><th>المنتج</th><th className={warehouseMode === "per-item" ? "" : "hidden"}>المستودع</th><th>الوصف</th><th>الكمية</th><th>الوحدة</th><th>السعر</th><th>الخصم</th><th>الضريبة</th><th>الإجمالي</th></tr></thead><tbody>
             {cart.map((line, index) => {
               const item = itemOf(line);
-              const variant = item?.variants?.find((entry) => entry.id === line.variantId);
-              return <tr key={line.itemId + "::" + String(line.variantId || "") + "::" + index}>
+                        return <tr key={line.itemId + "::" + String(line.variantId || "") + "::" + index}>
                 <td><button type="button" className="rrr-invoice-remove-line" onClick={() => setCart((old) => old.filter((_, row) => row !== index))} aria-label="حذف البند">×</button></td>
                 <td><b>{item?.n || "منتج غير موجود"}</b></td>
                 <td className={warehouseMode === "per-item" ? "" : "hidden"}><select value={line.branchId || branchId} onChange={(event) => setExistingLine(index, { branchId: event.target.value })}>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</select></td>
