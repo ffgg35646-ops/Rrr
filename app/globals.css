@@ -2523,3 +2523,10 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .rrr-invoice-paper-company { display:grid; justify-items:start; gap:2px; min-width:0; }
 .rrr-invoice-paper-company img { display:block; width:auto; max-width:132px; height:auto; max-height:68px; object-fit:contain; margin-bottom:4px; }
 .rrr-invoice-paper-company h1 { margin:0 0 4px; }
+
+
+/* Public website download link; intentionally hidden inside the Windows app. */
+.website-download-link{position:absolute;top:22px;right:clamp(14px,3vw,36px);z-index:2;display:inline-flex;align-items:center;justify-content:center;gap:9px;padding:11px 17px;border:1px solid #d8c8ec;border-radius:12px;background:#fff;color:#45216d;text-decoration:none;font-size:14px;font-weight:800;box-shadow:0 8px 24px #28104414;transition:background .18s ease,transform .18s ease}
+.website-download-link:hover{background:#f5effc;transform:translateY(-1px)}
+.website-download-link span{font-size:18px;line-height:1}
+@media(max-width:520px){.website-download-link{top:10px;right:10px;padding:9px 12px;font-size:12px}.login-screen:has(.website-download-link){padding-top:66px}}
