@@ -81,7 +81,7 @@ const DOMAIN_ICON_PATHS: Record<string, string> = {
 };
 
 function businessDomainIconKey(key: string, name = ""): string {
-  if (DOMAIN_ICON_PATHS[key]) return key;
+  if (key !== "custom" && DOMAIN_ICON_PATHS[key]) return key;
   const value = name.toLocaleLowerCase();
   if (/مطعم|مقهى|كافيه|مخبز|طعام|restaurant|cafe/.test(value)) return "restaurant";
   if (/ملابس|أزياء|أقمشة|clothing|fashion/.test(value)) return "clothing-commerce";
@@ -1531,7 +1531,7 @@ export default function HomePage() {
               );
             })}
             <button type="button" className={"domain-choice domain-choice-custom"+(selectedDomainKey==="custom"&&!selectedCustomDomainIsManaged?" selected":"")} aria-pressed={selectedDomainKey==="custom"&&!selectedCustomDomainIsManaged} onClick={()=>{setSelectedDomainKey("custom");if(selectedCustomDomainIsManaged)setCustomDomainName("");}}>
-              <span className="domain-choice-icon" aria-hidden="true">🧩</span>
+              <span className="domain-choice-icon" aria-hidden="true"><BusinessDomainIcon domainKey="custom" name="مجال باسم مخصص" /></span>
               <span className="domain-choice-copy"><strong>مجال باسم مخصص</strong><small>اكتب اسمًا غير موجود بالقائمة</small></span>
               <span className="domain-choice-check">{selectedDomainKey==="custom"&&!selectedCustomDomainIsManaged?"✓":""}</span>
             </button>
