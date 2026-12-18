@@ -887,9 +887,8 @@ export default function HomePage() {
       await localDb().kv.put({ key: "auth", value: nextSession });
       setAuth(nextSession);
       setShowDomainChooser(false);
-      // Selecting or changing a business domain should land on the dashboard,
-      // not jump directly into a default operational page such as Sales.
-      setActivePage("الرئيسية");
+      const selectedDomain = platformCatalog.systems.find(item => item.enabled && item.key === selectedDomainKey);
+      setActivePage(selectedDomain?.targetPage || "الرئيسية");
       setDomainError("");
     } catch (error) {
       setDomainError(error instanceof Error ? error.message : "تعذر حفظ المجال.");
