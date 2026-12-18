@@ -21,6 +21,7 @@ export type Party = {
   creditLimit?: number;
   contactName?: string; email?: string; address1?: string; address2?: string; district?: string; responsibleUserId?: string;
   city?: string; postalCode?: string; province?: string; country?: string; notes?: string;
+  createdAt?: string;
   contacts?: PartyContact[]; attachments?: PartyAttachment[]; customData?: Record<string, string>;
 };
 export type InvoiceLine = { itemId: string; variantId?: string; q: number; p: number; cost: number; description?: string; unit?: string; discount?: number; discountType?: "p" | "v"; taxId?: string; taxRate?: number; taxIncluded?: boolean; branchId?: string };
@@ -3813,6 +3814,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           c: Number(input.c) === 1 ? 1 : 0,
           ...(partyBranchId ? { branchId: partyBranchId } : {}),
           bal: balance,
+          createdAt: existing?.createdAt || input.createdAt || opDate,
           customData,
           ...(responsibleEmployeeEnabled ? {} : { responsibleUserId: undefined })
         });
@@ -3828,6 +3830,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           c: Number(input.c) === 1 ? 1 : 0,
           ...(partyBranchId ? { branchId: partyBranchId } : {}),
           bal: openingBalance,
+          createdAt: String(input.createdAt || opDate),
           customData,
           responsibleUserId: responsibleEmployeeEnabled ? input.responsibleUserId : undefined,
           contacts: Array.isArray(input.contacts) ? input.contacts : [],
@@ -3842,6 +3845,25 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const party = state.parties.find((x) => x.id === String(payload.partyId));
       if (!party) throw new Error("الحساب غير موجود.");
       party.off = Boolean(payload.off);
+      break;
+    }
+    case "party.delete": {
+      const partyId = String(payload.partyId || "");
+      const party = state.parties.find((entry) => entry.id === partyId);
+      if (!party || party.c !== 1) throw new Error("العميل غير موجود.");
+      const hasPartyReference = (value: unknown): boolean => {
+        if (Array.isArray(value)) return value.some(hasPartyReference);
+        if (!value || typeof value !== "object") return false;
+        return Object.entries(value as Record<string, unknown>).some(([key, nested]) => {
+          if (["partyId", "customerId", "clientId", "supplierId"].includes(key) && String(nested || "") === partyId) return true;
+          return hasPartyReference(nested);
+        });
+      };
+      const historical = [state.docs, state.vouchers, state.partyLog, state.quotes, state.purchaseOrders, state.deliveryOrders, state.checks, state.businessSystems];
+      if (historical.some(hasPartyReference) || Number(party.bal || 0) !== 0) {
+        throw new Error("لا يمكن حذف العميل نهائيًا لأنه مرتبط بفواتير أو تحصيلات أو حركات مالية أو مستندات محفوظة. استخدم إيقاف العميل بدلًا من الحذف.");
+      }
+      state.parties = state.parties.filter((entry) => entry.id !== partyId);
       break;
     }
     case "system.settings.save": {
