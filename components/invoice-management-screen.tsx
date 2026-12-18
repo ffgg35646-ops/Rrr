@@ -237,7 +237,7 @@ export default function InvoiceManagementScreen(props: Props) {
     if (doc.status === "cancelled" || String(doc.name).startsWith("ملغي:")) return "ملغاة";
     const paid = paidFor(doc);
     if (paid >= amount(doc.total) - 0.01) return "مدفوعة";
-    if (paid > 0) return "مدفوعة جزئياً";
+    if (paid > 0) return "مدفوعة جزئيًا";
     return "آجلة";
   }
   const availableReturnQuantityInBranch = (sourceDoc: InvoiceDoc, itemId: string, variantId: string | undefined, branchId?: string) => {
@@ -899,7 +899,7 @@ export default function InvoiceManagementScreen(props: Props) {
       </div>
       {filterOpen && <div className="rrr-invoice-filters">
         <Field label="رقم الفاتورة أو اسم الطرف"><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="ابحث برقم الفاتورة أو الاسم أو الهاتف" /></Field>
-        <Field label="حالة الدفع"><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }}><option value="">كل الحالات</option><option value="مدفوعة">مدفوعة</option><option value="مدفوعة جزئياً">مدفوعة جزئيًا</option><option value="آجلة">آجلة</option><option value="ملغاة">ملغاة</option></select></Field>
+        <Field label="حالة الدفع"><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }}><option value="">كل الحالات</option><option value="مدفوعة">مدفوعة</option><option value="مدفوعة جزئيًا">مدفوعة جزئيًا</option><option value="آجلة">آجلة</option><option value="ملغاة">ملغاة</option></select></Field>
         <Action kind="secondary" onClick={resetFilters}>إعادة ضبط</Action>
       </div>}
       {listMode === "invoices" ? <div className="rrr-invoice-table-wrap">
@@ -929,7 +929,7 @@ export default function InvoiceManagementScreen(props: Props) {
                     <button type="button" className="danger" onClick={() => void deleteInvoice(doc)} disabled={doc.status === "cancelled"}>حذف الفاتورة</button>
                   </div></details>
                 </div></td>
-                <td><div className="rrr-invoice-status-stack"><span className={"rrr-invoice-badge " + (doc.status === "cancelled" ? "danger" : "success")}>{doc.status === "cancelled" ? "ملغاة" : "سارية"}</span><span className={"rrr-invoice-badge " + (paymentStatus === "مدفوعة" ? "paid" : paymentStatus === "مدفوعة جزئياً" ? "partial" : paymentStatus === "ملغاة" ? "danger" : "neutral")}>{paymentStatus}</span>{stockCount > 0 && <span className="rrr-invoice-stock-mini">حركة مخزون</span>}</div></td>
+                <td><div className="rrr-invoice-status-stack"><span className={"rrr-invoice-badge " + (doc.status === "cancelled" ? "danger" : "success")}>{doc.status === "cancelled" ? "ملغاة" : "سارية"}</span><span className={"rrr-invoice-badge " + (paymentStatus === "مدفوعة" ? "paid" : paymentStatus === "مدفوعة جزئيًا" ? "partial" : paymentStatus === "ملغاة" ? "danger" : "neutral")}>{paymentStatus}</span>{stockCount > 0 && <span className="rrr-invoice-stock-mini">حركة مخزون</span>}</div></td>
                 <td>{dateLabel(doc.date)}</td>
                 <td><strong>{money(doc.total)}</strong><small>المتبقي {money(Math.max(0, amount(doc.total) - paidFor(doc)))}</small></td>
                 <td><b className="rrr-invoice-code">{doc.code || doc.id}</b><small>{party?.n || "طرف غير موجود"}{party?.phone ? " · " + party.phone : ""}</small></td>
