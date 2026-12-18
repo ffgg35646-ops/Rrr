@@ -600,7 +600,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const customerRows = snapshot.parties.filter((party) => party.c === 1);
     const filteredCustomers = customerRows.filter((party) => {
       const statusMatches = customerStatus === "all" || (customerStatus === "active" ? !party.off : Boolean(party.off));
-      const searchable = [party.n, party.code, party.phone, party.email, party.mobile, party.nationalId, party.taxNumber, party.commercialRegister, party.contactName, party.address1, party.address2, party.district, party.city, party.province, party.postalCode, party.country, party.notes].map((value) => String(value || "")).join(" ").toLocaleLowerCase();
+      const searchable = [party.n, party.code, party.phone, party.email, party.nationalId, party.taxNumber, party.commercialRegister, party.contactName, party.address1, party.address2, party.district, party.city, party.province, party.postalCode, party.country, party.notes].map((value) => String(value || "")).join(" ").toLocaleLowerCase();
       return statusMatches && searchable.includes(customerSearch.trim().toLocaleLowerCase());
     });
     const customerPageSize = 7;
@@ -873,14 +873,13 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           <td>{party.n}</td>
           <td>{party.code || "—"}</td>
           <td>{party.kind || "فردي"}</td>
-          <td>{party.phone || party.mobile || "—"}</td>
+          <td>{party.phone || "—"}</td>
           <td>{party.email || "—"}</td>
           <td>{[party.address1, party.address2, party.district, party.city, party.province, party.country].filter(Boolean).join("، ") || "—"}</td>
           <td>{party.createdAt && Number.isFinite(Date.parse(party.createdAt)) ? new Date(party.createdAt).toLocaleDateString("ar-EG") : "—"}</td>
           <td>{formatMoney(party.bal)}</td>
           <td><span className="erp-tag">{party.off ? "موقوف" : "نشط"}</span></td>
           <td className="erp-actions">
-            <Action kind="secondary" onClick={() => { setDraft({ ...blank(), ...party, name: party.n, opening: String(party.bal || 0), phone: party.phone || "", mobile: party.phone || "" }); setCodeEditable(true); window.scrollTo({ top: 0, behavior: "smooth" }); }}>عرض البيانات</Action>
             <Action kind="danger" onClick={() => void removeCustomer(party)}>حذف نهائي</Action>
           </td>
         </tr>)}
