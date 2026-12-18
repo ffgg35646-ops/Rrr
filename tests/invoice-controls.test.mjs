@@ -412,3 +412,85 @@ test("partial sales and purchase returns restore only returned stock and offset 
   assert.equal(state.items[0].stock["branch-main"], 10);
   assert.equal(state.parties.find((entry) => entry.id === "party-supplier-cash").bal, 30);
 });
+
+
+test("invoice correction keeps allocated receipt vouchers and recalculates the remaining balance", () => {
+  let state = withItem();
+  state = applyShopOperation(state, operation("invoice.create", {
+    invoice: invoice({
+      cart: [{ itemId: "invoice-test-item", q: 5, p: 20, cost: 10 }],
+      total: 100,
+      pay: -1
+    })
+  }, "invoice-before-voucher-correction"));
+  state = applyShopOperation(state, operation("voucher.create", {
+    voucher: {
+      id: "invoice-correction-receipt",
+      type: "قبض من عميل",
+      partyId: "party-cash",
+      parts: [50, 0, 0],
+      note: "تحصيل سابق",
+      date: "2026-12-14",
+      allocations: [{ invoiceId: "invoice-test-1", amount: 50 }]
+    }
+  }, "receipt-before-correction"));
+
+  state = applyShopOperation(state, operation("invoice.replace", {
+    invoiceId: "invoice-test-1",
+    replacement: invoice({
+      id: "invoice-test-corrected",
+      code: "INV-TEST-CORRECTED",
+      cart: [{ itemId: "invoice-test-item", q: 4.5, p: 20, cost: 9999 }],
+      total: 90,
+      pay: -1,
+      paymentParts: [{ account: 0, amount: 20 }],
+      paidAmount: 20,
+      createdAt: "2026-12-14T12:30:00.000Z"
+    })
+  }, "correct-invoice-with-receipt", "2026-12-14T12:30:00.000Z"));
+
+  const original = state.docs.find((entry) => entry.id === "invoice-test-1");
+  const corrected = state.docs.find((entry) => entry.id === "invoice-test-corrected");
+  const receipt = state.vouchers.find((entry) => entry.id === "invoice-correction-receipt");
+  assert.equal(original.status, "cancelled");
+  assert.equal(corrected.total, 90);
+  assert.equal(corrected.paidAmount, 70);
+  assert.equal(state.parties.find((entry) => entry.id === "party-cash").bal, 20);
+  assert.equal(state.balances[0], 70);
+  assert.deepEqual(receipt.allocations, [{ invoiceId: "invoice-test-corrected", amount: 50 }]);
+  assert.equal(state.items[0].stock["branch-main"], 5.5);
+});
+
+test("returning 90 of 100 sold units reduces invoice due and restores 90 units to stock", () => {
+  let state = withItem();
+  state.items[0].stock["branch-main"] = 1000;
+  state = applyShopOperation(state, operation("invoice.create", {
+    invoice: invoice({
+      cart: [{ itemId: "invoice-test-item", q: 100, p: 1, cost: 10 }],
+      total: 100,
+      pay: -1,
+      paymentParts: [{ account: 0, amount: 50 }],
+      paidAmount: 50
+    })
+  }, "invoice-for-90-unit-return"));
+
+  state = applyShopOperation(state, operation("invoice.create", {
+    invoice: invoice({
+      id: "invoice-return-90",
+      code: "INV-RETURN-090",
+      name: "مرتجع مبيعات",
+      cart: [{ itemId: "invoice-test-item", q: 90, p: 1, cost: 10 }],
+      total: 90,
+      pay: 0,
+      refId: "invoice-test-1",
+      reason: "إرجاع 90 قطعة"
+    })
+  }, "create-90-unit-return", "2026-12-14T12:30:00.000Z"));
+
+  const returned = state.docs.find((entry) => entry.id === "invoice-return-90");
+  assert.equal(returned.total, 90);
+  assert.equal(returned.returnDueOffset, 50);
+  assert.equal(state.items[0].stock["branch-main"], 990);
+  assert.equal(state.parties.find((entry) => entry.id === "party-cash").bal, 0);
+  assert.equal(state.balances[0], 10);
+});

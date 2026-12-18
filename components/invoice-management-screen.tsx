@@ -195,10 +195,15 @@ export default function InvoiceManagementScreen(props: Props) {
   });
   const paymentAmounts = paymentValues.map((value) => Math.max(0, amount(value)));
   const paymentTotal = paymentAmounts.reduce((sum, value) => sum + value, 0);
-  const initialPaid = isSale && !isReturn
-    ? paymentMode === "full" ? finalInvoiceTotal : paymentMode === "partial" ? paymentTotal : 0
+  const editingVoucherPaid = editingInvoiceId
+    ? snapshot.vouchers.filter((voucher) => !voucher.cancelledAt && !voucher.off).reduce((sum, voucher) => sum + (voucher.allocations || [])
+      .filter((allocation) => allocation.invoiceId === editingInvoiceId)
+      .reduce((partSum, allocation) => partSum + amount(allocation.amount), 0), 0)
     : 0;
-  const dueAmount = Math.max(0, finalInvoiceTotal - initialPaid);
+  const initialPaid = isSale && !isReturn
+    ? paymentMode === "full" ? Math.max(0, finalInvoiceTotal - editingVoucherPaid) : paymentMode === "partial" ? paymentTotal : 0
+    : 0;
+  const dueAmount = Math.max(0, finalInvoiceTotal - editingVoucherPaid - initialPaid);
   const templates = snapshot.systemSettings.invoiceTemplates || [];
   const availableTemplates: TemplateOption[] = [...builtinTemplates, ...templates];
   const rawPrinter = rawPreferences.printer && typeof rawPreferences.printer === "object" ? rawPreferences.printer as Record<string, unknown> : {};
@@ -401,9 +406,7 @@ export default function InvoiceManagementScreen(props: Props) {
     loadDraft(pendingDraft);
   }, [drafts]);
   const loadInvoiceForEdit = (doc: InvoiceDoc) => {
-    const hasAllocatedReceipts = snapshot.vouchers.some((voucher) => (voucher.allocations || []).some((row) => row.invoiceId === doc.id));
     if (doc.status === "cancelled") return tell("لا يمكن تصحيح فاتورة ملغاة.", true);
-    if (hasAllocatedReceipts) return tell("لا يمكن تعديل الفاتورة مباشرة لوجود سند قبض موزع عليها. راجع تخصيص السند أولًا؛ أما الدفعات المسجلة داخل الفاتورة فيمكن تعديلها مع الحفاظ عليها.", true);
     clearEditor();
     setEditingInvoiceId(doc.id);
     setEditingReason("");
@@ -597,7 +600,7 @@ export default function InvoiceManagementScreen(props: Props) {
     if (requiresDiscountApproval && !canApproveDiscount) return tell("الخصم تجاوز الحد المسموح (" + discountLimit + "%). يلزم اعتماد مدير مخوّل.", true);
     if (requiresDiscountApproval && !window.confirm("الخصم تجاوز الحد المسموح (" + discountLimit + "%). هل تعتمد إصدار الفاتورة كمدير؟")) return;
     if (!isReturn && discountValue > gross + 0.01) return tell("إجمالي الخصم أكبر من قيمة البنود.", true);
-    if (isSale && !isReturn && paymentMode === "partial" && (paymentTotal <= 0 || paymentTotal > total + 0.01)) return tell("إجمالي الدفعات الجزئية يجب أن يكون أكبر من صفر ولا يتجاوز صافي الفاتورة.", true);
+    if (isSale && !isReturn && paymentMode === "partial" && (paymentTotal <= 0 || paymentTotal > total - editingVoucherPaid + 0.01)) return tell("إجمالي الدفعات الجديدة يجب أن يكون أكبر من صفر ولا يتجاوز المتبقي بعد التحصيلات السابقة.", true);
     if (isSale && !isReturn && paymentMode === "full" && total <= 0) return tell("إجمالي الفاتورة غير صحيح.", true);
     if (total <= 0) return tell("صافي الفاتورة يجب أن يكون أكبر من صفر.", true);
     if (isReturn && sourceDoc) {
@@ -608,16 +611,16 @@ export default function InvoiceManagementScreen(props: Props) {
       ? paymentMode === "credit" ? undefined
         : paymentMode === "partial"
           ? paymentAmounts.map((value, account) => ({ account, amount: value })).filter((part) => part.amount > 0)
-          : [{ account: Number(paymentAccount), amount: total }]
+          : [{ account: Number(paymentAccount), amount: Math.max(0, total - editingVoucherPaid) }]
       : undefined;
     const paid = isSale && !isReturn
-      ? paymentMode === "full" ? total : paymentMode === "partial" ? (paidParts || []).reduce((sum, part) => sum + part.amount, 0) : 0
+      ? paymentMode === "full" ? Math.max(0, total - editingVoucherPaid) : paymentMode === "partial" ? (paidParts || []).reduce((sum, part) => sum + part.amount, 0) : 0
       : 0;
     const payValue = isSale && !isReturn
-      ? paymentMode === "credit" || (paymentMode === "partial" && paid < total - 0.01) ? -1
+      ? paymentMode === "credit" || (paymentMode === "partial" && paid + editingVoucherPaid < total - 0.01) ? -1
         : paymentMode === "full" ? Number(paymentAccount)
         : (paidParts?.find((part) => part.amount > 0)?.account ?? -1)
-      : Number(paymentAccount);
+      : editingInvoiceId && editingVoucherPaid > 0 ? -1 : Number(paymentAccount);
     const invoice: InvoiceDoc = {
       id: makeId(),
       code: invoiceCode.trim() || getInvoiceCode(invoiceDate),
@@ -1028,7 +1031,7 @@ export default function InvoiceManagementScreen(props: Props) {
                 <Field label="حالة الدفع"><select value={paymentMode} onChange={(event) => setPaymentMode(event.target.value as "full" | "partial" | "credit")}><option value="full">مدفوعة بالكامل</option><option value="partial">مدفوعة جزئيًا / دفع موزع</option><option value="credit">آجل على حساب العميل</option></select></Field>
                 {paymentMode === "full" && <Field label="طريقة الدفع"><select value={paymentAccount} onChange={(event) => setPaymentAccount(event.target.value)}>{paymentMethods.length ? paymentMethods.map((method) => <option key={method.id} value={accountForMethod(method)}>{method.name}</option>) : paymentAccountNames.map((label, index) => <option key={label} value={index}>{label}</option>)}</select></Field>}
                 {paymentMode === "partial" && <div className="rrr-invoice-payment-grid">{paymentAccountNames.map((label, index) => <Field key={label} label={label + " · مبلغ التحصيل"}><input type="number" min="0" step="0.01" value={paymentValues[index]} onChange={(event) => setPaymentValues((old) => old.map((value, row) => row === index ? event.target.value : value) as [string, string, string])} /></Field>)}</div>}
-                <div className="rrr-invoice-payment-summary"><p>الإجمالي النهائي: {money(finalInvoiceTotal)} · المدفوع الآن: {money(initialPaid)} · المتبقي: {money(dueAmount)}</p><strong>حالة الفاتورة بعد الإصدار: {dueAmount <= 0.01 ? "مدفوعة بالكامل" : initialPaid > 0 ? "مدفوعة جزئيًا" : "آجلة"}</strong><small>مثال: فاتورة 200 ج.م ودفع العميل 100 ج.م تُسجل «مدفوعة جزئيًا»، وعند تحصيل الـ100 ج.م المتبقية تتحول تلقائيًا إلى «مدفوعة بالكامل».</small><p>التحصيل اللاحق يسجل كسند قبض مرتبط بهذه الفاتورة ويحدّث الحالة تلقائيًا.</p></div>
+                <div className="rrr-invoice-payment-summary"><p>الإجمالي النهائي: {money(finalInvoiceTotal)} · التحصيلات السابقة بالسندات: {money(editingVoucherPaid)} · المدفوع المباشر: {money(initialPaid)} · إجمالي المدفوع: {money(editingVoucherPaid + initialPaid)} · المتبقي: {money(dueAmount)}</p><strong>حالة الفاتورة بعد الإصدار: {dueAmount <= 0.01 ? "مدفوعة بالكامل" : editingVoucherPaid + initialPaid > 0 ? "مدفوعة جزئيًا" : "آجلة"}</strong><small>يمكنك تعديل الكميات والأسعار وإضافة منتجات، وتعديل الدفعات المباشرة؛ وتظل سندات القبض السابقة محفوظة ومرتبطة بالفاتورة المصححة.</small><p>التحصيل اللاحق يسجل كسند قبض مرتبط بهذه الفاتورة ويحدّث الحالة تلقائيًا.</p></div>
               </> : <Field label="الحساب المستخدم"><select value={paymentAccount} onChange={(event) => setPaymentAccount(event.target.value)}><option value="-1">آجل على حساب {isSale ? "العميل" : "المورد"}</option>{paymentAccountNames.map((label, index) => <option key={label} value={index}>{label}</option>)}</select></Field>}
             </div>}
             {bottomTab === "discount" && <div className="rrr-invoice-tab-pane">
@@ -1046,7 +1049,7 @@ export default function InvoiceManagementScreen(props: Props) {
             {shippingValue > 0 && <div><span>الشحن</span><b>{money(shippingValue)}</b></div>}
             {settlementValue > 0 && <div><span>التسوية</span><b>{money(settlementValue)}</b></div>}
             <div className="grand"><span>الإجمالي النهائي</span><strong>{money(total)}</strong></div>
-            {isSale && !isReturn && <div><span>المدفوع الآن</span><b>{money(initialPaid)}</b></div>}
+            {isSale && !isReturn && <div><span>إجمالي المدفوع</span><b>{money(editingVoucherPaid + initialPaid)}</b></div>}
             {isSale && !isReturn && <div><span>المتبقي</span><b>{money(dueAmount)}</b></div>}
           </aside>
         </div>
