@@ -869,14 +869,24 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         <Field label="بحث عن عميل"><TextInput value={customerSearch} onChange={(event) => { setCustomerSearch(event.target.value); setCustomerPage(1); }} placeholder="الاسم أو الكود أو الهاتف أو البريد أو العنوان..." /></Field>
         <Field label="حالة العميل"><SelectInput value={customerStatus} onChange={(event) => { setCustomerStatus(event.target.value); setCustomerPage(1); }}><option value="all">كل العملاء</option><option value="active">النشطون</option><option value="inactive">الموقوفون</option></SelectInput></Field>
       </div>
-      <DataTable headers={["اسم العميل","الكود","النوع","الهاتف / الجوال","البريد الإلكتروني","العنوان","تاريخ التسجيل","الرصيد","الحالة","الإجراءات"]}>
+      <DataTable headers={["اسم العميل","الكود","النوع","الهاتف","البريد الإلكتروني","العنوان","بيانات إضافية","تاريخ التسجيل","الرصيد","الحالة","الإجراءات"]}>
         {visibleCustomers.map((party) => <tr key={party.id}>
           <td>{party.n}</td>
           <td>{party.code || "—"}</td>
           <td>{party.kind || "فردي"}</td>
           <td>{party.phone || "—"}</td>
           <td>{party.email || "—"}</td>
-          <td>{[party.address1, party.address2, party.district, party.city, party.province, party.country].filter(Boolean).join("، ") || "—"}</td>
+          <td>{[party.address1, party.address2, party.district, party.city, party.province, party.country, party.postalCode].filter(Boolean).join("، ") || "—"}</td>
+          <td>{[
+            party.nationalId ? "الهوية: " + party.nationalId : "",
+            party.taxNumber ? "الرقم الضريبي: " + party.taxNumber : "",
+            party.commercialRegister ? "السجل التجاري: " + party.commercialRegister : "",
+            party.contactName ? "جهة الاتصال: " + party.contactName : "",
+            party.notes || "",
+            ...Object.values(party.customData || {}).filter(Boolean),
+            party.contacts?.length ? "جهات اتصال إضافية: " + party.contacts.length : "",
+            party.attachments?.length ? "مرفقات: " + party.attachments.length : ""
+          ].filter(Boolean).join(" · ") || "—"}</td>
           <td>{party.createdAt && Number.isFinite(Date.parse(party.createdAt)) ? new Date(party.createdAt).toLocaleDateString("ar-EG") : "—"}</td>
           <td>{formatMoney(party.bal)}</td>
           <td><span className="erp-tag">{party.off ? "موقوف" : "نشط"}</span></td>
