@@ -220,6 +220,73 @@ test("invoice correction atomically reverses the old invoice and issues a linked
   assert.ok(state.journalEntries.some((entry) => entry.sourceDocumentId === "invoice-test-revision-2"));
 });
 
+test("partially paid invoice can be corrected while preserving its original payment parts", () => {
+  let state = withItem();
+  state.balances[0] = 100;
+  state = applyShopOperation(state, operation("invoice.create", {
+    invoice: invoice({
+      pay: -1,
+      paymentParts: [{ account: 0, amount: 5 }],
+      paidAmount: 5
+    })
+  }, "partial-invoice-before-correction"));
+
+  state = applyShopOperation(state, operation("invoice.replace", {
+    invoiceId: "invoice-test-1",
+    reason: "تعديل كمية الفاتورة",
+    replacement: invoice({
+      id: "invoice-test-partial-revision",
+      code: "INV-TEST-PARTIAL-002",
+      cart: [{ itemId: "invoice-test-item", q: 2, p: 20, cost: 9999 }],
+      total: 40,
+      pay: -1,
+      paymentParts: [{ account: 0, amount: 5 }],
+      paidAmount: 5,
+      createdAt: "2026-12-14T12:30:00.000Z"
+    })
+  }, "correct-partially-paid-invoice", "2026-12-14T12:30:00.000Z"));
+
+  const original = state.docs.find((entry) => entry.id === "invoice-test-1");
+  const replacement = state.docs.find((entry) => entry.id === "invoice-test-partial-revision");
+  assert.equal(original.status, "cancelled");
+  assert.equal(replacement.status, "active");
+  assert.equal(replacement.paidAmount, 5);
+  assert.deepEqual(replacement.paymentParts, [{ account: 0, amount: 5 }]);
+  assert.equal(state.balances[0], 105);
+  assert.equal(state.parties.find((entry) => entry.id === "party-cash").bal, 35);
+  assert.equal(state.items[0].stock["branch-main"], 8);
+});
+
+test("partially paid invoice can receive a return that offsets its unpaid balance", () => {
+  let state = withItem();
+  state = applyShopOperation(state, operation("invoice.create", {
+    invoice: invoice({
+      pay: -1,
+      paymentParts: [{ account: 0, amount: 5 }],
+      paidAmount: 5
+    })
+  }, "partial-invoice-for-return"));
+
+  state = applyShopOperation(state, operation("invoice.create", {
+    invoice: invoice({
+      id: "partial-invoice-return",
+      code: "INV-RETURN-PARTIAL-001",
+      name: "مرتجع مبيعات",
+      cart: [{ itemId: "invoice-test-item", q: 0.5, p: 20, cost: 10 }],
+      total: 10,
+      pay: 0,
+      refId: "invoice-test-1",
+      reason: "إرجاع جزء من الطلب"
+    })
+  }, "return-partially-paid-invoice", "2026-12-14T12:30:00.000Z"));
+
+  const returned = state.docs.find((entry) => entry.id === "partial-invoice-return");
+  assert.equal(returned.returnDueOffset, 10);
+  assert.equal(state.parties.find((entry) => entry.id === "party-cash").bal, 5);
+  assert.equal(state.balances[0], 5);
+  assert.equal(state.items[0].stock["branch-main"], 10);
+});
+
 test("cancellation is blocked when a linked active return exists", () => {
   let state = withItem();
   state = applyShopOperation(state, operation("invoice.create", {

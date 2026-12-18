@@ -403,9 +403,7 @@ export default function InvoiceManagementScreen(props: Props) {
   const loadInvoiceForEdit = (doc: InvoiceDoc) => {
     const hasAllocatedReceipts = snapshot.vouchers.some((voucher) => (voucher.allocations || []).some((row) => row.invoiceId === doc.id));
     if (doc.status === "cancelled") return tell("لا يمكن تصحيح فاتورة ملغاة.", true);
-    const tenderParts = doc.paymentParts || [];
-    const hasSplitOrPartialTender = tenderParts.length > 1 || (tenderParts.length === 1 && paidFor(doc) < amount(doc.total) - 0.01);
-    if (hasSplitOrPartialTender || hasAllocatedReceipts) return tell("التصحيح المباشر غير متاح لفاتورة ذات دفعات متعددة أو جزئية أو سندات قبض مرتبطة. راجع التحصيلات أولًا.", true);
+    if (hasAllocatedReceipts) return tell("لا يمكن تعديل الفاتورة مباشرة لوجود سند قبض موزع عليها. راجع تخصيص السند أولًا؛ أما الدفعات المسجلة داخل الفاتورة فيمكن تعديلها مع الحفاظ عليها.", true);
     clearEditor();
     setEditingInvoiceId(doc.id);
     setEditingReason("");
@@ -429,9 +427,14 @@ export default function InvoiceManagementScreen(props: Props) {
     setInvoiceDiscountType("v");
     setSettlementInput(String(amount(doc.settlementAmount)));
     setShippingInput(String(amount(doc.shippingFee)));
-    setPaymentMode(doc.pay === -1 ? "credit" : "full");
-    setPaymentAccount(String(doc.pay ?? defaultPaymentAccount));
-    setPaymentValues(["", "", ""]);
+    const originalPaymentParts = Array.isArray(doc.paymentParts) ? doc.paymentParts : [];
+    const originalPaid = paidFor(doc);
+    const hasRecordedPartialPayment = originalPaymentParts.length > 1 || (originalPaymentParts.length === 1 && originalPaid < amount(doc.total) - 0.01);
+    setPaymentMode(hasRecordedPartialPayment ? "partial" : doc.pay === -1 && originalPaymentParts.length === 0 ? "credit" : "full");
+    setPaymentAccount(String(originalPaymentParts.find((part) => amount(part.amount) > 0)?.account ?? (doc.pay !== null && doc.pay !== undefined && doc.pay >= 0 ? doc.pay : defaultPaymentAccount)));
+    setPaymentValues(originalPaymentParts.length
+      ? ["0", "1", "2"].map((key) => String(amount(originalPaymentParts.find((part) => part.account === Number(key))?.amount))) as [string, string, string]
+      : ["", "", ""]);
     setSellerId(doc.sellerId || "");
     setSourceId(doc.refId || "");
     setReason(doc.reason || "");
