@@ -594,23 +594,6 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [customValues, setCustomValues] = useState<Record<string, string>>({});
     const customFields = customPartyFields.filter((field) => field.entity === "الموردون");
     const [saving, setSaving] = useState(false);
-    const [customerSearch, setCustomerSearch] = useState("");
-    const [customerStatus, setCustomerStatus] = useState("all");
-    const [customerPage, setCustomerPage] = useState(1);
-    const customerRows = snapshot.parties.filter((party) => party.c === 1).sort((a, b) => Date.parse(b.createdAt || "") - Date.parse(a.createdAt || ""));
-    const filteredCustomers = customerRows.filter((party) => {
-      const statusMatches = customerStatus === "all" || (customerStatus === "active" ? !party.off : Boolean(party.off));
-      const searchable = [party.n, party.code, party.phone, party.email, party.nationalId, party.taxNumber, party.commercialRegister, party.contactName, party.address1, party.address2, party.district, party.city, party.province, party.postalCode, party.country, party.notes].map((value) => String(value || "")).join(" ").toLocaleLowerCase();
-      return statusMatches && searchable.includes(customerSearch.trim().toLocaleLowerCase());
-    });
-    const customerPageSize = 7;
-    const customerPageCount = Math.max(1, Math.ceil(filteredCustomers.length / customerPageSize));
-    const visibleCustomers = filteredCustomers.slice((customerPage - 1) * customerPageSize, customerPage * customerPageSize);
-    useEffect(() => { if (customerPage > customerPageCount) setCustomerPage(customerPageCount); }, [customerPage, customerPageCount]);
-    const removeCustomer = async (party: (typeof customerRows)[number]) => {
-      if (!window.confirm("حذف العميل نهائيًا: " + party.n + "؟ لا يمكن التراجع عن هذا الإجراء.")) return;
-      await run("party.delete", { partyId: party.id });
-    };
     const set = (key: string, value: string) => setDraft((current) => ({ ...current, [key]: value }));
     const reset = () => {
       setDraft(blank()); setCodeEditable(false); setShowPhone(true); setShowEmail(true);
@@ -749,6 +732,23 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [contacts, setContacts] = useState<Array<{ name: string; phone: string; email: string }>>([]);
     const [customValues, setCustomValues] = useState<Record<string, string>>({});
     const customFields = customPartyFields.filter((field) => field.entity === "العملاء");
+    const [customerSearch, setCustomerSearch] = useState("");
+    const [customerStatus, setCustomerStatus] = useState("all");
+    const [customerPage, setCustomerPage] = useState(1);
+    const customerRows = snapshot.parties.filter((party) => party.c === 1).sort((a, b) => Date.parse(b.createdAt || "") - Date.parse(a.createdAt || ""));
+    const filteredCustomers = customerRows.filter((party) => {
+      const statusMatches = customerStatus === "all" || (customerStatus === "active" ? !party.off : Boolean(party.off));
+      const searchable = [party.n, party.code, party.phone, party.email, party.nationalId, party.taxNumber, party.commercialRegister, party.contactName, party.address1, party.address2, party.district, party.city, party.province, party.postalCode, party.country, party.notes].map((value) => String(value || "")).join(" ").toLocaleLowerCase();
+      return statusMatches && searchable.includes(customerSearch.trim().toLocaleLowerCase());
+    });
+    const customerPageSize = 7;
+    const customerPageCount = Math.max(1, Math.ceil(filteredCustomers.length / customerPageSize));
+    const visibleCustomers = filteredCustomers.slice((customerPage - 1) * customerPageSize, customerPage * customerPageSize);
+    useEffect(() => { if (customerPage > customerPageCount) setCustomerPage(customerPageCount); }, [customerPage, customerPageCount]);
+    const removeCustomer = async (party: (typeof customerRows)[number]) => {
+      if (!window.confirm("حذف العميل نهائيًا: " + party.n + "؟ لا يمكن التراجع عن هذا الإجراء.")) return;
+      await run("party.delete", { partyId: party.id });
+    };
     const [saving, setSaving] = useState(false);
     const set = (key: string, value: string) => setDraft((current) => ({ ...current, [key]: value }));
     const reset = () => {
