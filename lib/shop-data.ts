@@ -4917,7 +4917,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       }
       if (state.accountingPeriods.some((period) => voucherDate <= period.date)) throw new Error("لا يمكن تسجيل السند داخل فترة محاسبية مغلقة.");
       const rawAllocations = Array.isArray(voucher.allocations) ? voucher.allocations : [];
-      if (rawAllocations.length && !cashIn) throw new Error("توزيع الفواتير متاح لسندات القبض فقط.");
+      const supplierPayment = voucher.type === "صرف لمورد";
+      if (rawAllocations.length && !cashIn && !supplierPayment) throw new Error("توزيع الفواتير متاح لسندات القبض من العملاء أو الصرف للموردين فقط.");
       const allocationMap = new Map<string, number>();
       rawAllocations.forEach((row) => {
         const invoiceId = String(row.invoiceId || "");
@@ -4929,7 +4930,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const allocationTotal = totalOf(allocations, (row) => row.amount);
       if (allocationTotal > amount) throw new Error("توزيع مبالغ الفواتير لا يمكن أن يتجاوز مبلغ السند.");
       allocations.forEach((row) => {
-        const doc = state.docs.find((entry) => entry.id === row.invoiceId && entry.partyId === party.id && entry.name === "المبيعات" && entry.pay === -1);
+        const expectedInvoiceName = cashIn ? "المبيعات" : "المشتريات";
+        const doc = state.docs.find((entry) => entry.id === row.invoiceId && entry.partyId === party.id &&
+          entry.name === expectedInvoiceName && entry.pay === -1 && entry.status !== "cancelled");
         if (!doc) throw new Error("إحدى الفواتير المحددة غير متاحة للتسديد.");
         const due = Math.max(0, Math.round((doc.total - (doc.paidAmount || 0)) * 100) / 100);
         if (row.amount > due) throw new Error("مبلغ التسديد أكبر من المتبقي في الفاتورة " + (doc.code || doc.id));
@@ -4980,7 +4983,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const allocationDocuments = allocations.map((row) => {
         const invoice = state.docs.find((entry) => entry.id === String(row.invoiceId || ""));
         const rowAmount = Number(row.amount);
-        if (!invoice || invoice.partyId !== party.id || invoice.name !== "المبيعات" ||
+        const expectedInvoiceName = cashIn ? "المبيعات" : "المشتريات";
+        if (!invoice || invoice.partyId !== party.id || invoice.name !== expectedInvoiceName ||
             !Number.isFinite(rowAmount) || rowAmount <= 0 ||
             Number(invoice.paidAmount || 0) + 0.009 < rowAmount) {
           throw new Error("تعذر عكس توزيع إحدى الفواتير المرتبطة؛ لم يتم تعديل الأرصدة.");
