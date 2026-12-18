@@ -378,10 +378,20 @@ test("partial sales and purchase returns restore only returned stock and offset 
       partyId: "party-supplier-cash",
       cart: [{ itemId: "invoice-test-item", q: 5, p: 20, cost: 10 }],
       total: 100,
-      pay: -1,
-      paidAmount: 50
+      pay: -1
     })
   }, "create-purchase-for-partial-return"));
+  state = applyShopOperation(state, operation("voucher.create", {
+    voucher: {
+      id: "supplier-partial-payment",
+      type: "صرف لمورد",
+      partyId: "party-supplier-cash",
+      parts: [50, 0, 0],
+      note: "دفعة جزئية للمورد",
+      date: "2026-12-14",
+      allocations: [{ invoiceId: "purchase-for-partial-return", amount: 50 }]
+    }
+  }, "pay-purchase-partially"));
 
   state = applyShopOperation(state, operation("invoice.create", {
     invoice: invoice({
@@ -400,5 +410,5 @@ test("partial sales and purchase returns restore only returned stock and offset 
   const purchaseReturn = state.docs.find((entry) => entry.id === "purchase-partial-return-10");
   assert.equal(purchaseReturn.returnDueOffset, 20);
   assert.equal(state.items[0].stock["branch-main"], 10);
-  assert.equal(state.parties.find((entry) => entry.id === "party-supplier-cash").bal, 80);
+  assert.equal(state.parties.find((entry) => entry.id === "party-supplier-cash").bal, 30);
 });
