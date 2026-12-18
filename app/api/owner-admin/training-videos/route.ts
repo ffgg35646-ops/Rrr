@@ -38,7 +38,13 @@ export async function POST(request: Request) {
         chunkIndex < 0 || chunkIndex >= totalChunks || !(chunk instanceof File)) {
       return NextResponse.json({ error: "بيانات رفع الفيديو غير مكتملة أو غير صحيحة." }, { status: 400 });
     }
-    if (chunk.size < 1 || chunk.size > 4 * 1024 * 1024) return NextResponse.json({ error: "حجم جزء الرفع غير صالح." }, { status: 400 });
+    const expectedChunks = Math.ceil(totalBytes / (3 * 1024 * 1024));
+    const expectedChunkBytes = chunkIndex === totalChunks - 1
+      ? totalBytes - (3 * 1024 * 1024 * (totalChunks - 1))
+      : 3 * 1024 * 1024;
+    if (totalChunks !== expectedChunks || chunk.size !== expectedChunkBytes) {
+      return NextResponse.json({ error: "حجم أجزاء الفيديو لا يطابق حجم الملف المعلن." }, { status: 400 });
+    }
     const db = await getDb();
     const chunks = db.collection("training_video_upload_chunks");
     await chunks.updateOne({ uploadId, index: chunkIndex }, { $set: {
@@ -47,14 +53,34 @@ export async function POST(request: Request) {
     if (chunkIndex !== totalChunks - 1) return NextResponse.json({ ok: true, received: chunkIndex + 1, total: totalChunks });
     const received = await chunks.countDocuments({ uploadId });
     if (received !== totalChunks) return NextResponse.json({ error: "بعض أجزاء الفيديو لم تصل بعد. أعد المحاولة." }, { status: 409 });
+    const uploadParts = await chunks.find({ uploadId }).sort({ index: 1 }).toArray();
+    const actualBytes = uploadParts.reduce((sum, part) => sum + Number((part.data as { length?: number })?.length || 0), 0);
+    const metadataMatches = uploadParts.every((part, index) =>
+      Number(part.index) === index &&
+      Number(part.totalChunks) === totalChunks &&
+      Number(part.totalBytes) === totalBytes &&
+      String(part.filename) === filename &&
+      String(part.contentType) === contentType &&
+      String(part.title) === title
+    );
+    if (!metadataMatches || actualBytes !== totalBytes) {
+      return NextResponse.json({ error: "أجزاء الفيديو غير مكتملة أو لا تتطابق مع بيانات الملف." }, { status: 409 });
+    }
     const grid = await bucket();
     const upload = grid.openUploadStream(filename, { contentType, metadata: { title, contentType, uploadedAt: new Date() } });
     const source = Readable.from((async function* () {
-      const cursor = chunks.find({ uploadId }).sort({ index: 1 });
-      for await (const item of cursor) { const binary = item.data as { value: (asRaw?: boolean) => Uint8Array }; yield Buffer.from(binary.value(true)); }
+      for (const item of uploadParts) {
+        const binary = item.data as { value?: (asRaw?: boolean) => Uint8Array } | Buffer;
+        yield Buffer.isBuffer(binary) ? binary : Buffer.from(binary.value ? binary.value(true) : []);
+      }
     })());
-    await pipeline(source, upload);
-    await chunks.deleteMany({ uploadId });
+    try {
+      await pipeline(source, upload);
+      await chunks.deleteMany({ uploadId });
+    } catch (error) {
+      await chunks.deleteMany({ uploadId }).catch(() => undefined);
+      throw error;
+    }
     return NextResponse.json({ video: { id: String(upload.id), title, filename, size: totalBytes, createdAt: new Date().toISOString() } }, { status: 201 });
   } catch { return NextResponse.json({ error: "تعذر رفع الفيديو إلى قاعدة البيانات. تحقق من اتصال MongoDB ومساحة التخزين." }, { status: 503 }); }
 }
