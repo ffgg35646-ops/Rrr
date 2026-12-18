@@ -134,11 +134,13 @@ function normalisePageLabels(value: unknown, pageIds: string[], pages: PlatformP
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   const assignedPageIds = new Set(pageIds);
   const validPageIds = new Set(pages.map(page => page.id));
-  return Object.fromEntries(Object.entries(value as Record<string, unknown>).flatMap(([pageId, rawLabel]) => {
-    if (!assignedPageIds.has(pageId) || !validPageIds.has(pageId) || typeof rawLabel !== "string") return [];
+  const labels: Record<string, string> = {};
+  for (const [pageId, rawLabel] of Object.entries(value as Record<string, unknown>)) {
+    if (!assignedPageIds.has(pageId) || !validPageIds.has(pageId) || typeof rawLabel !== "string") continue;
     const label = rawLabel.trim().slice(0, 80);
-    return label ? [[pageId, label]] : [];
-  }));
+    if (label) labels[pageId] = label;
+  }
+  return labels;
 }
 
 export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
