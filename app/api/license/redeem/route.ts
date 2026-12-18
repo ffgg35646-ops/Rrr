@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { licenseJson, licenseOptions } from "@/lib/license-cors";
 import { ObjectId } from "mongodb";
 import { getDb, getMongoClient } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
@@ -9,6 +9,8 @@ import { type LicenseDeviceRecord, type LicensePlatform, licenseDeviceKey } from
 
 export const runtime = "nodejs";
 
+export function OPTIONS(request: Request) { return licenseOptions(request); }
+
 export async function POST(request: Request) {
   try {
     const body = await request.json() as { code?: string; deviceId?: string; deviceSecret?: string; platform?: string; username?: string };
@@ -17,14 +19,14 @@ export async function POST(request: Request) {
     const deviceSecret = String(body.deviceSecret || "");
     const platform = body.platform === "web" || body.platform === "windows" ? body.platform as LicensePlatform : null;
     if (!/^[A-F0-9]{40}$/.test(code) || !platform || !/^[a-zA-Z0-9_-]{12,120}$/.test(deviceId) || (platform === "windows" && (deviceSecret.length < 32 || deviceSecret.length > 180))) {
-      return NextResponse.json({ error: "أدخل كود التفعيل وبيانات الجهاز بشكل صحيح." }, { status: 400 });
+      return licenseJson(request, { error: "أدخل كود التفعيل وبيانات الجهاز بشكل صحيح." }, { status: 400 });
     }
 
     const retryAfter = await rateLimitExceeded([
       { scope: "license-redeem-ip", identity: requestIp(request), limit: 30, windowMs: 15 * 60 * 1000 },
       { scope: "license-redeem-device", identity: platform + ":" + deviceId, limit: 10, windowMs: 15 * 60 * 1000 }
     ]);
-    if (retryAfter) return NextResponse.json(
+    if (retryAfter) return licenseJson(request, 
       { error: "محاولات تفعيل كثيرة لهذا الجهاز أو الاتصال. حاول مرة أخرى بعد انتهاء المهلة." },
       { status: 429, headers: { "Retry-After": String(retryAfter) } }
     );
@@ -32,10 +34,10 @@ export async function POST(request: Request) {
     const sessionUser = verifySession(bearerToken(request));
     const linkedDevice = sessionUser ? null : await getActiveDevice(request);
     if (platform === "web" && !sessionUser?.storeId) {
-      return NextResponse.json({ error: "سجل الدخول إلى حساب الموقع أولًا." }, { status: 401 });
+      return licenseJson(request, { error: "سجل الدخول إلى حساب الموقع أولًا." }, { status: 401 });
     }
     if (platform === "windows" && (!linkedDevice || linkedDevice.deviceId !== deviceId)) {
-      return NextResponse.json({ error: "اربط برنامج Windows بحساب المنشأة أولًا حتى يمكن ربطه بالموقع." }, { status: 403 });
+      return licenseJson(request, { error: "اربط برنامج Windows بحساب المنشأة أولًا حتى يمكن ربطه بالموقع." }, { status: 403 });
     }
 
     const db = await getDb();
@@ -43,11 +45,11 @@ export async function POST(request: Request) {
     let storeId = "";
     let username = "";
     if (platform === "web") {
-      if (!sessionUser || !ObjectId.isValid(sessionUser.sub)) return NextResponse.json({ error: "سجل الدخول إلى حساب الموقع أولًا." }, { status: 401 });
+      if (!sessionUser || !ObjectId.isValid(sessionUser.sub)) return licenseJson(request, { error: "سجل الدخول إلى حساب الموقع أولًا." }, { status: 401 });
       const actor = await db.collection("users").findOne({ _id: new ObjectId(sessionUser.sub), accountId: sessionUser.accountId });
-      if (!actor || actor.active === false) return NextResponse.json({ error: "الحساب غير نشط ولا يمكنه تفعيل الأجهزة." }, { status: 403 });
+      if (!actor || actor.active === false) return licenseJson(request, { error: "الحساب غير نشط ولا يمكنه تفعيل الأجهزة." }, { status: 403 });
       if (!sessionUser.legacyOwner && !["owner", "admin"].includes(String(actor.role || ""))) {
-        return NextResponse.json({ error: "تفعيل الترخيص من الويب متاح لمالك المنشأة أو المدير فقط." }, { status: 403 });
+        return licenseJson(request, { error: "تفعيل الترخيص من الويب متاح لمالك المنشأة أو المدير فقط." }, { status: 403 });
       }
       accountId = String(sessionUser.accountId || "");
       storeId = String(sessionUser.storeId || "");
@@ -58,21 +60,21 @@ export async function POST(request: Request) {
       username = String(body.username || linkedDevice!.username || "Windows User").trim().slice(0, 80);
     }
     if (!accountId || !storeId || !username) {
-      return NextResponse.json({ error: "تعذر تحديد المنشأة المرتبطة بهذا الطرف." }, { status: 403 });
+      return licenseJson(request, { error: "تعذر تحديد المنشأة المرتبطة بهذا الطرف." }, { status: 403 });
     }
 
     const devices = db.collection<LicenseDeviceRecord>("license_devices");
     const key = licenseDeviceKey(platform, deviceId);
     const currentDevice = await devices.findOne({ _id: key });
-    if (!currentDevice) return NextResponse.json({ error: "لم يتم تسجيل هذا الجهاز بعد. أعد فتح البرنامج أو سجل الدخول للويب أولًا." }, { status: 409 });
+    if (!currentDevice) return licenseJson(request, { error: "لم يتم تسجيل هذا الجهاز بعد. أعد فتح البرنامج أو سجل الدخول للويب أولًا." }, { status: 409 });
     if (platform === "windows" && currentDevice.deviceSecretHash !== hashSecret(deviceSecret)) {
-      return NextResponse.json({ error: "سر هوية جهاز Windows غير مطابق." }, { status: 403 });
+      return licenseJson(request, { error: "سر هوية جهاز Windows غير مطابق." }, { status: 403 });
     }
     if (platform === "web" && sessionUser?.deviceId && sessionUser.deviceId !== deviceId) {
-      return NextResponse.json({ error: "هوية متصفح الويب غير مطابقة لجلسة الدخول." }, { status: 403 });
+      return licenseJson(request, { error: "هوية متصفح الويب غير مطابقة لجلسة الدخول." }, { status: 403 });
     }
-    if (currentDevice.blockedAt) return NextResponse.json({ error: "هذا الجهاز محظور ولا يمكن تفعيله." }, { status: 403 });
-    if (currentDevice.activatedAt) return NextResponse.json({ error: "هذا الجهاز مفعل بالفعل." }, { status: 409 });
+    if (currentDevice.blockedAt) return licenseJson(request, { error: "هذا الجهاز محظور ولا يمكن تفعيله." }, { status: 403 });
+    if (currentDevice.activatedAt) return licenseJson(request, { error: "هذا الجهاز مفعل بالفعل." }, { status: 409 });
 
     const client = await getMongoClient();
     const mongoSession = client.startSession();
@@ -149,13 +151,13 @@ export async function POST(request: Request) {
         }
       });
     } catch (error) {
-      if (outcome) return NextResponse.json({ error: outcome }, { status: 409 });
+      if (outcome) return licenseJson(request, { error: outcome }, { status: 409 });
       throw error;
     } finally {
       await mongoSession.endSession();
     }
 
-    return NextResponse.json({
+    return licenseJson(request, {
       ok: true,
       status: "active",
       linked,
@@ -166,6 +168,6 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     console.error("[license/redeem] request failed", error);
-    return NextResponse.json({ error: "تعذر تفعيل الجهاز الآن، يمكنك المحاولة لاحقًا." }, { status: 503 });
+    return licenseJson(request, { error: "تعذر تفعيل الجهاز الآن، يمكنك المحاولة لاحقًا." }, { status: 503 });
   }
 }

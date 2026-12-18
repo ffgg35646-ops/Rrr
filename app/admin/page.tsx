@@ -75,7 +75,7 @@ export default function OwnerAdminPage() {
   const [codes, setCodes] = useState<CodeRecord[]>([]);
   const [whatsapp, setWhatsapp] = useState("");
   const [facebookUrl, setFacebookUrl] = useState("");
-  const [trialValue, setTrialValue] = useState(1000);
+  const [trialValue, setTrialValue] = useState(7);
   const [trialUnit, setTrialUnit] = useState<"hours" | "days">("days");
   const [systemCatalog, setSystemCatalog] = useState<PlatformCatalog>(DEFAULT_PLATFORM_CATALOG);
   const [newDomainName, setNewDomainName] = useState("");
@@ -131,7 +131,7 @@ export default function OwnerAdminPage() {
     if (settingsData) {
       setWhatsapp(settingsData.whatsapp || "");
       setFacebookUrl(settingsData.facebookUrl || "");
-      setTrialValue(Number(settingsData.trialDuration?.value) || 1000);
+      setTrialValue(Number(settingsData.trialDuration?.value) || 7);
       setTrialUnit(settingsData.trialDuration?.unit === "hours" ? "hours" : "days");
       const nextCatalog = settingsData.systemCatalog || DEFAULT_PLATFORM_CATALOG;
       const nextCatalogJson = JSON.stringify(nextCatalog);

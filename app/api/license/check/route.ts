@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { licenseJson, licenseOptions } from "@/lib/license-cors";
 import type { Document } from "mongodb";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
@@ -14,18 +14,20 @@ function durationMs(value: number, unit: "hours" | "days") {
   return value * (unit === "hours" ? 60 * 60 * 1000 : 24 * 60 * 60 * 1000);
 }
 
+export function OPTIONS(request: Request) { return licenseOptions(request); }
+
 export async function POST(request: Request) {
   try {
     const body = await request.json() as { deviceId?: string; deviceSecret?: string; platform?: string; username?: string; trialStartedAt?: string };
     const deviceId = String(body.deviceId || "");
     const platform = body.platform === "web" || body.platform === "windows" ? body.platform as LicensePlatform : null;
     if (!platform || !/^[a-zA-Z0-9_-]{12,120}$/.test(deviceId)) {
-      return NextResponse.json({ error: "هوية الجهاز غير صالحة." }, { status: 400 });
+      return licenseJson(request, { error: "هوية الجهاز غير صالحة." }, { status: 400 });
     }
 
     const deviceSecret = String(body.deviceSecret || "");
     if (platform === "windows" && (deviceSecret.length < 32 || deviceSecret.length > 180)) {
-      return NextResponse.json({ error: "بيانات هوية برنامج Windows غير مكتملة." }, { status: 400 });
+      return licenseJson(request, { error: "بيانات هوية برنامج Windows غير مكتملة." }, { status: 400 });
     }
 
     const token = bearerToken(request);
@@ -33,26 +35,26 @@ export async function POST(request: Request) {
     const linkedDevice = session ? null : await getActiveDevice(request);
 
     if (platform === "web" && !session?.storeId) {
-      return NextResponse.json({ error: "سجل الدخول إلى حساب الموقع أولًا." }, { status: 401 });
+      return licenseJson(request, { error: "سجل الدخول إلى حساب الموقع أولًا." }, { status: 401 });
     }
     if (platform === "web" && session?.deviceId && session.deviceId !== deviceId) {
-      return NextResponse.json({ error: "هوية متصفح الويب لا تطابق جلسة الدخول." }, { status: 403 });
+      return licenseJson(request, { error: "هوية متصفح الويب لا تطابق جلسة الدخول." }, { status: 403 });
     }
     if (platform === "windows" && linkedDevice && linkedDevice.deviceId !== deviceId) {
-      return NextResponse.json({ error: "هوية برنامج Windows لا تطابق الجهاز المرتبط." }, { status: 403 });
+      return licenseJson(request, { error: "هوية برنامج Windows لا تطابق الجهاز المرتبط." }, { status: 403 });
     }
     if (platform === "windows" && session?.storeId) {
-      return NextResponse.json({ error: "استخدم هوية جهاز Windows وليس جلسة الموقع." }, { status: 403 });
+      return licenseJson(request, { error: "استخدم هوية جهاز Windows وليس جلسة الموقع." }, { status: 403 });
     }
 
     const username = String(platform === "web" ? session?.username : body.username || linkedDevice?.accountId || "Windows User").trim().slice(0, 80);
-    if (!username) return NextResponse.json({ error: "اسم المستخدم مطلوب لتسجيل الجهاز." }, { status: 400 });
+    if (!username) return licenseJson(request, { error: "اسم المستخدم مطلوب لتسجيل الجهاز." }, { status: 400 });
 
     const db = await getDb();
     if (platform === "web") {
-      if (!session || !ObjectId.isValid(session.sub)) return NextResponse.json({ error: "سجل الدخول إلى حساب الموقع أولًا." }, { status: 401 });
+      if (!session || !ObjectId.isValid(session.sub)) return licenseJson(request, { error: "سجل الدخول إلى حساب الموقع أولًا." }, { status: 401 });
       const actor = await db.collection("users").findOne({ _id: new ObjectId(session.sub), accountId: session.accountId });
-      if (!actor || actor.active === false) return NextResponse.json({ error: "الحساب غير نشط ولا يملك صلاحية الوصول." }, { status: 403 });
+      if (!actor || actor.active === false) return licenseJson(request, { error: "الحساب غير نشط ولا يملك صلاحية الوصول." }, { status: 403 });
     }
     const ownerSettings = await db.collection<OwnerSettings>("owner_admin_settings").findOne({ _id: "owner-global" });
     const configured = ownerSettings?.trialDuration;
@@ -69,7 +71,7 @@ export async function POST(request: Request) {
     const existing = await devices.findOne({ _id: key });
     const deviceSecretHash = platform === "windows" ? hashSecret(deviceSecret) : undefined;
     if (existing?.deviceSecretHash && deviceSecretHash && existing.deviceSecretHash !== deviceSecretHash) {
-      return NextResponse.json({ error: "سر هوية هذا الجهاز غير مطابق للتسجيل السابق." }, { status: 403 });
+      return licenseJson(request, { error: "سر هوية هذا الجهاز غير مطابق للتسجيل السابق." }, { status: 403 });
     }
     await devices.updateOne(
       { _id: key },
@@ -95,7 +97,7 @@ export async function POST(request: Request) {
     );
 
     let record = await devices.findOne({ _id: key });
-    if (!record) return NextResponse.json({ error: "تعذر تسجيل الجهاز." }, { status: 503 });
+    if (!record) return licenseJson(request, { error: "تعذر تسجيل الجهاز." }, { status: 503 });
     if (!record.activatedAt) {
       const trialStart = record.trialStartedAt || record.firstSeenAt || now;
       const configuredEnd = new Date(trialStart.getTime() + trialMs);
@@ -105,7 +107,7 @@ export async function POST(request: Request) {
       }
     }
     if (record.blockedAt) {
-      return NextResponse.json({
+      return licenseJson(request, {
         status: "blocked",
         blockedAt: record.blockedAt,
         message: "هذا الجهاز محظور من مالك النظام. تواصل مع الدعم عبر واتساب."
@@ -117,7 +119,7 @@ export async function POST(request: Request) {
     else if (record.trialEndsAt.getTime() <= now.getTime()) status = "activation_required";
     await devices.updateOne({ _id: key, blockedAt: { $exists: false } }, { $set: { status } });
 
-    return NextResponse.json({
+    return licenseJson(request, {
       status,
       platform,
       username,
@@ -131,6 +133,6 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     console.error("[license/check] request failed", error);
-    return NextResponse.json({ error: "تعذر التحقق من ترخيص الجهاز حاليًا، يمكنك المحاولة لاحقًا." }, { status: 503 });
+    return licenseJson(request, { error: "تعذر التحقق من ترخيص الجهاز حاليًا، يمكنك المحاولة لاحقًا." }, { status: 503 });
   }
 }
