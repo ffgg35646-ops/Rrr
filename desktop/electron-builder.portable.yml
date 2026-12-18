@@ -21,4 +21,4 @@ win:
     - target: portable
       arch:
         - ia32
-  artifactName: RRR-Windows-Portable-${version}.${ext}
+  artifactName: RRR-Windows-Portable.${ext}
