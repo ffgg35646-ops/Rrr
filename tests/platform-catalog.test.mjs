@@ -221,3 +221,23 @@ test("custom domain page labels are isolated and fall back to the default label"
   assert.equal(pageLabelForDomain(catalog, "custom", "عيادة", "custom-page:visits"), "الكشوفات");
   assert.equal(pageLabelForDomain(catalog, "custom", "مجال آخر", "custom-page:visits"), "الزيارات");
 });
+
+
+test("built-in industry domains include teachers, clinic, supermarket, farms and factories with relevant page links", () => {
+  const catalog = normalisePlatformCatalog({});
+  const byKey = new Map(catalog.systems.map(system => [system.key, system]));
+  for (const key of ["teachers", "clinic", "supermarket", "farms", "factories"]) {
+    assert.ok(byKey.has(key), "missing domain " + key);
+    assert.ok(byKey.get(key).pageIds.includes("page:الرئيسية"));
+    assert.ok(byKey.get(key).pageIds.includes("page:ملاحظاتي"));
+  }
+  assert.ok(byKey.get("teachers").pageIds.includes("page:نظام إدارة المدرسين"));
+  assert.ok(byKey.get("teachers").pageIds.includes("page:نظام إدارة الموارد البشرية (HRMS)"));
+  assert.ok(byKey.get("supermarket").pageIds.includes("page:نظام الكاشير"));
+  assert.ok(byKey.get("supermarket").pageIds.includes("page:المخزون"));
+  assert.ok(byKey.get("farms").pageIds.includes("page:المنتجات"));
+  assert.ok(byKey.get("farms").pageIds.includes("page:المشتريات"));
+  assert.ok(byKey.get("factories").pageIds.includes("page:الورديات"));
+  assert.ok(byKey.get("factories").pageIds.includes("page:نظام إدارة الموارد البشرية (HRMS)"));
+  assert.ok(byKey.get("clinic").pageIds.includes("page:العملاء والموردون"));
+});
