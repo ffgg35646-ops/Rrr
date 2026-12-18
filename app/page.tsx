@@ -1738,7 +1738,7 @@ export default function HomePage() {
                       {whatsappNumber && (
                         <a
                           className="support-contact-icon whatsapp"
-                          href={"https://wa.me/" + whatsappNumber.replace(/\\D/g, "")}
+                          href={"https://wa.me/" + whatsappNumber.replace(/\D/g, "")}
                           target="_blank"
                           rel="noopener noreferrer"
                           aria-label="التواصل عبر واتساب"
