@@ -74,6 +74,7 @@ export default function OwnerAdminPage() {
   const [devices, setDevices] = useState<Device[]>([]);
   const [codes, setCodes] = useState<CodeRecord[]>([]);
   const [whatsapp, setWhatsapp] = useState("");
+  const [facebookUrl, setFacebookUrl] = useState("");
   const [trialValue, setTrialValue] = useState(1000);
   const [trialUnit, setTrialUnit] = useState<"hours" | "days">("days");
   const [systemCatalog, setSystemCatalog] = useState<PlatformCatalog>(DEFAULT_PLATFORM_CATALOG);
@@ -128,6 +129,7 @@ export default function OwnerAdminPage() {
     setCodes(codeData.codes || []);
     if (settingsData) {
       setWhatsapp(settingsData.whatsapp || "");
+      setFacebookUrl(settingsData.facebookUrl || "");
       setTrialValue(Number(settingsData.trialDuration?.value) || 1000);
       setTrialUnit(settingsData.trialDuration?.unit === "hours" ? "hours" : "days");
       const nextCatalog = settingsData.systemCatalog || DEFAULT_PLATFORM_CATALOG;
@@ -402,14 +404,15 @@ export default function OwnerAdminPage() {
     } finally { setBusy(false); }
   }
 
-  async function saveWhatsapp(event: React.FormEvent<HTMLFormElement>) {
+  async function saveSupportLinks(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setMessage("");
     try {
-      const data = await api("/api/owner-admin/settings", { method: "PUT", body: JSON.stringify({ whatsapp }) });
-      setWhatsapp(data.whatsapp || "");
-      setMessage("تم حفظ رقم واتساب. سيظهر زر التواصل في شاشات تسجيل الدخول.");
+      const data = await api("/api/owner-admin/settings", { method: "PUT", body: JSON.stringify({ whatsapp, facebookUrl }) });
+      setWhatsapp(data.whatsapp ?? whatsapp.replace(/\D/g, ""));
+      setFacebookUrl(data.facebookUrl ?? facebookUrl.trim());
+      setMessage("تم حفظ روابط التواصل مع الدعم.");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "تعذر حفظ الرقم.");
+      setMessage(error instanceof Error ? error.message : "تعذر حفظ روابط التواصل.");
     } finally { setBusy(false); }
   }
 
@@ -489,7 +492,7 @@ export default function OwnerAdminPage() {
             </header>
 
             <nav aria-label="أقسام لوحة المالك" className="owner-admin-nav" style={{ position: "sticky", top: 8, zIndex: 20, display: "flex", gap: 8, overflowX: "auto", padding: 10, border: "1px solid #e7ddfa", borderRadius: 16, background: "rgba(255,255,255,.96)", boxShadow: "0 8px 24px rgba(80,45,130,.08)", scrollbarWidth: "thin" }}>
-              {[["owner-overview","نظرة عامة"],["owner-profile","حساب المالك"],["owner-catalog","الأنظمة والألوان"],["owner-trial","مدة التجربة"],["owner-whatsapp","واتساب الدعم"],["owner-codes","أكواد التفعيل"],["owner-devices","الأجهزة"]].map(([target,label]) => <a key={target} href={"#"+target} style={{ flex: "0 0 auto", whiteSpace: "nowrap", padding: "10px 15px", borderRadius: 11, background: "#f3ecff", color: "#54229b", border: "1px solid #e2d4fa", textDecoration: "none", fontWeight: 700, fontSize: 13 }}>{label}</a>)}
+              {[["owner-overview","نظرة عامة"],["owner-profile","حساب المالك"],["owner-catalog","الأنظمة والألوان"],["owner-trial","مدة التجربة"],["owner-whatsapp","التواصل مع الدعم"],["owner-codes","أكواد التفعيل"],["owner-devices","الأجهزة"]].map(([target,label]) => <a key={target} href={"#"+target} style={{ flex: "0 0 auto", whiteSpace: "nowrap", padding: "10px 15px", borderRadius: 11, background: "#f3ecff", color: "#54229b", border: "1px solid #e2d4fa", textDecoration: "none", fontWeight: 700, fontSize: 13 }}>{label}</a>)}
             </nav>
 
             <section id="owner-profile" className="owner-admin-section" style={{ ...panel, display: "grid", gap: 12 }}>
@@ -702,12 +705,20 @@ export default function OwnerAdminPage() {
             </section>
 
             <section id="owner-whatsapp" className="owner-admin-section" style={{ ...panel, display: "grid", gap: 14 }}>
-              <div><h2 style={{ margin: "0 0 5px" }}>رقم واتساب الدعم</h2><p style={{ margin: 0, color: "#718096" }}>أدخل الرقم بمفتاح الدولة من غير علامة +. سيظهر زر واتساب في شاشة الدخول على الويب وWindows.</p></div>
-              <form onSubmit={saveWhatsapp} style={{ display: "grid", gridTemplateColumns: "minmax(220px,1fr) auto", gap: 10 }}>
-                <input style={{ ...input, direction: "ltr", textAlign: "left" }} inputMode="numeric" placeholder="مثال: 201xxxxxxxxx" value={whatsapp} onChange={e => setWhatsapp(e.target.value)} />
-                <button style={primary} disabled={busy}>حفظ الرقم</button>
+              <div><h2 style={{ margin: "0 0 5px" }}>التواصل مع الدعم</h2><p style={{ margin: 0, color: "#718096" }}>أدخل رقم واتساب بمفتاح الدولة، وضع رابط صفحة فيسبوك. ستظهر الأيقونتان في الكارت الرئيسي للمستخدمين.</p></div>
+              <form onSubmit={saveSupportLinks} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr)) auto", gap: 10, alignItems: "end" }}>
+                <label style={{ display: "grid", gap: 6, color: "#526174", fontWeight: 700 }}>
+                  رقم واتساب الدعم
+                  <input style={{ ...input, direction: "ltr", textAlign: "left" }} inputMode="numeric" placeholder="مثال: 201xxxxxxxxx" value={whatsapp} onChange={e => setWhatsapp(e.target.value)} />
+                </label>
+                <label style={{ display: "grid", gap: 6, color: "#526174", fontWeight: 700 }}>
+                  رابط صفحة فيسبوك
+                  <input style={{ ...input, direction: "ltr", textAlign: "left" }} type="url" placeholder="https://www.facebook.com/yourpage" value={facebookUrl} onChange={e => setFacebookUrl(e.target.value)} />
+                </label>
+                <button style={primary} disabled={busy}>حفظ روابط التواصل</button>
               </form>
               {whatsapp && <a href={"https://wa.me/" + whatsapp.replace(/\D/g, "")} target="_blank" rel="noreferrer" style={{ color: "#087f5b", fontWeight: 700, width: "fit-content" }}>اختبار رابط واتساب</a>}
+              {facebookUrl && <a href={facebookUrl} target="_blank" rel="noreferrer" style={{ color: "#2463b8", fontWeight: 700, width: "fit-content" }}>اختبار رابط فيسبوك</a>}
             </section>
 
             <section id="owner-codes" className="owner-admin-section" style={{ ...panel, display: "grid", gap: 14 }}>
