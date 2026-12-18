@@ -1041,12 +1041,13 @@ test("invoice cancellation uses an in-app reason dialog and errors are broadcast
 });
 
 
-test("selected business domain opens its own landing page after restoring or signing in", () => {
+test("login opens the dashboard while manually changing the business domain opens its start page", () => {
   const app = read("../app/page.tsx");
   assert.match(app, /const getDomainLandingPage =/);
   assert.match(app, /const startupCatalog = savedCatalog\?\.value \? normalisePlatformCatalog\(savedCatalog\.value\) : DEFAULT_PLATFORM_CATALOG/);
-  assert.match(app, /if \(landing\) setActivePage\(landing\.targetPage\)/);
-  assert.match(app, /setActivePage\(getDomainLandingPage\(session\.user\.businessDomainKey\)\)/);
+  assert.match(app, /if \(landing\) setActivePage\("الرئيسية"\)/);
+  assert.match(app, /setActivePage\("الرئيسية"\);/);
+  assert.match(app, /setActivePage\(selectedDomain\?\.targetPage \|\| "الرئيسية"\)/);
 });
 
 test("messages from specialized, management, approvals and settings screens reach the global overlay", () => {
