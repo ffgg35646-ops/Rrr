@@ -74,7 +74,7 @@ export default function InvoiceManagementScreen(props: Props) {
   const taxRates = (Array.isArray(rawPreferences.taxRates) ? rawPreferences.taxRates : []) as TaxOption[];
   const inventorySettings = rawPreferences.inventory && typeof rawPreferences.inventory === "object" ? rawPreferences.inventory as Record<string, unknown> : {};
   const defaultTaxId = String(inventorySettings.defaultTaxId || "");
-  const invoices = useMemo(() => snapshot.docs.filter((doc) => sameKind(doc, name)).slice().sort((a, b) =>
+  const invoices = useMemo(() => snapshot.docs.filter((doc) => !doc.deletedAt && sameKind(doc, name)).slice().sort((a, b) =>
     String(b.createdAt || b.date).localeCompare(String(a.createdAt || a.date))
   ), [snapshot.docs, name]);
   const drafts = useMemo(() => (snapshot.invoiceDrafts || []).filter((draft) => draft.name === name).slice().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), [snapshot.invoiceDrafts, name]);
@@ -363,6 +363,15 @@ export default function InvoiceManagementScreen(props: Props) {
     setEditorView("create");
     setEditorOpen(true);
   };
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const pendingDraftId = window.sessionStorage.getItem("rrr:open-invoice-draft");
+    if (!pendingDraftId) return;
+    const pendingDraft = drafts.find((draft) => draft.id === pendingDraftId);
+    if (!pendingDraft) return;
+    window.sessionStorage.removeItem("rrr:open-invoice-draft");
+    loadDraft(pendingDraft);
+  }, [drafts]);
   const loadInvoiceForEdit = (doc: InvoiceDoc) => {
     const hasAllocatedReceipts = snapshot.vouchers.some((voucher) => (voucher.allocations || []).some((row) => row.invoiceId === doc.id));
     if (doc.status === "cancelled") return tell("لا يمكن تصحيح فاتورة ملغاة.", true);
@@ -700,6 +709,29 @@ export default function InvoiceManagementScreen(props: Props) {
       setReceiptNote("");
     }
   };
+  const markInvoicePaid = async (doc: InvoiceDoc) => {
+    const due = Math.max(0, Math.round((amount(doc.total) - paidFor(doc)) * 100) / 100);
+    if (doc.name !== "المبيعات" || doc.status === "cancelled" || doc.pay !== -1 || due <= 0.01) return tell("لا يمكن استكمال سداد هذه الفاتورة.", true);
+    if (!window.confirm("تأكيد استلام باقي قيمة الفاتورة (" + money(due) + ") وتحديث حالتها إلى مدفوعة؟")) return;
+    const parts: [number, number, number] = [0, 0, 0];
+    parts[Math.max(0, Math.min(2, defaultPaymentAccount))] = due;
+    await commit("voucher.create", {
+      voucher: {
+        id: makeId(),
+        type: "قبض من عميل",
+        partyId: doc.partyId,
+        parts,
+        note: "استكمال سداد الفاتورة " + (doc.code || doc.id),
+        date: localToday(),
+        allocations: [{ invoiceId: doc.id, amount: due }]
+      }
+    });
+  };
+  const deleteInvoice = async (doc: InvoiceDoc) => {
+    if (doc.status === "cancelled") return tell("الفاتورة ملغاة بالفعل.", true);
+    if (!window.confirm("حذف الفاتورة " + (doc.code || doc.id) + "؟ سيتم عكس أثرها المحاسبي والمخزني وإخفاؤها من الفواتير الصادرة مع الاحتفاظ بسجل التدقيق.")) return;
+    await commit("invoice.delete", { invoiceId: doc.id, deletedBy: username });
+  };
   const duplicateInvoice = async (doc: InvoiceDoc) => {
     clearEditor();
     setPartyId(doc.partyId);
@@ -749,7 +781,8 @@ export default function InvoiceManagementScreen(props: Props) {
       updatedAt: new Date().toISOString()
     };
     if (await commit("invoice.draft.save", { draft })) {
-      tell("تم إنشاء مسودة مرتجع مرتبطة بالفاتورة الأصلية.");
+      window.sessionStorage.setItem("rrr:open-invoice-draft", draft.id);
+      tell("تم إنشاء مسودة المرتجع وفتحها للتعديل في قسم المرتجعات.");
       onNavigate?.(returnName);
     }
   };
@@ -885,8 +918,12 @@ export default function InvoiceManagementScreen(props: Props) {
                     {!isReturn && <button type="button" onClick={() => duplicateInvoice(doc)} disabled={doc.status === "cancelled"}>تكرار</button>}
                     <button type="button" onClick={() => toggleInvoiceSelection(doc.id)}>{selectedInvoiceIds.includes(doc.id) ? "إلغاء التحديد" : "تحديد"}</button>
                     <button type="button" onClick={() => loadInvoiceForEdit(doc)} disabled={doc.status === "cancelled"}>تصحيح الفاتورة</button>
-                    {isSale && doc.name === "المبيعات" && doc.pay === -1 && amount(doc.total) - paidFor(doc) > 0.01 && <button type="button" onClick={() => { setReceiptDocId(doc.id); setReceiptParts(["", "", ""]); setReceiptNote(""); }}>دفع الفاتورة / تسجيل تحصيل</button>}
+                    {isSale && doc.name === "المبيعات" && doc.pay === -1 && amount(doc.total) - paidFor(doc) > 0.01 && <>
+                      <button type="button" onClick={() => { setReceiptDocId(doc.id); setReceiptParts(["", "", ""]); setReceiptNote(""); }}>دفع الفاتورة / تسجيل تحصيل</button>
+                      {paidFor(doc) > 0 && <button type="button" onClick={() => void markInvoicePaid(doc)}>تم دفع الفاتورة</button>}
+                    </>}
                     <button type="button" className="danger" onClick={() => openCancelInvoice(doc)} disabled={doc.status === "cancelled"}>إلغاء الفاتورة</button>
+                    <button type="button" className="danger" onClick={() => void deleteInvoice(doc)} disabled={doc.status === "cancelled"}>حذف الفاتورة</button>
                   </div></details>
                 </div></td>
                 <td><div className="rrr-invoice-status-stack"><span className={"rrr-invoice-badge " + (doc.status === "cancelled" ? "danger" : "success")}>{doc.status === "cancelled" ? "ملغاة" : "سارية"}</span><span className={"rrr-invoice-badge " + (paymentStatus === "مدفوعة" ? "paid" : paymentStatus === "مدفوعة جزئياً" ? "partial" : paymentStatus === "ملغاة" ? "danger" : "neutral")}>{paymentStatus}</span>{stockCount > 0 && <span className="rrr-invoice-stock-mini">حركة مخزون</span>}</div></td>
