@@ -196,7 +196,7 @@ export default function InvoiceManagementScreen(props: Props) {
   const paymentAmounts = paymentValues.map((value) => Math.max(0, amount(value)));
   const paymentTotal = paymentAmounts.reduce((sum, value) => sum + value, 0);
   const editingVoucherPaid = editingInvoiceId
-    ? snapshot.vouchers.reduce((sum, voucher) => sum + (voucher.allocations || [])
+    ? snapshot.vouchers.filter((voucher) => !voucher.cancelledAt && !voucher.off).reduce((sum, voucher) => sum + (voucher.allocations || [])
       .filter((allocation) => allocation.invoiceId === editingInvoiceId)
       .reduce((partSum, allocation) => partSum + amount(allocation.amount), 0), 0)
     : 0;
