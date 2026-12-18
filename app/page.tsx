@@ -1732,8 +1732,8 @@ export default function HomePage() {
                   </div>
                 </section>
 
-                <div className={"homepage-utility-cards" + (!isDesktopApp ? " has-download" : "") + ((whatsappNumber || facebookUrl) && !isDesktopApp ? " has-two-cards" : "")}>
-                {(whatsappNumber || facebookUrl) && (
+                <div className={"homepage-utility-cards" + (!isDesktopApp ? " has-download has-two-cards" : "")}>
+                {!isDesktopApp && (
                   <section className="support-contact-card" aria-label="التواصل مع الدعم">
                     <div className="support-contact-copy">
                       <strong>تواصل معنا</strong>
@@ -1765,6 +1765,9 @@ export default function HomePage() {
                         </a>
                       )}
                     </div>
+                    {!whatsappNumber && !facebookUrl && (
+                      <span className="support-contact-unavailable">بيانات التواصل غير متاحة حاليًا.</span>
+                    )}
                   </section>
                 )}
 
