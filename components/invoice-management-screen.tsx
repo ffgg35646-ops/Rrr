@@ -260,6 +260,14 @@ export default function InvoiceManagementScreen(props: Props) {
     const status = getPaymentStatus(doc, snapshot);
     return (!searchTerm || text.includes(searchTerm)) && (!statusFilter || status === statusFilter);
   }), [invoices, partyById, searchTerm, statusFilter, snapshot]);
+  const invoiceStatusLabel = (doc: InvoiceDoc) =>
+    doc.status === "cancelled" ? "ملغاة" :
+    String(doc.name).startsWith("مرتجع") ? "مرتجع" :
+    getPaymentStatus(doc, snapshot);
+  const invoiceStatusTone = (doc: InvoiceDoc) => {
+    const label = invoiceStatusLabel(doc);
+    return label === "ملغاة" ? "danger" : label === "مدفوعة" ? "paid" : label === "مدفوعة جزئيًا" ? "partial" : "neutral";
+  };
   const totalPages = Math.max(1, Math.ceil(invoiceRows.length / pageSize));
   const pagedInvoices = useMemo(() => invoiceRows.slice((page - 1) * pageSize, page * pageSize), [invoiceRows, page, pageSize]);
   const tell = (message: string, isError = false) => {
@@ -269,6 +277,11 @@ export default function InvoiceManagementScreen(props: Props) {
       window.dispatchEvent(new CustomEvent("ree:feedback", { detail: { text: message, tone: isError ? "error" : "success" } }));
     }
   };
+  useEffect(() => {
+    if (!notice) return;
+    const timeout = window.setTimeout(() => setNotice(""), 12000);
+    return () => window.clearTimeout(timeout);
+  }, [notice]);
   const commit = async (type: string, payload: Record<string, unknown>) => {
     setBusy(true);
     setNotice("");
@@ -876,7 +889,7 @@ export default function InvoiceManagementScreen(props: Props) {
         <div><span>المتبقي</span><b>{money(Math.max(0, amount(doc.total) - paid))}</b></div>
       </div>
       {showNotes&&doc.notes && <div className="rrr-invoice-paper-notes"><b>ملاحظات</b><p>{doc.notes}</p></div>}
-      <footer className="rrr-invoice-paper-foot">{showJournal&&<span>قيد اليومية: {journal?.no || "غير مرتبط"}</span>}<span>حالة الفاتورة: {doc.status === "cancelled" ? "ملغاة" : getPaymentStatus(doc, snapshot)}</span></footer>{selectedTemplate?.footerText&&<div className="rrr-invoice-paper-custom-foot" style={{color:accentColor}}>{selectedTemplate.footerText}</div>}
+      <footer className="rrr-invoice-paper-foot">{showJournal&&<span>قيد اليومية: {journal?.no || "غير مرتبط"}</span>}<span>حالة الفاتورة: {invoiceStatusLabel(doc)}</span></footer>{selectedTemplate?.footerText&&<div className="rrr-invoice-paper-custom-foot" style={{color:accentColor}}>{selectedTemplate.footerText}</div>}
     </article>;
   };
 
@@ -910,7 +923,6 @@ export default function InvoiceManagementScreen(props: Props) {
           <tbody>
             {pagedInvoices.map((doc) => {
               const party = partyOf(doc);
-              const paymentStatus = getPaymentStatus(doc, snapshot);
               const stockCount = stockFor(doc).length;
               return <tr key={doc.id}>
                 <td><div className="rrr-invoice-row-actions">
@@ -931,7 +943,7 @@ export default function InvoiceManagementScreen(props: Props) {
                     <button type="button" className="danger" onClick={() => void deleteInvoice(doc)} disabled={doc.status === "cancelled"}>حذف الفاتورة</button>
                   </div></details>
                 </div></td>
-                <td><div className="rrr-invoice-status-stack"><span className={"rrr-invoice-badge " + (doc.status === "cancelled" ? "danger" : "success")}>{doc.status === "cancelled" ? "ملغاة" : "سارية"}</span><span className={"rrr-invoice-badge " + (paymentStatus === "مدفوعة" ? "paid" : paymentStatus === "مدفوعة جزئيًا" ? "partial" : paymentStatus === "ملغاة" ? "danger" : "neutral")}>{paymentStatus}</span>{stockCount > 0 && <span className="rrr-invoice-stock-mini">حركة مخزون</span>}</div></td>
+                <td><div className="rrr-invoice-status-stack"><span className={"rrr-invoice-badge " + invoiceStatusTone(doc)}>{invoiceStatusLabel(doc)}</span>{stockCount > 0 && <span className="rrr-invoice-stock-mini">حركة مخزون</span>}</div></td>
                 <td>{dateLabel(doc.date)}</td>
                 <td><strong>{money(doc.total)}</strong><small>المتبقي {money(Math.max(0, amount(doc.total) - paidFor(doc)))}</small></td>
                 <td><b className="rrr-invoice-code">{doc.code || doc.id}</b><small>{party?.n || "طرف غير موجود"}{party?.phone ? " · " + party.phone : ""}</small></td>
@@ -1057,7 +1069,7 @@ export default function InvoiceManagementScreen(props: Props) {
       <div className="rrr-invoice-view-body">
         <div className="rrr-invoice-stat-grid">
           <article><small>{counterpartyLabel}</small><b>{partyOf(viewingDoc)?.n || "—"}</b></article>
-          <article><small>حالة الفاتورة</small><b>{viewingDoc.status === "cancelled" ? "ملغاة" : "سارية"}</b></article>
+          <article><small>حالة الفاتورة</small><b>{invoiceStatusLabel(viewingDoc)}</b></article>
           <article><small>المستند</small><div className="rrr-invoice-doc-actions"><button type="button" onClick={() => printCurrent(viewingDoc)}>طباعة</button><button type="button" onClick={() => savePdf(viewingDoc)}>PDF</button><button type="button" onClick={() => void shareInvoice(viewingDoc)}>مشاركة</button></div></article>
           <article><small>حالة المخزون</small><b>{stockFor(viewingDoc).length ? "حركات مسجلة" : "لا توجد حركة مرتبطة"}</b></article>
           <article><small>حالة الدفع</small><b>{getPaymentStatus(viewingDoc, snapshot)}</b></article>
