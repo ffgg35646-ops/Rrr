@@ -812,13 +812,14 @@ export default function InvoiceManagementScreen(props: Props) {
     const orientationClass = selectedTemplate?.orientation === "عرضي" ? " landscape" : "";
     return <article className={"rrr-invoice-print-document" + (isThermal ? " thermal" : paperSizeClass) + orientationClass} key={doc.id} style={{borderTop:"4px solid "+accentColor}}>
       <header className="rrr-invoice-paper-head">
-        <div className="rrr-invoice-paper-company">
+        {(companyLogo || companyName) && <div className="rrr-invoice-paper-company">
           {companyLogo && <img src={companyLogo} alt="شعار الشركة" />}
           {companyName && <h1>{companyName}</h1>}
           {commercialRegistration && <p>السجل التجاري: {commercialRegistration}</p>}
           {companyTaxNumber && <p>الرقم الضريبي: {companyTaxNumber}</p>}
-          <p>{branch?.address || ""}</p><p>{[branch?.phone, branch?.email].filter(Boolean).join(" · ")}</p>
-        </div>
+          {branch?.address && <p>{branch.address}</p>}
+          {(branch?.phone || branch?.email) && <p>{[branch?.phone, branch?.email].filter(Boolean).join(" · ")}</p>}
+        </div>}
         <div className="rrr-invoice-paper-title"><b>رقم الفاتورة: {doc.code || doc.id}</b><span>التاريخ: {dateLabel(doc.date)}</span></div>
       </header>
       <div className="rrr-invoice-paper-meta">
