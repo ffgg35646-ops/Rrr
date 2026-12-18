@@ -1733,7 +1733,7 @@ export default function HomePage() {
                   </div>
                 </section>
 
-                <div className="homepage-utility-cards">
+                <div className={"homepage-utility-cards" + (!isDesktopApp ? " has-download" : "")}>
                 {(whatsappNumber || facebookUrl) && (
                   <section className="support-contact-card" aria-label="التواصل مع الدعم">
                     <div className="support-contact-copy">
