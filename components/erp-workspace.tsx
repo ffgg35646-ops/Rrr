@@ -594,6 +594,22 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [customValues, setCustomValues] = useState<Record<string, string>>({});
     const customFields = customPartyFields.filter((field) => field.entity === "الموردون");
     const [saving, setSaving] = useState(false);
+    const [customerSearch, setCustomerSearch] = useState("");
+    const [customerStatus, setCustomerStatus] = useState("all");
+    const [customerPage, setCustomerPage] = useState(1);
+    const customerRows = snapshot.parties.filter((party) => party.c === 1);
+    const filteredCustomers = customerRows.filter((party) => {
+      const statusMatches = customerStatus === "all" || (customerStatus === "active" ? !party.off : Boolean(party.off));
+      const searchable = [party.n, party.code, party.phone, party.email, party.mobile, party.nationalId, party.taxNumber, party.commercialRegister, party.contactName, party.address1, party.address2, party.district, party.city, party.province, party.postalCode, party.country, party.notes].map((value) => String(value || "")).join(" ").toLocaleLowerCase();
+      return statusMatches && searchable.includes(customerSearch.trim().toLocaleLowerCase());
+    });
+    const customerPageSize = 7;
+    const customerPageCount = Math.max(1, Math.ceil(filteredCustomers.length / customerPageSize));
+    const visibleCustomers = filteredCustomers.slice((customerPage - 1) * customerPageSize, customerPage * customerPageSize);
+    const removeCustomer = async (party: Party) => {
+      if (!window.confirm("حذف العميل نهائيًا: " + party.n + "؟ لا يمكن التراجع عن هذا الإجراء.")) return;
+      await run("party.delete", { partyId: party.id });
+    };
     const set = (key: string, value: string) => setDraft((current) => ({ ...current, [key]: value }));
     const reset = () => {
       setDraft(blank()); setCodeEditable(false); setShowPhone(true); setShowEmail(true);
@@ -846,6 +862,36 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           <Action type="submit" disabled={saving}>{saving ? "جارٍ الحفظ..." : "حفظ العميل"}</Action>
         </div>
       </form>
+    </Panel>
+    <Panel title="قائمة العملاء" hint={filteredCustomers.length.toLocaleString("ar-EG") + " عميل"}>
+      <div className="erp-toolbar">
+        <Field label="بحث عن عميل"><TextInput value={customerSearch} onChange={(event) => { setCustomerSearch(event.target.value); setCustomerPage(1); }} placeholder="الاسم أو الكود أو الهاتف أو البريد أو العنوان..." /></Field>
+        <Field label="حالة العميل"><SelectInput value={customerStatus} onChange={(event) => { setCustomerStatus(event.target.value); setCustomerPage(1); }}><option value="all">كل العملاء</option><option value="active">النشطون</option><option value="inactive">الموقوفون</option></SelectInput></Field>
+      </div>
+      <DataTable headers={["اسم العميل","الكود","النوع","الهاتف / الجوال","البريد الإلكتروني","العنوان","تاريخ التسجيل","الرصيد","الحالة","الإجراءات"]}>
+        {visibleCustomers.map((party) => <tr key={party.id}>
+          <td>{party.n}</td>
+          <td>{party.code || "—"}</td>
+          <td>{party.kind || "فردي"}</td>
+          <td>{party.phone || party.mobile || "—"}</td>
+          <td>{party.email || "—"}</td>
+          <td>{[party.address1, party.address2, party.district, party.city, party.province, party.country].filter(Boolean).join("، ") || "—"}</td>
+          <td>{party.createdAt && Number.isFinite(Date.parse(party.createdAt)) ? new Date(party.createdAt).toLocaleDateString("ar-EG") : "—"}</td>
+          <td>{formatMoney(party.bal)}</td>
+          <td><span className="erp-tag">{party.off ? "موقوف" : "نشط"}</span></td>
+          <td className="erp-actions">
+            <Action kind="secondary" onClick={() => { setDraft({ ...blank(), ...party, name: party.n, opening: String(party.bal || 0), phone: party.phone || "", mobile: party.phone || "" }); setCodeEditable(true); window.scrollTo({ top: 0, behavior: "smooth" }); }}>عرض البيانات</Action>
+            <Action kind="danger" onClick={() => void removeCustomer(party)}>حذف نهائي</Action>
+          </td>
+        </tr>)}
+        {!visibleCustomers.length && <Empty />}
+      </DataTable>
+      <div className="erp-form-actions">
+        <span className="erp-muted">عرض {visibleCustomers.length.toLocaleString("ar-EG")} من {filteredCustomers.length.toLocaleString("ar-EG")} عميل — 7 عملاء كحد أقصى في الصفحة.</span>
+        <Action kind="secondary" type="button" disabled={customerPage <= 1} onClick={() => setCustomerPage((page) => Math.max(1, page - 1))}>السابق</Action>
+        <span className="erp-muted">صفحة {customerPage.toLocaleString("ar-EG")} من {customerPageCount.toLocaleString("ar-EG")}</span>
+        <Action kind="secondary" type="button" disabled={customerPage >= customerPageCount} onClick={() => setCustomerPage((page) => Math.min(customerPageCount, page + 1))}>التالي</Action>
+      </div>
     </Panel>;
   }
 
