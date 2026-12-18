@@ -101,6 +101,9 @@ export default function OwnerAdminPage() {
   const [loggedIn, setLoggedIn] = useState(false);
   const [activeSection, setActiveSection] = useState("overview");
   const [catalogSaveState, setCatalogSaveState] = useState<"saved" | "saving" | "error">("saved");
+  const [trainingVideos, setTrainingVideos] = useState<Array<{id:string;title:string;filename:string;size:number;createdAt:string}>>([]);
+  const [trainingTitle, setTrainingTitle] = useState("");
+  const [trainingFile, setTrainingFile] = useState<File | null>(null);
   const savedCatalogJsonRef = useRef("");
   const latestCatalogJsonRef = useRef("");
   const catalogReadyRef = useRef(false);
@@ -133,6 +136,7 @@ export default function OwnerAdminPage() {
       setFacebookUrl(settingsData.facebookUrl || "");
       setTrialValue(Number(settingsData.trialDuration?.value) || 7);
       setTrialUnit(settingsData.trialDuration?.unit === "hours" ? "hours" : "days");
+      try { const videosResponse = await fetch("/api/owner-admin/training-videos", { headers: { Authorization: "Bearer " + token }, cache: "no-store" }); const videosData = await videosResponse.json(); if (videosResponse.ok) setTrainingVideos(Array.isArray(videosData.videos) ? videosData.videos : []); } catch { /* keep current video list */ }
       const nextCatalog = settingsData.systemCatalog || DEFAULT_PLATFORM_CATALOG;
       const nextCatalogJson = JSON.stringify(nextCatalog);
       savedCatalogJsonRef.current = nextCatalogJson;
@@ -413,6 +417,29 @@ export default function OwnerAdminPage() {
     setMessage("تمت إضافة الصفحة وربطها بالمجال المحدد. جارٍ الحفظ تلقائيًا.");
   }
 
+  async function uploadTrainingVideo(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!trainingFile || !trainingTitle.trim()) { setMessage("اكتب اسم الدرس واختر ملف الفيديو."); return; }
+    setBusy(true); setMessage("");
+    try {
+      const body = new FormData(); body.set("title", trainingTitle.trim()); body.set("file", trainingFile);
+      const response = await fetch("/api/owner-admin/training-videos", { method: "POST", headers: { Authorization: "Bearer " + token }, body });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "تعذر رفع الفيديو.");
+      setTrainingVideos(current => [data.video, ...current]); setTrainingTitle(""); setTrainingFile(null);
+      const fileInput = document.getElementById("owner-training-file") as HTMLInputElement | null; if (fileInput) fileInput.value = "";
+      setMessage("تم رفع الفيديو وإضافته إلى قائمة الدروس.");
+    } catch (error) { setMessage(error instanceof Error ? error.message : "تعذر رفع الفيديو."); }
+    finally { setBusy(false); }
+  }
+  async function deleteTrainingVideo(id: string) {
+    if (!window.confirm("هل تريد حذف هذا الدرس؟")) return;
+    setBusy(true);
+    try { const response = await fetch("/api/owner-admin/training-videos?id=" + encodeURIComponent(id), { method: "DELETE", headers: { Authorization: "Bearer " + token } }); const data = await response.json(); if (!response.ok) throw new Error(data.error || "تعذر حذف الفيديو."); setTrainingVideos(current => current.filter(video => video.id !== id)); setMessage("تم حذف الدرس."); }
+    catch (error) { setMessage(error instanceof Error ? error.message : "تعذر حذف الفيديو."); }
+    finally { setBusy(false); }
+  }
+
   async function saveTrialDuration(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setMessage("");
     try {
@@ -493,6 +520,7 @@ export default function OwnerAdminPage() {
     { id: "profile", label: "حساب المالك", icon: "👤" },
     { id: "catalog", label: "الأنظمة والألوان", icon: "🧩" },
     { id: "trial", label: "مدة التجربة", icon: "⏱" },
+    { id: "training", label: "الفيديوهات التعليمية", icon: "▶" },
     { id: "support", label: "التواصل مع الدعم", icon: "💬" },
     { id: "codes", label: "أكواد التفعيل", icon: "🔑" },
     { id: "devices", label: "الأجهزة", icon: "💻" }
@@ -757,6 +785,26 @@ export default function OwnerAdminPage() {
             </section>
 )}
 
+{activeSection === "training" && (
+            <section id="owner-training" className="owner-admin-section" style={{ ...panel, display: "grid", gap: 14 }}>
+              <div><h2 style={{ margin: "0 0 5px" }}>إدارة الفيديوهات التعليمية</h2><p style={{ margin: 0, color: "#718096" }}>ارفع فيديو كل درس واكتب اسمه. ستظهر الدروس للزوار في صفحة تعليمية مرتبة تحت بعضها مثل الكورس.</p></div>
+              <form onSubmit={uploadTrainingVideo} style={{ display: "grid", gridTemplateColumns: "minmax(180px,1fr) minmax(220px,1.4fr) auto", gap: 10, alignItems: "end" }}>
+                <label style={{ display: "grid", gap: 6 }}>اسم الدرس<input style={input} value={trainingTitle} onChange={e=>setTrainingTitle(e.target.value)} maxLength={120} required placeholder="مثال: إنشاء أول فاتورة"/></label>
+                <label style={{ display: "grid", gap: 6 }}>ملف الفيديو<input id="owner-training-file" style={input} type="file" accept="video/mp4,video/webm,video/ogg,video/quicktime" onChange={e=>setTrainingFile(e.target.files?.[0]||null)} required/></label>
+                <button style={primary} disabled={busy||!trainingFile||!trainingTitle.trim()}>رفع الدرس</button>
+              </form>
+              <small style={{ color: "#718096" }}>يتم حفظ الفيديو في تخزين MongoDB GridFS، ويمكن رفع ملفات كبيرة دون وضع الفيديو داخل مستند واحد.</small>
+              <div style={{ display: "grid", gap: 8 }}>
+                {trainingVideos.map((video,index)=><div key={video.id} style={{ display:"flex",alignItems:"center",gap:12,padding:12,border:"1px solid #e5eaf0",borderRadius:10,background:"#fbfdff" }}>
+                  <strong style={{width:30,height:30,display:"grid",placeItems:"center",borderRadius:9,background:"#edf3fb",color:"#315d91"}}>{index+1}</strong>
+                  <span style={{flex:1,minWidth:0}}><b>{video.title}</b><small style={{display:"block",color:"#718096"}}>{video.filename} · {(video.size/1024/1024).toFixed(1)} MB</small></span>
+                  <a href={"/api/training-videos/"+video.id} target="_blank" rel="noreferrer" style={{...secondary,textDecoration:"none"}}>معاينة</a>
+                  <button type="button" style={{...secondary,color:"#b42318"}} disabled={busy} onClick={()=>void deleteTrainingVideo(video.id)}>حذف</button>
+                </div>)}
+                {!trainingVideos.length&&<p style={{color:"#718096"}}>لا توجد دروس مرفوعة حتى الآن.</p>}
+              </div>
+            </section>
+)}
 {activeSection === "trial" && (
             <section id="owner-trial" className="owner-admin-section" style={{ ...panel, display: "grid", gap: 14 }}>
               <div><h2 style={{ margin: "0 0 5px" }}>مدة الفترة التجريبية</h2><p style={{ margin: 0, color: "#718096" }}>حدد مدة التجربة الافتراضية للأجهزة الجديدة. يمكنك اختيار الساعات أو الأيام، والتغيير يسري أيضًا على الأجهزة التي لم تُفعّل بعد.</p></div>
