@@ -74,7 +74,13 @@ export default function InvoiceManagementScreen(props: Props) {
   const taxRates = (Array.isArray(rawPreferences.taxRates) ? rawPreferences.taxRates : []) as TaxOption[];
   const inventorySettings = rawPreferences.inventory && typeof rawPreferences.inventory === "object" ? rawPreferences.inventory as Record<string, unknown> : {};
   const defaultTaxId = String(inventorySettings.defaultTaxId || "");
-  const invoices = useMemo(() => snapshot.docs.filter((doc) => !doc.deletedAt && sameKind(doc, name)).slice().sort((a, b) =>
+  const invoices = useMemo(() => snapshot.docs.filter((doc) => {
+    if (doc.deletedAt) return false;
+    if (sameKind(doc, name)) return true;
+    // اعرض مرتجعات المبيعات/المشتريات أيضًا في قائمة الفواتير الأصلية، مع بقائها في قسم المرتجعات.
+    return (name === "المبيعات" && doc.name === "مرتجع مبيعات") ||
+      (name === "المشتريات" && doc.name === "مرتجع مشتريات");
+  }).slice().sort((a, b) =>
     String(b.createdAt || b.date).localeCompare(String(a.createdAt || a.date))
   ), [snapshot.docs, name]);
   const drafts = useMemo(() => (snapshot.invoiceDrafts || []).filter((draft) => draft.name === name).slice().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), [snapshot.invoiceDrafts, name]);
@@ -233,10 +239,19 @@ export default function InvoiceManagementScreen(props: Props) {
     if (Array.isArray(doc.paymentParts)) return Math.min(amount(doc.total), doc.paymentParts.reduce((sum, part) => sum + amount(part.amount), 0));
     return doc.pay !== null && doc.pay !== undefined && doc.pay >= 0 ? amount(doc.total) : 0;
   };
+  const returnedAmountFor = (doc: InvoiceDoc) => doc.name === "المبيعات" || doc.name === "المشتريات"
+    ? snapshot.docs.filter((entry) => entry.refId === doc.id && entry.status !== "cancelled" &&
+        (entry.name === "مرتجع مبيعات" || entry.name === "مرتجع مشتريات"))
+      .reduce((sum, entry) => sum + amount(entry.total), 0)
+    : 0;
+  const netAfterReturns = (doc: InvoiceDoc) => Math.max(0, amount(doc.total) - returnedAmountFor(doc));
+  const dueAfterReturns = (doc: InvoiceDoc) => Math.max(0, netAfterReturns(doc) - paidFor(doc));
   function getPaymentStatus(doc: InvoiceDoc, _snapshot: ShopSnapshot) {
     if (doc.status === "cancelled" || String(doc.name).startsWith("ملغي:")) return "ملغاة";
+    if (doc.name === "مرتجع مبيعات" || doc.name === "مرتجع مشتريات") return "مرتجع";
     const paid = paidFor(doc);
-    if (paid >= amount(doc.total) - 0.01) return "مدفوعة";
+    const due = dueAfterReturns(doc);
+    if (due <= 0.01) return "مدفوعة";
     if (paid > 0) return "مدفوعة جزئيًا";
     return "آجلة";
   }
