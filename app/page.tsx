@@ -1475,7 +1475,7 @@ export default function HomePage() {
             {enabledSystems.map(system=>(
               <button type="button" key={system.key} className={"domain-choice"+(selectedDomainKey===system.key?" selected":"")} aria-pressed={selectedDomainKey===system.key} onClick={()=>setSelectedDomainKey(system.key)}>
                 <span className="domain-choice-icon" aria-hidden="true">{businessDomainIcon(system.key, system.name)}</span>
-                <span className="domain-choice-copy"><strong>{system.name}</strong><small>{system.pageIds.length} صفحة متاحة</small></span>
+                <span className="domain-choice-copy"><strong>{system.name}</strong></span>
                 <span className="domain-choice-check">{selectedDomainKey===system.key?"✓":""}</span>
               </button>
             ))}
@@ -1487,7 +1487,7 @@ export default function HomePage() {
               return (
                 <button type="button" key={domain.id} className={"domain-choice"+(selected?" selected":"")} aria-pressed={selected} onClick={()=>{setSelectedDomainKey("custom");setCustomDomainName(domain.name);}}>
                   <span className="domain-choice-icon" aria-hidden="true">{businessDomainIcon("custom", domain.name)}</span>
-                  <span className="domain-choice-copy"><strong>{domain.name}</strong><small>{domain.pageIds.length} صفحة خصصها المالك</small></span>
+                  <span className="domain-choice-copy"><strong>{domain.name}</strong></span>
                   <span className="domain-choice-check">{selected?"✓":""}</span>
                 </button>
               );
