@@ -1041,12 +1041,12 @@ test("invoice cancellation uses an in-app reason dialog and errors are broadcast
 });
 
 
-test("login opens the dashboard while manually changing the business domain opens its start page", () => {
+test("login and browser refresh always restore the dashboard while domain changes open their configured start page", () => {
   const app = read("../app/page.tsx");
   assert.match(app, /const getDomainLandingPage =/);
   assert.match(app, /const startupCatalog = savedCatalog\?\.value \? normalisePlatformCatalog\(savedCatalog\.value\) : DEFAULT_PLATFORM_CATALOG/);
-  assert.match(app, /if \(landing\) setActivePage\("الرئيسية"\)/);
-  assert.match(app, /setActivePage\("الرئيسية"\);/);
+  assert.match(app, /setAuth\(restoredSession\);\s*\/\/ Always return to the dashboard after a browser refresh\.\s*setActivePage\("الرئيسية"\);/);
+  assert.doesNotMatch(app, /if \(landing\) setActivePage\("الرئيسية"\)/);
   assert.match(app, /setActivePage\(selectedDomain\?\.targetPage \|\| "الرئيسية"\)/);
 });
 
