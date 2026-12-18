@@ -2578,3 +2578,44 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   .app-shell .support-contact-actions { width: 100%; }
   .app-shell .dashboard-download-link { width: 100%; }
 }
+
+
+/* Business domain chooser: three cards across on desktop, responsive fallbacks. */
+.domain-choice-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media(max-width:850px) { .domain-choice-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media(max-width:560px) { .domain-choice-grid { grid-template-columns: 1fr; } }
+
+/* Owner console uses one focused workspace per navigation item. */
+.owner-admin-nav {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px !important;
+  padding: 12px !important;
+  border: 1px solid #e7ddfa;
+  border-radius: 17px;
+  background: rgba(255,255,255,.97);
+  box-shadow: 0 8px 24px rgba(80,45,130,.06);
+}
+.owner-admin-nav button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 47px; padding: 10px 12px; border: 1px solid #e2d4fa;
+  border-radius: 12px; background: #faf8fd; color: #5a4380;
+  font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+  transition: background .16s ease, border-color .16s ease, transform .16s ease;
+}
+.owner-admin-nav button span { font-size: 17px; }
+.owner-admin-nav button:hover { border-color: #bea7e2; background: #f6f0ff; }
+.owner-admin-nav button.active {
+  border-color: #7b52b5; background: #eee5fb; color: #4b2384;
+  box-shadow: inset 0 0 0 1px #7b52b5;
+}
+.owner-admin-page-heading { display: grid; gap: 4px; padding: 2px 4px; }
+.owner-admin-page-heading > span { color: #806c9e; font-size: 12px; font-weight: 700; }
+.owner-admin-page-heading h1 { margin: 0; color: #321b50; font-size: 23px; }
+.owner-admin-section { min-width: 0; }
+@media(max-width:900px) { .owner-admin-nav { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media(max-width:620px) {
+  .owner-admin-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px !important; }
+  .owner-admin-nav button { justify-content: flex-start; font-size: 12px; }
+  .owner-admin-page-heading h1 { font-size: 20px; }
+}
