@@ -25,7 +25,8 @@ test("customer linked to invoice cannot be permanently deleted", () => {
     () => applyShopOperation(state, op("party.delete", { partyId: "customer-1" }, "delete-customer")),
     /مرتبط بفواتير أو تحصيلات أو حركات مالية أو مستندات محفوظة/
   );
-  assert.equal(state.parties.length, 1);
+  assert.equal(state.parties.length, 3);
+  assert.equal(state.parties.some((entry) => entry.id === "customer-1"), true);
 });
 
 test("supplier cannot be deleted through customer deletion operation", () => {
