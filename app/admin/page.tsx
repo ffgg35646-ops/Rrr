@@ -136,7 +136,7 @@ export default function OwnerAdminPage() {
       setFacebookUrl(settingsData.facebookUrl || "");
       setTrialValue(Number(settingsData.trialDuration?.value) || 7);
       setTrialUnit(settingsData.trialDuration?.unit === "hours" ? "hours" : "days");
-      try { const videosResponse = await fetch("/api/owner-admin/training-videos", { headers: { Authorization: "Bearer " + token }, cache: "no-store" }); const videosData = await videosResponse.json(); if (videosResponse.ok) setTrainingVideos(Array.isArray(videosData.videos) ? videosData.videos : []); } catch { /* keep current video list */ }
+      try { const videosData = await api("/api/owner-admin/training-videos"); setTrainingVideos(Array.isArray(videosData.videos) ? videosData.videos : []); } catch { /* keep current video list */ }
       const nextCatalog = settingsData.systemCatalog || DEFAULT_PLATFORM_CATALOG;
       const nextCatalogJson = JSON.stringify(nextCatalog);
       savedCatalogJsonRef.current = nextCatalogJson;
