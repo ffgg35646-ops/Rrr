@@ -923,7 +923,6 @@ export default function InvoiceManagementScreen(props: Props) {
           <tbody>
             {pagedInvoices.map((doc) => {
               const party = partyOf(doc);
-              const paymentStatus = getPaymentStatus(doc, snapshot);
               const stockCount = stockFor(doc).length;
               return <tr key={doc.id}>
                 <td><div className="rrr-invoice-row-actions">
