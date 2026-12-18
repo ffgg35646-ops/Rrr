@@ -24,6 +24,7 @@ export type PlatformSystem = {
   targetPage: string;
   enabled: boolean;
   pageIds: string[];
+  pageLabels?: Record<string, string>;
   dashboardCards: DashboardCard[];
 };
 
@@ -32,6 +33,7 @@ export type CustomDomain = {
   name: string;
   enabled: boolean;
   pageIds: string[];
+  pageLabels?: Record<string, string>;
   aliases?: string[];
 };
 
@@ -128,6 +130,19 @@ export const DEFAULT_PLATFORM_CATALOG: PlatformCatalog = {
   groupIcons: { "المبيعات": "🛒", "المشتريات": "📦", "المخزون والمنتجات": "📦", "الخزينة والمالية": "💰", "التقارير": "📊", "الموارد البشرية": "👥", "إدارة النظام": "⚙️", "الأنظمة المتخصصة": "🧩" }
 };
 
+function normalisePageLabels(value: unknown, pageIds: string[], pages: PlatformPage[]): Record<string, string> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const assignedPageIds = new Set(pageIds);
+  const validPageIds = new Set(pages.map(page => page.id));
+  const labels: Record<string, string> = {};
+  for (const [pageId, rawLabel] of Object.entries(value as Record<string, unknown>)) {
+    if (!assignedPageIds.has(pageId) || !validPageIds.has(pageId) || typeof rawLabel !== "string") continue;
+    const label = rawLabel.trim().slice(0, 80);
+    if (label) labels[pageId] = label;
+  }
+  return labels;
+}
+
 export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
   const defaults = DEFAULT_PLATFORM_CATALOG;
   const source = value && typeof value === "object" ? value as Partial<PlatformCatalog> : {};
@@ -152,13 +167,18 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
   }
   const systems = defaults.systems.map((item) => {
     const saved = savedSystems.find((entry) => entry && typeof entry === "object" && String((entry as PlatformSystem).key) === item.key) as Partial<PlatformSystem> | undefined;
-    return saved ? { ...item, ...saved, key: item.key, targetPage: item.targetPage, pageIds: Array.isArray(saved.pageIds) ? [...new Set([...saved.pageIds.filter((id) => typeof id === "string"), "page:ملاحظاتي"])] : item.pageIds, dashboardCards: Array.isArray(saved.dashboardCards) ? saved.dashboardCards.filter((card) => card && typeof card.id === "string" && typeof card.label === "string" && typeof card.targetPage === "string").map((card) => ({ ...card, icon: String(card.icon || "▣"), enabled: card.enabled !== false })) : item.dashboardCards } : item;
+    if (!saved) return { ...item, pageLabels: {} };
+    const pageIds = Array.isArray(saved.pageIds) ? [...new Set([...saved.pageIds.filter((id) => typeof id === "string"), "page:ملاحظاتي"])] : item.pageIds;
+    return { ...item, ...saved, key: item.key, targetPage: item.targetPage, pageIds, pageLabels: normalisePageLabels(saved.pageLabels, pageIds, pages), dashboardCards: Array.isArray(saved.dashboardCards) ? saved.dashboardCards.filter((card) => card && typeof card.id === "string" && typeof card.label === "string" && typeof card.targetPage === "string").map((card) => ({ ...card, icon: String(card.icon || "▣"), enabled: card.enabled !== false })) : item.dashboardCards };
   });
   for (const raw of savedSystems) {
     if (!raw || typeof raw !== "object") continue;
     const item = raw as PlatformSystem;
     if (typeof item.key !== "string" || !item.key.startsWith("custom-") || !item.name?.trim()) continue;
-    if (!systems.some((entry) => entry.key === item.key)) systems.push({ ...item, name: item.name.trim(), targetPage: String(item.targetPage || ""), enabled: item.enabled !== false, pageIds: Array.isArray(item.pageIds) ? item.pageIds.filter((id) => pages.some((page) => page.id === id)) : [], dashboardCards: Array.isArray(item.dashboardCards) ? item.dashboardCards.filter((card) => card && typeof card.id === "string" && typeof card.label === "string" && typeof card.targetPage === "string").map((card) => ({ ...card, icon: String(card.icon || "▣"), enabled: card.enabled !== false })) : [] });
+    if (!systems.some((entry) => entry.key === item.key)) {
+      const pageIds = Array.isArray(item.pageIds) ? [...new Set(item.pageIds.filter((id) => pages.some((page) => page.id === id)))] : [];
+      systems.push({ ...item, name: item.name.trim(), targetPage: String(item.targetPage || ""), enabled: item.enabled !== false, pageIds, pageLabels: normalisePageLabels(item.pageLabels, pageIds, pages), dashboardCards: Array.isArray(item.dashboardCards) ? item.dashboardCards.filter((card) => card && typeof card.id === "string" && typeof card.label === "string" && typeof card.targetPage === "string").map((card) => ({ ...card, icon: String(card.icon || "▣"), enabled: card.enabled !== false })) : [] });
+    }
   }
   const seenCustomDomainNames = new Set<string>();
   const customDomains: CustomDomain[] = savedRules.flatMap((raw) => {
@@ -172,7 +192,8 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
     const aliases = Array.isArray(item.aliases)
       ? [...new Set(item.aliases.filter((alias): alias is string => typeof alias === "string").map((alias) => alias.trim()).filter((alias) => alias && alias.toLocaleLowerCase() !== nameKey))]
       : [];
-    return [{ ...item, name, aliases, enabled: item.enabled !== false, pageIds: Array.isArray(item.pageIds) ? [...new Set(item.pageIds.filter((id) => pages.some((page) => page.id === id)))] : [] }];
+    const pageIds = Array.isArray(item.pageIds) ? [...new Set(item.pageIds.filter((id) => pages.some((page) => page.id === id)))] : [];
+    return [{ ...item, name, aliases, enabled: item.enabled !== false, pageIds, pageLabels: normalisePageLabels(item.pageLabels, pageIds, pages) }];
   });
   const rawAppearance = source.appearance && typeof source.appearance === "object" ? source.appearance as Partial<PlatformAppearance> : {};
   const validColor = (value: unknown, fallback: string) => typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value) ? value : fallback;
@@ -208,14 +229,28 @@ export function pagesForDomain(catalogValue: unknown, domainKey: string, customD
 }
 
 
+export function pageLabelForDomain(catalogValue: unknown, domainKey: string, customDomainName: string, pageId: string): string {
+  const catalog = normalisePlatformCatalog(catalogValue);
+  const page = catalog.pages.find(entry => entry.id === pageId);
+  if (!page) return "";
+  const customName = customDomainName.trim().toLocaleLowerCase();
+  const domain = domainKey === "custom"
+    ? catalog.customDomains.find(entry => entry.enabled && (entry.name.toLocaleLowerCase() === customName || (entry.aliases || []).some(alias => alias.toLocaleLowerCase() === customName)))
+    : catalog.systems.find(entry => entry.enabled && entry.key === domainKey);
+  return domain?.pageLabels?.[pageId] || page.label;
+}
+
 /** Remove one existing page from a single system without changing the page itself. */
 export function removePageFromSystem(catalogValue: unknown, systemKey: string, pageId: string): PlatformCatalog {
   const catalog = normalisePlatformCatalog(catalogValue);
   return {
     ...catalog,
-    systems: catalog.systems.map((system) => system.key === systemKey
-      ? { ...system, pageIds: system.pageIds.filter((id) => id !== pageId) }
-      : system)
+    systems: catalog.systems.map((system) => {
+      if (system.key !== systemKey) return system;
+      const pageLabels = { ...(system.pageLabels || {}) };
+      delete pageLabels[pageId];
+      return { ...system, pageIds: system.pageIds.filter((id) => id !== pageId), pageLabels };
+    })
   };
 }
 
@@ -235,14 +270,16 @@ export function removePageFromEverywhere(catalogValue: unknown, pageId: string):
     pages: page.id.startsWith("custom-page:")
       ? catalog.pages.filter((entry) => entry.id !== pageId)
       : catalog.pages.map((entry) => entry.id === pageId ? { ...entry, enabled: false } : entry),
-    systems: catalog.systems.map((system) => ({
-      ...system,
-      pageIds: system.pageIds.filter((id) => id !== pageId)
-    })),
-    customDomains: catalog.customDomains.map((domain) => ({
-      ...domain,
-      pageIds: domain.pageIds.filter((id) => id !== pageId)
-    }))
+    systems: catalog.systems.map((system) => {
+      const pageLabels = { ...(system.pageLabels || {}) };
+      delete pageLabels[pageId];
+      return { ...system, pageIds: system.pageIds.filter((id) => id !== pageId), pageLabels };
+    }),
+    customDomains: catalog.customDomains.map((domain) => {
+      const pageLabels = { ...(domain.pageLabels || {}) };
+      delete pageLabels[pageId];
+      return { ...domain, pageIds: domain.pageIds.filter((id) => id !== pageId), pageLabels };
+    })
   };
 }
 

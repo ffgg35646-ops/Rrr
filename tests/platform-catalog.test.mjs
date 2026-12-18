@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalisePlatformCatalog, pagesForDomain, removeCustomSystem, removePageFromEverywhere, removePageFromSystem } from "../lib/platform-catalog.ts";
+import { normalisePlatformCatalog, pageLabelForDomain, pagesForDomain, removeCustomSystem, removePageFromEverywhere, removePageFromSystem } from "../lib/platform-catalog.ts";
 
 test("owner-managed custom domains expose only the pages assigned by the owner", () => {
   const catalog = normalisePlatformCatalog({
@@ -198,4 +198,26 @@ test("owner navigation order, icons, and page-scoped content labels are preserve
   assert.equal(sales.icon, "🧾");
   assert.equal(sales.sortOrder, 2);
   assert.deepEqual(sales.contentLabels, { "العميل": "اسم المشتري" });
+});
+
+
+test("custom page labels are isolated per built-in system and fall back to the default label", () => {
+  const catalog = normalisePlatformCatalog({ systems: [
+    { key: "clothing-commerce", pageIds: ["page:المنتجات", "page:العملاء والموردون"], pageLabels: { "page:المنتجات": "الملابس", "page:العملاء والموردون": "الزبائن", "page:المبيعات": "يجب تجاهله لأنه غير مربوط بهذا النظام" } },
+    { key: "clinic", pageIds: ["page:المنتجات", "page:العملاء والموردون"], pageLabels: { "page:العملاء والموردون": "المرضى" } }
+  ] });
+  assert.equal(pageLabelForDomain(catalog, "clothing-commerce", "", "page:المنتجات"), "الملابس");
+  assert.equal(pageLabelForDomain(catalog, "clothing-commerce", "", "page:العملاء والموردون"), "الزبائن");
+  assert.equal(pageLabelForDomain(catalog, "clinic", "", "page:العملاء والموردون"), "المرضى");
+  assert.equal(pageLabelForDomain(catalog, "clinic", "", "page:المنتجات"), "المنتجات");
+  assert.equal(pageLabelForDomain(catalog, "clinic", "", "page:المبيعات"), "المبيعات");
+});
+
+test("custom domain page labels are isolated and fall back to the default label", () => {
+  const catalog = normalisePlatformCatalog({
+    pages: [{ id: "custom-page:visits", label: "الزيارات", targetPage: "المبيعات", group: "صفحات مخصصة", enabled: true }],
+    customDomains: [{ id: "domain-clinic", name: "عيادة", enabled: true, pageIds: ["custom-page:visits"], pageLabels: { "custom-page:visits": "الكشوفات" } }]
+  });
+  assert.equal(pageLabelForDomain(catalog, "custom", "عيادة", "custom-page:visits"), "الكشوفات");
+  assert.equal(pageLabelForDomain(catalog, "custom", "مجال آخر", "custom-page:visits"), "الزيارات");
 });

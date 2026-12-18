@@ -1506,6 +1506,11 @@ export default function HomePage() {
         (item.aliases || []).some(alias => alias.trim().toLocaleLowerCase() === String(auth.user.businessDomainName || "").trim().toLocaleLowerCase())
       ))?.name || auth.user.businessDomainName
     : platformCatalog.systems.find(item => item.enabled && item.key === auth.user.businessDomainKey)?.name || auth.user.businessDomainName;
+  const activeDomainConfiguration = auth.user.businessDomainKey === "custom"
+    ? platformCatalog.customDomains.find(item => item.enabled && (item.name.trim().toLocaleLowerCase() === String(auth.user.businessDomainName || "").trim().toLocaleLowerCase() || (item.aliases || []).some(alias => alias.trim().toLocaleLowerCase() === String(auth.user.businessDomainName || "").trim().toLocaleLowerCase())))
+    : platformCatalog.systems.find(item => item.enabled && item.key === auth.user.businessDomainKey);
+  const activeDomainPageLabels = activeDomainConfiguration?.pageLabels || {};
+  const pageLabelForActiveDomain = (pageId: string, defaultLabel: string) => activeDomainPageLabels[pageId]?.trim() || defaultLabel;
   const rawDomainPageIds = pagesForDomain(platformCatalog, auth.user.businessDomainKey || "", auth.user.businessDomainName || "");
   const pageAliases: Record<string, string[]> = {
     "المزامنة": ["مركز المزامنة", "ربط الجهاز والمزامنة"],
@@ -1536,7 +1541,12 @@ export default function HomePage() {
   const activeDashboardSystem = platformCatalog.systems.find(system => system.enabled && system.key === auth.user.businessDomainKey);
   const activeDashboardCards = (activeDashboardSystem?.dashboardCards || []).filter(card =>
     card.enabled && domainPages.some(page => page.targetPage === card.targetPage) && domainAllowsPage(card.targetPage) && roleAllowsPage(card.targetPage)
-  );
+  ).map(card => {
+    const linkedPage = domainPages.find(page => page.targetPage === card.targetPage);
+    const customPageLabel = linkedPage ? activeDomainPageLabels[linkedPage.id]?.trim() : "";
+    const defaultPageLabel = linkedPage?.label || linkedPage?.targetPage;
+    return { ...card, label: customPageLabel && (card.label === defaultPageLabel || card.label === linkedPage?.targetPage) ? customPageLabel : card.label };
+  });
   const groupNames = [...new Set([...platformCatalog.groupOrder, ...Object.keys(MENU), ...domainPages.map(page => page.group)])];
   const businessManagementPages = ["إدارة العملاء والصفقات", "المشاريع والمهام", "الموافقات", "المنيو الإلكتروني", "إدارة نشاط الملابس"];
   const showBusinessManagementNavigation = auth.user.businessDomainKey === "business-management";
@@ -1546,9 +1556,10 @@ export default function HomePage() {
       page.group === group &&
       (group !== "الأنظمة المتخصصة" || (showBusinessManagementNavigation && businessManagementPages.includes(page.targetPage) && domainPageIds.has(page.id))) &&
       (MENU[group]?.includes(page.targetPage) || page.id.startsWith("custom-page:")) &&
-      page.label.toLowerCase().includes(navSearch.trim().toLowerCase()) &&
+      pageLabelForActiveDomain(page.id, page.label).toLocaleLowerCase().includes(navSearch.trim().toLocaleLowerCase()) &&
       (page.targetPage.startsWith("external:") || roleAllowsPage(page.targetPage))
-    ).sort((left, right) => (left.sortOrder ?? 0) - (right.sortOrder ?? 0))
+    ).map(page => ({ ...page, label: pageLabelForActiveDomain(page.id, page.label), icon: page.icon || pageIcon(page.label, page.group) }))
+      .sort((left, right) => (left.sortOrder ?? 0) - (right.sortOrder ?? 0))
   })).filter(entry => entry.items.length > 0);
   const allowedBusinessSystemKeys = platformCatalog.systems
     .filter(system => system.enabled && system.pageIds.includes("page:" + system.targetPage) &&
@@ -1854,7 +1865,12 @@ export default function HomePage() {
                 onSetMode={changeSyncMode}
               />
             ) : (
-              <ErpWorkspace page={activePage} textOverrides={platformCatalog.pages.find(entry => entry.targetPage === activePage)?.contentLabels || {}} snapshot={snapshot} onCommit={commitOperation} allowedSystemKeys={allowedBusinessSystemKeys} allowedPages={platformCatalog.pages.filter(page => page.enabled && (domainPageIds.has(page.id) || page.targetPage === "ملاحظاتي") && !page.targetPage.startsWith("external:")).map(page => page.targetPage)} userRole={auth.user.role} username={auth.user.username} authSession={auth} onAuthSessionUpdate={(next) => { setAuth(next); void refreshSyncMode(next); }} onNavigate={(nextPage) => setActivePage(nextPage)} />
+              <ErpWorkspace page={activePage} textOverrides={{
+                ...(platformCatalog.pages.find(entry => entry.targetPage === activePage)?.contentLabels || {}),
+                ...(domainPages.find(entry => entry.targetPage === activePage) && activeDomainPageLabels[domainPages.find(entry => entry.targetPage === activePage)!.id]?.trim()
+                  ? { [activePage]: activeDomainPageLabels[domainPages.find(entry => entry.targetPage === activePage)!.id].trim() }
+                  : {})
+              }} snapshot={snapshot} onCommit={commitOperation} allowedSystemKeys={allowedBusinessSystemKeys} allowedPages={platformCatalog.pages.filter(page => page.enabled && (domainPageIds.has(page.id) || page.targetPage === "ملاحظاتي") && !page.targetPage.startsWith("external:")).map(page => page.targetPage)} userRole={auth.user.role} username={auth.user.username} authSession={auth} onAuthSessionUpdate={(next) => { setAuth(next); void refreshSyncMode(next); }} onNavigate={(nextPage) => setActivePage(nextPage)} />
             )}
           </main>
         </div>
