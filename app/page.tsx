@@ -135,7 +135,7 @@ export default function HomePage() {
   const [localSetupError, setLocalSetupError] = useState("");
   const [loginBusy, setLoginBusy] = useState(false);
   const [activePage, setActivePage] = useState("الرئيسية");
-  const [expandedMenu, setExpandedMenu] = useState("المبيعات");
+  const [expandedMenu, setExpandedMenu] = useState("");
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [renameMode, setRenameMode] = useState(false);
   const [renameValue, setRenameValue] = useState("");
@@ -627,7 +627,7 @@ export default function HomePage() {
           setLicenseStatus("trial");
           setAuth(restoredSession);
           // Always return to the dashboard after a browser refresh.
-          setActivePage("الرئيسية");
+          setActivePage("الرئيسية"); setExpandedMenu("");
         }
         if (!desktop && navigator.onLine) {
           // Refresh the platform catalogue without holding the first screen hostage.
@@ -729,6 +729,11 @@ export default function HomePage() {
     if (Boolean((window as Window & { rrrDesktop?: unknown }).rrrDesktop)) return;
     void (async () => {
       try {
+        const db = localDb();
+        const cachedWhatsapp = await db.kv.get("ownerWhatsapp");
+        const cachedFacebook = await db.kv.get("ownerFacebook");
+        if (typeof cachedWhatsapp?.value === "string") setWhatsappNumber(cachedWhatsapp.value);
+        if (typeof cachedFacebook?.value === "string") setFacebookUrl(cachedFacebook.value);
         const response = await fetch("/api/license/contact");
         const data = await response.json();
         const value = String(data.whatsapp || "");
@@ -997,7 +1002,7 @@ export default function HomePage() {
         await db.kv.put({ key: "auth", value: session });
         setLicenseStatus("trial");
         setAuth(session); setLoginPassword("");
-        setActivePage("الرئيسية");
+        setActivePage("الرئيسية"); setExpandedMenu("");
         if (session.remoteStaff) {
           setSyncMessage(session.offline
             ? "تم الدخول أوفلاين بحساب الموظف المحفوظ. ستنتظر العمليات عودة الاتصال."
@@ -1041,7 +1046,7 @@ export default function HomePage() {
           } catch { /* keep the profile queued until the next online login */ }
         }
         await db.kv.put({ key: "auth", value: session }); setLicenseStatus("trial"); setAuth(session); setLoginPassword("");
-        setActivePage("الرئيسية");
+        setActivePage("الرئيسية"); setExpandedMenu("");
         setSyncMessage("تم تسجيل الدخول. جارٍ مزامنة بيانات هذا المحل.");
         await refreshSyncMode(session);
       } else {
@@ -1050,7 +1055,7 @@ export default function HomePage() {
         const digest = await passwordDigest(loginPassword, cached.offlineCredential.salt);
         if (digest !== cached.offlineCredential.hash) throw new Error("كلمة المرور غير صحيحة.");
         const offlineSession = { ...cached, offline: true }; setLicenseStatus("trial"); setAuth(offlineSession); setLoginPassword("");
-        setActivePage("الرئيسية");
+        setActivePage("الرئيسية"); setExpandedMenu("");
         setSyncMessage("وضع أوفلاين — التعديلات تُحفظ محليًا وتنتظر المزامنة.");
       }
     } catch (error) { setLoginError(friendlyError(error, "حدث خطأ أثناء تسجيل الدخول.")); }
@@ -1141,7 +1146,7 @@ export default function HomePage() {
       setLocalPasswordSetupUser(null);
       setLocalNewPassword(""); setLocalConfirmPassword("");
       setLicenseStatus("trial"); setAuth(session);
-      setActivePage("الرئيسية");
+      setActivePage("الرئيسية"); setExpandedMenu("");
       setSyncMessage("تم تأمين كلمة مرور المدير المحلي وتسجيل الدخول بنجاح.");
     } catch (cause) {
       setLocalSetupError(friendlyError(cause, "تعذر حفظ كلمة المرور الجديدة."));
@@ -1200,7 +1205,7 @@ export default function HomePage() {
     setLocalUsers(activeLocalUsers);
     if (activeLocalUsers[0]) setSelectedLocalUser(activeLocalUsers[0].id);
     setAuth(null);
-    setActivePage("الرئيسية");
+    setActivePage("الرئيسية"); setExpandedMenu("");
   }
 
   async function commitOperation(type: string, payload: Record<string, unknown>) {
@@ -1607,7 +1612,7 @@ export default function HomePage() {
           <nav className="nav">
             <button
               className={"nav-home" + (pageIsHome ? " active" : "")}
-              onClick={() => { setActivePage("الرئيسية"); setMobileNavOpen(false); }}
+              onClick={() => { setActivePage("الرئيسية"); setExpandedMenu(""); setMobileNavOpen(false); }}
             >
               <span className="nav-icon">⌂</span><span>الرئيسية</span><i />
             </button>
@@ -1728,6 +1733,7 @@ export default function HomePage() {
                   </div>
                 </section>
 
+                <div className={"homepage-utility-cards" + (!isDesktopApp ? " has-download" : "")}>
                 {(whatsappNumber || facebookUrl) && (
                   <section className="support-contact-card" aria-label="التواصل مع الدعم">
                     <div className="support-contact-copy">
@@ -1778,6 +1784,7 @@ export default function HomePage() {
                     </span>
                   </a>
                 )}
+                </div>
 
                 <section className="quick-actions dashboard-page-cards" aria-label="كروت صفحات النظام">
                   {activeDashboardCards.map(card => (
