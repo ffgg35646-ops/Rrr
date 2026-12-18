@@ -436,8 +436,8 @@ export default function InvoiceManagementScreen(props: Props) {
     })).filter((line) => line.q > 0));
   };
   const addLine = () => {
-    if (!currentItem) return tell("اختر صنفًا مسجلًا في إدارة الأصناف.", true);
-    if (currentItem.variants?.length && !currentVariant) return tell("اختر متغير الصنف (المقاس/اللون) أولًا.", true);
+    if (!currentItem) return tell("اختر منتجًا مسجلًا في إدارة المنتجات.", true);
+    if (currentItem.variants?.length && !currentVariant) return tell("اختر متغير المنتج (المقاس/اللون) أولًا.", true);
     const q = amount(quantity);
     if (q <= 0) return tell("أدخل كمية أكبر من صفر.", true);
     const selectedBranch = warehouseMode === "per-item" ? lineBranchId : branchId;
@@ -449,9 +449,9 @@ export default function InvoiceManagementScreen(props: Props) {
         String(line.variantId || "") === String(variantId || "") &&
         String(line.branchId || sourceDoc.branchId || "") === selectedBranch
       );
-      if (!sourceLine) return tell("الصنف أو الفرع غير موجود في الفاتورة الأصلية.", true);
+      if (!sourceLine) return tell("المنتج أو الفرع غير موجود في الفاتورة الأصلية.", true);
       const remaining = availableReturnQuantityInBranch(sourceDoc, currentItem.id, variantId || undefined, selectedBranch);
-      if (q > remaining) return tell("الكمية أكبر من المتبقي من هذا الصنف في الفرع الأصلي.", true);
+      if (q > remaining) return tell("الكمية أكبر من المتبقي من هذا المنتج في الفرع الأصلي.", true);
     } else if (name === "المبيعات") {
       const available = currentItem.variants?.length ? amount(currentVariant?.stock[selectedBranch]) : getItemStock(currentItem, selectedBranch);
       const existing = cart.filter((line) => line.itemId === currentItem.id && String(line.variantId || "") === String(variantId || "") && String(line.branchId || branchId) === selectedBranch).reduce((sum, line) => sum + amount(line.q), 0);
@@ -465,7 +465,7 @@ export default function InvoiceManagementScreen(props: Props) {
       ? amount(sourceDoc?.cart.find((line) => line.itemId === currentItem.id && String(line.variantId || "") === String(variantId || ""))?.cost)
       : amount(currentVariant?.cost ?? currentItem.cost);
     const enteredPrice = canEditPrice && price.trim() ? amount(price) : basePrice;
-    if (enteredPrice < 0) return tell("سعر الصنف غير صحيح.", true);
+    if (enteredPrice < 0) return tell("سعر المنتج غير صحيح.", true);
     const selectedTax = taxRates.find((tax) => tax.id === lineTaxId);
     const newLine: DraftLine = {
       itemId: currentItem.id,
@@ -483,7 +483,7 @@ export default function InvoiceManagementScreen(props: Props) {
       ...(warehouseMode === "per-item" ? { branchId: selectedBranch } : {})
     };
     const key = (entry: DraftLine) => entry.itemId + "::" + String(entry.variantId || "") + "::" + String(entry.branchId || branchId);
-    if (cart.some((entry) => key(entry) === key(newLine))) return tell("هذا الصنف موجود بالفعل في الفاتورة؛ عدّل كميته من الجدول.", true);
+    if (cart.some((entry) => key(entry) === key(newLine))) return tell("هذا المنتج موجود بالفعل في الفاتورة؛ عدّل كميته من الجدول.", true);
     setCart((old) => [...old, newLine]);
     setQuantity("1");
     setPrice("");
@@ -555,7 +555,7 @@ export default function InvoiceManagementScreen(props: Props) {
     event.preventDefault();
     if (!partyId) return tell("اختر " + counterpartyLabel + ".", true);
     if (!branchId || !branches.some((entry) => entry.id === branchId)) return tell("اختر فرعًا نشطًا.", true);
-    if (!cart.length) return tell("أضف صنفًا واحدًا على الأقل.", true);
+    if (!cart.length) return tell("أضف منتجًا واحدًا على الأقل.", true);
     if (isReturn && (!sourceId || !reason.trim())) return tell("اختر الفاتورة الأصلية واكتب سبب الإرجاع.", true);
     const discountLimit = Math.max(0, Math.min(100, amount(rawPreferences.cashierDiscountLimitPercent ?? 10)));
     const role = String(userRole || "").trim().toLowerCase();
@@ -961,18 +961,18 @@ export default function InvoiceManagementScreen(props: Props) {
           {isReturn && <Field label="الفاتورة الأصلية *"><select value={sourceId} onChange={(event) => chooseSource(event.target.value)} required><option value="">اختر فاتورة أصلية مسجلة</option>{snapshot.docs.filter((doc) => doc.name === (name === "مرتجع مبيعات" ? "المبيعات" : "المشتريات") && doc.status !== "cancelled" && (!partyId || doc.partyId === partyId)).map((doc) => <option key={doc.id} value={doc.id}>{doc.code || doc.id} · {dateLabel(doc.date)} · {money(doc.total)}</option>)}</select></Field>}
           {isSale && <Field label="البائع"><select value={sellerId} onChange={(event) => setSellerId(event.target.value)}><option value="">بدون بائع</option>{sellers.map((seller) => <option key={seller.id} value={seller.id}>{seller.n}</option>)}</select></Field>}
         </div>
-        {isReturn && <div className="rrr-invoice-warning"><Field label="سبب الإرجاع *"><input value={reason} onChange={(event) => setReason(event.target.value)} required placeholder="سبب إرجاع الأصناف" /></Field></div>}
+        {isReturn && <div className="rrr-invoice-warning"><Field label="سبب الإرجاع *"><input value={reason} onChange={(event) => setReason(event.target.value)} required placeholder="سبب إرجاع المنتجات" /></Field></div>}
         <section className="rrr-invoice-items-section">
           <div className="rrr-invoice-section-head"><b>بنود الفاتورة</b><span>{cart.length} بند</span></div>
           <div className="rrr-invoice-add-line">
-            <Field label="المنتج"><select value={itemId} onChange={(event) => { setItemId(event.target.value); setVariantId(""); setPrice(""); }}><option value="">اختر صنفًا مسجلًا</option>{itemOptions}</select></Field>
+            <Field label="المنتج"><select value={itemId} onChange={(event) => { setItemId(event.target.value); setVariantId(""); setPrice(""); }}><option value="">اختر منتجًا مسجلًا</option>{itemOptions}</select></Field>
             {currentItem?.variants?.length ? <Field label="المقاس / اللون"><select value={variantId} onChange={(event) => setVariantId(event.target.value)}><option value="">اختر المتغير</option>{currentItem.variants.filter((variant) => !variant.off).map((variant) => <option key={variant.id} value={variant.id}>{[variant.color, variant.size, variant.model].filter(Boolean).join(" · ")} · المتاح {amount(variant.stock[addBranch?.id || ""])}</option>)}</select></Field> : null}
             <Field label="الكمية"><input type="number" min="0.01" step="0.01" value={quantity} onChange={(event) => setQuantity(event.target.value)} /></Field>
             {canEditPrice && <Field label="السعر"><input type="number" min="0" step="0.01" value={price} placeholder={String(currentVariant?.price ?? currentItem?.price ?? "")} onChange={(event) => setPrice(event.target.value)} /></Field>}
             {!isReturn && canEditDiscount && <Field label="خصم البند"><div className="rrr-invoice-inline-input"><input type="number" min="0" step="0.01" value={lineDiscount} onChange={(event) => setLineDiscount(event.target.value)} /><select value={lineDiscountType} onChange={(event) => setLineDiscountType(event.target.value as "p" | "v")}><option value="p">%</option><option value="v">ج.م</option></select></div></Field>}
             {!isReturn && <Field label="الضريبة"><select value={lineTaxId} onChange={(event) => setLineTaxId(event.target.value)}><option value="">بدون ضريبة</option>{taxRates.map((tax) => <option key={tax.id} value={tax.id}>{tax.name} ({tax.rate}%) {tax.included ? "شاملة" : "غير شاملة"}</option>)}</select></Field>}
             {warehouseMode === "per-item" && <Field label="المستودع"><select value={lineBranchId} onChange={(event) => setLineBranchId(event.target.value)}>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</select></Field>}
-            <Action type="button" onClick={addLine} disabled={busy}>＋ إضافة صنف</Action>
+            <Action type="button" onClick={addLine} disabled={busy}>＋ إضافة منتج</Action>
           </div>
           <div className="rrr-invoice-items-table-wrap"><table className="rrr-invoice-items-table"><thead><tr><th></th><th>المنتج</th><th className={warehouseMode === "per-item" ? "" : "hidden"}>المستودع</th><th>الوصف</th><th>الكمية</th><th>الوحدة</th><th>السعر</th><th>الخصم</th><th>الضريبة</th><th>الإجمالي</th></tr></thead><tbody>
             {cart.map((line, index) => {
@@ -980,7 +980,7 @@ export default function InvoiceManagementScreen(props: Props) {
               const variant = item?.variants?.find((entry) => entry.id === line.variantId);
               return <tr key={line.itemId + "::" + String(line.variantId || "") + "::" + index}>
                 <td><button type="button" className="rrr-invoice-remove-line" onClick={() => setCart((old) => old.filter((_, row) => row !== index))} aria-label="حذف البند">×</button></td>
-                <td><b>{item?.n || "صنف غير موجود"}{variant ? " · " + variant.color + " · " + variant.size : ""}</b></td>
+                <td><b>{item?.n || "منتج غير موجود"}{variant ? " · " + variant.color + " · " + variant.size : ""}</b></td>
                 <td className={warehouseMode === "per-item" ? "" : "hidden"}><select value={line.branchId || branchId} onChange={(event) => setExistingLine(index, { branchId: event.target.value })}>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</select></td>
                 <td><input value={line.description || item?.n || ""} onChange={(event) => setExistingLine(index, { description: event.target.value })} /></td>
                 <td><input type="number" min="0.01" step="0.01" value={line.q} onChange={(event) => setExistingLine(index, { q: amount(event.target.value) })} /></td>
@@ -991,7 +991,7 @@ export default function InvoiceManagementScreen(props: Props) {
                 <td><strong>{money(computedLineTotals[index] || (amount(line.q) * amount(line.p)))}</strong></td>
               </tr>;
             })}
-            {!cart.length && <tr><td colSpan={10} className="rrr-invoice-empty">لم تتم إضافة أصناف للفاتورة.</td></tr>}
+            {!cart.length && <tr><td colSpan={10} className="rrr-invoice-empty">لم تتم إضافة منتجات للفاتورة.</td></tr>}
           </tbody></table></div>
           <div className="rrr-invoice-warehouse-toggle"><label><input type="radio" checked={warehouseMode === "single"} onChange={() => { setWarehouseMode("single"); setCart((old) => old.map((line) => ({ ...line, branchId: undefined }))); }} /> مستودع واحد لكل البنود</label><label><input type="radio" checked={warehouseMode === "per-item"} onChange={() => { setWarehouseMode("per-item"); setCart((old) => old.map((line) => ({ ...line, branchId: line.branchId || branchId }))); }} /> اختيار مستودع لكل بند</label></div>
         </section>
@@ -1070,7 +1070,7 @@ export default function InvoiceManagementScreen(props: Props) {
             <Field label="تاريخ الاستحقاق"><input readOnly value={dateLabel(viewingDoc.dueDate)} /></Field>
             <Field label={counterpartyLabel}><input readOnly value={partyOf(viewingDoc)?.n || "طرف غير موجود"} /></Field>
           </div>
-          <div className="rrr-invoice-items-table-wrap"><table className="rrr-invoice-items-table"><thead><tr><th>المنتج</th><th>الفرع</th><th>الوصف</th><th>الكمية</th><th>الوحدة</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>{viewingDoc.cart.map((line, index) => <tr key={index}><td>{itemOf(line)?.n || "صنف غير موجود"}</td><td>{branchOf(line.branchId || viewingDoc.branchId)?.n || "—"}</td><td>{line.description || "—"}</td><td>{line.q}</td><td>{line.unit || itemOf(line)?.unit || "—"}</td><td>{money(line.p)}</td><td>{money(amount(line.q) * amount(line.p))}</td></tr>)}</tbody></table></div>
+          <div className="rrr-invoice-items-table-wrap"><table className="rrr-invoice-items-table"><thead><tr><th>المنتج</th><th>الفرع</th><th>الوصف</th><th>الكمية</th><th>الوحدة</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>{viewingDoc.cart.map((line, index) => <tr key={index}><td>{itemOf(line)?.n || "منتج غير موجود"}</td><td>{branchOf(line.branchId || viewingDoc.branchId)?.n || "—"}</td><td>{line.description || "—"}</td><td>{line.q}</td><td>{line.unit || itemOf(line)?.unit || "—"}</td><td>{money(line.p)}</td><td>{money(amount(line.q) * amount(line.p))}</td></tr>)}</tbody></table></div>
           <div className="rrr-invoice-totals view-totals">
             <div><span>الإجمالي قبل الخصم</span><b>{money(totalsForDocument(viewingDoc).gross)}</b></div>
             <div><span>الخصم</span><b>{money(viewingDoc.disc)}</b></div>
@@ -1090,7 +1090,7 @@ export default function InvoiceManagementScreen(props: Props) {
           <div className="rrr-invoice-payment-status-line"><span>إجمالي المدفوع المسجل</span><b>{money(paidFor(viewingDoc))}</b><span>المتبقي</span><b>{money(Math.max(0, amount(viewingDoc.total) - paidFor(viewingDoc)))}</b></div>
         </div>}
         {viewTab === "stock" && <div className="rrr-invoice-related-list">
-          {stockFor(viewingDoc).map((movement) => <div key={movement.id}><b>{itemOf({ itemId: movement.itemId } as InvoiceLine)?.n || "صنف غير موجود"}</b><span>{movement.type} · {dateLabel(movement.date)}</span><small>{branchOf(movement.branchId)?.n || "فرع غير موجود"} · الكمية {movement.quantity} · {movement.note}</small></div>)}
+          {stockFor(viewingDoc).map((movement) => <div key={movement.id}><b>{itemOf({ itemId: movement.itemId } as InvoiceLine)?.n || "منتج غير موجود"}</b><span>{movement.type} · {dateLabel(movement.date)}</span><small>{branchOf(movement.branchId)?.n || "فرع غير موجود"} · الكمية {movement.quantity} · {movement.note}</small></div>)}
           {!stockFor(viewingDoc).length && <p className="rrr-invoice-muted">لا توجد حركات مخزون مرتبطة صراحة بهذه الفاتورة. لن يتم عرض حركات عامة على أنها تخصها.</p>}
         </div>}
       </div>
