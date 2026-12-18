@@ -30,7 +30,11 @@ const systems: System[] = [
   { key: "driving-school", name: "نظام إدارة مدارس تعليم القيادة", english: "Driving School Management", description: "إدارة المتدربين والمدربين والمركبات والدروس والاختبارات.", modules: moduleNames(["لوحة المدرسة","المتدربون والتسجيل","المدربون","المركبات والفحص","جدولة الدروس العملية","الدروس النظرية","الحضور وساعات التدريب","الاختبارات والتقييم","الرسوم والمدفوعات","التقارير وشهادات الإتمام"]), fields: [{key:"code",label:"كود المتدرب"},{key:"name",label:"اسم المتدرب"},{key:"phone",label:"الهاتف",type:"tel"},{key:"instructor",label:"المدرب"},{key:"vehicle",label:"المركبة"},{key:"lessonDate",label:"تاريخ الدرس",type:"date"},{key:"hours",label:"ساعات التدريب",type:"number"},{key:"amount",label:"الرسوم",type:"number"},{key:"status",label:"الحالة",options:["مسجل","قيد التدريب","جاهز للاختبار","ناجح","راسب","مكتمل"]}] },
   { key: "restaurant", name: "نظام إدارة المطاعم", english: "Restaurant Management", description: "إدارة الطاولات والطلبات والتوصيل والمطبخ والمخزون والمشتريات والحسابات.", modules: moduleNames(["لوحة تحكم المطعم","الطاولات والصالات","قائمة الطعام","طلبات داخل المطعم","طلبات التوصيل والاستلام","تجهيزات المطبخ","المشتريات والموردون","المخزون والخامات","الخزينة والمصروفات","تقارير المطعم"]), fields: [{key:"orderNo",label:"رقم الطلب"},{key:"itemCode",label:"كود الصنف"},{key:"itemName",label:"اسم الصنف"},{key:"quantity",label:"الكمية",type:"number"},{key:"total",label:"الإجمالي",type:"number"},{key:"status",label:"الحالة",options:["جديد","قيد التجهيز","جاهز","تم التسليم","ملغي"]}] },
   { key: "cashier", name: "نظام الكاشير", english: "Point of Sale", description: "واجهة نقاط البيع والفواتير السريعة والسداد والمرتجعات.", modules: moduleNames(["واجهة الكاشير","اختيار الأصناف والباركود","سلة البيع والخصومات","طرق الدفع والتحصيل","الفواتير والمرتجعات"]), fields: [{key:"code",label:"كود الصنف"},{key:"name",label:"اسم الصنف"},{key:"quantity",label:"الكمية",type:"number"},{key:"price",label:"السعر",type:"number"}] },
-  { key: "clothing-commerce", name: "نظام إدارة الملابس", english: "Clothing Management", description: "إدارة الملابس والمقاسات والألوان والمخزون والمبيعات والمرتجعات.", modules: moduleNames(["لوحة نشاط الملابس","الأصناف والموديلات","الألوان والمقاسات","المخزون والباركود","المبيعات والمرتجعات","الموردون والمشتريات","العروض والخصومات","تقارير النشاط"]), fields: [{key:"code",label:"كود الصنف"},{key:"name",label:"اسم الصنف"},{key:"barcode",label:"الباركود"},{key:"size",label:"المقاس"},{key:"color",label:"اللون"},{key:"quantity",label:"الكمية",type:"number"},{key:"price",label:"سعر البيع",type:"number"}] }
+  { key: "clothing-commerce", name: "نظام إدارة الملابس", english: "Clothing Management", description: "إدارة الملابس والمقاسات والألوان والمخزون والمبيعات والمرتجعات.", modules: moduleNames(["لوحة نشاط الملابس","الأصناف والموديلات","الألوان والمقاسات","المخزون والباركود","المبيعات والمرتجعات","الموردون والمشتريات","العروض والخصومات","تقارير النشاط"]), fields: [{key:"code",label:"كود الصنف"},{key:"name",label:"اسم الصنف"},{key:"barcode",label:"الباركود"},{key:"size",label:"المقاس"},{key:"color",label:"اللون"},{key:"quantity",label:"الكمية",type:"number"},{key:"price",label:"سعر البيع",type:"number"}] },
+  { key: "teachers", name: "نظام إدارة المدرسين", english: "Teachers Management", description: "إدارة المدرسين والمواد والصفوف والجداول والحضور والمستحقات.", modules: moduleNames(["لوحة المدرسين","بيانات المدرسين","المواد والتخصصات","الصفوف والمجموعات","الجداول والحصص","الحضور والغياب","الرواتب والمستحقات","التقارير"]), fields: [{key:"teacherNo",label:"كود المدرس"},{key:"name",label:"اسم المدرس"},{key:"phone",label:"الهاتف",type:"tel"},{key:"subject",label:"المادة/التخصص"},{key:"className",label:"الصف/المجموعة"},{key:"date",label:"التاريخ",type:"date"},{key:"status",label:"الحالة",options:["نشط","موقوف","إجازة"]}] },
+  { key: "supermarket", name: "نظام إدارة السوبر ماركت", english: "Supermarket Management", description: "إدارة الأصناف والباركود والمخزون والموردين والمبيعات والمشتريات والصلاحية.", modules: moduleNames(["لوحة السوبر ماركت","الأصناف والباركود","الأقسام والتصنيفات","الموردون","المخزون والجرد","المشتريات","المبيعات ونقاط البيع","تواريخ الصلاحية","المصروفات","التقارير"]), fields: [{key:"code",label:"كود الصنف"},{key:"name",label:"اسم الصنف"},{key:"barcode",label:"الباركود"},{key:"category",label:"التصنيف"},{key:"quantity",label:"الكمية",type:"number"},{key:"unit",label:"الوحدة"},{key:"cost",label:"التكلفة",type:"number"},{key:"price",label:"سعر البيع",type:"number"},{key:"expiry",label:"تاريخ الصلاحية",type:"date"},{key:"status",label:"الحالة",options:["متاح","قارب على الانتهاء","منتهي","موقوف"]}] },
+  { key: "farms", name: "نظام إدارة المزارع", english: "Farm Management", description: "إدارة الأراضي والمحاصيل ودورات الزراعة والري والمستلزمات والحصاد والعمالة.", modules: moduleNames(["لوحة المزرعة","الأراضي والحقول","المحاصيل","دورات الزراعة والعمليات","الري والتسميد","المستلزمات الزراعية","الحصاد والإنتاج","المبيعات والمشتريات","العمالة والمصروفات","التقارير"]), fields: [{key:"code",label:"الكود"},{key:"name",label:"الاسم"},{key:"field",label:"الحقل/الأرض"},{key:"crop",label:"المحصول"},{key:"area",label:"المساحة"},{key:"date",label:"التاريخ",type:"date"},{key:"quantity",label:"الكمية",type:"number"},{key:"cost",label:"التكلفة",type:"number"},{key:"status",label:"الحالة",options:["مخطط","قيد التنفيذ","مكتمل","مؤجل"]}] },
+  { key: "factories", name: "نظام إدارة المصانع", english: "Factory Management", description: "إدارة المنتجات والخامات وأوامر التصنيع ومراحل الإنتاج والجودة والصيانة والتكاليف.", modules: moduleNames(["لوحة المصنع","المنتجات وخطوط الإنتاج","الخامات والمواد الخام","أوامر التصنيع","مراحل الإنتاج والتشغيل","الجودة والفحص","الصيانة والأعطال","المخازن","الورديات والعمالة","التكاليف والتقارير"]), fields: [{key:"code",label:"الكود"},{key:"name",label:"المنتج/الخامة"},{key:"quantity",label:"الكمية",type:"number"},{key:"unit",label:"الوحدة"},{key:"productionOrder",label:"أمر التصنيع"},{key:"line",label:"خط الإنتاج"},{key:"date",label:"التاريخ",type:"date"},{key:"cost",label:"التكلفة",type:"number"},{key:"status",label:"الحالة",options:["جديد","قيد التشغيل","مكتمل","موقوف","مرفوض"]}] }
 
 ];
 
@@ -168,7 +172,53 @@ const moduleFields: Record<string, Field[][]> = {
     [f("trainee","المتدرب"),f("examDate","تاريخ الاختبار","date"),f("examType","نوع الاختبار","select",["نظري","عملي"]),f("score","الدرجة","number"),f("result","النتيجة","select",["ناجح","راسب","لم يحضر"])],
     [f("trainee","المتدرب"),f("date","التاريخ","date"),f("description","البيان"),f("amount","المبلغ","number"),f("paid","المدفوع","number"),f("method","طريقة الدفع")],
     [f("certificateNo","رقم الشهادة"),f("trainee","اسم المتدرب"),f("nationalId","رقم الهوية"),f("program","برنامج التدريب"),f("completionDate","تاريخ الإتمام","date"),f("hours","ساعات التدريب","number"),f("instructor","المدرب"),f("result","النتيجة","select",["ناجح","مكتمل"]),f("issuedAt","تاريخ الإصدار","date"),f("issuedBy","جهة الإصدار"),f("notes","ملاحظات")]
-  ]
+  ],
+  teachers: [
+    [],
+    [f("teacherNo","كود المدرس"),f("name","اسم المدرس"),f("phone","الهاتف","tel"),f("qualification","المؤهل"),f("subject","التخصص"),f("hireDate","تاريخ التعيين","date"),f("status","الحالة","select",["نشط","موقوف","إجازة"])],
+    [f("subjectCode","كود المادة"),f("name","اسم المادة"),f("grade","المرحلة/الصف"),f("description","وصف المادة")],
+    [f("classCode","كود الصف"),f("name","اسم الصف/المجموعة"),f("grade","المرحلة"),f("section","الفصل"),f("teacher","المدرس المسؤول")],
+    [f("teacher","المدرس"),f("subject","المادة"),f("className","الصف/المجموعة"),f("day","اليوم"),f("startTime","من","time"),f("endTime","إلى","time")],
+    [f("teacher","المدرس"),f("date","التاريخ","date"),f("attendance","الحضور","select",["حاضر","غائب","متأخر","إجازة"]),f("notes","ملاحظات")],
+    [f("teacher","المدرس"),f("month","الشهر"),f("baseSalary","الراتب الأساسي","number"),f("bonus","المكافآت","number"),f("deductions","الخصومات","number"),f("net","الصافي","number"),f("paid","المدفوع","number")],
+    [f("from","من تاريخ","date"),f("to","إلى تاريخ","date"),f("reportType","نوع التقرير"),f("notes","ملاحظات")]
+  ],
+  supermarket: [
+    [],
+    [f("code","كود الصنف"),f("name","اسم الصنف"),f("barcode","الباركود"),f("category","القسم"),f("unit","الوحدة"),f("cost","التكلفة","number"),f("price","سعر البيع","number"),f("minStock","حد التنبيه","number")],
+    [f("code","كود القسم"),f("name","اسم القسم"),f("description","الوصف")],
+    [f("code","كود المورد"),f("name","اسم المورد"),f("phone","الهاتف","tel"),f("address","العنوان")],
+    [f("itemCode","كود الصنف"),f("name","اسم الصنف"),f("quantity","الرصيد","number"),f("location","المخزن/الرف"),f("countDate","تاريخ الجرد","date")],
+    [f("invoiceNo","رقم الفاتورة"),f("supplier","المورد"),f("date","التاريخ","date"),f("itemCode","كود الصنف"),f("quantity","الكمية","number"),f("unitCost","تكلفة الوحدة","number"),f("total","الإجمالي","number"),f("paid","المدفوع","number")],
+    [f("invoiceNo","رقم الفاتورة"),f("customer","العميل"),f("itemCode","كود الصنف"),f("itemName","اسم الصنف"),f("quantity","الكمية","number"),f("unitPrice","سعر الوحدة","number"),f("discount","الخصم","number"),f("total","الإجمالي","number"),f("paymentMethod","طريقة الدفع"),f("date","التاريخ","date")],
+    [f("itemCode","كود الصنف"),f("batchNo","رقم التشغيلة"),f("expiry","تاريخ الصلاحية","date"),f("quantity","الكمية","number"),f("status","الحالة","select",["ساري","قارب على الانتهاء","منتهي"])],
+    [f("date","التاريخ","date"),f("description","البيان"),f("amount","المبلغ","number"),f("paymentMethod","طريقة الدفع")],
+    [f("from","من تاريخ","date"),f("to","إلى تاريخ","date"),f("reportType","نوع التقرير"),f("notes","ملاحظات")]
+  ],
+  farms: [
+    [],
+    [f("fieldCode","كود الأرض"),f("name","اسم الحقل/الأرض"),f("area","المساحة"),f("location","الموقع"),f("soilType","نوع التربة"),f("status","الحالة")],
+    [f("cropCode","كود المحصول"),f("name","اسم المحصول"),f("season","الموسم"),f("duration","مدة الدورة بالأيام","number"),f("notes","ملاحظات")],
+    [f("operationNo","رقم العملية"),f("field","الحقل"),f("crop","المحصول"),f("plantingDate","تاريخ الزراعة","date"),f("expectedHarvest","الحصاد المتوقع","date"),f("status","الحالة")],
+    [f("field","الحقل"),f("date","التاريخ","date"),f("operation","عملية الري/التسميد"),f("material","المادة المستخدمة"),f("quantity","الكمية","number"),f("cost","التكلفة","number")],
+    [f("code","كود المستلزم"),f("name","اسم المستلزم"),f("unit","الوحدة"),f("quantity","الرصيد","number"),f("cost","التكلفة","number"),f("supplier","المورد")],
+    [f("harvestNo","رقم الحصاد"),f("field","الحقل"),f("crop","المحصول"),f("date","تاريخ الحصاد","date"),f("quantity","الكمية الناتجة","number"),f("unit","الوحدة"),f("quality","الجودة")],
+    [f("date","التاريخ","date"),f("type","النوع","select",["بيع","شراء"]),f("item","المحصول/المستلزم"),f("party","العميل/المورد"),f("quantity","الكمية","number"),f("total","الإجمالي","number")],
+    [f("employee","العامل"),f("date","التاريخ","date"),f("task","المهمة"),f("hours","الساعات","number"),f("cost","الأجر/المصروف","number")],
+    [f("from","من تاريخ","date"),f("to","إلى تاريخ","date"),f("reportType","نوع التقرير"),f("notes","ملاحظات")]
+  ],
+  factories: [
+    [],
+    [f("productCode","كود المنتج"),f("name","اسم المنتج"),f("unit","الوحدة"),f("cost","تكلفة التصنيع","number"),f("line","خط الإنتاج"),f("status","الحالة")],
+    [f("materialCode","كود الخامة"),f("name","اسم الخامة"),f("unit","الوحدة"),f("quantity","الرصيد","number"),f("minStock","حد الطلب","number"),f("cost","تكلفة الوحدة","number")],
+    [f("orderNo","رقم أمر التصنيع"),f("product","المنتج"),f("plannedQty","الكمية المخططة","number"),f("startDate","تاريخ البدء","date"),f("dueDate","تاريخ التسليم","date"),f("priority","الأولوية"),f("status","الحالة")],
+    [f("orderNo","رقم أمر التصنيع"),f("stage","مرحلة الإنتاج"),f("line","خط الإنتاج"),f("plannedQty","الكمية المخططة","number"),f("producedQty","الكمية المنتجة","number"),f("startDate","تاريخ البدء","date"),f("endDate","تاريخ الانتهاء","date"),f("status","الحالة")],
+    [f("product","المنتج"),f("batchNo","رقم التشغيلة"),f("inspectionDate","تاريخ الفحص","date"),f("inspector","المفتش"),f("result","النتيجة","select",["مطابق","مرفوض","يحتاج مراجعة"]),f("notes","ملاحظات")],
+    [f("machine","الماكينة"),f("maintenanceType","نوع الصيانة"),f("reportedAt","تاريخ البلاغ","date"),f("technician","الفني"),f("cost","التكلفة","number"),f("status","الحالة")],
+    [f("materialCode","كود الخام/المنتج"),f("name","الاسم"),f("warehouse","المخزن"),f("quantity","الرصيد","number"),f("unit","الوحدة"),f("location","الموقع")],
+    [f("employee","العامل"),f("shift","الوردية"),f("date","التاريخ","date"),f("hours","الساعات","number"),f("attendance","الحضور"),f("notes","ملاحظات")],
+    [f("from","من تاريخ","date"),f("to","إلى تاريخ","date"),f("costType","بند التكلفة"),f("amount","القيمة","number"),f("notes","ملاحظات")]
+  ],
 };
 const EMPTY_ROWS: RecordRow[] = [];
 const makeId = () => typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : "biz-" + Date.now() + "-" + Math.random().toString(16).slice(2);
