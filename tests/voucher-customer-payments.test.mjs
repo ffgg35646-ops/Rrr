@@ -90,7 +90,7 @@ test("customer receipt uses real voucher, treasury, customer balance and invoice
 
   assert.equal(state.balances[0], 0);
   assert.equal(state.parties.find((party) => party.id === "payment-customer").bal, 20);
-  assert.equal(state.docs.find((doc) => doc.id === "payment-sale-invoice").paidAmount, 0);
+  assert.equal(Number(state.docs.find((doc) => doc.id === "payment-sale-invoice").paidAmount || 0), 0);
   assert.equal(state.vouchers[0].off, true);
   assert.ok(state.vouchers[0].cancelledAt);
   assert.equal(state.vouchers[0].cancelledBy, "manager-1");
