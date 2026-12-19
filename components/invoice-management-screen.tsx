@@ -992,6 +992,7 @@ export default function InvoiceManagementScreen(props: Props) {
     const showJournal = selectedTemplate?.showJournal !== false;
     const paperSizeClass = String(selectedTemplate?.paperSize || "A4").includes("80") ? " thermal" : String(selectedTemplate?.paperSize || "A4").includes("A5") ? " a5" : "";
     const orientationClass = selectedTemplate?.orientation === "عرضي" ? " landscape" : "";
+    const templateContent = resolveCustomFieldTemplate(selectedTemplate?.customContent || "", doc.customData, customFieldDefinitions);
     return <article className={"rrr-invoice-print-document" + (isThermal ? " thermal" : paperSizeClass) + orientationClass} key={doc.id} style={{borderTop:"4px solid "+accentColor}}>
       <header className="rrr-invoice-paper-head">
         <div className="rrr-invoice-paper-qr-placeholder" aria-label="مكان رمز QR الخاص بالفاتورة" title="مكان مخصص لرمز QR الحقيقي للفاتورة" style={{width:isThermal?72:88,height:isThermal?72:88,minWidth:isThermal?72:88,border:"1px dashed #8b8b8b",display:"grid",placeItems:"center",textAlign:"center",padding:5,boxSizing:"border-box",color:"#555",fontSize:10,lineHeight:1.35,background:"#fff"}}>
@@ -1027,6 +1028,7 @@ export default function InvoiceManagementScreen(props: Props) {
         <div><span>المدفوع</span><b>{formatInvoiceMoney(paid)}</b></div>
         <div><span>المتبقي</span><b>{formatInvoiceMoney(Math.max(0, amount(doc.total) - paid))}</b></div>
       </div>
+      {templateContent.trim() && <div className="rrr-invoice-paper-notes" style={{whiteSpace:"pre-wrap"}}>{templateContent}</div>}
       {showNotes&&doc.notes && <div className="rrr-invoice-paper-notes"><b>ملاحظات</b><p>{doc.notes}</p></div>}
       <footer className="rrr-invoice-paper-foot">{showJournal&&<span>قيد اليومية: {journal?.no || "غير مرتبط"}</span>}<span>حالة الفاتورة: {invoiceStatusLabel(doc)}</span></footer>{selectedTemplate?.footerText&&<div className="rrr-invoice-paper-custom-foot" style={{color:accentColor}}>{selectedTemplate.footerText}</div>}
     </article>;
@@ -1091,7 +1093,7 @@ export default function InvoiceManagementScreen(props: Props) {
       </div> : <div className="rrr-invoice-table-wrap"><table className="rrr-invoice-table"><thead><tr><th>الإجراءات</th><th>آخر تحديث</th><th>عدد البنود</th><th>{counterpartyLabel}</th><th>رقم المسودة</th></tr></thead><tbody>
         {drafts.filter((draft) => {
           const party = snapshot.parties.find((entry) => entry.id === draft.partyId);
-          return !search || [draft.code, draft.id, party?.n, party?.phone].join(" ").toLowerCase().includes(search.toLowerCase());
+          return !search || [draft.code, draft.id, party?.n, party?.phone, ...Object.values(draft.customData || {})].join(" ").toLowerCase().includes(search.toLowerCase());
         }).map((draft) => <tr key={draft.id}><td><div className="rrr-invoice-row-actions"><Action onClick={() => loadDraft(draft)}>متابعة التحرير</Action><Action kind="danger" onClick={() => void deleteDraft(draft)}>حذف</Action></div></td><td>{dateLabel(draft.updatedAt.slice(0, 10))}</td><td>{draft.cart.length}</td><td>{snapshot.parties.find((entry) => entry.id === draft.partyId)?.n || "غير محدد"}</td><td><b>{draft.code || draft.id}</b></td></tr>)}
         {!drafts.length && <tr><td className="rrr-invoice-empty" colSpan={5}>لا توجد مسودات محفوظة.</td></tr>}
       </tbody></table></div>}
@@ -1112,6 +1114,7 @@ export default function InvoiceManagementScreen(props: Props) {
           {enableSalesResponsible && isSale && !isReturn && <Field label="مسؤول المبيعات"><select value={sellerId} onChange={(event) => setSellerId(event.target.value)}><option value="">بدون مسؤول مبيعات</option>{sellers.map((seller) => <option key={seller.id} value={seller.id}>{seller.n}</option>)}</select></Field>}
           {isReturn && <Field label="الفاتورة الأصلية *"><select value={sourceId} onChange={(event) => chooseSource(event.target.value)} required><option value="">اختر فاتورة أصلية مسجلة</option>{snapshot.docs.filter((doc) => doc.name === (name === "مرتجع مبيعات" ? "المبيعات" : "المشتريات") && doc.status !== "cancelled" && (!partyId || doc.partyId === partyId)).map((doc) => <option key={doc.id} value={doc.id}>{doc.code || doc.id} · {dateLabel(doc.date)} · {formatInvoiceMoney(doc.total)}</option>)}</select></Field>}
         </div>
+        <CustomFieldsEditor fields={invoiceCustomFields.map((field) => ({ ...field, required: isReturn ? false : Boolean(field.required) }))} value={customValues} onChange={setCustomValues} position="beforeLines" />
         {isReturn && <div className="rrr-invoice-warning"><Field label="سبب الإرجاع *"><input value={reason} onChange={(event) => setReason(event.target.value)} required placeholder="سبب إرجاع المنتجات" /></Field></div>}
         <section className="rrr-invoice-items-section">
           <div className="rrr-invoice-section-head"><b>بنود الفاتورة</b><span>{cart.length} بند</span></div>
@@ -1149,6 +1152,7 @@ export default function InvoiceManagementScreen(props: Props) {
           </tbody></table></div>
           <div className="rrr-invoice-warehouse-toggle"><label><input type="radio" checked={warehouseMode === "single"} onChange={() => { setWarehouseMode("single"); setCart((old) => old.map((line) => ({ ...line, branchId: undefined }))); }} /> مستودع واحد لكل البنود</label><label><input type="radio" checked={warehouseMode === "per-item"} onChange={() => { setWarehouseMode("per-item"); setCart((old) => old.map((line) => ({ ...line, branchId: line.branchId || branchId }))); }} /> اختيار مستودع لكل بند</label></div>
         </section>
+        <CustomFieldsEditor fields={invoiceCustomFields.map((field) => ({ ...field, required: isReturn ? false : Boolean(field.required) }))} value={customValues} onChange={setCustomValues} position="afterLines" />
         <div className="rrr-invoice-bottom">
           <div className="rrr-invoice-bottom-tabs">
             <nav className="rrr-invoice-tabs">{(["payment", "discount", ...(enableSettlement ? ["settlement" as const] : []), "warehouse"] as const).map((tab) => <button type="button" key={tab} className={bottomTab === tab ? "active" : ""} onClick={() => setBottomTab(tab)}>{tab === "payment" ? "الدفع" : tab === "discount" ? "الخصم" : tab === "settlement" ? "التسوية" : "المستودع"}</button>)}</nav>
@@ -1183,6 +1187,7 @@ export default function InvoiceManagementScreen(props: Props) {
           <Field label="المرفقات"><div className="rrr-invoice-dropzone"><span>إرفاق ملفات من الجهاز</span><input type="file" multiple onChange={(event) => void addAttachments(event)} /><small>2 ميجابايت للملف · 5 ميجابايت إجمالي المرفقات</small></div><div className="rrr-invoice-attachment-list">{attachments.map((file, index) => <span key={file.name + index}>{file.name}<button type="button" onClick={() => setAttachments((old) => old.filter((_, row) => row !== index))}>×</button></span>)}</div></Field>
           <Field label="ملاحظات الفاتورة"><textarea value={notes} onChange={(event) => setNotes(event.target.value)} rows={4} /></Field>
         </div>
+        <CustomFieldsEditor fields={invoiceCustomFields.map((field) => ({ ...field, required: isReturn ? false : Boolean(field.required) }))} value={customValues} onChange={setCustomValues} position="end" />
         <footer className="rrr-invoice-modal-footer">
           <Action kind="secondary" type="button" onClick={() => setEditorOpen(false)}>إلغاء</Action>
           {!editingInvoiceId && <Action kind="secondary" type="button" onClick={() => void saveDraft()} disabled={busy}>حفظ كمسودة</Action>}
