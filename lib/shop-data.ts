@@ -5082,7 +5082,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const gatedGroups = new Map<string, typeof gatedInvoiceLines>();
       gatedInvoiceLines.forEach(line => { const key = line.branchId + "::" + line.type; gatedGroups.set(key,[...(gatedGroups.get(key)||[]),line]); });
       gatedGroups.forEach((lines,key) => {
-        const [warehouseId,type] = key.split("::");
+        const separator = key.lastIndexOf("::");
+        const warehouseId = key.slice(0, separator);
+        const type: "استلام" | "صرف" = key.slice(separator + 2) === "استلام" ? "استلام" : "صرف";
         const warehouse = state.branches.find(entry => entry.id === warehouseId);
         state.stockRequests.unshift({
           id: String(doc.id || operation.id) + ":stock:" + warehouseId + ":" + type,
