@@ -3402,6 +3402,8 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
     const [section, setSection] = useState<"expenses" | "supplierPayments">("expenses");
     const [searchText, setSearchText] = useState("");
     const [kind, setKind] = useState("مصروف");
+    const [expenseBranchId, setExpenseBranchId] = useState(selectedBranchId || activeBranches[0]?.id || "");
+    const [supplierBranchId, setSupplierBranchId] = useState(selectedBranchId || activeBranches[0]?.id || "");
     const [category, setCategory] = useState("");
     const [account, setAccount] = useState("0");
     const [amount, setAmount] = useState("");
@@ -3409,7 +3411,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
     const [payer, setPayer] = useState("");
     const [paymentMethod, setPaymentMethod] = useState("نقدي");
     const [expenseAccountCode, setExpenseAccountCode] = useState(() => snapshot.financeAccounts.find((entry) => entry.active && entry.code.startsWith("5") && !snapshot.financeAccounts.some((child) => child.parent === entry.code && child.active))?.code || "");
-    const [treasuryId, setTreasuryId] = useState(() => snapshot.treasuries.find((entry) => entry.active && entry.issue)?.id || "");
+    const [treasuryId, setTreasuryId] = useState(() => snapshot.treasuries.find((entry) => entry.active && entry.issue && (entry.type === "bank" ? (entry.branchIds?.length ? entry.branchIds : [entry.branchId]).includes(selectedBranchId || activeBranches[0]?.id || "") : entry.branchId === (selectedBranchId || activeBranches[0]?.id)))?.id || "");
     const [taxRate, setTaxRate] = useState("0");
     const [costCenterAllocations, setCostCenterAllocations] = useState<Array<{ costCenterId: string; percentage: string }>>([{ costCenterId: "", percentage: "100" }]);
     const [expenseFiles, setExpenseFiles] = useState<File[]>([]);
@@ -3428,19 +3430,24 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
     const [supplierNote, setSupplierNote] = useState("");
     const [supplierSearch, setSupplierSearch] = useState("");
     const [busy, setBusy] = useState(false);
-    const suppliers = activeParties.filter((party) => party.c === 0);
+    const treasuryAvailableInBranch = (treasury: ShopSnapshot["treasuries"][number], branchId: string) => treasury.type === "bank"
+      ? (Array.isArray(treasury.branchIds) && treasury.branchIds.length ? treasury.branchIds : [treasury.branchId]).includes(branchId)
+      : treasury.branchId === branchId;
+    const suppliers = activeParties.filter((party) => party.c === 0 && isPartyAvailableInBranch(snapshot, party, supplierBranchId));
     const supplierPaymentMethods = paymentMethodsForUI.filter((method) => {
       const accountIndex = resolvePaymentAccount(method);
       if (accountIndex !== 0 && accountIndex !== 1) return false;
       return snapshot.treasuries.some((treasury) =>
-        treasury.active && (supplierVoucherKind === "قبض" ? treasury.receive : treasury.issue) &&
+        treasury.active && treasuryAvailableInBranch(treasury, supplierBranchId) &&
+        (supplierVoucherKind === "قبض" ? treasury.receive : treasury.issue) &&
         (treasury.type === "bank" ? 1 : 0) === accountIndex &&
         (!method.treasuryId || treasury.id === method.treasuryId)
       );
     });
     const selectedSupplierMethod = supplierPaymentMethods.find((method) => method.id === supplierMethodId) || supplierPaymentMethods[0];
     const supplierTreasuryOptions = snapshot.treasuries.filter((entry) =>
-      entry.active && (supplierVoucherKind === "قبض" ? entry.receive : entry.issue) &&
+      entry.active && treasuryAvailableInBranch(entry, supplierBranchId) &&
+      (supplierVoucherKind === "قبض" ? entry.receive : entry.issue) &&
       (entry.type === "bank" ? 1 : 0) === resolvePaymentAccount(selectedSupplierMethod) &&
       (!selectedSupplierMethod?.treasuryId || entry.id === selectedSupplierMethod.treasuryId)
     );
@@ -3452,7 +3459,8 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
       entry.active && !snapshot.financeAccounts.some((child) => child.parent === entry.code && child.active)
     );
     const availableOperationTreasuries = snapshot.treasuries.filter((entry) =>
-      entry.active && (kind === "إيراد" ? entry.receive : entry.issue)
+      entry.active && treasuryAvailableInBranch(entry, expenseBranchId) &&
+      (kind === "إيراد" ? entry.receive : entry.issue)
     );
     const readExpenseFile = (file: File) => new Promise<{ name: string; type: string; size: number; dataUrl: string }>((resolve, reject) => {
       const reader = new FileReader();
@@ -3495,7 +3503,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
         kind, category, account: accountIndex, amount: Number(amount), note,
         date, payer: payer.trim(), paymentMethod, createdBy: username || "",
         accountCode: expenseAccountCode, generalAccountSelection: true,
-        treasuryId, taxRate: kind === "مصروف" ? Number(taxRate) : 0, costCenterAllocations: selectedCostCenters, attachments
+        treasuryId, branchId: expenseBranchId, taxRate: kind === "مصروف" ? Number(taxRate) : 0, costCenterAllocations: selectedCostCenters, attachments
       }))) return;
       setAmount(""); setNote(""); setPayer(""); setCategory(""); setDate(today()); setExpenseFiles([]); setTaxRate("0"); setCostCenterAllocations([{ costCenterId: "", percentage: "100" }]);
     };
@@ -3528,7 +3536,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
       try {
         const saved = await run("voucher.create", { voucher: {
           id: makeId(), code: supplierCode, type: supplierVoucherKind === "قبض" ? "قبض من مورد" : "صرف لمورد", partyId: supplierId, parts,
-          branchId: selectedSupplierTreasury.branchId,
+          branchId: supplierBranchId,
           paymentLines: [{
             account: selectedAccount as 0 | 1, amount: value,
             paymentMethodId: selectedSupplierMethod.id, methodName: selectedSupplierMethod.name,
@@ -3566,6 +3574,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
         ]} />
         <Panel title="تسجيل عملية قبض أو صرف مالية عامة" hint="اختر الحساب المقابل من شجرة الحسابات؛ تُرحّل العملية إلى الخزينة أو البنك والقيد المحاسبي تلقائيًا.">
           <form className="erp-form-grid" onSubmit={save}>
+            <Field label="الفرع"><SelectInput value={expenseBranchId} onChange={(event)=>{setExpenseBranchId(event.target.value);const next=snapshot.treasuries.find(entry=>entry.active&&treasuryAvailableInBranch(entry,event.target.value)&&(kind==="إيراد"?entry.receive:entry.issue));setTreasuryId(next?.id||"");}}>{activeBranches.map((branch)=><option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field>
             <Field label="نوع العملية"><SelectInput value={kind} onChange={(event) => setKind(event.target.value)}><option value="مصروف">صرف مالي</option><option value="إيراد">قبض مالي</option></SelectInput></Field>
             {kind === "مصروف" && configuredExpenseCategories.length > 0 && <Field label="اختيار بند مصروف محفوظ"><SelectInput value={configuredExpenseCategories.some((entry) => entry.name === category) ? category : ""} onChange={(event) => { const selected = configuredExpenseCategories.find((entry) => entry.name === event.target.value); setCategory(selected?.name || ""); if (selected?.account) setExpenseAccountCode(selected.account); setTaxRate(String(configuredExpenseTaxes.find((tax) => tax.id === selected?.taxId)?.rate || 0)); }}><option value="">اختيار بند محفوظ أو اكتب بندًا جديدًا</option>{configuredExpenseCategories.map((entry) => <option key={entry.id} value={entry.name}>{entry.name}</option>)}</SelectInput></Field>}<Field label="البيان / الغرض"><TextInput value={category} onChange={(event) => setCategory(event.target.value)} placeholder="اكتب بيان العملية المالية" required /></Field>
             <Field label="التاريخ"><TextInput type="date" value={date} onChange={(event) => setDate(event.target.value)} required /></Field>
@@ -3605,7 +3614,8 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
         ]} />
         <Panel title="تسجيل سند مورد" hint="يمكن تسجيل سند صرف للمورد أو سند قبض منه، مع تحديث رصيد المورد والخزينة أو البنك والقيد المحاسبي.">
           <form className="erp-form-grid" onSubmit={saveSupplierPayment}>
-            <Field label="المورد"><SelectInput value={supplierId} onChange={(event) => setSupplierId(event.target.value)} required><option value="">اختر المورد</option>{suppliers.map((party) => <option key={party.id} value={party.id}>{party.n} · الرصيد {formatMoney(party.bal)}</option>)}</SelectInput></Field>
+            <Field label="الفرع"><SelectInput value={supplierBranchId} onChange={(event)=>{setSupplierBranchId(event.target.value);setSupplierId("");setSupplierTreasuryId("");}}>{activeBranches.map((branch)=><option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field>
+            <Field label="المورد"><SelectInput value={supplierId} onChange={(event) => setSupplierId(event.target.value)} required><option value="">اختر المورد</option>{suppliers.map((party) => <option key={party.id} value={party.id}>{party.n} · الرصيد {formatMoney(getPartyBranchBalance(snapshot, party, supplierBranchId))}</option>)}</SelectInput></Field>
             <Field label="التاريخ"><TextInput type="date" value={supplierDate} onChange={(event) => setSupplierDate(event.target.value)} required /></Field>
             <Field label="نوع العملية"><SelectInput value={supplierVoucherKind} onChange={(event) => { setSupplierVoucherKind(event.target.value as "صرف" | "قبض"); setSupplierTreasuryId(""); }}><option value="صرف">صرف للمورد</option><option value="قبض">قبض من المورد</option></SelectInput></Field>
             <Field label="طريقة الدفع"><SelectInput value={selectedSupplierMethod?.id || ""} onChange={(event) => { const method = supplierPaymentMethods.find((entry) => entry.id === event.target.value); setSupplierMethodId(event.target.value); setSupplierTreasuryId(method?.treasuryId || ""); }} required><option value="">اختر طريقة الدفع</option>{supplierPaymentMethods.map((method) => <option key={method.id} value={method.id}>{method.name}</option>)}</SelectInput></Field>
