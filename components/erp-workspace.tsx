@@ -6099,7 +6099,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const transactionAmountTotal = sum(filteredTransactions.map((entry) => Number(entry.amount) || 0));
     const transactionAccountName = (account: number) => account === -1 ? "أكثر من حساب" : ACCOUNTS[account] || "غير محدد";
     const transactionDestination = (type: string) => {
-      if (/قبض|صرف لمورد|رد لعميل|إلغاء سند/.test(type)) return "إضافة عملية دفع عميل";
+      if (/صرف لمورد|قبض من مورد/.test(type)) return "السداد";
+      if (/قبض من عميل|رد لعميل|إلغاء سند/.test(type)) return "إضافة عملية دفع عميل";
       if (["المبيعات", "مرتجع مبيعات"].includes(type)) return "المبيعات";
       if (["المشتريات", "مرتجع مشتريات"].includes(type)) return "المشتريات";
       if (/راتب|سلفة|قسط سلفة/.test(type)) return "نظام إدارة الموارد البشرية (HRMS)";
