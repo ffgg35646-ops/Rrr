@@ -1640,9 +1640,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (openingCash > 0) {
           const openingTreasuryId = String(payload.openingTreasuryId || "");
           const source = state.treasuries.find((entry) => entry.id === openingTreasuryId && entry.active && entry.branchId === branchId);
-          if (!source || source.type !== "cash" || !source.issue || source.id === till.id) throw new Error("اختر خزينة نقدية مصدرًا لعهدة البداية.");
+          if (!source || source.type !== "cash" || !source.issue || source.id === till.id || source.category === "pos") throw new Error("اختر خزينة نقدية مصدرًا لعهدة البداية.");
           const sourceCode = paymentLineTreasuryCode(state, { account: 0, amount: openingCash, treasuryId: source.id }, false, branchId);
           const tillCode = paymentLineTreasuryCode(state, { account: 0, amount: openingCash, treasuryId: till.id }, true, branchId);
+          if (sourceCode === tillCode) throw new Error("يجب ربط صندوق نقاط البيع بحساب محاسبي مختلف عن خزينة مصدر العهدة.");
           openingTreasuryName = source.name;
           appendBalancedJournal(state, {
             id: "shift-opening:" + shiftId, no: "POS-OPEN-" + shiftId.slice(-10),
@@ -1721,9 +1722,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const prepared = rawSettlements.map((item) => {
           const amount = Math.round(Number(item.amount) * 100) / 100;
           const target = state.treasuries.find((entry) => entry.id === String(item.treasuryId || "") && entry.active && entry.branchId === shift.branchId);
-          if (!target || !target.receive || target.id === source.id || !Number.isFinite(amount) || amount < 0) throw new Error("إحدى وجهات تسليم العهدة غير صالحة.");
+          if (!target || !target.receive || target.id === source.id || target.category === "pos" || !Number.isFinite(amount) || amount < 0) throw new Error("إحدى وجهات تسليم العهدة غير صالحة.");
           const account: AccountIndex = target.type === "bank" ? 1 : 0;
           const code = paymentLineTreasuryCode(state, { account, amount, treasuryId: target.id }, true, shift.branchId);
+          if (code === sourceCode) throw new Error("وجهة التسليم مرتبطة بنفس الحساب المحاسبي لصندوق نقاط البيع.");
           return { treasuryId: target.id, treasuryName: target.name, amount, account, code };
         }).filter((item) => item.amount > 0);
         const settledTotal = Math.round(prepared.reduce((sum, item) => sum + item.amount, 0) * 100) / 100;
@@ -5295,7 +5297,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (isReturn && paymentParts) {
         const refundTotal = totalOf(paymentParts, (part) => Number(part.amount));
         if (paymentParts.some((part) => !Number.isInteger(Number(part.account)) || Number(part.account) < 0 || Number(part.account) > 2 || !Number.isFinite(Number(part.amount)) || Number(part.amount) < 0) ||
-            refundTotal > Math.max(0, amount - returnDueOffset) + 0.01) {
+            Math.abs(refundTotal - Math.max(0, amount - returnDueOffset)) > 0.01) {
           throw new Error("تفاصيل رد مبالغ المرتجع غير صحيحة أو تتجاوز المبلغ المستحق رده.");
         }
         paymentParts.forEach((part) => {
