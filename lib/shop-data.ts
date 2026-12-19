@@ -120,14 +120,14 @@ export type BankMatch = { id: string; date: string; statement: number; book: num
 export type StockMovement = { id: string; date: string; type: string; itemId: string; branchId: string; quantity: number; unitCost: number; note: string; sourceDocumentId?: string };
 export type PartyMovement = { id: string; date: string; partyId: string; type: string; amount: number; after: number };
 export type ExpenseEntry = { id: string; code?: string; date: string; kind: "مصروف" | "إيراد"; category: string; amount: number; account: AccountIndex; note: string; payer?: string; paymentMethod?: string; createdBy?: string; accountCode?: string; taxRate?: number; taxAmount?: number; total?: number; treasuryId?: string; treasuryName?: string; costCenterId?: string; attachments?: PartyAttachment[]; cancelledAt?: string; cancelledBy?: string };
-export type StockMove = { id: string; name: string; text: string; date: string; code?: string; note?: string; fromBranchId?: string; toBranchId?: string; lines?: Array<{ itemId: string; itemName: string; variantId?: string; variantLabel?: string; quantity: number }>; attachments?: Array<{ name: string; type: string; size: number; dataUrl: string }> };
+export type StockMove = { id: string; name: string; text: string; date: string; code?: string; note?: string; fromBranchId?: string; toBranchId?: string; status?: "بانتظار الموافقة" | "تمت" | "مرفوضة"; approvedBy?: string[]; approvalNote?: string; lines?: Array<{ itemId: string; itemName: string; variantId?: string; variantLabel?: string; quantity: number }>; attachments?: Array<{ name: string; type: string; size: number; dataUrl: string }> };
 export type ShopUser = {
   id: string; n: string; user: string; branchId: string; phone: string; email: string;
   role: string; type?: "مستخدم" | "موظف"; pages?: Record<string, boolean>; off?: boolean;
 };
 export type Seller = { id: string; n: string; code: string; branchId: string; user: string; rate: number; off?: boolean };
 export type StockCount = { branchId: string; start: Record<string, number>; baseline?: Record<string, number>; counted: Record<string, number>; openedAt: string; date?: string; time?: string; description?: string; counterpartAccountCode?: string };
-export type StockRequest = { id: string; code?: string; branchId: string; type: "استلام" | "صرف"; source: string; note: string; date: string; requestedBy?: string; decidedBy?: string; decidedAt?: string; decisionNote?: string; approvedBy?: string; approvedAt?: string; sourceDocumentId?: string; counterpartAccountCode?: string; journalEntryId?: string; totalCost?: number; manual?: boolean; lines: Array<{ itemId: string; variantId?: string; unitId?: string; unit?: string; quantity: number; approvedQuantity?: number; unitCost?: number; baseQuantity?: number }>; storekeeperIds?: string[]; status: "في انتظار الإذن" | "تمت الموافقة جزئياً" | "تمت" | "مرفوضة" };
+export type StockRequest = { id: string; code?: string; branchId: string; type: "استلام" | "صرف"; source: string; note: string; date: string; requestedBy?: string; decidedBy?: string; decidedAt?: string; decisionNote?: string; approvedBy?: string; approvedAt?: string; sourceDocumentId?: string; transferId?: string; transferLeg?: "issue" | "receive"; counterpartAccountCode?: string; journalEntryId?: string; totalCost?: number; manual?: boolean; lines: Array<{ itemId: string; variantId?: string; unitId?: string; unit?: string; quantity: number; approvedQuantity?: number; unitCost?: number; baseQuantity?: number }>; storekeeperIds?: string[]; status: "في انتظار الإذن" | "تمت الموافقة جزئياً" | "تمت" | "مرفوضة" };
 
 export type FinanceAccount = { code: string; name: string; parent: string; branchId?: string; active: boolean };
 export type JournalLine = { account: string; note: string; debit: number; credit: number; costCenterId?: string };
@@ -874,6 +874,57 @@ function addStockMovement(state: ShopSnapshot, operation: ShopOperation, item: S
     note,
     ...(sourceDocumentId ? { sourceDocumentId } : {})
   });
+}
+
+function getReservedStock(state: ShopSnapshot, branchId: string, itemId: string, variantId?: string, excludeTransferId?: string): number {
+  const pendingStatuses = ["في انتظار الإذن", "تمت الموافقة جزئياً"];
+  const requestReserved = state.stockRequests
+    .filter((request) => !request.transferId && request.branchId === branchId && request.type === "صرف" && pendingStatuses.includes(request.status))
+    .reduce((total, request) => total + request.lines
+      .filter((line) => line.itemId === itemId && (!variantId || String(line.variantId || "") === variantId))
+      .reduce((lineTotal, line) => lineTotal + Math.max(0, Number(line.quantity) - Number(line.approvedQuantity || 0)), 0), 0);
+  const transferReserved = state.moves
+    .filter((move) => move.name === "تحويلات بين الفروع" && move.status === "بانتظار الموافقة" && move.fromBranchId === branchId && move.id !== excludeTransferId)
+    .reduce((total, move) => total + (move.lines || [])
+      .filter((line) => line.itemId === itemId && (!variantId || String(line.variantId || "") === variantId))
+      .reduce((lineTotal, line) => lineTotal + Number(line.quantity || 0), 0), 0);
+  return requestReserved + transferReserved;
+}
+
+function postWarehouseTransfer(state: ShopSnapshot, operation: ShopOperation, document: StockMove) {
+  if (!document.fromBranchId || !document.toBranchId || !Array.isArray(document.lines) || !document.lines.length) {
+    throw new Error("بيانات مستند التحويل غير مكتملة.");
+  }
+  const totals = new Map<string, number>();
+  document.lines.forEach((line) => {
+    const key = line.itemId + "::" + String(line.variantId || "");
+    totals.set(key, (totals.get(key) || 0) + Number(line.quantity || 0));
+  });
+  totals.forEach((quantity, key) => {
+    const [itemId, variantId] = key.split("::");
+    const item = findItem(state, itemId);
+    const variant = variantId ? item.variants?.find((entry) => entry.id === variantId && !entry.off) : undefined;
+    if (variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف أثناء اعتماد التحويل: " + item.n);
+    const available = Number((variant ? variant.stock : item.stock)[document.fromBranchId!] || 0);
+    const reserved = getReservedStock(state, document.fromBranchId!, item.id, variant?.id, document.id);
+    if (available - reserved < quantity) throw new Error("الرصيد لم يعد كافياً لاعتماد تحويل الصنف: " + item.n);
+  });
+  document.lines.forEach((line) => {
+    const item = findItem(state, line.itemId);
+    const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId && !entry.off) : undefined;
+    if (item.kind === "service") throw new Error("لا يمكن تحويل خدمة كمخزون: " + item.n);
+    const stock = variant ? variant.stock : item.stock;
+    stock[document.fromBranchId!] = Number(stock[document.fromBranchId!] || 0) - Number(line.quantity);
+    stock[document.toBranchId!] = Number(stock[document.toBranchId!] || 0) + Number(line.quantity);
+    if (variant) {
+      item.stock[document.fromBranchId!] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[document.fromBranchId!] || 0), 0);
+      item.stock[document.toBranchId!] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[document.toBranchId!] || 0), 0);
+    }
+    const detail = (line.variantLabel ? " · " + line.variantLabel : "") + " · من " + document.fromBranchId + " إلى " + document.toBranchId;
+    addStockMovement(state, operation, item, document.fromBranchId!, -Number(line.quantity), "تحويل صادر", (document.note ? document.note + " · " : "") + detail, document.date, document.id);
+    addStockMovement(state, operation, item, document.toBranchId!, Number(line.quantity), "تحويل وارد", (document.note ? document.note + " · " : "") + detail, document.date, document.id);
+  });
+  document.status = "تمت";
 }
 
 function addPartyMovement(state: ShopSnapshot, operation: ShopOperation, party: Party, amount: number, type: string, date = today()) {
@@ -5013,7 +5064,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (item.variants?.length && !variantId) throw new Error("اختر المقاس واللون للصنف " + item.n + " قبل تسجيل الحركة.");
         if (variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف.");
         const available = variant ? Number(variant.stock[lineBranchId] || 0) : Number(item.stock[lineBranchId] || 0);
-        const reserved = stockDirection < 0 ? state.stockRequests.filter(request => request.branchId === lineBranchId && request.type === "صرف" && ["في انتظار الإذن","تمت الموافقة جزئياً"].includes(request.status)).reduce((sum,request) => sum + request.lines.filter(entry => entry.itemId === item.id && String(entry.variantId || "") === String(variantId || "")).reduce((lineSum,entry) => lineSum + Math.max(0,Number(entry.quantity)-Number(entry.approvedQuantity || 0)),0),0) : 0;
+        const reserved = stockDirection < 0 ? getReservedStock(state, lineBranchId, item.id, variantId || undefined) : 0;
         if (stockDirection < 0 && available - reserved < quantity && !allowNegativeStock) {
           throw new Error("الكمية المطلوبة أكبر من المخزون المتاح للصنف " + item.n + (variant ? " · " + variant.color + " · " + variant.size : ""));
         }
@@ -5553,7 +5604,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const unitCost = type === "استلام" ? Number(line.unitCost) : Number(variant?.cost ?? item.cost) * unit.factor;
         if (type === "استلام" && (!Number.isFinite(unitCost) || unitCost < 0)) throw new Error("أدخل تكلفة صحيحة لكل صنف في سند الإضافة.");
         const stock = variant ? variant.stock : item.stock;
-        const reserved = type === "صرف" ? state.stockRequests.filter(request => request.branchId === branchId && request.type === "صرف" && ["في انتظار الإذن","تمت الموافقة جزئياً"].includes(request.status)).reduce((sum,request) => sum + request.lines.filter(entry => entry.itemId === item.id && String(entry.variantId || "") === String(variant?.id || "")).reduce((lineSum,entry) => lineSum + Math.max(0,Number(entry.quantity)-Number(entry.approvedQuantity || 0)),0),0) : 0;
+        const reserved = type === "صرف" ? getReservedStock(state, branchId, item.id, variant?.id) : 0;
         if (type === "صرف" && Number(stock[branchId] || 0) - reserved < baseQuantity) throw new Error("الرصيد لا يكفي للصنف بعد خصم الكميات المحجوزة لإذن صرف آخر: " + item.n);
         return { item, variant, unit, quantity, baseQuantity, unitCost, value: Math.round(baseQuantity * (unitCost / unit.factor) * 100) / 100 };
       });
@@ -5628,7 +5679,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const clean = Array.from(totals, ([itemId, quantity]) => ({ itemId, quantity }));
       if (type === "صرف") clean.forEach((line) => {
         const item = findItem(state, line.itemId);
-        const reserved = state.stockRequests.filter(request => request.branchId === branchId && request.type === "صرف" && ["في انتظار الإذن","تمت الموافقة جزئياً"].includes(request.status)).reduce((sum,request) => sum + request.lines.filter(entry => entry.itemId === line.itemId).reduce((lineSum,entry) => lineSum + Math.max(0,Number(entry.quantity)-Number(entry.approvedQuantity || 0)),0),0);
+        const reserved = getReservedStock(state, branchId, line.itemId);
         if (Number(item.stock[branchId] || 0) - reserved < line.quantity) throw new Error("الكمية المطلوبة أكبر من الرصيد المتاح بعد خصم الكميات المحجوزة للصرف: " + item.n);
       });
       state.stockRequests.unshift({
