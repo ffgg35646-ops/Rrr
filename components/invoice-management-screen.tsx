@@ -14,6 +14,8 @@ type Props = {
   username: string;
   canEditPrice: boolean;
   canEditInvoiceNo: boolean;
+  canEditSalesAccount: boolean;
+  enableAccountingDiscount: boolean;
   canEditItemDiscount: boolean;
   canEditInvoiceDiscount: boolean;
   enableSalesResponsible: boolean;
@@ -67,7 +69,7 @@ function Modal({ children, onClose, wide = false }: { children: ReactNode; onClo
 }
 
 export default function InvoiceManagementScreen(props: Props) {
-  const { name, snapshot, onCommit, username, canEditPrice, canEditInvoiceNo, canEditItemDiscount, canEditInvoiceDiscount, enableSalesResponsible, showCustomerPurchaseNumbers, allowBelowCostSale, enableMinimumSalePrice, enableSettlement, defaultPaymentAccount, paymentMethods, getInvoiceCode, getReturnCode, onNavigate, userRole } = props;
+  const { name, snapshot, onCommit, username, canEditPrice, canEditInvoiceNo, canEditSalesAccount, enableAccountingDiscount, canEditItemDiscount, canEditInvoiceDiscount, enableSalesResponsible, showCustomerPurchaseNumbers, allowBelowCostSale, enableMinimumSalePrice, enableSettlement, defaultPaymentAccount, paymentMethods, getInvoiceCode, getReturnCode, onNavigate, userRole } = props;
   const isSale = name === "المبيعات" || name === "مرتجع مبيعات";
   const isReturn = name === "مرتجع مبيعات" || name === "مرتجع مشتريات";
   const counterpartyLabel = isSale ? "العميل" : "المورد";
@@ -79,6 +81,7 @@ export default function InvoiceManagementScreen(props: Props) {
   const salesSettings = rawPreferences.sales && typeof rawPreferences.sales === "object" ? rawPreferences.sales as Record<string, unknown> : {};
   const generalSettings = rawPreferences.general && typeof rawPreferences.general === "object" ? rawPreferences.general as Record<string, unknown> : {};
   const taxRates = (Array.isArray(rawPreferences.taxRates) ? rawPreferences.taxRates : []) as TaxOption[];
+  const salesAccounts = useMemo(() => snapshot.financeAccounts.filter((account) => account.active && account.code.startsWith("4") && !snapshot.financeAccounts.some((child) => child.parent === account.code)), [snapshot.financeAccounts]);
   const inventorySettings = rawPreferences.inventory && typeof rawPreferences.inventory === "object" ? rawPreferences.inventory as Record<string, unknown> : {};
   const defaultTaxId = String(inventorySettings.defaultTaxId || "");
   const invoices = useMemo(() => snapshot.docs.filter((doc) => !doc.deletedAt && sameKind(doc, name)).slice().sort((a, b) =>
@@ -109,6 +112,7 @@ export default function InvoiceManagementScreen(props: Props) {
   const [dueDate, setDueDate] = useState(localToday());
   const [invoiceCode, setInvoiceCode] = useState("");
   const [invoiceCodeTouched, setInvoiceCodeTouched] = useState(false);
+  const [salesAccountCode, setSalesAccountCode] = useState("4101");
   const [itemId, setItemId] = useState(items[0]?.id || "");
   const [variantId, setVariantId] = useState("");
   const [quantity, setQuantity] = useState("1");
@@ -330,6 +334,7 @@ export default function InvoiceManagementScreen(props: Props) {
     setDueDate(localToday());
     setInvoiceCode("");
     setInvoiceCodeTouched(false);
+    setSalesAccountCode(salesAccounts.find((account) => account.code === "4101")?.code || salesAccounts[0]?.code || "4101");
     setItemId(items[0]?.id || "");
     setVariantId("");
     setQuantity("1");
@@ -371,6 +376,7 @@ export default function InvoiceManagementScreen(props: Props) {
     const date = localToday();
     setInvoiceCode(getInvoiceCode(date));
     setInvoiceCodeTouched(false);
+    setSalesAccountCode(salesAccounts.find((account) => account.code === "4101")?.code || salesAccounts[0]?.code || "4101");
     setEditorView("create");
     setViewDocId("");
     setViewTab("invoice");
@@ -385,6 +391,7 @@ export default function InvoiceManagementScreen(props: Props) {
     setInvoiceDate(draft.date);
     setDueDate(draft.dueDate || draft.date);
     setInvoiceCode(draft.code);
+    setSalesAccountCode(draft.salesAccountCode || "4101");
     setInvoiceCodeTouched(Boolean(draft.code));
     setCart(draft.cart.map((line) => ({ ...line, description: line.description || itemOf(line)?.n || "", unit: line.unit || itemOf(line)?.unit || "—", discount: amount(line.discount), discountType: line.discountType || "v", taxId: line.taxId || "", taxRate: amount(line.taxRate), taxIncluded: Boolean(line.taxIncluded), branchId: line.branchId || draft.branchId })));
     setInvoiceDiscountInput(String(amount(draft.invoiceDiscountAmount)));
@@ -423,6 +430,7 @@ export default function InvoiceManagementScreen(props: Props) {
     setInvoiceDate(doc.date);
     setDueDate(doc.dueDate || doc.date);
     setInvoiceCode(getInvoiceCode(doc.date));
+    setSalesAccountCode(doc.salesAccountCode || "4101");
     setInvoiceCodeTouched(false);
     setCart(doc.cart.map((line) => {
       const item = itemOf(line);
@@ -570,6 +578,8 @@ export default function InvoiceManagementScreen(props: Props) {
       id,
       name,
       code: invoiceCode || getInvoiceCode(invoiceDate),
+      salesAccountCode: canEditSalesAccount ? salesAccountCode : undefined,
+      accountingDiscountEnabled: enableAccountingDiscount,
       partyId,
       branchId,
       cart,
@@ -636,6 +646,8 @@ export default function InvoiceManagementScreen(props: Props) {
     const invoice: InvoiceDoc = {
       id: makeId(),
       code: invoiceCode.trim() || getInvoiceCode(invoiceDate),
+      salesAccountCode: canEditSalesAccount ? salesAccountCode : undefined,
+      accountingDiscountEnabled: enableAccountingDiscount,
       name,
       partyId,
       branchId,
@@ -1004,6 +1016,7 @@ export default function InvoiceManagementScreen(props: Props) {
           <Field label="تاريخ الاستحقاق"><input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></Field>
           <Field label={counterpartyLabel + " *"}><select value={partyId} onChange={(event) => { setPartyId(event.target.value); if (isReturn) setSourceId(""); }} required><option value="">اختر {counterpartyLabel}</option>{parties.map((party) => <option key={party.id} value={party.id}>{party.n}{party.phone ? " · " + party.phone : ""}</option>)}</select></Field>
           {showCustomerPurchaseNumbers && isSale && !isReturn && partyId && (() => { const history = snapshot.docs.filter((doc) => doc.name === "المبيعات" && doc.partyId === partyId && doc.status !== "cancelled"); return <small className="rrr-invoice-muted">سجل مشتريات العميل: {history.length} فاتورة · إجمالي المشتريات {money(history.reduce((sum, doc) => sum + amount(doc.total), 0))}</small>; })()}
+          {canEditSalesAccount && isSale && !isReturn && <Field label="حساب المبيعات"><select value={salesAccountCode} onChange={(event) => setSalesAccountCode(event.target.value)}>{salesAccounts.map((account) => <option key={account.code} value={account.code}>{account.code} · {account.name}</option>)}</select></Field>}
           {enableSalesResponsible && isSale && !isReturn && <Field label="مسؤول المبيعات"><select value={sellerId} onChange={(event) => setSellerId(event.target.value)}><option value="">بدون مسؤول مبيعات</option>{sellers.map((seller) => <option key={seller.id} value={seller.id}>{seller.n}</option>)}</select></Field>}
           {isReturn && <Field label="الفاتورة الأصلية *"><select value={sourceId} onChange={(event) => chooseSource(event.target.value)} required><option value="">اختر فاتورة أصلية مسجلة</option>{snapshot.docs.filter((doc) => doc.name === (name === "مرتجع مبيعات" ? "المبيعات" : "المشتريات") && doc.status !== "cancelled" && (!partyId || doc.partyId === partyId)).map((doc) => <option key={doc.id} value={doc.id}>{doc.code || doc.id} · {dateLabel(doc.date)} · {money(doc.total)}</option>)}</select></Field>}
         </div>
