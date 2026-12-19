@@ -391,8 +391,15 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [newCategoryName, setNewCategoryName] = useState("");
     const [showCategoryCreator, setShowCategoryCreator] = useState(false);
     const categories = useMemo(() => categoriesFor(snapshot), [snapshot.categories, snapshot.items]);
-    const blank = (): Omit<ShopItem, "id"> => ({
-      code: "", n: "", bar: "", cat: "", unit: "قطعة", cost: 0, price: 0, min: 0, minimumSalePrice: 0, kind: "stock", productList: "", components: [],
+    const nextProductCode = (items: ShopItem[] = snapshot.items) => {
+      const used = items.map((item) => /^PRD-(\\d+)$/.exec(String(item.code || "").trim()))
+        .filter((match): match is RegExpExecArray => Boolean(match))
+        .map((match) => Number(match[1]))
+        .filter((value) => Number.isSafeInteger(value) && value > 0);
+      return "PRD-" + String(Math.max(0, ...used) + 1).padStart(6, "0");
+    };
+    const blank = (items: ShopItem[] = snapshot.items): Omit<ShopItem, "id"> => ({
+      code: nextProductCode(items), n: "", bar: "", cat: "", unit: "قطعة", cost: 0, price: 0, min: 0, minimumSalePrice: 0, kind: "stock", productList: "", components: [],
       stock: Object.fromEntries(snapshot.branches.map((branch) => [branch.id, 0])),
       variants: []
     });
@@ -459,7 +466,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         stock: form.stock || {}
       };
       if (!(await run("item.save", { item }))) return;
-      setForm(blank());
+      setForm(blank([...snapshot.items.filter((entry) => entry.id !== item.id), item]));
       setEditing(null);
     };
     const edit = (item: ShopItem) => {
@@ -474,7 +481,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     return <>
       <Panel title="بيانات المنتج" hint="إضافة منتج جديد أو تعديل بيانات منتج موجود">
         <form className="erp-form-grid" onSubmit={save}>
-          <Field label="كود المنتج"><TextInput value={form.code} onChange={(e) => set("code", e.target.value)} required /></Field>
+          <Field label="كود المنتج (تلقائي)"><TextInput value={form.code} readOnly aria-readonly="true" /></Field>
           <Field label="اسم المنتج"><TextInput value={form.n} onChange={(e) => set("n", e.target.value)} required /></Field>
           <Field label="الباركود (أرقام)"><TextInput value={form.bar} onChange={(e) => set("bar", e.target.value)} inputMode="numeric" required={form.kind !== "service"} /></Field>
           <Field label="نوع المنتج"><SelectInput value={form.kind || "stock"} onChange={(e) => set("kind", e.target.value)}><option value="stock">منتج مخزني</option><option value="service">خدمة غير مخزنية</option><option value="composite">منتج مجمع</option></SelectInput></Field>
