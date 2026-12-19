@@ -2720,7 +2720,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const compositeItems = activeItems.filter((item) => item.kind === "composite");
     const selectedComposite = compositeItems.find((item) => item.id === compositionItemId);
     const filtered = activeItems.filter((item) => (item.n + item.code + item.bar + item.cat).toLowerCase().includes(search.toLowerCase()));
-    const pending = snapshot.stockRequests.filter((request) => request.status === "في انتظار الإذن");
+    const pending = snapshot.stockRequests.filter((request) => ["في انتظار الإذن","تمت الموافقة جزئياً"].includes(request.status));
     const totalUnits = trackedItems.reduce((sum, item) => sum + getItemStock(item), 0);
     const lowItems = trackedItems.filter((item) => getItemStock(item) <= Number(item.min || 0));
     const submitCategory = async (event: FormEvent) => {
@@ -2765,7 +2765,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       if (await run("stock.manual.create", { id: makeId(), code: nextManualStockCode(manualStockDate), branchId, type: manualStockType, date: manualStockDate, counterpartAccountCode: manualStockAccount, note: manualStockNote, lines, createdBy: username || "" })) {
         setManualStockNote("");
         setManualStockLines([{ itemId: trackedItems[0]?.id || "", variantId: "", unitId: "base", quantity: "1", unitCost: "" }]);
-        setTab("transactions");
+        setTab((snapshot.branches.find(branch => branch.id === branchId)?.[manualStockType === "استلام" ? "receiveApproval" : "issueApproval"]) ? "requisitions" : "transactions");
       }
     };
     const tabs = [["products","المنتجات"],["categories","الأقسام"],["composition","التجميع والتفكيك"],["transactions","العمليات"],["manual","سند يدوي"],["requisitions","الأذونات"],["stores","المستودعات"],["takes","الجرد"]];
