@@ -2963,30 +2963,84 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
 
   function TransferScreen() {
     const [from, setFrom] = useState(activeBranches[0]?.id || "");
-    const [to, setTo] = useState(activeBranches[1]?.id || activeBranches[0]?.id || "");
-    const [itemId, setItemId] = useState(activeItems[0]?.id || "");
-    const [variantId, setVariantId] = useState("");
-    const [quantity, setQuantity] = useState("1");
-    const selected = activeItems.find((x) => x.id === itemId);
-    const selectedVariant = selected?.variants?.find((variant) => variant.id === variantId);
-    const available = selected?.variants?.length ? Number(selectedVariant?.stock[from] || 0) : selected ? getItemStock(selected, from) : 0;
+    const [to, setTo] = useState(activeBranches[1]?.id || "");
+    const [date, setDate] = useState(today());
+    const [note, setNote] = useState("");
+    const [lines, setLines] = useState<Array<{ itemId: string; variantId: string; quantity: string }>>([{ itemId: activeItems[0]?.id || "", variantId: "", quantity: "1" }]);
+    const [attachments, setAttachments] = useState<PartyAttachment[]>([]);
+    const [saving, setSaving] = useState(false);
+    const updateLine = (index: number, patch: Partial<(typeof lines)[number]>) => setLines((current) => current.map((line, i) => i === index ? { ...line, ...patch } : line));
+    const addLine = () => setLines((current) => [...current, { itemId: activeItems[0]?.id || "", variantId: "", quantity: "1" }]);
+    const readTransferFile = (file: File) => new Promise<PartyAttachment>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve({ name: file.name, type: file.type || "application/octet-stream", size: file.size, dataUrl: String(reader.result || "") });
+      reader.onerror = () => reject(new Error("تعذر قراءة المرفق."));
+      reader.readAsDataURL(file);
+    });
+    const addAttachments = async (files: FileList | File[]) => {
+      const selectedFiles = Array.from(files);
+      if (selectedFiles.some((file) => file.size > 2 * 1024 * 1024)) return feedback("الحد الأقصى للمرفق الواحد 2 ميجابايت.", "error");
+      if (attachments.reduce((sum, file) => sum + file.size, 0) + selectedFiles.reduce((sum, file) => sum + file.size, 0) > 5 * 1024 * 1024) return feedback("إجمالي المرفقات لا يمكن أن يتجاوز 5 ميجابايت.", "error");
+      try { setAttachments((current) => [...current, ...await Promise.all(selectedFiles.map(readTransferFile))]); }
+      catch { feedback("تعذر قراءة أحد المرفقات.", "error"); }
+    };
     const save = async (event: FormEvent) => {
       event.preventDefault();
-      if (selected?.variants?.length && !selectedVariant) return feedback("اختر المقاس واللون قبل التحويل.", "error");
-      await run("transfer.create", { from, to, itemId, ...(variantId ? { variantId } : {}), quantity: Number(quantity) });
+      if (!from || !to || from === to) return feedback("اختر مستودعين مختلفين.", "error");
+      if (!lines.length || lines.some((line) => !line.itemId || !(Number(line.quantity) > 0))) return feedback("أكمل الأصناف والكميات قبل الحفظ.", "error");
+      if (lines.some((line) => activeItems.find((item) => item.id === line.itemId)?.variants?.length && !line.variantId)) return feedback("اختر المقاس واللون لكل صنف له متغيرات.", "error");
+      setSaving(true);
+      try {
+        await run("transfer.create", {
+          from, to, date, note,
+          lines: lines.map((line) => ({ itemId: line.itemId, ...(line.variantId ? { variantId: line.variantId } : {}), quantity: Number(line.quantity) })),
+          attachments
+        });
+      } finally { setSaving(false); }
     };
+    const transferMoves = snapshot.moves.filter((move) => move.name === "تحويلات بين الفروع");
     return <>
-      <Panel title="تحويل مخزون بين الفروع">
+      <Panel title="مستند تحويل مخزني بين المستودعات">
         <form className="erp-form-grid" onSubmit={save}>
-          <Field label="من فرع"><SelectInput value={from} onChange={(e) => setFrom(e.target.value)}>{activeBranches.map((b) => <option key={b.id} value={b.id}>{b.n}</option>)}</SelectInput></Field>
-          <Field label="إلى فرع"><SelectInput value={to} onChange={(e) => setTo(e.target.value)}>{activeBranches.map((b) => <option key={b.id} value={b.id}>{b.n}</option>)}</SelectInput></Field>
-          <Field label="المنتج"><SelectInput value={itemId} onChange={(e) => { setItemId(e.target.value); setVariantId(""); }}>{activeItems.map((x) => <option key={x.id} value={x.id}>{x.n}</option>)}</SelectInput></Field>
-          {selected?.variants?.length ? <Field label="المقاس واللون"><SelectInput value={variantId} onChange={(e) => setVariantId(e.target.value)}><option value="">اختر المتغير</option>{selected.variants.filter((variant) => !variant.off).map((variant) => <option key={variant.id} value={variant.id}>{variant.color} · {variant.size} · {variant.model || ""} · المتاح {variant.stock[from] || 0}</option>)}</SelectInput></Field> : null}
-          <Field label="الكمية"><TextInput type="number" value={quantity} min="0.01" step="0.01" onChange={(e) => setQuantity(e.target.value)} /></Field>
-          <div className="erp-form-actions"><Action type="submit">تنفيذ التحويل</Action><span className="erp-muted">المتاح في الفرع المصدر: {available}</span></div>
+          <Field label="رقم المستند"><TextInput value="يُنشأ تلقائياً عند الحفظ" readOnly /></Field>
+          <Field label="التاريخ"><TextInput type="date" value={date} onChange={(event) => setDate(event.target.value)} required /></Field>
+          <Field label="من المستودع"><SelectInput value={from} onChange={(event) => setFrom(event.target.value)}>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field>
+          <Field label="إلى المستودع"><SelectInput value={to} onChange={(event) => setTo(event.target.value)}><option value="">اختر المستودع المستهدف</option>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field>
+          <div className="erp-form-wide">
+            <div className="erp-section-heading"><strong>أصناف التحويل</strong><Action type="button" onClick={addLine}>＋ إضافة صنف</Action></div>
+            <DataTable headers={["الصنف", "المتغير", "المتاح بالمصدر", "الكمية", ""]}>
+              {lines.map((line, index) => {
+                const item = activeItems.find((entry) => entry.id === line.itemId);
+                const variant = item?.variants?.find((entry) => entry.id === line.variantId);
+                const available = item ? (variant ? Number(variant.stock[from] || 0) : getItemStock(item, from)) : 0;
+                return <tr key={index}>
+                  <td><SelectInput value={line.itemId} onChange={(event) => updateLine(index, { itemId: event.target.value, variantId: "" })}><option value="">اختر الصنف</option>{activeItems.filter((entry) => entry.kind !== "service").map((entry) => <option key={entry.id} value={entry.id}>{entry.n}</option>)}</SelectInput></td>
+                  <td>{item?.variants?.length ? <SelectInput value={line.variantId} onChange={(event) => updateLine(index, { variantId: event.target.value })}><option value="">اختر المقاس واللون</option>{item.variants.filter((entry) => !entry.off).map((entry) => <option key={entry.id} value={entry.id}>{entry.color} · {entry.size}</option>)}</SelectInput> : "—"}</td>
+                  <td>{available}</td>
+                  <td><TextInput type="number" min="0.01" step="0.01" value={line.quantity} onChange={(event) => updateLine(index, { quantity: event.target.value })} /></td>
+                  <td><Action type="button" onClick={() => setLines((current) => current.length > 1 ? current.filter((_, i) => i !== index) : current)}>حذف</Action></td>
+                </tr>;
+              })}
+            </DataTable>
+          </div>
+          <Field label="الوصف / ملاحظات"><TextInput value={note} onChange={(event) => setNote(event.target.value)} /></Field>
+          <Field label="المرفقات"><input type="file" multiple accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt" onChange={(event) => { if (event.target.files?.length) void addAttachments(event.target.files); event.target.value = ""; }} /><small className="erp-muted">حتى 2 ميجابايت للملف و5 ميجابايت إجماليًا.</small>{attachments.map((file, index) => <div key={file.name + index}>{file.name} <button type="button" onClick={() => setAttachments((current) => current.filter((_, i) => i !== index))}>إزالة</button></div>)}</Field>
+          <div className="erp-form-actions"><Action type="submit" disabled={saving}>{saving ? "جارٍ الحفظ..." : "حفظ مستند التحويل"}</Action></div>
         </form>
       </Panel>
-      <Panel title="سجل التحويلات"><DataTable headers={["التاريخ", "البيان"]}>{snapshot.moves.filter((m) => m.name === "تحويلات بين الفروع").map((m) => <tr key={m.id}><td>{dateText(m.date)}</td><td>{m.text}</td></tr>)}{!snapshot.moves.some((m) => m.name === "تحويلات بين الفروع") && <Empty />}</DataTable></Panel>
+      <Panel title="سجل مستندات التحويل">
+        <DataTable headers={["رقم المستند", "التاريخ", "من المستودع", "إلى المستودع", "الأصناف والتفاصيل", "الملاحظات", "المرفقات"]}>
+          {transferMoves.map((move) => <tr key={move.id}>
+            <td>{move.code || move.id.slice(-8)}</td><td>{dateText(move.date)}</td>
+            <td>{activeBranches.find((branch) => branch.id === move.fromBranchId)?.n || move.fromBranchId || "—"}</td>
+            <td>{activeBranches.find((branch) => branch.id === move.toBranchId)?.n || move.toBranchId || "—"}</td>
+            <td>{move.lines?.length ? move.lines.map((line) => line.quantity + " × " + line.itemName + (line.variantLabel ? " · " + line.variantLabel : "")).join("، ") : move.text}</td>
+            <td>{move.note || "—"}</td>
+            <td>{(move.attachments || []).map((file, index) => <a key={file.name + index} href={file.dataUrl} download={file.name}>{file.name} </a>)}</td>
+          </tr>)}
+          {!transferMoves.length && <Empty />}
+        </DataTable>
+      </Panel>
       {messageBox()}
     </>;
   }
