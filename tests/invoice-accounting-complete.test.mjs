@@ -372,3 +372,87 @@ test("commercial supplier purchase cycle starts with zero stock, receives once, 
   assertBalanced(state.journalEntries.find((entry) => entry.sourceDocumentId === "commercial-purchase-payment-1"));
   assertBalanced(state.journalEntries.find((entry) => entry.sourceDocumentId === "commercial-purchase-payment-2"));
 });
+
+
+test("invoice issue records distinct configured bank treasuries and charges the final tax-inclusive total", () => {
+  let state = seededState();
+  state.financeAccounts.push({ code: "1104", name: "بنك الراجحي", parent: "11", active: true });
+  state.treasuries.push({
+    id: "invoice-bank-main",
+    name: "الحساب البنكي الرئيسي",
+    code: "1102",
+    type: "bank",
+    branchId: "branch-main",
+    receive: true,
+    issue: true,
+    active: true
+  });
+  state.treasuries.push({
+    id: "invoice-bank-rajhi",
+    name: "بنك الراجحي",
+    code: "1104",
+    type: "bank",
+    branchId: "branch-main",
+    receive: true,
+    issue: true,
+    active: true
+  });
+  state.systemSettings.preferences.taxRates = [
+    { id: "invoice-vat-15", name: "ضريبة القيمة المضافة 15%", rate: 15, included: false }
+  ];
+  state.systemSettings.preferences.paymentMethods = [
+    { id: "invoice-main-bank", name: "تحويل بنكي رئيسي", accountType: "الحسابات البنكية", treasuryId: "invoice-bank-main" },
+    { id: "invoice-rajhi-bank", name: "بنك الراجحي", accountType: "الحسابات البنكية", treasuryId: "invoice-bank-rajhi" }
+  ];
+
+  const invoice = makeInvoice({
+    id: "two-bank-methods-taxed-sale",
+    code: "ALL-TAXED-BANK-001",
+    total: 23,
+    pay: 1,
+    cart: [{
+      itemId: "all-invoice-types-item",
+      q: 1,
+      p: 20,
+      cost: 10,
+      taxId: "invoice-vat-15",
+      taxRate: 15,
+      taxIncluded: false
+    }],
+    taxAmount: 3,
+    taxIncludedAmount: 0,
+    invoiceDiscountAmount: 0,
+    paidAmount: 23,
+    paymentParts: [
+      {
+        account: 1,
+        amount: 11.5,
+        paymentMethodId: "invoice-main-bank",
+        methodName: "تحويل بنكي رئيسي",
+        treasuryId: "invoice-bank-main",
+        treasuryName: "الحساب البنكي الرئيسي"
+      },
+      {
+        account: 1,
+        amount: 11.5,
+        paymentMethodId: "invoice-rajhi-bank",
+        methodName: "بنك الراجحي",
+        treasuryId: "invoice-bank-rajhi",
+        treasuryName: "بنك الراجحي"
+      }
+    ]
+  });
+
+  state = run(state, "invoice.create", { invoice }, "two-bank-taxed-invoice-create");
+  const saved = state.docs.find((doc) => doc.id === invoice.id);
+  const journal = state.journalEntries.find((entry) => entry.sourceDocumentId === invoice.id);
+  assert.equal(saved.total, 23);
+  assert.equal(saved.taxAmount, 3);
+  assert.equal(saved.paymentParts[0].treasuryId, "invoice-bank-main");
+  assert.equal(saved.paymentParts[1].treasuryId, "invoice-bank-rajhi");
+  assert.equal(state.balances[1], 23);
+  assert.equal(journal.lines.find((line) => line.account === "1102").debit, 11.5);
+  assert.equal(journal.lines.find((line) => line.account === "1104").debit, 11.5);
+  assert.equal(journal.lines.find((line) => line.account === "2201").credit, 3);
+  assertBalanced(journal);
+});
