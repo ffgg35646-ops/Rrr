@@ -55,6 +55,28 @@ test("payroll payment rejects insufficient balance without mutating the original
   assert.equal(state.hrms.payroll[0].status, "معتمد");
 });
 
+test("creating an employee advance immediately disburses it and records the cash and receivable journal", () => {
+  const state=setup();
+  const next=applyShopOperation(state,op("loan-create-and-disburse","hrms.save",{
+    kind:"loans",
+    record:{
+      id:"loan-created",employeeId:"employee-1",amount:300,installments:3,
+      installmentAmount:100,monthly:100,paymentAccount:0,paymentMethod:"نقدي",
+      date:"2026-11-03",firstInstallmentDate:"2026-11-30",
+      autoPayrollDeduct:"نعم",autoDisburseOnCreate:true,paid:0,remaining:300
+    }
+  }));
+  const loan=next.hrms.loans.find(row=>row.id==="loan-created");
+  assert.equal(loan.status,"تم الصرف");
+  assert.equal(loan.paid,0);
+  assert.equal(loan.remaining,300);
+  assert.equal(loan.monthly,100);
+  assert.equal(next.balances[0],700);
+  assert.equal(loan.disbursementJournalId,"loan-create-and-disburse");
+  assertBalanced(next.journalEntries.find(entry=>entry.id==="loan-create-and-disburse"));
+  assert.ok(next.journalEntries.find(entry=>entry.id==="loan-create-and-disburse").lines.some(line=>line.account==="1203"&&line.debit===300));
+});
+
 test("loan disbursement creates a loan receivable journal and does not book the advance as an expense", () => {
   const state = applyShopOperation(setup(), op("loan-disburse", "hrms.status", {
     kind: "loans", recordId: "loan-1", status: "تم الصرف", account: 0
