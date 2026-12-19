@@ -51,7 +51,7 @@ const today = () => {
   const date = new Date();
   return date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0") + "-" + String(date.getDate()).padStart(2, "0");
 };
-function configuredInvoiceCode(snapshot: ShopSnapshot, kind: "sale" | "purchase" | "return", date: string, existingCount: number, branchId?: string) {
+function configuredInvoiceCode(snapshot: ShopSnapshot, kind: "sale" | "purchase" | "return", date: string, branchId?: string) {
   const preferences = snapshot.systemSettings.preferences || {};
   const raw = preferences.coding;
   const coding = raw && typeof raw === "object" && !Array.isArray(raw)
@@ -84,7 +84,7 @@ function configuredInvoiceCode(snapshot: ShopSnapshot, kind: "sale" | "purchase"
     .filter((code) => String(code || "").startsWith(codePrefix))
     .map((code) => Number(String(code).slice(codePrefix.length)))
     .filter((value) => Number.isSafeInteger(value) && value > 0);
-  const sequence = Math.max(configuredSequence, existingCount + configuredSequence, ...usedSequences.map((value) => value + 1));
+  const sequence = Math.max(configuredSequence, ...usedSequences.map((value) => value + 1));
   return codePrefix + String(sequence).padStart(length, "0");
 }
 
@@ -1015,22 +1015,12 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       snapshot,
       name === "المشتريات" ? "purchase" : "sale",
       date,
-      snapshot.docs.filter((doc) => (doc.name === name || doc.originalName === name) && (!branchId || doc.branchId === branchId)).length +
-        snapshot.invoiceDrafts.filter((draft) => draft.name === name && (!branchId || draft.branchId === branchId)).length,
       branchId
     );
     const getReturnCode = (date: string, branchId?: string) => configuredInvoiceCode(
       snapshot,
       "return",
       date,
-      snapshot.docs.filter((doc) =>
-        (doc.name === "مرتجع مبيعات" || doc.name === "مرتجع مشتريات" ||
-        doc.originalName === "مرتجع مبيعات" || doc.originalName === "مرتجع مشتريات") &&
-        (!branchId || doc.branchId === branchId)
-      ).length +
-        snapshot.invoiceDrafts.filter((draft) =>
-          (draft.name === "مرتجع مبيعات" || draft.name === "مرتجع مشتريات") && (!branchId || draft.branchId === branchId)
-        ).length,
       branchId
     );
     return <InvoiceManagementScreen
