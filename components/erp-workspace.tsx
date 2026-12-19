@@ -3218,9 +3218,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [to, setTo] = useState("");
     const [supplierId, setSupplierId] = useState("");
     const [supplierAmount, setSupplierAmount] = useState("");
-    const [supplierAccount, setSupplierAccount] = useState("0");
     const [supplierMethodId, setSupplierMethodId] = useState(() => paymentMethodsForUI.find((method) => method.id === defaultPaymentName || method.name === defaultPaymentName)?.id || paymentMethodsForUI[0]?.id || "");
-    const [selectedSupplierVoucherId, setSelectedSupplierVoucherId] = useState("");
     const [supplierDate, setSupplierDate] = useState(today());
     const [supplierNote, setSupplierNote] = useState("");
     const [supplierSearch, setSupplierSearch] = useState("");
@@ -3327,7 +3325,6 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         } });
         if (!saved) return;
         setSupplierId(""); setSupplierAmount(""); setSupplierNote(""); setSupplierDate(today());
-        setSelectedSupplierVoucherId(String((snapshot.vouchers[0]?.id) || ""));
         feedback("تم تسجيل سند صرف المورد وتحديث رصيد المورد والخزينة أو البنك والقيد المحاسبي.");
       } finally {
         setBusy(false);
@@ -3341,7 +3338,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     };
     return <>
       <div className="erp-finance-tabs">
-        <button type="button" className={section === "expenses" ? "active" : ""} onClick={() => setSection("expenses")}>المصروفات والإيرادات</button>
+        <button type="button" className={section === "expenses" ? "active" : ""} onClick={() => setSection("expenses")}>العمليات المالية العامة</button>
         <button type="button" className={section === "supplierPayments" ? "active" : ""} onClick={() => setSection("supplierPayments")}>مدفوعات الموردين</button>
       </div>
       {section === "expenses" ? <>
@@ -3351,7 +3348,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           ["الصافي", formatMoney(incomeTotal - expensesTotal)],
           ["عدد الحركات", entries.length]
         ]} />
-        <Panel title="تسجيل مصروف أو إيراد" hint="يحفظ المصروف أو الإيراد في سجل الحركة ويُرحّل قيده للحسابات تلقائيًا.">
+        <Panel title="تسجيل عملية قبض أو صرف مالية عامة" hint="اختر الحساب المقابل من شجرة الحسابات؛ تُرحّل العملية إلى الخزينة أو البنك والقيد المحاسبي تلقائيًا.">
           <form className="erp-form-grid" onSubmit={save}>
             <Field label="نوع الحركة"><SelectInput value={kind} onChange={(event) => setKind(event.target.value)}><option>مصروف</option><option>إيراد</option></SelectInput></Field>
             {kind === "مصروف" && configuredExpenseCategories.length > 0 && <Field label="اختيار بند مصروف محفوظ"><SelectInput value={configuredExpenseCategories.some((entry) => entry.name === category) ? category : ""} onChange={(event) => { const selected = configuredExpenseCategories.find((entry) => entry.name === event.target.value); setCategory(selected?.name || ""); if (selected?.account) setExpenseAccountCode(selected.account); setTaxRate(String(configuredExpenseTaxes.find((tax) => tax.id === selected?.taxId)?.rate || 0)); }}><option value="">اختيار بند محفوظ أو اكتب بندًا جديدًا</option>{configuredExpenseCategories.map((entry) => <option key={entry.id} value={entry.name}>{entry.name}</option>)}</SelectInput></Field>}<Field label="بند المصروف / الإيراد"><TextInput value={category} onChange={(event) => setCategory(event.target.value)} placeholder="اكتب بند الحركة" required /></Field>
@@ -3407,20 +3404,39 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
             <Field label="إلى تاريخ"><TextInput type="date" value={to} onChange={(event) => setTo(event.target.value)} /></Field>
             <Field label="بحث برقم السند أو المورد أو البيان"><TextInput value={supplierSearch} onChange={(event) => setSupplierSearch(event.target.value)} /></Field>
           </div>
-          <DataTable headers={["سند الصرف", "المورد", "التاريخ", "الخزينة", "البنك", "المحفظة", "الإجمالي", "الحالة", "الإجراء"]}>
+          <DataTable headers={["سند الصرف", "المورد", "التاريخ", "طريقة الدفع", "الخزينة / الحساب", "الخزينة", "البنك", "المحفظة", "الإجمالي", "الحالة", "الإجراء"]}>
             {vouchers.map((voucher) => <tr key={voucher.id}>
               <td>{voucher.code || voucher.id.slice(-8)}</td>
               <td>{snapshot.parties.find((party) => party.id === voucher.partyId)?.n || "مورد غير موجود"}</td>
               <td>{dateText(voucher.date)}</td>
+              <td>{voucher.methodName || "—"}</td><td>{voucher.treasuryName || snapshot.treasuries.find((entry) => entry.id === voucher.treasuryId)?.name || "—"}</td>
               {voucher.parts.map((part, index) => <td key={index}>{formatMoney(Number(part || 0))}</td>)}
               <td>{formatMoney(sum(voucher.parts.map(Number)))}</td>
               <td>{voucher.cancelledAt || voucher.off ? "ملغي" : "تمت"}</td>
-              <td>{!voucher.off && !voucher.cancelledAt ? <Action type="button" kind="danger" onClick={() => void cancelSupplierPayment(voucher)}>إلغاء وعكس</Action> : "—"}</td>
+              <td><Action type="button" kind="secondary" onClick={() => setSelectedSupplierVoucherId(voucher.id)}>عرض / PDF</Action>{!voucher.off && !voucher.cancelledAt ? <Action type="button" kind="danger" onClick={() => void cancelSupplierPayment(voucher)}>إلغاء وعكس</Action> : "—"}</td>
             </tr>)}
             {!vouchers.length && <Empty>لا توجد مدفوعات موردين مسجلة تطابق البحث والفترة.</Empty>}
           </DataTable>
         </Panel>
       </>}
+      {selectedSupplierVoucher && <div className="erp-modal-backdrop"><div className="erp-modal" role="dialog" aria-modal="true" aria-label="عرض سند صرف مورد">
+        <div id="supplierVoucherPrintArea" dir="rtl" style={{background:"#fff",color:"#111",padding:24,borderRadius:10}}>
+          <h2 style={{textAlign:"center"}}>سند صرف مورد</h2>
+          <p style={{textAlign:"center"}}>رقم السند: {selectedSupplierVoucher.code || selectedSupplierVoucher.id.slice(-8)}</p>
+          <div className="erp-form-grid">
+            <p>المورد: {snapshot.parties.find((party) => party.id === selectedSupplierVoucher.partyId)?.n || "مورد غير موجود"}</p>
+            <p>التاريخ: {dateText(selectedSupplierVoucher.date)}</p>
+            <p>طريقة الدفع: {selectedSupplierVoucher.methodName || "—"}</p>
+            <p>الخزينة / الحساب: {selectedSupplierVoucher.treasuryName || snapshot.treasuries.find((entry) => entry.id === selectedSupplierVoucher.treasuryId)?.name || "—"}</p>
+            <p>المبلغ: {formatMoney(sum(selectedSupplierVoucher.parts.map(Number)))}</p>
+            <p>البيان: {selectedSupplierVoucher.note || "—"}</p>
+            <p>المستخدم: {selectedSupplierVoucher.createdBy || "—"}</p>
+            <p>الحالة: {selectedSupplierVoucher.cancelledAt || selectedSupplierVoucher.off ? "ملغي" : "تمت"}</p>
+          </div>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:24,marginTop:48}}><p>توقيع المستلم: __________________</p><p>اعتماد المحاسب: __________________</p></div>
+        </div>
+        <div className="erp-form-actions no-print"><Action type="button" kind="secondary" onClick={() => void printDocument()}>طباعة</Action><Action type="button" onClick={() => void saveDocumentPdf()}>PDF</Action><Action type="button" kind="secondary" onClick={() => setSelectedSupplierVoucherId("")}>إغلاق</Action></div>
+      </div></div>}
       {selectedExpense && <div className="erp-modal-backdrop"><div className="erp-modal" role="dialog" aria-modal="true" aria-label="عرض سند الصرف">
         <div id="expenseVoucherPrintArea" dir="rtl" style={{background:"#fff",color:"#111",padding:24,borderRadius:10}}>
           <h2 style={{textAlign:"center"}}>سند صرف مالي</h2>
