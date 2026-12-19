@@ -1,7 +1,7 @@
 "use client";
 
 import { useDeferredValue, useEffect, useMemo, useState, type ChangeEvent, type FormEvent, type ReactNode, type ButtonHTMLAttributes } from "react";
-import { formatMoney, getItemStock, type InvoiceDoc, type InvoiceDraft, type InvoiceLine, type ShopSnapshot } from "@/lib/shop-data";
+import { formatMoney, getItemStock, type InvoiceDoc, type InvoiceDraft, type InvoiceLine, type ShopItem, type ShopSnapshot } from "@/lib/shop-data";
 import { printDocument, saveDocumentPdf } from "@/lib/desktop-print";
 
 type TaxOption = { id: string; name: string; rate: number; included: boolean };
@@ -16,6 +16,7 @@ type Props = {
   canEditInvoiceNo: boolean;
   canEditSalesAccount: boolean;
   enableAccountingDiscount: boolean;
+  allowCreateProductInInvoice: boolean;
   canEditItemDiscount: boolean;
   canEditInvoiceDiscount: boolean;
   enableSalesResponsible: boolean;
@@ -69,7 +70,7 @@ function Modal({ children, onClose, wide = false }: { children: ReactNode; onClo
 }
 
 export default function InvoiceManagementScreen(props: Props) {
-  const { name, snapshot, onCommit, username, canEditPrice, canEditInvoiceNo, canEditSalesAccount, enableAccountingDiscount, canEditItemDiscount, canEditInvoiceDiscount, enableSalesResponsible, showCustomerPurchaseNumbers, allowBelowCostSale, enableMinimumSalePrice, enableSettlement, defaultPaymentAccount, paymentMethods, getInvoiceCode, getReturnCode, onNavigate, userRole } = props;
+  const { name, snapshot, onCommit, username, canEditPrice, canEditInvoiceNo, canEditSalesAccount, enableAccountingDiscount, allowCreateProductInInvoice, canEditItemDiscount, canEditInvoiceDiscount, enableSalesResponsible, showCustomerPurchaseNumbers, allowBelowCostSale, enableMinimumSalePrice, enableSettlement, defaultPaymentAccount, paymentMethods, getInvoiceCode, getReturnCode, onNavigate, userRole } = props;
   const isSale = name === "المبيعات" || name === "مرتجع مبيعات";
   const isReturn = name === "مرتجع مبيعات" || name === "مرتجع مشتريات";
   const counterpartyLabel = isSale ? "العميل" : "المورد";
@@ -131,6 +132,12 @@ export default function InvoiceManagementScreen(props: Props) {
   const [paymentAccount, setPaymentAccount] = useState(String(defaultPaymentAccount));
   const [paymentValues, setPaymentValues] = useState<[string, string, string]>(["", "", ""]);
   const [sellerId, setSellerId] = useState("");
+  const [newProductOpen, setNewProductOpen] = useState(false);
+  const [newProductName, setNewProductName] = useState("");
+  const [newProductCode, setNewProductCode] = useState("");
+  const [newProductBarcode, setNewProductBarcode] = useState("");
+  const [newProductCost, setNewProductCost] = useState("0");
+  const [newProductPrice, setNewProductPrice] = useState("0");
   const [sourceId, setSourceId] = useState("");
   const [reason, setReason] = useState("");
   const [notes, setNotes] = useState("");
@@ -545,6 +552,28 @@ export default function InvoiceManagementScreen(props: Props) {
     setLineTaxId(defaultTaxId);
     setLineDescription("");
     setNotice("");
+  };
+  const createProductFromInvoice = async () => {
+    const productName = newProductName.trim();
+    const productCode = newProductCode.trim();
+    const barcode = newProductBarcode.trim();
+    const cost = amount(newProductCost);
+    const price = amount(newProductPrice);
+    if (!productName || !productCode || !/^\\d+$/.test(barcode)) return tell("أدخل اسم المنتج والكود وباركودًا رقميًا.", true);
+    if (cost < 0 || price < 0) return tell("سعر الشراء والبيع لا يمكن أن يكونا سالبين.", true);
+    const id = makeId();
+    const item: ShopItem = { id, code: productCode, n: productName, bar: barcode, cat: "", unit: "قطعة", cost, price, min: 0, minimumSalePrice: 0, kind: "stock", components: [], stock: Object.fromEntries(snapshot.branches.map((branch) => [branch.id, 0])), variants: [] };
+    try {
+      await onCommit("item.save", { item });
+      setItemId(id);
+      setVariantId("");
+      setPrice("");
+      setNewProductOpen(false);
+      setNewProductName(""); setNewProductCode(""); setNewProductBarcode(""); setNewProductCost("0"); setNewProductPrice("0");
+      tell("تم إنشاء المنتج. اختره من قائمة المنتجات بعد تحديثها لإضافته إلى الفاتورة.");
+    } catch (error) {
+      tell(error instanceof Error ? error.message : "تعذر إنشاء المنتج.", true);
+    }
   };
   const addAttachments = async (event: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files || []);
@@ -1032,7 +1061,9 @@ export default function InvoiceManagementScreen(props: Props) {
             {!isReturn && <Field label="الضريبة"><select value={lineTaxId} onChange={(event) => setLineTaxId(event.target.value)}><option value="">بدون ضريبة</option>{taxRates.map((tax) => <option key={tax.id} value={tax.id}>{tax.name} ({tax.rate}%) {tax.included ? "شاملة" : "غير شاملة"}</option>)}</select></Field>}
             {warehouseMode === "per-item" && <Field label="المستودع"><select value={lineBranchId} onChange={(event) => setLineBranchId(event.target.value)}>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</select></Field>}
             <Action type="button" onClick={addLine} disabled={busy}>＋ إضافة منتج</Action>
+            {allowCreateProductInInvoice && <Action type="button" kind="secondary" onClick={() => setNewProductOpen((open) => !open)}>＋ إنشاء منتج جديد</Action>}
           </div>
+          {newProductOpen && allowCreateProductInInvoice && <div className="rrr-invoice-add-line"><Field label="اسم المنتج"><input value={newProductName} onChange={(event) => setNewProductName(event.target.value)} /></Field><Field label="كود المنتج"><input value={newProductCode} onChange={(event) => setNewProductCode(event.target.value)} /></Field><Field label="الباركود الرقمي"><input inputMode="numeric" value={newProductBarcode} onChange={(event) => setNewProductBarcode(event.target.value)} /></Field><Field label="سعر الشراء"><input type="number" min="0" step="0.01" value={newProductCost} onChange={(event) => setNewProductCost(event.target.value)} /></Field><Field label="سعر البيع"><input type="number" min="0" step="0.01" value={newProductPrice} onChange={(event) => setNewProductPrice(event.target.value)} /></Field><Action type="button" onClick={() => void createProductFromInvoice()} disabled={busy}>حفظ المنتج</Action><Action type="button" kind="secondary" onClick={() => setNewProductOpen(false)}>إلغاء</Action></div>}
           <div className="rrr-invoice-items-table-wrap"><table className="rrr-invoice-items-table"><thead><tr><th></th><th>المنتج</th><th className={warehouseMode === "per-item" ? "" : "hidden"}>المستودع</th><th>الوصف</th><th>الكمية</th><th>الوحدة</th><th>السعر</th><th>الخصم</th><th>الضريبة</th><th>إجمالي البند</th></tr></thead><tbody>
             {cart.map((line, index) => {
               const item = itemOf(line);
