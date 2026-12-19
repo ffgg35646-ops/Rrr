@@ -1,6 +1,6 @@
 "use client";
 
-import type { CSSProperties } from "react";
+import type { CSSProperties, ChangeEvent } from "react";
 import type { CustomFieldDefinition, CustomFieldPosition, CustomFieldValues } from "@/lib/custom-fields";
 
 type Props = {
@@ -30,7 +30,7 @@ export default function CustomFieldsEditor({ fields, value = {}, onChange, posit
         name: "custom-field-" + field.id,
         required: Boolean(field.required),
         value: fieldValue,
-        onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => update(field.id, event.target.value),
+        onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => update(field.id, event.target.value),
         style: inputStyle,
         "aria-label": field.name
       };
