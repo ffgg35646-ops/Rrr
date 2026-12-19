@@ -6270,7 +6270,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const total = Math.round((amount + taxAmount) * 100) / 100;
       const accountCode = String(payload.accountCode || "").trim();
       const treasuryId = String(payload.treasuryId || "").trim();
-      const treasury = treasuryId ? state.treasuries.find((entry) => entry.id === treasuryId && entry.active && entry.issue) : undefined;
+      const treasury = treasuryId ? state.treasuries.find((entry) => entry.id === treasuryId && entry.active && (kind === "إيراد" ? entry.receive : entry.issue)) : undefined;
       const modernExpense = kind === "مصروف" && Boolean(accountCode || treasuryId || payload.taxRate !== undefined || payload.costCenterId || payload.attachments);
       const costCenterId = String(payload.costCenterId || "").trim();
       const attachments = Array.isArray(payload.attachments) ? payload.attachments as PartyAttachment[] : [];
@@ -6297,7 +6297,12 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const cashAccount = state.financeAccounts.find((entry) => entry.code === cashCode && entry.active);
       if (!cashAccount || state.financeAccounts.some((entry) => entry.parent === cashCode && entry.active)) throw new Error("حساب الخزنة أو البنك غير موجود أو ليس حسابًا تفصيليًا نشطًا.");
       let counterpartCode = accountCode || (kind === "مصروف" ? "5101" : "");
-      if (kind === "مصروف") {
+      if (payload.generalAccountSelection === true) {
+        const counterpart = state.financeAccounts.find((entry) => entry.code === counterpartCode && entry.active);
+        if (!counterpart || state.financeAccounts.some((entry) => entry.parent === counterpartCode && entry.active)) {
+          throw new Error("اختر حسابًا تفصيليًا نشطًا من شجرة الحسابات.");
+        }
+      } else if (kind === "مصروف") {
         if (!counterpartCode) throw new Error("اختر حساب المصروف من شجرة الحسابات.");
         const expenseAccount = state.financeAccounts.find((entry) => entry.code === counterpartCode && entry.active);
         if (!expenseAccount || !state.financeAccounts.some((entry) => entry.code === expenseAccount.parent && entry.code.startsWith("5")) ||
