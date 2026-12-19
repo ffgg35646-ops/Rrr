@@ -88,7 +88,7 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession}:Pro
  const inventory={...defaults.inventory,...asRecord(get("inventory",defaults.inventory))};
  const clients={...defaults.clients,...asRecord(get("clients",defaults.clients))};
  const accounting={...defaults.accounting,...asRecord(get("accounting",defaults.accounting))};
- const hr={...defaults.hr,...asRecord(get("hr",defaults.hr))};
+ const hrSaved=asRecord(get("hr",defaults.hr)); const hr={...defaults.hr,...hrSaved,leaveTypes:Array.isArray(hrSaved.leaveTypes)&&hrSaved.leaveTypes.length?hrSaved.leaveTypes:defaults.hr.leaveTypes,leavePolicies:Array.isArray(hrSaved.leavePolicies)&&hrSaved.leavePolicies.length?hrSaved.leavePolicies:defaults.hr.leavePolicies};
  const coding={...defaults.coding,...asRecord(get("coding",defaults.coding))};
  const methods=asArray<PaymentMethod>(get("paymentMethods",[]),[]);
  const selectedPosMethods=Array.isArray(pos.allowedPaymentMethods)&&pos.allowedPaymentMethods.length?pos.allowedPaymentMethods:methods.map(method=>method.id);
