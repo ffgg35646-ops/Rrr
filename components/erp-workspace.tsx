@@ -4638,6 +4638,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [filterShiftId, setFilterShiftId] = useState("all");
     const [filterDeviceId, setFilterDeviceId] = useState("all");
     const [filterCashier, setFilterCashier] = useState("all");
+    const [filterBranch, setFilterBranch] = useState("all");
     const shiftById = new Map<string, ShopSnapshot["cashierShifts"][number]>(snapshot.cashierShifts.map((shift) => [shift.id, shift] as const));
     const deviceOptions = Array.from(new Map<string, string>(snapshot.cashierShifts.filter((shift) => shift.deviceId).map((shift) => [String(shift.deviceId), String(shift.deviceName || shift.deviceId)] as const)).entries());
     const cashierOptions = Array.from(new Set([
@@ -4646,7 +4647,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     ])).filter(Boolean).sort((a,b)=>a.localeCompare(b,"ar"));
     const matchesPosFilters = (doc: InvoiceDoc) => {
       const shift = doc.shiftId ? shiftById.get(doc.shiftId) : undefined;
-      return (filterShiftId === "all" || doc.shiftId === filterShiftId) &&
+      return (filterBranch === "all" || doc.branchId === filterBranch) &&
+        (filterShiftId === "all" || doc.shiftId === filterShiftId) &&
         (filterDeviceId === "all" || shift?.deviceId === filterDeviceId) &&
         (filterCashier === "all" || String(doc.cashier || shift?.cashier || "") === filterCashier);
     };
@@ -4740,7 +4742,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       summaries.push(["المدفوع وقت الفاتورة", formatMoney(sum(paid.map((doc) => doc.total)))], ["الآجل", formatMoney(sum(deferred.map((doc) => doc.total)))]);
     } else if (view === "عمولات البائعين") {
       const commissionRows = activeSellers.map((seller) => {
-        const sellerDocs = snapshot.docs.filter((doc) => doc.sellerId === seller.id && (!from || doc.date >= from) && (!to || doc.date <= to));
+        const sellerDocs = snapshot.docs.filter((doc) => doc.sellerId === seller.id && (filterBranch === "all" || doc.branchId === filterBranch) && (!from || doc.date >= from) && (!to || doc.date <= to));
         const sales = sum(sellerDocs.filter((doc) => doc.name === "المبيعات").map((doc) => doc.total));
         const returns = sum(sellerDocs.filter((doc) => doc.name === "مرتجع مبيعات").map((doc) => doc.total));
         return { seller, sales, returns, due: (sales - returns) * seller.rate / 100 };
@@ -4813,6 +4815,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           <Field label="التجميع حسب"><SelectInput value={groupBy} onChange={(e) => setGroupBy(e.target.value)}>{["المنتج", "العميل / المورد", "اليوم", "الساعة", "طريقة الدفع"].map((x) => <option key={x}>{x}</option>)}</SelectInput></Field>
           <Field label="من تاريخ"><TextInput type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
           <Field label="إلى تاريخ"><TextInput type="date" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
+          <Field label="الفرع"><SelectInput value={filterBranch} onChange={(e)=>setFilterBranch(e.target.value)}><option value="all">كل الفروع</option>{activeBranches.map((branch)=><option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field>
           <Field label="جلسة نقاط البيع"><SelectInput value={filterShiftId} onChange={(e)=>setFilterShiftId(e.target.value)}><option value="all">كل الجلسات</option>{snapshot.cashierShifts.map((shift)=><option key={shift.id} value={shift.id}>{shift.code || shift.id.slice(-8)} · {shift.cashier}</option>)}</SelectInput></Field>
           <Field label="جهاز نقاط البيع"><SelectInput value={filterDeviceId} onChange={(e)=>setFilterDeviceId(e.target.value)}><option value="all">كل الأجهزة</option>{deviceOptions.map(([id,name])=><option key={id} value={id}>{name}</option>)}</SelectInput></Field>
           <Field label="المستخدم / الكاشير"><SelectInput value={filterCashier} onChange={(e)=>setFilterCashier(e.target.value)}><option value="all">كل المستخدمين</option>{cashierOptions.map((name)=><option key={name} value={name}>{name}</option>)}</SelectInput></Field>
