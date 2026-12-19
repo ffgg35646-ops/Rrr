@@ -665,6 +665,7 @@ export default function HomePage() {
           const remoteStaff = Array.isArray(staffData.users) ? staffData.users as Array<{
             id: string; username: string; role: string; branchId: string; salt: string;
             passwordHash: string; active: boolean; createdAt: string; updatedAt: string;
+            fullName?: string; email?: string; phone?: string; pages?: Record<string, boolean>;
           }> : [];
           await db.transaction("rw", db.localUsers, async () => {
             for (const remote of remoteStaff) {
@@ -673,6 +674,10 @@ export default function HomePage() {
               await db.localUsers.put({
                 id: remote.id,
                 username: remote.username,
+                fullName: remote.fullName || remote.username,
+                email: remote.email || "",
+                phone: remote.phone || "",
+                pages: remote.pages && typeof remote.pages === "object" ? remote.pages : {},
                 role: remote.role || "موظف",
                 branchId: remote.branchId || "*",
                 remoteUsername: "",
@@ -1242,7 +1247,7 @@ export default function HomePage() {
           session = {
             token: "",
             deviceToken: deviceOwner ? deviceToken : undefined,
-            user: { id: selected.id, username: selected.username, role: selected.role, branchId: selected.branchId, businessDomainKey: inheritedBusinessDomainKey, businessDomainName: inheritedBusinessDomainName },
+            user: { id: selected.id, username: selected.username, fullName: selected.fullName, email: selected.email, phone: selected.phone, pages: selected.pages, role: selected.role, branchId: selected.branchId, businessDomainKey: inheritedBusinessDomainKey, businessDomainName: inheritedBusinessDomainName },
             offlineCredential,
             localUser: true,
             deviceOwner,
@@ -1261,7 +1266,7 @@ export default function HomePage() {
         } else if (session.deviceOwner && session.deviceToken) {
           setSyncMessage("تم الدخول كمدير الجهاز. الجهاز مرتبط ويمكنه مزامنة بيانات المؤسسة.");
         } else {
-          setSyncMessage("تم الدخول محليًا. هذا الحساب لا يرفع عملياته إلى المؤسسة حتى يتم ربطه بحساب موظف أونلاين.");
+          setSyncMessage("تم الدخول محليًا. ستنتقل بيانات الحساب وصلاحياته مع مزامنة المدير.");
         }
       } else if (navigator.onLine) {
         const cached = (await db.kv.get("auth"))?.value as AuthSession | undefined;
