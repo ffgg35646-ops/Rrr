@@ -675,7 +675,7 @@ export default function InvoiceManagementScreen(props: Props) {
     const invoice: InvoiceDoc = {
       id: makeId(),
       code: invoiceCode.trim() || getInvoiceCode(invoiceDate),
-      salesAccountCode: canEditSalesAccount ? salesAccountCode : undefined,
+      salesAccountCode: isReturn && isSale ? sourceDoc?.salesAccountCode : canEditSalesAccount ? salesAccountCode : undefined,
       accountingDiscountEnabled: enableAccountingDiscount,
       name,
       partyId,
