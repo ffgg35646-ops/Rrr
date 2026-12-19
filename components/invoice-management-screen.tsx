@@ -122,6 +122,7 @@ export default function InvoiceManagementScreen(props: Props) {
   const [salesAccountCode, setSalesAccountCode] = useState("4101");
   const [itemId, setItemId] = useState(items[0]?.id || "");
   const [variantId, setVariantId] = useState("");
+  const [selectedUnitId, setSelectedUnitId] = useState("base");
   const [quantity, setQuantity] = useState("1");
   const [price, setPrice] = useState("");
   const [lineDiscount, setLineDiscount] = useState("0");
@@ -162,6 +163,11 @@ export default function InvoiceManagementScreen(props: Props) {
 
   const currentItem = items.find((item) => item.id === itemId);
   const currentVariant = currentItem?.variants?.find((variant) => variant.id === variantId && !variant.off);
+  const currentUnit = selectedUnitId === "base" ? undefined : currentItem?.units?.find((unit) => unit.id === selectedUnitId);
+  const currentUnitFactor = Number(currentUnit?.conversionFactor || 1);
+  const currentUnitPrice = name === "المشتريات"
+    ? Number(currentUnit?.cost ?? Number(currentVariant?.cost ?? currentItem?.cost ?? 0) * currentUnitFactor)
+    : Number(currentUnit?.price ?? Number(currentVariant?.price ?? currentItem?.price ?? 0) * currentUnitFactor);
   const addBranch = branches.find((entry) => entry.id === (warehouseMode === "per-item" ? lineBranchId : branchId));
   const availableStock = currentItem?.kind === "service" ? Number.POSITIVE_INFINITY : currentItem
     ? currentItem.variants?.length
@@ -292,10 +298,10 @@ export default function InvoiceManagementScreen(props: Props) {
       line.itemId === itemId &&
       String(line.variantId || "") === String(variantId || "") &&
       String(line.branchId || parentBranch || "") === targetBranch;
-    const sold = sourceDoc.cart.filter((line) => matches(line, sourceDoc.branchId)).reduce((sum, line) => sum + amount(line.q), 0);
+    const sold = sourceDoc.cart.filter((line) => matches(line, sourceDoc.branchId)).reduce((sum, line) => sum + amount(line.q) * Number(line.unitFactor || 1), 0);
     const returned = snapshot.docs
       .filter((doc) => doc.refId === sourceDoc.id && doc.status !== "cancelled" && !String(doc.name).startsWith("ملغي: "))
-      .reduce((sum, doc) => sum + doc.cart.filter((line) => matches(line, doc.branchId)).reduce((lineTotal, line) => lineTotal + amount(line.q), 0), 0);
+      .reduce((sum, doc) => sum + doc.cart.filter((line) => matches(line, doc.branchId)).reduce((lineTotal, line) => lineTotal + amount(line.q) * Number(line.unitFactor || 1), 0), 0);
     return Math.max(0, sold - returned);
   };
   const partyById = useMemo(() => new Map(snapshot.parties.map((party) => [party.id, party])), [snapshot.parties]);
@@ -503,7 +509,8 @@ export default function InvoiceManagementScreen(props: Props) {
     if (!currentItem) return tell("اختر منتجًا مسجلًا في إدارة المنتجات.", true);
     if (currentItem.variants?.length && !currentVariant) return tell("اختر متغير المنتج (المقاس/اللون) أولًا.", true);
     const q = amount(quantity);
-    if (q <= 0) return tell("أدخل كمية أكبر من صفر.", true);
+    const baseQuantity = q * currentUnitFactor;
+    if (q <= 0 || !Number.isFinite(baseQuantity) || baseQuantity <= 0) return tell("أدخل كمية أكبر من صفر.", true);
     const selectedBranch = warehouseMode === "per-item" ? lineBranchId : branchId;
     if (!selectedBranch || !branches.some((entry) => entry.id === selectedBranch)) return tell("اختر فرعًا أو مستودعًا نشطًا.", true);
     if (isReturn) {
@@ -515,22 +522,24 @@ export default function InvoiceManagementScreen(props: Props) {
       );
       if (!sourceLine) return tell("المنتج أو الفرع غير موجود في الفاتورة الأصلية.", true);
       const remaining = availableReturnQuantityInBranch(sourceDoc, currentItem.id, variantId || undefined, selectedBranch);
-      if (q > remaining) return tell("الكمية أكبر من المتبقي من هذا المنتج في الفرع الأصلي.", true);
+      if (baseQuantity > remaining + 0.000001) return tell("الكمية أكبر من المتبقي من هذا المنتج في الفرع الأصلي بعد التحويل للوحدة الأساسية.", true);
     } else if (name === "المبيعات") {
       const available = currentItem.variants?.length ? amount(currentVariant?.stock[selectedBranch]) : getItemStock(currentItem, selectedBranch);
-      const existing = cart.filter((line) => line.itemId === currentItem.id && String(line.variantId || "") === String(variantId || "") && String(line.branchId || branchId) === selectedBranch).reduce((sum, line) => sum + amount(line.q), 0);
+      const existing = cart.filter((line) => line.itemId === currentItem.id && String(line.variantId || "") === String(variantId || "") && String(line.branchId || branchId) === selectedBranch).reduce((sum, line) => sum + amount(line.q) * Number(line.unitFactor || 1), 0);
       const inventoryPreferences = rawPreferences.inventory && typeof rawPreferences.inventory === "object" ? rawPreferences.inventory as Record<string, unknown> : {};
-      if (currentItem.kind !== "service" && !inventoryPreferences.allowNegativeStock && q + existing > available) return tell("الكمية المطلوبة أكبر من الرصيد المتاح في الفرع المحدد.", true);
+      if (currentItem.kind !== "service" && !inventoryPreferences.allowNegativeStock && baseQuantity + existing > available) return tell("الكمية المطلوبة أكبر من الرصيد المتاح في الفرع المحدد بعد التحويل للوحدة الأساسية.", true);
     }
+    const sourceLine = isReturn ? sourceDoc?.cart.find((line) =>
+      line.itemId === currentItem.id && String(line.variantId || "") === String(variantId || "") &&
+      String(line.branchId || sourceDoc?.branchId || "") === selectedBranch
+    ) : undefined;
     const basePrice = isReturn
-      ? amount(sourceDoc?.cart.find((line) => line.itemId === currentItem.id && String(line.variantId || "") === String(variantId || ""))?.p)
-      : name === "المشتريات"
-        ? amount(currentVariant?.cost ?? currentItem.cost)
-        : amount(currentVariant?.price ?? currentItem.price);
+      ? amount(sourceLine?.p) / Math.max(0.000001, Number(sourceLine?.unitFactor || 1)) * currentUnitFactor
+      : currentUnitPrice;
     const unitCost = isReturn
-      ? amount(sourceDoc?.cart.find((line) => line.itemId === currentItem.id && String(line.variantId || "") === String(variantId || ""))?.cost)
-      : amount(currentVariant?.cost ?? currentItem.cost);
-    const minimumSalePrice = amount(currentVariant?.minimumSalePrice ?? currentItem.minimumSalePrice);
+      ? amount(sourceLine?.cost) / Math.max(0.000001, Number(sourceLine?.unitFactor || 1)) * currentUnitFactor
+      : amount(currentVariant?.cost ?? currentItem.cost) * currentUnitFactor;
+    const minimumSalePrice = amount(currentVariant?.minimumSalePrice ?? currentItem.minimumSalePrice) * currentUnitFactor;
     const enteredPrice = canEditPrice && price.trim() ? amount(price) : basePrice;
     if (enteredPrice < 0) return tell("سعر المنتج غير صحيح.", true);
     if (enableMinimumSalePrice && name === "المبيعات" && minimumSalePrice > 0 && enteredPrice + 0.0001 < minimumSalePrice) return tell("سعر البيع أقل من الحد الأدنى المحدد لهذا المنتج.", true);
@@ -543,7 +552,10 @@ export default function InvoiceManagementScreen(props: Props) {
       p: enteredPrice,
       cost: unitCost,
       description: lineDescription.trim() || currentItem.n,
-      unit: currentItem.unit || "—",
+      unit: currentUnit?.name || currentItem.unit || "—",
+      unitId: currentUnit?.id || "base",
+      unitFactor: currentUnitFactor,
+      unitBarcode: currentUnit?.barcode || currentItem.bar || "",
       discount: isReturn ? 0 : amount(lineDiscount),
       discountType: lineDiscountType,
       taxId: isReturn ? "" : (selectedTax?.id || ""),
@@ -1060,10 +1072,11 @@ export default function InvoiceManagementScreen(props: Props) {
         <section className="rrr-invoice-items-section">
           <div className="rrr-invoice-section-head"><b>بنود الفاتورة</b><span>{cart.length} بند</span></div>
           <div className="rrr-invoice-add-line">
-            <Field label="المنتج"><select value={itemId} onChange={(event) => { const selected = items.find((item) => item.id === event.target.value); setItemId(event.target.value); setVariantId(""); setPrice(""); setLineTaxId(selected?.taxId || defaultTaxId); }}><option value="">اختر منتجًا مسجلًا</option>{itemOptions}</select></Field>
+            <Field label="المنتج"><select value={itemId} onChange={(event) => { const selected = items.find((item) => item.id === event.target.value); setItemId(event.target.value); setVariantId(""); setSelectedUnitId("base"); setPrice(""); setLineTaxId(selected?.taxId || defaultTaxId); }}><option value="">اختر منتجًا مسجلًا</option>{itemOptions}</select></Field>
             {currentItem?.variants?.length ? <Field label="المقاس / اللون"><select value={variantId} onChange={(event) => setVariantId(event.target.value)}><option value="">اختر المتغير</option>{currentItem.variants.filter((variant) => !variant.off).map((variant) => <option key={variant.id} value={variant.id}>{[variant.color, variant.size, variant.model].filter(Boolean).join(" · ")} · المتاح {amount(variant.stock[addBranch?.id || ""])}</option>)}</select></Field> : null}
+            {currentItem && <Field label="وحدة البيع / الشراء"><select value={selectedUnitId} onChange={(event) => { setSelectedUnitId(event.target.value); setPrice(""); }}><option value="base">{currentItem.unit || "الوحدة الأساسية"} · أساسي</option>{(currentItem.units || []).map((unit) => <option key={unit.id} value={unit.id}>{unit.name} · كل وحدة = {unit.conversionFactor} {currentItem.unit || "وحدة"}</option>)}</select></Field>}
             <Field label="الكمية"><input type="number" min="0.01" step="0.01" value={quantity} onChange={(event) => setQuantity(event.target.value)} /></Field>
-            {canEditPrice && <Field label="السعر"><input type="number" min="0" step="0.01" value={price} placeholder={String(name === "المشتريات" ? (currentVariant?.cost ?? currentItem?.cost ?? "") : (currentVariant?.price ?? currentItem?.price ?? ""))} onChange={(event) => setPrice(event.target.value)} /></Field>}
+            {canEditPrice && <Field label="السعر"><input type="number" min="0" step="0.01" value={price} placeholder={String(currentUnitPrice)} onChange={(event) => setPrice(event.target.value)} /></Field>}
             {!isReturn && canEditItemDiscount && <Field label="خصم المنتج"><div className="rrr-invoice-inline-input"><input type="number" min="0" step="0.01" value={lineDiscount} onChange={(event) => setLineDiscount(event.target.value)} /><select value={lineDiscountType} onChange={(event) => setLineDiscountType(event.target.value as "p" | "v")}><option value="p">%</option><option value="v">ج.م</option></select></div></Field>}
             {!isReturn && <Field label="الضريبة"><select value={lineTaxId} onChange={(event) => setLineTaxId(event.target.value)}><option value="">بدون ضريبة</option>{taxRates.map((tax) => <option key={tax.id} value={tax.id}>{tax.name} ({tax.rate}%) {tax.included ? "شاملة" : "غير شاملة"}</option>)}</select></Field>}
             {warehouseMode === "per-item" && <Field label="المستودع"><select value={lineBranchId} onChange={(event) => setLineBranchId(event.target.value)}>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</select></Field>}
