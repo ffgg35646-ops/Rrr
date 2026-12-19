@@ -2941,8 +2941,9 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           <hr/><p>البيان: {selectedExpense.note || selectedExpense.category}</p>
           <p>المبلغ قبل الضريبة: {formatMoney(selectedExpense.amount)}</p><p>قيمة الضريبة: {formatMoney(selectedExpense.taxAmount || 0)}</p>
           <h3>الإجمالي المصروف: {formatMoney(selectedExpense.total ?? selectedExpense.amount)}</h3>
-          <p>قيد اليومية: {selectedExpenseJournal?.no || "غير متاح"}</p>
+          <p>قيد اليومية: {selectedExpenseJournal?.no || "غير متاح"} · المصدر: {selectedExpenseJournal?.source || "—"}</p>
           <p>المستخدم: {selectedExpense.createdBy || "—"}</p>
+          {selectedExpenseJournal && <div><b>تفاصيل قيد اليومية</b><DataTable headers={["الحساب", "البيان", "مدين", "دائن"]}>{selectedExpenseJournal.lines.map((line, index) => <tr key={index}><td>{line.account} · {snapshot.financeAccounts.find((account) => account.code === line.account)?.name || ""}</td><td>{line.note}</td><td>{formatMoney(line.debit)}</td><td>{formatMoney(line.credit)}</td></tr>)}</DataTable></div>}
           <div><p>المرفقات:</p>{(selectedExpense.attachments || []).map((file, index) => <p key={file.name + index}><a href={file.dataUrl} download={file.name} target="_blank" rel="noreferrer">{file.name}</a></p>)}{!(selectedExpense.attachments || []).length && <p>لا توجد مرفقات.</p>}</div>
           <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:24,marginTop:48}}><p>توقيع المحاسب: __________________</p><p>اعتماد المدير: __________________</p></div>
         </div>
