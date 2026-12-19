@@ -585,6 +585,15 @@ export function restrictSnapshotForAccess(snapshot: ShopSnapshot, access: Access
   if (access.privileged) return snapshot;
   const result: ShopSnapshot = { ...snapshot };
   const canView = (module: string) => hasModulePermission(snapshot, access, module, "view");
+  const canSeePurchaseCost = canViewPurchaseCost(snapshot, access);
+  if (!canSeePurchaseCost) {
+    result.items = result.items.map((item) => ({
+      ...item,
+      cost: 0,
+      variants: item.variants?.map((variant) => ({ ...variant, cost: 0 })),
+      units: item.units?.map((unit) => ({ ...unit, cost: undefined }))
+    }));
+  }
   if (!canView("المبيعات") && !canView("نقاط البيع")) {
     result.docs = []; result.quotes = []; result.deliveryOrders = []; result.clothingPromotions = [];
   }
