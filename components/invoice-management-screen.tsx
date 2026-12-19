@@ -277,6 +277,18 @@ export default function InvoiceManagementScreen(props: Props) {
     (voucher.allocations || []).some((allocation) => allocation.invoiceId === doc.id)
   );
   const stockFor = (doc: InvoiceDoc) => snapshot.stockLog.filter((movement) => movement.sourceDocumentId === doc.id);
+  const stockRequestsFor = (doc: InvoiceDoc) => snapshot.stockRequests.filter((request) => !request.manual && request.sourceDocumentId === doc.id);
+  const stockStatusFor = (doc: InvoiceDoc) => {
+    if (doc.status === "cancelled") return "ملغاة مع الفاتورة المصدر";
+    const requests = stockRequestsFor(doc);
+    if (!requests.length) return stockFor(doc).length ? "حركة مخزون مسجلة" : "لا توجد حركة مخزنية";
+    if (requests.some((request) => request.status === "في انتظار الإذن")) return "بانتظار إذن المستودع";
+    if (requests.some((request) => request.status === "تمت الموافقة جزئياً")) return "اعتماد مخزني جزئي";
+    if (requests.some((request) => request.status === "مرفوضة")) return "إذن مخزني مرفوض";
+    if (requests.some((request) => request.status === "ملغاة")) return "ملغاة مع الفاتورة المصدر";
+    if (requests.every((request) => request.status === "تمت")) return doc.name === "المبيعات" ? "تم التسليم" : doc.name === "المشتريات" ? "تم الاستلام" : doc.name === "مرتجع مبيعات" ? "تم رد البضاعة" : "تمت الحركة المخزنية";
+    return "حركة مخزون مسجلة";
+  };
   const journalFor = (doc: InvoiceDoc) => snapshot.journalEntries.find((entry) => entry.sourceDocumentId === doc.id || entry.id === "invoice-journal:" + doc.id);
   const paidFor = (doc: InvoiceDoc) => {
     if (doc.paidAmount !== undefined) return Math.min(amount(doc.total), Math.max(0, amount(doc.paidAmount)));
@@ -1091,6 +1103,8 @@ export default function InvoiceManagementScreen(props: Props) {
             {pagedInvoices.map((doc) => {
               const party = partyOf(doc);
               const stockCount = stockFor(doc).length;
+              const stockRequestsCount = stockRequestsFor(doc).length;
+              const stockStatus = stockStatusFor(doc);
               return <tr key={doc.id}>
                 <td><div className="rrr-invoice-row-actions">
                   <Action kind="secondary" onClick={() => openView(doc)}>عرض</Action>
@@ -1108,7 +1122,7 @@ export default function InvoiceManagementScreen(props: Props) {
                     <button type="button" className="danger" onClick={() => void deleteInvoice(doc)} disabled={doc.status === "cancelled"}>حذف الفاتورة</button>
                   </div></details>
                 </div></td>
-                <td><div className="rrr-invoice-status-stack"><span className={"rrr-invoice-badge " + invoiceStatusTone(doc)}>{invoiceStatusLabel(doc)}</span>{stockCount > 0 && <span className="rrr-invoice-stock-mini">حركة مخزون</span>}</div></td>
+                <td><div className="rrr-invoice-status-stack"><span className={"rrr-invoice-badge " + invoiceStatusTone(doc)}>{invoiceStatusLabel(doc)}</span>{(stockCount > 0 || stockRequestsCount > 0) && <span className="rrr-invoice-stock-mini">{stockStatus}</span>}</div></td>
                 <td>{dateLabel(doc.date)}</td>
                 <td><strong>{formatInvoiceMoney(netTotalAfterReturns(doc))}</strong>{returnedAmountFor(doc) > 0.009 && <small>الأصل {formatInvoiceMoney(doc.total)} · المرتجعات {formatInvoiceMoney(returnedAmountFor(doc))}</small>}<small>المتبقي {formatInvoiceMoney(remainingAfterReturns(doc))}</small></td>
                 <td><b className="rrr-invoice-code">{doc.code || doc.id}</b><small>{party?.n || "طرف غير موجود"}{party?.phone ? " · " + party.phone : ""}</small></td>
@@ -1245,7 +1259,7 @@ export default function InvoiceManagementScreen(props: Props) {
           <article><small>{counterpartyLabel}</small><b>{partyOf(viewingDoc)?.n || "—"}</b></article>
           <article><small>حالة الفاتورة</small><b>{invoiceStatusLabel(viewingDoc)}</b></article>
           <article><small>المستند</small><div className="rrr-invoice-doc-actions"><button type="button" onClick={() => printCurrent(viewingDoc)}>طباعة</button><button type="button" onClick={() => savePdf(viewingDoc)}>PDF</button><button type="button" onClick={() => void shareInvoice(viewingDoc)}>مشاركة</button></div></article>
-          <article><small>حالة المخزون</small><b>{stockFor(viewingDoc).length ? viewingDoc.name === "المشتريات" ? "تم الاستلام" : viewingDoc.name === "مرتجع مشتريات" ? "تم رد الأصناف" : "حركات مسجلة" : "لا توجد حركة مرتبطة"}</b></article>
+          <article><small>حالة المخزون</small><b>{stockStatusFor(viewingDoc)}</b></article>
           <article><small>حالة الدفع</small><b>{getPaymentStatus(viewingDoc, snapshot)}</b></article>
           <article><small>قيد اليومية</small><b>{journalFor(viewingDoc)?.no || "غير مرتبط"}</b></article>
           <article><small>المستخدم</small><b>{viewingDoc.createdBy || "غير مسجل"}</b></article>
@@ -1279,8 +1293,13 @@ export default function InvoiceManagementScreen(props: Props) {
           <div className="rrr-invoice-payment-status-line"><span>إجمالي المدفوع المسجل</span><b>{formatInvoiceMoney(paidFor(viewingDoc))}</b><span>قيمة المرتجعات</span><b>{formatInvoiceMoney(returnedAmountFor(viewingDoc))}</b><span>المتبقي بعد تسوية المرتجعات</span><b>{formatInvoiceMoney(remainingAfterReturns(viewingDoc))}</b></div>
         </div>}
         {viewTab === "stock" && <div className="rrr-invoice-related-list">
+          {stockRequestsFor(viewingDoc).map((request) => <div key={request.id}>
+            <b>{request.type === "صرف" ? "سند تسليم / صرف" : "سند استلام"} · {request.code || request.id}</b>
+            <span>{request.status === "تمت" ? (request.type === "صرف" ? "تم التسليم" : "تم الاستلام") : request.status}</span>
+            <small>{branchOf(request.branchId)?.n || "فرع غير موجود"} · المصدر {viewingDoc.code || viewingDoc.id} · قيد اليومية {request.journalEntryId ? journalFor(viewingDoc)?.no || "مرتبط" : "غير مرتبط"} · {request.lines.map((line) => itemOf({ itemId: line.itemId } as InvoiceLine)?.n || "صنف").join("، ")}</small>
+          </div>)}
           {stockFor(viewingDoc).map((movement) => <div key={movement.id}><b>{itemOf({ itemId: movement.itemId } as InvoiceLine)?.n || "منتج غير موجود"}</b><span>{movement.type} · {dateLabel(movement.date)}</span><small>{branchOf(movement.branchId)?.n || "فرع غير موجود"} · الكمية {movement.quantity} · {movement.note}</small></div>)}
-          {!stockFor(viewingDoc).length && <p className="rrr-invoice-muted">لا توجد حركات مخزون مرتبطة صراحة بهذه الفاتورة. لن يتم عرض حركات عامة على أنها تخصها.</p>}
+          {!stockFor(viewingDoc).length && !stockRequestsFor(viewingDoc).length && <p className="rrr-invoice-muted">لا توجد حركات مخزون مرتبطة صراحة بهذه الفاتورة. لن يتم عرض حركات عامة على أنها تخصها.</p>}
         </div>}
       </div>
       <footer className="rrr-invoice-modal-footer"><Action kind="secondary" onClick={() => setViewDocId("")}>إغلاق</Action><Action onClick={() => printCurrent(viewingDoc)}>طباعة الفاتورة</Action></footer>
