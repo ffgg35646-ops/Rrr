@@ -695,7 +695,10 @@ export function restrictSnapshotForAccess(snapshot: ShopSnapshot, access: Access
   if (!canView("المحاسبة") && !canView("الخزينة والبنوك") && !canView("المصروفات والإيرادات")) {
     result.balances = [0, 0, 0]; result.week = [0, 0, 0, 0, 0, 0, 0]; result.buy = 0; result.exp = 0;
     result.capitalMovements = []; result.financeAccounts = []; result.journalEntries = [];
-    result.treasuries = []; result.costCenters = []; result.accountingPeriods = [];
+    result.treasuries = canUsePOS
+      ? snapshot.treasuries.filter((treasury) => treasury.active && ["cash","bank"].includes(treasury.type))
+      : [];
+    result.costCenters = []; result.accountingPeriods = [];
     result.vouchers = []; result.ledger = []; result.checks = []; result.matches = [];
     result.expenses = []; result.transactions = []; result.receivables = 0; result.payables = 0;
   } else {
