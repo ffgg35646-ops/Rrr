@@ -1,4 +1,4 @@
-import { normalizeCustomFieldValues, type CustomFieldDefinition } from "./custom-fields";
+import { normalizeCustomFieldValues, type CustomFieldDefinition } from "./custom-fields.ts";
 
 export type AccountIndex = 0 | 1 | 2;
 export type Branch = {
