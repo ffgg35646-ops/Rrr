@@ -6280,10 +6280,11 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
     const [openingTreasuryId, setOpeningTreasuryId] = useState("");
     useEffect(() => {
       const device = activePosDevices.find((entry) => entry.id === deviceId && entry.branchId === branchId);
-      if (device?.sessionMode !== "drawer") return;
-      const last = snapshot.cashierShifts.filter((shift) => shift.deviceId === device.id && shift.branchId === branchId && shift.deviceMode === "drawer" && shift.status === "مغلقة" && Number.isFinite(Number(shift.closingCash)))
+      if (device?.sessionMode !== "drawer") { setOpeningCash("0"); setOpeningTreasuryId(""); return; }
+      const last = snapshot.cashierShifts.filter((shift) => shift.deviceId === device.id && shift.branchId === branchId && shift.status === "مغلقة" && Number.isFinite(Number(shift.closingCash)))
         .sort((a,b) => Date.parse(String(b.closedAt||b.openedAt))-Date.parse(String(a.closedAt||a.openedAt)))[0];
-      if (last) { setOpeningCash(String(Number(last.drawerCarryForward ?? last.closingCash ?? 0))); setOpeningTreasuryId(""); }
+      if (last?.deviceMode === "drawer") { setOpeningCash(String(Number(last.drawerCarryForward ?? last.closingCash ?? 0))); setOpeningTreasuryId(""); }
+      else { setOpeningCash("0"); setOpeningTreasuryId(""); }
     }, [deviceId,branchId,snapshot.cashierShifts]);
     const [closingShiftId, setClosingShiftId] = useState("");
     const [closingCash, setClosingCash] = useState("");
@@ -6356,10 +6357,11 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
       }
     };
     const selectedDevice = activePosDevices.find((device) => device.id === deviceId && device.branchId === branchId && !openShifts.some((shift) => shift.deviceId === device.id));
-    const previousDrawerShift = selectedDevice?.sessionMode === "drawer"
-      ? closedShifts.filter((shift) => shift.deviceId === selectedDevice.id && shift.branchId === branchId && shift.deviceMode === "drawer" && Number.isFinite(Number(shift.closingCash)))
+    const latestClosedDeviceShift = selectedDevice?.sessionMode === "drawer"
+      ? snapshot.cashierShifts.filter((shift) => shift.deviceId === selectedDevice.id && shift.branchId === branchId && shift.status === "مغلقة" && Number.isFinite(Number(shift.closingCash)))
           .sort((a,b) => Date.parse(String(b.closedAt||b.openedAt))-Date.parse(String(a.closedAt||a.openedAt)))[0]
       : undefined;
+    const previousDrawerShift = latestClosedDeviceShift?.deviceMode === "drawer" ? latestClosedDeviceShift : undefined;
     const selectedPosTill = selectedDevice ? snapshot.treasuries.find((treasury) =>
       treasury.id === selectedDevice.treasuryId && treasury.active && treasury.branchId === branchId &&
       treasury.type === "cash" && treasury.category === "pos" && treasury.receive && treasury.issue

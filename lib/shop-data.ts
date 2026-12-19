@@ -1771,12 +1771,14 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (String(device.treasuryId || "") !== posTreasuryId) throw new Error("خزينة جهاز نقاط البيع لا تطابق إعداد الجهاز.");
         deviceName = String(device.name || deviceName);
         deviceMode = device.sessionMode === "drawer" || device.mode === "drawer" ? "drawer" : "custody";
-        const previousDrawerShift = deviceMode === "drawer"
+        const previousDeviceShift = deviceMode === "drawer"
           ? state.cashierShifts
-              .filter((entry) => entry.deviceId === deviceId && entry.branchId === branchId && entry.deviceMode === "drawer" && entry.status === "مغلقة" && Number.isFinite(Number(entry.closingCash)))
+              .filter((entry) => entry.deviceId === deviceId && entry.branchId === branchId && entry.status === "مغلقة" && Number.isFinite(Number(entry.closingCash)))
               .sort((a, b) => Date.parse(String(b.closedAt || b.openedAt)) - Date.parse(String(a.closedAt || a.openedAt)))[0]
           : undefined;
-        const carriedDrawerCash = previousDrawerShift ? Math.round(Number(previousDrawerShift.drawerCarryForward ?? previousDrawerShift.closingCash ?? 0) * 100) / 100 : null;
+        const carriedDrawerCash = previousDeviceShift?.deviceMode === "drawer"
+          ? Math.round(Number(previousDeviceShift.drawerCarryForward ?? previousDeviceShift.closingCash ?? 0) * 100) / 100
+          : null;
         if (carriedDrawerCash !== null && Math.abs(openingCash - carriedDrawerCash) > 0.01) {
           throw new Error("وضع الدرج النقدي يتطلب ترحيل رصيد الجلسة السابقة كما هو: " + carriedDrawerCash.toFixed(2));
         }
