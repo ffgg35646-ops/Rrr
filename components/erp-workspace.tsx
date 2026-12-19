@@ -966,7 +966,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
             party.attachments?.length ? "مرفقات: " + party.attachments.length : ""
           ].filter(Boolean).join(" · ") || "—"}</td>
           <td>{party.createdAt && Number.isFinite(Date.parse(party.createdAt)) ? new Date(party.createdAt).toLocaleDateString("ar-EG") : "—"}</td>
-          <td>{formatMoney(party.bal)}</td>
+          <td><span style={{color: Number(party.bal) > 0 ? "#dc2626" : Number(party.bal) < 0 ? "#16a34a" : "#667085", fontWeight: 600}}>{formatMoney(party.bal)}</span></td>
           <td><span className="erp-tag">{party.off ? "موقوف" : "نشط"}</span></td>
           <td className="erp-actions">
             <Action kind="danger" onClick={() => void removeCustomer(party)}>حذف نهائي</Action>
