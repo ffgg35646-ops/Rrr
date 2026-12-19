@@ -3875,7 +3875,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       addLedger(state, operation, accountIndex, amount, "عكس دفعة راتب " + String(record.month || ""));
       record.payments = payments.filter(entry => entry.id !== payment.id) as HRMSRecord["payments"];
       record.paidAmount = Math.max(0, Math.round((Number(record.paidAmount || 0) - amount) * 100) / 100);
-      record.status = "معتمد";
+      record.status = Number(record.paidAmount || 0) > 0 ? "مدفوع جزئيًا" : "معتمد";
       break;
     }
     case "hrms.payroll.unapprove": {
