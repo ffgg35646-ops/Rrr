@@ -123,7 +123,7 @@ export type ApprovalRequest = {
 export type Voucher = { id: string; code?: string; type: string; partyId: string; branchId?: string; parts: number[]; paymentLines?: PaymentPart[]; note: string; date: string; allocations?: Array<{ invoiceId: string; amount: number }>; attachments?: PartyAttachment[]; paymentMethodId?: string; methodName?: string; treasuryId?: string; treasuryName?: string; createdBy?: string; createdAt?: string; cancelledAt?: string; cancelledBy?: string; off?: boolean };
 export type LedgerEntry = { id: string; a: AccountIndex; amount: number; date: string; text: string; branchId?: string };
 export type CheckRecord = {
-  id: string; no: string; partyId: string; amount: number; due: string;
+  id: string; no: string; partyId: string; branchId?: string; amount: number; due: string;
   status: "منتظر" | "تم الصرف" | "مرتد"; direction: "in" | "out";
 };
 export type BankMatch = { id: string; date: string; statement: number; book: number };
@@ -5716,6 +5716,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (state.purchaseOrders.some((order) => order.convertedInvoiceId === invoiceId)) throw new Error("لا يمكن إلغاء فاتورة مرتبطة بأمر شراء مستلم.");
       if (state.deliveryOrders.some((order) => order.invoiceId === invoiceId)) throw new Error("لا يمكن إلغاء فاتورة مرتبطة بطلب شحن مُسلّم.");
       const cancellationDate = String(opDate).slice(0, 10);
+      const branchId = String(doc.branchId || state.branches.find((entry) => entry.primary)?.id || "");
       if (!String(payload.reason || "").trim()) throw new Error("سبب إلغاء الفاتورة مطلوب.");
       if (!validDateOnly(cancellationDate)) throw new Error("تاريخ الإلغاء غير صحيح.");
       if (state.accountingPeriods.some((period) => cancellationDate <= period.date)) throw new Error("لا يمكن إلغاء الفاتورة داخل فترة محاسبية مقفولة.");
@@ -5750,7 +5751,6 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         state.balances[index] = Math.round((state.balances[index] + delta) * 100) / 100;
         addLedger(state, operation, index, delta, "إلغاء فاتورة " + (doc.code || doc.id), cancellationDate);
       }
-      const branchId = String(doc.branchId || state.branches.find((entry) => entry.primary)?.id || "");
       const stockDirection = originalName === "المبيعات" || originalName === "مرتجع مشتريات" ? -1 : 1;
       const inventorySettings = state.systemSettings.preferences?.inventory;
       const allowNegativeStock = Boolean(inventorySettings && typeof inventorySettings === "object" && !Array.isArray(inventorySettings) &&
@@ -6798,6 +6798,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!record || !String(record.no || "").trim() || !String(record.due || "")) throw new Error("أكمل بيانات الشيك.");
       requirePositive(Number(record.amount), "مبلغ الشيك");
       findParty(state, record.partyId, record.direction === "in" ? 1 : 0);
+      if (record.branchId && !state.branches.some((branch) => branch.id === record.branchId && !branch.off)) throw new Error("فرع الشيك غير موجود أو موقوف.");
       if (record.direction !== "in" && record.direction !== "out") throw new Error("اتجاه الشيك غير صحيح.");
       if (state.checks.some((check) => check.no === String(record.no).trim())) throw new Error("رقم الشيك مسجل من قبل.");
       state.checks.unshift({ ...record, no: String(record.no).trim(), id: String(record.id || operation.id), amount: Number(record.amount), status: "منتظر" });
@@ -6816,7 +6817,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const checkBranchId = String(check.branchId || party.branchId || primaryBranchId(state));
         changePartyBalance(state, party, checkBranchId, -check.amount);
         addPartyMovement(state, operation, party, -check.amount, "صرف / تحصيل شيك " + check.no, today(), checkBranchId);
-        addLedger(state, operation, account, sign * check.amount, "شيك " + check.no);
+        addLedger(state, operation, account, sign * check.amount, "شيك " + check.no, today(), checkBranchId);
         check.status = "تم الصرف";
       } else if (payload.status === "مرتد") check.status = "مرتد";
       else throw new Error("حالة الشيك غير صحيحة.");
