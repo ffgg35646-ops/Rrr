@@ -76,7 +76,7 @@ test("expense creation rejects missing treasury, non-expense accounts, insuffici
     kind: "مصروف", category: "اختبار", account: 0, accountCode: "5101",
     treasuryId: "treasury-main", amount: 50, taxRate: 0, date: "2026-12-19"
   };
-  assert.throws(() => applyShopOperation(base, op("expense-no-treasury", "expense.create", { ...valid, treasuryId: "" })), /تحديد الخزنة/);
+  assert.throws(() => applyShopOperation(base, op("expense-no-treasury", "expense.create", { ...valid, treasuryId: "" })), /تحديد خزينة/);
   assert.throws(() => applyShopOperation(base, op("expense-bad-account", "expense.create", { ...valid, accountCode: "1101" })), /حساب مصروف فرعي/);
   assert.throws(() => applyShopOperation(base, op("expense-no-balance", "expense.create", { ...valid, amount: 2000 })), /الرصيد لا يكفي/);
   const closed = expenseState();
