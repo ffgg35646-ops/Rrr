@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { formatMoney } from "../lib/shop-data.ts";
 
 const [settings, workspace, invoice] = await Promise.all([
   readFile(new URL("../components/system-settings-screen.tsx", import.meta.url), "utf8"),
@@ -76,4 +77,9 @@ test("unsupported locale controls are not presented as working settings", () => 
   assert.doesNotMatch(settings, /updateObject\("general",general,"timezone"/);
   assert.doesNotMatch(settings, /updateObject\("general",general,"language"/);
   assert.match(settings, /التواريخ والأوقات تتبع توقيت الجهاز المحلي/);
+});
+
+test("base currency formatting uses the configured currency symbol", () => {
+  assert.equal(formatMoney(1234.5, "SAR"), "1,234.5 ر.س");
+  assert.equal(formatMoney(1234.5), "1,234.5 ج.م");
 });
