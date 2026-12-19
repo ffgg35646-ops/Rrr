@@ -368,10 +368,16 @@ export async function POST(request: Request) {
             { session: replacementSession }
           );
           if (result.modifiedCount !== 1) throw new Error("تغيرت البيانات من الطرف الآخر أثناء الاستبدال. أعد طلب المزامنة.");
-          await db.collection<ShopEventRecord>("shop_events").deleteMany(
-            { tenantId: storeId },
-            { session: replacementSession }
-          );
+          const eventLog = db.collection<ShopEventRecord>("shop_events");
+          await eventLog.deleteMany({ tenantId: storeId }, { session: replacementSession });
+          await eventLog.insertOne({
+            _id: new ObjectId(),
+            tenantId: storeId,
+            type: "snapshot.replace",
+            sequence: nextVersion,
+            deviceId,
+            createdAt: new Date()
+          }, { session: replacementSession });
         });
       } finally {
         await replacementSession.endSession();
@@ -717,6 +723,18 @@ export async function POST(request: Request) {
           // state. Absolute edits must be rejected when another device changed
           // the shared state after this device's base revision.
           const baseVersion = Number(operation.baseVersion || 0);
+          const replacedElsewhere = baseVersion < currentVersion
+            ? await events.countDocuments({
+                tenantId: storeId,
+                sequence: { $gt: baseVersion, $exists: true },
+                type: "snapshot.replace",
+                deviceId: { $ne: deviceId }
+              }, { session })
+            : 0;
+          if (replacedElsewhere > 0) {
+            rejection = "تعارض: استبدل الجهاز الآخر بيانات المنشأة بالكامل بعد آخر مزامنة. لم نطبق تعديلًا قديمًا فوق النسخة الجديدة.";
+            return;
+          }
           if (!isAppendOnlyOperation(currentSnapshot, operation) && baseVersion < currentVersion) {
             const externalChanges = await events.countDocuments({
               tenantId: storeId,
