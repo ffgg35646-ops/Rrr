@@ -766,6 +766,9 @@ export default function HomePage() {
         });
         const initial = await bootstrap.json();
         if (!bootstrap.ok) throw new Error(initial.error || "تعذر تجهيز استقبال التحديثات.");
+        if (Number(initial.dataResetVersion || 0) > Number((await db.kv.get("dataResetVersion"))?.value || 0)) {
+          await db.kv.put({ key: "dataResetVersion", value: Number(initial.dataResetVersion) });
+        }
         applySnapshotSizeMetadata(initial);
         const local = await db.kv.get("snapshot");
         if (!local?.value) {
@@ -792,6 +795,9 @@ export default function HomePage() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "تعذر استقبال تحديثات الجهاز الآخر.");
+      if (Number(data.dataResetVersion || 0) > Number((await db.kv.get("dataResetVersion"))?.value || 0)) {
+        await db.kv.put({ key: "dataResetVersion", value: Number(data.dataResetVersion) });
+      }
       applySnapshotSizeMetadata(data);
       const events = Array.isArray(data.events) ? data.events as Array<{ type?: string; sequence: number; deviceId?: string; operation?: LocalOperation }> : [];
       const replacementEvent = events.find(event => event.type === "snapshot.replace");
