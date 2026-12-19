@@ -5,11 +5,11 @@ export type Branch = {
 };
 export type ItemVariant = {
   id: string; code: string; bar: string; color: string; size: string; model: string; season: string;
-  cost: number; price: number; min: number; stock: Record<string, number>; off?: boolean;
+  cost: number; price: number; min: number; minimumSalePrice?: number; stock: Record<string, number>; off?: boolean;
 };
 export type ShopItem = {
   id: string; code: string; n: string; bar: string; cat: string; unit: string;
-  cost: number; price: number; min: number; stock: Record<string, number>; variants?: ItemVariant[]; off?: boolean;
+  cost: number; price: number; min: number; minimumSalePrice?: number; stock: Record<string, number>; variants?: ItemVariant[]; off?: boolean;
   kind?: "stock" | "service" | "composite";
   components?: Array<{ itemId: string; variantId?: string; quantity: number }>;
 };
