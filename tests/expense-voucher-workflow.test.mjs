@@ -165,3 +165,38 @@ test("general financial disbursements may select any active leaf account outside
   assert.ok(journal.lines.some((line) => line.account === "1101" && line.credit === 40));
   balanced(journal);
 });
+
+
+test("supplier receipt voucher increases the treasury and supplier balance with a balanced journal", () => {
+  let state = expenseState();
+  state.parties.push({ id: "supplier-receipt-1", n: "مورد مرتجع", c: 0, bal: 0, phone: "", branchId: "branch-main" });
+  state.systemSettings.preferences.paymentMethods = [
+    { id: "supplier-receipt-method", name: "نقدي الخزنة الرئيسية", accountType: "الخزائن النقدية", treasuryId: "treasury-main" }
+  ];
+  state = applyShopOperation(state, op("supplier-receipt", "voucher.create", {
+    voucher: {
+      id: "supplier-receipt", code: "26-2-000002", type: "قبض من مورد",
+      partyId: "supplier-receipt-1", branchId: "branch-main", parts: [50, 0, 0],
+      paymentLines: [{
+        account: 0, amount: 50, paymentMethodId: "supplier-receipt-method",
+        methodName: "نقدي الخزنة الرئيسية", treasuryId: "treasury-main",
+        treasuryName: "الخزنة الرئيسية"
+      }],
+      paymentMethodId: "supplier-receipt-method", methodName: "نقدي الخزنة الرئيسية",
+      treasuryId: "treasury-main", treasuryName: "الخزنة الرئيسية",
+      date: "2026-12-19", note: "مبلغ مسترد من المورد"
+    }
+  }));
+  const journal = state.journalEntries.find((entry) => entry.id === "voucher-journal:supplier-receipt");
+  assert.equal(state.balances[0], 1050);
+  assert.equal(state.parties.find((entry) => entry.id === "supplier-receipt-1").bal, 50);
+  assert.ok(journal.lines.some((line) => line.account === "1101" && line.debit === 50));
+  assert.ok(journal.lines.some((line) => line.account === "2101" && line.credit === 50));
+  balanced(journal);
+  state = applyShopOperation(state, op("supplier-receipt-cancel", "voucher.cancel", {
+    voucherId: "supplier-receipt", cancelledBy: "manager"
+  }));
+  assert.equal(state.balances[0], 1000);
+  assert.equal(state.parties.find((entry) => entry.id === "supplier-receipt-1").bal, 0);
+  balanced(state.journalEntries.find((entry) => entry.id === "voucher-reversal:supplier-receipt-cancel"));
+});
