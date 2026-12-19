@@ -5,8 +5,6 @@ export const RESET_PRESERVED_LOCAL_KEYS = [
   "licenseState",
   "platformCatalog",
   "localDeviceAdminId",
-  "ownerWhatsapp",
-  "ownerFacebook"
 ] as const;
 
 export const RESET_EVENT_DEVICE_ID = "system:reset";
