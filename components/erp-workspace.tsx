@@ -391,6 +391,9 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [newCategoryName, setNewCategoryName] = useState("");
     const [showCategoryCreator, setShowCategoryCreator] = useState(false);
     const categories = useMemo(() => categoriesFor(snapshot), [snapshot.categories, snapshot.items]);
+    const productTaxRates = (Array.isArray(snapshot.systemSettings.preferences?.taxRates)
+      ? snapshot.systemSettings.preferences?.taxRates
+      : []) as Array<{ id: string; name: string; rate: number; included?: boolean }>;
     const nextProductCode = (items: ShopItem[] = snapshot.items) => {
       const used = items.map((item) => /^PRD-(\\d+)$/.exec(String(item.code || "").trim()))
         .filter((match): match is RegExpExecArray => Boolean(match))
@@ -463,7 +466,10 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         price: Number(form.price),
         min: Number(form.min),
         minimumSalePrice: Number(form.minimumSalePrice || 0),
-        stock: form.stock || {}
+        stock: form.stock || {},
+        description: String(form.description || "").trim(),
+        imageDataUrl: String(form.imageDataUrl || ""),
+        taxId: String(form.taxId || "")
       };
       if (!(await run("item.save", { item }))) return;
       setForm(blank([...snapshot.items.filter((entry) => entry.id !== item.id), item]));
@@ -501,6 +507,19 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
             <Action kind="secondary" type="button" onClick={() => { setShowCategoryCreator(false); setNewCategoryName(""); }}>إلغاء</Action>
           </div>}
           <Field label="الوحدة"><TextInput value={form.unit} onChange={(e) => set("unit", e.target.value)} /></Field>
+          <Field label="الوصف"><textarea value={String(form.description || "")} onChange={(event) => set("description", event.target.value)} rows={3} /></Field>
+          <Field label="ضريبة المنتج"><SelectInput value={String(form.taxId || "")} onChange={(event) => set("taxId", event.target.value)}><option value="">استخدم الضريبة الافتراضية عند الفاتورة</option>{productTaxRates.map((tax) => <option key={tax.id} value={tax.id}>{tax.name} ({tax.rate}%) {tax.included ? "شاملة" : "غير شاملة"}</option>)}</SelectInput></Field>
+          <Field label="صورة المنتج"><input type="file" accept="image/*" onChange={(event) => {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            if (!file.type.startsWith("image/")) { feedback("اختر ملف صورة صالحًا.", "error"); event.target.value = ""; return; }
+            if (file.size > 2 * 1024 * 1024) { feedback("حجم صورة المنتج يجب ألا يتجاوز 2 ميجابايت.", "error"); event.target.value = ""; return; }
+            const reader = new FileReader();
+            reader.onload = () => set("imageDataUrl", String(reader.result || ""));
+            reader.onerror = () => feedback("تعذر قراءة صورة المنتج.", "error");
+            reader.readAsDataURL(file);
+          }} /></Field>
+          {form.imageDataUrl && <div style={{gridColumn:"1 / -1",display:"flex",alignItems:"center",gap:12}}><img src={form.imageDataUrl} alt="معاينة صورة المنتج" style={{width:96,height:96,objectFit:"contain",borderRadius:10}} /><Action type="button" kind="secondary" onClick={() => set("imageDataUrl", "")}>إزالة الصورة</Action></div>}
           <Field label="سعر الشراء"><TextInput type="number" min="0" step="0.01" value={form.cost} onChange={(e) => set("cost", Number(e.target.value))} /></Field>
           <Field label="سعر البيع"><TextInput type="number" min="0" step="0.01" value={form.price} onChange={(e) => set("price", Number(e.target.value))} /></Field>
           <Field label="هامش الربح %"><TextInput type="number" min="0" step="0.01" value={Number(form.cost) > 0 ? (((Number(form.price) - Number(form.cost)) / Number(form.cost)) * 100).toFixed(2) : "0"} onChange={(event) => { const margin = Number(event.target.value); if (Number.isFinite(margin) && margin >= 0) set("price", Math.round(Number(form.cost) * (1 + margin / 100) * 100) / 100); }} disabled={Number(form.cost) <= 0} /></Field>
