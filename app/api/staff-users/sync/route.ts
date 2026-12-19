@@ -103,9 +103,14 @@ export async function POST(request: Request) {
         shopUserId: id
       });
       const duplicate = await collection.findOne({
-        accountId: access.accountId,
+        $or: [
+          { username: { $regex: "^" + username.replace(/[.*+?^${}()|[\]\\]/g, "\\        accountId: access.accountId,
         storeId: access.storeId,
-        username: { $regex: "^" + username.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$", $options: "i" },
+        username: { $regex: "^" + username.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$", $options: "i" },") + "$", $options: "i" } },
+          { email: { $regex: "^" + username.replace(/[.*+?^${}()|[\]\\]/g, "\\        accountId: access.accountId,
+        storeId: access.storeId,
+        username: { $regex: "^" + username.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$", $options: "i" },") + "$", $options: "i" } }
+        ],
         ...(existing?._id ? { _id: { $ne: existing._id } } : {})
       });
       if (duplicate) {
