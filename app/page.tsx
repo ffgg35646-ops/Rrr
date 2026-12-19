@@ -102,8 +102,10 @@ function businessDomainIconKey(key: string, name = ""): string {
 function BusinessDomainIcon({domainKey, name}: {domainKey: string; name?: string}) {
   const iconKey = businessDomainIconKey(domainKey, name);
   return (
-    <svg viewBox="0 0 24 24" width="27" height="27" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-      <path d={DOMAIN_ICON_PATHS[iconKey]} />
+    <svg viewBox="0 0 48 48" width="34" height="34" fill="none" aria-hidden="true" focusable="false">
+      <rect x="1" y="1" width="46" height="46" rx="15" fill="#593ba6" />
+      <path d={DOMAIN_ICON_PATHS[iconKey]} transform="translate(12 12)" stroke="#ffffff" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="38" cy="10" r="2.2" fill="#c4b5fd" />
     </svg>
   );
 }
