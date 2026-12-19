@@ -2746,6 +2746,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         setSource(""); setNote(""); setMovementLines([{ itemId: trackedItems[0]?.id || "", quantity: "1" }]);
       }
     };
+    const nextManualStockCode = (date: string) => { const prefix = String(date).slice(2, 4) + "-1-"; const used = snapshot.stockRequests.filter((request) => request.manual).map((request) => String(request.code || "")).filter((code) => code.startsWith(prefix)).map((code) => Number(code.slice(prefix.length))).filter((number) => Number.isSafeInteger(number) && number > 0); return prefix + String(Math.max(0, ...used) + 1).padStart(6, "0"); };
     const submitManualStockDocument = async (event: FormEvent) => {
       event.preventDefault();
       const lines = manualStockLines.filter((line) => line.itemId && line.quantity !== "").map((line) => ({
@@ -2754,7 +2755,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         quantity: Number(line.quantity), unitCost: Number(line.unitCost)
       }));
       if (!manualStockDate || !manualStockAccount || !lines.length || lines.some((line) => !Number.isFinite(line.quantity) || line.quantity <= 0 || (manualStockType === "استلام" && (!Number.isFinite(line.unitCost) || line.unitCost < 0)))) return feedback("راجع التاريخ والحساب والأصناف والكميات والتكلفة.", "error");
-      if (await run("stock.manual.create", { id: makeId(), branchId, type: manualStockType, date: manualStockDate, counterpartAccountCode: manualStockAccount, note: manualStockNote, lines, createdBy: username || "" })) {
+      if (await run("stock.manual.create", { id: makeId(), code: nextManualStockCode(manualStockDate), branchId, type: manualStockType, date: manualStockDate, counterpartAccountCode: manualStockAccount, note: manualStockNote, lines, createdBy: username || "" })) {
         setManualStockNote("");
         setManualStockLines([{ itemId: trackedItems[0]?.id || "", variantId: "", unitId: "base", quantity: "1", unitCost: "" }]);
         setTab("transactions");
@@ -2779,7 +2780,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         {tab === "transactions" && <><DataTable headers={["التاريخ","نوع الحركة","المنتج","المستودع / الفرع","الكمية","البيان"]}>{snapshot.stockLog.map((entry) => <tr key={entry.id}><td>{dateText(entry.date)}</td><td>{entry.type}</td><td>{snapshot.items.find((item) => item.id === entry.itemId)?.n || "منتج محذوف"}</td><td>{snapshot.branches.find((branch) => branch.id === entry.branchId)?.n || "—"}</td><td className={entry.quantity < 0 ? "erp-danger-text" : "erp-success-text"}>{entry.quantity > 0 ? "+" : ""}{entry.quantity}</td><td>{entry.note || "—"}</td></tr>)}{!snapshot.stockLog.length && <Empty />}</DataTable>
           <Panel title="السندات المخزنية اليدوية" hint="السندات الآلية من فواتير البيع والشراء تظل منفصلة عن السندات اليدوية.">
             <DataTable headers={["التاريخ","رقم السند","النوع","المستودع","الحساب المقابل","الإجمالي","الحالة","العرض"]}>
-              {snapshot.stockRequests.filter((request) => request.manual).map((request) => <tr key={request.id}><td>{dateText(request.date)}</td><td>{request.id}</td><td>{request.type === "استلام" ? "إضافة مخزون" : "صرف مخزون"}</td><td>{snapshot.branches.find((branch) => branch.id === request.branchId)?.n || "—"}</td><td>{snapshot.financeAccounts.find((account) => account.code === request.counterpartAccountCode)?.name || request.counterpartAccountCode || "—"}</td><td>{formatMoney(request.totalCost || 0)}</td><td>{request.status}</td><td><Action kind="secondary" type="button" onClick={() => setSelectedStockDocumentId(request.id)}>عرض</Action></td></tr>)}
+              {snapshot.stockRequests.filter((request) => request.manual).map((request) => <tr key={request.id}><td>{dateText(request.date)}</td><td>{request.code || request.id}</td><td>{request.type === "استلام" ? "إضافة مخزون" : "صرف مخزون"}</td><td>{snapshot.branches.find((branch) => branch.id === request.branchId)?.n || "—"}</td><td>{snapshot.financeAccounts.find((account) => account.code === request.counterpartAccountCode)?.name || request.counterpartAccountCode || "—"}</td><td>{formatMoney(request.totalCost || 0)}</td><td>{request.status}</td><td><Action kind="secondary" type="button" onClick={() => setSelectedStockDocumentId(request.id)}>عرض</Action></td></tr>)}
               {!snapshot.stockRequests.some((request) => request.manual) && <Empty>لا توجد سندات مخزنية يدوية حتى الآن.</Empty>}
             </DataTable>
           </Panel>
@@ -2789,7 +2790,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
             const journal = snapshot.journalEntries.find((entry) => entry.id === document.journalEntryId);
             return <Panel title={document.type === "استلام" ? "عرض سند إضافة مخزون" : "عرض سند صرف مخزون"} hint={document.source}>
               <div className="erp-form-grid">
-                <p>رقم السند: {document.id}</p><p>التاريخ: {dateText(document.date)}</p>
+                <p>رقم السند: {document.code || document.id}</p><p>التاريخ: {dateText(document.date)}</p>
                 <p>المستودع: {snapshot.branches.find((entry) => entry.id === document.branchId)?.n || "—"}</p>
                 <p>الحساب المقابل: {document.counterpartAccountCode || "—"}</p>
                 <p>المصدر: يدوي</p><p>الحالة: {document.status}</p><p>المستخدم: {document.decidedBy || document.requestedBy || "—"}</p>
