@@ -991,6 +991,10 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [saving, setSaving] = useState(false);
     const [receivingId, setReceivingId] = useState("");
     const suppliers = activeParties.filter((party) => party.c === 0);
+    const expenseAccounts = snapshot.financeAccounts.filter((entry) => entry.active && entry.code.startsWith("5") && !snapshot.financeAccounts.some((child) => child.parent === entry.code && child.active));
+    const issueTreasuries = snapshot.treasuries.filter((entry) => entry.active && entry.issue);
+    const selectedExpense = snapshot.expenses.find((entry) => entry.id === selectedExpenseId);
+    const selectedExpenseJournal = selectedExpense ? snapshot.journalEntries.find((entry) => entry.id === "expense-journal:" + selectedExpense.id) : undefined;
     const nextSequence = snapshot.purchaseOrders.reduce((max, order) => Math.max(max, Number(String(order.code).split("-").pop()) || 0), 0) + 1;
     const nextCode = "P-1-" + String(nextSequence).padStart(6, "0");
     const lineAmounts = lines.map((line) => {
@@ -2750,6 +2754,12 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [note, setNote] = useState("");
     const [payer, setPayer] = useState("");
     const [paymentMethod, setPaymentMethod] = useState("نقدي");
+    const [expenseAccountCode, setExpenseAccountCode] = useState(() => snapshot.financeAccounts.find((entry) => entry.active && entry.code.startsWith("5") && !snapshot.financeAccounts.some((child) => child.parent === entry.code && child.active))?.code || "");
+    const [treasuryId, setTreasuryId] = useState(() => snapshot.treasuries.find((entry) => entry.active && entry.issue)?.id || "");
+    const [taxRate, setTaxRate] = useState("0");
+    const [costCenterId, setCostCenterId] = useState("");
+    const [expenseFiles, setExpenseFiles] = useState<File[]>([]);
+    const [selectedExpenseId, setSelectedExpenseId] = useState("");
     const [date, setDate] = useState(today());
     const [from, setFrom] = useState("");
     const [to, setTo] = useState("");
@@ -2777,11 +2787,21 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       event.preventDefault();
       if (!category.trim() || !Number.isFinite(Number(amount)) || Number(amount) <= 0 || !date) return feedback("أدخل بندًا ومبلغًا وتاريخًا صحيحًا.", "error");
       if (kind === "مصروف" && !payer.trim()) return feedback("أدخل اسم الدافع أو الجهة التي قامت بالصرف.", "error");
+      if (kind === "مصروف" && !expenseAccounts.some((entry) => entry.code === expenseAccountCode)) return feedback("اختر حساب المصروف من شجرة الحسابات.", "error");
+      const treasury = issueTreasuries.find((entry) => entry.id === treasuryId);
+      if (!treasury) return feedback("الرجاء تحديد الخزنة أو الحساب البنكي.", "error");
+      if (expenseFiles.some((file) => file.size > 2 * 1024 * 1024) || expenseFiles.reduce((total, file) => total + file.size, 0) > 5 * 1024 * 1024) return feedback("الحد الأقصى للمرفق الواحد 2 ميجابايت وإجمالي المرفقات 5 ميجابايت.", "error");
+      const accountIndex = treasury.code === "1102" ? 1 : treasury.code === "1103" ? 2 : 0;
+      let attachments: Array<{name:string;type:string;size:number;dataUrl:string}> = [];
+      try { attachments = await Promise.all(expenseFiles.map(readFile)); }
+      catch (error) { return feedback(getUserFacingError(error, "تعذر قراءة المرفقات."), "error"); }
       if (!(await run("expense.create", {
-        kind, category, account: Number(account), amount: Number(amount), note,
-        date, payer: payer.trim(), paymentMethod, createdBy: username || ""
+        kind, category, account: accountIndex, amount: Number(amount), note,
+        date, payer: payer.trim(), paymentMethod, createdBy: username || "",
+        accountCode: kind === "مصروف" ? expenseAccountCode : undefined,
+        treasuryId, taxRate: Number(taxRate), costCenterId, attachments
       }))) return;
-      setAmount(""); setNote(""); setPayer(""); setCategory(""); setDate(today());
+      setAmount(""); setNote(""); setPayer(""); setCategory(""); setDate(today()); setExpenseFiles([]); setTaxRate("0"); setCostCenterId("");
     };
     const requestApproval = async () => {
       const value = Number(amount);
@@ -2840,9 +2860,13 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
             <Field label="بند المصروف / الإيراد"><TextInput value={category} onChange={(event) => setCategory(event.target.value)} placeholder="اكتب بند الحركة" required /></Field>
             <Field label="التاريخ"><TextInput type="date" value={date} onChange={(event) => setDate(event.target.value)} required /></Field>
             {kind === "مصروف" && <Field label="الدافع / الجهة"><TextInput value={payer} onChange={(event) => setPayer(event.target.value)} required /></Field>}
-            <Field label="طريقة الدفع"><SelectInput value={account} onChange={(event) => { setAccount(event.target.value); setPaymentMethod(["نقدي", "تحويل بنكي", "محفظة إلكترونية"][Number(event.target.value)] || "نقدي"); }}><option value="0">الخزينة النقدية</option><option value="1">الحساب البنكي</option><option value="2">المحفظة الإلكترونية</option></SelectInput></Field>
-            <Field label="المبلغ"><TextInput type="number" min="0.01" step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} required /></Field>
+            <Field label="الخزنة / الحساب البنكي"><SelectInput value={treasuryId} onChange={(event) => { const value = event.target.value; setTreasuryId(value); const selected = issueTreasuries.find((entry) => entry.id === value); const index = selected?.code === "1102" ? 1 : selected?.code === "1103" ? 2 : 0; setAccount(String(index)); setPaymentMethod(index === 1 ? "تحويل بنكي" : index === 2 ? "محفظة إلكترونية" : "نقدي"); }} required><option value="">اختر الخزنة أو البنك</option>{issueTreasuries.map((entry) => <option key={entry.id} value={entry.id}>{entry.name} · {entry.code}</option>)}</SelectInput></Field>
+            {kind === "مصروف" && <Field label="حساب المصروف من شجرة الحسابات"><SelectInput value={expenseAccountCode} onChange={(event) => setExpenseAccountCode(event.target.value)} required><option value="">اختر حساب المصروف</option>{expenseAccounts.map((entry) => <option key={entry.code} value={entry.code}>{entry.code} · {entry.name}</option>)}</SelectInput></Field>}
+            <Field label="المبلغ قبل الضريبة"><TextInput type="number" min="0.01" step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} required /></Field>
+            <Field label="الضريبة"><SelectInput value={taxRate} onChange={(event) => setTaxRate(event.target.value)}><option value="0">بدون ضرائب</option><option value="5">5%</option><option value="14">14%</option><option value="15">15%</option></SelectInput></Field>
+            <Field label="مركز التكلفة"><SelectInput value={costCenterId} onChange={(event) => setCostCenterId(event.target.value)}><option value="">بدون مركز تكلفة</option>{snapshot.costCenters.filter((entry) => entry.active).map((entry) => <option key={entry.id} value={entry.id}>{entry.code} · {entry.name}</option>)}</SelectInput></Field>
             <Field label="الوصف"><TextInput value={note} onChange={(event) => setNote(event.target.value)} /></Field>
+            <Field label="المرفقات"><div className="erp-upload"><label>إرفاق فاتورة أو إيصال<input type="file" multiple onChange={(event) => { setExpenseFiles((old) => [...old, ...Array.from(event.target.files || [])]); event.currentTarget.value = ""; }} /></label>{expenseFiles.map((file, index) => <div key={file.name + index}>{file.name}<Action type="button" kind="danger" onClick={() => setExpenseFiles((old) => old.filter((_, at) => at !== index))}>حذف</Action></div>)}</div></Field>
             <div className="erp-form-actions"><Action type="submit">تسجيل الحركة</Action>{kind === "مصروف" && <Action kind="secondary" type="button" onClick={() => void requestApproval()}>إرسال للموافقة</Action>}</div>
           </form>
         </Panel>
@@ -2852,11 +2876,13 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
             <Field label="إلى تاريخ"><TextInput type="date" value={to} onChange={(event) => setTo(event.target.value)} /></Field>
             <Field label="بحث بالبند أو الدافع أو البيان"><TextInput value={searchText} onChange={(event) => setSearchText(event.target.value)} /></Field>
           </div>
-          <DataTable headers={["التاريخ", "النوع", "البند", "الدافع", "طريقة الدفع", "الحساب", "المبلغ", "البيان"]}>
+          <DataTable headers={["التاريخ", "النوع", "البند", "الدافع", "الخزنة", "الحساب المحاسبي", "المبلغ", "الإجمالي", "الحالة", "إجراءات"]}>
             {entries.map((entry) => <tr key={entry.id}>
               <td>{dateText(entry.date)}</td><td>{entry.kind}</td><td>{entry.category}</td>
-              <td>{entry.payer || "—"}</td><td>{entry.paymentMethod || ACCOUNTS[entry.account]}</td>
-              <td>{ACCOUNTS[entry.account]}</td><td>{formatMoney(entry.amount)}</td><td>{entry.note || "—"}</td>
+              <td>{entry.payer || "—"}</td><td>{entry.treasuryName || entry.paymentMethod || ACCOUNTS[entry.account]}</td>
+              <td>{entry.accountCode ? (snapshot.financeAccounts.find((account) => account.code === entry.accountCode)?.code || entry.accountCode) + " · " + (snapshot.financeAccounts.find((account) => account.code === entry.accountCode)?.name || "حساب") : "—"}</td>
+              <td>{formatMoney(entry.amount)}</td><td>{formatMoney(entry.total ?? entry.amount)}</td><td>{entry.cancelledAt ? "ملغي" : "تمت"}</td>
+              <td><Action type="button" kind="secondary" onClick={() => setSelectedExpenseId(entry.id)}>عرض السند</Action>{!entry.cancelledAt && <Action type="button" kind="danger" onClick={() => { if (window.confirm("إلغاء سند الصرف وعكس أثره على الخزنة والقيد؟")) void run("expense.cancel", { expenseId: entry.id, cancelledBy: username || "" }); }}>إلغاء وعكس</Action>}</td>
             </tr>)}
             {!entries.length && <Empty>لا توجد مصروفات أو إيرادات مسجلة تطابق البحث.</Empty>}
           </DataTable>
@@ -2897,6 +2923,25 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           </DataTable>
         </Panel>
       </>}
+      {selectedExpense && <div className="erp-modal-backdrop"><div className="erp-modal" role="dialog" aria-modal="true" aria-label="عرض سند الصرف">
+        <div id="expenseVoucherPrintArea" dir="rtl" style={{background:"#fff",color:"#111",padding:24,borderRadius:10}}>
+          <h2 style={{textAlign:"center"}}>سند صرف مالي</h2>
+          <p style={{textAlign:"center"}}>رقم السند: {selectedExpense.id.slice(-8)}</p>
+          <div className="erp-form-grid">
+            <p>التاريخ: {dateText(selectedExpense.date)}</p><p>الحالة: {selectedExpense.cancelledAt ? "ملغي" : "تمت"}</p>
+            <p>حساب المصروف: {selectedExpense.accountCode || selectedExpense.category}</p><p>الخزنة / البنك: {selectedExpense.treasuryName || selectedExpense.paymentMethod || ACCOUNTS[selectedExpense.account]}</p>
+            <p>الدافع: {selectedExpense.payer || "—"}</p><p>الضريبة: {Number(selectedExpense.taxRate || 0)}%</p>
+          </div>
+          <hr/><p>البيان: {selectedExpense.note || selectedExpense.category}</p>
+          <p>المبلغ قبل الضريبة: {formatMoney(selectedExpense.amount)}</p><p>قيمة الضريبة: {formatMoney(selectedExpense.taxAmount || 0)}</p>
+          <h3>الإجمالي المصروف: {formatMoney(selectedExpense.total ?? selectedExpense.amount)}</h3>
+          <p>قيد اليومية: {selectedExpenseJournal?.no || "غير متاح"}</p>
+          <p>المستخدم: {selectedExpense.createdBy || "—"}</p>
+          <p>المرفقات: {(selectedExpense.attachments || []).map((file) => file.name).join("، ") || "—"}</p>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:24,marginTop:48}}><p>توقيع المحاسب: __________________</p><p>اعتماد المدير: __________________</p></div>
+        </div>
+        <div className="erp-form-actions no-print"><Action type="button" kind="secondary" onClick={() => void printDocument()}>طباعة</Action><Action type="button" onClick={() => void saveDocumentPdf()}>PDF</Action><Action type="button" kind="secondary" onClick={() => setSelectedExpenseId("")}>إغلاق</Action></div>
+      </div></div>}
       {messageBox()}
     </>;
   }
