@@ -676,12 +676,11 @@ export default function HomePage() {
           }> : [];
           const remoteResetVersion = Number(staffData.resetVersion || 0);
           const localResetVersion = Number((await db.kv.get("dataResetVersion"))?.value || 0);
-          await db.transaction("rw", db.localUsers, db.kv, async () => {
+          await db.transaction("rw", db.localUsers, async () => {
             if (remoteResetVersion > localResetVersion) {
               const localAdminId = String((await db.kv.get("localDeviceAdminId"))?.value || "");
               const staleUsers = (await db.localUsers.toArray()).filter(user => user.id !== localAdminId);
               if (staleUsers.length) await db.localUsers.bulkDelete(staleUsers.map(user => user.id));
-              await db.kv.put({ key: "dataResetVersion", value: remoteResetVersion });
             }
             for (const remote of remoteStaff) {
               if (!remote.id || !remote.username || !remote.salt || !remote.passwordHash) continue;
@@ -766,11 +765,23 @@ export default function HomePage() {
         });
         const initial = await bootstrap.json();
         if (!bootstrap.ok) throw new Error(initial.error || "تعذر تجهيز استقبال التحديثات.");
-        if (Number(initial.dataResetVersion || 0) > Number((await db.kv.get("dataResetVersion"))?.value || 0)) {
-          await db.kv.put({ key: "dataResetVersion", value: Number(initial.dataResetVersion) });
-        }
+        const remoteResetVersion = Number(initial.dataResetVersion || 0);
+        const localResetVersion = Number((await db.kv.get("dataResetVersion"))?.value || 0);
         applySnapshotSizeMetadata(initial);
         const local = await db.kv.get("snapshot");
+        if (remoteResetVersion > localResetVersion) {
+          const cloud = normaliseSnapshot(initial.snapshot as Partial<ShopSnapshot>);
+          cloud.version = Number(initial.cursor ?? cloud.version);
+          await db.transaction("rw", db.kv, db.pending, async () => {
+            await db.kv.put({ key: "snapshot", value: cloud });
+            await db.kv.put({ key: "syncCursor", value: cloud.version });
+            await db.kv.put({ key: "dataResetVersion", value: remoteResetVersion });
+            await db.pending.clear();
+          });
+          setSnapshot(cloud);
+          setPendingCount(0);
+          return true;
+        }
         if (!local?.value) {
           const cloud = normaliseSnapshot(initial.snapshot as Partial<ShopSnapshot>);
           cloud.version = Number(initial.cursor ?? cloud.version);
