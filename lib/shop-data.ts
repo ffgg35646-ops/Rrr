@@ -115,7 +115,7 @@ export type ApprovalRequest = {
   requestedBy: string; requestedAt: string; status: "معلق" | "معتمد" | "مرفوض";
   decidedBy?: string; decidedAt?: string; decisionNote?: string; expenseId?: string;
 };
-export type Voucher = { id: string; code?: string; type: string; partyId: string; parts: number[]; paymentLines?: PaymentPart[]; note: string; date: string; allocations?: Array<{ invoiceId: string; amount: number }>; attachments?: PartyAttachment[]; paymentMethodId?: string; methodName?: string; treasuryId?: string; treasuryName?: string; createdBy?: string; createdAt?: string; cancelledAt?: string; cancelledBy?: string; off?: boolean };
+export type Voucher = { id: string; code?: string; type: string; partyId: string; branchId?: string; parts: number[]; paymentLines?: PaymentPart[]; note: string; date: string; allocations?: Array<{ invoiceId: string; amount: number }>; attachments?: PartyAttachment[]; paymentMethodId?: string; methodName?: string; treasuryId?: string; treasuryName?: string; createdBy?: string; createdAt?: string; cancelledAt?: string; cancelledBy?: string; off?: boolean };
 export type LedgerEntry = { id: string; a: AccountIndex; amount: number; date: string; text: string };
 export type CheckRecord = {
   id: string; no: string; partyId: string; amount: number; due: string;
@@ -5295,7 +5295,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         attachments,
         pay: account,
         paidAmount: paymentParts ? Math.round(totalOf(paymentParts, (part) => Number(part.amount)) * 100) / 100 : doc.paidAmount,
-        paymentParts: paymentParts ? paymentParts.map((part) => ({ account: Number(part.account), amount: Number(part.amount) })) : undefined,
+        paymentParts: paymentParts ? paymentParts.map((part) => ({ ...part, account: Number(part.account) as AccountIndex, amount: Number(part.amount) })) : undefined,
         ...(isReturn ? { returnDueOffset } : {}),
         date: docDate,
         hour: Number(doc.hour ?? new Date().getHours()),
