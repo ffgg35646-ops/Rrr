@@ -2684,7 +2684,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           : Number(doc.pay) >= 0 ? Number(doc.total || 0) : 0;
       const originalDue = Math.max(0, Number(doc.total || 0) - originalPaid);
       const priorOffsets = sum(snapshot.docs.filter((entry) =>
-        entry.refId === doc.id && entry.status !== "cancelled" && !entry.cancelledAt && !entry.off && entry.name === "مرتجع مبيعات"
+        entry.refId === doc.id && activeReportDocument(entry) && entry.name === "مرتجع مبيعات"
       ).map((entry) => Number(entry.returnDueOffset ?? (Number(entry.pay) < 0 ? entry.total : 0))));
       const returnDueOffset = Math.round(Math.min(returnTotal, Math.max(0, originalDue - priorOffsets)) * 100) / 100;
       const refundTotal = Math.max(0, Math.round((returnTotal - returnDueOffset) * 100) / 100);
@@ -4388,13 +4388,19 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const inRange = (date: string) => (!applied.from || date >= applied.from) && (!applied.to || date <= applied.to);
     const partyName = (id: string) => snapshot.parties.find((party) => party.id === id)?.n || "حساب محذوف";
     const branchName = (id?: string) => snapshot.branches.find((entry) => entry.id === id)?.n || "الفرع الرئيسي";
-    const allSales = snapshot.docs.filter((doc) => doc.name === "المبيعات" && inRange(doc.date));
-    const allReturns = snapshot.docs.filter((doc) => doc.name === "مرتجع مبيعات" && inRange(doc.date));
+    const activeReportDocument = (doc: typeof snapshot.docs[number]) =>
+      doc.status !== "cancelled" && !doc.cancelledAt && !doc.off;
+    const allSales = snapshot.docs.filter((doc) => doc.name === "المبيعات" && activeReportDocument(doc) && inRange(doc.date));
+    const allReturns = snapshot.docs.filter((doc) => doc.name === "مرتجع مبيعات" && activeReportDocument(doc) && inRange(doc.date));
     const invoiceRows = [...allSales, ...allReturns].filter((doc) => {
       const session = doc.shiftId ? shiftById.get(doc.shiftId) : undefined;
+      const parts = Array.isArray(doc.paymentParts) ? doc.paymentParts.filter((part) => Number(part.amount || 0) > 0) : [];
+      const paymentMatches = applied.payment === "all" ||
+        (applied.payment === "-1" ? Number(doc.total || 0) > Number(doc.paidAmount || 0) :
+          parts.length ? parts.some((part) => Number(part.account) === Number(applied.payment)) : String(doc.pay) === applied.payment);
       return (applied.branch === "all" || (doc.branchId || snapshot.branches.find((b) => b.primary)?.id) === applied.branch) &&
         (applied.customer === "all" || doc.partyId === applied.customer) &&
-        (applied.payment === "all" || String(doc.pay) === applied.payment) &&
+        paymentMatches &&
         (applied.shift === "all" || doc.shiftId === applied.shift) &&
         (applied.device === "all" || session?.deviceId === applied.device) &&
         (applied.cashier === "all" || String(doc.cashier || session?.cashier || "") === applied.cashier);
