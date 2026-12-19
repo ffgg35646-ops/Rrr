@@ -4714,6 +4714,29 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     }
 
     const summaryOnly = view === "التقرير الكامل" && mode === "ملخص";
+    const exportReportExcel = () => {
+      const csvRows = [
+        ["رقم الفاتورة","نوع المستند","التاريخ","الساعة","الجلسة","الجهاز","الكاشير","الطرف","طريقة الدفع","المنتج","الكمية","السعر","الإجمالي"],
+        ...docs.flatMap((doc) => {
+          const shift = doc.shiftId ? shiftById.get(doc.shiftId) : undefined;
+          return doc.cart.map((line) => [
+            doc.code || doc.id, doc.name, doc.date, String(doc.hour).padStart(2,"0") + ":00",
+            shift?.code || doc.shiftId || "", shift?.deviceName || "", doc.cashier || shift?.cashier || "",
+            partyName(doc.partyId), paymentName(doc.pay), itemName(line.itemId), line.q, line.p, line.q * line.p
+          ]);
+        })
+      ];
+      const csv = "\\uFEFF" + csvRows.map((row) => row.map((value) => '"' + String(value ?? "").replace(/"/g,'""') + '"').join(",")).join("\\r\\n");
+      const blob = new Blob([csv], {type:"text/csv;charset=utf-8"});
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "sales-report-" + today() + ".csv";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    };
     return <>
       <Panel title="مركز التقارير" hint="تحليل المبيعات والمشتريات والمرتجعات والربحية">
         <div className="erp-form-grid">
@@ -4728,6 +4751,11 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           <Field label="المستخدم / الكاشير"><SelectInput value={filterCashier} onChange={(e)=>setFilterCashier(e.target.value)}><option value="all">كل المستخدمين</option>{cashierOptions.map((name)=><option key={name} value={name}>{name}</option>)}</SelectInput></Field>
         </div>
       </Panel>
+      <div className="erp-toolbar no-print">
+        <Action type="button" onClick={exportReportExcel}>تصدير Excel (CSV)</Action>
+        <Action type="button" kind="secondary" onClick={() => void saveDocumentPdf()}>حفظ PDF</Action>
+        <Action type="button" kind="secondary" onClick={() => void printDocument()}>طباعة التقرير</Action>
+      </div>
       {view !== "مقارنة فترتين" && view !== "ذروة الساعة واليوم" && <SummaryCards items={summaries} />}
       {summaryOnly ? null : <Panel title={view === "التقرير الكامل" ? mode === "تفصيلي" ? "تفاصيل الفواتير والبنود" : "التجميع حسب " + groupBy : view}>
         <DataTable headers={headers}>{rows.length ? rows : <Empty>لا توجد بيانات في الفترة المحددة.</Empty>}</DataTable>
