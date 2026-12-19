@@ -236,3 +236,33 @@ test("purchase invoices support partial supplier payments and later allocated su
   assert.equal(state.parties.find((entry) => entry.id === "party-supplier-cash").bal, 0);
   assert.equal(state.balances[0], 200);
 });
+
+
+test("invoice reducer enforces below-cost and minimum sale price settings", () => {
+  let state = addStockItem(createDefaultSnapshot(), "sale-price-guard", "SALE-GUARD", 10, 5, "622000000150");
+  state = run(state, "sale-price-guard-customer", "party.save", { party: {
+    id: "sale-price-guard-customer", n: "عميل اختبار", phone: "", c: 1, bal: 0, branchId: "branch-main"
+  }});
+  const preferences = state.systemSettings.preferences || {};
+  state.systemSettings.preferences = {
+    ...preferences,
+    sales: { allowBelowCostSale: false, enableMinimumSalePrice: false }
+  };
+  const sale = (id, price) => ({
+    id, code: id, name: "المبيعات", partyId: "sale-price-guard-customer", branchId: "branch-main",
+    cart: [{ itemId: "sale-price-guard", q: 1, p: price, cost: 5, branchId: "branch-main" }],
+    disc: 0, taxAmount: 0, taxIncludedAmount: 0, total: price,
+    refId: null, sellerId: null, pay: -1, date: "2026-12-19", hour: 12, createdAt: at
+  });
+  assert.throws(() => run(state, "sale-below-cost-rejected", "invoice.create", { invoice: sale("sale-below-cost-rejected", 4) }), /أقل من التكلفة/);
+
+  state.systemSettings.preferences.sales.allowBelowCostSale = true;
+  state = run(state, "sale-below-cost-allowed", "invoice.create", { invoice: sale("sale-below-cost-allowed", 4) });
+  assert.equal(state.docs.some((entry) => entry.id === "sale-below-cost-allowed"), true);
+
+  state.items.find((entry) => entry.id === "sale-price-guard").minimumSalePrice = 7;
+  state.systemSettings.preferences.sales.enableMinimumSalePrice = true;
+  assert.throws(() => run(state, "sale-under-minimum-rejected", "invoice.create", { invoice: sale("sale-under-minimum-rejected", 6) }), /الحد الأدنى/);
+  state = run(state, "sale-at-minimum-allowed", "invoice.create", { invoice: sale("sale-at-minimum-allowed", 7) });
+  assert.equal(state.docs.some((entry) => entry.id === "sale-at-minimum-allowed"), true);
+});
