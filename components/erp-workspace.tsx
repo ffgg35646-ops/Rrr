@@ -51,7 +51,7 @@ const today = () => {
   const date = new Date();
   return date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0") + "-" + String(date.getDate()).padStart(2, "0");
 };
-function configuredInvoiceCode(snapshot: ShopSnapshot, kind: "sale" | "purchase" | "return", date: string, existingCount: number) {
+function configuredInvoiceCode(snapshot: ShopSnapshot, kind: "sale" | "purchase" | "return", date: string, existingCount: number, branchId?: string) {
   const preferences = snapshot.systemSettings.preferences || {};
   const raw = preferences.coding;
   const coding = raw && typeof raw === "object" && !Array.isArray(raw)
@@ -59,22 +59,32 @@ function configuredInvoiceCode(snapshot: ShopSnapshot, kind: "sale" | "purchase"
     : {};
   const prefix = String(coding.prefix || "INV").trim().replace(/[^A-Za-z0-9_-]/g, "").slice(0, 16) || "INV";
   const length = Math.min(12, Math.max(1, Math.trunc(Number(coding.length) || 6)));
-  const configuredSequence = Math.max(1, Math.trunc(Number(coding.sequence) || 1));
-  const year = /^\d{4}-/.test(date) ? date.slice(2, 4) : String(new Date().getFullYear()).slice(-2);
-  const kindSuffix = kind === "return" ? "-RET" : kind === "purchase" ? "-PUR" : "";
-  const codePrefix = prefix + kindSuffix + "-" + year + "-";
-  const documentName = kind === "return" ? "مرتجع مبيعات" : kind === "purchase" ? "المشتريات" : "المبيعات";
-  // Invoice codes are globally unique across all document types. Include every
-  // issued document and every saved draft when choosing the next sequence.
+  const separator = ["-", "/", "_"].includes(String(coding.separator || "-")) ? String(coding.separator || "-") : "-";
+  const branch = snapshot.branches.find((entry) => entry.id === branchId) ||
+    snapshot.branches.find((entry) => entry.primary && !entry.off) ||
+    snapshot.branches.find((entry) => !entry.off);
+  const resolvedBranchId = String(branch?.id || "");
+  const branchCode = String(branch?.key || "1").trim() || "1";
+  const branchSequences = coding.branchSequences && typeof coding.branchSequences === "object" && !Array.isArray(coding.branchSequences)
+    ? coding.branchSequences as Record<string, unknown>
+    : {};
+  const configuredSequence = Math.max(1, Math.trunc(Number(branchSequences[resolvedBranchId] ?? coding.sequence) || 1));
+  const fixedValues = Array.isArray(coding.fixedValues)
+    ? coding.fixedValues.map((value) => String(value || "").trim()).filter(Boolean).slice(0, 5)
+    : [];
+  const year = /^\\d{4}-/.test(date) ? date.slice(2, 4) : String(new Date().getFullYear()).slice(-2);
+  const kindSuffix = kind === "return" ? "RET" : kind === "purchase" ? "PUR" : "";
+  const codeParts = [prefix + (kindSuffix ? separator + kindSuffix : ""), year, branchCode, ...fixedValues];
+  const codePrefix = codeParts.join(separator) + separator;
   const usedCodes = [
-    ...snapshot.docs.map((doc) => doc.code),
-    ...(snapshot.invoiceDrafts || []).map((draft) => draft.code)
+    ...snapshot.docs.filter((doc) => !resolvedBranchId || doc.branchId === resolvedBranchId).map((doc) => doc.code),
+    ...(snapshot.invoiceDrafts || []).filter((draft) => !resolvedBranchId || draft.branchId === resolvedBranchId).map((draft) => draft.code)
   ];
   const usedSequences = usedCodes
     .filter((code) => String(code || "").startsWith(codePrefix))
     .map((code) => Number(String(code).slice(codePrefix.length)))
     .filter((value) => Number.isSafeInteger(value) && value > 0);
-  const sequence = Math.max(configuredSequence, existingCount + 1, ...usedSequences.map((value) => value + 1));
+  const sequence = Math.max(configuredSequence, existingCount + configuredSequence, ...usedSequences.map((value) => value + 1));
   return codePrefix + String(sequence).padStart(length, "0");
 }
 
@@ -1001,24 +1011,27 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const isSaleInvoice = name === "المبيعات" || name === "مرتجع مبيعات";
     const isReturnInvoice = name === "مرتجع مبيعات" || name === "مرتجع مشتريات";
     const editablePrice = isSaleInvoice ? canEditSalePrice : canEditPurchasePrice;
-    const getInvoiceCode = (date: string) => isReturnInvoice ? getReturnCode(date) : configuredInvoiceCode(
+    const getInvoiceCode = (date: string, branchId?: string) => isReturnInvoice ? getReturnCode(date, branchId) : configuredInvoiceCode(
       snapshot,
       name === "المشتريات" ? "purchase" : "sale",
       date,
-      snapshot.docs.filter((doc) => doc.name === name || doc.originalName === name).length +
-        snapshot.invoiceDrafts.filter((draft) => draft.name === name).length
+      snapshot.docs.filter((doc) => (doc.name === name || doc.originalName === name) && (!branchId || doc.branchId === branchId)).length +
+        snapshot.invoiceDrafts.filter((draft) => draft.name === name && (!branchId || draft.branchId === branchId)).length,
+      branchId
     );
-    const getReturnCode = (date: string) => configuredInvoiceCode(
+    const getReturnCode = (date: string, branchId?: string) => configuredInvoiceCode(
       snapshot,
       "return",
       date,
       snapshot.docs.filter((doc) =>
-        doc.name === "مرتجع مبيعات" || doc.name === "مرتجع مشتريات" ||
-        doc.originalName === "مرتجع مبيعات" || doc.originalName === "مرتجع مشتريات"
+        (doc.name === "مرتجع مبيعات" || doc.name === "مرتجع مشتريات" ||
+        doc.originalName === "مرتجع مبيعات" || doc.originalName === "مرتجع مشتريات") &&
+        (!branchId || doc.branchId === branchId)
       ).length +
         snapshot.invoiceDrafts.filter((draft) =>
-          draft.name === "مرتجع مبيعات" || draft.name === "مرتجع مشتريات"
-        ).length
+          (draft.name === "مرتجع مبيعات" || draft.name === "مرتجع مشتريات") && (!branchId || draft.branchId === branchId)
+        ).length,
+      branchId
     );
     return <InvoiceManagementScreen
       name={name as "المبيعات" | "المشتريات" | "مرتجع مبيعات" | "مرتجع مشتريات"}
