@@ -2506,6 +2506,20 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
         (deviceTillId ? treasury.id === deviceTillId : !method.treasuryId || treasury.id === method.treasuryId)
       );
     };
+    const refundTreasuriesForMethod = (method: { accountType?: string; treasuryId?: string }, targetBranchId: string) => {
+      const activeShiftForBranch = snapshot.cashierShifts.find((shift) =>
+        cashierIdentity.includes(shift.cashier) && shift.branchId === targetBranchId && shift.status === "مفتوحة"
+      );
+      const deviceTillId = method.accountType === "الخزائن النقدية" ? activeShiftForBranch?.posTreasuryId : undefined;
+      return snapshot.treasuries.filter((treasury) =>
+        treasury.active && (treasury.type === "bank"
+          ? (Array.isArray(treasury.branchIds) && treasury.branchIds.length ? treasury.branchIds : [treasury.branchId]).includes(targetBranchId)
+          : treasury.branchId === targetBranchId) && treasury.issue &&
+        (method.accountType === "الحسابات البنكية" ? treasury.type === "bank" :
+          method.accountType === "الخزائن النقدية" ? treasury.type === "cash" : false) &&
+        (deviceTillId ? treasury.id === deviceTillId : !method.treasuryId || treasury.id === method.treasuryId)
+      );
+    };
     const buildPosPayment = (method: typeof posPaymentMethodsForUI[number], amount: number): Payment => {
       const activeShiftForBranch = snapshot.cashierShifts.find((shift) =>
         cashierIdentity.includes(shift.cashier) && shift.branchId === branchId && shift.status === "مفتوحة"
@@ -2535,6 +2549,8 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
     const [returnId, setReturnId] = useState("");
     const [returnReason, setReturnReason] = useState("مرتجع من نقاط البيع");
     const [returnQuantities, setReturnQuantities] = useState<Record<string,string>>({});
+    const [returnRefundMethodId, setReturnRefundMethodId] = useState(defaultPosPaymentMethod?.id || "");
+    const [returnRefundTreasuryId, setReturnRefundTreasuryId] = useState("");
     const [invoicePayId, setInvoicePayId] = useState("");
     const [invoicePayAmount, setInvoicePayAmount] = useState("");
     const [invoicePayMethodId, setInvoicePayMethodId] = useState(defaultPosPaymentMethod?.id || "");
@@ -2832,6 +2848,8 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
       setReturnId(doc.id);
       setReturnQuantities(Object.fromEntries(doc.cart.map((line,index) => [String(index),String(getAvailableReturnQuantity(snapshot,doc.id,line.itemId,line.variantId))])));
       setReturnReason("مرتجع من نقاط البيع");
+      setReturnRefundMethodId(posPaymentMethodsForUI.find((method)=>method.accountType==="الخزائن النقدية")?.id || defaultPosPaymentMethod?.id || "");
+      setReturnRefundTreasuryId("");
     };
     const doReturn = async () => {
       const doc = snapshot.docs.find((x) => x.id === returnId);
@@ -2860,23 +2878,23 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
       ).map((entry) => Number(entry.returnDueOffset ?? (Number(entry.pay) < 0 ? entry.total : 0))));
       const returnDueOffset = Math.round(Math.min(returnTotal, Math.max(0, originalDue - priorOffsets)) * 100) / 100;
       const refundTotal = Math.max(0, Math.round((returnTotal - returnDueOffset) * 100) / 100);
-      const originalPayments = (Array.isArray(doc.paymentParts) && doc.paymentParts.length
-        ? doc.paymentParts.filter((part) => Number(part.amount) > 0)
-        : Number(doc.pay) >= 0
-          ? [{account:doc.pay as 0|1|2,amount:originalPaid}]
-          : []).map((part) => Number(part.account) === 0 && activeShift.posTreasuryId
-            ? {...part,treasuryId:activeShift.posTreasuryId,treasuryName:activeShift.posTreasuryName}
-            : part);
-      const originalPaymentsTotal = sum(originalPayments.map((part) => Number(part.amount || 0)));
-      let refundRemaining = refundTotal;
-      const refundParts = originalPayments.map((part,index) => {
-        const amount = index === originalPayments.length - 1
-          ? refundRemaining
-          : Math.min(refundRemaining, Math.round((refundTotal * Number(part.amount || 0) / Math.max(0.01, originalPaymentsTotal)) * 100) / 100);
-        refundRemaining = Math.round((refundRemaining - amount) * 100) / 100;
-        return {...part,amount};
-      }).filter((part) => part.amount > 0);
-      if (refundRemaining > 0.01) return feedback("تعذر تحديد وسيلة رد المبلغ من دفعات الفاتورة الأصلية.", "error");
+      const refundMethod = posPaymentMethodsForUI.find((method) => method.id === returnRefundMethodId);
+      let refundParts: Payment[] = [];
+      if (refundTotal > 0.009) {
+        if (!refundMethod) return feedback("اختر وسيلة الاسترداد.", "error");
+        const refundPayment = buildPosPayment(refundMethod, refundTotal);
+        const refundTreasuries = refundTreasuriesForMethod(refundMethod, activeShift.branchId);
+        if (refundMethod.accountType === "الحسابات البنكية" && !refundMethod.treasuryId && refundTreasuries.length && !returnRefundTreasuryId) {
+          return feedback("اختر الحساب البنكي الذي سيُرد إليه المبلغ.", "error");
+        }
+        if (returnRefundTreasuryId) {
+          const selectedTreasury = refundTreasuries.find((treasury) => treasury.id === returnRefundTreasuryId);
+          if (!selectedTreasury) return feedback("حساب الاسترداد المحدد غير متاح للصرف أو للفرع الحالي.", "error");
+          refundPayment.treasuryId = selectedTreasury.id;
+          refundPayment.treasuryName = selectedTreasury.name;
+        }
+        refundParts = [{ ...refundPayment, amount: refundTotal }];
+      }
       if (!window.confirm("تأكيد إرجاع الكميات المتبقية من الفاتورة؟")) return;
       if (await run("invoice.create", { autoCode: true, invoice: {
         id: makeId(), code: configuredInvoiceCode(snapshot, "return", today(), doc.branchId || branchId),
@@ -2981,6 +2999,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
         const doc = snapshot.docs.find((entry) => entry.id === returnId);
         return <div className="pos-modal"><div className="pos-dialog"><h2>مرتجع فاتورة</h2><Field label="سبب المرتجع"><TextInput value={returnReason} onChange={(e) => setReturnReason(e.target.value)}/></Field>
           <div className="pos-toolbar"><Action type="button" kind="secondary" onClick={() => setReturnQuantities(Object.fromEntries((doc?.cart || []).map((line,index) => [String(index),String(getAvailableReturnQuantity(snapshot,returnId,line.itemId,line.variantId))])))}>تحديد الكل</Action><Action type="button" kind="secondary" onClick={() => setReturnQuantities(Object.fromEntries((doc?.cart || []).map((_line,index) => [String(index),"0"])))}>مسح الكميات</Action></div>
+          {(() => {const method=posPaymentMethodsForUI.find((entry)=>entry.id===returnRefundMethodId);const treasuries=method?refundTreasuriesForMethod(method,branchId):[];return <div className="pos-grid"><Field label="وسيلة رد المبلغ"><SelectInput value={returnRefundMethodId} onChange={(event)=>{setReturnRefundMethodId(event.target.value);setReturnRefundTreasuryId("");}}><option value="">اختر وسيلة الاسترداد</option>{posPaymentMethodsForUI.map((entry)=><option key={entry.id} value={entry.id}>{entry.name}</option>)}</SelectInput></Field>{method?.accountType==="الحسابات البنكية"&&!method.treasuryId&&treasuries.length>0&&<Field label="الحساب البنكي للاسترداد"><SelectInput value={returnRefundTreasuryId} onChange={(event)=>setReturnRefundTreasuryId(event.target.value)}><option value="">اختر الحساب البنكي</option>{treasuries.map((treasury)=><option key={treasury.id} value={treasury.id}>{treasury.name}</option>)}</SelectInput></Field>}</div>;})()}
           <div style={{display:"grid",gap:8,maxHeight:360,overflow:"auto"}}>{doc?.cart.map((line,index) => {
             const available = getAvailableReturnQuantity(snapshot,returnId,line.itemId,line.variantId);
             const name = activeItems.find((item) => item.id === line.itemId)?.n || line.itemId;
