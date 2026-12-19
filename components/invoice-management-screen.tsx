@@ -224,7 +224,7 @@ export default function InvoiceManagementScreen(props: Props) {
       .filter((allocation) => allocation.invoiceId === editingInvoiceId)
       .reduce((partSum, allocation) => partSum + amount(allocation.amount), 0), 0)
     : 0;
-  const initialPaid = isSale && !isReturn
+  const initialPaid = !isReturn
     ? paymentMode === "full" ? Math.max(0, finalInvoiceTotal - editingVoucherPaid) : paymentMode === "partial" ? paymentTotal : 0
     : 0;
   const dueAmount = Math.max(0, finalInvoiceTotal - editingVoucherPaid - initialPaid);
@@ -625,8 +625,8 @@ export default function InvoiceManagementScreen(props: Props) {
       settlementAmount: settlementValue,
       shippingFee: shippingValue,
       pay: paymentMode === "credit" || paymentMode === "partial" ? -1 : Number(paymentAccount),
-      paymentMode: isSale && !isReturn ? paymentMode : undefined,
-      paymentParts: isSale && !isReturn && paymentMode === "partial" ? paymentAmounts.map((value, account) => ({ account, amount: value })).filter((part) => part.amount > 0) : undefined,
+      paymentMode: !isReturn ? paymentMode : undefined,
+      paymentParts: !isReturn && paymentMode === "partial" ? paymentAmounts.map((value, account) => ({ account, amount: value })).filter((part) => part.amount > 0) : undefined,
       date: invoiceDate,
       dueDate,
       notes,
@@ -657,23 +657,23 @@ export default function InvoiceManagementScreen(props: Props) {
     if (requiresDiscountApproval && !canApproveDiscount) return tell("الخصم تجاوز الحد المسموح (" + discountLimit + "%). يلزم اعتماد مدير مخوّل.", true);
     if (requiresDiscountApproval && !window.confirm("الخصم تجاوز الحد المسموح (" + discountLimit + "%). هل تعتمد إصدار الفاتورة كمدير؟")) return;
     if (!isReturn && discountValue > gross + 0.01) return tell("إجمالي الخصم أكبر من قيمة البنود.", true);
-    if (isSale && !isReturn && paymentMode === "partial" && (paymentTotal <= 0 || paymentTotal > total - editingVoucherPaid + 0.01)) return tell("إجمالي الدفعات الجديدة يجب أن يكون أكبر من صفر ولا يتجاوز المتبقي بعد التحصيلات السابقة.", true);
-    if (isSale && !isReturn && paymentMode === "full" && total <= 0) return tell("إجمالي الفاتورة غير صحيح.", true);
+    if (!isReturn && paymentMode === "partial" && (paymentTotal <= 0 || paymentTotal > total - editingVoucherPaid + 0.01)) return tell("إجمالي الدفعات الجديدة يجب أن يكون أكبر من صفر ولا يتجاوز المتبقي بعد الدفعات السابقة.", true);
+    if (!isReturn && paymentMode === "full" && total <= 0) return tell("إجمالي الفاتورة غير صحيح.", true);
     if (total <= 0) return tell("صافي الفاتورة يجب أن يكون أكبر من صفر.", true);
     if (isReturn && sourceDoc) {
       const sourceTotals = sourceDoc.cart.reduce((sum, line) => sum + amount(line.q) * amount(line.p), 0);
       if (sourceTotals <= 0) return tell("تعذر حساب قيمة الفاتورة الأصلية.", true);
     }
-    const paidParts = isSale && !isReturn
+    const paidParts = !isReturn
       ? paymentMode === "credit" ? undefined
         : paymentMode === "partial"
           ? paymentAmounts.map((value, account) => ({ account, amount: value })).filter((part) => part.amount > 0)
           : [{ account: Number(paymentAccount), amount: Math.max(0, total - editingVoucherPaid) }]
       : undefined;
-    const paid = isSale && !isReturn
+    const paid = !isReturn
       ? paymentMode === "full" ? Math.max(0, total - editingVoucherPaid) : paymentMode === "partial" ? (paidParts || []).reduce((sum, part) => sum + part.amount, 0) : 0
       : 0;
-    const payValue = isSale && !isReturn
+    const payValue = !isReturn
       ? paymentMode === "credit" || (paymentMode === "partial" && paid + editingVoucherPaid < total - 0.01) ? -1
         : paymentMode === "full" ? Number(paymentAccount)
         : (paidParts?.find((part) => part.amount > 0)?.account ?? -1)
@@ -1093,11 +1093,11 @@ export default function InvoiceManagementScreen(props: Props) {
           <div className="rrr-invoice-bottom-tabs">
             <nav className="rrr-invoice-tabs">{(["payment", "discount", ...(enableSettlement ? ["settlement" as const] : []), "warehouse"] as const).map((tab) => <button type="button" key={tab} className={bottomTab === tab ? "active" : ""} onClick={() => setBottomTab(tab)}>{tab === "payment" ? "الدفع" : tab === "discount" ? "الخصم" : tab === "settlement" ? "التسوية" : "المستودع"}</button>)}</nav>
             {bottomTab === "payment" && <div className="rrr-invoice-tab-pane">
-              {isSale && !isReturn ? <>
-                <Field label="حالة الدفع"><select value={paymentMode} onChange={(event) => setPaymentMode(event.target.value as "full" | "partial" | "credit")}><option value="full">مدفوعة بالكامل</option><option value="partial">مدفوعة جزئيًا / دفع موزع</option><option value="credit">آجل على حساب العميل</option></select></Field>
+              {!isReturn ? <>
+                <Field label="حالة الدفع"><select value={paymentMode} onChange={(event) => setPaymentMode(event.target.value as "full" | "partial" | "credit")}><option value="full">مدفوعة بالكامل</option><option value="partial">مدفوعة جزئيًا / دفع موزع</option><option value="credit">آجل على حساب {isSale ? "العميل" : "المورد"}</option></select></Field>
                 {paymentMode === "full" && <Field label="طريقة الدفع"><select value={paymentAccount} onChange={(event) => setPaymentAccount(event.target.value)}>{paymentMethods.length ? paymentMethods.map((method) => <option key={method.id} value={accountForMethod(method)}>{method.name}</option>) : paymentAccountNames.map((label, index) => <option key={label} value={index}>{label}</option>)}</select></Field>}
                 {paymentMode === "partial" && <div className="rrr-invoice-payment-grid">{paymentAccountNames.map((label, index) => <Field key={label} label={label + " · مبلغ التحصيل"}><input type="number" min="0" step="0.01" value={paymentValues[index]} onChange={(event) => setPaymentValues((old) => old.map((value, row) => row === index ? event.target.value : value) as [string, string, string])} /></Field>)}</div>}
-                <div className="rrr-invoice-payment-summary"><p>الإجمالي النهائي: {formatInvoiceMoney(finalInvoiceTotal)} · التحصيلات السابقة بالسندات: {formatInvoiceMoney(editingVoucherPaid)} · المدفوع المباشر: {formatInvoiceMoney(initialPaid)} · إجمالي المدفوع: {formatInvoiceMoney(editingVoucherPaid + initialPaid)} · المتبقي: {formatInvoiceMoney(dueAmount)}</p><strong>حالة الفاتورة بعد الإصدار: {dueAmount <= 0.01 ? "مدفوعة بالكامل" : editingVoucherPaid + initialPaid > 0 ? "مدفوعة جزئيًا" : "آجلة"}</strong><small>يمكنك تعديل الكميات والأسعار وإضافة منتجات، وتعديل الدفعات المباشرة؛ وتظل سندات القبض السابقة محفوظة ومرتبطة بالفاتورة المصححة.</small><p>التحصيل اللاحق يسجل كسند قبض مرتبط بهذه الفاتورة ويحدّث الحالة تلقائيًا.</p></div>
+                <div className="rrr-invoice-payment-summary"><p>الإجمالي النهائي: {formatInvoiceMoney(finalInvoiceTotal)} · الدفعات السابقة بالسندات: {formatInvoiceMoney(editingVoucherPaid)} · المدفوع عند الإصدار: {formatInvoiceMoney(initialPaid)} · إجمالي المدفوع: {formatInvoiceMoney(editingVoucherPaid + initialPaid)} · المتبقي: {formatInvoiceMoney(dueAmount)}</p><strong>حالة الفاتورة بعد الإصدار: {dueAmount <= 0.01 ? "مدفوعة بالكامل" : editingVoucherPaid + initialPaid > 0 ? "مدفوعة جزئيًا" : "آجلة"}</strong><small>يمكنك تعديل الكميات والأسعار وإضافة منتجات، وتعديل الدفعات المباشرة؛ وتظل السندات السابقة محفوظة ومرتبطة بالفاتورة المصححة.</small><p>{isSale ? "التحصيل اللاحق يسجل كسند قبض" : "السداد اللاحق يسجل كسند صرف"} مرتبط بهذه الفاتورة ويحدّث الحالة تلقائيًا.</p></div>
               </> : <Field label="الحساب المستخدم"><select value={paymentAccount} onChange={(event) => setPaymentAccount(event.target.value)}><option value="-1">آجل على حساب {isSale ? "العميل" : "المورد"}</option>{paymentAccountNames.map((label, index) => <option key={label} value={index}>{label}</option>)}</select></Field>}
             </div>}
             {bottomTab === "discount" && <div className="rrr-invoice-tab-pane">
