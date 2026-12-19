@@ -6015,7 +6015,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const targetBranch = state.branches.find((entry) => entry.id === to && !entry.off);
       if (!sourceBranch || !targetBranch) throw new Error("المستودع المصدر أو المستهدف غير موجود أو موقوف.");
       const date = String(payload.date || today());
-      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || Number.isNaN(Date.parse(date + "T00:00:00"))) throw new Error("تاريخ التحويل غير صحيح.");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date + "T00:00:00"))) throw new Error("تاريخ التحويل غير صحيح.");
       const rawLines = Array.isArray(payload.lines) ? payload.lines as Array<Record<string, unknown>> : [{ itemId: payload.itemId, variantId: payload.variantId, quantity: payload.quantity }];
       if (!rawLines.length) throw new Error("أضف صنفاً واحداً على الأقل إلى مستند التحويل.");
       const resolved = rawLines.map((line) => {
