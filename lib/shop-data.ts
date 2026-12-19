@@ -110,7 +110,7 @@ export type CheckRecord = {
 export type BankMatch = { id: string; date: string; statement: number; book: number };
 export type StockMovement = { id: string; date: string; type: string; itemId: string; branchId: string; quantity: number; unitCost: number; note: string; sourceDocumentId?: string };
 export type PartyMovement = { id: string; date: string; partyId: string; type: string; amount: number; after: number };
-export type ExpenseEntry = { id: string; date: string; kind: "مصروف" | "إيراد"; category: string; amount: number; account: AccountIndex; note: string; payer?: string; paymentMethod?: string; createdBy?: string };
+export type ExpenseEntry = { id: string; date: string; kind: "مصروف" | "إيراد"; category: string; amount: number; account: AccountIndex; note: string; payer?: string; paymentMethod?: string; createdBy?: string; accountCode?: string; taxRate?: number; taxAmount?: number; total?: number; treasuryId?: string; treasuryName?: string; costCenterId?: string; attachments?: PartyAttachment[]; cancelledAt?: string; cancelledBy?: string };
 export type StockMove = { id: string; name: string; text: string; date: string };
 export type ShopUser = {
   id: string; n: string; user: string; branchId: string; phone: string; email: string;
@@ -5354,12 +5354,20 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
     case "expense.create": {
       const kind = payload.kind === "إيراد" ? "إيراد" : "مصروف";
       const category = String(payload.category || "").trim().slice(0, 80);
-      const amount = Number(payload.amount);
+      const amount = Math.round(Number(payload.amount) * 100) / 100;
       const account = Number(payload.account);
-      const note = String(payload.note || "").trim().slice(0, 160);
+      const note = String(payload.note || "").trim().slice(0, 500);
       const date = String(payload.date || today());
       const payer = String(payload.payer || "").trim().slice(0, 100);
-      const paymentMethod = String(payload.paymentMethod || (account === 1 ? "تحويل بنكي" : account === 2 ? "محفظة إلكترونية" : "نقدي")).trim().slice(0, 60);
+      const paymentMethod = String(payload.paymentMethod || "").trim().slice(0, 60);
+      const taxRate = Number(payload.taxRate || 0);
+      const taxAmount = Math.round(amount * taxRate) / 100;
+      const total = Math.round((amount + taxAmount) * 100) / 100;
+      const accountCode = String(payload.accountCode || "").trim();
+      const treasuryId = String(payload.treasuryId || "").trim();
+      const treasury = treasuryId ? state.treasuries.find((entry) => entry.id === treasuryId && entry.active && entry.issue) : undefined;
+      const costCenterId = String(payload.costCenterId || "").trim();
+      const attachments = Array.isArray(payload.attachments) ? payload.attachments as PartyAttachment[] : [];
       const parsedDate = Date.parse(date + "T00:00:00Z");
       if (date.length !== 10 || date[4] !== "-" || date[7] !== "-" || !Number.isFinite(parsedDate) || new Date(parsedDate).toISOString().slice(0, 10) !== date) {
         throw new Error("تاريخ المصروف أو الإيراد غير صحيح.");
@@ -5368,37 +5376,80 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       requirePositive(amount, "المبلغ");
       if (!category) throw new Error("بند المصروف أو الإيراد مطلوب.");
       if (!Number.isInteger(account) || account < 0 || account > 2) throw new Error("الحساب غير صحيح.");
+      if (!Number.isFinite(taxRate) || taxRate < 0 || taxRate > 100) throw new Error("نسبة الضريبة غير صحيحة.");
+      if (attachments.some((file) => !file || !String(file.name || "").trim() || !String(file.dataUrl || "").startsWith("data:") || Number(file.size) > 2 * 1024 * 1024) ||
+          attachments.reduce((sum, file) => sum + Number(file.size || 0), 0) > 5 * 1024 * 1024) throw new Error("المرفقات غير صالحة أو تجاوزت حدود الحجم المسموح.");
+      if (costCenterId && !state.costCenters.some((center) => center.id === costCenterId && center.active)) throw new Error("مركز التكلفة غير موجود أو موقوف.");
+      if (treasuryId && !treasury) throw new Error("الخزنة أو الحساب البنكي غير موجود أو لا يسمح بالصرف.");
       const direction = kind === "مصروف" ? -1 : 1;
-      if (direction < 0 && amount > state.balances[account]) throw new Error("الرصيد لا يكفي.");
-      const cashCode = cashAccountCode(state, account);
-      let counterpartCode = "";
+      if (direction < 0 && total > state.balances[account]) throw new Error("الرصيد لا يكفي.");
+      const cashCode = treasury?.code || cashAccountCode(state, account);
+      const cashAccount = state.financeAccounts.find((entry) => entry.code === cashCode && entry.active);
+      if (!cashAccount || state.financeAccounts.some((entry) => entry.parent === cashCode && entry.active)) throw new Error("حساب الخزنة أو البنك غير موجود أو ليس حسابًا تفصيليًا نشطًا.");
+      let counterpartCode = accountCode;
       if (kind === "مصروف") {
-        ensureFinanceAccount(state, "5", "المصروفات", "");
-        ensureFinanceAccount(state, "51", "مصروفات التشغيل", "5");
-        counterpartCode = ensureFinanceAccount(state, "5101", "مصروفات عامة", "51").code;
+        if (!counterpartCode) throw new Error("اختر حساب المصروف من شجرة الحسابات.");
+        const expenseAccount = state.financeAccounts.find((entry) => entry.code === counterpartCode && entry.active);
+        if (!expenseAccount || !state.financeAccounts.some((entry) => entry.code === expenseAccount.parent && entry.code.startsWith("5")) ||
+            state.financeAccounts.some((entry) => entry.parent === counterpartCode && entry.active)) throw new Error("اختر حساب مصروف فرعيًا نشطًا من شجرة المصروفات.");
       } else {
         ensureFinanceAccount(state, "4", "الإيرادات", "");
         ensureFinanceAccount(state, "41", "إيرادات النشاط", "4");
         counterpartCode = ensureFinanceAccount(state, "4103", "إيرادات أخرى", "41").code;
       }
-      state.balances[account] = Math.round((state.balances[account] + direction * amount) * 100) / 100;
+      if (taxAmount > 0 && kind === "مصروف") {
+        ensureFinanceAccount(state, "12", "المخزون والمدينون", "1");
+        ensureFinanceAccount(state, "1180", "ضريبة قيمة مضافة مدخلات", "12");
+      }
+      state.balances[account] = Math.round((state.balances[account] + direction * total) * 100) / 100;
       if (kind === "مصروف") state.exp += amount;
-      state.expenses.unshift({
-        id: operation.id, date, kind, category, amount, account: account as AccountIndex, note,
-        ...(payer ? { payer } : {}), paymentMethod, createdBy: String(payload.createdBy || "")
-      });
-      addLedger(state, operation, account, direction * amount, kind + " · " + category + (note ? " · " + note : ""), date);
-      addTransaction(state, operation, kind, category + (note ? " · " + note : ""), account, amount);
+      const savedExpense: ExpenseEntry = {
+        id: operation.id, date, kind, category, amount, account, note,
+        ...(payer ? { payer } : {}), paymentMethod, createdBy: String(payload.createdBy || ""),
+        ...(accountCode ? { accountCode } : {}), taxRate, taxAmount, total,
+        ...(treasury ? { treasuryId: treasury.id, treasuryName: treasury.name } : {}),
+        ...(costCenterId ? { costCenterId } : {}), ...(attachments.length ? { attachments } : {})
+      };
+      state.expenses.unshift(savedExpense);
+      addLedger(state, operation, account, direction * total, kind + " · " + category + (note ? " · " + note : ""), date);
+      addTransaction(state, operation, kind, category + (note ? " · " + note : ""), account, total);
       const description = category + (note ? " · " + note : "");
+      const expenseLine: JournalLine = { account: counterpartCode, note: description, debit: kind === "مصروف" ? amount : 0, credit: kind === "إيراد" ? amount : 0, ...(costCenterId ? { costCenterId } : {}) };
+      const taxLine: JournalLine | null = taxAmount > 0 && kind === "مصروف" ? { account: "1180", note: "ضريبة مدخلات · " + description, debit: taxAmount, credit: 0, ...(costCenterId ? { costCenterId } : {}) } : null;
+      const cashLine: JournalLine = { account: cashCode, note: description, debit: kind === "إيراد" ? total : 0, credit: kind === "مصروف" ? total : 0 };
       const lines: JournalLine[] = kind === "مصروف"
-        ? [{ account: counterpartCode, note: description, debit: amount, credit: 0 }, { account: cashCode, note: description, debit: 0, credit: amount }]
-        : [{ account: cashCode, note: description, debit: amount, credit: 0 }, { account: counterpartCode, note: description, debit: 0, credit: amount }];
+        ? [expenseLine, ...(taxLine ? [taxLine] : []), cashLine]
+        : [cashLine, expenseLine];
       appendBalancedJournal(state, {
         id: "expense-journal:" + operation.id,
         no: "EXP-" + operation.id.slice(-20),
-        date, description, source: kind, lines, total: amount, status: "تمت",
+        date, description, source: kind, lines, total, status: "تمت",
         createdAt: operation.createdAt || nowIso(), sourceDocumentId: operation.id, autoGenerated: true
       });
+      break;
+    }
+    case "expense.cancel": {
+      const expense = state.expenses.find((entry) => entry.id === String(payload.expenseId || ""));
+      if (!expense || expense.cancelledAt) throw new Error("عملية المصروف غير موجودة أو تم إلغاؤها بالفعل.");
+      const amount = Math.round((Number(expense.total || expense.amount) || 0) * 100) / 100;
+      const direction = expense.kind === "مصروف" ? 1 : -1;
+      if (direction < 0 && amount > Number(state.balances[expense.account] || 0)) throw new Error("لا يمكن عكس العملية لأن رصيد الحساب لا يكفي.");
+      state.balances[expense.account] = Math.round((Number(state.balances[expense.account] || 0) + direction * amount) * 100) / 100;
+      if (expense.kind === "مصروف") state.exp = Math.max(0, Math.round((state.exp - Number(expense.amount || 0)) * 100) / 100);
+      addLedger(state, operation, expense.account, direction * amount, "إلغاء " + expense.kind + " · " + expense.category, String(expense.date || today()));
+      addTransaction(state, operation, "إلغاء " + expense.kind, expense.category, expense.account, amount);
+      const original = state.journalEntries.find((entry) => entry.id === "expense-journal:" + expense.id);
+      if (original && !state.journalEntries.some((entry) => entry.reversalOf === original.id)) {
+        appendBalancedJournal(state, {
+          id: "expense-reversal:" + operation.id, no: "EXP-R-" + operation.id.slice(-18),
+          date: opDate, description: "عكس سند صرف " + expense.category, source: "عكس مصروف",
+          lines: original.lines.map((line) => ({ ...line, debit: line.credit, credit: line.debit, note: "عكس " + line.note })),
+          total: original.total, status: "تمت", createdAt: operation.createdAt || nowIso(),
+          sourceDocumentId: expense.id, reversalOf: original.id, autoGenerated: true
+        });
+      }
+      expense.cancelledAt = opDate;
+      expense.cancelledBy = String(payload.cancelledBy || "");
       break;
     }
     case "account.adjust": {
