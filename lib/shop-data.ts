@@ -5563,7 +5563,20 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (parts.some((part) => !Number.isFinite(part) || part < 0)) throw new Error("مبالغ السند يجب أن تكون أرقامًا غير سالبة.");
       const amount = totalOf(parts, (x) => x);
       requirePositive(amount, "مبلغ السند");
-      const paymentLines = Array.isArray(voucher.paymentLines) ? voucher.paymentLines as PaymentPart[] : [];
+      const explicitPaymentLines = Array.isArray(voucher.paymentLines) ? voucher.paymentLines as PaymentPart[] : [];
+      const legacyTreasuryId = String(voucher.treasuryId || "").trim();
+      const paymentLines: PaymentPart[] = explicitPaymentLines.length
+        ? explicitPaymentLines
+        : legacyTreasuryId
+          ? parts.flatMap((value, account) => Number(value) > 0 ? [{
+              account: account as AccountIndex,
+              amount: Number(value),
+              ...(voucher.paymentMethodId ? { paymentMethodId: String(voucher.paymentMethodId) } : {}),
+              ...(voucher.methodName ? { methodName: String(voucher.methodName) } : {}),
+              treasuryId: legacyTreasuryId,
+              ...(voucher.treasuryName ? { treasuryName: String(voucher.treasuryName) } : {})
+            }] : [])
+          : [];
       if (paymentLines.length) {
         const grouped = [0, 0, 0];
         paymentLines.forEach((part) => {
@@ -5641,6 +5654,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       addPartyMovement(state, operation, party, partyChange, voucher.type);
       const savedVoucher: Voucher = {
         ...voucher, id: voucherId, ...(voucherCode ? { code: voucherCode } : {}),
+        branchId: String(voucher.branchId || allocationBranchId || ""),
         parts, ...(paymentLines.length ? { paymentLines } : {}), allocations, date: voucherDate,
         ...(voucher.createdAt ? {} : { createdAt: operation.createdAt || nowIso() })
       };
