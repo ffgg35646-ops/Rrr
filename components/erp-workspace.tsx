@@ -3269,7 +3269,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       (!selectedSupplierMethod?.treasuryId || entry.id === selectedSupplierMethod.treasuryId)
     );
     const selectedSupplierTreasury = supplierTreasuryOptions.find((entry) => entry.id === supplierTreasuryId) || supplierTreasuryOptions[0];
-    const selectedSupplierVoucher = snapshot.vouchers.find((voucher) => voucher.id === selectedSupplierVoucherId && voucher.type === "صرف لمورد");
+    const selectedSupplierVoucher = snapshot.vouchers.find((voucher) => voucher.id === selectedSupplierVoucherId && (voucher.type === "صرف لمورد" || voucher.type === "قبض من مورد"));
     const generalDocumentTemplates = snapshot.systemSettings.generalTemplates?.length ? snapshot.systemSettings.generalTemplates : [{ id: "builtin-general-ar", name: "قالب عام عربي", base: "قالب عام عربي" }];
     const selectedSupplierTemplate = generalDocumentTemplates.find((template) => template.id === supplierTemplateId) || generalDocumentTemplates[0];
     const financeOperationAccounts = snapshot.financeAccounts.filter((entry) =>
@@ -3420,9 +3420,9 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         </Panel>
       </> : <>
         <SummaryCards items={[
-          ["عدد سندات الصرف", vouchers.length],
+          ["عدد سندات الموردين", vouchers.length],
           ["إجمالي حركات الموردين", formatMoney(sum(vouchers.filter((voucher) => !voucher.off && !voucher.cancelledAt).map((voucher) => sum(voucher.parts.map(Number)))))],
-          ["موردون تم الدفع لهم", new Set(vouchers.filter((voucher) => !voucher.off && !voucher.cancelledAt).map((voucher) => voucher.partyId)).size]
+          ["موردون لديهم حركة", new Set(vouchers.filter((voucher) => !voucher.off && !voucher.cancelledAt).map((voucher) => voucher.partyId)).size]
         ]} />
         <Panel title="تسجيل سند مورد" hint="يمكن تسجيل سند صرف للمورد أو سند قبض منه، مع تحديث رصيد المورد والخزينة أو البنك والقيد المحاسبي.">
           <form className="erp-form-grid" onSubmit={saveSupplierPayment}>
