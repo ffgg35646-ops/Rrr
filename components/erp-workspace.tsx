@@ -2817,10 +2817,11 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         .map((code) => Number(code.slice(prefix.length)))
         .filter((sequence) => Number.isSafeInteger(sequence) && sequence > 0);
       const code = prefix + String(Math.max(0, ...used) + 1).padStart(6, "0");
+      const voucherId = makeId();
       setSaving(true);
       try {
         const saved = await run("voucher.create", { voucher: {
-          id: makeId(), code, type, partyId, branchId: selectedTreasury.branchId, parts,
+          id: voucherId, code, type, partyId, branchId: selectedTreasury.branchId, parts,
           paymentLines: [{
             account: selectedAccount as 0 | 1, amount: parts[selectedAccount],
             paymentMethodId: selectedMethod.id, methodName: selectedMethod.name,
@@ -2831,7 +2832,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           note: note.trim(), date, createdBy: username || "", createdAt: new Date().toISOString()
         } });
         if (saved) {
-          setSelectedId(code);
+          setSelectedId(voucherId);
           setPartyId(""); setAmount(""); setNote(""); setDate(today());
           setTreasuryId(selectedMethod.treasuryId || "");
         }
