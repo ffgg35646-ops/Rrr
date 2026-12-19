@@ -6005,7 +6005,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     );
     const cashForShift = (shiftId: string) => snapshot.docs.filter((doc) => doc.shiftId === shiftId && doc.status !== "cancelled" && !doc.cancelledAt && !doc.off).reduce((total, doc) => {
       const cash = Array.isArray(doc.paymentParts)
-        ? doc.paymentParts.filter((part) => part.account === 0).reduce((sum, part) => sum + Number(part.amount || 0), 0)
+        ? doc.paymentParts.filter((part) => Number(part.account) === 0).reduce((sum, part) => sum + Number(part.amount || 0), 0)
         : (Number(doc.pay) === 0 ? Math.max(0, Number(doc.paidAmount ?? doc.total ?? 0) - (doc.name === "مرتجع مبيعات" ? Number(doc.returnDueOffset || 0) : 0)) : 0);
       return total + (doc.name === "مرتجع مبيعات" ? -cash : cash);
     }, 0);
