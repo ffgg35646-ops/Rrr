@@ -1720,7 +1720,6 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
                 <td><select className="quote-inline-select" aria-label="وحدة البند" value={line.unitId || "base"} onChange={(event) => {
                   const nextUnit = event.target.value === "base" ? undefined : item?.units?.find((unit) => unit.id === event.target.value);
                   if (!item || (event.target.value !== "base" && !nextUnit)) return;
-                  const oldFactor = Number(line.unitFactor || 1);
                   const nextFactor = Number(nextUnit?.conversionFactor || 1);
                   const nextPrice = nextUnit?.price ?? Number(variant?.price ?? item.price) * nextFactor;
                   const nextCost = Number(variant?.cost ?? item.cost) * nextFactor;
@@ -1894,7 +1893,6 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
               <td><select aria-label="وحدة البند" value={line.unitId || "base"} onChange={(event) => {
                 const nextUnit = event.target.value === "base" ? undefined : item?.units?.find((unit) => unit.id === event.target.value);
                 if (!item || (event.target.value !== "base" && !nextUnit)) return;
-                const oldFactor = Number(line.unitFactor || 1);
                 const nextFactor = Number(nextUnit?.conversionFactor || 1);
                 const nextPrice = nextUnit?.price ?? Number(variant?.price ?? item.price) * nextFactor;
                 const nextCost = Number(variant?.cost ?? item.cost) * nextFactor;
