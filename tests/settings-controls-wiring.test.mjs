@@ -26,6 +26,8 @@ test("POS keypad and after-sale print or preview options control real actions", 
   assert.match(workspace, /setPendingPrint\(posSettings\.printAfterCreate !== false\)/);
   assert.match(workspace, /if \(!pendingPrint \|\| !receipt\) return/);
   assert.match(workspace, /void printDocument\(\)/);
+  assert.match(workspace, /posInvoiceTemplate\?\.showJournal/);
+  assert.match(workspace, /posInvoiceTemplate\?\.orientation/);
 });
 
 test("expense categories configured in settings populate expense form account and tax defaults", () => {
@@ -68,4 +70,10 @@ test("base currency setting changes ERP and invoice currency labels", async () =
   assert.match(model, /export function formatMoney\(value: number, currencyCode = "EGP"\)/);
   assert.match(workspace, /formatMoneyBase\(value, baseCurrencyCode\)/);
   assert.match(invoice, /money\(value, currencyCode\)/);
+});
+
+test("unsupported locale controls are not presented as working settings", () => {
+  assert.doesNotMatch(settings, /updateObject\("general",general,"timezone"/);
+  assert.doesNotMatch(settings, /updateObject\("general",general,"language"/);
+  assert.match(settings, /التواريخ والأوقات تتبع توقيت الجهاز المحلي/);
 });
