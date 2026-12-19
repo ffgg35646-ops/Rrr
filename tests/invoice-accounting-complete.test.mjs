@@ -376,11 +376,12 @@ test("commercial supplier purchase cycle starts with zero stock, receives once, 
 
 test("invoice issue records distinct configured bank treasuries and charges the final tax-inclusive total", () => {
   let state = seededState();
-  state.financeAccounts.push({ code: "1104", name: "بنك الراجحي", parent: "11", active: true });
+  state.financeAccounts.push({ code: "110201", name: "الحساب البنكي الرئيسي", parent: "1102", active: true });
+  state.financeAccounts.push({ code: "110202", name: "بنك الراجحي", parent: "1102", active: true });
   state.treasuries.push({
     id: "invoice-bank-main",
     name: "الحساب البنكي الرئيسي",
-    code: "1102",
+    code: "110201",
     type: "bank",
     branchId: "branch-main",
     receive: true,
@@ -390,7 +391,7 @@ test("invoice issue records distinct configured bank treasuries and charges the 
   state.treasuries.push({
     id: "invoice-bank-rajhi",
     name: "بنك الراجحي",
-    code: "1104",
+    code: "110202",
     type: "bank",
     branchId: "branch-main",
     receive: true,
@@ -451,8 +452,8 @@ test("invoice issue records distinct configured bank treasuries and charges the 
   assert.equal(saved.paymentParts[0].treasuryId, "invoice-bank-main");
   assert.equal(saved.paymentParts[1].treasuryId, "invoice-bank-rajhi");
   assert.equal(state.balances[1], 23);
-  assert.equal(journal.lines.find((line) => line.account === "1102").debit, 11.5);
-  assert.equal(journal.lines.find((line) => line.account === "1104").debit, 11.5);
+  assert.equal(journal.lines.find((line) => line.account === "110201").debit, 11.5);
+  assert.equal(journal.lines.find((line) => line.account === "110202").debit, 11.5);
   assert.equal(journal.lines.find((line) => line.account === "2201").credit, 3);
   assertBalanced(journal);
 });
