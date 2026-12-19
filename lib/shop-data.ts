@@ -4498,8 +4498,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const input = payload.party as Party;
       if (!input || !String(input.n || "").trim()) throw new Error("اسم العميل أو المورد مطلوب.");
       const existing = input.id ? state.parties.find((x) => x.id === input.id) : undefined;
-      const partyBranchId = String(input.branchId || existing?.branchId || "");
+      const partyBranchId = String(existing?.branchId || input.branchId || primaryBranchId(state));
+      const balanceBranchId = String(payload.balanceBranchId || input.branchId || partyBranchId);
       if (partyBranchId && !state.branches.some((branch) => branch.id === partyBranchId && !branch.off)) throw new Error("الفرع المحدد للعميل أو المورد غير موجود أو غير نشط.");
+      if (balanceBranchId && !state.branches.some((branch) => branch.id === balanceBranchId && !branch.off)) throw new Error("فرع الرصيد المحدد للعميل أو المورد غير موجود أو غير نشط.");
       const clientSettings = state.systemSettings.preferences?.clients;
       const responsibleEmployeeEnabled = Boolean(clientSettings && typeof clientSettings === "object" && (clientSettings as Record<string, unknown>).enableResponsibleEmployee);
       const allowEditAccount = Boolean(clientSettings && typeof clientSettings === "object" && (clientSettings as Record<string, unknown>).allowEditAccount);
@@ -4508,7 +4510,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (!state.users.some((user) => user.id === input.responsibleUserId && !user.off)) throw new Error("الموظف المسؤول غير موجود أو موقوف.");
       }
       const entityName = Number(input.c) === 1 ? "العملاء" : "الموردون";
-      const branchPartnerList = String(state.branches.find((branch) => branch.id === partyBranchId)?.partnerList || state.branches.find((branch) => branch.primary && !branch.off)?.partnerList || state.systemSettings.partnerLists?.[0] || "");
+      const branchPartnerList = String(state.branches.find((branch) => branch.id === balanceBranchId)?.partnerList || state.branches.find((branch) => branch.primary && !branch.off)?.partnerList || state.systemSettings.partnerLists?.[0] || "");
       const requestedPartnerList = String(input.partnerList || existing?.partnerList || branchPartnerList);
       if (requestedPartnerList && !state.systemSettings.partnerLists.includes(requestedPartnerList)) throw new Error("قائمة العملاء والموردين المحددة غير موجودة.");
       if (branchPartnerList && requestedPartnerList !== branchPartnerList) throw new Error("اربط العميل أو المورد بقائمة الشركاء المخصصة للفرع حتى تتم مشاركته بين الفروع المرتبطة بالقائمة نفسها.");
@@ -4530,10 +4532,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (allowEditAccount && input.bal !== undefined) {
           const requestedBalance = Number(input.bal);
           if (!Number.isFinite(requestedBalance)) throw new Error("رصيد الحساب غير صحيح.");
-          const currentBranchBalance = Number(balancesByBranch[partyBranchId] || 0);
+          const currentBranchBalance = Number(balancesByBranch[balanceBranchId] || 0);
           if (requestedBalance !== currentBranchBalance) {
             balanceDelta = requestedBalance - currentBranchBalance;
-            balancesByBranch[partyBranchId] = requestedBalance;
+            balancesByBranch[balanceBranchId] = requestedBalance;
           }
         }
         Object.assign(existing, input, {
@@ -4548,11 +4550,11 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           customData,
           ...(responsibleEmployeeEnabled ? {} : { responsibleUserId: undefined })
         });
-        if (balanceDelta) addPartyMovement(state, operation, existing, balanceDelta, "تسوية يدوية للرصيد", today(), partyBranchId);
+        if (balanceDelta) addPartyMovement(state, operation, existing, balanceDelta, "تسوية يدوية للرصيد", today(), balanceBranchId);
       } else {
         const openingBalance = Number(input.bal || 0);
         if (!Number.isFinite(openingBalance)) throw new Error("الرصيد الافتتاحي غير صحيح.");
-        const balancesByBranch = partyBranchId ? { [partyBranchId]: openingBalance } : {};
+        const balancesByBranch = balanceBranchId ? { [balanceBranchId]: openingBalance } : {};
         const created: Party = {
           ...input,
           id: String(input.id || operation.id),
@@ -4570,7 +4572,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           attachments: Array.isArray(input.attachments) ? input.attachments : []
         };
         state.parties.push(created);
-        if (created.bal !== 0) addPartyMovement(state, operation, created, created.bal, "رصيد افتتاحي", today(), partyBranchId);
+        if (created.bal !== 0) addPartyMovement(state, operation, created, created.bal, "رصيد افتتاحي", today(), balanceBranchId);
       }
       break;
     }
