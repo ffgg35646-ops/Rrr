@@ -3219,6 +3219,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [supplierId, setSupplierId] = useState("");
     const [supplierAmount, setSupplierAmount] = useState("");
     const [supplierMethodId, setSupplierMethodId] = useState(() => paymentMethodsForUI.find((method) => method.id === defaultPaymentName || method.name === defaultPaymentName)?.id || paymentMethodsForUI[0]?.id || "");
+    const [selectedSupplierVoucherId, setSelectedSupplierVoucherId] = useState("");
     const [supplierDate, setSupplierDate] = useState(today());
     const [supplierNote, setSupplierNote] = useState("");
     const [supplierSearch, setSupplierSearch] = useState("");
@@ -3233,6 +3234,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const selectedSupplierTreasury = selectedSupplierMethod?.treasuryId
       ? snapshot.treasuries.find((entry) => entry.id === selectedSupplierMethod.treasuryId && entry.active && entry.issue)
       : undefined;
+    const selectedSupplierVoucher = snapshot.vouchers.find((voucher) => voucher.id === selectedSupplierVoucherId && voucher.type === "صرف لمورد");
     const financeOperationAccounts = snapshot.financeAccounts.filter((entry) =>
       entry.active && !snapshot.financeAccounts.some((child) => child.parent === entry.code && child.active)
     );
