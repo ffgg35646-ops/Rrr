@@ -124,7 +124,6 @@ export async function POST(request: Request) {
         }, { session: mongoSession });
 
         await db.collection("data_reset_markers").updateOne({ _id: identity.storeId }, { $set: { version: nextVersion, resetAt: now, accountId: identity.accountId } }, { upsert: true, session: mongoSession });
-        await db.collection("data_reset_markers").updateOne({ _id: identity.storeId }, { $set: { version: nextVersion, resetAt: now, accountId: identity.accountId } }, { upsert: true, session: mongoSession });
         await db.collection("api_clients").deleteMany({ accountId: identity.accountId }, { session: mongoSession });
         await db.collection("public_menus").deleteMany({ storeId: identity.storeId }, { session: mongoSession });
         await db.collection("menu_orders").deleteMany({ storeId: identity.storeId }, { session: mongoSession });
