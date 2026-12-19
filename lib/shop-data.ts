@@ -4135,7 +4135,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
             (left.kind === "p" ? basePrice * left.value / 100 : left.value)
           )[0];
           const promotedPrice = promotion
-            ? Math.max(0, basePrice - (promotion.kind === "p" ? basePrice * promotion.value / 100 : promotion.value))
+            ? Math.max(0, basePrice - (promotion.kind === "p" ? basePrice * promotion.value / 100 : promotion.value * Number(line.unitFactor || 1)))
             : basePrice;
           if (Math.abs(Number(line.p) - basePrice) > 0.0001 && Math.abs(Number(line.p) - promotedPrice) > 0.0001) {
             throw new Error("تعديل أسعار عروض الأسعار معطل؛ استخدم السعر المعتمد أو سعر العرض الساري.");
@@ -4569,9 +4569,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         for (const line of doc.cart) {
           const item = findItem(state, line.itemId);
           const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId && !entry.off) : undefined;
-          const unitCost = Number(variant?.cost ?? item.cost ?? 0);
-          const submittedPrice = Number(line.p);
           const unitFactor = Number(line.unitFactor || 1);
+          const unitCost = Number(variant?.cost ?? item.cost ?? 0) * unitFactor;
+          const submittedPrice = Number(line.p);
           const minimumSalePrice = Number(variant?.minimumSalePrice ?? item.minimumSalePrice ?? 0) * unitFactor;
           if (salesSettings.allowBelowCostSale !== true && submittedPrice + 0.0001 < unitCost) {
             throw new Error("لا يمكن إصدار فاتورة بيع بسعر أقل من التكلفة حسب إعدادات المبيعات.");
