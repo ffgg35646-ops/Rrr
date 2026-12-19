@@ -750,7 +750,7 @@ export default function HomePage() {
     else if (verification === "expired" || verification === "invalid") setLoginNotice("رابط التأكيد غير صالح أو انتهت صلاحيته. يمكنك إعادة إرسال رابط جديد من صفحة التأكيد.");
     const onOnline = () => {
       setIsOnline(true);
-      setSyncMessage("عاد الاتصال — يلزم تفعيل الحساب المحلي على السحابة.");
+      setSyncMessage("عاد الاتصال — يمكن مزامنة بيانات Windows مع الموقع.");
     };
     const onOffline = () => {
       setIsOnline(false);
