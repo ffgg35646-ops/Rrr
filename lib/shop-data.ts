@@ -1837,7 +1837,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const purchaseCustomFields = Array.isArray(state.systemSettings.preferences?.customFields)
         ? state.systemSettings.preferences.customFields as CustomFieldDefinition[]
         : [];
-      const purchaseEntity = input.status === "أمر شراء" ? "أوامر الشراء" : "طلبات الشراء";
+      const purchaseEntity = purchaseSettings.requireApproval === true || input.status !== "أمر شراء" ? "طلبات الشراء" : "أوامر الشراء";
       const customData = normalizeCustomFieldValues(purchaseCustomFields, [purchaseEntity], input.customData || state.purchaseOrders.find((entry) => entry.id === input.id)?.customData);
       const clean: PurchaseOrder = {
         ...input, id: String(input.id || operation.id), code, customData,
