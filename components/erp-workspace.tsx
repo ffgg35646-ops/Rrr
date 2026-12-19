@@ -7780,7 +7780,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       headers = ["التاريخ", "الحساب", "البيان", "وارد", "صادر"];
       rows = entries.slice().reverse().map((entry) => <tr key={entry.id}><td>{dateText(entry.date)}</td><td>{ACCOUNTS[entry.a]}</td><td>{entry.text}</td><td>{entry.amount > 0 ? formatMoney(entry.amount) : "—"}</td><td>{entry.amount < 0 ? formatMoney(-entry.amount) : "—"}</td></tr>);
     } else if (reportType === "المصروفات والإيرادات") {
-      const entries = snapshot.expenses.filter((entry) => !entry.cancelledAt && inRange(entry.date));
+      const entries = snapshot.expenses.filter((entry) => !entry.cancelledAt && inRange(entry));
       const expenses = sum(entries.filter((x) => x.kind === "مصروف").map((x) => x.amount));
       const income = sum(entries.filter((x) => x.kind === "إيراد").map((x) => x.amount));
       summary = [["إجمالي المصروفات", formatMoney(expenses)], ["إجمالي الإيرادات", formatMoney(income)], ["الصافي", formatMoney(income - expenses)], ["عدد الحركات", entries.length], ["عدد البنود", new Set(entries.map((x) => x.category)).size]];
