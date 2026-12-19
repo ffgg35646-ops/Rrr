@@ -193,7 +193,7 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
   }
   const systems = defaults.systems.map((item) => {
     const saved = savedSystems.find((entry) => entry && typeof entry === "object" && String((entry as PlatformSystem).key) === item.key) as Partial<PlatformSystem> | undefined;
-    if (!saved) return { ...item, pageLabels: {} };
+    if (!saved) return { ...item, businessNameLabel: "اسم النشاط", businessSpecializationLabel: "التخصص", pageLabels: {} };
     const pageIds = Array.isArray(saved.pageIds) ? [...new Set([...saved.pageIds.filter((id) => typeof id === "string"), "page:ملاحظاتي"])] : item.pageIds;
     return { ...item, ...saved, key: item.key, targetPage: item.targetPage, pageIds, businessNameLabel: String(saved.businessNameLabel || "اسم النشاط").trim().slice(0, 60) || "اسم النشاط", businessSpecializationLabel: String(saved.businessSpecializationLabel || "التخصص").trim().slice(0, 60) || "التخصص", pageLabels: normalisePageLabels(saved.pageLabels, pageIds, pages), dashboardCards: Array.isArray(saved.dashboardCards) ? saved.dashboardCards.filter((card) => card && typeof card.id === "string" && typeof card.label === "string" && typeof card.targetPage === "string").map((card) => ({ ...card, icon: String(card.icon || "▣"), enabled: card.enabled !== false })) : item.dashboardCards };
   });
