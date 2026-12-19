@@ -97,10 +97,10 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession}:Pro
  const clients={...defaults.clients,...asRecord(get("clients",defaults.clients))};
  const accounting={...defaults.accounting,...asRecord(get("accounting",defaults.accounting))};
  const hrSaved=asRecord(get("hr",defaults.hr)); const hr={...defaults.hr,...hrSaved,leaveTypes:Array.isArray(hrSaved.leaveTypes)&&hrSaved.leaveTypes.length?hrSaved.leaveTypes:defaults.hr.leaveTypes,leavePolicies:Array.isArray(hrSaved.leavePolicies)&&hrSaved.leavePolicies.length?hrSaved.leavePolicies:defaults.hr.leavePolicies};
- const coding={...defaults.coding,...asRecord(get("coding",defaults.coding))};
+ const coding:Record<string,unknown>={...defaults.coding,...asRecord(get("coding",defaults.coding))};
  const methods=asArray<PaymentMethod>(get("paymentMethods",[]),[]);
  const selectedPosMethods=Array.isArray(pos.allowedPaymentMethods)&&pos.allowedPaymentMethods.length?pos.allowedPaymentMethods:methods.map(method=>method.id);
- const posDevices=asArray<Record<string,unknown>>(pos.devices,[]);
+ const posDevices=asArray<Record<string,unknown>>(asRecord(pos).devices,[]);
  const addPosDevice=()=>{
   const name=newPosDeviceName.trim();
   const treasury=posDeviceTreasuries.find(t=>t.id===newPosDeviceTreasury&&t.branchId===newPosDeviceBranch);
