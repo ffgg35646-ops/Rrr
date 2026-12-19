@@ -1948,6 +1948,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [saving, setSaving] = useState(false);
     const [isDraggingFiles, setIsDraggingFiles] = useState(false);
     const [linkedRows, setLinkedRows] = useState<LinkedRow[]>([]);
+    const [allocationMode, setAllocationMode] = useState<"automatic" | "custom">("automatic");
     const [selectedId, setSelectedId] = useState("");
     const [search, setSearch] = useState("");
     const [filterType, setFilterType] = useState("");
@@ -2057,6 +2058,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       setSaving(false);
       setIsDraggingFiles(false);
       setLinkedRows([]);
+      setAllocationMode("automatic");
       setSelectedId("");
       setActionMenuId("");
       setMode("create");
@@ -2069,11 +2071,15 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const closeModal = () => setMode("list");
     const handlePartyChange = (nextPartyId: string) => {
       setPartyId(nextPartyId);
-      setLinkedRows(type === "قبض" ? distribute(nextPartyId, value) : []);
+      setLinkedRows(type === "قبض" && allocationMode === "automatic" ? distribute(nextPartyId, value) : []);
     };
     const handleAmountChange = (raw: string) => {
       setAmount(raw);
-      setLinkedRows(type === "قبض" && partyId ? distribute(partyId, Number(raw) || 0) : []);
+      if (type === "قبض" && partyId && allocationMode === "automatic") setLinkedRows(distribute(partyId, Number(raw) || 0));
+    };
+    const changeAllocationMode = (nextMode: "automatic" | "custom") => {
+      setAllocationMode(nextMode);
+      setLinkedRows(type === "قبض" && partyId && nextMode === "automatic" ? distribute(partyId, value) : []);
     };
     const addLinkedInvoice = () => {
       const nextInvoice = invoiceCandidates.find((entry) => !linkedRows.some((row) => row.invoiceId === entry.doc.id));
@@ -2091,6 +2097,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     };
     const fillOutstanding = () => {
       setAmount(outstanding.toFixed(2));
+      setAllocationMode("automatic");
       setLinkedRows(distribute(partyId, outstanding));
     };
     const readAttachment = (file: File): Promise<PartyAttachment> => new Promise((resolve, reject) => {
@@ -2115,6 +2122,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       if (!date) return feedback("تاريخ العملية مطلوب.", "error");
       if (!Number.isFinite(value) || value <= 0) return feedback("أدخل مبلغًا صحيحًا أكبر من صفر.", "error");
       if (!selectedMethod) return feedback("لا توجد طريقة دفع متاحة في إعدادات النظام.", "error");
+      if (!selectedTreasury || !selectedTreasury.active) return feedback("الرجاء تحديد خزينة أو حساب بنكي فعلي وربطه بطريقة الدفع قبل حفظ السند.", "error");
       if (files.some((file) => file.size > 2 * 1024 * 1024) || files.reduce((total, file) => total + file.size, 0) > 5 * 1024 * 1024) {
         return feedback("الحد الأقصى للمرفق الواحد 2 ميجابايت وإجمالي المرفقات 5 ميجابايت.", "error");
       }
@@ -2296,8 +2304,19 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         <div />
       </div>
       {type === "قبض" && partyId && <section className="payment-invoices-section">
-        <div className="payment-section-heading"><b>ربط الفواتير بالدفعة</b><span>الفواتير الفعلية المفتوحة لهذا العميل، مرتبة من الأقدم</span></div>
+        <div className="payment-section-heading"><b>توزيع الدفعة على الفواتير</b><span>المتبقي على فواتير العميل: {formatMoney(outstanding)}</span></div>
+        <div className="payment-allocation-mode" role="group" aria-label="طريقة توزيع الدفعة">
+          <button type="button" className={"payment-btn " + (allocationMode === "automatic" ? "payment-btn--primary" : "payment-btn--light")} aria-pressed={allocationMode === "automatic"} onClick={() => changeAllocationMode("automatic")}>توزيع تلقائي</button>
+          <button type="button" className={"payment-btn " + (allocationMode === "custom" ? "payment-btn--primary" : "payment-btn--light")} aria-pressed={allocationMode === "custom"} onClick={() => changeAllocationMode("custom")}>توزيع مخصص</button>
+          {allocationMode === "custom" && <button type="button" className="payment-btn payment-btn--light" onClick={addLinkedInvoice}>＋ إضافة فاتورة</button>}
+        </div>
+        {allocationMode === "automatic" && <p className="payment-allocation-hint">يتم توزيع المبلغ تلقائيًا على الفواتير غير المسددة من الأقدم إلى الأحدث.</p>}
         {renderAllocationRows()}
+        <div className="payment-allocation-summary">
+          <span>إجمالي المبلغ المستلم: <b>{formatMoney(value)}</b></span>
+          <span>الموزع على الفواتير: <b>{formatMoney(linkedTotal)}</b></span>
+          <span>رصيد غير موزع للعميل: <b>{formatMoney(unallocated)}</b></span>
+        </div>
         {linkedTotal > value + 0.009 && <p className="payment-validation-error">إجمالي التوزيع أكبر من مبلغ السند.</p>}
       </section>}
       <div className="payment-notes-section">
