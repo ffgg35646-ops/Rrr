@@ -3269,11 +3269,11 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       event.preventDefault();
       if (!category.trim() || !Number.isFinite(Number(amount)) || Number(amount) <= 0 || !date) return feedback("أدخل بندًا ومبلغًا وتاريخًا صحيحًا.", "error");
       if (kind === "مصروف" && !payer.trim()) return feedback("أدخل اسم الدافع أو الجهة التي قامت بالصرف.", "error");
-      if (kind === "مصروف" && !expenseAccounts.some((entry) => entry.code === expenseAccountCode)) return feedback("اختر حساب المصروف من شجرة الحسابات.", "error");
-      const treasury = issueTreasuries.find((entry) => entry.id === treasuryId);
-      if (!treasury) return feedback("الرجاء تحديد الخزنة أو الحساب البنكي.", "error");
+      if (!financeOperationAccounts.some((entry) => entry.code === expenseAccountCode)) return feedback("اختر حسابًا تفصيليًا نشطًا من شجرة الحسابات.", "error");
+      const treasury = availableOperationTreasuries.find((entry) => entry.id === treasuryId);
+      if (!treasury) return feedback(kind === "إيراد" ? "الرجاء تحديد خزينة أو حسابًا بنكيًا يسمح بالاستلام." : "الرجاء تحديد خزينة أو حسابًا بنكيًا يسمح بالصرف.", "error");
       if (expenseFiles.some((file) => file.size > 2 * 1024 * 1024) || expenseFiles.reduce((total, file) => total + file.size, 0) > 5 * 1024 * 1024) return feedback("الحد الأقصى للمرفق الواحد 2 ميجابايت وإجمالي المرفقات 5 ميجابايت.", "error");
-      const accountIndex = treasury.code === "1102" ? 1 : treasury.code === "1103" ? 2 : 0;
+      const accountIndex = treasury.type === "bank" ? 1 : 0;
       let attachments: Array<{name:string;type:string;size:number;dataUrl:string}> = [];
       try { attachments = await Promise.all(expenseFiles.map(readExpenseFile)); }
       catch (error) { return feedback(getUserFacingError(error, "تعذر قراءة المرفقات."), "error"); }
