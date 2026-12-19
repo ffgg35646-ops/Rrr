@@ -143,7 +143,7 @@ test("customer refund reduces the treasury and its cancellation restores the ori
 
 test("customer receipt supports partial allocation and keeps the unallocated remainder as customer credit", () => {
   let state = stateWithOpenCustomerInvoice();
-  state = applyShopOperation(state, operation("payment-partial-allocation", "voucher.create", {
+  state = applyShopOperation(state, operation("voucher.create", {
     voucher: {
       id: "customer-receipt-partial",
       code: "26-1-000004",
@@ -168,7 +168,7 @@ test("customer receipt supports partial allocation and keeps the unallocated rem
 
 test("customer receipt rejects allocations above the receipt amount or invoice due without partial mutation", () => {
   const state = stateWithOpenCustomerInvoice();
-  assert.throws(() => applyShopOperation(state, operation("payment-over-receipt", "voucher.create", {
+  assert.throws(() => applyShopOperation(state, operation("voucher.create", {
     voucher: {
       id: "customer-receipt-over",
       type: "قبض من عميل",
@@ -178,7 +178,7 @@ test("customer receipt rejects allocations above the receipt amount or invoice d
       allocations: [{ invoiceId: "payment-sale-invoice", amount: 11 }]
     }
   }, "payment-over-receipt-op")), /لا يمكن أن يتجاوز مبلغ السند/);
-  assert.throws(() => applyShopOperation(state, operation("payment-over-invoice", "voucher.create", {
+  assert.throws(() => applyShopOperation(state, operation("voucher.create", {
     voucher: {
       id: "customer-receipt-over-invoice",
       type: "قبض من عميل",
