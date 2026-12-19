@@ -5233,7 +5233,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const countDate = String(payload.date || opDate.slice(0, 10));
       if (!validDateOnly(countDate)) throw new Error("تاريخ الجرد غير صحيح.");
       const countTime = String(payload.time || opDate.slice(11, 16));
-      if (!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(countTime)) throw new Error("وقت الجرد غير صحيح.");
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(countTime)) throw new Error("وقت الجرد غير صحيح.");
       const counterpartAccountCode = String(payload.counterpartAccountCode || "5201");
       const counterpart = state.financeAccounts.find((account) => account.code === counterpartAccountCode && account.active);
       if (!counterpart || counterpart.code === "1201" || ["1", "2", "3", "4", "5", "11", "12", "21", "31", "41", "51", "52", "53", "54"].includes(counterpart.code)) {
