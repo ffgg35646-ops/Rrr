@@ -2,9 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [workspace, invoice] = await Promise.all([
+const [workspace, invoice, system] = await Promise.all([
   readFile(new URL("../components/erp-workspace.tsx", import.meta.url), "utf8"),
   readFile(new URL("../components/invoice-management-screen.tsx", import.meta.url), "utf8"),
+  readFile(new URL("../components/system-settings-screen.tsx", import.meta.url), "utf8"),
 ]);
 
 test("sales invoice settings are passed independently to the invoice screen", () => {
