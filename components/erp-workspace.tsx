@@ -320,6 +320,12 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
   const currentRoleLower = currentRoleName.toLowerCase();
   const canViewPurchaseCost = ["owner","admin","مدير النظام","المالك"].includes(currentRoleLower) ||
     Boolean(snapshot.systemSettings.roles.find((entry) => entry.name === currentRoleName)?.permissions?.["المخزون"]?.viewPurchaseCost);
+  const isPrivilegedRole = ["owner","admin","مدير النظام","المالك"].includes(currentRoleLower);
+  const currentRolePermissions = snapshot.systemSettings.roles.find((entry) => entry.name === currentRoleName)?.permissions || {};
+  const posSessionPermission = currentRolePermissions["جلسات نقاط البيع"] || currentRolePermissions["نقاط البيع"];
+  const canViewPosSessions = isPrivilegedRole || !posSessionPermission || posSessionPermission.view !== false;
+  const canAddPosSessions = isPrivilegedRole || !posSessionPermission || posSessionPermission.add !== false;
+  const canEditPosSessions = isPrivilegedRole || !posSessionPermission || posSessionPermission.edit !== false;
   const activeParties = snapshot.parties.filter((party) => !party.off);
   const activeSellers = snapshot.sellers.filter((seller) => !seller.off);
   const preferences = snapshot.systemSettings.preferences || {};
@@ -2716,7 +2722,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       update({ payments: [...cart.payments, buildPosPayment(method, Math.max(0, total - paid))] });
     return <div className="pos-shell">
       <style>{".pos-shell{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:12px;min-height:calc(100vh - 170px)}.pos-main,.pos-side{background:var(--erp-card,#fff);border:1px solid var(--erp-line,#e5e7eb);border-radius:12px;min-width:0;overflow:hidden}.pos-main{display:flex;flex-direction:column}.pos-tabs,.pos-cart-tabs{display:flex;gap:6px;flex-wrap:wrap;padding:10px;background:var(--erp-soft,#f4f6fb)}.pos-tabs button,.pos-cart-tabs button,.pos-chip{border:1px solid var(--erp-line,#e5e7eb);border-radius:8px;padding:8px 12px;background:var(--erp-card,#fff);cursor:pointer}.pos-tabs button.active,.pos-cart-tabs button.active{background:var(--erp-primary,#4f46e5);color:#fff}.pos-content{padding:12px;overflow:auto;flex:1}.pos-toolbar{display:grid;grid-template-columns:1fr 190px;gap:8px}.pos-products{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:9px;margin-top:12px}.pos-product{border:1px solid var(--erp-line,#e5e7eb);border-radius:10px;padding:12px;text-align:right;background:var(--erp-card,#fff);cursor:pointer;display:grid;gap:6px}.pos-product:disabled{opacity:.45;cursor:not-allowed}.pos-product strong{color:var(--erp-primary,#4f46e5)}.pos-categories{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.pos-chip.active{background:var(--erp-soft,#eef2ff);border-color:var(--erp-primary,#4f46e5)}.pos-side{display:flex;flex-direction:column}.pos-cart-list{padding:8px;overflow:auto;flex:1;min-height:170px}.pos-line{display:grid;grid-template-columns:1fr auto;gap:8px;padding:10px;border-bottom:1px solid var(--erp-line,#e5e7eb);cursor:pointer}.pos-line.active{background:var(--erp-soft,#eef2ff)}.pos-line small{display:block;color:var(--erp-muted,#667085);margin-top:4px}.pos-actions{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;padding:8px}.pos-actions button{padding:8px 3px}.pos-total{display:flex;justify-content:space-between;padding:9px 12px;border-top:1px solid var(--erp-line,#e5e7eb)}.pos-pay{margin:8px;background:#16a34a;color:white;border:0;border-radius:9px;padding:14px;font-weight:700;font-size:17px;cursor:pointer}.pos-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.pos-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px;border-bottom:1px solid var(--erp-line,#e5e7eb)}.pos-modal{position:fixed;z-index:1000;inset:0;background:#0008;display:flex;align-items:flex-start;justify-content:center;padding:24px;overflow:auto}.pos-dialog{width:min(760px,100%);background:var(--erp-card,#fff);color:var(--erp-text,#202938);border-radius:12px;padding:18px;box-shadow:0 15px 50px #0003}.pos-payment{display:grid;grid-template-columns:1fr 160px 70px;gap:8px;align-items:center;margin:8px 0}.pos-receipt{max-width:360px;margin:auto;background:#fff;color:#111;padding:18px;font-size:13px}.pos-receipt table{width:100%;border-collapse:collapse}.pos-receipt td,.pos-receipt th{border-bottom:1px solid #ddd;padding:6px 3px;text-align:right}.pos-muted{color:var(--erp-muted,#667085)}@media(max-width:850px){.pos-shell{grid-template-columns:1fr}.pos-toolbar{grid-template-columns:1fr}}@media print{body *{visibility:hidden!important}.pos-receipt-sheet,.pos-receipt-sheet *{visibility:visible!important}.pos-receipt-sheet{position:fixed!important;inset:0 auto auto 0!important;width:80mm!important;max-width:80mm!important;margin:0!important;padding:8px!important;box-shadow:none!important}.pos-receipt-toolbar{display:none!important}.pos-receipt-modal,.pos-receipt-dialog,.pos-receipt-stage{position:static!important;display:block!important;width:auto!important;max-width:none!important;margin:0!important;padding:0!important;background:#fff!important;box-shadow:none!important;overflow:visible!important}}"} </style>
-      <div className="pos-main">{!activeShift && <div className="erp-message">لا توجد وردية مفتوحة للكاشير الحالي في هذا الفرع؛ افتح وردية قبل تسجيل أي عملية بيع.</div>}{activeShift && <div className="erp-toolbar"><div className="erp-message">الجلسة: {activeShift.code || activeShift.id.slice(-8)} · الجهاز: {activeShift.deviceName || "غير محدد"} · صندوق النقدية: {activeShift.posTreasuryName || "حسب طريقة الدفع"}</div><Action type="button" kind="secondary" onClick={() => onNavigate?.("الورديات")}>إغلاق الجلسة وتسليم العهدة</Action></div>}<div className="pos-tabs"><button className={tab === "products" ? "active" : ""} onClick={() => setTab("products")}>المنتجات</button><button className={tab === "customers" ? "active" : ""} onClick={() => setTab("customers")}>العميل</button><button className={tab === "invoices" ? "active" : ""} onClick={() => setTab("invoices")}>الفواتير</button></div>
+      <div className="pos-main">{!activeShift && <div className="erp-message">لا توجد وردية مفتوحة للكاشير الحالي في هذا الفرع؛ افتح وردية قبل تسجيل أي عملية بيع.</div>}{activeShift && <div className="erp-toolbar"><div className="erp-message">الجلسة: {activeShift.code || activeShift.id.slice(-8)} · الجهاز: {activeShift.deviceName || "غير محدد"} · صندوق النقدية: {activeShift.posTreasuryName || "حسب طريقة الدفع"}</div>{canEditPosSessions && <Action type="button" kind="secondary" onClick={() => onNavigate?.("الورديات")}>إغلاق الجلسة وتسليم العهدة</Action>}</div>}<div className="pos-tabs"><button className={tab === "products" ? "active" : ""} onClick={() => setTab("products")}>المنتجات</button><button className={tab === "customers" ? "active" : ""} onClick={() => setTab("customers")}>العميل</button><button className={tab === "invoices" ? "active" : ""} onClick={() => setTab("invoices")}>الفواتير</button></div>
         <div className="pos-content">
           {tab === "products" && <><div className="pos-toolbar"><TextInput value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { const barcode = search.trim();
                 const parent = activeItems.find((x) => x.bar === barcode || x.code.toLowerCase() === barcode.toLowerCase());
@@ -6071,6 +6077,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         feedback("تم إغلاق الوردية وحساب الفرق" + (selectedClosingShift?.posTreasuryId ? " وترحيل العهدة إلى وجهاتها." : "."));
       }
     };
+    if (!canViewPosSessions) return <Panel title="جلسات نقاط البيع">ليس لديك صلاحية عرض جلسات نقاط البيع.</Panel>;
     return <>
       <SummaryCards items={[
         ["الورديات المفتوحة", openShifts.length],
@@ -6079,7 +6086,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         ["أجهزة نقاط البيع النشطة", activePosDevices.length]
       ]} />
       {!activePosDevices.length && <div className="erp-message">لم يتم إعداد أجهزة نقاط البيع بعد. أضف جهازًا من الإعدادات ← نقاط البيع، واربطه بصندوق نقاط بيع نقديًا.</div>}
-      <Panel title="فتح وردية كاشير" hint="تسجيل الكاشير والفرع والجهاز وعهدة البداية">
+      {canAddPosSessions && <Panel title="فتح وردية كاشير" hint="تسجيل الكاشير والفرع والجهاز وعهدة البداية">
         <form className="erp-form-grid" onSubmit={openShift}>
           <Field label="اسم الكاشير"><TextInput value={cashier} onChange={(event) => setCashier(event.target.value)} required /></Field>
           <Field label="الفرع"><SelectInput value={branchId} onChange={(event) => {setBranchId(event.target.value);setDeviceId("");setOpeningTreasuryId("");}} required>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field>
@@ -6089,18 +6096,18 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           {selectedPosTill && <div className="erp-message">صندوق الجهاز: {selectedPosTill.name}. ستُسجل عهدة البداية كتحويل داخلي إلى صندوق الجهاز.</div>}
           <div className="erp-form-actions"><Action type="submit">فتح الوردية</Action></div>
         </form>
-      </Panel>
+      </Panel>}
       <Panel title="الورديات المفتوحة" hint="كل فاتورة بيع تُربط بالوردية والجهاز والكاشير">
         <DataTable headers={["رقم الجلسة","الكاشير","الفرع","الجهاز","وقت الفتح","عهدة البداية","مبيعات نقدية","النقدية المتوقعة","الإجراء"]}>
           {openShifts.map((shift) => <tr key={shift.id}>
             <td>{shift.code || shift.id.slice(-8)}</td><td>{shift.cashier}</td><td>{activeBranches.find((branch) => branch.id === shift.branchId)?.n || "—"}</td>
             <td>{shift.deviceName || "غير محدد"}</td><td>{new Date(shift.openedAt).toLocaleString("ar-EG")}</td><td>{formatMoney(shift.openingCash)}</td>
             <td>{formatMoney(cashForShift(shift.id))}</td><td>{formatMoney(expectedForShift(shift))}</td>
-            <td><Action onClick={() => beginClosing(shift)}>إغلاق وتسوية</Action></td>
+            <td>{canEditPosSessions && <Action onClick={() => beginClosing(shift)}>إغلاق وتسوية</Action>}</td>
           </tr>)}
           {!openShifts.length && <Empty>لا توجد ورديات مفتوحة.</Empty>}
         </DataTable>
-        {selectedClosingShift && <form className="erp-form-grid" onSubmit={closeShift}>
+        {selectedClosingShift && canEditPosSessions && <form className="erp-form-grid" onSubmit={closeShift}>
           <h3>إغلاق الجلسة {selectedClosingShift.code || selectedClosingShift.id.slice(-8)}</h3>
           <Field label="الكاشير"><TextInput value={selectedClosingShift.cashier} readOnly /></Field>
           <Field label="الجهاز"><TextInput value={selectedClosingShift.deviceName || "غير محدد"} readOnly /></Field>
