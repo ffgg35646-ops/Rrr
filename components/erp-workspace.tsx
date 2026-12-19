@@ -2472,14 +2472,13 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       const activeShiftForBranch = snapshot.cashierShifts.find((shift) =>
         shift.cashier === username && shift.branchId === targetBranchId && shift.status === "مفتوحة"
       );
-      const options = snapshot.treasuries.filter((treasury) =>
+      const deviceTillId = method.accountType === "الخزائن النقدية" ? activeShiftForBranch?.posTreasuryId : undefined;
+      return snapshot.treasuries.filter((treasury) =>
         treasury.active && treasury.branchId === targetBranchId && treasury.receive &&
         (method.accountType === "الحسابات البنكية" ? treasury.type === "bank" :
-          method.accountType === "الخزائن النقدية" ? treasury.type === "cash" : false)
-      ).filter((treasury) => !method.treasuryId || treasury.id === method.treasuryId);
-      return method.accountType === "الخزائن النقدية" && activeShiftForBranch?.posTreasuryId
-        ? options.filter((treasury) => treasury.id === activeShiftForBranch.posTreasuryId)
-        : options;
+          method.accountType === "الخزائن النقدية" ? treasury.type === "cash" : false) &&
+        (deviceTillId ? treasury.id === deviceTillId : !method.treasuryId || treasury.id === method.treasuryId)
+      );
     };
     const buildPosPayment = (method: typeof posPaymentMethodsForUI[number], amount: number): Payment => {
       const activeShiftForBranch = snapshot.cashierShifts.find((shift) =>
@@ -2620,7 +2619,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         if (payment.paymentMethodId && !method) return feedback("إحدى طرق الدفع لم تعد متاحة في إعدادات نقاط البيع.", "error");
         const usesDeviceTill = payment.account === 0 && Boolean(activeShift.posTreasuryId) && payment.treasuryId === activeShift.posTreasuryId;
         if (method?.treasuryId && payment.treasuryId !== method.treasuryId && !usesDeviceTill) return feedback("الحساب المختار لا يطابق الحساب الثابت لطريقة " + method.name + ".", "error");
-        const treasuryId = method?.treasuryId || payment.treasuryId || "";
+        const treasuryId = usesDeviceTill ? payment.treasuryId || "" : method?.treasuryId || payment.treasuryId || "";
         const options = method ? paymentTreasuriesForMethod(method, branchId) : [];
         if (method && !method.treasuryId && options.length && !treasuryId) return feedback("اختر الخزينة أو الحساب البنكي لطريقة " + method.name + ".", "error");
         if (treasuryId) {
