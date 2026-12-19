@@ -1,7 +1,7 @@
 "use client";
 
 import { useDeferredValue, useEffect, useMemo, useState, type ChangeEvent, type FormEvent, type ReactNode, type ButtonHTMLAttributes } from "react";
-import { formatMoney, getItemStock, type InvoiceDoc, type InvoiceDraft, type InvoiceLine, type ShopItem, type ShopSnapshot } from "@/lib/shop-data";
+import { formatMoney, getItemStock, type InvoiceDoc, type InvoiceDraft, type InvoiceLine, type PaymentPart, type ShopItem, type ShopSnapshot } from "@/lib/shop-data";
 import { printDocument, saveDocumentPdf } from "@/lib/desktop-print";
 import CustomFieldsEditor from "@/components/custom-fields-editor";
 import { resolveCustomFieldTemplate, type CustomFieldDefinition } from "@/lib/custom-fields";
@@ -765,7 +765,7 @@ export default function InvoiceManagementScreen(props: Props) {
       const sourceTotals = sourceDoc.cart.reduce((sum, line) => sum + amount(line.q) * amount(line.p), 0);
       if (sourceTotals <= 0) return tell("تعذر حساب قيمة الفاتورة الأصلية.", true);
     }
-    const paidParts = !isReturn
+    const paidParts: PaymentPart[] | undefined = !isReturn
       ? paymentMode === "credit" ? undefined
         : paymentMode === "partial"
           ? paymentAmounts.map((value, account) => {
