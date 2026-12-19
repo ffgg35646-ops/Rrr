@@ -304,3 +304,11 @@ test("payroll slips support individual editable salary lines and employee sharin
   assert.match(screen, /navigator\.share/);
   assert.match(screen, /wa\.me\//);
 });
+
+
+test("employee records do not require creating a login account", () => {
+  const screen = readFileSync(new URL("../components/hrms-screen.tsx", import.meta.url), "utf8");
+  assert.match(screen, /إضافة سجل موظف \(لا ينشئ حساب دخول\)/);
+  assert.match(screen, /حساب دخول مرتبط \(اختياري\)/);
+  assert.match(screen, /optional-text/);
+});
