@@ -4711,10 +4711,14 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
             String(entry.branchId || source.branchId || branchId) === String(line.branchId || branchId)
           );
           if (!sourceLine) throw new Error("لا يمكن إرجاع صنف أو متغير من فرع غير مطابق للفاتورة الأصلية.");
-          if (Math.abs(Number(line.p) - Number(sourceLine.p)) > 0.0001) throw new Error("سعر المرتجع يجب أن يطابق سعر الصنف في الفاتورة الأصلية.");
+          const sourceUnitFactor = Math.max(0.000001, Number(sourceLine.unitFactor || 1));
+          const returnUnitFactor = Math.max(0.000001, Number(line.unitFactor || 1));
+          const sourceBasePrice = Number(sourceLine.p) / sourceUnitFactor;
+          const returnBasePrice = Number(line.p) / returnUnitFactor;
+          if (Math.abs(returnBasePrice - sourceBasePrice) > 0.0001) throw new Error("سعر المرتجع يجب أن يطابق سعر الوحدة الأساسية في الفاتورة الأصلية.");
           line.branchId = String(line.branchId || sourceLine.branchId || source.branchId || branchId);
-          line.cost = Number(sourceLine.cost) || 0;
-          return Number(line.q) * Number(sourceLine.p);
+          line.cost = (Number(sourceLine.cost) || 0) / sourceUnitFactor * returnUnitFactor;
+          return Number(line.q) * Number(line.p);
         });
         const expectedReturnDiscount = sourceGross > 0
           ? Math.round((Number(source.disc || 0) * returnedGross / sourceGross) * 100) / 100
