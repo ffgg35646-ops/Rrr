@@ -3470,14 +3470,18 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
     });
     const configuredExpenseCategories = Array.isArray(preferences.expenseCategories) ? preferences.expenseCategories as Array<{id:string;name:string;account?:string;taxId?:string}> : [];
     const configuredExpenseTaxes = Array.isArray(preferences.taxRates) ? preferences.taxRates as Array<{id:string;name:string;rate:number;included?:boolean}> : [];
-    const selectedExpense = snapshot.expenses.find((entry) => entry.id === selectedExpenseId);
+    const expenseBranchOf = (entry: ShopSnapshot["expenses"][number]) =>
+      String(entry.branchId || snapshot.treasuries.find((treasury) => treasury.id === entry.treasuryId)?.branchId || activeBranches[0]?.id || "");
+    const selectedExpense = snapshot.expenses.find((entry) => entry.id === selectedExpenseId && expenseBranchOf(entry) === expenseBranchId);
     const selectedExpenseJournal = selectedExpense ? snapshot.journalEntries.find((entry) => entry.id === "expense-journal:" + selectedExpense.id) : undefined;
     const entries = snapshot.expenses.filter((entry) =>
+      expenseBranchOf(entry) === expenseBranchId &&
       (!from || entry.date >= from) && (!to || entry.date <= to) &&
       [entry.category, entry.note, entry.payer || "", entry.paymentMethod || ""].join(" ").toLowerCase().includes(searchText.trim().toLowerCase())
     ).slice().sort((left, right) => right.date.localeCompare(left.date));
     const vouchers = snapshot.vouchers.filter((voucher) =>
       (voucher.type === "صرف لمورد" || voucher.type === "قبض من مورد") &&
+      String(voucher.branchId || snapshot.parties.find((party) => party.id === voucher.partyId)?.branchId || activeBranches[0]?.id || "") === supplierBranchId &&
       (!from || voucher.date >= from) && (!to || voucher.date <= to) &&
       [voucher.code || voucher.id, snapshot.parties.find((party) => party.id === voucher.partyId)?.n || "", voucher.note || "", voucher.methodName || ""]
         .join(" ").toLowerCase().includes(supplierSearch.trim().toLowerCase())
