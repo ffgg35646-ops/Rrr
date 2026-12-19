@@ -25,7 +25,7 @@ const operationModules: Record<string, string> = {
   "project.save": "المشاريع والمهام", "project.delete": "المشاريع والمهام",
   "project.task.save": "المشاريع والمهام", "project.task.status": "المشاريع والمهام",
   "project.task.comment": "المشاريع والمهام", "project.task.delete": "المشاريع والمهام",
-  "hrms.save": "الموارد البشرية", "hrms.status": "الموارد البشرية", "hrms.loan.repayment": "الموارد البشرية", "hrms.payroll.run": "الموارد البشرية",
+  "hrms.save": "الموارد البشرية", "hrms.status": "الموارد البشرية", "hrms.loan.repayment": "الموارد البشرية", "hrms.payroll.run": "الموارد البشرية", "hrms.payroll.payment": "الموارد البشرية", "hrms.payroll.payment.delete": "الموارد البشرية", "hrms.payroll.unapprove": "الموارد البشرية", "hrms.payroll.run.delete": "الموارد البشرية",
   "business.record.save": "الأنظمة المتخصصة", "business.record.delete": "الأنظمة المتخصصة",
   "user.save": "المستخدمون", "user.toggle": "المستخدمون", "branch.save": "الفروع",
   "branch.toggle": "الفروع", "seller.save": "البائعون", "seller.toggle": "البائعون",
@@ -149,6 +149,19 @@ export function canAccessHRMSOperation(snapshot: ShopSnapshot, access: AccessCon
     if (access.branchId === "*") return true;
     const ids = Array.isArray(payload.employeeIds) ? payload.employeeIds.map(String) : [];
     return ids.length > 0 && ids.every((id) => snapshot.hrms.employees.some((employee) => employee.id === id && String(employee.branchId || "") === access.branchId));
+  }
+  if (["hrms.payroll.payment","hrms.payroll.payment.delete","hrms.payroll.unapprove","hrms.payroll.run.delete"].includes(operation.type)) {
+    if (access.branchId === "*") return true;
+    const records = operation.type === "hrms.payroll.payment"
+      ? (Array.isArray(payload.payments) ? payload.payments as Array<Record<string, unknown>> : []).map(item => snapshot.hrms.payroll.find(row => row.id === String(item.recordId || "")))
+      : operation.type === "hrms.payroll.run.delete"
+        ? snapshot.hrms.payroll.filter(row => row.runId === String(payload.runId || ""))
+        : [snapshot.hrms.payroll.find(row => row.id === String(payload.recordId || ""))];
+    return records.length > 0 && records.every(record => {
+      if (!record?.employeeId) return false;
+      const employee = snapshot.hrms.employees.find(row => row.id === String(record.employeeId));
+      return Boolean(employee && String(employee.branchId || "") === access.branchId);
+    });
   }
   if (operation.type === "hrms.save" && kind === "shifts") return false;
   if (access.branchId === "*") return true;
