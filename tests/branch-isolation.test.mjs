@@ -112,6 +112,34 @@ test("shared customer definitions keep independent receivable balances per branc
   assert.equal(customer.bal, 50);
 });
 
+
+test("branch-specific expenses can use an assigned shared bank but cannot borrow another branch cash treasury", () => {
+  let state = branchState();
+  state = addBranch(state, "branch-shared", "الفرع الثاني", PARTNERS, PRODUCTS);
+  state = applyShopOperation(state, op("expense-shared-bank-save", "finance.treasury.save", {
+    treasury: {
+      id: "bank-shared-expense", name: "حساب بنكي مشترك", code: "1102",
+      type: "bank", branchId: "branch-main", branchIds: ["branch-main", "branch-shared"],
+      receive: true, issue: true, active: true
+    }
+  }));
+  state = applyShopOperation(state, op("expense-shared-branch", "expense.create", {
+    kind: "مصروف", category: "مصروف فرع ثاني", account: 1, accountCode: "5101",
+    generalAccountSelection: true, treasuryId: "bank-shared-expense", branchId: "branch-shared",
+    amount: 25, taxRate: 0, date: "2026-12-19", payer: "الإدارة", paymentMethod: "تحويل بنكي"
+  }));
+  const expense = state.expenses.find((entry) => entry.id === "expense-shared-branch");
+  const journal = state.journalEntries.find((entry) => entry.id === "expense-journal:expense-shared-branch");
+  assert.equal(expense?.branchId, "branch-shared");
+  assert.equal(journal?.branchId, "branch-shared");
+
+  assert.throws(() => applyShopOperation(state, op("expense-cross-branch-cash", "expense.create", {
+    kind: "مصروف", category: "مصروف غير مسموح", account: 0, accountCode: "5101",
+    generalAccountSelection: true, treasuryId: "treasury-main", branchId: "branch-shared",
+    amount: 5, taxRate: 0, date: "2026-12-19", payer: "الإدارة", paymentMethod: "نقدي"
+  })), /غير متاح للفرع المختار/);
+});
+
 test("a bank account can be shared by assigned branches but a cash treasury cannot", () => {
   let state = branchState();
   state = addBranch(state, "branch-shared", "الفرع الثاني", PARTNERS, PRODUCTS);
