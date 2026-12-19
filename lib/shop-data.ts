@@ -1688,7 +1688,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const closingCash = Math.round(Number(payload.closingCash) * 100) / 100;
       if (!shift || shift.status !== "مفتوحة") throw new Error("الوردية غير موجودة أو مغلقة بالفعل.");
       if (!Number.isFinite(closingCash) || closingCash < 0) throw new Error("النقدية الفعلية غير صحيحة.");
-      const cashMovements = state.docs.filter((doc) => doc.shiftId === shift.id && doc.status !== "cancelled" && !doc.cancelledAt && !doc.off).reduce((total, doc) => {
+      const cashMovements = state.docs.filter((doc) => doc.shiftId === shift.id && doc.status !== "cancelled" && !doc.cancelledAt).reduce((total, doc) => {
         const cashAmount = Array.isArray(doc.paymentParts)
           ? doc.paymentParts.filter((part) => Number(part.account) === 0 && (!shift.posTreasuryId || !part.treasuryId || part.treasuryId === shift.posTreasuryId)).reduce((sum, part) => sum + Number(part.amount || 0), 0)
           : (Number(doc.pay) === 0 ? Math.max(0, Number(doc.paidAmount ?? doc.total ?? 0) - (doc.name === "مرتجع مبيعات" ? Number(doc.returnDueOffset || 0) : 0)) : 0);
@@ -5301,7 +5301,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
             : Number(sourceInvoice.pay) >= 0 ? Number(sourceInvoice.total || 0) : 0;
         const sourceDue = Math.max(0, Math.round((Number(sourceInvoice.total || 0) - sourcePaid) * 100) / 100);
         const priorOffsets = totalOf(state.docs.filter((entry) =>
-          entry.refId === sourceInvoice.id && entry.status !== "cancelled" && !entry.cancelledAt && !entry.off &&
+          entry.refId === sourceInvoice.id && entry.status !== "cancelled" && !entry.cancelledAt &&
           (entry.name === "مرتجع مبيعات" || entry.name === "مرتجع مشتريات")
         ), (entry) => Number(entry.returnDueOffset ?? (Number(entry.pay) < 0 ? entry.total : 0)));
         // Apply the return against the original invoice's actual remaining balance first,
@@ -6644,7 +6644,7 @@ export function getAvailableReturnQuantity(state: ShopSnapshot, sourceId: string
   if (!source) return 0;
   const matches = (line: InvoiceLine) => line.itemId === itemId && String(line.variantId || "") === String(variantId || "");
   const sold = totalOf(source.cart.filter(matches), (x) => Number(x.q) * Number(x.unitFactor || 1));
-  const returned = totalOf(state.docs.filter((x) => x.refId === sourceId && x.status !== "cancelled" && !x.cancelledAt && !x.off), (doc: InvoiceDoc) =>
+  const returned = totalOf(state.docs.filter((x) => x.refId === sourceId && x.status !== "cancelled" && !x.cancelledAt), (doc: InvoiceDoc) =>
     totalOf(doc.cart.filter(matches), (x: InvoiceLine) => Number(x.q) * Number(x.unitFactor || 1))
   );
   return Math.max(0, sold - returned);
