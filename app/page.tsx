@@ -874,6 +874,38 @@ export default function HomePage() {
         const savedCatalog = await db.kv.get("platformCatalog");
         const startupCatalog = savedCatalog?.value ? normalisePlatformCatalog(savedCatalog.value) : DEFAULT_PLATFORM_CATALOG;
         if (savedCatalog?.value) setPlatformCatalog(startupCatalog);
+        // Consume the short-lived Google OAuth result from the URL fragment.
+        // Fragments are never sent to the server or included in HTTP referrer headers.
+        if (!desktop && window.location.hash.startsWith("#google_session=")) {
+          try {
+            const encoded = window.location.hash.slice("#google_session=".length);
+            const binary = window.atob(encoded.replace(/-/g, "+").replace(/_/g, "/"));
+            const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+            const googleSession = JSON.parse(new TextDecoder().decode(bytes)) as AuthSession;
+            if (!googleSession.token || !googleSession.user?.id || !googleSession.user?.username) throw new Error("جلسة Google غير مكتملة.");
+            await db.kv.put({ key: "auth", value: googleSession });
+            window.history.replaceState(null, "", window.location.pathname + window.location.search);
+            setLicenseStatus("trial");
+            setAuth(googleSession);
+            setLoginNotice("تم تسجيل الدخول باستخدام Google بنجاح.");
+          } catch {
+            setLoginError("تعذر استكمال تسجيل الدخول باستخدام Google. حاول مرة أخرى.");
+            window.history.replaceState(null, "", window.location.pathname + window.location.search);
+          }
+        }
+        const googleError = new URLSearchParams(window.location.search).get("google_error");
+        if (googleError) {
+          const messages: Record<string, string> = {
+            missing_config: "تسجيل Google غير مهيأ بعد. يلزم ضبط GOOGLE_CLIENT_ID وGOOGLE_CLIENT_SECRET.",
+            invalid_state: "انتهت صلاحية محاولة تسجيل Google أو لم يتم التحقق منها. حاول مرة أخرى.",
+            token_exchange_failed: "تعذر التواصل مع Google للتحقق من الحساب.",
+            unverified_email: "يجب أن يكون بريد Google مؤكدًا حتى تتمكن من تسجيل الدخول.",
+            account_disabled: "هذا الحساب موقوف. تواصل مع مدير المنشأة.",
+            callback_failed: "تعذر إكمال تسجيل الدخول باستخدام Google. حاول مرة أخرى."
+          };
+          setLoginError(messages[googleError] || "تعذر تسجيل الدخول باستخدام Google.");
+          window.history.replaceState(null, "", window.location.pathname);
+        }
         // Restore the saved login immediately, before any network request for catalog updates.
         const savedAuth = await db.kv.get("auth");
         if (savedAuth?.value && !desktop && !(savedAuth.value as AuthSession).localUser) {
