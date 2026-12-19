@@ -163,3 +163,52 @@ test("annual-leave-exempt requests do not consume paid annual leave entitlement"
   assert.equal(approved.hrms.leaves.find(row => row.id === "leave-sick").status, "معتمد");
   assert.equal(approved.hrms.leaves.filter(row => row.status === "معتمد" && row.deductAnnualBalance !== "لا").reduce((sum,row) => sum + Number(row.days || 0), 0), 1);
 });
+
+
+test("payroll run prorates contract salary by the active days and posts accrual before bank settlement", () => {
+  const state = setup();
+  state.hrms.payroll = [];
+  state.balances[1] = 10000;
+  state.hrms.contracts.push({
+    id: "contract-prorated", employeeId: "employee-1", status: "نشط",
+    startDate: "2026-12-20", endDate: "2027-12-19", basicSalary: 10000,
+    allowances: 1500, deductions: 600,
+    salaryItems: [
+      { id: "base", name: "الراتب الأساسي", kind: "earning", amount: 10000 },
+      { id: "housing", name: "بدل سكن", kind: "earning", amount: 1000 },
+      { id: "transport", name: "بدل نقل", kind: "earning", amount: 500 },
+      { id: "medical", name: "تأمين طبي", kind: "deduction", amount: 600 }
+    ]
+  });
+  let next = applyShopOperation(state, op("payroll-run-prorate", "hrms.payroll.run", {
+    runName: "مسير ديسمبر", month: "2026-12", dueDate: "2026-12-31",
+    employeeIds: ["employee-1"], criteria: "عام", branch: "*", department: "*"
+  }));
+  const payslip = next.hrms.payroll.find(row => row.runId === "payroll-run-prorate");
+  assert.equal(payslip.prorationDays, 12);
+  assert.equal(payslip.basic, 4000);
+  assert.equal(payslip.allowances, 600);
+  assert.equal(payslip.deductions, 240);
+  assert.equal(payslip.net, 4360);
+
+  next = applyShopOperation(next, op("payroll-approve-prorate", "hrms.status", {
+    kind: "payroll", recordId: payslip.id, status: "معتمد"
+  }));
+  const accrual = next.journalEntries.find(entry => entry.id === "payroll-accrual:" + payslip.id);
+  assert.ok(accrual);
+  assertBalanced(accrual);
+  assert.equal(accrual.lines.find(line => line.account === "5102").debit, 4600);
+  assert.equal(accrual.lines.find(line => line.account === "2102").credit, 4360);
+  assert.equal(next.exp, 4600);
+
+  next = applyShopOperation(next, op("payroll-pay-prorate", "hrms.status", {
+    kind: "payroll", recordId: payslip.id, status: "تم الصرف", account: 1
+  }));
+  const settlement = next.journalEntries.find(entry => entry.id === "payroll-pay-prorate");
+  assertBalanced(settlement);
+  assert.equal(settlement.lines.find(line => line.account === "2102").debit, 4360);
+  assert.equal(settlement.lines.find(line => line.account === "1102").credit, 4360);
+  assert.equal(next.balances[1], 5640);
+  assert.equal(next.exp, 4600);
+  assert.equal(next.hrms.payroll.find(row => row.id === payslip.id).status, "تم الصرف");
+});
