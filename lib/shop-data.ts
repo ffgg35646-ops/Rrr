@@ -2101,6 +2101,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!input || !Array.isArray(input.lines) || !input.lines.length) throw new Error("أضف صنفًا واحدًا على الأقل لطلب الشراء.");
       const supplier = findParty(state, input.partyId, 0);
       const branchId = String(input.branchId || "");
+      if (!branchId || !state.branches.some((branch) => branch.id === branchId && !branch.off)) throw new Error("اختر فرعًا نشطًا لطلب الشراء.");
+      if (!isPartyAvailableInBranch(state, supplier, branchId)) throw new Error("المورد غير مرتبط بقائمة الشركاء المتاحة لهذا الفرع.");
       const preferences = state.systemSettings.preferences || {};
       const purchaseSettings = preferences.purchases && typeof preferences.purchases === "object" ? preferences.purchases as Record<string, unknown> : {};
       const configuredTaxes = Array.isArray(preferences.taxRates) ? preferences.taxRates as Array<{ id?: string; name?: string; rate?: number; included?: boolean }> : [];
@@ -2111,6 +2113,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       let subtotal = 0;
       const lines = input.lines.map((line) => {
         const item = findItem(state, String(line.itemId));
+        if (!isItemAvailableInBranch(state, item, branchId)) throw new Error("الصنف غير متاح ضمن قائمة منتجات هذا الفرع: " + item.n);
         const variantId = String((line as PurchaseOrderLine & { variantId?: string }).variantId || "");
         const variant = variantId ? item.variants?.find((entry) => entry.id === variantId) : undefined;
         if ((variantId && !variant) || (item.variants?.length && !variant)) throw new Error("اختر متغيرًا صحيحًا للصنف.");
@@ -2256,6 +2259,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const units = Array.isArray(item.units) ? item.units : [];
       const components = Array.isArray(item.components) ? item.components : [];
       const previousItem = state.items.find((entry) => entry.id === String(item.id || ""));
+      const primaryProductList = String(state.branches.find((branch) => branch.primary && !branch.off)?.productList || state.systemSettings.productLists?.[0] || "");
+      const productList = String(item.productList || previousItem?.productList || primaryProductList);
+      if (productList && !state.systemSettings.productLists.includes(productList)) throw new Error("قائمة المنتجات المحددة للصنف غير موجودة.");
       if (previousItem?.units?.length) {
         const referencedUnitIds = new Set<string>();
         for (const document of [...state.docs, ...state.quotes, ...(state.invoiceDrafts || [])]) {
@@ -2381,6 +2387,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           ...(Number.isFinite(Number(unit.cost)) && Number(unit.cost) >= 0 ? { cost: Number(unit.cost) } : {})
         })),
         kind,
+        productList: productList || undefined,
         components: cleanComponents,
         cost: Math.round(recipeCost * 100) / 100,
         price: Number(item.price) || 0,
@@ -4702,6 +4709,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const party = findParty(state, input.partyId, 1);
       const branchId = String(input.branchId || state.branches.find((entry) => entry.primary && !entry.off)?.id || "");
       if (!branchId || !state.branches.some((entry) => entry.id === branchId && !entry.off)) throw new Error("اختر فرعًا نشطًا.");
+      if (!isPartyAvailableInBranch(state, party, branchId)) throw new Error("العميل غير مرتبط بقائمة الشركاء المتاحة لهذا الفرع.");
       const quoteDate = String(input.date || today());
       const validDate = (value: string) => {
         const parsed = Date.parse(value + "T00:00:00Z");
@@ -4736,6 +4744,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         requirePositive(Number(line.q), "الكمية");
         if (!Number.isFinite(Number(line.p)) || Number(line.p) < 0) throw new Error("سعر الصنف غير صحيح.");
         const item = findItem(state, line.itemId);
+        if (!isItemAvailableInBranch(state, item, String(line.branchId || branchId))) throw new Error("الصنف غير متاح ضمن قائمة منتجات هذا الفرع: " + item.n);
         const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId && !entry.off) : undefined;
         if ((line.variantId && !variant) || (item.variants?.length && !variant)) throw new Error("اختر متغيرًا صحيحًا للصنف في عرض السعر.");
         const lineBranchId = String(line.branchId || branchId);
@@ -5051,9 +5060,15 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!branchId || !state.branches.some((branch) => branch.id === branchId && !branch.off)) {
         throw new Error("اختر فرعًا نشطًا للفاتورة.");
       }
+      if (!isPartyAvailableInBranch(state, party, branchId)) throw new Error("العميل أو المورد غير مرتبط بقائمة الشركاء المتاحة لهذا الفرع.");
       const sourceCenterAllocations = isReturn && doc.refId ? state.docs.find((entry) => entry.id === doc.refId)?.costCenterAllocations : undefined;
       doc.costCenterAllocations = normalizeCostCenterAllocations(state, doc.costCenterAllocations || sourceCenterAllocations);
-      doc.cart = doc.cart.map((line) => normalizeItemUnitLine(findItem(state, line.itemId, isReturn), line));
+      doc.cart = doc.cart.map((line) => {
+        const item = findItem(state, line.itemId, isReturn);
+        const itemBranchId = String(line.branchId || branchId);
+        if (!isItemAvailableInBranch(state, item, itemBranchId)) throw new Error("الصنف غير متاح ضمن قائمة منتجات هذا الفرع: " + item.n);
+        return normalizeItemUnitLine(item, line);
+      });
       if (doc.name === "المبيعات" && String(doc.cashier || "").trim()) {
         const cashier = String(doc.cashier).trim();
         const shift = state.cashierShifts.find((entry) =>
@@ -5960,6 +5975,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const allocationBranchId = allocations.length
         ? state.docs.find((entry) => entry.id === allocations[0].invoiceId)?.branchId
         : String(voucher.branchId || party.branchId || state.branches.find((entry) => entry.primary && !entry.off)?.id || "");
+      if (allocationBranchId && !isPartyAvailableInBranch(state, party, allocationBranchId)) throw new Error("العميل أو المورد غير مرتبط بقائمة الشركاء المتاحة لهذا الفرع.");
       paymentLines.forEach((part) => {
         if (!part.treasuryId) return;
         paymentLineTreasuryCode(state, part, cashIn, allocationBranchId);
