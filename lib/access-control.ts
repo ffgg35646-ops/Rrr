@@ -43,6 +43,11 @@ const operationModules: Record<string, string> = {
 };
 
 export function permissionModuleForOperation(operation: ShopOperation, snapshot?: ShopSnapshot): string | null {
+  if (operation.type === "voucher.create") {
+    const voucher = operation.payload?.voucher && typeof operation.payload.voucher === "object" ? operation.payload.voucher as Record<string, unknown> : {};
+    if (voucher.shiftId) return "نقاط البيع";
+  }
+  if (operation.type === "expense.create" && operation.payload?.shiftId) return "نقاط البيع";
   if (operation.type === "invoice.cancel" || operation.type === "invoice.replace") {
     const invoiceId = String(operation.payload?.invoiceId || "");
     const invoice = snapshot?.docs.find((entry) => entry.id === invoiceId);
@@ -388,6 +393,11 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
 
 function operationPageForPermission(snapshot: ShopSnapshot, operation: ShopOperation): string | null {
   const type = operation.type;
+  if (type === "voucher.create") {
+    const voucher = operation.payload?.voucher && typeof operation.payload.voucher === "object" ? operation.payload.voucher as Record<string, unknown> : {};
+    if (voucher.shiftId) return "نقاط البيع";
+  }
+  if (type === "expense.create" && operation.payload?.shiftId) return "نقاط البيع";
   if (type === "invoice.create") {
     const invoice = operation.payload?.invoice && typeof operation.payload.invoice === "object"
       ? operation.payload.invoice as Record<string, unknown> : {};

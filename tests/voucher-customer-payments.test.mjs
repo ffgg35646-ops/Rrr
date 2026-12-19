@@ -392,14 +392,34 @@ test("POS collection of a previous invoice is allocated to the invoice and count
   assert.equal(state.vouchers.find((entry) => entry.id === "pos-old-invoice-receipt").shiftId, "pos-collection-shift");
   assert.equal(state.docs.find((entry) => entry.id === "payment-sale-invoice").paidAmount, 10);
 
+  state = applyShopOperation(state, operation("voucher.create", {
+    voucher: {
+      id: "pos-general-customer-receipt",
+      type: "قبض من عميل",
+      partyId: "payment-customer",
+      branchId: "branch-main",
+      shiftId: "pos-collection-shift",
+      parts: [3, 0, 0],
+      paymentLines: [{
+        account: 0, amount: 3, methodName: "نقدي",
+        treasuryId: "treasury-pos-collection", treasuryName: "صندوق جهاز نقاط البيع"
+      }],
+      allocations: [],
+      note: "قبض عام من عميل أثناء الجلسة",
+      date: "2026-12-16"
+    }
+  }, "pos-general-customer-receipt"));
+
+  assert.equal(state.vouchers.find((entry) => entry.id === "pos-general-customer-receipt").shiftId, "pos-collection-shift");
+
   state = applyShopOperation(state, operation("shift.close", {
     shiftId: "pos-collection-shift",
-    closingCash: 15,
-    settlements: [{ treasuryId: "treasury-main", amount: 15 }]
+    closingCash: 18,
+    settlements: [{ treasuryId: "treasury-main", amount: 18 }]
   }, "pos-collection-shift-close"));
 
   const closed = state.cashierShifts.find((entry) => entry.id === "pos-collection-shift");
-  assert.equal(closed.expectedCash, 15);
+  assert.equal(closed.expectedCash, 18);
   assert.equal(closed.variance, 0);
   assert.equal(closed.status, "مغلقة");
 });
