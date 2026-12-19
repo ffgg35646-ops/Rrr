@@ -139,3 +139,56 @@ test("customer refund reduces the treasury and its cancellation restores the ori
   assert.equal(state.parties.find((party) => party.id === "payment-customer").bal, 0);
   assert.equal(state.vouchers.find((voucher) => voucher.id === "customer-refund-1").off, true);
 });
+
+
+test("customer receipt supports partial allocation and keeps the unallocated remainder as customer credit", () => {
+  let state = stateWithOpenCustomerInvoice();
+  state = applyShopOperation(state, operation("payment-partial-allocation", "voucher.create", {
+    voucher: {
+      id: "customer-receipt-partial",
+      code: "26-1-000004",
+      type: "قبض من عميل",
+      partyId: "payment-customer",
+      parts: [30, 0, 0],
+      note: "تحصيل مع رصيد زائد",
+      date: "2026-12-16",
+      allocations: [{ invoiceId: "payment-sale-invoice", amount: 20 }]
+    }
+  }, "payment-partial-allocation-op"));
+
+  assert.equal(state.balances[0], 30);
+  assert.equal(state.docs.find((doc) => doc.id === "payment-sale-invoice").paidAmount, 20);
+  assert.deepEqual(state.vouchers[0].allocations, [{ invoiceId: "payment-sale-invoice", amount: 20 }]);
+  assert.equal(state.parties.find((party) => party.id === "payment-customer").bal, -10);
+  const journal = state.journalEntries.find((entry) => entry.id === "voucher-journal:customer-receipt-partial");
+  assert.equal(journal.total, 30);
+  assert.equal(journal.lines.reduce((sum, line) => sum + line.debit, 0), 30);
+  assert.equal(journal.lines.reduce((sum, line) => sum + line.credit, 0), 30);
+});
+
+test("customer receipt rejects allocations above the receipt amount or invoice due without partial mutation", () => {
+  const state = stateWithOpenCustomerInvoice();
+  assert.throws(() => applyShopOperation(state, operation("payment-over-receipt", "voucher.create", {
+    voucher: {
+      id: "customer-receipt-over",
+      type: "قبض من عميل",
+      partyId: "payment-customer",
+      parts: [10, 0, 0],
+      date: "2026-12-16",
+      allocations: [{ invoiceId: "payment-sale-invoice", amount: 11 }]
+    }
+  }, "payment-over-receipt-op")), /لا يمكن أن يتجاوز مبلغ السند/);
+  assert.throws(() => applyShopOperation(state, operation("payment-over-invoice", "voucher.create", {
+    voucher: {
+      id: "customer-receipt-over-invoice",
+      type: "قبض من عميل",
+      partyId: "payment-customer",
+      parts: [30, 0, 0],
+      date: "2026-12-16",
+      allocations: [{ invoiceId: "payment-sale-invoice", amount: 21 }]
+    }
+  }, "payment-over-invoice-op")), /مبلغ التسديد أكبر من المتبقي/);
+  assert.equal(state.balances[0], 0);
+  assert.equal(state.vouchers.length, 0);
+  assert.equal(state.docs.find((doc) => doc.id === "payment-sale-invoice").paidAmount, 0);
+});
