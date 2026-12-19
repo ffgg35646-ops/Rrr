@@ -339,3 +339,68 @@ test("legacy finance receipt records its configured treasury instead of the aggr
   assert.equal(journal.lines.find((line) => line.account === "1101").debit, 10);
   assert.equal(state.docs.find((doc) => doc.id === "payment-sale-invoice").paidAmount, 10);
 });
+test("POS collection of a previous invoice is allocated to the invoice and counted in the active session close", () => {
+  let state = stateWithOpenCustomerInvoice();
+  state.financeAccounts.push({ code: "1104", name: "صندوق جهاز نقاط البيع", parent: "11", active: true });
+  state.treasuries.push({
+    id: "treasury-pos-collection",
+    name: "صندوق جهاز نقاط البيع",
+    code: "1104",
+    type: "cash",
+    category: "pos",
+    branchId: "branch-main",
+    receive: true,
+    issue: true,
+    active: true
+  });
+  state.balances[0] = 5;
+  state.cashierShifts.unshift({
+    id: "pos-collection-shift",
+    cashier: "cashier-1",
+    branchId: "branch-main",
+    openingCash: 5,
+    openedAt: createdAt,
+    status: "مفتوحة",
+    deviceId: "pos-collection-device",
+    deviceName: "جهاز الكاشير",
+    deviceMode: "custody",
+    posTreasuryId: "treasury-pos-collection"
+  });
+
+  state = applyShopOperation(state, operation("voucher.create", {
+    voucher: {
+      id: "pos-old-invoice-receipt",
+      type: "قبض من عميل",
+      partyId: "payment-customer",
+      branchId: "branch-main",
+      shiftId: "pos-collection-shift",
+      parts: [10, 0, 0],
+      paymentLines: [{
+        account: 0,
+        amount: 10,
+        paymentMethodId: "cash",
+        methodName: "نقدي",
+        treasuryId: "treasury-pos-collection",
+        treasuryName: "صندوق جهاز نقاط البيع"
+      }],
+      allocations: [{ invoiceId: "payment-sale-invoice", amount: 10 }],
+      note: "تحصيل فاتورة سابقة من نقاط البيع",
+      date: "2026-12-16"
+    }
+  }, "pos-old-invoice-receipt-create"));
+
+  assert.equal(state.vouchers.find((entry) => entry.id === "pos-old-invoice-receipt").shiftId, "pos-collection-shift");
+  assert.equal(state.docs.find((entry) => entry.id === "payment-sale-invoice").paidAmount, 10);
+
+  state = applyShopOperation(state, operation("shift.close", {
+    shiftId: "pos-collection-shift",
+    closingCash: 15,
+    settlements: [{ treasuryId: "treasury-main", amount: 15 }]
+  }, "pos-collection-shift-close"));
+
+  const closed = state.cashierShifts.find((entry) => entry.id === "pos-collection-shift");
+  assert.equal(closed.expectedCash, 15);
+  assert.equal(closed.variance, 0);
+  assert.equal(closed.status, "مغلقة");
+});
+
