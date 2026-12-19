@@ -3219,11 +3219,28 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [supplierId, setSupplierId] = useState("");
     const [supplierAmount, setSupplierAmount] = useState("");
     const [supplierAccount, setSupplierAccount] = useState("0");
+    const [supplierMethodId, setSupplierMethodId] = useState(() => paymentMethodsForUI.find((method) => method.id === defaultPaymentName || method.name === defaultPaymentName)?.id || paymentMethodsForUI[0]?.id || "");
+    const [selectedSupplierVoucherId, setSelectedSupplierVoucherId] = useState("");
     const [supplierDate, setSupplierDate] = useState(today());
     const [supplierNote, setSupplierNote] = useState("");
     const [supplierSearch, setSupplierSearch] = useState("");
     const [busy, setBusy] = useState(false);
     const suppliers = activeParties.filter((party) => party.c === 0);
+    const supplierPaymentMethods = paymentMethodsForUI.filter((method) => {
+      const treasury = method.treasuryId ? snapshot.treasuries.find((entry) => entry.id === method.treasuryId && entry.active && entry.issue) : undefined;
+      const accountIndex = resolvePaymentAccount(method);
+      return Boolean(treasury && (accountIndex === 0 || accountIndex === 1) && (treasury.type === "bank" ? 1 : 0) === accountIndex);
+    });
+    const selectedSupplierMethod = supplierPaymentMethods.find((method) => method.id === supplierMethodId) || supplierPaymentMethods[0];
+    const selectedSupplierTreasury = selectedSupplierMethod?.treasuryId
+      ? snapshot.treasuries.find((entry) => entry.id === selectedSupplierMethod.treasuryId && entry.active && entry.issue)
+      : undefined;
+    const financeOperationAccounts = snapshot.financeAccounts.filter((entry) =>
+      entry.active && !snapshot.financeAccounts.some((child) => child.parent === entry.code && child.active)
+    );
+    const availableOperationTreasuries = snapshot.treasuries.filter((entry) =>
+      entry.active && (kind === "إيراد" ? entry.receive : entry.issue)
+    );
     const readExpenseFile = (file: File) => new Promise<{ name: string; type: string; size: number; dataUrl: string }>((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve({ name: file.name, type: file.type || "application/octet-stream", size: file.size, dataUrl: String(reader.result || "") });
@@ -3263,7 +3280,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       if (!(await run("expense.create", {
         kind, category, account: accountIndex, amount: Number(amount), note,
         date, payer: payer.trim(), paymentMethod, createdBy: username || "",
-        accountCode: kind === "مصروف" ? expenseAccountCode : undefined,
+        accountCode: expenseAccountCode, generalAccountSelection: true,
         treasuryId, taxRate: kind === "مصروف" ? Number(taxRate) : 0, costCenterId, attachments
       }))) return;
       setAmount(""); setNote(""); setPayer(""); setCategory(""); setDate(today()); setExpenseFiles([]); setTaxRate("0"); setCostCenterId("");
@@ -3282,21 +3299,36 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       const value = Number(supplierAmount);
       if (!supplierId || !suppliers.some((party) => party.id === supplierId)) return feedback("اختر موردًا نشطًا.", "error");
       if (!Number.isFinite(value) || value <= 0 || !supplierDate) return feedback("أدخل مبلغًا وتاريخًا صحيحين لمدفوعات المورد.", "error");
-      const selectedAccount = Number(supplierAccount);
-      if (!Number.isInteger(selectedAccount) || selectedAccount < 0 || selectedAccount > 2) return feedback("اختر حساب صرف صحيحًا.", "error");
+      if (!selectedSupplierMethod || !selectedSupplierTreasury) return feedback("اختر طريقة دفع مرتبطة بخزينة أو حساب بنكي نشط ومسموح بالصرف.", "error");
+      const selectedAccount = resolvePaymentAccount(selectedSupplierMethod);
+      if (!Number.isInteger(selectedAccount) || (selectedAccount !== 0 && selectedAccount !== 1)) return feedback("طريقة الدفع لا ترتبط بحساب خزينة أو بنك صالح.", "error");
       const parts = [0, 0, 0];
       parts[selectedAccount] = value;
+      const supplierCodePrefix = String(supplierDate).slice(2, 4) + "-2-";
+      const supplierSequences = snapshot.vouchers.map((voucher) => String(voucher.code || ""))
+        .filter((code) => code.startsWith(supplierCodePrefix))
+        .map((code) => Number(code.slice(supplierCodePrefix.length)))
+        .filter((sequence) => Number.isSafeInteger(sequence) && sequence > 0);
+      const supplierCode = supplierCodePrefix + String(Math.max(0, ...supplierSequences) + 1).padStart(6, "0");
       setBusy(true);
       try {
         const saved = await run("voucher.create", { voucher: {
-          id: makeId(), type: "صرف لمورد", partyId: supplierId, parts,
+          id: makeId(), code: supplierCode, type: "صرف لمورد", partyId: supplierId, parts,
+          branchId: selectedSupplierTreasury.branchId,
+          paymentLines: [{
+            account: selectedAccount as 0 | 1, amount: value,
+            paymentMethodId: selectedSupplierMethod.id, methodName: selectedSupplierMethod.name,
+            treasuryId: selectedSupplierTreasury.id, treasuryName: selectedSupplierTreasury.name
+          }],
+          paymentMethodId: selectedSupplierMethod.id, methodName: selectedSupplierMethod.name,
+          treasuryId: selectedSupplierTreasury.id, treasuryName: selectedSupplierTreasury.name,
           note: supplierNote.trim(), date: supplierDate,
-          methodName: ["نقدي", "تحويل بنكي", "محفظة إلكترونية"][selectedAccount],
           createdBy: username || "", createdAt: new Date().toISOString()
         } });
         if (!saved) return;
         setSupplierId(""); setSupplierAmount(""); setSupplierNote(""); setSupplierDate(today());
-        feedback("تم تسجيل سند صرف المورد وتحديث رصيد المورد والحساب والقيد المحاسبي.");
+        setSelectedSupplierVoucherId(String((snapshot.vouchers[0]?.id) || ""));
+        feedback("تم تسجيل سند صرف المورد وتحديث رصيد المورد والخزينة أو البنك والقيد المحاسبي.");
       } finally {
         setBusy(false);
       }
@@ -3325,8 +3357,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
             {kind === "مصروف" && configuredExpenseCategories.length > 0 && <Field label="اختيار بند مصروف محفوظ"><SelectInput value={configuredExpenseCategories.some((entry) => entry.name === category) ? category : ""} onChange={(event) => { const selected = configuredExpenseCategories.find((entry) => entry.name === event.target.value); setCategory(selected?.name || ""); if (selected?.account) setExpenseAccountCode(selected.account); setTaxRate(String(configuredExpenseTaxes.find((tax) => tax.id === selected?.taxId)?.rate || 0)); }}><option value="">اختيار بند محفوظ أو اكتب بندًا جديدًا</option>{configuredExpenseCategories.map((entry) => <option key={entry.id} value={entry.name}>{entry.name}</option>)}</SelectInput></Field>}<Field label="بند المصروف / الإيراد"><TextInput value={category} onChange={(event) => setCategory(event.target.value)} placeholder="اكتب بند الحركة" required /></Field>
             <Field label="التاريخ"><TextInput type="date" value={date} onChange={(event) => setDate(event.target.value)} required /></Field>
             {kind === "مصروف" && <Field label="الدافع / الجهة"><TextInput value={payer} onChange={(event) => setPayer(event.target.value)} required /></Field>}
-            <Field label="الخزنة / الحساب البنكي"><SelectInput value={treasuryId} onChange={(event) => { const value = event.target.value; setTreasuryId(value); const selected = issueTreasuries.find((entry) => entry.id === value); const index = selected?.code === "1102" ? 1 : selected?.code === "1103" ? 2 : 0; setAccount(String(index)); setPaymentMethod(index === 1 ? "تحويل بنكي" : index === 2 ? "محفظة إلكترونية" : "نقدي"); }} required><option value="">اختر الخزنة أو البنك</option>{issueTreasuries.map((entry) => <option key={entry.id} value={entry.id}>{entry.name} · {entry.code}</option>)}</SelectInput></Field>
-            {kind === "مصروف" && <Field label="حساب المصروف من شجرة الحسابات"><SelectInput value={expenseAccountCode} onChange={(event) => setExpenseAccountCode(event.target.value)} required><option value="">اختر حساب المصروف</option>{expenseAccounts.map((entry) => <option key={entry.code} value={entry.code}>{entry.code} · {entry.name}</option>)}</SelectInput></Field>}
+            <Field label="الخزنة / الحساب البنكي"><SelectInput value={treasuryId} onChange={(event) => { const value = event.target.value; setTreasuryId(value); const selected = availableOperationTreasuries.find((entry) => entry.id === value); const index = selected?.type === "bank" ? 1 : 0; setAccount(String(index)); setPaymentMethod(index === 1 ? "تحويل بنكي" : "نقدي"); }} required><option value="">اختر الخزنة أو البنك</option>{availableOperationTreasuries.map((entry) => <option key={entry.id} value={entry.id}>{entry.name} · {entry.code}</option>)}</SelectInput></Field>
+            <Field label="الحساب المقابل من شجرة الحسابات"><SelectInput value={expenseAccountCode} onChange={(event) => setExpenseAccountCode(event.target.value)} required><option value="">اختر الحساب التفصيلي</option>{financeOperationAccounts.map((entry) => <option key={entry.code} value={entry.code}>{entry.code} · {entry.name}</option>)}</SelectInput></Field>
             <Field label="المبلغ قبل الضريبة"><TextInput type="number" min="0.01" step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} required /></Field>
             {kind === "مصروف" && <Field label="الضريبة"><SelectInput value={taxRate} onChange={(event) => setTaxRate(event.target.value)}><option value="0">بدون ضرائب</option>{(configuredExpenseTaxes.length ? configuredExpenseTaxes.map((tax) => tax.rate) : [5,14,15]).filter((rate,index,all)=>all.indexOf(rate)===index).map(rate=><option key={rate} value={rate}>{rate}%</option>)}</SelectInput></Field>}
             <Field label="مركز التكلفة"><SelectInput value={costCenterId} onChange={(event) => setCostCenterId(event.target.value)}><option value="">بدون مركز تكلفة</option>{snapshot.costCenters.filter((entry) => entry.active).map((entry) => <option key={entry.id} value={entry.id}>{entry.code} · {entry.name}</option>)}</SelectInput></Field>
@@ -3362,7 +3394,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           <form className="erp-form-grid" onSubmit={saveSupplierPayment}>
             <Field label="المورد"><SelectInput value={supplierId} onChange={(event) => setSupplierId(event.target.value)} required><option value="">اختر المورد</option>{suppliers.map((party) => <option key={party.id} value={party.id}>{party.n} · الرصيد {formatMoney(party.bal)}</option>)}</SelectInput></Field>
             <Field label="التاريخ"><TextInput type="date" value={supplierDate} onChange={(event) => setSupplierDate(event.target.value)} required /></Field>
-            <Field label="طريقة الدفع / الحساب"><SelectInput value={supplierAccount} onChange={(event) => setSupplierAccount(event.target.value)}><option value="0">نقدي · الخزينة</option><option value="1">تحويل بنكي</option><option value="2">محفظة إلكترونية</option></SelectInput></Field>
+            <Field label="طريقة الدفع المرتبطة بالخزينة"><SelectInput value={selectedSupplierMethod?.id || ""} onChange={(event) => setSupplierMethodId(event.target.value)} required><option value="">اختر طريقة الدفع</option>{supplierPaymentMethods.map((method) => <option key={method.id} value={method.id}>{method.name} · {snapshot.treasuries.find((entry) => entry.id === method.treasuryId)?.name || "حساب غير متاح"}</option>)}</SelectInput></Field>
+            <Field label="الخزينة / الحساب البنكي"><TextInput value={selectedSupplierTreasury?.name || "اربط طريقة الدفع بخزينة نشطة من الإعدادات"} readOnly /></Field>
             <Field label="المبلغ"><TextInput type="number" min="0.01" step="0.01" value={supplierAmount} onChange={(event) => setSupplierAmount(event.target.value)} required /></Field>
             <Field label="البيان"><TextInput value={supplierNote} onChange={(event) => setSupplierNote(event.target.value)} /></Field>
             <div className="erp-form-actions"><Action type="submit" disabled={busy}>حفظ سند الصرف</Action></div>
