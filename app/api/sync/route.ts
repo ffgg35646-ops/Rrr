@@ -324,13 +324,72 @@ export async function POST(request: Request) {
     if (!parsedSyncBody || typeof parsedSyncBody !== "object" || Array.isArray(parsedSyncBody)) {
       return NextResponse.json({ error: "بيانات المزامنة يجب أن تكون كائن JSON صالحًا." }, { status: 400 });
     }
-    const body = parsedSyncBody as { ops?: ShopOperation[]; deviceId?: string };
-    const ops = Array.isArray(body.ops) ? body.ops.slice(0, 100) : [];
+    const body = parsedSyncBody as { mode?: string; snapshot?: Partial<ShopSnapshot>; ops?: ShopOperation[]; deviceId?: string };
     const deviceId = String(body.deviceId || identity.deviceId || "unknown-device").slice(0, 120);
     if ((identity.deviceId && deviceId !== identity.deviceId) || (identity.side === "web" && identity.clientId !== "web-legacy" && deviceId !== identity.clientId)) {
       return NextResponse.json({ error: "معرّف الجهاز لا يطابق هوية جلسة المزامنة." }, { status: 403 });
     }
     const states = await ensureState(storeId, identity.legacyOwner);
+
+    // A deliberate sync is a complete replacement, not an operation merge.
+    // Only an owner/admin may replace the tenant snapshot. The state write and
+    // old event-log removal commit together, so interrupted transfers never
+    // leave a partially replaced database.
+    if (body.mode === "replace") {
+      if (!access.privileged) return NextResponse.json({ error: "استبدال بيانات المنشأة بالكامل متاح للمالك أو المدير فقط." }, { status: 403 });
+      const incoming = body.snapshot;
+      if (!incoming || typeof incoming !== "object" || !Array.isArray(incoming.branches) ||
+          !Array.isArray(incoming.items) || !Array.isArray(incoming.parties) ||
+          !Array.isArray(incoming.docs) || !Array.isArray(incoming.invoiceDrafts) ||
+          !Array.isArray(incoming.financeAccounts) || !Array.isArray(incoming.journalEntries) ||
+          !Array.isArray(incoming.users) || !incoming.systemSettings || !incoming.hrms ||
+          !Number.isFinite(Number(incoming.version)) || typeof incoming.name !== "string") {
+        return NextResponse.json({ error: "النسخة المرسلة غير مكتملة أو غير صالحة؛ لم يتم تغيير بيانات المنشأة." }, { status: 400 });
+      }
+      const normalized = normaliseSnapshot(incoming);
+      if (typeof incoming.businessDomainKey === "string") normalized.businessDomainKey = incoming.businessDomainKey.slice(0, 120);
+      if (typeof incoming.businessDomainName === "string") normalized.businessDomainName = incoming.businessDomainName.trim().slice(0, 120);
+      const current = await states.findOne({ _id: storeId });
+      const currentVersion = Number(current?.version || 1);
+      const nextVersion = currentVersion + 1;
+      normalized.version = nextVersion;
+      const nextRecord: Document = { _id: storeId, version: nextVersion, snapshot: normalized, updatedAt: new Date() };
+      const nextBytes = bsonDocumentByteLength(nextRecord);
+      if (shouldRejectSnapshotGrowth(0, nextBytes)) {
+        return NextResponse.json({ error: SYNC_SNAPSHOT_TOO_LARGE_MESSAGE }, { status: 413 });
+      }
+      const client = await getMongoClient();
+      const replacementSession = client.startSession();
+      try {
+        await replacementSession.withTransaction(async () => {
+          const result = await states.updateOne(
+            { _id: storeId, version: currentVersion },
+            { $set: { snapshot: normalized, version: nextVersion, updatedAt: new Date() } },
+            { session: replacementSession }
+          );
+          if (result.modifiedCount !== 1) throw new Error("تغيرت البيانات من الطرف الآخر أثناء الاستبدال. أعد طلب المزامنة.");
+          await db.collection<ShopEventRecord>("shop_events").deleteMany(
+            { tenantId: storeId },
+            { session: replacementSession }
+          );
+        });
+      } finally {
+        await replacementSession.endSession();
+      }
+      const storedSize = bsonDocumentByteLength(nextRecord);
+      return NextResponse.json({
+        ok: true,
+        replaced: true,
+        snapshot: restrictSnapshotForAccess(normalized, access),
+        cursor: nextVersion,
+        snapshotSizeBytes: storedSize,
+        snapshotWarning: storedSize >= SYNC_REQUEST_WARNING_BYTES,
+        snapshotLimitBytes: SYNC_REQUEST_MAX_BYTES,
+        serverTime: new Date().toISOString()
+      });
+    }
+
+    const ops = Array.isArray(body.ops) ? body.ops.slice(0, 100) : [];
     const appliedIds: string[] = [];
     const rejected: Array<{ id: string; reason: string; retryable?: boolean }> = [];
     for (const incomingOperation of ops) {
