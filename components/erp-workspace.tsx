@@ -6473,8 +6473,8 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
           {activePosDevices.length > 0 && <Field label="جهاز نقاط البيع"><SelectInput value={deviceId} onChange={(event) => {setDeviceId(event.target.value);setOpeningTreasuryId("");}} required><option value="">اختر الجهاز</option>{activePosDevices.filter((device) => device.branchId === branchId).map((device) => {const busy=openShifts.some((shift)=>shift.deviceId===device.id);return <option key={device.id} value={device.id} disabled={busy}>{device.name}{busy?" · جلسة مفتوحة":""}</option>;})}</SelectInput></Field>}
           <Field label="عهدة بداية الوردية"><TextInput type="number" min="0" step="0.01" value={openingCash} onChange={(event) => setOpeningCash(event.target.value)} required readOnly={Boolean(previousDrawerShift)} /></Field>
           {previousDrawerShift && <div className="erp-message">وضع Drawer: رصيد الدرج المتبقي بعد التسليم من الجلسة السابقة هو {formatMoney(previousDrawerShift.drawerCarryForward ?? previousDrawerShift.closingCash ?? 0)}، وسيُستخدم تلقائيًا دون سحب عهدة جديدة.</div>}
-          {selectedPosTill && Number(openingCash) > 0 && <Field label="الخزينة مصدر عهدة البداية"><SelectInput value={openingTreasuryId} onChange={(event) => setOpeningTreasuryId(event.target.value)} required><option value="">اختر خزينة الصرف</option>{openingTreasuries.map((treasury) => <option key={treasury.id} value={treasury.id}>{treasury.name} · {treasury.code}</option>)}</SelectInput></Field>}
-          {selectedPosTill && <div className="erp-message">صندوق الجهاز: {selectedPosTill.name}. ستُسجل عهدة البداية كتحويل داخلي إلى صندوق الجهاز.</div>}
+          {selectedPosTill && Number(openingCash) > 0 && !previousDrawerShift && <Field label="الخزينة مصدر عهدة البداية"><SelectInput value={openingTreasuryId} onChange={(event) => setOpeningTreasuryId(event.target.value)} required><option value="">اختر خزينة الصرف</option>{openingTreasuries.map((treasury) => <option key={treasury.id} value={treasury.id}>{treasury.name} · {treasury.code}</option>)}</SelectInput></Field>}
+          {selectedPosTill && <div className="erp-message">صندوق الجهاز: {selectedPosTill.name}. {previousDrawerShift ? "سيبدأ الدرج برصيده المرحّل من الجلسة السابقة دون إنشاء تحويل عهدة جديد." : "ستُسجل عهدة البداية كتحويل داخلي إلى صندوق الجهاز."}</div>}
           <div className="erp-form-actions"><Action type="submit">فتح الوردية</Action></div>
         </form>
       </Panel>}
@@ -6507,7 +6507,8 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
               <Field label="المبلغ"><TextInput type="number" min="0.01" step="0.01" value={settlementTargetAmount} onChange={(event)=>setSettlementTargetAmount(event.target.value)}/></Field>
               <Action type="button" onClick={addSettlementLine}>إضافة</Action>
             </div>
-            <div className="erp-row"><b>إجمالي التسليم: {formatMoney(settlementTotal)}</b><b>المتبقي: {formatMoney(settlementRemainder)}</b></div>
+            <div className="erp-row"><b>إجمالي التسليم: {formatMoney(settlementTotal)}</b><b>{selectedClosingShift.deviceMode==="drawer"?"المتبقي في الدرج بعد الإغلاق":"المتبقي المطلوب تسليمه"}: {formatMoney(settlementRemainder)}</b></div>
+            {selectedClosingShift.deviceMode==="drawer" && <small className="erp-muted">سيُرحّل هذا المبلغ تلقائيًا إلى الجلسة التالية على الجهاز نفسه.</small>}
           </section>}
           <Field label="ملاحظات التسوية"><TextInput value={closingNotes} onChange={(event) => setClosingNotes(event.target.value)} /></Field>
           <div className="erp-form-actions"><Action type="submit">تأكيد الإغلاق وترحيل العهدة</Action><Action kind="secondary" type="button" onClick={() => setClosingShiftId("")}>إلغاء</Action></div>
