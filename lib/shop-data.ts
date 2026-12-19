@@ -5623,8 +5623,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         }
       } else {
         const partyChange = isReturn ? -amount : amount;
-        changePartyBalance(state, party, branchId, partyChange);
-        addPartyMovement(state, operation, party, partyChange, doc.name, docDate, branchId);
+        const balanceBranchId = isReturn ? returnBalanceBranchId : branchId;
+        changePartyBalance(state, party, balanceBranchId, partyChange);
+        addPartyMovement(state, operation, party, partyChange, doc.name, docDate, balanceBranchId);
       }
       if (isSale) state.week[6] += isReturn ? -amount : amount;
       else state.buy += isReturn ? -amount : amount;
