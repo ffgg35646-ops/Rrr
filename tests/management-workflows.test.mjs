@@ -171,6 +171,36 @@ test("apparel variant stock supports branch transfers and stocktaking", () => {
   assert.equal(saved.stock["branch-2"], 1);
 });
 
+test("warehouse transfer document moves multiple items atomically and preserves date, note and attachments", () => {
+  let state = applyShopOperation(createDefaultSnapshot(), op("branch.save", { branch: { id: "transfer-dest", key: "transfer-dest", n: "مستودع الوجهة" } }, "transfer-dest-branch"));
+  const first = { id: "transfer-item-1", code: "T-1", n: "صنف أول", bar: "", cat: "عام", unit: "حبة", cost: 10, price: 20, min: 0, stock: { "branch-main": 8, "transfer-dest": 0 } };
+  const second = { id: "transfer-item-2", code: "T-2", n: "صنف ثان", bar: "", cat: "عام", unit: "حبة", cost: 5, price: 10, min: 0, stock: { "branch-main": 6, "transfer-dest": 0 } };
+  state = applyShopOperation(state, op("item.save", { item: first }, "transfer-item-1-save"));
+  state = applyShopOperation(state, op("item.save", { item: second }, "transfer-item-2-save"));
+  state = applyShopOperation(state, op("transfer.create", {
+    from: "branch-main", to: "transfer-dest", date: "2026-12-19", note: "نقل بضاعة للفرع",
+    lines: [{ itemId: first.id, quantity: 3 }, { itemId: second.id, quantity: 2 }],
+    attachments: [{ name: "transfer.txt", type: "text/plain", size: 4, dataUrl: "data:text/plain;base64,dGVzdA==" }]
+  }, "multi-item-transfer"));
+  const movedFirst = state.items.find((entry) => entry.id === first.id);
+  const movedSecond = state.items.find((entry) => entry.id === second.id);
+  assert.equal(movedFirst.stock["branch-main"], 5);
+  assert.equal(movedFirst.stock["transfer-dest"], 3);
+  assert.equal(movedSecond.stock["branch-main"], 4);
+  assert.equal(movedSecond.stock["transfer-dest"], 2);
+  assert.equal(state.stockLog.filter((entry) => entry.sourceDocumentId === "multi-item-transfer").length, 4);
+  assert.ok(state.stockLog.filter((entry) => entry.sourceDocumentId === "multi-item-transfer").every((entry) => entry.date === "2026-12-19"));
+  const document = state.moves.find((entry) => entry.id === "multi-item-transfer");
+  assert.equal(document.note, "نقل بضاعة للفرع");
+  assert.equal(document.lines.length, 2);
+  assert.equal(document.attachments[0].name, "transfer.txt");
+  const before = JSON.stringify(state.items);
+  assert.throws(() => applyShopOperation(state, op("transfer.create", {
+    from: "branch-main", to: "transfer-dest", lines: [{ itemId: first.id, quantity: 999 }, { itemId: second.id, quantity: 1 }]
+  }, "insufficient-multi-transfer")), /الرصيد غير كافٍ/);
+  assert.equal(JSON.stringify(state.items), before);
+});
+
 test("expense approval does not post money until approved and cannot be decided twice", () => {
   let state = applyShopOperation(createDefaultSnapshot(), op("balances.set", { balances: [1000, 0, 0] }, "seed-test-balance"));
   const openingBalance = state.balances[0];
