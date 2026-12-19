@@ -757,7 +757,11 @@ test("POS cashiers can record current-session receipts, drawer expenses and cash
   assert.equal(canApplyOperation(snapshot, access, receipt), true);
   assert.equal(canApplyOperation(snapshot, access, expense), true);
   assert.equal(canApplyOperation(snapshot, access, transfer), true);
+  assert.equal(canAccessBranchOperation(snapshot, access, receipt), true);
+  assert.equal(canAccessBranchOperation(snapshot, access, expense), true);
   assert.equal(canAccessBranchOperation(snapshot, access, transfer), true);
+  assert.equal(canAccessBranchOperation(snapshot, { ...access, branchId: "branch-other" }, receipt), false);
+  assert.equal(canAccessBranchOperation(snapshot, { ...access, branchId: "branch-other" }, expense), false);
   assert.equal(canApplyOperation(snapshot, { ...access, branchId: "branch-other" }, transfer), false);
 });
 
