@@ -8,6 +8,7 @@ const op = (id, type, payload) => ({ id, type, payload, createdAt: at });
 function expenseState() {
   const state = createDefaultSnapshot();
   state.balances = [1000, 500, 0];
+  state.systemSettings.preferences.accounting = { enableCostCenters: true };
   state.costCenters.push({ id: "cc-admin", code: "CC-01", name: "الإدارة", active: true });
   return state;
 }
