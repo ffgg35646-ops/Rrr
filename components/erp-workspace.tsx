@@ -2668,7 +2668,6 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       const doc = snapshot.docs.find((x) => x.id === returnId);
       if (!doc) return;
       if (!activeShift) return feedback("افتح وردية للكاشير الحالي قبل تنفيذ المرتجع من نقاط البيع.", "error");
-      if (doc.shiftId && doc.shiftId !== activeShift.id) return feedback("يجب تنفيذ مرتجع فاتورة نقاط البيع من الوردية الأصلية وهي مفتوحة.", "error");
       if (!returnReason.trim()) return feedback("اكتب سبب المرتجع.", "error");
       const lines = doc.cart.map((x) => ({ ...x, q: getAvailableReturnQuantity(snapshot, doc.id, x.itemId, x.variantId) })).filter((x) => x.q > 0);
       if (!lines.length) return feedback("لا توجد كمية متبقية قابلة للإرجاع.", "error");
@@ -2692,7 +2691,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         ? doc.paymentParts.filter((part) => Number(part.amount) > 0)
         : Number(doc.pay) >= 0
           ? [{account:doc.pay as 0|1|2,amount:originalPaid}]
-          : []).map((part) => Number(part.account) === 0 && doc.shiftId === activeShift.id && !part.treasuryId && activeShift.posTreasuryId
+          : []).map((part) => Number(part.account) === 0 && activeShift.posTreasuryId
             ? {...part,treasuryId:activeShift.posTreasuryId,treasuryName:activeShift.posTreasuryName}
             : part);
       const originalPaymentsTotal = sum(originalPayments.map((part) => Number(part.amount || 0)));
@@ -2712,7 +2711,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         disc: discount, taxAmount, total: returnTotal, refId: doc.id,
         sellerId: doc.sellerId || null, pay: refundParts[0]?.account ?? -1, paidAmount: refundTotal,
         paymentParts: refundParts, reason: returnReason.trim(), returnDueOffset,
-        shiftId: doc.shiftId || activeShift.id, cashier: doc.cashier || activeShift.cashier,
+        shiftId: activeShift.id, cashier: username || activeShift.cashier,
         date: today(), hour: new Date().getHours(), createdAt: new Date().toISOString()
       } })) setReturnId("");
     };
