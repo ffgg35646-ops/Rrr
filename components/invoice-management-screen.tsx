@@ -291,7 +291,6 @@ export default function InvoiceManagementScreen(props: Props) {
     return names.length ? names.join(" / ") : fallback;
   });
   const selectedInvoicePaymentMethod = paymentMethodsForUI.find((method) => method.id === paymentMethodId) || paymentMethodsForUI[0];
-  const selectedInvoicePaymentAccount = accountForMethod(selectedInvoicePaymentMethod);
   const initialPaymentTreasuries = treasuryOptionsForMethod(selectedInvoicePaymentMethod, branchId, isSale);
   const partyOf = (doc: InvoiceDoc) => snapshot.parties.find((party) => party.id === doc.partyId);
   const branchOf = (id?: string) => snapshot.branches.find((branch) => branch.id === id);
