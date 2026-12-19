@@ -1,3 +1,5 @@
+import { normalizeCustomFieldValues, type CustomFieldDefinition } from "./custom-fields";
+
 export type AccountIndex = 0 | 1 | 2;
 export type Branch = {
   id: string; key: string; n: string; phone?: string; activity?: string; receiveApproval?: boolean; issueApproval?: boolean; storekeeperIds?: string[];
@@ -19,7 +21,7 @@ export type ShopItem = {
   id: string; code: string; n: string; bar: string; cat: string; unit: string; units?: ItemUnit[];
   cost: number; price: number; min: number; minimumSalePrice?: number; stock: Record<string, number>; variants?: ItemVariant[]; off?: boolean;
   kind?: "stock" | "service" | "composite"; productList?: string;
-  description?: string; imageDataUrl?: string; taxId?: string;
+  description?: string; imageDataUrl?: string; taxId?: string; customData?: Record<string, string>;
   components?: Array<{ itemId: string; variantId?: string; quantity: number }>;
 };
 export type PartyContact = { name: string; phone: string; email: string };
@@ -64,10 +66,11 @@ export type InvoiceDoc = {
   replacedByInvoiceId?: string;
   supersedesInvoiceId?: string;
   correctionReason?: string;
+  customData?: Record<string, string>;
 };
-export type InvoiceDraft = { id: string; name: "المبيعات" | "المشتريات" | "مرتجع مبيعات" | "مرتجع مشتريات"; code: string; partyId: string; branchId: string; cart: InvoiceLine[]; disc: number; salesAccountCode?: string; accountingDiscountEnabled?: boolean; invoiceDiscountAmount?: number; invoiceDiscountType?: "p" | "v"; settlementAmount?: number; shippingFee?: number; pay: number; paymentMode?: "full" | "partial" | "credit"; paymentParts?: Array<{ account: number; amount: number }>; date: string; dueDate?: string; notes?: string; attachments: Array<{ name: string; type: string; size: number; dataUrl: string }>; refId?: string | null; sellerId?: string | null; reason?: string; warehouseMode?: "single" | "per-item"; updatedAt: string };
+export type InvoiceDraft = { id: string; name: "المبيعات" | "المشتريات" | "مرتجع مبيعات" | "مرتجع مشتريات"; code: string; partyId: string; branchId: string; cart: InvoiceLine[]; disc: number; salesAccountCode?: string; accountingDiscountEnabled?: boolean; invoiceDiscountAmount?: number; invoiceDiscountType?: "p" | "v"; settlementAmount?: number; shippingFee?: number; pay: number; paymentMode?: "full" | "partial" | "credit"; paymentParts?: Array<{ account: number; amount: number }>; date: string; dueDate?: string; notes?: string; attachments: Array<{ name: string; type: string; size: number; dataUrl: string }>; refId?: string | null; sellerId?: string | null; reason?: string; warehouseMode?: "single" | "per-item"; updatedAt: string; customData?: Record<string, string> };
 export type PurchaseOrderLine = { itemId: string; variantId?: string; description: string; quantity: number; price: number; discount: number; discountType: "p" | "v"; tax: number; taxId?: string; taxIncluded?: boolean; total: number };
-export type PurchaseOrder = { id: string; code: string; partyId: string; branchId: string; date: string; lines: PurchaseOrderLine[]; subtotal: number; invoiceDiscount: number; invoiceDiscountType: "p" | "v"; total: number; notes: string; attachments: Array<{ name: string; type: string; size: number; dataUrl: string }>; status: "طلب شراء" | "أمر شراء" | "مرفوض" | "مستلم"; approvalStatus?: "معلق" | "معتمد" | "مرفوض"; approvalBy?: string; approvalAt?: string; approvalNote?: string; convertedInvoiceId?: string; createdAt: string };
+export type PurchaseOrder = { id: string; code: string; partyId: string; branchId: string; date: string; lines: PurchaseOrderLine[]; subtotal: number; invoiceDiscount: number; invoiceDiscountType: "p" | "v"; total: number; notes: string; attachments: Array<{ name: string; type: string; size: number; dataUrl: string }>; customData?: Record<string, string>; status: "طلب شراء" | "أمر شراء" | "مرفوض" | "مستلم"; approvalStatus?: "معلق" | "معتمد" | "مرفوض"; approvalBy?: string; approvalAt?: string; approvalNote?: string; convertedInvoiceId?: string; createdAt: string };
 export type SalesQuote = {
   id: string; code: string; partyId: string; branchId: string; cart: InvoiceLine[]; disc: number; total: number;
   date: string; validUntil?: string; notes?: string;
@@ -76,6 +79,7 @@ export type SalesQuote = {
   invoiceDiscountAmount?: number; taxAmount?: number; taxIncludedAmount?: number;
   warehouseMode?: "single" | "per-item";
   attachments?: Array<{ name: string; type: string; size: number; dataUrl: string }>;
+  customData?: Record<string, string>;
 };
 export type CRMActivity = { id: string; type: "اتصال" | "اجتماع" | "بريد" | "ملاحظة"; date: string; text: string; user: string };
 export type CRMLead = {
@@ -235,7 +239,7 @@ export type ShopSnapshot = {
     partnerLists: string[];
     productLists: string[];
     generalTemplates: Array<{ id: string; name: string; base: string; language?: string; paperSize?: string; orientation?: string }>;
-    invoiceTemplates: Array<{ id: string; name: string; base: string; language?: string; paperSize?: string; orientation?: string; accentColor?: string; footerText?: string; showCompany?: boolean; showTaxNumbers?: boolean; showDiscount?: boolean; showNotes?: boolean; showJournal?: boolean }>;
+    invoiceTemplates: Array<{ id: string; name: string; base: string; language?: string; paperSize?: string; orientation?: string; accentColor?: string; footerText?: string; customContent?: string; showCompany?: boolean; showTaxNumbers?: boolean; showDiscount?: boolean; showNotes?: boolean; showJournal?: boolean }>;
     preferences?: Record<string, unknown>;
   };
   openedBranches: string[];
@@ -1830,8 +1834,13 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const orderTotal = Math.round((subtotal - invoiceDiscountValue) * 100) / 100;
       if (orderTotal <= 0) throw new Error("إجمالي طلب الشراء يجب أن يكون أكبر من صفر.");
       if (state.purchaseOrders.some((entry) => entry.id !== input.id && entry.code === code)) throw new Error("رقم طلب الشراء مستخدم بالفعل.");
+      const purchaseCustomFields = Array.isArray(state.systemSettings.preferences?.customFields)
+        ? state.systemSettings.preferences.customFields as CustomFieldDefinition[]
+        : [];
+      const purchaseEntity = input.status === "أمر شراء" ? "أوامر الشراء" : "طلبات الشراء";
+      const customData = normalizeCustomFieldValues(purchaseCustomFields, [purchaseEntity], input.customData || state.purchaseOrders.find((entry) => entry.id === input.id)?.customData);
       const clean: PurchaseOrder = {
-        ...input, id: String(input.id || operation.id), code,
+        ...input, id: String(input.id || operation.id), code, customData,
         partyId: supplier.id, branchId, date: orderDate, lines,
         subtotal: Math.round(subtotal * 100) / 100,
         invoiceDiscount, invoiceDiscountType: input.invoiceDiscountType === "p" ? "p" : "v",
@@ -1903,6 +1912,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         pay: -1,
         paidAmount: 0,
         purchaseOrderId: order.id,
+        customData: order.customData || {},
         date: order.date,
         hour: 0,
         createdAt: opDate
@@ -2029,8 +2039,13 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const variant = component.variantId ? componentItem.variants?.find((entry) => entry.id === component.variantId) : undefined;
         return total + Number(variant?.cost ?? componentItem.cost) * component.quantity;
       }, 0) : Number(item.cost) || 0;
+      const itemCustomFields = Array.isArray(state.systemSettings.preferences?.customFields)
+        ? state.systemSettings.preferences.customFields as CustomFieldDefinition[]
+        : [];
+      const customData = normalizeCustomFieldValues(itemCustomFields, ["المنتجات"], item.customData || previousItem?.customData);
       const clean: ShopItem = {
         ...item,
+        customData,
         id: String(item.id || operation.id),
         code: String(item.code || "").trim(),
         n: String(item.n).trim(),
@@ -4174,16 +4189,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       }
       const entityName = Number(input.c) === 1 ? "العملاء" : "الموردون";
       const customFields = Array.isArray(state.systemSettings.preferences?.customFields)
-        ? state.systemSettings.preferences.customFields as Array<{ id?: string; entity?: string; required?: boolean }>
+        ? state.systemSettings.preferences.customFields as CustomFieldDefinition[]
         : [];
-      const definitions = customFields.filter((field) => field.entity === entityName);
-      const sourceCustomData = input.customData || existing?.customData || {};
-      for (const field of definitions) {
-        if (field.required && !String(sourceCustomData[String(field.id || "")] || "").trim()) {
-          throw new Error("الحقل الإضافي " + String(field.id || "") + " مطلوب لإكمال بيانات " + (entityName === "العملاء" ? "العميل" : "المورد") + ".");
-        }
-      }
-      const customData = Object.fromEntries(definitions.map((field) => [String(field.id || ""), String(sourceCustomData[String(field.id || "")] || "").slice(0, 2000)]));
+      const customData = normalizeCustomFieldValues(customFields, [entityName], input.customData || existing?.customData);
       if (input.creditLimit !== undefined && input.creditLimit !== null) {
         const creditLimit = Number(input.creditLimit);
         if (Number(input.c) !== 1 || !Number.isFinite(creditLimit) || creditLimit < 0) throw new Error("حد ائتمان العميل غير صحيح.");
@@ -4502,8 +4510,14 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         throw new Error("المرفقات غير صحيحة أو تجاوزت الحد المسموح.");
       }
       const nextStatus = input.status === "أمر بيع" ? "أمر بيع" : "مفتوح";
+      const quoteCustomFields = Array.isArray(state.systemSettings.preferences?.customFields)
+        ? state.systemSettings.preferences.customFields as CustomFieldDefinition[]
+        : [];
+      const quoteEntity = nextStatus === "أمر بيع" ? "أوامر البيع" : "عروض الأسعار";
+      const customData = normalizeCustomFieldValues(quoteCustomFields, [quoteEntity], input.customData || existing?.customData);
       const clean: SalesQuote = {
         ...input,
+        customData,
         id: String(input.id || operation.id),
         code,
         partyId: party.id,
@@ -4599,6 +4613,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         taxAmount: Number(stagedQuote.taxAmount || 0),
         taxIncludedAmount: Number(stagedQuote.taxIncludedAmount || 0),
         attachments: stagedQuote.attachments || [],
+        customData: stagedQuote.customData || {},
         notes: stagedQuote.notes || "",
         total: stagedQuote.total,
         refId: null, sellerId: null, pay: Number(payload.pay ?? -1),
@@ -5178,8 +5193,21 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (isSale) state.week[6] += isReturn ? -amount : amount;
       else state.buy += isReturn ? -amount : amount;
       const inheritedSourceSystem = isReturn && doc.refId ? state.docs.find((entry) => entry.id === doc.refId)?.sourceSystem : undefined;
+      const invoiceCustomFields = Array.isArray(state.systemSettings.preferences?.customFields)
+        ? state.systemSettings.preferences.customFields as CustomFieldDefinition[]
+        : [];
+      const invoiceEntity = isSale ? "فواتير المبيعات" : "فواتير المشتريات";
+      const sourceCustomData = isReturn && doc.refId
+        ? state.docs.find((entry) => entry.id === doc.refId)?.customData
+        : undefined;
+      const customData = normalizeCustomFieldValues(
+        invoiceCustomFields,
+        isReturn ? [] : [invoiceEntity],
+        doc.customData || sourceCustomData,
+      );
       const cleanDoc: InvoiceDoc = {
         ...doc,
+        customData,
         sourceSystem: doc.sourceSystem || inheritedSourceSystem,
         id: String(doc.id || operation.id),
         cart: doc.cart.map((line) => ({ ...line, q: Number(line.q), p: Number(line.p), cost: Number(line.cost) || 0 })),
