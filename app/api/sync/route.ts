@@ -371,7 +371,7 @@ export async function POST(request: Request) {
           const eventLog = db.collection<ShopEventRecord>("shop_events");
           await eventLog.deleteMany({ tenantId: storeId }, { session: replacementSession });
           await eventLog.insertOne({
-            _id: new ObjectId(),
+            _id: new ObjectId().toHexString(),
             tenantId: storeId,
             type: "snapshot.replace",
             sequence: nextVersion,
