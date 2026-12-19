@@ -2482,7 +2482,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
 
     function PosScreen() {
     type Payment = { account: 0 | 1 | 2; amount: number; paymentMethodId?: string; methodName?: string; treasuryId?: string; treasuryName?: string };
-    type Cart = { id: string; partyId: string; lines: InvoiceLine[]; discount: number; discountApprovedBy?: string; payments: Payment[] };
+    type Cart = { id: string; partyId: string; lines: InvoiceLine[]; discount: number; discountApprovedBy?: string; payments: Payment[]; note?: string; sellerId?: string };
     const initialPosPartnerList = String(activeBranches[0]?.partnerList || "");
     const cashierIdentity = [username, snapshot.users.find((user) => user.user === username)?.n || ""].filter(Boolean);
     const posTaxRates = Array.isArray(preferences.taxRates)
@@ -2539,6 +2539,18 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
     const [invoicePayAmount, setInvoicePayAmount] = useState("");
     const [invoicePayMethodId, setInvoicePayMethodId] = useState(defaultPosPaymentMethod?.id || "");
     const [invoicePayTreasuryId, setInvoicePayTreasuryId] = useState("");
+    const [shortcutsOpen, setShortcutsOpen] = useState(false);
+    useEffect(() => {
+      const handlePosKeys = (event: KeyboardEvent) => {
+        if (event.key === "F1") { event.preventDefault(); setShortcutsOpen((open) => !open); }
+        else if (event.key === "F2") { event.preventDefault(); setTab("products"); }
+        else if (event.key === "F3") { event.preventDefault(); setTab("customers"); }
+        else if (event.key === "F4") { event.preventDefault(); if (carts[at]?.lines.length) setPayOpen(true); }
+        else if (event.key === "Escape" && shortcutsOpen) setShortcutsOpen(false);
+      };
+      window.addEventListener("keydown", handlePosKeys);
+      return () => window.removeEventListener("keydown", handlePosKeys);
+    }, [at,carts,shortcutsOpen]);
     const cart = carts[at] || carts[0];
     const update = (patch: Partial<Cart>) => setCarts((old) => old.map((x, i) => i === at ? { ...x, ...patch } : x));
     const branchPartnerList = getBranchPartnerList(snapshot, branchId);
@@ -2678,7 +2690,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
       const invoice = {
         id: makeId(), code: configuredInvoiceCode(snapshot, "sale", today(), branchId),
         name: "المبيعات", partyId: cart.partyId, branchId, cart: posTaxLines.map(({ line, taxId, rate, included }) => ({ ...line, ...(taxId ? { taxId, taxRate: rate, taxIncluded: included } : {}) })), disc: cart.discount, total,
-        refId: null, sellerId: null, pay: due > 0 ? -1 : (payments.find((x) => x.amount > 0)?.account ?? -1),
+        refId: null, sellerId: cart.sellerId || null, notes: cart.note || "", pay: due > 0 ? -1 : (payments.find((x) => x.amount > 0)?.account ?? -1),
         paidAmount: paidTotal, paymentParts: payments.filter((x) => x.amount > 0), taxAmount: posTaxAmount, taxIncludedAmount: Math.round(posIncludedTax * 100) / 100, invoiceDiscountAmount: cart.discount, discountApprovedBy: cart.discountApprovedBy,
         shiftId: activeShift?.id, cashier: username || "غير محدد",
         date: today(), hour: new Date().getHours(), createdAt: new Date().toISOString()
@@ -2833,7 +2845,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
           })}</>}
         </div>
       </div>
-      <aside className="pos-side"><div className="pos-cart-tabs">{carts.map((x,i) => <button key={x.id} className={i === at ? "active" : ""} onClick={() => { setAt(i); setSelected(0); }}>سلة {i+1}</button>)}<button onClick={() => { setCarts((old) => [...old, blank()]); setAt(carts.length); }}>+</button></div><div className="pos-row"><span>{customer?.n || "اختر عميلًا"}</span><button onClick={() => setTab("customers")}>تغيير العميل</button></div><div className="pos-cart-list">{cart.lines.map((line,i) => <div key={line.itemId} className={"pos-line " + (selected === i ? "active" : "")} onClick={() => setSelected(i)}><span><b>{activeItems.find((x) => x.id === line.itemId)?.n || line.itemId}{(() => { const variant = activeItems.find((x) => x.id === line.itemId)?.variants?.find((entry) => entry.id === line.variantId); return variant ? " · " + variant.color + " · " + variant.size : ""; })()}</b><small>الكمية: {line.q} · السعر: {formatMoney(line.p)}</small></span><b>{formatMoney(line.q*line.p)}</b></div>)}{!cart.lines.length && <p className="pos-muted">السلة فارغة.</p>}</div><div className="pos-actions"><Action kind="secondary" onClick={() => editLine("q")}>الكمية</Action>{canEditSalePrice && <Action kind="secondary" onClick={() => editLine("p")}>السعر</Action>}{canApplyInvoiceDiscount && <Action kind="secondary" onClick={() => { const x = window.prompt("قيمة الخصم", String(cart.discount)); if (x === null) return; const value = Number(x); const limit = Number(snapshot.systemSettings.preferences?.cashierDiscountLimitPercent ?? 10); const manager = ["admin", "manager", "مدير", "مدير النظام", "مدير فرع"].includes(String(userRole || "").toLowerCase()); if (!Number.isFinite(value) || value < 0 || value > subtotal) return feedback("قيمة الخصم غير صحيحة.", "error"); if (subtotal > 0 && value / subtotal * 100 > limit && !manager) return feedback("تجاوزت حد الخصم المسموح للكاشير (" + limit + "%).", "error"); if (subtotal > 0 && value / subtotal * 100 > limit && !window.confirm("تأكيد اعتماد الخصم الاستثنائي؟")) return; update({ discount: value, discountApprovedBy: subtotal > 0 && value / subtotal * 100 > limit ? (username || userRole || "مدير") : "" }); }}>الخصم</Action>}<Action kind="danger" onClick={() => update({ lines: cart.lines.filter((_,i) => i !== selected), payments: [] })}>حذف</Action></div><div className="pos-total"><span>عدد البنود</span><b>{cart.lines.length}</b></div><div className="pos-total"><span>الإجمالي</span><b>{formatMoney(total)}</b></div><button className="pos-pay" onClick={() => { if (!cart.lines.length) return feedback("السلة فارغة."); setPayOpen(true); if (!cart.payments.length && defaultPosPaymentMethod) update({ payments: [buildPosPayment(defaultPosPaymentMethod,total)] }); }} disabled={!cart.lines.length}>عملية الدفع</button></aside>
+      <aside className="pos-side"><div className="pos-cart-tabs">{carts.map((x,i) => <button key={x.id} className={i === at ? "active" : ""} onClick={() => { setAt(i); setSelected(0); }}>سلة {i+1}</button>)}<button title="فتح طلب جديد" onClick={() => { setCarts((old) => [...old, blank()]); setAt(carts.length); }}>+</button><details style={{position:"relative"}}><summary style={{listStyle:"none",cursor:"pointer",border:"1px solid var(--erp-line,#e5e7eb)",borderRadius:8,padding:"7px 11px"}}>⋮</summary><div style={{position:"absolute",zIndex:12,left:0,top:"100%",minWidth:230,background:"var(--erp-card,#fff)",border:"1px solid var(--erp-line,#e5e7eb)",borderRadius:9,padding:9,boxShadow:"0 8px 24px #0002",display:"grid",gap:8}}><button type="button" onClick={() => {const note=window.prompt("ملاحظة الطلب",cart.note||"");if(note!==null)update({note:note.trim()});}}>إضافة ملاحظة</button><label style={{display:"grid",gap:4,fontSize:12}}>تعيين البائع<SelectInput value={cart.sellerId||""} onChange={(event)=>update({sellerId:event.target.value})}><option value="">بدون بائع محدد</option>{activeSellers.filter((seller)=>!seller.off&&(seller.branchId===branchId||!seller.branchId)).map((seller)=><option key={seller.id} value={seller.id}>{seller.n}</option>)}</SelectInput></label><button type="button" onClick={() => {if(!window.confirm("إلغاء هذا الطلب ومسح جميع بنوده؟"))return;setCarts((old)=>old.map((entry,index)=>index===at?blank():entry));setSelected(0);}}>إلغاء الطلب</button></div></details></div>{(cart.note||cart.sellerId)&&<div className="pos-row"><small>{cart.note ? "ملاحظة: "+cart.note : ""}{cart.sellerId ? " · البائع: "+(activeSellers.find((seller)=>seller.id===cart.sellerId)?.n||"غير محدد") : ""}</small></div>}<div className="pos-row"><span>{customer?.n || "اختر عميلًا"}</span><button onClick={() => setTab("customers")}>تغيير العميل</button></div><div className="pos-cart-list">{cart.lines.map((line,i) => <div key={line.itemId} className={"pos-line " + (selected === i ? "active" : "")} onClick={() => setSelected(i)}><span><b>{activeItems.find((x) => x.id === line.itemId)?.n || line.itemId}{(() => { const variant = activeItems.find((x) => x.id === line.itemId)?.variants?.find((entry) => entry.id === line.variantId); return variant ? " · " + variant.color + " · " + variant.size : ""; })()}</b><small>الكمية: {line.q} · السعر: {formatMoney(line.p)}</small></span><b>{formatMoney(line.q*line.p)}</b></div>)}{!cart.lines.length && <p className="pos-muted">السلة فارغة.</p>}</div><div className="pos-actions"><Action kind="secondary" onClick={() => editLine("q")}>الكمية</Action>{canEditSalePrice && <Action kind="secondary" onClick={() => editLine("p")}>السعر</Action>}{canApplyInvoiceDiscount && <Action kind="secondary" onClick={() => { const x = window.prompt("قيمة الخصم", String(cart.discount)); if (x === null) return; const value = Number(x); const limit = Number(snapshot.systemSettings.preferences?.cashierDiscountLimitPercent ?? 10); const manager = ["admin", "manager", "مدير", "مدير النظام", "مدير فرع"].includes(String(userRole || "").toLowerCase()); if (!Number.isFinite(value) || value < 0 || value > subtotal) return feedback("قيمة الخصم غير صحيحة.", "error"); if (subtotal > 0 && value / subtotal * 100 > limit && !manager) return feedback("تجاوزت حد الخصم المسموح للكاشير (" + limit + "%).", "error"); if (subtotal > 0 && value / subtotal * 100 > limit && !window.confirm("تأكيد اعتماد الخصم الاستثنائي؟")) return; update({ discount: value, discountApprovedBy: subtotal > 0 && value / subtotal * 100 > limit ? (username || userRole || "مدير") : "" }); }}>الخصم</Action>}<Action kind="danger" onClick={() => update({ lines: cart.lines.filter((_,i) => i !== selected), payments: [] })}>حذف</Action></div><div className="pos-total"><span>عدد البنود</span><b>{cart.lines.length}</b></div><div className="pos-total"><span>الإجمالي</span><b>{formatMoney(total)}</b></div><button className="pos-pay" onClick={() => { if (!cart.lines.length) return feedback("السلة فارغة."); setPayOpen(true); if (!cart.payments.length && defaultPosPaymentMethod) update({ payments: [buildPosPayment(defaultPosPaymentMethod,total)] }); }} disabled={!cart.lines.length}>عملية الدفع</button></aside>
       {payOpen && <div className="pos-modal"><div className="pos-dialog"><h2>إتمام عملية البيع</h2><Field label="العميل"><SelectInput value={cart.partyId} onChange={(e) => update({ partyId: e.target.value })}><option value="">اختر العميل</option>{selectablePosParties.map((x) => <option key={x.id} value={x.id}>{x.n}</option>)}</SelectInput></Field><div className="pos-grid">{posPaymentMethodsForUI.map((method) => <button key={method.id} onClick={() => addPay(method)}>+ {method.name}</button>)}<button onClick={() => update({payments:[]})}>مسح الدفعات</button></div>{cart.payments.map((x,i) => {
         const method=posPaymentMethodsForUI.find((entry)=>entry.id===x.paymentMethodId)||posPaymentMethodsForUI.find((entry)=>resolvePaymentAccount(entry)===x.account);
         const treasuryOptions=method?paymentTreasuriesForMethod(method,branchId):[];
@@ -2849,6 +2861,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
           <Action kind="danger" onClick={() => update({payments:cart.payments.filter((_,j)=>j!==i)})}>حذف</Action>
         </div>;
       })}<div className="pos-total"><span>الإجمالي شامل الضريبة</span><b>{formatMoney(total)}</b></div>{posTaxAmount>0&&<div className="pos-total"><span>الضريبة ضمن الإجمالي</span><b>{formatMoney(posTaxAmount)}</b></div>}<div className="pos-total"><span>المدفوع</span><b>{formatMoney(paid)}</b></div><div className="pos-total"><span>{paid > total ? "الباقي للعميل" : "المستحق"}</span><b>{formatMoney(Math.abs(total-paid))}</b></div><div className="pos-grid"><Action onClick={confirmSale}>تأكيد الدفع</Action><Action kind="secondary" onClick={() => setPayOpen(false)}>رجوع</Action></div></div></div>}
+      {shortcutsOpen && <div className="pos-modal" role="dialog" aria-modal="true" aria-label="اختصارات نقاط البيع"><div className="pos-dialog"><div className="pos-row"><h2>اختصارات لوحة المفاتيح</h2><Action type="button" kind="secondary" onClick={() => setShortcutsOpen(false)}>إغلاق</Action></div><div style={{display:"grid",gridTemplateColumns:"1fr auto",gap:10}}>{[["F1","عرض أو إخفاء هذه النافذة"],["F2","الانتقال إلى المنتجات"],["F3","اختيار العميل"],["F4","فتح شاشة الدفع"],["Enter","إضافة المنتج المطابق للباركود عند التركيز على البحث"],["Esc","إغلاق نافذة الاختصارات"]].map(([key,label])=><div key={key} className="pos-row"><span>{label}</span><b dir="ltr">{key}</b></div>)}</div></div></div>}
       {invoicePayId && (() => {
         const doc = snapshot.docs.find((entry) => entry.id === invoicePayId);
         const selectedMethod = posPaymentMethodsForUI.find((entry) => entry.id === invoicePayMethodId);
@@ -6155,8 +6168,18 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
     const [settlementLines, setSettlementLines] = useState<Array<{id:string;treasuryId:string;amount:string}>>([]);
     const [settlementTargetId, setSettlementTargetId] = useState("");
     const [settlementTargetAmount, setSettlementTargetAmount] = useState("");
+    const [detailShiftId, setDetailShiftId] = useState("");
+    const [detailTab, setDetailTab] = useState("summary");
     const openShifts = snapshot.cashierShifts.filter((shift) => shift.status === "مفتوحة");
     const closedShifts = snapshot.cashierShifts.filter((shift) => shift.status === "مغلقة");
+    const detailShift = snapshot.cashierShifts.find((shift) => shift.id === detailShiftId);
+    const detailDocs = detailShift ? snapshot.docs.filter((doc) => doc.shiftId === detailShift.id) : [];
+    const detailVouchers = detailShift ? snapshot.vouchers.filter((voucher) => voucher.shiftId === detailShift.id) : [];
+    const detailExpenses = detailShift ? snapshot.expenses.filter((expense) => expense.shiftId === detailShift.id) : [];
+    const detailPaymentRows = [
+      ...detailDocs.flatMap((doc) => (doc.paymentParts || []).map((part) => ({ id: doc.id + "-" + String(part.paymentMethodId || part.account), source: doc.code || doc.name, method: part.methodName || ["نقدي","بنك","محفظة"][part.account] || "دفع", amount: Number(part.amount || 0), date: doc.date }))),
+      ...detailVouchers.flatMap((voucher) => (voucher.paymentLines || []).map((part,index) => ({ id: voucher.id + "-" + index, source: voucher.code || voucher.type, method: part.methodName || ["نقدي","بنك","محفظة"][part.account] || "دفع", amount: Number(part.amount || 0), date: voucher.date })))
+    ];
     const selectedDevice = activePosDevices.find((device) => device.id === deviceId && device.branchId === branchId && !openShifts.some((shift) => shift.deviceId === device.id));
     const previousDrawerShift = selectedDevice?.sessionMode === "drawer"
       ? closedShifts.filter((shift) => shift.deviceId === selectedDevice.id && shift.branchId === branchId && shift.deviceMode === "drawer" && Number.isFinite(Number(shift.closingCash)))
@@ -6176,13 +6199,27 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
       treasury.active && treasury.branchId === selectedClosingShift?.branchId && treasury.receive && treasury.category !== "pos" &&
       treasury.id !== selectedClosingShift?.posTreasuryId && treasury.code !== selectedClosingSource?.code
     );
-    const cashForShift = (shiftId: string) => snapshot.docs.filter((doc) => doc.shiftId === shiftId && doc.status !== "cancelled" && !doc.cancelledAt).reduce((total, doc) => {
+    const cashForShift = (shiftId: string) => {
       const currentShift = snapshot.cashierShifts.find((entry) => entry.id === shiftId);
-      const cash = Array.isArray(doc.paymentParts)
-        ? doc.paymentParts.filter((part) => Number(part.account) === 0 && (!currentShift?.posTreasuryId || !part.treasuryId || part.treasuryId === currentShift.posTreasuryId)).reduce((sum, part) => sum + Number(part.amount || 0), 0)
-        : (Number(doc.pay) === 0 ? Math.max(0, Number(doc.paidAmount ?? doc.total ?? 0) - (doc.name === "مرتجع مبيعات" ? Number(doc.returnDueOffset || 0) : 0)) : 0);
-      return total + (doc.name === "مرتجع مبيعات" ? -cash : cash);
-    }, 0);
+      const invoiceCash = snapshot.docs.filter((doc) => doc.shiftId === shiftId && doc.status !== "cancelled" && !doc.cancelledAt).reduce((total, doc) => {
+        const cash = Array.isArray(doc.paymentParts)
+          ? doc.paymentParts.filter((part) => Number(part.account) === 0 && (!currentShift?.posTreasuryId || !part.treasuryId || part.treasuryId === currentShift.posTreasuryId)).reduce((sum, part) => sum + Number(part.amount || 0), 0)
+          : (Number(doc.pay) === 0 ? Math.max(0, Number(doc.paidAmount ?? doc.total ?? 0) - (doc.name === "مرتجع مبيعات" ? Number(doc.returnDueOffset || 0) : 0)) : 0);
+        return total + (doc.name === "مرتجع مبيعات" ? -cash : cash);
+      }, 0);
+      const voucherCash = snapshot.vouchers.filter((voucher) => voucher.shiftId === shiftId && !voucher.off && !voucher.cancelledAt).reduce((total, voucher) => {
+        const cash = Array.isArray(voucher.paymentLines) && voucher.paymentLines.length
+          ? voucher.paymentLines.filter((part) => Number(part.account) === 0 && (!currentShift?.posTreasuryId || !part.treasuryId || part.treasuryId === currentShift.posTreasuryId)).reduce((sum, part) => sum + Number(part.amount || 0), 0)
+          : Number(voucher.parts?.[0] || 0);
+        return total + (voucher.type === "قبض من عميل" ? cash : voucher.type === "رد لعميل" ? -cash : 0);
+      }, 0);
+      const expenseCash = snapshot.expenses.filter((expense) => expense.shiftId === shiftId && !expense.cancelledAt && Number(expense.account) === 0 &&
+        (!currentShift?.posTreasuryId || !expense.treasuryId || expense.treasuryId === currentShift.posTreasuryId))
+        .reduce((total, expense) => total + (expense.kind === "مصروف" ? -Number(expense.total || expense.amount || 0) : Number(expense.total || expense.amount || 0)), 0);
+      const manualCash = (currentShift?.cashMovements || []).reduce((total, movement) =>
+        total + (movement.kind === "استلام نقدي" ? Number(movement.amount || 0) : -Number(movement.amount || 0)), 0);
+      return Math.round((invoiceCash + voucherCash + expenseCash + manualCash) * 100) / 100;
+    };
     const expectedForShift = (shift: ShopSnapshot["cashierShifts"][number]) =>
       Math.round((Number(shift.openingCash || 0) + cashForShift(shift.id)) * 100) / 100;
     const settlementTotal = Math.round(settlementLines.reduce((sum, line) => sum + (Number(line.amount) || 0), 0) * 100) / 100;
@@ -6272,7 +6309,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
             <td>{shift.code || shift.id.slice(-8)}</td><td>{shift.cashier}</td><td>{activeBranches.find((branch) => branch.id === shift.branchId)?.n || "—"}</td>
             <td>{shift.deviceName || "غير محدد"}</td><td>{new Date(shift.openedAt).toLocaleString("ar-EG")}</td><td>{formatMoney(shift.openingCash)}</td>
             <td>{formatMoney(cashForShift(shift.id))}</td><td>{formatMoney(expectedForShift(shift))}</td>
-            <td>{canEditPosSessions && <Action onClick={() => beginClosing(shift)}>إغلاق وتسوية</Action>}</td>
+            <td><div className="erp-toolbar"><Action type="button" kind="secondary" onClick={() => {setDetailShiftId(shift.id);setDetailTab("summary");}}>التفاصيل</Action>{canEditPosSessions && <Action onClick={() => beginClosing(shift)}>إغلاق وتسوية</Action>}</div></td>
           </tr>)}
           {!openShifts.length && <Empty>لا توجد ورديات مفتوحة.</Empty>}
         </DataTable>
@@ -6301,16 +6338,29 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
         </form>}
       </Panel>
       <Panel title="سجل الجلسات المغلقة">
-        <DataTable headers={["رقم الجلسة","الكاشير","الفرع","الجهاز","وقت الفتح","وقت الإغلاق","المتوقع","الفعلي","الفرق","وجهات التسليم","ملاحظات"]}>
+        <DataTable headers={["رقم الجلسة","الكاشير","الفرع","الجهاز","وقت الفتح","وقت الإغلاق","المتوقع","الفعلي","الفرق","وجهات التسليم","ملاحظات","التفاصيل"]}>
           {closedShifts.map((shift) => <tr key={shift.id}>
             <td>{shift.code || shift.id.slice(-8)}</td><td>{shift.cashier}</td><td>{activeBranches.find((branch) => branch.id === shift.branchId)?.n || "—"}</td>
             <td>{shift.deviceName || "غير محدد"}</td><td>{new Date(shift.openedAt).toLocaleString("ar-EG")}</td><td>{shift.closedAt ? new Date(shift.closedAt).toLocaleString("ar-EG") : "—"}</td>
             <td>{formatMoney(shift.expectedCash ?? expectedForShift(shift))}</td><td>{formatMoney(shift.closingCash || 0)}</td><td>{formatMoney(shift.variance || 0)}</td>
-            <td>{(shift.settlements || []).map((item)=>item.treasuryName+" · "+formatMoney(item.amount)).join("، ") || "لم يتم الترحيل"}</td><td>{shift.notes || "—"}</td>
+            <td>{(shift.settlements || []).map((item)=>item.treasuryName+" · "+formatMoney(item.amount)).join("، ") || "لم يتم الترحيل"}</td><td>{shift.notes || "—"}</td><td><Action type="button" kind="secondary" onClick={() => {setDetailShiftId(shift.id);setDetailTab("summary");}}>التفاصيل</Action></td>
           </tr>)}
           {!closedShifts.length && <Empty>لم يتم إغلاق أي وردية حتى الآن.</Empty>}
         </DataTable>
       </Panel>
+      {detailShift && <div style={{position:"fixed",zIndex:1000,inset:0,background:"#0008",display:"flex",alignItems:"flex-start",justifyContent:"center",padding:20,overflow:"auto"}} role="dialog" aria-modal="true" aria-label="تفاصيل جلسة نقاط البيع">
+        <section style={{width:"min(900px,100%)",background:"var(--erp-card,#fff)",color:"var(--erp-text,#202938)",borderRadius:12,padding:18,boxShadow:"0 15px 50px #0003"}}>
+          <div className="erp-toolbar" style={{justifyContent:"space-between"}}><div><h2 style={{margin:0}}>تفاصيل الجلسة {detailShift.code || detailShift.id.slice(-8)}</h2><small>{detailShift.cashier} · {detailShift.deviceName || "جهاز غير محدد"} · {detailShift.deviceMode === "drawer" ? "Drawer" : "Custody"}</small></div><Action type="button" kind="secondary" onClick={() => setDetailShiftId("")}>إغلاق</Action></div>
+          <div className="erp-toolbar" style={{margin:"14px 0"}}>{[["summary","الملخص"],["invoices","الفواتير"],["payments","المدفوعات"],["vouchers","السندات"]].map(([key,label])=><Action key={key} type="button" kind={detailTab===key?"primary":"secondary"} onClick={()=>setDetailTab(key)}>{label}</Action>)}</div>
+          {detailTab==="summary" && <div className="erp-summary-grid">
+            {[[ "الكاشير",detailShift.cashier ],["الفرع",activeBranches.find((branch)=>branch.id===detailShift.branchId)?.n||"—"],["وقت الفتح",new Date(detailShift.openedAt).toLocaleString("ar-EG")],["وقت الإغلاق",detailShift.closedAt?new Date(detailShift.closedAt).toLocaleString("ar-EG"):"مفتوحة"],["الرصيد الافتتاحي",formatMoney(detailShift.openingCash)],["النقدية المتوقعة",formatMoney(detailShift.expectedCash ?? expectedForShift(detailShift))],["النقدية الفعلية",formatMoney(detailShift.closingCash || 0)],["العجز / الزيادة",formatMoney(detailShift.variance || 0)]].map(([label,value])=><article className="erp-summary" key={label}><small>{label}</small><b>{value}</b></article>)}
+            <div style={{gridColumn:"1/-1",padding:12,border:"1px solid var(--erp-line,#e5e7eb)",borderRadius:8}}><b>توزيعات التسليم</b><p>{(detailShift.settlements||[]).map((item)=>item.treasuryName+" · "+formatMoney(item.amount)).join("، ")||"لا يوجد تسليم نقدي لهذه الجلسة (قد يكون الجهاز في وضع Drawer)."}</p><small>{detailShift.notes||"لا توجد ملاحظات"}</small></div>
+          </div>}
+          {detailTab==="invoices" && <div style={{maxHeight:460,overflow:"auto"}}>{detailDocs.map((doc)=><div className="erp-row" key={doc.id}><span><b>{doc.code||doc.id}</b><small>{doc.name} · {dateText(doc.date)} · {activeParties.find((party)=>party.id===doc.partyId)?.n||"—"}</small></span><b>{formatMoney(doc.total)}</b></div>)}{!detailDocs.length&&<p>لا توجد فواتير مرتبطة بهذه الجلسة.</p>}</div>}
+          {detailTab==="payments" && <div style={{maxHeight:460,overflow:"auto"}}>{detailPaymentRows.map((payment)=><div className="erp-row" key={payment.id}><span><b>{payment.source}</b><small>{payment.method} · {dateText(payment.date)}</small></span><b>{formatMoney(payment.amount)}</b></div>)}{!detailPaymentRows.length&&<p>لا توجد دفعات مسجلة لهذه الجلسة.</p>}</div>}
+          {detailTab==="vouchers" && <div style={{maxHeight:460,overflow:"auto"}}>{detailVouchers.map((voucher)=><div className="erp-row" key={voucher.id}><span><b>{voucher.code||voucher.type}</b><small>{voucher.type} · {voucher.note||""} · {dateText(voucher.date)}</small></span><b>{formatMoney(voucher.parts.reduce((sum,value)=>sum+Number(value||0),0))}</b></div>)}{detailExpenses.map((expense)=><div className="erp-row" key={expense.id}><span><b>{expense.code||expense.category}</b><small>{expense.kind} · {expense.category} · {dateText(expense.date)}</small></span><b>{formatMoney(expense.total||expense.amount)}</b></div>)}{!detailVouchers.length&&!detailExpenses.length&&<p>لا توجد سندات أو مصروفات مرتبطة بهذه الجلسة.</p>}</div>}
+        </section>
+      </div>}
     </>;
   }
 
