@@ -6231,6 +6231,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [centerReportTo, setCenterReportTo] = useState(today());
     const [centerReportIncludeChildren, setCenterReportIncludeChildren] = useState(true);
     const [centerReportView, setCenterReportView] = useState<"activity" | "balanceSheet">("activity");
+    const [centerReportBranchId, setCenterReportBranchId] = useState("");
+    const [journalBranchId, setJournalBranchId] = useState(activeBranches[0]?.id || "");
     const [periodName, setPeriodName] = useState("");
     const [periodDate, setPeriodDate] = useState(today());
     const [search, setSearch] = useState("");
@@ -6354,7 +6356,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       if (clean.some((line) => !line.account || ((line.debit > 0) === (line.credit > 0)))) return feedback("اختر حسابًا وأدخل مدينًا أو دائنًا واحدًا لكل سطر.", "error");
       if (enableCostCenters && lines.some((line) => { const selected=line.costCenterAllocations.filter((row)=>row.costCenterId); return selected.length>0 && (selected.some((row)=>!Number.isFinite(Number(row.percentage))||Number(row.percentage)<=0||Number(row.percentage)>100) || Math.abs(selected.reduce((sum,row)=>sum+Number(row.percentage),0)-100)>0.01); })) return feedback("يجب أن يساوي إجمالي نسب مراكز التكلفة في كل سطر 100%.", "error");
       if (debitTotal <= 0 || Math.abs(debitTotal - creditTotal) > 0.001) return feedback("القيد غير متزن: المدين يجب أن يساوي الدائن.", "error");
-      if (!(await run("finance.entry.save", { entry: { id: makeId(), no: "", date, description, source: "يدوي", lines: clean, total: debitTotal, status: approvalRequired ? "معلق" : "تمت", createdAt: new Date().toISOString() } }))) return;
+      if (!(await run("finance.entry.save", { entry: { id: makeId(), no: "", date, branchId: journalBranchId || undefined, description, source: "يدوي", lines: clean, total: debitTotal, status: approvalRequired ? "معلق" : "تمت", createdAt: new Date().toISOString() } }))) return;
       clearEntry(); setApprovalRequired(false);
     };
     const generalVoucherTreasuries = snapshot.treasuries.filter((entry) =>
@@ -6455,6 +6457,16 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       return entry.sourceDocumentId.slice(-8);
     };
     const selectedCenter = (snapshot.costCenters || []).find((center) => center.id === centerReportId);
+    const journalBranchForReport = (entry: ShopSnapshot["journalEntries"][number]) => {
+      if (entry.branchId) return entry.branchId;
+      const invoice = snapshot.docs.find((doc) => doc.id === entry.sourceDocumentId);
+      if (invoice?.branchId) return invoice.branchId;
+      const expense = snapshot.expenses.find((row) => row.id === entry.sourceDocumentId);
+      if (expense?.branchId) return expense.branchId;
+      const voucher = snapshot.vouchers.find((row) => row.id === entry.sourceDocumentId);
+      return voucher?.branchId || "";
+    };
+    const centerReportEntries = (snapshot.journalEntries || []).filter((entry) => entry.status === "تمت" && (!centerReportBranchId || journalBranchForReport(entry) === centerReportBranchId));
     const centerReportIds = (() => {
       if (!selectedCenter) return new Set<string>();
       const ids = new Set<string>([selectedCenter.id]);
@@ -6467,7 +6479,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       }
       return ids;
     })();
-    const centerReportRows = (snapshot.journalEntries || []).filter((entry) => entry.status === "تمت" && (!centerReportFrom || entry.date >= centerReportFrom) && (!centerReportTo || entry.date <= centerReportTo)).flatMap((entry) => entry.lines.flatMap((line,index) => {
+    const centerReportRows = centerReportEntries.filter((entry) => (!centerReportFrom || entry.date >= centerReportFrom) && (!centerReportTo || entry.date <= centerReportTo)).flatMap((entry) => entry.lines.flatMap((line,index) => {
       const allocations = line.costCenterAllocations?.length ? line.costCenterAllocations : line.costCenterId ? [{costCenterId:line.costCenterId,percentage:100}] : [];
       return allocations.filter((allocation) => centerReportIds.has(allocation.costCenterId)).map((allocation,allocationIndex) => ({
         id: entry.id + ":" + index + ":" + allocationIndex, entry, line, percentage: Number(allocation.percentage || 0),
@@ -6475,7 +6487,11 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         credit: Math.round(Number(line.credit || 0) * Number(allocation.percentage || 0)) / 100
       }));
     }));
-    const centerReportAccounts = Array.from(centerReportRows.reduce((map,row) => {
+    const centerReportBalanceRows = centerReportEntries.filter((entry) => !centerReportTo || entry.date <= centerReportTo).flatMap((entry) => entry.lines.flatMap((line,index) => {
+      const allocations = line.costCenterAllocations?.length ? line.costCenterAllocations : line.costCenterId ? [{costCenterId:line.costCenterId,percentage:100}] : [];
+      return allocations.filter((allocation) => centerReportIds.has(allocation.costCenterId)).map((allocation,allocationIndex) => ({ id:entry.id+":bs:"+index+":"+allocationIndex, line, debit:Number(line.debit||0)*Number(allocation.percentage||0)/100, credit:Number(line.credit||0)*Number(allocation.percentage||0)/100 }));
+    }));
+    const centerReportAccounts = Array.from(centerReportBalanceRows.reduce((map,row) => {
       const current = map.get(row.line.account) || { debit:0, credit:0 };
       current.debit += row.debit; current.credit += row.credit; map.set(row.line.account,current); return map;
     }, new Map<string,{debit:number;credit:number}>()).entries()).map(([code,value]) => ({
@@ -6557,7 +6573,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
             <Field label="الحالة"><SelectInput value={journalStatus} onChange={(event) => setJournalStatus(event.target.value)}><option value="all">كل الحالات</option><option value="تمت">مرحلة</option><option value="معلق">معلقة</option><option value="مرفوض">مرفوضة</option></SelectInput></Field>
           </div>
           {showEntry && <form className="erp-finance-entry" onSubmit={saveEntry}>
-            <div className="erp-form-grid"><Field label="التاريخ"><TextInput type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></Field><Field label="البيان"><TextInput value={description} onChange={(e) => setDescription(e.target.value)} /></Field><label className="erp-finance-check"><input type="checkbox" checked={approvalRequired} onChange={(e) => setApprovalRequired(e.target.checked)} /> يتطلب اعتمادًا قبل الترحيل</label></div>
+            <div className="erp-form-grid"><Field label="التاريخ"><TextInput type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></Field><Field label="الفرع"><SelectInput value={journalBranchId} onChange={(e)=>setJournalBranchId(e.target.value)}><option value="">بدون تحديد فرع</option>{activeBranches.map((branch)=><option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field><Field label="البيان"><TextInput value={description} onChange={(e) => setDescription(e.target.value)} /></Field><label className="erp-finance-check"><input type="checkbox" checked={approvalRequired} onChange={(e) => setApprovalRequired(e.target.checked)} /> يتطلب اعتمادًا قبل الترحيل</label></div>
             <DataTable headers={enableCostCenters ? ["الحساب", "مراكز التكلفة / النسب", "البيان", "مدين", "دائن", ""] : ["الحساب", "البيان", "مدين", "دائن", ""]}>
               {lines.map((line, index) => <tr key={index}>
                 <td><SelectInput value={line.account} onChange={(e) => setLines((old) => old.map((x, i) => i === index ? { ...x, account: e.target.value } : x))}><option value="">اختر حسابًا</option>{leafAccounts.map((a) => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</SelectInput></td>
@@ -6620,6 +6636,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
               <Field label="مركز التكلفة"><SelectInput value={centerReportId} onChange={(event)=>setCenterReportId(event.target.value)}><option value="">اختر مركز التكلفة</option>{(snapshot.costCenters||[]).filter((center)=>center.active).map((center)=><option key={center.id} value={center.id}>{center.code} · {center.parentId ? "↳ " : ""}{center.name}</option>)}</SelectInput></Field>
               <Field label="من تاريخ"><TextInput type="date" value={centerReportFrom} onChange={(event)=>setCenterReportFrom(event.target.value)}/></Field>
               <Field label="إلى تاريخ"><TextInput type="date" value={centerReportTo} onChange={(event)=>setCenterReportTo(event.target.value)}/></Field>
+              <Field label="الفرع"><SelectInput value={centerReportBranchId} onChange={(event)=>setCenterReportBranchId(event.target.value)}><option value="">جميع الفروع</option>{activeBranches.map((branch)=><option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field>
               <label className="erp-finance-check"><input type="checkbox" checked={centerReportIncludeChildren} onChange={(event)=>setCenterReportIncludeChildren(event.target.checked)}/> تضمين المراكز الفرعية</label>
             </div>
             <div className="erp-finance-tabs"><button type="button" className={centerReportView==="activity"?"active":""} onClick={()=>setCenterReportView("activity")}>حركة مركز التكلفة</button><button type="button" className={centerReportView==="balanceSheet"?"active":""} onClick={()=>setCenterReportView("balanceSheet")}>الميزانية العمومية للمركز</button></div>
