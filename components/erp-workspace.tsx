@@ -3059,7 +3059,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         {tab === "products" && <>
           <div className="erp-toolbar"><Field label="بحث بالاسم أو الكود أو الباركود"><TextInput value={search} onChange={(event) => setSearch(event.target.value)} placeholder="ابحث عن منتج..." /></Field></div>
           <DataTable headers={["الكود","المنتج","النوع","القسم","سعر البيع","إجمالي الرصيد","حالة المخزون"]}>
-            {filtered.map((item) => <tr key={item.id}><td>{item.code}</td><td>{item.n}</td><td>{item.kind === "service" ? "خدمة" : item.kind === "composite" ? "منتج مجمع" : "مخزني"}</td><td>{item.cat || "—"}</td><td>{formatMoney(item.price)}</td><td>{item.kind === "service" ? "—" : getItemStock(item)}</td><td>{item.kind === "service" ? "غير مخزني" : getItemStock(item) <= Number(item.min || 0) ? "منخفض" : "متاح"}</td></tr>)}
+            {filtered.map((item) => <tr key={item.id}><td>{item.code}</td><td>{item.n}</td><td>{item.kind === "service" ? "خدمة" : item.kind === "composite" ? "منتج مجمع" : "مخزني"}</td><td>{item.cat ? categoryDisplay(snapshot, item.cat) : "—"}</td><td>{formatMoney(item.price)}</td><td>{item.kind === "service" ? "—" : getItemStock(item)}</td><td>{item.kind === "service" ? "غير مخزني" : getItemStock(item) <= Number(item.min || 0) ? "منخفض" : "متاح"}</td></tr>)}
             {!filtered.length && <Empty />}
           </DataTable>
         </>}
