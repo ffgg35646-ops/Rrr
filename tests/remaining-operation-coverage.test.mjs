@@ -36,7 +36,7 @@ test("categories can be created, renamed with their items, and deleted without o
   state = run(state, "category.delete", { name: "أزياء" }, "category-delete");
   assert.deepEqual(state.categories, []);
   assert.equal(state.items[0].cat, "");
-  assert.throws(() => run(state, "category.delete", { name: "غير موجود" }, "category-delete-missing"), /التصنيف غير موجود/);
+  assert.throws(() => run(state, "category.delete", { name: "غير موجود" }, "category-delete-missing"), /القسم غير موجود/);
 });
 
 test("branch, customer, and seller status operations enforce stock and primary-branch protections", () => {
@@ -321,6 +321,7 @@ test("POS device sessions transfer opening float and settle cash across bank and
     { id: "treasury-bank", name: "البنك الرئيسي", code: "1102", type: "bank", category: "bank", branchId: "branch-main", receive: true, issue: true, active: true },
     { id: "treasury-employee", name: "عهدة محمد", code: "1105", type: "cash", category: "employee", branchId: "branch-main", receive: true, issue: true, active: true }
   ];
+  state.balances[0] = 20;
   state.systemSettings.preferences = {
     ...state.systemSettings.preferences,
     pos: { devices: [{ id: "pos-device-1", name: "جهاز الكاشير الرئيسي", branchId: "branch-main", treasuryId: "treasury-pos", active: true }] }
