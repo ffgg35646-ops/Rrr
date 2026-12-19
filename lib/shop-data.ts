@@ -5144,7 +5144,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const warehouse = state.branches.find(entry => entry.id === lineBranchId);
         const movementType = stockDirection > 0 ? "استلام" : "صرف";
         const requiresApproval = Boolean(warehouse && (stockDirection > 0 ? warehouse.receiveApproval : warehouse.issueApproval));
-        const unit = String(line.unit || item.unit || "وحدة");
+        const unit = String(item.unit || "وحدة");
         const unitCost = Math.round((Number(line.cost || 0) / Math.max(0.000001, Number(line.unitFactor || 1))) * 100) / 100;
         const stockLine = {branchId:lineBranchId,type:movementType,itemId:item.id,...(variant?{variantId:variant.id}:{}),quantity,unit,unitCost};
         if (requiresApproval) {
