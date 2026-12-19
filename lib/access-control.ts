@@ -13,9 +13,9 @@ type Permission = { add?: boolean; view?: boolean; edit?: boolean; delete?: bool
 const operationModules: Record<string, string> = {
   sale: "المبيعات", "invoice.create": "المبيعات", "quote.save": "المبيعات", "quote.delete": "المبيعات",
   "quote.converted": "المبيعات", "quote.convert": "المبيعات", "delivery.create": "المبيعات", "delivery.update": "المبيعات",
-  "promotion.save": "المبيعات", "promotion.delete": "المبيعات", "cashier.discount.limit": "نقاط البيع", "shift.open": "نقاط البيع", "shift.close": "نقاط البيع",
+  "promotion.save": "المبيعات", "promotion.delete": "المبيعات", "cashier.discount.limit": "نقاط البيع", "shift.open": "جلسات نقاط البيع", "shift.close": "جلسات نقاط البيع",
   purchase: "المشتريات", "purchaseOrder.save": "المشتريات", "purchaseOrder.approval": "المشتريات", "purchaseOrder.receive": "المشتريات", "purchaseOrder.delete": "المشتريات",
-  "item.save": "المخزون", "item.toggle": "المخزون", "item.delete": "المخزون", "category.save": "المخزون", "category.delete": "المخزون",
+  "item.save": "المنتجات", "item.toggle": "المنتجات", "item.delete": "المنتجات", "category.save": "المنتجات", "category.delete": "المنتجات",
   "stock.request": "المخزون", "stock.request.approve": "المخزون", "stock.request.reject": "المخزون",
   "stock.adjust": "المخزون", "stock.count.start": "المخزون", "stock.count.save": "المخزون",
   "stock.count.commit": "المخزون", "transfer.create": "المخزون",
@@ -129,7 +129,8 @@ export function permissionActionForOperation(snapshot: ShopSnapshot, operation: 
 export function hasModulePermission(snapshot: ShopSnapshot, access: AccessContext, module: string, action: PermissionAction): boolean {
   if (access.privileged) return true;
   const role = snapshot.systemSettings.roles.find((item) => item.name === access.roleName);
-  const permission = role?.permissions?.[module] as Permission | undefined;
+  const legacyModule = module === "جلسات نقاط البيع" ? "نقاط البيع" : module === "المنتجات" ? "المخزون" : "";
+  const permission = (role?.permissions?.[module] || (legacyModule ? role?.permissions?.[legacyModule] : undefined)) as Permission | undefined;
   return Boolean(permission && permission[action] === true);
 }
 
