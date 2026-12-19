@@ -5627,8 +5627,11 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
     case "stock.request.approve": {
       const request = state.stockRequests.find((entry) => entry.id === String(payload.requestId));
       if (!request || !["في انتظار الإذن", "تمت الموافقة جزئياً"].includes(request.status)) throw new Error("الإذن غير موجود أو تمت معالجته.");
-      const assignedStorekeepers = request.storekeeperIds || state.branches.find(branch => branch.id === request.branchId)?.storekeeperIds || [];
+      const approvalBranch = state.branches.find(branch => branch.id === request.branchId);
+      const assignedStorekeepers = request.storekeeperIds || approvalBranch?.storekeeperIds || [];
+      const approvalEnabled = request.type === "استلام" ? Boolean(approvalBranch?.receiveApproval) : Boolean(approvalBranch?.issueApproval);
       const approver = String(payload.decidedBy || "");
+      if (approvalEnabled && !assignedStorekeepers.length) throw new Error("لا يوجد أمين مستودع معين لهذا النوع من الأذونات.");
       if (assignedStorekeepers.length && !state.users.some(user => assignedStorekeepers.includes(user.id) && (user.user === approver || user.n === approver || user.id === approver))) throw new Error("اعتماد الإذن متاح لأمناء المستودع المعينين فقط.");
       const approvedQuantities = Array.isArray(payload.approvedQuantities) ? payload.approvedQuantities as number[] : request.lines.map(line => Number(line.quantity) - Number(line.approvedQuantity || 0));
       if (approvedQuantities.length !== request.lines.length) throw new Error("كميات الموافقة لا تطابق بنود الإذن.");
@@ -5654,6 +5657,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (variant) item.stock[request.branchId] = item.variants!.reduce((sum,entry) => sum + Number(entry.stock[request.branchId] || 0),0);
         line.approvedQuantity = Math.round((Number(line.approvedQuantity || 0) + approved) * 1000) / 1000;
         addStockMovement(state, operation, item, request.branchId, delta, request.manual ? (request.type === "استلام" ? "إضافة يدوية" : "صرف يدوي") : request.type, request.note || request.source, request.date, request.sourceDocumentId);
+        if (request.manual && state.stockLog[0]) state.stockLog[0].unitCost = Number(line.unitCost || 0);
         if (request.manual) manualJournalTotal += approved * Number(line.unitCost || 0);
       });
       if (request.manual && manualJournalTotal > 0) {
