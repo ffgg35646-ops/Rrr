@@ -4220,8 +4220,20 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       // Stage the quote transition and invoice against an isolated snapshot.
       // A rejected invoice must not leave the caller's quote partially converted.
       const stagedState = normaliseSnapshot(JSON.parse(JSON.stringify(state)) as ShopSnapshot);
-      const stagedQuote = stagedState.quotes.find((entry) => entry.id === quote.id);
+      let stagedQuote = stagedState.quotes.find((entry) => entry.id === quote.id);
       if (!stagedQuote) throw new Error("عرض السعر غير موجود.");
+      if (payload.quoteUpdates && typeof payload.quoteUpdates === "object") {
+        const updates = payload.quoteUpdates as Partial<SalesQuote>;
+        const updatedState = applyShopOperation(stagedState, {
+          id: operation.id + ":quote-update",
+          type: "quote.save",
+          payload: { quote: { ...stagedQuote, ...updates, status: stagedQuote.status } },
+          createdAt: opDate
+        });
+        Object.assign(stagedState, updatedState);
+        stagedQuote = stagedState.quotes.find((entry) => entry.id === quote.id);
+        if (!stagedQuote) throw new Error("تعذر تحديث بنود عرض السعر قبل التحويل.");
+      }
       const invoice: InvoiceDoc = {
         id: invoiceId, code: invoiceCode, quoteId: stagedQuote.id, name: "المبيعات",
         partyId: stagedQuote.partyId, branchId: stagedQuote.branchId,
