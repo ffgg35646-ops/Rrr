@@ -1017,7 +1017,13 @@ function postInvoiceJournal(
   } else if (!isSale && !isReturn) {
     if (net > 0) add(inventoryCode(), note, net, 0);
     if (tax > 0) add(inputTaxCode(), note + " · ضريبة مدخلات", tax, 0);
-    if (account >= 0) add(cashCode(account), note, 0, amount);
+    if (paymentParts) {
+      for (const part of paymentParts) {
+        const value = Math.round(Number(part.amount) * 100) / 100;
+        if (value > 0) add(cashCode(Number(part.account)), note, 0, value);
+      }
+      if (outstanding > 0) add(supplierCode(), note + " · آجل", 0, outstanding);
+    } else if (account >= 0) add(cashCode(account), note, 0, amount);
     else add(supplierCode(), note + " · آجل", 0, amount);
   } else {
     const cashReceipt = Math.max(0, amount - Number(doc.returnDueOffset || 0));
@@ -4661,13 +4667,13 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       });
       const paymentParts = Array.isArray(doc.paymentParts) ? doc.paymentParts : null;
       let paidTotal = 0;
-      if (isSale && !isReturn && paymentParts) {
+      if (!isReturn && paymentParts) {
         paidTotal = totalOf(paymentParts, (part) => Number(part.amount));
-        if (paymentParts.some((part) => !Number.isInteger(Number(part.account)) || Number(part.account) < 0 || Number(part.account) > 2 || !Number.isFinite(Number(part.amount)) || Number(part.amount) < 0) || paidTotal > amount) {
-          throw new Error("تفاصيل دفعات نقطة البيع غير صحيحة.");
+        if (paymentParts.some((part) => !Number.isInteger(Number(part.account)) || Number(part.account) < 0 || Number(part.account) > 2 || !Number.isFinite(Number(part.amount)) || Number(part.amount) < 0) || paidTotal > amount + 0.01) {
+          throw new Error("تفاصيل دفعات الفاتورة غير صحيحة.");
         }
       }
-      const outstanding = isSale && !isReturn
+      const outstanding = !isReturn
         ? Math.round((amount - (paymentParts ? paidTotal : account >= 0 ? amount : 0)) * 100) / 100
         : 0;
       let returnDueOffset = 0;
@@ -4690,7 +4696,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         returnDueOffset = Math.min(amount, Math.max(0, sourceDue - priorOffsets));
         returnDueOffset = Math.round(returnDueOffset * 100) / 100;
       }
-      if (outstanding > 0 && party.creditLimit !== undefined) {
+      if (isSale && !isReturn && outstanding > 0 && party.creditLimit !== undefined) {
         const creditLimit = Number(party.creditLimit);
         if (!Number.isFinite(creditLimit) || creditLimit < 0) throw new Error("حد ائتمان العميل غير صحيح.");
         if (Number(party.bal || 0) + outstanding > creditLimit + 0.01) {
@@ -4711,12 +4717,14 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const detail = variant ? party.n + " · " + variant.color + " · " + variant.size + (variant.model ? " · " + variant.model : "") : party.n;
         addStockMovement(state, operation, item, lineBranchId, stockDirection * Number(line.q), doc.name, detail, docDate, String(doc.id || operation.id));
       });
-      if (isSale && !isReturn && paymentParts) {
+      if (!isReturn && paymentParts) {
         paymentParts.forEach((part) => {
           const value = Number(part.amount), index = Number(part.account);
           if (value <= 0) return;
-          state.balances[index] += value;
-          addLedger(state, operation, index, value, doc.name + " · " + party.n, docDate);
+          const cashChange = isSale ? value : -value;
+          if (cashChange < 0 && state.balances[index] < Math.abs(cashChange)) throw new Error("رصيد الحساب لا يكفي في " + ["الخزنة", "البنك", "المحفظة"][index]);
+          state.balances[index] += cashChange;
+          addLedger(state, operation, index, cashChange, doc.name + " · " + party.n, docDate);
         });
         if (outstanding > 0) {
           party.bal += outstanding;
