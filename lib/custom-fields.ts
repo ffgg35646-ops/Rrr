@@ -68,7 +68,10 @@ export function resolveCustomFieldTemplate(
   };
   const conditional = String(template || "").replace(
     /\{\{#if\s+invoice\.custom_fields\.([a-z0-9_-]+)\s*\}\}([\s\S]*?)\{\{\/if\}\}/gi,
-    (_match, key: string, body: string) => resolve(key).trim() ? body : "",
+    (_match, key: string, body: string) => {
+      const value = resolve(key).trim();
+      return value && value.toLowerCase() !== "false" && value !== "0" ? body : "";
+    },
   );
   return conditional.replace(/\{\{invoice\.custom_fields\.([a-z0-9_-]+)\}\}/gi, (_match, key: string) => resolve(key));
 }
