@@ -1122,37 +1122,37 @@ export default function InvoiceManagementScreen(props: Props) {
   });
   const renderPrintDocument = (doc: InvoiceDoc) => {
     const branchTemplates = availableTemplates.filter((template) => template.branchId === doc.branchId);
-    const documentTemplate = branchTemplates.find((template) => template.id === documentTemplateId) ||
+    const selectedTemplate = branchTemplates.find((template) => template.id === selectedTemplateId) ||
       branchTemplates[0] ||
-      availableTemplates.find((template) => !template.branchId && template.id === documentTemplateId) ||
+      availableTemplates.find((template) => !template.branchId && template.id === selectedTemplateId) ||
       availableTemplates.find((template) => !template.branchId) ||
       availableTemplates[0];
-    const documentIsThermal = String(documentTemplate?.paperSize || rawPrinter.paperSize || "").includes("80") ||
-      String(documentTemplate?.base || "").includes("حراري");
+    const isThermal = String(selectedTemplate?.paperSize || rawPrinter.paperSize || "").includes("80") ||
+      String(selectedTemplate?.base || "").includes("حراري");
     const party = partyOf(doc);
     const branch = branchOf(doc.branchId);
     const totals = totalsForDocument(doc);
     const paid = paidFor(doc);
     const journal = journalFor(doc);
-    const accentColor = /^#[0-9a-fA-F]{6}$/.test(String(documentTemplate?.accentColor || "")) ? String(documentTemplate?.accentColor) : "#3b3396";
+    const accentColor = /^#[0-9a-fA-F]{6}$/.test(String(selectedTemplate?.accentColor || "")) ? String(selectedTemplate?.accentColor) : "#3b3396";
     const companyName = String(generalSettings.companyName || "").trim();
     const companyLogo = String(generalSettings.logoDataUrl || "").trim();
     const commercialRegistration = String(generalSettings.businessRegistrationNumber || "").trim();
     const companyTaxNumber = String(generalSettings.taxNumber || "").trim();
-    const showCompany = documentTemplate?.showCompany !== false;
-    const showTaxNumbers = documentTemplate?.showTaxNumbers !== false;
-    const showDiscount = documentTemplate?.showDiscount !== false;
-    const showNotes = documentTemplate?.showNotes !== false;
-    const showJournal = documentTemplate?.showJournal !== false;
-    const paperSizeClass = String(documentTemplate?.paperSize || "A4").includes("80") ? " thermal" : String(documentTemplate?.paperSize || "A4").includes("A5") ? " a5" : "";
-    const orientationClass = documentTemplate?.orientation === "عرضي" ? " landscape" : "";
-    const templateContent = resolveCustomFieldTemplate(documentTemplate?.customContent || "", doc.customData, customFieldDefinitions);
+    const showCompany = selectedTemplate?.showCompany !== false;
+    const showTaxNumbers = selectedTemplate?.showTaxNumbers !== false;
+    const showDiscount = selectedTemplate?.showDiscount !== false;
+    const showNotes = selectedTemplate?.showNotes !== false;
+    const showJournal = selectedTemplate?.showJournal !== false;
+    const paperSizeClass = String(selectedTemplate?.paperSize || "A4").includes("80") ? " thermal" : String(selectedTemplate?.paperSize || "A4").includes("A5") ? " a5" : "";
+    const orientationClass = selectedTemplate?.orientation === "عرضي" ? " landscape" : "";
+    const templateContent = resolveCustomFieldTemplate(selectedTemplate?.customContent || "", doc.customData, customFieldDefinitions);
     const printedFields = (position: "beforeLines" | "afterLines" | "end") =>
       invoiceCustomFields.filter((field) => (field.position || "end") === position && String(doc.customData?.[field.id] ?? "").trim())
         .map((field) => <div key={field.id} style={{display:"grid",gridTemplateColumns:"minmax(100px,auto) minmax(0,1fr)",gap:8,padding:"3px 0"}}><b>{field.name}</b><span style={{whiteSpace:"pre-wrap"}}>{doc.customData?.[field.id]}</span></div>);
-    return <article className={"rrr-invoice-print-document" + (documentIsThermal ? " thermal" : paperSizeClass) + orientationClass} key={doc.id} style={{borderTop:"4px solid "+accentColor}}>
+    return <article className={"rrr-invoice-print-document" + (isThermal ? " thermal" : paperSizeClass) + orientationClass} key={doc.id} style={{borderTop:"4px solid "+accentColor}}>
       <header className="rrr-invoice-paper-head">
-        <div className="rrr-invoice-paper-qr-placeholder" aria-label="مكان رمز QR الخاص بالفاتورة" title="مكان مخصص لرمز QR الحقيقي للفاتورة" style={{width:documentIsThermal?72:88,height:documentIsThermal?72:88,minWidth:documentIsThermal?72:88,border:"1px dashed #8b8b8b",display:"grid",placeItems:"center",textAlign:"center",padding:5,boxSizing:"border-box",color:"#555",fontSize:10,lineHeight:1.35,background:"#fff"}}>
+        <div className="rrr-invoice-paper-qr-placeholder" aria-label="مكان رمز QR الخاص بالفاتورة" title="مكان مخصص لرمز QR الحقيقي للفاتورة" style={{width:isThermal?72:88,height:isThermal?72:88,minWidth:isThermal?72:88,border:"1px dashed #8b8b8b",display:"grid",placeItems:"center",textAlign:"center",padding:5,boxSizing:"border-box",color:"#555",fontSize:10,lineHeight:1.35,background:"#fff"}}>
           <span style={{fontSize:20,lineHeight:1}}>▦</span>
           <span>مكان باركود<br/>QR الفاتورة</span>
         </div>
@@ -1190,7 +1190,7 @@ export default function InvoiceManagementScreen(props: Props) {
       {printedFields("end").length > 0 && <div className="rrr-invoice-paper-notes">{printedFields("end")}</div>}
       {templateContent.trim() && <div className="rrr-invoice-paper-notes" style={{whiteSpace:"pre-wrap"}}>{templateContent}</div>}
       {showNotes&&doc.notes && <div className="rrr-invoice-paper-notes"><b>ملاحظات</b><p>{doc.notes}</p></div>}
-      <footer className="rrr-invoice-paper-foot">{showJournal&&<span>قيد اليومية: {journal?.no || "غير مرتبط"}</span>}<span>حالة الفاتورة: {invoiceStatusLabel(doc)}</span></footer>{documentTemplate?.footerText&&<div className="rrr-invoice-paper-custom-foot" style={{color:accentColor}}>{documentTemplate.footerText}</div>}
+      <footer className="rrr-invoice-paper-foot">{showJournal&&<span>قيد اليومية: {journal?.no || "غير مرتبط"}</span>}<span>حالة الفاتورة: {invoiceStatusLabel(doc)}</span></footer>{selectedTemplate?.footerText&&<div className="rrr-invoice-paper-custom-foot" style={{color:accentColor}}>{selectedTemplate.footerText}</div>}
     </article>;
   };
 
