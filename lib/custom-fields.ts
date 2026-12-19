@@ -28,7 +28,9 @@ export function normalizeCustomFieldValues(
     if (!id) throw new Error("تعريف أحد الحقول الإضافية لا يحتوي على معرف.");
     const raw = source[id] ?? (field.key ? source[field.key] : undefined) ?? "";
     const value = typeof raw === "boolean" ? (raw ? "true" : "false") : String(raw ?? "").trim();
-    if (field.required && !value) throw new Error("الحقل الإضافي «" + field.name + "» مطلوب.");
+    if (field.required && (!value || (field.type === "مربع تحديد" && value !== "true"))) {
+      throw new Error("الحقل الإضافي «" + field.name + "» مطلوب.");
+    }
     if (!value) {
       next[id] = "";
       continue;
