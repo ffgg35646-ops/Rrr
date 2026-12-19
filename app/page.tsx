@@ -478,12 +478,41 @@ export default function HomePage() {
       const savedDevice = await db.kv.get("deviceId");
       const deviceId = typeof savedDevice?.value === "string" ? savedDevice.value : makeId();
       if (!savedDevice?.value) await db.kv.put({ key: "deviceId", value: deviceId });
+      if (!session.remoteStaff) {
+        const stored = await db.kv.get("snapshot");
+        const outgoing = normaliseSnapshot(stored?.value as Partial<ShopSnapshot> | undefined);
+        if (session.user.businessDomainKey) outgoing.businessDomainKey = session.user.businessDomainKey;
+        if (session.user.businessDomainName) outgoing.businessDomainName = session.user.businessDomainName;
+        const response = await fetch("/api/sync", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer " + bearer,
+            "x-rrr-client-id": deviceId,
+            "x-rrr-sync-purpose": purpose
+          },
+          body: JSON.stringify({ mode: "replace", snapshot: outgoing, deviceId })
+        });
+        const data = await response.json();
+        if (!response.ok || data.replaced !== true) throw new Error(data.error || "تعذر استبدال النسخة الكاملة على السحابة.");
+        applySnapshotSizeMetadata(data);
+        const confirmed = normaliseSnapshot(data.snapshot as Partial<ShopSnapshot>);
+        confirmed.version = Number(data.cursor ?? confirmed.version);
+        await db.transaction("rw", db.kv, db.pending, async () => {
+          await db.kv.put({ key: "snapshot", value: confirmed });
+          await db.kv.put({ key: "syncCursor", value: confirmed.version });
+          await db.pending.clear();
+        });
+        setSnapshot(confirmed);
+        setPendingCount(0);
+        return true;
+      }
+
       const pending = await db.pending.orderBy("createdAt").toArray();
       if (!pending.length) return true;
 
-      // The server accepts at most 100 operations per request. Keep each JSON
-      // payload below 3.5 MiB, and acknowledge each batch only after the server
-      // confirms exactly which operations it accepted.
+      // Remote staff keep their scoped, permission-checked operation stream;
+      // the device owner uses the complete replacement path above.
       const batches = chunkSyncOperations(pending, deviceId);
       const rejected: Array<{ id: string; reason: string; retryable?: boolean }> = [];
       let latestSnapshotVersion: number | null = null;
@@ -598,6 +627,54 @@ export default function HomePage() {
       const savedDevice = await db.kv.get("deviceId");
       const deviceId = typeof savedDevice?.value === "string" ? savedDevice.value : makeId();
       if (!savedDevice?.value) await db.kv.put({ key: "deviceId", value: deviceId });
+
+      if (!session.remoteStaff) {
+        const bootstrap = await fetch("/api/sync?bootstrap=1", {
+          headers: {
+            Authorization: "Bearer " + bearer,
+            "x-rrr-client-id": deviceId,
+            "x-rrr-sync-purpose": "passive-pull"
+          }
+        });
+        const data = await bootstrap.json();
+        if (!bootstrap.ok) throw new Error(data.error || "تعذر استلام النسخة الكاملة من الطرف الآخر.");
+        applySnapshotSizeMetadata(data);
+        const replacement = normaliseSnapshot(data.snapshot as Partial<ShopSnapshot>);
+        replacement.version = Number(data.cursor ?? replacement.version);
+        await db.transaction("rw", db.kv, db.pending, async () => {
+          await db.kv.put({ key: "snapshot", value: replacement });
+          await db.kv.put({ key: "syncCursor", value: replacement.version });
+          await db.pending.clear();
+          await db.kv.delete("manualSyncRequestedAt");
+        });
+        setSnapshot(replacement);
+        setPendingCount(0);
+
+        const domainKey = String(replacement.businessDomainKey || "").trim();
+        const domainName = String(replacement.businessDomainName || "").trim();
+        if (domainKey) {
+          const profile = { businessDomainKey: domainKey, businessDomainName: domainName };
+          if (session.localUser) {
+            const users = await db.localUsers.toArray();
+            await Promise.all(users.map(user => db.localUsers.update(user.id, { ...profile, updatedAt: new Date().toISOString() })));
+            setLocalUsers(await db.localUsers.toArray());
+          } else {
+            const domainResponse = await fetch("/api/auth/domain", {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json", Authorization: "Bearer " + bearer },
+              body: JSON.stringify({ domainKey, customDomainName: domainKey === "custom" ? domainName : "" })
+            });
+            const domainData = await domainResponse.json();
+            if (!domainResponse.ok) throw new Error(domainData.error || "تم استلام البيانات لكن تعذر تحديث مجال النشاط.");
+          }
+          const nextSession: AuthSession = { ...session, user: { ...session.user, ...profile } };
+          await db.kv.put({ key: "auth", value: nextSession });
+          setAuth(nextSession);
+          const landing = platformCatalog.systems.find(item => item.enabled && item.key === domainKey)?.targetPage;
+          if (landing) setActivePage(landing);
+        }
+        return true;
+      }
 
       let cursor = await db.kv.get("syncCursor");
       if (typeof cursor?.value !== "number") {
@@ -1234,14 +1311,16 @@ export default function HomePage() {
       setSyncMessage("هذه النسخة تعمل محليًا ولا تحتاج إلى اتصال أو مزامنة."); return;
     }
     if (!auth || manualSyncBusy) return;
+    let syncSession = auth;
+    if (syncSession.localUser && syncSession.deviceOwner && !syncSession.deviceToken && navigator.onLine) {
+      await refreshLicense(syncSession);
+      const refreshed = (await localDb().kv.get("auth"))?.value as AuthSession | undefined;
+      if (refreshed?.deviceToken) syncSession = refreshed;
+    }
     if (syncMode !== "manual") {
       setSyncMessage(syncMode === "auto-web"
         ? "التحديث التلقائي مفعّل من الويب. أوقفه من الموقع أولًا قبل استخدام التحديث اليدوي."
         : "التحديث التلقائي مفعّل من Windows. أوقفه من البرنامج أولًا قبل استخدام التحديث اليدوي.");
-      return;
-    }
-    if (!deviceLinked || (auth.localUser && !auth.deviceToken)) {
-      setSyncMessage("Windows غير مربوط حاليًا بالويب. اربط الجهاز أولًا قبل إرسال التحديثات.");
       return;
     }
     if (!navigator.onLine) {
@@ -1252,22 +1331,27 @@ export default function HomePage() {
 
     setManualSyncBusy(true);
     try {
-      const sent = await uploadPendingOnly(auth, "manual");
-      if (!sent) return;
-      const bearer = syncBearerForSession(auth);
+      const bearer = syncBearerForSession(syncSession);
+      if (!bearer) throw new Error("Windows غير مرتبط بعد. فعّل نفس كود الترخيص على الموقع أولًا.");
       const deviceId = await getLocalClientId();
+      const headers = { Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId, ...(syncSession.remoteStaff ? { "x-rrr-device-id": deviceId } : {}) };
+      const linkCheck = await fetch("/api/sync/transfer", { headers });
+      const linkData = await linkCheck.json();
+      if (!linkCheck.ok || !linkData.linked) throw new Error(linkData.error || "أدخل نفس كود التفعيل على Windows والموقع لإكمال الربط.");
+      const sent = await uploadPendingOnly(syncSession, "manual");
+      if (!sent) return;
       const response = await fetch("/api/sync/transfer", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId, ...(auth.remoteStaff ? { "x-rrr-device-id": deviceId } : {}) },
+        headers: { ...headers, "Content-Type": "application/json" },
         body: JSON.stringify({ action: "request" })
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "تعذر إرسال طلب التحديث للطرف الآخر.");
       await localDb().kv.delete("manualSyncRequestedAt");
-      const target = auth.localUser ? "الويب" : "Windows";
-      setSyncMessage(auth.remoteStaff
+      const target = syncSession.localUser ? "الويب" : "Windows";
+      setSyncMessage(syncSession.remoteStaff
         ? "تم إرسال العمليات المسموح بها من حساب الموظف. سيستقبل الجهاز الآخر التحديث عند المزامنة."
-        : "تم إرسال تعديلات هذا الجهاز إلى السحابة. ستُطبّق على " + target + " تلقائيًا عند اتصاله بالإنترنت.");
+        : "تم استبدال بيانات السحابة بالكامل ببيانات هذا الجهاز. ستُستبدل بيانات " + target + " عند استلام التحديث.");
     } catch (error) {
       setSyncMessage(friendlyError(error, "تعذر إرسال التحديثات."));
     } finally {
