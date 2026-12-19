@@ -2753,7 +2753,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       if (await run("stock.request.approve", { requestId: request.id, decidedBy: username || "", approvedQuantities })) setApprovalQuantities(old => Object.fromEntries(Object.entries(old).filter(([key]) => !key.startsWith(request.id + ":"))));
     };
     const updateWarehouseApproval = async (branch: ShopSnapshot["branches"][number], patch: Record<string, unknown>) => run("branch.save", { branch: { ...branch, ...patch } });
-    const canApproveStockRequest = (request: ShopSnapshot["stockRequests"][number]) => { const ids = request.storekeeperIds || snapshot.branches.find(branch => branch.id === request.branchId)?.storekeeperIds || []; return !ids.length || snapshot.users.some(user => ids.includes(user.id) && user.user === username); };
+    const canApproveStockRequest = (request: ShopSnapshot["stockRequests"][number]) => { const ids = request.storekeeperIds || snapshot.branches.find(branch => branch.id === request.branchId)?.storekeeperIds || []; return !ids.length || snapshot.users.some(user => ids.includes(user.id) && (user.user === username || user.n === username || user.id === username)); };
     const nextManualStockCode = (date: string) => { const prefix = String(date).slice(2, 4) + "-1-"; const used = snapshot.stockRequests.filter((request) => request.manual).map((request) => String(request.code || "")).filter((code) => code.startsWith(prefix)).map((code) => Number(code.slice(prefix.length))).filter((number) => Number.isSafeInteger(number) && number > 0); return prefix + String(Math.max(0, ...used) + 1).padStart(6, "0"); };
     const submitManualStockDocument = async (event: FormEvent) => {
       event.preventDefault();
