@@ -1286,6 +1286,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [itemId, setItemId] = useState(initialQuoteItems[0]?.id || "");
     const [variantId, setVariantId] = useState("");
     const [selectedUnitId, setSelectedUnitId] = useState("base");
+    const [quoteBarcodeInput, setQuoteBarcodeInput] = useState("");
     const [quantity, setQuantity] = useState("1");
     const [price, setPrice] = useState("");
     const [lineDescription, setLineDescription] = useState("");
@@ -1324,6 +1325,20 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const currentUnit = selectedUnitId === "base" ? undefined : currentItem?.units?.find((unit) => unit.id === selectedUnitId);
     const currentUnitFactor = Number(currentUnit?.conversionFactor || 1);
     const currentUnitPrice = currentUnit?.price ?? Number(currentVariant?.price ?? currentItem?.price ?? 0) * currentUnitFactor;
+    const scanQuoteBarcode = () => {
+      const code = quoteBarcodeInput.trim();
+      if (!code) return;
+      const unitMatch = quoteItems.flatMap((item) => (item.units || []).map((unit) => ({ item, unit }))).find((entry) => entry.unit.barcode === code);
+      const variantMatch = quoteItems.flatMap((item) => (item.variants || []).map((variant) => ({ item, variant }))).find((entry) => entry.variant.bar === code);
+      const baseMatch = quoteItems.find((item) => item.bar === code);
+      if (unitMatch) {
+        setItemId(unitMatch.item.id); setVariantId(""); setSelectedUnitId(unitMatch.unit.id); setPrice(""); setQuoteBarcodeInput("");
+      } else if (variantMatch) {
+        setItemId(variantMatch.item.id); setVariantId(variantMatch.variant.id); setSelectedUnitId("base"); setPrice(""); setQuoteBarcodeInput("");
+      } else if (baseMatch) {
+        setItemId(baseMatch.id); setVariantId(""); setSelectedUnitId("base"); setPrice(""); setQuoteBarcodeInput("");
+      } else feedback("الباركود غير مسجل ضمن المنتجات أو وحداتها.", "error");
+    };
     const gross = Math.round(sum(cart.map((line) => Number(line.q) * Number(line.p))) * 100) / 100;
     const lineDiscountAmount = (line: InvoiceLine) => {
       const base = Number(line.q) * Number(line.p);
@@ -1668,6 +1683,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       <div className="quote-items-section">
         <div className="quote-section-heading"><b>بنود عرض السعر</b><span>{cart.length} بند</span></div>
         <div className="quote-add-line quote-add-line--extended">
+          <label className="quote-field"><span>مسح باركود المنتج أو الوحدة</span><div className="quote-number-wrap"><input inputMode="numeric" value={quoteBarcodeInput} placeholder="امسح الباركود ثم Enter" onChange={(event)=>setQuoteBarcodeInput(event.target.value.replace(/[^0-9]/g,""))} onKeyDown={(event)=>{if(event.key==="Enter"){event.preventDefault();scanQuoteBarcode();}}}/><button type="button" className="quote-btn quote-btn--light" onClick={scanQuoteBarcode}>اختيار</button></div></label>
           <label className="quote-field"><span>المنتج</span><select value={itemId} onChange={(event) => { setItemId(event.target.value); setVariantId(""); setSelectedUnitId("base"); setPrice(""); }}>
             <option value="">اختر منتجًا مسجلًا</option>{quoteItems.map((item) => <option key={item.id} value={item.id}>{item.code} · {item.n}</option>)}
           </select></label>
@@ -1696,7 +1712,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
               const discounted = Math.max(0, base - lineDiscountAmount(line));
               const lineTax = Number(line.taxRate || 0) > 0 ? (line.taxIncluded ? discounted * Number(line.taxRate) / (100 + Number(line.taxRate)) : discounted * Number(line.taxRate) / 100) : 0;
               const lineTotal = discounted + (line.taxIncluded ? 0 : lineTax);
-              return <tr key={line.itemId + "::" + String(line.variantId || "") + "::" + String(line.branchId || branchId)}>
+              return <tr key={line.itemId + "::" + String(line.variantId || "") + "::" + String(line.unitId || "base") + "::" + String(line.branchId || branchId)}>
                 <td>{item?.n || "منتج غير موجود"}{variant ? <small className="quote-row-subtext">{[variant.color, variant.size, variant.model].filter(Boolean).join(" · ")}</small> : null}</td>
                 {warehouseMode === "per-item" && <td><select className="quote-inline-select" value={line.branchId || branchId} onChange={(event) => setCart((old) => old.map((entry, at) => at === index ? { ...entry, branchId: event.target.value } : entry))}>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</select></td>}
                 <td><input className="quote-inline-description" value={line.description || item?.n || ""} onChange={(event) => setCart((old) => old.map((entry, at) => at === index ? { ...entry, description: event.target.value } : entry))} /></td>
@@ -1871,7 +1887,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         <div className="quote-items-table-wrap"><table className="quote-items-table"><thead><tr><th>المنتج</th><th>المستودع</th><th>الكمية</th><th>الوحدة</th><th>السعر</th><th>الخصم</th><th>الضريبة</th></tr></thead>
           <tbody>{conversionCart.map((line, index) => {
             const item = lineItem(line); const variant = lineVariant(line);
-            return <tr key={line.itemId + "::" + String(line.variantId || "") + index}>
+            return <tr key={line.itemId + "::" + String(line.variantId || "") + "::" + String(line.unitId || "base") + index}>
               <td>{item?.n || "منتج محذوف"}{variant ? " · " + [variant.color, variant.size, variant.model].filter(Boolean).join(" · ") : ""}</td>
               <td>{branchName(String(line.branchId || selected.branchId))}</td>
               <td><input aria-label="كمية البند" type="number" min="0.001" step="any" value={line.q} onChange={(event) => setConversionCart((old) => old.map((entry, row) => row === index ? { ...entry, q: Number(event.target.value) } : entry))} /></td>
