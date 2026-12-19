@@ -28,6 +28,7 @@ export type InvoiceLine = { itemId: string; variantId?: string; q: number; p: nu
 export type InvoiceDoc = {
   id: string; code?: string; name: string; partyId: string; branchId?: string; cart: InvoiceLine[]; disc: number; total: number;
   refId: string | null; sellerId: string | null; pay: number | null; paidAmount?: number; reason?: string; quoteId?: string;
+  salesAccountCode?: string; accountingDiscountEnabled?: boolean;
   shiftId?: string; cashier?: string; discountApprovedBy?: string; shippingFee?: number;
   date: string; hour: number; createdAt: string;
   paymentParts?: Array<{ account: number; amount: number }>;
@@ -55,7 +56,7 @@ export type InvoiceDoc = {
   supersedesInvoiceId?: string;
   correctionReason?: string;
 };
-export type InvoiceDraft = { id: string; name: "المبيعات" | "المشتريات" | "مرتجع مبيعات" | "مرتجع مشتريات"; code: string; partyId: string; branchId: string; cart: InvoiceLine[]; disc: number; invoiceDiscountAmount?: number; invoiceDiscountType?: "p" | "v"; settlementAmount?: number; shippingFee?: number; pay: number; paymentMode?: "full" | "partial" | "credit"; paymentParts?: Array<{ account: number; amount: number }>; date: string; dueDate?: string; notes?: string; attachments: Array<{ name: string; type: string; size: number; dataUrl: string }>; refId?: string | null; sellerId?: string | null; reason?: string; warehouseMode?: "single" | "per-item"; updatedAt: string };
+export type InvoiceDraft = { id: string; name: "المبيعات" | "المشتريات" | "مرتجع مبيعات" | "مرتجع مشتريات"; code: string; partyId: string; branchId: string; cart: InvoiceLine[]; disc: number; salesAccountCode?: string; accountingDiscountEnabled?: boolean; invoiceDiscountAmount?: number; invoiceDiscountType?: "p" | "v"; settlementAmount?: number; shippingFee?: number; pay: number; paymentMode?: "full" | "partial" | "credit"; paymentParts?: Array<{ account: number; amount: number }>; date: string; dueDate?: string; notes?: string; attachments: Array<{ name: string; type: string; size: number; dataUrl: string }>; refId?: string | null; sellerId?: string | null; reason?: string; warehouseMode?: "single" | "per-item"; updatedAt: string };
 export type PurchaseOrderLine = { itemId: string; variantId?: string; description: string; quantity: number; price: number; discount: number; discountType: "p" | "v"; tax: number; taxId?: string; taxIncluded?: boolean; total: number };
 export type PurchaseOrder = { id: string; code: string; partyId: string; branchId: string; date: string; lines: PurchaseOrderLine[]; subtotal: number; invoiceDiscount: number; invoiceDiscountType: "p" | "v"; total: number; notes: string; attachments: Array<{ name: string; type: string; size: number; dataUrl: string }>; status: "طلب شراء" | "أمر شراء" | "مرفوض" | "مستلم"; approvalStatus?: "معلق" | "معتمد" | "مرفوض"; approvalBy?: string; approvalAt?: string; approvalNote?: string; convertedInvoiceId?: string; createdAt: string };
 export type SalesQuote = {
