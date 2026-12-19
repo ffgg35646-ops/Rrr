@@ -1847,20 +1847,20 @@ export default function HomePage() {
                 <i /> {isDesktopApp ? "محلي دون إنترنت" : isOnline ? "متصل" : "أوفلاين"}
               </span>
               {licenseStatus === "trial" && licenseTrialEndsAt && <span className="pending-chip">تجربة حتى {new Date(licenseTrialEndsAt).toLocaleDateString("ar-EG")}</span>}
-              {!isDesktopApp && pendingCount > 0 && <span className="pending-chip">{pendingCount} معلقة</span>}
+              {pendingCount > 0 && <span className="pending-chip">{pendingCount} معلقة</span>}
               <button className="sync-button" onClick={() => syncMode === "manual" ? void manualSync() : setActivePage("مركز المزامنة")} disabled={manualSyncBusy}>↻ <span>{syncMode === "manual" ? (!isOnline ? "طلب التحديث اليدوي" : "تحديث يدوي") : "التلقائي مفعل"}</span></button>
             </div>
           </header>
 
           <main className="main">
-            {!isDesktopApp && snapshotSizeNotice && (
+            {snapshotSizeNotice && (
               <div className="sync-notice warning" role="alert">
                 <span className="sync-notice-dot" />
                 <span>{snapshotSizeNotice}</span>
                 <button type="button" onClick={() => setSnapshotSizeNotice("")} aria-label="إغلاق التحذير">×</button>
               </div>
             )}
-            {(!isDesktopApp && (pendingCount > 0 || !isOnline || /تعارض|رُفض|تعذر|تثبيت/.test(syncMessage))) && (
+            {((pendingCount > 0 || !isOnline || /تعارض|رُفض|تعذر|تثبيت|استبدال|ربط/.test(syncMessage))) && (
               <div className={"sync-notice " + (!isOnline ? "offline" : pendingCount > 0 ? "pending" : "warning")} role="status">
                 <span className="sync-notice-dot" />
                 <span>{syncMessage}</span>
