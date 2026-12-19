@@ -371,7 +371,6 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
   const filteredPosPaymentMethods = allowedPosPaymentIds.length ? paymentMethodsForUI.filter((method) => allowedPosPaymentIds.includes(method.id)) : paymentMethodsForUI;
   const posPaymentMethodsForUI = filteredPosPaymentMethods.length ? filteredPosPaymentMethods : paymentMethodsForUI;
   const defaultPosPaymentMethod = posPaymentMethodsForUI.find((method) => method.id === defaultPaymentName || method.name === defaultPaymentName) || posPaymentMethodsForUI[0];
-  const defaultPosPaymentAccount = defaultPosPaymentMethod ? resolvePaymentAccount(defaultPosPaymentMethod) : defaultPaymentAccount;
 
   const customPartyFields = Array.isArray(preferences.customFields)
     ? preferences.customFields as CustomFieldDefinition[]
