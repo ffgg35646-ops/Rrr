@@ -922,7 +922,17 @@ function postInvoiceJournal(
   const revenueCode = () => {
     ensureFinanceAccount(state, "4", "الإيرادات", "");
     ensureFinanceAccount(state, "41", "إيرادات النشاط", "4");
+    if (doc.salesAccountCode) {
+      const selected = state.financeAccounts.find((entry) => entry.code === doc.salesAccountCode && entry.active && entry.code.startsWith("4") && !state.financeAccounts.some((child) => child.parent === entry.code));
+      if (!selected) throw new Error("حساب المبيعات المحدد غير موجود أو غير نشط أو ليس حسابًا فرعيًا للإيرادات.");
+      return selected.code;
+    }
     return ensureFinanceAccount(state, "4101", "مبيعات البضائع", "41").code;
+  };
+  const discountCode = () => {
+    ensureFinanceAccount(state, "4", "الإيرادات", "");
+    ensureFinanceAccount(state, "41", "إيرادات النشاط", "4");
+    return ensureFinanceAccount(state, "4103", "خصومات المبيعات", "41").code;
   };
   const salesReturnCode = () => {
     ensureFinanceAccount(state, "4", "الإيرادات", "");
@@ -961,14 +971,18 @@ function postInvoiceJournal(
     } else {
       add(customerCode(), note + " · آجل", amount, 0);
     }
-    if (net > 0) add(revenueCode(), note, 0, net);
+    const discount = Math.min(Math.max(0, Number(doc.disc || 0)), Math.max(0, net));
+    if (net > 0) add(revenueCode(), note, 0, net + (doc.accountingDiscountEnabled ? discount : 0));
+    if (doc.accountingDiscountEnabled && discount > 0) add(discountCode(), note + " · خصم محاسبي", discount, 0);
     if (tax > 0) add(taxCode(), note, 0, tax);
     if (cost > 0) {
       add(costCode(), note + " · تكلفة", cost, 0);
       add(inventoryCode(), note + " · مخزون", 0, cost);
     }
   } else if (isSale && isReturn) {
-    if (net > 0) add(salesReturnCode(), note, net, 0);
+    const discount = Math.min(Math.max(0, Number(doc.disc || 0)), Math.max(0, net));
+    if (net > 0) add(salesReturnCode(), note, net + (doc.accountingDiscountEnabled ? discount : 0), 0);
+    if (doc.accountingDiscountEnabled && discount > 0) add(discountCode(), note + " · عكس الخصم المحاسبي", 0, discount);
     if (tax > 0) add(taxCode(), note + " · عكس الضريبة", tax, 0);
     const cashRefund = Math.max(0, amount - Number(doc.returnDueOffset || 0));
     if (cashRefund > 0 && account >= 0) add(cashCode(account), note + " · رد نقدي", 0, cashRefund);
