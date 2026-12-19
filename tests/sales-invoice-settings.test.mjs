@@ -22,7 +22,7 @@ test("discount permissions control editing without erasing saved invoice discoun
 });
 
 test("new product barcode validation accepts digit-only barcodes", () => {
-  assert.ok(invoice.includes(String.raw`!/^d+$/.test(barcode)`));
+  assert.ok(invoice.includes(["!/^", "d+$/.test(barcode)"].join(String.fromCharCode(92))));
 });
 
 test("invoice number, sales responsible, and customer purchase history obey their settings", () => {
