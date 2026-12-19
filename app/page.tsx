@@ -501,6 +501,29 @@ export default function HomePage() {
             body: JSON.stringify({ users: localStaff, syncCursor: Number((await db.kv.get("syncCursor"))?.value || 0) })
           });
           const staffData = await staffResponse.json();
+          if (!staffResponse.ok && staffData.resetRequired) {
+            const bootstrap = await fetch("/api/sync?bootstrap=1&full=1", {
+              headers: { Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId, "x-rrr-sync-purpose": "passive-pull" }
+            });
+            const resetData = await bootstrap.json();
+            if (!bootstrap.ok) throw new Error(resetData.error || "تعذر تنزيل البيانات الافتراضية بعد إعادة الضبط.");
+            const resetSnapshot = normaliseSnapshot(resetData.snapshot as Partial<ShopSnapshot>);
+            resetSnapshot.version = Number(resetData.cursor ?? resetSnapshot.version);
+            const localAdminId = String((await db.kv.get("localDeviceAdminId"))?.value || "");
+            await db.transaction("rw", db.kv, db.pending, db.localUsers, async () => {
+              const staleUsers = (await db.localUsers.toArray()).filter(user => user.id !== localAdminId);
+              if (staleUsers.length) await db.localUsers.bulkDelete(staleUsers.map(user => user.id));
+              await db.kv.put({ key: "snapshot", value: resetSnapshot });
+              await db.kv.put({ key: "syncCursor", value: resetSnapshot.version });
+              await db.kv.put({ key: "dataResetVersion", value: Number(resetData.dataResetVersion || staffData.resetVersion || 0) });
+              await db.pending.clear();
+            });
+            setSnapshot(resetSnapshot);
+            setPendingCount(0);
+            setLocalUsers((await db.localUsers.toArray()).filter(user => user.active).sort((a,b)=>a.username.localeCompare(b.username)));
+            setSyncMessage("تم استلام الاستعادة من الجهاز الآخر. حُذفت حسابات الموظفين القديمة والعمليات المحلية المعلقة.");
+            return true;
+          }
           if (!staffResponse.ok) throw new Error(staffData.error || "تعذر مزامنة حسابات الموظفين إلى الموقع.");
           await db.transaction("rw", db.localUsers, async () => {
             for (const user of localStaff) await db.localUsers.update(user.id, { remoteUsername: "", updatedAt: new Date().toISOString() });
@@ -557,9 +580,33 @@ export default function HomePage() {
             ...(session.remoteStaff ? { "x-rrr-device-id": deviceId } : {}),
             "x-rrr-sync-purpose": purpose
           },
-          body: JSON.stringify({ ops: batch, deviceId })
+          body: JSON.stringify({ ops: batch, deviceId, dataResetVersion: Number((await db.kv.get("dataResetVersion"))?.value || 0) })
         });
         const data = await response.json();
+        if (!response.ok && data.resetRequired) {
+          const bootstrap = await fetch("/api/sync?bootstrap=1", {
+            headers: {
+              Authorization: "Bearer " + bearer,
+              "x-rrr-client-id": deviceId,
+              ...(session.remoteStaff ? { "x-rrr-device-id": deviceId } : {}),
+              "x-rrr-sync-purpose": "passive-pull"
+            }
+          });
+          const resetData = await bootstrap.json();
+          if (!bootstrap.ok) throw new Error(resetData.error || "تعذر تنزيل البيانات الافتراضية بعد إعادة الضبط.");
+          const resetSnapshot = normaliseSnapshot(resetData.snapshot as Partial<ShopSnapshot>);
+          resetSnapshot.version = Number(resetData.cursor ?? resetSnapshot.version);
+          await db.transaction("rw", db.kv, db.pending, async () => {
+            await db.kv.put({ key: "snapshot", value: resetSnapshot });
+            await db.kv.put({ key: "syncCursor", value: resetSnapshot.version });
+            await db.kv.put({ key: "dataResetVersion", value: Number(resetData.dataResetVersion || data.resetVersion || 0) });
+            await db.pending.clear();
+          });
+          setSnapshot(resetSnapshot);
+          setPendingCount(0);
+          setSyncMessage("تم استلام الاستعادة من الجهاز الآخر وحذف العمليات المحلية القديمة التي لم تكن قد زامنت.");
+          return true;
+        }
         if (!response.ok) throw new Error(data.error || "تعذر إرسال إحدى دفعات العمليات المحلية.");
         applySnapshotSizeMetadata(data);
 
