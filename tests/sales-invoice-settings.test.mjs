@@ -63,3 +63,20 @@ test("product creation can be launched from the sales invoice", () => {
   assert.match(invoice, /allowCreateProductInInvoice && <Action type="button" kind="secondary" onClick=\{\(\) => setNewProductOpen/);
   assert.match(invoice, /onCommit\("item\.save", \{ item \}\)/);
 });
+
+
+test("invoice coding includes year, branch key, separator, fixed values, and per-branch sequence", () => {
+  assert.match(workspace, /branchSequences\[resolvedBranchId\] \?\? coding\.sequence/);
+  assert.match(workspace, /const branchCode = String\(branch\?\.key \|\| "1"\)/);
+  assert.match(workspace, /codeParts\.join\(separator\)/);
+  assert.match(workspace, /filter\(\(doc\) => \(doc\.name === name \|\| doc\.originalName === name\) && \(!branchId \|\| doc\.branchId === branchId\)\)/);
+  assert.match(invoice, /getInvoiceCode: \(date: string, branchId\?: string\) => string/);
+  assert.match(invoice, /getInvoiceCode\(invoiceDate, event\.target\.value\)/);
+});
+
+test("coding settings expose separator, fixed values, and a starting sequence for every active branch", () => {
+  assert.match(system, /label="الفاصل"/);
+  assert.match(system, /label="قيم ثابتة إضافية"/);
+  assert.match(system, /بداية التسلسل لكل فرع/);
+  assert.match(system, /branchSequences/);
+});
