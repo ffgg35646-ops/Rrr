@@ -990,6 +990,9 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [editingId, setEditingId] = useState("");
     const [partyId, setPartyId] = useState("");
     const [branchId, setBranchId] = useState(activeBranches[0]?.id || "");
+    const purchaseBranchProductList = String(activeBranches.find((branch) => branch.id === branchId)?.productList || "");
+    const purchaseBranchPartnerList = String(activeBranches.find((branch) => branch.id === branchId)?.partnerList || "");
+    const purchaseItems = activeItems.filter((item) => !purchaseBranchProductList || !item.productList || item.productList === purchaseBranchProductList);
     const [date, setDate] = useState(today());
     const [code, setCode] = useState("");
     const [editingCode, setEditingCode] = useState(false);
@@ -1001,7 +1004,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [tab, setTab] = useState<"discount" | "store">("discount");
     const [saving, setSaving] = useState(false);
     const [receivingId, setReceivingId] = useState("");
-    const suppliers = activeParties.filter((party) => party.c === 0);
+    const suppliers = activeParties.filter((party) => party.c === 0 && (!purchaseBranchPartnerList || !party.partnerList || party.partnerList === purchaseBranchPartnerList));
     const nextSequence = snapshot.purchaseOrders.reduce((max, order) => Math.max(max, Number(String(order.code).split("-").pop()) || 0), 0) + 1;
     const nextCode = "P-1-" + String(nextSequence).padStart(6, "0");
     const lineAmounts = lines.map((line) => {
@@ -1072,7 +1075,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       event.preventDefault();
       if (!partyId) return feedback("اختر المورد.", "error");
       if (!branchId) return feedback("اختر المستودع.", "error");
-      if (!lines.length || lines.some((line) => !line.itemId || Number(line.quantity) <= 0 || Number(line.price) < 0 || (activeItems.find((item) => item.id === line.itemId)?.variants?.length && !line.variantId))) return feedback("راجع المنتجات والكميات والأسعار وحدد المقاس واللون للمنتجات التي لها متغيرات.", "error");
+      if (!lines.length || lines.some((line) => !line.itemId || !purchaseItems.some((item) => item.id === line.itemId) || Number(line.quantity) <= 0 || Number(line.price) < 0 || (activeItems.find((item) => item.id === line.itemId)?.variants?.length && !line.variantId))) return feedback("راجع المنتجات والكميات والأسعار وحدد المقاس واللون للمنتجات التي لها متغيرات.", "error");
       if (lines.some((line, index) => (line.discountType === "p" ? Number(line.discount) > 100 : Number(line.discount) > Number(line.quantity) * Number(line.price)))) return feedback("خصم أحد البنود أكبر من قيمته.", "error");
       if (Number(invoiceDiscount) < 0 || invoiceDiscountValue > subtotal) return feedback("خصم الفاتورة لا يمكن أن يتجاوز الإجمالي.", "error");
       setSaving(true);
@@ -1156,7 +1159,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
               <div className="erp-purchase-lines"><DataTable headers={["المنتج *", "المقاس / اللون", "الوصف", "الكمية", "السعر", "الخصم", "الضريبة", "الإجمالي", ""]}>
                 {lines.map((line, index) => {
                   return <tr key={index}>
-                    <td><SelectInput value={line.itemId} onChange={(e) => { const selected = activeItems.find((entry) => entry.id === e.target.value); const firstVariant = selected?.variants?.find((variant) => !variant.off); updateLine(index, { itemId: e.target.value, variantId: firstVariant?.id || "", description: selected?.n || "", price: String(firstVariant?.cost ?? selected?.cost ?? 0) }); }}><option value="">اختر منتجًا</option>{activeItems.map((entry) => <option key={entry.id} value={entry.id}>{entry.n} · {entry.code}</option>)}</SelectInput></td>
+                    <td><SelectInput value={line.itemId} onChange={(e) => { const selected = activeItems.find((entry) => entry.id === e.target.value); const firstVariant = selected?.variants?.find((variant) => !variant.off); updateLine(index, { itemId: e.target.value, variantId: firstVariant?.id || "", description: selected?.n || "", price: String(firstVariant?.cost ?? selected?.cost ?? 0) }); }}><option value="">اختر منتجًا</option>{purchaseItems.map((entry) => <option key={entry.id} value={entry.id}>{entry.n} · {entry.code}</option>)}</SelectInput></td>
                     <td>{(() => { const selected = activeItems.find((entry) => entry.id === line.itemId); return selected?.variants?.length ? <SelectInput value={line.variantId} onChange={(event) => { const variant = selected.variants?.find((entry) => entry.id === event.target.value); updateLine(index, { variantId: event.target.value, price: String(variant?.cost ?? 0) }); }}><option value="">اختر المقاس واللون</option>{selected.variants.filter((variant) => !variant.off).map((variant) => <option key={variant.id} value={variant.id}>{variant.color} · {variant.size} · {variant.model || ""}</option>)}</SelectInput> : "—"; })()}</td>
                     <td><TextInput value={line.description} onChange={(e) => updateLine(index, { description: e.target.value })} /></td>
                     <td><TextInput type="number" min="0.001" step="any" value={line.quantity} onChange={(e) => updateLine(index, { quantity: e.target.value })} /></td>
@@ -1221,6 +1224,9 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [pageSize, setPageSize] = useState(20);
     const [partyId, setPartyId] = useState("");
     const [branchId, setBranchId] = useState(activeBranches[0]?.id || "");
+    const quoteBranchProductList = String(activeBranches.find((branch) => branch.id === branchId)?.productList || "");
+    const quoteBranchPartnerList = String(activeBranches.find((branch) => branch.id === branchId)?.partnerList || "");
+    const quoteItems = activeItems.filter((item) => !quoteBranchProductList || !item.productList || item.productList === quoteBranchProductList);
     const [quoteCode, setQuoteCode] = useState("");
     const [quoteDate, setQuoteDate] = useState(today());
     const [validUntil, setValidUntil] = useState("");
@@ -1243,8 +1249,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [invoiceDate, setInvoiceDate] = useState(today());
 
     const selected = snapshot.quotes.find((quote) => quote.id === selectedId) || null;
-    const activeCustomer = activeParties.filter((party) => party.c === 1);
-    const currentItem = activeItems.find((item) => item.id === itemId);
+    const activeCustomer = activeParties.filter((party) => party.c === 1 && (!quoteBranchPartnerList || !party.partnerList || party.partnerList === quoteBranchPartnerList));
+    const currentItem = quoteItems.find((item) => item.id === itemId);
     const currentVariant = currentItem?.variants?.find((variant) => variant.id === variantId && !variant.off);
     const gross = Math.round(sum(cart.map((line) => Number(line.q) * Number(line.p))) * 100) / 100;
     const lineDiscountAmount = (line: InvoiceLine) => {
@@ -1574,7 +1580,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         <div className="quote-section-heading"><b>بنود عرض السعر</b><span>{cart.length} بند</span></div>
         <div className="quote-add-line quote-add-line--extended">
           <label className="quote-field"><span>المنتج</span><select value={itemId} onChange={(event) => { setItemId(event.target.value); setVariantId(""); setPrice(""); }}>
-            <option value="">اختر منتجًا مسجلًا</option>{activeItems.map((item) => <option key={item.id} value={item.id}>{item.code} · {item.n}</option>)}
+            <option value="">اختر منتجًا مسجلًا</option>{quoteItems.map((item) => <option key={item.id} value={item.id}>{item.code} · {item.n}</option>)}
           </select></label>
           {currentItem?.variants?.length ? <label className="quote-field"><span>المقاس واللون / المتغير</span><select value={variantId} onChange={(event) => { setVariantId(event.target.value); setPrice(""); }}>
             <option value="">اختر المتغير</option>{currentItem.variants.filter((variant) => !variant.off).map((variant) => <option key={variant.id} value={variant.id}>{[variant.color, variant.size, variant.model].filter(Boolean).join(" · ")}</option>)}
