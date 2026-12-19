@@ -256,6 +256,21 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
   const payload = operation.payload || {};
   const nested = (key: string) => payload[key] && typeof payload[key] === "object" ? payload[key] as Record<string, unknown> : {};
   const branchMatches = (value: unknown) => allBranches || String(value || "") === branchId;
+  if (operation.type === "voucher.create") {
+    const voucher = nested("voucher");
+    const shiftId = String(voucher.shiftId || "");
+    if (shiftId) {
+      const shift = snapshot.cashierShifts.find((entry) => entry.id === shiftId && entry.status === "مفتوحة");
+      return Boolean(shift && branchMatches(shift.branchId) && (!voucher.branchId || String(voucher.branchId) === shift.branchId));
+    }
+  }
+  if (operation.type === "expense.create") {
+    const shiftId = String(payload.shiftId || "");
+    if (shiftId) {
+      const shift = snapshot.cashierShifts.find((entry) => entry.id === shiftId && entry.status === "مفتوحة");
+      return Boolean(shift && branchMatches(shift.branchId) && (!payload.branchId || String(payload.branchId) === shift.branchId));
+    }
+  }
   const directBranch = payload.branchId || nested("invoice").branchId || nested("purchaseOrder").branchId ||
     nested("quote").branchId || nested("deliveryOrder").branchId || nested("order").branchId ||
     nested("request").branchId || nested("shift").branchId || nested("seller").branchId ||
