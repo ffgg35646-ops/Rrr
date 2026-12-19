@@ -916,7 +916,6 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const isSaleInvoice = name === "المبيعات" || name === "مرتجع مبيعات";
     const isReturnInvoice = name === "مرتجع مبيعات" || name === "مرتجع مشتريات";
     const editablePrice = isSaleInvoice ? canEditSalePrice : canEditPurchasePrice;
-    const editableDiscount = isSaleInvoice ? canApplyInvoiceDiscount : canApplyPurchaseInvoiceDiscount;
     const getInvoiceCode = (date: string) => isReturnInvoice ? getReturnCode(date) : configuredInvoiceCode(
       snapshot,
       name === "المشتريات" ? "purchase" : "sale",
@@ -942,7 +941,6 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       onCommit={onCommit}
       username={username || ""}
       canEditPrice={editablePrice}
-      canEditDiscount={editableDiscount}
       canEditInvoiceNo={canEditInvoiceNo}
       canEditItemDiscount={isSaleInvoice ? canEditSalesItemDiscount : canApplyPurchaseItemDiscount}
       canEditInvoiceDiscount={isSaleInvoice ? canApplyInvoiceDiscount : canApplyPurchaseInvoiceDiscount}
