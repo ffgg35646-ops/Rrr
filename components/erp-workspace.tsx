@@ -2662,7 +2662,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       const paidTotal = sum(payments.map((x) => x.amount));
       const due = Math.max(0, total - paidTotal);
       const invoice = {
-        id: makeId(), code: configuredInvoiceCode(snapshot, "sale", today(), snapshot.docs.filter((x) => x.name === "المبيعات").length),
+        id: makeId(), code: configuredInvoiceCode(snapshot, "sale", today(), branchId),
         name: "المبيعات", partyId: cart.partyId, branchId, cart: posTaxLines.map(({ line, taxId, rate, included }) => ({ ...line, ...(taxId ? { taxId, taxRate: rate, taxIncluded: included } : {}) })), disc: cart.discount, total,
         refId: null, sellerId: null, pay: due > 0 ? -1 : (payments.find((x) => x.amount > 0)?.account ?? -1),
         paidAmount: paidTotal, paymentParts: payments.filter((x) => x.amount > 0), taxAmount: posTaxAmount, taxIncludedAmount: Math.round(posIncludedTax * 100) / 100, invoiceDiscountAmount: cart.discount, discountApprovedBy: cart.discountApprovedBy,
@@ -2721,7 +2721,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       if (refundRemaining > 0.01) return feedback("تعذر تحديد وسيلة رد المبلغ من دفعات الفاتورة الأصلية.", "error");
       if (!window.confirm("تأكيد إرجاع الكميات المتبقية من الفاتورة؟")) return;
       if (await run("invoice.create", { autoCode: true, invoice: {
-        id: makeId(), code: configuredInvoiceCode(snapshot, "return", today(), invoices.filter((x) => x.name === "مرتجع مبيعات").length),
+        id: makeId(), code: configuredInvoiceCode(snapshot, "return", today(), doc.branchId || branchId),
         name: "مرتجع مبيعات", partyId: doc.partyId, branchId: doc.branchId || branchId, cart: lines,
         disc: discount, taxAmount, total: returnTotal, refId: doc.id,
         sellerId: doc.sellerId || null, pay: refundParts[0]?.account ?? -1, paidAmount: refundTotal,
