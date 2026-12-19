@@ -415,6 +415,43 @@ function migrateBusinessSystems(topLevel: unknown, legacyPreferencesValue: unkno
   return current;
 }
 
+export function getBranchProductList(snapshot: ShopSnapshot, branchId?: string): string {
+  const activeBranches = snapshot.branches.filter((branch) => !branch.off);
+  const primary = activeBranches.find((branch) => branch.primary) || activeBranches[0];
+  const selected = activeBranches.find((branch) => branch.id === branchId) || primary;
+  return String(selected?.productList || primary?.productList || snapshot.systemSettings.productLists?.[0] || "");
+}
+
+export function getBranchPartnerList(snapshot: ShopSnapshot, branchId?: string): string {
+  const activeBranches = snapshot.branches.filter((branch) => !branch.off);
+  const primary = activeBranches.find((branch) => branch.primary) || activeBranches[0];
+  const selected = activeBranches.find((branch) => branch.id === branchId) || primary;
+  return String(selected?.partnerList || primary?.partnerList || snapshot.systemSettings.partnerLists?.[0] || "");
+}
+
+export function isItemAvailableInBranch(snapshot: ShopSnapshot, item: ShopItem, branchId?: string): boolean {
+  const targetList = getBranchProductList(snapshot, branchId);
+  if (!targetList) return true;
+  const defaultList = String(snapshot.branches.find((branch) => branch.primary && !branch.off)?.productList || snapshot.systemSettings.productLists?.[0] || "");
+  const itemList = String(item.productList || defaultList);
+  return itemList === targetList;
+}
+
+export function isPartyAvailableInBranch(snapshot: ShopSnapshot, party: Party, branchId?: string): boolean {
+  const targetList = getBranchPartnerList(snapshot, branchId);
+  if (!targetList) return true;
+  const defaultList = String(snapshot.branches.find((branch) => branch.primary && !branch.off)?.partnerList || snapshot.systemSettings.partnerLists?.[0] || "");
+  const partyList = String(party.partnerList || defaultList);
+  return partyList === targetList;
+}
+
+export function getPartyBranchBalance(snapshot: ShopSnapshot, party: Party, branchId?: string): number {
+  const selectedBranch = String(branchId || party.branchId || snapshot.branches.find((branch) => branch.primary && !branch.off)?.id || snapshot.branches.find((branch) => !branch.off)?.id || "");
+  if (party.balancesByBranch && Object.prototype.hasOwnProperty.call(party.balancesByBranch, selectedBranch)) return Number(party.balancesByBranch[selectedBranch] || 0);
+  const legacyBranch = String(party.branchId || snapshot.branches.find((branch) => branch.primary && !branch.off)?.id || "");
+  return selectedBranch === legacyBranch ? Number(party.bal || 0) : 0;
+}
+
 export function normaliseSnapshot(value: Partial<ShopSnapshot> | null | undefined): ShopSnapshot {
   const base = createDefaultSnapshot();
   if (!value) return base;
