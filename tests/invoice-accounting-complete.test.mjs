@@ -263,3 +263,111 @@ test("credit purchase invoice receives stock once and supplier bank payment sett
   assert.equal(state.items.find((item) => item.id === "all-invoice-types-item").stock["branch-main"], beforeStock + 1);
   assertBalanced(paymentJournal);
 });
+
+
+test("commercial supplier purchase cycle starts with zero stock, receives once, and settles in installments", () => {
+  let state = seededState();
+  const itemId = "commercial-purchase-flow-item";
+  const supplierId = "commercial-purchase-flow-supplier";
+
+  state = run(state, "party.save", {
+    party: {
+      id: supplierId,
+      n: "مؤسسة البدر التجارية",
+      phone: "",
+      c: 0,
+      kind: "تجاري",
+      bal: 0,
+      branchId: "branch-main"
+    }
+  }, "commercial-purchase-create-supplier");
+
+  state = run(state, "item.save", {
+    item: {
+      id: itemId,
+      code: "PUR-FLOW-001",
+      n: "إكسسوار لابتوب",
+      bar: "622000000099",
+      cat: "إكسسوارات",
+      unit: "قطعة",
+      cost: 20,
+      price: 40,
+      min: 0,
+      stock: { "branch-main": 0 },
+      kind: "stock"
+    }
+  }, "commercial-purchase-create-item");
+
+  assert.equal(state.parties.find((party) => party.id === supplierId).kind, "تجاري");
+  assert.equal(state.items.find((item) => item.id === itemId).stock["branch-main"], 0);
+
+  const invoice = makeInvoice({
+    id: "commercial-credit-purchase",
+    code: "PUR-FLOW-INV-001",
+    name: "المشتريات",
+    partyId: supplierId,
+    branchId: "branch-main",
+    cart: [{ itemId, q: 2, p: 20, cost: 20, unit: "قطعة" }],
+    total: 40,
+    pay: -1,
+    paidAmount: 0,
+    dueDate: "2026-12-25"
+  });
+  state = run(state, "invoice.create", { invoice }, "commercial-purchase-issue-credit-invoice");
+
+  const savedInvoice = state.docs.find((doc) => doc.id === invoice.id);
+  const receiptNote = state.stockRequests.find((request) => request.sourceDocumentId === invoice.id);
+  const purchaseJournal = state.journalEntries.find((entry) => entry.sourceDocumentId === invoice.id);
+  assert.ok(savedInvoice);
+  assert.equal(savedInvoice.pay, -1);
+  assert.equal(savedInvoice.paidAmount, 0);
+  assert.equal(state.parties.find((party) => party.id === supplierId).bal, 40);
+  assert.equal(state.items.find((item) => item.id === itemId).stock["branch-main"], 2);
+  assert.ok(receiptNote, "purchase invoice must create a linked receipt voucher");
+  assert.equal(receiptNote.type, "استلام");
+  assert.equal(receiptNote.status, "تمت");
+  assert.equal(receiptNote.lines[0].quantity, 2);
+  assert.equal(state.stockLog.filter((movement) => movement.sourceDocumentId === invoice.id).reduce((sum, movement) => sum + movement.quantity, 0), 2);
+  assertBalanced(purchaseJournal);
+  assert.equal(purchaseJournal.lines.find((line) => line.account === "1201").debit, 40);
+  assert.equal(purchaseJournal.lines.find((line) => line.account === "2101").credit, 40);
+
+  state = run(state, "voucher.create", {
+    voucher: {
+      id: "commercial-purchase-payment-1",
+      type: "صرف لمورد",
+      partyId: supplierId,
+      parts: [15, 0, 0],
+      note: "دفعة أولى من فاتورة الشراء",
+      date: "2026-12-15",
+      allocations: [{ invoiceId: invoice.id, amount: 15 }]
+    }
+  }, "commercial-purchase-pay-part-1");
+
+  assert.equal(state.docs.find((doc) => doc.id === invoice.id).paidAmount, 15);
+  assert.equal(state.parties.find((party) => party.id === supplierId).bal, 25);
+  assert.equal(state.balances[0], 85);
+  assert.equal(state.items.find((item) => item.id === itemId).stock["branch-main"], 2);
+
+  state = run(state, "voucher.create", {
+    voucher: {
+      id: "commercial-purchase-payment-2",
+      type: "صرف لمورد",
+      partyId: supplierId,
+      parts: [0, 25, 0],
+      note: "تسوية باقي فاتورة الشراء",
+      date: "2026-12-15",
+      allocations: [{ invoiceId: invoice.id, amount: 25 }]
+    }
+  }, "commercial-purchase-pay-part-2");
+
+  const settledInvoice = state.docs.find((doc) => doc.id === invoice.id);
+  assert.equal(settledInvoice.paidAmount, 40);
+  assert.equal(state.parties.find((party) => party.id === supplierId).bal, 0);
+  assert.equal(state.balances[0], 85);
+  assert.equal(state.balances[1], 75);
+  assert.equal(state.items.find((item) => item.id === itemId).stock["branch-main"], 2);
+  assert.equal(state.stockLog.filter((movement) => movement.sourceDocumentId === invoice.id).length, 1);
+  assertBalanced(state.journalEntries.find((entry) => entry.sourceDocumentId === "commercial-purchase-payment-1"));
+  assertBalanced(state.journalEntries.find((entry) => entry.sourceDocumentId === "commercial-purchase-payment-2"));
+});
