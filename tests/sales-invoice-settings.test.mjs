@@ -13,11 +13,16 @@ test("sales invoice settings are passed independently to the invoice screen", ()
   assert.match(workspace, /canEditInvoiceNo=\{canEditInvoiceNo\}/);
 });
 
-test("item discount and invoice discount are independently enforced", () => {
-  assert.match(invoice, /const itemDiscountValue = canEditItemDiscount \?/);
-  assert.match(invoice, /const invoiceDiscountValue = canEditInvoiceDiscount \?/);
+test("discount permissions control editing without erasing saved invoice discounts", () => {
+  assert.match(invoice, /const itemDiscountValue = cart\.reduce\(/);
+  assert.match(invoice, /const invoiceDiscountValue = invoiceDiscountType === "p"/);
+  assert.match(invoice, /Permissions hide\/disable editing controls; they must not erase discounts/);
   assert.match(invoice, /!isReturn && canEditItemDiscount && <Field label="خصم المنتج"/);
   assert.match(invoice, /: canEditInvoiceDiscount \? <><Field label="خصم على مستوى الفاتورة"/);
+});
+
+test("new product barcode validation accepts digit-only barcodes", () => {
+  assert.match(invoice, /!\/^\\d\+\$\//);
 });
 
 test("invoice number, sales responsible, and customer purchase history obey their settings", () => {
