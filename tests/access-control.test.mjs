@@ -662,3 +662,19 @@ test("restricted product snapshots do not expose purchase cost fields", () => {
   assert.equal(allowed.items[0].cost, 125);
   assert.equal(allowed.items[0].variants[0].cost, 90);
 });
+
+
+test("invoice operations recover authoritative product cost when the client snapshot is redacted", () => {
+  const snapshot = configuredSnapshot();
+  snapshot.systemSettings.roles[0].permissions["المبيعات"] = { view: true, add: true, edit: true, delete: false };
+  snapshot.items[0].cost = 12;
+  snapshot.items[0].units = [{ id: "case", name: "كرتونة", conversionFactor: 6, barcode: "123456", price: 50 }];
+  const incoming = operation("invoice.create", {
+    invoice: {
+      id: "invoice-cost-check", name: "المبيعات", partyId: "party-cash", branchId: "branch-main",
+      cart: [{ itemId: "item-1", unitId: "case", unitFactor: 6, q: 1, p: 50, cost: 0 }]
+    }
+  });
+  const restricted = restrictOperationForAccess(snapshot, access, incoming);
+  assert.equal(restricted.payload.invoice.cart[0].cost, 72);
+});
