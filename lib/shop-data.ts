@@ -5542,7 +5542,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const unitCost = type === "استلام" ? Number(line.unitCost) : Number(variant?.cost ?? item.cost) * unit.factor;
         if (type === "استلام" && (!Number.isFinite(unitCost) || unitCost < 0)) throw new Error("أدخل تكلفة صحيحة لكل صنف في سند الإضافة.");
         const stock = variant ? variant.stock : item.stock;
-        if (type === "صرف" && Number(stock[branchId] || 0) < baseQuantity) throw new Error("الرصيد لا يكفي للصنف: " + item.n);
+        const reserved = type === "صرف" ? state.stockRequests.filter(request => request.branchId === branchId && request.type === "صرف" && ["في انتظار الإذن","تمت الموافقة جزئياً"].includes(request.status)).reduce((sum,request) => sum + request.lines.filter(entry => entry.itemId === item.id && String(entry.variantId || "") === String(variant?.id || "")).reduce((lineSum,entry) => lineSum + Math.max(0,Number(entry.quantity)-Number(entry.approvedQuantity || 0)),0),0) : 0;
+        if (type === "صرف" && Number(stock[branchId] || 0) - reserved < baseQuantity) throw new Error("الرصيد لا يكفي للصنف بعد خصم الكميات المحجوزة لإذن صرف آخر: " + item.n);
         return { item, variant, unit, quantity, baseQuantity, unitCost, value: Math.round(baseQuantity * (unitCost / unit.factor) * 100) / 100 };
       });
       const total = Math.round(prepared.reduce((sum, line) => sum + line.value, 0) * 100) / 100;
