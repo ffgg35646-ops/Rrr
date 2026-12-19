@@ -49,11 +49,16 @@ export async function GET(request: Request) {
   try {
     const access = await authorize(request);
     if ("error" in access) return NextResponse.json({ error: access.error }, { status: access.status });
-    const users = (await access.db.collection("users").find({
-      accountId: access.accountId,
-      storeId: access.storeId
-    }).toArray()).filter(user => !["owner", "admin"].includes(String(user.role || "").trim().toLowerCase()));
+    const [storedUsers, resetMarker] = await Promise.all([
+      access.db.collection("users").find({
+        accountId: access.accountId,
+        storeId: access.storeId
+      }).toArray(),
+      access.db.collection("data_reset_markers").findOne({ _id: access.storeId })
+    ]);
+    const users = storedUsers.filter(user => !["owner", "admin"].includes(String(user.role || "").trim().toLowerCase()));
     return NextResponse.json({
+      resetVersion: Number(resetMarker?.version || 0),
       users: users.filter(user => typeof user.salt === "string" && typeof user.passwordHash === "string").map(user => ({
         id: String(user.shopUserId || user._id),
         username: String(user.username || ""),
@@ -80,9 +85,18 @@ export async function POST(request: Request) {
   try {
     const access = await authorize(request);
     if ("error" in access) return NextResponse.json({ error: access.error }, { status: access.status });
-    const body = await request.json().catch(() => ({})) as { users?: Array<Record<string, unknown>> };
+    const body = await request.json().catch(() => ({})) as { users?: Array<Record<string, unknown>>; syncCursor?: number };
     if (!Array.isArray(body.users) || body.users.length > 500) {
       return NextResponse.json({ error: "قائمة حسابات الموظفين غير صالحة أو تجاوزت الحد المسموح." }, { status: 400 });
+    }
+    const resetMarker = await access.db.collection("data_reset_markers").findOne({ _id: access.storeId });
+    const localCursor = Number.isFinite(Number(body.syncCursor)) ? Math.max(0, Number(body.syncCursor)) : 0;
+    if (resetMarker && Number(resetMarker.version || 0) > localCursor) {
+      return NextResponse.json({
+        error: "تمت استعادة البيانات الافتراضية من الجهاز الآخر. حدّث بيانات هذا الجهاز أولًا قبل مزامنة حسابات الموظفين.",
+        resetRequired: true,
+        resetVersion: Number(resetMarker.version)
+      }, { status: 409 });
     }
 
     const collection = access.db.collection("users");
