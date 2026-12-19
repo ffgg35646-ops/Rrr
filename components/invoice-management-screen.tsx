@@ -347,16 +347,14 @@ export default function InvoiceManagementScreen(props: Props) {
     if (paid > 0) return "مدفوعة جزئيًا";
     return "آجلة";
   }
-  const availableReturnQuantityInBranch = (sourceDoc: InvoiceDoc, itemId: string, variantId: string | undefined, branchId?: string) => {
-    const targetBranch = String(branchId || sourceDoc.branchId || "");
-    const matches = (line: InvoiceLine, parentBranch?: string) =>
+  const availableReturnQuantityInBranch = (sourceDoc: InvoiceDoc, itemId: string, variantId: string | undefined) => {
+    const matches = (line: InvoiceLine) =>
       line.itemId === itemId &&
-      String(line.variantId || "") === String(variantId || "") &&
-      String(line.branchId || parentBranch || "") === targetBranch;
-    const sold = sourceDoc.cart.filter((line) => matches(line, sourceDoc.branchId)).reduce((sum, line) => sum + amount(line.q) * Number(line.unitFactor || 1), 0);
+      String(line.variantId || "") === String(variantId || "");
+    const sold = sourceDoc.cart.filter(matches).reduce((sum, line) => sum + amount(line.q) * Number(line.unitFactor || 1), 0);
     const returned = snapshot.docs
       .filter((doc) => doc.refId === sourceDoc.id && doc.status !== "cancelled" && !String(doc.name).startsWith("ملغي: "))
-      .reduce((sum, doc) => sum + doc.cart.filter((line) => matches(line, doc.branchId)).reduce((lineTotal, line) => lineTotal + amount(line.q) * Number(line.unitFactor || 1), 0), 0);
+      .reduce((sum, doc) => sum + doc.cart.filter(matches).reduce((lineTotal, line) => lineTotal + amount(line.q) * Number(line.unitFactor || 1), 0), 0);
     return Math.max(0, sold - returned);
   };
   const partyById = useMemo(() => new Map(snapshot.parties.map((party) => [party.id, party])), [snapshot.parties]);
@@ -1349,7 +1347,7 @@ export default function InvoiceManagementScreen(props: Props) {
               {isReturn ? <p>يتم احتساب خصم وضريبة المرتجع تلقائيًا بنسبة قيمة البنود المرتجعة إلى الفاتورة الأصلية، ولا يتم إدخال خصم أو ضريبة جديدة.</p> : canEditInvoiceDiscount ? <><Field label="خصم على مستوى الفاتورة"><div className="rrr-invoice-inline-input"><input type="number" min="0" step="0.01" value={invoiceDiscountInput} onChange={(event) => setInvoiceDiscountInput(event.target.value)} /><select value={invoiceDiscountType} onChange={(event) => setInvoiceDiscountType(event.target.value as "p" | "v")}><option value="v">ج.م</option><option value="p">%</option></select></div></Field><p>خصم البنود: {formatInvoiceMoney(itemDiscountValue)} · خصم الفاتورة: {formatInvoiceMoney(invoiceDiscountValue)}.</p></> : <p>خصم الفاتورة معطل من إعدادات النظام.</p>}
             </div>}
             {bottomTab === "settlement" && enableSettlement && <div className="rrr-invoice-tab-pane"><Field label="مبلغ التسوية (يخصم من الإجمالي)"><input type="number" min="0" max={Math.max(0, gross - discountValue + taxValue - includedTaxValue + shippingValue - 0.01)} step="0.01" value={settlementInput} onChange={(event) => setSettlementInput(event.target.value)} /></Field><Field label="مصاريف الشحن"><input type="number" min="0" step="0.01" value={shippingInput} onChange={(event) => setShippingInput(event.target.value)} /></Field></div>}
-            {bottomTab === "warehouse" && <div className="rrr-invoice-tab-pane"><Field label="الفرع الافتراضي"><select value={branchId} onChange={(event) => { setBranchId(event.target.value); setLineBranchId(event.target.value); if (!invoiceCodeTouched) setInvoiceCode(getInvoiceCode(invoiceDate, event.target.value)); }}>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</select></Field><p>يتم تحديث مخزون الفرع المختار عند اعتماد الفاتورة، ويمكن اختيار فرع مختلف لكل بند من خيار المستودع أعلى الجدول.</p></div>}
+            {bottomTab === "warehouse" && <div className="rrr-invoice-tab-pane"><Field label="الفرع الافتراضي"><select value={branchId} onChange={(event) => { setBranchId(event.target.value); setLineBranchId(event.target.value); if (isReturn) setCart((old) => old.map((line) => ({ ...line, branchId: event.target.value }))); if (!invoiceCodeTouched) setInvoiceCode(getInvoiceCode(invoiceDate, event.target.value)); }}>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</select></Field>{isReturn && <p>يمكن تسجيل المرتجع في فرع آخر بشرط مشاركة قائمة الشركاء والمنتجات مع فرع الفاتورة الأصلية؛ ستُضاف الكمية إلى مخزون الفرع المحدد هنا.</p>}<p>يتم تحديث مخزون الفرع المختار عند اعتماد الفاتورة، ويمكن اختيار فرع مختلف لكل بند من خيار المستودع أعلى الجدول.</p></div>}
             {bottomTab === "costCenters" && enableCostCenters && <div className="rrr-invoice-tab-pane"><p>وزّع قيمة الفاتورة على مركز واحد أو أكثر. يجب أن يساوي مجموع نسب التحميل 100% عند اختيار أي مركز.</p>{costCenterAllocations.map((row,index)=><div key={index} className="rrr-invoice-form-grid"><Field label={"مركز التكلفة " + (index+1)}><select value={row.costCenterId} onChange={(event)=>setCostCenterAllocations(old=>old.map((item,at)=>at===index?{...item,costCenterId:event.target.value}:item))}><option value="">اختر مركزًا</option>{activeCostCenters.map((center)=><option key={center.id} value={center.id}>{center.code} · {center.parentId ? "↳ " : ""}{center.name}</option>)}</select></Field><Field label="نسبة التحميل %"><input type="number" min="0.01" max="100" step="0.01" value={row.percentage} onChange={(event)=>setCostCenterAllocations(old=>old.map((item,at)=>at===index?{...item,percentage:event.target.value}:item))}/></Field><Action kind="danger" type="button" onClick={()=>setCostCenterAllocations(old=>old.filter((_,at)=>at!==index))}>حذف</Action></div>)}<div className="rrr-invoice-form-grid"><Action kind="secondary" type="button" onClick={()=>setCostCenterAllocations(old=>[...old,{costCenterId:"",percentage:"0"}])}>+ إضافة مركز تكلفة</Action><strong>إجمالي النسب: {costCenterPercentageTotal.toFixed(2)}%</strong></div>{!activeCostCenters.length&&<p>لا توجد مراكز نشطة؛ أضفها من المحاسبة ← مراكز التكلفة.</p>}</div>}
           </div>
           <aside className="rrr-invoice-totals">
