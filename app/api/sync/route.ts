@@ -366,8 +366,8 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: "النسخة المرسلة غير مكتملة أو غير صالحة؛ لم يتم تغيير بيانات المنشأة." }, { status: 400 });
       }
       const normalized = normaliseSnapshot(incoming);
-      if (typeof incoming.businessDomainKey === "string") normalized.businessDomainKey = incoming.businessDomainKey.slice(0, 120);
-      if (typeof incoming.businessDomainName === "string") normalized.businessDomainName = incoming.businessDomainName.trim().slice(0, 120);
+      if (typeof incoming?.businessDomainKey === "string") normalized.businessDomainKey = incoming.businessDomainKey.slice(0, 120);
+      if (typeof incoming?.businessDomainName === "string") normalized.businessDomainName = incoming.businessDomainName.trim().slice(0, 120);
       const current = await states.findOne({ _id: storeId });
       const currentVersion = Number(current?.version || 1);
       const nextVersion = currentVersion + 1;
