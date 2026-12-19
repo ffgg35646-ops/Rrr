@@ -1297,12 +1297,14 @@ export default function HomePage() {
         const session: AuthSession = { token: data.token, user: data.user, offlineCredential: data.offlineCredential };
         const pendingDomain = await db.kv.get("pendingBusinessDomain");
         if (pendingDomain?.value && (pendingDomain.value as { businessDomainKey?: string }).businessDomainKey) {
-          const pending = pendingDomain.value as { businessDomainKey: string; businessDomainName: string };
+          const pending = pendingDomain.value as { businessDomainKey: string; businessDomainName: string; businessStoreName?: string; businessSpecialization?: string };
           try {
-            const profileResponse = await fetch("/api/auth/domain", { method: "PATCH", headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.token }, body: JSON.stringify({ domainKey: pending.businessDomainKey, customDomainName: pending.businessDomainKey === "custom" ? pending.businessDomainName : "" }) });
+            const profileResponse = await fetch("/api/auth/domain", { method: "PATCH", headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.token }, body: JSON.stringify({ domainKey: pending.businessDomainKey, customDomainName: pending.businessDomainKey === "custom" ? pending.businessDomainName : "", businessStoreName: pending.businessStoreName || "", businessSpecialization: pending.businessSpecialization || "" }) });
             if (profileResponse.ok) {
               session.user.businessDomainKey = pending.businessDomainKey;
               session.user.businessDomainName = pending.businessDomainName;
+              session.user.businessStoreName = pending.businessStoreName || "";
+              session.user.businessSpecialization = pending.businessSpecialization || "";
               await db.kv.delete("pendingBusinessDomain");
             }
           } catch { /* keep the profile queued until the next online login */ }
@@ -1745,7 +1747,7 @@ export default function HomePage() {
           </div>
           {selectedDomainKey==="custom"&&!selectedCustomDomainIsManaged&&<label className="field">اسم المجال<input className="login-input" value={customDomainName} onChange={e=>setCustomDomainName(e.target.value)} placeholder="اكتب اسم المجال" maxLength={100} required/></label>}
           {selectedDomainKey==="custom"&&selectedCustomDomainIsManaged&&<div className="domain-assignment-note">هذا المجال مُعدّ بواسطة المالك، وستظهر لك الصفحات التي خصصها لك فقط.</div>}
-          {selectedDomainKey&&<div className="domain-business-identity-fields">
+          {selectedDomainKey&&<div className="domain-business-identity-fields" style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(240px,1fr))",gap:12,marginTop:14}}>
             <label className="field">{businessNameFieldLabel}<input className="login-input" value={businessStoreName} onChange={e=>setBusinessStoreName(e.target.value)} placeholder={"اكتب "+businessNameFieldLabel} maxLength={120} required/></label>
             <label className="field">{businessSpecializationFieldLabel}<input className="login-input" value={businessSpecialization} onChange={e=>setBusinessSpecialization(e.target.value)} placeholder={"اكتب "+businessSpecializationFieldLabel} maxLength={120} required/></label>
           </div>}
@@ -2011,9 +2013,9 @@ export default function HomePage() {
                   </div>
                 </section>
                 {(auth.user.businessStoreName || snapshot.businessStoreName) && (
-                  <section className="business-identity-home-card" aria-label="بيانات النشاط">
-                    <div><small>{auth.user.businessDomainName || snapshot.businessDomainName || "مجال النشاط"}</small><strong>{auth.user.businessStoreName || snapshot.businessStoreName}</strong></div>
-                    {(auth.user.businessSpecialization || snapshot.businessSpecialization) && <div><small>التخصص</small><strong>{auth.user.businessSpecialization || snapshot.businessSpecialization}</strong></div>}
+                  <section className="business-identity-home-card" aria-label="بيانات النشاط" style={{display:"flex",gap:18,flexWrap:"wrap",alignItems:"center",padding:"14px 18px",margin:"0 0 18px",border:"1px solid #e4def1",borderRadius:14,background:"linear-gradient(135deg,#fff 0%,#f8f5ff 100%)"}}>
+                    <div style={{display:"grid",gap:4}}><small style={{color:"#77718a",fontSize:11}}>{auth.user.businessDomainName || snapshot.businessDomainName || "مجال النشاط"}</small><strong style={{fontSize:17,color:"#39246f"}}>{auth.user.businessStoreName || snapshot.businessStoreName}</strong></div>
+                    {(auth.user.businessSpecialization || snapshot.businessSpecialization) && <div style={{display:"grid",gap:4}}><small style={{color:"#77718a",fontSize:11}}>{platformCatalog.systems.find(system=>system.key===auth.user.businessDomainKey)?.businessSpecializationLabel || platformCatalog.customDomains.find(domain=>domain.name===auth.user.businessDomainName)?.businessSpecializationLabel || "التخصص"}</small><strong style={{fontSize:15,color:"#39246f"}}>{auth.user.businessSpecialization || snapshot.businessSpecialization}</strong></div>}
                   </section>
                 )}
 
@@ -2202,7 +2204,7 @@ export default function HomePage() {
                 ...(domainPages.find(entry => entry.targetPage === activePage) && activeDomainPageLabels[domainPages.find(entry => entry.targetPage === activePage)!.id]?.trim()
                   ? { [activePage]: activeDomainPageLabels[domainPages.find(entry => entry.targetPage === activePage)!.id].trim() }
                   : {})
-              }} snapshot={snapshot} onCommit={commitOperation} allowedSystemKeys={allowedBusinessSystemKeys} allowedPages={platformCatalog.pages.filter(page => page.enabled && (domainPageIds.has(page.id) || page.targetPage === "ملاحظاتي") && !page.targetPage.startsWith("external:")).map(page => page.targetPage)} userRole={auth.user.role} username={auth.user.username} authSession={auth} onAuthSessionUpdate={(next) => { setAuth(next); void refreshSyncMode(next); }} onNavigate={(nextPage) => setActivePage(nextPage)} />
+              }} snapshot={{ ...snapshot, businessStoreName: snapshot.businessStoreName || auth.user.businessStoreName, businessSpecialization: snapshot.businessSpecialization || auth.user.businessSpecialization }} onCommit={commitOperation} allowedSystemKeys={allowedBusinessSystemKeys} allowedPages={platformCatalog.pages.filter(page => page.enabled && (domainPageIds.has(page.id) || page.targetPage === "ملاحظاتي") && !page.targetPage.startsWith("external:")).map(page => page.targetPage)} userRole={auth.user.role} username={auth.user.username} authSession={auth} onAuthSessionUpdate={(next) => { setAuth(next); void refreshSyncMode(next); }} onNavigate={(nextPage) => setActivePage(nextPage)} />
             )}
           </main>
         </div>
