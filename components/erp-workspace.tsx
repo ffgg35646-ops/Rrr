@@ -5952,12 +5952,12 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       treasury.type === "cash" && treasury.category === "pos" && treasury.receive && treasury.issue
     ) : undefined;
     const openingTreasuries = snapshot.treasuries.filter((treasury) =>
-      treasury.active && treasury.branchId === branchId && treasury.type === "cash" && treasury.issue &&
+      treasury.active && treasury.branchId === branchId && treasury.type === "cash" && treasury.issue && treasury.category !== "pos" &&
       treasury.id !== selectedPosTill?.id
     );
     const selectedClosingShift = openShifts.find((shift) => shift.id === closingShiftId);
     const settlementTargets = snapshot.treasuries.filter((treasury) =>
-      treasury.active && treasury.branchId === selectedClosingShift?.branchId && treasury.receive &&
+      treasury.active && treasury.branchId === selectedClosingShift?.branchId && treasury.receive && treasury.category !== "pos" &&
       treasury.id !== selectedClosingShift?.posTreasuryId
     );
     const cashForShift = (shiftId: string) => snapshot.docs.filter((doc) => doc.shiftId === shiftId).reduce((total, doc) => {
