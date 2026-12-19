@@ -2981,7 +2981,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       const selectedFiles = Array.from(files);
       if (selectedFiles.some((file) => file.size > 2 * 1024 * 1024)) return feedback("الحد الأقصى للمرفق الواحد 2 ميجابايت.", "error");
       if (attachments.reduce((sum, file) => sum + file.size, 0) + selectedFiles.reduce((sum, file) => sum + file.size, 0) > 5 * 1024 * 1024) return feedback("إجمالي المرفقات لا يمكن أن يتجاوز 5 ميجابايت.", "error");
-      try { setAttachments((current) => [...current, ...await Promise.all(selectedFiles.map(readTransferFile))]); }
+      try { const loaded = await Promise.all(selectedFiles.map(readTransferFile)); setAttachments((current) => [...current, ...loaded]); }
       catch { feedback("تعذر قراءة أحد المرفقات.", "error"); }
     };
     const save = async (event: FormEvent) => {
