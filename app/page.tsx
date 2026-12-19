@@ -938,7 +938,7 @@ export default function HomePage() {
           await db.kv.delete("auth");
           await db.kv.delete("syncMode");
           await db.kv.delete("manualSyncRequestedAt");
-          let users = await db.localUsers.toArray();
+          const users = await db.localUsers.toArray();
           if (!users.length) {
             // A fresh Windows installation must explicitly create its first local owner.
             // Never create a predictable factory administrator/password.
