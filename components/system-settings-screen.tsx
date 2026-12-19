@@ -204,7 +204,7 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession}:Pro
   {tab==="pos"&&<section style={card}><h2>إعدادات نقاط البيع</h2>
    <section style={{display:"grid",gap:12,border:"1px solid #e1e6ef",borderRadius:10,padding:14}}>
     <h3 style={{margin:0}}>أجهزة نقاط البيع وربط صناديقها</h3>
-    <p style={{margin:0,color:"#667085"}}>كل جهاز يرتبط بفرع وصندوق نقاط بيع نقدي مستقل. تُربط وردية الكاشير بالجهاز، وتُرحّل عهدة الإغلاق إلى خزينة أو بنك أو عهدة موظف.</p>
+    <p style={{margin:0,color:"#667085"}}>كل جهاز يرتبط بفرع وصندوق نقاط بيع نقدي مستقل له حساب محاسبي تفصيلي مستقل عن خزينة المصدر. تُربط وردية الكاشير بالجهاز، وتُرحّل عهدة الإغلاق إلى خزينة أو بنك أو عهدة موظف.</p>
     <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(190px,1fr))",gap:10}}>
      <Field label="اسم الجهاز"><input style={input} value={newPosDeviceName} onChange={e=>setNewPosDeviceName(e.target.value)} placeholder="جهاز نقاط بيع الفرع الرئيسي"/></Field>
      <Field label="الفرع"><select style={input} value={newPosDeviceBranch} onChange={e=>{setNewPosDeviceBranch(e.target.value);setNewPosDeviceTreasury("");}}>{branches.map(branch=><option key={branch.id} value={branch.id}>{branch.n}</option>)}</select></Field>
