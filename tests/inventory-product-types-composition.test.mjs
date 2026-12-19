@@ -102,3 +102,48 @@ test("service invoice and cancellation never change stock or add stock movements
   assert.equal(state.items.find((item) => item.id === "service-install").stock["branch-main"], 0);
   assert.equal(state.stockLog.some((entry) => entry.itemId === "service-install"), false);
 });
+
+
+test("stock count posts separate positive and negative stock movements and balanced journals", () => {
+  let state = createDefaultSnapshot();
+  state = addStockItem(state, "count-increase", "COUNT-ADD", 10, 10, "622000000101");
+  state = addStockItem(state, "count-decrease", "COUNT-ISSUE", 5, 4, "622000000102");
+  state = run(state, "count-start", "stock.count.start", {
+    branchId: "branch-main", date: "2026-12-15", description: "جرد نهاية اليوم", counterpartAccountCode: "5201"
+  });
+  state = run(state, "count-save", "stock.count.save", {
+    branchId: "branch-main",
+    lines: [
+      { itemId: "count-increase", counted: 12 },
+      { itemId: "count-decrease", counted: 3 }
+    ]
+  });
+  state = run(state, "count-commit", "stock.count.commit", { branchId: "branch-main" });
+
+  assert.equal(state.items.find((item) => item.id === "count-increase").stock["branch-main"], 12);
+  assert.equal(state.items.find((item) => item.id === "count-decrease").stock["branch-main"], 3);
+  assert.equal(state.stockLog.find((entry) => entry.itemId === "count-increase").type, "زيادة جردية");
+  assert.equal(state.stockLog.find((entry) => entry.itemId === "count-decrease").type, "عجز جردي");
+  assert.ok(state.stockLog.every((entry) => entry.sourceDocumentId?.startsWith("stock-count:")));
+  const increaseJournal = state.journalEntries.find((entry) => entry.id.endsWith(":ADD"));
+  const decreaseJournal = state.journalEntries.find((entry) => entry.id.endsWith(":ISSUE"));
+  assert.equal(increaseJournal.total, 20);
+  assert.equal(decreaseJournal.total, 8);
+  assert.deepEqual(increaseJournal.lines.map((line) => [line.account, line.debit, line.credit]), [["1201", 20, 0], ["5201", 0, 20]]);
+  assert.deepEqual(decreaseJournal.lines.map((line) => [line.account, line.debit, line.credit]), [["5201", 8, 0], ["1201", 0, 8]]);
+  assert.equal(increaseJournal.date, "2026-12-15");
+  assert.equal(decreaseJournal.date, "2026-12-15");
+  assert.equal(state.counts.some((entry) => entry.branchId === "branch-main"), false);
+  assert.ok(state.moves.some((entry) => entry.name === "إضافة جردية"));
+  assert.ok(state.moves.some((entry) => entry.name === "صرف جردي"));
+});
+
+test("stock count requires a valid date and an active detailed counterpart account", () => {
+  const state = createDefaultSnapshot();
+  assert.throws(() => run(state, "count-invalid-date", "stock.count.start", {
+    branchId: "branch-main", date: "15/12/2026", counterpartAccountCode: "5201"
+  }), /تاريخ الجرد غير صحيح/);
+  assert.throws(() => run(state, "count-invalid-account", "stock.count.start", {
+    branchId: "branch-main", date: "2026-12-15", counterpartAccountCode: "12"
+  }), /حسابًا مقابلًا نشطًا/);
+});
