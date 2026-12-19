@@ -2943,7 +2943,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           <h3>الإجمالي المصروف: {formatMoney(selectedExpense.total ?? selectedExpense.amount)}</h3>
           <p>قيد اليومية: {selectedExpenseJournal?.no || "غير متاح"}</p>
           <p>المستخدم: {selectedExpense.createdBy || "—"}</p>
-          <p>المرفقات: {(selectedExpense.attachments || []).map((file) => file.name).join("، ") || "—"}</p>
+          <div><p>المرفقات:</p>{(selectedExpense.attachments || []).map((file, index) => <p key={file.name + index}><a href={file.dataUrl} download={file.name} target="_blank" rel="noreferrer">{file.name}</a></p>)}{!(selectedExpense.attachments || []).length && <p>لا توجد مرفقات.</p>}</div>
           <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:24,marginTop:48}}><p>توقيع المحاسب: __________________</p><p>اعتماد المدير: __________________</p></div>
         </div>
         <div className="erp-form-actions no-print"><Action type="button" kind="secondary" onClick={() => void printDocument()}>طباعة</Action><Action type="button" onClick={() => void saveDocumentPdf()}>PDF</Action><Action type="button" kind="secondary" onClick={() => setSelectedExpenseId("")}>إغلاق</Action></div>
