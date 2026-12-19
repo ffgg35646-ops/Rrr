@@ -83,3 +83,9 @@ test("base currency formatting uses the configured currency symbol", () => {
   assert.equal(formatMoney(1234.5, "SAR"), "1,234.5 ر.س");
   assert.equal(formatMoney(1234.5), "1,234.5 ج.م");
 });
+
+test("global success and error feedback automatically closes after 12 seconds and resets on new messages", () => {
+  assert.match(workspace, /const timeout = window\.setTimeout\(\(\) => setValue\(null\), 12_000\)/);
+  assert.match(workspace, /return \(\) => window\.clearTimeout\(timeout\)/);
+  assert.match(workspace, /\}, \[value\]\)/);
+});
