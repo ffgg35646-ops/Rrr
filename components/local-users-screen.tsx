@@ -45,7 +45,7 @@ export default function LocalUsersScreen({ currentRole, roles, branches }: { cur
       const currentSession=(await localDb().kv.get("auth"))?.value as AuthSession|undefined;
       const inheritedDomainKey=existing?.businessDomainKey||adminUser?.businessDomainKey||(currentSession?.deviceOwner?currentSession.user.businessDomainKey:undefined);
       const inheritedDomainName=existing?.businessDomainName||adminUser?.businessDomainName||(currentSession?.deviceOwner?currentSession.user.businessDomainName:undefined);
-      const values={username:username.trim(),remoteUsername:nextRemoteUsername,role,branchId,...(inheritedDomainKey?{businessDomainKey:inheritedDomainKey,businessDomainName:inheritedDomainName||""}:{}),salt,passwordHash,updatedAt:now};
+      const values={username:username.trim(),remoteUsername:"",role,branchId,...(inheritedDomainKey?{businessDomainKey:inheritedDomainKey,businessDomainName:inheritedDomainName||""}:{}),salt,passwordHash,updatedAt:now};
       if(existing) await localDb().localUsers.update(existing.id,values);
       else await localDb().localUsers.add({id:makeId(),...values,active:true,createdAt:now});
       setUsername("");setPassword("");setEditingId(null);
