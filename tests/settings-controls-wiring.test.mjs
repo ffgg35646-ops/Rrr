@@ -89,3 +89,23 @@ test("global success and error feedback automatically closes after 12 seconds an
   assert.match(workspace, /return \(\) => window\.clearTimeout\(timeout\)/);
   assert.match(workspace, /\}, \[value\]\)/);
 });
+
+
+test("business domain identity fields are saved, shown on the home page, and optionally printed on invoices", async () => {
+  const [home, domainRoute, loginRoute] = await Promise.all([
+    readFile(new URL("../app/page.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/api/auth/domain/route.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/api/auth/login/route.ts", import.meta.url), "utf8"),
+  ]);
+  assert.match(home, /businessStoreName/);
+  assert.match(home, /businessSpecialization/);
+  assert.match(home, /business-identity-home-card/);
+  assert.match(home, /domain-business-identity-fields/);
+  assert.match(domainRoute, /businessStoreName/);
+  assert.match(domainRoute, /businessSpecialization/);
+  assert.match(loginRoute, /businessSpecialization: String\(user\.businessSpecialization \|\| ""\)/);
+  assert.match(settings, /showBusinessIdentityOnInvoices/);
+  assert.match(settings, /إظهار اسم النشاط والتخصص أعلى الفواتير/);
+  assert.match(invoice, /showBusinessIdentityOnInvoices/);
+  assert.match(invoice, /rrr-invoice-paper-business-identity/);
+});
