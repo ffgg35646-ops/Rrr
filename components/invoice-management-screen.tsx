@@ -1,7 +1,7 @@
 "use client";
 
 import { useDeferredValue, useEffect, useMemo, useState, type ChangeEvent, type FormEvent, type ReactNode, type ButtonHTMLAttributes } from "react";
-import { formatMoney, getItemStock, type InvoiceDoc, type InvoiceDraft, type InvoiceLine, type PaymentPart, type ShopItem, type ShopSnapshot, type CostCenterAllocation } from "@/lib/shop-data";
+import { formatMoney, getItemStock, getBranchProductList, getBranchPartnerList, isItemAvailableInBranch, isPartyAvailableInBranch, type InvoiceDoc, type InvoiceDraft, type InvoiceLine, type PaymentPart, type ShopItem, type ShopSnapshot, type CostCenterAllocation } from "@/lib/shop-data";
 import { printDocument, saveDocumentPdf } from "@/lib/desktop-print";
 import CustomFieldsEditor from "@/components/custom-fields-editor";
 import { resolveCustomFieldTemplate, type CustomFieldDefinition } from "@/lib/custom-fields";
@@ -125,10 +125,10 @@ export default function InvoiceManagementScreen(props: Props) {
   const [noticeError, setNoticeError] = useState(false);
   const [partyId, setPartyId] = useState("");
   const [branchId, setBranchId] = useState(branches[0]?.id || "");
-  const branchProductList = String(branches.find((branch) => branch.id === branchId)?.productList || "");
-  const branchPartnerList = String(branches.find((branch) => branch.id === branchId)?.partnerList || "");
-  const selectableItems = useMemo(() => items.filter((item) => !branchProductList || !item.productList || item.productList === branchProductList), [items, branchProductList]);
-  const selectableParties = useMemo(() => parties.filter((party) => !branchPartnerList || !party.partnerList || party.partnerList === branchPartnerList), [parties, branchPartnerList]);
+  const branchProductList = getBranchProductList(snapshot, branchId);
+  const branchPartnerList = getBranchPartnerList(snapshot, branchId);
+  const selectableItems = useMemo(() => items.filter((item) => isItemAvailableInBranch(snapshot, item, branchId)), [items, snapshot, branchId]);
+  const selectableParties = useMemo(() => parties.filter((party) => isPartyAvailableInBranch(snapshot, party, branchId)), [parties, snapshot, branchId]);
   const [invoiceDate, setInvoiceDate] = useState(localToday());
   const [dueDate, setDueDate] = useState(localToday());
   const [invoiceCode, setInvoiceCode] = useState("");
@@ -284,7 +284,9 @@ export default function InvoiceManagementScreen(props: Props) {
     if (!method) return [];
     const eligible = snapshot.treasuries.filter((treasury) =>
       treasury.active &&
-      (!branchId || treasury.branchId === branchId) &&
+      (!branchId || (treasury.type === "bank"
+        ? (Array.isArray(treasury.branchIds) && treasury.branchIds.length ? treasury.branchIds : [treasury.branchId]).includes(branchId)
+        : treasury.branchId === branchId)) &&
       (incoming ? treasury.receive : treasury.issue) &&
       (method.accountType === "الحسابات البنكية" ? treasury.type === "bank" :
         method.accountType === "الخزائن النقدية" ? treasury.type === "cash" : false)
