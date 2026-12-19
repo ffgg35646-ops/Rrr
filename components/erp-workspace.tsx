@@ -2776,7 +2776,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           <form className="erp-form-grid" onSubmit={submitCategory}><Field label={editingCategory ? "تعديل اسم القسم" : "اسم القسم الجديد"}><TextInput value={categoryName} onChange={(event) => setCategoryName(event.target.value)} required /></Field><div className="erp-form-actions"><Action type="submit">{editingCategory ? "حفظ التعديل" : "إضافة قسم"}</Action><Action kind="secondary" type="button" onClick={() => { setEditingCategory(""); setCategoryName(""); }}>إلغاء</Action></div></form>
           <DataTable headers={["القسم","عدد المنتجات","الإجراءات"]}>{categories.map((name) => <tr key={name}><td>{name}</td><td>{snapshot.items.filter((item) => item.cat === name && !item.off).length}</td><td className="erp-actions"><Action kind="secondary" onClick={() => { setEditingCategory(name); setCategoryName(name); }}>تعديل</Action><Action kind="danger" onClick={() => run("category.delete", { name })}>حذف</Action></td></tr>)}{!categories.length && <Empty />}</DataTable>
         </>}
-        {tab === "transactions" && <DataTable headers={["التاريخ","نوع الحركة","المنتج","المستودع / الفرع","الكمية","البيان"]}>{snapshot.stockLog.map((entry) => <tr key={entry.id}><td>{dateText(entry.date)}</td><td>{entry.type}</td><td>{snapshot.items.find((item) => item.id === entry.itemId)?.n || "منتج محذوف"}</td><td>{snapshot.branches.find((branch) => branch.id === entry.branchId)?.n || "—"}</td><td className={entry.quantity < 0 ? "erp-danger-text" : "erp-success-text"}>{entry.quantity > 0 ? "+" : ""}{entry.quantity}</td><td>{entry.note || "—"}</td></tr>)}{!snapshot.stockLog.length && <Empty />}</DataTable>
+        {tab === "transactions" && <><DataTable headers={["التاريخ","نوع الحركة","المنتج","المستودع / الفرع","الكمية","البيان"]}>{snapshot.stockLog.map((entry) => <tr key={entry.id}><td>{dateText(entry.date)}</td><td>{entry.type}</td><td>{snapshot.items.find((item) => item.id === entry.itemId)?.n || "منتج محذوف"}</td><td>{snapshot.branches.find((branch) => branch.id === entry.branchId)?.n || "—"}</td><td className={entry.quantity < 0 ? "erp-danger-text" : "erp-success-text"}>{entry.quantity > 0 ? "+" : ""}{entry.quantity}</td><td>{entry.note || "—"}</td></tr>)}{!snapshot.stockLog.length && <Empty />}</DataTable>
           <Panel title="السندات المخزنية اليدوية" hint="السندات الآلية من فواتير البيع والشراء تظل منفصلة عن السندات اليدوية.">
             <DataTable headers={["التاريخ","رقم السند","النوع","المستودع","الحساب المقابل","الإجمالي","الحالة","العرض"]}>
               {snapshot.stockRequests.filter((request) => request.manual).map((request) => <tr key={request.id}><td>{dateText(request.date)}</td><td>{request.id}</td><td>{request.type === "استلام" ? "إضافة مخزون" : "صرف مخزون"}</td><td>{snapshot.branches.find((branch) => branch.id === request.branchId)?.n || "—"}</td><td>{snapshot.financeAccounts.find((account) => account.code === request.counterpartAccountCode)?.name || request.counterpartAccountCode || "—"}</td><td>{formatMoney(request.totalCost || 0)}</td><td>{request.status}</td><td><Action kind="secondary" type="button" onClick={() => setSelectedStockDocumentId(request.id)}>عرض</Action></td></tr>)}
@@ -2797,7 +2797,6 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
               <DataTable headers={["الصنف","الوحدة","الكمية","تكلفة الوحدة","الإجمالي"]}>
                 {document.lines.map((line,index) => {
                   const item = snapshot.items.find((entry) => entry.id === line.itemId);
-                  const factor = line.unitId ? Number(item?.units?.find((unit) => unit.id === line.unitId)?.conversionFactor || 1) : 1;
                   const unitCost = document.type === "استلام" ? Number(line.unitCost || 0) : 0;
                   return <tr key={index}><td>{item?.n || "صنف محذوف"}</td><td>{line.unit || "—"}</td><td>{line.quantity}</td><td>{document.type === "استلام" ? formatMoney(unitCost) : "—"}</td><td>{document.type === "استلام" ? formatMoney(line.quantity * unitCost) : "—"}</td></tr>;
                 })}
@@ -2809,6 +2808,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
               <div className="erp-form-grid"><p>توقيع المستلم: __________________</p><p>اعتماد المدير: __________________</p></div>
             </Panel>;
           })()}
+        </>}
         {tab === "manual" && <>
           <Panel title="إنشاء سند مخزني يدوي" hint="تُرحّل الحركة فور الحفظ إلى رصيد المستودع وقيد اليومية.">
             <form className="erp-form-grid" onSubmit={submitManualStockDocument}>
