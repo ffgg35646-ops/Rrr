@@ -4407,7 +4407,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const partyName = (id: string) => snapshot.parties.find((party) => party.id === id)?.n || "حساب محذوف";
     const branchName = (id?: string) => snapshot.branches.find((entry) => entry.id === id)?.n || "الفرع الرئيسي";
     const activeReportDocument = (doc: typeof snapshot.docs[number]) =>
-      doc.status !== "cancelled" && !doc.cancelledAt && !doc.off;
+      doc.status !== "cancelled" && !doc.cancelledAt;
     const allSales = snapshot.docs.filter((doc) => doc.name === "المبيعات" && activeReportDocument(doc) && inRange(doc.date));
     const allReturns = snapshot.docs.filter((doc) => doc.name === "مرتجع مبيعات" && activeReportDocument(doc) && inRange(doc.date));
     const invoiceRows = [...allSales, ...allReturns].filter((doc) => {
