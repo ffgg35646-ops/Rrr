@@ -5,11 +5,11 @@ export type Branch = {
 };
 export type ItemVariant = {
   id: string; code: string; bar: string; color: string; size: string; model: string; season: string;
-  cost: number; price: number; min: number; stock: Record<string, number>; off?: boolean;
+  cost: number; price: number; min: number; minimumSalePrice?: number; stock: Record<string, number>; off?: boolean;
 };
 export type ShopItem = {
   id: string; code: string; n: string; bar: string; cat: string; unit: string;
-  cost: number; price: number; min: number; stock: Record<string, number>; variants?: ItemVariant[]; off?: boolean;
+  cost: number; price: number; min: number; minimumSalePrice?: number; stock: Record<string, number>; variants?: ItemVariant[]; off?: boolean;
   kind?: "stock" | "service" | "composite";
   components?: Array<{ itemId: string; variantId?: string; quantity: number }>;
 };
@@ -28,6 +28,7 @@ export type InvoiceLine = { itemId: string; variantId?: string; q: number; p: nu
 export type InvoiceDoc = {
   id: string; code?: string; name: string; partyId: string; branchId?: string; cart: InvoiceLine[]; disc: number; total: number;
   refId: string | null; sellerId: string | null; pay: number | null; paidAmount?: number; reason?: string; quoteId?: string;
+  salesAccountCode?: string; accountingDiscountEnabled?: boolean;
   shiftId?: string; cashier?: string; discountApprovedBy?: string; shippingFee?: number;
   date: string; hour: number; createdAt: string;
   paymentParts?: Array<{ account: number; amount: number }>;
@@ -55,7 +56,7 @@ export type InvoiceDoc = {
   supersedesInvoiceId?: string;
   correctionReason?: string;
 };
-export type InvoiceDraft = { id: string; name: "المبيعات" | "المشتريات" | "مرتجع مبيعات" | "مرتجع مشتريات"; code: string; partyId: string; branchId: string; cart: InvoiceLine[]; disc: number; invoiceDiscountAmount?: number; invoiceDiscountType?: "p" | "v"; settlementAmount?: number; shippingFee?: number; pay: number; paymentMode?: "full" | "partial" | "credit"; paymentParts?: Array<{ account: number; amount: number }>; date: string; dueDate?: string; notes?: string; attachments: Array<{ name: string; type: string; size: number; dataUrl: string }>; refId?: string | null; sellerId?: string | null; reason?: string; warehouseMode?: "single" | "per-item"; updatedAt: string };
+export type InvoiceDraft = { id: string; name: "المبيعات" | "المشتريات" | "مرتجع مبيعات" | "مرتجع مشتريات"; code: string; partyId: string; branchId: string; cart: InvoiceLine[]; disc: number; salesAccountCode?: string; accountingDiscountEnabled?: boolean; invoiceDiscountAmount?: number; invoiceDiscountType?: "p" | "v"; settlementAmount?: number; shippingFee?: number; pay: number; paymentMode?: "full" | "partial" | "credit"; paymentParts?: Array<{ account: number; amount: number }>; date: string; dueDate?: string; notes?: string; attachments: Array<{ name: string; type: string; size: number; dataUrl: string }>; refId?: string | null; sellerId?: string | null; reason?: string; warehouseMode?: "single" | "per-item"; updatedAt: string };
 export type PurchaseOrderLine = { itemId: string; variantId?: string; description: string; quantity: number; price: number; discount: number; discountType: "p" | "v"; tax: number; taxId?: string; taxIncluded?: boolean; total: number };
 export type PurchaseOrder = { id: string; code: string; partyId: string; branchId: string; date: string; lines: PurchaseOrderLine[]; subtotal: number; invoiceDiscount: number; invoiceDiscountType: "p" | "v"; total: number; notes: string; attachments: Array<{ name: string; type: string; size: number; dataUrl: string }>; status: "طلب شراء" | "أمر شراء" | "مرفوض" | "مستلم"; approvalStatus?: "معلق" | "معتمد" | "مرفوض"; approvalBy?: string; approvalAt?: string; approvalNote?: string; convertedInvoiceId?: string; createdAt: string };
 export type SalesQuote = {
@@ -109,7 +110,7 @@ export type CheckRecord = {
 export type BankMatch = { id: string; date: string; statement: number; book: number };
 export type StockMovement = { id: string; date: string; type: string; itemId: string; branchId: string; quantity: number; unitCost: number; note: string; sourceDocumentId?: string };
 export type PartyMovement = { id: string; date: string; partyId: string; type: string; amount: number; after: number };
-export type ExpenseEntry = { id: string; date: string; kind: "مصروف" | "إيراد"; category: string; amount: number; account: AccountIndex; note: string; payer?: string; paymentMethod?: string; createdBy?: string };
+export type ExpenseEntry = { id: string; code?: string; date: string; kind: "مصروف" | "إيراد"; category: string; amount: number; account: AccountIndex; note: string; payer?: string; paymentMethod?: string; createdBy?: string; accountCode?: string; taxRate?: number; taxAmount?: number; total?: number; treasuryId?: string; treasuryName?: string; costCenterId?: string; attachments?: PartyAttachment[]; cancelledAt?: string; cancelledBy?: string };
 export type StockMove = { id: string; name: string; text: string; date: string };
 export type ShopUser = {
   id: string; n: string; user: string; branchId: string; phone: string; email: string;
@@ -308,7 +309,21 @@ export function createDefaultSnapshot(): ShopSnapshot {
       { code: "4101", name: "مبيعات البضائع", parent: "41", active: true },
       { code: "5", name: "المصروفات", parent: "", active: true },
       { code: "51", name: "مصروفات التشغيل", parent: "5", active: true },
-      { code: "5101", name: "مصروفات عامة", parent: "51", active: true }
+      { code: "5101", name: "مصروفات عامة", parent: "51", active: true },
+      { code: "52", name: "تكلفة المبيعات", parent: "5", active: true },
+      { code: "5201", name: "تكلفة البضاعة المباعة", parent: "52", active: true },
+      { code: "53", name: "مصروفات إدارية وعمومية", parent: "5", active: true },
+      { code: "5300", name: "الإيجار", parent: "53", active: true },
+      { code: "5301", name: "الكهرباء", parent: "53", active: true },
+      { code: "5302", name: "الهاتف والإنترنت", parent: "53", active: true },
+      { code: "5303", name: "الصيانة", parent: "53", active: true },
+      { code: "5304", name: "المياه", parent: "53", active: true },
+      { code: "5305", name: "المصاريف الحكومية", parent: "53", active: true },
+      { code: "5306", name: "غداء الموظفين", parent: "53", active: true },
+      { code: "5307", name: "عشاء الموظفين", parent: "53", active: true },
+      { code: "5308", name: "انتقالات إدارية", parent: "53", active: true },
+      { code: "54", name: "مصروفات أخرى", parent: "5", active: true },
+      { code: "5401", name: "مصروفات متنوعة", parent: "54", active: true }
     ],
     journalEntries: [],
     treasuries: [{ id: "treasury-main", name: "الخزنة الرئيسية", code: "1101", type: "cash", branchId: "branch-main", receive: true, issue: true, active: true }],
@@ -406,9 +421,16 @@ export function normaliseSnapshot(value: Partial<ShopSnapshot> | null | undefine
   merged.clothingPromotions = Array.isArray(value.clothingPromotions) ? value.clothingPromotions : [];
   merged.capitalMovements = Array.isArray(value.capitalMovements) ? value.capitalMovements : [];
   merged.approvals = Array.isArray(value.approvals) ? value.approvals : [];
-  merged.financeAccounts = Array.isArray(value.financeAccounts) ? value.financeAccounts : base.financeAccounts;
+  if (Array.isArray(value.financeAccounts)) {
+    const savedByCode = new Map<string, FinanceAccount>(value.financeAccounts.map((account) => [String(account.code), account] as const));
+    const defaultCodes = new Set(base.financeAccounts.map((account) => account.code));
+    merged.financeAccounts = [
+      ...base.financeAccounts.map((account) => savedByCode.get(account.code) || account),
+      ...value.financeAccounts.filter((account) => !defaultCodes.has(String(account.code)))
+    ];
+  } else merged.financeAccounts = base.financeAccounts;
   merged.journalEntries = Array.isArray(value.journalEntries) ? value.journalEntries : [];
-  merged.treasuries = Array.isArray(value.treasuries) ? value.treasuries : base.treasuries;
+  merged.treasuries = Array.isArray(value.treasuries) && value.treasuries.length ? value.treasuries : base.treasuries;
   merged.costCenters = Array.isArray(value.costCenters) ? value.costCenters : [];
   merged.accountingPeriods = Array.isArray(value.accountingPeriods) ? value.accountingPeriods : [];
   merged.vouchers = Array.isArray(value.vouchers) ? value.vouchers : [];
@@ -921,7 +943,17 @@ function postInvoiceJournal(
   const revenueCode = () => {
     ensureFinanceAccount(state, "4", "الإيرادات", "");
     ensureFinanceAccount(state, "41", "إيرادات النشاط", "4");
+    if (doc.salesAccountCode) {
+      const selected = state.financeAccounts.find((entry) => entry.code === doc.salesAccountCode && entry.active && entry.code.startsWith("4") && !state.financeAccounts.some((child) => child.parent === entry.code));
+      if (!selected) throw new Error("حساب المبيعات المحدد غير موجود أو غير نشط أو ليس حسابًا فرعيًا للإيرادات.");
+      return selected.code;
+    }
     return ensureFinanceAccount(state, "4101", "مبيعات البضائع", "41").code;
+  };
+  const discountCode = () => {
+    ensureFinanceAccount(state, "4", "الإيرادات", "");
+    ensureFinanceAccount(state, "41", "إيرادات النشاط", "4");
+    return ensureFinanceAccount(state, "4103", "خصومات المبيعات", "41").code;
   };
   const salesReturnCode = () => {
     ensureFinanceAccount(state, "4", "الإيرادات", "");
@@ -960,14 +992,18 @@ function postInvoiceJournal(
     } else {
       add(customerCode(), note + " · آجل", amount, 0);
     }
-    if (net > 0) add(revenueCode(), note, 0, net);
+    const discount = Math.min(Math.max(0, Number(doc.disc || 0)), Math.max(0, net));
+    if (net > 0) add(revenueCode(), note, 0, net + (doc.accountingDiscountEnabled ? discount : 0));
+    if (doc.accountingDiscountEnabled && discount > 0) add(discountCode(), note + " · خصم محاسبي", discount, 0);
     if (tax > 0) add(taxCode(), note, 0, tax);
     if (cost > 0) {
       add(costCode(), note + " · تكلفة", cost, 0);
       add(inventoryCode(), note + " · مخزون", 0, cost);
     }
   } else if (isSale && isReturn) {
-    if (net > 0) add(salesReturnCode(), note, net, 0);
+    const discount = Math.min(Math.max(0, Number(doc.disc || 0)), Math.max(0, net));
+    if (net > 0) add(salesReturnCode(), note, net + (doc.accountingDiscountEnabled ? discount : 0), 0);
+    if (doc.accountingDiscountEnabled && discount > 0) add(discountCode(), note + " · عكس الخصم المحاسبي", 0, discount);
     if (tax > 0) add(taxCode(), note + " · عكس الضريبة", tax, 0);
     const cashRefund = Math.max(0, amount - Number(doc.returnDueOffset || 0));
     if (cashRefund > 0 && account >= 0) add(cashCode(account), note + " · رد نقدي", 0, cashRefund);
@@ -5339,12 +5375,24 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
     case "expense.create": {
       const kind = payload.kind === "إيراد" ? "إيراد" : "مصروف";
       const category = String(payload.category || "").trim().slice(0, 80);
-      const amount = Number(payload.amount);
+      const amount = Math.round(Number(payload.amount) * 100) / 100;
       const account = Number(payload.account);
-      const note = String(payload.note || "").trim().slice(0, 160);
+      const note = String(payload.note || "").trim().slice(0, 500);
       const date = String(payload.date || today());
       const payer = String(payload.payer || "").trim().slice(0, 100);
-      const paymentMethod = String(payload.paymentMethod || (account === 1 ? "تحويل بنكي" : account === 2 ? "محفظة إلكترونية" : "نقدي")).trim().slice(0, 60);
+      const paymentMethod = String(payload.paymentMethod || "").trim().slice(0, 60);
+      const taxRate = Number(payload.taxRate || 0);
+      const taxAmount = Math.round(amount * taxRate) / 100;
+      const total = Math.round((amount + taxAmount) * 100) / 100;
+      const accountCode = String(payload.accountCode || "").trim();
+      const treasuryId = String(payload.treasuryId || "").trim();
+      const treasury = treasuryId ? state.treasuries.find((entry) => entry.id === treasuryId && entry.active && entry.issue) : undefined;
+      const modernExpense = kind === "مصروف" && Boolean(accountCode || treasuryId || payload.taxRate !== undefined || payload.costCenterId || payload.attachments);
+      const costCenterId = String(payload.costCenterId || "").trim();
+      const attachments = Array.isArray(payload.attachments) ? payload.attachments as PartyAttachment[] : [];
+      const expenseCodePrefix = "EXP-" + date.slice(2, 4) + "-";
+      const usedExpenseCodes = state.expenses.map((entry) => String(entry.code || "")).filter((code) => code.startsWith(expenseCodePrefix)).map((code) => Number(code.slice(expenseCodePrefix.length))).filter((value) => Number.isSafeInteger(value) && value > 0);
+      const expenseCode = expenseCodePrefix + String(Math.max(0, ...usedExpenseCodes) + 1).padStart(6, "0");
       const parsedDate = Date.parse(date + "T00:00:00Z");
       if (date.length !== 10 || date[4] !== "-" || date[7] !== "-" || !Number.isFinite(parsedDate) || new Date(parsedDate).toISOString().slice(0, 10) !== date) {
         throw new Error("تاريخ المصروف أو الإيراد غير صحيح.");
@@ -5353,37 +5401,81 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       requirePositive(amount, "المبلغ");
       if (!category) throw new Error("بند المصروف أو الإيراد مطلوب.");
       if (!Number.isInteger(account) || account < 0 || account > 2) throw new Error("الحساب غير صحيح.");
+      if (!Number.isFinite(taxRate) || taxRate < 0 || taxRate > 100) throw new Error("نسبة الضريبة غير صحيحة.");
+      if (attachments.some((file) => !file || !String(file.name || "").trim() || !String(file.dataUrl || "").startsWith("data:") || Number(file.size) > 2 * 1024 * 1024) ||
+          attachments.reduce((sum, file) => sum + Number(file.size || 0), 0) > 5 * 1024 * 1024) throw new Error("المرفقات غير صالحة أو تجاوزت حدود الحجم المسموح.");
+      if (costCenterId && !state.costCenters.some((center) => center.id === costCenterId && center.active)) throw new Error("مركز التكلفة غير موجود أو موقوف.");
+      if (modernExpense && !treasuryId) throw new Error("الرجاء تحديد الخزنة.");
+      if (treasuryId && !treasury) throw new Error("الخزنة أو الحساب البنكي غير موجود أو لا يسمح بالصرف.");
       const direction = kind === "مصروف" ? -1 : 1;
-      if (direction < 0 && amount > state.balances[account]) throw new Error("الرصيد لا يكفي.");
-      const cashCode = cashAccountCode(state, account);
-      let counterpartCode = "";
+      if (direction < 0 && total > state.balances[account]) throw new Error("الرصيد لا يكفي.");
+      const cashCode = treasury?.code || cashAccountCode(state, account);
+      const cashAccount = state.financeAccounts.find((entry) => entry.code === cashCode && entry.active);
+      if (!cashAccount || state.financeAccounts.some((entry) => entry.parent === cashCode && entry.active)) throw new Error("حساب الخزنة أو البنك غير موجود أو ليس حسابًا تفصيليًا نشطًا.");
+      let counterpartCode = accountCode || (kind === "مصروف" ? "5101" : "");
       if (kind === "مصروف") {
-        ensureFinanceAccount(state, "5", "المصروفات", "");
-        ensureFinanceAccount(state, "51", "مصروفات التشغيل", "5");
-        counterpartCode = ensureFinanceAccount(state, "5101", "مصروفات عامة", "51").code;
+        if (!counterpartCode) throw new Error("اختر حساب المصروف من شجرة الحسابات.");
+        const expenseAccount = state.financeAccounts.find((entry) => entry.code === counterpartCode && entry.active);
+        if (!expenseAccount || !state.financeAccounts.some((entry) => entry.code === expenseAccount.parent && entry.code.startsWith("5")) ||
+            state.financeAccounts.some((entry) => entry.parent === counterpartCode && entry.active)) throw new Error("اختر حساب مصروف فرعيًا نشطًا من شجرة المصروفات.");
       } else {
         ensureFinanceAccount(state, "4", "الإيرادات", "");
         ensureFinanceAccount(state, "41", "إيرادات النشاط", "4");
         counterpartCode = ensureFinanceAccount(state, "4103", "إيرادات أخرى", "41").code;
       }
-      state.balances[account] = Math.round((state.balances[account] + direction * amount) * 100) / 100;
+      if (taxAmount > 0 && kind === "مصروف") {
+        ensureFinanceAccount(state, "12", "المخزون والمدينون", "1");
+        ensureFinanceAccount(state, "1180", "ضريبة قيمة مضافة مدخلات", "12");
+      }
+      state.balances[account] = Math.round((state.balances[account] + direction * total) * 100) / 100;
       if (kind === "مصروف") state.exp += amount;
-      state.expenses.unshift({
-        id: operation.id, date, kind, category, amount, account: account as AccountIndex, note,
-        ...(payer ? { payer } : {}), paymentMethod, createdBy: String(payload.createdBy || "")
-      });
-      addLedger(state, operation, account, direction * amount, kind + " · " + category + (note ? " · " + note : ""), date);
-      addTransaction(state, operation, kind, category + (note ? " · " + note : ""), account, amount);
+      const savedExpense: ExpenseEntry = {
+        id: operation.id, code: expenseCode, date, kind, category, amount, account: account as AccountIndex, note,
+        ...(payer ? { payer } : {}), paymentMethod, createdBy: String(payload.createdBy || ""),
+        ...(accountCode ? { accountCode } : {}), taxRate, taxAmount, total,
+        ...(treasury ? { treasuryId: treasury.id, treasuryName: treasury.name } : {}),
+        ...(costCenterId ? { costCenterId } : {}), ...(attachments.length ? { attachments } : {})
+      };
+      state.expenses.unshift(savedExpense);
+      addLedger(state, operation, account, direction * total, kind + " · " + category + (note ? " · " + note : ""), date);
+      addTransaction(state, operation, kind, category + (note ? " · " + note : ""), account, total);
       const description = category + (note ? " · " + note : "");
+      const expenseLine: JournalLine = { account: counterpartCode, note: description, debit: kind === "مصروف" ? amount : 0, credit: kind === "إيراد" ? amount : 0, ...(costCenterId ? { costCenterId } : {}) };
+      const taxLine: JournalLine | null = taxAmount > 0 && kind === "مصروف" ? { account: "1180", note: "ضريبة مدخلات · " + description, debit: taxAmount, credit: 0, ...(costCenterId ? { costCenterId } : {}) } : null;
+      const cashLine: JournalLine = { account: cashCode, note: description, debit: kind === "إيراد" ? total : 0, credit: kind === "مصروف" ? total : 0 };
       const lines: JournalLine[] = kind === "مصروف"
-        ? [{ account: counterpartCode, note: description, debit: amount, credit: 0 }, { account: cashCode, note: description, debit: 0, credit: amount }]
-        : [{ account: cashCode, note: description, debit: amount, credit: 0 }, { account: counterpartCode, note: description, debit: 0, credit: amount }];
+        ? [expenseLine, ...(taxLine ? [taxLine] : []), cashLine]
+        : [cashLine, expenseLine];
       appendBalancedJournal(state, {
         id: "expense-journal:" + operation.id,
         no: "EXP-" + operation.id.slice(-20),
-        date, description, source: kind, lines, total: amount, status: "تمت",
+        date, description, source: kind, lines, total, status: "تمت",
         createdAt: operation.createdAt || nowIso(), sourceDocumentId: operation.id, autoGenerated: true
       });
+      break;
+    }
+    case "expense.cancel": {
+      const expense = state.expenses.find((entry) => entry.id === String(payload.expenseId || ""));
+      if (!expense || expense.cancelledAt) throw new Error("عملية المصروف غير موجودة أو تم إلغاؤها بالفعل.");
+      const amount = Math.round((Number(expense.total || expense.amount) || 0) * 100) / 100;
+      const direction = expense.kind === "مصروف" ? 1 : -1;
+      if (direction < 0 && amount > Number(state.balances[expense.account] || 0)) throw new Error("لا يمكن عكس العملية لأن رصيد الحساب لا يكفي.");
+      state.balances[expense.account] = Math.round((Number(state.balances[expense.account] || 0) + direction * amount) * 100) / 100;
+      if (expense.kind === "مصروف") state.exp = Math.max(0, Math.round((state.exp - Number(expense.amount || 0)) * 100) / 100);
+      addLedger(state, operation, expense.account, direction * amount, "إلغاء " + expense.kind + " · " + expense.category, String(expense.date || today()));
+      addTransaction(state, operation, "إلغاء " + expense.kind, expense.category, expense.account, amount);
+      const original = state.journalEntries.find((entry) => entry.id === "expense-journal:" + expense.id);
+      if (original && !state.journalEntries.some((entry) => entry.reversalOf === original.id)) {
+        appendBalancedJournal(state, {
+          id: "expense-reversal:" + operation.id, no: "EXP-R-" + operation.id.slice(-18),
+          date: opDate, description: "عكس سند صرف " + expense.category, source: "عكس مصروف",
+          lines: original.lines.map((line) => ({ ...line, debit: line.credit, credit: line.debit, note: "عكس " + line.note })),
+          total: original.total, status: "تمت", createdAt: operation.createdAt || nowIso(),
+          sourceDocumentId: expense.id, reversalOf: original.id, autoGenerated: true
+        });
+      }
+      expense.cancelledAt = opDate;
+      expense.cancelledBy = String(payload.cancelledBy || "");
       break;
     }
     case "account.adjust": {
