@@ -2434,9 +2434,30 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
 
 
     function PosScreen() {
-    type Payment = { account: number; amount: number };
+    type Payment = { account: number; amount: number; paymentMethodId?: string; methodName?: string; treasuryId?: string; treasuryName?: string };
     type Cart = { id: string; partyId: string; lines: InvoiceLine[]; discount: number; discountApprovedBy?: string; payments: Payment[] };
     const initialPosPartnerList = String(activeBranches[0]?.partnerList || "");
+    const posTaxRates = Array.isArray(preferences.taxRates)
+      ? preferences.taxRates as Array<{ id: string; name: string; rate: number; included: boolean }>
+      : [];
+    const posInventorySettings = preferences.inventory && typeof preferences.inventory === "object"
+      ? preferences.inventory as Record<string, unknown>
+      : {};
+    const defaultPosTaxId = String(posInventorySettings.defaultTaxId || "");
+    const paymentTreasuriesForMethod = (method: { accountType?: string; treasuryId?: string }, targetBranchId: string) =>
+      snapshot.treasuries.filter((treasury) =>
+        treasury.active && treasury.branchId === targetBranchId && treasury.receive &&
+        (method.accountType === "الحسابات البنكية" ? treasury.type === "bank" :
+          method.accountType === "الخزائن النقدية" ? treasury.type === "cash" : false)
+      ).filter((treasury) => !method.treasuryId || treasury.id === method.treasuryId);
+    const buildPosPayment = (method: typeof posPaymentMethodsForUI[number], amount: number): Payment => {
+      const treasury = method.treasuryId ? snapshot.treasuries.find((entry) => entry.id === method.treasuryId && entry.active) : undefined;
+      return {
+        account: resolvePaymentAccount(method), amount,
+        paymentMethodId: method.id, methodName: method.name,
+        ...(treasury ? { treasuryId: treasury.id, treasuryName: treasury.name } : {})
+      };
+    };
     const blank = (): Cart => ({ id: makeId(), partyId: activeParties.find((x) => x.c === 1 && (!initialPosPartnerList || !x.partnerList || x.partnerList === initialPosPartnerList))?.id || "", lines: [], discount: 0, payments: [] });
     const [carts, setCarts] = useState<Cart[]>([blank()]);
     const [at, setAt] = useState(0);
@@ -2458,7 +2479,22 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const selectablePosParties = activeParties.filter((party) => party.c === 1 && (!branchPartnerList || !party.partnerList || party.partnerList === branchPartnerList));
     const customer = selectablePosParties.find((x) => x.id === cart.partyId && x.c === 1);
     const subtotal = sum(cart.lines.map((x) => x.q * x.p));
-    const total = Math.max(0, Math.round((subtotal - cart.discount) * 100) / 100);
+    const posTaxLines = cart.lines.map((line) => {
+      const item = activeItems.find((entry) => entry.id === line.itemId);
+      const taxId = line.taxId || item?.taxId || defaultPosTaxId;
+      const tax = posTaxRates.find((entry) => entry.id === taxId);
+      const lineGross = Number(line.q || 0) * Number(line.p || 0);
+      const invoiceDiscountShare = subtotal > 0 ? cart.discount * lineGross / subtotal : 0;
+      const taxable = Math.max(0, lineGross - invoiceDiscountShare);
+      const rate = Math.max(0, Number(line.taxRate ?? tax?.rate ?? 0));
+      const included = line.taxIncluded ?? Boolean(tax?.included);
+      const value = tax && rate > 0 ? taxable * rate / (included ? 100 + rate : 100) : 0;
+      return { line, taxId: tax?.id || "", rate, included, exclusive: included ? 0 : value, includedAmount: included ? value : 0 };
+    });
+    const posExclusiveTax = sum(posTaxLines.map((entry) => entry.exclusive));
+    const posIncludedTax = sum(posTaxLines.map((entry) => entry.includedAmount));
+    const posTaxAmount = Math.round((posExclusiveTax + posIncludedTax) * 100) / 100;
+    const total = Math.max(0, Math.round((subtotal - cart.discount + posExclusiveTax) * 100) / 100);
     const paid = sum(cart.payments.map((x) => x.amount));
     const cash = sum(cart.payments.filter((x) => x.account === 0).map((x) => x.amount));
     const productSearchIndex = useMemo(() => activeItems.map((item) => ({
@@ -2494,7 +2530,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const receiptFormatMoney = (amount: number) => Number(amount || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const receiptPaymentNames = receipt ? Array.from(new Set((receipt.paymentParts || [])
       .filter((part) => Number(part.amount || 0) > 0)
-      .map((part) => posPaymentMethodsForUI.find((method) => resolvePaymentAccount(method) === part.account)?.name || ["الخزينة", "البنك", "المحفظة"][part.account] || "غير محدد"))) : [];
+      .map((part) => part.methodName || posPaymentMethodsForUI.find((method) => method.id === part.paymentMethodId)?.name || part.treasuryName || ["الخزينة", "البنك", "المحفظة"][part.account] || "غير محدد"))) : [];
     const receiptPaymentMethod = receiptPaymentNames.length
       ? receiptPaymentNames.join("، ")
       : receipt?.pay === -1 ? "آجل"
@@ -2514,7 +2550,11 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       const index = cart.lines.findIndex((line) => line.itemId === item.id && String(line.variantId || "") === String(variantId || ""));
       const lines = cart.lines.slice();
       if (index >= 0) lines[index] = { ...lines[index], q: lines[index].q + 1 };
-      else lines.push({ itemId: item.id, ...(variantId ? { variantId } : {}), q: 1, p: salePrice, cost: variant?.cost ?? item.cost });
+      else {
+        const taxId = item.taxId || defaultPosTaxId;
+        const tax = posTaxRates.find((entry) => entry.id === taxId);
+        lines.push({ itemId: item.id, ...(variantId ? { variantId } : {}), q: 1, p: salePrice, cost: variant?.cost ?? item.cost, ...(tax ? { taxId: tax.id, taxRate: Number(tax.rate), taxIncluded: Boolean(tax.included) } : {}) });
+      }
       update({ lines }); setSelected(index >= 0 ? index : lines.length - 1);
     };
     const editLine = (field: "q" | "p") => {
@@ -2538,6 +2578,21 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       if (!canApplyInvoiceDiscount && cart.discount > 0) return feedback("خصم الفاتورة معطل حسب إعدادات المبيعات.", "error");
       if (cart.discount < 0 || cart.discount > subtotal) return feedback("الخصم غير صحيح.", "error");
       if (cart.payments.some((x) => !Number.isFinite(x.amount) || x.amount < 0)) return feedback("راجع مبالغ الدفع.", "error");
+      for (const payment of cart.payments.filter((entry) => entry.amount > 0)) {
+        const method = posPaymentMethodsForUI.find((entry) => entry.id === payment.paymentMethodId) ||
+          posPaymentMethodsForUI.find((entry) => resolvePaymentAccount(entry) === payment.account);
+        if (payment.paymentMethodId && !method) return feedback("إحدى طرق الدفع لم تعد متاحة في إعدادات نقاط البيع.", "error");
+        if (method?.treasuryId && payment.treasuryId !== method.treasuryId) return feedback("الحساب المختار لا يطابق الحساب الثابت لطريقة " + method.name + ".", "error");
+        const treasuryId = method?.treasuryId || payment.treasuryId || "";
+        const options = method ? paymentTreasuriesForMethod(method, branchId) : [];
+        if (method && !method.treasuryId && options.length && !treasuryId) return feedback("اختر الخزينة أو الحساب البنكي لطريقة " + method.name + ".", "error");
+        if (treasuryId) {
+          const treasury = snapshot.treasuries.find((entry) => entry.id === treasuryId && entry.active);
+          const eligible = treasury && treasury.branchId === branchId && treasury.receive &&
+            (payment.account === 1 ? treasury.type === "bank" : payment.account === 0 && treasury.type === "cash");
+          if (!eligible) return feedback("الخزينة أو الحساب البنكي لا يتبع الفرع أو لا يسمح بالاستلام.", "error");
+        }
+      }
       if (paid > total && paid - total > cash) return feedback("الزيادة مسموحة في النقدي فقط.", "error");
       let change = Math.max(0, paid - total);
       const payments = cart.payments.map((x) => ({ ...x }));
@@ -2553,7 +2608,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         id: makeId(), code: configuredInvoiceCode(snapshot, "sale", today(), snapshot.docs.filter((x) => x.name === "المبيعات").length),
         name: "المبيعات", partyId: cart.partyId, branchId, cart: cart.lines, disc: cart.discount, total,
         refId: null, sellerId: null, pay: due > 0 ? -1 : (payments.find((x) => x.amount > 0)?.account ?? -1),
-        paidAmount: paidTotal, paymentParts: payments.filter((x) => x.amount > 0), discountApprovedBy: cart.discountApprovedBy,
+        paidAmount: paidTotal, paymentParts: payments.filter((x) => x.amount > 0), taxAmount: posTaxAmount, taxIncludedAmount: Math.round(posIncludedTax * 100) / 100, invoiceDiscountAmount: cart.discount, discountApprovedBy: cart.discountApprovedBy,
         shiftId: activeShift?.id, cashier: username || "غير محدد",
         date: today(), hour: new Date().getHours(), createdAt: new Date().toISOString()
       };
@@ -2589,9 +2644,12 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const openPay = () => {
       if (!cart.lines.length) return feedback("أضف منتجاتًا للسلة أولًا.", "error");
       setPayOpen(true);
-      if (!cart.payments.length) update({ payments: [{ account: defaultPosPaymentAccount, amount: total }] });
+      if (!cart.payments.length && defaultPosPaymentMethod) {
+        update({ payments: [buildPosPayment(defaultPosPaymentMethod, total)] });
+      }
     };
-    const addPay = (account: number) => update({ payments: [...cart.payments, { account, amount: Math.max(0, total - paid) }] });
+    const addPay = (method: typeof posPaymentMethodsForUI[number]) =>
+      update({ payments: [...cart.payments, buildPosPayment(method, Math.max(0, total - paid))] });
     return <div className="pos-shell">
       <style>{".pos-shell{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:12px;min-height:calc(100vh - 170px)}.pos-main,.pos-side{background:var(--erp-card,#fff);border:1px solid var(--erp-line,#e5e7eb);border-radius:12px;min-width:0;overflow:hidden}.pos-main{display:flex;flex-direction:column}.pos-tabs,.pos-cart-tabs{display:flex;gap:6px;flex-wrap:wrap;padding:10px;background:var(--erp-soft,#f4f6fb)}.pos-tabs button,.pos-cart-tabs button,.pos-chip{border:1px solid var(--erp-line,#e5e7eb);border-radius:8px;padding:8px 12px;background:var(--erp-card,#fff);cursor:pointer}.pos-tabs button.active,.pos-cart-tabs button.active{background:var(--erp-primary,#4f46e5);color:#fff}.pos-content{padding:12px;overflow:auto;flex:1}.pos-toolbar{display:grid;grid-template-columns:1fr 190px;gap:8px}.pos-products{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:9px;margin-top:12px}.pos-product{border:1px solid var(--erp-line,#e5e7eb);border-radius:10px;padding:12px;text-align:right;background:var(--erp-card,#fff);cursor:pointer;display:grid;gap:6px}.pos-product:disabled{opacity:.45;cursor:not-allowed}.pos-product strong{color:var(--erp-primary,#4f46e5)}.pos-categories{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.pos-chip.active{background:var(--erp-soft,#eef2ff);border-color:var(--erp-primary,#4f46e5)}.pos-side{display:flex;flex-direction:column}.pos-cart-list{padding:8px;overflow:auto;flex:1;min-height:170px}.pos-line{display:grid;grid-template-columns:1fr auto;gap:8px;padding:10px;border-bottom:1px solid var(--erp-line,#e5e7eb);cursor:pointer}.pos-line.active{background:var(--erp-soft,#eef2ff)}.pos-line small{display:block;color:var(--erp-muted,#667085);margin-top:4px}.pos-actions{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;padding:8px}.pos-actions button{padding:8px 3px}.pos-total{display:flex;justify-content:space-between;padding:9px 12px;border-top:1px solid var(--erp-line,#e5e7eb)}.pos-pay{margin:8px;background:#16a34a;color:white;border:0;border-radius:9px;padding:14px;font-weight:700;font-size:17px;cursor:pointer}.pos-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.pos-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px;border-bottom:1px solid var(--erp-line,#e5e7eb)}.pos-modal{position:fixed;z-index:1000;inset:0;background:#0008;display:flex;align-items:flex-start;justify-content:center;padding:24px;overflow:auto}.pos-dialog{width:min(760px,100%);background:var(--erp-card,#fff);color:var(--erp-text,#202938);border-radius:12px;padding:18px;box-shadow:0 15px 50px #0003}.pos-payment{display:grid;grid-template-columns:1fr 160px 70px;gap:8px;align-items:center;margin:8px 0}.pos-receipt{max-width:360px;margin:auto;background:#fff;color:#111;padding:18px;font-size:13px}.pos-receipt table{width:100%;border-collapse:collapse}.pos-receipt td,.pos-receipt th{border-bottom:1px solid #ddd;padding:6px 3px;text-align:right}.pos-muted{color:var(--erp-muted,#667085)}@media(max-width:850px){.pos-shell{grid-template-columns:1fr}.pos-toolbar{grid-template-columns:1fr}}@media print{body *{visibility:hidden!important}.pos-receipt-sheet,.pos-receipt-sheet *{visibility:visible!important}.pos-receipt-sheet{position:fixed!important;inset:0 auto auto 0!important;width:80mm!important;max-width:80mm!important;margin:0!important;padding:8px!important;box-shadow:none!important}.pos-receipt-toolbar{display:none!important}.pos-receipt-modal,.pos-receipt-dialog,.pos-receipt-stage{position:static!important;display:block!important;width:auto!important;max-width:none!important;margin:0!important;padding:0!important;background:#fff!important;box-shadow:none!important;overflow:visible!important}}"} </style>
       <div className="pos-main">{!activeShift && <div className="erp-message">لا توجد وردية مفتوحة للكاشير الحالي في هذا الفرع؛ افتح وردية قبل تسجيل أي عملية بيع.</div>}<div className="pos-tabs"><button className={tab === "products" ? "active" : ""} onClick={() => setTab("products")}>المنتجات</button><button className={tab === "customers" ? "active" : ""} onClick={() => setTab("customers")}>العميل</button><button className={tab === "invoices" ? "active" : ""} onClick={() => setTab("invoices")}>الفواتير</button></div>
@@ -2617,8 +2675,22 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           {tab === "invoices" && <><TextInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="بحث برقم الفاتورة أو العميل..." />{invoices.filter((x) => ((x.code || "") + (activeParties.find((p) => p.id === x.partyId)?.n || "")).toLowerCase().includes(search.toLowerCase())).slice(0,100).map((doc) => <div className="pos-row" key={doc.id}><span><b>{doc.code || "فاتورة"}</b><br/><small>{activeParties.find((x) => x.id === doc.partyId)?.n || "عميل"} · {dateText(doc.date)}</small></span><b>{formatMoney(doc.total)}</b><span><Action kind="secondary" onClick={() => setReceiptId(doc.id)}>عرض</Action>{doc.name === "المبيعات" && <Action kind="danger" onClick={() => setReturnId(doc.id)}>مرتجع</Action>}</span></div>)}</>}
         </div>
       </div>
-      <aside className="pos-side"><div className="pos-cart-tabs">{carts.map((x,i) => <button key={x.id} className={i === at ? "active" : ""} onClick={() => { setAt(i); setSelected(0); }}>سلة {i+1}</button>)}<button onClick={() => { setCarts((old) => [...old, blank()]); setAt(carts.length); }}>+</button></div><div className="pos-row"><span>{customer?.n || "اختر عميلًا"}</span><button onClick={() => setTab("customers")}>تغيير العميل</button></div><div className="pos-cart-list">{cart.lines.map((line,i) => <div key={line.itemId} className={"pos-line " + (selected === i ? "active" : "")} onClick={() => setSelected(i)}><span><b>{activeItems.find((x) => x.id === line.itemId)?.n || line.itemId}{(() => { const variant = activeItems.find((x) => x.id === line.itemId)?.variants?.find((entry) => entry.id === line.variantId); return variant ? " · " + variant.color + " · " + variant.size : ""; })()}</b><small>الكمية: {line.q} · السعر: {formatMoney(line.p)}</small></span><b>{formatMoney(line.q*line.p)}</b></div>)}{!cart.lines.length && <p className="pos-muted">السلة فارغة.</p>}</div><div className="pos-actions"><Action kind="secondary" onClick={() => editLine("q")}>الكمية</Action>{canEditSalePrice && <Action kind="secondary" onClick={() => editLine("p")}>السعر</Action>}{canApplyInvoiceDiscount && <Action kind="secondary" onClick={() => { const x = window.prompt("قيمة الخصم", String(cart.discount)); if (x === null) return; const value = Number(x); const limit = Number(snapshot.systemSettings.preferences?.cashierDiscountLimitPercent ?? 10); const manager = ["admin", "manager", "مدير", "مدير النظام", "مدير فرع"].includes(String(userRole || "").toLowerCase()); if (!Number.isFinite(value) || value < 0 || value > subtotal) return feedback("قيمة الخصم غير صحيحة.", "error"); if (subtotal > 0 && value / subtotal * 100 > limit && !manager) return feedback("تجاوزت حد الخصم المسموح للكاشير (" + limit + "%).", "error"); if (subtotal > 0 && value / subtotal * 100 > limit && !window.confirm("تأكيد اعتماد الخصم الاستثنائي؟")) return; update({ discount: value, discountApprovedBy: subtotal > 0 && value / subtotal * 100 > limit ? (username || userRole || "مدير") : "" }); }}>الخصم</Action>}<Action kind="danger" onClick={() => update({ lines: cart.lines.filter((_,i) => i !== selected), payments: [] })}>حذف</Action></div><div className="pos-total"><span>عدد البنود</span><b>{cart.lines.length}</b></div><div className="pos-total"><span>الإجمالي</span><b>{formatMoney(total)}</b></div><button className="pos-pay" onClick={() => { if (!cart.lines.length) return feedback("السلة فارغة."); setPayOpen(true); if (!cart.payments.length) update({ payments: [{account:defaultPosPaymentAccount,amount:total}] }); }} disabled={!cart.lines.length}>عملية الدفع</button></aside>
-      {payOpen && <div className="pos-modal"><div className="pos-dialog"><h2>إتمام عملية البيع</h2><Field label="العميل"><SelectInput value={cart.partyId} onChange={(e) => update({ partyId: e.target.value })}><option value="">اختر العميل</option>{selectablePosParties.map((x) => <option key={x.id} value={x.id}>{x.n}</option>)}</SelectInput></Field><div className="pos-grid">{posPaymentMethodsForUI.map((method) => <button key={method.id} onClick={() => update({payments:[...cart.payments,{account:resolvePaymentAccount(method),amount:Math.max(0,total-paid)}]})}>+ {method.name}</button>)}<button onClick={() => update({payments:[]})}>مسح الدفعات</button></div>{cart.payments.map((x,i) => <div className="pos-payment" key={i}><SelectInput value={String(x.account)} onChange={(e) => update({payments:cart.payments.map((v,j)=>j===i?{...v,account:Number(e.target.value)}:v)})}>{posPaymentMethodsForUI.map((method) => <option key={method.id} value={resolvePaymentAccount(method)}>{method.name}</option>)}</SelectInput><TextInput type="number" min="0" step="0.01" value={x.amount} onChange={(e) => update({payments:cart.payments.map((v,j)=>j===i?{...v,amount:Math.max(0,Number(e.target.value)||0)}:v)})}/><Action kind="danger" onClick={() => update({payments:cart.payments.filter((_,j)=>j!==i)})}>حذف</Action></div>)}<div className="pos-total"><span>الإجمالي</span><b>{formatMoney(total)}</b></div><div className="pos-total"><span>المدفوع</span><b>{formatMoney(paid)}</b></div><div className="pos-total"><span>{paid > total ? "الباقي للعميل" : "المستحق"}</span><b>{formatMoney(Math.abs(total-paid))}</b></div><div className="pos-grid"><Action onClick={confirmSale}>تأكيد الدفع</Action><Action kind="secondary" onClick={() => setPayOpen(false)}>رجوع</Action></div></div></div>}
+      <aside className="pos-side"><div className="pos-cart-tabs">{carts.map((x,i) => <button key={x.id} className={i === at ? "active" : ""} onClick={() => { setAt(i); setSelected(0); }}>سلة {i+1}</button>)}<button onClick={() => { setCarts((old) => [...old, blank()]); setAt(carts.length); }}>+</button></div><div className="pos-row"><span>{customer?.n || "اختر عميلًا"}</span><button onClick={() => setTab("customers")}>تغيير العميل</button></div><div className="pos-cart-list">{cart.lines.map((line,i) => <div key={line.itemId} className={"pos-line " + (selected === i ? "active" : "")} onClick={() => setSelected(i)}><span><b>{activeItems.find((x) => x.id === line.itemId)?.n || line.itemId}{(() => { const variant = activeItems.find((x) => x.id === line.itemId)?.variants?.find((entry) => entry.id === line.variantId); return variant ? " · " + variant.color + " · " + variant.size : ""; })()}</b><small>الكمية: {line.q} · السعر: {formatMoney(line.p)}</small></span><b>{formatMoney(line.q*line.p)}</b></div>)}{!cart.lines.length && <p className="pos-muted">السلة فارغة.</p>}</div><div className="pos-actions"><Action kind="secondary" onClick={() => editLine("q")}>الكمية</Action>{canEditSalePrice && <Action kind="secondary" onClick={() => editLine("p")}>السعر</Action>}{canApplyInvoiceDiscount && <Action kind="secondary" onClick={() => { const x = window.prompt("قيمة الخصم", String(cart.discount)); if (x === null) return; const value = Number(x); const limit = Number(snapshot.systemSettings.preferences?.cashierDiscountLimitPercent ?? 10); const manager = ["admin", "manager", "مدير", "مدير النظام", "مدير فرع"].includes(String(userRole || "").toLowerCase()); if (!Number.isFinite(value) || value < 0 || value > subtotal) return feedback("قيمة الخصم غير صحيحة.", "error"); if (subtotal > 0 && value / subtotal * 100 > limit && !manager) return feedback("تجاوزت حد الخصم المسموح للكاشير (" + limit + "%).", "error"); if (subtotal > 0 && value / subtotal * 100 > limit && !window.confirm("تأكيد اعتماد الخصم الاستثنائي؟")) return; update({ discount: value, discountApprovedBy: subtotal > 0 && value / subtotal * 100 > limit ? (username || userRole || "مدير") : "" }); }}>الخصم</Action>}<Action kind="danger" onClick={() => update({ lines: cart.lines.filter((_,i) => i !== selected), payments: [] })}>حذف</Action></div><div className="pos-total"><span>عدد البنود</span><b>{cart.lines.length}</b></div><div className="pos-total"><span>الإجمالي</span><b>{formatMoney(total)}</b></div><button className="pos-pay" onClick={() => { if (!cart.lines.length) return feedback("السلة فارغة."); setPayOpen(true); if (!cart.payments.length && defaultPosPaymentMethod) update({ payments: [buildPosPayment(defaultPosPaymentMethod,total)] }); }} disabled={!cart.lines.length}>عملية الدفع</button></aside>
+      {payOpen && <div className="pos-modal"><div className="pos-dialog"><h2>إتمام عملية البيع</h2><Field label="العميل"><SelectInput value={cart.partyId} onChange={(e) => update({ partyId: e.target.value })}><option value="">اختر العميل</option>{selectablePosParties.map((x) => <option key={x.id} value={x.id}>{x.n}</option>)}</SelectInput></Field><div className="pos-grid">{posPaymentMethodsForUI.map((method) => <button key={method.id} onClick={() => addPay(method)}>+ {method.name}</button>)}<button onClick={() => update({payments:[]})}>مسح الدفعات</button></div>{cart.payments.map((x,i) => {
+        const method=posPaymentMethodsForUI.find((entry)=>entry.id===x.paymentMethodId)||posPaymentMethodsForUI.find((entry)=>resolvePaymentAccount(entry)===x.account);
+        const treasuryOptions=method?paymentTreasuriesForMethod(method,branchId):[];
+        const fixedTreasury=method?.treasuryId?snapshot.treasuries.find((entry)=>entry.id===method.treasuryId):undefined;
+        return <div className="pos-payment" key={i} style={{gridTemplateColumns:"minmax(150px,1fr) minmax(150px,1fr) 110px 70px",flexWrap:"wrap"}}>
+          <SelectInput value={method?.id||""} onChange={(e) => {
+            const next=posPaymentMethodsForUI.find((entry)=>entry.id===e.target.value)||posPaymentMethodsForUI[0];
+            if(!next)return;
+            update({payments:cart.payments.map((v,j)=>j===i?buildPosPayment(next,v.amount):v)});
+          }}>{posPaymentMethodsForUI.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</SelectInput>
+          {method&&!method.treasuryId&&treasuryOptions.length>0?<SelectInput value={x.treasuryId||""} onChange={(e)=>{const treasury=treasuryOptions.find((entry)=>entry.id===e.target.value);update({payments:cart.payments.map((v,j)=>j===i?{...v,treasuryId:treasury?.id,treasuryName:treasury?.name}:v)});}}><option value="">اختر الخزينة / البنك</option>{treasuryOptions.map((treasury)=><option key={treasury.id} value={treasury.id}>{treasury.name}</option>)}</SelectInput>:<small className="pos-muted">{fixedTreasury?.name||x.treasuryName||"حساب الطريقة الافتراضي"}</small>}
+          <TextInput type="number" min="0" step="0.01" value={x.amount} onChange={(e) => update({payments:cart.payments.map((v,j)=>j===i?{...v,amount:Math.max(0,Number(e.target.value)||0)}:v)})}/>
+          <Action kind="danger" onClick={() => update({payments:cart.payments.filter((_,j)=>j!==i)})}>حذف</Action>
+        </div>;
+      })}<div className="pos-total"><span>الإجمالي شامل الضريبة</span><b>{formatMoney(total)}</b></div>{posTaxAmount>0&&<div className="pos-total"><span>الضريبة ضمن الإجمالي</span><b>{formatMoney(posTaxAmount)}</b></div>}<div className="pos-total"><span>المدفوع</span><b>{formatMoney(paid)}</b></div><div className="pos-total"><span>{paid > total ? "الباقي للعميل" : "المستحق"}</span><b>{formatMoney(Math.abs(total-paid))}</b></div><div className="pos-grid"><Action onClick={confirmSale}>تأكيد الدفع</Action><Action kind="secondary" onClick={() => setPayOpen(false)}>رجوع</Action></div></div></div>}
       {returnId && <div className="pos-modal"><div className="pos-dialog"><h2>مرتجع فاتورة</h2><Field label="سبب المرتجع"><TextInput value={returnReason} onChange={(e) => setReturnReason(e.target.value)}/></Field><p>سيتم إرجاع الكميات المتبقية فقط.</p><div className="pos-grid"><Action kind="danger" onClick={() => void doReturn()}>تأكيد المرتجع</Action><Action kind="secondary" onClick={() => setReturnId("")}>إلغاء</Action></div></div></div>}
       {receipt && <div className="pos-modal pos-receipt-modal">
         <section className="pos-dialog pos-receipt-dialog" role="dialog" aria-modal="true" aria-label="معاينة فاتورة البيع">
