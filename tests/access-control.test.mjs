@@ -641,6 +641,9 @@ test("product saves preserve purchase costs unless the role has explicit purchas
   assert.equal(restricted.payload.item.price, 3);
 
   snapshot.systemSettings.roles[0].permissions["المخزون"].viewPurchaseCost = true;
+  incoming.cost = 999;
+  incoming.variants[0].cost = 777;
+  incoming.units[0].cost = 555;
   const allowed = restrictOperationForAccess(snapshot, access, operation("item.save", { item: incoming }));
   assert.equal(allowed.payload.item.cost, 999);
   assert.equal(allowed.payload.item.variants[0].cost, 777);
