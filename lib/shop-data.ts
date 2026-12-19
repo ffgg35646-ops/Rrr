@@ -4114,6 +4114,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (remaining <= 0.001) {
         loan.remaining = 0;
         loan.status = "مسدد بالكامل";
+      } else {
+        loan.status = "مسدد جزئياً";
       }
       const repayments = Array.isArray(loan.repayments) ? loan.repayments : [];
       loan.repayments = [...repayments, {
