@@ -5701,6 +5701,32 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (assignedStorekeepers.length && !state.users.some(user => assignedStorekeepers.includes(user.id) && (user.user === approver || user.n === approver || user.id === approver))) throw new Error("اعتماد الإذن متاح لأمناء المستودع المعينين فقط.");
       const approvedQuantities = Array.isArray(payload.approvedQuantities) ? payload.approvedQuantities as number[] : request.lines.map(line => Number(line.quantity) - Number(line.approvedQuantity || 0));
       if (approvedQuantities.length !== request.lines.length) throw new Error("كميات الموافقة لا تطابق بنود الإذن.");
+      if (request.transferId) {
+        const transfer = state.moves.find((move) => move.id === request.transferId && move.name === "تحويلات بين الفروع");
+        if (!transfer || transfer.status !== "بانتظار الموافقة") throw new Error("مستند التحويل غير موجود أو تمت معالجته.");
+        const accepted = request.lines.map((line, index) => {
+          const remaining = Math.max(0, Number(line.quantity) - Number(line.approvedQuantity || 0));
+          const amount = Number(approvedQuantities[index]);
+          if (!Number.isFinite(amount) || Math.abs(amount - remaining) > 0.0001) {
+            throw new Error("اعتماد التحويل يكون بكامل الكمية لكل بند حتى لا يختل التطابق بين المستودعين.");
+          }
+          return amount;
+        });
+        request.lines.forEach((line, index) => { line.approvedQuantity = Math.round((Number(line.approvedQuantity || 0) + accepted[index]) * 1000) / 1000; });
+        request.status = "تمت";
+        request.decidedBy = approver;
+        request.decidedAt = opDate;
+        request.decisionNote = String(payload.note || "").trim();
+        request.approvedBy = approver;
+        request.approvedAt = opDate;
+        const linkedRequests = state.stockRequests.filter((entry) => entry.transferId === request.transferId);
+        if (linkedRequests.length && linkedRequests.every((entry) => entry.status === "تمت")) {
+          postWarehouseTransfer(state, operation, transfer);
+          transfer.approvedBy = Array.from(new Set(linkedRequests.map((entry) => String(entry.decidedBy || "")).filter(Boolean)));
+          transfer.approvalNote = linkedRequests.map((entry) => entry.decisionNote).filter(Boolean).join(" · ");
+        }
+        break;
+      }
       const increments = request.lines.map((line,index) => {
         const remaining = Math.max(0, Number(line.quantity) - Number(line.approvedQuantity || 0));
         const approved = Number(approvedQuantities[index]);
@@ -5757,6 +5783,25 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
     case "stock.request.reject": {
       const request = state.stockRequests.find((entry) => entry.id === String(payload.requestId));
       if (!request || !["في انتظار الإذن", "تمت الموافقة جزئياً"].includes(request.status)) throw new Error("الإذن غير موجود أو تمت معالجته.");
+      if (request.transferId) {
+        const linkedTransfer = state.moves.find((move) => move.id === request.transferId && move.name === "تحويلات بين الفروع");
+        if (!linkedTransfer || linkedTransfer.status !== "بانتظار الموافقة") throw new Error("مستند التحويل غير موجود أو تمت معالجته.");
+        const assigned = request.storekeeperIds || state.branches.find((branch) => branch.id === request.branchId)?.storekeeperIds || [];
+        const rejector = String(payload.decidedBy || "");
+        if (assigned.length && !state.users.some((user) => assigned.includes(user.id) && (user.user === rejector || user.n === rejector || user.id === rejector))) {
+          throw new Error("رفض التحويل متاح لأمين المستودع المعين لهذا المستودع فقط.");
+        }
+        const rejectionNote = String(payload.note || "").trim();
+        state.stockRequests.filter((entry) => entry.transferId === request.transferId).forEach((entry) => {
+          entry.status = "مرفوضة";
+          entry.decidedBy = rejector;
+          entry.decidedAt = opDate;
+          entry.decisionNote = rejectionNote || "تم رفض أحد طرفي التحويل.";
+        });
+        linkedTransfer.status = "مرفوضة";
+        linkedTransfer.approvalNote = rejectionNote;
+        break;
+      }
       request.status = "مرفوضة";
       request.decidedBy = String(payload.decidedBy || "");
       request.decidedAt = opDate;
