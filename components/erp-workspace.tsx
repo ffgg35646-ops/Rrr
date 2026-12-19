@@ -2787,8 +2787,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       [voucher.code || voucher.id, snapshot.parties.find((party) => party.id === voucher.partyId)?.n || "", voucher.note || "", voucher.methodName || ""]
         .join(" ").toLowerCase().includes(supplierSearch.trim().toLowerCase())
     ).slice().sort((left, right) => right.date.localeCompare(left.date));
-    const expensesTotal = sum(entries.filter((entry) => entry.kind === "مصروف").map((entry) => entry.amount));
-    const incomeTotal = sum(entries.filter((entry) => entry.kind === "إيراد").map((entry) => entry.amount));
+    const expensesTotal = sum(entries.filter((entry) => entry.kind === "مصروف" && !entry.cancelledAt).map((entry) => entry.amount));
+    const incomeTotal = sum(entries.filter((entry) => entry.kind === "إيراد" && !entry.cancelledAt).map((entry) => entry.amount));
     const save = async (event: FormEvent) => {
       event.preventDefault();
       if (!category.trim() || !Number.isFinite(Number(amount)) || Number(amount) <= 0 || !date) return feedback("أدخل بندًا ومبلغًا وتاريخًا صحيحًا.", "error");
@@ -3216,7 +3216,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const salesReturns = snapshot.docs.filter((d) => d.name === "مرتجع مبيعات" && inRange(d.date) && (branchId === "all" || d.branchId === branchId));
     const netSales = sum(sales.map((d) => d.total)) - sum(salesReturns.map((d) => d.total));
     const costOfSales = sum(sales.flatMap((d) => d.cart.map((line) => line.q * line.cost))) - sum(salesReturns.flatMap((d) => d.cart.map((line) => line.q * line.cost)));
-    const expenses = snapshot.expenses.filter((e) => inRange(e.date));
+    const expenses = snapshot.expenses.filter((e) => !e.cancelledAt && inRange(e.date));
     const expenseTotal = sum(expenses.filter((e) => e.kind === "مصروف").map((e) => e.amount));
     const otherIncome = sum(expenses.filter((e) => e.kind === "إيراد").map((e) => e.amount));
     const inventoryRows = activeItems.flatMap((item) => (branchId === "all" ? activeBranches : activeBranches.filter((b) => b.id === branchId)).map((branch) => {
@@ -4080,7 +4080,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const stockMoves = snapshot.stockLog.filter((entry) =>
       inDateRange(entry.date) && (appliedFilters.branch === "all" || entry.branchId === appliedFilters.branch)
     );
-    const expenses = snapshot.expenses.filter((entry) => inDateRange(entry.date));
+    const expenses = snapshot.expenses.filter((entry) => !entry.cancelledAt && inDateRange(entry.date));
     const ledger = snapshot.ledger.filter((entry) => inDateRange(entry.date));
     const partyMoves = snapshot.partyLog.filter((entry) => inDateRange(entry.date));
     const activeParties = snapshot.parties.filter((party) => !party.off);
@@ -5011,7 +5011,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       headers = ["التاريخ", "الحساب", "البيان", "وارد", "صادر"];
       rows = entries.slice().reverse().map((entry) => <tr key={entry.id}><td>{dateText(entry.date)}</td><td>{ACCOUNTS[entry.a]}</td><td>{entry.text}</td><td>{entry.amount > 0 ? formatMoney(entry.amount) : "—"}</td><td>{entry.amount < 0 ? formatMoney(-entry.amount) : "—"}</td></tr>);
     } else if (reportType === "المصروفات والإيرادات") {
-      const entries = snapshot.expenses.filter(inRange);
+      const entries = snapshot.expenses.filter((entry) => !entry.cancelledAt && inRange(entry.date));
       const expenses = sum(entries.filter((x) => x.kind === "مصروف").map((x) => x.amount));
       const income = sum(entries.filter((x) => x.kind === "إيراد").map((x) => x.amount));
       summary = [["إجمالي المصروفات", formatMoney(expenses)], ["إجمالي الإيرادات", formatMoney(income)], ["الصافي", formatMoney(income - expenses)], ["عدد الحركات", entries.length], ["عدد البنود", new Set(entries.map((x) => x.category)).size]];
