@@ -146,7 +146,7 @@ export type HRMSRecord = {
   paymentAccount?: number; paymentMethod?: string; autoPayrollDeduct?: string; installmentAmount?: number;
   repayments?: Array<{ id: string; date: string; amount: number; account: number; method: string; note?: string; source?: string; payrollId?: string }>;
   loanDeductions?: Array<{ loanId: string; amount: number }>; gross?: number; paidAmount?: number; payments?: Array<{ id: string; amount: number; account: number; method?: string; date?: string; journalId?: string }>;
-  salaryItems?: Array<{ id?: string; name: string; kind: "earning" | "deduction"; calculationType?: "fixed" | "percentage"; amount: number }>;
+  salaryItems?: Array<{ id?: string; name: string; kind: "earning" | "deduction"; calculationType?: "fixed" | "percentage"; amount: number; accountCode?: string }>;
   contractNo?: string; runCriteria?: string; runBranch?: string; runDepartment?: string; halfDay?: boolean;
   durationMonths?: number; startDate?: string; endDate?: string; firstInstallmentDate?: string; autoRenew?: string; annualLeaveDays?: number; deductAnnualBalance?: string;
   runId?: string; runName?: string; dueDate?: string; attachments?: PartyAttachment[]; leavePolicy?: string; description?: string;
@@ -636,13 +636,32 @@ function postHrmsPayrollAccrualJournal(state: ShopSnapshot, operation: ShopOpera
   ensureFinanceAccount(state, "5102", "مصروف الرواتب والأجور", "51");
   ensureFinanceAccount(state, "2102", "رواتب وأجور مستحقة", "21");
   if (loanTotal > 0) ensureFinanceAccount(state, "1203", "سلف الموظفين", "12");
-  if (otherDeductions > 0) ensureFinanceAccount(state, "2104", "استقطاعات رواتب مستحقة", "21");
+  const configuredItems = Array.isArray(record.salaryItems) ? record.salaryItems : [];
+  const configuredEarnings = configuredItems.filter(item => item.kind === "earning");
+  const configuredDeductions = configuredItems.filter(item => item.kind === "deduction");
+  const mappedGross = Math.round(configuredEarnings.reduce((sum,item)=>sum+Number(item.amount||0),0)*100)/100;
+  const mappedDeductions = Math.round(configuredDeductions.reduce((sum,item)=>sum+Number(item.amount||0),0)*100)/100;
+  const useMappedAccounts = configuredItems.length > 0 && Math.abs(mappedGross-gross) <= 0.02 && Math.abs(mappedDeductions-otherDeductions) <= 0.02;
+  const grouped = (items: typeof configuredItems, fallback: string) => {
+    const totals = new Map<string,number>();
+    for (const item of items) {
+      const code = String(item.accountCode || fallback);
+      totals.set(code, Math.round(((totals.get(code)||0)+Number(item.amount||0))*100)/100);
+    }
+    return Array.from(totals.entries()).filter(([,amount])=>amount>0);
+  };
   const description = "استحقاق راتب " + String(record.month || "") + " · " + String(record.employeeId || "");
   const lines: JournalLine[] = [
-    { account: "5102", note: description, debit: gross, credit: 0 },
+    ...(useMappedAccounts ? grouped(configuredEarnings,"5102").map(([account,amount])=>{
+      if (!state.financeAccounts.some(entry=>entry.code===account&&entry.active)) throw new Error("الحساب المرتبط ببند مستحقات الراتب غير موجود أو موقوف: "+account);
+      return {account,note:description+" · مستحق راتب",debit:amount,credit:0};
+    }) : [{ account: "5102", note: description, debit: gross, credit: 0 }]),
     { account: "2102", note: description, debit: 0, credit: net },
     ...(loanTotal > 0 ? [{ account: "1203", note: "تسوية خصم سلفة من الراتب", debit: 0, credit: loanTotal }] : []),
-    ...(otherDeductions > 0 ? [{ account: "2104", note: "استقطاعات أخرى من الراتب", debit: 0, credit: otherDeductions }] : [])
+    ...(useMappedAccounts ? grouped(configuredDeductions,"2104").map(([account,amount])=>{
+      if (!state.financeAccounts.some(entry=>entry.code===account&&entry.active)) throw new Error("الحساب المرتبط ببند استقطاع الراتب غير موجود أو موقوف: "+account);
+      return {account,note:description+" · استقطاع راتب",debit:0,credit:amount};
+    }) : (otherDeductions > 0 ? [{ account: "2104", note: "استقطاعات أخرى من الراتب", debit: 0, credit: otherDeductions }] : []))
   ];
   appendBalancedJournal(state, { id, no: "HR-AC-" + String(record.id).slice(0, 14), date: String(record.dueDate || today()), description, source: "استحقاق رواتب", lines, total: gross, status: "تمت", createdAt: operation.createdAt || nowIso() });
   state.exp += gross;
@@ -3679,7 +3698,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         return {
           id: operation.id + "-" + employee.id, employeeId: employee.id, month, runId: operation.id, runName, dueDate,
           branchId: String(employee.branchId || ""), department: String(contract?.department || employee.department || ""),
-          basic, allowances, deductions, gross, net, loanDeductions, salaryItems, prorationDays, prorationFactor: proration,
+          basic, allowances, deductions, gross, net, loanDeductions, salaryItems: salaryItems.map(item=>({...item,amount:Math.round(Number(item.amount||0)*proration*100)/100})), prorationDays, prorationFactor: proration,
           runCriteria, runBranch, runDepartment, contractId: contract?.id || "",
           status: "مسودة", createdAt: operation.createdAt
         };
