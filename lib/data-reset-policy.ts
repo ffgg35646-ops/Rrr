@@ -18,8 +18,8 @@ export function nextDataResetVersion(value: unknown) {
   return (Number.isSafeInteger(version) && version > 0 ? version : 1) + 1;
 }
 
-export function clearBusinessIdentity<T extends Record<string, unknown>>(user: T): T {
-  const next = { ...user };
+export function clearBusinessIdentity<T extends object>(user: T): T {
+  const next = { ...user } as T & Record<string, unknown>;
   delete next.businessDomainKey;
   delete next.businessDomainName;
   delete next.businessStoreName;
