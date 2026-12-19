@@ -246,7 +246,7 @@ export type ShopSnapshot = {
     partnerLists: string[];
     productLists: string[];
     generalTemplates: Array<{ id: string; name: string; base: string; language?: string; paperSize?: string; orientation?: string; footerText?: string; signatureLeft?: string; signatureRight?: string; stampDataUrl?: string }>;
-    invoiceTemplates: Array<{ id: string; name: string; base: string; language?: string; paperSize?: string; orientation?: string; accentColor?: string; footerText?: string; customContent?: string; showCompany?: boolean; showTaxNumbers?: boolean; showDiscount?: boolean; showNotes?: boolean; showJournal?: boolean }>;
+    invoiceTemplates: Array<{ id: string; name: string; base: string; branchId?: string; language?: string; paperSize?: string; orientation?: string; accentColor?: string; footerText?: string; customContent?: string; showCompany?: boolean; showTaxNumbers?: boolean; showDiscount?: boolean; showNotes?: boolean; showJournal?: boolean }>;
     preferences?: Record<string, unknown>;
   };
   openedBranches: string[];
@@ -4643,9 +4643,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (assignedStorekeepers.some(id => !state.users.some(user => user.id === id && !user.off && user.type !== "موظف"))) throw new Error("قائمة أمناء المستودع تحتوي على مستخدم غير نشط أو غير صالح.");
       const primaryBranch = state.branches.find((branch) => branch.primary && !branch.off) || state.branches.find((branch) => !branch.off);
       const preferencesGeneral = state.systemSettings.preferences?.general;
-      const configuredTaxNumber = String(preferencesGeneral && typeof preferencesGeneral === "object" ? (preferencesGeneral as Record<string, unknown>).taxNumber || "" : "").replace(/\\D/g, "");
-      const primaryTaxNumber = String(primaryBranch?.tax || configuredTaxNumber).replace(/\\D/g, "");
-      const requestedTaxNumber = String(input.tax || "").replace(/\\D/g, "");
+      const configuredTaxNumber = String(preferencesGeneral && typeof preferencesGeneral === "object" ? (preferencesGeneral as Record<string, unknown>).taxNumber || "" : "").replace(/\D/g, "");
+      const primaryTaxNumber = String(primaryBranch?.tax || configuredTaxNumber).replace(/\D/g, "");
+      const requestedTaxNumber = String(input.tax || "").replace(/\D/g, "");
       if (primaryTaxNumber && requestedTaxNumber && primaryTaxNumber !== requestedTaxNumber) throw new Error("لا يمكن إضافة فرع برقم ضريبي مختلف؛ أنشئ حسابًا منفصلًا للمنشأة ذات الرقم الضريبي الآخر.");
       if (primaryTaxNumber && !requestedTaxNumber) input.tax = primaryTaxNumber;
       const branchPartnerLists = state.systemSettings.partnerLists || [];
