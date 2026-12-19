@@ -4908,11 +4908,17 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
     const stockMoves = snapshot.stockLog.filter((entry) =>
       inDateRange(entry.date) && (appliedFilters.branch === "all" || entry.branchId === appliedFilters.branch)
     );
-    const expenses = snapshot.expenses.filter((entry) => !entry.cancelledAt && inDateRange(entry.date));
-    const ledger = snapshot.ledger.filter((entry) => inDateRange(entry.date));
-    const partyMoves = snapshot.partyLog.filter((entry) => inDateRange(entry.date));
-    const activeParties = snapshot.parties.filter((party) => !party.off);
-    const activeItems = snapshot.items.filter((item) => !item.off);
+    const reportBranchId = appliedFilters.branch === "all" ? "" : appliedFilters.branch;
+    const expenses = snapshot.expenses.filter((entry) => !entry.cancelledAt && inDateRange(entry.date) &&
+      (!reportBranchId || String(entry.branchId || snapshot.treasuries.find((treasury) => treasury.id === entry.treasuryId)?.branchId || primaryBranchId) === reportBranchId));
+    const ledger = snapshot.ledger.filter((entry) => inDateRange(entry.date) &&
+      (!reportBranchId || String(entry.branchId || primaryBranchId) === reportBranchId));
+    const partyMoves = snapshot.partyLog.filter((entry) => inDateRange(entry.date) &&
+      (!reportBranchId || String(entry.branchId || snapshot.parties.find((party) => party.id === entry.partyId)?.branchId || primaryBranchId) === reportBranchId));
+    const activeParties = snapshot.parties.filter((party) => !party.off && (!reportBranchId || isPartyAvailableInBranch(snapshot, party, reportBranchId)));
+    const activeItems = snapshot.items.filter((item) => !item.off && (!reportBranchId || isItemAvailableInBranch(snapshot, item, reportBranchId)));
+    const reportPartyBalance = (party: ShopSnapshot["parties"][number]) => reportBranchId ? getPartyBranchBalance(snapshot, party, reportBranchId) : reportPartyBalance(party);
+    const reportStockFor = (item: ShopItem) => reportBranchId ? getItemStock(item, reportBranchId) : reportStockFor(item);
     const payName = (pay: number | null) => pay === -1 ? "آجل" : pay === null ? "غير محدد" : ACCOUNTS[pay] || "غير محدد";
     const row = (id: string, group: string, cells: Array<string | number>, amount = 0): QueryDataRow => ({
       id, group, cells: cells.map((cell) => String(cell)), amount: Number(amount) || 0
@@ -5134,7 +5140,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
         case "inv_cost": {
           headers = ["الكود", "المنتج", "إجمالي الكمية", "التكلفة", "قيمة المخزون"];
           rows = activeItems.map((item) => {
-            const qty = getItemStock(item);
+            const qty = reportStockFor(item);
             return row(item.id, item.cat || "بدون قسم", [item.code, item.n, qty, formatMoney(item.cost), formatMoney(qty * item.cost)], qty * item.cost);
           });
           totalLabel = "قيمة المخزون بالتكلفة";
@@ -5142,20 +5148,20 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
         }
         case "inv_low_stock":
           headers = ["الكود", "المنتج", "الرصيد", "حد الطلب", "العجز"];
-          rows = activeItems.filter((item) => item.min > 0 && getItemStock(item) < item.min).map((item) =>
-            row(item.id, item.n, [item.code, item.n, getItemStock(item), item.min, item.min - getItemStock(item)], item.min - getItemStock(item)));
+          rows = activeItems.filter((item) => item.min > 0 && reportStockFor(item) < item.min).map((item) =>
+            row(item.id, item.n, [item.code, item.n, reportStockFor(item), item.min, item.min - reportStockFor(item)], item.min - reportStockFor(item)));
           totalLabel = "إجمالي العجز بالوحدات";
           break;
         case "inv_out_of_stock":
           headers = ["الكود", "المنتج", "القسم", "التكلفة"];
-          rows = activeItems.filter((item) => getItemStock(item) <= 0).map((item) =>
+          rows = activeItems.filter((item) => reportStockFor(item) <= 0).map((item) =>
             row(item.id, item.cat || "بدون", [item.code, item.n, item.cat || "بدون", formatMoney(item.cost)], item.cost));
           break;
         case "inv_stagnant": {
           const moved = new Set(sales.flatMap((doc) => doc.cart.map((line) => line.itemId)));
           headers = ["الكود", "المنتج", "الرصيد الحالي", "قيمة الرصيد"];
           rows = activeItems.filter((item) => !moved.has(item.id)).map((item) => {
-            const qty = getItemStock(item);
+            const qty = reportStockFor(item);
             return row(item.id, item.n, [item.code, item.n, qty, formatMoney(qty * item.cost)], qty * item.cost);
           });
           break;
@@ -5176,13 +5182,13 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
             list.forEach((item) => {
               const key = item.cat || "بدون قسم";
               const current = map.get(key) || { count: 0, quantity: 0, value: 0 };
-              const qty = getItemStock(item);
+              const qty = reportStockFor(item);
               current.count += 1; current.quantity += qty; current.value += qty * item.cost; map.set(key, current);
             });
             rows = Array.from(map.entries()).map(([key, value]) => row(key, key, [key, value.count, value.quantity, formatMoney(value.value)], value.value));
           } else {
             headers = ["الكود", "المنتج", "القسم", "الوحدة", "التكلفة", "سعر البيع", "الرصيد"];
-            rows = list.map((item) => row(item.id, item.cat || "بدون", [item.code, item.n, item.cat || "بدون", item.unit, formatMoney(item.cost), formatMoney(item.price), getItemStock(item)], getItemStock(item) * item.cost));
+            rows = list.map((item) => row(item.id, item.cat || "بدون", [item.code, item.n, item.cat || "بدون", item.unit, formatMoney(item.cost), formatMoney(item.price), reportStockFor(item)], reportStockFor(item) * item.cost));
           }
           break;
         }
@@ -5229,8 +5235,8 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
           const kind = customer ? 1 : 0;
           headers = ["الاسم", "الهاتف", "الرصيد الحالي", "وصف الرصيد"];
           rows = activeParties.filter((party) => party.c === kind).map((party) =>
-            row(party.id, party.n, [party.n, party.phone || "—", formatMoney(party.bal),
-              party.bal > 0 ? (customer ? "مستحق لنا" : "مستحق للمورد") : party.bal < 0 ? "رصيد لصالح الطرف" : "متزن"], party.bal));
+            row(party.id, party.n, [party.n, party.phone || "—", formatMoney(reportPartyBalance(party)),
+              reportPartyBalance(party) > 0 ? (customer ? "مستحق لنا" : "مستحق للمورد") : reportPartyBalance(party) < 0 ? "رصيد لصالح الطرف" : "متزن"], reportPartyBalance(party)));
           totalLabel = "صافي الأرصدة الحالية";
           explanation = "الرصيد الحالي لا يتأثر بفلتر التاريخ؛ فهو يعكس الرصيد الموجود الآن في حساب الطرف.";
           break;
@@ -5247,7 +5253,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
               party.n, periodSales.length, formatMoney(total(periodSales)),
               firstDate ? dateText(firstDate) : "لم يتعامل",
               lastDate ? dateText(lastDate) : "—",
-              formatMoney(party.bal), periodSales.length ? "نشط في الفترة" : allSales.length ? "بلا تعامل في الفترة" : "لم يتعامل مطلقًا"
+              formatMoney(reportPartyBalance(party)), periodSales.length ? "نشط في الفترة" : allSales.length ? "بلا تعامل في الفترة" : "لم يتعامل مطلقًا"
             ], total(periodSales));
           });
           explanation = "عدد الفواتير والإجمالي محسوبان داخل الفترة، بينما أول وآخر تعامل والرصيد الحالي محسوبة من كامل سجل العميل.";
@@ -5290,7 +5296,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
             const returned = total(returns);
             return row(party.id, party.n, [
               party.n, buys.length, formatMoney(bought), formatMoney(returned), formatMoney(bought - returned),
-              lastDate ? dateText(lastDate) : "لم يشترِ مطلقًا", idleDays === null ? "—" : idleDays, formatMoney(party.bal)
+              lastDate ? dateText(lastDate) : "لم يشترِ مطلقًا", idleDays === null ? "—" : idleDays, formatMoney(reportPartyBalance(party))
             ], bought - returned);
           });
           explanation = "يظهر كل مورد نشط حتى لو لم يحدث تعامل معه في الفترة. بيانات آخر تعامل محسوبة من كل التاريخ، بينما عدد الفواتير والمشتريات والمرتجعات محسوبة داخل الفترة. الرصيد الحالي من كشف الحساب.";
@@ -5303,8 +5309,8 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
           const kind = customer ? 1 : 0;
           const labels = ["حتى 30 يومًا", "31 إلى 60 يومًا", "61 إلى 90 يومًا", "أكثر من 90 يومًا", "غير مؤرخ"];
           const agingRows: QueryDataRow[] = [];
-          activeParties.filter((party) => party.c === kind && party.bal > 0).forEach((party) => {
-            let remaining = party.bal;
+          activeParties.filter((party) => party.c === kind && reportPartyBalance(party) > 0).forEach((party) => {
+            let remaining = reportPartyBalance(party);
             const invoices = snapshot.docs.filter((doc) => doc.name === (customer ? "المبيعات" : "المشتريات") && doc.pay === -1 && doc.partyId === party.id)
               .slice().sort((a, b) => b.date.localeCompare(a.date));
             invoices.forEach((doc) => {
@@ -5347,7 +5353,8 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
           ], entry.amount));
           break;
         case "cash_vouchers": {
-          const list = snapshot.vouchers.filter((voucher) => !voucher.off && inDateRange(voucher.date));
+          const list = snapshot.vouchers.filter((voucher) => !voucher.off && inDateRange(voucher.date) &&
+            (!reportBranchId || String(voucher.branchId || snapshot.parties.find((party)=>party.id===voucher.partyId)?.branchId || primaryBranchId) === reportBranchId));
           headers = ["التاريخ", "نوع السند", "الطرف", "المبلغ", "البيان"];
           rows = list.map((voucher) => row(voucher.id, partyName(voucher.partyId), [
             dateText(voucher.date), voucher.type, partyName(voucher.partyId), formatMoney(sum(voucher.parts)), voucher.note || "—"
@@ -5500,8 +5507,8 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
       return dates[0] || "";
     });
     const newSupplierCount = firstBuyDates.filter((date) => Boolean(date && inDateRange(date))).length;
-    const supplierReceivable = sum(supplierList.filter((party) => party.bal < 0).map((party) => -party.bal));
-    const supplierPayable = sum(supplierList.filter((party) => party.bal > 0).map((party) => party.bal));
+    const supplierReceivable = sum(supplierList.filter((party) => reportPartyBalance(party) < 0).map((party) => -reportPartyBalance(party)));
+    const supplierPayable = sum(supplierList.filter((party) => reportPartyBalance(party) > 0).map((party) => reportPartyBalance(party)));
     const kpis: Array<[string, string | number]> = reportId === "suppliers_analysis" ? [
       ["عدد الموردين", supplierList.length],
       ["تعاملوا في المدى", suppliersWithPeriodActivity.size],
