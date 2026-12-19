@@ -357,9 +357,11 @@ export async function POST(request: Request) {
       ];
       const settings = incoming?.systemSettings;
       const hrms = incoming?.hrms;
+      const businessSystems = incoming?.businessSystems;
       const completeSnapshot = Boolean(incoming && typeof incoming === "object" &&
         typeof incoming.name === "string" && Number.isFinite(Number(incoming.version)) &&
         snapshotArrays.every(key => Array.isArray((incoming as Record<string, unknown>)[key])) &&
+        businessSystems && typeof businessSystems === "object" && !Array.isArray(businessSystems) &&
         settings && typeof settings === "object" &&
         Array.isArray(settings.roles) && Array.isArray(settings.partnerLists) &&
         Array.isArray(settings.productLists) && Array.isArray(settings.generalTemplates) &&
