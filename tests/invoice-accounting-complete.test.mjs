@@ -156,3 +156,50 @@ test("split invoice payment applies the customer credit limit to only the unpaid
   assert.equal(journal.lines.find((line) => line.account === "1101").debit, 5);
   assert.equal(journal.lines.find((line) => line.account === "1202").debit, 15);
 });
+
+
+test("credit purchase invoice receives stock once and supplier bank payment settles the linked balance", () => {
+  let state = seededState();
+  state.balances[1] = 100;
+  const beforeStock = state.items.find((item) => item.id === "all-invoice-types-item").stock["branch-main"];
+
+  state = run(state, "invoice.create", {
+    invoice: makeInvoice({
+      id: "all-types-credit-purchase",
+      code: "ALL-PURCHASE-CREDIT-001",
+      name: "المشتريات",
+      partyId: "party-supplier-cash",
+      pay: -1
+    })
+  }, "all-types-create-credit-purchase");
+
+  const supplier = state.parties.find((party) => party.id === "party-supplier-cash");
+  const purchase = state.docs.find((doc) => doc.id === "all-types-credit-purchase");
+  const purchaseJournal = state.journalEntries.find((entry) => entry.sourceDocumentId === purchase.id);
+  assert.equal(state.items.find((item) => item.id === "all-invoice-types-item").stock["branch-main"], beforeStock + 1);
+  assert.equal(supplier.bal, 20);
+  assert.equal(purchase.paidAmount || 0, 0);
+  assertBalanced(purchaseJournal);
+  assert.equal(purchaseJournal.lines.find((line) => line.account === "1201").debit, 20);
+  assert.equal(purchaseJournal.lines.find((line) => line.account === "2101").credit, 20);
+
+  state = run(state, "voucher.create", {
+    voucher: {
+      id: "all-types-supplier-payment",
+      type: "صرف لمورد",
+      partyId: "party-supplier-cash",
+      parts: [0, 20, 0],
+      note: "تحويل بنكي على فاتورة الشراء",
+      date: "2026-12-15",
+      allocations: [{ invoiceId: purchase.id, amount: 20 }]
+    }
+  }, "all-types-pay-credit-purchase");
+
+  const paidPurchase = state.docs.find((doc) => doc.id === purchase.id);
+  const paymentJournal = state.journalEntries.find((entry) => entry.sourceDocumentId === "all-types-supplier-payment");
+  assert.equal(paidPurchase.paidAmount, 20);
+  assert.equal(state.parties.find((party) => party.id === "party-supplier-cash").bal, 0);
+  assert.equal(state.balances[1], 80);
+  assert.equal(state.items.find((item) => item.id === "all-invoice-types-item").stock["branch-main"], beforeStock + 1);
+  assertBalanced(paymentJournal);
+});
