@@ -2468,9 +2468,6 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       ? preferences.inventory as Record<string, unknown>
       : {};
     const defaultPosTaxId = String(posInventorySettings.defaultTaxId || "");
-    const activeCashierShiftForPos = snapshot.cashierShifts.find((shift) =>
-      shift.cashier === username && shift.branchId === branchId && shift.status === "مفتوحة"
-    );
     const paymentTreasuriesForMethod = (method: { accountType?: string; treasuryId?: string }, targetBranchId: string) => {
       const activeShiftForBranch = snapshot.cashierShifts.find((shift) =>
         shift.cashier === username && shift.branchId === targetBranchId && shift.status === "مفتوحة"
