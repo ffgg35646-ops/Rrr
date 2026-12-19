@@ -3875,7 +3875,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         ensureFinanceAccount(state, "5102", "مصروف الرواتب والأجور", "51");
         if (loanTotal > 0) ensureFinanceAccount(state, "1203", "سلف الموظفين", "12");
         state.balances[account] -= amount;
-        state.exp += amount + loanTotal;
+        if (!state.journalEntries.some((entry) => entry.id === "payroll-accrual:" + record.id)) state.exp += amount + loanTotal;
         addLedger(state, operation, account, -amount, "صرف مرتبات " + String(record.month || ""));
         addTransaction(state, operation, "صرف مرتبات", "مسير " + String(record.month || ""), account, amount);
         const accrualExists = state.journalEntries.some((entry) => entry.id === "payroll-accrual:" + record.id);
@@ -3909,7 +3909,6 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         } else if (!accrualExists) {
           postHrmsCashJournal(state, operation, account, amount, "5102", "صرف مرتبات " + String(record.month || ""));
         }
-        if (accrualExists) state.exp = Math.max(0, state.exp - 0);
       }
 
       if (kind === "loans" && nextStatus === "تم الصرف") {
