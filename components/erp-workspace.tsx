@@ -1953,6 +1953,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     type LinkedRow = { invoiceId: string; amount: string };
     type VoucherRow = ShopSnapshot["vouchers"][number];
     const [mode, setMode] = useState<"list" | "create" | "view">("list");
+    const [generalTemplateId, setGeneralTemplateId] = useState(() => snapshot.systemSettings.generalTemplates?.[0]?.id || "builtin-general-ar");
     const [date, setDate] = useState(today());
     const [partyId, setPartyId] = useState("");
     const [methodId, setMethodId] = useState(
@@ -1987,6 +1988,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       .slice()
       .sort((left, right) => String(right.createdAt || right.date).localeCompare(String(left.createdAt || left.date)));
     const selectedVoucher = customerVouchers.find((voucher) => voucher.id === selectedId);
+    const generalDocumentTemplates = snapshot.systemSettings.generalTemplates?.length ? snapshot.systemSettings.generalTemplates : [{ id: "builtin-general-ar", name: "قالب عام عربي", base: "قالب عام عربي" }];
+    const selectedGeneralTemplate = generalDocumentTemplates.find((template) => template.id === generalTemplateId) || generalDocumentTemplates[0];
     const invoiceCandidates = partyId ? snapshot.docs
       .filter((doc) => doc.partyId === partyId && doc.name === "المبيعات" && doc.pay === -1)
       .map((doc) => ({
@@ -2380,6 +2383,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           </div>
         </div>
         <div className="payment-view-meta">
+          <label><small>قالب المستند</small><select value={selectedGeneralTemplate?.id || ""} onChange={(event) => setGeneralTemplateId(event.target.value)}>{generalDocumentTemplates.map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}</select></label>
           <div><small>التاريخ</small><b>{dateText(voucher.date)}</b></div>
           <div><small>نوع العملية</small><b>{voucher.type === "قبض من عميل" ? "قبض" : "صرف / رد لعميل"}</b></div>
           <div><small>طريقة الدفع</small><b>{voucher.methodName || voucherAccounts(voucher)}</b></div>
@@ -2427,6 +2431,12 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         <div className="payment-print-total"><b>إجمالي السند: {formatMoney(voucherAmount(selectedVoucher))}</b></div>
         <p className="payment-print-notes">البيان: {selectedVoucher.note || "—"}</p>
         <p className="payment-print-notes">المرفقات: {(selectedVoucher.attachments || []).map((attachment) => attachment.name).join("، ") || "—"}</p>
+        {(selectedGeneralTemplate?.stampDataUrl || selectedGeneralTemplate?.signatureLeft || selectedGeneralTemplate?.signatureRight) && <div style={{display:"grid",gridTemplateColumns:"1fr auto 1fr",alignItems:"end",gap:16,marginTop:34}}>
+          <div style={{textAlign:"center"}}><p>التوقيع الأول</p><b>{selectedGeneralTemplate?.signatureLeft || "________________"}</b></div>
+          {selectedGeneralTemplate?.stampDataUrl && <img src={selectedGeneralTemplate.stampDataUrl} alt="ختم المنشأة" style={{width:100,height:100,objectFit:"contain"}}/>}
+          <div style={{textAlign:"center"}}><p>التوقيع الثاني</p><b>{selectedGeneralTemplate?.signatureRight || "________________"}</b></div>
+        </div>}
+        {selectedGeneralTemplate?.footerText && <p className="payment-print-notes" style={{textAlign:"center",marginTop:24}}>{selectedGeneralTemplate.footerText}</p>}
       </div>}
     </section>;
   }
@@ -3220,6 +3230,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [supplierAmount, setSupplierAmount] = useState("");
     const [supplierMethodId, setSupplierMethodId] = useState(() => paymentMethodsForUI.find((method) => method.id === defaultPaymentName || method.name === defaultPaymentName)?.id || paymentMethodsForUI[0]?.id || "");
     const [selectedSupplierVoucherId, setSelectedSupplierVoucherId] = useState("");
+    const [supplierTemplateId, setSupplierTemplateId] = useState(() => snapshot.systemSettings.generalTemplates?.[0]?.id || "builtin-general-ar");
     const [supplierDate, setSupplierDate] = useState(today());
     const [supplierNote, setSupplierNote] = useState("");
     const [supplierSearch, setSupplierSearch] = useState("");
@@ -3235,6 +3246,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       ? snapshot.treasuries.find((entry) => entry.id === selectedSupplierMethod.treasuryId && entry.active && entry.issue)
       : undefined;
     const selectedSupplierVoucher = snapshot.vouchers.find((voucher) => voucher.id === selectedSupplierVoucherId && voucher.type === "صرف لمورد");
+    const generalDocumentTemplates = snapshot.systemSettings.generalTemplates?.length ? snapshot.systemSettings.generalTemplates : [{ id: "builtin-general-ar", name: "قالب عام عربي", base: "قالب عام عربي" }];
+    const selectedSupplierTemplate = generalDocumentTemplates.find((template) => template.id === supplierTemplateId) || generalDocumentTemplates[0];
     const financeOperationAccounts = snapshot.financeAccounts.filter((entry) =>
       entry.active && !snapshot.financeAccounts.some((child) => child.parent === entry.code && child.active)
     );
@@ -3420,6 +3433,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         </Panel>
       </>}
       {selectedSupplierVoucher && <div className="erp-modal-backdrop"><div className="erp-modal" role="dialog" aria-modal="true" aria-label="عرض سند صرف مورد">
+        <div className="erp-form-grid no-print"><Field label="قالب المستند"><SelectInput value={selectedSupplierTemplate?.id || ""} onChange={(event) => setSupplierTemplateId(event.target.value)}>{generalDocumentTemplates.map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}</SelectInput></Field></div>
         <div id="supplierVoucherPrintArea" dir="rtl" style={{background:"#fff",color:"#111",padding:24,borderRadius:10}}>
           <h2 style={{textAlign:"center"}}>سند صرف مورد</h2>
           <p style={{textAlign:"center"}}>رقم السند: {selectedSupplierVoucher.code || selectedSupplierVoucher.id.slice(-8)}</p>
@@ -3433,7 +3447,12 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
             <p>المستخدم: {selectedSupplierVoucher.createdBy || "—"}</p>
             <p>الحالة: {selectedSupplierVoucher.cancelledAt || selectedSupplierVoucher.off ? "ملغي" : "تمت"}</p>
           </div>
-          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:24,marginTop:48}}><p>توقيع المستلم: __________________</p><p>اعتماد المحاسب: __________________</p></div>
+          <div style={{display:"grid",gridTemplateColumns:"1fr auto 1fr",gap:16,alignItems:"end",marginTop:40}}>
+            <p style={{textAlign:"center"}}>التوقيع الأول: <b>{selectedSupplierTemplate?.signatureLeft || "________________"}</b></p>
+            {selectedSupplierTemplate?.stampDataUrl && <img src={selectedSupplierTemplate.stampDataUrl} alt="ختم المنشأة" style={{width:100,height:100,objectFit:"contain"}}/>}
+            <p style={{textAlign:"center"}}>التوقيع الثاني: <b>{selectedSupplierTemplate?.signatureRight || "________________"}</b></p>
+          </div>
+          {selectedSupplierTemplate?.footerText && <p style={{textAlign:"center",marginTop:24}}>{selectedSupplierTemplate.footerText}</p>}
         </div>
         <div className="erp-form-actions no-print"><Action type="button" kind="secondary" onClick={() => void printDocument()}>طباعة</Action><Action type="button" onClick={() => void saveDocumentPdf()}>PDF</Action><Action type="button" kind="secondary" onClick={() => setSelectedSupplierVoucherId("")}>إغلاق</Action></div>
       </div></div>}
