@@ -4147,8 +4147,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
             offer.active && offer.startsAt <= quoteDate && offer.endsAt >= quoteDate &&
             (offer.target === "all" || (offer.target === "category" && offer.targetId === item.cat) || (offer.target === "item" && offer.targetId === item.id))
           ).sort((left, right) =>
-            (right.kind === "p" ? basePrice * right.value / 100 : right.value) -
-            (left.kind === "p" ? basePrice * left.value / 100 : left.value)
+            (right.kind === "p" ? basePrice * right.value / 100 : right.value * Number(line.unitFactor || 1)) -
+            (left.kind === "p" ? basePrice * left.value / 100 : left.value * Number(line.unitFactor || 1))
           )[0];
           const promotedPrice = promotion
             ? Math.max(0, basePrice - (promotion.kind === "p" ? basePrice * promotion.value / 100 : promotion.value * Number(line.unitFactor || 1)))
@@ -4616,7 +4616,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
             offer.active && offer.startsAt <= String(doc.date || today()) && offer.endsAt >= String(doc.date || today()) &&
             (offer.target === "all" || (offer.target === "category" && offer.targetId === item.cat) || (offer.target === "item" && offer.targetId === item.id))
           ).sort((a, b) =>
-            (b.kind === "p" ? basePrice * b.value / 100 : b.value) - (a.kind === "p" ? basePrice * a.value / 100 : a.value)
+            (b.kind === "p" ? basePrice * b.value / 100 : b.value * unitFactor) -
+            (a.kind === "p" ? basePrice * a.value / 100 : a.value * unitFactor)
           )[0] : undefined;
           const promotedPrice = promotion ? Math.max(0, basePrice - (promotion.kind === "p" ? basePrice * promotion.value / 100 : promotion.value * unitFactor)) : basePrice;
           const submittedPrice = Number(line.p);
