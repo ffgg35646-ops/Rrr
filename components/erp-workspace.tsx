@@ -6226,6 +6226,11 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [centerParentId, setCenterParentId] = useState("");
     const [editingCenterId, setEditingCenterId] = useState("");
     const [centerActive, setCenterActive] = useState(true);
+    const [centerReportId, setCenterReportId] = useState("");
+    const [centerReportFrom, setCenterReportFrom] = useState(today().slice(0,7) + "-01");
+    const [centerReportTo, setCenterReportTo] = useState(today());
+    const [centerReportIncludeChildren, setCenterReportIncludeChildren] = useState(true);
+    const [centerReportView, setCenterReportView] = useState<"activity" | "balanceSheet">("activity");
     const [periodName, setPeriodName] = useState("");
     const [periodDate, setPeriodDate] = useState(today());
     const [search, setSearch] = useState("");
@@ -6433,7 +6438,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       <tr><td><span style={{ paddingInlineStart: depth * 18 }}>{a.code} · {a.name}</span></td><td>{fmt(accountBalance(a.code))}</td><td>{a.active ? "نشط" : "موقوف"}</td><td><Action kind="secondary" onClick={() => setStatementCode(a.code)}>كشف</Action> <Action kind="secondary" onClick={() => { setEditingAccount(a.code); setAccountCode(a.code); setAccountName(a.name); setAccountParent(a.parent); setTab("accounts"); }}>تعديل</Action> <Action kind="danger" onClick={() => run("finance.account.delete", { code: a.code })}>حذف</Action></td></tr>
       {treeRows(a.code, depth + 1)}
     </Fragment>);
-    const nav = [["transactions", "المعاملات المالية"], ["requisitions", "الأذونات المالية"], ["treasuries", "الخزائن"], ["ledger", "تقرير حساب الأستاذ"], ["journal", "قيود اليومية"], ["accounts", "شجرة الحسابات"], ["centers", "مراكز التكلفة"], ["periods", "الفترات المغلقة"]];
+    const nav = [["transactions", "المعاملات المالية"], ["requisitions", "الأذونات المالية"], ["treasuries", "الخزائن"], ["ledger", "تقرير حساب الأستاذ"], ["journal", "قيود اليومية"], ["accounts", "شجرة الحسابات"], ["centers", "مراكز التكلفة"], ["centerReports", "تقارير مراكز التكلفة"], ["periods", "الفترات المغلقة"]];
     const journals = (snapshot.journalEntries || []).filter((entry) =>
       (!journalFrom || entry.date >= journalFrom) && (!journalTo || entry.date <= journalTo) &&
       (journalStatus === "all" || entry.status === journalStatus) &&
@@ -6445,7 +6450,45 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       if (invoice) return invoice.code || invoice.id.slice(-8);
       const voucher = snapshot.vouchers.find((row) => row.id === entry.sourceDocumentId);
       if (voucher) return voucher.code || voucher.id.slice(-8);
+      const expense = snapshot.expenses.find((row) => row.id === entry.sourceDocumentId);
+      if (expense) return expense.code || expense.id.slice(-8);
       return entry.sourceDocumentId.slice(-8);
+    };
+    const selectedCenter = (snapshot.costCenters || []).find((center) => center.id === centerReportId);
+    const centerReportIds = (() => {
+      if (!selectedCenter) return new Set<string>();
+      const ids = new Set<string>([selectedCenter.id]);
+      if (centerReportIncludeChildren) {
+        let changed = true;
+        while (changed) {
+          changed = false;
+          (snapshot.costCenters || []).forEach((center) => { if (center.parentId && ids.has(center.parentId) && !ids.has(center.id)) { ids.add(center.id); changed = true; } });
+        }
+      }
+      return ids;
+    })();
+    const centerReportRows = (snapshot.journalEntries || []).filter((entry) => entry.status === "تمت" && (!centerReportFrom || entry.date >= centerReportFrom) && (!centerReportTo || entry.date <= centerReportTo)).flatMap((entry) => entry.lines.flatMap((line,index) => {
+      const allocations = line.costCenterAllocations?.length ? line.costCenterAllocations : line.costCenterId ? [{costCenterId:line.costCenterId,percentage:100}] : [];
+      return allocations.filter((allocation) => centerReportIds.has(allocation.costCenterId)).map((allocation,allocationIndex) => ({
+        id: entry.id + ":" + index + ":" + allocationIndex, entry, line, percentage: Number(allocation.percentage || 0),
+        debit: Math.round(Number(line.debit || 0) * Number(allocation.percentage || 0)) / 100,
+        credit: Math.round(Number(line.credit || 0) * Number(allocation.percentage || 0)) / 100
+      }));
+    }));
+    const centerReportAccounts = Array.from(centerReportRows.reduce((map,row) => {
+      const current = map.get(row.line.account) || { debit:0, credit:0 };
+      current.debit += row.debit; current.credit += row.credit; map.set(row.line.account,current); return map;
+    }, new Map<string,{debit:number;credit:number}>()).entries()).map(([code,value]) => ({
+      code, name: snapshot.financeAccounts.find((account) => account.code === code)?.name || code,
+      debit: Math.round(value.debit*100)/100, credit: Math.round(value.credit*100)/100, balance: Math.round((value.debit-value.credit)*100)/100
+    })).filter((row) => row.code.startsWith("1") || row.code.startsWith("2") || row.code.startsWith("3")).sort((a,b)=>a.code.localeCompare(b.code));
+    const exportCenterReport = () => {
+      const rows = centerReportView === "activity"
+        ? [["رقم القيد","المستند","التاريخ","الحساب","البيان","نسبة التحميل","مدين","دائن"], ...centerReportRows.map((row)=>[row.entry.no,journalReference(row.entry),row.entry.date,row.line.account,row.line.note||row.entry.description,row.percentage,row.debit,row.credit])]
+        : [["كود الحساب","الحساب","مدين","دائن","الرصيد"], ...centerReportAccounts.map((row)=>[row.code,row.name,row.debit,row.credit,row.balance])];
+      const csv = "\uFEFF" + rows.map((row)=>row.map((cell)=>'"'+String(cell??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");
+      const url = URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
+      const link = document.createElement("a"); link.href=url; link.download="cost-center-report.csv"; link.click(); URL.revokeObjectURL(url);
     };
     return <>
       <SummaryCards items={[
