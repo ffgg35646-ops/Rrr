@@ -5966,9 +5966,11 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const from = String(payload.from || "");
       const to = String(payload.to || "");
       if (from === to) throw new Error("اختر مستودعين مختلفين.");
-      if (!state.branches.some((x) => x.id === from && !x.off) || !state.branches.some((x) => x.id === to && !x.off)) throw new Error("المستودع المصدر أو المستهدف غير موجود أو موقوف.");
+      const sourceBranch = state.branches.find((entry) => entry.id === from && !entry.off);
+      const targetBranch = state.branches.find((entry) => entry.id === to && !entry.off);
+      if (!sourceBranch || !targetBranch) throw new Error("المستودع المصدر أو المستهدف غير موجود أو موقوف.");
       const date = String(payload.date || today());
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date + "T00:00:00"))) throw new Error("تاريخ التحويل غير صحيح.");
+      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || Number.isNaN(Date.parse(date + "T00:00:00"))) throw new Error("تاريخ التحويل غير صحيح.");
       const rawLines = Array.isArray(payload.lines) ? payload.lines as Array<Record<string, unknown>> : [{ itemId: payload.itemId, variantId: payload.variantId, quantity: payload.quantity }];
       if (!rawLines.length) throw new Error("أضف صنفاً واحداً على الأقل إلى مستند التحويل.");
       const resolved = rawLines.map((line) => {
@@ -5979,7 +5981,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (line.variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف: " + item.n);
         const quantity = Number(line.quantity);
         requirePositive(quantity, "كمية " + item.n);
-        return { item, variant, quantity, stock: variant ? variant.stock : item.stock, variantLabel: variant ? variant.color + " · " + variant.size : "" };
+        return { item, variant, quantity, variantLabel: variant ? variant.color + " · " + variant.size : "" };
       });
       const sourceTotals = new Map<string, number>();
       resolved.forEach(({ item, variant, quantity }) => {
@@ -5991,32 +5993,52 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const item = findItem(state, itemId);
         const variant = variantId ? item.variants?.find((entry) => entry.id === variantId) : undefined;
         const available = Number((variant ? variant.stock : item.stock)[from] || 0);
-        if (available < quantity) throw new Error("الرصيد غير كافٍ للصنف " + item.n + " في المستودع المصدر. المتاح: " + available);
+        const reserved = getReservedStock(state, from, item.id, variant?.id);
+        if (available - reserved < quantity) throw new Error("الرصيد غير كافٍ للصنف " + item.n + " في المستودع المصدر بعد خصم الحجوزات. المتاح: " + Math.max(0, available - reserved));
       });
       const attachments = Array.isArray(payload.attachments) ? payload.attachments as Array<{ name: string; type: string; size: number; dataUrl: string }> : [];
       if (attachments.some((file) => !file || typeof file.name !== "string" || typeof file.dataUrl !== "string" || !file.dataUrl.startsWith("data:") || Number(file.size) > 2 * 1024 * 1024)) throw new Error("المرفق غير صالح أو يتجاوز 2 ميجابايت.");
       if (attachments.reduce((total, file) => total + Number(file.size || 0), 0) > 5 * 1024 * 1024) throw new Error("إجمالي المرفقات يتجاوز 5 ميجابايت.");
       const note = String(payload.note || "").trim().slice(0, 2000);
-      const documentLines: NonNullable<StockMove["lines"]> = [];
-      resolved.forEach(({ item, variant, quantity, stock, variantLabel }) => {
-        stock[from] = Number(stock[from] || 0) - quantity;
-        stock[to] = Number(stock[to] || 0) + quantity;
-        if (variant) {
-          item.stock[from] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[from] || 0), 0);
-          item.stock[to] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[to] || 0), 0);
-        }
-        const detail = (variantLabel ? " · " + variantLabel : "") + " · من " + from + " إلى " + to;
-        addStockMovement(state, operation, item, from, -quantity, "تحويل صادر", (note ? note + " · " : "") + detail, date, operation.id);
-        addStockMovement(state, operation, item, to, quantity, "تحويل وارد", (note ? note + " · " : "") + detail, date, operation.id);
-        documentLines.push({ itemId: item.id, itemName: item.n, ...(variant ? { variantId: variant.id, variantLabel } : {}), quantity });
-      });
+      const documentLines: NonNullable<StockMove["lines"]> = resolved.map(({ item, variant, quantity, variantLabel }) => ({
+        itemId: item.id, itemName: item.n, ...(variant ? { variantId: variant.id, variantLabel } : {}), quantity
+      }));
       const sequence = state.moves.filter((move) => move.name === "تحويلات بين الفروع").length + 1;
       const code = "TRF-" + date.replace(/-/g, "") + "-" + String(sequence).padStart(4, "0");
-      state.moves.unshift({
+      const requiresIssueApproval = Boolean(sourceBranch.issueApproval);
+      const requiresReceiveApproval = Boolean(targetBranch.receiveApproval);
+      if (requiresIssueApproval && !(sourceBranch.storekeeperIds || []).length) throw new Error("حدد أمين مستودع لموافقة الصرف في المستودع المصدر.");
+      if (requiresReceiveApproval && !(targetBranch.storekeeperIds || []).length) throw new Error("حدد أمين مستودع لموافقة الاستلام في المستودع المستهدف.");
+      const requiresApproval = requiresIssueApproval || requiresReceiveApproval;
+      const document: StockMove = {
         id: operation.id, name: "تحويلات بين الفروع", code,
-        text: documentLines.map((line) => line.quantity + " × " + line.itemName + (line.variantLabel ? " · " + line.variantLabel : "")).join("، ") + " من " + from + " إلى " + to,
-        date, note, fromBranchId: from, toBranchId: to, lines: documentLines, ...(attachments.length ? { attachments } : {})
-      });
+        text: documentLines.map((line) => line.quantity + " × " + line.itemName + (line.variantLabel ? " · " + line.variantLabel : "")).join("، ") + " من " + sourceBranch.n + " إلى " + targetBranch.n,
+        date, note, fromBranchId: from, toBranchId: to,
+        status: requiresApproval ? "بانتظار الموافقة" : "تمت",
+        lines: documentLines, ...(attachments.length ? { attachments } : {})
+      };
+      state.moves.unshift(document);
+      if (requiresIssueApproval) {
+        state.stockRequests.unshift({
+          id: operation.id + ":transfer:issue", code: code + "-OUT", transferId: operation.id, transferLeg: "issue",
+          branchId: from, type: "صرف", source: "تحويل مخزني " + code + " · موافقة صرف من " + sourceBranch.n,
+          note, date, requestedBy: String(payload.requestedBy || ""), storekeeperIds: sourceBranch.storekeeperIds || [],
+          sourceDocumentId: operation.id,
+          lines: documentLines.map((line) => ({ itemId: line.itemId, ...(line.variantId ? { variantId: line.variantId } : {}), quantity: line.quantity, approvedQuantity: 0 })),
+          status: "في انتظار الإذن"
+        });
+      }
+      if (requiresReceiveApproval) {
+        state.stockRequests.unshift({
+          id: operation.id + ":transfer:receive", code: code + "-IN", transferId: operation.id, transferLeg: "receive",
+          branchId: to, type: "استلام", source: "تحويل مخزني " + code + " · موافقة استلام في " + targetBranch.n,
+          note, date, requestedBy: String(payload.requestedBy || ""), storekeeperIds: targetBranch.storekeeperIds || [],
+          sourceDocumentId: operation.id,
+          lines: documentLines.map((line) => ({ itemId: line.itemId, ...(line.variantId ? { variantId: line.variantId } : {}), quantity: line.quantity, approvedQuantity: 0 })),
+          status: "في انتظار الإذن"
+        });
+      }
+      if (!requiresApproval) postWarehouseTransfer(state, operation, document);
       break;
     }
     case "balances.set": {
