@@ -2605,7 +2605,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       const due = Math.max(0, total - paidTotal);
       const invoice = {
         id: makeId(), code: configuredInvoiceCode(snapshot, "sale", today(), snapshot.docs.filter((x) => x.name === "المبيعات").length),
-        name: "المبيعات", partyId: cart.partyId, branchId, cart: cart.lines, disc: cart.discount, total,
+        name: "المبيعات", partyId: cart.partyId, branchId, cart: posTaxLines.map(({ line, taxId, rate, included }) => ({ ...line, ...(taxId ? { taxId, taxRate: rate, taxIncluded: included } : {}) })), disc: cart.discount, total,
         refId: null, sellerId: null, pay: due > 0 ? -1 : (payments.find((x) => x.amount > 0)?.account ?? -1),
         paidAmount: paidTotal, paymentParts: payments.filter((x) => x.amount > 0), taxAmount: posTaxAmount, taxIncludedAmount: Math.round(posIncludedTax * 100) / 100, invoiceDiscountAmount: cart.discount, discountApprovedBy: cart.discountApprovedBy,
         shiftId: activeShift?.id, cashier: username || "غير محدد",
