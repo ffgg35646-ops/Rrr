@@ -139,3 +139,22 @@ test("standard sales accept the verified active promotion price and reject a for
     cart:[{itemId:"promo-item",q:1,p:70,cost:40}],total:70
   }},"promo-sale-forged-op")),/تعديل أسعار البيع معطل/);
 });
+
+test("product and partner list assignments persist on branches and records", () => {
+  let state = createDefaultSnapshot();
+  state.systemSettings.productLists = ["ملابس"];
+  state.systemSettings.partnerLists = ["عملاء التجزئة"];
+  state = applyShopOperation(state, operation("branch.save", {
+    branch: { ...state.branches[0], productList: "ملابس", partnerList: "عملاء التجزئة" }
+  }, "branch-lists"));
+  state = applyShopOperation(state, operation("item.save", {
+    item: { id: "list-item", code: "L-1", n: "قميص", bar: "12345", cat: "ملابس", unit: "قطعة", cost: 10, price: 20, min: 0, stock: { "branch-main": 2 }, productList: "ملابس" }
+  }, "item-list"));
+  state = applyShopOperation(state, operation("party.save", {
+    party: { id: "list-party", n: "عميل قائمة", phone: "", c: 1, bal: 0, branchId: "branch-main", partnerList: "عملاء التجزئة" }
+  }, "party-list"));
+  assert.equal(state.branches[0].productList, "ملابس");
+  assert.equal(state.branches[0].partnerList, "عملاء التجزئة");
+  assert.equal(state.items.find(item => item.id === "list-item")?.productList, "ملابس");
+  assert.equal(state.parties.find(party => party.id === "list-party")?.partnerList, "عملاء التجزئة");
+});
