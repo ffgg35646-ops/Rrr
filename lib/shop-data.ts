@@ -5427,7 +5427,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       state.balances[account] = Math.round((state.balances[account] + direction * total) * 100) / 100;
       if (kind === "مصروف") state.exp += amount;
       const savedExpense: ExpenseEntry = {
-        id: operation.id, date, kind, category, amount, account, note,
+        id: operation.id, date, kind, category, amount, account: account as AccountIndex, note,
         ...(payer ? { payer } : {}), paymentMethod, createdBy: String(payload.createdBy || ""),
         ...(accountCode ? { accountCode } : {}), taxRate, taxAmount, total,
         ...(treasury ? { treasuryId: treasury.id, treasuryName: treasury.name } : {}),
