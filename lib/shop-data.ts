@@ -4491,7 +4491,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         (!isSale && purchasesSettings.invoiceDiscount === false && discount > 0))) {
         throw new Error("خصم الفاتورة معطل حسب إعدادات النظام.");
       }
-      if (!isReturn && isSale && salesSettings.itemDiscount === false &&
+      if (!isReturn && isSale && salesSettings.itemDiscount !== true &&
         doc.cart.some((line) => Number(line.discount || 0) > 0)) {
         throw new Error("خصم بنود الفاتورة معطل حسب إعدادات النظام.");
       }
