@@ -241,3 +241,28 @@ test("built-in industry domains include teachers, clinic, supermarket, farms and
   assert.ok(byKey.get("factories").pageIds.includes("page:نظام إدارة الموارد البشرية (HRMS)"));
   assert.ok(byKey.get("clinic").pageIds.includes("page:العملاء والموردون"));
 });
+
+
+test("business identity labels are customizable per built-in system, custom system, and custom domain", () => {
+  const defaults = normalisePlatformCatalog({});
+  const restaurantDefaults = defaults.systems.find(system => system.key === "restaurant");
+  assert.equal(restaurantDefaults.businessNameLabel, "اسم النشاط");
+  assert.equal(restaurantDefaults.businessSpecializationLabel, "التخصص");
+
+  const saved = normalisePlatformCatalog({
+    systems: [
+      { key: "restaurant", businessNameLabel: "اسم المطعم", businessSpecializationLabel: "نوع المطعم" },
+      { key: "custom-repairs", name: "الصيانة", targetPage: "المبيعات", enabled: true, pageIds: ["page:المبيعات"], businessNameLabel: "اسم المركز", businessSpecializationLabel: "نوع الصيانة" }
+    ],
+    customDomains: [
+      { id: "domain-clothing", name: "ملابس", enabled: true, pageIds: ["page:المبيعات"], businessNameLabel: "اسم المحل", businessSpecializationLabel: "نوع الملابس" }
+    ]
+  });
+
+  assert.equal(saved.systems.find(system => system.key === "restaurant").businessNameLabel, "اسم المطعم");
+  assert.equal(saved.systems.find(system => system.key === "restaurant").businessSpecializationLabel, "نوع المطعم");
+  assert.equal(saved.systems.find(system => system.key === "custom-repairs").businessNameLabel, "اسم المركز");
+  assert.equal(saved.systems.find(system => system.key === "custom-repairs").businessSpecializationLabel, "نوع الصيانة");
+  assert.equal(saved.customDomains[0].businessNameLabel, "اسم المحل");
+  assert.equal(saved.customDomains[0].businessSpecializationLabel, "نوع الملابس");
+});
