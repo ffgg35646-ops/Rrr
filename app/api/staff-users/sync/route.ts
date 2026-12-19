@@ -118,6 +118,7 @@ export async function POST(request: Request) {
         accountId: access.accountId,
         storeId: access.storeId,
         username,
+        fullName: username,
         salt,
         passwordHash,
         role,
