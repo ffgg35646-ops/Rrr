@@ -30,6 +30,7 @@ test("expense voucher records the selected expense account, treasury, cost cente
   const expense = state.expenses.find((entry) => entry.id === "expense-basic");
   const journal = state.journalEntries.find((entry) => entry.id === "expense-journal:expense-basic");
   assert.equal(state.balances[0], 800);
+  assert.equal(expense.code, "EXP-26-000001");
   assert.equal(expense.accountCode, "5101");
   assert.equal(expense.treasuryId, "treasury-main");
   assert.equal(expense.costCenterId, "cc-admin");
