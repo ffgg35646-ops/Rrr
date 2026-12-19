@@ -206,6 +206,28 @@ test("stock issue and receipt requests are only applied after approval and canno
   assert.throws(() => run(state, "stock.request.approve", { requestId: "stock-request-1" }, "stock-request-approve-again"), /تمت معالجته/);
 });
 
+test("warehouse receipt permissions require assigned storekeepers and support partial approval without premature stock posting", () => {
+  let state = createDefaultSnapshot();
+  state = run(state, "item.save", { item: itemRecord("warehouse-approval-item", "WH-1", { "branch-main": 5 }) }, "warehouse-approval-item-save");
+  state.users.push({ id: "storekeeper-1", n: "أمين المخزن", user: "keeper", branchId: "branch-main", phone: "", email: "", role: "أمين مخزن" });
+  state = run(state, "branch.save", { branch: { ...state.branches[0], receiveApproval: true, issueApproval: true, storekeeperIds: ["storekeeper-1"] } }, "warehouse-approval-settings");
+  state = run(state, "stock.request", {
+    id: "warehouse-partial-1", branchId: "branch-main", type: "استلام",
+    source: "فاتورة مشتريات WH-1", requestedBy: "محاسب",
+    lines: [{ itemId: "warehouse-approval-item", quantity: 2000 }]
+  }, "warehouse-partial-create");
+  assert.equal(state.items.find(row => row.id === "warehouse-approval-item").stock["branch-main"], 5);
+  assert.throws(() => run(state, "stock.request.approve", { requestId: "warehouse-partial-1", decidedBy: "cashier", approvedQuantities: [1000] }, "warehouse-partial-wrong-approver"), /أمناء المستودع المعينين/);
+  state = run(state, "stock.request.approve", { requestId: "warehouse-partial-1", decidedBy: "keeper", approvedQuantities: [1000] }, "warehouse-partial-approve-half");
+  assert.equal(state.items.find(row => row.id === "warehouse-approval-item").stock["branch-main"], 1005);
+  assert.equal(state.stockRequests[0].status, "تمت الموافقة جزئياً");
+  assert.equal(state.stockRequests[0].lines[0].approvedQuantity, 1000);
+  state = run(state, "stock.request.approve", { requestId: "warehouse-partial-1", decidedBy: "keeper", approvedQuantities: [1000] }, "warehouse-partial-approve-rest");
+  assert.equal(state.items.find(row => row.id === "warehouse-approval-item").stock["branch-main"], 2005);
+  assert.equal(state.stockRequests[0].status, "تمت");
+  assert.throws(() => run(state, "stock.request.approve", { requestId: "warehouse-partial-1", decidedBy: "keeper" }, "warehouse-partial-duplicate"), /تمت معالجته/);
+});
+
 test("quote conversion completion links one invoice and refuses mismatched or duplicate completion", () => {
   let state = createDefaultSnapshot();
   state.quotes = [{ id: "quote-1", status: "مرسل", invoiceRef: "" }];
