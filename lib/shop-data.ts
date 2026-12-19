@@ -131,7 +131,7 @@ export type ShopUser = {
 };
 export type Seller = { id: string; n: string; code: string; branchId: string; user: string; rate: number; off?: boolean };
 export type StockCount = { branchId: string; start: Record<string, number>; baseline?: Record<string, number>; counted: Record<string, number>; openedAt: string; date?: string; time?: string; description?: string; counterpartAccountCode?: string };
-export type StockRequest = { id: string; code?: string; branchId: string; type: "استلام" | "صرف"; source: string; note: string; date: string; requestedBy?: string; decidedBy?: string; decidedAt?: string; decisionNote?: string; approvedBy?: string; approvedAt?: string; sourceDocumentId?: string; transferId?: string; transferLeg?: "issue" | "receive"; counterpartAccountCode?: string; journalEntryId?: string; totalCost?: number; manual?: boolean; lines: Array<{ itemId: string; variantId?: string; unitId?: string; unit?: string; quantity: number; approvedQuantity?: number; unitCost?: number; baseQuantity?: number }>; storekeeperIds?: string[]; status: "في انتظار الإذن" | "تمت الموافقة جزئياً" | "تمت" | "مرفوضة" };
+export type StockRequest = { id: string; code?: string; branchId: string; type: "استلام" | "صرف"; source: string; note: string; date: string; requestedBy?: string; decidedBy?: string; decidedAt?: string; decisionNote?: string; approvedBy?: string; approvedAt?: string; sourceDocumentId?: string; transferId?: string; transferLeg?: "issue" | "receive"; counterpartAccountCode?: string; journalEntryId?: string; totalCost?: number; manual?: boolean; cancelledAt?: string; cancelledBy?: string; lines: Array<{ itemId: string; variantId?: string; unitId?: string; unit?: string; quantity: number; approvedQuantity?: number; unitCost?: number; baseQuantity?: number }>; storekeeperIds?: string[]; status: "في انتظار الإذن" | "تمت الموافقة جزئياً" | "تمت" | "مرفوضة" | "ملغاة" };
 
 export type FinanceAccount = { code: string; name: string; parent: string; branchId?: string; active: boolean };
 export type JournalLine = { account: string; note: string; debit: number; credit: number; costCenterId?: string };
@@ -878,6 +878,15 @@ function addStockMovement(state: ShopSnapshot, operation: ShopOperation, item: S
     note,
     ...(sourceDocumentId ? { sourceDocumentId } : {})
   });
+}
+
+function nextStockRequestCode(state: ShopSnapshot, date: string): string {
+  const prefix = String(date || today()).slice(2, 4) + "-1-";
+  const used = state.stockRequests.map((request) => String(request.code || ""))
+    .filter((code) => code.startsWith(prefix))
+    .map((code) => Number(code.slice(prefix.length)))
+    .filter((value) => Number.isSafeInteger(value) && value > 0);
+  return prefix + String(Math.max(0, ...used) + 1).padStart(6, "0");
 }
 
 function getReservedStock(state: ShopSnapshot, branchId: string, itemId: string, variantId?: string, excludeTransferId?: string): number {
@@ -5122,7 +5131,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           throw new Error("تم تجاوز حد ائتمان العميل. قلّل المبلغ الآجل أو سجّل تحصيلًا قبل إصدار الفاتورة.");
         }
       }
-      const gatedInvoiceLines: Array<{branchId:string;type:"استلام"|"صرف";itemId:string;variantId?:string;quantity:number}> = [];
+      const gatedInvoiceLines: Array<{branchId:string;type:"استلام"|"صرف";itemId:string;variantId?:string;quantity:number;unit:string;unitCost:number}> = [];
+      const completedInvoiceLines: Array<{branchId:string;type:"استلام"|"صرف";itemId:string;variantId?:string;quantity:number;unit:string;unitCost:number}> = [];
       doc.cart.forEach((line) => {
         const item = findItem(state, line.itemId, isReturn);
         if (item.kind === "service") return;
@@ -5134,16 +5144,40 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const warehouse = state.branches.find(entry => entry.id === lineBranchId);
         const movementType = stockDirection > 0 ? "استلام" : "صرف";
         const requiresApproval = Boolean(warehouse && (stockDirection > 0 ? warehouse.receiveApproval : warehouse.issueApproval));
+        const unit = String(line.unit || item.unit || "وحدة");
+        const unitCost = Math.round((Number(line.cost || 0) / Math.max(0.000001, Number(line.unitFactor || 1))) * 100) / 100;
+        const stockLine = {branchId:lineBranchId,type:movementType,itemId:item.id,...(variant?{variantId:variant.id}:{}),quantity,unit,unitCost};
         if (requiresApproval) {
-          gatedInvoiceLines.push({branchId:lineBranchId,type:movementType,itemId:item.id,...(variant?{variantId:variant.id}:{}),quantity});
+          gatedInvoiceLines.push(stockLine);
           return;
         }
         if (variant) {
           variant.stock[lineBranchId] = Number(variant.stock[lineBranchId] || 0) + stockDirection * quantity;
           item.stock[lineBranchId] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[lineBranchId] || 0), 0);
         } else item.stock[lineBranchId] = Number(item.stock[lineBranchId] || 0) + stockDirection * quantity;
-        const detail = (variant ? party.n + " · " + variant.color + " · " + variant.size + (variant.model ? " · " + variant.model : "") : party.n) + " · " + (line.unit || item.unit || "وحدة");
+        const detail = (variant ? party.n + " · " + variant.color + " · " + variant.size + (variant.model ? " · " + variant.model : "") : party.n) + " · " + unit;
         addStockMovement(state, operation, item, lineBranchId, stockDirection * quantity, doc.name, detail, docDate, String(doc.id || operation.id));
+        completedInvoiceLines.push(stockLine);
+      });
+      const invoiceId = String(doc.id || operation.id);
+      const completedGroups = new Map<string, typeof completedInvoiceLines>();
+      completedInvoiceLines.forEach(line => { const key = line.branchId + "::" + line.type; completedGroups.set(key,[...(completedGroups.get(key)||[]),line]); });
+      completedGroups.forEach((lines,key) => {
+        const separator = key.lastIndexOf("::");
+        const warehouseId = key.slice(0, separator);
+        const type: "استلام" | "صرف" = key.slice(separator + 2) === "استلام" ? "استلام" : "صرف";
+        const lineCost = lines.reduce((sum,line) => sum + line.quantity * line.unitCost, 0);
+        state.stockRequests.unshift({
+          id: invoiceId + ":stock:" + warehouseId + ":" + type,
+          code: nextStockRequestCode(state, docDate), branchId: warehouseId, type,
+          source: (doc.code || doc.name) + " · " + doc.name,
+          note: "حركة مخزنية آلية مرتبطة بفاتورة " + String(doc.code || invoiceId),
+          date: docDate, requestedBy: String(doc.createdBy || ""), decidedBy: String(doc.createdBy || ""),
+          decidedAt: opDate, sourceDocumentId: invoiceId, journalEntryId: "invoice-journal:" + invoiceId,
+          totalCost: Math.round(lineCost * 100) / 100,
+          lines: lines.map(line => ({itemId:line.itemId,...(line.variantId?{variantId:line.variantId}:{}),unit:line.unit,quantity:line.quantity,baseQuantity:line.quantity,unitCost:line.unitCost,approvedQuantity:line.quantity})),
+          status: "تمت"
+        });
       });
       const gatedGroups = new Map<string, typeof gatedInvoiceLines>();
       gatedInvoiceLines.forEach(line => { const key = line.branchId + "::" + line.type; gatedGroups.set(key,[...(gatedGroups.get(key)||[]),line]); });
@@ -5152,12 +5186,15 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const warehouseId = key.slice(0, separator);
         const type: "استلام" | "صرف" = key.slice(separator + 2) === "استلام" ? "استلام" : "صرف";
         const warehouse = state.branches.find(entry => entry.id === warehouseId);
+        const lineCost = lines.reduce((sum,line) => sum + line.quantity * line.unitCost, 0);
         state.stockRequests.unshift({
-          id: String(doc.id || operation.id) + ":stock:" + warehouseId + ":" + type,
-          code: String(doc.code || doc.id || operation.id), branchId: warehouseId, type,
-          source: (doc.code || doc.name) + " · " + doc.name, note: "إذن مرتبط بفاتورة " + String(doc.code || doc.id),
-          date: docDate, requestedBy: String(doc.createdBy || ""), sourceDocumentId: String(doc.id || operation.id),
-          lines: lines.map(line => ({itemId:line.itemId,...(line.variantId?{variantId:line.variantId}:{}),quantity:line.quantity,approvedQuantity:0})),
+          id: invoiceId + ":stock:" + warehouseId + ":" + type,
+          code: nextStockRequestCode(state, docDate), branchId: warehouseId, type,
+          source: (doc.code || doc.name) + " · " + doc.name,
+          note: "إذن مرتبط بفاتورة " + String(doc.code || invoiceId),
+          date: docDate, requestedBy: String(doc.createdBy || ""), sourceDocumentId: invoiceId,
+          journalEntryId: "invoice-journal:" + invoiceId, totalCost: Math.round(lineCost * 100) / 100,
+          lines: lines.map(line => ({itemId:line.itemId,...(line.variantId?{variantId:line.variantId}:{}),unit:line.unit,quantity:line.quantity,baseQuantity:line.quantity,unitCost:line.unitCost,approvedQuantity:0})),
           status: "في انتظار الإذن", storekeeperIds: warehouse?.storekeeperIds || []
         });
       });
@@ -5232,6 +5269,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const transactionAt = new Date(docDate + "T00:00:00.000Z").toISOString();
       addTransaction(state, operation, doc.name, party.n + (account < 0 ? " (آجل)" : ""), account, amount, transactionAt);
       postInvoiceJournal(state, operation, cleanDoc, amount, isSale, isReturn, account, paymentParts, outstanding, docDate);
+      const invoiceJournal = state.journalEntries.find((entry) => entry.id === "invoice-journal:" + cleanDoc.id);
+      if (invoiceJournal) state.stockRequests.filter((request) => request.sourceDocumentId === cleanDoc.id).forEach((request) => {
+        request.journalEntryId = invoiceJournal.id;
+      });
       break;
     }
     case "invoice.delete": {
@@ -5312,7 +5353,16 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           const key = request.branchId + "::" + request.type + "::" + line.itemId + "::" + String(line.variantId || "");
           approvedInvoiceStock.set(key,(approvedInvoiceStock.get(key)||0)+Number(line.approvedQuantity || 0));
         });
-        if (["في انتظار الإذن","تمت الموافقة جزئياً"].includes(request.status)) { request.status = "مرفوضة"; request.decisionNote = "إلغاء الفاتورة الأصلية"; request.decidedAt = opDate; }
+        if (["في انتظار الإذن","تمت الموافقة جزئياً"].includes(request.status)) {
+          request.status = "مرفوضة";
+          request.decisionNote = "إلغاء الفاتورة الأصلية";
+          request.decidedAt = opDate;
+        } else if (request.status === "تمت") {
+          request.status = "ملغاة";
+          request.cancelledAt = opDate;
+          request.cancelledBy = String(payload.cancelledBy || "");
+          request.decisionNote = "تم عكس الحركة المخزنية بإلغاء الفاتورة المصدر.";
+        }
       });
       for (const line of doc.cart) {
         const item = findItem(state, line.itemId, true);
