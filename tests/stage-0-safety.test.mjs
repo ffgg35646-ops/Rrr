@@ -5,12 +5,12 @@ import { readFileSync } from "node:fs";
 const page = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
 const syncRoute = readFileSync(new URL("../app/api/sync/route.ts", import.meta.url), "utf8");
 
-test("fresh Windows portable installations require changing the factory admin password", () => {
-  const seedAt = page.indexOf('const passwordHash = await passwordDigest("1234", salt);');
-  assert.notEqual(seedAt, -1);
-  const seedBlock = page.slice(seedAt, seedAt + 650);
-  assert.match(seedBlock, /username: "admin", role: "admin"/);
-  assert.match(seedBlock, /mustChangePassword: true/);
+test("fresh Windows installations require explicit first local manager creation instead of a factory admin", () => {
+  assert.match(page, /if \(!users\.length\)\s*\{\s*\/\/ A fresh Windows installation must explicitly create its first local owner\./);
+  assert.match(page, /setLocalFirstSetupNeeded\(true\)/);
+  assert.doesNotMatch(page, /const passwordHash = await passwordDigest\("1234", salt\)/);
+  assert.match(page, /localFirstSetupNeeded \? <button type="button" className="system-trial-link"/);
+  assert.match(page, /setShowLocalFirstSetup\(true\)/);
 });
 
 test("existing Windows installations are migrated only when the device owner still uses 1234", () => {
