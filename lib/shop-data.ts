@@ -117,7 +117,7 @@ export type ShopUser = {
   role: string; type?: "مستخدم" | "موظف"; pages?: Record<string, boolean>; off?: boolean;
 };
 export type Seller = { id: string; n: string; code: string; branchId: string; user: string; rate: number; off?: boolean };
-export type StockCount = { branchId: string; start: Record<string, number>; baseline?: Record<string, number>; counted: Record<string, number>; openedAt: string; date?: string; description?: string; counterpartAccountCode?: string };
+export type StockCount = { branchId: string; start: Record<string, number>; baseline?: Record<string, number>; counted: Record<string, number>; openedAt: string; date?: string; time?: string; description?: string; counterpartAccountCode?: string };
 export type StockRequest = { id: string; branchId: string; type: "استلام" | "صرف"; source: string; note: string; date: string; requestedBy?: string; decidedBy?: string; decidedAt?: string; decisionNote?: string; lines: Array<{ itemId: string; quantity: number }>; status: "في انتظار الإذن" | "تمت" | "مرفوضة" };
 
 export type FinanceAccount = { code: string; name: string; parent: string; branchId?: string; active: boolean };
@@ -5232,12 +5232,14 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       });
       const countDate = String(payload.date || opDate.slice(0, 10));
       if (!validDateOnly(countDate)) throw new Error("تاريخ الجرد غير صحيح.");
+      const countTime = String(payload.time || opDate.slice(11, 16));
+      if (!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(countTime)) throw new Error("وقت الجرد غير صحيح.");
       const counterpartAccountCode = String(payload.counterpartAccountCode || "5201");
       const counterpart = state.financeAccounts.find((account) => account.code === counterpartAccountCode && account.active);
       if (!counterpart || counterpart.code === "1201" || ["1", "2", "3", "4", "5", "11", "12", "21", "31", "41", "51", "52", "53", "54"].includes(counterpart.code)) {
         throw new Error("اختر حسابًا مقابلًا نشطًا من الحسابات التفصيلية.");
       }
-      state.counts.push({ branchId, start, baseline: { ...start }, counted: {}, openedAt: opDate, date: countDate, description: String(payload.description || "").trim(), counterpartAccountCode });
+      state.counts.push({ branchId, start, baseline: { ...start }, counted: {}, openedAt: opDate, date: countDate, time: countTime, description: String(payload.description || "").trim(), counterpartAccountCode });
       break;
     }
     case "stock.count.save": {
@@ -5281,7 +5283,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const countId = "stock-count:" + branchId + ":" + session.openedAt;
       let increaseValue = 0;
       let decreaseValue = 0;
-      const countDescription = session.description || "جرد مخزني";
+      const countDescription = (session.description || "جرد مخزني") + " · " + (session.time || String(session.openedAt).slice(11, 16));
       entries.forEach(([key, rawCounted]) => {
         const [itemId, variantId] = key.split("::");
         const item = findItem(state, itemId);
