@@ -2882,9 +2882,9 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
             <Field label="إلى تاريخ"><TextInput type="date" value={to} onChange={(event) => setTo(event.target.value)} /></Field>
             <Field label="بحث بالبند أو الدافع أو البيان"><TextInput value={searchText} onChange={(event) => setSearchText(event.target.value)} /></Field>
           </div>
-          <DataTable headers={["التاريخ", "النوع", "البند", "الدافع", "الخزنة", "الحساب المحاسبي", "المبلغ", "الإجمالي", "الحالة", "إجراءات"]}>
+          <DataTable headers={["رقم السند", "التاريخ", "النوع", "البند", "الدافع", "الخزنة", "الحساب المحاسبي", "المبلغ", "الإجمالي", "الحالة", "إجراءات"]}>
             {entries.map((entry) => <tr key={entry.id}>
-              <td>{dateText(entry.date)}</td><td>{entry.kind}</td><td>{entry.category}</td>
+              <td>{entry.code || entry.id.slice(-8)}</td><td>{dateText(entry.date)}</td><td>{entry.kind}</td><td>{entry.category}</td>
               <td>{entry.payer || "—"}</td><td>{entry.treasuryName || entry.paymentMethod || ACCOUNTS[entry.account]}</td>
               <td>{entry.accountCode ? (snapshot.financeAccounts.find((account) => account.code === entry.accountCode)?.code || entry.accountCode) + " · " + (snapshot.financeAccounts.find((account) => account.code === entry.accountCode)?.name || "حساب") : "—"}</td>
               <td>{formatMoney(entry.amount)}</td><td>{formatMoney(entry.total ?? entry.amount)}</td><td>{entry.cancelledAt ? "ملغي" : "تمت"}</td>
@@ -2932,7 +2932,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       {selectedExpense && <div className="erp-modal-backdrop"><div className="erp-modal" role="dialog" aria-modal="true" aria-label="عرض سند الصرف">
         <div id="expenseVoucherPrintArea" dir="rtl" style={{background:"#fff",color:"#111",padding:24,borderRadius:10}}>
           <h2 style={{textAlign:"center"}}>سند صرف مالي</h2>
-          <p style={{textAlign:"center"}}>رقم السند: {selectedExpense.id.slice(-8)}</p>
+          <p style={{textAlign:"center"}}>رقم السند: {selectedExpense.code || selectedExpense.id.slice(-8)}</p>
           <div className="erp-form-grid">
             <p>التاريخ: {dateText(selectedExpense.date)}</p><p>الحالة: {selectedExpense.cancelledAt ? "ملغي" : "تمت"}</p>
             <p>حساب المصروف: {selectedExpense.accountCode || selectedExpense.category}</p><p>الخزنة / البنك: {selectedExpense.treasuryName || selectedExpense.paymentMethod || ACCOUNTS[selectedExpense.account]}</p>
