@@ -2485,8 +2485,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       const lineGross = Number(line.q || 0) * Number(line.p || 0);
       const invoiceDiscountShare = subtotal > 0 ? cart.discount * lineGross / subtotal : 0;
       const taxable = Math.max(0, lineGross - invoiceDiscountShare);
-      const rate = Math.max(0, Number(line.taxRate ?? tax?.rate ?? 0));
-      const included = line.taxIncluded ?? Boolean(tax?.included);
+      const rate = Math.max(0, Number(tax?.rate || 0));
+      const included = Boolean(tax?.included);
       const value = tax && rate > 0 ? taxable * rate / (included ? 100 + rate : 100) : 0;
       return { line, taxId: tax?.id || "", rate, included, exclusive: included ? 0 : value, includedAmount: included ? value : 0 };
     });
