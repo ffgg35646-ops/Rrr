@@ -2556,7 +2556,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       .map((entry) => entry.item), [productSearchIndex, category, productSearchTerm]);
     const categories = useMemo(() => Array.from(new Set(activeItems.map((item) => String(item.cat || "").trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b, "ar")), [activeItems]);
     const branchProductList = String(activeBranches.find((branch) => branch.id === branchId)?.productList || "");
-    const selectablePosProducts = products.filter((item) => (!category || String(item.cat || "").trim() === category || (!snapshot.categoryParents?.[String(item.cat || "").trim()] && snapshot.categoryParents?.[String(item.cat || "").trim()] === category) || (snapshot.categoryParents?.[String(item.cat || "").trim()] === category)) && (!branchProductList || !item.productList || item.productList === branchProductList));
+    const selectablePosProducts = products.filter((item) => (!category || String(item.cat || "").trim() === category || snapshot.categoryParents?.[String(item.cat || "").trim()] === category) && (!branchProductList || !item.productList || item.productList === branchProductList));
     const invoices = useMemo(() => snapshot.docs.filter((x) => x.name === "المبيعات" || x.name === "مرتجع مبيعات"), [snapshot.docs]);
     const activeShift = snapshot.cashierShifts.find((shift) => cashierIdentity.includes(shift.cashier) && shift.branchId === branchId && shift.status === "مفتوحة");
     const receipt = receiptDraft?.id === receiptId ? receiptDraft : snapshot.docs.find((x) => x.id === receiptId);
