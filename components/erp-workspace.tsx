@@ -6614,6 +6614,32 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
             <DataTable headers={["الكود", "مركز التكلفة", "الحالة", "الإجراءات"]}>{centerRows()}{!(snapshot.costCenters || []).length && <Empty>لا توجد مراكز تكلفة. أضف مركزًا رئيسيًا ثم أضف المراكز الفرعية تحته.</Empty>}</DataTable>
           </>}
         </>}
+        {tab === "centerReports" && <>
+          {!enableCostCenters ? <div className="erp-message">مراكز التكلفة غير مفعّلة. فعّلها من الإعدادات ← المحاسبة أولًا.</div> : <>
+            <div className="erp-form-grid">
+              <Field label="مركز التكلفة"><SelectInput value={centerReportId} onChange={(event)=>setCenterReportId(event.target.value)}><option value="">اختر مركز التكلفة</option>{(snapshot.costCenters||[]).filter((center)=>center.active).map((center)=><option key={center.id} value={center.id}>{center.code} · {center.parentId ? "↳ " : ""}{center.name}</option>)}</SelectInput></Field>
+              <Field label="من تاريخ"><TextInput type="date" value={centerReportFrom} onChange={(event)=>setCenterReportFrom(event.target.value)}/></Field>
+              <Field label="إلى تاريخ"><TextInput type="date" value={centerReportTo} onChange={(event)=>setCenterReportTo(event.target.value)}/></Field>
+              <label className="erp-finance-check"><input type="checkbox" checked={centerReportIncludeChildren} onChange={(event)=>setCenterReportIncludeChildren(event.target.checked)}/> تضمين المراكز الفرعية</label>
+            </div>
+            <div className="erp-finance-tabs"><button type="button" className={centerReportView==="activity"?"active":""} onClick={()=>setCenterReportView("activity")}>حركة مركز التكلفة</button><button type="button" className={centerReportView==="balanceSheet"?"active":""} onClick={()=>setCenterReportView("balanceSheet")}>الميزانية العمومية للمركز</button></div>
+            <div className="erp-form-actions"><Action type="button" kind="secondary" disabled={!selectedCenter} onClick={exportCenterReport}>تصدير إلى Excel</Action><Action type="button" kind="secondary" disabled={!selectedCenter} onClick={()=>window.print()}>طباعة التقرير</Action></div>
+            {!selectedCenter ? <Empty>اختر مركز تكلفة لعرض التقرير.</Empty> : centerReportView==="activity" ? <>
+              <SummaryCards items={[["مركز التكلفة",selectedCenter.name],["عدد سطور القيود",centerReportRows.length],["إجمالي المدين",fmt(sum(centerReportRows.map((row)=>row.debit)))],["إجمالي الدائن",fmt(sum(centerReportRows.map((row)=>row.credit)))]]}/>
+              <DataTable headers={["رقم القيد", "المستند", "التاريخ", "الحساب", "البيان", "نسبة التحميل", "مدين", "دائن"]}>
+                {centerReportRows.map((row)=><tr key={row.id}><td>{row.entry.no}</td><td>{journalReference(row.entry)}</td><td>{dateText(row.entry.date)}</td><td>{row.line.account} · {snapshot.financeAccounts.find((account)=>account.code===row.line.account)?.name||"حساب"}</td><td>{row.line.note||row.entry.description}</td><td>{row.percentage.toFixed(2)}%</td><td>{fmt(row.debit)}</td><td>{fmt(row.credit)}</td></tr>)}
+                {!centerReportRows.length&&<Empty>لا توجد قيود مرحلة لهذا المركز خلال الفترة المحددة.</Empty>}
+              </DataTable>
+            </> : <>
+              <SummaryCards items={[["مركز التكلفة",selectedCenter.name],["عدد الحسابات",centerReportAccounts.length],["إجمالي الأصول",fmt(sum(centerReportAccounts.filter((row)=>row.code.startsWith("1")).map((row)=>row.balance)))],["صافي الالتزامات وحقوق الملكية",fmt(sum(centerReportAccounts.filter((row)=>row.code.startsWith("2")||row.code.startsWith("3")).map((row)=>-row.balance)))]]}/>
+              <DataTable headers={["كود الحساب", "الحساب", "مدين", "دائن", "الرصيد"]}>
+                {centerReportAccounts.map((row)=><tr key={row.code}><td>{row.code}</td><td>{row.name}</td><td>{fmt(row.debit)}</td><td>{fmt(row.credit)}</td><td>{fmt(row.balance)}</td></tr>)}
+                {!centerReportAccounts.length&&<Empty>لا توجد أرصدة ميزانية مرتبطة بهذا المركز خلال الفترة المحددة.</Empty>}
+              </DataTable>
+              <p className="erp-muted">تُحسب الأرصدة من القيود المرحلة المرتبطة بمركز التكلفة، وتوزَّع قيمة كل سطر وفق نسبة التحميل المسجلة عليه. الأرقام المعروضة تخص الحسابات ذات الأكواد التي تبدأ بـ 1 و2 و3.</p>
+            </>}
+          </>}
+        </>}
         {tab === "periods" && <>
           <form className="erp-form-grid" onSubmit={savePeriod}><Field label="اسم الفترة"><TextInput value={periodName} onChange={(e) => setPeriodName(e.target.value)} required /></Field><Field label="إقفال حتى تاريخ"><TextInput type="date" value={periodDate} onChange={(e) => setPeriodDate(e.target.value)} required /></Field><div className="erp-form-actions"><Action type="submit" kind="danger">إقفال الفترة</Action></div></form>
           <p className="erp-muted">الإقفال يمنع تسجيل أو اعتماد أي قيد بتاريخ يساوي أو يسبق تاريخ الإقفال. لا يتم إنشاء قيد إقفال للأرباح والخسائر تلقائيًا في هذه المرحلة.</p>
