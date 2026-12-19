@@ -951,14 +951,14 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       canEditInvoiceNo={canEditInvoiceNo}
       canEditSalesAccount={isSaleInvoice && canEditSalesAccount}
       enableAccountingDiscount={isSaleInvoice && enableAccountingDiscount}
-      allowCreateProductInInvoice={isSaleInvoice && allowCreateProductInInvoice}
+      allowCreateProductInInvoice={name === "المبيعات" && allowCreateProductInInvoice}
       canEditItemDiscount={isSaleInvoice ? canEditSalesItemDiscount : canApplyPurchaseItemDiscount}
       canEditInvoiceDiscount={isSaleInvoice ? canApplyInvoiceDiscount : canApplyPurchaseInvoiceDiscount}
       enableSalesResponsible={isSaleInvoice && enableSalesResponsible}
       showCustomerPurchaseNumbers={isSaleInvoice && showCustomerPurchaseNumbers}
       allowBelowCostSale={isSaleInvoice && allowBelowCostSale}
       enableMinimumSalePrice={isSaleInvoice && enableMinimumSalePrice}
-      enableSettlement={isSaleInvoice && enableSettlement}
+      enableSettlement={name === "المبيعات" && enableSettlement}
       defaultPaymentAccount={defaultPaymentAccount}
       paymentMethods={paymentMethodsForUI}
       getInvoiceCode={getInvoiceCode}
