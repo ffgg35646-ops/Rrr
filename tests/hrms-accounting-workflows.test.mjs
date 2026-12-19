@@ -294,3 +294,13 @@ test("HR settings expose department management and payroll item calculation and 
   assert.match(screen, /type==="department"/);
   assert.match(screen, /accountCode:item\.accountCode/);
 });
+
+
+test("payroll slips support individual editable salary lines and employee sharing", () => {
+  const screen = readFileSync(new URL("../components/hrms-screen.tsx", import.meta.url), "utf8");
+  assert.match(screen, /إضافة بند للقسيمة/);
+  assert.match(screen, /إرسال قسيمة الراتب/);
+  assert.match(screen, /salaryItems:payslipItems/);
+  assert.match(screen, /navigator\.share/);
+  assert.match(screen, /wa\.me\//);
+});
