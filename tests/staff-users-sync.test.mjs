@@ -16,7 +16,7 @@ test("staff credential sync is restricted to the linked owner/device tenant", ()
 test("staff sync transfers only salted password hashes, never plaintext passwords", () => {
   assert.match(route, /passwordHash/);
   assert.match(route, /salt/);
-  assert.match(route, /passwordHash\.length/);
+  assert.match(route, /\^\[a-f0-9\]\{64\}\$/i);
   assert.doesNotMatch(route, /password:\s*String\(input\./);
 });
 
