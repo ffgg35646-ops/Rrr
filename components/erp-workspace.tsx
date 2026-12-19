@@ -6037,9 +6037,9 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const beginClosing = (shift: ShopSnapshot["cashierShifts"][number]) => {
       const expected = expectedForShift(shift);
       const firstTarget = snapshot.treasuries.find((treasury) =>
-        treasury.active && treasury.branchId === shift.branchId && treasury.receive && treasury.id !== shift.posTreasuryId &&
+        treasury.active && treasury.branchId === shift.branchId && treasury.receive && treasury.category !== "pos" && treasury.id !== shift.posTreasuryId &&
         (treasury.category === "cash" || treasury.category === "bank" || treasury.category === "employee")
-      ) || snapshot.treasuries.find((treasury) => treasury.active && treasury.branchId === shift.branchId && treasury.receive && treasury.id !== shift.posTreasuryId);
+      ) || snapshot.treasuries.find((treasury) => treasury.active && treasury.branchId === shift.branchId && treasury.receive && treasury.category !== "pos" && treasury.id !== shift.posTreasuryId);
       setClosingShiftId(shift.id);
       setClosingCash(String(expected));
       setClosingNotes("");
