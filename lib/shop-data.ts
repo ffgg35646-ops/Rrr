@@ -1970,8 +1970,11 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
     }
     case "finance.center.save": {
       const input = payload.center as CostCenter;
-      if (!input || !String(input.code || "").trim() || !String(input.name || "").trim()) throw new Error("كود واسم مركز التكلفة مطلوبان.");
-      if (state.costCenters.some((c) => c.code === input.code && c.id !== input.id)) throw new Error("كود مركز التكلفة مستخدم بالفعل.");
+      if (!input || !String(input.name || "").trim()) throw new Error("اسم مركز التكلفة مطلوب.");
+      const requestedCode = String(input.code || "").trim();
+      const nextCenterNumber = Math.max(0, ...state.costCenters.map((center) => Number(/^CC-(\\d+)$/.exec(String(center.code || ""))?.[1] || 0))) + 1;
+      const code = requestedCode || "CC-" + String(nextCenterNumber).padStart(4, "0");
+      if (state.costCenters.some((center) => String(center.code).trim() === code && center.id !== input.id)) throw new Error("كود مركز التكلفة مستخدم بالفعل.");
       const parentId = String(input.parentId || "").trim() || undefined;
       if (parentId && (!state.costCenters.some((center) => center.id === parentId && center.active) || parentId === input.id)) throw new Error("اختر مركز تكلفة رئيسيًا نشطًا وصحيحًا.");
       let ancestorId = parentId;
@@ -1980,7 +1983,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         ancestorId = state.costCenters.find((center) => center.id === ancestorId)?.parentId || "";
       }
       if (input.active === false && state.costCenters.some((center) => center.parentId === input.id && center.active)) throw new Error("أوقف المراكز الفرعية أو انقلها قبل إيقاف المركز الرئيسي.");
-      const clean = { ...input, id: String(input.id || operation.id), code: String(input.code).trim(), name: String(input.name).trim(), ...(parentId ? { parentId } : { parentId: undefined }), active: input.active !== false };
+      const clean = { ...input, id: String(input.id || operation.id), code, name: String(input.name).trim(), ...(parentId ? { parentId } : { parentId: undefined }), active: input.active !== false };
       const index = state.costCenters.findIndex((c) => c.id === clean.id);
       if (index >= 0) state.costCenters[index] = clean; else state.costCenters.unshift(clean);
       break;
