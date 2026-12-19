@@ -5570,6 +5570,11 @@ export function getAvailableReturnQuantity(state: ShopSnapshot, sourceId: string
   return Math.max(0, sold - returned);
 }
 
-export function formatMoney(value: number) {
-  return Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 2 }) + " ج.م";
+export function formatMoney(value: number, currencyCode = "EGP") {
+  const symbols: Record<string, string> = {
+    EGP: "ج.م", SAR: "ر.س", AED: "د.إ", KWD: "د.ك", QAR: "ر.ق",
+    BHD: "د.ب", OMR: "ر.ع", JOD: "د.أ", USD: "$", EUR: "€", GBP: "£",
+    TRY: "₺", CAD: "C$", AUD: "A$", CHF: "CHF", INR: "₹"
+  };
+  return Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 2 }) + " " + (symbols[currencyCode] || currencyCode || "ج.م");
 }
