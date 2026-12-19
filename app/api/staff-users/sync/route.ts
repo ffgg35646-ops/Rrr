@@ -54,7 +54,7 @@ export async function GET(request: Request) {
         accountId: access.accountId,
         storeId: access.storeId
       }).toArray(),
-      access.db.collection("data_reset_markers").findOne({ _id: access.storeId })
+      access.db.collection<{ _id: string; version?: number }>("data_reset_markers").findOne({ _id: access.storeId })
     ]);
     const users = storedUsers.filter(user => !["owner", "admin"].includes(String(user.role || "").trim().toLowerCase()));
     return NextResponse.json({
@@ -89,7 +89,7 @@ export async function POST(request: Request) {
     if (!Array.isArray(body.users) || body.users.length > 500) {
       return NextResponse.json({ error: "قائمة حسابات الموظفين غير صالحة أو تجاوزت الحد المسموح." }, { status: 400 });
     }
-    const resetMarker = await access.db.collection("data_reset_markers").findOne({ _id: access.storeId });
+    const resetMarker = await access.db.collection<{ _id: string; version?: number }>("data_reset_markers").findOne({ _id: access.storeId });
     const localCursor = Number.isFinite(Number(body.syncCursor)) ? Math.max(0, Number(body.syncCursor)) : 0;
     if (resetMarker && Number(resetMarker.version || 0) > localCursor) {
       return NextResponse.json({
