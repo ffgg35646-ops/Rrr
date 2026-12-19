@@ -93,22 +93,20 @@ export async function POST(request: Request) {
         resetSnapshot.version = nextVersion;
 
         if (current) {
-          const updated = await states.updateOne(
+          const deleted = await states.deleteOne(
             { _id: identity.storeId, ...(current.version === undefined ? { version: { $exists: false } } : { version: current.version }) },
-            { $set: { snapshot: resetSnapshot, version: nextVersion, updatedAt: now, restoredAt: now } },
             { session: mongoSession }
           );
-          if (updated.modifiedCount !== 1) throw new Error("تغيرت بيانات المنشأة أثناء الاستعادة. أعد المحاولة.");
-        } else {
-          await states.insertOne({
-            _id: identity.storeId,
-            version: nextVersion,
-            snapshot: resetSnapshot,
-            createdAt: now,
-            updatedAt: now,
-            restoredAt: now
-          }, { session: mongoSession });
+          if (deleted.deletedCount !== 1) throw new Error("تغيرت بيانات المنشأة أثناء الاستعادة. أعد المحاولة.");
         }
+        await states.insertOne({
+          _id: identity.storeId,
+          version: nextVersion,
+          snapshot: resetSnapshot,
+          createdAt: current?.createdAt || now,
+          updatedAt: now,
+          restoredAt: now
+        }, { session: mongoSession });
 
         const events = db.collection("shop_events");
         await events.deleteMany(identity.legacyOwner ? { $or: [{ tenantId: identity.storeId }, { tenantId: { $exists: false } }] } : { tenantId: identity.storeId }, { session: mongoSession });
@@ -124,7 +122,7 @@ export async function POST(request: Request) {
         }, { session: mongoSession });
 
         await db.collection("data_reset_markers").updateOne({ _id: identity.storeId }, { $set: { version: nextVersion, resetAt: now, accountId: identity.accountId } }, { upsert: true, session: mongoSession });
-        await db.collection("api_clients").deleteMany({ accountId: identity.accountId }, { session: mongoSession });
+        await db.collection("api_clients").deleteMany({ accountId: identity.accountId, storeId: identity.storeId }, { session: mongoSession });
         await db.collection("public_menus").deleteMany({ storeId: identity.storeId }, { session: mongoSession });
         await db.collection("menu_orders").deleteMany({ storeId: identity.storeId }, { session: mongoSession });
         await db.collection("public_invoices").deleteMany({ storeId: identity.storeId }, { session: mongoSession });
