@@ -740,6 +740,7 @@ test("POS cashiers can record current-session receipts, drawer expenses and cash
   snapshot.systemSettings.roles[0].permissions["الخزينة والبنوك"] = { view: false, add: false, edit: false, delete: false };
   snapshot.systemSettings.roles[0].permissions["المصروفات"] = { view: false, add: false, edit: false, delete: false };
   snapshot.systemSettings.roles[0].pages = { "نقاط البيع": true, "إضافة سند قبض": false, "إضافة مصروف": false };
+  snapshot.cashierShifts = [{ id: "shift-1", cashier: "cashier1", branchId: "branch-main", status: "مفتوحة" }];
 
   const receipt = operation("voucher.create", {
     voucher: { id: "pos-customer-receipt", type: "قبض من عميل", partyId: "party-1", branchId: "branch-main", shiftId: "shift-1", parts: [10, 0, 0] }
