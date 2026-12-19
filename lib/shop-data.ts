@@ -3839,6 +3839,22 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (overlap) throw new Error("لدى الموظف طلب إجازة آخر متداخل مع هذه الفترة.");
       }
       const existing = rows.findIndex((row) => row.id === record.id);
+      if (kind === "loans" && existing < 0 && record.autoDisburseOnCreate === true) {
+        const account = Number(record.paymentAccount ?? 0);
+        const amount = Number(record.amount || 0);
+        if (!Number.isInteger(account) || account < 0 || account > 2 || !Number.isFinite(amount) || amount <= 0 || amount > state.balances[account]) throw new Error("رصيد الحساب المختار لا يكفي لصرف السلفة؛ لم يتم إنشاء السجل.");
+        ensureFinanceAccount(state, "1203", "سلف الموظفين", "12");
+        state.balances[account] -= amount;
+        record.status = "تم الصرف";
+        record.paid = 0;
+        record.remaining = Math.round(amount * 100) / 100;
+        record.disbursementJournalId = operation.id;
+        record.disbursementAccount = account;
+        record.disbursementMethod = String(record.paymentMethod || "نقدي");
+        addLedger(state, operation, account, -amount, "صرف سلفة " + String(record.employeeId || ""));
+        addTransaction(state, operation, "صرف سلفة", "سلفة موظف", account, amount);
+        postHrmsCashJournal(state, operation, account, amount, "1203", "صرف سلفة موظف " + String(record.employeeId || ""));
+      }
       if (existing >= 0) rows[existing] = { ...rows[existing], ...record };
       else rows.unshift(record);
       break;
