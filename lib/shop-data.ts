@@ -1640,6 +1640,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const till = state.treasuries.find((entry) => entry.id === posTreasuryId && entry.active && entry.branchId === branchId);
         if (!till || till.type !== "cash" || !till.receive || !till.issue) throw new Error("اربط جهاز نقاط البيع بخزينة نقدية نشطة تسمح بالاستلام والصرف.");
         if (till.category !== "pos") throw new Error("الخزينة المرتبطة بالجهاز يجب أن تكون من نوع صناديق نقاط البيع.");
+        if (devices.some((entry) => entry.id !== deviceId && entry.active !== false && state.treasuries.some((treasury) => treasury.id === String(entry.treasuryId || "") && treasury.code === till.code))) throw new Error("كل جهاز نقاط بيع يحتاج حسابًا محاسبيًا مستقلًا.");
         posTreasuryName = till.name;
         if (openingCash > 0) {
           if (openingCash > state.balances[0] + 0.001) throw new Error("رصيد الخزينة النقدية لا يكفي لصرف عهدة بداية الوردية.");
