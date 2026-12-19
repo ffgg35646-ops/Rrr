@@ -5225,7 +5225,14 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const allowNegativeStock = Boolean(inventorySettings && typeof inventorySettings === "object" && !Array.isArray(inventorySettings) &&
         (inventorySettings as Record<string, unknown>).allowNegativeStock);
       const invoiceStockRequests = state.stockRequests.filter(request => request.sourceDocumentId === invoiceId);
-      invoiceStockRequests.forEach(request => { if (["في انتظار الإذن","تمت الموافقة جزئياً"].includes(request.status)) { request.status = "مرفوضة"; request.decisionNote = "إلغاء الفاتورة الأصلية"; request.decidedAt = opDate; } });
+      const approvedInvoiceStock = new Map<string,number>();
+      invoiceStockRequests.forEach(request => {
+        request.lines.forEach(line => {
+          const key = request.branchId + "::" + request.type + "::" + line.itemId + "::" + String(line.variantId || "");
+          approvedInvoiceStock.set(key,(approvedInvoiceStock.get(key)||0)+Number(line.approvedQuantity || 0));
+        });
+        if (["في انتظار الإذن","تمت الموافقة جزئياً"].includes(request.status)) { request.status = "مرفوضة"; request.decisionNote = "إلغاء الفاتورة الأصلية"; request.decidedAt = opDate; }
+      });
       for (const line of doc.cart) {
         const item = findItem(state, line.itemId, true);
         if (item.kind === "service") continue;
@@ -5235,9 +5242,11 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (!state.branches.some((entry) => entry.id === lineBranchId && !entry.off)) {
           throw new Error("لا يمكن عكس المخزون لأن فرع أحد البنود غير متاح.");
         }
-        const linkedRequest = invoiceStockRequests.find(request => request.branchId === lineBranchId && request.type === (stockDirection > 0 ? "استلام" : "صرف") && request.lines.some(entry => entry.itemId === line.itemId && String(entry.variantId || "") === String(line.variantId || "")));
-        const approvedLinkedLine = linkedRequest?.lines.find(entry => entry.itemId === line.itemId && String(entry.variantId || "") === String(line.variantId || ""));
-        const postedQuantity = invoiceStockRequests.length ? Number(approvedLinkedLine?.approvedQuantity || 0) : Number(line.q) * Number(line.unitFactor || 1);
+        const stockRequestKey = lineBranchId + "::" + (stockDirection > 0 ? "استلام" : "صرف") + "::" + line.itemId + "::" + String(line.variantId || "");
+        const originalLineQuantity = Number(line.q) * Number(line.unitFactor || 1);
+        const approvedRemaining = Number(approvedInvoiceStock.get(stockRequestKey) || 0);
+        const postedQuantity = invoiceStockRequests.length ? Math.min(originalLineQuantity,approvedRemaining) : originalLineQuantity;
+        if (invoiceStockRequests.length) approvedInvoiceStock.set(stockRequestKey,Math.max(0,approvedRemaining-postedQuantity));
         const reverseQuantity = -stockDirection * postedQuantity;
         if (Math.abs(reverseQuantity) < 0.0001) continue;
         const availableStock = variant ? Number(variant.stock[lineBranchId] || 0) : Number(item.stock[lineBranchId] || 0);
