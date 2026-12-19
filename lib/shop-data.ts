@@ -1634,6 +1634,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const device = devices.find((entry) => entry.id === deviceId && entry.active !== false && entry.branchId === branchId);
         if (!device) throw new Error("اختر جهاز نقاط بيع نشطًا ومخصصًا للفرع.");
         if (state.cashierShifts.some((shift) => shift.deviceId === deviceId && shift.status === "مفتوحة")) throw new Error("يوجد بالفعل جلسة مفتوحة على جهاز نقاط البيع المحدد.");
+        if (devices.some((entry) => entry.id !== deviceId && entry.active !== false && String(entry.treasuryId || "") === posTreasuryId)) throw new Error("صندوق نقاط البيع مرتبط بجهاز آخر بالفعل.");
         if (String(device.treasuryId || "") !== posTreasuryId) throw new Error("خزينة جهاز نقاط البيع لا تطابق إعداد الجهاز.");
         deviceName = String(device.name || deviceName);
         const till = state.treasuries.find((entry) => entry.id === posTreasuryId && entry.active && entry.branchId === branchId);
