@@ -883,7 +883,7 @@ export default function HomePage() {
       applySnapshotSizeMetadata(data);
       const events = Array.isArray(data.events) ? data.events as Array<{ type?: string; sequence: number; deviceId?: string; operation?: LocalOperation }> : [];
       const replacementEvent = events.find(event => event.type === "snapshot.replace");
-      if (replacementEvent && replacementEvent.deviceId !== deviceId) {
+      if ((replacementEvent && replacementEvent.deviceId !== deviceId) || receivedResetVersion > previousResetVersion) {
         const bootstrap = await fetch("/api/sync?bootstrap=1", {
           headers: {
             Authorization: "Bearer " + bearer,
