@@ -1875,7 +1875,15 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
               <td>{item?.n || "منتج محذوف"}{variant ? " · " + [variant.color, variant.size, variant.model].filter(Boolean).join(" · ") : ""}</td>
               <td>{branchName(String(line.branchId || selected.branchId))}</td>
               <td><input aria-label="كمية البند" type="number" min="0.001" step="any" value={line.q} onChange={(event) => setConversionCart((old) => old.map((entry, row) => row === index ? { ...entry, q: Number(event.target.value) } : entry))} /></td>
-              <td><input aria-label="وحدة البند" value={line.unit || item?.unit || ""} onChange={(event) => setConversionCart((old) => old.map((entry, row) => row === index ? { ...entry, unit: event.target.value } : entry))} /></td>
+              <td><select aria-label="وحدة البند" value={line.unitId || "base"} onChange={(event) => {
+                const nextUnit = event.target.value === "base" ? undefined : item?.units?.find((unit) => unit.id === event.target.value);
+                if (!item || (event.target.value !== "base" && !nextUnit)) return;
+                const oldFactor = Number(line.unitFactor || 1);
+                const nextFactor = Number(nextUnit?.conversionFactor || 1);
+                const nextPrice = nextUnit?.price ?? (Number(line.p) / oldFactor) * nextFactor;
+                const nextCost = Number(variant?.cost ?? item.cost) * nextFactor;
+                setConversionCart((old) => old.map((entry, row) => row === index ? { ...entry, unitId: nextUnit?.id || "base", unit: nextUnit?.name || item.unit, unitFactor: nextFactor, unitBarcode: nextUnit?.barcode || item.bar, p: Number.isFinite(nextPrice) ? nextPrice : Number(variant?.price ?? item.price), cost: nextCost } : entry));
+              }}><option value="base">{item?.unit || "الوحدة الأساسية"} · أساسي</option>{(item?.units || []).map((unit) => <option key={unit.id} value={unit.id}>{unit.name} · كل وحدة = {unit.conversionFactor} {item?.unit || "وحدة"}</option>)}</select></td>
               <td><input aria-label="سعر البند" type="number" min="0" step="0.01" value={line.p} onChange={(event) => setConversionCart((old) => old.map((entry, row) => row === index ? { ...entry, p: Number(event.target.value) } : entry))} /></td>
               <td>{formatMoney(line.discount || 0)} {line.discountType === "p" ? "%" : ""}</td>
               <td>{quoteTaxName(line)}{line.taxIncluded ? " (شامل)" : ""}</td>
@@ -1889,7 +1897,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         <div><span>الضريبة</span><b>{formatMoney(conversionTax)}</b></div>
         <div className="quote-grand-total"><span>الإجمالي النهائي بعد التعديل</span><strong>{formatMoney(conversionTotal)}</strong></div>
       </div>
-      <p className="quote-convert-note">يمكن تعديل الكمية والسعر والوحدة قبل الإصدار. ستخضع الفاتورة للتحقق من الأسعار والضريبة والمخزون والقيود المحاسبية في دورة المبيعات الحالية.</p>
+      <p className="quote-convert-note">اختر الوحدة المعرفة في بطاقة المنتج؛ معامل التحويل يحسب كمية المخزون بالوحدة الأساسية تلقائيًا. يمكن تعديل الكمية والسعر قبل الإصدار.</p>
       <div className="quote-modal-footer"><button type="button" className="quote-btn quote-btn--light" onClick={() => setMode("view")}>رجوع</button>
         <button type="button" className="quote-btn quote-btn--success" onClick={() => void convertToInvoice()}>تأكيد إصدار فاتورة المبيعات</button></div>
     </> : <div className="quote-empty">المستند غير موجود في السجلات الحالية.</div>;
