@@ -765,4 +765,40 @@ test("POS cashiers can record current-session receipts, drawer expenses and cash
   assert.equal(canAccessBranchOperation(snapshot, { ...access, branchId: "branch-other" }, expense), false);
   assert.equal(canApplyOperation(snapshot, { ...access, branchId: "branch-other" }, transfer), false);
 });
+test("POS-only cashiers receive branch treasury routing references and only session-scoped cash history", () => {
+  const snapshot = configuredSnapshot();
+  const role = snapshot.systemSettings.roles[0];
+  role.permissions["نقاط البيع"] = { view: true, add: true, edit: false, delete: false };
+  role.permissions["جلسات نقاط البيع"] = { view: true, add: true, edit: false, delete: false };
+  role.permissions["الخزينة والبنوك"] = { view: false, add: false, edit: false, delete: false };
+  role.permissions["المحاسبة"] = { view: false, add: false, edit: false, delete: false };
+  role.permissions["المصروفات والإيرادات"] = { view: false, add: false, edit: false, delete: false };
+  snapshot.cashierShifts = [
+    { id: "shift-pos-main", cashier: "كاشير", branchId: "branch-main", status: "مفتوحة" },
+    { id: "shift-pos-other", cashier: "موظف آخر", branchId: "branch-other", status: "مفتوحة" }
+  ];
+  snapshot.treasuries = [
+    { id: "pos-till-main", name: "درج POS", type: "cash", category: "pos", branchId: "branch-main", active: true },
+    { id: "safe-main", name: "الخزينة الرئيسية", type: "cash", category: "cash", branchId: "branch-main", active: true },
+    { id: "bank-shared", name: "حساب بنكي مشترك", type: "bank", category: "bank", branchId: "branch-other", branchIds: ["branch-main", "branch-other"], active: true },
+    { id: "safe-other", name: "خزينة الفرع الآخر", type: "cash", category: "cash", branchId: "branch-other", active: true }
+  ];
+  snapshot.vouchers = [
+    { id: "voucher-pos", shiftId: "shift-pos-main", branchId: "branch-main" },
+    { id: "voucher-other", shiftId: "shift-pos-other", branchId: "branch-other" },
+    { id: "voucher-general", branchId: "branch-main" }
+  ];
+  snapshot.expenses = [
+    { id: "expense-pos", shiftId: "shift-pos-main", branchId: "branch-main" },
+    { id: "expense-other", shiftId: "shift-pos-other", branchId: "branch-other" },
+    { id: "expense-general", branchId: "branch-main" }
+  ];
+  const restricted = restrictSnapshotForAccess(snapshot, access);
+  assert.deepEqual(restricted.treasuries.map((treasury) => treasury.id).sort(), ["bank-shared", "pos-till-main", "safe-main"]);
+  assert.deepEqual(restricted.vouchers.map((voucher) => voucher.id), ["voucher-pos"]);
+  assert.deepEqual(restricted.expenses.map((expense) => expense.id), ["expense-pos"]);
+  assert.deepEqual(restricted.balances, [0, 0, 0]);
+  assert.deepEqual(restricted.journalEntries, []);
+  assert.deepEqual(restricted.financeAccounts, []);
+});
 

@@ -652,6 +652,7 @@ export function restrictSnapshotForAccess(snapshot: ShopSnapshot, access: Access
   if (access.privileged) return snapshot;
   const result: ShopSnapshot = { ...snapshot };
   const canView = (module: string) => hasModulePermission(snapshot, access, module, "view");
+  const canUsePOS = canView("نقاط البيع") || canView("جلسات نقاط البيع");
   if (!canView("جلسات نقاط البيع")) {
     const username = String(access.username || "").trim().toLowerCase();
     result.cashierShifts = username
@@ -699,7 +700,10 @@ export function restrictSnapshotForAccess(snapshot: ShopSnapshot, access: Access
     result.expenses = []; result.transactions = []; result.receivables = 0; result.payables = 0;
   } else {
     if (!canView("الخزينة والبنوك")) {
-      result.balances = [0, 0, 0]; result.capitalMovements = []; result.treasuries = [];
+      result.balances = [0, 0, 0]; result.capitalMovements = [];
+      result.treasuries = canUsePOS
+        ? snapshot.treasuries.filter((treasury) => treasury.active && ["cash","bank"].includes(treasury.type))
+        : [];
       result.vouchers = []; result.ledger = []; result.checks = []; result.matches = [];
     }
     if (!canView("المحاسبة")) {
@@ -731,7 +735,9 @@ export function restrictSnapshotForAccess(snapshot: ShopSnapshot, access: Access
     result.partyLog = result.partyLog.filter((entry) => visiblePartyIds.has(entry.partyId));
     result.sellers = result.sellers.filter((row) => row.branchId === branchId);
     result.users = result.users.filter((row) => row.branchId === branchId);
-    result.treasuries = result.treasuries.filter((row) => row.branchId === branchId);
+    result.treasuries = result.treasuries.filter((row) => row.type === "bank"
+      ? (Array.isArray(row.branchIds) && row.branchIds.length ? row.branchIds.includes(branchId) : row.branchId === branchId)
+      : row.branchId === branchId);
     result.stockLog = result.stockLog.filter((row) => row.branchId === branchId);
     result.moves = [];
     result.approvals = [];
@@ -777,6 +783,11 @@ export function restrictSnapshotForAccess(snapshot: ShopSnapshot, access: Access
       }
     }
     result.businessSystems = branchBusinessSystems;
+  }
+  if (canUsePOS && !canView("الخزينة والبنوك")) {
+    const visibleShiftIds = new Set(result.cashierShifts.map((shift) => shift.id));
+    result.vouchers = snapshot.vouchers.filter((voucher) => Boolean(voucher.shiftId && visibleShiftIds.has(voucher.shiftId)));
+    result.expenses = snapshot.expenses.filter((expense) => Boolean(expense.shiftId && visibleShiftIds.has(expense.shiftId)));
   }
   return result;
 }
