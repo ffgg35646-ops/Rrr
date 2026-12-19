@@ -217,7 +217,7 @@ test("payroll run prorates contract salary by the active days and posts accrual 
 test("employee custom fields can be configured and are rendered and persisted on employee records", () => {
   const settings = readFileSync(new URL("../components/system-settings-screen.tsx", import.meta.url), "utf8");
   const screen = readFileSync(new URL("../components/hrms-screen.tsx", import.meta.url), "utf8");
-  assert.match(settings, /<option>الموظفون<\\/option>/);
+  assert.ok(settings.includes("<option>الموظفون</option>"));
   assert.match(screen, /field\.entity==="الموظفون"/);
   assert.match(screen, /record\.customData=customData/);
 });
