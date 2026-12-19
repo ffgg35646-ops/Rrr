@@ -410,7 +410,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [editing, setEditing] = useState<string | null>(null);
     const itemSearchIndex = useMemo(() => snapshot.items.map((item) => ({
       item,
-      searchText: (item.code + item.n + item.bar + item.cat + (item.variants || []).map((variant) => [variant.code, variant.bar, variant.color, variant.size, variant.model, variant.season].join(" ")).join(" ")).toLowerCase()
+      searchText: (item.code + item.n + item.bar + item.cat + (item.units || []).map((unit) => [unit.name, unit.barcode].join(" ")).join(" ") + (item.variants || []).map((variant) => [variant.code, variant.bar, variant.color, variant.size, variant.model, variant.season].join(" ")).join(" ")).toLowerCase()
     })), [snapshot.items]);
     const searchTerm = deferredSearch.trim().toLowerCase();
     const visible = useMemo(() => searchTerm
@@ -436,7 +436,11 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       }
     };
     const variants = form.variants || [];
+    const units = form.units || [];
     const components = form.components || [];
+    const addUnit = () => set("units", [...units, { id: makeId(), name: "", conversionFactor: 1, barcode: "", price: undefined }]);
+    const updateUnit = (index: number, key: string, value: unknown) =>
+      set("units", units.map((unit, at) => at === index ? { ...unit, [key]: value } : unit));
     const componentCandidates = useMemo(() => snapshot.items.filter((item) => !item.off && item.id !== editing && item.kind !== "service" && item.kind !== "composite"), [snapshot.items, editing]);
     const addComponent = () => set("components", [...components, { itemId: componentCandidates[0]?.id || "", quantity: 1 }]);
     const updateComponent = (index: number, key: string, value: unknown) => set("components", components.map((component, at) => at === index ? { ...component, [key]: value } : component));
@@ -506,7 +510,18 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
             <Action type="button" onClick={() => void addCategory()}>حفظ القسم</Action>
             <Action kind="secondary" type="button" onClick={() => { setShowCategoryCreator(false); setNewCategoryName(""); }}>إلغاء</Action>
           </div>}
-          <Field label="الوحدة"><TextInput value={form.unit} onChange={(e) => set("unit", e.target.value)} /></Field>
+          <Field label="الوحدة الأساسية"><TextInput value={form.unit} onChange={(e) => set("unit", e.target.value)} required /></Field>
+          <section className="erp-panel" style={{gridColumn:"1 / -1"}}>
+            <div className="erp-page-title"><div><h3>وحدات البيع والتحويل</h3><small>المخزون يُحفظ بالوحدة الأساسية. معامل التحويل يحدد عدد الوحدات الأساسية داخل كل وحدة بيع.</small></div><Action type="button" onClick={addUnit}>＋ إضافة وحدة</Action></div>
+            {units.map((unit,index)=><div className="erp-form-grid" key={unit.id}>
+              <Field label="اسم الوحدة"><TextInput value={unit.name} onChange={(event)=>updateUnit(index,"name",event.target.value)} placeholder="مثال: كرتونة" /></Field>
+              <Field label="معامل التحويل"><TextInput type="number" min="0.000001" step="any" value={unit.conversionFactor} onChange={(event)=>updateUnit(index,"conversionFactor",Number(event.target.value))} /></Field>
+              <Field label="باركود الوحدة"><TextInput value={unit.barcode} inputMode="numeric" onChange={(event)=>updateUnit(index,"barcode",event.target.value.replace(/[^0-9]/g,""))} placeholder="باركود مستقل للوحدة" /></Field>
+              <Field label="سعر بيع الوحدة (اختياري)"><TextInput type="number" min="0" step="0.01" value={unit.price ?? ""} onChange={(event)=>updateUnit(index,"price",event.target.value === "" ? undefined : Number(event.target.value))} placeholder="يُحسب من سعر الوحدة الأساسية" /></Field>
+              <Action type="button" kind="danger" onClick={()=>set("units",units.filter((_,at)=>at!==index))}>حذف الوحدة</Action>
+            </div>)}
+            {!units.length&&<p className="erp-muted">لا توجد وحدات إضافية. سيُستخدم الباركود والوحدة الأساسية كالمعتاد.</p>}
+          </section>
           <Field label="الوصف"><textarea value={String(form.description || "")} onChange={(event) => set("description", event.target.value)} rows={3} /></Field>
           <Field label="ضريبة المنتج"><SelectInput value={String(form.taxId || "")} onChange={(event) => set("taxId", event.target.value)}><option value="">استخدم الضريبة الافتراضية عند الفاتورة</option>{productTaxRates.map((tax) => <option key={tax.id} value={tax.id}>{tax.name} ({tax.rate}%) {tax.included ? "شاملة" : "غير شاملة"}</option>)}</SelectInput></Field>
           <Field label="صورة المنتج"><input type="file" accept="image/*" onChange={(event) => {
