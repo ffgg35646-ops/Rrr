@@ -4543,12 +4543,27 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [groupBy, setGroupBy] = useState("المنتج");
     const [from, setFrom] = useState("");
     const [to, setTo] = useState("");
+    const [filterShiftId, setFilterShiftId] = useState("all");
+    const [filterDeviceId, setFilterDeviceId] = useState("all");
+    const [filterCashier, setFilterCashier] = useState("all");
+    const shiftById = new Map(snapshot.cashierShifts.map((shift) => [shift.id, shift]));
+    const deviceOptions = Array.from(new Map(snapshot.cashierShifts.filter((shift) => shift.deviceId).map((shift) => [String(shift.deviceId), String(shift.deviceName || shift.deviceId)])).entries());
+    const cashierOptions = Array.from(new Set([
+      ...snapshot.cashierShifts.map((shift) => shift.cashier),
+      ...snapshot.docs.map((doc) => String(doc.cashier || "")).filter(Boolean)
+    ])).filter(Boolean).sort((a,b)=>a.localeCompare(b,"ar"));
+    const matchesPosFilters = (doc: InvoiceDoc) => {
+      const shift = doc.shiftId ? shiftById.get(doc.shiftId) : undefined;
+      return (filterShiftId === "all" || doc.shiftId === filterShiftId) &&
+        (filterDeviceId === "all" || shift?.deviceId === filterDeviceId) &&
+        (filterCashier === "all" || String(doc.cashier || shift?.cashier || "") === filterCashier);
+    };
     const sale = kind === "المبيعات";
     const sourceName = kind;
     const returnName = sale ? "مرتجع مبيعات" : "مرتجع مشتريات";
     const inRange = (doc: { date: string }) => (!from || doc.date >= from) && (!to || doc.date <= to);
-    const sourceDocs = snapshot.docs.filter((doc) => doc.name === sourceName && inRange(doc));
-    const returnDocs = snapshot.docs.filter((doc) => doc.name === returnName && inRange(doc));
+    const sourceDocs = snapshot.docs.filter((doc) => doc.name === sourceName && inRange(doc) && matchesPosFilters(doc));
+    const returnDocs = snapshot.docs.filter((doc) => doc.name === returnName && inRange(doc) && matchesPosFilters(doc));
     const docs = view === "المرتجعات" ? returnDocs : sourceDocs;
     const total = sum(docs.map((doc) => doc.total));
     const returnedTotal = view === "المرتجعات" ? total : sum(returnDocs.map((doc) => doc.total));
@@ -4567,10 +4582,10 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       return { from: prevFrom, to: prevTo };
     })();
     const previousDocs = previousRange
-      ? snapshot.docs.filter((doc) => doc.name === sourceName && doc.date >= previousRange.from && doc.date <= previousRange.to)
+      ? snapshot.docs.filter((doc) => doc.name === sourceName && doc.date >= previousRange.from && doc.date <= previousRange.to && matchesPosFilters(doc))
       : [];
     const previousReturns = previousRange
-      ? snapshot.docs.filter((doc) => doc.name === returnName && doc.date >= previousRange.from && doc.date <= previousRange.to)
+      ? snapshot.docs.filter((doc) => doc.name === returnName && doc.date >= previousRange.from && doc.date <= previousRange.to && matchesPosFilters(doc))
       : [];
     const paymentName = (pay: number | null) => pay === -1 ? "آجل" : pay === null ? "غير محدد" : ACCOUNTS[pay] || "غير محدد";
     const itemName = (id: string) => snapshot.items.find((item) => item.id === id)?.n || "منتج محذوف";
@@ -4646,10 +4661,13 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         ["إجمالي العمولات", formatMoney(sum(commissionRows.map((row) => row.due)))]
       );
     } else if (mode === "تفصيلي") {
-      headers = ["التاريخ", "الساعة", "الطرف", "الدفع", "المنتج", "الكمية", "السعر", "الإجمالي"];
-      rows = docs.flatMap((doc) => doc.cart.map((line, index) =>
-        <tr key={doc.id + "-" + index}><td>{dateText(doc.date)}</td><td>{String(doc.hour).padStart(2, "0")}:00</td><td>{partyName(doc.partyId)}</td><td>{paymentName(doc.pay)}</td><td>{itemName(line.itemId)}</td><td>{line.q}</td><td>{formatMoney(line.p)}</td><td>{formatMoney(line.q * line.p)}</td></tr>
-      ));
+      headers = ["التاريخ", "الساعة", "الجلسة", "الجهاز", "الكاشير", "الطرف", "الدفع", "المنتج", "الكمية", "السعر", "الإجمالي"];
+      rows = docs.flatMap((doc) => {
+        const shift = doc.shiftId ? shiftById.get(doc.shiftId) : undefined;
+        return doc.cart.map((line, index) =>
+          <tr key={doc.id + "-" + index}><td>{dateText(doc.date)}</td><td>{String(doc.hour).padStart(2, "0")}:00</td><td>{shift?.code || doc.shiftId?.slice(-8) || "—"}</td><td>{shift?.deviceName || "—"}</td><td>{doc.cashier || shift?.cashier || "—"}</td><td>{partyName(doc.partyId)}</td><td>{paymentName(doc.pay)}</td><td>{itemName(line.itemId)}</td><td>{line.q}</td><td>{formatMoney(line.p)}</td><td>{formatMoney(line.q * line.p)}</td></tr>
+        );
+      });
     } else {
       if (groupBy === "المنتج") {
         const map = new Map<string, { quantity: number; total: number }>();
@@ -4680,6 +4698,9 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           <Field label="التجميع حسب"><SelectInput value={groupBy} onChange={(e) => setGroupBy(e.target.value)}>{["المنتج", "العميل / المورد", "اليوم", "الساعة", "طريقة الدفع"].map((x) => <option key={x}>{x}</option>)}</SelectInput></Field>
           <Field label="من تاريخ"><TextInput type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
           <Field label="إلى تاريخ"><TextInput type="date" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
+          <Field label="جلسة نقاط البيع"><SelectInput value={filterShiftId} onChange={(e)=>setFilterShiftId(e.target.value)}><option value="all">كل الجلسات</option>{snapshot.cashierShifts.map((shift)=><option key={shift.id} value={shift.id}>{shift.code || shift.id.slice(-8)} · {shift.cashier}</option>)}</SelectInput></Field>
+          <Field label="جهاز نقاط البيع"><SelectInput value={filterDeviceId} onChange={(e)=>setFilterDeviceId(e.target.value)}><option value="all">كل الأجهزة</option>{deviceOptions.map(([id,name])=><option key={id} value={id}>{name}</option>)}</SelectInput></Field>
+          <Field label="المستخدم / الكاشير"><SelectInput value={filterCashier} onChange={(e)=>setFilterCashier(e.target.value)}><option value="all">كل المستخدمين</option>{cashierOptions.map((name)=><option key={name} value={name}>{name}</option>)}</SelectInput></Field>
         </div>
       </Panel>
       {view !== "مقارنة فترتين" && view !== "ذروة الساعة واليوم" && <SummaryCards items={summaries} />}
