@@ -2730,6 +2730,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [manualStockNote, setManualStockNote] = useState("");
     const [manualStockLines, setManualStockLines] = useState<Array<{ itemId: string; variantId: string; unitId: string; quantity: string; unitCost: string }>>([{ itemId: activeItems.find((item) => item.kind !== "service")?.id || "", variantId: "", unitId: "base", quantity: "1", unitCost: "" }]);
     const [selectedStockDocumentId, setSelectedStockDocumentId] = useState("");
+    const [stockTemplateOpen, setStockTemplateOpen] = useState(false);
+    const [stockTemplateId, setStockTemplateId] = useState("builtin-general-ar");
     const [approvalQuantities, setApprovalQuantities] = useState<Record<string,string>>({});
     const [compositionItemId, setCompositionItemId] = useState(activeItems.find((item) => item.kind === "composite")?.id || "");
     const [compositionQuantity, setCompositionQuantity] = useState("1");
@@ -2740,6 +2742,14 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const selectedComposite = compositeItems.find((item) => item.id === compositionItemId);
     const filtered = activeItems.filter((item) => (item.n + item.code + item.bar + item.cat).toLowerCase().includes(search.toLowerCase()));
     const pending = snapshot.stockRequests.filter((request) => ["في انتظار الإذن","تمت الموافقة جزئياً"].includes(request.status));
+    const invoiceStockDocuments = snapshot.stockRequests.filter((request) => Boolean(request.sourceDocumentId) && !request.manual).slice().sort((a,b) => String(b.date).localeCompare(String(a.date)));
+    const selectedStockDocument = snapshot.stockRequests.find((request) => request.id === selectedStockDocumentId);
+    const selectedStockInvoice = selectedStockDocument?.sourceDocumentId ? snapshot.docs.find((doc) => doc.id === selectedStockDocument.sourceDocumentId) : undefined;
+    const selectedStockJournal = selectedStockDocument?.journalEntryId ? snapshot.journalEntries.find((entry) => entry.id === selectedStockDocument.journalEntryId) : undefined;
+    const selectedStockParty = selectedStockInvoice ? snapshot.parties.find((party) => party.id === selectedStockInvoice.partyId) : undefined;
+    const generalDocumentTemplates = snapshot.systemSettings.generalTemplates?.length ? snapshot.systemSettings.generalTemplates : [{ id: "builtin-general-ar", name: "قالب عام عربي", base: "سند تسليم بضاعة", paperSize: "A4", orientation: "طولي" }];
+    const selectedStockTemplate = generalDocumentTemplates.find((template) => template.id === stockTemplateId) || generalDocumentTemplates[0];
+    const stockDocumentStatus = (request: ShopSnapshot["stockRequests"][number]) => request.status === "تمت" ? (request.type === "صرف" ? "تم التسليم" : "تم الاستلام") : request.status === "ملغاة" ? "ملغاة بإلغاء الفاتورة المصدر" : request.status;
     const totalUnits = trackedItems.reduce((sum, item) => sum + getItemStock(item), 0);
     const lowItems = trackedItems.filter((item) => getItemStock(item) <= Number(item.min || 0));
     const submitCategory = async (event: FormEvent) => {
@@ -2773,7 +2783,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     };
     const updateWarehouseApproval = async (branch: ShopSnapshot["branches"][number], patch: Record<string, unknown>) => run("branch.save", { branch: { ...branch, ...patch } });
     const canApproveStockRequest = (request: ShopSnapshot["stockRequests"][number]) => { const ids = request.storekeeperIds || snapshot.branches.find(branch => branch.id === request.branchId)?.storekeeperIds || []; return !ids.length || snapshot.users.some(user => ids.includes(user.id) && (user.user === username || user.n === username || user.id === username)); };
-    const nextManualStockCode = (date: string) => { const prefix = String(date).slice(2, 4) + "-1-"; const used = snapshot.stockRequests.filter((request) => request.manual).map((request) => String(request.code || "")).filter((code) => code.startsWith(prefix)).map((code) => Number(code.slice(prefix.length))).filter((number) => Number.isSafeInteger(number) && number > 0); return prefix + String(Math.max(0, ...used) + 1).padStart(6, "0"); };
+    const nextManualStockCode = (date: string) => { const prefix = String(date).slice(2, 4) + "-1-"; const used = snapshot.stockRequests.map((request) => String(request.code || "")).filter((code) => code.startsWith(prefix)).map((code) => Number(code.slice(prefix.length))).filter((number) => Number.isSafeInteger(number) && number > 0); return prefix + String(Math.max(0, ...used) + 1).padStart(6, "0"); };
     const submitManualStockDocument = async (event: FormEvent) => {
       event.preventDefault();
       const lines = manualStockLines.filter((line) => line.itemId && line.quantity !== "").map((line) => ({
@@ -2805,37 +2815,60 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           <DataTable headers={["القسم","عدد المنتجات","الإجراءات"]}>{categories.map((name) => <tr key={name}><td>{name}</td><td>{snapshot.items.filter((item) => item.cat === name && !item.off).length}</td><td className="erp-actions"><Action kind="secondary" onClick={() => { setEditingCategory(name); setCategoryName(name); }}>تعديل</Action><Action kind="danger" onClick={() => run("category.delete", { name })}>حذف</Action></td></tr>)}{!categories.length && <Empty />}</DataTable>
         </>}
         {tab === "transactions" && <><DataTable headers={["التاريخ","نوع الحركة","المنتج","المستودع / الفرع","الكمية","البيان"]}>{snapshot.stockLog.map((entry) => <tr key={entry.id}><td>{dateText(entry.date)}</td><td>{entry.type}</td><td>{snapshot.items.find((item) => item.id === entry.itemId)?.n || "منتج محذوف"}</td><td>{snapshot.branches.find((branch) => branch.id === entry.branchId)?.n || "—"}</td><td className={entry.quantity < 0 ? "erp-danger-text" : "erp-success-text"}>{entry.quantity > 0 ? "+" : ""}{entry.quantity}</td><td>{entry.note || "—"}</td></tr>)}{!snapshot.stockLog.length && <Empty />}</DataTable>
-          <Panel title="السندات المخزنية اليدوية" hint="السندات الآلية من فواتير البيع والشراء تظل منفصلة عن السندات اليدوية.">
+                    <Panel title="سندات الصرف والاستلام المرتبطة بالفواتير" hint="كل حركة مخزنية ناتجة عن فاتورة مرتبطة بمصدرها؛ السند لا يُعدّل أو يُحذف مستقلًا عن الفاتورة.">
+            <DataTable headers={["التاريخ","رقم السند","المصدر / الفاتورة","النوع","المستودع","الحالة","العرض"]}>
+              {invoiceStockDocuments.map((request) => {
+                const invoice = snapshot.docs.find((entry) => entry.id === request.sourceDocumentId);
+                return <tr key={request.id}><td>{dateText(request.date)}</td><td dir="ltr">{request.code || request.id}</td><td>{invoice?.code || request.source || "فاتورة غير موجودة"}</td><td>{request.type === "صرف" ? "سند تسليم / صرف" : "سند استلام"}</td><td>{snapshot.branches.find((branch) => branch.id === request.branchId)?.n || "—"}</td><td>{stockDocumentStatus(request)}</td><td><Action kind="secondary" type="button" onClick={() => setSelectedStockDocumentId(request.id)}>عرض السند</Action></td></tr>;
+              })}
+              {!invoiceStockDocuments.length && <Empty>لا توجد سندات صرف أو استلام مرتبطة بفواتير حتى الآن.</Empty>}
+            </DataTable>
+          </Panel>
+<Panel title="السندات المخزنية اليدوية" hint="السندات الآلية من فواتير البيع والشراء تظل منفصلة عن السندات اليدوية.">
             <DataTable headers={["التاريخ","رقم السند","النوع","المستودع","الحساب المقابل","الإجمالي","الحالة","العرض"]}>
               {snapshot.stockRequests.filter((request) => request.manual).map((request) => <tr key={request.id}><td>{dateText(request.date)}</td><td>{request.code || request.id}</td><td>{request.type === "استلام" ? "إضافة مخزون" : "صرف مخزون"}</td><td>{snapshot.branches.find((branch) => branch.id === request.branchId)?.n || "—"}</td><td>{snapshot.financeAccounts.find((account) => account.code === request.counterpartAccountCode)?.name || request.counterpartAccountCode || "—"}</td><td>{request.type === "استلام" ? formatMoney(request.totalCost || 0) : "—"}</td><td>{request.status}</td><td><Action kind="secondary" type="button" onClick={() => setSelectedStockDocumentId(request.id)}>عرض</Action></td></tr>)}
               {!snapshot.stockRequests.some((request) => request.manual) && <Empty>لا توجد سندات مخزنية يدوية حتى الآن.</Empty>}
             </DataTable>
           </Panel>
-          {selectedStockDocumentId && (() => {
-            const document = snapshot.stockRequests.find((request) => request.id === selectedStockDocumentId && request.manual);
-            if (!document) return null;
-            const journal = snapshot.journalEntries.find((entry) => entry.id === document.journalEntryId);
-            return <Panel title={document.type === "استلام" ? "عرض سند إضافة مخزون" : "عرض سند صرف مخزون"} hint={document.source}>
-              <div className="erp-form-grid">
-                <p>رقم السند: {document.code || document.id}</p><p>التاريخ: {dateText(document.date)}</p>
-                <p>المستودع: {snapshot.branches.find((entry) => entry.id === document.branchId)?.n || "—"}</p>
-                <p>الحساب المقابل: {document.counterpartAccountCode || "—"}</p>
-                <p>المصدر: يدوي</p><p>الحالة: {document.status}</p><p>المستخدم: {document.decidedBy || document.requestedBy || "—"}</p>
-              </div>
-              <DataTable headers={["الصنف","الوحدة","الكمية","تكلفة الوحدة","الإجمالي"]}>
-                {document.lines.map((line,index) => {
-                  const item = snapshot.items.find((entry) => entry.id === line.itemId);
-                  const unitCost = document.type === "استلام" ? Number(line.unitCost || 0) : 0;
-                  return <tr key={index}><td>{item?.n || "صنف محذوف"}</td><td>{line.unit || "—"}</td><td>{line.quantity}</td><td>{document.type === "استلام" ? formatMoney(unitCost) : "—"}</td><td>{document.type === "استلام" ? formatMoney(line.quantity * unitCost) : "—"}</td></tr>;
-                })}
-              </DataTable>
-              {document.type === "استلام" && <p><b>إجمالي قيمة السند: {formatMoney(document.totalCost || 0)}</b></p>}
-              <p>البيان: {document.note || "—"}</p>
-              {journal && <><p>قيد اليومية: {journal.no}</p>{document.type === "استلام" && <DataTable headers={["الحساب","البيان","مدين","دائن"]}>{journal.lines.map((line,index)=><tr key={index}><td>{line.account} · {snapshot.financeAccounts.find((account)=>account.code===line.account)?.name || ""}</td><td>{line.note}</td><td>{formatMoney(line.debit)}</td><td>{formatMoney(line.credit)}</td></tr>)}</DataTable>}</>}
-              <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => window.print()}>طباعة / حفظ PDF</Action><Action type="button" kind="secondary" onClick={() => setSelectedStockDocumentId("")}>إغلاق</Action></div>
-              <div className="erp-form-grid"><p>توقيع المستلم: __________________</p><p>اعتماد المدير: __________________</p></div>
-            </Panel>;
-          })()}
+          {selectedStockDocument && <Panel title={selectedStockDocument.sourceDocumentId ? (selectedStockDocument.type === "صرف" ? "عرض سند تسليم بضاعة" : "عرض سند استلام بضاعة") : (selectedStockDocument.type === "استلام" ? "عرض سند إضافة مخزون" : "عرض سند صرف مخزون")} hint={selectedStockDocument.source}>
+            <div className="erp-form-grid">
+              <p>رقم السند: <b dir="ltr">{selectedStockDocument.code || selectedStockDocument.id}</b></p><p>التاريخ: {dateText(selectedStockDocument.date)}</p>
+              <p>المستودع: {snapshot.branches.find((entry) => entry.id === selectedStockDocument.branchId)?.n || "—"}</p>
+              <p>المصدر: {selectedStockInvoice?.code || (selectedStockDocument.manual ? "يدوي" : selectedStockDocument.source || "—")}</p>
+              {selectedStockInvoice && <p>العميل / المورد: {selectedStockParty?.n || "—"}</p>}
+              {selectedStockInvoice && <p>الفاتورة الأصلية: <b dir="ltr">{selectedStockInvoice.code || selectedStockInvoice.id}</b></p>}
+              <p>الحالة: {stockDocumentStatus(selectedStockDocument)}</p><p>المستخدم: {selectedStockDocument.decidedBy || selectedStockDocument.requestedBy || selectedStockInvoice?.createdBy || "—"}</p>
+              {selectedStockDocument.counterpartAccountCode && <p>الحساب المقابل: {snapshot.financeAccounts.find((account) => account.code === selectedStockDocument.counterpartAccountCode)?.name || selectedStockDocument.counterpartAccountCode}</p>}
+              {selectedStockJournal && <p>قيد اليومية: <b dir="ltr">{selectedStockJournal.no}</b></p>}
+            </div>
+            <DataTable headers={["الصنف","المتغير","الوحدة","الكمية","تكلفة الوحدة","الإجمالي"]}>
+              {selectedStockDocument.lines.map((line,index) => {
+                const item = snapshot.items.find((entry) => entry.id === line.itemId);
+                const variant = item?.variants?.find((entry) => entry.id === line.variantId);
+                const quantity = Number(line.baseQuantity ?? line.quantity);
+                const unitCost = Number(line.unitCost || 0);
+                return <tr key={index}><td>{item?.n || "صنف محذوف"}</td><td>{variant ? variant.color + " · " + variant.size : "—"}</td><td>{item?.unit || line.unit || "—"}</td><td>{quantity}</td><td>{unitCost > 0 ? formatMoney(unitCost) : "—"}</td><td>{unitCost > 0 ? formatMoney(quantity * unitCost) : "—"}</td></tr>;
+              })}
+            </DataTable>
+            {selectedStockDocument.totalCost !== undefined && <p><b>إجمالي تكلفة الحركة: {formatMoney(selectedStockDocument.totalCost)}</b></p>}
+            <p>البيان: {selectedStockDocument.note || "—"}</p>
+            {selectedStockJournal && <DataTable headers={["الحساب","البيان","مدين","دائن"]}>{selectedStockJournal.lines.map((line,index)=><tr key={index}><td>{line.account} · {snapshot.financeAccounts.find((account)=>account.code===line.account)?.name || ""}</td><td>{line.note}</td><td>{formatMoney(line.debit)}</td><td>{formatMoney(line.credit)}</td></tr>)}</DataTable>}
+            <div className="erp-form-actions">
+              <Action type="button" kind="secondary" onClick={() => void printDocument()}>طباعة</Action>
+              <Action type="button" onClick={() => { setStockTemplateId(generalDocumentTemplates[0]?.id || "builtin-general-ar"); setStockTemplateOpen(true); }}>PDF</Action>
+              <Action type="button" kind="secondary" onClick={() => setSelectedStockDocumentId("")}>إغلاق</Action>
+            </div>
+            <div className="erp-form-grid"><p>توقيع أمين المستودع: __________________</p><p>توقيع المستلم: __________________</p><p>اعتماد المسؤول: __________________</p></div>
+          </Panel>}
+          {stockTemplateOpen && selectedStockDocument && <div className="erp-modal-backdrop"><div className="erp-modal"><h3>اختر قالب المستند</h3><Field label="القالب"><SelectInput value={stockTemplateId} onChange={(event) => setStockTemplateId(event.target.value)}><option value="builtin-general-ar">قالب عام عربي</option>{generalDocumentTemplates.filter((template) => template.id !== "builtin-general-ar").map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}</SelectInput></Field><div style={{border:"1px solid #e1e6ef",borderRadius:10,padding:14,background:"#fff",lineHeight:1.8}}><h3 style={{textAlign:"center",margin:"0 0 8px"}}>{selectedStockDocument.type === "صرف" ? "سند تسليم بضاعة" : "سند استلام بضاعة"}</h3><p>رقم السند: {selectedStockDocument.code || selectedStockDocument.id} · التاريخ: {dateText(selectedStockDocument.date)}</p><p>الفاتورة: {selectedStockInvoice?.code || "—"} · {selectedStockParty?.n || "—"}</p><p>المستودع: {snapshot.branches.find((entry) => entry.id === selectedStockDocument.branchId)?.n || "—"}</p><small>القالب المحدد: {selectedStockTemplate?.name || "قالب عام عربي"}</small></div><div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => setStockTemplateOpen(false)}>إلغاء</Action><Action type="button" onClick={() => { setStockTemplateOpen(false); window.setTimeout(() => { void saveDocumentPdf(); }, 100); }}>موافق · حفظ PDF</Action></div></div></div>}
+          {selectedStockDocument && <div className="erp-stock-delivery-print">
+            <style>{`@media screen{.erp-stock-delivery-print{display:none!important}}@media print{@page{size:A4 portrait;margin:12mm}body *{visibility:hidden!important}.erp-stock-delivery-print,.erp-stock-delivery-print *{visibility:visible!important}.erp-stock-delivery-print{display:block!important;position:absolute!important;inset:0!important;width:100%!important;background:#fff!important;color:#111!important;padding:12mm!important;box-sizing:border-box!important;font-family:Tahoma,Arial,sans-serif!important;direction:rtl!important}}`}</style>
+            <header style={{textAlign:"center",borderBottom:"2px solid #222",paddingBottom:12,marginBottom:18}}><h1 style={{margin:"0 0 6px",fontSize:24}}>{selectedStockDocument.type === "صرف" ? "سند تسليم بضاعة" : "سند استلام بضاعة"}</h1><div>{selectedStockTemplate?.name || "قالب عام عربي"}</div></header>
+            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginBottom:16}}><p>رقم السند: <b dir="ltr">{selectedStockDocument.code || selectedStockDocument.id}</b></p><p>التاريخ: {dateText(selectedStockDocument.date)}</p><p>المستودع: {snapshot.branches.find((entry) => entry.id === selectedStockDocument.branchId)?.n || "—"}</p><p>الحالة: {stockDocumentStatus(selectedStockDocument)}</p><p>رقم الفاتورة: <b dir="ltr">{selectedStockInvoice?.code || "—"}</b></p><p>العميل: {selectedStockParty?.n || "—"}</p><p>المستخدم: {selectedStockDocument.decidedBy || selectedStockDocument.requestedBy || selectedStockInvoice?.createdBy || "—"}</p><p>قيد اليومية: {selectedStockJournal?.no || "—"}</p></div>
+            <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}><thead><tr>{["م","الصنف","المتغير","الوحدة","الكمية"].map((label)=><th key={label} style={{border:"1px solid #444",padding:7}}>{label}</th>)}</tr></thead><tbody>{selectedStockDocument.lines.map((line,index)=>{const item=snapshot.items.find((entry)=>entry.id===line.itemId);const variant=item?.variants?.find((entry)=>entry.id===line.variantId);return <tr key={index}><td style={{border:"1px solid #444",padding:7,textAlign:"center"}}>{index+1}</td><td style={{border:"1px solid #444",padding:7}}>{item?.n||"صنف محذوف"}</td><td style={{border:"1px solid #444",padding:7}}>{variant?variant.color+" · "+variant.size:"—"}</td><td style={{border:"1px solid #444",padding:7}}>{item?.unit||line.unit||"—"}</td><td style={{border:"1px solid #444",padding:7,textAlign:"center"}}>{Number(line.baseQuantity??line.quantity)}</td></tr>;})}</tbody></table>
+            <p style={{marginTop:18}}>البيان: {selectedStockDocument.note || "—"}</p>
+            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:14,marginTop:52,textAlign:"center"}}><div>أمين المستودع<br/><br/>________________</div><div>المستلم<br/><br/>________________</div><div>اعتماد المسؤول<br/><br/>________________</div></div>
+          </div>}
         </>}
         {tab === "manual" && <>
           <Panel title="إنشاء سند مخزني يدوي" hint="تُرحّل الحركة فور الحفظ إلى رصيد المستودع وقيد اليومية.">
