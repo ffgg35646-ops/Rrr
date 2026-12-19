@@ -123,6 +123,7 @@ export default function InvoiceManagementScreen(props: Props) {
   const [itemId, setItemId] = useState(items[0]?.id || "");
   const [variantId, setVariantId] = useState("");
   const [selectedUnitId, setSelectedUnitId] = useState("base");
+  const [barcodeInput, setBarcodeInput] = useState("");
   const [quantity, setQuantity] = useState("1");
   const [price, setPrice] = useState("");
   const [lineDiscount, setLineDiscount] = useState("0");
@@ -358,6 +359,8 @@ export default function InvoiceManagementScreen(props: Props) {
     setSalesAccountCode(salesAccounts.find((account) => account.code === "4101")?.code || salesAccounts[0]?.code || "4101");
     setItemId(items[0]?.id || "");
     setVariantId("");
+    setSelectedUnitId("base");
+    setBarcodeInput("");
     setQuantity("1");
     setPrice("");
     setLineDiscount("0");
@@ -505,6 +508,23 @@ export default function InvoiceManagementScreen(props: Props) {
       branchId: line.branchId || doc.branchId || ""
     })).filter((line) => line.q > 0));
   };
+  const scanProductBarcode = () => {
+    const code = barcodeInput.trim();
+    if (!code) return;
+    const unitMatch = selectableItems.flatMap((item) => (item.units || []).map((unit) => ({ item, unit }))).find((entry) => entry.unit.barcode === code);
+    const variantMatch = selectableItems.flatMap((item) => (item.variants || []).map((variant) => ({ item, variant }))).find((entry) => entry.variant.bar === code);
+    const baseMatch = selectableItems.find((item) => item.bar === code);
+    if (unitMatch) {
+      setItemId(unitMatch.item.id); setVariantId(""); setSelectedUnitId(unitMatch.unit.id); setPrice("");
+      setBarcodeInput(""); tell("تم اختيار " + unitMatch.item.n + " · " + unitMatch.unit.name);
+    } else if (variantMatch) {
+      setItemId(variantMatch.item.id); setVariantId(variantMatch.variant.id); setSelectedUnitId("base"); setPrice("");
+      setBarcodeInput(""); tell("تم اختيار " + variantMatch.item.n + " · " + variantMatch.variant.color + " · " + variantMatch.variant.size);
+    } else if (baseMatch) {
+      setItemId(baseMatch.id); setVariantId(""); setSelectedUnitId("base"); setPrice("");
+      setBarcodeInput(""); tell("تم اختيار " + baseMatch.n);
+    } else tell("الباركود غير مسجل ضمن المنتجات أو وحداتها.", true);
+  };
   const addLine = () => {
     if (!currentItem) return tell("اختر منتجًا مسجلًا في إدارة المنتجات.", true);
     if (currentItem.variants?.length && !currentVariant) return tell("اختر متغير المنتج (المقاس/اللون) أولًا.", true);
@@ -563,7 +583,7 @@ export default function InvoiceManagementScreen(props: Props) {
       taxIncluded: isReturn ? false : Boolean(selectedTax?.included),
       ...(warehouseMode === "per-item" ? { branchId: selectedBranch } : {})
     };
-    const key = (entry: DraftLine) => entry.itemId + "::" + String(entry.variantId || "") + "::" + String(entry.branchId || branchId);
+    const key = (entry: DraftLine) => entry.itemId + "::" + String(entry.variantId || "") + "::" + String(entry.unitId || "base") + "::" + String(entry.branchId || branchId);
     if (cart.some((entry) => key(entry) === key(newLine))) return tell("هذا المنتج موجود بالفعل في الفاتورة؛ عدّل كميته من الجدول.", true);
     setCart((old) => [...old, newLine]);
     setQuantity("1");
@@ -988,7 +1008,7 @@ export default function InvoiceManagementScreen(props: Props) {
     </article>;
   };
 
-  const itemOptions = selectableItems.map((item) => <option key={item.id} value={item.id}>{item.n}</option>);
+  const itemOptions = selectableItems.map((item) => <option key={item.id} value={item.id}>{item.n} · {item.bar}</option>);
 
   return <div className="rrr-invoice-ui" dir="rtl">
     <section className="rrr-invoice-list">
@@ -1072,6 +1092,7 @@ export default function InvoiceManagementScreen(props: Props) {
         <section className="rrr-invoice-items-section">
           <div className="rrr-invoice-section-head"><b>بنود الفاتورة</b><span>{cart.length} بند</span></div>
           <div className="rrr-invoice-add-line">
+            <Field label="مسح باركود المنتج أو الوحدة"><div className="rrr-invoice-inline-input"><input value={barcodeInput} inputMode="numeric" placeholder="امسح الباركود ثم اضغط Enter" onChange={(event) => setBarcodeInput(event.target.value.replace(/[^0-9]/g,""))} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); scanProductBarcode(); } }} /><Action type="button" kind="secondary" onClick={scanProductBarcode}>اختيار</Action></div></Field>
             <Field label="المنتج"><select value={itemId} onChange={(event) => { const selected = items.find((item) => item.id === event.target.value); setItemId(event.target.value); setVariantId(""); setSelectedUnitId("base"); setPrice(""); setLineTaxId(selected?.taxId || defaultTaxId); }}><option value="">اختر منتجًا مسجلًا</option>{itemOptions}</select></Field>
             {currentItem?.variants?.length ? <Field label="المقاس / اللون"><select value={variantId} onChange={(event) => setVariantId(event.target.value)}><option value="">اختر المتغير</option>{currentItem.variants.filter((variant) => !variant.off).map((variant) => <option key={variant.id} value={variant.id}>{[variant.color, variant.size, variant.model].filter(Boolean).join(" · ")} · المتاح {amount(variant.stock[addBranch?.id || ""])}</option>)}</select></Field> : null}
             {currentItem && <Field label="وحدة البيع / الشراء"><select value={selectedUnitId} onChange={(event) => { setSelectedUnitId(event.target.value); setPrice(""); }}><option value="base">{currentItem.unit || "الوحدة الأساسية"} · أساسي</option>{(currentItem.units || []).map((unit) => <option key={unit.id} value={unit.id}>{unit.name} · كل وحدة = {unit.conversionFactor} {currentItem.unit || "وحدة"}</option>)}</select></Field>}
