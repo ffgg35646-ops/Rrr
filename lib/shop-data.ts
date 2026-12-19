@@ -127,7 +127,7 @@ export type ShopUser = {
 };
 export type Seller = { id: string; n: string; code: string; branchId: string; user: string; rate: number; off?: boolean };
 export type StockCount = { branchId: string; start: Record<string, number>; baseline?: Record<string, number>; counted: Record<string, number>; openedAt: string; date?: string; time?: string; description?: string; counterpartAccountCode?: string };
-export type StockRequest = { id: string; branchId: string; type: "استلام" | "صرف"; source: string; note: string; date: string; requestedBy?: string; decidedBy?: string; decidedAt?: string; decisionNote?: string; lines: Array<{ itemId: string; quantity: number }>; status: "في انتظار الإذن" | "تمت" | "مرفوضة" };
+export type StockRequest = { id: string; branchId: string; type: "استلام" | "صرف"; source: string; note: string; date: string; requestedBy?: string; decidedBy?: string; decidedAt?: string; decisionNote?: string; counterpartAccountCode?: string; journalEntryId?: string; totalCost?: number; manual?: boolean; lines: Array<{ itemId: string; variantId?: string; unitId?: string; unit?: string; quantity: number; unitCost?: number; baseQuantity?: number }>; status: "في انتظار الإذن" | "تمت" | "مرفوضة" };
 
 export type FinanceAccount = { code: string; name: string; parent: string; branchId?: string; active: boolean };
 export type JournalLine = { account: string; note: string; debit: number; credit: number; costCenterId?: string };
@@ -5265,6 +5265,78 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!state.categories.includes(name)) throw new Error("التصنيف غير موجود.");
       state.categories = state.categories.filter((entry) => entry !== name);
       state.items.forEach((item) => { if (item.cat === name) item.cat = ""; });
+      break;
+    }
+    case "stock.manual.create": {
+      const branchId = String(payload.branchId || "");
+      const type = payload.type === "استلام" ? "استلام" : "صرف";
+      const date = String(payload.date || opDate.slice(0, 10));
+      const note = String(payload.note || "").trim();
+      const counterpartCode = String(payload.counterpartAccountCode || "");
+      const lines = payload.lines as Array<{ itemId: string; variantId?: string; unitId?: string; quantity: number; unitCost?: number }>;
+      if (!state.branches.some((branch) => branch.id === branchId && !branch.off)) throw new Error("اختر مستودعًا نشطًا.");
+      if (!validDateOnly(date)) throw new Error("تاريخ السند غير صحيح.");
+      if (!Array.isArray(lines) || !lines.length) throw new Error("أضف صنفًا واحدًا على الأقل.");
+      const counterpart = state.financeAccounts.find((account) => account.code === counterpartCode && account.active);
+      const inventoryAccount = state.financeAccounts.find((account) => account.code === "1201" && account.active);
+      if (!counterpart || !inventoryAccount || counterpart.code === inventoryAccount.code) throw new Error("اختر حسابًا مقابلًا تفصيليًا نشطًا، وتأكد من تفعيل حساب المخزون 1201.");
+      const seen = new Set<string>();
+      const prepared = lines.map((line) => {
+        const item = findItem(state, String(line.itemId));
+        if (item.kind === "service") throw new Error("الخدمات لا تدخل في حركات المخزون.");
+        const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId && !entry.off) : undefined;
+        if (item.variants?.length && !variant) throw new Error("حدد متغير الصنف " + item.n + ".");
+        if (line.variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف.");
+        const unit = resolveItemUnit(item, line.unitId);
+        const quantity = Number(line.quantity);
+        requirePositive(quantity, "الكمية");
+        const key = item.id + "::" + String(line.variantId || "") + "::" + String(unit.id || "base");
+        if (seen.has(key)) throw new Error("لا تكرر الصنف والوحدة نفسها في السند.");
+        seen.add(key);
+        const baseQuantity = Math.round(quantity * unit.factor * 1000) / 1000;
+        const unitCost = type === "استلام" ? Number(line.unitCost) : Number(variant?.cost ?? item.cost) * unit.factor;
+        if (type === "استلام" && (!Number.isFinite(unitCost) || unitCost < 0)) throw new Error("أدخل تكلفة صحيحة لكل صنف في سند الإضافة.");
+        const stock = variant ? variant.stock : item.stock;
+        if (type === "صرف" && Number(stock[branchId] || 0) < baseQuantity) throw new Error("الرصيد لا يكفي للصنف: " + item.n);
+        return { item, variant, unit, quantity, baseQuantity, unitCost, value: Math.round(baseQuantity * (unitCost / unit.factor) * 100) / 100 };
+      });
+      const total = Math.round(prepared.reduce((sum, line) => sum + line.value, 0) * 100) / 100;
+      if (total <= 0) throw new Error("قيمة السند يجب أن تكون أكبر من صفر.");
+      const id = String(payload.id || operation.id);
+      const description = (type === "استلام" ? "سند إضافة مخزون " : "سند صرف مخزون ") + id;
+      prepared.forEach((line) => {
+        const stock = line.variant ? line.variant.stock : line.item.stock;
+        stock[branchId] = Number(stock[branchId] || 0) + (type === "استلام" ? line.baseQuantity : -line.baseQuantity);
+        if (line.variant) line.item.stock[branchId] = line.item.variants!.reduce((sum, entry) => sum + Number(entry.stock[branchId] || 0), 0);
+        addStockMovement(state, operation, line.item, branchId, (type === "استلام" ? 1 : -1) * line.baseQuantity, type === "استلام" ? "إضافة يدوية" : "صرف يدوي", note, date, id);
+        state.stockLog[0].unitCost = Math.round((line.unitCost / line.unit.factor) * 100) / 100;
+      });
+      appendBalancedJournal(state, {
+        id: "stock-manual-journal:" + id,
+        no: "ST-" + id.replace(/[^A-Za-z0-9_-]/g, "").slice(-24),
+        date,
+        description: description + (note ? " · " + note : ""),
+        source: "سند مخزني يدوي",
+        lines: type === "استلام"
+          ? [{ account: inventoryAccount.code, note: description, debit: total, credit: 0 }, { account: counterpart.code, note: description, debit: 0, credit: total }]
+          : [{ account: counterpart.code, note: description, debit: total, credit: 0 }, { account: inventoryAccount.code, note: description, debit: 0, credit: total }],
+        total,
+        status: "تمت",
+        createdAt: operation.createdAt || nowIso(),
+        sourceDocumentId: id,
+        autoGenerated: true
+      });
+      const branch = state.branches.find((entry) => entry.id === branchId);
+      state.stockRequests.unshift({
+        id, branchId, type, source: description, note, date, requestedBy: String(payload.createdBy || ""),
+        decidedBy: String(payload.createdBy || ""), decidedAt: operation.createdAt || nowIso(),
+        counterpartAccountCode: counterpart.code, journalEntryId: "stock-manual-journal:" + id,
+        totalCost: total, manual: true,
+        lines: prepared.map((line) => ({ itemId: line.item.id, ...(line.variant ? { variantId: line.variant.id } : {}), ...(line.unit.id ? { unitId: line.unit.id } : {}), unit: line.unit.name, quantity: line.quantity, baseQuantity: line.baseQuantity, unitCost: line.unitCost })),
+        status: "تمت"
+      });
+      state.moves.unshift({ id: operation.id, name: type === "استلام" ? "سند إضافة مخزون يدوي" : "سند صرف مخزون يدوي", text: description + " · " + (branch?.n || ""), date });
+      addTransaction(state, operation, description, note, 0, total, date);
       break;
     }
     case "stock.request": {
