@@ -6207,7 +6207,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [statementCode, setStatementCode] = useState("");
     const [date, setDate] = useState(today());
     const [description, setDescription] = useState("");
-    const [lines, setLines] = useState([{ account: "", note: "", debit: "", credit: "", costCenterId: "" }, { account: "", note: "", debit: "", credit: "", costCenterId: "" }]);
+    const emptyJournalLine = () => ({ account: "", note: "", debit: "", credit: "", costCenterAllocations: [] as Array<{ costCenterId: string; percentage: string }> });
+    const [lines, setLines] = useState([emptyJournalLine(), emptyJournalLine()]);
     const [accountCode, setAccountCode] = useState("");
     const [accountName, setAccountName] = useState("");
     const [accountParent, setAccountParent] = useState("");
@@ -6341,11 +6342,12 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const debitTotal = sum(lines.map((line) => Number(line.debit) || 0));
     const creditTotal = sum(lines.map((line) => Number(line.credit) || 0));
     const fmt = (value: number) => formatMoney(value);
-    const clearEntry = () => { setDescription(""); setDate(today()); setLines([{ account: "", note: "", debit: "", credit: "", costCenterId: "" }, { account: "", note: "", debit: "", credit: "", costCenterId: "" }]); setShowEntry(false); };
+    const clearEntry = () => { setDescription(""); setDate(today()); setLines([emptyJournalLine(), emptyJournalLine()]); setShowEntry(false); };
     const saveEntry = async (event: FormEvent) => {
       event.preventDefault();
-      const clean = lines.map((line) => ({ account: line.account, note: line.note, debit: Number(line.debit) || 0, credit: Number(line.credit) || 0, ...(enableCostCenters && line.costCenterId ? { costCenterId: line.costCenterId } : {}) }));
+      const clean = lines.map((line) => ({ account: line.account, note: line.note, debit: Number(line.debit) || 0, credit: Number(line.credit) || 0, ...(enableCostCenters ? { costCenterAllocations: line.costCenterAllocations.filter((row) => row.costCenterId).map((row) => ({ costCenterId: row.costCenterId, percentage: Number(row.percentage) })) } : {}) }));
       if (clean.some((line) => !line.account || ((line.debit > 0) === (line.credit > 0)))) return feedback("اختر حسابًا وأدخل مدينًا أو دائنًا واحدًا لكل سطر.", "error");
+      if (enableCostCenters && lines.some((line) => { const selected=line.costCenterAllocations.filter((row)=>row.costCenterId); return selected.length>0 && (selected.some((row)=>!Number.isFinite(Number(row.percentage))||Number(row.percentage)<=0||Number(row.percentage)>100) || Math.abs(selected.reduce((sum,row)=>sum+Number(row.percentage),0)-100)>0.01); })) return feedback("يجب أن يساوي إجمالي نسب مراكز التكلفة في كل سطر 100%.", "error");
       if (debitTotal <= 0 || Math.abs(debitTotal - creditTotal) > 0.001) return feedback("القيد غير متزن: المدين يجب أن يساوي الدائن.", "error");
       if (!(await run("finance.entry.save", { entry: { id: makeId(), no: "", date, description, source: "يدوي", lines: clean, total: debitTotal, status: approvalRequired ? "معلق" : "تمت", createdAt: new Date().toISOString() } }))) return;
       clearEntry(); setApprovalRequired(false);
@@ -6513,10 +6515,10 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           </div>
           {showEntry && <form className="erp-finance-entry" onSubmit={saveEntry}>
             <div className="erp-form-grid"><Field label="التاريخ"><TextInput type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></Field><Field label="البيان"><TextInput value={description} onChange={(e) => setDescription(e.target.value)} /></Field><label className="erp-finance-check"><input type="checkbox" checked={approvalRequired} onChange={(e) => setApprovalRequired(e.target.checked)} /> يتطلب اعتمادًا قبل الترحيل</label></div>
-            <DataTable headers={enableCostCenters ? ["الحساب", "مركز التكلفة", "البيان", "مدين", "دائن", ""] : ["الحساب", "البيان", "مدين", "دائن", ""]}>
+            <DataTable headers={enableCostCenters ? ["الحساب", "مراكز التكلفة / النسب", "البيان", "مدين", "دائن", ""] : ["الحساب", "البيان", "مدين", "دائن", ""]}>
               {lines.map((line, index) => <tr key={index}>
                 <td><SelectInput value={line.account} onChange={(e) => setLines((old) => old.map((x, i) => i === index ? { ...x, account: e.target.value } : x))}><option value="">اختر حسابًا</option>{leafAccounts.map((a) => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</SelectInput></td>
-                {enableCostCenters && <td><SelectInput value={line.costCenterId || ""} onChange={(e) => setLines((old) => old.map((x, i) => i === index ? { ...x, costCenterId: e.target.value } : x))}><option value="">بدون مركز</option>{(snapshot.costCenters || []).filter((center) => center.active).map((center) => <option key={center.id} value={center.id}>{center.code} · {center.name}</option>)}</SelectInput></td>}
+                {enableCostCenters && <td><div style={{display:"grid",gap:6,minWidth:190}}>{line.costCenterAllocations.map((allocation,allocationIndex)=><div key={allocationIndex} style={{display:"grid",gridTemplateColumns:"minmax(100px,1fr) 70px auto",gap:4}}><SelectInput value={allocation.costCenterId} onChange={(event)=>setLines(old=>old.map((row,rowIndex)=>rowIndex===index?{...row,costCenterAllocations:row.costCenterAllocations.map((item,itemIndex)=>itemIndex===allocationIndex?{...item,costCenterId:event.target.value}:item)}:row))}><option value="">اختر مركزًا</option>{snapshot.costCenters.filter((center)=>center.active).map((center)=><option key={center.id} value={center.id}>{center.code} · {center.name}</option>)}</SelectInput><TextInput type="number" min="0.01" max="100" step="0.01" value={allocation.percentage} onChange={(event)=>setLines(old=>old.map((row,rowIndex)=>rowIndex===index?{...row,costCenterAllocations:row.costCenterAllocations.map((item,itemIndex)=>itemIndex===allocationIndex?{...item,percentage:event.target.value}:item)}:row))}/><Action type="button" kind="danger" onClick={()=>setLines(old=>old.map((row,rowIndex)=>rowIndex===index?{...row,costCenterAllocations:row.costCenterAllocations.filter((_,itemIndex)=>itemIndex!==allocationIndex)}:row))}>×</Action></div>)}<Action type="button" kind="secondary" onClick={()=>setLines(old=>old.map((row,rowIndex)=>rowIndex===index?{...row,costCenterAllocations:[...row.costCenterAllocations,{costCenterId:"",percentage:"0"}]}:row))}>+ توزيع</Action>{line.costCenterAllocations.some((row)=>row.costCenterId)&&<small>المجموع: {line.costCenterAllocations.filter((row)=>row.costCenterId).reduce((sum,row)=>sum+(Number(row.percentage)||0),0).toFixed(2)}%</small>}</div></td>}
                 <td><TextInput value={line.note} onChange={(e) => setLines((old) => old.map((x, i) => i === index ? { ...x, note: e.target.value } : x))} /></td>
                 <td><TextInput type="number" min="0" step="0.01" value={line.debit} onChange={(e) => setLines((old) => old.map((x, i) => i === index ? { ...x, debit: e.target.value, credit: e.target.value ? "" : x.credit } : x))} /></td>
                 <td><TextInput type="number" min="0" step="0.01" value={line.credit} onChange={(e) => setLines((old) => old.map((x, i) => i === index ? { ...x, credit: e.target.value, debit: e.target.value ? "" : x.debit } : x))} /></td>
@@ -6524,7 +6526,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
               </tr>)}
             </DataTable>
             <div className="erp-finance-total"><span>المدين: {fmt(debitTotal)}</span><span>الدائن: {fmt(creditTotal)}</span><b>{Math.abs(debitTotal-creditTotal)<0.001 && debitTotal>0 ? "القيد متزن" : "القيد غير متزن"}</b></div>
-            <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => setLines((old) => [...old, { account: "", note: "", debit: "", credit: "", costCenterId: "" }])}>+ إضافة سطر</Action><Action type="submit">حفظ وترحيل القيد</Action></div>
+            <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => setLines((old) => [...old, emptyJournalLine()])}>+ إضافة سطر</Action><Action type="submit">حفظ وترحيل القيد</Action></div>
           </form>}
           <DataTable headers={["رقم القيد اليومي", "المصدر / البيان", "المرجع", "التاريخ", "المبلغ", "الحالة"]}>
             {journals.map((entry) => <tr key={entry.id}><td>{entry.no}</td><td>{entry.description || entry.source}</td><td>{journalReference(entry)}</td><td>{dateText(entry.date)}</td><td>{fmt(entry.total)}</td><td>{entry.status}</td></tr>)}
