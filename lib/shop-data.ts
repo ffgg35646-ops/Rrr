@@ -900,6 +900,30 @@ function findItem(state: ShopSnapshot, id: string, includeOff = false) {
   return item;
 }
 
+function resolveItemUnit(item: ShopItem, unitId?: string) {
+  if (!unitId || unitId === "base") {
+    return { id: undefined, name: String(item.unit || "قطعة"), factor: 1, barcode: String(item.bar || "") };
+  }
+  const unit = (item.units || []).find((entry) => entry.id === unitId);
+  if (!unit) throw new Error("وحدة الصنف المحددة غير موجودة؛ حدّث بيانات المنتج واختر وحدة صحيحة.");
+  return { id: unit.id, name: unit.name, factor: Number(unit.conversionFactor), barcode: unit.barcode };
+}
+
+function normalizeItemUnitLine(item: ShopItem, line: InvoiceLine): InvoiceLine {
+  if (line.unitId) {
+    const unit = resolveItemUnit(item, line.unitId);
+    return { ...line, unitId: unit.id, unit: unit.name, unitFactor: unit.factor, unitBarcode: unit.barcode };
+  }
+  const matching = (item.units || []).find((entry) => entry.name === line.unit);
+  if (matching) {
+    const unit = resolveItemUnit(item, matching.id);
+    return { ...line, unitId: unit.id, unit: unit.name, unitFactor: unit.factor, unitBarcode: unit.barcode };
+  }
+  // Older invoices/quotes stored only a free-text unit. Keep their historical
+  // display, but treat them as base-unit quantities; new UI paths always send unitId.
+  return { ...line, unit: String(line.unit || item.unit || "قطعة"), unitFactor: 1, unitBarcode: String(item.bar || "") };
+}
+
 function findParty(state: ShopSnapshot, id: string, kind?: 0 | 1, includeOff = false) {
   const party = state.parties.find((entry) => entry.id === id && (includeOff || !entry.off));
   if (!party || (kind !== undefined && party.c !== kind)) throw new Error("الحساب غير موجود أو نوعه غير صحيح.");
@@ -1788,6 +1812,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!item || !String(item.n || "").trim() || !String(item.code || "").trim()) throw new Error("اسم الصنف والكود مطلوبان.");
       const kind = item.kind === "service" || item.kind === "composite" ? item.kind : "stock";
       const variants = Array.isArray(item.variants) ? item.variants : [];
+      const units = Array.isArray(item.units) ? item.units : [];
       const components = Array.isArray(item.components) ? item.components : [];
       if (kind !== "stock" && variants.length) throw new Error("الخدمات والمنتجات المجمعة لا تستخدم متغيرات مقاس/لون؛ أزل المتغيرات قبل تغيير النوع.");
       if (kind !== "service" && !variants.length && !/^\d+$/.test(String(item.bar || ""))) throw new Error("أدخل باركودًا رقميًا للصنف.");
@@ -1815,7 +1840,30 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       }
       const otherItems = state.items.filter((entry) => entry.id !== item.id);
       const usedCodes = new Set(otherItems.flatMap((entry) => [entry.code, ...(entry.variants || []).map((variant) => variant.code)]).filter(Boolean));
-      const usedBarcodes = new Set(otherItems.flatMap((entry) => [entry.bar, ...(entry.variants || []).map((variant) => variant.bar)]).filter(Boolean));
+      const usedBarcodes = new Set(otherItems.flatMap((entry) => [
+        entry.bar, ...(entry.variants || []).map((variant) => variant.bar), ...(entry.units || []).map((unit) => unit.barcode)
+      ]).filter(Boolean));
+      const ownUnitIds = new Set<string>();
+      const ownUnitNames = new Set<string>();
+      const ownUnitBarcodes = new Set<string>();
+      for (const unit of units) {
+        const unitId = String(unit.id || "").trim();
+        const unitName = String(unit.name || "").trim();
+        const unitBarcode = String(unit.barcode || "").trim();
+        const factor = Number(unit.conversionFactor);
+        if (!unitId || !unitName || unitName === String(item.unit || "قطعة").trim() ||
+            !Number.isFinite(factor) || factor <= 0 || !/^\\d+$/.test(unitBarcode)) {
+          throw new Error("كل وحدة إضافية تحتاج اسمًا مختلفًا، ومعامل تحويل أكبر من صفر، وباركودًا رقميًا.");
+        }
+        if (ownUnitIds.has(unitId) || ownUnitNames.has(unitName.toLowerCase()) ||
+            ownUnitBarcodes.has(unitBarcode) || usedBarcodes.has(unitBarcode) ||
+            unitBarcode === String(item.bar || "").trim()) {
+          throw new Error("أسماء الوحدات ومعرفاتها وباركوداتها يجب أن تكون فريدة.");
+        }
+        ownUnitIds.add(unitId);
+        ownUnitNames.add(unitName.toLowerCase());
+        ownUnitBarcodes.add(unitBarcode);
+      }
       const ownVariantIds = new Set<string>();
       const ownVariantCodes = new Set<string>();
       const ownVariantBarcodes = new Set<string>();
@@ -1824,7 +1872,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           throw new Error("كل متغير يحتاج لونًا ومقاسًا وكودًا وباركودًا رقميًا.");
         }
         if (ownVariantIds.has(variant.id) || ownVariantCodes.has(variant.code) || usedCodes.has(variant.code) ||
-            ownVariantBarcodes.has(variant.bar) || usedBarcodes.has(variant.bar) || variant.bar === String(item.bar || "")) {
+            ownVariantBarcodes.has(variant.bar) || usedBarcodes.has(variant.bar) || ownUnitBarcodes.has(variant.bar) || variant.bar === String(item.bar || "")) {
           throw new Error("أكواد أو باركودات المتغيرات يجب أن تكون فريدة.");
         }
         ownVariantIds.add(variant.id);
@@ -1861,7 +1909,15 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         n: String(item.n).trim(),
         bar: String(item.bar || "").trim(),
         cat: String(item.cat || "").trim(),
-        unit: String(item.unit || "قطعة"),
+        unit: String(item.unit || "قطعة").trim(),
+        units: units.map((unit) => ({
+          id: String(unit.id).trim(),
+          name: String(unit.name).trim(),
+          conversionFactor: Number(unit.conversionFactor),
+          barcode: String(unit.barcode).trim(),
+          ...(Number.isFinite(Number(unit.price)) && Number(unit.price) >= 0 ? { price: Number(unit.price) } : {}),
+          ...(Number.isFinite(Number(unit.cost)) && Number(unit.cost) >= 0 ? { cost: Number(unit.cost) } : {})
+        })),
         kind,
         components: cleanComponents,
         cost: Math.round(recipeCost * 100) / 100,
