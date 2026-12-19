@@ -192,3 +192,117 @@ test("customer receipt rejects allocations above the receipt amount or invoice d
   assert.equal(state.vouchers.length, 0);
   assert.equal(Number(state.docs.find((doc) => doc.id === "payment-sale-invoice").paidAmount || 0), 0);
 });
+
+
+test("customer invoice can be settled in separate cash and multiple named bank treasuries", () => {
+  let state = stateWithOpenCustomerInvoice();
+  state.financeAccounts.push({ code: "1104", name: "بنك الراجحي", parent: "11", active: true });
+  state.treasuries.push({
+    id: "bank-main-payment-test",
+    name: "الحساب البنكي الرئيسي",
+    code: "1102",
+    type: "bank",
+    branchId: "branch-main",
+    receive: true,
+    issue: true,
+    active: true
+  });
+  state.treasuries.push({
+    id: "bank-rajhi-payment-test",
+    name: "بنك الراجحي",
+    code: "1104",
+    type: "bank",
+    branchId: "branch-main",
+    receive: true,
+    issue: true,
+    active: true
+  });
+  state.systemSettings.preferences.paymentMethods = [
+    { id: "cash-method", name: "نقدي", accountType: "الخزائن النقدية", treasuryId: "treasury-main" },
+    { id: "main-bank-method", name: "تحويل بنكي رئيسي", accountType: "الحسابات البنكية", treasuryId: "bank-main-payment-test" },
+    { id: "rajhi-method", name: "بنك الراجحي", accountType: "الحسابات البنكية", treasuryId: "bank-rajhi-payment-test" }
+  ];
+
+  state = applyShopOperation(state, operation("voucher.create", {
+    voucher: {
+      id: "named-cash-payment",
+      type: "قبض من عميل",
+      partyId: "payment-customer",
+      branchId: "branch-main",
+      parts: [10, 0, 0],
+      paymentLines: [{
+        account: 0,
+        amount: 10,
+        paymentMethodId: "cash-method",
+        methodName: "نقدي",
+        treasuryId: "treasury-main",
+        treasuryName: "الخزنة الرئيسية"
+      }],
+      note: "الدفعة النقدية الأولى",
+      date: "2026-12-16",
+      allocations: [{ invoiceId: "payment-sale-invoice", amount: 10 }]
+    }
+  }, "named-cash-payment-create"));
+
+  assert.equal(state.parties.find((party) => party.id === "payment-customer").bal, 10);
+  assert.equal(state.docs.find((doc) => doc.id === "payment-sale-invoice").paidAmount, 10);
+  assert.equal(state.balances[0], 10);
+  assert.equal(state.vouchers.find((voucher) => voucher.id === "named-cash-payment").paymentLines[0].methodName, "نقدي");
+
+  state = applyShopOperation(state, operation("voucher.create", {
+    voucher: {
+      id: "named-bank-payment",
+      type: "قبض من عميل",
+      partyId: "payment-customer",
+      branchId: "branch-main",
+      parts: [0, 10, 0],
+      paymentLines: [
+        {
+          account: 1,
+          amount: 5,
+          paymentMethodId: "main-bank-method",
+          methodName: "تحويل بنكي رئيسي",
+          treasuryId: "bank-main-payment-test",
+          treasuryName: "الحساب البنكي الرئيسي"
+        },
+        {
+          account: 1,
+          amount: 5,
+          paymentMethodId: "rajhi-method",
+          methodName: "بنك الراجحي",
+          treasuryId: "bank-rajhi-payment-test",
+          treasuryName: "بنك الراجحي"
+        }
+      ],
+      note: "الدفعة البنكية الثانية",
+      date: "2026-12-16",
+      allocations: [{ invoiceId: "payment-sale-invoice", amount: 10 }]
+    }
+  }, "named-bank-payment-create"));
+
+  const invoice = state.docs.find((doc) => doc.id === "payment-sale-invoice");
+  const bankVoucher = state.vouchers.find((voucher) => voucher.id === "named-bank-payment");
+  const bankJournal = state.journalEntries.find((entry) => entry.id === "voucher-journal:named-bank-payment");
+  assert.equal(invoice.paidAmount, 20);
+  assert.equal(state.parties.find((party) => party.id === "payment-customer").bal, 0);
+  assert.equal(state.balances[0], 10);
+  assert.equal(state.balances[1], 10);
+  assert.deepEqual(bankVoucher.paymentLines.map((line) => line.methodName), ["تحويل بنكي رئيسي", "بنك الراجحي"]);
+  assert.equal(bankJournal.lines.find((line) => line.account === "1102").debit, 5);
+  assert.equal(bankJournal.lines.find((line) => line.account === "1104").debit, 5);
+  assert.equal(bankJournal.lines.reduce((sum, line) => sum + line.debit, 0), 10);
+  assert.equal(bankJournal.lines.reduce((sum, line) => sum + line.credit, 0), 10);
+
+  state = applyShopOperation(state, operation("voucher.cancel", {
+    voucherId: "named-bank-payment",
+    cancelledBy: "manager-1"
+  }, "named-bank-payment-cancel"));
+
+  assert.equal(state.docs.find((doc) => doc.id === "payment-sale-invoice").paidAmount, 10);
+  assert.equal(state.parties.find((party) => party.id === "payment-customer").bal, 10);
+  assert.equal(state.balances[1], 0);
+  const reversal = state.journalEntries.find((entry) => entry.reversalOf === bankJournal.id);
+  assert.ok(reversal);
+  assert.equal(reversal.lines.find((line) => line.account === "1102").credit, 5);
+  assert.equal(reversal.lines.find((line) => line.account === "1104").credit, 5);
+});
