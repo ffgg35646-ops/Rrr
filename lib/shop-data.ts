@@ -4141,13 +4141,15 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
             throw new Error("تعديل أسعار عروض الأسعار معطل؛ استخدم السعر المعتمد أو سعر العرض الساري.");
           }
         }
+        const normalizedUnit = normalizeItemUnitLine(item, line);
+        const unitFactor = Number(normalizedUnit.unitFactor || 1);
         return {
-          ...line,
+          ...normalizedUnit,
           q: Number(line.q),
           p: Number(line.p),
-          cost: Math.max(0, Number(variant?.cost ?? item.cost) || 0),
+          cost: Math.max(0, Number(variant?.cost ?? item.cost) || 0) * unitFactor,
           description: String(line.description || item.n || "").slice(0, 500),
-          unit: String(line.unit || item.unit || "—").slice(0, 40),
+          unit: String(normalizedUnit.unit || item.unit || "—").slice(0, 40),
           discount: rawDiscount,
           discountType,
           taxId: selectedTax ? String(selectedTax.id || "") : "",
