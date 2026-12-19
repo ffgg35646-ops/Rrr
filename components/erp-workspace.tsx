@@ -1282,6 +1282,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [invoicePay, setInvoicePay] = useState("-1");
     const [invoiceDate, setInvoiceDate] = useState(today());
     const [conversionCart, setConversionCart] = useState<InvoiceLine[]>([]);
+    const selected = snapshot.quotes.find((quote) => quote.id === selectedId) || null;
     const conversionGross = Math.round(sum(conversionCart.map((line) => Number(line.q) * Number(line.p))) * 100) / 100;
     const conversionLineDiscount = Math.round(sum(conversionCart.map((line) => {
       const base = Number(line.q) * Number(line.p);
@@ -1301,7 +1302,6 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const conversionDiscount = Math.round((conversionLineDiscount + conversionInvoiceDiscount) * 100) / 100;
     const conversionTotal = Math.round(Math.max(0, conversionGross - conversionDiscount + conversionTax - conversionIncludedTax) * 100) / 100;
 
-    const selected = snapshot.quotes.find((quote) => quote.id === selectedId) || null;
     const activeCustomer = activeParties.filter((party) => party.c === 1 && (!quoteBranchPartnerList || !party.partnerList || party.partnerList === quoteBranchPartnerList));
     const currentItem = quoteItems.find((item) => item.id === itemId);
     const currentVariant = currentItem?.variants?.find((variant) => variant.id === variantId && !variant.off);
