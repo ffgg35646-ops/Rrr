@@ -6222,6 +6222,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [treasuryIssue, setTreasuryIssue] = useState(true);
     const [centerCode, setCenterCode] = useState("");
     const [centerName, setCenterName] = useState("");
+    const [centerParentId, setCenterParentId] = useState("");
     const [editingCenterId, setEditingCenterId] = useState("");
     const [centerActive, setCenterActive] = useState(true);
     const [periodName, setPeriodName] = useState("");
@@ -6395,12 +6396,19 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     };
     const saveCenter = async (event: FormEvent) => {
       event.preventDefault();
-      if (!(await run("finance.center.save", { center: { id: editingCenterId || makeId(), code: centerCode, name: centerName, active: centerActive } }))) return;
-      setCenterCode(""); setCenterName(""); setEditingCenterId(""); setCenterActive(true);
+      if (!(await run("finance.center.save", { center: { id: editingCenterId || makeId(), code: centerCode, name: centerName, parentId: centerParentId || undefined, active: centerActive } }))) return;
+      setCenterCode(""); setCenterName(""); setCenterParentId(""); setEditingCenterId(""); setCenterActive(true);
     };
     const editCenter = (center: ShopSnapshot["costCenters"][number]) => {
-      setEditingCenterId(center.id); setCenterCode(center.code); setCenterName(center.name); setCenterActive(center.active);
+      setEditingCenterId(center.id); setCenterCode(center.code); setCenterName(center.name); setCenterParentId(center.parentId || ""); setCenterActive(center.active);
     };
+    const beginSubCenter = (parent: ShopSnapshot["costCenters"][number]) => {
+      setEditingCenterId(""); setCenterCode(""); setCenterName(""); setCenterParentId(parent.id); setCenterActive(true);
+    };
+    const centerRows = (parentId?: string, depth = 0): ReactNode[] => (snapshot.costCenters || []).filter((center) => (center.parentId || "") === (parentId || "")).map((center) => <Fragment key={center.id}>
+      <tr><td>{center.code}</td><td><span style={{paddingInlineStart:depth*18}}>{depth ? "↳ " : ""}{center.name}</span></td><td>{center.active ? "نشط" : "موقوف"}</td><td><Action kind="secondary" onClick={() => editCenter(center)}>تعديل</Action> <Action kind="secondary" onClick={() => beginSubCenter(center)}>+ فرعي</Action> <Action kind="secondary" onClick={() => void run("finance.center.save", { center: { ...center, active: !center.active } })}>{center.active ? "إيقاف" : "تفعيل"}</Action> <Action kind="danger" onClick={() => void run("finance.center.delete", { centerId: center.id })}>حذف</Action></td></tr>
+      {centerRows(center.id, depth + 1)}
+    </Fragment>);
     const savePeriod = async (event: FormEvent) => {
       event.preventDefault();
       if (!(await run("finance.period.close", { name: periodName, date: periodDate }))) return;
@@ -6549,13 +6557,17 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           {!(snapshot.journalEntries || []).some((entry) => entry.status === "معلق") && <Empty>لا توجد أذونات مالية معلقة.</Empty>}
         </DataTable>}
         {tab === "centers" && <>
-          <form className="erp-form-grid" onSubmit={saveCenter}>
-            <Field label="كود المركز"><TextInput value={centerCode} onChange={(event) => setCenterCode(event.target.value)} required /></Field>
-            <Field label="اسم مركز التكلفة"><TextInput value={centerName} onChange={(event) => setCenterName(event.target.value)} required /></Field>
-            <Field label="الحالة"><SelectInput value={centerActive ? "active" : "inactive"} onChange={(event) => setCenterActive(event.target.value === "active")}><option value="active">نشط</option><option value="inactive">موقوف</option></SelectInput></Field>
-            <div className="erp-form-actions"><Action type="submit">{editingCenterId ? "حفظ التعديل" : "إضافة مركز تكلفة"}</Action>{editingCenterId && <Action type="button" kind="secondary" onClick={() => { setEditingCenterId(""); setCenterCode(""); setCenterName(""); setCenterActive(true); }}>إلغاء التعديل</Action>}</div>
-          </form>
-          <DataTable headers={["الكود", "مركز التكلفة", "الحالة", "الإجراءات"]}>{(snapshot.costCenters || []).map((center) => <tr key={center.id}><td>{center.code}</td><td>{center.name}</td><td>{center.active ? "نشط" : "موقوف"}</td><td><Action kind="secondary" onClick={() => editCenter(center)}>تعديل</Action> <Action kind="secondary" onClick={() => void run("finance.center.save", { center: { ...center, active: !center.active } })}>{center.active ? "إيقاف" : "تفعيل"}</Action></td></tr>)}{!(snapshot.costCenters || []).length && <Empty>لا توجد مراكز تكلفة.</Empty>}</DataTable>
+          {!enableCostCenters ? <div className="erp-message">مراكز التكلفة غير مفعّلة. فعّلها من الإعدادات ← المحاسبة ثم احفظ الإعدادات قبل إنشاء المراكز أو استخدامها.</div> : <>
+            <form className="erp-form-grid" onSubmit={saveCenter}>
+              <Field label="نوع المركز"><SelectInput value={centerParentId ? "child" : "main"} onChange={(event) => setCenterParentId(event.target.value === "child" ? centerParentId || snapshot.costCenters.find((center) => center.active && !center.parentId)?.id || "" : "")}><option value="main">رئيسي</option><option value="child">فرعي</option></SelectInput></Field>
+              <Field label="المركز الرئيسي"><SelectInput value={centerParentId} onChange={(event) => setCenterParentId(event.target.value)}><option value="">بدون · مركز رئيسي</option>{(snapshot.costCenters || []).filter((center) => center.active && center.id !== editingCenterId).map((center) => <option key={center.id} value={center.id}>{center.code} · {center.name}</option>)}</SelectInput></Field>
+              <Field label="كود المركز"><TextInput value={centerCode} onChange={(event) => setCenterCode(event.target.value)} required /></Field>
+              <Field label="اسم مركز التكلفة"><TextInput value={centerName} onChange={(event) => setCenterName(event.target.value)} required /></Field>
+              <Field label="الحالة"><SelectInput value={centerActive ? "active" : "inactive"} onChange={(event) => setCenterActive(event.target.value === "active")}><option value="active">نشط</option><option value="inactive">موقوف</option></SelectInput></Field>
+              <div className="erp-form-actions"><Action type="submit">{editingCenterId ? "حفظ التعديل" : centerParentId ? "إضافة مركز فرعي" : "إضافة مركز رئيسي"}</Action><Action type="button" kind="secondary" onClick={() => { setEditingCenterId(""); setCenterCode(""); setCenterName(""); setCenterParentId(""); setCenterActive(true); }}>تفريغ النموذج</Action></div>
+            </form>
+            <DataTable headers={["الكود", "مركز التكلفة", "الحالة", "الإجراءات"]}>{centerRows()}{!(snapshot.costCenters || []).length && <Empty>لا توجد مراكز تكلفة. أضف مركزًا رئيسيًا ثم أضف المراكز الفرعية تحته.</Empty>}</DataTable>
+          </>}
         </>}
         {tab === "periods" && <>
           <form className="erp-form-grid" onSubmit={savePeriod}><Field label="اسم الفترة"><TextInput value={periodName} onChange={(e) => setPeriodName(e.target.value)} required /></Field><Field label="إقفال حتى تاريخ"><TextInput type="date" value={periodDate} onChange={(e) => setPeriodDate(e.target.value)} required /></Field><div className="erp-form-actions"><Action type="submit" kind="danger">إقفال الفترة</Action></div></form>
