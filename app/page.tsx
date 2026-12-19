@@ -13,7 +13,7 @@ import SyncWorkspaceScreen from "@/components/sync-workspace-screen";
 import SystemLogo from "@/components/system-logo";
 import LicenseGate, { type LicenseStatus } from "@/components/license-gate";
 import LicenseHomeCard from "@/components/license-home-card";
-import { licenseApiUrl } from "@/lib/license-server";
+import { licenseApiUrl, LICENSE_SERVER_BASE_URL } from "@/lib/license-server";
 import { DEFAULT_PLATFORM_CATALOG, normalisePlatformCatalog, pagesForDomain, type PlatformCatalog } from "@/lib/platform-catalog";
 
 const PAGE_ICONS: Record<string, string> = {
@@ -198,6 +198,7 @@ export default function HomePage() {
   const [loginError, setLoginError] = useState("");
   const [loginNotice, setLoginNotice] = useState("");
   const [localFirstSetupNeeded, setLocalFirstSetupNeeded] = useState(false);
+  const [showLocalFirstSetup, setShowLocalFirstSetup] = useState(false);
   const [localFirstUsername, setLocalFirstUsername] = useState("admin");
   const [localFirstPassword, setLocalFirstPassword] = useState("");
   const [localFirstConfirmPassword, setLocalFirstConfirmPassword] = useState("");
@@ -906,16 +907,9 @@ export default function HomePage() {
           await db.kv.delete("manualSyncRequestedAt");
           let users = await db.localUsers.toArray();
           if (!users.length) {
-            const salt = makeId().replace(/-/g, "");
-            const passwordHash = await passwordDigest("1234", salt);
-            const now = new Date().toISOString();
-            const firstAdmin: LocalUserRecord = {
-              id: makeId(), username: "admin", role: "admin", salt, passwordHash,
-              active: true, mustChangePassword: true, createdAt: now, updatedAt: now
-            };
-            await db.localUsers.add(firstAdmin);
-            await db.kv.put({ key: "localDeviceAdminId", value: firstAdmin.id });
-            users = [firstAdmin];
+            // A fresh Windows installation must explicitly create its first local owner.
+            // Never create a predictable factory administrator/password.
+            setLocalFirstSetupNeeded(true);
           }
           let localDeviceAdminId = String((await db.kv.get("localDeviceAdminId"))?.value || "");
           if (!localDeviceAdminId) {
@@ -1359,6 +1353,7 @@ export default function HomePage() {
       await db.kv.put({ key: "auth", value: session });
       setLocalUsers([firstAdmin]); setSelectedLocalUser(firstAdmin.id);
       setLocalFirstSetupNeeded(false);
+      setShowLocalFirstSetup(false);
       setLocalFirstPassword(""); setLocalFirstConfirmPassword("");
       setLicenseStatus("trial"); setAuth(session);
       setSyncMessage("تم إنشاء حساب المدير المحلي وتأمين البرنامج.");
@@ -1576,7 +1571,7 @@ export default function HomePage() {
   const weekMax = Math.max(1, ...snapshot.week);
   const weekday = new Intl.DateTimeFormat("ar-EG", { weekday: "short" });
 
-  if (!auth && localFirstSetupNeeded) {
+  if (!auth && localFirstSetupNeeded && showLocalFirstSetup) {
     return (
       <div className="login-screen">
         <form className="login-card auth-card" onSubmit={completeLocalFirstSetup}>
@@ -1647,8 +1642,8 @@ export default function HomePage() {
             <p>مبيعاتك ومخزونك وحساباتك في مكان واحد — من الكمبيوتر أو الموبايل.</p>
             <ul><li><i>▤</i> فواتير البيع والشراء والمرتجعات في ثواني</li><li><i>⬡</i> مخزونك كل فروعك لحظة بلحظة</li><li><i>▣</i> الخزينة وحسابات العملاء والموردين والتقارير</li></ul>
             <div className="system-login-divider" /><p className="system-login-new">جديد على السيستم؟</p>
-            <a className="system-trial-link" href="/signup"><span>🚀</span><span><small>ما عندكش حساب؟</small><b>جرّب مجانًا 7 أيام</b></span><i>‹</i></a>
-            <a className="system-training-link" href="/training">▶　إزاي تبدأ؟ شاهد الفيديو</a>
+            {isDesktopApp ? (localFirstSetupNeeded ? <button type="button" className="system-trial-link" onClick={() => setShowLocalFirstSetup(true)}><span>🚀</span><span><small>أول استخدام على هذا الكمبيوتر</small><b>جرّب مجانًا 7 أيام</b></span><i>‹</i></button> : null) : <a className="system-trial-link" href="/signup"><span>🚀</span><span><small>ما عندكش حساب؟</small><b>جرّب مجانًا 7 أيام</b></span><i>‹</i></a>}
+            <a className="system-training-link" href={isDesktopApp ? LICENSE_SERVER_BASE_URL + "/training" : "/training"} target={isDesktopApp ? "_blank" : undefined} rel={isDesktopApp ? "noreferrer" : undefined}>▶　إزاي تبدأ؟ شاهد الفيديو</a>
           </section>
           <form className="system-login-card" onSubmit={handleLogin}>
             <h2>تسجيل الدخول</h2><p>نظام إدارة الأعمال — النسخة الإلكترونية</p>
@@ -1656,14 +1651,13 @@ export default function HomePage() {
               <button type="button" className={loginMode==="online"?"active":""} onClick={()=>setLoginMode("online")}>دخول كمالك</button>
               <button type="button" className={loginMode==="local"?"active":""} onClick={()=>setLoginMode("local")}>دخول كمستخدم</button>
             </div>
-            {loginMode==="local" ? <label className="field">المستخدم المحلي<select className="login-input" value={selectedLocalUser} onChange={e=>setSelectedLocalUser(e.target.value)}>{localUsers.map(user=><option key={user.id} value={user.id}>{user.username} · {user.role==="admin"?"مدير":(user.role||"مستخدم")}</option>)}</select></label> : <label className="field">البريد الإلكتروني<input className="login-input" type="text" value={loginUsername} onChange={e=>setLoginUsername(e.target.value)} autoComplete="username" required /></label>}
+            {loginMode==="local" ? <label className="field">المستخدم المحلي<select className="login-input" value={selectedLocalUser} onChange={e=>setSelectedLocalUser(e.target.value)} disabled={!localUsers.length}><option value="">{localUsers.length ? "اختر المستخدم" : "لا يوجد مدير محلي بعد"}</option>{localUsers.map(user=><option key={user.id} value={user.id}>{user.username} · {user.role==="admin"?"مدير":(user.role||"مستخدم")}</option>)}</select></label> : <label className="field">البريد الإلكتروني<input className="login-input" type="text" value={loginUsername} onChange={e=>setLoginUsername(e.target.value)} autoComplete="username" required /></label>}
             <label className="field">كلمة المرور<input className="login-input" type="password" value={loginPassword} onChange={e=>setLoginPassword(e.target.value)} autoComplete="current-password" required /></label>
             {loginNotice&&<div className="login-success auth-notice" role="status">{loginNotice}</div>}{loginError&&<div className="login-error" role="alert">{loginError}</div>}
             {loginMode==="online"&&loginError.includes("تأكيد بريدك")&&<a className="auth-button-link" href="/verify-email">إعادة إرسال رابط تأكيد الحساب</a>}
             {loginMode==="online"&&<a className="system-forgot-link" href="/forgot-password">نسيت كلمة المرور؟</a>}
-            <button className="system-login-submit" disabled={loginBusy}>{loginBusy?"جارٍ تسجيل الدخول...":"تسجيل الدخول　←"}</button>
-            {loginMode==="online"&&<div className="system-google-placeholder" aria-label="تسجيل Google غير مفعّل">G　 تسجيل الدخول باستخدام Google</div>}
-            {loginMode==="online"&&<p className="system-google-note">تسجيل Google غير مفعّل حاليًا. استخدم البريد الإلكتروني وكلمة المرور.</p>}
+            <button className="system-login-submit" disabled={loginBusy || (isDesktopApp && loginMode==="local" && !localUsers.length)}>{loginBusy?"جارٍ تسجيل الدخول...":"تسجيل الدخول　←"}</button>
+            {!isDesktopApp && loginMode==="online"&&<a className="system-google-placeholder" href="/api/auth/google" aria-label="تسجيل الدخول باستخدام Google">G　 تسجيل الدخول باستخدام Google</a>}
             {loginMode==="local"&&!isDesktopApp&&<div className="auth-links"><a href="/" target="_blank" rel="noreferrer">لدي حساب موقع — تسجيل الدخول</a><a href="/signup" target="_blank" rel="noreferrer">إنشاء حساب الموقع من المتصفح</a><small>حساب Windows المحلي منفصل. استخدم حساب الموقع لربط الجهاز ومزامنة البيانات.</small></div>}
             <div className="system-login-policies"><a href="/privacy">سياسة الخصوصية</a><a href="/refund">سياسة الإلغاء والاسترداد</a></div>
             <div className="login-foot">{isDesktopApp?"الدخول محلي؛ والمزامنة متاحة عند الاتصال بالإنترنت":isOnline?"متصل بالإنترنت":"غير متصل — الدخول المحلي متاح على هذا الجهاز فقط"}</div>
