@@ -177,6 +177,8 @@ export type ShopSnapshot = {
   // The active business domain travels with a complete snapshot replacement.
   businessDomainKey?: string;
   businessDomainName?: string;
+  businessStoreName?: string;
+  businessSpecialization?: string;
   name: string;
   balances: number[];
   week: number[];
