@@ -127,3 +127,39 @@ test("inventory hides purchase cost fields unless role permission is enabled", a
   assert.match(workspace, /canViewPurchaseCost&&<Field label="سعر الشراء"/);
   assert.match(workspace, /canViewPurchaseCost\?\["سعر الشراء"\]:\[\]/);
 });
+
+
+test("payment methods support editing, optional fixed cash or bank treasuries, and stored fee settings", () => {
+  assert.match(settings, /treasuriesForPaymentCategory/);
+  assert.match(settings, /الحسابات البنكية/);
+  assert.match(settings, /غير محدد · اختيار الحساب عند الدفع/);
+  assert.match(settings, /feeEnabled/);
+  assert.match(settings, /feeRate/);
+  assert.match(settings, /methods\.map\(x=>x\.id===m\.id\?\{\.\.\.x,name:e\.target\.value\}:x\)/);
+  assert.match(settings, /treasuryId:e\.target\.value/);
+});
+
+test("POS keeps named payment method and treasury per payment row and calculates tax before collecting", () => {
+  const start = workspace.indexOf("function PosScreen()");
+  const end = workspace.indexOf("\n  function ", start + 10);
+  const pos = workspace.slice(start, end);
+  assert.match(pos, /paymentMethodId\?: string/);
+  assert.match(pos, /buildPosPayment/);
+  assert.match(pos, /paymentTreasuriesForMethod/);
+  assert.match(pos, /part\.methodName \|\| posPaymentMethodsForUI\.find\(\(method\) => method\.id === part\.paymentMethodId\)/);
+  assert.match(pos, /const posTaxAmount = Math\.round\(\(posExclusiveTax \+ posIncludedTax\) \* 100\) \/ 100/);
+  assert.match(pos, /subtotal - cart\.discount \+ posExclusiveTax/);
+  assert.match(pos, /taxAmount: posTaxAmount/);
+  assert.match(pos, /taxIncludedAmount:/);
+  assert.match(pos, /الإجمالي شامل الضريبة/);
+});
+
+test("invoice collections can add several named payment methods and select the matching branch treasury", () => {
+  assert.match(invoice, /type ReceiptPaymentDraft/);
+  assert.match(invoice, /receiptPaymentLines\.map/);
+  assert.match(invoice, /\+ إضافة وسيلة دفع أخرى/);
+  assert.match(invoice, /paymentLines,/);
+  assert.match(invoice, /treasuryOptionsForMethod/);
+  assert.match(invoice, /paymentMethodId: method\.id/);
+  assert.match(invoice, /الحساب لا يطابق الحساب الثابت لطريقة/);
+});
