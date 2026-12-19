@@ -25,6 +25,8 @@ export type PlatformSystem = {
   enabled: boolean;
   pageIds: string[];
   pageLabels?: Record<string, string>;
+  businessNameLabel?: string;
+  businessSpecializationLabel?: string;
   dashboardCards: DashboardCard[];
 };
 
@@ -34,6 +36,8 @@ export type CustomDomain = {
   enabled: boolean;
   pageIds: string[];
   pageLabels?: Record<string, string>;
+  businessNameLabel?: string;
+  businessSpecializationLabel?: string;
   aliases?: string[];
 };
 
@@ -191,7 +195,7 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
     const saved = savedSystems.find((entry) => entry && typeof entry === "object" && String((entry as PlatformSystem).key) === item.key) as Partial<PlatformSystem> | undefined;
     if (!saved) return { ...item, pageLabels: {} };
     const pageIds = Array.isArray(saved.pageIds) ? [...new Set([...saved.pageIds.filter((id) => typeof id === "string"), "page:ملاحظاتي"])] : item.pageIds;
-    return { ...item, ...saved, key: item.key, targetPage: item.targetPage, pageIds, pageLabels: normalisePageLabels(saved.pageLabels, pageIds, pages), dashboardCards: Array.isArray(saved.dashboardCards) ? saved.dashboardCards.filter((card) => card && typeof card.id === "string" && typeof card.label === "string" && typeof card.targetPage === "string").map((card) => ({ ...card, icon: String(card.icon || "▣"), enabled: card.enabled !== false })) : item.dashboardCards };
+    return { ...item, ...saved, key: item.key, targetPage: item.targetPage, pageIds, businessNameLabel: String(saved.businessNameLabel || "اسم النشاط").trim().slice(0, 60) || "اسم النشاط", businessSpecializationLabel: String(saved.businessSpecializationLabel || "التخصص").trim().slice(0, 60) || "التخصص", pageLabels: normalisePageLabels(saved.pageLabels, pageIds, pages), dashboardCards: Array.isArray(saved.dashboardCards) ? saved.dashboardCards.filter((card) => card && typeof card.id === "string" && typeof card.label === "string" && typeof card.targetPage === "string").map((card) => ({ ...card, icon: String(card.icon || "▣"), enabled: card.enabled !== false })) : item.dashboardCards };
   });
   for (const raw of savedSystems) {
     if (!raw || typeof raw !== "object") continue;
@@ -199,7 +203,7 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
     if (typeof item.key !== "string" || !item.key.startsWith("custom-") || !item.name?.trim()) continue;
     if (!systems.some((entry) => entry.key === item.key)) {
       const pageIds = Array.isArray(item.pageIds) ? [...new Set(item.pageIds.filter((id) => pages.some((page) => page.id === id)))] : [];
-      systems.push({ ...item, name: item.name.trim(), targetPage: String(item.targetPage || ""), enabled: item.enabled !== false, pageIds, pageLabels: normalisePageLabels(item.pageLabels, pageIds, pages), dashboardCards: Array.isArray(item.dashboardCards) ? item.dashboardCards.filter((card) => card && typeof card.id === "string" && typeof card.label === "string" && typeof card.targetPage === "string").map((card) => ({ ...card, icon: String(card.icon || "▣"), enabled: card.enabled !== false })) : [] });
+      systems.push({ ...item, name: item.name.trim(), targetPage: String(item.targetPage || ""), enabled: item.enabled !== false, pageIds, businessNameLabel: String(item.businessNameLabel || "اسم النشاط").trim().slice(0, 60) || "اسم النشاط", businessSpecializationLabel: String(item.businessSpecializationLabel || "التخصص").trim().slice(0, 60) || "التخصص", pageLabels: normalisePageLabels(item.pageLabels, pageIds, pages), dashboardCards: Array.isArray(item.dashboardCards) ? item.dashboardCards.filter((card) => card && typeof card.id === "string" && typeof card.label === "string" && typeof card.targetPage === "string").map((card) => ({ ...card, icon: String(card.icon || "▣"), enabled: card.enabled !== false })) : [] });
     }
   }
   const seenCustomDomainNames = new Set<string>();
@@ -215,7 +219,7 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
       ? [...new Set(item.aliases.filter((alias): alias is string => typeof alias === "string").map((alias) => alias.trim()).filter((alias) => alias && alias.toLocaleLowerCase() !== nameKey))]
       : [];
     const pageIds = Array.isArray(item.pageIds) ? [...new Set(item.pageIds.filter((id) => pages.some((page) => page.id === id)))] : [];
-    return [{ ...item, name, aliases, enabled: item.enabled !== false, pageIds, pageLabels: normalisePageLabels(item.pageLabels, pageIds, pages) }];
+    return [{ ...item, name, aliases, enabled: item.enabled !== false, pageIds, businessNameLabel: String(item.businessNameLabel || "اسم النشاط").trim().slice(0, 60) || "اسم النشاط", businessSpecializationLabel: String(item.businessSpecializationLabel || "التخصص").trim().slice(0, 60) || "التخصص", pageLabels: normalisePageLabels(item.pageLabels, pageIds, pages) }];
   });
   const rawAppearance = source.appearance && typeof source.appearance === "object" ? source.appearance as Partial<PlatformAppearance> : {};
   const validColor = (value: unknown, fallback: string) => typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value) ? value : fallback;
