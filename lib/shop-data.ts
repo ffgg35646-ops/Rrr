@@ -590,8 +590,8 @@ function postVoucherJournal(state: ShopSnapshot, operation: ShopOperation, vouch
   const amount = totalOf(voucher.parts, (part) => Number(part) || 0);
   const description = (voucher.code || voucher.id) + " · " + voucher.type + " · " + partyName;
   const note = String(voucher.note || description);
-  const isReceipt = voucher.type === "قبض من عميل";
-  const isSupplierPayment = voucher.type === "صرف لمورد";
+  const isReceipt = voucher.type === "قبض من عميل" || voucher.type === "قبض من مورد";
+  const isSupplierPayment = voucher.type === "صرف لمورد" || voucher.type === "قبض من مورد";
   const paymentLines: PaymentPart[] = Array.isArray(voucher.paymentLines) && voucher.paymentLines.length
     ? voucher.paymentLines
     : voucher.parts.map((part, account): PaymentPart => ({ account: account as AccountIndex, amount: Number(part || 0) }));
@@ -5552,11 +5552,13 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const voucher = payload.voucher as Voucher;
       if (!voucher || !Array.isArray(voucher.parts)) throw new Error("بيانات السند غير مكتملة.");
       const party = findParty(state, voucher.partyId);
-      const cashIn = voucher.type === "قبض من عميل";
+      const customerReceipt = voucher.type === "قبض من عميل";
+      const supplierReceipt = voucher.type === "قبض من مورد";
+      const cashIn = customerReceipt || supplierReceipt;
       const cashOut = voucher.type === "صرف لمورد" || voucher.type === "رد لعميل";
       if (!cashIn && !cashOut) throw new Error("نوع السند غير صحيح.");
-      if (cashIn && party.c !== 1) throw new Error("سند القبض يجب أن يكون من عميل.");
-      if (voucher.type === "صرف لمورد" && party.c !== 0) throw new Error("سند الصرف يجب أن يكون لمورد.");
+      if (customerReceipt && party.c !== 1) throw new Error("سند القبض يجب أن يكون من عميل.");
+      if ((voucher.type === "صرف لمورد" || supplierReceipt) && party.c !== 0) throw new Error("سند المورد يجب أن يكون لمورد.");
       if (voucher.type === "رد لعميل" && party.c !== 1) throw new Error("رد المبلغ يجب أن يكون لعميل.");
       if (voucher.parts.length !== 3) throw new Error("يجب تحديد مبالغ الخزينة والبنك والمحفظة.");
       const parts = (voucher.parts as unknown[]).map((value) => value === "" || value === null || value === undefined ? 0 : Number(value));
@@ -5606,7 +5608,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (state.accountingPeriods.some((period) => voucherDate <= period.date)) throw new Error("لا يمكن تسجيل السند داخل فترة محاسبية مغلقة.");
       const rawAllocations = Array.isArray(voucher.allocations) ? voucher.allocations : [];
       const supplierPayment = voucher.type === "صرف لمورد";
-      if (rawAllocations.length && !cashIn && !supplierPayment) throw new Error("توزيع الفواتير متاح لسندات القبض من العملاء أو الصرف للموردين فقط.");
+      if (rawAllocations.length && !customerReceipt && !supplierPayment) throw new Error("توزيع الفواتير متاح لسندات القبض من العملاء أو الصرف للموردين فقط.");
       const allocationMap = new Map<string, number>();
       rawAllocations.forEach((row) => {
         const invoiceId = String(row.invoiceId || "");
@@ -5649,7 +5651,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         state.balances[index] += sign * part;
         addLedger(state, operation, index, sign * part, voucher.type + " · " + party.n);
       });
-      const partyChange = voucher.type === "رد لعميل" ? amount : -amount;
+      const partyChange = voucher.type === "رد لعميل" || supplierReceipt ? amount : -amount;
       party.bal += partyChange;
       addPartyMovement(state, operation, party, partyChange, voucher.type);
       const savedVoucher: Voucher = {
@@ -5668,7 +5670,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const voucher = state.vouchers.find((entry) => entry.id === String(payload.voucherId || ""));
       if (!voucher || voucher.off || voucher.cancelledAt) throw new Error("السند غير موجود أو تم إلغاؤه بالفعل.");
       const party = findParty(state, voucher.partyId);
-      const cashIn = voucher.type === "قبض من عميل";
+      const customerReceipt = voucher.type === "قبض من عميل";
+      const supplierReceipt = voucher.type === "قبض من مورد";
+      const cashIn = customerReceipt || supplierReceipt;
       const cashOut = voucher.type === "صرف لمورد" || voucher.type === "رد لعميل";
       if (!cashIn && !cashOut) throw new Error("نوع السند لا يدعم الإلغاء.");
       const parts = Array.isArray(voucher.parts) ? voucher.parts.map(Number) : [];
@@ -5701,7 +5705,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       allocationDocuments.forEach(({ invoice, amount: allocated }) => {
         invoice.paidAmount = Math.max(0, Math.round((Number(invoice.paidAmount || 0) - allocated) * 100) / 100);
       });
-      const originalPartyChange = voucher.type === "رد لعميل" ? amount : -amount;
+      const originalPartyChange = voucher.type === "رد لعميل" || supplierReceipt ? amount : -amount;
       party.bal = Math.round((Number(party.bal || 0) - originalPartyChange) * 100) / 100;
       addPartyMovement(state, operation, party, -originalPartyChange, "إلغاء " + voucher.type, String(voucher.date || today()));
       reverseVoucherJournal(state, operation, voucher);
