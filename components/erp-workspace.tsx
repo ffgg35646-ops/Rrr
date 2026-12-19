@@ -2467,6 +2467,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     type Payment = { account: 0 | 1 | 2; amount: number; paymentMethodId?: string; methodName?: string; treasuryId?: string; treasuryName?: string };
     type Cart = { id: string; partyId: string; lines: InvoiceLine[]; discount: number; discountApprovedBy?: string; payments: Payment[] };
     const initialPosPartnerList = String(activeBranches[0]?.partnerList || "");
+    const cashierIdentity = [username, snapshot.users.find((user) => user.user === username)?.n || ""].filter(Boolean);
     const posTaxRates = Array.isArray(preferences.taxRates)
       ? preferences.taxRates as Array<{ id: string; name: string; rate: number; included: boolean }>
       : [];
@@ -2476,7 +2477,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const defaultPosTaxId = String(posInventorySettings.defaultTaxId || "");
     const paymentTreasuriesForMethod = (method: { accountType?: string; treasuryId?: string }, targetBranchId: string) => {
       const activeShiftForBranch = snapshot.cashierShifts.find((shift) =>
-        shift.cashier === username && shift.branchId === targetBranchId && shift.status === "مفتوحة"
+        cashierIdentity.includes(shift.cashier) && shift.branchId === targetBranchId && shift.status === "مفتوحة"
       );
       const deviceTillId = method.accountType === "الخزائن النقدية" ? activeShiftForBranch?.posTreasuryId : undefined;
       return snapshot.treasuries.filter((treasury) =>
@@ -2488,7 +2489,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     };
     const buildPosPayment = (method: typeof posPaymentMethodsForUI[number], amount: number): Payment => {
       const activeShiftForBranch = snapshot.cashierShifts.find((shift) =>
-        shift.cashier === username && shift.branchId === branchId && shift.status === "مفتوحة"
+        cashierIdentity.includes(shift.cashier) && shift.branchId === branchId && shift.status === "مفتوحة"
       );
       const treasuryId = method.accountType === "الخزائن النقدية" && activeShiftForBranch?.posTreasuryId
         ? activeShiftForBranch.posTreasuryId : method.treasuryId;
@@ -2550,7 +2551,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const branchProductList = String(activeBranches.find((branch) => branch.id === branchId)?.productList || "");
     const selectablePosProducts = products.filter((item) => !branchProductList || !item.productList || item.productList === branchProductList);
     const invoices = useMemo(() => snapshot.docs.filter((x) => x.name === "المبيعات" || x.name === "مرتجع مبيعات"), [snapshot.docs]);
-    const activeShift = snapshot.cashierShifts.find((shift) => shift.cashier === username && shift.branchId === branchId && shift.status === "مفتوحة");
+    const activeShift = snapshot.cashierShifts.find((shift) => cashierIdentity.includes(shift.cashier) && shift.branchId === branchId && shift.status === "مفتوحة");
     const receipt = receiptDraft?.id === receiptId ? receiptDraft : snapshot.docs.find((x) => x.id === receiptId);
     const receiptJournal = receipt ? snapshot.journalEntries.find((entry) => entry.id === "invoice-journal:" + receipt.id) : undefined;
     const posInvoiceTemplate = snapshot.systemSettings.invoiceTemplates.find((template) => template.id === String(posSettings.templateId || ""));
