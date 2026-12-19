@@ -2433,7 +2433,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
 
 
     function PosScreen() {
-    type Payment = { account: number; amount: number; paymentMethodId?: string; methodName?: string; treasuryId?: string; treasuryName?: string };
+    type Payment = { account: 0 | 1 | 2; amount: number; paymentMethodId?: string; methodName?: string; treasuryId?: string; treasuryName?: string };
     type Cart = { id: string; partyId: string; lines: InvoiceLine[]; discount: number; discountApprovedBy?: string; payments: Payment[] };
     const initialPosPartnerList = String(activeBranches[0]?.partnerList || "");
     const posTaxRates = Array.isArray(preferences.taxRates)
@@ -2452,7 +2452,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const buildPosPayment = (method: typeof posPaymentMethodsForUI[number], amount: number): Payment => {
       const treasury = method.treasuryId ? snapshot.treasuries.find((entry) => entry.id === method.treasuryId && entry.active) : undefined;
       return {
-        account: resolvePaymentAccount(method), amount,
+        account: resolvePaymentAccount(method) as 0 | 1 | 2, amount,
         paymentMethodId: method.id, methodName: method.name,
         ...(treasury ? { treasuryId: treasury.id, treasuryName: treasury.name } : {})
       };
