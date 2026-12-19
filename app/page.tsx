@@ -7,6 +7,7 @@ import {
 import { applyShopOperation, normaliseSnapshot } from "@/lib/shop-data";
 import { canApplyOperation, canAccessBranchOperation, hasModulePermission } from "@/lib/access-control";
 import { chunkSyncOperations } from "@/lib/sync-policy";
+import { clearBusinessIdentity } from "@/lib/data-reset-policy";
 import ErpWorkspace from "@/components/erp-workspace";
 import { type SyncModeName, type SyncSide } from "@/components/sync-management-screen";
 import SyncWorkspaceScreen from "@/components/sync-workspace-screen";
@@ -770,12 +771,33 @@ export default function HomePage() {
         applySnapshotSizeMetadata(data);
         const replacement = normaliseSnapshot(data.snapshot as Partial<ShopSnapshot>);
         replacement.version = Number(data.cursor ?? replacement.version);
+        const remoteResetVersion = Number(data.dataResetVersion || staffData.resetVersion || 0);
+        const localResetVersion = Number((await db.kv.get("dataResetVersion"))?.value || 0);
+        const resetDetected = remoteResetVersion > localResetVersion;
         await db.transaction("rw", db.kv, db.pending, async () => {
           await db.kv.put({ key: "snapshot", value: replacement });
           await db.kv.put({ key: "syncCursor", value: replacement.version });
+          await db.kv.put({ key: "dataResetVersion", value: remoteResetVersion });
           await db.pending.clear();
           await db.kv.delete("manualSyncRequestedAt");
         });
+        if (resetDetected) {
+          const savedSession = (await db.kv.get("auth"))?.value as AuthSession | undefined;
+          if (savedSession) {
+            const cleanedSession: AuthSession = { ...savedSession, user: clearBusinessIdentity({ ...savedSession.user }) };
+            await db.kv.put({ key: "auth", value: cleanedSession });
+            setAuth(cleanedSession);
+          }
+          const localAdminId = String((await db.kv.get("localDeviceAdminId"))?.value || "");
+          const admin = localAdminId ? await db.localUsers.get(localAdminId) : undefined;
+          if (admin) {
+            const cleanAdmin = clearBusinessIdentity({ ...admin });
+            cleanAdmin.updatedAt = new Date().toISOString();
+            await db.localUsers.put(cleanAdmin);
+          }
+          const users = await db.localUsers.toArray();
+          setLocalUsers(users.filter(user => user.active).sort((a,b)=>a.username.localeCompare(b.username)));
+        }
         setSnapshot(replacement);
         setPendingCount(0);
 
