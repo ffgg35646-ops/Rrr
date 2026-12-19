@@ -4332,7 +4332,6 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const item = findItem(state, line.itemId);
         const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId && !entry.off) : undefined;
         if ((line.variantId && !variant) || (item.variants?.length && !variant)) throw new Error("اختر متغيرًا صحيحًا للصنف في عرض السعر.");
-        if (Math.abs(reverseQuantity) < 0.0001) continue;
         if (!state.branches.some((entry) => entry.id === lineBranchId && !entry.off)) {
           throw new Error("اختر فرعًا نشطًا لكل بند في عرض السعر.");
         }
@@ -5238,6 +5237,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const approvedLinkedLine = linkedRequest?.lines.find(entry => entry.itemId === line.itemId && String(entry.variantId || "") === String(line.variantId || ""));
         const postedQuantity = invoiceStockRequests.length ? Number(approvedLinkedLine?.approvedQuantity || 0) : Number(line.q) * Number(line.unitFactor || 1);
         const reverseQuantity = -stockDirection * postedQuantity;
+        if (Math.abs(reverseQuantity) < 0.0001) continue;
         const availableStock = variant ? Number(variant.stock[lineBranchId] || 0) : Number(item.stock[lineBranchId] || 0);
         if (reverseQuantity < 0 && availableStock < Math.abs(reverseQuantity) && !allowNegativeStock) {
           throw new Error("لا يمكن إلغاء الفاتورة لأن المخزون الحالي لا يكفي لعكس الكمية. أعد الإذن/الجرد أو راجع الحركات اللاحقة أولًا.");
