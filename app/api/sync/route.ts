@@ -266,6 +266,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       events: events.map((event) => ({
         id: String(event._id),
+        type: String(event.type || ""),
         sequence: Number(event.sequence || 0),
         deviceId: String(event.deviceId || ""),
         operation: event.operation && isOwnPersonalNote(event.operation)
