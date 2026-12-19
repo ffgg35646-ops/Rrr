@@ -80,6 +80,8 @@ test("coding settings expose separator, fixed values, and a starting sequence fo
   assert.match(system, /label="قيم ثابتة إضافية"/);
   assert.match(system, /بداية التسلسل لكل فرع/);
   assert.match(system, /branchSequences/);
+  assert.match(system, /max="10"/);
+  assert.match(workspace, /const length = Math\.min\(10,/);
 });
 
 test("branch sequence starts at the configured next number without adding historical counts", () => {
