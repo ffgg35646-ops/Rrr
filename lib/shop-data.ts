@@ -437,7 +437,22 @@ export function normaliseSnapshot(value: Partial<ShopSnapshot> | null | undefine
   });
   merged.categoryParents = categoryParents;
   merged.stockRequests = Array.isArray(value.stockRequests) ? value.stockRequests : [];
-  merged.parties = Array.isArray(value.parties) ? value.parties.map((party) => ({ ...party, contacts: Array.isArray(party.contacts) ? party.contacts : [], attachments: Array.isArray(party.attachments) ? party.attachments : [] })) : base.parties;
+  const legacyPrimaryBranchId = merged.branches.find((branch) => branch.primary && !branch.off)?.id || merged.branches.find((branch) => !branch.off)?.id || "";
+  merged.parties = Array.isArray(value.parties) ? value.parties.map((party) => {
+    const balancesByBranch = party.balancesByBranch && typeof party.balancesByBranch === "object"
+      ? Object.fromEntries(Object.entries(party.balancesByBranch).map(([branchId, balance]) => [branchId, Number(balance) || 0]))
+      : undefined;
+    const resolvedBalances = balancesByBranch && Object.keys(balancesByBranch).length
+      ? balancesByBranch
+      : { [String(party.branchId || legacyPrimaryBranchId)]: Number(party.bal || 0) };
+    return {
+      ...party,
+      balancesByBranch: resolvedBalances,
+      bal: Math.round(Object.values(resolvedBalances).reduce((sum, balance) => sum + Number(balance || 0), 0) * 100) / 100,
+      contacts: Array.isArray(party.contacts) ? party.contacts : [],
+      attachments: Array.isArray(party.attachments) ? party.attachments : []
+    };
+  }) : base.parties;
   merged.docs = Array.isArray(value.docs) ? value.docs : [];
   merged.invoiceDrafts = Array.isArray(value.invoiceDrafts) ? value.invoiceDrafts : [];
   merged.quotes = Array.isArray(value.quotes) ? value.quotes.map((quote) => ({
@@ -588,7 +603,8 @@ function paymentLineTreasuryCode(
   if (!treasuryId) return cashAccountCode(state, Number(part.account));
   const treasury = state.treasuries.find((entry) => entry.id === treasuryId && entry.active);
   if (!treasury) throw new Error("الخزينة أو الحساب البنكي المحدد لطريقة الدفع غير موجود أو غير نشط.");
-  if (branchId && treasury.branchId !== branchId) throw new Error("الحساب المحدد لطريقة الدفع لا يتبع فرع الفاتورة.");
+  const treasuryBranches = treasury.type === "bank" && Array.isArray(treasury.branchIds) && treasury.branchIds.length ? treasury.branchIds : [treasury.branchId];
+  if (branchId && !treasuryBranches.includes(branchId)) throw new Error("الحساب المحدد لطريقة الدفع غير متاح لفرع الفاتورة.");
   if (incoming ? !treasury.receive : !treasury.issue) {
     throw new Error(incoming ? "الحساب المحدد لا يسمح بالاستلام." : "الحساب المحدد لا يسمح بالصرف.");
   }
@@ -982,15 +998,44 @@ function postWarehouseTransfer(state: ShopSnapshot, operation: ShopOperation, do
   document.status = "تمت";
 }
 
-function addPartyMovement(state: ShopSnapshot, operation: ShopOperation, party: Party, amount: number, type: string, date = today()) {
+function primaryBranchId(state: ShopSnapshot): string {
+  return state.branches.find((branch) => branch.primary && !branch.off)?.id || state.branches.find((branch) => !branch.off)?.id || "";
+}
+
+function partyBalanceForBranch(state: ShopSnapshot, party: Party, branchId?: string): number {
+  const target = String(branchId || party.branchId || primaryBranchId(state));
+  const balances = party.balancesByBranch;
+  if (balances && Object.prototype.hasOwnProperty.call(balances, target)) return Number(balances[target] || 0);
+  if (!balances || !Object.keys(balances).length) {
+    const legacyBranch = String(party.branchId || primaryBranchId(state));
+    return target === legacyBranch ? Number(party.bal || 0) : 0;
+  }
+  return 0;
+}
+
+function changePartyBalance(state: ShopSnapshot, party: Party, branchId: string | undefined, delta: number) {
+  const target = String(branchId || party.branchId || primaryBranchId(state));
+  const balances: Record<string, number> = { ...(party.balancesByBranch || {}) };
+  if (!Object.keys(balances).length) {
+    const legacyBranch = String(party.branchId || primaryBranchId(state));
+    if (legacyBranch) balances[legacyBranch] = Number(party.bal || 0);
+  }
+  balances[target] = Math.round((Number(balances[target] || 0) + delta) * 100) / 100;
+  party.balancesByBranch = balances;
+  party.bal = Math.round(Object.values(balances).reduce((sum, value) => sum + Number(value || 0), 0) * 100) / 100;
+}
+
+function addPartyMovement(state: ShopSnapshot, operation: ShopOperation, party: Party, amount: number, type: string, date = today(), branchId?: string) {
   if (!amount) return;
+  const movementBranchId = String(branchId || party.branchId || primaryBranchId(state));
   state.partyLog.unshift({
     id: operation.id + "-party",
     date,
     partyId: party.id,
+    ...(movementBranchId ? { branchId: movementBranchId } : {}),
     type,
     amount,
-    after: party.bal
+    after: partyBalanceForBranch(state, party, movementBranchId)
   });
 }
 
@@ -5375,7 +5420,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (isSale && !isReturn && outstanding > 0 && party.creditLimit !== undefined) {
         const creditLimit = Number(party.creditLimit);
         if (!Number.isFinite(creditLimit) || creditLimit < 0) throw new Error("حد ائتمان العميل غير صحيح.");
-        if (Number(party.bal || 0) + outstanding > creditLimit + 0.01) {
+        if (partyBalanceForBranch(state, party, branchId) + outstanding > creditLimit + 0.01) {
           throw new Error("تم تجاوز حد ائتمان العميل. قلّل المبلغ الآجل أو سجّل تحصيلًا قبل إصدار الفاتورة.");
         }
       }
@@ -5456,8 +5501,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           addLedger(state, operation, index, cashChange, doc.name + " · " + party.n, docDate);
         });
         if (outstanding > 0) {
-          party.bal += outstanding;
-          addPartyMovement(state, operation, party, outstanding, doc.name + " · آجل", docDate);
+          changePartyBalance(state, party, branchId, outstanding);
+          addPartyMovement(state, operation, party, outstanding, doc.name + " · آجل", docDate, branchId);
         }
       } else if (isReturn && paymentParts) {
         paymentParts.forEach((part, index) => {
@@ -5469,8 +5514,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           addLedger(state, { ...operation, id: operation.id + "-return-refund-" + index }, accountIndex, -value, doc.name + " · رد للعميل " + party.n, docDate);
         });
         if (returnDueOffset > 0) {
-          party.bal -= returnDueOffset;
-          addPartyMovement(state, operation, party, -returnDueOffset, doc.name + " · تسوية رصيد الفاتورة الأصلية", docDate);
+          changePartyBalance(state, party, branchId, -returnDueOffset);
+          addPartyMovement(state, operation, party, -returnDueOffset, doc.name + " · تسوية رصيد الفاتورة الأصلية", docDate, branchId);
         }
       } else if (account >= 0) {
         const cashDirection = isSale ? 1 : -1;
@@ -5480,13 +5525,13 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         state.balances[account] += signedCash;
         if (signedCash !== 0) addLedger(state, operation, account, signedCash, doc.name + " · " + party.n, docDate);
         if (isReturn && returnDueOffset > 0) {
-          party.bal -= returnDueOffset;
-          addPartyMovement(state, operation, party, -returnDueOffset, doc.name + " · تسوية رصيد الفاتورة الأصلية", docDate);
+          changePartyBalance(state, party, branchId, -returnDueOffset);
+          addPartyMovement(state, operation, party, -returnDueOffset, doc.name + " · تسوية رصيد الفاتورة الأصلية", docDate, branchId);
         }
       } else {
         const partyChange = isReturn ? -amount : amount;
-        party.bal += partyChange;
-        addPartyMovement(state, operation, party, partyChange, doc.name, docDate);
+        changePartyBalance(state, party, branchId, partyChange);
+        addPartyMovement(state, operation, party, partyChange, doc.name, docDate, branchId);
       }
       if (isSale) state.week[6] += isReturn ? -amount : amount;
       else state.buy += isReturn ? -amount : amount;
@@ -5586,16 +5631,16 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const paid = totalOf(paymentParts, (part) => Number(part.amount));
         const due = Math.max(0, Math.round((amount - paid) * 100) / 100);
         if (due > 0) {
-          party.bal -= due;
-          addPartyMovement(state, operation, party, -due, "إلغاء فاتورة " + (doc.code || doc.id), cancellationDate);
+          changePartyBalance(state, party, String(doc.branchId || branchId), -due);
+          addPartyMovement(state, operation, party, -due, "إلغاء فاتورة " + (doc.code || doc.id), cancellationDate, String(doc.branchId || branchId));
         }
       } else if (account >= 0) {
         const originalCashDelta = (isSale ? 1 : -1) * (isReturn ? -amount : amount);
         cashReversals.set(account, -originalCashDelta);
       } else {
         const originalPartyDelta = isReturn ? -amount : amount;
-        party.bal -= originalPartyDelta;
-        addPartyMovement(state, operation, party, -originalPartyDelta, "إلغاء فاتورة " + (doc.code || doc.id), cancellationDate);
+        changePartyBalance(state, party, String(doc.branchId || branchId), -originalPartyDelta);
+        addPartyMovement(state, operation, party, -originalPartyDelta, "إلغاء فاتورة " + (doc.code || doc.id), cancellationDate, String(doc.branchId || branchId));
       }
       for (const [index, delta] of cashReversals) {
         if (state.balances[index] + delta < -0.01) throw new Error("لا يمكن عكس الفاتورة لأن رصيد " + ["الخزنة", "البنك", "المحفظة"][index] + " لا يكفي بعد حركات لاحقة.");
@@ -5876,8 +5921,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         addLedger(state, operation, index, sign * part, voucher.type + " · " + party.n);
       });
       const partyChange = voucher.type === "رد لعميل" || supplierReceipt ? amount : -amount;
-      party.bal += partyChange;
-      addPartyMovement(state, operation, party, partyChange, voucher.type);
+      const voucherBranchId = String(voucher.branchId || allocationBranchId || party.branchId || primaryBranchId(state));
+      changePartyBalance(state, party, voucherBranchId, partyChange);
+      addPartyMovement(state, operation, party, partyChange, voucher.type, String(voucher.date || today()), voucherBranchId);
       const savedVoucher: Voucher = {
         ...voucher, id: voucherId, ...(voucherCode ? { code: voucherCode } : {}),
         branchId: String(voucher.branchId || allocationBranchId || ""),
@@ -5930,8 +5976,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         invoice.paidAmount = Math.max(0, Math.round((Number(invoice.paidAmount || 0) - allocated) * 100) / 100);
       });
       const originalPartyChange = voucher.type === "رد لعميل" || supplierReceipt ? amount : -amount;
-      party.bal = Math.round((Number(party.bal || 0) - originalPartyChange) * 100) / 100;
-      addPartyMovement(state, operation, party, -originalPartyChange, "إلغاء " + voucher.type, String(voucher.date || today()));
+      const voucherBranchId = String(voucher.branchId || party.branchId || primaryBranchId(state));
+      changePartyBalance(state, party, voucherBranchId, -originalPartyChange);
+      addPartyMovement(state, operation, party, -originalPartyChange, "إلغاء " + voucher.type, String(voucher.date || today()), voucherBranchId);
       reverseVoucherJournal(state, operation, voucher);
       voucher.off = true;
       voucher.cancelledAt = opDate;
@@ -6658,8 +6705,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const sign = check.direction === "in" ? 1 : -1;
         if (sign < 0 && check.amount > state.balances[account]) throw new Error("الرصيد لا يكفي لصرف الشيك.");
         state.balances[account] += sign * check.amount;
-        party.bal -= check.amount;
-        addPartyMovement(state, operation, party, -check.amount, "صرف / تحصيل شيك " + check.no);
+        const checkBranchId = String(check.branchId || party.branchId || primaryBranchId(state));
+        changePartyBalance(state, party, checkBranchId, -check.amount);
+        addPartyMovement(state, operation, party, -check.amount, "صرف / تحصيل شيك " + check.no, today(), checkBranchId);
         addLedger(state, operation, account, sign * check.amount, "شيك " + check.no);
         check.status = "تم الصرف";
       } else if (payload.status === "مرتد") check.status = "مرتد";
