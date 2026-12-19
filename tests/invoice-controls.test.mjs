@@ -463,6 +463,10 @@ test("invoice correction keeps allocated receipt vouchers and recalculates the r
 
 test("returning 90 of 100 sold units reduces invoice due and restores 90 units to stock", () => {
   let state = withItem();
+  state.systemSettings.preferences = {
+    ...(state.systemSettings.preferences || {}),
+    sales: { allowBelowCostSale: true }
+  };
   state.items[0].stock["branch-main"] = 1000;
   state = applyShopOperation(state, operation("invoice.create", {
     invoice: invoice({
