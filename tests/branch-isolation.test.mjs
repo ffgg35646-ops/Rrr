@@ -18,7 +18,7 @@ const PRODUCTS = "النشاط التجاري الرئيسي";
 const PRODUCTS_3 = "نشاط الفرع الثالث";
 
 function branchState() {
-  const state = createDefaultSnapshot();
+  let state = createDefaultSnapshot();
   state.systemSettings.partnerLists = [PARTNERS, PARTNERS_3];
   state.systemSettings.productLists = [PRODUCTS, PRODUCTS_3];
   state.systemSettings.preferences.general = { taxNumber: "310123456700003" };
