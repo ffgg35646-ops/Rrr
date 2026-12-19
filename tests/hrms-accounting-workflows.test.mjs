@@ -221,3 +221,76 @@ test("employee custom fields can be configured and are rendered and persisted on
   assert.match(screen, /field\.entity==="الموظفون"/);
   assert.match(screen, /record\.customData=customData/);
 });
+
+
+test("payroll supports partial and bulk payment, reverses deleted payments, unapproves, and deletes a fully reversed run", () => {
+  const state = setup();
+  state.hrms.payroll = [];
+  state.balances[1] = 20000;
+  state.hrms.contracts.push({
+    id: "contract-payment", employeeId: "employee-1", status: "نشط",
+    startDate: "2026-12-01", endDate: "2027-11-30", basicSalary: 1000,
+    allowances: 0, deductions: 0,
+    salaryItems: [{id:"base",name:"الراتب الأساسي",kind:"earning",amount:1000,accountCode:"5102"}]
+  });
+  let next = applyShopOperation(state, op("run-payment-cycle", "hrms.payroll.run", {
+    runName: "مسير ديسمبر", month: "2026-12", dueDate: "2026-12-31",
+    employeeIds: ["employee-1"], criteria: "عام", branch: "*", department: "*"
+  }));
+  const payslip = next.hrms.payroll.find(row => row.runId === "run-payment-cycle");
+  next = applyShopOperation(next, op("approve-payment-cycle", "hrms.status", {
+    kind: "payroll", recordId: payslip.id, status: "معتمد"
+  }));
+  next = applyShopOperation(next, op("partial-pay-cycle", "hrms.payroll.payment", {
+    payments: [{recordId:payslip.id,amount:400,account:1,method:"تحويل بنكي"}]
+  }));
+  let saved = next.hrms.payroll.find(row => row.id === payslip.id);
+  assert.equal(saved.paidAmount, 400);
+  assert.equal(saved.status, "مدفوع جزئيًا");
+  assert.equal(next.balances[1], 19600);
+  assertBalanced(next.journalEntries.find(entry => entry.id === saved.payments[0].journalId));
+
+  next = applyShopOperation(next, op("bulk-pay-rest", "hrms.payroll.payment", {
+    payments: [{recordId:payslip.id,amount:600,account:1,method:"تحويل بنكي"}]
+  }));
+  saved = next.hrms.payroll.find(row => row.id === payslip.id);
+  assert.equal(saved.status, "تم الصرف");
+  assert.equal(saved.paidAmount, 1000);
+  assert.equal(next.balances[1], 19000);
+
+  const paymentId = saved.payments[1].id;
+  next = applyShopOperation(next, op("delete-second-payment", "hrms.payroll.payment.delete", {
+    recordId:payslip.id, paymentId
+  }));
+  saved = next.hrms.payroll.find(row => row.id === payslip.id);
+  assert.equal(saved.status, "مدفوع جزئيًا");
+  assert.equal(saved.paidAmount, 400);
+  assert.equal(next.balances[1], 19600);
+  assertBalanced(next.journalEntries.find(entry => entry.reversalOf === paymentId));
+
+  next = applyShopOperation(next, op("delete-first-payment", "hrms.payroll.payment.delete", {
+    recordId:payslip.id, paymentId:saved.payments[0].id
+  }));
+  assert.equal(next.hrms.payroll.find(row => row.id === payslip.id).status, "معتمد");
+  assert.equal(next.balances[1], 20000);
+  next = applyShopOperation(next, op("unapprove-payment-cycle", "hrms.payroll.unapprove", {
+    recordId:payslip.id
+  }));
+  assert.equal(next.hrms.payroll.find(row => row.id === payslip.id).status, "مسودة");
+  assert.equal(next.exp, 0);
+  assertBalanced(next.journalEntries.find(entry => entry.reversalOf === "payroll-accrual:" + payslip.id));
+  next = applyShopOperation(next, op("delete-run-payment-cycle", "hrms.payroll.run.delete", {
+    runId: "run-payment-cycle"
+  }));
+  assert.equal(next.hrms.payroll.some(row => row.runId === "run-payment-cycle"), false);
+});
+
+test("HR settings expose department management and payroll item calculation and account mapping", () => {
+  const settings = readFileSync(new URL("../components/system-settings-screen.tsx", import.meta.url), "utf8");
+  const screen = readFileSync(new URL("../components/hrms-screen.tsx", import.meta.url), "utf8");
+  assert.match(settings, /departments/);
+  assert.match(settings, /calculationType/);
+  assert.match(settings, /accountCode/);
+  assert.match(screen, /type==="department"/);
+  assert.match(screen, /accountCode:item\.accountCode/);
+});
