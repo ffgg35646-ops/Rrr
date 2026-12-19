@@ -3,9 +3,11 @@
 import { useDeferredValue, useEffect, useMemo, useState, type ChangeEvent, type FormEvent, type ReactNode, type ButtonHTMLAttributes } from "react";
 import { formatMoney, getItemStock, type InvoiceDoc, type InvoiceDraft, type InvoiceLine, type ShopItem, type ShopSnapshot } from "@/lib/shop-data";
 import { printDocument, saveDocumentPdf } from "@/lib/desktop-print";
+import CustomFieldsEditor from "@/components/custom-fields-editor";
+import { resolveCustomFieldTemplate, type CustomFieldDefinition } from "@/lib/custom-fields";
 
 type TaxOption = { id: string; name: string; rate: number; included: boolean };
-type TemplateOption = { id: string; name: string; base: string; paperSize?: string; orientation?: string; accentColor?: string; footerText?: string; showCompany?: boolean; showTaxNumbers?: boolean; showDiscount?: boolean; showNotes?: boolean; showJournal?: boolean };
+type TemplateOption = { id: string; name: string; base: string; paperSize?: string; orientation?: string; accentColor?: string; footerText?: string; customContent?: string; showCompany?: boolean; showTaxNumbers?: boolean; showDiscount?: boolean; showNotes?: boolean; showJournal?: boolean };
 type PaymentMethod = { id: string; name: string; accountType: string; treasuryId: string };
 type Props = {
   name: "المبيعات" | "المشتريات" | "مرتجع مبيعات" | "مرتجع مشتريات";
@@ -87,6 +89,9 @@ export default function InvoiceManagementScreen(props: Props) {
   const businessStoreName = String(snapshot.businessStoreName || "").trim();
   const businessSpecialization = String(snapshot.businessSpecialization || "").trim();
   const taxRates = (Array.isArray(rawPreferences.taxRates) ? rawPreferences.taxRates : []) as TaxOption[];
+  const customFieldDefinitions = (Array.isArray(rawPreferences.customFields) ? rawPreferences.customFields : []) as CustomFieldDefinition[];
+  const invoiceCustomEntity = isSale ? "فواتير المبيعات" : "فواتير المشتريات";
+  const invoiceCustomFields = customFieldDefinitions.filter((field) => field.entity === invoiceCustomEntity);
   const salesAccounts = useMemo(() => snapshot.financeAccounts.filter((account) => account.active && account.code.startsWith("4") && !snapshot.financeAccounts.some((child) => child.parent === account.code)), [snapshot.financeAccounts]);
   const inventorySettings = rawPreferences.inventory && typeof rawPreferences.inventory === "object" ? rawPreferences.inventory as Record<string, unknown> : {};
   const defaultTaxId = String(inventorySettings.defaultTaxId || "");
@@ -152,6 +157,7 @@ export default function InvoiceManagementScreen(props: Props) {
   const [sourceId, setSourceId] = useState("");
   const [reason, setReason] = useState("");
   const [notes, setNotes] = useState("");
+  const [customValues, setCustomValues] = useState<Record<string, string>>({});
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [editingInvoiceId, setEditingInvoiceId] = useState("");
   const [editingReason, setEditingReason] = useState("");
@@ -312,7 +318,7 @@ export default function InvoiceManagementScreen(props: Props) {
   const searchTerm = deferredSearch.trim().toLowerCase();
   const invoiceRows = useMemo<InvoiceDoc[]>(() => invoices.filter((doc) => {
     const party = partyById.get(doc.partyId);
-    const text = [doc.code, doc.id, party?.n, party?.phone, doc.date].join(" ").toLowerCase();
+    const text = [doc.code, doc.id, party?.n, party?.phone, doc.date, ...Object.values(doc.customData || {})].join(" ").toLowerCase();
     const status = getPaymentStatus(doc, snapshot);
     return (!searchTerm || text.includes(searchTerm)) && (!statusFilter || status === statusFilter);
   }), [invoices, partyById, searchTerm, statusFilter, snapshot]);
@@ -383,6 +389,7 @@ export default function InvoiceManagementScreen(props: Props) {
     setSourceId("");
     setReason("");
     setNotes("");
+    setCustomValues({});
     setAttachments([]);
     setEditingInvoiceId("");
     setEditingReason("");
@@ -433,6 +440,7 @@ export default function InvoiceManagementScreen(props: Props) {
     setSourceId(draft.refId || "");
     setReason(draft.reason || "");
     setNotes(draft.notes || "");
+    setCustomValues(draft.customData || {});
     setAttachments(draft.attachments || []);
     setEditorView("create");
     setEditorOpen(true);
@@ -484,6 +492,7 @@ export default function InvoiceManagementScreen(props: Props) {
     setSourceId(doc.refId || "");
     setReason(doc.reason || "");
     setNotes(doc.notes || "");
+    setCustomValues(doc.customData || {});
     setAttachments(doc.attachments || []);
     setEditorView("edit");
     setEditorOpen(true);
@@ -493,8 +502,10 @@ export default function InvoiceManagementScreen(props: Props) {
     const doc = snapshot.docs.find((entry) => entry.id === id && entry.name === (name === "مرتجع مبيعات" ? "المبيعات" : "المشتريات"));
     if (!doc) {
       setCart([]);
+      setCustomValues({});
       return;
     }
+    setCustomValues(doc.customData || {});
     setBranchId(doc.branchId || branches[0]?.id || "");
     setLineBranchId(doc.branchId || branches[0]?.id || "");
     setPartyId(doc.partyId);
@@ -667,6 +678,7 @@ export default function InvoiceManagementScreen(props: Props) {
       date: invoiceDate,
       dueDate,
       notes,
+      customData: customValues,
       attachments,
       refId: sourceId || null,
       sellerId: sellerId || null,
@@ -742,6 +754,7 @@ export default function InvoiceManagementScreen(props: Props) {
       createdAt: new Date().toISOString(),
       createdBy: username,
       notes,
+      customData: customValues,
       attachments,
       reason: reason.trim(),
       ...(requiresDiscountApproval ? { discountApprovedBy: username || userRole || "مدير" } : {}),
