@@ -109,3 +109,21 @@ test("business domain identity fields are saved, shown on the home page, and opt
   assert.match(invoice, /showBusinessIdentityOnInvoices/);
   assert.match(invoice, /rrr-invoice-paper-business-identity/);
 });
+
+
+test("admin distinguishes login users from employee-only records and exposes purchase-cost permission", async () => {
+  const admin = await readFile(new URL("../components/system-admin-screen.tsx", import.meta.url), "utf8");
+  assert.match(admin, /حفظ الموظف دون حساب دخول/);
+  assert.match(admin, /الموظف لا يحصل على حساب دخول أو كلمة مرور/);
+  assert.match(admin, /kind==="موظف"&&/);
+  assert.match(admin, /hrms\.save/);
+  assert.match(admin, /viewPurchaseCost/);
+  assert.match(admin, /عرض تكلفة الشراء/);
+});
+
+test("inventory hides purchase cost fields unless role permission is enabled", async () => {
+  const workspace = await readFile(new URL("../components/erp-workspace.tsx", import.meta.url), "utf8");
+  assert.match(workspace, /canViewPurchaseCost/);
+  assert.match(workspace, /canViewPurchaseCost&&<Field label="سعر الشراء"/);
+  assert.match(workspace, /canViewPurchaseCost\?\["سعر الشراء"\]:\[\]/);
+});
