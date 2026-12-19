@@ -19,6 +19,7 @@ type Props = {
   enableSalesResponsible: boolean;
   showCustomerPurchaseNumbers: boolean;
   allowBelowCostSale: boolean;
+  enableMinimumSalePrice: boolean;
   enableSettlement: boolean;
   defaultPaymentAccount: number;
   paymentMethods: PaymentMethod[];
@@ -66,7 +67,7 @@ function Modal({ children, onClose, wide = false }: { children: ReactNode; onClo
 }
 
 export default function InvoiceManagementScreen(props: Props) {
-  const { name, snapshot, onCommit, username, canEditPrice, canEditInvoiceNo, canEditItemDiscount, canEditInvoiceDiscount, enableSalesResponsible, showCustomerPurchaseNumbers, allowBelowCostSale, enableSettlement, defaultPaymentAccount, paymentMethods, getInvoiceCode, getReturnCode, onNavigate, userRole } = props;
+  const { name, snapshot, onCommit, username, canEditPrice, canEditInvoiceNo, canEditItemDiscount, canEditInvoiceDiscount, enableSalesResponsible, showCustomerPurchaseNumbers, allowBelowCostSale, enableMinimumSalePrice, enableSettlement, defaultPaymentAccount, paymentMethods, getInvoiceCode, getReturnCode, onNavigate, userRole } = props;
   const isSale = name === "المبيعات" || name === "مرتجع مبيعات";
   const isReturn = name === "مرتجع مبيعات" || name === "مرتجع مشتريات";
   const counterpartyLabel = isSale ? "العميل" : "المورد";
@@ -506,8 +507,10 @@ export default function InvoiceManagementScreen(props: Props) {
     const unitCost = isReturn
       ? amount(sourceDoc?.cart.find((line) => line.itemId === currentItem.id && String(line.variantId || "") === String(variantId || ""))?.cost)
       : amount(currentVariant?.cost ?? currentItem.cost);
+    const minimumSalePrice = amount(currentVariant?.minimumSalePrice ?? currentItem.minimumSalePrice);
     const enteredPrice = canEditPrice && price.trim() ? amount(price) : basePrice;
     if (enteredPrice < 0) return tell("سعر المنتج غير صحيح.", true);
+    if (enableMinimumSalePrice && name === "المبيعات" && minimumSalePrice > 0 && enteredPrice + 0.0001 < minimumSalePrice) return tell("سعر البيع أقل من الحد الأدنى المحدد لهذا المنتج.", true);
     if (!allowBelowCostSale && name === "المبيعات" && enteredPrice + 0.0001 < unitCost) return tell("لا يمكن البيع بأقل من سعر التكلفة حسب إعدادات المبيعات.", true);
     const selectedTax = taxRates.find((tax) => tax.id === lineTaxId);
     const newLine: DraftLine = {
@@ -599,6 +602,7 @@ export default function InvoiceManagementScreen(props: Props) {
     if (!partyId) return tell("اختر " + counterpartyLabel + ".", true);
     if (!branchId || !branches.some((entry) => entry.id === branchId)) return tell("اختر فرعًا نشطًا.", true);
     if (!cart.length) return tell("أضف منتجًا واحدًا على الأقل.", true);
+    if (enableMinimumSalePrice && name === "المبيعات" && cart.some((line) => { const item = itemOf(line); const variant = item?.variants?.find((entry) => entry.id === line.variantId); const minimum = amount(variant?.minimumSalePrice ?? item?.minimumSalePrice); return minimum > 0 && amount(line.p) + 0.0001 < minimum; })) return tell("تحتوي الفاتورة على منتج أقل من الحد الأدنى لسعر البيع المحدد له.", true);
     if (!allowBelowCostSale && name === "المبيعات" && cart.some((line) => amount(line.p) + 0.0001 < amount(line.cost))) return tell("تحتوي الفاتورة على منتج بسعر أقل من التكلفة، ولا يسمح إعداد المبيعات بإصدارها.", true);
     if (isReturn && (!sourceId || !reason.trim())) return tell("اختر الفاتورة الأصلية واكتب سبب الإرجاع.", true);
     const discountLimit = Math.max(0, Math.min(100, amount(rawPreferences.cashierDiscountLimitPercent ?? 10)));
