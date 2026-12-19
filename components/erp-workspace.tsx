@@ -5994,7 +5994,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [settlementTargetAmount, setSettlementTargetAmount] = useState("");
     const openShifts = snapshot.cashierShifts.filter((shift) => shift.status === "مفتوحة");
     const closedShifts = snapshot.cashierShifts.filter((shift) => shift.status === "مغلقة");
-    const selectedDevice = activePosDevices.find((device) => device.id === deviceId && device.branchId === branchId);
+    const selectedDevice = activePosDevices.find((device) => device.id === deviceId && device.branchId === branchId && !openShifts.some((shift) => shift.deviceId === device.id));
     const selectedPosTill = selectedDevice ? snapshot.treasuries.find((treasury) =>
       treasury.id === selectedDevice.treasuryId && treasury.active && treasury.branchId === branchId &&
       treasury.type === "cash" && treasury.category === "pos" && treasury.receive && treasury.issue
@@ -6090,7 +6090,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         <form className="erp-form-grid" onSubmit={openShift}>
           <Field label="اسم الكاشير"><TextInput value={cashier} onChange={(event) => setCashier(event.target.value)} required /></Field>
           <Field label="الفرع"><SelectInput value={branchId} onChange={(event) => {setBranchId(event.target.value);setDeviceId("");setOpeningTreasuryId("");}} required>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field>
-          {activePosDevices.length > 0 && <Field label="جهاز نقاط البيع"><SelectInput value={deviceId} onChange={(event) => {setDeviceId(event.target.value);setOpeningTreasuryId("");}} required><option value="">اختر الجهاز</option>{activePosDevices.filter((device) => device.branchId === branchId).map((device) => <option key={device.id} value={device.id}>{device.name}</option>)}</SelectInput></Field>}
+          {activePosDevices.length > 0 && <Field label="جهاز نقاط البيع"><SelectInput value={deviceId} onChange={(event) => {setDeviceId(event.target.value);setOpeningTreasuryId("");}} required><option value="">اختر الجهاز</option>{activePosDevices.filter((device) => device.branchId === branchId).map((device) => {const busy=openShifts.some((shift)=>shift.deviceId===device.id);return <option key={device.id} value={device.id} disabled={busy}>{device.name}{busy?" · جلسة مفتوحة":""}</option>;})}</SelectInput></Field>}
           <Field label="عهدة بداية الوردية"><TextInput type="number" min="0" step="0.01" value={openingCash} onChange={(event) => setOpeningCash(event.target.value)} required /></Field>
           {selectedPosTill && Number(openingCash) > 0 && <Field label="الخزينة مصدر عهدة البداية"><SelectInput value={openingTreasuryId} onChange={(event) => setOpeningTreasuryId(event.target.value)} required><option value="">اختر خزينة الصرف</option>{openingTreasuries.map((treasury) => <option key={treasury.id} value={treasury.id}>{treasury.name} · {treasury.code}</option>)}</SelectInput></Field>}
           {selectedPosTill && <div className="erp-message">صندوق الجهاز: {selectedPosTill.name}. ستُسجل عهدة البداية كتحويل داخلي إلى صندوق الجهاز.</div>}
