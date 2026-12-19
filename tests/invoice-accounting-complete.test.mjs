@@ -267,6 +267,7 @@ test("credit purchase invoice receives stock once and supplier bank payment sett
 
 test("commercial supplier purchase cycle starts with zero stock, receives once, and settles in installments", () => {
   let state = seededState();
+  state.balances[1] = 100;
   const itemId = "commercial-purchase-flow-item";
   const supplierId = "commercial-purchase-flow-supplier";
 
