@@ -7,8 +7,16 @@ export type ItemVariant = {
   id: string; code: string; bar: string; color: string; size: string; model: string; season: string;
   cost: number; price: number; min: number; minimumSalePrice?: number; stock: Record<string, number>; off?: boolean;
 };
+export type ItemUnit = {
+  id: string;
+  name: string;
+  conversionFactor: number;
+  barcode: string;
+  price?: number;
+  cost?: number;
+};
 export type ShopItem = {
-  id: string; code: string; n: string; bar: string; cat: string; unit: string;
+  id: string; code: string; n: string; bar: string; cat: string; unit: string; units?: ItemUnit[];
   cost: number; price: number; min: number; minimumSalePrice?: number; stock: Record<string, number>; variants?: ItemVariant[]; off?: boolean;
   kind?: "stock" | "service" | "composite"; productList?: string;
   description?: string; imageDataUrl?: string; taxId?: string;
@@ -25,7 +33,7 @@ export type Party = {
   createdAt?: string;
   contacts?: PartyContact[]; attachments?: PartyAttachment[]; customData?: Record<string, string>;
 };
-export type InvoiceLine = { itemId: string; variantId?: string; q: number; p: number; cost: number; description?: string; unit?: string; discount?: number; discountType?: "p" | "v"; taxId?: string; taxRate?: number; taxIncluded?: boolean; branchId?: string };
+export type InvoiceLine = { itemId: string; variantId?: string; q: number; p: number; cost: number; description?: string; unit?: string; unitId?: string; unitFactor?: number; unitBarcode?: string; discount?: number; discountType?: "p" | "v"; taxId?: string; taxRate?: number; taxIncluded?: boolean; branchId?: string };
 export type InvoiceDoc = {
   id: string; code?: string; name: string; partyId: string; branchId?: string; cart: InvoiceLine[]; disc: number; total: number;
   refId: string | null; sellerId: string | null; pay: number | null; paidAmount?: number; reason?: string; quoteId?: string;
