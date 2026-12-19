@@ -1406,7 +1406,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       const defaultBranch = activeBranches[0]?.id || "";
       setSelectedId(""); setPartyId(""); setBranchId(defaultBranch); setQuoteCode(nextCode()); setQuoteDate(today());
       setValidUntil(""); setNotes(""); setDiscountPercent("0"); setBottomTab("discount"); setWarehouseMode("single");
-      setItemId(activeItems[0]?.id || ""); setVariantId(""); setQuantity("1"); setPrice(""); setLineDescription("");
+      setItemId(activeItems[0]?.id || ""); setVariantId(""); setSelectedUnitId("base"); setQuoteBarcodeInput(""); setQuantity("1"); setPrice(""); setLineDescription("");
       setLineDiscount("0"); setLineDiscountType("p"); setLineTaxId(defaultQuoteTaxId); setLineBranchId(defaultBranch);
       setCart([]); setAttachments([]);
       setMode("create");
@@ -1422,7 +1422,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       setBottomTab("discount"); setWarehouseMode(quote.warehouseMode || (quote.cart.some((line) => line.branchId && line.branchId !== quote.branchId) ? "per-item" : "single"));
       setCart(quote.cart.map((line) => ({ ...line })));
       setAttachments(Array.isArray(quote.attachments) ? quote.attachments.map((file) => ({ ...file })) : []);
-      setItemId(activeItems[0]?.id || ""); setVariantId(""); setQuantity("1"); setPrice(""); setLineDescription("");
+      setItemId(activeItems[0]?.id || ""); setVariantId(""); setSelectedUnitId("base"); setQuoteBarcodeInput(""); setQuantity("1"); setPrice(""); setLineDescription("");
       setLineDiscount("0"); setLineDiscountType("p"); setLineTaxId(defaultQuoteTaxId); setLineBranchId(quote.branchId);
       setMode("edit"); setActionMenuId("");
     };
