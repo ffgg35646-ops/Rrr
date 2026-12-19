@@ -1194,7 +1194,12 @@ function postInvoiceJournal(
     if (doc.accountingDiscountEnabled && discount > 0) add(discountCode(), note + " · عكس الخصم المحاسبي", 0, discount);
     if (tax > 0) add(taxCode(), note + " · عكس الضريبة", tax, 0);
     const cashRefund = Math.max(0, amount - Number(doc.returnDueOffset || 0));
-    if (cashRefund > 0 && account >= 0) add(cashCode(account), note + " · رد نقدي", 0, cashRefund);
+    if (cashRefund > 0 && paymentParts) {
+      for (const part of paymentParts) {
+        const value = Math.round(Number(part.amount) * 100) / 100;
+        if (value > 0) add(paymentLineTreasuryCode(state, part, false, doc.branchId), note + " · رد نقدي" + (part.methodName ? " · " + part.methodName : ""), 0, value);
+      }
+    } else if (cashRefund > 0 && account >= 0) add(cashCode(account), note + " · رد نقدي", 0, cashRefund);
     if (Number(doc.returnDueOffset || 0) > 0 || account < 0) {
       add(customerCode(), note + " · تسوية رصيد العميل", 0, account < 0 ? amount : Number(doc.returnDueOffset || 0));
     }
@@ -5287,6 +5292,16 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         returnDueOffset = Math.min(amount, Math.max(0, sourceDue - priorOffsets));
         returnDueOffset = Math.round(returnDueOffset * 100) / 100;
       }
+      if (isReturn && paymentParts) {
+        const refundTotal = totalOf(paymentParts, (part) => Number(part.amount));
+        if (paymentParts.some((part) => !Number.isInteger(Number(part.account)) || Number(part.account) < 0 || Number(part.account) > 2 || !Number.isFinite(Number(part.amount)) || Number(part.amount) < 0) ||
+            refundTotal > Math.max(0, amount - returnDueOffset) + 0.01) {
+          throw new Error("تفاصيل رد مبالغ المرتجع غير صحيحة أو تتجاوز المبلغ المستحق رده.");
+        }
+        paymentParts.forEach((part) => {
+          if (Number(part.amount) > 0) paymentLineTreasuryCode(state, part, false, branchId);
+        });
+      }
       if (isSale && !isReturn && outstanding > 0 && party.creditLimit !== undefined) {
         const creditLimit = Number(party.creditLimit);
         if (!Number.isFinite(creditLimit) || creditLimit < 0) throw new Error("حد ائتمان العميل غير صحيح.");
@@ -5373,6 +5388,19 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (outstanding > 0) {
           party.bal += outstanding;
           addPartyMovement(state, operation, party, outstanding, doc.name + " · آجل", docDate);
+        }
+      } else if (isReturn && paymentParts) {
+        paymentParts.forEach((part, index) => {
+          const value = Math.round(Number(part.amount) * 100) / 100;
+          const accountIndex = Number(part.account);
+          if (value <= 0) return;
+          if (state.balances[accountIndex] < value) throw new Error("رصيد " + ["الخزينة", "البنك", "المحفظة"][accountIndex] + " لا يكفي لرد مبلغ المرتجع.");
+          state.balances[accountIndex] -= value;
+          addLedger(state, { ...operation, id: operation.id + "-return-refund-" + index }, accountIndex, -value, doc.name + " · رد للعميل " + party.n, docDate);
+        });
+        if (returnDueOffset > 0) {
+          party.bal -= returnDueOffset;
+          addPartyMovement(state, operation, party, -returnDueOffset, doc.name + " · تسوية رصيد الفاتورة الأصلية", docDate);
         }
       } else if (account >= 0) {
         const cashDirection = isSale ? 1 : -1;
