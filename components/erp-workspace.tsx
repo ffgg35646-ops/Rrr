@@ -2663,7 +2663,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [branchId, setBranchId] = useState(activeBranches[0]?.id || "");
     const [quantities, setQuantities] = useState<Record<string, string>>({});
     const [note, setNote] = useState("");
-    const [countDate, setCountDate] = useState(new Date().toISOString().slice(0, 10));
+    const [countDateTime, setCountDateTime] = useState(() => { const now = new Date(); return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16); });
     const [counterpartAccountCode, setCounterpartAccountCode] = useState("5201");
     const title = mode === "opening" ? "مخزون أول المدة" : mode === "set" ? "تسوية سريعة" : mode === "waste" ? "التوالف والهالك" : "جلسة الجرد";
     const canOpen = mode !== "opening" || !snapshot.openedBranches.includes(branchId);
@@ -2671,8 +2671,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const countAccounts = snapshot.financeAccounts.filter((account) => account.active && !["1","2","3","4","5","11","12","21","31","41","51","52","53","54","1201"].includes(account.code));
     const startCount = () => {
       if (mode !== "count") return;
-      if (!countDate || !countAccounts.some((account) => account.code === counterpartAccountCode)) return feedback("حدد تاريخ الجرد والحساب المقابل الصحيح.", "error");
-      void run("stock.count.start", { branchId, date: countDate, description: note, counterpartAccountCode });
+      if (!countDateTime || !countAccounts.some((account) => account.code === counterpartAccountCode)) return feedback("حدد تاريخ ووقت الجرد والحساب المقابل الصحيح.", "error");
+      void run("stock.count.start", { branchId, date: countDateTime.slice(0, 10), time: countDateTime.slice(11, 16), description: note, counterpartAccountCode });
     };
     const stockRows = activeItems.flatMap((item) => item.variants?.length
       ? item.variants.filter((variant) => !variant.off).map((variant) => ({
@@ -2699,14 +2699,14 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           <Field label="الفرع / المستودع"><SelectInput value={branchId} onChange={(e) => { setBranchId(e.target.value); setQuantities({}); }}>{activeBranches.map((b) => <option key={b.id} value={b.id}>{b.n}</option>)}</SelectInput></Field>
           {mode === "waste" && <Field label="سبب الهالك"><TextInput value={note} onChange={(e) => setNote(e.target.value)} required /></Field>}
           {mode === "count" && !countSession && <>
-            <Field label="تاريخ الجرد"><TextInput type="date" value={countDate} onChange={(event) => setCountDate(event.target.value)} required /></Field>
+            <Field label="تاريخ ووقت الجرد"><TextInput type="datetime-local" value={countDateTime} onChange={(event) => setCountDateTime(event.target.value)} required /></Field>
             <Field label="الحساب المقابل"><SelectInput value={counterpartAccountCode} onChange={(event) => setCounterpartAccountCode(event.target.value)}>{countAccounts.map((account) => <option key={account.code} value={account.code}>{account.code} · {account.name}</option>)}</SelectInput></Field>
             <Field label="وصف الجرد"><TextInput value={note} onChange={(event) => setNote(event.target.value)} placeholder="مثال: جرد نهاية الشهر" /></Field>
           </>}
         </div>
         {mode === "opening" && !canOpen && <div className="erp-message warning">تم تسجيل مخزون أول المدة لهذا الفرع بالفعل.</div>}
         {mode === "count" && !countSession && <Action onClick={startCount}>＋ بدء جلسة جرد جديدة</Action>}
-        {mode === "count" && countSession && <div className="erp-message warning">جلسة جرد مفتوحة بتاريخ {countSession.date || dateText(countSession.openedAt)}. الحساب المقابل: {countSession.counterpartAccountCode || "5201"}. {countSession.description || "بدون وصف"}. أدخل الكميات ثم احفظ العد قبل الاعتماد.</div>}
+        {mode === "count" && countSession && <div className="erp-message warning">جلسة جرد مفتوحة بتاريخ {countSession.date || dateText(countSession.openedAt)} الساعة {countSession.time || String(countSession.openedAt).slice(11, 16)}. الحساب المقابل: {countSession.counterpartAccountCode || "5201"}. {countSession.description || "بدون وصف"}. أدخل الكميات ثم احفظ العد قبل الاعتماد.</div>}
         {(mode !== "count" || Boolean(countSession)) && canOpen && <>
           <DataTable headers={["المنتج / المتغير", "رصيد النظام", mode === "count" ? "الكمية المعدودة" : "الكمية الجديدة / التالفة", ...(mode === "count" ? ["الفرق"] : [])]}>
             {stockRows.map((row) => {
