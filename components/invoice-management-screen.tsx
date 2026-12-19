@@ -83,6 +83,9 @@ export default function InvoiceManagementScreen(props: Props) {
   const rawPreferences = snapshot.systemSettings.preferences || {};
   const salesSettings = rawPreferences.sales && typeof rawPreferences.sales === "object" ? rawPreferences.sales as Record<string, unknown> : {};
   const generalSettings = rawPreferences.general && typeof rawPreferences.general === "object" ? rawPreferences.general as Record<string, unknown> : {};
+  const showBusinessIdentityOnInvoices = generalSettings.showBusinessIdentityOnInvoices === true;
+  const businessStoreName = String(snapshot.businessStoreName || "").trim();
+  const businessSpecialization = String(snapshot.businessSpecialization || "").trim();
   const taxRates = (Array.isArray(rawPreferences.taxRates) ? rawPreferences.taxRates : []) as TaxOption[];
   const salesAccounts = useMemo(() => snapshot.financeAccounts.filter((account) => account.active && account.code.startsWith("4") && !snapshot.financeAccounts.some((child) => child.parent === account.code)), [snapshot.financeAccounts]);
   const inventorySettings = rawPreferences.inventory && typeof rawPreferences.inventory === "object" ? rawPreferences.inventory as Record<string, unknown> : {};
@@ -985,6 +988,10 @@ export default function InvoiceManagementScreen(props: Props) {
           {showTaxNumbers && companyTaxNumber && <p>الرقم الضريبي: {companyTaxNumber}</p>}
           {branch?.address && <p>{branch.address}</p>}
           {(branch?.phone || branch?.email) && <p>{[branch?.phone, branch?.email].filter(Boolean).join(" · ")}</p>}
+        </div>}
+        {showBusinessIdentityOnInvoices && (businessStoreName || businessSpecialization) && <div className="rrr-invoice-paper-business-identity" style={{display:"grid",gap:3,alignContent:"center",textAlign:"center",padding:"5px 12px",borderInline:"1px solid #e5e7eb",minWidth:120}}>
+          {businessStoreName && <strong style={{fontSize:15}}>{businessStoreName}</strong>}
+          {businessSpecialization && <span style={{fontSize:12,color:"#667085"}}>{businessSpecialization}</span>}
         </div>}
         <div className="rrr-invoice-paper-title"><b>رقم الفاتورة: {doc.code || doc.id}</b><span>التاريخ: {dateLabel(doc.date)}</span></div>
       </header>
