@@ -1814,6 +1814,22 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const variants = Array.isArray(item.variants) ? item.variants : [];
       const units = Array.isArray(item.units) ? item.units : [];
       const components = Array.isArray(item.components) ? item.components : [];
+      const previousItem = state.items.find((entry) => entry.id === String(item.id || ""));
+      if (previousItem?.units?.length) {
+        const referencedUnitIds = new Set<string>();
+        for (const document of [...state.docs, ...state.quotes, ...(state.invoiceDrafts || [])]) {
+          if (document.cart) document.cart.forEach((line) => {
+            if (line.itemId === previousItem.id && line.unitId && line.unitId !== "base") referencedUnitIds.add(line.unitId);
+          });
+        }
+        for (const unitId of referencedUnitIds) {
+          const previousUnit = previousItem.units.find((unit) => unit.id === unitId);
+          const nextUnit = units.find((unit) => unit.id === unitId);
+          if (previousUnit && (!nextUnit || Math.abs(Number(previousUnit.conversionFactor) - Number(nextUnit.conversionFactor)) > 0.0000001)) {
+            throw new Error("لا يمكن حذف وحدة أو تغيير معامل تحويلها بعد استخدامها في عرض سعر أو فاتورة أو مسودة.");
+          }
+        }
+      }
       if (kind !== "stock" && variants.length) throw new Error("الخدمات والمنتجات المجمعة لا تستخدم متغيرات مقاس/لون؛ أزل المتغيرات قبل تغيير النوع.");
       if (kind !== "service" && !variants.length && !/^\d+$/.test(String(item.bar || ""))) throw new Error("أدخل باركودًا رقميًا للصنف.");
       if (kind === "service" && Object.values(item.stock || {}).some((quantity) => Number(quantity) > 0)) throw new Error("لا يمكن تحويل صنف له رصيد فعلي إلى خدمة قبل تصفية رصيده.");
@@ -4269,6 +4285,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
             const invoiceLine = existingInvoice.cart[index];
             return invoiceLine && invoiceLine.itemId === line.itemId &&
               String(invoiceLine.variantId || "") === String(line.variantId || "") &&
+              String(invoiceLine.unitId || "base") === String(line.unitId || "base") &&
+              Math.abs(Number(invoiceLine.unitFactor || 1) - Number(line.unitFactor || 1)) < 0.0000001 &&
+              String(invoiceLine.unitBarcode || "") === String(line.unitBarcode || "") &&
               String(invoiceLine.branchId || quote.branchId) === String(line.branchId || quote.branchId) &&
               Number(invoiceLine.q) === Number(line.q) && Math.abs(Number(invoiceLine.p) - Number(line.p)) <= 0.0001;
           });
@@ -4518,6 +4537,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
             const invoiceLine = doc.cart[index];
             return !invoiceLine || invoiceLine.itemId !== line.itemId ||
               String(invoiceLine.variantId || "") !== String(line.variantId || "") ||
+              String(invoiceLine.unitId || "base") !== String(line.unitId || "base") ||
+              Math.abs(Number(invoiceLine.unitFactor || 1) - Number(line.unitFactor || 1)) > 0.0000001 ||
+              String(invoiceLine.unitBarcode || "") !== String(line.unitBarcode || "") ||
               String(invoiceLine.branchId || branchId) !== String(line.branchId || branchId) ||
               Number(invoiceLine.q) !== Number(line.q) || Math.abs(Number(invoiceLine.p) - Number(line.p)) > 0.0001 ||
               Math.abs(Number(invoiceLine.discount || 0) - Number(line.discount || 0)) > 0.0001 ||
