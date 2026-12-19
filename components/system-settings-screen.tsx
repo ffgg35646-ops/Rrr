@@ -101,7 +101,6 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession}:Pro
  const methods=asArray<PaymentMethod>(get("paymentMethods",[]),[]);
  const selectedPosMethods=Array.isArray(pos.allowedPaymentMethods)&&pos.allowedPaymentMethods.length?pos.allowedPaymentMethods:methods.map(method=>method.id);
  const posDevices=asArray<Record<string,unknown>>(pos.devices,[]);
- const posDeviceTreasuries=treasuries.filter(t=>t.type==="cash"&&t.category==="pos"&&t.receive&&t.issue);
  const addPosDevice=()=>{
   const name=newPosDeviceName.trim();
   const treasury=posDeviceTreasuries.find(t=>t.id===newPosDeviceTreasury&&t.branchId===newPosDeviceBranch);
@@ -119,6 +118,7 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession}:Pro
  const branches=snapshot.branches.filter(b=>!b.off);
  const templates=snapshot.systemSettings.invoiceTemplates;
  const treasuries=snapshot.treasuries.filter(t=>t.active);
+ const posDeviceTreasuries=treasuries.filter(t=>t.type==="cash"&&t.category==="pos"&&t.receive&&t.issue);
  const treasuryTypeForPaymentCategory=(accountType:string)=>accountType==="الحسابات البنكية"?"bank":accountType==="الخزائن النقدية"?"cash":"";
  const treasuriesForPaymentCategory=(accountType:string)=>{const type=treasuryTypeForPaymentCategory(accountType);return type?treasuries.filter(t=>t.type===type):[];};
  useEffect(()=>{
