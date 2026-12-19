@@ -5231,7 +5231,6 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (!state.branches.some((entry) => entry.id === lineBranchId && !entry.off)) {
           throw new Error("لا يمكن عكس المخزون لأن فرع أحد البنود غير متاح.");
         }
-        const lineBranchId = String(line.branchId || branchId);
         const linkedRequest = invoiceStockRequests.find(request => request.branchId === lineBranchId && request.type === (stockDirection > 0 ? "استلام" : "صرف") && request.lines.some(entry => entry.itemId === line.itemId && String(entry.variantId || "") === String(line.variantId || "")));
         const approvedLinkedLine = linkedRequest?.lines.find(entry => entry.itemId === line.itemId && String(entry.variantId || "") === String(line.variantId || ""));
         const postedQuantity = invoiceStockRequests.length ? Number(approvedLinkedLine?.approvedQuantity || 0) : Number(line.q) * Number(line.unitFactor || 1);
