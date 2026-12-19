@@ -130,6 +130,49 @@ test("invoice stock is held for warehouse approval and cancellation reverses onl
   assert.equal(state.stockRequests.find(row => row.id === request.id).status, "مرفوضة");
 });
 
+
+test("sales invoice creates a linked completed delivery note and cancellation reverses it through the source invoice", () => {
+  let state = seededState();
+  const invoice = makeInvoice({
+    id: "delivery-note-sale",
+    code: "INV-DN-000001",
+    total: 40,
+    pay: 0,
+    createdBy: "محمد حسن",
+    cart: [{ itemId: "all-invoice-types-item", q: 2, p: 20, cost: 9999 }]
+  });
+  state = run(state, "invoice.create", { invoice }, "delivery-note-invoice-create");
+
+  const stockNote = state.stockRequests.find((request) => request.sourceDocumentId === invoice.id);
+  assert.ok(stockNote, "every invoice-posted stock movement has a separate stock voucher");
+  assert.equal(stockNote.type, "صرف");
+  assert.equal(stockNote.status, "تمت");
+  assert.equal(stockNote.source, "INV-DN-000001 · المبيعات");
+  assert.equal(stockNote.journalEntryId, "invoice-journal:" + invoice.id);
+  assert.match(stockNote.code, /^26-1-\d{6}$/);
+  assert.equal(stockNote.lines[0].quantity, 2);
+  assert.equal(stockNote.lines[0].approvedQuantity, 2);
+  assert.equal(stockNote.lines[0].unit, "قطعة");
+  assert.equal(stockNote.requestedBy, "محمد حسن");
+  assert.equal(stockNote.decidedBy, "محمد حسن");
+  assert.equal(state.stockLog.find((movement) => movement.sourceDocumentId === invoice.id).quantity, -2);
+  assert.throws(
+    () => run(state, "stock.request.reject", { requestId: stockNote.id, decidedBy: "admin", note: "محاولة تغيير السند" }, "delivery-note-direct-reject"),
+    /الإذن غير موجود أو تمت معالجته/
+  );
+
+  state = run(state, "invoice.cancel", {
+    invoiceId: invoice.id,
+    cancelledBy: "admin",
+    reason: "تصحيح الفاتورة المصدر"
+  }, "delivery-note-source-cancel");
+  const cancelledNote = state.stockRequests.find((request) => request.id === stockNote.id);
+  assert.equal(cancelledNote.status, "ملغاة");
+  assert.equal(cancelledNote.cancelledBy, "admin");
+  assert.equal(state.items.find((item) => item.id === "all-invoice-types-item").stock["branch-main"], 10);
+  assert.ok(state.stockLog.some((movement) => movement.sourceDocumentId === invoice.id && movement.type.startsWith("إلغاء:")));
+});
+
 test("split invoice payment applies the customer credit limit to only the unpaid balance", () => {
   let state = seededState();
   state = run(state, "party.save", {
