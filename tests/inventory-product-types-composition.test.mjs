@@ -24,6 +24,19 @@ test("legacy items default to stock products and service products can be saved w
   assert.deepEqual(state.items.find((item) => item.id === "service-labour").stock, { "branch-main": 0 });
 });
 
+test("product description, image and tax settings persist on the saved item", () => {
+  const state = run(createDefaultSnapshot(), "save-product-metadata", "item.save", { item: {
+    id: "product-metadata", code: "PRD-000001", n: "منتج ببيانات إضافية", bar: "622000000099",
+    cat: "اختبار", unit: "قطعة", cost: 10, price: 15, min: 0, stock: { "branch-main": 0 },
+    kind: "stock", variants: [], description: "وصف واضح للمنتج",
+    imageDataUrl: "data:image/png;base64,AA==", taxId: "vat-standard"
+  }});
+  const saved = state.items.find((item) => item.id === "product-metadata");
+  assert.equal(saved.description, "وصف واضح للمنتج");
+  assert.equal(saved.imageDataUrl, "data:image/png;base64,AA==");
+  assert.equal(saved.taxId, "vat-standard");
+});
+
 test("composite recipes reject self references, services and duplicate component rows", () => {
   let state = addStockItem(createDefaultSnapshot(), "part-one", "PART-1", 10, 5, "622000000002");
   assert.throws(() => run(state, "save-invalid-self", "item.save", { item: {
