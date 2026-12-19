@@ -94,7 +94,7 @@ export async function POST(request: Request) {
 
         if (current) {
           const updated = await states.updateOne(
-            { _id: identity.storeId, version: current.version },
+            { _id: identity.storeId, ...(current.version === undefined ? { version: { $exists: false } } : { version: current.version }) },
             { $set: { snapshot: resetSnapshot, version: nextVersion, updatedAt: now, restoredAt: now } },
             { session: mongoSession }
           );
@@ -111,7 +111,8 @@ export async function POST(request: Request) {
         }
 
         const events = db.collection("shop_events");
-        await events.deleteMany({ tenantId: identity.storeId }, { session: mongoSession });
+        await events.deleteMany(identity.legacyOwner ? { $or: [{ tenantId: identity.storeId }, { tenantId: { $exists: false } }] } : { tenantId: identity.storeId }, { session: mongoSession });
+        if (identity.legacyOwner) await states.deleteOne({ _id: "main" }, { session: mongoSession });
         await events.insertOne({
           _id: identity.storeId + ":reset:" + nextVersion,
           tenantId: identity.storeId,
@@ -122,6 +123,7 @@ export async function POST(request: Request) {
           createdAt: now
         }, { session: mongoSession });
 
+        await db.collection("data_reset_markers").updateOne({ _id: identity.storeId }, { $set: { version: nextVersion, resetAt: now, accountId: identity.accountId } }, { upsert: true, session: mongoSession });
         await db.collection("api_clients").deleteMany({ accountId: identity.accountId }, { session: mongoSession });
         await db.collection("public_menus").deleteMany({ storeId: identity.storeId }, { session: mongoSession });
         await db.collection("menu_orders").deleteMany({ storeId: identity.storeId }, { session: mongoSession });
