@@ -246,8 +246,8 @@ test("built-in industry domains include teachers, clinic, supermarket, farms and
 test("business identity labels are customizable per built-in system, custom system, and custom domain", () => {
   const defaults = normalisePlatformCatalog({});
   const restaurantDefaults = defaults.systems.find(system => system.key === "restaurant");
-  assert.equal(restaurantDefaults.businessNameLabel, "اسم النشاط");
-  assert.equal(restaurantDefaults.businessSpecializationLabel, "التخصص");
+  assert.equal(restaurantDefaults.businessNameLabel, "اسم المطعم");
+  assert.equal(restaurantDefaults.businessSpecializationLabel, "نوع المطعم");
 
   const saved = normalisePlatformCatalog({
     systems: [
