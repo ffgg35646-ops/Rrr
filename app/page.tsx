@@ -746,6 +746,8 @@ export default function HomePage() {
           const nextSession: AuthSession = { ...session, user: { ...session.user, ...profile } };
           await db.kv.put({ key: "auth", value: nextSession });
           setAuth(nextSession);
+          const landing = platformCatalog.systems.find(item => item.enabled && item.key === domainKey)?.targetPage;
+          if (landing) setActivePage(landing);
         }
         setPendingCount(await db.pending.count());
         setSyncMessage("تم استلام النسخة الجديدة كاملة بعد استبدال بيانات المنشأة.");
