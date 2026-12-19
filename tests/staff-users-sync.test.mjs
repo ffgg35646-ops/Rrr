@@ -10,7 +10,7 @@ test("staff credential sync is restricted to the linked owner/device tenant", ()
   assert.match(route, /getLicenseAccessError\(db, "windows", deviceId/);
   assert.match(route, /accountId: access\.accountId/);
   assert.match(route, /storeId: access\.storeId/);
-  assert.match(route, /role: \{ \$nin: \["owner", "admin"\] \}/);
+  assert.match(route, /!\["owner", "admin"\]\.includes\(String\(user\.role \|\| ""\)\.trim\(\)\.toLowerCase\(\)\)/);
 });
 
 test("staff sync transfers only salted password hashes, never plaintext passwords", () => {
