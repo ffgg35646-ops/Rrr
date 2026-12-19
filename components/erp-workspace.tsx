@@ -1285,6 +1285,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const initialQuoteItems = activeItems.filter((item) => !activeBranches[0]?.productList || !item.productList || item.productList === activeBranches[0]?.productList);
     const [itemId, setItemId] = useState(initialQuoteItems[0]?.id || "");
     const [variantId, setVariantId] = useState("");
+    const [selectedUnitId, setSelectedUnitId] = useState("base");
     const [quantity, setQuantity] = useState("1");
     const [price, setPrice] = useState("");
     const [lineDescription, setLineDescription] = useState("");
@@ -1320,6 +1321,9 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const activeCustomer = activeParties.filter((party) => party.c === 1 && (!quoteBranchPartnerList || !party.partnerList || party.partnerList === quoteBranchPartnerList));
     const currentItem = quoteItems.find((item) => item.id === itemId);
     const currentVariant = currentItem?.variants?.find((variant) => variant.id === variantId && !variant.off);
+    const currentUnit = selectedUnitId === "base" ? undefined : currentItem?.units?.find((unit) => unit.id === selectedUnitId);
+    const currentUnitFactor = Number(currentUnit?.conversionFactor || 1);
+    const currentUnitPrice = currentUnit?.price ?? Number(currentVariant?.price ?? currentItem?.price ?? 0) * currentUnitFactor;
     const gross = Math.round(sum(cart.map((line) => Number(line.q) * Number(line.p))) * 100) / 100;
     const lineDiscountAmount = (line: InvoiceLine) => {
       const base = Number(line.q) * Number(line.p);
@@ -1411,7 +1415,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       if (!itemId || !currentItem) return feedback("اختر المنتج أولًا.", "error");
       if (currentItem.variants?.length && !currentVariant) return feedback("اختر المقاس واللون للمنتج أولًا.", "error");
       const q = Number(quantity);
-      const p = canEditSalePrice && price.trim() ? Number(price) : Number(currentVariant?.price ?? currentItem.price ?? 0);
+      const p = canEditSalePrice && price.trim() ? Number(price) : currentUnitPrice;
       const selectedBranchId = warehouseMode === "per-item" ? lineBranchId : branchId;
       if (!selectedBranchId || !activeBranches.some((entry) => entry.id === selectedBranchId)) return feedback("اختر فرعًا نشطًا للبند.", "error");
       if (!Number.isFinite(q) || q <= 0 || !Number.isFinite(p) || p < 0) return feedback("تحقق من الكمية والسعر.", "error");
@@ -1426,9 +1430,12 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         itemId,
         ...(variantId ? { variantId } : {}),
         q, p,
-        cost: Number(currentVariant?.cost ?? currentItem.cost ?? 0),
+        cost: Number(currentVariant?.cost ?? currentItem.cost ?? 0) * currentUnitFactor,
         description: lineDescription.trim() || currentItem.n,
-        unit: currentItem.unit || "—",
+        unit: currentUnit?.name || currentItem.unit || "—",
+        unitId: currentUnit?.id || "base",
+        unitFactor: currentUnitFactor,
+        unitBarcode: currentUnit?.barcode || currentItem.bar || "",
         discount: canApplyQuoteItemDiscount ? rawLineDiscount : 0,
         discountType: lineDiscountType,
         taxId: selectedTax?.id || "",
@@ -1437,7 +1444,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         branchId: selectedBranchId
       };
       const rowKey = (line: InvoiceLine) =>
-        line.itemId + "::" + String(line.variantId || "") + "::" + String(line.branchId || branchId);
+        line.itemId + "::" + String(line.variantId || "") + "::" + String(line.unitId || "base") + "::" + String(line.branchId || branchId);
       setCart((old) => {
         const existing = old.find((line) => rowKey(line) === rowKey(newLine));
         if (existing) return old.map((line) => rowKey(line) === rowKey(newLine) ? { ...line, q: Number(line.q) + q, p } : line);
@@ -1661,18 +1668,19 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       <div className="quote-items-section">
         <div className="quote-section-heading"><b>بنود عرض السعر</b><span>{cart.length} بند</span></div>
         <div className="quote-add-line quote-add-line--extended">
-          <label className="quote-field"><span>المنتج</span><select value={itemId} onChange={(event) => { setItemId(event.target.value); setVariantId(""); setPrice(""); }}>
+          <label className="quote-field"><span>المنتج</span><select value={itemId} onChange={(event) => { setItemId(event.target.value); setVariantId(""); setSelectedUnitId("base"); setPrice(""); }}>
             <option value="">اختر منتجًا مسجلًا</option>{quoteItems.map((item) => <option key={item.id} value={item.id}>{item.code} · {item.n}</option>)}
           </select></label>
           {currentItem?.variants?.length ? <label className="quote-field"><span>المقاس واللون / المتغير</span><select value={variantId} onChange={(event) => { setVariantId(event.target.value); setPrice(""); }}>
             <option value="">اختر المتغير</option>{currentItem.variants.filter((variant) => !variant.off).map((variant) => <option key={variant.id} value={variant.id}>{[variant.color, variant.size, variant.model].filter(Boolean).join(" · ")}</option>)}
           </select></label> : null}
+          {currentItem && <label className="quote-field"><span>وحدة البيع</span><select value={selectedUnitId} onChange={(event) => { setSelectedUnitId(event.target.value); setPrice(""); }}><option value="base">{currentItem.unit || "الوحدة الأساسية"} · أساسي</option>{(currentItem.units || []).map((unit) => <option key={unit.id} value={unit.id}>{unit.name} · كل وحدة = {unit.conversionFactor} {currentItem.unit || "وحدة"}</option>)}</select></label>}
           {warehouseMode === "per-item" && <label className="quote-field"><span>المستودع</span><select value={lineBranchId} onChange={(event) => setLineBranchId(event.target.value)}>
             {activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}
           </select></label>}
           <label className="quote-field"><span>الوصف</span><input value={lineDescription} onChange={(event) => setLineDescription(event.target.value)} placeholder={currentItem?.n || "وصف البند"} /></label>
           <label className="quote-field quote-quantity-field"><span>الكمية</span><input type="number" min="0.01" step="0.01" value={quantity} onChange={(event) => setQuantity(event.target.value)} /></label>
-          <label className="quote-field quote-price-field"><span>السعر</span><input type="number" min="0" step="0.01" value={price} placeholder={String(currentVariant?.price ?? currentItem?.price ?? "")} disabled={!canEditSalePrice} onChange={(event) => setPrice(event.target.value)} /></label>
+          <label className="quote-field quote-price-field"><span>السعر للوحدة المختارة</span><input type="number" min="0" step="0.01" value={price} placeholder={String(currentUnitPrice)} disabled={!canEditSalePrice} onChange={(event) => setPrice(event.target.value)} /></label>
           <label className="quote-field"><span>الخصم</span><div className="quote-number-wrap"><input type="number" min="0" step="0.01" value={lineDiscount} disabled={!canApplyQuoteItemDiscount} onChange={(event) => setLineDiscount(event.target.value)} /><select aria-label="نوع خصم البند" value={lineDiscountType} disabled={!canApplyQuoteItemDiscount} onChange={(event) => setLineDiscountType(event.target.value as "p" | "v")}><option value="p">%</option><option value="v">ج.م</option></select></div></label>
           <label className="quote-field"><span>الضريبة</span><select value={lineTaxId} onChange={(event) => setLineTaxId(event.target.value)}>
             <option value="">بدون ضريبة</option>{quoteTaxRates.map((tax) => <option key={tax.id} value={tax.id}>{tax.name} · {tax.rate}%{tax.included ? " شامل" : ""}</option>)}
@@ -1693,7 +1701,15 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
                 {warehouseMode === "per-item" && <td><select className="quote-inline-select" value={line.branchId || branchId} onChange={(event) => setCart((old) => old.map((entry, at) => at === index ? { ...entry, branchId: event.target.value } : entry))}>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</select></td>}
                 <td><input className="quote-inline-description" value={line.description || item?.n || ""} onChange={(event) => setCart((old) => old.map((entry, at) => at === index ? { ...entry, description: event.target.value } : entry))} /></td>
                 <td><input className="quote-inline-number" type="number" min="0.01" step="0.01" value={line.q} onChange={(event) => setCart((old) => old.map((entry, at) => at === index ? { ...entry, q: Number(event.target.value) || 0 } : entry))} /></td>
-                <td><input className="quote-inline-description" aria-label="الوحدة" value={line.unit || item?.unit || "—"} onChange={(event) => setCart((old) => old.map((entry, at) => at === index ? { ...entry, unit: event.target.value } : entry))} /></td>
+                <td><select className="quote-inline-select" aria-label="وحدة البند" value={line.unitId || "base"} onChange={(event) => {
+                  const nextUnit = event.target.value === "base" ? undefined : item?.units?.find((unit) => unit.id === event.target.value);
+                  if (!item || (event.target.value !== "base" && !nextUnit)) return;
+                  const oldFactor = Number(line.unitFactor || 1);
+                  const nextFactor = Number(nextUnit?.conversionFactor || 1);
+                  const nextPrice = nextUnit?.price ?? (Number(line.p) / oldFactor) * nextFactor;
+                  const nextCost = Number(variant?.cost ?? item.cost) * nextFactor;
+                  setCart((old) => old.map((entry, at) => at === index ? { ...entry, unitId: nextUnit?.id || "base", unit: nextUnit?.name || item.unit, unitFactor: nextFactor, unitBarcode: nextUnit?.barcode || item.bar, p: Number.isFinite(nextPrice) ? nextPrice : Number(variant?.price ?? item.price), cost: nextCost } : entry));
+                }}><option value="base">{item?.unit || "الوحدة الأساسية"} · أساسي</option>{(item?.units || []).map((unit) => <option key={unit.id} value={unit.id}>{unit.name}</option>)}</select></td>
                 <td><input className="quote-inline-number" type="number" min="0" step="0.01" value={line.p} disabled={!canEditSalePrice} onChange={(event) => setCart((old) => old.map((entry, at) => at === index ? { ...entry, p: Number(event.target.value) || 0 } : entry))} /></td>
                 <td><div className="quote-inline-discount"><input className="quote-inline-number" type="number" min="0" step="0.01" value={Number(line.discount || 0)} disabled={!canApplyQuoteItemDiscount} onChange={(event) => setCart((old) => old.map((entry, at) => at === index ? { ...entry, discount: Number(event.target.value) || 0 } : entry))} /><select value={line.discountType || "p"} disabled={!canApplyQuoteItemDiscount} onChange={(event) => setCart((old) => old.map((entry, at) => at === index ? { ...entry, discountType: event.target.value as "p" | "v" } : entry))}><option value="p">%</option><option value="v">ج.م</option></select></div></td>
                 <td><select className="quote-inline-select" aria-label="ضريبة البند" value={line.taxId || ""} onChange={(event) => {
