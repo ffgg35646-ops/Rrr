@@ -53,18 +53,18 @@ test("sync mode endpoint validates active web sessions and restricts global chan
   assert.match(source, /validateWebIdentity\(identity, db, true\)/);
 });
 
-test("public device pairing, license redemption, and owner-admin login are rate-limited", () => {
+test("separate device pairing codes are retired while license redemption and owner login remain rate-limited", () => {
   const pairing = readFileSync(new URL("../app/api/device/pair/request/route.ts", import.meta.url), "utf8");
   const licensing = readFileSync(new URL("../app/api/license/redeem/route.ts", import.meta.url), "utf8");
   const ownerLogin = readFileSync(new URL("../app/api/owner-admin/login/route.ts", import.meta.url), "utf8");
-  for (const source of [pairing, licensing, ownerLogin]) {
+  for (const source of [licensing, ownerLogin]) {
     assert.match(source, /rateLimitExceeded/);
     assert.match(source, /requestIp\(request\)/);
     assert.match(source, /status: 429/);
     assert.match(source, /Retry-After/);
   }
-  assert.match(pairing, /device-pair-request-ip/);
-  assert.match(pairing, /createIndex\(\{ expiresAt: 1 \}, \{ expireAfterSeconds: 0 \}\)/);
+  assert.match(pairing, /status: 410/);
+  assert.match(pairing, /نفس كود التفعيل مدى الحياة/);
   assert.match(licensing, /license-redeem-device/);
   assert.match(ownerLogin, /owner-admin-login-user/);
 });
@@ -118,15 +118,14 @@ test("web staff are blocked by branch scope before local IndexedDB save while Wi
   assert.match(page, /!auth\.localUser/);
 });
 
-test("device pairing and unlinking require an active owner or admin in the same store", () => {
+test("legacy unlink and device status remain owner-scoped while new linking uses license redemption", () => {
   const pair = readFileSync(new URL("../app/api/device/pair/redeem/route.ts", import.meta.url), "utf8");
   const unlink = readFileSync(new URL("../app/api/device/unlink/route.ts", import.meta.url), "utf8");
   const status = readFileSync(new URL("../app/api/device/account-status/route.ts", import.meta.url), "utf8");
   const owner = readFileSync(new URL("../lib/owner-auth.ts", import.meta.url), "utf8");
   const license = readFileSync(new URL("../app/api/license/redeem/route.ts", import.meta.url), "utf8");
-  for (const source of [pair, unlink, status]) {
-    assert.match(source, /getAccountOwner\(request\)/);
-  }
+  for (const source of [unlink, status]) assert.match(source, /getAccountOwner\(request\)/);
+  assert.match(pair, /status: 410/);
   assert.match(owner, /accountId: session\.accountId/);
   assert.match(owner, /storeId: session\.storeId/);
   assert.match(owner, /active: \{ \$ne: false \}/);
@@ -135,14 +134,20 @@ test("device pairing and unlinking require an active owner or admin in the same 
   assert.match(license, /if \(platform === "web"\)/);
 });
 
-test("device management is limited to the current store and multi-device pairing is atomic", () => {
+test("new device linking uses the same lifetime license code and remains tenant-scoped", () => {
   const pair = readFileSync(new URL("../app/api/device/pair/redeem/route.ts", import.meta.url), "utf8");
+  const request = readFileSync(new URL("../app/api/device/pair/request/route.ts", import.meta.url), "utf8");
+  const license = readFileSync(new URL("../app/api/license/redeem/route.ts", import.meta.url), "utf8");
   const unlink = readFileSync(new URL("../app/api/device/unlink/route.ts", import.meta.url), "utf8");
   const status = readFileSync(new URL("../app/api/device/account-status/route.ts", import.meta.url), "utf8");
-  assert.match(pair, /withTransaction/);
-  assert.match(pair, /createIndex\(\{ deviceLock: 1 \}, \{ unique: true/);
+  assert.match(pair, /status: 410/);
+  assert.match(request, /status: 410/);
+  assert.ok(license.includes("uses." + "$" + "{platform}"));
+  assert.match(license, /otherUse\?\.accountId/);
+  assert.match(license, /linkStatus: otherUse \? "linked"/);
   assert.match(unlink, /storeId: session\.storeId/);
   assert.match(status, /storeId: session\.storeId/);
+  assert.match(status, /collection\("license_devices"\)/);
 });
 
 test("local Windows staff are restricted by their configured role and branch before local save", () => {
