@@ -141,7 +141,7 @@ export type HRMSRecord = {
   code?: string; username?: string; name?: string; nationalId?: string; phone?: string; email?: string;
   department?: string; jobTitle?: string; branchId?: string; hireDate?: string; contractType?: string; contractEnd?: string; basicSalary?: number;
   date?: string; checkIn?: string; checkOut?: string; lateMinutes?: number; type?: string; from?: string; to?: string; days?: number | string[]; reason?: string;
-  basic?: number; allowances?: number; deductions?: number; installments?: number; monthly?: number; paid?: number;
+  basic?: number; allowances?: number; deductions?: number; installments?: number; monthly?: number; paid?: number; remaining?: number;
   start?: string; end?: string; graceMinutes?: number; kind?: string; interviewDate?: string; stage?: string; score?: number; evaluator?: string; notes?: string;
   paymentAccount?: number; paymentMethod?: string; autoPayrollDeduct?: string; installmentAmount?: number;
   repayments?: Array<{ id: string; date: string; amount: number; account: number; method: string; note?: string; source?: string; payrollId?: string }>;
@@ -3638,7 +3638,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           .filter((entry) => entry.employeeId === employee.id && entry.status === "نشط" &&
             String(entry.startDate || "") <= monthEnd && (!entry.endDate || String(entry.endDate) >= month + "-01"))
           .sort((a, b) => String(b.startDate || "").localeCompare(String(a.startDate || "")))[0];
-        const salaryItems = Array.isArray(contract?.salaryItems) ? contract.salaryItems as Array<{ id?: string; name?: string; kind?: string; amount?: number }> : [];
+        const salaryItems = Array.isArray(contract?.salaryItems) ? contract.salaryItems : [];
         const configuredEarnings = salaryItems.filter((item) => item.kind === "earning").reduce((sum, item) => sum + Number(item.amount || 0), 0);
         const configuredDeductions = salaryItems.filter((item) => item.kind === "deduction").reduce((sum, item) => sum + Number(item.amount || 0), 0);
         const rawBasic = Number(contract?.basicSalary ?? employee.basicSalary ?? 0);
