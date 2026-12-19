@@ -2719,7 +2719,6 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .system-login-forgot,.system-forgot-link{display:block;color:#67d4e5;text-decoration:underline;font-size:12px;margin:6px 0 15px}
 .system-login-submit{width:100%;min-height:49px;border-radius:13px;background:linear-gradient(100deg,#ae7cf5,#7537cb);color:white;font-weight:800;font-size:15px;box-shadow:0 8px 22px #9357e633}
 .system-login-google{margin-top:15px}
-.system-google-placeholder{margin-top:16px;min-height:43px;display:flex;align-items:center;justify-content:center;border-radius:25px;background:#fff;color:#4d596b;font-weight:700;text-decoration:none;cursor:pointer}
 .system-google-note{font-size:10px!important;margin:6px 0!important;color:#aebbd0!important}
 .system-login-policies{display:flex;justify-content:center;gap:18px;margin-top:18px;padding-top:12px;border-top:1px solid #ffffff18}
 .system-login-policies a{color:#b9c5d5;font-size:11px}
