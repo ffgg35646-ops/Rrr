@@ -621,6 +621,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
   }
 
   function PartiesScreen() {
+    const [branchId, setBranchId] = useState(activeBranches[0]?.id || "");
     const [search, setSearch] = useState("");
     const [editing, setEditing] = useState<string | null>(null);
     const [name, setName] = useState("");
@@ -630,23 +631,24 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [creditLimit, setCreditLimit] = useState("");
     const [customValues, setCustomValues] = useState<Record<string, string>>({});
     const [responsibleUserId, setResponsibleUserId] = useState("");
-    const [partnerList, setPartnerList] = useState("");
+    const [partnerList, setPartnerList] = useState(getBranchPartnerList(snapshot, activeBranches[0]?.id));
     const partyFields = customPartyFields.filter((field) => field.entity === (kind === "1" ? "العملاء" : "الموردون"));
-    const visible = snapshot.parties.filter((party) => (party.n + party.phone + Object.values(party.customData || {}).join(" ")).toLowerCase().includes(search.toLowerCase()));
+    const visible = snapshot.parties.filter((party) => isPartyAvailableInBranch(snapshot, party, branchId) && (party.n + party.phone + Object.values(party.customData || {}).join(" ")).toLowerCase().includes(search.toLowerCase()));
     const save = async (event: FormEvent) => {
       event.preventDefault();
       if (!name.trim()) return feedback("اكتب اسم الحساب.");
-      const party = { id: editing, n: name.trim(), phone, c: Number(kind), branchId: snapshot.parties.find((entry) => entry.id === editing)?.branchId || activeBranches[0]?.id || "", customData: customValues, partnerList, ...(kind === "1" && creditLimit.trim() ? { creditLimit: Number(creditLimit) } : { creditLimit: undefined }), ...(enableResponsibleEmployee && responsibleUserId ? { responsibleUserId } : {}), ...(!editing || allowEditCustomerAccount ? { bal: Number(opening) || 0 } : {}) };
-      if (!(await run("party.save", { party }))) return;
+      const party = { id: editing, n: name.trim(), phone, c: Number(kind), branchId, customData: customValues, partnerList: partnerList || getBranchPartnerList(snapshot, branchId), ...(kind === "1" && creditLimit.trim() ? { creditLimit: Number(creditLimit) } : { creditLimit: undefined }), ...(enableResponsibleEmployee && responsibleUserId ? { responsibleUserId } : {}), ...(!editing || allowEditCustomerAccount ? { bal: Number(opening) || 0 } : {}) };
+      if (!(await run("party.save", { party, balanceBranchId: branchId }))) return;
       setEditing(null); setName(""); setPhone(""); setOpening("0"); setCreditLimit(""); setCustomValues({}); setResponsibleUserId(""); setPartnerList("");
     };
     return <>
-      <SummaryCards items={[["عدد العملاء", activeParties.filter((p) => p.c === 1).length], ["عدد الموردين", activeParties.filter((p) => p.c === 0).length], ["مستحقات العملاء", formatMoney(customerDue)], ["مستحقات الموردين", formatMoney(supplierDue)]]} />
+      <SummaryCards items={[["عدد العملاء", activeParties.filter((p) => p.c === 1 && isPartyAvailableInBranch(snapshot, p, branchId)).length], ["عدد الموردين", activeParties.filter((p) => p.c === 0 && isPartyAvailableInBranch(snapshot, p, branchId)).length], ["رصيد العملاء بالفرع", formatMoney(sum(activeParties.filter((p) => p.c === 1 && isPartyAvailableInBranch(snapshot, p, branchId)).map((p) => getPartyBranchBalance(snapshot, p, branchId))))], ["رصيد الموردين بالفرع", formatMoney(sum(activeParties.filter((p) => p.c === 0 && isPartyAvailableInBranch(snapshot, p, branchId)).map((p) => getPartyBranchBalance(snapshot, p, branchId))))]]} />
       <Panel title="إضافة / تعديل عميل أو مورد">
         <form className="erp-form-grid" onSubmit={save}>
+          <Field label="الفرع"><SelectInput value={branchId} onChange={(event) => { setBranchId(event.target.value); setPartnerList(getBranchPartnerList(snapshot, event.target.value)); if (!editing) setOpening("0"); }}>{activeBranches.map((branch)=><option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field>
           <Field label="الاسم"><TextInput value={name} onChange={(e) => setName(e.target.value)} required /></Field>
           <Field label="الهاتف"><TextInput value={phone} onChange={(e) => setPhone(e.target.value)} /></Field>
-          {Array.isArray(snapshot.systemSettings.partnerLists) && snapshot.systemSettings.partnerLists.length > 0 && <Field label="قائمة العملاء والموردين"><SelectInput value={partnerList} onChange={(event) => setPartnerList(event.target.value)}><option value="">بدون قائمة محددة</option>{snapshot.systemSettings.partnerLists.map((list) => <option key={list} value={list}>{list}</option>)}</SelectInput></Field>}
+          {Array.isArray(snapshot.systemSettings.partnerLists) && snapshot.systemSettings.partnerLists.length > 0 && <Field label="قائمة العملاء والموردين للفرع"><SelectInput value={partnerList || getBranchPartnerList(snapshot, branchId)} onChange={(event) => setPartnerList(event.target.value)}>{snapshot.systemSettings.partnerLists.map((list) => <option key={list} value={list}>{list}</option>)}</SelectInput></Field>}
           <Field label="النوع"><SelectInput value={kind} onChange={(e) => setKind(e.target.value)} disabled={Boolean(editing)}><option value="1">عميل</option><option value="0">مورد</option></SelectInput></Field>
           <Field label="رصيد افتتاحي"><TextInput type="number" value={opening} onChange={(e) => setOpening(e.target.value)} disabled={Boolean(editing) && !allowEditCustomerAccount} /></Field>
           {kind === "1" && <Field label="حد ائتمان العميل (اتركه فارغًا بلا حد)"><TextInput type="number" min="0" step="0.01" value={creditLimit} onChange={(e) => setCreditLimit(e.target.value)} placeholder="بدون حد ائتماني" /></Field>}
@@ -659,10 +661,10 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         <Field label="بحث"><TextInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="اسم أو هاتف" /></Field>
         <DataTable headers={["الاسم", "النوع", "الهاتف", "الرصيد", "حد الائتمان", "الحالة", "إجراءات"]}>
           {visible.map((party) => <tr key={party.id}>
-            <td>{party.n}</td><td>{party.c ? "عميل" : "مورد"}</td><td>{party.phone || "—"}</td><td>{formatMoney(party.bal)}</td><td>{party.c === 1 && party.creditLimit !== undefined ? formatMoney(party.creditLimit) : "—"}</td>
+            <td>{party.n}</td><td>{party.c ? "عميل" : "مورد"}</td><td>{party.phone || "—"}</td><td>{formatMoney(getPartyBranchBalance(snapshot, party, branchId))}</td><td>{party.c === 1 && party.creditLimit !== undefined ? formatMoney(party.creditLimit) : "—"}</td>
             <td><span className="erp-tag">{party.off ? "موقوف" : "نشط"}</span></td>
             <td className="erp-actions">
-              <Action kind="secondary" onClick={() => { setEditing(party.id); setName(party.n); setPhone(party.phone); setKind(String(party.c)); setCustomValues(party.customData || {}); setOpening(String(party.bal || 0)); setCreditLimit(party.creditLimit === undefined ? "" : String(party.creditLimit)); setResponsibleUserId(party.responsibleUserId || ""); setPartnerList(party.partnerList || ""); }}>تعديل</Action>
+              <Action kind="secondary" onClick={() => { setEditing(party.id); setName(party.n); setPhone(party.phone); setKind(String(party.c)); setCustomValues(party.customData || {}); setOpening(String(getPartyBranchBalance(snapshot, party, branchId))); setCreditLimit(party.creditLimit === undefined ? "" : String(party.creditLimit)); setResponsibleUserId(party.responsibleUserId || ""); setPartnerList(party.partnerList || getBranchPartnerList(snapshot, branchId)); }}>تعديل</Action>
               <Action kind={party.off ? "secondary" : "danger"} onClick={() => run("party.toggle", { partyId: party.id, off: !party.off })}>{party.off ? "تفعيل" : "إيقاف"}</Action>
             </td>
           </tr>)}
