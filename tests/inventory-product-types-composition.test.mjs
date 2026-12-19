@@ -327,3 +327,45 @@ test("product unit conversion factor and barcode must be valid and unique", () =
     item: { ...item, units: [{ id: "bad-unit", name: "كرتونة", conversionFactor: 12, barcode: "622000000095" }] }
   }), /باركوداتها يجب أن تكون فريدة/);
 });
+
+
+test("manual stock receipt posts unit-converted quantity, unit cost and balanced inventory journal", () => {
+  let state = addStockItem(createDefaultSnapshot(), "manual-receipt-item", "MANUAL-RECEIPT", 2, 10, "622000000901");
+  state = run(state, "manual-receipt-unit-save", "item.save", { item: {
+    ...state.items.find((item) => item.id === "manual-receipt-item"),
+    units: [{ id: "carton", name: "كرتون", conversionFactor: 12, barcode: "622000000902", price: 240 }]
+  }});
+  state = run(state, "manual-receipt", "stock.manual.create", {
+    id: "ST-MANUAL-ADD-001", branchId: "branch-main", type: "استلام", date: "2026-12-16",
+    counterpartAccountCode: "5201", note: "إضافة يدوية",
+    lines: [{ itemId: "manual-receipt-item", unitId: "carton", quantity: 3, unitCost: 120 }]
+  });
+  assert.equal(state.items.find((item) => item.id === "manual-receipt-item").stock["branch-main"], 38);
+  const movement = state.stockLog.find((entry) => entry.sourceDocumentId === "ST-MANUAL-ADD-001");
+  assert.equal(movement.quantity, 36);
+  assert.equal(movement.unitCost, 10);
+  const journal = state.journalEntries.find((entry) => entry.id === "stock-manual-journal:ST-MANUAL-ADD-001");
+  assert.equal(journal.total, 360);
+  assert.deepEqual(journal.lines.map((line) => [line.account, line.debit, line.credit]), [["1201", 360, 0], ["5201", 0, 360]]);
+  assert.equal(state.stockRequests[0].manual, true);
+  assert.equal(state.stockRequests[0].status, "تمت");
+});
+
+test("manual stock issue rejects shortages without changing stock and posts counterpart journal on success", () => {
+  let state = addStockItem(createDefaultSnapshot(), "manual-issue-item", "MANUAL-ISSUE", 5, 8, "622000000903");
+  const before = structuredClone(state);
+  assert.throws(() => run(state, "manual-issue-short", "stock.manual.create", {
+    id: "ST-MANUAL-ISSUE-FAIL", branchId: "branch-main", type: "صرف", date: "2026-12-16",
+    counterpartAccountCode: "5201", lines: [{ itemId: "manual-issue-item", quantity: 6 }]
+  }), /الرصيد لا يكفي/);
+  assert.deepEqual(state.items, before.items);
+  state = run(state, "manual-issue-ok", "stock.manual.create", {
+    id: "ST-MANUAL-ISSUE-001", branchId: "branch-main", type: "صرف", date: "2026-12-16",
+    counterpartAccountCode: "5201", note: "صرف تالف",
+    lines: [{ itemId: "manual-issue-item", quantity: 2 }]
+  });
+  assert.equal(state.items.find((item) => item.id === "manual-issue-item").stock["branch-main"], 3);
+  const journal = state.journalEntries.find((entry) => entry.id === "stock-manual-journal:ST-MANUAL-ISSUE-001");
+  assert.equal(journal.total, 16);
+  assert.deepEqual(journal.lines.map((line) => [line.account, line.debit, line.credit]), [["5201", 16, 0], ["1201", 0, 16]]);
+});
