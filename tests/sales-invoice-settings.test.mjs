@@ -36,3 +36,25 @@ test("settlement inputs and tab are unavailable when settlement is disabled", ()
   assert.match(invoice, /bottomTab === "settlement" && enableSettlement/);
   assert.match(invoice, /enableSettlement \? amount\(settlementInput\) : 0/);
 });
+
+test("minimum sale price is stored per product and enforced when enabled", async () => {
+  const model = await readFile(new URL("../lib/shop-data.ts", import.meta.url), "utf8");
+  const products = await readFile(new URL("../components/erp-workspace.tsx", import.meta.url), "utf8");
+  assert.match(model, /minimumSalePrice\?: number/);
+  assert.match(products, /label="أقل سعر بيع"/);
+  assert.match(invoice, /enableMinimumSalePrice && name === "المبيعات" && minimumSalePrice > 0/);
+  assert.match(invoice, /enableMinimumSalePrice && name === "المبيعات" && cart\.some/);
+});
+
+test("sales account and accounting discount settings reach the journal workflow", async () => {
+  const model = await readFile(new URL("../lib/shop-data.ts", import.meta.url), "utf8");
+  assert.match(invoice, /canEditSalesAccount && isSale && !isReturn && <Field label="حساب المبيعات"/);
+  assert.match(model, /doc\.salesAccountCode/);
+  assert.match(model, /doc\.accountingDiscountEnabled/);
+  assert.match(model, /خصومات المبيعات/);
+});
+
+test("product creation can be launched from the sales invoice", () => {
+  assert.match(invoice, /allowCreateProductInInvoice && <Action type="button" kind="secondary" onClick=\{\(\) => setNewProductOpen/);
+  assert.match(invoice, /onCommit\("item\.save", \{ item \}\)/);
+});
