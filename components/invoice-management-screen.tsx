@@ -29,7 +29,7 @@ type Props = {
   enableSettlement: boolean;
   defaultPaymentAccount: number;
   paymentMethods: PaymentMethod[];
-  getInvoiceCode: (date: string) => string;
+  getInvoiceCode: (date: string, branchId?: string) => string;
   getReturnCode: (date: string) => string;
   onNavigate?: (page: string) => void;
   userRole?: string;
@@ -458,7 +458,7 @@ export default function InvoiceManagementScreen(props: Props) {
   const openCreate = () => {
     clearEditor();
     const date = localToday();
-    setInvoiceCode(getInvoiceCode(date));
+    setInvoiceCode(getInvoiceCode(date, branches[0]?.id || ""));
     setInvoiceCodeTouched(false);
     setSalesAccountCode(salesAccounts.find((account) => account.code === "4101")?.code || salesAccounts[0]?.code || "4101");
     setEditorView("create");
@@ -516,7 +516,7 @@ export default function InvoiceManagementScreen(props: Props) {
     setLineBranchId(doc.branchId || branches[0]?.id || "");
     setInvoiceDate(doc.date);
     setDueDate(doc.dueDate || doc.date);
-    setInvoiceCode(getInvoiceCode(doc.date));
+    setInvoiceCode(getInvoiceCode(doc.date, doc.branchId || branches[0]?.id || ""));
     setSalesAccountCode(doc.salesAccountCode || "4101");
     setInvoiceCodeTouched(false);
     setCart(doc.cart.map((line) => {
@@ -716,7 +716,7 @@ export default function InvoiceManagementScreen(props: Props) {
     const draft: InvoiceDraft = {
       id,
       name,
-      code: invoiceCode || getInvoiceCode(invoiceDate),
+      code: invoiceCode || getInvoiceCode(invoiceDate, branchId),
       salesAccountCode: canEditSalesAccount ? salesAccountCode : undefined,
       accountingDiscountEnabled: enableAccountingDiscount,
       partyId,
@@ -998,7 +998,7 @@ export default function InvoiceManagementScreen(props: Props) {
     setLineBranchId(doc.branchId || branches[0]?.id || "");
     setInvoiceDate(localToday());
     setDueDate(localToday());
-    setInvoiceCode(getInvoiceCode(localToday()));
+    setInvoiceCode(getInvoiceCode(localToday(), doc.branchId || branches[0]?.id || ""));
     setCart(doc.cart.map((line) => {
       const item = itemOf(line);
       return { ...line, description: line.description || item?.n || "", unit: line.unit || item?.unit || "—", branchId: line.branchId || doc.branchId || "" };
@@ -1252,7 +1252,7 @@ export default function InvoiceManagementScreen(props: Props) {
         {editingInvoiceId && <div className="rrr-invoice-warning"><Field label="سبب تعديل الفاتورة (اختياري)"><input value={editingReason} onChange={(event) => setEditingReason(event.target.value)} placeholder="يمكنك كتابة سبب التصحيح (اختياري)" /></Field></div>}
         <div className="rrr-invoice-form-grid">
           <Field label="رقم الفاتورة"><input value={invoiceCode} readOnly={!canEditInvoiceNo} dir="ltr" onChange={(event) => { setInvoiceCode(event.target.value); setInvoiceCodeTouched(true); }} /></Field>
-          <Field label="تاريخ الإصدار"><input type="date" value={invoiceDate} onChange={(event) => { setInvoiceDate(event.target.value); if (!invoiceCodeTouched) setInvoiceCode(getInvoiceCode(event.target.value)); }} required /></Field>
+          <Field label="تاريخ الإصدار"><input type="date" value={invoiceDate} onChange={(event) => { setInvoiceDate(event.target.value); if (!invoiceCodeTouched) setInvoiceCode(getInvoiceCode(event.target.value, branchId)); }} required /></Field>
           <Field label="تاريخ الاستحقاق"><input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></Field>
           <Field label={counterpartyLabel + " *"}><select value={partyId} onChange={(event) => { setPartyId(event.target.value); if (isReturn) setSourceId(""); }} required><option value="">اختر {counterpartyLabel}</option>{selectableParties.map((party) => <option key={party.id} value={party.id}>{party.n}{party.phone ? " · " + party.phone : ""}</option>)}</select></Field>
           {showCustomerPurchaseNumbers && isSale && !isReturn && partyId && (() => { const history = snapshot.docs.filter((doc) => doc.name === "المبيعات" && doc.partyId === partyId && doc.status !== "cancelled"); return <small className="rrr-invoice-muted">سجل مشتريات العميل: {history.length} فاتورة · إجمالي المشتريات {formatInvoiceMoney(history.reduce((sum, doc) => sum + amount(doc.total), 0))}</small>; })()}
@@ -1324,7 +1324,7 @@ export default function InvoiceManagementScreen(props: Props) {
               {isReturn ? <p>يتم احتساب خصم وضريبة المرتجع تلقائيًا بنسبة قيمة البنود المرتجعة إلى الفاتورة الأصلية، ولا يتم إدخال خصم أو ضريبة جديدة.</p> : canEditInvoiceDiscount ? <><Field label="خصم على مستوى الفاتورة"><div className="rrr-invoice-inline-input"><input type="number" min="0" step="0.01" value={invoiceDiscountInput} onChange={(event) => setInvoiceDiscountInput(event.target.value)} /><select value={invoiceDiscountType} onChange={(event) => setInvoiceDiscountType(event.target.value as "p" | "v")}><option value="v">ج.م</option><option value="p">%</option></select></div></Field><p>خصم البنود: {formatInvoiceMoney(itemDiscountValue)} · خصم الفاتورة: {formatInvoiceMoney(invoiceDiscountValue)}.</p></> : <p>خصم الفاتورة معطل من إعدادات النظام.</p>}
             </div>}
             {bottomTab === "settlement" && enableSettlement && <div className="rrr-invoice-tab-pane"><Field label="مبلغ التسوية (يخصم من الإجمالي)"><input type="number" min="0" max={Math.max(0, gross - discountValue + taxValue - includedTaxValue + shippingValue - 0.01)} step="0.01" value={settlementInput} onChange={(event) => setSettlementInput(event.target.value)} /></Field><Field label="مصاريف الشحن"><input type="number" min="0" step="0.01" value={shippingInput} onChange={(event) => setShippingInput(event.target.value)} /></Field></div>}
-            {bottomTab === "warehouse" && <div className="rrr-invoice-tab-pane"><Field label="الفرع الافتراضي"><select value={branchId} onChange={(event) => { setBranchId(event.target.value); setLineBranchId(event.target.value); }}>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</select></Field><p>يتم تحديث مخزون الفرع المختار عند اعتماد الفاتورة، ويمكن اختيار فرع مختلف لكل بند من خيار المستودع أعلى الجدول.</p></div>}
+            {bottomTab === "warehouse" && <div className="rrr-invoice-tab-pane"><Field label="الفرع الافتراضي"><select value={branchId} onChange={(event) => { setBranchId(event.target.value); setLineBranchId(event.target.value); if (!invoiceCodeTouched) setInvoiceCode(getInvoiceCode(invoiceDate, event.target.value)); }}>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</select></Field><p>يتم تحديث مخزون الفرع المختار عند اعتماد الفاتورة، ويمكن اختيار فرع مختلف لكل بند من خيار المستودع أعلى الجدول.</p></div>}
           </div>
           <aside className="rrr-invoice-totals">
             <div><span>الإجمالي قبل الخصم</span><b>{formatInvoiceMoney(gross)}</b></div>
