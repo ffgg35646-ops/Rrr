@@ -376,7 +376,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [showCategoryCreator, setShowCategoryCreator] = useState(false);
     const categories = useMemo(() => categoriesFor(snapshot), [snapshot.categories, snapshot.items]);
     const blank = (): Omit<ShopItem, "id"> => ({
-      code: "", n: "", bar: "", cat: "", unit: "قطعة", cost: 0, price: 0, min: 0, kind: "stock", components: [],
+      code: "", n: "", bar: "", cat: "", unit: "قطعة", cost: 0, price: 0, min: 0, minimumSalePrice: 0, kind: "stock", components: [],
       stock: Object.fromEntries(snapshot.branches.map((branch) => [branch.id, 0])),
       variants: []
     });
@@ -416,7 +416,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const updateComponent = (index: number, key: string, value: unknown) => set("components", components.map((component, at) => at === index ? { ...component, [key]: value } : component));
     const addVariant = () => set("variants", [...variants, {
       id: makeId(), code: "", bar: "", color: "", size: "", model: "", season: "",
-      cost: Number(form.cost) || 0, price: Number(form.price) || 0, min: Number(form.min) || 0,
+      cost: Number(form.cost) || 0, price: Number(form.price) || 0, min: Number(form.min) || 0, minimumSalePrice: Number(form.minimumSalePrice) || 0,
       stock: variants.length ? Object.fromEntries(snapshot.branches.map((branch) => [branch.id, 0])) : { ...(form.stock || {}) }
     }]);
     const updateVariant = (index: number, key: string, value: unknown) => set("variants", variants.map((variant, at) => at === index ? { ...variant, [key]: value } : variant));
@@ -427,7 +427,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         feedback("أدخل اسم المنتج والكود، وأدخل باركودًا رقميًا للمنتجات المخزنية والمجمعة.");
         return;
       }
-      if (Number(form.cost) < 0 || Number(form.price) < 0 || Number(form.min) < 0) {
+      if (Number(form.cost) < 0 || Number(form.price) < 0 || Number(form.min) < 0 || Number(form.minimumSalePrice || 0) < 0) {
         feedback("الأسعار وحد الطلب لا يمكن أن تكون سالبة.");
         return;
       }
@@ -439,6 +439,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         cost: Number(form.cost),
         price: Number(form.price),
         min: Number(form.min),
+        minimumSalePrice: Number(form.minimumSalePrice || 0),
         stock: form.stock || {}
       };
       if (!(await run("item.save", { item }))) return;
@@ -478,6 +479,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           <Field label="الوحدة"><TextInput value={form.unit} onChange={(e) => set("unit", e.target.value)} /></Field>
           <Field label="سعر الشراء"><TextInput type="number" min="0" step="0.01" value={form.cost} onChange={(e) => set("cost", Number(e.target.value))} /></Field>
           <Field label="سعر البيع"><TextInput type="number" min="0" step="0.01" value={form.price} onChange={(e) => set("price", Number(e.target.value))} /></Field>
+          <Field label="أقل سعر بيع"><TextInput type="number" min="0" step="0.01" value={form.minimumSalePrice || 0} onChange={(e) => set("minimumSalePrice", Number(e.target.value))} /></Field>
           <Field label="حد الطلب"><TextInput type="number" min="0" value={form.min} onChange={(e) => set("min", Number(e.target.value))} /></Field>
           {form.kind === "composite" && <section className="erp-panel" style={{gridColumn:"1 / -1"}}><div className="erp-page-title"><div><h3>مكونات المنتج المجمع</h3><small>حدد كمية كل مكوّن اللازمة لإنتاج وحدة واحدة من المنتج المجمع.</small></div><Action type="button" onClick={addComponent}>＋ إضافة مكوّن</Action></div>{components.map((component,index)=>{const part=snapshot.items.find((item)=>item.id===component.itemId);const partVariants=part?.variants?.filter((variant)=>!variant.off)||[];return <div className="erp-form-grid" key={index}><Field label="المكوّن"><SelectInput value={component.itemId} onChange={(event)=>set("components",components.map((row,at)=>at===index?{...row,itemId:event.target.value,variantId:undefined}:row))}><option value="">اختر مكوّنًا</option>{componentCandidates.map((item)=><option key={item.id} value={item.id}>{item.code} · {item.n}</option>)}</SelectInput></Field>{partVariants.length>0&&<Field label="المقاس / اللون"><SelectInput value={component.variantId||""} onChange={(event)=>updateComponent(index,"variantId",event.target.value)}><option value="">اختر المتغير</option>{partVariants.map((variant)=><option key={variant.id} value={variant.id}>{variant.color} · {variant.size} · {variant.model||""}</option>)}</SelectInput></Field>}<Field label="الكمية لكل وحدة"><TextInput type="number" min="0.001" step="0.001" value={component.quantity} onChange={(event)=>updateComponent(index,"quantity",Number(event.target.value))}/></Field><Action type="button" kind="danger" onClick={()=>set("components",components.filter((_,at)=>at!==index))}>حذف المكوّن</Action></div>;})}{!components.length&&<p className="erp-muted">لم تتم إضافة مكونات بعد.</p>}</section>}
           {form.kind === "service" && <p className="erp-muted" style={{gridColumn:"1 / -1"}}>الخدمة لا تتطلب رصيدًا مخزنيًا أو باركودًا، وستظهر في الفواتير دون خصم أو إضافة مخزون.</p>}
@@ -497,6 +499,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
               <Field label="باركود المتغير"><TextInput value={variant.bar} onChange={(event) => updateVariant(index, "bar", event.target.value)} inputMode="numeric" required /></Field>
               <Field label="سعر الشراء"><TextInput type="number" min="0" step="0.01" value={variant.cost} onChange={(event) => updateVariant(index, "cost", Number(event.target.value))} /></Field>
               <Field label="سعر البيع"><TextInput type="number" min="0" step="0.01" value={variant.price} onChange={(event) => updateVariant(index, "price", Number(event.target.value))} /></Field>
+              <Field label="أقل سعر بيع"><TextInput type="number" min="0" step="0.01" value={variant.minimumSalePrice || 0} onChange={(event) => updateVariant(index, "minimumSalePrice", Number(event.target.value))} /></Field>
               <Field label="حد الطلب"><TextInput type="number" min="0" value={variant.min} onChange={(event) => updateVariant(index, "min", Number(event.target.value))} /></Field>
             </div>
             <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>الفرع</th><th>الرصيد الافتتاحي للمتغير</th></tr></thead><tbody>
