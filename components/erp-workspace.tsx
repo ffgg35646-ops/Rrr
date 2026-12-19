@@ -1722,7 +1722,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
                   if (!item || (event.target.value !== "base" && !nextUnit)) return;
                   const oldFactor = Number(line.unitFactor || 1);
                   const nextFactor = Number(nextUnit?.conversionFactor || 1);
-                  const nextPrice = nextUnit?.price ?? (Number(line.p) / oldFactor) * nextFactor;
+                  const nextPrice = nextUnit?.price ?? Number(variant?.price ?? item.price) * nextFactor;
                   const nextCost = Number(variant?.cost ?? item.cost) * nextFactor;
                   setCart((old) => old.map((entry, at) => at === index ? { ...entry, unitId: nextUnit?.id || "base", unit: nextUnit?.name || item.unit, unitFactor: nextFactor, unitBarcode: nextUnit?.barcode || item.bar, p: Number.isFinite(nextPrice) ? nextPrice : Number(variant?.price ?? item.price), cost: nextCost } : entry));
                 }}><option value="base">{item?.unit || "الوحدة الأساسية"} · أساسي</option>{(item?.units || []).map((unit) => <option key={unit.id} value={unit.id}>{unit.name}</option>)}</select></td>
@@ -1896,7 +1896,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
                 if (!item || (event.target.value !== "base" && !nextUnit)) return;
                 const oldFactor = Number(line.unitFactor || 1);
                 const nextFactor = Number(nextUnit?.conversionFactor || 1);
-                const nextPrice = nextUnit?.price ?? (Number(line.p) / oldFactor) * nextFactor;
+                const nextPrice = nextUnit?.price ?? Number(variant?.price ?? item.price) * nextFactor;
                 const nextCost = Number(variant?.cost ?? item.cost) * nextFactor;
                 setConversionCart((old) => old.map((entry, row) => row === index ? { ...entry, unitId: nextUnit?.id || "base", unit: nextUnit?.name || item.unit, unitFactor: nextFactor, unitBarcode: nextUnit?.barcode || item.bar, p: Number.isFinite(nextPrice) ? nextPrice : Number(variant?.price ?? item.price), cost: nextCost } : entry));
               }}><option value="base">{item?.unit || "الوحدة الأساسية"} · أساسي</option>{(item?.units || []).map((unit) => <option key={unit.id} value={unit.id}>{unit.name} · كل وحدة = {unit.conversionFactor} {item?.unit || "وحدة"}</option>)}</select></td>
