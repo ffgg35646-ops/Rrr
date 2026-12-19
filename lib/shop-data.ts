@@ -117,7 +117,7 @@ export type ShopUser = {
   role: string; type?: "مستخدم" | "موظف"; pages?: Record<string, boolean>; off?: boolean;
 };
 export type Seller = { id: string; n: string; code: string; branchId: string; user: string; rate: number; off?: boolean };
-export type StockCount = { branchId: string; start: Record<string, number>; baseline?: Record<string, number>; counted: Record<string, number>; openedAt: string };
+export type StockCount = { branchId: string; start: Record<string, number>; baseline?: Record<string, number>; counted: Record<string, number>; openedAt: string; date?: string; description?: string; counterpartAccountCode?: string };
 export type StockRequest = { id: string; branchId: string; type: "استلام" | "صرف"; source: string; note: string; date: string; requestedBy?: string; decidedBy?: string; decidedAt?: string; decisionNote?: string; lines: Array<{ itemId: string; quantity: number }>; status: "في انتظار الإذن" | "تمت" | "مرفوضة" };
 
 export type FinanceAccount = { code: string; name: string; parent: string; branchId?: string; active: boolean };
@@ -5230,7 +5230,14 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (item.variants?.length) item.variants.filter((variant) => !variant.off).forEach((variant) => { start[item.id + "::" + variant.id] = Number(variant.stock[branchId] || 0); });
         else start[item.id] = Number(item.stock[branchId] || 0);
       });
-      state.counts.push({ branchId, start, baseline: { ...start }, counted: {}, openedAt: opDate });
+      const countDate = String(payload.date || opDate.slice(0, 10));
+      if (!validDateOnly(countDate)) throw new Error("تاريخ الجرد غير صحيح.");
+      const counterpartAccountCode = String(payload.counterpartAccountCode || "5201");
+      const counterpart = state.financeAccounts.find((account) => account.code === counterpartAccountCode && account.active);
+      if (!counterpart || counterpart.code === "1201" || ["1", "2", "3", "4", "5", "11", "12", "21", "31", "41", "51", "52", "53", "54"].includes(counterpart.code)) {
+        throw new Error("اختر حسابًا مقابلًا نشطًا من الحسابات التفصيلية.");
+      }
+      state.counts.push({ branchId, start, baseline: { ...start }, counted: {}, openedAt: opDate, date: countDate, description: String(payload.description || "").trim(), counterpartAccountCode });
       break;
     }
     case "stock.count.save": {
@@ -5265,6 +5272,16 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!session) throw new Error("لا توجد جلسة جرد مفتوحة لهذا الفرع.");
       const entries = Object.entries(session.counted);
       if (!entries.length) throw new Error("احفظ الكميات المعدودة أولًا.");
+      const countDate = session.date || String(session.openedAt).slice(0, 10);
+      const counterpartCode = session.counterpartAccountCode || "5201";
+      const counterpart = state.financeAccounts.find((account) => account.code === counterpartCode && account.active);
+      const inventoryAccount = state.financeAccounts.find((account) => account.code === "1201" && account.active);
+      if (!counterpart || !inventoryAccount || counterpart.code === inventoryAccount.code) throw new Error("حساب المخزون أو الحساب المقابل غير موجود أو موقوف.");
+      if (!validDateOnly(countDate)) throw new Error("تاريخ الجرد المحفوظ غير صحيح.");
+      const countId = "stock-count:" + branchId + ":" + session.openedAt;
+      let increaseValue = 0;
+      let decreaseValue = 0;
+      const countDescription = session.description || "جرد مخزني";
       entries.forEach(([key, rawCounted]) => {
         const [itemId, variantId] = key.split("::");
         const item = findItem(state, itemId);
@@ -5276,16 +5293,45 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const baseline = Number(session.baseline?.[key] ?? session.start[key] ?? current);
         const difference = counted - baseline;
         const nextStock = current + difference;
+        if (!Number.isFinite(counted) || counted < 0) throw new Error("كمية الجرد غير صحيحة.");
         if (nextStock < 0) throw new Error("حركات المخزون بعد حفظ كمية الجرد تجاوزت الرصيد المعدود. راجع الحركات ثم أعد حفظ العد.");
         if (variant) {
           variant.stock[branchId] = nextStock;
           item.stock[branchId] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[branchId] || 0), 0);
         } else item.stock[branchId] = nextStock;
-        const detail = variant ? "اعتماد جرد · " + variant.color + " · " + variant.size : "اعتماد جرد";
-        addStockMovement(state, operation, item, branchId, difference, "الجرد", detail);
+        const unitCost = Number(variant?.cost ?? item.cost) || 0;
+        const differenceValue = Math.round(Math.abs(difference) * unitCost * 100) / 100;
+        if (difference > 0) increaseValue += differenceValue;
+        if (difference < 0) decreaseValue += differenceValue;
+        const detail = (session.description ? session.description + " · " : "") + (variant ? variant.color + " · " + variant.size : "اعتماد جرد");
+        if (difference) addStockMovement(state, operation, item, branchId, difference, difference > 0 ? "زيادة جردية" : "عجز جردي", detail, countDate, countId);
       });
+      const postCountJournal = (suffix: string, amount: number, increase: boolean) => {
+        const total = Math.round(amount * 100) / 100;
+        if (total <= 0) return;
+        const description = countDescription + " · " + (increase ? "زيادة جردية" : "عجز جردي");
+        appendBalancedJournal(state, {
+          id: countId + ":" + suffix,
+          no: "ST-" + operation.id.slice(0, 12) + "-" + suffix,
+          date: countDate,
+          description,
+          source: "تسوية جرد مخزني",
+          lines: increase
+            ? [{ account: "1201", note: description, debit: total, credit: 0 }, { account: counterpart.code, note: description, debit: 0, credit: total }]
+            : [{ account: counterpart.code, note: description, debit: total, credit: 0 }, { account: "1201", note: description, debit: 0, credit: total }],
+          total,
+          status: "تمت",
+          createdAt: operation.createdAt || nowIso(),
+          sourceDocumentId: countId,
+          autoGenerated: true
+        });
+      };
+      postCountJournal("ADD", increaseValue, true);
+      postCountJournal("ISSUE", decreaseValue, false);
       state.counts = state.counts.filter((x) => x.branchId !== branchId);
-      state.moves.unshift({ id: operation.id, name: "الجرد", text: "اعتماد جرد " + entries.length + " صنف", date: today() });
+      const branch = state.branches.find((entry) => entry.id === branchId);
+      state.moves.unshift({ id: operation.id + "-issue", name: "صرف جردي", text: countDescription + " · " + (branch?.n || ""), date: countDate });
+      state.moves.unshift({ id: operation.id + "-add", name: "إضافة جردية", text: countDescription + " · " + (branch?.n || ""), date: countDate });
       break;
     }
     case "item.composition": {
