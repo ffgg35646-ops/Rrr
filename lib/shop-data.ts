@@ -10,14 +10,14 @@ export type ItemVariant = {
 export type ShopItem = {
   id: string; code: string; n: string; bar: string; cat: string; unit: string;
   cost: number; price: number; min: number; minimumSalePrice?: number; stock: Record<string, number>; variants?: ItemVariant[]; off?: boolean;
-  kind?: "stock" | "service" | "composite";
+  kind?: "stock" | "service" | "composite"; productList?: string;
   components?: Array<{ itemId: string; variantId?: string; quantity: number }>;
 };
 export type PartyContact = { name: string; phone: string; email: string };
 export type PartyAttachment = { name: string; type: string; size: number; dataUrl: string };
 export type Party = {
   id: string; n: string; phone: string; c: 0 | 1; bal: number; off?: boolean; branchId?: string;
-  code?: string; kind?: "فردي" | "تجاري"; nationalId?: string; taxNumber?: string; commercialRegister?: string;
+  code?: string; partnerList?: string; kind?: "فردي" | "تجاري"; nationalId?: string; taxNumber?: string; commercialRegister?: string;
   creditLimit?: number;
   contactName?: string; email?: string; address1?: string; address2?: string; district?: string; responsibleUserId?: string;
   city?: string; postalCode?: string; province?: string; country?: string; notes?: string;
