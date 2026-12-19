@@ -91,6 +91,11 @@ function ErpFeedback() {
     window.addEventListener("ree:feedback", onMessage);
     return () => window.removeEventListener("ree:feedback", onMessage);
   }, []);
+  useEffect(() => {
+    if (!value) return;
+    const timeout = window.setTimeout(() => setValue(null), 12_000);
+    return () => window.clearTimeout(timeout);
+  }, [value]);
   if (!value || typeof document === "undefined") return null;
   return createPortal(
     <div className={"erp-message erp-message-global " + (value.tone === "error" ? "error" : "")}
