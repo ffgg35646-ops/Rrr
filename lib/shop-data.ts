@@ -5350,21 +5350,29 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (isReturn && !String(doc.refId || "").trim()) throw new Error("اختر الفاتورة الأصلية للمرتجع.");
       if (isReturn && doc.refId) {
         const source = state.docs.find((x) => x.id === doc.refId && x.partyId === doc.partyId && x.name === (doc.name === "مرتجع مبيعات" ? "المبيعات" : "المشتريات"));
-        if (!source || String(source.branchId || branchId) !== branchId) throw new Error("الفاتورة الأصلية غير موجودة لهذا الطرف أو لا تتبع الفرع المحدد.");
+        if (!source) throw new Error("الفاتورة الأصلية غير موجودة لهذا الطرف.");
+        const sourceBranchId = String(source.branchId || branchId);
+        const crossBranchReturn = sourceBranchId !== branchId;
+        if (crossBranchReturn && (
+          getBranchPartnerList(state, sourceBranchId) !== getBranchPartnerList(state, branchId) ||
+          !isPartyAvailableInBranch(state, party, sourceBranchId) ||
+          !isPartyAvailableInBranch(state, party, branchId)
+        )) throw new Error("لا يمكن تنفيذ المرتجع من فرع آخر إلا إذا كان الفرعان مرتبطين بقائمة الشركاء نفسها.");
         const sourceGross = totalOf(source.cart, (line) => Number(line.q) * Number(line.p));
         const returnedGross = totalOf(doc.cart, (line) => {
           const sourceLine = source.cart.find((entry) =>
             entry.itemId === line.itemId &&
             String(entry.variantId || "") === String(line.variantId || "") &&
-            String(entry.branchId || source.branchId || branchId) === String(line.branchId || branchId)
+            (crossBranchReturn || String(entry.branchId || source.branchId || branchId) === String(line.branchId || branchId))
           );
-          if (!sourceLine) throw new Error("لا يمكن إرجاع صنف أو متغير من فرع غير مطابق للفاتورة الأصلية.");
+          if (!sourceLine) throw new Error("الصنف أو المتغير غير موجود في الفاتورة الأصلية.");
+          if (crossBranchReturn && !isItemAvailableInBranch(state, findItem(state, line.itemId, true), branchId)) throw new Error("الصنف غير متاح في قائمة منتجات الفرع الذي يستقبل المرتجع.");
           const sourceUnitFactor = Math.max(0.000001, Number(sourceLine.unitFactor || 1));
           const returnUnitFactor = Math.max(0.000001, Number(line.unitFactor || 1));
           const sourceBasePrice = Number(sourceLine.p) / sourceUnitFactor;
           const returnBasePrice = Number(line.p) / returnUnitFactor;
           if (Math.abs(returnBasePrice - sourceBasePrice) > 0.0001) throw new Error("سعر المرتجع يجب أن يطابق سعر الوحدة الأساسية في الفاتورة الأصلية.");
-          line.branchId = String(line.branchId || sourceLine.branchId || source.branchId || branchId);
+          line.branchId = crossBranchReturn ? branchId : String(line.branchId || sourceLine.branchId || source.branchId || branchId);
           line.cost = (Number(sourceLine.cost) || 0) / sourceUnitFactor * returnUnitFactor;
           return Number(line.q) * Number(line.p);
         });
@@ -5394,20 +5402,18 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         }
         const returnQuantities = new Map<string, number>();
         doc.cart.forEach((line) => {
-          const lineBranchId = String(line.branchId || branchId);
-          const key = String(line.itemId) + "::" + String(line.variantId || "") + "::" + lineBranchId;
+          const key = String(line.itemId) + "::" + String(line.variantId || "");
           returnQuantities.set(key, (returnQuantities.get(key) || 0) + Number(line.q) * Number(line.unitFactor || 1));
         });
         for (const [key, quantity] of returnQuantities) {
-          const [itemId, variantId, lineBranchId] = key.split("::");
-          const sameVariant = (line: InvoiceLine, invoiceBranchId?: string) =>
+          const [itemId, variantId] = key.split("::");
+          const sameVariant = (line: InvoiceLine) =>
             line.itemId === itemId &&
-            String(line.variantId || "") === variantId &&
-            String(line.branchId || invoiceBranchId || branchId) === lineBranchId;
-          const sold = totalOf(source.cart.filter((line) => sameVariant(line, source.branchId)), (line) => Number(line.q) * Number(line.unitFactor || 1));
+            String(line.variantId || "") === variantId;
+          const sold = totalOf(source.cart.filter(sameVariant), (line) => Number(line.q) * Number(line.unitFactor || 1));
           const returned = totalOf(
             state.docs.filter((entry) => entry.refId === doc.refId && entry.status !== "cancelled"),
-            (returnDoc: InvoiceDoc) => totalOf(returnDoc.cart.filter((line) => sameVariant(line, returnDoc.branchId)), (line: InvoiceLine) => Number(line.q) * Number(line.unitFactor || 1))
+            (returnDoc: InvoiceDoc) => totalOf(returnDoc.cart.filter(sameVariant), (line: InvoiceLine) => Number(line.q) * Number(line.unitFactor || 1))
           );
           if (quantity > sold - returned) throw new Error("كمية المرتجع أكبر من الكمية المتبقية لنفس المقاس واللون في الفاتورة.");
         }
