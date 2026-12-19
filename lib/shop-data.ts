@@ -5387,6 +5387,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const accountCode = String(payload.accountCode || "").trim();
       const treasuryId = String(payload.treasuryId || "").trim();
       const treasury = treasuryId ? state.treasuries.find((entry) => entry.id === treasuryId && entry.active && entry.issue) : undefined;
+      const modernExpense = kind === "مصروف" && Boolean(accountCode || treasuryId || payload.taxRate !== undefined || payload.costCenterId || payload.attachments);
       const costCenterId = String(payload.costCenterId || "").trim();
       const attachments = Array.isArray(payload.attachments) ? payload.attachments as PartyAttachment[] : [];
       const parsedDate = Date.parse(date + "T00:00:00Z");
@@ -5401,13 +5402,14 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (attachments.some((file) => !file || !String(file.name || "").trim() || !String(file.dataUrl || "").startsWith("data:") || Number(file.size) > 2 * 1024 * 1024) ||
           attachments.reduce((sum, file) => sum + Number(file.size || 0), 0) > 5 * 1024 * 1024) throw new Error("المرفقات غير صالحة أو تجاوزت حدود الحجم المسموح.");
       if (costCenterId && !state.costCenters.some((center) => center.id === costCenterId && center.active)) throw new Error("مركز التكلفة غير موجود أو موقوف.");
+      if (modernExpense && !treasuryId) throw new Error("الرجاء تحديد الخزنة.");
       if (treasuryId && !treasury) throw new Error("الخزنة أو الحساب البنكي غير موجود أو لا يسمح بالصرف.");
       const direction = kind === "مصروف" ? -1 : 1;
       if (direction < 0 && total > state.balances[account]) throw new Error("الرصيد لا يكفي.");
       const cashCode = treasury?.code || cashAccountCode(state, account);
       const cashAccount = state.financeAccounts.find((entry) => entry.code === cashCode && entry.active);
       if (!cashAccount || state.financeAccounts.some((entry) => entry.parent === cashCode && entry.active)) throw new Error("حساب الخزنة أو البنك غير موجود أو ليس حسابًا تفصيليًا نشطًا.");
-      let counterpartCode = accountCode;
+      let counterpartCode = accountCode || (kind === "مصروف" ? "5101" : "");
       if (kind === "مصروف") {
         if (!counterpartCode) throw new Error("اختر حساب المصروف من شجرة الحسابات.");
         const expenseAccount = state.financeAccounts.find((entry) => entry.code === counterpartCode && entry.active);
