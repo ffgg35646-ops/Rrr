@@ -195,6 +195,7 @@ export type ShopSnapshot = {
   exp: number;
   branches: Branch[];
   categories: string[];
+  categoryParents?: Record<string, string>;
   stockRequests: StockRequest[];
   items: ShopItem[];
   parties: Party[];
@@ -291,6 +292,7 @@ export function createDefaultSnapshot(): ShopSnapshot {
       { id: "branch-main", key: "main", n: "الفرع الرئيسي", primary: true }
     ],
     categories: [],
+    categoryParents: {},
     stockRequests: [],
     items: [],
     parties: [
@@ -425,6 +427,10 @@ export function normaliseSnapshot(value: Partial<ShopSnapshot> | null | undefine
     ...storedCategories,
     ...merged.items.map((item) => String(item.cat || "").trim())
   ].map((category) => String(category).trim()).filter(Boolean)));
+  const rawCategoryParents = value.categoryParents && typeof value.categoryParents === "object" ? value.categoryParents as Record<string, unknown> : {};
+  merged.categoryParents = Object.fromEntries(Object.entries(rawCategoryParents)
+    .map(([child, parent]) => [String(child).trim(), String(parent || "").trim()])
+    .filter(([child, parent]) => child && parent && merged.categories.includes(child) && merged.categories.includes(parent) && child !== parent));
   merged.stockRequests = Array.isArray(value.stockRequests) ? value.stockRequests : [];
   merged.parties = Array.isArray(value.parties) ? value.parties.map((party) => ({ ...party, contacts: Array.isArray(party.contacts) ? party.contacts : [], attachments: Array.isArray(party.attachments) ? party.attachments : [] })) : base.parties;
   merged.docs = Array.isArray(value.docs) ? value.docs : [];
@@ -5881,20 +5887,35 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
     case "category.save": {
       const name = String(payload.name || "").trim();
       const previous = String(payload.previous || "").trim();
-      if (!name) throw new Error("اسم التصنيف مطلوب.");
-      if (state.categories.some((entry) => entry.toLowerCase() === name.toLowerCase() && entry !== previous)) throw new Error("التصنيف موجود بالفعل.");
+      const parentName = String(payload.parentName || "").trim();
+      if (!name) throw new Error("اسم القسم مطلوب.");
+      if (parentName && (parentName === name || !state.categories.includes(parentName) || state.categoryParents?.[parentName])) throw new Error("القسم الرئيسي المحدد غير صالح.");
+      if (state.categories.some((entry) => entry.toLowerCase() === name.toLowerCase() && entry !== previous)) throw new Error("القسم موجود بالفعل.");
       if (previous) {
-        if (!state.categories.includes(previous)) throw new Error("التصنيف المطلوب تعديله غير موجود.");
+        if (!state.categories.includes(previous)) throw new Error("القسم المطلوب تعديله غير موجود.");
         state.items.forEach((item) => { if (item.cat === previous) item.cat = name; });
         state.categories = state.categories.map((entry) => entry === previous ? name : entry);
-      } else state.categories.push(name);
+        const oldParent = state.categoryParents?.[previous] || "";
+        state.categoryParents = { ...(state.categoryParents || {}) };
+        Object.entries(state.categoryParents).forEach(([child, parent]) => { if (parent === previous) state.categoryParents![child] = name; });
+        delete state.categoryParents[previous];
+        if (parentName) state.categoryParents[name] = parentName;
+        else if (oldParent) delete state.categoryParents[name];
+      } else {
+        state.categories.push(name);
+        state.categoryParents = { ...(state.categoryParents || {}) };
+        if (parentName) state.categoryParents[name] = parentName;
+      }
       break;
     }
     case "category.delete": {
       const name = String(payload.name || "");
-      if (!state.categories.includes(name)) throw new Error("التصنيف غير موجود.");
-      state.categories = state.categories.filter((entry) => entry !== name);
-      state.items.forEach((item) => { if (item.cat === name) item.cat = ""; });
+      if (!state.categories.includes(name)) throw new Error("القسم غير موجود.");
+      const children = state.categories.filter((entry) => state.categoryParents?.[entry] === name);
+      const removed = new Set([name, ...children]);
+      state.categories = state.categories.filter((entry) => !removed.has(entry));
+      state.items.forEach((item) => { if (removed.has(item.cat)) item.cat = ""; });
+      state.categoryParents = Object.fromEntries(Object.entries(state.categoryParents || {}).filter(([child, parent]) => !removed.has(child) && !removed.has(parent)));
       break;
     }
     case "stock.manual.create": {
