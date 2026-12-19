@@ -5,7 +5,8 @@ export const runtime = "nodejs";
 
 export async function GET(request: Request) {
   const clientId = process.env.GOOGLE_CLIENT_ID;
-  if (!clientId) {
+  const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
+  if (!clientId || !clientSecret) {
     return NextResponse.redirect(new URL("/?google_error=missing_config", request.url));
   }
   const state = randomBytes(32).toString("hex");
