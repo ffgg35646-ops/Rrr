@@ -441,7 +441,7 @@ export function canApplyOperation(snapshot: ShopSnapshot, access: AccessContext,
 
 export function restrictOperationForAccess(snapshot: ShopSnapshot, access: AccessContext, operation: ShopOperation): ShopOperation | null {
   if (!canViewOperation(snapshot, access, operation)) return null;
-  if (access.privileged || !access.branchId || access.branchId === "*") return operation;
+  if (access.privileged || !access.branchId) return operation;
   if (operation.type === "business.record.save" || operation.type === "business.record.delete") {
     return { ...operation, payload: { ...(operation.payload || {}), skipFinanceSync: true } };
   }
@@ -471,6 +471,7 @@ export function restrictOperationForAccess(snapshot: ShopSnapshot, access: Acces
       ...(incomingUnits ? { units: incomingUnits } : {})
     });
   }
+  if (branchId === "*") return operation;
   const stock = incoming.stock && typeof incoming.stock === "object" ? incoming.stock as Record<string, unknown> : {};
   const variants = Array.isArray(incoming.variants) ? incoming.variants.map((value) => {
     const variant = value && typeof value === "object" ? value as Record<string, unknown> : {};
