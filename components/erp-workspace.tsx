@@ -4364,8 +4364,14 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [customer, setCustomer] = useState("all");
     const [payment, setPayment] = useState("all");
     const [treasury, setTreasury] = useState("all");
+    const [shift, setShift] = useState("all");
+    const [device, setDevice] = useState("all");
+    const [cashier, setCashier] = useState("all");
     const [search, setSearch] = useState("");
-    const [applied, setApplied] = useState({ from: "", to: "", branch: "all", customer: "all", payment: "all", treasury: "all" });
+    const [applied, setApplied] = useState({ from: "", to: "", branch: "all", customer: "all", payment: "all", treasury: "all", shift: "all", device: "all", cashier: "all" });
+    const shiftById = new Map<string, ShopSnapshot["cashierShifts"][number]>(snapshot.cashierShifts.map((entry) => [entry.id, entry] as const));
+    const deviceOptions = Array.from(new Map<string,string>(snapshot.cashierShifts.filter((entry)=>entry.deviceId).map((entry)=>[String(entry.deviceId),String(entry.deviceName||entry.deviceId)] as const)).entries());
+    const cashierOptions = Array.from(new Set([...snapshot.cashierShifts.map((entry)=>entry.cashier),...snapshot.docs.map((doc)=>String(doc.cashier||"")).filter(Boolean)])).filter(Boolean).sort((a,b)=>a.localeCompare(b,"ar"));
     const [purchaseMode, setPurchaseMode] = useState<"summary" | "detailed">("summary");
     const fmt = (value: number) => formatMoney(Number(value) || 0);
     const accountName = (index: number) => ACCOUNTS[index] || "غير محدد";
@@ -4374,11 +4380,15 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const branchName = (id?: string) => snapshot.branches.find((entry) => entry.id === id)?.n || "الفرع الرئيسي";
     const allSales = snapshot.docs.filter((doc) => doc.name === "المبيعات" && inRange(doc.date));
     const allReturns = snapshot.docs.filter((doc) => doc.name === "مرتجع مبيعات" && inRange(doc.date));
-    const invoiceRows = [...allSales, ...allReturns].filter((doc) =>
-      (applied.branch === "all" || (doc.branchId || snapshot.branches.find((b) => b.primary)?.id) === applied.branch) &&
-      (applied.customer === "all" || doc.partyId === applied.customer) &&
-      (applied.payment === "all" || String(doc.pay) === applied.payment)
-    );
+    const invoiceRows = [...allSales, ...allReturns].filter((doc) => {
+      const session = doc.shiftId ? shiftById.get(doc.shiftId) : undefined;
+      return (applied.branch === "all" || (doc.branchId || snapshot.branches.find((b) => b.primary)?.id) === applied.branch) &&
+        (applied.customer === "all" || doc.partyId === applied.customer) &&
+        (applied.payment === "all" || String(doc.pay) === applied.payment) &&
+        (applied.shift === "all" || doc.shiftId === applied.shift) &&
+        (applied.device === "all" || session?.deviceId === applied.device) &&
+        (applied.cashier === "all" || String(doc.cashier || session?.cashier || "") === applied.cashier);
+    });
     const sales = invoiceRows.filter((doc) => doc.name === "المبيعات");
     const returns = invoiceRows.filter((doc) => doc.name === "مرتجع مبيعات");
     const paymentRows = snapshot.vouchers.filter((voucher) =>
@@ -4436,20 +4446,22 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         voucher.parts.map((part, index) => part ? accountName(index) + ": " + fmt(part) : "").filter(Boolean).join(" | "),
         fmt(paymentAmount(voucher)), voucher.note || ""
       ]);
-      if (isProfit) return profitRows.map(({doc,cost,returned,invoiceProfit}) => [
-        doc.code || doc.id, doc.date, partyName(doc.partyId), branchName(doc.branchId),
-        fmt(doc.total), fmt(cost), fmt(returned.amount), fmt(invoiceProfit)
-      ]);
-      return filteredInvoices.map((doc) => [
-        doc.code || doc.id, doc.name, doc.date, partyName(doc.partyId), branchName(doc.branchId),
-        fmt(doc.disc), fmt(sumBy(doc.cart.map((line) => line.q * line.p))), fmt(doc.total)
-      ]);
+      if (isProfit) return profitRows.map(({doc,cost,returned,invoiceProfit}) => {
+        const session = doc.shiftId ? shiftById.get(doc.shiftId) : undefined;
+        return [doc.code || doc.id, doc.date, session?.code || doc.shiftId || "", session?.deviceName || "", doc.cashier || session?.cashier || "",
+          partyName(doc.partyId), branchName(doc.branchId), fmt(doc.total), fmt(cost), fmt(returned.amount), fmt(invoiceProfit)];
+      });
+      return filteredInvoices.map((doc) => {
+        const session = doc.shiftId ? shiftById.get(doc.shiftId) : undefined;
+        return [doc.code || doc.id, doc.name, doc.date, session?.code || doc.shiftId || "", session?.deviceName || "", doc.cashier || session?.cashier || "",
+          partyName(doc.partyId), branchName(doc.branchId), fmt(doc.disc), fmt(sumBy(doc.cart.map((line) => line.q * line.p))), fmt(doc.total)];
+      });
     })();
     const exportHeaders = isPayments
       ? ["رقم سند القبض/الصرف","النوع","التاريخ","العميل","تفصيل الحسابات","الإجمالي","البيان"]
       : isProfit
-        ? ["رقم الفاتورة","التاريخ","العميل","الفرع","صافي الفاتورة","التكلفة","المرتجع المرتبط","الربح التقديري"]
-        : ["رقم الفاتورة","النوع","التاريخ","العميل","الفرع","الخصم","قبل الخصم","الإجمالي"];
+        ? ["رقم الفاتورة","التاريخ","الجلسة","الجهاز","الكاشير","العميل","الفرع","صافي الفاتورة","التكلفة","المرتجع المرتبط","الربح التقديري"]
+        : ["رقم الفاتورة","النوع","التاريخ","الجلسة","الجهاز","الكاشير","العميل","الفرع","الخصم","قبل الخصم","الإجمالي"];
     const exportCSV = () => {
       const quote = (value: unknown) => '"' + String(value ?? "").replace(/"/g, '""') + '"';
       const content = "\uFEFF" + [exportHeaders.map(quote).join(","), ...exportRows.map((row) => row.map(quote).join(","))].join("\r\n");
@@ -4460,7 +4472,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     };
     const applyFilters = () => {
       if (from && to && from > to) { feedback("تاريخ البداية يجب أن يكون قبل تاريخ النهاية.", "error"); return; }
-      setApplied({ from, to, branch, customer, payment, treasury });
+      setApplied({ from, to, branch, customer, payment, treasury, shift, device, cashier });
     };
     const summaryGroups = (() => {
       const months = Array.from(new Set((isPayments ? paymentRows : [...sales, ...returns]).map((entry) => entry.date.slice(0, 7)))).sort();
@@ -4507,6 +4519,9 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
             <Field label="التقرير"><SelectInput value={view} onChange={(event) => setView(event.target.value)}><option value="sales_invoices_summary">المبيعات الملخص</option><option value="sales_invoices_detailed">المبيعات التفصيلي</option><option value="partner_payments_summary">مدفوعات العملاء الملخص</option><option value="partner_payments_detailed">مدفوعات العملاء التفصيلي</option><option value="gross_profit_summary">ملخص أرباح المبيعات</option><option value="gross_profit_detailed">تفصيلي أرباح المبيعات</option><option value="purchases_hub">تقارير المشتريات</option></SelectInput></Field>
             <Field label="من تاريخ"><TextInput type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></Field>
             <Field label="إلى تاريخ"><TextInput type="date" value={to} onChange={(event) => setTo(event.target.value)} /></Field>
+            {!isPayments && <Field label="جلسة نقاط البيع"><SelectInput value={shift} onChange={(event)=>setShift(event.target.value)}><option value="all">كل الجلسات</option>{snapshot.cashierShifts.map((entry)=><option key={entry.id} value={entry.id}>{entry.code||entry.id.slice(-8)} · {entry.cashier}</option>)}</SelectInput></Field>}
+            {!isPayments && <Field label="جهاز نقاط البيع"><SelectInput value={device} onChange={(event)=>setDevice(event.target.value)}><option value="all">كل الأجهزة</option>{deviceOptions.map(([id,name])=><option key={id} value={id}>{name}</option>)}</SelectInput></Field>}
+            {!isPayments && <Field label="المستخدم / الكاشير"><SelectInput value={cashier} onChange={(event)=>setCashier(event.target.value)}><option value="all">كل المستخدمين</option>{cashierOptions.map((name)=><option key={name} value={name}>{name}</option>)}</SelectInput></Field>}
             {!isPayments && <Field label="الفرع"><SelectInput value={branch} onChange={(event) => setBranch(event.target.value)}><option value="all">كل الفروع</option>{activeBranches.map((entry) => <option key={entry.id} value={entry.id}>{entry.n}</option>)}</SelectInput></Field>}
             <Field label="العميل"><SelectInput value={customer} onChange={(event) => setCustomer(event.target.value)}><option value="all">كل العملاء</option>{snapshot.parties.filter((party) => party.c === 1 && !party.off).map((party) => <option key={party.id} value={party.id}>{party.n}</option>)}</SelectInput></Field>
             {isPayments && <Field label="الحساب"><SelectInput value={treasury} onChange={(event) => setTreasury(event.target.value)}><option value="all">كل الحسابات</option>{ACCOUNTS.map((name, index) => <option key={index} value={String(index)}>{name}</option>)}</SelectInput></Field>}
@@ -4517,7 +4532,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
             <Action type="button" onClick={applyFilters}>عرض التقرير</Action>
             <Action type="button" kind="secondary" onClick={exportCSV}>Excel / CSV</Action>
             <Action type="button" kind="secondary" onClick={() => void printDocument()}>PDF / طباعة</Action>
-            <Action type="button" kind="secondary" onClick={() => { setFrom(""); setTo(""); setBranch("all"); setCustomer("all"); setPayment("all"); setTreasury("all"); setSearch(""); setApplied({from:"",to:"",branch:"all",customer:"all",payment:"all",treasury:"all"}); }}>مسح الفلاتر</Action>
+            <Action type="button" kind="secondary" onClick={() => { setFrom(""); setTo(""); setBranch("all"); setCustomer("all"); setPayment("all"); setTreasury("all"); setShift("all"); setDevice("all"); setCashier("all"); setSearch(""); setApplied({from:"",to:"",branch:"all",customer:"all",payment:"all",treasury:"all",shift:"all",device:"all",cashier:"all"}); }}>مسح الفلاتر</Action>
           </div>
         </Panel>
         <div className="query-quick-reports no-print">
@@ -4545,13 +4560,13 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
               {!filteredPaymentRows.length && <Empty>لا توجد دفعات عملاء في الفترة المحددة.</Empty>}
             </DataTable>
           ) : isProfit ? (
-            <DataTable headers={["رقم الفاتورة","التاريخ","العميل","الفرع","صافي الفاتورة","التكلفة","المرتجع المرتبط","الربح التقديري"]}>
-              {profitRows.map(({doc,cost,returned,invoiceProfit}) => <tr key={doc.id}><td>{doc.code || doc.id}</td><td>{dateText(doc.date)}</td><td>{partyName(doc.partyId)}</td><td>{branchName(doc.branchId)}</td><td>{fmt(doc.total)}</td><td>{fmt(cost)}</td><td>{fmt(returned.amount)}</td><td>{fmt(invoiceProfit)}</td></tr>)}
+            <DataTable headers={["رقم الفاتورة","التاريخ","الجلسة","الجهاز","الكاشير","العميل","الفرع","صافي الفاتورة","التكلفة","المرتجع المرتبط","الربح التقديري"]}>
+              {profitRows.map(({doc,cost,returned,invoiceProfit}) => {const session=doc.shiftId?shiftById.get(doc.shiftId):undefined;return <tr key={doc.id}><td>{doc.code || doc.id}</td><td>{dateText(doc.date)}</td><td>{session?.code||doc.shiftId?.slice(-8)||"—"}</td><td>{session?.deviceName||"—"}</td><td>{doc.cashier||session?.cashier||"—"}</td><td>{partyName(doc.partyId)}</td><td>{branchName(doc.branchId)}</td><td>{fmt(doc.total)}</td><td>{fmt(cost)}</td><td>{fmt(returned.amount)}</td><td>{fmt(invoiceProfit)}</td></tr>;})}
               {!profitRows.length && <Empty>لا توجد فواتير بيع في الفترة المحددة.</Empty>}
             </DataTable>
           ) : (
-            <DataTable headers={["رقم الفاتورة","النوع","التاريخ","العميل","الفرع","الخصم","قبل الخصم","الإجمالي"]}>
-              {filteredInvoices.map((doc) => <tr key={doc.id}><td>{doc.code || doc.id}</td><td>{doc.name === "المبيعات" ? "فاتورة" : "مرتجع"}</td><td>{dateText(doc.date)}</td><td>{partyName(doc.partyId)}</td><td>{branchName(doc.branchId)}</td><td>{fmt(doc.disc)}</td><td>{fmt(sumBy(doc.cart.map((line) => line.q * line.p)))}</td><td>{fmt(doc.total)}</td></tr>)}
+            <DataTable headers={["رقم الفاتورة","النوع","التاريخ","الجلسة","الجهاز","الكاشير","العميل","الفرع","الخصم","قبل الخصم","الإجمالي"]}>
+              {filteredInvoices.map((doc) => {const session=doc.shiftId?shiftById.get(doc.shiftId):undefined;return <tr key={doc.id}><td>{doc.code || doc.id}</td><td>{doc.name === "المبيعات" ? "فاتورة" : "مرتجع"}</td><td>{dateText(doc.date)}</td><td>{session?.code||doc.shiftId?.slice(-8)||"—"}</td><td>{session?.deviceName||"—"}</td><td>{doc.cashier||session?.cashier||"—"}</td><td>{partyName(doc.partyId)}</td><td>{branchName(doc.branchId)}</td><td>{fmt(doc.disc)}</td><td>{fmt(sumBy(doc.cart.map((line) => line.q * line.p)))}</td><td>{fmt(doc.total)}</td></tr>;})}
               {!filteredInvoices.length && <Empty>لا توجد فواتير في الفترة المحددة.</Empty>}
             </DataTable>
           )}
