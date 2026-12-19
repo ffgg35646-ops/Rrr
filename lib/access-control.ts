@@ -8,7 +8,7 @@ export function canDecideBusinessReturn(access: AccessContext): boolean {
   const role = String(access.roleName || "").trim().toLowerCase();
   return ["owner", "admin", "manager", "مدير", "مدير النظام", "مدير فرع"].includes(role) || role.startsWith("مدير ");
 }
-type Permission = { add?: boolean; view?: boolean; edit?: boolean; delete?: boolean };
+type Permission = { add?: boolean; view?: boolean; edit?: boolean; delete?: boolean; viewPurchaseCost?: boolean };
 
 const operationModules: Record<string, string> = {
   sale: "المبيعات", "invoice.create": "المبيعات", "quote.save": "المبيعات", "quote.delete": "المبيعات",
@@ -131,6 +131,12 @@ export function hasModulePermission(snapshot: ShopSnapshot, access: AccessContex
   const role = snapshot.systemSettings.roles.find((item) => item.name === access.roleName);
   const permission = role?.permissions?.[module] as Permission | undefined;
   return Boolean(permission && permission[action] === true);
+}
+
+export function canViewPurchaseCost(snapshot: ShopSnapshot, access: AccessContext): boolean {
+  if (access.privileged) return true;
+  const role = snapshot.systemSettings.roles.find((item) => item.name === access.roleName);
+  return role?.permissions?.["المخزون"]?.viewPurchaseCost === true;
 }
 
 
@@ -444,6 +450,27 @@ export function restrictOperationForAccess(snapshot: ShopSnapshot, access: Acces
   const incoming = payload.item && typeof payload.item === "object" ? payload.item as Record<string, unknown> : null;
   if (!incoming) return null;
   const branchId = access.branchId;
+  if (!canViewPurchaseCost(snapshot, access)) {
+    const itemId = String(incoming.id || "");
+    const existingItem = snapshot.items.find((item) => item.id === itemId);
+    const existingVariants = new Map((existingItem?.variants || []).map((variant) => [variant.id, variant]));
+    const incomingVariants = Array.isArray(incoming.variants) ? incoming.variants.map((value) => {
+      const variant = value && typeof value === "object" ? value as Record<string, unknown> : {};
+      const oldVariant = existingVariants.get(String(variant.id || ""));
+      return { ...variant, cost: Number(oldVariant?.cost || 0) };
+    }) : undefined;
+    const existingUnits = new Map((existingItem?.units || []).map((unit) => [unit.id, unit]));
+    const incomingUnits = Array.isArray(incoming.units) ? incoming.units.map((value) => {
+      const unit = value && typeof value === "object" ? value as Record<string, unknown> : {};
+      const oldUnit = existingUnits.get(String(unit.id || ""));
+      return { ...unit, cost: oldUnit?.cost };
+    }) : undefined;
+    Object.assign(incoming, {
+      cost: Number(existingItem?.cost || 0),
+      ...(incomingVariants ? { variants: incomingVariants } : {}),
+      ...(incomingUnits ? { units: incomingUnits } : {})
+    });
+  }
   const stock = incoming.stock && typeof incoming.stock === "object" ? incoming.stock as Record<string, unknown> : {};
   const variants = Array.isArray(incoming.variants) ? incoming.variants.map((value) => {
     const variant = value && typeof value === "object" ? value as Record<string, unknown> : {};
