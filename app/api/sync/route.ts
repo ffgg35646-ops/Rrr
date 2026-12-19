@@ -377,6 +377,21 @@ export async function POST(request: Request) {
       if (typeof incoming?.businessDomainName === "string") normalized.businessDomainName = incoming.businessDomainName.trim().slice(0, 120);
       const current = await states.findOne({ _id: storeId });
       const currentVersion = Number(current?.version || 1);
+      const incomingVersion = Number(incoming?.version || 0);
+      if (current && incomingVersion < currentVersion) {
+        const newerReplacement = await db.collection<ShopEventRecord>("shop_events").findOne({
+          tenantId: storeId,
+          type: "snapshot.replace",
+          sequence: { $gt: incomingVersion },
+          deviceId: { $ne: deviceId }
+        });
+        if (newerReplacement) {
+          return NextResponse.json({
+            error: "تمت استعادة أو استبدال بيانات المنشأة من جهاز آخر. حدّث بيانات هذا الجهاز قبل إرسال نسخة كاملة.",
+            resetRequired: true
+          }, { status: 409 });
+        }
+      }
       const nextVersion = currentVersion + 1;
       normalized.version = nextVersion;
       const nextRecord: Document = { _id: storeId, version: nextVersion, snapshot: normalized, updatedAt: new Date() };
