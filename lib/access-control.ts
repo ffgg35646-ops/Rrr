@@ -441,7 +441,25 @@ export function canApplyOperation(snapshot: ShopSnapshot, access: AccessContext,
 
 export function restrictOperationForAccess(snapshot: ShopSnapshot, access: AccessContext, operation: ShopOperation): ShopOperation | null {
   if (!canViewOperation(snapshot, access, operation)) return null;
-  if (access.privileged || !access.branchId) return operation;
+  if (access.privileged) return operation;
+  if (["invoice.create", "invoice.draft.save", "quote.save"].includes(operation.type)) {
+    const payload = operation.payload || {};
+    const recordKey = operation.type === "invoice.create" ? "invoice" : operation.type === "invoice.draft.save" ? "draft" : "quote";
+    const record = payload[recordKey] && typeof payload[recordKey] === "object" ? payload[recordKey] as Record<string, unknown> : null;
+    if (record && Array.isArray(record.cart)) {
+      const cart = (record.cart as Array<Record<string, unknown>>).map((line) => {
+        const item = snapshot.items.find((entry) => entry.id === String(line.itemId || ""));
+        if (!item) return line;
+        const variant = item.variants?.find((entry) => entry.id === String(line.variantId || ""));
+        const unit = item.units?.find((entry) => entry.id === String(line.unitId || ""));
+        const factor = Math.max(0.000001, Number(unit?.conversionFactor || line.unitFactor || 1));
+        const baseCost = Number(variant?.cost ?? item.cost ?? 0);
+        return { ...line, cost: Number(unit?.cost ?? baseCost * factor) };
+      });
+      return { ...operation, payload: { ...payload, [recordKey]: { ...record, cart } } };
+    }
+  }
+  if (!access.branchId) return operation;
   if (operation.type === "business.record.save" || operation.type === "business.record.delete") {
     return { ...operation, payload: { ...(operation.payload || {}), skipFinanceSync: true } };
   }
