@@ -47,16 +47,13 @@ export default function LocalUsersScreen({ currentRole, roles, branches }: { cur
       const currentSession=(await localDb().kv.get("auth"))?.value as AuthSession|undefined;
       const inheritedDomainKey=existing?.businessDomainKey||adminUser?.businessDomainKey||(currentSession?.deviceOwner?currentSession.user.businessDomainKey:undefined);
       const inheritedDomainName=existing?.businessDomainName||adminUser?.businessDomainName||(currentSession?.deviceOwner?currentSession.user.businessDomainName:undefined);
-      const values={username:username.trim(),remoteUsername:remoteUsername.trim(),role,branchId,...(inheritedDomainKey?{businessDomainKey:inheritedDomainKey,businessDomainName:inheritedDomainName||""}:{}),salt,passwordHash,updatedAt:now};
+      const values={username:username.trim(),remoteUsername:nextRemoteUsername,role,branchId,...(inheritedDomainKey?{businessDomainKey:inheritedDomainKey,businessDomainName:inheritedDomainName||""}:{}),salt,passwordHash,updatedAt:now};
       if(existing) await localDb().localUsers.update(existing.id,values);
       else await localDb().localUsers.add({id:makeId(),...values,active:true,createdAt:now});
-      const linked=Boolean(remoteUsername.trim());
       setUsername("");setRemoteUsername("");setPassword("");setEditingId(null);
       setRole(roles.includes("موظف") ? "موظف" : (roles[0] || "موظف"));
       setBranchId(branches[0]?.id||"*");
-      setMessage(linked
-        ? "تم حفظ المستخدم وربطه باسم دخول الموظف الأونلاين. يجب أن تطابق كلمة المرور كلمة مرور حساب الموظف."
-        : "تم حفظ المستخدم كحساب محلي فقط؛ لن تُرفع عملياته إلى السحابة.");
+      setMessage("تم حفظ حساب الموظف محليًا. سينتقل حساب الدخول وكلمة المرور المشفّرة إلى الموقع عند المزامنة.");
       await load();
     }catch(e){setMessage(e instanceof Error?e.message:"تعذر حفظ المستخدم.");}finally{setBusy(false);}
   }
@@ -91,7 +88,7 @@ export default function LocalUsersScreen({ currentRole, roles, branches }: { cur
       <h3 style={{gridColumn:"1 / -1",margin:"0 0 2px"}}>{editingId?"تعديل حساب محلي":"إنشاء حساب محلي"}</h3>
       <label style={{display:"grid",gap:5}}>اسم المستخدم<input value={username} onChange={e=>setUsername(e.target.value)} required style={{padding:10,border:"1px solid #cbd5e1",borderRadius:8}}/></label>
       
-      <label style={{display:"grid",gap:5}}>كلمة المرور المحلية / الأونلاين<input type="password" value={password} onChange={e=>setPassword(e.target.value)} required={!editingId} placeholder={editingId?"اتركها كما هي بدون تغيير":"4 أحرف على الأقل"} style={{padding:10,border:"1px solid #cbd5e1",borderRadius:8}}/></label><small style={{gridColumn:"1 / -1",color:"#667085",lineHeight:1.7}}>أنشئ الموظف هنا أو على الموقع؛ المزامنة تنقل حسابه وبيانات الدخول بين الطرفين. المدير المحلي لا ينتقل ضمن حسابات الموظفين.</small>
+      <label style={{display:"grid",gap:5}}>كلمة المرور المحلية<input type="password" value={password} onChange={e=>setPassword(e.target.value)} required={!editingId} placeholder={editingId?"اتركها كما هي بدون تغيير":"4 أحرف على الأقل"} style={{padding:10,border:"1px solid #cbd5e1",borderRadius:8}}/></label><small style={{gridColumn:"1 / -1",color:"#667085",lineHeight:1.7}}>أنشئ الموظف هنا أو على الموقع؛ المزامنة تنقل حسابه وبيانات الدخول بين الطرفين. المدير المحلي لا ينتقل ضمن حسابات الموظفين.</small>
       <>
         <label style={{display:"grid",gap:5}}>الدور الوظيفي المحلي<select value={role} onChange={e=>setRole(e.target.value)} style={{padding:10,border:"1px solid #cbd5e1",borderRadius:8}}>{roles.filter(item=>!["owner","admin"].includes(item.toLowerCase())).map(item=><option key={item} value={item}>{item}</option>)}</select></label>
         <label style={{display:"grid",gap:5}}>الفرع المحلي<select value={branchId} onChange={e=>setBranchId(e.target.value)} style={{padding:10,border:"1px solid #cbd5e1",borderRadius:8}}>{branches.map(branch=><option key={branch.id} value={branch.id}>{branch.n}</option>)}<option value="*">جميع الفروع</option></select></label>
@@ -110,7 +107,7 @@ export default function LocalUsersScreen({ currentRole, roles, branches }: { cur
       <div style={{display:"flex",alignItems:"center",gap:7,flexWrap:"wrap"}}>
         <span style={{padding:"4px 9px",borderRadius:99,background:user.remoteUsername?"#edf8f2":"#f2eef8",color:user.remoteUsername?"#20744c":"#65458e",fontSize:11,fontWeight:800}}>{"محلي"}</span>
         <span style={{padding:"4px 9px",borderRadius:99,background:user.active?"#edf8f2":"#fff2f0",color:user.active?"#20744c":"#b42318",fontSize:11,fontWeight:700}}>{user.active?"نشط":"موقوف"}</span>
-      {currentRole==="admin"&&<div style={{display:"flex",gap:7,flexWrap:"wrap"}}>{user.username!=="admin"&&<button onClick={()=>{setEditingId(user.id);setUsername(user.username);setRemoteUsername(user.remoteUsername||"");setPassword("");setRole(user.role);setBranchId(user.branchId||"*");setMessage("");}} style={{padding:"7px 10px",border:0,borderRadius:7,background:"#eaf0f8"}}>تعديل / ربط حساب</button>}<button onClick={()=>void reset(user)} style={{padding:"7px 10px",border:0,borderRadius:7,background:"#eaf0f8"}}>إعادة تعيين كلمة المرور</button>{user.username!=="admin"&&<button onClick={()=>void toggle(user)} style={{padding:"7px 10px",border:0,borderRadius:7,background:user.active?"#fff1f0":"#ecfdf3",color:user.active?"#b42318":"#027a48"}}>{user.active?"إيقاف":"تفعيل"}</button>}</div>}
+      {currentRole==="admin"&&<div style={{display:"flex",gap:7,flexWrap:"wrap"}}>{user.username!=="admin"&&<button onClick={()=>{setEditingId(user.id);setUsername(user.username);setRemoteUsername(user.remoteUsername||"");setPassword("");setRole(user.role);setBranchId(user.branchId||"*");setMessage("");}} style={{padding:"7px 10px",border:0,borderRadius:7,background:"#eaf0f8"}}>تعديل الحساب</button>}<button onClick={()=>void reset(user)} style={{padding:"7px 10px",border:0,borderRadius:7,background:"#eaf0f8"}}>إعادة تعيين كلمة المرور</button>{user.username!=="admin"&&<button onClick={()=>void toggle(user)} style={{padding:"7px 10px",border:0,borderRadius:7,background:user.active?"#fff1f0":"#ecfdf3",color:user.active?"#b42318":"#027a48"}}>{user.active?"إيقاف":"تفعيل"}</button>}</div>}
       </div>
     </div>)}
     {!visibleUsers.length&&<div style={{padding:24,textAlign:"center",border:"1px dashed #ddd4e8",borderRadius:12,color:"#80758c"}}>لا توجد حسابات في هذا النوع.</div>}
