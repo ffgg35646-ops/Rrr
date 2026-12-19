@@ -5901,6 +5901,12 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [transactionFrom, setTransactionFrom] = useState(today().slice(0, 7) + "-01");
     const [transactionTo, setTransactionTo] = useState(today());
     const [transactionPage, setTransactionPage] = useState(1);
+    const [generalVoucherKind, setGeneralVoucherKind] = useState<"مصروف" | "إيراد" | null>(null);
+    const [generalVoucherDate, setGeneralVoucherDate] = useState(today());
+    const [generalVoucherAccountCode, setGeneralVoucherAccountCode] = useState("");
+    const [generalVoucherTreasuryId, setGeneralVoucherTreasuryId] = useState("");
+    const [generalVoucherAmount, setGeneralVoucherAmount] = useState("");
+    const [generalVoucherNote, setGeneralVoucherNote] = useState("");
     const transactionPageSize = 15;
     const accounts = snapshot.financeAccounts || [];
     const leafAccounts = accounts.filter((a) => a.active && !accounts.some((child) => child.parent === a.code && child.active));
@@ -6004,6 +6010,40 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       if (!(await run("finance.entry.save", { entry: { id: makeId(), no: "", date, description, source: "يدوي", lines: clean, total: debitTotal, status: approvalRequired ? "معلق" : "تمت", createdAt: new Date().toISOString() } }))) return;
       clearEntry(); setApprovalRequired(false);
     };
+    const generalVoucherTreasuries = snapshot.treasuries.filter((entry) =>
+      entry.active && (generalVoucherKind === "إيراد" ? entry.receive : entry.issue)
+    );
+    const saveGeneralVoucher = async (event: FormEvent) => {
+      event.preventDefault();
+      if (!generalVoucherKind) return;
+      const value = Math.round(Number(generalVoucherAmount) * 100) / 100;
+      const account = leafAccounts.find((entry) => entry.code === generalVoucherAccountCode);
+      const treasury = generalVoucherTreasuries.find((entry) => entry.id === generalVoucherTreasuryId);
+      if (!generalVoucherDate || !Number.isFinite(value) || value <= 0) return feedback("أدخل تاريخًا ومبلغًا صحيحين أكبر من صفر.", "error");
+      if (!account) return feedback("اختر حسابًا تفصيليًا نشطًا من شجرة الحسابات.", "error");
+      if (!treasury) return feedback(generalVoucherKind === "إيراد" ? "اختر خزينة أو حسابًا بنكيًا يسمح بالاستلام." : "اختر خزينة أو حسابًا بنكيًا يسمح بالصرف.", "error");
+      const accountIndex = treasury.type === "bank" ? 1 : 0;
+      if (await run("expense.create", {
+        kind: generalVoucherKind,
+        category: generalVoucherNote.trim() || (generalVoucherKind === "إيراد" ? "عملية قبض مالية عامة" : "عملية صرف مالية عامة"),
+        account: accountIndex,
+        amount: value,
+        note: generalVoucherNote.trim(),
+        date: generalVoucherDate,
+        paymentMethod: treasury.type === "bank" ? "تحويل بنكي" : "نقدي",
+        accountCode: account.code,
+        generalAccountSelection: true,
+        treasuryId: treasury.id,
+        createdBy: username || ""
+      })) {
+        setGeneralVoucherKind(null);
+        setGeneralVoucherDate(today());
+        setGeneralVoucherAccountCode("");
+        setGeneralVoucherTreasuryId("");
+        setGeneralVoucherAmount("");
+        setGeneralVoucherNote("");
+      }
+    };
     const saveAccount = async (event: FormEvent) => {
       event.preventDefault();
       if (!(await run("finance.account.save", { originalCode: editingAccount, account: { code: accountCode, name: accountName, parent: accountParent, active: true } }))) return;
@@ -6064,7 +6104,9 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           <div className="erp-finance-toolbar">
             <Field label="بحث في المعاملات"><TextInput value={transactionSearch} onChange={(event) => { setTransactionSearch(event.target.value); setTransactionPage(1); }} placeholder="ابحث بالنوع أو البيان أو رقم الحركة" /></Field>
             <div className="erp-form-actions">
-              <Action type="button" onClick={() => onNavigate?.("إضافة عملية دفع عميل")}>+ إضافة عملية دفع</Action>
+              <Action type="button" onClick={() => onNavigate?.("إضافة عملية دفع عميل")}>+ سند عميل</Action>
+              <Action type="button" onClick={() => { setGeneralVoucherKind("إيراد"); setGeneralVoucherDate(today()); setGeneralVoucherAccountCode(leafAccounts[0]?.code || ""); setGeneralVoucherTreasuryId(""); setGeneralVoucherAmount(""); setGeneralVoucherNote(""); }}>+ عملية قبض مالية</Action>
+              <Action type="button" kind="secondary" onClick={() => { setGeneralVoucherKind("مصروف"); setGeneralVoucherDate(today()); setGeneralVoucherAccountCode(leafAccounts[0]?.code || ""); setGeneralVoucherTreasuryId(""); setGeneralVoucherAmount(""); setGeneralVoucherNote(""); }}>+ عملية صرف مالية</Action>
               <Action type="button" kind="secondary" onClick={() => { setTransactionSearch(""); setTransactionType("all"); setTransactionFrom(""); setTransactionTo(""); setTransactionPage(1); }}>إعادة ضبط</Action>
             </div>
           </div>
@@ -6091,6 +6133,17 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
             </tr>)}
             {!visibleTransactions.length && <Empty>لا توجد معاملات محفوظة تطابق البحث والفلاتر المحددة.</Empty>}
           </DataTable>
+          {generalVoucherKind && <div className="erp-modal-backdrop"><div className="erp-modal" role="dialog" aria-modal="true" aria-label={generalVoucherKind === "إيراد" ? "إضافة عملية قبض مالية" : "إضافة عملية صرف مالية"}>
+            <form className="erp-form-grid" onSubmit={(event) => void saveGeneralVoucher(event)}>
+              <h3>{generalVoucherKind === "إيراد" ? "عملية قبض مالية" : "عملية صرف مالية"}</h3>
+              <Field label="التاريخ"><TextInput type="date" value={generalVoucherDate} onChange={(event) => setGeneralVoucherDate(event.target.value)} required /></Field>
+              <Field label="الحساب من شجرة الحسابات"><SelectInput value={generalVoucherAccountCode} onChange={(event) => setGeneralVoucherAccountCode(event.target.value)} required><option value="">اختر الحساب</option>{leafAccounts.map((entry) => <option key={entry.code} value={entry.code}>{entry.code} · {entry.name}</option>)}</SelectInput></Field>
+              <Field label="الخزينة / الحساب البنكي"><SelectInput value={generalVoucherTreasuryId} onChange={(event) => setGeneralVoucherTreasuryId(event.target.value)} required><option value="">اختر الخزينة أو البنك</option>{generalVoucherTreasuries.map((entry) => <option key={entry.id} value={entry.id}>{entry.name} · {entry.code}</option>)}</SelectInput></Field>
+              <Field label="المبلغ"><TextInput type="number" min="0.01" step="0.01" value={generalVoucherAmount} onChange={(event) => setGeneralVoucherAmount(event.target.value)} required /></Field>
+              <Field label="البيان"><TextInput value={generalVoucherNote} onChange={(event) => setGeneralVoucherNote(event.target.value)} /></Field>
+              <div className="erp-form-actions"><Action type="submit">حفظ وترحيل العملية</Action><Action type="button" kind="secondary" onClick={() => setGeneralVoucherKind(null)}>إلغاء</Action></div>
+            </form>
+          </div></div>}
           <div className="erp-form-actions">
             <Action type="button" kind="secondary" disabled={transactionPage <= 1} onClick={() => setTransactionPage((page) => Math.max(1, page - 1))}>السابق</Action>
             <span>صفحة {transactionPage} من {transactionPageCount} · آخر {snapshot.transactions.length} حركة محفوظة في سجل العمليات</span>
