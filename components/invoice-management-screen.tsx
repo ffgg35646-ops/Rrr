@@ -171,13 +171,15 @@ export default function InvoiceManagementScreen(props: Props) {
   const sourceDoc = snapshot.docs.find((doc) => doc.id === sourceId && doc.name === (name === "مرتجع مبيعات" ? "المبيعات" : "المشتريات"));
   const sourceGross = sourceDoc ? sourceDoc.cart.reduce((sum, line) => sum + amount(line.q) * amount(line.p), 0) : 0;
   const gross = cart.reduce((sum, line) => sum + amount(line.q) * amount(line.p), 0);
-  const itemDiscountValue = canEditItemDiscount ? cart.reduce((sum, line) => {
+  // Permissions hide/disable editing controls; they must not erase discounts
+  // already stored on an invoice being viewed or edited.
+  const itemDiscountValue = cart.reduce((sum, line) => {
     const lineGross = amount(line.q) * amount(line.p);
     const value = amount(line.discount);
     return sum + (line.discountType === "p" ? lineGross * value / 100 : value);
-  }, 0) : 0;
+  }, 0);
   const rawInvoiceDiscount = amount(invoiceDiscountInput);
-  const invoiceDiscountValue = canEditInvoiceDiscount ? (invoiceDiscountType === "p" ? Math.max(0, (gross - itemDiscountValue) * rawInvoiceDiscount / 100) : rawInvoiceDiscount) : 0;
+  const invoiceDiscountValue = invoiceDiscountType === "p" ? Math.max(0, (gross - itemDiscountValue) * rawInvoiceDiscount / 100) : rawInvoiceDiscount;
   const discountValue = isReturn
     ? (sourceDoc && sourceGross > 0 ? amount(sourceDoc.disc) * gross / sourceGross : 0)
     : itemDiscountValue + invoiceDiscountValue;
@@ -565,7 +567,7 @@ export default function InvoiceManagementScreen(props: Props) {
     const barcode = newProductBarcode.trim();
     const cost = amount(newProductCost);
     const price = amount(newProductPrice);
-    if (!productName || !productCode || !/^\\d+$/.test(barcode)) return tell("أدخل اسم المنتج والكود وباركودًا رقميًا.", true);
+    if (!productName || !productCode || !/^\d+$/.test(barcode)) return tell("أدخل اسم المنتج والكود وباركودًا رقميًا.", true);
     if (cost < 0 || price < 0) return tell("سعر الشراء والبيع لا يمكن أن يكونا سالبين.", true);
     const id = makeId();
     const item: ShopItem = { id, code: productCode, n: productName, bar: barcode, cat: "", unit: "قطعة", cost, price, min: 0, minimumSalePrice: 0, kind: "stock", components: [], stock: Object.fromEntries(snapshot.branches.map((branch) => [branch.id, 0])), variants: [] };
