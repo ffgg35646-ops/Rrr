@@ -3780,7 +3780,11 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
   }
 
   function BranchesScreen() {
-    const blank = (): Omit<Branch, "id" | "key"> => ({ n: "", phone: "", activity: "", address: "", register: "", tax: "", email: "" });
+    const blank = (): Omit<Branch, "id" | "key"> => ({
+      n: "", phone: "", activity: "", address: "", register: "", tax: "", email: "", city: "", country: "المملكة العربية السعودية",
+      partnerList: String(snapshot.branches.find((branch) => branch.primary && !branch.off)?.partnerList || snapshot.systemSettings.partnerLists?.[0] || ""),
+      productList: String(snapshot.branches.find((branch) => branch.primary && !branch.off)?.productList || snapshot.systemSettings.productLists?.[0] || "")
+    });
     const [form, setForm] = useState<Branch | Omit<Branch, "id" | "key">>(blank());
     const [editing, setEditing] = useState<string | null>(null);
     const set = (key: string, value: string) => setForm((old) => ({ ...old, [key]: value }));
@@ -3796,15 +3800,19 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           <Field label="اسم الفرع"><TextInput value={form.n} onChange={(e) => set("n", e.target.value)} required /></Field>
           <Field label="الهاتف"><TextInput value={form.phone || ""} onChange={(e) => set("phone", e.target.value)} /></Field>
           <Field label="نوع النشاط"><TextInput value={form.activity || ""} onChange={(e) => set("activity", e.target.value)} /></Field>
+          <Field label="الدولة"><TextInput value={form.country || ""} onChange={(e) => set("country", e.target.value)} placeholder="المملكة العربية السعودية" /></Field>
+          <Field label="المدينة"><TextInput value={form.city || ""} onChange={(e) => set("city", e.target.value)} /></Field>
           <Field label="العنوان"><TextInput value={form.address || ""} onChange={(e) => set("address", e.target.value)} /></Field>
-          <Field label="السجل التجاري"><TextInput value={form.register || ""} onChange={(e) => set("register", e.target.value)} /></Field>
-          <Field label="الرقم الضريبي"><TextInput value={form.tax || ""} onChange={(e) => set("tax", e.target.value)} /></Field>
+          <Field label="السجل التجاري للفرع"><TextInput value={form.register || ""} onChange={(e) => set("register", e.target.value)} /></Field>
+          <Field label="الرقم الضريبي"><TextInput value={form.tax || ""} onChange={(e) => set("tax", e.target.value)} placeholder="يُوحّد مع الرقم الضريبي للمنشأة" /></Field>
+          <Field label="قائمة الشركاء (عملاء وموردون)"><SelectInput value={String(form.partnerList || "")} onChange={(e) => set("partnerList", e.target.value)}><option value="">بدون قائمة · الافتراضية للمنشأة</option>{snapshot.systemSettings.partnerLists.map((list)=><option key={list} value={list}>{list}</option>)}</SelectInput></Field>
+          <Field label="قائمة المنتجات / النشاط التجاري"><SelectInput value={String(form.productList || "")} onChange={(e) => set("productList", e.target.value)}><option value="">بدون قائمة · الافتراضية للمنشأة</option>{snapshot.systemSettings.productLists.map((list)=><option key={list} value={list}>{list}</option>)}</SelectInput></Field>
           <Field label="البريد"><TextInput type="email" value={form.email || ""} onChange={(e) => set("email", e.target.value)} /></Field>
           <div className="erp-form-actions"><Action type="submit">{editing ? "حفظ التعديلات" : "إضافة فرع"}</Action><Action kind="secondary" type="button" onClick={() => { setForm(blank()); setEditing(null); }}>جديد</Action></div>
         </form>
       </Panel>
-      <Panel title="الفروع"><DataTable headers={["الفرع", "الهاتف", "العنوان", "الحالة", "الإجراءات"]}>
-        {snapshot.branches.map((branch) => <tr key={branch.id}><td>{branch.n}{branch.primary ? " · رئيسي" : ""}</td><td>{branch.phone || "—"}</td><td>{branch.address || "—"}</td><td>{branch.off ? "موقوف" : "نشط"}</td><td className="erp-actions"><Action kind="secondary" onClick={() => { setEditing(branch.id); setForm({ ...branch }); }}>تعديل</Action>{!branch.primary && <Action kind="danger" onClick={() => run("branch.toggle", { branchId: branch.id, off: !branch.off })}>{branch.off ? "تفعيل" : "إيقاف"}</Action>}</td></tr>)}
+      <Panel title="الفروع"><DataTable headers={["الفرع", "الدولة / المدينة", "قائمة الشركاء", "قائمة المنتجات", "الحالة", "الإجراءات"]}>
+        {snapshot.branches.map((branch) => <tr key={branch.id}><td>{branch.n}{branch.primary ? " · رئيسي" : ""}</td><td>{[branch.country,branch.city].filter(Boolean).join(" · ") || "—"}</td><td>{branch.partnerList || "الافتراضية"}</td><td>{branch.productList || "الافتراضية"}</td><td>{branch.off ? "موقوف" : "نشط"}</td><td className="erp-actions"><Action kind="secondary" onClick={() => { setEditing(branch.id); setForm({ ...branch }); }}>تعديل</Action>{!branch.primary && <Action kind="danger" onClick={() => run("branch.toggle", { branchId: branch.id, off: !branch.off })}>{branch.off ? "تفعيل" : "إيقاف"}</Action>}</td></tr>)}
       </DataTable></Panel>
       {messageBox()}
     </>;
