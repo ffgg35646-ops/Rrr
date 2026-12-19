@@ -6376,8 +6376,15 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     };
     const accountBalance = (code: string): number => {
       const treasuryIndex: Record<string, number> = { "1101": 0, "1102": 1, "1103": 2 };
-      if (treasuryIndex[code] !== undefined) return Number(snapshot.balances[treasuryIndex[code]] || 0);
-      const own = sum((snapshot.journalEntries || []).filter((entry) => entry.status === "تمت").flatMap((entry) => entry.lines.filter((line) => line.account === code).map((line) => line.debit - line.credit)));
+      const ownBalance = (accountCode: string) => sum((snapshot.journalEntries || []).filter((entry) => entry.status === "تمت").flatMap((entry) => entry.lines.filter((line) => line.account === accountCode).map((line) => line.debit - line.credit)));
+      if (treasuryIndex[code] !== undefined) {
+        const index = treasuryIndex[code];
+        const customTreasuryCodes = Array.from(new Set(snapshot.treasuries
+          .filter((treasury) => treasury.code !== code && (index === 1 ? treasury.type === "bank" : treasury.type === "cash"))
+          .map((treasury) => treasury.code)));
+        return Number(snapshot.balances[index] || 0) - sum(customTreasuryCodes.map(ownBalance));
+      }
+      const own = ownBalance(code);
       return own + sum(accounts.filter((a) => a.parent === code).map((a) => accountBalance(a.code)));
     };
     const treeRows = (parent: string, depth = 0): ReactNode[] => accounts.filter((a) => a.parent === parent).map((a) => <Fragment key={a.code}>
