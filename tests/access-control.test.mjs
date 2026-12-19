@@ -28,6 +28,20 @@ test("staff can create sales only when both view and add are granted", () => {
   assert.equal(canApplyOperation(snapshot, access, operation("invoice.create")), false);
 });
 
+test("POS sales use the POS page while ordinary invoices use the sales invoice page", () => {
+  const snapshot = configuredSnapshot();
+  snapshot.systemSettings.roles[0].permissions["نقاط البيع"] = { view: true, add: true, edit: true, delete: true };
+  snapshot.systemSettings.roles[0].pages = { "نقاط البيع": true, "إضافة فاتورة": false };
+  const posInvoice = operation("invoice.create", {
+    invoice: { id: "pos-invoice", name: "المبيعات", branchId: "branch-main", shiftId: "shift-1", cart: [], total: 1 }
+  });
+  const normalInvoice = operation("invoice.create", {
+    invoice: { id: "normal-invoice", name: "المبيعات", branchId: "branch-main", cart: [], total: 1 }
+  });
+  assert.equal(canApplyOperation(snapshot, access, posInvoice), true);
+  assert.equal(canApplyOperation(snapshot, access, normalInvoice), false);
+});
+
 test("POS sessions and products have dedicated role permissions with legacy module compatibility", () => {
   const snapshot = configuredSnapshot();
   const openShift = operation("shift.open", { cashier: "كاشير", branchId: "branch-main", openingCash: 0 });
