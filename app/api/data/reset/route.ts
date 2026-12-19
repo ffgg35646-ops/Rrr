@@ -128,7 +128,7 @@ export async function POST(request: Request) {
         await db.collection("public_invoices").deleteMany({ storeId: identity.storeId }, { session: mongoSession });
         await db.collection("sync_transfer_requests").deleteMany({ storeId: identity.storeId }, { session: mongoSession });
 
-        await db.collection<{ _id: string; mode?: string; ownerSide?: string | null; ownerClientId?: string | null; intervalSeconds?: number; lastRunAt?: Date; updatedAt?: Date }>("sync_modes").updateOne(
+        await db.collection<{ _id: string; mode?: string; ownerSide?: string | null; ownerClientId?: string | null; intervalSeconds?: number; lastRunAt?: Date | null; updatedAt?: Date }>("sync_modes").updateOne(
           { _id: identity.storeId },
           { $set: { mode: "manual", ownerSide: null, ownerClientId: null, intervalSeconds: 60, lastRunAt: null, updatedAt: now } },
           { upsert: true, session: mongoSession }
