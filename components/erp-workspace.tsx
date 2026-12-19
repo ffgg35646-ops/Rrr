@@ -3247,10 +3247,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       reader.onerror = () => reject(new Error("تعذر قراءة الملف " + file.name));
       reader.readAsDataURL(file);
     });
-    const expenseAccounts = snapshot.financeAccounts.filter((entry) => entry.active && entry.code.startsWith("5") && !snapshot.financeAccounts.some((child) => child.parent === entry.code && child.active));
     const configuredExpenseCategories = Array.isArray(preferences.expenseCategories) ? preferences.expenseCategories as Array<{id:string;name:string;account?:string;taxId?:string}> : [];
     const configuredExpenseTaxes = Array.isArray(preferences.taxRates) ? preferences.taxRates as Array<{id:string;name:string;rate:number;included?:boolean}> : [];
-    const issueTreasuries = snapshot.treasuries.filter((entry) => entry.active && entry.issue);
     const selectedExpense = snapshot.expenses.find((entry) => entry.id === selectedExpenseId);
     const selectedExpenseJournal = selectedExpense ? snapshot.journalEntries.find((entry) => entry.id === "expense-journal:" + selectedExpense.id) : undefined;
     const entries = snapshot.expenses.filter((entry) =>
