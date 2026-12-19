@@ -83,3 +83,16 @@ test("expense creation rejects missing treasury, non-expense accounts, insuffici
   closed.accountingPeriods.push({ id: "period-closed", name: "ديسمبر", date: "2026-12-19", closedAt: at });
   assert.throws(() => applyShopOperation(closed, op("expense-closed-period", "expense.create", valid)), /فترة محاسبية مغلقة/);
 });
+
+
+test("expense cancellation records the cash ledger reversal on the cancellation date", () => {
+  let state = applyShopOperation(expenseState(), op("expense-date-check", "expense.create", {
+    kind: "مصروف", category: "اختبار تاريخ العكس", account: 0, accountCode: "5101",
+    treasuryId: "treasury-main", amount: 20, taxRate: 0, date: "2026-12-18"
+  }));
+  state = applyShopOperation(state, op("expense-date-check-cancel", "expense.cancel", {
+    expenseId: "expense-date-check", cancelledBy: "manager"
+  }));
+  assert.equal(state.ledger.find((entry) => entry.id === "expense-date-check-ledger-0").date, "2026-12-18");
+  assert.equal(state.ledger.find((entry) => entry.id === "expense-date-check-cancel-ledger-0").date, "2026-12-19");
+});
