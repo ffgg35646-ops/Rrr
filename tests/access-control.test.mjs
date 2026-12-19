@@ -28,6 +28,30 @@ test("staff can create sales only when both view and add are granted", () => {
   assert.equal(canApplyOperation(snapshot, access, operation("invoice.create")), false);
 });
 
+test("POS sessions and products have dedicated role permissions with legacy module compatibility", () => {
+  const snapshot = configuredSnapshot();
+  const openShift = operation("shift.open", { cashier: "كاشير", branchId: "branch-main", openingCash: 0 });
+  const closeShift = operation("shift.close", { shiftId: "shift-1", closingCash: 0 });
+  snapshot.systemSettings.roles[0].permissions["نقاط البيع"] = { view: true, add: true, edit: true, delete: true };
+  snapshot.systemSettings.roles[0].permissions["المخزون"] = { view: true, add: true, edit: true, delete: true };
+  assert.equal(permissionModuleForOperation(openShift, snapshot), "جلسات نقاط البيع");
+  assert.equal(canApplyOperation(snapshot, access, openShift), true);
+  assert.equal(canApplyOperation(snapshot, access, closeShift), true);
+
+  snapshot.systemSettings.roles[0].permissions["جلسات نقاط البيع"] = { view: true, add: false, edit: true, delete: false };
+  assert.equal(canApplyOperation(snapshot, access, openShift), false);
+  assert.equal(canApplyOperation(snapshot, access, closeShift), true);
+  snapshot.systemSettings.roles[0].permissions["جلسات نقاط البيع"].view = false;
+  assert.equal(canApplyOperation(snapshot, access, closeShift), false);
+
+  const saveProduct = operation("item.save", { item: { id: "new-product", code: "P-1", n: "منتج" } });
+  assert.equal(permissionModuleForOperation(saveProduct, snapshot), "المنتجات");
+  snapshot.systemSettings.roles[0].permissions["المنتجات"] = { view: true, add: false, edit: true, delete: false };
+  assert.equal(canApplyOperation(snapshot, access, saveProduct), false);
+  snapshot.systemSettings.roles[0].permissions["المنتجات"].add = true;
+  assert.equal(canApplyOperation(snapshot, access, saveProduct), true);
+});
+
 test("invoice cancellation requires delete permission on the invoice module and matching branch", () => {
   const snapshot = configuredSnapshot();
   snapshot.docs[0].name = "المبيعات";
