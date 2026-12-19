@@ -2562,38 +2562,6 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
     }, [at,carts,shortcutsOpen]);
     const cart = carts[at] || carts[0];
     const update = (patch: Partial<Cart>) => setCarts((old) => old.map((x, i) => i === at ? { ...x, ...patch } : x));
-    const cashOperationTreasuries = activeShift ? snapshot.treasuries.filter((treasury) => treasury.active && treasury.id !== activeShift.posTreasuryId &&
-      (treasury.type === "bank" ? (Array.isArray(treasury.branchIds) && treasury.branchIds.length ? treasury.branchIds : [treasury.branchId]).includes(activeShift.branchId) : treasury.branchId === activeShift.branchId) &&
-      treasury.category !== "pos" && ["cash","bank"].includes(treasury.type) &&
-      (cashOperationKind === "استلام نقدي" ? treasury.issue : treasury.receive)) : [];
-    const posExpenseAccounts = snapshot.financeAccounts.filter((account) => account.active && account.code.startsWith("5") &&
-      !snapshot.financeAccounts.some((child) => child.parent === account.code && child.active));
-    const beginCashOperation = (kind: "استلام نقدي"|"تسليم نقدي") => {
-      if (!activeShift?.posTreasuryId) return feedback("لا توجد جلسة مفتوحة مرتبطة بصندوق نقاط البيع.", "error");
-      setCashOperationKind(kind); setCashOperationTreasuryId(""); setCashOperationAmount(""); setCashOperationNote("");
-    };
-    const submitCashOperation = async () => {
-      if (!activeShift?.posTreasuryId) return feedback("لا توجد جلسة مفتوحة مرتبطة بصندوق نقاط البيع.", "error");
-      const amount = Number(cashOperationAmount);
-      const treasury = cashOperationTreasuries.find((entry) => entry.id === cashOperationTreasuryId);
-      if (!Number.isFinite(amount) || amount <= 0 || !treasury || !cashOperationKind) return feedback("أدخل مبلغًا صحيحًا واختر حساب التحويل.", "error");
-      if (await run("shift.cash.transfer", { shiftId: activeShift.id, branchId: activeShift.branchId, kind: cashOperationKind, treasuryId: treasury.id, amount, note: cashOperationNote })) {
-        const completedKind = cashOperationKind;
-        setCashOperationKind(""); setCashOperationTreasuryId(""); setCashOperationAmount(""); setCashOperationNote("");
-        feedback(completedKind === "استلام نقدي" ? "تم استلام النقدية إلى درج الجهاز وتسجيل القيد." : "تم تسليم النقدية إلى الوجهة المحددة وتسجيل القيد.");
-      }
-    };
-    const submitDrawerExpense = async () => {
-      if (!activeShift?.posTreasuryId) return feedback("لا توجد جلسة مفتوحة مرتبطة بصندوق نقاط البيع.", "error");
-      const amount = Number(drawerExpenseAmount);
-      const expenseAccount = posExpenseAccounts.find((account) => account.code === drawerExpenseAccountCode);
-      if (!Number.isFinite(amount) || amount <= 0 || !drawerExpenseCategory.trim() || !expenseAccount) return feedback("أدخل مبلغ المصروف واختر حساب مصروف تفصيليًا.", "error");
-      if (await run("expense.create", { kind: "مصروف", category: drawerExpenseCategory.trim(), amount, account: 0, accountCode: expenseAccount.code,
-        treasuryId: activeShift.posTreasuryId, branchId: activeShift.branchId, shiftId: activeShift.id, note: drawerExpenseNote, date: today(), createdBy: username })) {
-        setDrawerExpenseOpen(false); setDrawerExpenseAmount(""); setDrawerExpenseNote("");
-        feedback("تم تسجيل مصروف الدرج وربطه بجلسة نقاط البيع.");
-      }
-    };
     const branchPartnerList = getBranchPartnerList(snapshot, branchId);
     const selectablePosParties = activeParties.filter((party) => party.c === 1 && isPartyAvailableInBranch(snapshot, party, branchId));
     const customer = selectablePosParties.find((x) => x.id === cart.partyId && x.c === 1);
@@ -2633,6 +2601,38 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
     const selectablePosProducts = products.filter((item) => (!category || String(item.cat || "").trim() === category || snapshot.categoryParents?.[String(item.cat || "").trim()] === category) && isItemAvailableInBranch(snapshot, item, branchId));
     const invoices = useMemo(() => snapshot.docs.filter((x) => x.name === "المبيعات" || x.name === "مرتجع مبيعات"), [snapshot.docs]);
     const activeShift = snapshot.cashierShifts.find((shift) => cashierIdentity.includes(shift.cashier) && shift.branchId === branchId && shift.status === "مفتوحة");
+    const cashOperationTreasuries = activeShift ? snapshot.treasuries.filter((treasury) => treasury.active && treasury.id !== activeShift.posTreasuryId &&
+      (treasury.type === "bank" ? (Array.isArray(treasury.branchIds) && treasury.branchIds.length ? treasury.branchIds : [treasury.branchId]).includes(activeShift.branchId) : treasury.branchId === activeShift.branchId) &&
+      treasury.category !== "pos" && ["cash","bank"].includes(treasury.type) &&
+      (cashOperationKind === "استلام نقدي" ? treasury.issue : treasury.receive)) : [];
+    const posExpenseAccounts = snapshot.financeAccounts.filter((account) => account.active && account.code.startsWith("5") &&
+      !snapshot.financeAccounts.some((child) => child.parent === account.code && child.active));
+    const beginCashOperation = (kind: "استلام نقدي"|"تسليم نقدي") => {
+      if (!activeShift?.posTreasuryId) return feedback("لا توجد جلسة مفتوحة مرتبطة بصندوق نقاط البيع.", "error");
+      setCashOperationKind(kind); setCashOperationTreasuryId(""); setCashOperationAmount(""); setCashOperationNote("");
+    };
+    const submitCashOperation = async () => {
+      if (!activeShift?.posTreasuryId) return feedback("لا توجد جلسة مفتوحة مرتبطة بصندوق نقاط البيع.", "error");
+      const amount = Number(cashOperationAmount);
+      const treasury = cashOperationTreasuries.find((entry) => entry.id === cashOperationTreasuryId);
+      if (!Number.isFinite(amount) || amount <= 0 || !treasury || !cashOperationKind) return feedback("أدخل مبلغًا صحيحًا واختر حساب التحويل.", "error");
+      if (await run("shift.cash.transfer", { shiftId: activeShift.id, branchId: activeShift.branchId, kind: cashOperationKind, treasuryId: treasury.id, amount, note: cashOperationNote })) {
+        const completedKind = cashOperationKind;
+        setCashOperationKind(""); setCashOperationTreasuryId(""); setCashOperationAmount(""); setCashOperationNote("");
+        feedback(completedKind === "استلام نقدي" ? "تم استلام النقدية إلى درج الجهاز وتسجيل القيد." : "تم تسليم النقدية إلى الوجهة المحددة وتسجيل القيد.");
+      }
+    };
+    const submitDrawerExpense = async () => {
+      if (!activeShift?.posTreasuryId) return feedback("لا توجد جلسة مفتوحة مرتبطة بصندوق نقاط البيع.", "error");
+      const amount = Number(drawerExpenseAmount);
+      const expenseAccount = posExpenseAccounts.find((account) => account.code === drawerExpenseAccountCode);
+      if (!Number.isFinite(amount) || amount <= 0 || !drawerExpenseCategory.trim() || !expenseAccount) return feedback("أدخل مبلغ المصروف واختر حساب مصروف تفصيليًا.", "error");
+      if (await run("expense.create", { kind: "مصروف", category: drawerExpenseCategory.trim(), amount, account: 0, accountCode: expenseAccount.code,
+        treasuryId: activeShift.posTreasuryId, branchId: activeShift.branchId, shiftId: activeShift.id, note: drawerExpenseNote, date: today(), createdBy: username })) {
+        setDrawerExpenseOpen(false); setDrawerExpenseAmount(""); setDrawerExpenseNote("");
+        feedback("تم تسجيل مصروف الدرج وربطه بجلسة نقاط البيع.");
+      }
+    };
     const receipt = receiptDraft?.id === receiptId ? receiptDraft : snapshot.docs.find((x) => x.id === receiptId);
     const receiptJournal = receipt ? snapshot.journalEntries.find((entry) => entry.id === "invoice-journal:" + receipt.id) : undefined;
     const posInvoiceTemplate = snapshot.systemSettings.invoiceTemplates.find((template) => template.id === String(posSettings.templateId || ""));
