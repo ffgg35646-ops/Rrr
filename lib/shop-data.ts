@@ -6619,7 +6619,7 @@ export function getAvailableReturnQuantity(state: ShopSnapshot, sourceId: string
   if (!source) return 0;
   const matches = (line: InvoiceLine) => line.itemId === itemId && String(line.variantId || "") === String(variantId || "");
   const sold = totalOf(source.cart.filter(matches), (x) => Number(x.q) * Number(x.unitFactor || 1));
-  const returned = totalOf(state.docs.filter((x) => x.refId === sourceId && x.status !== "cancelled"), (doc: InvoiceDoc) =>
+  const returned = totalOf(state.docs.filter((x) => x.refId === sourceId && x.status !== "cancelled" && !x.cancelledAt && !x.off), (doc: InvoiceDoc) =>
     totalOf(doc.cart.filter(matches), (x: InvoiceLine) => Number(x.q) * Number(x.unitFactor || 1))
   );
   return Math.max(0, sold - returned);
