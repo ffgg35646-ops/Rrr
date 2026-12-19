@@ -1281,6 +1281,25 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [attachments, setAttachments] = useState<QuoteAttachment[]>([]);
     const [invoicePay, setInvoicePay] = useState("-1");
     const [invoiceDate, setInvoiceDate] = useState(today());
+    const [conversionCart, setConversionCart] = useState<InvoiceLine[]>([]);
+    const conversionGross = Math.round(sum(conversionCart.map((line) => Number(line.q) * Number(line.p))) * 100) / 100;
+    const conversionLineDiscount = Math.round(sum(conversionCart.map((line) => {
+      const base = Number(line.q) * Number(line.p);
+      return line.discountType === "p" ? base * Number(line.discount || 0) / 100 : Number(line.discount || 0);
+    })) * 100) / 100;
+    const conversionInvoiceDiscount = Number(selected?.invoiceDiscountAmount ?? Math.max(0, Number(selected?.disc || 0) - conversionLineDiscount));
+    const conversionTaxParts = conversionCart.reduce((result, line) => {
+      const base = Math.max(0, Number(line.q) * Number(line.p) - (line.discountType === "p" ? Number(line.q) * Number(line.p) * Number(line.discount || 0) / 100 : Number(line.discount || 0)));
+      const baseTotal = Math.max(0, conversionGross - conversionLineDiscount);
+      const taxable = Math.max(0, base - (baseTotal > 0 ? conversionInvoiceDiscount * base / baseTotal : 0));
+      const rate = Math.max(0, Number(line.taxRate || 0));
+      const tax = rate > 0 ? (line.taxIncluded ? taxable * rate / (100 + rate) : taxable * rate / 100) : 0;
+      return { tax: result.tax + tax, included: result.included + (line.taxIncluded ? tax : 0) };
+    }, { tax: 0, included: 0 });
+    const conversionTax = Math.round(conversionTaxParts.tax * 100) / 100;
+    const conversionIncludedTax = Math.round(conversionTaxParts.included * 100) / 100;
+    const conversionDiscount = Math.round((conversionLineDiscount + conversionInvoiceDiscount) * 100) / 100;
+    const conversionTotal = Math.round(Math.max(0, conversionGross - conversionDiscount + conversionTax - conversionIncludedTax) * 100) / 100;
 
     const selected = snapshot.quotes.find((quote) => quote.id === selectedId) || null;
     const activeCustomer = activeParties.filter((party) => party.c === 1 && (!quoteBranchPartnerList || !party.partnerList || party.partnerList === quoteBranchPartnerList));
@@ -1497,11 +1516,25 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       if (quote.invoiceRef || quote.status === "محول إلى فاتورة") return feedback("عرض السعر تم تحويله بالفعل.", "error");
       if (!["مفتوح", "أمر بيع"].includes(quote.status)) return feedback("لا يمكن تحويل مستند ملغي أو غير مفتوح.", "error");
       if (quote.status === "مفتوح" && quote.validUntil && quote.validUntil < today()) return feedback("انتهت صلاحية عرض السعر.", "error");
-      setSelectedId(quote.id); setInvoiceDate(today()); setInvoicePay("-1"); setMode("convert"); setActionMenuId("");
+      setSelectedId(quote.id); setInvoiceDate(today()); setInvoicePay("-1"); setConversionCart(quote.cart.map((line) => ({ ...line }))); setMode("convert"); setActionMenuId("");
     };
     const convertToInvoice = async () => {
       if (!selected || selected.invoiceRef || !["مفتوح", "أمر بيع"].includes(selected.status)) return feedback("عرض السعر غير متاح للتحويل.", "error");
-      const ok = await run("quote.convert", { quoteId: selected.id, invoiceDate, pay: Number(invoicePay) });
+      if (!conversionCart.length || conversionCart.some((line) => !Number.isFinite(Number(line.q)) || Number(line.q) <= 0 || !Number.isFinite(Number(line.p)) || Number(line.p) < 0)) {
+        return feedback("راجع كميات وأسعار بنود الفاتورة قبل الإصدار.", "error");
+      }
+      if (conversionInvoiceDiscount > Math.max(0, conversionGross - conversionLineDiscount) + 0.01) {
+        return feedback("خصم الفاتورة يتجاوز قيمة البنود بعد خصوماتها؛ عدّل البنود أو ارجع لتعديل العرض.", "error");
+      }
+      const quoteUpdates = {
+        cart: conversionCart,
+        disc: conversionDiscount,
+        invoiceDiscountAmount: conversionInvoiceDiscount,
+        taxAmount: conversionTax,
+        taxIncludedAmount: conversionIncludedTax,
+        total: conversionTotal
+      };
+      const ok = await run("quote.convert", { quoteId: selected.id, invoiceDate, pay: Number(invoicePay), quoteUpdates });
       if (!ok) return;
       feedback("تم تحويل عرض السعر / أمر البيع إلى فاتورة مبيعات وتحديث المخزون والحسابات.");
       setMode("view");
@@ -1803,24 +1836,29 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           <option value="-1">آجل على حساب العميل</option><option value="0">نقدي — الخزينة</option><option value="1">البنك</option><option value="2">المحفظة</option>
         </select></label>
       </div>
-      <div className="quote-items-section"><div className="quote-section-heading"><b>بنود الفاتورة التي سيتم إنشاؤها</b><span>{selected.cart.length} بند</span></div>
-        <div className="quote-items-table-wrap"><table className="quote-items-table"><thead><tr><th>المنتج</th><th>المستودع</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead>
-          <tbody>{selected.cart.map((line, index) => {
+      <div className="quote-items-section"><div className="quote-section-heading"><b>مراجعة وتعديل بنود الفاتورة قبل الإصدار</b><span>{conversionCart.length} بند</span></div>
+        <div className="quote-items-table-wrap"><table className="quote-items-table"><thead><tr><th>المنتج</th><th>المستودع</th><th>الكمية</th><th>الوحدة</th><th>السعر</th><th>الخصم</th><th>الضريبة</th></tr></thead>
+          <tbody>{conversionCart.map((line, index) => {
             const item = lineItem(line); const variant = lineVariant(line);
-            return <tr key={line.itemId + index}>
+            return <tr key={line.itemId + "::" + String(line.variantId || "") + index}>
               <td>{item?.n || "منتج محذوف"}{variant ? " · " + [variant.color, variant.size, variant.model].filter(Boolean).join(" · ") : ""}</td>
               <td>{branchName(String(line.branchId || selected.branchId))}</td>
-              <td>{line.q}</td><td>{formatMoney(line.p)}</td><td>{formatMoney(line.q * line.p)}</td>
+              <td><input aria-label="كمية البند" type="number" min="0.001" step="any" value={line.q} onChange={(event) => setConversionCart((old) => old.map((entry, row) => row === index ? { ...entry, q: Number(event.target.value) } : entry))} /></td>
+              <td><input aria-label="وحدة البند" value={line.unit || item?.unit || ""} onChange={(event) => setConversionCart((old) => old.map((entry, row) => row === index ? { ...entry, unit: event.target.value } : entry))} /></td>
+              <td><input aria-label="سعر البند" type="number" min="0" step="0.01" value={line.p} onChange={(event) => setConversionCart((old) => old.map((entry, row) => row === index ? { ...entry, p: Number(event.target.value) } : entry))} /></td>
+              <td>{formatMoney(line.discount || 0)} {line.discountType === "p" ? "%" : ""}</td>
+              <td>{quoteTaxName(line)}{line.taxIncluded ? " (شامل)" : ""}</td>
             </tr>;
           })}</tbody>
         </table></div>
       </div>
       <div className="quote-totals">
-        <div><span>الخصم</span><b>{formatMoney(selected.disc)}</b></div>
-        <div><span>الضريبة</span><b>{formatMoney(selected.taxAmount || 0)}</b></div>
-        <div className="quote-grand-total"><span>الإجمالي النهائي</span><strong>{formatMoney(selected.total)}</strong></div>
+        <div><span>الإجمالي قبل الخصم</span><b>{formatMoney(conversionGross)}</b></div>
+        <div><span>الخصم</span><b>{formatMoney(conversionDiscount)}</b></div>
+        <div><span>الضريبة</span><b>{formatMoney(conversionTax)}</b></div>
+        <div className="quote-grand-total"><span>الإجمالي النهائي بعد التعديل</span><strong>{formatMoney(conversionTotal)}</strong></div>
       </div>
-      <p className="quote-convert-note">لن يتم ترحيل المخزون أو الحسابات عند حفظ عرض السعر أو أمر البيع. عند تأكيد إصدار الفاتورة سيتم تمرير المستند عبر دورة المبيعات والمخزون والقيود المحاسبية الحالية، مرة واحدة فقط.</p>
+      <p className="quote-convert-note">يمكن تعديل الكمية والسعر والوحدة قبل الإصدار. ستخضع الفاتورة للتحقق من الأسعار والضريبة والمخزون والقيود المحاسبية في دورة المبيعات الحالية.</p>
       <div className="quote-modal-footer"><button type="button" className="quote-btn quote-btn--light" onClick={() => setMode("view")}>رجوع</button>
         <button type="button" className="quote-btn quote-btn--success" onClick={() => void convertToInvoice()}>تأكيد إصدار فاتورة المبيعات</button></div>
     </> : <div className="quote-empty">المستند غير موجود في السجلات الحالية.</div>;
