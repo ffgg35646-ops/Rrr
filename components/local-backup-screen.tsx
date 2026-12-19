@@ -2,7 +2,8 @@
 
 import { useRef, useState, type ChangeEvent } from "react";
 import { localDb, type AuthSession, type LocalOperation } from "@/lib/local-db";
-import { normaliseSnapshot, type ShopSnapshot } from "@/lib/shop-data";
+import { createDefaultSnapshot, normaliseSnapshot, type ShopSnapshot } from "@/lib/shop-data";
+import { clearBusinessIdentity, RESET_PRESERVED_LOCAL_KEYS } from "@/lib/data-reset-policy";
 
 type Props = { session?: AuthSession };
 type BackupPayload = {
@@ -182,6 +183,24 @@ export default function LocalBackupScreen({ session }: Props) {
           <input ref={fileRef} type="file" accept=".rrrbak,application/json" hidden onChange={event => void importBackup(event)} />
         </div>
         {notice && <p role="status" style={{ margin: 0, padding: 11, borderRadius: 8, background: "#eef5ff", color: "#24466d", lineHeight: 1.8 }}>{notice}</p>}
+      </section>
+
+
+      <section style={{ background: "#fff5f5", border: "1px solid #f3c7c7", borderRadius: 13, padding: 18, display: "grid", gap: 10 }}>
+        <div>
+          <h3 style={{ margin: "0 0 6px", color: "#9b1c1c" }}>استعادة البيانات الافتراضية</h3>
+          <p style={{ margin: 0, color: "#7f3333", lineHeight: 1.9 }}>
+            حذف نهائي لبيانات المنشأة من الموقع والبرنامج، ثم إعادة البيانات إلى وضعها الافتراضي. يشمل ذلك البيانات المالية والمخزنية والموظفين والعملاء والموردين والإعدادات والسجلات والعمليات المعلقة.
+          </p>
+        </div>
+        <p style={{ margin: 0, color: "#475569", lineHeight: 1.8 }}>
+          لا يتم حذف الاشتراك أو كود التفعيل أو ربط الأجهزة أو حساب المالك/المدير. يلزم اتصال الإنترنت لاستعادة الطرفين معًا.
+        </p>
+        <div>
+          <button type="button" disabled={busy} style={{ ...button, background: "#b42318", opacity: busy ? 0.6 : 1 }} onClick={() => void resetToDefaultData()}>
+            {busy ? "جارٍ تنفيذ الاستعادة..." : "استعادة البيانات الافتراضية"}
+          </button>
+        </div>
       </section>
 
       <section style={{ background: "#fff8e8", border: "1px solid #f0dfb5", borderRadius: 12, padding: 16, lineHeight: 1.9 }}>
