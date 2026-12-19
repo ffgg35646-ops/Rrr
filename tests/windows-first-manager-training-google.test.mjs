@@ -21,7 +21,8 @@ test("Windows training link opens the hosted course page while web keeps the sam
 });
 
 test("Windows login does not expose password recovery or Google OAuth", () => {
-  assert.match(page, /loginMode==="online"&&<a className="system-forgot-link"/);
+  assert.match(page, /!isDesktopApp && loginMode==="online"&&<a className="system-forgot-link"/);
+  assert.match(page, /!isDesktopApp && <div className="system-login-tabs">/);
   assert.match(page, /!isDesktopApp && loginMode==="online"&&<a className="system-google-placeholder" href="\/api\/auth\/google"/);
 });
 
