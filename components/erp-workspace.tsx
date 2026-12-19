@@ -1267,6 +1267,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
   function QuotesScreen() {
     type QuoteAttachment = { name: string; type: string; size: number; dataUrl: string };
     const quotePreferences = snapshot.systemSettings.preferences || {};
+    const quoteCustomFields = customPartyFields.filter((field) => ["عروض الأسعار", "أوامر البيع"].includes(field.entity));
     const quoteSalesSettings = quotePreferences.sales && typeof quotePreferences.sales === "object"
       ? quotePreferences.sales as Record<string, unknown>
       : {};
@@ -1295,6 +1296,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [quoteDate, setQuoteDate] = useState(today());
     const [validUntil, setValidUntil] = useState("");
     const [notes, setNotes] = useState("");
+    const [customValues, setCustomValues] = useState<Record<string, string>>({});
     const [discountPercent, setDiscountPercent] = useState("0");
     const [bottomTab, setBottomTab] = useState<"discount" | "warehouse">("discount");
     const [warehouseMode, setWarehouseMode] = useState<"single" | "per-item">("single");
@@ -1388,7 +1390,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const net = Math.max(0, Math.round((gross - appliedDiscount + quoteTaxAmount - quoteIncludedTaxAmount) * 100) / 100);
     const visibleQuotes = snapshot.quotes.filter((quote) => {
       const party = snapshot.parties.find((entry) => entry.id === quote.partyId);
-      const searchable = [quote.code, party?.n || "", quote.status, quote.invoiceRef || ""].join(" ").toLowerCase();
+      const searchable = [quote.code, party?.n || "", quote.status, quote.invoiceRef || "", ...Object.values(quote.customData || {})].join(" ").toLowerCase();
       return searchable.includes(search.toLowerCase()) && (!filterStatus || quote.status === filterStatus);
     }).slice().sort((a, b) => String(b.createdAt || b.date).localeCompare(String(a.createdAt || a.date)));
     const pageCount = Math.max(1, Math.ceil(visibleQuotes.length / pageSize));
@@ -1421,7 +1423,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const beginCreate = () => {
       const defaultBranch = activeBranches[0]?.id || "";
       setSelectedId(""); setPartyId(""); setBranchId(defaultBranch); setQuoteCode(nextCode()); setQuoteDate(today());
-      setValidUntil(""); setNotes(""); setDiscountPercent("0"); setBottomTab("discount"); setWarehouseMode("single");
+      setValidUntil(""); setNotes(""); setCustomValues({}); setDiscountPercent("0"); setBottomTab("discount"); setWarehouseMode("single");
       setItemId(activeItems[0]?.id || ""); setVariantId(""); setSelectedUnitId("base"); setQuoteBarcodeInput(""); setQuantity("1"); setPrice(""); setLineDescription("");
       setLineDiscount("0"); setLineDiscountType("p"); setLineTaxId(defaultQuoteTaxId); setLineBranchId(defaultBranch);
       setCart([]); setAttachments([]);
@@ -1433,7 +1435,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       const baseAfterLineDiscount = Math.max(0, sum(quote.cart.map((line) => line.q * line.p - lineDiscountAmount(line))));
       const globalDiscount = Number(quote.invoiceDiscountAmount ?? Math.max(0, quote.disc - sum(quote.cart.map(lineDiscountAmount))));
       setSelectedId(quote.id); setPartyId(quote.partyId); setBranchId(quote.branchId); setQuoteCode(quote.code); setQuoteDate(quote.date);
-      setValidUntil(quote.validUntil || ""); setNotes(quote.notes || "");
+      setValidUntil(quote.validUntil || ""); setNotes(quote.notes || ""); setCustomValues(quote.customData || {});
       setDiscountPercent(String(baseAfterLineDiscount > 0 ? Math.round((globalDiscount / baseAfterLineDiscount) * 10000) / 100 : 0));
       setBottomTab("discount"); setWarehouseMode(quote.warehouseMode || (quote.cart.some((line) => line.branchId && line.branchId !== quote.branchId) ? "per-item" : "single"));
       setCart(quote.cart.map((line) => ({ ...line })));
@@ -1538,6 +1540,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         date: quoteDate,
         validUntil: validUntil || undefined,
         notes: notes.trim(),
+        customData: customValues,
         attachments,
         warehouseMode,
         discountApprovedBy: mode === "edit" && selected?.discountApprovedBy
