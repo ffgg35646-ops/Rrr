@@ -214,6 +214,8 @@ export async function GET(request: Request) {
     const states = await ensureState(storeId, identity.legacyOwner);
     const state = await states.findOne({ _id: storeId });
     const cursor = Number(state?.version || 1);
+    const resetMarker = await db.collection("data_reset_markers").findOne({ _id: storeId });
+    const dataResetVersion = Number(resetMarker?.version || 0);
     const url = new URL(request.url);
 
     if (url.searchParams.get("bootstrap") === "1" || !url.searchParams.has("since")) {
@@ -228,6 +230,7 @@ export async function GET(request: Request) {
       return NextResponse.json({
         snapshot: restrictSnapshotForAccess(fullSnapshot ? snapshot : personalSnapshot, access),
         cursor,
+        dataResetVersion,
         ...(access.privileged ? {
           snapshotSizeBytes,
           snapshotWarning: snapshotSizeBytes >= SYNC_REQUEST_WARNING_BYTES,
@@ -274,6 +277,7 @@ export async function GET(request: Request) {
           : null
       })),
       cursor: nextCursor,
+      dataResetVersion,
       complete,
       ...(access.privileged ? {
         snapshotSizeBytes,
