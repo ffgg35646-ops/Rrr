@@ -636,7 +636,7 @@ export default function HomePage() {
       if (!savedDevice?.value) await db.kv.put({ key: "deviceId", value: deviceId });
 
       if (!session.remoteStaff) {
-        const bootstrap = await fetch("/api/sync?bootstrap=1", {
+        const bootstrap = await fetch("/api/sync?bootstrap=1&full=1", {
           headers: {
             Authorization: "Bearer " + bearer,
             "x-rrr-client-id": deviceId,
