@@ -2552,9 +2552,13 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     })), [activeItems]);
     const productSearchTerm = deferredSearch.trim().toLowerCase();
     const products = useMemo(() => productSearchIndex
-      .filter((entry) => (!category || String(entry.item.cat || "").trim().toLocaleLowerCase() === category.trim().toLocaleLowerCase()) && (!productSearchTerm || entry.searchText.includes(productSearchTerm)))
-      .map((entry) => entry.item), [productSearchIndex, category, productSearchTerm]);
-    const categories = useMemo(() => Array.from(new Set(activeItems.map((item) => String(item.cat || "").trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b, "ar")), [activeItems]);
+      .filter((entry) => {
+        const itemCategory = String(entry.item.cat || "").trim();
+        return (!category || itemCategory.toLocaleLowerCase() === category.trim().toLocaleLowerCase() || snapshot.categoryParents?.[itemCategory] === category) &&
+          (!productSearchTerm || entry.searchText.includes(productSearchTerm));
+      })
+      .map((entry) => entry.item), [productSearchIndex, category, productSearchTerm, snapshot.categoryParents]);
+    const categories = useMemo(() => categoriesFor(snapshot).sort((a, b) => a.localeCompare(b, "ar")), [snapshot.categories, snapshot.items]);
     const branchProductList = String(activeBranches.find((branch) => branch.id === branchId)?.productList || "");
     const selectablePosProducts = products.filter((item) => (!category || String(item.cat || "").trim() === category || snapshot.categoryParents?.[String(item.cat || "").trim()] === category) && (!branchProductList || !item.productList || item.productList === branchProductList));
     const invoices = useMemo(() => snapshot.docs.filter((x) => x.name === "المبيعات" || x.name === "مرتجع مبيعات"), [snapshot.docs]);
