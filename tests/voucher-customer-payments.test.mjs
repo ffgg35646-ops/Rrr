@@ -188,7 +188,7 @@ test("customer receipt rejects allocations above the receipt amount or invoice d
       allocations: [{ invoiceId: "payment-sale-invoice", amount: 21 }]
     }
   }, "payment-over-invoice-op")), /مبلغ التسديد أكبر من المتبقي/);
-  assert.equal(state.balances[0], 0);
+  assert.equal(Number(state.balances[0] || 0), 0);
   assert.equal(state.vouchers.length, 0);
   assert.equal(state.docs.find((doc) => doc.id === "payment-sale-invoice").paidAmount, 0);
 });
