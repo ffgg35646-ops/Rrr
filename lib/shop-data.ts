@@ -3880,7 +3880,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (record.status === "تم الصرف") {
           const loanDeductions = Array.isArray(record.loanDeductions) ? record.loanDeductions : [];
           for (const deduction of loanDeductions) {
-            const loan = state.hrms.loans.find(entry => entry.id === deduction.loanId && entry.employeeId === record.employeeId && entry.status === "تم الصرف");
+            const loan = state.hrms.loans.find(entry => entry.id === deduction.loanId && entry.employeeId === record.employeeId && ["تم الصرف", "مسدد جزئياً"].includes(String(entry.status || "")));
             const remaining = loan ? Number(loan.remaining ?? Math.max(0,Number(loan.amount||0)-Number(loan.paid||0))) : 0;
             if (!loan || !Number.isFinite(Number(deduction.amount)) || Number(deduction.amount) <= 0 || Number(deduction.amount) > remaining + 0.001) throw new Error("تعذر تسوية قسط سلفة مرتبط بالمسير؛ راجع رصيد السلفة قبل إتمام الدفع.");
             const paid = Math.round((Number(loan.paid||0)+Number(deduction.amount))*100)/100;
@@ -4096,7 +4096,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
     case "hrms.loan.repayment": {
       const loanId = String(payload.loanId || "");
       const loan = state.hrms.loans.find((row) => row.id === loanId);
-      if (!loan || loan.status !== "تم الصرف") throw new Error("السلفة غير موجودة أو لم يتم صرفها بعد.");
+      if (!loan || !["تم الصرف", "مسدد جزئياً"].includes(String(loan.status || ""))) throw new Error("السلفة غير موجودة أو لم يتم صرفها بعد.");
       const amount = Number(payload.amount);
       const account = Number(payload.account ?? 0);
       const paid = Number(loan.paid || 0);
