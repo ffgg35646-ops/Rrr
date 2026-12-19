@@ -30,7 +30,7 @@ type Props = {
   defaultPaymentAccount: number;
   paymentMethods: PaymentMethod[];
   getInvoiceCode: (date: string, branchId?: string) => string;
-  getReturnCode: (date: string) => string;
+  getReturnCode: (date: string, branchId?: string) => string;
   onNavigate?: (page: string) => void;
   userRole?: string;
 };
@@ -830,7 +830,7 @@ export default function InvoiceManagementScreen(props: Props) {
       : editingInvoiceId && editingVoucherPaid > 0 ? -1 : Number(paymentAccount);
     const invoice: InvoiceDoc = {
       id: makeId(),
-      code: invoiceCode.trim() || getInvoiceCode(invoiceDate),
+      code: invoiceCode.trim() || getInvoiceCode(invoiceDate, branchId),
       salesAccountCode: isReturn && isSale ? sourceDoc?.salesAccountCode : canEditSalesAccount ? salesAccountCode : undefined,
       accountingDiscountEnabled: enableAccountingDiscount,
       name,
