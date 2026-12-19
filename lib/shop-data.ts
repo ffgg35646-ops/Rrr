@@ -127,7 +127,7 @@ export type ShopUser = {
 };
 export type Seller = { id: string; n: string; code: string; branchId: string; user: string; rate: number; off?: boolean };
 export type StockCount = { branchId: string; start: Record<string, number>; baseline?: Record<string, number>; counted: Record<string, number>; openedAt: string; date?: string; time?: string; description?: string; counterpartAccountCode?: string };
-export type StockRequest = { id: string; branchId: string; type: "استلام" | "صرف"; source: string; note: string; date: string; requestedBy?: string; decidedBy?: string; decidedAt?: string; decisionNote?: string; counterpartAccountCode?: string; journalEntryId?: string; totalCost?: number; manual?: boolean; lines: Array<{ itemId: string; variantId?: string; unitId?: string; unit?: string; quantity: number; unitCost?: number; baseQuantity?: number }>; status: "في انتظار الإذن" | "تمت" | "مرفوضة" };
+export type StockRequest = { id: string; code?: string; branchId: string; type: "استلام" | "صرف"; source: string; note: string; date: string; requestedBy?: string; decidedBy?: string; decidedAt?: string; decisionNote?: string; counterpartAccountCode?: string; journalEntryId?: string; totalCost?: number; manual?: boolean; lines: Array<{ itemId: string; variantId?: string; unitId?: string; unit?: string; quantity: number; unitCost?: number; baseQuantity?: number }>; status: "في انتظار الإذن" | "تمت" | "مرفوضة" };
 
 export type FinanceAccount = { code: string; name: string; parent: string; branchId?: string; active: boolean };
 export type JournalLine = { account: string; note: string; debit: number; credit: number; costCenterId?: string };
@@ -5313,7 +5313,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       });
       appendBalancedJournal(state, {
         id: "stock-manual-journal:" + id,
-        no: "ST-" + id.replace(/[^A-Za-z0-9_-]/g, "").slice(-24),
+        no: "ST-" + String(payload.code || id).replace(/[^A-Za-z0-9_-]/g, "").slice(-24),
         date,
         description: description + (note ? " · " + note : ""),
         source: "سند مخزني يدوي",
@@ -5328,7 +5328,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       });
       const branch = state.branches.find((entry) => entry.id === branchId);
       state.stockRequests.unshift({
-        id, branchId, type, source: description, note, date, requestedBy: String(payload.createdBy || ""),
+        id, code: String(payload.code || id), branchId, type, source: description, note, date, requestedBy: String(payload.createdBy || ""),
         decidedBy: String(payload.createdBy || ""), decidedAt: operation.createdAt || nowIso(),
         counterpartAccountCode: counterpart.code, journalEntryId: "stock-manual-journal:" + id,
         totalCost: total, manual: true,
