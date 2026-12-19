@@ -3982,7 +3982,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           const accruedEntitlement = policy?.prorate === false ? annualDays : Math.round(annualDays * monthsEmployed / 12 * 100) / 100;
           const entitlement = annualDays > 0 ? Math.min(annualDays, accruedEntitlement) : 0;
           const used = state.hrms.leaves.filter((entry) => entry.id !== record.id && entry.employeeId === record.employeeId && entry.status === "معتمد" && String(entry.deductAnnualBalance || "نعم") !== "لا" && String(entry.from || "").slice(0, 4) === from.slice(0, 4)).reduce((total, entry) => total + Number(entry.days || 0), 0);
-          if (used + Number(record.days || 0) > entitlement + 0.0001) throw new Error("لا يمكن اعتماد الإجازة؛ عدد الأيام المطلوبة يتجاوز الرصيد السنوي المتبقي للموظف (" + Math.max(0, entitlement-used).toFixed(2) + " يوم).");
+          if (annualDays > 0 && used + Number(record.days || 0) > entitlement + 0.0001) throw new Error("لا يمكن اعتماد الإجازة؛ عدد الأيام المطلوبة يتجاوز الرصيد السنوي المتبقي للموظف (" + Math.max(0, entitlement-used).toFixed(2) + " يوم).");
         }
       }
       if (kind === "payroll") {
