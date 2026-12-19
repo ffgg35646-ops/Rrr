@@ -647,7 +647,7 @@ export function restrictSnapshotForAccess(snapshot: ShopSnapshot, access: Access
   }
   if (!canView("المشتريات")) result.purchaseOrders = [];
   if (!canView("المنتجات") && !canView("المخزون")) {
-    result.items = []; result.categories = [];
+    result.items = []; result.categories = []; result.categoryParents = {};
   }
   if (!canView("المخزون")) {
     result.stockRequests = []; result.counts = [];
