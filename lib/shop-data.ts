@@ -4102,7 +4102,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (salesSettings.invoiceDiscount === false && invoiceDiscount > 0) {
         throw new Error("خصم عروض الأسعار على مستوى الفاتورة معطل حسب إعدادات النظام.");
       }
-      if (salesSettings.itemDiscount === false && lineDiscountTotal > 0) {
+      if (salesSettings.itemDiscount !== true && lineDiscountTotal > 0) {
         throw new Error("خصم بنود عروض الأسعار معطل حسب إعدادات النظام.");
       }
       const discount = Math.round((lineDiscountTotal + invoiceDiscount) * 100) / 100;
