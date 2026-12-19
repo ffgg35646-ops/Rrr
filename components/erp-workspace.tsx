@@ -322,6 +322,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
   const canEditInvoiceNo = salesSettings.allowEditInvoiceNo === true;
   const canEditSalesAccount = salesSettings.allowEditSalesAccount === true;
   const enableAccountingDiscount = salesSettings.accountingDiscount === true;
+  const allowCreateProductInInvoice = salesSettings.allowCreateProductInInvoice === true;
   const canEditSalesItemDiscount = salesSettings.itemDiscount === true;
   const canApplyInvoiceDiscount = salesSettings.invoiceDiscount !== false;
   const enableSalesResponsible = salesSettings.enableSalesResponsible === true;
@@ -950,6 +951,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       canEditInvoiceNo={canEditInvoiceNo}
       canEditSalesAccount={isSaleInvoice && canEditSalesAccount}
       enableAccountingDiscount={isSaleInvoice && enableAccountingDiscount}
+      allowCreateProductInInvoice={isSaleInvoice && allowCreateProductInInvoice}
       canEditItemDiscount={isSaleInvoice ? canEditSalesItemDiscount : canApplyPurchaseItemDiscount}
       canEditInvoiceDiscount={isSaleInvoice ? canApplyInvoiceDiscount : canApplyPurchaseInvoiceDiscount}
       enableSalesResponsible={isSaleInvoice && enableSalesResponsible}
