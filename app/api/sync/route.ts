@@ -100,7 +100,7 @@ async function accessForIdentity(identity: Awaited<ReturnType<typeof authorized>
   const privileged = Boolean(identity.legacyOwner) || actor.role === "owner" || actor.role === "admin";
   const branchId = String(actor.branchId || "").trim();
   if (!privileged && !branchId) return null;
-  return { privileged, roleName: String(actor.role || ""), branchId };
+  return { privileged, roleName: String(actor.role || ""), branchId, username: String(identity.username || actor.username || "").trim().toLowerCase() };
 }
 
 async function enforceSyncPurpose(storeId: string, side: SyncSide, clientId: string, request: Request, fallback: SyncPurpose = "manual") {
