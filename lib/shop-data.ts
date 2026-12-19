@@ -3977,9 +3977,6 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           if (Number(record.days || 0) > maxConsecutive) throw new Error("عدد أيام الإجازة يتجاوز الحد الأقصى المتتالي في سياسة الموظف.");
           const annualDays = Number(employee?.annualLeaveDays ?? policy?.annualDays ?? 0);
           const hireDate = String(contract?.startDate || employee?.hireDate || from);
-          const yearStart = new Date(from.slice(0,4) + "-01-01T00:00:00Z");
-          const hire = new Date(hireDate + "T00:00:00Z");
-          const accruedStart = Math.max(yearStart.getTime(), hire.getTime());
           const requestDate = new Date(from + "T00:00:00Z");
           const monthsEmployed = Math.max(0, Math.min(12, (requestDate.getUTCFullYear()-new Date(hireDate+"T00:00:00Z").getUTCFullYear())*12 + requestDate.getUTCMonth()-new Date(hireDate+"T00:00:00Z").getUTCMonth() + 1));
           const accruedEntitlement = policy?.prorate === false ? annualDays : Math.round(annualDays * monthsEmployed / 12 * 100) / 100;
