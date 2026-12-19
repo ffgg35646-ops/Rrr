@@ -5869,77 +5869,163 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
   }
 
   function ShiftScreen() {
+    const posDevices = Array.isArray(posSettings.devices) ? posSettings.devices as Array<{id:string;name:string;branchId:string;treasuryId:string;active?:boolean}> : [];
+    const activePosDevices = posDevices.filter((device) => device.active !== false);
     const [cashier, setCashier] = useState(username || "");
     const [branchId, setBranchId] = useState(activeBranches[0]?.id || "");
     const [openingCash, setOpeningCash] = useState("0");
+    const [deviceId, setDeviceId] = useState(activePosDevices[0]?.id || "");
+    const [openingTreasuryId, setOpeningTreasuryId] = useState("");
     const [closingShiftId, setClosingShiftId] = useState("");
     const [closingCash, setClosingCash] = useState("");
     const [closingNotes, setClosingNotes] = useState("");
+    const [settlementLines, setSettlementLines] = useState<Array<{id:string;treasuryId:string;amount:string}>>([]);
+    const [settlementTargetId, setSettlementTargetId] = useState("");
+    const [settlementTargetAmount, setSettlementTargetAmount] = useState("");
     const openShifts = snapshot.cashierShifts.filter((shift) => shift.status === "مفتوحة");
     const closedShifts = snapshot.cashierShifts.filter((shift) => shift.status === "مغلقة");
+    const selectedDevice = activePosDevices.find((device) => device.id === deviceId && device.branchId === branchId);
+    const selectedPosTill = selectedDevice ? snapshot.treasuries.find((treasury) =>
+      treasury.id === selectedDevice.treasuryId && treasury.active && treasury.branchId === branchId &&
+      treasury.type === "cash" && treasury.category === "pos" && treasury.receive && treasury.issue
+    ) : undefined;
+    const openingTreasuries = snapshot.treasuries.filter((treasury) =>
+      treasury.active && treasury.branchId === branchId && treasury.type === "cash" && treasury.issue &&
+      treasury.id !== selectedPosTill?.id
+    );
+    const selectedClosingShift = openShifts.find((shift) => shift.id === closingShiftId);
+    const settlementTargets = snapshot.treasuries.filter((treasury) =>
+      treasury.active && treasury.branchId === selectedClosingShift?.branchId && treasury.receive &&
+      treasury.id !== selectedClosingShift?.posTreasuryId
+    );
     const cashForShift = (shiftId: string) => snapshot.docs.filter((doc) => doc.shiftId === shiftId).reduce((total, doc) => {
-      const cash = (doc.paymentParts || []).filter((part) => part.account === 0).reduce((sum, part) => sum + Number(part.amount || 0), 0);
+      const cash = Array.isArray(doc.paymentParts)
+        ? doc.paymentParts.filter((part) => part.account === 0).reduce((sum, part) => sum + Number(part.amount || 0), 0)
+        : (Number(doc.pay) === 0 ? Math.max(0, Number(doc.paidAmount ?? doc.total ?? 0) - (doc.name === "مرتجع مبيعات" ? Number(doc.returnDueOffset || 0) : 0)) : 0);
       return total + (doc.name === "مرتجع مبيعات" ? -cash : cash);
     }, 0);
+    const expectedForShift = (shift: ShopSnapshot["cashierShifts"][number]) =>
+      Math.round((Number(shift.openingCash || 0) + cashForShift(shift.id)) * 100) / 100;
+    const settlementTotal = Math.round(settlementLines.reduce((sum, line) => sum + (Number(line.amount) || 0), 0) * 100) / 100;
+    const settlementRemainder = Math.round((Number(closingCash || 0) - settlementTotal) * 100) / 100;
     const openShift = async (event: FormEvent) => {
       event.preventDefault();
-      if (!cashier.trim() || !branchId || Number(openingCash) < 0) return feedback("راجع اسم الكاشير والفرع والعهدة الافتتاحية.", "error");
-      if (await run("shift.open", { shiftId: makeId(), cashier: cashier.trim(), branchId, openingCash: Number(openingCash) })) {
+      const initialCash = Number(openingCash);
+      if (!cashier.trim() || !branchId || !Number.isFinite(initialCash) || initialCash < 0) return feedback("راجع اسم الكاشير والفرع والعهدة الافتتاحية.", "error");
+      if (activePosDevices.length && !selectedDevice) return feedback("اختر جهاز نقاط بيع نشطًا للفرع المحدد.", "error");
+      if (selectedDevice && !selectedPosTill) return feedback("صندوق جهاز نقاط البيع غير متاح أو لا يسمح بالاستلام والصرف.", "error");
+      if (selectedPosTill && initialCash > 0 && !openingTreasuries.some((treasury) => treasury.id === openingTreasuryId)) return feedback("اختر الخزينة التي ستُصرف منها عهدة بداية الوردية.", "error");
+      const shiftCode = "POS-" + today().replace(/-/g, "") + "-" + String(snapshot.cashierShifts.length + 1).padStart(4, "0");
+      if (await run("shift.open", {
+        shiftId: makeId(), code: shiftCode, cashier: cashier.trim(), branchId, openingCash: initialCash,
+        ...(selectedDevice && selectedPosTill ? {
+          deviceId: selectedDevice.id, deviceName: selectedDevice.name,
+          posTreasuryId: selectedPosTill.id, posTreasuryName: selectedPosTill.name,
+          openingTreasuryId
+        } : {})
+      })) {
         setOpeningCash("0");
-        feedback("تم فتح الوردية وتسجيل عهدة البداية.");
+        feedback("تم فتح الوردية وربطها بالكاشير والفرع" + (selectedDevice ? " وجهاز " + selectedDevice.name : "") + ".");
       }
+    };
+    const beginClosing = (shift: ShopSnapshot["cashierShifts"][number]) => {
+      const expected = expectedForShift(shift);
+      const firstTarget = snapshot.treasuries.find((treasury) =>
+        treasury.active && treasury.branchId === shift.branchId && treasury.receive && treasury.id !== shift.posTreasuryId &&
+        (treasury.category === "cash" || treasury.category === "bank" || treasury.category === "employee")
+      ) || snapshot.treasuries.find((treasury) => treasury.active && treasury.branchId === shift.branchId && treasury.receive && treasury.id !== shift.posTreasuryId);
+      setClosingShiftId(shift.id);
+      setClosingCash(String(expected));
+      setClosingNotes("");
+      setSettlementTargetId(firstTarget?.id || "");
+      setSettlementTargetAmount(String(expected));
+      setSettlementLines(shift.posTreasuryId && expected > 0 && firstTarget ? [{id:makeId(),treasuryId:firstTarget.id,amount:String(expected)}] : []);
+    };
+    const addSettlementLine = () => {
+      const amount = Math.round(Number(settlementTargetAmount) * 100) / 100;
+      if (!settlementTargetId || !Number.isFinite(amount) || amount <= 0) return feedback("اختر وجهة التسليم وأدخل مبلغًا أكبر من صفر.", "error");
+      if (settlementLines.some((line) => line.treasuryId === settlementTargetId)) return feedback("وجهة التسليم مضافة بالفعل؛ عدّل مبلغها في السطر الموجود.", "error");
+      setSettlementLines((old) => [...old, {id:makeId(),treasuryId:settlementTargetId,amount:String(amount)}]);
+      setSettlementTargetAmount("");
     };
     const closeShift = async (event: FormEvent) => {
       event.preventDefault();
-      if (!closingShiftId || closingCash === "" || !Number.isFinite(Number(closingCash)) || Number(closingCash) < 0) return feedback("أدخل النقدية الفعلية الموجودة في درج الكاشير.", "error");
-      if (await run("shift.close", { shiftId: closingShiftId, closingCash: Number(closingCash), notes: closingNotes })) {
+      const actual = Math.round(Number(closingCash) * 100) / 100;
+      if (!closingShiftId || closingCash === "" || !Number.isFinite(actual) || actual < 0) return feedback("أدخل النقدية الفعلية الموجودة في درج الكاشير.", "error");
+      if (selectedClosingShift?.posTreasuryId) {
+        if (Math.abs(settlementTotal - actual) > 0.01) return feedback("وزّع كامل النقدية الفعلية على وجهات التسليم قبل الإغلاق. المتبقي: " + formatMoney(actual - settlementTotal), "error");
+        if (actual > 0 && !settlementLines.length) return feedback("أضف خزينة أو بنكًا أو عهدة موظف لاستلام النقدية.", "error");
+      }
+      const settlements = settlementLines.map((line) => ({treasuryId:line.treasuryId,amount:Number(line.amount)}));
+      if (await run("shift.close", { shiftId: closingShiftId, closingCash: actual, notes: closingNotes, settlements })) {
         setClosingShiftId("");
         setClosingCash("");
         setClosingNotes("");
-        feedback("تم إغلاق الوردية وحساب العجز أو الزيادة.");
+        setSettlementLines([]);
+        setSettlementTargetAmount("");
+        feedback("تم إغلاق الوردية وحساب الفرق" + (selectedClosingShift?.posTreasuryId ? " وترحيل العهدة إلى وجهاتها." : "."));
       }
     };
-    const selectedShift = openShifts.find((shift) => shift.id === closingShiftId);
     return <>
       <SummaryCards items={[
         ["الورديات المفتوحة", openShifts.length],
         ["الورديات المغلقة", closedShifts.length],
-        ["مبيعات نقدية مرتبطة بورديات مفتوحة", formatMoney(openShifts.reduce((sum, shift) => sum + cashForShift(shift.id), 0))],
-        ["حركات الخزينة اليوم", snapshot.ledger.filter((x) => x.date === today() && x.a === 0).length]
+        ["نقدية الورديات المفتوحة", formatMoney(openShifts.reduce((sum, shift) => sum + expectedForShift(shift) - Number(shift.openingCash || 0), 0))],
+        ["أجهزة نقاط البيع النشطة", activePosDevices.length]
       ]} />
-      <Panel title="فتح وردية كاشير" hint="تسجيل الكاشير والفرع وعهدة بداية الوردية">
+      {!activePosDevices.length && <div className="erp-message">لم يتم إعداد أجهزة نقاط البيع بعد. أضف جهازًا من الإعدادات ← نقاط البيع، واربطه بصندوق نقاط بيع نقديًا.</div>}
+      <Panel title="فتح وردية كاشير" hint="تسجيل الكاشير والفرع والجهاز وعهدة البداية">
         <form className="erp-form-grid" onSubmit={openShift}>
           <Field label="اسم الكاشير"><TextInput value={cashier} onChange={(event) => setCashier(event.target.value)} required /></Field>
-          <Field label="الفرع"><SelectInput value={branchId} onChange={(event) => setBranchId(event.target.value)} required>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field>
+          <Field label="الفرع"><SelectInput value={branchId} onChange={(event) => {setBranchId(event.target.value);setDeviceId("");setOpeningTreasuryId("");}} required>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field>
+          {activePosDevices.length > 0 && <Field label="جهاز نقاط البيع"><SelectInput value={deviceId} onChange={(event) => {setDeviceId(event.target.value);setOpeningTreasuryId("");}} required><option value="">اختر الجهاز</option>{activePosDevices.filter((device) => device.branchId === branchId).map((device) => <option key={device.id} value={device.id}>{device.name}</option>)}</SelectInput></Field>}
           <Field label="عهدة بداية الوردية"><TextInput type="number" min="0" step="0.01" value={openingCash} onChange={(event) => setOpeningCash(event.target.value)} required /></Field>
+          {selectedPosTill && Number(openingCash) > 0 && <Field label="الخزينة مصدر عهدة البداية"><SelectInput value={openingTreasuryId} onChange={(event) => setOpeningTreasuryId(event.target.value)} required><option value="">اختر خزينة الصرف</option>{openingTreasuries.map((treasury) => <option key={treasury.id} value={treasury.id}>{treasury.name} · {treasury.code}</option>)}</SelectInput></Field>}
+          {selectedPosTill && <div className="erp-message">صندوق الجهاز: {selectedPosTill.name}. ستُسجل عهدة البداية كتحويل داخلي إلى صندوق الجهاز.</div>}
           <div className="erp-form-actions"><Action type="submit">فتح الوردية</Action></div>
         </form>
       </Panel>
-      <Panel title="الورديات المفتوحة" hint="تُربط فواتير نقاط البيع بالوردية المفتوحة للكاشير والفرع">
-        <DataTable headers={["الكاشير", "الفرع", "وقت الفتح", "عهدة البداية", "مبيعات نقدية", "النقدية المتوقعة", "الإجراء"]}>
+      <Panel title="الورديات المفتوحة" hint="كل فاتورة بيع تُربط بالوردية والجهاز والكاشير">
+        <DataTable headers={["رقم الجلسة","الكاشير","الفرع","الجهاز","وقت الفتح","عهدة البداية","مبيعات نقدية","النقدية المتوقعة","الإجراء"]}>
           {openShifts.map((shift) => <tr key={shift.id}>
-            <td>{shift.cashier}</td><td>{activeBranches.find((branch) => branch.id === shift.branchId)?.n || "—"}</td>
-            <td>{new Date(shift.openedAt).toLocaleString("ar-EG")}</td><td>{formatMoney(shift.openingCash)}</td>
-            <td>{formatMoney(cashForShift(shift.id))}</td><td>{formatMoney(shift.openingCash + cashForShift(shift.id))}</td>
-            <td><Action onClick={() => { setClosingShiftId(shift.id); setClosingCash(""); setClosingNotes(""); }}>إغلاق وتسوية</Action></td>
+            <td>{shift.code || shift.id.slice(-8)}</td><td>{shift.cashier}</td><td>{activeBranches.find((branch) => branch.id === shift.branchId)?.n || "—"}</td>
+            <td>{shift.deviceName || "غير محدد"}</td><td>{new Date(shift.openedAt).toLocaleString("ar-EG")}</td><td>{formatMoney(shift.openingCash)}</td>
+            <td>{formatMoney(cashForShift(shift.id))}</td><td>{formatMoney(expectedForShift(shift))}</td>
+            <td><Action onClick={() => beginClosing(shift)}>إغلاق وتسوية</Action></td>
           </tr>)}
           {!openShifts.length && <Empty>لا توجد ورديات مفتوحة.</Empty>}
         </DataTable>
-        {selectedShift && <form className="erp-form-grid" onSubmit={closeShift}>
-          <Field label="الكاشير"><TextInput value={selectedShift.cashier} readOnly /></Field>
-          <Field label="النقدية المتوقعة"><TextInput value={formatMoney(selectedShift.openingCash + cashForShift(selectedShift.id))} readOnly /></Field>
-          <Field label="النقدية الفعلية عند الإغلاق"><TextInput type="number" min="0" step="0.01" value={closingCash} onChange={(event) => setClosingCash(event.target.value)} required /></Field>
+        {selectedClosingShift && <form className="erp-form-grid" onSubmit={closeShift}>
+          <h3>إغلاق الجلسة {selectedClosingShift.code || selectedClosingShift.id.slice(-8)}</h3>
+          <Field label="الكاشير"><TextInput value={selectedClosingShift.cashier} readOnly /></Field>
+          <Field label="الجهاز"><TextInput value={selectedClosingShift.deviceName || "غير محدد"} readOnly /></Field>
+          <Field label="النقدية المتوقعة"><TextInput value={formatMoney(expectedForShift(selectedClosingShift))} readOnly /></Field>
+          <Field label="النقدية الفعلية عند الإغلاق"><TextInput type="number" min="0" step="0.01" value={closingCash} onChange={(event) => {const value=event.target.value;setClosingCash(value);setSettlementLines((old)=>old.length===1?[{...old[0],amount:value}]:old);}} required /></Field>
+          {selectedClosingShift.posTreasuryId && <section style={{gridColumn:"1 / -1",display:"grid",gap:10,border:"1px solid var(--erp-line,#e5e7eb)",borderRadius:10,padding:12}}>
+            <b>توزيع وتسليم العهدة</b>
+            {settlementLines.map((line) => <div key={line.id} className="erp-toolbar">
+              <Field label="جهة التسليم"><SelectInput value={line.treasuryId} onChange={(event) => setSettlementLines((old)=>old.map((entry)=>entry.id===line.id?{...entry,treasuryId:event.target.value}:entry))}><option value="">اختر الوجهة</option>{settlementTargets.map((treasury)=><option key={treasury.id} value={treasury.id}>{treasury.name} · {treasury.category==="employee"?"عهدة موظف":treasury.type==="bank"?"بنك":"خزينة"}</option>)}</SelectInput></Field>
+              <Field label="المبلغ"><TextInput type="number" min="0" step="0.01" value={line.amount} onChange={(event) => setSettlementLines((old)=>old.map((entry)=>entry.id===line.id?{...entry,amount:event.target.value}:entry))}/></Field>
+              <Action kind="danger" type="button" onClick={()=>setSettlementLines((old)=>old.filter((entry)=>entry.id!==line.id))}>حذف</Action>
+            </div>)}
+            <div className="erp-toolbar">
+              <Field label="إضافة وجهة أخرى"><SelectInput value={settlementTargetId} onChange={(event)=>setSettlementTargetId(event.target.value)}><option value="">اختر خزينة أو بنك أو عهدة</option>{settlementTargets.filter((treasury)=>!settlementLines.some((line)=>line.treasuryId===treasury.id)).map((treasury)=><option key={treasury.id} value={treasury.id}>{treasury.name} · {treasury.category==="employee"?"عهدة موظف":treasury.type==="bank"?"بنك":"خزينة"}</option>)}</SelectInput></Field>
+              <Field label="المبلغ"><TextInput type="number" min="0.01" step="0.01" value={settlementTargetAmount} onChange={(event)=>setSettlementTargetAmount(event.target.value)}/></Field>
+              <Action type="button" onClick={addSettlementLine}>إضافة</Action>
+            </div>
+            <div className="erp-row"><b>إجمالي التسليم: {formatMoney(settlementTotal)}</b><b>المتبقي: {formatMoney(settlementRemainder)}</b></div>
+          </section>}
           <Field label="ملاحظات التسوية"><TextInput value={closingNotes} onChange={(event) => setClosingNotes(event.target.value)} /></Field>
-          <div className="erp-form-actions"><Action type="submit">تأكيد الإغلاق وحساب الفرق</Action><Action kind="secondary" type="button" onClick={() => setClosingShiftId("")}>إلغاء</Action></div>
+          <div className="erp-form-actions"><Action type="submit">تأكيد الإغلاق وترحيل العهدة</Action><Action kind="secondary" type="button" onClick={() => setClosingShiftId("")}>إلغاء</Action></div>
         </form>}
       </Panel>
-      <Panel title="سجل الورديات المغلقة">
-        <DataTable headers={["الكاشير", "الفرع", "وقت الفتح", "وقت الإغلاق", "المتوقع", "الفعلي", "الفرق", "ملاحظات"]}>
+      <Panel title="سجل الجلسات المغلقة">
+        <DataTable headers={["رقم الجلسة","الكاشير","الفرع","الجهاز","وقت الفتح","وقت الإغلاق","المتوقع","الفعلي","الفرق","وجهات التسليم","ملاحظات"]}>
           {closedShifts.map((shift) => <tr key={shift.id}>
-            <td>{shift.cashier}</td><td>{activeBranches.find((branch) => branch.id === shift.branchId)?.n || "—"}</td>
-            <td>{new Date(shift.openedAt).toLocaleString("ar-EG")}</td><td>{shift.closedAt ? new Date(shift.closedAt).toLocaleString("ar-EG") : "—"}</td>
-            <td>{formatMoney(shift.expectedCash || 0)}</td><td>{formatMoney(shift.closingCash || 0)}</td>
-            <td>{formatMoney(shift.variance || 0)}</td><td>{shift.notes || "—"}</td>
+            <td>{shift.code || shift.id.slice(-8)}</td><td>{shift.cashier}</td><td>{activeBranches.find((branch) => branch.id === shift.branchId)?.n || "—"}</td>
+            <td>{shift.deviceName || "غير محدد"}</td><td>{new Date(shift.openedAt).toLocaleString("ar-EG")}</td><td>{shift.closedAt ? new Date(shift.closedAt).toLocaleString("ar-EG") : "—"}</td>
+            <td>{formatMoney(shift.expectedCash ?? expectedForShift(shift))}</td><td>{formatMoney(shift.closingCash || 0)}</td><td>{formatMoney(shift.variance || 0)}</td>
+            <td>{(shift.settlements || []).map((item)=>item.treasuryName+" · "+formatMoney(item.amount)).join("، ") || "لم يتم الترحيل"}</td><td>{shift.notes || "—"}</td>
           </tr>)}
           {!closedShifts.length && <Empty>لم يتم إغلاق أي وردية حتى الآن.</Empty>}
         </DataTable>
@@ -5947,7 +6033,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     </>;
   }
 
-  function BarcodeScreen() {
+    function BarcodeScreen() {
     const [itemId, setItemId] = useState(activeItems[0]?.id || "");
     const [variantId, setVariantId] = useState("");
     const [copies, setCopies] = useState("4");
