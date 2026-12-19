@@ -148,7 +148,7 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession}:Pro
  const updateCustomField=(id:string,changes:Partial<CustomField>)=>patch("customFields",customFields.map(field=>field.id===id?{...field,...changes}:field));
  const addCustomField=()=>{
   const group=newGroup.trim(),name=newName.trim();
-  const options=newCustomOptions.split(/[,،\\n]/).map(value=>value.trim()).filter(Boolean);
+  const options=newCustomOptions.split(/[,،]/).map(value=>value.trim()).filter(Boolean);
   if(!group||!name){setNotice("اكتب اسم المجموعة واسم الحقل.");return;}
   if(newCustomType==="قائمة اختيار"&&!options.length){setNotice("أدخل خيارًا واحدًا على الأقل لحقل قائمة الاختيار.");return;}
   const key="f"+Math.random().toString(36).slice(2,9).toLowerCase();
