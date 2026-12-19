@@ -109,7 +109,7 @@ test("stock count posts separate positive and negative stock movements and balan
   state = addStockItem(state, "count-increase", "COUNT-ADD", 10, 10, "622000000101");
   state = addStockItem(state, "count-decrease", "COUNT-ISSUE", 5, 4, "622000000102");
   state = run(state, "count-start", "stock.count.start", {
-    branchId: "branch-main", date: "2026-12-15", description: "جرد نهاية اليوم", counterpartAccountCode: "5201"
+    branchId: "branch-main", date: "2026-12-15", time: "22:28", description: "جرد نهاية اليوم", counterpartAccountCode: "5201"
   });
   state = run(state, "count-save", "stock.count.save", {
     branchId: "branch-main",
@@ -133,6 +133,7 @@ test("stock count posts separate positive and negative stock movements and balan
   assert.deepEqual(decreaseJournal.lines.map((line) => [line.account, line.debit, line.credit]), [["5201", 8, 0], ["1201", 0, 8]]);
   assert.equal(increaseJournal.date, "2026-12-15");
   assert.equal(decreaseJournal.date, "2026-12-15");
+  assert.match(increaseJournal.description, /22:28/);
   assert.equal(state.counts.some((entry) => entry.branchId === "branch-main"), false);
   assert.ok(state.moves.some((entry) => entry.name === "إضافة جردية"));
   assert.ok(state.moves.some((entry) => entry.name === "صرف جردي"));
@@ -146,4 +147,10 @@ test("stock count requires a valid date and an active detailed counterpart accou
   assert.throws(() => run(state, "count-invalid-account", "stock.count.start", {
     branchId: "branch-main", date: "2026-12-15", counterpartAccountCode: "12"
   }), /حسابًا مقابلًا نشطًا/);
+});
+
+test("stock count rejects invalid time values", () => {
+  assert.throws(() => run(createDefaultSnapshot(), "count-invalid-time", "stock.count.start", {
+    branchId: "branch-main", date: "2026-12-15", time: "25:90", counterpartAccountCode: "5201"
+  }), /وقت الجرد غير صحيح/);
 });
