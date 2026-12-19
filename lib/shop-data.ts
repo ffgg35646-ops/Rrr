@@ -1679,7 +1679,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!Number.isFinite(closingCash) || closingCash < 0) throw new Error("النقدية الفعلية غير صحيحة.");
       const cashMovements = state.docs.filter((doc) => doc.shiftId === shift.id && doc.status !== "cancelled" && !doc.cancelledAt && !doc.off).reduce((total, doc) => {
         const cashAmount = Array.isArray(doc.paymentParts)
-          ? doc.paymentParts.filter((part) => Number(part.account) === 0).reduce((sum, part) => sum + Number(part.amount || 0), 0)
+          ? doc.paymentParts.filter((part) => Number(part.account) === 0 && (!shift.posTreasuryId || part.treasuryId === shift.posTreasuryId)).reduce((sum, part) => sum + Number(part.amount || 0), 0)
           : (Number(doc.pay) === 0 ? Math.max(0, Number(doc.paidAmount ?? doc.total ?? 0) - (doc.name === "مرتجع مبيعات" ? Number(doc.returnDueOffset || 0) : 0)) : 0);
         return total + (doc.name === "مرتجع مبيعات" ? -cashAmount : cashAmount);
       }, 0);
