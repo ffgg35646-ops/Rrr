@@ -1672,7 +1672,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const closingCash = Math.round(Number(payload.closingCash) * 100) / 100;
       if (!shift || shift.status !== "مفتوحة") throw new Error("الوردية غير موجودة أو مغلقة بالفعل.");
       if (!Number.isFinite(closingCash) || closingCash < 0) throw new Error("النقدية الفعلية غير صحيحة.");
-      const cashMovements = state.docs.filter((doc) => doc.shiftId === shift.id).reduce((total, doc) => {
+      const cashMovements = state.docs.filter((doc) => doc.shiftId === shift.id && doc.status !== "cancelled" && !doc.cancelledAt && !doc.off).reduce((total, doc) => {
         const cashAmount = Array.isArray(doc.paymentParts)
           ? doc.paymentParts.filter((part) => part.account === 0).reduce((sum, part) => sum + Number(part.amount || 0), 0)
           : (Number(doc.pay) === 0 ? Math.max(0, Number(doc.paidAmount ?? doc.total ?? 0) - (doc.name === "مرتجع مبيعات" ? Number(doc.returnDueOffset || 0) : 0)) : 0);
