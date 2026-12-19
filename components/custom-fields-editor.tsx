@@ -36,7 +36,7 @@ export default function CustomFieldsEditor({ fields, value = {}, onChange, posit
       };
       return field.type === "مربع تحديد"
         ? <label key={field.id} style={{ display: "flex", alignItems: "center", gap: 9, minWidth: 0 }}>
-            <input id={common.id} type="checkbox" checked={fieldValue === "true"} onChange={(event) => update(field.id, event.target.checked ? "true" : "false")} />
+            <input id={common.id} type="checkbox" required={Boolean(field.required)} checked={fieldValue === "true"} onChange={(event) => update(field.id, event.target.checked ? "true" : "false")} />
             <span>{field.name}{field.required ? " *" : ""}</span>
           </label>
         : <label key={field.id} style={labelStyle} htmlFor={common.id}>
