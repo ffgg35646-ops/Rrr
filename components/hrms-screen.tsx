@@ -270,6 +270,7 @@ export default function HrmsScreen({snapshot,onCommit,userRole,username,authSess
      <label className="erp-field"><span>النوع *</span><select value={newSalaryItem.kind} onChange={event=>setNewSalaryItem(old=>({...old,kind:event.target.value as "earning"|"deduction"}))}><option value="earning">مستحق</option><option value="deduction">مستقطع</option></select></label>
      <label className="erp-field"><span>طريقة الاحتساب *</span><select value={newSalaryItem.calculationType} onChange={event=>setNewSalaryItem(old=>({...old,calculationType:event.target.value as "fixed"|"percentage"}))}><option value="fixed">مبلغ ثابت</option><option value="percentage">نسبة من الأساسي</option></select></label>
      <label className="erp-field"><span>القيمة *</span><input type="number" min="0" step="0.01" required value={newSalaryItem.amount} onChange={event=>setNewSalaryItem(old=>({...old,amount:event.target.value}))}/></label>
+     <label className="erp-field"><span>الحساب المحاسبي المرتبط</span><select value={newSalaryItem.accountCode} onChange={event=>setNewSalaryItem(old=>({...old,accountCode:event.target.value}))}>{snapshot.financeAccounts.filter(account=>account.active).map(account=><option key={account.code} value={account.code}>{account.name} ({account.code})</option>)}</select></label>
      <div className="erp-form-actions"><button type="button" className="erp-action secondary" onClick={()=>setSalaryItemModal(false)}>إلغاء</button><button className="erp-action primary">إضافة البند</button></div>
     </form>
    </section></div>}
