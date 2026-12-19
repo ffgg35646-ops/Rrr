@@ -158,6 +158,11 @@ function syncBearerForSession(session: AuthSession) {
   return session.token || session.deviceToken || "";
 }
 
+function canReplaceTenantSnapshot(session: AuthSession) {
+  if (session.localUser) return Boolean(session.deviceOwner && !session.remoteStaff);
+  return ["owner", "admin"].includes(String(session.user.role || "").trim().toLowerCase());
+}
+
 async function passwordDigest(password: string, salt: string) {
   const enc = new TextEncoder();
   const key = await window.crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
@@ -478,7 +483,7 @@ export default function HomePage() {
       const savedDevice = await db.kv.get("deviceId");
       const deviceId = typeof savedDevice?.value === "string" ? savedDevice.value : makeId();
       if (!savedDevice?.value) await db.kv.put({ key: "deviceId", value: deviceId });
-      if (!session.remoteStaff) {
+      if (canReplaceTenantSnapshot(session)) {
         const stored = await db.kv.get("snapshot");
         const outgoing = normaliseSnapshot(stored?.value as Partial<ShopSnapshot> | undefined);
         if (session.user.businessDomainKey) outgoing.businessDomainKey = session.user.businessDomainKey;
