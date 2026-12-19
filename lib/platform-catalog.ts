@@ -169,6 +169,19 @@ function normalisePageLabels(value: unknown, pageIds: string[], pages: PlatformP
   return labels;
 }
 
+function defaultBusinessIdentityLabels(systemKey: string) {
+  const labels: Record<string, { name: string; specialization: string }> = {
+    restaurant: { name: "اسم المطعم", specialization: "نوع المطعم" },
+    "clothing-commerce": { name: "اسم المحل", specialization: "نوع الملابس" },
+    clinic: { name: "اسم العيادة", specialization: "التخصص الطبي" },
+    supermarket: { name: "اسم المتجر", specialization: "نوع النشاط" },
+    teachers: { name: "اسم المدرسة أو المركز", specialization: "التخصص التعليمي" },
+    farms: { name: "اسم المزرعة", specialization: "نوع النشاط الزراعي" },
+    factories: { name: "اسم المصنع", specialization: "نوع الصناعة" }
+  };
+  return labels[systemKey] || { name: "اسم النشاط", specialization: "التخصص" };
+}
+
 export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
   const defaults = DEFAULT_PLATFORM_CATALOG;
   const source = value && typeof value === "object" ? value as Partial<PlatformCatalog> : {};
@@ -193,9 +206,9 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
   }
   const systems = defaults.systems.map((item) => {
     const saved = savedSystems.find((entry) => entry && typeof entry === "object" && String((entry as PlatformSystem).key) === item.key) as Partial<PlatformSystem> | undefined;
-    if (!saved) return { ...item, businessNameLabel: "اسم النشاط", businessSpecializationLabel: "التخصص", pageLabels: {} };
+    if (!saved) { const identityLabels = defaultBusinessIdentityLabels(item.key); return { ...item, businessNameLabel: identityLabels.name, businessSpecializationLabel: identityLabels.specialization, pageLabels: {} }; }
     const pageIds = Array.isArray(saved.pageIds) ? [...new Set([...saved.pageIds.filter((id) => typeof id === "string"), "page:ملاحظاتي"])] : item.pageIds;
-    return { ...item, ...saved, key: item.key, targetPage: item.targetPage, pageIds, businessNameLabel: String(saved.businessNameLabel || "اسم النشاط").trim().slice(0, 60) || "اسم النشاط", businessSpecializationLabel: String(saved.businessSpecializationLabel || "التخصص").trim().slice(0, 60) || "التخصص", pageLabels: normalisePageLabels(saved.pageLabels, pageIds, pages), dashboardCards: Array.isArray(saved.dashboardCards) ? saved.dashboardCards.filter((card) => card && typeof card.id === "string" && typeof card.label === "string" && typeof card.targetPage === "string").map((card) => ({ ...card, icon: String(card.icon || "▣"), enabled: card.enabled !== false })) : item.dashboardCards };
+    return { ...item, ...saved, key: item.key, targetPage: item.targetPage, pageIds, businessNameLabel: String(saved.businessNameLabel || defaultBusinessIdentityLabels(item.key).name).trim().slice(0, 60) || defaultBusinessIdentityLabels(item.key).name, businessSpecializationLabel: String(saved.businessSpecializationLabel || defaultBusinessIdentityLabels(item.key).specialization).trim().slice(0, 60) || defaultBusinessIdentityLabels(item.key).specialization, pageLabels: normalisePageLabels(saved.pageLabels, pageIds, pages), dashboardCards: Array.isArray(saved.dashboardCards) ? saved.dashboardCards.filter((card) => card && typeof card.id === "string" && typeof card.label === "string" && typeof card.targetPage === "string").map((card) => ({ ...card, icon: String(card.icon || "▣"), enabled: card.enabled !== false })) : item.dashboardCards };
   });
   for (const raw of savedSystems) {
     if (!raw || typeof raw !== "object") continue;
