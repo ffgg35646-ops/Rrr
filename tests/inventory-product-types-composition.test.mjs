@@ -255,6 +255,11 @@ test("invoice reducer enforces below-cost and minimum sale price settings", () =
     refId: null, sellerId: null, pay: -1, date: "2026-12-19", hour: 12, createdAt: at
   });
   assert.throws(() => run(state, "sale-below-cost-rejected", "invoice.create", { invoice: sale("sale-below-cost-rejected", 4) }), /أقل من التكلفة/);
+  const discountedSale = sale("sale-item-discount-rejected", 10);
+  discountedSale.cart[0].discount = 1;
+  discountedSale.disc = 1;
+  discountedSale.total = 9;
+  assert.throws(() => run(state, "sale-item-discount-rejected", "invoice.create", { invoice: discountedSale }), /خصم بنود الفاتورة معطل/);
 
   state.systemSettings.preferences.sales.allowBelowCostSale = true;
   state = run(state, "sale-below-cost-allowed", "invoice.create", { invoice: sale("sale-below-cost-allowed", 4) });
