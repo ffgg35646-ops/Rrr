@@ -108,6 +108,7 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession}:Pro
   if(!treasury){setNotice("اختر صندوق نقاط بيع نقديًا نشطًا تابعًا للفرع.");return;}
   if(posDevices.some(device=>String(device.name||"").trim().toLowerCase()===name.toLowerCase()&&device.active!==false)){setNotice("اسم الجهاز مستخدم بالفعل.");return;}
   if(posDevices.some(device=>device.treasuryId===treasury.id&&device.active!==false)){setNotice("صندوق نقاط البيع مرتبط بجهاز آخر بالفعل.");return;}
+  if(posDevices.some(device=>device.active!==false&&treasuries.find(t=>t.id===device.treasuryId)?.code===treasury.code)){setNotice("كل جهاز نقاط بيع يحتاج حسابًا محاسبيًا مستقلًا.");return;}
   updateObject("pos",pos,"devices",[...posDevices,{id:makeId(),name,branchId:newPosDeviceBranch,treasuryId:treasury.id,active:true}]);
   setNewPosDeviceName("");setNewPosDeviceTreasury("");setNotice("تمت إضافة جهاز نقاط البيع. احفظ الإعدادات لتفعيله.");
  };
