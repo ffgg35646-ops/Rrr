@@ -6306,6 +6306,54 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
     const detailSalesTotal = sum(detailDocs.filter((doc)=>doc.name==="المبيعات").map((doc)=>Number(doc.total||0)));
     const detailReturnsTotal = sum(detailDocs.filter((doc)=>doc.name==="مرتجع مبيعات").map((doc)=>Number(doc.total||0)));
     const detailPaymentTotals = detailPaymentRows.reduce<Record<string,number>>((totals,payment)=>{totals[payment.method]=(totals[payment.method]||0)+payment.amount;return totals;},{});
+    const sessionSummaryText = (shift: ShopSnapshot["cashierShifts"][number]) => [
+      "ملخص جلسة نقاط البيع",
+      "رقم الجلسة: " + (shift.code || shift.id),
+      "الكاشير: " + shift.cashier,
+      "الجهاز: " + (shift.deviceName || "غير محدد"),
+      "النمط: " + (shift.deviceMode === "drawer" ? "Drawer" : "Custody"),
+      "وقت الفتح: " + new Date(shift.openedAt).toLocaleString("ar-EG"),
+      "وقت الإغلاق: " + (shift.closedAt ? new Date(shift.closedAt).toLocaleString("ar-EG") : "مفتوحة"),
+      "إجمالي المبيعات: " + formatMoney(detailSalesTotal),
+      "إجمالي المرتجعات: " + formatMoney(detailReturnsTotal),
+      "صافي المبيعات: " + formatMoney(detailSalesTotal-detailReturnsTotal),
+      "النقدية المتوقعة: " + formatMoney(shift.expectedCash ?? expectedForShift(shift)),
+      "النقدية الفعلية: " + formatMoney(shift.closingCash || 0),
+      "العجز / الزيادة: " + formatMoney(shift.variance || 0),
+      "المدفوعات حسب الوسيلة: " + Object.entries(detailPaymentTotals).map(([method,amount])=>method+" "+formatMoney(amount)).join("، "),
+      "تسليم النقدية: " + (shift.settlements||[]).map((item)=>item.treasuryName+" "+formatMoney(item.amount)).join("، "),
+      "حركات الصندوق: " + (shift.cashMovements||[]).map((movement)=>movement.kind+" "+formatMoney(movement.amount)+" إلى/من "+(movement.treasuryName||"—")).join("، "),
+      "ملاحظات: " + (shift.notes || "—")
+    ].join("\n");
+    const printSessionSummary = () => {
+      if (!detailShift) return;
+      const style = document.createElement("style");
+      style.id = "rrr-pos-session-print-style";
+      style.textContent = "@media print { body * { visibility:hidden !important; } #rrrPosShiftPrintSummary, #rrrPosShiftPrintSummary * { visibility:visible !important; } #rrrPosShiftPrintSummary { position:absolute !important; inset:0 !important; width:100% !important; max-width:none !important; padding:24px !important; margin:0 !important; border:0 !important; box-shadow:none !important; background:#fff !important; color:#111 !important; } }";
+      document.head.appendChild(style);
+      const cleanup = () => { style.remove(); window.removeEventListener("afterprint", cleanup); };
+      window.addEventListener("afterprint", cleanup, { once: true });
+      window.print();
+      window.setTimeout(cleanup, 1500);
+    };
+    const shareSessionSummary = async () => {
+      if (!detailShift) return;
+      const title = "ملخص جلسة نقاط البيع " + (detailShift.code || detailShift.id);
+      const text = sessionSummaryText(detailShift);
+      try {
+        if (typeof navigator.share === "function") {
+          await navigator.share({ title, text });
+          feedback("تم فتح مشاركة ملخص الجلسة.");
+        } else if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(title + "\n" + text);
+          feedback("تم نسخ ملخص الجلسة للمشاركة.");
+        } else {
+          window.prompt("انسخ ملخص الجلسة للمشاركة:", title + "\n" + text);
+        }
+      } catch (error) {
+        if (!(error instanceof DOMException && error.name === "AbortError")) feedback("تعذر مشاركة الملخص: " + String(error), "error");
+      }
+    };
     const selectedDevice = activePosDevices.find((device) => device.id === deviceId && device.branchId === branchId && !openShifts.some((shift) => shift.deviceId === device.id));
     const previousDrawerShift = selectedDevice?.sessionMode === "drawer"
       ? closedShifts.filter((shift) => shift.deviceId === selectedDevice.id && shift.branchId === branchId && shift.deviceMode === "drawer" && Number.isFinite(Number(shift.closingCash)))
@@ -6477,13 +6525,14 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
       </Panel>
       {detailShift && <div style={{position:"fixed",zIndex:1000,inset:0,background:"#0008",display:"flex",alignItems:"flex-start",justifyContent:"center",padding:20,overflow:"auto"}} role="dialog" aria-modal="true" aria-label="تفاصيل جلسة نقاط البيع">
         <section style={{width:"min(900px,100%)",background:"var(--erp-card,#fff)",color:"var(--erp-text,#202938)",borderRadius:12,padding:18,boxShadow:"0 15px 50px #0003"}}>
-          <div className="erp-toolbar" style={{justifyContent:"space-between"}}><div><h2 style={{margin:0}}>تفاصيل الجلسة {detailShift.code || detailShift.id.slice(-8)}</h2><small>{detailShift.cashier} · {detailShift.deviceName || "جهاز غير محدد"} · {detailShift.deviceMode === "drawer" ? "Drawer" : "Custody"}</small></div><Action type="button" kind="secondary" onClick={() => setDetailShiftId("")}>إغلاق</Action></div>
+          <div className="erp-toolbar rrr-no-print" style={{justifyContent:"space-between"}}><div><h2 style={{margin:0}}>تفاصيل الجلسة {detailShift.code || detailShift.id.slice(-8)}</h2><small>{detailShift.cashier} · {detailShift.deviceName || "جهاز غير محدد"} · {detailShift.deviceMode === "drawer" ? "Drawer" : "Custody"}</small></div><div className="erp-toolbar"><Action type="button" kind="secondary" onClick={printSessionSummary}>طباعة / حفظ PDF</Action><Action type="button" kind="secondary" onClick={()=>void shareSessionSummary()}>مشاركة</Action><Action type="button" kind="secondary" onClick={() => setDetailShiftId("")}>إغلاق</Action></div></div>
           <div className="erp-toolbar" style={{margin:"14px 0"}}>{[["summary","الملخص"],["invoices","الفواتير"],["payments","المدفوعات"],["vouchers","السندات"]].map(([key,label])=><Action key={key} type="button" kind={detailTab===key?"primary":"secondary"} onClick={()=>setDetailTab(key)}>{label}</Action>)}</div>
           {detailTab==="summary" && <div className="erp-summary-grid">
             {[[ "الكاشير",detailShift.cashier ],["الفرع",activeBranches.find((branch)=>branch.id===detailShift.branchId)?.n||"—"],["وقت الفتح",new Date(detailShift.openedAt).toLocaleString("ar-EG")],["وقت الإغلاق",detailShift.closedAt?new Date(detailShift.closedAt).toLocaleString("ar-EG"):"مفتوحة"],["الرصيد الافتتاحي",formatMoney(detailShift.openingCash)],["إجمالي المبيعات",formatMoney(detailSalesTotal)],["إجمالي المرتجعات",formatMoney(detailReturnsTotal)],["صافي المبيعات",formatMoney(detailSalesTotal-detailReturnsTotal)],["النقدية المتوقعة",formatMoney(detailShift.expectedCash ?? expectedForShift(detailShift))],["النقدية الفعلية",formatMoney(detailShift.closingCash || 0)],["العجز / الزيادة",formatMoney(detailShift.variance || 0)]].map(([label,value])=><article className="erp-summary" key={label}><small>{label}</small><b>{value}</b></article>)}
-            <div style={{gridColumn:"1/-1",padding:12,border:"1px solid var(--erp-line,#e5e7eb)",borderRadius:8}}><b>المدفوعات حسب الوسيلة</b><div className="erp-toolbar">{Object.entries(detailPaymentTotals).map(([method,amount])=><span key={method} className="erp-summary"><small>{method}</small><b>{formatMoney(amount)}</b></span>)}</div></div>
-            <div style={{gridColumn:"1/-1",padding:12,border:"1px solid var(--erp-line,#e5e7eb)",borderRadius:8}}><b>توزيعات التسليم</b><p>{(detailShift.settlements||[]).map((item)=>item.treasuryName+" · "+formatMoney(item.amount)).join("، ")||"لا يوجد تسليم نقدي لهذه الجلسة (قد يكون الجهاز في وضع Drawer)."}</p><small>{detailShift.notes||"لا توجد ملاحظات"}</small></div>
-          </div>}
+            <div id="rrrPosShiftPrintSummary" style={{gridColumn:"1/-1",display:"grid",gap:12,padding:12,border:"1px solid var(--erp-line,#e5e7eb)",borderRadius:8,background:"var(--erp-card,#fff)"}}>
+             <div><b>المدفوعات حسب الوسيلة</b><div className="erp-toolbar">{Object.entries(detailPaymentTotals).map(([method,amount])=><span key={method} className="erp-summary"><small>{method}</small><b>{formatMoney(amount)}</b></span>)}</div>
+            <div style={{padding:12,border:"1px solid var(--erp-line,#e5e7eb)",borderRadius:8}}><b>توزيعات التسليم</b><p>{(detailShift.settlements||[]).map((item)=>item.treasuryName+" · "+formatMoney(item.amount)).join("، ")||"لا يوجد تسليم نقدي لهذه الجلسة (قد يكون الجهاز في وضع Drawer)."}</p><small>{detailShift.notes||"لا توجد ملاحظات"}</small></div>
+           </div>}
           {detailTab==="invoices" && <div style={{maxHeight:460,overflow:"auto"}}>{detailDocs.map((doc)=><div className="erp-row" key={doc.id}><span><b>{doc.code||doc.id}</b><small>{doc.name} · {dateText(doc.date)} · {activeParties.find((party)=>party.id===doc.partyId)?.n||"—"}</small></span><b>{formatMoney(doc.total)}</b></div>)}{!detailDocs.length&&<p>لا توجد فواتير مرتبطة بهذه الجلسة.</p>}</div>}
           {detailTab==="payments" && <div style={{maxHeight:460,overflow:"auto"}}>{detailPaymentRows.map((payment)=><div className="erp-row" key={payment.id}><span><b>{payment.source}</b><small>{payment.method} · {dateText(payment.date)}</small></span><b>{formatMoney(payment.amount)}</b></div>)}{!detailPaymentRows.length&&<p>لا توجد دفعات مسجلة لهذه الجلسة.</p>}</div>}
           {detailTab==="vouchers" && <div style={{maxHeight:460,overflow:"auto"}}>{detailVouchers.map((voucher)=><div className="erp-row" key={voucher.id}><span><b>{voucher.code||voucher.type}</b><small>{voucher.type} · {voucher.note||""} · {dateText(voucher.date)}</small></span><b>{formatMoney(voucher.parts.reduce((sum,value)=>sum+Number(value||0),0))}</b></div>)}{detailExpenses.map((expense)=><div className="erp-row" key={expense.id}><span><b>{expense.code||expense.category}</b><small>{expense.kind} · {expense.category} · {dateText(expense.date)}</small></span><b>{formatMoney(expense.total||expense.amount)}</b></div>)}{(detailShift.cashMovements||[]).map((movement)=><div className="erp-row" key={movement.id}><span><b>{movement.kind}</b><small>{movement.treasuryName||"—"} · {movement.note||""} · قيد: shift-cash-movement:{movement.id}</small></span><b>{formatMoney(movement.amount)}</b></div>)}{!detailVouchers.length&&!detailExpenses.length&&!(detailShift.cashMovements||[]).length&&<p>لا توجد سندات أو مصروفات أو حركات نقدية مرتبطة بهذه الجلسة.</p>}</div>}
