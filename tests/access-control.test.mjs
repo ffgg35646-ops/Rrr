@@ -733,3 +733,31 @@ test("invoice operations recover authoritative product cost when the client snap
   const restricted = restrictOperationForAccess(snapshot, access, incoming);
   assert.equal(restricted.payload.invoice.cart[0].cost, 72);
 });
+test("POS cashiers can record current-session receipts, drawer expenses and cash handovers with add permission only", () => {
+  const snapshot = configuredSnapshot();
+  snapshot.systemSettings.roles[0].permissions["نقاط البيع"] = { view: true, add: true, edit: false, delete: false };
+  snapshot.systemSettings.roles[0].permissions["جلسات نقاط البيع"] = { view: true, add: true, edit: false, delete: false };
+  snapshot.systemSettings.roles[0].permissions["الخزينة والبنوك"] = { view: false, add: false, edit: false, delete: false };
+  snapshot.systemSettings.roles[0].permissions["المصروفات"] = { view: false, add: false, edit: false, delete: false };
+  snapshot.systemSettings.roles[0].pages = { "نقاط البيع": true, "إضافة سند قبض": false, "إضافة مصروف": false };
+
+  const receipt = operation("voucher.create", {
+    voucher: { id: "pos-customer-receipt", type: "قبض من عميل", partyId: "party-1", branchId: "branch-main", shiftId: "shift-1", parts: [10, 0, 0] }
+  });
+  const expense = operation("expense.create", {
+    id: "pos-drawer-expense", branchId: "branch-main", shiftId: "shift-1", account: 0, amount: 5
+  });
+  const transfer = operation("shift.cash.transfer", {
+    shiftId: "shift-1", branchId: "branch-main", kind: "تسليم نقدي", treasuryId: "treasury-main", amount: 3
+  });
+
+  assert.equal(permissionModuleForOperation(receipt, snapshot), "نقاط البيع");
+  assert.equal(permissionModuleForOperation(expense, snapshot), "نقاط البيع");
+  assert.equal(permissionModuleForOperation(transfer, snapshot), "جلسات نقاط البيع");
+  assert.equal(canApplyOperation(snapshot, access, receipt), true);
+  assert.equal(canApplyOperation(snapshot, access, expense), true);
+  assert.equal(canApplyOperation(snapshot, access, transfer), true);
+  assert.equal(canAccessBranchOperation(snapshot, access, transfer), true);
+  assert.equal(canApplyOperation(snapshot, { ...access, branchId: "branch-other" }, transfer), false);
+});
+
