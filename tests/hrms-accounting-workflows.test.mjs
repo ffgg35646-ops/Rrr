@@ -243,6 +243,9 @@ test("loan installments are deducted monthly, manual partial payments update bal
   assert.equal(slip.net,9900);
   assert.ok(slip.loanDeductions.some(row=>row.loanId==="loan-installments"&&row.amount===1000));
   next=applyShopOperation(next,op("loan-payroll-nov-approve","hrms.status",{kind:"payroll",recordId:slip.id,status:"معتمد"}));
+  assert.equal(next.hrms.loans[0].paid,1000);
+  assert.equal(next.hrms.loans[0].remaining,2000);
+  assert.equal(next.hrms.loans[0].status,"مسدد جزئياً");
   next=applyShopOperation(next,op("loan-payroll-nov-pay","hrms.status",{kind:"payroll",recordId:slip.id,status:"تم الصرف",account:0}));
   assert.equal(next.hrms.loans[0].paid,1000);
   assert.equal(next.hrms.loans[0].remaining,2000);
@@ -261,6 +264,26 @@ test("loan installments are deducted monthly, manual partial payments update bal
   assert.equal(next.hrms.loans[0].paid,2500);
   assert.equal(next.hrms.loans[0].remaining,500);
   assert.equal(next.hrms.loans[0].status,"مسدد جزئياً");
+});
+
+test("unapproving a payroll reverses its automatic loan installment without touching manual repayments", () => {
+  const state=setup();
+  state.hrms.payroll=[];
+  state.hrms.contracts.push({id:"contract-loan-unapprove",employeeId:"employee-1",status:"نشط",startDate:"2026-01-01",endDate:"2027-12-31",basicSalary:10000,salaryItems:[
+    {id:"base",name:"الراتب الأساسي",kind:"earning",amount:10000},
+    {id:"housing",name:"بدل سكن",kind:"earning",amount:1000},
+    {id:"medical",name:"تأمين طبي",kind:"deduction",amount:600}
+  ]});
+  state.hrms.loans.push({id:"loan-unapprove",employeeId:"employee-1",status:"تم الصرف",amount:3000,paid:0,remaining:3000,monthly:1000,installmentAmount:1000,firstInstallmentDate:"2026-11-01",autoPayrollDeduct:"نعم",repayments:[]});
+  let next=applyShopOperation(state,op("run-unapprove-loan","hrms.payroll.run",{runName:"نوفمبر",month:"2026-11",dueDate:"2026-11-30",employeeIds:["employee-1"],criteria:"عام",branch:"*",department:"*"}));
+  const slip=next.hrms.payroll.find(row=>row.runId==="run-unapprove-loan");
+  next=applyShopOperation(next,op("approve-unapprove-loan","hrms.status",{kind:"payroll",recordId:slip.id,status:"معتمد"}));
+  assert.equal(next.hrms.loans[0].paid,1000);
+  next=applyShopOperation(next,op("unapprove-loan-payroll","hrms.payroll.unapprove",{recordId:slip.id}));
+  assert.equal(next.hrms.loans[0].paid,0);
+  assert.equal(next.hrms.loans[0].remaining,3000);
+  assert.equal(next.hrms.loans[0].status,"تم الصرف");
+  assert.equal(next.hrms.loans[0].repayments.length,0);
 });
 
 test("loan reports include employee summaries and detailed disbursement and repayment movements", () => {
