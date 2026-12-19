@@ -329,7 +329,7 @@ export async function POST(request: Request) {
     if (!parsedSyncBody || typeof parsedSyncBody !== "object" || Array.isArray(parsedSyncBody)) {
       return NextResponse.json({ error: "بيانات المزامنة يجب أن تكون كائن JSON صالحًا." }, { status: 400 });
     }
-    const body = parsedSyncBody as { mode?: string; snapshot?: Partial<ShopSnapshot>; ops?: ShopOperation[]; deviceId?: string };
+    const body = parsedSyncBody as { mode?: string; snapshot?: Partial<ShopSnapshot>; ops?: ShopOperation[]; deviceId?: string; baseCursor?: number; dataResetVersion?: number };
     const deviceId = String(body.deviceId || identity.deviceId || "unknown-device").slice(0, 120);
     if ((identity.deviceId && deviceId !== identity.deviceId) || (identity.side === "web" && identity.clientId !== "web-legacy" && deviceId !== identity.clientId)) {
       return NextResponse.json({ error: "معرّف الجهاز لا يطابق هوية جلسة المزامنة." }, { status: 403 });
@@ -378,11 +378,22 @@ export async function POST(request: Request) {
       const current = await states.findOne({ _id: storeId });
       const currentVersion = Number(current?.version || 1);
       const incomingVersion = Number(incoming?.version || 0);
-      if (current && incomingVersion < currentVersion) {
+      const baseCursor = Number.isFinite(Number(body.baseCursor)) ? Math.max(0, Number(body.baseCursor)) : incomingVersion;
+      const resetMarker = await db.collection("data_reset_markers").findOne({ _id: storeId });
+      if (resetMarker && (
+          body.dataResetVersion === undefined ||
+          Number(resetMarker.version || 0) > Number(body.dataResetVersion || 0)
+        )) {
+        return NextResponse.json({
+          error: "تمت استعادة البيانات الافتراضية من جهاز آخر. حدّث هذا الجهاز واستقبل النسخة الجديدة قبل إرسال بياناته.",
+          resetRequired: true
+        }, { status: 409 });
+      }
+      if (current && baseCursor < currentVersion) {
         const newerReplacement = await db.collection<ShopEventRecord>("shop_events").findOne({
           tenantId: storeId,
           type: "snapshot.replace",
-          sequence: { $gt: incomingVersion },
+          sequence: { $gt: baseCursor },
           deviceId: { $ne: deviceId }
         });
         if (newerReplacement) {
