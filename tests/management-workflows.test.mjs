@@ -426,7 +426,7 @@ test("sales returns require a source invoice from the same branch and cannot exc
 
   const returned = applyShopOperation(state,op("invoice.create",{invoice:{
     ...sale,id:"return-valid",code:"RET-VALID",name:"مرتجع مبيعات",refId:"sale-source",
-    cart:[{itemId:"item-1",q:1,p:25,cost:18}],reason:"عيب"
+    cart:[{itemId:"item-1",q:1,p:25,cost:18}],paymentParts:[{account:0,amount:25}],reason:"عيب"
   }},"return-valid"));
   assert.equal(returned.items[0].stock["branch-main"],39);
   assert.throws(() => applyShopOperation(returned,op("invoice.create",{invoice:{
