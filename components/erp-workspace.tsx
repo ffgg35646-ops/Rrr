@@ -19,7 +19,7 @@ import type { AuthSession } from "@/lib/local-db";
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type FormEvent, type ChangeEvent, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type ButtonHTMLAttributes, Fragment, createContext, useContext } from "react";
 import { createPortal } from "react-dom";
 import {
-  formatMoney, getAvailableReturnQuantity, getItemStock,
+  formatMoney as formatMoneyBase, getAvailableReturnQuantity, getItemStock,
   type ShopSnapshot, type ShopItem, type Branch, type InvoiceLine, type InvoiceDoc, type SalesQuote, type PurchaseOrder, type PartyAttachment
 } from "@/lib/shop-data";
 
@@ -51,6 +51,8 @@ const today = () => {
 };
 function configuredInvoiceCode(snapshot: ShopSnapshot, kind: "sale" | "purchase" | "return", date: string, existingCount: number) {
   const preferences = snapshot.systemSettings.preferences || {};
+  const baseCurrencyCode = String(preferences.baseCurrency || "EGP");
+  const formatMoney = (value: number) => formatMoneyBase(value, baseCurrencyCode);
   const raw = preferences.coding;
   const coding = raw && typeof raw === "object" && !Array.isArray(raw)
     ? raw as Record<string, unknown>
