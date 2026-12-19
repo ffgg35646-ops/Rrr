@@ -2768,40 +2768,137 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
   }
 
   function VoucherScreen() {
-    const [type, setType] = useState("قبض من عميل");
+    const [type, setType] = useState("صرف لمورد");
     const [partyId, setPartyId] = useState("");
-    const [parts, setParts] = useState(["0", "0", "0"]);
+    const [methodId, setMethodId] = useState(
+      paymentMethodsForUI.find((method) => method.id === defaultPaymentName || method.name === defaultPaymentName)?.id || paymentMethodsForUI[0]?.id || ""
+    );
+    const [treasuryId, setTreasuryId] = useState(
+      paymentMethodsForUI.find((method) => method.id === defaultPaymentName || method.name === defaultPaymentName)?.treasuryId || ""
+    );
+    const [date, setDate] = useState(today());
+    const [amount, setAmount] = useState("");
     const [note, setNote] = useState("");
-    const kind = type === "صرف لمورد" ? 0 : 1;
-    const parties = activeParties.filter((p) => p.c === kind);
-    const amount = sum(parts.map(Number));
+    const [selectedId, setSelectedId] = useState("");
+    const [templateId, setTemplateId] = useState(() => snapshot.systemSettings.generalTemplates?.[0]?.id || "builtin-general-ar");
+    const [saving, setSaving] = useState(false);
+    const incoming = type === "قبض من عميل" || type === "قبض من مورد";
+    const partyKind = type.includes("مورد") ? 0 : 1;
+    const parties = activeParties.filter((party) => party.c === partyKind);
+    const selectedMethod = paymentMethodsForUI.find((method) => method.id === methodId) || paymentMethodsForUI[0];
+    const selectedAccount = selectedMethod ? resolvePaymentAccount(selectedMethod) : 0;
+    const treasuryOptions = snapshot.treasuries.filter((treasury) =>
+      treasury.active && (incoming ? treasury.receive : treasury.issue) &&
+      (selectedAccount === 1 ? treasury.type === "bank" : selectedAccount === 0 ? treasury.type === "cash" : false) &&
+      (!selectedMethod?.treasuryId || treasury.id === selectedMethod.treasuryId)
+    );
+    const selectedTreasury = treasuryOptions.find((treasury) => treasury.id === treasuryId) || treasuryOptions[0];
+    const generalTemplates = snapshot.systemSettings.generalTemplates?.length
+      ? snapshot.systemSettings.generalTemplates
+      : [{ id: "builtin-general-ar", name: "قالب عام عربي", base: "قالب عام عربي" }];
+    const selectedTemplate = generalTemplates.find((template) => template.id === templateId) || generalTemplates[0];
+    const vouchers = snapshot.vouchers.slice().sort((left, right) =>
+      String(right.createdAt || right.date).localeCompare(String(left.createdAt || left.date))
+    );
+    const selectedVoucher = vouchers.find((voucher) => voucher.id === selectedId);
+    const total = Number(amount);
     const save = async (event: FormEvent) => {
       event.preventDefault();
-      if (!partyId || amount <= 0) return feedback("اختر الحساب وأدخل مبلغًا صحيحًا.");
-      if (!(await run("voucher.create", { voucher: { id: makeId(), type, partyId, parts: parts.map(Number), note, date: today() } }))) return;
-      setParts(["0", "0", "0"]); setNote("");
+      if (saving) return;
+      if (!parties.some((party) => party.id === partyId)) return feedback("اختر حساب العميل أو المورد الصحيح.", "error");
+      if (!Number.isFinite(total) || total <= 0 || !date) return feedback("أدخل تاريخًا ومبلغًا صحيحين أكبر من صفر.", "error");
+      if (!selectedMethod || !selectedTreasury) return feedback(incoming ? "اختر طريقة دفع وخزينة تسمح بالاستلام." : "اختر طريقة دفع وخزينة تسمح بالصرف.", "error");
+      if (selectedAccount !== 0 && selectedAccount !== 1) return feedback("طريقة الدفع يجب أن ترتبط بخزينة نقدية أو حساب بنكي نشط.", "error");
+      const parts = [0, 0, 0];
+      parts[selectedAccount] = Math.round(total * 100) / 100;
+      const prefix = "VCH-" + date.slice(2, 4) + "-";
+      const used = vouchers.map((voucher) => String(voucher.code || ""))
+        .filter((code) => code.startsWith(prefix))
+        .map((code) => Number(code.slice(prefix.length)))
+        .filter((sequence) => Number.isSafeInteger(sequence) && sequence > 0);
+      const code = prefix + String(Math.max(0, ...used) + 1).padStart(6, "0");
+      setSaving(true);
+      try {
+        const saved = await run("voucher.create", { voucher: {
+          id: makeId(), code, type, partyId, branchId: selectedTreasury.branchId, parts,
+          paymentLines: [{
+            account: selectedAccount as 0 | 1, amount: parts[selectedAccount],
+            paymentMethodId: selectedMethod.id, methodName: selectedMethod.name,
+            treasuryId: selectedTreasury.id, treasuryName: selectedTreasury.name
+          }],
+          paymentMethodId: selectedMethod.id, methodName: selectedMethod.name,
+          treasuryId: selectedTreasury.id, treasuryName: selectedTreasury.name,
+          note: note.trim(), date, createdBy: username || "", createdAt: new Date().toISOString()
+        } });
+        if (saved) {
+          setSelectedId(code);
+          setPartyId(""); setAmount(""); setNote(""); setDate(today());
+          setTreasuryId(selectedMethod.treasuryId || "");
+        }
+      } finally {
+        setSaving(false);
+      }
+    };
+    const cancel = async (voucher: ShopSnapshot["vouchers"][number]) => {
+      if (voucher.off || voucher.cancelledAt) return;
+      if (!window.confirm("إلغاء السند " + (voucher.code || voucher.id.slice(-8)) + " وعكس أثره على الحساب والخزينة والقيد؟")) return;
+      await run("voucher.cancel", { voucherId: voucher.id, cancelledBy: username || "" });
     };
     return <>
       <SummaryCards items={[
-        ["سندات القبض", snapshot.vouchers.filter((x) => x.type === "قبض من عميل" && !x.off).length],
-        ["سندات الصرف", snapshot.vouchers.filter((x) => x.type !== "قبض من عميل" && !x.off).length],
-        ["إجمالي السند الحالي", formatMoney(amount)]
+        ["عدد السندات", vouchers.filter((voucher) => !voucher.off && !voucher.cancelledAt).length],
+        ["إجمالي سندات القبض", formatMoney(sum(vouchers.filter((voucher) => !voucher.off && !voucher.cancelledAt && (voucher.type === "قبض من عميل" || voucher.type === "قبض من مورد")).map((voucher) => sum(voucher.parts.map(Number)))))],
+        ["إجمالي سندات الصرف", formatMoney(sum(vouchers.filter((voucher) => !voucher.off && !voucher.cancelledAt && (voucher.type === "صرف لمورد" || voucher.type === "رد لعميل")).map((voucher) => sum(voucher.parts.map(Number)))))],
       ]} />
-      <Panel title="سند قبض / صرف">
-        <form className="erp-form-grid" onSubmit={save}>
-          <Field label="نوع السند"><SelectInput value={type} onChange={(e) => { setType(e.target.value); setPartyId(""); }}><option>قبض من عميل</option><option>صرف لمورد</option><option>رد لعميل</option></SelectInput></Field>
-          <Field label="العميل / المورد"><SelectInput value={partyId} onChange={(e) => setPartyId(e.target.value)} required><option value="">اختر الحساب</option>{parties.map((p) => <option key={p.id} value={p.id}>{p.n} · {formatMoney(p.bal)}</option>)}</SelectInput></Field>
-          {ACCOUNTS.map((account, index) => <Field label={account} key={account}><TextInput type="number" min="0" step="0.01" value={parts[index]} onChange={(e) => setParts((old) => old.map((x, i) => i === index ? e.target.value : x))} /></Field>)}
-          <Field label="ملاحظات"><TextInput value={note} onChange={(e) => setNote(e.target.value)} /></Field>
-          <div className="erp-form-actions"><Action type="submit">حفظ السند · {formatMoney(amount)}</Action></div>
+      <Panel title="إنشاء سند قبض أو صرف">
+        <form className="erp-form-grid" onSubmit={(event) => void save(event)}>
+          <Field label="نوع السند"><SelectInput value={type} onChange={(event) => { setType(event.target.value); setPartyId(""); setTreasuryId(""); }}><option value="قبض من عميل">قبض من عميل</option><option value="رد لعميل">رد مبلغ لعميل</option><option value="صرف لمورد">صرف لمورد</option><option value="قبض من مورد">قبض من مورد</option></SelectInput></Field>
+          <Field label={partyKind === 0 ? "المورد" : "العميل"}><SelectInput value={partyId} onChange={(event) => setPartyId(event.target.value)} required><option value="">اختر الحساب</option>{parties.map((party) => <option key={party.id} value={party.id}>{party.n} · الرصيد {formatMoney(party.bal)}</option>)}</SelectInput></Field>
+          <Field label="التاريخ"><TextInput type="date" value={date} onChange={(event) => setDate(event.target.value)} required /></Field>
+          <Field label="طريقة الدفع"><SelectInput value={selectedMethod?.id || ""} onChange={(event) => { const method = paymentMethodsForUI.find((entry) => entry.id === event.target.value); setMethodId(event.target.value); setTreasuryId(method?.treasuryId || ""); }} required><option value="">اختر طريقة الدفع</option>{paymentMethodsForUI.map((method) => <option key={method.id} value={method.id}>{method.name}</option>)}</SelectInput></Field>
+          <Field label="الخزينة / الحساب البنكي"><SelectInput value={selectedTreasury?.id || ""} onChange={(event) => setTreasuryId(event.target.value)} required><option value="">اختر الخزينة أو البنك</option>{treasuryOptions.map((treasury) => <option key={treasury.id} value={treasury.id}>{treasury.name} · {treasury.code}</option>)}</SelectInput></Field>
+          <Field label="المبلغ"><TextInput type="number" min="0.01" step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} required /></Field>
+          <Field label="البيان"><TextInput value={note} onChange={(event) => setNote(event.target.value)} /></Field>
+          <div className="erp-form-actions"><Action type="submit" disabled={saving}>حفظ السند</Action></div>
         </form>
       </Panel>
-      <Panel title="السندات المسجلة">
-        <DataTable headers={["التاريخ", "النوع", "الحساب", "الخزينة", "البنك", "المحفظة", "الإجمالي"]}>
-          {snapshot.vouchers.filter((v) => !v.off).map((v) => <tr key={v.id}><td>{dateText(v.date)}</td><td>{v.type}</td><td>{snapshot.parties.find((p) => p.id === v.partyId)?.n || "—"}</td>{v.parts.map((part, i) => <td key={i}>{formatMoney(part)}</td>)}<td>{formatMoney(sum(v.parts))}</td></tr>)}
-          {!snapshot.vouchers.some((v) => !v.off) && <Empty />}
+      <Panel title="سجل سندات القبض والصرف">
+        <DataTable headers={["رقم السند", "النوع", "الحساب", "التاريخ", "طريقة الدفع", "الخزينة / البنك", "المبلغ", "الحالة", "الإجراءات"]}>
+          {vouchers.map((voucher) => <tr key={voucher.id}>
+            <td>{voucher.code || voucher.id.slice(-8)}</td><td>{voucher.type}</td>
+            <td>{snapshot.parties.find((party) => party.id === voucher.partyId)?.n || "حساب غير موجود"}</td>
+            <td>{dateText(voucher.date)}</td><td>{voucher.methodName || "—"}</td>
+            <td>{voucher.treasuryName || snapshot.treasuries.find((treasury) => treasury.id === voucher.treasuryId)?.name || "—"}</td>
+            <td>{formatMoney(sum(voucher.parts.map(Number)))}</td><td>{voucher.off || voucher.cancelledAt ? "ملغي" : "تمت"}</td>
+            <td><Action type="button" kind="secondary" onClick={() => setSelectedId(voucher.id)}>عرض / PDF</Action>{!voucher.off && !voucher.cancelledAt && <Action type="button" kind="danger" onClick={() => void cancel(voucher)}>إلغاء وعكس</Action>}</td>
+          </tr>)}
+          {!vouchers.length && <Empty>لا توجد سندات مسجلة.</Empty>}
         </DataTable>
       </Panel>
+      {selectedVoucher && <div className="erp-modal-backdrop"><div className="erp-modal" role="dialog" aria-modal="true" aria-label="عرض سند مالي">
+        <div className="erp-form-grid no-print"><Field label="قالب المستند"><SelectInput value={selectedTemplate?.id || ""} onChange={(event) => setTemplateId(event.target.value)}>{generalTemplates.map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}</SelectInput></Field></div>
+        <div id="voucherPrintArea" dir="rtl" style={{background:"#fff",color:"#111",padding:24,borderRadius:10}}>
+          <h2 style={{textAlign:"center"}}>{selectedVoucher.type}</h2>
+          <p style={{textAlign:"center"}}>رقم السند: {selectedVoucher.code || selectedVoucher.id.slice(-8)}</p>
+          <div className="erp-form-grid">
+            <p>الحساب: {snapshot.parties.find((party) => party.id === selectedVoucher.partyId)?.n || "—"}</p>
+            <p>التاريخ: {dateText(selectedVoucher.date)}</p>
+            <p>طريقة الدفع: {selectedVoucher.methodName || "—"}</p>
+            <p>الخزينة / البنك: {selectedVoucher.treasuryName || "—"}</p>
+            <p>المبلغ: {formatMoney(sum(selectedVoucher.parts.map(Number)))}</p>
+            <p>البيان: {selectedVoucher.note || "—"}</p>
+            <p>المستخدم: {selectedVoucher.createdBy || "—"}</p>
+            <p>الحالة: {selectedVoucher.off || selectedVoucher.cancelledAt ? "ملغي" : "تمت"}</p>
+          </div>
+          <div style={{display:"grid",gridTemplateColumns:"1fr auto 1fr",gap:16,alignItems:"end",marginTop:40}}>
+            <p style={{textAlign:"center"}}>التوقيع الأول: <b>{selectedTemplate?.signatureLeft || "________________"}</b></p>
+            {selectedTemplate?.stampDataUrl && <img src={selectedTemplate.stampDataUrl} alt="ختم المنشأة" style={{width:100,height:100,objectFit:"contain"}}/>}
+            <p style={{textAlign:"center"}}>التوقيع الثاني: <b>{selectedTemplate?.signatureRight || "________________"}</b></p>
+          </div>
+          {selectedTemplate?.footerText && <p style={{textAlign:"center",marginTop:24}}>{selectedTemplate.footerText}</p>}
+        </div>
+        <div className="erp-form-actions no-print"><Action type="button" kind="secondary" onClick={() => void printDocument()}>طباعة</Action><Action type="button" onClick={() => void saveDocumentPdf()}>PDF</Action><Action type="button" kind="secondary" onClick={() => setSelectedId("")}>إغلاق</Action></div>
+      </div></div>}
       {messageBox()}
     </>;
   }
