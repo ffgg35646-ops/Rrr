@@ -388,6 +388,15 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
 
 function operationPageForPermission(snapshot: ShopSnapshot, operation: ShopOperation): string | null {
   const type = operation.type;
+  if (type === "invoice.create") {
+    const invoice = operation.payload?.invoice && typeof operation.payload.invoice === "object"
+      ? operation.payload.invoice as Record<string, unknown> : {};
+    return invoice.shiftId ? "نقاط البيع" : "إضافة فاتورة";
+  }
+  if (type === "invoice.cancel" || type === "invoice.replace") {
+    const invoice = snapshot.docs.find((entry) => entry.id === String(operation.payload?.invoiceId || ""));
+    if (invoice?.shiftId) return "نقاط البيع";
+  }
   const fixed: Record<string, string> = {
     sale: "إضافة فاتورة", "invoice.create": "إضافة فاتورة", "invoice.cancel": "مرتجع مبيعات", "invoice.replace": "مرتجع مبيعات",
     "quote.save": "عروض الأسعار", "quote.delete": "عروض الأسعار", "quote.convert": "عروض الأسعار",
@@ -631,8 +640,11 @@ export function restrictSnapshotForAccess(snapshot: ShopSnapshot, access: Access
     result.docs = []; result.quotes = []; result.deliveryOrders = []; result.clothingPromotions = [];
   }
   if (!canView("المشتريات")) result.purchaseOrders = [];
+  if (!canView("المنتجات") && !canView("المخزون")) {
+    result.items = []; result.categories = [];
+  }
   if (!canView("المخزون")) {
-    result.items = []; result.categories = []; result.stockRequests = []; result.counts = [];
+    result.stockRequests = []; result.counts = [];
     result.stockLog = []; result.moves = []; result.lowStockCount = 0;
   }
   if (!canView("العملاء")) { result.parties = result.parties.filter((party) => party.id === "party-cash" || party.id === "party-supplier-cash").map((party) => ({ ...party, bal: 0 })); result.partyLog = []; result.receivables = 0; result.payables = 0; }
