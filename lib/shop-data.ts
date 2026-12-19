@@ -5477,6 +5477,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const outstanding = !isReturn
         ? Math.round((amount - (paymentParts ? paidTotal : account >= 0 ? amount : 0)) * 100) / 100
         : 0;
+      const returnBalanceBranchId = isReturn && doc.refId
+        ? String(state.docs.find((entry) => entry.id === doc.refId)?.branchId || branchId)
+        : branchId;
       let returnDueOffset = 0;
       if (isReturn && doc.refId) {
         const sourceInvoice = state.docs.find((entry) => entry.id === doc.refId && entry.partyId === party.id);
@@ -5604,8 +5607,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           addLedger(state, { ...operation, id: operation.id + "-return-refund-" + index }, accountIndex, -value, doc.name + " · رد للعميل " + party.n, docDate);
         });
         if (returnDueOffset > 0) {
-          changePartyBalance(state, party, branchId, -returnDueOffset);
-          addPartyMovement(state, operation, party, -returnDueOffset, doc.name + " · تسوية رصيد الفاتورة الأصلية", docDate, branchId);
+          changePartyBalance(state, party, returnBalanceBranchId, -returnDueOffset);
+          addPartyMovement(state, operation, party, -returnDueOffset, doc.name + " · تسوية رصيد الفاتورة الأصلية", docDate, returnBalanceBranchId);
         }
       } else if (account >= 0) {
         const cashDirection = isSale ? 1 : -1;
@@ -5615,8 +5618,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         state.balances[account] += signedCash;
         if (signedCash !== 0) addLedger(state, operation, account, signedCash, doc.name + " · " + party.n, docDate);
         if (isReturn && returnDueOffset > 0) {
-          changePartyBalance(state, party, branchId, -returnDueOffset);
-          addPartyMovement(state, operation, party, -returnDueOffset, doc.name + " · تسوية رصيد الفاتورة الأصلية", docDate, branchId);
+          changePartyBalance(state, party, returnBalanceBranchId, -returnDueOffset);
+          addPartyMovement(state, operation, party, -returnDueOffset, doc.name + " · تسوية رصيد الفاتورة الأصلية", docDate, returnBalanceBranchId);
         }
       } else {
         const partyChange = isReturn ? -amount : amount;
