@@ -3691,15 +3691,36 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
             amount: Math.round(Math.min(Number(loan.monthly || 0), Number(loan.remaining ?? Math.max(0, Number(loan.amount || 0) - Number(loan.paid || 0)))) * 100) / 100
           }))
           .filter((row) => row.amount > 0);
+        const monthStartValue = month + "-01";
+        const monthEndValue = new Date(Date.UTC(Number(month.slice(0,4)), Number(month.slice(5,7)), 0)).toISOString().slice(0,10);
+        const leaveTypeSettings = Array.isArray((hrSettings as Record<string, unknown> | undefined)?.leaveTypes) ? (hrSettings as Record<string, unknown>).leaveTypes as Array<Record<string, unknown>> : [];
+        const approvedLeaves = state.hrms.leaves.filter(leave => leave.employeeId === employee.id && leave.status === "معتمد" && String(leave.from || "") <= monthEndValue && String(leave.to || "") >= monthStartValue);
+        const roundedLeaveDeduction = Math.round(approvedLeaves.reduce((sum, leave) => {
+          const leaveType = leaveTypeSettings.find(item => String(item.name || "") === String(leave.type || ""));
+          const pay = String(leaveType?.pay || (String(leave.type || "").includes("بدون أجر") ? "بدون أجر" : "بأجر كامل"));
+          const paidPercent = pay === "بدون أجر" ? 0 : pay === "بأجر جزئي" ? Math.max(0, Math.min(100, Number(leaveType?.paidPercent ?? 75))) : 100;
+          const from = new Date(String(leave.from || "") + "T00:00:00Z");
+          const to = new Date(String(leave.to || "") + "T00:00:00Z");
+          const monthStartDate = new Date(monthStartValue + "T00:00:00Z");
+          const monthEndDate = new Date(monthEndValue + "T00:00:00Z");
+          const overlapStart = Math.max(from.getTime(), monthStartDate.getTime());
+          const overlapEnd = Math.min(to.getTime(), monthEndDate.getTime());
+          const overlapDays = overlapEnd < overlapStart ? 0 : Math.floor((overlapEnd - overlapStart) / 86400000) + 1;
+          const totalDays = Math.max(1, Number(leave.days || 0));
+          const days = Math.min(totalDays, overlapDays);
+          return sum + ((basic + allowances) / 30) * days * (1 - paidPercent / 100);
+        }, 0) * 100) / 100;
         const loanDeductionTotal = loanDeductions.reduce((sum, row) => sum + row.amount, 0);
-        const deductions = Math.round((contractDeductions + loanDeductionTotal) * 100) / 100;
+        const deductions = Math.round((contractDeductions + loanDeductionTotal + roundedLeaveDeduction) * 100) / 100;
         const gross = Math.round((basic + allowances) * 100) / 100;
         const net = Math.round((gross - deductions) * 100) / 100;
-        if (net <= 0) throw new Error("إجمالي الخصومات بما فيها أقساط السلف يتجاوز الراتب المستحق لأحد الموظفين.");
+        const salaryItemsForPayroll = salaryItems.map(item=>({...item,amount:Math.round(Number(item.amount||0)*proration*100)/100}));
+        if (roundedLeaveDeduction > 0) salaryItemsForPayroll.push({id:"leave-deduction-"+employee.id,name:"خصم الإجازات",kind:"deduction",calculationType:"fixed",amount:roundedLeaveDeduction,accountCode:"2104"});
+        if (net <= 0) throw new Error("إجمالي الخصومات بما فيها الإجازات وأقساط السلف يتجاوز الراتب المستحق لأحد الموظفين.");
         return {
           id: operation.id + "-" + employee.id, employeeId: employee.id, month, runId: operation.id, runName, dueDate,
           branchId: String(employee.branchId || ""), department: String(contract?.department || employee.department || ""),
-          basic, allowances, deductions, gross, net, loanDeductions, salaryItems: salaryItems.map(item=>({...item,amount:Math.round(Number(item.amount||0)*proration*100)/100})), prorationDays, prorationFactor: proration,
+          basic, allowances, deductions, gross, net, loanDeductions, salaryItems: salaryItemsForPayroll, prorationDays, prorationFactor: proration,
           runCriteria, runBranch, runDepartment, contractId: contract?.id || "",
           status: "مسودة", createdAt: operation.createdAt
         };
