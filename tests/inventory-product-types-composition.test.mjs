@@ -37,6 +37,38 @@ test("product description, image and tax settings persist on the saved item", ()
   assert.equal(saved.taxId, "vat-standard");
 });
 
+test("sales quote conversion validates edited quantity price and unit before posting once", () => {
+  let state = addStockItem(createDefaultSnapshot(), "quote-edit-item", "QUOTE-ITEM", 10, 5, "622000000098");
+  state = run(state, "quote-edit-customer", "party.save", { party: {
+    id: "quote-edit-customer", n: "عميل عرض السعر", phone: "", c: 1, bal: 0, branchId: "branch-main"
+  }});
+  state = run(state, "quote-edit-save", "quote.save", { quote: {
+    id: "quote-edit", code: "QT-TEST-001", partyId: "quote-edit-customer", branchId: "branch-main",
+    cart: [{ itemId: "quote-edit-item", q: 1, p: 10, cost: 5, unit: "قطعة", branchId: "branch-main" }],
+    disc: 0, invoiceDiscountAmount: 0, taxAmount: 0, taxIncludedAmount: 0, total: 10,
+    date: "2026-12-16", status: "مفتوح", createdAt: at
+  }});
+  state = run(state, "quote-edit-convert", "quote.convert", {
+    quoteId: "quote-edit", invoiceDate: "2026-12-16", pay: -1,
+    quoteUpdates: {
+      cart: [{ itemId: "quote-edit-item", q: 2, p: 12, cost: 5, unit: "علبة", branchId: "branch-main" }],
+      disc: 0, invoiceDiscountAmount: 0, taxAmount: 0, taxIncludedAmount: 0, total: 24
+    }
+  });
+  const quote = state.quotes.find((entry) => entry.id === "quote-edit");
+  const invoice = state.docs.find((entry) => entry.quoteId === "quote-edit");
+  assert.equal(quote.status, "محول إلى فاتورة");
+  assert.equal(invoice.total, 24);
+  assert.equal(invoice.cart[0].q, 2);
+  assert.equal(invoice.cart[0].p, 12);
+  assert.equal(invoice.cart[0].unit, "علبة");
+  assert.equal(state.items.find((entry) => entry.id === "quote-edit-item").stock["branch-main"], 8);
+  assert.equal(state.journalEntries.some((entry) => entry.id === "invoice-journal:" + invoice.id), true);
+  assert.throws(() => run(state, "quote-edit-convert-again", "quote.convert", {
+    quoteId: "quote-edit", invoiceDate: "2026-12-16", pay: -1
+  }), /بالفعل/);
+});
+
 test("composite recipes reject self references, services and duplicate component rows", () => {
   let state = addStockItem(createDefaultSnapshot(), "part-one", "PART-1", 10, 5, "622000000002");
   assert.throws(() => run(state, "save-invalid-self", "item.save", { item: {
