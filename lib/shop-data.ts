@@ -5531,7 +5531,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (direction < 0 && amount > Number(state.balances[expense.account] || 0)) throw new Error("لا يمكن عكس العملية لأن رصيد الحساب لا يكفي.");
       state.balances[expense.account] = Math.round((Number(state.balances[expense.account] || 0) + direction * amount) * 100) / 100;
       if (expense.kind === "مصروف") state.exp = Math.max(0, Math.round((state.exp - Number(expense.amount || 0)) * 100) / 100);
-      addLedger(state, operation, expense.account, direction * amount, "إلغاء " + expense.kind + " · " + expense.category, String(expense.date || today()));
+      addLedger(state, operation, expense.account, direction * amount, "إلغاء " + expense.kind + " · " + expense.category, String(opDate).slice(0, 10));
       addTransaction(state, operation, "إلغاء " + expense.kind, expense.category, expense.account, amount);
       const original = state.journalEntries.find((entry) => entry.id === "expense-journal:" + expense.id);
       if (original && !state.journalEntries.some((entry) => entry.reversalOf === original.id)) {
