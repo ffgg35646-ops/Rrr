@@ -125,7 +125,7 @@ test("invoice stock is held for warehouse approval and cancellation reverses onl
   state = run(state, "stock.request.approve", { requestId: request.id, decidedBy: "keeper", approvedQuantities: [1] }, "warehouse-sale-approve-half");
   assert.equal(state.items.find(item => item.id === "all-invoice-types-item").stock["branch-main"], 9);
   assert.equal(state.stockRequests.find(row => row.id === request.id).status, "تمت الموافقة جزئياً");
-  state = run(state, "invoice.cancel", { invoiceId: "warehouse-sale", cancelledBy: "admin" }, "warehouse-sale-cancel");
+  state = run(state, "invoice.cancel", { invoiceId: "warehouse-sale", cancelledBy: "admin", reason: "اختبار عكس الكمية المعتمدة" }, "warehouse-sale-cancel");
   assert.equal(state.items.find(item => item.id === "all-invoice-types-item").stock["branch-main"], 10);
   assert.equal(state.stockRequests.find(row => row.id === request.id).status, "مرفوضة");
 });
