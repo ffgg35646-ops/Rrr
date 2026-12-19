@@ -87,7 +87,7 @@ export async function POST(request: Request) {
       user = { ...user, accountId, storeId, legacyOwner: true };
     }
 
-    if (!user.businessDomainKey && user.accountId && user.storeId) {
+    if ((!user.businessDomainKey || !user.businessStoreName || !user.businessSpecialization) && user.accountId && user.storeId) {
       const accountAdmin = await users.findOne({
         accountId: user.accountId, storeId: user.storeId,
         role: { $in: ["owner", "admin"] }, businessDomainKey: { $exists: true, $ne: "" }
