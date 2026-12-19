@@ -4917,8 +4917,8 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
       (!reportBranchId || String(entry.branchId || snapshot.parties.find((party) => party.id === entry.partyId)?.branchId || primaryBranchId) === reportBranchId));
     const activeParties = snapshot.parties.filter((party) => !party.off && (!reportBranchId || isPartyAvailableInBranch(snapshot, party, reportBranchId)));
     const activeItems = snapshot.items.filter((item) => !item.off && (!reportBranchId || isItemAvailableInBranch(snapshot, item, reportBranchId)));
-    const reportPartyBalance = (party: ShopSnapshot["parties"][number]) => reportBranchId ? getPartyBranchBalance(snapshot, party, reportBranchId) : reportPartyBalance(party);
-    const reportStockFor = (item: ShopItem) => reportBranchId ? getItemStock(item, reportBranchId) : reportStockFor(item);
+    const reportPartyBalance = (party: ShopSnapshot["parties"][number]) => reportBranchId ? getPartyBranchBalance(snapshot, party, reportBranchId) : party.bal;
+    const reportStockFor = (item: ShopItem) => reportBranchId ? getItemStock(item, reportBranchId) : getItemStock(item);
     const payName = (pay: number | null) => pay === -1 ? "آجل" : pay === null ? "غير محدد" : ACCOUNTS[pay] || "غير محدد";
     const row = (id: string, group: string, cells: Array<string | number>, amount = 0): QueryDataRow => ({
       id, group, cells: cells.map((cell) => String(cell)), amount: Number(amount) || 0
