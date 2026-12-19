@@ -325,6 +325,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
   const enableSalesResponsible = salesSettings.enableSalesResponsible === true;
   const showCustomerPurchaseNumbers = salesSettings.showCustomerPurchaseNumbers === true;
   const allowBelowCostSale = salesSettings.allowBelowCostSale === true;
+  const enableMinimumSalePrice = salesSettings.enableMinimumSalePrice === true;
   const enableSettlement = salesSettings.enableSettlement === true;
   const accountingSettings = preferences.accounting && typeof preferences.accounting === "object" ? preferences.accounting as Record<string, unknown> : {};
   const enableCostCenters = accountingSettings.enableCostCenters === true;
@@ -950,6 +951,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       enableSalesResponsible={isSaleInvoice && enableSalesResponsible}
       showCustomerPurchaseNumbers={isSaleInvoice && showCustomerPurchaseNumbers}
       allowBelowCostSale={isSaleInvoice && allowBelowCostSale}
+      enableMinimumSalePrice={isSaleInvoice && enableMinimumSalePrice}
       enableSettlement={isSaleInvoice && enableSettlement}
       defaultPaymentAccount={defaultPaymentAccount}
       paymentMethods={paymentMethodsForUI}
