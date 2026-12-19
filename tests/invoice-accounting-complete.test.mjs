@@ -113,6 +113,46 @@ test("sales, purchases and both return types create balanced linked journals", (
   assert.equal(state.balances[0], 100);
 });
 
+test("sales returns refund each original payment method and reverse the same cash and bank balances", () => {
+  let state = seededState();
+  state.balances[1] = 100;
+  const sale = makeInvoice({
+    id: "split-refund-sale",
+    code: "SPLIT-REFUND-SALE",
+    total: 20,
+    pay: 0,
+    paymentParts: [
+      { account: 0, amount: 10, methodName: "نقدي" },
+      { account: 1, amount: 10, methodName: "شبكة" }
+    ]
+  });
+  state = run(state, "invoice.create", { invoice: sale }, "split-refund-sale-create");
+  assert.equal(state.balances[0], 110);
+  assert.equal(state.balances[1], 110);
+
+  const returned = makeInvoice({
+    id: "split-refund-return",
+    code: "SPLIT-REFUND-RETURN",
+    name: "مرتجع مبيعات",
+    refId: sale.id,
+    total: 20,
+    pay: 0,
+    paymentParts: [
+      { account: 0, amount: 10, methodName: "نقدي" },
+      { account: 1, amount: 10, methodName: "شبكة" }
+    ],
+    returnDueOffset: 0,
+    reason: "رد المبلغ إلى وسائل الدفع الأصلية"
+  });
+  state = run(state, "invoice.create", { invoice: returned }, "split-refund-return-create");
+  assert.equal(state.balances[0], 100);
+  assert.equal(state.balances[1], 100);
+  const journal = state.journalEntries.find((entry) => entry.sourceDocumentId === returned.id);
+  assertBalanced(journal);
+  assert.equal(journal.lines.find((line) => line.account === "1101").credit, 10);
+  assert.equal(journal.lines.find((line) => line.account === "1102").credit, 10);
+});
+
 test("invoice stock is held for warehouse approval and cancellation reverses only the approved quantity", () => {
   let state = seededState();
   state.users.push({ id: "invoice-storekeeper", n: "أمين", user: "keeper", branchId: "branch-main", phone: "", email: "", role: "أمين" });
