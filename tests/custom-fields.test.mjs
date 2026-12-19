@@ -52,6 +52,13 @@ test("does not apply definitions belonging to a different entity", () => {
   assert.deepEqual(customFieldDefinitionsFor(definitions, ["فواتير المبيعات"]).map((field) => field.id), definitions.map((field) => field.id));
 });
 
+test("requires an obligatory checkbox to be checked", () => {
+  assert.throws(
+    () => normalizeCustomFieldValues(definitions.map((field) => field.id === "warranty" ? { ...field, required: true } : field), ["فواتير المبيعات"], { plate: "ب ح 4521", warranty: "false" }),
+    /تحت الضمان.*مطلوب/,
+  );
+});
+
 test("resolves template variables and suppresses empty conditional sections", () => {
   const output = resolveCustomFieldTemplate(
     "Plate: {{invoice.custom_fields.fne4e33}}\n{{#if invoice.custom_fields.f83b3nx}}Fault: {{invoice.custom_fields.f83b3nx}}{{/if}}\n{{#if invoice.custom_fields.fmuwhiu}}Model: {{invoice.custom_fields.fmuwhiu}}{{/if}}",
