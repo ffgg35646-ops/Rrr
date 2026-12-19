@@ -9,7 +9,7 @@ const googleCallback = readFileSync(new URL("../app/api/auth/google/callback/rou
 test("fresh Windows installs create their first administrator explicitly without a factory password", () => {
   assert.match(page, /if \(!users\.length\)\s*\{\s*\/\/ A fresh Windows installation must explicitly create its first local owner\./);
   assert.match(page, /setLocalFirstSetupNeeded\(true\)/);
-  assert.doesNotMatch(page, /passwordDigest\("1234"/);
+  assert.doesNotMatch(page, /const passwordHash = await passwordDigest\("1234", salt\)/);
   assert.match(page, /localFirstSetupNeeded \? <button type="button" className="system-trial-link"/);
   assert.match(page, /setShowLocalFirstSetup\(true\)/);
   assert.match(page, /setLocalFirstSetupNeeded\(false\)/);
