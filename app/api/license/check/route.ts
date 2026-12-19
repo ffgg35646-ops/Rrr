@@ -3,7 +3,7 @@ import type { Document } from "mongodb";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
-import { getActiveDevice, hashSecret, newSecret } from "@/lib/device-sync-auth";
+import { getActiveDevice, hashSecret } from "@/lib/device-sync-auth";
 import { type LicenseDeviceRecord, type LicensePlatform, licenseDeviceKey } from "@/lib/license-device";
 
 export const runtime = "nodejs";
@@ -122,10 +122,13 @@ export async function POST(request: Request) {
     let deviceToken: string | undefined;
     if (platform === "windows" && status === "active" && record.linkStatus === "linked" &&
         record.accountId && record.storeId && record.deviceSecretHash === hashSecret(deviceSecret)) {
-      deviceToken = newSecret();
+      // The device secret is already unique to this Windows installation.
+      // Use it as the stable sync bearer so a later check cannot invalidate an
+      // active session by rotating a token that another request just received.
+      deviceToken = deviceSecret;
       await devices.updateOne(
         { _id: key, deviceSecretHash: hashSecret(deviceSecret), linkStatus: "linked", blockedAt: { $exists: false } },
-        { $set: { syncTokenHash: hashSecret(deviceToken), syncTokenIssuedAt: now, accountId: record.accountId, storeId: record.storeId } }
+        { $set: { syncTokenHash: hashSecret(deviceToken), accountId: record.accountId, storeId: record.storeId } }
       );
     }
 
