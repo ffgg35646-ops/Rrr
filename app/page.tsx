@@ -879,7 +879,8 @@ export default function HomePage() {
         if (!desktop && window.location.hash.startsWith("#google_session=")) {
           try {
             const encoded = window.location.hash.slice("#google_session=".length);
-            const binary = window.atob(encoded.replace(/-/g, "+").replace(/_/g, "/"));
+            const base64 = encoded.replace(/-/g, "+").replace(/_/g, "/");
+            const binary = window.atob(base64 + "=".repeat((4 - base64.length % 4) % 4));
             const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
             const googleSession = JSON.parse(new TextDecoder().decode(bytes)) as AuthSession;
             if (!googleSession.token || !googleSession.user?.id || !googleSession.user?.username) throw new Error("جلسة Google غير مكتملة.");
