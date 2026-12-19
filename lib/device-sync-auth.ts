@@ -5,17 +5,57 @@ export const hashSecret = (value: string) => createHash("sha256").update(value).
 export const newSecret = (bytes = 32) => randomBytes(bytes).toString("base64url");
 
 export async function getActiveDevice(request: Request) {
-  const value = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+  const value = (request.headers.get("authorization") || "").replace(/^Bearer\\s+/i, "");
   if (!value || value.length > 256) return null;
   const tokenHash = hashSecret(value);
-  const link = await (await getDb()).collection("device_links").findOne({
+  const db = await getDb();
+
+  const legacyLink = await db.collection("device_links").findOne({
     tokenHash, status: "active", revokedAt: { $exists: false }
   });
-  if (!link || !link.accountId || !link.storeId || !link.deviceId) return null;
-  const db = await getDb();
+  if (legacyLink?.accountId && legacyLink?.storeId && legacyLink?.deviceId) {
+    const ownerFilter = {
+      accountId: String(legacyLink.accountId),
+      storeId: String(legacyLink.storeId),
+      active: { $ne: false }
+    };
+    const owner = await db.collection("users").findOne(
+      { ...ownerFilter, role: "owner" },
+      { projection: { username: 1 } }
+    );
+    const admin = owner ? null : await db.collection("users").findOne(
+      { ...ownerFilter, role: "admin" },
+      { projection: { username: 1 } }
+    );
+    const username = String(owner?.username || admin?.username || legacyLink.username || "admin");
+    await db.collection("device_links").updateOne(
+      { _id: legacyLink._id, status: "active" },
+      { $set: { lastSeenAt: new Date(), username } }
+    );
+    return {
+      accountId: String(legacyLink.accountId),
+      storeId: String(legacyLink.storeId),
+      deviceId: String(legacyLink.deviceId),
+      username
+    };
+  }
+
+  // Windows sync bearer for devices linked by activating the same lifetime
+  // license code on both platforms. The raw token is only sent to Windows;
+  // only its hash is stored.
+  const licensed = await db.collection("license_devices").findOne({
+    syncTokenHash: tokenHash,
+    platform: "windows",
+    status: "active",
+    linkStatus: "linked",
+    activatedAt: { $exists: true },
+    blockedAt: { $exists: false }
+  });
+  if (!licensed?.accountId || !licensed?.storeId || !licensed?.deviceId) return null;
+
   const ownerFilter = {
-    accountId: String(link.accountId),
-    storeId: String(link.storeId),
+    accountId: String(licensed.accountId),
+    storeId: String(licensed.storeId),
     active: { $ne: false }
   };
   const owner = await db.collection("users").findOne(
@@ -26,12 +66,17 @@ export async function getActiveDevice(request: Request) {
     { ...ownerFilter, role: "admin" },
     { projection: { username: 1 } }
   );
-  const username = String(owner?.username || admin?.username || link.username || "admin");
-  await db.collection("device_links").updateOne(
-    { _id: link._id, status: "active" },
+  const username = String(owner?.username || admin?.username || licensed.username || "admin");
+  await db.collection("license_devices").updateOne(
+    { _id: licensed._id, syncTokenHash: tokenHash },
     { $set: { lastSeenAt: new Date(), username } }
   );
-  return { accountId: String(link.accountId), storeId: String(link.storeId), deviceId: String(link.deviceId), username };
+  return {
+    accountId: String(licensed.accountId),
+    storeId: String(licensed.storeId),
+    deviceId: String(licensed.deviceId),
+    username
+  };
 }
 
 export function safeEqualHex(a: string, b: string) {

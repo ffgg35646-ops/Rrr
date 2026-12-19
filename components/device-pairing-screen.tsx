@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { localDb, type AuthSession } from "@/lib/local-db";
 
 type Props = { session: AuthSession; onSessionUpdate: (session: AuthSession) => void };
-type PairedDevice = { deviceId: string; label: string; online: boolean; lastSeenAt: string | null; createdAt: string | null };
+type PairedDevice = { deviceId: string; label: string; online: boolean; lastSeenAt: string | null; createdAt: string | null; canUnlink?: boolean };
 const randomText = (bytes = 32) => Array.from(crypto.getRandomValues(new Uint8Array(bytes))).map(v => v.toString(16).padStart(2, "0")).join("");
 
 async function deviceIdentity() {
@@ -95,30 +95,32 @@ export default function DevicePairingScreen({ session, onSessionUpdate }: Props)
   return <section dir="rtl" style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: 14, padding: 20, display: "grid", gap: 14 }}>
     <div>
       <h2 style={{ margin: "0 0 6px" }}>الأجهزة المرتبطة</h2>
-      <p style={{ margin: 0, color: "#667085", lineHeight: 1.8 }}>يمكن ربط أكثر من جهاز Windows بالحساب نفسه. كل جهاز يحتفظ بقاعدة بياناته المحلية ويرسل عملياته إلى قاعدة المتجر المشتركة.</p>
+      <p style={{ margin: 0, color: "#667085", lineHeight: 1.8 }}>يمكن ربط أجهزة Windows بالحساب نفسه باستخدام أكواد التفعيل. كل جهاز يحتفظ بنسخة محلية؛ وعند بدء التحديث من أحد الطرفين تُستبدل نسخة الطرف الآخر بالكامل ببيانات المصدر.</p>
     </div>
     {desktop ? <div style={{ padding: 14, background: "#eff6ff", borderRadius: 9, lineHeight: 1.9 }}>
-      <b>هذه نسخة محلية مستقلة</b>
-      <p style={{ margin: "6px 0 0" }}>بيانات البرنامج والمستخدمون محفوظون على هذا الكمبيوتر. هذه النسخة لا تتصل بالسحابة ولا تحتاج إلى الإنترنت؛ لذلك ربط الأجهزة والمزامنة غير مفعّلين فيها.</p>
+      <b>ربط هذا الكمبيوتر بالموقع</b>
+      <p style={{ margin: "6px 0 0" }}>يظل تسجيل الدخول والمستخدمون محليين على هذا الكمبيوتر. لإكمال الربط، أدخل نفس كود التفعيل المستخدم لحساب الموقع في شاشة الترخيص على Windows. لا يوجد كود ربط منفصل. بعد تفعيل الطرفين يمكن مزامنة البيانات بالكامل في الاتجاه الذي يبدأ منه التحديث.</p>
     </div> : <>
       <div style={{ padding: 12, background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 9, lineHeight: 1.8 }}>
-        إصدار Windows الحالي مستقل ويعمل دون اتصال؛ لذلك لا ينشئ أكواد ربط ولا يزامن مع السحابة. يمكنك مراجعة سجلات الأجهزة القديمة وفك ربطها من هنا، دون حذف أي بيانات محلية.
+        يتم ربط Windows بالموقع تلقائيًا عند تفعيل الطرفين بنفس كود الترخيص. لا تنشئ كود ربط منفصلًا؛ احتفظ بكود التفعيل وأدخله على الطرف الآخر.
       </div>
       <div style={{ display: "grid", gap: 9 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
           <b>أجهزة Windows المرتبطة ({devices.length})</b>
-          <button disabled={busy || !devices.length} onClick={() => void unlink()} style={{ ...button, background: "#a72d2d", padding: "8px 10px" }}>فك ربط الكل</button>
+          <button disabled={busy || !devices.some(device => device.canUnlink !== false)} onClick={() => void unlink()} style={{ ...button, background: "#a72d2d", padding: "8px 10px" }}>فك ربط الأجهزة القديمة</button>
         </div>
         {devices.map(device => <div key={device.deviceId} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", padding: 12, background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 9 }}>
           <div>
             <b>{device.label}</b>
             <small style={{ display: "block", color: device.online ? "#027a48" : "#667085", marginTop: 4 }}>{device.online ? "متصل الآن" : "غير متصل"}{device.lastSeenAt ? " · آخر اتصال " + new Date(device.lastSeenAt).toLocaleString("ar-EG") : ""}</small>
           </div>
-          <button disabled={busy} onClick={() => void unlink(device.deviceId)} style={{ ...button, background: "#a72d2d", padding: "8px 11px" }}>فك الربط</button>
+          {device.canUnlink !== false
+            ? <button disabled={busy} onClick={() => void unlink(device.deviceId)} style={{ ...button, background: "#a72d2d", padding: "8px 11px" }}>فك الربط</button>
+            : <small style={{ color: "#027a48" }}>مرتبط بكود التفعيل نفسه</small>}
         </div>)}
         {!devices.length && <small style={{ color: "#667085" }}>لا توجد أجهزة نشطة مرتبطة بالحساب حتى الآن.</small>}
       </div>
-      <small style={{ color: "#667085" }}>فك ربط جهاز يوقف مزامنته فقط ولا يحذف البيانات المحفوظة عليه أو على السحابة.</small>
+      <small style={{ color: "#667085" }}>الأجهزة المرتبطة بكود التفعيل تظهر هنا بحالة الربط. زر فك الربط مخصص لسجلات الاقتران القديمة ولا يحذف البيانات.</small>
     </>}
     {message && <p role="status" style={{ margin: 0, color: "#175cd3", lineHeight: 1.7 }}>{message}</p>}
   </section>;

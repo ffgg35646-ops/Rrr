@@ -119,9 +119,23 @@ export async function POST(request: Request) {
     else if (record.trialEndsAt.getTime() <= now.getTime()) status = "activation_required";
     await devices.updateOne({ _id: key, blockedAt: { $exists: false } }, { $set: { status } });
 
+    let deviceToken: string | undefined;
+    if (platform === "windows" && status === "active" && record.linkStatus === "linked" &&
+        record.accountId && record.storeId && record.deviceSecretHash === hashSecret(deviceSecret)) {
+      // The device secret is already unique to this Windows installation.
+      // Use it as the stable sync bearer so a later check cannot invalidate an
+      // active session by rotating a token that another request just received.
+      deviceToken = deviceSecret;
+      await devices.updateOne(
+        { _id: key, deviceSecretHash: hashSecret(deviceSecret), linkStatus: "linked", blockedAt: { $exists: false } },
+        { $set: { syncTokenHash: hashSecret(deviceToken), accountId: record.accountId, storeId: record.storeId } }
+      );
+    }
+
     return licenseJson(request, {
       status,
       platform,
+      ...(deviceToken ? { deviceToken } : {}),
       username,
       firstSeenAt: record.firstSeenAt,
       trialEndsAt: record.trialEndsAt,

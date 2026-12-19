@@ -158,6 +158,11 @@ function syncBearerForSession(session: AuthSession) {
   return session.token || session.deviceToken || "";
 }
 
+function canReplaceTenantSnapshot(session: AuthSession) {
+  if (session.localUser) return Boolean(session.deviceOwner && !session.remoteStaff);
+  return ["owner", "admin"].includes(String(session.user.role || "").trim().toLowerCase());
+}
+
 async function passwordDigest(password: string, salt: string) {
   const enc = new TextEncoder();
   const key = await window.crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
@@ -366,6 +371,14 @@ export default function HomePage() {
       setLicenseStatus(status);
       setLicenseTrialEndsAt(data.trialEndsAt || "");
       setLicenseLinkStatus(data.linkStatus || "");
+      if (platform === "windows" && session.localUser && session.deviceOwner &&
+          typeof data.deviceToken === "string" && data.deviceToken.length > 20 &&
+          session.deviceToken !== data.deviceToken) {
+        const updatedSession: AuthSession = { ...session, deviceToken: data.deviceToken, offline: false };
+        await db.kv.put({ key: "deviceToken", value: data.deviceToken });
+        await db.kv.put({ key: "auth", value: updatedSession });
+        setAuth(updatedSession);
+      }
       await db.kv.put({ key: "licenseState", value: {
         status, trialEndsAt: data.trialEndsAt || null, activatedAt: data.activatedAt || null, linkStatus: data.linkStatus || null,
         checkedAt: data.checkedAt || new Date().toISOString()
@@ -472,12 +485,57 @@ export default function HomePage() {
       const savedDevice = await db.kv.get("deviceId");
       const deviceId = typeof savedDevice?.value === "string" ? savedDevice.value : makeId();
       if (!savedDevice?.value) await db.kv.put({ key: "deviceId", value: deviceId });
+      if (canReplaceTenantSnapshot(session)) {
+        if (session.localUser && session.deviceOwner) {
+          const localStaff = (await db.localUsers.toArray()).filter(user =>
+            !["admin", "owner"].includes(String(user.role || "").trim().toLowerCase())
+          );
+          const staffResponse = await fetch("/api/staff-users/sync", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId },
+            body: JSON.stringify({ users: localStaff })
+          });
+          const staffData = await staffResponse.json();
+          if (!staffResponse.ok) throw new Error(staffData.error || "تعذر مزامنة حسابات الموظفين إلى الموقع.");
+          await db.transaction("rw", db.localUsers, async () => {
+            for (const user of localStaff) await db.localUsers.update(user.id, { remoteUsername: "", updatedAt: new Date().toISOString() });
+          });
+          setLocalUsers((await db.localUsers.toArray()).filter(user => user.active).sort((a,b)=>a.username.localeCompare(b.username)));
+        }
+        const stored = await db.kv.get("snapshot");
+        const outgoing = normaliseSnapshot(stored?.value as Partial<ShopSnapshot> | undefined);
+        if (session.user.businessDomainKey) outgoing.businessDomainKey = session.user.businessDomainKey;
+        if (session.user.businessDomainName) outgoing.businessDomainName = session.user.businessDomainName;
+        const response = await fetch("/api/sync", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer " + bearer,
+            "x-rrr-client-id": deviceId,
+            "x-rrr-sync-purpose": purpose
+          },
+          body: JSON.stringify({ mode: "replace", snapshot: outgoing, deviceId })
+        });
+        const data = await response.json();
+        if (!response.ok || data.replaced !== true) throw new Error(data.error || "تعذر استبدال النسخة الكاملة على السحابة.");
+        applySnapshotSizeMetadata(data);
+        const confirmed = normaliseSnapshot(data.snapshot as Partial<ShopSnapshot>);
+        confirmed.version = Number(data.cursor ?? confirmed.version);
+        await db.transaction("rw", db.kv, db.pending, async () => {
+          await db.kv.put({ key: "snapshot", value: confirmed });
+          await db.kv.put({ key: "syncCursor", value: confirmed.version });
+          await db.pending.clear();
+        });
+        setSnapshot(confirmed);
+        setPendingCount(0);
+        return true;
+      }
+
       const pending = await db.pending.orderBy("createdAt").toArray();
       if (!pending.length) return true;
 
-      // The server accepts at most 100 operations per request. Keep each JSON
-      // payload below 3.5 MiB, and acknowledge each batch only after the server
-      // confirms exactly which operations it accepted.
+      // Remote staff keep their scoped, permission-checked operation stream;
+      // the device owner uses the complete replacement path above.
       const batches = chunkSyncOperations(pending, deviceId);
       const rejected: Array<{ id: string; reason: string; retryable?: boolean }> = [];
       let latestSnapshotVersion: number | null = null;
@@ -593,6 +651,99 @@ export default function HomePage() {
       const deviceId = typeof savedDevice?.value === "string" ? savedDevice.value : makeId();
       if (!savedDevice?.value) await db.kv.put({ key: "deviceId", value: deviceId });
 
+      if (canReplaceTenantSnapshot(session)) {
+        const cursorCheck = await db.kv.get("syncCursor");
+        const syncHeaders = {
+          Authorization: "Bearer " + bearer,
+          "x-rrr-client-id": deviceId,
+          "x-rrr-sync-purpose": "passive-pull"
+        };
+        if (session.localUser && session.deviceOwner) {
+          const staffResponse = await fetch("/api/staff-users/sync", { headers: syncHeaders });
+          const staffData = await staffResponse.json();
+          if (!staffResponse.ok) throw new Error(staffData.error || "تعذر استلام حسابات الموظفين من الموقع.");
+          const remoteStaff = Array.isArray(staffData.users) ? staffData.users as Array<{
+            id: string; username: string; role: string; branchId: string; salt: string;
+            passwordHash: string; active: boolean; createdAt: string; updatedAt: string;
+            fullName?: string; email?: string; phone?: string; pages?: Record<string, boolean>;
+          }> : [];
+          await db.transaction("rw", db.localUsers, async () => {
+            for (const remote of remoteStaff) {
+              if (!remote.id || !remote.username || !remote.salt || !remote.passwordHash) continue;
+              const existing = await db.localUsers.get(remote.id);
+              await db.localUsers.put({
+                id: remote.id,
+                username: remote.username,
+                fullName: remote.fullName || remote.username,
+                email: remote.email || "",
+                phone: remote.phone || "",
+                pages: remote.pages && typeof remote.pages === "object" ? remote.pages : {},
+                role: remote.role || "موظف",
+                branchId: remote.branchId || "*",
+                remoteUsername: "",
+                salt: remote.salt,
+                passwordHash: remote.passwordHash,
+                active: remote.active !== false,
+                mustChangePassword: false,
+                createdAt: existing?.createdAt || remote.createdAt || new Date().toISOString(),
+                updatedAt: remote.updatedAt || new Date().toISOString(),
+                ...(existing?.businessDomainKey ? { businessDomainKey: existing.businessDomainKey, businessDomainName: existing.businessDomainName || "" } : {})
+              });
+            }
+          });
+          setLocalUsers((await db.localUsers.toArray()).filter(user => user.active).sort((a,b)=>a.username.localeCompare(b.username)));
+        }
+        if (typeof cursorCheck?.value === "number") {
+          const probe = await fetch("/api/sync?since=" + encodeURIComponent(String(cursorCheck.value)), { headers: syncHeaders });
+          const probeData = await probe.json();
+          if (!probe.ok) throw new Error(probeData.error || "تعذر فحص تحديثات النسخة الكاملة.");
+          const probeEvents = Array.isArray(probeData.events) ? probeData.events : [];
+          if (probeData.complete === true && probeEvents.length === 0 &&
+              Number(probeData.cursor) === cursorCheck.value) return true;
+        }
+        const bootstrap = await fetch("/api/sync?bootstrap=1&full=1", {
+          headers: syncHeaders
+        });
+        const data = await bootstrap.json();
+        if (!bootstrap.ok) throw new Error(data.error || "تعذر استلام النسخة الكاملة من الطرف الآخر.");
+        applySnapshotSizeMetadata(data);
+        const replacement = normaliseSnapshot(data.snapshot as Partial<ShopSnapshot>);
+        replacement.version = Number(data.cursor ?? replacement.version);
+        await db.transaction("rw", db.kv, db.pending, async () => {
+          await db.kv.put({ key: "snapshot", value: replacement });
+          await db.kv.put({ key: "syncCursor", value: replacement.version });
+          await db.pending.clear();
+          await db.kv.delete("manualSyncRequestedAt");
+        });
+        setSnapshot(replacement);
+        setPendingCount(0);
+
+        const domainKey = String(replacement.businessDomainKey || "").trim();
+        const domainName = String(replacement.businessDomainName || "").trim();
+        if (domainKey) {
+          const profile = { businessDomainKey: domainKey, businessDomainName: domainName };
+          if (session.localUser) {
+            const users = await db.localUsers.toArray();
+            await Promise.all(users.map(user => db.localUsers.update(user.id, { ...profile, updatedAt: new Date().toISOString() })));
+            setLocalUsers(await db.localUsers.toArray());
+          } else {
+            const domainResponse = await fetch("/api/auth/domain", {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json", Authorization: "Bearer " + bearer },
+              body: JSON.stringify({ domainKey, customDomainName: domainKey === "custom" ? domainName : "" })
+            });
+            const domainData = await domainResponse.json();
+            if (!domainResponse.ok) throw new Error(domainData.error || "تم استلام البيانات لكن تعذر تحديث مجال النشاط.");
+          }
+          const nextSession: AuthSession = { ...session, user: { ...session.user, ...profile } };
+          await db.kv.put({ key: "auth", value: nextSession });
+          setAuth(nextSession);
+          const landing = platformCatalog.systems.find(item => item.enabled && item.key === domainKey)?.targetPage;
+          if (landing) setActivePage(landing);
+        }
+        return true;
+      }
+
       let cursor = await db.kv.get("syncCursor");
       if (typeof cursor?.value !== "number") {
         const bootstrap = await fetch("/api/sync?bootstrap=1", {
@@ -627,10 +778,45 @@ export default function HomePage() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "تعذر استقبال تحديثات الجهاز الآخر.");
       applySnapshotSizeMetadata(data);
-      if (data.complete === false) throw new Error("سجل التغييرات غير مكتمل؛ لم نغيّر بيانات هذا الجهاز.");
+      const events = Array.isArray(data.events) ? data.events as Array<{ type?: string; sequence: number; deviceId?: string; operation?: LocalOperation }> : [];
+      const replacementEvent = events.find(event => event.type === "snapshot.replace");
+      if (replacementEvent && replacementEvent.deviceId !== deviceId) {
+        const bootstrap = await fetch("/api/sync?bootstrap=1", {
+          headers: {
+            Authorization: "Bearer " + bearer,
+            "x-rrr-client-id": deviceId,
+            ...(session.remoteStaff ? { "x-rrr-device-id": deviceId } : {}),
+            "x-rrr-sync-purpose": "passive-pull"
+          }
+        });
+        const initial = await bootstrap.json();
+        if (!bootstrap.ok) throw new Error(initial.error || "تعذر استلام النسخة الجديدة بعد استبدال بيانات المنشأة.");
+        const replacement = normaliseSnapshot(initial.snapshot as Partial<ShopSnapshot>);
+        replacement.version = Number(initial.cursor ?? replacement.version);
+        await db.transaction("rw", db.kv, async () => {
+          await db.kv.put({ key: "snapshot", value: replacement });
+          await db.kv.put({ key: "syncCursor", value: replacement.version });
+        });
+        setSnapshot(replacement);
+        const domainKey = String(replacement.businessDomainKey || "").trim();
+        if (domainKey) {
+          const profile = { businessDomainKey: domainKey, businessDomainName: String(replacement.businessDomainName || "") };
+          if (session.localUser && session.user.id) {
+            await db.localUsers.update(session.user.id, { ...profile, updatedAt: new Date().toISOString() });
+          }
+          const nextSession: AuthSession = { ...session, user: { ...session.user, ...profile } };
+          await db.kv.put({ key: "auth", value: nextSession });
+          setAuth(nextSession);
+          const landing = platformCatalog.systems.find(item => item.enabled && item.key === domainKey)?.targetPage;
+          if (landing) setActivePage(landing);
+        }
+        setPendingCount(await db.pending.count());
+        setSyncMessage("تم استلام النسخة الجديدة كاملة بعد استبدال بيانات المنشأة.");
+        return true;
+      }
+      if (data.complete === false && !replacementEvent) throw new Error("سجل التغييرات غير مكتمل؛ لم نغيّر بيانات هذا الجهاز.");
       const stored = await db.kv.get("snapshot");
       let next = normaliseSnapshot(stored?.value as Partial<ShopSnapshot> | undefined);
-      const events = Array.isArray(data.events) ? data.events as Array<{ sequence: number; deviceId?: string; operation?: LocalOperation }> : [];
       for (const event of events) {
         if (event.deviceId !== deviceId && event.operation) next = applyShopOperation(next, event.operation);
         next.version = Number(event.sequence || next.version);
@@ -661,18 +847,17 @@ export default function HomePage() {
   useEffect(() => {
     const desktop = Boolean((window as Window & { rrrDesktop?: unknown }).rrrDesktop);
     setIsDesktopApp(desktop);
-    setIsOnline(desktop ? false : navigator.onLine);
+    setIsOnline(navigator.onLine);
     const verification = new URLSearchParams(window.location.search).get("verification");
     if (verification === "success") setLoginNotice("تم تأكيد البريد الإلكتروني بنجاح. يمكنك تسجيل الدخول الآن.");
     else if (verification === "expired" || verification === "invalid") setLoginNotice("رابط التأكيد غير صالح أو انتهت صلاحيته. يمكنك إعادة إرسال رابط جديد من صفحة التأكيد.");
     const onOnline = () => {
-      if (desktop) return;
       setIsOnline(true);
-      setSyncMessage("عاد الاتصال — يلزم تفعيل الحساب المحلي على السحابة.");
+      setSyncMessage("عاد الاتصال — يمكن مزامنة بيانات Windows مع الموقع.");
     };
     const onOffline = () => {
       setIsOnline(false);
-      setSyncMessage(desktop ? "النسخة المحلية تعمل دون إنترنت؛ بياناتك محفوظة على هذا الكمبيوتر." : "أوفلاين — العمليات الجديدة تحفظ محليًا وتنتظر عودة الاتصال.");
+      setSyncMessage("أوفلاين — العمليات الجديدة تحفظ محليًا وتنتظر عودة الاتصال.");
     };
     window.addEventListener("online", onOnline);
     window.addEventListener("offline", onOffline);
@@ -715,9 +900,8 @@ export default function HomePage() {
         }
         if (desktop) {
           setLoginMode("local");
-          // This portable build is deliberately local-only: never reuse an old web session or cloud pairing token.
+          // Keep Windows authentication local; retain only its dedicated device identity for same-code cloud sync.
           await db.kv.delete("auth");
-          await db.kv.delete("deviceToken");
           await db.kv.delete("syncMode");
           await db.kv.delete("manualSyncRequestedAt");
           let users = await db.localUsers.toArray();
@@ -957,6 +1141,10 @@ export default function HomePage() {
           await localDb().localUsers.update(auth.user.id, { ...profile, updatedAt });
         }
       }
+      const currentSnapshot = normaliseSnapshot((await localDb().kv.get("snapshot"))?.value as Partial<ShopSnapshot> | undefined);
+      const nextSnapshot: ShopSnapshot = { ...currentSnapshot, ...profile };
+      await localDb().kv.put({ key: "snapshot", value: nextSnapshot });
+      setSnapshot(nextSnapshot);
       const nextSession: AuthSession = { ...auth, user: { ...auth.user, ...profile } };
       await localDb().kv.put({ key: "auth", value: nextSession });
       setAuth(nextSession);
@@ -1059,7 +1247,7 @@ export default function HomePage() {
           session = {
             token: "",
             deviceToken: deviceOwner ? deviceToken : undefined,
-            user: { id: selected.id, username: selected.username, role: selected.role, branchId: selected.branchId, businessDomainKey: inheritedBusinessDomainKey, businessDomainName: inheritedBusinessDomainName },
+            user: { id: selected.id, username: selected.username, fullName: selected.fullName, email: selected.email, phone: selected.phone, pages: selected.pages, role: selected.role, branchId: selected.branchId, businessDomainKey: inheritedBusinessDomainKey, businessDomainName: inheritedBusinessDomainName },
             offlineCredential,
             localUser: true,
             deviceOwner,
@@ -1078,7 +1266,7 @@ export default function HomePage() {
         } else if (session.deviceOwner && session.deviceToken) {
           setSyncMessage("تم الدخول كمدير الجهاز. الجهاز مرتبط ويمكنه مزامنة بيانات المؤسسة.");
         } else {
-          setSyncMessage("تم الدخول محليًا. هذا الحساب لا يرفع عملياته إلى المؤسسة حتى يتم ربطه بحساب موظف أونلاين.");
+          setSyncMessage("تم الدخول محليًا. ستنتقل بيانات الحساب وصلاحياته مع مزامنة المدير.");
         }
       } else if (navigator.onLine) {
         const cached = (await db.kv.get("auth"))?.value as AuthSession | undefined;
@@ -1226,14 +1414,16 @@ export default function HomePage() {
       setSyncMessage("هذه النسخة تعمل محليًا ولا تحتاج إلى اتصال أو مزامنة."); return;
     }
     if (!auth || manualSyncBusy) return;
+    let syncSession = auth;
+    if (syncSession.localUser && syncSession.deviceOwner && !syncSession.deviceToken && navigator.onLine) {
+      await refreshLicense(syncSession);
+      const refreshed = (await localDb().kv.get("auth"))?.value as AuthSession | undefined;
+      if (refreshed?.deviceToken) syncSession = refreshed;
+    }
     if (syncMode !== "manual") {
       setSyncMessage(syncMode === "auto-web"
         ? "التحديث التلقائي مفعّل من الويب. أوقفه من الموقع أولًا قبل استخدام التحديث اليدوي."
         : "التحديث التلقائي مفعّل من Windows. أوقفه من البرنامج أولًا قبل استخدام التحديث اليدوي.");
-      return;
-    }
-    if (!deviceLinked || (auth.localUser && !auth.deviceToken)) {
-      setSyncMessage("Windows غير مربوط حاليًا بالويب. اربط الجهاز أولًا قبل إرسال التحديثات.");
       return;
     }
     if (!navigator.onLine) {
@@ -1244,22 +1434,27 @@ export default function HomePage() {
 
     setManualSyncBusy(true);
     try {
-      const sent = await uploadPendingOnly(auth, "manual");
-      if (!sent) return;
-      const bearer = syncBearerForSession(auth);
+      const bearer = syncBearerForSession(syncSession);
+      if (!bearer) throw new Error("Windows غير مرتبط بعد. فعّل نفس كود الترخيص على الموقع أولًا.");
       const deviceId = await getLocalClientId();
+      const headers = { Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId, ...(syncSession.remoteStaff ? { "x-rrr-device-id": deviceId } : {}) };
+      const linkCheck = await fetch("/api/sync/transfer", { headers });
+      const linkData = await linkCheck.json();
+      if (!linkCheck.ok || !linkData.linked) throw new Error(linkData.error || "أدخل نفس كود التفعيل على Windows والموقع لإكمال الربط.");
+      const sent = await uploadPendingOnly(syncSession, "manual");
+      if (!sent) return;
       const response = await fetch("/api/sync/transfer", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId, ...(auth.remoteStaff ? { "x-rrr-device-id": deviceId } : {}) },
+        headers: { ...headers, "Content-Type": "application/json" },
         body: JSON.stringify({ action: "request" })
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "تعذر إرسال طلب التحديث للطرف الآخر.");
       await localDb().kv.delete("manualSyncRequestedAt");
-      const target = auth.localUser ? "الويب" : "Windows";
-      setSyncMessage(auth.remoteStaff
+      const target = syncSession.localUser ? "الويب" : "Windows";
+      setSyncMessage(syncSession.remoteStaff
         ? "تم إرسال العمليات المسموح بها من حساب الموظف. سيستقبل الجهاز الآخر التحديث عند المزامنة."
-        : "تم إرسال تعديلات هذا الجهاز إلى السحابة. ستُطبّق على " + target + " تلقائيًا عند اتصاله بالإنترنت.");
+        : "تم استبدال بيانات السحابة بالكامل ببيانات هذا الجهاز. ستُستبدل بيانات " + target + " عند استلام التحديث.");
     } catch (error) {
       setSyncMessage(friendlyError(error, "تعذر إرسال التحديثات."));
     } finally {
@@ -1471,7 +1666,7 @@ export default function HomePage() {
             {loginMode==="online"&&<p className="system-google-note">تسجيل Google غير مفعّل حاليًا. استخدم البريد الإلكتروني وكلمة المرور.</p>}
             {loginMode==="local"&&!isDesktopApp&&<div className="auth-links"><a href="/" target="_blank" rel="noreferrer">لدي حساب موقع — تسجيل الدخول</a><a href="/signup" target="_blank" rel="noreferrer">إنشاء حساب الموقع من المتصفح</a><small>حساب Windows المحلي منفصل. استخدم حساب الموقع لربط الجهاز ومزامنة البيانات.</small></div>}
             <div className="system-login-policies"><a href="/privacy">سياسة الخصوصية</a><a href="/refund">سياسة الإلغاء والاسترداد</a></div>
-            <div className="login-foot">{isDesktopApp?"نسخة محلية كاملة — لا تحتاج إلى الإنترنت":isOnline?"متصل بالإنترنت":"غير متصل — الدخول المحلي متاح على هذا الجهاز فقط"}</div>
+            <div className="login-foot">{isDesktopApp?"الدخول محلي؛ والمزامنة متاحة عند الاتصال بالإنترنت":isOnline?"متصل بالإنترنت":"غير متصل — الدخول المحلي متاح على هذا الجهاز فقط"}</div>
             {whatsappNumber&&<a href={"https://wa.me/"+whatsappNumber.replace(/\D/g,"")} target="_blank" rel="noreferrer" className="system-login-support">تواصل معنا عبر واتساب</a>}
           </form>
         </main>
@@ -1755,20 +1950,20 @@ export default function HomePage() {
                 <i /> {isDesktopApp ? "محلي دون إنترنت" : isOnline ? "متصل" : "أوفلاين"}
               </span>
               {licenseStatus === "trial" && licenseTrialEndsAt && <span className="pending-chip">تجربة حتى {new Date(licenseTrialEndsAt).toLocaleDateString("ar-EG")}</span>}
-              {!isDesktopApp && pendingCount > 0 && <span className="pending-chip">{pendingCount} معلقة</span>}
-              {!isDesktopApp && <button className="sync-button" onClick={() => syncMode === "manual" ? void manualSync() : setActivePage("مركز المزامنة")} disabled={manualSyncBusy || Boolean(auth.localUser && !auth.deviceToken)}>↻ <span>{syncMode === "manual" ? (!isOnline ? "طلب التحديث اليدوي" : "تحديث يدوي") : "التلقائي مفعل"}</span></button>}
+              {pendingCount > 0 && <span className="pending-chip">{pendingCount} معلقة</span>}
+              <button className="sync-button" onClick={() => syncMode === "manual" ? void manualSync() : setActivePage("مركز المزامنة")} disabled={manualSyncBusy}>↻ <span>{syncMode === "manual" ? (!isOnline ? "طلب التحديث اليدوي" : "تحديث يدوي") : "التلقائي مفعل"}</span></button>
             </div>
           </header>
 
           <main className="main">
-            {!isDesktopApp && snapshotSizeNotice && (
+            {snapshotSizeNotice && (
               <div className="sync-notice warning" role="alert">
                 <span className="sync-notice-dot" />
                 <span>{snapshotSizeNotice}</span>
                 <button type="button" onClick={() => setSnapshotSizeNotice("")} aria-label="إغلاق التحذير">×</button>
               </div>
             )}
-            {(!isDesktopApp && (pendingCount > 0 || !isOnline || /تعارض|رُفض|تعذر|تثبيت/.test(syncMessage))) && (
+            {((pendingCount > 0 || !isOnline || /تعارض|رُفض|تعذر|تثبيت|استبدال|ربط/.test(syncMessage))) && (
               <div className={"sync-notice " + (!isOnline ? "offline" : pendingCount > 0 ? "pending" : "warning")} role="status">
                 <span className="sync-notice-dot" />
                 <span>{syncMessage}</span>

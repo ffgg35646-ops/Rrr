@@ -36,8 +36,8 @@ export async function POST(request: Request) {
     if (platform === "web" && !sessionUser?.storeId) {
       return licenseJson(request, { error: "سجل الدخول إلى حساب الموقع أولًا." }, { status: 401 });
     }
-    if (platform === "windows" && (!linkedDevice || linkedDevice.deviceId !== deviceId)) {
-      return licenseJson(request, { error: "اربط برنامج Windows بحساب المنشأة أولًا حتى يمكن ربطه بالموقع." }, { status: 403 });
+    if (platform === "windows" && linkedDevice && linkedDevice.deviceId !== deviceId) {
+      return licenseJson(request, { error: "هوية برنامج Windows لا تطابق الجهاز المسجل." }, { status: 403 });
     }
 
     const db = await getDb();
@@ -55,12 +55,12 @@ export async function POST(request: Request) {
       storeId = String(sessionUser.storeId || "");
       username = String(sessionUser.username || actor.username || "").trim().slice(0, 80);
     } else {
-      accountId = linkedDevice!.accountId;
-      storeId = linkedDevice!.storeId;
-      username = String(body.username || linkedDevice!.username || "Windows User").trim().slice(0, 80);
+      accountId = String(linkedDevice?.accountId || "");
+      storeId = String(linkedDevice?.storeId || "");
+      username = String(body.username || linkedDevice?.username || "Windows User").trim().slice(0, 80);
     }
-    if (!accountId || !storeId || !username) {
-      return licenseJson(request, { error: "تعذر تحديد المنشأة المرتبطة بهذا الطرف." }, { status: 403 });
+    if (!username || (platform === "web" && (!accountId || !storeId))) {
+      return licenseJson(request, { error: "تعذر تحديد حساب المنشأة لهذا الطرف." }, { status: 403 });
     }
 
     const devices = db.collection<LicenseDeviceRecord>("license_devices");
@@ -96,7 +96,12 @@ export async function POST(request: Request) {
 
         const otherPlatform: LicensePlatform = platform === "web" ? "windows" : "web";
         const otherUse = codeRecord.uses?.[otherPlatform];
-        if (otherUse && (String(otherUse.accountId || "") !== accountId || String(otherUse.storeId || "") !== storeId)) {
+        if (platform === "windows") {
+          accountId = String(otherUse?.accountId || codeRecord.linkedAccountId || accountId || "");
+          storeId = String(otherUse?.storeId || codeRecord.linkedStoreId || storeId || "");
+        }
+        if (otherUse && otherUse.accountId && otherUse.storeId &&
+            (String(otherUse.accountId) !== accountId || String(otherUse.storeId) !== storeId)) {
           outcome = "هذا الكود تم تفعيله للطرف الآخر على منشأة مختلفة، ولا يمكن ربط منشأتين مختلفتين.";
           throw new Error(outcome);
         }
@@ -107,7 +112,7 @@ export async function POST(request: Request) {
           [`uses.${platform}`]: { $exists: false }
         }, {
           $set: {
-            [`uses.${platform}`]: { deviceId, username, accountId, storeId, usedAt: now }
+            [`uses.${platform}`]: { deviceId, username, ...(accountId && storeId ? { accountId, storeId } : {}), usedAt: now }
           }
         }, { session: mongoSession });
         if (claimed.modifiedCount !== 1) {
@@ -120,7 +125,8 @@ export async function POST(request: Request) {
           { _id: key, blockedAt: { $exists: false }, activatedAt: { $exists: false } },
           { $set: {
             activatedAt: now, activationCodeId: licenseId, status: "active",
-            username, accountId, storeId, linkStatus: otherUse ? "linked" : "waiting_for_other_side",
+            username, ...(accountId && storeId ? { accountId, storeId } : {}),
+            linkStatus: otherUse ? "linked" : "waiting_for_other_side",
             ...(otherUse ? { linkedAt: now } : {})
           } },
           { session: mongoSession }
@@ -145,9 +151,19 @@ export async function POST(request: Request) {
           );
           await devices.updateOne(
             { _id: licenseDeviceKey(otherPlatform, String(otherUse.deviceId)), activationCodeId: licenseId },
-            { $set: { linkStatus: "linked", linkedAt: now, accountId, storeId } },
+            { $set: { linkStatus: "linked", linkedAt: now, accountId, storeId, status: "active" } },
             { session: mongoSession }
           );
+          if (!otherUse.accountId || !otherUse.storeId) {
+            await codes.updateOne(
+              { _id: codeRecord._id },
+              { $set: {
+                ["uses." + otherPlatform + ".accountId"]: accountId,
+                ["uses." + otherPlatform + ".storeId"]: storeId
+              } },
+              { session: mongoSession }
+            );
+          }
         }
       });
     } catch (error) {
@@ -164,7 +180,7 @@ export async function POST(request: Request) {
       linkStatus: linked ? "linked" : "waiting_for_other_side",
       message: linked
         ? "تم تفعيل الطرفين وربط برنامج Windows بالموقع بنجاح. الكود استُهلك نهائيًا."
-        : "تم تفعيل هذا الطرف. أدخل نفس الكود في الطرف الآخر لإكمال الربط؛ لن يمكن استخدامه على طرف آخر أو منشأة أخرى."
+        : "تم تفعيل هذا الطرف. أدخل نفس كود التفعيل في الطرف الآخر لإكمال ربط Windows بالموقع."
     });
   } catch (error) {
     console.error("[license/redeem] request failed", error);

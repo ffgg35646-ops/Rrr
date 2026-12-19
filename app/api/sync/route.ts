@@ -219,10 +219,14 @@ export async function GET(request: Request) {
     if (url.searchParams.get("bootstrap") === "1" || !url.searchParams.has("since")) {
       const snapshot = await readSnapshot(storeId, identity.legacyOwner);
       const snapshotSizeBytes = bsonDocumentByteLength(state || { _id: storeId, version: snapshot.version, snapshot });
+      const fullSnapshot = url.searchParams.get("full") === "1";
+      if (fullSnapshot && !access.privileged) {
+        return NextResponse.json({ error: "استلام النسخة الكاملة متاح للمالك أو المدير فقط." }, { status: 403 });
+      }
       const ownerId = String(identity.username || "").trim().toLowerCase();
       const personalSnapshot = { ...snapshot, notes: snapshot.notes.filter((note) => note.ownerId.toLowerCase() === ownerId) };
       return NextResponse.json({
-        snapshot: restrictSnapshotForAccess(personalSnapshot, access),
+        snapshot: restrictSnapshotForAccess(fullSnapshot ? snapshot : personalSnapshot, access),
         cursor,
         ...(access.privileged ? {
           snapshotSizeBytes,
@@ -262,6 +266,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       events: events.map((event) => ({
         id: String(event._id),
+        type: String(event.type || ""),
         sequence: Number(event.sequence || 0),
         deviceId: String(event.deviceId || ""),
         operation: event.operation && isOwnPersonalNote(event.operation)
@@ -324,13 +329,99 @@ export async function POST(request: Request) {
     if (!parsedSyncBody || typeof parsedSyncBody !== "object" || Array.isArray(parsedSyncBody)) {
       return NextResponse.json({ error: "بيانات المزامنة يجب أن تكون كائن JSON صالحًا." }, { status: 400 });
     }
-    const body = parsedSyncBody as { ops?: ShopOperation[]; deviceId?: string };
-    const ops = Array.isArray(body.ops) ? body.ops.slice(0, 100) : [];
+    const body = parsedSyncBody as { mode?: string; snapshot?: Partial<ShopSnapshot>; ops?: ShopOperation[]; deviceId?: string };
     const deviceId = String(body.deviceId || identity.deviceId || "unknown-device").slice(0, 120);
     if ((identity.deviceId && deviceId !== identity.deviceId) || (identity.side === "web" && identity.clientId !== "web-legacy" && deviceId !== identity.clientId)) {
       return NextResponse.json({ error: "معرّف الجهاز لا يطابق هوية جلسة المزامنة." }, { status: 403 });
     }
     const states = await ensureState(storeId, identity.legacyOwner);
+
+    // A deliberate sync is a complete replacement, not an operation merge.
+    // Only an owner/admin may replace the tenant snapshot. The state write and
+    // old event-log removal commit together, so interrupted transfers never
+    // leave a partially replaced database.
+    if (body.mode === "replace") {
+      if (!access.privileged) return NextResponse.json({ error: "استبدال بيانات المنشأة بالكامل متاح للمالك أو المدير فقط." }, { status: 403 });
+      const incoming = body.snapshot;
+      const snapshotArrays = [
+        "balances", "week", "branches", "categories", "stockRequests", "items", "parties",
+        "docs", "invoiceDrafts", "quotes", "crmLeads", "projects", "projectTasks",
+        "cashierShifts", "deliveryOrders", "clothingPromotions", "capitalMovements",
+        "approvals", "purchaseOrders", "financeAccounts", "journalEntries", "treasuries",
+        "costCenters", "accountingPeriods", "vouchers", "ledger", "checks", "matches",
+        "stockLog", "partyLog", "expenses", "moves", "users", "notes", "sellers",
+        "openedBranches", "counts", "transactions"
+      ];
+      const hrmsArrays = [
+        "employees", "attendance", "leaves", "payroll", "loans", "shifts",
+        "rewards", "applicants", "evaluations", "contracts"
+      ];
+      const settings = incoming?.systemSettings;
+      const hrms = incoming?.hrms;
+      const businessSystems = incoming?.businessSystems;
+      const completeSnapshot = Boolean(incoming && typeof incoming === "object" &&
+        typeof incoming.name === "string" && Number.isFinite(Number(incoming.version)) &&
+        snapshotArrays.every(key => Array.isArray((incoming as Record<string, unknown>)[key])) &&
+        businessSystems && typeof businessSystems === "object" && !Array.isArray(businessSystems) &&
+        settings && typeof settings === "object" &&
+        Array.isArray(settings.roles) && Array.isArray(settings.partnerLists) &&
+        Array.isArray(settings.productLists) && Array.isArray(settings.generalTemplates) &&
+        Array.isArray(settings.invoiceTemplates) &&
+        hrms && typeof hrms === "object" &&
+        hrmsArrays.every(key => Array.isArray((hrms as Record<string, unknown>)[key])));
+      if (!completeSnapshot) {
+        return NextResponse.json({ error: "النسخة المرسلة غير مكتملة أو غير صالحة؛ لم يتم تغيير بيانات المنشأة." }, { status: 400 });
+      }
+      const normalized = normaliseSnapshot(incoming);
+      if (typeof incoming?.businessDomainKey === "string") normalized.businessDomainKey = incoming.businessDomainKey.slice(0, 120);
+      if (typeof incoming?.businessDomainName === "string") normalized.businessDomainName = incoming.businessDomainName.trim().slice(0, 120);
+      const current = await states.findOne({ _id: storeId });
+      const currentVersion = Number(current?.version || 1);
+      const nextVersion = currentVersion + 1;
+      normalized.version = nextVersion;
+      const nextRecord: Document = { _id: storeId, version: nextVersion, snapshot: normalized, updatedAt: new Date() };
+      const nextBytes = bsonDocumentByteLength(nextRecord);
+      if (shouldRejectSnapshotGrowth(0, nextBytes)) {
+        return NextResponse.json({ error: SYNC_SNAPSHOT_TOO_LARGE_MESSAGE }, { status: 413 });
+      }
+      const client = await getMongoClient();
+      const replacementSession = client.startSession();
+      try {
+        await replacementSession.withTransaction(async () => {
+          const result = await states.updateOne(
+            { _id: storeId, version: currentVersion },
+            { $set: { snapshot: normalized, version: nextVersion, updatedAt: new Date() } },
+            { session: replacementSession }
+          );
+          if (result.modifiedCount !== 1) throw new Error("تغيرت البيانات من الطرف الآخر أثناء الاستبدال. أعد طلب المزامنة.");
+          const eventLog = db.collection<ShopEventRecord>("shop_events");
+          await eventLog.deleteMany({ tenantId: storeId }, { session: replacementSession });
+          await eventLog.insertOne({
+            _id: new ObjectId().toHexString(),
+            tenantId: storeId,
+            type: "snapshot.replace",
+            sequence: nextVersion,
+            deviceId,
+            createdAt: new Date()
+          }, { session: replacementSession });
+        });
+      } finally {
+        await replacementSession.endSession();
+      }
+      const storedSize = bsonDocumentByteLength(nextRecord);
+      return NextResponse.json({
+        ok: true,
+        replaced: true,
+        snapshot: restrictSnapshotForAccess(normalized, access),
+        cursor: nextVersion,
+        snapshotSizeBytes: storedSize,
+        snapshotWarning: storedSize >= SYNC_REQUEST_WARNING_BYTES,
+        snapshotLimitBytes: SYNC_REQUEST_MAX_BYTES,
+        serverTime: new Date().toISOString()
+      });
+    }
+
+    const ops = Array.isArray(body.ops) ? body.ops.slice(0, 100) : [];
     const appliedIds: string[] = [];
     const rejected: Array<{ id: string; reason: string; retryable?: boolean }> = [];
     for (const incomingOperation of ops) {
@@ -658,6 +749,18 @@ export async function POST(request: Request) {
           // state. Absolute edits must be rejected when another device changed
           // the shared state after this device's base revision.
           const baseVersion = Number(operation.baseVersion || 0);
+          const replacedElsewhere = baseVersion < currentVersion
+            ? await events.countDocuments({
+                tenantId: storeId,
+                sequence: { $gt: baseVersion, $exists: true },
+                type: "snapshot.replace",
+                deviceId: { $ne: deviceId }
+              }, { session })
+            : 0;
+          if (replacedElsewhere > 0) {
+            rejection = "تعارض: استبدل الجهاز الآخر بيانات المنشأة بالكامل بعد آخر مزامنة. لم نطبق تعديلًا قديمًا فوق النسخة الجديدة.";
+            return;
+          }
           if (!isAppendOnlyOperation(currentSnapshot, operation) && baseVersion < currentVersion) {
             const externalChanges = await events.countDocuments({
               tenantId: storeId,
