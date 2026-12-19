@@ -233,6 +233,8 @@ export default function HomePage() {
   const [showDomainChooser, setShowDomainChooser] = useState(false);
   const [selectedDomainKey, setSelectedDomainKey] = useState("");
   const [customDomainName, setCustomDomainName] = useState("");
+  const [businessStoreName, setBusinessStoreName] = useState("");
+  const [businessSpecialization, setBusinessSpecialization] = useState("");
   const [domainBusy, setDomainBusy] = useState(false);
   const [domainError, setDomainError] = useState("");
   const getDomainLandingPage = (domainKey?: string) => platformCatalog.systems.find(item => item.enabled && item.key === domainKey)?.targetPage || "الرئيسية";
@@ -507,6 +509,8 @@ export default function HomePage() {
         const outgoing = normaliseSnapshot(stored?.value as Partial<ShopSnapshot> | undefined);
         if (session.user.businessDomainKey) outgoing.businessDomainKey = session.user.businessDomainKey;
         if (session.user.businessDomainName) outgoing.businessDomainName = session.user.businessDomainName;
+        if (session.user.businessStoreName) outgoing.businessStoreName = session.user.businessStoreName;
+        if (session.user.businessSpecialization) outgoing.businessSpecialization = session.user.businessSpecialization;
         const response = await fetch("/api/sync", {
           method: "POST",
           headers: {
@@ -1109,17 +1113,21 @@ export default function HomePage() {
       setDomainError("اكتب اسم المجال الذي تعمل فيه.");
       return;
     }
+    if (!businessStoreName.trim() || !businessSpecialization.trim()) {
+      setDomainError("اكتب اسم النشاط والتخصص قبل المتابعة.");
+      return;
+    }
     setDomainBusy(true); setDomainError("");
     try {
       const domainName = selectedDomainKey === "custom"
         ? customDomainName.trim()
         : platformCatalog.systems.find(item => item.key === selectedDomainKey)?.name || "";
-      const profile = { businessDomainKey: selectedDomainKey, businessDomainName: domainName };
+      const profile = { businessDomainKey: selectedDomainKey, businessDomainName: domainName, businessStoreName: businessStoreName.trim(), businessSpecialization: businessSpecialization.trim() };
       if (auth.token && !auth.offline && navigator.onLine) {
         const response = await fetch("/api/auth/domain", {
           method: "PATCH",
           headers: { "Content-Type": "application/json", Authorization: "Bearer " + auth.token },
-          body: JSON.stringify({ domainKey: selectedDomainKey, customDomainName: selectedDomainKey === "custom" ? domainName : "" })
+          body: JSON.stringify({ domainKey: selectedDomainKey, customDomainName: selectedDomainKey === "custom" ? domainName : "", businessStoreName: profile.businessStoreName, businessSpecialization: profile.businessSpecialization })
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "تعذر حفظ المجال.");
@@ -1167,6 +1175,8 @@ export default function HomePage() {
     }
     setSelectedDomainKey(auth?.user.businessDomainKey || "");
     setCustomDomainName(auth?.user.businessDomainKey === "custom" ? auth.user.businessDomainName || "" : "");
+    setBusinessStoreName(auth?.user.businessStoreName || snapshot.businessStoreName || "");
+    setBusinessSpecialization(auth?.user.businessSpecialization || snapshot.businessSpecialization || "");
     setDomainError("");
     setShowDomainChooser(true);
   }
@@ -1196,6 +1206,8 @@ export default function HomePage() {
         const deviceOwner = Boolean(localAdminId && selected.id === localAdminId);
         const inheritedBusinessDomainKey = selected.businessDomainKey || localAdminUser?.businessDomainKey || "";
         const inheritedBusinessDomainName = selected.businessDomainName || localAdminUser?.businessDomainName || "";
+        const inheritedBusinessStoreName = selected.businessStoreName || localAdminUser?.businessStoreName || "";
+        const inheritedBusinessSpecialization = selected.businessSpecialization || localAdminUser?.businessSpecialization || "";
         const offlineCredential = { salt: selected.salt, hash: selected.passwordHash };
         let session: AuthSession;
 
@@ -1241,7 +1253,7 @@ export default function HomePage() {
           session = {
             token: "",
             deviceToken: deviceOwner ? deviceToken : undefined,
-            user: { id: selected.id, username: selected.username, fullName: selected.fullName, email: selected.email, phone: selected.phone, pages: selected.pages, role: selected.role, branchId: selected.branchId, businessDomainKey: inheritedBusinessDomainKey, businessDomainName: inheritedBusinessDomainName },
+            user: { id: selected.id, username: selected.username, fullName: selected.fullName, email: selected.email, phone: selected.phone, pages: selected.pages, role: selected.role, branchId: selected.branchId, businessDomainKey: inheritedBusinessDomainKey, businessDomainName: inheritedBusinessDomainName, businessStoreName: inheritedBusinessStoreName, businessSpecialization: inheritedBusinessSpecialization },
             offlineCredential,
             localUser: true,
             deviceOwner,
@@ -1686,6 +1698,13 @@ export default function HomePage() {
   if (initialDomainMissing || showDomainChooser) {
     const enabledSystems = platformCatalog.systems.filter(item => item.enabled);
     const enabledCustomDomains = platformCatalog.customDomains.filter(item => item.enabled);
+    const selectedDomainSystem = platformCatalog.systems.find(item => item.key === selectedDomainKey);
+    const selectedManagedCustomDomain = enabledCustomDomains.find(item =>
+      item.name.trim().toLocaleLowerCase() === customDomainName.trim().toLocaleLowerCase() ||
+      (item.aliases || []).some(alias => alias.trim().toLocaleLowerCase() === customDomainName.trim().toLocaleLowerCase())
+    );
+    const businessNameFieldLabel = selectedDomainSystem?.businessNameLabel || selectedManagedCustomDomain?.businessNameLabel || "اسم النشاط";
+    const businessSpecializationFieldLabel = selectedDomainSystem?.businessSpecializationLabel || selectedManagedCustomDomain?.businessSpecializationLabel || "التخصص";
     const selectedCustomDomainIsManaged = enabledCustomDomains.some(item =>
       item.name.trim().toLocaleLowerCase() === customDomainName.trim().toLocaleLowerCase() ||
       (item.aliases || []).some(alias => alias.trim().toLocaleLowerCase() === customDomainName.trim().toLocaleLowerCase())
@@ -1699,7 +1718,7 @@ export default function HomePage() {
           <p className="login-help">اختيارك يحدد الأنظمة والصفحات التي ستظهر في حسابك. يمكنك تغيير المجال لاحقًا، وتظل صلاحيات الدور الوظيفي مطبقة أيضًا.</p>
           <div className="domain-choice-grid">
             {enabledSystems.map(system=>(
-              <button type="button" key={system.key} className={"domain-choice"+(selectedDomainKey===system.key?" selected":"")} aria-pressed={selectedDomainKey===system.key} onClick={()=>setSelectedDomainKey(system.key)}>
+              <button type="button" key={system.key} className={"domain-choice"+(selectedDomainKey===system.key?" selected":"")} aria-pressed={selectedDomainKey===system.key} onClick={()=>{setSelectedDomainKey(system.key);if(auth.user.businessDomainKey!==system.key){setBusinessStoreName("");setBusinessSpecialization("");}else{setBusinessStoreName(auth.user.businessStoreName||"");setBusinessSpecialization(auth.user.businessSpecialization||"");}}}>
                 <span className="domain-choice-icon" aria-hidden="true"><BusinessDomainIcon domainKey={system.key} name={system.name} /></span>
                 <span className="domain-choice-copy"><strong>{system.name}</strong></span>
                 <span className="domain-choice-check">{selectedDomainKey===system.key?"✓":""}</span>
@@ -1711,14 +1730,14 @@ export default function HomePage() {
                 (domain.aliases || []).some(alias => alias.trim().toLocaleLowerCase()===customDomainName.trim().toLocaleLowerCase())
               );
               return (
-                <button type="button" key={domain.id} className={"domain-choice"+(selected?" selected":"")} aria-pressed={selected} onClick={()=>{setSelectedDomainKey("custom");setCustomDomainName(domain.name);}}>
+                <button type="button" key={domain.id} className={"domain-choice"+(selected?" selected":"")} aria-pressed={selected} onClick={()=>{setSelectedDomainKey("custom");setCustomDomainName(domain.name);if(auth.user.businessDomainKey!=="custom"||auth.user.businessDomainName!==domain.name){setBusinessStoreName("");setBusinessSpecialization("");}else{setBusinessStoreName(auth.user.businessStoreName||"");setBusinessSpecialization(auth.user.businessSpecialization||"");}}}>
                   <span className="domain-choice-icon" aria-hidden="true"><BusinessDomainIcon domainKey="custom" name={domain.name} /></span>
                   <span className="domain-choice-copy"><strong>{domain.name}</strong></span>
                   <span className="domain-choice-check">{selected?"✓":""}</span>
                 </button>
               );
             })}
-            <button type="button" className={"domain-choice domain-choice-custom"+(selectedDomainKey==="custom"&&!selectedCustomDomainIsManaged?" selected":"")} aria-pressed={selectedDomainKey==="custom"&&!selectedCustomDomainIsManaged} onClick={()=>{setSelectedDomainKey("custom");if(selectedCustomDomainIsManaged)setCustomDomainName("");}}>
+            <button type="button" className={"domain-choice domain-choice-custom"+(selectedDomainKey==="custom"&&!selectedCustomDomainIsManaged?" selected":"")} aria-pressed={selectedDomainKey==="custom"&&!selectedCustomDomainIsManaged} onClick={()=>{setSelectedDomainKey("custom");if(selectedCustomDomainIsManaged)setCustomDomainName("");if(auth.user.businessDomainKey!=="custom"){setBusinessStoreName("");setBusinessSpecialization("");}}}>
               <span className="domain-choice-icon" aria-hidden="true"><BusinessDomainIcon domainKey="custom" name="مجال باسم مخصص" /></span>
               <span className="domain-choice-copy"><strong>مجال باسم مخصص</strong><small>اكتب اسمًا غير موجود بالقائمة</small></span>
               <span className="domain-choice-check">{selectedDomainKey==="custom"&&!selectedCustomDomainIsManaged?"✓":""}</span>
@@ -1726,9 +1745,13 @@ export default function HomePage() {
           </div>
           {selectedDomainKey==="custom"&&!selectedCustomDomainIsManaged&&<label className="field">اسم المجال<input className="login-input" value={customDomainName} onChange={e=>setCustomDomainName(e.target.value)} placeholder="اكتب اسم المجال" maxLength={100} required/></label>}
           {selectedDomainKey==="custom"&&selectedCustomDomainIsManaged&&<div className="domain-assignment-note">هذا المجال مُعدّ بواسطة المالك، وستظهر لك الصفحات التي خصصها لك فقط.</div>}
+          {selectedDomainKey&&<div className="domain-business-identity-fields">
+            <label className="field">{businessNameFieldLabel}<input className="login-input" value={businessStoreName} onChange={e=>setBusinessStoreName(e.target.value)} placeholder={"اكتب "+businessNameFieldLabel} maxLength={120} required/></label>
+            <label className="field">{businessSpecializationFieldLabel}<input className="login-input" value={businessSpecialization} onChange={e=>setBusinessSpecialization(e.target.value)} placeholder={"اكتب "+businessSpecializationFieldLabel} maxLength={120} required/></label>
+          </div>}
           {selectedDomainKey==="custom"&&!selectedCustomDomainIsManaged&&customDomainName.trim()&&<div className="login-foot">هذا الاسم غير مضاف من المالك بعد؛ يمكنك المتابعة، لكن لن تظهر صفحات متخصصة حتى يضيفه المالك ويربط الصفحات به.</div>}
           {domainError&&<div className="login-error" role="alert">{domainError}</div>}
-          <button className="primary login-submit" disabled={domainBusy||!selectedDomainKey||(selectedDomainKey==="custom"&&!customDomainName.trim())}>{domainBusy?"جارٍ حفظ المجال...":"حفظ وفتح البرنامج"}</button>
+          <button className="primary login-submit" disabled={domainBusy||!selectedDomainKey||(selectedDomainKey==="custom"&&!customDomainName.trim())||!businessStoreName.trim()||!businessSpecialization.trim()}>{domainBusy?"جارٍ حفظ المجال...":"حفظ وفتح البرنامج"}</button>
           {!initialDomainMissing&&<button type="button" className="auth-button-link" onClick={()=>setShowDomainChooser(false)}>إلغاء والعودة</button>}
         </form>
       </div>
@@ -1987,6 +2010,12 @@ export default function HomePage() {
                     )}
                   </div>
                 </section>
+                {(auth.user.businessStoreName || snapshot.businessStoreName) && (
+                  <section className="business-identity-home-card" aria-label="بيانات النشاط">
+                    <div><small>{auth.user.businessDomainName || snapshot.businessDomainName || "مجال النشاط"}</small><strong>{auth.user.businessStoreName || snapshot.businessStoreName}</strong></div>
+                    {(auth.user.businessSpecialization || snapshot.businessSpecialization) && <div><small>التخصص</small><strong>{auth.user.businessSpecialization || snapshot.businessSpecialization}</strong></div>}
+                  </section>
+                )}
 
                 <div className={"homepage-utility-cards" + (!isDesktopApp ? " has-download has-two-cards" : "")}>
                 {!isDesktopApp && (
