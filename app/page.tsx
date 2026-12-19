@@ -511,14 +511,28 @@ export default function HomePage() {
             const resetSnapshot = normaliseSnapshot(resetData.snapshot as Partial<ShopSnapshot>);
             resetSnapshot.version = Number(resetData.cursor ?? resetSnapshot.version);
             const localAdminId = String((await db.kv.get("localDeviceAdminId"))?.value || "");
+            const savedSession = (await db.kv.get("auth"))?.value as AuthSession | undefined;
+            const cleanedSession = savedSession
+              ? { ...savedSession, user: clearBusinessIdentity({ ...savedSession.user }) }
+              : undefined;
             await db.transaction("rw", db.kv, db.pending, db.localUsers, async () => {
               const staleUsers = (await db.localUsers.toArray()).filter(user => user.id !== localAdminId);
               if (staleUsers.length) await db.localUsers.bulkDelete(staleUsers.map(user => user.id));
+              if (localAdminId) {
+                const admin = await db.localUsers.get(localAdminId);
+                if (admin) {
+                  const cleanAdmin = clearBusinessIdentity({ ...admin });
+                  cleanAdmin.updatedAt = new Date().toISOString();
+                  await db.localUsers.put(cleanAdmin);
+                }
+              }
+              if (cleanedSession) await db.kv.put({ key: "auth", value: cleanedSession });
               await db.kv.put({ key: "snapshot", value: resetSnapshot });
               await db.kv.put({ key: "syncCursor", value: resetSnapshot.version });
               await db.kv.put({ key: "dataResetVersion", value: Number(resetData.dataResetVersion || staffData.resetVersion || 0) });
               await db.pending.clear();
             });
+            if (cleanedSession) setAuth(cleanedSession);
             setSnapshot(resetSnapshot);
             setPendingCount(0);
             setLocalUsers((await db.localUsers.toArray()).filter(user => user.active).sort((a,b)=>a.username.localeCompare(b.username)));
