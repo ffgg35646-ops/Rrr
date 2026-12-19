@@ -85,7 +85,7 @@ export async function POST(request: Request) {
 
     try {
       await mongoSession.withTransaction(async () => {
-        const states = db.collection<{ _id: string; version?: number; snapshot?: unknown }>("shop_state");
+        const states = db.collection<{ _id: string; version?: number; snapshot?: unknown; createdAt?: Date; updatedAt?: Date; restoredAt?: Date }>("shop_state");
         const current = await states.findOne({ _id: identity.storeId }, { session: mongoSession });
         const currentVersion = Number(current?.version || 1);
         nextVersion = nextDataResetVersion(currentVersion);
@@ -108,7 +108,7 @@ export async function POST(request: Request) {
           restoredAt: now
         }, { session: mongoSession });
 
-        const events = db.collection("shop_events");
+        const events = db.collection<{ _id: string; tenantId?: string; type?: string; baseVersion?: number; sequence?: number; deviceId?: string; createdAt?: Date }>("shop_events");
         await events.deleteMany(identity.legacyOwner ? { $or: [{ tenantId: identity.storeId }, { tenantId: { $exists: false } }] } : { tenantId: identity.storeId }, { session: mongoSession });
         if (identity.legacyOwner) await states.deleteOne({ _id: "main" }, { session: mongoSession });
         await events.insertOne({
@@ -121,14 +121,14 @@ export async function POST(request: Request) {
           createdAt: now
         }, { session: mongoSession });
 
-        await db.collection("data_reset_markers").updateOne({ _id: identity.storeId }, { $set: { version: nextVersion, resetAt: now, accountId: identity.accountId } }, { upsert: true, session: mongoSession });
+        await db.collection<{ _id: string; version?: number; resetAt?: Date; accountId?: string }>("data_reset_markers").updateOne({ _id: identity.storeId }, { $set: { version: nextVersion, resetAt: now, accountId: identity.accountId } }, { upsert: true, session: mongoSession });
         await db.collection("api_clients").deleteMany({ accountId: identity.accountId, storeId: identity.storeId }, { session: mongoSession });
         await db.collection("public_menus").deleteMany({ storeId: identity.storeId }, { session: mongoSession });
         await db.collection("menu_orders").deleteMany({ storeId: identity.storeId }, { session: mongoSession });
         await db.collection("public_invoices").deleteMany({ storeId: identity.storeId }, { session: mongoSession });
         await db.collection("sync_transfer_requests").deleteMany({ storeId: identity.storeId }, { session: mongoSession });
 
-        await db.collection("sync_modes").updateOne(
+        await db.collection<{ _id: string; mode?: string; ownerSide?: string | null; ownerClientId?: string | null; intervalSeconds?: number; lastRunAt?: Date; updatedAt?: Date }>("sync_modes").updateOne(
           { _id: identity.storeId },
           { $set: { mode: "manual", ownerSide: null, ownerClientId: null, intervalSeconds: 60, lastRunAt: null, updatedAt: now } },
           { upsert: true, session: mongoSession }
