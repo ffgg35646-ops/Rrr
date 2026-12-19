@@ -497,6 +497,10 @@ export default function HomePage() {
           });
           const staffData = await staffResponse.json();
           if (!staffResponse.ok) throw new Error(staffData.error || "تعذر مزامنة حسابات الموظفين إلى الموقع.");
+          await db.transaction("rw", db.localUsers, async () => {
+            for (const user of localStaff) await db.localUsers.update(user.id, { remoteUsername: "", updatedAt: new Date().toISOString() });
+          });
+          setLocalUsers((await db.localUsers.toArray()).filter(user => user.active).sort((a,b)=>a.username.localeCompare(b.username)));
         }
         const stored = await db.kv.get("snapshot");
         const outgoing = normaliseSnapshot(stored?.value as Partial<ShopSnapshot> | undefined);
