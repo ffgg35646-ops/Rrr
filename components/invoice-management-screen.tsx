@@ -109,6 +109,10 @@ export default function InvoiceManagementScreen(props: Props) {
   const [noticeError, setNoticeError] = useState(false);
   const [partyId, setPartyId] = useState("");
   const [branchId, setBranchId] = useState(branches[0]?.id || "");
+  const branchProductList = String(branches.find((branch) => branch.id === branchId)?.productList || "");
+  const branchPartnerList = String(branches.find((branch) => branch.id === branchId)?.partnerList || "");
+  const selectableItems = useMemo(() => items.filter((item) => !branchProductList || !item.productList || item.productList === branchProductList), [items, branchProductList]);
+  const selectableParties = useMemo(() => parties.filter((party) => !branchPartnerList || !party.partnerList || party.partnerList === branchPartnerList), [parties, branchPartnerList]);
   const [invoiceDate, setInvoiceDate] = useState(localToday());
   const [dueDate, setDueDate] = useState(localToday());
   const [invoiceCode, setInvoiceCode] = useState("");
@@ -968,7 +972,7 @@ export default function InvoiceManagementScreen(props: Props) {
     </article>;
   };
 
-  const itemOptions = items.map((item) => <option key={item.id} value={item.id}>{item.n}</option>);
+  const itemOptions = selectableItems.map((item) => <option key={item.id} value={item.id}>{item.n}</option>);
 
   return <div className="rrr-invoice-ui" dir="rtl">
     <section className="rrr-invoice-list">
@@ -1042,7 +1046,7 @@ export default function InvoiceManagementScreen(props: Props) {
           <Field label="رقم الفاتورة"><input value={invoiceCode} readOnly={!canEditInvoiceNo} dir="ltr" onChange={(event) => { setInvoiceCode(event.target.value); setInvoiceCodeTouched(true); }} /></Field>
           <Field label="تاريخ الإصدار"><input type="date" value={invoiceDate} onChange={(event) => { setInvoiceDate(event.target.value); if (!invoiceCodeTouched) setInvoiceCode(getInvoiceCode(event.target.value)); }} required /></Field>
           <Field label="تاريخ الاستحقاق"><input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></Field>
-          <Field label={counterpartyLabel + " *"}><select value={partyId} onChange={(event) => { setPartyId(event.target.value); if (isReturn) setSourceId(""); }} required><option value="">اختر {counterpartyLabel}</option>{parties.map((party) => <option key={party.id} value={party.id}>{party.n}{party.phone ? " · " + party.phone : ""}</option>)}</select></Field>
+          <Field label={counterpartyLabel + " *"}><select value={partyId} onChange={(event) => { setPartyId(event.target.value); if (isReturn) setSourceId(""); }} required><option value="">اختر {counterpartyLabel}</option>{selectableParties.map((party) => <option key={party.id} value={party.id}>{party.n}{party.phone ? " · " + party.phone : ""}</option>)}</select></Field>
           {showCustomerPurchaseNumbers && isSale && !isReturn && partyId && (() => { const history = snapshot.docs.filter((doc) => doc.name === "المبيعات" && doc.partyId === partyId && doc.status !== "cancelled"); return <small className="rrr-invoice-muted">سجل مشتريات العميل: {history.length} فاتورة · إجمالي المشتريات {money(history.reduce((sum, doc) => sum + amount(doc.total), 0))}</small>; })()}
           {canEditSalesAccount && isSale && !isReturn && <Field label="حساب المبيعات"><select value={salesAccountCode} onChange={(event) => setSalesAccountCode(event.target.value)}>{salesAccounts.map((account) => <option key={account.code} value={account.code}>{account.code} · {account.name}</option>)}</select></Field>}
           {enableSalesResponsible && isSale && !isReturn && <Field label="مسؤول المبيعات"><select value={sellerId} onChange={(event) => setSellerId(event.target.value)}><option value="">بدون مسؤول مبيعات</option>{sellers.map((seller) => <option key={seller.id} value={seller.id}>{seller.n}</option>)}</select></Field>}
