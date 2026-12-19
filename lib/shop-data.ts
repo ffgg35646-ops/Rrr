@@ -3818,6 +3818,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (!Number.isInteger(account) || account < 0 || account > 2 || amount > state.balances[account]) throw new Error("رصيد أحد الحسابات المختارة لا يكفي لإتمام الدفع.");
         return { record, amount, account, method: String(item.method || "تحويل بنكي"), remaining };
       });
+      const totalsByAccount = new Map<number, number>();
+      for (const item of prepared) totalsByAccount.set(item.account, (totalsByAccount.get(item.account) || 0) + item.amount);
+      for (const [account, total] of totalsByAccount) if (total > state.balances[account] + 0.001) throw new Error("إجمالي الدفعات المحددة يتجاوز رصيد الحساب المختار.");
       for (const item of prepared) {
         const {record, amount, account, method} = item;
         if (!state.journalEntries.some((entry) => entry.id === "payroll-accrual:" + record.id)) {
