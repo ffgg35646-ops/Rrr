@@ -985,7 +985,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const purchaseSettings = preferences.purchases && typeof preferences.purchases === "object" ? preferences.purchases as Record<string, unknown> : {};
     const defaultTaxId = String((preferences.inventory && typeof preferences.inventory === "object" ? (preferences.inventory as Record<string, unknown>).defaultTaxId : "") || "");
     const defaultTax = configuredTaxes.find((tax) => tax.id === defaultTaxId);
-    const blankLine = (): DraftLine => ({ itemId: activeItems[0]?.id || "", variantId: "", description: activeItems[0]?.n || "", quantity: "1", price: String(activeItems[0]?.cost || 0), discount: "0", discountType: "p", tax: String(defaultTax?.rate || 0), taxId: defaultTax?.id || "", taxIncluded: Boolean(defaultTax?.included) });
+    const initialPurchaseItems = activeItems.filter((item) => !activeBranches[0]?.productList || !item.productList || item.productList === activeBranches[0]?.productList);
+    const blankLine = (): DraftLine => ({ itemId: initialPurchaseItems[0]?.id || "", variantId: "", description: initialPurchaseItems[0]?.n || "", quantity: "1", price: String(initialPurchaseItems[0]?.cost || 0), discount: "0", discountType: "p", tax: String(defaultTax?.rate || 0), taxId: defaultTax?.id || "", taxIncluded: Boolean(defaultTax?.included) });
     const [editorOpen, setEditorOpen] = useState(false);
     const [editingId, setEditingId] = useState("");
     const [partyId, setPartyId] = useState("");
@@ -1234,7 +1235,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [discountPercent, setDiscountPercent] = useState("0");
     const [bottomTab, setBottomTab] = useState<"discount" | "warehouse">("discount");
     const [warehouseMode, setWarehouseMode] = useState<"single" | "per-item">("single");
-    const [itemId, setItemId] = useState(activeItems[0]?.id || "");
+    const initialQuoteItems = activeItems.filter((item) => !activeBranches[0]?.productList || !item.productList || item.productList === activeBranches[0]?.productList);
+    const [itemId, setItemId] = useState(initialQuoteItems[0]?.id || "");
     const [variantId, setVariantId] = useState("");
     const [quantity, setQuantity] = useState("1");
     const [price, setPrice] = useState("");
@@ -2269,7 +2271,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     function PosScreen() {
     type Payment = { account: number; amount: number };
     type Cart = { id: string; partyId: string; lines: InvoiceLine[]; discount: number; discountApprovedBy?: string; payments: Payment[] };
-    const blank = (): Cart => ({ id: makeId(), partyId: activeParties.find((x) => x.c === 1)?.id || "", lines: [], discount: 0, payments: [] });
+    const initialPosPartnerList = String(activeBranches[0]?.partnerList || "");
+    const blank = (): Cart => ({ id: makeId(), partyId: activeParties.find((x) => x.c === 1 && (!initialPosPartnerList || !x.partnerList || x.partnerList === initialPosPartnerList))?.id || "", lines: [], discount: 0, payments: [] });
     const [carts, setCarts] = useState<Cart[]>([blank()]);
     const [at, setAt] = useState(0);
     const [tab, setTab] = useState("products");
