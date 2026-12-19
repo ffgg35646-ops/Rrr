@@ -173,8 +173,8 @@ test("apparel variant stock supports branch transfers and stocktaking", () => {
 
 test("warehouse transfer document moves multiple items atomically and preserves date, note and attachments", () => {
   let state = applyShopOperation(createDefaultSnapshot(), op("branch.save", { branch: { id: "transfer-dest", key: "transfer-dest", n: "مستودع الوجهة" } }, "transfer-dest-branch"));
-  const first = { id: "transfer-item-1", code: "T-1", n: "صنف أول", bar: "", cat: "عام", unit: "حبة", cost: 10, price: 20, min: 0, stock: { "branch-main": 8, "transfer-dest": 0 } };
-  const second = { id: "transfer-item-2", code: "T-2", n: "صنف ثان", bar: "", cat: "عام", unit: "حبة", cost: 5, price: 10, min: 0, stock: { "branch-main": 6, "transfer-dest": 0 } };
+  const first = { id: "transfer-item-1", code: "T-1", n: "صنف أول", bar: "990000000101", cat: "عام", unit: "حبة", cost: 10, price: 20, min: 0, stock: { "branch-main": 8, "transfer-dest": 0 } };
+  const second = { id: "transfer-item-2", code: "T-2", n: "صنف ثان", bar: "990000000102", cat: "عام", unit: "حبة", cost: 5, price: 10, min: 0, stock: { "branch-main": 6, "transfer-dest": 0 } };
   state = applyShopOperation(state, op("item.save", { item: first }, "transfer-item-1-save"));
   state = applyShopOperation(state, op("item.save", { item: second }, "transfer-item-2-save"));
   state = applyShopOperation(state, op("transfer.create", {
