@@ -113,6 +113,23 @@ test("sales, purchases and both return types create balanced linked journals", (
   assert.equal(state.balances[0], 100);
 });
 
+test("invoice stock is held for warehouse approval and cancellation reverses only the approved quantity", () => {
+  let state = seededState();
+  state.users.push({ id: "invoice-storekeeper", n: "أمين", user: "keeper", branchId: "branch-main", phone: "", email: "", role: "أمين" });
+  state = run(state, "branch.save", { branch: { ...state.branches[0], issueApproval: true, storekeeperIds: ["invoice-storekeeper"] } }, "invoice-warehouse-settings");
+  state = run(state, "invoice.create", { invoice: makeInvoice({ id: "warehouse-sale", code: "WH-SALE-1", cart: [{ itemId: "all-invoice-types-item", q: 2, p: 20, cost: 10 }] }) }, "warehouse-sale-create");
+  assert.equal(state.items.find(item => item.id === "all-invoice-types-item").stock["branch-main"], 10);
+  const request = state.stockRequests.find(row => row.sourceDocumentId === "warehouse-sale");
+  assert.ok(request);
+  assert.equal(request.status, "في انتظار الإذن");
+  state = run(state, "stock.request.approve", { requestId: request.id, decidedBy: "keeper", approvedQuantities: [1] }, "warehouse-sale-approve-half");
+  assert.equal(state.items.find(item => item.id === "all-invoice-types-item").stock["branch-main"], 9);
+  assert.equal(state.stockRequests.find(row => row.id === request.id).status, "تمت الموافقة جزئياً");
+  state = run(state, "invoice.cancel", { invoiceId: "warehouse-sale", cancelledBy: "admin" }, "warehouse-sale-cancel");
+  assert.equal(state.items.find(item => item.id === "all-invoice-types-item").stock["branch-main"], 10);
+  assert.equal(state.stockRequests.find(row => row.id === request.id).status, "مرفوضة");
+});
+
 test("split invoice payment applies the customer credit limit to only the unpaid balance", () => {
   let state = seededState();
   state = run(state, "party.save", {
