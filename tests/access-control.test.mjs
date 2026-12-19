@@ -646,3 +646,19 @@ test("product saves preserve purchase costs unless the role has explicit purchas
   assert.equal(allowed.payload.item.variants[0].cost, 777);
   assert.equal(allowed.payload.item.units[0].cost, 555);
 });
+
+
+test("restricted product snapshots do not expose purchase cost fields", () => {
+  const snapshot = configuredSnapshot();
+  snapshot.items[0].cost = 125;
+  snapshot.items[0].variants = [{ id: "v1", code: "100-V1", bar: "123", color: "أحمر", size: "M", model: "", season: "", cost: 90, price: 180, min: 0, stock: {} }];
+  snapshot.items[0].units = [{ id: "u1", name: "كرتونة", conversionFactor: 12, barcode: "456", cost: 80 }];
+  const restricted = restrictSnapshotForAccess(snapshot, access);
+  assert.equal(restricted.items[0].cost, 0);
+  assert.equal(restricted.items[0].variants[0].cost, 0);
+  assert.equal(restricted.items[0].units[0].cost, undefined);
+  snapshot.systemSettings.roles[0].permissions["المخزون"].viewPurchaseCost = true;
+  const allowed = restrictSnapshotForAccess(snapshot, access);
+  assert.equal(allowed.items[0].cost, 125);
+  assert.equal(allowed.items[0].variants[0].cost, 90);
+});
