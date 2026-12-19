@@ -6292,6 +6292,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
     const [transactionTo, setTransactionTo] = useState(today());
     const [transactionPage, setTransactionPage] = useState(1);
     const [generalVoucherKind, setGeneralVoucherKind] = useState<"مصروف" | "إيراد" | null>(null);
+    const [generalVoucherBranchId, setGeneralVoucherBranchId] = useState(selectedBranchId || activeBranches[0]?.id || "");
     const [generalVoucherDate, setGeneralVoucherDate] = useState(today());
     const [generalVoucherAccountCode, setGeneralVoucherAccountCode] = useState("");
     const [generalVoucherTreasuryId, setGeneralVoucherTreasuryId] = useState("");
@@ -6402,8 +6403,12 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
       if (!(await run("finance.entry.save", { entry: { id: makeId(), no: "", date, branchId: journalBranchId || undefined, description, source: "يدوي", lines: clean, total: debitTotal, status: approvalRequired ? "معلق" : "تمت", createdAt: new Date().toISOString() } }))) return;
       clearEntry(); setApprovalRequired(false);
     };
+    const treasuryIsAvailableForBranch = (entry: ShopSnapshot["treasuries"][number], branchId: string) => entry.type === "bank"
+      ? (Array.isArray(entry.branchIds) && entry.branchIds.length ? entry.branchIds : [entry.branchId]).includes(branchId)
+      : entry.branchId === branchId;
     const generalVoucherTreasuries = snapshot.treasuries.filter((entry) =>
-      entry.active && (generalVoucherKind === "إيراد" ? entry.receive : entry.issue)
+      entry.active && treasuryIsAvailableForBranch(entry, generalVoucherBranchId) &&
+      (generalVoucherKind === "إيراد" ? entry.receive : entry.issue)
     );
     const saveGeneralVoucher = async (event: FormEvent) => {
       event.preventDefault();
@@ -6426,6 +6431,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
         accountCode: account.code,
         generalAccountSelection: true,
         treasuryId: treasury.id,
+        branchId: generalVoucherBranchId,
         createdBy: username || ""
       })) {
         setGeneralVoucherKind(null);
@@ -6565,8 +6571,8 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
             <Field label="بحث في المعاملات"><TextInput value={transactionSearch} onChange={(event) => { setTransactionSearch(event.target.value); setTransactionPage(1); }} placeholder="ابحث بالنوع أو البيان أو رقم الحركة" /></Field>
             <div className="erp-form-actions">
               <Action type="button" onClick={() => onNavigate?.("إضافة عملية دفع عميل")}>+ سند عميل</Action>
-              <Action type="button" onClick={() => { setGeneralVoucherKind("إيراد"); setGeneralVoucherDate(today()); setGeneralVoucherAccountCode(leafAccounts[0]?.code || ""); setGeneralVoucherTreasuryId(""); setGeneralVoucherAmount(""); setGeneralVoucherNote(""); }}>+ عملية قبض مالية</Action>
-              <Action type="button" kind="secondary" onClick={() => { setGeneralVoucherKind("مصروف"); setGeneralVoucherDate(today()); setGeneralVoucherAccountCode(leafAccounts[0]?.code || ""); setGeneralVoucherTreasuryId(""); setGeneralVoucherAmount(""); setGeneralVoucherNote(""); }}>+ عملية صرف مالية</Action>
+              <Action type="button" onClick={() => { setGeneralVoucherKind("إيراد"); setGeneralVoucherBranchId(selectedBranchId || activeBranches[0]?.id || ""); setGeneralVoucherDate(today()); setGeneralVoucherAccountCode(leafAccounts[0]?.code || ""); setGeneralVoucherTreasuryId(""); setGeneralVoucherAmount(""); setGeneralVoucherNote(""); }}>+ عملية قبض مالية</Action>
+              <Action type="button" kind="secondary" onClick={() => { setGeneralVoucherKind("مصروف"); setGeneralVoucherBranchId(selectedBranchId || activeBranches[0]?.id || ""); setGeneralVoucherDate(today()); setGeneralVoucherAccountCode(leafAccounts[0]?.code || ""); setGeneralVoucherTreasuryId(""); setGeneralVoucherAmount(""); setGeneralVoucherNote(""); }}>+ عملية صرف مالية</Action>
               <Action type="button" kind="secondary" onClick={() => { setTransactionSearch(""); setTransactionType("all"); setTransactionFrom(""); setTransactionTo(""); setTransactionPage(1); }}>إعادة ضبط</Action>
             </div>
           </div>
@@ -6597,6 +6603,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
             <form className="erp-form-grid" onSubmit={(event) => void saveGeneralVoucher(event)}>
               <h3>{generalVoucherKind === "إيراد" ? "عملية قبض مالية" : "عملية صرف مالية"}</h3>
               <Field label="التاريخ"><TextInput type="date" value={generalVoucherDate} onChange={(event) => setGeneralVoucherDate(event.target.value)} required /></Field>
+              <Field label="الفرع"><SelectInput value={generalVoucherBranchId} onChange={(event)=>{setGeneralVoucherBranchId(event.target.value);setGeneralVoucherTreasuryId("");}}>{activeBranches.map((branch)=><option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field>
               <Field label="الحساب من شجرة الحسابات"><SelectInput value={generalVoucherAccountCode} onChange={(event) => setGeneralVoucherAccountCode(event.target.value)} required><option value="">اختر الحساب</option>{leafAccounts.map((entry) => <option key={entry.code} value={entry.code}>{entry.code} · {entry.name}</option>)}</SelectInput></Field>
               <Field label="الخزينة / الحساب البنكي"><SelectInput value={generalVoucherTreasuryId} onChange={(event) => setGeneralVoucherTreasuryId(event.target.value)} required><option value="">اختر الخزينة أو البنك</option>{generalVoucherTreasuries.map((entry) => <option key={entry.id} value={entry.id}>{entry.name} · {entry.code}</option>)}</SelectInput></Field>
               <Field label="المبلغ"><TextInput type="number" min="0.01" step="0.01" value={generalVoucherAmount} onChange={(event) => setGeneralVoucherAmount(event.target.value)} required /></Field>
