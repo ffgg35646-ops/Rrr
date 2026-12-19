@@ -65,6 +65,7 @@ export default function LocalBackupScreen({ session }: Props) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
+  const canReset = session?.deviceOwner === true || ["owner", "admin"].includes(String(session?.user?.role || "").trim().toLowerCase());
 
   async function exportBackup() {
     if (passphrase.length < 10) {
@@ -166,6 +167,7 @@ export default function LocalBackupScreen({ session }: Props) {
 
 
   async function resetToDefaultData() {
+    if (!canReset) { setNotice("استعادة البيانات الافتراضية متاحة لمالك النظام أو المدير فقط."); return; }
     if (!window.confirm("تحذير نهائي: سيتم حذف بيانات المنشأة بالكامل من الموقع وWindows، بما فيها الفواتير والمخزون والعملاء والموردون والموظفون والقيود والحركات والإعدادات المخصصة والعمليات غير المتزامنة. سيظل الاشتراك والتفعيل وربط الأجهزة وحساب المالك/المدير محفوظًا. هل تريد المتابعة؟")) return;
     const confirmation = window.prompt('لتأكيد الحذف النهائي، اكتب كلمة "استعادة" كما هي:');
     if (confirmation !== "استعادة") {
@@ -284,6 +286,7 @@ export default function LocalBackupScreen({ session }: Props) {
       </section>
 
 
+      {canReset && (
       <section style={{ background: "#fff5f5", border: "1px solid #f3c7c7", borderRadius: 13, padding: 18, display: "grid", gap: 10 }}>
         <div>
           <h3 style={{ margin: "0 0 6px", color: "#9b1c1c" }}>استعادة البيانات الافتراضية</h3>
@@ -300,6 +303,7 @@ export default function LocalBackupScreen({ session }: Props) {
           </button>
         </div>
       </section>
+      )}
 
       <section style={{ background: "#fff8e8", border: "1px solid #f0dfb5", borderRadius: 12, padding: 16, lineHeight: 1.9 }}>
         <b>مهم قبل الاستعادة</b>
