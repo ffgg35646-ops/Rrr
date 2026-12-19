@@ -1097,6 +1097,33 @@ function findParty(state: ShopSnapshot, id: string, kind?: 0 | 1, includeOff = f
 }
 
 
+function normalizeCostCenterAllocations(
+  state: ShopSnapshot,
+  value: unknown,
+  legacyCenterId = ""
+): CostCenterAllocation[] | undefined {
+  const accounting = state.systemSettings.preferences?.accounting;
+  const enabled = Boolean(accounting && typeof accounting === "object" && (accounting as Record<string, unknown>).enableCostCenters === true);
+  const input = Array.isArray(value) ? value as Array<Record<string, unknown>> : [];
+  const rows = input.length ? input : legacyCenterId ? [{ costCenterId: legacyCenterId, percentage: 100 }] : [];
+  if (!rows.length) return undefined;
+  if (!enabled) throw new Error("مراكز التكلفة غير مفعّلة في إعدادات المحاسبة.");
+  if (rows.length > 20) throw new Error("لا يمكن توزيع المستند على أكثر من 20 مركز تكلفة.");
+  const seen = new Set<string>();
+  const allocations = rows.map((row) => {
+    const costCenterId = String(row.costCenterId || "").trim();
+    const percentage = Number(row.percentage);
+    if (!costCenterId || seen.has(costCenterId)) throw new Error("اختر مراكز تكلفة مختلفة وصحيحة.");
+    if (!Number.isFinite(percentage) || percentage <= 0 || percentage > 100) throw new Error("نسبة تحميل مركز التكلفة يجب أن تكون أكبر من صفر ولا تتجاوز 100%.");
+    if (!state.costCenters.some((center) => center.id === costCenterId && center.active)) throw new Error("مركز التكلفة غير موجود أو موقوف.");
+    seen.add(costCenterId);
+    return { costCenterId, percentage: Math.round(percentage * 100) / 100 };
+  });
+  const total = allocations.reduce((sum, row) => sum + row.percentage, 0);
+  if (Math.abs(total - 100) > 0.01) throw new Error("يجب أن يساوي إجمالي نسب تحميل مراكز التكلفة 100%.");
+  return allocations;
+}
+
 function postInvoiceJournal(
   state: ShopSnapshot,
   operation: ShopOperation,
@@ -1118,7 +1145,7 @@ function postInvoiceJournal(
     const roundedCredit = Math.round(credit * 100) / 100;
     if (!Number.isFinite(roundedDebit) || !Number.isFinite(roundedCredit) || roundedDebit < 0 || roundedCredit < 0 ||
         (roundedDebit > 0 && roundedCredit > 0)) throw new Error("تعذر إنشاء قيد الفاتورة: راجع قيم الحسابات.");
-    if (roundedDebit || roundedCredit) lines.push({ account: code, note, debit: roundedDebit, credit: roundedCredit });
+    if (roundedDebit || roundedCredit) lines.push({ account: code, note, debit: roundedDebit, credit: roundedCredit, ...(doc.costCenterAllocations?.length ? { costCenterAllocations: doc.costCenterAllocations } : {}) });
   };
   const cashCode = (index: number) => {
     const code = ["1101", "1102", "1103"][index];
@@ -1873,10 +1900,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (!Number.isFinite(debit) || !Number.isFinite(credit) || debit < 0 || credit < 0 || ((debit > 0) === (credit > 0))) throw new Error("كل سطر يجب أن يحتوي مدينًا أو دائنًا فقط.");
         const accountingSettings = state.systemSettings.preferences?.accounting;
         const costCentersEnabled = Boolean(accountingSettings && typeof accountingSettings === "object" && (accountingSettings as Record<string, unknown>).enableCostCenters);
-        const costCenterId = String(line.costCenterId || "");
-        if (costCenterId && !costCentersEnabled) throw new Error("مراكز التكلفة غير مفعّلة في إعدادات المحاسبة.");
-        if (costCenterId && !state.costCenters.some((center) => center.id === costCenterId && center.active)) throw new Error("مركز التكلفة غير صحيح.");
-        return { account, note: String(line.note || ""), debit: Math.round(debit * 100) / 100, credit: Math.round(credit * 100) / 100, costCenterId: costCenterId || undefined };
+        const costCenterAllocations = normalizeCostCenterAllocations(state, line.costCenterAllocations, String(line.costCenterId || ""));
+        return { account, note: String(line.note || ""), debit: Math.round(debit * 100) / 100, credit: Math.round(credit * 100) / 100, ...(costCenterAllocations?.length ? { costCenterAllocations, ...(costCenterAllocations.length === 1 ? { costCenterId: costCenterAllocations[0].costCenterId } : {}) } : {}) };
       });
       const debitTotal = totalOf(lines, (line) => line.debit), creditTotal = totalOf(lines, (line) => line.credit);
       if (debitTotal <= 0 || Math.abs(debitTotal - creditTotal) > 0.001) throw new Error("القيد غير متزن: إجمالي المدين يجب أن يساوي إجمالي الدائن.");
@@ -1946,9 +1971,28 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const input = payload.center as CostCenter;
       if (!input || !String(input.code || "").trim() || !String(input.name || "").trim()) throw new Error("كود واسم مركز التكلفة مطلوبان.");
       if (state.costCenters.some((c) => c.code === input.code && c.id !== input.id)) throw new Error("كود مركز التكلفة مستخدم بالفعل.");
-      const clean = { ...input, id: String(input.id || operation.id), code: String(input.code).trim(), name: String(input.name).trim(), active: input.active !== false };
+      const parentId = String(input.parentId || "").trim() || undefined;
+      if (parentId && (!state.costCenters.some((center) => center.id === parentId && center.active) || parentId === input.id)) throw new Error("اختر مركز تكلفة رئيسيًا نشطًا وصحيحًا.");
+      let ancestorId = parentId;
+      while (ancestorId) {
+        if (ancestorId === input.id) throw new Error("لا يمكن وضع مركز التكلفة داخل أحد مراكزه التابعة.");
+        ancestorId = state.costCenters.find((center) => center.id === ancestorId)?.parentId || "";
+      }
+      const clean = { ...input, id: String(input.id || operation.id), code: String(input.code).trim(), name: String(input.name).trim(), ...(parentId ? { parentId } : { parentId: undefined }), active: input.active !== false };
       const index = state.costCenters.findIndex((c) => c.id === clean.id);
       if (index >= 0) state.costCenters[index] = clean; else state.costCenters.unshift(clean);
+      break;
+    }
+    case "finance.center.delete": {
+      const centerId = String(payload.centerId || "");
+      const center = state.costCenters.find((entry) => entry.id === centerId);
+      if (!center) throw new Error("مركز التكلفة غير موجود.");
+      if (state.costCenters.some((entry) => entry.parentId === centerId)) throw new Error("لا يمكن حذف مركز تكلفة له مراكز فرعية؛ احذف أو انقل المراكز التابعة أولًا.");
+      const usedInInvoices = state.docs.some((doc) => doc.costCenterAllocations?.some((allocation) => allocation.costCenterId === centerId));
+      const usedInExpenses = state.expenses.some((expense) => expense.costCenterAllocations?.some((allocation) => allocation.costCenterId === centerId) || expense.costCenterId === centerId);
+      const usedInJournals = state.journalEntries.some((entry) => entry.lines.some((line) => line.costCenterId === centerId || line.costCenterAllocations?.some((allocation) => allocation.costCenterId === centerId)));
+      if (usedInInvoices || usedInExpenses || usedInJournals) throw new Error("لا يمكن حذف مركز تكلفة مستخدم في مستند أو قيد محفوظ؛ أوقفه بدلًا من الحذف.");
+      state.costCenters = state.costCenters.filter((entry) => entry.id !== centerId);
       break;
     }
     case "finance.period.close": {
@@ -4888,6 +4932,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!branchId || !state.branches.some((branch) => branch.id === branchId && !branch.off)) {
         throw new Error("اختر فرعًا نشطًا للفاتورة.");
       }
+      const sourceCenterAllocations = isReturn && doc.refId ? state.docs.find((entry) => entry.id === doc.refId)?.costCenterAllocations : undefined;
+      doc.costCenterAllocations = normalizeCostCenterAllocations(state, doc.costCenterAllocations || sourceCenterAllocations);
       doc.cart = doc.cart.map((line) => normalizeItemUnitLine(findItem(state, line.itemId, isReturn), line));
       if (doc.name === "المبيعات" && String(doc.cashier || "").trim()) {
         const cashier = String(doc.cashier).trim();
@@ -6465,6 +6511,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const treasury = treasuryId ? state.treasuries.find((entry) => entry.id === treasuryId && entry.active && (kind === "إيراد" ? entry.receive : entry.issue)) : undefined;
       const modernExpense = kind === "مصروف" && Boolean(accountCode || treasuryId || payload.taxRate !== undefined || payload.costCenterId || payload.attachments);
       const costCenterId = String(payload.costCenterId || "").trim();
+      const costCenterAllocations = normalizeCostCenterAllocations(state, payload.costCenterAllocations, costCenterId);
       const attachments = Array.isArray(payload.attachments) ? payload.attachments as PartyAttachment[] : [];
       const expenseCodePrefix = "EXP-" + date.slice(2, 4) + "-";
       const usedExpenseCodes = state.expenses.map((entry) => String(entry.code || "")).filter((code) => code.startsWith(expenseCodePrefix)).map((code) => Number(code.slice(expenseCodePrefix.length))).filter((value) => Number.isSafeInteger(value) && value > 0);
@@ -6480,7 +6527,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!Number.isFinite(taxRate) || taxRate < 0 || taxRate > 100) throw new Error("نسبة الضريبة غير صحيحة.");
       if (attachments.some((file) => !file || !String(file.name || "").trim() || !String(file.dataUrl || "").startsWith("data:") || Number(file.size) > 2 * 1024 * 1024) ||
           attachments.reduce((sum, file) => sum + Number(file.size || 0), 0) > 5 * 1024 * 1024) throw new Error("المرفقات غير صالحة أو تجاوزت حدود الحجم المسموح.");
-      if (costCenterId && !state.costCenters.some((center) => center.id === costCenterId && center.active)) throw new Error("مركز التكلفة غير موجود أو موقوف.");
+      if (costCenterId && !costCenterAllocations?.length) throw new Error("مركز التكلفة غير موجود أو موقوف.");
       if ((modernExpense || payload.generalAccountSelection === true) && !treasuryId) throw new Error(kind === "إيراد" ? "الرجاء تحديد خزينة أو حسابًا بنكيًا يسمح بالاستلام." : "الرجاء تحديد خزينة أو حسابًا بنكيًا يسمح بالصرف.");
       if (treasuryId && !treasury) throw new Error("الخزنة أو الحساب البنكي غير موجود أو لا يسمح بالصرف.");
       const direction = kind === "مصروف" ? -1 : 1;
@@ -6515,15 +6562,16 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         ...(payer ? { payer } : {}), paymentMethod, createdBy: String(payload.createdBy || ""),
         ...(accountCode ? { accountCode } : {}), taxRate, taxAmount, total,
         ...(treasury ? { treasuryId: treasury.id, treasuryName: treasury.name } : {}),
-        ...(costCenterId ? { costCenterId } : {}), ...(attachments.length ? { attachments } : {})
+        ...(costCenterAllocations?.length ? { costCenterAllocations, ...(costCenterAllocations.length === 1 ? { costCenterId: costCenterAllocations[0].costCenterId } : {}) } : {}), ...(attachments.length ? { attachments } : {})
       };
       state.expenses.unshift(savedExpense);
       addLedger(state, operation, account, direction * total, kind + " · " + category + (note ? " · " + note : ""), date);
       addTransaction(state, operation, kind, category + (note ? " · " + note : ""), account, total);
       const description = category + (note ? " · " + note : "");
-      const expenseLine: JournalLine = { account: counterpartCode, note: description, debit: kind === "مصروف" ? amount : 0, credit: kind === "إيراد" ? amount : 0, ...(costCenterId ? { costCenterId } : {}) };
-      const taxLine: JournalLine | null = taxAmount > 0 && kind === "مصروف" ? { account: "1180", note: "ضريبة مدخلات · " + description, debit: taxAmount, credit: 0, ...(costCenterId ? { costCenterId } : {}) } : null;
-      const cashLine: JournalLine = { account: cashCode, note: description, debit: kind === "إيراد" ? total : 0, credit: kind === "مصروف" ? total : 0 };
+      const centerFields = costCenterAllocations?.length ? { costCenterAllocations, ...(costCenterAllocations.length === 1 ? { costCenterId: costCenterAllocations[0].costCenterId } : {}) } : {};
+      const expenseLine: JournalLine = { account: counterpartCode, note: description, debit: kind === "مصروف" ? amount : 0, credit: kind === "إيراد" ? amount : 0, ...centerFields };
+      const taxLine: JournalLine | null = taxAmount > 0 && kind === "مصروف" ? { account: "1180", note: "ضريبة مدخلات · " + description, debit: taxAmount, credit: 0, ...centerFields } : null;
+      const cashLine: JournalLine = { account: cashCode, note: description, debit: kind === "إيراد" ? total : 0, credit: kind === "مصروف" ? total : 0, ...centerFields };
       const lines: JournalLine[] = kind === "مصروف"
         ? [expenseLine, ...(taxLine ? [taxLine] : []), cashLine]
         : [cashLine, expenseLine];
