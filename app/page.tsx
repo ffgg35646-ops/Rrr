@@ -371,7 +371,9 @@ export default function HomePage() {
       setLicenseStatus(status);
       setLicenseTrialEndsAt(data.trialEndsAt || "");
       setLicenseLinkStatus(data.linkStatus || "");
-      if (platform === "windows" && session.localUser && session.deviceOwner && typeof data.deviceToken === "string" && data.deviceToken.length > 20) {
+      if (platform === "windows" && session.localUser && session.deviceOwner &&
+          typeof data.deviceToken === "string" && data.deviceToken.length > 20 &&
+          session.deviceToken !== data.deviceToken) {
         const updatedSession: AuthSession = { ...session, deviceToken: data.deviceToken, offline: false };
         await db.kv.put({ key: "deviceToken", value: data.deviceToken });
         await db.kv.put({ key: "auth", value: updatedSession });
