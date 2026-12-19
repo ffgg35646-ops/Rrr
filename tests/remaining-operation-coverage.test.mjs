@@ -295,6 +295,91 @@ test("cashier shifts enforce one open shift per cashier and reconcile cash sales
 
 
 
+test("POS device sessions transfer opening float and settle cash across bank and employee custody with variance journals", () => {
+  let state = createDefaultSnapshot();
+  state.financeAccounts.push(
+    { code: "1104", name: "صندوق جهاز نقاط البيع", parent: "11", active: true },
+    { code: "1105", name: "عهدة موظف", parent: "11", active: true }
+  );
+  state.treasuries = [
+    { ...state.treasuries[0], category: "cash" },
+    { id: "treasury-pos", name: "صندوق جهاز البيع", code: "1104", type: "cash", category: "pos", branchId: "branch-main", receive: true, issue: true, active: true },
+    { id: "treasury-bank", name: "البنك الرئيسي", code: "1102", type: "bank", category: "bank", branchId: "branch-main", receive: true, issue: true, active: true },
+    { id: "treasury-employee", name: "عهدة محمد", code: "1105", type: "cash", category: "employee", branchId: "branch-main", receive: true, issue: true, active: true }
+  ];
+  state.systemSettings.preferences = {
+    ...state.systemSettings.preferences,
+    pos: { devices: [{ id: "pos-device-1", name: "جهاز الكاشير الرئيسي", branchId: "branch-main", treasuryId: "treasury-pos", active: true }] }
+  };
+  state = run(state, "shift.open", {
+    shiftId: "pos-shift-1", code: "POS-20261219-0001", cashier: "كاشير 1", branchId: "branch-main",
+    openingCash: 20, deviceId: "pos-device-1", deviceName: "جهاز الكاشير الرئيسي",
+    posTreasuryId: "treasury-pos", openingTreasuryId: "treasury-main"
+  }, "pos-shift-open");
+  assert.equal(state.cashierShifts[0].deviceName, "جهاز الكاشير الرئيسي");
+  assert.equal(state.journalEntries.find((entry) => entry.id === "shift-opening:pos-shift-1").total, 20);
+
+  state.balances[0] = 110;
+  state.docs.push(
+    { id: "pos-sale-1", name: "المبيعات", shiftId: "pos-shift-1", pay: 0, total: 100, paymentParts: [{ account: 0, amount: 100, treasuryId: "treasury-pos" }] },
+    { id: "pos-return-1", name: "مرتجع مبيعات", shiftId: "pos-shift-1", pay: 0, total: 10, returnDueOffset: 0, paymentParts: [{ account: 0, amount: 10, treasuryId: "treasury-pos" }] }
+  );
+  state = run(state, "shift.close", {
+    shiftId: "pos-shift-1", closingCash: 105, notes: "عجز خمسة جنيهات",
+    settlements: [
+      { treasuryId: "treasury-bank", amount: 55 },
+      { treasuryId: "treasury-employee", amount: 50 }
+    ]
+  }, "pos-shift-close");
+  const closed = state.cashierShifts.find((shift) => shift.id === "pos-shift-1");
+  assert.equal(closed.status, "مغلقة");
+  assert.equal(closed.expectedCash, 110);
+  assert.equal(closed.variance, -5);
+  assert.deepEqual(closed.settlements.map((line) => [line.treasuryId, line.amount]), [
+    ["treasury-bank", 55], ["treasury-employee", 50]
+  ]);
+  assert.equal(state.balances[0], 50);
+  assert.equal(state.balances[1], 55);
+  const opening = state.journalEntries.find((entry) => entry.id === "shift-opening:pos-shift-1");
+  const variance = state.journalEntries.find((entry) => entry.id === "shift-variance:pos-shift-1");
+  const settlement = state.journalEntries.find((entry) => entry.id === "shift-settlement:pos-shift-1");
+  assert.ok(opening && variance && settlement);
+  for (const entry of [opening, variance, settlement]) {
+    const debit = entry.lines.reduce((sum, line) => sum + line.debit, 0);
+    const credit = entry.lines.reduce((sum, line) => sum + line.credit, 0);
+    assert.equal(debit, credit);
+  }
+  assert.equal(variance.lines.find((line) => line.account === "5104").debit, 5);
+  assert.equal(settlement.lines.find((line) => line.account === "1104").credit, 105);
+  assert.throws(() => run(state, "shift.close", {
+    shiftId: "pos-shift-1", closingCash: 105, settlements: []
+  }, "pos-shift-close-again"), /مغلقة بالفعل/);
+});
+
+test("POS device setup requires a matching active device and full cash settlement allocation", () => {
+  let state = createDefaultSnapshot();
+  state.financeAccounts.push({ code: "1104", name: "صندوق جهاز نقاط البيع", parent: "11", active: true });
+  state.treasuries = [
+    { ...state.treasuries[0], category: "cash" },
+    { id: "treasury-pos", name: "صندوق الجهاز", code: "1104", type: "cash", category: "pos", branchId: "branch-main", receive: true, issue: true, active: true }
+  ];
+  state.systemSettings.preferences = {
+    ...state.systemSettings.preferences,
+    pos: { devices: [{ id: "pos-device-1", name: "جهاز 1", branchId: "branch-main", treasuryId: "treasury-pos", active: true }] }
+  };
+  assert.throws(() => run(state, "shift.open", {
+    shiftId: "missing-device", cashier: "كاشير", branchId: "branch-main", openingCash: 0
+  }, "shift-open-no-device"), /اختر جهاز نقاط بيع/);
+  state = run(state, "shift.open", {
+    shiftId: "pos-shift-allocation", cashier: "كاشير", branchId: "branch-main", openingCash: 0,
+    deviceId: "pos-device-1", deviceName: "جهاز 1", posTreasuryId: "treasury-pos"
+  }, "shift-open-device");
+  assert.throws(() => run(state, "shift.close", {
+    shiftId: "pos-shift-allocation", closingCash: 10, settlements: [{ treasuryId: "treasury-main", amount: 9 }]
+  }, "shift-close-incomplete-allocation"), /توزيع كامل النقدية/);
+  assert.equal(state.cashierShifts.find((shift) => shift.id === "pos-shift-allocation").status, "مفتوحة");
+});
+
 test("system settings cannot create new owner/admin role aliases but preserve legacy reserved entries", () => {
   const initial = createDefaultSnapshot();
   const invalid = {
