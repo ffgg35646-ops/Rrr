@@ -1056,6 +1056,9 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [invoiceDiscount, setInvoiceDiscount] = useState("0");
     const [invoiceDiscountType, setInvoiceDiscountType] = useState<"p" | "v">("p");
     const [notes, setNotes] = useState("");
+    const [customValues, setCustomValues] = useState<Record<string, string>>({});
+    const purchaseCustomFields = customPartyFields.filter((field) => ["طلبات الشراء", "أوامر الشراء"].includes(field.entity));
+    const [purchaseSearch, setPurchaseSearch] = useState("");
     const [attachments, setAttachments] = useState<PurchaseOrder["attachments"]>([]);
     const [tab, setTab] = useState<"discount" | "store">("discount");
     const [saving, setSaving] = useState(false);
@@ -1075,7 +1078,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const updateLine = (index: number, patch: Partial<DraftLine>) => setLines((old) => old.map((line, i) => i === index ? { ...line, ...patch } : line));
     const reset = () => {
       setEditingId(""); setPartyId(""); setBranchId(activeBranches[0]?.id || ""); setDate(today()); setCode(""); setEditingCode(false);
-      setLines([blankLine()]); setInvoiceDiscount("0"); setInvoiceDiscountType("p"); setNotes(""); setAttachments([]);
+      setLines([blankLine()]); setInvoiceDiscount("0"); setInvoiceDiscountType("p"); setNotes(""); setCustomValues({}); setAttachments([]);
     };
     const closeEditor = () => {
       setEditorOpen(false);
@@ -1106,7 +1109,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       if (order.status === "مستلم" || order.convertedInvoiceId) return;
       setEditingId(order.id); setPartyId(order.partyId); setBranchId(order.branchId); setDate(order.date);
       setCode(order.code); setEditingCode(true); setInvoiceDiscount(String(order.invoiceDiscount || 0));
-      setInvoiceDiscountType(order.invoiceDiscountType); setNotes(order.notes || ""); setAttachments(order.attachments || []);
+      setInvoiceDiscountType(order.invoiceDiscountType); setNotes(order.notes || ""); setCustomValues(order.customData || {}); setAttachments(order.attachments || []);
       setLines(order.lines.map((line) => ({
         itemId: line.itemId, variantId: line.variantId || "", description: line.description || "",
         quantity: String(line.quantity), price: String(line.price), discount: String(line.discount || 0),
@@ -1142,7 +1145,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           discount: Number(line.discount) || 0, discountType: line.discountType, tax: Number(line.tax) || 0, ...(line.taxId && line.taxId !== "legacy-14" ? { taxId: line.taxId } : {}), taxIncluded: line.taxIncluded, total: lineAmounts[index]
         })),
         subtotal: Math.round(subtotal * 100) / 100, invoiceDiscount: Number(invoiceDiscount) || 0,
-        invoiceDiscountType, total: Math.round(total * 100) / 100, notes, attachments, status,
+        invoiceDiscountType, total: Math.round(total * 100) / 100, notes, customData: customValues, attachments, status,
         createdAt: editingId ? snapshot.purchaseOrders.find((order) => order.id === editingId)?.createdAt || new Date().toISOString() : new Date().toISOString()
       };
       const ok = await run("purchaseOrder.save", { purchaseOrder });
@@ -1165,11 +1168,15 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           <div><h2>طلبات وأوامر الشراء</h2><p>طلبات الشراء المسجلة فعليًا، ويمكن فتح الطلب للتعديل أو استلامه وتحويله إلى فاتورة مشتريات.</p></div>
           <div className="rrr-invoice-heading-count"><b>{snapshot.purchaseOrders.length}</b><span>طلب / أمر شراء</span></div>
         </div>
+        <Field label="بحث في طلبات وأوامر الشراء"><input value={purchaseSearch} onChange={(event) => setPurchaseSearch(event.target.value)} placeholder="رقم الطلب أو اسم المورد أو قيمة حقل إضافي" /></Field>
         <div className="rrr-invoice-table-wrap">
           <table className="rrr-invoice-table">
             <thead><tr><th>الإجراءات</th><th>الحالة</th><th>التاريخ</th><th>الإجمالي</th><th>رقم الطلب / المورد</th></tr></thead>
             <tbody>
-              {snapshot.purchaseOrders.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((order) => {
+              {snapshot.purchaseOrders.filter((order) => {
+                const supplier = snapshot.parties.find((party) => party.id === order.partyId);
+                return [order.code, supplier?.n || "", order.notes || "", ...Object.values(order.customData || {})].join(" ").toLowerCase().includes(purchaseSearch.trim().toLowerCase());
+              }).slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((order) => {
                 const linkedInvoice = order.convertedInvoiceId ? snapshot.docs.find((doc) => doc.id === order.convertedInvoiceId) : undefined;
                 const supplierName = snapshot.parties.find((party) => party.id === order.partyId)?.n || "—";
                 const branchName = snapshot.branches.find((branch) => branch.id === order.branchId)?.n || "—";
@@ -1211,6 +1218,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
               <Field label="المورد *"><SelectInput value={partyId} onChange={(e) => setPartyId(e.target.value)} required><option value="">اختر المورد</option>{suppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.n}</option>)}</SelectInput></Field>
               <Field label="المستودع"><SelectInput value={branchId} onChange={(e) => setBranchId(e.target.value)} required>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field>
             </div>
+            <Panel title="الحقول الإضافية"><CustomFieldsEditor fields={purchaseCustomFields.map((field) => ({ ...field, required: false }))} value={customValues} onChange={setCustomValues} /></Panel>
             <Panel title="بنود طلب الشراء">
               <div className="erp-purchase-lines"><DataTable headers={["المنتج *", "المقاس / اللون", "الوصف", "الكمية", "السعر", "الخصم", "الضريبة", "الإجمالي", ""]}>
                 {lines.map((line, index) => {
