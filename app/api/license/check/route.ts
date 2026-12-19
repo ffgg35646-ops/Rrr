@@ -3,7 +3,7 @@ import type { Document } from "mongodb";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
-import { getActiveDevice, hashSecret } from "@/lib/device-sync-auth";
+import { getActiveDevice, hashSecret, newSecret } from "@/lib/device-sync-auth";
 import { type LicenseDeviceRecord, type LicensePlatform, licenseDeviceKey } from "@/lib/license-device";
 
 export const runtime = "nodejs";
@@ -119,9 +119,20 @@ export async function POST(request: Request) {
     else if (record.trialEndsAt.getTime() <= now.getTime()) status = "activation_required";
     await devices.updateOne({ _id: key, blockedAt: { $exists: false } }, { $set: { status } });
 
+    let deviceToken: string | undefined;
+    if (platform === "windows" && status === "active" && record.linkStatus === "linked" &&
+        record.accountId && record.storeId && record.deviceSecretHash === hashSecret(deviceSecret)) {
+      deviceToken = newSecret();
+      await devices.updateOne(
+        { _id: key, deviceSecretHash: hashSecret(deviceSecret), linkStatus: "linked", blockedAt: { $exists: false } },
+        { $set: { syncTokenHash: hashSecret(deviceToken), syncTokenIssuedAt: now, accountId: record.accountId, storeId: record.storeId } }
+      );
+    }
+
     return licenseJson(request, {
       status,
       platform,
+      ...(deviceToken ? { deviceToken } : {}),
       username,
       firstSeenAt: record.firstSeenAt,
       trialEndsAt: record.trialEndsAt,
