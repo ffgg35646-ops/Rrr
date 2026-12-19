@@ -309,7 +309,21 @@ export function createDefaultSnapshot(): ShopSnapshot {
       { code: "4101", name: "مبيعات البضائع", parent: "41", active: true },
       { code: "5", name: "المصروفات", parent: "", active: true },
       { code: "51", name: "مصروفات التشغيل", parent: "5", active: true },
-      { code: "5101", name: "مصروفات عامة", parent: "51", active: true }
+      { code: "5101", name: "مصروفات عامة", parent: "51", active: true },
+      { code: "52", name: "تكلفة المبيعات", parent: "5", active: true },
+      { code: "5201", name: "تكلفة البضاعة المباعة", parent: "52", active: true },
+      { code: "53", name: "مصروفات إدارية وعمومية", parent: "5", active: true },
+      { code: "5300", name: "الإيجار", parent: "53", active: true },
+      { code: "5301", name: "الكهرباء", parent: "53", active: true },
+      { code: "5302", name: "الهاتف والإنترنت", parent: "53", active: true },
+      { code: "5303", name: "الصيانة", parent: "53", active: true },
+      { code: "5304", name: "المياه", parent: "53", active: true },
+      { code: "5305", name: "المصاريف الحكومية", parent: "53", active: true },
+      { code: "5306", name: "غداء الموظفين", parent: "53", active: true },
+      { code: "5307", name: "عشاء الموظفين", parent: "53", active: true },
+      { code: "5308", name: "انتقالات إدارية", parent: "53", active: true },
+      { code: "54", name: "مصروفات أخرى", parent: "5", active: true },
+      { code: "5401", name: "مصروفات متنوعة", parent: "54", active: true }
     ],
     journalEntries: [],
     treasuries: [{ id: "treasury-main", name: "الخزنة الرئيسية", code: "1101", type: "cash", branchId: "branch-main", receive: true, issue: true, active: true }],
@@ -407,7 +421,14 @@ export function normaliseSnapshot(value: Partial<ShopSnapshot> | null | undefine
   merged.clothingPromotions = Array.isArray(value.clothingPromotions) ? value.clothingPromotions : [];
   merged.capitalMovements = Array.isArray(value.capitalMovements) ? value.capitalMovements : [];
   merged.approvals = Array.isArray(value.approvals) ? value.approvals : [];
-  merged.financeAccounts = Array.isArray(value.financeAccounts) ? value.financeAccounts : base.financeAccounts;
+  if (Array.isArray(value.financeAccounts)) {
+    const savedByCode = new Map(value.financeAccounts.map((account) => [String(account.code), account]));
+    const defaultCodes = new Set(base.financeAccounts.map((account) => account.code));
+    merged.financeAccounts = [
+      ...base.financeAccounts.map((account) => savedByCode.get(account.code) || account),
+      ...value.financeAccounts.filter((account) => !defaultCodes.has(String(account.code)))
+    ];
+  } else merged.financeAccounts = base.financeAccounts;
   merged.journalEntries = Array.isArray(value.journalEntries) ? value.journalEntries : [];
   merged.treasuries = Array.isArray(value.treasuries) ? value.treasuries : base.treasuries;
   merged.costCenters = Array.isArray(value.costCenters) ? value.costCenters : [];
