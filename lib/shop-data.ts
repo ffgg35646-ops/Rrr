@@ -422,7 +422,7 @@ export function normaliseSnapshot(value: Partial<ShopSnapshot> | null | undefine
   merged.capitalMovements = Array.isArray(value.capitalMovements) ? value.capitalMovements : [];
   merged.approvals = Array.isArray(value.approvals) ? value.approvals : [];
   if (Array.isArray(value.financeAccounts)) {
-    const savedByCode = new Map(value.financeAccounts.map((account) => [String(account.code), account]));
+    const savedByCode = new Map<string, FinanceAccount>(value.financeAccounts.map((account) => [String(account.code), account] as const));
     const defaultCodes = new Set(base.financeAccounts.map((account) => account.code));
     merged.financeAccounts = [
       ...base.financeAccounts.map((account) => savedByCode.get(account.code) || account),
