@@ -3241,6 +3241,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [date, setDate] = useState(today());
     const [from, setFrom] = useState("");
     const [to, setTo] = useState("");
+    const [supplierVoucherKind, setSupplierVoucherKind] = useState<"صرف" | "قبض">("صرف");
     const [supplierId, setSupplierId] = useState("");
     const [supplierAmount, setSupplierAmount] = useState("");
     const [supplierMethodId, setSupplierMethodId] = useState(() => paymentMethodsForUI.find((method) => method.id === defaultPaymentName || method.name === defaultPaymentName)?.id || paymentMethodsForUI[0]?.id || "");
@@ -3254,11 +3255,17 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const suppliers = activeParties.filter((party) => party.c === 0);
     const supplierPaymentMethods = paymentMethodsForUI.filter((method) => {
       const accountIndex = resolvePaymentAccount(method);
-      return accountIndex === 0 || accountIndex === 1;
+      if (accountIndex !== 0 && accountIndex !== 1) return false;
+      return snapshot.treasuries.some((treasury) =>
+        treasury.active && (supplierVoucherKind === "قبض" ? treasury.receive : treasury.issue) &&
+        (treasury.type === "bank" ? 1 : 0) === accountIndex &&
+        (!method.treasuryId || treasury.id === method.treasuryId)
+      );
     });
     const selectedSupplierMethod = supplierPaymentMethods.find((method) => method.id === supplierMethodId) || supplierPaymentMethods[0];
     const supplierTreasuryOptions = snapshot.treasuries.filter((entry) =>
-      entry.active && entry.issue && (entry.type === "bank" ? 1 : 0) === resolvePaymentAccount(selectedSupplierMethod) &&
+      entry.active && (supplierVoucherKind === "قبض" ? entry.receive : entry.issue) &&
+      (entry.type === "bank" ? 1 : 0) === resolvePaymentAccount(selectedSupplierMethod) &&
       (!selectedSupplierMethod?.treasuryId || entry.id === selectedSupplierMethod.treasuryId)
     );
     const selectedSupplierTreasury = supplierTreasuryOptions.find((entry) => entry.id === supplierTreasuryId) || supplierTreasuryOptions[0];
@@ -3286,7 +3293,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       [entry.category, entry.note, entry.payer || "", entry.paymentMethod || ""].join(" ").toLowerCase().includes(searchText.trim().toLowerCase())
     ).slice().sort((left, right) => right.date.localeCompare(left.date));
     const vouchers = snapshot.vouchers.filter((voucher) =>
-      voucher.type === "صرف لمورد" &&
+      (voucher.type === "صرف لمورد" || voucher.type === "قبض من مورد") &&
       (!from || voucher.date >= from) && (!to || voucher.date <= to) &&
       [voucher.code || voucher.id, snapshot.parties.find((party) => party.id === voucher.partyId)?.n || "", voucher.note || "", voucher.methodName || ""]
         .join(" ").toLowerCase().includes(supplierSearch.trim().toLowerCase())
@@ -3341,7 +3348,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       setBusy(true);
       try {
         const saved = await run("voucher.create", { voucher: {
-          id: makeId(), code: supplierCode, type: "صرف لمورد", partyId: supplierId, parts,
+          id: makeId(), code: supplierCode, type: supplierVoucherKind === "قبض" ? "قبض من مورد" : "صرف لمورد", partyId: supplierId, parts,
           branchId: selectedSupplierTreasury.branchId,
           paymentLines: [{
             account: selectedAccount as 0 | 1, amount: value,
@@ -3355,7 +3362,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         } });
         if (!saved) return;
         setSupplierId(""); setSupplierAmount(""); setSupplierNote(""); setSupplierDate(today());
-        feedback("تم تسجيل سند صرف المورد وتحديث رصيد المورد والخزينة أو البنك والقيد المحاسبي.");
+        feedback(supplierVoucherKind === "قبض" ? "تم تسجيل سند قبض المورد وتحديث رصيد المورد والخزينة أو البنك والقيد المحاسبي." : "تم تسجيل سند صرف المورد وتحديث رصيد المورد والخزينة أو البنك والقيد المحاسبي.");
       } finally {
         setBusy(false);
       }
@@ -3363,7 +3370,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const cancelSupplierPayment = async (voucher: ShopSnapshot["vouchers"][number]) => {
       if (voucher.off || voucher.cancelledAt) return;
       const label = voucher.code || voucher.id.slice(-8);
-      if (!window.confirm("إلغاء سند الصرف " + label + " وعكس أثره على رصيد المورد والحساب والقيد المحاسبي؟")) return;
+      if (!window.confirm("إلغاء " + voucher.type + " " + label + " وعكس أثره على رصيد المورد والحساب والقيد المحاسبي؟")) return;
       await run("voucher.cancel", { voucherId: voucher.id, cancelledBy: username || "" });
     };
     return <>
@@ -3414,28 +3421,30 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       </> : <>
         <SummaryCards items={[
           ["عدد سندات الصرف", vouchers.length],
-          ["إجمالي المدفوعات", formatMoney(sum(vouchers.filter((voucher) => !voucher.off && !voucher.cancelledAt).map((voucher) => sum(voucher.parts.map(Number)))))],
+          ["إجمالي حركات الموردين", formatMoney(sum(vouchers.filter((voucher) => !voucher.off && !voucher.cancelledAt).map((voucher) => sum(voucher.parts.map(Number)))))],
           ["موردون تم الدفع لهم", new Set(vouchers.filter((voucher) => !voucher.off && !voucher.cancelledAt).map((voucher) => voucher.partyId)).size]
         ]} />
-        <Panel title="تسجيل مدفوعات مورد" hint="يُحدّث رصيد المورد والحساب المحدد، ويحفظ سند الصرف وقيده المحاسبي في نفس العملية.">
+        <Panel title="تسجيل سند مورد" hint="يمكن تسجيل سند صرف للمورد أو سند قبض منه، مع تحديث رصيد المورد والخزينة أو البنك والقيد المحاسبي.">
           <form className="erp-form-grid" onSubmit={saveSupplierPayment}>
             <Field label="المورد"><SelectInput value={supplierId} onChange={(event) => setSupplierId(event.target.value)} required><option value="">اختر المورد</option>{suppliers.map((party) => <option key={party.id} value={party.id}>{party.n} · الرصيد {formatMoney(party.bal)}</option>)}</SelectInput></Field>
             <Field label="التاريخ"><TextInput type="date" value={supplierDate} onChange={(event) => setSupplierDate(event.target.value)} required /></Field>
+            <Field label="نوع العملية"><SelectInput value={supplierVoucherKind} onChange={(event) => { setSupplierVoucherKind(event.target.value as "صرف" | "قبض"); setSupplierTreasuryId(""); }}><option value="صرف">صرف للمورد</option><option value="قبض">قبض من المورد</option></SelectInput></Field>
             <Field label="طريقة الدفع"><SelectInput value={selectedSupplierMethod?.id || ""} onChange={(event) => { const method = supplierPaymentMethods.find((entry) => entry.id === event.target.value); setSupplierMethodId(event.target.value); setSupplierTreasuryId(method?.treasuryId || ""); }} required><option value="">اختر طريقة الدفع</option>{supplierPaymentMethods.map((method) => <option key={method.id} value={method.id}>{method.name}</option>)}</SelectInput></Field>
             <Field label="الخزينة / الحساب البنكي"><SelectInput value={selectedSupplierTreasury?.id || ""} onChange={(event) => setSupplierTreasuryId(event.target.value)} required><option value="">اختر الخزينة أو البنك</option>{supplierTreasuryOptions.map((treasury) => <option key={treasury.id} value={treasury.id}>{treasury.name} · {treasury.code}</option>)}</SelectInput></Field>
             <Field label="المبلغ"><TextInput type="number" min="0.01" step="0.01" value={supplierAmount} onChange={(event) => setSupplierAmount(event.target.value)} required /></Field>
             <Field label="البيان"><TextInput value={supplierNote} onChange={(event) => setSupplierNote(event.target.value)} /></Field>
-            <div className="erp-form-actions"><Action type="submit" disabled={busy}>حفظ سند الصرف</Action></div>
+            <div className="erp-form-actions"><Action type="submit" disabled={busy}>حفظ سند {supplierVoucherKind === "قبض" ? "القبض" : "الصرف"}</Action></div>
           </form>
         </Panel>
-        <Panel title="مدفوعات الموردين المسجلة">
+        <Panel title="سندات الموردين المسجلة">
           <div className="erp-form-grid">
             <Field label="من تاريخ"><TextInput type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></Field>
             <Field label="إلى تاريخ"><TextInput type="date" value={to} onChange={(event) => setTo(event.target.value)} /></Field>
             <Field label="بحث برقم السند أو المورد أو البيان"><TextInput value={supplierSearch} onChange={(event) => setSupplierSearch(event.target.value)} /></Field>
           </div>
-          <DataTable headers={["سند الصرف", "المورد", "التاريخ", "طريقة الدفع", "الخزينة / الحساب", "الخزينة", "البنك", "المحفظة", "الإجمالي", "الحالة", "الإجراء"]}>
+          <DataTable headers={["نوع السند", "رقم السند", "المورد", "التاريخ", "طريقة الدفع", "الخزينة / الحساب", "الخزينة", "البنك", "المحفظة", "الإجمالي", "الحالة", "الإجراء"]}>
             {vouchers.map((voucher) => <tr key={voucher.id}>
+              <td>{voucher.type === "قبض من مورد" ? "قبض" : "صرف"}</td>
               <td>{voucher.code || voucher.id.slice(-8)}</td>
               <td>{snapshot.parties.find((party) => party.id === voucher.partyId)?.n || "مورد غير موجود"}</td>
               <td>{dateText(voucher.date)}</td>
@@ -3452,7 +3461,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       {selectedSupplierVoucher && <div className="erp-modal-backdrop"><div className="erp-modal" role="dialog" aria-modal="true" aria-label="عرض سند صرف مورد">
         <div className="erp-form-grid no-print"><Field label="قالب المستند"><SelectInput value={selectedSupplierTemplate?.id || ""} onChange={(event) => setSupplierTemplateId(event.target.value)}>{generalDocumentTemplates.map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}</SelectInput></Field></div>
         <div id="supplierVoucherPrintArea" dir="rtl" style={{background:"#fff",color:"#111",padding:24,borderRadius:10}}>
-          <h2 style={{textAlign:"center"}}>سند صرف مورد</h2>
+          <h2 style={{textAlign:"center"}}>{selectedSupplierVoucher.type === "قبض من مورد" ? "سند قبض من مورد" : "سند صرف مورد"}</h2>
           <p style={{textAlign:"center"}}>رقم السند: {selectedSupplierVoucher.code || selectedSupplierVoucher.id.slice(-8)}</p>
           <div className="erp-form-grid">
             <p>المورد: {snapshot.parties.find((party) => party.id === selectedSupplierVoucher.partyId)?.n || "مورد غير موجود"}</p>
