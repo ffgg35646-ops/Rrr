@@ -354,6 +354,21 @@ test("POS device sessions transfer opening float and settle cash across bank and
   assert.throws(() => run(state, "shift.close", {
     shiftId: "pos-shift-1", closingCash: 105, settlements: []
   }, "pos-shift-close-again"), /مغلقة بالفعل/);
+
+  state.balances[0] = 100;
+  state = run(state, "shift.open", {
+    shiftId: "pos-shift-2", code: "POS-20261219-0002", cashier: "كاشير 1", branchId: "branch-main",
+    openingCash: 0, deviceId: "pos-device-1", deviceName: "جهاز الكاشير الرئيسي", posTreasuryId: "treasury-pos"
+  }, "pos-shift-open-overage");
+  state.docs.push({ id: "pos-sale-overage", name: "المبيعات", shiftId: "pos-shift-2", pay: 0, total: 100,
+    paymentParts: [{ account: 0, amount: 100, treasuryId: "treasury-pos" }] });
+  state = run(state, "shift.close", {
+    shiftId: "pos-shift-2", closingCash: 105, settlements: [{ treasuryId: "treasury-main", amount: 105 }]
+  }, "pos-shift-close-overage");
+  const overage = state.journalEntries.find((entry) => entry.id === "shift-variance:pos-shift-2");
+  assert.equal(state.cashierShifts.find((shift) => shift.id === "pos-shift-2").variance, 5);
+  assert.equal(overage.lines.find((line) => line.account === "4104").credit, 5);
+  assert.equal(state.balances[0], 105);
 });
 
 test("POS device setup requires a matching active device and full cash settlement allocation", () => {
