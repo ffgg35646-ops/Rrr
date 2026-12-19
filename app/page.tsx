@@ -771,7 +771,7 @@ export default function HomePage() {
         applySnapshotSizeMetadata(data);
         const replacement = normaliseSnapshot(data.snapshot as Partial<ShopSnapshot>);
         replacement.version = Number(data.cursor ?? replacement.version);
-        const remoteResetVersion = Number(data.dataResetVersion || staffData.resetVersion || 0);
+        const remoteResetVersion = Number(data.dataResetVersion || 0);
         const localResetVersion = Number((await db.kv.get("dataResetVersion"))?.value || 0);
         const resetDetected = remoteResetVersion > localResetVersion;
         await db.transaction("rw", db.kv, db.pending, async () => {
