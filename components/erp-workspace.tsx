@@ -1960,6 +1960,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       paymentMethodsForUI.find((method) => method.id === defaultPaymentName || method.name === defaultPaymentName)?.id ||
       paymentMethodsForUI[0]?.id || "cash"
     );
+    const [treasuryId, setTreasuryId] = useState(() => paymentMethodsForUI.find((method) => method.id === defaultPaymentName || method.name === defaultPaymentName)?.treasuryId || "");
     const [type, setType] = useState<"قبض" | "صرف">("قبض");
     const [amount, setAmount] = useState("");
     const [note, setNote] = useState("");
@@ -1979,9 +1980,16 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const party = activeParties.find((entry) => entry.id === partyId && entry.c === 1);
     const selectedMethod = paymentMethodsForUI.find((entry) => entry.id === methodId) || paymentMethodsForUI[0];
     const selectedAccount = selectedMethod ? resolvePaymentAccount(selectedMethod) : 0;
-    const selectedTreasury = selectedMethod?.treasuryId
-      ? snapshot.treasuries.find((entry) => entry.id === selectedMethod.treasuryId && entry.active)
-      : undefined;
+    const paymentBranchId = linkedRows.find((row) => Number(row.amount) > 0)
+      ? snapshot.docs.find((doc) => doc.id === linkedRows.find((row) => Number(row.amount) > 0)?.invoiceId)?.branchId
+      : party?.branchId || activeBranches[0]?.id;
+    const selectedTreasuryOptions = snapshot.treasuries.filter((entry) =>
+      entry.active && (type === "قبض" ? entry.receive : entry.issue) &&
+      (selectedAccount === 1 ? entry.type === "bank" : selectedAccount === 0 ? entry.type === "cash" : false) &&
+      (!paymentBranchId || entry.branchId === paymentBranchId) &&
+      (!selectedMethod?.treasuryId || entry.id === selectedMethod.treasuryId)
+    );
+    const selectedTreasury = selectedTreasuryOptions.find((entry) => entry.id === treasuryId) || selectedTreasuryOptions[0];
     const accountNames = ["الخزينة", "البنك", "المحفظة"];
     const customerVouchers = snapshot.vouchers
       .filter((voucher) => voucher.type === "قبض من عميل" || voucher.type === "رد لعميل")
@@ -2072,6 +2080,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       setDate(today());
       setPartyId("");
       setMethodId(paymentMethodsForUI.find((method) => method.id === defaultPaymentName || method.name === defaultPaymentName)?.id || paymentMethodsForUI[0]?.id || "cash");
+      setTreasuryId(paymentMethodsForUI.find((method) => method.id === defaultPaymentName || method.name === defaultPaymentName)?.treasuryId || "");
       setType("قبض");
       setAmount("");
       setNote("");
@@ -2170,10 +2179,16 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
             ? linkedRows.filter((row) => Number(row.amount) > 0).map((row) => ({ invoiceId: row.invoiceId, amount: Math.round(Number(row.amount) * 100) / 100 }))
             : [],
           attachments,
+          branchId: selectedTreasury.branchId,
+          paymentLines: [{
+            account: accountIndex as 0 | 1 | 2, amount: value,
+            paymentMethodId: selectedMethod.id, methodName: selectedMethod.name,
+            treasuryId: selectedTreasury.id, treasuryName: selectedTreasury.name
+          }],
           paymentMethodId: selectedMethod.id,
           methodName: selectedMethod.name,
-          treasuryId: selectedMethod.treasuryId || "",
-          treasuryName: selectedTreasury?.name || "",
+          treasuryId: selectedTreasury.id,
+          treasuryName: selectedTreasury.name,
           createdBy: username || "",
           createdAt: new Date().toISOString()
         };
@@ -2306,11 +2321,11 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       <div className="payment-form-grid payment-form-grid--method">
         <div className="payment-method-treasury">
           <label className="payment-field"><span>طريقة الدفع <b>*</b></span>
-            <select value={methodId} onChange={(event) => setMethodId(event.target.value)} required>
+            <select value={methodId} onChange={(event) => { const method = paymentMethodsForUI.find((entry) => entry.id === event.target.value); setMethodId(event.target.value); setTreasuryId(method?.treasuryId || ""); }} required>
               {paymentMethodsForUI.map((method) => <option key={method.id} value={method.id}>{method.name}</option>)}
             </select>
           </label>
-          <div className="payment-field"><span>الخزينة / الحساب المرتبط</span><div className="payment-readonly-number">{selectedTreasury?.name || accountNames[selectedAccount] || "—"}</div></div>
+          <label className="payment-field"><span>الخزينة / الحساب المرتبط <b>*</b></span><select value={selectedTreasury?.id || ""} onChange={(event) => setTreasuryId(event.target.value)} required><option value="">اختر الخزينة أو البنك</option>{selectedTreasuryOptions.map((entry) => <option key={entry.id} value={entry.id}>{entry.name} · {entry.code}</option>)}</select></label>
         </div>
         <label className="payment-field"><span>نوع العملية <b>*</b></span><select value={type} onChange={(event) => {
           const nextType = event.target.value as "قبض" | "صرف";
