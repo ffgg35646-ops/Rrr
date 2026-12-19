@@ -127,7 +127,7 @@ export type ShopUser = {
 };
 export type Seller = { id: string; n: string; code: string; branchId: string; user: string; rate: number; off?: boolean };
 export type StockCount = { branchId: string; start: Record<string, number>; baseline?: Record<string, number>; counted: Record<string, number>; openedAt: string; date?: string; time?: string; description?: string; counterpartAccountCode?: string };
-export type StockRequest = { id: string; code?: string; branchId: string; type: "استلام" | "صرف"; source: string; note: string; date: string; requestedBy?: string; decidedBy?: string; decidedAt?: string; decisionNote?: string; approvedBy?: string; approvedAt?: string; sourceDocumentId?: string; counterpartAccountCode?: string; journalEntryId?: string; totalCost?: number; manual?: boolean; lines: Array<{ itemId: string; variantId?: string; unitId?: string; unit?: string; quantity: number; approvedQuantity?: number; unitCost?: number; baseQuantity?: number }>; status: "في انتظار الإذن" | "تمت الموافقة جزئياً" | "تمت" | "مرفوضة" };
+export type StockRequest = { id: string; code?: string; branchId: string; type: "استلام" | "صرف"; source: string; note: string; date: string; requestedBy?: string; decidedBy?: string; decidedAt?: string; decisionNote?: string; approvedBy?: string; approvedAt?: string; sourceDocumentId?: string; counterpartAccountCode?: string; journalEntryId?: string; totalCost?: number; manual?: boolean; lines: Array<{ itemId: string; variantId?: string; unitId?: string; unit?: string; quantity: number; approvedQuantity?: number; unitCost?: number; baseQuantity?: number }>; storekeeperIds?: string[]; status: "في انتظار الإذن" | "تمت الموافقة جزئياً" | "تمت" | "مرفوضة" };
 
 export type FinanceAccount = { code: string; name: string; parent: string; branchId?: string; active: boolean };
 export type JournalLine = { account: string; note: string; debit: number; credit: number; costCenterId?: string };
@@ -5539,6 +5539,18 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (total <= 0) throw new Error("قيمة السند يجب أن تكون أكبر من صفر.");
       const id = String(payload.id || operation.id);
       const description = (type === "استلام" ? "سند إضافة مخزون " : "سند صرف مخزون ") + id;
+      const warehouse = state.branches.find(branch => branch.id === branchId);
+      const requiresApproval = Boolean(warehouse && (type === "استلام" ? warehouse.receiveApproval : warehouse.issueApproval));
+      if (requiresApproval) {
+        state.stockRequests.unshift({
+          id, code: String(payload.code || id), branchId, type, source: description, note, date,
+          requestedBy: String(payload.createdBy || ""), storekeeperIds: warehouse?.storekeeperIds || [],
+          counterpartAccountCode: counterpart.code, manual: true,
+          lines: prepared.map(line => ({itemId:line.item.id,...(line.variant?{variantId:line.variant.id}:{}),...(line.unit.id?{unitId:line.unit.id}:{}),unit:line.unit.name,quantity:line.baseQuantity,baseQuantity:line.baseQuantity,unitCost:Math.round((line.unitCost / line.unit.factor)*100)/100,approvedQuantity:0})),
+          status: "في انتظار الإذن"
+        });
+        break;
+      }
       prepared.forEach((line) => {
         const stock = line.variant ? line.variant.stock : line.item.stock;
         stock[branchId] = Number(stock[branchId] || 0) + (type === "استلام" ? line.baseQuantity : -line.baseQuantity);
@@ -5607,6 +5619,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
     case "stock.request.approve": {
       const request = state.stockRequests.find((entry) => entry.id === String(payload.requestId));
       if (!request || !["في انتظار الإذن", "تمت الموافقة جزئياً"].includes(request.status)) throw new Error("الإذن غير موجود أو تمت معالجته.");
+      const assignedStorekeepers = request.storekeeperIds || state.branches.find(branch => branch.id === request.branchId)?.storekeeperIds || [];
+      const approver = String(payload.decidedBy || "");
+      if (assignedStorekeepers.length && !state.users.some(user => assignedStorekeepers.includes(user.id) && (user.user === approver || user.n === approver || user.id === approver))) throw new Error("اعتماد الإذن متاح لأمناء المستودع المعينين فقط.");
       const approvedQuantities = Array.isArray(payload.approvedQuantities) ? payload.approvedQuantities as number[] : request.lines.map(line => Number(line.quantity) - Number(line.approvedQuantity || 0));
       if (approvedQuantities.length !== request.lines.length) throw new Error("كميات الموافقة لا تطابق بنود الإذن.");
       const increments = request.lines.map((line,index) => {
@@ -5615,18 +5630,40 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (!Number.isFinite(approved) || approved < 0 || approved > remaining + 0.0001) throw new Error("الكمية الموافق عليها يجب أن تكون بين صفر والكمية المتبقية.");
         const item = findItem(state, line.itemId);
         if (item.kind === "service") throw new Error("الخدمات لا يمكن استلامها أو صرفها كمخزون.");
-        const current = Number(item.stock[request.branchId] || 0);
+        const variant = line.variantId ? item.variants?.find(entry => entry.id === line.variantId && !entry.off) : undefined;
+        if (line.variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف.");
+        const current = Number((variant ? variant.stock : item.stock)[request.branchId] || 0);
         if (request.type === "صرف" && current < approved) throw new Error("الرصيد الحالي لا يكفي للصنف: " + item.n);
-        return {line,item,approved};
+        return {line,item,variant,approved};
       });
       if (!increments.some(entry => entry.approved > 0)) throw new Error("أدخل كمية واحدة على الأقل للموافقة.");
-      increments.forEach(({line,item,approved}) => {
+      let manualJournalTotal = 0;
+      increments.forEach(({line,item,variant,approved}) => {
         if (!approved) return;
         const delta = request.type === "استلام" ? approved : -approved;
-        item.stock[request.branchId] = Number(item.stock[request.branchId] || 0) + delta;
+        const stock = variant ? variant.stock : item.stock;
+        stock[request.branchId] = Number(stock[request.branchId] || 0) + delta;
+        if (variant) item.stock[request.branchId] = item.variants!.reduce((sum,entry) => sum + Number(entry.stock[request.branchId] || 0),0);
         line.approvedQuantity = Math.round((Number(line.approvedQuantity || 0) + approved) * 1000) / 1000;
-        addStockMovement(state, operation, item, request.branchId, delta, request.type, request.note || request.source);
+        addStockMovement(state, operation, item, request.branchId, delta, request.manual ? (request.type === "استلام" ? "إضافة يدوية" : "صرف يدوي") : request.type, request.note || request.source, request.date, request.sourceDocumentId);
+        if (request.manual) manualJournalTotal += approved * Number(line.unitCost || 0);
       });
+      if (request.manual && manualJournalTotal > 0) {
+        const total = Math.round(manualJournalTotal * 100) / 100;
+        const counterpart = String(request.counterpartAccountCode || "");
+        if (!counterpart || !state.financeAccounts.some(account => account.code === counterpart && account.active)) throw new Error("الحساب المقابل لسند المخزون غير نشط.");
+        appendBalancedJournal(state, {
+          id: "stock-manual-approval:" + request.id + ":" + operation.id,
+          no: "ST-APP-" + operation.id.slice(0,12),
+          date: request.date,
+          description: request.source + " · اعتماد أمين المستودع",
+          source: "اعتماد سند مخزني يدوي",
+          lines: request.type === "استلام"
+            ? [{account:"1201",note:request.source,debit:total,credit:0},{account:counterpart,note:request.source,debit:0,credit:total}]
+            : [{account:counterpart,note:request.source,debit:total,credit:0},{account:"1201",note:request.source,debit:0,credit:total}],
+          total,status:"تمت",createdAt:operation.createdAt || nowIso(),sourceDocumentId:request.id,autoGenerated:true
+        });
+      }
       const fullyApproved = request.lines.every(line => Number(line.approvedQuantity || 0) >= Number(line.quantity) - 0.0001);
       request.status = fullyApproved ? "تمت" : "تمت الموافقة جزئياً";
       request.decidedBy = String(payload.decidedBy || "");
