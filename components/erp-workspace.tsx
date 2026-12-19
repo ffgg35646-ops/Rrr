@@ -2782,9 +2782,34 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
               {snapshot.stockRequests.filter((request) => request.manual).map((request) => <tr key={request.id}><td>{dateText(request.date)}</td><td>{request.id}</td><td>{request.type === "استلام" ? "إضافة مخزون" : "صرف مخزون"}</td><td>{snapshot.branches.find((branch) => branch.id === request.branchId)?.n || "—"}</td><td>{snapshot.financeAccounts.find((account) => account.code === request.counterpartAccountCode)?.name || request.counterpartAccountCode || "—"}</td><td>{formatMoney(request.totalCost || 0)}</td><td>{request.status}</td><td><Action kind="secondary" type="button" onClick={() => setSelectedStockDocumentId(request.id)}>عرض</Action></td></tr>)}
               {!snapshot.stockRequests.some((request) => request.manual) && <Empty>لا توجد سندات مخزنية يدوية حتى الآن.</Empty>}
             </DataTable>
-          </Panel>}
-        {tab === "requisitions" && <>
-          {tab === "manual" && <>
+          </Panel>
+          {selectedStockDocumentId && (() => {
+            const document = snapshot.stockRequests.find((request) => request.id === selectedStockDocumentId && request.manual);
+            if (!document) return null;
+            const journal = snapshot.journalEntries.find((entry) => entry.id === document.journalEntryId);
+            return <Panel title={document.type === "استلام" ? "عرض سند إضافة مخزون" : "عرض سند صرف مخزون"} hint={document.source}>
+              <div className="erp-form-grid">
+                <p>رقم السند: {document.id}</p><p>التاريخ: {dateText(document.date)}</p>
+                <p>المستودع: {snapshot.branches.find((entry) => entry.id === document.branchId)?.n || "—"}</p>
+                <p>الحساب المقابل: {document.counterpartAccountCode || "—"}</p>
+                <p>المصدر: يدوي</p><p>الحالة: {document.status}</p><p>المستخدم: {document.decidedBy || document.requestedBy || "—"}</p>
+              </div>
+              <DataTable headers={["الصنف","الوحدة","الكمية","تكلفة الوحدة","الإجمالي"]}>
+                {document.lines.map((line,index) => {
+                  const item = snapshot.items.find((entry) => entry.id === line.itemId);
+                  const factor = line.unitId ? Number(item?.units?.find((unit) => unit.id === line.unitId)?.conversionFactor || 1) : 1;
+                  const unitCost = document.type === "استلام" ? Number(line.unitCost || 0) : 0;
+                  return <tr key={index}><td>{item?.n || "صنف محذوف"}</td><td>{line.unit || "—"}</td><td>{line.quantity}</td><td>{document.type === "استلام" ? formatMoney(unitCost) : "—"}</td><td>{document.type === "استلام" ? formatMoney(line.quantity * unitCost) : "—"}</td></tr>;
+                })}
+              </DataTable>
+              <p><b>إجمالي قيمة السند: {formatMoney(document.totalCost || 0)}</b></p>
+              <p>البيان: {document.note || "—"}</p>
+              {journal && <><p>قيد اليومية: {journal.no}</p><DataTable headers={["الحساب","البيان","مدين","دائن"]}>{journal.lines.map((line,index)=><tr key={index}><td>{line.account} · {snapshot.financeAccounts.find((account)=>account.code===line.account)?.name || ""}</td><td>{line.note}</td><td>{formatMoney(line.debit)}</td><td>{formatMoney(line.credit)}</td></tr>)}</DataTable></>}
+              <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => window.print()}>طباعة / حفظ PDF</Action><Action type="button" kind="secondary" onClick={() => setSelectedStockDocumentId("")}>إغلاق</Action></div>
+              <div className="erp-form-grid"><p>توقيع المستلم: __________________</p><p>اعتماد المدير: __________________</p></div>
+            </Panel>;
+          })()}
+        {tab === "manual" && <>
           <Panel title="إنشاء سند مخزني يدوي" hint="تُرحّل الحركة فور الحفظ إلى رصيد المستودع وقيد اليومية.">
             <form className="erp-form-grid" onSubmit={submitManualStockDocument}>
               <Field label="نوع السند"><SelectInput value={manualStockType} onChange={(event) => setManualStockType(event.target.value as "استلام" | "صرف")}><option value="استلام">إضافة مخزون</option><option value="صرف">صرف مخزون</option></SelectInput></Field>
@@ -2809,7 +2834,9 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
               <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => setManualStockLines((rows) => [...rows,{itemId:trackedItems[0]?.id || "",variantId:"",unitId:"base",quantity:"1",unitCost:""}])}>＋ إضافة صنف</Action><Action type="submit">حفظ السند وترحيله</Action></div>
             </form>
           </Panel>
-        </>}<form className="erp-form-grid" onSubmit={submitMovement}>
+        </>}
+        {tab === "requisitions" && <>
+          <form className="erp-form-grid" onSubmit={submitMovement}>
             <Field label="نوع الإذن"><SelectInput value={movementType} onChange={(event) => setMovementType(event.target.value as "استلام" | "صرف")}><option>استلام</option><option>صرف</option></SelectInput></Field>
             <Field label="المستودع"><SelectInput value={branchId} onChange={(event) => setBranchId(event.target.value)}>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field>
             <Field label="المصدر / المرجع"><TextInput value={source} onChange={(event) => setSource(event.target.value)} required /></Field>
