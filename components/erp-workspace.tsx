@@ -6232,6 +6232,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [centerReportIncludeChildren, setCenterReportIncludeChildren] = useState(true);
     const [centerReportView, setCenterReportView] = useState<"activity" | "balanceSheet">("activity");
     const [centerReportBranchId, setCenterReportBranchId] = useState("");
+    const [centerReportShowAccounts, setCenterReportShowAccounts] = useState(true);
     const [journalBranchId, setJournalBranchId] = useState(activeBranches[0]?.id || "");
     const [periodName, setPeriodName] = useState("");
     const [periodDate, setPeriodDate] = useState(today());
@@ -6500,7 +6501,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     })).filter((row) => row.code.startsWith("1") || row.code.startsWith("2") || row.code.startsWith("3")).sort((a,b)=>a.code.localeCompare(b.code));
     const exportCenterReport = () => {
       const rows = centerReportView === "activity"
-        ? [["رقم القيد","المستند","التاريخ","الحساب","البيان","نسبة التحميل","مدين","دائن"], ...centerReportRows.map((row)=>[row.entry.no,journalReference(row.entry),row.entry.date,row.line.account,row.line.note||row.entry.description,row.percentage,row.debit,row.credit])]
+        ? [centerReportShowAccounts ? ["رقم القيد","المستند","التاريخ","الحساب","البيان","نسبة التحميل","مدين","دائن"] : ["رقم القيد","المستند","التاريخ","البيان","نسبة التحميل","مدين","دائن"], ...centerReportRows.map((row)=>centerReportShowAccounts ? [row.entry.no,journalReference(row.entry),row.entry.date,row.line.account,row.line.note||row.entry.description,row.percentage,row.debit,row.credit] : [row.entry.no,journalReference(row.entry),row.entry.date,row.line.note||row.entry.description,row.percentage,row.debit,row.credit]) ]
         : [["كود الحساب","الحساب","مدين","دائن","الرصيد"], ...centerReportAccounts.map((row)=>[row.code,row.name,row.debit,row.credit,row.balance])];
       const csv = "\uFEFF" + rows.map((row)=>row.map((cell)=>'"'+String(cell??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");
       const url = URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
@@ -6638,13 +6639,14 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
               <Field label="إلى تاريخ"><TextInput type="date" value={centerReportTo} onChange={(event)=>setCenterReportTo(event.target.value)}/></Field>
               <Field label="الفرع"><SelectInput value={centerReportBranchId} onChange={(event)=>setCenterReportBranchId(event.target.value)}><option value="">جميع الفروع</option>{activeBranches.map((branch)=><option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field>
               <label className="erp-finance-check"><input type="checkbox" checked={centerReportIncludeChildren} onChange={(event)=>setCenterReportIncludeChildren(event.target.checked)}/> تضمين المراكز الفرعية</label>
+              <label className="erp-finance-check"><input type="checkbox" checked={centerReportShowAccounts} onChange={(event)=>setCenterReportShowAccounts(event.target.checked)}/> إظهار الحسابات</label>
             </div>
             <div className="erp-finance-tabs"><button type="button" className={centerReportView==="activity"?"active":""} onClick={()=>setCenterReportView("activity")}>حركة مركز التكلفة</button><button type="button" className={centerReportView==="balanceSheet"?"active":""} onClick={()=>setCenterReportView("balanceSheet")}>الميزانية العمومية للمركز</button></div>
             <div className="erp-form-actions"><Action type="button" kind="secondary" disabled={!selectedCenter} onClick={exportCenterReport}>تصدير إلى Excel</Action><Action type="button" kind="secondary" disabled={!selectedCenter} onClick={()=>window.print()}>طباعة التقرير</Action></div>
             {!selectedCenter ? <Empty>اختر مركز تكلفة لعرض التقرير.</Empty> : centerReportView==="activity" ? <>
               <SummaryCards items={[["مركز التكلفة",selectedCenter.name],["عدد سطور القيود",centerReportRows.length],["إجمالي المدين",fmt(sum(centerReportRows.map((row)=>row.debit)))],["إجمالي الدائن",fmt(sum(centerReportRows.map((row)=>row.credit)))]]}/>
-              <DataTable headers={["رقم القيد", "المستند", "التاريخ", "الحساب", "البيان", "نسبة التحميل", "مدين", "دائن"]}>
-                {centerReportRows.map((row)=><tr key={row.id}><td>{row.entry.no}</td><td>{journalReference(row.entry)}</td><td>{dateText(row.entry.date)}</td><td>{row.line.account} · {snapshot.financeAccounts.find((account)=>account.code===row.line.account)?.name||"حساب"}</td><td>{row.line.note||row.entry.description}</td><td>{row.percentage.toFixed(2)}%</td><td>{fmt(row.debit)}</td><td>{fmt(row.credit)}</td></tr>)}
+              <DataTable headers={centerReportShowAccounts ? ["رقم القيد", "المستند", "التاريخ", "الحساب", "البيان", "نسبة التحميل", "مدين", "دائن"] : ["رقم القيد", "المستند", "التاريخ", "البيان", "نسبة التحميل", "مدين", "دائن"]}>
+                {centerReportRows.map((row)=><tr key={row.id}><td>{row.entry.no}</td><td>{journalReference(row.entry)}</td><td>{dateText(row.entry.date)}</td>{centerReportShowAccounts&&<td>{row.line.account} · {snapshot.financeAccounts.find((account)=>account.code===row.line.account)?.name||"حساب"}</td>}<td>{row.line.note||row.entry.description}</td><td>{row.percentage.toFixed(2)}%</td><td>{fmt(row.debit)}</td><td>{fmt(row.credit)}</td></tr>)}
                 {!centerReportRows.length&&<Empty>لا توجد قيود مرحلة لهذا المركز خلال الفترة المحددة.</Empty>}
               </DataTable>
             </> : <>
