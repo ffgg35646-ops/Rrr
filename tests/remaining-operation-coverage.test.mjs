@@ -231,8 +231,8 @@ test("warehouse receipt permissions require assigned storekeepers and support pa
 test("manual stock receipts wait for warehouse approval and post only approved quantity and value", () => {
   let state = createDefaultSnapshot();
   state = run(state, "item.save", { item: itemRecord("manual-warehouse-item", "MW-1", { "branch-main": 0 }) }, "manual-warehouse-item-save");
-  state = run(state, "branch.save", { branch: { ...state.branches[0], receiveApproval: true, storekeeperIds: ["storekeeper-1"] } }, "manual-warehouse-settings");
   state.users.push({ id: "storekeeper-1", n: "أمين", user: "keeper", branchId: "branch-main", phone: "", email: "", role: "أمين" });
+  state = run(state, "branch.save", { branch: { ...state.branches[0], receiveApproval: true, storekeeperIds: ["storekeeper-1"] } }, "manual-warehouse-settings");
   state = run(state, "stock.manual.create", {
     id: "manual-warehouse-request", code: "26-1-000001", branchId: "branch-main",
     type: "استلام", date: "2026-12-14", counterpartAccountCode: "5201",
