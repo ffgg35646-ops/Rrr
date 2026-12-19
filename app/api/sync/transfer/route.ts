@@ -66,7 +66,14 @@ async function activeWebUser(who: Awaited<ReturnType<typeof identity>>, db: Awai
 }
 
 async function activeLink(db: Awaited<ReturnType<typeof getDb>>, accountId: string, storeId: string) {
-  return db.collection("device_links").findOne({
+  return await db.collection("license_devices").findOne({
+    platform: "windows",
+    accountId,
+    storeId,
+    activatedAt: { $exists: true },
+    linkStatus: "linked",
+    blockedAt: { $exists: false }
+  }) || await db.collection("device_links").findOne({
     accountId, storeId, status: "active", revokedAt: { $exists: false }
   });
 }
