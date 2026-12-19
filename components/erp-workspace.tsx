@@ -2698,7 +2698,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           : Number(doc.pay) >= 0 ? Number(doc.total || 0) : 0;
       const originalDue = Math.max(0, Number(doc.total || 0) - originalPaid);
       const priorOffsets = sum(snapshot.docs.filter((entry) =>
-        entry.refId === doc.id && activeReportDocument(entry) && entry.name === "مرتجع مبيعات"
+        entry.refId === doc.id && entry.status !== "cancelled" && !entry.cancelledAt && !entry.off && entry.name === "مرتجع مبيعات"
       ).map((entry) => Number(entry.returnDueOffset ?? (Number(entry.pay) < 0 ? entry.total : 0))));
       const returnDueOffset = Math.round(Math.min(returnTotal, Math.max(0, originalDue - priorOffsets)) * 100) / 100;
       const refundTotal = Math.max(0, Math.round((returnTotal - returnDueOffset) * 100) / 100);
