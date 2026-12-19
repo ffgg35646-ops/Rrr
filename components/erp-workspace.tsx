@@ -2310,16 +2310,17 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const invoices = useMemo(() => snapshot.docs.filter((x) => x.name === "المبيعات" || x.name === "مرتجع مبيعات"), [snapshot.docs]);
     const activeShift = snapshot.cashierShifts.find((shift) => shift.cashier === username && shift.branchId === branchId && shift.status === "مفتوحة");
     const receipt = receiptDraft?.id === receiptId ? receiptDraft : snapshot.docs.find((x) => x.id === receiptId);
+    const posInvoiceTemplate = snapshot.systemSettings.invoiceTemplates.find((template) => template.id === String(posSettings.templateId || ""));
     useEffect(() => {
       if (!pendingPrint || !receipt) return;
       const handle = window.setTimeout(() => { void printDocument(); setPendingPrint(false); }, 180);
       return () => window.clearTimeout(handle);
     }, [pendingPrint, receipt?.id]);
     const receiptBranch = receipt ? snapshot.branches.find((entry) => entry.id === receipt.branchId) : undefined;
-    const receiptHeaderLines = receipt ? [
+    const receiptHeaderLines = receipt && posInvoiceTemplate?.showCompany !== false ? [
       snapshot.name,
       [receiptBranch?.n, receiptBranch?.address].filter(Boolean).join(" · "),
-      [receiptBranch?.phone, receiptBranch?.tax ? "الرقم الضريبي: " + receiptBranch.tax : ""].filter(Boolean).join(" · ")
+      [receiptBranch?.phone, posInvoiceTemplate?.showTaxNumbers !== false && receiptBranch?.tax ? "الرقم الضريبي: " + receiptBranch.tax : ""].filter(Boolean).join(" · ")
     ].filter((line) => Boolean(line.trim())) : [];
     const receiptSubtotal = receipt ? sum(receipt.cart.map((line) => Number(line.q || 0) * Number(line.p || 0))) : 0;
     const receiptPaid = receipt ? Math.min(Number(receipt.total || 0), Math.max(0, Number(receipt.paidAmount ?? (receipt.pay === -1 ? 0 : receipt.total)))) : 0;
@@ -2464,11 +2465,11 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
             </div>
           </header>
           <div className="pos-receipt-stage">
-            <div className="pos-receipt-sheet" id="posReceiptPdfArea" dir="rtl">
+            <div className="pos-receipt-sheet" id="posReceiptPdfArea" dir="rtl" style={{width:posInvoiceTemplate?.paperSize==="A4"?"210mm":posInvoiceTemplate?.paperSize==="A5"?"148mm":"80mm",maxWidth:"100%"}}>
               <div className="pos-receipt-header-lines">
                 {receiptHeaderLines.map((line, index) => <div key={index}>{line}</div>)}
               </div>
-              <div className="pos-receipt-doc-title">فاتورة ضريبية مبسطة</div>
+              <div className="pos-receipt-doc-title" style={{color:posInvoiceTemplate?.accentColor||"#111"}}>{posInvoiceTemplate?.base||"فاتورة ضريبية مبسطة"}</div>
               <div className="pos-receipt-doc-number" dir="ltr">{receipt.code || receipt.id.slice(0, 12)}</div>
               <div className="pos-receipt-date" dir="ltr">{String(receipt.date || "").replace(/-/g, "/")}</div>
               <div className="pos-receipt-payment-method">الدفع: {receiptPaymentMethod}</div>
@@ -2489,14 +2490,14 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
                     </tr>;
                   })}
                   <tr><td colSpan={3} className="pos-receipt-summary-label">المجموع</td><td className="pos-receipt-summary-value" dir="ltr">{receiptFormatMoney(receiptSubtotal)}</td></tr>
-                  {Number(receipt.disc || 0) > 0 && <tr><td colSpan={3} className="pos-receipt-summary-label">الخصم</td><td className="pos-receipt-summary-value" dir="ltr">{receiptFormatMoney(receipt.disc)}</td></tr>}
+                  {posInvoiceTemplate?.showDiscount !== false && Number(receipt.disc || 0) > 0 && <tr><td colSpan={3} className="pos-receipt-summary-label">الخصم</td><td className="pos-receipt-summary-value" dir="ltr">{receiptFormatMoney(receipt.disc)}</td></tr>}
                   {Number(receipt.taxAmount || 0) > 0 && <tr><td colSpan={3} className="pos-receipt-summary-label">الضريبة</td><td className="pos-receipt-summary-value" dir="ltr">{receiptFormatMoney(Number(receipt.taxAmount || 0))}</td></tr>}
                   <tr><td colSpan={3} className="pos-receipt-summary-label">الإجمالي (ج.م)</td><td className="pos-receipt-summary-value" dir="ltr">{receiptFormatMoney(receipt.total)}</td></tr>
                   <tr><td colSpan={3} className="pos-receipt-summary-label">المدفوع</td><td className="pos-receipt-summary-value" dir="ltr">{receiptFormatMoney(receiptPaid)}</td></tr>
                   <tr className="pos-receipt-summary-last"><td colSpan={3} className="pos-receipt-summary-label">المستحق (ج.م)</td><td className="pos-receipt-summary-value" dir="ltr">{receiptFormatMoney(receiptDue)}</td></tr>
                 </tbody>
               </table>
-              <div className="pos-receipt-notes-label">ملاحظات</div>
+              {posInvoiceTemplate?.showNotes !== false && <div className="pos-receipt-notes-label">{posInvoiceTemplate?.footerText || "ملاحظات"}</div>}
             </div>
           </div>
         </section>
