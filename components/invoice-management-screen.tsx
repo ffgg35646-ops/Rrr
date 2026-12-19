@@ -1,7 +1,7 @@
 "use client";
 
 import { useDeferredValue, useEffect, useMemo, useState, type ChangeEvent, type FormEvent, type ReactNode, type ButtonHTMLAttributes } from "react";
-import { formatMoney, getItemStock, type InvoiceDoc, type InvoiceDraft, type InvoiceLine, type PaymentPart, type ShopItem, type ShopSnapshot } from "@/lib/shop-data";
+import { formatMoney, getItemStock, type InvoiceDoc, type InvoiceDraft, type InvoiceLine, type PaymentPart, type ShopItem, type ShopSnapshot, type CostCenterAllocation } from "@/lib/shop-data";
 import { printDocument, saveDocumentPdf } from "@/lib/desktop-print";
 import CustomFieldsEditor from "@/components/custom-fields-editor";
 import { resolveCustomFieldTemplate, type CustomFieldDefinition } from "@/lib/custom-fields";
@@ -85,6 +85,9 @@ export default function InvoiceManagementScreen(props: Props) {
   const sellers = useMemo(() => snapshot.sellers.filter((entry) => !entry.off), [snapshot.sellers]);
   const rawPreferences = snapshot.systemSettings.preferences || {};
   const salesSettings = rawPreferences.sales && typeof rawPreferences.sales === "object" ? rawPreferences.sales as Record<string, unknown> : {};
+  const accountingSettings = rawPreferences.accounting && typeof rawPreferences.accounting === "object" ? rawPreferences.accounting as Record<string, unknown> : {};
+  const enableCostCenters = accountingSettings.enableCostCenters === true;
+  const activeCostCenters = (snapshot.costCenters || []).filter((center) => center.active);
   const generalSettings = rawPreferences.general && typeof rawPreferences.general === "object" ? rawPreferences.general as Record<string, unknown> : {};
   const showBusinessIdentityOnInvoices = generalSettings.showBusinessIdentityOnInvoices === true;
   const businessStoreName = String(snapshot.businessStoreName || "").trim();
@@ -163,6 +166,9 @@ export default function InvoiceManagementScreen(props: Props) {
   const [reason, setReason] = useState("");
   const [notes, setNotes] = useState("");
   const [customValues, setCustomValues] = useState<Record<string, string>>({});
+  const [costCenterAllocations, setCostCenterAllocations] = useState<Array<{ costCenterId: string; percentage: string }>>([]);
+  const selectedCostCenterAllocations: CostCenterAllocation[] = costCenterAllocations.filter((row) => row.costCenterId).map((row) => ({ costCenterId: row.costCenterId, percentage: amount(row.percentage) }));
+  const costCenterPercentageTotal = selectedCostCenterAllocations.reduce((sum, row) => sum + row.percentage, 0);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [editingInvoiceId, setEditingInvoiceId] = useState("");
   const [editingReason, setEditingReason] = useState("");
@@ -438,6 +444,7 @@ export default function InvoiceManagementScreen(props: Props) {
     setReason("");
     setNotes("");
     setCustomValues({});
+    setCostCenterAllocations([]);
     setAttachments([]);
     setEditingInvoiceId("");
     setEditingReason("");
@@ -493,6 +500,7 @@ export default function InvoiceManagementScreen(props: Props) {
     setReason(draft.reason || "");
     setNotes(draft.notes || "");
     setCustomValues(draft.customData || {});
+    setCostCenterAllocations((draft.costCenterAllocations || []).map((row) => ({ costCenterId: row.costCenterId, percentage: String(row.percentage) })));
     setAttachments(draft.attachments || []);
     setEditorView("create");
     setEditorOpen(true);
@@ -549,6 +557,7 @@ export default function InvoiceManagementScreen(props: Props) {
     setReason(doc.reason || "");
     setNotes(doc.notes || "");
     setCustomValues(doc.customData || {});
+    setCostCenterAllocations((doc.costCenterAllocations || []).map((row) => ({ costCenterId: row.costCenterId, percentage: String(row.percentage) })));
     setAttachments(doc.attachments || []);
     setEditorView("edit");
     setEditorOpen(true);
@@ -562,6 +571,7 @@ export default function InvoiceManagementScreen(props: Props) {
       return;
     }
     setCustomValues(doc.customData || {});
+    setCostCenterAllocations((doc.costCenterAllocations || []).map((row) => ({ costCenterId: row.costCenterId, percentage: String(row.percentage) })));
     setBranchId(doc.branchId || branches[0]?.id || "");
     setLineBranchId(doc.branchId || branches[0]?.id || "");
     if (!invoiceCodeTouched) setInvoiceCode(getInvoiceCode(invoiceDate, doc.branchId || branches[0]?.id || ""));
@@ -764,6 +774,7 @@ export default function InvoiceManagementScreen(props: Props) {
       dueDate,
       notes,
       customData: customValues,
+      costCenterAllocations: selectedCostCenterAllocations,
       attachments,
       refId: sourceId || null,
       sellerId: sellerId || null,
@@ -781,6 +792,7 @@ export default function InvoiceManagementScreen(props: Props) {
     if (!partyId) return tell("اختر " + counterpartyLabel + ".", true);
     if (!branchId || !branches.some((entry) => entry.id === branchId)) return tell("اختر فرعًا نشطًا.", true);
     if (!cart.length) return tell("أضف منتجًا واحدًا على الأقل.", true);
+    if (selectedCostCenterAllocations.length && (!selectedCostCenterAllocations.every((row) => Number.isFinite(row.percentage) && row.percentage > 0 && row.percentage <= 100) || Math.abs(costCenterPercentageTotal - 100) > 0.01)) return tell("يجب أن يساوي إجمالي نسب تحميل مراكز التكلفة 100%.", true);
     if (enableMinimumSalePrice && name === "المبيعات" && cart.some((line) => { const item = itemOf(line); const variant = item?.variants?.find((entry) => entry.id === line.variantId); const minimum = amount(variant?.minimumSalePrice ?? item?.minimumSalePrice); return minimum > 0 && amount(line.p) + 0.0001 < minimum; })) return tell("تحتوي الفاتورة على منتج أقل من الحد الأدنى لسعر البيع المحدد له.", true);
     if (!allowBelowCostSale && name === "المبيعات" && cart.some((line) => amount(line.p) + 0.0001 < amount(line.cost))) return tell("تحتوي الفاتورة على منتج بسعر أقل من التكلفة، ولا يسمح إعداد المبيعات بإصدارها.", true);
     if (isReturn && (!sourceId || !reason.trim())) return tell("اختر الفاتورة الأصلية واكتب سبب الإرجاع.", true);
@@ -834,6 +846,7 @@ export default function InvoiceManagementScreen(props: Props) {
       code: invoiceCode.trim() || getInvoiceCode(invoiceDate, branchId),
       salesAccountCode: isReturn && isSale ? sourceDoc?.salesAccountCode : canEditSalesAccount ? salesAccountCode : undefined,
       accountingDiscountEnabled: enableAccountingDiscount,
+      costCenterAllocations: selectedCostCenterAllocations,
       name,
       partyId,
       branchId,
@@ -1036,6 +1049,7 @@ export default function InvoiceManagementScreen(props: Props) {
       dueDate: localToday(),
       attachments: [],
       refId: doc.id,
+      costCenterAllocations: doc.costCenterAllocations || [],
       reason: "",
       warehouseMode: remainingLines.some((line) => line.branchId && line.branchId !== sourceBranchId) ? "per-item" : "single",
       updatedAt: new Date().toISOString()
@@ -1303,7 +1317,7 @@ export default function InvoiceManagementScreen(props: Props) {
         <CustomFieldsEditor fields={invoiceCustomFields.map((field) => ({ ...field, required: isReturn ? false : Boolean(field.required) }))} value={customValues} onChange={setCustomValues} position="afterLines" />
         <div className="rrr-invoice-bottom">
           <div className="rrr-invoice-bottom-tabs">
-            <nav className="rrr-invoice-tabs">{(["payment", "discount", ...(enableSettlement ? ["settlement" as const] : []), "warehouse"] as const).map((tab) => <button type="button" key={tab} className={bottomTab === tab ? "active" : ""} onClick={() => setBottomTab(tab)}>{tab === "payment" ? "الدفع" : tab === "discount" ? "الخصم" : tab === "settlement" ? "التسوية" : "المستودع"}</button>)}</nav>
+            <nav className="rrr-invoice-tabs">{(["payment", "discount", ...(enableSettlement ? ["settlement" as const] : []), "warehouse", ...(enableCostCenters ? ["costCenters" as const] : [])] as const).map((tab) => <button type="button" key={tab} className={bottomTab === tab ? "active" : ""} onClick={() => setBottomTab(tab)}>{tab === "payment" ? "الدفع" : tab === "discount" ? "الخصم" : tab === "settlement" ? "التسوية" : tab === "warehouse" ? "المستودع" : "مراكز التكلفة"}</button>)}</nav>
             {bottomTab === "payment" && <div className="rrr-invoice-tab-pane">
               {!isReturn ? <>
                 <Field label="حالة الدفع"><select value={paymentMode} onChange={(event) => setPaymentMode(event.target.value as "full" | "partial" | "credit")}><option value="full">مدفوعة بالكامل</option><option value="partial">مدفوعة جزئيًا / دفع موزع</option><option value="credit">آجل على حساب {isSale ? "العميل" : "المورد"}</option></select></Field>
@@ -1326,6 +1340,7 @@ export default function InvoiceManagementScreen(props: Props) {
             </div>}
             {bottomTab === "settlement" && enableSettlement && <div className="rrr-invoice-tab-pane"><Field label="مبلغ التسوية (يخصم من الإجمالي)"><input type="number" min="0" max={Math.max(0, gross - discountValue + taxValue - includedTaxValue + shippingValue - 0.01)} step="0.01" value={settlementInput} onChange={(event) => setSettlementInput(event.target.value)} /></Field><Field label="مصاريف الشحن"><input type="number" min="0" step="0.01" value={shippingInput} onChange={(event) => setShippingInput(event.target.value)} /></Field></div>}
             {bottomTab === "warehouse" && <div className="rrr-invoice-tab-pane"><Field label="الفرع الافتراضي"><select value={branchId} onChange={(event) => { setBranchId(event.target.value); setLineBranchId(event.target.value); if (!invoiceCodeTouched) setInvoiceCode(getInvoiceCode(invoiceDate, event.target.value)); }}>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</select></Field><p>يتم تحديث مخزون الفرع المختار عند اعتماد الفاتورة، ويمكن اختيار فرع مختلف لكل بند من خيار المستودع أعلى الجدول.</p></div>}
+            {bottomTab === "costCenters" && enableCostCenters && <div className="rrr-invoice-tab-pane"><p>وزّع قيمة الفاتورة على مركز واحد أو أكثر. يجب أن يساوي مجموع نسب التحميل 100% عند اختيار أي مركز.</p>{costCenterAllocations.map((row,index)=><div key={index} className="rrr-invoice-form-grid"><Field label={"مركز التكلفة " + (index+1)}><select value={row.costCenterId} onChange={(event)=>setCostCenterAllocations(old=>old.map((item,at)=>at===index?{...item,costCenterId:event.target.value}:item))}><option value="">اختر مركزًا</option>{activeCostCenters.map((center)=><option key={center.id} value={center.id}>{center.code} · {center.parentId ? "↳ " : ""}{center.name}</option>)}</select></Field><Field label="نسبة التحميل %"><input type="number" min="0.01" max="100" step="0.01" value={row.percentage} onChange={(event)=>setCostCenterAllocations(old=>old.map((item,at)=>at===index?{...item,percentage:event.target.value}:item))}/></Field><Action kind="danger" type="button" onClick={()=>setCostCenterAllocations(old=>old.filter((_,at)=>at!==index))}>حذف</Action></div>)}<div className="rrr-invoice-form-grid"><Action kind="secondary" type="button" onClick={()=>setCostCenterAllocations(old=>[...old,{costCenterId:"",percentage:"0"}])}>+ إضافة مركز تكلفة</Action><strong>إجمالي النسب: {costCenterPercentageTotal.toFixed(2)}%</strong></div>{!activeCostCenters.length&&<p>لا توجد مراكز نشطة؛ أضفها من المحاسبة ← مراكز التكلفة.</p>}</div>}
           </div>
           <aside className="rrr-invoice-totals">
             <div><span>الإجمالي قبل الخصم</span><b>{formatInvoiceMoney(gross)}</b></div>
