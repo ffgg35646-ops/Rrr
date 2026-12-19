@@ -148,3 +148,20 @@ test("supplier payment preserves the selected payment method and linked treasury
   assert.ok(journal.lines.some((line) => line.account === "1101" && line.credit === 125));
   balanced(journal);
 });
+
+
+test("general financial disbursements may select any active leaf account outside expense groups", () => {
+  const state = expenseState();
+  const saved = applyShopOperation(state, op("general-disbursement", "expense.create", {
+    kind: "مصروف", category: "تسوية حساب", account: 0, accountCode: "1202",
+    generalAccountSelection: true, treasuryId: "treasury-main",
+    amount: 40, taxRate: 0, date: "2026-12-19",
+    payer: "الإدارة", paymentMethod: "نقدي", note: "تسوية على حساب العملاء"
+  }));
+  const journal = saved.journalEntries.find((entry) => entry.id === "expense-journal:general-disbursement");
+  assert.equal(saved.balances[0], 960);
+  assert.equal(saved.expenses[0].accountCode, "1202");
+  assert.ok(journal.lines.some((line) => line.account === "1202" && line.debit === 40));
+  assert.ok(journal.lines.some((line) => line.account === "1101" && line.credit === 40));
+  balanced(journal);
+});
