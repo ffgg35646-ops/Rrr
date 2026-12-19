@@ -579,7 +579,7 @@ export default function InvoiceManagementScreen(props: Props) {
     setPartyId(doc.partyId);
     setCart(doc.cart.map((line) => ({
       ...line,
-      q: availableReturnQuantityInBranch(doc, line.itemId, line.variantId, line.branchId || doc.branchId),
+      q: availableReturnQuantityInBranch(doc, line.itemId, line.variantId),
       description: line.description || itemOf(line)?.n || "",
       unit: line.unit || itemOf(line)?.unit || "—",
       discount: 0,
@@ -623,7 +623,7 @@ export default function InvoiceManagementScreen(props: Props) {
         String(line.branchId || sourceDoc.branchId || "") === selectedBranch
       );
       if (!sourceLine) return tell("المنتج أو الفرع غير موجود في الفاتورة الأصلية.", true);
-      const remaining = availableReturnQuantityInBranch(sourceDoc, currentItem.id, variantId || undefined, selectedBranch);
+      const remaining = availableReturnQuantityInBranch(sourceDoc, currentItem.id, variantId || undefined);
       if (baseQuantity > remaining + 0.000001) return tell("الكمية أكبر من المتبقي من هذا المنتج في الفرع الأصلي بعد التحويل للوحدة الأساسية.", true);
     } else if (name === "المبيعات") {
       const available = currentItem.variants?.length ? amount(currentVariant?.stock[selectedBranch]) : getItemStock(currentItem, selectedBranch);
@@ -1029,7 +1029,7 @@ export default function InvoiceManagementScreen(props: Props) {
     if (doc.status === "cancelled" || doc.name !== name) return tell("لا يمكن إنشاء مرتجع من فاتورة غير سارية.", true);
     const remainingLines = doc.cart.map((line) => ({
       ...line,
-      q: availableReturnQuantityInBranch(doc, line.itemId, line.variantId, line.branchId || doc.branchId),
+      q: availableReturnQuantityInBranch(doc, line.itemId, line.variantId),
       description: line.description || itemOf(line)?.n || "",
       unit: line.unit || itemOf(line)?.unit || "—",
       branchId: line.branchId || doc.branchId || branches[0]?.id || ""
@@ -1243,7 +1243,7 @@ export default function InvoiceManagementScreen(props: Props) {
                     <button type="button" onClick={() => loadInvoiceForEdit(doc)} disabled={doc.status === "cancelled"}>تعديل الفاتورة</button>
                     <button type="button" onClick={() => openTemplate(doc)}>قالب المستند</button>
                     <button type="button" onClick={() => void shareInvoice(doc)}>مشاركة</button>
-                    <button type="button" onClick={() => void createReturnFrom(doc)} disabled={doc.status === "cancelled" || !doc.cart.some((line) => availableReturnQuantityInBranch(doc, line.itemId, line.variantId, line.branchId || doc.branchId) > 0)}>إنشاء فاتورة مرتجعات</button>
+                    <button type="button" onClick={() => void createReturnFrom(doc)} disabled={doc.status === "cancelled" || !doc.cart.some((line) => availableReturnQuantityInBranch(doc, line.itemId, line.variantId) > 0)}>إنشاء فاتورة مرتجعات</button>
                     {!isReturn && <button type="button" onClick={() => duplicateInvoice(doc)} disabled={doc.status === "cancelled"}>تكرار</button>}
                     {(doc.name === "المبيعات" || doc.name === "المشتريات") && doc.pay === -1 && amount(doc.total) - paidFor(doc) > 0.01 && <button type="button" onClick={() => { setReceiptDocId(doc.id); setReceiptPaymentLines([{ id: makeId(), methodId: paymentMethodsForUI[0]?.id || "cash", treasuryId: "", amount: "" }]); setReceiptNote(""); }}>{doc.name === "المبيعات" ? "تسجيل تحصيل من العميل" : "تسجيل دفعة للمورد"}</button>}
                     <button type="button" className="danger" onClick={() => openCancelInvoice(doc)} disabled={doc.status === "cancelled"}>إلغاء الفاتورة</button>
