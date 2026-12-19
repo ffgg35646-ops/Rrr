@@ -228,6 +228,29 @@ test("warehouse receipt permissions require assigned storekeepers and support pa
   assert.throws(() => run(state, "stock.request.approve", { requestId: "warehouse-partial-1", decidedBy: "keeper" }, "warehouse-partial-duplicate"), /تمت معالجته/);
 });
 
+test("manual stock receipts wait for warehouse approval and post only approved quantity and value", () => {
+  let state = createDefaultSnapshot();
+  state = run(state, "item.save", { item: itemRecord("manual-warehouse-item", "MW-1", { "branch-main": 0 }) }, "manual-warehouse-item-save");
+  state = run(state, "branch.save", { branch: { ...state.branches[0], receiveApproval: true, storekeeperIds: ["storekeeper-1"] } }, "manual-warehouse-settings");
+  state.users.push({ id: "storekeeper-1", n: "أمين", user: "keeper", branchId: "branch-main", phone: "", email: "", role: "أمين" });
+  state = run(state, "stock.manual.create", {
+    id: "manual-warehouse-request", code: "26-1-000001", branchId: "branch-main",
+    type: "استلام", date: "2026-12-14", counterpartAccountCode: "5201",
+    lines: [{ itemId: "manual-warehouse-item", quantity: 200, unitCost: 10 }]
+  }, "manual-warehouse-create");
+  assert.equal(state.items.find(row => row.id === "manual-warehouse-item").stock["branch-main"], 0);
+  assert.equal(state.stockRequests[0].status, "في انتظار الإذن");
+  state = run(state, "stock.request.approve", { requestId: "manual-warehouse-request", decidedBy: "keeper", approvedQuantities: [100] }, "manual-warehouse-half");
+  assert.equal(state.items.find(row => row.id === "manual-warehouse-item").stock["branch-main"], 100);
+  assert.equal(state.stockRequests[0].status, "تمت الموافقة جزئياً");
+  assert.equal(state.journalEntries[0].total, 1000);
+  state = run(state, "stock.request.approve", { requestId: "manual-warehouse-request", decidedBy: "keeper", approvedQuantities: [100] }, "manual-warehouse-rest");
+  assert.equal(state.items.find(row => row.id === "manual-warehouse-item").stock["branch-main"], 200);
+  assert.equal(state.stockRequests[0].status, "تمت");
+  assert.equal(state.journalEntries[0].total, 1000);
+  assert.equal(state.journalEntries.filter(entry => entry.source === "اعتماد سند مخزني يدوي").length, 2);
+});
+
 test("quote conversion completion links one invoice and refuses mismatched or duplicate completion", () => {
   let state = createDefaultSnapshot();
   state.quotes = [{ id: "quote-1", status: "مرسل", invoiceRef: "" }];
