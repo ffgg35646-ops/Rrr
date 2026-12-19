@@ -1,7 +1,7 @@
 import type { ShopOperation, ShopSnapshot } from "./shop-data";
 
 export type PermissionAction = "add" | "view" | "edit" | "delete";
-export type AccessContext = { privileged: boolean; roleName?: string; branchId?: string };
+export type AccessContext = { privileged: boolean; roleName?: string; branchId?: string; username?: string };
 
 export function canDecideBusinessReturn(access: AccessContext): boolean {
   if (access.privileged) return true;
@@ -422,7 +422,7 @@ function operationPageForPermission(snapshot: ShopSnapshot, operation: ShopOpera
     "capital.move": "الخزينة", "balances.set": "الخزينة",
     "account.adjust": "الحسابات", "money.transfer": "التحويلات المالية",
     "check.create": "الشيكات", "check.status": "الشيكات", "bank.match": "المطابقة البنكية",
-    "shift.open": "الورديات", "shift.close": "الورديات",
+    "shift.open": "جلسات نقاط البيع", "shift.close": "جلسات نقاط البيع",
     "delivery.create": "المبيعات", "delivery.update": "المبيعات",
     "stock.request": "المخزون", "stock.request.approve": "المخزون", "stock.request.reject": "المخزون",
     "stock.adjust": "المخزون", "stock.count.start": "الجرد", "stock.count.save": "الجرد",
@@ -627,6 +627,12 @@ export function restrictSnapshotForAccess(snapshot: ShopSnapshot, access: Access
   if (access.privileged) return snapshot;
   const result: ShopSnapshot = { ...snapshot };
   const canView = (module: string) => hasModulePermission(snapshot, access, module, "view");
+  if (!canView("جلسات نقاط البيع")) {
+    const username = String(access.username || "").trim().toLowerCase();
+    result.cashierShifts = username
+      ? snapshot.cashierShifts.filter((shift) => shift.status === "مفتوحة" && String(shift.cashier || "").trim().toLowerCase() === username)
+      : [];
+  }
   const canSeePurchaseCost = canViewPurchaseCost(snapshot, access);
   if (!canSeePurchaseCost) {
     result.items = result.items.map((item) => ({
