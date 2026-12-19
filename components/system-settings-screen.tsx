@@ -52,6 +52,9 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession}:Pro
  const [newCustomEntity,setNewCustomEntity]=useState("العملاء");
  const [newCustomType,setNewCustomType]=useState("نص");
  const [newCustomRequired,setNewCustomRequired]=useState(false);
+ const [newCustomPosition,setNewCustomPosition]=useState<"beforeLines"|"afterLines"|"end">("end");
+ const [newCustomOptions,setNewCustomOptions]=useState("");
+ const [newInvoiceTemplateContent,setNewInvoiceTemplateContent]=useState("");
  const [newApiRole,setNewApiRole]=useState("المدير");
  const [newApiBranch,setNewApiBranch]=useState(snapshot.branches.find(b=>b.primary&&!b.off)?.id||"");
  const [newMethodAccount,setNewMethodAccount]=useState("الخزائن النقدية");
