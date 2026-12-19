@@ -4236,6 +4236,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
     case "branch.save": {
       const input = payload.branch as Branch;
       if (!input || !String(input.n || "").trim()) throw new Error("اسم الفرع مطلوب.");
+      const assignedStorekeepers = Array.isArray(input.storekeeperIds) ? input.storekeeperIds.map(String) : [];
+      if ((input.receiveApproval || input.issueApproval) && !assignedStorekeepers.length) throw new Error("حدد أمين مستودع واحدًا على الأقل قبل تفعيل أذونات الاستلام أو الصرف.");
+      if (assignedStorekeepers.some(id => !state.users.some(user => user.id === id && !user.off && user.type !== "موظف"))) throw new Error("قائمة أمناء المستودع تحتوي على مستخدم غير نشط أو غير صالح.");
       const existing = input.id ? state.branches.find((x) => x.id === input.id) : undefined;
       if (existing) Object.assign(existing, input, { n: String(input.n).trim() });
       else {
