@@ -2805,7 +2805,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         kind, category, account: accountIndex, amount: Number(amount), note,
         date, payer: payer.trim(), paymentMethod, createdBy: username || "",
         accountCode: kind === "مصروف" ? expenseAccountCode : undefined,
-        treasuryId, taxRate: Number(taxRate), costCenterId, attachments
+        treasuryId, taxRate: kind === "مصروف" ? Number(taxRate) : 0, costCenterId, attachments
       }))) return;
       setAmount(""); setNote(""); setPayer(""); setCategory(""); setDate(today()); setExpenseFiles([]); setTaxRate("0"); setCostCenterId("");
     };
@@ -2869,7 +2869,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
             <Field label="الخزنة / الحساب البنكي"><SelectInput value={treasuryId} onChange={(event) => { const value = event.target.value; setTreasuryId(value); const selected = issueTreasuries.find((entry) => entry.id === value); const index = selected?.code === "1102" ? 1 : selected?.code === "1103" ? 2 : 0; setAccount(String(index)); setPaymentMethod(index === 1 ? "تحويل بنكي" : index === 2 ? "محفظة إلكترونية" : "نقدي"); }} required><option value="">اختر الخزنة أو البنك</option>{issueTreasuries.map((entry) => <option key={entry.id} value={entry.id}>{entry.name} · {entry.code}</option>)}</SelectInput></Field>
             {kind === "مصروف" && <Field label="حساب المصروف من شجرة الحسابات"><SelectInput value={expenseAccountCode} onChange={(event) => setExpenseAccountCode(event.target.value)} required><option value="">اختر حساب المصروف</option>{expenseAccounts.map((entry) => <option key={entry.code} value={entry.code}>{entry.code} · {entry.name}</option>)}</SelectInput></Field>}
             <Field label="المبلغ قبل الضريبة"><TextInput type="number" min="0.01" step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} required /></Field>
-            <Field label="الضريبة"><SelectInput value={taxRate} onChange={(event) => setTaxRate(event.target.value)}><option value="0">بدون ضرائب</option><option value="5">5%</option><option value="14">14%</option><option value="15">15%</option></SelectInput></Field>
+            {kind === "مصروف" && <Field label="الضريبة"><SelectInput value={taxRate} onChange={(event) => setTaxRate(event.target.value)}><option value="0">بدون ضرائب</option><option value="5">5%</option><option value="14">14%</option><option value="15">15%</option></SelectInput></Field>}
             <Field label="مركز التكلفة"><SelectInput value={costCenterId} onChange={(event) => setCostCenterId(event.target.value)}><option value="">بدون مركز تكلفة</option>{snapshot.costCenters.filter((entry) => entry.active).map((entry) => <option key={entry.id} value={entry.id}>{entry.code} · {entry.name}</option>)}</SelectInput></Field>
             <Field label="الوصف"><TextInput value={note} onChange={(event) => setNote(event.target.value)} /></Field>
             <Field label="المرفقات"><div className="erp-upload"><label>إرفاق فاتورة أو إيصال<input type="file" multiple onChange={(event) => { setExpenseFiles((old) => [...old, ...Array.from(event.target.files || [])]); event.currentTarget.value = ""; }} /></label>{expenseFiles.map((file, index) => <div key={file.name + index}>{file.name}<Action type="button" kind="danger" onClick={() => setExpenseFiles((old) => old.filter((_, at) => at !== index))}>حذف</Action></div>)}</div></Field>
