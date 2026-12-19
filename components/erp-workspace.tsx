@@ -4571,8 +4571,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [filterShiftId, setFilterShiftId] = useState("all");
     const [filterDeviceId, setFilterDeviceId] = useState("all");
     const [filterCashier, setFilterCashier] = useState("all");
-    const shiftById = new Map(snapshot.cashierShifts.map((shift) => [shift.id, shift]));
-    const deviceOptions = Array.from(new Map(snapshot.cashierShifts.filter((shift) => shift.deviceId).map((shift) => [String(shift.deviceId), String(shift.deviceName || shift.deviceId)])).entries());
+    const shiftById = new Map<string, ShopSnapshot["cashierShifts"][number]>(snapshot.cashierShifts.map((shift) => [shift.id, shift] as const));
+    const deviceOptions = Array.from(new Map<string, string>(snapshot.cashierShifts.filter((shift) => shift.deviceId).map((shift) => [String(shift.deviceId), String(shift.deviceName || shift.deviceId)] as const)).entries());
     const cashierOptions = Array.from(new Set([
       ...snapshot.cashierShifts.map((shift) => shift.cashier),
       ...snapshot.docs.map((doc) => String(doc.cashier || "")).filter(Boolean)
