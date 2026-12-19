@@ -196,11 +196,12 @@ test("customer receipt rejects allocations above the receipt amount or invoice d
 
 test("customer invoice can be settled in separate cash and multiple named bank treasuries", () => {
   let state = stateWithOpenCustomerInvoice();
-  state.financeAccounts.push({ code: "1104", name: "بنك الراجحي", parent: "11", active: true });
+  state.financeAccounts.push({ code: "110201", name: "الحساب البنكي الرئيسي", parent: "1102", active: true });
+  state.financeAccounts.push({ code: "110202", name: "بنك الراجحي", parent: "1102", active: true });
   state.treasuries.push({
     id: "bank-main-payment-test",
     name: "الحساب البنكي الرئيسي",
-    code: "1102",
+    code: "110201",
     type: "bank",
     branchId: "branch-main",
     receive: true,
@@ -210,7 +211,7 @@ test("customer invoice can be settled in separate cash and multiple named bank t
   state.treasuries.push({
     id: "bank-rajhi-payment-test",
     name: "بنك الراجحي",
-    code: "1104",
+    code: "110202",
     type: "bank",
     branchId: "branch-main",
     receive: true,
@@ -288,8 +289,8 @@ test("customer invoice can be settled in separate cash and multiple named bank t
   assert.equal(state.balances[0], 10);
   assert.equal(state.balances[1], 10);
   assert.deepEqual(bankVoucher.paymentLines.map((line) => line.methodName), ["تحويل بنكي رئيسي", "بنك الراجحي"]);
-  assert.equal(bankJournal.lines.find((line) => line.account === "1102").debit, 5);
-  assert.equal(bankJournal.lines.find((line) => line.account === "1104").debit, 5);
+  assert.equal(bankJournal.lines.find((line) => line.account === "110201").debit, 5);
+  assert.equal(bankJournal.lines.find((line) => line.account === "110202").debit, 5);
   assert.equal(bankJournal.lines.reduce((sum, line) => sum + line.debit, 0), 10);
   assert.equal(bankJournal.lines.reduce((sum, line) => sum + line.credit, 0), 10);
 
@@ -303,8 +304,8 @@ test("customer invoice can be settled in separate cash and multiple named bank t
   assert.equal(state.balances[1], 0);
   const reversal = state.journalEntries.find((entry) => entry.reversalOf === bankJournal.id);
   assert.ok(reversal);
-  assert.equal(reversal.lines.find((line) => line.account === "1102").credit, 5);
-  assert.equal(reversal.lines.find((line) => line.account === "1104").credit, 5);
+  assert.equal(reversal.lines.find((line) => line.account === "110201").credit, 5);
+  assert.equal(reversal.lines.find((line) => line.account === "110202").credit, 5);
 });
 
 
