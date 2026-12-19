@@ -636,6 +636,7 @@ function postHrmsPayrollAccrualJournal(state: ShopSnapshot, operation: ShopOpera
   ensureFinanceAccount(state, "5102", "مصروف الرواتب والأجور", "51");
   ensureFinanceAccount(state, "2102", "رواتب وأجور مستحقة", "21");
   if (loanTotal > 0) ensureFinanceAccount(state, "1203", "سلف الموظفين", "12");
+  if (otherDeductions > 0) ensureFinanceAccount(state, "2104", "استقطاعات رواتب مستحقة", "21");
   const configuredItems = Array.isArray(record.salaryItems) ? record.salaryItems : [];
   const configuredEarnings = configuredItems.filter(item => item.kind === "earning");
   const configuredDeductions = configuredItems.filter(item => item.kind === "deduction");
