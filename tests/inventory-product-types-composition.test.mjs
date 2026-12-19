@@ -154,3 +154,40 @@ test("stock count rejects invalid time values", () => {
     branchId: "branch-main", date: "2026-12-15", time: "25:90", counterpartAccountCode: "5201"
   }), /وقت الجرد غير صحيح/);
 });
+
+
+test("purchase invoices support partial supplier payments and later allocated supplier vouchers", () => {
+  let state = createDefaultSnapshot();
+  state = addStockItem(state, "purchase-partial-item", "PURCHASE-PARTIAL", 0, 60, "622000000201");
+  state.balances[0] = 500;
+  state = run(state, "purchase-partial-invoice", "invoice.create", { invoice: {
+    id: "purchase-partial-invoice", code: "BILL-TEST-001", name: "المشتريات",
+    partyId: "party-supplier-cash", branchId: "branch-main",
+    cart: [{ itemId: "purchase-partial-item", q: 3, p: 100, cost: 60, branchId: "branch-main" }],
+    disc: 0, taxAmount: 0, taxIncludedAmount: 0, total: 300, refId: null, sellerId: null,
+    pay: -1, paidAmount: 100, paymentParts: [{ account: 0, amount: 100 }],
+    date: "2026-12-18", hour: 12, createdAt: at
+  }});
+
+  const invoice = state.docs.find((entry) => entry.id === "purchase-partial-invoice");
+  const supplier = state.parties.find((entry) => entry.id === "party-supplier-cash");
+  assert.equal(invoice.paidAmount, 100);
+  assert.equal(invoice.pay, -1);
+  assert.equal(state.items.find((entry) => entry.id === "purchase-partial-item").stock["branch-main"], 3);
+  assert.equal(state.balances[0], 400);
+  assert.equal(supplier.bal, 200);
+  const journal = state.journalEntries.find((entry) => entry.id === "invoice-journal:purchase-partial-invoice");
+  assert.equal(journal.total, 300);
+  assert.deepEqual(journal.lines.map((line) => [line.account, line.debit, line.credit]), [
+    ["1201", 300, 0], ["1101", 0, 100], ["2101", 0, 200]
+  ]);
+
+  state = run(state, "purchase-partial-settle", "voucher.create", { voucher: {
+    id: "purchase-partial-settle", type: "صرف لمورد", partyId: "party-supplier-cash",
+    parts: [200, 0, 0], allocations: [{ invoiceId: "purchase-partial-invoice", amount: 200 }],
+    date: "2026-12-19", note: "استكمال سداد فاتورة المشتريات"
+  }});
+  assert.equal(state.docs.find((entry) => entry.id === "purchase-partial-invoice").paidAmount, 300);
+  assert.equal(state.parties.find((entry) => entry.id === "party-supplier-cash").bal, 0);
+  assert.equal(state.balances[0], 200);
+});
