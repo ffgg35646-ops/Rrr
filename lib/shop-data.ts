@@ -4329,7 +4329,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const item = findItem(state, line.itemId);
         const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId && !entry.off) : undefined;
         if ((line.variantId && !variant) || (item.variants?.length && !variant)) throw new Error("اختر متغيرًا صحيحًا للصنف في عرض السعر.");
-        const lineBranchId = String(line.branchId || branchId);
+        if (Math.abs(reverseQuantity) < 0.0001) continue;
         if (!state.branches.some((entry) => entry.id === lineBranchId && !entry.off)) {
           throw new Error("اختر فرعًا نشطًا لكل بند في عرض السعر.");
         }
@@ -5220,6 +5220,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const inventorySettings = state.systemSettings.preferences?.inventory;
       const allowNegativeStock = Boolean(inventorySettings && typeof inventorySettings === "object" && !Array.isArray(inventorySettings) &&
         (inventorySettings as Record<string, unknown>).allowNegativeStock);
+      const invoiceStockRequests = state.stockRequests.filter(request => request.sourceDocumentId === invoiceId);
+      invoiceStockRequests.forEach(request => { if (["في انتظار الإذن","تمت الموافقة جزئياً"].includes(request.status)) { request.status = "مرفوضة"; request.decisionNote = "إلغاء الفاتورة الأصلية"; request.decidedAt = opDate; } });
       for (const line of doc.cart) {
         const item = findItem(state, line.itemId, true);
         if (item.kind === "service") continue;
@@ -5229,7 +5231,11 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (!state.branches.some((entry) => entry.id === lineBranchId && !entry.off)) {
           throw new Error("لا يمكن عكس المخزون لأن فرع أحد البنود غير متاح.");
         }
-        const reverseQuantity = -stockDirection * Number(line.q);
+        const lineBranchId = String(line.branchId || branchId);
+        const linkedRequest = invoiceStockRequests.find(request => request.branchId === lineBranchId && request.type === (stockDirection > 0 ? "استلام" : "صرف") && request.lines.some(entry => entry.itemId === line.itemId && String(entry.variantId || "") === String(line.variantId || "")));
+        const approvedLinkedLine = linkedRequest?.lines.find(entry => entry.itemId === line.itemId && String(entry.variantId || "") === String(line.variantId || ""));
+        const postedQuantity = invoiceStockRequests.length ? Number(approvedLinkedLine?.approvedQuantity || 0) : Number(line.q) * Number(line.unitFactor || 1);
+        const reverseQuantity = -stockDirection * postedQuantity;
         const availableStock = variant ? Number(variant.stock[lineBranchId] || 0) : Number(item.stock[lineBranchId] || 0);
         if (reverseQuantity < 0 && availableStock < Math.abs(reverseQuantity) && !allowNegativeStock) {
           throw new Error("لا يمكن إلغاء الفاتورة لأن المخزون الحالي لا يكفي لعكس الكمية. أعد الإذن/الجرد أو راجع الحركات اللاحقة أولًا.");
