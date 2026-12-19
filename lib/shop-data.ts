@@ -106,9 +106,13 @@ export type DeliveryOrder = { id: string; code: string; partyId: string; phone: 
 export type ClothingPromotion = { id: string; name: string; kind: "p" | "v"; value: number; target: "all" | "category" | "item"; targetId: string; startsAt: string; endsAt: string; active: boolean; };
 export type CapitalMovement = { id: string; date: string; kind: "إضافة" | "سحب"; amount: number; account: AccountIndex; note: string; };
 export type CashierShift = {
-  id: string; cashier: string; branchId: string; openingCash: number; openedAt: string;
+  id: string; code?: string; cashier: string; branchId: string; openingCash: number; openedAt: string;
   status: "مفتوحة" | "مغلقة"; closedAt?: string; closingCash?: number;
   expectedCash?: number; variance?: number; notes?: string;
+  deviceId?: string; deviceName?: string; posTreasuryId?: string; posTreasuryName?: string;
+  openingTreasuryId?: string; openingTreasuryName?: string;
+  settlements?: Array<{ treasuryId: string; treasuryName: string; amount: number }>;
+  settledAt?: string;
 };
 export type ApprovalRequest = {
   id: string; kind: "مصروف"; category: string; amount: number; account: AccountIndex; note: string;
@@ -1604,26 +1608,113 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
     case "shift.open": {
       const cashier = String(payload.cashier || "").trim();
       const branchId = String(payload.branchId || "");
-      const openingCash = Number(payload.openingCash);
+      const openingCash = Math.round(Number(payload.openingCash) * 100) / 100;
       if (!cashier) throw new Error("اسم الكاشير مطلوب.");
       if (!state.branches.some((branch) => branch.id === branchId && !branch.off)) throw new Error("اختر فرعًا نشطًا.");
       if (!Number.isFinite(openingCash) || openingCash < 0) throw new Error("عهدة بداية الوردية غير صحيحة.");
       if (state.cashierShifts.some((shift) => shift.cashier === cashier && shift.branchId === branchId && shift.status === "مفتوحة")) throw new Error("لدى هذا الكاشير وردية مفتوحة بالفعل في الفرع.");
-      state.cashierShifts.unshift({ id: String(payload.shiftId || operation.id), cashier, branchId, openingCash, openedAt: opDate, status: "مفتوحة" });
+      const shiftId = String(payload.shiftId || operation.id);
+      const deviceId = String(payload.deviceId || "");
+      const posTreasuryId = String(payload.posTreasuryId || "");
+      const posConfig = state.systemSettings.preferences?.pos;
+      const devices = posConfig && typeof posConfig === "object" && !Array.isArray(posConfig)
+        ? (Array.isArray((posConfig as Record<string, unknown>).devices) ? (posConfig as Record<string, unknown>).devices as Array<Record<string, unknown>> : [])
+        : [];
+      let deviceName = String(payload.deviceName || "");
+      let posTreasuryName = "";
+      let openingTreasuryName = "";
+      if (devices.some((device) => device.active !== false)) {
+        const device = devices.find((entry) => entry.id === deviceId && entry.active !== false && entry.branchId === branchId);
+        if (!device) throw new Error("اختر جهاز نقاط بيع نشطًا ومخصصًا للفرع.");
+        if (String(device.treasuryId || "") !== posTreasuryId) throw new Error("خزينة جهاز نقاط البيع لا تطابق إعداد الجهاز.");
+        deviceName = String(device.name || deviceName);
+        const till = state.treasuries.find((entry) => entry.id === posTreasuryId && entry.active && entry.branchId === branchId);
+        if (!till || till.type !== "cash" || !till.receive || !till.issue) throw new Error("اربط جهاز نقاط البيع بخزينة نقدية نشطة تسمح بالاستلام والصرف.");
+        if (till.category !== "pos") throw new Error("الخزينة المرتبطة بالجهاز يجب أن تكون من نوع صناديق نقاط البيع.");
+        posTreasuryName = till.name;
+        if (openingCash > 0) {
+          const openingTreasuryId = String(payload.openingTreasuryId || "");
+          const source = state.treasuries.find((entry) => entry.id === openingTreasuryId && entry.active && entry.branchId === branchId);
+          if (!source || source.type !== "cash" || !source.issue || source.id === till.id) throw new Error("اختر خزينة نقدية مصدرًا لعهدة البداية.");
+          const sourceCode = paymentLineTreasuryCode(state, { account: 0, amount: openingCash, treasuryId: source.id }, false, branchId);
+          const tillCode = paymentLineTreasuryCode(state, { account: 0, amount: openingCash, treasuryId: till.id }, true, branchId);
+          openingTreasuryName = source.name;
+          appendBalancedJournal(state, {
+            id: "shift-opening:" + shiftId, no: "POS-OPEN-" + shiftId.slice(-10),
+            date: today(), description: "تحويل عهدة بداية الوردية إلى " + till.name,
+            source: "فتح وردية نقاط البيع",
+            sourceDocumentId: shiftId,
+            lines: [
+              { account: tillCode, note: "عهدة بداية جهاز " + deviceName, debit: openingCash, credit: 0 },
+              { account: sourceCode, note: "تحويل من " + source.name, debit: 0, credit: openingCash }
+            ],
+            total: openingCash, status: "تمت", createdAt: opDate, autoGenerated: true
+          });
+        }
+      } else if (deviceId || posTreasuryId) {
+        throw new Error("لا يوجد جهاز نقاط بيع نشط مطابق للإعدادات.");
+      }
+      state.cashierShifts.unshift({
+        id: shiftId, cashier, branchId, openingCash, openedAt: opDate, status: "مفتوحة",
+        ...(deviceId ? { deviceId, deviceName, posTreasuryId, posTreasuryName, openingTreasuryId: String(payload.openingTreasuryId || ""), openingTreasuryName } : {})
+      });
       break;
     }
     case "shift.close": {
       const shift = state.cashierShifts.find((entry) => entry.id === String(payload.shiftId || ""));
-      const closingCash = Number(payload.closingCash);
+      const closingCash = Math.round(Number(payload.closingCash) * 100) / 100;
       if (!shift || shift.status !== "مفتوحة") throw new Error("الوردية غير موجودة أو مغلقة بالفعل.");
       if (!Number.isFinite(closingCash) || closingCash < 0) throw new Error("النقدية الفعلية غير صحيحة.");
       const cashMovements = state.docs.filter((doc) => doc.shiftId === shift.id).reduce((total, doc) => {
         const cashAmount = Array.isArray(doc.paymentParts)
           ? doc.paymentParts.filter((part) => part.account === 0).reduce((sum, part) => sum + Number(part.amount || 0), 0)
-          : (Number(doc.pay) === 0 ? Number(doc.paidAmount ?? doc.total ?? 0) : 0);
+          : (Number(doc.pay) === 0 ? Math.max(0, Number(doc.paidAmount ?? doc.total ?? 0) - (doc.name === "مرتجع مبيعات" ? Number(doc.returnDueOffset || 0) : 0)) : 0);
         return total + (doc.name === "مرتجع مبيعات" ? -cashAmount : cashAmount);
       }, 0);
       const expectedCash = Math.round((shift.openingCash + cashMovements) * 100) / 100;
+      const rawSettlements = Array.isArray(payload.settlements) ? payload.settlements as Array<{ treasuryId?: string; amount?: number }> : [];
+      if (shift.posTreasuryId) {
+        if (Math.abs(rawSettlements.reduce((sum, item) => sum + Number(item.amount || 0), 0) - closingCash) > 0.01) {
+          throw new Error("يجب توزيع كامل النقدية الفعلية على الخزائن أو البنوك أو عهد الموظفين.");
+        }
+        const source = state.treasuries.find((entry) => entry.id === shift.posTreasuryId && entry.active && entry.branchId === shift.branchId);
+        if (!source || source.type !== "cash" || !source.issue) throw new Error("خزينة جهاز نقاط البيع غير متاحة للصرف.");
+        const sourceCode = paymentLineTreasuryCode(state, { account: 0, amount: closingCash, treasuryId: source.id }, false, shift.branchId);
+        const prepared = rawSettlements.map((item) => {
+          const amount = Math.round(Number(item.amount) * 100) / 100;
+          const target = state.treasuries.find((entry) => entry.id === String(item.treasuryId || "") && entry.active && entry.branchId === shift.branchId);
+          if (!target || !target.receive || target.id === source.id || !Number.isFinite(amount) || amount < 0) throw new Error("إحدى وجهات تسليم العهدة غير صالحة.");
+          const account: AccountIndex = target.type === "bank" ? 1 : 0;
+          const code = paymentLineTreasuryCode(state, { account, amount, treasuryId: target.id }, true, shift.branchId);
+          return { treasuryId: target.id, treasuryName: target.name, amount, account, code };
+        }).filter((item) => item.amount > 0);
+        const settledTotal = Math.round(prepared.reduce((sum, item) => sum + item.amount, 0) * 100) / 100;
+        if (Math.abs(settledTotal - closingCash) > 0.01) throw new Error("مجموع مبالغ التسليم لا يساوي النقدية الفعلية.");
+        if (closingCash > state.balances[0] + 0.001) throw new Error("رصيد النقدية لا يكفي لترحيل عهدة جهاز نقاط البيع.");
+        if (closingCash > 0) {
+          const lines = [
+            ...prepared.map((item) => ({ account: item.code, note: "تسليم عهدة إلى " + item.treasuryName, debit: item.amount, credit: 0 })),
+            { account: sourceCode, note: "تسوية عهدة جهاز " + (shift.deviceName || shift.cashier), debit: 0, credit: closingCash }
+          ];
+          appendBalancedJournal(state, {
+            id: "shift-settlement:" + shift.id, no: "POS-CLOSE-" + shift.id.slice(-10),
+            date: today(), description: "تسوية وإقفال وردية " + (shift.code || shift.id),
+            source: "إقفال وردية نقاط البيع", sourceDocumentId: shift.id,
+            lines, total: closingCash, status: "تمت", createdAt: opDate, autoGenerated: true
+          });
+          state.balances[0] -= closingCash;
+          addLedger(state, operation, 0, -closingCash, "تسليم عهدة جهاز نقاط البيع · " + (shift.deviceName || shift.cashier));
+          prepared.forEach((item, index) => {
+            state.balances[item.account] += item.amount;
+            addLedger(state, { ...operation, id: operation.id + "-settlement-" + index }, item.account, item.amount, "استلام عهدة نقاط البيع · " + item.treasuryName);
+          });
+          addTransaction(state, operation, "تسوية عهدة نقاط البيع", "وردية " + (shift.code || shift.id), 0, closingCash);
+        }
+        shift.settlements = prepared.map(({ treasuryId, treasuryName, amount }) => ({ treasuryId, treasuryName, amount }));
+        shift.settledAt = opDate;
+      } else if (rawSettlements.length) {
+        throw new Error("لا يمكن ترحيل عهدة دون ربط جهاز نقاط البيع بخزينة مصدر.");
+      }
       shift.closingCash = closingCash;
       shift.expectedCash = expectedCash;
       shift.variance = Math.round((closingCash - expectedCash) * 100) / 100;
@@ -5135,7 +5226,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
             : [];
           const configuredMethod = methods.find((method) => method.id === String(part.paymentMethodId || ""));
           if (part.paymentMethodId && methods.length && !configuredMethod) throw new Error("طريقة الدفع المحددة لم تعد موجودة في الإعدادات.");
-          if (configuredMethod?.treasuryId && configuredMethod.treasuryId !== part.treasuryId) throw new Error("الحساب المحدد لا يطابق الحساب الثابت لطريقة الدفع.");
+          const posShift = doc.shiftId ? state.cashierShifts.find((entry) => entry.id === String(doc.shiftId) && entry.status === "مفتوحة") : undefined;
+          const usesPosTill = Number(part.account) === 0 && Boolean(posShift?.posTreasuryId) && posShift?.posTreasuryId === part.treasuryId;
+          if (configuredMethod?.treasuryId && configuredMethod.treasuryId !== part.treasuryId && !usesPosTill) throw new Error("الحساب المحدد لا يطابق الحساب الثابت لطريقة الدفع.");
         });
       }
       const outstanding = !isReturn
