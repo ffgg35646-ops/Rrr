@@ -5012,7 +5012,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (item.variants?.length && !variantId) throw new Error("اختر المقاس واللون للصنف " + item.n + " قبل تسجيل الحركة.");
         if (variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف.");
         const available = variant ? Number(variant.stock[lineBranchId] || 0) : Number(item.stock[lineBranchId] || 0);
-        if (stockDirection < 0 && available < quantity && !allowNegativeStock) {
+        const reserved = stockDirection < 0 ? state.stockRequests.filter(request => request.branchId === lineBranchId && request.type === "صرف" && ["في انتظار الإذن","تمت الموافقة جزئياً"].includes(request.status)).reduce((sum,request) => sum + request.lines.filter(entry => entry.itemId === item.id && String(entry.variantId || "") === String(variantId || "")).reduce((lineSum,entry) => lineSum + Math.max(0,Number(entry.quantity)-Number(entry.approvedQuantity || 0)),0),0) : 0;
+        if (stockDirection < 0 && available - reserved < quantity && !allowNegativeStock) {
           throw new Error("الكمية المطلوبة أكبر من المخزون المتاح للصنف " + item.n + (variant ? " · " + variant.color + " · " + variant.size : ""));
         }
       });
@@ -5614,7 +5615,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const clean = Array.from(totals, ([itemId, quantity]) => ({ itemId, quantity }));
       if (type === "صرف") clean.forEach((line) => {
         const item = findItem(state, line.itemId);
-        if (Number(item.stock[branchId] || 0) < line.quantity) throw new Error("الكمية المطلوبة أكبر من الرصيد المتاح للصنف: " + item.n);
+        const reserved = state.stockRequests.filter(request => request.branchId === branchId && request.type === "صرف" && ["في انتظار الإذن","تمت الموافقة جزئياً"].includes(request.status)).reduce((sum,request) => sum + request.lines.filter(entry => entry.itemId === line.itemId).reduce((lineSum,entry) => lineSum + Math.max(0,Number(entry.quantity)-Number(entry.approvedQuantity || 0)),0),0);
+        if (Number(item.stock[branchId] || 0) - reserved < line.quantity) throw new Error("الكمية المطلوبة أكبر من الرصيد المتاح بعد خصم الكميات المحجوزة للصرف: " + item.n);
       });
       state.stockRequests.unshift({
         id: String(payload.id || operation.id), branchId, type,
