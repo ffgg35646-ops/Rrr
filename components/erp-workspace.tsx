@@ -2534,6 +2534,11 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
     const [receiptDraft, setReceiptDraft] = useState<InvoiceDoc | null>(null);
     const [returnId, setReturnId] = useState("");
     const [returnReason, setReturnReason] = useState("مرتجع من نقاط البيع");
+    const [returnQuantities, setReturnQuantities] = useState<Record<string,string>>({});
+    const [invoicePayId, setInvoicePayId] = useState("");
+    const [invoicePayAmount, setInvoicePayAmount] = useState("");
+    const [invoicePayMethodId, setInvoicePayMethodId] = useState(defaultPosPaymentMethod?.id || "");
+    const [invoicePayTreasuryId, setInvoicePayTreasuryId] = useState("");
     const cart = carts[at] || carts[0];
     const update = (patch: Partial<Cart>) => setCarts((old) => old.map((x, i) => i === at ? { ...x, ...patch } : x));
     const branchPartnerList = getBranchPartnerList(snapshot, branchId);
@@ -2687,14 +2692,64 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
       setPayOpen(false);
       feedback("تم تسجيل فاتورة البيع وتحديث المخزون والحسابات.");
     };
+    const beginInvoicePayment = (doc: InvoiceDoc) => {
+      if (!activeShift) return feedback("افتح وردية للكاشير الحالي قبل تحصيل الفواتير من نقاط البيع.", "error");
+      if (String(doc.branchId || branchId) !== activeShift.branchId) return feedback("الفاتورة لا تتبع فرع الوردية الحالية.", "error");
+      const paidAmount = Number(doc.paidAmount ?? (Array.isArray(doc.paymentParts) ? sum(doc.paymentParts.map((part) => Number(part.amount || 0))) : Number(doc.pay) >= 0 ? doc.total : 0));
+      const due = Math.max(0, Math.round((Number(doc.total || 0) - paidAmount) * 100) / 100);
+      if (due <= 0) return feedback("الفاتورة مسددة بالكامل.", "error");
+      setInvoicePayId(doc.id);
+      setInvoicePayAmount(due.toFixed(2));
+      setInvoicePayMethodId(defaultPosPaymentMethod?.id || "");
+      setInvoicePayTreasuryId("");
+    };
+    const submitInvoicePayment = async () => {
+      const doc = snapshot.docs.find((entry) => entry.id === invoicePayId && entry.name === "المبيعات" && entry.status !== "cancelled" && !entry.cancelledAt);
+      if (!doc || !activeShift) return feedback("الفاتورة أو جلسة الكاشير غير متاحة للتحصيل.", "error");
+      if (String(doc.branchId || branchId) !== activeShift.branchId) return feedback("لا يمكن تحصيل فاتورة من فرع مختلف عن الجلسة الحالية.", "error");
+      const paidAmount = Number(doc.paidAmount ?? (Array.isArray(doc.paymentParts) ? sum(doc.paymentParts.map((part) => Number(part.amount || 0))) : Number(doc.pay) >= 0 ? doc.total : 0));
+      const due = Math.max(0, Math.round((Number(doc.total || 0) - paidAmount) * 100) / 100);
+      const amount = Math.round(Number(invoicePayAmount) * 100) / 100;
+      const method = posPaymentMethodsForUI.find((entry) => entry.id === invoicePayMethodId);
+      if (!method) return feedback("اختر طريقة دفع متاحة.", "error");
+      if (!Number.isFinite(amount) || amount <= 0 || amount > due + 0.009) return feedback("مبلغ التحصيل يجب أن يكون أكبر من صفر ولا يتجاوز المتبقي في الفاتورة.", "error");
+      const payment = buildPosPayment(method, amount);
+      const treasuryOptions = paymentTreasuriesForMethod(method, activeShift.branchId);
+      if (!method.treasuryId && treasuryOptions.length && !invoicePayTreasuryId && !payment.treasuryId) return feedback("اختر الخزينة أو الحساب الذي سيستقبل التحصيل.", "error");
+      if (invoicePayTreasuryId) {
+        const treasury = treasuryOptions.find((entry) => entry.id === invoicePayTreasuryId);
+        if (!treasury) return feedback("الخزينة المحددة غير متاحة لطريقة الدفع أو الفرع الحالي.", "error");
+        payment.treasuryId = treasury.id;
+        payment.treasuryName = treasury.name;
+      }
+      const parts = [0, 0, 0];
+      parts[payment.account] = amount;
+      if (await run("voucher.create", { voucher: {
+        id: makeId(), type: "قبض من عميل", partyId: doc.partyId, branchId: activeShift.branchId,
+        shiftId: activeShift.id, parts, paymentLines: [{ ...payment }],
+        note: "تحصيل فاتورة من نقاط البيع " + (doc.code || doc.id),
+        date: today(), allocations: [{ invoiceId: doc.id, amount }]
+      } })) {
+        setInvoicePayId(""); setInvoicePayAmount(""); setInvoicePayTreasuryId("");
+        feedback("تم تسجيل التحصيل وتحديث المتبقي في الفاتورة.");
+      }
+    };
+    const beginReturn = (doc: InvoiceDoc) => {
+      setReturnId(doc.id);
+      setReturnQuantities(Object.fromEntries(doc.cart.map((line,index) => [String(index),String(getAvailableReturnQuantity(snapshot,doc.id,line.itemId,line.variantId))])));
+      setReturnReason("مرتجع من نقاط البيع");
+    };
     const doReturn = async () => {
       const doc = snapshot.docs.find((x) => x.id === returnId);
       if (!doc) return;
       if (!activeShift) return feedback("افتح وردية للكاشير الحالي قبل تنفيذ المرتجع من نقاط البيع.", "error");
       if (String(doc.branchId || activeShift.branchId) !== activeShift.branchId) return feedback("لا يمكن تنفيذ مرتجع من فرع مختلف عن فرع الوردية الحالية.", "error");
       if (!returnReason.trim()) return feedback("اكتب سبب المرتجع.", "error");
-      const lines = doc.cart.map((x) => ({ ...x, q: getAvailableReturnQuantity(snapshot, doc.id, x.itemId, x.variantId) })).filter((x) => x.q > 0);
-      if (!lines.length) return feedback("لا توجد كمية متبقية قابلة للإرجاع.", "error");
+      const availableLines = doc.cart.map((line,index) => ({ line, available: getAvailableReturnQuantity(snapshot,doc.id,line.itemId,line.variantId), requested: Number(returnQuantities[String(index)] ?? getAvailableReturnQuantity(snapshot,doc.id,line.itemId,line.variantId)) }));
+      const invalidReturn = availableLines.find((entry) => !Number.isFinite(entry.requested) || entry.requested < 0 || entry.requested > entry.available);
+      if (invalidReturn) return feedback("كمية المرتجع غير صحيحة أو تتجاوز الكمية المتبقية للصنف.", "error");
+      const lines = availableLines.filter((entry) => entry.requested > 0).map((entry) => ({...entry.line,q:entry.requested}));
+      if (!lines.length) return feedback("حدد كمية واحدة على الأقل للمرتجع.", "error");
       const gross = sum(lines.map((x) => x.q * x.p));
       const originalGross = sum(doc.cart.map((x) => x.q * x.p));
       const discount = originalGross ? Math.min(gross, doc.disc * gross / originalGross) : 0;
@@ -2770,7 +2825,12 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
               </button>}
             </article>)}{!selectablePosProducts.length && <p className="pos-muted">لا توجد منتجات مطابقة لقائمة هذا الفرع.</p>}</div></>}
           {tab === "customers" && <><Field label="العميل"><SelectInput value={cart.partyId} onChange={(e) => update({ partyId: e.target.value })}><option value="">اختر العميل</option>{selectablePosParties.map((x) => <option key={x.id} value={x.id}>{x.n}</option>)}</SelectInput></Field><div className="pos-row"><span>رصيد العميل</span><b>{formatMoney(customer?.bal || 0)}</b></div></>}
-          {tab === "invoices" && <><TextInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="بحث برقم الفاتورة أو العميل..." />{invoices.filter((x) => x.status !== "cancelled" && !x.cancelledAt && String(x.branchId || branchId) === branchId && ((x.code || "") + (activeParties.find((p) => p.id === x.partyId)?.n || "")).toLowerCase().includes(search.toLowerCase())).slice(0,100).map((doc) => <div className="pos-row" key={doc.id}><span><b>{doc.code || "فاتورة"}</b><br/><small>{activeParties.find((x) => x.id === doc.partyId)?.n || "عميل"} · {dateText(doc.date)}</small></span><b>{formatMoney(doc.total)}</b><span><Action kind="secondary" onClick={() => setReceiptId(doc.id)}>عرض</Action>{doc.name === "المبيعات" && <Action kind="danger" onClick={() => setReturnId(doc.id)}>مرتجع</Action>}</span></div>)}</>}
+          {tab === "invoices" && <><TextInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="بحث برقم الفاتورة أو العميل..." />{invoices.filter((x) => x.status !== "cancelled" && !x.cancelledAt && String(x.branchId || branchId) === branchId && ((x.code || "") + (activeParties.find((p) => p.id === x.partyId)?.n || "")).toLowerCase().includes(search.toLowerCase())).slice(0,100).map((doc) => {
+            const customerName = activeParties.find((party) => party.id === doc.partyId)?.n || "عميل";
+            const invoicePaid = Number(doc.paidAmount ?? (Array.isArray(doc.paymentParts) ? sum(doc.paymentParts.map((part) => Number(part.amount || 0))) : Number(doc.pay) >= 0 ? doc.total : 0));
+            const due = Math.max(0, Number(doc.total || 0) - invoicePaid);
+            return <div className="pos-row" key={doc.id}><span><b>{doc.code || "فاتورة"}</b><br/><small>{customerName} · {dateText(doc.date)} · المتبقي {formatMoney(due)}</small></span><b>{formatMoney(doc.total)}</b><span><Action kind="secondary" onClick={() => setReceiptId(doc.id)}>عرض</Action>{doc.name === "المبيعات" && due > 0.009 && <Action onClick={() => beginInvoicePayment(doc)}>Pay</Action>}{doc.name === "المبيعات" && <Action kind="danger" onClick={() => beginReturn(doc)}>Return</Action>}</span></div>;
+          })}</>}
         </div>
       </div>
       <aside className="pos-side"><div className="pos-cart-tabs">{carts.map((x,i) => <button key={x.id} className={i === at ? "active" : ""} onClick={() => { setAt(i); setSelected(0); }}>سلة {i+1}</button>)}<button onClick={() => { setCarts((old) => [...old, blank()]); setAt(carts.length); }}>+</button></div><div className="pos-row"><span>{customer?.n || "اختر عميلًا"}</span><button onClick={() => setTab("customers")}>تغيير العميل</button></div><div className="pos-cart-list">{cart.lines.map((line,i) => <div key={line.itemId} className={"pos-line " + (selected === i ? "active" : "")} onClick={() => setSelected(i)}><span><b>{activeItems.find((x) => x.id === line.itemId)?.n || line.itemId}{(() => { const variant = activeItems.find((x) => x.id === line.itemId)?.variants?.find((entry) => entry.id === line.variantId); return variant ? " · " + variant.color + " · " + variant.size : ""; })()}</b><small>الكمية: {line.q} · السعر: {formatMoney(line.p)}</small></span><b>{formatMoney(line.q*line.p)}</b></div>)}{!cart.lines.length && <p className="pos-muted">السلة فارغة.</p>}</div><div className="pos-actions"><Action kind="secondary" onClick={() => editLine("q")}>الكمية</Action>{canEditSalePrice && <Action kind="secondary" onClick={() => editLine("p")}>السعر</Action>}{canApplyInvoiceDiscount && <Action kind="secondary" onClick={() => { const x = window.prompt("قيمة الخصم", String(cart.discount)); if (x === null) return; const value = Number(x); const limit = Number(snapshot.systemSettings.preferences?.cashierDiscountLimitPercent ?? 10); const manager = ["admin", "manager", "مدير", "مدير النظام", "مدير فرع"].includes(String(userRole || "").toLowerCase()); if (!Number.isFinite(value) || value < 0 || value > subtotal) return feedback("قيمة الخصم غير صحيحة.", "error"); if (subtotal > 0 && value / subtotal * 100 > limit && !manager) return feedback("تجاوزت حد الخصم المسموح للكاشير (" + limit + "%).", "error"); if (subtotal > 0 && value / subtotal * 100 > limit && !window.confirm("تأكيد اعتماد الخصم الاستثنائي؟")) return; update({ discount: value, discountApprovedBy: subtotal > 0 && value / subtotal * 100 > limit ? (username || userRole || "مدير") : "" }); }}>الخصم</Action>}<Action kind="danger" onClick={() => update({ lines: cart.lines.filter((_,i) => i !== selected), payments: [] })}>حذف</Action></div><div className="pos-total"><span>عدد البنود</span><b>{cart.lines.length}</b></div><div className="pos-total"><span>الإجمالي</span><b>{formatMoney(total)}</b></div><button className="pos-pay" onClick={() => { if (!cart.lines.length) return feedback("السلة فارغة."); setPayOpen(true); if (!cart.payments.length && defaultPosPaymentMethod) update({ payments: [buildPosPayment(defaultPosPaymentMethod,total)] }); }} disabled={!cart.lines.length}>عملية الدفع</button></aside>
@@ -2789,7 +2849,30 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
           <Action kind="danger" onClick={() => update({payments:cart.payments.filter((_,j)=>j!==i)})}>حذف</Action>
         </div>;
       })}<div className="pos-total"><span>الإجمالي شامل الضريبة</span><b>{formatMoney(total)}</b></div>{posTaxAmount>0&&<div className="pos-total"><span>الضريبة ضمن الإجمالي</span><b>{formatMoney(posTaxAmount)}</b></div>}<div className="pos-total"><span>المدفوع</span><b>{formatMoney(paid)}</b></div><div className="pos-total"><span>{paid > total ? "الباقي للعميل" : "المستحق"}</span><b>{formatMoney(Math.abs(total-paid))}</b></div><div className="pos-grid"><Action onClick={confirmSale}>تأكيد الدفع</Action><Action kind="secondary" onClick={() => setPayOpen(false)}>رجوع</Action></div></div></div>}
-      {returnId && <div className="pos-modal"><div className="pos-dialog"><h2>مرتجع فاتورة</h2><Field label="سبب المرتجع"><TextInput value={returnReason} onChange={(e) => setReturnReason(e.target.value)}/></Field><p>سيتم إرجاع الكميات المتبقية فقط.</p><div className="pos-grid"><Action kind="danger" onClick={() => void doReturn()}>تأكيد المرتجع</Action><Action kind="secondary" onClick={() => setReturnId("")}>إلغاء</Action></div></div></div>}
+      {invoicePayId && (() => {
+        const doc = snapshot.docs.find((entry) => entry.id === invoicePayId);
+        const selectedMethod = posPaymentMethodsForUI.find((entry) => entry.id === invoicePayMethodId);
+        const paymentTreasuries = selectedMethod ? paymentTreasuriesForMethod(selectedMethod, branchId) : [];
+        return <div className="pos-modal"><div className="pos-dialog"><h2>تحصيل فاتورة {doc?.code || ""}</h2>
+          <Field label="مبلغ التحصيل"><TextInput type="number" min="0.01" step="0.01" value={invoicePayAmount} onChange={(event) => setInvoicePayAmount(event.target.value)} /></Field>
+          <Field label="طريقة الدفع"><SelectInput value={invoicePayMethodId} onChange={(event) => {setInvoicePayMethodId(event.target.value);setInvoicePayTreasuryId("");}}><option value="">اختر طريقة الدفع</option>{posPaymentMethodsForUI.map((method) => <option key={method.id} value={method.id}>{method.name}</option>)}</SelectInput></Field>
+          {selectedMethod && !selectedMethod.treasuryId && paymentTreasuries.length > 0 && !activeShift?.posTreasuryId && <Field label="الخزينة / الحساب"><SelectInput value={invoicePayTreasuryId} onChange={(event) => setInvoicePayTreasuryId(event.target.value)}><option value="">اختر الحساب</option>{paymentTreasuries.map((treasury) => <option key={treasury.id} value={treasury.id}>{treasury.name}</option>)}</SelectInput></Field>}
+          <div className="pos-grid"><Action onClick={() => void submitInvoicePayment()}>حفظ التحصيل</Action><Action kind="secondary" onClick={() => setInvoicePayId("")}>إلغاء</Action></div>
+        </div></div>;
+      })()}
+      {returnId && (() => {
+        const doc = snapshot.docs.find((entry) => entry.id === returnId);
+        return <div className="pos-modal"><div className="pos-dialog"><h2>مرتجع فاتورة</h2><Field label="سبب المرتجع"><TextInput value={returnReason} onChange={(e) => setReturnReason(e.target.value)}/></Field>
+          <div className="pos-toolbar"><Action type="button" kind="secondary" onClick={() => setReturnQuantities(Object.fromEntries((doc?.cart || []).map((line,index) => [String(index),String(getAvailableReturnQuantity(snapshot,returnId,line.itemId,line.variantId))])))}>تحديد الكل</Action><Action type="button" kind="secondary" onClick={() => setReturnQuantities(Object.fromEntries((doc?.cart || []).map((_line,index) => [String(index),"0"])))}>مسح الكميات</Action></div>
+          <div style={{display:"grid",gap:8,maxHeight:360,overflow:"auto"}}>{doc?.cart.map((line,index) => {
+            const available = getAvailableReturnQuantity(snapshot,returnId,line.itemId,line.variantId);
+            const name = activeItems.find((item) => item.id === line.itemId)?.n || line.itemId;
+            const variant = activeItems.find((item) => item.id === line.itemId)?.variants?.find((entry) => entry.id === line.variantId);
+            return <div className="pos-row" key={String(index)}><span>{name}{variant ? " · "+variant.color+" · "+variant.size : ""}<small className="pos-muted">المتاح للمرتجع: {available}</small></span><TextInput type="number" min="0" max={available} step="0.01" value={returnQuantities[String(index)] ?? String(available)} onChange={(event) => setReturnQuantities((old) => ({...old,[String(index)]:event.target.value}))}/></div>;
+          })}</div>
+          <div className="pos-grid"><Action kind="danger" onClick={() => void doReturn()}>تأكيد المرتجع</Action><Action kind="secondary" onClick={() => setReturnId("")}>إلغاء</Action></div>
+        </div></div>;
+      })()}
       {receipt && <div className="pos-modal pos-receipt-modal">
         <section className="pos-dialog pos-receipt-dialog" role="dialog" aria-modal="true" aria-label="معاينة فاتورة البيع">
           <header className="pos-receipt-toolbar">
@@ -6052,13 +6135,20 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
   }
 
   function ShiftScreen() {
-    const posDevices = Array.isArray(posSettings.devices) ? posSettings.devices as Array<{id:string;name:string;branchId:string;treasuryId:string;active?:boolean}> : [];
+    const posDevices = Array.isArray(posSettings.devices) ? posSettings.devices as Array<{id:string;name:string;branchId:string;treasuryId:string;sessionMode?:"custody"|"drawer";active?:boolean}> : [];
     const activePosDevices = posDevices.filter((device) => device.active !== false);
     const [cashier, setCashier] = useState(username || "");
     const [branchId, setBranchId] = useState(selectedBranchId || activeBranches[0]?.id || "");
     const [openingCash, setOpeningCash] = useState("0");
     const [deviceId, setDeviceId] = useState(activePosDevices[0]?.id || "");
     const [openingTreasuryId, setOpeningTreasuryId] = useState("");
+    useEffect(() => {
+      const device = activePosDevices.find((entry) => entry.id === deviceId && entry.branchId === branchId);
+      if (device?.sessionMode !== "drawer") return;
+      const last = snapshot.cashierShifts.filter((shift) => shift.deviceId === device.id && shift.branchId === branchId && shift.deviceMode === "drawer" && shift.status === "مغلقة" && Number.isFinite(Number(shift.closingCash)))
+        .sort((a,b) => Date.parse(String(b.closedAt||b.openedAt))-Date.parse(String(a.closedAt||a.openedAt)))[0];
+      if (last) { setOpeningCash(String(Number(last.closingCash || 0))); setOpeningTreasuryId(""); }
+    }, [deviceId,branchId,snapshot.cashierShifts]);
     const [closingShiftId, setClosingShiftId] = useState("");
     const [closingCash, setClosingCash] = useState("");
     const [closingNotes, setClosingNotes] = useState("");
@@ -6068,6 +6158,10 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
     const openShifts = snapshot.cashierShifts.filter((shift) => shift.status === "مفتوحة");
     const closedShifts = snapshot.cashierShifts.filter((shift) => shift.status === "مغلقة");
     const selectedDevice = activePosDevices.find((device) => device.id === deviceId && device.branchId === branchId && !openShifts.some((shift) => shift.deviceId === device.id));
+    const previousDrawerShift = selectedDevice?.sessionMode === "drawer"
+      ? closedShifts.filter((shift) => shift.deviceId === selectedDevice.id && shift.branchId === branchId && shift.deviceMode === "drawer" && Number.isFinite(Number(shift.closingCash)))
+          .sort((a,b) => Date.parse(String(b.closedAt||b.openedAt))-Date.parse(String(a.closedAt||a.openedAt)))[0]
+      : undefined;
     const selectedPosTill = selectedDevice ? snapshot.treasuries.find((treasury) =>
       treasury.id === selectedDevice.treasuryId && treasury.active && treasury.branchId === branchId &&
       treasury.type === "cash" && treasury.category === "pos" && treasury.receive && treasury.issue
@@ -6165,7 +6259,8 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
           <Field label="اسم الكاشير"><TextInput value={cashier} onChange={(event) => setCashier(event.target.value)} required /></Field>
           <Field label="الفرع"><SelectInput value={branchId} onChange={(event) => {setBranchId(event.target.value);setDeviceId("");setOpeningTreasuryId("");}} required>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field>
           {activePosDevices.length > 0 && <Field label="جهاز نقاط البيع"><SelectInput value={deviceId} onChange={(event) => {setDeviceId(event.target.value);setOpeningTreasuryId("");}} required><option value="">اختر الجهاز</option>{activePosDevices.filter((device) => device.branchId === branchId).map((device) => {const busy=openShifts.some((shift)=>shift.deviceId===device.id);return <option key={device.id} value={device.id} disabled={busy}>{device.name}{busy?" · جلسة مفتوحة":""}</option>;})}</SelectInput></Field>}
-          <Field label="عهدة بداية الوردية"><TextInput type="number" min="0" step="0.01" value={openingCash} onChange={(event) => setOpeningCash(event.target.value)} required /></Field>
+          <Field label="عهدة بداية الوردية"><TextInput type="number" min="0" step="0.01" value={openingCash} onChange={(event) => setOpeningCash(event.target.value)} required readOnly={Boolean(previousDrawerShift)} /></Field>
+          {previousDrawerShift && <div className="erp-message">وضع Drawer: رصيد الدرج المرحّل من الجلسة السابقة هو {formatMoney(previousDrawerShift.closingCash || 0)}، وسيُستخدم تلقائيًا دون سحب عهدة جديدة.</div>}
           {selectedPosTill && Number(openingCash) > 0 && <Field label="الخزينة مصدر عهدة البداية"><SelectInput value={openingTreasuryId} onChange={(event) => setOpeningTreasuryId(event.target.value)} required><option value="">اختر خزينة الصرف</option>{openingTreasuries.map((treasury) => <option key={treasury.id} value={treasury.id}>{treasury.name} · {treasury.code}</option>)}</SelectInput></Field>}
           {selectedPosTill && <div className="erp-message">صندوق الجهاز: {selectedPosTill.name}. ستُسجل عهدة البداية كتحويل داخلي إلى صندوق الجهاز.</div>}
           <div className="erp-form-actions"><Action type="submit">فتح الوردية</Action></div>

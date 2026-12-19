@@ -427,3 +427,64 @@ test("system settings cannot create new owner/admin role aliases but preserve le
   const saved = run(legacy, "system.settings.save", { settings: retained }, "retain-legacy-admin-role");
   assert.ok(saved.systemSettings.roles.some((role) => role.name === "admin"));
 });
+test("POS session enforces configured maximum shortage before closing", () => {
+  let state = createDefaultSnapshot();
+  state.financeAccounts.push({ code: "1104", name: "صندوق جهاز نقاط البيع", parent: "11", active: true });
+  state.treasuries = [
+    { ...state.treasuries[0], category: "cash" },
+    { id: "treasury-pos-limit", name: "صندوق الكاشير", code: "1104", type: "cash", category: "pos", branchId: "branch-main", receive: true, issue: true, active: true }
+  ];
+  state.balances[0] = 30;
+  state.systemSettings.preferences = {
+    ...state.systemSettings.preferences,
+    pos: { maxShortagePerSession: 2, devices: [{ id: "pos-limit-device", name: "كاشير", branchId: "branch-main", treasuryId: "treasury-pos-limit", active: true }] }
+  };
+  state = run(state, "shift.open", {
+    shiftId: "pos-limit-shift", cashier: "كاشير", branchId: "branch-main", openingCash: 20,
+    deviceId: "pos-limit-device", posTreasuryId: "treasury-pos-limit", openingTreasuryId: "treasury-main"
+  }, "pos-limit-open");
+  state.docs.push({ id: "pos-limit-sale", name: "المبيعات", shiftId: "pos-limit-shift", pay: 0, total: 10,
+    paymentParts: [{ account: 0, amount: 10, treasuryId: "treasury-pos-limit" }] });
+  assert.throws(() => run(state, "shift.close", {
+    shiftId: "pos-limit-shift", closingCash: 27, settlements: [{ treasuryId: "treasury-main", amount: 27 }]
+  }, "pos-limit-close"), /يتجاوز الحد الأقصى المسموح/);
+  assert.equal(state.cashierShifts[0].status, "مفتوحة");
+});
+
+test("POS Drawer device carries the prior closing cash into the next session without a new float transfer", () => {
+  let state = createDefaultSnapshot();
+  state.financeAccounts.push({ code: "1104", name: "صندوق جهاز نقاط البيع", parent: "11", active: true });
+  state.treasuries = [
+    { ...state.treasuries[0], category: "cash" },
+    { id: "treasury-drawer", name: "درج الكاشير", code: "1104", type: "cash", category: "pos", branchId: "branch-main", receive: true, issue: true, active: true }
+  ];
+  state.balances[0] = 30;
+  state.systemSettings.preferences = {
+    ...state.systemSettings.preferences,
+    pos: { devices: [{ id: "pos-drawer-device", name: "درج 1", branchId: "branch-main", treasuryId: "treasury-drawer", sessionMode: "drawer", active: true }] }
+  };
+  state = run(state, "shift.open", {
+    shiftId: "pos-drawer-shift-1", cashier: "كاشير", branchId: "branch-main", openingCash: 20,
+    deviceId: "pos-drawer-device", posTreasuryId: "treasury-drawer", openingTreasuryId: "treasury-main"
+  }, "pos-drawer-open-1");
+  assert.equal(state.cashierShifts[0].deviceMode, "drawer");
+  state = run(state, "shift.close", {
+    shiftId: "pos-drawer-shift-1", closingCash: 20, settlements: []
+  }, "pos-drawer-close-1");
+  assert.equal(state.cashierShifts[0].status, "مغلقة");
+  assert.equal(state.cashierShifts[0].closingCash, 20);
+  assert.equal(state.cashierShifts[0].settlements.length, 0);
+  const openingEntriesBefore = state.journalEntries.filter((entry) => entry.id.startsWith("shift-opening:")).length;
+  assert.throws(() => run(state, "shift.open", {
+    shiftId: "pos-drawer-shift-2-bad", cashier: "كاشير", branchId: "branch-main", openingCash: 19,
+    deviceId: "pos-drawer-device", posTreasuryId: "treasury-drawer"
+  }, "pos-drawer-open-2-bad"), /يتطلب ترحيل رصيد الجلسة السابقة/);
+  state = run(state, "shift.open", {
+    shiftId: "pos-drawer-shift-2", cashier: "كاشير", branchId: "branch-main", openingCash: 20,
+    deviceId: "pos-drawer-device", posTreasuryId: "treasury-drawer"
+  }, "pos-drawer-open-2");
+  assert.equal(state.cashierShifts[0].deviceMode, "drawer");
+  assert.equal(state.cashierShifts[0].openingCash, 20);
+  assert.equal(state.journalEntries.filter((entry) => entry.id.startsWith("shift-opening:")).length, openingEntriesBefore);
+});
+

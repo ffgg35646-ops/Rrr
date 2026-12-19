@@ -65,6 +65,7 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession}:Pro
  const [newPosDeviceName,setNewPosDeviceName]=useState("");
  const [newPosDeviceBranch,setNewPosDeviceBranch]=useState(snapshot.branches.find(b=>b.primary&&!b.off)?.id||snapshot.branches.find(b=>!b.off)?.id||"");
  const [newPosDeviceTreasury,setNewPosDeviceTreasury]=useState("");
+ const [newPosDeviceMode,setNewPosDeviceMode]=useState<"custody"|"drawer">("custody");
  const [newExpenseAccount,setNewExpenseAccount]=useState("");
  const [newExpenseTaxId,setNewExpenseTaxId]=useState("");
  const [apiClients,setApiClients]=useState<ApiClient[]>([]);
@@ -81,7 +82,7 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession}:Pro
  const defaults={
   general:{companyName:snapshot.name||"REE لإدارة المحل",country:"جمهورية مصر العربية",city:"",governorate:"",businessRegistrationNumber:"",taxNumber:"",language:"العربية",timezone:"Africa/Cairo",logoDataUrl:"",showBusinessIdentityOnInvoices:false},
   sales:{allowEditInvoiceNo:false,allowEditSalesAccount:false,enableSalesResponsible:false,showCustomerPurchaseNumbers:false,allowEditPrice:true,enableMinimumSalePrice:false,allowBelowCostSale:false,groupSimilarProductsOnShortage:false,itemDiscount:false,invoiceDiscount:true,accountingDiscount:false,allowCreateProductInInvoice:false,enableSettlement:false},
-  pos:{defaultPaymentMethod:"نقدي",allowedPaymentMethods:[] as string[],templateId:"",printAfterCreate:true,showInvoiceAfterCreate:false,showOnScreenKeypad:false},
+  pos:{defaultPaymentMethod:"نقدي",allowedPaymentMethods:[] as string[],templateId:"",printAfterCreate:true,showInvoiceAfterCreate:false,showOnScreenKeypad:false,maxShortagePerSession:""},
   purchases:{allowEditPrice:true,itemDiscount:true,invoiceDiscount:true,requireApproval:false},
   inventory:{defaultTaxId:"",allowNegativeStock:false},
   clients:{allowEditAccount:false,enableResponsibleEmployee:false},
@@ -110,7 +111,7 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession}:Pro
   if(posDevices.some(device=>String(device.name||"").trim().toLowerCase()===name.toLowerCase()&&device.active!==false)){setNotice("اسم الجهاز مستخدم بالفعل.");return;}
   if(posDevices.some(device=>device.treasuryId===treasury.id&&device.active!==false)){setNotice("صندوق نقاط البيع مرتبط بجهاز آخر بالفعل.");return;}
   if(posDevices.some(device=>device.active!==false&&treasuries.find(t=>t.id===device.treasuryId)?.code===treasury.code)){setNotice("كل جهاز نقاط بيع يحتاج حسابًا محاسبيًا مستقلًا.");return;}
-  updateObject("pos",pos,"devices",[...posDevices,{id:makeId(),name,branchId:newPosDeviceBranch,treasuryId:treasury.id,active:true}]);
+  updateObject("pos",pos,"devices",[...posDevices,{id:makeId(),name,branchId:newPosDeviceBranch,treasuryId:treasury.id,sessionMode:newPosDeviceMode,active:true}]);
   setNewPosDeviceName("");setNewPosDeviceTreasury("");setNotice("تمت إضافة جهاز نقاط البيع. احفظ الإعدادات لتفعيله.");
  };
  const updatePosDevice=(id:string,changes:Record<string,unknown>)=>updateObject("pos",pos,"devices",posDevices.map(device=>device.id===id?{...device,...changes}:device));
@@ -205,6 +206,7 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession}:Pro
   </div><p style={{color:"#667085",background:"#f7f8fa",padding:12,borderRadius:8}}>واجهة النظام الحالية باللغة العربية، والتواريخ والأوقات تتبع توقيت الجهاز المحلي. تغيير لغة الواجهة أو المنطقة الزمنية من داخل النظام غير متاح حاليًا.</p><p style={{color:"#9a6700",background:"#fff8e6",padding:12,borderRadius:8}}>عنوان الشركة التفصيلي يُدار من بيانات الفرع الرئيسي في صفحة الفروع.</p></section>}
   {tab==="sales"&&<section style={card}><h2>إعدادات المبيعات</h2>{([["allowEditInvoiceNo","السماح بتحرير رقم الفاتورة"],["allowEditSalesAccount","السماح بتحرير حساب المبيعات"],["enableSalesResponsible","تفعيل مسؤول المبيعات"],["showCustomerPurchaseNumbers","إظهار أرقام شراء العميل"],["allowEditPrice","السماح بتحرير سعر المنتج"],["enableMinimumSalePrice","تفعيل أقل سعر بيع للمنتج"],["allowBelowCostSale","السماح بالبيع بأقل من سعر التكلفة"],["itemDiscount","تفعيل الخصم على مستوى المنتج"],["invoiceDiscount","تفعيل الخصم على مستوى الفاتورة"],["accountingDiscount","تفعيل الخصم المحاسبي"],["allowCreateProductInInvoice","إظهار إنشاء منتج جديد أثناء إنشاء الفاتورة"],["enableSettlement","تفعيل التسوية"]] as [keyof typeof defaults.sales,string][]).map(([k,l])=><Toggle key={k} label={l} checked={Boolean(sales[k])} onChange={v=>updateObject("sales",sales,k,v)}/>)}</section>}
   {tab==="pos"&&<section style={card}><h2>إعدادات نقاط البيع</h2>
+   <Field label="الحد الأقصى لعجز النقدية في الجلسة (اتركه فارغًا بلا حد)"><input style={input} type="number" min="0" step="0.01" value={String(pos.maxShortagePerSession??"")} onChange={e=>updateObject("pos",pos,"maxShortagePerSession",e.target.value===""?"":Math.max(0,Number(e.target.value)||0))} placeholder="بدون حد"/></Field>
    <section style={{display:"grid",gap:12,border:"1px solid #e1e6ef",borderRadius:10,padding:14}}>
     <h3 style={{margin:0}}>أجهزة نقاط البيع وربط صناديقها</h3>
     <p style={{margin:0,color:"#667085"}}>كل جهاز يرتبط بفرع وصندوق نقاط بيع نقدي مستقل له حساب محاسبي تفصيلي مستقل عن خزينة المصدر. تُربط وردية الكاشير بالجهاز، وتُرحّل عهدة الإغلاق إلى خزينة أو بنك أو عهدة موظف.</p>
@@ -212,10 +214,13 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession}:Pro
      <Field label="اسم الجهاز"><input style={input} value={newPosDeviceName} onChange={e=>setNewPosDeviceName(e.target.value)} placeholder="جهاز نقاط بيع الفرع الرئيسي"/></Field>
      <Field label="الفرع"><select style={input} value={newPosDeviceBranch} onChange={e=>{setNewPosDeviceBranch(e.target.value);setNewPosDeviceTreasury("");}}>{branches.map(branch=><option key={branch.id} value={branch.id}>{branch.n}</option>)}</select></Field>
      <Field label="صندوق نقاط البيع"><select style={input} value={newPosDeviceTreasury} onChange={e=>setNewPosDeviceTreasury(e.target.value)}><option value="">اختر الصندوق</option>{posDeviceTreasuries.filter(t=>t.branchId===newPosDeviceBranch).map(t=><option key={t.id} value={t.id}>{t.name} · {t.code}</option>)}</select></Field>
+     <Field label="نمط الجهاز"><select style={input} value={newPosDeviceMode} onChange={e=>setNewPosDeviceMode(e.target.value as "custody"|"drawer")}><option value="custody">Custody · عهدة موظف</option><option value="drawer">Drawer · درج نقدي يرحّل رصيده للجلسة التالية</option></select></Field>
     </div>
     <button type="button" style={button} disabled={!newPosDeviceName.trim()||!newPosDeviceTreasury} onClick={addPosDevice}>+ إضافة جهاز</button>
     {posDevices.map(device=><div key={String(device.id)} style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,flexWrap:"wrap",borderTop:"1px solid #edf0f5",paddingTop:10}}>
-      <div><b>{String(device.name||"جهاز بدون اسم")}</b><div style={{color:"#667085"}}>{branches.find(b=>b.id===device.branchId)?.n||"فرع غير متاح"} · {treasuries.find(t=>t.id===device.treasuryId)?.name||"صندوق غير متاح"} · {device.active===false?"موقوف":"نشط"}</div></div>
+      <div style={{flex:"1 1 260px"}}><b>{String(device.name||"جهاز بدون اسم")}</b><div style={{color:"#667085"}}>{branches.find(b=>b.id===device.branchId)?.n||"فرع غير متاح"} · {treasuries.find(t=>t.id===device.treasuryId)?.name||"صندوق غير متاح"} · {device.active===false?"موقوف":"نشط"}</div>
+       <select aria-label={"نمط الجهاز "+String(device.name||"")} style={{...input,marginTop:7,maxWidth:330}} value={String(device.sessionMode||"custody")} onChange={e=>updatePosDevice(String(device.id),{sessionMode:e.target.value})}><option value="custody">Custody · عهدة موظف (تسليم عند الإغلاق)</option><option value="drawer">Drawer · درج نقدي (ترحيل الباقي للجلسة التالية)</option></select>
+      </div>
       <button type="button" style={{...button,background:device.active===false?"#18794e":"#b42318"}} onClick={()=>updatePosDevice(String(device.id),{active:device.active===false})}>{device.active===false?"تفعيل":"إيقاف"}</button>
     </div>)}
     {!posDevices.length&&<small style={{color:"#667085"}}>لم تُضف أجهزة بعد. يلزم إنشاء صندوق من تبويب الخزينة والبنوك واختيار نوعه «صناديق نقاط البيع» أولًا.</small>}
