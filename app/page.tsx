@@ -521,7 +521,7 @@ export default function HomePage() {
             "x-rrr-client-id": deviceId,
             "x-rrr-sync-purpose": purpose
           },
-          body: JSON.stringify({ mode: "replace", snapshot: outgoing, deviceId })
+          body: JSON.stringify({ mode: "replace", snapshot: outgoing, deviceId, baseCursor: Number((await db.kv.get("syncCursor"))?.value || 0), dataResetVersion: Number((await db.kv.get("dataResetVersion"))?.value || 0) })
         });
         const data = await response.json();
         if (!response.ok || data.replaced !== true) throw new Error(data.error || "تعذر استبدال النسخة الكاملة على السحابة.");
