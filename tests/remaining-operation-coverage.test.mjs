@@ -13,6 +13,20 @@ const itemRecord = (id, code, branchStock = { "branch-main": 0 }, category = "")
 });
 
 test("categories can be created, renamed with their items, and deleted without orphaned category labels", () => {
+  let hierarchy = createDefaultSnapshot();
+  hierarchy = run(hierarchy, "category.save", { name: "بنطلون" }, "category-parent-create");
+  hierarchy = run(hierarchy, "category.save", { name: "رجالي", parentName: "بنطلون" }, "category-child-create");
+  hierarchy = run(hierarchy, "item.save", { item: itemRecord("pants-main", "P-1", { "branch-main": 0 }, "بنطلون") }, "category-parent-product");
+  hierarchy = run(hierarchy, "item.save", { item: itemRecord("pants-men", "P-2", { "branch-main": 0 }, "رجالي") }, "category-child-product");
+  assert.equal(hierarchy.categoryParents["رجالي"], "بنطلون");
+  hierarchy = run(hierarchy, "category.save", { name: "سراويل", previous: "بنطلون" }, "category-parent-rename");
+  assert.equal(hierarchy.categoryParents["رجالي"], "سراويل");
+  assert.equal(hierarchy.items.find((item) => item.id === "pants-main").cat, "سراويل");
+  hierarchy = run(hierarchy, "category.delete", { name: "سراويل" }, "category-parent-delete");
+  assert.equal(hierarchy.categories.includes("رجالي"), false);
+  assert.equal(hierarchy.items.find((item) => item.id === "pants-men").cat, "");
+
+
   let state = createDefaultSnapshot();
   state = run(state, "category.save", { name: "ملابس" }, "category-create");
   state = run(state, "item.save", { item: itemRecord("category-item", "CAT-1", { "branch-main": 0 }, "ملابس") }, "category-item-save");
