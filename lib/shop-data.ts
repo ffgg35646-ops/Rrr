@@ -4491,6 +4491,21 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         (!isSale && purchasesSettings.invoiceDiscount === false && discount > 0))) {
         throw new Error("خصم الفاتورة معطل حسب إعدادات النظام.");
       }
+      if (!isReturn && isSale) {
+        for (const line of doc.cart) {
+          const item = findItem(state, line.itemId);
+          const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId && !entry.off) : undefined;
+          const unitCost = Number(variant?.cost ?? item.cost ?? 0);
+          const submittedPrice = Number(line.p);
+          const minimumSalePrice = Number(variant?.minimumSalePrice ?? item.minimumSalePrice ?? 0);
+          if (salesSettings.allowBelowCostSale !== true && submittedPrice + 0.0001 < unitCost) {
+            throw new Error("لا يمكن إصدار فاتورة بيع بسعر أقل من التكلفة حسب إعدادات المبيعات.");
+          }
+          if (salesSettings.enableMinimumSalePrice === true && minimumSalePrice > 0 && submittedPrice + 0.0001 < minimumSalePrice) {
+            throw new Error("سعر البيع أقل من الحد الأدنى المحدد لهذا المنتج.");
+          }
+        }
+      }
       if (!isReturn && ((isSale && salesSettings.allowEditPrice === false) || (!isSale && purchasesSettings.allowEditPrice === false))) {
         for (const line of doc.cart) {
           const item = findItem(state, line.itemId);
