@@ -254,6 +254,7 @@ export default function InvoiceManagementScreen(props: Props) {
   const rawPos = rawPreferences.pos && typeof rawPreferences.pos === "object" ? rawPreferences.pos as Record<string, unknown> : {};
   const selectedTemplate = availableTemplates.find((template) => template.id === selectedTemplateId) || availableTemplates[0];
   const viewingDoc = snapshot.docs.find((doc) => doc.id === viewDocId);
+  const viewingCustomData = viewingDoc?.customData || {};
   const printDoc = snapshot.docs.find((doc) => doc.id === printDocId);
   const receiptDoc = snapshot.docs.find((doc) => doc.id === receiptDocId);
   const printPaperSize = String(selectedTemplate?.paperSize || rawPrinter.paperSize || "");
@@ -1159,7 +1160,7 @@ export default function InvoiceManagementScreen(props: Props) {
             {allowCreateProductInInvoice && <Action type="button" kind="secondary" onClick={() => setNewProductOpen((open) => !open)}>＋ إنشاء منتج جديد</Action>}
           </div>
           {newProductOpen && allowCreateProductInInvoice && <div className="rrr-invoice-add-line"><Field label="اسم المنتج"><input value={newProductName} onChange={(event) => setNewProductName(event.target.value)} /></Field><Field label="كود المنتج"><input value={newProductCode} onChange={(event) => setNewProductCode(event.target.value)} /></Field><Field label="الباركود الرقمي"><input inputMode="numeric" value={newProductBarcode} onChange={(event) => setNewProductBarcode(event.target.value)} /></Field><Field label="سعر الشراء"><input type="number" min="0" step="0.01" value={newProductCost} onChange={(event) => setNewProductCost(event.target.value)} /></Field><Field label="سعر البيع"><input type="number" min="0" step="0.01" value={newProductPrice} onChange={(event) => setNewProductPrice(event.target.value)} /></Field><Action type="button" onClick={() => void createProductFromInvoice()} disabled={busy}>حفظ المنتج</Action><Action type="button" kind="secondary" onClick={() => setNewProductOpen(false)}>إلغاء</Action></div>}
-          {Object.entries(viewingDoc.customData || {}).some(([, value]) => String(value || "").trim()) && <div className="rrr-invoice-form-grid">{Object.entries(viewingDoc.customData || {}).filter(([, value]) => String(value || "").trim()).map(([id, value]) => <Field key={id} label={invoiceCustomFields.find((field) => field.id === id)?.name || id}><input readOnly value={String(value)} /></Field>)}</div>}
+          {Object.entries(viewingCustomData).some(([, value]) => String(value || "").trim()) && <div className="rrr-invoice-form-grid">{Object.entries(viewingCustomData).filter(([, value]) => String(value || "").trim()).map(([id, value]) => <Field key={id} label={invoiceCustomFields.find((field) => field.id === id)?.name || id}><input readOnly value={String(value)} /></Field>)}</div>}
           <div className="rrr-invoice-items-table-wrap"><table className="rrr-invoice-items-table"><thead><tr><th></th><th>المنتج</th><th className={warehouseMode === "per-item" ? "" : "hidden"}>المستودع</th><th>الوصف</th><th>الكمية</th><th>الوحدة</th><th>السعر</th><th>الخصم</th><th>الضريبة</th><th>إجمالي البند</th></tr></thead><tbody>
             {cart.map((line, index) => {
               const item = itemOf(line);
