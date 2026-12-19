@@ -469,22 +469,24 @@ test("POS Drawer device carries the prior closing cash into the next session wit
   }, "pos-drawer-open-1");
   assert.equal(state.cashierShifts[0].deviceMode, "drawer");
   state = run(state, "shift.close", {
-    shiftId: "pos-drawer-shift-1", closingCash: 20, settlements: []
+    shiftId: "pos-drawer-shift-1", closingCash: 20, settlements: [{ treasuryId: "treasury-main", amount: 5 }]
   }, "pos-drawer-close-1");
   assert.equal(state.cashierShifts[0].status, "مغلقة");
   assert.equal(state.cashierShifts[0].closingCash, 20);
-  assert.equal(state.cashierShifts[0].settlements.length, 0);
+  assert.equal(state.cashierShifts[0].settlements.length, 1);
+  assert.equal(state.cashierShifts[0].drawerCarryForward, 15);
+  assert.equal(state.journalEntries.find((entry) => entry.id === "shift-settlement:pos-drawer-shift-1").total, 5);
   const openingEntriesBefore = state.journalEntries.filter((entry) => entry.id.startsWith("shift-opening:")).length;
   assert.throws(() => run(state, "shift.open", {
-    shiftId: "pos-drawer-shift-2-bad", cashier: "كاشير", branchId: "branch-main", openingCash: 19,
+    shiftId: "pos-drawer-shift-2-bad", cashier: "كاشير", branchId: "branch-main", openingCash: 14,
     deviceId: "pos-drawer-device", posTreasuryId: "treasury-drawer"
   }, "pos-drawer-open-2-bad"), /يتطلب ترحيل رصيد الجلسة السابقة/);
   state = run(state, "shift.open", {
-    shiftId: "pos-drawer-shift-2", cashier: "كاشير", branchId: "branch-main", openingCash: 20,
+    shiftId: "pos-drawer-shift-2", cashier: "كاشير", branchId: "branch-main", openingCash: 15,
     deviceId: "pos-drawer-device", posTreasuryId: "treasury-drawer"
   }, "pos-drawer-open-2");
   assert.equal(state.cashierShifts[0].deviceMode, "drawer");
-  assert.equal(state.cashierShifts[0].openingCash, 20);
+  assert.equal(state.cashierShifts[0].openingCash, 15);
   assert.equal(state.journalEntries.filter((entry) => entry.id.startsWith("shift-opening:")).length, openingEntriesBefore);
 });
 test("POS cash handover and cash receipt are journalled and included in session expected cash", () => {
