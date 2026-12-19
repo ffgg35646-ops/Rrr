@@ -1,6 +1,7 @@
 import { normalizeCustomFieldValues, type CustomFieldDefinition } from "./custom-fields.ts";
 
 export type AccountIndex = 0 | 1 | 2;
+export type PaymentPart = { account: AccountIndex; amount: number; paymentMethodId?: string; methodName?: string; treasuryId?: string; treasuryName?: string };
 export type Branch = {
   id: string; key: string; n: string; phone?: string; activity?: string; receiveApproval?: boolean; issueApproval?: boolean; storekeeperIds?: string[];
   address?: string; register?: string; tax?: string; email?: string; city?: string; country?: string; partnerList?: string; productList?: string; off?: boolean; primary?: boolean;
@@ -42,7 +43,7 @@ export type InvoiceDoc = {
   salesAccountCode?: string; accountingDiscountEnabled?: boolean;
   shiftId?: string; cashier?: string; discountApprovedBy?: string; shippingFee?: number;
   date: string; hour: number; createdAt: string;
-  paymentParts?: Array<{ account: number; amount: number }>;
+  paymentParts?: PaymentPart[];
   sourceSystem?: string;
   deliveryOrderId?: string;
   taxAmount?: number;
@@ -114,7 +115,7 @@ export type ApprovalRequest = {
   requestedBy: string; requestedAt: string; status: "معلق" | "معتمد" | "مرفوض";
   decidedBy?: string; decidedAt?: string; decisionNote?: string; expenseId?: string;
 };
-export type Voucher = { id: string; code?: string; type: string; partyId: string; parts: number[]; note: string; date: string; allocations?: Array<{ invoiceId: string; amount: number }>; attachments?: PartyAttachment[]; paymentMethodId?: string; methodName?: string; treasuryId?: string; treasuryName?: string; createdBy?: string; createdAt?: string; cancelledAt?: string; cancelledBy?: string; off?: boolean };
+export type Voucher = { id: string; code?: string; type: string; partyId: string; parts: number[]; paymentLines?: PaymentPart[]; note: string; date: string; allocations?: Array<{ invoiceId: string; amount: number }>; attachments?: PartyAttachment[]; paymentMethodId?: string; methodName?: string; treasuryId?: string; treasuryName?: string; createdBy?: string; createdAt?: string; cancelledAt?: string; cancelledBy?: string; off?: boolean };
 export type LedgerEntry = { id: string; a: AccountIndex; amount: number; date: string; text: string };
 export type CheckRecord = {
   id: string; no: string; partyId: string; amount: number; due: string;
@@ -562,18 +563,44 @@ function cashAccountCode(state: ShopSnapshot, index: number) {
   return code;
 }
 
+function paymentLineTreasuryCode(
+  state: ShopSnapshot,
+  part: PaymentPart,
+  incoming: boolean,
+  branchId?: string
+) {
+  const treasuryId = String(part.treasuryId || "").trim();
+  if (!treasuryId) return cashAccountCode(state, Number(part.account));
+  const treasury = state.treasuries.find((entry) => entry.id === treasuryId && entry.active);
+  if (!treasury) throw new Error("الخزينة أو الحساب البنكي المحدد لطريقة الدفع غير موجود أو غير نشط.");
+  if (branchId && treasury.branchId !== branchId) throw new Error("الحساب المحدد لطريقة الدفع لا يتبع فرع الفاتورة.");
+  if (incoming ? !treasury.receive : !treasury.issue) {
+    throw new Error(incoming ? "الحساب المحدد لا يسمح بالاستلام." : "الحساب المحدد لا يسمح بالصرف.");
+  }
+  const expectedAccount: AccountIndex = treasury.type === "bank" ? 1 : 0;
+  if (Number(part.account) !== expectedAccount) throw new Error("نوع الحساب المرتبط لا يطابق طريقة الدفع المختارة.");
+  const account = state.financeAccounts.find((entry) => entry.code === treasury.code && entry.active);
+  if (!account || state.financeAccounts.some((entry) => entry.parent === treasury.code && entry.active)) {
+    throw new Error("الحساب المرتبط بالخزينة أو البنك ليس حسابًا تفصيليًا نشطًا.");
+  }
+  return treasury.code;
+}
+
 function postVoucherJournal(state: ShopSnapshot, operation: ShopOperation, voucher: Voucher, partyName: string) {
   const amount = totalOf(voucher.parts, (part) => Number(part) || 0);
   const description = (voucher.code || voucher.id) + " · " + voucher.type + " · " + partyName;
   const note = String(voucher.note || description);
   const isReceipt = voucher.type === "قبض من عميل";
   const isSupplierPayment = voucher.type === "صرف لمورد";
-  const cashLines = voucher.parts.flatMap((part, index) => {
-    const value = Math.round(Number(part || 0) * 100) / 100;
+  const paymentLines = Array.isArray(voucher.paymentLines) && voucher.paymentLines.length
+    ? voucher.paymentLines
+    : voucher.parts.map((part, account) => ({ account: account as AccountIndex, amount: Number(part || 0) }));
+  const cashLines = paymentLines.flatMap((part) => {
+    const value = Math.round(Number(part.amount || 0) * 100) / 100;
     if (value <= 0) return [];
-    const code = cashAccountCode(state, index);
+    const code = paymentLineTreasuryCode(state, part, isReceipt, String(voucher.branchId || "") || undefined);
     return [{
-      account: code, note,
+      account: code, note: String(part.methodName || note),
       debit: isReceipt ? value : 0,
       credit: isReceipt ? 0 : value
     }];
@@ -1063,7 +1090,7 @@ function postInvoiceJournal(
   isSale: boolean,
   isReturn: boolean,
   account: number,
-  paymentParts: Array<{ account: number; amount: number }> | null,
+  paymentParts: PaymentPart[] | null,
   outstanding: number,
   date: string
 ) {
@@ -1141,7 +1168,7 @@ function postInvoiceJournal(
     if (paymentParts) {
       for (const part of paymentParts) {
         const value = Math.round(Number(part.amount) * 100) / 100;
-        if (value > 0) add(cashCode(Number(part.account)), note, value, 0);
+        if (value > 0) add(paymentLineTreasuryCode(state, part, true, doc.branchId), note + (part.methodName ? " · " + part.methodName : ""), value, 0);
       }
       if (outstanding > 0) add(customerCode(), note + " · آجل", outstanding, 0);
     } else if (account >= 0) {
@@ -1177,7 +1204,7 @@ function postInvoiceJournal(
     if (paymentParts) {
       for (const part of paymentParts) {
         const value = Math.round(Number(part.amount) * 100) / 100;
-        if (value > 0) add(cashCode(Number(part.account)), note, 0, value);
+        if (value > 0) add(paymentLineTreasuryCode(state, part, false, doc.branchId), note + (part.methodName ? " · " + part.methodName : ""), 0, value);
       }
       if (outstanding > 0) add(supplierCode(), note + " · آجل", 0, outstanding);
     } else if (account >= 0) add(cashCode(account), note, 0, amount);
@@ -5100,6 +5127,16 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (paymentParts.some((part) => !Number.isInteger(Number(part.account)) || Number(part.account) < 0 || Number(part.account) > 2 || !Number.isFinite(Number(part.amount)) || Number(part.amount) < 0) || paidTotal > amount + 0.01) {
           throw new Error("تفاصيل دفعات الفاتورة غير صحيحة.");
         }
+        paymentParts.forEach((part) => {
+          if (Number(part.amount) <= 0 || !part.treasuryId) return;
+          paymentLineTreasuryCode(state, part, isSale, branchId);
+          const methods = Array.isArray(state.systemSettings.preferences?.paymentMethods)
+            ? state.systemSettings.preferences.paymentMethods as Array<{ id?: string; treasuryId?: string }>
+            : [];
+          const configuredMethod = methods.find((method) => method.id === String(part.paymentMethodId || ""));
+          if (part.paymentMethodId && methods.length && !configuredMethod) throw new Error("طريقة الدفع المحددة لم تعد موجودة في الإعدادات.");
+          if (configuredMethod?.treasuryId && configuredMethod.treasuryId !== part.treasuryId) throw new Error("الحساب المحدد لا يطابق الحساب الثابت لطريقة الدفع.");
+        });
       }
       const outstanding = !isReturn
         ? Math.round((amount - (paymentParts ? paidTotal : account >= 0 ? amount : 0)) * 100) / 100
@@ -5526,6 +5563,21 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (parts.some((part) => !Number.isFinite(part) || part < 0)) throw new Error("مبالغ السند يجب أن تكون أرقامًا غير سالبة.");
       const amount = totalOf(parts, (x) => x);
       requirePositive(amount, "مبلغ السند");
+      const paymentLines = Array.isArray(voucher.paymentLines) ? voucher.paymentLines as PaymentPart[] : [];
+      if (paymentLines.length) {
+        const grouped = [0, 0, 0];
+        paymentLines.forEach((part) => {
+          const account = Number(part.account);
+          const value = Number(part.amount);
+          if (!Number.isInteger(account) || account < 0 || account > 2 || !Number.isFinite(value) || value <= 0) {
+            throw new Error("تفاصيل وسائل الدفع يجب أن تحتوي حسابًا ومبلغًا صحيحين أكبر من صفر.");
+          }
+          grouped[account] = Math.round((grouped[account] + value) * 100) / 100;
+        });
+        if (grouped.some((value, index) => Math.abs(value - Number(parts[index] || 0)) > 0.01)) {
+          throw new Error("إجمالي وسائل الدفع لا يطابق توزيع الخزينة والبنك والمحفظة.");
+        }
+      }
       const voucherId = String(voucher.id || operation.id);
       if (state.vouchers.some((entry) => entry.id === voucherId)) throw new Error("رقم السند مستخدم بالفعل.");
       const voucherCode = String(voucher.code || "").trim();
@@ -5552,6 +5604,19 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const allocations = Array.from(allocationMap, ([invoiceId, rowAmount]) => ({ invoiceId, amount: rowAmount }));
       const allocationTotal = totalOf(allocations, (row) => row.amount);
       if (allocationTotal > amount) throw new Error("توزيع مبالغ الفواتير لا يمكن أن يتجاوز مبلغ السند.");
+      const allocationBranchId = allocations.length
+        ? state.docs.find((entry) => entry.id === allocations[0].invoiceId)?.branchId
+        : String(voucher.branchId || party.branchId || state.branches.find((entry) => entry.primary && !entry.off)?.id || "");
+      paymentLines.forEach((part) => {
+        if (!part.treasuryId) return;
+        paymentLineTreasuryCode(state, part, cashIn, allocationBranchId);
+        const methods = Array.isArray(state.systemSettings.preferences?.paymentMethods)
+          ? state.systemSettings.preferences.paymentMethods as Array<{ id?: string; treasuryId?: string }>
+          : [];
+        const configuredMethod = methods.find((method) => method.id === String(part.paymentMethodId || ""));
+        if (part.paymentMethodId && methods.length && !configuredMethod) throw new Error("طريقة الدفع المحددة لم تعد موجودة في الإعدادات.");
+        if (configuredMethod?.treasuryId && configuredMethod.treasuryId !== part.treasuryId) throw new Error("الحساب المحدد لا يطابق الحساب الثابت لطريقة الدفع.");
+      });
       allocations.forEach((row) => {
         const expectedInvoiceName = cashIn ? "المبيعات" : "المشتريات";
         const doc = state.docs.find((entry) => entry.id === row.invoiceId && entry.partyId === party.id &&
@@ -5576,7 +5641,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       addPartyMovement(state, operation, party, partyChange, voucher.type);
       const savedVoucher: Voucher = {
         ...voucher, id: voucherId, ...(voucherCode ? { code: voucherCode } : {}),
-        parts, allocations, date: voucherDate,
+        parts, ...(paymentLines.length ? { paymentLines } : {}), allocations, date: voucherDate,
         ...(voucher.createdAt ? {} : { createdAt: operation.createdAt || nowIso() })
       };
       state.vouchers.unshift(savedVoucher);
