@@ -428,9 +428,13 @@ export function normaliseSnapshot(value: Partial<ShopSnapshot> | null | undefine
     ...merged.items.map((item) => String(item.cat || "").trim())
   ].map((category) => String(category).trim()).filter(Boolean)));
   const rawCategoryParents = value.categoryParents && typeof value.categoryParents === "object" ? value.categoryParents as Record<string, unknown> : {};
-  merged.categoryParents = Object.fromEntries(Object.entries(rawCategoryParents)
-    .map(([child, parent]) => [String(child).trim(), String(parent || "").trim()])
-    .filter(([child, parent]) => child && parent && merged.categories.includes(child) && merged.categories.includes(parent) && child !== parent));
+  const categoryParents: Record<string, string> = {};
+  Object.entries(rawCategoryParents).forEach(([childValue, parentValue]) => {
+    const child = String(childValue).trim();
+    const parent = String(parentValue || "").trim();
+    if (child && parent && merged.categories.includes(child) && merged.categories.includes(parent) && child !== parent) categoryParents[child] = parent;
+  });
+  merged.categoryParents = categoryParents;
   merged.stockRequests = Array.isArray(value.stockRequests) ? value.stockRequests : [];
   merged.parties = Array.isArray(value.parties) ? value.parties.map((party) => ({ ...party, contacts: Array.isArray(party.contacts) ? party.contacts : [], attachments: Array.isArray(party.attachments) ? party.attachments : [] })) : base.parties;
   merged.docs = Array.isArray(value.docs) ? value.docs : [];
