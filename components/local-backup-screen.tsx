@@ -164,6 +164,103 @@ export default function LocalBackupScreen({ session }: Props) {
     }
   }
 
+
+  async function resetToDefaultData() {
+    if (!window.confirm("تحذير نهائي: سيتم حذف بيانات المنشأة بالكامل من الموقع وWindows، بما فيها الفواتير والمخزون والعملاء والموردون والموظفون والقيود والحركات والإعدادات المخصصة والعمليات غير المتزامنة. سيظل الاشتراك والتفعيل وربط الأجهزة وحساب المالك/المدير محفوظًا. هل تريد المتابعة؟")) return;
+    const confirmation = window.prompt('لتأكيد الحذف النهائي، اكتب كلمة "استعادة" كما هي:');
+    if (confirmation !== "استعادة") {
+      if (confirmation !== null) setNotice("لم يتم تنفيذ الاستعادة؛ كلمة التأكيد غير مطابقة.");
+      return;
+    }
+
+    setBusy(true);
+    setNotice("");
+    try {
+      const db = localDb();
+      const desktop = (window as Window & { rrrDesktop?: { offlineOnly?: boolean } }).rrrDesktop;
+      const offlineOnly = Boolean(desktop?.offlineOnly);
+      let resetSnapshot: ShopSnapshot;
+      let resetCursor: number;
+
+      if (offlineOnly) {
+        const previous = (await db.kv.get("snapshot"))?.value as Partial<ShopSnapshot> | undefined;
+        resetSnapshot = createDefaultSnapshot();
+        resetCursor = Math.max(1, Number(previous?.version || 1) + 1);
+        resetSnapshot.version = resetCursor;
+      } else {
+        if (!navigator.onLine) throw new Error("يلزم الاتصال بالإنترنت حتى تُحذف بيانات الموقع والبرنامج معًا.");
+        const bearer = session?.localUser && session.deviceOwner
+          ? session.deviceToken
+          : session?.token || session?.deviceToken;
+        if (!bearer) throw new Error("انتهت جلسة الدخول أو لا توجد صلاحية إدارية لتنفيذ الاستعادة.");
+        const savedDevice = await db.kv.get("deviceId");
+        const headers: Record<string, string> = {
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + bearer
+        };
+        if (typeof savedDevice?.value === "string" && savedDevice.value) headers["x-rrr-client-id"] = savedDevice.value;
+        const response = await fetch("/api/data/reset", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ confirm: "RESTORE_DEFAULT_DATA" })
+        });
+        const data = await response.json().catch(() => ({})) as {
+          error?: string; reset?: boolean; snapshot?: Partial<ShopSnapshot>; cursor?: number;
+        };
+        if (!response.ok || data.reset !== true || !data.snapshot) {
+          throw new Error(data.error || "تعذر استعادة البيانات الافتراضية على الموقع.");
+        }
+        resetSnapshot = normaliseSnapshot(data.snapshot);
+        resetCursor = Number(data.cursor || resetSnapshot.version || 1);
+        resetSnapshot.version = resetCursor;
+      }
+
+      const currentAuth = session || ((await db.kv.get("auth"))?.value as AuthSession | undefined);
+      const nextAuth = currentAuth
+        ? { ...currentAuth, user: clearBusinessIdentity({ ...currentAuth.user }) as AuthSession["user"] }
+        : undefined;
+      const valuesToPreserve = await db.kv.toArray();
+      const preserved = valuesToPreserve.filter(entry => (RESET_PRESERVED_LOCAL_KEYS as readonly string[]).includes(entry.key));
+      const adminId = String((await db.kv.get("localDeviceAdminId"))?.value || "");
+      const adminRecord = adminId ? await db.localUsers.get(adminId) : undefined;
+      const keepLocalAdmin = Boolean(adminRecord && String(adminRecord.role || "").toLowerCase() === "admin");
+
+      await db.transaction("rw", db.kv, db.pending, db.localUsers, async () => {
+        await db.kv.clear();
+        if (preserved.length) await db.kv.bulkPut(preserved);
+        if (nextAuth) await db.kv.put({ key: "auth", value: nextAuth });
+        if (keepLocalAdmin && adminRecord) {
+          await db.kv.put({ key: "localDeviceAdminId", value: adminRecord.id });
+          const cleanAdmin = { ...adminRecord };
+          delete cleanAdmin.businessDomainKey;
+          delete cleanAdmin.businessDomainName;
+          delete cleanAdmin.businessStoreName;
+          delete cleanAdmin.businessSpecialization;
+          cleanAdmin.updatedAt = new Date().toISOString();
+          await db.localUsers.clear();
+          await db.localUsers.put(cleanAdmin);
+        } else {
+          await db.kv.delete("localDeviceAdminId");
+          await db.localUsers.clear();
+        }
+        await db.kv.put({ key: "syncMode", value: { mode: "manual", intervalSeconds: 60, linked: Boolean(session?.deviceToken), isOwner: false, updatedAt: new Date().toISOString() } });
+        await db.kv.put({ key: "snapshot", value: resetSnapshot });
+        await db.kv.put({ key: "syncCursor", value: resetCursor });
+        if (!offlineOnly) await db.kv.put({ key: "dataResetVersion", value: resetCursor });
+        await db.pending.clear();
+      });
+
+      setNotice(offlineOnly
+        ? "تمت استعادة البيانات المحلية الافتراضية. هذه النسخة مستقلة ولا تحتوي على قاعدة سحابية."
+        : "تمت استعادة البيانات الافتراضية على الموقع وWindows. الاشتراك والتفعيل وربط الجهاز وحساب المالك/المدير ما زالت محفوظة. سيتم تحديث الشاشة الآن.");
+      window.setTimeout(() => window.location.reload(), 900);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "تعذرت استعادة البيانات الافتراضية.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <section dir="rtl" style={{ display: "grid", gap: 16, color: "#263449" }}>
       <header>
