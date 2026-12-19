@@ -38,11 +38,13 @@ test("cost centers support main and sub centers, reject cycles, and protect pare
   let state = createDefaultSnapshot();
   state.systemSettings.preferences.accounting = { enableCostCenters: true };
   state = applyShopOperation(state, op("cc-create-main", "finance.center.save", {
-    center: { id: "cc-main", code: "CC-100", name: "مشاريع الرياض", active: true }
+    center: { id: "cc-main", name: "مشاريع الرياض", active: true }
   }));
   state = applyShopOperation(state, op("cc-create-sub", "finance.center.save", {
-    center: { id: "cc-sub", code: "CC-101", name: "فيلا الشفاء", parentId: "cc-main", active: true }
+    center: { id: "cc-sub", name: "فيلا الشفاء", parentId: "cc-main", active: true }
   }));
+  assert.equal(state.costCenters.find((center) => center.id === "cc-main")?.code, "CC-0001");
+  assert.equal(state.costCenters.find((center) => center.id === "cc-sub")?.code, "CC-0002");
   assert.equal(state.costCenters.find((center) => center.id === "cc-sub")?.parentId, "cc-main");
   assert.throws(() => applyShopOperation(state, op("cc-parent-cycle", "finance.center.save", {
     center: { ...state.costCenters.find((center) => center.id === "cc-main"), parentId: "cc-sub" }
