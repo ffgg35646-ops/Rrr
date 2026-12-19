@@ -72,7 +72,7 @@ function configuredInvoiceCode(snapshot: ShopSnapshot, kind: "sale" | "purchase"
   const fixedValues = Array.isArray(coding.fixedValues)
     ? coding.fixedValues.map((value) => String(value || "").trim()).filter(Boolean).slice(0, 5)
     : [];
-  const year = /^\\d{4}-/.test(date) ? date.slice(2, 4) : String(new Date().getFullYear()).slice(-2);
+  const year = /^\d{4}-/.test(date) ? date.slice(2, 4) : String(new Date().getFullYear()).slice(-2);
   const kindSuffix = kind === "return" ? "RET" : kind === "purchase" ? "PUR" : "";
   const codeParts = [prefix + (kindSuffix ? separator + kindSuffix : ""), year, branchCode, ...fixedValues];
   const codePrefix = codeParts.join(separator) + separator;
