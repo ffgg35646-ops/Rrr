@@ -488,7 +488,7 @@ export default function HomePage() {
       if (canReplaceTenantSnapshot(session)) {
         if (session.localUser && session.deviceOwner) {
           const localStaff = (await db.localUsers.toArray()).filter(user =>
-            user.active && !["admin", "owner"].includes(String(user.role || "").trim().toLowerCase())
+            !["admin", "owner"].includes(String(user.role || "").trim().toLowerCase())
           );
           const staffResponse = await fetch("/api/staff-users/sync", {
             method: "POST",
