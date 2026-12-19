@@ -2662,10 +2662,17 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [branchId, setBranchId] = useState(activeBranches[0]?.id || "");
     const [quantities, setQuantities] = useState<Record<string, string>>({});
     const [note, setNote] = useState("");
+    const [countDate, setCountDate] = useState(new Date().toISOString().slice(0, 10));
+    const [counterpartAccountCode, setCounterpartAccountCode] = useState("5201");
     const title = mode === "opening" ? "مخزون أول المدة" : mode === "set" ? "تسوية سريعة" : mode === "waste" ? "التوالف والهالك" : "جلسة الجرد";
     const canOpen = mode !== "opening" || !snapshot.openedBranches.includes(branchId);
     const countSession = mode === "count" ? snapshot.counts.find((session) => session.branchId === branchId) : undefined;
-    const startCount = () => run("stock.count.start", { branchId });
+    const countAccounts = snapshot.financeAccounts.filter((account) => account.active && !["1","2","3","4","5","11","12","21","31","41","51","52","53","54","1201"].includes(account.code));
+    const startCount = () => {
+      if (mode !== "count") return;
+      if (!countDate || !countAccounts.some((account) => account.code === counterpartAccountCode)) return feedback("حدد تاريخ الجرد والحساب المقابل الصحيح.", "error");
+      void run("stock.count.start", { branchId, date: countDate, description: note, counterpartAccountCode });
+    };
     const stockRows = activeItems.flatMap((item) => item.variants?.length
       ? item.variants.filter((variant) => !variant.off).map((variant) => ({
           key: item.id + "::" + variant.id, itemId: item.id, variantId: variant.id,
@@ -2688,16 +2695,21 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     return <>
       <Panel title={title} hint="حدد الفرع ثم أدخل الكميات المطلوبة. المنتجات ذات المتغيرات تظهر كسطر مستقل لكل مقاس ولون.">
         <div className="erp-form-grid">
-          <Field label="الفرع"><SelectInput value={branchId} onChange={(e) => { setBranchId(e.target.value); setQuantities({}); }}>{activeBranches.map((b) => <option key={b.id} value={b.id}>{b.n}</option>)}</SelectInput></Field>
+          <Field label="الفرع / المستودع"><SelectInput value={branchId} onChange={(e) => { setBranchId(e.target.value); setQuantities({}); }}>{activeBranches.map((b) => <option key={b.id} value={b.id}>{b.n}</option>)}</SelectInput></Field>
           {mode === "waste" && <Field label="سبب الهالك"><TextInput value={note} onChange={(e) => setNote(e.target.value)} required /></Field>}
+          {mode === "count" && !countSession && <>
+            <Field label="تاريخ الجرد"><TextInput type="date" value={countDate} onChange={(event) => setCountDate(event.target.value)} required /></Field>
+            <Field label="الحساب المقابل"><SelectInput value={counterpartAccountCode} onChange={(event) => setCounterpartAccountCode(event.target.value)}>{countAccounts.map((account) => <option key={account.code} value={account.code}>{account.code} · {account.name}</option>)}</SelectInput></Field>
+            <Field label="وصف الجرد"><TextInput value={note} onChange={(event) => setNote(event.target.value)} placeholder="مثال: جرد نهاية الشهر" /></Field>
+          </>}
         </div>
         {mode === "opening" && !canOpen && <div className="erp-message warning">تم تسجيل مخزون أول المدة لهذا الفرع بالفعل.</div>}
         {mode === "count" && !countSession && <Action onClick={startCount}>＋ بدء جلسة جرد جديدة</Action>}
-        {mode === "count" && countSession && <div className="erp-message warning">جلسة جرد مفتوحة منذ {dateText(countSession.openedAt)}. أدخل الكميات ثم احفظ العدّ قبل الاعتماد.</div>}
+        {mode === "count" && countSession && <div className="erp-message warning">جلسة جرد مفتوحة بتاريخ {countSession.date || dateText(countSession.openedAt)}. الحساب المقابل: {countSession.counterpartAccountCode || "5201"}. {countSession.description || "بدون وصف"}. أدخل الكميات ثم احفظ العد قبل الاعتماد.</div>}
         {(mode !== "count" || Boolean(countSession)) && canOpen && <>
           <DataTable headers={["المنتج / المتغير", "رصيد النظام", mode === "count" ? "الكمية المعدودة" : "الكمية الجديدة / التالفة", ...(mode === "count" ? ["الفرق"] : [])]}>
             {stockRows.map((row) => {
-              const baseline = countSession?.start[row.key] ?? row.current;
+              const baseline = countSession?.baseline?.[row.key] ?? countSession?.start[row.key] ?? row.current;
               const value = quantities[row.key] ?? (mode === "count" ? String(countSession?.counted[row.key] ?? "") : "");
               return <tr key={row.key}><td>{row.label}</td><td>{row.current}</td>
                 <td><TextInput className="erp-inline-number" type="number" min="0" step="0.01" value={value} placeholder={mode === "count" ? "اكتب المعدود" : ""} onChange={(e) => setQuantities((old) => ({ ...old, [row.key]: e.target.value }))} /></td>
