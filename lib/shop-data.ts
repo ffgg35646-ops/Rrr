@@ -3877,20 +3877,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         record.payments = [...payments, payment] as HRMSRecord["payments"];
         record.paidAmount = Math.round((Number(record.paidAmount || 0) + amount) * 100) / 100;
         record.status = record.paidAmount + 0.001 >= Number(record.net || 0) ? "تم الصرف" : "مدفوع جزئيًا";
-        if (record.status === "تم الصرف") {
-          const loanDeductions = Array.isArray(record.loanDeductions) ? record.loanDeductions : [];
-          for (const deduction of loanDeductions) {
-            const loan = state.hrms.loans.find(entry => entry.id === deduction.loanId && entry.employeeId === record.employeeId && ["تم الصرف", "مسدد جزئياً"].includes(String(entry.status || "")));
-            const remaining = loan ? Number(loan.remaining ?? Math.max(0,Number(loan.amount||0)-Number(loan.paid||0))) : 0;
-            if (!loan || !Number.isFinite(Number(deduction.amount)) || Number(deduction.amount) <= 0 || Number(deduction.amount) > remaining + 0.001) throw new Error("تعذر تسوية قسط سلفة مرتبط بالمسير؛ راجع رصيد السلفة قبل إتمام الدفع.");
-            const paid = Math.round((Number(loan.paid||0)+Number(deduction.amount))*100)/100;
-            loan.paid = paid;
-            loan.remaining = Math.max(0,Math.round((Number(loan.amount||0)-paid)*100)/100);
-            if (loan.remaining <= 0.001) { loan.remaining=0; loan.status="مسدد بالكامل"; } else loan.status="مسدد جزئياً";
-            const repayments = Array.isArray(loan.repayments) ? loan.repayments : [];
-            loan.repayments = [...repayments,{id:paymentOperation.id+"-"+loan.id,date:String(payload.date||today()),amount:Number(deduction.amount),account:-1,method:"خصم آلي من مسير الراتب",note:"خصم آلي من "+String(record.runName||record.month||"مسير الرواتب"),source:"payroll",payrollId:record.id}];
-          }
-        }
+
       }
       break;
     }
@@ -3912,18 +3899,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       record.payments = payments.filter(entry => entry.id !== payment.id) as HRMSRecord["payments"];
       record.paidAmount = Math.max(0, Math.round((Number(record.paidAmount || 0) - amount) * 100) / 100);
       record.status = Number(record.paidAmount || 0) > 0 ? "مدفوع جزئيًا" : "معتمد";
-      if (record.status !== "تم الصرف") {
-        for (const loan of state.hrms.loans) {
-          const repayments = Array.isArray(loan.repayments) ? loan.repayments : [];
-          const payrollRepayments = repayments.filter(entry => entry.source === "payroll" && entry.payrollId === record.id);
-          if (!payrollRepayments.length) continue;
-          const reversedAmount = payrollRepayments.reduce((sum,entry)=>sum+Number(entry.amount||0),0);
-          loan.paid = Math.max(0,Math.round((Number(loan.paid||0)-reversedAmount)*100)/100);
-          loan.remaining = Math.max(0,Math.round((Number(loan.amount||0)-Number(loan.paid||0))*100)/100);
-          if (loan.remaining > 0) loan.status = Number(loan.paid || 0) > 0 ? "مسدد جزئياً" : "تم الصرف";
-          loan.repayments = repayments.filter(entry => !(entry.source === "payroll" && entry.payrollId === record.id));
-        }
-      }
+
       break;
     }
     case "hrms.payroll.unapprove": {
@@ -4004,7 +3980,23 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       }
 
       if (kind === "payroll" && nextStatus === "معتمد" && record.status !== "معتمد") {
+        const deductions = Array.isArray(record.loanDeductions) ? record.loanDeductions as Array<{loanId:string;amount:number}> : [];
+        for (const deduction of deductions) {
+          const loan = state.hrms.loans.find(entry => entry.id === deduction.loanId && entry.employeeId === record.employeeId && ["تم الصرف", "مسدد جزئياً"].includes(String(entry.status || "")));
+          const remaining = loan ? Number(loan.remaining ?? Math.max(0, Number(loan.amount || 0) - Number(loan.paid || 0))) : 0;
+          if (!loan || !Number.isFinite(Number(deduction.amount)) || Number(deduction.amount) <= 0 || Number(deduction.amount) > remaining + 0.001) throw new Error("تعذر اعتماد قسط السلفة في مسير الراتب؛ راجع رصيد السلفة.");
+        }
         postHrmsPayrollAccrualJournal(state, operation, record);
+        for (const deduction of deductions) {
+          const loan = state.hrms.loans.find(entry => entry.id === deduction.loanId)!;
+          const paid = Math.round((Number(loan.paid || 0) + Number(deduction.amount)) * 100) / 100;
+          loan.paid = paid;
+          loan.remaining = Math.max(0, Math.round((Number(loan.amount || 0) - paid) * 100) / 100);
+          if (loan.remaining <= 0.001) { loan.remaining = 0; loan.status = "مسدد بالكامل"; }
+          else loan.status = "مسدد جزئياً";
+          const repayments = Array.isArray(loan.repayments) ? loan.repayments : [];
+          loan.repayments = [...repayments, {id:operation.id+"-"+loan.id,date:String(record.dueDate || (String(record.month || "")+"-01")),amount:Number(deduction.amount),account:-1,method:"خصم آلي من مسير الراتب",note:"خصم آلي من "+String(record.runName||record.month||"مسير الرواتب"),source:"payroll",payrollId:record.id}];
+        }
       }
 
       if (kind === "payroll" && nextStatus === "تم الصرف") {
@@ -4034,38 +4026,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const accrualExists = state.journalEntries.some((entry) => entry.id === "payroll-accrual:" + record.id);
         if (accrualExists) {
           postHrmsPayrollSettlementJournal(state, operation, account, amount, "سداد رواتب مستحقة " + String(record.month || "") + " · " + String(record.employeeId || ""));
-          for (const deduction of loanDeductions) {
-            const loan = state.hrms.loans.find((entry) => entry.id === deduction.loanId && entry.employeeId === record.employeeId && ["تم الصرف", "مسدد جزئياً"].includes(String(entry.status || "")));
-            const remaining = loan ? Number(loan.remaining ?? Math.max(0, Number(loan.amount || 0) - Number(loan.paid || 0))) : 0;
-            if (!loan || Number(deduction.amount) <= 0 || Number(deduction.amount) > remaining + 0.001) throw new Error("تعذر تسوية قسط سلفة مرتبط بالمسير؛ راجع رصيد السلفة قبل الصرف.");
-            const paid = Math.round((Number(loan.paid || 0) + Number(deduction.amount)) * 100) / 100;
-            loan.paid = paid;
-            loan.remaining = Math.max(0, Math.round((Number(loan.amount || 0) - paid) * 100) / 100);
-            if (loan.remaining <= 0.001) { loan.remaining = 0; loan.status = "مسدد بالكامل"; } else loan.status = "مسدد جزئياً";
-            const repayments = Array.isArray(loan.repayments) ? loan.repayments : [];
-            loan.repayments = [...repayments, { id: operation.id + "-" + loan.id, date: String(record.dueDate || (String(record.month || "") + "-01")), amount: Number(deduction.amount), account: -1, method: "خصم آلي من مسير الراتب", note: "خصم آلي من " + String(record.runName || record.month || "مسير الرواتب"), source: "payroll", payrollId: record.id }];
-          }
-        } else if (loanTotal > 0) {
-          postHrmsPayrollWithLoanDeductions(state, operation, account, amount, loanDeductions, "صرف مرتبات " + String(record.month || "") + " بعد خصم أقساط السلف");
-          for (const deduction of loanDeductions) {
-            const loan = state.hrms.loans.find((entry) => entry.id === deduction.loanId)!;
-            const paid = Math.round((Number(loan.paid || 0) + Number(deduction.amount)) * 100) / 100;
-            const remaining = Math.max(0, Math.round((Number(loan.amount || 0) - paid) * 100) / 100);
-            loan.paid = paid;
-            loan.remaining = remaining;
-            if (remaining <= 0.001) {
-              loan.remaining = 0;
-              loan.status = "مسدد بالكامل";
-            }
-            const repayments = Array.isArray(loan.repayments) ? loan.repayments : [];
-            loan.repayments = [...repayments, {
-              id: operation.id + "-" + loan.id, date: String(record.dueDate || (String(record.month || "") + "-01")),
-              amount: Number(deduction.amount), account: -1, method: "خصم آلي من مسير الراتب",
-              note: "خصم آلي من " + String(record.runName || record.month || "مسير الرواتب"),
-              source: "payroll", payrollId: record.id
-            }];
-          }
-        } else if (!accrualExists) {
+        }
+        if (!accrualExists) {
           postHrmsCashJournal(state, operation, account, amount, "5102", "صرف مرتبات " + String(record.month || ""));
         }
       }
