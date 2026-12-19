@@ -486,6 +486,18 @@ export default function HomePage() {
       const deviceId = typeof savedDevice?.value === "string" ? savedDevice.value : makeId();
       if (!savedDevice?.value) await db.kv.put({ key: "deviceId", value: deviceId });
       if (canReplaceTenantSnapshot(session)) {
+        if (session.localUser && session.deviceOwner) {
+          const localStaff = (await db.localUsers.toArray()).filter(user =>
+            user.active && !["admin", "owner"].includes(String(user.role || "").trim().toLowerCase())
+          );
+          const staffResponse = await fetch("/api/staff-users/sync", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId },
+            body: JSON.stringify({ users: localStaff })
+          });
+          const staffData = await staffResponse.json();
+          if (!staffResponse.ok) throw new Error(staffData.error || "تعذر مزامنة حسابات الموظفين إلى الموقع.");
+        }
         const stored = await db.kv.get("snapshot");
         const outgoing = normaliseSnapshot(stored?.value as Partial<ShopSnapshot> | undefined);
         if (session.user.businessDomainKey) outgoing.businessDomainKey = session.user.businessDomainKey;
