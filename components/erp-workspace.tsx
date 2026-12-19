@@ -320,7 +320,12 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
   const canApplyPurchaseInvoiceDiscount = purchasesSettings.invoiceDiscount !== false;
   const canApplyPurchaseItemDiscount = purchasesSettings.itemDiscount !== false;
   const canEditInvoiceNo = salesSettings.allowEditInvoiceNo === true;
+  const canEditSalesItemDiscount = salesSettings.itemDiscount === true;
   const canApplyInvoiceDiscount = salesSettings.invoiceDiscount !== false;
+  const enableSalesResponsible = salesSettings.enableSalesResponsible === true;
+  const showCustomerPurchaseNumbers = salesSettings.showCustomerPurchaseNumbers === true;
+  const allowBelowCostSale = salesSettings.allowBelowCostSale === true;
+  const enableSettlement = salesSettings.enableSettlement === true;
   const accountingSettings = preferences.accounting && typeof preferences.accounting === "object" ? preferences.accounting as Record<string, unknown> : {};
   const enableCostCenters = accountingSettings.enableCostCenters === true;
   const clientsSettings = preferences.clients && typeof preferences.clients === "object" ? preferences.clients as Record<string, unknown> : {};
@@ -939,6 +944,12 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       canEditPrice={editablePrice}
       canEditDiscount={editableDiscount}
       canEditInvoiceNo={canEditInvoiceNo}
+      canEditItemDiscount={isSaleInvoice ? canEditSalesItemDiscount : canApplyPurchaseItemDiscount}
+      canEditInvoiceDiscount={isSaleInvoice ? canApplyInvoiceDiscount : canApplyPurchaseInvoiceDiscount}
+      enableSalesResponsible={isSaleInvoice && enableSalesResponsible}
+      showCustomerPurchaseNumbers={isSaleInvoice && showCustomerPurchaseNumbers}
+      allowBelowCostSale={isSaleInvoice && allowBelowCostSale}
+      enableSettlement={isSaleInvoice && enableSettlement}
       defaultPaymentAccount={defaultPaymentAccount}
       paymentMethods={paymentMethodsForUI}
       getInvoiceCode={getInvoiceCode}
