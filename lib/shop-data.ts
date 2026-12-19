@@ -1617,7 +1617,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!cashier) throw new Error("اسم الكاشير مطلوب.");
       if (!state.branches.some((branch) => branch.id === branchId && !branch.off)) throw new Error("اختر فرعًا نشطًا.");
       if (!Number.isFinite(openingCash) || openingCash < 0) throw new Error("عهدة بداية الوردية غير صحيحة.");
-      if (state.cashierShifts.some((shift) => shift.cashier === cashier && shift.branchId === branchId && shift.status === "مفتوحة")) throw new Error("لدى هذا الكاشير وردية مفتوحة بالفعل في الفرع.");
+      const cashierUser = state.users.find((user) => user.user === cashier || user.n === cashier);
+      const cashierAliases = new Set([cashier, cashierUser?.user || "", cashierUser?.n || ""].filter(Boolean));
+      if (state.cashierShifts.some((shift) => cashierAliases.has(shift.cashier) && shift.branchId === branchId && shift.status === "مفتوحة")) throw new Error("لدى هذا الكاشير وردية مفتوحة بالفعل في الفرع.");
       const shiftId = String(payload.shiftId || operation.id);
       const deviceId = String(payload.deviceId || "");
       const posTreasuryId = String(payload.posTreasuryId || "");
