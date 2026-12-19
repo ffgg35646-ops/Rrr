@@ -189,8 +189,9 @@ export default function LocalBackupScreen({ session }: Props) {
         resetSnapshot.version = resetCursor;
       } else {
         if (!navigator.onLine) throw new Error("يلزم الاتصال بالإنترنت حتى تُحذف بيانات الموقع والبرنامج معًا.");
+        const storedDeviceToken = (await db.kv.get("deviceToken"))?.value;
         const bearer = session?.localUser && session.deviceOwner
-          ? session.deviceToken
+          ? session.deviceToken || (typeof storedDeviceToken === "string" ? storedDeviceToken : undefined)
           : session?.token || session?.deviceToken;
         if (!bearer) throw new Error("انتهت جلسة الدخول أو لا توجد صلاحية إدارية لتنفيذ الاستعادة.");
         const savedDevice = await db.kv.get("deviceId");
