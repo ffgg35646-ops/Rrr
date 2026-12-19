@@ -1641,6 +1641,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (till.category !== "pos") throw new Error("الخزينة المرتبطة بالجهاز يجب أن تكون من نوع صناديق نقاط البيع.");
         posTreasuryName = till.name;
         if (openingCash > 0) {
+          if (openingCash > state.balances[0] + 0.001) throw new Error("رصيد الخزينة النقدية لا يكفي لصرف عهدة بداية الوردية.");
           const openingTreasuryId = String(payload.openingTreasuryId || "");
           const source = state.treasuries.find((entry) => entry.id === openingTreasuryId && entry.active && entry.branchId === branchId);
           if (!source || source.type !== "cash" || !source.issue || source.id === till.id || source.category === "pos") throw new Error("اختر خزينة نقدية مصدرًا لعهدة البداية.");
