@@ -1728,7 +1728,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const prepared = rawSettlements.map((item) => {
           const amount = Math.round(Number(item.amount) * 100) / 100;
           const target = state.treasuries.find((entry) => entry.id === String(item.treasuryId || "") && entry.active && entry.branchId === shift.branchId);
-          if (!target || !target.receive || target.id === source.id || target.category === "pos" || !Number.isFinite(amount) || amount < 0) throw new Error("إحدى وجهات تسليم العهدة غير صالحة.");
+          if (!target || !target.receive || target.id === source.id || target.category === "pos" || !["cash","bank"].includes(target.type) || !Number.isFinite(amount) || amount < 0) throw new Error("إحدى وجهات تسليم العهدة غير صالحة.");
           const account: AccountIndex = target.type === "bank" ? 1 : 0;
           const code = paymentLineTreasuryCode(state, { account, amount, treasuryId: target.id }, true, shift.branchId);
           if (code === sourceCode) throw new Error("وجهة التسليم مرتبطة بنفس الحساب المحاسبي لصندوق نقاط البيع.");
