@@ -592,9 +592,9 @@ function postVoucherJournal(state: ShopSnapshot, operation: ShopOperation, vouch
   const note = String(voucher.note || description);
   const isReceipt = voucher.type === "قبض من عميل";
   const isSupplierPayment = voucher.type === "صرف لمورد";
-  const paymentLines = Array.isArray(voucher.paymentLines) && voucher.paymentLines.length
+  const paymentLines: PaymentPart[] = Array.isArray(voucher.paymentLines) && voucher.paymentLines.length
     ? voucher.paymentLines
-    : voucher.parts.map((part, account) => ({ account: account as AccountIndex, amount: Number(part || 0) }));
+    : voucher.parts.map((part, account): PaymentPart => ({ account: account as AccountIndex, amount: Number(part || 0) }));
   const cashLines = paymentLines.flatMap((part) => {
     const value = Math.round(Number(part.amount || 0) * 100) / 100;
     if (value <= 0) return [];
