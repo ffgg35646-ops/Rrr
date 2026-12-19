@@ -201,6 +201,82 @@ test("warehouse transfer document moves multiple items atomically and preserves 
   assert.equal(JSON.stringify(state.items), before);
 });
 
+const createWarehouseTransferApprovalState = () => {
+  let state = createDefaultSnapshot();
+  state = applyShopOperation(state, op("user.save", { user: { id: "keeper-source", n: "أمين المستودع المصدر", user: "source.keeper", branchId: "branch-main", phone: "", email: "", role: "user" } }, "save-source-keeper"));
+  state = applyShopOperation(state, op("user.save", { user: { id: "keeper-target", n: "أمين المستودع المستهدف", user: "target.keeper", branchId: "branch-2", phone: "", email: "", role: "user" } }, "save-target-keeper"));
+  state = applyShopOperation(state, op("branch.save", { branch: { id: "branch-main", key: "main", n: "المستودع الرئيسي", primary: true, issueApproval: true, storekeeperIds: ["keeper-source"] } }, "enable-source-issue-approval"));
+  state = applyShopOperation(state, op("branch.save", { branch: { id: "branch-2", key: "branch-2", n: "مستودع الوجهة", receiveApproval: true, storekeeperIds: ["keeper-target"] } }, "enable-target-receive-approval"));
+  state = applyShopOperation(state, op("item.save", { item: {
+    id: "approval-transfer-item", code: "AT-1", n: "صنف التحويل", bar: "990000000201", cat: "اختبار", unit: "حبة",
+    cost: 10, price: 20, min: 0, stock: { "branch-main": 8, "branch-2": 0 }
+  } }, "save-approval-transfer-item"));
+  return state;
+};
+
+test("warehouse transfer waits for source and destination storekeeper approvals before moving stock", () => {
+  let state = createWarehouseTransferApprovalState();
+  state = applyShopOperation(state, op("transfer.create", {
+    from: "branch-main", to: "branch-2", date: "2026-12-19",
+    lines: [{ itemId: "approval-transfer-item", quantity: 5 }]
+  }, "two-sided-approved-transfer"));
+  let item = state.items.find((entry) => entry.id === "approval-transfer-item");
+  let document = state.moves.find((entry) => entry.id === "two-sided-approved-transfer");
+  assert.equal(document.status, "بانتظار الموافقة");
+  assert.equal(item.stock["branch-main"], 8);
+  assert.equal(item.stock["branch-2"], 0);
+  assert.equal(state.stockRequests.filter((entry) => entry.transferId === document.id).length, 2);
+
+  assert.throws(() => applyShopOperation(state, op("stock.request.approve", {
+    requestId: "two-sided-approved-transfer:transfer:issue", decidedBy: "target.keeper", approvedQuantities: [5]
+  }, "wrong-source-keeper")), /أمناء المستودع المعينين فقط/);
+  assert.throws(() => applyShopOperation(state, op("stock.request", {
+    branchId: "branch-main", type: "صرف", source: "طلب صرف منافس", lines: [{ itemId: "approval-transfer-item", quantity: 4 }]
+  }, "competing-stock-issue")), /الرصيد المتاح بعد خصم الكميات المحجوزة/);
+
+  state = applyShopOperation(state, op("stock.request.approve", {
+    requestId: "two-sided-approved-transfer:transfer:issue", decidedBy: "source.keeper", approvedQuantities: [5]
+  }, "approve-transfer-source"));
+  item = state.items.find((entry) => entry.id === "approval-transfer-item");
+  document = state.moves.find((entry) => entry.id === "two-sided-approved-transfer");
+  assert.equal(item.stock["branch-main"], 8);
+  assert.equal(item.stock["branch-2"], 0);
+  assert.equal(document.status, "بانتظار الموافقة");
+
+  state = applyShopOperation(state, op("stock.request.approve", {
+    requestId: "two-sided-approved-transfer:transfer:receive", decidedBy: "target.keeper", approvedQuantities: [5]
+  }, "approve-transfer-destination"));
+  item = state.items.find((entry) => entry.id === "approval-transfer-item");
+  document = state.moves.find((entry) => entry.id === "two-sided-approved-transfer");
+  assert.equal(item.stock["branch-main"], 3);
+  assert.equal(item.stock["branch-2"], 5);
+  assert.equal(document.status, "تمت");
+  assert.deepEqual(new Set(document.approvedBy), new Set(["source.keeper", "target.keeper"]));
+  assert.equal(state.stockLog.filter((entry) => entry.sourceDocumentId === document.id).length, 2);
+});
+
+test("rejecting either warehouse approval cancels the complete transfer without changing stock", () => {
+  let state = createWarehouseTransferApprovalState();
+  state = applyShopOperation(state, op("transfer.create", {
+    from: "branch-main", to: "branch-2", date: "2026-12-19",
+    lines: [{ itemId: "approval-transfer-item", quantity: 3 }]
+  }, "rejected-warehouse-transfer"));
+  state = applyShopOperation(state, op("stock.request.approve", {
+    requestId: "rejected-warehouse-transfer:transfer:issue", decidedBy: "source.keeper", approvedQuantities: [3]
+  }, "approve-before-transfer-rejection"));
+  state = applyShopOperation(state, op("stock.request.reject", {
+    requestId: "rejected-warehouse-transfer:transfer:receive", decidedBy: "target.keeper", note: "رفض الاستلام"
+  }, "reject-transfer-destination"));
+  const item = state.items.find((entry) => entry.id === "approval-transfer-item");
+  const document = state.moves.find((entry) => entry.id === "rejected-warehouse-transfer");
+  assert.equal(item.stock["branch-main"], 8);
+  assert.equal(item.stock["branch-2"], 0);
+  assert.equal(document.status, "مرفوضة");
+  assert.match(document.approvalNote, /رفض الاستلام/);
+  assert.ok(state.stockRequests.filter((entry) => entry.transferId === document.id).every((entry) => entry.status === "مرفوضة"));
+  assert.equal(state.stockLog.filter((entry) => entry.sourceDocumentId === document.id).length, 0);
+});
+
 test("expense approval does not post money until approved and cannot be decided twice", () => {
   let state = applyShopOperation(createDefaultSnapshot(), op("balances.set", { balances: [1000, 0, 0] }, "seed-test-balance"));
   const openingBalance = state.balances[0];
