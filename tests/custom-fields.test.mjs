@@ -60,3 +60,12 @@ test("resolves template variables and suppresses empty conditional sections", ()
   );
   assert.equal(output, "Plate: ب ح 4521\nFault: عطل في الفرامل\n");
 });
+
+test("hides conditional template sections when checkbox values are false", () => {
+  const output = resolveCustomFieldTemplate(
+    "{{#if invoice.custom_fields.fcxmzdw}}In warranty{{/if}}",
+    { warranty: "false" },
+    definitions,
+  );
+  assert.equal(output, "");
+});
