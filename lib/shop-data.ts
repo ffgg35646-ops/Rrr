@@ -1705,7 +1705,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           addLedger(state, operation, 0, -shortage, "عجز عهدة نقاط البيع · " + (shift.code || shift.id));
         } else if (variance > 0.01) {
           const overage = variance;
-          const revenueCode = ensureFinanceAccount(state, "4104", "زيادة عهدة نقاط البيع", "4").code;
+          const revenueCode = ensureFinanceAccount(state, "4104", "زيادة عهدة نقاط البيع", "41").code;
           appendBalancedJournal(state, {
             id: "shift-variance:" + shift.id, no: "POS-VAR-" + shift.id.slice(-10),
             date: today(), description: "زيادة عهدة وردية " + (shift.code || shift.id),
