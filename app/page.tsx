@@ -635,13 +635,23 @@ export default function HomePage() {
       const deviceId = typeof savedDevice?.value === "string" ? savedDevice.value : makeId();
       if (!savedDevice?.value) await db.kv.put({ key: "deviceId", value: deviceId });
 
-      if (!session.remoteStaff) {
+      if (canReplaceTenantSnapshot(session)) {
+        const cursorCheck = await db.kv.get("syncCursor");
+        const syncHeaders = {
+          Authorization: "Bearer " + bearer,
+          "x-rrr-client-id": deviceId,
+          "x-rrr-sync-purpose": "passive-pull"
+        };
+        if (typeof cursorCheck?.value === "number") {
+          const probe = await fetch("/api/sync?since=" + encodeURIComponent(String(cursorCheck.value)), { headers: syncHeaders });
+          const probeData = await probe.json();
+          if (!probe.ok) throw new Error(probeData.error || "تعذر فحص تحديثات النسخة الكاملة.");
+          const probeEvents = Array.isArray(probeData.events) ? probeData.events : [];
+          if (probeData.complete === true && probeEvents.length === 0 &&
+              Number(probeData.cursor) === cursorCheck.value) return true;
+        }
         const bootstrap = await fetch("/api/sync?bootstrap=1&full=1", {
-          headers: {
-            Authorization: "Bearer " + bearer,
-            "x-rrr-client-id": deviceId,
-            "x-rrr-sync-purpose": "passive-pull"
-          }
+          headers: syncHeaders
         });
         const data = await bootstrap.json();
         if (!bootstrap.ok) throw new Error(data.error || "تعذر استلام النسخة الكاملة من الطرف الآخر.");
