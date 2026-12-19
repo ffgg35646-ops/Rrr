@@ -804,7 +804,7 @@ export default function HomePage() {
         }
         if (desktop) {
           setLoginMode("local");
-          // This portable build is deliberately local-only: never reuse an old web session or cloud pairing token.
+          // Keep Windows authentication local; retain only its dedicated device identity for same-code cloud sync.
           await db.kv.delete("auth");
           await db.kv.delete("syncMode");
           await db.kv.delete("manualSyncRequestedAt");
