@@ -875,8 +875,10 @@ export default function HomePage() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "تعذر استقبال تحديثات الجهاز الآخر.");
-      if (Number(data.dataResetVersion || 0) > Number((await db.kv.get("dataResetVersion"))?.value || 0)) {
-        await db.kv.put({ key: "dataResetVersion", value: Number(data.dataResetVersion) });
+      const previousResetVersion = Number((await db.kv.get("dataResetVersion"))?.value || 0);
+      const receivedResetVersion = Number(data.dataResetVersion || 0);
+      if (receivedResetVersion > previousResetVersion) {
+        await db.kv.put({ key: "dataResetVersion", value: receivedResetVersion });
       }
       applySnapshotSizeMetadata(data);
       const events = Array.isArray(data.events) ? data.events as Array<{ type?: string; sequence: number; deviceId?: string; operation?: LocalOperation }> : [];
@@ -894,10 +896,27 @@ export default function HomePage() {
         if (!bootstrap.ok) throw new Error(initial.error || "تعذر استلام النسخة الجديدة بعد استبدال بيانات المنشأة.");
         const replacement = normaliseSnapshot(initial.snapshot as Partial<ShopSnapshot>);
         replacement.version = Number(initial.cursor ?? replacement.version);
-        await db.transaction("rw", db.kv, async () => {
+        const resetDetected = Number(initial.dataResetVersion || receivedResetVersion || 0) > previousResetVersion;
+        await db.transaction("rw", db.kv, db.pending, async () => {
           await db.kv.put({ key: "snapshot", value: replacement });
           await db.kv.put({ key: "syncCursor", value: replacement.version });
+          await db.kv.put({ key: "dataResetVersion", value: Number(initial.dataResetVersion || receivedResetVersion || 0) });
+          if (resetDetected) await db.pending.clear();
         });
+        if (resetDetected) {
+          const cleanedSession: AuthSession = { ...session, user: clearBusinessIdentity({ ...session.user }) };
+          await db.kv.put({ key: "auth", value: cleanedSession });
+          setAuth(cleanedSession);
+          if (session.localUser && session.user.id) {
+            const localUser = await db.localUsers.get(session.user.id);
+            if (localUser) {
+              const cleanUser = clearBusinessIdentity({ ...localUser });
+              cleanUser.updatedAt = new Date().toISOString();
+              await db.localUsers.put(cleanUser);
+              setLocalUsers((await db.localUsers.toArray()).filter(user => user.active).sort((a,b)=>a.username.localeCompare(b.username)));
+            }
+          }
+        }
         setSnapshot(replacement);
         const domainKey = String(replacement.businessDomainKey || "").trim();
         if (domainKey) {
