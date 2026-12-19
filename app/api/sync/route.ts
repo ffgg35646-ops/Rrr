@@ -338,12 +338,31 @@ export async function POST(request: Request) {
     if (body.mode === "replace") {
       if (!access.privileged) return NextResponse.json({ error: "استبدال بيانات المنشأة بالكامل متاح للمالك أو المدير فقط." }, { status: 403 });
       const incoming = body.snapshot;
-      if (!incoming || typeof incoming !== "object" || !Array.isArray(incoming.branches) ||
-          !Array.isArray(incoming.items) || !Array.isArray(incoming.parties) ||
-          !Array.isArray(incoming.docs) || !Array.isArray(incoming.invoiceDrafts) ||
-          !Array.isArray(incoming.financeAccounts) || !Array.isArray(incoming.journalEntries) ||
-          !Array.isArray(incoming.users) || !incoming.systemSettings || !incoming.hrms ||
-          !Number.isFinite(Number(incoming.version)) || typeof incoming.name !== "string") {
+      const snapshotArrays = [
+        "balances", "week", "branches", "categories", "stockRequests", "items", "parties",
+        "docs", "invoiceDrafts", "quotes", "crmLeads", "projects", "projectTasks",
+        "cashierShifts", "deliveryOrders", "clothingPromotions", "capitalMovements",
+        "approvals", "purchaseOrders", "financeAccounts", "journalEntries", "treasuries",
+        "costCenters", "accountingPeriods", "vouchers", "ledger", "checks", "matches",
+        "stockLog", "partyLog", "expenses", "moves", "users", "notes", "sellers",
+        "openedBranches", "counts", "transactions"
+      ];
+      const hrmsArrays = [
+        "employees", "attendance", "leaves", "payroll", "loans", "shifts",
+        "rewards", "applicants", "evaluations", "contracts"
+      ];
+      const settings = incoming?.systemSettings;
+      const hrms = incoming?.hrms;
+      const completeSnapshot = Boolean(incoming && typeof incoming === "object" &&
+        typeof incoming.name === "string" && Number.isFinite(Number(incoming.version)) &&
+        snapshotArrays.every(key => Array.isArray((incoming as Record<string, unknown>)[key])) &&
+        settings && typeof settings === "object" &&
+        Array.isArray(settings.roles) && Array.isArray(settings.partnerLists) &&
+        Array.isArray(settings.productLists) && Array.isArray(settings.generalTemplates) &&
+        Array.isArray(settings.invoiceTemplates) &&
+        hrms && typeof hrms === "object" &&
+        hrmsArrays.every(key => Array.isArray((hrms as Record<string, unknown>)[key])));
+      if (!completeSnapshot) {
         return NextResponse.json({ error: "النسخة المرسلة غير مكتملة أو غير صالحة؛ لم يتم تغيير بيانات المنشأة." }, { status: 400 });
       }
       const normalized = normaliseSnapshot(incoming);
