@@ -219,10 +219,14 @@ export async function GET(request: Request) {
     if (url.searchParams.get("bootstrap") === "1" || !url.searchParams.has("since")) {
       const snapshot = await readSnapshot(storeId, identity.legacyOwner);
       const snapshotSizeBytes = bsonDocumentByteLength(state || { _id: storeId, version: snapshot.version, snapshot });
+      const fullSnapshot = url.searchParams.get("full") === "1";
+      if (fullSnapshot && !access.privileged) {
+        return NextResponse.json({ error: "استلام النسخة الكاملة متاح للمالك أو المدير فقط." }, { status: 403 });
+      }
       const ownerId = String(identity.username || "").trim().toLowerCase();
       const personalSnapshot = { ...snapshot, notes: snapshot.notes.filter((note) => note.ownerId.toLowerCase() === ownerId) };
       return NextResponse.json({
-        snapshot: restrictSnapshotForAccess(personalSnapshot, access),
+        snapshot: restrictSnapshotForAccess(fullSnapshot ? snapshot : personalSnapshot, access),
         cursor,
         ...(access.privileged ? {
           snapshotSizeBytes,
