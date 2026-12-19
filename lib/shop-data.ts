@@ -4332,6 +4332,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const item = findItem(state, line.itemId);
         const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId && !entry.off) : undefined;
         if ((line.variantId && !variant) || (item.variants?.length && !variant)) throw new Error("اختر متغيرًا صحيحًا للصنف في عرض السعر.");
+        const lineBranchId = String(line.branchId || branchId);
         if (!state.branches.some((entry) => entry.id === lineBranchId && !entry.off)) {
           throw new Error("اختر فرعًا نشطًا لكل بند في عرض السعر.");
         }
