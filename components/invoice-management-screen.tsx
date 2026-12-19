@@ -564,6 +564,7 @@ export default function InvoiceManagementScreen(props: Props) {
     setCustomValues(doc.customData || {});
     setBranchId(doc.branchId || branches[0]?.id || "");
     setLineBranchId(doc.branchId || branches[0]?.id || "");
+    if (!invoiceCodeTouched) setInvoiceCode(getInvoiceCode(invoiceDate, doc.branchId || branches[0]?.id || ""));
     setPartyId(doc.partyId);
     setCart(doc.cart.map((line) => ({
       ...line,
@@ -1025,7 +1026,7 @@ export default function InvoiceManagementScreen(props: Props) {
     const draft: InvoiceDraft = {
       id: makeId(),
       name: returnName,
-      code: getReturnCode(localToday()),
+      code: getReturnCode(localToday(), sourceBranchId),
       partyId: doc.partyId,
       branchId: sourceBranchId,
       cart: remainingLines,
