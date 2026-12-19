@@ -1,0 +1,142 @@
+import { NextResponse } from "next/server";
+import { ObjectId } from "mongodb";
+import { getDb } from "@/lib/mongodb";
+import { bearerToken, verifySession } from "@/lib/auth";
+import { getActiveDevice } from "@/lib/device-sync-auth";
+import { getLicenseAccessError } from "@/lib/license-device";
+
+export const runtime = "nodejs";
+
+async function authorize(request: Request) {
+  const db = await getDb();
+  const token = bearerToken(request);
+  const session = verifySession(token);
+  let accountId = "";
+  let storeId = "";
+  let deviceId = "";
+
+  if (session?.sub && session.accountId && session.storeId && ObjectId.isValid(session.sub)) {
+    const actor = await db.collection("users").findOne({
+      _id: new ObjectId(session.sub),
+      accountId: session.accountId,
+      storeId: session.storeId,
+      active: { $ne: false }
+    });
+    const role = String(actor?.role || "").trim().toLowerCase();
+    if (!actor || (!session.legacyOwner && !["owner", "admin"].includes(role))) {
+      return { error: "مزامنة حسابات الموظفين متاحة لمدير المنشأة فقط.", status: 403 as const };
+    }
+    accountId = String(session.accountId);
+    storeId = String(session.storeId);
+  } else {
+    const device = await getActiveDevice(request);
+    if (!device) return { error: "جلسة الجهاز غير صالحة أو غير مرتبطة بالمنشأة.", status: 401 as const };
+    deviceId = String(device.deviceId);
+    const requestedDeviceId = String(request.headers.get("x-rrr-client-id") || "");
+    if (!requestedDeviceId || requestedDeviceId !== deviceId) {
+      return { error: "معرّف الجهاز لا يطابق الجهاز المرتبط.", status: 403 as const };
+    }
+    accountId = String(device.accountId);
+    storeId = String(device.storeId);
+    const licenseError = await getLicenseAccessError(db, "windows", deviceId, { accountId, storeId });
+    if (licenseError) return { error: licenseError, status: 403 as const };
+  }
+
+  return { db, accountId, storeId, deviceId };
+}
+
+export async function GET(request: Request) {
+  try {
+    const access = await authorize(request);
+    if ("error" in access) return NextResponse.json({ error: access.error }, { status: access.status });
+    const users = await access.db.collection("users").find({
+      accountId: access.accountId,
+      storeId: access.storeId,
+      role: { $nin: ["owner", "admin"] }
+    }).toArray();
+    return NextResponse.json({
+      users: users.filter(user => typeof user.salt === "string" && typeof user.passwordHash === "string").map(user => ({
+        id: String(user.shopUserId || user._id),
+        username: String(user.username || ""),
+        role: String(user.role || "موظف"),
+        branchId: String(user.branchId || "*"),
+        salt: String(user.salt),
+        passwordHash: String(user.passwordHash),
+        active: user.active !== false,
+        createdAt: user.createdAt instanceof Date ? user.createdAt.toISOString() : String(user.createdAt || new Date().toISOString()),
+        updatedAt: user.updatedAt instanceof Date ? user.updatedAt.toISOString() : String(user.updatedAt || new Date().toISOString())
+      }))
+    });
+  } catch (error) {
+    console.error("[staff-users/sync] download failed", error);
+    return NextResponse.json({ error: "تعذر تنزيل حسابات الموظفين." }, { status: 503 });
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    const access = await authorize(request);
+    if ("error" in access) return NextResponse.json({ error: access.error }, { status: access.status });
+    const body = await request.json().catch(() => ({})) as { users?: Array<Record<string, unknown>> };
+    if (!Array.isArray(body.users) || body.users.length > 500) {
+      return NextResponse.json({ error: "قائمة حسابات الموظفين غير صالحة أو تجاوزت الحد المسموح." }, { status: 400 });
+    }
+
+    const collection = access.db.collection("users");
+    const results: Array<{ id: string; username: string }> = [];
+    for (const input of body.users) {
+      const id = String(input.id || "").trim();
+      const username = String(input.username || "").trim();
+      const role = String(input.role || "").trim();
+      const branchId = String(input.branchId || "*").trim();
+      const salt = String(input.salt || "");
+      const passwordHash = String(input.passwordHash || "");
+      if (!id || id.length > 120 || username.length < 2 || username.length > 80 ||
+          !role || ["owner", "admin"].includes(role.toLowerCase()) ||
+          !/^[a-f0-9]{32,128}$/i.test(salt) || !/^[a-f0-9]{64}$/i.test(passwordHash)) {
+        return NextResponse.json({ error: "بيانات أحد حسابات الموظفين غير مكتملة؛ لم يتم اعتماد المزامنة." }, { status: 400 });
+      }
+
+      const existing = await collection.findOne({
+        accountId: access.accountId,
+        storeId: access.storeId,
+        shopUserId: id
+      });
+      const duplicate = await collection.findOne({
+        accountId: access.accountId,
+        storeId: access.storeId,
+        username: { $regex: "^" + username.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$", $options: "i" },
+        ...(existing?._id ? { _id: { $ne: existing._id } } : {})
+      });
+      if (duplicate) {
+        return NextResponse.json({ error: "اسم المستخدم " + username + " مرتبط بحساب آخر؛ لم يتم استبدال أي حساب." }, { status: 409 });
+      }
+
+      const now = new Date();
+      const update = {
+        shopUserId: id,
+        accountId: access.accountId,
+        storeId: access.storeId,
+        username,
+        salt,
+        passwordHash,
+        role,
+        branchId,
+        active: input.active !== false,
+        emailVerified: true,
+        updatedAt: now,
+        ...(existing ? {} : { createdAt: now })
+      };
+      if (existing) {
+        await collection.updateOne({ _id: existing._id, accountId: access.accountId, storeId: access.storeId }, { $set: update });
+      } else {
+        await collection.insertOne(update);
+      }
+      results.push({ id, username });
+    }
+    return NextResponse.json({ success: true, synced: results.length });
+  } catch (error) {
+    console.error("[staff-users/sync] upload failed", error);
+    return NextResponse.json({ error: "تعذر رفع حسابات الموظفين إلى الموقع." }, { status: 503 });
+  }
+}
