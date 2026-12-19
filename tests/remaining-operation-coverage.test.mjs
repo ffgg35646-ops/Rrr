@@ -525,5 +525,45 @@ test("POS cash handover and cash receipt are journalled and included in session 
   assert.equal(state.cashierShifts.find((shift)=>shift.id==="pos-move-shift").expectedCash, 18);
   assert.equal(state.cashierShifts.find((shift)=>shift.id==="pos-move-shift").variance, 0);
 });
+test("Drawer does not revive an old carried balance after a later Custody session", () => {
+  let state = createDefaultSnapshot();
+  state.financeAccounts.push({ code: "1104", name: "صندوق جهاز نقاط البيع", parent: "11", active: true });
+  state.treasuries = [
+    { ...state.treasuries[0], category: "cash" },
+    { id: "treasury-mode-switch", name: "درج الكاشير", code: "1104", type: "cash", category: "pos", branchId: "branch-main", receive: true, issue: true, active: true }
+  ];
+  state.balances[0] = 30;
+  state.systemSettings.preferences = {
+    ...state.systemSettings.preferences,
+    pos: { devices: [{ id: "pos-mode-switch", name: "الجهاز", branchId: "branch-main", treasuryId: "treasury-mode-switch", sessionMode: "drawer", active: true }] }
+  };
+  state = run(state, "shift.open", {
+    shiftId: "mode-drawer-1", cashier: "كاشير", branchId: "branch-main", openingCash: 10,
+    deviceId: "pos-mode-switch", posTreasuryId: "treasury-mode-switch", openingTreasuryId: "treasury-main"
+  }, "mode-drawer-open-1");
+  state = run(state, "shift.close", {
+    shiftId: "mode-drawer-1", closingCash: 10, settlements: [{ treasuryId: "treasury-main", amount: 4 }]
+  }, "mode-drawer-close-1");
+  assert.equal(state.cashierShifts[0].drawerCarryForward, 6);
 
+  state.systemSettings.preferences.pos.devices[0].sessionMode = "custody";
+  state = run(state, "shift.open", {
+    shiftId: "mode-custody-1", cashier: "كاشير", branchId: "branch-main", openingCash: 5,
+    deviceId: "pos-mode-switch", posTreasuryId: "treasury-mode-switch", openingTreasuryId: "treasury-main"
+  }, "mode-custody-open-1");
+  assert.equal(state.cashierShifts[0].deviceMode, "custody");
+  state = run(state, "shift.close", {
+    shiftId: "mode-custody-1", closingCash: 5, settlements: [{ treasuryId: "treasury-main", amount: 5 }]
+  }, "mode-custody-close-1");
+  assert.equal(state.cashierShifts[0].drawerCarryForward, undefined);
+
+  state.systemSettings.preferences.pos.devices[0].sessionMode = "drawer";
+  state = run(state, "shift.open", {
+    shiftId: "mode-drawer-2", cashier: "كاشير", branchId: "branch-main", openingCash: 3,
+    deviceId: "pos-mode-switch", posTreasuryId: "treasury-mode-switch", openingTreasuryId: "treasury-main"
+  }, "mode-drawer-open-2");
+  assert.equal(state.cashierShifts[0].deviceMode, "drawer");
+  assert.equal(state.cashierShifts[0].openingCash, 3);
+  assert.ok(state.journalEntries.some((entry) => entry.id === "shift-opening:mode-drawer-2"));
+});
 
