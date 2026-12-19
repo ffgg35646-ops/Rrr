@@ -6289,7 +6289,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (attachments.some((file) => !file || !String(file.name || "").trim() || !String(file.dataUrl || "").startsWith("data:") || Number(file.size) > 2 * 1024 * 1024) ||
           attachments.reduce((sum, file) => sum + Number(file.size || 0), 0) > 5 * 1024 * 1024) throw new Error("المرفقات غير صالحة أو تجاوزت حدود الحجم المسموح.");
       if (costCenterId && !state.costCenters.some((center) => center.id === costCenterId && center.active)) throw new Error("مركز التكلفة غير موجود أو موقوف.");
-      if (modernExpense && !treasuryId) throw new Error("الرجاء تحديد الخزنة.");
+      if ((modernExpense || payload.generalAccountSelection === true) && !treasuryId) throw new Error(kind === "إيراد" ? "الرجاء تحديد خزينة أو حسابًا بنكيًا يسمح بالاستلام." : "الرجاء تحديد خزينة أو حسابًا بنكيًا يسمح بالصرف.");
       if (treasuryId && !treasury) throw new Error("الخزنة أو الحساب البنكي غير موجود أو لا يسمح بالصرف.");
       const direction = kind === "مصروف" ? -1 : 1;
       if (direction < 0 && total > state.balances[account]) throw new Error("الرصيد لا يكفي.");
