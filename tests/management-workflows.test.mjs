@@ -435,20 +435,29 @@ test("sales returns require a source invoice from the same branch and cannot exc
   }},"return-too-much")),/كمية المرتجع أكبر/);
 });
 
-test("a return cannot reference a sale invoice from another branch", () => {
+test("shared partner and product lists allow a return in another branch while keeping original credit by branch", () => {
   let state = withTestItem();
   state.branches.push({id:"branch-other",key:"other",n:"فرع آخر"});
   state.items[0].stock["branch-other"] = 10;
   state = applyShopOperation(state,op("invoice.create",{invoice:{
     id:"sale-other",code:"INV-OTHER",name:"المبيعات",partyId:"party-cash",branchId:"branch-other",
-    cart:[{itemId:"item-1",q:2,p:25,cost:18}],disc:0,refId:null,sellerId:null,pay:0,
-    paidAmount:50,paymentParts:[],date:"2026-12-14",hour:10,createdAt:"2026-12-14T10:00:00.000Z"
+    cart:[{itemId:"item-1",q:2,p:25,cost:18}],disc:0,refId:null,sellerId:null,pay:-1,
+    date:"2026-12-14",hour:10,createdAt:"2026-12-14T10:00:00.000Z"
   }},"sale-other-create"));
-  assert.throws(() => applyShopOperation(state,op("invoice.create",{invoice:{
+  const afterSaleParty = state.parties.find((party) => party.id === "party-cash");
+  assert.equal(afterSaleParty.balancesByBranch["branch-other"], 50);
+  state = applyShopOperation(state,op("invoice.create",{invoice:{
     id:"return-cross-branch",code:"RET-CROSS",name:"مرتجع مبيعات",partyId:"party-cash",branchId:"branch-main",
-    cart:[{itemId:"item-1",q:1,p:25,cost:18}],disc:0,refId:"sale-other",sellerId:null,pay:0,
-    paidAmount:25,paymentParts:[],reason:"إرجاع",date:"2026-12-14",hour:10
-  }},"return-cross-branch")),/لا تتبع الفرع المحدد/);
+    cart:[{itemId:"item-1",q:1,p:25,cost:18}],disc:0,refId:"sale-other",sellerId:null,pay:-1,
+    reason:"إرجاع",date:"2026-12-14",hour:10
+  }},"return-cross-branch"));
+  const returned = state.docs.find((doc) => doc.id === "return-cross-branch");
+  const afterReturnParty = state.parties.find((party) => party.id === "party-cash");
+  assert.equal(returned.cart[0].branchId, "branch-main");
+  assert.equal(state.items[0].stock["branch-other"], 8);
+  assert.equal(state.items[0].stock["branch-main"], 41);
+  assert.equal(afterReturnParty.balancesByBranch["branch-other"], 25);
+  assert.equal(afterReturnParty.balancesByBranch["branch-main"] || 0, 0);
 });
 
 
