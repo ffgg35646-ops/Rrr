@@ -38,6 +38,8 @@ export async function GET(request: Request) {
 
     const db = await getDb();
     const users = db.collection("users");
+    await users.createIndex({ email: 1 }, { unique: true, sparse: true });
+    await users.createIndex({ username: 1 }, { unique: true });
     let user = await users.findOne({ email });
     if (user?.active === false) return redirectError(request, "account_disabled");
     if (!user) {
