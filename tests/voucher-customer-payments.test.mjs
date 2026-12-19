@@ -306,3 +306,35 @@ test("customer invoice can be settled in separate cash and multiple named bank t
   assert.equal(reversal.lines.find((line) => line.account === "1102").credit, 5);
   assert.equal(reversal.lines.find((line) => line.account === "1104").credit, 5);
 });
+
+
+test("legacy finance receipt records its configured treasury instead of the aggregated bank or cash account", () => {
+  let state = stateWithOpenCustomerInvoice();
+  state.systemSettings.preferences.paymentMethods = [
+    { id: "cash", name: "نقدي", accountType: "الخزائن النقدية", treasuryId: "treasury-main" }
+  ];
+  state = applyShopOperation(state, operation("voucher.create", {
+    voucher: {
+      id: "finance-screen-cash-receipt",
+      type: "قبض من عميل",
+      partyId: "payment-customer",
+      branchId: "branch-main",
+      parts: [10, 0, 0],
+      paymentMethodId: "cash",
+      methodName: "نقدي",
+      treasuryId: "treasury-main",
+      treasuryName: "الخزنة الرئيسية",
+      note: "سند قبض من شاشة المالية",
+      date: "2026-12-16",
+      allocations: [{ invoiceId: "payment-sale-invoice", amount: 10 }]
+    }
+  }, "finance-screen-cash-receipt-create"));
+
+  const voucher = state.vouchers.find((entry) => entry.id === "finance-screen-cash-receipt");
+  const journal = state.journalEntries.find((entry) => entry.id === "voucher-journal:finance-screen-cash-receipt");
+  assert.equal(voucher.paymentLines[0].paymentMethodId, "cash");
+  assert.equal(voucher.paymentLines[0].treasuryId, "treasury-main");
+  assert.equal(voucher.branchId, "branch-main");
+  assert.equal(journal.lines.find((line) => line.account === "1101").debit, 10);
+  assert.equal(state.docs.find((doc) => doc.id === "payment-sale-invoice").paidAmount, 10);
+});
