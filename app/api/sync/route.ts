@@ -214,7 +214,7 @@ export async function GET(request: Request) {
     const states = await ensureState(storeId, identity.legacyOwner);
     const state = await states.findOne({ _id: storeId });
     const cursor = Number(state?.version || 1);
-    const resetMarker = await db.collection("data_reset_markers").findOne({ _id: storeId });
+    const resetMarker = await db.collection<{ _id: string; version?: number }>("data_reset_markers").findOne({ _id: storeId });
     const dataResetVersion = Number(resetMarker?.version || 0);
     const url = new URL(request.url);
 
@@ -383,7 +383,7 @@ export async function POST(request: Request) {
       const currentVersion = Number(current?.version || 1);
       const incomingVersion = Number(incoming?.version || 0);
       const baseCursor = Number.isFinite(Number(body.baseCursor)) ? Math.max(0, Number(body.baseCursor)) : incomingVersion;
-      const resetMarker = await db.collection("data_reset_markers").findOne({ _id: storeId });
+      const resetMarker = await db.collection<{ _id: string; version?: number }>("data_reset_markers").findOne({ _id: storeId });
       if (resetMarker && (
           body.dataResetVersion === undefined ||
           Number(resetMarker.version || 0) > Number(body.dataResetVersion || 0)
