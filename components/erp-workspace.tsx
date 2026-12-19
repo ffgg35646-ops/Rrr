@@ -1699,6 +1699,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           {activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}
         </select></label>
       </div>
+      <CustomFieldsEditor fields={quoteCustomFields.map((field) => ({ ...field, required: false }))} value={customValues} onChange={setCustomValues} position="beforeLines" />
       <div className="quote-items-section">
         <div className="quote-section-heading"><b>بنود عرض السعر</b><span>{cart.length} بند</span></div>
         <div className="quote-add-line quote-add-line--extended">
@@ -1766,6 +1767,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           </tbody>
         </table></div>
       </div>
+      <CustomFieldsEditor fields={quoteCustomFields} value={customValues} onChange={setCustomValues} position="afterLines" />
       <div className="quote-totals">
         <div><span>الإجمالي قبل الخصم</span><b>{formatMoney(gross)}</b></div>
         <div><span>خصم البنود</span><b>{formatMoney(lineDiscountTotal)}</b></div>
@@ -1799,6 +1801,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           {attachments.map((file, index) => <div className="quote-attachment-row" key={file.name + index}><span>{file.name} · {Math.ceil(file.size / 1024)} ك.ب</span><button type="button" onClick={() => setAttachments((old) => old.filter((_, at) => at !== index))}>حذف</button></div>)}
         </div>
       </div>
+      <CustomFieldsEditor fields={quoteCustomFields} value={customValues} onChange={setCustomValues} position="end" />
       <div className="quote-modal-footer">
         <button type="button" className="quote-btn quote-btn--light" onClick={closeModal}>إلغاء</button>
         <button type="button" className="quote-btn quote-btn--success" onClick={() => void persistQuote("أمر بيع")}>حفظ كأمر بيع</button>
@@ -1822,6 +1825,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         <div><small>الفرع الافتراضي</small><b>{branchName(selected.branchId)}</b></div>
         <div><small>الفاتورة المرتبطة</small><b dir="ltr">{selected.invoiceRef || "—"}</b></div>
       </div>
+      {Object.entries(selected.customData || {}).some(([, value]) => value) && <div className="quote-view-meta">{Object.entries(selected.customData || {}).filter(([, value]) => value).map(([id, value]) => <div key={id}><small>{quoteCustomFields.find((field) => field.id === id)?.name || id}</small><b>{value}</b></div>)}</div>}
       <div className="quote-items-section"><div className="quote-section-heading"><b>بنود {quoteStatusText(selected.status)}</b><span>{selected.cart.length} بند</span></div>
         <div className="quote-items-table-wrap"><table className="quote-items-table quote-items-table--full">
           <thead><tr><th>المنتج</th><th>المستودع</th><th>الوصف</th><th>المتغير</th><th>الكمية</th><th>الوحدة</th><th>السعر</th><th>الخصم</th><th>الضريبة</th><th>الإجمالي</th></tr></thead>
