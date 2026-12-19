@@ -120,7 +120,7 @@ export type BankMatch = { id: string; date: string; statement: number; book: num
 export type StockMovement = { id: string; date: string; type: string; itemId: string; branchId: string; quantity: number; unitCost: number; note: string; sourceDocumentId?: string };
 export type PartyMovement = { id: string; date: string; partyId: string; type: string; amount: number; after: number };
 export type ExpenseEntry = { id: string; code?: string; date: string; kind: "مصروف" | "إيراد"; category: string; amount: number; account: AccountIndex; note: string; payer?: string; paymentMethod?: string; createdBy?: string; accountCode?: string; taxRate?: number; taxAmount?: number; total?: number; treasuryId?: string; treasuryName?: string; costCenterId?: string; attachments?: PartyAttachment[]; cancelledAt?: string; cancelledBy?: string };
-export type StockMove = { id: string; name: string; text: string; date: string };
+export type StockMove = { id: string; name: string; text: string; date: string; code?: string; note?: string; fromBranchId?: string; toBranchId?: string; lines?: Array<{ itemId: string; itemName: string; variantId?: string; variantLabel?: string; quantity: number }>; attachments?: Array<{ name: string; type: string; size: number; dataUrl: string }> };
 export type ShopUser = {
   id: string; n: string; user: string; branchId: string; phone: string; email: string;
   role: string; type?: "مستخدم" | "موظف"; pages?: Record<string, boolean>; off?: boolean;
@@ -5912,29 +5912,60 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       break;
     }
     case "transfer.create": {
-      const item = findItem(state, String(payload.itemId));
-      if (item.kind === "service") throw new Error("لا يمكن تحويل خدمة كمخزون.");
-      const variant = payload.variantId ? item.variants?.find((entry) => entry.id === String(payload.variantId) && !entry.off) : undefined;
-      if (item.variants?.length && !payload.variantId) throw new Error("اختر المقاس واللون قبل تحويل الصنف.");
-      if (payload.variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف.");
-      const from = String(payload.from);
-      const to = String(payload.to);
-      const quantity = Number(payload.quantity);
-      requirePositive(quantity, "الكمية");
-      if (from === to) throw new Error("اختر فرعين مختلفين.");
-      if (!state.branches.some((x) => x.id === from && !x.off) || !state.branches.some((x) => x.id === to && !x.off)) throw new Error("الفرع غير موجود أو موقوف.");
-      const stock = variant ? variant.stock : item.stock;
-      if (Number(stock[from] || 0) < quantity) throw new Error("الكمية غير متاحة في الفرع المصدر.");
-      stock[from] = Number(stock[from] || 0) - quantity;
-      stock[to] = Number(stock[to] || 0) + quantity;
-      if (variant) {
-        item.stock[from] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[from] || 0), 0);
-        item.stock[to] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[to] || 0), 0);
-      }
-      const detail = (variant ? " · " + variant.color + " · " + variant.size : "") + " · من " + from + " إلى " + to;
-      addStockMovement(state, operation, item, from, -quantity, "تحويل صادر", detail);
-      addStockMovement(state, operation, item, to, quantity, "تحويل وارد", detail);
-      state.moves.unshift({ id: operation.id, name: "تحويلات بين الفروع", text: quantity + " × " + item.n + (variant ? " · " + variant.color + " · " + variant.size : "") + " من " + from + " إلى " + to, date: today() });
+      const from = String(payload.from || "");
+      const to = String(payload.to || "");
+      if (from === to) throw new Error("اختر مستودعين مختلفين.");
+      if (!state.branches.some((x) => x.id === from && !x.off) || !state.branches.some((x) => x.id === to && !x.off)) throw new Error("المستودع المصدر أو المستهدف غير موجود أو موقوف.");
+      const date = String(payload.date || today());
+      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || Number.isNaN(Date.parse(date + "T00:00:00"))) throw new Error("تاريخ التحويل غير صحيح.");
+      const rawLines = Array.isArray(payload.lines) ? payload.lines as Array<Record<string, unknown>> : [{ itemId: payload.itemId, variantId: payload.variantId, quantity: payload.quantity }];
+      if (!rawLines.length) throw new Error("أضف صنفاً واحداً على الأقل إلى مستند التحويل.");
+      const resolved = rawLines.map((line) => {
+        const item = findItem(state, String(line.itemId || ""));
+        if (item.kind === "service") throw new Error("لا يمكن تحويل خدمة كمخزون: " + item.n);
+        const variant = line.variantId ? item.variants?.find((entry) => entry.id === String(line.variantId) && !entry.off) : undefined;
+        if (item.variants?.length && !line.variantId) throw new Error("اختر المقاس واللون للصنف: " + item.n);
+        if (line.variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف: " + item.n);
+        const quantity = Number(line.quantity);
+        requirePositive(quantity, "كمية " + item.n);
+        return { item, variant, quantity, stock: variant ? variant.stock : item.stock, variantLabel: variant ? variant.color + " · " + variant.size : "" };
+      });
+      const sourceTotals = new Map<string, number>();
+      resolved.forEach(({ item, variant, quantity }) => {
+        const key = item.id + "::" + (variant?.id || "");
+        sourceTotals.set(key, (sourceTotals.get(key) || 0) + quantity);
+      });
+      sourceTotals.forEach((quantity, key) => {
+        const [itemId, variantId] = key.split("::");
+        const item = findItem(state, itemId);
+        const variant = variantId ? item.variants?.find((entry) => entry.id === variantId) : undefined;
+        const available = Number((variant ? variant.stock : item.stock)[from] || 0);
+        if (available < quantity) throw new Error("الرصيد غير كافٍ للصنف " + item.n + " في المستودع المصدر. المتاح: " + available);
+      });
+      const attachments = Array.isArray(payload.attachments) ? payload.attachments as Array<{ name: string; type: string; size: number; dataUrl: string }> : [];
+      if (attachments.some((file) => !file || typeof file.name !== "string" || typeof file.dataUrl !== "string" || !file.dataUrl.startsWith("data:") || Number(file.size) > 2 * 1024 * 1024)) throw new Error("المرفق غير صالح أو يتجاوز 2 ميجابايت.");
+      if (attachments.reduce((total, file) => total + Number(file.size || 0), 0) > 5 * 1024 * 1024) throw new Error("إجمالي المرفقات يتجاوز 5 ميجابايت.");
+      const note = String(payload.note || "").trim().slice(0, 2000);
+      const documentLines: NonNullable<StockMove["lines"]> = [];
+      resolved.forEach(({ item, variant, quantity, stock, variantLabel }) => {
+        stock[from] = Number(stock[from] || 0) - quantity;
+        stock[to] = Number(stock[to] || 0) + quantity;
+        if (variant) {
+          item.stock[from] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[from] || 0), 0);
+          item.stock[to] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[to] || 0), 0);
+        }
+        const detail = (variantLabel ? " · " + variantLabel : "") + " · من " + from + " إلى " + to;
+        addStockMovement(state, operation, item, from, -quantity, "تحويل صادر", (note ? note + " · " : "") + detail, date, operation.id);
+        addStockMovement(state, operation, item, to, quantity, "تحويل وارد", (note ? note + " · " : "") + detail, date, operation.id);
+        documentLines.push({ itemId: item.id, itemName: item.n, ...(variant ? { variantId: variant.id, variantLabel } : {}), quantity });
+      });
+      const sequence = state.moves.filter((move) => move.name === "تحويلات بين الفروع").length + 1;
+      const code = "TRF-" + date.replace(/-/g, "") + "-" + String(sequence).padStart(4, "0");
+      state.moves.unshift({
+        id: operation.id, name: "تحويلات بين الفروع", code,
+        text: documentLines.map((line) => line.quantity + " × " + line.itemName + (line.variantLabel ? " · " + line.variantLabel : "")).join("، ") + " من " + from + " إلى " + to,
+        date, note, fromBranchId: from, toBranchId: to, lines: documentLines, ...(attachments.length ? { attachments } : {})
+      });
       break;
     }
     case "balances.set": {
