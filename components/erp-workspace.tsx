@@ -413,6 +413,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
   function messageBox() { return <ErpFeedback />; }
 
   function ItemsScreen() {
+    const [branchId, setBranchId] = useState(activeBranches[0]?.id || "");
     const [search, setSearch] = useState("");
     const deferredSearch = useDeferredValue(search);
     const [newCategoryName, setNewCategoryName] = useState("");
@@ -430,7 +431,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       return "PRD-" + String(Math.max(0, ...used) + 1).padStart(6, "0");
     };
     const blank = (items: ShopItem[] = snapshot.items): Omit<ShopItem, "id"> => ({
-      code: nextProductCode(items), n: "", bar: "", cat: "", unit: "قطعة", cost: 0, price: 0, min: 0, minimumSalePrice: 0, kind: "stock", productList: "", components: [],
+      code: nextProductCode(items), n: "", bar: "", cat: "", unit: "قطعة", cost: 0, price: 0, min: 0, minimumSalePrice: 0, kind: "stock", productList: getBranchProductList(snapshot, branchId), components: [],
       stock: Object.fromEntries(snapshot.branches.map((branch) => [branch.id, 0])),
       variants: []
     });
@@ -441,10 +442,10 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       searchText: (item.code + item.n + item.bar + item.cat + Object.values(item.customData || {}).join(" ") + (item.units || []).map((unit) => [unit.name, unit.barcode].join(" ")).join(" ") + (item.variants || []).map((variant) => [variant.code, variant.bar, variant.color, variant.size, variant.model, variant.season].join(" ")).join(" ")).toLowerCase()
     })), [snapshot.items]);
     const searchTerm = deferredSearch.trim().toLowerCase();
-    const visible = useMemo(() => searchTerm
+    const visible = useMemo(() => (searchTerm
       ? itemSearchIndex.filter((entry) => entry.searchText.includes(searchTerm)).map((entry) => entry.item)
-      : snapshot.items,
-      [itemSearchIndex, searchTerm, snapshot.items]
+      : snapshot.items).filter((item) => isItemAvailableInBranch(snapshot, item, branchId)),
+      [itemSearchIndex, searchTerm, snapshot.items, snapshot, branchId]
     );
     const set = (key: string, value: unknown) => setForm((old) => ({ ...old, [key]: value }));
     const addCategory = async () => {
@@ -470,7 +471,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const addUnit = () => set("units", [...units, { id: makeId(), name: "", conversionFactor: 1, barcode: "", price: undefined }]);
     const updateUnit = (index: number, key: string, value: unknown) =>
       set("units", units.map((unit, at) => at === index ? { ...unit, [key]: value } : unit));
-    const componentCandidates = useMemo(() => snapshot.items.filter((item) => !item.off && item.id !== editing && item.kind !== "service" && item.kind !== "composite"), [snapshot.items, editing]);
+    const componentCandidates = useMemo(() => snapshot.items.filter((item) => !item.off && item.id !== editing && item.kind !== "service" && item.kind !== "composite" && isItemAvailableInBranch(snapshot, item, branchId)), [snapshot.items, editing, snapshot, branchId]);
     const addComponent = () => set("components", [...components, { itemId: componentCandidates[0]?.id || "", quantity: 1 }]);
     const updateComponent = (index: number, key: string, value: unknown) => set("components", components.map((component, at) => at === index ? { ...component, [key]: value } : component));
     const addVariant = () => set("variants", [...variants, {
@@ -500,6 +501,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         min: Number(form.min),
         minimumSalePrice: Number(form.minimumSalePrice || 0),
         stock: form.stock || {},
+        productList: String(form.productList || getBranchProductList(snapshot, branchId)),
         description: String(form.description || "").trim(),
         imageDataUrl: String(form.imageDataUrl || ""),
         taxId: String(form.taxId || "")
@@ -524,7 +526,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           <Field label="اسم المنتج"><TextInput value={form.n} onChange={(e) => set("n", e.target.value)} required /></Field>
           <Field label="الباركود (أرقام)"><TextInput value={form.bar} onChange={(e) => set("bar", e.target.value)} inputMode="numeric" required={form.kind !== "service"} /></Field>
           <Field label="نوع المنتج"><SelectInput value={form.kind || "stock"} onChange={(e) => set("kind", e.target.value)}><option value="stock">منتج مخزني</option><option value="service">خدمة غير مخزنية</option><option value="composite">منتج مجمع</option></SelectInput></Field>
-          {Array.isArray(snapshot.systemSettings.productLists) && snapshot.systemSettings.productLists.length > 0 && <Field label="قائمة المنتجات المرتبطة"><SelectInput value={String(form.productList || "")} onChange={(event) => set("productList", event.target.value)}><option value="">بدون قائمة محددة</option>{snapshot.systemSettings.productLists.map((list) => <option key={list} value={list}>{list}</option>)}</SelectInput></Field>}
+          {Array.isArray(snapshot.systemSettings.productLists) && snapshot.systemSettings.productLists.length > 0 && <Field label="قائمة المنتجات المرتبطة"><SelectInput value={String(form.productList || getBranchProductList(snapshot, branchId))} onChange={(event) => set("productList", event.target.value)}><option value="">بدون قائمة محددة</option>{snapshot.systemSettings.productLists.map((list) => <option key={list} value={list}>{list}</option>)}</SelectInput></Field>}
           <Field label="القسم">
             <div className="item-category-controls">
               <div className="erp-form-grid">
@@ -600,12 +602,12 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         </div>}
       </Panel>
       <Panel title="قائمة المنتجات" hint={visible.length + " منتج"}>
-        <div className="erp-toolbar"><Field label="بحث بالاسم أو الكود أو الباركود"><TextInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="اكتب كلمة البحث..." /></Field></div>
+        <div className="erp-toolbar"><Field label="الفرع"><SelectInput value={branchId} onChange={(event) => setBranchId(event.target.value)}>{activeBranches.map((branch)=><option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field><Field label="بحث بالاسم أو الكود أو الباركود"><TextInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="اكتب كلمة البحث..." /></Field></div>
         <DataTable headers={["الكود", "المنتج", "النوع", "القسم", "المتغيرات", ...(canViewPurchaseCost?["سعر الشراء"]:[]), "سعر البيع", "المخزون", "الإجراءات"]}>
           {visible.map((item) => <tr key={item.id}>
             <td>{item.code}</td><td>{item.n}</td><td>{item.kind === "service" ? "خدمة" : item.kind === "composite" ? "منتج مجمع" : "مخزني"}</td><td>{item.cat ? categoryDisplay(snapshot, item.cat) : "—"}</td>
             <td>{item.kind === "composite" ? (item.components?.length || 0) + " مكوّن" : item.variants?.length ? item.variants.length + " متغير" : "—"}</td>
-            {canViewPurchaseCost&&<td>{formatMoney(item.cost)}</td>}<td>{formatMoney(item.price)}</td><td>{getItemStock(item)}</td>
+            {canViewPurchaseCost&&<td>{formatMoney(item.cost)}</td>}<td>{formatMoney(item.price)}</td><td>{getItemStock(item, branchId)}</td>
             <td className="erp-actions">
               <Action kind="secondary" onClick={() => edit(item)}>تعديل</Action>
               <Action kind={item.off ? "secondary" : "danger"} onClick={() => run("item.toggle", { itemId: item.id, off: !item.off })}>{item.off ? "تفعيل" : "إيقاف"}</Action>
