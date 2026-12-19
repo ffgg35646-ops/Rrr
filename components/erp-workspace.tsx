@@ -6038,7 +6038,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       treasury.active && treasury.branchId === selectedClosingShift?.branchId && treasury.receive && treasury.category !== "pos" &&
       treasury.id !== selectedClosingShift?.posTreasuryId && treasury.code !== selectedClosingSource?.code
     );
-    const cashForShift = (shiftId: string) => snapshot.docs.filter((doc) => doc.shiftId === shiftId && doc.status !== "cancelled" && !doc.cancelledAt && !doc.off).reduce((total, doc) => {
+    const cashForShift = (shiftId: string) => snapshot.docs.filter((doc) => doc.shiftId === shiftId && doc.status !== "cancelled" && !doc.cancelledAt).reduce((total, doc) => {
       const currentShift = snapshot.cashierShifts.find((entry) => entry.id === shiftId);
       const cash = Array.isArray(doc.paymentParts)
         ? doc.paymentParts.filter((part) => Number(part.account) === 0 && (!currentShift?.posTreasuryId || !part.treasuryId || part.treasuryId === currentShift.posTreasuryId)).reduce((sum, part) => sum + Number(part.amount || 0), 0)
