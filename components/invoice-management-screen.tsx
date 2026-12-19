@@ -118,7 +118,7 @@ export default function InvoiceManagementScreen(props: Props) {
   const [editorView, setEditorView] = useState<"create" | "edit">("create");
   const [viewDocId, setViewDocId] = useState("");
   const [viewTab, setViewTab] = useState<"invoice" | "payments" | "stock">("invoice");
-  const [bottomTab, setBottomTab] = useState<"payment" | "discount" | "settlement" | "warehouse">("discount");
+  const [bottomTab, setBottomTab] = useState<"payment" | "discount" | "settlement" | "warehouse" | "costCenters">("discount");
   const [warehouseMode, setWarehouseMode] = useState<"single" | "per-item">("single");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
