@@ -60,3 +60,11 @@ test("invoice output consumes the selected template paper, color, visibility and
   assert.match(source, /selectedTemplate\?\.footerText/);
   assert.match(source, /orientationClass/);
 });
+
+
+test("printed invoices reserve a visible QR placeholder without pretending it is a real tax QR", async () => {
+  const source = await readFile(new URL("../components/invoice-management-screen.tsx", import.meta.url), "utf8");
+  assert.match(source, /rrr-invoice-paper-qr-placeholder/);
+  assert.match(source, /مكان باركود<br\/>QR الفاتورة/);
+  assert.match(source, /مكان رمز QR الحقيقي للفاتورة/);
+});
