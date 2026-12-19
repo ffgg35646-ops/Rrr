@@ -5052,6 +5052,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           throw new Error("تم تجاوز حد ائتمان العميل. قلّل المبلغ الآجل أو سجّل تحصيلًا قبل إصدار الفاتورة.");
         }
       }
+      const gatedInvoiceLines: Array<{branchId:string;type:"استلام"|"صرف";itemId:string;variantId?:string;quantity:number}> = [];
       doc.cart.forEach((line) => {
         const item = findItem(state, line.itemId, isReturn);
         if (item.kind === "service") return;
@@ -5059,12 +5060,34 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const lineBranchId = String(line.branchId || branchId);
         if (item.variants?.length && !line.variantId) throw new Error("اختر المقاس واللون للصنف " + item.n + " قبل تسجيل الحركة.");
         if (line.variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف.");
+        const quantity = Number(line.q) * Number(line.unitFactor || 1);
+        const warehouse = state.branches.find(entry => entry.id === lineBranchId);
+        const movementType = stockDirection > 0 ? "استلام" : "صرف";
+        const requiresApproval = Boolean(warehouse && (stockDirection > 0 ? warehouse.receiveApproval : warehouse.issueApproval));
+        if (requiresApproval) {
+          gatedInvoiceLines.push({branchId:lineBranchId,type:movementType,itemId:item.id,...(variant?{variantId:variant.id}:{}),quantity});
+          return;
+        }
         if (variant) {
-          variant.stock[lineBranchId] = Number(variant.stock[lineBranchId] || 0) + stockDirection * Number(line.q) * Number(line.unitFactor || 1);
+          variant.stock[lineBranchId] = Number(variant.stock[lineBranchId] || 0) + stockDirection * quantity;
           item.stock[lineBranchId] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[lineBranchId] || 0), 0);
-        } else item.stock[lineBranchId] = Number(item.stock[lineBranchId] || 0) + stockDirection * Number(line.q) * Number(line.unitFactor || 1);
+        } else item.stock[lineBranchId] = Number(item.stock[lineBranchId] || 0) + stockDirection * quantity;
         const detail = (variant ? party.n + " · " + variant.color + " · " + variant.size + (variant.model ? " · " + variant.model : "") : party.n) + " · " + (line.unit || item.unit || "وحدة");
-        addStockMovement(state, operation, item, lineBranchId, stockDirection * Number(line.q) * Number(line.unitFactor || 1), doc.name, detail, docDate, String(doc.id || operation.id));
+        addStockMovement(state, operation, item, lineBranchId, stockDirection * quantity, doc.name, detail, docDate, String(doc.id || operation.id));
+      });
+      const gatedGroups = new Map<string, typeof gatedInvoiceLines>();
+      gatedInvoiceLines.forEach(line => { const key = line.branchId + "::" + line.type; gatedGroups.set(key,[...(gatedGroups.get(key)||[]),line]); });
+      gatedGroups.forEach((lines,key) => {
+        const [warehouseId,type] = key.split("::");
+        const warehouse = state.branches.find(entry => entry.id === warehouseId);
+        state.stockRequests.unshift({
+          id: String(doc.id || operation.id) + ":stock:" + warehouseId + ":" + type,
+          code: String(doc.code || doc.id || operation.id), branchId: warehouseId, type,
+          source: (doc.code || doc.name) + " · " + doc.name, note: "إذن مرتبط بفاتورة " + String(doc.code || doc.id),
+          date: docDate, requestedBy: String(doc.createdBy || ""), sourceDocumentId: String(doc.id || operation.id),
+          lines: lines.map(line => ({itemId:line.itemId,...(line.variantId?{variantId:line.variantId}:{}),quantity:line.quantity,approvedQuantity:0})),
+          status: "في انتظار الإذن", storekeeperIds: warehouse?.storekeeperIds || []
+        });
       });
       if (!isReturn && paymentParts) {
         paymentParts.forEach((part) => {
