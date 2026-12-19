@@ -2711,6 +2711,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [manualStockNote, setManualStockNote] = useState("");
     const [manualStockLines, setManualStockLines] = useState<Array<{ itemId: string; variantId: string; unitId: string; quantity: string; unitCost: string }>>([{ itemId: activeItems.find((item) => item.kind !== "service")?.id || "", variantId: "", unitId: "base", quantity: "1", unitCost: "" }]);
     const [selectedStockDocumentId, setSelectedStockDocumentId] = useState("");
+    const [approvalQuantities, setApprovalQuantities] = useState<Record<string,string>>({});
     const [compositionItemId, setCompositionItemId] = useState(activeItems.find((item) => item.kind === "composite")?.id || "");
     const [compositionQuantity, setCompositionQuantity] = useState("1");
     const [compositionNote, setCompositionNote] = useState("");
@@ -2746,6 +2747,12 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         setSource(""); setNote(""); setMovementLines([{ itemId: trackedItems[0]?.id || "", quantity: "1" }]);
       }
     };
+    const approveStockRequest = async (request: ShopSnapshot["stockRequests"][number], acceptAll: boolean) => {
+      const approvedQuantities = request.lines.map((line,index) => acceptAll ? Math.max(0, Number(line.quantity) - Number(line.approvedQuantity || 0)) : Math.max(0, Number(approvalQuantities[request.id + ":" + index] || 0)));
+      if (!approvedQuantities.some(quantity => quantity > 0)) return feedback("أدخل الكمية المطلوب اعتمادها لكل بند.", "error");
+      if (await run("stock.request.approve", { requestId: request.id, decidedBy: username || "", approvedQuantities })) setApprovalQuantities(old => Object.fromEntries(Object.entries(old).filter(([key]) => !key.startsWith(request.id + ":"))));
+    };
+    const updateWarehouseApproval = async (branch: ShopSnapshot["branches"][number], patch: Record<string, unknown>) => run("branch.save", { branch: { ...branch, ...patch } });
     const nextManualStockCode = (date: string) => { const prefix = String(date).slice(2, 4) + "-1-"; const used = snapshot.stockRequests.filter((request) => request.manual).map((request) => String(request.code || "")).filter((code) => code.startsWith(prefix)).map((code) => Number(code.slice(prefix.length))).filter((number) => Number.isSafeInteger(number) && number > 0); return prefix + String(Math.max(0, ...used) + 1).padStart(6, "0"); };
     const submitManualStockDocument = async (event: FormEvent) => {
       event.preventDefault();
