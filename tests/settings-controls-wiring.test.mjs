@@ -57,6 +57,10 @@ test("branch product and partner lists are assigned to records and filter branch
   assert.match(invoice, /selectableParties = useMemo\(\(\) => parties\.filter/);
   assert.match(hrms, /settings\.workdayHours/);
   assert.match(hrms, /configuredItems\.filter/);
+  assert.match(workspace, /purchaseItems = activeItems\.filter/);
+  assert.match(workspace, /quoteItems = activeItems\.filter/);
+  assert.match(workspace, /purchaseBranchPartnerList/);
+  assert.match(workspace, /quoteBranchPartnerList/);
 });
 
 test("base currency setting changes ERP and invoice currency labels", async () => {
