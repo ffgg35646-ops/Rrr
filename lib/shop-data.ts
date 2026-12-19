@@ -145,7 +145,7 @@ export type HRMSRecord = {
   start?: string; end?: string; graceMinutes?: number; kind?: string; interviewDate?: string; stage?: string; score?: number; evaluator?: string; notes?: string;
   paymentAccount?: number; paymentMethod?: string; autoPayrollDeduct?: string; installmentAmount?: number;
   repayments?: Array<{ id: string; date: string; amount: number; account: number; method: string; note?: string; source?: string; payrollId?: string }>;
-  loanDeductions?: Array<{ loanId: string; amount: number }>; gross?: number;
+  loanDeductions?: Array<{ loanId: string; amount: number }>; gross?: number; paidAmount?: number; payments?: Array<{ id: string; amount: number; account: number; method?: string; date?: string; journalId?: string }>;
   salaryItems?: Array<{ id?: string; name: string; kind: "earning" | "deduction"; calculationType?: "fixed" | "percentage"; amount: number }>;
   contractNo?: string; runCriteria?: string; runBranch?: string; runDepartment?: string; halfDay?: boolean;
   durationMonths?: number; startDate?: string; endDate?: string; firstInstallmentDate?: string; autoRenew?: string; annualLeaveDays?: number; deductAnnualBalance?: string;
@@ -3800,6 +3800,84 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const existing = rows.findIndex((row) => row.id === record.id);
       if (existing >= 0) rows[existing] = { ...rows[existing], ...record };
       else rows.unshift(record);
+      break;
+    }
+    case "hrms.payroll.payment": {
+      const requested = Array.isArray(payload.payments) ? payload.payments as Array<{recordId:string;amount:number;account:number;method?:string}> : [];
+      if (!requested.length) throw new Error("حدد قسيمة راتب واحدة على الأقل للدفع.");
+      const unique = new Set<string>();
+      const prepared = requested.map((item) => {
+        const record = state.hrms.payroll.find((row) => row.id === String(item.recordId || ""));
+        const amount = Math.round(Number(item.amount) * 100) / 100;
+        const account = Number(item.account);
+        if (!record || !["معتمد", "مدفوع جزئيًا"].includes(String(record.status || ""))) throw new Error("الدفع متاح للقسائم المعتمدة أو المدفوعة جزئيًا فقط.");
+        if (unique.has(record.id)) throw new Error("لا يمكن تكرار القسيمة نفسها في عملية الدفع.");
+        unique.add(record.id);
+        const remaining = Math.round((Number(record.net || 0) - Number(record.paidAmount || 0)) * 100) / 100;
+        if (!Number.isFinite(amount) || amount <= 0 || amount > remaining + 0.001) throw new Error("قيمة الدفع يجب أن تكون أكبر من صفر ولا تتجاوز المتبقي للقسيمة.");
+        if (!Number.isInteger(account) || account < 0 || account > 2 || amount > state.balances[account]) throw new Error("رصيد أحد الحسابات المختارة لا يكفي لإتمام الدفع.");
+        return { record, amount, account, method: String(item.method || "تحويل بنكي"), remaining };
+      });
+      for (const item of prepared) {
+        const {record, amount, account, method} = item;
+        if (!state.journalEntries.some((entry) => entry.id === "payroll-accrual:" + record.id)) {
+          postHrmsPayrollAccrualJournal(state, operation, record);
+        }
+        const paymentOperation = {...operation, id: operation.id + "-" + record.id + "-" + String((Array.isArray(record.payments) ? record.payments.length : 0) + 1)};
+        state.balances[account] -= amount;
+        addLedger(state, paymentOperation, account, -amount, "صرف راتب " + String(record.month || ""));
+        addTransaction(state, paymentOperation, "صرف مرتبات", "مسير " + String(record.month || ""), account, amount);
+        postHrmsPayrollSettlementJournal(state, paymentOperation, account, amount, "سداد رواتب مستحقة " + String(record.month || "") + " · " + String(record.employeeId || ""));
+        const payments = Array.isArray(record.payments) ? record.payments as Array<Record<string, unknown>> : [];
+        const payment = {id: paymentOperation.id, amount, account, method, date: String(payload.date || today()), journalId: paymentOperation.id};
+        record.payments = [...payments, payment] as HRMSRecord["payments"];
+        record.paidAmount = Math.round((Number(record.paidAmount || 0) + amount) * 100) / 100;
+        record.status = record.paidAmount + 0.001 >= Number(record.net || 0) ? "تم الصرف" : "مدفوع جزئيًا";
+      }
+      break;
+    }
+    case "hrms.payroll.payment.delete": {
+      const record = state.hrms.payroll.find((row) => row.id === String(payload.recordId || ""));
+      if (!record) throw new Error("قسيمة الراتب غير موجودة.");
+      const payments = Array.isArray(record.payments) ? record.payments as Array<Record<string, unknown>> : [];
+      const payment = payments.find((entry) => entry.id === String(payload.paymentId || ""));
+      if (!payment) throw new Error("دفعة الراتب غير موجودة أو سبق حذفها.");
+      const journal = state.journalEntries.find((entry) => entry.id === String(payment.journalId || payment.id));
+      if (!journal || state.journalEntries.some((entry) => entry.reversalOf === journal.id)) throw new Error("تعذر عكس قيد الدفعة أو سبق عكسه.");
+      const accountIndex = Number(payment.account);
+      if (!Number.isInteger(accountIndex) || accountIndex < 0 || accountIndex > 2) throw new Error("حساب الدفعة غير معروف.");
+      const amount = Number(payment.amount || 0);
+      state.balances[accountIndex] += amount;
+      const reversalId = operation.id;
+      appendBalancedJournal(state, {id:reversalId,no:"HR-PAY-R-"+reversalId.slice(0,12),date:today(),description:"عكس دفعة راتب "+String(record.month||""),source:"عكس صرف رواتب",lines:journal.lines.map(line=>({...line,debit:line.credit,credit:line.debit,note:"عكس "+line.note})),total:journal.total,status:"تمت",createdAt:operation.createdAt||nowIso(),sourceDocumentId:record.id,reversalOf:journal.id,autoGenerated:true});
+      addLedger(state, operation, accountIndex, amount, "عكس دفعة راتب " + String(record.month || ""));
+      record.payments = payments.filter(entry => entry.id !== payment.id) as HRMSRecord["payments"];
+      record.paidAmount = Math.max(0, Math.round((Number(record.paidAmount || 0) - amount) * 100) / 100);
+      record.status = "معتمد";
+      break;
+    }
+    case "hrms.payroll.unapprove": {
+      const record = state.hrms.payroll.find((row) => row.id === String(payload.recordId || ""));
+      if (!record || !["معتمد", "مدفوع جزئيًا"].includes(String(record.status || ""))) throw new Error("لا يمكن إلغاء اعتماد هذه القسيمة.");
+      if (Number(record.paidAmount || 0) > 0 || (Array.isArray(record.payments) && record.payments.length)) throw new Error("احذف دفعات القسيمة أولًا قبل إلغاء الاعتماد.");
+      const journal = state.journalEntries.find((entry) => entry.id === "payroll-accrual:" + record.id);
+      if (journal) {
+        if (state.journalEntries.some((entry) => entry.reversalOf === journal.id)) throw new Error("سبق عكس قيد استحقاق الراتب.");
+        const reversalId = operation.id;
+        appendBalancedJournal(state, {id:reversalId,no:"HR-AC-R-"+reversalId.slice(0,12),date:today(),description:"عكس استحقاق راتب "+String(record.month||""),source:"عكس استحقاق رواتب",lines:journal.lines.map(line=>({...line,debit:line.credit,credit:line.debit,note:"عكس "+line.note})),total:journal.total,status:"تمت",createdAt:operation.createdAt||nowIso(),sourceDocumentId:record.id,reversalOf:journal.id,autoGenerated:true});
+        state.exp = Math.max(0, Math.round((state.exp - Number(record.gross ?? (Number(record.basic||0)+Number(record.allowances||0)))) * 100) / 100);
+      }
+      record.status = "مسودة";
+      record.paidAmount = 0;
+      break;
+    }
+    case "hrms.payroll.run.delete": {
+      const runId = String(payload.runId || "");
+      const records = state.hrms.payroll.filter((row) => row.runId === runId);
+      if (!runId || !records.length) throw new Error("مسير الرواتب غير موجود.");
+      if (records.some((record) => record.status !== "مسودة" || Number(record.paidAmount || 0) > 0 || (Array.isArray(record.payments) && record.payments.length))) throw new Error("أعد القسائم إلى مسودة واحذف جميع الدفعات قبل حذف المسير.");
+      if (records.some((record) => state.journalEntries.some((entry) => entry.id === "payroll-accrual:" + record.id && !state.journalEntries.some((reverse) => reverse.reversalOf === entry.id)))) throw new Error("يوجد قيد استحقاق غير معكوس؛ ألغ اعتماد القسائم أولًا.");
+      state.hrms.payroll = state.hrms.payroll.filter((row) => row.runId !== runId);
       break;
     }
     case "hrms.status": {
