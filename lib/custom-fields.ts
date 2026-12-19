@@ -70,7 +70,9 @@ export function resolveCustomFieldTemplate(
     /\{\{#if\s+invoice\.custom_fields\.([a-z0-9_-]+)\s*\}\}([\s\S]*?)\{\{\/if\}\}/gi,
     (_match, key: string, body: string) => {
       const value = resolve(key).trim();
-      return value && value.toLowerCase() !== "false" && value !== "0" ? body : "";
+      const field = definitions.find((entry) => entry.key === key || entry.id === key);
+      const hasValue = field?.type === "مربع تحديد" ? value.toLowerCase() === "true" : Boolean(value);
+      return hasValue ? body : "";
     },
   );
   return conditional.replace(/\{\{invoice\.custom_fields\.([a-z0-9_-]+)\}\}/gi, (_match, key: string) => resolve(key));
