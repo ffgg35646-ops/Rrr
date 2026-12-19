@@ -11,6 +11,7 @@ export type ShopItem = {
   id: string; code: string; n: string; bar: string; cat: string; unit: string;
   cost: number; price: number; min: number; minimumSalePrice?: number; stock: Record<string, number>; variants?: ItemVariant[]; off?: boolean;
   kind?: "stock" | "service" | "composite"; productList?: string;
+  description?: string; imageDataUrl?: string; taxId?: string;
   components?: Array<{ itemId: string; variantId?: string; quantity: number }>;
 };
 export type PartyContact = { name: string; phone: string; email: string };
