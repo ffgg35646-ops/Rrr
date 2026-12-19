@@ -89,7 +89,14 @@ export async function GET(request: Request) {
     const identityError = await validateWebIdentity(identity, db, false);
     if (identityError) return NextResponse.json({ error: identityError }, { status: 403 });
     const record = await db.collection<SyncModeRecord>("sync_modes").findOne({ _id: identity.storeId });
-    const linkedDevice = await db.collection("device_links").findOne({
+    const linkedDevice = await db.collection("license_devices").findOne({
+      platform: "windows",
+      accountId: identity.accountId,
+      storeId: identity.storeId,
+      activatedAt: { $exists: true },
+      linkStatus: "linked",
+      blockedAt: { $exists: false }
+    }) || await db.collection("device_links").findOne({
       accountId: identity.accountId,
       storeId: identity.storeId,
       status: "active",
@@ -146,7 +153,14 @@ export async function POST(request: Request) {
     }
 
     if (requestedMode.startsWith("auto-")) {
-      const linked = await db.collection("device_links").findOne({
+      const linked = await db.collection("license_devices").findOne({
+        platform: "windows",
+        accountId: identity.accountId,
+        storeId: identity.storeId,
+        activatedAt: { $exists: true },
+        linkStatus: "linked",
+        blockedAt: { $exists: false }
+      }) || await db.collection("device_links").findOne({
         accountId: identity.accountId,
         storeId: identity.storeId,
         status: "active",
@@ -196,7 +210,14 @@ export async function POST(request: Request) {
       }
     }
 
-    const linkedAfterSave = await db.collection("device_links").findOne({
+    const linkedAfterSave = await db.collection("license_devices").findOne({
+      platform: "windows",
+      accountId: identity.accountId,
+      storeId: identity.storeId,
+      activatedAt: { $exists: true },
+      linkStatus: "linked",
+      blockedAt: { $exists: false }
+    }) || await db.collection("device_links").findOne({
       accountId: identity.accountId,
       storeId: identity.storeId,
       status: "active",
