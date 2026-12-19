@@ -2468,14 +2468,29 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       ? preferences.inventory as Record<string, unknown>
       : {};
     const defaultPosTaxId = String(posInventorySettings.defaultTaxId || "");
-    const paymentTreasuriesForMethod = (method: { accountType?: string; treasuryId?: string }, targetBranchId: string) =>
-      snapshot.treasuries.filter((treasury) =>
+    const activeCashierShiftForPos = snapshot.cashierShifts.find((shift) =>
+      shift.cashier === username && shift.branchId === branchId && shift.status === "مفتوحة"
+    );
+    const paymentTreasuriesForMethod = (method: { accountType?: string; treasuryId?: string }, targetBranchId: string) => {
+      const activeShiftForBranch = snapshot.cashierShifts.find((shift) =>
+        shift.cashier === username && shift.branchId === targetBranchId && shift.status === "مفتوحة"
+      );
+      const options = snapshot.treasuries.filter((treasury) =>
         treasury.active && treasury.branchId === targetBranchId && treasury.receive &&
         (method.accountType === "الحسابات البنكية" ? treasury.type === "bank" :
           method.accountType === "الخزائن النقدية" ? treasury.type === "cash" : false)
       ).filter((treasury) => !method.treasuryId || treasury.id === method.treasuryId);
+      return method.accountType === "الخزائن النقدية" && activeShiftForBranch?.posTreasuryId
+        ? options.filter((treasury) => treasury.id === activeShiftForBranch.posTreasuryId)
+        : options;
+    };
     const buildPosPayment = (method: typeof posPaymentMethodsForUI[number], amount: number): Payment => {
-      const treasury = method.treasuryId ? snapshot.treasuries.find((entry) => entry.id === method.treasuryId && entry.active) : undefined;
+      const activeShiftForBranch = snapshot.cashierShifts.find((shift) =>
+        shift.cashier === username && shift.branchId === branchId && shift.status === "مفتوحة"
+      );
+      const treasuryId = method.accountType === "الخزائن النقدية" && activeShiftForBranch?.posTreasuryId
+        ? activeShiftForBranch.posTreasuryId : method.treasuryId;
+      const treasury = treasuryId ? snapshot.treasuries.find((entry) => entry.id === treasuryId && entry.active) : undefined;
       return {
         account: resolvePaymentAccount(method) as 0 | 1 | 2, amount,
         paymentMethodId: method.id, methodName: method.name,
@@ -2606,7 +2621,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         const method = posPaymentMethodsForUI.find((entry) => entry.id === payment.paymentMethodId) ||
           posPaymentMethodsForUI.find((entry) => resolvePaymentAccount(entry) === payment.account);
         if (payment.paymentMethodId && !method) return feedback("إحدى طرق الدفع لم تعد متاحة في إعدادات نقاط البيع.", "error");
-        if (method?.treasuryId && payment.treasuryId !== method.treasuryId) return feedback("الحساب المختار لا يطابق الحساب الثابت لطريقة " + method.name + ".", "error");
+        const usesDeviceTill = payment.account === 0 && Boolean(activeShift.posTreasuryId) && payment.treasuryId === activeShift.posTreasuryId;
+        if (method?.treasuryId && payment.treasuryId !== method.treasuryId && !usesDeviceTill) return feedback("الحساب المختار لا يطابق الحساب الثابت لطريقة " + method.name + ".", "error");
         const treasuryId = method?.treasuryId || payment.treasuryId || "";
         const options = method ? paymentTreasuriesForMethod(method, branchId) : [];
         if (method && !method.treasuryId && options.length && !treasuryId) return feedback("اختر الخزينة أو الحساب البنكي لطريقة " + method.name + ".", "error");
@@ -2676,7 +2692,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       update({ payments: [...cart.payments, buildPosPayment(method, Math.max(0, total - paid))] });
     return <div className="pos-shell">
       <style>{".pos-shell{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:12px;min-height:calc(100vh - 170px)}.pos-main,.pos-side{background:var(--erp-card,#fff);border:1px solid var(--erp-line,#e5e7eb);border-radius:12px;min-width:0;overflow:hidden}.pos-main{display:flex;flex-direction:column}.pos-tabs,.pos-cart-tabs{display:flex;gap:6px;flex-wrap:wrap;padding:10px;background:var(--erp-soft,#f4f6fb)}.pos-tabs button,.pos-cart-tabs button,.pos-chip{border:1px solid var(--erp-line,#e5e7eb);border-radius:8px;padding:8px 12px;background:var(--erp-card,#fff);cursor:pointer}.pos-tabs button.active,.pos-cart-tabs button.active{background:var(--erp-primary,#4f46e5);color:#fff}.pos-content{padding:12px;overflow:auto;flex:1}.pos-toolbar{display:grid;grid-template-columns:1fr 190px;gap:8px}.pos-products{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:9px;margin-top:12px}.pos-product{border:1px solid var(--erp-line,#e5e7eb);border-radius:10px;padding:12px;text-align:right;background:var(--erp-card,#fff);cursor:pointer;display:grid;gap:6px}.pos-product:disabled{opacity:.45;cursor:not-allowed}.pos-product strong{color:var(--erp-primary,#4f46e5)}.pos-categories{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.pos-chip.active{background:var(--erp-soft,#eef2ff);border-color:var(--erp-primary,#4f46e5)}.pos-side{display:flex;flex-direction:column}.pos-cart-list{padding:8px;overflow:auto;flex:1;min-height:170px}.pos-line{display:grid;grid-template-columns:1fr auto;gap:8px;padding:10px;border-bottom:1px solid var(--erp-line,#e5e7eb);cursor:pointer}.pos-line.active{background:var(--erp-soft,#eef2ff)}.pos-line small{display:block;color:var(--erp-muted,#667085);margin-top:4px}.pos-actions{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;padding:8px}.pos-actions button{padding:8px 3px}.pos-total{display:flex;justify-content:space-between;padding:9px 12px;border-top:1px solid var(--erp-line,#e5e7eb)}.pos-pay{margin:8px;background:#16a34a;color:white;border:0;border-radius:9px;padding:14px;font-weight:700;font-size:17px;cursor:pointer}.pos-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.pos-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px;border-bottom:1px solid var(--erp-line,#e5e7eb)}.pos-modal{position:fixed;z-index:1000;inset:0;background:#0008;display:flex;align-items:flex-start;justify-content:center;padding:24px;overflow:auto}.pos-dialog{width:min(760px,100%);background:var(--erp-card,#fff);color:var(--erp-text,#202938);border-radius:12px;padding:18px;box-shadow:0 15px 50px #0003}.pos-payment{display:grid;grid-template-columns:1fr 160px 70px;gap:8px;align-items:center;margin:8px 0}.pos-receipt{max-width:360px;margin:auto;background:#fff;color:#111;padding:18px;font-size:13px}.pos-receipt table{width:100%;border-collapse:collapse}.pos-receipt td,.pos-receipt th{border-bottom:1px solid #ddd;padding:6px 3px;text-align:right}.pos-muted{color:var(--erp-muted,#667085)}@media(max-width:850px){.pos-shell{grid-template-columns:1fr}.pos-toolbar{grid-template-columns:1fr}}@media print{body *{visibility:hidden!important}.pos-receipt-sheet,.pos-receipt-sheet *{visibility:visible!important}.pos-receipt-sheet{position:fixed!important;inset:0 auto auto 0!important;width:80mm!important;max-width:80mm!important;margin:0!important;padding:8px!important;box-shadow:none!important}.pos-receipt-toolbar{display:none!important}.pos-receipt-modal,.pos-receipt-dialog,.pos-receipt-stage{position:static!important;display:block!important;width:auto!important;max-width:none!important;margin:0!important;padding:0!important;background:#fff!important;box-shadow:none!important;overflow:visible!important}}"} </style>
-      <div className="pos-main">{!activeShift && <div className="erp-message">لا توجد وردية مفتوحة للكاشير الحالي في هذا الفرع؛ افتح وردية قبل تسجيل أي عملية بيع.</div>}<div className="pos-tabs"><button className={tab === "products" ? "active" : ""} onClick={() => setTab("products")}>المنتجات</button><button className={tab === "customers" ? "active" : ""} onClick={() => setTab("customers")}>العميل</button><button className={tab === "invoices" ? "active" : ""} onClick={() => setTab("invoices")}>الفواتير</button></div>
+      <div className="pos-main">{!activeShift && <div className="erp-message">لا توجد وردية مفتوحة للكاشير الحالي في هذا الفرع؛ افتح وردية قبل تسجيل أي عملية بيع.</div>}{activeShift && <div className="erp-message">الجلسة: {activeShift.code || activeShift.id.slice(-8)} · الجهاز: {activeShift.deviceName || "غير محدد"} · صندوق النقدية: {activeShift.posTreasuryName || "حسب طريقة الدفع"}</div>}<div className="pos-tabs"><button className={tab === "products" ? "active" : ""} onClick={() => setTab("products")}>المنتجات</button><button className={tab === "customers" ? "active" : ""} onClick={() => setTab("customers")}>العميل</button><button className={tab === "invoices" ? "active" : ""} onClick={() => setTab("invoices")}>الفواتير</button></div>
         <div className="pos-content">
           {tab === "products" && <><div className="pos-toolbar"><TextInput value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { const barcode = search.trim();
                 const parent = activeItems.find((x) => x.bar === barcode || x.code.toLowerCase() === barcode.toLowerCase());
@@ -2703,7 +2719,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       {payOpen && <div className="pos-modal"><div className="pos-dialog"><h2>إتمام عملية البيع</h2><Field label="العميل"><SelectInput value={cart.partyId} onChange={(e) => update({ partyId: e.target.value })}><option value="">اختر العميل</option>{selectablePosParties.map((x) => <option key={x.id} value={x.id}>{x.n}</option>)}</SelectInput></Field><div className="pos-grid">{posPaymentMethodsForUI.map((method) => <button key={method.id} onClick={() => addPay(method)}>+ {method.name}</button>)}<button onClick={() => update({payments:[]})}>مسح الدفعات</button></div>{cart.payments.map((x,i) => {
         const method=posPaymentMethodsForUI.find((entry)=>entry.id===x.paymentMethodId)||posPaymentMethodsForUI.find((entry)=>resolvePaymentAccount(entry)===x.account);
         const treasuryOptions=method?paymentTreasuriesForMethod(method,branchId):[];
-        const fixedTreasury=method?.treasuryId?snapshot.treasuries.find((entry)=>entry.id===method.treasuryId):undefined;
+        const fixedTreasury=x.treasuryId?snapshot.treasuries.find((entry)=>entry.id===x.treasuryId):method?.treasuryId?snapshot.treasuries.find((entry)=>entry.id===method.treasuryId):undefined;
         return <div className="pos-payment" key={i} style={{gridTemplateColumns:"minmax(150px,1fr) minmax(150px,1fr) 110px 70px",flexWrap:"wrap"}}>
           <SelectInput value={method?.id||""} onChange={(e) => {
             const next=posPaymentMethodsForUI.find((entry)=>entry.id===e.target.value)||posPaymentMethodsForUI[0];
