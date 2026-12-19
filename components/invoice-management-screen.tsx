@@ -981,6 +981,10 @@ export default function InvoiceManagementScreen(props: Props) {
     const orientationClass = selectedTemplate?.orientation === "عرضي" ? " landscape" : "";
     return <article className={"rrr-invoice-print-document" + (isThermal ? " thermal" : paperSizeClass) + orientationClass} key={doc.id} style={{borderTop:"4px solid "+accentColor}}>
       <header className="rrr-invoice-paper-head">
+        <div className="rrr-invoice-paper-qr-placeholder" aria-label="مكان رمز QR الخاص بالفاتورة" title="مكان مخصص لرمز QR الحقيقي للفاتورة" style={{width:isThermal?72:88,height:isThermal?72:88,minWidth:isThermal?72:88,border:"1px dashed #8b8b8b",display:"grid",placeItems:"center",textAlign:"center",padding:5,boxSizing:"border-box",color:"#555",fontSize:10,lineHeight:1.35,background:"#fff"}}>
+          <span style={{fontSize:20,lineHeight:1}}>▦</span>
+          <span>مكان باركود<br/>QR الفاتورة</span>
+        </div>
         {showCompany && (companyLogo || companyName || commercialRegistration || (showTaxNumbers && companyTaxNumber)) && <div className="rrr-invoice-paper-company">
           {companyLogo && <img src={companyLogo} alt="شعار الشركة" />}
           {companyName && <h1>{companyName}</h1>}
