@@ -13,7 +13,7 @@ test("POS allowed payment methods are selected in settings and enforced in every
   assert.match(settings, /يجب إبقاء طريقة دفع واحدة على الأقل مفعّلة/);
   assert.match(workspace, /posPaymentMethodsForUI = filteredPosPaymentMethods\.length \? filteredPosPaymentMethods : paymentMethodsForUI/);
   const start = workspace.indexOf("function PosScreen()");
-  const end = workspace.indexOf("\\n  function ", start + 10);
+  const end = workspace.indexOf("\n  function ", start + 10);
   const pos = workspace.slice(start, end);
   assert.ok(pos.length > 0);
   assert.match(pos, /posPaymentMethodsForUI\.map\(\(method\)/);
@@ -40,4 +40,28 @@ test("invoice number setting controls one editable field, without a duplicate in
   const fields = invoice.match(/<Field label="رقم الفاتورة"><input value=\{invoiceCode\}/g) || [];
   assert.equal(fields.length, 1);
   assert.match(invoice, /readOnly=\{!canEditInvoiceNo\}/);
+});
+
+test("branch product and partner lists are assigned to records and filter branch transaction choices", async () => {
+  const [model, hrms] = await Promise.all([
+    readFile(new URL("../lib/shop-data.ts", import.meta.url), "utf8"),
+    readFile(new URL("../components/hrms-screen.tsx", import.meta.url), "utf8"),
+  ]);
+  assert.match(model, /productList\?: string/);
+  assert.match(model, /partnerList\?: string/);
+  assert.match(workspace, /value=\{String\(form\.productList \|\| ""\)\}/);
+  assert.match(workspace, /value=\{partnerList\}/);
+  assert.match(workspace, /selectablePosProducts = products\.filter/);
+  assert.match(workspace, /selectablePosParties = activeParties\.filter/);
+  assert.match(invoice, /selectableItems = useMemo\(\(\) => items\.filter/);
+  assert.match(invoice, /selectableParties = useMemo\(\(\) => parties\.filter/);
+  assert.match(hrms, /settings\.workdayHours/);
+  assert.match(hrms, /configuredItems\.filter/);
+});
+
+test("base currency setting changes ERP and invoice currency labels", async () => {
+  const model = await readFile(new URL("../lib/shop-data.ts", import.meta.url), "utf8");
+  assert.match(model, /export function formatMoney\(value: number, currencyCode = "EGP"\)/);
+  assert.match(workspace, /formatMoneyBase\(value, baseCurrencyCode\)/);
+  assert.match(invoice, /money\(value, currencyCode\)/);
 });
