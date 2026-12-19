@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { applyShopOperation, createDefaultSnapshot } from "../lib/shop-data.ts";
+import { applyShopOperation, createDefaultSnapshot, getAvailableReturnQuantity } from "../lib/shop-data.ts";
 
 const at = "2026-12-16T12:00:00.000Z";
 const op = (id, type, payload) => ({ id, type, payload, createdAt: at });
@@ -270,4 +270,60 @@ test("invoice reducer enforces below-cost and minimum sale price settings", () =
   assert.throws(() => run(state, "sale-under-minimum-rejected", "invoice.create", { invoice: sale("sale-under-minimum-rejected", 6) }), /الحد الأدنى/);
   state = run(state, "sale-at-minimum-allowed", "invoice.create", { invoice: sale("sale-at-minimum-allowed", 7) });
   assert.equal(state.docs.some((entry) => entry.id === "sale-at-minimum-allowed"), true);
+});
+
+
+test("configured unit barcodes convert quote quantities into base stock units and support mixed-unit returns", () => {
+  let state = addStockItem(createDefaultSnapshot(), "unit-pack-item", "UNIT-PACK", 24, 5, "622000000097");
+  state = run(state, "unit-pack-save", "item.save", { item: {
+    ...state.items.find((item) => item.id === "unit-pack-item"),
+    units: [{ id: "unit-carton", name: "كرتونة", conversionFactor: 12, barcode: "622000000096", price: 120 }]
+  }});
+  state = run(state, "unit-pack-customer", "party.save", { party: {
+    id: "unit-pack-customer", n: "عميل الوحدات", phone: "", c: 1, bal: 0, branchId: "branch-main"
+  }});
+  state = run(state, "unit-pack-quote", "quote.save", { quote: {
+    id: "unit-pack-quote", code: "QT-UNIT-001", partyId: "unit-pack-customer", branchId: "branch-main",
+    cart: [{
+      itemId: "unit-pack-item", q: 1, p: 120, cost: 60, unit: "كرتونة",
+      unitId: "unit-carton", unitFactor: 12, unitBarcode: "622000000096", branchId: "branch-main"
+    }],
+    disc: 0, invoiceDiscountAmount: 0, taxAmount: 0, taxIncludedAmount: 0, total: 120,
+    date: "2026-12-16", status: "مفتوح", createdAt: at
+  }});
+  state = run(state, "unit-pack-convert", "quote.convert", {
+    quoteId: "unit-pack-quote", invoiceDate: "2026-12-16", pay: -1
+  });
+  const invoice = state.docs.find((doc) => doc.quoteId === "unit-pack-quote");
+  assert.equal(invoice.cart[0].unitId, "unit-carton");
+  assert.equal(invoice.cart[0].unitFactor, 12);
+  assert.equal(invoice.cart[0].unitBarcode, "622000000096");
+  assert.equal(invoice.cart[0].cost, 60);
+  assert.equal(state.items.find((item) => item.id === "unit-pack-item").stock["branch-main"], 12);
+  assert.equal(state.stockLog.find((entry) => entry.sourceDocumentId === invoice.id).quantity, -12);
+  assert.equal(getAvailableReturnQuantity(state, invoice.id, "unit-pack-item"), 12);
+
+  state = run(state, "unit-pack-return", "invoice.create", { invoice: {
+    id: "unit-pack-return", code: "RET-UNIT-001", name: "مرتجع مبيعات",
+    partyId: "unit-pack-customer", branchId: "branch-main",
+    cart: [{
+      itemId: "unit-pack-item", q: 6, p: 10, cost: 5, unit: "قطعة",
+      unitId: "base", unitFactor: 1, unitBarcode: "622000000097", branchId: "branch-main"
+    }],
+    disc: 0, taxAmount: 0, taxIncludedAmount: 0, total: 60, refId: invoice.id,
+    sellerId: null, pay: -1, reason: "إرجاع ست قطع", date: "2026-12-16", hour: 12, createdAt: at
+  }});
+  assert.equal(state.items.find((item) => item.id === "unit-pack-item").stock["branch-main"], 18);
+  assert.equal(getAvailableReturnQuantity(state, invoice.id, "unit-pack-item"), 6);
+});
+
+test("product unit conversion factor and barcode must be valid and unique", () => {
+  const state = addStockItem(createDefaultSnapshot(), "unit-validation", "UNIT-VALID", 10, 2, "622000000095");
+  const item = state.items.find((entry) => entry.id === "unit-validation");
+  assert.throws(() => run(state, "unit-zero-factor", "item.save", {
+    item: { ...item, units: [{ id: "bad-unit", name: "كرتونة", conversionFactor: 0, barcode: "622000000094" }] }
+  }), /معامل تحويل أكبر من صفر/);
+  assert.throws(() => run(state, "unit-duplicate-barcode", "item.save", {
+    item: { ...item, units: [{ id: "bad-unit", name: "كرتونة", conversionFactor: 12, barcode: "622000000095" }] }
+  }), /باركوداتها يجب أن تكون فريدة/);
 });
