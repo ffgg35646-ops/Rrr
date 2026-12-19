@@ -239,7 +239,7 @@ export type ShopSnapshot = {
     roles: Array<{ id: string; name: string; permissions: Record<string, { add: boolean; view: boolean; edit: boolean; delete: boolean; scope?: "الكل" | "الخاص به فقط"; viewPurchaseCost?: boolean }>; pages?: Record<string, boolean> }>;
     partnerLists: string[];
     productLists: string[];
-    generalTemplates: Array<{ id: string; name: string; base: string; language?: string; paperSize?: string; orientation?: string }>;
+    generalTemplates: Array<{ id: string; name: string; base: string; language?: string; paperSize?: string; orientation?: string; footerText?: string; signatureLeft?: string; signatureRight?: string; stampDataUrl?: string }>;
     invoiceTemplates: Array<{ id: string; name: string; base: string; language?: string; paperSize?: string; orientation?: string; accentColor?: string; footerText?: string; customContent?: string; showCompany?: boolean; showTaxNumbers?: boolean; showDiscount?: boolean; showNotes?: boolean; showJournal?: boolean }>;
     preferences?: Record<string, unknown>;
   };
