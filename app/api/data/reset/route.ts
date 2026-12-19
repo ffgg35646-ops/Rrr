@@ -46,9 +46,9 @@ async function resolveResetIdentity(request: Request): Promise<ResetIdentity | n
     storeId: String(device.storeId),
     active: { $ne: false },
     $or: [{ role: { $in: ["owner", "admin"] } }, { legacyOwner: true }]
-  }, { projection: { _id: 1 } }).limit(20).toArray();
+  }, { projection: { _id: 1, legacyOwner: 1 } }).limit(20).toArray();
   if (!activeAdmins.length) return null;
-  return { accountId: String(device.accountId), storeId: String(device.storeId) };
+  return { accountId: String(device.accountId), storeId: String(device.storeId), legacyOwner: activeAdmins.some(user => Boolean(user.legacyOwner)) };
 }
 
 export async function POST(request: Request) {
@@ -123,6 +123,7 @@ export async function POST(request: Request) {
           createdAt: now
         }, { session: mongoSession });
 
+        await db.collection("data_reset_markers").updateOne({ _id: identity.storeId }, { $set: { version: nextVersion, resetAt: now, accountId: identity.accountId } }, { upsert: true, session: mongoSession });
         await db.collection("data_reset_markers").updateOne({ _id: identity.storeId }, { $set: { version: nextVersion, resetAt: now, accountId: identity.accountId } }, { upsert: true, session: mongoSession });
         await db.collection("api_clients").deleteMany({ accountId: identity.accountId }, { session: mongoSession });
         await db.collection("public_menus").deleteMany({ storeId: identity.storeId }, { session: mongoSession });
