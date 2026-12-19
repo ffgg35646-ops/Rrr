@@ -624,3 +624,25 @@ test("branch and all-branch staff cannot create shared treasury vouchers", () =>
   assert.equal(canAccessBranchOperation(snapshot,allBranchAccess,voucher),false);
   assert.equal(canAccessBranchOperation(snapshot,{privileged:true},voucher),true);
 });
+
+
+test("product saves preserve purchase costs unless the role has explicit purchase-cost visibility", () => {
+  const snapshot = configuredSnapshot();
+  const incoming = {
+    id: "item-1", code: "100", n: "صنف معدل", bar: "", cat: "", unit: "قطعة",
+    cost: 999, price: 3, min: 0, stock: { "branch-main": 5 },
+    variants: [{ id: "variant-1", code: "100-A", bar: "123", color: "أحمر", size: "M", cost: 777, price: 4, min: 0, stock: {} }],
+    units: [{ id: "unit-1", name: "كرتونة", conversionFactor: 12, barcode: "456", cost: 555 }]
+  };
+  const restricted = restrictOperationForAccess(snapshot, access, operation("item.save", { item: incoming }));
+  assert.equal(restricted.payload.item.cost, 1);
+  assert.equal(restricted.payload.item.variants[0].cost, 0);
+  assert.equal(restricted.payload.item.units[0].cost, undefined);
+  assert.equal(restricted.payload.item.price, 3);
+
+  snapshot.systemSettings.roles[0].permissions["المخزون"].viewPurchaseCost = true;
+  const allowed = restrictOperationForAccess(snapshot, access, operation("item.save", { item: incoming }));
+  assert.equal(allowed.payload.item.cost, 999);
+  assert.equal(allowed.payload.item.variants[0].cost, 777);
+  assert.equal(allowed.payload.item.units[0].cost, 555);
+});
