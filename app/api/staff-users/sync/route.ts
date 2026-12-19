@@ -49,11 +49,10 @@ export async function GET(request: Request) {
   try {
     const access = await authorize(request);
     if ("error" in access) return NextResponse.json({ error: access.error }, { status: access.status });
-    const users = await access.db.collection("users").find({
+    const users = (await access.db.collection("users").find({
       accountId: access.accountId,
-      storeId: access.storeId,
-      role: { $nin: ["owner", "admin"] }
-    }).toArray();
+      storeId: access.storeId
+    }).toArray()).filter(user => !["owner", "admin"].includes(String(user.role || "").trim().toLowerCase()));
     return NextResponse.json({
       users: users.filter(user => typeof user.salt === "string" && typeof user.passwordHash === "string").map(user => ({
         id: String(user.shopUserId || user._id),
@@ -102,14 +101,11 @@ export async function POST(request: Request) {
         storeId: access.storeId,
         shopUserId: id
       });
+      const escapedUsername = username.replace(/[.*+?^\${}()|[\]\\]/g, "\\$&");
       const duplicate = await collection.findOne({
         $or: [
-          { username: { $regex: "^" + username.replace(/[.*+?^${}()|[\]\\]/g, "\\        accountId: access.accountId,
-        storeId: access.storeId,
-        username: { $regex: "^" + username.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$", $options: "i" },") + "$", $options: "i" } },
-          { email: { $regex: "^" + username.replace(/[.*+?^${}()|[\]\\]/g, "\\        accountId: access.accountId,
-        storeId: access.storeId,
-        username: { $regex: "^" + username.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$", $options: "i" },") + "$", $options: "i" } }
+          { username: { $regex: "^" + escapedUsername + "$", $options: "i" } },
+          { email: { $regex: "^" + escapedUsername + "$", $options: "i" } }
         ],
         ...(existing?._id ? { _id: { $ne: existing._id } } : {})
       });
