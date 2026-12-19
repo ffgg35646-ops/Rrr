@@ -20,7 +20,7 @@ const NAV = [
  {id:"api",label:"API Integration"},{id:"printer",label:"الطباعة"}
 ];
 const makeId=()=>typeof crypto!=="undefined"&&"randomUUID" in crypto?crypto.randomUUID():"setting-"+Date.now()+"-"+Math.random().toString(16).slice(2);
-const input:CSSProperties={width:"100%",padding:"10px 11px",border:"1px solid #d7deea",borderRadius:8,background:"#fff",color:"#253047",font:"inherit"};
+const input:CSSProperties={width:"100%",minWidth:0,maxWidth:"100%",boxSizing:"border-box",padding:"10px 11px",border:"1px solid #d7deea",borderRadius:8,background:"#fff",color:"#253047",font:"inherit"};
 const button:CSSProperties={padding:"9px 16px",border:0,borderRadius:8,background:"#3b3396",color:"#fff",cursor:"pointer",font:"inherit"};
 const card:CSSProperties={background:"#fff",border:"1px solid #e1e6ef",borderRadius:12,padding:20,display:"grid",gap:16};
 function Field({label,children}:{label:string;children:ReactNode}){return <label style={{display:"grid",gap:6,minWidth:0}}><span style={{fontWeight:600}}>{label}</span>{children}</label>}
@@ -145,10 +145,10 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession}:Pro
  const updateInvoiceTemplate=(id:string,changes:Partial<(typeof invoiceTemplates)[number]>)=>setInvoiceTemplates(old=>old.map(template=>template.id===id?{...template,...changes}:template));
  const addTextItem=(key:string,items:{id:string;name:string}[],name:string,extra:Record<string,unknown>={})=>{if(!name.trim())return;patch(key,[...items,{id:makeId(),name:name.trim(),...extra}]);setNewName("");};
  const row=(name:string,detail:ReactNode,remove?:()=>void)=><div key={name} style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,padding:"11px 0",borderBottom:"1px solid #edf0f5"}}><div><b>{name}</b><div style={{color:"#7b8496",marginTop:4}}>{detail}</div></div>{remove&&<button type="button" style={{...button,background:"#b42318"}} onClick={remove}>حذف</button>}</div>;
- return <div dir="rtl" style={{display:"grid",gap:16,color:"#344054",fontSize:13}}>
-  <div style={{display:"flex",gap:7,flexWrap:"wrap"}}>{NAV.filter(n=>!(offlineOnly&&n.id==="api")).map(n=><button type="button" key={n.id} onClick={()=>setTab(n.id)} style={{...button,background:tab===n.id?"#3b3396":"#eef0f6",color:tab===n.id?"#fff":"#475467",padding:"8px 11px"}}>{n.label}</button>)}</div>
+ return <div dir="rtl" style={{display:"grid",gap:16,color:"#344054",fontSize:13,minWidth:0,width:"100%"}}>
+  <div style={{display:"flex",gap:7,flexWrap:"wrap",minWidth:0}}>{NAV.filter(n=>!(offlineOnly&&n.id==="api")).map(n=><button type="button" key={n.id} onClick={()=>setTab(n.id)} style={{...button,background:tab===n.id?"#3b3396":"#eef0f6",color:tab===n.id?"#fff":"#475467",padding:"8px 11px"}}>{n.label}</button>)}</div>
   {notice&&<div role="status" style={{background:"#effaf3",border:"1px solid #b7e4c7",padding:11,borderRadius:8,color:"#18794e"}}>{notice}</div>}
-  {tab==="general"&&<section style={card}><h2>الإعدادات العامة</h2><div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:14}}>
+  {tab==="general"&&<section style={{...card,minWidth:0,width:"100%"}}><h2>الإعدادات العامة</h2><div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(min(100%,280px),320px))",justifyContent:"start",alignItems:"start",gridAutoRows:"minmax(min-content,auto)",gap:14,minWidth:0,width:"100%"}}>
    <Field label="اسم الشركة / المؤسسة *"><input style={input} value={String(general.companyName)} onChange={e=>updateObject("general",general,"companyName",e.target.value)}/></Field>
    <Field label="الدولة"><select style={input} value={String(general.country)} onChange={e=>updateObject("general",general,"country",e.target.value)}>{["جمهورية مصر العربية","المملكة العربية السعودية","الإمارات العربية المتحدة","دولة الكويت","دولة قطر","مملكة البحرين","سلطنة عُمان","الجمهورية اليمنية","المملكة الأردنية الهاشمية","دولة فلسطين","الجمهورية اللبنانية","الجمهورية العربية السورية","جمهورية العراق","الجمهورية الجزائرية الديمقراطية الشعبية","المملكة المغربية","الجمهورية التونسية","دولة ليبيا","جمهورية السودان","جمهورية الصومال الفيدرالية","جمهورية جيبوتي","جمهورية القمر المتحدة","الجمهورية الإسلامية الموريتانية"].map(country=><option key={country}>{country}</option>)}</select></Field>
    <Field label="العملة"><select style={input} value={baseCurrency} onChange={e=>setBaseCurrency(e.target.value)}>{currencies.map(currency=><option key={currency.code} value={currency.code}>{currency.code} · {currency.name}</option>)}</select></Field>
