@@ -323,9 +323,9 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
   const isPrivilegedRole = ["owner","admin","مدير النظام","المالك"].includes(currentRoleLower);
   const currentRolePermissions = snapshot.systemSettings.roles.find((entry) => entry.name === currentRoleName)?.permissions || {};
   const posSessionPermission = currentRolePermissions["جلسات نقاط البيع"] || currentRolePermissions["نقاط البيع"];
-  const canViewPosSessions = isPrivilegedRole || !posSessionPermission || posSessionPermission.view !== false;
-  const canAddPosSessions = isPrivilegedRole || !posSessionPermission || posSessionPermission.add !== false;
-  const canEditPosSessions = isPrivilegedRole || !posSessionPermission || posSessionPermission.edit !== false;
+  const canViewPosSessions = isPrivilegedRole || posSessionPermission?.view === true;
+  const canAddPosSessions = isPrivilegedRole || posSessionPermission?.add === true;
+  const canEditPosSessions = isPrivilegedRole || posSessionPermission?.edit === true;
   const activeParties = snapshot.parties.filter((party) => !party.off);
   const activeSellers = snapshot.sellers.filter((seller) => !seller.off);
   const preferences = snapshot.systemSettings.preferences || {};
