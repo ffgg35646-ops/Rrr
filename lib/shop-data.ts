@@ -3682,13 +3682,13 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           throw new Error("يوجد راتب أو بدل أو استقطاع غير صحيح بأحد عقود الموظفين.");
         }
         const loanDeductions = state.hrms.loans
-          .filter((loan) => loan.employeeId === employee.id && loan.status === "تم الصرف" &&
+          .filter((loan) => loan.employeeId === employee.id && ["تم الصرف", "مسدد جزئياً"].includes(String(loan.status || "")) &&
             String(loan.autoPayrollDeduct || "لا") === "نعم" &&
             Number(loan.remaining ?? Math.max(0, Number(loan.amount || 0) - Number(loan.paid || 0))) > 0 &&
-            String(loan.firstInstallmentDate || loan.date || "") <= dueDate)
+            String(loan.firstInstallmentDate || loan.date || "") <= month + "-31")
           .map((loan) => ({
             loanId: loan.id,
-            amount: Math.round(Math.min(Number(loan.monthly || 0), Number(loan.remaining ?? Math.max(0, Number(loan.amount || 0) - Number(loan.paid || 0)))) * 100) / 100
+            amount: Math.round(Math.min(Number(loan.installmentAmount ?? loan.monthly ?? (Number(loan.amount || 0) / Math.max(1, Number(loan.installments || 1)))), Number(loan.remaining ?? Math.max(0, Number(loan.amount || 0) - Number(loan.paid || 0)))) * 100) / 100
           }))
           .filter((row) => row.amount > 0);
         const monthStartValue = month + "-01";
@@ -3886,7 +3886,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
             const paid = Math.round((Number(loan.paid||0)+Number(deduction.amount))*100)/100;
             loan.paid = paid;
             loan.remaining = Math.max(0,Math.round((Number(loan.amount||0)-paid)*100)/100);
-            if (loan.remaining <= 0.001) { loan.remaining=0; loan.status="مسدد بالكامل"; }
+            if (loan.remaining <= 0.001) { loan.remaining=0; loan.status="مسدد بالكامل"; } else loan.status="مسدد جزئياً";
             const repayments = Array.isArray(loan.repayments) ? loan.repayments : [];
             loan.repayments = [...repayments,{id:paymentOperation.id+"-"+loan.id,date:String(payload.date||today()),amount:Number(deduction.amount),account:-1,method:"خصم آلي من مسير الراتب",note:"خصم آلي من "+String(record.runName||record.month||"مسير الرواتب"),source:"payroll",payrollId:record.id}];
           }
@@ -3920,7 +3920,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           const reversedAmount = payrollRepayments.reduce((sum,entry)=>sum+Number(entry.amount||0),0);
           loan.paid = Math.max(0,Math.round((Number(loan.paid||0)-reversedAmount)*100)/100);
           loan.remaining = Math.max(0,Math.round((Number(loan.amount||0)-Number(loan.paid||0))*100)/100);
-          if (loan.remaining > 0 && loan.status === "مسدد بالكامل") loan.status = "تم الصرف";
+          if (loan.remaining > 0) loan.status = Number(loan.paid || 0) > 0 ? "مسدد جزئياً" : "تم الصرف";
           loan.repayments = repayments.filter(entry => !(entry.source === "payroll" && entry.payrollId === record.id));
         }
       }
@@ -4080,6 +4080,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         state.balances[account] -= amount;
         record.paid = 0;
         record.remaining = Math.round(amount * 100) / 100;
+        record.disbursementJournalId = operation.id;
+        record.disbursementAccount = account;
+        record.disbursementMethod = String(record.paymentMethod || "نقدي");
         addLedger(state, operation, account, -amount, "صرف سلفة " + String(record.employeeId || ""));
         addTransaction(state, operation, "صرف سلفة", "سلفة موظف", account, amount);
         postHrmsCashJournal(state, operation, account, amount, "1203", "صرف سلفة موظف " + String(record.employeeId || ""));
