@@ -95,7 +95,7 @@ export default function DevicePairingScreen({ session, onSessionUpdate }: Props)
   return <section dir="rtl" style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: 14, padding: 20, display: "grid", gap: 14 }}>
     <div>
       <h2 style={{ margin: "0 0 6px" }}>الأجهزة المرتبطة</h2>
-      <p style={{ margin: 0, color: "#667085", lineHeight: 1.8 }}>يمكن ربط أكثر من جهاز Windows بالحساب نفسه. كل جهاز يحتفظ بقاعدة بياناته المحلية ويرسل عملياته إلى قاعدة المتجر المشتركة.</p>
+      <p style={{ margin: 0, color: "#667085", lineHeight: 1.8 }}>يمكن ربط أجهزة Windows بالحساب نفسه باستخدام أكواد التفعيل. كل جهاز يحتفظ بنسخة محلية؛ وعند بدء التحديث من أحد الطرفين تُستبدل نسخة الطرف الآخر بالكامل ببيانات المصدر.</p>
     </div>
     {desktop ? <div style={{ padding: 14, background: "#eff6ff", borderRadius: 9, lineHeight: 1.9 }}>
       <b>ربط هذا الكمبيوتر بالموقع</b>
