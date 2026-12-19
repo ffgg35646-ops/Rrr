@@ -1972,7 +1972,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const input = payload.center as CostCenter;
       if (!input || !String(input.name || "").trim()) throw new Error("اسم مركز التكلفة مطلوب.");
       const requestedCode = String(input.code || "").trim();
-      const nextCenterNumber = Math.max(0, ...state.costCenters.map((center) => Number(/^CC-(\\d+)$/.exec(String(center.code || ""))?.[1] || 0))) + 1;
+      const nextCenterNumber = Math.max(0, ...state.costCenters.map((center) => Number(/^CC-(\d+)$/.exec(String(center.code || ""))?.[1] || 0))) + 1;
       const code = requestedCode || "CC-" + String(nextCenterNumber).padStart(4, "0");
       if (state.costCenters.some((center) => String(center.code).trim() === code && center.id !== input.id)) throw new Error("كود مركز التكلفة مستخدم بالفعل.");
       const parentId = String(input.parentId || "").trim() || undefined;
