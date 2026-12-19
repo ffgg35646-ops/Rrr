@@ -214,6 +214,52 @@ test("payroll run prorates contract salary by the active days and posts accrual 
 });
 
 
+test("approved unpaid and partially paid leaves are deducted automatically from payroll", () => {
+  const state = setup();
+  state.hrms.payroll = [];
+  state.hrms.contracts.push({
+    id: "contract-leave-payroll", employeeId: "employee-1", status: "نشط",
+    startDate: "2026-10-01", endDate: "2027-09-30", basicSalary: 10000,
+    salaryItems: [
+      {id:"base",name:"الراتب الأساسي",kind:"earning",amount:10000,accountCode:"5102"},
+      {id:"housing",name:"بدل سكن",kind:"earning",amount:1000,accountCode:"5102"},
+      {id:"transport",name:"بدل نقل",kind:"earning",amount:500,accountCode:"5102"},
+      {id:"medical",name:"تأمين طبي",kind:"deduction",amount:600,accountCode:"2104"}
+    ]
+  });
+  state.systemSettings.preferences = {...state.systemSettings.preferences,hr:{
+    leaveTypes:[
+      {id:"annual",name:"سنوية",pay:"بأجر كامل",paidPercent:100},
+      {id:"unpaid",name:"بدون أجر",pay:"بدون أجر",paidPercent:0},
+      {id:"partial",name:"مرضي 75%",pay:"بأجر جزئي",paidPercent:75}
+    ]
+  }};
+  state.hrms.leaves.push(
+    {id:"annual-leave",employeeId:"employee-1",type:"سنوية",from:"2026-10-04",to:"2026-10-06",days:3,status:"معتمد",deductAnnualBalance:"نعم"},
+    {id:"unpaid-leave",employeeId:"employee-1",type:"بدون أجر",from:"2026-10-18",to:"2026-10-19",days:2,status:"معتمد",deductAnnualBalance:"لا"}
+  );
+  const next = applyShopOperation(state, op("run-leave-payroll", "hrms.payroll.run", {
+    runName:"مسير أكتوبر",month:"2026-10",dueDate:"2026-10-31",
+    employeeIds:["employee-1"],criteria:"عام",branch:"*",department:"*"
+  }));
+  const payslip = next.hrms.payroll.find(row=>row.runId==="run-leave-payroll");
+  assert.equal(payslip.gross,11500);
+  assert.equal(payslip.deductions,1366.67);
+  assert.equal(payslip.net,10133.33);
+  assert.ok(payslip.salaryItems.some(item=>item.name==="خصم الإجازات"&&item.amount===766.67));
+});
+
+test("leave settings expose paid percentages, policies, contract links, and leave reports", () => {
+  const settings = readFileSync(new URL("../components/system-settings-screen.tsx", import.meta.url), "utf8");
+  const screen = readFileSync(new URL("../components/hrms-screen.tsx", import.meta.url), "utf8");
+  assert.match(settings, /paidPercent/);
+  assert.match(settings, /leavePolicies/);
+  assert.match(screen, /maxConsecutiveDays/);
+  assert.match(screen, /تقرير أرصدة الإجازات/);
+  assert.match(screen, /تقرير الإجازات/);
+  assert.match(screen, /سياسة الإجازات/);
+});
+
 test("employee custom fields can be configured and are rendered and persisted on employee records", () => {
   const settings = readFileSync(new URL("../components/system-settings-screen.tsx", import.meta.url), "utf8");
   const screen = readFileSync(new URL("../components/hrms-screen.tsx", import.meta.url), "utf8");
