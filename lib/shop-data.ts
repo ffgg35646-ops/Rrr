@@ -110,7 +110,7 @@ export type CheckRecord = {
 export type BankMatch = { id: string; date: string; statement: number; book: number };
 export type StockMovement = { id: string; date: string; type: string; itemId: string; branchId: string; quantity: number; unitCost: number; note: string; sourceDocumentId?: string };
 export type PartyMovement = { id: string; date: string; partyId: string; type: string; amount: number; after: number };
-export type ExpenseEntry = { id: string; date: string; kind: "مصروف" | "إيراد"; category: string; amount: number; account: AccountIndex; note: string; payer?: string; paymentMethod?: string; createdBy?: string; accountCode?: string; taxRate?: number; taxAmount?: number; total?: number; treasuryId?: string; treasuryName?: string; costCenterId?: string; attachments?: PartyAttachment[]; cancelledAt?: string; cancelledBy?: string };
+export type ExpenseEntry = { id: string; code?: string; date: string; kind: "مصروف" | "إيراد"; category: string; amount: number; account: AccountIndex; note: string; payer?: string; paymentMethod?: string; createdBy?: string; accountCode?: string; taxRate?: number; taxAmount?: number; total?: number; treasuryId?: string; treasuryName?: string; costCenterId?: string; attachments?: PartyAttachment[]; cancelledAt?: string; cancelledBy?: string };
 export type StockMove = { id: string; name: string; text: string; date: string };
 export type ShopUser = {
   id: string; n: string; user: string; branchId: string; phone: string; email: string;
@@ -5390,6 +5390,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const modernExpense = kind === "مصروف" && Boolean(accountCode || treasuryId || payload.taxRate !== undefined || payload.costCenterId || payload.attachments);
       const costCenterId = String(payload.costCenterId || "").trim();
       const attachments = Array.isArray(payload.attachments) ? payload.attachments as PartyAttachment[] : [];
+      const expenseCodePrefix = "EXP-" + date.slice(2, 4) + "-";
+      const usedExpenseCodes = state.expenses.map((entry) => String(entry.code || "")).filter((code) => code.startsWith(expenseCodePrefix)).map((code) => Number(code.slice(expenseCodePrefix.length))).filter((value) => Number.isSafeInteger(value) && value > 0);
+      const expenseCode = expenseCodePrefix + String(Math.max(0, ...usedExpenseCodes) + 1).padStart(6, "0");
       const parsedDate = Date.parse(date + "T00:00:00Z");
       if (date.length !== 10 || date[4] !== "-" || date[7] !== "-" || !Number.isFinite(parsedDate) || new Date(parsedDate).toISOString().slice(0, 10) !== date) {
         throw new Error("تاريخ المصروف أو الإيراد غير صحيح.");
@@ -5427,7 +5430,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       state.balances[account] = Math.round((state.balances[account] + direction * total) * 100) / 100;
       if (kind === "مصروف") state.exp += amount;
       const savedExpense: ExpenseEntry = {
-        id: operation.id, date, kind, category, amount, account: account as AccountIndex, note,
+        id: operation.id, code: expenseCode, date, kind, category, amount, account: account as AccountIndex, note,
         ...(payer ? { payer } : {}), paymentMethod, createdBy: String(payload.createdBy || ""),
         ...(accountCode ? { accountCode } : {}), taxRate, taxAmount, total,
         ...(treasury ? { treasuryId: treasury.id, treasuryName: treasury.name } : {}),
