@@ -8,7 +8,8 @@ import { resolveCustomFieldTemplate, type CustomFieldDefinition } from "@/lib/cu
 
 type TaxOption = { id: string; name: string; rate: number; included: boolean };
 type TemplateOption = { id: string; name: string; base: string; paperSize?: string; orientation?: string; accentColor?: string; footerText?: string; customContent?: string; showCompany?: boolean; showTaxNumbers?: boolean; showDiscount?: boolean; showNotes?: boolean; showJournal?: boolean };
-type PaymentMethod = { id: string; name: string; accountType: string; treasuryId: string };
+type PaymentMethod = { id: string; name: string; accountType: string; treasuryId: string; feeEnabled?: boolean; feeRate?: number };
+type ReceiptPaymentDraft = { id: string; methodId: string; treasuryId: string; amount: string };
 type Props = {
   name: "المبيعات" | "المشتريات" | "مرتجع مبيعات" | "مرتجع مشتريات";
   snapshot: ShopSnapshot;
@@ -148,6 +149,8 @@ export default function InvoiceManagementScreen(props: Props) {
   const [shippingInput, setShippingInput] = useState("0");
   const [paymentMode, setPaymentMode] = useState<"full" | "partial" | "credit">("full");
   const [paymentAccount, setPaymentAccount] = useState(String(defaultPaymentAccount));
+  const [paymentMethodId, setPaymentMethodId] = useState(paymentMethods[0]?.id || "cash");
+  const [paymentTreasuryId, setPaymentTreasuryId] = useState("");
   const [paymentValues, setPaymentValues] = useState<[string, string, string]>(["", "", ""]);
   const [sellerId, setSellerId] = useState("");
   const [newProductOpen, setNewProductOpen] = useState(false);
@@ -170,7 +173,7 @@ export default function InvoiceManagementScreen(props: Props) {
   const [printDocId, setPrintDocId] = useState("");
   const [printAction, setPrintAction] = useState<"print" | "pdf" | null>(null);
   const [receiptDocId, setReceiptDocId] = useState("");
-  const [receiptParts, setReceiptParts] = useState<[string, string, string]>(["", "", ""]);
+  const [receiptPaymentLines, setReceiptPaymentLines] = useState<ReceiptPaymentDraft[]>([{ id: makeId(), methodId: paymentMethods[0]?.id || "cash", treasuryId: "", amount: "" }]);
   const [receiptNote, setReceiptNote] = useState("");
 
   const currentItem = items.find((item) => item.id === itemId);
@@ -259,6 +262,11 @@ export default function InvoiceManagementScreen(props: Props) {
   const receiptDoc = snapshot.docs.find((doc) => doc.id === receiptDocId);
   const printPaperSize = String(selectedTemplate?.paperSize || rawPrinter.paperSize || "");
   const isThermal = printPaperSize.includes("80") || String(selectedTemplate?.base || "").includes("حراري");
+  const paymentMethodsForUI: PaymentMethod[] = paymentMethods.length ? paymentMethods : [
+    { id: "cash", name: "نقدي", accountType: "الخزائن النقدية", treasuryId: "" },
+    { id: "bank", name: "تحويل بنكي", accountType: "الحسابات البنكية", treasuryId: "" },
+    { id: "wallet", name: "محفظة إلكترونية", accountType: "محافظ إلكترونية", treasuryId: "" }
+  ];
   const accountForMethod = (method?: PaymentMethod) => {
     const treasury = snapshot.treasuries.find((entry) => entry.id === method?.treasuryId && entry.active);
     if (treasury?.type === "bank") return 1;
@@ -266,10 +274,25 @@ export default function InvoiceManagementScreen(props: Props) {
     const type = String(method?.accountType || "");
     return /(محفظة|wallet)/i.test(type) ? 2 : /(بنك|bank)/i.test(type) ? 1 : 0;
   };
+  const treasuryOptionsForMethod = (method: PaymentMethod | undefined, branchId: string | undefined, incoming: boolean) => {
+    if (!method) return [];
+    const eligible = snapshot.treasuries.filter((treasury) =>
+      treasury.active &&
+      (!branchId || treasury.branchId === branchId) &&
+      (incoming ? treasury.receive : treasury.issue) &&
+      (method.accountType === "الحسابات البنكية" ? treasury.type === "bank" :
+        method.accountType === "الخزائن النقدية" ? treasury.type === "cash" : false)
+    );
+    if (method.treasuryId) return eligible.filter((treasury) => treasury.id === method.treasuryId);
+    return eligible;
+  };
   const paymentAccountNames = accountNames.map((fallback, index) => {
-    const names = paymentMethods.filter((method) => accountForMethod(method) === index).map((method) => method.name);
+    const names = paymentMethodsForUI.filter((method) => accountForMethod(method) === index).map((method) => method.name);
     return names.length ? names.join(" / ") : fallback;
   });
+  const selectedInvoicePaymentMethod = paymentMethodsForUI.find((method) => method.id === paymentMethodId) || paymentMethodsForUI[0];
+  const selectedInvoicePaymentAccount = accountForMethod(selectedInvoicePaymentMethod);
+  const initialPaymentTreasuries = treasuryOptionsForMethod(selectedInvoicePaymentMethod, branchId, isSale);
   const partyOf = (doc: InvoiceDoc) => snapshot.parties.find((party) => party.id === doc.partyId);
   const branchOf = (id?: string) => snapshot.branches.find((branch) => branch.id === id);
   const itemOf = (line: InvoiceLine) => snapshot.items.find((item) => item.id === line.itemId);
@@ -408,6 +431,8 @@ export default function InvoiceManagementScreen(props: Props) {
     setShippingInput("0");
     setPaymentMode("full");
     setPaymentAccount(String(defaultPaymentAccount));
+    setPaymentMethodId(paymentMethodsForUI[0]?.id || "cash");
+    setPaymentTreasuryId("");
     setPaymentValues(["", "", ""]);
     setSellerId("");
     setSourceId("");
@@ -461,7 +486,9 @@ export default function InvoiceManagementScreen(props: Props) {
     setShippingInput(String(amount(draft.shippingFee)));
     setPaymentMode(draft.paymentMode || (draft.paymentParts?.length ? "partial" : draft.pay === -1 ? "credit" : "full"));
     setPaymentAccount(String(isReturn ? draft.pay : (draft.pay >= 0 ? draft.pay : defaultPaymentAccount)));
-    setPaymentValues(draft.paymentParts ? ["0", "1", "2"].map((key) => String(amount(draft.paymentParts?.find((part) => part.account === Number(key))?.amount))) as [string, string, string] : ["", "", ""]);
+    setPaymentMethodId(draft.paymentParts?.find((part) => part.paymentMethodId)?.paymentMethodId || paymentMethodsForUI[0]?.id || "cash");
+    setPaymentTreasuryId(draft.paymentParts?.find((part) => part.treasuryId)?.treasuryId || "");
+    setPaymentValues(draft.paymentParts ? ["0", "1", "2"].map((key) => String(amount(draft.paymentParts?.filter((part) => part.account === Number(key)).reduce((sum, part) => sum + amount(part.amount), 0)))) as [string, string, string] : ["", "", ""]);
     setSellerId(draft.sellerId || "");
     setSourceId(draft.refId || "");
     setReason(draft.reason || "");
@@ -742,8 +769,25 @@ export default function InvoiceManagementScreen(props: Props) {
     const paidParts = !isReturn
       ? paymentMode === "credit" ? undefined
         : paymentMode === "partial"
-          ? paymentAmounts.map((value, account) => ({ account, amount: value })).filter((part) => part.amount > 0)
-          : [{ account: Number(paymentAccount), amount: Math.max(0, total - editingVoucherPaid) }]
+          ? paymentAmounts.map((value, account) => {
+              const method = paymentMethodsForUI.find((entry) => accountForMethod(entry) === account);
+              return {
+                account: account as 0 | 1 | 2, amount: value,
+                ...(method ? { paymentMethodId: method.id, methodName: method.name, ...(method.treasuryId ? { treasuryId: method.treasuryId, treasuryName: snapshot.treasuries.find((entry) => entry.id === method.treasuryId)?.name } : {}) } : {})
+              };
+            }).filter((part) => part.amount > 0)
+          : [{
+              account: Number(paymentAccount) as 0 | 1 | 2,
+              amount: Math.max(0, total - editingVoucherPaid),
+              ...(selectedInvoicePaymentMethod ? {
+                paymentMethodId: selectedInvoicePaymentMethod.id,
+                methodName: selectedInvoicePaymentMethod.name,
+                ...((selectedInvoicePaymentMethod.treasuryId || paymentTreasuryId) ? {
+                  treasuryId: selectedInvoicePaymentMethod.treasuryId || paymentTreasuryId,
+                  treasuryName: snapshot.treasuries.find((entry) => entry.id === (selectedInvoicePaymentMethod.treasuryId || paymentTreasuryId))?.name
+                } : {})
+              } : {})
+            }]
       : undefined;
     const paid = !isReturn
       ? paymentMode === "full" ? Math.max(0, total - editingVoucherPaid) : paymentMode === "partial" ? (paidParts || []).reduce((sum, part) => sum + part.amount, 0) : 0
@@ -857,20 +901,47 @@ export default function InvoiceManagementScreen(props: Props) {
   };
   const recordReceipt = async () => {
     if (!receiptDoc) return;
-    const parts = receiptParts.map((value) => Math.max(0, amount(value)));
-    const paidNow = parts.reduce((sum, value) => sum + value, 0);
-    const due = Math.max(0, amount(receiptDoc.total) - paidFor(receiptDoc));
     const isCustomerInvoice = receiptDoc.name === "المبيعات";
     const isSupplierInvoice = receiptDoc.name === "المشتريات";
     if ((!isCustomerInvoice && !isSupplierInvoice) || receiptDoc.pay !== -1) return tell("تسجيل الدفعات متاح لفواتير البيع والشراء الآجلة فقط.", true);
-    if (paidNow <= 0 || paidNow > due + 0.01) return tell("قيمة الدفعة يجب أن تكون أكبر من صفر ولا تتجاوز المبلغ المتبقي.", true);
+    const paymentLines = receiptPaymentLines.map((draft) => {
+      const method = paymentMethodsForUI.find((entry) => entry.id === draft.methodId);
+      const treasuryId = method?.treasuryId || draft.treasuryId || "";
+      const treasury = treasuryId ? snapshot.treasuries.find((entry) => entry.id === treasuryId && entry.active) : undefined;
+      const resolvedMethod = method ? { ...method, treasuryId } : undefined;
+      return {
+        account: accountForMethod(resolvedMethod) as 0 | 1 | 2,
+        amount: Math.round(amount(draft.amount) * 100) / 100,
+        ...(method ? { paymentMethodId: method.id, methodName: method.name } : {}),
+        ...(treasury ? { treasuryId: treasury.id, treasuryName: treasury.name } : {})
+      };
+    }).filter((line) => line.amount > 0);
+    const parts = [0, 0, 0];
+    paymentLines.forEach((line) => { parts[line.account] = Math.round((parts[line.account] + line.amount) * 100) / 100; });
+    const paidNow = paymentLines.reduce((sum, line) => sum + line.amount, 0);
+    const due = Math.max(0, amount(receiptDoc.total) - paidFor(receiptDoc));
+    if (!paymentLines.length || paidNow <= 0 || paidNow > due + 0.01) return tell("إجمالي الدفعات يجب أن يكون أكبر من صفر ولا يتجاوز المبلغ المتبقي.", true);
+    for (const line of paymentLines) {
+      const method = paymentMethodsForUI.find((entry) => entry.id === line.paymentMethodId);
+      if (method?.treasuryId && line.treasuryId !== method.treasuryId) return tell("الحساب لا يطابق الحساب الثابت لطريقة " + method.name + ".", true);
+      if (line.treasuryId) {
+        const treasury = snapshot.treasuries.find((entry) => entry.id === line.treasuryId && entry.active);
+        const eligible = treasury && treasury.branchId === receiptDoc.branchId &&
+          (isCustomerInvoice ? treasury.receive : treasury.issue) &&
+          (line.account === 1 ? treasury.type === "bank" : line.account === 0 && treasury.type === "cash");
+        if (!eligible) return tell("الحساب المختار لا يتبع الفرع أو لا يسمح بعملية " + (isCustomerInvoice ? "الاستلام." : "الصرف."), true);
+      }
+    }
     const voucherType = isCustomerInvoice ? "قبض من عميل" : "صرف لمورد";
     const success = await commit("voucher.create", {
       voucher: {
         id: makeId(),
         type: voucherType,
         partyId: receiptDoc.partyId,
+        branchId: receiptDoc.branchId,
         parts,
+        paymentLines,
+        ...(paymentLines.length === 1 ? { paymentMethodId: paymentLines[0].paymentMethodId, methodName: paymentLines[0].methodName, treasuryId: paymentLines[0].treasuryId, treasuryName: paymentLines[0].treasuryName } : {}),
         note: receiptNote.trim() || (isCustomerInvoice ? "تحصيل على الفاتورة " : "دفعة للمورد على الفاتورة ") + (receiptDoc.code || receiptDoc.id),
         date: localToday(),
         allocations: [{ invoiceId: receiptDoc.id, amount: paidNow }]
@@ -878,7 +949,7 @@ export default function InvoiceManagementScreen(props: Props) {
     });
     if (success) {
       setReceiptDocId("");
-      setReceiptParts(["", "", ""]);
+      setReceiptPaymentLines([{ id: makeId(), methodId: paymentMethodsForUI[0]?.id || "cash", treasuryId: "", amount: "" }]);
       setReceiptNote("");
     }
   };
@@ -1117,7 +1188,7 @@ export default function InvoiceManagementScreen(props: Props) {
                     <button type="button" onClick={() => void shareInvoice(doc)}>مشاركة</button>
                     <button type="button" onClick={() => void createReturnFrom(doc)} disabled={doc.status === "cancelled" || !doc.cart.some((line) => availableReturnQuantityInBranch(doc, line.itemId, line.variantId, line.branchId || doc.branchId) > 0)}>إنشاء فاتورة مرتجعات</button>
                     {!isReturn && <button type="button" onClick={() => duplicateInvoice(doc)} disabled={doc.status === "cancelled"}>تكرار</button>}
-                    {doc.name === "المشتريات" && doc.pay === -1 && amount(doc.total) - paidFor(doc) > 0.01 && <button type="button" onClick={() => { setReceiptDocId(doc.id); setReceiptParts(["", "", ""]); setReceiptNote(""); }}>تسجيل دفعة للمورد</button>}
+                    {doc.name === "المشتريات" && doc.pay === -1 && amount(doc.total) - paidFor(doc) > 0.01 && <button type="button" onClick={() => { setReceiptDocId(doc.id); setReceiptPaymentLines([{ id: makeId(), methodId: paymentMethodsForUI[0]?.id || "cash", treasuryId: "", amount: "" }]); setReceiptNote(""); }}>تسجيل دفعة للمورد</button>}
                     <button type="button" className="danger" onClick={() => openCancelInvoice(doc)} disabled={doc.status === "cancelled"}>إلغاء الفاتورة</button>
                     <button type="button" className="danger" onClick={() => void deleteInvoice(doc)} disabled={doc.status === "cancelled"}>حذف الفاتورة</button>
                   </div></details>
@@ -1202,7 +1273,16 @@ export default function InvoiceManagementScreen(props: Props) {
             {bottomTab === "payment" && <div className="rrr-invoice-tab-pane">
               {!isReturn ? <>
                 <Field label="حالة الدفع"><select value={paymentMode} onChange={(event) => setPaymentMode(event.target.value as "full" | "partial" | "credit")}><option value="full">مدفوعة بالكامل</option><option value="partial">مدفوعة جزئيًا / دفع موزع</option><option value="credit">آجل على حساب {isSale ? "العميل" : "المورد"}</option></select></Field>
-                {paymentMode === "full" && <Field label="طريقة الدفع"><select value={paymentAccount} onChange={(event) => setPaymentAccount(event.target.value)}>{paymentMethods.length ? paymentMethods.map((method) => <option key={method.id} value={accountForMethod(method)}>{method.name}</option>) : paymentAccountNames.map((label, index) => <option key={label} value={index}>{label}</option>)}</select></Field>}
+                {paymentMode === "full" && <>
+                  <Field label="طريقة الدفع"><select value={selectedInvoicePaymentMethod?.id || ""} onChange={(event) => {
+                    const method = paymentMethodsForUI.find((entry) => entry.id === event.target.value) || paymentMethodsForUI[0];
+                    setPaymentMethodId(method?.id || "cash");
+                    setPaymentAccount(String(accountForMethod(method)));
+                    setPaymentTreasuryId(method?.treasuryId || "");
+                  }}>{paymentMethodsForUI.map((method) => <option key={method.id} value={method.id}>{method.name}</option>)}</select></Field>
+                  {selectedInvoicePaymentMethod && !selectedInvoicePaymentMethod.treasuryId && initialPaymentTreasuries.length > 0 && <Field label="الحساب / الخزينة"><select value={paymentTreasuryId} onChange={(event) => setPaymentTreasuryId(event.target.value)}><option value="">اختر الحساب</option>{initialPaymentTreasuries.map((treasury) => <option key={treasury.id} value={treasury.id}>{treasury.name}</option>)}</select></Field>}
+                  {selectedInvoicePaymentMethod?.treasuryId && <p className="rrr-invoice-muted">سيتم تسجيل الحركة على حساب: {snapshot.treasuries.find((entry) => entry.id === selectedInvoicePaymentMethod.treasuryId)?.name || "الحساب المرتبط بالطريقة"}</p>}
+                </>}
                 {paymentMode === "partial" && <div className="rrr-invoice-payment-grid">{paymentAccountNames.map((label, index) => <Field key={label} label={label + (isSale ? " · مبلغ التحصيل" : " · مبلغ السداد")}><input type="number" min="0" step="0.01" value={paymentValues[index]} onChange={(event) => setPaymentValues((old) => old.map((value, row) => row === index ? event.target.value : value) as [string, string, string])} /></Field>)}</div>}
                 <div className="rrr-invoice-payment-summary"><p>الإجمالي النهائي: {formatInvoiceMoney(finalInvoiceTotal)} · الدفعات السابقة بالسندات: {formatInvoiceMoney(editingVoucherPaid)} · المدفوع عند الإصدار: {formatInvoiceMoney(initialPaid)} · إجمالي المدفوع: {formatInvoiceMoney(editingVoucherPaid + initialPaid)} · المتبقي: {formatInvoiceMoney(dueAmount)}</p><strong>حالة الفاتورة بعد الإصدار: {dueAmount <= 0.01 ? "مدفوعة بالكامل" : editingVoucherPaid + initialPaid > 0 ? "مدفوعة جزئيًا" : "آجلة"}</strong><small>يمكنك تعديل الكميات والأسعار وإضافة منتجات، وتعديل الدفعات المباشرة؛ وتظل السندات السابقة محفوظة ومرتبطة بالفاتورة المصححة.</small><p>{isSale ? "التحصيل اللاحق يسجل كسند قبض" : "السداد اللاحق يسجل كسند صرف"} مرتبط بهذه الفاتورة ويحدّث الحالة تلقائيًا.</p></div>
               </> : <Field label="الحساب المستخدم"><select value={paymentAccount} onChange={(event) => setPaymentAccount(event.target.value)}><option value="-1">آجل على حساب {isSale ? "العميل" : "المورد"}</option>{paymentAccountNames.map((label, index) => <option key={label} value={index}>{label}</option>)}</select></Field>}
@@ -1321,7 +1401,27 @@ export default function InvoiceManagementScreen(props: Props) {
 
     {receiptDoc && <Modal onClose={() => setReceiptDocId("")}>
       <header className="rrr-invoice-modal-head"><div><h2>{receiptDoc.name === "المبيعات" ? "تسجيل تحصيل على الفاتورة" : "تسجيل دفعة للمورد"}</h2><p>{receiptDoc.code || receiptDoc.id} · المتبقي {formatInvoiceMoney(Math.max(0, amount(receiptDoc.total) - paidFor(receiptDoc)))}</p></div><button type="button" className="rrr-invoice-close" onClick={() => setReceiptDocId("")}>×</button></header>
-      <div className="rrr-invoice-receipt-form"><div className="rrr-invoice-payment-grid">{paymentAccountNames.map((label, index) => <Field key={label} label={label}><input type="number" min="0" step="0.01" value={receiptParts[index]} onChange={(event) => setReceiptParts((old) => old.map((value, row) => row === index ? event.target.value : value) as [string, string, string])} /></Field>)}</div><Field label={receiptDoc.name === "المبيعات" ? "بيان سند القبض" : "بيان سند الصرف"}><input value={receiptNote} onChange={(event) => setReceiptNote(event.target.value)} placeholder="وصف الدفعة (اختياري)" /></Field><div className="rrr-invoice-receipt-total"><span>إجمالي الدفعة</span><b>{formatInvoiceMoney(receiptParts.reduce((sum, value) => sum + amount(value), 0))}</b></div></div>
+      <div className="rrr-invoice-receipt-form">
+        {receiptPaymentLines.map((line,index)=>{
+          const method=paymentMethodsForUI.find((entry)=>entry.id===line.methodId)||paymentMethodsForUI[0];
+          const incoming=receiptDoc.name==="المبيعات";
+          const treasuryOptions=treasuryOptionsForMethod(method,receiptDoc.branchId,incoming);
+          const fixedTreasury=method?.treasuryId?treasuryOptions[0]:undefined;
+          return <div key={line.id} className="rrr-invoice-payment-grid" style={{marginBottom:10}}>
+            <Field label="طريقة الدفع"><select value={method?.id||""} onChange={(event)=>{
+              const next=paymentMethodsForUI.find((entry)=>entry.id===event.target.value)||paymentMethodsForUI[0];
+              setReceiptPaymentLines(old=>old.map((entry,row)=>row===index?{...entry,methodId:next?.id||"cash",treasuryId:next?.treasuryId||""}:entry));
+            }}>{paymentMethodsForUI.map((entry)=><option key={entry.id} value={entry.id}>{entry.name}</option>)}</select></Field>
+            {method&&!method.treasuryId&&treasuryOptions.length>0&&<Field label="الحساب البنكي / الخزينة"><select value={line.treasuryId||""} onChange={event=>setReceiptPaymentLines(old=>old.map((entry,row)=>row===index?{...entry,treasuryId:event.target.value}:entry))}><option value="">اختر الحساب</option>{treasuryOptions.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></Field>}
+            {fixedTreasury&&<Field label="الحساب المرتبط"><input readOnly value={fixedTreasury.name}/></Field>}
+            <Field label="المبلغ"><input type="number" min="0" step="0.01" value={line.amount} onChange={event=>setReceiptPaymentLines(old=>old.map((entry,row)=>row===index?{...entry,amount:event.target.value}:entry))}/></Field>
+            <Action kind="danger" type="button" onClick={()=>setReceiptPaymentLines(old=>old.filter((entry,row)=>row!==index))} disabled={receiptPaymentLines.length<=1}>حذف الوسيلة</Action>
+          </div>;
+        })}
+        <Action kind="secondary" type="button" onClick={()=>setReceiptPaymentLines(old=>[...old,{id:makeId(),methodId:paymentMethodsForUI[0]?.id||"cash",treasuryId:"",amount:""}])}>+ إضافة وسيلة دفع أخرى</Action>
+        <Field label={receiptDoc.name === "المبيعات" ? "بيان سند القبض" : "بيان سند الصرف"}><input value={receiptNote} onChange={(event) => setReceiptNote(event.target.value)} placeholder="وصف الدفعة (اختياري)" /></Field>
+        <div className="rrr-invoice-receipt-total"><span>إجمالي الدفعة</span><b>{formatInvoiceMoney(receiptPaymentLines.reduce((sum,line)=>sum+amount(line.amount),0))}</b></div>
+      </div>
       <footer className="rrr-invoice-modal-footer"><Action kind="secondary" onClick={() => setReceiptDocId("")}>إلغاء</Action><Action onClick={() => void recordReceipt()} disabled={busy}>{receiptDoc.name === "المبيعات" ? "حفظ سند القبض" : "حفظ سند الصرف"}</Action></footer>
     </Modal>}
 
