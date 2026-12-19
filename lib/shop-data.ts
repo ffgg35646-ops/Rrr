@@ -164,6 +164,9 @@ export type BusinessSystems = Record<string, Record<string, Array<Record<string,
 
 export type ShopSnapshot = {
   version: number;
+  // The active business domain travels with a complete snapshot replacement.
+  businessDomainKey?: string;
+  businessDomainName?: string;
   name: string;
   balances: number[];
   week: number[];
