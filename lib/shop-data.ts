@@ -5290,7 +5290,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
             : Number(sourceInvoice.pay) >= 0 ? Number(sourceInvoice.total || 0) : 0;
         const sourceDue = Math.max(0, Math.round((Number(sourceInvoice.total || 0) - sourcePaid) * 100) / 100);
         const priorOffsets = totalOf(state.docs.filter((entry) =>
-          entry.refId === sourceInvoice.id && entry.status !== "cancelled" &&
+          entry.refId === sourceInvoice.id && entry.status !== "cancelled" && !entry.cancelledAt && !entry.off &&
           (entry.name === "مرتجع مبيعات" || entry.name === "مرتجع مشتريات")
         ), (entry) => Number(entry.returnDueOffset ?? (Number(entry.pay) < 0 ? entry.total : 0)));
         // Apply the return against the original invoice's actual remaining balance first,
