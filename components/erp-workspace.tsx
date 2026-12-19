@@ -2671,12 +2671,40 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       const originalGross = sum(doc.cart.map((x) => x.q * x.p));
       const discount = originalGross ? Math.min(gross, doc.disc * gross / originalGross) : 0;
       const taxAmount = originalGross ? Math.round((Number(doc.taxAmount || 0) * gross / originalGross) * 100) / 100 : 0;
+      const returnTotal = Math.round((gross - discount + taxAmount) * 100) / 100;
+      const originalPaid = doc.paidAmount !== undefined
+        ? Number(doc.paidAmount || 0)
+        : Array.isArray(doc.paymentParts)
+          ? sum(doc.paymentParts.map((part) => Number(part.amount || 0)))
+          : Number(doc.pay) >= 0 ? Number(doc.total || 0) : 0;
+      const originalDue = Math.max(0, Number(doc.total || 0) - originalPaid);
+      const priorOffsets = sum(snapshot.docs.filter((entry) =>
+        entry.refId === doc.id && entry.status !== "cancelled" && entry.name === "مرتجع مبيعات"
+      ).map((entry) => Number(entry.returnDueOffset ?? (Number(entry.pay) < 0 ? entry.total : 0))));
+      const returnDueOffset = Math.round(Math.min(returnTotal, Math.max(0, originalDue - priorOffsets)) * 100) / 100;
+      const refundTotal = Math.max(0, Math.round((returnTotal - returnDueOffset) * 100) / 100);
+      const originalPayments = Array.isArray(doc.paymentParts) && doc.paymentParts.length
+        ? doc.paymentParts.filter((part) => Number(part.amount) > 0)
+        : Number(doc.pay) >= 0
+          ? [{account:doc.pay as 0|1|2,amount:originalPaid}]
+          : [];
+      const originalPaymentsTotal = sum(originalPayments.map((part) => Number(part.amount || 0)));
+      let refundRemaining = refundTotal;
+      const refundParts = originalPayments.map((part,index) => {
+        const amount = index === originalPayments.length - 1
+          ? refundRemaining
+          : Math.min(refundRemaining, Math.round((refundTotal * Number(part.amount || 0) / Math.max(0.01, originalPaymentsTotal)) * 100) / 100);
+        refundRemaining = Math.round((refundRemaining - amount) * 100) / 100;
+        return {...part,amount};
+      }).filter((part) => part.amount > 0);
+      if (refundRemaining > 0.01) return feedback("تعذر تحديد وسيلة رد المبلغ من دفعات الفاتورة الأصلية.", "error");
       if (!window.confirm("تأكيد إرجاع الكميات المتبقية من الفاتورة؟")) return;
       if (await run("invoice.create", { autoCode: true, invoice: {
         id: makeId(), code: configuredInvoiceCode(snapshot, "return", today(), invoices.filter((x) => x.name === "مرتجع مبيعات").length),
         name: "مرتجع مبيعات", partyId: doc.partyId, branchId: doc.branchId || branchId, cart: lines,
-        disc: discount, taxAmount, total: Math.round((gross - discount + taxAmount) * 100) / 100, refId: doc.id,
-        sellerId: doc.sellerId || null, pay: doc.pay ?? -1, reason: returnReason.trim(),
+        disc: discount, taxAmount, total: returnTotal, refId: doc.id,
+        sellerId: doc.sellerId || null, pay: refundParts[0]?.account ?? -1, paidAmount: refundTotal,
+        paymentParts: refundParts, reason: returnReason.trim(), returnDueOffset,
         shiftId: doc.shiftId, cashier: doc.cashier,
         date: today(), hour: new Date().getHours(), createdAt: new Date().toISOString()
       } })) setReturnId("");
