@@ -537,6 +537,10 @@ export default function InvoiceManagementScreen(props: Props) {
     const hasRecordedPartialPayment = originalPaymentParts.length > 1 || (originalPaymentParts.length === 1 && originalPaid < amount(doc.total) - 0.01);
     setPaymentMode(hasRecordedPartialPayment ? "partial" : doc.pay === -1 && originalPaymentParts.length === 0 ? "credit" : "full");
     setPaymentAccount(String(originalPaymentParts.find((part) => amount(part.amount) > 0)?.account ?? (doc.pay !== null && doc.pay !== undefined && doc.pay >= 0 ? doc.pay : defaultPaymentAccount)));
+    setPaymentMethodId(originalPaymentParts.find((part) => part.paymentMethodId)?.paymentMethodId ||
+      paymentMethodsForUI.find((method) => accountForMethod(method) === Number(originalPaymentParts.find((part) => amount(part.amount) > 0)?.account ?? paymentAccount))?.id ||
+      paymentMethodsForUI[0]?.id || "cash");
+    setPaymentTreasuryId(originalPaymentParts.find((part) => part.treasuryId)?.treasuryId || "");
     setPaymentValues(originalPaymentParts.length
       ? ["0", "1", "2"].map((key) => String(amount(originalPaymentParts.find((part) => part.account === Number(key))?.amount))) as [string, string, string]
       : ["", "", ""]);
@@ -726,7 +730,35 @@ export default function InvoiceManagementScreen(props: Props) {
       shippingFee: shippingValue,
       pay: paymentMode === "credit" || paymentMode === "partial" ? -1 : Number(paymentAccount),
       paymentMode: !isReturn ? paymentMode : undefined,
-      paymentParts: !isReturn && paymentMode === "partial" ? paymentAmounts.map((value, account) => ({ account, amount: value })).filter((part) => part.amount > 0) : undefined,
+      paymentParts: !isReturn && paymentMode === "partial"
+        ? paymentAmounts.map((value, account) => {
+            const method = paymentMethodsForUI.find((entry) => accountForMethod(entry) === account);
+            return {
+              account: account as 0 | 1 | 2, amount: value,
+              ...(method ? {
+                paymentMethodId: method.id,
+                methodName: method.name,
+                ...(method.treasuryId ? {
+                  treasuryId: method.treasuryId,
+                  treasuryName: snapshot.treasuries.find((entry) => entry.id === method.treasuryId)?.name
+                } : {})
+              } : {})
+            };
+          }).filter((part) => part.amount > 0)
+        : !isReturn && paymentMode === "full"
+          ? [{
+              account: Number(paymentAccount) as 0 | 1 | 2,
+              amount: Math.max(0, finalInvoiceTotal - editingVoucherPaid),
+              ...(selectedInvoicePaymentMethod ? {
+                paymentMethodId: selectedInvoicePaymentMethod.id,
+                methodName: selectedInvoicePaymentMethod.name,
+                ...((selectedInvoicePaymentMethod.treasuryId || paymentTreasuryId) ? {
+                  treasuryId: selectedInvoicePaymentMethod.treasuryId || paymentTreasuryId,
+                  treasuryName: snapshot.treasuries.find((entry) => entry.id === (selectedInvoicePaymentMethod.treasuryId || paymentTreasuryId))?.name
+                } : {})
+              } : {})
+            }]
+          : undefined,
       date: invoiceDate,
       dueDate,
       notes,
