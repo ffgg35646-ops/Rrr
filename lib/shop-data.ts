@@ -430,7 +430,7 @@ export function normaliseSnapshot(value: Partial<ShopSnapshot> | null | undefine
     ];
   } else merged.financeAccounts = base.financeAccounts;
   merged.journalEntries = Array.isArray(value.journalEntries) ? value.journalEntries : [];
-  merged.treasuries = Array.isArray(value.treasuries) ? value.treasuries : base.treasuries;
+  merged.treasuries = Array.isArray(value.treasuries) && value.treasuries.length ? value.treasuries : base.treasuries;
   merged.costCenters = Array.isArray(value.costCenters) ? value.costCenters : [];
   merged.accountingPeriods = Array.isArray(value.accountingPeriods) ? value.accountingPeriods : [];
   merged.vouchers = Array.isArray(value.vouchers) ? value.vouchers : [];
