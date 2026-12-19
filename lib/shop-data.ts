@@ -2045,7 +2045,12 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!input || !String(input.name || "").trim()) throw new Error("اسم الخزنة مطلوب.");
       if (!state.financeAccounts.some((a) => a.code === String(input.code) && a.active && !state.financeAccounts.some((child) => child.parent === a.code && child.active))) throw new Error("اربط الخزنة بحساب تفصيلي نشط.");
       if (!state.branches.some((b) => b.id === input.branchId && !b.off)) throw new Error("اختر فرعًا نشطًا.");
-      const clean = { ...input, id: String(input.id || operation.id), name: String(input.name).trim(), type: input.type === "bank" ? "bank" as const : "cash" as const, receive: Boolean(input.receive), issue: Boolean(input.issue), active: input.active !== false };
+      const type = input.type === "bank" ? "bank" as const : "cash" as const;
+      const requestedBranchIds = Array.isArray(input.branchIds) ? Array.from(new Set(input.branchIds.map(String).filter(Boolean))) : [];
+      const branchIds = type === "bank" ? (requestedBranchIds.length ? requestedBranchIds : [input.branchId]) : [input.branchId];
+      if (!branchIds.length || branchIds.some((branchId) => !state.branches.some((branch) => branch.id === branchId && !branch.off))) throw new Error("حدد فروعًا نشطة وصحيحة للحساب البنكي.");
+      if (type !== "bank" && requestedBranchIds.some((branchId) => branchId !== input.branchId)) throw new Error("الخزائن النقدية وصناديق نقاط البيع وعهد الموظفين تتبع فرعًا واحدًا فقط.");
+      const clean = { ...input, id: String(input.id || operation.id), name: String(input.name).trim(), type, branchId: branchIds[0], branchIds, receive: Boolean(input.receive), issue: Boolean(input.issue), active: input.active !== false };
       const index = state.treasuries.findIndex((t) => t.id === clean.id);
       if (index >= 0) state.treasuries[index] = clean; else state.treasuries.unshift(clean);
       break;
@@ -4503,6 +4508,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (!state.users.some((user) => user.id === input.responsibleUserId && !user.off)) throw new Error("الموظف المسؤول غير موجود أو موقوف.");
       }
       const entityName = Number(input.c) === 1 ? "العملاء" : "الموردون";
+      const branchPartnerList = String(state.branches.find((branch) => branch.id === partyBranchId)?.partnerList || state.branches.find((branch) => branch.primary && !branch.off)?.partnerList || state.systemSettings.partnerLists?.[0] || "");
+      const requestedPartnerList = String(input.partnerList || existing?.partnerList || branchPartnerList);
+      if (requestedPartnerList && !state.systemSettings.partnerLists.includes(requestedPartnerList)) throw new Error("قائمة العملاء والموردين المحددة غير موجودة.");
+      if (branchPartnerList && requestedPartnerList !== branchPartnerList) throw new Error("اربط العميل أو المورد بقائمة الشركاء المخصصة للفرع حتى تتم مشاركته بين الفروع المرتبطة بالقائمة نفسها.");
       const customFields = Array.isArray(state.systemSettings.preferences?.customFields)
         ? state.systemSettings.preferences.customFields as CustomFieldDefinition[]
         : [];
@@ -4512,14 +4521,19 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (Number(input.c) !== 1 || !Number.isFinite(creditLimit) || creditLimit < 0) throw new Error("حد ائتمان العميل غير صحيح.");
       }
       if (existing) {
-        let balance = Number(existing.bal || 0);
+        const balancesByBranch: Record<string, number> = { ...(existing.balancesByBranch || {}) };
+        if (!Object.keys(balancesByBranch).length) {
+          const legacyBranchId = String(existing.branchId || primaryBranchId(state));
+          if (legacyBranchId) balancesByBranch[legacyBranchId] = Number(existing.bal || 0);
+        }
         let balanceDelta = 0;
         if (allowEditAccount && input.bal !== undefined) {
           const requestedBalance = Number(input.bal);
           if (!Number.isFinite(requestedBalance)) throw new Error("رصيد الحساب غير صحيح.");
-          if (requestedBalance !== balance) {
-            balanceDelta = requestedBalance - balance;
-            balance = requestedBalance;
+          const currentBranchBalance = Number(balancesByBranch[partyBranchId] || 0);
+          if (requestedBalance !== currentBranchBalance) {
+            balanceDelta = requestedBalance - currentBranchBalance;
+            balancesByBranch[partyBranchId] = requestedBalance;
           }
         }
         Object.assign(existing, input, {
@@ -4527,15 +4541,18 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           phone: String(input.phone || ""),
           c: Number(input.c) === 1 ? 1 : 0,
           ...(partyBranchId ? { branchId: partyBranchId } : {}),
-          bal: balance,
+          partnerList: requestedPartnerList || undefined,
+          balancesByBranch,
+          bal: Math.round(Object.values(balancesByBranch).reduce((sum, value) => sum + Number(value || 0), 0) * 100) / 100,
           createdAt: existing?.createdAt || input.createdAt || opDate,
           customData,
           ...(responsibleEmployeeEnabled ? {} : { responsibleUserId: undefined })
         });
-        if (balanceDelta) addPartyMovement(state, operation, existing, balanceDelta, "تسوية يدوية للرصيد");
+        if (balanceDelta) addPartyMovement(state, operation, existing, balanceDelta, "تسوية يدوية للرصيد", today(), partyBranchId);
       } else {
         const openingBalance = Number(input.bal || 0);
         if (!Number.isFinite(openingBalance)) throw new Error("الرصيد الافتتاحي غير صحيح.");
+        const balancesByBranch = partyBranchId ? { [partyBranchId]: openingBalance } : {};
         const created: Party = {
           ...input,
           id: String(input.id || operation.id),
@@ -4543,6 +4560,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           phone: String(input.phone || ""),
           c: Number(input.c) === 1 ? 1 : 0,
           ...(partyBranchId ? { branchId: partyBranchId } : {}),
+          partnerList: requestedPartnerList || undefined,
+          balancesByBranch,
           bal: openingBalance,
           createdAt: String(input.createdAt || opDate),
           customData,
@@ -4551,7 +4570,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           attachments: Array.isArray(input.attachments) ? input.attachments : []
         };
         state.parties.push(created);
-        if (created.bal !== 0) addPartyMovement(state, operation, created, created.bal, "رصيد افتتاحي");
+        if (created.bal !== 0) addPartyMovement(state, operation, created, created.bal, "رصيد افتتاحي", today(), partyBranchId);
       }
       break;
     }
@@ -4613,6 +4632,17 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const assignedStorekeepers = Array.isArray(input.storekeeperIds) ? input.storekeeperIds.map(String) : [];
       if ((input.receiveApproval || input.issueApproval) && !assignedStorekeepers.length) throw new Error("حدد أمين مستودع واحدًا على الأقل قبل تفعيل أذونات الاستلام أو الصرف.");
       if (assignedStorekeepers.some(id => !state.users.some(user => user.id === id && !user.off && user.type !== "موظف"))) throw new Error("قائمة أمناء المستودع تحتوي على مستخدم غير نشط أو غير صالح.");
+      const primaryBranch = state.branches.find((branch) => branch.primary && !branch.off) || state.branches.find((branch) => !branch.off);
+      const preferencesGeneral = state.systemSettings.preferences?.general;
+      const configuredTaxNumber = String(preferencesGeneral && typeof preferencesGeneral === "object" ? (preferencesGeneral as Record<string, unknown>).taxNumber || "" : "").replace(/\\D/g, "");
+      const primaryTaxNumber = String(primaryBranch?.tax || configuredTaxNumber).replace(/\\D/g, "");
+      const requestedTaxNumber = String(input.tax || "").replace(/\\D/g, "");
+      if (primaryTaxNumber && requestedTaxNumber && primaryTaxNumber !== requestedTaxNumber) throw new Error("لا يمكن إضافة فرع برقم ضريبي مختلف؛ أنشئ حسابًا منفصلًا للمنشأة ذات الرقم الضريبي الآخر.");
+      if (primaryTaxNumber && !requestedTaxNumber) input.tax = primaryTaxNumber;
+      const branchPartnerLists = state.systemSettings.partnerLists || [];
+      const branchProductLists = state.systemSettings.productLists || [];
+      if (input.partnerList && !branchPartnerLists.includes(input.partnerList)) throw new Error("قائمة الشركاء المحددة للفرع غير موجودة.");
+      if (input.productList && !branchProductLists.includes(input.productList)) throw new Error("قائمة المنتجات المحددة للفرع غير موجودة.");
       const existing = input.id ? state.branches.find((x) => x.id === input.id) : undefined;
       if (existing) Object.assign(existing, input, { n: String(input.n).trim() });
       else {
