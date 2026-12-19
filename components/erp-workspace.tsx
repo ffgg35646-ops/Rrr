@@ -58,7 +58,7 @@ function configuredInvoiceCode(snapshot: ShopSnapshot, kind: "sale" | "purchase"
     ? raw as Record<string, unknown>
     : {};
   const prefix = String(coding.prefix || "INV").trim().replace(/[^A-Za-z0-9_-]/g, "").slice(0, 16) || "INV";
-  const length = Math.min(12, Math.max(1, Math.trunc(Number(coding.length) || 6)));
+  const length = Math.min(10, Math.max(1, Math.trunc(Number(coding.length) || 6)));
   const separator = ["-", "/", "_"].includes(String(coding.separator || "-")) ? String(coding.separator || "-") : "-";
   const branch = snapshot.branches.find((entry) => entry.id === branchId) ||
     snapshot.branches.find((entry) => entry.primary && !entry.off) ||
