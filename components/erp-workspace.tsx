@@ -2705,6 +2705,12 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [source, setSource] = useState("");
     const [note, setNote] = useState("");
     const [movementLines, setMovementLines] = useState<Array<{ itemId: string; quantity: string }>>([{ itemId: activeItems.find((item) => item.kind !== "service")?.id || "", quantity: "1" }]);
+    const [manualStockType, setManualStockType] = useState<"استلام" | "صرف">("استلام");
+    const [manualStockDate, setManualStockDate] = useState(today());
+    const [manualStockAccount, setManualStockAccount] = useState("5201");
+    const [manualStockNote, setManualStockNote] = useState("");
+    const [manualStockLines, setManualStockLines] = useState<Array<{ itemId: string; variantId: string; unitId: string; quantity: string; unitCost: string }>>([{ itemId: activeItems.find((item) => item.kind !== "service")?.id || "", variantId: "", unitId: "base", quantity: "1", unitCost: "" }]);
+    const [selectedStockDocumentId, setSelectedStockDocumentId] = useState("");
     const [compositionItemId, setCompositionItemId] = useState(activeItems.find((item) => item.kind === "composite")?.id || "");
     const [compositionQuantity, setCompositionQuantity] = useState("1");
     const [compositionNote, setCompositionNote] = useState("");
@@ -2740,7 +2746,21 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         setSource(""); setNote(""); setMovementLines([{ itemId: trackedItems[0]?.id || "", quantity: "1" }]);
       }
     };
-    const tabs = [["products","المنتجات"],["categories","الأقسام"],["composition","التجميع والتفكيك"],["transactions","العمليات"],["requisitions","الأذونات"],["stores","المستودعات"],["takes","الجرد"]];
+    const submitManualStockDocument = async (event: FormEvent) => {
+      event.preventDefault();
+      const lines = manualStockLines.filter((line) => line.itemId && line.quantity !== "").map((line) => ({
+        itemId: line.itemId, ...(line.variantId ? { variantId: line.variantId } : {}),
+        ...(line.unitId && line.unitId !== "base" ? { unitId: line.unitId } : {}),
+        quantity: Number(line.quantity), unitCost: Number(line.unitCost)
+      }));
+      if (!manualStockDate || !manualStockAccount || !lines.length || lines.some((line) => !Number.isFinite(line.quantity) || line.quantity <= 0 || (manualStockType === "استلام" && (!Number.isFinite(line.unitCost) || line.unitCost < 0)))) return feedback("راجع التاريخ والحساب والأصناف والكميات والتكلفة.", "error");
+      if (await run("stock.manual.create", { id: makeId(), branchId, type: manualStockType, date: manualStockDate, counterpartAccountCode: manualStockAccount, note: manualStockNote, lines, createdBy: username || "" })) {
+        setManualStockNote("");
+        setManualStockLines([{ itemId: trackedItems[0]?.id || "", variantId: "", unitId: "base", quantity: "1", unitCost: "" }]);
+        setTab("transactions");
+      }
+    };
+    const tabs = [["products","المنتجات"],["categories","الأقسام"],["composition","التجميع والتفكيك"],["transactions","العمليات"],["manual","سند يدوي"],["requisitions","الأذونات"],["stores","المستودعات"],["takes","الجرد"]];
     return <>
       <SummaryCards items={[[ "عدد المنتجات", activeItems.length ], [ "إجمالي الوحدات", totalUnits ], [ "منتجات منخفضة", lowItems.length ], [ "أذونات معلقة", pending.length ]]} />
       <Panel title="إدارة المخزون" hint="بيانات موحدة مرتبطة بالمنتجات والفروع وحركات المخزون ونقاط البيع">
@@ -2756,9 +2776,40 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
           <form className="erp-form-grid" onSubmit={submitCategory}><Field label={editingCategory ? "تعديل اسم القسم" : "اسم القسم الجديد"}><TextInput value={categoryName} onChange={(event) => setCategoryName(event.target.value)} required /></Field><div className="erp-form-actions"><Action type="submit">{editingCategory ? "حفظ التعديل" : "إضافة قسم"}</Action><Action kind="secondary" type="button" onClick={() => { setEditingCategory(""); setCategoryName(""); }}>إلغاء</Action></div></form>
           <DataTable headers={["القسم","عدد المنتجات","الإجراءات"]}>{categories.map((name) => <tr key={name}><td>{name}</td><td>{snapshot.items.filter((item) => item.cat === name && !item.off).length}</td><td className="erp-actions"><Action kind="secondary" onClick={() => { setEditingCategory(name); setCategoryName(name); }}>تعديل</Action><Action kind="danger" onClick={() => run("category.delete", { name })}>حذف</Action></td></tr>)}{!categories.length && <Empty />}</DataTable>
         </>}
-        {tab === "transactions" && <DataTable headers={["التاريخ","نوع الحركة","المنتج","المستودع / الفرع","الكمية","البيان"]}>{snapshot.stockLog.map((entry) => <tr key={entry.id}><td>{dateText(entry.date)}</td><td>{entry.type}</td><td>{snapshot.items.find((item) => item.id === entry.itemId)?.n || "منتج محذوف"}</td><td>{snapshot.branches.find((branch) => branch.id === entry.branchId)?.n || "—"}</td><td className={entry.quantity < 0 ? "erp-danger-text" : "erp-success-text"}>{entry.quantity > 0 ? "+" : ""}{entry.quantity}</td><td>{entry.note || "—"}</td></tr>)}{!snapshot.stockLog.length && <Empty />}</DataTable>}
+        {tab === "transactions" && <DataTable headers={["التاريخ","نوع الحركة","المنتج","المستودع / الفرع","الكمية","البيان"]}>{snapshot.stockLog.map((entry) => <tr key={entry.id}><td>{dateText(entry.date)}</td><td>{entry.type}</td><td>{snapshot.items.find((item) => item.id === entry.itemId)?.n || "منتج محذوف"}</td><td>{snapshot.branches.find((branch) => branch.id === entry.branchId)?.n || "—"}</td><td className={entry.quantity < 0 ? "erp-danger-text" : "erp-success-text"}>{entry.quantity > 0 ? "+" : ""}{entry.quantity}</td><td>{entry.note || "—"}</td></tr>)}{!snapshot.stockLog.length && <Empty />}</DataTable>
+          <Panel title="السندات المخزنية اليدوية" hint="السندات الآلية من فواتير البيع والشراء تظل منفصلة عن السندات اليدوية.">
+            <DataTable headers={["التاريخ","رقم السند","النوع","المستودع","الحساب المقابل","الإجمالي","الحالة","العرض"]}>
+              {snapshot.stockRequests.filter((request) => request.manual).map((request) => <tr key={request.id}><td>{dateText(request.date)}</td><td>{request.id}</td><td>{request.type === "استلام" ? "إضافة مخزون" : "صرف مخزون"}</td><td>{snapshot.branches.find((branch) => branch.id === request.branchId)?.n || "—"}</td><td>{snapshot.financeAccounts.find((account) => account.code === request.counterpartAccountCode)?.name || request.counterpartAccountCode || "—"}</td><td>{formatMoney(request.totalCost || 0)}</td><td>{request.status}</td><td><Action kind="secondary" type="button" onClick={() => setSelectedStockDocumentId(request.id)}>عرض</Action></td></tr>)}
+              {!snapshot.stockRequests.some((request) => request.manual) && <Empty>لا توجد سندات مخزنية يدوية حتى الآن.</Empty>}
+            </DataTable>
+          </Panel>}
         {tab === "requisitions" && <>
-          <form className="erp-form-grid" onSubmit={submitMovement}>
+          {tab === "manual" && <>
+          <Panel title="إنشاء سند مخزني يدوي" hint="تُرحّل الحركة فور الحفظ إلى رصيد المستودع وقيد اليومية.">
+            <form className="erp-form-grid" onSubmit={submitManualStockDocument}>
+              <Field label="نوع السند"><SelectInput value={manualStockType} onChange={(event) => setManualStockType(event.target.value as "استلام" | "صرف")}><option value="استلام">إضافة مخزون</option><option value="صرف">صرف مخزون</option></SelectInput></Field>
+              <Field label="التاريخ"><TextInput type="date" value={manualStockDate} onChange={(event) => setManualStockDate(event.target.value)} required /></Field>
+              <Field label="المستودع"><SelectInput value={branchId} onChange={(event) => setBranchId(event.target.value)}>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field>
+              <Field label="الحساب المقابل"><SelectInput value={manualStockAccount} onChange={(event) => setManualStockAccount(event.target.value)}>{snapshot.financeAccounts.filter((account) => account.active && account.code !== "1201" && !["1","2","3","4","5","11","12","21","31","41","51","52","53","54"].includes(account.code)).map((account) => <option key={account.code} value={account.code}>{account.code} · {account.name}</option>)}</SelectInput></Field>
+              <Field label="الوصف / المرجع"><TextInput value={manualStockNote} onChange={(event) => setManualStockNote(event.target.value)} placeholder="وصف اختياري للسند" /></Field>
+              {manualStockLines.map((line,index) => {
+                const item = trackedItems.find((entry) => entry.id === line.itemId);
+                const units = [{id:"base",name:item?.unit || "قطعة"},...(item?.units || []).map((unit) => ({id:unit.id,name:unit.name}))];
+                const variants = item?.variants?.filter((variant) => !variant.off) || [];
+                return <div className="erp-form-grid" key={index}>
+                  <Field label="الصنف"><SelectInput value={line.itemId} onChange={(event) => setManualStockLines((rows) => rows.map((row,i) => i === index ? {...row,itemId:event.target.value,variantId:"",unitId:"base"} : row))}>{trackedItems.map((entry) => <option key={entry.id} value={entry.id}>{entry.code} · {entry.n}</option>)}</SelectInput></Field>
+                  {variants.length > 0 && <Field label="المتغير / المقاس واللون"><SelectInput value={line.variantId} onChange={(event) => setManualStockLines((rows) => rows.map((row,i) => i === index ? {...row,variantId:event.target.value} : row))}><option value="">اختر المتغير</option>{variants.map((variant) => <option key={variant.id} value={variant.id}>{variant.color} · {variant.size} · المتاح {variant.stock[branchId] || 0}</option>)}</SelectInput></Field>}
+                  <Field label="الوحدة"><SelectInput value={line.unitId} onChange={(event) => setManualStockLines((rows) => rows.map((row,i) => i === index ? {...row,unitId:event.target.value} : row))}>{units.map((unit) => <option key={unit.id} value={unit.id}>{unit.name}</option>)}</SelectInput></Field>
+                  <Field label="الكمية"><TextInput type="number" min="0.001" step="0.001" value={line.quantity} onChange={(event) => setManualStockLines((rows) => rows.map((row,i) => i === index ? {...row,quantity:event.target.value} : row))} required /></Field>
+                  {manualStockType === "استلام" && <Field label="تكلفة الوحدة"><TextInput type="number" min="0" step="0.01" value={line.unitCost} onChange={(event) => setManualStockLines((rows) => rows.map((row,i) => i === index ? {...row,unitCost:event.target.value} : row))} required /></Field>}
+                  {manualStockType === "صرف" && <Field label="الرصيد المتاح"><TextInput value={String(line.variantId ? (item?.variants?.find((variant) => variant.id === line.variantId)?.stock[branchId] || 0) : (item?.stock[branchId] || 0))} disabled /></Field>}
+                  <Action kind="danger" type="button" onClick={() => setManualStockLines((rows) => rows.filter((_,i) => i !== index))}>حذف الصنف</Action>
+                </div>;
+              })}
+              <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => setManualStockLines((rows) => [...rows,{itemId:trackedItems[0]?.id || "",variantId:"",unitId:"base",quantity:"1",unitCost:""}])}>＋ إضافة صنف</Action><Action type="submit">حفظ السند وترحيله</Action></div>
+            </form>
+          </Panel>
+        </>}<form className="erp-form-grid" onSubmit={submitMovement}>
             <Field label="نوع الإذن"><SelectInput value={movementType} onChange={(event) => setMovementType(event.target.value as "استلام" | "صرف")}><option>استلام</option><option>صرف</option></SelectInput></Field>
             <Field label="المستودع"><SelectInput value={branchId} onChange={(event) => setBranchId(event.target.value)}>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field>
             <Field label="المصدر / المرجع"><TextInput value={source} onChange={(event) => setSource(event.target.value)} required /></Field>
