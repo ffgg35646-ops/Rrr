@@ -366,6 +366,12 @@ export default function HomePage() {
       setLicenseStatus(status);
       setLicenseTrialEndsAt(data.trialEndsAt || "");
       setLicenseLinkStatus(data.linkStatus || "");
+      if (platform === "windows" && session.localUser && session.deviceOwner && typeof data.deviceToken === "string" && data.deviceToken.length > 20) {
+        const updatedSession: AuthSession = { ...session, deviceToken: data.deviceToken, offline: false };
+        await db.kv.put({ key: "deviceToken", value: data.deviceToken });
+        await db.kv.put({ key: "auth", value: updatedSession });
+        setAuth(updatedSession);
+      }
       await db.kv.put({ key: "licenseState", value: {
         status, trialEndsAt: data.trialEndsAt || null, activatedAt: data.activatedAt || null, linkStatus: data.linkStatus || null,
         checkedAt: data.checkedAt || new Date().toISOString()
@@ -661,18 +667,17 @@ export default function HomePage() {
   useEffect(() => {
     const desktop = Boolean((window as Window & { rrrDesktop?: unknown }).rrrDesktop);
     setIsDesktopApp(desktop);
-    setIsOnline(desktop ? false : navigator.onLine);
+    setIsOnline(navigator.onLine);
     const verification = new URLSearchParams(window.location.search).get("verification");
     if (verification === "success") setLoginNotice("تم تأكيد البريد الإلكتروني بنجاح. يمكنك تسجيل الدخول الآن.");
     else if (verification === "expired" || verification === "invalid") setLoginNotice("رابط التأكيد غير صالح أو انتهت صلاحيته. يمكنك إعادة إرسال رابط جديد من صفحة التأكيد.");
     const onOnline = () => {
-      if (desktop) return;
       setIsOnline(true);
       setSyncMessage("عاد الاتصال — يلزم تفعيل الحساب المحلي على السحابة.");
     };
     const onOffline = () => {
       setIsOnline(false);
-      setSyncMessage(desktop ? "النسخة المحلية تعمل دون إنترنت؛ بياناتك محفوظة على هذا الكمبيوتر." : "أوفلاين — العمليات الجديدة تحفظ محليًا وتنتظر عودة الاتصال.");
+      setSyncMessage("أوفلاين — العمليات الجديدة تحفظ محليًا وتنتظر عودة الاتصال.");
     };
     window.addEventListener("online", onOnline);
     window.addEventListener("offline", onOffline);
@@ -717,7 +722,6 @@ export default function HomePage() {
           setLoginMode("local");
           // This portable build is deliberately local-only: never reuse an old web session or cloud pairing token.
           await db.kv.delete("auth");
-          await db.kv.delete("deviceToken");
           await db.kv.delete("syncMode");
           await db.kv.delete("manualSyncRequestedAt");
           let users = await db.localUsers.toArray();
@@ -957,6 +961,10 @@ export default function HomePage() {
           await localDb().localUsers.update(auth.user.id, { ...profile, updatedAt });
         }
       }
+      const currentSnapshot = normaliseSnapshot((await localDb().kv.get("snapshot"))?.value as Partial<ShopSnapshot> | undefined);
+      const nextSnapshot: ShopSnapshot = { ...currentSnapshot, ...profile };
+      await localDb().kv.put({ key: "snapshot", value: nextSnapshot });
+      setSnapshot(nextSnapshot);
       const nextSession: AuthSession = { ...auth, user: { ...auth.user, ...profile } };
       await localDb().kv.put({ key: "auth", value: nextSession });
       setAuth(nextSession);
@@ -1756,7 +1764,7 @@ export default function HomePage() {
               </span>
               {licenseStatus === "trial" && licenseTrialEndsAt && <span className="pending-chip">تجربة حتى {new Date(licenseTrialEndsAt).toLocaleDateString("ar-EG")}</span>}
               {!isDesktopApp && pendingCount > 0 && <span className="pending-chip">{pendingCount} معلقة</span>}
-              {!isDesktopApp && <button className="sync-button" onClick={() => syncMode === "manual" ? void manualSync() : setActivePage("مركز المزامنة")} disabled={manualSyncBusy || Boolean(auth.localUser && !auth.deviceToken)}>↻ <span>{syncMode === "manual" ? (!isOnline ? "طلب التحديث اليدوي" : "تحديث يدوي") : "التلقائي مفعل"}</span></button>}
+              <button className="sync-button" onClick={() => syncMode === "manual" ? void manualSync() : setActivePage("مركز المزامنة")} disabled={manualSyncBusy}>↻ <span>{syncMode === "manual" ? (!isOnline ? "طلب التحديث اليدوي" : "تحديث يدوي") : "التلقائي مفعل"}</span></button>
             </div>
           </header>
 
