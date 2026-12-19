@@ -222,7 +222,7 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession}:Pro
     {field.type==="قائمة اختيار"&&<Field label="خيارات القائمة (افصل بينها بفاصلة)"><input style={input} value={(field.options||[]).join("، ")} onChange={e=>updateCustomField(field.id,{options:e.target.value.split(/[,،]/).map(value=>value.trim()).filter(Boolean)})}/></Field>}
     <Toggle label="حقل مطلوب" checked={Boolean(field.required)} onChange={value=>updateCustomField(field.id,{required:value})}/>
     <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,flexWrap:"wrap"}}>
-     <code dir="ltr" style={{fontSize:12,background:"#f5f6fa",padding:"5px 8px",borderRadius:6}>{String.fromCharCode(123,123)+"invoice.custom_fields."+(field.key||field.id)+String.fromCharCode(125,125)}</code>
+     <code dir="ltr" style={{fontSize:12,background:"#f5f6fa",padding:"5px 8px",borderRadius:6}}>{String.fromCharCode(123,123)+"invoice.custom_fields."+(field.key||field.id)+String.fromCharCode(125,125)}</code>
      <button type="button" style={{...button,background:"#b42318"}} onClick={()=>patch("customFields",customFields.filter(item=>item.id!==field.id))}>حذف الحقل</button>
     </div>
    </div>):<p style={{color:"#7b8496"}}>لا توجد حقول إضافية معرفة بعد.</p>}
