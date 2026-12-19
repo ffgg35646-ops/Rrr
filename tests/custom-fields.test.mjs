@@ -43,7 +43,7 @@ test("validates number, date, checkbox and selection field values", () => {
   assert.throws(() => normalizeCustomFieldValues(definitions, ["فواتير المبيعات"], { plate: "1", model: "abc" }), /أدخل رقمًا صحيحًا/);
   assert.throws(() => normalizeCustomFieldValues(definitions, ["فواتير المبيعات"], { plate: "1", serviceDate: "2026-02-30" }), /أدخل تاريخًا صحيحًا/);
   assert.throws(() => normalizeCustomFieldValues(definitions, ["فواتير المبيعات"], { plate: "1", warranty: "yes" }), /مربع التحديد/);
-  assert.throws(() => normalizeCustomFieldValues(definitions, ["فواتير المبيعات"], { plate: "1", make: "هوندا" }), /قائمة الاختيار/);
+  assert.throws(() => normalizeCustomFieldValues(definitions, ["فواتير المبيعات"], { plate: "1", make: "هوندا" }), /قيمة صحيحة/);
 });
 
 test("does not apply definitions belonging to a different entity", () => {
