@@ -717,10 +717,43 @@ export default function HomePage() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "تعذر استقبال تحديثات الجهاز الآخر.");
       applySnapshotSizeMetadata(data);
-      if (data.complete === false) throw new Error("سجل التغييرات غير مكتمل؛ لم نغيّر بيانات هذا الجهاز.");
+      const events = Array.isArray(data.events) ? data.events as Array<{ type?: string; sequence: number; deviceId?: string; operation?: LocalOperation }> : [];
+      const replacementEvent = events.find(event => event.type === "snapshot.replace");
+      if (replacementEvent && replacementEvent.deviceId !== deviceId) {
+        const bootstrap = await fetch("/api/sync?bootstrap=1", {
+          headers: {
+            Authorization: "Bearer " + bearer,
+            "x-rrr-client-id": deviceId,
+            ...(session.remoteStaff ? { "x-rrr-device-id": deviceId } : {}),
+            "x-rrr-sync-purpose": "passive-pull"
+          }
+        });
+        const initial = await bootstrap.json();
+        if (!bootstrap.ok) throw new Error(initial.error || "تعذر استلام النسخة الجديدة بعد استبدال بيانات المنشأة.");
+        const replacement = normaliseSnapshot(initial.snapshot as Partial<ShopSnapshot>);
+        replacement.version = Number(initial.cursor ?? replacement.version);
+        await db.transaction("rw", db.kv, async () => {
+          await db.kv.put({ key: "snapshot", value: replacement });
+          await db.kv.put({ key: "syncCursor", value: replacement.version });
+        });
+        setSnapshot(replacement);
+        const domainKey = String(replacement.businessDomainKey || "").trim();
+        if (domainKey) {
+          const profile = { businessDomainKey: domainKey, businessDomainName: String(replacement.businessDomainName || "") };
+          if (session.localUser && session.user.id) {
+            await db.localUsers.update(session.user.id, { ...profile, updatedAt: new Date().toISOString() });
+          }
+          const nextSession: AuthSession = { ...session, user: { ...session.user, ...profile } };
+          await db.kv.put({ key: "auth", value: nextSession });
+          setAuth(nextSession);
+        }
+        setPendingCount(await db.pending.count());
+        setSyncMessage("تم استلام النسخة الجديدة كاملة بعد استبدال بيانات المنشأة.");
+        return true;
+      }
+      if (data.complete === false && !replacementEvent) throw new Error("سجل التغييرات غير مكتمل؛ لم نغيّر بيانات هذا الجهاز.");
       const stored = await db.kv.get("snapshot");
       let next = normaliseSnapshot(stored?.value as Partial<ShopSnapshot> | undefined);
-      const events = Array.isArray(data.events) ? data.events as Array<{ sequence: number; deviceId?: string; operation?: LocalOperation }> : [];
       for (const event of events) {
         if (event.deviceId !== deviceId && event.operation) next = applyShopOperation(next, event.operation);
         next.version = Number(event.sequence || next.version);
