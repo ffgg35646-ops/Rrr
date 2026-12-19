@@ -993,6 +993,9 @@ export default function InvoiceManagementScreen(props: Props) {
     const paperSizeClass = String(selectedTemplate?.paperSize || "A4").includes("80") ? " thermal" : String(selectedTemplate?.paperSize || "A4").includes("A5") ? " a5" : "";
     const orientationClass = selectedTemplate?.orientation === "عرضي" ? " landscape" : "";
     const templateContent = resolveCustomFieldTemplate(selectedTemplate?.customContent || "", doc.customData, customFieldDefinitions);
+    const printedFields = (position: "beforeLines" | "afterLines" | "end") =>
+      invoiceCustomFields.filter((field) => (field.position || "end") === position && String(doc.customData?.[field.id] ?? "").trim())
+        .map((field) => <div key={field.id} style={{display:"grid",gridTemplateColumns:"minmax(100px,auto) minmax(0,1fr)",gap:8,padding:"3px 0"}}><b>{field.name}</b><span style={{whiteSpace:"pre-wrap"}}>{doc.customData?.[field.id]}</span></div>);
     return <article className={"rrr-invoice-print-document" + (isThermal ? " thermal" : paperSizeClass) + orientationClass} key={doc.id} style={{borderTop:"4px solid "+accentColor}}>
       <header className="rrr-invoice-paper-head">
         <div className="rrr-invoice-paper-qr-placeholder" aria-label="مكان رمز QR الخاص بالفاتورة" title="مكان مخصص لرمز QR الحقيقي للفاتورة" style={{width:isThermal?72:88,height:isThermal?72:88,minWidth:isThermal?72:88,border:"1px dashed #8b8b8b",display:"grid",placeItems:"center",textAlign:"center",padding:5,boxSizing:"border-box",color:"#555",fontSize:10,lineHeight:1.35,background:"#fff"}}>
@@ -1017,7 +1020,9 @@ export default function InvoiceManagementScreen(props: Props) {
         <div><b>{counterpartyLabel}</b><span>{party?.n || "—"}</span><span>{party?.phone || ""}</span><span>{party?.address1 || ""}</span>{showTaxNumbers && party?.taxNumber && <span>الرقم الضريبي: {party.taxNumber}</span>}</div>
         <div><b>بيانات المستند</b><span>تاريخ الاستحقاق: {dateLabel(doc.dueDate)}</span><span>الفرع: {branch?.n || "—"}</span><span>المستخدم: {doc.createdBy || "غير مسجل"}</span></div>
       </div>
+      {printedFields("beforeLines").length > 0 && <div className="rrr-invoice-paper-notes">{printedFields("beforeLines")}</div>}
       <table className="rrr-invoice-paper-table"><thead><tr><th>#</th><th>المنتج / البيان</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>{printableRows(doc)}</tbody></table>
+      {printedFields("afterLines").length > 0 && <div className="rrr-invoice-paper-notes">{printedFields("afterLines")}</div>}
       <div className="rrr-invoice-paper-totals">
         <div><span>الإجمالي قبل الخصم</span><b>{formatInvoiceMoney(totals.gross)}</b></div>
         {showDiscount&&<div><span>الخصم</span><b>{formatInvoiceMoney(totals.discount)}</b></div>}
@@ -1028,6 +1033,7 @@ export default function InvoiceManagementScreen(props: Props) {
         <div><span>المدفوع</span><b>{formatInvoiceMoney(paid)}</b></div>
         <div><span>المتبقي</span><b>{formatInvoiceMoney(Math.max(0, amount(doc.total) - paid))}</b></div>
       </div>
+      {printedFields("end").length > 0 && <div className="rrr-invoice-paper-notes">{printedFields("end")}</div>}
       {templateContent.trim() && <div className="rrr-invoice-paper-notes" style={{whiteSpace:"pre-wrap"}}>{templateContent}</div>}
       {showNotes&&doc.notes && <div className="rrr-invoice-paper-notes"><b>ملاحظات</b><p>{doc.notes}</p></div>}
       <footer className="rrr-invoice-paper-foot">{showJournal&&<span>قيد اليومية: {journal?.no || "غير مرتبط"}</span>}<span>حالة الفاتورة: {invoiceStatusLabel(doc)}</span></footer>{selectedTemplate?.footerText&&<div className="rrr-invoice-paper-custom-foot" style={{color:accentColor}}>{selectedTemplate.footerText}</div>}
@@ -1132,6 +1138,7 @@ export default function InvoiceManagementScreen(props: Props) {
             {allowCreateProductInInvoice && <Action type="button" kind="secondary" onClick={() => setNewProductOpen((open) => !open)}>＋ إنشاء منتج جديد</Action>}
           </div>
           {newProductOpen && allowCreateProductInInvoice && <div className="rrr-invoice-add-line"><Field label="اسم المنتج"><input value={newProductName} onChange={(event) => setNewProductName(event.target.value)} /></Field><Field label="كود المنتج"><input value={newProductCode} onChange={(event) => setNewProductCode(event.target.value)} /></Field><Field label="الباركود الرقمي"><input inputMode="numeric" value={newProductBarcode} onChange={(event) => setNewProductBarcode(event.target.value)} /></Field><Field label="سعر الشراء"><input type="number" min="0" step="0.01" value={newProductCost} onChange={(event) => setNewProductCost(event.target.value)} /></Field><Field label="سعر البيع"><input type="number" min="0" step="0.01" value={newProductPrice} onChange={(event) => setNewProductPrice(event.target.value)} /></Field><Action type="button" onClick={() => void createProductFromInvoice()} disabled={busy}>حفظ المنتج</Action><Action type="button" kind="secondary" onClick={() => setNewProductOpen(false)}>إلغاء</Action></div>}
+          {Object.entries(viewingDoc.customData || {}).some(([, value]) => String(value || "").trim()) && <div className="rrr-invoice-form-grid">{Object.entries(viewingDoc.customData || {}).filter(([, value]) => String(value || "").trim()).map(([id, value]) => <Field key={id} label={invoiceCustomFields.find((field) => field.id === id)?.name || id}><input readOnly value={String(value)} /></Field>)}</div>}
           <div className="rrr-invoice-items-table-wrap"><table className="rrr-invoice-items-table"><thead><tr><th></th><th>المنتج</th><th className={warehouseMode === "per-item" ? "" : "hidden"}>المستودع</th><th>الوصف</th><th>الكمية</th><th>الوحدة</th><th>السعر</th><th>الخصم</th><th>الضريبة</th><th>إجمالي البند</th></tr></thead><tbody>
             {cart.map((line, index) => {
               const item = itemOf(line);
