@@ -66,6 +66,20 @@ test("POS sessions and products have dedicated role permissions with legacy modu
   assert.equal(canApplyOperation(snapshot, access, saveProduct), true);
 });
 
+test("cashiers see only their own open POS shift when session management is not granted", () => {
+  const snapshot = configuredSnapshot();
+  snapshot.systemSettings.roles[0].permissions["نقاط البيع"] = { view: true, add: true, edit: false, delete: false };
+  snapshot.systemSettings.roles[0].permissions["جلسات نقاط البيع"] = { view: false, add: false, edit: false, delete: false };
+  snapshot.cashierShifts = [
+    { id: "own-open", cashier: "cashier1", branchId: "branch-main", status: "مفتوحة" },
+    { id: "other-open", cashier: "cashier2", branchId: "branch-main", status: "مفتوحة" },
+    { id: "own-closed", cashier: "cashier1", branchId: "branch-main", status: "مغلقة" }
+  ];
+  const scoped = restrictSnapshotForAccess(snapshot, { ...access, username: "cashier1" });
+  assert.deepEqual(scoped.cashierShifts.map((shift) => shift.id), ["own-open"]);
+  assert.deepEqual(restrictSnapshotForAccess(snapshot, access).cashierShifts, []);
+});
+
 test("invoice cancellation requires delete permission on the invoice module and matching branch", () => {
   const snapshot = configuredSnapshot();
   snapshot.docs[0].name = "المبيعات";
