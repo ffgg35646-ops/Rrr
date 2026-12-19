@@ -3,7 +3,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { getUserFacingError } from "@/lib/user-facing-error";
 import { hasModulePermission, type AccessContext } from "@/lib/access-control";
 import type { AuthSession } from "@/lib/local-db";
-import type { ShopSnapshot, HRMSRecord } from "@/lib/shop-data";
+import { formatMoney as formatMoneyBase, type ShopSnapshot, type HRMSRecord } from "@/lib/shop-data";
 
 type Row = HRMSRecord;
 type HRData = { employees:Row[]; attendance:Row[]; leaves:Row[]; payroll:Row[]; loans:Row[]; shifts:Row[]; rewards:Row[]; applicants:Row[]; evaluations:Row[]; contracts:Row[]; [key:string]:Row[] };
@@ -25,6 +25,7 @@ const today=()=>new Date().toLocaleDateString("en-CA");
 const makeId=()=>typeof crypto!=="undefined"&&"randomUUID"in crypto?crypto.randomUUID():"hr-"+Date.now()+"-"+Math.random().toString(16).slice(2);
 const money=(n:number)=>Number(n||0).toLocaleString("ar-EG",{maximumFractionDigits:2})+" ج.م";
 export default function HrmsScreen({snapshot,onCommit,userRole,username,authSession}:{snapshot:ShopSnapshot;onCommit:(type:string,payload:Record<string,unknown>)=>Promise<void>;userRole:string;username:string;authSession?:AuthSession}) {
+ const money=(value:number)=>formatMoneyBase(value,String(snapshot.systemSettings.preferences?.baseCurrency||"EGP"));
  const hr=(snapshot.hrms||empty) as HRData;
  const [tab,setTab]=useState(tabs[0]); const [form,setForm]=useState<Record<string,string>>({});
  const [message,setMessage]=useState(""); const [busy,setBusy]=useState(false);
