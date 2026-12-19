@@ -990,6 +990,12 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [tab, setTab] = useState<"discount" | "store">("discount");
     const [saving, setSaving] = useState(false);
     const [receivingId, setReceivingId] = useState("");
+    const readExpenseFile = (file: File) => new Promise<{ name: string; type: string; size: number; dataUrl: string }>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve({ name: file.name, type: file.type || "application/octet-stream", size: file.size, dataUrl: String(reader.result || "") });
+      reader.onerror = () => reject(new Error("تعذر قراءة الملف " + file.name));
+      reader.readAsDataURL(file);
+    });
     const suppliers = activeParties.filter((party) => party.c === 0);
     const expenseAccounts = snapshot.financeAccounts.filter((entry) => entry.active && entry.code.startsWith("5") && !snapshot.financeAccounts.some((child) => child.parent === entry.code && child.active));
     const issueTreasuries = snapshot.treasuries.filter((entry) => entry.active && entry.issue);
@@ -2793,7 +2799,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       if (expenseFiles.some((file) => file.size > 2 * 1024 * 1024) || expenseFiles.reduce((total, file) => total + file.size, 0) > 5 * 1024 * 1024) return feedback("الحد الأقصى للمرفق الواحد 2 ميجابايت وإجمالي المرفقات 5 ميجابايت.", "error");
       const accountIndex = treasury.code === "1102" ? 1 : treasury.code === "1103" ? 2 : 0;
       let attachments: Array<{name:string;type:string;size:number;dataUrl:string}> = [];
-      try { attachments = await Promise.all(expenseFiles.map(readFile)); }
+      try { attachments = await Promise.all(expenseFiles.map(readExpenseFile)); }
       catch (error) { return feedback(getUserFacingError(error, "تعذر قراءة المرفقات."), "error"); }
       if (!(await run("expense.create", {
         kind, category, account: accountIndex, amount: Number(amount), note,
