@@ -923,6 +923,8 @@ export default function InvoiceManagementScreen(props: Props) {
     for (const line of paymentLines) {
       const method = paymentMethodsForUI.find((entry) => entry.id === line.paymentMethodId);
       if (method?.treasuryId && line.treasuryId !== method.treasuryId) return tell("الحساب لا يطابق الحساب الثابت لطريقة " + method.name + ".", true);
+      const availableTreasuries = method ? treasuryOptionsForMethod(method, receiptDoc.branchId, isCustomerInvoice) : [];
+      if (method && !method.treasuryId && availableTreasuries.length && !line.treasuryId) return tell("اختر الحساب البنكي أو الخزينة لطريقة " + method.name + ".", true);
       if (line.treasuryId) {
         const treasury = snapshot.treasuries.find((entry) => entry.id === line.treasuryId && entry.active);
         const eligible = treasury && treasury.branchId === receiptDoc.branchId &&
@@ -1187,7 +1189,7 @@ export default function InvoiceManagementScreen(props: Props) {
                     <button type="button" onClick={() => void shareInvoice(doc)}>مشاركة</button>
                     <button type="button" onClick={() => void createReturnFrom(doc)} disabled={doc.status === "cancelled" || !doc.cart.some((line) => availableReturnQuantityInBranch(doc, line.itemId, line.variantId, line.branchId || doc.branchId) > 0)}>إنشاء فاتورة مرتجعات</button>
                     {!isReturn && <button type="button" onClick={() => duplicateInvoice(doc)} disabled={doc.status === "cancelled"}>تكرار</button>}
-                    {doc.name === "المشتريات" && doc.pay === -1 && amount(doc.total) - paidFor(doc) > 0.01 && <button type="button" onClick={() => { setReceiptDocId(doc.id); setReceiptPaymentLines([{ id: makeId(), methodId: paymentMethodsForUI[0]?.id || "cash", treasuryId: "", amount: "" }]); setReceiptNote(""); }}>تسجيل دفعة للمورد</button>}
+                    {(doc.name === "المبيعات" || doc.name === "المشتريات") && doc.pay === -1 && amount(doc.total) - paidFor(doc) > 0.01 && <button type="button" onClick={() => { setReceiptDocId(doc.id); setReceiptPaymentLines([{ id: makeId(), methodId: paymentMethodsForUI[0]?.id || "cash", treasuryId: "", amount: "" }]); setReceiptNote(""); }}>{doc.name === "المبيعات" ? "تسجيل تحصيل من العميل" : "تسجيل دفعة للمورد"}</button>}
                     <button type="button" className="danger" onClick={() => openCancelInvoice(doc)} disabled={doc.status === "cancelled"}>إلغاء الفاتورة</button>
                     <button type="button" className="danger" onClick={() => void deleteInvoice(doc)} disabled={doc.status === "cancelled"}>حذف الفاتورة</button>
                   </div></details>
@@ -1367,7 +1369,7 @@ export default function InvoiceManagementScreen(props: Props) {
         </div>}
         {viewTab === "payments" && <div className="rrr-invoice-related-list">
           {Array.isArray(viewingDoc.paymentParts) && viewingDoc.paymentParts.map((part, index) => <div key={index}><b>دفعة عند الإصدار · {paymentAccountNames[part.account] || "حساب غير محدد"}</b><span>{formatInvoiceMoney(part.amount)}</span></div>)}
-          {receiptsFor(viewingDoc).map((voucher) => <div key={voucher.id}><b>{voucher.type} · {dateLabel(voucher.date)} · {voucher.id}</b><span>{formatInvoiceMoney((voucher.allocations || []).filter((row) => row.invoiceId === viewingDoc.id).reduce((sum, row) => sum + amount(row.amount), 0))}</span><small>{voucher.parts.map((part, index) => part > 0 ? paymentAccountNames[index] + ": " + formatInvoiceMoney(part) : "").filter(Boolean).join(" · ")}</small></div>)}
+          {receiptsFor(viewingDoc).map((voucher) => <div key={voucher.id}><b>{voucher.type} · {dateLabel(voucher.date)} · {voucher.id}</b><span>{formatInvoiceMoney((voucher.allocations || []).filter((row) => row.invoiceId === viewingDoc.id).reduce((sum, row) => sum + amount(row.amount), 0))}</span><small>{voucher.paymentLines?.length ? voucher.paymentLines.map((line) => [line.methodName || paymentMethodsForUI.find((method) => method.id === line.paymentMethodId)?.name || paymentAccountNames[line.account], line.treasuryName].filter(Boolean).join(" · ") + ": " + formatInvoiceMoney(line.amount)).join(" / ") : voucher.parts.map((part, index) => part > 0 ? paymentAccountNames[index] + ": " + formatInvoiceMoney(part) : "").filter(Boolean).join(" · ")}</small></div>)}
           {!viewingDoc.paymentParts?.length && !receiptsFor(viewingDoc).length && <p className="rrr-invoice-muted">لا توجد دفعات تفصيلية مرتبطة بهذه الفاتورة. طريقة السداد المسجلة: {viewingDoc.pay === -1 ? "آجل" : viewingDoc.pay === null ? "غير محدد" : paymentAccountNames[viewingDoc.pay] || "غير محدد"}.</p>}
           <div className="rrr-invoice-payment-status-line"><span>إجمالي المدفوع المسجل</span><b>{formatInvoiceMoney(paidFor(viewingDoc))}</b><span>قيمة المرتجعات</span><b>{formatInvoiceMoney(returnedAmountFor(viewingDoc))}</b><span>المتبقي بعد تسوية المرتجعات</span><b>{formatInvoiceMoney(remainingAfterReturns(viewingDoc))}</b></div>
         </div>}
