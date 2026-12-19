@@ -487,4 +487,41 @@ test("POS Drawer device carries the prior closing cash into the next session wit
   assert.equal(state.cashierShifts[0].openingCash, 20);
   assert.equal(state.journalEntries.filter((entry) => entry.id.startsWith("shift-opening:")).length, openingEntriesBefore);
 });
+test("POS cash handover and cash receipt are journalled and included in session expected cash", () => {
+  let state = createDefaultSnapshot();
+  state.financeAccounts.push({ code: "1104", name: "صندوق جهاز نقاط البيع", parent: "11", active: true });
+  state.treasuries = [
+    { ...state.treasuries[0], category: "cash" },
+    { id: "treasury-pos-move", name: "درج الكاشير", code: "1104", type: "cash", category: "pos", branchId: "branch-main", receive: true, issue: true, active: true }
+  ];
+  state.balances[0] = 50;
+  state.systemSettings.preferences = {
+    ...state.systemSettings.preferences,
+    pos: { devices: [{ id: "pos-move-device", name: "درج 1", branchId: "branch-main", treasuryId: "treasury-pos-move", active: true }] }
+  };
+  state = run(state, "shift.open", {
+    shiftId: "pos-move-shift", cashier: "كاشير", branchId: "branch-main", openingCash: 20,
+    deviceId: "pos-move-device", posTreasuryId: "treasury-pos-move", openingTreasuryId: "treasury-main"
+  }, "pos-move-open");
+  state = run(state, "shift.cash.transfer", {
+    shiftId: "pos-move-shift", branchId: "branch-main", kind: "تسليم نقدي", treasuryId: "treasury-main", amount: 5, note: "تسليم جزئي"
+  }, "pos-move-handover");
+  state = run(state, "shift.cash.transfer", {
+    shiftId: "pos-move-shift", branchId: "branch-main", kind: "استلام نقدي", treasuryId: "treasury-main", amount: 3, note: "استلام نقدي"
+  }, "pos-move-receipt");
+  assert.deepEqual(state.cashierShifts[0].cashMovements.map((movement) => [movement.kind, movement.amount]), [
+    ["تسليم نقدي", 5], ["استلام نقدي", 3]
+  ]);
+  const movementJournals = state.journalEntries.filter((entry) => entry.id.startsWith("shift-cash-movement:"));
+  assert.equal(movementJournals.length, 2);
+  for (const entry of movementJournals) {
+    assert.equal(entry.lines.reduce((sum,line)=>sum+line.debit,0), entry.lines.reduce((sum,line)=>sum+line.credit,0));
+  }
+  state = run(state, "shift.close", {
+    shiftId: "pos-move-shift", closingCash: 18, settlements: [{ treasuryId: "treasury-main", amount: 18 }]
+  }, "pos-move-close");
+  assert.equal(state.cashierShifts.find((shift)=>shift.id==="pos-move-shift").expectedCash, 18);
+  assert.equal(state.cashierShifts.find((shift)=>shift.id==="pos-move-shift").variance, 0);
+});
+
 

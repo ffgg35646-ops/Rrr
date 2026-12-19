@@ -749,11 +749,15 @@ export async function POST(request: Request) {
                 return;
               }
             }
-            if (operation.type === "shift.close") {
+            if (operation.type === "shift.close" || operation.type === "shift.cash.transfer") {
               const shift = currentSnapshot.cashierShifts.find((entry) => entry.id === String(payload.shiftId || ""));
               if (!shift || shift.branchId !== access.branchId) {
-                rejection = "لا يمكنك إغلاق وردية خارج الفرع المحدد.";
+                rejection = operation.type === "shift.close" ? "لا يمكنك إغلاق وردية خارج الفرع المحدد." : "لا يمكنك تسجيل حركة صندوق خارج الفرع المحدد.";
                 return;
+              }
+              if (operation.type === "shift.cash.transfer") {
+                operation.payload = { ...payload, branchId: access.branchId };
+                payload = operation.payload;
               }
             }
             if (operation.type === "category.save" || operation.type === "category.delete" || operation.type === "item.toggle") {

@@ -13,7 +13,7 @@ type Permission = { add?: boolean; view?: boolean; edit?: boolean; delete?: bool
 const operationModules: Record<string, string> = {
   sale: "المبيعات", "invoice.create": "المبيعات", "quote.save": "المبيعات", "quote.delete": "المبيعات",
   "quote.converted": "المبيعات", "quote.convert": "المبيعات", "delivery.create": "المبيعات", "delivery.update": "المبيعات",
-  "promotion.save": "المبيعات", "promotion.delete": "المبيعات", "cashier.discount.limit": "نقاط البيع", "shift.open": "جلسات نقاط البيع", "shift.close": "جلسات نقاط البيع",
+  "promotion.save": "المبيعات", "promotion.delete": "المبيعات", "cashier.discount.limit": "نقاط البيع", "shift.open": "جلسات نقاط البيع", "shift.close": "جلسات نقاط البيع", "shift.cash.transfer": "جلسات نقاط البيع",
   purchase: "المشتريات", "purchaseOrder.save": "المشتريات", "purchaseOrder.approval": "المشتريات", "purchaseOrder.receive": "المشتريات", "purchaseOrder.delete": "المشتريات",
   "item.save": "المنتجات", "item.toggle": "المنتجات", "item.delete": "المنتجات", "category.save": "المنتجات", "category.delete": "المنتجات",
   "stock.request": "المخزون", "stock.request.approve": "المخزون", "stock.request.reject": "المخزون",
@@ -367,7 +367,7 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
     const role = String(user?.role || "").trim().toLowerCase();
     return Boolean(user && role !== "admin" && role !== "owner" && (allBranches || branchMatches(user.branchId)));
   }
-  if (operation.type === "shift.close") {
+  if (operation.type === "shift.close" || operation.type === "shift.cash.transfer") {
     const shift = snapshot.cashierShifts.find((row) => row.id === String(payload.shiftId || ""));
     return Boolean(shift && branchMatches(shift.branchId));
   }
@@ -422,7 +422,7 @@ function operationPageForPermission(snapshot: ShopSnapshot, operation: ShopOpera
     "capital.move": "الخزينة", "balances.set": "الخزينة",
     "account.adjust": "الحسابات", "money.transfer": "التحويلات المالية",
     "check.create": "الشيكات", "check.status": "الشيكات", "bank.match": "المطابقة البنكية",
-    "shift.open": "جلسات نقاط البيع", "shift.close": "جلسات نقاط البيع",
+    "shift.open": "جلسات نقاط البيع", "shift.close": "جلسات نقاط البيع", "shift.cash.transfer": "جلسات نقاط البيع",
     "delivery.create": "المبيعات", "delivery.update": "المبيعات",
     "stock.request": "المخزون", "stock.request.approve": "المخزون", "stock.request.reject": "المخزون",
     "stock.adjust": "المخزون", "stock.count.start": "الجرد", "stock.count.save": "الجرد",
@@ -579,7 +579,7 @@ export function canViewOperation(snapshot: ShopSnapshot, access: AccessContext, 
     const party = snapshot.parties.find((entry) => entry.id === String(payload.partyId || ""));
     return Boolean(party && matchesBranch(party.branchId));
   }
-  if (operation.type === "shift.close") {
+  if (operation.type === "shift.close" || operation.type === "shift.cash.transfer") {
     const shift = snapshot.cashierShifts.find((entry) => entry.id === String(payload.shiftId || ""));
     return Boolean(shift && matchesBranch(shift.branchId));
   }
