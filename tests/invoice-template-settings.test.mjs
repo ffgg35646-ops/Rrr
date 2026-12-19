@@ -66,5 +66,5 @@ test("printed invoices reserve a visible QR placeholder without pretending it is
   const source = readFileSync(new URL("../components/invoice-management-screen.tsx", import.meta.url), "utf8");
   assert.match(source, /rrr-invoice-paper-qr-placeholder/);
   assert.match(source, /مكان باركود<br\/>QR الفاتورة/);
-  assert.match(source, /مكان رمز QR الحقيقي للفاتورة/);
+  assert.match(source, /مكان مخصص لرمز QR الحقيقي للفاتورة/);
 });
