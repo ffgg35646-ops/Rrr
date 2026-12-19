@@ -654,6 +654,36 @@ export default function HomePage() {
           "x-rrr-client-id": deviceId,
           "x-rrr-sync-purpose": "passive-pull"
         };
+        if (session.localUser && session.deviceOwner) {
+          const staffResponse = await fetch("/api/staff-users/sync", { headers: syncHeaders });
+          const staffData = await staffResponse.json();
+          if (!staffResponse.ok) throw new Error(staffData.error || "تعذر استلام حسابات الموظفين من الموقع.");
+          const remoteStaff = Array.isArray(staffData.users) ? staffData.users as Array<{
+            id: string; username: string; role: string; branchId: string; salt: string;
+            passwordHash: string; active: boolean; createdAt: string; updatedAt: string;
+          }> : [];
+          await db.transaction("rw", db.localUsers, async () => {
+            for (const remote of remoteStaff) {
+              if (!remote.id || !remote.username || !remote.salt || !remote.passwordHash) continue;
+              const existing = await db.localUsers.get(remote.id);
+              await db.localUsers.put({
+                id: remote.id,
+                username: remote.username,
+                role: remote.role || "موظف",
+                branchId: remote.branchId || "*",
+                remoteUsername: "",
+                salt: remote.salt,
+                passwordHash: remote.passwordHash,
+                active: remote.active !== false,
+                mustChangePassword: false,
+                createdAt: existing?.createdAt || remote.createdAt || new Date().toISOString(),
+                updatedAt: remote.updatedAt || new Date().toISOString(),
+                ...(existing?.businessDomainKey ? { businessDomainKey: existing.businessDomainKey, businessDomainName: existing.businessDomainName || "" } : {})
+              });
+            }
+          });
+          setLocalUsers((await db.localUsers.toArray()).filter(user => user.active).sort((a,b)=>a.username.localeCompare(b.username)));
+        }
         if (typeof cursorCheck?.value === "number") {
           const probe = await fetch("/api/sync?since=" + encodeURIComponent(String(cursorCheck.value)), { headers: syncHeaders });
           const probeData = await probe.json();
