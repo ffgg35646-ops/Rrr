@@ -86,3 +86,8 @@ test("branch sequence starts at the configured next number without adding histor
   assert.match(workspace, /Math\.max\(configuredSequence, \.\.\.usedSequences\.map\(\(value\) => value \+ 1\)\)/);
   assert.doesNotMatch(workspace, /existingCount \+ configuredSequence/);
 });
+
+test("return drafts and source-invoice selection use the source branch sequence", () => {
+  assert.match(invoice, /code: getReturnCode\(localToday\(\), sourceBranchId\)/);
+  assert.match(invoice, /setInvoiceCode\(getInvoiceCode\(invoiceDate, doc\.branchId \|\| branches\[0\]\?\.id \|\| ""\)\)/);
+});
