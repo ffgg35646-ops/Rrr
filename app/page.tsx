@@ -182,11 +182,29 @@ export default function HomePage() {
   const [auth, setAuth] = useState<AuthSession | null>(null);
   const [startupReady, setStartupReady] = useState(false);
   const [snapshot, setSnapshot] = useState<ShopSnapshot>(EMPTY_SNAPSHOT);
+  const [selectedBranchId, setSelectedBranchId] = useState("");
+  const activeBranchOptions = snapshot.branches.filter((branch) => !branch.off);
+  const currentRoleKey = String(auth?.user?.role || "").trim().toLowerCase();
+  const canSwitchBranches = ["owner", "admin", "مالك", "المالك", "مدير النظام"].includes(currentRoleKey) || auth?.user?.branchId === "*";
+  const permittedBranchOptions = canSwitchBranches
+    ? activeBranchOptions
+    : activeBranchOptions.filter((branch) => branch.id === auth?.user?.branchId);
+  const resolvedBranchOptions = permittedBranchOptions.length ? permittedBranchOptions : activeBranchOptions.slice(0, 1);
+  const selectedBranch = resolvedBranchOptions.find((branch) => branch.id === selectedBranchId) ||
+    resolvedBranchOptions.find((branch) => branch.id === auth?.user?.branchId) ||
+    resolvedBranchOptions.find((branch) => branch.primary) || resolvedBranchOptions[0];
   const [isOnline, setIsOnline] = useState(true);
   const [isDesktopApp, setIsDesktopApp] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
   const [syncMessage, setSyncMessage] = useState("");
   const [snapshotSizeNotice, setSnapshotSizeNotice] = useState("");
+  useEffect(() => {
+    if (!activeBranchOptions.length) { setSelectedBranchId(""); return; }
+    const allowed = canSwitchBranches ? activeBranchOptions : activeBranchOptions.filter((branch) => branch.id === auth?.user?.branchId);
+    const preferred = allowed.find((branch) => branch.id === auth?.user?.branchId) ||
+      allowed.find((branch) => branch.primary) || allowed[0] || activeBranchOptions.find((branch) => branch.primary) || activeBranchOptions[0];
+    setSelectedBranchId((current) => allowed.some((branch) => branch.id === current) ? current : preferred?.id || "");
+  }, [snapshot.branches, auth?.user?.branchId, auth?.user?.role]);
   function applySnapshotSizeMetadata(data: Record<string, unknown>) {
     if (typeof data.snapshotWarning !== "boolean") return;
     setSnapshotSizeNotice(data.snapshotWarning
@@ -2081,8 +2099,10 @@ export default function HomePage() {
           <header className="topbar">
             <div className="topbar-right">
               <div className="branch-meta">
-                <b>الفرع الرئيسي</b>
-                <small>قاعدة بيانات السيستم الرئيسية</small>
+                <b>الفرع الحالي</b>
+                <select aria-label="تحديد الفرع" value={selectedBranch?.id || ""} disabled={resolvedBranchOptions.length <= 1} onChange={(event) => setSelectedBranchId(event.target.value)}>
+                  {resolvedBranchOptions.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}
+                </select>
               </div>
               <div className="branch-avatar"><SystemLogo /></div>
               <button className="top-menu-button" onClick={() => setMobileNavOpen(!mobileNavOpen)} aria-label="القائمة">☰</button>
@@ -2328,7 +2348,7 @@ export default function HomePage() {
                 onSetMode={changeSyncMode}
               />
             ) : (
-              <ErpWorkspace page={activePage} textOverrides={{
+              <ErpWorkspace key={activePage + ":" + (selectedBranch?.id || "")} selectedBranchId={selectedBranch?.id || ""} page={activePage} textOverrides={{
                 ...(platformCatalog.pages.find(entry => entry.targetPage === activePage)?.contentLabels || {}),
                 ...(domainPages.find(entry => entry.targetPage === activePage) && activeDomainPageLabels[domainPages.find(entry => entry.targetPage === activePage)!.id]?.trim()
                   ? { [activePage]: activeDomainPageLabels[domainPages.find(entry => entry.targetPage === activePage)!.id].trim() }
