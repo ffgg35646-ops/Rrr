@@ -29,6 +29,7 @@ import {
 type Props = {
   page: string;
   snapshot: ShopSnapshot;
+  selectedBranchId?: string;
   onCommit: (type: string, payload: Record<string, unknown>) => Promise<void>;
   userRole?: string;
   username?: string;
@@ -328,7 +329,7 @@ function BarcodePattern({ value }: { value: string }) {
   </div>;
 }
 
-export default function ErpWorkspace({ page, snapshot, onCommit, userRole, username, authSession, onAuthSessionUpdate, onNavigate, allowedSystemKeys, allowedPages, textOverrides = {} }: Props) {
+export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", onCommit, userRole, username, authSession, onAuthSessionUpdate, onNavigate, allowedSystemKeys, allowedPages, textOverrides = {} }: Props) {
   const activeBranches = snapshot.branches.filter((branch) => !branch.off);
   const activeItems = snapshot.items.filter((item) => !item.off);
   const currentRoleName = String(userRole || authSession?.user.role || "").trim();
@@ -413,7 +414,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
   function messageBox() { return <ErpFeedback />; }
 
   function ItemsScreen() {
-    const [branchId, setBranchId] = useState(activeBranches[0]?.id || "");
+    const [branchId, setBranchId] = useState(selectedBranchId || activeBranches[0]?.id || "");
     const [search, setSearch] = useState("");
     const deferredSearch = useDeferredValue(search);
     const [newCategoryName, setNewCategoryName] = useState("");
@@ -621,7 +622,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
   }
 
   function PartiesScreen() {
-    const [branchId, setBranchId] = useState(activeBranches[0]?.id || "");
+    const [branchId, setBranchId] = useState(selectedBranchId || activeBranches[0]?.id || "");
     const [search, setSearch] = useState("");
     const [editing, setEditing] = useState<string | null>(null);
     const [name, setName] = useState("");
@@ -1031,6 +1032,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     return <InvoiceManagementScreen
       name={name as "المبيعات" | "المشتريات" | "مرتجع مبيعات" | "مرتجع مشتريات"}
       snapshot={snapshot}
+      defaultBranchId={selectedBranchId || activeBranches[0]?.id || ""}
       onCommit={onCommit}
       username={username || ""}
       canEditPrice={editablePrice}
@@ -1060,12 +1062,12 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const purchaseSettings = preferences.purchases && typeof preferences.purchases === "object" ? preferences.purchases as Record<string, unknown> : {};
     const defaultTaxId = String((preferences.inventory && typeof preferences.inventory === "object" ? (preferences.inventory as Record<string, unknown>).defaultTaxId : "") || "");
     const defaultTax = configuredTaxes.find((tax) => tax.id === defaultTaxId);
-    const initialPurchaseItems = activeItems.filter((item) => isItemAvailableInBranch(snapshot, item, activeBranches[0]?.id));
+    const initialPurchaseItems = activeItems.filter((item) => isItemAvailableInBranch(snapshot, item, selectedBranchId || activeBranches[0]?.id));
     const blankLine = (): DraftLine => ({ itemId: initialPurchaseItems[0]?.id || "", variantId: "", description: initialPurchaseItems[0]?.n || "", quantity: "1", price: String(initialPurchaseItems[0]?.cost || 0), discount: "0", discountType: "p", tax: String(defaultTax?.rate || 0), taxId: defaultTax?.id || "", taxIncluded: Boolean(defaultTax?.included) });
     const [editorOpen, setEditorOpen] = useState(false);
     const [editingId, setEditingId] = useState("");
     const [partyId, setPartyId] = useState("");
-    const [branchId, setBranchId] = useState(activeBranches[0]?.id || "");
+    const [branchId, setBranchId] = useState(selectedBranchId || activeBranches[0]?.id || "");
     const purchaseBranchProductList = String(activeBranches.find((branch) => branch.id === branchId)?.productList || "");
     const purchaseBranchPartnerList = String(activeBranches.find((branch) => branch.id === branchId)?.partnerList || "");
     const purchaseItems = activeItems.filter((item) => isItemAvailableInBranch(snapshot, item, branchId));
@@ -1308,7 +1310,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [pageNumber, setPageNumber] = useState(1);
     const [pageSize, setPageSize] = useState(20);
     const [partyId, setPartyId] = useState("");
-    const [branchId, setBranchId] = useState(activeBranches[0]?.id || "");
+    const [branchId, setBranchId] = useState(selectedBranchId || activeBranches[0]?.id || "");
     const quoteBranchProductList = String(activeBranches.find((branch) => branch.id === branchId)?.productList || "");
     const quoteBranchPartnerList = String(activeBranches.find((branch) => branch.id === branchId)?.partnerList || "");
     const quoteItems = activeItems.filter((item) => isItemAvailableInBranch(snapshot, item, branchId));
@@ -1320,7 +1322,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [discountPercent, setDiscountPercent] = useState("0");
     const [bottomTab, setBottomTab] = useState<"discount" | "warehouse">("discount");
     const [warehouseMode, setWarehouseMode] = useState<"single" | "per-item">("single");
-    const initialQuoteItems = activeItems.filter((item) => isItemAvailableInBranch(snapshot, item, activeBranches[0]?.id));
+    const initialQuoteItems = activeItems.filter((item) => isItemAvailableInBranch(snapshot, item, selectedBranchId || activeBranches[0]?.id));
     const [itemId, setItemId] = useState(initialQuoteItems[0]?.id || "");
     const [variantId, setVariantId] = useState("");
     const [selectedUnitId, setSelectedUnitId] = useState("base");
@@ -1331,7 +1333,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [lineDiscount, setLineDiscount] = useState("0");
     const [lineDiscountType, setLineDiscountType] = useState<"p" | "v">("p");
     const [lineTaxId, setLineTaxId] = useState(defaultQuoteTaxId);
-    const [lineBranchId, setLineBranchId] = useState(activeBranches[0]?.id || "");
+    const [lineBranchId, setLineBranchId] = useState(selectedBranchId || activeBranches[0]?.id || "");
     const [cart, setCart] = useState<InvoiceLine[]>([]);
     const [attachments, setAttachments] = useState<QuoteAttachment[]>([]);
     const [invoicePay, setInvoicePay] = useState("-1");
@@ -2525,7 +2527,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const deferredSearch = useDeferredValue(search);
     const [category, setCategory] = useState("");
     const [selected, setSelected] = useState(0);
-    const [branchId, setBranchId] = useState(activeBranches[0]?.id || "");
+    const [branchId, setBranchId] = useState(selectedBranchId || activeBranches[0]?.id || "");
     const [payOpen, setPayOpen] = useState(false);
     const [receiptId, setReceiptId] = useState("");
     const [pendingPrint, setPendingPrint] = useState(false);
@@ -2985,7 +2987,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [branchName, setBranchName] = useState("");
     const [branchAddress, setBranchAddress] = useState("");
     const [branchPhone, setBranchPhone] = useState("");
-    const [branchId, setBranchId] = useState(activeBranches[0]?.id || "");
+    const [branchId, setBranchId] = useState(selectedBranchId || activeBranches[0]?.id || "");
     const [countValues, setCountValues] = useState<Record<string, string>>({});
     const [movementType, setMovementType] = useState<"استلام" | "صرف">("استلام");
     const [source, setSource] = useState("");
@@ -3209,7 +3211,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
   }
 
   function StockScreen({ mode }: { mode: "opening" | "set" | "waste" | "count" }) {
-    const [branchId, setBranchId] = useState(activeBranches[0]?.id || "");
+    const [branchId, setBranchId] = useState(selectedBranchId || activeBranches[0]?.id || "");
     const [quantities, setQuantities] = useState<Record<string, string>>({});
     const [note, setNote] = useState("");
     const [countDateTime, setCountDateTime] = useState(() => { const now = new Date(); return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16); });
@@ -3284,7 +3286,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
   }
 
   function TransferScreen() {
-    const [from, setFrom] = useState(activeBranches[0]?.id || "");
+    const [from, setFrom] = useState(selectedBranchId || activeBranches[0]?.id || "");
     const [to, setTo] = useState(activeBranches[1]?.id || "");
     const [date, setDate] = useState(today());
     const [note, setNote] = useState("");
@@ -3824,7 +3826,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [n, setN] = useState("");
     const [user, setUser] = useState("");
     const [code, setCode] = useState("");
-    const [branchId, setBranchId] = useState(activeBranches[0]?.id || "");
+    const [branchId, setBranchId] = useState(selectedBranchId || activeBranches[0]?.id || "");
     const [phone, setPhone] = useState("");
     const [email, setEmail] = useState("");
     const [role, setRole] = useState("كاشير");
@@ -4638,7 +4640,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [filterShiftId, setFilterShiftId] = useState("all");
     const [filterDeviceId, setFilterDeviceId] = useState("all");
     const [filterCashier, setFilterCashier] = useState("all");
-    const [filterBranch, setFilterBranch] = useState("all");
+    const [filterBranch, setFilterBranch] = useState(selectedBranchId || "all");
     const shiftById = new Map<string, ShopSnapshot["cashierShifts"][number]>(snapshot.cashierShifts.map((shift) => [shift.id, shift] as const));
     const deviceOptions = Array.from(new Map<string, string>(snapshot.cashierShifts.filter((shift) => shift.deviceId).map((shift) => [String(shift.deviceId), String(shift.deviceName || shift.deviceId)] as const)).entries());
     const cashierOptions = Array.from(new Set([
@@ -4849,8 +4851,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     };
     const [filterFrom, setFilterFrom] = useState(defaultFrom);
     const [filterTo, setFilterTo] = useState(today());
-    const [filterBranch, setFilterBranch] = useState("all");
-    const [appliedFilters, setAppliedFilters] = useState({ from: defaultFrom(), to: today(), branch: "all" });
+    const [filterBranch, setFilterBranch] = useState(selectedBranchId || "all");
+    const [appliedFilters, setAppliedFilters] = useState({ from: defaultFrom(), to: today(), branch: selectedBranchId || "all" });
 
     useEffect(() => {
       const onKey = (event: KeyboardEvent) => {
@@ -6032,7 +6034,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const posDevices = Array.isArray(posSettings.devices) ? posSettings.devices as Array<{id:string;name:string;branchId:string;treasuryId:string;active?:boolean}> : [];
     const activePosDevices = posDevices.filter((device) => device.active !== false);
     const [cashier, setCashier] = useState(username || "");
-    const [branchId, setBranchId] = useState(activeBranches[0]?.id || "");
+    const [branchId, setBranchId] = useState(selectedBranchId || activeBranches[0]?.id || "");
     const [openingCash, setOpeningCash] = useState("0");
     const [deviceId, setDeviceId] = useState(activePosDevices[0]?.id || "");
     const [openingTreasuryId, setOpeningTreasuryId] = useState("");
@@ -6236,8 +6238,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [treasuryType, setTreasuryType] = useState<"cash" | "bank">("cash");
     const [treasuryCategory, setTreasuryCategory] = useState<"cash" | "bank" | "employee" | "pos">("cash");
     const [treasuryTab, setTreasuryTab] = useState<"cash" | "bank" | "employee" | "pos">("cash");
-    const [treasuryBranch, setTreasuryBranch] = useState(activeBranches[0]?.id || "");
-    const [treasuryBranches, setTreasuryBranches] = useState<string[]>(activeBranches[0]?.id ? [activeBranches[0].id] : []);
+    const [treasuryBranch, setTreasuryBranch] = useState(selectedBranchId || activeBranches[0]?.id || "");
+    const [treasuryBranches, setTreasuryBranches] = useState<string[]>(selectedBranchId ? [selectedBranchId] : activeBranches[0]?.id ? [activeBranches[0].id] : []);
     const [treasuryReceive, setTreasuryReceive] = useState(true);
     const [treasuryIssue, setTreasuryIssue] = useState(true);
     const [centerCode, setCenterCode] = useState("");
@@ -6250,9 +6252,9 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [centerReportTo, setCenterReportTo] = useState(today());
     const [centerReportIncludeChildren, setCenterReportIncludeChildren] = useState(true);
     const [centerReportView, setCenterReportView] = useState<"activity" | "balanceSheet">("activity");
-    const [centerReportBranchId, setCenterReportBranchId] = useState("");
+    const [centerReportBranchId, setCenterReportBranchId] = useState(selectedBranchId);
     const [centerReportShowAccounts, setCenterReportShowAccounts] = useState(true);
-    const [journalBranchId, setJournalBranchId] = useState(activeBranches[0]?.id || "");
+    const [journalBranchId, setJournalBranchId] = useState(selectedBranchId || activeBranches[0]?.id || "");
     const [periodName, setPeriodName] = useState("");
     const [periodDate, setPeriodDate] = useState(today());
     const [search, setSearch] = useState("");
