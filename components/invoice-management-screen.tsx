@@ -103,6 +103,8 @@ export default function InvoiceManagementScreen(props: Props) {
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search);
   const [statusFilter, setStatusFilter] = useState("");
+  const [customFieldFilterId, setCustomFieldFilterId] = useState("");
+  const [customFieldFilterValue, setCustomFieldFilterValue] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [selectedInvoiceIds, setSelectedInvoiceIds] = useState<string[]>([]);
@@ -320,8 +322,17 @@ export default function InvoiceManagementScreen(props: Props) {
     const party = partyById.get(doc.partyId);
     const text = [doc.code, doc.id, party?.n, party?.phone, doc.date, ...Object.values(doc.customData || {})].join(" ").toLowerCase();
     const status = getPaymentStatus(doc, snapshot);
-    return (!searchTerm || text.includes(searchTerm)) && (!statusFilter || status === statusFilter);
-  }), [invoices, partyById, searchTerm, statusFilter, snapshot]);
+    const customValue = String(doc.customData?.[customFieldFilterId] ?? "");
+    const customQuery = customFieldFilterValue.trim();
+    const customDefinition = invoiceCustomFields.find((field) => field.id === customFieldFilterId);
+    const customMatches = !customFieldFilterId || !customQuery || (
+      customDefinition?.type === "مربع تحديد" || customDefinition?.type === "قائمة اختيار"
+        ? customValue === customQuery
+        : customValue.toLocaleLowerCase().includes(customQuery.toLocaleLowerCase())
+    );
+    return (!searchTerm || text.includes(searchTerm)) &&
+      (!statusFilter || status === statusFilter) && customMatches;
+  }), [invoices, partyById, searchTerm, statusFilter, snapshot, customFieldFilterId, customFieldFilterValue, invoiceCustomFields]);
   const invoiceStatusLabel = (doc: InvoiceDoc) =>
     doc.status === "cancelled" ? "ملغاة" :
     String(doc.name).startsWith("مرتجع") ? "مرتجع" :
@@ -400,6 +411,8 @@ export default function InvoiceManagementScreen(props: Props) {
   const resetFilters = () => {
     setSearch("");
     setStatusFilter("");
+    setCustomFieldFilterId("");
+    setCustomFieldFilterValue("");
     setPage(1);
   };
   const setExistingLine = (index: number, changes: Partial<DraftLine>) => {
@@ -1060,6 +1073,14 @@ export default function InvoiceManagementScreen(props: Props) {
       {listMode === "invoices" && <div className="rrr-invoice-filters">
         <Field label="رقم الفاتورة أو اسم الطرف"><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="ابحث برقم الفاتورة أو الاسم أو الهاتف" /></Field>
         <Field label="حالة الدفع"><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }}><option value="">كل الحالات</option><option value="مدفوعة">مدفوعة</option><option value="مدفوعة جزئيًا">مدفوعة جزئيًا</option><option value="آجلة">آجلة</option><option value="ملغاة">ملغاة</option></select></Field>
+        {invoiceCustomFields.length > 0 && <Field label="التصفية بحقل إضافي"><select value={customFieldFilterId} onChange={(event) => { setCustomFieldFilterId(event.target.value); setCustomFieldFilterValue(""); setPage(1); }}><option value="">كل الحقول الإضافية</option>{invoiceCustomFields.map((field) => <option key={field.id} value={field.id}>{field.group ? field.group + " · " : ""}{field.name}</option>)}</select></Field>}
+        {customFieldFilterId && (() => {
+          const field = invoiceCustomFields.find((entry) => entry.id === customFieldFilterId);
+          if (!field) return null;
+          if (field.type === "قائمة اختيار") return <Field label={"قيمة " + field.name}><select value={customFieldFilterValue} onChange={(event) => { setCustomFieldFilterValue(event.target.value); setPage(1); }}><option value="">كل القيم</option>{(field.options || []).map((option) => <option key={option} value={option}>{option}</option>)}</select></Field>;
+          if (field.type === "مربع تحديد") return <Field label={"قيمة " + field.name}><select value={customFieldFilterValue} onChange={(event) => { setCustomFieldFilterValue(event.target.value); setPage(1); }}><option value="">الكل</option><option value="true">نعم</option><option value="false">لا</option></select></Field>;
+          return <Field label={"قيمة " + field.name}><input type={field.type === "رقم" ? "number" : field.type === "تاريخ" ? "date" : "text"} value={customFieldFilterValue} onChange={(event) => { setCustomFieldFilterValue(event.target.value); setPage(1); }} placeholder="اكتب قيمة الحقل أو جزءًا منها" /></Field>;
+        })()}
         <Action kind="secondary" onClick={resetFilters}>إعادة ضبط</Action>
       </div>}
       {listMode === "invoices" ? <div className="rrr-invoice-table-wrap">
