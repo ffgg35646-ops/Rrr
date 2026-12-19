@@ -79,7 +79,7 @@ test("loan repayments can be partial and then settle the outstanding amount", ()
   assert.equal(state.balances[1], 1625);
   assert.equal(state.hrms.loans[0].paid, 125);
   assert.equal(state.hrms.loans[0].remaining, 175);
-  assert.equal(state.hrms.loans[0].status, "تم الصرف");
+  assert.equal(state.hrms.loans[0].status, "مسدد جزئياً");
   assertBalanced(state.journalEntries.find(entry => entry.id === "loan-partial"));
   state = applyShopOperation(state, op("loan-final", "hrms.loan.repayment", {
     loanId: "loan-1", amount: 175, account: 2
@@ -213,6 +213,65 @@ test("payroll run prorates contract salary by the active days and posts accrual 
   assert.equal(next.hrms.payroll.find(row => row.id === payslip.id).status, "تم الصرف");
 });
 
+
+test("loan installments are deducted monthly, manual partial payments update balances, and the remaining schedule continues", () => {
+  const state = setup();
+  state.hrms.payroll = [];
+  state.balances[0] = 20000;
+  state.hrms.contracts.push({
+    id:"contract-loan-cycle",employeeId:"employee-1",status:"نشط",
+    startDate:"2026-01-01",endDate:"2027-12-31",basicSalary:10000,
+    salaryItems:[
+      {id:"base",name:"الراتب الأساسي",kind:"earning",amount:10000,accountCode:"5102"},
+      {id:"housing",name:"بدل سكن",kind:"earning",amount:1000,accountCode:"5102"},
+      {id:"transport",name:"بدل نقل",kind:"earning",amount:500,accountCode:"5102"},
+      {id:"medical",name:"تأمين طبي",kind:"deduction",amount:600,accountCode:"2104"}
+    ]
+  });
+  state.hrms.loans.push({
+    id:"loan-installments",employeeId:"employee-1",status:"تم الصرف",amount:3000,
+    paid:0,remaining:3000,installmentAmount:1000,monthly:1000,installments:3,
+    firstInstallmentDate:"2026-11-30",autoPayrollDeduct:"نعم",repayments:[]
+  });
+  let next=applyShopOperation(state,op("loan-payroll-nov","hrms.payroll.run",{
+    runName:"مسير نوفمبر",month:"2026-11",dueDate:"2026-11-30",
+    employeeIds:["employee-1"],criteria:"عام",branch:"*",department:"*"
+  }));
+  let slip=next.hrms.payroll.find(row=>row.runId==="loan-payroll-nov");
+  assert.equal(slip.gross,11500);
+  assert.equal(slip.deductions,1600);
+  assert.equal(slip.net,9900);
+  assert.ok(slip.loanDeductions.some(row=>row.loanId==="loan-installments"&&row.amount===1000));
+  next=applyShopOperation(next,op("loan-payroll-nov-approve","hrms.status",{kind:"payroll",recordId:slip.id,status:"معتمد"}));
+  next=applyShopOperation(next,op("loan-payroll-nov-pay","hrms.status",{kind:"payroll",recordId:slip.id,status:"تم الصرف",account:0}));
+  assert.equal(next.hrms.loans[0].paid,1000);
+  assert.equal(next.hrms.loans[0].remaining,2000);
+  assert.equal(next.hrms.loans[0].status,"مسدد جزئياً");
+  next=applyShopOperation(next,op("loan-manual-500","hrms.loan.repayment",{loanId:"loan-installments",amount:500,account:0,date:"2026-11-30"}));
+  assert.equal(next.hrms.loans[0].paid,1500);
+  assert.equal(next.hrms.loans[0].remaining,1500);
+  next=applyShopOperation(next,op("loan-payroll-dec","hrms.payroll.run",{
+    runName:"مسير ديسمبر",month:"2026-12",dueDate:"2026-12-31",
+    employeeIds:["employee-1"],criteria:"عام",branch:"*",department:"*"
+  }));
+  slip=next.hrms.payroll.find(row=>row.runId==="loan-payroll-dec");
+  assert.equal(slip.loanDeductions[0].amount,1000);
+  next=applyShopOperation(next,op("loan-payroll-dec-approve","hrms.status",{kind:"payroll",recordId:slip.id,status:"معتمد"}));
+  next=applyShopOperation(next,op("loan-payroll-dec-pay","hrms.status",{kind:"payroll",recordId:slip.id,status:"تم الصرف",account:0}));
+  assert.equal(next.hrms.loans[0].paid,2500);
+  assert.equal(next.hrms.loans[0].remaining,500);
+  assert.equal(next.hrms.loans[0].status,"مسدد جزئياً");
+});
+
+test("loan reports include employee summaries and detailed disbursement and repayment movements", () => {
+  const screen=readFileSync(new URL("../components/hrms-screen.tsx",import.meta.url),"utf8");
+  assert.match(screen,/ملخص السلف حسب الموظف/);
+  assert.match(screen,/التقرير التفصيلي لحركات السلف/);
+  assert.match(screen,/المسدد من الرواتب/);
+  assert.match(screen,/المسدد يدوياً/);
+  assert.match(screen,/سند الصرف/);
+  assert.match(screen,/جدول الأقساط المتبقية/);
+});
 
 test("approved unpaid and partially paid leaves are deducted automatically from payroll", () => {
   const state = setup();
