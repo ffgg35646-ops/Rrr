@@ -498,7 +498,7 @@ export default function HomePage() {
           const staffResponse = await fetch("/api/staff-users/sync", {
             method: "POST",
             headers: { "Content-Type": "application/json", Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId },
-            body: JSON.stringify({ users: localStaff })
+            body: JSON.stringify({ users: localStaff, syncCursor: Number((await db.kv.get("syncCursor"))?.value || 0) })
           });
           const staffData = await staffResponse.json();
           if (!staffResponse.ok) throw new Error(staffData.error || "تعذر مزامنة حسابات الموظفين إلى الموقع.");
@@ -674,7 +674,15 @@ export default function HomePage() {
             passwordHash: string; active: boolean; createdAt: string; updatedAt: string;
             fullName?: string; email?: string; phone?: string; pages?: Record<string, boolean>;
           }> : [];
-          await db.transaction("rw", db.localUsers, async () => {
+          const remoteResetVersion = Number(staffData.resetVersion || 0);
+          const localResetVersion = Number((await db.kv.get("dataResetVersion"))?.value || 0);
+          await db.transaction("rw", db.localUsers, db.kv, async () => {
+            if (remoteResetVersion > localResetVersion) {
+              const localAdminId = String((await db.kv.get("localDeviceAdminId"))?.value || "");
+              const staleUsers = (await db.localUsers.toArray()).filter(user => user.id !== localAdminId);
+              if (staleUsers.length) await db.localUsers.bulkDelete(staleUsers.map(user => user.id));
+              await db.kv.put({ key: "dataResetVersion", value: remoteResetVersion });
+            }
             for (const remote of remoteStaff) {
               if (!remote.id || !remote.username || !remote.salt || !remote.passwordHash) continue;
               const existing = await db.localUsers.get(remote.id);
