@@ -70,7 +70,7 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession}:Pro
  const get=<T,>(key:string,fallback:T):T=>(prefs[key]===undefined?fallback:prefs[key]) as T;
  const patch=(key:string,value:unknown)=>setPrefs(old=>({...old,[key]:value}));
  const defaults={
-  general:{companyName:snapshot.name||"REE لإدارة المحل",country:"جمهورية مصر العربية",city:"",governorate:"",businessRegistrationNumber:"",taxNumber:"",language:"العربية",timezone:"Africa/Cairo",logoDataUrl:""},
+  general:{companyName:snapshot.name||"REE لإدارة المحل",country:"جمهورية مصر العربية",city:"",governorate:"",businessRegistrationNumber:"",taxNumber:"",language:"العربية",timezone:"Africa/Cairo",logoDataUrl:"",showBusinessIdentityOnInvoices:false},
   sales:{allowEditInvoiceNo:false,allowEditSalesAccount:false,enableSalesResponsible:false,showCustomerPurchaseNumbers:false,allowEditPrice:true,enableMinimumSalePrice:false,allowBelowCostSale:false,groupSimilarProductsOnShortage:false,itemDiscount:false,invoiceDiscount:true,accountingDiscount:false,allowCreateProductInInvoice:false,enableSettlement:false},
   pos:{defaultPaymentMethod:"نقدي",allowedPaymentMethods:[] as string[],templateId:"",printAfterCreate:true,showInvoiceAfterCreate:false,showOnScreenKeypad:false},
   purchases:{allowEditPrice:true,itemDiscount:true,invoiceDiscount:true,requireApproval:false},
@@ -152,6 +152,10 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession}:Pro
   {notice&&<div role="status" style={{background:"#effaf3",border:"1px solid #b7e4c7",padding:11,borderRadius:8,color:"#18794e"}}>{notice}</div>}
   {tab==="general"&&<section style={{...card,minWidth:0,width:"100%"}}><h2>الإعدادات العامة</h2><div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(min(100%,280px),320px))",justifyContent:"start",alignItems:"start",gridAutoRows:"minmax(min-content,auto)",gap:14,minWidth:0,width:"100%"}}>
    <Field label="اسم الشركة / المؤسسة *"><input style={input} value={String(general.companyName)} onChange={e=>updateObject("general",general,"companyName",e.target.value)}/></Field>
+   <div style={{gridColumn:"1 / -1",padding:"10px 12px",border:"1px solid #e1e6ef",borderRadius:9,background:"#f8f7fc"}}>
+    <Toggle label="إظهار اسم النشاط والتخصص أعلى الفواتير" checked={general.showBusinessIdentityOnInvoices===true} onChange={v=>updateObject("general",general,"showBusinessIdentityOnInvoices",v)}/>
+    <small style={{display:"block",color:"#667085",marginTop:3}}>عند التفعيل يظهر اسم النشاط والتخصص المسجلان عند اختيار المجال في رأس الفاتورة. عند إيقافه لا يظهران.</small>
+   </div>
    <Field label="الدولة"><select style={input} value={String(general.country)} onChange={e=>updateObject("general",general,"country",e.target.value)}>{["جمهورية مصر العربية","المملكة العربية السعودية","الإمارات العربية المتحدة","دولة الكويت","دولة قطر","مملكة البحرين","سلطنة عُمان","الجمهورية اليمنية","المملكة الأردنية الهاشمية","دولة فلسطين","الجمهورية اللبنانية","الجمهورية العربية السورية","جمهورية العراق","الجمهورية الجزائرية الديمقراطية الشعبية","المملكة المغربية","الجمهورية التونسية","دولة ليبيا","جمهورية السودان","جمهورية الصومال الفيدرالية","جمهورية جيبوتي","جمهورية القمر المتحدة","الجمهورية الإسلامية الموريتانية"].map(country=><option key={country}>{country}</option>)}</select></Field>
    <Field label="العملة"><select style={input} value={baseCurrency} onChange={e=>setBaseCurrency(e.target.value)}>{currencies.map(currency=><option key={currency.code} value={currency.code}>{currency.code} · {currency.name}</option>)}</select></Field>
    
