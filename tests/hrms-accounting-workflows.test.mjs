@@ -243,16 +243,16 @@ test("loan installments are deducted monthly, manual partial payments update bal
   assert.equal(slip.net,9900);
   assert.ok(slip.loanDeductions.some(row=>row.loanId==="loan-installments"&&row.amount===1000));
   next=applyShopOperation(next,op("loan-payroll-nov-approve","hrms.status",{kind:"payroll",recordId:slip.id,status:"معتمد"}));
-  assert.equal(next.hrms.loans[0].paid,1000);
-  assert.equal(next.hrms.loans[0].remaining,2000);
-  assert.equal(next.hrms.loans[0].status,"مسدد جزئياً");
+  assert.equal(next.hrms.loans.find(row=>row.id==="loan-installments").paid,1000);
+  assert.equal(next.hrms.loans.find(row=>row.id==="loan-installments").remaining,2000);
+  assert.equal(next.hrms.loans.find(row=>row.id==="loan-installments").status,"مسدد جزئياً");
   next=applyShopOperation(next,op("loan-payroll-nov-pay","hrms.status",{kind:"payroll",recordId:slip.id,status:"تم الصرف",account:0}));
-  assert.equal(next.hrms.loans[0].paid,1000);
-  assert.equal(next.hrms.loans[0].remaining,2000);
-  assert.equal(next.hrms.loans[0].status,"مسدد جزئياً");
+  assert.equal(next.hrms.loans.find(row=>row.id==="loan-installments").paid,1000);
+  assert.equal(next.hrms.loans.find(row=>row.id==="loan-installments").remaining,2000);
+  assert.equal(next.hrms.loans.find(row=>row.id==="loan-installments").status,"مسدد جزئياً");
   next=applyShopOperation(next,op("loan-manual-500","hrms.loan.repayment",{loanId:"loan-installments",amount:500,account:0,date:"2026-11-30"}));
-  assert.equal(next.hrms.loans[0].paid,1500);
-  assert.equal(next.hrms.loans[0].remaining,1500);
+  assert.equal(next.hrms.loans.find(row=>row.id==="loan-installments").paid,1500);
+  assert.equal(next.hrms.loans.find(row=>row.id==="loan-installments").remaining,1500);
   next=applyShopOperation(next,op("loan-payroll-dec","hrms.payroll.run",{
     runName:"مسير ديسمبر",month:"2026-12",dueDate:"2026-12-31",
     employeeIds:["employee-1"],criteria:"عام",branch:"*",department:"*"
@@ -261,9 +261,9 @@ test("loan installments are deducted monthly, manual partial payments update bal
   assert.equal(slip.loanDeductions[0].amount,1000);
   next=applyShopOperation(next,op("loan-payroll-dec-approve","hrms.status",{kind:"payroll",recordId:slip.id,status:"معتمد"}));
   next=applyShopOperation(next,op("loan-payroll-dec-pay","hrms.status",{kind:"payroll",recordId:slip.id,status:"تم الصرف",account:0}));
-  assert.equal(next.hrms.loans[0].paid,2500);
-  assert.equal(next.hrms.loans[0].remaining,500);
-  assert.equal(next.hrms.loans[0].status,"مسدد جزئياً");
+  assert.equal(next.hrms.loans.find(row=>row.id==="loan-installments").paid,2500);
+  assert.equal(next.hrms.loans.find(row=>row.id==="loan-installments").remaining,500);
+  assert.equal(next.hrms.loans.find(row=>row.id==="loan-installments").status,"مسدد جزئياً");
 });
 
 test("unapproving a payroll reverses its automatic loan installment without touching manual repayments", () => {
@@ -278,12 +278,12 @@ test("unapproving a payroll reverses its automatic loan installment without touc
   let next=applyShopOperation(state,op("run-unapprove-loan","hrms.payroll.run",{runName:"نوفمبر",month:"2026-11",dueDate:"2026-11-30",employeeIds:["employee-1"],criteria:"عام",branch:"*",department:"*"}));
   const slip=next.hrms.payroll.find(row=>row.runId==="run-unapprove-loan");
   next=applyShopOperation(next,op("approve-unapprove-loan","hrms.status",{kind:"payroll",recordId:slip.id,status:"معتمد"}));
-  assert.equal(next.hrms.loans[0].paid,1000);
+  assert.equal(next.hrms.loans.find(row=>row.id==="loan-unapprove").paid,1000);
   next=applyShopOperation(next,op("unapprove-loan-payroll","hrms.payroll.unapprove",{recordId:slip.id}));
-  assert.equal(next.hrms.loans[0].paid,0);
-  assert.equal(next.hrms.loans[0].remaining,3000);
-  assert.equal(next.hrms.loans[0].status,"تم الصرف");
-  assert.equal(next.hrms.loans[0].repayments.length,0);
+  assert.equal(next.hrms.loans.find(row=>row.id==="loan-unapprove").paid,0);
+  assert.equal(next.hrms.loans.find(row=>row.id==="loan-unapprove").remaining,3000);
+  assert.equal(next.hrms.loans.find(row=>row.id==="loan-unapprove").status,"تم الصرف");
+  assert.equal(next.hrms.loans.find(row=>row.id==="loan-unapprove").repayments.length,0);
 });
 
 test("loan reports include employee summaries and detailed disbursement and repayment movements", () => {
