@@ -13,6 +13,7 @@ type ReceiptPaymentDraft = { id: string; methodId: string; treasuryId: string; a
 type Props = {
   name: "المبيعات" | "المشتريات" | "مرتجع مبيعات" | "مرتجع مشتريات";
   snapshot: ShopSnapshot;
+  defaultBranchId?: string;
   onCommit: (type: string, payload: Record<string, unknown>) => Promise<void>;
   username: string;
   canEditPrice: boolean;
@@ -73,7 +74,7 @@ function Modal({ children, onClose, wide = false }: { children: ReactNode; onClo
 }
 
 export default function InvoiceManagementScreen(props: Props) {
-  const { name, snapshot, onCommit, username, canEditPrice, canEditInvoiceNo, canEditSalesAccount, enableAccountingDiscount, allowCreateProductInInvoice, canEditItemDiscount, canEditInvoiceDiscount, enableSalesResponsible, showCustomerPurchaseNumbers, allowBelowCostSale, enableMinimumSalePrice, enableSettlement, defaultPaymentAccount, paymentMethods, getInvoiceCode, getReturnCode, onNavigate, userRole } = props;
+  const { name, snapshot, defaultBranchId = "", onCommit, username, canEditPrice, canEditInvoiceNo, canEditSalesAccount, enableAccountingDiscount, allowCreateProductInInvoice, canEditItemDiscount, canEditInvoiceDiscount, enableSalesResponsible, showCustomerPurchaseNumbers, allowBelowCostSale, enableMinimumSalePrice, enableSettlement, defaultPaymentAccount, paymentMethods, getInvoiceCode, getReturnCode, onNavigate, userRole } = props;
   const currencyCode = String(snapshot.systemSettings.preferences?.baseCurrency || "EGP");
   const formatInvoiceMoney = (value: unknown) => money(value, currencyCode);
   const isSale = name === "المبيعات" || name === "مرتجع مبيعات";
@@ -124,7 +125,7 @@ export default function InvoiceManagementScreen(props: Props) {
   const [notice, setNotice] = useState("");
   const [noticeError, setNoticeError] = useState(false);
   const [partyId, setPartyId] = useState("");
-  const [branchId, setBranchId] = useState(branches[0]?.id || "");
+  const [branchId, setBranchId] = useState(defaultBranchId || branches[0]?.id || "");
   const branchProductList = getBranchProductList(snapshot, branchId);
   const branchPartnerList = getBranchPartnerList(snapshot, branchId);
   const selectableItems = useMemo(() => items.filter((item) => isItemAvailableInBranch(snapshot, item, branchId)), [items, snapshot, branchId]);
@@ -144,7 +145,7 @@ export default function InvoiceManagementScreen(props: Props) {
   const [lineDiscountType, setLineDiscountType] = useState<"p" | "v">("p");
   const [lineTaxId, setLineTaxId] = useState("");
   const [lineDescription, setLineDescription] = useState("");
-  const [lineBranchId, setLineBranchId] = useState(branches[0]?.id || "");
+  const [lineBranchId, setLineBranchId] = useState(defaultBranchId || branches[0]?.id || "");
   const [cart, setCart] = useState<DraftLine[]>([]);
   const [invoiceDiscountInput, setInvoiceDiscountInput] = useState("0");
   const [invoiceDiscountType, setInvoiceDiscountType] = useState<"p" | "v">("v");
