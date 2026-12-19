@@ -22,6 +22,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState, type FormEvent,
 import { createPortal } from "react-dom";
 import {
   formatMoney as formatMoneyBase, getAvailableReturnQuantity, getItemStock,
+  getBranchProductList, getBranchPartnerList, isItemAvailableInBranch, isPartyAvailableInBranch, getPartyBranchBalance,
   type ShopSnapshot, type ShopItem, type Branch, type InvoiceLine, type InvoiceDoc, type SalesQuote, type PurchaseOrder, type PartyAttachment
 } from "@/lib/shop-data";
 
@@ -1055,7 +1056,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const purchaseSettings = preferences.purchases && typeof preferences.purchases === "object" ? preferences.purchases as Record<string, unknown> : {};
     const defaultTaxId = String((preferences.inventory && typeof preferences.inventory === "object" ? (preferences.inventory as Record<string, unknown>).defaultTaxId : "") || "");
     const defaultTax = configuredTaxes.find((tax) => tax.id === defaultTaxId);
-    const initialPurchaseItems = activeItems.filter((item) => !activeBranches[0]?.productList || !item.productList || item.productList === activeBranches[0]?.productList);
+    const initialPurchaseItems = activeItems.filter((item) => isItemAvailableInBranch(snapshot, item, activeBranches[0]?.id));
     const blankLine = (): DraftLine => ({ itemId: initialPurchaseItems[0]?.id || "", variantId: "", description: initialPurchaseItems[0]?.n || "", quantity: "1", price: String(initialPurchaseItems[0]?.cost || 0), discount: "0", discountType: "p", tax: String(defaultTax?.rate || 0), taxId: defaultTax?.id || "", taxIncluded: Boolean(defaultTax?.included) });
     const [editorOpen, setEditorOpen] = useState(false);
     const [editingId, setEditingId] = useState("");
@@ -1063,7 +1064,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [branchId, setBranchId] = useState(activeBranches[0]?.id || "");
     const purchaseBranchProductList = String(activeBranches.find((branch) => branch.id === branchId)?.productList || "");
     const purchaseBranchPartnerList = String(activeBranches.find((branch) => branch.id === branchId)?.partnerList || "");
-    const purchaseItems = activeItems.filter((item) => !purchaseBranchProductList || !item.productList || item.productList === purchaseBranchProductList);
+    const purchaseItems = activeItems.filter((item) => isItemAvailableInBranch(snapshot, item, branchId));
     const [date, setDate] = useState(today());
     const [code, setCode] = useState("");
     const [editingCode, setEditingCode] = useState(false);
@@ -1078,7 +1079,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [tab, setTab] = useState<"discount" | "store">("discount");
     const [saving, setSaving] = useState(false);
     const [receivingId, setReceivingId] = useState("");
-    const suppliers = activeParties.filter((party) => party.c === 0 && (!purchaseBranchPartnerList || !party.partnerList || party.partnerList === purchaseBranchPartnerList));
+    const suppliers = activeParties.filter((party) => party.c === 0 && isPartyAvailableInBranch(snapshot, party, branchId));
     const nextSequence = snapshot.purchaseOrders.reduce((max, order) => Math.max(max, Number(String(order.code).split("-").pop()) || 0), 0) + 1;
     const nextCode = "P-1-" + String(nextSequence).padStart(6, "0");
     const lineAmounts = lines.map((line) => {
@@ -1306,7 +1307,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [branchId, setBranchId] = useState(activeBranches[0]?.id || "");
     const quoteBranchProductList = String(activeBranches.find((branch) => branch.id === branchId)?.productList || "");
     const quoteBranchPartnerList = String(activeBranches.find((branch) => branch.id === branchId)?.partnerList || "");
-    const quoteItems = activeItems.filter((item) => !quoteBranchProductList || !item.productList || item.productList === quoteBranchProductList);
+    const quoteItems = activeItems.filter((item) => isItemAvailableInBranch(snapshot, item, branchId));
     const [quoteCode, setQuoteCode] = useState("");
     const [quoteDate, setQuoteDate] = useState(today());
     const [validUntil, setValidUntil] = useState("");
@@ -1315,7 +1316,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [discountPercent, setDiscountPercent] = useState("0");
     const [bottomTab, setBottomTab] = useState<"discount" | "warehouse">("discount");
     const [warehouseMode, setWarehouseMode] = useState<"single" | "per-item">("single");
-    const initialQuoteItems = activeItems.filter((item) => !activeBranches[0]?.productList || !item.productList || item.productList === activeBranches[0]?.productList);
+    const initialQuoteItems = activeItems.filter((item) => isItemAvailableInBranch(snapshot, item, activeBranches[0]?.id));
     const [itemId, setItemId] = useState(initialQuoteItems[0]?.id || "");
     const [variantId, setVariantId] = useState("");
     const [selectedUnitId, setSelectedUnitId] = useState("base");
@@ -1352,7 +1353,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const conversionDiscount = Math.round((conversionLineDiscount + conversionInvoiceDiscount) * 100) / 100;
     const conversionTotal = Math.round(Math.max(0, conversionGross - conversionDiscount + conversionTax - conversionIncludedTax) * 100) / 100;
 
-    const activeCustomer = activeParties.filter((party) => party.c === 1 && (!quoteBranchPartnerList || !party.partnerList || party.partnerList === quoteBranchPartnerList));
+    const activeCustomer = activeParties.filter((party) => party.c === 1 && isPartyAvailableInBranch(snapshot, party, branchId));
     const currentItem = quoteItems.find((item) => item.id === itemId);
     const currentVariant = currentItem?.variants?.find((variant) => variant.id === variantId && !variant.off);
     const currentUnit = selectedUnitId === "base" ? undefined : currentItem?.units?.find((unit) => unit.id === selectedUnitId);
@@ -2491,7 +2492,9 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       );
       const deviceTillId = method.accountType === "الخزائن النقدية" ? activeShiftForBranch?.posTreasuryId : undefined;
       return snapshot.treasuries.filter((treasury) =>
-        treasury.active && treasury.branchId === targetBranchId && treasury.receive &&
+        treasury.active && (treasury.type === "bank"
+          ? (Array.isArray(treasury.branchIds) && treasury.branchIds.length ? treasury.branchIds : [treasury.branchId]).includes(targetBranchId)
+          : treasury.branchId === targetBranchId) && treasury.receive &&
         (method.accountType === "الحسابات البنكية" ? treasury.type === "bank" :
           method.accountType === "الخزائن النقدية" ? treasury.type === "cash" : false) &&
         (deviceTillId ? treasury.id === deviceTillId : !method.treasuryId || treasury.id === method.treasuryId)
@@ -2510,7 +2513,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         ...(treasury ? { treasuryId: treasury.id, treasuryName: treasury.name } : {})
       };
     };
-    const blank = (): Cart => ({ id: makeId(), partyId: activeParties.find((x) => x.c === 1 && (!initialPosPartnerList || !x.partnerList || x.partnerList === initialPosPartnerList))?.id || "", lines: [], discount: 0, payments: [] });
+    const blank = (): Cart => ({ id: makeId(), partyId: activeParties.find((x) => x.c === 1 && isPartyAvailableInBranch(snapshot, x, branchId))?.id || "", lines: [], discount: 0, payments: [] });
     const [carts, setCarts] = useState<Cart[]>([blank()]);
     const [at, setAt] = useState(0);
     const [tab, setTab] = useState("products");
@@ -2527,8 +2530,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [returnReason, setReturnReason] = useState("مرتجع من نقاط البيع");
     const cart = carts[at] || carts[0];
     const update = (patch: Partial<Cart>) => setCarts((old) => old.map((x, i) => i === at ? { ...x, ...patch } : x));
-    const branchPartnerList = String(activeBranches.find((branch) => branch.id === branchId)?.partnerList || "");
-    const selectablePosParties = activeParties.filter((party) => party.c === 1 && (!branchPartnerList || !party.partnerList || party.partnerList === branchPartnerList));
+    const branchPartnerList = getBranchPartnerList(snapshot, branchId);
+    const selectablePosParties = activeParties.filter((party) => party.c === 1 && isPartyAvailableInBranch(snapshot, party, branchId));
     const customer = selectablePosParties.find((x) => x.id === cart.partyId && x.c === 1);
     const subtotal = sum(cart.lines.map((x) => x.q * x.p));
     const posTaxLines = cart.lines.map((line) => {
@@ -2562,8 +2565,8 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       })
       .map((entry) => entry.item), [productSearchIndex, category, productSearchTerm, snapshot.categoryParents]);
     const categories = useMemo(() => categoriesFor(snapshot).sort((a, b) => a.localeCompare(b, "ar")), [snapshot.categories, snapshot.items]);
-    const branchProductList = String(activeBranches.find((branch) => branch.id === branchId)?.productList || "");
-    const selectablePosProducts = products.filter((item) => (!category || String(item.cat || "").trim() === category || snapshot.categoryParents?.[String(item.cat || "").trim()] === category) && (!branchProductList || !item.productList || item.productList === branchProductList));
+    const branchProductList = getBranchProductList(snapshot, branchId);
+    const selectablePosProducts = products.filter((item) => (!category || String(item.cat || "").trim() === category || snapshot.categoryParents?.[String(item.cat || "").trim()] === category) && isItemAvailableInBranch(snapshot, item, branchId));
     const invoices = useMemo(() => snapshot.docs.filter((x) => x.name === "المبيعات" || x.name === "مرتجع مبيعات"), [snapshot.docs]);
     const activeShift = snapshot.cashierShifts.find((shift) => cashierIdentity.includes(shift.cashier) && shift.branchId === branchId && shift.status === "مفتوحة");
     const receipt = receiptDraft?.id === receiptId ? receiptDraft : snapshot.docs.find((x) => x.id === receiptId);
