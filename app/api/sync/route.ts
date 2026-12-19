@@ -340,6 +340,17 @@ export async function POST(request: Request) {
     }
     const states = await ensureState(storeId, identity.legacyOwner);
 
+    if (body.mode !== "replace" && Array.isArray(body.ops) && body.ops.length) {
+      const resetMarker = await db.collection<{ _id: string; version?: number }>("data_reset_markers").findOne({ _id: storeId });
+      if (resetMarker && Number(resetMarker.version || 0) > Number(body.dataResetVersion || 0)) {
+        return NextResponse.json({
+          error: "تمت استعادة البيانات الافتراضية من جهاز آخر. حدّث بيانات هذا الجهاز قبل رفع العمليات القديمة.",
+          resetRequired: true,
+          resetVersion: Number(resetMarker.version || 0)
+        }, { status: 409 });
+      }
+    }
+
     // A deliberate sync is a complete replacement, not an operation merge.
     // Only an owner/admin may replace the tenant snapshot. The state write and
     // old event-log removal commit together, so interrupted transfers never
