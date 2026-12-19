@@ -1868,7 +1868,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const unitBarcode = String(unit.barcode || "").trim();
         const factor = Number(unit.conversionFactor);
         if (!unitId || !unitName || unitName === String(item.unit || "قطعة").trim() ||
-            !Number.isFinite(factor) || factor <= 0 || !/^\\d+$/.test(unitBarcode)) {
+            !Number.isFinite(factor) || factor <= 0 || !/^\d+$/.test(unitBarcode)) {
           throw new Error("كل وحدة إضافية تحتاج اسمًا مختلفًا، ومعامل تحويل أكبر من صفر، وباركودًا رقميًا.");
         }
         if (ownUnitIds.has(unitId) || ownUnitNames.has(unitName.toLowerCase()) ||
