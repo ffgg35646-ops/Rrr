@@ -96,3 +96,55 @@ test("expense cancellation records the cash ledger reversal on the cancellation 
   assert.equal(state.ledger.find((entry) => entry.id === "expense-date-check-ledger-0").date, "2026-12-18");
   assert.equal(state.ledger.find((entry) => entry.id === "expense-date-check-cancel-ledger-0").date, "2026-12-19");
 });
+
+
+test("general financial receipts can post to any active leaf account and use a receiving treasury", () => {
+  let state = expenseState();
+  state = applyShopOperation(state, op("general-receipt", "expense.create", {
+    kind: "إيراد", category: "تحصيل عام", account: 0, accountCode: "5101",
+    generalAccountSelection: true, treasuryId: "treasury-main",
+    amount: 75, date: "2026-12-19", paymentMethod: "نقدي", note: "تحصيل على حساب مصروفات"
+  }));
+  const receipt = state.expenses.find((entry) => entry.id === "general-receipt");
+  const journal = state.journalEntries.find((entry) => entry.id === "expense-journal:general-receipt");
+  assert.equal(state.balances[0], 1075);
+  assert.equal(receipt.accountCode, "5101");
+  assert.ok(journal.lines.some((line) => line.account === "1101" && line.debit === 75));
+  assert.ok(journal.lines.some((line) => line.account === "5101" && line.credit === 75));
+  balanced(journal);
+  state = applyShopOperation(state, op("general-receipt-cancel", "expense.cancel", {
+    expenseId: "general-receipt", cancelledBy: "manager"
+  }));
+  assert.equal(state.balances[0], 1000);
+  const reversal = state.journalEntries.find((entry) => entry.id === "expense-reversal:general-receipt-cancel");
+  balanced(reversal);
+});
+
+test("supplier payment preserves the selected payment method and linked treasury in its journal", () => {
+  const state = expenseState();
+  state.parties.push({ id: "supplier-voucher-1", n: "مورد اختبار", c: 0, bal: 0, phone: "", address: "", branchId: "branch-main" });
+  state.systemSettings.preferences.paymentMethods = [
+    { id: "supplier-cash-method", name: "نقدي الخزنة الرئيسية", accountType: "الخزائن النقدية", treasuryId: "treasury-main" }
+  ];
+  const saved = applyShopOperation(state, op("supplier-voucher", "voucher.create", {
+    voucher: {
+      id: "supplier-voucher", code: "26-2-000001", type: "صرف لمورد",
+      partyId: "supplier-voucher-1", branchId: "branch-main", parts: [125, 0, 0],
+      paymentLines: [{
+        account: 0, amount: 125, paymentMethodId: "supplier-cash-method",
+        methodName: "نقدي الخزنة الرئيسية", treasuryId: "treasury-main",
+        treasuryName: "الخزنة الرئيسية"
+      }],
+      paymentMethodId: "supplier-cash-method", methodName: "نقدي الخزنة الرئيسية",
+      treasuryId: "treasury-main", treasuryName: "الخزنة الرئيسية",
+      date: "2026-12-19", note: "سداد مورد"
+    }
+  }));
+  const voucher = saved.vouchers.find((entry) => entry.id === "supplier-voucher");
+  const journal = saved.journalEntries.find((entry) => entry.id === "voucher-journal:supplier-voucher");
+  assert.equal(voucher.code, "26-2-000001");
+  assert.equal(voucher.paymentLines[0].treasuryId, "treasury-main");
+  assert.equal(voucher.methodName, "نقدي الخزنة الرئيسية");
+  assert.ok(journal.lines.some((line) => line.account === "1101" && line.credit === 125));
+  balanced(journal);
+});
