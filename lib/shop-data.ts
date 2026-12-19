@@ -4123,7 +4123,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           throw new Error("طريقة احتساب الضريبة لا تطابق إعدادات النظام.");
         }
         if (salesSettings.allowEditPrice === false) {
-          const basePrice = Number(variant?.price ?? item.price);
+          const selectedUnit = resolveItemUnit(item, line.unitId === "base" ? undefined : line.unitId);
+          const basePrice = selectedUnit.id
+            ? Number((item.units || []).find((unit) => unit.id === selectedUnit.id)?.price ?? Number(variant?.price ?? item.price) * selectedUnit.factor)
+            : Number(variant?.price ?? item.price);
           const promotion = state.clothingPromotions.filter((offer) =>
             offer.active && offer.startsAt <= quoteDate && offer.endsAt >= quoteDate &&
             (offer.target === "all" || (offer.target === "category" && offer.targetId === item.cat) || (offer.target === "item" && offer.targetId === item.id))
@@ -4397,6 +4400,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!branchId || !state.branches.some((branch) => branch.id === branchId && !branch.off)) {
         throw new Error("اختر فرعًا نشطًا للفاتورة.");
       }
+      doc.cart = doc.cart.map((line) => normalizeItemUnitLine(findItem(state, line.itemId, isReturn), line));
       if (doc.name === "المبيعات" && String(doc.cashier || "").trim()) {
         const cashier = String(doc.cashier).trim();
         const shift = state.cashierShifts.find((entry) =>
@@ -4565,7 +4569,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId && !entry.off) : undefined;
           const unitCost = Number(variant?.cost ?? item.cost ?? 0);
           const submittedPrice = Number(line.p);
-          const minimumSalePrice = Number(variant?.minimumSalePrice ?? item.minimumSalePrice ?? 0);
+          const unitFactor = Number(line.unitFactor || 1);
+          const minimumSalePrice = Number(variant?.minimumSalePrice ?? item.minimumSalePrice ?? 0) * unitFactor;
           if (salesSettings.allowBelowCostSale !== true && submittedPrice + 0.0001 < unitCost) {
             throw new Error("لا يمكن إصدار فاتورة بيع بسعر أقل من التكلفة حسب إعدادات المبيعات.");
           }
@@ -4578,14 +4583,18 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         for (const line of doc.cart) {
           const item = findItem(state, line.itemId);
           const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId && !entry.off) : undefined;
-          const basePrice = isSale ? Number(variant?.price ?? item.price) : Number(variant?.cost ?? item.cost);
+          const unitFactor = Number(line.unitFactor || 1);
+          const selectedUnit = resolveItemUnit(item, line.unitId === "base" ? undefined : line.unitId);
+          const basePrice = isSale
+            ? Number(selectedUnit.id ? (item.units || []).find((unit) => unit.id === selectedUnit.id)?.price ?? Number(variant?.price ?? item.price) * unitFactor : Number(variant?.price ?? item.price))
+            : Number(variant?.cost ?? item.cost) * unitFactor;
           const promotion = isSale ? state.clothingPromotions.filter((offer) =>
             offer.active && offer.startsAt <= String(doc.date || today()) && offer.endsAt >= String(doc.date || today()) &&
             (offer.target === "all" || (offer.target === "category" && offer.targetId === item.cat) || (offer.target === "item" && offer.targetId === item.id))
           ).sort((a, b) =>
             (b.kind === "p" ? basePrice * b.value / 100 : b.value) - (a.kind === "p" ? basePrice * a.value / 100 : a.value)
           )[0] : undefined;
-          const promotedPrice = promotion ? Math.max(0, basePrice - (promotion.kind === "p" ? basePrice * promotion.value / 100 : promotion.value)) : basePrice;
+          const promotedPrice = promotion ? Math.max(0, basePrice - (promotion.kind === "p" ? basePrice * promotion.value / 100 : promotion.value * unitFactor)) : basePrice;
           const submittedPrice = Number(line.p);
           const acceptedPrice = Math.abs(submittedPrice - basePrice) <= 0.0001 || Math.abs(submittedPrice - promotedPrice) <= 0.0001;
           if (!acceptedPrice) {
@@ -4711,7 +4720,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         doc.cart.forEach((line) => {
           const lineBranchId = String(line.branchId || branchId);
           const key = String(line.itemId) + "::" + String(line.variantId || "") + "::" + lineBranchId;
-          returnQuantities.set(key, (returnQuantities.get(key) || 0) + Number(line.q));
+          returnQuantities.set(key, (returnQuantities.get(key) || 0) + Number(line.q) * Number(line.unitFactor || 1));
         });
         for (const [key, quantity] of returnQuantities) {
           const [itemId, variantId, lineBranchId] = key.split("::");
@@ -4719,10 +4728,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
             line.itemId === itemId &&
             String(line.variantId || "") === variantId &&
             String(line.branchId || invoiceBranchId || branchId) === lineBranchId;
-          const sold = totalOf(source.cart.filter((line) => sameVariant(line, source.branchId)), (line) => line.q);
+          const sold = totalOf(source.cart.filter((line) => sameVariant(line, source.branchId)), (line) => Number(line.q) * Number(line.unitFactor || 1));
           const returned = totalOf(
             state.docs.filter((entry) => entry.refId === doc.refId && entry.status !== "cancelled"),
-            (returnDoc: InvoiceDoc) => totalOf(returnDoc.cart.filter((line) => sameVariant(line, returnDoc.branchId)), (line: InvoiceLine) => line.q)
+            (returnDoc: InvoiceDoc) => totalOf(returnDoc.cart.filter((line) => sameVariant(line, returnDoc.branchId)), (line: InvoiceLine) => Number(line.q) * Number(line.unitFactor || 1))
           );
           if (quantity > sold - returned) throw new Error("كمية المرتجع أكبر من الكمية المتبقية لنفس المقاس واللون في الفاتورة.");
         }
@@ -4730,13 +4739,14 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       doc.cart = doc.cart.map((line) => {
         const item = findItem(state, line.itemId, isReturn);
         const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId && (isReturn || !entry.off)) : undefined;
-        const trustedCost = isReturn ? Number(line.cost || 0) : isSale ? Number(variant?.cost ?? item.cost) : Number(line.p);
+        const unitFactor = Number(line.unitFactor || 1);
+        const trustedCost = isReturn ? Number(line.cost || 0) : isSale ? Number(variant?.cost ?? item.cost) * unitFactor : Number(line.p);
         if (!Number.isFinite(trustedCost) || trustedCost < 0) throw new Error("تكلفة الصنف غير صحيحة ولا يمكن اعتمادها في الفاتورة.");
         const lineBranchId = String(line.branchId || branchId);
         if (!state.branches.some((entry) => entry.id === lineBranchId && !entry.off)) {
           throw new Error("فرع أحد بنود الفاتورة غير متاح.");
         }
-        return { ...line, branchId: lineBranchId, cost: Math.round(trustedCost * 100) / 100 };
+        return { ...line, branchId: lineBranchId, unitFactor, cost: Math.round(trustedCost * 100) / 100 };
       });
       const invoiceQuantities = new Map<string, number>();
       doc.cart.forEach((line) => {
@@ -4744,7 +4754,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (!Number.isFinite(Number(line.p)) || Number(line.p) < 0) throw new Error("سعر الصنف غير صحيح.");
         const lineBranchId = String(line.branchId || branchId);
         const key = String(line.itemId) + "::" + String(line.variantId || "") + "::" + lineBranchId;
-        invoiceQuantities.set(key, (invoiceQuantities.get(key) || 0) + Number(line.q));
+        invoiceQuantities.set(key, (invoiceQuantities.get(key) || 0) + Number(line.q) * Number(line.unitFactor || 1));
       });
       invoiceQuantities.forEach((quantity, key) => {
         const [itemId, variantId, lineBranchId] = key.split("::");
@@ -4807,11 +4817,11 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (item.variants?.length && !line.variantId) throw new Error("اختر المقاس واللون للصنف " + item.n + " قبل تسجيل الحركة.");
         if (line.variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف.");
         if (variant) {
-          variant.stock[lineBranchId] = Number(variant.stock[lineBranchId] || 0) + stockDirection * Number(line.q);
+          variant.stock[lineBranchId] = Number(variant.stock[lineBranchId] || 0) + stockDirection * Number(line.q) * Number(line.unitFactor || 1);
           item.stock[lineBranchId] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[lineBranchId] || 0), 0);
-        } else item.stock[lineBranchId] = Number(item.stock[lineBranchId] || 0) + stockDirection * Number(line.q);
-        const detail = variant ? party.n + " · " + variant.color + " · " + variant.size + (variant.model ? " · " + variant.model : "") : party.n;
-        addStockMovement(state, operation, item, lineBranchId, stockDirection * Number(line.q), doc.name, detail, docDate, String(doc.id || operation.id));
+        } else item.stock[lineBranchId] = Number(item.stock[lineBranchId] || 0) + stockDirection * Number(line.q) * Number(line.unitFactor || 1);
+        const detail = (variant ? party.n + " · " + variant.color + " · " + variant.size + (variant.model ? " · " + variant.model : "") : party.n) + " · " + (line.unit || item.unit || "وحدة");
+        addStockMovement(state, operation, item, lineBranchId, stockDirection * Number(line.q) * Number(line.unitFactor || 1), doc.name, detail, docDate, String(doc.id || operation.id));
       });
       if (!isReturn && paymentParts) {
         paymentParts.forEach((part) => {
@@ -5715,9 +5725,9 @@ export function getAvailableReturnQuantity(state: ShopSnapshot, sourceId: string
   const source = state.docs.find((x) => x.id === sourceId);
   if (!source) return 0;
   const matches = (line: InvoiceLine) => line.itemId === itemId && String(line.variantId || "") === String(variantId || "");
-  const sold = totalOf(source.cart.filter(matches), (x) => x.q);
-  const returned = totalOf(state.docs.filter((x) => x.refId === sourceId), (doc: InvoiceDoc) =>
-    totalOf(doc.cart.filter(matches), (x: InvoiceLine) => x.q)
+  const sold = totalOf(source.cart.filter(matches), (x) => Number(x.q) * Number(x.unitFactor || 1));
+  const returned = totalOf(state.docs.filter((x) => x.refId === sourceId && x.status !== "cancelled"), (doc: InvoiceDoc) =>
+    totalOf(doc.cart.filter(matches), (x: InvoiceLine) => Number(x.q) * Number(x.unitFactor || 1))
   );
   return Math.max(0, sold - returned);
 }
