@@ -3967,17 +3967,25 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (!["معلق", ""].includes(String(record.status || ""))) throw new Error("تم البت في طلب الإجازة ولا يمكن تغيير القرار مرة أخرى.");
         if (nextStatus === "معتمد" && String(record.deductAnnualBalance || "نعم") !== "لا") {
           const employee = state.hrms.employees.find((entry) => entry.id === record.employeeId);
-          const entitlement = employee?.annualLeaveDays;
-          if (entitlement !== undefined && entitlement !== null) {
-            const from = String(record.from || ""), to = String(record.to || "");
-            if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from.slice(0, 4) !== to.slice(0, 4)) {
-              throw new Error("الإجازة التي تخصم من الرصيد السنوي يجب أن تقع داخل سنة ميلادية واحدة.");
-            }
-            const used = state.hrms.leaves.filter((entry) => entry.id !== record.id && entry.employeeId === record.employeeId && entry.status === "معتمد" && String(entry.deductAnnualBalance || "نعم") !== "لا" && String(entry.from || "").slice(0, 4) === from.slice(0, 4)).reduce((total, entry) => total + Number(entry.days || 0), 0);
-            if (used + Number(record.days || 0) > Number(entitlement) + 0.0001) {
-              throw new Error("لا يمكن اعتماد الإجازة؛ عدد الأيام المطلوبة يتجاوز الرصيد السنوي المتبقي للموظف.");
-            }
-          }
+          const from = String(record.from || ""), to = String(record.to || "");
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from.slice(0, 4) !== to.slice(0, 4)) throw new Error("الإجازة التي تخصم من الرصيد السنوي يجب أن تقع داخل سنة ميلادية واحدة.");
+          const hr = (state.systemSettings.preferences?.hr || {}) as Record<string, unknown>;
+          const policies = Array.isArray(hr.leavePolicies) ? hr.leavePolicies as Array<Record<string, unknown>> : [];
+          const contract = state.hrms.contracts.filter(item => item.employeeId === record.employeeId && String(item.startDate || "") <= from && (!item.endDate || String(item.endDate) >= from)).sort((a,b)=>String(b.startDate||"").localeCompare(String(a.startDate||"")))[0];
+          const policy = policies.find(item => String(item.name || "") === String(contract?.leavePolicy || ""));
+          const maxConsecutive = Number(policy?.maxConsecutiveDays || 365);
+          if (Number(record.days || 0) > maxConsecutive) throw new Error("عدد أيام الإجازة يتجاوز الحد الأقصى المتتالي في سياسة الموظف.");
+          const annualDays = Number(employee?.annualLeaveDays ?? policy?.annualDays ?? 0);
+          const hireDate = String(contract?.startDate || employee?.hireDate || from);
+          const yearStart = new Date(from.slice(0,4) + "-01-01T00:00:00Z");
+          const hire = new Date(hireDate + "T00:00:00Z");
+          const accruedStart = Math.max(yearStart.getTime(), hire.getTime());
+          const requestDate = new Date(from + "T00:00:00Z");
+          const monthsEmployed = Math.max(0, Math.min(12, (requestDate.getUTCFullYear()-new Date(hireDate+"T00:00:00Z").getUTCFullYear())*12 + requestDate.getUTCMonth()-new Date(hireDate+"T00:00:00Z").getUTCMonth() + 1));
+          const accruedEntitlement = policy?.prorate === false ? annualDays : Math.round(annualDays * monthsEmployed / 12 * 100) / 100;
+          const entitlement = annualDays > 0 ? Math.min(annualDays, accruedEntitlement) : 0;
+          const used = state.hrms.leaves.filter((entry) => entry.id !== record.id && entry.employeeId === record.employeeId && entry.status === "معتمد" && String(entry.deductAnnualBalance || "نعم") !== "لا" && String(entry.from || "").slice(0, 4) === from.slice(0, 4)).reduce((total, entry) => total + Number(entry.days || 0), 0);
+          if (used + Number(record.days || 0) > entitlement + 0.0001) throw new Error("لا يمكن اعتماد الإجازة؛ عدد الأيام المطلوبة يتجاوز الرصيد السنوي المتبقي للموظف (" + Math.max(0, entitlement-used).toFixed(2) + " يوم).");
         }
       }
       if (kind === "payroll") {
