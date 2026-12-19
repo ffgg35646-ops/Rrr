@@ -3402,7 +3402,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
     const [expenseAccountCode, setExpenseAccountCode] = useState(() => snapshot.financeAccounts.find((entry) => entry.active && entry.code.startsWith("5") && !snapshot.financeAccounts.some((child) => child.parent === entry.code && child.active))?.code || "");
     const [treasuryId, setTreasuryId] = useState(() => snapshot.treasuries.find((entry) => entry.active && entry.issue)?.id || "");
     const [taxRate, setTaxRate] = useState("0");
-    const [costCenterId, setCostCenterId] = useState("");
+    const [costCenterAllocations, setCostCenterAllocations] = useState<Array<{ costCenterId: string; percentage: string }>>([{ costCenterId: "", percentage: "100" }]);
     const [expenseFiles, setExpenseFiles] = useState<File[]>([]);
     const [selectedExpenseId, setSelectedExpenseId] = useState("");
     const [date, setDate] = useState(today());
@@ -3475,6 +3475,9 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
       const treasury = availableOperationTreasuries.find((entry) => entry.id === treasuryId);
       if (!treasury) return feedback(kind === "إيراد" ? "الرجاء تحديد خزينة أو حسابًا بنكيًا يسمح بالاستلام." : "الرجاء تحديد خزينة أو حسابًا بنكيًا يسمح بالصرف.", "error");
       if (expenseFiles.some((file) => file.size > 2 * 1024 * 1024) || expenseFiles.reduce((total, file) => total + file.size, 0) > 5 * 1024 * 1024) return feedback("الحد الأقصى للمرفق الواحد 2 ميجابايت وإجمالي المرفقات 5 ميجابايت.", "error");
+      const selectedCostCenters = costCenterAllocations.filter((row) => row.costCenterId).map((row) => ({ costCenterId: row.costCenterId, percentage: Number(row.percentage) }));
+      const costCenterPercentageTotal = selectedCostCenters.reduce((sum, row) => sum + row.percentage, 0);
+      if (selectedCostCenters.length && (!selectedCostCenters.every((row) => Number.isFinite(row.percentage) && row.percentage > 0 && row.percentage <= 100) || Math.abs(costCenterPercentageTotal - 100) > 0.01)) return feedback("يجب أن يساوي إجمالي نسب تحميل مراكز التكلفة 100%.", "error");
       const accountIndex = treasury.type === "bank" ? 1 : 0;
       let attachments: Array<{name:string;type:string;size:number;dataUrl:string}> = [];
       try { attachments = await Promise.all(expenseFiles.map(readExpenseFile)); }
@@ -3483,9 +3486,9 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
         kind, category, account: accountIndex, amount: Number(amount), note,
         date, payer: payer.trim(), paymentMethod, createdBy: username || "",
         accountCode: expenseAccountCode, generalAccountSelection: true,
-        treasuryId, taxRate: kind === "مصروف" ? Number(taxRate) : 0, costCenterId, attachments
+        treasuryId, taxRate: kind === "مصروف" ? Number(taxRate) : 0, costCenterAllocations: selectedCostCenters, attachments
       }))) return;
-      setAmount(""); setNote(""); setPayer(""); setCategory(""); setDate(today()); setExpenseFiles([]); setTaxRate("0"); setCostCenterId("");
+      setAmount(""); setNote(""); setPayer(""); setCategory(""); setDate(today()); setExpenseFiles([]); setTaxRate("0"); setCostCenterAllocations([{ costCenterId: "", percentage: "100" }]);
     };
     const requestApproval = async () => {
       const value = Number(amount);
@@ -3562,7 +3565,7 @@ export default function ErpWorkspace({ page, snapshot, onCommit, userRole, usern
             <Field label="الحساب المقابل من شجرة الحسابات"><SelectInput value={expenseAccountCode} onChange={(event) => setExpenseAccountCode(event.target.value)} required><option value="">اختر الحساب التفصيلي</option>{financeOperationAccounts.map((entry) => <option key={entry.code} value={entry.code}>{entry.code} · {entry.name}</option>)}</SelectInput></Field>
             <Field label="المبلغ قبل الضريبة"><TextInput type="number" min="0.01" step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} required /></Field>
             {kind === "مصروف" && <Field label="الضريبة"><SelectInput value={taxRate} onChange={(event) => setTaxRate(event.target.value)}><option value="0">بدون ضرائب</option>{(configuredExpenseTaxes.length ? configuredExpenseTaxes.map((tax) => tax.rate) : [5,14,15]).filter((rate,index,all)=>all.indexOf(rate)===index).map(rate=><option key={rate} value={rate}>{rate}%</option>)}</SelectInput></Field>}
-            <Field label="مركز التكلفة"><SelectInput value={costCenterId} onChange={(event) => setCostCenterId(event.target.value)}><option value="">بدون مركز تكلفة</option>{snapshot.costCenters.filter((entry) => entry.active).map((entry) => <option key={entry.id} value={entry.id}>{entry.code} · {entry.name}</option>)}</SelectInput></Field>
+            {enableCostCenters && <div className="erp-field" style={{display:"grid",gap:8}}><b>مراكز التكلفة وتوزيع النسب</b>{costCenterAllocations.map((row,index)=><div key={index} style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) 110px auto",gap:8,alignItems:"end"}}><Field label={"المركز " + (index+1)}><SelectInput value={row.costCenterId} onChange={(event) => setCostCenterAllocations(old=>old.map((item,at)=>at===index?{...item,costCenterId:event.target.value}:item))}><option value="">بدون مركز</option>{snapshot.costCenters.filter((entry) => entry.active).map((entry) => <option key={entry.id} value={entry.id}>{entry.code} · {entry.name}</option>)}</SelectInput></Field><Field label="النسبة %"><TextInput type="number" min="0.01" max="100" step="0.01" value={row.percentage} onChange={(event)=>setCostCenterAllocations(old=>old.map((item,at)=>at===index?{...item,percentage:event.target.value}:item))}/></Field><Action type="button" kind="danger" onClick={()=>setCostCenterAllocations(old=>old.length>1?old.filter((_,at)=>at!==index):[{costCenterId:"",percentage:"100"}])}>×</Action></div>)}<div className="erp-form-actions"><Action type="button" kind="secondary" onClick={()=>setCostCenterAllocations(old=>[...old,{costCenterId:"",percentage:"0"}])}>+ إضافة مركز</Action><span>إجمالي النسب: {costCenterAllocations.filter(row=>row.costCenterId).reduce((sum,row)=>sum+(Number(row.percentage)||0),0).toFixed(2)}%</span></div></div>}
             <Field label="الوصف"><TextInput value={note} onChange={(event) => setNote(event.target.value)} /></Field>
             <Field label="المرفقات"><div className="erp-upload"><label>إرفاق فاتورة أو إيصال<input type="file" multiple onChange={(event) => { setExpenseFiles((old) => [...old, ...Array.from(event.target.files || [])]); event.currentTarget.value = ""; }} /></label>{expenseFiles.map((file, index) => <div key={file.name + index}>{file.name}<Action type="button" kind="danger" onClick={() => setExpenseFiles((old) => old.filter((_, at) => at !== index))}>حذف</Action></div>)}</div></Field>
             <div className="erp-form-actions"><Action type="submit">تسجيل الحركة</Action>{kind === "مصروف" && <Action kind="secondary" type="button" onClick={() => void requestApproval()}>إرسال للموافقة</Action>}</div>
