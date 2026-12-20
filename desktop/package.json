@@ -23,6 +23,8 @@
       "main.cjs",
       "preload.cjs",
       "printer.cjs",
+      "scale-service.cjs",
+      "scale-serial.ps1",
       "package.json"
     ],
     "extraResources": [
