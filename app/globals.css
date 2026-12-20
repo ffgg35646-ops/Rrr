@@ -2947,3 +2947,48 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   .erp-workspace .erp-panel,
   .erp-workspace .erp-action { transition: none; }
 }
+
+
+/* Icon language across navigation, summaries and action surfaces. */
+.brand-logo,
+.mobile-brand-mark,
+.branch-avatar,
+.metric-icon,
+.finance-top i,
+.top-icon,
+.nav-icon,
+.group-icon,
+.user-avatar {
+  transition: transform .2s ease, box-shadow .2s ease, filter .2s ease;
+}
+.nav-home:hover .nav-icon,
+.nav-group summary:hover .group-icon,
+.top-icon:hover,
+.quick-actions button:hover span,
+.metric-card:hover .metric-icon,
+.finance-card:hover .finance-top i {
+  transform: translateY(-2px) scale(1.06);
+  filter: drop-shadow(0 0 8px #b98bf56b);
+}
+.metric-icon,
+.finance-top i,
+.top-icon {
+  box-shadow: inset 0 1px #ffffff16, 0 4px 14px #08031124;
+}
+.group-icon {
+  text-shadow: 0 0 14px #ae7cf52b;
+}
+.sidebar .nav-home.active .nav-icon {
+  filter: drop-shadow(0 0 8px #ae7cf5a0);
+}
+@media (prefers-reduced-motion: reduce) {
+  .brand-logo,
+  .mobile-brand-mark,
+  .branch-avatar,
+  .metric-icon,
+  .finance-top i,
+  .top-icon,
+  .nav-icon,
+  .group-icon,
+  .user-avatar { transition: none; }
+}
