@@ -1,24 +1,37 @@
 "use client";
 
 import { useDeferredValue, useEffect, useMemo, useState, type ChangeEvent, type FormEvent, type ReactNode, type ButtonHTMLAttributes } from "react";
-import { formatMoney, getItemStock, type InvoiceDoc, type InvoiceDraft, type InvoiceLine, type ShopSnapshot } from "@/lib/shop-data";
+import { formatMoney, getItemStock, getBranchProductList, getBranchPartnerList, isItemAvailableInBranch, isPartyAvailableInBranch, type InvoiceDoc, type InvoiceDraft, type InvoiceLine, type PaymentPart, type ShopItem, type ShopSnapshot, type CostCenterAllocation } from "@/lib/shop-data";
 import { printDocument, saveDocumentPdf } from "@/lib/desktop-print";
+import CustomFieldsEditor from "@/components/custom-fields-editor";
+import { resolveCustomFieldTemplate, type CustomFieldDefinition } from "@/lib/custom-fields";
 
 type TaxOption = { id: string; name: string; rate: number; included: boolean };
-type TemplateOption = { id: string; name: string; base: string; paperSize?: string; orientation?: string; accentColor?: string; footerText?: string; showCompany?: boolean; showTaxNumbers?: boolean; showDiscount?: boolean; showNotes?: boolean; showJournal?: boolean };
-type PaymentMethod = { id: string; name: string; accountType: string; treasuryId: string };
+type TemplateOption = { id: string; name: string; base: string; branchId?: string; paperSize?: string; orientation?: string; accentColor?: string; footerText?: string; customContent?: string; showCompany?: boolean; showTaxNumbers?: boolean; showDiscount?: boolean; showNotes?: boolean; showJournal?: boolean };
+type PaymentMethod = { id: string; name: string; accountType: string; treasuryId: string; feeEnabled?: boolean; feeRate?: number };
+type ReceiptPaymentDraft = { id: string; methodId: string; treasuryId: string; amount: string };
 type Props = {
   name: "المبيعات" | "المشتريات" | "مرتجع مبيعات" | "مرتجع مشتريات";
   snapshot: ShopSnapshot;
+  defaultBranchId?: string;
   onCommit: (type: string, payload: Record<string, unknown>) => Promise<void>;
   username: string;
   canEditPrice: boolean;
-  canEditDiscount: boolean;
   canEditInvoiceNo: boolean;
+  canEditSalesAccount: boolean;
+  enableAccountingDiscount: boolean;
+  allowCreateProductInInvoice: boolean;
+  canEditItemDiscount: boolean;
+  canEditInvoiceDiscount: boolean;
+  enableSalesResponsible: boolean;
+  showCustomerPurchaseNumbers: boolean;
+  allowBelowCostSale: boolean;
+  enableMinimumSalePrice: boolean;
+  enableSettlement: boolean;
   defaultPaymentAccount: number;
   paymentMethods: PaymentMethod[];
-  getInvoiceCode: (date: string) => string;
-  getReturnCode: (date: string) => string;
+  getInvoiceCode: (date: string, branchId?: string) => string;
+  getReturnCode: (date: string, branchId?: string) => string;
   onNavigate?: (page: string) => void;
   userRole?: string;
 };
@@ -38,7 +51,7 @@ const localToday = () => {
   return date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0") + "-" + String(date.getDate()).padStart(2, "0");
 };
 const amount = (value: unknown) => Number.isFinite(Number(value)) ? Number(value) : 0;
-const money = (value: unknown) => formatMoney(amount(value));
+const money = (value: unknown, currencyCode = "EGP") => formatMoney(amount(value), currencyCode);
 const dateLabel = (value?: string) => {
   if (!value) return "—";
   const parts = value.slice(0, 10).split("-");
@@ -61,7 +74,9 @@ function Modal({ children, onClose, wide = false }: { children: ReactNode; onClo
 }
 
 export default function InvoiceManagementScreen(props: Props) {
-  const { name, snapshot, onCommit, username, canEditPrice, canEditDiscount, defaultPaymentAccount, paymentMethods, getInvoiceCode, getReturnCode, onNavigate, userRole } = props;
+  const { name, snapshot, defaultBranchId = "", onCommit, username, canEditPrice, canEditInvoiceNo, canEditSalesAccount, enableAccountingDiscount, allowCreateProductInInvoice, canEditItemDiscount, canEditInvoiceDiscount, enableSalesResponsible, showCustomerPurchaseNumbers, allowBelowCostSale, enableMinimumSalePrice, enableSettlement, defaultPaymentAccount, paymentMethods, getInvoiceCode, getReturnCode, onNavigate, userRole } = props;
+  const currencyCode = String(snapshot.systemSettings.preferences?.baseCurrency || "EGP");
+  const formatInvoiceMoney = (value: unknown) => money(value, currencyCode);
   const isSale = name === "المبيعات" || name === "مرتجع مبيعات";
   const isReturn = name === "مرتجع مبيعات" || name === "مرتجع مشتريات";
   const counterpartyLabel = isSale ? "العميل" : "المورد";
@@ -70,8 +85,19 @@ export default function InvoiceManagementScreen(props: Props) {
   const parties = useMemo(() => snapshot.parties.filter((entry) => !entry.off && entry.c === (isSale ? 1 : 0)), [snapshot.parties, isSale]);
   const sellers = useMemo(() => snapshot.sellers.filter((entry) => !entry.off), [snapshot.sellers]);
   const rawPreferences = snapshot.systemSettings.preferences || {};
+  const salesSettings = rawPreferences.sales && typeof rawPreferences.sales === "object" ? rawPreferences.sales as Record<string, unknown> : {};
+  const accountingSettings = rawPreferences.accounting && typeof rawPreferences.accounting === "object" ? rawPreferences.accounting as Record<string, unknown> : {};
+  const enableCostCenters = accountingSettings.enableCostCenters === true;
+  const activeCostCenters = (snapshot.costCenters || []).filter((center) => center.active);
   const generalSettings = rawPreferences.general && typeof rawPreferences.general === "object" ? rawPreferences.general as Record<string, unknown> : {};
+  const showBusinessIdentityOnInvoices = generalSettings.showBusinessIdentityOnInvoices === true;
+  const businessStoreName = String(snapshot.businessStoreName || "").trim();
+  const businessSpecialization = String(snapshot.businessSpecialization || "").trim();
   const taxRates = (Array.isArray(rawPreferences.taxRates) ? rawPreferences.taxRates : []) as TaxOption[];
+  const customFieldDefinitions = (Array.isArray(rawPreferences.customFields) ? rawPreferences.customFields : []) as CustomFieldDefinition[];
+  const invoiceCustomEntity = isSale ? "فواتير المبيعات" : "فواتير المشتريات";
+  const invoiceCustomFields = customFieldDefinitions.filter((field) => field.entity === invoiceCustomEntity);
+  const salesAccounts = useMemo(() => snapshot.financeAccounts.filter((account) => account.active && account.code.startsWith("4") && !snapshot.financeAccounts.some((child) => child.parent === account.code)), [snapshot.financeAccounts]);
   const inventorySettings = rawPreferences.inventory && typeof rawPreferences.inventory === "object" ? rawPreferences.inventory as Record<string, unknown> : {};
   const defaultTaxId = String(inventorySettings.defaultTaxId || "");
   const invoices = useMemo(() => snapshot.docs.filter((doc) => !doc.deletedAt && sameKind(doc, name)).slice().sort((a, b) =>
@@ -82,6 +108,8 @@ export default function InvoiceManagementScreen(props: Props) {
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search);
   const [statusFilter, setStatusFilter] = useState("");
+  const [customFieldFilterId, setCustomFieldFilterId] = useState("");
+  const [customFieldFilterValue, setCustomFieldFilterValue] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [selectedInvoiceIds, setSelectedInvoiceIds] = useState<string[]>([]);
@@ -91,26 +119,33 @@ export default function InvoiceManagementScreen(props: Props) {
   const [editorView, setEditorView] = useState<"create" | "edit">("create");
   const [viewDocId, setViewDocId] = useState("");
   const [viewTab, setViewTab] = useState<"invoice" | "payments" | "stock">("invoice");
-  const [bottomTab, setBottomTab] = useState<"payment" | "discount" | "settlement" | "warehouse">("discount");
+  const [bottomTab, setBottomTab] = useState<"payment" | "discount" | "settlement" | "warehouse" | "costCenters">("discount");
   const [warehouseMode, setWarehouseMode] = useState<"single" | "per-item">("single");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [noticeError, setNoticeError] = useState(false);
   const [partyId, setPartyId] = useState("");
-  const [branchId, setBranchId] = useState(branches[0]?.id || "");
+  const [branchId, setBranchId] = useState(defaultBranchId || branches[0]?.id || "");
+  const branchProductList = getBranchProductList(snapshot, branchId);
+  const branchPartnerList = getBranchPartnerList(snapshot, branchId);
+  const selectableItems = useMemo(() => items.filter((item) => isItemAvailableInBranch(snapshot, item, branchId)), [items, snapshot, branchId]);
+  const selectableParties = useMemo(() => parties.filter((party) => isPartyAvailableInBranch(snapshot, party, branchId)), [parties, snapshot, branchId]);
   const [invoiceDate, setInvoiceDate] = useState(localToday());
   const [dueDate, setDueDate] = useState(localToday());
   const [invoiceCode, setInvoiceCode] = useState("");
   const [invoiceCodeTouched, setInvoiceCodeTouched] = useState(false);
+  const [salesAccountCode, setSalesAccountCode] = useState("4101");
   const [itemId, setItemId] = useState(items[0]?.id || "");
   const [variantId, setVariantId] = useState("");
+  const [selectedUnitId, setSelectedUnitId] = useState("base");
+  const [barcodeInput, setBarcodeInput] = useState("");
   const [quantity, setQuantity] = useState("1");
   const [price, setPrice] = useState("");
   const [lineDiscount, setLineDiscount] = useState("0");
   const [lineDiscountType, setLineDiscountType] = useState<"p" | "v">("p");
   const [lineTaxId, setLineTaxId] = useState("");
   const [lineDescription, setLineDescription] = useState("");
-  const [lineBranchId, setLineBranchId] = useState(branches[0]?.id || "");
+  const [lineBranchId, setLineBranchId] = useState(defaultBranchId || branches[0]?.id || "");
   const [cart, setCart] = useState<DraftLine[]>([]);
   const [invoiceDiscountInput, setInvoiceDiscountInput] = useState("0");
   const [invoiceDiscountType, setInvoiceDiscountType] = useState<"p" | "v">("v");
@@ -118,11 +153,23 @@ export default function InvoiceManagementScreen(props: Props) {
   const [shippingInput, setShippingInput] = useState("0");
   const [paymentMode, setPaymentMode] = useState<"full" | "partial" | "credit">("full");
   const [paymentAccount, setPaymentAccount] = useState(String(defaultPaymentAccount));
+  const [paymentMethodId, setPaymentMethodId] = useState(paymentMethods[0]?.id || "cash");
+  const [paymentTreasuryId, setPaymentTreasuryId] = useState("");
   const [paymentValues, setPaymentValues] = useState<[string, string, string]>(["", "", ""]);
   const [sellerId, setSellerId] = useState("");
+  const [newProductOpen, setNewProductOpen] = useState(false);
+  const [newProductName, setNewProductName] = useState("");
+  const [newProductCode, setNewProductCode] = useState("");
+  const [newProductBarcode, setNewProductBarcode] = useState("");
+  const [newProductCost, setNewProductCost] = useState("0");
+  const [newProductPrice, setNewProductPrice] = useState("0");
   const [sourceId, setSourceId] = useState("");
   const [reason, setReason] = useState("");
   const [notes, setNotes] = useState("");
+  const [customValues, setCustomValues] = useState<Record<string, string>>({});
+  const [costCenterAllocations, setCostCenterAllocations] = useState<Array<{ costCenterId: string; percentage: string }>>([]);
+  const selectedCostCenterAllocations: CostCenterAllocation[] = costCenterAllocations.filter((row) => row.costCenterId).map((row) => ({ costCenterId: row.costCenterId, percentage: amount(row.percentage) }));
+  const costCenterPercentageTotal = selectedCostCenterAllocations.reduce((sum, row) => sum + row.percentage, 0);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [editingInvoiceId, setEditingInvoiceId] = useState("");
   const [editingReason, setEditingReason] = useState("");
@@ -133,11 +180,16 @@ export default function InvoiceManagementScreen(props: Props) {
   const [printDocId, setPrintDocId] = useState("");
   const [printAction, setPrintAction] = useState<"print" | "pdf" | null>(null);
   const [receiptDocId, setReceiptDocId] = useState("");
-  const [receiptParts, setReceiptParts] = useState<[string, string, string]>(["", "", ""]);
+  const [receiptPaymentLines, setReceiptPaymentLines] = useState<ReceiptPaymentDraft[]>([{ id: makeId(), methodId: paymentMethods[0]?.id || "cash", treasuryId: "", amount: "" }]);
   const [receiptNote, setReceiptNote] = useState("");
 
   const currentItem = items.find((item) => item.id === itemId);
   const currentVariant = currentItem?.variants?.find((variant) => variant.id === variantId && !variant.off);
+  const currentUnit = selectedUnitId === "base" ? undefined : currentItem?.units?.find((unit) => unit.id === selectedUnitId);
+  const currentUnitFactor = Number(currentUnit?.conversionFactor || 1);
+  const currentUnitPrice = name === "المشتريات"
+    ? Number(currentUnit?.cost ?? Number(currentVariant?.cost ?? currentItem?.cost ?? 0) * currentUnitFactor)
+    : Number(currentUnit?.price ?? Number(currentVariant?.price ?? currentItem?.price ?? 0) * currentUnitFactor);
   const addBranch = branches.find((entry) => entry.id === (warehouseMode === "per-item" ? lineBranchId : branchId));
   const availableStock = currentItem?.kind === "service" ? Number.POSITIVE_INFINITY : currentItem
     ? currentItem.variants?.length
@@ -147,6 +199,8 @@ export default function InvoiceManagementScreen(props: Props) {
   const sourceDoc = snapshot.docs.find((doc) => doc.id === sourceId && doc.name === (name === "مرتجع مبيعات" ? "المبيعات" : "المشتريات"));
   const sourceGross = sourceDoc ? sourceDoc.cart.reduce((sum, line) => sum + amount(line.q) * amount(line.p), 0) : 0;
   const gross = cart.reduce((sum, line) => sum + amount(line.q) * amount(line.p), 0);
+  // Permissions hide/disable editing controls; they must not erase discounts
+  // already stored on an invoice being viewed or edited.
   const itemDiscountValue = cart.reduce((sum, line) => {
     const lineGross = amount(line.q) * amount(line.p);
     const value = amount(line.discount);
@@ -182,7 +236,7 @@ export default function InvoiceManagementScreen(props: Props) {
   const includedTaxValue = isReturn && sourceDoc && sourceGross > 0 ? amount(sourceDoc.taxIncludedAmount) * gross / sourceGross : inclusiveTaxes;
   const returnRatio = isReturn && sourceGross > 0 ? gross / sourceGross : 0;
   const shippingValue = isReturn && sourceDoc ? amount(sourceDoc.shippingFee) * returnRatio : amount(shippingInput);
-  const settlementValue = isReturn && sourceDoc ? amount(sourceDoc.settlementAmount) * returnRatio : amount(settlementInput);
+  const settlementValue = isReturn && sourceDoc ? amount(sourceDoc.settlementAmount) * returnRatio : (enableSettlement ? amount(settlementInput) : 0);
   const finalInvoiceTotal = Math.round(Math.max(0, gross - discountValue + taxValue - includedTaxValue + shippingValue - settlementValue) * 100) / 100;
   const total = finalInvoiceTotal;
   const computedLineTotals = cart.map((line) => {
@@ -200,7 +254,7 @@ export default function InvoiceManagementScreen(props: Props) {
       .filter((allocation) => allocation.invoiceId === editingInvoiceId)
       .reduce((partSum, allocation) => partSum + amount(allocation.amount), 0), 0)
     : 0;
-  const initialPaid = isSale && !isReturn
+  const initialPaid = !isReturn
     ? paymentMode === "full" ? Math.max(0, finalInvoiceTotal - editingVoucherPaid) : paymentMode === "partial" ? paymentTotal : 0
     : 0;
   const dueAmount = Math.max(0, finalInvoiceTotal - editingVoucherPaid - initialPaid);
@@ -210,10 +264,16 @@ export default function InvoiceManagementScreen(props: Props) {
   const rawPos = rawPreferences.pos && typeof rawPreferences.pos === "object" ? rawPreferences.pos as Record<string, unknown> : {};
   const selectedTemplate = availableTemplates.find((template) => template.id === selectedTemplateId) || availableTemplates[0];
   const viewingDoc = snapshot.docs.find((doc) => doc.id === viewDocId);
+  const viewingCustomData = viewingDoc?.customData || {};
   const printDoc = snapshot.docs.find((doc) => doc.id === printDocId);
   const receiptDoc = snapshot.docs.find((doc) => doc.id === receiptDocId);
   const printPaperSize = String(selectedTemplate?.paperSize || rawPrinter.paperSize || "");
   const isThermal = printPaperSize.includes("80") || String(selectedTemplate?.base || "").includes("حراري");
+  const paymentMethodsForUI: PaymentMethod[] = paymentMethods.length ? paymentMethods : [
+    { id: "cash", name: "نقدي", accountType: "الخزائن النقدية", treasuryId: "" },
+    { id: "bank", name: "تحويل بنكي", accountType: "الحسابات البنكية", treasuryId: "" },
+    { id: "wallet", name: "محفظة إلكترونية", accountType: "محافظ إلكترونية", treasuryId: "" }
+  ];
   const accountForMethod = (method?: PaymentMethod) => {
     const treasury = snapshot.treasuries.find((entry) => entry.id === method?.treasuryId && entry.active);
     if (treasury?.type === "bank") return 1;
@@ -221,10 +281,26 @@ export default function InvoiceManagementScreen(props: Props) {
     const type = String(method?.accountType || "");
     return /(محفظة|wallet)/i.test(type) ? 2 : /(بنك|bank)/i.test(type) ? 1 : 0;
   };
+  const treasuryOptionsForMethod = (method: PaymentMethod | undefined, branchId: string | undefined, incoming: boolean) => {
+    if (!method) return [];
+    const eligible = snapshot.treasuries.filter((treasury) =>
+      treasury.active &&
+      (!branchId || (treasury.type === "bank"
+        ? (Array.isArray(treasury.branchIds) && treasury.branchIds.length ? treasury.branchIds : [treasury.branchId]).includes(branchId)
+        : treasury.branchId === branchId)) &&
+      (incoming ? treasury.receive : treasury.issue) &&
+      (method.accountType === "الحسابات البنكية" ? treasury.type === "bank" :
+        method.accountType === "الخزائن النقدية" ? treasury.type === "cash" : false)
+    );
+    if (method.treasuryId) return eligible.filter((treasury) => treasury.id === method.treasuryId);
+    return eligible;
+  };
   const paymentAccountNames = accountNames.map((fallback, index) => {
-    const names = paymentMethods.filter((method) => accountForMethod(method) === index).map((method) => method.name);
+    const names = paymentMethodsForUI.filter((method) => accountForMethod(method) === index).map((method) => method.name);
     return names.length ? names.join(" / ") : fallback;
   });
+  const selectedInvoicePaymentMethod = paymentMethodsForUI.find((method) => method.id === paymentMethodId) || paymentMethodsForUI[0];
+  const initialPaymentTreasuries = treasuryOptionsForMethod(selectedInvoicePaymentMethod, branchId, isSale);
   const partyOf = (doc: InvoiceDoc) => snapshot.parties.find((party) => party.id === doc.partyId);
   const branchOf = (id?: string) => snapshot.branches.find((branch) => branch.id === id);
   const itemOf = (line: InvoiceLine) => snapshot.items.find((item) => item.id === line.itemId);
@@ -232,6 +308,18 @@ export default function InvoiceManagementScreen(props: Props) {
     (voucher.allocations || []).some((allocation) => allocation.invoiceId === doc.id)
   );
   const stockFor = (doc: InvoiceDoc) => snapshot.stockLog.filter((movement) => movement.sourceDocumentId === doc.id);
+  const stockRequestsFor = (doc: InvoiceDoc) => snapshot.stockRequests.filter((request) => !request.manual && request.sourceDocumentId === doc.id);
+  const stockStatusFor = (doc: InvoiceDoc) => {
+    if (doc.status === "cancelled") return "ملغاة مع الفاتورة المصدر";
+    const requests = stockRequestsFor(doc);
+    if (!requests.length) return stockFor(doc).length ? "حركة مخزون مسجلة" : "لا توجد حركة مخزنية";
+    if (requests.some((request) => request.status === "في انتظار الإذن")) return "بانتظار إذن المستودع";
+    if (requests.some((request) => request.status === "تمت الموافقة جزئياً")) return "اعتماد مخزني جزئي";
+    if (requests.some((request) => request.status === "مرفوضة")) return "إذن مخزني مرفوض";
+    if (requests.some((request) => request.status === "ملغاة")) return "ملغاة مع الفاتورة المصدر";
+    if (requests.every((request) => request.status === "تمت")) return doc.name === "المبيعات" ? "تم التسليم" : doc.name === "المشتريات" ? "تم الاستلام" : doc.name === "مرتجع مبيعات" ? "تم رد البضاعة" : "تمت الحركة المخزنية";
+    return "حركة مخزون مسجلة";
+  };
   const journalFor = (doc: InvoiceDoc) => snapshot.journalEntries.find((entry) => entry.sourceDocumentId === doc.id || entry.id === "invoice-journal:" + doc.id);
   const paidFor = (doc: InvoiceDoc) => {
     if (doc.paidAmount !== undefined) return Math.min(amount(doc.total), Math.max(0, amount(doc.paidAmount)));
@@ -260,26 +348,33 @@ export default function InvoiceManagementScreen(props: Props) {
     if (paid > 0) return "مدفوعة جزئيًا";
     return "آجلة";
   }
-  const availableReturnQuantityInBranch = (sourceDoc: InvoiceDoc, itemId: string, variantId: string | undefined, branchId?: string) => {
-    const targetBranch = String(branchId || sourceDoc.branchId || "");
-    const matches = (line: InvoiceLine, parentBranch?: string) =>
+  const availableReturnQuantityInBranch = (sourceDoc: InvoiceDoc, itemId: string, variantId: string | undefined) => {
+    const matches = (line: InvoiceLine) =>
       line.itemId === itemId &&
-      String(line.variantId || "") === String(variantId || "") &&
-      String(line.branchId || parentBranch || "") === targetBranch;
-    const sold = sourceDoc.cart.filter((line) => matches(line, sourceDoc.branchId)).reduce((sum, line) => sum + amount(line.q), 0);
+      String(line.variantId || "") === String(variantId || "");
+    const sold = sourceDoc.cart.filter(matches).reduce((sum, line) => sum + amount(line.q) * Number(line.unitFactor || 1), 0);
     const returned = snapshot.docs
       .filter((doc) => doc.refId === sourceDoc.id && doc.status !== "cancelled" && !String(doc.name).startsWith("ملغي: "))
-      .reduce((sum, doc) => sum + doc.cart.filter((line) => matches(line, doc.branchId)).reduce((lineTotal, line) => lineTotal + amount(line.q), 0), 0);
+      .reduce((sum, doc) => sum + doc.cart.filter(matches).reduce((lineTotal, line) => lineTotal + amount(line.q) * Number(line.unitFactor || 1), 0), 0);
     return Math.max(0, sold - returned);
   };
   const partyById = useMemo(() => new Map(snapshot.parties.map((party) => [party.id, party])), [snapshot.parties]);
   const searchTerm = deferredSearch.trim().toLowerCase();
   const invoiceRows = useMemo<InvoiceDoc[]>(() => invoices.filter((doc) => {
     const party = partyById.get(doc.partyId);
-    const text = [doc.code, doc.id, party?.n, party?.phone, doc.date].join(" ").toLowerCase();
+    const text = [doc.code, doc.id, party?.n, party?.phone, doc.date, ...Object.values(doc.customData || {})].join(" ").toLowerCase();
     const status = getPaymentStatus(doc, snapshot);
-    return (!searchTerm || text.includes(searchTerm)) && (!statusFilter || status === statusFilter);
-  }), [invoices, partyById, searchTerm, statusFilter, snapshot]);
+    const customValue = String(doc.customData?.[customFieldFilterId] ?? "");
+    const customQuery = customFieldFilterValue.trim();
+    const customDefinition = invoiceCustomFields.find((field) => field.id === customFieldFilterId);
+    const customMatches = !customFieldFilterId || !customQuery || (
+      customDefinition?.type === "مربع تحديد" || customDefinition?.type === "قائمة اختيار"
+        ? customValue === customQuery
+        : customValue.toLocaleLowerCase().includes(customQuery.toLocaleLowerCase())
+    );
+    return (!searchTerm || text.includes(searchTerm)) &&
+      (!statusFilter || status === statusFilter) && customMatches;
+  }), [invoices, partyById, searchTerm, statusFilter, snapshot, customFieldFilterId, customFieldFilterValue, invoiceCustomFields]);
   const invoiceStatusLabel = (doc: InvoiceDoc) =>
     doc.status === "cancelled" ? "ملغاة" :
     String(doc.name).startsWith("مرتجع") ? "مرتجع" :
@@ -323,8 +418,11 @@ export default function InvoiceManagementScreen(props: Props) {
     setDueDate(localToday());
     setInvoiceCode("");
     setInvoiceCodeTouched(false);
+    setSalesAccountCode(salesAccounts.find((account) => account.code === "4101")?.code || salesAccounts[0]?.code || "4101");
     setItemId(items[0]?.id || "");
     setVariantId("");
+    setSelectedUnitId("base");
+    setBarcodeInput("");
     setQuantity("1");
     setPrice("");
     setLineDiscount("0");
@@ -339,11 +437,15 @@ export default function InvoiceManagementScreen(props: Props) {
     setShippingInput("0");
     setPaymentMode("full");
     setPaymentAccount(String(defaultPaymentAccount));
+    setPaymentMethodId(paymentMethodsForUI[0]?.id || "cash");
+    setPaymentTreasuryId("");
     setPaymentValues(["", "", ""]);
     setSellerId("");
     setSourceId("");
     setReason("");
     setNotes("");
+    setCustomValues({});
+    setCostCenterAllocations([]);
     setAttachments([]);
     setEditingInvoiceId("");
     setEditingReason("");
@@ -354,6 +456,8 @@ export default function InvoiceManagementScreen(props: Props) {
   const resetFilters = () => {
     setSearch("");
     setStatusFilter("");
+    setCustomFieldFilterId("");
+    setCustomFieldFilterValue("");
     setPage(1);
   };
   const setExistingLine = (index: number, changes: Partial<DraftLine>) => {
@@ -362,8 +466,9 @@ export default function InvoiceManagementScreen(props: Props) {
   const openCreate = () => {
     clearEditor();
     const date = localToday();
-    setInvoiceCode(getInvoiceCode(date));
+    setInvoiceCode(getInvoiceCode(date, branches[0]?.id || ""));
     setInvoiceCodeTouched(false);
+    setSalesAccountCode(salesAccounts.find((account) => account.code === "4101")?.code || salesAccounts[0]?.code || "4101");
     setEditorView("create");
     setViewDocId("");
     setViewTab("invoice");
@@ -378,6 +483,7 @@ export default function InvoiceManagementScreen(props: Props) {
     setInvoiceDate(draft.date);
     setDueDate(draft.dueDate || draft.date);
     setInvoiceCode(draft.code);
+    setSalesAccountCode(draft.salesAccountCode || "4101");
     setInvoiceCodeTouched(Boolean(draft.code));
     setCart(draft.cart.map((line) => ({ ...line, description: line.description || itemOf(line)?.n || "", unit: line.unit || itemOf(line)?.unit || "—", discount: amount(line.discount), discountType: line.discountType || "v", taxId: line.taxId || "", taxRate: amount(line.taxRate), taxIncluded: Boolean(line.taxIncluded), branchId: line.branchId || draft.branchId })));
     setInvoiceDiscountInput(String(amount(draft.invoiceDiscountAmount)));
@@ -387,11 +493,15 @@ export default function InvoiceManagementScreen(props: Props) {
     setShippingInput(String(amount(draft.shippingFee)));
     setPaymentMode(draft.paymentMode || (draft.paymentParts?.length ? "partial" : draft.pay === -1 ? "credit" : "full"));
     setPaymentAccount(String(isReturn ? draft.pay : (draft.pay >= 0 ? draft.pay : defaultPaymentAccount)));
-    setPaymentValues(draft.paymentParts ? ["0", "1", "2"].map((key) => String(amount(draft.paymentParts?.find((part) => part.account === Number(key))?.amount))) as [string, string, string] : ["", "", ""]);
+    setPaymentMethodId(draft.paymentParts?.find((part) => part.paymentMethodId)?.paymentMethodId || paymentMethodsForUI[0]?.id || "cash");
+    setPaymentTreasuryId(draft.paymentParts?.find((part) => part.treasuryId)?.treasuryId || "");
+    setPaymentValues(draft.paymentParts ? ["0", "1", "2"].map((key) => String(amount(draft.paymentParts?.filter((part) => part.account === Number(key)).reduce((sum, part) => sum + amount(part.amount), 0)))) as [string, string, string] : ["", "", ""]);
     setSellerId(draft.sellerId || "");
     setSourceId(draft.refId || "");
     setReason(draft.reason || "");
     setNotes(draft.notes || "");
+    setCustomValues(draft.customData || {});
+    setCostCenterAllocations((draft.costCenterAllocations || []).map((row) => ({ costCenterId: row.costCenterId, percentage: String(row.percentage) })));
     setAttachments(draft.attachments || []);
     setEditorView("create");
     setEditorOpen(true);
@@ -415,7 +525,8 @@ export default function InvoiceManagementScreen(props: Props) {
     setLineBranchId(doc.branchId || branches[0]?.id || "");
     setInvoiceDate(doc.date);
     setDueDate(doc.dueDate || doc.date);
-    setInvoiceCode(getInvoiceCode(doc.date));
+    setInvoiceCode(getInvoiceCode(doc.date, doc.branchId || branches[0]?.id || ""));
+    setSalesAccountCode(doc.salesAccountCode || "4101");
     setInvoiceCodeTouched(false);
     setCart(doc.cart.map((line) => {
       const item = itemOf(line);
@@ -435,6 +546,10 @@ export default function InvoiceManagementScreen(props: Props) {
     const hasRecordedPartialPayment = originalPaymentParts.length > 1 || (originalPaymentParts.length === 1 && originalPaid < amount(doc.total) - 0.01);
     setPaymentMode(hasRecordedPartialPayment ? "partial" : doc.pay === -1 && originalPaymentParts.length === 0 ? "credit" : "full");
     setPaymentAccount(String(originalPaymentParts.find((part) => amount(part.amount) > 0)?.account ?? (doc.pay !== null && doc.pay !== undefined && doc.pay >= 0 ? doc.pay : defaultPaymentAccount)));
+    setPaymentMethodId(originalPaymentParts.find((part) => part.paymentMethodId)?.paymentMethodId ||
+      paymentMethodsForUI.find((method) => accountForMethod(method) === Number(originalPaymentParts.find((part) => amount(part.amount) > 0)?.account ?? paymentAccount))?.id ||
+      paymentMethodsForUI[0]?.id || "cash");
+    setPaymentTreasuryId(originalPaymentParts.find((part) => part.treasuryId)?.treasuryId || "");
     setPaymentValues(originalPaymentParts.length
       ? ["0", "1", "2"].map((key) => String(amount(originalPaymentParts.find((part) => part.account === Number(key))?.amount))) as [string, string, string]
       : ["", "", ""]);
@@ -442,6 +557,8 @@ export default function InvoiceManagementScreen(props: Props) {
     setSourceId(doc.refId || "");
     setReason(doc.reason || "");
     setNotes(doc.notes || "");
+    setCustomValues(doc.customData || {});
+    setCostCenterAllocations((doc.costCenterAllocations || []).map((row) => ({ costCenterId: row.costCenterId, percentage: String(row.percentage) })));
     setAttachments(doc.attachments || []);
     setEditorView("edit");
     setEditorOpen(true);
@@ -451,14 +568,18 @@ export default function InvoiceManagementScreen(props: Props) {
     const doc = snapshot.docs.find((entry) => entry.id === id && entry.name === (name === "مرتجع مبيعات" ? "المبيعات" : "المشتريات"));
     if (!doc) {
       setCart([]);
+      setCustomValues({});
       return;
     }
+    setCustomValues(doc.customData || {});
+    setCostCenterAllocations((doc.costCenterAllocations || []).map((row) => ({ costCenterId: row.costCenterId, percentage: String(row.percentage) })));
     setBranchId(doc.branchId || branches[0]?.id || "");
     setLineBranchId(doc.branchId || branches[0]?.id || "");
+    if (!invoiceCodeTouched) setInvoiceCode(getInvoiceCode(invoiceDate, doc.branchId || branches[0]?.id || ""));
     setPartyId(doc.partyId);
     setCart(doc.cart.map((line) => ({
       ...line,
-      q: availableReturnQuantityInBranch(doc, line.itemId, line.variantId, line.branchId || doc.branchId),
+      q: availableReturnQuantityInBranch(doc, line.itemId, line.variantId),
       description: line.description || itemOf(line)?.n || "",
       unit: line.unit || itemOf(line)?.unit || "—",
       discount: 0,
@@ -469,11 +590,29 @@ export default function InvoiceManagementScreen(props: Props) {
       branchId: line.branchId || doc.branchId || ""
     })).filter((line) => line.q > 0));
   };
+  const scanProductBarcode = () => {
+    const code = barcodeInput.trim();
+    if (!code) return;
+    const unitMatch = selectableItems.flatMap((item) => (item.units || []).map((unit) => ({ item, unit }))).find((entry) => entry.unit.barcode === code);
+    const variantMatch = selectableItems.flatMap((item) => (item.variants || []).map((variant) => ({ item, variant }))).find((entry) => entry.variant.bar === code);
+    const baseMatch = selectableItems.find((item) => item.bar === code);
+    if (unitMatch) {
+      setItemId(unitMatch.item.id); setVariantId(""); setSelectedUnitId(unitMatch.unit.id); setPrice("");
+      setBarcodeInput(""); tell("تم اختيار " + unitMatch.item.n + " · " + unitMatch.unit.name);
+    } else if (variantMatch) {
+      setItemId(variantMatch.item.id); setVariantId(variantMatch.variant.id); setSelectedUnitId("base"); setPrice("");
+      setBarcodeInput(""); tell("تم اختيار " + variantMatch.item.n + " · " + variantMatch.variant.color + " · " + variantMatch.variant.size);
+    } else if (baseMatch) {
+      setItemId(baseMatch.id); setVariantId(""); setSelectedUnitId("base"); setPrice("");
+      setBarcodeInput(""); tell("تم اختيار " + baseMatch.n);
+    } else tell("الباركود غير مسجل ضمن المنتجات أو وحداتها.", true);
+  };
   const addLine = () => {
     if (!currentItem) return tell("اختر منتجًا مسجلًا في إدارة المنتجات.", true);
     if (currentItem.variants?.length && !currentVariant) return tell("اختر متغير المنتج (المقاس/اللون) أولًا.", true);
     const q = amount(quantity);
-    if (q <= 0) return tell("أدخل كمية أكبر من صفر.", true);
+    const baseQuantity = q * currentUnitFactor;
+    if (q <= 0 || !Number.isFinite(baseQuantity) || baseQuantity <= 0) return tell("أدخل كمية أكبر من صفر.", true);
     const selectedBranch = warehouseMode === "per-item" ? lineBranchId : branchId;
     if (!selectedBranch || !branches.some((entry) => entry.id === selectedBranch)) return tell("اختر فرعًا أو مستودعًا نشطًا.", true);
     if (isReturn) {
@@ -484,24 +623,29 @@ export default function InvoiceManagementScreen(props: Props) {
         String(line.branchId || sourceDoc.branchId || "") === selectedBranch
       );
       if (!sourceLine) return tell("المنتج أو الفرع غير موجود في الفاتورة الأصلية.", true);
-      const remaining = availableReturnQuantityInBranch(sourceDoc, currentItem.id, variantId || undefined, selectedBranch);
-      if (q > remaining) return tell("الكمية أكبر من المتبقي من هذا المنتج في الفرع الأصلي.", true);
+      const remaining = availableReturnQuantityInBranch(sourceDoc, currentItem.id, variantId || undefined);
+      if (baseQuantity > remaining + 0.000001) return tell("الكمية أكبر من المتبقي من هذا المنتج في الفرع الأصلي بعد التحويل للوحدة الأساسية.", true);
     } else if (name === "المبيعات") {
       const available = currentItem.variants?.length ? amount(currentVariant?.stock[selectedBranch]) : getItemStock(currentItem, selectedBranch);
-      const existing = cart.filter((line) => line.itemId === currentItem.id && String(line.variantId || "") === String(variantId || "") && String(line.branchId || branchId) === selectedBranch).reduce((sum, line) => sum + amount(line.q), 0);
+      const existing = cart.filter((line) => line.itemId === currentItem.id && String(line.variantId || "") === String(variantId || "") && String(line.branchId || branchId) === selectedBranch).reduce((sum, line) => sum + amount(line.q) * Number(line.unitFactor || 1), 0);
       const inventoryPreferences = rawPreferences.inventory && typeof rawPreferences.inventory === "object" ? rawPreferences.inventory as Record<string, unknown> : {};
-      if (currentItem.kind !== "service" && !inventoryPreferences.allowNegativeStock && q + existing > available) return tell("الكمية المطلوبة أكبر من الرصيد المتاح في الفرع المحدد.", true);
+      if (currentItem.kind !== "service" && !inventoryPreferences.allowNegativeStock && baseQuantity + existing > available) return tell("الكمية المطلوبة أكبر من الرصيد المتاح في الفرع المحدد بعد التحويل للوحدة الأساسية.", true);
     }
+    const sourceLine = isReturn ? sourceDoc?.cart.find((line) =>
+      line.itemId === currentItem.id && String(line.variantId || "") === String(variantId || "") &&
+      String(line.branchId || sourceDoc?.branchId || "") === selectedBranch
+    ) : undefined;
     const basePrice = isReturn
-      ? amount(sourceDoc?.cart.find((line) => line.itemId === currentItem.id && String(line.variantId || "") === String(variantId || ""))?.p)
-      : name === "المشتريات"
-        ? amount(currentVariant?.cost ?? currentItem.cost)
-        : amount(currentVariant?.price ?? currentItem.price);
+      ? amount(sourceLine?.p) / Math.max(0.000001, Number(sourceLine?.unitFactor || 1)) * currentUnitFactor
+      : currentUnitPrice;
     const unitCost = isReturn
-      ? amount(sourceDoc?.cart.find((line) => line.itemId === currentItem.id && String(line.variantId || "") === String(variantId || ""))?.cost)
-      : amount(currentVariant?.cost ?? currentItem.cost);
+      ? amount(sourceLine?.cost) / Math.max(0.000001, Number(sourceLine?.unitFactor || 1)) * currentUnitFactor
+      : amount(currentVariant?.cost ?? currentItem.cost) * currentUnitFactor;
+    const minimumSalePrice = amount(currentVariant?.minimumSalePrice ?? currentItem.minimumSalePrice) * currentUnitFactor;
     const enteredPrice = canEditPrice && price.trim() ? amount(price) : basePrice;
     if (enteredPrice < 0) return tell("سعر المنتج غير صحيح.", true);
+    if (enableMinimumSalePrice && name === "المبيعات" && minimumSalePrice > 0 && enteredPrice + 0.0001 < minimumSalePrice) return tell("سعر البيع أقل من الحد الأدنى المحدد لهذا المنتج.", true);
+    if (!allowBelowCostSale && name === "المبيعات" && enteredPrice + 0.0001 < unitCost) return tell("لا يمكن البيع بأقل من سعر التكلفة حسب إعدادات المبيعات.", true);
     const selectedTax = taxRates.find((tax) => tax.id === lineTaxId);
     const newLine: DraftLine = {
       itemId: currentItem.id,
@@ -510,7 +654,10 @@ export default function InvoiceManagementScreen(props: Props) {
       p: enteredPrice,
       cost: unitCost,
       description: lineDescription.trim() || currentItem.n,
-      unit: currentItem.unit || "—",
+      unit: currentUnit?.name || currentItem.unit || "—",
+      unitId: currentUnit?.id || "base",
+      unitFactor: currentUnitFactor,
+      unitBarcode: currentUnit?.barcode || currentItem.bar || "",
       discount: isReturn ? 0 : amount(lineDiscount),
       discountType: lineDiscountType,
       taxId: isReturn ? "" : (selectedTax?.id || ""),
@@ -518,7 +665,7 @@ export default function InvoiceManagementScreen(props: Props) {
       taxIncluded: isReturn ? false : Boolean(selectedTax?.included),
       ...(warehouseMode === "per-item" ? { branchId: selectedBranch } : {})
     };
-    const key = (entry: DraftLine) => entry.itemId + "::" + String(entry.variantId || "") + "::" + String(entry.branchId || branchId);
+    const key = (entry: DraftLine) => entry.itemId + "::" + String(entry.variantId || "") + "::" + String(entry.unitId || "base") + "::" + String(entry.branchId || branchId);
     if (cart.some((entry) => key(entry) === key(newLine))) return tell("هذا المنتج موجود بالفعل في الفاتورة؛ عدّل كميته من الجدول.", true);
     setCart((old) => [...old, newLine]);
     setQuantity("1");
@@ -527,6 +674,28 @@ export default function InvoiceManagementScreen(props: Props) {
     setLineTaxId(defaultTaxId);
     setLineDescription("");
     setNotice("");
+  };
+  const createProductFromInvoice = async () => {
+    const productName = newProductName.trim();
+    const productCode = newProductCode.trim();
+    const barcode = newProductBarcode.trim();
+    const cost = amount(newProductCost);
+    const price = amount(newProductPrice);
+    if (!productName || !productCode || !/^\d+$/.test(barcode)) return tell("أدخل اسم المنتج والكود وباركودًا رقميًا.", true);
+    if (cost < 0 || price < 0) return tell("سعر الشراء والبيع لا يمكن أن يكونا سالبين.", true);
+    const id = makeId();
+    const item: ShopItem = { id, code: productCode, n: productName, bar: barcode, cat: "", unit: "قطعة", cost, price, min: 0, minimumSalePrice: 0, kind: "stock", components: [], stock: Object.fromEntries(snapshot.branches.map((branch) => [branch.id, 0])), variants: [] };
+    try {
+      await onCommit("item.save", { item });
+      setItemId(id);
+      setVariantId("");
+      setPrice("");
+      setNewProductOpen(false);
+      setNewProductName(""); setNewProductCode(""); setNewProductBarcode(""); setNewProductCost("0"); setNewProductPrice("0");
+      tell("تم إنشاء المنتج. اختره من قائمة المنتجات بعد تحديثها لإضافته إلى الفاتورة.");
+    } catch (error) {
+      tell(error instanceof Error ? error.message : "تعذر إنشاء المنتج.", true);
+    }
   };
   const addAttachments = async (event: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files || []);
@@ -559,7 +728,9 @@ export default function InvoiceManagementScreen(props: Props) {
     const draft: InvoiceDraft = {
       id,
       name,
-      code: invoiceCode || getInvoiceCode(invoiceDate),
+      code: invoiceCode || getInvoiceCode(invoiceDate, branchId),
+      salesAccountCode: canEditSalesAccount ? salesAccountCode : undefined,
+      accountingDiscountEnabled: enableAccountingDiscount,
       partyId,
       branchId,
       cart,
@@ -570,11 +741,41 @@ export default function InvoiceManagementScreen(props: Props) {
       settlementAmount: settlementValue,
       shippingFee: shippingValue,
       pay: paymentMode === "credit" || paymentMode === "partial" ? -1 : Number(paymentAccount),
-      paymentMode: isSale && !isReturn ? paymentMode : undefined,
-      paymentParts: isSale && !isReturn && paymentMode === "partial" ? paymentAmounts.map((value, account) => ({ account, amount: value })).filter((part) => part.amount > 0) : undefined,
+      paymentMode: !isReturn ? paymentMode : undefined,
+      paymentParts: !isReturn && paymentMode === "partial"
+        ? paymentAmounts.map((value, account) => {
+            const method = paymentMethodsForUI.find((entry) => accountForMethod(entry) === account);
+            return {
+              account: account as 0 | 1 | 2, amount: value,
+              ...(method ? {
+                paymentMethodId: method.id,
+                methodName: method.name,
+                ...(method.treasuryId ? {
+                  treasuryId: method.treasuryId,
+                  treasuryName: snapshot.treasuries.find((entry) => entry.id === method.treasuryId)?.name
+                } : {})
+              } : {})
+            };
+          }).filter((part) => part.amount > 0)
+        : !isReturn && paymentMode === "full"
+          ? [{
+              account: Number(paymentAccount) as 0 | 1 | 2,
+              amount: Math.max(0, finalInvoiceTotal - editingVoucherPaid),
+              ...(selectedInvoicePaymentMethod ? {
+                paymentMethodId: selectedInvoicePaymentMethod.id,
+                methodName: selectedInvoicePaymentMethod.name,
+                ...((selectedInvoicePaymentMethod.treasuryId || paymentTreasuryId) ? {
+                  treasuryId: selectedInvoicePaymentMethod.treasuryId || paymentTreasuryId,
+                  treasuryName: snapshot.treasuries.find((entry) => entry.id === (selectedInvoicePaymentMethod.treasuryId || paymentTreasuryId))?.name
+                } : {})
+              } : {})
+            }]
+          : undefined,
       date: invoiceDate,
       dueDate,
       notes,
+      customData: customValues,
+      costCenterAllocations: selectedCostCenterAllocations,
       attachments,
       refId: sourceId || null,
       sellerId: sellerId || null,
@@ -592,6 +793,9 @@ export default function InvoiceManagementScreen(props: Props) {
     if (!partyId) return tell("اختر " + counterpartyLabel + ".", true);
     if (!branchId || !branches.some((entry) => entry.id === branchId)) return tell("اختر فرعًا نشطًا.", true);
     if (!cart.length) return tell("أضف منتجًا واحدًا على الأقل.", true);
+    if (selectedCostCenterAllocations.length && (!selectedCostCenterAllocations.every((row) => Number.isFinite(row.percentage) && row.percentage > 0 && row.percentage <= 100) || Math.abs(costCenterPercentageTotal - 100) > 0.01)) return tell("يجب أن يساوي إجمالي نسب تحميل مراكز التكلفة 100%.", true);
+    if (enableMinimumSalePrice && name === "المبيعات" && cart.some((line) => { const item = itemOf(line); const variant = item?.variants?.find((entry) => entry.id === line.variantId); const minimum = amount(variant?.minimumSalePrice ?? item?.minimumSalePrice); return minimum > 0 && amount(line.p) + 0.0001 < minimum; })) return tell("تحتوي الفاتورة على منتج أقل من الحد الأدنى لسعر البيع المحدد له.", true);
+    if (!allowBelowCostSale && name === "المبيعات" && cart.some((line) => amount(line.p) + 0.0001 < amount(line.cost))) return tell("تحتوي الفاتورة على منتج بسعر أقل من التكلفة، ولا يسمح إعداد المبيعات بإصدارها.", true);
     if (isReturn && (!sourceId || !reason.trim())) return tell("اختر الفاتورة الأصلية واكتب سبب الإرجاع.", true);
     const discountLimit = Math.max(0, Math.min(100, amount(rawPreferences.cashierDiscountLimitPercent ?? 10)));
     const role = String(userRole || "").trim().toLowerCase();
@@ -600,30 +804,50 @@ export default function InvoiceManagementScreen(props: Props) {
     if (requiresDiscountApproval && !canApproveDiscount) return tell("الخصم تجاوز الحد المسموح (" + discountLimit + "%). يلزم اعتماد مدير مخوّل.", true);
     if (requiresDiscountApproval && !window.confirm("الخصم تجاوز الحد المسموح (" + discountLimit + "%). هل تعتمد إصدار الفاتورة كمدير؟")) return;
     if (!isReturn && discountValue > gross + 0.01) return tell("إجمالي الخصم أكبر من قيمة البنود.", true);
-    if (isSale && !isReturn && paymentMode === "partial" && (paymentTotal <= 0 || paymentTotal > total - editingVoucherPaid + 0.01)) return tell("إجمالي الدفعات الجديدة يجب أن يكون أكبر من صفر ولا يتجاوز المتبقي بعد التحصيلات السابقة.", true);
-    if (isSale && !isReturn && paymentMode === "full" && total <= 0) return tell("إجمالي الفاتورة غير صحيح.", true);
+    if (!isReturn && paymentMode === "partial" && (paymentTotal <= 0 || paymentTotal > total - editingVoucherPaid + 0.01)) return tell("إجمالي الدفعات الجديدة يجب أن يكون أكبر من صفر ولا يتجاوز المتبقي بعد الدفعات السابقة.", true);
+    if (!isReturn && paymentMode === "full" && total <= 0) return tell("إجمالي الفاتورة غير صحيح.", true);
     if (total <= 0) return tell("صافي الفاتورة يجب أن يكون أكبر من صفر.", true);
     if (isReturn && sourceDoc) {
       const sourceTotals = sourceDoc.cart.reduce((sum, line) => sum + amount(line.q) * amount(line.p), 0);
       if (sourceTotals <= 0) return tell("تعذر حساب قيمة الفاتورة الأصلية.", true);
     }
-    const paidParts = isSale && !isReturn
+    const paidParts: PaymentPart[] | undefined = !isReturn
       ? paymentMode === "credit" ? undefined
         : paymentMode === "partial"
-          ? paymentAmounts.map((value, account) => ({ account, amount: value })).filter((part) => part.amount > 0)
-          : [{ account: Number(paymentAccount), amount: Math.max(0, total - editingVoucherPaid) }]
+          ? paymentAmounts.map((value, account) => {
+              const method = paymentMethodsForUI.find((entry) => accountForMethod(entry) === account);
+              return {
+                account: account as 0 | 1 | 2, amount: value,
+                ...(method ? { paymentMethodId: method.id, methodName: method.name, ...(method.treasuryId ? { treasuryId: method.treasuryId, treasuryName: snapshot.treasuries.find((entry) => entry.id === method.treasuryId)?.name } : {}) } : {})
+              };
+            }).filter((part) => part.amount > 0)
+          : [{
+              account: Number(paymentAccount) as 0 | 1 | 2,
+              amount: Math.max(0, total - editingVoucherPaid),
+              ...(selectedInvoicePaymentMethod ? {
+                paymentMethodId: selectedInvoicePaymentMethod.id,
+                methodName: selectedInvoicePaymentMethod.name,
+                ...((selectedInvoicePaymentMethod.treasuryId || paymentTreasuryId) ? {
+                  treasuryId: selectedInvoicePaymentMethod.treasuryId || paymentTreasuryId,
+                  treasuryName: snapshot.treasuries.find((entry) => entry.id === (selectedInvoicePaymentMethod.treasuryId || paymentTreasuryId))?.name
+                } : {})
+              } : {})
+            }]
       : undefined;
-    const paid = isSale && !isReturn
+    const paid = !isReturn
       ? paymentMode === "full" ? Math.max(0, total - editingVoucherPaid) : paymentMode === "partial" ? (paidParts || []).reduce((sum, part) => sum + part.amount, 0) : 0
       : 0;
-    const payValue = isSale && !isReturn
+    const payValue = !isReturn
       ? paymentMode === "credit" || (paymentMode === "partial" && paid + editingVoucherPaid < total - 0.01) ? -1
         : paymentMode === "full" ? Number(paymentAccount)
         : (paidParts?.find((part) => part.amount > 0)?.account ?? -1)
       : editingInvoiceId && editingVoucherPaid > 0 ? -1 : Number(paymentAccount);
     const invoice: InvoiceDoc = {
       id: makeId(),
-      code: invoiceCode.trim() || getInvoiceCode(invoiceDate),
+      code: invoiceCode.trim() || getInvoiceCode(invoiceDate, branchId),
+      salesAccountCode: isReturn && isSale ? sourceDoc?.salesAccountCode : canEditSalesAccount ? salesAccountCode : undefined,
+      accountingDiscountEnabled: enableAccountingDiscount,
+      costCenterAllocations: selectedCostCenterAllocations,
       name,
       partyId,
       branchId,
@@ -646,6 +870,7 @@ export default function InvoiceManagementScreen(props: Props) {
       createdAt: new Date().toISOString(),
       createdBy: username,
       notes,
+      customData: customValues,
       attachments,
       reason: reason.trim(),
       ...(requiresDiscountApproval ? { discountApprovedBy: username || userRole || "مدير" } : {}),
@@ -701,9 +926,9 @@ export default function InvoiceManagementScreen(props: Props) {
       "النوع: " + doc.name,
       counterpartyLabel + ": " + (party?.n || "—"),
       "التاريخ: " + dateLabel(doc.date),
-      "الإجمالي: " + money(doc.total),
-      "المدفوع: " + money(paidFor(doc)),
-      "المتبقي: " + money(Math.max(0, amount(doc.total) - paidFor(doc)))
+      "الإجمالي: " + formatInvoiceMoney(doc.total),
+      "المدفوع: " + formatInvoiceMoney(paidFor(doc)),
+      "المتبقي: " + formatInvoiceMoney(Math.max(0, amount(doc.total) - paidFor(doc)))
     ].join("\n");
     try {
       if (navigator.share) await navigator.share({ title: "فاتورة " + (doc.code || doc.id), text });
@@ -722,20 +947,49 @@ export default function InvoiceManagementScreen(props: Props) {
   };
   const recordReceipt = async () => {
     if (!receiptDoc) return;
-    const parts = receiptParts.map((value) => Math.max(0, amount(value)));
-    const paidNow = parts.reduce((sum, value) => sum + value, 0);
-    const due = Math.max(0, amount(receiptDoc.total) - paidFor(receiptDoc));
     const isCustomerInvoice = receiptDoc.name === "المبيعات";
     const isSupplierInvoice = receiptDoc.name === "المشتريات";
     if ((!isCustomerInvoice && !isSupplierInvoice) || receiptDoc.pay !== -1) return tell("تسجيل الدفعات متاح لفواتير البيع والشراء الآجلة فقط.", true);
-    if (paidNow <= 0 || paidNow > due + 0.01) return tell("قيمة الدفعة يجب أن تكون أكبر من صفر ولا تتجاوز المبلغ المتبقي.", true);
+    const paymentLines = receiptPaymentLines.map((draft) => {
+      const method = paymentMethodsForUI.find((entry) => entry.id === draft.methodId);
+      const treasuryId = method?.treasuryId || draft.treasuryId || "";
+      const treasury = treasuryId ? snapshot.treasuries.find((entry) => entry.id === treasuryId && entry.active) : undefined;
+      const resolvedMethod = method ? { ...method, treasuryId } : undefined;
+      return {
+        account: accountForMethod(resolvedMethod) as 0 | 1 | 2,
+        amount: Math.round(amount(draft.amount) * 100) / 100,
+        ...(method ? { paymentMethodId: method.id, methodName: method.name } : {}),
+        ...(treasury ? { treasuryId: treasury.id, treasuryName: treasury.name } : {})
+      };
+    }).filter((line) => line.amount > 0);
+    const parts = [0, 0, 0];
+    paymentLines.forEach((line) => { parts[line.account] = Math.round((parts[line.account] + line.amount) * 100) / 100; });
+    const paidNow = paymentLines.reduce((sum, line) => sum + line.amount, 0);
+    const due = Math.max(0, amount(receiptDoc.total) - paidFor(receiptDoc));
+    if (!paymentLines.length || paidNow <= 0 || paidNow > due + 0.01) return tell("إجمالي الدفعات يجب أن يكون أكبر من صفر ولا يتجاوز المبلغ المتبقي.", true);
+    for (const line of paymentLines) {
+      const method = paymentMethodsForUI.find((entry) => entry.id === line.paymentMethodId);
+      if (method?.treasuryId && line.treasuryId !== method.treasuryId) return tell("الحساب لا يطابق الحساب الثابت لطريقة " + method.name + ".", true);
+      const availableTreasuries = method ? treasuryOptionsForMethod(method, receiptDoc.branchId, isCustomerInvoice) : [];
+      if (method && !method.treasuryId && availableTreasuries.length && !line.treasuryId) return tell("اختر الحساب البنكي أو الخزينة لطريقة " + method.name + ".", true);
+      if (line.treasuryId) {
+        const treasury = snapshot.treasuries.find((entry) => entry.id === line.treasuryId && entry.active);
+        const eligible = treasury && treasury.branchId === receiptDoc.branchId &&
+          (isCustomerInvoice ? treasury.receive : treasury.issue) &&
+          (line.account === 1 ? treasury.type === "bank" : line.account === 0 && treasury.type === "cash");
+        if (!eligible) return tell("الحساب المختار لا يتبع الفرع أو لا يسمح بعملية " + (isCustomerInvoice ? "الاستلام." : "الصرف."), true);
+      }
+    }
     const voucherType = isCustomerInvoice ? "قبض من عميل" : "صرف لمورد";
     const success = await commit("voucher.create", {
       voucher: {
         id: makeId(),
         type: voucherType,
         partyId: receiptDoc.partyId,
+        branchId: receiptDoc.branchId,
         parts,
+        paymentLines,
+        ...(paymentLines.length === 1 ? { paymentMethodId: paymentLines[0].paymentMethodId, methodName: paymentLines[0].methodName, treasuryId: paymentLines[0].treasuryId, treasuryName: paymentLines[0].treasuryName } : {}),
         note: receiptNote.trim() || (isCustomerInvoice ? "تحصيل على الفاتورة " : "دفعة للمورد على الفاتورة ") + (receiptDoc.code || receiptDoc.id),
         date: localToday(),
         allocations: [{ invoiceId: receiptDoc.id, amount: paidNow }]
@@ -743,7 +997,7 @@ export default function InvoiceManagementScreen(props: Props) {
     });
     if (success) {
       setReceiptDocId("");
-      setReceiptParts(["", "", ""]);
+      setReceiptPaymentLines([{ id: makeId(), methodId: paymentMethodsForUI[0]?.id || "cash", treasuryId: "", amount: "" }]);
       setReceiptNote("");
     }
   };
@@ -759,7 +1013,7 @@ export default function InvoiceManagementScreen(props: Props) {
     setLineBranchId(doc.branchId || branches[0]?.id || "");
     setInvoiceDate(localToday());
     setDueDate(localToday());
-    setInvoiceCode(getInvoiceCode(localToday()));
+    setInvoiceCode(getInvoiceCode(localToday(), doc.branchId || branches[0]?.id || ""));
     setCart(doc.cart.map((line) => {
       const item = itemOf(line);
       return { ...line, description: line.description || item?.n || "", unit: line.unit || item?.unit || "—", branchId: line.branchId || doc.branchId || "" };
@@ -775,7 +1029,7 @@ export default function InvoiceManagementScreen(props: Props) {
     if (doc.status === "cancelled" || doc.name !== name) return tell("لا يمكن إنشاء مرتجع من فاتورة غير سارية.", true);
     const remainingLines = doc.cart.map((line) => ({
       ...line,
-      q: availableReturnQuantityInBranch(doc, line.itemId, line.variantId, line.branchId || doc.branchId),
+      q: availableReturnQuantityInBranch(doc, line.itemId, line.variantId),
       description: line.description || itemOf(line)?.n || "",
       unit: line.unit || itemOf(line)?.unit || "—",
       branchId: line.branchId || doc.branchId || branches[0]?.id || ""
@@ -786,7 +1040,7 @@ export default function InvoiceManagementScreen(props: Props) {
     const draft: InvoiceDraft = {
       id: makeId(),
       name: returnName,
-      code: getReturnCode(localToday()),
+      code: getReturnCode(localToday(), sourceBranchId),
       partyId: doc.partyId,
       branchId: sourceBranchId,
       cart: remainingLines,
@@ -796,6 +1050,7 @@ export default function InvoiceManagementScreen(props: Props) {
       dueDate: localToday(),
       attachments: [],
       refId: doc.id,
+      costCenterAllocations: doc.costCenterAllocations || [],
       reason: "",
       warehouseMode: remainingLines.some((line) => line.branchId && line.branchId !== sourceBranchId) ? "per-item" : "single",
       updatedAt: new Date().toISOString()
@@ -861,11 +1116,19 @@ export default function InvoiceManagementScreen(props: Props) {
       <td>{index + 1}</td>
       <td>{displayName}</td>
       <td>{amount(line.q)} {line.unit || item?.unit || ""}</td>
-      <td>{money(line.p)}</td>
-      <td>{money(amount(line.q) * amount(line.p))}</td>
+      <td>{formatInvoiceMoney(line.p)}</td>
+      <td>{formatInvoiceMoney(amount(line.q) * amount(line.p))}</td>
     </tr>;
   });
   const renderPrintDocument = (doc: InvoiceDoc) => {
+    const branchTemplates = availableTemplates.filter((template) => template.branchId === doc.branchId);
+    const selectedTemplate = branchTemplates.find((template) => template.id === selectedTemplateId) ||
+      branchTemplates[0] ||
+      availableTemplates.find((template) => !template.branchId && template.id === selectedTemplateId) ||
+      availableTemplates.find((template) => !template.branchId) ||
+      availableTemplates[0];
+    const isThermal = String(selectedTemplate?.paperSize || rawPrinter.paperSize || "").includes("80") ||
+      String(selectedTemplate?.base || "").includes("حراري");
     const party = partyOf(doc);
     const branch = branchOf(doc.branchId);
     const totals = totalsForDocument(doc);
@@ -883,8 +1146,16 @@ export default function InvoiceManagementScreen(props: Props) {
     const showJournal = selectedTemplate?.showJournal !== false;
     const paperSizeClass = String(selectedTemplate?.paperSize || "A4").includes("80") ? " thermal" : String(selectedTemplate?.paperSize || "A4").includes("A5") ? " a5" : "";
     const orientationClass = selectedTemplate?.orientation === "عرضي" ? " landscape" : "";
+    const templateContent = resolveCustomFieldTemplate(selectedTemplate?.customContent || "", doc.customData, customFieldDefinitions);
+    const printedFields = (position: "beforeLines" | "afterLines" | "end") =>
+      invoiceCustomFields.filter((field) => (field.position || "end") === position && String(doc.customData?.[field.id] ?? "").trim())
+        .map((field) => <div key={field.id} style={{display:"grid",gridTemplateColumns:"minmax(100px,auto) minmax(0,1fr)",gap:8,padding:"3px 0"}}><b>{field.name}</b><span style={{whiteSpace:"pre-wrap"}}>{doc.customData?.[field.id]}</span></div>);
     return <article className={"rrr-invoice-print-document" + (isThermal ? " thermal" : paperSizeClass) + orientationClass} key={doc.id} style={{borderTop:"4px solid "+accentColor}}>
       <header className="rrr-invoice-paper-head">
+        <div className="rrr-invoice-paper-qr-placeholder" aria-label="مكان رمز QR الخاص بالفاتورة" title="مكان مخصص لرمز QR الحقيقي للفاتورة" style={{width:isThermal?72:88,height:isThermal?72:88,minWidth:isThermal?72:88,border:"1px dashed #8b8b8b",display:"grid",placeItems:"center",textAlign:"center",padding:5,boxSizing:"border-box",color:"#555",fontSize:10,lineHeight:1.35,background:"#fff"}}>
+          <span style={{fontSize:20,lineHeight:1}}>▦</span>
+          <span>مكان باركود<br/>QR الفاتورة</span>
+        </div>
         {showCompany && (companyLogo || companyName || commercialRegistration || (showTaxNumbers && companyTaxNumber)) && <div className="rrr-invoice-paper-company">
           {companyLogo && <img src={companyLogo} alt="شعار الشركة" />}
           {companyName && <h1>{companyName}</h1>}
@@ -893,29 +1164,37 @@ export default function InvoiceManagementScreen(props: Props) {
           {branch?.address && <p>{branch.address}</p>}
           {(branch?.phone || branch?.email) && <p>{[branch?.phone, branch?.email].filter(Boolean).join(" · ")}</p>}
         </div>}
+        {showBusinessIdentityOnInvoices && (businessStoreName || businessSpecialization) && <div className="rrr-invoice-paper-business-identity" style={{display:"grid",gap:3,alignContent:"center",textAlign:"center",padding:"5px 12px",borderInline:"1px solid #e5e7eb",minWidth:120}}>
+          {businessStoreName && <strong style={{fontSize:15}}>{businessStoreName}</strong>}
+          {businessSpecialization && <span style={{fontSize:12,color:"#667085"}}>{businessSpecialization}</span>}
+        </div>}
         <div className="rrr-invoice-paper-title"><b>رقم الفاتورة: {doc.code || doc.id}</b><span>التاريخ: {dateLabel(doc.date)}</span></div>
       </header>
       <div className="rrr-invoice-paper-meta">
         <div><b>{counterpartyLabel}</b><span>{party?.n || "—"}</span><span>{party?.phone || ""}</span><span>{party?.address1 || ""}</span>{showTaxNumbers && party?.taxNumber && <span>الرقم الضريبي: {party.taxNumber}</span>}</div>
         <div><b>بيانات المستند</b><span>تاريخ الاستحقاق: {dateLabel(doc.dueDate)}</span><span>الفرع: {branch?.n || "—"}</span><span>المستخدم: {doc.createdBy || "غير مسجل"}</span></div>
       </div>
+      {printedFields("beforeLines").length > 0 && <div className="rrr-invoice-paper-notes">{printedFields("beforeLines")}</div>}
       <table className="rrr-invoice-paper-table"><thead><tr><th>#</th><th>المنتج / البيان</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>{printableRows(doc)}</tbody></table>
+      {printedFields("afterLines").length > 0 && <div className="rrr-invoice-paper-notes">{printedFields("afterLines")}</div>}
       <div className="rrr-invoice-paper-totals">
-        <div><span>الإجمالي قبل الخصم</span><b>{money(totals.gross)}</b></div>
-        {showDiscount&&<div><span>الخصم</span><b>{money(totals.discount)}</b></div>}
-        {totals.tax > 0 && <div><span>الضريبة</span><b>{money(totals.tax)}</b></div>}
-        {totals.shipping > 0 && <div><span>الشحن</span><b>{money(totals.shipping)}</b></div>}
-        {totals.settlement > 0 && <div><span>التسوية</span><b>{money(totals.settlement)}</b></div>}
-        <div className="grand"><span>الإجمالي النهائي</span><strong>{money(doc.total)}</strong></div>
-        <div><span>المدفوع</span><b>{money(paid)}</b></div>
-        <div><span>المتبقي</span><b>{money(Math.max(0, amount(doc.total) - paid))}</b></div>
+        <div><span>الإجمالي قبل الخصم</span><b>{formatInvoiceMoney(totals.gross)}</b></div>
+        {showDiscount&&<div><span>الخصم</span><b>{formatInvoiceMoney(totals.discount)}</b></div>}
+        {totals.tax > 0 && <div><span>الضريبة</span><b>{formatInvoiceMoney(totals.tax)}</b></div>}
+        {totals.shipping > 0 && <div><span>الشحن</span><b>{formatInvoiceMoney(totals.shipping)}</b></div>}
+        {totals.settlement > 0 && <div><span>التسوية</span><b>{formatInvoiceMoney(totals.settlement)}</b></div>}
+        <div className="grand"><span>الإجمالي النهائي</span><strong>{formatInvoiceMoney(doc.total)}</strong></div>
+        <div><span>المدفوع</span><b>{formatInvoiceMoney(paid)}</b></div>
+        <div><span>المتبقي</span><b>{formatInvoiceMoney(Math.max(0, amount(doc.total) - paid))}</b></div>
       </div>
+      {printedFields("end").length > 0 && <div className="rrr-invoice-paper-notes">{printedFields("end")}</div>}
+      {templateContent.trim() && <div className="rrr-invoice-paper-notes" style={{whiteSpace:"pre-wrap"}}>{templateContent}</div>}
       {showNotes&&doc.notes && <div className="rrr-invoice-paper-notes"><b>ملاحظات</b><p>{doc.notes}</p></div>}
       <footer className="rrr-invoice-paper-foot">{showJournal&&<span>قيد اليومية: {journal?.no || "غير مرتبط"}</span>}<span>حالة الفاتورة: {invoiceStatusLabel(doc)}</span></footer>{selectedTemplate?.footerText&&<div className="rrr-invoice-paper-custom-foot" style={{color:accentColor}}>{selectedTemplate.footerText}</div>}
     </article>;
   };
 
-  const itemOptions = items.map((item) => <option key={item.id} value={item.id}>{item.n}</option>);
+  const itemOptions = selectableItems.map((item) => <option key={item.id} value={item.id}>{item.n} · {item.bar}</option>);
 
   return <div className="rrr-invoice-ui" dir="rtl">
     <section className="rrr-invoice-list">
@@ -935,6 +1214,14 @@ export default function InvoiceManagementScreen(props: Props) {
       {listMode === "invoices" && <div className="rrr-invoice-filters">
         <Field label="رقم الفاتورة أو اسم الطرف"><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="ابحث برقم الفاتورة أو الاسم أو الهاتف" /></Field>
         <Field label="حالة الدفع"><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }}><option value="">كل الحالات</option><option value="مدفوعة">مدفوعة</option><option value="مدفوعة جزئيًا">مدفوعة جزئيًا</option><option value="آجلة">آجلة</option><option value="ملغاة">ملغاة</option></select></Field>
+        {invoiceCustomFields.length > 0 && <Field label="التصفية بحقل إضافي"><select value={customFieldFilterId} onChange={(event) => { setCustomFieldFilterId(event.target.value); setCustomFieldFilterValue(""); setPage(1); }}><option value="">كل الحقول الإضافية</option>{invoiceCustomFields.map((field) => <option key={field.id} value={field.id}>{field.group ? field.group + " · " : ""}{field.name}</option>)}</select></Field>}
+        {customFieldFilterId && (() => {
+          const field = invoiceCustomFields.find((entry) => entry.id === customFieldFilterId);
+          if (!field) return null;
+          if (field.type === "قائمة اختيار") return <Field label={"قيمة " + field.name}><select value={customFieldFilterValue} onChange={(event) => { setCustomFieldFilterValue(event.target.value); setPage(1); }}><option value="">كل القيم</option>{(field.options || []).map((option) => <option key={option} value={option}>{option}</option>)}</select></Field>;
+          if (field.type === "مربع تحديد") return <Field label={"قيمة " + field.name}><select value={customFieldFilterValue} onChange={(event) => { setCustomFieldFilterValue(event.target.value); setPage(1); }}><option value="">الكل</option><option value="true">نعم</option><option value="false">لا</option></select></Field>;
+          return <Field label={"قيمة " + field.name}><input type={field.type === "رقم" ? "number" : field.type === "تاريخ" ? "date" : "text"} value={customFieldFilterValue} onChange={(event) => { setCustomFieldFilterValue(event.target.value); setPage(1); }} placeholder="اكتب قيمة الحقل أو جزءًا منها" /></Field>;
+        })()}
         <Action kind="secondary" onClick={resetFilters}>إعادة ضبط</Action>
       </div>}
       {listMode === "invoices" ? <div className="rrr-invoice-table-wrap">
@@ -944,6 +1231,8 @@ export default function InvoiceManagementScreen(props: Props) {
             {pagedInvoices.map((doc) => {
               const party = partyOf(doc);
               const stockCount = stockFor(doc).length;
+              const stockRequestsCount = stockRequestsFor(doc).length;
+              const stockStatus = stockStatusFor(doc);
               return <tr key={doc.id}>
                 <td><div className="rrr-invoice-row-actions">
                   <Action kind="secondary" onClick={() => openView(doc)}>عرض</Action>
@@ -954,16 +1243,16 @@ export default function InvoiceManagementScreen(props: Props) {
                     <button type="button" onClick={() => loadInvoiceForEdit(doc)} disabled={doc.status === "cancelled"}>تعديل الفاتورة</button>
                     <button type="button" onClick={() => openTemplate(doc)}>قالب المستند</button>
                     <button type="button" onClick={() => void shareInvoice(doc)}>مشاركة</button>
-                    <button type="button" onClick={() => void createReturnFrom(doc)} disabled={doc.status === "cancelled" || !doc.cart.some((line) => availableReturnQuantityInBranch(doc, line.itemId, line.variantId, line.branchId || doc.branchId) > 0)}>إنشاء فاتورة مرتجعات</button>
+                    <button type="button" onClick={() => void createReturnFrom(doc)} disabled={doc.status === "cancelled" || !doc.cart.some((line) => availableReturnQuantityInBranch(doc, line.itemId, line.variantId) > 0)}>إنشاء فاتورة مرتجعات</button>
                     {!isReturn && <button type="button" onClick={() => duplicateInvoice(doc)} disabled={doc.status === "cancelled"}>تكرار</button>}
-                    {doc.name === "المشتريات" && doc.pay === -1 && amount(doc.total) - paidFor(doc) > 0.01 && <button type="button" onClick={() => { setReceiptDocId(doc.id); setReceiptParts(["", "", ""]); setReceiptNote(""); }}>تسجيل دفعة للمورد</button>}
+                    {(doc.name === "المبيعات" || doc.name === "المشتريات") && doc.pay === -1 && amount(doc.total) - paidFor(doc) > 0.01 && <button type="button" onClick={() => { setReceiptDocId(doc.id); setReceiptPaymentLines([{ id: makeId(), methodId: paymentMethodsForUI[0]?.id || "cash", treasuryId: "", amount: "" }]); setReceiptNote(""); }}>{doc.name === "المبيعات" ? "تسجيل تحصيل من العميل" : "تسجيل دفعة للمورد"}</button>}
                     <button type="button" className="danger" onClick={() => openCancelInvoice(doc)} disabled={doc.status === "cancelled"}>إلغاء الفاتورة</button>
                     <button type="button" className="danger" onClick={() => void deleteInvoice(doc)} disabled={doc.status === "cancelled"}>حذف الفاتورة</button>
                   </div></details>
                 </div></td>
-                <td><div className="rrr-invoice-status-stack"><span className={"rrr-invoice-badge " + invoiceStatusTone(doc)}>{invoiceStatusLabel(doc)}</span>{stockCount > 0 && <span className="rrr-invoice-stock-mini">حركة مخزون</span>}</div></td>
+                <td><div className="rrr-invoice-status-stack"><span className={"rrr-invoice-badge " + invoiceStatusTone(doc)}>{invoiceStatusLabel(doc)}</span>{(stockCount > 0 || stockRequestsCount > 0) && <span className="rrr-invoice-stock-mini">{stockStatus}</span>}</div></td>
                 <td>{dateLabel(doc.date)}</td>
-                <td><strong>{money(netTotalAfterReturns(doc))}</strong>{returnedAmountFor(doc) > 0.009 && <small>الأصل {money(doc.total)} · المرتجعات {money(returnedAmountFor(doc))}</small>}<small>المتبقي {money(remainingAfterReturns(doc))}</small></td>
+                <td><strong>{formatInvoiceMoney(netTotalAfterReturns(doc))}</strong>{returnedAmountFor(doc) > 0.009 && <small>الأصل {formatInvoiceMoney(doc.total)} · المرتجعات {formatInvoiceMoney(returnedAmountFor(doc))}</small>}<small>المتبقي {formatInvoiceMoney(remainingAfterReturns(doc))}</small></td>
                 <td><b className="rrr-invoice-code">{doc.code || doc.id}</b><small>{party?.n || "طرف غير موجود"}{party?.phone ? " · " + party.phone : ""}</small></td>
               </tr>;
             })}
@@ -974,7 +1263,7 @@ export default function InvoiceManagementScreen(props: Props) {
       </div> : <div className="rrr-invoice-table-wrap"><table className="rrr-invoice-table"><thead><tr><th>الإجراءات</th><th>آخر تحديث</th><th>عدد البنود</th><th>{counterpartyLabel}</th><th>رقم المسودة</th></tr></thead><tbody>
         {drafts.filter((draft) => {
           const party = snapshot.parties.find((entry) => entry.id === draft.partyId);
-          return !search || [draft.code, draft.id, party?.n, party?.phone].join(" ").toLowerCase().includes(search.toLowerCase());
+          return !search || [draft.code, draft.id, party?.n, party?.phone, ...Object.values(draft.customData || {})].join(" ").toLowerCase().includes(search.toLowerCase());
         }).map((draft) => <tr key={draft.id}><td><div className="rrr-invoice-row-actions"><Action onClick={() => loadDraft(draft)}>متابعة التحرير</Action><Action kind="danger" onClick={() => void deleteDraft(draft)}>حذف</Action></div></td><td>{dateLabel(draft.updatedAt.slice(0, 10))}</td><td>{draft.cart.length}</td><td>{snapshot.parties.find((entry) => entry.id === draft.partyId)?.n || "غير محدد"}</td><td><b>{draft.code || draft.id}</b></td></tr>)}
         {!drafts.length && <tr><td className="rrr-invoice-empty" colSpan={5}>لا توجد مسودات محفوظة.</td></tr>}
       </tbody></table></div>}
@@ -986,25 +1275,34 @@ export default function InvoiceManagementScreen(props: Props) {
       <form onSubmit={issueInvoice} className="rrr-invoice-editor">
         {editingInvoiceId && <div className="rrr-invoice-warning"><Field label="سبب تعديل الفاتورة (اختياري)"><input value={editingReason} onChange={(event) => setEditingReason(event.target.value)} placeholder="يمكنك كتابة سبب التصحيح (اختياري)" /></Field></div>}
         <div className="rrr-invoice-form-grid">
-          <Field label="رقم الفاتورة"><input value={invoiceCode || getInvoiceCode(invoiceDate)} dir="ltr" onChange={(event) => { setInvoiceCode(event.target.value); setInvoiceCodeTouched(true); }} /></Field>
-          <Field label="تاريخ الإصدار"><input type="date" value={invoiceDate} onChange={(event) => { setInvoiceDate(event.target.value); if (!invoiceCodeTouched) setInvoiceCode(getInvoiceCode(event.target.value)); }} required /></Field>
+          <Field label="رقم الفاتورة"><input value={invoiceCode} readOnly={!canEditInvoiceNo} dir="ltr" onChange={(event) => { setInvoiceCode(event.target.value); setInvoiceCodeTouched(true); }} /></Field>
+          <Field label="تاريخ الإصدار"><input type="date" value={invoiceDate} onChange={(event) => { setInvoiceDate(event.target.value); if (!invoiceCodeTouched) setInvoiceCode(getInvoiceCode(event.target.value, branchId)); }} required /></Field>
           <Field label="تاريخ الاستحقاق"><input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></Field>
-          <Field label={counterpartyLabel + " *"}><select value={partyId} onChange={(event) => { setPartyId(event.target.value); if (isReturn) setSourceId(""); }} required><option value="">اختر {counterpartyLabel}</option>{parties.map((party) => <option key={party.id} value={party.id}>{party.n}{party.phone ? " · " + party.phone : ""}</option>)}</select></Field>
-          {isReturn && <Field label="الفاتورة الأصلية *"><select value={sourceId} onChange={(event) => chooseSource(event.target.value)} required><option value="">اختر فاتورة أصلية مسجلة</option>{snapshot.docs.filter((doc) => doc.name === (name === "مرتجع مبيعات" ? "المبيعات" : "المشتريات") && doc.status !== "cancelled" && (!partyId || doc.partyId === partyId)).map((doc) => <option key={doc.id} value={doc.id}>{doc.code || doc.id} · {dateLabel(doc.date)} · {money(doc.total)}</option>)}</select></Field>}
+          <Field label={counterpartyLabel + " *"}><select value={partyId} onChange={(event) => { setPartyId(event.target.value); if (isReturn) setSourceId(""); }} required><option value="">اختر {counterpartyLabel}</option>{selectableParties.map((party) => <option key={party.id} value={party.id}>{party.n}{party.phone ? " · " + party.phone : ""}</option>)}</select></Field>
+          {showCustomerPurchaseNumbers && isSale && !isReturn && partyId && (() => { const history = snapshot.docs.filter((doc) => doc.name === "المبيعات" && doc.partyId === partyId && doc.status !== "cancelled"); return <small className="rrr-invoice-muted">سجل مشتريات العميل: {history.length} فاتورة · إجمالي المشتريات {formatInvoiceMoney(history.reduce((sum, doc) => sum + amount(doc.total), 0))}</small>; })()}
+          {canEditSalesAccount && isSale && !isReturn && <Field label="حساب المبيعات"><select value={salesAccountCode} onChange={(event) => setSalesAccountCode(event.target.value)}>{salesAccounts.map((account) => <option key={account.code} value={account.code}>{account.code} · {account.name}</option>)}</select></Field>}
+          {enableSalesResponsible && isSale && !isReturn && <Field label="مسؤول المبيعات"><select value={sellerId} onChange={(event) => setSellerId(event.target.value)}><option value="">بدون مسؤول مبيعات</option>{sellers.map((seller) => <option key={seller.id} value={seller.id}>{seller.n}</option>)}</select></Field>}
+          {isReturn && <Field label="الفاتورة الأصلية *"><select value={sourceId} onChange={(event) => chooseSource(event.target.value)} required><option value="">اختر فاتورة أصلية مسجلة</option>{snapshot.docs.filter((doc) => doc.name === (name === "مرتجع مبيعات" ? "المبيعات" : "المشتريات") && doc.status !== "cancelled" && (!partyId || doc.partyId === partyId)).map((doc) => <option key={doc.id} value={doc.id}>{doc.code || doc.id} · {dateLabel(doc.date)} · {formatInvoiceMoney(doc.total)}</option>)}</select></Field>}
         </div>
+        <CustomFieldsEditor fields={invoiceCustomFields.map((field) => ({ ...field, required: isReturn ? false : Boolean(field.required) }))} value={customValues} onChange={setCustomValues} position="beforeLines" />
         {isReturn && <div className="rrr-invoice-warning"><Field label="سبب الإرجاع *"><input value={reason} onChange={(event) => setReason(event.target.value)} required placeholder="سبب إرجاع المنتجات" /></Field></div>}
         <section className="rrr-invoice-items-section">
           <div className="rrr-invoice-section-head"><b>بنود الفاتورة</b><span>{cart.length} بند</span></div>
           <div className="rrr-invoice-add-line">
-            <Field label="المنتج"><select value={itemId} onChange={(event) => { setItemId(event.target.value); setVariantId(""); setPrice(""); }}><option value="">اختر منتجًا مسجلًا</option>{itemOptions}</select></Field>
+            <Field label="مسح باركود المنتج أو الوحدة"><div className="rrr-invoice-inline-input"><input value={barcodeInput} inputMode="numeric" placeholder="امسح الباركود ثم اضغط Enter" onChange={(event) => setBarcodeInput(event.target.value.replace(/[^0-9]/g,""))} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); scanProductBarcode(); } }} /><Action type="button" kind="secondary" onClick={scanProductBarcode}>اختيار</Action></div></Field>
+            <Field label="المنتج"><select value={itemId} onChange={(event) => { const selected = items.find((item) => item.id === event.target.value); setItemId(event.target.value); setVariantId(""); setSelectedUnitId("base"); setPrice(""); setLineTaxId(selected?.taxId || defaultTaxId); }}><option value="">اختر منتجًا مسجلًا</option>{itemOptions}</select></Field>
             {currentItem?.variants?.length ? <Field label="المقاس / اللون"><select value={variantId} onChange={(event) => setVariantId(event.target.value)}><option value="">اختر المتغير</option>{currentItem.variants.filter((variant) => !variant.off).map((variant) => <option key={variant.id} value={variant.id}>{[variant.color, variant.size, variant.model].filter(Boolean).join(" · ")} · المتاح {amount(variant.stock[addBranch?.id || ""])}</option>)}</select></Field> : null}
+            {currentItem && <Field label="وحدة البيع / الشراء"><select value={selectedUnitId} onChange={(event) => { setSelectedUnitId(event.target.value); setPrice(""); }}><option value="base">{currentItem.unit || "الوحدة الأساسية"} · أساسي</option>{(currentItem.units || []).map((unit) => <option key={unit.id} value={unit.id}>{unit.name} · كل وحدة = {unit.conversionFactor} {currentItem.unit || "وحدة"}</option>)}</select></Field>}
             <Field label="الكمية"><input type="number" min="0.01" step="0.01" value={quantity} onChange={(event) => setQuantity(event.target.value)} /></Field>
-            {canEditPrice && <Field label="السعر"><input type="number" min="0" step="0.01" value={price} placeholder={String(name === "المشتريات" ? (currentVariant?.cost ?? currentItem?.cost ?? "") : (currentVariant?.price ?? currentItem?.price ?? ""))} onChange={(event) => setPrice(event.target.value)} /></Field>}
-            {!isReturn && canEditDiscount && <Field label="الخصم"><div className="rrr-invoice-inline-input"><input type="number" min="0" step="0.01" value={lineDiscount} onChange={(event) => setLineDiscount(event.target.value)} /><select value={lineDiscountType} onChange={(event) => setLineDiscountType(event.target.value as "p" | "v")}><option value="p">%</option><option value="v">ج.م</option></select></div></Field>}
+            {canEditPrice && <Field label="السعر"><input type="number" min="0" step="0.01" value={price} placeholder={String(currentUnitPrice)} onChange={(event) => setPrice(event.target.value)} /></Field>}
+            {!isReturn && canEditItemDiscount && <Field label="خصم المنتج"><div className="rrr-invoice-inline-input"><input type="number" min="0" step="0.01" value={lineDiscount} onChange={(event) => setLineDiscount(event.target.value)} /><select value={lineDiscountType} onChange={(event) => setLineDiscountType(event.target.value as "p" | "v")}><option value="p">%</option><option value="v">ج.م</option></select></div></Field>}
             {!isReturn && <Field label="الضريبة"><select value={lineTaxId} onChange={(event) => setLineTaxId(event.target.value)}><option value="">بدون ضريبة</option>{taxRates.map((tax) => <option key={tax.id} value={tax.id}>{tax.name} ({tax.rate}%) {tax.included ? "شاملة" : "غير شاملة"}</option>)}</select></Field>}
             {warehouseMode === "per-item" && <Field label="المستودع"><select value={lineBranchId} onChange={(event) => setLineBranchId(event.target.value)}>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</select></Field>}
             <Action type="button" onClick={addLine} disabled={busy}>＋ إضافة منتج</Action>
+            {allowCreateProductInInvoice && <Action type="button" kind="secondary" onClick={() => setNewProductOpen((open) => !open)}>＋ إنشاء منتج جديد</Action>}
           </div>
+          {newProductOpen && allowCreateProductInInvoice && <div className="rrr-invoice-add-line"><Field label="اسم المنتج"><input value={newProductName} onChange={(event) => setNewProductName(event.target.value)} /></Field><Field label="كود المنتج"><input value={newProductCode} onChange={(event) => setNewProductCode(event.target.value)} /></Field><Field label="الباركود الرقمي"><input inputMode="numeric" value={newProductBarcode} onChange={(event) => setNewProductBarcode(event.target.value)} /></Field><Field label="سعر الشراء"><input type="number" min="0" step="0.01" value={newProductCost} onChange={(event) => setNewProductCost(event.target.value)} /></Field><Field label="سعر البيع"><input type="number" min="0" step="0.01" value={newProductPrice} onChange={(event) => setNewProductPrice(event.target.value)} /></Field><Action type="button" onClick={() => void createProductFromInvoice()} disabled={busy}>حفظ المنتج</Action><Action type="button" kind="secondary" onClick={() => setNewProductOpen(false)}>إلغاء</Action></div>}
+          {Object.entries(viewingCustomData).some(([, value]) => String(value || "").trim()) && <div className="rrr-invoice-form-grid">{Object.entries(viewingCustomData).filter(([, value]) => String(value || "").trim()).map(([id, value]) => <Field key={id} label={invoiceCustomFields.find((field) => field.id === id)?.name || id}><input readOnly value={String(value)} /></Field>)}</div>}
           <div className="rrr-invoice-items-table-wrap"><table className="rrr-invoice-items-table"><thead><tr><th></th><th>المنتج</th><th className={warehouseMode === "per-item" ? "" : "hidden"}>المستودع</th><th>الوصف</th><th>الكمية</th><th>الوحدة</th><th>السعر</th><th>الخصم</th><th>الضريبة</th><th>إجمالي البند</th></tr></thead><tbody>
             {cart.map((line, index) => {
               const item = itemOf(line);
@@ -1016,7 +1314,7 @@ export default function InvoiceManagementScreen(props: Props) {
                 <td><input type="number" min="0.01" step="0.01" value={line.q} onChange={(event) => setExistingLine(index, { q: amount(event.target.value) })} /></td>
                 <td>{line.unit || item?.unit || "—"}</td>
                 <td><input type="number" min="0" step="0.01" value={line.p} disabled={!canEditPrice || isReturn} onChange={(event) => setExistingLine(index, { p: amount(event.target.value) })} /></td>
-                <td><input type="number" min="0" step="0.01" value={amount(line.discount)} disabled={!canEditDiscount || isReturn} onChange={(event) => setExistingLine(index, { discount: amount(event.target.value) })} /></td>
+                <td><input type="number" min="0" step="0.01" value={amount(line.discount)} disabled={!canEditItemDiscount || isReturn} onChange={(event) => setExistingLine(index, { discount: amount(event.target.value) })} /></td>
                 <td>{isReturn ? "حسب الأصل" : taxRates.find((tax) => tax.id === line.taxId)?.name || "بدون ضريبة"}</td>
                 <td><input aria-label={"إجمالي بند " + (item?.n || index + 1)} type="number" min="0" step="0.01" value={Math.round(amount(line.q) * amount(line.p) * 100) / 100} disabled={!canEditPrice || isReturn || amount(line.q) <= 0} onChange={(event) => { const q = amount(line.q); if (q > 0) setExistingLine(index, { p: Math.round((amount(event.target.value) / q) * 10000) / 10000 }); }} /></td>
               </tr>;
@@ -1025,40 +1323,52 @@ export default function InvoiceManagementScreen(props: Props) {
           </tbody></table></div>
           <div className="rrr-invoice-warehouse-toggle"><label><input type="radio" checked={warehouseMode === "single"} onChange={() => { setWarehouseMode("single"); setCart((old) => old.map((line) => ({ ...line, branchId: undefined }))); }} /> مستودع واحد لكل البنود</label><label><input type="radio" checked={warehouseMode === "per-item"} onChange={() => { setWarehouseMode("per-item"); setCart((old) => old.map((line) => ({ ...line, branchId: line.branchId || branchId }))); }} /> اختيار مستودع لكل بند</label></div>
         </section>
+        <CustomFieldsEditor fields={invoiceCustomFields.map((field) => ({ ...field, required: isReturn ? false : Boolean(field.required) }))} value={customValues} onChange={setCustomValues} position="afterLines" />
         <div className="rrr-invoice-bottom">
           <div className="rrr-invoice-bottom-tabs">
-            <nav className="rrr-invoice-tabs">{(["payment", "discount", "settlement", "warehouse"] as const).map((tab) => <button type="button" key={tab} className={bottomTab === tab ? "active" : ""} onClick={() => setBottomTab(tab)}>{tab === "payment" ? "الدفع" : tab === "discount" ? "الخصم" : tab === "settlement" ? "التسوية" : "المستودع"}</button>)}</nav>
+            <nav className="rrr-invoice-tabs">{(["payment", "discount", ...(enableSettlement ? ["settlement" as const] : []), "warehouse", ...(enableCostCenters ? ["costCenters" as const] : [])] as const).map((tab) => <button type="button" key={tab} className={bottomTab === tab ? "active" : ""} onClick={() => setBottomTab(tab)}>{tab === "payment" ? "الدفع" : tab === "discount" ? "الخصم" : tab === "settlement" ? "التسوية" : tab === "warehouse" ? "المستودع" : "مراكز التكلفة"}</button>)}</nav>
             {bottomTab === "payment" && <div className="rrr-invoice-tab-pane">
-              {isSale && !isReturn ? <>
-                <Field label="حالة الدفع"><select value={paymentMode} onChange={(event) => setPaymentMode(event.target.value as "full" | "partial" | "credit")}><option value="full">مدفوعة بالكامل</option><option value="partial">مدفوعة جزئيًا / دفع موزع</option><option value="credit">آجل على حساب العميل</option></select></Field>
-                {paymentMode === "full" && <Field label="طريقة الدفع"><select value={paymentAccount} onChange={(event) => setPaymentAccount(event.target.value)}>{paymentMethods.length ? paymentMethods.map((method) => <option key={method.id} value={accountForMethod(method)}>{method.name}</option>) : paymentAccountNames.map((label, index) => <option key={label} value={index}>{label}</option>)}</select></Field>}
-                {paymentMode === "partial" && <div className="rrr-invoice-payment-grid">{paymentAccountNames.map((label, index) => <Field key={label} label={label + " · مبلغ التحصيل"}><input type="number" min="0" step="0.01" value={paymentValues[index]} onChange={(event) => setPaymentValues((old) => old.map((value, row) => row === index ? event.target.value : value) as [string, string, string])} /></Field>)}</div>}
-                <div className="rrr-invoice-payment-summary"><p>الإجمالي النهائي: {money(finalInvoiceTotal)} · التحصيلات السابقة بالسندات: {money(editingVoucherPaid)} · المدفوع المباشر: {money(initialPaid)} · إجمالي المدفوع: {money(editingVoucherPaid + initialPaid)} · المتبقي: {money(dueAmount)}</p><strong>حالة الفاتورة بعد الإصدار: {dueAmount <= 0.01 ? "مدفوعة بالكامل" : editingVoucherPaid + initialPaid > 0 ? "مدفوعة جزئيًا" : "آجلة"}</strong><small>يمكنك تعديل الكميات والأسعار وإضافة منتجات، وتعديل الدفعات المباشرة؛ وتظل سندات القبض السابقة محفوظة ومرتبطة بالفاتورة المصححة.</small><p>التحصيل اللاحق يسجل كسند قبض مرتبط بهذه الفاتورة ويحدّث الحالة تلقائيًا.</p></div>
+              {!isReturn ? <>
+                <Field label="حالة الدفع"><select value={paymentMode} onChange={(event) => setPaymentMode(event.target.value as "full" | "partial" | "credit")}><option value="full">مدفوعة بالكامل</option><option value="partial">مدفوعة جزئيًا / دفع موزع</option><option value="credit">آجل على حساب {isSale ? "العميل" : "المورد"}</option></select></Field>
+                {paymentMode === "full" && <>
+                  <Field label="طريقة الدفع"><select value={selectedInvoicePaymentMethod?.id || ""} onChange={(event) => {
+                    const method = paymentMethodsForUI.find((entry) => entry.id === event.target.value) || paymentMethodsForUI[0];
+                    setPaymentMethodId(method?.id || "cash");
+                    setPaymentAccount(String(accountForMethod(method)));
+                    setPaymentTreasuryId(method?.treasuryId || "");
+                  }}>{paymentMethodsForUI.map((method) => <option key={method.id} value={method.id}>{method.name}</option>)}</select></Field>
+                  {selectedInvoicePaymentMethod && !selectedInvoicePaymentMethod.treasuryId && initialPaymentTreasuries.length > 0 && <Field label="الحساب / الخزينة"><select value={paymentTreasuryId} onChange={(event) => setPaymentTreasuryId(event.target.value)}><option value="">اختر الحساب</option>{initialPaymentTreasuries.map((treasury) => <option key={treasury.id} value={treasury.id}>{treasury.name}</option>)}</select></Field>}
+                  {selectedInvoicePaymentMethod?.treasuryId && <p className="rrr-invoice-muted">سيتم تسجيل الحركة على حساب: {snapshot.treasuries.find((entry) => entry.id === selectedInvoicePaymentMethod.treasuryId)?.name || "الحساب المرتبط بالطريقة"}</p>}
+                </>}
+                {paymentMode === "partial" && <div className="rrr-invoice-payment-grid">{paymentAccountNames.map((label, index) => <Field key={label} label={label + (isSale ? " · مبلغ التحصيل" : " · مبلغ السداد")}><input type="number" min="0" step="0.01" value={paymentValues[index]} onChange={(event) => setPaymentValues((old) => old.map((value, row) => row === index ? event.target.value : value) as [string, string, string])} /></Field>)}</div>}
+                <div className="rrr-invoice-payment-summary"><p>الإجمالي النهائي: {formatInvoiceMoney(finalInvoiceTotal)} · الدفعات السابقة بالسندات: {formatInvoiceMoney(editingVoucherPaid)} · المدفوع عند الإصدار: {formatInvoiceMoney(initialPaid)} · إجمالي المدفوع: {formatInvoiceMoney(editingVoucherPaid + initialPaid)} · المتبقي: {formatInvoiceMoney(dueAmount)}</p><strong>حالة الفاتورة بعد الإصدار: {dueAmount <= 0.01 ? "مدفوعة بالكامل" : editingVoucherPaid + initialPaid > 0 ? "مدفوعة جزئيًا" : "آجلة"}</strong><small>يمكنك تعديل الكميات والأسعار وإضافة منتجات، وتعديل الدفعات المباشرة؛ وتظل السندات السابقة محفوظة ومرتبطة بالفاتورة المصححة.</small><p>{isSale ? "التحصيل اللاحق يسجل كسند قبض" : "السداد اللاحق يسجل كسند صرف"} مرتبط بهذه الفاتورة ويحدّث الحالة تلقائيًا.</p></div>
               </> : <Field label="الحساب المستخدم"><select value={paymentAccount} onChange={(event) => setPaymentAccount(event.target.value)}><option value="-1">آجل على حساب {isSale ? "العميل" : "المورد"}</option>{paymentAccountNames.map((label, index) => <option key={label} value={index}>{label}</option>)}</select></Field>}
             </div>}
             {bottomTab === "discount" && <div className="rrr-invoice-tab-pane">
-              {isReturn ? <p>يتم احتساب خصم وضريبة المرتجع تلقائيًا بنسبة قيمة البنود المرتجعة إلى الفاتورة الأصلية، ولا يتم إدخال خصم أو ضريبة جديدة.</p> : canEditDiscount ? <><Field label="خصم على مستوى الفاتورة"><div className="rrr-invoice-inline-input"><input type="number" min="0" step="0.01" value={invoiceDiscountInput} onChange={(event) => setInvoiceDiscountInput(event.target.value)} /><select value={invoiceDiscountType} onChange={(event) => setInvoiceDiscountType(event.target.value as "p" | "v")}><option value="v">ج.م</option><option value="p">%</option></select></div></Field><p>إجمالي خصومات البنود والفاتورة: {money(discountValue)}.</p></> : <p>خصم الفاتورة معطل من إعدادات النظام.</p>}
+              {isReturn ? <p>يتم احتساب خصم وضريبة المرتجع تلقائيًا بنسبة قيمة البنود المرتجعة إلى الفاتورة الأصلية، ولا يتم إدخال خصم أو ضريبة جديدة.</p> : canEditInvoiceDiscount ? <><Field label="خصم على مستوى الفاتورة"><div className="rrr-invoice-inline-input"><input type="number" min="0" step="0.01" value={invoiceDiscountInput} onChange={(event) => setInvoiceDiscountInput(event.target.value)} /><select value={invoiceDiscountType} onChange={(event) => setInvoiceDiscountType(event.target.value as "p" | "v")}><option value="v">ج.م</option><option value="p">%</option></select></div></Field><p>خصم البنود: {formatInvoiceMoney(itemDiscountValue)} · خصم الفاتورة: {formatInvoiceMoney(invoiceDiscountValue)}.</p></> : <p>خصم الفاتورة معطل من إعدادات النظام.</p>}
             </div>}
-            {bottomTab === "settlement" && <div className="rrr-invoice-tab-pane"><Field label="مبلغ التسوية (يخصم من الإجمالي)"><input type="number" min="0" max={Math.max(0, gross - discountValue + taxValue - includedTaxValue + shippingValue - 0.01)} step="0.01" value={settlementInput} onChange={(event) => setSettlementInput(event.target.value)} /></Field><Field label="مصاريف الشحن"><input type="number" min="0" step="0.01" value={shippingInput} onChange={(event) => setShippingInput(event.target.value)} /></Field></div>}
-            {bottomTab === "warehouse" && <div className="rrr-invoice-tab-pane"><Field label="الفرع الافتراضي"><select value={branchId} onChange={(event) => { setBranchId(event.target.value); setLineBranchId(event.target.value); }}>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</select></Field><p>يتم تحديث مخزون الفرع المختار عند اعتماد الفاتورة، ويمكن اختيار فرع مختلف لكل بند من خيار المستودع أعلى الجدول.</p></div>}
+            {bottomTab === "settlement" && enableSettlement && <div className="rrr-invoice-tab-pane"><Field label="مبلغ التسوية (يخصم من الإجمالي)"><input type="number" min="0" max={Math.max(0, gross - discountValue + taxValue - includedTaxValue + shippingValue - 0.01)} step="0.01" value={settlementInput} onChange={(event) => setSettlementInput(event.target.value)} /></Field><Field label="مصاريف الشحن"><input type="number" min="0" step="0.01" value={shippingInput} onChange={(event) => setShippingInput(event.target.value)} /></Field></div>}
+            {bottomTab === "warehouse" && <div className="rrr-invoice-tab-pane"><Field label="الفرع الافتراضي"><select value={branchId} onChange={(event) => { setBranchId(event.target.value); setLineBranchId(event.target.value); if (isReturn) setCart((old) => old.map((line) => ({ ...line, branchId: event.target.value }))); if (!invoiceCodeTouched) setInvoiceCode(getInvoiceCode(invoiceDate, event.target.value)); }}>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</select></Field>{isReturn && <p>يمكن تسجيل المرتجع في فرع آخر بشرط مشاركة قائمة الشركاء والمنتجات مع فرع الفاتورة الأصلية؛ ستُضاف الكمية إلى مخزون الفرع المحدد هنا.</p>}<p>يتم تحديث مخزون الفرع المختار عند اعتماد الفاتورة، ويمكن اختيار فرع مختلف لكل بند من خيار المستودع أعلى الجدول.</p></div>}
+            {bottomTab === "costCenters" && enableCostCenters && <div className="rrr-invoice-tab-pane"><p>وزّع قيمة الفاتورة على مركز واحد أو أكثر. يجب أن يساوي مجموع نسب التحميل 100% عند اختيار أي مركز.</p>{costCenterAllocations.map((row,index)=><div key={index} className="rrr-invoice-form-grid"><Field label={"مركز التكلفة " + (index+1)}><select value={row.costCenterId} onChange={(event)=>setCostCenterAllocations(old=>old.map((item,at)=>at===index?{...item,costCenterId:event.target.value}:item))}><option value="">اختر مركزًا</option>{activeCostCenters.map((center)=><option key={center.id} value={center.id}>{center.code} · {center.parentId ? "↳ " : ""}{center.name}</option>)}</select></Field><Field label="نسبة التحميل %"><input type="number" min="0.01" max="100" step="0.01" value={row.percentage} onChange={(event)=>setCostCenterAllocations(old=>old.map((item,at)=>at===index?{...item,percentage:event.target.value}:item))}/></Field><Action kind="danger" type="button" onClick={()=>setCostCenterAllocations(old=>old.filter((_,at)=>at!==index))}>حذف</Action></div>)}<div className="rrr-invoice-form-grid"><Action kind="secondary" type="button" onClick={()=>setCostCenterAllocations(old=>[...old,{costCenterId:"",percentage:"0"}])}>+ إضافة مركز تكلفة</Action><strong>إجمالي النسب: {costCenterPercentageTotal.toFixed(2)}%</strong></div>{!activeCostCenters.length&&<p>لا توجد مراكز نشطة؛ أضفها من المحاسبة ← مراكز التكلفة.</p>}</div>}
           </div>
           <aside className="rrr-invoice-totals">
-            <div><span>الإجمالي قبل الخصم</span><b>{money(gross)}</b></div>
-            {itemDiscountValue > 0 && <div><span>خصم البنود</span><b>{money(isReturn ? 0 : itemDiscountValue)}</b></div>}
-            {discountValue > 0 && <div><span>إجمالي الخصم</span><b>{money(discountValue)}</b></div>}
-            {taxValue > 0 && <div><span>الضريبة</span><b>{money(taxValue)}</b></div>}
-            {includedTaxValue > 0 && <div><span>منها ضريبة شاملة</span><b>{money(includedTaxValue)}</b></div>}
-            {shippingValue > 0 && <div><span>الشحن</span><b>{money(shippingValue)}</b></div>}
-            {settlementValue > 0 && <div><span>التسوية</span><b>{money(settlementValue)}</b></div>}
-            <div className="grand"><span>الإجمالي النهائي</span><strong>{money(total)}</strong></div>
-            {isSale && !isReturn && <div><span>إجمالي المدفوع</span><b>{money(editingVoucherPaid + initialPaid)}</b></div>}
-            {isSale && !isReturn && <div><span>المتبقي</span><b>{money(dueAmount)}</b></div>}
+            <div><span>الإجمالي قبل الخصم</span><b>{formatInvoiceMoney(gross)}</b></div>
+            {itemDiscountValue > 0 && <div><span>خصم البنود</span><b>{formatInvoiceMoney(isReturn ? 0 : itemDiscountValue)}</b></div>}
+            {discountValue > 0 && <div><span>إجمالي الخصم</span><b>{formatInvoiceMoney(discountValue)}</b></div>}
+            {taxValue > 0 && <div><span>الضريبة</span><b>{formatInvoiceMoney(taxValue)}</b></div>}
+            {includedTaxValue > 0 && <div><span>منها ضريبة شاملة</span><b>{formatInvoiceMoney(includedTaxValue)}</b></div>}
+            {shippingValue > 0 && <div><span>الشحن</span><b>{formatInvoiceMoney(shippingValue)}</b></div>}
+            {settlementValue > 0 && <div><span>التسوية</span><b>{formatInvoiceMoney(settlementValue)}</b></div>}
+            <div className="grand"><span>الإجمالي النهائي</span><strong>{formatInvoiceMoney(total)}</strong></div>
+            {isSale && !isReturn && <div><span>إجمالي المدفوع</span><b>{formatInvoiceMoney(editingVoucherPaid + initialPaid)}</b></div>}
+            {isSale && !isReturn && <div><span>المتبقي</span><b>{formatInvoiceMoney(dueAmount)}</b></div>}
           </aside>
         </div>
         <div className="rrr-invoice-notes-files">
           <Field label="المرفقات"><div className="rrr-invoice-dropzone"><span>إرفاق ملفات من الجهاز</span><input type="file" multiple onChange={(event) => void addAttachments(event)} /><small>2 ميجابايت للملف · 5 ميجابايت إجمالي المرفقات</small></div><div className="rrr-invoice-attachment-list">{attachments.map((file, index) => <span key={file.name + index}>{file.name}<button type="button" onClick={() => setAttachments((old) => old.filter((_, row) => row !== index))}>×</button></span>)}</div></Field>
           <Field label="ملاحظات الفاتورة"><textarea value={notes} onChange={(event) => setNotes(event.target.value)} rows={4} /></Field>
         </div>
+        <CustomFieldsEditor fields={invoiceCustomFields.map((field) => ({ ...field, required: isReturn ? false : Boolean(field.required) }))} value={customValues} onChange={setCustomValues} position="end" />
         <footer className="rrr-invoice-modal-footer">
           <Action kind="secondary" type="button" onClick={() => setEditorOpen(false)}>إلغاء</Action>
           {!editingInvoiceId && <Action kind="secondary" type="button" onClick={() => void saveDraft()} disabled={busy}>حفظ كمسودة</Action>}
@@ -1071,7 +1381,7 @@ export default function InvoiceManagementScreen(props: Props) {
       const doc = snapshot.docs.find((entry) => entry.id === cancelDocId);
       if (!doc) return null;
       return <Modal onClose={() => { setCancelDocId(""); setCancelReason(""); }}>
-        <header className="rrr-invoice-modal-head"><div><h2>تأكيد إلغاء الفاتورة</h2><p>{doc.code || doc.id} · {doc.name} · {money(doc.total)}</p></div><button type="button" className="rrr-invoice-close" onClick={() => { setCancelDocId(""); setCancelReason(""); }}>×</button></header>
+        <header className="rrr-invoice-modal-head"><div><h2>تأكيد إلغاء الفاتورة</h2><p>{doc.code || doc.id} · {doc.name} · {formatInvoiceMoney(doc.total)}</p></div><button type="button" className="rrr-invoice-close" onClick={() => { setCancelDocId(""); setCancelReason(""); }}>×</button></header>
         <div className="rrr-invoice-receipt-form">
           <div className="rrr-invoice-warning">سيتم عكس أثر الفاتورة على المخزون والأرصدة والقيود المحاسبية مع الاحتفاظ بها في سجل العمليات كفاتورة ملغاة. لن يتم حذف سجل الفاتورة.</div>
           <Field label="سبب الإلغاء *"><textarea rows={4} value={cancelReason} onChange={(event) => setCancelReason(event.target.value)} placeholder="اكتب سببًا واضحًا لإلغاء الفاتورة" /></Field>
@@ -1087,7 +1397,7 @@ export default function InvoiceManagementScreen(props: Props) {
           <article><small>{counterpartyLabel}</small><b>{partyOf(viewingDoc)?.n || "—"}</b></article>
           <article><small>حالة الفاتورة</small><b>{invoiceStatusLabel(viewingDoc)}</b></article>
           <article><small>المستند</small><div className="rrr-invoice-doc-actions"><button type="button" onClick={() => printCurrent(viewingDoc)}>طباعة</button><button type="button" onClick={() => savePdf(viewingDoc)}>PDF</button><button type="button" onClick={() => void shareInvoice(viewingDoc)}>مشاركة</button></div></article>
-          <article><small>حالة المخزون</small><b>{stockFor(viewingDoc).length ? "حركات مسجلة" : "لا توجد حركة مرتبطة"}</b></article>
+          <article><small>حالة المخزون</small><b>{stockStatusFor(viewingDoc)}</b></article>
           <article><small>حالة الدفع</small><b>{getPaymentStatus(viewingDoc, snapshot)}</b></article>
           <article><small>قيد اليومية</small><b>{journalFor(viewingDoc)?.no || "غير مرتبط"}</b></article>
           <article><small>المستخدم</small><b>{viewingDoc.createdBy || "غير مسجل"}</b></article>
@@ -1100,29 +1410,34 @@ export default function InvoiceManagementScreen(props: Props) {
             <Field label="تاريخ الاستحقاق"><input readOnly value={dateLabel(viewingDoc.dueDate)} /></Field>
             <Field label={counterpartyLabel}><input readOnly value={partyOf(viewingDoc)?.n || "طرف غير موجود"} /></Field>
           </div>
-          <div className="rrr-invoice-items-table-wrap"><table className="rrr-invoice-items-table"><thead><tr><th>المنتج</th><th>الفرع</th><th>الوصف</th><th>الكمية</th><th>الوحدة</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>{viewingDoc.cart.map((line, index) => <tr key={index}><td>{itemOf(line)?.n || "منتج غير موجود"}</td><td>{branchOf(line.branchId || viewingDoc.branchId)?.n || "—"}</td><td>{line.description || "—"}</td><td>{line.q}</td><td>{line.unit || itemOf(line)?.unit || "—"}</td><td>{money(line.p)}</td><td>{money(amount(line.q) * amount(line.p))}</td></tr>)}</tbody></table></div>
+          <div className="rrr-invoice-items-table-wrap"><table className="rrr-invoice-items-table"><thead><tr><th>المنتج</th><th>الفرع</th><th>الوصف</th><th>الكمية</th><th>الوحدة</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>{viewingDoc.cart.map((line, index) => <tr key={index}><td>{itemOf(line)?.n || "منتج غير موجود"}</td><td>{branchOf(line.branchId || viewingDoc.branchId)?.n || "—"}</td><td>{line.description || "—"}</td><td>{line.q}</td><td>{line.unit || itemOf(line)?.unit || "—"}</td><td>{formatInvoiceMoney(line.p)}</td><td>{formatInvoiceMoney(amount(line.q) * amount(line.p))}</td></tr>)}</tbody></table></div>
           <div className="rrr-invoice-totals view-totals">
-            <div><span>الإجمالي قبل الخصم</span><b>{money(totalsForDocument(viewingDoc).gross)}</b></div>
-            <div><span>الخصم</span><b>{money(viewingDoc.disc)}</b></div>
-            <div><span>الضريبة</span><b>{money(viewingDoc.taxAmount)}</b></div>
-            <div className="grand"><span>الإجمالي الأصلي</span><strong>{money(viewingDoc.total)}</strong></div>
-            {returnedAmountFor(viewingDoc) > 0.009 && <><div><span>إجمالي المرتجعات</span><b>{money(returnedAmountFor(viewingDoc))}</b></div><div className="grand"><span>صافي الفاتورة بعد المرتجعات</span><strong>{money(netTotalAfterReturns(viewingDoc))}</strong></div></>}
-            <div><span>المدفوع المسجل</span><b>{money(paidFor(viewingDoc))}</b></div>
-            <div><span>المتبقي بعد تسوية المرتجعات</span><b>{money(remainingAfterReturns(viewingDoc))}</b></div>
+            <div><span>الإجمالي قبل الخصم</span><b>{formatInvoiceMoney(totalsForDocument(viewingDoc).gross)}</b></div>
+            <div><span>الخصم</span><b>{formatInvoiceMoney(viewingDoc.disc)}</b></div>
+            <div><span>الضريبة</span><b>{formatInvoiceMoney(viewingDoc.taxAmount)}</b></div>
+            <div className="grand"><span>الإجمالي الأصلي</span><strong>{formatInvoiceMoney(viewingDoc.total)}</strong></div>
+            {returnedAmountFor(viewingDoc) > 0.009 && <><div><span>إجمالي المرتجعات</span><b>{formatInvoiceMoney(returnedAmountFor(viewingDoc))}</b></div><div className="grand"><span>صافي الفاتورة بعد المرتجعات</span><strong>{formatInvoiceMoney(netTotalAfterReturns(viewingDoc))}</strong></div></>}
+            <div><span>المدفوع المسجل</span><b>{formatInvoiceMoney(paidFor(viewingDoc))}</b></div>
+            <div><span>المتبقي بعد تسوية المرتجعات</span><b>{formatInvoiceMoney(remainingAfterReturns(viewingDoc))}</b></div>
           </div>
           {viewingDoc.notes && <div className="rrr-invoice-paper-notes"><b>ملاحظات</b><p>{viewingDoc.notes}</p></div>}
           {viewingDoc.attachments?.length ? <div className="rrr-invoice-attachment-list">{viewingDoc.attachments.map((file, index) => <a key={index} href={file.dataUrl} download={file.name}>{file.name} · تنزيل</a>)}</div> : <p className="rrr-invoice-muted">لا توجد مرفقات مسجلة.</p>}
           {viewingDoc.status === "cancelled" && <div className="rrr-invoice-warning">سبب الإلغاء: {viewingDoc.cancellationReason || "غير مسجل"}</div>}
         </div>}
         {viewTab === "payments" && <div className="rrr-invoice-related-list">
-          {Array.isArray(viewingDoc.paymentParts) && viewingDoc.paymentParts.map((part, index) => <div key={index}><b>دفعة عند الإصدار · {paymentAccountNames[part.account] || "حساب غير محدد"}</b><span>{money(part.amount)}</span></div>)}
-          {receiptsFor(viewingDoc).map((voucher) => <div key={voucher.id}><b>{voucher.type} · {dateLabel(voucher.date)} · {voucher.id}</b><span>{money((voucher.allocations || []).filter((row) => row.invoiceId === viewingDoc.id).reduce((sum, row) => sum + amount(row.amount), 0))}</span><small>{voucher.parts.map((part, index) => part > 0 ? paymentAccountNames[index] + ": " + money(part) : "").filter(Boolean).join(" · ")}</small></div>)}
+          {Array.isArray(viewingDoc.paymentParts) && viewingDoc.paymentParts.map((part, index) => <div key={index}><b>دفعة عند الإصدار · {paymentAccountNames[part.account] || "حساب غير محدد"}</b><span>{formatInvoiceMoney(part.amount)}</span></div>)}
+          {receiptsFor(viewingDoc).map((voucher) => <div key={voucher.id}><b>{voucher.type} · {dateLabel(voucher.date)} · {voucher.id}</b><span>{formatInvoiceMoney((voucher.allocations || []).filter((row) => row.invoiceId === viewingDoc.id).reduce((sum, row) => sum + amount(row.amount), 0))}</span><small>{voucher.paymentLines?.length ? voucher.paymentLines.map((line) => [line.methodName || paymentMethodsForUI.find((method) => method.id === line.paymentMethodId)?.name || paymentAccountNames[line.account], line.treasuryName].filter(Boolean).join(" · ") + ": " + formatInvoiceMoney(line.amount)).join(" / ") : voucher.parts.map((part, index) => part > 0 ? paymentAccountNames[index] + ": " + formatInvoiceMoney(part) : "").filter(Boolean).join(" · ")}</small></div>)}
           {!viewingDoc.paymentParts?.length && !receiptsFor(viewingDoc).length && <p className="rrr-invoice-muted">لا توجد دفعات تفصيلية مرتبطة بهذه الفاتورة. طريقة السداد المسجلة: {viewingDoc.pay === -1 ? "آجل" : viewingDoc.pay === null ? "غير محدد" : paymentAccountNames[viewingDoc.pay] || "غير محدد"}.</p>}
-          <div className="rrr-invoice-payment-status-line"><span>إجمالي المدفوع المسجل</span><b>{money(paidFor(viewingDoc))}</b><span>قيمة المرتجعات</span><b>{money(returnedAmountFor(viewingDoc))}</b><span>المتبقي بعد تسوية المرتجعات</span><b>{money(remainingAfterReturns(viewingDoc))}</b></div>
+          <div className="rrr-invoice-payment-status-line"><span>إجمالي المدفوع المسجل</span><b>{formatInvoiceMoney(paidFor(viewingDoc))}</b><span>قيمة المرتجعات</span><b>{formatInvoiceMoney(returnedAmountFor(viewingDoc))}</b><span>المتبقي بعد تسوية المرتجعات</span><b>{formatInvoiceMoney(remainingAfterReturns(viewingDoc))}</b></div>
         </div>}
         {viewTab === "stock" && <div className="rrr-invoice-related-list">
+          {stockRequestsFor(viewingDoc).map((request) => <div key={request.id}>
+            <b>{request.type === "صرف" ? "سند تسليم / صرف" : "سند استلام"} · {request.code || request.id}</b>
+            <span>{request.status === "تمت" ? (request.type === "صرف" ? "تم التسليم" : "تم الاستلام") : request.status}</span>
+            <small>{branchOf(request.branchId)?.n || "فرع غير موجود"} · المصدر {viewingDoc.code || viewingDoc.id} · قيد اليومية {request.journalEntryId ? journalFor(viewingDoc)?.no || "مرتبط" : "غير مرتبط"} · {request.lines.map((line) => itemOf({ itemId: line.itemId } as InvoiceLine)?.n || "صنف").join("، ")}</small>
+          </div>)}
           {stockFor(viewingDoc).map((movement) => <div key={movement.id}><b>{itemOf({ itemId: movement.itemId } as InvoiceLine)?.n || "منتج غير موجود"}</b><span>{movement.type} · {dateLabel(movement.date)}</span><small>{branchOf(movement.branchId)?.n || "فرع غير موجود"} · الكمية {movement.quantity} · {movement.note}</small></div>)}
-          {!stockFor(viewingDoc).length && <p className="rrr-invoice-muted">لا توجد حركات مخزون مرتبطة صراحة بهذه الفاتورة. لن يتم عرض حركات عامة على أنها تخصها.</p>}
+          {!stockFor(viewingDoc).length && !stockRequestsFor(viewingDoc).length && <p className="rrr-invoice-muted">لا توجد حركات مخزون مرتبطة صراحة بهذه الفاتورة. لن يتم عرض حركات عامة على أنها تخصها.</p>}
         </div>}
       </div>
       <footer className="rrr-invoice-modal-footer"><Action kind="secondary" onClick={() => setViewDocId("")}>إغلاق</Action><Action onClick={() => printCurrent(viewingDoc)}>طباعة الفاتورة</Action></footer>
@@ -1143,8 +1458,28 @@ export default function InvoiceManagementScreen(props: Props) {
     })()}
 
     {receiptDoc && <Modal onClose={() => setReceiptDocId("")}>
-      <header className="rrr-invoice-modal-head"><div><h2>{receiptDoc.name === "المبيعات" ? "تسجيل تحصيل على الفاتورة" : "تسجيل دفعة للمورد"}</h2><p>{receiptDoc.code || receiptDoc.id} · المتبقي {money(Math.max(0, amount(receiptDoc.total) - paidFor(receiptDoc)))}</p></div><button type="button" className="rrr-invoice-close" onClick={() => setReceiptDocId("")}>×</button></header>
-      <div className="rrr-invoice-receipt-form"><div className="rrr-invoice-payment-grid">{paymentAccountNames.map((label, index) => <Field key={label} label={label}><input type="number" min="0" step="0.01" value={receiptParts[index]} onChange={(event) => setReceiptParts((old) => old.map((value, row) => row === index ? event.target.value : value) as [string, string, string])} /></Field>)}</div><Field label={receiptDoc.name === "المبيعات" ? "بيان سند القبض" : "بيان سند الصرف"}><input value={receiptNote} onChange={(event) => setReceiptNote(event.target.value)} placeholder="وصف الدفعة (اختياري)" /></Field><div className="rrr-invoice-receipt-total"><span>إجمالي الدفعة</span><b>{money(receiptParts.reduce((sum, value) => sum + amount(value), 0))}</b></div></div>
+      <header className="rrr-invoice-modal-head"><div><h2>{receiptDoc.name === "المبيعات" ? "تسجيل تحصيل على الفاتورة" : "تسجيل دفعة للمورد"}</h2><p>{receiptDoc.code || receiptDoc.id} · المتبقي {formatInvoiceMoney(Math.max(0, amount(receiptDoc.total) - paidFor(receiptDoc)))}</p></div><button type="button" className="rrr-invoice-close" onClick={() => setReceiptDocId("")}>×</button></header>
+      <div className="rrr-invoice-receipt-form">
+        {receiptPaymentLines.map((line,index)=>{
+          const method=paymentMethodsForUI.find((entry)=>entry.id===line.methodId)||paymentMethodsForUI[0];
+          const incoming=receiptDoc.name==="المبيعات";
+          const treasuryOptions=treasuryOptionsForMethod(method,receiptDoc.branchId,incoming);
+          const fixedTreasury=method?.treasuryId?treasuryOptions[0]:undefined;
+          return <div key={line.id} className="rrr-invoice-payment-grid" style={{marginBottom:10}}>
+            <Field label="طريقة الدفع"><select value={method?.id||""} onChange={(event)=>{
+              const next=paymentMethodsForUI.find((entry)=>entry.id===event.target.value)||paymentMethodsForUI[0];
+              setReceiptPaymentLines(old=>old.map((entry,row)=>row===index?{...entry,methodId:next?.id||"cash",treasuryId:next?.treasuryId||""}:entry));
+            }}>{paymentMethodsForUI.map((entry)=><option key={entry.id} value={entry.id}>{entry.name}</option>)}</select></Field>
+            {method&&!method.treasuryId&&treasuryOptions.length>0&&<Field label="الحساب البنكي / الخزينة"><select value={line.treasuryId||""} onChange={event=>setReceiptPaymentLines(old=>old.map((entry,row)=>row===index?{...entry,treasuryId:event.target.value}:entry))}><option value="">اختر الحساب</option>{treasuryOptions.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></Field>}
+            {fixedTreasury&&<Field label="الحساب المرتبط"><input readOnly value={fixedTreasury.name}/></Field>}
+            <Field label="المبلغ"><input type="number" min="0" step="0.01" value={line.amount} onChange={event=>setReceiptPaymentLines(old=>old.map((entry,row)=>row===index?{...entry,amount:event.target.value}:entry))}/></Field>
+            <Action kind="danger" type="button" onClick={()=>setReceiptPaymentLines(old=>old.filter((entry,row)=>row!==index))} disabled={receiptPaymentLines.length<=1}>حذف الوسيلة</Action>
+          </div>;
+        })}
+        <Action kind="secondary" type="button" onClick={()=>setReceiptPaymentLines(old=>[...old,{id:makeId(),methodId:paymentMethodsForUI[0]?.id||"cash",treasuryId:"",amount:""}])}>+ إضافة وسيلة دفع أخرى</Action>
+        <Field label={receiptDoc.name === "المبيعات" ? "بيان سند القبض" : "بيان سند الصرف"}><input value={receiptNote} onChange={(event) => setReceiptNote(event.target.value)} placeholder="وصف الدفعة (اختياري)" /></Field>
+        <div className="rrr-invoice-receipt-total"><span>إجمالي الدفعة</span><b>{formatInvoiceMoney(receiptPaymentLines.reduce((sum,line)=>sum+amount(line.amount),0))}</b></div>
+      </div>
       <footer className="rrr-invoice-modal-footer"><Action kind="secondary" onClick={() => setReceiptDocId("")}>إلغاء</Action><Action onClick={() => void recordReceipt()} disabled={busy}>{receiptDoc.name === "المبيعات" ? "حفظ سند القبض" : "حفظ سند الصرف"}</Action></footer>
     </Modal>}
 

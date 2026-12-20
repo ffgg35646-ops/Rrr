@@ -2,7 +2,8 @@
 
 import { useRef, useState, type ChangeEvent } from "react";
 import { localDb, type AuthSession, type LocalOperation } from "@/lib/local-db";
-import { normaliseSnapshot, type ShopSnapshot } from "@/lib/shop-data";
+import { createDefaultSnapshot, normaliseSnapshot, type ShopSnapshot } from "@/lib/shop-data";
+import { clearBusinessIdentity, RESET_PRESERVED_LOCAL_KEYS } from "@/lib/data-reset-policy";
 
 type Props = { session?: AuthSession };
 type BackupPayload = {
@@ -64,6 +65,7 @@ export default function LocalBackupScreen({ session }: Props) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
+  const canReset = session?.deviceOwner === true || ["owner", "admin"].includes(String(session?.user?.role || "").trim().toLowerCase());
 
   async function exportBackup() {
     if (passphrase.length < 10) {
@@ -163,6 +165,105 @@ export default function LocalBackupScreen({ session }: Props) {
     }
   }
 
+
+  async function resetToDefaultData() {
+    if (!canReset) { setNotice("استعادة البيانات الافتراضية متاحة لمالك النظام أو المدير فقط."); return; }
+    if (!window.confirm("تحذير نهائي: سيتم حذف بيانات المنشأة بالكامل من الموقع وWindows، بما فيها الفواتير والمخزون والعملاء والموردون والموظفون والقيود والحركات والإعدادات المخصصة والعمليات غير المتزامنة. سيظل الاشتراك والتفعيل وربط الأجهزة وحساب المالك/المدير محفوظًا. هل تريد المتابعة؟")) return;
+    const confirmation = window.prompt('لتأكيد الحذف النهائي، اكتب كلمة "استعادة" كما هي:');
+    if (confirmation !== "استعادة") {
+      if (confirmation !== null) setNotice("لم يتم تنفيذ الاستعادة؛ كلمة التأكيد غير مطابقة.");
+      return;
+    }
+
+    setBusy(true);
+    setNotice("");
+    try {
+      const db = localDb();
+      const desktop = (window as Window & { rrrDesktop?: { offlineOnly?: boolean } }).rrrDesktop;
+      const offlineOnly = Boolean(desktop?.offlineOnly);
+      let resetSnapshot: ShopSnapshot;
+      let resetCursor: number;
+
+      if (offlineOnly) {
+        const previous = (await db.kv.get("snapshot"))?.value as Partial<ShopSnapshot> | undefined;
+        resetSnapshot = createDefaultSnapshot();
+        resetCursor = Math.max(1, Number(previous?.version || 1) + 1);
+        resetSnapshot.version = resetCursor;
+      } else {
+        if (!navigator.onLine) throw new Error("يلزم الاتصال بالإنترنت حتى تُحذف بيانات الموقع والبرنامج معًا.");
+        const storedDeviceToken = (await db.kv.get("deviceToken"))?.value;
+        const bearer = session?.localUser && session.deviceOwner
+          ? session.deviceToken || (typeof storedDeviceToken === "string" ? storedDeviceToken : undefined)
+          : session?.token || session?.deviceToken;
+        if (!bearer) throw new Error("انتهت جلسة الدخول أو لا توجد صلاحية إدارية لتنفيذ الاستعادة.");
+        const savedDevice = await db.kv.get("deviceId");
+        const headers: Record<string, string> = {
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + bearer
+        };
+        if (typeof savedDevice?.value === "string" && savedDevice.value) headers["x-rrr-client-id"] = savedDevice.value;
+        const response = await fetch("/api/data/reset", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ confirm: "RESTORE_DEFAULT_DATA" })
+        });
+        const data = await response.json().catch(() => ({})) as {
+          error?: string; reset?: boolean; snapshot?: Partial<ShopSnapshot>; cursor?: number;
+        };
+        if (!response.ok || data.reset !== true || !data.snapshot) {
+          throw new Error(data.error || "تعذر استعادة البيانات الافتراضية على الموقع.");
+        }
+        resetSnapshot = normaliseSnapshot(data.snapshot);
+        resetCursor = Number(data.cursor || resetSnapshot.version || 1);
+        resetSnapshot.version = resetCursor;
+      }
+
+      const currentAuth = session || ((await db.kv.get("auth"))?.value as AuthSession | undefined);
+      const nextAuth = currentAuth
+        ? { ...currentAuth, user: clearBusinessIdentity({ ...currentAuth.user }) as AuthSession["user"] }
+        : undefined;
+      const valuesToPreserve = await db.kv.toArray();
+      const preserved = valuesToPreserve.filter(entry => (RESET_PRESERVED_LOCAL_KEYS as readonly string[]).includes(entry.key));
+      const adminId = String((await db.kv.get("localDeviceAdminId"))?.value || "");
+      const adminRecord = adminId ? await db.localUsers.get(adminId) : undefined;
+      const keepLocalAdmin = Boolean(adminRecord && String(adminRecord.role || "").toLowerCase() === "admin");
+
+      await db.transaction("rw", db.kv, db.pending, db.localUsers, async () => {
+        await db.kv.clear();
+        if (preserved.length) await db.kv.bulkPut(preserved);
+        if (nextAuth) await db.kv.put({ key: "auth", value: nextAuth });
+        if (keepLocalAdmin && adminRecord) {
+          await db.kv.put({ key: "localDeviceAdminId", value: adminRecord.id });
+          const cleanAdmin = { ...adminRecord };
+          delete cleanAdmin.businessDomainKey;
+          delete cleanAdmin.businessDomainName;
+          delete cleanAdmin.businessStoreName;
+          delete cleanAdmin.businessSpecialization;
+          cleanAdmin.updatedAt = new Date().toISOString();
+          await db.localUsers.clear();
+          await db.localUsers.put(cleanAdmin);
+        } else {
+          await db.kv.delete("localDeviceAdminId");
+          await db.localUsers.clear();
+        }
+        await db.kv.put({ key: "syncMode", value: { mode: "manual", intervalSeconds: 60, linked: Boolean(session?.deviceToken), isOwner: false, updatedAt: new Date().toISOString() } });
+        await db.kv.put({ key: "snapshot", value: resetSnapshot });
+        await db.kv.put({ key: "syncCursor", value: resetCursor });
+        if (!offlineOnly) await db.kv.put({ key: "dataResetVersion", value: resetCursor });
+        await db.pending.clear();
+      });
+
+      setNotice(offlineOnly
+        ? "تمت استعادة البيانات المحلية الافتراضية. هذه النسخة مستقلة ولا تحتوي على قاعدة سحابية."
+        : "تمت استعادة البيانات الافتراضية على الموقع وWindows. الاشتراك والتفعيل وربط الجهاز وحساب المالك/المدير ما زالت محفوظة. سيتم تحديث الشاشة الآن.");
+      window.setTimeout(() => window.location.reload(), 900);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "تعذرت استعادة البيانات الافتراضية.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <section dir="rtl" style={{ display: "grid", gap: 16, color: "#263449" }}>
       <header>
@@ -183,6 +284,26 @@ export default function LocalBackupScreen({ session }: Props) {
         </div>
         {notice && <p role="status" style={{ margin: 0, padding: 11, borderRadius: 8, background: "#eef5ff", color: "#24466d", lineHeight: 1.8 }}>{notice}</p>}
       </section>
+
+
+      {canReset && (
+      <section style={{ background: "#fff5f5", border: "1px solid #f3c7c7", borderRadius: 13, padding: 18, display: "grid", gap: 10 }}>
+        <div>
+          <h3 style={{ margin: "0 0 6px", color: "#9b1c1c" }}>استعادة البيانات الافتراضية</h3>
+          <p style={{ margin: 0, color: "#7f3333", lineHeight: 1.9 }}>
+            حذف نهائي لبيانات المنشأة من الموقع والبرنامج، ثم إعادة البيانات إلى وضعها الافتراضي. يشمل ذلك البيانات المالية والمخزنية والموظفين والعملاء والموردين والإعدادات والسجلات والعمليات المعلقة.
+          </p>
+        </div>
+        <p style={{ margin: 0, color: "#475569", lineHeight: 1.8 }}>
+          لا يتم حذف الاشتراك أو كود التفعيل أو ربط الأجهزة أو حساب المالك/المدير. يلزم اتصال الإنترنت لاستعادة الطرفين معًا.
+        </p>
+        <div>
+          <button type="button" disabled={busy} style={{ ...button, background: "#b42318", opacity: busy ? 0.6 : 1 }} onClick={() => void resetToDefaultData()}>
+            {busy ? "جارٍ تنفيذ الاستعادة..." : "استعادة البيانات الافتراضية"}
+          </button>
+        </div>
+      </section>
+      )}
 
       <section style={{ background: "#fff8e8", border: "1px solid #f0dfb5", borderRadius: 12, padding: 16, lineHeight: 1.9 }}>
         <b>مهم قبل الاستعادة</b>

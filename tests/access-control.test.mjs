@@ -28,6 +28,58 @@ test("staff can create sales only when both view and add are granted", () => {
   assert.equal(canApplyOperation(snapshot, access, operation("invoice.create")), false);
 });
 
+test("POS sales use the POS page while ordinary invoices use the sales invoice page", () => {
+  const snapshot = configuredSnapshot();
+  snapshot.systemSettings.roles[0].permissions["نقاط البيع"] = { view: true, add: true, edit: true, delete: true };
+  snapshot.systemSettings.roles[0].pages = { "نقاط البيع": true, "إضافة فاتورة": false };
+  const posInvoice = operation("invoice.create", {
+    invoice: { id: "pos-invoice", name: "المبيعات", branchId: "branch-main", shiftId: "shift-1", cart: [], total: 1 }
+  });
+  const normalInvoice = operation("invoice.create", {
+    invoice: { id: "normal-invoice", name: "المبيعات", branchId: "branch-main", cart: [], total: 1 }
+  });
+  assert.equal(canApplyOperation(snapshot, access, posInvoice), true);
+  assert.equal(canApplyOperation(snapshot, access, normalInvoice), false);
+});
+
+test("POS sessions and products have dedicated role permissions with legacy module compatibility", () => {
+  const snapshot = configuredSnapshot();
+  const openShift = operation("shift.open", { cashier: "كاشير", branchId: "branch-main", openingCash: 0 });
+  const closeShift = operation("shift.close", { shiftId: "shift-1", closingCash: 0 });
+  snapshot.systemSettings.roles[0].permissions["نقاط البيع"] = { view: true, add: true, edit: true, delete: true };
+  snapshot.systemSettings.roles[0].permissions["المخزون"] = { view: true, add: true, edit: true, delete: true };
+  assert.equal(permissionModuleForOperation(openShift, snapshot), "جلسات نقاط البيع");
+  assert.equal(canApplyOperation(snapshot, access, openShift), true);
+  assert.equal(canApplyOperation(snapshot, access, closeShift), true);
+
+  snapshot.systemSettings.roles[0].permissions["جلسات نقاط البيع"] = { view: true, add: false, edit: true, delete: false };
+  assert.equal(canApplyOperation(snapshot, access, openShift), false);
+  assert.equal(canApplyOperation(snapshot, access, closeShift), true);
+  snapshot.systemSettings.roles[0].permissions["جلسات نقاط البيع"].view = false;
+  assert.equal(canApplyOperation(snapshot, access, closeShift), false);
+
+  const saveProduct = operation("item.save", { item: { id: "new-product", code: "P-1", n: "منتج" } });
+  assert.equal(permissionModuleForOperation(saveProduct, snapshot), "المنتجات");
+  snapshot.systemSettings.roles[0].permissions["المنتجات"] = { view: true, add: false, edit: true, delete: false };
+  assert.equal(canApplyOperation(snapshot, access, saveProduct), false);
+  snapshot.systemSettings.roles[0].permissions["المنتجات"].add = true;
+  assert.equal(canApplyOperation(snapshot, access, saveProduct), true);
+});
+
+test("cashiers see only their own open POS shift when session management is not granted", () => {
+  const snapshot = configuredSnapshot();
+  snapshot.systemSettings.roles[0].permissions["نقاط البيع"] = { view: true, add: true, edit: false, delete: false };
+  snapshot.systemSettings.roles[0].permissions["جلسات نقاط البيع"] = { view: false, add: false, edit: false, delete: false };
+  snapshot.cashierShifts = [
+    { id: "own-open", cashier: "cashier1", branchId: "branch-main", status: "مفتوحة" },
+    { id: "other-open", cashier: "cashier2", branchId: "branch-main", status: "مفتوحة" },
+    { id: "own-closed", cashier: "cashier1", branchId: "branch-main", status: "مغلقة" }
+  ];
+  const scoped = restrictSnapshotForAccess(snapshot, { ...access, username: "cashier1" });
+  assert.deepEqual(scoped.cashierShifts.map((shift) => shift.id), ["own-open"]);
+  assert.deepEqual(restrictSnapshotForAccess(snapshot, access).cashierShifts, []);
+});
+
 test("invoice cancellation requires delete permission on the invoice module and matching branch", () => {
   const snapshot = configuredSnapshot();
   snapshot.docs[0].name = "المبيعات";
@@ -624,3 +676,129 @@ test("branch and all-branch staff cannot create shared treasury vouchers", () =>
   assert.equal(canAccessBranchOperation(snapshot,allBranchAccess,voucher),false);
   assert.equal(canAccessBranchOperation(snapshot,{privileged:true},voucher),true);
 });
+
+
+test("product saves preserve purchase costs unless the role has explicit purchase-cost visibility", () => {
+  const snapshot = configuredSnapshot();
+  const incoming = {
+    id: "item-1", code: "100", n: "صنف معدل", bar: "", cat: "", unit: "قطعة",
+    cost: 999, price: 3, min: 0, stock: { "branch-main": 5 },
+    variants: [{ id: "variant-1", code: "100-A", bar: "123", color: "أحمر", size: "M", cost: 777, price: 4, min: 0, stock: {} }],
+    units: [{ id: "unit-1", name: "كرتونة", conversionFactor: 12, barcode: "456", cost: 555 }]
+  };
+  const restricted = restrictOperationForAccess(snapshot, access, operation("item.save", { item: incoming }));
+  assert.equal(restricted.payload.item.cost, 1);
+  assert.equal(restricted.payload.item.variants[0].cost, 0);
+  assert.equal(restricted.payload.item.units[0].cost, undefined);
+  assert.equal(restricted.payload.item.price, 3);
+
+  snapshot.systemSettings.roles[0].permissions["المخزون"].viewPurchaseCost = true;
+  incoming.cost = 999;
+  incoming.variants[0].cost = 777;
+  incoming.units[0].cost = 555;
+  const allowed = restrictOperationForAccess(snapshot, access, operation("item.save", { item: incoming }));
+  assert.equal(allowed.payload.item.cost, 999);
+  assert.equal(allowed.payload.item.variants[0].cost, 777);
+  assert.equal(allowed.payload.item.units[0].cost, 555);
+});
+
+
+test("restricted product snapshots do not expose purchase cost fields", () => {
+  const snapshot = configuredSnapshot();
+  snapshot.items[0].cost = 125;
+  snapshot.items[0].variants = [{ id: "v1", code: "100-V1", bar: "123", color: "أحمر", size: "M", model: "", season: "", cost: 90, price: 180, min: 0, stock: {} }];
+  snapshot.items[0].units = [{ id: "u1", name: "كرتونة", conversionFactor: 12, barcode: "456", cost: 80 }];
+  const restricted = restrictSnapshotForAccess(snapshot, access);
+  assert.equal(restricted.items[0].cost, 0);
+  assert.equal(restricted.items[0].variants[0].cost, 0);
+  assert.equal(restricted.items[0].units[0].cost, undefined);
+  snapshot.systemSettings.roles[0].permissions["المخزون"].viewPurchaseCost = true;
+  const allowed = restrictSnapshotForAccess(snapshot, access);
+  assert.equal(allowed.items[0].cost, 125);
+  assert.equal(allowed.items[0].variants[0].cost, 90);
+});
+
+
+test("invoice operations recover authoritative product cost when the client snapshot is redacted", () => {
+  const snapshot = configuredSnapshot();
+  snapshot.systemSettings.roles[0].permissions["المبيعات"] = { view: true, add: true, edit: true, delete: false };
+  snapshot.items[0].cost = 12;
+  snapshot.items[0].units = [{ id: "case", name: "كرتونة", conversionFactor: 6, barcode: "123456", price: 50 }];
+  const incoming = operation("invoice.create", {
+    invoice: {
+      id: "invoice-cost-check", name: "المبيعات", partyId: "party-cash", branchId: "branch-main",
+      cart: [{ itemId: "item-1", unitId: "case", unitFactor: 6, q: 1, p: 50, cost: 0 }]
+    }
+  });
+  const restricted = restrictOperationForAccess(snapshot, access, incoming);
+  assert.equal(restricted.payload.invoice.cart[0].cost, 72);
+});
+test("POS cashiers can record current-session receipts, drawer expenses and cash handovers with add permission only", () => {
+  const snapshot = configuredSnapshot();
+  snapshot.systemSettings.roles[0].permissions["نقاط البيع"] = { view: true, add: true, edit: false, delete: false };
+  snapshot.systemSettings.roles[0].permissions["جلسات نقاط البيع"] = { view: true, add: true, edit: false, delete: false };
+  snapshot.systemSettings.roles[0].permissions["الخزينة والبنوك"] = { view: false, add: false, edit: false, delete: false };
+  snapshot.systemSettings.roles[0].permissions["المصروفات"] = { view: false, add: false, edit: false, delete: false };
+  snapshot.systemSettings.roles[0].pages = { "نقاط البيع": true, "إضافة سند قبض": false, "إضافة مصروف": false };
+  snapshot.cashierShifts = [{ id: "shift-1", cashier: "cashier1", branchId: "branch-main", status: "مفتوحة" }];
+
+  const receipt = operation("voucher.create", {
+    voucher: { id: "pos-customer-receipt", type: "قبض من عميل", partyId: "party-1", branchId: "branch-main", shiftId: "shift-1", parts: [10, 0, 0] }
+  });
+  const expense = operation("expense.create", {
+    id: "pos-drawer-expense", branchId: "branch-main", shiftId: "shift-1", account: 0, amount: 5
+  });
+  const transfer = operation("shift.cash.transfer", {
+    shiftId: "shift-1", branchId: "branch-main", kind: "تسليم نقدي", treasuryId: "treasury-main", amount: 3
+  });
+
+  assert.equal(permissionModuleForOperation(receipt, snapshot), "نقاط البيع");
+  assert.equal(permissionModuleForOperation(expense, snapshot), "نقاط البيع");
+  assert.equal(permissionModuleForOperation(transfer, snapshot), "جلسات نقاط البيع");
+  assert.equal(canApplyOperation(snapshot, access, receipt), true);
+  assert.equal(canApplyOperation(snapshot, access, expense), true);
+  assert.equal(canApplyOperation(snapshot, access, transfer), true);
+  assert.equal(canAccessBranchOperation(snapshot, access, receipt), true);
+  assert.equal(canAccessBranchOperation(snapshot, access, expense), true);
+  assert.equal(canAccessBranchOperation(snapshot, access, transfer), true);
+  assert.equal(canAccessBranchOperation(snapshot, { ...access, branchId: "branch-other" }, receipt), false);
+  assert.equal(canAccessBranchOperation(snapshot, { ...access, branchId: "branch-other" }, expense), false);
+  assert.equal(canAccessBranchOperation(snapshot, { ...access, branchId: "branch-other" }, transfer), false);
+});
+test("POS-only cashiers receive branch treasury routing references and only session-scoped cash history", () => {
+  const snapshot = configuredSnapshot();
+  const role = snapshot.systemSettings.roles[0];
+  role.permissions["نقاط البيع"] = { view: true, add: true, edit: false, delete: false };
+  role.permissions["جلسات نقاط البيع"] = { view: true, add: true, edit: false, delete: false };
+  role.permissions["الخزينة والبنوك"] = { view: false, add: false, edit: false, delete: false };
+  role.permissions["المحاسبة"] = { view: false, add: false, edit: false, delete: false };
+  role.permissions["المصروفات والإيرادات"] = { view: false, add: false, edit: false, delete: false };
+  snapshot.cashierShifts = [
+    { id: "shift-pos-main", cashier: "كاشير", branchId: "branch-main", status: "مفتوحة" },
+    { id: "shift-pos-other", cashier: "موظف آخر", branchId: "branch-other", status: "مفتوحة" }
+  ];
+  snapshot.treasuries = [
+    { id: "pos-till-main", name: "درج POS", type: "cash", category: "pos", branchId: "branch-main", active: true },
+    { id: "safe-main", name: "الخزينة الرئيسية", type: "cash", category: "cash", branchId: "branch-main", active: true },
+    { id: "bank-shared", name: "حساب بنكي مشترك", type: "bank", category: "bank", branchId: "branch-other", branchIds: ["branch-main", "branch-other"], active: true },
+    { id: "safe-other", name: "خزينة الفرع الآخر", type: "cash", category: "cash", branchId: "branch-other", active: true }
+  ];
+  snapshot.vouchers = [
+    { id: "voucher-pos", shiftId: "shift-pos-main", branchId: "branch-main" },
+    { id: "voucher-other", shiftId: "shift-pos-other", branchId: "branch-other" },
+    { id: "voucher-general", branchId: "branch-main" }
+  ];
+  snapshot.expenses = [
+    { id: "expense-pos", shiftId: "shift-pos-main", branchId: "branch-main" },
+    { id: "expense-other", shiftId: "shift-pos-other", branchId: "branch-other" },
+    { id: "expense-general", branchId: "branch-main" }
+  ];
+  const restricted = restrictSnapshotForAccess(snapshot, access);
+  assert.deepEqual(restricted.treasuries.map((treasury) => treasury.id).sort(), ["bank-shared", "pos-till-main", "safe-main"]);
+  assert.deepEqual(restricted.vouchers.map((voucher) => voucher.id), ["voucher-pos"]);
+  assert.deepEqual(restricted.expenses.map((expense) => expense.id), ["expense-pos"]);
+  assert.deepEqual(restricted.balances, [0, 0, 0]);
+  assert.deepEqual(restricted.journalEntries, []);
+  assert.deepEqual(restricted.financeAccounts, []);
+});
+

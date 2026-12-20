@@ -171,6 +171,112 @@ test("apparel variant stock supports branch transfers and stocktaking", () => {
   assert.equal(saved.stock["branch-2"], 1);
 });
 
+test("warehouse transfer document moves multiple items atomically and preserves date, note and attachments", () => {
+  let state = applyShopOperation(createDefaultSnapshot(), op("branch.save", { branch: { id: "transfer-dest", key: "transfer-dest", n: "مستودع الوجهة" } }, "transfer-dest-branch"));
+  const first = { id: "transfer-item-1", code: "T-1", n: "صنف أول", bar: "990000000101", cat: "عام", unit: "حبة", cost: 10, price: 20, min: 0, stock: { "branch-main": 8, "transfer-dest": 0 } };
+  const second = { id: "transfer-item-2", code: "T-2", n: "صنف ثان", bar: "990000000102", cat: "عام", unit: "حبة", cost: 5, price: 10, min: 0, stock: { "branch-main": 6, "transfer-dest": 0 } };
+  state = applyShopOperation(state, op("item.save", { item: first }, "transfer-item-1-save"));
+  state = applyShopOperation(state, op("item.save", { item: second }, "transfer-item-2-save"));
+  state = applyShopOperation(state, op("transfer.create", {
+    from: "branch-main", to: "transfer-dest", date: "2026-12-19", note: "نقل بضاعة للفرع",
+    lines: [{ itemId: first.id, quantity: 3 }, { itemId: second.id, quantity: 2 }],
+    attachments: [{ name: "transfer.txt", type: "text/plain", size: 4, dataUrl: "data:text/plain;base64,dGVzdA==" }]
+  }, "multi-item-transfer"));
+  const movedFirst = state.items.find((entry) => entry.id === first.id);
+  const movedSecond = state.items.find((entry) => entry.id === second.id);
+  assert.equal(movedFirst.stock["branch-main"], 5);
+  assert.equal(movedFirst.stock["transfer-dest"], 3);
+  assert.equal(movedSecond.stock["branch-main"], 4);
+  assert.equal(movedSecond.stock["transfer-dest"], 2);
+  assert.equal(state.stockLog.filter((entry) => entry.sourceDocumentId === "multi-item-transfer").length, 4);
+  assert.ok(state.stockLog.filter((entry) => entry.sourceDocumentId === "multi-item-transfer").every((entry) => entry.date === "2026-12-19"));
+  const document = state.moves.find((entry) => entry.id === "multi-item-transfer");
+  assert.equal(document.note, "نقل بضاعة للفرع");
+  assert.equal(document.lines.length, 2);
+  assert.equal(document.attachments[0].name, "transfer.txt");
+  const before = JSON.stringify(state.items);
+  assert.throws(() => applyShopOperation(state, op("transfer.create", {
+    from: "branch-main", to: "transfer-dest", lines: [{ itemId: first.id, quantity: 999 }, { itemId: second.id, quantity: 1 }]
+  }, "insufficient-multi-transfer")), /الرصيد غير كافٍ/);
+  assert.equal(JSON.stringify(state.items), before);
+});
+
+const createWarehouseTransferApprovalState = () => {
+  let state = createDefaultSnapshot();
+  state = applyShopOperation(state, op("user.save", { user: { id: "keeper-source", n: "أمين المستودع المصدر", user: "source.keeper", branchId: "branch-main", phone: "", email: "", role: "user" } }, "save-source-keeper"));
+  state = applyShopOperation(state, op("user.save", { user: { id: "keeper-target", n: "أمين المستودع المستهدف", user: "target.keeper", branchId: "branch-2", phone: "", email: "", role: "user" } }, "save-target-keeper"));
+  state = applyShopOperation(state, op("branch.save", { branch: { id: "branch-main", key: "main", n: "المستودع الرئيسي", primary: true, issueApproval: true, storekeeperIds: ["keeper-source"] } }, "enable-source-issue-approval"));
+  state = applyShopOperation(state, op("branch.save", { branch: { id: "branch-2", key: "branch-2", n: "مستودع الوجهة", receiveApproval: true, storekeeperIds: ["keeper-target"] } }, "enable-target-receive-approval"));
+  state = applyShopOperation(state, op("item.save", { item: {
+    id: "approval-transfer-item", code: "AT-1", n: "صنف التحويل", bar: "990000000201", cat: "اختبار", unit: "حبة",
+    cost: 10, price: 20, min: 0, stock: { "branch-main": 8, "branch-2": 0 }
+  } }, "save-approval-transfer-item"));
+  return state;
+};
+
+test("warehouse transfer waits for source and destination storekeeper approvals before moving stock", () => {
+  let state = createWarehouseTransferApprovalState();
+  state = applyShopOperation(state, op("transfer.create", {
+    from: "branch-main", to: "branch-2", date: "2026-12-19",
+    lines: [{ itemId: "approval-transfer-item", quantity: 5 }]
+  }, "two-sided-approved-transfer"));
+  let item = state.items.find((entry) => entry.id === "approval-transfer-item");
+  let document = state.moves.find((entry) => entry.id === "two-sided-approved-transfer");
+  assert.equal(document.status, "بانتظار الموافقة");
+  assert.equal(item.stock["branch-main"], 8);
+  assert.equal(item.stock["branch-2"], 0);
+  assert.equal(state.stockRequests.filter((entry) => entry.transferId === document.id).length, 2);
+
+  assert.throws(() => applyShopOperation(state, op("stock.request.approve", {
+    requestId: "two-sided-approved-transfer:transfer:issue", decidedBy: "target.keeper", approvedQuantities: [5]
+  }, "wrong-source-keeper")), /أمناء المستودع المعينين فقط/);
+  assert.throws(() => applyShopOperation(state, op("stock.request", {
+    branchId: "branch-main", type: "صرف", source: "طلب صرف منافس", lines: [{ itemId: "approval-transfer-item", quantity: 4 }]
+  }, "competing-stock-issue")), /الرصيد المتاح بعد خصم الكميات المحجوزة/);
+
+  state = applyShopOperation(state, op("stock.request.approve", {
+    requestId: "two-sided-approved-transfer:transfer:issue", decidedBy: "source.keeper", approvedQuantities: [5]
+  }, "approve-transfer-source"));
+  item = state.items.find((entry) => entry.id === "approval-transfer-item");
+  document = state.moves.find((entry) => entry.id === "two-sided-approved-transfer");
+  assert.equal(item.stock["branch-main"], 8);
+  assert.equal(item.stock["branch-2"], 0);
+  assert.equal(document.status, "بانتظار الموافقة");
+
+  state = applyShopOperation(state, op("stock.request.approve", {
+    requestId: "two-sided-approved-transfer:transfer:receive", decidedBy: "target.keeper", approvedQuantities: [5]
+  }, "approve-transfer-destination"));
+  item = state.items.find((entry) => entry.id === "approval-transfer-item");
+  document = state.moves.find((entry) => entry.id === "two-sided-approved-transfer");
+  assert.equal(item.stock["branch-main"], 3);
+  assert.equal(item.stock["branch-2"], 5);
+  assert.equal(document.status, "تمت");
+  assert.deepEqual(new Set(document.approvedBy), new Set(["source.keeper", "target.keeper"]));
+  assert.equal(state.stockLog.filter((entry) => entry.sourceDocumentId === document.id).length, 2);
+});
+
+test("rejecting either warehouse approval cancels the complete transfer without changing stock", () => {
+  let state = createWarehouseTransferApprovalState();
+  state = applyShopOperation(state, op("transfer.create", {
+    from: "branch-main", to: "branch-2", date: "2026-12-19",
+    lines: [{ itemId: "approval-transfer-item", quantity: 3 }]
+  }, "rejected-warehouse-transfer"));
+  state = applyShopOperation(state, op("stock.request.approve", {
+    requestId: "rejected-warehouse-transfer:transfer:issue", decidedBy: "source.keeper", approvedQuantities: [3]
+  }, "approve-before-transfer-rejection"));
+  state = applyShopOperation(state, op("stock.request.reject", {
+    requestId: "rejected-warehouse-transfer:transfer:receive", decidedBy: "target.keeper", note: "رفض الاستلام"
+  }, "reject-transfer-destination"));
+  const item = state.items.find((entry) => entry.id === "approval-transfer-item");
+  const document = state.moves.find((entry) => entry.id === "rejected-warehouse-transfer");
+  assert.equal(item.stock["branch-main"], 8);
+  assert.equal(item.stock["branch-2"], 0);
+  assert.equal(document.status, "مرفوضة");
+  assert.match(document.approvalNote, /رفض الاستلام/);
+  assert.ok(state.stockRequests.filter((entry) => entry.transferId === document.id).every((entry) => entry.status === "مرفوضة"));
+  assert.equal(state.stockLog.filter((entry) => entry.sourceDocumentId === document.id).length, 0);
+});
+
 test("expense approval does not post money until approved and cannot be decided twice", () => {
   let state = applyShopOperation(createDefaultSnapshot(), op("balances.set", { balances: [1000, 0, 0] }, "seed-test-balance"));
   const openingBalance = state.balances[0];
@@ -320,7 +426,7 @@ test("sales returns require a source invoice from the same branch and cannot exc
 
   const returned = applyShopOperation(state,op("invoice.create",{invoice:{
     ...sale,id:"return-valid",code:"RET-VALID",name:"مرتجع مبيعات",refId:"sale-source",
-    cart:[{itemId:"item-1",q:1,p:25,cost:18}],reason:"عيب"
+    cart:[{itemId:"item-1",q:1,p:25,cost:18}],paymentParts:[{account:0,amount:25}],reason:"عيب"
   }},"return-valid"));
   assert.equal(returned.items[0].stock["branch-main"],39);
   assert.throws(() => applyShopOperation(returned,op("invoice.create",{invoice:{
@@ -329,20 +435,29 @@ test("sales returns require a source invoice from the same branch and cannot exc
   }},"return-too-much")),/كمية المرتجع أكبر/);
 });
 
-test("a return cannot reference a sale invoice from another branch", () => {
+test("shared partner and product lists allow a return in another branch while keeping original credit by branch", () => {
   let state = withTestItem();
   state.branches.push({id:"branch-other",key:"other",n:"فرع آخر"});
   state.items[0].stock["branch-other"] = 10;
   state = applyShopOperation(state,op("invoice.create",{invoice:{
     id:"sale-other",code:"INV-OTHER",name:"المبيعات",partyId:"party-cash",branchId:"branch-other",
-    cart:[{itemId:"item-1",q:2,p:25,cost:18}],disc:0,refId:null,sellerId:null,pay:0,
-    paidAmount:50,paymentParts:[],date:"2026-12-14",hour:10,createdAt:"2026-12-14T10:00:00.000Z"
+    cart:[{itemId:"item-1",q:2,p:25,cost:18}],disc:0,refId:null,sellerId:null,pay:-1,
+    date:"2026-12-14",hour:10,createdAt:"2026-12-14T10:00:00.000Z"
   }},"sale-other-create"));
-  assert.throws(() => applyShopOperation(state,op("invoice.create",{invoice:{
+  const afterSaleParty = state.parties.find((party) => party.id === "party-cash");
+  assert.equal(afterSaleParty.balancesByBranch["branch-other"], 50);
+  state = applyShopOperation(state,op("invoice.create",{invoice:{
     id:"return-cross-branch",code:"RET-CROSS",name:"مرتجع مبيعات",partyId:"party-cash",branchId:"branch-main",
-    cart:[{itemId:"item-1",q:1,p:25,cost:18}],disc:0,refId:"sale-other",sellerId:null,pay:0,
-    paidAmount:25,paymentParts:[],reason:"إرجاع",date:"2026-12-14",hour:10
-  }},"return-cross-branch")),/لا تتبع الفرع المحدد/);
+    cart:[{itemId:"item-1",q:1,p:25,cost:18}],disc:0,refId:"sale-other",sellerId:null,pay:-1,
+    reason:"إرجاع",date:"2026-12-14",hour:10
+  }},"return-cross-branch"));
+  const returned = state.docs.find((doc) => doc.id === "return-cross-branch");
+  const afterReturnParty = state.parties.find((party) => party.id === "party-cash");
+  assert.equal(returned.cart[0].branchId, "branch-main");
+  assert.equal(state.items[0].stock["branch-other"], 8);
+  assert.equal(state.items[0].stock["branch-main"], 41);
+  assert.equal(afterReturnParty.balancesByBranch["branch-other"], 25);
+  assert.equal(afterReturnParty.balancesByBranch["branch-main"] || 0, 0);
 });
 
 

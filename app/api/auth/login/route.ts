@@ -87,14 +87,14 @@ export async function POST(request: Request) {
       user = { ...user, accountId, storeId, legacyOwner: true };
     }
 
-    if (!user.businessDomainKey && user.accountId && user.storeId) {
+    if ((!user.businessDomainKey || !user.businessStoreName || !user.businessSpecialization) && user.accountId && user.storeId) {
       const accountAdmin = await users.findOne({
         accountId: user.accountId, storeId: user.storeId,
         role: { $in: ["owner", "admin"] }, businessDomainKey: { $exists: true, $ne: "" }
       });
       if (accountAdmin?.businessDomainKey) {
-        user = { ...user, businessDomainKey: accountAdmin.businessDomainKey, businessDomainName: accountAdmin.businessDomainName || "" };
-        await users.updateOne({ _id: user._id, accountId: user.accountId, storeId: user.storeId }, { $set: { businessDomainKey: user.businessDomainKey, businessDomainName: user.businessDomainName } });
+        user = { ...user, businessDomainKey: accountAdmin.businessDomainKey, businessDomainName: accountAdmin.businessDomainName || "", businessStoreName: accountAdmin.businessStoreName || "", businessSpecialization: accountAdmin.businessSpecialization || "" };
+        await users.updateOne({ _id: user._id, accountId: user.accountId, storeId: user.storeId }, { $set: { businessDomainKey: user.businessDomainKey, businessDomainName: user.businessDomainName, businessStoreName: user.businessStoreName, businessSpecialization: user.businessSpecialization } });
       }
     }
 
@@ -109,7 +109,7 @@ export async function POST(request: Request) {
       token,
       user: {
         id, username: user.username, fullName: user.fullName, phone: user.phone, email: user.email,
-        role: user.role || "owner", accountId: user.accountId, storeId: user.storeId, branchId: user.branchId, businessDomainKey: String(user.businessDomainKey || ""), businessDomainName: String(user.businessDomainName || ""), pages: user.pages && typeof user.pages === "object" ? user.pages : undefined
+        role: user.role || "owner", accountId: user.accountId, storeId: user.storeId, branchId: user.branchId, businessDomainKey: String(user.businessDomainKey || ""), businessDomainName: String(user.businessDomainName || ""), businessStoreName: String(user.businessStoreName || ""), businessSpecialization: String(user.businessSpecialization || ""), pages: user.pages && typeof user.pages === "object" ? user.pages : undefined
       },
       offlineCredential: { salt: user.salt, hash: user.passwordHash }
     });

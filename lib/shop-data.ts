@@ -1,36 +1,50 @@
+import { normalizeCustomFieldValues, type CustomFieldDefinition } from "./custom-fields.ts";
+
 export type AccountIndex = 0 | 1 | 2;
+export type PaymentPart = { account: AccountIndex; amount: number; paymentMethodId?: string; methodName?: string; treasuryId?: string; treasuryName?: string };
 export type Branch = {
-  id: string; key: string; n: string; phone?: string; activity?: string;
+  id: string; key: string; n: string; phone?: string; activity?: string; receiveApproval?: boolean; issueApproval?: boolean; storekeeperIds?: string[];
   address?: string; register?: string; tax?: string; email?: string; city?: string; country?: string; partnerList?: string; productList?: string; off?: boolean; primary?: boolean;
 };
 export type ItemVariant = {
   id: string; code: string; bar: string; color: string; size: string; model: string; season: string;
-  cost: number; price: number; min: number; stock: Record<string, number>; off?: boolean;
+  cost: number; price: number; min: number; minimumSalePrice?: number; stock: Record<string, number>; off?: boolean;
+};
+export type ItemUnit = {
+  id: string;
+  name: string;
+  conversionFactor: number;
+  barcode: string;
+  price?: number;
+  cost?: number;
 };
 export type ShopItem = {
-  id: string; code: string; n: string; bar: string; cat: string; unit: string;
-  cost: number; price: number; min: number; stock: Record<string, number>; variants?: ItemVariant[]; off?: boolean;
-  kind?: "stock" | "service" | "composite";
+  id: string; code: string; n: string; bar: string; cat: string; unit: string; units?: ItemUnit[];
+  cost: number; price: number; min: number; minimumSalePrice?: number; stock: Record<string, number>; variants?: ItemVariant[]; off?: boolean;
+  kind?: "stock" | "service" | "composite"; productList?: string;
+  description?: string; imageDataUrl?: string; taxId?: string; customData?: Record<string, string>;
   components?: Array<{ itemId: string; variantId?: string; quantity: number }>;
 };
 export type PartyContact = { name: string; phone: string; email: string };
 export type PartyAttachment = { name: string; type: string; size: number; dataUrl: string };
 export type Party = {
-  id: string; n: string; phone: string; c: 0 | 1; bal: number; off?: boolean; branchId?: string;
-  code?: string; kind?: "فردي" | "تجاري"; nationalId?: string; taxNumber?: string; commercialRegister?: string;
+  id: string; n: string; phone: string; c: 0 | 1; bal: number; balancesByBranch?: Record<string, number>; off?: boolean; branchId?: string;
+  code?: string; partnerList?: string; kind?: "فردي" | "تجاري"; nationalId?: string; taxNumber?: string; commercialRegister?: string;
   creditLimit?: number;
   contactName?: string; email?: string; address1?: string; address2?: string; district?: string; responsibleUserId?: string;
   city?: string; postalCode?: string; province?: string; country?: string; notes?: string;
   createdAt?: string;
   contacts?: PartyContact[]; attachments?: PartyAttachment[]; customData?: Record<string, string>;
 };
-export type InvoiceLine = { itemId: string; variantId?: string; q: number; p: number; cost: number; description?: string; unit?: string; discount?: number; discountType?: "p" | "v"; taxId?: string; taxRate?: number; taxIncluded?: boolean; branchId?: string };
+export type CostCenterAllocation = { costCenterId: string; percentage: number };
+export type InvoiceLine = { itemId: string; variantId?: string; q: number; p: number; cost: number; description?: string; unit?: string; unitId?: string; unitFactor?: number; unitBarcode?: string; discount?: number; discountType?: "p" | "v"; taxId?: string; taxRate?: number; taxIncluded?: boolean; branchId?: string };
 export type InvoiceDoc = {
   id: string; code?: string; name: string; partyId: string; branchId?: string; cart: InvoiceLine[]; disc: number; total: number;
   refId: string | null; sellerId: string | null; pay: number | null; paidAmount?: number; reason?: string; quoteId?: string;
+  salesAccountCode?: string; accountingDiscountEnabled?: boolean; costCenterAllocations?: CostCenterAllocation[];
   shiftId?: string; cashier?: string; discountApprovedBy?: string; shippingFee?: number;
   date: string; hour: number; createdAt: string;
-  paymentParts?: Array<{ account: number; amount: number }>;
+  paymentParts?: PaymentPart[];
   sourceSystem?: string;
   deliveryOrderId?: string;
   taxAmount?: number;
@@ -54,10 +68,11 @@ export type InvoiceDoc = {
   replacedByInvoiceId?: string;
   supersedesInvoiceId?: string;
   correctionReason?: string;
+  customData?: Record<string, string>;
 };
-export type InvoiceDraft = { id: string; name: "المبيعات" | "المشتريات" | "مرتجع مبيعات" | "مرتجع مشتريات"; code: string; partyId: string; branchId: string; cart: InvoiceLine[]; disc: number; invoiceDiscountAmount?: number; invoiceDiscountType?: "p" | "v"; settlementAmount?: number; shippingFee?: number; pay: number; paymentMode?: "full" | "partial" | "credit"; paymentParts?: Array<{ account: number; amount: number }>; date: string; dueDate?: string; notes?: string; attachments: Array<{ name: string; type: string; size: number; dataUrl: string }>; refId?: string | null; sellerId?: string | null; reason?: string; warehouseMode?: "single" | "per-item"; updatedAt: string };
+export type InvoiceDraft = { id: string; name: "المبيعات" | "المشتريات" | "مرتجع مبيعات" | "مرتجع مشتريات"; code: string; partyId: string; branchId: string; cart: InvoiceLine[]; disc: number; salesAccountCode?: string; accountingDiscountEnabled?: boolean; invoiceDiscountAmount?: number; invoiceDiscountType?: "p" | "v"; settlementAmount?: number; shippingFee?: number; pay: number; paymentMode?: "full" | "partial" | "credit"; paymentParts?: PaymentPart[]; date: string; dueDate?: string; notes?: string; attachments: Array<{ name: string; type: string; size: number; dataUrl: string }>; refId?: string | null; sellerId?: string | null; reason?: string; warehouseMode?: "single" | "per-item"; updatedAt: string; customData?: Record<string, string>; costCenterAllocations?: CostCenterAllocation[] };
 export type PurchaseOrderLine = { itemId: string; variantId?: string; description: string; quantity: number; price: number; discount: number; discountType: "p" | "v"; tax: number; taxId?: string; taxIncluded?: boolean; total: number };
-export type PurchaseOrder = { id: string; code: string; partyId: string; branchId: string; date: string; lines: PurchaseOrderLine[]; subtotal: number; invoiceDiscount: number; invoiceDiscountType: "p" | "v"; total: number; notes: string; attachments: Array<{ name: string; type: string; size: number; dataUrl: string }>; status: "طلب شراء" | "أمر شراء" | "مرفوض" | "مستلم"; approvalStatus?: "معلق" | "معتمد" | "مرفوض"; approvalBy?: string; approvalAt?: string; approvalNote?: string; convertedInvoiceId?: string; createdAt: string };
+export type PurchaseOrder = { id: string; code: string; partyId: string; branchId: string; date: string; lines: PurchaseOrderLine[]; subtotal: number; invoiceDiscount: number; invoiceDiscountType: "p" | "v"; total: number; notes: string; attachments: Array<{ name: string; type: string; size: number; dataUrl: string }>; customData?: Record<string, string>; status: "طلب شراء" | "أمر شراء" | "مرفوض" | "مستلم"; approvalStatus?: "معلق" | "معتمد" | "مرفوض"; approvalBy?: string; approvalAt?: string; approvalNote?: string; convertedInvoiceId?: string; createdAt: string };
 export type SalesQuote = {
   id: string; code: string; partyId: string; branchId: string; cart: InvoiceLine[]; disc: number; total: number;
   date: string; validUntil?: string; notes?: string;
@@ -66,6 +81,7 @@ export type SalesQuote = {
   invoiceDiscountAmount?: number; taxAmount?: number; taxIncludedAmount?: number;
   warehouseMode?: "single" | "per-item";
   attachments?: Array<{ name: string; type: string; size: number; dataUrl: string }>;
+  customData?: Record<string, string>;
 };
 export type CRMActivity = { id: string; type: "اتصال" | "اجتماع" | "بريد" | "ملاحظة"; date: string; text: string; user: string };
 export type CRMLead = {
@@ -91,39 +107,45 @@ export type DeliveryOrder = { id: string; code: string; partyId: string; phone: 
 export type ClothingPromotion = { id: string; name: string; kind: "p" | "v"; value: number; target: "all" | "category" | "item"; targetId: string; startsAt: string; endsAt: string; active: boolean; };
 export type CapitalMovement = { id: string; date: string; kind: "إضافة" | "سحب"; amount: number; account: AccountIndex; note: string; };
 export type CashierShift = {
-  id: string; cashier: string; branchId: string; openingCash: number; openedAt: string;
+  id: string; code?: string; cashier: string; branchId: string; openingCash: number; openedAt: string;
   status: "مفتوحة" | "مغلقة"; closedAt?: string; closingCash?: number;
   expectedCash?: number; variance?: number; notes?: string;
+  deviceId?: string; deviceName?: string; deviceMode?: "custody" | "drawer"; posTreasuryId?: string; posTreasuryName?: string;
+  openingTreasuryId?: string; openingTreasuryName?: string;
+  settlements?: Array<{ treasuryId: string; treasuryName: string; amount: number }>;
+  cashMovements?: Array<{ id: string; kind: "استلام نقدي" | "تسليم نقدي"; amount: number; note: string; treasuryId?: string; treasuryName?: string; createdAt: string }>;
+  drawerCarryForward?: number;
+  settledAt?: string;
 };
 export type ApprovalRequest = {
   id: string; kind: "مصروف"; category: string; amount: number; account: AccountIndex; note: string;
   requestedBy: string; requestedAt: string; status: "معلق" | "معتمد" | "مرفوض";
   decidedBy?: string; decidedAt?: string; decisionNote?: string; expenseId?: string;
 };
-export type Voucher = { id: string; code?: string; type: string; partyId: string; parts: number[]; note: string; date: string; allocations?: Array<{ invoiceId: string; amount: number }>; attachments?: PartyAttachment[]; paymentMethodId?: string; methodName?: string; treasuryId?: string; treasuryName?: string; createdBy?: string; createdAt?: string; cancelledAt?: string; cancelledBy?: string; off?: boolean };
-export type LedgerEntry = { id: string; a: AccountIndex; amount: number; date: string; text: string };
+export type Voucher = { id: string; code?: string; type: string; partyId: string; branchId?: string; shiftId?: string; parts: number[]; paymentLines?: PaymentPart[]; note: string; date: string; allocations?: Array<{ invoiceId: string; amount: number }>; attachments?: PartyAttachment[]; paymentMethodId?: string; methodName?: string; treasuryId?: string; treasuryName?: string; createdBy?: string; createdAt?: string; cancelledAt?: string; cancelledBy?: string; off?: boolean };
+export type LedgerEntry = { id: string; a: AccountIndex; amount: number; date: string; text: string; branchId?: string };
 export type CheckRecord = {
-  id: string; no: string; partyId: string; amount: number; due: string;
+  id: string; no: string; partyId: string; branchId?: string; amount: number; due: string;
   status: "منتظر" | "تم الصرف" | "مرتد"; direction: "in" | "out";
 };
 export type BankMatch = { id: string; date: string; statement: number; book: number };
 export type StockMovement = { id: string; date: string; type: string; itemId: string; branchId: string; quantity: number; unitCost: number; note: string; sourceDocumentId?: string };
-export type PartyMovement = { id: string; date: string; partyId: string; type: string; amount: number; after: number };
-export type ExpenseEntry = { id: string; date: string; kind: "مصروف" | "إيراد"; category: string; amount: number; account: AccountIndex; note: string; payer?: string; paymentMethod?: string; createdBy?: string };
-export type StockMove = { id: string; name: string; text: string; date: string };
+export type PartyMovement = { id: string; date: string; partyId: string; branchId?: string; type: string; amount: number; after: number };
+export type ExpenseEntry = { id: string; code?: string; branchId?: string; shiftId?: string; date: string; kind: "مصروف" | "إيراد"; category: string; amount: number; account: AccountIndex; note: string; payer?: string; paymentMethod?: string; createdBy?: string; accountCode?: string; taxRate?: number; taxAmount?: number; total?: number; treasuryId?: string; treasuryName?: string; costCenterId?: string; costCenterAllocations?: CostCenterAllocation[]; attachments?: PartyAttachment[]; cancelledAt?: string; cancelledBy?: string };
+export type StockMove = { id: string; name: string; text: string; date: string; code?: string; note?: string; fromBranchId?: string; toBranchId?: string; status?: "بانتظار الموافقة" | "تمت" | "مرفوضة"; approvedBy?: string[]; approvalNote?: string; lines?: Array<{ itemId: string; itemName: string; variantId?: string; variantLabel?: string; quantity: number }>; attachments?: Array<{ name: string; type: string; size: number; dataUrl: string }> };
 export type ShopUser = {
   id: string; n: string; user: string; branchId: string; phone: string; email: string;
   role: string; type?: "مستخدم" | "موظف"; pages?: Record<string, boolean>; off?: boolean;
 };
 export type Seller = { id: string; n: string; code: string; branchId: string; user: string; rate: number; off?: boolean };
-export type StockCount = { branchId: string; start: Record<string, number>; baseline?: Record<string, number>; counted: Record<string, number>; openedAt: string };
-export type StockRequest = { id: string; branchId: string; type: "استلام" | "صرف"; source: string; note: string; date: string; requestedBy?: string; decidedBy?: string; decidedAt?: string; decisionNote?: string; lines: Array<{ itemId: string; quantity: number }>; status: "في انتظار الإذن" | "تمت" | "مرفوضة" };
+export type StockCount = { branchId: string; start: Record<string, number>; baseline?: Record<string, number>; counted: Record<string, number>; openedAt: string; date?: string; time?: string; description?: string; counterpartAccountCode?: string };
+export type StockRequest = { id: string; code?: string; branchId: string; type: "استلام" | "صرف"; source: string; note: string; date: string; requestedBy?: string; decidedBy?: string; decidedAt?: string; decisionNote?: string; approvedBy?: string; approvedAt?: string; sourceDocumentId?: string; transferId?: string; transferLeg?: "issue" | "receive"; counterpartAccountCode?: string; journalEntryId?: string; totalCost?: number; manual?: boolean; cancelledAt?: string; cancelledBy?: string; lines: Array<{ itemId: string; variantId?: string; unitId?: string; unit?: string; quantity: number; approvedQuantity?: number; unitCost?: number; baseQuantity?: number }>; storekeeperIds?: string[]; status: "في انتظار الإذن" | "تمت الموافقة جزئياً" | "تمت" | "مرفوضة" | "ملغاة" };
 
 export type FinanceAccount = { code: string; name: string; parent: string; branchId?: string; active: boolean };
-export type JournalLine = { account: string; note: string; debit: number; credit: number; costCenterId?: string };
-export type JournalEntry = { id: string; no: string; date: string; description: string; source: string; lines: JournalLine[]; total: number; status: "معلق" | "تمت" | "مرفوض"; createdAt: string; decidedBy?: string; decidedAt?: string; decisionNote?: string; sourceDocumentId?: string; sourceDocumentType?: "invoice"; autoGenerated?: boolean; reversalOf?: string };
-export type FinanceTreasury = { id: string; name: string; code: string; type: "cash" | "bank"; category?: "cash" | "bank" | "employee" | "pos"; branchId: string; receive: boolean; issue: boolean; active: boolean };
-export type CostCenter = { id: string; code: string; name: string; active: boolean };
+export type JournalLine = { account: string; note: string; debit: number; credit: number; costCenterId?: string; costCenterAllocations?: CostCenterAllocation[] };
+export type JournalEntry = { id: string; no: string; date: string; branchId?: string; description: string; source: string; lines: JournalLine[]; total: number; status: "معلق" | "تمت" | "مرفوض"; createdAt: string; decidedBy?: string; decidedAt?: string; decisionNote?: string; sourceDocumentId?: string; sourceDocumentType?: "invoice"; autoGenerated?: boolean; reversalOf?: string };
+export type FinanceTreasury = { id: string; name: string; code: string; type: "cash" | "bank"; category?: "cash" | "bank" | "employee" | "pos"; branchId: string; branchIds?: string[]; receive: boolean; issue: boolean; active: boolean };
+export type CostCenter = { id: string; code: string; name: string; parentId?: string; active: boolean };
 export type AccountingPeriod = { id: string; name: string; date: string; closedAt: string; closingEntryId?: string };
 
 export type HRMSRecord = {
@@ -131,12 +153,12 @@ export type HRMSRecord = {
   code?: string; username?: string; name?: string; nationalId?: string; phone?: string; email?: string;
   department?: string; jobTitle?: string; branchId?: string; hireDate?: string; contractType?: string; contractEnd?: string; basicSalary?: number;
   date?: string; checkIn?: string; checkOut?: string; lateMinutes?: number; type?: string; from?: string; to?: string; days?: number | string[]; reason?: string;
-  basic?: number; allowances?: number; deductions?: number; installments?: number; monthly?: number; paid?: number;
+  basic?: number; allowances?: number; deductions?: number; installments?: number; monthly?: number; paid?: number; remaining?: number;
   start?: string; end?: string; graceMinutes?: number; kind?: string; interviewDate?: string; stage?: string; score?: number; evaluator?: string; notes?: string;
   paymentAccount?: number; paymentMethod?: string; autoPayrollDeduct?: string; installmentAmount?: number;
   repayments?: Array<{ id: string; date: string; amount: number; account: number; method: string; note?: string; source?: string; payrollId?: string }>;
-  loanDeductions?: Array<{ loanId: string; amount: number }>; gross?: number;
-  salaryItems?: Array<{ id?: string; name: string; kind: "earning" | "deduction"; calculationType?: "fixed" | "percentage"; amount: number }>;
+  loanDeductions?: Array<{ loanId: string; amount: number }>; gross?: number; paidAmount?: number; payments?: Array<{ id: string; amount: number; account: number; method?: string; date?: string; journalId?: string }>;
+  salaryItems?: Array<{ id?: string; name: string; kind: "earning" | "deduction"; calculationType?: "fixed" | "percentage"; amount: number; accountCode?: string }>;
   contractNo?: string; runCriteria?: string; runBranch?: string; runDepartment?: string; halfDay?: boolean;
   durationMonths?: number; startDate?: string; endDate?: string; firstInstallmentDate?: string; autoRenew?: string; annualLeaveDays?: number; deductAnnualBalance?: string;
   runId?: string; runName?: string; dueDate?: string; attachments?: PartyAttachment[]; leavePolicy?: string; description?: string;
@@ -167,6 +189,8 @@ export type ShopSnapshot = {
   // The active business domain travels with a complete snapshot replacement.
   businessDomainKey?: string;
   businessDomainName?: string;
+  businessStoreName?: string;
+  businessSpecialization?: string;
   name: string;
   balances: number[];
   week: number[];
@@ -174,6 +198,7 @@ export type ShopSnapshot = {
   exp: number;
   branches: Branch[];
   categories: string[];
+  categoryParents?: Record<string, string>;
   stockRequests: StockRequest[];
   items: ShopItem[];
   parties: Party[];
@@ -219,11 +244,11 @@ export type ShopSnapshot = {
     contracts: HRMSRecord[];
   };
   systemSettings: {
-    roles: Array<{ id: string; name: string; permissions: Record<string, { add: boolean; view: boolean; edit: boolean; delete: boolean; scope: "الكل" | "الخاص به فقط" }>; pages?: Record<string, boolean> }>;
+    roles: Array<{ id: string; name: string; permissions: Record<string, { add: boolean; view: boolean; edit: boolean; delete: boolean; scope?: "الكل" | "الخاص به فقط"; viewPurchaseCost?: boolean }>; pages?: Record<string, boolean> }>;
     partnerLists: string[];
     productLists: string[];
-    generalTemplates: Array<{ id: string; name: string; base: string; language?: string; paperSize?: string; orientation?: string }>;
-    invoiceTemplates: Array<{ id: string; name: string; base: string; language?: string; paperSize?: string; orientation?: string; accentColor?: string; footerText?: string; showCompany?: boolean; showTaxNumbers?: boolean; showDiscount?: boolean; showNotes?: boolean; showJournal?: boolean }>;
+    generalTemplates: Array<{ id: string; name: string; base: string; language?: string; paperSize?: string; orientation?: string; footerText?: string; signatureLeft?: string; signatureRight?: string; stampDataUrl?: string }>;
+    invoiceTemplates: Array<{ id: string; name: string; base: string; branchId?: string; language?: string; paperSize?: string; orientation?: string; accentColor?: string; footerText?: string; customContent?: string; showCompany?: boolean; showTaxNumbers?: boolean; showDiscount?: boolean; showNotes?: boolean; showJournal?: boolean }>;
     preferences?: Record<string, unknown>;
   };
   openedBranches: string[];
@@ -270,6 +295,7 @@ export function createDefaultSnapshot(): ShopSnapshot {
       { id: "branch-main", key: "main", n: "الفرع الرئيسي", primary: true }
     ],
     categories: [],
+    categoryParents: {},
     stockRequests: [],
     items: [],
     parties: [
@@ -308,7 +334,21 @@ export function createDefaultSnapshot(): ShopSnapshot {
       { code: "4101", name: "مبيعات البضائع", parent: "41", active: true },
       { code: "5", name: "المصروفات", parent: "", active: true },
       { code: "51", name: "مصروفات التشغيل", parent: "5", active: true },
-      { code: "5101", name: "مصروفات عامة", parent: "51", active: true }
+      { code: "5101", name: "مصروفات عامة", parent: "51", active: true },
+      { code: "52", name: "تكلفة المبيعات", parent: "5", active: true },
+      { code: "5201", name: "تكلفة البضاعة المباعة", parent: "52", active: true },
+      { code: "53", name: "مصروفات إدارية وعمومية", parent: "5", active: true },
+      { code: "5300", name: "الإيجار", parent: "53", active: true },
+      { code: "5301", name: "الكهرباء", parent: "53", active: true },
+      { code: "5302", name: "الهاتف والإنترنت", parent: "53", active: true },
+      { code: "5303", name: "الصيانة", parent: "53", active: true },
+      { code: "5304", name: "المياه", parent: "53", active: true },
+      { code: "5305", name: "المصاريف الحكومية", parent: "53", active: true },
+      { code: "5306", name: "غداء الموظفين", parent: "53", active: true },
+      { code: "5307", name: "عشاء الموظفين", parent: "53", active: true },
+      { code: "5308", name: "انتقالات إدارية", parent: "53", active: true },
+      { code: "54", name: "مصروفات أخرى", parent: "5", active: true },
+      { code: "5401", name: "مصروفات متنوعة", parent: "54", active: true }
     ],
     journalEntries: [],
     treasuries: [{ id: "treasury-main", name: "الخزنة الرئيسية", code: "1101", type: "cash", branchId: "branch-main", receive: true, issue: true, active: true }],
@@ -377,6 +417,43 @@ function migrateBusinessSystems(topLevel: unknown, legacyPreferencesValue: unkno
   return current;
 }
 
+export function getBranchProductList(snapshot: ShopSnapshot, branchId?: string): string {
+  const activeBranches = snapshot.branches.filter((branch) => !branch.off);
+  const primary = activeBranches.find((branch) => branch.primary) || activeBranches[0];
+  const selected = activeBranches.find((branch) => branch.id === branchId) || primary;
+  return String(selected?.productList || primary?.productList || snapshot.systemSettings.productLists?.[0] || "");
+}
+
+export function getBranchPartnerList(snapshot: ShopSnapshot, branchId?: string): string {
+  const activeBranches = snapshot.branches.filter((branch) => !branch.off);
+  const primary = activeBranches.find((branch) => branch.primary) || activeBranches[0];
+  const selected = activeBranches.find((branch) => branch.id === branchId) || primary;
+  return String(selected?.partnerList || primary?.partnerList || snapshot.systemSettings.partnerLists?.[0] || "");
+}
+
+export function isItemAvailableInBranch(snapshot: ShopSnapshot, item: ShopItem, branchId?: string): boolean {
+  const targetList = getBranchProductList(snapshot, branchId);
+  if (!targetList) return true;
+  const defaultList = String(snapshot.branches.find((branch) => branch.primary && !branch.off)?.productList || snapshot.systemSettings.productLists?.[0] || "");
+  const itemList = String(item.productList || defaultList);
+  return itemList === targetList;
+}
+
+export function isPartyAvailableInBranch(snapshot: ShopSnapshot, party: Party, branchId?: string): boolean {
+  const targetList = getBranchPartnerList(snapshot, branchId);
+  if (!targetList) return true;
+  const defaultList = String(snapshot.branches.find((branch) => branch.primary && !branch.off)?.partnerList || snapshot.systemSettings.partnerLists?.[0] || "");
+  const partyList = String(party.partnerList || defaultList);
+  return partyList === targetList;
+}
+
+export function getPartyBranchBalance(snapshot: ShopSnapshot, party: Party, branchId?: string): number {
+  const selectedBranch = String(branchId || party.branchId || snapshot.branches.find((branch) => branch.primary && !branch.off)?.id || snapshot.branches.find((branch) => !branch.off)?.id || "");
+  if (party.balancesByBranch && Object.prototype.hasOwnProperty.call(party.balancesByBranch, selectedBranch)) return Number(party.balancesByBranch[selectedBranch] || 0);
+  const legacyBranch = String(party.branchId || snapshot.branches.find((branch) => branch.primary && !branch.off)?.id || "");
+  return selectedBranch === legacyBranch ? Number(party.bal || 0) : 0;
+}
+
 export function normaliseSnapshot(value: Partial<ShopSnapshot> | null | undefined): ShopSnapshot {
   const base = createDefaultSnapshot();
   if (!value) return base;
@@ -390,8 +467,31 @@ export function normaliseSnapshot(value: Partial<ShopSnapshot> | null | undefine
     ...storedCategories,
     ...merged.items.map((item) => String(item.cat || "").trim())
   ].map((category) => String(category).trim()).filter(Boolean)));
+  const rawCategoryParents = value.categoryParents && typeof value.categoryParents === "object" ? value.categoryParents as Record<string, unknown> : {};
+  const categoryParents: Record<string, string> = {};
+  Object.entries(rawCategoryParents).forEach(([childValue, parentValue]) => {
+    const child = String(childValue).trim();
+    const parent = String(parentValue || "").trim();
+    if (child && parent && merged.categories.includes(child) && merged.categories.includes(parent) && child !== parent) categoryParents[child] = parent;
+  });
+  merged.categoryParents = categoryParents;
   merged.stockRequests = Array.isArray(value.stockRequests) ? value.stockRequests : [];
-  merged.parties = Array.isArray(value.parties) ? value.parties.map((party) => ({ ...party, contacts: Array.isArray(party.contacts) ? party.contacts : [], attachments: Array.isArray(party.attachments) ? party.attachments : [] })) : base.parties;
+  const legacyPrimaryBranchId = merged.branches.find((branch) => branch.primary && !branch.off)?.id || merged.branches.find((branch) => !branch.off)?.id || "";
+  merged.parties = Array.isArray(value.parties) ? value.parties.map((party) => {
+    const balancesByBranch = party.balancesByBranch && typeof party.balancesByBranch === "object"
+      ? Object.fromEntries(Object.entries(party.balancesByBranch).map(([branchId, balance]) => [branchId, Number(balance) || 0]))
+      : undefined;
+    const resolvedBalances = balancesByBranch && Object.keys(balancesByBranch).length
+      ? balancesByBranch
+      : { [String(party.branchId || legacyPrimaryBranchId)]: Number(party.bal || 0) };
+    return {
+      ...party,
+      balancesByBranch: resolvedBalances,
+      bal: Math.round(Object.values(resolvedBalances).reduce((sum, balance) => sum + Number(balance || 0), 0) * 100) / 100,
+      contacts: Array.isArray(party.contacts) ? party.contacts : [],
+      attachments: Array.isArray(party.attachments) ? party.attachments : []
+    };
+  }) : base.parties;
   merged.docs = Array.isArray(value.docs) ? value.docs : [];
   merged.invoiceDrafts = Array.isArray(value.invoiceDrafts) ? value.invoiceDrafts : [];
   merged.quotes = Array.isArray(value.quotes) ? value.quotes.map((quote) => ({
@@ -406,9 +506,16 @@ export function normaliseSnapshot(value: Partial<ShopSnapshot> | null | undefine
   merged.clothingPromotions = Array.isArray(value.clothingPromotions) ? value.clothingPromotions : [];
   merged.capitalMovements = Array.isArray(value.capitalMovements) ? value.capitalMovements : [];
   merged.approvals = Array.isArray(value.approvals) ? value.approvals : [];
-  merged.financeAccounts = Array.isArray(value.financeAccounts) ? value.financeAccounts : base.financeAccounts;
+  if (Array.isArray(value.financeAccounts)) {
+    const savedByCode = new Map<string, FinanceAccount>(value.financeAccounts.map((account) => [String(account.code), account] as const));
+    const defaultCodes = new Set(base.financeAccounts.map((account) => account.code));
+    merged.financeAccounts = [
+      ...base.financeAccounts.map((account) => savedByCode.get(account.code) || account),
+      ...value.financeAccounts.filter((account) => !defaultCodes.has(String(account.code)))
+    ];
+  } else merged.financeAccounts = base.financeAccounts;
   merged.journalEntries = Array.isArray(value.journalEntries) ? value.journalEntries : [];
-  merged.treasuries = Array.isArray(value.treasuries) ? value.treasuries : base.treasuries;
+  merged.treasuries = Array.isArray(value.treasuries) && value.treasuries.length ? value.treasuries : base.treasuries;
   merged.costCenters = Array.isArray(value.costCenters) ? value.costCenters : [];
   merged.accountingPeriods = Array.isArray(value.accountingPeriods) ? value.accountingPeriods : [];
   merged.vouchers = Array.isArray(value.vouchers) ? value.vouchers : [];
@@ -481,14 +588,23 @@ function addTransaction(state: ShopSnapshot, operation: ShopOperation, type: str
   state.transactions = state.transactions.slice(0, 60);
 }
 
-function addLedger(state: ShopSnapshot, operation: ShopOperation, account: number, amount: number, text: string, date = today()) {
+function operationBranchId(operation: ShopOperation): string | undefined {
+  const payload = operation.payload && typeof operation.payload === "object" ? operation.payload as Record<string, unknown> : {};
+  const nested = [payload.invoice, payload.voucher, payload.expense, payload.entry, payload.record, payload.request, payload.branch]
+    .find((value) => value && typeof value === "object") as Record<string, unknown> | undefined;
+  const branchId = String(payload.branchId || nested?.branchId || "");
+  return branchId || undefined;
+}
+
+function addLedger(state: ShopSnapshot, operation: ShopOperation, account: number, amount: number, text: string, date = today(), branchId?: string) {
   if (!amount) return;
   state.ledger.unshift({
     id: operation.id + "-ledger-" + account,
     a: account as AccountIndex,
     amount,
     date,
-    text
+    text,
+    ...((branchId || operationBranchId(operation)) ? { branchId: branchId || operationBranchId(operation) } : {})
   });
 }
 
@@ -525,18 +641,45 @@ function cashAccountCode(state: ShopSnapshot, index: number) {
   return code;
 }
 
+function paymentLineTreasuryCode(
+  state: ShopSnapshot,
+  part: PaymentPart,
+  incoming: boolean,
+  branchId?: string
+) {
+  const treasuryId = String(part.treasuryId || "").trim();
+  if (!treasuryId) return cashAccountCode(state, Number(part.account));
+  const treasury = state.treasuries.find((entry) => entry.id === treasuryId && entry.active);
+  if (!treasury) throw new Error("الخزينة أو الحساب البنكي المحدد لطريقة الدفع غير موجود أو غير نشط.");
+  const treasuryBranches = treasury.type === "bank" && Array.isArray(treasury.branchIds) && treasury.branchIds.length ? treasury.branchIds : [treasury.branchId];
+  if (branchId && !treasuryBranches.includes(branchId)) throw new Error("الحساب المحدد لطريقة الدفع غير متاح لفرع الفاتورة.");
+  if (incoming ? !treasury.receive : !treasury.issue) {
+    throw new Error(incoming ? "الحساب المحدد لا يسمح بالاستلام." : "الحساب المحدد لا يسمح بالصرف.");
+  }
+  const expectedAccount: AccountIndex = treasury.type === "bank" ? 1 : 0;
+  if (Number(part.account) !== expectedAccount) throw new Error("نوع الحساب المرتبط لا يطابق طريقة الدفع المختارة.");
+  const account = state.financeAccounts.find((entry) => entry.code === treasury.code && entry.active);
+  if (!account || state.financeAccounts.some((entry) => entry.parent === treasury.code && entry.active)) {
+    throw new Error("الحساب المرتبط بالخزينة أو البنك ليس حسابًا تفصيليًا نشطًا.");
+  }
+  return treasury.code;
+}
+
 function postVoucherJournal(state: ShopSnapshot, operation: ShopOperation, voucher: Voucher, partyName: string) {
   const amount = totalOf(voucher.parts, (part) => Number(part) || 0);
   const description = (voucher.code || voucher.id) + " · " + voucher.type + " · " + partyName;
   const note = String(voucher.note || description);
-  const isReceipt = voucher.type === "قبض من عميل";
-  const isSupplierPayment = voucher.type === "صرف لمورد";
-  const cashLines = voucher.parts.flatMap((part, index) => {
-    const value = Math.round(Number(part || 0) * 100) / 100;
+  const isReceipt = voucher.type === "قبض من عميل" || voucher.type === "قبض من مورد";
+  const isSupplierPayment = voucher.type === "صرف لمورد" || voucher.type === "قبض من مورد";
+  const paymentLines: PaymentPart[] = Array.isArray(voucher.paymentLines) && voucher.paymentLines.length
+    ? voucher.paymentLines
+    : voucher.parts.map((part, account): PaymentPart => ({ account: account as AccountIndex, amount: Number(part || 0) }));
+  const cashLines = paymentLines.flatMap((part) => {
+    const value = Math.round(Number(part.amount || 0) * 100) / 100;
     if (value <= 0) return [];
-    const code = cashAccountCode(state, index);
+    const code = paymentLineTreasuryCode(state, part, isReceipt, String(voucher.branchId || "") || undefined);
     return [{
-      account: code, note,
+      account: code, note: String(part.methodName || note),
       debit: isReceipt ? value : 0,
       credit: isReceipt ? 0 : value
     }];
@@ -588,6 +731,64 @@ function reverseVoucherJournal(state: ShopSnapshot, operation: ShopOperation, vo
     reversalOf: original.id,
     autoGenerated: true
   });
+}
+
+
+function postHrmsPayrollAccrualJournal(state: ShopSnapshot, operation: ShopOperation, record: HRMSRecord) {
+  const id = "payroll-accrual:" + record.id;
+  if (state.journalEntries.some((entry) => entry.id === id)) return;
+  const gross = Math.round(Number(record.gross ?? (Number(record.basic || 0) + Number(record.allowances || 0))) * 100) / 100;
+  const net = Math.round(Number(record.net || 0) * 100) / 100;
+  const loanDeductions = Array.isArray(record.loanDeductions) ? record.loanDeductions as Array<{ loanId: string; amount: number }> : [];
+  const loanTotal = Math.round(loanDeductions.reduce((sum, row) => sum + Number(row.amount || 0), 0) * 100) / 100;
+  const otherDeductions = Math.round(Math.max(0, gross - net - loanTotal) * 100) / 100;
+  if (![gross, net, loanTotal, otherDeductions].every(Number.isFinite) || gross <= 0 || net <= 0 || Math.abs(gross - net - loanTotal - otherDeductions) > 0.02) throw new Error("بيانات استحقاق الراتب غير متوازنة.");
+  ensureFinanceAccount(state, "5102", "مصروف الرواتب والأجور", "51");
+  ensureFinanceAccount(state, "2102", "رواتب وأجور مستحقة", "21");
+  if (loanTotal > 0) ensureFinanceAccount(state, "1203", "سلف الموظفين", "12");
+  if (otherDeductions > 0) ensureFinanceAccount(state, "2104", "استقطاعات رواتب مستحقة", "21");
+  const configuredItems = Array.isArray(record.salaryItems) ? record.salaryItems : [];
+  const configuredEarnings = configuredItems.filter(item => item.kind === "earning");
+  const configuredDeductions = configuredItems.filter(item => item.kind === "deduction");
+  const mappedGross = Math.round(configuredEarnings.reduce((sum,item)=>sum+Number(item.amount||0),0)*100)/100;
+  const mappedDeductions = Math.round(configuredDeductions.reduce((sum,item)=>sum+Number(item.amount||0),0)*100)/100;
+  const useMappedAccounts = configuredItems.length > 0 && Math.abs(mappedGross-gross) <= 0.02 && Math.abs(mappedDeductions-otherDeductions) <= 0.02;
+  const grouped = (items: typeof configuredItems, fallback: string) => {
+    const totals = new Map<string,number>();
+    for (const item of items) {
+      const code = String(item.accountCode || fallback);
+      totals.set(code, Math.round(((totals.get(code)||0)+Number(item.amount||0))*100)/100);
+    }
+    return Array.from(totals.entries()).filter(([,amount])=>amount>0);
+  };
+  const description = "استحقاق راتب " + String(record.month || "") + " · " + String(record.employeeId || "");
+  const lines: JournalLine[] = [
+    ...(useMappedAccounts ? grouped(configuredEarnings,"5102").map(([account,amount])=>{
+      if (!state.financeAccounts.some(entry=>entry.code===account&&entry.active)) throw new Error("الحساب المرتبط ببند مستحقات الراتب غير موجود أو موقوف: "+account);
+      return {account,note:description+" · مستحق راتب",debit:amount,credit:0};
+    }) : [{ account: "5102", note: description, debit: gross, credit: 0 }]),
+    { account: "2102", note: description, debit: 0, credit: net },
+    ...(loanTotal > 0 ? [{ account: "1203", note: "تسوية خصم سلفة من الراتب", debit: 0, credit: loanTotal }] : []),
+    ...(useMappedAccounts ? grouped(configuredDeductions,"2104").map(([account,amount])=>{
+      if (!state.financeAccounts.some(entry=>entry.code===account&&entry.active)) throw new Error("الحساب المرتبط ببند استقطاع الراتب غير موجود أو موقوف: "+account);
+      return {account,note:description+" · استقطاع راتب",debit:0,credit:amount};
+    }) : (otherDeductions > 0 ? [{ account: "2104", note: "استقطاعات أخرى من الراتب", debit: 0, credit: otherDeductions }] : []))
+  ];
+  appendBalancedJournal(state, { id, no: "HR-AC-" + String(record.id).slice(0, 14), date: String(record.dueDate || today()), description, source: "استحقاق رواتب", lines, total: gross, status: "تمت", createdAt: operation.createdAt || nowIso() });
+  state.exp += gross;
+}
+
+function postHrmsPayrollSettlementJournal(state: ShopSnapshot, operation: ShopOperation, accountIndex: number, amount: number, description: string) {
+  const cashCode = ["1101", "1102", "1103"][accountIndex];
+  if (!cashCode || !Number.isFinite(amount) || amount <= 0) throw new Error("حساب صرف الراتب أو المبلغ غير صحيح.");
+  ensureFinanceAccount(state, "2102", "رواتب وأجور مستحقة", "21");
+  const cashAccount = state.financeAccounts.find((entry) => entry.code === cashCode && entry.active);
+  const payableAccount = state.financeAccounts.find((entry) => entry.code === "2102" && entry.active);
+  if (!cashAccount || !payableAccount) throw new Error("حساب الرواتب المستحقة أو حساب الصرف غير موجود أو موقوف.");
+  appendBalancedJournal(state, { id: operation.id, no: "HR-PAY-" + operation.id.slice(0, 12), date: today(), description, source: "صرف رواتب", lines: [
+    { account: "2102", note: description, debit: amount, credit: 0 },
+    { account: cashCode, note: description, debit: 0, credit: amount }
+  ], total: amount, status: "تمت", createdAt: operation.createdAt || nowIso() });
 }
 
 function postHrmsCashJournal(state: ShopSnapshot, operation: ShopOperation, accountIndex: number, amount: number, debitAccountCode: string, description: string) {
@@ -785,15 +986,104 @@ function addStockMovement(state: ShopSnapshot, operation: ShopOperation, item: S
   });
 }
 
-function addPartyMovement(state: ShopSnapshot, operation: ShopOperation, party: Party, amount: number, type: string, date = today()) {
+function nextStockRequestCode(state: ShopSnapshot, date: string): string {
+  const prefix = String(date || today()).slice(2, 4) + "-1-";
+  const used = state.stockRequests.map((request) => String(request.code || ""))
+    .filter((code) => code.startsWith(prefix))
+    .map((code) => Number(code.slice(prefix.length)))
+    .filter((value) => Number.isSafeInteger(value) && value > 0);
+  return prefix + String(Math.max(0, ...used) + 1).padStart(6, "0");
+}
+
+function getReservedStock(state: ShopSnapshot, branchId: string, itemId: string, variantId?: string, excludeTransferId?: string): number {
+  const pendingStatuses = ["في انتظار الإذن", "تمت الموافقة جزئياً"];
+  const requestReserved = state.stockRequests
+    .filter((request) => !request.transferId && request.branchId === branchId && request.type === "صرف" && pendingStatuses.includes(request.status))
+    .reduce((total, request) => total + request.lines
+      .filter((line) => line.itemId === itemId && (!variantId || String(line.variantId || "") === variantId))
+      .reduce((lineTotal, line) => lineTotal + Math.max(0, Number(line.quantity) - Number(line.approvedQuantity || 0)), 0), 0);
+  const transferReserved = state.moves
+    .filter((move) => move.name === "تحويلات بين الفروع" && move.status === "بانتظار الموافقة" && move.fromBranchId === branchId && move.id !== excludeTransferId)
+    .reduce((total, move) => total + (move.lines || [])
+      .filter((line) => line.itemId === itemId && (!variantId || String(line.variantId || "") === variantId))
+      .reduce((lineTotal, line) => lineTotal + Number(line.quantity || 0), 0), 0);
+  return requestReserved + transferReserved;
+}
+
+function postWarehouseTransfer(state: ShopSnapshot, operation: ShopOperation, document: StockMove) {
+  if (!document.fromBranchId || !document.toBranchId || !Array.isArray(document.lines) || !document.lines.length) {
+    throw new Error("بيانات مستند التحويل غير مكتملة.");
+  }
+  const totals = new Map<string, number>();
+  document.lines.forEach((line) => {
+    const key = line.itemId + "::" + String(line.variantId || "");
+    totals.set(key, (totals.get(key) || 0) + Number(line.quantity || 0));
+  });
+  totals.forEach((quantity, key) => {
+    const [itemId, variantId] = key.split("::");
+    const item = findItem(state, itemId);
+    const variant = variantId ? item.variants?.find((entry) => entry.id === variantId && !entry.off) : undefined;
+    if (variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف أثناء اعتماد التحويل: " + item.n);
+    const available = Number((variant ? variant.stock : item.stock)[document.fromBranchId!] || 0);
+    const reserved = getReservedStock(state, document.fromBranchId!, item.id, variant?.id, document.id);
+    if (available - reserved < quantity) throw new Error("الرصيد لم يعد كافياً لاعتماد تحويل الصنف: " + item.n);
+  });
+  document.lines.forEach((line) => {
+    const item = findItem(state, line.itemId);
+    const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId && !entry.off) : undefined;
+    if (item.kind === "service") throw new Error("لا يمكن تحويل خدمة كمخزون: " + item.n);
+    const stock = variant ? variant.stock : item.stock;
+    stock[document.fromBranchId!] = Number(stock[document.fromBranchId!] || 0) - Number(line.quantity);
+    stock[document.toBranchId!] = Number(stock[document.toBranchId!] || 0) + Number(line.quantity);
+    if (variant) {
+      item.stock[document.fromBranchId!] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[document.fromBranchId!] || 0), 0);
+      item.stock[document.toBranchId!] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[document.toBranchId!] || 0), 0);
+    }
+    const detail = (line.variantLabel ? " · " + line.variantLabel : "") + " · من " + document.fromBranchId + " إلى " + document.toBranchId;
+    addStockMovement(state, operation, item, document.fromBranchId!, -Number(line.quantity), "تحويل صادر", (document.note ? document.note + " · " : "") + detail, document.date, document.id);
+    addStockMovement(state, operation, item, document.toBranchId!, Number(line.quantity), "تحويل وارد", (document.note ? document.note + " · " : "") + detail, document.date, document.id);
+  });
+  document.status = "تمت";
+}
+
+function primaryBranchId(state: ShopSnapshot): string {
+  return state.branches.find((branch) => branch.primary && !branch.off)?.id || state.branches.find((branch) => !branch.off)?.id || "";
+}
+
+function partyBalanceForBranch(state: ShopSnapshot, party: Party, branchId?: string): number {
+  const target = String(branchId || party.branchId || primaryBranchId(state));
+  const balances = party.balancesByBranch;
+  if (balances && Object.prototype.hasOwnProperty.call(balances, target)) return Number(balances[target] || 0);
+  if (!balances || !Object.keys(balances).length) {
+    const legacyBranch = String(party.branchId || primaryBranchId(state));
+    return target === legacyBranch ? Number(party.bal || 0) : 0;
+  }
+  return 0;
+}
+
+function changePartyBalance(state: ShopSnapshot, party: Party, branchId: string | undefined, delta: number) {
+  const target = String(branchId || party.branchId || primaryBranchId(state));
+  const balances: Record<string, number> = { ...(party.balancesByBranch || {}) };
+  if (!Object.keys(balances).length) {
+    const legacyBranch = String(party.branchId || primaryBranchId(state));
+    if (legacyBranch) balances[legacyBranch] = Number(party.bal || 0);
+  }
+  balances[target] = Math.round((Number(balances[target] || 0) + delta) * 100) / 100;
+  party.balancesByBranch = balances;
+  party.bal = Math.round(Object.values(balances).reduce((sum, value) => sum + Number(value || 0), 0) * 100) / 100;
+}
+
+function addPartyMovement(state: ShopSnapshot, operation: ShopOperation, party: Party, amount: number, type: string, date = today(), branchId?: string) {
   if (!amount) return;
+  const movementBranchId = String(branchId || party.branchId || primaryBranchId(state));
   state.partyLog.unshift({
     id: operation.id + "-party",
     date,
     partyId: party.id,
+    ...(movementBranchId ? { branchId: movementBranchId } : {}),
     type,
     amount,
-    after: party.bal
+    after: partyBalanceForBranch(state, party, movementBranchId)
   });
 }
 
@@ -869,12 +1159,63 @@ function findItem(state: ShopSnapshot, id: string, includeOff = false) {
   return item;
 }
 
+function resolveItemUnit(item: ShopItem, unitId?: string) {
+  if (!unitId || unitId === "base") {
+    return { id: undefined, name: String(item.unit || "قطعة"), factor: 1, barcode: String(item.bar || "") };
+  }
+  const unit = (item.units || []).find((entry) => entry.id === unitId);
+  if (!unit) throw new Error("وحدة الصنف المحددة غير موجودة؛ حدّث بيانات المنتج واختر وحدة صحيحة.");
+  return { id: unit.id, name: unit.name, factor: Number(unit.conversionFactor), barcode: unit.barcode };
+}
+
+function normalizeItemUnitLine(item: ShopItem, line: InvoiceLine): InvoiceLine {
+  if (line.unitId) {
+    const unit = resolveItemUnit(item, line.unitId);
+    return { ...line, unitId: unit.id, unit: unit.name, unitFactor: unit.factor, unitBarcode: unit.barcode };
+  }
+  const matching = (item.units || []).find((entry) => entry.name === line.unit);
+  if (matching) {
+    const unit = resolveItemUnit(item, matching.id);
+    return { ...line, unitId: unit.id, unit: unit.name, unitFactor: unit.factor, unitBarcode: unit.barcode };
+  }
+  // Older invoices/quotes stored only a free-text unit. Keep their historical
+  // display, but treat them as base-unit quantities; new UI paths always send unitId.
+  return { ...line, unit: String(line.unit || item.unit || "قطعة"), unitFactor: 1, unitBarcode: String(item.bar || "") };
+}
+
 function findParty(state: ShopSnapshot, id: string, kind?: 0 | 1, includeOff = false) {
   const party = state.parties.find((entry) => entry.id === id && (includeOff || !entry.off));
   if (!party || (kind !== undefined && party.c !== kind)) throw new Error("الحساب غير موجود أو نوعه غير صحيح.");
   return party;
 }
 
+
+function normalizeCostCenterAllocations(
+  state: ShopSnapshot,
+  value: unknown,
+  legacyCenterId = ""
+): CostCenterAllocation[] | undefined {
+  const accounting = state.systemSettings.preferences?.accounting;
+  const enabled = Boolean(accounting && typeof accounting === "object" && (accounting as Record<string, unknown>).enableCostCenters === true);
+  const input = Array.isArray(value) ? value as Array<Record<string, unknown>> : [];
+  const rows = input.length ? input : legacyCenterId ? [{ costCenterId: legacyCenterId, percentage: 100 }] : [];
+  if (!rows.length) return undefined;
+  if (!enabled) throw new Error("مراكز التكلفة غير مفعّلة في إعدادات المحاسبة.");
+  if (rows.length > 20) throw new Error("لا يمكن توزيع المستند على أكثر من 20 مركز تكلفة.");
+  const seen = new Set<string>();
+  const allocations = rows.map((row) => {
+    const costCenterId = String(row.costCenterId || "").trim();
+    const percentage = Number(row.percentage);
+    if (!costCenterId || seen.has(costCenterId)) throw new Error("اختر مراكز تكلفة مختلفة وصحيحة.");
+    if (!Number.isFinite(percentage) || percentage <= 0 || percentage > 100) throw new Error("نسبة تحميل مركز التكلفة يجب أن تكون أكبر من صفر ولا تتجاوز 100%.");
+    if (!state.costCenters.some((center) => center.id === costCenterId && center.active)) throw new Error("مركز التكلفة غير موجود أو موقوف.");
+    seen.add(costCenterId);
+    return { costCenterId, percentage: Math.round(percentage * 100) / 100 };
+  });
+  const total = allocations.reduce((sum, row) => sum + row.percentage, 0);
+  if (Math.abs(total - 100) > 0.01) throw new Error("يجب أن يساوي إجمالي نسب تحميل مراكز التكلفة 100%.");
+  return allocations;
+}
 
 function postInvoiceJournal(
   state: ShopSnapshot,
@@ -884,7 +1225,7 @@ function postInvoiceJournal(
   isSale: boolean,
   isReturn: boolean,
   account: number,
-  paymentParts: Array<{ account: number; amount: number }> | null,
+  paymentParts: PaymentPart[] | null,
   outstanding: number,
   date: string
 ) {
@@ -897,7 +1238,7 @@ function postInvoiceJournal(
     const roundedCredit = Math.round(credit * 100) / 100;
     if (!Number.isFinite(roundedDebit) || !Number.isFinite(roundedCredit) || roundedDebit < 0 || roundedCredit < 0 ||
         (roundedDebit > 0 && roundedCredit > 0)) throw new Error("تعذر إنشاء قيد الفاتورة: راجع قيم الحسابات.");
-    if (roundedDebit || roundedCredit) lines.push({ account: code, note, debit: roundedDebit, credit: roundedCredit });
+    if (roundedDebit || roundedCredit) lines.push({ account: code, note, debit: roundedDebit, credit: roundedCredit, ...(doc.costCenterAllocations?.length ? { costCenterAllocations: doc.costCenterAllocations } : {}) });
   };
   const cashCode = (index: number) => {
     const code = ["1101", "1102", "1103"][index];
@@ -921,7 +1262,17 @@ function postInvoiceJournal(
   const revenueCode = () => {
     ensureFinanceAccount(state, "4", "الإيرادات", "");
     ensureFinanceAccount(state, "41", "إيرادات النشاط", "4");
+    if (doc.salesAccountCode) {
+      const selected = state.financeAccounts.find((entry) => entry.code === doc.salesAccountCode && entry.active && entry.code.startsWith("4") && !state.financeAccounts.some((child) => child.parent === entry.code));
+      if (!selected) throw new Error("حساب المبيعات المحدد غير موجود أو غير نشط أو ليس حسابًا فرعيًا للإيرادات.");
+      return selected.code;
+    }
     return ensureFinanceAccount(state, "4101", "مبيعات البضائع", "41").code;
+  };
+  const discountCode = () => {
+    ensureFinanceAccount(state, "4", "الإيرادات", "");
+    ensureFinanceAccount(state, "41", "إيرادات النشاط", "4");
+    return ensureFinanceAccount(state, "4103", "خصومات المبيعات", "41").code;
   };
   const salesReturnCode = () => {
     ensureFinanceAccount(state, "4", "الإيرادات", "");
@@ -952,7 +1303,7 @@ function postInvoiceJournal(
     if (paymentParts) {
       for (const part of paymentParts) {
         const value = Math.round(Number(part.amount) * 100) / 100;
-        if (value > 0) add(cashCode(Number(part.account)), note, value, 0);
+        if (value > 0) add(paymentLineTreasuryCode(state, part, true, doc.branchId), note + (part.methodName ? " · " + part.methodName : ""), value, 0);
       }
       if (outstanding > 0) add(customerCode(), note + " · آجل", outstanding, 0);
     } else if (account >= 0) {
@@ -960,17 +1311,26 @@ function postInvoiceJournal(
     } else {
       add(customerCode(), note + " · آجل", amount, 0);
     }
-    if (net > 0) add(revenueCode(), note, 0, net);
+    const discount = Math.min(Math.max(0, Number(doc.disc || 0)), Math.max(0, net));
+    if (net > 0) add(revenueCode(), note, 0, net + (doc.accountingDiscountEnabled ? discount : 0));
+    if (doc.accountingDiscountEnabled && discount > 0) add(discountCode(), note + " · خصم محاسبي", discount, 0);
     if (tax > 0) add(taxCode(), note, 0, tax);
     if (cost > 0) {
       add(costCode(), note + " · تكلفة", cost, 0);
       add(inventoryCode(), note + " · مخزون", 0, cost);
     }
   } else if (isSale && isReturn) {
-    if (net > 0) add(salesReturnCode(), note, net, 0);
+    const discount = Math.min(Math.max(0, Number(doc.disc || 0)), Math.max(0, net));
+    if (net > 0) add(salesReturnCode(), note, net + (doc.accountingDiscountEnabled ? discount : 0), 0);
+    if (doc.accountingDiscountEnabled && discount > 0) add(discountCode(), note + " · عكس الخصم المحاسبي", 0, discount);
     if (tax > 0) add(taxCode(), note + " · عكس الضريبة", tax, 0);
     const cashRefund = Math.max(0, amount - Number(doc.returnDueOffset || 0));
-    if (cashRefund > 0 && account >= 0) add(cashCode(account), note + " · رد نقدي", 0, cashRefund);
+    if (cashRefund > 0 && paymentParts) {
+      for (const part of paymentParts) {
+        const value = Math.round(Number(part.amount) * 100) / 100;
+        if (value > 0) add(paymentLineTreasuryCode(state, part, false, doc.branchId), note + " · رد نقدي" + (part.methodName ? " · " + part.methodName : ""), 0, value);
+      }
+    } else if (cashRefund > 0 && account >= 0) add(cashCode(account), note + " · رد نقدي", 0, cashRefund);
     if (Number(doc.returnDueOffset || 0) > 0 || account < 0) {
       add(customerCode(), note + " · تسوية رصيد العميل", 0, account < 0 ? amount : Number(doc.returnDueOffset || 0));
     }
@@ -981,7 +1341,13 @@ function postInvoiceJournal(
   } else if (!isSale && !isReturn) {
     if (net > 0) add(inventoryCode(), note, net, 0);
     if (tax > 0) add(inputTaxCode(), note + " · ضريبة مدخلات", tax, 0);
-    if (account >= 0) add(cashCode(account), note, 0, amount);
+    if (paymentParts) {
+      for (const part of paymentParts) {
+        const value = Math.round(Number(part.amount) * 100) / 100;
+        if (value > 0) add(paymentLineTreasuryCode(state, part, false, doc.branchId), note + (part.methodName ? " · " + part.methodName : ""), 0, value);
+      }
+      if (outstanding > 0) add(supplierCode(), note + " · آجل", 0, outstanding);
+    } else if (account >= 0) add(cashCode(account), note, 0, amount);
     else add(supplierCode(), note + " · آجل", 0, amount);
   } else {
     const cashReceipt = Math.max(0, amount - Number(doc.returnDueOffset || 0));
@@ -1008,6 +1374,7 @@ function postInvoiceJournal(
     date,
     description: note,
     source: "فاتورة",
+    branchId: doc.branchId,
     lines,
     total: debitTotal,
     status: "تمت",
@@ -1378,26 +1745,238 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
     case "shift.open": {
       const cashier = String(payload.cashier || "").trim();
       const branchId = String(payload.branchId || "");
-      const openingCash = Number(payload.openingCash);
+      const openingCash = Math.round(Number(payload.openingCash) * 100) / 100;
       if (!cashier) throw new Error("اسم الكاشير مطلوب.");
       if (!state.branches.some((branch) => branch.id === branchId && !branch.off)) throw new Error("اختر فرعًا نشطًا.");
       if (!Number.isFinite(openingCash) || openingCash < 0) throw new Error("عهدة بداية الوردية غير صحيحة.");
-      if (state.cashierShifts.some((shift) => shift.cashier === cashier && shift.branchId === branchId && shift.status === "مفتوحة")) throw new Error("لدى هذا الكاشير وردية مفتوحة بالفعل في الفرع.");
-      state.cashierShifts.unshift({ id: String(payload.shiftId || operation.id), cashier, branchId, openingCash, openedAt: opDate, status: "مفتوحة" });
+      const cashierUser = state.users.find((user) => user.user === cashier || user.n === cashier);
+      const cashierAliases = new Set([cashier, cashierUser?.user || "", cashierUser?.n || ""].filter(Boolean));
+      if (state.cashierShifts.some((shift) => cashierAliases.has(shift.cashier) && shift.branchId === branchId && shift.status === "مفتوحة")) throw new Error("لدى هذا الكاشير وردية مفتوحة بالفعل في الفرع.");
+      const shiftId = String(payload.shiftId || operation.id);
+      const deviceId = String(payload.deviceId || "");
+      const posTreasuryId = String(payload.posTreasuryId || "");
+      const posConfig = state.systemSettings.preferences?.pos;
+      const devices = posConfig && typeof posConfig === "object" && !Array.isArray(posConfig)
+        ? (Array.isArray((posConfig as Record<string, unknown>).devices) ? (posConfig as Record<string, unknown>).devices as Array<Record<string, unknown>> : [])
+        : [];
+      let deviceName = String(payload.deviceName || "");
+      let deviceMode: "custody" | "drawer" = "custody";
+      let posTreasuryName = "";
+      let openingTreasuryName = "";
+      if (devices.some((device) => device.active !== false)) {
+        const device = devices.find((entry) => entry.id === deviceId && entry.active !== false && entry.branchId === branchId);
+        if (!device) throw new Error("اختر جهاز نقاط بيع نشطًا ومخصصًا للفرع.");
+        if (state.cashierShifts.some((shift) => shift.deviceId === deviceId && shift.status === "مفتوحة")) throw new Error("يوجد بالفعل جلسة مفتوحة على جهاز نقاط البيع المحدد.");
+        if (devices.some((entry) => entry.id !== deviceId && entry.active !== false && String(entry.treasuryId || "") === posTreasuryId)) throw new Error("صندوق نقاط البيع مرتبط بجهاز آخر بالفعل.");
+        if (String(device.treasuryId || "") !== posTreasuryId) throw new Error("خزينة جهاز نقاط البيع لا تطابق إعداد الجهاز.");
+        deviceName = String(device.name || deviceName);
+        deviceMode = device.sessionMode === "drawer" || device.mode === "drawer" ? "drawer" : "custody";
+        const previousDeviceShift = deviceMode === "drawer"
+          ? state.cashierShifts
+              .filter((entry) => entry.deviceId === deviceId && entry.branchId === branchId && entry.status === "مغلقة" && Number.isFinite(Number(entry.closingCash)))
+              .sort((a, b) => Date.parse(String(b.closedAt || b.openedAt)) - Date.parse(String(a.closedAt || a.openedAt)))[0]
+          : undefined;
+        const carriedDrawerCash = previousDeviceShift?.deviceMode === "drawer"
+          ? Math.round(Number(previousDeviceShift.drawerCarryForward ?? previousDeviceShift.closingCash ?? 0) * 100) / 100
+          : null;
+        if (carriedDrawerCash !== null && Math.abs(openingCash - carriedDrawerCash) > 0.01) {
+          throw new Error("وضع الدرج النقدي يتطلب ترحيل رصيد الجلسة السابقة كما هو: " + carriedDrawerCash.toFixed(2));
+        }
+        const till = state.treasuries.find((entry) => entry.id === posTreasuryId && entry.active && entry.branchId === branchId);
+        if (!till || till.type !== "cash" || !till.receive || !till.issue) throw new Error("اربط جهاز نقاط البيع بخزينة نقدية نشطة تسمح بالاستلام والصرف.");
+        if (till.category !== "pos") throw new Error("الخزينة المرتبطة بالجهاز يجب أن تكون من نوع صناديق نقاط البيع.");
+        if (devices.some((entry) => entry.id !== deviceId && entry.active !== false && state.treasuries.some((treasury) => treasury.id === String(entry.treasuryId || "") && treasury.code === till.code))) throw new Error("كل جهاز نقاط بيع يحتاج حسابًا محاسبيًا مستقلًا.");
+        posTreasuryName = till.name;
+        if (openingCash > 0 && carriedDrawerCash === null) {
+          if (openingCash > state.balances[0] + 0.001) throw new Error("رصيد الخزينة النقدية لا يكفي لصرف عهدة بداية الوردية.");
+          const openingTreasuryId = String(payload.openingTreasuryId || "");
+          const source = state.treasuries.find((entry) => entry.id === openingTreasuryId && entry.active && entry.branchId === branchId);
+          if (!source || source.type !== "cash" || !source.issue || source.id === till.id || source.category === "pos") throw new Error("اختر خزينة نقدية مصدرًا لعهدة البداية.");
+          const sourceCode = paymentLineTreasuryCode(state, { account: 0, amount: openingCash, treasuryId: source.id }, false, branchId);
+          const tillCode = paymentLineTreasuryCode(state, { account: 0, amount: openingCash, treasuryId: till.id }, true, branchId);
+          if (sourceCode === tillCode) throw new Error("يجب ربط صندوق نقاط البيع بحساب محاسبي مختلف عن خزينة مصدر العهدة.");
+          openingTreasuryName = source.name;
+          appendBalancedJournal(state, {
+            id: "shift-opening:" + shiftId, no: "POS-OPEN-" + shiftId.slice(-10),
+            date: today(), description: "تحويل عهدة بداية الوردية إلى " + till.name,
+            source: "فتح وردية نقاط البيع",
+            sourceDocumentId: shiftId,
+            lines: [
+              { account: tillCode, note: "عهدة بداية جهاز " + deviceName, debit: openingCash, credit: 0 },
+              { account: sourceCode, note: "تحويل من " + source.name, debit: 0, credit: openingCash }
+            ],
+            total: openingCash, status: "تمت", createdAt: opDate, autoGenerated: true
+          });
+        }
+      } else if (deviceId || posTreasuryId) {
+        throw new Error("لا يوجد جهاز نقاط بيع نشط مطابق للإعدادات.");
+      }
+      state.cashierShifts.unshift({
+        id: shiftId, code: String(payload.code || "POS-" + String(state.cashierShifts.length + 1).padStart(6, "0")),
+        cashier, branchId, openingCash, openedAt: opDate, status: "مفتوحة",
+        ...(deviceId ? { deviceId, deviceName, deviceMode, posTreasuryId, posTreasuryName, openingTreasuryId: String(payload.openingTreasuryId || ""), openingTreasuryName } : {})
+      });
+      break;
+    }
+    case "shift.cash.transfer": {
+      const shift = state.cashierShifts.find((entry) => entry.id === String(payload.shiftId || "") && entry.status === "مفتوحة");
+      if (!shift || !shift.posTreasuryId) throw new Error("لا توجد جلسة مفتوحة مرتبطة بصندوق نقاط البيع.");
+      const kind = payload.kind === "استلام نقدي" ? "استلام نقدي" : payload.kind === "تسليم نقدي" ? "تسليم نقدي" : "";
+      if (!kind) throw new Error("نوع حركة الصندوق غير صحيح.");
+      const amount = Math.round(Number(payload.amount) * 100) / 100;
+      requirePositive(amount, "مبلغ حركة الصندوق");
+      const branchId = String(payload.branchId || shift.branchId);
+      if (branchId !== shift.branchId) throw new Error("لا يمكن تسجيل حركة صندوق على فرع مختلف عن الجلسة.");
+      const till = state.treasuries.find((entry) => entry.id === shift.posTreasuryId && entry.active && entry.branchId === shift.branchId && entry.type === "cash" && entry.category === "pos");
+      if (!till) throw new Error("صندوق جهاز نقاط البيع غير متاح.");
+      const external = state.treasuries.find((entry) => entry.id === String(payload.treasuryId || "") && entry.active &&
+        (entry.type === "bank" ? (Array.isArray(entry.branchIds) && entry.branchIds.length ? entry.branchIds : [entry.branchId]).includes(shift.branchId) : entry.branchId === shift.branchId) &&
+        entry.id !== till.id && entry.category !== "pos" && ["cash","bank"].includes(entry.type));
+      if (!external) throw new Error("اختر خزينة أو حسابًا بنكيًا نشطًا تابعًا للفرع.");
+      if (kind === "استلام نقدي" && !external.issue) throw new Error("الحساب المحدد لا يسمح بصرف المبلغ إلى درج نقاط البيع.");
+      if (kind === "تسليم نقدي" && !external.receive) throw new Error("وجهة التسليم لا تسمح باستلام النقدية.");
+      const from = kind === "استلام نقدي" ? external : till;
+      const to = kind === "استلام نقدي" ? till : external;
+      const fromAccount: AccountIndex = from.type === "bank" ? 1 : 0;
+      const toAccount: AccountIndex = to.type === "bank" ? 1 : 0;
+      if (amount > Number(state.balances[fromAccount] || 0) + 0.001) throw new Error("رصيد الحساب المصدر لا يكفي لتنفيذ حركة النقدية.");
+      const fromCode = paymentLineTreasuryCode(state, { account: fromAccount, amount, treasuryId: from.id }, false, shift.branchId);
+      const toCode = paymentLineTreasuryCode(state, { account: toAccount, amount, treasuryId: to.id }, true, shift.branchId);
+      if (fromCode === toCode) throw new Error("لا يمكن التحويل بين صندوقين مرتبطين بنفس الحساب المحاسبي.");
+      const note = String(payload.note || "").trim().slice(0, 250);
+      appendBalancedJournal(state, {
+        id: "shift-cash-movement:" + operation.id, no: "POS-CASH-" + operation.id.slice(-12),
+        date: today(), branchId: shift.branchId,
+        description: (kind === "استلام نقدي" ? "استلام نقدية إلى درج " : "تسليم نقدية من درج ") + (shift.deviceName || shift.cashier),
+        source: "حركة نقدية أثناء جلسة نقاط البيع", sourceDocumentId: shift.id,
+        lines: [
+          { account: toCode, note: kind === "استلام نقدي" ? "تغذية درج نقاط البيع من " + external.name : "تسليم النقدية إلى " + external.name, debit: amount, credit: 0 },
+          { account: fromCode, note: kind === "استلام نقدي" ? "صرف من " + external.name : "صرف من درج نقاط البيع", debit: 0, credit: amount }
+        ],
+        total: amount, status: "تمت", createdAt: opDate, autoGenerated: true
+      });
+      state.balances[fromAccount] = Math.round((Number(state.balances[fromAccount] || 0) - amount) * 100) / 100;
+      state.balances[toAccount] = Math.round((Number(state.balances[toAccount] || 0) + amount) * 100) / 100;
+      addLedger(state, { ...operation, id: operation.id + "-from" }, fromAccount, -amount, (kind === "استلام نقدي" ? "استلام إلى الدرج من " : "تسليم من الدرج إلى ") + external.name, today(), shift.branchId);
+      addLedger(state, { ...operation, id: operation.id + "-to" }, toAccount, amount, (kind === "استلام نقدي" ? "استلام نقدية إلى الدرج من " : "استلام تسليم الدرج في ") + external.name, today(), shift.branchId);
+      addTransaction(state, operation, kind, note || external.name, toAccount, amount);
+      shift.cashMovements = [...(shift.cashMovements || []), { id: operation.id, kind, amount, note, treasuryId: external.id, treasuryName: external.name, createdAt: opDate }];
       break;
     }
     case "shift.close": {
       const shift = state.cashierShifts.find((entry) => entry.id === String(payload.shiftId || ""));
-      const closingCash = Number(payload.closingCash);
+      const closingCash = Math.round(Number(payload.closingCash) * 100) / 100;
       if (!shift || shift.status !== "مفتوحة") throw new Error("الوردية غير موجودة أو مغلقة بالفعل.");
       if (!Number.isFinite(closingCash) || closingCash < 0) throw new Error("النقدية الفعلية غير صحيحة.");
-      const cashMovements = state.docs.filter((doc) => doc.shiftId === shift.id).reduce((total, doc) => {
+      const invoiceCashMovements = state.docs.filter((doc) => doc.shiftId === shift.id && doc.status !== "cancelled" && !doc.cancelledAt).reduce((total, doc) => {
         const cashAmount = Array.isArray(doc.paymentParts)
-          ? doc.paymentParts.filter((part) => part.account === 0).reduce((sum, part) => sum + Number(part.amount || 0), 0)
-          : (Number(doc.pay) === 0 ? Number(doc.paidAmount ?? doc.total ?? 0) : 0);
+          ? doc.paymentParts.filter((part) => Number(part.account) === 0 && (!shift.posTreasuryId || !part.treasuryId || part.treasuryId === shift.posTreasuryId)).reduce((sum, part) => sum + Number(part.amount || 0), 0)
+          : (Number(doc.pay) === 0 ? Math.max(0, Number(doc.paidAmount ?? doc.total ?? 0) - (doc.name === "مرتجع مبيعات" ? Number(doc.returnDueOffset || 0) : 0)) : 0);
         return total + (doc.name === "مرتجع مبيعات" ? -cashAmount : cashAmount);
       }, 0);
-      const expectedCash = Math.round((shift.openingCash + cashMovements) * 100) / 100;
+      const voucherCashMovements = state.vouchers.filter((voucher) => voucher.shiftId === shift.id && !voucher.off && !voucher.cancelledAt)
+        .reduce((total, voucher) => {
+          const cashAmount = Array.isArray(voucher.paymentLines) && voucher.paymentLines.length
+            ? voucher.paymentLines.filter((part) => Number(part.account) === 0 && (!shift.posTreasuryId || !part.treasuryId || part.treasuryId === shift.posTreasuryId)).reduce((sum, part) => sum + Number(part.amount || 0), 0)
+            : Number(voucher.parts?.[0] || 0);
+          return total + (voucher.type === "قبض من عميل" ? cashAmount : voucher.type === "رد لعميل" ? -cashAmount : 0);
+        }, 0);
+      const expenseCashMovements = state.expenses.filter((expense) => expense.shiftId === shift.id && !expense.cancelledAt && Number(expense.account) === 0 &&
+        (!shift.posTreasuryId || !expense.treasuryId || expense.treasuryId === shift.posTreasuryId))
+        .reduce((total, expense) => total + (expense.kind === "مصروف" ? -Number(expense.total || expense.amount || 0) : Number(expense.total || expense.amount || 0)), 0);
+      const manualCashMovements = (shift.cashMovements || []).reduce((total, movement) =>
+        total + (movement.kind === "استلام نقدي" ? Number(movement.amount || 0) : -Number(movement.amount || 0)), 0);
+      const expectedCash = Math.round((shift.openingCash + invoiceCashMovements + voucherCashMovements + expenseCashMovements + manualCashMovements) * 100) / 100;
+      const posSettings = state.systemSettings.preferences?.pos && typeof state.systemSettings.preferences.pos === "object"
+        ? state.systemSettings.preferences.pos as Record<string, unknown>
+        : {};
+      const rawShortageLimit = posSettings.maxShortagePerSession;
+      const shortageLimit = rawShortageLimit === "" || rawShortageLimit === undefined || rawShortageLimit === null ? 0 : Number(rawShortageLimit);
+      const shortageAmount = Math.max(0, Math.round((expectedCash - closingCash) * 100) / 100);
+      if (Number.isFinite(shortageLimit) && shortageLimit > 0 && shortageAmount > shortageLimit + 0.009) {
+        throw new Error("عجز الجلسة " + shortageAmount.toFixed(2) + " يتجاوز الحد الأقصى المسموح " + shortageLimit.toFixed(2) + ".");
+      }
+      const rawSettlements = Array.isArray(payload.settlements) ? payload.settlements as Array<{ treasuryId?: string; amount?: number }> : [];
+      if (shift.posTreasuryId) {
+        const isDrawer = shift.deviceMode === "drawer";
+        const requestedSettlementTotal = Math.round(rawSettlements.reduce((sum, item) => sum + Number(item.amount || 0), 0) * 100) / 100;
+        if ((!isDrawer && Math.abs(requestedSettlementTotal - closingCash) > 0.01) || (isDrawer && requestedSettlementTotal > closingCash + 0.01)) {
+          throw new Error(isDrawer ? "مجموع التسليم لا يمكن أن يتجاوز النقدية الفعلية الموجودة في الدرج." : "يجب توزيع كامل النقدية الفعلية على الخزائن أو البنوك أو عهد الموظفين.");
+        }
+        const source = state.treasuries.find((entry) => entry.id === shift.posTreasuryId && entry.active && entry.branchId === shift.branchId);
+        if (!source || source.type !== "cash" || !source.issue) throw new Error("خزينة جهاز نقاط البيع غير متاحة للصرف.");
+        const sourceCode = paymentLineTreasuryCode(state, { account: 0, amount: closingCash, treasuryId: source.id }, false, shift.branchId);
+        const variance = Math.round((closingCash - expectedCash) * 100) / 100;
+        if (variance < -0.01) {
+          const shortage = Math.abs(variance);
+          const expenseCode = ensureFinanceAccount(state, "5104", "عجز عهدة نقاط البيع", "51").code;
+          appendBalancedJournal(state, {
+            id: "shift-variance:" + shift.id, no: "POS-VAR-" + shift.id.slice(-10),
+            date: today(), branchId: shift.branchId, description: "عجز عهدة وردية " + (shift.code || shift.id),
+            source: "تسوية فروق نقاط البيع", sourceDocumentId: shift.id,
+            lines: [
+              { account: expenseCode, note: "عجز نقدية جهاز نقاط البيع", debit: shortage, credit: 0 },
+              { account: sourceCode, note: "عجز عهدة جهاز نقاط البيع", debit: 0, credit: shortage }
+            ],
+            total: shortage, status: "تمت", createdAt: opDate, autoGenerated: true
+          });
+          state.balances[0] -= shortage;
+          addLedger(state, { ...operation, id: operation.id + "-variance" }, 0, -shortage, "عجز عهدة نقاط البيع · " + (shift.code || shift.id), today(), shift.branchId);
+        } else if (variance > 0.01) {
+          const overage = variance;
+          const revenueCode = ensureFinanceAccount(state, "4104", "زيادة عهدة نقاط البيع", "41").code;
+          appendBalancedJournal(state, {
+            id: "shift-variance:" + shift.id, no: "POS-VAR-" + shift.id.slice(-10),
+            date: today(), branchId: shift.branchId, description: "زيادة عهدة وردية " + (shift.code || shift.id),
+            source: "تسوية فروق نقاط البيع", sourceDocumentId: shift.id,
+            lines: [
+              { account: sourceCode, note: "زيادة نقدية جهاز نقاط البيع", debit: overage, credit: 0 },
+              { account: revenueCode, note: "زيادة عهدة نقاط البيع", debit: 0, credit: overage }
+            ],
+            total: overage, status: "تمت", createdAt: opDate, autoGenerated: true
+          });
+          state.balances[0] += overage;
+          addLedger(state, { ...operation, id: operation.id + "-variance" }, 0, overage, "زيادة عهدة نقاط البيع · " + (shift.code || shift.id), today(), shift.branchId);
+        }
+        const prepared = rawSettlements.map((item) => {
+          const amount = Math.round(Number(item.amount) * 100) / 100;
+          const target = state.treasuries.find((entry) => entry.id === String(item.treasuryId || "") && entry.active && (entry.type === "bank" ? (Array.isArray(entry.branchIds) && entry.branchIds.length ? entry.branchIds : [entry.branchId]).includes(shift.branchId) : entry.branchId === shift.branchId));
+          if (!target || !target.receive || target.id === source.id || target.category === "pos" || !["cash","bank"].includes(target.type) || !Number.isFinite(amount) || amount < 0) throw new Error("إحدى وجهات تسليم العهدة غير صالحة.");
+          const account: AccountIndex = target.type === "bank" ? 1 : 0;
+          const code = paymentLineTreasuryCode(state, { account, amount, treasuryId: target.id }, true, shift.branchId);
+          if (code === sourceCode) throw new Error("وجهة التسليم مرتبطة بنفس الحساب المحاسبي لصندوق نقاط البيع.");
+          return { treasuryId: target.id, treasuryName: target.name, amount, account, code };
+        }).filter((item) => item.amount > 0);
+        const settledTotal = Math.round(prepared.reduce((sum, item) => sum + item.amount, 0) * 100) / 100;
+        if ((!isDrawer && Math.abs(settledTotal - closingCash) > 0.01) || (isDrawer && settledTotal > closingCash + 0.01)) {
+          throw new Error(isDrawer ? "مجموع التسليم لا يمكن أن يتجاوز النقدية الفعلية الموجودة في الدرج." : "مجموع مبالغ التسليم لا يساوي النقدية الفعلية.");
+        }
+        if (settledTotal > state.balances[0] + 0.001) throw new Error("رصيد النقدية لا يكفي لترحيل عهدة جهاز نقاط البيع.");
+        if (settledTotal > 0) {
+          const lines = [
+            ...prepared.map((item) => ({ account: item.code, note: "تسليم عهدة إلى " + item.treasuryName, debit: item.amount, credit: 0 })),
+            { account: sourceCode, note: "تسوية عهدة جهاز " + (shift.deviceName || shift.cashier), debit: 0, credit: settledTotal }
+          ];
+          appendBalancedJournal(state, {
+            id: "shift-settlement:" + shift.id, no: "POS-CLOSE-" + shift.id.slice(-10),
+            date: today(), branchId: shift.branchId, description: "تسوية وإقفال وردية " + (shift.code || shift.id),
+            source: "إقفال وردية نقاط البيع", sourceDocumentId: shift.id,
+            lines, total: settledTotal, status: "تمت", createdAt: opDate, autoGenerated: true
+          });
+          state.balances[0] -= settledTotal;
+          addLedger(state, operation, 0, -settledTotal, "تسليم عهدة جهاز نقاط البيع · " + (shift.deviceName || shift.cashier), today(), shift.branchId);
+          prepared.forEach((item, index) => {
+            state.balances[item.account] += item.amount;
+            addLedger(state, { ...operation, id: operation.id + "-settlement-" + index }, item.account, item.amount, "استلام عهدة نقاط البيع · " + item.treasuryName, today(), shift.branchId);
+          });
+          addTransaction(state, operation, "تسوية عهدة نقاط البيع", "وردية " + (shift.code || shift.id), 0, settledTotal);
+        }
+        shift.settlements = prepared.map(({ treasuryId, treasuryName, amount }) => ({ treasuryId, treasuryName, amount }));
+        shift.settledAt = prepared.length ? opDate : undefined;
+        shift.drawerCarryForward = isDrawer ? Math.max(0, Math.round((closingCash - settledTotal) * 100) / 100) : undefined;
+      } else if (rawSettlements.length) {
+        throw new Error("لا يمكن ترحيل عهدة دون ربط جهاز نقاط البيع بخزينة مصدر.");
+      }
       shift.closingCash = closingCash;
       shift.expectedCash = expectedCash;
       shift.variance = Math.round((closingCash - expectedCash) * 100) / 100;
@@ -1491,24 +2070,22 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!input || !Array.isArray(input.lines) || input.lines.length < 2) throw new Error("القيد يحتاج سطرين على الأقل.");
       const date = String(input.date || "");
       if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(date)) throw new Error("تاريخ القيد غير صحيح.");
+      const entryBranchId = String(input.branchId || "");
+      if (entryBranchId && !state.branches.some((branch) => branch.id === entryBranchId && !branch.off)) throw new Error("فرع القيد غير موجود أو موقوف.");
       if (state.accountingPeriods.some((p) => date <= p.date)) throw new Error("لا يمكن التسجيل داخل فترة محاسبية مغلقة.");
       const lines = input.lines.map((line) => {
         const account = String(line.account || "");
         if (!state.financeAccounts.some((a) => a.code === account && a.active && !state.financeAccounts.some((child) => child.parent === account && child.active))) throw new Error("اختر حسابًا نشطًا تفصيليًا لكل سطر.");
         const debit = Number(line.debit), credit = Number(line.credit);
         if (!Number.isFinite(debit) || !Number.isFinite(credit) || debit < 0 || credit < 0 || ((debit > 0) === (credit > 0))) throw new Error("كل سطر يجب أن يحتوي مدينًا أو دائنًا فقط.");
-        const accountingSettings = state.systemSettings.preferences?.accounting;
-        const costCentersEnabled = Boolean(accountingSettings && typeof accountingSettings === "object" && (accountingSettings as Record<string, unknown>).enableCostCenters);
-        const costCenterId = String(line.costCenterId || "");
-        if (costCenterId && !costCentersEnabled) throw new Error("مراكز التكلفة غير مفعّلة في إعدادات المحاسبة.");
-        if (costCenterId && !state.costCenters.some((center) => center.id === costCenterId && center.active)) throw new Error("مركز التكلفة غير صحيح.");
-        return { account, note: String(line.note || ""), debit: Math.round(debit * 100) / 100, credit: Math.round(credit * 100) / 100, costCenterId: costCenterId || undefined };
+        const costCenterAllocations = normalizeCostCenterAllocations(state, line.costCenterAllocations, String(line.costCenterId || ""));
+        return { account, note: String(line.note || ""), debit: Math.round(debit * 100) / 100, credit: Math.round(credit * 100) / 100, ...(costCenterAllocations?.length ? { costCenterAllocations, ...(costCenterAllocations.length === 1 ? { costCenterId: costCenterAllocations[0].costCenterId } : {}) } : {}) };
       });
       const debitTotal = totalOf(lines, (line) => line.debit), creditTotal = totalOf(lines, (line) => line.credit);
       if (debitTotal <= 0 || Math.abs(debitTotal - creditTotal) > 0.001) throw new Error("القيد غير متزن: إجمالي المدين يجب أن يساوي إجمالي الدائن.");
       const no = String(input.no || "").trim() || ("JE-" + String(state.journalEntries.length + 1).padStart(6, "0"));
       if (state.journalEntries.some((entry) => entry.no === no && entry.id !== input.id)) throw new Error("رقم القيد مستخدم بالفعل.");
-      const entry: JournalEntry = { id: String(input.id || operation.id), no, date, description: String(input.description || ""), source: String(input.source || "يدوي"), lines, total: debitTotal, status: input.status === "معلق" ? "معلق" : "تمت", createdAt: input.createdAt || opDate };
+      const entry: JournalEntry = { id: String(input.id || operation.id), no, date, branchId: entryBranchId || undefined, description: String(input.description || ""), source: String(input.source || "يدوي"), lines, total: debitTotal, status: input.status === "معلق" ? "معلق" : "تمت", createdAt: input.createdAt || opDate };
       const index = state.journalEntries.findIndex((existing) => existing.id === entry.id);
       if (index >= 0) break; // Idempotent replay: never apply the same journal twice.
       const cashAccounts: Record<string, number> = { "1101": 0, "1102": 1, "1103": 2 };
@@ -1563,18 +2140,46 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!input || !String(input.name || "").trim()) throw new Error("اسم الخزنة مطلوب.");
       if (!state.financeAccounts.some((a) => a.code === String(input.code) && a.active && !state.financeAccounts.some((child) => child.parent === a.code && child.active))) throw new Error("اربط الخزنة بحساب تفصيلي نشط.");
       if (!state.branches.some((b) => b.id === input.branchId && !b.off)) throw new Error("اختر فرعًا نشطًا.");
-      const clean = { ...input, id: String(input.id || operation.id), name: String(input.name).trim(), type: input.type === "bank" ? "bank" as const : "cash" as const, receive: Boolean(input.receive), issue: Boolean(input.issue), active: input.active !== false };
+      const type = input.type === "bank" ? "bank" as const : "cash" as const;
+      const requestedBranchIds = Array.isArray(input.branchIds) ? Array.from(new Set(input.branchIds.map(String).filter(Boolean))) : [];
+      const branchIds = type === "bank" ? (requestedBranchIds.length ? requestedBranchIds : [input.branchId]) : [input.branchId];
+      if (!branchIds.length || branchIds.some((branchId) => !state.branches.some((branch) => branch.id === branchId && !branch.off))) throw new Error("حدد فروعًا نشطة وصحيحة للحساب البنكي.");
+      if (type !== "bank" && requestedBranchIds.some((branchId) => branchId !== input.branchId)) throw new Error("الخزائن النقدية وصناديق نقاط البيع وعهد الموظفين تتبع فرعًا واحدًا فقط.");
+      const clean = { ...input, id: String(input.id || operation.id), name: String(input.name).trim(), type, branchId: branchIds[0], branchIds, receive: Boolean(input.receive), issue: Boolean(input.issue), active: input.active !== false };
       const index = state.treasuries.findIndex((t) => t.id === clean.id);
       if (index >= 0) state.treasuries[index] = clean; else state.treasuries.unshift(clean);
       break;
     }
     case "finance.center.save": {
       const input = payload.center as CostCenter;
-      if (!input || !String(input.code || "").trim() || !String(input.name || "").trim()) throw new Error("كود واسم مركز التكلفة مطلوبان.");
-      if (state.costCenters.some((c) => c.code === input.code && c.id !== input.id)) throw new Error("كود مركز التكلفة مستخدم بالفعل.");
-      const clean = { ...input, id: String(input.id || operation.id), code: String(input.code).trim(), name: String(input.name).trim(), active: input.active !== false };
+      if (!input || !String(input.name || "").trim()) throw new Error("اسم مركز التكلفة مطلوب.");
+      const requestedCode = String(input.code || "").trim();
+      const nextCenterNumber = Math.max(0, ...state.costCenters.map((center) => Number(/^CC-(\d+)$/.exec(String(center.code || ""))?.[1] || 0))) + 1;
+      const code = requestedCode || "CC-" + String(nextCenterNumber).padStart(4, "0");
+      if (state.costCenters.some((center) => String(center.code).trim() === code && center.id !== input.id)) throw new Error("كود مركز التكلفة مستخدم بالفعل.");
+      const parentId = String(input.parentId || "").trim() || undefined;
+      if (parentId && (!state.costCenters.some((center) => center.id === parentId && center.active) || parentId === input.id)) throw new Error("اختر مركز تكلفة رئيسيًا نشطًا وصحيحًا.");
+      let ancestorId = parentId;
+      while (ancestorId) {
+        if (ancestorId === input.id) throw new Error("لا يمكن وضع مركز التكلفة داخل أحد مراكزه التابعة.");
+        ancestorId = state.costCenters.find((center) => center.id === ancestorId)?.parentId || "";
+      }
+      if (input.active === false && state.costCenters.some((center) => center.parentId === input.id && center.active)) throw new Error("أوقف المراكز الفرعية أو انقلها قبل إيقاف المركز الرئيسي.");
+      const clean = { ...input, id: String(input.id || operation.id), code, name: String(input.name).trim(), ...(parentId ? { parentId } : { parentId: undefined }), active: input.active !== false };
       const index = state.costCenters.findIndex((c) => c.id === clean.id);
       if (index >= 0) state.costCenters[index] = clean; else state.costCenters.unshift(clean);
+      break;
+    }
+    case "finance.center.delete": {
+      const centerId = String(payload.centerId || "");
+      const center = state.costCenters.find((entry) => entry.id === centerId);
+      if (!center) throw new Error("مركز التكلفة غير موجود.");
+      if (state.costCenters.some((entry) => entry.parentId === centerId)) throw new Error("لا يمكن حذف مركز تكلفة له مراكز فرعية؛ احذف أو انقل المراكز التابعة أولًا.");
+      const usedInInvoices = state.docs.some((doc) => doc.costCenterAllocations?.some((allocation) => allocation.costCenterId === centerId)) || state.invoiceDrafts.some((draft) => draft.costCenterAllocations?.some((allocation) => allocation.costCenterId === centerId));
+      const usedInExpenses = state.expenses.some((expense) => expense.costCenterAllocations?.some((allocation) => allocation.costCenterId === centerId) || expense.costCenterId === centerId);
+      const usedInJournals = state.journalEntries.some((entry) => entry.lines.some((line) => line.costCenterId === centerId || line.costCenterAllocations?.some((allocation) => allocation.costCenterId === centerId)));
+      if (usedInInvoices || usedInExpenses || usedInJournals) throw new Error("لا يمكن حذف مركز تكلفة مستخدم في مستند أو قيد محفوظ؛ أوقفه بدلًا من الحذف.");
+      state.costCenters = state.costCenters.filter((entry) => entry.id !== centerId);
       break;
     }
     case "finance.period.close": {
@@ -1591,6 +2196,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!input || !Array.isArray(input.lines) || !input.lines.length) throw new Error("أضف صنفًا واحدًا على الأقل لطلب الشراء.");
       const supplier = findParty(state, input.partyId, 0);
       const branchId = String(input.branchId || "");
+      if (!branchId || !state.branches.some((branch) => branch.id === branchId && !branch.off)) throw new Error("اختر فرعًا نشطًا لطلب الشراء.");
+      if (!isPartyAvailableInBranch(state, supplier, branchId)) throw new Error("المورد غير مرتبط بقائمة الشركاء المتاحة لهذا الفرع.");
       const preferences = state.systemSettings.preferences || {};
       const purchaseSettings = preferences.purchases && typeof preferences.purchases === "object" ? preferences.purchases as Record<string, unknown> : {};
       const configuredTaxes = Array.isArray(preferences.taxRates) ? preferences.taxRates as Array<{ id?: string; name?: string; rate?: number; included?: boolean }> : [];
@@ -1601,6 +2208,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       let subtotal = 0;
       const lines = input.lines.map((line) => {
         const item = findItem(state, String(line.itemId));
+        if (!isItemAvailableInBranch(state, item, branchId)) throw new Error("الصنف غير متاح ضمن قائمة منتجات هذا الفرع: " + item.n);
         const variantId = String((line as PurchaseOrderLine & { variantId?: string }).variantId || "");
         const variant = variantId ? item.variants?.find((entry) => entry.id === variantId) : undefined;
         if ((variantId && !variant) || (item.variants?.length && !variant)) throw new Error("اختر متغيرًا صحيحًا للصنف.");
@@ -1644,8 +2252,13 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const orderTotal = Math.round((subtotal - invoiceDiscountValue) * 100) / 100;
       if (orderTotal <= 0) throw new Error("إجمالي طلب الشراء يجب أن يكون أكبر من صفر.");
       if (state.purchaseOrders.some((entry) => entry.id !== input.id && entry.code === code)) throw new Error("رقم طلب الشراء مستخدم بالفعل.");
+      const purchaseCustomFields = Array.isArray(state.systemSettings.preferences?.customFields)
+        ? state.systemSettings.preferences.customFields as CustomFieldDefinition[]
+        : [];
+      const purchaseEntity = purchaseSettings.requireApproval === true || input.status !== "أمر شراء" ? "طلبات الشراء" : "أوامر الشراء";
+      const customData = normalizeCustomFieldValues(purchaseCustomFields, [purchaseEntity], input.customData || state.purchaseOrders.find((entry) => entry.id === input.id)?.customData);
       const clean: PurchaseOrder = {
-        ...input, id: String(input.id || operation.id), code,
+        ...input, id: String(input.id || operation.id), code, customData,
         partyId: supplier.id, branchId, date: orderDate, lines,
         subtotal: Math.round(subtotal * 100) / 100,
         invoiceDiscount, invoiceDiscountType: input.invoiceDiscountType === "p" ? "p" : "v",
@@ -1717,6 +2330,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         pay: -1,
         paidAmount: 0,
         purchaseOrderId: order.id,
+        customData: order.customData || {},
         date: order.date,
         hour: 0,
         createdAt: opDate
@@ -1737,7 +2351,27 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!item || !String(item.n || "").trim() || !String(item.code || "").trim()) throw new Error("اسم الصنف والكود مطلوبان.");
       const kind = item.kind === "service" || item.kind === "composite" ? item.kind : "stock";
       const variants = Array.isArray(item.variants) ? item.variants : [];
+      const units = Array.isArray(item.units) ? item.units : [];
       const components = Array.isArray(item.components) ? item.components : [];
+      const previousItem = state.items.find((entry) => entry.id === String(item.id || ""));
+      const primaryProductList = String(state.branches.find((branch) => branch.primary && !branch.off)?.productList || state.systemSettings.productLists?.[0] || "");
+      const productList = String(item.productList || previousItem?.productList || primaryProductList);
+      if (productList && !state.systemSettings.productLists.includes(productList)) throw new Error("قائمة المنتجات المحددة للصنف غير موجودة.");
+      if (previousItem?.units?.length) {
+        const referencedUnitIds = new Set<string>();
+        for (const document of [...state.docs, ...state.quotes, ...(state.invoiceDrafts || [])]) {
+          if (document.cart) document.cart.forEach((line) => {
+            if (line.itemId === previousItem.id && line.unitId && line.unitId !== "base") referencedUnitIds.add(line.unitId);
+          });
+        }
+        for (const unitId of referencedUnitIds) {
+          const previousUnit = previousItem.units.find((unit) => unit.id === unitId);
+          const nextUnit = units.find((unit) => unit.id === unitId);
+          if (previousUnit && (!nextUnit || Math.abs(Number(previousUnit.conversionFactor) - Number(nextUnit.conversionFactor)) > 0.0000001)) {
+            throw new Error("لا يمكن حذف وحدة أو تغيير معامل تحويلها بعد استخدامها في عرض سعر أو فاتورة أو مسودة.");
+          }
+        }
+      }
       if (kind !== "stock" && variants.length) throw new Error("الخدمات والمنتجات المجمعة لا تستخدم متغيرات مقاس/لون؛ أزل المتغيرات قبل تغيير النوع.");
       if (kind !== "service" && !variants.length && !/^\d+$/.test(String(item.bar || ""))) throw new Error("أدخل باركودًا رقميًا للصنف.");
       if (kind === "service" && Object.values(item.stock || {}).some((quantity) => Number(quantity) > 0)) throw new Error("لا يمكن تحويل صنف له رصيد فعلي إلى خدمة قبل تصفية رصيده.");
@@ -1764,7 +2398,30 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       }
       const otherItems = state.items.filter((entry) => entry.id !== item.id);
       const usedCodes = new Set(otherItems.flatMap((entry) => [entry.code, ...(entry.variants || []).map((variant) => variant.code)]).filter(Boolean));
-      const usedBarcodes = new Set(otherItems.flatMap((entry) => [entry.bar, ...(entry.variants || []).map((variant) => variant.bar)]).filter(Boolean));
+      const usedBarcodes = new Set(otherItems.flatMap((entry) => [
+        entry.bar, ...(entry.variants || []).map((variant) => variant.bar), ...(entry.units || []).map((unit) => unit.barcode)
+      ]).filter(Boolean));
+      const ownUnitIds = new Set<string>();
+      const ownUnitNames = new Set<string>();
+      const ownUnitBarcodes = new Set<string>();
+      for (const unit of units) {
+        const unitId = String(unit.id || "").trim();
+        const unitName = String(unit.name || "").trim();
+        const unitBarcode = String(unit.barcode || "").trim();
+        const factor = Number(unit.conversionFactor);
+        if (!unitId || !unitName || unitName === String(item.unit || "قطعة").trim() ||
+            !Number.isFinite(factor) || factor <= 0 || !/^\d+$/.test(unitBarcode)) {
+          throw new Error("كل وحدة إضافية تحتاج اسمًا مختلفًا، ومعامل تحويل أكبر من صفر، وباركودًا رقميًا.");
+        }
+        if (ownUnitIds.has(unitId) || ownUnitNames.has(unitName.toLowerCase()) ||
+            ownUnitBarcodes.has(unitBarcode) || usedBarcodes.has(unitBarcode) ||
+            unitBarcode === String(item.bar || "").trim()) {
+          throw new Error("أسماء الوحدات ومعرفاتها وباركوداتها يجب أن تكون فريدة.");
+        }
+        ownUnitIds.add(unitId);
+        ownUnitNames.add(unitName.toLowerCase());
+        ownUnitBarcodes.add(unitBarcode);
+      }
       const ownVariantIds = new Set<string>();
       const ownVariantCodes = new Set<string>();
       const ownVariantBarcodes = new Set<string>();
@@ -1773,7 +2430,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           throw new Error("كل متغير يحتاج لونًا ومقاسًا وكودًا وباركودًا رقميًا.");
         }
         if (ownVariantIds.has(variant.id) || ownVariantCodes.has(variant.code) || usedCodes.has(variant.code) ||
-            ownVariantBarcodes.has(variant.bar) || usedBarcodes.has(variant.bar) || variant.bar === String(item.bar || "")) {
+            ownVariantBarcodes.has(variant.bar) || usedBarcodes.has(variant.bar) || ownUnitBarcodes.has(variant.bar) || variant.bar === String(item.bar || "")) {
           throw new Error("أكواد أو باركودات المتغيرات يجب أن تكون فريدة.");
         }
         ownVariantIds.add(variant.id);
@@ -1803,15 +2460,29 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const variant = component.variantId ? componentItem.variants?.find((entry) => entry.id === component.variantId) : undefined;
         return total + Number(variant?.cost ?? componentItem.cost) * component.quantity;
       }, 0) : Number(item.cost) || 0;
+      const itemCustomFields = Array.isArray(state.systemSettings.preferences?.customFields)
+        ? state.systemSettings.preferences.customFields as CustomFieldDefinition[]
+        : [];
+      const customData = normalizeCustomFieldValues(itemCustomFields, ["المنتجات"], item.customData || previousItem?.customData);
       const clean: ShopItem = {
         ...item,
+        customData,
         id: String(item.id || operation.id),
         code: String(item.code || "").trim(),
         n: String(item.n).trim(),
         bar: String(item.bar || "").trim(),
         cat: String(item.cat || "").trim(),
-        unit: String(item.unit || "قطعة"),
+        unit: String(item.unit || "قطعة").trim(),
+        units: units.map((unit) => ({
+          id: String(unit.id).trim(),
+          name: String(unit.name).trim(),
+          conversionFactor: Number(unit.conversionFactor),
+          barcode: String(unit.barcode).trim(),
+          ...(Number.isFinite(Number(unit.price)) && Number(unit.price) >= 0 ? { price: Number(unit.price) } : {}),
+          ...(Number.isFinite(Number(unit.cost)) && Number(unit.cost) >= 0 ? { cost: Number(unit.cost) } : {})
+        })),
         kind,
+        productList: productList || undefined,
         components: cleanComponents,
         cost: Math.round(recipeCost * 100) / 100,
         price: Number(item.price) || 0,
@@ -3475,31 +4146,69 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           .filter((entry) => entry.employeeId === employee.id && entry.status === "نشط" &&
             String(entry.startDate || "") <= monthEnd && (!entry.endDate || String(entry.endDate) >= month + "-01"))
           .sort((a, b) => String(b.startDate || "").localeCompare(String(a.startDate || "")))[0];
-        const basic = Number(contract?.basicSalary ?? employee.basicSalary ?? 0);
-        const allowances = Number(contract?.allowances || 0);
-        const contractDeductions = Number(contract?.deductions || 0);
+        const salaryItems = Array.isArray(contract?.salaryItems) ? contract.salaryItems : [];
+        const configuredEarnings = salaryItems.filter((item) => item.kind === "earning").reduce((sum, item) => sum + Number(item.amount || 0), 0);
+        const configuredDeductions = salaryItems.filter((item) => item.kind === "deduction").reduce((sum, item) => sum + Number(item.amount || 0), 0);
+        const rawBasic = Number(contract?.basicSalary ?? employee.basicSalary ?? 0);
+        const rawAllowances = salaryItems.length ? Math.max(0, configuredEarnings - rawBasic) : Number(contract?.allowances || 0);
+        const rawDeductions = salaryItems.length ? configuredDeductions : Number(contract?.deductions || 0);
+        let prorationDays = 30;
+        if (contract?.startDate || contract?.endDate) {
+          const monthStart = new Date(month + "-01T00:00:00.000Z");
+          const monthEndDate = new Date(Date.UTC(monthStart.getUTCFullYear(), monthStart.getUTCMonth() + 1, 0));
+          const start = contract?.startDate ? new Date(String(contract.startDate) + "T00:00:00.000Z") : monthStart;
+          const end = contract?.endDate ? new Date(String(contract.endDate) + "T00:00:00.000Z") : monthEndDate;
+          const from = Math.max(monthStart.getTime(), start.getTime());
+          const to = Math.min(monthEndDate.getTime(), end.getTime());
+          prorationDays = to < from ? 0 : Math.floor((to - from) / 86400000) + 1;
+        }
+        const proration = Math.min(1, prorationDays / 30);
+        const basic = Math.round(rawBasic * proration * 100) / 100;
+        const allowances = Math.round(rawAllowances * proration * 100) / 100;
+        const contractDeductions = Math.round(rawDeductions * proration * 100) / 100;
         if (![basic, allowances, contractDeductions].every(Number.isFinite) || basic < 0 || allowances < 0 || contractDeductions < 0 || contractDeductions > basic + allowances) {
           throw new Error("يوجد راتب أو بدل أو استقطاع غير صحيح بأحد عقود الموظفين.");
         }
         const loanDeductions = state.hrms.loans
-          .filter((loan) => loan.employeeId === employee.id && loan.status === "تم الصرف" &&
+          .filter((loan) => loan.employeeId === employee.id && ["تم الصرف", "مسدد جزئياً"].includes(String(loan.status || "")) &&
             String(loan.autoPayrollDeduct || "لا") === "نعم" &&
             Number(loan.remaining ?? Math.max(0, Number(loan.amount || 0) - Number(loan.paid || 0))) > 0 &&
             String(loan.firstInstallmentDate || loan.date || "") <= dueDate)
           .map((loan) => ({
             loanId: loan.id,
-            amount: Math.round(Math.min(Number(loan.monthly || 0), Number(loan.remaining ?? Math.max(0, Number(loan.amount || 0) - Number(loan.paid || 0)))) * 100) / 100
+            amount: Math.round(Math.min(Number(loan.installmentAmount ?? loan.monthly ?? (Number(loan.amount || 0) / Math.max(1, Number(loan.installments || 1)))), Number(loan.remaining ?? Math.max(0, Number(loan.amount || 0) - Number(loan.paid || 0)))) * 100) / 100
           }))
           .filter((row) => row.amount > 0);
+        const monthStartValue = month + "-01";
+        const monthEndValue = new Date(Date.UTC(Number(month.slice(0,4)), Number(month.slice(5,7)), 0)).toISOString().slice(0,10);
+        const leaveTypeSettings = Array.isArray((hrSettings as Record<string, unknown> | undefined)?.leaveTypes) ? (hrSettings as Record<string, unknown>).leaveTypes as Array<Record<string, unknown>> : [];
+        const approvedLeaves = state.hrms.leaves.filter(leave => leave.employeeId === employee.id && leave.status === "معتمد" && String(leave.from || "") <= monthEndValue && String(leave.to || "") >= monthStartValue);
+        const roundedLeaveDeduction = Math.round(approvedLeaves.reduce((sum, leave) => {
+          const leaveType = leaveTypeSettings.find(item => String(item.name || "") === String(leave.type || ""));
+          const pay = String(leaveType?.pay || (String(leave.type || "").includes("بدون أجر") ? "بدون أجر" : "بأجر كامل"));
+          const paidPercent = pay === "بدون أجر" ? 0 : pay === "بأجر جزئي" ? Math.max(0, Math.min(100, Number(leaveType?.paidPercent ?? 75))) : 100;
+          const from = new Date(String(leave.from || "") + "T00:00:00Z");
+          const to = new Date(String(leave.to || "") + "T00:00:00Z");
+          const monthStartDate = new Date(monthStartValue + "T00:00:00Z");
+          const monthEndDate = new Date(monthEndValue + "T00:00:00Z");
+          const overlapStart = Math.max(from.getTime(), monthStartDate.getTime());
+          const overlapEnd = Math.min(to.getTime(), monthEndDate.getTime());
+          const overlapDays = overlapEnd < overlapStart ? 0 : Math.floor((overlapEnd - overlapStart) / 86400000) + 1;
+          const totalDays = Math.max(1, Number(leave.days || 0));
+          const days = Math.min(totalDays, overlapDays);
+          return sum + ((basic + allowances) / 30) * days * (1 - paidPercent / 100);
+        }, 0) * 100) / 100;
         const loanDeductionTotal = loanDeductions.reduce((sum, row) => sum + row.amount, 0);
-        const deductions = Math.round((contractDeductions + loanDeductionTotal) * 100) / 100;
+        const deductions = Math.round((contractDeductions + loanDeductionTotal + roundedLeaveDeduction) * 100) / 100;
         const gross = Math.round((basic + allowances) * 100) / 100;
         const net = Math.round((gross - deductions) * 100) / 100;
-        if (net <= 0) throw new Error("إجمالي الخصومات بما فيها أقساط السلف يتجاوز الراتب المستحق لأحد الموظفين.");
+        const salaryItemsForPayroll = salaryItems.map(item=>({...item,amount:Math.round(Number(item.amount||0)*proration*100)/100}));
+        if (roundedLeaveDeduction > 0) salaryItemsForPayroll.push({id:"leave-deduction-"+employee.id,name:"خصم الإجازات",kind:"deduction",calculationType:"fixed",amount:roundedLeaveDeduction,accountCode:"2104"});
+        if (net <= 0) throw new Error("إجمالي الخصومات بما فيها الإجازات وأقساط السلف يتجاوز الراتب المستحق لأحد الموظفين.");
         return {
           id: operation.id + "-" + employee.id, employeeId: employee.id, month, runId: operation.id, runName, dueDate,
           branchId: String(employee.branchId || ""), department: String(contract?.department || employee.department || ""),
-          basic, allowances, deductions, gross, net, loanDeductions,
+          basic, allowances, deductions, gross, net, loanDeductions, salaryItems: salaryItemsForPayroll, prorationDays, prorationFactor: proration,
           runCriteria, runBranch, runDepartment, contractId: contract?.id || "",
           status: "مسودة", createdAt: operation.createdAt
         };
@@ -3618,8 +4327,117 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (overlap) throw new Error("لدى الموظف طلب إجازة آخر متداخل مع هذه الفترة.");
       }
       const existing = rows.findIndex((row) => row.id === record.id);
+      if (kind === "loans" && existing < 0 && record.autoDisburseOnCreate === true) {
+        const account = Number(record.paymentAccount ?? 0);
+        const amount = Number(record.amount || 0);
+        if (!Number.isInteger(account) || account < 0 || account > 2 || !Number.isFinite(amount) || amount <= 0 || amount > state.balances[account]) throw new Error("رصيد الحساب المختار لا يكفي لصرف السلفة؛ لم يتم إنشاء السجل.");
+        ensureFinanceAccount(state, "1203", "سلف الموظفين", "12");
+        state.balances[account] -= amount;
+        record.status = "تم الصرف";
+        record.paid = 0;
+        record.remaining = Math.round(amount * 100) / 100;
+        record.disbursementJournalId = operation.id;
+        record.disbursementAccount = account;
+        record.disbursementMethod = String(record.paymentMethod || "نقدي");
+        addLedger(state, operation, account, -amount, "صرف سلفة " + String(record.employeeId || ""));
+        addTransaction(state, operation, "صرف سلفة", "سلفة موظف", account, amount);
+        postHrmsCashJournal(state, operation, account, amount, "1203", "صرف سلفة موظف " + String(record.employeeId || ""));
+      }
       if (existing >= 0) rows[existing] = { ...rows[existing], ...record };
       else rows.unshift(record);
+      break;
+    }
+    case "hrms.payroll.payment": {
+      const requested = Array.isArray(payload.payments) ? payload.payments as Array<{recordId:string;amount:number;account:number;method?:string}> : [];
+      if (!requested.length) throw new Error("حدد قسيمة راتب واحدة على الأقل للدفع.");
+      const unique = new Set<string>();
+      const prepared = requested.map((item) => {
+        const record = state.hrms.payroll.find((row) => row.id === String(item.recordId || ""));
+        const amount = Math.round(Number(item.amount) * 100) / 100;
+        const account = Number(item.account);
+        if (!record || !["معتمد", "مدفوع جزئيًا"].includes(String(record.status || ""))) throw new Error("الدفع متاح للقسائم المعتمدة أو المدفوعة جزئيًا فقط.");
+        if (unique.has(record.id)) throw new Error("لا يمكن تكرار القسيمة نفسها في عملية الدفع.");
+        unique.add(record.id);
+        const remaining = Math.round((Number(record.net || 0) - Number(record.paidAmount || 0)) * 100) / 100;
+        if (!Number.isFinite(amount) || amount <= 0 || amount > remaining + 0.001) throw new Error("قيمة الدفع يجب أن تكون أكبر من صفر ولا تتجاوز المتبقي للقسيمة.");
+        if (!Number.isInteger(account) || account < 0 || account > 2 || amount > state.balances[account]) throw new Error("رصيد أحد الحسابات المختارة لا يكفي لإتمام الدفع.");
+        return { record, amount, account, method: String(item.method || "تحويل بنكي"), remaining };
+      });
+      const totalsByAccount = new Map<number, number>();
+      for (const item of prepared) totalsByAccount.set(item.account, (totalsByAccount.get(item.account) || 0) + item.amount);
+      for (const [account, total] of totalsByAccount) if (total > state.balances[account] + 0.001) throw new Error("إجمالي الدفعات المحددة يتجاوز رصيد الحساب المختار.");
+      for (const item of prepared) {
+        const {record, amount, account, method} = item;
+        if (!state.journalEntries.some((entry) => entry.id === "payroll-accrual:" + record.id)) {
+          postHrmsPayrollAccrualJournal(state, operation, record);
+        }
+        const paymentOperation = {...operation, id: operation.id + "-" + record.id + "-" + String((Array.isArray(record.payments) ? record.payments.length : 0) + 1)};
+        state.balances[account] -= amount;
+        addLedger(state, paymentOperation, account, -amount, "صرف راتب " + String(record.month || ""));
+        addTransaction(state, paymentOperation, "صرف مرتبات", "مسير " + String(record.month || ""), account, amount);
+        postHrmsPayrollSettlementJournal(state, paymentOperation, account, amount, "سداد رواتب مستحقة " + String(record.month || "") + " · " + String(record.employeeId || ""));
+        const payments = Array.isArray(record.payments) ? record.payments as Array<Record<string, unknown>> : [];
+        const payment = {id: paymentOperation.id, amount, account, method, date: String(payload.date || today()), journalId: paymentOperation.id};
+        record.payments = [...payments, payment] as HRMSRecord["payments"];
+        record.paidAmount = Math.round((Number(record.paidAmount || 0) + amount) * 100) / 100;
+        record.status = record.paidAmount + 0.001 >= Number(record.net || 0) ? "تم الصرف" : "مدفوع جزئيًا";
+
+      }
+      break;
+    }
+    case "hrms.payroll.payment.delete": {
+      const record = state.hrms.payroll.find((row) => row.id === String(payload.recordId || ""));
+      if (!record) throw new Error("قسيمة الراتب غير موجودة.");
+      const payments = Array.isArray(record.payments) ? record.payments as Array<Record<string, unknown>> : [];
+      const payment = payments.find((entry) => entry.id === String(payload.paymentId || ""));
+      if (!payment) throw new Error("دفعة الراتب غير موجودة أو سبق حذفها.");
+      const journal = state.journalEntries.find((entry) => entry.id === String(payment.journalId || payment.id));
+      if (!journal || state.journalEntries.some((entry) => entry.reversalOf === journal.id)) throw new Error("تعذر عكس قيد الدفعة أو سبق عكسه.");
+      const accountIndex = Number(payment.account);
+      if (!Number.isInteger(accountIndex) || accountIndex < 0 || accountIndex > 2) throw new Error("حساب الدفعة غير معروف.");
+      const amount = Number(payment.amount || 0);
+      state.balances[accountIndex] += amount;
+      const reversalId = operation.id;
+      appendBalancedJournal(state, {id:reversalId,no:"HR-PAY-R-"+reversalId.slice(0,12),date:today(),description:"عكس دفعة راتب "+String(record.month||""),source:"عكس صرف رواتب",lines:journal.lines.map(line=>({...line,debit:line.credit,credit:line.debit,note:"عكس "+line.note})),total:journal.total,status:"تمت",createdAt:operation.createdAt||nowIso(),sourceDocumentId:record.id,reversalOf:journal.id,autoGenerated:true});
+      addLedger(state, operation, accountIndex, amount, "عكس دفعة راتب " + String(record.month || ""));
+      record.payments = payments.filter(entry => entry.id !== payment.id) as HRMSRecord["payments"];
+      record.paidAmount = Math.max(0, Math.round((Number(record.paidAmount || 0) - amount) * 100) / 100);
+      record.status = Number(record.paidAmount || 0) > 0 ? "مدفوع جزئيًا" : "معتمد";
+
+      break;
+    }
+    case "hrms.payroll.unapprove": {
+      const record = state.hrms.payroll.find((row) => row.id === String(payload.recordId || ""));
+      if (!record || !["معتمد", "مدفوع جزئيًا"].includes(String(record.status || ""))) throw new Error("لا يمكن إلغاء اعتماد هذه القسيمة.");
+      if (Number(record.paidAmount || 0) > 0 || (Array.isArray(record.payments) && record.payments.length)) throw new Error("احذف دفعات القسيمة أولًا قبل إلغاء الاعتماد.");
+      const journal = state.journalEntries.find((entry) => entry.id === "payroll-accrual:" + record.id);
+      if (journal) {
+        if (state.journalEntries.some((entry) => entry.reversalOf === journal.id)) throw new Error("سبق عكس قيد استحقاق الراتب.");
+        const reversalId = operation.id;
+        appendBalancedJournal(state, {id:reversalId,no:"HR-AC-R-"+reversalId.slice(0,12),date:today(),description:"عكس استحقاق راتب "+String(record.month||""),source:"عكس استحقاق رواتب",lines:journal.lines.map(line=>({...line,debit:line.credit,credit:line.debit,note:"عكس "+line.note})),total:journal.total,status:"تمت",createdAt:operation.createdAt||nowIso(),sourceDocumentId:record.id,reversalOf:journal.id,autoGenerated:true});
+        state.exp = Math.max(0, Math.round((state.exp - Number(record.gross ?? (Number(record.basic||0)+Number(record.allowances||0)))) * 100) / 100);
+      }
+      for (const loan of state.hrms.loans) {
+        const repayments = Array.isArray(loan.repayments) ? loan.repayments : [];
+        const applied = repayments.filter(entry => entry.source === "payroll" && entry.payrollId === record.id);
+        if (!applied.length) continue;
+        const reversedAmount = applied.reduce((sum, entry) => sum + Number(entry.amount || 0), 0);
+        loan.paid = Math.max(0, Math.round((Number(loan.paid || 0) - reversedAmount) * 100) / 100);
+        loan.remaining = Math.max(0, Math.round((Number(loan.amount || 0) - Number(loan.paid || 0)) * 100) / 100);
+        loan.status = loan.remaining <= 0.001 ? "مسدد بالكامل" : Number(loan.paid || 0) > 0 ? "مسدد جزئياً" : "تم الصرف";
+        loan.repayments = repayments.filter(entry => !(entry.source === "payroll" && entry.payrollId === record.id));
+      }
+      record.status = "مسودة";
+      record.paidAmount = 0;
+      break;
+    }
+    case "hrms.payroll.run.delete": {
+      const runId = String(payload.runId || "");
+      const records = state.hrms.payroll.filter((row) => row.runId === runId);
+      if (!runId || !records.length) throw new Error("مسير الرواتب غير موجود.");
+      if (records.some((record) => record.status !== "مسودة" || Number(record.paidAmount || 0) > 0 || (Array.isArray(record.payments) && record.payments.length))) throw new Error("أعد القسائم إلى مسودة واحذف جميع الدفعات قبل حذف المسير.");
+      if (records.some((record) => state.journalEntries.some((entry) => entry.id === "payroll-accrual:" + record.id && !state.journalEntries.some((reverse) => reverse.reversalOf === entry.id)))) throw new Error("يوجد قيد استحقاق غير معكوس؛ ألغ اعتماد القسائم أولًا.");
+      state.hrms.payroll = state.hrms.payroll.filter((row) => row.runId !== runId);
       break;
     }
     case "hrms.status": {
@@ -3639,17 +4457,22 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (!["معلق", ""].includes(String(record.status || ""))) throw new Error("تم البت في طلب الإجازة ولا يمكن تغيير القرار مرة أخرى.");
         if (nextStatus === "معتمد" && String(record.deductAnnualBalance || "نعم") !== "لا") {
           const employee = state.hrms.employees.find((entry) => entry.id === record.employeeId);
-          const entitlement = employee?.annualLeaveDays;
-          if (entitlement !== undefined && entitlement !== null) {
-            const from = String(record.from || ""), to = String(record.to || "");
-            if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from.slice(0, 4) !== to.slice(0, 4)) {
-              throw new Error("الإجازة التي تخصم من الرصيد السنوي يجب أن تقع داخل سنة ميلادية واحدة.");
-            }
-            const used = state.hrms.leaves.filter((entry) => entry.id !== record.id && entry.employeeId === record.employeeId && entry.status === "معتمد" && String(entry.deductAnnualBalance || "نعم") !== "لا" && String(entry.from || "").slice(0, 4) === from.slice(0, 4)).reduce((total, entry) => total + Number(entry.days || 0), 0);
-            if (used + Number(record.days || 0) > Number(entitlement) + 0.0001) {
-              throw new Error("لا يمكن اعتماد الإجازة؛ عدد الأيام المطلوبة يتجاوز الرصيد السنوي المتبقي للموظف.");
-            }
-          }
+          const from = String(record.from || ""), to = String(record.to || "");
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from.slice(0, 4) !== to.slice(0, 4)) throw new Error("الإجازة التي تخصم من الرصيد السنوي يجب أن تقع داخل سنة ميلادية واحدة.");
+          const hr = (state.systemSettings.preferences?.hr || {}) as Record<string, unknown>;
+          const policies = Array.isArray(hr.leavePolicies) ? hr.leavePolicies as Array<Record<string, unknown>> : [];
+          const contract = state.hrms.contracts.filter(item => item.employeeId === record.employeeId && String(item.startDate || "") <= from && (!item.endDate || String(item.endDate) >= from)).sort((a,b)=>String(b.startDate||"").localeCompare(String(a.startDate||"")))[0];
+          const policy = policies.find(item => String(item.name || "") === String(contract?.leavePolicy || ""));
+          const maxConsecutive = Number(policy?.maxConsecutiveDays || 365);
+          if (Number(record.days || 0) > maxConsecutive) throw new Error("عدد أيام الإجازة يتجاوز الحد الأقصى المتتالي في سياسة الموظف.");
+          const annualDays = Number(employee?.annualLeaveDays ?? policy?.annualDays ?? 0);
+          const hireDate = String(contract?.startDate || employee?.hireDate || from);
+          const requestDate = new Date(from + "T00:00:00Z");
+          const monthsEmployed = Math.max(0, Math.min(12, (requestDate.getUTCFullYear()-new Date(hireDate+"T00:00:00Z").getUTCFullYear())*12 + requestDate.getUTCMonth()-new Date(hireDate+"T00:00:00Z").getUTCMonth() + 1));
+          const accruedEntitlement = policy?.prorate === false ? annualDays : Math.round(annualDays * monthsEmployed / 12 * 100) / 100;
+          const entitlement = annualDays > 0 ? Math.min(annualDays, accruedEntitlement) : 0;
+          const used = state.hrms.leaves.filter((entry) => entry.id !== record.id && entry.employeeId === record.employeeId && entry.status === "معتمد" && String(entry.deductAnnualBalance || "نعم") !== "لا" && String(entry.from || "").slice(0, 4) === from.slice(0, 4)).reduce((total, entry) => total + Number(entry.days || 0), 0);
+          if (annualDays > 0 && used + Number(record.days || 0) > entitlement + 0.0001) throw new Error("لا يمكن اعتماد الإجازة؛ عدد الأيام المطلوبة يتجاوز الرصيد السنوي المتبقي للموظف (" + Math.max(0, entitlement-used).toFixed(2) + " يوم).");
         }
       }
       if (kind === "payroll") {
@@ -3670,6 +4493,26 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         throw new Error("مرحلة التوظيف غير صحيحة.");
       }
 
+      if (kind === "payroll" && nextStatus === "معتمد" && record.status !== "معتمد") {
+        const deductions = Array.isArray(record.loanDeductions) ? record.loanDeductions as Array<{loanId:string;amount:number}> : [];
+        for (const deduction of deductions) {
+          const loan = state.hrms.loans.find(entry => entry.id === deduction.loanId && entry.employeeId === record.employeeId && ["تم الصرف", "مسدد جزئياً"].includes(String(entry.status || "")));
+          const remaining = loan ? Number(loan.remaining ?? Math.max(0, Number(loan.amount || 0) - Number(loan.paid || 0))) : 0;
+          if (!loan || !Number.isFinite(Number(deduction.amount)) || Number(deduction.amount) <= 0 || Number(deduction.amount) > remaining + 0.001) throw new Error("تعذر اعتماد قسط السلفة في مسير الراتب؛ راجع رصيد السلفة.");
+        }
+        postHrmsPayrollAccrualJournal(state, operation, record);
+        for (const deduction of deductions) {
+          const loan = state.hrms.loans.find(entry => entry.id === deduction.loanId)!;
+          const paid = Math.round((Number(loan.paid || 0) + Number(deduction.amount)) * 100) / 100;
+          loan.paid = paid;
+          loan.remaining = Math.max(0, Math.round((Number(loan.amount || 0) - paid) * 100) / 100);
+          if (loan.remaining <= 0.001) { loan.remaining = 0; loan.status = "مسدد بالكامل"; }
+          else loan.status = "مسدد جزئياً";
+          const repayments = Array.isArray(loan.repayments) ? loan.repayments : [];
+          loan.repayments = [...repayments, {id:operation.id+"-"+loan.id,date:String(record.dueDate || (String(record.month || "")+"-01")),amount:Number(deduction.amount),account:-1,method:"خصم آلي من مسير الراتب",note:"خصم آلي من "+String(record.runName||record.month||"مسير الرواتب"),source:"payroll",payrollId:record.id}];
+        }
+      }
+
       if (kind === "payroll" && nextStatus === "تم الصرف") {
         const account = Number(payload.account ?? 0);
         const amount = Number(record.net || 0);
@@ -3681,40 +4524,17 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           throw new Error("رصيد الحساب المختار لا يكفي لصرف المرتب.");
         }
         if (!Number.isFinite(loanTotal) || loanTotal < 0) throw new Error("خصومات السلف المسجلة في المسير غير صحيحة.");
-        for (const deduction of loanDeductions) {
-          const loan = state.hrms.loans.find((entry) => entry.id === deduction.loanId && entry.employeeId === record.employeeId && entry.status === "تم الصرف");
-          const remaining = loan ? Number(loan.remaining ?? Math.max(0, Number(loan.amount || 0) - Number(loan.paid || 0))) : 0;
-          if (!loan || !Number.isFinite(Number(deduction.amount)) || Number(deduction.amount) <= 0 || Number(deduction.amount) > remaining + 0.001) {
-            throw new Error("تعذر تسوية قسط سلفة مرتبط بالمسير؛ راجع رصيد السلفة قبل صرف المرتب.");
-          }
-        }
         ensureFinanceAccount(state, "5102", "مصروف الرواتب والأجور", "51");
         if (loanTotal > 0) ensureFinanceAccount(state, "1203", "سلف الموظفين", "12");
         state.balances[account] -= amount;
-        state.exp += amount + loanTotal;
+        if (!state.journalEntries.some((entry) => entry.id === "payroll-accrual:" + record.id)) state.exp += amount + loanTotal;
         addLedger(state, operation, account, -amount, "صرف مرتبات " + String(record.month || ""));
         addTransaction(state, operation, "صرف مرتبات", "مسير " + String(record.month || ""), account, amount);
-        if (loanTotal > 0) {
-          postHrmsPayrollWithLoanDeductions(state, operation, account, amount, loanDeductions, "صرف مرتبات " + String(record.month || "") + " بعد خصم أقساط السلف");
-          for (const deduction of loanDeductions) {
-            const loan = state.hrms.loans.find((entry) => entry.id === deduction.loanId)!;
-            const paid = Math.round((Number(loan.paid || 0) + Number(deduction.amount)) * 100) / 100;
-            const remaining = Math.max(0, Math.round((Number(loan.amount || 0) - paid) * 100) / 100);
-            loan.paid = paid;
-            loan.remaining = remaining;
-            if (remaining <= 0.001) {
-              loan.remaining = 0;
-              loan.status = "مسدد بالكامل";
-            }
-            const repayments = Array.isArray(loan.repayments) ? loan.repayments : [];
-            loan.repayments = [...repayments, {
-              id: operation.id + "-" + loan.id, date: String(record.dueDate || (String(record.month || "") + "-01")),
-              amount: Number(deduction.amount), account: -1, method: "خصم آلي من مسير الراتب",
-              note: "خصم آلي من " + String(record.runName || record.month || "مسير الرواتب"),
-              source: "payroll", payrollId: record.id
-            }];
-          }
-        } else {
+        const accrualExists = state.journalEntries.some((entry) => entry.id === "payroll-accrual:" + record.id);
+        if (accrualExists) {
+          postHrmsPayrollSettlementJournal(state, operation, account, amount, "سداد رواتب مستحقة " + String(record.month || "") + " · " + String(record.employeeId || ""));
+        }
+        if (!accrualExists) {
           postHrmsCashJournal(state, operation, account, amount, "5102", "صرف مرتبات " + String(record.month || ""));
         }
       }
@@ -3729,6 +4549,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         state.balances[account] -= amount;
         record.paid = 0;
         record.remaining = Math.round(amount * 100) / 100;
+        record.disbursementJournalId = operation.id;
+        record.disbursementAccount = account;
+        record.disbursementMethod = String(record.paymentMethod || "نقدي");
         addLedger(state, operation, account, -amount, "صرف سلفة " + String(record.employeeId || ""));
         addTransaction(state, operation, "صرف سلفة", "سلفة موظف", account, amount);
         postHrmsCashJournal(state, operation, account, amount, "1203", "صرف سلفة موظف " + String(record.employeeId || ""));
@@ -3742,7 +4565,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
     case "hrms.loan.repayment": {
       const loanId = String(payload.loanId || "");
       const loan = state.hrms.loans.find((row) => row.id === loanId);
-      if (!loan || loan.status !== "تم الصرف") throw new Error("السلفة غير موجودة أو لم يتم صرفها بعد.");
+      if (!loan || !["تم الصرف", "مسدد جزئياً"].includes(String(loan.status || ""))) throw new Error("السلفة غير موجودة أو لم يتم صرفها بعد.");
       const amount = Number(payload.amount);
       const account = Number(payload.account ?? 0);
       const paid = Number(loan.paid || 0);
@@ -3760,6 +4583,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (remaining <= 0.001) {
         loan.remaining = 0;
         loan.status = "مسدد بالكامل";
+      } else {
+        loan.status = "مسدد جزئياً";
       }
       const repayments = Array.isArray(loan.repayments) ? loan.repayments : [];
       loan.repayments = [...repayments, {
@@ -3775,8 +4600,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const input = payload.party as Party;
       if (!input || !String(input.n || "").trim()) throw new Error("اسم العميل أو المورد مطلوب.");
       const existing = input.id ? state.parties.find((x) => x.id === input.id) : undefined;
-      const partyBranchId = String(input.branchId || existing?.branchId || "");
+      const partyBranchId = String(existing?.branchId || input.branchId || primaryBranchId(state));
+      const balanceBranchId = String(payload.balanceBranchId || input.branchId || partyBranchId);
       if (partyBranchId && !state.branches.some((branch) => branch.id === partyBranchId && !branch.off)) throw new Error("الفرع المحدد للعميل أو المورد غير موجود أو غير نشط.");
+      if (balanceBranchId && !state.branches.some((branch) => branch.id === balanceBranchId && !branch.off)) throw new Error("فرع الرصيد المحدد للعميل أو المورد غير موجود أو غير نشط.");
       const clientSettings = state.systemSettings.preferences?.clients;
       const responsibleEmployeeEnabled = Boolean(clientSettings && typeof clientSettings === "object" && (clientSettings as Record<string, unknown>).enableResponsibleEmployee);
       const allowEditAccount = Boolean(clientSettings && typeof clientSettings === "object" && (clientSettings as Record<string, unknown>).allowEditAccount);
@@ -3785,30 +4612,32 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (!state.users.some((user) => user.id === input.responsibleUserId && !user.off)) throw new Error("الموظف المسؤول غير موجود أو موقوف.");
       }
       const entityName = Number(input.c) === 1 ? "العملاء" : "الموردون";
+      const branchPartnerList = String(state.branches.find((branch) => branch.id === balanceBranchId)?.partnerList || state.branches.find((branch) => branch.primary && !branch.off)?.partnerList || state.systemSettings.partnerLists?.[0] || "");
+      const requestedPartnerList = String(input.partnerList || existing?.partnerList || branchPartnerList);
+      if (requestedPartnerList && !state.systemSettings.partnerLists.includes(requestedPartnerList)) throw new Error("قائمة العملاء والموردين المحددة غير موجودة.");
+      if (branchPartnerList && requestedPartnerList !== branchPartnerList) throw new Error("اربط العميل أو المورد بقائمة الشركاء المخصصة للفرع حتى تتم مشاركته بين الفروع المرتبطة بالقائمة نفسها.");
       const customFields = Array.isArray(state.systemSettings.preferences?.customFields)
-        ? state.systemSettings.preferences.customFields as Array<{ id?: string; entity?: string; required?: boolean }>
+        ? state.systemSettings.preferences.customFields as CustomFieldDefinition[]
         : [];
-      const definitions = customFields.filter((field) => field.entity === entityName);
-      const sourceCustomData = input.customData || existing?.customData || {};
-      for (const field of definitions) {
-        if (field.required && !String(sourceCustomData[String(field.id || "")] || "").trim()) {
-          throw new Error("الحقل الإضافي " + String(field.id || "") + " مطلوب لإكمال بيانات " + (entityName === "العملاء" ? "العميل" : "المورد") + ".");
-        }
-      }
-      const customData = Object.fromEntries(definitions.map((field) => [String(field.id || ""), String(sourceCustomData[String(field.id || "")] || "").slice(0, 2000)]));
+      const customData = normalizeCustomFieldValues(customFields, [entityName], input.customData || existing?.customData);
       if (input.creditLimit !== undefined && input.creditLimit !== null) {
         const creditLimit = Number(input.creditLimit);
         if (Number(input.c) !== 1 || !Number.isFinite(creditLimit) || creditLimit < 0) throw new Error("حد ائتمان العميل غير صحيح.");
       }
       if (existing) {
-        let balance = Number(existing.bal || 0);
+        const balancesByBranch: Record<string, number> = { ...(existing.balancesByBranch || {}) };
+        if (!Object.keys(balancesByBranch).length) {
+          const legacyBranchId = String(existing.branchId || primaryBranchId(state));
+          if (legacyBranchId) balancesByBranch[legacyBranchId] = Number(existing.bal || 0);
+        }
         let balanceDelta = 0;
         if (allowEditAccount && input.bal !== undefined) {
           const requestedBalance = Number(input.bal);
           if (!Number.isFinite(requestedBalance)) throw new Error("رصيد الحساب غير صحيح.");
-          if (requestedBalance !== balance) {
-            balanceDelta = requestedBalance - balance;
-            balance = requestedBalance;
+          const currentBranchBalance = Number(balancesByBranch[balanceBranchId] || 0);
+          if (requestedBalance !== currentBranchBalance) {
+            balanceDelta = requestedBalance - currentBranchBalance;
+            balancesByBranch[balanceBranchId] = requestedBalance;
           }
         }
         Object.assign(existing, input, {
@@ -3816,15 +4645,18 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           phone: String(input.phone || ""),
           c: Number(input.c) === 1 ? 1 : 0,
           ...(partyBranchId ? { branchId: partyBranchId } : {}),
-          bal: balance,
+          partnerList: requestedPartnerList || undefined,
+          balancesByBranch,
+          bal: Math.round(Object.values(balancesByBranch).reduce((sum, value) => sum + Number(value || 0), 0) * 100) / 100,
           createdAt: existing?.createdAt || input.createdAt || opDate,
           customData,
           ...(responsibleEmployeeEnabled ? {} : { responsibleUserId: undefined })
         });
-        if (balanceDelta) addPartyMovement(state, operation, existing, balanceDelta, "تسوية يدوية للرصيد");
+        if (balanceDelta) addPartyMovement(state, operation, existing, balanceDelta, "تسوية يدوية للرصيد", today(), balanceBranchId);
       } else {
         const openingBalance = Number(input.bal || 0);
         if (!Number.isFinite(openingBalance)) throw new Error("الرصيد الافتتاحي غير صحيح.");
+        const balancesByBranch = balanceBranchId ? { [balanceBranchId]: openingBalance } : {};
         const created: Party = {
           ...input,
           id: String(input.id || operation.id),
@@ -3832,6 +4664,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           phone: String(input.phone || ""),
           c: Number(input.c) === 1 ? 1 : 0,
           ...(partyBranchId ? { branchId: partyBranchId } : {}),
+          partnerList: requestedPartnerList || undefined,
+          balancesByBranch,
           bal: openingBalance,
           createdAt: String(input.createdAt || opDate),
           customData,
@@ -3840,7 +4674,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           attachments: Array.isArray(input.attachments) ? input.attachments : []
         };
         state.parties.push(created);
-        if (created.bal !== 0) addPartyMovement(state, operation, created, created.bal, "رصيد افتتاحي");
+        if (created.bal !== 0) addPartyMovement(state, operation, created, created.bal, "رصيد افتتاحي", today(), balanceBranchId);
       }
       break;
     }
@@ -3899,6 +4733,20 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
     case "branch.save": {
       const input = payload.branch as Branch;
       if (!input || !String(input.n || "").trim()) throw new Error("اسم الفرع مطلوب.");
+      const assignedStorekeepers = Array.isArray(input.storekeeperIds) ? input.storekeeperIds.map(String) : [];
+      if ((input.receiveApproval || input.issueApproval) && !assignedStorekeepers.length) throw new Error("حدد أمين مستودع واحدًا على الأقل قبل تفعيل أذونات الاستلام أو الصرف.");
+      if (assignedStorekeepers.some(id => !state.users.some(user => user.id === id && !user.off && user.type !== "موظف"))) throw new Error("قائمة أمناء المستودع تحتوي على مستخدم غير نشط أو غير صالح.");
+      const primaryBranch = state.branches.find((branch) => branch.primary && !branch.off) || state.branches.find((branch) => !branch.off);
+      const preferencesGeneral = state.systemSettings.preferences?.general;
+      const configuredTaxNumber = String(preferencesGeneral && typeof preferencesGeneral === "object" ? (preferencesGeneral as Record<string, unknown>).taxNumber || "" : "").replace(/\D/g, "");
+      const primaryTaxNumber = String(primaryBranch?.tax || configuredTaxNumber).replace(/\D/g, "");
+      const requestedTaxNumber = String(input.tax || "").replace(/\D/g, "");
+      if (primaryTaxNumber && requestedTaxNumber && primaryTaxNumber !== requestedTaxNumber) throw new Error("لا يمكن إضافة فرع برقم ضريبي مختلف؛ أنشئ حسابًا منفصلًا للمنشأة ذات الرقم الضريبي الآخر.");
+      if (primaryTaxNumber && !requestedTaxNumber) input.tax = primaryTaxNumber;
+      const branchPartnerLists = state.systemSettings.partnerLists || [];
+      const branchProductLists = state.systemSettings.productLists || [];
+      if (input.partnerList && !branchPartnerLists.includes(input.partnerList)) throw new Error("قائمة الشركاء المحددة للفرع غير موجودة.");
+      if (input.productList && !branchProductLists.includes(input.productList)) throw new Error("قائمة المنتجات المحددة للفرع غير موجودة.");
       const existing = input.id ? state.branches.find((x) => x.id === input.id) : undefined;
       if (existing) Object.assign(existing, input, { n: String(input.n).trim() });
       else {
@@ -3956,6 +4804,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const party = findParty(state, input.partyId, 1);
       const branchId = String(input.branchId || state.branches.find((entry) => entry.primary && !entry.off)?.id || "");
       if (!branchId || !state.branches.some((entry) => entry.id === branchId && !entry.off)) throw new Error("اختر فرعًا نشطًا.");
+      if (!isPartyAvailableInBranch(state, party, branchId)) throw new Error("العميل غير مرتبط بقائمة الشركاء المتاحة لهذا الفرع.");
       const quoteDate = String(input.date || today());
       const validDate = (value: string) => {
         const parsed = Date.parse(value + "T00:00:00Z");
@@ -3990,6 +4839,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         requirePositive(Number(line.q), "الكمية");
         if (!Number.isFinite(Number(line.p)) || Number(line.p) < 0) throw new Error("سعر الصنف غير صحيح.");
         const item = findItem(state, line.itemId);
+        if (!isItemAvailableInBranch(state, item, String(line.branchId || branchId))) throw new Error("الصنف غير متاح ضمن قائمة منتجات هذا الفرع: " + item.n);
         const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId && !entry.off) : undefined;
         if ((line.variantId && !variant) || (item.variants?.length && !variant)) throw new Error("اختر متغيرًا صحيحًا للصنف في عرض السعر.");
         const lineBranchId = String(line.branchId || branchId);
@@ -4016,28 +4866,33 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           throw new Error("طريقة احتساب الضريبة لا تطابق إعدادات النظام.");
         }
         if (salesSettings.allowEditPrice === false) {
-          const basePrice = Number(variant?.price ?? item.price);
+          const selectedUnit = resolveItemUnit(item, line.unitId === "base" ? undefined : line.unitId);
+          const basePrice = selectedUnit.id
+            ? Number((item.units || []).find((unit) => unit.id === selectedUnit.id)?.price ?? Number(variant?.price ?? item.price) * selectedUnit.factor)
+            : Number(variant?.price ?? item.price);
           const promotion = state.clothingPromotions.filter((offer) =>
             offer.active && offer.startsAt <= quoteDate && offer.endsAt >= quoteDate &&
             (offer.target === "all" || (offer.target === "category" && offer.targetId === item.cat) || (offer.target === "item" && offer.targetId === item.id))
           ).sort((left, right) =>
-            (right.kind === "p" ? basePrice * right.value / 100 : right.value) -
-            (left.kind === "p" ? basePrice * left.value / 100 : left.value)
+            (right.kind === "p" ? basePrice * right.value / 100 : right.value * Number(line.unitFactor || 1)) -
+            (left.kind === "p" ? basePrice * left.value / 100 : left.value * Number(line.unitFactor || 1))
           )[0];
           const promotedPrice = promotion
-            ? Math.max(0, basePrice - (promotion.kind === "p" ? basePrice * promotion.value / 100 : promotion.value))
+            ? Math.max(0, basePrice - (promotion.kind === "p" ? basePrice * promotion.value / 100 : promotion.value * Number(line.unitFactor || 1)))
             : basePrice;
           if (Math.abs(Number(line.p) - basePrice) > 0.0001 && Math.abs(Number(line.p) - promotedPrice) > 0.0001) {
             throw new Error("تعديل أسعار عروض الأسعار معطل؛ استخدم السعر المعتمد أو سعر العرض الساري.");
           }
         }
+        const normalizedUnit = normalizeItemUnitLine(item, line);
+        const unitFactor = Number(normalizedUnit.unitFactor || 1);
         return {
-          ...line,
+          ...normalizedUnit,
           q: Number(line.q),
           p: Number(line.p),
-          cost: Math.max(0, Number(variant?.cost ?? item.cost) || 0),
+          cost: Math.max(0, Number(variant?.cost ?? item.cost) || 0) * unitFactor,
           description: String(line.description || item.n || "").slice(0, 500),
-          unit: String(line.unit || item.unit || "—").slice(0, 40),
+          unit: String(normalizedUnit.unit || item.unit || "—").slice(0, 40),
           discount: rawDiscount,
           discountType,
           taxId: selectedTax ? String(selectedTax.id || "") : "",
@@ -4059,7 +4914,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (salesSettings.invoiceDiscount === false && invoiceDiscount > 0) {
         throw new Error("خصم عروض الأسعار على مستوى الفاتورة معطل حسب إعدادات النظام.");
       }
-      if (salesSettings.itemDiscount === false && lineDiscountTotal > 0) {
+      if (salesSettings.itemDiscount !== true && lineDiscountTotal > 0) {
         throw new Error("خصم بنود عروض الأسعار معطل حسب إعدادات النظام.");
       }
       const discount = Math.round((lineDiscountTotal + invoiceDiscount) * 100) / 100;
@@ -4106,8 +4961,14 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         throw new Error("المرفقات غير صحيحة أو تجاوزت الحد المسموح.");
       }
       const nextStatus = input.status === "أمر بيع" ? "أمر بيع" : "مفتوح";
+      const quoteCustomFields = Array.isArray(state.systemSettings.preferences?.customFields)
+        ? state.systemSettings.preferences.customFields as CustomFieldDefinition[]
+        : [];
+      const quoteEntity = nextStatus === "أمر بيع" ? "أوامر البيع" : "عروض الأسعار";
+      const customData = normalizeCustomFieldValues(quoteCustomFields, [quoteEntity], input.customData || existing?.customData);
       const clean: SalesQuote = {
         ...input,
+        customData,
         id: String(input.id || operation.id),
         code,
         partyId: party.id,
@@ -4157,6 +5018,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
             const invoiceLine = existingInvoice.cart[index];
             return invoiceLine && invoiceLine.itemId === line.itemId &&
               String(invoiceLine.variantId || "") === String(line.variantId || "") &&
+              String(invoiceLine.unitId || "base") === String(line.unitId || "base") &&
+              Math.abs(Number(invoiceLine.unitFactor || 1) - Number(line.unitFactor || 1)) < 0.0000001 &&
+              String(invoiceLine.unitBarcode || "") === String(line.unitBarcode || "") &&
               String(invoiceLine.branchId || quote.branchId) === String(line.branchId || quote.branchId) &&
               Number(invoiceLine.q) === Number(line.q) && Math.abs(Number(invoiceLine.p) - Number(line.p)) <= 0.0001;
           });
@@ -4177,8 +5041,20 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       // Stage the quote transition and invoice against an isolated snapshot.
       // A rejected invoice must not leave the caller's quote partially converted.
       const stagedState = normaliseSnapshot(JSON.parse(JSON.stringify(state)) as ShopSnapshot);
-      const stagedQuote = stagedState.quotes.find((entry) => entry.id === quote.id);
+      let stagedQuote = stagedState.quotes.find((entry) => entry.id === quote.id);
       if (!stagedQuote) throw new Error("عرض السعر غير موجود.");
+      if (payload.quoteUpdates && typeof payload.quoteUpdates === "object") {
+        const updates = payload.quoteUpdates as Partial<SalesQuote>;
+        const updatedState = applyShopOperation(stagedState, {
+          id: operation.id + ":quote-update",
+          type: "quote.save",
+          payload: { quote: { ...stagedQuote, ...updates, status: stagedQuote.status } },
+          createdAt: opDate
+        });
+        Object.assign(stagedState, updatedState);
+        stagedQuote = stagedState.quotes.find((entry) => entry.id === quote.id);
+        if (!stagedQuote) throw new Error("تعذر تحديث بنود عرض السعر قبل التحويل.");
+      }
       const invoice: InvoiceDoc = {
         id: invoiceId, code: invoiceCode, quoteId: stagedQuote.id, name: "المبيعات",
         partyId: stagedQuote.partyId, branchId: stagedQuote.branchId,
@@ -4188,6 +5064,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         taxAmount: Number(stagedQuote.taxAmount || 0),
         taxIncludedAmount: Number(stagedQuote.taxIncludedAmount || 0),
         attachments: stagedQuote.attachments || [],
+        customData: stagedQuote.customData || {},
         notes: stagedQuote.notes || "",
         total: stagedQuote.total,
         refId: null, sellerId: null, pay: Number(payload.pay ?? -1),
@@ -4278,6 +5155,15 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!branchId || !state.branches.some((branch) => branch.id === branchId && !branch.off)) {
         throw new Error("اختر فرعًا نشطًا للفاتورة.");
       }
+      if (!isPartyAvailableInBranch(state, party, branchId)) throw new Error("العميل أو المورد غير مرتبط بقائمة الشركاء المتاحة لهذا الفرع.");
+      const sourceCenterAllocations = isReturn && doc.refId ? state.docs.find((entry) => entry.id === doc.refId)?.costCenterAllocations : undefined;
+      doc.costCenterAllocations = normalizeCostCenterAllocations(state, doc.costCenterAllocations || sourceCenterAllocations);
+      doc.cart = doc.cart.map((line) => {
+        const item = findItem(state, line.itemId, isReturn);
+        const itemBranchId = String(line.branchId || branchId);
+        if (!isItemAvailableInBranch(state, item, itemBranchId)) throw new Error("الصنف غير متاح ضمن قائمة منتجات هذا الفرع: " + item.n);
+        return normalizeItemUnitLine(item, line);
+      });
       if (doc.name === "المبيعات" && String(doc.cashier || "").trim()) {
         const cashier = String(doc.cashier).trim();
         const shift = state.cashierShifts.find((entry) =>
@@ -4393,6 +5279,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
             const invoiceLine = doc.cart[index];
             return !invoiceLine || invoiceLine.itemId !== line.itemId ||
               String(invoiceLine.variantId || "") !== String(line.variantId || "") ||
+              String(invoiceLine.unitId || "base") !== String(line.unitId || "base") ||
+              Math.abs(Number(invoiceLine.unitFactor || 1) - Number(line.unitFactor || 1)) > 0.0000001 ||
+              String(invoiceLine.unitBarcode || "") !== String(line.unitBarcode || "") ||
               String(invoiceLine.branchId || branchId) !== String(line.branchId || branchId) ||
               Number(invoiceLine.q) !== Number(line.q) || Math.abs(Number(invoiceLine.p) - Number(line.p)) > 0.0001 ||
               Math.abs(Number(invoiceLine.discount || 0) - Number(line.discount || 0)) > 0.0001 ||
@@ -4436,18 +5325,43 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         (!isSale && purchasesSettings.invoiceDiscount === false && discount > 0))) {
         throw new Error("خصم الفاتورة معطل حسب إعدادات النظام.");
       }
+      if (!isReturn && isSale && salesSettings.itemDiscount !== true &&
+        doc.cart.some((line) => Number(line.discount || 0) > 0)) {
+        throw new Error("خصم بنود الفاتورة معطل حسب إعدادات النظام.");
+      }
+      if (!isReturn && isSale) {
+        for (const line of doc.cart) {
+          const item = findItem(state, line.itemId);
+          const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId && !entry.off) : undefined;
+          const unitFactor = Number(line.unitFactor || 1);
+          const unitCost = Number(variant?.cost ?? item.cost ?? 0) * unitFactor;
+          const submittedPrice = Number(line.p);
+          const minimumSalePrice = Number(variant?.minimumSalePrice ?? item.minimumSalePrice ?? 0) * unitFactor;
+          if (salesSettings.allowBelowCostSale !== true && submittedPrice + 0.0001 < unitCost) {
+            throw new Error("لا يمكن إصدار فاتورة بيع بسعر أقل من التكلفة حسب إعدادات المبيعات.");
+          }
+          if (salesSettings.enableMinimumSalePrice === true && minimumSalePrice > 0 && submittedPrice + 0.0001 < minimumSalePrice) {
+            throw new Error("سعر البيع أقل من الحد الأدنى المحدد لهذا المنتج.");
+          }
+        }
+      }
       if (!isReturn && ((isSale && salesSettings.allowEditPrice === false) || (!isSale && purchasesSettings.allowEditPrice === false))) {
         for (const line of doc.cart) {
           const item = findItem(state, line.itemId);
           const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId && !entry.off) : undefined;
-          const basePrice = isSale ? Number(variant?.price ?? item.price) : Number(variant?.cost ?? item.cost);
+          const unitFactor = Number(line.unitFactor || 1);
+          const selectedUnit = resolveItemUnit(item, line.unitId === "base" ? undefined : line.unitId);
+          const basePrice = isSale
+            ? Number(selectedUnit.id ? (item.units || []).find((unit) => unit.id === selectedUnit.id)?.price ?? Number(variant?.price ?? item.price) * unitFactor : Number(variant?.price ?? item.price))
+            : Number(variant?.cost ?? item.cost) * unitFactor;
           const promotion = isSale ? state.clothingPromotions.filter((offer) =>
             offer.active && offer.startsAt <= String(doc.date || today()) && offer.endsAt >= String(doc.date || today()) &&
             (offer.target === "all" || (offer.target === "category" && offer.targetId === item.cat) || (offer.target === "item" && offer.targetId === item.id))
           ).sort((a, b) =>
-            (b.kind === "p" ? basePrice * b.value / 100 : b.value) - (a.kind === "p" ? basePrice * a.value / 100 : a.value)
+            (b.kind === "p" ? basePrice * b.value / 100 : b.value * unitFactor) -
+            (a.kind === "p" ? basePrice * a.value / 100 : a.value * unitFactor)
           )[0] : undefined;
-          const promotedPrice = promotion ? Math.max(0, basePrice - (promotion.kind === "p" ? basePrice * promotion.value / 100 : promotion.value)) : basePrice;
+          const promotedPrice = promotion ? Math.max(0, basePrice - (promotion.kind === "p" ? basePrice * promotion.value / 100 : promotion.value * unitFactor)) : basePrice;
           const submittedPrice = Number(line.p);
           const acceptedPrice = Math.abs(submittedPrice - basePrice) <= 0.0001 || Math.abs(submittedPrice - promotedPrice) <= 0.0001;
           if (!acceptedPrice) {
@@ -4531,19 +5445,31 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (isReturn && !String(doc.refId || "").trim()) throw new Error("اختر الفاتورة الأصلية للمرتجع.");
       if (isReturn && doc.refId) {
         const source = state.docs.find((x) => x.id === doc.refId && x.partyId === doc.partyId && x.name === (doc.name === "مرتجع مبيعات" ? "المبيعات" : "المشتريات"));
-        if (!source || String(source.branchId || branchId) !== branchId) throw new Error("الفاتورة الأصلية غير موجودة لهذا الطرف أو لا تتبع الفرع المحدد.");
+        if (!source) throw new Error("الفاتورة الأصلية غير موجودة لهذا الطرف.");
+        const sourceBranchId = String(source.branchId || branchId);
+        const crossBranchReturn = sourceBranchId !== branchId;
+        if (crossBranchReturn && (
+          getBranchPartnerList(state, sourceBranchId) !== getBranchPartnerList(state, branchId) ||
+          !isPartyAvailableInBranch(state, party, sourceBranchId) ||
+          !isPartyAvailableInBranch(state, party, branchId)
+        )) throw new Error("لا يمكن تنفيذ المرتجع من فرع آخر إلا إذا كان الفرعان مرتبطين بقائمة الشركاء نفسها.");
         const sourceGross = totalOf(source.cart, (line) => Number(line.q) * Number(line.p));
         const returnedGross = totalOf(doc.cart, (line) => {
           const sourceLine = source.cart.find((entry) =>
             entry.itemId === line.itemId &&
             String(entry.variantId || "") === String(line.variantId || "") &&
-            String(entry.branchId || source.branchId || branchId) === String(line.branchId || branchId)
+            (crossBranchReturn || String(entry.branchId || source.branchId || branchId) === String(line.branchId || branchId))
           );
-          if (!sourceLine) throw new Error("لا يمكن إرجاع صنف أو متغير من فرع غير مطابق للفاتورة الأصلية.");
-          if (Math.abs(Number(line.p) - Number(sourceLine.p)) > 0.0001) throw new Error("سعر المرتجع يجب أن يطابق سعر الصنف في الفاتورة الأصلية.");
-          line.branchId = String(line.branchId || sourceLine.branchId || source.branchId || branchId);
-          line.cost = Number(sourceLine.cost) || 0;
-          return Number(line.q) * Number(sourceLine.p);
+          if (!sourceLine) throw new Error("الصنف أو المتغير غير موجود في الفاتورة الأصلية.");
+          if (crossBranchReturn && !isItemAvailableInBranch(state, findItem(state, line.itemId, true), branchId)) throw new Error("الصنف غير متاح في قائمة منتجات الفرع الذي يستقبل المرتجع.");
+          const sourceUnitFactor = Math.max(0.000001, Number(sourceLine.unitFactor || 1));
+          const returnUnitFactor = Math.max(0.000001, Number(line.unitFactor || 1));
+          const sourceBasePrice = Number(sourceLine.p) / sourceUnitFactor;
+          const returnBasePrice = Number(line.p) / returnUnitFactor;
+          if (Math.abs(returnBasePrice - sourceBasePrice) > 0.0001) throw new Error("سعر المرتجع يجب أن يطابق سعر الوحدة الأساسية في الفاتورة الأصلية.");
+          line.branchId = crossBranchReturn ? branchId : String(line.branchId || sourceLine.branchId || source.branchId || branchId);
+          line.cost = (Number(sourceLine.cost) || 0) / sourceUnitFactor * returnUnitFactor;
+          return Number(line.q) * Number(line.p);
         });
         const expectedReturnDiscount = sourceGross > 0
           ? Math.round((Number(source.disc || 0) * returnedGross / sourceGross) * 100) / 100
@@ -4571,20 +5497,18 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         }
         const returnQuantities = new Map<string, number>();
         doc.cart.forEach((line) => {
-          const lineBranchId = String(line.branchId || branchId);
-          const key = String(line.itemId) + "::" + String(line.variantId || "") + "::" + lineBranchId;
-          returnQuantities.set(key, (returnQuantities.get(key) || 0) + Number(line.q));
+          const key = String(line.itemId) + "::" + String(line.variantId || "");
+          returnQuantities.set(key, (returnQuantities.get(key) || 0) + Number(line.q) * Number(line.unitFactor || 1));
         });
         for (const [key, quantity] of returnQuantities) {
-          const [itemId, variantId, lineBranchId] = key.split("::");
-          const sameVariant = (line: InvoiceLine, invoiceBranchId?: string) =>
+          const [itemId, variantId] = key.split("::");
+          const sameVariant = (line: InvoiceLine) =>
             line.itemId === itemId &&
-            String(line.variantId || "") === variantId &&
-            String(line.branchId || invoiceBranchId || branchId) === lineBranchId;
-          const sold = totalOf(source.cart.filter((line) => sameVariant(line, source.branchId)), (line) => line.q);
+            String(line.variantId || "") === variantId;
+          const sold = totalOf(source.cart.filter(sameVariant), (line) => Number(line.q) * Number(line.unitFactor || 1));
           const returned = totalOf(
             state.docs.filter((entry) => entry.refId === doc.refId && entry.status !== "cancelled"),
-            (returnDoc: InvoiceDoc) => totalOf(returnDoc.cart.filter((line) => sameVariant(line, returnDoc.branchId)), (line: InvoiceLine) => line.q)
+            (returnDoc: InvoiceDoc) => totalOf(returnDoc.cart.filter(sameVariant), (line: InvoiceLine) => Number(line.q) * Number(line.unitFactor || 1))
           );
           if (quantity > sold - returned) throw new Error("كمية المرتجع أكبر من الكمية المتبقية لنفس المقاس واللون في الفاتورة.");
         }
@@ -4592,13 +5516,14 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       doc.cart = doc.cart.map((line) => {
         const item = findItem(state, line.itemId, isReturn);
         const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId && (isReturn || !entry.off)) : undefined;
-        const trustedCost = isReturn ? Number(line.cost || 0) : isSale ? Number(variant?.cost ?? item.cost) : Number(line.p);
+        const unitFactor = Number(line.unitFactor || 1);
+        const trustedCost = isReturn ? Number(line.cost || 0) : isSale ? Number(variant?.cost ?? item.cost) * unitFactor : Number(line.p);
         if (!Number.isFinite(trustedCost) || trustedCost < 0) throw new Error("تكلفة الصنف غير صحيحة ولا يمكن اعتمادها في الفاتورة.");
         const lineBranchId = String(line.branchId || branchId);
         if (!state.branches.some((entry) => entry.id === lineBranchId && !entry.off)) {
           throw new Error("فرع أحد بنود الفاتورة غير متاح.");
         }
-        return { ...line, branchId: lineBranchId, cost: Math.round(trustedCost * 100) / 100 };
+        return { ...line, branchId: lineBranchId, unitFactor, cost: Math.round(trustedCost * 100) / 100 };
       });
       const invoiceQuantities = new Map<string, number>();
       doc.cart.forEach((line) => {
@@ -4606,7 +5531,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (!Number.isFinite(Number(line.p)) || Number(line.p) < 0) throw new Error("سعر الصنف غير صحيح.");
         const lineBranchId = String(line.branchId || branchId);
         const key = String(line.itemId) + "::" + String(line.variantId || "") + "::" + lineBranchId;
-        invoiceQuantities.set(key, (invoiceQuantities.get(key) || 0) + Number(line.q));
+        invoiceQuantities.set(key, (invoiceQuantities.get(key) || 0) + Number(line.q) * Number(line.unitFactor || 1));
       });
       invoiceQuantities.forEach((quantity, key) => {
         const [itemId, variantId, lineBranchId] = key.split("::");
@@ -4619,21 +5544,37 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (item.variants?.length && !variantId) throw new Error("اختر المقاس واللون للصنف " + item.n + " قبل تسجيل الحركة.");
         if (variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف.");
         const available = variant ? Number(variant.stock[lineBranchId] || 0) : Number(item.stock[lineBranchId] || 0);
-        if (stockDirection < 0 && available < quantity && !allowNegativeStock) {
+        const reserved = stockDirection < 0 ? getReservedStock(state, lineBranchId, item.id, variantId || undefined) : 0;
+        if (stockDirection < 0 && available - reserved < quantity && !allowNegativeStock) {
           throw new Error("الكمية المطلوبة أكبر من المخزون المتاح للصنف " + item.n + (variant ? " · " + variant.color + " · " + variant.size : ""));
         }
       });
       const paymentParts = Array.isArray(doc.paymentParts) ? doc.paymentParts : null;
       let paidTotal = 0;
-      if (isSale && !isReturn && paymentParts) {
+      if (!isReturn && paymentParts) {
         paidTotal = totalOf(paymentParts, (part) => Number(part.amount));
-        if (paymentParts.some((part) => !Number.isInteger(Number(part.account)) || Number(part.account) < 0 || Number(part.account) > 2 || !Number.isFinite(Number(part.amount)) || Number(part.amount) < 0) || paidTotal > amount) {
-          throw new Error("تفاصيل دفعات نقطة البيع غير صحيحة.");
+        if (paymentParts.some((part) => !Number.isInteger(Number(part.account)) || Number(part.account) < 0 || Number(part.account) > 2 || !Number.isFinite(Number(part.amount)) || Number(part.amount) < 0) || paidTotal > amount + 0.01) {
+          throw new Error("تفاصيل دفعات الفاتورة غير صحيحة.");
         }
+        paymentParts.forEach((part) => {
+          if (Number(part.amount) <= 0 || !part.treasuryId) return;
+          paymentLineTreasuryCode(state, part, isSale, branchId);
+          const methods = Array.isArray(state.systemSettings.preferences?.paymentMethods)
+            ? state.systemSettings.preferences.paymentMethods as Array<{ id?: string; treasuryId?: string }>
+            : [];
+          const configuredMethod = methods.find((method) => method.id === String(part.paymentMethodId || ""));
+          if (part.paymentMethodId && methods.length && !configuredMethod) throw new Error("طريقة الدفع المحددة لم تعد موجودة في الإعدادات.");
+          const posShift = doc.shiftId ? state.cashierShifts.find((entry) => entry.id === String(doc.shiftId) && entry.status === "مفتوحة") : undefined;
+          const usesPosTill = Number(part.account) === 0 && Boolean(posShift?.posTreasuryId) && posShift?.posTreasuryId === part.treasuryId;
+          if (configuredMethod?.treasuryId && configuredMethod.treasuryId !== part.treasuryId && !usesPosTill) throw new Error("الحساب المحدد لا يطابق الحساب الثابت لطريقة الدفع.");
+        });
       }
-      const outstanding = isSale && !isReturn
+      const outstanding = !isReturn
         ? Math.round((amount - (paymentParts ? paidTotal : account >= 0 ? amount : 0)) * 100) / 100
         : 0;
+      const returnBalanceBranchId = isReturn && doc.refId
+        ? String(state.docs.find((entry) => entry.id === doc.refId)?.branchId || branchId)
+        : branchId;
       let returnDueOffset = 0;
       if (isReturn && doc.refId) {
         const sourceInvoice = state.docs.find((entry) => entry.id === doc.refId && entry.partyId === party.id);
@@ -4645,7 +5586,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
             : Number(sourceInvoice.pay) >= 0 ? Number(sourceInvoice.total || 0) : 0;
         const sourceDue = Math.max(0, Math.round((Number(sourceInvoice.total || 0) - sourcePaid) * 100) / 100);
         const priorOffsets = totalOf(state.docs.filter((entry) =>
-          entry.refId === sourceInvoice.id && entry.status !== "cancelled" &&
+          entry.refId === sourceInvoice.id && entry.status !== "cancelled" && !entry.cancelledAt &&
           (entry.name === "مرتجع مبيعات" || entry.name === "مرتجع مشتريات")
         ), (entry) => Number(entry.returnDueOffset ?? (Number(entry.pay) < 0 ? entry.total : 0)));
         // Apply the return against the original invoice's actual remaining balance first,
@@ -4654,13 +5595,25 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         returnDueOffset = Math.min(amount, Math.max(0, sourceDue - priorOffsets));
         returnDueOffset = Math.round(returnDueOffset * 100) / 100;
       }
-      if (outstanding > 0 && party.creditLimit !== undefined) {
+      if (isReturn && paymentParts) {
+        const refundTotal = totalOf(paymentParts, (part) => Number(part.amount));
+        if (paymentParts.some((part) => !Number.isInteger(Number(part.account)) || Number(part.account) < 0 || Number(part.account) > 2 || !Number.isFinite(Number(part.amount)) || Number(part.amount) < 0) ||
+            Math.abs(refundTotal - Math.max(0, amount - returnDueOffset)) > 0.01) {
+          throw new Error("تفاصيل رد مبالغ المرتجع غير صحيحة أو تتجاوز المبلغ المستحق رده.");
+        }
+        paymentParts.forEach((part) => {
+          if (Number(part.amount) > 0) paymentLineTreasuryCode(state, part, false, branchId);
+        });
+      }
+      if (isSale && !isReturn && outstanding > 0 && party.creditLimit !== undefined) {
         const creditLimit = Number(party.creditLimit);
         if (!Number.isFinite(creditLimit) || creditLimit < 0) throw new Error("حد ائتمان العميل غير صحيح.");
-        if (Number(party.bal || 0) + outstanding > creditLimit + 0.01) {
+        if (partyBalanceForBranch(state, party, branchId) + outstanding > creditLimit + 0.01) {
           throw new Error("تم تجاوز حد ائتمان العميل. قلّل المبلغ الآجل أو سجّل تحصيلًا قبل إصدار الفاتورة.");
         }
       }
+      const gatedInvoiceLines: Array<{branchId:string;type:"استلام"|"صرف";itemId:string;variantId?:string;quantity:number;unit:string;unitCost:number}> = [];
+      const completedInvoiceLines: Array<{branchId:string;type:"استلام"|"صرف";itemId:string;variantId?:string;quantity:number;unit:string;unitCost:number}> = [];
       doc.cart.forEach((line) => {
         const item = findItem(state, line.itemId, isReturn);
         if (item.kind === "service") return;
@@ -4668,23 +5621,89 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const lineBranchId = String(line.branchId || branchId);
         if (item.variants?.length && !line.variantId) throw new Error("اختر المقاس واللون للصنف " + item.n + " قبل تسجيل الحركة.");
         if (line.variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف.");
+        const quantity = Number(line.q) * Number(line.unitFactor || 1);
+        const warehouse = state.branches.find(entry => entry.id === lineBranchId);
+        const movementType: "استلام" | "صرف" = stockDirection > 0 ? "استلام" : "صرف";
+        const requiresApproval = Boolean(warehouse && (stockDirection > 0 ? warehouse.receiveApproval : warehouse.issueApproval));
+        const unit = String(item.unit || "وحدة");
+        const unitCost = Math.round((Number(line.cost || 0) / Math.max(0.000001, Number(line.unitFactor || 1))) * 100) / 100;
+        const stockLine = {branchId:lineBranchId,type:movementType,itemId:item.id,...(variant?{variantId:variant.id}:{}),quantity,unit,unitCost};
+        if (requiresApproval) {
+          gatedInvoiceLines.push(stockLine);
+          return;
+        }
         if (variant) {
-          variant.stock[lineBranchId] = Number(variant.stock[lineBranchId] || 0) + stockDirection * Number(line.q);
+          variant.stock[lineBranchId] = Number(variant.stock[lineBranchId] || 0) + stockDirection * quantity;
           item.stock[lineBranchId] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[lineBranchId] || 0), 0);
-        } else item.stock[lineBranchId] = Number(item.stock[lineBranchId] || 0) + stockDirection * Number(line.q);
-        const detail = variant ? party.n + " · " + variant.color + " · " + variant.size + (variant.model ? " · " + variant.model : "") : party.n;
-        addStockMovement(state, operation, item, lineBranchId, stockDirection * Number(line.q), doc.name, detail, docDate, String(doc.id || operation.id));
+        } else item.stock[lineBranchId] = Number(item.stock[lineBranchId] || 0) + stockDirection * quantity;
+        const detail = (variant ? party.n + " · " + variant.color + " · " + variant.size + (variant.model ? " · " + variant.model : "") : party.n) + " · " + unit;
+        addStockMovement(state, operation, item, lineBranchId, stockDirection * quantity, doc.name, detail, docDate, String(doc.id || operation.id));
+        completedInvoiceLines.push(stockLine);
       });
-      if (isSale && !isReturn && paymentParts) {
+      const invoiceId = String(doc.id || operation.id);
+      const completedGroups = new Map<string, typeof completedInvoiceLines>();
+      completedInvoiceLines.forEach(line => { const key = line.branchId + "::" + line.type; completedGroups.set(key,[...(completedGroups.get(key)||[]),line]); });
+      completedGroups.forEach((lines,key) => {
+        const separator = key.lastIndexOf("::");
+        const warehouseId = key.slice(0, separator);
+        const type: "استلام" | "صرف" = key.slice(separator + 2) === "استلام" ? "استلام" : "صرف";
+        const lineCost = lines.reduce((sum,line) => sum + line.quantity * line.unitCost, 0);
+        state.stockRequests.unshift({
+          id: invoiceId + ":stock:" + warehouseId + ":" + type,
+          code: nextStockRequestCode(state, docDate), branchId: warehouseId, type,
+          source: (doc.code || doc.name) + " · " + doc.name,
+          note: "حركة مخزنية آلية مرتبطة بفاتورة " + String(doc.code || invoiceId),
+          date: docDate, requestedBy: String(doc.createdBy || ""), decidedBy: String(doc.createdBy || ""),
+          decidedAt: opDate, sourceDocumentId: invoiceId, journalEntryId: "invoice-journal:" + invoiceId,
+          totalCost: Math.round(lineCost * 100) / 100,
+          lines: lines.map(line => ({itemId:line.itemId,...(line.variantId?{variantId:line.variantId}:{}),unit:line.unit,quantity:line.quantity,baseQuantity:line.quantity,unitCost:line.unitCost,approvedQuantity:line.quantity})),
+          status: "تمت"
+        });
+      });
+      const gatedGroups = new Map<string, typeof gatedInvoiceLines>();
+      gatedInvoiceLines.forEach(line => { const key = line.branchId + "::" + line.type; gatedGroups.set(key,[...(gatedGroups.get(key)||[]),line]); });
+      gatedGroups.forEach((lines,key) => {
+        const separator = key.lastIndexOf("::");
+        const warehouseId = key.slice(0, separator);
+        const type: "استلام" | "صرف" = key.slice(separator + 2) === "استلام" ? "استلام" : "صرف";
+        const warehouse = state.branches.find(entry => entry.id === warehouseId);
+        const lineCost = lines.reduce((sum,line) => sum + line.quantity * line.unitCost, 0);
+        state.stockRequests.unshift({
+          id: invoiceId + ":stock:" + warehouseId + ":" + type,
+          code: nextStockRequestCode(state, docDate), branchId: warehouseId, type,
+          source: (doc.code || doc.name) + " · " + doc.name,
+          note: "إذن مرتبط بفاتورة " + String(doc.code || invoiceId),
+          date: docDate, requestedBy: String(doc.createdBy || ""), sourceDocumentId: invoiceId,
+          journalEntryId: "invoice-journal:" + invoiceId, totalCost: Math.round(lineCost * 100) / 100,
+          lines: lines.map(line => ({itemId:line.itemId,...(line.variantId?{variantId:line.variantId}:{}),unit:line.unit,quantity:line.quantity,baseQuantity:line.quantity,unitCost:line.unitCost,approvedQuantity:0})),
+          status: "في انتظار الإذن", storekeeperIds: warehouse?.storekeeperIds || []
+        });
+      });
+      if (!isReturn && paymentParts) {
         paymentParts.forEach((part) => {
           const value = Number(part.amount), index = Number(part.account);
           if (value <= 0) return;
-          state.balances[index] += value;
-          addLedger(state, operation, index, value, doc.name + " · " + party.n, docDate);
+          const cashChange = isSale ? value : -value;
+          if (cashChange < 0 && state.balances[index] < Math.abs(cashChange)) throw new Error("رصيد الحساب لا يكفي في " + ["الخزنة", "البنك", "المحفظة"][index]);
+          state.balances[index] += cashChange;
+          addLedger(state, operation, index, cashChange, doc.name + " · " + party.n, docDate);
         });
         if (outstanding > 0) {
-          party.bal += outstanding;
-          addPartyMovement(state, operation, party, outstanding, doc.name + " · آجل", docDate);
+          changePartyBalance(state, party, branchId, outstanding);
+          addPartyMovement(state, operation, party, outstanding, doc.name + " · آجل", docDate, branchId);
+        }
+      } else if (isReturn && paymentParts) {
+        paymentParts.forEach((part, index) => {
+          const value = Math.round(Number(part.amount) * 100) / 100;
+          const accountIndex = Number(part.account);
+          if (value <= 0) return;
+          if (state.balances[accountIndex] < value) throw new Error("رصيد " + ["الخزينة", "البنك", "المحفظة"][accountIndex] + " لا يكفي لرد مبلغ المرتجع.");
+          state.balances[accountIndex] -= value;
+          addLedger(state, { ...operation, id: operation.id + "-return-refund-" + index }, accountIndex, -value, doc.name + " · رد للعميل " + party.n, docDate);
+        });
+        if (returnDueOffset > 0) {
+          changePartyBalance(state, party, returnBalanceBranchId, -returnDueOffset);
+          addPartyMovement(state, operation, party, -returnDueOffset, doc.name + " · تسوية رصيد الفاتورة الأصلية", docDate, returnBalanceBranchId);
         }
       } else if (account >= 0) {
         const cashDirection = isSale ? 1 : -1;
@@ -4694,19 +5713,33 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         state.balances[account] += signedCash;
         if (signedCash !== 0) addLedger(state, operation, account, signedCash, doc.name + " · " + party.n, docDate);
         if (isReturn && returnDueOffset > 0) {
-          party.bal -= returnDueOffset;
-          addPartyMovement(state, operation, party, -returnDueOffset, doc.name + " · تسوية رصيد الفاتورة الأصلية", docDate);
+          changePartyBalance(state, party, returnBalanceBranchId, -returnDueOffset);
+          addPartyMovement(state, operation, party, -returnDueOffset, doc.name + " · تسوية رصيد الفاتورة الأصلية", docDate, returnBalanceBranchId);
         }
       } else {
         const partyChange = isReturn ? -amount : amount;
-        party.bal += partyChange;
-        addPartyMovement(state, operation, party, partyChange, doc.name, docDate);
+        const balanceBranchId = isReturn ? returnBalanceBranchId : branchId;
+        changePartyBalance(state, party, balanceBranchId, partyChange);
+        addPartyMovement(state, operation, party, partyChange, doc.name, docDate, balanceBranchId);
       }
       if (isSale) state.week[6] += isReturn ? -amount : amount;
       else state.buy += isReturn ? -amount : amount;
       const inheritedSourceSystem = isReturn && doc.refId ? state.docs.find((entry) => entry.id === doc.refId)?.sourceSystem : undefined;
+      const invoiceCustomFields = Array.isArray(state.systemSettings.preferences?.customFields)
+        ? state.systemSettings.preferences.customFields as CustomFieldDefinition[]
+        : [];
+      const invoiceEntity = isSale ? "فواتير المبيعات" : "فواتير المشتريات";
+      const sourceCustomData = isReturn && doc.refId
+        ? state.docs.find((entry) => entry.id === doc.refId)?.customData
+        : undefined;
+      const customData = normalizeCustomFieldValues(
+        invoiceCustomFields,
+        isReturn ? [] : [invoiceEntity],
+        doc.customData || sourceCustomData,
+      );
       const cleanDoc: InvoiceDoc = {
         ...doc,
+        customData,
         sourceSystem: doc.sourceSystem || inheritedSourceSystem,
         id: String(doc.id || operation.id),
         cart: doc.cart.map((line) => ({ ...line, q: Number(line.q), p: Number(line.p), cost: Number(line.cost) || 0 })),
@@ -4720,7 +5753,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         attachments,
         pay: account,
         paidAmount: paymentParts ? Math.round(totalOf(paymentParts, (part) => Number(part.amount)) * 100) / 100 : doc.paidAmount,
-        paymentParts: paymentParts ? paymentParts.map((part) => ({ account: Number(part.account), amount: Number(part.amount) })) : undefined,
+        paymentParts: paymentParts ? paymentParts.map((part) => ({ ...part, account: Number(part.account) as AccountIndex, amount: Number(part.amount) })) : undefined,
         ...(isReturn ? { returnDueOffset } : {}),
         date: docDate,
         hour: Number(doc.hour ?? new Date().getHours()),
@@ -4731,6 +5764,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const transactionAt = new Date(docDate + "T00:00:00.000Z").toISOString();
       addTransaction(state, operation, doc.name, party.n + (account < 0 ? " (آجل)" : ""), account, amount, transactionAt);
       postInvoiceJournal(state, operation, cleanDoc, amount, isSale, isReturn, account, paymentParts, outstanding, docDate);
+      const invoiceJournal = state.journalEntries.find((entry) => entry.id === "invoice-journal:" + cleanDoc.id);
+      if (invoiceJournal) state.stockRequests.filter((request) => request.sourceDocumentId === cleanDoc.id).forEach((request) => {
+        request.journalEntryId = invoiceJournal.id;
+      });
       break;
     }
     case "invoice.delete": {
@@ -4765,6 +5802,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (state.purchaseOrders.some((order) => order.convertedInvoiceId === invoiceId)) throw new Error("لا يمكن إلغاء فاتورة مرتبطة بأمر شراء مستلم.");
       if (state.deliveryOrders.some((order) => order.invoiceId === invoiceId)) throw new Error("لا يمكن إلغاء فاتورة مرتبطة بطلب شحن مُسلّم.");
       const cancellationDate = String(opDate).slice(0, 10);
+      const branchId = String(doc.branchId || state.branches.find((entry) => entry.primary)?.id || "");
       if (!String(payload.reason || "").trim()) throw new Error("سبب إلغاء الفاتورة مطلوب.");
       if (!validDateOnly(cancellationDate)) throw new Error("تاريخ الإلغاء غير صحيح.");
       if (state.accountingPeriods.some((period) => cancellationDate <= period.date)) throw new Error("لا يمكن إلغاء الفاتورة داخل فترة محاسبية مقفولة.");
@@ -4783,27 +5821,44 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const paid = totalOf(paymentParts, (part) => Number(part.amount));
         const due = Math.max(0, Math.round((amount - paid) * 100) / 100);
         if (due > 0) {
-          party.bal -= due;
-          addPartyMovement(state, operation, party, -due, "إلغاء فاتورة " + (doc.code || doc.id), cancellationDate);
+          changePartyBalance(state, party, String(doc.branchId || branchId), -due);
+          addPartyMovement(state, operation, party, -due, "إلغاء فاتورة " + (doc.code || doc.id), cancellationDate, String(doc.branchId || branchId));
         }
       } else if (account >= 0) {
         const originalCashDelta = (isSale ? 1 : -1) * (isReturn ? -amount : amount);
         cashReversals.set(account, -originalCashDelta);
       } else {
         const originalPartyDelta = isReturn ? -amount : amount;
-        party.bal -= originalPartyDelta;
-        addPartyMovement(state, operation, party, -originalPartyDelta, "إلغاء فاتورة " + (doc.code || doc.id), cancellationDate);
+        changePartyBalance(state, party, String(doc.branchId || branchId), -originalPartyDelta);
+        addPartyMovement(state, operation, party, -originalPartyDelta, "إلغاء فاتورة " + (doc.code || doc.id), cancellationDate, String(doc.branchId || branchId));
       }
       for (const [index, delta] of cashReversals) {
         if (state.balances[index] + delta < -0.01) throw new Error("لا يمكن عكس الفاتورة لأن رصيد " + ["الخزنة", "البنك", "المحفظة"][index] + " لا يكفي بعد حركات لاحقة.");
         state.balances[index] = Math.round((state.balances[index] + delta) * 100) / 100;
-        addLedger(state, operation, index, delta, "إلغاء فاتورة " + (doc.code || doc.id), cancellationDate);
+        addLedger(state, operation, index, delta, "إلغاء فاتورة " + (doc.code || doc.id), cancellationDate, branchId);
       }
-      const branchId = String(doc.branchId || state.branches.find((entry) => entry.primary)?.id || "");
       const stockDirection = originalName === "المبيعات" || originalName === "مرتجع مشتريات" ? -1 : 1;
       const inventorySettings = state.systemSettings.preferences?.inventory;
       const allowNegativeStock = Boolean(inventorySettings && typeof inventorySettings === "object" && !Array.isArray(inventorySettings) &&
         (inventorySettings as Record<string, unknown>).allowNegativeStock);
+      const invoiceStockRequests = state.stockRequests.filter(request => request.sourceDocumentId === invoiceId);
+      const approvedInvoiceStock = new Map<string,number>();
+      invoiceStockRequests.forEach(request => {
+        request.lines.forEach(line => {
+          const key = request.branchId + "::" + request.type + "::" + line.itemId + "::" + String(line.variantId || "");
+          approvedInvoiceStock.set(key,(approvedInvoiceStock.get(key)||0)+Number(line.approvedQuantity || 0));
+        });
+        if (["في انتظار الإذن","تمت الموافقة جزئياً"].includes(request.status)) {
+          request.status = "مرفوضة";
+          request.decisionNote = "إلغاء الفاتورة الأصلية";
+          request.decidedAt = opDate;
+        } else if (request.status === "تمت") {
+          request.status = "ملغاة";
+          request.cancelledAt = opDate;
+          request.cancelledBy = String(payload.cancelledBy || "");
+          request.decisionNote = "تم عكس الحركة المخزنية بإلغاء الفاتورة المصدر.";
+        }
+      });
       for (const line of doc.cart) {
         const item = findItem(state, line.itemId, true);
         if (item.kind === "service") continue;
@@ -4813,7 +5868,13 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (!state.branches.some((entry) => entry.id === lineBranchId && !entry.off)) {
           throw new Error("لا يمكن عكس المخزون لأن فرع أحد البنود غير متاح.");
         }
-        const reverseQuantity = -stockDirection * Number(line.q);
+        const stockRequestKey = lineBranchId + "::" + (stockDirection > 0 ? "استلام" : "صرف") + "::" + line.itemId + "::" + String(line.variantId || "");
+        const originalLineQuantity = Number(line.q) * Number(line.unitFactor || 1);
+        const approvedRemaining = Number(approvedInvoiceStock.get(stockRequestKey) || 0);
+        const postedQuantity = invoiceStockRequests.length ? Math.min(originalLineQuantity,approvedRemaining) : originalLineQuantity;
+        if (invoiceStockRequests.length) approvedInvoiceStock.set(stockRequestKey,Math.max(0,approvedRemaining-postedQuantity));
+        const reverseQuantity = -stockDirection * postedQuantity;
+        if (Math.abs(reverseQuantity) < 0.0001) continue;
         const availableStock = variant ? Number(variant.stock[lineBranchId] || 0) : Number(item.stock[lineBranchId] || 0);
         if (reverseQuantity < 0 && availableStock < Math.abs(reverseQuantity) && !allowNegativeStock) {
           throw new Error("لا يمكن إلغاء الفاتورة لأن المخزون الحالي لا يكفي لعكس الكمية. أعد الإذن/الجرد أو راجع الحركات اللاحقة أولًا.");
@@ -4949,22 +6010,60 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const voucher = payload.voucher as Voucher;
       if (!voucher || !Array.isArray(voucher.parts)) throw new Error("بيانات السند غير مكتملة.");
       const party = findParty(state, voucher.partyId);
-      const cashIn = voucher.type === "قبض من عميل";
+      const customerReceipt = voucher.type === "قبض من عميل";
+      const supplierReceipt = voucher.type === "قبض من مورد";
+      const cashIn = customerReceipt || supplierReceipt;
       const cashOut = voucher.type === "صرف لمورد" || voucher.type === "رد لعميل";
       if (!cashIn && !cashOut) throw new Error("نوع السند غير صحيح.");
-      if (cashIn && party.c !== 1) throw new Error("سند القبض يجب أن يكون من عميل.");
-      if (voucher.type === "صرف لمورد" && party.c !== 0) throw new Error("سند الصرف يجب أن يكون لمورد.");
+      if (customerReceipt && party.c !== 1) throw new Error("سند القبض يجب أن يكون من عميل.");
+      if ((voucher.type === "صرف لمورد" || supplierReceipt) && party.c !== 0) throw new Error("سند المورد يجب أن يكون لمورد.");
       if (voucher.type === "رد لعميل" && party.c !== 1) throw new Error("رد المبلغ يجب أن يكون لعميل.");
       if (voucher.parts.length !== 3) throw new Error("يجب تحديد مبالغ الخزينة والبنك والمحفظة.");
       const parts = (voucher.parts as unknown[]).map((value) => value === "" || value === null || value === undefined ? 0 : Number(value));
       if (parts.some((part) => !Number.isFinite(part) || part < 0)) throw new Error("مبالغ السند يجب أن تكون أرقامًا غير سالبة.");
       const amount = totalOf(parts, (x) => x);
       requirePositive(amount, "مبلغ السند");
+      const explicitPaymentLines = Array.isArray(voucher.paymentLines) ? voucher.paymentLines as PaymentPart[] : [];
+      const legacyTreasuryId = String(voucher.treasuryId || "").trim();
+      const paymentLines: PaymentPart[] = explicitPaymentLines.length
+        ? explicitPaymentLines
+        : legacyTreasuryId
+          ? parts.flatMap((value, account) => Number(value) > 0 ? [{
+              account: account as AccountIndex,
+              amount: Number(value),
+              ...(voucher.paymentMethodId ? { paymentMethodId: String(voucher.paymentMethodId) } : {}),
+              ...(voucher.methodName ? { methodName: String(voucher.methodName) } : {}),
+              treasuryId: legacyTreasuryId,
+              ...(voucher.treasuryName ? { treasuryName: String(voucher.treasuryName) } : {})
+            }] : [])
+          : [];
+      if (paymentLines.length) {
+        const grouped = [0, 0, 0];
+        paymentLines.forEach((part) => {
+          const account = Number(part.account);
+          const value = Number(part.amount);
+          if (!Number.isInteger(account) || account < 0 || account > 2 || !Number.isFinite(value) || value <= 0) {
+            throw new Error("تفاصيل وسائل الدفع يجب أن تحتوي حسابًا ومبلغًا صحيحين أكبر من صفر.");
+          }
+          grouped[account] = Math.round((grouped[account] + value) * 100) / 100;
+        });
+        if (grouped.some((value, index) => Math.abs(value - Number(parts[index] || 0)) > 0.01)) {
+          throw new Error("إجمالي وسائل الدفع لا يطابق توزيع الخزينة والبنك والمحفظة.");
+        }
+      }
       const voucherId = String(voucher.id || operation.id);
       if (state.vouchers.some((entry) => entry.id === voucherId)) throw new Error("رقم السند مستخدم بالفعل.");
       const voucherCode = String(voucher.code || "").trim();
       if (voucherCode && state.vouchers.some((entry) => entry.id !== voucherId && String(entry.code || "") === voucherCode)) {
         throw new Error("رقم السند مستخدم بالفعل.");
+      }
+      const linkedShiftId = String(voucher.shiftId || "");
+      const linkedShift = linkedShiftId ? state.cashierShifts.find((entry) => entry.id === linkedShiftId && entry.status === "مفتوحة") : undefined;
+      if (linkedShiftId && (!linkedShift || (voucher.branchId && voucher.branchId !== linkedShift.branchId))) {
+        throw new Error("جلسة نقاط البيع المرتبطة بالسند غير مفتوحة أو لا تتبع الفرع المحدد.");
+      }
+      if (linkedShift?.posTreasuryId && paymentLines.some((part) => Number(part.account) === 0 && part.treasuryId && part.treasuryId !== linkedShift.posTreasuryId)) {
+        throw new Error("التحصيل النقدي يجب أن يُسجل على صندوق جلسة نقاط البيع الحالية.");
       }
       const voucherDate = String(voucher.date || today());
       const parsedVoucherDate = Date.parse(voucherDate + "T00:00:00Z");
@@ -4975,7 +6074,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (state.accountingPeriods.some((period) => voucherDate <= period.date)) throw new Error("لا يمكن تسجيل السند داخل فترة محاسبية مغلقة.");
       const rawAllocations = Array.isArray(voucher.allocations) ? voucher.allocations : [];
       const supplierPayment = voucher.type === "صرف لمورد";
-      if (rawAllocations.length && !cashIn && !supplierPayment) throw new Error("توزيع الفواتير متاح لسندات القبض من العملاء أو الصرف للموردين فقط.");
+      if (rawAllocations.length && !customerReceipt && !supplierPayment) throw new Error("توزيع الفواتير متاح لسندات القبض من العملاء أو الصرف للموردين فقط.");
       const allocationMap = new Map<string, number>();
       rawAllocations.forEach((row) => {
         const invoiceId = String(row.invoiceId || "");
@@ -4986,6 +6085,20 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const allocations = Array.from(allocationMap, ([invoiceId, rowAmount]) => ({ invoiceId, amount: rowAmount }));
       const allocationTotal = totalOf(allocations, (row) => row.amount);
       if (allocationTotal > amount) throw new Error("توزيع مبالغ الفواتير لا يمكن أن يتجاوز مبلغ السند.");
+      const allocationBranchId = allocations.length
+        ? state.docs.find((entry) => entry.id === allocations[0].invoiceId)?.branchId
+        : String(voucher.branchId || party.branchId || state.branches.find((entry) => entry.primary && !entry.off)?.id || "");
+      if (allocationBranchId && !isPartyAvailableInBranch(state, party, allocationBranchId)) throw new Error("العميل أو المورد غير مرتبط بقائمة الشركاء المتاحة لهذا الفرع.");
+      paymentLines.forEach((part) => {
+        if (!part.treasuryId) return;
+        paymentLineTreasuryCode(state, part, cashIn, allocationBranchId);
+        const methods = Array.isArray(state.systemSettings.preferences?.paymentMethods)
+          ? state.systemSettings.preferences.paymentMethods as Array<{ id?: string; treasuryId?: string }>
+          : [];
+        const configuredMethod = methods.find((method) => method.id === String(part.paymentMethodId || ""));
+        if (part.paymentMethodId && methods.length && !configuredMethod) throw new Error("طريقة الدفع المحددة لم تعد موجودة في الإعدادات.");
+        if (configuredMethod?.treasuryId && configuredMethod.treasuryId !== part.treasuryId) throw new Error("الحساب المحدد لا يطابق الحساب الثابت لطريقة الدفع.");
+      });
       allocations.forEach((row) => {
         const expectedInvoiceName = cashIn ? "المبيعات" : "المشتريات";
         const doc = state.docs.find((entry) => entry.id === row.invoiceId && entry.partyId === party.id &&
@@ -5005,12 +6118,14 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         state.balances[index] += sign * part;
         addLedger(state, operation, index, sign * part, voucher.type + " · " + party.n);
       });
-      const partyChange = voucher.type === "رد لعميل" ? amount : -amount;
-      party.bal += partyChange;
-      addPartyMovement(state, operation, party, partyChange, voucher.type);
+      const partyChange = voucher.type === "رد لعميل" || supplierReceipt ? amount : -amount;
+      const voucherBranchId = String(voucher.branchId || allocationBranchId || party.branchId || primaryBranchId(state));
+      changePartyBalance(state, party, voucherBranchId, partyChange);
+      addPartyMovement(state, operation, party, partyChange, voucher.type, String(voucher.date || today()), voucherBranchId);
       const savedVoucher: Voucher = {
         ...voucher, id: voucherId, ...(voucherCode ? { code: voucherCode } : {}),
-        parts, allocations, date: voucherDate,
+        branchId: String(voucher.branchId || allocationBranchId || ""),
+        parts, ...(paymentLines.length ? { paymentLines } : {}), allocations, date: voucherDate,
         ...(voucher.createdAt ? {} : { createdAt: operation.createdAt || nowIso() })
       };
       state.vouchers.unshift(savedVoucher);
@@ -5023,7 +6138,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const voucher = state.vouchers.find((entry) => entry.id === String(payload.voucherId || ""));
       if (!voucher || voucher.off || voucher.cancelledAt) throw new Error("السند غير موجود أو تم إلغاؤه بالفعل.");
       const party = findParty(state, voucher.partyId);
-      const cashIn = voucher.type === "قبض من عميل";
+      const customerReceipt = voucher.type === "قبض من عميل";
+      const supplierReceipt = voucher.type === "قبض من مورد";
+      const cashIn = customerReceipt || supplierReceipt;
       const cashOut = voucher.type === "صرف لمورد" || voucher.type === "رد لعميل";
       if (!cashIn && !cashOut) throw new Error("نوع السند لا يدعم الإلغاء.");
       const parts = Array.isArray(voucher.parts) ? voucher.parts.map(Number) : [];
@@ -5051,14 +6168,15 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       parts.forEach((part, index) => {
         const reversal = reverseSign * part;
         state.balances[index] = Math.round((Number(state.balances[index] || 0) + reversal) * 100) / 100;
-        addLedger(state, operation, index, reversal, "إلغاء " + voucher.type + " · " + party.n, String(voucher.date || today()));
+        addLedger(state, operation, index, reversal, "إلغاء " + voucher.type + " · " + party.n, String(voucher.date || today()), voucher.branchId || party.branchId);
       });
       allocationDocuments.forEach(({ invoice, amount: allocated }) => {
         invoice.paidAmount = Math.max(0, Math.round((Number(invoice.paidAmount || 0) - allocated) * 100) / 100);
       });
-      const originalPartyChange = voucher.type === "رد لعميل" ? amount : -amount;
-      party.bal = Math.round((Number(party.bal || 0) - originalPartyChange) * 100) / 100;
-      addPartyMovement(state, operation, party, -originalPartyChange, "إلغاء " + voucher.type, String(voucher.date || today()));
+      const originalPartyChange = voucher.type === "رد لعميل" || supplierReceipt ? amount : -amount;
+      const voucherBranchId = String(voucher.branchId || party.branchId || primaryBranchId(state));
+      changePartyBalance(state, party, voucherBranchId, -originalPartyChange);
+      addPartyMovement(state, operation, party, -originalPartyChange, "إلغاء " + voucher.type, String(voucher.date || today()), voucherBranchId);
       reverseVoucherJournal(state, operation, voucher);
       voucher.off = true;
       voucher.cancelledAt = opDate;
@@ -5070,27 +6188,130 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
     case "category.save": {
       const name = String(payload.name || "").trim();
       const previous = String(payload.previous || "").trim();
-      if (!name) throw new Error("اسم التصنيف مطلوب.");
-      if (state.categories.some((entry) => entry.toLowerCase() === name.toLowerCase() && entry !== previous)) throw new Error("التصنيف موجود بالفعل.");
+      const parentName = String(payload.parentName || "").trim();
+      if (!name) throw new Error("اسم القسم مطلوب.");
+      if (parentName && (parentName === name || !state.categories.includes(parentName) || state.categoryParents?.[parentName])) throw new Error("القسم الرئيسي المحدد غير صالح.");
+      if (state.categories.some((entry) => entry.toLowerCase() === name.toLowerCase() && entry !== previous)) throw new Error("القسم موجود بالفعل.");
       if (previous) {
-        if (!state.categories.includes(previous)) throw new Error("التصنيف المطلوب تعديله غير موجود.");
+        if (!state.categories.includes(previous)) throw new Error("القسم المطلوب تعديله غير موجود.");
         state.items.forEach((item) => { if (item.cat === previous) item.cat = name; });
         state.categories = state.categories.map((entry) => entry === previous ? name : entry);
-      } else state.categories.push(name);
+        const oldParent = state.categoryParents?.[previous] || "";
+        state.categoryParents = { ...(state.categoryParents || {}) };
+        Object.entries(state.categoryParents).forEach(([child, parent]) => { if (parent === previous) state.categoryParents![child] = name; });
+        delete state.categoryParents[previous];
+        if (parentName) state.categoryParents[name] = parentName;
+        else if (oldParent) delete state.categoryParents[name];
+      } else {
+        state.categories.push(name);
+        state.categoryParents = { ...(state.categoryParents || {}) };
+        if (parentName) state.categoryParents[name] = parentName;
+      }
       break;
     }
     case "category.delete": {
       const name = String(payload.name || "");
-      if (!state.categories.includes(name)) throw new Error("التصنيف غير موجود.");
-      state.categories = state.categories.filter((entry) => entry !== name);
-      state.items.forEach((item) => { if (item.cat === name) item.cat = ""; });
+      if (!state.categories.includes(name)) throw new Error("القسم غير موجود.");
+      const children = state.categories.filter((entry) => state.categoryParents?.[entry] === name);
+      const removed = new Set([name, ...children]);
+      state.categories = state.categories.filter((entry) => !removed.has(entry));
+      state.items.forEach((item) => { if (removed.has(item.cat)) item.cat = ""; });
+      state.categoryParents = Object.fromEntries(Object.entries(state.categoryParents || {}).filter(([child, parent]) => !removed.has(child) && !removed.has(parent)));
+      break;
+    }
+    case "stock.manual.create": {
+      const branchId = String(payload.branchId || "");
+      const type = payload.type === "استلام" ? "استلام" : "صرف";
+      const date = String(payload.date || opDate.slice(0, 10));
+      const note = String(payload.note || "").trim();
+      const counterpartCode = String(payload.counterpartAccountCode || "");
+      const lines = payload.lines as Array<{ itemId: string; variantId?: string; unitId?: string; quantity: number; unitCost?: number }>;
+      if (!state.branches.some((branch) => branch.id === branchId && !branch.off)) throw new Error("اختر مستودعًا نشطًا.");
+      if (!validDateOnly(date)) throw new Error("تاريخ السند غير صحيح.");
+      if (!Array.isArray(lines) || !lines.length) throw new Error("أضف صنفًا واحدًا على الأقل.");
+      const counterpart = state.financeAccounts.find((account) => account.code === counterpartCode && account.active);
+      const inventoryAccount = state.financeAccounts.find((account) => account.code === "1201" && account.active);
+      if (!counterpart || !inventoryAccount || counterpart.code === inventoryAccount.code) throw new Error("اختر حسابًا مقابلًا تفصيليًا نشطًا، وتأكد من تفعيل حساب المخزون 1201.");
+      const seen = new Set<string>();
+      const prepared = lines.map((line) => {
+        const item = findItem(state, String(line.itemId));
+        if (item.kind === "service") throw new Error("الخدمات لا تدخل في حركات المخزون.");
+        const variant = line.variantId ? item.variants?.find((entry) => entry.id === line.variantId && !entry.off) : undefined;
+        if (item.variants?.length && !variant) throw new Error("حدد متغير الصنف " + item.n + ".");
+        if (line.variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف.");
+        const unit = resolveItemUnit(item, line.unitId);
+        const quantity = Number(line.quantity);
+        requirePositive(quantity, "الكمية");
+        const key = item.id + "::" + String(line.variantId || "") + "::" + String(unit.id || "base");
+        if (seen.has(key)) throw new Error("لا تكرر الصنف والوحدة نفسها في السند.");
+        seen.add(key);
+        const baseQuantity = Math.round(quantity * unit.factor * 1000) / 1000;
+        const unitCost = type === "استلام" ? Number(line.unitCost) : Number(variant?.cost ?? item.cost) * unit.factor;
+        if (type === "استلام" && (!Number.isFinite(unitCost) || unitCost < 0)) throw new Error("أدخل تكلفة صحيحة لكل صنف في سند الإضافة.");
+        const stock = variant ? variant.stock : item.stock;
+        const reserved = type === "صرف" ? getReservedStock(state, branchId, item.id, variant?.id) : 0;
+        if (type === "صرف" && Number(stock[branchId] || 0) - reserved < baseQuantity) throw new Error("الرصيد لا يكفي للصنف بعد خصم الكميات المحجوزة لإذن صرف آخر: " + item.n);
+        return { item, variant, unit, quantity, baseQuantity, unitCost, value: Math.round(baseQuantity * (unitCost / unit.factor) * 100) / 100 };
+      });
+      const total = Math.round(prepared.reduce((sum, line) => sum + line.value, 0) * 100) / 100;
+      if (total <= 0) throw new Error("قيمة السند يجب أن تكون أكبر من صفر.");
+      const id = String(payload.id || operation.id);
+      const description = (type === "استلام" ? "سند إضافة مخزون " : "سند صرف مخزون ") + id;
+      const warehouse = state.branches.find(branch => branch.id === branchId);
+      const requiresApproval = Boolean(warehouse && (type === "استلام" ? warehouse.receiveApproval : warehouse.issueApproval));
+      if (requiresApproval) {
+        state.stockRequests.unshift({
+          id, code: String(payload.code || id), branchId, type, source: description, note, date,
+          requestedBy: String(payload.createdBy || ""), storekeeperIds: warehouse?.storekeeperIds || [],
+          counterpartAccountCode: counterpart.code, manual: true,
+          lines: prepared.map(line => ({itemId:line.item.id,...(line.variant?{variantId:line.variant.id}:{}),...(line.unit.id?{unitId:line.unit.id}:{}),unit:line.unit.name,quantity:line.baseQuantity,baseQuantity:line.baseQuantity,unitCost:Math.round((line.unitCost / line.unit.factor)*100)/100,approvedQuantity:0})),
+          status: "في انتظار الإذن"
+        });
+        break;
+      }
+      prepared.forEach((line) => {
+        const stock = line.variant ? line.variant.stock : line.item.stock;
+        stock[branchId] = Number(stock[branchId] || 0) + (type === "استلام" ? line.baseQuantity : -line.baseQuantity);
+        if (line.variant) line.item.stock[branchId] = line.item.variants!.reduce((sum, entry) => sum + Number(entry.stock[branchId] || 0), 0);
+        addStockMovement(state, operation, line.item, branchId, (type === "استلام" ? 1 : -1) * line.baseQuantity, type === "استلام" ? "إضافة يدوية" : "صرف يدوي", note, date, id);
+        state.stockLog[0].unitCost = Math.round((line.unitCost / line.unit.factor) * 100) / 100;
+      });
+      appendBalancedJournal(state, {
+        id: "stock-manual-journal:" + id,
+        no: "ST-" + String(payload.code || id).replace(/[^A-Za-z0-9_-]/g, "").slice(-24),
+        date,
+        description: description + (note ? " · " + note : ""),
+        source: "سند مخزني يدوي",
+        lines: type === "استلام"
+          ? [{ account: inventoryAccount.code, note: description, debit: total, credit: 0 }, { account: counterpart.code, note: description, debit: 0, credit: total }]
+          : [{ account: counterpart.code, note: description, debit: total, credit: 0 }, { account: inventoryAccount.code, note: description, debit: 0, credit: total }],
+        total,
+        status: "تمت",
+        createdAt: operation.createdAt || nowIso(),
+        sourceDocumentId: id,
+        autoGenerated: true
+      });
+      const branch = state.branches.find((entry) => entry.id === branchId);
+      state.stockRequests.unshift({
+        id, code: String(payload.code || id), branchId, type, source: description, note, date, requestedBy: String(payload.createdBy || ""),
+        decidedBy: String(payload.createdBy || ""), decidedAt: operation.createdAt || nowIso(),
+        counterpartAccountCode: counterpart.code, journalEntryId: "stock-manual-journal:" + id,
+        totalCost: total, manual: true,
+        lines: prepared.map((line) => ({ itemId: line.item.id, ...(line.variant ? { variantId: line.variant.id } : {}), ...(line.unit.id ? { unitId: line.unit.id } : {}), unit: line.unit.name, quantity: line.quantity, baseQuantity: line.baseQuantity, unitCost: line.unitCost })),
+        status: "تمت"
+      });
+      state.moves.unshift({ id: operation.id, name: type === "استلام" ? "سند إضافة مخزون يدوي" : "سند صرف مخزون يدوي", text: description + " · " + (branch?.n || ""), date });
+      addTransaction(state, operation, description, note, 0, total, date);
       break;
     }
     case "stock.request": {
       const branchId = String(payload.branchId || "");
       const type = payload.type === "استلام" ? "استلام" : "صرف";
       const lines = payload.lines as Array<{ itemId: string; quantity: number }>;
-      if (!state.branches.some((branch) => branch.id === branchId && !branch.off)) throw new Error("المستودع أو الفرع غير موجود.");
+      const targetBranch = state.branches.find((branch) => branch.id === branchId && !branch.off);
+      if (!targetBranch) throw new Error("المستودع أو الفرع غير موجود.");
+      if (type === "استلام" && targetBranch.receiveApproval === false) throw new Error("أذونات الاستلام غير مفعلة على هذا المستودع.");
+      if (type === "صرف" && targetBranch.issueApproval === false) throw new Error("أذونات الصرف غير مفعلة على هذا المستودع.");
       if (!Array.isArray(lines) || !lines.length) throw new Error("أضف صنفًا واحدًا على الأقل.");
       const totals = new Map<string, number>();
       lines.forEach((line) => {
@@ -5103,7 +6324,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const clean = Array.from(totals, ([itemId, quantity]) => ({ itemId, quantity }));
       if (type === "صرف") clean.forEach((line) => {
         const item = findItem(state, line.itemId);
-        if (Number(item.stock[branchId] || 0) < line.quantity) throw new Error("الكمية المطلوبة أكبر من الرصيد المتاح للصنف: " + item.n);
+        const reserved = getReservedStock(state, branchId, line.itemId);
+        if (Number(item.stock[branchId] || 0) - reserved < line.quantity) throw new Error("الكمية المطلوبة أكبر من الرصيد المتاح بعد خصم الكميات المحجوزة للصرف: " + item.n);
       });
       state.stockRequests.unshift({
         id: String(payload.id || operation.id), branchId, type,
@@ -5115,23 +6337,89 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
     }
     case "stock.request.approve": {
       const request = state.stockRequests.find((entry) => entry.id === String(payload.requestId));
-      if (!request || request.status !== "في انتظار الإذن") throw new Error("الإذن غير موجود أو تمت معالجته.");
-      request.lines.forEach((line) => {
+      if (!request || !["في انتظار الإذن", "تمت الموافقة جزئياً"].includes(request.status)) throw new Error("الإذن غير موجود أو تمت معالجته.");
+      const approvalBranch = state.branches.find(branch => branch.id === request.branchId);
+      const assignedStorekeepers = request.storekeeperIds || approvalBranch?.storekeeperIds || [];
+      const approvalEnabled = request.type === "استلام" ? Boolean(approvalBranch?.receiveApproval) : Boolean(approvalBranch?.issueApproval);
+      const approver = String(payload.decidedBy || "");
+      if (approvalEnabled && !assignedStorekeepers.length) throw new Error("لا يوجد أمين مستودع معين لهذا النوع من الأذونات.");
+      if (assignedStorekeepers.length && !state.users.some(user => assignedStorekeepers.includes(user.id) && (user.user === approver || user.n === approver || user.id === approver))) throw new Error("اعتماد الإذن متاح لأمناء المستودع المعينين فقط.");
+      const approvedQuantities = Array.isArray(payload.approvedQuantities) ? payload.approvedQuantities as number[] : request.lines.map(line => Number(line.quantity) - Number(line.approvedQuantity || 0));
+      if (approvedQuantities.length !== request.lines.length) throw new Error("كميات الموافقة لا تطابق بنود الإذن.");
+      if (request.transferId) {
+        const transfer = state.moves.find((move) => move.id === request.transferId && move.name === "تحويلات بين الفروع");
+        if (!transfer || transfer.status !== "بانتظار الموافقة") throw new Error("مستند التحويل غير موجود أو تمت معالجته.");
+        const accepted = request.lines.map((line, index) => {
+          const remaining = Math.max(0, Number(line.quantity) - Number(line.approvedQuantity || 0));
+          const amount = Number(approvedQuantities[index]);
+          if (!Number.isFinite(amount) || Math.abs(amount - remaining) > 0.0001) {
+            throw new Error("اعتماد التحويل يكون بكامل الكمية لكل بند حتى لا يختل التطابق بين المستودعين.");
+          }
+          return amount;
+        });
+        request.lines.forEach((line, index) => { line.approvedQuantity = Math.round((Number(line.approvedQuantity || 0) + accepted[index]) * 1000) / 1000; });
+        request.status = "تمت";
+        request.decidedBy = approver;
+        request.decidedAt = opDate;
+        request.decisionNote = String(payload.note || "").trim();
+        request.approvedBy = approver;
+        request.approvedAt = opDate;
+        const linkedRequests = state.stockRequests.filter((entry) => entry.transferId === request.transferId);
+        if (linkedRequests.length && linkedRequests.every((entry) => entry.status === "تمت")) {
+          postWarehouseTransfer(state, operation, transfer);
+          transfer.approvedBy = Array.from(new Set(linkedRequests.map((entry) => String(entry.decidedBy || "")).filter(Boolean)));
+          transfer.approvalNote = linkedRequests.map((entry) => entry.decisionNote).filter(Boolean).join(" · ");
+        }
+        break;
+      }
+      const increments = request.lines.map((line,index) => {
+        const remaining = Math.max(0, Number(line.quantity) - Number(line.approvedQuantity || 0));
+        const approved = Number(approvedQuantities[index]);
+        if (!Number.isFinite(approved) || approved < 0 || approved > remaining + 0.0001) throw new Error("الكمية الموافق عليها يجب أن تكون بين صفر والكمية المتبقية.");
         const item = findItem(state, line.itemId);
         if (item.kind === "service") throw new Error("الخدمات لا يمكن استلامها أو صرفها كمخزون.");
-        const current = Number(item.stock[request.branchId] || 0);
-        if (request.type === "صرف" && current < line.quantity) throw new Error("الرصيد الحالي لا يكفي للصنف: " + item.n);
+        const variant = line.variantId ? item.variants?.find(entry => entry.id === line.variantId && !entry.off) : undefined;
+        if (line.variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف.");
+        const current = Number((variant ? variant.stock : item.stock)[request.branchId] || 0);
+        if (request.type === "صرف" && current < approved) throw new Error("الرصيد الحالي لا يكفي للصنف: " + item.n);
+        return {line,item,variant,approved};
       });
-      request.lines.forEach((line) => {
-        const item = findItem(state, line.itemId);
-        const delta = request.type === "استلام" ? line.quantity : -line.quantity;
-        item.stock[request.branchId] = Number(item.stock[request.branchId] || 0) + delta;
-        addStockMovement(state, operation, item, request.branchId, delta, request.type, request.note || request.source);
+      if (!increments.some(entry => entry.approved > 0)) throw new Error("أدخل كمية واحدة على الأقل للموافقة.");
+      let manualJournalTotal = 0;
+      increments.forEach(({line,item,variant,approved}) => {
+        if (!approved) return;
+        const delta = request.type === "استلام" ? approved : -approved;
+        const stock = variant ? variant.stock : item.stock;
+        stock[request.branchId] = Number(stock[request.branchId] || 0) + delta;
+        if (variant) item.stock[request.branchId] = item.variants!.reduce((sum,entry) => sum + Number(entry.stock[request.branchId] || 0),0);
+        line.approvedQuantity = Math.round((Number(line.approvedQuantity || 0) + approved) * 1000) / 1000;
+        addStockMovement(state, operation, item, request.branchId, delta, request.manual ? (request.type === "استلام" ? "إضافة يدوية" : "صرف يدوي") : request.type, request.note || request.source, request.date, request.sourceDocumentId);
+        if (request.manual && state.stockLog[0]) state.stockLog[0].unitCost = Number(line.unitCost || 0);
+        if (request.manual) manualJournalTotal += approved * Number(line.unitCost || 0);
       });
-      request.status = "تمت";
+      if (request.manual && manualJournalTotal > 0) {
+        const total = Math.round(manualJournalTotal * 100) / 100;
+        const counterpart = String(request.counterpartAccountCode || "");
+        if (!counterpart || !state.financeAccounts.some(account => account.code === counterpart && account.active)) throw new Error("الحساب المقابل لسند المخزون غير نشط.");
+        appendBalancedJournal(state, {
+          id: "stock-manual-approval:" + request.id + ":" + operation.id,
+          no: "ST-APP-" + operation.id.slice(0,12),
+          date: request.date,
+          description: request.source + " · اعتماد أمين المستودع",
+          source: "اعتماد سند مخزني يدوي",
+          lines: request.type === "استلام"
+            ? [{account:"1201",note:request.source,debit:total,credit:0},{account:counterpart,note:request.source,debit:0,credit:total}]
+            : [{account:counterpart,note:request.source,debit:total,credit:0},{account:"1201",note:request.source,debit:0,credit:total}],
+          total,status:"تمت",createdAt:operation.createdAt || nowIso(),sourceDocumentId:request.id,autoGenerated:true
+        });
+      }
+      const fullyApproved = request.lines.every(line => Number(line.approvedQuantity || 0) >= Number(line.quantity) - 0.0001);
+      request.status = fullyApproved ? "تمت" : "تمت الموافقة جزئياً";
       request.decidedBy = String(payload.decidedBy || "");
       request.decidedAt = opDate;
       request.decisionNote = String(payload.note || "").trim();
+      request.approvedBy = String(payload.decidedBy || "");
+      request.approvedAt = opDate;
       const branch = state.branches.find((entry) => entry.id === request.branchId);
       state.moves.unshift({ id: operation.id, name: request.type, text: request.source + " · " + (branch?.n || ""), date: request.date });
       addTransaction(state, operation, request.type + " مخزني", request.source, 0, request.lines.reduce((n, line) => n + line.quantity, 0));
@@ -5139,7 +6427,26 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
     }
     case "stock.request.reject": {
       const request = state.stockRequests.find((entry) => entry.id === String(payload.requestId));
-      if (!request || request.status !== "في انتظار الإذن") throw new Error("الإذن غير موجود أو تمت معالجته.");
+      if (!request || !["في انتظار الإذن", "تمت الموافقة جزئياً"].includes(request.status)) throw new Error("الإذن غير موجود أو تمت معالجته.");
+      if (request.transferId) {
+        const linkedTransfer = state.moves.find((move) => move.id === request.transferId && move.name === "تحويلات بين الفروع");
+        if (!linkedTransfer || linkedTransfer.status !== "بانتظار الموافقة") throw new Error("مستند التحويل غير موجود أو تمت معالجته.");
+        const assigned = request.storekeeperIds || state.branches.find((branch) => branch.id === request.branchId)?.storekeeperIds || [];
+        const rejector = String(payload.decidedBy || "");
+        if (assigned.length && !state.users.some((user) => assigned.includes(user.id) && (user.user === rejector || user.n === rejector || user.id === rejector))) {
+          throw new Error("رفض التحويل متاح لأمين المستودع المعين لهذا المستودع فقط.");
+        }
+        const rejectionNote = String(payload.note || "").trim();
+        state.stockRequests.filter((entry) => entry.transferId === request.transferId).forEach((entry) => {
+          entry.status = "مرفوضة";
+          entry.decidedBy = rejector;
+          entry.decidedAt = opDate;
+          entry.decisionNote = rejectionNote || "تم رفض أحد طرفي التحويل.";
+        });
+        linkedTransfer.status = "مرفوضة";
+        linkedTransfer.approvalNote = rejectionNote;
+        break;
+      }
       request.status = "مرفوضة";
       request.decidedBy = String(payload.decidedBy || "");
       request.decidedAt = opDate;
@@ -5194,7 +6501,16 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (item.variants?.length) item.variants.filter((variant) => !variant.off).forEach((variant) => { start[item.id + "::" + variant.id] = Number(variant.stock[branchId] || 0); });
         else start[item.id] = Number(item.stock[branchId] || 0);
       });
-      state.counts.push({ branchId, start, baseline: { ...start }, counted: {}, openedAt: opDate });
+      const countDate = String(payload.date || opDate.slice(0, 10));
+      if (!validDateOnly(countDate)) throw new Error("تاريخ الجرد غير صحيح.");
+      const countTime = String(payload.time || opDate.slice(11, 16));
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(countTime)) throw new Error("وقت الجرد غير صحيح.");
+      const counterpartAccountCode = String(payload.counterpartAccountCode || "5201");
+      const counterpart = state.financeAccounts.find((account) => account.code === counterpartAccountCode && account.active);
+      if (!counterpart || counterpart.code === "1201" || ["1", "2", "3", "4", "5", "11", "12", "21", "31", "41", "51", "52", "53", "54"].includes(counterpart.code)) {
+        throw new Error("اختر حسابًا مقابلًا نشطًا من الحسابات التفصيلية.");
+      }
+      state.counts.push({ branchId, start, baseline: { ...start }, counted: {}, openedAt: opDate, date: countDate, time: countTime, description: String(payload.description || "").trim(), counterpartAccountCode });
       break;
     }
     case "stock.count.save": {
@@ -5229,6 +6545,16 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!session) throw new Error("لا توجد جلسة جرد مفتوحة لهذا الفرع.");
       const entries = Object.entries(session.counted);
       if (!entries.length) throw new Error("احفظ الكميات المعدودة أولًا.");
+      const countDate = session.date || String(session.openedAt).slice(0, 10);
+      const counterpartCode = session.counterpartAccountCode || "5201";
+      const counterpart = state.financeAccounts.find((account) => account.code === counterpartCode && account.active);
+      const inventoryAccount = state.financeAccounts.find((account) => account.code === "1201" && account.active);
+      if (!counterpart || !inventoryAccount || counterpart.code === inventoryAccount.code) throw new Error("حساب المخزون أو الحساب المقابل غير موجود أو موقوف.");
+      if (!validDateOnly(countDate)) throw new Error("تاريخ الجرد المحفوظ غير صحيح.");
+      const countId = "stock-count:" + branchId + ":" + session.openedAt;
+      let increaseValue = 0;
+      let decreaseValue = 0;
+      const countDescription = (session.description || "جرد مخزني") + " · " + (session.time || String(session.openedAt).slice(11, 16));
       entries.forEach(([key, rawCounted]) => {
         const [itemId, variantId] = key.split("::");
         const item = findItem(state, itemId);
@@ -5240,16 +6566,45 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const baseline = Number(session.baseline?.[key] ?? session.start[key] ?? current);
         const difference = counted - baseline;
         const nextStock = current + difference;
+        if (!Number.isFinite(counted) || counted < 0) throw new Error("كمية الجرد غير صحيحة.");
         if (nextStock < 0) throw new Error("حركات المخزون بعد حفظ كمية الجرد تجاوزت الرصيد المعدود. راجع الحركات ثم أعد حفظ العد.");
         if (variant) {
           variant.stock[branchId] = nextStock;
           item.stock[branchId] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[branchId] || 0), 0);
         } else item.stock[branchId] = nextStock;
-        const detail = variant ? "اعتماد جرد · " + variant.color + " · " + variant.size : "اعتماد جرد";
-        addStockMovement(state, operation, item, branchId, difference, "الجرد", detail);
+        const unitCost = Number(variant?.cost ?? item.cost) || 0;
+        const differenceValue = Math.round(Math.abs(difference) * unitCost * 100) / 100;
+        if (difference > 0) increaseValue += differenceValue;
+        if (difference < 0) decreaseValue += differenceValue;
+        const detail = (session.description ? session.description + " · " : "") + (variant ? variant.color + " · " + variant.size : "اعتماد جرد");
+        if (difference) addStockMovement(state, operation, item, branchId, difference, difference > 0 ? "زيادة جردية" : "عجز جردي", detail, countDate, countId);
       });
+      const postCountJournal = (suffix: string, amount: number, increase: boolean) => {
+        const total = Math.round(amount * 100) / 100;
+        if (total <= 0) return;
+        const description = countDescription + " · " + (increase ? "زيادة جردية" : "عجز جردي");
+        appendBalancedJournal(state, {
+          id: countId + ":" + suffix,
+          no: "ST-" + operation.id.slice(0, 12) + "-" + suffix,
+          date: countDate,
+          description,
+          source: "تسوية جرد مخزني",
+          lines: increase
+            ? [{ account: "1201", note: description, debit: total, credit: 0 }, { account: counterpart.code, note: description, debit: 0, credit: total }]
+            : [{ account: counterpart.code, note: description, debit: total, credit: 0 }, { account: "1201", note: description, debit: 0, credit: total }],
+          total,
+          status: "تمت",
+          createdAt: operation.createdAt || nowIso(),
+          sourceDocumentId: countId,
+          autoGenerated: true
+        });
+      };
+      postCountJournal("ADD", increaseValue, true);
+      postCountJournal("ISSUE", decreaseValue, false);
       state.counts = state.counts.filter((x) => x.branchId !== branchId);
-      state.moves.unshift({ id: operation.id, name: "الجرد", text: "اعتماد جرد " + entries.length + " صنف", date: today() });
+      const branch = state.branches.find((entry) => entry.id === branchId);
+      state.moves.unshift({ id: operation.id + "-issue", name: "صرف جردي", text: countDescription + " · " + (branch?.n || ""), date: countDate });
+      state.moves.unshift({ id: operation.id + "-add", name: "إضافة جردية", text: countDescription + " · " + (branch?.n || ""), date: countDate });
       break;
     }
     case "item.composition": {
@@ -5298,29 +6653,82 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       break;
     }
     case "transfer.create": {
-      const item = findItem(state, String(payload.itemId));
-      if (item.kind === "service") throw new Error("لا يمكن تحويل خدمة كمخزون.");
-      const variant = payload.variantId ? item.variants?.find((entry) => entry.id === String(payload.variantId) && !entry.off) : undefined;
-      if (item.variants?.length && !payload.variantId) throw new Error("اختر المقاس واللون قبل تحويل الصنف.");
-      if (payload.variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف.");
-      const from = String(payload.from);
-      const to = String(payload.to);
-      const quantity = Number(payload.quantity);
-      requirePositive(quantity, "الكمية");
-      if (from === to) throw new Error("اختر فرعين مختلفين.");
-      if (!state.branches.some((x) => x.id === from && !x.off) || !state.branches.some((x) => x.id === to && !x.off)) throw new Error("الفرع غير موجود أو موقوف.");
-      const stock = variant ? variant.stock : item.stock;
-      if (Number(stock[from] || 0) < quantity) throw new Error("الكمية غير متاحة في الفرع المصدر.");
-      stock[from] = Number(stock[from] || 0) - quantity;
-      stock[to] = Number(stock[to] || 0) + quantity;
-      if (variant) {
-        item.stock[from] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[from] || 0), 0);
-        item.stock[to] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[to] || 0), 0);
+      const from = String(payload.from || "");
+      const to = String(payload.to || "");
+      if (from === to) throw new Error("اختر مستودعين مختلفين.");
+      const sourceBranch = state.branches.find((entry) => entry.id === from && !entry.off);
+      const targetBranch = state.branches.find((entry) => entry.id === to && !entry.off);
+      if (!sourceBranch || !targetBranch) throw new Error("المستودع المصدر أو المستهدف غير موجود أو موقوف.");
+      const date = String(payload.date || today());
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date + "T00:00:00"))) throw new Error("تاريخ التحويل غير صحيح.");
+      const rawLines = Array.isArray(payload.lines) ? payload.lines as Array<Record<string, unknown>> : [{ itemId: payload.itemId, variantId: payload.variantId, quantity: payload.quantity }];
+      if (!rawLines.length) throw new Error("أضف صنفاً واحداً على الأقل إلى مستند التحويل.");
+      const resolved = rawLines.map((line) => {
+        const item = findItem(state, String(line.itemId || ""));
+        if (item.kind === "service") throw new Error("لا يمكن تحويل خدمة كمخزون: " + item.n);
+        const variant = line.variantId ? item.variants?.find((entry) => entry.id === String(line.variantId) && !entry.off) : undefined;
+        if (item.variants?.length && !line.variantId) throw new Error("اختر المقاس واللون للصنف: " + item.n);
+        if (line.variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف: " + item.n);
+        const quantity = Number(line.quantity);
+        requirePositive(quantity, "كمية " + item.n);
+        return { item, variant, quantity, variantLabel: variant ? variant.color + " · " + variant.size : "" };
+      });
+      const sourceTotals = new Map<string, number>();
+      resolved.forEach(({ item, variant, quantity }) => {
+        const key = item.id + "::" + (variant?.id || "");
+        sourceTotals.set(key, (sourceTotals.get(key) || 0) + quantity);
+      });
+      sourceTotals.forEach((quantity, key) => {
+        const [itemId, variantId] = key.split("::");
+        const item = findItem(state, itemId);
+        const variant = variantId ? item.variants?.find((entry) => entry.id === variantId) : undefined;
+        const available = Number((variant ? variant.stock : item.stock)[from] || 0);
+        const reserved = getReservedStock(state, from, item.id, variant?.id);
+        if (available - reserved < quantity) throw new Error("الرصيد غير كافٍ للصنف " + item.n + " في المستودع المصدر بعد خصم الحجوزات. المتاح: " + Math.max(0, available - reserved));
+      });
+      const attachments = Array.isArray(payload.attachments) ? payload.attachments as Array<{ name: string; type: string; size: number; dataUrl: string }> : [];
+      if (attachments.some((file) => !file || typeof file.name !== "string" || typeof file.dataUrl !== "string" || !file.dataUrl.startsWith("data:") || Number(file.size) > 2 * 1024 * 1024)) throw new Error("المرفق غير صالح أو يتجاوز 2 ميجابايت.");
+      if (attachments.reduce((total, file) => total + Number(file.size || 0), 0) > 5 * 1024 * 1024) throw new Error("إجمالي المرفقات يتجاوز 5 ميجابايت.");
+      const note = String(payload.note || "").trim().slice(0, 2000);
+      const documentLines: NonNullable<StockMove["lines"]> = resolved.map(({ item, variant, quantity, variantLabel }) => ({
+        itemId: item.id, itemName: item.n, ...(variant ? { variantId: variant.id, variantLabel } : {}), quantity
+      }));
+      const sequence = state.moves.filter((move) => move.name === "تحويلات بين الفروع").length + 1;
+      const code = "TRF-" + date.replace(/-/g, "") + "-" + String(sequence).padStart(4, "0");
+      const requiresIssueApproval = Boolean(sourceBranch.issueApproval);
+      const requiresReceiveApproval = Boolean(targetBranch.receiveApproval);
+      if (requiresIssueApproval && !(sourceBranch.storekeeperIds || []).length) throw new Error("حدد أمين مستودع لموافقة الصرف في المستودع المصدر.");
+      if (requiresReceiveApproval && !(targetBranch.storekeeperIds || []).length) throw new Error("حدد أمين مستودع لموافقة الاستلام في المستودع المستهدف.");
+      const requiresApproval = requiresIssueApproval || requiresReceiveApproval;
+      const document: StockMove = {
+        id: operation.id, name: "تحويلات بين الفروع", code,
+        text: documentLines.map((line) => line.quantity + " × " + line.itemName + (line.variantLabel ? " · " + line.variantLabel : "")).join("، ") + " من " + sourceBranch.n + " إلى " + targetBranch.n,
+        date, note, fromBranchId: from, toBranchId: to,
+        status: requiresApproval ? "بانتظار الموافقة" : "تمت",
+        lines: documentLines, ...(attachments.length ? { attachments } : {})
+      };
+      state.moves.unshift(document);
+      if (requiresIssueApproval) {
+        state.stockRequests.unshift({
+          id: operation.id + ":transfer:issue", code: code + "-OUT", transferId: operation.id, transferLeg: "issue",
+          branchId: from, type: "صرف", source: "تحويل مخزني " + code + " · موافقة صرف من " + sourceBranch.n,
+          note, date, requestedBy: String(payload.requestedBy || ""), storekeeperIds: sourceBranch.storekeeperIds || [],
+          sourceDocumentId: operation.id,
+          lines: documentLines.map((line) => ({ itemId: line.itemId, ...(line.variantId ? { variantId: line.variantId } : {}), quantity: line.quantity, approvedQuantity: 0 })),
+          status: "في انتظار الإذن"
+        });
       }
-      const detail = (variant ? " · " + variant.color + " · " + variant.size : "") + " · من " + from + " إلى " + to;
-      addStockMovement(state, operation, item, from, -quantity, "تحويل صادر", detail);
-      addStockMovement(state, operation, item, to, quantity, "تحويل وارد", detail);
-      state.moves.unshift({ id: operation.id, name: "تحويلات بين الفروع", text: quantity + " × " + item.n + (variant ? " · " + variant.color + " · " + variant.size : "") + " من " + from + " إلى " + to, date: today() });
+      if (requiresReceiveApproval) {
+        state.stockRequests.unshift({
+          id: operation.id + ":transfer:receive", code: code + "-IN", transferId: operation.id, transferLeg: "receive",
+          branchId: to, type: "استلام", source: "تحويل مخزني " + code + " · موافقة استلام في " + targetBranch.n,
+          note, date, requestedBy: String(payload.requestedBy || ""), storekeeperIds: targetBranch.storekeeperIds || [],
+          sourceDocumentId: operation.id,
+          lines: documentLines.map((line) => ({ itemId: line.itemId, ...(line.variantId ? { variantId: line.variantId } : {}), quantity: line.quantity, approvedQuantity: 0 })),
+          status: "في انتظار الإذن"
+        });
+      }
+      if (!requiresApproval) postWarehouseTransfer(state, operation, document);
       break;
     }
     case "balances.set": {
@@ -5339,12 +6747,33 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
     case "expense.create": {
       const kind = payload.kind === "إيراد" ? "إيراد" : "مصروف";
       const category = String(payload.category || "").trim().slice(0, 80);
-      const amount = Number(payload.amount);
+      const amount = Math.round(Number(payload.amount) * 100) / 100;
       const account = Number(payload.account);
-      const note = String(payload.note || "").trim().slice(0, 160);
+      const note = String(payload.note || "").trim().slice(0, 500);
       const date = String(payload.date || today());
       const payer = String(payload.payer || "").trim().slice(0, 100);
-      const paymentMethod = String(payload.paymentMethod || (account === 1 ? "تحويل بنكي" : account === 2 ? "محفظة إلكترونية" : "نقدي")).trim().slice(0, 60);
+      const paymentMethod = String(payload.paymentMethod || "").trim().slice(0, 60);
+      const taxRate = Number(payload.taxRate || 0);
+      const taxAmount = Math.round(amount * taxRate) / 100;
+      const total = Math.round((amount + taxAmount) * 100) / 100;
+      const accountCode = String(payload.accountCode || "").trim();
+      const treasuryId = String(payload.treasuryId || "").trim();
+      const treasury = treasuryId ? state.treasuries.find((entry) => entry.id === treasuryId && entry.active && (kind === "إيراد" ? entry.receive : entry.issue)) : undefined;
+      const branchId = String(payload.branchId || treasury?.branchId || primaryBranchId(state));
+      const linkedShiftId = String(payload.shiftId || "");
+      const linkedShift = linkedShiftId ? state.cashierShifts.find((entry) => entry.id === linkedShiftId && entry.status === "مفتوحة") : undefined;
+      if (linkedShiftId && (!linkedShift || linkedShift.branchId !== branchId)) throw new Error("جلسة نقاط البيع المرتبطة بالمصروف غير مفتوحة أو لا تتبع الفرع المحدد.");
+      if (linkedShift?.posTreasuryId && account === 0 && treasuryId !== linkedShift.posTreasuryId) throw new Error("مصروف الدرج يجب أن يُسجل على صندوق جهاز نقاط البيع الحالي.");
+      if (!branchId || !state.branches.some((branch) => branch.id === branchId && !branch.off)) throw new Error("اختر فرعًا نشطًا لتسجيل العملية المالية.");
+      const treasuryBranchIds = treasury?.type === "bank" && Array.isArray(treasury.branchIds) && treasury.branchIds.length ? treasury.branchIds : treasury ? [treasury.branchId] : [];
+      if (treasury && !treasuryBranchIds.includes(branchId)) throw new Error("الخزينة أو الحساب البنكي المحدد غير متاح للفرع المختار.");
+      const modernExpense = kind === "مصروف" && Boolean(accountCode || treasuryId || payload.taxRate !== undefined || payload.costCenterId || payload.attachments);
+      const costCenterId = String(payload.costCenterId || "").trim();
+      const costCenterAllocations = normalizeCostCenterAllocations(state, payload.costCenterAllocations, costCenterId);
+      const attachments = Array.isArray(payload.attachments) ? payload.attachments as PartyAttachment[] : [];
+      const expenseCodePrefix = "EXP-" + date.slice(2, 4) + "-";
+      const usedExpenseCodes = state.expenses.map((entry) => String(entry.code || "")).filter((code) => code.startsWith(expenseCodePrefix)).map((code) => Number(code.slice(expenseCodePrefix.length))).filter((value) => Number.isSafeInteger(value) && value > 0);
+      const expenseCode = expenseCodePrefix + String(Math.max(0, ...usedExpenseCodes) + 1).padStart(6, "0");
       const parsedDate = Date.parse(date + "T00:00:00Z");
       if (date.length !== 10 || date[4] !== "-" || date[7] !== "-" || !Number.isFinite(parsedDate) || new Date(parsedDate).toISOString().slice(0, 10) !== date) {
         throw new Error("تاريخ المصروف أو الإيراد غير صحيح.");
@@ -5353,37 +6782,88 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       requirePositive(amount, "المبلغ");
       if (!category) throw new Error("بند المصروف أو الإيراد مطلوب.");
       if (!Number.isInteger(account) || account < 0 || account > 2) throw new Error("الحساب غير صحيح.");
+      if (!Number.isFinite(taxRate) || taxRate < 0 || taxRate > 100) throw new Error("نسبة الضريبة غير صحيحة.");
+      if (attachments.some((file) => !file || !String(file.name || "").trim() || !String(file.dataUrl || "").startsWith("data:") || Number(file.size) > 2 * 1024 * 1024) ||
+          attachments.reduce((sum, file) => sum + Number(file.size || 0), 0) > 5 * 1024 * 1024) throw new Error("المرفقات غير صالحة أو تجاوزت حدود الحجم المسموح.");
+      if (costCenterId && !costCenterAllocations?.length) throw new Error("مركز التكلفة غير موجود أو موقوف.");
+      if ((modernExpense || payload.generalAccountSelection === true) && !treasuryId) throw new Error(kind === "إيراد" ? "الرجاء تحديد خزينة أو حسابًا بنكيًا يسمح بالاستلام." : "الرجاء تحديد خزينة أو حسابًا بنكيًا يسمح بالصرف.");
+      if (treasuryId && !treasury) throw new Error("الخزنة أو الحساب البنكي غير موجود أو لا يسمح بالصرف.");
       const direction = kind === "مصروف" ? -1 : 1;
-      if (direction < 0 && amount > state.balances[account]) throw new Error("الرصيد لا يكفي.");
-      const cashCode = cashAccountCode(state, account);
-      let counterpartCode = "";
-      if (kind === "مصروف") {
-        ensureFinanceAccount(state, "5", "المصروفات", "");
-        ensureFinanceAccount(state, "51", "مصروفات التشغيل", "5");
-        counterpartCode = ensureFinanceAccount(state, "5101", "مصروفات عامة", "51").code;
+      if (direction < 0 && total > state.balances[account]) throw new Error("الرصيد لا يكفي.");
+      const cashCode = treasury?.code || cashAccountCode(state, account);
+      const cashAccount = state.financeAccounts.find((entry) => entry.code === cashCode && entry.active);
+      if (!cashAccount || state.financeAccounts.some((entry) => entry.parent === cashCode && entry.active)) throw new Error("حساب الخزنة أو البنك غير موجود أو ليس حسابًا تفصيليًا نشطًا.");
+      let counterpartCode = accountCode || (kind === "مصروف" ? "5101" : "");
+      if (payload.generalAccountSelection === true) {
+        const counterpart = state.financeAccounts.find((entry) => entry.code === counterpartCode && entry.active);
+        if (!counterpart || state.financeAccounts.some((entry) => entry.parent === counterpartCode && entry.active)) {
+          throw new Error("اختر حسابًا تفصيليًا نشطًا من شجرة الحسابات.");
+        }
+      } else if (kind === "مصروف") {
+        if (!counterpartCode) throw new Error("اختر حساب المصروف من شجرة الحسابات.");
+        const expenseAccount = state.financeAccounts.find((entry) => entry.code === counterpartCode && entry.active);
+        if (!expenseAccount || !state.financeAccounts.some((entry) => entry.code === expenseAccount.parent && entry.code.startsWith("5")) ||
+            state.financeAccounts.some((entry) => entry.parent === counterpartCode && entry.active)) throw new Error("اختر حساب مصروف فرعيًا نشطًا من شجرة المصروفات.");
       } else {
         ensureFinanceAccount(state, "4", "الإيرادات", "");
         ensureFinanceAccount(state, "41", "إيرادات النشاط", "4");
         counterpartCode = ensureFinanceAccount(state, "4103", "إيرادات أخرى", "41").code;
       }
-      state.balances[account] = Math.round((state.balances[account] + direction * amount) * 100) / 100;
+      if (taxAmount > 0 && kind === "مصروف") {
+        ensureFinanceAccount(state, "12", "المخزون والمدينون", "1");
+        ensureFinanceAccount(state, "1180", "ضريبة قيمة مضافة مدخلات", "12");
+      }
+      state.balances[account] = Math.round((state.balances[account] + direction * total) * 100) / 100;
       if (kind === "مصروف") state.exp += amount;
-      state.expenses.unshift({
-        id: operation.id, date, kind, category, amount, account: account as AccountIndex, note,
-        ...(payer ? { payer } : {}), paymentMethod, createdBy: String(payload.createdBy || "")
-      });
-      addLedger(state, operation, account, direction * amount, kind + " · " + category + (note ? " · " + note : ""), date);
-      addTransaction(state, operation, kind, category + (note ? " · " + note : ""), account, amount);
+      const savedExpense: ExpenseEntry = {
+        id: operation.id, code: expenseCode, date, kind, category, amount, account: account as AccountIndex, note,
+        ...(payer ? { payer } : {}), paymentMethod, createdBy: String(payload.createdBy || ""),
+        ...(linkedShiftId ? { shiftId: linkedShiftId } : {}),
+        ...(accountCode ? { accountCode } : {}), taxRate, taxAmount, total,
+        ...(treasury ? { treasuryId: treasury.id, treasuryName: treasury.name } : {}), branchId,
+        ...(costCenterAllocations?.length ? { costCenterAllocations, ...(costCenterAllocations.length === 1 ? { costCenterId: costCenterAllocations[0].costCenterId } : {}) } : {}), ...(attachments.length ? { attachments } : {})
+      };
+      state.expenses.unshift(savedExpense);
+      addLedger(state, operation, account, direction * total, kind + " · " + category + (note ? " · " + note : ""), date);
+      addTransaction(state, operation, kind, category + (note ? " · " + note : ""), account, total);
       const description = category + (note ? " · " + note : "");
+      const centerFields = costCenterAllocations?.length ? { costCenterAllocations, ...(costCenterAllocations.length === 1 ? { costCenterId: costCenterAllocations[0].costCenterId } : {}) } : {};
+      const expenseLine: JournalLine = { account: counterpartCode, note: description, debit: kind === "مصروف" ? amount : 0, credit: kind === "إيراد" ? amount : 0, ...centerFields };
+      const taxLine: JournalLine | null = taxAmount > 0 && kind === "مصروف" ? { account: "1180", note: "ضريبة مدخلات · " + description, debit: taxAmount, credit: 0, ...centerFields } : null;
+      const cashLine: JournalLine = { account: cashCode, note: description, debit: kind === "إيراد" ? total : 0, credit: kind === "مصروف" ? total : 0, ...centerFields };
       const lines: JournalLine[] = kind === "مصروف"
-        ? [{ account: counterpartCode, note: description, debit: amount, credit: 0 }, { account: cashCode, note: description, debit: 0, credit: amount }]
-        : [{ account: cashCode, note: description, debit: amount, credit: 0 }, { account: counterpartCode, note: description, debit: 0, credit: amount }];
+        ? [expenseLine, ...(taxLine ? [taxLine] : []), cashLine]
+        : [cashLine, expenseLine];
       appendBalancedJournal(state, {
         id: "expense-journal:" + operation.id,
         no: "EXP-" + operation.id.slice(-20),
-        date, description, source: kind, lines, total: amount, status: "تمت",
+        date, branchId, description, source: kind, lines, total, status: "تمت",
         createdAt: operation.createdAt || nowIso(), sourceDocumentId: operation.id, autoGenerated: true
       });
+      break;
+    }
+    case "expense.cancel": {
+      const expense = state.expenses.find((entry) => entry.id === String(payload.expenseId || ""));
+      if (!expense || expense.cancelledAt) throw new Error("عملية المصروف غير موجودة أو تم إلغاؤها بالفعل.");
+      const amount = Math.round((Number(expense.total || expense.amount) || 0) * 100) / 100;
+      const direction = expense.kind === "مصروف" ? 1 : -1;
+      if (direction < 0 && amount > Number(state.balances[expense.account] || 0)) throw new Error("لا يمكن عكس العملية لأن رصيد الحساب لا يكفي.");
+      state.balances[expense.account] = Math.round((Number(state.balances[expense.account] || 0) + direction * amount) * 100) / 100;
+      if (expense.kind === "مصروف") state.exp = Math.max(0, Math.round((state.exp - Number(expense.amount || 0)) * 100) / 100);
+      addLedger(state, operation, expense.account, direction * amount, "إلغاء " + expense.kind + " · " + expense.category, String(opDate).slice(0, 10), expense.branchId);
+      addTransaction(state, operation, "إلغاء " + expense.kind, expense.category, expense.account, amount);
+      const original = state.journalEntries.find((entry) => entry.id === "expense-journal:" + expense.id);
+      if (original && !state.journalEntries.some((entry) => entry.reversalOf === original.id)) {
+        appendBalancedJournal(state, {
+          id: "expense-reversal:" + operation.id, no: "EXP-R-" + operation.id.slice(-18),
+          date: opDate, branchId: expense.branchId, description: "عكس سند صرف " + expense.category, source: "عكس مصروف",
+          lines: original.lines.map((line) => ({ ...line, debit: line.credit, credit: line.debit, note: "عكس " + line.note })),
+          total: original.total, status: "تمت", createdAt: operation.createdAt || nowIso(),
+          sourceDocumentId: expense.id, reversalOf: original.id, autoGenerated: true
+        });
+      }
+      expense.cancelledAt = opDate;
+      expense.cancelledBy = String(payload.cancelledBy || "");
       break;
     }
     case "account.adjust": {
@@ -5417,6 +6897,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!record || !String(record.no || "").trim() || !String(record.due || "")) throw new Error("أكمل بيانات الشيك.");
       requirePositive(Number(record.amount), "مبلغ الشيك");
       findParty(state, record.partyId, record.direction === "in" ? 1 : 0);
+      if (record.branchId && !state.branches.some((branch) => branch.id === record.branchId && !branch.off)) throw new Error("فرع الشيك غير موجود أو موقوف.");
       if (record.direction !== "in" && record.direction !== "out") throw new Error("اتجاه الشيك غير صحيح.");
       if (state.checks.some((check) => check.no === String(record.no).trim())) throw new Error("رقم الشيك مسجل من قبل.");
       state.checks.unshift({ ...record, no: String(record.no).trim(), id: String(record.id || operation.id), amount: Number(record.amount), status: "منتظر" });
@@ -5432,9 +6913,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const sign = check.direction === "in" ? 1 : -1;
         if (sign < 0 && check.amount > state.balances[account]) throw new Error("الرصيد لا يكفي لصرف الشيك.");
         state.balances[account] += sign * check.amount;
-        party.bal -= check.amount;
-        addPartyMovement(state, operation, party, -check.amount, "صرف / تحصيل شيك " + check.no);
-        addLedger(state, operation, account, sign * check.amount, "شيك " + check.no);
+        const checkBranchId = String(check.branchId || party.branchId || primaryBranchId(state));
+        changePartyBalance(state, party, checkBranchId, -check.amount);
+        addPartyMovement(state, operation, party, -check.amount, "صرف / تحصيل شيك " + check.no, today(), checkBranchId);
+        addLedger(state, operation, account, sign * check.amount, "شيك " + check.no, today(), checkBranchId);
         check.status = "تم الصرف";
       } else if (payload.status === "مرتد") check.status = "مرتد";
       else throw new Error("حالة الشيك غير صحيحة.");
@@ -5471,13 +6953,18 @@ export function getAvailableReturnQuantity(state: ShopSnapshot, sourceId: string
   const source = state.docs.find((x) => x.id === sourceId);
   if (!source) return 0;
   const matches = (line: InvoiceLine) => line.itemId === itemId && String(line.variantId || "") === String(variantId || "");
-  const sold = totalOf(source.cart.filter(matches), (x) => x.q);
-  const returned = totalOf(state.docs.filter((x) => x.refId === sourceId), (doc: InvoiceDoc) =>
-    totalOf(doc.cart.filter(matches), (x: InvoiceLine) => x.q)
+  const sold = totalOf(source.cart.filter(matches), (x) => Number(x.q) * Number(x.unitFactor || 1));
+  const returned = totalOf(state.docs.filter((x) => x.refId === sourceId && x.status !== "cancelled" && !x.cancelledAt), (doc: InvoiceDoc) =>
+    totalOf(doc.cart.filter(matches), (x: InvoiceLine) => Number(x.q) * Number(x.unitFactor || 1))
   );
   return Math.max(0, sold - returned);
 }
 
-export function formatMoney(value: number) {
-  return Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 2 }) + " ج.م";
+export function formatMoney(value: number, currencyCode = "EGP") {
+  const symbols: Record<string, string> = {
+    EGP: "ج.م", SAR: "ر.س", AED: "د.إ", KWD: "د.ك", QAR: "ر.ق",
+    BHD: "د.ب", OMR: "ر.ع", JOD: "د.أ", USD: "$", EUR: "€", GBP: "£",
+    TRY: "₺", CAD: "C$", AUD: "A$", CHF: "CHF", INR: "₹"
+  };
+  return Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 2 }) + " " + (symbols[currencyCode] || currencyCode || "ج.م");
 }

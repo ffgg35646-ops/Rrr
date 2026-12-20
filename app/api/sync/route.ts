@@ -100,7 +100,7 @@ async function accessForIdentity(identity: Awaited<ReturnType<typeof authorized>
   const privileged = Boolean(identity.legacyOwner) || actor.role === "owner" || actor.role === "admin";
   const branchId = String(actor.branchId || "").trim();
   if (!privileged && !branchId) return null;
-  return { privileged, roleName: String(actor.role || ""), branchId };
+  return { privileged, roleName: String(actor.role || ""), branchId, username: String(identity.username || actor.username || "").trim().toLowerCase() };
 }
 
 async function enforceSyncPurpose(storeId: string, side: SyncSide, clientId: string, request: Request, fallback: SyncPurpose = "manual") {
@@ -214,6 +214,8 @@ export async function GET(request: Request) {
     const states = await ensureState(storeId, identity.legacyOwner);
     const state = await states.findOne({ _id: storeId });
     const cursor = Number(state?.version || 1);
+    const resetMarker = await db.collection<{ _id: string; version?: number }>("data_reset_markers").findOne({ _id: storeId });
+    const dataResetVersion = Number(resetMarker?.version || 0);
     const url = new URL(request.url);
 
     if (url.searchParams.get("bootstrap") === "1" || !url.searchParams.has("since")) {
@@ -228,6 +230,7 @@ export async function GET(request: Request) {
       return NextResponse.json({
         snapshot: restrictSnapshotForAccess(fullSnapshot ? snapshot : personalSnapshot, access),
         cursor,
+        dataResetVersion,
         ...(access.privileged ? {
           snapshotSizeBytes,
           snapshotWarning: snapshotSizeBytes >= SYNC_REQUEST_WARNING_BYTES,
@@ -274,6 +277,7 @@ export async function GET(request: Request) {
           : null
       })),
       cursor: nextCursor,
+      dataResetVersion,
       complete,
       ...(access.privileged ? {
         snapshotSizeBytes,
@@ -329,12 +333,23 @@ export async function POST(request: Request) {
     if (!parsedSyncBody || typeof parsedSyncBody !== "object" || Array.isArray(parsedSyncBody)) {
       return NextResponse.json({ error: "بيانات المزامنة يجب أن تكون كائن JSON صالحًا." }, { status: 400 });
     }
-    const body = parsedSyncBody as { mode?: string; snapshot?: Partial<ShopSnapshot>; ops?: ShopOperation[]; deviceId?: string };
+    const body = parsedSyncBody as { mode?: string; snapshot?: Partial<ShopSnapshot>; ops?: ShopOperation[]; deviceId?: string; baseCursor?: number; dataResetVersion?: number };
     const deviceId = String(body.deviceId || identity.deviceId || "unknown-device").slice(0, 120);
     if ((identity.deviceId && deviceId !== identity.deviceId) || (identity.side === "web" && identity.clientId !== "web-legacy" && deviceId !== identity.clientId)) {
       return NextResponse.json({ error: "معرّف الجهاز لا يطابق هوية جلسة المزامنة." }, { status: 403 });
     }
     const states = await ensureState(storeId, identity.legacyOwner);
+
+    if (body.mode !== "replace" && Array.isArray(body.ops) && body.ops.length) {
+      const resetMarker = await db.collection<{ _id: string; version?: number }>("data_reset_markers").findOne({ _id: storeId });
+      if (resetMarker && Number(resetMarker.version || 0) > Number(body.dataResetVersion || 0)) {
+        return NextResponse.json({
+          error: "تمت استعادة البيانات الافتراضية من جهاز آخر. حدّث بيانات هذا الجهاز قبل رفع العمليات القديمة.",
+          resetRequired: true,
+          resetVersion: Number(resetMarker.version || 0)
+        }, { status: 409 });
+      }
+    }
 
     // A deliberate sync is a complete replacement, not an operation merge.
     // Only an owner/admin may replace the tenant snapshot. The state write and
@@ -377,6 +392,32 @@ export async function POST(request: Request) {
       if (typeof incoming?.businessDomainName === "string") normalized.businessDomainName = incoming.businessDomainName.trim().slice(0, 120);
       const current = await states.findOne({ _id: storeId });
       const currentVersion = Number(current?.version || 1);
+      const incomingVersion = Number(incoming?.version || 0);
+      const baseCursor = Number.isFinite(Number(body.baseCursor)) ? Math.max(0, Number(body.baseCursor)) : incomingVersion;
+      const resetMarker = await db.collection<{ _id: string; version?: number }>("data_reset_markers").findOne({ _id: storeId });
+      if (resetMarker && (
+          body.dataResetVersion === undefined ||
+          Number(resetMarker.version || 0) > Number(body.dataResetVersion || 0)
+        )) {
+        return NextResponse.json({
+          error: "تمت استعادة البيانات الافتراضية من جهاز آخر. حدّث هذا الجهاز واستقبل النسخة الجديدة قبل إرسال بياناته.",
+          resetRequired: true
+        }, { status: 409 });
+      }
+      if (current && baseCursor < currentVersion) {
+        const newerReplacement = await db.collection<ShopEventRecord>("shop_events").findOne({
+          tenantId: storeId,
+          type: "snapshot.replace",
+          sequence: { $gt: baseCursor },
+          deviceId: { $ne: deviceId }
+        });
+        if (newerReplacement) {
+          return NextResponse.json({
+            error: "تمت استعادة أو استبدال بيانات المنشأة من جهاز آخر. حدّث بيانات هذا الجهاز قبل إرسال نسخة كاملة.",
+            resetRequired: true
+          }, { status: 409 });
+        }
+      }
       const nextVersion = currentVersion + 1;
       normalized.version = nextVersion;
       const nextRecord: Document = { _id: storeId, version: nextVersion, snapshot: normalized, updatedAt: new Date() };
@@ -708,11 +749,15 @@ export async function POST(request: Request) {
                 return;
               }
             }
-            if (operation.type === "shift.close") {
+            if (operation.type === "shift.close" || operation.type === "shift.cash.transfer") {
               const shift = currentSnapshot.cashierShifts.find((entry) => entry.id === String(payload.shiftId || ""));
               if (!shift || shift.branchId !== access.branchId) {
-                rejection = "لا يمكنك إغلاق وردية خارج الفرع المحدد.";
+                rejection = operation.type === "shift.close" ? "لا يمكنك إغلاق وردية خارج الفرع المحدد." : "لا يمكنك تسجيل حركة صندوق خارج الفرع المحدد.";
                 return;
+              }
+              if (operation.type === "shift.cash.transfer") {
+                operation.payload = { ...payload, branchId: access.branchId };
+                payload = operation.payload;
               }
             }
             if (operation.type === "category.save" || operation.type === "category.delete" || operation.type === "item.toggle") {

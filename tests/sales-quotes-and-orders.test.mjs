@@ -27,6 +27,7 @@ function seededState() {
     { id: "vat-14", name: "ضريبة 14%", rate: 14, included: false },
     { id: "vat-included-14", name: "ضريبة 14% شاملة", rate: 14, included: true }
   ];
+  state.systemSettings.preferences.sales = { itemDiscount: true };
   return state;
 }
 

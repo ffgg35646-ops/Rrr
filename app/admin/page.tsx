@@ -699,6 +699,10 @@ export default function OwnerAdminPage() {
                     <span>{system.name}</span><small style={{color:"#718096",fontWeight:400}}>({system.pageIds.length} صفحة)</small>
                   </summary>
                   <label style={{display:"grid",gap:5,margin:"12px 0"}}>اسم النظام الظاهر<input style={input} value={system.name} aria-label={"اسم النظام الظاهر: "+system.name} onChange={e=>{const nextName=e.target.value;if(!nextName.trim())return;setSystemCatalog(current=>({...current,systems:current.systems.map(x=>x.key===system.key?{...x,name:nextName}:x)}));}}/></label>
+                  <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:10,margin:"10px 0 14px",padding:12,border:"1px solid #e8e2f0",borderRadius:10,background:"#fff"}}>
+                    <label style={{display:"grid",gap:5,fontSize:12,fontWeight:700}}>اسم خانة اسم النشاط<input style={input} value={system.businessNameLabel || "اسم النشاط"} maxLength={60} onChange={e=>setSystemCatalog(current=>({...current,systems:current.systems.map(x=>x.key===system.key?{...x,businessNameLabel:e.target.value}:x)}))}/></label>
+                    <label style={{display:"grid",gap:5,fontSize:12,fontWeight:700}}>اسم خانة التخصص<input style={input} value={system.businessSpecializationLabel || "التخصص"} maxLength={60} onChange={e=>setSystemCatalog(current=>({...current,systems:current.systems.map(x=>x.key===system.key?{...x,businessSpecializationLabel:e.target.value}:x)}))}/></label>
+                  </div>
                   <p style={{margin:"4px 0 8px",fontSize:13,color:"#667085",lineHeight:1.8}}>اختر الصفحات التي تظهر داخل هذا النظام. ويمكنك كتابة اسم مخصص لكل صفحة هنا فقط؛ اترك الاسم فارغًا ليظل الاسم الافتراضي كما هو في باقي الأنظمة.</p>
                   <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(290px,1fr))",gap:8}}>
                     {systemCatalog.pages.filter(p=>p.enabled).map(page=>{
@@ -744,6 +748,10 @@ export default function OwnerAdminPage() {
                       })}));
                     }}/>
                     <button type="button" className="owner-danger-button" style={{...secondary,color:"#b42318"}} onClick={()=>setSystemCatalog(current=>({...current,customDomains:current.customDomains.filter(x=>x.id!==domain.id)}))}>حذف</button>
+                  </div>
+                  <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:10,margin:"10px 0 14px",padding:12,border:"1px solid #e8e2f0",borderRadius:10,background:"#fff"}}>
+                    <label style={{display:"grid",gap:5,fontSize:12,fontWeight:700}}>اسم خانة اسم النشاط<input style={input} value={domain.businessNameLabel || "اسم النشاط"} maxLength={60} onChange={e=>setSystemCatalog(current=>({...current,customDomains:current.customDomains.map(x=>x.id===domain.id?{...x,businessNameLabel:e.target.value}:x)}))}/></label>
+                    <label style={{display:"grid",gap:5,fontSize:12,fontWeight:700}}>اسم خانة التخصص<input style={input} value={domain.businessSpecializationLabel || "التخصص"} maxLength={60} onChange={e=>setSystemCatalog(current=>({...current,customDomains:current.customDomains.map(x=>x.id===domain.id?{...x,businessSpecializationLabel:e.target.value}:x)}))}/></label>
                   </div>
                   <p style={{margin:"4px 0 8px",fontSize:13,color:"#667085",lineHeight:1.8}}>اكتب اسمًا مخصصًا للصفحات التابعة لهذا المجال فقط. اترك الخانة فارغة للاحتفاظ بالاسم الافتراضي.</p>
                   <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(290px,1fr))",gap:8}}>

@@ -7,6 +7,7 @@ import {
 import { applyShopOperation, normaliseSnapshot } from "@/lib/shop-data";
 import { canApplyOperation, canAccessBranchOperation, hasModulePermission } from "@/lib/access-control";
 import { chunkSyncOperations } from "@/lib/sync-policy";
+import { clearBusinessIdentity } from "@/lib/data-reset-policy";
 import ErpWorkspace from "@/components/erp-workspace";
 import { type SyncModeName, type SyncSide } from "@/components/sync-management-screen";
 import SyncWorkspaceScreen from "@/components/sync-workspace-screen";
@@ -102,8 +103,10 @@ function businessDomainIconKey(key: string, name = ""): string {
 function BusinessDomainIcon({domainKey, name}: {domainKey: string; name?: string}) {
   const iconKey = businessDomainIconKey(domainKey, name);
   return (
-    <svg viewBox="0 0 24 24" width="27" height="27" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-      <path d={DOMAIN_ICON_PATHS[iconKey]} />
+    <svg viewBox="0 0 48 48" width="34" height="34" fill="none" aria-hidden="true" focusable="false">
+      <rect x="1" y="1" width="46" height="46" rx="15" fill="#593ba6" />
+      <path d={DOMAIN_ICON_PATHS[iconKey]} transform="translate(12 12)" stroke="#ffffff" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="38" cy="10" r="2.2" fill="#c4b5fd" />
     </svg>
   );
 }
@@ -179,11 +182,29 @@ export default function HomePage() {
   const [auth, setAuth] = useState<AuthSession | null>(null);
   const [startupReady, setStartupReady] = useState(false);
   const [snapshot, setSnapshot] = useState<ShopSnapshot>(EMPTY_SNAPSHOT);
+  const [selectedBranchId, setSelectedBranchId] = useState("");
+  const activeBranchOptions = snapshot.branches.filter((branch) => !branch.off);
+  const currentRoleKey = String(auth?.user?.role || "").trim().toLowerCase();
+  const canSwitchBranches = ["owner", "admin", "مالك", "المالك", "مدير النظام"].includes(currentRoleKey) || auth?.user?.branchId === "*";
+  const permittedBranchOptions = canSwitchBranches
+    ? activeBranchOptions
+    : activeBranchOptions.filter((branch) => branch.id === auth?.user?.branchId);
+  const resolvedBranchOptions = permittedBranchOptions.length ? permittedBranchOptions : activeBranchOptions.slice(0, 1);
+  const selectedBranch = resolvedBranchOptions.find((branch) => branch.id === selectedBranchId) ||
+    resolvedBranchOptions.find((branch) => branch.id === auth?.user?.branchId) ||
+    resolvedBranchOptions.find((branch) => branch.primary) || resolvedBranchOptions[0];
   const [isOnline, setIsOnline] = useState(true);
   const [isDesktopApp, setIsDesktopApp] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
   const [syncMessage, setSyncMessage] = useState("");
   const [snapshotSizeNotice, setSnapshotSizeNotice] = useState("");
+  useEffect(() => {
+    if (!activeBranchOptions.length) { setSelectedBranchId(""); return; }
+    const allowed = canSwitchBranches ? activeBranchOptions : activeBranchOptions.filter((branch) => branch.id === auth?.user?.branchId);
+    const preferred = allowed.find((branch) => branch.id === auth?.user?.branchId) ||
+      allowed.find((branch) => branch.primary) || allowed[0] || activeBranchOptions.find((branch) => branch.primary) || activeBranchOptions[0];
+    setSelectedBranchId((current) => allowed.some((branch) => branch.id === current) ? current : preferred?.id || "");
+  }, [snapshot.branches, auth?.user?.branchId, auth?.user?.role]);
   function applySnapshotSizeMetadata(data: Record<string, unknown>) {
     if (typeof data.snapshotWarning !== "boolean") return;
     setSnapshotSizeNotice(data.snapshotWarning
@@ -233,6 +254,8 @@ export default function HomePage() {
   const [showDomainChooser, setShowDomainChooser] = useState(false);
   const [selectedDomainKey, setSelectedDomainKey] = useState("");
   const [customDomainName, setCustomDomainName] = useState("");
+  const [businessStoreName, setBusinessStoreName] = useState("");
+  const [businessSpecialization, setBusinessSpecialization] = useState("");
   const [domainBusy, setDomainBusy] = useState(false);
   const [domainError, setDomainError] = useState("");
   const getDomainLandingPage = (domainKey?: string) => platformCatalog.systems.find(item => item.enabled && item.key === domainKey)?.targetPage || "الرئيسية";
@@ -494,9 +517,46 @@ export default function HomePage() {
           const staffResponse = await fetch("/api/staff-users/sync", {
             method: "POST",
             headers: { "Content-Type": "application/json", Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId },
-            body: JSON.stringify({ users: localStaff })
+            body: JSON.stringify({ users: localStaff, syncCursor: Number((await db.kv.get("syncCursor"))?.value || 0) })
           });
           const staffData = await staffResponse.json();
+          if (!staffResponse.ok && staffData.resetRequired) {
+            const bootstrap = await fetch("/api/sync?bootstrap=1&full=1", {
+              headers: { Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId, "x-rrr-sync-purpose": "passive-pull" }
+            });
+            const resetData = await bootstrap.json();
+            if (!bootstrap.ok) throw new Error(resetData.error || "تعذر تنزيل البيانات الافتراضية بعد إعادة الضبط.");
+            const resetSnapshot = normaliseSnapshot(resetData.snapshot as Partial<ShopSnapshot>);
+            resetSnapshot.version = Number(resetData.cursor ?? resetSnapshot.version);
+            const localAdminId = String((await db.kv.get("localDeviceAdminId"))?.value || "");
+            const savedSession = (await db.kv.get("auth"))?.value as AuthSession | undefined;
+            const cleanedSession = savedSession
+              ? { ...savedSession, user: clearBusinessIdentity({ ...savedSession.user }) }
+              : undefined;
+            await db.transaction("rw", db.kv, db.pending, db.localUsers, async () => {
+              const staleUsers = (await db.localUsers.toArray()).filter(user => user.id !== localAdminId);
+              if (staleUsers.length) await db.localUsers.bulkDelete(staleUsers.map(user => user.id));
+              if (localAdminId) {
+                const admin = await db.localUsers.get(localAdminId);
+                if (admin) {
+                  const cleanAdmin = clearBusinessIdentity({ ...admin });
+                  cleanAdmin.updatedAt = new Date().toISOString();
+                  await db.localUsers.put(cleanAdmin);
+                }
+              }
+              if (cleanedSession) await db.kv.put({ key: "auth", value: cleanedSession });
+              await db.kv.put({ key: "snapshot", value: resetSnapshot });
+              await db.kv.put({ key: "syncCursor", value: resetSnapshot.version });
+              await db.kv.put({ key: "dataResetVersion", value: Number(resetData.dataResetVersion || staffData.resetVersion || 0) });
+              await db.pending.clear();
+            });
+            if (cleanedSession) setAuth(cleanedSession);
+            setSnapshot(resetSnapshot);
+            setPendingCount(0);
+            setLocalUsers((await db.localUsers.toArray()).filter(user => user.active).sort((a,b)=>a.username.localeCompare(b.username)));
+            setSyncMessage("تم استلام الاستعادة من الجهاز الآخر. حُذفت حسابات الموظفين القديمة والعمليات المحلية المعلقة.");
+            return true;
+          }
           if (!staffResponse.ok) throw new Error(staffData.error || "تعذر مزامنة حسابات الموظفين إلى الموقع.");
           await db.transaction("rw", db.localUsers, async () => {
             for (const user of localStaff) await db.localUsers.update(user.id, { remoteUsername: "", updatedAt: new Date().toISOString() });
@@ -507,6 +567,8 @@ export default function HomePage() {
         const outgoing = normaliseSnapshot(stored?.value as Partial<ShopSnapshot> | undefined);
         if (session.user.businessDomainKey) outgoing.businessDomainKey = session.user.businessDomainKey;
         if (session.user.businessDomainName) outgoing.businessDomainName = session.user.businessDomainName;
+        if (session.user.businessStoreName) outgoing.businessStoreName = session.user.businessStoreName;
+        if (session.user.businessSpecialization) outgoing.businessSpecialization = session.user.businessSpecialization;
         const response = await fetch("/api/sync", {
           method: "POST",
           headers: {
@@ -515,7 +577,7 @@ export default function HomePage() {
             "x-rrr-client-id": deviceId,
             "x-rrr-sync-purpose": purpose
           },
-          body: JSON.stringify({ mode: "replace", snapshot: outgoing, deviceId })
+          body: JSON.stringify({ mode: "replace", snapshot: outgoing, deviceId, baseCursor: Number((await db.kv.get("syncCursor"))?.value || 0), dataResetVersion: Number((await db.kv.get("dataResetVersion"))?.value || 0) })
         });
         const data = await response.json();
         if (!response.ok || data.replaced !== true) throw new Error(data.error || "تعذر استبدال النسخة الكاملة على السحابة.");
@@ -551,9 +613,33 @@ export default function HomePage() {
             ...(session.remoteStaff ? { "x-rrr-device-id": deviceId } : {}),
             "x-rrr-sync-purpose": purpose
           },
-          body: JSON.stringify({ ops: batch, deviceId })
+          body: JSON.stringify({ ops: batch, deviceId, dataResetVersion: Number((await db.kv.get("dataResetVersion"))?.value || 0) })
         });
         const data = await response.json();
+        if (!response.ok && data.resetRequired) {
+          const bootstrap = await fetch("/api/sync?bootstrap=1", {
+            headers: {
+              Authorization: "Bearer " + bearer,
+              "x-rrr-client-id": deviceId,
+              ...(session.remoteStaff ? { "x-rrr-device-id": deviceId } : {}),
+              "x-rrr-sync-purpose": "passive-pull"
+            }
+          });
+          const resetData = await bootstrap.json();
+          if (!bootstrap.ok) throw new Error(resetData.error || "تعذر تنزيل البيانات الافتراضية بعد إعادة الضبط.");
+          const resetSnapshot = normaliseSnapshot(resetData.snapshot as Partial<ShopSnapshot>);
+          resetSnapshot.version = Number(resetData.cursor ?? resetSnapshot.version);
+          await db.transaction("rw", db.kv, db.pending, async () => {
+            await db.kv.put({ key: "snapshot", value: resetSnapshot });
+            await db.kv.put({ key: "syncCursor", value: resetSnapshot.version });
+            await db.kv.put({ key: "dataResetVersion", value: Number(resetData.dataResetVersion || data.resetVersion || 0) });
+            await db.pending.clear();
+          });
+          setSnapshot(resetSnapshot);
+          setPendingCount(0);
+          setSyncMessage("تم استلام الاستعادة من الجهاز الآخر وحذف العمليات المحلية القديمة التي لم تكن قد زامنت.");
+          return true;
+        }
         if (!response.ok) throw new Error(data.error || "تعذر إرسال إحدى دفعات العمليات المحلية.");
         applySnapshotSizeMetadata(data);
 
@@ -668,7 +754,14 @@ export default function HomePage() {
             passwordHash: string; active: boolean; createdAt: string; updatedAt: string;
             fullName?: string; email?: string; phone?: string; pages?: Record<string, boolean>;
           }> : [];
+          const remoteResetVersion = Number(staffData.resetVersion || 0);
+          const localResetVersion = Number((await db.kv.get("dataResetVersion"))?.value || 0);
           await db.transaction("rw", db.localUsers, async () => {
+            if (remoteResetVersion > localResetVersion) {
+              const localAdminId = String((await db.kv.get("localDeviceAdminId"))?.value || "");
+              const staleUsers = (await db.localUsers.toArray()).filter(user => user.id !== localAdminId);
+              if (staleUsers.length) await db.localUsers.bulkDelete(staleUsers.map(user => user.id));
+            }
             for (const remote of remoteStaff) {
               if (!remote.id || !remote.username || !remote.salt || !remote.passwordHash) continue;
               const existing = await db.localUsers.get(remote.id);
@@ -710,12 +803,33 @@ export default function HomePage() {
         applySnapshotSizeMetadata(data);
         const replacement = normaliseSnapshot(data.snapshot as Partial<ShopSnapshot>);
         replacement.version = Number(data.cursor ?? replacement.version);
+        const remoteResetVersion = Number(data.dataResetVersion || 0);
+        const localResetVersion = Number((await db.kv.get("dataResetVersion"))?.value || 0);
+        const resetDetected = remoteResetVersion > localResetVersion;
         await db.transaction("rw", db.kv, db.pending, async () => {
           await db.kv.put({ key: "snapshot", value: replacement });
           await db.kv.put({ key: "syncCursor", value: replacement.version });
+          await db.kv.put({ key: "dataResetVersion", value: remoteResetVersion });
           await db.pending.clear();
           await db.kv.delete("manualSyncRequestedAt");
         });
+        if (resetDetected) {
+          const savedSession = (await db.kv.get("auth"))?.value as AuthSession | undefined;
+          if (savedSession) {
+            const cleanedSession: AuthSession = { ...savedSession, user: clearBusinessIdentity({ ...savedSession.user }) };
+            await db.kv.put({ key: "auth", value: cleanedSession });
+            setAuth(cleanedSession);
+          }
+          const localAdminId = String((await db.kv.get("localDeviceAdminId"))?.value || "");
+          const admin = localAdminId ? await db.localUsers.get(localAdminId) : undefined;
+          if (admin) {
+            const cleanAdmin = clearBusinessIdentity({ ...admin });
+            cleanAdmin.updatedAt = new Date().toISOString();
+            await db.localUsers.put(cleanAdmin);
+          }
+          const users = await db.localUsers.toArray();
+          setLocalUsers(users.filter(user => user.active).sort((a,b)=>a.username.localeCompare(b.username)));
+        }
         setSnapshot(replacement);
         setPendingCount(0);
 
@@ -752,8 +866,23 @@ export default function HomePage() {
         });
         const initial = await bootstrap.json();
         if (!bootstrap.ok) throw new Error(initial.error || "تعذر تجهيز استقبال التحديثات.");
+        const remoteResetVersion = Number(initial.dataResetVersion || 0);
+        const localResetVersion = Number((await db.kv.get("dataResetVersion"))?.value || 0);
         applySnapshotSizeMetadata(initial);
         const local = await db.kv.get("snapshot");
+        if (remoteResetVersion > localResetVersion) {
+          const cloud = normaliseSnapshot(initial.snapshot as Partial<ShopSnapshot>);
+          cloud.version = Number(initial.cursor ?? cloud.version);
+          await db.transaction("rw", db.kv, db.pending, async () => {
+            await db.kv.put({ key: "snapshot", value: cloud });
+            await db.kv.put({ key: "syncCursor", value: cloud.version });
+            await db.kv.put({ key: "dataResetVersion", value: remoteResetVersion });
+            await db.pending.clear();
+          });
+          setSnapshot(cloud);
+          setPendingCount(0);
+          return true;
+        }
         if (!local?.value) {
           const cloud = normaliseSnapshot(initial.snapshot as Partial<ShopSnapshot>);
           cloud.version = Number(initial.cursor ?? cloud.version);
@@ -778,10 +907,15 @@ export default function HomePage() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "تعذر استقبال تحديثات الجهاز الآخر.");
+      const previousResetVersion = Number((await db.kv.get("dataResetVersion"))?.value || 0);
+      const receivedResetVersion = Number(data.dataResetVersion || 0);
+      if (receivedResetVersion > previousResetVersion) {
+        await db.kv.put({ key: "dataResetVersion", value: receivedResetVersion });
+      }
       applySnapshotSizeMetadata(data);
       const events = Array.isArray(data.events) ? data.events as Array<{ type?: string; sequence: number; deviceId?: string; operation?: LocalOperation }> : [];
       const replacementEvent = events.find(event => event.type === "snapshot.replace");
-      if (replacementEvent && replacementEvent.deviceId !== deviceId) {
+      if ((replacementEvent && replacementEvent.deviceId !== deviceId) || receivedResetVersion > previousResetVersion) {
         const bootstrap = await fetch("/api/sync?bootstrap=1", {
           headers: {
             Authorization: "Bearer " + bearer,
@@ -794,10 +928,27 @@ export default function HomePage() {
         if (!bootstrap.ok) throw new Error(initial.error || "تعذر استلام النسخة الجديدة بعد استبدال بيانات المنشأة.");
         const replacement = normaliseSnapshot(initial.snapshot as Partial<ShopSnapshot>);
         replacement.version = Number(initial.cursor ?? replacement.version);
-        await db.transaction("rw", db.kv, async () => {
+        const resetDetected = Number(initial.dataResetVersion || receivedResetVersion || 0) > previousResetVersion;
+        await db.transaction("rw", db.kv, db.pending, async () => {
           await db.kv.put({ key: "snapshot", value: replacement });
           await db.kv.put({ key: "syncCursor", value: replacement.version });
+          await db.kv.put({ key: "dataResetVersion", value: Number(initial.dataResetVersion || receivedResetVersion || 0) });
+          if (resetDetected) await db.pending.clear();
         });
+        if (resetDetected) {
+          const cleanedSession: AuthSession = { ...session, user: clearBusinessIdentity({ ...session.user }) };
+          await db.kv.put({ key: "auth", value: cleanedSession });
+          setAuth(cleanedSession);
+          if (session.localUser && session.user.id) {
+            const localUser = await db.localUsers.get(session.user.id);
+            if (localUser) {
+              const cleanUser = clearBusinessIdentity({ ...localUser });
+              cleanUser.updatedAt = new Date().toISOString();
+              await db.localUsers.put(cleanUser);
+              setLocalUsers((await db.localUsers.toArray()).filter(user => user.active).sort((a,b)=>a.username.localeCompare(b.username)));
+            }
+          }
+        }
         setSnapshot(replacement);
         const domainKey = String(replacement.businessDomainKey || "").trim();
         if (domainKey) {
@@ -874,39 +1025,6 @@ export default function HomePage() {
         const savedCatalog = await db.kv.get("platformCatalog");
         const startupCatalog = savedCatalog?.value ? normalisePlatformCatalog(savedCatalog.value) : DEFAULT_PLATFORM_CATALOG;
         if (savedCatalog?.value) setPlatformCatalog(startupCatalog);
-        // Consume the short-lived Google OAuth result from the URL fragment.
-        // Fragments are never sent to the server or included in HTTP referrer headers.
-        if (!desktop && window.location.hash.startsWith("#google_session=")) {
-          try {
-            const encoded = window.location.hash.slice("#google_session=".length);
-            const base64 = encoded.replace(/-/g, "+").replace(/_/g, "/");
-            const binary = window.atob(base64 + "=".repeat((4 - base64.length % 4) % 4));
-            const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
-            const googleSession = JSON.parse(new TextDecoder().decode(bytes)) as AuthSession;
-            if (!googleSession.token || !googleSession.user?.id || !googleSession.user?.username) throw new Error("جلسة Google غير مكتملة.");
-            await db.kv.put({ key: "auth", value: googleSession });
-            window.history.replaceState(null, "", window.location.pathname + window.location.search);
-            setLicenseStatus("trial");
-            setAuth(googleSession);
-            setLoginNotice("تم تسجيل الدخول باستخدام Google بنجاح.");
-          } catch {
-            setLoginError("تعذر استكمال تسجيل الدخول باستخدام Google. حاول مرة أخرى.");
-            window.history.replaceState(null, "", window.location.pathname + window.location.search);
-          }
-        }
-        const googleError = new URLSearchParams(window.location.search).get("google_error");
-        if (googleError) {
-          const messages: Record<string, string> = {
-            missing_config: "تسجيل Google غير مهيأ بعد. يلزم ضبط GOOGLE_CLIENT_ID وGOOGLE_CLIENT_SECRET.",
-            invalid_state: "انتهت صلاحية محاولة تسجيل Google أو لم يتم التحقق منها. حاول مرة أخرى.",
-            token_exchange_failed: "تعذر التواصل مع Google للتحقق من الحساب.",
-            unverified_email: "يجب أن يكون بريد Google مؤكدًا حتى تتمكن من تسجيل الدخول.",
-            account_disabled: "هذا الحساب موقوف. تواصل مع مدير المنشأة.",
-            callback_failed: "تعذر إكمال تسجيل الدخول باستخدام Google. حاول مرة أخرى."
-          };
-          setLoginError(messages[googleError] || "تعذر تسجيل الدخول باستخدام Google.");
-          window.history.replaceState(null, "", window.location.pathname);
-        }
         // Restore the saved login immediately, before any network request for catalog updates.
         const savedAuth = await db.kv.get("auth");
         if (savedAuth?.value && !desktop && !(savedAuth.value as AuthSession).localUser) {
@@ -1142,17 +1260,21 @@ export default function HomePage() {
       setDomainError("اكتب اسم المجال الذي تعمل فيه.");
       return;
     }
+    if (!businessStoreName.trim() || !businessSpecialization.trim()) {
+      setDomainError("اكتب اسم النشاط والتخصص قبل المتابعة.");
+      return;
+    }
     setDomainBusy(true); setDomainError("");
     try {
       const domainName = selectedDomainKey === "custom"
         ? customDomainName.trim()
         : platformCatalog.systems.find(item => item.key === selectedDomainKey)?.name || "";
-      const profile = { businessDomainKey: selectedDomainKey, businessDomainName: domainName };
+      const profile = { businessDomainKey: selectedDomainKey, businessDomainName: domainName, businessStoreName: businessStoreName.trim(), businessSpecialization: businessSpecialization.trim() };
       if (auth.token && !auth.offline && navigator.onLine) {
         const response = await fetch("/api/auth/domain", {
           method: "PATCH",
           headers: { "Content-Type": "application/json", Authorization: "Bearer " + auth.token },
-          body: JSON.stringify({ domainKey: selectedDomainKey, customDomainName: selectedDomainKey === "custom" ? domainName : "" })
+          body: JSON.stringify({ domainKey: selectedDomainKey, customDomainName: selectedDomainKey === "custom" ? domainName : "", businessStoreName: profile.businessStoreName, businessSpecialization: profile.businessSpecialization })
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "تعذر حفظ المجال.");
@@ -1200,6 +1322,8 @@ export default function HomePage() {
     }
     setSelectedDomainKey(auth?.user.businessDomainKey || "");
     setCustomDomainName(auth?.user.businessDomainKey === "custom" ? auth.user.businessDomainName || "" : "");
+    setBusinessStoreName(auth?.user.businessStoreName || snapshot.businessStoreName || "");
+    setBusinessSpecialization(auth?.user.businessSpecialization || snapshot.businessSpecialization || "");
     setDomainError("");
     setShowDomainChooser(true);
   }
@@ -1229,6 +1353,8 @@ export default function HomePage() {
         const deviceOwner = Boolean(localAdminId && selected.id === localAdminId);
         const inheritedBusinessDomainKey = selected.businessDomainKey || localAdminUser?.businessDomainKey || "";
         const inheritedBusinessDomainName = selected.businessDomainName || localAdminUser?.businessDomainName || "";
+        const inheritedBusinessStoreName = selected.businessStoreName || localAdminUser?.businessStoreName || "";
+        const inheritedBusinessSpecialization = selected.businessSpecialization || localAdminUser?.businessSpecialization || "";
         const offlineCredential = { salt: selected.salt, hash: selected.passwordHash };
         let session: AuthSession;
 
@@ -1274,7 +1400,7 @@ export default function HomePage() {
           session = {
             token: "",
             deviceToken: deviceOwner ? deviceToken : undefined,
-            user: { id: selected.id, username: selected.username, fullName: selected.fullName, email: selected.email, phone: selected.phone, pages: selected.pages, role: selected.role, branchId: selected.branchId, businessDomainKey: inheritedBusinessDomainKey, businessDomainName: inheritedBusinessDomainName },
+            user: { id: selected.id, username: selected.username, fullName: selected.fullName, email: selected.email, phone: selected.phone, pages: selected.pages, role: selected.role, branchId: selected.branchId, businessDomainKey: inheritedBusinessDomainKey, businessDomainName: inheritedBusinessDomainName, businessStoreName: inheritedBusinessStoreName, businessSpecialization: inheritedBusinessSpecialization },
             offlineCredential,
             localUser: true,
             deviceOwner,
@@ -1318,12 +1444,14 @@ export default function HomePage() {
         const session: AuthSession = { token: data.token, user: data.user, offlineCredential: data.offlineCredential };
         const pendingDomain = await db.kv.get("pendingBusinessDomain");
         if (pendingDomain?.value && (pendingDomain.value as { businessDomainKey?: string }).businessDomainKey) {
-          const pending = pendingDomain.value as { businessDomainKey: string; businessDomainName: string };
+          const pending = pendingDomain.value as { businessDomainKey: string; businessDomainName: string; businessStoreName?: string; businessSpecialization?: string };
           try {
-            const profileResponse = await fetch("/api/auth/domain", { method: "PATCH", headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.token }, body: JSON.stringify({ domainKey: pending.businessDomainKey, customDomainName: pending.businessDomainKey === "custom" ? pending.businessDomainName : "" }) });
+            const profileResponse = await fetch("/api/auth/domain", { method: "PATCH", headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.token }, body: JSON.stringify({ domainKey: pending.businessDomainKey, customDomainName: pending.businessDomainKey === "custom" ? pending.businessDomainName : "", businessStoreName: pending.businessStoreName || "", businessSpecialization: pending.businessSpecialization || "" }) });
             if (profileResponse.ok) {
               session.user.businessDomainKey = pending.businessDomainKey;
               session.user.businessDomainName = pending.businessDomainName;
+              session.user.businessStoreName = pending.businessStoreName || "";
+              session.user.businessSpecialization = pending.businessSpecialization || "";
               await db.kv.delete("pendingBusinessDomain");
             }
           } catch { /* keep the profile queued until the next online login */ }
@@ -1690,7 +1818,6 @@ export default function HomePage() {
             {loginMode==="online"&&loginError.includes("تأكيد بريدك")&&<a className="auth-button-link" href="/verify-email">إعادة إرسال رابط تأكيد الحساب</a>}
             {!isDesktopApp && loginMode==="online"&&<a className="system-forgot-link" href="/forgot-password">نسيت كلمة المرور؟</a>}
             <button className="system-login-submit" disabled={loginBusy || (isDesktopApp && loginMode==="local" && !localUsers.length)}>{loginBusy?"جارٍ تسجيل الدخول...":"تسجيل الدخول　←"}</button>
-            {!isDesktopApp && loginMode==="online"&&<a className="system-google-placeholder" href="/api/auth/google" aria-label="تسجيل الدخول باستخدام Google">G　 تسجيل الدخول باستخدام Google</a>}
             {loginMode==="local"&&!isDesktopApp&&<div className="auth-links"><a href="/" target="_blank" rel="noreferrer">لدي حساب موقع — تسجيل الدخول</a><a href="/signup" target="_blank" rel="noreferrer">إنشاء حساب الموقع من المتصفح</a><small>حساب Windows المحلي منفصل. استخدم حساب الموقع لربط الجهاز ومزامنة البيانات.</small></div>}
             <div className="system-login-policies"><a href="/privacy">سياسة الخصوصية</a><a href="/refund">سياسة الإلغاء والاسترداد</a></div>
             <div className="login-foot">{isDesktopApp?"الدخول محلي؛ والمزامنة متاحة عند الاتصال بالإنترنت":isOnline?"متصل بالإنترنت":"غير متصل — الدخول المحلي متاح على هذا الجهاز فقط"}</div>
@@ -1720,6 +1847,13 @@ export default function HomePage() {
   if (initialDomainMissing || showDomainChooser) {
     const enabledSystems = platformCatalog.systems.filter(item => item.enabled);
     const enabledCustomDomains = platformCatalog.customDomains.filter(item => item.enabled);
+    const selectedDomainSystem = platformCatalog.systems.find(item => item.key === selectedDomainKey);
+    const selectedManagedCustomDomain = enabledCustomDomains.find(item =>
+      item.name.trim().toLocaleLowerCase() === customDomainName.trim().toLocaleLowerCase() ||
+      (item.aliases || []).some(alias => alias.trim().toLocaleLowerCase() === customDomainName.trim().toLocaleLowerCase())
+    );
+    const businessNameFieldLabel = selectedDomainSystem?.businessNameLabel || selectedManagedCustomDomain?.businessNameLabel || "اسم النشاط";
+    const businessSpecializationFieldLabel = selectedDomainSystem?.businessSpecializationLabel || selectedManagedCustomDomain?.businessSpecializationLabel || "التخصص";
     const selectedCustomDomainIsManaged = enabledCustomDomains.some(item =>
       item.name.trim().toLocaleLowerCase() === customDomainName.trim().toLocaleLowerCase() ||
       (item.aliases || []).some(alias => alias.trim().toLocaleLowerCase() === customDomainName.trim().toLocaleLowerCase())
@@ -1733,7 +1867,7 @@ export default function HomePage() {
           <p className="login-help">اختيارك يحدد الأنظمة والصفحات التي ستظهر في حسابك. يمكنك تغيير المجال لاحقًا، وتظل صلاحيات الدور الوظيفي مطبقة أيضًا.</p>
           <div className="domain-choice-grid">
             {enabledSystems.map(system=>(
-              <button type="button" key={system.key} className={"domain-choice"+(selectedDomainKey===system.key?" selected":"")} aria-pressed={selectedDomainKey===system.key} onClick={()=>setSelectedDomainKey(system.key)}>
+              <button type="button" key={system.key} className={"domain-choice"+(selectedDomainKey===system.key?" selected":"")} aria-pressed={selectedDomainKey===system.key} onClick={()=>{setSelectedDomainKey(system.key);if(auth.user.businessDomainKey!==system.key){setBusinessStoreName("");setBusinessSpecialization("");}else{setBusinessStoreName(auth.user.businessStoreName||"");setBusinessSpecialization(auth.user.businessSpecialization||"");}}}>
                 <span className="domain-choice-icon" aria-hidden="true"><BusinessDomainIcon domainKey={system.key} name={system.name} /></span>
                 <span className="domain-choice-copy"><strong>{system.name}</strong></span>
                 <span className="domain-choice-check">{selectedDomainKey===system.key?"✓":""}</span>
@@ -1745,14 +1879,14 @@ export default function HomePage() {
                 (domain.aliases || []).some(alias => alias.trim().toLocaleLowerCase()===customDomainName.trim().toLocaleLowerCase())
               );
               return (
-                <button type="button" key={domain.id} className={"domain-choice"+(selected?" selected":"")} aria-pressed={selected} onClick={()=>{setSelectedDomainKey("custom");setCustomDomainName(domain.name);}}>
+                <button type="button" key={domain.id} className={"domain-choice"+(selected?" selected":"")} aria-pressed={selected} onClick={()=>{setSelectedDomainKey("custom");setCustomDomainName(domain.name);if(auth.user.businessDomainKey!=="custom"||auth.user.businessDomainName!==domain.name){setBusinessStoreName("");setBusinessSpecialization("");}else{setBusinessStoreName(auth.user.businessStoreName||"");setBusinessSpecialization(auth.user.businessSpecialization||"");}}}>
                   <span className="domain-choice-icon" aria-hidden="true"><BusinessDomainIcon domainKey="custom" name={domain.name} /></span>
                   <span className="domain-choice-copy"><strong>{domain.name}</strong></span>
                   <span className="domain-choice-check">{selected?"✓":""}</span>
                 </button>
               );
             })}
-            <button type="button" className={"domain-choice domain-choice-custom"+(selectedDomainKey==="custom"&&!selectedCustomDomainIsManaged?" selected":"")} aria-pressed={selectedDomainKey==="custom"&&!selectedCustomDomainIsManaged} onClick={()=>{setSelectedDomainKey("custom");if(selectedCustomDomainIsManaged)setCustomDomainName("");}}>
+            <button type="button" className={"domain-choice domain-choice-custom"+(selectedDomainKey==="custom"&&!selectedCustomDomainIsManaged?" selected":"")} aria-pressed={selectedDomainKey==="custom"&&!selectedCustomDomainIsManaged} onClick={()=>{setSelectedDomainKey("custom");if(selectedCustomDomainIsManaged)setCustomDomainName("");if(auth.user.businessDomainKey!=="custom"){setBusinessStoreName("");setBusinessSpecialization("");}}}>
               <span className="domain-choice-icon" aria-hidden="true"><BusinessDomainIcon domainKey="custom" name="مجال باسم مخصص" /></span>
               <span className="domain-choice-copy"><strong>مجال باسم مخصص</strong><small>اكتب اسمًا غير موجود بالقائمة</small></span>
               <span className="domain-choice-check">{selectedDomainKey==="custom"&&!selectedCustomDomainIsManaged?"✓":""}</span>
@@ -1760,9 +1894,13 @@ export default function HomePage() {
           </div>
           {selectedDomainKey==="custom"&&!selectedCustomDomainIsManaged&&<label className="field">اسم المجال<input className="login-input" value={customDomainName} onChange={e=>setCustomDomainName(e.target.value)} placeholder="اكتب اسم المجال" maxLength={100} required/></label>}
           {selectedDomainKey==="custom"&&selectedCustomDomainIsManaged&&<div className="domain-assignment-note">هذا المجال مُعدّ بواسطة المالك، وستظهر لك الصفحات التي خصصها لك فقط.</div>}
+          {selectedDomainKey&&<div className="domain-business-identity-fields" style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(240px,1fr))",gap:12,marginTop:14}}>
+            <label className="field">{businessNameFieldLabel}<input className="login-input" value={businessStoreName} onChange={e=>setBusinessStoreName(e.target.value)} placeholder={"اكتب "+businessNameFieldLabel} maxLength={120} required/></label>
+            <label className="field">{businessSpecializationFieldLabel}<input className="login-input" value={businessSpecialization} onChange={e=>setBusinessSpecialization(e.target.value)} placeholder={"اكتب "+businessSpecializationFieldLabel} maxLength={120} required/></label>
+          </div>}
           {selectedDomainKey==="custom"&&!selectedCustomDomainIsManaged&&customDomainName.trim()&&<div className="login-foot">هذا الاسم غير مضاف من المالك بعد؛ يمكنك المتابعة، لكن لن تظهر صفحات متخصصة حتى يضيفه المالك ويربط الصفحات به.</div>}
           {domainError&&<div className="login-error" role="alert">{domainError}</div>}
-          <button className="primary login-submit" disabled={domainBusy||!selectedDomainKey||(selectedDomainKey==="custom"&&!customDomainName.trim())}>{domainBusy?"جارٍ حفظ المجال...":"حفظ وفتح البرنامج"}</button>
+          <button className="primary login-submit" disabled={domainBusy||!selectedDomainKey||(selectedDomainKey==="custom"&&!customDomainName.trim())||!businessStoreName.trim()||!businessSpecialization.trim()}>{domainBusy?"جارٍ حفظ المجال...":"حفظ وفتح البرنامج"}</button>
           {!initialDomainMissing&&<button type="button" className="auth-button-link" onClick={()=>setShowDomainChooser(false)}>إلغاء والعودة</button>}
         </form>
       </div>
@@ -1961,8 +2099,10 @@ export default function HomePage() {
           <header className="topbar">
             <div className="topbar-right">
               <div className="branch-meta">
-                <b>الفرع الرئيسي</b>
-                <small>قاعدة بيانات السيستم الرئيسية</small>
+                <b>الفرع الحالي</b>
+                <select aria-label="تحديد الفرع" value={selectedBranch?.id || ""} disabled={resolvedBranchOptions.length <= 1} onChange={(event) => setSelectedBranchId(event.target.value)}>
+                  {resolvedBranchOptions.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}
+                </select>
               </div>
               <div className="branch-avatar"><SystemLogo /></div>
               <button className="top-menu-button" onClick={() => setMobileNavOpen(!mobileNavOpen)} aria-label="القائمة">☰</button>
@@ -2021,6 +2161,12 @@ export default function HomePage() {
                     )}
                   </div>
                 </section>
+                {(auth.user.businessStoreName || snapshot.businessStoreName) && (
+                  <section className="business-identity-home-card" aria-label="بيانات النشاط" style={{display:"flex",gap:18,flexWrap:"wrap",alignItems:"center",padding:"14px 18px",margin:"0 0 18px",border:"1px solid #e4def1",borderRadius:14,background:"linear-gradient(135deg,#fff 0%,#f8f5ff 100%)"}}>
+                    <div style={{display:"grid",gap:4}}><small style={{color:"#77718a",fontSize:11}}>{platformCatalog.systems.find(system=>system.key===auth.user.businessDomainKey)?.businessNameLabel || platformCatalog.customDomains.find(domain=>domain.name===auth.user.businessDomainName)?.businessNameLabel || "اسم النشاط"}</small><strong style={{fontSize:17,color:"#39246f"}}>{auth.user.businessStoreName || snapshot.businessStoreName}</strong></div>
+                    {(auth.user.businessSpecialization || snapshot.businessSpecialization) && <div style={{display:"grid",gap:4}}><small style={{color:"#77718a",fontSize:11}}>{platformCatalog.systems.find(system=>system.key===auth.user.businessDomainKey)?.businessSpecializationLabel || platformCatalog.customDomains.find(domain=>domain.name===auth.user.businessDomainName)?.businessSpecializationLabel || "التخصص"}</small><strong style={{fontSize:15,color:"#39246f"}}>{auth.user.businessSpecialization || snapshot.businessSpecialization}</strong></div>}
+                  </section>
+                )}
 
                 <div className={"homepage-utility-cards" + (!isDesktopApp ? " has-download has-two-cards" : "")}>
                 {!isDesktopApp && (
@@ -2202,12 +2348,12 @@ export default function HomePage() {
                 onSetMode={changeSyncMode}
               />
             ) : (
-              <ErpWorkspace page={activePage} textOverrides={{
+              <ErpWorkspace key={activePage + ":" + (selectedBranch?.id || "")} selectedBranchId={selectedBranch?.id || ""} page={activePage} textOverrides={{
                 ...(platformCatalog.pages.find(entry => entry.targetPage === activePage)?.contentLabels || {}),
                 ...(domainPages.find(entry => entry.targetPage === activePage) && activeDomainPageLabels[domainPages.find(entry => entry.targetPage === activePage)!.id]?.trim()
                   ? { [activePage]: activeDomainPageLabels[domainPages.find(entry => entry.targetPage === activePage)!.id].trim() }
                   : {})
-              }} snapshot={snapshot} onCommit={commitOperation} allowedSystemKeys={allowedBusinessSystemKeys} allowedPages={platformCatalog.pages.filter(page => page.enabled && (domainPageIds.has(page.id) || page.targetPage === "ملاحظاتي") && !page.targetPage.startsWith("external:")).map(page => page.targetPage)} userRole={auth.user.role} username={auth.user.username} authSession={auth} onAuthSessionUpdate={(next) => { setAuth(next); void refreshSyncMode(next); }} onNavigate={(nextPage) => setActivePage(nextPage)} />
+              }} snapshot={{ ...snapshot, businessStoreName: snapshot.businessStoreName || auth.user.businessStoreName, businessSpecialization: snapshot.businessSpecialization || auth.user.businessSpecialization }} onCommit={commitOperation} allowedSystemKeys={allowedBusinessSystemKeys} allowedPages={platformCatalog.pages.filter(page => page.enabled && (domainPageIds.has(page.id) || page.targetPage === "ملاحظاتي") && !page.targetPage.startsWith("external:")).map(page => page.targetPage)} userRole={auth.user.role} username={auth.user.username} authSession={auth} onAuthSessionUpdate={(next) => { setAuth(next); void refreshSyncMode(next); }} onNavigate={(nextPage) => setActivePage(nextPage)} />
             )}
           </main>
         </div>

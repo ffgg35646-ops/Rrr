@@ -65,6 +65,7 @@ const appendOnlyTypes = new Set([
   "purchase",
   "expense",
   "invoice.create",
+  "stock.manual.create",
   "voucher.create",
   "transfer.create",
   "expense.create",

@@ -12,9 +12,11 @@ export async function PATCH(request: Request) {
     if (!session?.sub || !session.accountId || !session.storeId || !ObjectId.isValid(session.sub)) {
       return NextResponse.json({ error: "انتهت جلسة الدخول." }, { status: 401 });
     }
-    const body = await request.json().catch(() => ({})) as { domainKey?: string; customDomainName?: string };
+    const body = await request.json().catch(() => ({})) as { domainKey?: string; customDomainName?: string; businessStoreName?: string; businessSpecialization?: string };
     const domainKey = String(body.domainKey || "").trim();
     const customDomainName = String(body.customDomainName || "").trim().slice(0, 100);
+    const businessStoreName = String(body.businessStoreName || "").trim().slice(0, 120);
+    const businessSpecialization = String(body.businessSpecialization || "").trim().slice(0, 120);
     const db = await getDb();
     const users = db.collection("users");
     const user = await users.findOne({
@@ -32,7 +34,7 @@ export async function PATCH(request: Request) {
     } else if (!catalog.systems.some((item) => item.enabled && item.key === domainKey)) {
       return NextResponse.json({ error: "هذا النظام غير متاح حاليًا. تواصل مع الإدارة." }, { status: 403 });
     }
-    const update = { businessDomainKey: domainKey, businessDomainName: domainKey === "custom" ? customDomainName : String(catalog.systems.find((item) => item.key === domainKey)?.name || ""), businessDomainUpdatedAt: new Date() };
+    const update = { businessDomainKey: domainKey, businessDomainName: domainKey === "custom" ? customDomainName : String(catalog.systems.find((item) => item.key === domainKey)?.name || ""), businessStoreName: businessStoreName || String(user.businessStoreName || ""), businessSpecialization: businessSpecialization || String(user.businessSpecialization || ""), businessDomainUpdatedAt: new Date() };
     await users.updateMany({ accountId: session.accountId, storeId: session.storeId }, { $set: update });
     return NextResponse.json({ success: true, ...update, businessDomainUpdatedAt: update.businessDomainUpdatedAt.toISOString(), allowedPageIds: [...pagesForDomain(catalog, domainKey, customDomainName)] });
   } catch {

@@ -1,21 +1,21 @@
 import type { ShopOperation, ShopSnapshot } from "./shop-data";
 
 export type PermissionAction = "add" | "view" | "edit" | "delete";
-export type AccessContext = { privileged: boolean; roleName?: string; branchId?: string };
+export type AccessContext = { privileged: boolean; roleName?: string; branchId?: string; username?: string };
 
 export function canDecideBusinessReturn(access: AccessContext): boolean {
   if (access.privileged) return true;
   const role = String(access.roleName || "").trim().toLowerCase();
   return ["owner", "admin", "manager", "مدير", "مدير النظام", "مدير فرع"].includes(role) || role.startsWith("مدير ");
 }
-type Permission = { add?: boolean; view?: boolean; edit?: boolean; delete?: boolean };
+type Permission = { add?: boolean; view?: boolean; edit?: boolean; delete?: boolean; viewPurchaseCost?: boolean };
 
 const operationModules: Record<string, string> = {
   sale: "المبيعات", "invoice.create": "المبيعات", "quote.save": "المبيعات", "quote.delete": "المبيعات",
   "quote.converted": "المبيعات", "quote.convert": "المبيعات", "delivery.create": "المبيعات", "delivery.update": "المبيعات",
-  "promotion.save": "المبيعات", "promotion.delete": "المبيعات", "cashier.discount.limit": "نقاط البيع", "shift.open": "نقاط البيع", "shift.close": "نقاط البيع",
+  "promotion.save": "المبيعات", "promotion.delete": "المبيعات", "cashier.discount.limit": "نقاط البيع", "shift.open": "جلسات نقاط البيع", "shift.close": "جلسات نقاط البيع", "shift.cash.transfer": "جلسات نقاط البيع",
   purchase: "المشتريات", "purchaseOrder.save": "المشتريات", "purchaseOrder.approval": "المشتريات", "purchaseOrder.receive": "المشتريات", "purchaseOrder.delete": "المشتريات",
-  "item.save": "المخزون", "item.toggle": "المخزون", "item.delete": "المخزون", "category.save": "المخزون", "category.delete": "المخزون",
+  "item.save": "المنتجات", "item.toggle": "المنتجات", "item.delete": "المنتجات", "category.save": "المنتجات", "category.delete": "المنتجات",
   "stock.request": "المخزون", "stock.request.approve": "المخزون", "stock.request.reject": "المخزون",
   "stock.adjust": "المخزون", "stock.count.start": "المخزون", "stock.count.save": "المخزون",
   "stock.count.commit": "المخزون", "transfer.create": "المخزون",
@@ -25,7 +25,7 @@ const operationModules: Record<string, string> = {
   "project.save": "المشاريع والمهام", "project.delete": "المشاريع والمهام",
   "project.task.save": "المشاريع والمهام", "project.task.status": "المشاريع والمهام",
   "project.task.comment": "المشاريع والمهام", "project.task.delete": "المشاريع والمهام",
-  "hrms.save": "الموارد البشرية", "hrms.status": "الموارد البشرية", "hrms.loan.repayment": "الموارد البشرية", "hrms.payroll.run": "الموارد البشرية",
+  "hrms.save": "الموارد البشرية", "hrms.status": "الموارد البشرية", "hrms.loan.repayment": "الموارد البشرية", "hrms.payroll.run": "الموارد البشرية", "hrms.payroll.payment": "الموارد البشرية", "hrms.payroll.payment.delete": "الموارد البشرية", "hrms.payroll.unapprove": "الموارد البشرية", "hrms.payroll.run.delete": "الموارد البشرية",
   "business.record.save": "الأنظمة المتخصصة", "business.record.delete": "الأنظمة المتخصصة",
   "user.save": "المستخدمون", "user.toggle": "المستخدمون", "branch.save": "الفروع",
   "branch.toggle": "الفروع", "seller.save": "البائعون", "seller.toggle": "البائعون",
@@ -43,6 +43,11 @@ const operationModules: Record<string, string> = {
 };
 
 export function permissionModuleForOperation(operation: ShopOperation, snapshot?: ShopSnapshot): string | null {
+  if (operation.type === "voucher.create") {
+    const voucher = operation.payload?.voucher && typeof operation.payload.voucher === "object" ? operation.payload.voucher as Record<string, unknown> : {};
+    if (voucher.shiftId) return "نقاط البيع";
+  }
+  if (operation.type === "expense.create" && operation.payload?.shiftId) return "نقاط البيع";
   if (operation.type === "invoice.cancel" || operation.type === "invoice.replace") {
     const invoiceId = String(operation.payload?.invoiceId || "");
     const invoice = snapshot?.docs.find((entry) => entry.id === invoiceId);
@@ -129,8 +134,15 @@ export function permissionActionForOperation(snapshot: ShopSnapshot, operation: 
 export function hasModulePermission(snapshot: ShopSnapshot, access: AccessContext, module: string, action: PermissionAction): boolean {
   if (access.privileged) return true;
   const role = snapshot.systemSettings.roles.find((item) => item.name === access.roleName);
-  const permission = role?.permissions?.[module] as Permission | undefined;
+  const legacyModule = module === "جلسات نقاط البيع" ? "نقاط البيع" : module === "المنتجات" ? "المخزون" : "";
+  const permission = (role?.permissions?.[module] || (legacyModule ? role?.permissions?.[legacyModule] : undefined)) as Permission | undefined;
   return Boolean(permission && permission[action] === true);
+}
+
+export function canViewPurchaseCost(snapshot: ShopSnapshot, access: AccessContext): boolean {
+  if (access.privileged) return true;
+  const role = snapshot.systemSettings.roles.find((item) => item.name === access.roleName);
+  return role?.permissions?.["المخزون"]?.viewPurchaseCost === true;
 }
 
 
@@ -143,6 +155,19 @@ export function canAccessHRMSOperation(snapshot: ShopSnapshot, access: AccessCon
     if (access.branchId === "*") return true;
     const ids = Array.isArray(payload.employeeIds) ? payload.employeeIds.map(String) : [];
     return ids.length > 0 && ids.every((id) => snapshot.hrms.employees.some((employee) => employee.id === id && String(employee.branchId || "") === access.branchId));
+  }
+  if (["hrms.payroll.payment","hrms.payroll.payment.delete","hrms.payroll.unapprove","hrms.payroll.run.delete"].includes(operation.type)) {
+    if (access.branchId === "*") return true;
+    const records = operation.type === "hrms.payroll.payment"
+      ? (Array.isArray(payload.payments) ? payload.payments as Array<Record<string, unknown>> : []).map(item => snapshot.hrms.payroll.find(row => row.id === String(item.recordId || "")))
+      : operation.type === "hrms.payroll.run.delete"
+        ? snapshot.hrms.payroll.filter(row => row.runId === String(payload.runId || ""))
+        : [snapshot.hrms.payroll.find(row => row.id === String(payload.recordId || ""))];
+    return records.length > 0 && records.every(record => {
+      if (!record?.employeeId) return false;
+      const employee = snapshot.hrms.employees.find(row => row.id === String(record.employeeId));
+      return Boolean(employee && String(employee.branchId || "") === access.branchId);
+    });
   }
   if (operation.type === "hrms.save" && kind === "shifts") return false;
   if (access.branchId === "*") return true;
@@ -231,6 +256,21 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
   const payload = operation.payload || {};
   const nested = (key: string) => payload[key] && typeof payload[key] === "object" ? payload[key] as Record<string, unknown> : {};
   const branchMatches = (value: unknown) => allBranches || String(value || "") === branchId;
+  if (operation.type === "voucher.create") {
+    const voucher = nested("voucher");
+    const shiftId = String(voucher.shiftId || "");
+    if (shiftId) {
+      const shift = snapshot.cashierShifts.find((entry) => entry.id === shiftId && entry.status === "مفتوحة");
+      return Boolean(shift && branchMatches(shift.branchId) && (!voucher.branchId || String(voucher.branchId) === shift.branchId));
+    }
+  }
+  if (operation.type === "expense.create") {
+    const shiftId = String(payload.shiftId || "");
+    if (shiftId) {
+      const shift = snapshot.cashierShifts.find((entry) => entry.id === shiftId && entry.status === "مفتوحة");
+      return Boolean(shift && branchMatches(shift.branchId) && (!payload.branchId || String(payload.branchId) === shift.branchId));
+    }
+  }
   const directBranch = payload.branchId || nested("invoice").branchId || nested("purchaseOrder").branchId ||
     nested("quote").branchId || nested("deliveryOrder").branchId || nested("order").branchId ||
     nested("request").branchId || nested("shift").branchId || nested("seller").branchId ||
@@ -347,7 +387,7 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
     const role = String(user?.role || "").trim().toLowerCase();
     return Boolean(user && role !== "admin" && role !== "owner" && (allBranches || branchMatches(user.branchId)));
   }
-  if (operation.type === "shift.close") {
+  if (operation.type === "shift.close" || operation.type === "shift.cash.transfer") {
     const shift = snapshot.cashierShifts.find((row) => row.id === String(payload.shiftId || ""));
     return Boolean(shift && branchMatches(shift.branchId));
   }
@@ -368,6 +408,20 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
 
 function operationPageForPermission(snapshot: ShopSnapshot, operation: ShopOperation): string | null {
   const type = operation.type;
+  if (type === "voucher.create") {
+    const voucher = operation.payload?.voucher && typeof operation.payload.voucher === "object" ? operation.payload.voucher as Record<string, unknown> : {};
+    if (voucher.shiftId) return "نقاط البيع";
+  }
+  if (type === "expense.create" && operation.payload?.shiftId) return "نقاط البيع";
+  if (type === "invoice.create") {
+    const invoice = operation.payload?.invoice && typeof operation.payload.invoice === "object"
+      ? operation.payload.invoice as Record<string, unknown> : {};
+    return invoice.shiftId ? "نقاط البيع" : "إضافة فاتورة";
+  }
+  if (type === "invoice.cancel" || type === "invoice.replace") {
+    const invoice = snapshot.docs.find((entry) => entry.id === String(operation.payload?.invoiceId || ""));
+    if (invoice?.shiftId) return "نقاط البيع";
+  }
   const fixed: Record<string, string> = {
     sale: "إضافة فاتورة", "invoice.create": "إضافة فاتورة", "invoice.cancel": "مرتجع مبيعات", "invoice.replace": "مرتجع مبيعات",
     "quote.save": "عروض الأسعار", "quote.delete": "عروض الأسعار", "quote.convert": "عروض الأسعار",
@@ -393,7 +447,7 @@ function operationPageForPermission(snapshot: ShopSnapshot, operation: ShopOpera
     "capital.move": "الخزينة", "balances.set": "الخزينة",
     "account.adjust": "الحسابات", "money.transfer": "التحويلات المالية",
     "check.create": "الشيكات", "check.status": "الشيكات", "bank.match": "المطابقة البنكية",
-    "shift.open": "الورديات", "shift.close": "الورديات",
+    "shift.open": "جلسات نقاط البيع", "shift.close": "جلسات نقاط البيع", "shift.cash.transfer": "جلسات نقاط البيع",
     "delivery.create": "المبيعات", "delivery.update": "المبيعات",
     "stock.request": "المخزون", "stock.request.approve": "المخزون", "stock.request.reject": "المخزون",
     "stock.adjust": "المخزون", "stock.count.start": "الجرد", "stock.count.save": "الجرد",
@@ -435,7 +489,25 @@ export function canApplyOperation(snapshot: ShopSnapshot, access: AccessContext,
 
 export function restrictOperationForAccess(snapshot: ShopSnapshot, access: AccessContext, operation: ShopOperation): ShopOperation | null {
   if (!canViewOperation(snapshot, access, operation)) return null;
-  if (access.privileged || !access.branchId || access.branchId === "*") return operation;
+  if (access.privileged) return operation;
+  if (["invoice.create", "invoice.draft.save", "quote.save"].includes(operation.type)) {
+    const payload = operation.payload || {};
+    const recordKey = operation.type === "invoice.create" ? "invoice" : operation.type === "invoice.draft.save" ? "draft" : "quote";
+    const record = payload[recordKey] && typeof payload[recordKey] === "object" ? payload[recordKey] as Record<string, unknown> : null;
+    if (record && Array.isArray(record.cart)) {
+      const cart = (record.cart as Array<Record<string, unknown>>).map((line) => {
+        const item = snapshot.items.find((entry) => entry.id === String(line.itemId || ""));
+        if (!item) return line;
+        const variant = item.variants?.find((entry) => entry.id === String(line.variantId || ""));
+        const unit = item.units?.find((entry) => entry.id === String(line.unitId || ""));
+        const factor = Math.max(0.000001, Number(unit?.conversionFactor || line.unitFactor || 1));
+        const baseCost = Number(variant?.cost ?? item.cost ?? 0);
+        return { ...line, cost: Number(unit?.cost ?? baseCost * factor) };
+      });
+      return { ...operation, payload: { ...payload, [recordKey]: { ...record, cart } } };
+    }
+  }
+  if (!access.branchId) return operation;
   if (operation.type === "business.record.save" || operation.type === "business.record.delete") {
     return { ...operation, payload: { ...(operation.payload || {}), skipFinanceSync: true } };
   }
@@ -444,6 +516,28 @@ export function restrictOperationForAccess(snapshot: ShopSnapshot, access: Acces
   const incoming = payload.item && typeof payload.item === "object" ? payload.item as Record<string, unknown> : null;
   if (!incoming) return null;
   const branchId = access.branchId;
+  if (!canViewPurchaseCost(snapshot, access)) {
+    const itemId = String(incoming.id || "");
+    const existingItem = snapshot.items.find((item) => item.id === itemId);
+    const existingVariants = new Map((existingItem?.variants || []).map((variant) => [variant.id, variant]));
+    const incomingVariants = Array.isArray(incoming.variants) ? incoming.variants.map((value) => {
+      const variant = value && typeof value === "object" ? value as Record<string, unknown> : {};
+      const oldVariant = existingVariants.get(String(variant.id || ""));
+      return { ...variant, cost: Number(oldVariant?.cost || 0) };
+    }) : undefined;
+    const existingUnits = new Map((existingItem?.units || []).map((unit) => [unit.id, unit]));
+    const incomingUnits = Array.isArray(incoming.units) ? incoming.units.map((value) => {
+      const unit = value && typeof value === "object" ? value as Record<string, unknown> : {};
+      const oldUnit = existingUnits.get(String(unit.id || ""));
+      return { ...unit, cost: oldUnit?.cost };
+    }) : undefined;
+    Object.assign(incoming, {
+      cost: Number(existingItem?.cost || 0),
+      ...(incomingVariants ? { variants: incomingVariants } : {}),
+      ...(incomingUnits ? { units: incomingUnits } : {})
+    });
+  }
+  if (branchId === "*") return operation;
   const stock = incoming.stock && typeof incoming.stock === "object" ? incoming.stock as Record<string, unknown> : {};
   const variants = Array.isArray(incoming.variants) ? incoming.variants.map((value) => {
     const variant = value && typeof value === "object" ? value as Record<string, unknown> : {};
@@ -510,7 +604,7 @@ export function canViewOperation(snapshot: ShopSnapshot, access: AccessContext, 
     const party = snapshot.parties.find((entry) => entry.id === String(payload.partyId || ""));
     return Boolean(party && matchesBranch(party.branchId));
   }
-  if (operation.type === "shift.close") {
+  if (operation.type === "shift.close" || operation.type === "shift.cash.transfer") {
     const shift = snapshot.cashierShifts.find((entry) => entry.id === String(payload.shiftId || ""));
     return Boolean(shift && matchesBranch(shift.branchId));
   }
@@ -558,12 +652,31 @@ export function restrictSnapshotForAccess(snapshot: ShopSnapshot, access: Access
   if (access.privileged) return snapshot;
   const result: ShopSnapshot = { ...snapshot };
   const canView = (module: string) => hasModulePermission(snapshot, access, module, "view");
+  const canUsePOS = canView("نقاط البيع") || canView("جلسات نقاط البيع");
+  if (!canView("جلسات نقاط البيع")) {
+    const username = String(access.username || "").trim().toLowerCase();
+    result.cashierShifts = username
+      ? snapshot.cashierShifts.filter((shift) => shift.status === "مفتوحة" && String(shift.cashier || "").trim().toLowerCase() === username)
+      : [];
+  }
+  const canSeePurchaseCost = canViewPurchaseCost(snapshot, access);
+  if (!canSeePurchaseCost) {
+    result.items = result.items.map((item) => ({
+      ...item,
+      cost: 0,
+      variants: item.variants?.map((variant) => ({ ...variant, cost: 0 })),
+      units: item.units?.map((unit) => ({ ...unit, cost: undefined }))
+    }));
+  }
   if (!canView("المبيعات") && !canView("نقاط البيع")) {
     result.docs = []; result.quotes = []; result.deliveryOrders = []; result.clothingPromotions = [];
   }
   if (!canView("المشتريات")) result.purchaseOrders = [];
+  if (!canView("المنتجات") && !canView("المخزون")) {
+    result.items = []; result.categories = []; result.categoryParents = {};
+  }
   if (!canView("المخزون")) {
-    result.items = []; result.categories = []; result.stockRequests = []; result.counts = [];
+    result.stockRequests = []; result.counts = [];
     result.stockLog = []; result.moves = []; result.lowStockCount = 0;
   }
   if (!canView("العملاء")) { result.parties = result.parties.filter((party) => party.id === "party-cash" || party.id === "party-supplier-cash").map((party) => ({ ...party, bal: 0 })); result.partyLog = []; result.receivables = 0; result.payables = 0; }
@@ -582,12 +695,18 @@ export function restrictSnapshotForAccess(snapshot: ShopSnapshot, access: Access
   if (!canView("المحاسبة") && !canView("الخزينة والبنوك") && !canView("المصروفات والإيرادات")) {
     result.balances = [0, 0, 0]; result.week = [0, 0, 0, 0, 0, 0, 0]; result.buy = 0; result.exp = 0;
     result.capitalMovements = []; result.financeAccounts = []; result.journalEntries = [];
-    result.treasuries = []; result.costCenters = []; result.accountingPeriods = [];
+    result.treasuries = canUsePOS
+      ? snapshot.treasuries.filter((treasury) => treasury.active && ["cash","bank"].includes(treasury.type))
+      : [];
+    result.costCenters = []; result.accountingPeriods = [];
     result.vouchers = []; result.ledger = []; result.checks = []; result.matches = [];
     result.expenses = []; result.transactions = []; result.receivables = 0; result.payables = 0;
   } else {
     if (!canView("الخزينة والبنوك")) {
-      result.balances = [0, 0, 0]; result.capitalMovements = []; result.treasuries = [];
+      result.balances = [0, 0, 0]; result.capitalMovements = [];
+      result.treasuries = canUsePOS
+        ? snapshot.treasuries.filter((treasury) => treasury.active && ["cash","bank"].includes(treasury.type))
+        : [];
       result.vouchers = []; result.ledger = []; result.checks = []; result.matches = [];
     }
     if (!canView("المحاسبة")) {
@@ -619,7 +738,9 @@ export function restrictSnapshotForAccess(snapshot: ShopSnapshot, access: Access
     result.partyLog = result.partyLog.filter((entry) => visiblePartyIds.has(entry.partyId));
     result.sellers = result.sellers.filter((row) => row.branchId === branchId);
     result.users = result.users.filter((row) => row.branchId === branchId);
-    result.treasuries = result.treasuries.filter((row) => row.branchId === branchId);
+    result.treasuries = result.treasuries.filter((row) => row.type === "bank"
+      ? (Array.isArray(row.branchIds) && row.branchIds.length ? row.branchIds.includes(branchId) : row.branchId === branchId)
+      : row.branchId === branchId);
     result.stockLog = result.stockLog.filter((row) => row.branchId === branchId);
     result.moves = [];
     result.approvals = [];
@@ -665,6 +786,11 @@ export function restrictSnapshotForAccess(snapshot: ShopSnapshot, access: Access
       }
     }
     result.businessSystems = branchBusinessSystems;
+  }
+  if (canUsePOS && !canView("الخزينة والبنوك")) {
+    const visibleShiftIds = new Set(result.cashierShifts.map((shift) => shift.id));
+    result.vouchers = snapshot.vouchers.filter((voucher) => Boolean(voucher.shiftId && visibleShiftIds.has(voucher.shiftId)));
+    result.expenses = snapshot.expenses.filter((expense) => Boolean(expense.shiftId && visibleShiftIds.has(expense.shiftId)));
   }
   return result;
 }
