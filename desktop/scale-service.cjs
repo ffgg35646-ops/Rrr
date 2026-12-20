@@ -32,7 +32,7 @@ function launch() {
     for (const line of lines) {
       try {
         const event = JSON.parse(line);
-        if (event && (event.type === "connected" || event.type === "data")) onEvent(event);
+        if (event && (event.type === "connected" || event.type === "data" || event.type === "disconnected")) onEvent(event);
       } catch {}
     }
   });
