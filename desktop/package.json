@@ -23,6 +23,8 @@
       "main.cjs",
       "preload.cjs",
       "printer.cjs",
+      "scale-service.cjs",
+      "scale-serial.ps1",
       "package.json"
     ],
     "extraResources": [
@@ -36,6 +38,10 @@
       {
         "from": "raw-print.ps1",
         "to": "raw-print.ps1"
+      },
+      {
+        "from": "scale-serial.ps1",
+        "to": "scale-serial.ps1"
       }
     ],
     "win": {

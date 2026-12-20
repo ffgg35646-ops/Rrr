@@ -2,6 +2,7 @@ const { app, BrowserWindow, ipcMain, protocol, session, shell, dialog } = requir
 const fs = require("fs");
 const path = require("path");
 const printerService = require("./printer.cjs");
+const scaleService = require("./scale-service.cjs");
 
 // A portable build keeps its complete local database and device identity beside the EXE.
 const portableExecutableDirectory = process.env.PORTABLE_EXECUTABLE_DIR;
@@ -260,9 +261,15 @@ ipcMain.handle("rrr:logs:list", () => desktopLogs.slice(-100));
 ipcMain.handle("rrr:get-device-identity", () => readDeviceIdentity());
 ipcMain.handle("rrr:save-device-identity", (_event, identity) => saveDeviceIdentity(identity));
 
+app.on("before-quit", () => scaleService.stop());
+
 app.whenReady().then(() => {
   if (!hasSingleInstanceLock) return;
   desktopLog("بدأ تشغيل السيستم.", { version: app.getVersion(), packaged: app.isPackaged, platform: process.platform });
+  if (process.platform === "win32") {
+    scaleService.start((entry) => publishDesktopEvent("rrr:scale", entry));
+    desktopLog("بدأ البحث التلقائي عن ميزان RS-232 على منافذ COM.");
+  }
   if (process.env.RRR_PORTABLE_SMOKE_TEST === "1") {
     const resultPath = process.env.RRR_PORTABLE_SMOKE_RESULT;
     let smokeWindow = null;
