@@ -196,14 +196,14 @@ test("clothing cashier face exposes sale, return, shipping, and promotions while
   assert.match(pos, /tab === "returns"/);
   assert.match(pos, /tab === "shipping"/);
   assert.match(pos, /tab === "offers"/);
-  assert.match(pos, /sourceSystem: isClothingDomain \? "clothing" : undefined/);
+  assert.match(pos, /sourceSystem: businessDomainKey \|\| undefined/);
   assert.match(management, /viewMode === "management"/);
   for (const label of ["المخزن", "الموردون", "حسابات الآجل", "رأس المال والأرباح", "الأصناف", "المقاسات والألوان"]) {
     assert.ok(management.includes(label), "missing clothing management section: " + label);
   }
   assert.match(management, /فتح وجه الكاشير/);
   assert.match(management, /viewMode === "management" && <section className="erp-panel"><header className="erp-panel-heading"><h2>إنشاء عرض ترويجي/);
-  assert.match(management, /viewMode === "cashier" \? activePromotions : snapshot\.clothingPromotions/);
+  assert.match(management, /viewMode === "cashier" \? activePromotions : domainPromotions/);
   assert.match(management, /viewMode === "management" && <><th>شركة الشحن/);
 });
 
@@ -218,4 +218,23 @@ test("clothing capital movements are tagged to the clothing activity", () => {
     kind: "إضافة", amount: 250, account: 0, note: "رأس مال عام"
   }, "general-capital-add"));
   assert.equal(state.capitalMovements.find(x => x.id === "general-capital-add").sourceSystem, undefined);
+});
+
+
+test("legacy clothing offers continue to apply after clothing activity tagging is generalized", () => {
+  let state = withTestItem();
+  state.clothingPromotions.unshift({
+    id: "legacy-clothing-promotion", name: "عرض قديم", kind: "p", value: 20,
+    target: "all", targetId: "", startsAt: "2026-12-01", endsAt: "2026-12-31", active: true
+  });
+  const order = {
+    id: "legacy-clothing-order", code: "SHP-LEGACY", partyId: "party-cash",
+    phone: "01000000000", address: "طنطا", branchId: "branch-main",
+    lines: [{ itemId: "item-1", q: 2, p: 1, cost: 1 }],
+    shippingFee: 5, sourceSystem: "clothing-commerce",
+    status: "جديد", company: "", trackingNo: "", notes: ""
+  };
+  state = applyShopOperation(state, op("delivery.create", { order }, "legacy-clothing-delivery"));
+  assert.equal(state.deliveryOrders[0].discountTotal, 10);
+  assert.equal(state.deliveryOrders[0].total, 45);
 });

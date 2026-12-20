@@ -1061,3 +1061,40 @@ test("messages from specialized, management, approvals and settings screens reac
     assert.match(source, /new CustomEvent\(["']ree:feedback["']/);
   }
 });
+
+
+test("the shared administration dashboard includes discount controls, scoped offers and the matching shipping workflow", () => {
+  const workspace = read("../components/business-systems-screen.tsx");
+  const commerce = read("../components/clothing-commerce-screen.tsx");
+  assert.match(workspace, /saveCashierDiscountLimit/);
+  assert.match(workspace, /cashierDiscountLimitPercent/);
+  assert.match(workspace, /CommerceOperationsScreen key=\{selected\.key \+ ":" \+ adminCommerceTab\}/);
+  assert.match(workspace, /shippingManagementKeys\.has\(selected\.key\)/);
+  assert.match(commerce, /domainPromotions/);
+  assert.match(commerce, /sourceSystemKey/);
+});
+
+test("POS invoice history and customer debt collection are filtered to the active business domain", () => {
+  const workspace = read("../components/erp-workspace.tsx");
+  assert.match(workspace, /matchesPosInvoiceDomain/);
+  assert.match(workspace, /customerReceiptInvoices = snapshot\.docs\.filter\(\(doc\) => doc\.name === "المبيعات" && matchesPosInvoiceDomain\(doc\.sourceSystem\)/);
+  assert.match(workspace, /sourceSystem: doc\.sourceSystem \|\| undefined/);
+});
+
+
+test("POS tools are selected from the active built-in or custom business domain", () => {
+  const workspace = read("../components/erp-workspace.tsx");
+  const commerce = read("../components/clothing-commerce-screen.tsx");
+  assert.match(workspace, /getBusinessDomainSourceKey\(snapshot\.businessDomainKey, snapshot\.businessDomainName\)/);
+  assert.match(workspace, /supportsShippingOrders/);
+  assert.match(workspace, /tab === "returns"/);
+  assert.match(workspace, /tab === "offers"/);
+  assert.match(workspace, /sourceSystem: businessDomainKey \|\| undefined/);
+  assert.match(commerce, /getBusinessDomainSourceKey\(snapshot\.businessDomainKey, snapshot\.businessDomainName\)/);
+});
+
+test("custom domain source keys are used by the specialized administration face", () => {
+  const workspace = read("../components/business-systems-screen.tsx");
+  assert.match(workspace, /getBusinessDomainSourceKey\(snapshot\.businessDomainKey \|\| selected\?\.key, snapshot\.businessDomainName\)/);
+  assert.match(workspace, /sourceSystem: activityScopeKey/);
+});

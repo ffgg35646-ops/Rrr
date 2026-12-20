@@ -4,7 +4,7 @@ import SystemAdminScreen from "@/components/system-admin-screen";
 import { getUserFacingError } from "@/lib/user-facing-error";
 import { printDocument, saveDocumentPdf } from "@/lib/desktop-print";
 import DigitalCommerceScreen from "@/components/digital-commerce-screen";
-import ClothingCommerceScreen from "@/components/clothing-commerce-screen";
+import CommerceOperationsScreen from "@/components/clothing-commerce-screen";
 import ManagementWorkspaces from "@/components/management-workspaces-screen";
 import ApprovalsScreen from "@/components/approvals-screen";
 import SystemSettingsScreen from "@/components/system-settings-screen";
@@ -16,6 +16,7 @@ import LocalBackupScreen from "@/components/local-backup-screen";
 import NotesScreen from "@/components/notes-screen";
 import InvoiceManagementScreen from "@/components/invoice-management-screen";
 import CustomFieldsEditor from "@/components/custom-fields-editor";
+import { getBusinessDomainSourceKey } from "@/lib/business-domain";
 import type { CustomFieldDefinition } from "@/lib/custom-fields";
 import type { AuthSession } from "@/lib/local-db";
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type FormEvent, type ChangeEvent, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type ButtonHTMLAttributes, Fragment, createContext, useContext } from "react";
@@ -2485,7 +2486,10 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
     type Cart = { id: string; partyId: string; lines: InvoiceLine[]; discount: number; discountApprovedBy?: string; payments: Payment[]; note?: string; sellerId?: string };
     const initialPosPartnerList = String(activeBranches[0]?.partnerList || "");
     const cashierIdentity = [username, snapshot.users.find((user) => user.user === username)?.n || ""].filter(Boolean);
-    const isClothingDomain = snapshot.businessDomainKey === "clothing-commerce";
+    const businessDomainKey = getBusinessDomainSourceKey(snapshot.businessDomainKey, snapshot.businessDomainName);
+    const businessDomainLabel = String(snapshot.businessDomainName || snapshot.businessStoreName || businessDomainKey || "النشاط");
+    const shippingDomainKeys = new Set(["cashier","clothing-commerce","supermarket","farms","factories","pharmacy","computer-shop","spare-parts","mobile-electronics","home-electrical","building-materials","cosmetics-perfumes","car-parts","bookstores","computers-laptops","electrical-lighting","tools-hardware","paints","furniture","detergents-plastics","toys-gifts","medical-supplies","agri-supplies","motorcycle-parts","watches-accessories","other-business"]);
+    const supportsShippingOrders = shippingDomainKeys.has(businessDomainKey) || businessDomainKey.startsWith("custom-");
     const posTaxRates = Array.isArray(preferences.taxRates)
       ? preferences.taxRates as Array<{ id: string; name: string; rate: number; included: boolean }>
       : [];
@@ -2582,6 +2586,9 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
       window.addEventListener("keydown", handlePosKeys);
       return () => window.removeEventListener("keydown", handlePosKeys);
     }, [at,carts,shortcutsOpen]);
+    useEffect(() => {
+      if ((!supportsShippingOrders && tab === "shipping") || (!businessDomainKey && tab === "offers")) setTab("products");
+    }, [supportsShippingOrders, businessDomainKey, tab]);
     const cart = carts[at] || carts[0];
     const update = (patch: Partial<Cart>) => setCarts((old) => old.map((x, i) => i === at ? { ...x, ...patch } : x));
     const branchPartnerList = getBranchPartnerList(snapshot, branchId);
@@ -2621,7 +2628,12 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
     const categories = useMemo(() => categoriesFor(snapshot).sort((a, b) => a.localeCompare(b, "ar")), [snapshot.categories, snapshot.items]);
     const branchProductList = getBranchProductList(snapshot, branchId);
     const selectablePosProducts = products.filter((item) => (!category || String(item.cat || "").trim() === category || snapshot.categoryParents?.[String(item.cat || "").trim()] === category) && isItemAvailableInBranch(snapshot, item, branchId));
-    const invoices = useMemo(() => snapshot.docs.filter((x) => x.name === "المبيعات" || x.name === "مرتجع مبيعات"), [snapshot.docs]);
+    const matchesPosInvoiceDomain = (sourceSystem: unknown) => businessDomainKey
+      ? String(sourceSystem || "") === businessDomainKey || (businessDomainKey === "clothing-commerce" && String(sourceSystem || "") === "clothing")
+      : !String(sourceSystem || "");
+    const invoices = useMemo(() => snapshot.docs.filter((x) => (x.name === "المبيعات" || x.name === "مرتجع مبيعات") && (businessDomainKey
+      ? String(x.sourceSystem || "") === businessDomainKey || (businessDomainKey === "clothing-commerce" && String(x.sourceSystem || "") === "clothing")
+      : !String(x.sourceSystem || ""))), [snapshot.docs, businessDomainKey]);
     const activeShift = snapshot.cashierShifts.find((shift) => cashierIdentity.includes(shift.cashier) && shift.branchId === branchId && shift.status === "مفتوحة");
     const cashOperationTreasuries = activeShift ? snapshot.treasuries.filter((treasury) => treasury.active && treasury.id !== activeShift.posTreasuryId &&
       (treasury.type === "bank" ? (Array.isArray(treasury.branchIds) && treasury.branchIds.length ? treasury.branchIds : [treasury.branchId]).includes(activeShift.branchId) : treasury.branchId === activeShift.branchId) &&
@@ -2655,7 +2667,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
         feedback("تم تسجيل مصروف الدرج وربطه بجلسة نقاط البيع.");
       }
     };
-    const customerReceiptInvoices = snapshot.docs.filter((doc) => doc.name === "المبيعات" && doc.status !== "cancelled" && !doc.cancelledAt &&
+    const customerReceiptInvoices = snapshot.docs.filter((doc) => doc.name === "المبيعات" && matchesPosInvoiceDomain(doc.sourceSystem) && doc.status !== "cancelled" && !doc.cancelledAt &&
       doc.partyId === customerReceiptPartyId && String(doc.branchId || branchId) === branchId &&
       Number(doc.total || 0) - Number(doc.paidAmount ?? (Array.isArray(doc.paymentParts) ? sum(doc.paymentParts.map((part) => Number(part.amount || 0))) : Number(doc.pay) >= 0 ? doc.total : 0)) > 0.009);
     const beginCustomerReceipt = () => {
@@ -2724,7 +2736,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
       if (item.kind !== "service" && available <= currentQuantity) return feedback("الكمية غير متاحة لهذا المقاس واللون في الفرع المحدد.", "error");
       const basePrice = variant?.price ?? item.price;
       const todayKey = today();
-      const promotion = (isClothingDomain ? snapshot.clothingPromotions : []).filter((offer) => offer.active && offer.startsAt <= todayKey && offer.endsAt >= todayKey &&
+      const promotion = (businessDomainKey ? snapshot.clothingPromotions.filter((offer) => String(offer.sourceSystem || "clothing") === businessDomainKey) : []).filter((offer) => offer.active && offer.startsAt <= todayKey && offer.endsAt >= todayKey &&
         (offer.target === "all" || (offer.target === "category" && offer.targetId === item.cat) || (offer.target === "item" && offer.targetId === item.id)))
         .sort((a, b) => (b.kind === "p" ? basePrice * b.value / 100 : b.value) - (a.kind === "p" ? basePrice * a.value / 100 : a.value))[0];
       const salePrice = promotion ? Math.max(0, basePrice - (promotion.kind === "p" ? basePrice * promotion.value / 100 : promotion.value)) : basePrice;
@@ -2788,7 +2800,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
       const due = Math.max(0, total - paidTotal);
       const invoice = {
         id: makeId(), code: configuredInvoiceCode(snapshot, "sale", today(), branchId),
-        name: "المبيعات", partyId: cart.partyId, branchId, cart: posTaxLines.map(({ line, taxId, rate, included }) => ({ ...line, ...(taxId ? { taxId, taxRate: rate, taxIncluded: included } : {}) })), disc: cart.discount, total, sourceSystem: isClothingDomain ? "clothing" : undefined,
+        name: "المبيعات", partyId: cart.partyId, branchId, cart: posTaxLines.map(({ line, taxId, rate, included }) => ({ ...line, ...(taxId ? { taxId, taxRate: rate, taxIncluded: included } : {}) })), disc: cart.discount, total, sourceSystem: businessDomainKey || undefined,
         refId: null, sellerId: cart.sellerId || null, notes: cart.note || "", pay: due > 0 ? -1 : (payments.find((x) => x.amount > 0)?.account ?? -1),
         paidAmount: paidTotal, paymentParts: payments.filter((x) => x.amount > 0), taxAmount: posTaxAmount, taxIncludedAmount: Math.round(posIncludedTax * 100) / 100, invoiceDiscountAmount: cart.discount, discountApprovedBy: cart.discountApprovedBy,
         shiftId: activeShift?.id, cashier: username || "غير محدد",
@@ -2900,7 +2912,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
       if (await run("invoice.create", { autoCode: true, invoice: {
         id: makeId(), code: configuredInvoiceCode(snapshot, "return", today(), doc.branchId || branchId),
         name: "مرتجع مبيعات", partyId: doc.partyId, branchId: doc.branchId || branchId, cart: lines,
-        disc: discount, taxAmount, total: returnTotal, sourceSystem: doc.sourceSystem === "clothing" ? "clothing" : undefined, refId: doc.id,
+        disc: discount, taxAmount, total: returnTotal, sourceSystem: doc.sourceSystem || undefined, refId: doc.id,
         sellerId: doc.sellerId || null, pay: refundParts[0]?.account ?? -1, paidAmount: refundTotal,
         paymentParts: refundParts, reason: returnReason.trim(), returnDueOffset,
         shiftId: activeShift.id, cashier: username || activeShift.cashier,
@@ -2918,7 +2930,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
       update({ payments: [...cart.payments, buildPosPayment(method, Math.max(0, total - paid))] });
     return <div className="pos-shell">
       <style>{".pos-shell{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:12px;min-height:calc(100vh - 170px)}.pos-main,.pos-side{background:var(--erp-card,#fff);border:1px solid var(--erp-line,#e5e7eb);border-radius:12px;min-width:0;overflow:hidden}.pos-main{display:flex;flex-direction:column}.pos-tabs,.pos-cart-tabs{display:flex;gap:6px;flex-wrap:wrap;padding:10px;background:var(--erp-soft,#f4f6fb)}.pos-tabs button,.pos-cart-tabs button,.pos-chip{border:1px solid var(--erp-line,#e5e7eb);border-radius:8px;padding:8px 12px;background:var(--erp-card,#fff);cursor:pointer}.pos-tabs button.active,.pos-cart-tabs button.active{background:var(--erp-primary,#4f46e5);color:#fff}.pos-content{padding:12px;overflow:auto;flex:1}.pos-toolbar{display:grid;grid-template-columns:1fr 190px;gap:8px}.pos-products{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:9px;margin-top:12px}.pos-product{border:1px solid var(--erp-line,#e5e7eb);border-radius:10px;padding:12px;text-align:right;background:var(--erp-card,#fff);cursor:pointer;display:grid;gap:6px}.pos-product:disabled{opacity:.45;cursor:not-allowed}.pos-product strong{color:var(--erp-primary,#4f46e5)}.pos-categories{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.pos-chip.active{background:var(--erp-soft,#eef2ff);border-color:var(--erp-primary,#4f46e5)}.pos-side{display:flex;flex-direction:column}.pos-cart-list{padding:8px;overflow:auto;flex:1;min-height:170px}.pos-line{display:grid;grid-template-columns:1fr auto;gap:8px;padding:10px;border-bottom:1px solid var(--erp-line,#e5e7eb);cursor:pointer}.pos-line.active{background:var(--erp-soft,#eef2ff)}.pos-line small{display:block;color:var(--erp-muted,#667085);margin-top:4px}.pos-actions{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;padding:8px}.pos-actions button{padding:8px 3px}.pos-total{display:flex;justify-content:space-between;padding:9px 12px;border-top:1px solid var(--erp-line,#e5e7eb)}.pos-pay{margin:8px;background:#16a34a;color:white;border:0;border-radius:9px;padding:14px;font-weight:700;font-size:17px;cursor:pointer}.pos-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.pos-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px;border-bottom:1px solid var(--erp-line,#e5e7eb)}.pos-modal{position:fixed;z-index:1000;inset:0;background:#0008;display:flex;align-items:flex-start;justify-content:center;padding:24px;overflow:auto}.pos-dialog{width:min(760px,100%);background:var(--erp-card,#fff);color:var(--erp-text,#202938);border-radius:12px;padding:18px;box-shadow:0 15px 50px #0003}.pos-payment{display:grid;grid-template-columns:1fr 160px 70px;gap:8px;align-items:center;margin:8px 0}.pos-receipt{max-width:360px;margin:auto;background:#fff;color:#111;padding:18px;font-size:13px}.pos-receipt table{width:100%;border-collapse:collapse}.pos-receipt td,.pos-receipt th{border-bottom:1px solid #ddd;padding:6px 3px;text-align:right}.pos-muted{color:var(--erp-muted,#667085)}@media(max-width:850px){.pos-shell{grid-template-columns:1fr}.pos-toolbar{grid-template-columns:1fr}}@media print{body *{visibility:hidden!important}.pos-receipt-sheet,.pos-receipt-sheet *{visibility:visible!important}.pos-receipt-sheet{position:fixed!important;inset:0 auto auto 0!important;width:80mm!important;max-width:80mm!important;margin:0!important;padding:8px!important;box-shadow:none!important}.pos-receipt-toolbar{display:none!important}.pos-receipt-modal,.pos-receipt-dialog,.pos-receipt-stage{position:static!important;display:block!important;width:auto!important;max-width:none!important;margin:0!important;padding:0!important;background:#fff!important;box-shadow:none!important;overflow:visible!important}}"} </style>
-      <div className="pos-main">{!activeShift && <div className="erp-message">لا توجد وردية مفتوحة للكاشير الحالي في هذا الفرع؛ افتح وردية قبل تسجيل أي عملية بيع.</div>}{activeShift && <div className="erp-toolbar"><div className="erp-message">الجلسة: {activeShift.code || activeShift.id.slice(-8)} · الجهاز: {activeShift.deviceName || "غير محدد"} · صندوق النقدية: {activeShift.posTreasuryName || "حسب طريقة الدفع"}</div>{canEditPosSessions && <Action type="button" kind="secondary" onClick={() => onNavigate?.("الورديات")}>إغلاق الجلسة وتسليم العهدة</Action>}</div>}<div className="pos-tabs"><button className={tab === "products" ? "active" : ""} onClick={() => setTab("products")}>المنتجات</button><button className={tab === "customers" ? "active" : ""} onClick={() => setTab("customers")}>العميل</button><button className={tab === "invoices" ? "active" : ""} onClick={() => setTab("invoices")}>الفواتير</button>{isClothingDomain && <button className={tab === "returns" ? "active" : ""} onClick={() => setTab("returns")}>المرتجعات</button>}{isClothingDomain && <button className={tab === "shipping" ? "active" : ""} onClick={() => setTab("shipping")}>أوردر الشحن</button>}{isClothingDomain && <button className={tab === "offers" ? "active" : ""} onClick={() => setTab("offers")}>العروض</button>}</div>
+      <div className="pos-main">{!activeShift && <div className="erp-message">لا توجد وردية مفتوحة للكاشير الحالي في هذا الفرع؛ افتح وردية قبل تسجيل أي عملية بيع.</div>}{activeShift && <div className="erp-toolbar"><div className="erp-message">الجلسة: {activeShift.code || activeShift.id.slice(-8)} · الجهاز: {activeShift.deviceName || "غير محدد"} · صندوق النقدية: {activeShift.posTreasuryName || "حسب طريقة الدفع"}</div>{canEditPosSessions && <Action type="button" kind="secondary" onClick={() => onNavigate?.("الورديات")}>إغلاق الجلسة وتسليم العهدة</Action>}</div>}<div className="pos-tabs"><button className={tab === "products" ? "active" : ""} onClick={() => setTab("products")}>الأصناف والأسعار</button><button className={tab === "customers" ? "active" : ""} onClick={() => setTab("customers")}>العملاء والآجل</button><button className={tab === "invoices" ? "active" : ""} onClick={() => setTab("invoices")}>الفواتير</button><button className={tab === "returns" ? "active" : ""} onClick={() => setTab("returns")}>المرتجعات</button>{supportsShippingOrders && <button className={tab === "shipping" ? "active" : ""} onClick={() => setTab("shipping")}>أوردر شحن</button>}{Boolean(businessDomainKey) && <button className={tab === "offers" ? "active" : ""} onClick={() => setTab("offers")}>العروض</button>}</div>
         <div className="pos-content">
           {tab === "products" && <><div className="pos-toolbar"><TextInput value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { const barcode = search.trim();
                 const parent = activeItems.find((x) => x.bar === barcode || x.code.toLowerCase() === barcode.toLowerCase());
@@ -2944,7 +2956,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
             const due = Math.max(0, Number(doc.total || 0) - invoicePaid);
             return <div className="pos-row" key={doc.id}><span><b>{doc.code || "فاتورة"}</b><br/><small>{customerName} · {dateText(doc.date)} · المتبقي {formatMoney(due)}</small></span><b>{formatMoney(doc.total)}</b><span><Action kind="secondary" onClick={() => setReceiptId(doc.id)}>عرض</Action>{doc.name === "المبيعات" && due > 0.009 && <Action onClick={() => beginInvoicePayment(doc)}>Pay</Action>}{doc.name === "المبيعات" && <Action kind="danger" onClick={() => beginReturn(doc)}>Return</Action>}</span></div>;
           })}</>}
-          {isClothingDomain && (tab === "shipping" || tab === "offers") && <ClothingCommerceScreen key={tab} snapshot={snapshot} onCommit={onCommit} onNavigate={onNavigate || (() => undefined)} viewMode="cashier" initialTab={tab} />}
+          {(supportsShippingOrders && tab === "shipping" || businessDomainKey && tab === "offers") && <CommerceOperationsScreen key={tab + ":" + businessDomainKey} snapshot={snapshot} onCommit={onCommit} onNavigate={onNavigate || (() => undefined)} viewMode="cashier" initialTab={tab} sourceSystem={businessDomainKey} businessLabel={businessDomainLabel} enableShipping={supportsShippingOrders} />}
         </div>
       </div>
       <aside className="pos-side"><div className="pos-cart-tabs">{carts.map((x,i) => <button key={x.id} className={i === at ? "active" : ""} onClick={() => { setAt(i); setSelected(0); }}>سلة {i+1}</button>)}<button title="فتح طلب جديد" onClick={() => { setCarts((old) => [...old, blank()]); setAt(carts.length); }}>+</button><details style={{position:"relative"}}><summary style={{listStyle:"none",cursor:"pointer",border:"1px solid var(--erp-line,#e5e7eb)",borderRadius:8,padding:"7px 11px"}}>⋮</summary><div style={{position:"absolute",zIndex:12,left:0,top:"100%",minWidth:230,background:"var(--erp-card,#fff)",border:"1px solid var(--erp-line,#e5e7eb)",borderRadius:9,padding:9,boxShadow:"0 8px 24px #0002",display:"grid",gap:8}}><button type="button" onClick={() => {const note=window.prompt("ملاحظة الطلب",cart.note||"");if(note!==null)update({note:note.trim()});}}>إضافة ملاحظة</button><label style={{display:"grid",gap:4,fontSize:12}}>تعيين البائع<SelectInput value={cart.sellerId||""} onChange={(event)=>update({sellerId:event.target.value})}><option value="">بدون بائع محدد</option>{activeSellers.filter((seller)=>!seller.off&&(seller.branchId===branchId||!seller.branchId)).map((seller)=><option key={seller.id} value={seller.id}>{seller.n}</option>)}</SelectInput></label><button type="button" onClick={() => {if(!window.confirm("إلغاء هذا الطلب ومسح جميع بنوده؟"))return;setCarts((old)=>old.map((entry,index)=>index===at?blank():entry));setSelected(0);}}>إلغاء الطلب</button></div></details></div>{(cart.note||cart.sellerId)&&<div className="pos-row"><small>{cart.note ? "ملاحظة: "+cart.note : ""}{cart.sellerId ? " · البائع: "+(activeSellers.find((seller)=>seller.id===cart.sellerId)?.n||"غير محدد") : ""}</small></div>}<div className="pos-row"><span>{customer?.n || "اختر عميلًا"}</span><button onClick={() => setTab("customers")}>تغيير العميل</button></div>
@@ -7164,7 +7176,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
   const Stable = stableScreensRef.current!;
 
   function PageContent() {
-    if (page === "نقاط البيع" || page === "نظام الكاشير") return <Stable.PosScreen />;
+    if (page === "نقاط البيع") return <Stable.PosScreen />;
     if (page === "المخزون") return <Stable.InventoryScreen />;
     if (page === "المالية والمحاسبة") return <Stable.FinanceAccountingScreen />;
     if (page === "عروض الأسعار") return <Stable.QuotesScreen />;
@@ -7200,7 +7212,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
     if (page === "إدارة العملاء والصفقات" || page === "المشاريع والمهام") return <ManagementWorkspaces page={page} snapshot={snapshot} onCommit={onCommit} username={username || ""} />;
     if (page === "الموافقات") return <ApprovalsScreen snapshot={snapshot} onCommit={onCommit} username={username || ""} />;
     if (page === "المنيو الإلكتروني") return <DigitalCommerceScreen snapshot={snapshot} authSession={authSession} />;
-    if (page === "إدارة نشاط الملابس" || page === "نظام إدارة الملابس") return <ClothingCommerceScreen snapshot={snapshot} onCommit={onCommit} onNavigate={onNavigate || (() => undefined)} viewMode="management" />;
+    if (page === "إدارة نشاط الملابس" || page === "نظام إدارة الملابس") return <CommerceOperationsScreen snapshot={snapshot} onCommit={onCommit} onNavigate={onNavigate || (() => undefined)} viewMode="management" sourceSystem="clothing-commerce" businessLabel="محل الملابس" />;
     if (page === "دليل الأنظمة" || BUSINESS_SYSTEM_PAGES.includes(page)) return <BusinessSystemsScreen page={page} snapshot={snapshot} onCommit={onCommit} onNavigate={onNavigate || (() => undefined)} allowedSystemKeys={allowedSystemKeys} />;
     if (page === "التقارير المالية والموارد البشرية") return <Stable.ExtendedReportsScreen />;
     if (page === "مركز الاستعلامات") return <Stable.QueryScreen />;

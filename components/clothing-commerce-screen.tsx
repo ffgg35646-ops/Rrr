@@ -3,12 +3,13 @@
 import { useMemo, useState } from "react";
 import { formatMoney, type ShopSnapshot, type InvoiceLine } from "@/lib/shop-data";
 import { getUserFacingError } from "@/lib/user-facing-error";
+import { getBusinessDomainSourceKey } from "@/lib/business-domain";
 
-type Props = { snapshot: ShopSnapshot; onCommit: (type: string, payload: Record<string, unknown>) => Promise<void>; onNavigate?: (page: string) => void; viewMode?: "cashier" | "management"; initialTab?: string };
+type Props = { snapshot: ShopSnapshot; onCommit: (type: string, payload: Record<string, unknown>) => Promise<void>; onNavigate?: (page: string) => void; viewMode?: "cashier" | "management"; initialTab?: string; sourceSystem?: string; businessLabel?: string; enableShipping?: boolean };
 const id = () => crypto.randomUUID();
 const today = () => { const date = new Date(); return date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0") + "-" + String(date.getDate()).padStart(2, "0"); };
 
-export default function ClothingCommerceScreen({ snapshot, onCommit, onNavigate = () => undefined, viewMode = "management", initialTab }: Props) {
+export default function CommerceOperationsScreen({ snapshot, onCommit, onNavigate = () => undefined, viewMode = "management", initialTab, sourceSystem, businessLabel, enableShipping = true }: Props) {
   const [tab, setTab] = useState(initialTab || (viewMode === "management" ? "overview" : "shipping"));
   const [partyId, setPartyId] = useState(snapshot.parties.find(x => x.c === 1)?.id || "");
   const [phone, setPhone] = useState("");
@@ -35,19 +36,23 @@ export default function ClothingCommerceScreen({ snapshot, onCommit, onNavigate 
   const [trackingByOrder, setTrackingByOrder] = useState<Record<string, string>>({});
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const sourceSystemKey = String(sourceSystem || getBusinessDomainSourceKey(snapshot.businessDomainKey, snapshot.businessDomainName) || "clothing").trim() || "clothing";
+  const domainLabel = String(businessLabel || snapshot.businessDomainName || "النشاط").trim() || "النشاط";
   const item = snapshot.items.find(x => x.id === itemId);
   const variant = item?.variants?.find(x => x.id === variantId && !x.off);
   const customers = snapshot.parties.filter(x => x.c === 1 && !x.off);
   const [lines, setLines] = useState<InvoiceLine[]>([]);
   const stock = variant ? Number(variant.stock[branchId] || 0) : Number(item?.stock[branchId] || 0);
-  const activePromotions = useMemo(() => snapshot.clothingPromotions.filter(x => x.active && x.startsAt <= today() && x.endsAt >= today()), [snapshot.clothingPromotions]);
-  const sales = snapshot.docs.filter(x => x.name === "المبيعات" && x.sourceSystem === "clothing" && x.branchId === branchId);
-  const returns = snapshot.docs.filter(x => x.name === "مرتجع مبيعات" && x.sourceSystem === "clothing" && x.branchId === branchId);
-  const clothingOrders = snapshot.deliveryOrders.filter(x => x.sourceSystem === "clothing");
-  const clothingCapitalMovements = snapshot.capitalMovements.filter(x => x.sourceSystem === "clothing");
+  const matchesDomainSource = (value: unknown) => String(value || "") === sourceSystemKey || (sourceSystemKey === "clothing-commerce" && String(value || "") === "clothing");
+  const domainPromotions = useMemo(() => snapshot.clothingPromotions.filter(x => String(x.sourceSystem || "") === sourceSystemKey || (sourceSystemKey === "clothing-commerce" && (String(x.sourceSystem || "") === "clothing" || !String(x.sourceSystem || "")))), [snapshot.clothingPromotions, sourceSystemKey]);
+  const activePromotions = useMemo(() => domainPromotions.filter(x => x.active && x.startsAt <= today() && x.endsAt >= today()), [domainPromotions]);
+  const sales = snapshot.docs.filter(x => x.name === "المبيعات" && matchesDomainSource(x.sourceSystem) && x.branchId === branchId);
+  const returns = snapshot.docs.filter(x => x.name === "مرتجع مبيعات" && matchesDomainSource(x.sourceSystem) && x.branchId === branchId);
+  const domainOrders = snapshot.deliveryOrders.filter(x => matchesDomainSource(x.sourceSystem));
+  const domainCapitalMovements = snapshot.capitalMovements.filter(x => matchesDomainSource(x.sourceSystem));
   const revenue = sales.reduce((n,x)=>n+x.total,0) - returns.reduce((n,x)=>n+x.total,0);
   const cost = sales.reduce((n,x)=>n+x.cart.reduce((a,l)=>a+l.q*l.cost,0),0) - returns.reduce((n,x)=>n+x.cart.reduce((a,l)=>a+l.q*l.cost,0),0);
-  const expenses = snapshot.expenses.filter(x=>x.kind==="مصروف" && (x as typeof x & {sourceSystem?:string}).sourceSystem==="clothing").reduce((n,x)=>n+x.amount,0);
+  const expenses = snapshot.expenses.filter(x=>x.kind==="مصروف" && matchesDomainSource((x as typeof x & {sourceSystem?:string}).sourceSystem)).reduce((n,x)=>n+x.amount,0);
   const grossProfit = revenue - cost;
   const netProfit = grossProfit - expenses;
   const managementLinks: Array<{ label: string; description: string; targetPage?: string; targetTab?: string }> = [
@@ -56,14 +61,14 @@ export default function ClothingCommerceScreen({ snapshot, onCommit, onNavigate 
     { label: "إضافة مورد", description: "تسجيل مورد جديد وبياناته التجارية والمالية.", targetPage: "إضافة مورد" },
     { label: "حسابات الآجل", description: "أرصدة العملاء وحدود الائتمان والمتبقي على الحسابات.", targetPage: "العملاء والموردون" },
     { label: "تحصيل حسابات الآجل", description: "تسجيل دفعات العملاء وربطها بالفواتير المستحقة.", targetPage: "إضافة عملية دفع عميل" },
-    { label: "رأس المال والأرباح", description: "حركة رأس المال وملخص ربحية نشاط الملابس.", targetTab: "capital" },
+    { label: "رأس المال والأرباح", description: "حركة رأس المال وملخص ربحية " + domainLabel + ".", targetTab: "capital" },
     { label: "الأصناف", description: "إضافة وتعديل الأصناف وأسعار البيع والتكلفة.", targetPage: "المنتجات" },
     { label: "المقاسات والألوان", description: "إدارة متغيرات الصنف والمقاسات والألوان ومخزون كل متغير.", targetPage: "المنتجات" },
     { label: "المشتريات", description: "فواتير شراء البضاعة وأوامر الشراء ومرتجعاتها.", targetPage: "المشتريات" }
   ];
   const addLine = () => {
     if (!item) return;
-    if (item.variants?.length && !variant) return window.alert("اختر المقاس واللون.");
+    if (item.variants?.length && !variant) return window.alert("اختر خاصية الصنف المطلوبة.");
     const q = Number(quantity);
     if (!Number.isInteger(q) || q < 1 || q + lines.filter(x=>x.itemId===item.id && x.variantId===variantId).reduce((n,x)=>n+x.q,0) > stock) return window.alert("راجع الكمية والمخزون.");
     setLines(old=>[...old,{itemId:item.id,...(variant?{variantId:variant.id}:{}),q,p:variant?.price ?? item.price,cost:variant?.cost ?? item.cost}]);
@@ -74,7 +79,7 @@ export default function ClothingCommerceScreen({ snapshot, onCommit, onNavigate 
     if (!party || !lines.length || !phone.trim() || !address.trim()) return window.alert("أكمل العميل والهاتف والعنوان وأضف صنفًا.");
     setBusy(true); setMessage("");
     try {
-      await onCommit("delivery.create",{order:{id:id(),code:"SHP-"+String(snapshot.deliveryOrders.length+1).padStart(6,"0"),partyId,phone,address,branchId,lines,shippingFee:Number(shippingFee),sourceSystem:"clothing",status:"جديد",company:"",trackingNo:"",notes}});
+      await onCommit("delivery.create",{order:{id:id(),code:"SHP-"+String(snapshot.deliveryOrders.length+1).padStart(6,"0"),partyId,phone,address,branchId,lines,shippingFee:Number(shippingFee),sourceSystem:sourceSystemKey,status:"جديد",company:"",trackingNo:"",notes}});
       setLines([]);setNotes("");setShippingFee("0");
     } catch (error) { setMessage(getUserFacingError(error, "تعذر حفظ أوردر الشحن.")); }
     finally { setBusy(false); }
@@ -83,7 +88,7 @@ export default function ClothingCommerceScreen({ snapshot, onCommit, onNavigate 
     if (!promotionName.trim()) return window.alert("اكتب اسم العرض.");
     setBusy(true); setMessage("");
     try {
-      await onCommit("promotion.save",{promotion:{id:id(),name:promotionName,kind:promotionKind,value:Number(promotionValue),target:promotionTarget,targetId:promotionTargetId,startsAt,endsAt,active:true}});
+      await onCommit("promotion.save",{promotion:{id:id(),name:promotionName,kind:promotionKind,value:Number(promotionValue),target:promotionTarget,targetId:promotionTargetId,startsAt,endsAt,active:true,sourceSystem:sourceSystemKey}});
       setPromotionName("");
     } catch (error) { setMessage(getUserFacingError(error, "تعذر حفظ العرض.")); }
     finally {setBusy(false);}
@@ -92,12 +97,12 @@ export default function ClothingCommerceScreen({ snapshot, onCommit, onNavigate 
     const amount=Number(capitalAmount);
     if (!Number.isFinite(amount)||amount<=0) return window.alert("أدخل مبلغًا صحيحًا.");
     setBusy(true); setMessage("");
-    try { await onCommit("capital.move",{kind:capitalKind,amount,account:Number(capitalAccount),note:capitalNote,sourceSystem:"clothing"});setCapitalAmount("");setCapitalNote(""); }
+    try { await onCommit("capital.move",{kind:capitalKind,amount,account:Number(capitalAccount),note:capitalNote,sourceSystem:sourceSystemKey});setCapitalAmount("");setCapitalNote(""); }
     catch (error) { setMessage(getUserFacingError(error, "تعذر تسجيل حركة رأس المال.")); }
     finally {setBusy(false);}
   };
   const updateOrder = async (orderId:string,status:string) => {
-    const order=snapshot.deliveryOrders.find(x=>x.id===orderId);
+    const order=domainOrders.find(x=>x.id===orderId);
     if (!order) return;
     setBusy(true); setMessage("");
     try {
@@ -126,12 +131,12 @@ export default function ClothingCommerceScreen({ snapshot, onCommit, onNavigate 
     {message && <div className="erp-message error" role="alert">{message}</div>}
     {viewMode === "management" && <section className="erp-panel">
       <header className="erp-panel-heading">
-        <div><h2>واجهة إدارة محل الملابس</h2><small>إدارة المخزن والموردين والحسابات الآجلة والأصناف والمقاسات والنتائج المالية.</small></div>
+        <div><h2>واجهة إدارة {domainLabel}</h2><small>إدارة المخزن والموردين والحسابات الآجلة والأصناف والمقاسات والنتائج المالية.</small></div>
         <button type="button" className="erp-action primary" onClick={() => onNavigate("نقاط البيع")}>فتح وجه الكاشير</button>
       </header>
     </section>}
     {viewMode === "management" && <div className="erp-toolbar">
-      {[[ "overview","الإدارة" ],[ "shipping","طلبات الشحن" ],[ "offers","العروض" ],[ "capital","رأس المال والأرباح" ]].map(([key,label])=><button key={key} className={"erp-action "+(tab===key?"primary":"secondary")} onClick={()=>setTab(key)}>{label}</button>)}
+      {[[ "overview","الإدارة" ],...(enableShipping ? [[ "shipping","طلبات الشحن" ]] : []),[ "offers","العروض" ],[ "capital","رأس المال والأرباح" ]].map(([key,label])=><button key={key} className={"erp-action "+(tab===key?"primary":"secondary")} onClick={()=>setTab(key)}>{label}</button>)}
     </div>}
     {viewMode === "management" && tab === "overview" && <section className="erp-panel">
       <header className="erp-panel-heading"><h2>إدارة النشاط</h2><small>اختر القسم المطلوب. جميع الأقسام تستخدم بيانات النشاط والمخزون الحاليين.</small></header>
@@ -140,8 +145,8 @@ export default function ClothingCommerceScreen({ snapshot, onCommit, onNavigate 
         <button type="button" className="erp-action secondary" onClick={() => link.targetTab ? setTab(link.targetTab) : link.targetPage && onNavigate(link.targetPage)}>فتح القسم</button>
       </article>)}</div>
     </section>}
-    {tab==="shipping" && <>
-      <div className="erp-summary-grid"><article className="erp-summary"><small>طلبات جديدة</small><b>{clothingOrders.filter(x=>x.status==="جديد").length}</b></article><article className="erp-summary"><small>قيد التجهيز / الشحن</small><b>{clothingOrders.filter(x=>["قيد التجهيز","خرج للشحن"].includes(x.status)).length}</b></article><article className="erp-summary"><small>تم التسليم</small><b>{clothingOrders.filter(x=>x.status==="تم التسليم").length}</b></article></div>
+    {enableShipping && tab==="shipping" && <>
+      <div className="erp-summary-grid"><article className="erp-summary"><small>طلبات جديدة</small><b>{domainOrders.filter(x=>x.status==="جديد").length}</b></article><article className="erp-summary"><small>قيد التجهيز / الشحن</small><b>{domainOrders.filter(x=>["قيد التجهيز","خرج للشحن"].includes(x.status)).length}</b></article><article className="erp-summary"><small>تم التسليم</small><b>{domainOrders.filter(x=>x.status==="تم التسليم").length}</b></article></div>
       <section className="erp-panel"><header className="erp-panel-heading"><h2>إنشاء أوردر شحن</h2><small>يتم التحقق من توافر المقاس واللون في مخزون الفرع قبل الحفظ.</small></header>
         <div className="erp-form-grid">
           <label className="erp-field"><span>العميل</span><select value={partyId} onChange={e=>{setPartyId(e.target.value);const p=customers.find(x=>x.id===e.target.value);setPhone(p?.phone||"");setAddress(p?.address1||"");}}>{customers.map(x=><option key={x.id} value={x.id}>{x.n}</option>)}</select></label>
@@ -158,7 +163,7 @@ export default function ClothingCommerceScreen({ snapshot, onCommit, onNavigate 
         <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>الصنف</th><th>المقاس/اللون</th><th>الكمية</th><th>السعر</th><th></th></tr></thead><tbody>{lines.map((l,i)=>{const p=snapshot.items.find(x=>x.id===l.itemId);const v=p?.variants?.find(x=>x.id===l.variantId);return <tr key={i}><td>{p?.n}</td><td>{v? v.color+" · "+v.size:"—"}</td><td>{l.q}</td><td>{formatMoney(l.p)}</td><td><button className="erp-action danger" onClick={()=>setLines(old=>old.filter((_,j)=>j!==i))}>حذف</button></td></tr>})}</tbody></table></div>
         <div className="erp-form-actions"><button className="erp-action primary" disabled={busy} onClick={createOrder}>حفظ أوردر الشحن</button></div><small className="erp-muted">العروض السارية: {activePromotions.length}. يطبق النظام تلقائيًا أفضل خصم مطابق للصنف دون جمع العروض فوق بعضها.</small>
       </section>
-      <section className="erp-panel"><header className="erp-panel-heading"><h2>متابعة الطلبات</h2></header><div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>الطلب</th><th>العميل</th><th>الهاتف</th><th>العنوان</th><th>الإجمالي</th><th>الحالة</th>{viewMode === "management" && <><th>شركة الشحن</th><th>رقم التتبع</th><th>الإجراء</th></>}</tr></thead><tbody>{clothingOrders.map(o=><tr key={o.id}><td>{o.code}</td><td>{customers.find(x=>x.id===o.partyId)?.n||"—"}</td><td>{o.phone}</td><td>{o.address}</td><td>{formatMoney(o.total)}</td><td>{o.status}</td>{viewMode === "management" && <><td><input value={companyByOrder[o.id] ?? o.company} onChange={e=>setCompanyByOrder(current=>({...current,[o.id]:e.target.value}))} placeholder="شركة الشحن"/></td><td><input value={trackingByOrder[o.id] ?? o.trackingNo} onChange={e=>setTrackingByOrder(current=>({...current,[o.id]:e.target.value}))} placeholder="رقم التتبع"/></td><td><select value={o.status} disabled={["تم التسليم","ملغي"].includes(o.status)} onChange={e=>updateOrder(o.id,e.target.value)}>{nextShipmentStatuses(o.status).map(status=><option key={status}>{status}</option>)}</select><button type="button" className="erp-action secondary" disabled={busy||["تم التسليم","ملغي"].includes(o.status)} onClick={()=>updateOrder(o.id,o.status)}>حفظ بيانات الشحن</button></td></>}</tr>)}</tbody></table></div></section>
+      <section className="erp-panel"><header className="erp-panel-heading"><h2>متابعة الطلبات</h2></header><div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>الطلب</th><th>العميل</th><th>الهاتف</th><th>العنوان</th><th>الإجمالي</th><th>الحالة</th>{viewMode === "management" && <><th>شركة الشحن</th><th>رقم التتبع</th><th>الإجراء</th></>}</tr></thead><tbody>{domainOrders.map(o=><tr key={o.id}><td>{o.code}</td><td>{customers.find(x=>x.id===o.partyId)?.n||"—"}</td><td>{o.phone}</td><td>{o.address}</td><td>{formatMoney(o.total)}</td><td>{o.status}</td>{viewMode === "management" && <><td><input value={companyByOrder[o.id] ?? o.company} onChange={e=>setCompanyByOrder(current=>({...current,[o.id]:e.target.value}))} placeholder="شركة الشحن"/></td><td><input value={trackingByOrder[o.id] ?? o.trackingNo} onChange={e=>setTrackingByOrder(current=>({...current,[o.id]:e.target.value}))} placeholder="رقم التتبع"/></td><td><select value={o.status} disabled={["تم التسليم","ملغي"].includes(o.status)} onChange={e=>updateOrder(o.id,e.target.value)}>{nextShipmentStatuses(o.status).map(status=><option key={status}>{status}</option>)}</select><button type="button" className="erp-action secondary" disabled={busy||["تم التسليم","ملغي"].includes(o.status)} onClick={()=>updateOrder(o.id,o.status)}>حفظ بيانات الشحن</button></td></>}</tr>)}</tbody></table></div></section>
     </>}
     {tab==="offers" && <>
       {viewMode === "management" && <section className="erp-panel"><header className="erp-panel-heading"><h2>إنشاء عرض ترويجي</h2><small>تحديد نطاق العرض ومدة سريانه.</small></header>
@@ -173,18 +178,18 @@ export default function ClothingCommerceScreen({ snapshot, onCommit, onNavigate 
           <label className="erp-field"><span>إلى</span><input type="date" value={endsAt} onChange={e=>setEndsAt(e.target.value)}/></label>
         </div><div className="erp-form-actions"><button className="erp-action primary" disabled={busy} onClick={savePromotion}>حفظ العرض</button></div>
       </section>}
-      <section className="erp-panel"><header className="erp-panel-heading"><h2>{viewMode === "cashier" ? "العروض المتاحة للكاشير" : "العروض المسجلة"}</h2></header><div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>العرض</th><th>الخصم</th><th>النطاق</th><th>المدة</th><th>الحالة</th><th></th></tr></thead><tbody>{(viewMode === "cashier" ? activePromotions : snapshot.clothingPromotions).map(p=><tr key={p.id}><td>{p.name}</td><td>{p.kind==="p"?p.value+"%":formatMoney(p.value)}</td><td>{p.target==="all"?"كل المنتجات":p.target==="category"?p.targetId:snapshot.items.find(x=>x.id===p.targetId)?.n}</td><td>{p.startsAt} — {p.endsAt}</td><td>{p.active?"مفعّل":"متوقف"}</td><td>{viewMode === "management" ? <button className="erp-action danger" onClick={()=>void deletePromotion(p.id)}>حذف</button> : "يطبق تلقائيًا عند اختيار الصنف"}</td></tr>)}</tbody></table></div></section>
+      <section className="erp-panel"><header className="erp-panel-heading"><h2>{viewMode === "cashier" ? "العروض المتاحة للكاشير" : "العروض المسجلة"}</h2></header><div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>العرض</th><th>الخصم</th><th>النطاق</th><th>المدة</th><th>الحالة</th><th></th></tr></thead><tbody>{(viewMode === "cashier" ? activePromotions : domainPromotions).map(p=><tr key={p.id}><td>{p.name}</td><td>{p.kind==="p"?p.value+"%":formatMoney(p.value)}</td><td>{p.target==="all"?"كل المنتجات":p.target==="category"?p.targetId:snapshot.items.find(x=>x.id===p.targetId)?.n}</td><td>{p.startsAt} — {p.endsAt}</td><td>{p.active?"مفعّل":"متوقف"}</td><td>{viewMode === "management" ? <button className="erp-action danger" onClick={()=>void deletePromotion(p.id)}>حذف</button> : "يطبق تلقائيًا عند اختيار الصنف"}</td></tr>)}</tbody></table></div></section>
     </>}
     {tab==="capital" && <>
-      <div className="erp-summary-grid"><article className="erp-summary"><small>رأس المال المضاف</small><b>{formatMoney(clothingCapitalMovements.filter(x=>x.kind==="إضافة").reduce((n,x)=>n+x.amount,0))}</b></article><article className="erp-summary"><small>المسحوبات</small><b>{formatMoney(clothingCapitalMovements.filter(x=>x.kind==="سحب").reduce((n,x)=>n+x.amount,0))}</b></article><article className="erp-summary"><small>صافي الربح التقديري</small><b>{formatMoney(netProfit)}</b></article></div>
+      <div className="erp-summary-grid"><article className="erp-summary"><small>رأس المال المضاف</small><b>{formatMoney(domainCapitalMovements.filter(x=>x.kind==="إضافة").reduce((n,x)=>n+x.amount,0))}</b></article><article className="erp-summary"><small>المسحوبات</small><b>{formatMoney(domainCapitalMovements.filter(x=>x.kind==="سحب").reduce((n,x)=>n+x.amount,0))}</b></article><article className="erp-summary"><small>صافي الربح التقديري</small><b>{formatMoney(netProfit)}</b></article></div>
       <section className="erp-panel"><header className="erp-panel-heading"><h2>حد الخصم المسموح للكاشير</h2><small>أي خصم أعلى من النسبة يتطلب اعتماد مدير من شاشة الكاشير.</small></header><div className="erp-form-grid"><label className="erp-field"><span>الحد الأقصى للخصم (%)</span><input type="number" min="0" max="100" step=".5" value={discountLimit} onChange={e=>setDiscountLimit(e.target.value)}/></label></div><div className="erp-form-actions"><button className="erp-action primary" onClick={()=>void saveDiscountLimit()}>حفظ حد الخصم</button></div></section><section className="erp-panel"><header className="erp-panel-heading"><h2>حركة رأس المال</h2></header><div className="erp-form-grid">
         <label className="erp-field"><span>نوع الحركة</span><select value={capitalKind} onChange={e=>setCapitalKind(e.target.value as "إضافة"|"سحب")}><option>إضافة</option><option>سحب</option></select></label>
         <label className="erp-field"><span>المبلغ</span><input type="number" min=".01" step=".01" value={capitalAmount} onChange={e=>setCapitalAmount(e.target.value)}/></label>
         <label className="erp-field"><span>الحساب</span><select value={capitalAccount} onChange={e=>setCapitalAccount(e.target.value)}><option value="0">الخزينة</option><option value="1">البنك</option><option value="2">المحفظة</option></select></label>
         <label className="erp-field"><span>البيان</span><input value={capitalNote} onChange={e=>setCapitalNote(e.target.value)}/></label>
       </div><div className="erp-form-actions"><button className="erp-action primary" disabled={busy} onClick={moveCapital}>تسجيل الحركة</button></div></section>
-      <section className="erp-panel"><header className="erp-panel-heading"><h2>ربحية نشاط الملابس</h2><small>محسوبة من فواتير الملابس المرتبطة بالنشاط والفرع الحالي فقط؛ المصروفات تخصم فقط إذا كانت موسومة على نشاط الملابس.</small></header><div className="erp-table-wrap"><table className="erp-table"><tbody><tr><th>صافي المبيعات</th><td>{formatMoney(revenue)}</td></tr><tr><th>تكلفة البضاعة المباعة بعد المرتجعات</th><td>{formatMoney(cost)}</td></tr><tr><th>مجمل الربح</th><td>{formatMoney(grossProfit)}</td></tr><tr><th>المصروفات المسجلة</th><td>{formatMoney(expenses)}</td></tr><tr><th>صافي الربح التقديري</th><td><b>{formatMoney(netProfit)}</b></td></tr></tbody></table></div></section>
-      <section className="erp-panel"><header className="erp-panel-heading"><h2>سجل رأس المال</h2></header><div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>التاريخ</th><th>الحركة</th><th>المبلغ</th><th>الحساب</th><th>البيان</th></tr></thead><tbody>{clothingCapitalMovements.map(x=><tr key={x.id}><td>{x.date}</td><td>{x.kind}</td><td>{formatMoney(x.amount)}</td><td>{["الخزينة","البنك","المحفظة"][x.account]}</td><td>{x.note}</td></tr>)}</tbody></table></div></section>
+      <section className="erp-panel"><header className="erp-panel-heading"><h2>ربحية {domainLabel}</h2><small>محسوبة من فواتير الملابس المرتبطة بالنشاط والفرع الحالي فقط؛ المصروفات تخصم فقط إذا كانت موسومة على نشاط الملابس.</small></header><div className="erp-table-wrap"><table className="erp-table"><tbody><tr><th>صافي المبيعات</th><td>{formatMoney(revenue)}</td></tr><tr><th>تكلفة البضاعة المباعة بعد المرتجعات</th><td>{formatMoney(cost)}</td></tr><tr><th>مجمل الربح</th><td>{formatMoney(grossProfit)}</td></tr><tr><th>المصروفات المسجلة</th><td>{formatMoney(expenses)}</td></tr><tr><th>صافي الربح التقديري</th><td><b>{formatMoney(netProfit)}</b></td></tr></tbody></table></div></section>
+      <section className="erp-panel"><header className="erp-panel-heading"><h2>سجل رأس المال</h2></header><div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>التاريخ</th><th>الحركة</th><th>المبلغ</th><th>الحساب</th><th>البيان</th></tr></thead><tbody>{domainCapitalMovements.map(x=><tr key={x.id}><td>{x.date}</td><td>{x.kind}</td><td>{formatMoney(x.amount)}</td><td>{["الخزينة","البنك","المحفظة"][x.account]}</td><td>{x.note}</td></tr>)}</tbody></table></div></section>
     </>}
   </div>;
 }

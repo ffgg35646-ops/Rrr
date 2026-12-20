@@ -280,3 +280,53 @@ test("clothing domain includes the administration, supplier, receivables, and pu
     assert.ok(clothing.pageIds.includes("page:" + page), "missing clothing page: " + page);
   }
 });
+
+
+test("every business domain receives the shared cashier, sales, receivables, supplier and finance entry points", () => {
+  const catalog = normalisePlatformCatalog({});
+  assert.ok(catalog.systems.length > 0);
+  const sharedPages = [
+    "نقاط البيع", "المبيعات", "إضافة فاتورة", "مرتجع مبيعات",
+    "المنتجات", "المشتريات", "مرتجع مشتريات", "إضافة طلب شراء", "إضافة مورد",
+    "العملاء والموردون", "إضافة عميل", "إضافة عملية دفع عميل",
+    "المالية والمحاسبة", "مركز التقارير", "مركز الاستعلامات"
+  ];
+  for (const system of catalog.systems.filter(entry => !entry.key.startsWith("custom-"))) {
+    for (const page of sharedPages) {
+      assert.ok(system.pageIds.includes("page:" + page), system.key + " is missing " + page);
+    }
+  }
+});
+
+test("physical-goods business domains receive stock and warehouse tools while service domains keep service-oriented screens", () => {
+  const catalog = normalisePlatformCatalog({});
+  const byKey = new Map(catalog.systems.map(system => [system.key, system]));
+  for (const key of ["cashier","clothing-commerce","supermarket","pharmacy","computer-shop","spare-parts","farms","factories","mobile-electronics","building-materials"]) {
+    assert.ok(byKey.get(key)?.pageIds.includes("page:المخزون"), key + " is missing inventory");
+    assert.ok(byKey.get(key)?.pageIds.includes("page:تقارير المخزون"), key + " is missing stock reports");
+  }
+  for (const key of ["teachers","law-office","driving-school","flight-booking","salon"]) {
+    assert.ok(byKey.get(key)?.pageIds.includes("page:نقاط البيع"), key + " is missing shared cashier entry");
+    assert.ok(byKey.get(key)?.pageIds.includes("page:المالية والمحاسبة"), key + " is missing finance entry");
+  }
+});
+
+
+test("owner-created domains also receive shared cashier, receivables, supplier and finance pages", () => {
+  const catalog = normalisePlatformCatalog({
+    systems: [{
+      key: "custom-repairs", name: "مركز الصيانة", targetPage: "المبيعات",
+      enabled: true, pageIds: ["page:المبيعات"]
+    }],
+    customDomains: [{
+      id: "domain-services", name: "مركز خدمات", enabled: true,
+      pageIds: ["page:المبيعات"]
+    }]
+  });
+  const customSystem = catalog.systems.find(system => system.key === "custom-repairs");
+  const customDomain = catalog.customDomains.find(domain => domain.id === "domain-services");
+  for (const page of ["نقاط البيع", "المبيعات", "مرتجع مبيعات", "العملاء والموردون", "إضافة عملية دفع عميل", "إضافة مورد", "المالية والمحاسبة"]) {
+    assert.ok(customSystem.pageIds.includes("page:" + page), "custom system missing " + page);
+    assert.ok(customDomain.pageIds.includes("page:" + page), "custom domain missing " + page);
+  }
+});
