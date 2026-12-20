@@ -63,7 +63,7 @@ test("invoice posting uses invoice date, trusted item cost, and creates a balanc
   assert.equal(journal.total, 30);
   assert.equal(journal.lines.find((line) => line.account === "1202").debit, 20);
   assert.equal(journal.lines.find((line) => line.account === "4101").credit, 20);
-  assert.equal(journal.lines.find((line) => line.account === "5102").debit, 10);
+  assert.equal(journal.lines.find((line) => line.account === "5201").debit, 10);
   assert.equal(journal.lines.find((line) => line.account === "1201").credit, 10);
   assert.equal(
     journal.lines.reduce((sum, line) => sum + line.debit, 0),
