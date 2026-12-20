@@ -4296,7 +4296,8 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
       snapshot.docs.find((doc) => doc.id === entry.sourceDocumentId)?.branchId ||
       snapshot.expenses.find((expense) => expense.id === entry.sourceDocumentId)?.branchId ||
       snapshot.vouchers.find((voucher) => voucher.id === entry.sourceDocumentId)?.branchId ||
-      snapshot.cashierShifts.find((shift) => shift.id === entry.sourceDocumentId)?.branchId || "";
+      snapshot.cashierShifts.find((shift) => shift.id === entry.sourceDocumentId)?.branchId ||
+      snapshot.branches.find((branch) => branch.primary && !branch.off)?.id || activeBranches[0]?.id || "";
     const postedIncomeJournals = snapshot.journalEntries.filter((entry) =>
       entry.status === "تمت" && inRange(entry.date) &&
       (branchId === "all" || journalBranch(entry) === branchId)
@@ -4440,9 +4441,12 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
       summary=[["عدد السندات",vouchers.length],["إجمالي المبالغ",fmt(sum(vouchers.map((voucher)=>sum(voucher.parts.map(Number)))))],["عدد الأطراف",new Set(vouchers.map((voucher)=>voucher.partyId)).size]];
     } else if (report === "account_ledger") {
       const cashCodes=["1101","1102","1103"];
+      const primaryBranchId = snapshot.branches.find((branch) => branch.primary && !branch.off)?.id || activeBranches[0]?.id || "";
       const allMovements=[
-        ...(snapshot.ledger||[]).map((entry)=>({id:entry.id,date:entry.date,number:entry.id,source:"حركة خزينة",description:entry.text,account:cashCodes[entry.a],debit:Math.max(0,entry.amount),credit:Math.max(0,-entry.amount)})).filter((entry)=>Boolean(entry.account)),
-        ...(snapshot.journalEntries||[]).filter((entry)=>entry.status==="تمت").flatMap((entry)=>entry.lines.filter((line)=>!cashCodes.includes(line.account)).map((line,index)=>({id:entry.id+"-"+index,date:entry.date,number:entry.no,source:entry.source,description:line.note||entry.description,account:line.account,debit:Number(line.debit||0),credit:Number(line.credit||0)})))
+        ...(snapshot.ledger||[]).filter((entry)=>branchId==="all"||(entry.branchId||primaryBranchId)===branchId)
+          .map((entry)=>({id:entry.id,date:entry.date,number:entry.id,source:"حركة خزينة",description:entry.text,account:cashCodes[entry.a],debit:Math.max(0,entry.amount),credit:Math.max(0,-entry.amount)})).filter((entry)=>Boolean(entry.account)),
+        ...(snapshot.journalEntries||[]).filter((entry)=>entry.status==="تمت"&&(branchId==="all"||journalBranch(entry)===branchId))
+          .flatMap((entry)=>entry.lines.filter((line)=>!cashCodes.includes(line.account)).map((line,index)=>({id:entry.id+"-"+index,date:entry.date,number:entry.no,source:entry.source,description:line.note||entry.description,account:line.account,debit:Number(line.debit||0),credit:Number(line.credit||0)})))
       ];
       const values=allMovements.filter((entry)=>entry.account===accountCode).sort((a,b)=>a.date.localeCompare(b.date)||a.number.localeCompare(b.number));
       if(!accountCode){
@@ -4462,9 +4466,14 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
         summary=[["الحساب",(snapshot.financeAccounts||[]).find((entry)=>entry.code===accountCode)?.name||ACCOUNTS[cashIndex]||accountCode],["عدد الحركات",periodValues.length],["الرصيد الافتتاحي",fmt(cashOpening+sum(values.filter((entry)=>from&&entry.date<from).map((entry)=>entry.debit-entry.credit)))],["صافي حركة الفترة",fmt(sum(periodValues.map((entry)=>entry.debit-entry.credit)))],["الرصيد الختامي",fmt(balance)]];
       }
     } else if (report === "trial_balance") {
-      const postedEntries = (snapshot.journalEntries || []).filter((entry) => entry.status === "تمت");
+      const postedEntries = (snapshot.journalEntries || []).filter((entry) =>
+        entry.status === "تمت" && (branchId === "all" || journalBranch(entry) === branchId)
+      );
       const cashCodes = ["1101", "1102", "1103"];
-      const cashMovements = (snapshot.ledger || []).map((entry) => ({
+      const primaryBranchId = snapshot.branches.find((branch) => branch.primary && !branch.off)?.id || activeBranches[0]?.id || "";
+      const cashMovements = (snapshot.ledger || []).filter((entry) =>
+        branchId === "all" || (entry.branchId || primaryBranchId) === branchId
+      ).map((entry) => ({
         account: cashCodes[entry.a], date: entry.date,
         debit: Math.max(0, Number(entry.amount) || 0),
         credit: Math.max(0, -(Number(entry.amount) || 0))
@@ -4478,7 +4487,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
       const balances = activeLeafAccounts.map((account) => {
         const movements = allMovements.filter((line) => line.account === account.code);
         const cashIndex = cashCodes.indexOf(account.code);
-        const startingBalance = cashIndex >= 0
+        const startingBalance = cashIndex >= 0 && branchId === "all"
           ? Number(snapshot.balances[cashIndex] || 0) - sum((snapshot.ledger || []).filter((entry) => entry.a === cashIndex).map((entry) => Number(entry.amount) || 0))
           : 0;
         const opening = startingBalance + sum(movements.filter((line) => from && line.date < from).map((line) => line.debit - line.credit));
