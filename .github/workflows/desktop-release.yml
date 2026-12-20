@@ -123,7 +123,7 @@ jobs:
           Remove-Item -LiteralPath $resultFile -Force -ErrorAction SilentlyContinue
           $env:RRR_PORTABLE_SMOKE_TEST = "1"
           $env:RRR_PORTABLE_SMOKE_RESULT = $resultFile
-          $process = Start-Process -FilePath $portable.FullName -PassThru -NoNewWindow
+          $process = Start-Process -FilePath $portable.FullName -ArgumentList @("--rrr-smoke-test", "--rrr-smoke-result=$resultFile") -PassThru -NoNewWindow
           if (-not $process.WaitForExit(90000)) {
             Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
             throw "Portable application smoke test did not exit within 90 seconds."
