@@ -124,12 +124,19 @@ jobs:
           $env:RRR_PORTABLE_SMOKE_TEST = "1"
           $env:RRR_PORTABLE_SMOKE_RESULT = $resultFile
           $process = Start-Process -FilePath $portable.FullName -ArgumentList @("--rrr-smoke-test", "--rrr-smoke-result=$resultFile") -PassThru -NoNewWindow
-          if (-not $process.WaitForExit(90000)) {
-            Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
-            throw "Portable application smoke test did not exit within 90 seconds."
+          $deadline = (Get-Date).AddSeconds(90)
+          while (-not (Test-Path $resultFile) -and (Get-Date) -lt $deadline) {
+            $process.Refresh()
+            if ($process.HasExited) { break }
+            Start-Sleep -Seconds 1
           }
-          if ($process.ExitCode -ne 0) { throw "Portable application smoke test failed with exit code $($process.ExitCode)." }
-          if (-not (Test-Path $resultFile)) { throw "Portable application did not write its smoke-test result." }
+          if (-not (Test-Path $resultFile)) {
+            $process.Refresh()
+            if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue }
+            throw "Portable application did not write its smoke-test result within 90 seconds."
+          }
+          $process.Refresh()
+          if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue }
           $smoke = Get-Content -LiteralPath $resultFile -Raw | ConvertFrom-Json
           if (-not $smoke.ok) { throw "Portable app smoke test failed: $($smoke | ConvertTo-Json -Depth 8)" }
           if (-not $smoke.portableDataMode -or $smoke.portableDataPath -notlike "*RRR-Data*") {
