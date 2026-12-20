@@ -44,6 +44,7 @@ export default function ClothingCommerceScreen({ snapshot, onCommit, onNavigate 
   const sales = snapshot.docs.filter(x => x.name === "المبيعات" && x.sourceSystem === "clothing" && x.branchId === branchId);
   const returns = snapshot.docs.filter(x => x.name === "مرتجع مبيعات" && x.sourceSystem === "clothing" && x.branchId === branchId);
   const clothingOrders = snapshot.deliveryOrders.filter(x => x.sourceSystem === "clothing");
+  const clothingCapitalMovements = snapshot.capitalMovements.filter(x => x.sourceSystem === "clothing");
   const revenue = sales.reduce((n,x)=>n+x.total,0) - returns.reduce((n,x)=>n+x.total,0);
   const cost = sales.reduce((n,x)=>n+x.cart.reduce((a,l)=>a+l.q*l.cost,0),0) - returns.reduce((n,x)=>n+x.cart.reduce((a,l)=>a+l.q*l.cost,0),0);
   const expenses = snapshot.expenses.filter(x=>x.kind==="مصروف" && (x as typeof x & {sourceSystem?:string}).sourceSystem==="clothing").reduce((n,x)=>n+x.amount,0);
@@ -91,7 +92,7 @@ export default function ClothingCommerceScreen({ snapshot, onCommit, onNavigate 
     const amount=Number(capitalAmount);
     if (!Number.isFinite(amount)||amount<=0) return window.alert("أدخل مبلغًا صحيحًا.");
     setBusy(true); setMessage("");
-    try { await onCommit("capital.move",{kind:capitalKind,amount,account:Number(capitalAccount),note:capitalNote});setCapitalAmount("");setCapitalNote(""); }
+    try { await onCommit("capital.move",{kind:capitalKind,amount,account:Number(capitalAccount),note:capitalNote,sourceSystem:"clothing"});setCapitalAmount("");setCapitalNote(""); }
     catch (error) { setMessage(getUserFacingError(error, "تعذر تسجيل حركة رأس المال.")); }
     finally {setBusy(false);}
   };
@@ -175,7 +176,7 @@ export default function ClothingCommerceScreen({ snapshot, onCommit, onNavigate 
       <section className="erp-panel"><header className="erp-panel-heading"><h2>{viewMode === "cashier" ? "العروض المتاحة للكاشير" : "العروض المسجلة"}</h2></header><div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>العرض</th><th>الخصم</th><th>النطاق</th><th>المدة</th><th>الحالة</th><th></th></tr></thead><tbody>{(viewMode === "cashier" ? activePromotions : snapshot.clothingPromotions).map(p=><tr key={p.id}><td>{p.name}</td><td>{p.kind==="p"?p.value+"%":formatMoney(p.value)}</td><td>{p.target==="all"?"كل المنتجات":p.target==="category"?p.targetId:snapshot.items.find(x=>x.id===p.targetId)?.n}</td><td>{p.startsAt} — {p.endsAt}</td><td>{p.active?"مفعّل":"متوقف"}</td><td>{viewMode === "management" ? <button className="erp-action danger" onClick={()=>void deletePromotion(p.id)}>حذف</button> : "يطبق تلقائيًا عند اختيار الصنف"}</td></tr>)}</tbody></table></div></section>
     </>}
     {tab==="capital" && <>
-      <div className="erp-summary-grid"><article className="erp-summary"><small>رأس المال المضاف</small><b>{formatMoney(snapshot.capitalMovements.filter(x=>x.kind==="إضافة").reduce((n,x)=>n+x.amount,0))}</b></article><article className="erp-summary"><small>المسحوبات</small><b>{formatMoney(snapshot.capitalMovements.filter(x=>x.kind==="سحب").reduce((n,x)=>n+x.amount,0))}</b></article><article className="erp-summary"><small>صافي الربح التقديري</small><b>{formatMoney(netProfit)}</b></article></div>
+      <div className="erp-summary-grid"><article className="erp-summary"><small>رأس المال المضاف</small><b>{formatMoney(clothingCapitalMovements.filter(x=>x.kind==="إضافة").reduce((n,x)=>n+x.amount,0))}</b></article><article className="erp-summary"><small>المسحوبات</small><b>{formatMoney(clothingCapitalMovements.filter(x=>x.kind==="سحب").reduce((n,x)=>n+x.amount,0))}</b></article><article className="erp-summary"><small>صافي الربح التقديري</small><b>{formatMoney(netProfit)}</b></article></div>
       <section className="erp-panel"><header className="erp-panel-heading"><h2>حد الخصم المسموح للكاشير</h2><small>أي خصم أعلى من النسبة يتطلب اعتماد مدير من شاشة الكاشير.</small></header><div className="erp-form-grid"><label className="erp-field"><span>الحد الأقصى للخصم (%)</span><input type="number" min="0" max="100" step=".5" value={discountLimit} onChange={e=>setDiscountLimit(e.target.value)}/></label></div><div className="erp-form-actions"><button className="erp-action primary" onClick={()=>void saveDiscountLimit()}>حفظ حد الخصم</button></div></section><section className="erp-panel"><header className="erp-panel-heading"><h2>حركة رأس المال</h2></header><div className="erp-form-grid">
         <label className="erp-field"><span>نوع الحركة</span><select value={capitalKind} onChange={e=>setCapitalKind(e.target.value as "إضافة"|"سحب")}><option>إضافة</option><option>سحب</option></select></label>
         <label className="erp-field"><span>المبلغ</span><input type="number" min=".01" step=".01" value={capitalAmount} onChange={e=>setCapitalAmount(e.target.value)}/></label>
@@ -183,7 +184,7 @@ export default function ClothingCommerceScreen({ snapshot, onCommit, onNavigate 
         <label className="erp-field"><span>البيان</span><input value={capitalNote} onChange={e=>setCapitalNote(e.target.value)}/></label>
       </div><div className="erp-form-actions"><button className="erp-action primary" disabled={busy} onClick={moveCapital}>تسجيل الحركة</button></div></section>
       <section className="erp-panel"><header className="erp-panel-heading"><h2>ربحية نشاط الملابس</h2><small>محسوبة من فواتير الملابس المرتبطة بالنشاط والفرع الحالي فقط؛ المصروفات تخصم فقط إذا كانت موسومة على نشاط الملابس.</small></header><div className="erp-table-wrap"><table className="erp-table"><tbody><tr><th>صافي المبيعات</th><td>{formatMoney(revenue)}</td></tr><tr><th>تكلفة البضاعة المباعة بعد المرتجعات</th><td>{formatMoney(cost)}</td></tr><tr><th>مجمل الربح</th><td>{formatMoney(grossProfit)}</td></tr><tr><th>المصروفات المسجلة</th><td>{formatMoney(expenses)}</td></tr><tr><th>صافي الربح التقديري</th><td><b>{formatMoney(netProfit)}</b></td></tr></tbody></table></div></section>
-      <section className="erp-panel"><header className="erp-panel-heading"><h2>سجل رأس المال</h2></header><div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>التاريخ</th><th>الحركة</th><th>المبلغ</th><th>الحساب</th><th>البيان</th></tr></thead><tbody>{snapshot.capitalMovements.map(x=><tr key={x.id}><td>{x.date}</td><td>{x.kind}</td><td>{formatMoney(x.amount)}</td><td>{["الخزينة","البنك","المحفظة"][x.account]}</td><td>{x.note}</td></tr>)}</tbody></table></div></section>
+      <section className="erp-panel"><header className="erp-panel-heading"><h2>سجل رأس المال</h2></header><div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>التاريخ</th><th>الحركة</th><th>المبلغ</th><th>الحساب</th><th>البيان</th></tr></thead><tbody>{clothingCapitalMovements.map(x=><tr key={x.id}><td>{x.date}</td><td>{x.kind}</td><td>{formatMoney(x.amount)}</td><td>{["الخزينة","البنك","المحفظة"][x.account]}</td><td>{x.note}</td></tr>)}</tbody></table></div></section>
     </>}
   </div>;
 }

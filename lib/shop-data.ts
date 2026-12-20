@@ -105,7 +105,7 @@ export type ERPTask = {
 };
 export type DeliveryOrder = { id: string; code: string; partyId: string; phone: string; address: string; branchId: string; lines: InvoiceLine[]; shippingFee: number; discountTotal?: number; total: number; sourceSystem?: string; status: "جديد" | "قيد التجهيز" | "خرج للشحن" | "تم التسليم" | "ملغي"; invoiceId?: string; company: string; trackingNo: string; notes: string; createdAt: string; };
 export type ClothingPromotion = { id: string; name: string; kind: "p" | "v"; value: number; target: "all" | "category" | "item"; targetId: string; startsAt: string; endsAt: string; active: boolean; };
-export type CapitalMovement = { id: string; date: string; kind: "إضافة" | "سحب"; amount: number; account: AccountIndex; note: string; };
+export type CapitalMovement = { id: string; date: string; kind: "إضافة" | "سحب"; amount: number; account: AccountIndex; note: string; sourceSystem?: string; };
 export type CashierShift = {
   id: string; code?: string; cashier: string; branchId: string; openingCash: number; openedAt: string;
   status: "مفتوحة" | "مغلقة"; closedAt?: string; closingCash?: number;
@@ -1730,7 +1730,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const sign = kind === "إضافة" ? 1 : -1;
       if (sign < 0 && state.balances[account] < amount) throw new Error("رصيد الحساب لا يكفي للسحب.");
       state.balances[account] += sign * amount;
-      state.capitalMovements.unshift({ id: operation.id, date: today(), kind, amount, account: account as AccountIndex, note: String(payload.note || "").trim() });
+      state.capitalMovements.unshift({ id: operation.id, date: today(), kind, amount, account: account as AccountIndex, note: String(payload.note || "").trim(), ...(payload.sourceSystem === "clothing" ? { sourceSystem: "clothing" } : {}) });
       const cashCode = ["1101", "1102", "1103"][account];
       const capitalCode = "3101";
       if (!state.financeAccounts.some((entry) => entry.code === cashCode && entry.active) || !state.financeAccounts.some((entry) => entry.code === capitalCode && entry.active)) throw new Error("حساب النقدية أو رأس المال غير موجود في دليل الحسابات.");

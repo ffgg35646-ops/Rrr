@@ -206,3 +206,16 @@ test("clothing cashier face exposes sale, return, shipping, and promotions while
   assert.match(management, /viewMode === "cashier" \? activePromotions : snapshot\.clothingPromotions/);
   assert.match(management, /viewMode === "management" && <><th>شركة الشحن/);
 });
+
+
+test("clothing capital movements are tagged to the clothing activity", () => {
+  let state = createDefaultSnapshot();
+  state = applyShopOperation(state, op("capital.move", {
+    kind: "إضافة", amount: 500, account: 0, note: "رأس مال محل الملابس", sourceSystem: "clothing"
+  }, "clothing-capital-add"));
+  assert.equal(state.capitalMovements[0].sourceSystem, "clothing");
+  state = applyShopOperation(state, op("capital.move", {
+    kind: "إضافة", amount: 250, account: 0, note: "رأس مال عام"
+  }, "general-capital-add"));
+  assert.equal(state.capitalMovements.find(x => x.id === "general-capital-add").sourceSystem, undefined);
+});
