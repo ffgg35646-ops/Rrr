@@ -104,8 +104,8 @@ export type ERPTask = {
   comments: ERPTaskComment[]; createdAt: string; updatedAt: string;
 };
 export type DeliveryOrder = { id: string; code: string; partyId: string; phone: string; address: string; branchId: string; lines: InvoiceLine[]; shippingFee: number; discountTotal?: number; total: number; sourceSystem?: string; status: "جديد" | "قيد التجهيز" | "خرج للشحن" | "تم التسليم" | "ملغي"; invoiceId?: string; company: string; trackingNo: string; notes: string; createdAt: string; };
-export type ClothingPromotion = { id: string; name: string; kind: "p" | "v"; value: number; target: "all" | "category" | "item"; targetId: string; startsAt: string; endsAt: string; active: boolean; };
-export type CapitalMovement = { id: string; date: string; kind: "إضافة" | "سحب"; amount: number; account: AccountIndex; note: string; };
+export type ClothingPromotion = { id: string; name: string; kind: "p" | "v"; value: number; target: "all" | "category" | "item"; targetId: string; startsAt: string; endsAt: string; active: boolean; sourceSystem?: string; };
+export type CapitalMovement = { id: string; date: string; kind: "إضافة" | "سحب"; amount: number; account: AccountIndex; note: string; sourceSystem?: string; };
 export type CashierShift = {
   id: string; code?: string; cashier: string; branchId: string; openingCash: number; openedAt: string;
   status: "مفتوحة" | "مغلقة"; closedAt?: string; closingCash?: number;
@@ -1627,12 +1627,14 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!state.branches.some((x) => x.id === branchId && !x.off)) throw new Error("اختر فرعًا نشطًا.");
       let gross = 0;
       let discountTotal = 0;
-      const sourceSystem = input.sourceSystem === "clothing" ? "clothing" : undefined;
+      const requestedSourceSystem = String(input.sourceSystem || "clothing").trim();
+      if (!/^[a-z0-9][a-z0-9-]{0,63}$/i.test(requestedSourceSystem)) throw new Error("مجال طلب الشحن غير صحيح.");
+      const sourceSystem = requestedSourceSystem;
       const promotionDate = today();
       const lines = input.lines.map((line) => {
         const item = findItem(state, line.itemId);
         const variant = line.variantId ? item.variants?.find((x) => x.id === line.variantId && !x.off) : undefined;
-        if (item.variants?.length && !variant) throw new Error("حدد المقاس واللون لكل صنف ملابس.");
+        if (item.variants?.length && !variant) throw new Error("حدد خاصية الصنف المطلوبة قبل إنشاء طلب الشحن.");
         requirePositive(Number(line.q), "الكمية");
         const quantity = Number(line.q);
         const price = Number(variant?.price ?? item.price);
@@ -1641,9 +1643,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const available = variant ? Number(variant.stock[branchId] || 0) : Number(item.stock[branchId] || 0);
         if (available < quantity) throw new Error("المخزون لا يكفي لطلب الشحن: " + item.n);
         gross += quantity * price;
-        if (sourceSystem === "clothing") {
+        {
           const bestDiscount = state.clothingPromotions
-            .filter((promotion) => promotion.active && promotion.startsAt <= promotionDate && promotion.endsAt >= promotionDate &&
+            .filter((promotion) => (String(promotion.sourceSystem || "") === sourceSystem || ((sourceSystem === "clothing-commerce" || sourceSystem === "clothing") && (String(promotion.sourceSystem || "") === "clothing" || !String(promotion.sourceSystem || "")))) && promotion.active && promotion.startsAt <= promotionDate && promotion.endsAt >= promotionDate &&
               (promotion.target === "all" || (promotion.target === "category" && promotion.targetId === item.cat) ||
                 (promotion.target === "item" && promotion.targetId === item.id)))
             .reduce((best, promotion) => Math.max(best, Math.min(price,
@@ -1707,7 +1709,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (input.target === "category" && !state.categories.includes(input.targetId)) throw new Error("التصنيف المحدد غير موجود.");
       if (input.target === "item" && !state.items.some((x) => x.id === input.targetId)) throw new Error("الصنف المحدد غير موجود.");
       if (!input.startsAt || !input.endsAt || input.endsAt < input.startsAt) throw new Error("راجع تاريخ بداية ونهاية العرض.");
-      const clean = { ...input, id: String(input.id || operation.id), name: String(input.name).trim(), value, active: input.active !== false };
+      const sourceSystem = String(input.sourceSystem || "clothing").trim();
+      if (!/^[a-z0-9][a-z0-9-]{0,63}$/i.test(sourceSystem)) throw new Error("مجال العرض غير صحيح.");
+      const clean = { ...input, id: String(input.id || operation.id), name: String(input.name).trim(), value, active: input.active !== false, sourceSystem };
       const index = state.clothingPromotions.findIndex((x) => x.id === clean.id);
       if (index >= 0) state.clothingPromotions[index] = clean; else state.clothingPromotions.unshift(clean);
       break;
@@ -1730,7 +1734,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const sign = kind === "إضافة" ? 1 : -1;
       if (sign < 0 && state.balances[account] < amount) throw new Error("رصيد الحساب لا يكفي للسحب.");
       state.balances[account] += sign * amount;
-      state.capitalMovements.unshift({ id: operation.id, date: today(), kind, amount, account: account as AccountIndex, note: String(payload.note || "").trim() });
+      const sourceSystem = String(payload.sourceSystem || "").trim();
+      if (sourceSystem && !/^[a-z0-9][a-z0-9-]{0,63}$/i.test(sourceSystem)) throw new Error("مجال حركة رأس المال غير صحيح.");
+      state.capitalMovements.unshift({ id: operation.id, date: today(), kind, amount, account: account as AccountIndex, note: String(payload.note || "").trim(), ...(sourceSystem ? { sourceSystem } : {}) });
       const cashCode = ["1101", "1102", "1103"][account];
       const capitalCode = "3101";
       if (!state.financeAccounts.some((entry) => entry.code === cashCode && entry.active) || !state.financeAccounts.some((entry) => entry.code === capitalCode && entry.active)) throw new Error("حساب النقدية أو رأس المال غير موجود في دليل الحسابات.");
@@ -5354,7 +5360,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           const basePrice = isSale
             ? Number(selectedUnit.id ? (item.units || []).find((unit) => unit.id === selectedUnit.id)?.price ?? Number(variant?.price ?? item.price) * unitFactor : Number(variant?.price ?? item.price))
             : Number(variant?.cost ?? item.cost) * unitFactor;
+          const saleSourceSystem = String(doc.sourceSystem || "clothing");
           const promotion = isSale ? state.clothingPromotions.filter((offer) =>
+            (String(offer.sourceSystem || "") === saleSourceSystem || ((saleSourceSystem === "clothing-commerce" || saleSourceSystem === "clothing") && (String(offer.sourceSystem || "") === "clothing" || !String(offer.sourceSystem || "")))) &&
             offer.active && offer.startsAt <= String(doc.date || today()) && offer.endsAt >= String(doc.date || today()) &&
             (offer.target === "all" || (offer.target === "category" && offer.targetId === item.cat) || (offer.target === "item" && offer.targetId === item.id))
           ).sort((a, b) =>
@@ -5407,9 +5415,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         }));
       if (doc.deliveryOrderId && !validDeliveryInvoiceLink) throw new Error("فاتورة الشحن لا تطابق طلبًا مسلّمًا ومعتمدًا.");
       const configuredLimit = Number(state.systemSettings.preferences?.cashierDiscountLimitPercent ?? 10);
-      // Only the promotion discount persisted on a delivered server-side clothing order
-      // is exempt. A clothing label alone cannot turn manual discounts into promotions.
-      const verifiedPromotionDiscount = isSale && !isReturn && validDeliveryInvoiceLink && doc.sourceSystem === "clothing"
+      // Only the promotion discount persisted on a server-linked delivered order
+      // is exempt. A caller-supplied activity tag alone cannot turn manual discounts into promotions.
+      const verifiedPromotionDiscount = isSale && !isReturn && validDeliveryInvoiceLink && Boolean(doc.sourceSystem)
         ? Number(linkedDeliveryOrder?.discountTotal || 0)
         : 0;
       const manualDiscount = Math.max(0, discount - verifiedPromotionDiscount);

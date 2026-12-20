@@ -101,7 +101,7 @@ const common = ["المبيعات", "إضافة فاتورة", "المخزون",
 const systemDefinitions: Array<{ key: string; name: string; target: string; pages: string[] }> = [
   { key: "cashier", name: "نظام الكاشير", target: "نظام الكاشير", pages: ["نظام الكاشير", "نقاط البيع", "الورديات", "المخزون", "المنتجات", "المبيعات", "مركز التقارير"] },
   { key: "restaurant", name: "نظام إدارة المطاعم", target: "نظام إدارة المطاعم", pages: ["نظام إدارة المطاعم", "نقاط البيع", "الورديات", "المخزون", "المنتجات", "المشتريات", "العملاء والموردون", "الخزينة", "المصروفات والإيرادات", "مركز التقارير"] },
-  { key: "clothing-commerce", name: "نظام إدارة الملابس", target: "نظام إدارة الملابس", pages: ["نظام إدارة الملابس", "إدارة نشاط الملابس", ...common, "نقاط البيع", "المشتريات", "مرتجع مبيعات"] },
+  { key: "clothing-commerce", name: "نظام إدارة الملابس", target: "نظام إدارة الملابس", pages: ["نظام إدارة الملابس", "إدارة نشاط الملابس", ...common, "نقاط البيع", "المشتريات", "مرتجع مبيعات", "مرتجع مشتريات", "إضافة طلب شراء", "إضافة مورد", "إضافة عملية دفع عميل", "كشف حساب تفصيلي", "المالية والمحاسبة", "مركز الاستعلامات"] },
   { key: "clinic", name: "نظام إدارة العيادات", target: "نظام إدارة العيادات", pages: ["نظام إدارة العيادات", ...common, "نقاط البيع"] },
   { key: "teachers", name: "مجال المدرسين", target: "نظام إدارة المدرسين", pages: ["نظام إدارة المدرسين", "نظام إدارة الموارد البشرية (HRMS)", "العملاء والموردون", "إضافة عميل", "المشاريع والمهام", "الموافقات", "مركز التقارير"] },
   { key: "supermarket", name: "مجال السوبر ماركت", target: "نظام إدارة السوبر ماركت", pages: ["نظام إدارة السوبر ماركت", "نظام الكاشير", "نقاط البيع", "المخزون", "المنتجات", "المبيعات", "إضافة فاتورة", "المشتريات", "إضافة طلب شراء", "العملاء والموردون", "الخزينة", "المصروفات والإيرادات", "مركز التقارير"] },
@@ -136,6 +136,30 @@ const systemDefinitions: Array<{ key: string; name: string; target: string; page
   { key: "watches-accessories", name: "ساعات ونظارات وإكسسوارات", target: "نظام الكاشير", pages: ["نظام الكاشير", ...common, "نقاط البيع", "المشتريات"] },
   { key: "other-business", name: "نشاط تاني / نشاطي مش موجود", target: "إدارة الأعمال", pages: ["إدارة العملاء والصفقات", ...common, "المشاريع والمهام"] }
 ];
+
+const sharedBusinessPages = [
+  "نقاط البيع", "المبيعات", "إضافة فاتورة", "مرتجع مبيعات", "عروض الأسعار",
+  "المنتجات", "المشتريات", "مرتجع مشتريات", "إضافة طلب شراء", "إضافة مورد",
+  "العملاء والموردون", "إضافة عميل", "إضافة عملية دفع عميل", "السداد",
+  "الورديات", "الخزينة", "المصروفات والإيرادات", "المالية والمحاسبة",
+  "مركز التقارير", "تقارير المبيعات", "مركز الاستعلامات"
+];
+const inventoryBusinessKeys = new Set([
+  "cashier", "restaurant", "clothing-commerce", "clinic", "supermarket",
+  "farms", "factories", "pharmacy", "computer-shop", "spare-parts",
+  "mobile-electronics", "home-electrical", "building-materials",
+  "cosmetics-perfumes", "car-parts", "bookstores", "computers-laptops",
+  "electrical-lighting", "tools-hardware", "paints", "furniture",
+  "detergents-plastics", "toys-gifts", "medical-supplies", "agri-supplies",
+  "motorcycle-parts", "watches-accessories", "other-business"
+]);
+const inventoryBusinessPages = ["المخزون", "تقارير المخزون", "تحويلات بين الفروع", "مخزون أول المدة", "الجرد", "تسوية سريعة", "التوالف والهالك", "ملصقات الباركود"];
+// Every activity receives the cashier, sales, returns, receivables, supplier and finance entry points.
+// Stock and warehouse tools are also assigned to every physical-goods and production activity.
+for (const system of systemDefinitions) {
+  const goodsPages = inventoryBusinessKeys.has(system.key) ? inventoryBusinessPages : [];
+  system.pages = [...new Set([...system.pages, ...sharedBusinessPages, ...goodsPages])];
+}
 
 export const DEFAULT_PLATFORM_CATALOG: PlatformCatalog = {
   pages: pageEntries,

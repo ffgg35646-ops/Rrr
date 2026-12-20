@@ -1,11 +1,13 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { getUserFacingError } from "@/lib/user-facing-error";
 import { printDocument, saveDocumentPdf } from "@/lib/desktop-print";
 import type { ShopSnapshot } from "@/lib/shop-data";
 import { buildBusinessSystemReport } from "@/lib/business-system-reports";
 import { getSpecializedWorkflowActions, getSpecializedWorkflowNextStep, type WorkflowAction } from "@/lib/business-workflow-actions";
+import { getBusinessDomainSourceKey } from "@/lib/business-domain";
+import CommerceOperationsScreen from "@/components/clothing-commerce-screen";
 
 type Field = { key: string; label: string; type?: string; options?: string[] };
 type Module = { key: string; label: string };
@@ -227,7 +229,8 @@ type Props = { page: string; snapshot: ShopSnapshot; onCommit: (type: string, pa
 
 export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavigate, allowedSystemKeys }: Props) {
   const selected = systems.find((system) => system.name === page);
-  const [activeModule, setActiveModule] = useState("");
+  const selectedSystemKey = selected?.key || "";
+  const [activeModule, setActiveModule] = useState(selected?.modules[0]?.key || "");
   const [editing, setEditing] = useState<RecordRow | null>(null);
   const [form, setForm] = useState<Record<string, string>>({});
   const [query, setQuery] = useState("");
@@ -249,6 +252,16 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   const [reportFrom, setReportFrom] = useState("");
   const [reportTo, setReportTo] = useState("");
   const [reportSection, setReportSection] = useState("all");
+  const [capitalKind, setCapitalKind] = useState<"إضافة" | "سحب">("إضافة");
+  const [capitalAmount, setCapitalAmount] = useState("");
+  const [capitalAccount, setCapitalAccount] = useState("0");
+  const [capitalNote, setCapitalNote] = useState("");
+  const [cashierDiscountLimit, setCashierDiscountLimit] = useState(String(snapshot.systemSettings.preferences?.cashierDiscountLimitPercent ?? 10));
+  const [adminCommerceTab, setAdminCommerceTab] = useState<"shipping" | "offers">("offers");
+  useEffect(() => {
+    setActiveModule(selectedSystemKey ? "module-01" : "");
+    setEditing(null); setForm({}); setQuery(""); setOrderLines([]); setAdminCommerceTab("offers");
+  }, [selectedSystemKey]);
   const allData = snapshot.businessSystems && typeof snapshot.businessSystems === "object"
     ? snapshot.businessSystems as Record<string, Record<string, RecordRow[]>>
     : {};
@@ -359,6 +372,66 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     expense: financeEntries.filter((entry) => entry.kind === "مصروف").reduce((sum, entry) => sum + entry.amount, 0),
     journals: selected ? snapshot.journalEntries.filter((entry) => entry.source === "نظام متخصص: " + selected.key && entry.status === "تمت").length : 0
   }), [financeEntries, selected, snapshot.journalEntries]);
+  const activityScopeKey = getBusinessDomainSourceKey(snapshot.businessDomainKey || selected?.key, snapshot.businessDomainName);
+  const matchesActivityScope = (value: unknown) => String(value || "") === activityScopeKey || (activityScopeKey === "clothing-commerce" && String(value || "") === "clothing");
+  const domainCapitalMovements = selected ? snapshot.capitalMovements.filter((movement) => matchesActivityScope(movement.sourceSystem)) : [];
+  const domainSales = selected ? snapshot.docs.filter((doc) => doc.name === "المبيعات" && matchesActivityScope(doc.sourceSystem)) : [];
+  const domainReturns = selected ? snapshot.docs.filter((doc) => doc.name === "مرتجع مبيعات" && matchesActivityScope(doc.sourceSystem)) : [];
+  const salesRevenue = domainSales.reduce((sum, doc) => sum + Number(doc.total || 0), 0) - domainReturns.reduce((sum, doc) => sum + Number(doc.total || 0), 0);
+  const salesCost = domainSales.reduce((sum, doc) => sum + doc.cart.reduce((lineSum, line) => lineSum + Number(line.q || 0) * Number(line.cost || 0), 0), 0) -
+    domainReturns.reduce((sum, doc) => sum + doc.cart.reduce((lineSum, line) => lineSum + Number(line.q || 0) * Number(line.cost || 0), 0), 0);
+  const domainProfit = domainSales.length ? salesRevenue - salesCost - financeSummary.expense : financeSummary.income - financeSummary.expense;
+  const domainProfitLabel = domainSales.length ? "صافي الربح التقديري" : "صافي الحركة المالية";
+  const inventoryManagementKeys = new Set(["cashier","restaurant","clothing-commerce","clinic","supermarket","farms","factories","pharmacy","computer-shop","spare-parts","mobile-electronics","home-electrical","building-materials","cosmetics-perfumes","car-parts","bookstores","computers-laptops","electrical-lighting","tools-hardware","paints","furniture","detergents-plastics","toys-gifts","medical-supplies","agri-supplies","motorcycle-parts","watches-accessories","other-business"]);
+  const procurementManagementKeys = new Set(systems.map((system) => system.key));
+  const shippingManagementKeys = new Set(["cashier","clothing-commerce","supermarket","farms","factories","pharmacy","computer-shop","spare-parts","mobile-electronics","home-electrical","building-materials","cosmetics-perfumes","car-parts","bookstores","computers-laptops","electrical-lighting","tools-hardware","paints","furniture","detergents-plastics","toys-gifts","medical-supplies","agri-supplies","motorcycle-parts","watches-accessories","other-business"]);
+  const effectiveAdminCommerceTab = selected && shippingManagementKeys.has(selected.key) ? adminCommerceTab : "offers";
+  const managementLinks = selected ? [
+    { label: "وجه الكاشير", page: "نقاط البيع", description: "البيع بالأسعار المعتمدة والخصومات والمرتجعات والعروض." },
+    { label: "المبيعات والمرتجعات", page: "المبيعات", description: "فواتير البيع وإصدار المرتجعات وربطها بالعميل." },
+    { label: "العملاء وحسابات الآجل", page: "العملاء والموردون", description: "أرصدة العملاء وحدود الائتمان والمتبقي على الحسابات." },
+    { label: "تحصيل حسابات الآجل", page: "إضافة عملية دفع عميل", description: "تسجيل دفعات العملاء وربطها بالفواتير المستحقة." },
+    ...(inventoryManagementKeys.has(selected.key) ? [
+      { label: selected.key === "clothing-commerce" ? "المخزن" : "المخزون", page: "المخزون", description: "أرصدة الأصناف وحركات الاستلام والصرف والجرد." },
+      { label: selected.key === "clothing-commerce" ? "الأصناف والمقاسات" : "الأصناف والخصائص", page: "المنتجات", description: "تعريف الأصناف والخدمات والأسعار والخصائص والمتغيرات." }
+    ] : [{ label: "الأصناف والخدمات", page: "المنتجات", description: "إدارة الخدمات والبنود التي يتم بيعها أو تحصيلها." }]),
+    ...(procurementManagementKeys.has(selected.key) ? [
+      { label: "الموردون والمشتريات", page: "العملاء والموردون", description: "إدارة الموردين وأرصدتهم ومتابعة المشتريات." },
+      { label: "إضافة مورد", page: "إضافة مورد", description: "تسجيل مورد جديد وبياناته التجارية والمالية." },
+      { label: "المشتريات", page: "المشتريات", description: "فواتير الشراء والمرتجعات وأوامر الشراء." }
+    ] : []),
+    { label: "المالية والمصروفات", page: "المالية والمحاسبة", description: "متابعة الحسابات والمصروفات والقيود المالية." },
+    { label: "التقارير", page: "مركز التقارير", description: "تقارير النشاط والمبيعات والحركة المالية." }
+  ] : [];
+  const saveCapitalMovement = async () => {
+    if (!selected) return;
+    const amount = Math.round(Number(capitalAmount) * 100) / 100;
+    const account = Number(capitalAccount);
+    if (!Number.isFinite(amount) || amount <= 0 || !Number.isInteger(account) || account < 0 || account > 2) {
+      setMessage("أدخل مبلغ رأس مال صحيحًا واختر الحساب المالي.");
+      return;
+    }
+    setBusy(true); setMessage("");
+    try {
+      await onCommit("capital.move", { kind: capitalKind, amount, account, note: capitalNote.trim(), sourceSystem: activityScopeKey });
+      setCapitalAmount(""); setCapitalNote("");
+      setMessage("تم تسجيل حركة رأس المال وربطها بمجال " + selected.name + ".");
+    } catch (error) { setMessage(getUserFacingError(error, "تعذر تسجيل حركة رأس المال.")); }
+    finally { setBusy(false); }
+  };
+  const saveCashierDiscountLimit = async () => {
+    const percent = Number(cashierDiscountLimit);
+    if (!Number.isFinite(percent) || percent < 0 || percent > 100) {
+      setMessage("حد الخصم يجب أن يكون بين 0 و100٪.");
+      return;
+    }
+    setBusy(true); setMessage("");
+    try {
+      await onCommit("cashier.discount.limit", { percent });
+      setMessage("تم حفظ حد الخصم المسموح للكاشير.");
+    } catch (error) { setMessage(getUserFacingError(error, "تعذر حفظ حد الخصم.")); }
+    finally { setBusy(false); }
+  };
   const filteredRows = useMemo(() => rows.filter((row) => !query || Object.values(row).some((value) => String(value ?? "").toLowerCase().includes(query.toLowerCase()))), [rows, query]);
   const isReportModule = Boolean(activeModuleDef && /تقارير|التقارير/.test(activeModuleDef.label));
   const liveReport = useMemo(() => {
@@ -595,7 +668,55 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   return <div className="erp-workspace">
     <section className="erp-panel"><div className="erp-page-title"><div><span>{selected.english}</span><h1>{selected.name}</h1></div><button type="button" className="erp-action secondary" onClick={() => onNavigate("دليل الأنظمة")}>دليل الأنظمة</button></div><p className="erp-muted">{selected.description}</p>{selected.note && <p className="erp-message">{selected.note}</p>}</section>
     <section className="erp-panel"><h2>أقسام النظام</h2><div className="erp-tabs">{selected.modules.map((item) => <button type="button" key={item.key} className={"erp-tab " + (activeModule === item.key ? "active" : "")} onClick={() => { setActiveModule(item.key); setEditing(null); setForm({}); setOrderLines([]); setDraftItemCode(""); setCertificateToPrint(null); setOrderToPrint(null); setKitchenToPrint(null); setQuery(""); setMessage(""); }}>{item.label} <small>({(allData[selected.key]?.[item.key] || []).length})</small></button>)}</div></section>
-    {activeModuleDef?.key === "module-01" && <section className="erp-panel"><h2>ملخص النشاط</h2><div className="erp-summary-grid">{dashboardStats.map((stat) => <article className="erp-summary" key={stat.label}><small>{stat.label}</small><strong>{stat.count}</strong><span className="erp-muted">إجمالي السجلات · {stat.total.toLocaleString("en-US")}</span></article>)}</div><h3>الملخص المالي المرتبط بالخزينة</h3><div className="erp-summary-grid"><article className="erp-summary"><small>الإيرادات المحصلة</small><strong>{financeSummary.income.toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</strong></article><article className="erp-summary"><small>المصروفات المسجلة</small><strong>{financeSummary.expense.toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</strong></article><article className="erp-summary"><small>صافي الحركة</small><strong>{(financeSummary.income-financeSummary.expense).toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</strong></article><article className="erp-summary"><small>القيود المرحلة</small><strong>{financeSummary.journals}</strong></article></div><p className="erp-muted">تُسجل الحركات المالية هنا تلقائيًا في الخزينة والمصروفات والإيرادات والقيود المحاسبية. اختر أي قسم بالأعلى لإدارة سجلات النشاط.</p></section>}
+    {activeModuleDef?.key === "module-01" && <section className="erp-panel">
+      <h2>ملخص النشاط</h2>
+      <div className="erp-summary-grid">{dashboardStats.map((stat) => <article className="erp-summary" key={stat.label}><small>{stat.label}</small><strong>{stat.count}</strong><span className="erp-muted">إجمالي السجلات · {stat.total.toLocaleString("en-US")}</span></article>)}</div>
+      <h3>الملخص المالي المرتبط بالخزينة</h3>
+      <div className="erp-summary-grid">
+        <article className="erp-summary"><small>الإيرادات المحصلة</small><strong>{financeSummary.income.toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</strong></article>
+        <article className="erp-summary"><small>المصروفات المسجلة</small><strong>{financeSummary.expense.toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</strong></article>
+        <article className="erp-summary"><small>{domainProfitLabel}</small><strong>{domainProfit.toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</strong></article>
+        <article className="erp-summary"><small>القيود المرحلة</small><strong>{financeSummary.journals}</strong></article>
+      </div>
+      <p className="erp-muted">تُسجل الحركات المالية في الخزينة والمصروفات والإيرادات والقيود المحاسبية، وتُعرض النتائج وفق سجلات المجال الحالي.</p>
+      <section className="erp-panel">
+        <header className="erp-panel-heading"><h3>وجه الإدارة</h3><small>الأقسام المشتركة متاحة لكل مجال، مع إظهار وظائف المخزون والمشتريات للأنشطة التي تتعامل مع الأصناف.</small></header>
+        <div className="erp-summary-grid">{managementLinks.map((link) => <article className="erp-summary" key={link.page + link.label}>
+          <b>{link.label}</b><small>{link.description}</small>
+          <button type="button" className="erp-action secondary" onClick={() => onNavigate(link.page)}>فتح القسم</button>
+        </article>)}</div>
+      </section>
+      <section className="erp-panel">
+        <header className="erp-panel-heading"><h3>رأس المال والأرباح</h3><small>حركات رأس المال معزولة حسب المجال، بينما يظل أثر النقدية والقيود متصلًا بالحسابات المشتركة.</small></header>
+        <div className="erp-summary-grid">
+          <article className="erp-summary"><small>رأس المال المضاف</small><strong>{domainCapitalMovements.filter((movement) => movement.kind === "إضافة").reduce((sum, movement) => sum + movement.amount, 0).toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</strong></article>
+          <article className="erp-summary"><small>المسحوبات</small><strong>{domainCapitalMovements.filter((movement) => movement.kind === "سحب").reduce((sum, movement) => sum + movement.amount, 0).toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</strong></article>
+        </div>
+        <div className="erp-form-grid">
+          <label className="erp-field"><span>نوع حركة رأس المال</span><select value={capitalKind} onChange={(event) => setCapitalKind(event.target.value as "إضافة" | "سحب")}><option>إضافة</option><option>سحب</option></select></label>
+          <label className="erp-field"><span>المبلغ</span><input type="number" min="0.01" step="0.01" value={capitalAmount} onChange={(event) => setCapitalAmount(event.target.value)} /></label>
+          <label className="erp-field"><span>الحساب</span><select value={capitalAccount} onChange={(event) => setCapitalAccount(event.target.value)}><option value="0">الخزينة</option><option value="1">البنك</option><option value="2">المحفظة</option></select></label>
+          <label className="erp-field"><span>البيان</span><input value={capitalNote} onChange={(event) => setCapitalNote(event.target.value)} /></label>
+        </div>
+        <div className="erp-form-actions"><button type="button" className="erp-action primary" disabled={busy} onClick={() => void saveCapitalMovement()}>تسجيل حركة رأس المال</button></div>
+        <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>التاريخ</th><th>الحركة</th><th>المبلغ</th><th>الحساب</th><th>البيان</th></tr></thead><tbody>{domainCapitalMovements.map((movement) => <tr key={movement.id}><td>{movement.date}</td><td>{movement.kind}</td><td>{movement.amount.toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</td><td>{["الخزينة","البنك","المحفظة"][movement.account]}</td><td>{movement.note || "—"}</td></tr>)}{!domainCapitalMovements.length && <tr><td colSpan={5} className="erp-empty">لا توجد حركات رأس مال مسجلة لهذا المجال.</td></tr>}</tbody></table></div>
+      </section>
+      <section className="erp-panel">
+        <header className="erp-panel-heading"><h3>حد الخصم المسموح للكاشير</h3><small>يُطبق على المبيعات في جميع نقاط البيع، وأي تجاوز يتطلب اعتماد مدير.</small></header>
+        <div className="erp-form-grid">
+          <label className="erp-field"><span>الحد الأقصى للخصم (%)</span><input type="number" min="0" max="100" step="0.5" value={cashierDiscountLimit} onChange={(event) => setCashierDiscountLimit(event.target.value)} /></label>
+        </div>
+        <div className="erp-form-actions"><button type="button" className="erp-action primary" disabled={busy} onClick={() => void saveCashierDiscountLimit()}>حفظ حد الخصم</button></div>
+      </section>
+      <section className="erp-panel">
+        <header className="erp-panel-heading"><h3>العروض وطلبات الشحن</h3><small>العروض محفوظة لكل مجال بشكل مستقل، وإدارة الشحن متاحة للأنشطة السلعية.</small></header>
+        <div className="erp-toolbar">
+          {shippingManagementKeys.has(selected.key) && <button type="button" className={"erp-action " + (effectiveAdminCommerceTab === "shipping" ? "primary" : "secondary")} onClick={() => setAdminCommerceTab("shipping")}>إدارة أوردرات الشحن</button>}
+          <button type="button" className={"erp-action " + (effectiveAdminCommerceTab === "offers" ? "primary" : "secondary")} onClick={() => setAdminCommerceTab("offers")}>إدارة العروض</button>
+        </div>
+        <CommerceOperationsScreen key={selected.key + ":" + effectiveAdminCommerceTab} snapshot={snapshot} onCommit={onCommit} onNavigate={onNavigate} viewMode="management" initialTab={effectiveAdminCommerceTab} sourceSystem={activityScopeKey} businessLabel={selected.name} enableShipping={shippingManagementKeys.has(selected.key)} />
+      </section>
+    </section>}
     {activeModuleDef && isReportModule && liveReport && <section className="erp-panel">
       <div className="erp-page-title">
         <div><span>{selected.english}</span><h2>{activeModuleDef.label}</h2></div>

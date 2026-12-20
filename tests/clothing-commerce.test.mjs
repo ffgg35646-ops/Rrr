@@ -188,3 +188,53 @@ test("clothing shipment states cannot skip steps or cancel after dispatch", () =
   assert.equal(state.deliveryOrders[0].trackingNo,"TRACK-2");
   assert.equal(state.docs.length,0);
 });
+
+
+test("clothing cashier face exposes sale, return, shipping, and promotions while management has dedicated sections", () => {
+  const pos = readFileSync(new URL("../components/erp-workspace.tsx", import.meta.url), "utf8");
+  const management = readFileSync(new URL("../components/clothing-commerce-screen.tsx", import.meta.url), "utf8");
+  assert.match(pos, /tab === "returns"/);
+  assert.match(pos, /tab === "shipping"/);
+  assert.match(pos, /tab === "offers"/);
+  assert.match(pos, /sourceSystem: businessDomainKey \|\| undefined/);
+  assert.match(management, /viewMode === "management"/);
+  for (const label of ["المخزن", "الموردون", "حسابات الآجل", "رأس المال والأرباح", "الأصناف", "المقاسات والألوان"]) {
+    assert.ok(management.includes(label), "missing clothing management section: " + label);
+  }
+  assert.match(management, /فتح وجه الكاشير/);
+  assert.match(management, /viewMode === "management" && <section className="erp-panel"><header className="erp-panel-heading"><h2>إنشاء عرض ترويجي/);
+  assert.match(management, /viewMode === "cashier" \? activePromotions : domainPromotions/);
+  assert.match(management, /viewMode === "management" && <><th>شركة الشحن/);
+});
+
+
+test("clothing capital movements are tagged to the clothing activity", () => {
+  let state = createDefaultSnapshot();
+  state = applyShopOperation(state, op("capital.move", {
+    kind: "إضافة", amount: 500, account: 0, note: "رأس مال محل الملابس", sourceSystem: "clothing"
+  }, "clothing-capital-add"));
+  assert.equal(state.capitalMovements[0].sourceSystem, "clothing");
+  state = applyShopOperation(state, op("capital.move", {
+    kind: "إضافة", amount: 250, account: 0, note: "رأس مال عام"
+  }, "general-capital-add"));
+  assert.equal(state.capitalMovements.find(x => x.id === "general-capital-add").sourceSystem, undefined);
+});
+
+
+test("legacy clothing offers continue to apply after clothing activity tagging is generalized", () => {
+  let state = withTestItem();
+  state.clothingPromotions.unshift({
+    id: "legacy-clothing-promotion", name: "عرض قديم", kind: "p", value: 20,
+    target: "all", targetId: "", startsAt: "2026-12-01", endsAt: "2026-12-31", active: true
+  });
+  const order = {
+    id: "legacy-clothing-order", code: "SHP-LEGACY", partyId: "party-cash",
+    phone: "01000000000", address: "طنطا", branchId: "branch-main",
+    lines: [{ itemId: "item-1", q: 2, p: 1, cost: 1 }],
+    shippingFee: 5, sourceSystem: "clothing-commerce",
+    status: "جديد", company: "", trackingNo: "", notes: ""
+  };
+  state = applyShopOperation(state, op("delivery.create", { order }, "legacy-clothing-delivery"));
+  assert.equal(state.deliveryOrders[0].discountTotal, 10);
+  assert.equal(state.deliveryOrders[0].total, 45);
+});
