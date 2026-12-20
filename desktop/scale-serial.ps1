@@ -17,11 +17,11 @@ while ($true) {
         try {
           $chunk = $port.ReadExisting()
           if ($chunk) {
-            $buffer += $chunk
+            $buffer += $chunk.Replace("`r", "`n")
             while (($newline = $buffer.IndexOf([char]10)) -ge 0) {
               $line = $buffer.Substring(0, $newline).Trim()
               $buffer = $buffer.Substring($newline + 1)
-              if ($line -match '\d+([.,]\d+)?\s*(kg|g|lb)?' -and $line.Length -lt 160) {
+              if ($line -match '(?i)ST\s*,\s*GS\s*,?.*?(-?\s*\d+(?:[.,]\d+)?)\s*(kg|g|lb)' -and $line.Length -lt 160) {
                 $found = $true
                 [Console]::WriteLine((ConvertTo-Json -Compress @{ type = "connected"; port = $name; baudRate = $baud }))
                 [Console]::WriteLine((ConvertTo-Json -Compress @{ type = "data"; port = $name; raw = $line }))
@@ -38,7 +38,7 @@ while ($true) {
           try {
             $chunk = $port.ReadExisting()
             if ($chunk) {
-              $buffer += $chunk
+              $buffer += $chunk.Replace("`r", "`n")
               while (($newline = $buffer.IndexOf([char]10)) -ge 0) {
                 $line = $buffer.Substring(0, $newline).Trim()
                 $buffer = $buffer.Substring($newline + 1)
