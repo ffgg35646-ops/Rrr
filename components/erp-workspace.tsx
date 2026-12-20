@@ -4317,12 +4317,14 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
     const costOfSalesCodes = new Set(["5102", "5201", ...snapshot.financeAccounts
       .filter((account) => /تكلفة.*البضاعة|تكلفة المبيعات/i.test(account.name))
       .map((account) => account.code)]);
-    const postedCostOfSales = sum(Array.from(postedIncomeAccounts.entries())
-      .filter(([code]) => costOfSalesCodes.has(code))
-      .map(([, values]) => values.debit - values.credit));
-    const postedOperatingExpenses = sum(Array.from(postedIncomeAccounts.entries())
-      .filter(([code]) => code.startsWith("5") && !costOfSalesCodes.has(code))
-      .map(([, values]) => values.debit - values.credit));
+    const isPayrollJournalLine = (entry: ShopSnapshot["journalEntries"][number], line: ShopSnapshot["journalEntries"][number]["lines"][number]) =>
+      entry.source === "استحقاق رواتب" || /استحقاق راتب|صرف مرتبات|مصروف الرواتب/i.test(String(line.note || ""));
+    const postedCostOfSales = sum(postedIncomeJournals.flatMap((entry) => entry.lines
+      .filter((line) => costOfSalesCodes.has(line.account) && !isPayrollJournalLine(entry, line))
+      .map((line) => Number(line.debit || 0) - Number(line.credit || 0))));
+    const postedOperatingExpenses = sum(postedIncomeJournals.flatMap((entry) => entry.lines
+      .filter((line) => line.account.startsWith("5") && (!costOfSalesCodes.has(line.account) || isPayrollJournalLine(entry, line)))
+      .map((line) => Number(line.debit || 0) - Number(line.credit || 0))));
     const postedGrossProfit = postedRevenue - postedCostOfSales;
     const postedNetIncome = postedGrossProfit - postedOperatingExpenses;
     const statementSourceDocs = snapshot.docs.filter((doc) =>
