@@ -123,7 +123,11 @@ jobs:
           Remove-Item -LiteralPath $resultFile -Force -ErrorAction SilentlyContinue
           $env:RRR_PORTABLE_SMOKE_TEST = "1"
           $env:RRR_PORTABLE_SMOKE_RESULT = $resultFile
-          $process = Start-Process -FilePath $portable.FullName -PassThru -Wait -NoNewWindow
+          $process = Start-Process -FilePath $portable.FullName -PassThru -NoNewWindow
+          if (-not $process.WaitForExit(90000)) {
+            Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+            throw "Portable application smoke test did not exit within 90 seconds."
+          }
           if ($process.ExitCode -ne 0) { throw "Portable application smoke test failed with exit code $($process.ExitCode)." }
           if (-not (Test-Path $resultFile)) { throw "Portable application did not write its smoke-test result." }
           $smoke = Get-Content -LiteralPath $resultFile -Raw | ConvertFrom-Json
