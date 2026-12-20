@@ -300,6 +300,25 @@ const QUERY_CATEGORIES: QueryCategoryDefinition[] = [
     { id: "users_directory", title: "دليل المستخدمين", description: "الأدوار والفروع والحالة" },
     { id: "users_permissions", title: "مصفوفة الأدوار", description: "الأدوار المسجلة بالمستخدمين" },
     { id: "sellers_performance", title: "أداء البائعين", description: "المبيعات والمرتجعات والعمولات" }
+  ]},
+  { id: "tax", title: "تقارير الضرائب", description: "ضريبة المبيعات والمشتريات والمصروفات", icon: "٪", reports: [
+    { id: "tax_detail", title: "تفصيلي الضرائب", description: "الضريبة لكل فاتورة ومصروف" },
+    { id: "tax_summary", title: "ملخص الضرائب", description: "إجمالي الضريبة حسب نوع الحركة" }
+  ]},
+  { id: "serials", title: "تقارير السيريالات والضمان", description: "الأرقام التسلسلية والأجهزة والضمان", icon: "№", reports: [
+    { id: "serials_detail", title: "سجل الأرقام التسلسلية", description: "الأجهزة وأرقامها وربطها بالأصناف والعملاء" }
+  ]},
+  { id: "expiry", title: "تقارير الصلاحية والتشغيلات", description: "تواريخ انتهاء التشغيلات والكميات", icon: "◷", reports: [
+    { id: "expiry_batches", title: "الصلاحية والدفعات", description: "المنتهي والقريب من الانتهاء والمتبقي" }
+  ]},
+  { id: "installments", title: "تقارير الأقساط", description: "الأقساط المستحقة والمتأخرة والتحصيل", icon: "▦", reports: [
+    { id: "installments_due", title: "متابعة الأقساط", description: "المستحق والمتأخر والمدفوع والمتبقي" }
+  ]},
+  { id: "maintenance", title: "تقارير الصيانة", description: "طلبات الصيانة وحالات الأجهزة", icon: "⚙", reports: [
+    { id: "maintenance_tickets", title: "سجل تذاكر الصيانة", description: "الأجهزة والأعطال وحالة الإصلاح" }
+  ]},
+  { id: "shifts", title: "تقارير الورديات", description: "فتح وإغلاق الورديات وفروق النقدية", icon: "◫", reports: [
+    { id: "shift_closing", title: "تقرير إغلاق الوردية", description: "الرصيد المتوقع والفعلي والعجز والزيادة" }
   ]}
 ];
 
@@ -5203,6 +5222,11 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
       (!reportBranchId || String(entry.branchId || snapshot.parties.find((party) => party.id === entry.partyId)?.branchId || primaryBranchId) === reportBranchId));
     const activeParties = snapshot.parties.filter((party) => !party.off && (!reportBranchId || isPartyAvailableInBranch(snapshot, party, reportBranchId)));
     const activeItems = snapshot.items.filter((item) => !item.off && (!reportBranchId || isItemAvailableInBranch(snapshot, item, reportBranchId)));
+    const specializedRecords = Object.entries(snapshot.businessSystems || {}).flatMap(([systemKey, modules]) =>
+      Object.entries(modules || {}).flatMap(([moduleKey, records]) =>
+        (Array.isArray(records) ? records : []).map((record) => ({ systemKey, moduleKey, record }))
+      )
+    );
     const reportPartyBalance = (party: ShopSnapshot["parties"][number]) => reportBranchId ? getPartyBranchBalance(snapshot, party, reportBranchId) : party.bal;
     const reportStockFor = (item: ShopItem) => reportBranchId ? getItemStock(item, reportBranchId) : getItemStock(item);
     const payName = (pay: number | null) => pay === -1 ? "آجل" : pay === null ? "غير محدد" : ACCOUNTS[pay] || "غير محدد";
@@ -5745,6 +5769,154 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
           });
           break;
         }
+        case "tax_detail":
+        case "tax_summary": {
+          const taxDocs = docs.filter((doc) => doc.status !== "cancelled" &&
+            (Number(doc.taxAmount || 0) + Number(doc.taxIncludedAmount || 0)) > 0);
+          const taxRows = [
+            ...taxDocs.map((doc) => ({
+              id: doc.id, group: doc.name,
+              date: doc.date, type: doc.name, party: partyName(doc.partyId),
+              base: Math.max(0, Number(doc.total || 0) - Number(doc.taxAmount || 0) - Number(doc.taxIncludedAmount || 0)),
+              tax: Number(doc.taxAmount || 0) + Number(doc.taxIncludedAmount || 0),
+              amount: Number(doc.total || 0)
+            })),
+            ...expenses.filter((entry) => Number(entry.taxAmount || 0) > 0).map((entry) => ({
+              id: entry.id, group: entry.kind, date: entry.date, type: entry.kind,
+              party: entry.category, base: Math.max(0, Number(entry.total || entry.amount || 0) - Number(entry.taxAmount || 0)),
+              tax: Number(entry.taxAmount || 0), amount: Number(entry.total || entry.amount || 0)
+            }))
+          ];
+          if (reportId === "tax_summary") {
+            headers = ["نوع الحركة", "عدد المستندات", "وعاء الضريبة", "قيمة الضريبة", "الإجمالي"];
+            const grouped = new Map<string, { count: number; base: number; tax: number; amount: number }>();
+            taxRows.forEach((entry) => {
+              const value = grouped.get(entry.type) || { count: 0, base: 0, tax: 0, amount: 0 };
+              value.count += 1; value.base += entry.base; value.tax += entry.tax; value.amount += entry.amount;
+              grouped.set(entry.type, value);
+            });
+            rows = Array.from(grouped.entries()).map(([type, value]) =>
+              row(type, type, [type, value.count, formatMoney(value.base), formatMoney(value.tax), formatMoney(value.amount)], value.tax));
+          } else {
+            headers = ["التاريخ", "نوع الحركة", "الطرف / البند", "وعاء الضريبة", "الضريبة", "الإجمالي"];
+            rows = taxRows.map((entry) => row(entry.id, entry.group, [
+              dateText(entry.date), entry.type, entry.party, formatMoney(entry.base), formatMoney(entry.tax), formatMoney(entry.amount)
+            ], entry.tax));
+          }
+          totalLabel = "إجمالي الضريبة المسجلة";
+          explanation = "يعرض الضريبة المسجلة فعليًا في فواتير البيع والشراء والمرتجعات والمصروفات ضمن الفترة والفرع. لا يُنشئ ضريبة تقديرية للسجلات التي لا تحتوي على قيمة ضريبية.";
+          break;
+        }
+        case "serials_detail": {
+          const serialRows = specializedRecords.filter(({ record }) => String(record.serial || "").trim())
+            .filter(({ record }) => (!reportBranchId || !record.branchId || String(record.branchId) === reportBranchId) &&
+              inDateRange(String(record.purchaseDate || record.warrantyStart || "")));
+          const serialMap = new Map<string, { itemCode: string; device: string; customer: string; purchaseDate: string; warrantyStart: string; warrantyEnd: string; status: string }>();
+          serialRows.forEach(({ record }) => {
+            const serial = String(record.serial || "").trim();
+            const current = serialMap.get(serial) || { itemCode: "", device: "", customer: "", purchaseDate: "", warrantyStart: "", warrantyEnd: "", status: "" };
+            current.itemCode ||= String(record.itemCode || record.code || "");
+            current.device ||= String(record.device || record.itemName || record.name || "");
+            current.customer ||= String(record.customer || "");
+            current.purchaseDate ||= String(record.purchaseDate || "");
+            current.warrantyStart ||= String(record.warrantyStart || "");
+            current.warrantyEnd ||= String(record.warrantyEnd || "");
+            current.status ||= String(record.status || "");
+            serialMap.set(serial, current);
+          });
+          headers = ["الرقم التسلسلي", "كود الصنف", "الجهاز", "العميل", "تاريخ الشراء", "بداية الضمان", "نهاية الضمان", "الحالة"];
+          rows = Array.from(serialMap.entries()).map(([serial, value]) => row(serial, value.device || value.itemCode || serial, [
+            serial, value.itemCode || "—", value.device || "—", value.customer || "—",
+            value.purchaseDate ? dateText(value.purchaseDate) : "—",
+            value.warrantyStart ? dateText(value.warrantyStart) : "—",
+            value.warrantyEnd ? dateText(value.warrantyEnd) : "—", value.status || "مسجل"
+          ]));
+          explanation = "السجل مجمّع من بيانات السيريالات والضمان المسجلة في وحدات الأنشطة. لا تظهر أرقام غير مسجلة.";
+          break;
+        }
+        case "expiry_batches": {
+          const batches = specializedRecords.filter(({ record }) => String(record.expiry || "").trim() && String(record.batchNo || "").trim())
+            .filter(({ record }) => (!reportBranchId || !record.branchId || String(record.branchId) === reportBranchId) &&
+              inDateRange(String(record.expiry || "")));
+          headers = ["الصنف", "رقم التشغيلة", "الكمية", "تاريخ الانتهاء", "الحالة", "الأيام المتبقية"];
+          rows = batches.map(({ record }, index) => {
+            const expiry = String(record.expiry);
+            const days = Math.ceil((Date.parse(expiry + "T00:00:00") - Date.parse(today() + "T00:00:00")) / 86400000);
+            const status = days < 0 ? "منتهية" : days <= 30 ? "تنتهي خلال 30 يومًا" : "سارية";
+            return row(String(record.id || record.batchNo || index), String(record.name || record.code || "تشغيلة"), [
+              String(record.name || record.code || "—"), String(record.batchNo), Number(record.quantity || 0),
+              dateText(expiry), status, days
+            ], Number(record.quantity || 0));
+          });
+          explanation = "يعتمد التقرير على التشغيلات التي تحتوي على رقم تشغيلة وتاريخ انتهاء وكمية مسجلة. فترة التقرير تحدد تاريخ انتهاء السجلات المعروضة.";
+          break;
+        }
+        case "installments_due": {
+          const specializedInstallments = specializedRecords.filter(({ record }) =>
+            String(record.dueDate || "").trim() && Number(record.amount || 0) > 0 &&
+            (record.contractNo !== undefined || record.installmentAmount !== undefined || record.remaining !== undefined)
+          ).map(({ systemKey, record }) => ({
+            id: String(record.id || systemKey + "-" + record.dueDate),
+            party: String(record.customer || record.client || record.name || "غير محدد"),
+            reference: String(record.contractNo || record.invoiceNo || "—"),
+            dueDate: String(record.dueDate), amount: Number(record.amount || 0),
+            paid: Number(record.paid || 0), remaining: Math.max(0, Number(record.remaining ?? (Number(record.amount || 0) - Number(record.paid || 0)))),
+            status: String(record.status || "")
+          }));
+          const loanInstallments = snapshot.hrms.loans.filter((loan) => String(loan.dueDate || loan.firstInstallmentDate || "").trim())
+            .map((loan) => ({
+              id: loan.id, party: String(loan.name || loan.employee || "موظف"),
+              reference: String(loan.contractNo || "سلفة موظف"),
+              dueDate: String(loan.dueDate || loan.firstInstallmentDate),
+              amount: Number(loan.installmentAmount || loan.monthly || (Number(loan.amount || 0) / Math.max(1, Number(loan.installments || 1)))),
+              paid: Number(loan.paid || 0), remaining: Number(loan.remaining ?? Math.max(0, Number(loan.amount || 0) - Number(loan.paid || 0))),
+              status: String(loan.status || "")
+            }));
+          const allInstallments = [...specializedInstallments, ...loanInstallments].filter((entry) => inDateRange(entry.dueDate));
+          headers = ["الطرف", "رقم العقد / المرجع", "تاريخ الاستحقاق", "قيمة القسط", "المحصل", "المتبقي", "الحالة"];
+          rows = allInstallments.map((entry) => {
+            const status = entry.remaining <= 0 ? "مدفوع" : entry.dueDate < today() ? "متأخر" : entry.paid > 0 ? "مدفوع جزئيًا" : "مستحق";
+            return row(entry.id, status, [entry.party, entry.reference, dateText(entry.dueDate), formatMoney(entry.amount),
+              formatMoney(entry.paid), formatMoney(entry.remaining), entry.status || status], entry.remaining);
+          });
+          totalLabel = "إجمالي الأقساط المتبقية";
+          explanation = "يعرض الأقساط التي لها تاريخ استحقاق مسجل في وحدات العقارات والسلف الوظيفية، ويحسب المتبقي من القيمة والتحصيل المسجلين.";
+          break;
+        }
+        case "maintenance_tickets": {
+          const tickets = specializedRecords.filter(({ systemKey, moduleKey, record }) =>
+            (systemKey === "computer-shop" && moduleKey === "module-08") ||
+            (String(record.requestNo || "").trim() && String(record.issue || "").trim())
+          ).filter(({ record }) => (!reportBranchId || !record.branchId || String(record.branchId) === reportBranchId) &&
+            inDateRange(String(record.receivedAt || record.date || "")));
+          headers = ["رقم الطلب", "الجهاز", "الرقم التسلسلي", "العميل", "العطل", "تاريخ الاستلام", "الحالة"];
+          rows = tickets.map(({ record }, index) => row(String(record.id || record.requestNo || index), String(record.status || "مستلم"), [
+            String(record.requestNo || record.code || "—"), String(record.device || record.name || "—"),
+            String(record.serial || "—"), String(record.customer || "—"), String(record.issue || "—"),
+            String(record.receivedAt || record.date || "—"), String(record.status || "—")
+          ]));
+          explanation = "يعرض تذاكر الصيانة المسجلة فعليًا في نظام محلات الكمبيوتر أو السجلات التي تحتوي على رقم طلب وعطل.";
+          break;
+        }
+        case "shift_closing": {
+          const shifts = snapshot.cashierShifts.filter((shift) =>
+            (!reportBranchId || shift.branchId === reportBranchId) &&
+            inDateRange(String(shift.closedAt || shift.openedAt || "").slice(0, 10))
+          );
+          headers = ["رقم الوردية", "الكاشير", "الجهاز", "الفرع", "الفتح", "الإغلاق", "المتوقع", "الفعلي", "الفرق", "الحالة"];
+          rows = shifts.map((shift) => {
+            const variance = Number(shift.variance ?? (Number(shift.closingCash || 0) - Number(shift.expectedCash ?? shift.openingCash)));
+            return row(shift.id, shift.status, [
+              shift.code || shift.id.slice(-8), shift.cashier, shift.deviceName || "—", branchName(shift.branchId),
+              dateText(String(shift.openedAt).slice(0, 10)), shift.closedAt ? dateText(String(shift.closedAt).slice(0, 10)) : "مفتوحة",
+              formatMoney(Number(shift.expectedCash ?? shift.openingCash)), shift.closingCash === undefined ? "—" : formatMoney(shift.closingCash),
+              shift.status === "مغلقة" ? formatMoney(variance) : "—", shift.status
+            ], shift.status === "مغلقة" ? variance : 0);
+          });
+          totalLabel = "صافي فروق الورديات المغلقة";
+          explanation = "يعرض الورديات المفتوحة والمغلقة، ويحسب فرق النقدية من القيم المسجلة عند الإغلاق فقط.";
+          break;
+        }
         case "users_directory":
         case "users_permissions":
           headers = ["الاسم", "اسم المستخدم", "الفرع", "الدور", "الهاتف", "الحالة"];
@@ -5859,7 +6031,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
       } catch { /* user cancelled sharing */ }
     }
 
-    const unavailable = ["تقارير الضرائب", "تقارير السيريالات", "الصلاحية والدفعات", "تقارير الأقساط", "سجل التدقيق التفصيلي"];
+    const unavailable = ["سجل التدقيق التفصيلي"];
     return <>
       <div className="query-layout">
         <details className="query-category-dropdown erp-panel no-print">
