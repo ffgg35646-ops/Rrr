@@ -71,11 +71,29 @@ jobs:
 
             $installDir = Join-Path $env:RUNNER_TEMP ("RRR-Windows7-Smoke-" + $arch)
             if (Test-Path $installDir) { Remove-Item -LiteralPath $installDir -Recurse -Force }
-            Start-Process -FilePath $setup.FullName -ArgumentList @("/S", "/D=$installDir") -Wait -NoNewWindow
+            $installerProcess = Start-Process -FilePath $setup.FullName -ArgumentList "/S /D=`"$installDir`"" -PassThru -Wait -NoNewWindow
+            if ($installerProcess.ExitCode -ne 0) { throw "$arch silent installer exited with code $($installerProcess.ExitCode)." }
 
-            $application = Get-ChildItem -LiteralPath $installDir -Filter "*.exe" -File -Recurse |
-              Where-Object { $_.Name -notmatch "Uninstall" } | Select-Object -First 1
-            if (-not $application) { throw "The $arch application executable was not found after silent installation." }
+            $searchRoots = @($installDir, (Join-Path $env:LOCALAPPDATA "Programs"))
+            $uninstallRoots = @("HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall", "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall", "HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall")
+            foreach ($registryRoot in $uninstallRoots) {
+              if (Test-Path $registryRoot) {
+                $installedApp = Get-ChildItem $registryRoot -ErrorAction SilentlyContinue | Get-ItemProperty -ErrorAction SilentlyContinue |
+                  Where-Object { $_.DisplayName -like "*السيستم*" -and $_.InstallLocation }
+                $searchRoots += @($installedApp | ForEach-Object { $_.InstallLocation })
+              }
+            }
+            $application = $null
+            foreach ($root in ($searchRoots | Where-Object { $_ } | Select-Object -Unique)) {
+              if (-not (Test-Path $root)) { continue }
+              $application = Get-ChildItem -LiteralPath $root -Filter "*.exe" -File -Recurse -ErrorAction SilentlyContinue |
+                Where-Object { $_.Name -notmatch "Uninstall|Update|Crashpad|elevate" -and $_.Name -match "السيستم|RRR" } |
+                Select-Object -First 1
+              if ($application) { break }
+            }
+            if (-not $application) {
+              throw "The $arch application executable was not found after silent installation. Exit code: $($installerProcess.ExitCode). Searched: $($searchRoots -join '; ')"
+            }
 
             $resultFile = Join-Path $env:RUNNER_TEMP ("rrr-smoke-" + $arch + ".json")
             Remove-Item -LiteralPath $resultFile -Force -ErrorAction SilentlyContinue
