@@ -270,8 +270,9 @@ app.whenReady().then(() => {
     scaleService.start((entry) => publishDesktopEvent("rrr:scale", entry));
     desktopLog("بدأ البحث التلقائي عن ميزان RS-232 على منافذ COM.");
   }
-  if (process.env.RRR_PORTABLE_SMOKE_TEST === "1") {
-    const resultPath = process.env.RRR_PORTABLE_SMOKE_RESULT;
+  const smokeTestResultArg = process.argv.find((argument) => argument.startsWith("--rrr-smoke-result="));
+  if (process.env.RRR_PORTABLE_SMOKE_TEST === "1" || process.argv.includes("--rrr-smoke-test")) {
+    const resultPath = process.env.RRR_PORTABLE_SMOKE_RESULT || smokeTestResultArg?.slice("--rrr-smoke-result=".length);
     let smokeWindow = null;
     let completed = false;
     const finishSmokeTest = (result, exitCode) => {

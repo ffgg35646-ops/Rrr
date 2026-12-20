@@ -105,7 +105,7 @@ export type ERPTask = {
 };
 export type DeliveryOrder = { id: string; code: string; partyId: string; phone: string; address: string; branchId: string; lines: InvoiceLine[]; shippingFee: number; discountTotal?: number; total: number; sourceSystem?: string; status: "جديد" | "قيد التجهيز" | "خرج للشحن" | "تم التسليم" | "ملغي"; invoiceId?: string; company: string; trackingNo: string; notes: string; createdAt: string; };
 export type ClothingPromotion = { id: string; name: string; kind: "p" | "v"; value: number; target: "all" | "category" | "item"; targetId: string; startsAt: string; endsAt: string; active: boolean; sourceSystem?: string; };
-export type CapitalMovement = { id: string; date: string; kind: "إضافة" | "سحب"; amount: number; account: AccountIndex; note: string; sourceSystem?: string; };
+export type CapitalMovement = { id: string; date: string; kind: "إضافة" | "سحب"; amount: number; account: AccountIndex; note: string; branchId?: string; sourceSystem?: string; };
 export type CashierShift = {
   id: string; code?: string; cashier: string; branchId: string; openingCash: number; openedAt: string;
   status: "مفتوحة" | "مغلقة"; closedAt?: string; closingCash?: number;
@@ -347,6 +347,7 @@ export function createDefaultSnapshot(): ShopSnapshot {
       { code: "5306", name: "غداء الموظفين", parent: "53", active: true },
       { code: "5307", name: "عشاء الموظفين", parent: "53", active: true },
       { code: "5308", name: "انتقالات إدارية", parent: "53", active: true },
+      { code: "5309", name: "مصروف الرواتب والأجور", parent: "53", active: true },
       { code: "54", name: "مصروفات أخرى", parent: "5", active: true },
       { code: "5401", name: "مصروفات متنوعة", parent: "54", active: true }
     ],
@@ -743,7 +744,8 @@ function postHrmsPayrollAccrualJournal(state: ShopSnapshot, operation: ShopOpera
   const loanTotal = Math.round(loanDeductions.reduce((sum, row) => sum + Number(row.amount || 0), 0) * 100) / 100;
   const otherDeductions = Math.round(Math.max(0, gross - net - loanTotal) * 100) / 100;
   if (![gross, net, loanTotal, otherDeductions].every(Number.isFinite) || gross <= 0 || net <= 0 || Math.abs(gross - net - loanTotal - otherDeductions) > 0.02) throw new Error("بيانات استحقاق الراتب غير متوازنة.");
-  ensureFinanceAccount(state, "5102", "مصروف الرواتب والأجور", "51");
+  ensureFinanceAccount(state, "53", "مصروفات إدارية وعمومية", "5");
+  ensureFinanceAccount(state, "5309", "مصروف الرواتب والأجور", "53");
   ensureFinanceAccount(state, "2102", "رواتب وأجور مستحقة", "21");
   if (loanTotal > 0) ensureFinanceAccount(state, "1203", "سلف الموظفين", "12");
   if (otherDeductions > 0) ensureFinanceAccount(state, "2104", "استقطاعات رواتب مستحقة", "21");
@@ -756,17 +758,18 @@ function postHrmsPayrollAccrualJournal(state: ShopSnapshot, operation: ShopOpera
   const grouped = (items: typeof configuredItems, fallback: string) => {
     const totals = new Map<string,number>();
     for (const item of items) {
-      const code = String(item.accountCode || fallback);
+      const selectedCode = String(item.accountCode || fallback);
+      const code = item.kind === "earning" && selectedCode === "5102" ? "5309" : selectedCode;
       totals.set(code, Math.round(((totals.get(code)||0)+Number(item.amount||0))*100)/100);
     }
     return Array.from(totals.entries()).filter(([,amount])=>amount>0);
   };
   const description = "استحقاق راتب " + String(record.month || "") + " · " + String(record.employeeId || "");
   const lines: JournalLine[] = [
-    ...(useMappedAccounts ? grouped(configuredEarnings,"5102").map(([account,amount])=>{
+    ...(useMappedAccounts ? grouped(configuredEarnings,"5309").map(([account,amount])=>{
       if (!state.financeAccounts.some(entry=>entry.code===account&&entry.active)) throw new Error("الحساب المرتبط ببند مستحقات الراتب غير موجود أو موقوف: "+account);
       return {account,note:description+" · مستحق راتب",debit:amount,credit:0};
-    }) : [{ account: "5102", note: description, debit: gross, credit: 0 }]),
+    }) : [{ account: "5309", note: description, debit: gross, credit: 0 }]),
     { account: "2102", note: description, debit: 0, credit: net },
     ...(loanTotal > 0 ? [{ account: "1203", note: "تسوية خصم سلفة من الراتب", debit: 0, credit: loanTotal }] : []),
     ...(useMappedAccounts ? grouped(configuredDeductions,"2104").map(([account,amount])=>{
@@ -774,24 +777,24 @@ function postHrmsPayrollAccrualJournal(state: ShopSnapshot, operation: ShopOpera
       return {account,note:description+" · استقطاع راتب",debit:0,credit:amount};
     }) : (otherDeductions > 0 ? [{ account: "2104", note: "استقطاعات أخرى من الراتب", debit: 0, credit: otherDeductions }] : []))
   ];
-  appendBalancedJournal(state, { id, no: "HR-AC-" + String(record.id).slice(0, 14), date: String(record.dueDate || today()), description, source: "استحقاق رواتب", lines, total: gross, status: "تمت", createdAt: operation.createdAt || nowIso() });
+  appendBalancedJournal(state, { id, no: "HR-AC-" + String(record.id).slice(0, 14), date: String(record.dueDate || today()), branchId: String(record.branchId || primaryBranchId(state)), description, source: "استحقاق رواتب", lines, total: gross, status: "تمت", createdAt: operation.createdAt || nowIso() });
   state.exp += gross;
 }
 
-function postHrmsPayrollSettlementJournal(state: ShopSnapshot, operation: ShopOperation, accountIndex: number, amount: number, description: string) {
+function postHrmsPayrollSettlementJournal(state: ShopSnapshot, operation: ShopOperation, accountIndex: number, amount: number, description: string, branchId?: string) {
   const cashCode = ["1101", "1102", "1103"][accountIndex];
   if (!cashCode || !Number.isFinite(amount) || amount <= 0) throw new Error("حساب صرف الراتب أو المبلغ غير صحيح.");
   ensureFinanceAccount(state, "2102", "رواتب وأجور مستحقة", "21");
   const cashAccount = state.financeAccounts.find((entry) => entry.code === cashCode && entry.active);
   const payableAccount = state.financeAccounts.find((entry) => entry.code === "2102" && entry.active);
   if (!cashAccount || !payableAccount) throw new Error("حساب الرواتب المستحقة أو حساب الصرف غير موجود أو موقوف.");
-  appendBalancedJournal(state, { id: operation.id, no: "HR-PAY-" + operation.id.slice(0, 12), date: today(), description, source: "صرف رواتب", lines: [
+  appendBalancedJournal(state, { id: operation.id, no: "HR-PAY-" + operation.id.slice(0, 12), date: today(), branchId: String(branchId || primaryBranchId(state)), description, source: "صرف رواتب", lines: [
     { account: "2102", note: description, debit: amount, credit: 0 },
     { account: cashCode, note: description, debit: 0, credit: amount }
   ], total: amount, status: "تمت", createdAt: operation.createdAt || nowIso() });
 }
 
-function postHrmsCashJournal(state: ShopSnapshot, operation: ShopOperation, accountIndex: number, amount: number, debitAccountCode: string, description: string) {
+function postHrmsCashJournal(state: ShopSnapshot, operation: ShopOperation, accountIndex: number, amount: number, debitAccountCode: string, description: string, branchId?: string) {
   const cashCode = ["1101", "1102", "1103"][accountIndex];
   if (!cashCode || !Number.isFinite(amount) || amount <= 0) throw new Error("حساب الصرف أو مبلغ القيد غير صحيح.");
   const debitAccount = state.financeAccounts.find((entry) => entry.code === debitAccountCode && entry.active);
@@ -802,6 +805,7 @@ function postHrmsCashJournal(state: ShopSnapshot, operation: ShopOperation, acco
     id: operation.id,
     no: "HR-" + operation.id.slice(0, 16),
     date: today(),
+    branchId: String(branchId || primaryBranchId(state)),
     description,
     source: "الموارد البشرية",
     lines: [
@@ -814,7 +818,7 @@ function postHrmsCashJournal(state: ShopSnapshot, operation: ShopOperation, acco
   });
 }
 
-function postHrmsLoanRepaymentJournal(state: ShopSnapshot, operation: ShopOperation, accountIndex: number, amount: number, description: string) {
+function postHrmsLoanRepaymentJournal(state: ShopSnapshot, operation: ShopOperation, accountIndex: number, amount: number, description: string, branchId?: string) {
   const cashCode = ["1101", "1102", "1103"][accountIndex];
   if (!cashCode || !Number.isFinite(amount) || amount <= 0) throw new Error("حساب التحصيل أو قيمة القسط غير صحيحة.");
   const cashAccount = state.financeAccounts.find((entry) => entry.code === cashCode && entry.active);
@@ -825,6 +829,7 @@ function postHrmsLoanRepaymentJournal(state: ShopSnapshot, operation: ShopOperat
     id: operation.id,
     no: "HR-R-" + operation.id.slice(0, 14),
     date: today(),
+    branchId: String(branchId || primaryBranchId(state)),
     description,
     source: "تحصيل سلفة موظف",
     lines: [
@@ -837,12 +842,12 @@ function postHrmsLoanRepaymentJournal(state: ShopSnapshot, operation: ShopOperat
   });
 }
 
-function postHrmsPayrollWithLoanDeductions(state: ShopSnapshot, operation: ShopOperation, accountIndex: number, netAmount: number, loanDeductions: Array<{ loanId: string; amount: number }>, description: string) {
+function postHrmsPayrollWithLoanDeductions(state: ShopSnapshot, operation: ShopOperation, accountIndex: number, netAmount: number, loanDeductions: Array<{ loanId: string; amount: number }>, description: string, branchId?: string) {
   const cashCode = ["1101", "1102", "1103"][accountIndex];
   const loanTotal = loanDeductions.reduce((sum, row) => sum + Number(row.amount || 0), 0);
   if (!cashCode || !Number.isFinite(netAmount) || netAmount <= 0 || !Number.isFinite(loanTotal) || loanTotal < 0) throw new Error("بيانات صرف المرتب أو خصم السلفة غير صحيحة.");
   const cashAccount = state.financeAccounts.find((entry) => entry.code === cashCode && entry.active);
-  const wageAccount = state.financeAccounts.find((entry) => entry.code === "5102" && entry.active);
+  const wageAccount = state.financeAccounts.find((entry) => entry.code === "5309" && entry.active);
   const loanAccount = loanTotal > 0 ? state.financeAccounts.find((entry) => entry.code === "1203" && entry.active) : undefined;
   if (!cashAccount || !wageAccount || (loanTotal > 0 && !loanAccount)) throw new Error("حساب الراتب أو الخزينة أو سلف الموظفين غير موجود أو موقوف.");
   if (state.journalEntries.some((entry) => entry.id === operation.id)) return;
@@ -851,10 +856,11 @@ function postHrmsPayrollWithLoanDeductions(state: ShopSnapshot, operation: ShopO
     id: operation.id,
     no: "HR-" + operation.id.slice(0, 16),
     date: today(),
+    branchId: String(branchId || primaryBranchId(state)),
     description,
     source: "الموارد البشرية",
     lines: [
-      { account: "5102", note: description, debit: grossAmount, credit: 0 },
+      { account: "5309", note: description, debit: grossAmount, credit: 0 },
       { account: cashCode, note: description, debit: 0, credit: netAmount },
       ...(loanTotal > 0 ? [{ account: "1203", note: "خصم سلف الموظفين من مسير الراتب", debit: 0, credit: loanTotal }] : [])
     ],
@@ -1282,7 +1288,8 @@ function postInvoiceJournal(
   const costCode = () => {
     ensureFinanceAccount(state, "5", "المصروفات", "");
     ensureFinanceAccount(state, "51", "مصروفات التشغيل", "5");
-    return ensureFinanceAccount(state, "5102", "تكلفة البضاعة المباعة", "51").code;
+    ensureFinanceAccount(state, "52", "تكلفة المبيعات", "5");
+    return ensureFinanceAccount(state, "5201", "تكلفة البضاعة المباعة", "52").code;
   };
   const taxCode = () => {
     ensureFinanceAccount(state, "2", "الخصوم", "");
@@ -1485,7 +1492,24 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
     if (operation.type === "sale") state.week[6] += amount;
     if (operation.type === "purchase") state.buy += amount;
     if (operation.type === "expense") state.exp += amount;
-    addLedger(state, operation, account, operation.type === "sale" ? amount : -amount, String(operation.note || operation.type));
+    const cashCode = cashAccountCode(state, account);
+    const branchId = primaryBranchId(state);
+    const date = String(opDate).slice(0, 10);
+    if (operation.type === "sale") ensureFinanceAccount(state, "41", "إيرادات النشاط", "4");
+    if (operation.type === "purchase") ensureFinanceAccount(state, "12", "المخزون والمدينون", "1");
+    if (operation.type === "expense") ensureFinanceAccount(state, "51", "مصروفات التشغيل", "5");
+    const counterpart = operation.type === "sale"
+      ? ensureFinanceAccount(state, "4101", "مبيعات البضائع", "41").code
+      : operation.type === "purchase"
+        ? ensureFinanceAccount(state, "1201", "المخزون", "12").code
+        : ensureFinanceAccount(state, "5101", "مصروفات عامة", "51").code;
+    const legacyLines: JournalLine[] = operation.type === "sale"
+      ? [{ account: cashCode, note: String(operation.note || "بيع قديم"), debit: amount, credit: 0 }, { account: counterpart, note: String(operation.note || "بيع قديم"), debit: 0, credit: amount }]
+      : operation.type === "purchase"
+        ? [{ account: counterpart, note: String(operation.note || "شراء قديم"), debit: amount, credit: 0 }, { account: cashCode, note: String(operation.note || "شراء قديم"), debit: 0, credit: amount }]
+        : [{ account: counterpart, note: String(operation.note || "مصروف قديم"), debit: amount, credit: 0 }, { account: cashCode, note: String(operation.note || "مصروف قديم"), debit: 0, credit: amount }];
+    appendBalancedJournal(state, { id: "legacy-entry:" + operation.id, no: "LEG-" + operation.id.slice(-20), date, branchId, description: String(operation.note || operation.type), source: "حركة سريعة قديمة", lines: legacyLines, total: amount, status: "تمت", createdAt: opDate, sourceDocumentId: operation.id, autoGenerated: true });
+    addLedger(state, operation, account, operation.type === "sale" ? amount : -amount, String(operation.note || operation.type), date, branchId);
     addTransaction(state, operation, operation.type === "sale" ? "بيع" : operation.type === "purchase" ? "شراء" : "مصروف", String(operation.note || ""), account, amount);
     return recalculate(state);
   }
@@ -1736,15 +1760,16 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       state.balances[account] += sign * amount;
       const sourceSystem = String(payload.sourceSystem || "").trim();
       if (sourceSystem && !/^[a-z0-9][a-z0-9-]{0,63}$/i.test(sourceSystem)) throw new Error("مجال حركة رأس المال غير صحيح.");
-      state.capitalMovements.unshift({ id: operation.id, date: today(), kind, amount, account: account as AccountIndex, note: String(payload.note || "").trim(), ...(sourceSystem ? { sourceSystem } : {}) });
+      const capitalBranchId = String(payload.branchId || primaryBranchId(state));
+      state.capitalMovements.unshift({ id: operation.id, date: today(), kind, amount, account: account as AccountIndex, note: String(payload.note || "").trim(), branchId: capitalBranchId, ...(sourceSystem ? { sourceSystem } : {}) });
       const cashCode = ["1101", "1102", "1103"][account];
       const capitalCode = "3101";
       if (!state.financeAccounts.some((entry) => entry.code === cashCode && entry.active) || !state.financeAccounts.some((entry) => entry.code === capitalCode && entry.active)) throw new Error("حساب النقدية أو رأس المال غير موجود في دليل الحسابات.");
       const lines: JournalLine[] = kind === "إضافة"
         ? [{ account: cashCode, note: "إيداع رأس مال", debit: amount, credit: 0 }, { account: capitalCode, note: "رأس المال المدفوع", debit: 0, credit: amount }]
         : [{ account: capitalCode, note: "مسحوبات المالك", debit: amount, credit: 0 }, { account: cashCode, note: "سحب من الخزينة", debit: 0, credit: amount }];
-      state.journalEntries.unshift({ id: operation.id + "-capital-entry", no: "CAP-" + String(state.capitalMovements.length).padStart(6, "0"), date: today(), description: (kind === "إضافة" ? "إضافة رأس مال" : "سحب من رأس المال") + (payload.note ? " · " + String(payload.note) : ""), source: "رأس المال", lines, total: amount, status: "تمت", createdAt: opDate });
-      addLedger(state, operation, account, sign * amount, (kind === "إضافة" ? "إضافة رأس مال" : "سحب من رأس المال") + (payload.note ? " · " + String(payload.note) : ""));
+      state.journalEntries.unshift({ id: operation.id + "-capital-entry", no: "CAP-" + String(state.capitalMovements.length).padStart(6, "0"), date: today(), branchId: capitalBranchId, description: (kind === "إضافة" ? "إضافة رأس مال" : "سحب من رأس المال") + (payload.note ? " · " + String(payload.note) : ""), source: "رأس المال", lines, total: amount, status: "تمت", createdAt: opDate, sourceDocumentId: operation.id, autoGenerated: true });
+      addLedger(state, operation, account, sign * amount, (kind === "إضافة" ? "إضافة رأس مال" : "سحب من رأس المال") + (payload.note ? " · " + String(payload.note) : ""), today(), capitalBranchId);
       addTransaction(state, operation, kind === "إضافة" ? "إضافة رأس مال" : "سحب رأس مال", String(payload.note || ""), account, amount);
       break;
     }
@@ -1804,7 +1829,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           openingTreasuryName = source.name;
           appendBalancedJournal(state, {
             id: "shift-opening:" + shiftId, no: "POS-OPEN-" + shiftId.slice(-10),
-            date: today(), description: "تحويل عهدة بداية الوردية إلى " + till.name,
+            date: today(), branchId, description: "تحويل عهدة بداية الوردية إلى " + till.name,
             source: "فتح وردية نقاط البيع",
             sourceDocumentId: shiftId,
             lines: [
@@ -4347,7 +4372,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         record.disbursementMethod = String(record.paymentMethod || "نقدي");
         addLedger(state, operation, account, -amount, "صرف سلفة " + String(record.employeeId || ""));
         addTransaction(state, operation, "صرف سلفة", "سلفة موظف", account, amount);
-        postHrmsCashJournal(state, operation, account, amount, "1203", "صرف سلفة موظف " + String(record.employeeId || ""));
+        postHrmsCashJournal(state, operation, account, amount, "1203", "صرف سلفة موظف " + String(record.employeeId || ""), record.branchId);
       }
       if (existing >= 0) rows[existing] = { ...rows[existing], ...record };
       else rows.unshift(record);
@@ -4381,7 +4406,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         state.balances[account] -= amount;
         addLedger(state, paymentOperation, account, -amount, "صرف راتب " + String(record.month || ""));
         addTransaction(state, paymentOperation, "صرف مرتبات", "مسير " + String(record.month || ""), account, amount);
-        postHrmsPayrollSettlementJournal(state, paymentOperation, account, amount, "سداد رواتب مستحقة " + String(record.month || "") + " · " + String(record.employeeId || ""));
+        postHrmsPayrollSettlementJournal(state, paymentOperation, account, amount, "سداد رواتب مستحقة " + String(record.month || "") + " · " + String(record.employeeId || ""), record.branchId);
         const payments = Array.isArray(record.payments) ? record.payments as Array<Record<string, unknown>> : [];
         const payment = {id: paymentOperation.id, amount, account, method, date: String(payload.date || today()), journalId: paymentOperation.id};
         record.payments = [...payments, payment] as HRMSRecord["payments"];
@@ -4530,7 +4555,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           throw new Error("رصيد الحساب المختار لا يكفي لصرف المرتب.");
         }
         if (!Number.isFinite(loanTotal) || loanTotal < 0) throw new Error("خصومات السلف المسجلة في المسير غير صحيحة.");
-        ensureFinanceAccount(state, "5102", "مصروف الرواتب والأجور", "51");
+        ensureFinanceAccount(state, "53", "مصروفات إدارية وعمومية", "5");
+        ensureFinanceAccount(state, "5309", "مصروف الرواتب والأجور", "53");
         if (loanTotal > 0) ensureFinanceAccount(state, "1203", "سلف الموظفين", "12");
         state.balances[account] -= amount;
         if (!state.journalEntries.some((entry) => entry.id === "payroll-accrual:" + record.id)) state.exp += amount + loanTotal;
@@ -4538,10 +4564,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         addTransaction(state, operation, "صرف مرتبات", "مسير " + String(record.month || ""), account, amount);
         const accrualExists = state.journalEntries.some((entry) => entry.id === "payroll-accrual:" + record.id);
         if (accrualExists) {
-          postHrmsPayrollSettlementJournal(state, operation, account, amount, "سداد رواتب مستحقة " + String(record.month || "") + " · " + String(record.employeeId || ""));
+          postHrmsPayrollSettlementJournal(state, operation, account, amount, "سداد رواتب مستحقة " + String(record.month || "") + " · " + String(record.employeeId || ""), record.branchId);
         }
         if (!accrualExists) {
-          postHrmsCashJournal(state, operation, account, amount, "5102", "صرف مرتبات " + String(record.month || ""));
+          postHrmsCashJournal(state, operation, account, amount, "5309", "صرف مرتبات " + String(record.month || ""), record.branchId);
         }
       }
 
@@ -4599,7 +4625,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       }];
       addLedger(state, operation, account, amount, description);
       addTransaction(state, operation, "تحصيل قسط سلفة", description, account, amount);
-      postHrmsLoanRepaymentJournal(state, operation, account, amount, description);
+      postHrmsLoanRepaymentJournal(state, operation, account, amount, description, loan.branchId);
       break;
     }
     case "party.save": {
@@ -6744,12 +6770,21 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!Array.isArray(balances) || balances.length !== 3 || balances.some((x) => !Number.isFinite(Number(x)))) {
         throw new Error("أدخل الأرصدة الافتتاحية الثلاثة بشكل صحيح.");
       }
+      const openingLines: JournalLine[] = [];
       balances.forEach((value, index) => {
         const next = Number(value);
-        const difference = next - Number(state.balances[index] || 0);
+        const difference = Math.round((next - Number(state.balances[index] || 0)) * 100) / 100;
         state.balances[index] = next;
-        addLedger(state, operation, index, difference, "تعديل الرصيد الافتتاحي");
+        if (Math.abs(difference) > 0.001) {
+          const cashCode = cashAccountCode(state, index);
+          ensureFinanceAccount(state, "12", "المخزون والمدينون", "1");
+          const suspenseCode = ensureFinanceAccount(state, "1299", "تسويات نقدية وأرصدة افتتاحية تحت المراجعة", "12").code;
+          if (difference > 0) openingLines.push({ account: cashCode, note: "رصيد نقدي افتتاحي", debit: difference, credit: 0 }, { account: suspenseCode, note: "مقابل رصيد نقدي افتتاحي تحت المراجعة", debit: 0, credit: difference });
+          else openingLines.push({ account: suspenseCode, note: "تسوية تخفيض رصيد نقدي افتتاحي", debit: Math.abs(difference), credit: 0 }, { account: cashCode, note: "تخفيض رصيد نقدي افتتاحي", debit: 0, credit: Math.abs(difference) });
+          addLedger(state, { ...operation, id: operation.id + "-opening-" + index }, index, difference, "تعديل الرصيد الافتتاحي", String(opDate).slice(0, 10), primaryBranchId(state));
+        }
       });
+      if (openingLines.length) appendBalancedJournal(state, { id: "opening-balances:" + operation.id, no: "OPEN-" + operation.id.slice(-18), date: String(opDate).slice(0, 10), branchId: primaryBranchId(state), description: "تسجيل الأرصدة النقدية الافتتاحية", source: "أرصدة افتتاحية", lines: openingLines, total: openingLines.filter((line) => line.debit > 0).reduce((sum, line) => sum + line.debit, 0), status: "تمت", createdAt: opDate, sourceDocumentId: operation.id, autoGenerated: true });
       break;
     }
     case "expense.create": {
@@ -6882,7 +6917,15 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!Number.isInteger(account) || account < 0 || account > 2 || (direction !== 1 && direction !== -1)) throw new Error("بيانات الحركة غير صحيحة.");
       if (direction < 0 && amount > state.balances[account]) throw new Error("الرصيد لا يكفي.");
       state.balances[account] += direction * amount;
-      addLedger(state, operation, account, direction * amount, String(payload.note || (direction > 0 ? "إيداع" : "سحب")));
+      const cashCode = cashAccountCode(state, account);
+      ensureFinanceAccount(state, "12", "المخزون والمدينون", "1");
+      const suspenseCode = ensureFinanceAccount(state, "1299", "تسويات نقدية وأرصدة افتتاحية تحت المراجعة", "12").code;
+      const adjustmentBranchId = String(payload.branchId || primaryBranchId(state));
+      const adjustmentLines: JournalLine[] = direction > 0
+        ? [{ account: cashCode, note: "زيادة رصيد نقدي", debit: amount, credit: 0 }, { account: suspenseCode, note: "مقابل تسوية نقدية غير مصنفة", debit: 0, credit: amount }]
+        : [{ account: suspenseCode, note: "مقابل تسوية نقدية غير مصنفة", debit: amount, credit: 0 }, { account: cashCode, note: "نقص رصيد نقدي", debit: 0, credit: amount }];
+      appendBalancedJournal(state, { id: "cash-adjustment:" + operation.id, no: "ADJ-" + operation.id.slice(-20), date: String(opDate).slice(0, 10), branchId: adjustmentBranchId, description: String(payload.note || (direction > 0 ? "إيداع" : "سحب")), source: "تسوية نقدية", lines: adjustmentLines, total: amount, status: "تمت", createdAt: opDate, sourceDocumentId: operation.id, autoGenerated: true });
+      addLedger(state, operation, account, direction * amount, String(payload.note || (direction > 0 ? "إيداع" : "سحب")), String(opDate).slice(0, 10), adjustmentBranchId);
       addTransaction(state, operation, direction > 0 ? "إيداع" : "سحب", String(payload.note || ""), account, amount);
       break;
     }
@@ -6895,9 +6938,14 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (amount > state.balances[from]) throw new Error("الرصيد لا يكفي.");
       state.balances[from] -= amount;
       state.balances[to] += amount;
-      addLedger(state, operation, from, -amount, "تحويل إلى " + ["الخزينة", "البنك", "المحفظة"][to]);
-      addLedger(state, operation, to, amount, "تحويل من " + ["الخزينة", "البنك", "المحفظة"][from]);
-      state.moves.unshift({ id: operation.id, name: "التحويلات المالية", text: amount + " من الحساب " + from + " إلى " + to + " · " + String(payload.note || ""), date: today() });
+      const fromCode = cashAccountCode(state, from);
+      const toCode = cashAccountCode(state, to);
+      const transferDate = String(opDate).slice(0, 10);
+      const transferBranch = String(payload.branchId || primaryBranchId(state));
+      appendBalancedJournal(state, { id: "cash-transfer:" + operation.id, no: "TRF-" + operation.id.slice(-20), date: transferDate, branchId: transferBranch, description: "تحويل بين الحسابات النقدية", source: "تحويل مالي", lines: [{ account: toCode, note: "تحويل وارد من " + ["الخزينة", "البنك", "المحفظة"][from], debit: amount, credit: 0 }, { account: fromCode, note: "تحويل صادر إلى " + ["الخزينة", "البنك", "المحفظة"][to], debit: 0, credit: amount }], total: amount, status: "تمت", createdAt: opDate, sourceDocumentId: operation.id, autoGenerated: true });
+      addLedger(state, { ...operation, createdAt: transferDate }, from, -amount, "تحويل إلى " + ["الخزينة", "البنك", "المحفظة"][to], transferDate, transferBranch);
+      addLedger(state, { ...operation, id: operation.id + "-to", createdAt: transferDate }, to, amount, "تحويل من " + ["الخزينة", "البنك", "المحفظة"][from], transferDate, transferBranch);
+      state.moves.unshift({ id: operation.id, name: "التحويلات المالية", text: amount + " من الحساب " + from + " إلى " + ["الخزينة", "البنك", "المحفظة"][to] + " · " + String(payload.note || ""), date: transferDate });
       break;
     }
     case "check.create": {
@@ -6924,6 +6972,14 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const checkBranchId = String(check.branchId || party.branchId || primaryBranchId(state));
         changePartyBalance(state, party, checkBranchId, -check.amount);
         addPartyMovement(state, operation, party, -check.amount, "صرف / تحصيل شيك " + check.no, today(), checkBranchId);
+        const cashCode = cashAccountCode(state, account);
+        const partyCode = check.direction === "in"
+          ? (ensureFinanceAccount(state, "12", "المخزون والمدينون", "1"), ensureFinanceAccount(state, "1202", "العملاء", "12").code)
+          : (ensureFinanceAccount(state, "21", "الموردون والالتزامات", "2"), ensureFinanceAccount(state, "2101", "الموردون", "21").code);
+        const checkLines: JournalLine[] = check.direction === "in"
+          ? [{ account: cashCode, note: "تحصيل شيك " + check.no, debit: check.amount, credit: 0 }, { account: partyCode, note: "تخفيض رصيد العميل بالشيك " + check.no, debit: 0, credit: check.amount }]
+          : [{ account: partyCode, note: "سداد المورد بالشيك " + check.no, debit: check.amount, credit: 0 }, { account: cashCode, note: "صرف شيك " + check.no, debit: 0, credit: check.amount }];
+        appendBalancedJournal(state, { id: "check-journal:" + check.id, no: "CHK-" + check.no, date: today(), branchId: checkBranchId, description: "تسوية شيك " + check.no, source: "شيك", lines: checkLines, total: check.amount, status: "تمت", createdAt: opDate, sourceDocumentId: check.id, autoGenerated: true });
         addLedger(state, operation, account, sign * check.amount, "شيك " + check.no, today(), checkBranchId);
         check.status = "تم الصرف";
       } else if (payload.status === "مرتد") check.status = "مرتد";

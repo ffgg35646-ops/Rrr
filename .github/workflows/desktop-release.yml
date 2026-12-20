@@ -71,11 +71,29 @@ jobs:
 
             $installDir = Join-Path $env:RUNNER_TEMP ("RRR-Windows7-Smoke-" + $arch)
             if (Test-Path $installDir) { Remove-Item -LiteralPath $installDir -Recurse -Force }
-            Start-Process -FilePath $setup.FullName -ArgumentList @("/S", "/D=$installDir") -Wait -NoNewWindow
+            $installerProcess = Start-Process -FilePath $setup.FullName -ArgumentList "/S /D=`"$installDir`"" -PassThru -Wait -NoNewWindow
+            if ($installerProcess.ExitCode -ne 0) { throw "$arch silent installer exited with code $($installerProcess.ExitCode)." }
 
-            $application = Get-ChildItem -LiteralPath $installDir -Filter "*.exe" -File -Recurse |
-              Where-Object { $_.Name -notmatch "Uninstall" } | Select-Object -First 1
-            if (-not $application) { throw "The $arch application executable was not found after silent installation." }
+            $searchRoots = @($installDir, (Join-Path $env:LOCALAPPDATA "Programs"))
+            $uninstallRoots = @("HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall", "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall", "HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall")
+            foreach ($registryRoot in $uninstallRoots) {
+              if (Test-Path $registryRoot) {
+                $installedApp = Get-ChildItem $registryRoot -ErrorAction SilentlyContinue | Get-ItemProperty -ErrorAction SilentlyContinue |
+                  Where-Object { $_.DisplayName -like "*السيستم*" -and $_.InstallLocation }
+                $searchRoots += @($installedApp | ForEach-Object { $_.InstallLocation })
+              }
+            }
+            $application = $null
+            foreach ($root in ($searchRoots | Where-Object { $_ } | Select-Object -Unique)) {
+              if (-not (Test-Path $root)) { continue }
+              $application = Get-ChildItem -LiteralPath $root -Filter "*.exe" -File -Recurse -ErrorAction SilentlyContinue |
+                Where-Object { $_.Name -notmatch "Uninstall|Update|Crashpad|elevate" -and $_.Name -match "السيستم|RRR" } |
+                Select-Object -First 1
+              if ($application) { break }
+            }
+            if (-not $application) {
+              throw "The $arch application executable was not found after silent installation. Exit code: $($installerProcess.ExitCode). Searched: $($searchRoots -join '; ')"
+            }
 
             $resultFile = Join-Path $env:RUNNER_TEMP ("rrr-smoke-" + $arch + ".json")
             Remove-Item -LiteralPath $resultFile -Force -ErrorAction SilentlyContinue
@@ -105,9 +123,20 @@ jobs:
           Remove-Item -LiteralPath $resultFile -Force -ErrorAction SilentlyContinue
           $env:RRR_PORTABLE_SMOKE_TEST = "1"
           $env:RRR_PORTABLE_SMOKE_RESULT = $resultFile
-          $process = Start-Process -FilePath $portable.FullName -PassThru -Wait -NoNewWindow
-          if ($process.ExitCode -ne 0) { throw "Portable application smoke test failed with exit code $($process.ExitCode)." }
-          if (-not (Test-Path $resultFile)) { throw "Portable application did not write its smoke-test result." }
+          $process = Start-Process -FilePath $portable.FullName -ArgumentList @("--rrr-smoke-test", "--rrr-smoke-result=$resultFile") -PassThru -NoNewWindow
+          $deadline = (Get-Date).AddSeconds(90)
+          while (-not (Test-Path $resultFile) -and (Get-Date) -lt $deadline) {
+            $process.Refresh()
+            if ($process.HasExited) { break }
+            Start-Sleep -Seconds 1
+          }
+          if (-not (Test-Path $resultFile)) {
+            $process.Refresh()
+            if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue }
+            throw "Portable application did not write its smoke-test result within 90 seconds."
+          }
+          $process.Refresh()
+          if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue }
           $smoke = Get-Content -LiteralPath $resultFile -Raw | ConvertFrom-Json
           if (-not $smoke.ok) { throw "Portable app smoke test failed: $($smoke | ConvertTo-Json -Depth 8)" }
           if (-not $smoke.portableDataMode -or $smoke.portableDataPath -notlike "*RRR-Data*") {
