@@ -5777,7 +5777,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
             ...taxDocs.map((doc) => ({
               id: doc.id, group: doc.name,
               date: doc.date, type: doc.name, party: partyName(doc.partyId),
-              base: Math.max(0, Number(doc.total || 0) - Number(doc.taxAmount || 0)),
+              base: Math.max(0, Number(doc.total || 0) - Number(doc.taxAmount || 0) - Number(doc.taxIncludedAmount || 0)),
               tax: Number(doc.taxAmount || 0) + Number(doc.taxIncludedAmount || 0),
               amount: Number(doc.total || 0)
             })),
@@ -5809,7 +5809,8 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
         }
         case "serials_detail": {
           const serialRows = specializedRecords.filter(({ record }) => String(record.serial || "").trim())
-            .filter(({ record }) => !reportBranchId || !record.branchId || String(record.branchId) === reportBranchId);
+            .filter(({ record }) => (!reportBranchId || !record.branchId || String(record.branchId) === reportBranchId) &&
+              inDateRange(String(record.purchaseDate || record.warrantyStart || "")));
           const serialMap = new Map<string, { itemCode: string; device: string; customer: string; purchaseDate: string; warrantyStart: string; warrantyEnd: string; status: string }>();
           serialRows.forEach(({ record }) => {
             const serial = String(record.serial || "").trim();
@@ -5835,7 +5836,8 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
         }
         case "expiry_batches": {
           const batches = specializedRecords.filter(({ record }) => String(record.expiry || "").trim() && String(record.batchNo || "").trim())
-            .filter(({ record }) => !reportBranchId || !record.branchId || String(record.branchId) === reportBranchId);
+            .filter(({ record }) => (!reportBranchId || !record.branchId || String(record.branchId) === reportBranchId) &&
+              inDateRange(String(record.expiry || "")));
           headers = ["الصنف", "رقم التشغيلة", "الكمية", "تاريخ الانتهاء", "الحالة", "الأيام المتبقية"];
           rows = batches.map(({ record }, index) => {
             const expiry = String(record.expiry);
@@ -5885,7 +5887,8 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
           const tickets = specializedRecords.filter(({ systemKey, moduleKey, record }) =>
             (systemKey === "computer-shop" && moduleKey === "module-08") ||
             (String(record.requestNo || "").trim() && String(record.issue || "").trim())
-          ).filter(({ record }) => !reportBranchId || !record.branchId || String(record.branchId) === reportBranchId);
+          ).filter(({ record }) => (!reportBranchId || !record.branchId || String(record.branchId) === reportBranchId) &&
+            inDateRange(String(record.receivedAt || record.date || "")));
           headers = ["رقم الطلب", "الجهاز", "الرقم التسلسلي", "العميل", "العطل", "تاريخ الاستلام", "الحالة"];
           rows = tickets.map(({ record }, index) => row(String(record.id || record.requestNo || index), String(record.status || "مستلم"), [
             String(record.requestNo || record.code || "—"), String(record.device || record.name || "—"),
