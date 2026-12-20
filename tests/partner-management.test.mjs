@@ -169,3 +169,35 @@ test("partner-paid supplier settlement reduces supplier debt and clears the part
   assert.equal(state.parties.find((party) => party.id === "partner-supplier-1").bal, 130);
   assert.equal(state.partnerMovements.length, 2);
 });
+
+
+test("partner stock movements keep variant quantity and aggregate item stock in sync", () => {
+  let state = seeded();
+  const storedItem = state.items.find((entry) => entry.id === item.id);
+  storedItem.variants = [{
+    id: "partner-variant-1", code: "P-1-BLACK-M", bar: "622000000002",
+    color: "أسود", size: "M", model: "", season: "", cost: 90, price: 140, min: 0,
+    stock: { "branch-main": 5 }
+  }];
+  storedItem.stock["branch-main"] = 5;
+
+  state = applyShopOperation(state, op("partner.movement.create", {
+    branchId: "branch-main",
+    movement: {
+      id: "partner-variant-out", partnerId: "partner-1", branchId: "branch-main", date: "2026-12-19",
+      kind: "بضاعة صادرة", lines: [{ itemId: item.id, variantId: "partner-variant-1", quantity: 2 }]
+    }
+  }, "partner-variant-out-op"));
+  assert.equal(state.items.find((entry) => entry.id === item.id).variants[0].stock["branch-main"], 3);
+  assert.equal(state.items.find((entry) => entry.id === item.id).stock["branch-main"], 3);
+
+  state = applyShopOperation(state, op("partner.movement.create", {
+    branchId: "branch-main",
+    movement: {
+      id: "partner-variant-in", partnerId: "partner-1", branchId: "branch-main", date: "2026-12-19",
+      kind: "بضاعة واردة", lines: [{ itemId: item.id, variantId: "partner-variant-1", quantity: 1 }]
+    }
+  }, "partner-variant-in-op"));
+  assert.equal(state.items.find((entry) => entry.id === item.id).variants[0].stock["branch-main"], 4);
+  assert.equal(state.items.find((entry) => entry.id === item.id).stock["branch-main"], 4);
+});

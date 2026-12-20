@@ -4790,6 +4790,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           }
           if (stockDelta) {
             stockBucket[branchId] = Math.round((currentStock + stockDelta) * 1000000) / 1000000;
+            if (variant) {
+              item.stock[branchId] = item.variants!.reduce((sum, entry) => sum + Number(entry.stock[branchId] || 0), 0);
+            }
             state.stockLog.unshift({
               id: operation.id + "-partner-stock-" + stockIndex++, date,
               type: kind === "بضاعة صادرة" ? "صرف للشريك" : "استلام من الشريك",
