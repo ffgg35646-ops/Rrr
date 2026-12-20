@@ -63,7 +63,7 @@ test("sales, purchases and both return types create balanced linked journals", (
   const saleJournal = state.journalEntries.find((entry) => entry.sourceDocumentId === "all-types-sale");
   assertBalanced(saleJournal);
   assert.equal(saleJournal.lines.find((line) => line.account === "4101").credit, 20);
-  assert.equal(saleJournal.lines.find((line) => line.account === "5102").debit, 10);
+  assert.equal(saleJournal.lines.find((line) => line.account === "5201").debit, 10);
   assert.equal(saleJournal.lines.find((line) => line.account === "1201").credit, 10);
 
   state = run(state, "invoice.create", {
@@ -79,7 +79,7 @@ test("sales, purchases and both return types create balanced linked journals", (
   assertBalanced(salesReturnJournal);
   assert.equal(salesReturnJournal.lines.find((line) => line.account === "4102").debit, 20);
   assert.equal(salesReturnJournal.lines.find((line) => line.account === "1201").debit, 10);
-  assert.equal(salesReturnJournal.lines.find((line) => line.account === "5102").credit, 10);
+  assert.equal(salesReturnJournal.lines.find((line) => line.account === "5201").credit, 10);
 
   state = run(state, "invoice.create", {
     invoice: makeInvoice({
