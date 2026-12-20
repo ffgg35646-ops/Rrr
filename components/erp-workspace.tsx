@@ -4604,7 +4604,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
         ).map((entry) => entry.amount));
       });
       const cash = sum(cashAtDate);
-      const partiesAtDate = (partyType: 0 | 1) => sum(snapshot.parties
+      const partyBalancesAtDate = (partyType: 0 | 1) => snapshot.parties
         .filter((party) => party.c === partyType && !party.off)
         .map((party) => {
           const partyBranch = String(party.branchId || primaryBranch);
@@ -4621,9 +4621,13 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
           }
           if (partyBranch !== branchId) return 0;
           return branchOpening + sum(allMoves.filter((move) => (move.branchId || partyBranch) === branchId && move.date <= cutoff).map((move) => move.amount));
-        }).reduce((total, value) => total + Math.max(0, value), 0));
-      const receivables = partiesAtDate(1);
-      const payables = partiesAtDate(0);
+        });
+      const customerBalances = partyBalancesAtDate(1);
+      const supplierBalances = partyBalancesAtDate(0);
+      const receivables = sum(customerBalances.map((value) => Math.max(0, value)));
+      const customerCredits = sum(customerBalances.map((value) => Math.max(0, -value)));
+      const payables = sum(supplierBalances.map((value) => Math.max(0, value)));
+      const supplierAdvances = sum(supplierBalances.map((value) => Math.max(0, -value)));
       const stockValue = sum(inventoryRows.map((row) => {
         const laterMovements = snapshot.stockLog.filter((move) =>
           move.itemId === row.item.id && move.branchId === row.branch.id && move.date > cutoff
@@ -4645,8 +4649,8 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
         .map(([, balance]) => -balance)) - sum(Array.from(accountBalances.entries())
         .filter(([code]) => code.startsWith("5"))
         .map(([, balance]) => balance));
-      const assetTotal = cash + receivables + stockValue + otherAssets;
-      const liabilityTotal = payables + otherLiabilities;
+      const assetTotal = cash + receivables + supplierAdvances + stockValue + otherAssets;
+      const liabilityTotal = payables + customerCredits + otherLiabilities;
       const equityTotal = capitalAndReserves + accumulatedResult;
       const balanceDifference = Math.round((assetTotal - liabilityTotal - equityTotal) * 100) / 100;
       const accountName = (code: string, fallback: string) => snapshot.financeAccounts.find((entry) => entry.code === code)?.name || fallback;
@@ -4658,6 +4662,8 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
         {Array.from(accountBalances.entries()).filter(([code]) => code.startsWith("1") && !cashCodes.includes(code) && !["1201","1202"].includes(code)).map(([code,balance]) => <tr key={"asset-"+code}><td>{accountName(code,"أصل "+code)}</td><td>{fmt(balance)}</td><td>—</td></tr>)}
         <tr className="erp-total-row"><td>إجمالي الأصول</td><td>{fmt(assetTotal)}</td><td>—</td></tr>
         <tr><td>الموردون الدائنون (أرصدة تشغيلية)</td><td>—</td><td>{fmt(payables)}</td></tr>
+        <tr><td>أرصدة دائنة للعملاء</td><td>—</td><td>{fmt(customerCredits)}</td></tr>
+        <tr><td>دفعات مقدمة للموردين</td><td>{fmt(supplierAdvances)}</td><td>—</td></tr>
         {Array.from(accountBalances.entries()).filter(([code]) => code.startsWith("2") && code !== "2101").map(([code,balance]) => <tr key={"liability-"+code}><td>{accountName(code,"التزام "+code)}</td><td>—</td><td>{fmt(-balance)}</td></tr>)}
         <tr><td>رأس المال والاحتياطيات</td><td>—</td><td>{fmt(capitalAndReserves)}</td></tr>
         <tr><td>نتيجة الفترات المرحلة حتى التاريخ المحدد</td><td>—</td><td>{fmt(accumulatedResult)}</td></tr>
@@ -4665,9 +4671,9 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
         <tr><td>فرق الأرصدة غير المسوّى</td><td>{balanceDifference > 0 ? fmt(balanceDifference) : "—"}</td><td>{balanceDifference < 0 ? fmt(-balanceDifference) : "—"}</td></tr>
       </>;
       csvRows = [
-        ["النقدية والبنوك والمحافظ",cash,0],["العملاء المدينون",receivables,0],["المخزون",stockValue,0],
+        ["النقدية والبنوك والمحافظ",cash,0],["العملاء المدينون",receivables,0],["دفعات مقدمة للموردين",supplierAdvances,0],["المخزون",stockValue,0],
         ...Array.from(accountBalances.entries()).filter(([code]) => code.startsWith("1") && !cashCodes.includes(code) && !["1201","1202"].includes(code)).map(([code,balance]) => [accountName(code,"أصل "+code),balance,0]),
-        ["الموردون الدائنون",0,payables],
+        ["الموردون الدائنون",0,payables],["أرصدة دائنة للعملاء",0,customerCredits],
         ...Array.from(accountBalances.entries()).filter(([code]) => code.startsWith("2") && code !== "2101").map(([code,balance]) => [accountName(code,"التزام "+code),0,-balance]),
         ["رأس المال والاحتياطيات",0,capitalAndReserves],["نتيجة الفترات المرحلة",0,accumulatedResult],
         ["فرق الأرصدة غير المسوّى",Math.max(0,balanceDifference),Math.max(0,-balanceDifference)]
