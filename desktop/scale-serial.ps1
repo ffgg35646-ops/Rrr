@@ -2,11 +2,11 @@ $ErrorActionPreference = "SilentlyContinue"
 $baud = 9600
 while ($true) {
   $found = $false
-  foreach ($n in 1..32) {
+  $portNames = [System.IO.Ports.SerialPort]::GetPortNames() | Sort-Object
+  foreach ($name in $portNames) {
     if ($found) { break }
     $port = $null
     try {
-      $name = "COM$n"
       $port = New-Object System.IO.Ports.SerialPort($name, $baud, [System.IO.Ports.Parity]::None, 8, [System.IO.Ports.StopBits]::One)
       $port.ReadTimeout = 300
       $port.WriteTimeout = 300
@@ -18,10 +18,9 @@ while ($true) {
           $chunk = $port.ReadExisting()
           if ($chunk) {
             $buffer += $chunk
-            while ($buffer.Contains([char]10)) {
-              $parts = $buffer.Split([char]10, 2)
-              $line = $parts[0].Trim()
-              $buffer = $parts[1]
+            while (($newline = $buffer.IndexOf([char]10)) -ge 0) {
+              $line = $buffer.Substring(0, $newline).Trim()
+              $buffer = $buffer.Substring($newline + 1)
               if ($line -match '\d+([.,]\d+)?\s*(kg|g|lb)?' -and $line.Length -lt 160) {
                 $found = $true
                 [Console]::WriteLine((ConvertTo-Json -Compress @{ type = "connected"; port = $name; baudRate = $baud }))
@@ -40,10 +39,9 @@ while ($true) {
             $chunk = $port.ReadExisting()
             if ($chunk) {
               $buffer += $chunk
-              while ($buffer.Contains([char]10)) {
-                $parts = $buffer.Split([char]10, 2)
-                $line = $parts[0].Trim()
-                $buffer = $parts[1]
+              while (($newline = $buffer.IndexOf([char]10)) -ge 0) {
+                $line = $buffer.Substring(0, $newline).Trim()
+                $buffer = $buffer.Substring($newline + 1)
                 if ($line -match '\d+([.,]\d+)?\s*(kg|g|lb)?' -and $line.Length -lt 160) {
                   $lastData = [DateTime]::UtcNow
                   [Console]::WriteLine((ConvertTo-Json -Compress @{ type = "data"; port = $name; raw = $line }))
