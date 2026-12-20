@@ -2996,6 +2996,19 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
     };
     const addPay = (method: typeof posPaymentMethodsForUI[number]) =>
       update({ payments: [...cart.payments, buildPosPayment(method, Math.max(0, total - paid))] });
+    if (!activeShift) return <section className="pos-shift-gate" dir="rtl">
+      <div className="pos-shift-gate-orbit" aria-hidden="true">✦</div>
+      <div className="pos-shift-gate-icon" aria-hidden="true">◈</div>
+      <span className="pos-shift-gate-kicker">نقطة البيع · بداية التشغيل</span>
+      <h2>شغّل الوردية أولًا</h2>
+      <p>لن تظهر شاشة البيع أو السلة أو التحصيل قبل فتح وردية للكاشير على الفرع المحدد. هذا يحافظ على عهدة النقدية ويربط كل فاتورة بجلسة صحيحة.</p>
+      <div className="pos-shift-gate-meta">
+        <div><small>الكاشير</small><b>{username || cashierIdentity[0] || "الكاشير الحالي"}</b></div>
+        <div><small>الفرع</small><b>{activeBranches.find((entry) => entry.id === branchId)?.n || "الفرع المحدد"}</b></div>
+      </div>
+      <Action type="button" onClick={() => onNavigate?.("الورديات")}>الانتقال إلى تشغيل الوردية <span aria-hidden="true">✧</span></Action>
+      <small className="pos-shift-gate-foot">بعد حفظ الوردية، ارجع إلى نقطة البيع وستفتح الشاشة تلقائيًا.</small>
+    </section>;
     return <div className="pos-shell">
       <style>{".pos-shell{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:12px;min-height:calc(100vh - 170px)}.pos-main,.pos-side{background:var(--erp-card,#fff);border:1px solid var(--erp-line,#e5e7eb);border-radius:12px;min-width:0;overflow:hidden}.pos-main{display:flex;flex-direction:column}.pos-tabs,.pos-cart-tabs{display:flex;gap:6px;flex-wrap:wrap;padding:10px;background:var(--erp-soft,#f4f6fb)}.pos-tabs button,.pos-cart-tabs button,.pos-chip{border:1px solid var(--erp-line,#e5e7eb);border-radius:8px;padding:8px 12px;background:var(--erp-card,#fff);cursor:pointer}.pos-tabs button.active,.pos-cart-tabs button.active{background:var(--erp-primary,#4f46e5);color:#fff}.pos-content{padding:12px;overflow:auto;flex:1}.pos-toolbar{display:grid;grid-template-columns:1fr 190px;gap:8px}.pos-products{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:9px;margin-top:12px}.pos-product{border:1px solid var(--erp-line,#e5e7eb);border-radius:10px;padding:12px;text-align:right;background:var(--erp-card,#fff);cursor:pointer;display:grid;gap:6px}.pos-product:disabled{opacity:.45;cursor:not-allowed}.pos-product strong{color:var(--erp-primary,#4f46e5)}.pos-categories{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.pos-chip.active{background:var(--erp-soft,#eef2ff);border-color:var(--erp-primary,#4f46e5)}.pos-side{display:flex;flex-direction:column}.pos-cart-list{padding:8px;overflow:auto;flex:1;min-height:170px}.pos-line{display:grid;grid-template-columns:1fr auto;gap:8px;padding:10px;border-bottom:1px solid var(--erp-line,#e5e7eb);cursor:pointer}.pos-line.active{background:var(--erp-soft,#eef2ff)}.pos-line small{display:block;color:var(--erp-muted,#667085);margin-top:4px}.pos-actions{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;padding:8px}.pos-actions button{padding:8px 3px}.pos-total{display:flex;justify-content:space-between;padding:9px 12px;border-top:1px solid var(--erp-line,#e5e7eb)}.pos-pay{margin:8px;background:#16a34a;color:white;border:0;border-radius:9px;padding:14px;font-weight:700;font-size:17px;cursor:pointer}.pos-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.pos-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px;border-bottom:1px solid var(--erp-line,#e5e7eb)}.pos-modal{position:fixed;z-index:1000;inset:0;background:#0008;display:flex;align-items:flex-start;justify-content:center;padding:24px;overflow:auto}.pos-dialog{width:min(760px,100%);background:var(--erp-card,#fff);color:var(--erp-text,#202938);border-radius:12px;padding:18px;box-shadow:0 15px 50px #0003}.pos-payment{display:grid;grid-template-columns:1fr 160px 70px;gap:8px;align-items:center;margin:8px 0}.pos-receipt{max-width:360px;margin:auto;background:#fff;color:#111;padding:18px;font-size:13px}.pos-receipt table{width:100%;border-collapse:collapse}.pos-receipt td,.pos-receipt th{border-bottom:1px solid #ddd;padding:6px 3px;text-align:right}.pos-muted{color:var(--erp-muted,#667085)}@media(max-width:850px){.pos-shell{grid-template-columns:1fr}.pos-toolbar{grid-template-columns:1fr}}@media print{body *{visibility:hidden!important}.pos-receipt-sheet,.pos-receipt-sheet *{visibility:visible!important}.pos-receipt-sheet{position:fixed!important;inset:0 auto auto 0!important;width:80mm!important;max-width:80mm!important;margin:0!important;padding:8px!important;box-shadow:none!important}.pos-receipt-toolbar{display:none!important}.pos-receipt-modal,.pos-receipt-dialog,.pos-receipt-stage{position:static!important;display:block!important;width:auto!important;max-width:none!important;margin:0!important;padding:0!important;background:#fff!important;box-shadow:none!important;overflow:visible!important}}"} </style>
       <div className="pos-main">{!activeShift && <div className="erp-message">لا توجد وردية مفتوحة للكاشير الحالي في هذا الفرع؛ افتح وردية قبل تسجيل أي عملية بيع.</div>}{activeShift && <div className="erp-toolbar"><div className="erp-message">الجلسة: {activeShift.code || activeShift.id.slice(-8)} · الجهاز: {activeShift.deviceName || "غير محدد"} · صندوق النقدية: {activeShift.posTreasuryName || "حسب طريقة الدفع"}</div>{canEditPosSessions && <Action type="button" kind="secondary" onClick={() => onNavigate?.("الورديات")}>إغلاق الجلسة وتسليم العهدة</Action>}</div>}<div className="pos-tabs"><button className={tab === "products" ? "active" : ""} onClick={() => setTab("products")}>الأصناف والأسعار</button><button className={tab === "customers" ? "active" : ""} onClick={() => setTab("customers")}>العملاء والآجل</button><button className={tab === "invoices" ? "active" : ""} onClick={() => setTab("invoices")}>الفواتير</button><button className={tab === "returns" ? "active" : ""} onClick={() => setTab("returns")}>المرتجعات</button>{supportsShippingOrders && <button className={tab === "shipping" ? "active" : ""} onClick={() => setTab("shipping")}>أوردر شحن</button>}{Boolean(businessDomainKey) && <button className={tab === "offers" ? "active" : ""} onClick={() => setTab("offers")}>العروض</button>}</div>
@@ -4279,6 +4292,44 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
     const expenses = snapshot.expenses.filter((e) => !e.cancelledAt && inRange(e.date));
     const expenseTotal = sum(expenses.filter((e) => e.kind === "مصروف").map((e) => e.amount));
     const otherIncome = sum(expenses.filter((e) => e.kind === "إيراد").map((e) => e.amount));
+    const journalBranch = (entry: ShopSnapshot["journalEntries"][number]) => entry.branchId ||
+      snapshot.docs.find((doc) => doc.id === entry.sourceDocumentId)?.branchId ||
+      snapshot.expenses.find((expense) => expense.id === entry.sourceDocumentId)?.branchId ||
+      snapshot.vouchers.find((voucher) => voucher.id === entry.sourceDocumentId)?.branchId ||
+      snapshot.cashierShifts.find((shift) => shift.id === entry.sourceDocumentId)?.branchId || "";
+    const postedIncomeJournals = snapshot.journalEntries.filter((entry) =>
+      entry.status === "تمت" && inRange(entry.date) &&
+      (branchId === "all" || journalBranch(entry) === branchId)
+    );
+    const postedIncomeAccounts = new Map<string, { debit: number; credit: number }>();
+    postedIncomeJournals.forEach((entry) => entry.lines.forEach((line) => {
+      const code = String(line.account || "");
+      if (!code.startsWith("4") && !code.startsWith("5")) return;
+      const current = postedIncomeAccounts.get(code) || { debit: 0, credit: 0 };
+      current.debit += Number(line.debit || 0);
+      current.credit += Number(line.credit || 0);
+      postedIncomeAccounts.set(code, current);
+    }));
+    const postedRevenue = sum(Array.from(postedIncomeAccounts.entries())
+      .filter(([code]) => code.startsWith("4"))
+      .map(([, values]) => values.credit - values.debit));
+    const postedCostOfSales = (postedIncomeAccounts.get("5102")?.debit || 0) - (postedIncomeAccounts.get("5102")?.credit || 0);
+    const postedOperatingExpenses = sum(Array.from(postedIncomeAccounts.entries())
+      .filter(([code]) => code.startsWith("5") && code !== "5102")
+      .map(([, values]) => values.debit - values.credit));
+    const postedGrossProfit = postedRevenue - postedCostOfSales;
+    const postedNetIncome = postedGrossProfit - postedOperatingExpenses;
+    const statementSourceDocs = snapshot.docs.filter((doc) =>
+      (doc.name === "المبيعات" || doc.name === "مرتجع مبيعات") && doc.status !== "cancelled" && !doc.cancelledAt &&
+      inRange(doc.date) && (branchId === "all" || doc.branchId === branchId)
+    );
+    const unpostedStatementDocs = statementSourceDocs.filter((doc) =>
+      !snapshot.journalEntries.some((entry) => entry.id === "invoice-journal:" + doc.id)
+    ).length;
+    const unpostedStatementExpenses = expenses.filter((expense) =>
+      (branchId === "all" || expense.branchId === branchId) &&
+      !snapshot.journalEntries.some((entry) => entry.id === "expense-journal:" + expense.id)
+    ).length;
     const inventoryRows = activeItems.flatMap((item) => (branchId === "all" ? activeBranches : activeBranches.filter((b) => b.id === branchId)).map((branch) => {
       const quantity = getItemStock(item, branch.id);
       return { item, branch, quantity, value: quantity * item.cost };
@@ -4506,15 +4557,14 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
     } else if (report === "income_statement") {
       headers = ["البند","الإجمالي"];
       rows = <>
-        <tr><td>صافي المبيعات بعد المرتجعات</td><td>{fmt(netSales)}</td></tr>
-        <tr><td>تكلفة البضاعة المباعة</td><td>{fmt(costOfSales)}</td></tr>
-        <tr><td>مجمل الربح التقديري</td><td>{fmt(netSales-costOfSales)}</td></tr>
-        <tr><td>إيرادات أخرى مسجلة</td><td>{fmt(otherIncome)}</td></tr>
-        <tr><td>مصروفات مسجلة</td><td>{fmt(expenseTotal)}</td></tr>
-        <tr className="erp-total-row"><td>صافي نتيجة الفترة التقديرية</td><td>{fmt(netSales-costOfSales+otherIncome-expenseTotal)}</td></tr>
+        <tr><td>صافي الإيرادات المرحلة</td><td>{fmt(postedRevenue)}</td></tr>
+        <tr><td>تكلفة البضاعة المباعة</td><td>{fmt(postedCostOfSales)}</td></tr>
+        <tr><td>مجمل الربح</td><td>{fmt(postedGrossProfit)}</td></tr>
+        <tr><td>المصروفات التشغيلية الأخرى</td><td>{fmt(postedOperatingExpenses)}</td></tr>
+        <tr className="erp-total-row"><td>صافي ربح / خسارة الفترة</td><td>{fmt(postedNetIncome)}</td></tr>
       </>;
-      csvRows = [["صافي المبيعات",netSales],["تكلفة البضاعة المباعة",costOfSales],["مجمل الربح التقديري",netSales-costOfSales],["إيرادات أخرى",otherIncome],["المصروفات",expenseTotal],["صافي نتيجة الفترة",netSales-costOfSales+otherIncome-expenseTotal]];
-      summary = [["صافي المبيعات",fmt(netSales)],["تكلفة المبيعات",fmt(costOfSales)],["مجمل الربح",fmt(netSales-costOfSales)],["المصروفات",fmt(expenseTotal)]];
+      csvRows = [["صافي الإيرادات المرحلة",postedRevenue],["تكلفة البضاعة المباعة",postedCostOfSales],["مجمل الربح",postedGrossProfit],["المصروفات التشغيلية الأخرى",postedOperatingExpenses],["صافي ربح / خسارة الفترة",postedNetIncome]];
+      summary = [["صافي الإيرادات",fmt(postedRevenue)],["تكلفة المبيعات",fmt(postedCostOfSales)],["مجمل الربح",fmt(postedGrossProfit)],["صافي النتيجة",fmt(postedNetIncome)]];
     } else if (report === "balance_sheet") {
       const cash = sum(snapshot.balances);
       const receivables = sum(snapshot.parties.filter((p) => p.c === 1 && !p.off && p.bal > 0).map((p) => p.bal));
@@ -4709,7 +4759,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
       <div className="erp-page-title"><div><span>{title}</span><h2>{title}</h2></div><small>{hrReport ? "البيانات من سجلات الموارد البشرية المحفوظة" : (isStatement ? "لقطة من الأرصدة الحالية" : "الفترة: "+from+" إلى "+to)}</small></div>
       {summary.length > 0 && <SummaryCards items={summary} />}
       <Panel title={title}>
-        {report === "income_statement" && <p className="erp-muted">القائمة مبنية على فواتير البيع والمرتجعات وتكلفة المنتجات والمصروفات والإيرادات المسجلة. لا تشمل بعد ترحيلًا آليًا شاملًا لكل القيود أو الضرائب، كما أن المصروفات الحالية غير مرتبطة بفرع.</p>}
+        {report === "income_statement" && <><p className="erp-muted">القائمة محسوبة من القيود اليومية المرحلة والمعتمدة فقط، حسب تاريخ القيد والفرع. تشمل الإيرادات وحساب تكلفة البضاعة المباعة وباقي حسابات المصروفات، ولا تخلط بين قيمة الفاتورة والتحصيل النقدي.</p>{(unpostedStatementDocs + unpostedStatementExpenses) > 0 && <p className="erp-message warning">تنبيه مراجعة: توجد {unpostedStatementDocs} فاتورة بيع/مرتجع و{unpostedStatementExpenses} عملية مالية من الفترة لم يظهر لها قيد يومية مطابق؛ لن تدخل هذه العمليات في صافي النتيجة حتى تُراجع وتُرحّل.</p>}</>}
         {report === "tax_report" && <p className="erp-muted">هذا كشف استرشادي لقيم الضريبة المسجلة في المستندات المحفوظة، ويعرض أثر المرتجعات بالسالب. لا يحل محل الإقرار الضريبي أو مراجعة المعالجة الضريبية المعتمدة.</p>}
         {report === "trial_balance" && <p className="erp-muted">يعتمد التقرير على القيود المرحلة للحسابات غير النقدية وعلى سجل حركة الخزائن والبنوك والمحافظ للحسابات النقدية. بعض الحركات التشغيلية القديمة قد لا يكون لها قيد مقابل مستقل؛ لذلك لا يُعد التقرير ميزانًا قانونيًا مكتملًا قبل استكمال ترحيل جميع تلك الحركات.</p>}
         {report === "balance_sheet" && <p className="erp-muted">هذه لقطة تشغيلية للأرصدة المتاحة وليست ميزانية قانونية مكتملة؛ لا تتضمن بعد جميع حسابات حقوق الملكية والضرائب والأصول والالتزامات.</p>}
