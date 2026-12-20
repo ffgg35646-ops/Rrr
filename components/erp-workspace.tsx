@@ -4454,7 +4454,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
         rows=<tr><td colSpan={8} className="erp-empty">اختر الحساب لعرض حركات الأستاذ.</td></tr>;
       }else{
         const cashIndex=cashCodes.indexOf(accountCode);
-        const cashOpening=cashIndex>=0?Number(snapshot.balances[cashIndex]||0)-sum((snapshot.ledger||[]).filter((entry)=>entry.a===cashIndex).map((entry)=>entry.amount)):0;
+        const cashOpening=cashIndex>=0&&branchId==="all"?Number(snapshot.balances[cashIndex]||0)-sum((snapshot.ledger||[]).filter((entry)=>entry.a===cashIndex).map((entry)=>entry.amount)):0;
         let balance=cashOpening+sum(values.filter((entry)=>from&&entry.date<from).map((entry)=>entry.debit-entry.credit));
         const periodValues=values.filter((entry)=>inRange(entry.date));
         headers=["التاريخ","رقم القيد","المصدر","البيان","مدين","دائن","الرصيد"];
