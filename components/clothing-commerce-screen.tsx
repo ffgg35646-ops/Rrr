@@ -51,8 +51,10 @@ export default function ClothingCommerceScreen({ snapshot, onCommit, onNavigate 
   const netProfit = grossProfit - expenses;
   const managementLinks: Array<{ label: string; description: string; targetPage?: string; targetTab?: string }> = [
     { label: "المخزن", description: "أرصدة المخزون وحركات الاستلام والصرف والتحويل والجرد.", targetPage: "المخزون" },
-    { label: "الموردون", description: "إدارة الموردين وفواتير الشراء وأرصدة الموردين.", targetPage: "العملاء والموردون" },
-    { label: "حسابات الآجل", description: "أرصدة العملاء والفواتير المستحقة وكشوف الحساب.", targetPage: "كشف حساب تفصيلي" },
+    { label: "الموردون", description: "إدارة الموردين وأرصدتهم وسجل التعاملات.", targetPage: "العملاء والموردون" },
+    { label: "إضافة مورد", description: "تسجيل مورد جديد وبياناته التجارية والمالية.", targetPage: "إضافة مورد" },
+    { label: "حسابات الآجل", description: "أرصدة العملاء وحدود الائتمان والمتبقي على الحسابات.", targetPage: "العملاء والموردون" },
+    { label: "تحصيل حسابات الآجل", description: "تسجيل دفعات العملاء وربطها بالفواتير المستحقة.", targetPage: "إضافة عملية دفع عميل" },
     { label: "رأس المال والأرباح", description: "حركة رأس المال وملخص ربحية نشاط الملابس.", targetTab: "capital" },
     { label: "الأصناف", description: "إضافة وتعديل الأصناف وأسعار البيع والتكلفة.", targetPage: "المنتجات" },
     { label: "المقاسات والألوان", description: "إدارة متغيرات الصنف والمقاسات والألوان ومخزون كل متغير.", targetPage: "المنتجات" },
