@@ -2609,6 +2609,12 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
           setScalePort(String(event.port || ""));
           return;
         }
+        if (event.type === "disconnected") {
+          setScaleStatus("searching");
+          setScalePort("");
+          scaleReadings.current = [];
+          return;
+        }
         if (event.type !== "data") return;
         const match = String(event.raw || "").match(/(-?\d+(?:[.,]\d+)?)\s*(kg|g|lb)?/i);
         if (!match) return;
