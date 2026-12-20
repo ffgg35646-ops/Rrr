@@ -347,6 +347,7 @@ export function createDefaultSnapshot(): ShopSnapshot {
       { code: "5306", name: "غداء الموظفين", parent: "53", active: true },
       { code: "5307", name: "عشاء الموظفين", parent: "53", active: true },
       { code: "5308", name: "انتقالات إدارية", parent: "53", active: true },
+      { code: "5309", name: "مصروف الرواتب والأجور", parent: "53", active: true },
       { code: "54", name: "مصروفات أخرى", parent: "5", active: true },
       { code: "5401", name: "مصروفات متنوعة", parent: "54", active: true }
     ],
@@ -757,7 +758,8 @@ function postHrmsPayrollAccrualJournal(state: ShopSnapshot, operation: ShopOpera
   const grouped = (items: typeof configuredItems, fallback: string) => {
     const totals = new Map<string,number>();
     for (const item of items) {
-      const code = String(item.accountCode || fallback);
+      const selectedCode = String(item.accountCode || fallback);
+      const code = item.kind === "earning" && selectedCode === "5102" ? "5309" : selectedCode;
       totals.set(code, Math.round(((totals.get(code)||0)+Number(item.amount||0))*100)/100);
     }
     return Array.from(totals.entries()).filter(([,amount])=>amount>0);
@@ -1286,7 +1288,8 @@ function postInvoiceJournal(
   const costCode = () => {
     ensureFinanceAccount(state, "5", "المصروفات", "");
     ensureFinanceAccount(state, "51", "مصروفات التشغيل", "5");
-    return ensureFinanceAccount(state, "5102", "تكلفة البضاعة المباعة", "51").code;
+    ensureFinanceAccount(state, "52", "تكلفة المبيعات", "5");
+    return ensureFinanceAccount(state, "5201", "تكلفة البضاعة المباعة", "52").code;
   };
   const taxCode = () => {
     ensureFinanceAccount(state, "2", "الخصوم", "");
@@ -4551,7 +4554,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           throw new Error("رصيد الحساب المختار لا يكفي لصرف المرتب.");
         }
         if (!Number.isFinite(loanTotal) || loanTotal < 0) throw new Error("خصومات السلف المسجلة في المسير غير صحيحة.");
-        ensureFinanceAccount(state, "5102", "مصروف الرواتب والأجور", "51");
+        ensureFinanceAccount(state, "53", "مصروفات إدارية وعمومية", "5");
+        ensureFinanceAccount(state, "5309", "مصروف الرواتب والأجور", "53");
         if (loanTotal > 0) ensureFinanceAccount(state, "1203", "سلف الموظفين", "12");
         state.balances[account] -= amount;
         if (!state.journalEntries.some((entry) => entry.id === "payroll-accrual:" + record.id)) state.exp += amount + loanTotal;
