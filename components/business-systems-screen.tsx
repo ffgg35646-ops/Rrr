@@ -8,7 +8,6 @@ import { buildBusinessSystemReport } from "@/lib/business-system-reports";
 import { getSpecializedWorkflowActions, getSpecializedWorkflowNextStep, type WorkflowAction } from "@/lib/business-workflow-actions";
 import { getBusinessDomainSourceKey } from "@/lib/business-domain";
 import CommerceOperationsScreen from "@/components/clothing-commerce-screen";
-import CommerceOperationsScreen from "@/components/clothing-commerce-screen";
 
 type Field = { key: string; label: string; type?: string; options?: string[] };
 type Module = { key: string; label: string };

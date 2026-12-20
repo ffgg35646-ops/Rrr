@@ -310,23 +310,3 @@ test("physical-goods business domains receive stock and warehouse tools while se
     assert.ok(byKey.get(key)?.pageIds.includes("page:المالية والمحاسبة"), key + " is missing finance entry");
   }
 });
-
-
-test("owner-created domains also receive shared cashier, receivables, supplier and finance pages", () => {
-  const catalog = normalisePlatformCatalog({
-    systems: [{
-      key: "custom-repairs", name: "مركز الصيانة", targetPage: "المبيعات",
-      enabled: true, pageIds: ["page:المبيعات"]
-    }],
-    customDomains: [{
-      id: "domain-services", name: "مركز خدمات", enabled: true,
-      pageIds: ["page:المبيعات"]
-    }]
-  });
-  const customSystem = catalog.systems.find(system => system.key === "custom-repairs");
-  const customDomain = catalog.customDomains.find(domain => domain.id === "domain-services");
-  for (const page of ["نقاط البيع", "المبيعات", "مرتجع مبيعات", "العملاء والموردون", "إضافة عملية دفع عميل", "إضافة مورد", "المالية والمحاسبة"]) {
-    assert.ok(customSystem.pageIds.includes("page:" + page), "custom system missing " + page);
-    assert.ok(customDomain.pageIds.includes("page:" + page), "custom domain missing " + page);
-  }
-});

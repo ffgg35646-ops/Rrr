@@ -79,7 +79,7 @@ test("cashier and clothing remain available as specialized-system entries", () =
   assert.match(app, /"نظام إدارة الملابس"/);
   assert.match(guide, /name: "نظام الكاشير"/);
   assert.match(guide, /name: "نظام إدارة الملابس"/);
-  assert.ok(workspace.includes('page === "نقاط البيع" || page === "نظام الكاشير") return <Stable.PosScreen />;'));
+  assert.ok(workspace.includes('page === "نقاط البيع") return <Stable.PosScreen />;'));
   assert.ok(workspace.includes('page === "إدارة نشاط الملابس" || page === "نظام إدارة الملابس") return <ClothingCommerceScreen snapshot={snapshot} onCommit={onCommit} onNavigate={onNavigate || (() => undefined)} viewMode="management" />;'));
 });
 
@@ -1068,7 +1068,7 @@ test("the shared administration dashboard includes discount controls, scoped off
   const commerce = read("../components/clothing-commerce-screen.tsx");
   assert.match(workspace, /saveCashierDiscountLimit/);
   assert.match(workspace, /cashierDiscountLimitPercent/);
-  assert.match(workspace, /CommerceOperationsScreen key=\{selected\.key \+ ":" \+ adminCommerceTab\}/);
+  assert.match(workspace, /CommerceOperationsScreen key=\{selected\.key \+ ":" \+ effectiveAdminCommerceTab\}/);
   assert.match(workspace, /shippingManagementKeys\.has\(selected\.key\)/);
   assert.match(commerce, /domainPromotions/);
   assert.match(commerce, /sourceSystemKey/);

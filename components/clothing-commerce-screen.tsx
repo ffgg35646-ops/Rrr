@@ -44,7 +44,7 @@ export default function CommerceOperationsScreen({ snapshot, onCommit, onNavigat
   const [lines, setLines] = useState<InvoiceLine[]>([]);
   const stock = variant ? Number(variant.stock[branchId] || 0) : Number(item?.stock[branchId] || 0);
   const matchesDomainSource = (value: unknown) => String(value || "") === sourceSystemKey || (sourceSystemKey === "clothing-commerce" && String(value || "") === "clothing");
-  const domainPromotions = useMemo(() => snapshot.clothingPromotions.filter(x => String(x.sourceSystem || "") === sourceSystemKey || (sourceSystemKey === "clothing-commerce" && (String(x.sourceSystem || "") === "clothing" || !String(x.sourceSystem || "")))), [snapshot.clothingPromotions, sourceSystemKey]);
+  const domainPromotions = useMemo(() => snapshot.clothingPromotions.filter(x => matchesDomainSource(x.sourceSystem) || (sourceSystemKey === "clothing-commerce" && !String(x.sourceSystem || ""))), [snapshot.clothingPromotions, sourceSystemKey]);
   const activePromotions = useMemo(() => domainPromotions.filter(x => x.active && x.startsAt <= today() && x.endsAt >= today()), [domainPromotions]);
   const sales = snapshot.docs.filter(x => x.name === "المبيعات" && matchesDomainSource(x.sourceSystem) && x.branchId === branchId);
   const returns = snapshot.docs.filter(x => x.name === "مرتجع مبيعات" && matchesDomainSource(x.sourceSystem) && x.branchId === branchId);

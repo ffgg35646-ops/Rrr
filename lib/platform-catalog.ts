@@ -154,7 +154,6 @@ const inventoryBusinessKeys = new Set([
   "motorcycle-parts", "watches-accessories", "other-business"
 ]);
 const inventoryBusinessPages = ["المخزون", "تقارير المخزون", "تحويلات بين الفروع", "مخزون أول المدة", "الجرد", "تسوية سريعة", "التوالف والهالك", "ملصقات الباركود"];
-const sharedBusinessPageIds = sharedBusinessPages.map(idForPage);
 // Every activity receives the cashier, sales, returns, receivables, supplier and finance entry points.
 // Stock and warehouse tools are also assigned to every physical-goods and production activity.
 for (const system of systemDefinitions) {
@@ -240,7 +239,7 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
     const item = raw as PlatformSystem;
     if (typeof item.key !== "string" || !item.key.startsWith("custom-") || !item.name?.trim()) continue;
     if (!systems.some((entry) => entry.key === item.key)) {
-      const pageIds = [...new Set([...(Array.isArray(item.pageIds) ? item.pageIds.filter((id) => pages.some((page) => page.id === id)) : []), ...sharedBusinessPageIds])];
+      const pageIds = Array.isArray(item.pageIds) ? [...new Set(item.pageIds.filter((id) => pages.some((page) => page.id === id)))] : [];
       systems.push({ ...item, name: item.name.trim(), targetPage: String(item.targetPage || ""), enabled: item.enabled !== false, pageIds, businessNameLabel: String(item.businessNameLabel || "اسم النشاط").trim().slice(0, 60) || "اسم النشاط", businessSpecializationLabel: String(item.businessSpecializationLabel || "التخصص").trim().slice(0, 60) || "التخصص", pageLabels: normalisePageLabels(item.pageLabels, pageIds, pages), dashboardCards: Array.isArray(item.dashboardCards) ? item.dashboardCards.filter((card) => card && typeof card.id === "string" && typeof card.label === "string" && typeof card.targetPage === "string").map((card) => ({ ...card, icon: String(card.icon || "▣"), enabled: card.enabled !== false })) : [] });
     }
   }
@@ -256,7 +255,7 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
     const aliases = Array.isArray(item.aliases)
       ? [...new Set(item.aliases.filter((alias): alias is string => typeof alias === "string").map((alias) => alias.trim()).filter((alias) => alias && alias.toLocaleLowerCase() !== nameKey))]
       : [];
-    const pageIds = [...new Set([...(Array.isArray(item.pageIds) ? item.pageIds.filter((id) => pages.some((page) => page.id === id)) : []), ...sharedBusinessPageIds])];
+    const pageIds = Array.isArray(item.pageIds) ? [...new Set(item.pageIds.filter((id) => pages.some((page) => page.id === id)))] : [];
     return [{ ...item, name, aliases, enabled: item.enabled !== false, pageIds, businessNameLabel: String(item.businessNameLabel || "اسم النشاط").trim().slice(0, 60) || "اسم النشاط", businessSpecializationLabel: String(item.businessSpecializationLabel || "التخصص").trim().slice(0, 60) || "التخصص", pageLabels: normalisePageLabels(item.pageLabels, pageIds, pages) }];
   });
   const rawAppearance = source.appearance && typeof source.appearance === "object" ? source.appearance as Partial<PlatformAppearance> : {};

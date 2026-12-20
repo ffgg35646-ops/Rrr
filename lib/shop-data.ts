@@ -1645,7 +1645,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         gross += quantity * price;
         {
           const bestDiscount = state.clothingPromotions
-            .filter((promotion) => (String(promotion.sourceSystem || "") === sourceSystem || (sourceSystem === "clothing-commerce" && (String(promotion.sourceSystem || "") === "clothing" || !String(promotion.sourceSystem || "")))) && promotion.active && promotion.startsAt <= promotionDate && promotion.endsAt >= promotionDate &&
+            .filter((promotion) => (String(promotion.sourceSystem || "") === sourceSystem || ((sourceSystem === "clothing-commerce" || sourceSystem === "clothing") && (String(promotion.sourceSystem || "") === "clothing" || !String(promotion.sourceSystem || "")))) && promotion.active && promotion.startsAt <= promotionDate && promotion.endsAt >= promotionDate &&
               (promotion.target === "all" || (promotion.target === "category" && promotion.targetId === item.cat) ||
                 (promotion.target === "item" && promotion.targetId === item.id)))
             .reduce((best, promotion) => Math.max(best, Math.min(price,
@@ -5362,7 +5362,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
             : Number(variant?.cost ?? item.cost) * unitFactor;
           const saleSourceSystem = String(doc.sourceSystem || "clothing");
           const promotion = isSale ? state.clothingPromotions.filter((offer) =>
-            (String(offer.sourceSystem || "") === saleSourceSystem || (saleSourceSystem === "clothing-commerce" && (String(offer.sourceSystem || "") === "clothing" || !String(offer.sourceSystem || "")))) &&
+            (String(offer.sourceSystem || "") === saleSourceSystem || ((saleSourceSystem === "clothing-commerce" || saleSourceSystem === "clothing") && (String(offer.sourceSystem || "") === "clothing" || !String(offer.sourceSystem || "")))) &&
             offer.active && offer.startsAt <= String(doc.date || today()) && offer.endsAt >= String(doc.date || today()) &&
             (offer.target === "all" || (offer.target === "category" && offer.targetId === item.cat) || (offer.target === "item" && offer.targetId === item.id))
           ).sort((a, b) =>
