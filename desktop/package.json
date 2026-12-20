@@ -38,6 +38,10 @@
       {
         "from": "raw-print.ps1",
         "to": "raw-print.ps1"
+      },
+      {
+        "from": "scale-serial.ps1",
+        "to": "scale-serial.ps1"
       }
     ],
     "win": {
