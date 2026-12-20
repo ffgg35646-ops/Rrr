@@ -202,4 +202,7 @@ test("clothing cashier face exposes sale, return, shipping, and promotions while
     assert.ok(management.includes(label), "missing clothing management section: " + label);
   }
   assert.match(management, /فتح وجه الكاشير/);
+  assert.match(management, /viewMode === "management" && <section className="erp-panel"><header className="erp-panel-heading"><h2>إنشاء عرض ترويجي/);
+  assert.match(management, /viewMode === "cashier" \? activePromotions : snapshot\.clothingPromotions/);
+  assert.match(management, /viewMode === "management" && <><th>شركة الشحن/);
 });
