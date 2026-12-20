@@ -76,7 +76,7 @@ export const PAGE_GROUPS: Record<string, string[]> = {
   "المبيعات": ["إضافة فاتورة", "المبيعات", "مرتجع مبيعات", "عروض الأسعار", "إضافة عميل", "إضافة عملية دفع عميل", "نقاط البيع"],
   "المشتريات": ["المشتريات", "مرتجع مشتريات", "إضافة طلب شراء", "العملاء والموردون", "إضافة مورد", "السداد"],
   "المخزون والمنتجات": ["المخزون", "المنتجات", "تحويلات بين الفروع", "مخزون أول المدة", "الجرد", "تسوية سريعة", "التوالف والهالك", "ملصقات الباركود"],
-  "الخزينة والمالية": ["المالية والمحاسبة", "الورديات", "الخزينة", "المصروفات والإيرادات", "الحسابات", "كشف حساب تفصيلي", "العملاء والموردون", "إضافة عميل", "إضافة مورد", "البنوك", "الرصيد الافتتاحي", "الشيكات", "تقارير البنوك", "المطابقة البنكية", "المحافظ", "التحويلات المالية"],
+  "الخزينة والمالية": ["المالية والمحاسبة", "الورديات", "الخزينة", "المصروفات والإيرادات", "الحسابات", "كشف حساب تفصيلي", "العملاء والموردون", "إضافة عميل", "إضافة مورد", "البنوك", "الرصيد الافتتاحي", "الشيكات", "تقارير البنوك", "المطابقة البنكية", "المحافظ", "التحويلات المالية", "الشركاء", "تذكير العملاء عبر واتساب"],
   "التقارير": ["مركز التقارير", "تقارير المبيعات", "التقارير المالية والموارد البشرية", "مركز الاستعلامات", "تقارير المخزون", "تقارير الحسابات", "الحسابات الختامية"],
   "الموارد البشرية": ["نظام إدارة الموارد البشرية (HRMS)"],
   "إدارة النظام": ["المستخدمين", "المزامنة", "استيراد وتصدير البيانات", "النسخ الاحتياطي", "الفروع", "البائعين", "العمولات", "الإعدادات", "ملاحظاتي"],
@@ -142,7 +142,7 @@ const sharedBusinessPages = [
   "المنتجات", "المشتريات", "مرتجع مشتريات", "إضافة طلب شراء", "إضافة مورد",
   "العملاء والموردون", "إضافة عميل", "إضافة عملية دفع عميل", "السداد",
   "الورديات", "الخزينة", "المصروفات والإيرادات", "المالية والمحاسبة",
-  "مركز التقارير", "تقارير المبيعات", "مركز الاستعلامات"
+  "مركز التقارير", "تقارير المبيعات", "مركز الاستعلامات", "الشركاء", "تذكير العملاء عبر واتساب"
 ];
 const inventoryBusinessKeys = new Set([
   "cashier", "restaurant", "clothing-commerce", "clinic", "supermarket",
@@ -231,7 +231,7 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
   const systems = defaults.systems.map((item) => {
     const saved = savedSystems.find((entry) => entry && typeof entry === "object" && String((entry as PlatformSystem).key) === item.key) as Partial<PlatformSystem> | undefined;
     if (!saved) { const identityLabels = defaultBusinessIdentityLabels(item.key); return { ...item, businessNameLabel: identityLabels.name, businessSpecializationLabel: identityLabels.specialization, pageLabels: {} }; }
-    const pageIds = Array.isArray(saved.pageIds) ? [...new Set([...saved.pageIds.filter((id) => typeof id === "string"), "page:ملاحظاتي"])] : item.pageIds;
+    const pageIds = Array.isArray(saved.pageIds) ? [...new Set([...saved.pageIds.filter((id) => typeof id === "string"), "page:ملاحظاتي", "page:الشركاء", "page:تذكير العملاء عبر واتساب"])] : item.pageIds;
     return { ...item, ...saved, key: item.key, targetPage: item.targetPage, pageIds, businessNameLabel: String(saved.businessNameLabel || defaultBusinessIdentityLabels(item.key).name).trim().slice(0, 60) || defaultBusinessIdentityLabels(item.key).name, businessSpecializationLabel: String(saved.businessSpecializationLabel || defaultBusinessIdentityLabels(item.key).specialization).trim().slice(0, 60) || defaultBusinessIdentityLabels(item.key).specialization, pageLabels: normalisePageLabels(saved.pageLabels, pageIds, pages), dashboardCards: Array.isArray(saved.dashboardCards) ? saved.dashboardCards.filter((card) => card && typeof card.id === "string" && typeof card.label === "string" && typeof card.targetPage === "string").map((card) => ({ ...card, icon: String(card.icon || "▣"), enabled: card.enabled !== false })) : item.dashboardCards };
   });
   for (const raw of savedSystems) {
