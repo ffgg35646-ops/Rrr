@@ -392,6 +392,23 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   };
   const domainSalesOutstanding = domainSales.reduce((sum, doc) => sum + Math.max(0, Number(doc.total || 0) - documentPaidAmount(doc)), 0);
   const domainPurchaseOutstanding = domainPurchases.reduce((sum, doc) => sum + Math.max(0, Number(doc.total || 0) - documentPaidAmount(doc)), 0);
+  const domainSalesPaid = domainSales.reduce((sum, doc) => sum + Math.min(Number(doc.total || 0), Math.max(0, documentPaidAmount(doc))), 0);
+  const domainSalesTax = domainSales.reduce((sum, doc) => sum + Number(doc.taxAmount || 0), 0);
+  const currentMonthKey = new Date().toISOString().slice(0, 7);
+  const domainMonthSales = domainSales.filter((doc) => String(doc.date || "").slice(0, 7) === currentMonthKey);
+  const domainMonthReturns = domainReturns.filter((doc) => String(doc.date || "").slice(0, 7) === currentMonthKey);
+  const domainMonthRevenue = domainMonthSales.reduce((sum, doc) => sum + Number(doc.total || 0), 0) - domainMonthReturns.reduce((sum, doc) => sum + Number(doc.total || 0), 0);
+  const domainAverageSale = domainSales.length ? domainSales.reduce((sum, doc) => sum + Number(doc.total || 0), 0) / domainSales.length : 0;
+  const topSellingItems = (() => {
+    const quantities = new Map<string, number>();
+    domainSales.forEach((doc) => doc.cart.forEach((line) => quantities.set(line.itemId, (quantities.get(line.itemId) || 0) + Number(line.q || 0))));
+    domainReturns.forEach((doc) => doc.cart.forEach((line) => quantities.set(line.itemId, (quantities.get(line.itemId) || 0) - Number(line.q || 0))));
+    return [...quantities.entries()].filter(([, quantity]) => quantity > 0).map(([itemId, quantity]) => ({
+      itemId, quantity, name: snapshot.items.find((item) => item.id === itemId)?.n || "صنف محذوف"
+    })).sort((a, b) => b.quantity - a.quantity).slice(0, 5);
+  })();
+  const recentDomainDocuments = [...domainSales, ...domainReturns, ...domainPurchases, ...domainPurchaseReturns]
+    .sort((a, b) => new Date(b.createdAt || b.date).getTime() - new Date(a.createdAt || a.date).getTime()).slice(0, 7);
   const domainOpenDeliveries = selected ? snapshot.deliveryOrders.filter((order) => matchesActivityScope(order.sourceSystem) && !["تم التسليم", "ملغي"].includes(order.status)) : [];
   const domainDeliveryTotal = domainOpenDeliveries.reduce((sum, order) => sum + Number(order.total || 0), 0);
   const pendingApprovalsCount = snapshot.approvals.filter((request) => request.status === "معلق").length;
@@ -685,6 +702,10 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       <h2>ملخص النشاط</h2>
       <div className="erp-summary-grid">
         <article className="erp-summary"><small>فواتير المبيعات</small><strong>{domainSales.length.toLocaleString("ar-EG")}</strong><span className="erp-muted">صافي المبيعات · {salesRevenue.toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</span></article>
+        <article className="erp-summary"><small>مبيعات الشهر الحالي</small><strong>{domainMonthRevenue.toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</strong><span className="erp-muted">بعد خصم مرتجعات الشهر</span></article>
+        <article className="erp-summary"><small>متوسط فاتورة البيع</small><strong>{domainAverageSale.toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</strong><span className="erp-muted">متوسط قيمة الفاتورة</span></article>
+        <article className="erp-summary"><small>المبالغ المحصلة من المبيعات</small><strong>{domainSalesPaid.toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</strong><span className="erp-muted">التحصيل المسجل على الفواتير</span></article>
+        <article className="erp-summary"><small>ضريبة المبيعات المسجلة</small><strong>{domainSalesTax.toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</strong></article>
         <article className="erp-summary"><small>مرتجعات المبيعات</small><strong>{domainReturns.length.toLocaleString("ar-EG")}</strong><span className="erp-muted">قيمة المرتجعات · {domainReturns.reduce((sum, doc) => sum + Number(doc.total || 0), 0).toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</span></article>
         <article className="erp-summary"><small>فواتير المشتريات</small><strong>{domainPurchases.length.toLocaleString("ar-EG")}</strong><span className="erp-muted">صافي المشتريات · {domainPurchaseNet.toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</span></article>
         <article className="erp-summary"><small>مرتجعات المشتريات</small><strong>{domainPurchaseReturns.length.toLocaleString("ar-EG")}</strong></article>
@@ -696,6 +717,10 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
       </div>
       <h3>سجلات أقسام النشاط</h3>
       <div className="erp-summary-grid">{dashboardStats.map((stat) => <article className="erp-summary" key={stat.label}><small>{stat.label}</small><strong>{stat.count}</strong><span className="erp-muted">إجمالي السجلات · {stat.total.toLocaleString("en-US")}</span></article>)}</div>
+      <h3>الأصناف الأكثر مبيعاً</h3>
+      <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>الصنف</th><th>صافي الكمية المباعة</th></tr></thead><tbody>{topSellingItems.map((item) => <tr key={item.itemId}><td>{item.name}</td><td>{item.quantity.toLocaleString("en-US",{maximumFractionDigits:3})}</td></tr>)}{!topSellingItems.length && <tr><td colSpan={2} className="erp-empty">لا توجد مبيعات أصناف مسجلة لهذا المجال.</td></tr>}</tbody></table></div>
+      <h3>آخر حركة فواتير</h3>
+      <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>رقم المستند</th><th>النوع</th><th>العميل / المورد</th><th>التاريخ</th><th>القيمة</th><th>حالة السداد</th></tr></thead><tbody>{recentDomainDocuments.map((doc) => <tr key={doc.id}><td>{doc.code || doc.id.slice(0,8)}</td><td>{doc.name}</td><td>{snapshot.parties.find((party) => party.id === doc.partyId)?.n || "غير محدد"}</td><td>{doc.date || "—"}</td><td>{Number(doc.total || 0).toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</td><td>{doc.pay === -1 ? "آجل" : Math.max(0, Number(doc.total || 0) - documentPaidAmount(doc)) > 0 ? "مدفوع جزئياً" : "مدفوع"}</td></tr>)}{!recentDomainDocuments.length && <tr><td colSpan={6} className="erp-empty">لا توجد فواتير مسجلة لهذا المجال.</td></tr>}</tbody></table></div>
       <h3>الملخص المالي المرتبط بالخزينة</h3>
       <div className="erp-summary-grid">
         <article className="erp-summary"><small>الإيرادات المحصلة</small><strong>{financeSummary.income.toLocaleString("en-US",{maximumFractionDigits:2})} ج.م</strong></article>
