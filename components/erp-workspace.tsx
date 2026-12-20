@@ -2540,6 +2540,10 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
     };
     const blank = (): Cart => ({ id: makeId(), partyId: activeParties.find((x) => x.c === 1 && isPartyAvailableInBranch(snapshot, x, branchId))?.id || "", lines: [], discount: 0, payments: [] });
     const [carts, setCarts] = useState<Cart[]>([blank()]);
+    const [scaleStatus, setScaleStatus] = useState<"searching" | "connected" | "disconnected">("searching");
+    const [scalePort, setScalePort] = useState("");
+    const [scaleWeight, setScaleWeight] = useState<number | null>(null);
+    const scaleReadings = useRef<number[]>([]);
     const [at, setAt] = useState(0);
     const [tab, setTab] = useState("products");
     const [search, setSearch] = useState("");
@@ -2591,6 +2595,41 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
     }, [supportsShippingOrders, businessDomainKey, tab]);
     const cart = carts[at] || carts[0];
     const update = (patch: Partial<Cart>) => setCarts((old) => old.map((x, i) => i === at ? { ...x, ...patch } : x));
+    useEffect(() => {
+      if (businessDomainKey !== "supermarket") return;
+      const bridge = (window as Window & { rrrDesktop?: { onScale?: (callback: (event: { type: string; port?: string; raw?: string }) => void) => () => void } }).rrrDesktop;
+      if (!bridge?.onScale) {
+        setScaleStatus("disconnected");
+        return;
+      }
+      setScaleStatus("searching");
+      const unsubscribe = bridge.onScale((event) => {
+        if (event.type === "connected") {
+          setScaleStatus("connected");
+          setScalePort(String(event.port || ""));
+          return;
+        }
+        if (event.type !== "data") return;
+        const match = String(event.raw || "").match(/(-?\d+(?:[.,]\d+)?)\s*(kg|g|lb)?/i);
+        if (!match) return;
+        let weight = Number(match[1].replace(",", "."));
+        const unit = String(match[2] || "kg").toLowerCase();
+        if (unit === "g") weight /= 1000;
+        else if (unit === "lb") weight *= 0.45359237;
+        if (!Number.isFinite(weight) || weight < 0 || weight > 1000) return;
+        const readings = [...scaleReadings.current, weight].slice(-3);
+        scaleReadings.current = readings;
+        if (readings.length < 3 || Math.max(...readings) - Math.min(...readings) > 0.02) return;
+        const stableWeight = Math.round(readings.reduce((sum, value) => sum + value, 0) / readings.length * 1000) / 1000;
+        setScaleWeight(stableWeight);
+        const line = cart.lines[selected];
+        if (line) {
+          const lines = cart.lines.map((entry, index) => index === selected ? { ...entry, q: stableWeight } : entry);
+          update({ lines });
+        }
+      });
+      return () => unsubscribe?.();
+    }, [businessDomainKey, cart.lines, selected, at]);
     const branchPartnerList = getBranchPartnerList(snapshot, branchId);
     const selectablePosParties = activeParties.filter((party) => party.c === 1 && isPartyAvailableInBranch(snapshot, party, branchId));
     const customer = selectablePosParties.find((x) => x.id === cart.partyId && x.c === 1);
@@ -2730,6 +2769,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
       : receipt?.pay !== null && receipt?.pay !== undefined ? ["الخزينة", "البنك", "المحفظة"][receipt.pay] || "غير محدد"
       : "غير محدد";
     const addItem = (item: ShopItem, variant?: NonNullable<ShopItem["variants"]>[number]) => {
+      const weighedQuantity = businessDomainKey === "supermarket" && scaleWeight !== null ? scaleWeight : 1;
       const variantId = variant?.id;
       const currentQuantity = cart.lines.filter((line) => line.itemId === item.id && String(line.variantId || "") === String(variantId || "")).reduce((sum, line) => sum + line.q, 0);
       const available = variant ? Number(variant.stock[branchId] || 0) : Number(item.stock[branchId] || 0);
@@ -2742,13 +2782,14 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
       const salePrice = promotion ? Math.max(0, basePrice - (promotion.kind === "p" ? basePrice * promotion.value / 100 : promotion.value)) : basePrice;
       const index = cart.lines.findIndex((line) => line.itemId === item.id && String(line.variantId || "") === String(variantId || ""));
       const lines = cart.lines.slice();
-      if (index >= 0) lines[index] = { ...lines[index], q: lines[index].q + 1 };
+      if (index >= 0) lines[index] = { ...lines[index], q: businessDomainKey === "supermarket" && scaleWeight !== null ? weighedQuantity : lines[index].q + 1 };
       else {
         const taxId = item.taxId || defaultPosTaxId;
         const tax = posTaxRates.find((entry) => entry.id === taxId);
-        lines.push({ itemId: item.id, ...(variantId ? { variantId } : {}), q: 1, p: salePrice, cost: variant?.cost ?? item.cost, ...(tax ? { taxId: tax.id, taxRate: Number(tax.rate), taxIncluded: Boolean(tax.included) } : {}) });
+        lines.push({ itemId: item.id, ...(variantId ? { variantId } : {}), q: weighedQuantity, p: salePrice, cost: variant?.cost ?? item.cost, ...(tax ? { taxId: tax.id, taxRate: Number(tax.rate), taxIncluded: Boolean(tax.included) } : {}) });
       }
       update({ lines }); setSelected(index >= 0 ? index : lines.length - 1);
+      if (businessDomainKey === "supermarket" && scaleWeight !== null) setScaleWeight(null);
     };
     const editLine = (field: "q" | "p") => {
       if (field === "p" && !canEditSalePrice) return feedback("تعديل أسعار البيع غير مسموح حسب إعدادات المبيعات.", "error");
@@ -2932,6 +2973,10 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
       <style>{".pos-shell{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:12px;min-height:calc(100vh - 170px)}.pos-main,.pos-side{background:var(--erp-card,#fff);border:1px solid var(--erp-line,#e5e7eb);border-radius:12px;min-width:0;overflow:hidden}.pos-main{display:flex;flex-direction:column}.pos-tabs,.pos-cart-tabs{display:flex;gap:6px;flex-wrap:wrap;padding:10px;background:var(--erp-soft,#f4f6fb)}.pos-tabs button,.pos-cart-tabs button,.pos-chip{border:1px solid var(--erp-line,#e5e7eb);border-radius:8px;padding:8px 12px;background:var(--erp-card,#fff);cursor:pointer}.pos-tabs button.active,.pos-cart-tabs button.active{background:var(--erp-primary,#4f46e5);color:#fff}.pos-content{padding:12px;overflow:auto;flex:1}.pos-toolbar{display:grid;grid-template-columns:1fr 190px;gap:8px}.pos-products{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:9px;margin-top:12px}.pos-product{border:1px solid var(--erp-line,#e5e7eb);border-radius:10px;padding:12px;text-align:right;background:var(--erp-card,#fff);cursor:pointer;display:grid;gap:6px}.pos-product:disabled{opacity:.45;cursor:not-allowed}.pos-product strong{color:var(--erp-primary,#4f46e5)}.pos-categories{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.pos-chip.active{background:var(--erp-soft,#eef2ff);border-color:var(--erp-primary,#4f46e5)}.pos-side{display:flex;flex-direction:column}.pos-cart-list{padding:8px;overflow:auto;flex:1;min-height:170px}.pos-line{display:grid;grid-template-columns:1fr auto;gap:8px;padding:10px;border-bottom:1px solid var(--erp-line,#e5e7eb);cursor:pointer}.pos-line.active{background:var(--erp-soft,#eef2ff)}.pos-line small{display:block;color:var(--erp-muted,#667085);margin-top:4px}.pos-actions{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;padding:8px}.pos-actions button{padding:8px 3px}.pos-total{display:flex;justify-content:space-between;padding:9px 12px;border-top:1px solid var(--erp-line,#e5e7eb)}.pos-pay{margin:8px;background:#16a34a;color:white;border:0;border-radius:9px;padding:14px;font-weight:700;font-size:17px;cursor:pointer}.pos-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.pos-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px;border-bottom:1px solid var(--erp-line,#e5e7eb)}.pos-modal{position:fixed;z-index:1000;inset:0;background:#0008;display:flex;align-items:flex-start;justify-content:center;padding:24px;overflow:auto}.pos-dialog{width:min(760px,100%);background:var(--erp-card,#fff);color:var(--erp-text,#202938);border-radius:12px;padding:18px;box-shadow:0 15px 50px #0003}.pos-payment{display:grid;grid-template-columns:1fr 160px 70px;gap:8px;align-items:center;margin:8px 0}.pos-receipt{max-width:360px;margin:auto;background:#fff;color:#111;padding:18px;font-size:13px}.pos-receipt table{width:100%;border-collapse:collapse}.pos-receipt td,.pos-receipt th{border-bottom:1px solid #ddd;padding:6px 3px;text-align:right}.pos-muted{color:var(--erp-muted,#667085)}@media(max-width:850px){.pos-shell{grid-template-columns:1fr}.pos-toolbar{grid-template-columns:1fr}}@media print{body *{visibility:hidden!important}.pos-receipt-sheet,.pos-receipt-sheet *{visibility:visible!important}.pos-receipt-sheet{position:fixed!important;inset:0 auto auto 0!important;width:80mm!important;max-width:80mm!important;margin:0!important;padding:8px!important;box-shadow:none!important}.pos-receipt-toolbar{display:none!important}.pos-receipt-modal,.pos-receipt-dialog,.pos-receipt-stage{position:static!important;display:block!important;width:auto!important;max-width:none!important;margin:0!important;padding:0!important;background:#fff!important;box-shadow:none!important;overflow:visible!important}}"} </style>
       <div className="pos-main">{!activeShift && <div className="erp-message">لا توجد وردية مفتوحة للكاشير الحالي في هذا الفرع؛ افتح وردية قبل تسجيل أي عملية بيع.</div>}{activeShift && <div className="erp-toolbar"><div className="erp-message">الجلسة: {activeShift.code || activeShift.id.slice(-8)} · الجهاز: {activeShift.deviceName || "غير محدد"} · صندوق النقدية: {activeShift.posTreasuryName || "حسب طريقة الدفع"}</div>{canEditPosSessions && <Action type="button" kind="secondary" onClick={() => onNavigate?.("الورديات")}>إغلاق الجلسة وتسليم العهدة</Action>}</div>}<div className="pos-tabs"><button className={tab === "products" ? "active" : ""} onClick={() => setTab("products")}>الأصناف والأسعار</button><button className={tab === "customers" ? "active" : ""} onClick={() => setTab("customers")}>العملاء والآجل</button><button className={tab === "invoices" ? "active" : ""} onClick={() => setTab("invoices")}>الفواتير</button><button className={tab === "returns" ? "active" : ""} onClick={() => setTab("returns")}>المرتجعات</button>{supportsShippingOrders && <button className={tab === "shipping" ? "active" : ""} onClick={() => setTab("shipping")}>أوردر شحن</button>}{Boolean(businessDomainKey) && <button className={tab === "offers" ? "active" : ""} onClick={() => setTab("offers")}>العروض</button>}</div>
         <div className="pos-content">
+          {businessDomainKey === "supermarket" && <div className="erp-message" role="status" aria-live="polite" style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,flexWrap:"wrap",marginBottom:10}}>
+            <span><b>الميزان الإلكتروني RS-232:</b> {scaleStatus === "connected" ? "متصل تلقائيًا" : scaleStatus === "searching" ? "جاري البحث عن ميزان على منافذ COM..." : "غير متصل — سيستمر البحث تلقائيًا"} {scalePort ? " · " + scalePort : ""}</span>
+            <strong>الوزن: {scaleWeight === null ? "—" : scaleWeight.toFixed(3) + " كجم"}</strong>
+          </div>}
           {tab === "products" && <><div className="pos-toolbar"><TextInput value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { const barcode = search.trim();
                 const parent = activeItems.find((x) => x.bar === barcode || x.code.toLowerCase() === barcode.toLowerCase());
                 const variantMatch = activeItems.flatMap((item) => (item.variants || []).map((variant) => ({ item, variant }))).find(({ variant }) => variant.bar === barcode || variant.code.toLowerCase() === barcode.toLowerCase());
