@@ -38,7 +38,7 @@ test("payroll payment creates one balanced journal and deducts the selected acco
   const journal = state.journalEntries.find(entry => entry.id === "payroll-pay");
   assert.ok(journal);
   assertBalanced(journal);
-  assert.ok(journal.lines.some(line => line.account === "5102" && line.debit === 825));
+  assert.ok(journal.lines.some(line => line.account === "5309" && line.debit === 825));
   assert.ok(journal.lines.some(line => line.account === "1102" && line.credit === 825));
   assert.throws(() => applyShopOperation(state, op("payroll-pay-again", "hrms.status", {
     kind: "payroll", recordId: "payroll-1", status: "تم الصرف", account: 1
@@ -219,7 +219,7 @@ test("payroll run prorates contract salary by the active days and posts accrual 
   const accrual = next.journalEntries.find(entry => entry.id === "payroll-accrual:" + payslip.id);
   assert.ok(accrual);
   assertBalanced(accrual);
-  assert.equal(accrual.lines.find(line => line.account === "5102").debit, 4600);
+  assert.equal(accrual.lines.find(line => line.account === "5309").debit, 4600);
   assert.equal(accrual.lines.find(line => line.account === "2102").credit, 4360);
   assert.equal(next.exp, 4600);
 
@@ -244,9 +244,9 @@ test("loan installments are deducted monthly, manual partial payments update bal
     id:"contract-loan-cycle",employeeId:"employee-1",status:"نشط",
     startDate:"2026-01-01",endDate:"2027-12-31",basicSalary:10000,
     salaryItems:[
-      {id:"base",name:"الراتب الأساسي",kind:"earning",amount:10000,accountCode:"5102"},
-      {id:"housing",name:"بدل سكن",kind:"earning",amount:1000,accountCode:"5102"},
-      {id:"transport",name:"بدل نقل",kind:"earning",amount:500,accountCode:"5102"},
+      {id:"base",name:"الراتب الأساسي",kind:"earning",amount:10000,accountCode:"5309"},
+      {id:"housing",name:"بدل سكن",kind:"earning",amount:1000,accountCode:"5309"},
+      {id:"transport",name:"بدل نقل",kind:"earning",amount:500,accountCode:"5309"},
       {id:"medical",name:"تأمين طبي",kind:"deduction",amount:600,accountCode:"2104"}
     ]
   });
@@ -325,9 +325,9 @@ test("approved unpaid and partially paid leaves are deducted automatically from 
     id: "contract-leave-payroll", employeeId: "employee-1", status: "نشط",
     startDate: "2026-10-01", endDate: "2027-09-30", basicSalary: 10000,
     salaryItems: [
-      {id:"base",name:"الراتب الأساسي",kind:"earning",amount:10000,accountCode:"5102"},
-      {id:"housing",name:"بدل سكن",kind:"earning",amount:1000,accountCode:"5102"},
-      {id:"transport",name:"بدل نقل",kind:"earning",amount:500,accountCode:"5102"},
+      {id:"base",name:"الراتب الأساسي",kind:"earning",amount:10000,accountCode:"5309"},
+      {id:"housing",name:"بدل سكن",kind:"earning",amount:1000,accountCode:"5309"},
+      {id:"transport",name:"بدل نقل",kind:"earning",amount:500,accountCode:"5309"},
       {id:"medical",name:"تأمين طبي",kind:"deduction",amount:600,accountCode:"2104"}
     ]
   });
@@ -381,7 +381,7 @@ test("payroll supports partial and bulk payment, reverses deleted payments, unap
     id: "contract-payment", employeeId: "employee-1", status: "نشط",
     startDate: "2026-12-01", endDate: "2027-11-30", basicSalary: 1000,
     allowances: 0, deductions: 0,
-    salaryItems: [{id:"base",name:"الراتب الأساسي",kind:"earning",amount:1000,accountCode:"5102"}]
+    salaryItems: [{id:"base",name:"الراتب الأساسي",kind:"earning",amount:1000,accountCode:"5309"}]
   });
   let next = applyShopOperation(state, op("run-payment-cycle", "hrms.payroll.run", {
     runName: "مسير ديسمبر", month: "2026-12", dueDate: "2026-12-31",
