@@ -129,8 +129,16 @@ export type CheckRecord = {
   status: "منتظر" | "تم الصرف" | "مرتد"; direction: "in" | "out";
 };
 export type BankMatch = { id: string; date: string; statement: number; book: number };
-export type StockMovement = { id: string; date: string; type: string; itemId: string; branchId: string; quantity: number; unitCost: number; note: string; sourceDocumentId?: string };
+export type StockMovement = { id: string; date: string; type: string; itemId: string; variantId?: string; branchId: string; quantity: number; unitCost: number; note: string; sourceDocumentId?: string };
 export type PartyMovement = { id: string; date: string; partyId: string; branchId?: string; type: string; amount: number; after: number };
+export type BusinessPartner = { id: string; name: string; phone?: string; branchId: string; notes?: string; createdAt: string; updatedAt?: string; off?: boolean };
+export type BusinessPartnerMovementLine = { itemId: string; itemName: string; variantId?: string; variantLabel?: string; quantity: number; unitCost: number; quantityAfter?: number };
+export type BusinessPartnerMovement = {
+  id: string; partnerId: string; date: string; branchId: string;
+  kind: "بضاعة واردة" | "بضاعة صادرة" | "رصيد افتتاحي لدى الشريك" | "أموال واردة" | "أموال صادرة";
+  amount?: number; account?: AccountIndex; lines?: BusinessPartnerMovementLine[];
+  note: string; attachments?: PartyAttachment[]; moneyBalanceAfter?: number; createdBy?: string; createdAt: string;
+};
 export type ExpenseEntry = { id: string; code?: string; branchId?: string; shiftId?: string; date: string; kind: "مصروف" | "إيراد"; category: string; amount: number; account: AccountIndex; note: string; payer?: string; paymentMethod?: string; createdBy?: string; accountCode?: string; taxRate?: number; taxAmount?: number; total?: number; treasuryId?: string; treasuryName?: string; costCenterId?: string; costCenterAllocations?: CostCenterAllocation[]; attachments?: PartyAttachment[]; cancelledAt?: string; cancelledBy?: string };
 export type StockMove = { id: string; name: string; text: string; date: string; code?: string; note?: string; fromBranchId?: string; toBranchId?: string; status?: "بانتظار الموافقة" | "تمت" | "مرفوضة"; approvedBy?: string[]; approvalNote?: string; lines?: Array<{ itemId: string; itemName: string; variantId?: string; variantLabel?: string; quantity: number }>; attachments?: Array<{ name: string; type: string; size: number; dataUrl: string }> };
 export type ShopUser = {
@@ -225,6 +233,8 @@ export type ShopSnapshot = {
   matches: BankMatch[];
   stockLog: StockMovement[];
   partyLog: PartyMovement[];
+  businessPartners: BusinessPartner[];
+  partnerMovements: BusinessPartnerMovement[];
   expenses: ExpenseEntry[];
   moves: StockMove[];
   users: ShopUser[];
@@ -360,6 +370,8 @@ export function createDefaultSnapshot(): ShopSnapshot {
     matches: [],
     stockLog: [],
     partyLog: [],
+    businessPartners: [],
+    partnerMovements: [],
     expenses: [],
     moves: [],
     users: [],
@@ -524,6 +536,8 @@ export function normaliseSnapshot(value: Partial<ShopSnapshot> | null | undefine
   merged.matches = Array.isArray(value.matches) ? value.matches : [];
   merged.stockLog = Array.isArray(value.stockLog) ? value.stockLog : [];
   merged.partyLog = Array.isArray(value.partyLog) ? value.partyLog : [];
+  merged.businessPartners = Array.isArray(value.businessPartners) ? value.businessPartners : [];
+  merged.partnerMovements = Array.isArray(value.partnerMovements) ? value.partnerMovements : [];
   merged.expenses = Array.isArray(value.expenses) ? value.expenses : [];
   merged.moves = Array.isArray(value.moves) ? value.moves : [];
   merged.users = Array.isArray(value.users) ? value.users : [];
@@ -590,7 +604,7 @@ function addTransaction(state: ShopSnapshot, operation: ShopOperation, type: str
 
 function operationBranchId(operation: ShopOperation): string | undefined {
   const payload = operation.payload && typeof operation.payload === "object" ? operation.payload as Record<string, unknown> : {};
-  const nested = [payload.invoice, payload.voucher, payload.expense, payload.entry, payload.record, payload.request, payload.branch]
+  const nested = [payload.invoice, payload.voucher, payload.expense, payload.entry, payload.record, payload.request, payload.branch, payload.partner, payload.movement]
     .find((value) => value && typeof value === "object") as Record<string, unknown> | undefined;
   const branchId = String(payload.branchId || nested?.branchId || "");
   return branchId || undefined;
@@ -4600,6 +4614,158 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       addLedger(state, operation, account, amount, description);
       addTransaction(state, operation, "تحصيل قسط سلفة", description, account, amount);
       postHrmsLoanRepaymentJournal(state, operation, account, amount, description);
+      break;
+    }
+    case "partner.save": {
+      const input = payload.partner as Partial<BusinessPartner>;
+      const name = String(input?.name || "").trim();
+      const id = String(input?.id || operation.id);
+      const branchId = String(input?.branchId || primaryBranchId(state));
+      if (!name) throw new Error("اسم الشريك مطلوب.");
+      if (!branchId || !state.branches.some((branch) => branch.id === branchId && !branch.off)) throw new Error("اختر فرعًا نشطًا للشريك.");
+      const existing = state.businessPartners.find((row) => row.id === id);
+      if (existing && existing.branchId !== branchId && state.partnerMovements.some((row) => row.partnerId === id)) {
+        throw new Error("لا يمكن نقل الشريك إلى فرع آخر بعد تسجيل حركات له؛ احتفظ بسجل الحركات في فرعه الأصلي.");
+      }
+      const clean: BusinessPartner = {
+        id, name, phone: String(input.phone || "").trim().slice(0, 40), branchId,
+        notes: String(input.notes || "").trim().slice(0, 2000),
+        createdAt: existing?.createdAt || opDate, updatedAt: opDate, off: existing?.off || false
+      };
+      if (existing) Object.assign(existing, clean);
+      else state.businessPartners.unshift(clean);
+      break;
+    }
+    case "partner.toggle": {
+      const partner = state.businessPartners.find((row) => row.id === String(payload.partnerId || ""));
+      if (!partner) throw new Error("الشريك غير موجود.");
+      partner.off = Boolean(payload.off);
+      partner.updatedAt = opDate;
+      break;
+    }
+    case "partner.movement.create": {
+      const input = payload.movement as Partial<BusinessPartnerMovement>;
+      if (!input || typeof input !== "object") throw new Error("بيانات حركة الشريك غير مكتملة.");
+      const partnerId = String(input.partnerId || "");
+      const partner = state.businessPartners.find((row) => row.id === partnerId && !row.off);
+      if (!partner) throw new Error("الشريك غير موجود أو موقوف.");
+      const branchId = String(input.branchId || payload.branchId || partner.branchId || "");
+      if (!branchId || !state.branches.some((branch) => branch.id === branchId && !branch.off)) throw new Error("اختر فرعًا نشطًا للحركة.");
+      const date = String(input.date || today());
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date + "T00:00:00"))) throw new Error("تاريخ حركة الشريك غير صحيح.");
+      if (state.accountingPeriods.some((period) => date <= period.date)) throw new Error("لا يمكن تسجيل حركة داخل فترة محاسبية مغلقة.");
+      const kind = input.kind as BusinessPartnerMovement["kind"];
+      if (!["بضاعة واردة", "بضاعة صادرة", "رصيد افتتاحي لدى الشريك", "أموال واردة", "أموال صادرة"].includes(String(kind))) {
+        throw new Error("نوع حركة الشريك غير صحيح.");
+      }
+      const movementId = String(input.id || operation.id);
+      if (state.partnerMovements.some((row) => row.id === movementId)) throw new Error("رقم حركة الشريك مستخدم بالفعل.");
+      const rawAttachments = Array.isArray(input.attachments) ? input.attachments as PartyAttachment[] : [];
+      if (rawAttachments.some((file) => !file || typeof file.name !== "string" || typeof file.dataUrl !== "string" ||
+          !file.dataUrl.startsWith("data:") || !Number.isFinite(Number(file.size)) || Number(file.size) < 0 || Number(file.size) > 2 * 1024 * 1024)) {
+        throw new Error("أحد مرفقات الحركة غير صالح أو يتجاوز 2 ميجابايت.");
+      }
+      if (rawAttachments.reduce((total, file) => total + Number(file.size || 0), 0) > 5 * 1024 * 1024) {
+        throw new Error("إجمالي مرفقات حركة الشريك يتجاوز 5 ميجابايت.");
+      }
+      const note = String(input.note || "").trim().slice(0, 2000);
+      if (kind === "أموال واردة" || kind === "أموال صادرة") {
+        const amount = Math.round(Number(input.amount) * 100) / 100;
+        const account = Number(input.account);
+        requirePositive(amount, "مبلغ حركة الشريك");
+        if (!Number.isInteger(account) || account < 0 || account > 2) throw new Error("اختر حسابًا ماليًا صحيحًا.");
+        if (kind === "أموال صادرة" && Number(state.balances[account] || 0) + 0.0001 < amount) {
+          throw new Error("رصيد " + ["الخزينة", "البنك", "المحفظة"][account] + " لا يكفي لصرف المبلغ للشريك.");
+        }
+        const cashCode = cashAccountCode(state, account);
+        ensureFinanceAccount(state, "2", "الخصوم", "");
+        ensureFinanceAccount(state, "21", "الموردون والالتزامات", "2");
+        ensureFinanceAccount(state, "2102", "الحساب الجاري للشركاء", "21");
+        const cashSign = kind === "أموال واردة" ? 1 : -1;
+        state.balances[account] = Math.round((Number(state.balances[account] || 0) + cashSign * amount) * 100) / 100;
+        addLedger(state, operation, account, cashSign * amount, kind + " · " + partner.name, date, branchId);
+        addTransaction(state, operation, kind, partner.name + (note ? " · " + note : ""), account, amount);
+        const journalId = "partner-journal:" + movementId;
+        const cashLine = kind === "أموال واردة"
+          ? { account: cashCode, note: "مبلغ مستلم من الشريك " + partner.name, debit: amount, credit: 0 }
+          : { account: cashCode, note: "مبلغ منصرف للشريك " + partner.name, debit: 0, credit: amount };
+        const partnerLine = kind === "أموال واردة"
+          ? { account: "2102", note: "الحساب الجاري للشريك " + partner.name, debit: 0, credit: amount }
+          : { account: "2102", note: "الحساب الجاري للشريك " + partner.name, debit: amount, credit: 0 };
+        appendBalancedJournal(state, {
+          id: journalId, no: "PART-" + movementId.replace(/[^A-Za-z0-9_-]/g, "").slice(-28),
+          date, branchId, description: kind + " · " + partner.name + (note ? " · " + note : ""),
+          source: "حركة شريك", lines: [cashLine, partnerLine], total: amount,
+          status: "تمت", createdAt: opDate
+        });
+        const previousBalance = state.partnerMovements.filter((row) => row.partnerId === partnerId &&
+          (row.kind === "أموال واردة" || row.kind === "أموال صادرة"))
+          .reduce((sum, row) => sum + (row.kind === "أموال واردة" ? Number(row.amount || 0) : -Number(row.amount || 0)), 0);
+        state.partnerMovements.unshift({
+          id: movementId, partnerId, date, branchId, kind, amount, account: account as AccountIndex,
+          note, attachments: rawAttachments, moneyBalanceAfter: Math.round((previousBalance + cashSign * amount) * 100) / 100,
+          createdBy: String(input.createdBy || ""), createdAt: opDate
+        });
+      } else {
+        const rawLines = Array.isArray(input.lines) ? input.lines as Array<Record<string, unknown>> : [];
+        if (!rawLines.length) throw new Error("أضف صنفًا واحدًا على الأقل إلى حركة البضاعة.");
+        const grouped = new Map<string, { itemId: string; variantId?: string; quantity: number }>();
+        rawLines.forEach((line) => {
+          const itemId = String(line.itemId || "");
+          const variantId = String(line.variantId || "") || undefined;
+          const quantity = Number(line.quantity);
+          requirePositive(quantity, "كمية الصنف");
+          const key = itemId + "::" + String(variantId || "");
+          const current = grouped.get(key) || { itemId, ...(variantId ? { variantId } : {}), quantity: 0 };
+          current.quantity = Math.round((current.quantity + quantity) * 1000000) / 1000000;
+          grouped.set(key, current);
+        });
+        const normalizedLines: BusinessPartnerMovementLine[] = [];
+        let stockIndex = 0;
+        grouped.forEach((line) => {
+          const item = findItem(state, line.itemId);
+          if (item.kind === "service") throw new Error("لا يمكن تسجيل خدمة كحركة بضاعة: " + item.n);
+          const variant = line.variantId ? item.variants?.find((row) => row.id === line.variantId && !row.off) : undefined;
+          if (item.variants?.length && !variant) throw new Error("اختر متغيرًا صحيحًا للصنف: " + item.n);
+          if (line.variantId && !variant) throw new Error("متغير الصنف غير موجود أو موقوف: " + item.n);
+          const currentHeld = state.partnerMovements.filter((row) => row.partnerId === partnerId &&
+            (row.kind === "بضاعة صادرة" || row.kind === "بضاعة واردة" || row.kind === "رصيد افتتاحي لدى الشريك"))
+            .reduce((total, row) => total + (row.lines || [])
+              .filter((entry) => entry.itemId === item.id && String(entry.variantId || "") === String(variant?.id || ""))
+              .reduce((sum, entry) => sum + (row.kind === "بضاعة واردة" ? -Number(entry.quantity || 0) : Number(entry.quantity || 0)), 0), 0);
+          if (kind === "بضاعة واردة" && currentHeld + 0.000001 < line.quantity) {
+            throw new Error("الكمية الواردة من الشريك أكبر من الرصيد المسجل لديه من الصنف " + item.n + ". سجّل رصيدًا افتتاحيًا لديه أولًا عند الحاجة.");
+          }
+          const stockBucket = variant ? variant.stock : item.stock;
+          const currentStock = Number(stockBucket[branchId] || 0);
+          const stockDelta = kind === "بضاعة صادرة" ? -line.quantity : kind === "بضاعة واردة" ? line.quantity : 0;
+          if (stockDelta < 0) {
+            const reserved = getReservedStock(state, branchId, item.id, variant?.id);
+            if (currentStock - reserved + 0.000001 < line.quantity) {
+              throw new Error("الرصيد المتاح في مخزن الفرع لا يكفي لصرف " + item.n + " للشريك. المتاح: " + Math.max(0, currentStock - reserved));
+            }
+          }
+          if (stockDelta) {
+            stockBucket[branchId] = Math.round((currentStock + stockDelta) * 1000000) / 1000000;
+            state.stockLog.unshift({
+              id: operation.id + "-partner-stock-" + stockIndex++, date,
+              type: kind === "بضاعة صادرة" ? "صرف للشريك" : "استلام من الشريك",
+              itemId: item.id, ...(variant ? { variantId: variant.id } : {}), branchId,
+              quantity: stockDelta, unitCost: Number(variant?.cost ?? item.cost ?? 0),
+              note: partner.name + (note ? " · " + note : ""), sourceDocumentId: movementId
+            });
+          }
+          normalizedLines.push({
+            itemId: item.id, itemName: item.n, ...(variant ? { variantId: variant.id, variantLabel: variant.color + " · " + variant.size } : {}),
+            quantity: line.quantity, unitCost: Number(variant?.cost ?? item.cost ?? 0),
+            quantityAfter: Math.round((currentHeld + (kind === "بضاعة واردة" ? -line.quantity : line.quantity)) * 1000000) / 1000000
+          });
+        });
+        state.partnerMovements.unshift({
+          id: movementId, partnerId, date, branchId, kind, lines: normalizedLines,
+          note, attachments: rawAttachments, createdBy: String(input.createdBy || ""), createdAt: opDate
+        });
+      }
       break;
     }
     case "party.save": {

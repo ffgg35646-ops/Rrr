@@ -20,6 +20,7 @@ const operationModules: Record<string, string> = {
   "stock.adjust": "المخزون", "stock.count.start": "المخزون", "stock.count.save": "المخزون",
   "stock.count.commit": "المخزون", "transfer.create": "المخزون",
   "party.save": "العملاء", "party.toggle": "العملاء",
+  "partner.save": "الشركاء", "partner.toggle": "الشركاء", "partner.movement.create": "الشركاء",
   "crm.lead.save": "إدارة العملاء والصفقات", "crm.activity.add": "إدارة العملاء والصفقات",
   "crm.lead.convert": "إدارة العملاء والصفقات", "crm.lead.delete": "إدارة العملاء والصفقات",
   "project.save": "المشاريع والمهام", "project.delete": "المشاريع والمهام",
@@ -82,7 +83,7 @@ export function permissionModuleForOperation(operation: ShopOperation, snapshot?
 function findPayloadId(payload: Record<string, unknown> | undefined): string {
   if (!payload) return "";
   for (const key of ["id", "recordId"]) if (typeof payload[key] === "string" && payload[key]) return String(payload[key]);
-  for (const key of ["item", "user", "branch", "seller", "party", "purchaseOrder", "record", "project", "task", "quote", "entry", "account", "treasury", "center"]) {
+  for (const key of ["item", "user", "branch", "seller", "party", "purchaseOrder", "record", "project", "task", "quote", "entry", "account", "treasury", "center", "partner"]) {
     const value = payload[key];
     if (value && typeof value === "object" && "id" in value && typeof (value as { id?: unknown }).id === "string") return String((value as { id: string }).id);
   }
@@ -274,7 +275,7 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
   const directBranch = payload.branchId || nested("invoice").branchId || nested("purchaseOrder").branchId ||
     nested("quote").branchId || nested("deliveryOrder").branchId || nested("order").branchId ||
     nested("request").branchId || nested("shift").branchId || nested("seller").branchId ||
-    nested("user").branchId || nested("party").branchId;
+    nested("user").branchId || nested("party").branchId || nested("partner").branchId || nested("movement").branchId;
   if (directBranch && !branchMatches(directBranch)) return false;
   if (operation.type === "invoice.cancel" || operation.type === "invoice.replace") {
     const invoice = snapshot.docs.find((entry) => entry.id === String(payload.invoiceId || ""));
@@ -374,6 +375,10 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
     const request = snapshot.stockRequests.find((row) => row.id === String(payload.requestId || ""));
     return Boolean(request && branchMatches(request.branchId));
   }
+  if (operation.type === "partner.toggle") {
+    const partner = snapshot.businessPartners.find((row) => row.id === String(payload.partnerId || ""));
+    return Boolean(partner && branchMatches(partner.branchId));
+  }
   if (operation.type === "party.toggle") {
     const party = snapshot.parties.find((row) => row.id === String(payload.partyId || ""));
     return Boolean(party && branchMatches(party.branchId));
@@ -430,6 +435,7 @@ function operationPageForPermission(snapshot: ShopSnapshot, operation: ShopOpera
     "item.save": "المنتجات", "item.toggle": "المنتجات", "item.delete": "المنتجات",
     "category.save": "المنتجات", "category.delete": "المنتجات",
     "party.save": "العملاء والموردون", "party.toggle": "العملاء والموردون",
+    "partner.save": "الشركاء", "partner.toggle": "الشركاء", "partner.movement.create": "الشركاء",
     "user.save": "المستخدمين", "user.toggle": "المستخدمين", "branch.save": "الفروع", "branch.toggle": "الفروع",
     "seller.save": "البائعين", "seller.toggle": "البائعين",
     "hrms.save": "نظام إدارة الموارد البشرية (HRMS)", "hrms.status": "نظام إدارة الموارد البشرية (HRMS)",

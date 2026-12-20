@@ -15,6 +15,7 @@ import DataImportScreen from "@/components/data-import-screen";
 import LocalBackupScreen from "@/components/local-backup-screen";
 import NotesScreen from "@/components/notes-screen";
 import InvoiceManagementScreen from "@/components/invoice-management-screen";
+import { PartnerManagementScreen, CustomerDebtWhatsAppScreen } from "@/components/partner-management-screen";
 import CustomFieldsEditor from "@/components/custom-fields-editor";
 import { getBusinessDomainSourceKey } from "@/lib/business-domain";
 import type { CustomFieldDefinition } from "@/lib/custom-fields";
@@ -7259,6 +7260,8 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
     if (page === "تقارير البنوك") return <Stable.BankReports />;
     if (page === "المطابقة البنكية") return <Stable.BankMatchScreen />;
     if (page === "التحويلات المالية") return <Stable.MoneyTransferScreen />;
+    if (page === "الشركاء") return <PartnerManagementScreen snapshot={snapshot} selectedBranchId={selectedBranchId} username={username} onCommit={onCommit} />;
+    if (page === "تذكير العملاء عبر واتساب") return <CustomerDebtWhatsAppScreen snapshot={snapshot} selectedBranchId={selectedBranchId} />;
     if (page === "مركز التقارير") return <Stable.ReportsScreen />;
     if (page === "تقارير المبيعات") return <Stable.SalesReportsScreen />;
     if (page === "نظام إدارة الموارد البشرية (HRMS)") return <HrmsScreen snapshot={snapshot} onCommit={onCommit} userRole={userRole || ""} username={username || ""} authSession={authSession} />;
