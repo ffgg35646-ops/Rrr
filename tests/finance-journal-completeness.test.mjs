@@ -1,0 +1,96 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { applyShopOperation, createDefaultSnapshot } from "../lib/shop-data.ts";
+
+const at = "2026-12-19T10:00:00.000Z";
+const op = (id, type, payload) => ({ id, type, payload, createdAt: at });
+const balanced = (entry) => {
+  assert.ok(entry, "journal entry should be created");
+  const debit = entry.lines.reduce((sum, line) => sum + Number(line.debit || 0), 0);
+  const credit = entry.lines.reduce((sum, line) => sum + Number(line.credit || 0), 0);
+  assert.equal(debit, credit);
+  assert.equal(debit, entry.total);
+  assert.equal(entry.status, "تمت");
+};
+
+test("cash adjustments and opening balance edits create explicit balanced suspense journals", () => {
+  let state = createDefaultSnapshot();
+  state = applyShopOperation(state, op("cash-adjust-in", "account.adjust", {
+    account: 0, amount: 250, direction: 1, note: "إيداع غير مصنف"
+  }));
+  let journal = state.journalEntries.find((entry) => entry.id === "cash-adjustment:cash-adjust-in");
+  balanced(journal);
+  assert.equal(journal.branchId, "branch-main");
+  assert.ok(journal.lines.some((line) => line.account === "1101" && line.debit === 250));
+  assert.ok(journal.lines.some((line) => line.account === "1299" && line.credit === 250));
+
+  state = applyShopOperation(state, op("opening-balances-set", "balances.set", {
+    balances: [400, 100, 0]
+  }));
+  journal = state.journalEntries.find((entry) => entry.id === "opening-balances:opening-balances-set");
+  balanced(journal);
+  assert.equal(state.balances[0], 400);
+  assert.equal(state.balances[1], 100);
+  assert.equal(journal.lines.filter((line) => line.account === "1299").length, 2);
+});
+
+test("cash transfers create one balanced inter-account journal and branch-tagged ledger movements", () => {
+  const state = createDefaultSnapshot();
+  state.balances = [500, 100, 0];
+  const saved = applyShopOperation(state, op("bank-transfer", "money.transfer", {
+    from: 0, to: 1, amount: 125, branchId: "branch-main", note: "إيداع بالبنك"
+  }));
+  const journal = saved.journalEntries.find((entry) => entry.id === "cash-transfer:bank-transfer");
+  balanced(journal);
+  assert.equal(journal.branchId, "branch-main");
+  assert.ok(journal.lines.some((line) => line.account === "1102" && line.debit === 125));
+  assert.ok(journal.lines.some((line) => line.account === "1101" && line.credit === 125));
+  assert.equal(saved.balances[0], 375);
+  assert.equal(saved.balances[1], 225);
+  assert.ok(saved.ledger.filter((line) => line.id.startsWith("bank-transfer")).every((line) => line.branchId === "branch-main"));
+});
+
+test("cleared customer and supplier checks post to their control accounts", () => {
+  let state = createDefaultSnapshot();
+  state.balances[0] = 100;
+  state = applyShopOperation(state, op("customer-check-create", "check.create", {
+    check: { id: "customer-check", no: "CHK-IN-01", partyId: "party-cash", branchId: "branch-main", amount: 40, due: "2026-12-20", status: "منتظر", direction: "in" }
+  }));
+  state = applyShopOperation(state, op("customer-check-clear", "check.status", {
+    checkId: "customer-check", status: "تم الصرف", account: 0
+  }));
+  let journal = state.journalEntries.find((entry) => entry.id === "check-journal:customer-check");
+  balanced(journal);
+  assert.ok(journal.lines.some((line) => line.account === "1101" && line.debit === 40));
+  assert.ok(journal.lines.some((line) => line.account === "1202" && line.credit === 40));
+
+  state = applyShopOperation(state, op("supplier-check-create", "check.create", {
+    check: { id: "supplier-check", no: "CHK-OUT-01", partyId: "party-supplier-cash", branchId: "branch-main", amount: 25, due: "2026-12-20", status: "منتظر", direction: "out" }
+  }));
+  state = applyShopOperation(state, op("supplier-check-clear", "check.status", {
+    checkId: "supplier-check", status: "تم الصرف", account: 0
+  }));
+  journal = state.journalEntries.find((entry) => entry.id === "check-journal:supplier-check");
+  balanced(journal);
+  assert.ok(journal.lines.some((line) => line.account === "2101" && line.debit === 25));
+  assert.ok(journal.lines.some((line) => line.account === "1101" && line.credit === 25));
+});
+
+test("legacy quick sales, purchases and expenses also create linked journals", () => {
+  let state = createDefaultSnapshot();
+  state.balances[0] = 500;
+  state = applyShopOperation(state, { id: "legacy-sale", type: "sale", amount: 100, account: 0, note: "بيع قديم", createdAt: at });
+  let journal = state.journalEntries.find((entry) => entry.id === "legacy-entry:legacy-sale");
+  balanced(journal);
+  assert.ok(journal.lines.some((line) => line.account === "4101" && line.credit === 100));
+
+  state = applyShopOperation(state, { id: "legacy-purchase", type: "purchase", amount: 50, account: 0, note: "شراء قديم", createdAt: at });
+  journal = state.journalEntries.find((entry) => entry.id === "legacy-entry:legacy-purchase");
+  balanced(journal);
+  assert.ok(journal.lines.some((line) => line.account === "1201" && line.debit === 50));
+
+  state = applyShopOperation(state, { id: "legacy-expense", type: "expense", amount: 20, account: 0, note: "مصروف قديم", createdAt: at });
+  journal = state.journalEntries.find((entry) => entry.id === "legacy-entry:legacy-expense");
+  balanced(journal);
+  assert.ok(journal.lines.some((line) => line.account === "5101" && line.debit === 20));
+});
