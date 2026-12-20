@@ -4314,9 +4314,14 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
     const postedRevenue = sum(Array.from(postedIncomeAccounts.entries())
       .filter(([code]) => code.startsWith("4"))
       .map(([, values]) => values.credit - values.debit));
-    const postedCostOfSales = (postedIncomeAccounts.get("5102")?.debit || 0) - (postedIncomeAccounts.get("5102")?.credit || 0);
+    const costOfSalesCodes = new Set(["5102", "5201", ...snapshot.financeAccounts
+      .filter((account) => /تكلفة.*البضاعة|تكلفة المبيعات/i.test(account.name))
+      .map((account) => account.code)]);
+    const postedCostOfSales = sum(Array.from(postedIncomeAccounts.entries())
+      .filter(([code]) => costOfSalesCodes.has(code))
+      .map(([, values]) => values.debit - values.credit));
     const postedOperatingExpenses = sum(Array.from(postedIncomeAccounts.entries())
-      .filter(([code]) => code.startsWith("5") && code !== "5102")
+      .filter(([code]) => code.startsWith("5") && !costOfSalesCodes.has(code))
       .map(([, values]) => values.debit - values.credit));
     const postedGrossProfit = postedRevenue - postedCostOfSales;
     const postedNetIncome = postedGrossProfit - postedOperatingExpenses;
@@ -4575,21 +4580,99 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
       csvRows = [["صافي الإيرادات المرحلة",postedRevenue],["تكلفة البضاعة المباعة",postedCostOfSales],["مجمل الربح",postedGrossProfit],["المصروفات التشغيلية الأخرى",postedOperatingExpenses],["صافي ربح / خسارة الفترة",postedNetIncome]];
       summary = [["صافي الإيرادات",fmt(postedRevenue)],["تكلفة المبيعات",fmt(postedCostOfSales)],["مجمل الربح",fmt(postedGrossProfit)],["صافي النتيجة",fmt(postedNetIncome)]];
     } else if (report === "balance_sheet") {
-      const cash = sum(snapshot.balances);
-      const receivables = sum(snapshot.parties.filter((p) => p.c === 1 && !p.off && p.bal > 0).map((p) => p.bal));
-      const payables = sum(snapshot.parties.filter((p) => p.c === 0 && !p.off && p.bal > 0).map((p) => p.bal));
-      const stockValue = sum(inventoryRows.map((r) => r.value));
-      const assetTotal = cash + receivables + stockValue;
-      headers = ["الحساب","مدين / أصول","دائن / خصوم"];
+      const cutoff = to || today();
+      const primaryBranch = snapshot.branches.find((entry) => entry.primary && !entry.off)?.id || activeBranches[0]?.id || "";
+      const selectedJournals = snapshot.journalEntries.filter((entry) =>
+        entry.status === "تمت" && entry.date <= cutoff && (branchId === "all" || journalBranch(entry) === branchId)
+      );
+      const accountBalances = new Map<string, number>();
+      selectedJournals.forEach((entry) => entry.lines.forEach((line) => {
+        accountBalances.set(line.account, (accountBalances.get(line.account) || 0) + Number(line.debit || 0) - Number(line.credit || 0));
+      }));
+      const cashCodes = ["1101", "1102", "1103"];
+      const cashAtDate = cashCodes.map((_, index) => {
+        const current = Number(snapshot.balances[index] || 0);
+        const movements = snapshot.ledger.filter((entry) => entry.a === index);
+        if (branchId === "all") {
+          return current - sum(movements.filter((entry) => entry.date > cutoff).map((entry) => entry.amount));
+        }
+        const opening = branchId === primaryBranch
+          ? current - sum(movements.map((entry) => entry.amount))
+          : 0;
+        return opening + sum(movements.filter((entry) =>
+          (entry.branchId || primaryBranch) === branchId && entry.date <= cutoff
+        ).map((entry) => entry.amount));
+      });
+      const cash = sum(cashAtDate);
+      const partiesAtDate = (partyType: 0 | 1) => sum(snapshot.parties
+        .filter((party) => party.c === partyType && !party.off)
+        .map((party) => {
+          const partyBranch = String(party.branchId || primaryBranch);
+          const allMoves = snapshot.partyLog.filter((move) => move.partyId === party.id);
+          const branchOpening = Number(party.balancesByBranch?.[partyBranch] ?? (partyBranch === primaryBranch ? party.bal || 0 : 0)) -
+            sum(allMoves.filter((move) => (move.branchId || partyBranch) === partyBranch).map((move) => move.amount));
+          if (branchId === "all") {
+            return Number(party.bal || 0) - sum(allMoves.filter((move) => move.date > cutoff).map((move) => move.amount));
+          }
+          if (party.balancesByBranch && Object.keys(party.balancesByBranch).length) {
+            const opening = Number(party.balancesByBranch[branchId] || 0) -
+              sum(allMoves.filter((move) => (move.branchId || partyBranch) === branchId).map((move) => move.amount));
+            return opening + sum(allMoves.filter((move) => (move.branchId || partyBranch) === branchId && move.date <= cutoff).map((move) => move.amount));
+          }
+          if (partyBranch !== branchId) return 0;
+          return branchOpening + sum(allMoves.filter((move) => (move.branchId || partyBranch) === branchId && move.date <= cutoff).map((move) => move.amount));
+        }).reduce((total, value) => total + Math.max(0, value), 0));
+      const receivables = partiesAtDate(1);
+      const payables = partiesAtDate(0);
+      const stockValue = sum(inventoryRows.map((row) => {
+        const laterMovements = snapshot.stockLog.filter((move) =>
+          move.itemId === row.item.id && move.branchId === row.branch.id && move.date > cutoff
+        );
+        const historicalQuantity = Math.max(0, row.quantity - sum(laterMovements.map((move) => Number(move.quantity || 0))));
+        return historicalQuantity * Number(row.item.cost || 0);
+      }));
+      const otherAssets = sum(Array.from(accountBalances.entries())
+        .filter(([code]) => code.startsWith("1") && !cashCodes.includes(code) && !["1201", "1202"].includes(code))
+        .map(([, balance]) => balance));
+      const otherLiabilities = sum(Array.from(accountBalances.entries())
+        .filter(([code]) => code.startsWith("2") && code !== "2101")
+        .map(([, balance]) => -balance));
+      const capitalAndReserves = sum(Array.from(accountBalances.entries())
+        .filter(([code]) => code.startsWith("3"))
+        .map(([, balance]) => -balance));
+      const accumulatedResult = sum(Array.from(accountBalances.entries())
+        .filter(([code]) => code.startsWith("4"))
+        .map(([, balance]) => -balance)) - sum(Array.from(accountBalances.entries())
+        .filter(([code]) => code.startsWith("5"))
+        .map(([, balance]) => balance));
+      const assetTotal = cash + receivables + stockValue + otherAssets;
+      const liabilityTotal = payables + otherLiabilities;
+      const equityTotal = capitalAndReserves + accumulatedResult;
+      const balanceDifference = Math.round((assetTotal - liabilityTotal - equityTotal) * 100) / 100;
+      const accountName = (code: string, fallback: string) => snapshot.financeAccounts.find((entry) => entry.code === code)?.name || fallback;
+      headers = ["الحساب","الأصول","الخصوم وحقوق الملكية"];
       rows = <>
         <tr><td>النقدية والبنوك والمحافظ</td><td>{fmt(cash)}</td><td>—</td></tr>
-        <tr><td>العملاء المدينون</td><td>{fmt(receivables)}</td><td>—</td></tr>
-        <tr><td>المخزون بالتكلفة</td><td>{fmt(stockValue)}</td><td>—</td></tr>
-        <tr><td>الموردون الدائنون</td><td>—</td><td>{fmt(payables)}</td></tr>
-        <tr className="erp-total-row"><td>الإجمالي المتاح</td><td>{fmt(assetTotal)}</td><td>{fmt(payables)}</td></tr>
+        <tr><td>العملاء المدينون (أرصدة تشغيلية)</td><td>{fmt(receivables)}</td><td>—</td></tr>
+        <tr><td>المخزون بالتكلفة الحالية مع عكس الحركات اللاحقة</td><td>{fmt(stockValue)}</td><td>—</td></tr>
+        {Array.from(accountBalances.entries()).filter(([code]) => code.startsWith("1") && !cashCodes.includes(code) && !["1201","1202"].includes(code)).map(([code,balance]) => <tr key={"asset-"+code}><td>{accountName(code,"أصل "+code)}</td><td>{fmt(balance)}</td><td>—</td></tr>)}
+        <tr className="erp-total-row"><td>إجمالي الأصول</td><td>{fmt(assetTotal)}</td><td>—</td></tr>
+        <tr><td>الموردون الدائنون (أرصدة تشغيلية)</td><td>—</td><td>{fmt(payables)}</td></tr>
+        {Array.from(accountBalances.entries()).filter(([code]) => code.startsWith("2") && code !== "2101").map(([code,balance]) => <tr key={"liability-"+code}><td>{accountName(code,"التزام "+code)}</td><td>—</td><td>{fmt(-balance)}</td></tr>)}
+        <tr><td>رأس المال والاحتياطيات</td><td>—</td><td>{fmt(capitalAndReserves)}</td></tr>
+        <tr><td>نتيجة الفترات المرحلة حتى التاريخ المحدد</td><td>—</td><td>{fmt(accumulatedResult)}</td></tr>
+        <tr className="erp-total-row"><td>إجمالي الخصوم وحقوق الملكية</td><td>—</td><td>{fmt(liabilityTotal + equityTotal)}</td></tr>
+        <tr><td>فرق الأرصدة غير المسوّى</td><td>{balanceDifference > 0 ? fmt(balanceDifference) : "—"}</td><td>{balanceDifference < 0 ? fmt(-balanceDifference) : "—"}</td></tr>
       </>;
-      csvRows = [["النقدية والبنوك والمحافظ",cash,0],["العملاء المدينون",receivables,0],["المخزون بالتكلفة",stockValue,0],["الموردون الدائنون",0,payables]];
-      summary = [["إجمالي الأصول المتاحة",fmt(assetTotal)],["الخصوم المسجلة",fmt(payables)],["صافي الأصول بعد الخصوم",fmt(assetTotal-payables)]];
+      csvRows = [
+        ["النقدية والبنوك والمحافظ",cash,0],["العملاء المدينون",receivables,0],["المخزون",stockValue,0],
+        ...Array.from(accountBalances.entries()).filter(([code]) => code.startsWith("1") && !cashCodes.includes(code) && !["1201","1202"].includes(code)).map(([code,balance]) => [accountName(code,"أصل "+code),balance,0]),
+        ["الموردون الدائنون",0,payables],
+        ...Array.from(accountBalances.entries()).filter(([code]) => code.startsWith("2") && code !== "2101").map(([code,balance]) => [accountName(code,"التزام "+code),0,-balance]),
+        ["رأس المال والاحتياطيات",0,capitalAndReserves],["نتيجة الفترات المرحلة",0,accumulatedResult],
+        ["فرق الأرصدة غير المسوّى",Math.max(0,balanceDifference),Math.max(0,-balanceDifference)]
+      ];
+      summary = [["إجمالي الأصول",fmt(assetTotal)],["إجمالي الخصوم",fmt(liabilityTotal)],["حقوق الملكية ونتيجة الفترات",fmt(equityTotal)],["فرق التوازن",fmt(balanceDifference)]];
     } else if (report === "client_ledger" || report === "supplier_ledger") {
       headers = ["التاريخ","الوصف","رقم الحركة","مدين / زيادة","دائن / نقص","الرصيد"];
       rows = ledgerParty
@@ -4771,7 +4854,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
         {report === "income_statement" && <><p className="erp-muted">القائمة محسوبة من القيود اليومية المرحلة والمعتمدة فقط، حسب تاريخ القيد والفرع. تشمل الإيرادات وحساب تكلفة البضاعة المباعة وباقي حسابات المصروفات، ولا تخلط بين قيمة الفاتورة والتحصيل النقدي.</p>{(unpostedStatementDocs + unpostedStatementExpenses) > 0 && <p className="erp-message warning">تنبيه مراجعة: توجد {unpostedStatementDocs} فاتورة بيع/مرتجع و{unpostedStatementExpenses} عملية مالية من الفترة لم يظهر لها قيد يومية مطابق؛ لن تدخل هذه العمليات في صافي النتيجة حتى تُراجع وتُرحّل.</p>}</>}
         {report === "tax_report" && <p className="erp-muted">هذا كشف استرشادي لقيم الضريبة المسجلة في المستندات المحفوظة، ويعرض أثر المرتجعات بالسالب. لا يحل محل الإقرار الضريبي أو مراجعة المعالجة الضريبية المعتمدة.</p>}
         {report === "trial_balance" && <p className="erp-muted">يعتمد التقرير على القيود المرحلة للحسابات غير النقدية وعلى سجل حركة الخزائن والبنوك والمحافظ للحسابات النقدية. بعض الحركات التشغيلية القديمة قد لا يكون لها قيد مقابل مستقل؛ لذلك لا يُعد التقرير ميزانًا قانونيًا مكتملًا قبل استكمال ترحيل جميع تلك الحركات.</p>}
-        {report === "balance_sheet" && <p className="erp-muted">هذه لقطة تشغيلية للأرصدة المتاحة وليست ميزانية قانونية مكتملة؛ لا تتضمن بعد جميع حسابات حقوق الملكية والضرائب والأصول والالتزامات.</p>}
+        {report === "balance_sheet" && <p className="erp-muted">المركز المالي يجمع أرصدة النقدية والعملاء والموردين والمخزون التشغيلي مع أرصدة الحسابات المرحلة حتى التاريخ المحدد. قيمة المخزون تقديرية بالتكلفة الحالية، وأي فرق ظاهر يحتاج تسوية أو استكمال أرصدة افتتاحية؛ لا يتم إخفاؤه بإضافة رقم موازن تلقائي.</p>}
         {report === "hr_leave_balances" && <p className="erp-muted">يُحسب المتبقي من استحقاق الإجازة السنوي المسجل لكل موظف، ويُخصم منه المعتمد فقط والمحدد عليه الخصم من الرصيد. الموظف الذي لم يُحدد له استحقاق يظهر رصيده «غير محدد».</p>}{report.startsWith("hr_advances") && <p className="erp-muted">المتبقي محسوب من قيمة السلفة ناقص المبالغ المسددة المسجلة؛ بيانات السداد الفعلية تُحدّث من شاشة السلف والقروض.</p>}
         <DataTable headers={headers}>{rows || <Empty>لا توجد بيانات مطابقة.</Empty>}</DataTable>
       </Panel>
