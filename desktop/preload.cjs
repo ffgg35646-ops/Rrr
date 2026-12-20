@@ -19,5 +19,6 @@ contextBridge.exposeInMainWorld("rrrDesktop", {
   getLogs: () => ipcRenderer.invoke("rrr:logs:list"),
   onLog: (callback) => subscribe("rrr:log", callback),
   onError: (callback) => subscribe("rrr:error", callback),
+  onScale: (callback) => subscribe("rrr:scale", callback),
   offlineOnly: false
 });
