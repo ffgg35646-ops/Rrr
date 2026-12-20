@@ -188,3 +188,18 @@ test("clothing shipment states cannot skip steps or cancel after dispatch", () =
   assert.equal(state.deliveryOrders[0].trackingNo,"TRACK-2");
   assert.equal(state.docs.length,0);
 });
+
+
+test("clothing cashier face exposes sale, return, shipping, and promotions while management has dedicated sections", () => {
+  const pos = readFileSync(new URL("../components/erp-workspace.tsx", import.meta.url), "utf8");
+  const management = readFileSync(new URL("../components/clothing-commerce-screen.tsx", import.meta.url), "utf8");
+  assert.match(pos, /tab === "returns"/);
+  assert.match(pos, /tab === "shipping"/);
+  assert.match(pos, /tab === "offers"/);
+  assert.match(pos, /sourceSystem: isClothingDomain \? "clothing" : undefined/);
+  assert.match(management, /viewMode === "management"/);
+  for (const label of ["المخزن", "الموردون", "حسابات الآجل", "رأس المال والأرباح", "الأصناف", "المقاسات والألوان"]) {
+    assert.ok(management.includes(label), "missing clothing management section: " + label);
+  }
+  assert.match(management, /فتح وجه الكاشير/);
+});

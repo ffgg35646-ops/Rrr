@@ -266,3 +266,17 @@ test("business identity labels are customizable per built-in system, custom syst
   assert.equal(saved.customDomains[0].businessNameLabel, "اسم المحل");
   assert.equal(saved.customDomains[0].businessSpecializationLabel, "نوع الملابس");
 });
+
+
+test("clothing domain includes the administration, supplier, receivables, and purchasing pages", () => {
+  const catalog = normalisePlatformCatalog({});
+  const clothing = catalog.systems.find(system => system.key === "clothing-commerce");
+  assert.ok(clothing);
+  for (const page of [
+    "المخزون", "المنتجات", "العملاء والموردون", "المبيعات", "نقاط البيع",
+    "المشتريات", "مرتجع مشتريات", "إضافة طلب شراء", "إضافة مورد",
+    "إضافة عملية دفع عميل", "كشف حساب تفصيلي", "المالية والمحاسبة", "مركز الاستعلامات"
+  ]) {
+    assert.ok(clothing.pageIds.includes("page:" + page), "missing clothing page: " + page);
+  }
+});
