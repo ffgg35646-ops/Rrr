@@ -2617,10 +2617,10 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
         }
         if (event.type !== "data") return;
         const raw = String(event.raw || "");
-        if (!/\\bST\\s*,\\s*GS\\b/i.test(raw)) return;
-        const match = raw.match(/(-?\\s*\\d+(?:[.,]\\d+)?)\\s*(kg|g|lb)/i);
+        if (!/\bST\s*,\s*GS\b/i.test(raw)) return;
+        const match = raw.match(/(-?\s*\d+(?:[.,]\d+)?)\s*(kg|g|lb)/i);
         if (!match) return;
-        let weight = Number(match[1].replace(/\\s/g, "").replace(",", "."));
+        let weight = Number(match[1].replace(/\s/g, "").replace(",", "."));
         const unit = String(match[2] || "kg").toLowerCase();
         if (unit === "g") weight /= 1000;
         else if (unit === "lb") weight *= 0.45359237;
