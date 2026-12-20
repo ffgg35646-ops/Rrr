@@ -743,7 +743,8 @@ function postHrmsPayrollAccrualJournal(state: ShopSnapshot, operation: ShopOpera
   const loanTotal = Math.round(loanDeductions.reduce((sum, row) => sum + Number(row.amount || 0), 0) * 100) / 100;
   const otherDeductions = Math.round(Math.max(0, gross - net - loanTotal) * 100) / 100;
   if (![gross, net, loanTotal, otherDeductions].every(Number.isFinite) || gross <= 0 || net <= 0 || Math.abs(gross - net - loanTotal - otherDeductions) > 0.02) throw new Error("بيانات استحقاق الراتب غير متوازنة.");
-  ensureFinanceAccount(state, "5102", "مصروف الرواتب والأجور", "51");
+  ensureFinanceAccount(state, "53", "مصروفات إدارية وعمومية", "5");
+  ensureFinanceAccount(state, "5309", "مصروف الرواتب والأجور", "53");
   ensureFinanceAccount(state, "2102", "رواتب وأجور مستحقة", "21");
   if (loanTotal > 0) ensureFinanceAccount(state, "1203", "سلف الموظفين", "12");
   if (otherDeductions > 0) ensureFinanceAccount(state, "2104", "استقطاعات رواتب مستحقة", "21");
@@ -763,10 +764,10 @@ function postHrmsPayrollAccrualJournal(state: ShopSnapshot, operation: ShopOpera
   };
   const description = "استحقاق راتب " + String(record.month || "") + " · " + String(record.employeeId || "");
   const lines: JournalLine[] = [
-    ...(useMappedAccounts ? grouped(configuredEarnings,"5102").map(([account,amount])=>{
+    ...(useMappedAccounts ? grouped(configuredEarnings,"5309").map(([account,amount])=>{
       if (!state.financeAccounts.some(entry=>entry.code===account&&entry.active)) throw new Error("الحساب المرتبط ببند مستحقات الراتب غير موجود أو موقوف: "+account);
       return {account,note:description+" · مستحق راتب",debit:amount,credit:0};
-    }) : [{ account: "5102", note: description, debit: gross, credit: 0 }]),
+    }) : [{ account: "5309", note: description, debit: gross, credit: 0 }]),
     { account: "2102", note: description, debit: 0, credit: net },
     ...(loanTotal > 0 ? [{ account: "1203", note: "تسوية خصم سلفة من الراتب", debit: 0, credit: loanTotal }] : []),
     ...(useMappedAccounts ? grouped(configuredDeductions,"2104").map(([account,amount])=>{
@@ -774,24 +775,24 @@ function postHrmsPayrollAccrualJournal(state: ShopSnapshot, operation: ShopOpera
       return {account,note:description+" · استقطاع راتب",debit:0,credit:amount};
     }) : (otherDeductions > 0 ? [{ account: "2104", note: "استقطاعات أخرى من الراتب", debit: 0, credit: otherDeductions }] : []))
   ];
-  appendBalancedJournal(state, { id, no: "HR-AC-" + String(record.id).slice(0, 14), date: String(record.dueDate || today()), description, source: "استحقاق رواتب", lines, total: gross, status: "تمت", createdAt: operation.createdAt || nowIso() });
+  appendBalancedJournal(state, { id, no: "HR-AC-" + String(record.id).slice(0, 14), date: String(record.dueDate || today()), branchId: String(record.branchId || primaryBranchId(state)), description, source: "استحقاق رواتب", lines, total: gross, status: "تمت", createdAt: operation.createdAt || nowIso() });
   state.exp += gross;
 }
 
-function postHrmsPayrollSettlementJournal(state: ShopSnapshot, operation: ShopOperation, accountIndex: number, amount: number, description: string) {
+function postHrmsPayrollSettlementJournal(state: ShopSnapshot, operation: ShopOperation, accountIndex: number, amount: number, description: string, branchId?: string) {
   const cashCode = ["1101", "1102", "1103"][accountIndex];
   if (!cashCode || !Number.isFinite(amount) || amount <= 0) throw new Error("حساب صرف الراتب أو المبلغ غير صحيح.");
   ensureFinanceAccount(state, "2102", "رواتب وأجور مستحقة", "21");
   const cashAccount = state.financeAccounts.find((entry) => entry.code === cashCode && entry.active);
   const payableAccount = state.financeAccounts.find((entry) => entry.code === "2102" && entry.active);
   if (!cashAccount || !payableAccount) throw new Error("حساب الرواتب المستحقة أو حساب الصرف غير موجود أو موقوف.");
-  appendBalancedJournal(state, { id: operation.id, no: "HR-PAY-" + operation.id.slice(0, 12), date: today(), description, source: "صرف رواتب", lines: [
+  appendBalancedJournal(state, { id: operation.id, no: "HR-PAY-" + operation.id.slice(0, 12), date: today(), branchId: String(branchId || primaryBranchId(state)), description, source: "صرف رواتب", lines: [
     { account: "2102", note: description, debit: amount, credit: 0 },
     { account: cashCode, note: description, debit: 0, credit: amount }
   ], total: amount, status: "تمت", createdAt: operation.createdAt || nowIso() });
 }
 
-function postHrmsCashJournal(state: ShopSnapshot, operation: ShopOperation, accountIndex: number, amount: number, debitAccountCode: string, description: string) {
+function postHrmsCashJournal(state: ShopSnapshot, operation: ShopOperation, accountIndex: number, amount: number, debitAccountCode: string, description: string, branchId?: string) {
   const cashCode = ["1101", "1102", "1103"][accountIndex];
   if (!cashCode || !Number.isFinite(amount) || amount <= 0) throw new Error("حساب الصرف أو مبلغ القيد غير صحيح.");
   const debitAccount = state.financeAccounts.find((entry) => entry.code === debitAccountCode && entry.active);
@@ -802,6 +803,7 @@ function postHrmsCashJournal(state: ShopSnapshot, operation: ShopOperation, acco
     id: operation.id,
     no: "HR-" + operation.id.slice(0, 16),
     date: today(),
+    branchId: String(branchId || primaryBranchId(state)),
     description,
     source: "الموارد البشرية",
     lines: [
@@ -814,7 +816,7 @@ function postHrmsCashJournal(state: ShopSnapshot, operation: ShopOperation, acco
   });
 }
 
-function postHrmsLoanRepaymentJournal(state: ShopSnapshot, operation: ShopOperation, accountIndex: number, amount: number, description: string) {
+function postHrmsLoanRepaymentJournal(state: ShopSnapshot, operation: ShopOperation, accountIndex: number, amount: number, description: string, branchId?: string) {
   const cashCode = ["1101", "1102", "1103"][accountIndex];
   if (!cashCode || !Number.isFinite(amount) || amount <= 0) throw new Error("حساب التحصيل أو قيمة القسط غير صحيحة.");
   const cashAccount = state.financeAccounts.find((entry) => entry.code === cashCode && entry.active);
@@ -825,6 +827,7 @@ function postHrmsLoanRepaymentJournal(state: ShopSnapshot, operation: ShopOperat
     id: operation.id,
     no: "HR-R-" + operation.id.slice(0, 14),
     date: today(),
+    branchId: String(branchId || primaryBranchId(state)),
     description,
     source: "تحصيل سلفة موظف",
     lines: [
@@ -837,12 +840,12 @@ function postHrmsLoanRepaymentJournal(state: ShopSnapshot, operation: ShopOperat
   });
 }
 
-function postHrmsPayrollWithLoanDeductions(state: ShopSnapshot, operation: ShopOperation, accountIndex: number, netAmount: number, loanDeductions: Array<{ loanId: string; amount: number }>, description: string) {
+function postHrmsPayrollWithLoanDeductions(state: ShopSnapshot, operation: ShopOperation, accountIndex: number, netAmount: number, loanDeductions: Array<{ loanId: string; amount: number }>, description: string, branchId?: string) {
   const cashCode = ["1101", "1102", "1103"][accountIndex];
   const loanTotal = loanDeductions.reduce((sum, row) => sum + Number(row.amount || 0), 0);
   if (!cashCode || !Number.isFinite(netAmount) || netAmount <= 0 || !Number.isFinite(loanTotal) || loanTotal < 0) throw new Error("بيانات صرف المرتب أو خصم السلفة غير صحيحة.");
   const cashAccount = state.financeAccounts.find((entry) => entry.code === cashCode && entry.active);
-  const wageAccount = state.financeAccounts.find((entry) => entry.code === "5102" && entry.active);
+  const wageAccount = state.financeAccounts.find((entry) => entry.code === "5309" && entry.active);
   const loanAccount = loanTotal > 0 ? state.financeAccounts.find((entry) => entry.code === "1203" && entry.active) : undefined;
   if (!cashAccount || !wageAccount || (loanTotal > 0 && !loanAccount)) throw new Error("حساب الراتب أو الخزينة أو سلف الموظفين غير موجود أو موقوف.");
   if (state.journalEntries.some((entry) => entry.id === operation.id)) return;
@@ -851,10 +854,11 @@ function postHrmsPayrollWithLoanDeductions(state: ShopSnapshot, operation: ShopO
     id: operation.id,
     no: "HR-" + operation.id.slice(0, 16),
     date: today(),
+    branchId: String(branchId || primaryBranchId(state)),
     description,
     source: "الموارد البشرية",
     lines: [
-      { account: "5102", note: description, debit: grossAmount, credit: 0 },
+      { account: "5309", note: description, debit: grossAmount, credit: 0 },
       { account: cashCode, note: description, debit: 0, credit: netAmount },
       ...(loanTotal > 0 ? [{ account: "1203", note: "خصم سلف الموظفين من مسير الراتب", debit: 0, credit: loanTotal }] : [])
     ],
@@ -4364,7 +4368,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         record.disbursementMethod = String(record.paymentMethod || "نقدي");
         addLedger(state, operation, account, -amount, "صرف سلفة " + String(record.employeeId || ""));
         addTransaction(state, operation, "صرف سلفة", "سلفة موظف", account, amount);
-        postHrmsCashJournal(state, operation, account, amount, "1203", "صرف سلفة موظف " + String(record.employeeId || ""));
+        postHrmsCashJournal(state, operation, account, amount, "1203", "صرف سلفة موظف " + String(record.employeeId || ""), record.branchId);
       }
       if (existing >= 0) rows[existing] = { ...rows[existing], ...record };
       else rows.unshift(record);
@@ -4398,7 +4402,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         state.balances[account] -= amount;
         addLedger(state, paymentOperation, account, -amount, "صرف راتب " + String(record.month || ""));
         addTransaction(state, paymentOperation, "صرف مرتبات", "مسير " + String(record.month || ""), account, amount);
-        postHrmsPayrollSettlementJournal(state, paymentOperation, account, amount, "سداد رواتب مستحقة " + String(record.month || "") + " · " + String(record.employeeId || ""));
+        postHrmsPayrollSettlementJournal(state, paymentOperation, account, amount, "سداد رواتب مستحقة " + String(record.month || "") + " · " + String(record.employeeId || ""), record.branchId);
         const payments = Array.isArray(record.payments) ? record.payments as Array<Record<string, unknown>> : [];
         const payment = {id: paymentOperation.id, amount, account, method, date: String(payload.date || today()), journalId: paymentOperation.id};
         record.payments = [...payments, payment] as HRMSRecord["payments"];
@@ -4555,10 +4559,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         addTransaction(state, operation, "صرف مرتبات", "مسير " + String(record.month || ""), account, amount);
         const accrualExists = state.journalEntries.some((entry) => entry.id === "payroll-accrual:" + record.id);
         if (accrualExists) {
-          postHrmsPayrollSettlementJournal(state, operation, account, amount, "سداد رواتب مستحقة " + String(record.month || "") + " · " + String(record.employeeId || ""));
+          postHrmsPayrollSettlementJournal(state, operation, account, amount, "سداد رواتب مستحقة " + String(record.month || "") + " · " + String(record.employeeId || ""), record.branchId);
         }
         if (!accrualExists) {
-          postHrmsCashJournal(state, operation, account, amount, "5102", "صرف مرتبات " + String(record.month || ""));
+          postHrmsCashJournal(state, operation, account, amount, "5309", "صرف مرتبات " + String(record.month || ""), record.branchId);
         }
       }
 
@@ -4616,7 +4620,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       }];
       addLedger(state, operation, account, amount, description);
       addTransaction(state, operation, "تحصيل قسط سلفة", description, account, amount);
-      postHrmsLoanRepaymentJournal(state, operation, account, amount, description);
+      postHrmsLoanRepaymentJournal(state, operation, account, amount, description, loan.branchId);
       break;
     }
     case "party.save": {
