@@ -28,3 +28,17 @@ test("dashboard outstanding balances use paid amounts and treat deferred invoice
   assert.match(dashboard, /doc\.paymentParts\.reduce\(\(sum, part\) => sum \+ Number\(part\.amount \|\| 0\), 0\)/);
   assert.match(dashboard, /return Number\(doc\.pay\) === -1 \? 0 : Number\(doc\.total \|\| 0\)/);
 });
+
+test("specialized dashboard includes period, collection, tax, product ranking and recent invoice analytics", () => {
+  for (const label of [
+    "مبيعات الشهر الحالي",
+    "متوسط فاتورة البيع",
+    "المبالغ المحصلة من المبيعات",
+    "ضريبة المبيعات المسجلة",
+    "الأصناف الأكثر مبيعاً",
+    "آخر حركة فواتير"
+  ]) assert.ok(dashboard.includes(label), "missing dashboard analytics: " + label);
+  assert.match(dashboard, /domainMonthSales = domainSales\.filter/);
+  assert.match(dashboard, /domainReturns\.forEach\(\(doc\) => doc\.cart\.forEach/);
+  assert.match(dashboard, /recentDomainDocuments = \[\.\.\.domainSales, \.\.\.domainReturns, \.\.\.domainPurchases, \.\.\.domainPurchaseReturns\]/);
+});
