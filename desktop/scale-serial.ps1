@@ -55,6 +55,7 @@ while ($true) {
       }
     } catch {
     } finally {
+      if ($found) { [Console]::WriteLine((ConvertTo-Json -Compress @{ type = "disconnected"; port = $name })) }
       if ($port) {
         try { if ($port.IsOpen) { $port.Close() } } catch {}
         try { $port.Dispose() } catch {}
