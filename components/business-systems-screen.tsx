@@ -375,8 +375,8 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     journals: selected ? snapshot.journalEntries.filter((entry) => entry.source === "نظام متخصص: " + selected.key && entry.status === "تمت").length : 0
   }), [financeEntries, selected, snapshot.journalEntries]);
   const domainCapitalMovements = selected ? snapshot.capitalMovements.filter((movement) => matchesActivityScope(movement.sourceSystem)) : [];
-  const domainSales = selected ? snapshot.docs.filter((doc) => doc.name === "المبيعات" && matchesActivityScope(doc.sourceSystem)) : [];
-  const domainReturns = selected ? snapshot.docs.filter((doc) => doc.name === "مرتجع مبيعات" && matchesActivityScope(doc.sourceSystem)) : [];
+  const domainSales = selected ? snapshot.docs.filter((doc) => doc.name === "المبيعات" && matchesActivityScope(doc.sourceSystem) && doc.status !== "cancelled") : [];
+  const domainReturns = selected ? snapshot.docs.filter((doc) => doc.name === "مرتجع مبيعات" && matchesActivityScope(doc.sourceSystem) && doc.status !== "cancelled") : [];
   const salesRevenue = domainSales.reduce((sum, doc) => sum + Number(doc.total || 0), 0) - domainReturns.reduce((sum, doc) => sum + Number(doc.total || 0), 0);
   const salesCost = domainSales.reduce((sum, doc) => sum + doc.cart.reduce((lineSum, line) => lineSum + Number(line.q || 0) * Number(line.cost || 0), 0), 0) -
     domainReturns.reduce((sum, doc) => sum + doc.cart.reduce((lineSum, line) => lineSum + Number(line.q || 0) * Number(line.cost || 0), 0), 0);
@@ -385,8 +385,13 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
   const domainPurchases = selected ? snapshot.docs.filter((doc) => doc.name === "المشتريات" && matchesActivityScope(doc.sourceSystem) && doc.status !== "cancelled") : [];
   const domainPurchaseReturns = selected ? snapshot.docs.filter((doc) => doc.name === "مرتجع مشتريات" && matchesActivityScope(doc.sourceSystem) && doc.status !== "cancelled") : [];
   const domainPurchaseNet = domainPurchases.reduce((sum, doc) => sum + Number(doc.total || 0), 0) - domainPurchaseReturns.reduce((sum, doc) => sum + Number(doc.total || 0), 0);
-  const domainSalesOutstanding = domainSales.reduce((sum, doc) => sum + Math.max(0, Number(doc.total || 0) - Number(doc.paidAmount ?? doc.pay ?? 0)), 0);
-  const domainPurchaseOutstanding = domainPurchases.reduce((sum, doc) => sum + Math.max(0, Number(doc.total || 0) - Number(doc.paidAmount ?? doc.pay ?? 0)), 0);
+  const documentPaidAmount = (doc: (typeof snapshot.docs)[number]) => {
+    if (typeof doc.paidAmount === "number" && Number.isFinite(doc.paidAmount)) return doc.paidAmount;
+    if (Array.isArray(doc.paymentParts) && doc.paymentParts.length) return doc.paymentParts.reduce((sum, part) => sum + Number(part.amount || 0), 0);
+    return Number(doc.pay) === -1 ? 0 : Number(doc.total || 0);
+  };
+  const domainSalesOutstanding = domainSales.reduce((sum, doc) => sum + Math.max(0, Number(doc.total || 0) - documentPaidAmount(doc)), 0);
+  const domainPurchaseOutstanding = domainPurchases.reduce((sum, doc) => sum + Math.max(0, Number(doc.total || 0) - documentPaidAmount(doc)), 0);
   const domainOpenDeliveries = selected ? snapshot.deliveryOrders.filter((order) => matchesActivityScope(order.sourceSystem) && !["تم التسليم", "ملغي"].includes(order.status)) : [];
   const domainDeliveryTotal = domainOpenDeliveries.reduce((sum, order) => sum + Number(order.total || 0), 0);
   const pendingApprovalsCount = snapshot.approvals.filter((request) => request.status === "معلق").length;
