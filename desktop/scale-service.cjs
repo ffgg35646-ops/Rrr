@@ -15,7 +15,10 @@ function start(handler) {
 
 function launch() {
   if (stopped || processRef) return;
-  const script = path.join(__dirname, "scale-serial.ps1");
+  const packagedScript = process.resourcesPath ? path.join(process.resourcesPath, "scale-serial.ps1") : "";
+  const script = packagedScript && require("fs").existsSync(packagedScript)
+    ? packagedScript
+    : path.join(__dirname, "scale-serial.ps1");
   processRef = spawn("powershell.exe", [
     "-NoLogo", "-NoProfile", "-NonInteractive",
     "-ExecutionPolicy", "Bypass", "-File", script
