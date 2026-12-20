@@ -24,7 +24,8 @@ const PARTNER_KINDS: Array<{ value: PartnerKind; label: string }> = [
   { value: "بضاعة واردة", label: "بضاعة واردة من الشريك" },
   { value: "رصيد افتتاحي لدى الشريك", label: "رصيد افتتاحي للبضاعة لدى الشريك" },
   { value: "أموال واردة", label: "أموال واردة من الشريك" },
-  { value: "أموال صادرة", label: "أموال صادرة إلى الشريك" }
+  { value: "أموال صادرة", label: "أموال صادرة إلى الشريك" },
+  { value: "سداد مورد بواسطة الشريك", label: "سداد مديونية مورد عن طريق الشريك" }
 ];
 const makeId = () => typeof crypto !== "undefined" && "randomUUID" in crypto
   ? crypto.randomUUID()
@@ -34,14 +35,10 @@ const today = () => {
   return value.getFullYear() + "-" + String(value.getMonth() + 1).padStart(2, "0") + "-" + String(value.getDate()).padStart(2, "0");
 };
 const moneyBalance = (partner: BusinessPartner, movements: BusinessPartnerMovement[]) =>
-  movements.filter((row) => row.partnerId === partner.id && (row.kind === "أموال واردة" || row.kind === "أموال صادرة"))
-    .reduce((sum, row) => sum + (row.kind === "أموال واردة" ? Number(row.amount || 0) : -Number(row.amount || 0)), 0);
+  movements.filter((row) => row.partnerId === partner.id &&
+    (row.kind === "أموال واردة" || row.kind === "أموال صادرة" || row.kind === "سداد مورد بواسطة الشريك"))
+    .reduce((sum, row) => sum + (row.kind === "أموال صادرة" ? -Number(row.amount || 0) : Number(row.amount || 0)), 0);
 const stockKey = (itemId: string, variantId?: string) => itemId + "::" + String(variantId || "");
-const partnerStock = (partnerId: string, itemId: string, variantId: string | undefined, movements: BusinessPartnerMovement[]) =>
-  movements.filter((row) => row.partnerId === partnerId &&
-    (row.kind === "بضاعة صادرة" || row.kind === "بضاعة واردة" || row.kind === "رصيد افتتاحي لدى الشريك"))
-    .reduce((sum, row) => sum + (row.lines || []).filter((line) => line.itemId === itemId && String(line.variantId || "") === String(variantId || ""))
-      .reduce((lineSum, line) => lineSum + (row.kind === "بضاعة واردة" ? -Number(line.quantity || 0) : Number(line.quantity || 0)), 0), 0);
 
 function readFiles(files: File[]): Promise<PartnerAttachment[]> {
   if (files.some((file) => file.size > 2 * 1024 * 1024) ||
@@ -92,6 +89,8 @@ function Table({ headers, children }: { headers: string[]; children: ReactNode }
 
 export function PartnerManagementScreen({ snapshot, selectedBranchId, username, onCommit }: Props) {
   const activeBranches = snapshot.branches.filter((branch) => !branch.off);
+  const visibleBranches = activeBranches.filter((branch) => !selectedBranchId || branch.id === selectedBranchId);
+  const visiblePartners = snapshot.businessPartners.filter((partner) => !selectedBranchId || partner.branchId === selectedBranchId);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [branchId, setBranchId] = useState(selectedBranchId || activeBranches[0]?.id || "");
@@ -103,6 +102,8 @@ export function PartnerManagementScreen({ snapshot, selectedBranchId, username, 
   const [movementBranchId, setMovementBranchId] = useState(selectedBranchId || activeBranches[0]?.id || "");
   const [amount, setAmount] = useState("");
   const [account, setAccount] = useState<AccountIndex>(0);
+  const [supplierPartyId, setSupplierPartyId] = useState("");
+  const [supplierInvoiceRef, setSupplierInvoiceRef] = useState("");
   const [itemId, setItemId] = useState("");
   const [variantId, setVariantId] = useState("");
   const [quantity, setQuantity] = useState("1");
@@ -113,8 +114,8 @@ export function PartnerManagementScreen({ snapshot, selectedBranchId, username, 
   const [message, setMessage] = useState("");
   const [statementPartnerId, setStatementPartnerId] = useState("");
 
-  const partners = useMemo(() => snapshot.businessPartners.filter((row) => !row.off)
-    .slice().sort((a, b) => a.name.localeCompare(b.name, "ar")), [snapshot.businessPartners]);
+  const partners = useMemo(() => visiblePartners.filter((row) => !row.off)
+    .slice().sort((a, b) => a.name.localeCompare(b.name, "ar")), [snapshot.businessPartners, selectedBranchId]);
   const activeItems = useMemo(() => snapshot.items.filter((item) => !item.off && item.kind !== "service"), [snapshot.items]);
   const selectedPartner = partners.find((row) => row.id === partnerId);
   const selectedItem = activeItems.find((row) => row.id === itemId);
@@ -124,7 +125,6 @@ export function PartnerManagementScreen({ snapshot, selectedBranchId, username, 
     .filter((row) => row.partnerId === statementPartnerId)
     .slice().sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt)),
     [snapshot.partnerMovements, statementPartnerId]);
-  const selectedPartnerBalance = selectedPartner ? moneyBalance(selectedPartner, snapshot.partnerMovements) : 0;
   const currentPartnerStock = (partner: BusinessPartner) => {
     const quantities = new Map<string, { itemId: string; variantId?: string; name: string; variantLabel: string; quantity: number }>();
     snapshot.partnerMovements.filter((row) => row.partnerId === partner.id &&
@@ -170,9 +170,10 @@ export function PartnerManagementScreen({ snapshot, selectedBranchId, username, 
     if (!selectedPartner) return setMessage("اختر الشريك.");
     if (!movementBranchId) return setMessage("اختر الفرع.");
     const isMoney = kind === "أموال واردة" || kind === "أموال صادرة";
-    if (isMoney && (!Number.isFinite(Number(amount)) || Number(amount) <= 0)) return setMessage("أدخل مبلغًا صحيحًا أكبر من صفر.");
-    if (!isMoney && !lines.length) return setMessage("أضف صنفًا واحدًا على الأقل.");
-    if (isMoney && files.some((file) => file.size > 2 * 1024 * 1024)) return setMessage("الحد الأقصى للمرفق الواحد 2 ميجابايت.");
+    const isSupplierPayment = kind === "سداد مورد بواسطة الشريك";
+    if ((isMoney || isSupplierPayment) && (!Number.isFinite(Number(amount)) || Number(amount) <= 0)) return setMessage("أدخل مبلغًا صحيحًا أكبر من صفر.");
+    if (isSupplierPayment && !supplierPartyId) return setMessage("اختر المورد الذي سيتم سداد مديونيته.");
+    if (!isMoney && !isSupplierPayment && !lines.length) return setMessage("أضف صنفًا واحدًا على الأقل.");
     setBusy(true); setMessage("");
     try {
       const attachments = await readFiles(files);
@@ -180,11 +181,12 @@ export function PartnerManagementScreen({ snapshot, selectedBranchId, username, 
         branchId: movementBranchId,
         movement: {
           id: makeId(), partnerId, date: movementDate, branchId: movementBranchId, kind,
-          ...(isMoney ? { amount: Number(amount), account } : { lines }),
+          ...(isMoney ? { amount: Number(amount), account } :
+            isSupplierPayment ? { amount: Number(amount), supplierPartyId, supplierInvoiceRef: supplierInvoiceRef.trim() } : { lines }),
           note: note.trim(), attachments, createdBy: username || ""
         }
       });
-      setAmount(""); setLines([]); setNote(""); setFiles([]); setItemId(""); setVariantId(""); setMovementDate(today());
+      setAmount(""); setLines([]); setNote(""); setFiles([]); setItemId(""); setVariantId(""); setSupplierPartyId(""); setSupplierInvoiceRef(""); setMovementDate(today());
       setMessage("تم حفظ الحركة وتحديث سجل الشريك والمخزون/الحساب المالي.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "تعذر حفظ حركة الشريك.");
@@ -195,8 +197,6 @@ export function PartnerManagementScreen({ snapshot, selectedBranchId, username, 
     setNotes(partner.notes || ""); setBranchId(partner.branchId);
   };
   const movementLabel = (row: BusinessPartnerMovement) => PARTNER_KINDS.find((entry) => entry.value === row.kind)?.label || row.kind;
-  const openingMovementFor = (partner: BusinessPartner) => snapshot.partnerMovements.filter((row) => row.partnerId === partner.id &&
-    (row.kind === "أموال واردة" || row.kind === "أموال صادرة")).length;
 
   return <div dir="rtl">
     <section style={panelStyle()}>
@@ -208,7 +208,7 @@ export function PartnerManagementScreen({ snapshot, selectedBranchId, username, 
         <Field label="اسم الشريك"><input style={inputStyle} value={name} onChange={(event) => setName(event.target.value)} required /></Field>
         <Field label="رقم الهاتف / واتساب"><input style={inputStyle} type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} /></Field>
         <Field label="الفرع"><select style={inputStyle} value={branchId} onChange={(event) => setBranchId(event.target.value)}>
-          {activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}
+          {visibleBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}
         </select></Field>
         <Field label="ملاحظات"><input style={inputStyle} value={notes} onChange={(event) => setNotes(event.target.value)} /></Field>
         <div style={{ display: "flex", gap: 8 }}>
@@ -230,7 +230,7 @@ export function PartnerManagementScreen({ snapshot, selectedBranchId, username, 
           </select></Field>
           <Field label="التاريخ"><input style={inputStyle} type="date" value={movementDate} onChange={(event) => setMovementDate(event.target.value)} required /></Field>
           <Field label="الفرع / المخزن"><select style={inputStyle} value={movementBranchId} onChange={(event) => setMovementBranchId(event.target.value)}>
-            {activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}
+            {visibleBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}
           </select></Field>
         </div>
         {kind === "أموال واردة" || kind === "أموال صادرة" ? <>
@@ -242,6 +242,17 @@ export function PartnerManagementScreen({ snapshot, selectedBranchId, username, 
               </select>
             </Field>
           </div>
+        </> : kind === "سداد مورد بواسطة الشريك" ? <>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))", gap: 12 }}>
+            <Field label="المورد"><select style={inputStyle} value={supplierPartyId} onChange={(event) => setSupplierPartyId(event.target.value)} required>
+              <option value="">اختر المورد</option>
+              {snapshot.parties.filter((party) => party.c === 0 && !party.off && (!party.branchId || party.branchId === movementBranchId)).map((party) =>
+                <option key={party.id} value={party.id}>{party.n} · المديونية {formatMoney(Math.max(0, getPartyBranchBalance(snapshot, party, movementBranchId)))}</option>)}
+            </select></Field>
+            <Field label="المبلغ الذي سدده الشريك للمورد"><input style={inputStyle} type="number" min="0.01" step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} required /></Field>
+            <Field label="رقم فاتورة المورد (اختياري)"><input style={inputStyle} value={supplierInvoiceRef} onChange={(event) => setSupplierInvoiceRef(event.target.value)} placeholder="رقم أو مرجع الفاتورة" /></Field>
+          </div>
+          <p style={{ margin: 0, color: "#6b7280", fontSize: 12 }}>يخفض مديونية المورد ويثبت المبلغ في الحساب الجاري للشريك دون خصمه مرة ثانية من الخزينة؛ استخدم حركة «أموال صادرة إلى الشريك» عند تسليم مبلغ نقدي له مقدمًا.</p>
         </> : <>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 12, alignItems: "end" }}>
             <Field label="الصنف"><select style={inputStyle} value={itemId} onChange={(event) => { setItemId(event.target.value); setVariantId(""); }}>
@@ -277,7 +288,7 @@ export function PartnerManagementScreen({ snapshot, selectedBranchId, username, 
     <section style={panelStyle()}>
       <h3 style={{ margin: "0 0 12px", fontSize: 16 }}>حسابات الشركاء</h3>
       <Table headers={["الشريك", "الهاتف", "الفرع", "الرصيد لصالح الشريك", "بضاعة موجودة عند الشريك", "الحالة", "إجراءات"]}>
-        {snapshot.businessPartners.map((partner) => {
+        {visiblePartners.map((partner) => {
           const held = currentPartnerStock(partner);
           const balance = moneyBalance(partner, snapshot.partnerMovements);
           return <tr key={partner.id}>
@@ -311,11 +322,13 @@ export function PartnerManagementScreen({ snapshot, selectedBranchId, username, 
         {[...statementMovements].reverse().map((row) => {
           const details = row.lines?.length
             ? row.lines.map((line) => line.itemName + (line.variantLabel ? " · " + line.variantLabel : "") + " × " + line.quantity).join("، ")
-            : formatMoney(Number(row.amount || 0));
+            : row.kind === "سداد مورد بواسطة الشريك"
+              ? "سداد للمورد: " + String(row.supplierName || "—") + (row.supplierInvoiceRef ? " · فاتورة " + row.supplierInvoiceRef : "") + " · " + formatMoney(Number(row.amount || 0))
+              : formatMoney(Number(row.amount || 0));
           const balance = moneyBalance(selectedStatementPartner, statementMovements.filter((entry) => entry.date < row.date || (entry.date === row.date && entry.createdAt <= row.createdAt)));
           return <tr key={row.id}>
             <td style={cellStyle}>{row.date}</td><td style={cellStyle}>{movementLabel(row)}</td><td style={cellStyle}>{details}</td>
-            <td style={cellStyle}>{row.account === undefined ? "—" : ACCOUNTS[row.account]}</td><td style={cellStyle}>{row.kind.includes("أموال") ? formatMoney(balance) : "—"}</td>
+            <td style={cellStyle}>{row.account === undefined ? "—" : ACCOUNTS[row.account]}</td><td style={cellStyle}>{row.kind.includes("أموال") || row.kind === "سداد مورد بواسطة الشريك" ? formatMoney(balance) : "—"}</td>
             <td style={cellStyle}>{row.note || "—"}</td>
             <td style={cellStyle}>{row.attachments?.length ? row.attachments.map((file, index) => <div key={file.name + index}><a href={file.dataUrl} download={file.name}>{file.name}</a></div>) : "—"}</td>
           </tr>;

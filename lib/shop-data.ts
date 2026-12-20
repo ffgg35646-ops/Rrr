@@ -135,8 +135,8 @@ export type BusinessPartner = { id: string; name: string; phone?: string; branch
 export type BusinessPartnerMovementLine = { itemId: string; itemName: string; variantId?: string; variantLabel?: string; quantity: number; unitCost: number; quantityAfter?: number };
 export type BusinessPartnerMovement = {
   id: string; partnerId: string; date: string; branchId: string;
-  kind: "بضاعة واردة" | "بضاعة صادرة" | "رصيد افتتاحي لدى الشريك" | "أموال واردة" | "أموال صادرة";
-  amount?: number; account?: AccountIndex; lines?: BusinessPartnerMovementLine[];
+  kind: "بضاعة واردة" | "بضاعة صادرة" | "رصيد افتتاحي لدى الشريك" | "أموال واردة" | "أموال صادرة" | "سداد مورد بواسطة الشريك";
+  amount?: number; account?: AccountIndex; supplierPartyId?: string; supplierName?: string; supplierInvoiceRef?: string; lines?: BusinessPartnerMovementLine[];
   note: string; attachments?: PartyAttachment[]; moneyBalanceAfter?: number; createdBy?: string; createdAt: string;
 };
 export type ExpenseEntry = { id: string; code?: string; branchId?: string; shiftId?: string; date: string; kind: "مصروف" | "إيراد"; category: string; amount: number; account: AccountIndex; note: string; payer?: string; paymentMethod?: string; createdBy?: string; accountCode?: string; taxRate?: number; taxAmount?: number; total?: number; treasuryId?: string; treasuryName?: string; costCenterId?: string; costCenterAllocations?: CostCenterAllocation[]; attachments?: PartyAttachment[]; cancelledAt?: string; cancelledBy?: string };
@@ -4655,7 +4655,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date + "T00:00:00"))) throw new Error("تاريخ حركة الشريك غير صحيح.");
       if (state.accountingPeriods.some((period) => date <= period.date)) throw new Error("لا يمكن تسجيل حركة داخل فترة محاسبية مغلقة.");
       const kind = input.kind as BusinessPartnerMovement["kind"];
-      if (!["بضاعة واردة", "بضاعة صادرة", "رصيد افتتاحي لدى الشريك", "أموال واردة", "أموال صادرة"].includes(String(kind))) {
+      if (!["بضاعة واردة", "بضاعة صادرة", "رصيد افتتاحي لدى الشريك", "أموال واردة", "أموال صادرة", "سداد مورد بواسطة الشريك"].includes(String(kind))) {
         throw new Error("نوع حركة الشريك غير صحيح.");
       }
       const movementId = String(input.id || operation.id);
@@ -4699,11 +4699,54 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           status: "تمت", createdAt: opDate
         });
         const previousBalance = state.partnerMovements.filter((row) => row.partnerId === partnerId &&
-          (row.kind === "أموال واردة" || row.kind === "أموال صادرة"))
-          .reduce((sum, row) => sum + (row.kind === "أموال واردة" ? Number(row.amount || 0) : -Number(row.amount || 0)), 0);
+          (row.kind === "أموال واردة" || row.kind === "أموال صادرة" || row.kind === "سداد مورد بواسطة الشريك"))
+          .reduce((sum, row) => sum + (row.kind === "أموال صادرة" ? -Number(row.amount || 0) : Number(row.amount || 0)), 0);
         state.partnerMovements.unshift({
           id: movementId, partnerId, date, branchId, kind, amount, account: account as AccountIndex,
           note, attachments: rawAttachments, moneyBalanceAfter: Math.round((previousBalance + cashSign * amount) * 100) / 100,
+          createdBy: String(input.createdBy || ""), createdAt: opDate
+        });
+      } else if (kind === "سداد مورد بواسطة الشريك") {
+        const amount = Math.round(Number(input.amount) * 100) / 100;
+        requirePositive(amount, "مبلغ سداد المورد عن طريق الشريك");
+        const supplierId = String(input.supplierPartyId || "");
+        const supplier = state.parties.find((row) => row.id === supplierId && row.c === 0 && !row.off);
+        if (!supplier) throw new Error("اختر موردًا نشطًا صحيحًا لسداد مديونيته.");
+        if (supplier.branchId && supplier.branchId !== branchId && !isPartyAvailableInBranch(state, supplier, branchId)) {
+          throw new Error("المورد غير متاح في الفرع المحدد.");
+        }
+        const supplierBalance = partyBalanceForBranch(state, supplier, branchId);
+        if (supplierBalance <= 0 || amount > supplierBalance + 0.009) {
+          throw new Error("مبلغ السداد أكبر من مديونية المورد الحالية في هذا الفرع. المديونية: " + supplierBalance);
+        }
+        ensureFinanceAccount(state, "2", "الخصوم", "");
+        ensureFinanceAccount(state, "21", "الموردون والالتزامات", "2");
+        ensureFinanceAccount(state, "2101", "الموردون", "21");
+        ensureFinanceAccount(state, "2102", "الحساب الجاري للشركاء", "21");
+        changePartyBalance(state, supplier, branchId, -amount);
+        addPartyMovement(state, operation, supplier, -amount, "سداد مديونية المورد بواسطة الشريك " + partner.name, date, branchId);
+        const previousBalance = state.partnerMovements.filter((row) => row.partnerId === partnerId &&
+          (row.kind === "أموال واردة" || row.kind === "أموال صادرة" || row.kind === "سداد مورد بواسطة الشريك"))
+          .reduce((sum, row) => sum + (row.kind === "أموال صادرة" ? -Number(row.amount || 0) : Number(row.amount || 0)), 0);
+        const journalId = "partner-journal:" + movementId;
+        appendBalancedJournal(state, {
+          id: journalId, no: "PART-" + movementId.replace(/[^A-Za-z0-9_-]/g, "").slice(-28),
+          date, branchId,
+          description: "سداد مورد بواسطة الشريك " + partner.name + " · " + supplier.n +
+            (String(input.supplierInvoiceRef || "").trim() ? " · فاتورة " + String(input.supplierInvoiceRef).trim() : ""),
+          source: "سداد مورد بواسطة شريك",
+          lines: [
+            { account: "2101", note: "تخفيض مديونية المورد " + supplier.n, debit: amount, credit: 0 },
+            { account: "2102", note: "إثبات المبلغ المستحق للشريك " + partner.name, debit: 0, credit: amount }
+          ],
+          total: amount, status: "تمت", createdAt: opDate
+        });
+        state.partnerMovements.unshift({
+          id: movementId, partnerId, date, branchId, kind, amount,
+          supplierPartyId: supplier.id, supplierName: supplier.n,
+          supplierInvoiceRef: String(input.supplierInvoiceRef || "").trim().slice(0, 100),
+          note, attachments: rawAttachments,
+          moneyBalanceAfter: Math.round((previousBalance + amount) * 100) / 100,
           createdBy: String(input.createdBy || ""), createdAt: opDate
         });
       } else {

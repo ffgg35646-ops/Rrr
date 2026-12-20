@@ -115,3 +115,57 @@ test("partner cash payout cannot overdraw the selected account and does not part
   assert.equal(state.partnerMovements.length, 0);
   assert.equal(state.journalEntries.length, 0);
 });
+
+
+test("partner-paid supplier settlement reduces supplier debt and clears the partner advance balance", () => {
+  let state = seeded();
+  state.balances[0] = 100;
+  state.parties.push({
+    id: "partner-supplier-1", n: "تاجر الأجهزة", phone: "", c: 0, bal: 200,
+    balancesByBranch: { "branch-main": 200 }, branchId: "branch-main"
+  });
+  state = applyShopOperation(state, op("partner.movement.create", {
+    branchId: "branch-main",
+    movement: {
+      id: "partner-advance", partnerId: "partner-1", branchId: "branch-main", date: "2026-12-19",
+      kind: "أموال صادرة", amount: 70, account: 0, note: "مبلغ سلمته للشريك ليسدده للتاجر"
+    }
+  }, "partner-advance-op"));
+  assert.equal(state.balances[0], 30);
+  assert.equal(state.partnerMovements[0].moneyBalanceAfter, -70);
+
+  state = applyShopOperation(state, op("partner.movement.create", {
+    branchId: "branch-main",
+    movement: {
+      id: "partner-vendor-settlement", partnerId: "partner-1", branchId: "branch-main", date: "2026-12-19",
+      kind: "سداد مورد بواسطة الشريك", amount: 70, supplierPartyId: "partner-supplier-1",
+      supplierInvoiceRef: "SUP-44", note: "التاجر خصم المبلغ من الفاتورة", 
+      attachments: [{ name: "supplier-proof.jpg", type: "image/jpeg", size: 10, dataUrl: "data:image/jpeg;base64,dGVzdA==" }]
+    }
+  }, "partner-vendor-settlement-op"));
+
+  const supplier = state.parties.find((party) => party.id === "partner-supplier-1");
+  assert.equal(supplier.bal, 130);
+  assert.equal(supplier.balancesByBranch["branch-main"], 130);
+  assert.equal(state.partnerMovements[0].moneyBalanceAfter, 0);
+  assert.equal(state.partnerMovements[0].supplierName, "تاجر الأجهزة");
+  assert.equal(state.partnerMovements[0].supplierInvoiceRef, "SUP-44");
+  assert.equal(state.partnerMovements[0].attachments[0].name, "supplier-proof.jpg");
+  assert.equal(state.balances[0], 30);
+
+  const journal = state.journalEntries.find((entry) => entry.id === "partner-journal:partner-vendor-settlement");
+  assert.equal(journal.lines.find((line) => line.account === "2101").debit, 70);
+  assert.equal(journal.lines.find((line) => line.account === "2102").credit, 70);
+  assert.equal(journal.lines.reduce((sum, line) => sum + line.debit, 0), 70);
+  assert.equal(journal.lines.reduce((sum, line) => sum + line.credit, 0), 70);
+
+  assert.throws(() => applyShopOperation(state, op("partner.movement.create", {
+    branchId: "branch-main",
+    movement: {
+      id: "partner-vendor-settlement-too-large", partnerId: "partner-1", branchId: "branch-main", date: "2026-12-19",
+      kind: "سداد مورد بواسطة الشريك", amount: 131, supplierPartyId: "partner-supplier-1"
+    }
+  }, "partner-vendor-settlement-too-large-op")), /أكبر من مديونية المورد الحالية/);
+  assert.equal(state.parties.find((party) => party.id === "partner-supplier-1").bal, 130);
+  assert.equal(state.partnerMovements.length, 2);
+});
