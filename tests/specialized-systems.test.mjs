@@ -80,7 +80,7 @@ test("cashier and clothing remain available as specialized-system entries", () =
   assert.match(guide, /name: "نظام الكاشير"/);
   assert.match(guide, /name: "نظام إدارة الملابس"/);
   assert.ok(workspace.includes('page === "نقاط البيع") return <Stable.PosScreen />;'));
-  assert.ok(workspace.includes('page === "إدارة نشاط الملابس" || page === "نظام إدارة الملابس") return <ClothingCommerceScreen snapshot={snapshot} onCommit={onCommit} onNavigate={onNavigate || (() => undefined)} viewMode="management" />;'));
+  assert.ok(workspace.includes('page === "إدارة نشاط الملابس" || page === "نظام إدارة الملابس") return <CommerceOperationsScreen snapshot={snapshot} onCommit={onCommit} onNavigate={onNavigate || (() => undefined)} viewMode="management" sourceSystem="clothing-commerce" businessLabel="محل الملابس" />;'));
 });
 
 test("restaurant appears in the specialized menu with recipes, kitchen queue and receipt printing", () => {
