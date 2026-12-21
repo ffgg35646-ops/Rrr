@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { applyShopOperation, createDefaultSnapshot } from "../lib/shop-data.ts";
+
+const invoiceScreenSource = readFileSync(new URL("../components/invoice-management-screen.tsx", import.meta.url), "utf8");
 
 const operation = (type, payload, id, createdAt = "2026-12-14T12:00:00.000Z") => ({
   id, type, payload, createdAt
@@ -42,6 +45,52 @@ function invoice(overrides = {}) {
     ...overrides
   };
 }
+
+test("sales and purchase returns do not require a reason but still require the original invoice", () => {
+  let state = withItem();
+  state = applyShopOperation(state, operation("invoice.create", {
+    invoice: invoice({ pay: -1 })
+  }, "return-reason-source-sale"));
+
+  assert.throws(
+    () => applyShopOperation(state, operation("invoice.create", {
+      invoice: invoice({ id: "return-without-source", name: "مرتجع مبيعات", reason: undefined })
+    }, "return-without-source-operation")),
+    /اختر الفاتورة الأصلية/
+  );
+
+  state = applyShopOperation(state, operation("invoice.create", {
+    invoice: invoice({
+      id: "return-without-reason-sale",
+      code: "INV-RETURN-NO-REASON-S",
+      name: "مرتجع مبيعات",
+      refId: "invoice-test-1",
+      reason: undefined
+    })
+  }, "return-without-reason-sale-operation"));
+  assert.equal(state.docs.find((entry) => entry.id === "return-without-reason-sale").reason, undefined);
+
+  state = applyShopOperation(state, operation("invoice.create", {
+    invoice: invoice({
+      id: "return-reason-source-purchase",
+      code: "INV-PURCHASE-SOURCE",
+      name: "المشتريات",
+      partyId: "party-supplier-cash"
+    })
+  }, "return-reason-source-purchase-operation"));
+
+  state = applyShopOperation(state, operation("invoice.create", {
+    invoice: invoice({
+      id: "return-without-reason-purchase",
+      code: "INV-RETURN-NO-REASON-P",
+      name: "مرتجع مشتريات",
+      partyId: "party-supplier-cash",
+      refId: "return-reason-source-purchase",
+      reason: ""
+    })
+  }, "return-without-reason-purchase-operation"));
+  assert.equal(state.docs.find((entry) => entry.id === "return-without-reason-purchase").reason, "");
+});
 
 test("invoice posting uses invoice date, trusted item cost, and creates a balanced linked journal", () => {
   const state = applyShopOperation(withItem(), operation("invoice.create", {
@@ -497,4 +546,9 @@ test("returning 90 of 100 sold units reduces invoice due and restores 90 units t
   assert.equal(state.items[0].stock["branch-main"], 990);
   assert.equal(state.parties.find((entry) => entry.id === "party-cash").bal, 0);
   assert.equal(state.balances[0], 10);
+});
+
+test("return reason is labelled optional and is not a required form input", () => {
+  assert.match(invoiceScreenSource, /سبب الإرجاع \(اختياري\)/);
+  assert.doesNotMatch(invoiceScreenSource, /سبب الإرجاع \(اختياري\)[^\n]*required/);
 });
