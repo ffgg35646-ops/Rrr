@@ -2,7 +2,7 @@
 
 import SystemAdminScreen from "@/components/system-admin-screen";
 import { getUserFacingError } from "@/lib/user-facing-error";
-import { printDocument, saveDocumentPdf } from "@/lib/desktop-print";
+import { printDocument, saveDocumentPdf, setPrintAuthToken } from "@/lib/desktop-print";
 import DigitalCommerceScreen from "@/components/digital-commerce-screen";
 import CommerceOperationsScreen from "@/components/clothing-commerce-screen";
 import ManagementWorkspaces from "@/components/management-workspaces-screen";
@@ -370,6 +370,13 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
   const fallbackPageLabel = usePageText(page);
   const activeBranches = snapshot.branches.filter((branch) => !branch.off);
   const activeItems = snapshot.items.filter((item) => !item.off);
+  const printAuthToken = authSession?.localUser
+    ? (authSession.remoteStaff ? authSession.token : authSession.deviceOwner ? authSession.deviceToken || "" : "")
+    : authSession?.token || authSession?.deviceToken || "";
+  useEffect(() => {
+    setPrintAuthToken(printAuthToken);
+    return () => setPrintAuthToken("");
+  }, [printAuthToken]);
   const currentRoleName = String(userRole || authSession?.user.role || "").trim();
   const currentRoleLower = currentRoleName.toLowerCase();
   const canViewPurchaseCost = ["owner","admin","مدير النظام","المالك"].includes(currentRoleLower) ||
