@@ -48,7 +48,7 @@ export default function DesktopPrinterSettings({ posDevices = [] }: { posDevices
   useEffect(() => {
     try { const saved = JSON.parse(window.localStorage.getItem("rrr.pos-printer-map.v1") || "{}"); if (saved && typeof saved === "object" && !Array.isArray(saved)) setDevicePrinters(saved); } catch { setDevicePrinters({}); }
     const bridge = api();
-    const available = Boolean(bridge?.offlineOnly);
+    const available = Boolean(bridge?.getPrinters);
     setDesktop(available);
     if (!bridge || !available) return;
 
