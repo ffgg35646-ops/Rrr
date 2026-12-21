@@ -114,12 +114,12 @@ test("business domain identity fields are saved, shown on the home page, and opt
 });
 
 
-test("admin distinguishes login users from employee-only records and exposes purchase-cost permission", async () => {
+test("HRMS remains the sole employee editor while admin links login users and exposes purchase-cost permission", async () => {
   const admin = await readFile(new URL("../components/system-admin-screen.tsx", import.meta.url), "utf8");
-  assert.match(admin, /حفظ الموظف دون حساب دخول/);
-  assert.match(admin, /الموظف لا يحصل على حساب دخول أو كلمة مرور/);
-  assert.match(admin, /kind==="موظف"&&/);
-  assert.match(admin, /hrms\.save/);
+  assert.match(admin, /الموظف المرتبط \\(اختياري\\)/);
+  assert.match(admin, /employeeId/);
+  assert.doesNotMatch(admin, /حفظ الموظف دون حساب دخول/);
+  assert.doesNotMatch(admin, /kind===\\"موظف\\"&&/);
   assert.match(admin, /viewPurchaseCost/);
   assert.match(admin, /عرض تكلفة الشراء/);
 });
