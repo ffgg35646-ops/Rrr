@@ -129,7 +129,8 @@ const MENU: Record<string, string[]> = {
   "المشتريات": ["المشتريات", "مرتجع مشتريات", "إضافة طلب شراء", "العملاء والموردون", "إضافة مورد", "السداد"],
   "المخزون والمنتجات": ["المخزون", "المنتجات", "تحويلات بين الفروع", "مخزون أول المدة", "الجرد", "تسوية سريعة", "التوالف والهالك", "ملصقات الباركود"],
   "الخزينة والمالية": ["المالية والمحاسبة", "الورديات", "الخزينة", "المصروفات والإيرادات", "الحسابات", "كشف حساب تفصيلي", "البنوك", "الرصيد الافتتاحي", "الشيكات", "تقارير البنوك", "المطابقة البنكية", "المحافظ", "التحويلات المالية", "الشركاء", "تذكير العملاء عبر واتساب"],
-  "التقارير": ["مركز التقارير", "تقارير المبيعات", "نظام إدارة الموارد البشرية (HRMS)", "التقارير المالية والموارد البشرية", "مركز الاستعلامات", "تقارير المخزون", "تقارير الحسابات", "الحسابات الختامية"],
+  "التقارير": ["مركز التقارير", "تقارير المبيعات", "التقارير المالية والموارد البشرية", "مركز الاستعلامات", "تقارير المخزون", "تقارير الحسابات", "الحسابات الختامية"],
+  "الموارد البشرية": ["نظام إدارة الموارد البشرية (HRMS)"],
   "إدارة النظام": ["المستخدمين", "المزامنة", "استيراد وتصدير البيانات", "النسخ الاحتياطي", "الفروع", "البائعين", "العمولات", "الإعدادات", "ملاحظاتي"],
   "الأنظمة المتخصصة": ["دليل الأنظمة", "نظام الكاشير", "نظام إدارة المطاعم", "نظام إدارة الملابس", "نظام إدارة العيادات", "نظام إدارة الصيدليات", "نظام إدارة الجيمات", "نظام إدارة العقارات", "نظام إدارة محلات الكمبيوتر", "نظام إدارة مكاتب المحاماة", "نظام إدارة قطع الغيار", "نظام إدارة صالونات الحلاقة", "نظام إدارة حجز الطيران", "نظام إدارة مدارس تعليم القيادة", "نظام إدارة المدرسين", "نظام إدارة السوبر ماركت", "نظام إدارة المزارع", "نظام إدارة المصانع", "إدارة العملاء والصفقات", "المشاريع والمهام", "الموافقات", "المنيو الإلكتروني", "إدارة نشاط الملابس"]
 };
@@ -1981,13 +1982,11 @@ export default function HomePage() {
     return { ...card, label: customPageLabel && (card.label === defaultPageLabel || card.label === linkedPage?.targetPage) ? customPageLabel : card.label };
   });
   const groupNames = [...new Set([...platformCatalog.groupOrder, ...Object.keys(MENU), ...domainPages.map(page => page.group)])];
-  const businessManagementPages = ["إدارة العملاء والصفقات", "المشاريع والمهام", "الموافقات", "المنيو الإلكتروني", "إدارة نشاط الملابس"];
-  const showBusinessManagementNavigation = auth.user.businessDomainKey === "business-management";
   const navGroups = groupNames.map(group => ({
     group,
     items: domainPages.filter(page =>
       page.group === group &&
-      (group !== "الأنظمة المتخصصة" || (showBusinessManagementNavigation && businessManagementPages.includes(page.targetPage) && domainPageIds.has(page.id))) &&
+      (group !== "الأنظمة المتخصصة" || domainPageIds.has(page.id)) &&
       (MENU[group]?.includes(page.targetPage) || page.id.startsWith("custom-page:")) &&
       pageLabelForActiveDomain(page.id, page.label).toLocaleLowerCase().includes(navSearch.trim().toLocaleLowerCase()) &&
       (page.targetPage.startsWith("external:") || roleAllowsPage(page.targetPage))

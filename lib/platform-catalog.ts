@@ -96,6 +96,7 @@ function isSafeExternalHttpUrl(value: string): boolean {
 const pageEntries: PlatformPage[] = Object.entries(PAGE_GROUPS).flatMap(([group, pages]) =>
   pages.map((targetPage) => ({ id: idForPage(targetPage), label: targetPage, targetPage, group, enabled: true }))
 );
+const allBuiltInPageIds = [...new Set(pageEntries.map((page) => page.id))];
 
 const common = ["المبيعات", "إضافة فاتورة", "المخزون", "المنتجات", "العملاء والموردون", "مركز التقارير"];
 const systemDefinitions: Array<{ key: string; name: string; target: string; pages: string[] }> = [
@@ -115,7 +116,7 @@ const systemDefinitions: Array<{ key: string; name: string; target: string; page
   { key: "spare-parts", name: "نظام إدارة قطع الغيار", target: "نظام إدارة قطع الغيار", pages: ["نظام إدارة قطع الغيار", ...common, "نقاط البيع", "المشتريات"] },
   { key: "salon", name: "نظام إدارة صالونات الحلاقة", target: "نظام إدارة صالونات الحلاقة", pages: ["نظام إدارة صالونات الحلاقة", ...common, "نقاط البيع"] },
   { key: "flight-booking", name: "نظام إدارة حجز الطيران", target: "نظام إدارة حجز الطيران", pages: ["نظام إدارة حجز الطيران", "العملاء والموردون", "المبيعات", "المشتريات", "مركز التقارير"] },
-  { key: "driving-school", name: "نظام إدارة مدارس تعليم القيادة", target: "نظام إدارة مدارس تعليم القيادة", pages: ["نظام إدارة مدارس تعليم القيادة", ...common, "الموارد البشرية"] },
+  { key: "driving-school", name: "نظام إدارة مدارس تعليم القيادة", target: "نظام إدارة مدارس تعليم القيادة", pages: ["نظام إدارة مدارس تعليم القيادة", ...common, "نظام إدارة الموارد البشرية (HRMS)"] },
   { key: "business-management", name: "إدارة الأعمال", target: "إدارة العملاء والصفقات", pages: ["إدارة العملاء والصفقات", "المشاريع والمهام", "الموافقات", "المنيو الإلكتروني", "إدارة نشاط الملابس"] },
   { key: "mobile-electronics", name: "موبايلات وإلكترونيات", target: "نظام إدارة محلات الكمبيوتر", pages: ["نظام إدارة محلات الكمبيوتر", ...common, "نقاط البيع", "المشتريات"] },
   { key: "home-electrical", name: "أدوات منزلية وكهربائية", target: "نظام إدارة محلات الكمبيوتر", pages: ["نظام إدارة محلات الكمبيوتر", ...common, "نقاط البيع", "المشتريات"] },
@@ -164,7 +165,7 @@ for (const system of systemDefinitions) {
 export const DEFAULT_PLATFORM_CATALOG: PlatformCatalog = {
   pages: pageEntries,
   systems: systemDefinitions.map((system) => {
-    const pageIds = [...new Set([ "page:الرئيسية", "page:ملاحظاتي", ...system.pages.map(idForPage) ])];
+    const pageIds = [...new Set([ "page:الرئيسية", "page:ملاحظاتي", ...system.pages.map(idForPage), ...allBuiltInPageIds ])];
     const dashboardCards = system.pages.filter((page) => page !== system.target && page !== "مركز التقارير" && pageEntries.some((entry) => entry.targetPage === page)).slice(0, 6).map((page, index) => ({
       id: "default-" + system.key + "-" + index,
       label: page,
@@ -228,10 +229,21 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
       pages.push({ ...page, label: page.label.trim(), targetPage: target, kind: validExternal ? "external" : "internal", enabled: page.enabled !== false, sortOrder: Number.isFinite(Number(page.sortOrder)) ? Number(page.sortOrder) : pages.length, contentLabels: page.contentLabels && typeof page.contentLabels === "object" ? page.contentLabels : {} });
     }
   }
+  const activeBuiltInPageIds = [...new Set(pages
+    .filter((page) => !page.id.startsWith("custom-page:") && page.enabled !== false)
+    .map((page) => page.id))];
+  const normaliseAssignedPageIds = (candidate: unknown): string[] => [...new Set([
+    "page:الرئيسية",
+    ...activeBuiltInPageIds,
+    ...(Array.isArray(candidate)
+      ? candidate.filter((id): id is string => typeof id === "string" &&
+        (id === "page:الرئيسية" || pages.some((page) => page.id === id && page.enabled !== false)))
+      : [])
+  ])];
   const systems = defaults.systems.map((item) => {
     const saved = savedSystems.find((entry) => entry && typeof entry === "object" && String((entry as PlatformSystem).key) === item.key) as Partial<PlatformSystem> | undefined;
-    if (!saved) { const identityLabels = defaultBusinessIdentityLabels(item.key); return { ...item, businessNameLabel: identityLabels.name, businessSpecializationLabel: identityLabels.specialization, pageLabels: {} }; }
-    const pageIds = Array.isArray(saved.pageIds) ? [...new Set([...saved.pageIds.filter((id) => typeof id === "string"), "page:ملاحظاتي", "page:الشركاء", "page:تذكير العملاء عبر واتساب"])] : item.pageIds;
+    if (!saved) { const identityLabels = defaultBusinessIdentityLabels(item.key); return { ...item, pageIds: normaliseAssignedPageIds(item.pageIds), businessNameLabel: identityLabels.name, businessSpecializationLabel: identityLabels.specialization, pageLabels: {} }; }
+    const pageIds = normaliseAssignedPageIds(Array.isArray(saved.pageIds) ? saved.pageIds : item.pageIds);
     return { ...item, ...saved, key: item.key, targetPage: item.targetPage, pageIds, businessNameLabel: String(saved.businessNameLabel || defaultBusinessIdentityLabels(item.key).name).trim().slice(0, 60) || defaultBusinessIdentityLabels(item.key).name, businessSpecializationLabel: String(saved.businessSpecializationLabel || defaultBusinessIdentityLabels(item.key).specialization).trim().slice(0, 60) || defaultBusinessIdentityLabels(item.key).specialization, pageLabels: normalisePageLabels(saved.pageLabels, pageIds, pages), dashboardCards: Array.isArray(saved.dashboardCards) ? saved.dashboardCards.filter((card) => card && typeof card.id === "string" && typeof card.label === "string" && typeof card.targetPage === "string").map((card) => ({ ...card, icon: String(card.icon || "▣"), enabled: card.enabled !== false })) : item.dashboardCards };
   });
   for (const raw of savedSystems) {
@@ -239,7 +251,7 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
     const item = raw as PlatformSystem;
     if (typeof item.key !== "string" || !item.key.startsWith("custom-") || !item.name?.trim()) continue;
     if (!systems.some((entry) => entry.key === item.key)) {
-      const pageIds = Array.isArray(item.pageIds) ? [...new Set(item.pageIds.filter((id) => pages.some((page) => page.id === id)))] : [];
+      const pageIds = normaliseAssignedPageIds(item.pageIds);
       systems.push({ ...item, name: item.name.trim(), targetPage: String(item.targetPage || ""), enabled: item.enabled !== false, pageIds, businessNameLabel: String(item.businessNameLabel || "اسم النشاط").trim().slice(0, 60) || "اسم النشاط", businessSpecializationLabel: String(item.businessSpecializationLabel || "التخصص").trim().slice(0, 60) || "التخصص", pageLabels: normalisePageLabels(item.pageLabels, pageIds, pages), dashboardCards: Array.isArray(item.dashboardCards) ? item.dashboardCards.filter((card) => card && typeof card.id === "string" && typeof card.label === "string" && typeof card.targetPage === "string").map((card) => ({ ...card, icon: String(card.icon || "▣"), enabled: card.enabled !== false })) : [] });
     }
   }
@@ -255,7 +267,7 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
     const aliases = Array.isArray(item.aliases)
       ? [...new Set(item.aliases.filter((alias): alias is string => typeof alias === "string").map((alias) => alias.trim()).filter((alias) => alias && alias.toLocaleLowerCase() !== nameKey))]
       : [];
-    const pageIds = Array.isArray(item.pageIds) ? [...new Set(item.pageIds.filter((id) => pages.some((page) => page.id === id)))] : [];
+    const pageIds = normaliseAssignedPageIds(item.pageIds);
     return [{ ...item, name, aliases, enabled: item.enabled !== false, pageIds, businessNameLabel: String(item.businessNameLabel || "اسم النشاط").trim().slice(0, 60) || "اسم النشاط", businessSpecializationLabel: String(item.businessSpecializationLabel || "التخصص").trim().slice(0, 60) || "التخصص", pageLabels: normalisePageLabels(item.pageLabels, pageIds, pages) }];
   });
   const rawAppearance = source.appearance && typeof source.appearance === "object" ? source.appearance as Partial<PlatformAppearance> : {};
@@ -306,6 +318,8 @@ export function pageLabelForDomain(catalogValue: unknown, domainKey: string, cus
 /** Remove one existing page from a single system without changing the page itself. */
 export function removePageFromSystem(catalogValue: unknown, systemKey: string, pageId: string): PlatformCatalog {
   const catalog = normalisePlatformCatalog(catalogValue);
+  // Standard ERP pages stay available in every activity; only owner-created pages can be scoped away.
+  if (!pageId.startsWith("custom-page:") && catalog.pages.some((page) => page.id === pageId)) return catalog;
   return {
     ...catalog,
     systems: catalog.systems.map((system) => {
