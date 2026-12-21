@@ -98,7 +98,8 @@ export default function CommissionManagementScreen({ snapshot, onCommit, selecte
   const pay = async () => {
     if (!eligible.length) { setMessage("حدد عمولات مستحقة ومعتمدة للصرف."); return; }
     if (payMode === "cash") {
-      if (!payTreasuryId) { setMessage("اختر الخزينة أو الحساب البنكي الذي سيتم الصرف منه."); return; }\n      if (await commit("commission.payout", { entryIds: eligible.map(x => x.id), account: Number(payAccount), treasuryId: payTreasuryId, branchId: payBranch, date: today(), paidBy: username }, "تم إنشاء سند صرف العمولات وتحديث الخزينة والقيود."))
+      if (!payTreasuryId) { setMessage("اختر الخزينة أو الحساب البنكي الذي سيتم الصرف منه."); return; }
+      if (await commit("commission.payout", { entryIds: eligible.map(x => x.id), account: Number(payAccount), treasuryId: payTreasuryId, branchId: payBranch, date: today(), paidBy: username }, "تم إنشاء سند صرف العمولات وتحديث الخزينة والقيود."))
         setSelected([]);
     } else {
       if (await commit("commission.payroll", { entryIds: eligible.map(x => x.id), month: payMonth, createdBy: username }, "تم ترحيل العمولات إلى مسير الرواتب المحدد؛ تُصرف مع دفع المسير."))
