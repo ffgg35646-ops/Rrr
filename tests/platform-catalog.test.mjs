@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalisePlatformCatalog, pageLabelForDomain, pagesForDomain, removeCustomSystem, removePageFromEverywhere, removePageFromSystem } from "../lib/platform-catalog.ts";
+import { DEFAULT_PLATFORM_CATALOG, normalisePlatformCatalog, pageLabelForDomain, pagesForDomain, removeCustomSystem, removePageFromEverywhere, removePageFromSystem } from "../lib/platform-catalog.ts";
 
-test("owner-managed custom domains expose only the pages assigned by the owner", () => {
+test("custom domains receive every standard ERP page while keeping owner-created page assignments scoped", () => {
   const catalog = normalisePlatformCatalog({
     pages: [
       { id: "custom-page:repairs", label: "طلبات الصيانة", targetPage: "المبيعات", group: "صفحات مخصصة", enabled: true },
@@ -15,7 +15,11 @@ test("owner-managed custom domains expose only the pages assigned by the owner",
   });
 
   const assigned = pagesForDomain(catalog, "custom", "  مركز الصيانة ");
-  assert.deepEqual([...assigned].sort(), ["custom-page:portal", "custom-page:repairs", "page:المبيعات"].sort());
+  const allStandardPageIds = [...new Set(DEFAULT_PLATFORM_CATALOG.pages.map(page => page.id))];
+  assert.equal(allStandardPageIds.every(pageId => assigned.has(pageId)), true);
+  assert.equal(assigned.has("custom-page:portal"), true);
+  assert.equal(assigned.has("custom-page:repairs"), true);
+  assert.equal(assigned.has("custom-page:unsafe"), false);
   assert.equal(catalog.pages.some(page => page.id === "custom-page:portal"), true);
   assert.equal(catalog.pages.some(page => page.id === "custom-page:unsafe"), false);
 });
@@ -26,7 +30,9 @@ test("custom-domain matching ignores letter case and surrounding whitespace", ()
     customDomains: [{ id: "domain-one", name: "Repair Center", enabled: true, pageIds: ["custom-page:one"] }]
   });
 
-  assert.deepEqual([...pagesForDomain(catalog, "custom", " repair center ")], ["custom-page:one"]);
+  const assigned = pagesForDomain(catalog, "custom", " repair center ");
+  assert.equal(assigned.has("custom-page:one"), true);
+  assert.equal([...new Set(DEFAULT_PLATFORM_CATALOG.pages.map(page => page.id))].every(pageId => assigned.has(pageId)), true);
 });
 
 test("duplicate custom-domain names are normalized to one selectable domain", () => {
@@ -78,13 +84,13 @@ test("renaming a managed domain preserves page access through its previous name"
 });
 
 
-test("removing a page from one system leaves the page and other system assignments intact", () => {
+test("standard ERP pages cannot be removed from one activity while all-page parity is enabled", () => {
   const original = normalisePlatformCatalog({});
   const updated = removePageFromSystem(original, "clothing-commerce", "page:المشتريات");
 
   const clothing = updated.systems.find(system => system.key === "clothing-commerce");
   const restaurant = updated.systems.find(system => system.key === "restaurant");
-  assert.equal(clothing.pageIds.includes("page:المشتريات"), false);
+  assert.equal(clothing.pageIds.includes("page:المشتريات"), true);
   assert.equal(restaurant.pageIds.includes("page:المشتريات"), true);
   assert.equal(updated.pages.find(page => page.id === "page:المشتريات").enabled, true);
 });
@@ -134,6 +140,28 @@ test("built-in systems receive independent homepage cards linked only to their a
   assert.ok(clothing.dashboardCards.every(card => clothing.pageIds.includes("page:" + card.targetPage)));
   assert.ok(restaurant.dashboardCards.every(card => restaurant.pageIds.includes("page:" + card.targetPage)));
   assert.notDeepEqual(clothing.dashboardCards, restaurant.dashboardCards);
+});
+
+test("all built-in and owner-created activities include the complete standard page catalogue, including HRMS", () => {
+  const catalog = normalisePlatformCatalog({
+    systems: [
+      { key: "custom-repairs", name: "الصيانة", targetPage: "المبيعات", enabled: true, pageIds: ["page:المبيعات"] }
+    ],
+    customDomains: [
+      { id: "domain-repairs", name: "مركز صيانة", enabled: true, pageIds: ["page:المنتجات"] }
+    ]
+  });
+  const allStandardPageIds = [...new Set(DEFAULT_PLATFORM_CATALOG.pages.map(page => page.id))];
+  const hrmsPageId = "page:نظام إدارة الموارد البشرية (HRMS)";
+
+  for (const system of catalog.systems) {
+    assert.equal(allStandardPageIds.every(pageId => system.pageIds.includes(pageId)), true, "missing standard pages in " + system.key);
+    assert.equal(system.pageIds.includes(hrmsPageId), true, "missing HRMS from " + system.key);
+  }
+  for (const domain of catalog.customDomains) {
+    assert.equal(allStandardPageIds.every(pageId => domain.pageIds.includes(pageId)), true, "missing standard pages in " + domain.name);
+    assert.equal(domain.pageIds.includes(hrmsPageId), true, "missing HRMS from " + domain.name);
+  }
 });
 
 test("owner-managed dashboard cards persist per system and custom systems start with no cards", () => {
