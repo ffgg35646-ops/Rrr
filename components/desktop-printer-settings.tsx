@@ -77,13 +77,11 @@ export default function DesktopPrinterSettings({ posDevices = [] }: { posDevices
   }, []);
 
   function bindDevicePrinter(deviceId: string, printerName: string) {
-    setDevicePrinters((current) => {
-      const next = { ...current };
-      if (printerName) next[deviceId] = printerName; else delete next[deviceId];
-      try { window.localStorage.setItem("rrr.pos-printer-map.v1", JSON.stringify(next)); } catch { setMessage("تعذر حفظ ربط الطابعة على هذا الكمبيوتر."); }
-      return next;
-    });
-    setMessage("تم حفظ ربط الطابعة بهذا الجهاز على الكمبيوتر الحالي.");
+    const next = { ...devicePrinters };
+    if (printerName) next[deviceId] = printerName; else delete next[deviceId];
+    setDevicePrinters(next);
+    try { window.localStorage.setItem("rrr.pos-printer-map.v1", JSON.stringify(next)); setMessage("تم حفظ ربط الطابعة بهذا الجهاز على الكمبيوتر الحالي."); }
+    catch { setMessage("تعذر حفظ ربط الطابعة على هذا الكمبيوتر."); }
   }
 
   async function printPage() {
@@ -180,15 +178,15 @@ export default function DesktopPrinterSettings({ posDevices = [] }: { posDevices
     }
   }
 
-  async function testCashDrawer() {
+  async function testCashDrawerOn(printerName: string) {
     const bridge = api();
-    if (!bridge?.openCashDrawer || !selected) return;
+    if (!bridge?.openCashDrawer || !printerName) return;
     setBusy(true);
     setMessage("جارٍ إرسال نبضة فتح درج النقدية...");
     try {
-      const result = await bridge.openCashDrawer({ printerName: selected, pin: 0, onTime: 25, offTime: 250 });
+      const result = await bridge.openCashDrawer({ printerName, pin: 0, onTime: 25, offTime: 250 });
       setMessage(result.ok
-        ? "تم إرسال أمر فتح الدرج إلى " + selected + ". إذا لم يفتح، فتحقق من توافق الطابعة والتوصيل."
+        ? "تم إرسال أمر فتح الدرج إلى " + printerName + ". إذا لم يفتح، فتحقق من توافق الطابعة والتوصيل."
         : (result.error || "تعذر إرسال أمر فتح الدرج.") + (result.code ? " · " + result.code : ""));
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "تعذر إرسال أمر فتح الدرج.");
@@ -196,6 +194,8 @@ export default function DesktopPrinterSettings({ posDevices = [] }: { posDevices
       setBusy(false);
     }
   }
+
+  async function testCashDrawer() { await testCashDrawerOn(selected); }
 
   async function rawTest() {
     const bridge = api();
@@ -248,6 +248,7 @@ export default function DesktopPrinterSettings({ posDevices = [] }: { posDevices
               <option value="">غير مربوط</option>
               {printers.map((printer) => <option key={printer.name} value={printer.name}>{printer.displayName}</option>)}
             </select>
+            <button type="button" disabled={busy || !devicePrinters[device.id]} onClick={() => void testCashDrawerOn(devicePrinters[device.id] || "")} style={{ justifySelf: "start", border: 0, borderRadius: 8, background: "#fff1d6", color: "#7a4b00", padding: "7px 11px", cursor: "pointer" }}>اختبار درج هذا الجهاز</button>
           </label>)}
         </div>}
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
