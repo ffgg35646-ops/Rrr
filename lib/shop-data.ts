@@ -6214,7 +6214,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           entries.unshift({ id: "commission:" + cleanDoc.id + ":" + ruleId, invoiceId: cleanDoc.id, invoiceCode: String(cleanDoc.code || cleanDoc.id), date: cleanDoc.date, branchId,
             sellerId: String(cleanDoc.sellerId || ""), beneficiaryType: String(rule.beneficiaryType || "seller"), beneficiaryId: String(rule.beneficiaryId || ""),
             beneficiaryName: String(rule.beneficiaryName || seller?.n || "مستفيد"), ruleId, ruleName: String(rule.name || "عمولة"),
-            ruleSnapshot: { ...rule }, baseAmount: roundCommission(base), amount: commissionAmount, accruedAmount,
+            ruleSnapshot: { ...rule }, baseAmount: roundCommission(base), originalAmount: commissionAmount, amount: commissionAmount, accruedAmount,
             status: accruedAmount > 0 ? "مستحقة" : "معلقة", kind: "sale", accrualAt });
         });
 
@@ -6231,20 +6231,26 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const returnBase = Math.max(0, Number(cleanDoc.total || 0) - Number(cleanDoc.taxAmount || 0));
         if (sourceBase > 0 && returnBase > 0) originals.forEach(original => {
           const ratio = Math.min(1, returnBase / sourceBase);
-          const adjustment = roundCommission(Number(original.amount || 0) * ratio);
+          const originalCommission = Number(original.originalAmount ?? original.amount ?? 0);
+          const adjustment = roundCommission(originalCommission * ratio);
           if (adjustment <= 0) return;
-          const alreadyPaid = ["مدفوعة", "مضافة للراتب"].includes(String(original.status || ""));
-          if (alreadyPaid) {
+          const isAlreadyPaid = ["مدفوعة", "مضافة للراتب"].includes(String(original.status || ""));
+          const paidPortion = isAlreadyPaid ? Math.min(Number(original.amount || 0), Number(original.accruedAmount ?? original.amount ?? 0)) : 0;
+          const unpaidPortion = Math.max(0, Number(original.amount || 0) - paidPortion);
+          const reduceUnpaid = Math.min(adjustment, unpaidPortion);
+          const carryForward = roundCommission(adjustment - reduceUnpaid);
+          if (reduceUnpaid > 0) {
+            original.amount = Math.max(0, roundCommission(Number(original.amount || 0) - reduceUnpaid));
+            original.accruedAmount = Math.max(0, roundCommission(Number(original.accruedAmount || 0) - reduceUnpaid));
+            if (Number(original.amount) <= 0.009) original.status = "ملغاة";
+            else if (original.status === "معتمدة") original.status = "مستحقة";
+          }
+          if (carryForward > 0) {
             entries.unshift({ id: "commission-return:" + cleanDoc.id + ":" + String(original.id), invoiceId: cleanDoc.id, invoiceCode: String(cleanDoc.code || cleanDoc.id),
               date: cleanDoc.date, branchId, sellerId: String(original.sellerId || ""), beneficiaryType: String(original.beneficiaryType || "seller"),
               beneficiaryId: String(original.beneficiaryId || ""), beneficiaryName: String(original.beneficiaryName || ""), ruleId: String(original.ruleId || ""),
               ruleName: "تسوية مرتجع · " + String(original.ruleName || ""), ruleSnapshot: original.ruleSnapshot, baseAmount: -roundCommission(returnBase),
-              amount: -adjustment, accruedAmount: -adjustment, status: "معلقة", kind: "return", sourceEntryId: String(original.id) });
-          } else {
-            original.amount = Math.max(0, roundCommission(Number(original.amount || 0) - adjustment));
-            original.accruedAmount = Math.max(0, roundCommission(Number(original.accruedAmount || 0) - adjustment));
-            if (Number(original.amount) <= 0.009) original.status = "ملغاة";
-            else if (original.status === "معتمدة") original.status = "مستحقة";
+              originalAmount: -carryForward, amount: -carryForward, accruedAmount: -carryForward, status: "معلقة", kind: "return", sourceEntryId: String(original.id) });
           }
         });
         commissionConfig.entries = entries;
