@@ -90,8 +90,8 @@ export default function InvoiceManagementScreen(props: Props) {
   const items = useMemo(() => snapshot.items.filter((entry) => !entry.off), [snapshot.items]);
   const parties = useMemo(() => snapshot.parties.filter((entry) => !entry.off && entry.c === (isSale ? 1 : 0)), [snapshot.parties, isSale]);
   const sellers = useMemo(() => [
-    ...snapshot.sellers.filter((entry) => !entry.off && !entry.employeeId).map(entry => ({ id: entry.id, n: entry.n, branchId: entry.branchId })),
-    ...(snapshot.hrms?.employees || []).filter(entry => entry.isSeller === true && entry.status !== "موقوف").map(entry => ({ id: entry.id, n: String(entry.name || entry.code || "موظف"), branchId: entry.branchId || "" }))
+    ...snapshot.sellers.filter((entry) => !entry.off).map(entry => ({ id: entry.id, n: entry.n, branchId: entry.branchId })),
+    ...(snapshot.hrms?.employees || []).filter(entry => entry.isSeller === true && entry.status !== "موقوف" && !snapshot.sellers.some(seller => seller.employeeId === entry.id)).map(entry => ({ id: entry.id, n: String(entry.name || entry.code || "موظف"), branchId: entry.branchId || "" }))
   ], [snapshot.sellers, snapshot.hrms?.employees]);
   const rawPreferences = snapshot.systemSettings.preferences || {};
   const salesSettings = rawPreferences.sales && typeof rawPreferences.sales === "object" ? rawPreferences.sales as Record<string, unknown> : {};
