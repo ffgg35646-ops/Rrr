@@ -96,8 +96,8 @@ export async function POST(request: Request) {
     const role = String(body.user?.role || "").trim();
     const branchId = String(body.user?.branchId || "").trim();
     const password = String(body.password || "");
-    if (name.length < 2 || name.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || !role || !branchId) {
-      return NextResponse.json({ error: "راجع الاسم والبريد والدور والفرع." }, { status: 400 });
+    if (name.length < 2 || name.length > 120 || username.length < 2 || username.length > 80 || /\s/.test(username) || (email && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254)) || !role || !branchId) {
+      return NextResponse.json({ error: "راجع الاسم واسم المستخدم والدور والفرع، والبريد الإلكتروني اختياري." }, { status: 400 });
     }
     if (password && (password.length < 10 || password.length > 256)) {
       return NextResponse.json({ error: "كلمة المرور يجب أن تكون 10 أحرف على الأقل." }, { status: 400 });
@@ -140,7 +140,7 @@ export async function POST(request: Request) {
     const safePages = Object.fromEntries(allowedUserPages.map(page => [page, submittedPages[page] === true]));
     const update: Record<string, unknown> = {
       shopUserId, accountId: access.session.accountId, storeId: access.session.storeId,
-      username, ...(email ? { email } : { email: "" }), fullName: name, phone, role, branchId, pages: safePages,
+      username, ...(email ? { email } : {}), fullName: name, phone, role, branchId, pages: safePages,
       ...(accountAdmin ? { businessDomainKey: accountAdmin.businessDomainKey, businessDomainName: accountAdmin.businessDomainName || "" } : {}),
       active: body.active !== false, emailVerified: true, updatedAt: new Date()
     };
@@ -154,7 +154,7 @@ export async function POST(request: Request) {
         _id: existing._id,
         accountId: access.session.accountId,
         storeId: access.session.storeId
-      }, { $set: update });
+      }, { $set: update, ...(!email ? { $unset: { email: "" } } : {}) });
     } else {
       update.createdAt = new Date();
       await users.insertOne(update);
