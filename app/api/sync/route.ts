@@ -563,6 +563,7 @@ export async function POST(request: Request) {
               rejection = "الخصم تجاوز الحد المسموح؛ يلزم اعتماد مدير مخوّل قبل تسجيل الفاتورة.";
               return;
             }
+            operation.payload = { ...(operation.payload || {}), invoice: { ...invoice, createdBy: String(identity.username || ""), createdByUserId: String(identity.sub || "") } };
           }
           if (operation.type === "quote.save") {
             const quote = operation.payload?.quote && typeof operation.payload.quote === "object"
@@ -860,6 +861,18 @@ export async function POST(request: Request) {
           }
 
           const nextSnapshot = applyShopOperation(currentSnapshot, operation);
+          if (operation.type === "hrms.save" && String(operation.payload?.kind || "") === "employees" && identity.accountId) {
+            const employee = operation.payload?.record && typeof operation.payload.record === "object" ? operation.payload.record as Record<string, unknown> : {};
+            const employeeId = String(employee.id || "");
+            if (employeeId) {
+              const users = db.collection("users");
+              if (String(employee.status || "نشط") === "موقوف") {
+                await users.updateMany({ accountId: identity.accountId, storeId, employeeId }, { $set: { active: false, disabledByEmployeeStatus: true, updatedAt: new Date() } }, { session });
+              } else {
+                await users.updateMany({ accountId: identity.accountId, storeId, employeeId, disabledByEmployeeStatus: true }, { $set: { active: true, updatedAt: new Date() }, $unset: { disabledByEmployeeStatus: "" } }, { session });
+              }
+            }
+          }
           const nextVersion = currentVersion + 1;
           nextSnapshot.version = nextVersion;
           const nextStoredRecord: Document = {
