@@ -4459,6 +4459,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const [n, setN] = useState("");
     const [user, setUser] = useState("");
     const [employeeId, setEmployeeId] = useState("");
+    const [payrollToEmployee, setPayrollToEmployee] = useState(false);
     const [code, setCode] = useState("");
     const [branchId, setBranchId] = useState(selectedBranchId || activeBranches[0]?.id || "");
     const [phone, setPhone] = useState("");
@@ -4475,9 +4476,9 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         if (!(await run("user.save", { user: { id: editing || makeId(), n, user, branchId, phone, email, role } }))) return;
       } else {
         if (!n.trim() || Number(rate) < 0 || Number(rate) > 100) return feedback("أدخل اسم البائع ونسبة عمولة من 0 إلى 100.");
-        if (!(await run("seller.save", { seller: { id: editing || makeId(), n, code, branchId, user, employeeId: employeeId || undefined, rate: Number(rate) } }))) return;
+        if (!(await run("seller.save", { seller: { id: editing || makeId(), n, code, branchId, user, employeeId: employeeId || undefined, payrollToEmployee: Boolean(employeeId && payrollToEmployee), rate: Number(rate) } }))) return;
       }
-      setEditing(null); setN(""); setUser(""); setEmployeeId(""); setCode(""); setPhone(""); setEmail(""); setRate("0");
+      setEditing(null); setN(""); setUser(""); setEmployeeId(""); setPayrollToEmployee(false); setCode(""); setPhone(""); setEmail(""); setRate("0");
     };
     return <>
       {isUser && <div className="erp-message warning">هذه الشاشة لإدارة بيانات المستخدمين وصلاحياتهم داخل النظام. إنشاء حسابات دخول فعلية لكل مستخدم وربط أدوارها بتسجيل الدخول يحتاج استكمال طبقة المصادقة.</div>}
@@ -4485,7 +4486,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         <form className="erp-form-grid" onSubmit={save}>
           <Field label="الاسم الكامل"><TextInput value={n} onChange={(e) => setN(e.target.value)} required /></Field>
           <Field label={isUser ? "اسم المستخدم" : "الكود"}><TextInput value={isUser ? user : code} onChange={(e) => isUser ? setUser(e.target.value) : setCode(e.target.value)} /></Field>
-          {!isUser && <><Field label="الموظف المرتبط (ربط يدوي)"><SelectInput value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}><option value="">وسيط خارجي / دون ملف موظف</option>{snapshot.hrms.employees.filter((employee) => employee.status !== "موقوف" && employee.isSeller === true).map((employee) => <option key={employee.id} value={employee.id}>{employee.code || employee.id} · {employee.name}</option>)}</SelectInput></Field><Field label="اسم المستخدم القديم المرتبط (للمراجعة)"><SelectInput value={user} onChange={(e) => setUser(e.target.value)}><option value="">غير مرتبط</option>{snapshot.users.filter((u) => !u.off).map((u) => <option key={u.id} value={u.user}>{u.n}</option>)}</SelectInput></Field></>}
+          {!isUser && <><Field label="الموظف المرتبط (ربط يدوي)"><SelectInput value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}><option value="">وسيط خارجي / دون ملف موظف</option>{snapshot.hrms.employees.filter((employee) => employee.status !== "موقوف").map((employee) => <option key={employee.id} value={employee.id}>{employee.code || employee.id} · {employee.name}</option>)}</SelectInput></Field>{employeeId && <Field label="إضافة العمولة إلى مسير الموظف"><SelectInput value={payrollToEmployee ? "yes" : "no"} onChange={(e) => setPayrollToEmployee(e.target.value === "yes")}><option value="no">لا — تبقى عمولة مستقلة عن الراتب</option><option value="yes">نعم — تُضاف للراتب عند إنشاء المسير</option></SelectInput></Field>}<Field label="اسم المستخدم القديم المرتبط (للمراجعة)"><SelectInput value={user} onChange={(e) => setUser(e.target.value)}><option value="">غير مرتبط</option>{snapshot.users.filter((u) => !u.off).map((u) => <option key={u.id} value={u.user}>{u.n}</option>)}</SelectInput></Field></>}
           <Field label="الفرع"><SelectInput value={branchId} onChange={(e) => setBranchId(e.target.value)}>{activeBranches.map((b) => <option key={b.id} value={b.id}>{b.n}</option>)}</SelectInput></Field>
           <Field label="الهاتف"><TextInput value={phone} onChange={(e) => setPhone(e.target.value)} /></Field>
           {isUser ? <><Field label="البريد"><TextInput type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></Field><Field label="الصلاحية"><SelectInput value={role} onChange={(e) => setRole(e.target.value)}><option>كاشير</option><option>مدير</option><option>مالك</option></SelectInput></Field></> : <Field label="نسبة العمولة %"><TextInput type="number" min="0" max="100" value={rate} onChange={(e) => setRate(e.target.value)} /></Field>}
@@ -4511,7 +4512,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
                     if ("role" in row) {
                       setUser(row.user); setPhone(row.phone); setEmail(row.email); setRole(row.role);
                     } else {
-                      setCode(row.code); setUser(row.user); setEmployeeId(row.employeeId || ""); setRate(String(row.rate));
+                      setCode(row.code); setUser(row.user); setEmployeeId(row.employeeId || ""); setPayrollToEmployee(row.payrollToEmployee === true); setRate(String(row.rate));
                     }
                   }}>تعديل</Action>
                   <Action kind="danger" onClick={() => run(isUserRow ? "user.toggle" : "seller.toggle", isUserRow ? { userId: row.id, off: !row.off } : { sellerId: row.id, off: !row.off })}>
