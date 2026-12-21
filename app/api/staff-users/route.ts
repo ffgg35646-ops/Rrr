@@ -36,7 +36,8 @@ function publicUser(user: Record<string, unknown>) {
     branchId: String(user.branchId || ""),
     pages: user.pages && typeof user.pages === "object" ? user.pages : undefined,
     active: user.active !== false,
-    employeeId: String(user.employeeId || "") || undefined
+    employeeId: String(user.employeeId || "") || undefined,
+    employeeStatusDisabled: user.disabledByEmployeeStatus === true
   };
 }
 
@@ -151,6 +152,7 @@ export async function POST(request: Request) {
       shopUserId, accountId: access.session.accountId, storeId: access.session.storeId,
       username, ...(email ? { email } : {}), fullName: name, phone, role, branchId, pages: safePages,
       ...(employeeId ? { employeeId } : {}),
+      disabledByEmployeeStatus: false,
       ...(accountAdmin ? { businessDomainKey: accountAdmin.businessDomainKey, businessDomainName: accountAdmin.businessDomainName || "" } : {}),
       active: body.active !== false, emailVerified: true, updatedAt: new Date()
     };
