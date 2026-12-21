@@ -1,6 +1,6 @@
 "use client";
 
-import { useDeferredValue, useEffect, useMemo, useState, type ChangeEvent, type FormEvent, type ReactNode, type ButtonHTMLAttributes } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode, type ButtonHTMLAttributes } from "react";
 import { formatMoney, getItemStock, getBranchProductList, getBranchPartnerList, isItemAvailableInBranch, isPartyAvailableInBranch, type InvoiceDoc, type InvoiceDraft, type InvoiceLine, type PaymentPart, type ShopItem, type ShopSnapshot, type CostCenterAllocation } from "@/lib/shop-data";
 import { printDocument, saveDocumentPdf } from "@/lib/desktop-print";
 import CustomFieldsEditor from "@/components/custom-fields-editor";

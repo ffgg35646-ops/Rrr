@@ -93,7 +93,9 @@ export default function CommissionManagementScreen({ snapshot, onCommit, selecte
   const startEdit = (rule: Rule) => { setDraft({ ...rule }); setTierLimit(String(rule.tiers?.[0]?.upTo ?? "")); setTierRate(String(rule.tiers?.[1]?.rate ?? "")); setEditingRuleId(rule.id); setShowForm(true); setTab("rules"); };
   const approve = async () => {
     if (!selected.length) { setMessage("حدد عمولة مستحقة واحدة على الأقل."); return; }
-    const toApprove = entries.filter(entry => selected.includes(entry.id) && entry.status === "مستحقة").map(entry => entry.id);\n    if (!toApprove.length) { setMessage("لا توجد عمولات مستحقة جديدة للاعتماد ضمن المحدد."); return; }\n    await commit("commission.approve", { entryIds: toApprove, approvedBy: username }, "تم اعتماد العمولات المحددة. يمكنك صرفها الآن.");
+    const toApprove = entries.filter(entry => selected.includes(entry.id) && entry.status === "مستحقة").map(entry => entry.id);
+    if (!toApprove.length) { setMessage("لا توجد عمولات مستحقة جديدة للاعتماد ضمن المحدد."); return; }
+    await commit("commission.approve", { entryIds: toApprove, approvedBy: username }, "تم اعتماد العمولات المحددة. يمكنك صرفها الآن.");
   };
   const pay = async () => {
     if (!eligible.length) { setMessage("حدد عمولات مستحقة ومعتمدة للصرف."); return; }

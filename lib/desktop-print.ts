@@ -18,9 +18,13 @@ function desktopBridge(): DesktopPrintBridge | undefined {
   return (window as Window & { rrrDesktop?: DesktopPrintBridge }).rrrDesktop;
 }
 
-export function getSavedPrinterName(): string {
-  try { return window.localStorage.getItem("rrr.defaultPrinter") || ""; }
-  catch { return ""; }
+export type PrintPurpose = "receipt" | "a4" | "label" | "kitchen";
+export function getSavedPrinterName(purpose: PrintPurpose = "a4"): string {
+  try {
+    const profile = JSON.parse(window.localStorage.getItem("rrr.print-profile.v1") || "{}") as Record<string, unknown>;
+    const key = ({ receipt: "receiptPrinter", a4: "a4Printer", label: "labelPrinter", kitchen: "kitchenPrinter" } as const)[purpose];
+    return String(profile[key] || "").trim() || window.localStorage.getItem("rrr.defaultPrinter") || "";
+  } catch { return ""; }
 }
 
 export function savePrinterName(name: string): void {
@@ -30,13 +34,13 @@ export function savePrinterName(name: string): void {
   } catch {}
 }
 
-export async function printDocument(): Promise<void> {
+export async function printDocument(purpose: PrintPurpose = "a4"): Promise<void> {
   const bridge = desktopBridge();
   if (!bridge?.printCurrentPage) {
     window.print();
     return;
   }
-  const result = await bridge.printCurrentPage({ printerName: getSavedPrinterName(), silent: true });
+  const result = await bridge.printCurrentPage({ printerName: getSavedPrinterName(purpose), silent: true });
   if (!result.ok) window.alert(result.error || "تعذرت الطباعة. راجع تعريف الطابعة.");
 }
 

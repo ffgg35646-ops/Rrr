@@ -23,7 +23,7 @@ export async function GET(_request: Request, context: { params: Promise<{ token:
 
     const stored = record.pdf;
     const bytes = stored instanceof Binary
-      ? stored.value(true)
+      ? stored.value()
       : Buffer.isBuffer(stored)
         ? stored
         : Buffer.from(stored as Uint8Array);

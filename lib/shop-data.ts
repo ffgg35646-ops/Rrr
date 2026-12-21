@@ -10,6 +10,16 @@ export type ItemVariant = {
   id: string; code: string; bar: string; color: string; size: string; model: string; season: string;
   cost: number; price: number; min: number; minimumSalePrice?: number; stock: Record<string, number>; off?: boolean;
 };
+function nextInternalEan13(used: Set<string>): string {
+  for (let value = 200000000000; value <= 299999999999; value++) {
+    const body = value.toString().padStart(12, "0");
+    const sum = [...body].reduce((total, digit, index) => total + Number(digit) * (index % 2 === 0 ? 1 : 3), 0);
+    const code = body + String((10 - (sum % 10)) % 10);
+    if (!used.has(code)) { used.add(code); return code; }
+  }
+  throw new Error("نفدت نطاقات الباركود الداخلي المتاحة.");
+}
+
 export type ItemUnit = {
   id: string;
   name: string;
@@ -2397,10 +2407,18 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const item = payload.item as ShopItem;
       if (!item || !String(item.n || "").trim() || !String(item.code || "").trim()) throw new Error("اسم الصنف والكود مطلوبان.");
       const kind = item.kind === "service" || item.kind === "composite" ? item.kind : "stock";
-      const variants = Array.isArray(item.variants) ? item.variants : [];
-      const units = Array.isArray(item.units) ? item.units : [];
+      let variants = Array.isArray(item.variants) ? item.variants.map((entry) => ({ ...entry })) : [];
+      let units = Array.isArray(item.units) ? item.units.map((entry) => ({ ...entry })) : [];
       const components = Array.isArray(item.components) ? item.components : [];
       const previousItem = state.items.find((entry) => entry.id === String(item.id || ""));
+      const barcodePool = new Set(state.items.filter((entry) => entry.id !== String(item.id || "")).flatMap((entry) => [
+        entry.bar, ...(entry.variants || []).map((variant) => variant.bar), ...(entry.units || []).map((unit) => unit.barcode)
+      ]).filter(Boolean).map(String));
+      const primaryBarcode = String(item.bar || "").trim() || (kind === "stock" ? nextInternalEan13(barcodePool) : "");
+      if (kind === "stock") {
+        units = units.map((unit) => ({ ...unit, barcode: String(unit.barcode || "").trim() || nextInternalEan13(barcodePool) }));
+        variants = variants.map((variant) => ({ ...variant, bar: String(variant.bar || "").trim() || nextInternalEan13(barcodePool) }));
+      }
       const primaryProductList = String(state.branches.find((branch) => branch.primary && !branch.off)?.productList || state.systemSettings.productLists?.[0] || "");
       const productList = String(item.productList || previousItem?.productList || primaryProductList);
       if (productList && !state.systemSettings.productLists.includes(productList)) throw new Error("قائمة المنتجات المحددة للصنف غير موجودة.");
@@ -2420,7 +2438,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         }
       }
       if (kind !== "stock" && variants.length) throw new Error("الخدمات والمنتجات المجمعة لا تستخدم متغيرات مقاس/لون؛ أزل المتغيرات قبل تغيير النوع.");
-      if (kind !== "service" && !variants.length && !/^\d+$/.test(String(item.bar || ""))) throw new Error("أدخل باركودًا رقميًا للصنف.");
+      if (kind !== "service" && !variants.length && !/^\d+$/.test(String(primaryBarcode))) throw new Error("أدخل باركودًا رقميًا للصنف.");
       if (kind === "service" && Object.values(item.stock || {}).some((quantity) => Number(quantity) > 0)) throw new Error("لا يمكن تحويل صنف له رصيد فعلي إلى خدمة قبل تصفية رصيده.");
       const cleanComponents = components.map((component) => ({
         itemId: String(component.itemId || ""),
@@ -2517,7 +2535,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         id: String(item.id || operation.id),
         code: String(item.code || "").trim(),
         n: String(item.n).trim(),
-        bar: String(item.bar || "").trim(),
+        bar: primaryBarcode,
         cat: String(item.cat || "").trim(),
         unit: String(item.unit || "قطعة").trim(),
         units: units.map((unit) => ({
