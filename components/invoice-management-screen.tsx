@@ -119,6 +119,7 @@ export default function InvoiceManagementScreen(props: Props) {
   const [pageSize, setPageSize] = useState(20);
   const [selectedInvoiceIds, setSelectedInvoiceIds] = useState<string[]>([]);
   const [editorOpen, setEditorOpen] = useState(initialEditorOpen);
+  const autoAddedFirstLineRef = useRef(false);
   const [cancelDocId, setCancelDocId] = useState("");
   const [cancelReason, setCancelReason] = useState("");
   const [editorView, setEditorView] = useState<"create" | "edit">("create");
@@ -419,6 +420,7 @@ export default function InvoiceManagementScreen(props: Props) {
     }
   };
   const clearEditor = () => {
+    autoAddedFirstLineRef.current = false;
     setPartyId("");
     setBranchId(branches[0]?.id || "");
     setInvoiceDate(localToday());
@@ -676,8 +678,6 @@ export default function InvoiceManagementScreen(props: Props) {
       taxIncluded: isReturn ? false : Boolean(selectedTax?.included),
       ...(warehouseMode === "per-item" ? { branchId: selectedBranch } : {})
     };
-    const key = (entry: DraftLine) => entry.itemId + "::" + String(entry.variantId || "") + "::" + String(entry.unitId || "base") + "::" + String(entry.branchId || branchId);
-    if (cart.some((entry) => key(entry) === key(newLine))) return tell("هذا المنتج موجود بالفعل في الفاتورة؛ عدّل كميته من الجدول.", true);
     setCart((old) => [...old, newLine]);
     setQuantity("1");
     setPrice("");
@@ -686,6 +686,48 @@ export default function InvoiceManagementScreen(props: Props) {
     setLineDescription("");
     setNotice("");
   };
+
+  // Start a new sale/purchase invoice with the first available product already
+  // represented as its first editable line. Returns remain driven by source invoice.
+  useEffect(() => {
+    if (!editorOpen || editorView !== "create" || editingInvoiceId || draftId || isReturn || cart.length > 0 || autoAddedFirstLineRef.current) return;
+    const firstItem = selectableItems.find((entry) =>
+      !entry.variants?.length || entry.variants.some((variant) => !variant.off)
+    );
+    if (!firstItem) return;
+    const firstVariant = firstItem.variants?.find((variant) => !variant.off);
+    const selectedTax = taxRates.find((tax) => tax.id === (firstItem.taxId || defaultTaxId));
+    const firstPrice = name === "المشتريات"
+      ? Number(firstVariant?.cost ?? firstItem.cost ?? 0)
+      : Number(firstVariant?.price ?? firstItem.price ?? 0);
+    const firstCost = Number(firstVariant?.cost ?? firstItem.cost ?? 0);
+    const firstLine: DraftLine = {
+      itemId: firstItem.id,
+      ...(firstVariant ? { variantId: firstVariant.id } : {}),
+      q: 1,
+      p: firstPrice,
+      cost: firstCost,
+      description: firstItem.n,
+      unit: firstItem.unit || "—",
+      unitId: "base",
+      unitFactor: 1,
+      unitBarcode: firstVariant?.bar || firstItem.bar || "",
+      discount: 0,
+      discountType: "p",
+      taxId: isReturn ? "" : (selectedTax?.id || ""),
+      taxRate: isReturn ? 0 : amount(selectedTax?.rate),
+      taxIncluded: isReturn ? false : Boolean(selectedTax?.included)
+    };
+    autoAddedFirstLineRef.current = true;
+    setItemId(firstItem.id);
+    setVariantId(firstVariant?.id || "");
+    setSelectedUnitId("base");
+    setQuantity("1");
+    setPrice("");
+    setLineTaxId(firstLine.taxId || defaultTaxId);
+    setCart([firstLine]);
+  }, [editorOpen, editorView, editingInvoiceId, draftId, isReturn, cart.length, selectableItems, taxRates, defaultTaxId, name]);
+
   const createProductFromInvoice = async () => {
     const productName = newProductName.trim();
     const productCode = newProductCode.trim();
@@ -892,11 +934,12 @@ export default function InvoiceManagementScreen(props: Props) {
       ? await commit("invoice.replace", { invoiceId: editingInvoiceId, replacement: invoice, reason: editingReason.trim(), cancelledBy: username })
       : await commit("invoice.create", { invoice, autoCode: !invoiceCodeTouched });
     if (saved) {
+      setViewDocId(invoice.id);
+      setViewTab("invoice");
       setEditorOpen(false);
       clearEditor();
       setListMode("invoices");
       tell(editingInvoiceId ? "تم عكس الفاتورة السابقة وإصدار فاتورة تصحيح مرتبطة بها." : "تم إصدار الفاتورة وتسجيل أثرها المحاسبي والمخزني.");
-      if (initialEditorOpen) onNavigate?.("المبيعات");
     }
   };
   const openView = (doc: InvoiceDoc) => {
@@ -1455,8 +1498,8 @@ export default function InvoiceManagementScreen(props: Props) {
       </Modal>;
     })()}
 
-    {viewingDoc && <Modal wide onClose={() => setViewDocId("")}>
-      <header className="rrr-invoice-modal-head"><div><h2>عرض الفاتورة · {viewingDoc.code || viewingDoc.id}</h2><p>{partyOf(viewingDoc)?.n || "طرف غير موجود"} · {dateLabel(viewingDoc.date)}</p></div><button type="button" className="rrr-invoice-close" onClick={() => setViewDocId("")}>×</button></header>
+    {viewingDoc && <Modal wide onClose={() => { setViewDocId(""); if (initialEditorOpen) onNavigate?.("المبيعات"); }}>
+      <header className="rrr-invoice-modal-head"><div><h2>عرض الفاتورة · {viewingDoc.code || viewingDoc.id}</h2><p>{partyOf(viewingDoc)?.n || "طرف غير موجود"} · {dateLabel(viewingDoc.date)}</p></div><button type="button" className="rrr-invoice-close" onClick={() => { setViewDocId(""); if (initialEditorOpen) onNavigate?.("المبيعات"); }}>×</button></header>
       <div className="rrr-invoice-view-body">
         <div className="rrr-invoice-stat-grid">
           <article><small>{counterpartyLabel}</small><b>{partyOf(viewingDoc)?.n || "—"}</b></article>
@@ -1505,7 +1548,7 @@ export default function InvoiceManagementScreen(props: Props) {
           {!stockFor(viewingDoc).length && !stockRequestsFor(viewingDoc).length && <p className="rrr-invoice-muted">لا توجد حركات مخزون مرتبطة صراحة بهذه الفاتورة. لن يتم عرض حركات عامة على أنها تخصها.</p>}
         </div>}
       </div>
-      <footer className="rrr-invoice-modal-footer"><Action kind="secondary" onClick={() => setViewDocId("")}>إغلاق</Action><Action onClick={() => printCurrent(viewingDoc)}>طباعة الفاتورة</Action></footer>
+      <footer className="rrr-invoice-modal-footer"><Action kind="secondary" onClick={() => { setViewDocId(""); if (initialEditorOpen) onNavigate?.("المبيعات"); }}>إغلاق</Action><Action onClick={() => printCurrent(viewingDoc)}>طباعة الفاتورة</Action></footer>
     </Modal>}
 
     {templateModalOpen && (() => {
