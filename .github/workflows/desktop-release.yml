@@ -38,6 +38,9 @@ jobs:
         with:
           node-version: 24
 
+      - name: Validate portable updater JavaScript
+        run: node --check desktop/updater.cjs
+
       - name: Install application dependencies
         run: npm install --no-audit --no-fund
 
