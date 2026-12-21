@@ -3451,6 +3451,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
   function InventoryScreen() {
     const [tab, setTab] = useState("products");
     const [search, setSearch] = useState("");
+    const [unknownInventoryBarcode, setUnknownInventoryBarcode] = useState("");
     const [categoryName, setCategoryName] = useState("");
     const [categoryParentName, setCategoryParentName] = useState("");
     const [editingCategory, setEditingCategory] = useState("");
@@ -3479,7 +3480,30 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const trackedItems = activeItems.filter((item) => item.kind !== "service");
     const compositeItems = activeItems.filter((item) => item.kind === "composite");
     const selectedComposite = compositeItems.find((item) => item.id === compositionItemId);
-    const filtered = activeItems.filter((item) => (item.n + item.code + item.bar + item.cat).toLowerCase().includes(search.toLowerCase()));
+    const inventorySearchText = (item: ShopItem) => [
+      item.n, item.code, item.bar, item.cat,
+      ...(item.units || []).flatMap((unit) => [unit.name, unit.barcode]),
+      ...(item.variants || []).flatMap((variant) => [variant.code, variant.bar, variant.color, variant.size, variant.model, variant.season])
+    ].join(" ").toLowerCase();
+    const filtered = activeItems.filter((item) => inventorySearchText(item).includes(search.toLowerCase()));
+    const checkInventoryBarcode = () => {
+      const code = search.trim();
+      if (!code) return;
+      const item = activeItems.find((entry) => entry.bar === code || entry.code.toLowerCase() === code.toLowerCase() ||
+        (entry.units || []).some((unit) => unit.barcode === code) ||
+        (entry.variants || []).some((variant) => variant.bar === code || variant.code.toLowerCase() === code.toLowerCase()));
+      if (item) {
+        setUnknownInventoryBarcode("");
+        feedback("تم العثور على الصنف: " + item.n);
+      } else if (/^[0-9]{6,}$/.test(code)) {
+        setUnknownInventoryBarcode(code);
+        try {
+          const Ctx = window.AudioContext || (window as Window & {webkitAudioContext?:typeof AudioContext}).webkitAudioContext;
+          if (Ctx) { const ctx = new Ctx(); const oscillator = ctx.createOscillator(); const gain = ctx.createGain(); oscillator.frequency.value = 880; gain.gain.value = 0.06; oscillator.connect(gain); gain.connect(ctx.destination); oscillator.start(); oscillator.stop(ctx.currentTime + 0.12); oscillator.onended = () => { void ctx.close(); }; }
+        } catch {}
+        feedback("الباركود غير مسجل في المخزون: " + code, "error");
+      }
+    };
     const pending = snapshot.stockRequests.filter((request) => ["في انتظار الإذن","تمت الموافقة جزئياً"].includes(request.status));
     const invoiceStockDocuments = snapshot.stockRequests.filter((request) => Boolean(request.sourceDocumentId) && !request.manual).slice().sort((a,b) => String(b.date).localeCompare(String(a.date)));
     const selectedStockDocument = snapshot.stockRequests.find((request) => request.id === selectedStockDocumentId);
@@ -3543,8 +3567,8 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       <Panel title="إدارة المخزون" hint="بيانات موحدة مرتبطة بالمنتجات والفروع وحركات المخزون ونقاط البيع">
         <div className="erp-toolbar">{tabs.map(([key, label]) => <Action key={key} type="button" kind={tab === key ? "primary" : "secondary"} onClick={() => setTab(key)}>{label}</Action>)}</div>
         {tab === "products" && <>
-          <div className="erp-toolbar"><Field label="بحث بالاسم أو الكود أو الباركود"><TextInput value={search} onChange={(event) => setSearch(event.target.value)} placeholder="ابحث عن منتج..." /></Field></div>
-          <DataTable headers={["الكود","المنتج","النوع","القسم","سعر البيع","إجمالي الرصيد","حالة المخزون"]}>
+          <div className="erp-toolbar"><Field label="بحث أو مسح باركود"><TextInput value={search} onChange={(event) => { setSearch(event.target.value); setUnknownInventoryBarcode(""); }} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); checkInventoryBarcode(); } }} placeholder="امسح باركود الصنف أو الوحدة أو المقاس ثم Enter..." /></Field></div>
+          {unknownInventoryBarcode && <div role="alert" className="erp-message error">الباركود {unknownInventoryBarcode} غير مسجل. أضف الصنف من نموذج إدارة المنتجات.</div>}\n        <DataTable headers={["الكود","المنتج","النوع","القسم","سعر البيع","إجمالي الرصيد","حالة المخزون"]}>
             {filtered.map((item) => <tr key={item.id}><td>{item.code}</td><td>{item.n}</td><td>{item.kind === "service" ? "خدمة" : item.kind === "composite" ? "منتج مجمع" : "مخزني"}</td><td>{item.cat ? categoryDisplay(snapshot, item.cat) : "—"}</td><td>{formatMoney(item.price)}</td><td>{item.kind === "service" ? "—" : getItemStock(item)}</td><td>{item.kind === "service" ? "غير مخزني" : getItemStock(item) <= Number(item.min || 0) ? "منخفض" : "متاح"}</td></tr>)}
             {!filtered.length && <Empty />}
           </DataTable>
