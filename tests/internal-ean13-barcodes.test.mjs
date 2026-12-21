@@ -7,7 +7,7 @@ function save(state, id, item) {
   return applyShopOperation(state, { id, type: "item.save", payload: { item }, createdAt: at });
 }
 function validEan13(value) {
-  if (!/^2[0-9]\\d{11}$/.test(value)) return false;
+  if (!/^2[0-9]\d{11}$/.test(value)) return false;
   const body = value.slice(0, 12);
   const sum = [...body].reduce((total, digit, index) => total + Number(digit) * (index % 2 === 0 ? 1 : 3), 0);
   return Number(value[12]) === (10 - sum % 10) % 10;
