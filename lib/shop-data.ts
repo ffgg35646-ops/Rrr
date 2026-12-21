@@ -6209,7 +6209,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
               offset.accruedAmount = offset.amount;
               if (Math.abs(Number(offset.amount || 0)) < 0.01) offset.status = "مخصومة من مستحق لاحق";
             });
-            commissionAmount = accruedAmount;
+            if (accrualAt === "sale") commissionAmount = accruedAmount;
           }
           entries.unshift({ id: "commission:" + cleanDoc.id + ":" + ruleId, invoiceId: cleanDoc.id, invoiceCode: String(cleanDoc.code || cleanDoc.id), date: cleanDoc.date, branchId,
             sellerId: String(cleanDoc.sellerId || ""), beneficiaryType: String(rule.beneficiaryType || "seller"), beneficiaryId: String(rule.beneficiaryId || ""),
@@ -6241,7 +6241,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           const carryForward = roundCommission(adjustment - reduceUnpaid);
           if (reduceUnpaid > 0) {
             original.amount = Math.max(0, roundCommission(Number(original.amount || 0) - reduceUnpaid));
-            original.accruedAmount = Math.max(0, roundCommission(Number(original.accruedAmount || 0) - reduceUnpaid));
+            if (!isAlreadyPaid) original.accruedAmount = Math.max(0, roundCommission(Number(original.accruedAmount || 0) - reduceUnpaid));
             if (Number(original.amount) <= 0.009) original.status = "ملغاة";
             else if (original.status === "معتمدة") original.status = "مستحقة";
           }
