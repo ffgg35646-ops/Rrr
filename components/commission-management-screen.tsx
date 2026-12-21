@@ -71,7 +71,7 @@ export default function CommissionManagementScreen({ snapshot, onCommit, selecte
     event.preventDefault();
     const name = String(draft.name || "").trim();
     const value = Number(draft.value);
-    if (!name || !draft.beneficiaryType || !draft.beneficiaryId || !selectedPerson || !Number.isFinite(value) || value < 0 ||
+    if (!name || !draft.beneficiaryType || !draft.beneficiaryId || (!selectedPerson && !["broker","representative"].includes(String(draft.beneficiaryType))) || !Number.isFinite(value) || value < 0 ||
       (draft.calcType?.includes("percent") && value > 100) || (draft.scope !== "all" && !draft.targetId)) {
       setMessage("راجع اسم القاعدة والمستفيد والنسبة أو المبلغ ونطاق التطبيق."); return;
     }
