@@ -9,7 +9,10 @@ type PrinterInfo = {
 type DesktopPrintBridge = {
   offlineOnly?: boolean;
   getPrinters?: () => Promise<PrinterInfo[]>;
-  printCurrentPage?: (options?: { printerName?: string; silent?: boolean }) => Promise<{ ok: boolean; error?: string; printerName?: string }>;
+  printCurrentPage?: (options?: { printerName?: string; silent?: boolean; purpose?: PrintPurpose; settings?: PrintProfile }) => Promise<{ ok: boolean; error?: string; printerName?: string; queued?: boolean; jobId?: string }>;
+  getPrintQueue?: () => Promise<{ pending: Array<{id:string;printerName:string;purpose:string;queuedAt:string;attempts:number;lastError:string}>; recent: Array<Record<string,unknown>> }>;
+  retryPrintJob?: (jobId: string) => Promise<{ok:boolean;error?:string}>;
+  removePrintJob?: (jobId: string) => Promise<{ok:boolean;error?:string}>;
   saveCurrentPagePdf?: () => Promise<{ ok: boolean; canceled?: boolean; error?: string; filePath?: string }>;
   printRaw?: (payload: { printerName?: string; dataBase64: string }) => Promise<{ ok: boolean; error?: string; printerName?: string }>;
 };
@@ -19,9 +22,23 @@ function desktopBridge(): DesktopPrintBridge | undefined {
 }
 
 export type PrintPurpose = "receipt" | "a4" | "label" | "kitchen";
+export type PrintProfile = {
+  receiptPrinter?: string; a4Printer?: string; labelPrinter?: string; kitchenPrinter?: string;
+  paper?: "58" | "80" | "A4"; copies?: string | number; autoPrint?: boolean; preview?: boolean;
+  shopName?: string; address?: string; phone?: string; taxNumber?: string; footer?: string; returnPolicy?: string;
+  fontFamily?: string; fontSize?: string | number; rtl?: boolean;
+  drawerAuto?: boolean; drawerManual?: boolean; autoCut?: boolean;
+  labelSize?: "38x25" | "40x25" | "50x25" | "custom"; labelWidth?: string | number; labelHeight?: string | number; labelExpiry?: boolean;
+};
+export function getPrintProfile(): PrintProfile {
+  try {
+    const value = JSON.parse(window.localStorage.getItem("rrr.print-profile.v1") || "{}");
+    return value && typeof value === "object" && !Array.isArray(value) ? value as PrintProfile : {};
+  } catch { return {}; }
+}
 export function getSavedPrinterName(purpose: PrintPurpose = "a4"): string {
   try {
-    const profile = JSON.parse(window.localStorage.getItem("rrr.print-profile.v1") || "{}") as Record<string, unknown>;
+    const profile = getPrintProfile() as Record<string, unknown>;
     const key = ({ receipt: "receiptPrinter", a4: "a4Printer", label: "labelPrinter", kitchen: "kitchenPrinter" } as const)[purpose];
     return String(profile[key] || "").trim() || window.localStorage.getItem("rrr.defaultPrinter") || "";
   } catch { return ""; }
