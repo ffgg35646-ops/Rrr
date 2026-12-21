@@ -185,3 +185,58 @@ test("advance disbursement is recorded once and repeated payout is rejected", ()
   })));
   assert.equal(state.balances[0], 4000);
 });
+
+
+test("linked seller identity is independent and only an explicit payroll choice routes commissions to employee salary", () => {
+  const prepare = (payrollToEmployee) => {
+    let state = createDefaultSnapshot();
+    state.items.push({
+      id: "item-1", code: "ITEM-1", n: "صنف اختبار", bar: "2000000000015", cat: "عام",
+      unit: "قطعة", cost: 100, price: 1000, min: 0, stock: { "branch-main": 100 }, kind: "stock"
+    });
+    state.hrms.employees.push({
+      id: "employee-1", code: "EMP-0001", name: "محمد علي", jobTitle: "كاشير",
+      branchId: "branch-main", status: "نشط", basicSalary: 1000, isSeller: false
+    });
+    state.sellers.push({
+      id: "seller-1", n: "محمد علي", code: "SELL-1", branchId: "branch-main", user: "",
+      employeeId: "employee-1", payrollToEmployee, rate: 5
+    });
+    state = applyShopOperation(state, operation("linked-sale", "invoice.create", {
+      invoice: invoice({ id: "linked-sale", name: "المبيعات", total: 1000, sellerId: "seller-1", quantity: 1, paymentAmount: 1000 })
+    }));
+    state = applyShopOperation(state, operation("linked-payroll", "hrms.payroll.run", {
+      runName: "اختبار ربط اختياري", month: "2026-12", dueDate: "2026-12-31",
+      employeeIds: ["employee-1"], criteria: "تحديد الموظفين", branch: "branch-main", department: "*"
+    }));
+    return state;
+  };
+
+  const independent = prepare(false);
+  const independentPayslip = independent.hrms.payroll.find(row => row.employeeId === "employee-1");
+  assert.equal(independentPayslip?.basic, 1000);
+  assert.equal(independentPayslip?.gross, 1000);
+  assert.equal(independentPayslip?.net, 1000);
+  assert.equal(independent.systemSettings.preferences.commissions.entries[0].status, "مستحقة");
+  assert.equal(independent.systemSettings.preferences.commissions.entries[0].payrollId, undefined);
+
+  const included = prepare(true);
+  const includedPayslip = included.hrms.payroll.find(row => row.employeeId === "employee-1");
+  assert.equal(includedPayslip?.basic, 1000);
+  assert.equal(includedPayslip?.gross, 1050);
+  assert.equal(includedPayslip?.net, 1050);
+  assert.equal(includedPayslip?.salaryItems.find(item => item.source === "commission")?.amount, 50);
+  assert.equal(included.systemSettings.preferences.commissions.entries[0].status, "مضافة للراتب");
+});
+
+test("a seller and a login user can exist independently without an employee record", () => {
+  const state = createDefaultSnapshot();
+  state.sellers.push({ id: "seller-only", n: "محمد علي", code: "S-1", branchId: "branch-main", user: "", rate: 5 });
+  state.users.push({
+    id: "user-only", n: "محمد علي", user: "mohamed.cashier", branchId: "branch-main",
+    phone: "", email: "", role: "كاشير", pages: { "نقاط البيع": true }
+  });
+  assert.equal(state.sellers.find(row => row.id === "seller-only")?.employeeId, undefined);
+  assert.equal(state.users.find(row => row.id === "user-only")?.employeeId, undefined);
+  assert.equal(state.hrms.employees.some(row => row.name === "محمد علي"), false);
+});
