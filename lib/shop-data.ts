@@ -5252,23 +5252,16 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       }
       const existingInvoice = state.docs.find((entry) => entry.quoteId === quote.id);
       if (existingInvoice) {
-        const matchesQuote = existingInvoice.id === "quote-invoice:" + quote.id &&
-          existingInvoice.code === "QINV-" + quote.code && existingInvoice.name === "المبيعات" &&
-          existingInvoice.partyId === quote.partyId && existingInvoice.branchId === quote.branchId &&
-          Math.abs(Number(existingInvoice.disc || 0) - Number(quote.disc || 0)) <= 0.01 &&
-          Math.abs(Number(existingInvoice.taxAmount || 0) - Number(quote.taxAmount || 0)) <= 0.02 &&
-          Math.abs(Number(existingInvoice.taxIncludedAmount || 0) - Number(quote.taxIncludedAmount || 0)) <= 0.02 &&
-          existingInvoice.cart.length === quote.cart.length && quote.cart.every((line, index) => {
-            const invoiceLine = existingInvoice.cart[index];
-            return invoiceLine && invoiceLine.itemId === line.itemId &&
-              String(invoiceLine.variantId || "") === String(line.variantId || "") &&
-              String(invoiceLine.unitId || "base") === String(line.unitId || "base") &&
-              Math.abs(Number(invoiceLine.unitFactor || 1) - Number(line.unitFactor || 1)) < 0.0000001 &&
-              String(invoiceLine.unitBarcode || "") === String(line.unitBarcode || "") &&
-              String(invoiceLine.branchId || quote.branchId) === String(line.branchId || quote.branchId) &&
-              Number(invoiceLine.q) === Number(line.q) && Math.abs(Number(invoiceLine.p) - Number(line.p)) <= 0.0001;
-          });
-        if (!matchesQuote) throw new Error("الفاتورة المرتبطة لا تطابق عرض السعر؛ راجع الربط قبل التحويل.");
+        // A linked invoice may legitimately differ from the original quote after
+        // an authorized price, quantity, or line-item change. The relationship is
+        // established by its stable document identity and customer/branch scope;
+        // never reject it merely because its editable commercial lines changed.
+        const isLinkedInvoice = existingInvoice.id === "quote-invoice:" + quote.id &&
+          existingInvoice.code === "QINV-" + quote.code &&
+          existingInvoice.name === "المبيعات" &&
+          existingInvoice.partyId === quote.partyId &&
+          existingInvoice.branchId === quote.branchId;
+        if (!isLinkedInvoice) throw new Error("الفاتورة المرتبطة لا تخص عرض السعر أو العميل أو الفرع المحدد.");
         state.quotes = state.quotes.map((entry) => entry.id === quote.id
           ? { ...entry, status: "محول إلى فاتورة", invoiceRef: existingInvoice.code || existingInvoice.id, updatedAt: opDate }
           : entry);
@@ -5686,8 +5679,6 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const computed = grossAmount - discount + taxAmount - taxIncludedAmount + shippingFee - settlementAmount;
       const amount = Math.round(Math.max(computed, 0) * 100) / 100;
       requirePositive(amount, "صافي الفاتورة");
-      if (doc.name === "مرتجع مبيعات" && !String(doc.reason || "").trim()) throw new Error("سبب إرجاع المبيعات مطلوب.");
-      if (doc.name === "مرتجع مشتريات" && !String(doc.reason || "").trim()) throw new Error("سبب إرجاع المشتريات مطلوب.");
       if (isReturn && !String(doc.refId || "").trim()) throw new Error("اختر الفاتورة الأصلية للمرتجع.");
       if (isReturn && doc.refId) {
         const source = state.docs.find((x) => x.id === doc.refId && x.partyId === doc.partyId && x.name === (doc.name === "مرتجع مبيعات" ? "المبيعات" : "المشتريات"));

@@ -1,0 +1,185 @@
+const PDF_PAGE_WIDTH = 595.28;
+const PDF_PAGE_HEIGHT = 841.89;
+const PDF_MARGIN = 24;
+const XHTML_NS = "http://www.w3.org/1999/xhtml";
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+function encodeText(value: string): Uint8Array {
+  return new TextEncoder().encode(value);
+}
+
+function joinBytes(parts: Uint8Array[]): Uint8Array {
+  const size = parts.reduce((total, part) => total + part.byteLength, 0);
+  const result = new Uint8Array(size);
+  let offset = 0;
+  for (const part of parts) {
+    result.set(part, offset);
+    offset += part.byteLength;
+  }
+  return result;
+}
+
+function applyComputedStyles(source: Element, target: Element) {
+  const computed = window.getComputedStyle(source);
+  const declarations: string[] = [];
+  for (let index = 0; index < computed.length; index += 1) {
+    const property = computed.item(index);
+    const value = computed.getPropertyValue(property);
+    if (property && value) declarations.push(property + ":" + value);
+  }
+  target.setAttribute("style", declarations.join(";"));
+}
+
+async function waitForImages(element: Element) {
+  const images = Array.from(element.querySelectorAll("img"));
+  await Promise.all(images.map(async (image) => {
+    if (image.complete) {
+      if (typeof image.decode === "function") await image.decode().catch(() => undefined);
+      return;
+    }
+    await new Promise<void>((resolve) => {
+      const finish = () => resolve();
+      image.addEventListener("load", finish, { once: true });
+      image.addEventListener("error", finish, { once: true });
+    });
+  }));
+}
+
+async function renderElementToCanvas(element: HTMLElement): Promise<HTMLCanvasElement> {
+  if (typeof window === "undefined" || typeof document === "undefined") {
+    throw new Error("إنشاء ملف PDF متاح من المتصفح فقط.");
+  }
+  await waitForImages(element);
+  if (document.fonts?.ready) await document.fonts.ready;
+
+  const rect = element.getBoundingClientRect();
+  const width = Math.ceil(Math.max(rect.width, element.scrollWidth));
+  const height = Math.ceil(Math.max(rect.height, element.scrollHeight));
+  if (width < 20 || height < 20) throw new Error("تعذر تجهيز معاينة الفاتورة للطباعة.");
+
+  const clone = element.cloneNode(true) as HTMLElement;
+  const sourceElements = [element, ...Array.from(element.querySelectorAll("*"))];
+  const cloneElements = [clone, ...Array.from(clone.querySelectorAll("*"))];
+  sourceElements.forEach((source, index) => {
+    const target = cloneElements[index];
+    if (target) applyComputedStyles(source, target);
+  });
+  clone.style.setProperty("display", "block", "important");
+  clone.style.setProperty("width", width + "px", "important");
+  clone.style.setProperty("max-width", "none", "important");
+  clone.style.setProperty("margin", "0", "important");
+  clone.style.setProperty("box-sizing", "border-box", "important");
+
+  const wrapper = document.createElementNS(XHTML_NS, "div");
+  wrapper.setAttribute("xmlns", XHTML_NS);
+  wrapper.setAttribute("style", "width:" + width + "px;min-height:" + height + "px;background:#fff;overflow:hidden;");
+  wrapper.appendChild(clone);
+  const markup = new XMLSerializer().serializeToString(wrapper);
+  const svg = '<svg xmlns="' + SVG_NS + '" width="' + width + '" height="' + height + '" viewBox="0 0 ' + width + " " + height + '"><foreignObject x="0" y="0" width="100%" height="100%">' + markup + "</foreignObject></svg>";
+  const svgUrl = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml;charset=utf-8" }));
+  try {
+    const image = new Image();
+    image.src = svgUrl;
+    await image.decode();
+    const scale = Math.min(1.5, 12000 / height, 1800 / width);
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.ceil(width * scale));
+    canvas.height = Math.max(1, Math.ceil(height * scale));
+    const context = canvas.getContext("2d", { alpha: false });
+    if (!context) throw new Error("تعذر إنشاء صورة الفاتورة.");
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas;
+  } finally {
+    URL.revokeObjectURL(svgUrl);
+  }
+}
+
+async function canvasToJpeg(canvas: HTMLCanvasElement): Promise<Uint8Array> {
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((value) => value ? resolve(value) : reject(new Error("تعذر ضغط صفحات ملف PDF.")), "image/jpeg", 0.88);
+  });
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
+function buildPdf(pages: Array<{ jpeg: Uint8Array; width: number; height: number }>, pixelsPerPoint: number): Blob {
+  const objectCount = 2 + pages.length * 3;
+  const objects: Uint8Array[] = new Array(objectCount + 1);
+  const pageIds = pages.map((_, index) => 3 + index * 3);
+  objects[1] = encodeText("<< /Type /Catalog /Pages 2 0 R >>");
+  objects[2] = encodeText("<< /Type /Pages /Kids [" + pageIds.map((id) => id + " 0 R").join(" ") + "] /Count " + pages.length + " >>");
+
+  pages.forEach((page, index) => {
+    const pageId = 3 + index * 3;
+    const imageId = pageId + 1;
+    const contentId = pageId + 2;
+    const displayWidth = PDF_PAGE_WIDTH - PDF_MARGIN * 2;
+    const displayHeight = Math.min(PDF_PAGE_HEIGHT - PDF_MARGIN * 2, page.height / pixelsPerPoint);
+    const displayY = PDF_PAGE_HEIGHT - PDF_MARGIN - displayHeight;
+    const content = "q " + displayWidth.toFixed(2) + " 0 0 " + displayHeight.toFixed(2) + " " + PDF_MARGIN + " " + displayY.toFixed(2) + " cm /Im0 Do Q";
+    objects[pageId] = encodeText(
+      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + PDF_PAGE_WIDTH + " " + PDF_PAGE_HEIGHT +
+      "] /Resources << /XObject << /Im0 " + imageId + " 0 R >> >> /Contents " + contentId + " 0 R >>"
+    );
+    objects[imageId] = joinBytes([
+      encodeText("<< /Type /XObject /Subtype /Image /Width " + page.width + " /Height " + page.height +
+        " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + page.jpeg.byteLength + " >>\nstream\n"),
+      page.jpeg,
+      encodeText("\nendstream")
+    ]);
+    const contentBytes = encodeText(content);
+    objects[contentId] = joinBytes([
+      encodeText("<< /Length " + contentBytes.byteLength + " >>\nstream\n"),
+      contentBytes,
+      encodeText("\nendstream")
+    ]);
+  });
+
+  const chunks: Uint8Array[] = [encodeText("%PDF-1.4\n")];
+  const offsets = new Array(objectCount + 1).fill(0);
+  let byteOffset = chunks[0].byteLength;
+  for (let id = 1; id <= objectCount; id += 1) {
+    const start = encodeText(id + " 0 obj\n");
+    const end = encodeText("\nendobj\n");
+    offsets[id] = byteOffset;
+    chunks.push(start, objects[id], end);
+    byteOffset += start.byteLength + objects[id].byteLength + end.byteLength;
+  }
+  const xrefOffset = byteOffset;
+  let xref = "xref\n0 " + (objectCount + 1) + "\n0000000000 65535 f \n";
+  for (let id = 1; id <= objectCount; id += 1) {
+    xref += String(offsets[id]).padStart(10, "0") + " 00000 n \n";
+  }
+  xref += "trailer\n<< /Size " + (objectCount + 1) + " /Root 1 0 R >>\nstartxref\n" + xrefOffset + "\n%%EOF";
+  chunks.push(encodeText(xref));
+  const blobParts = chunks.map((part) => {
+    const buffer = new ArrayBuffer(part.byteLength);
+    new Uint8Array(buffer).set(part);
+    return buffer;
+  });
+  return new Blob(blobParts, { type: "application/pdf" });
+}
+
+export async function createInvoicePdf(element: HTMLElement): Promise<Blob> {
+  const canvas = await renderElementToCanvas(element);
+  const pageContentWidth = PDF_PAGE_WIDTH - PDF_MARGIN * 2;
+  const pixelsPerPoint = canvas.width / pageContentWidth;
+  const pagePixelHeight = Math.max(1, Math.floor((PDF_PAGE_HEIGHT - PDF_MARGIN * 2) * pixelsPerPoint));
+  const pages: Array<{ jpeg: Uint8Array; width: number; height: number }> = [];
+
+  for (let top = 0; top < canvas.height; top += pagePixelHeight) {
+    const pageHeight = Math.min(pagePixelHeight, canvas.height - top);
+    const pageCanvas = document.createElement("canvas");
+    pageCanvas.width = canvas.width;
+    pageCanvas.height = pageHeight;
+    const context = pageCanvas.getContext("2d", { alpha: false });
+    if (!context) throw new Error("تعذر تجهيز صفحة PDF.");
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
+    context.drawImage(canvas, 0, top, canvas.width, pageHeight, 0, 0, canvas.width, pageHeight);
+    pages.push({ jpeg: await canvasToJpeg(pageCanvas), width: pageCanvas.width, height: pageCanvas.height });
+  }
+
+  return buildPdf(pages, pixelsPerPoint);
+}

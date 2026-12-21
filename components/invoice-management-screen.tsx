@@ -5,6 +5,8 @@ import { formatMoney, getItemStock, getBranchProductList, getBranchPartnerList, 
 import { printDocument, saveDocumentPdf } from "@/lib/desktop-print";
 import CustomFieldsEditor from "@/components/custom-fields-editor";
 import { resolveCustomFieldTemplate, type CustomFieldDefinition } from "@/lib/custom-fields";
+import { createInvoicePdf } from "@/lib/invoice-pdf";
+import { LICENSE_SERVER_BASE_URL } from "@/lib/license-server";
 
 type TaxOption = { id: string; name: string; rate: number; included: boolean };
 type TemplateOption = { id: string; name: string; base: string; branchId?: string; paperSize?: string; orientation?: string; accentColor?: string; footerText?: string; customContent?: string; showCompany?: boolean; showTaxNumbers?: boolean; showDiscount?: boolean; showNotes?: boolean; showJournal?: boolean };
@@ -12,6 +14,8 @@ type PaymentMethod = { id: string; name: string; accountType: string; treasuryId
 type ReceiptPaymentDraft = { id: string; methodId: string; treasuryId: string; amount: string };
 type Props = {
   name: "المبيعات" | "المشتريات" | "مرتجع مبيعات" | "مرتجع مشتريات";
+  initialEditorOpen?: boolean;
+  accessToken?: string;
   snapshot: ShopSnapshot;
   defaultBranchId?: string;
   onCommit: (type: string, payload: Record<string, unknown>) => Promise<void>;
@@ -75,7 +79,7 @@ function Modal({ children, onClose, wide = false }: { children: ReactNode; onClo
 }
 
 export default function InvoiceManagementScreen(props: Props) {
-  const { name, snapshot, defaultBranchId = "", onCommit, username, canEditPrice, canEditInvoiceNo, canEditSalesAccount, enableAccountingDiscount, allowCreateProductInInvoice, canEditItemDiscount, canEditInvoiceDiscount, enableSalesResponsible, showCustomerPurchaseNumbers, allowBelowCostSale, enableMinimumSalePrice, enableSettlement, defaultPaymentAccount, paymentMethods, getInvoiceCode, getReturnCode, onNavigate, userRole, textOverrides = {} } = props;
+  const { name, initialEditorOpen = false, accessToken = "", snapshot, defaultBranchId = "", onCommit, username, canEditPrice, canEditInvoiceNo, canEditSalesAccount, enableAccountingDiscount, allowCreateProductInInvoice, canEditItemDiscount, canEditInvoiceDiscount, enableSalesResponsible, showCustomerPurchaseNumbers, allowBelowCostSale, enableMinimumSalePrice, enableSettlement, defaultPaymentAccount, paymentMethods, getInvoiceCode, getReturnCode, onNavigate, userRole, textOverrides = {} } = props;
   const currencyCode = String(snapshot.systemSettings.preferences?.baseCurrency || "EGP");
   const formatInvoiceMoney = (value: unknown) => money(value, currencyCode);
   const isSale = name === "المبيعات" || name === "مرتجع مبيعات";
@@ -114,7 +118,7 @@ export default function InvoiceManagementScreen(props: Props) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [selectedInvoiceIds, setSelectedInvoiceIds] = useState<string[]>([]);
-  const [editorOpen, setEditorOpen] = useState(false);
+  const [editorOpen, setEditorOpen] = useState(initialEditorOpen);
   const [cancelDocId, setCancelDocId] = useState("");
   const [cancelReason, setCancelReason] = useState("");
   const [editorView, setEditorView] = useState<"create" | "edit">("create");
@@ -133,7 +137,7 @@ export default function InvoiceManagementScreen(props: Props) {
   const selectableParties = useMemo(() => parties.filter((party) => isPartyAvailableInBranch(snapshot, party, branchId)), [parties, snapshot, branchId]);
   const [invoiceDate, setInvoiceDate] = useState(localToday());
   const [dueDate, setDueDate] = useState(localToday());
-  const [invoiceCode, setInvoiceCode] = useState("");
+  const [invoiceCode, setInvoiceCode] = useState(initialEditorOpen ? getInvoiceCode(localToday(), defaultBranchId || branches[0]?.id || "") : "");
   const [invoiceCodeTouched, setInvoiceCodeTouched] = useState(false);
   const [salesAccountCode, setSalesAccountCode] = useState("4101");
   const [itemId, setItemId] = useState(items[0]?.id || "");
@@ -180,6 +184,7 @@ export default function InvoiceManagementScreen(props: Props) {
   const [selectedTemplateId, setSelectedTemplateId] = useState("builtin-tax");
   const [printDocId, setPrintDocId] = useState("");
   const [printAction, setPrintAction] = useState<"print" | "pdf" | null>(null);
+  const [sharePdfDocId, setSharePdfDocId] = useState("");
   const [receiptDocId, setReceiptDocId] = useState("");
   const [receiptPaymentLines, setReceiptPaymentLines] = useState<ReceiptPaymentDraft[]>([{ id: makeId(), methodId: paymentMethods[0]?.id || "cash", treasuryId: "", amount: "" }]);
   const [receiptNote, setReceiptNote] = useState("");
@@ -267,6 +272,7 @@ export default function InvoiceManagementScreen(props: Props) {
   const viewingDoc = snapshot.docs.find((doc) => doc.id === viewDocId);
   const viewingCustomData = viewingDoc?.customData || {};
   const printDoc = snapshot.docs.find((doc) => doc.id === printDocId);
+  const sharePdfDoc = sharePdfDocId ? snapshot.docs.find((doc) => doc.id === sharePdfDocId) : undefined;
   const receiptDoc = snapshot.docs.find((doc) => doc.id === receiptDocId);
   const printPaperSize = String(selectedTemplate?.paperSize || rawPrinter.paperSize || "");
   const isThermal = printPaperSize.includes("80") || String(selectedTemplate?.base || "").includes("حراري");
@@ -475,6 +481,10 @@ export default function InvoiceManagementScreen(props: Props) {
     setViewTab("invoice");
     setEditorOpen(true);
   };
+  const closeEditor = () => {
+    setEditorOpen(false);
+    if (initialEditorOpen) onNavigate?.("المبيعات");
+  };
   const loadDraft = (draft: InvoiceDraft) => {
     clearEditor();
     setDraftId(draft.id);
@@ -508,14 +518,14 @@ export default function InvoiceManagementScreen(props: Props) {
     setEditorOpen(true);
   };
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (initialEditorOpen || typeof window === "undefined") return;
     const pendingDraftId = window.sessionStorage.getItem("rrr:open-invoice-draft");
     if (!pendingDraftId) return;
     const pendingDraft = drafts.find((draft) => draft.id === pendingDraftId);
     if (!pendingDraft) return;
     window.sessionStorage.removeItem("rrr:open-invoice-draft");
     loadDraft(pendingDraft);
-  }, [drafts]);
+  }, [drafts, initialEditorOpen]);
   const loadInvoiceForEdit = (doc: InvoiceDoc) => {
     if (doc.status === "cancelled") return tell("لا يمكن تصحيح فاتورة ملغاة.", true);
     clearEditor();
@@ -787,6 +797,7 @@ export default function InvoiceManagementScreen(props: Props) {
       setDraftId(id);
       setEditorOpen(false);
       setListMode("drafts");
+      if (initialEditorOpen) onNavigate?.("المبيعات");
     }
   };
   const issueInvoice = async (event: FormEvent) => {
@@ -797,7 +808,7 @@ export default function InvoiceManagementScreen(props: Props) {
     if (selectedCostCenterAllocations.length && (!selectedCostCenterAllocations.every((row) => Number.isFinite(row.percentage) && row.percentage > 0 && row.percentage <= 100) || Math.abs(costCenterPercentageTotal - 100) > 0.01)) return tell("يجب أن يساوي إجمالي نسب تحميل مراكز التكلفة 100%.", true);
     if (enableMinimumSalePrice && name === "المبيعات" && cart.some((line) => { const item = itemOf(line); const variant = item?.variants?.find((entry) => entry.id === line.variantId); const minimum = amount(variant?.minimumSalePrice ?? item?.minimumSalePrice); return minimum > 0 && amount(line.p) + 0.0001 < minimum; })) return tell("تحتوي الفاتورة على منتج أقل من الحد الأدنى لسعر البيع المحدد له.", true);
     if (!allowBelowCostSale && name === "المبيعات" && cart.some((line) => amount(line.p) + 0.0001 < amount(line.cost))) return tell("تحتوي الفاتورة على منتج بسعر أقل من التكلفة، ولا يسمح إعداد المبيعات بإصدارها.", true);
-    if (isReturn && (!sourceId || !reason.trim())) return tell("اختر الفاتورة الأصلية واكتب سبب الإرجاع.", true);
+    if (isReturn && !sourceId) return tell("اختر الفاتورة الأصلية للمرتجع.", true);
     const discountLimit = Math.max(0, Math.min(100, amount(rawPreferences.cashierDiscountLimitPercent ?? 10)));
     const role = String(userRole || "").trim().toLowerCase();
     const canApproveDiscount = ["admin", "owner", "manager", "مدير", "مدير النظام", "مدير فرع"].includes(role);
@@ -885,6 +896,7 @@ export default function InvoiceManagementScreen(props: Props) {
       clearEditor();
       setListMode("invoices");
       tell(editingInvoiceId ? "تم عكس الفاتورة السابقة وإصدار فاتورة تصحيح مرتبطة بها." : "تم إصدار الفاتورة وتسجيل أثرها المحاسبي والمخزني.");
+      if (initialEditorOpen) onNavigate?.("المبيعات");
     }
   };
   const openView = (doc: InvoiceDoc) => {
@@ -920,33 +932,77 @@ export default function InvoiceManagementScreen(props: Props) {
     setPrintDocId(doc.id);
     setPrintAction("pdf");
   };
-  const shareInvoice = async (doc: InvoiceDoc) => {
-    const party = partyOf(doc);
-    const text = [
-      "فاتورة " + (doc.code || doc.id),
-      "النوع: " + doc.name,
-      counterpartyLabel + ": " + (party?.n || "—"),
-      "التاريخ: " + dateLabel(doc.date),
-      "الإجمالي: " + formatInvoiceMoney(doc.total),
-      "المدفوع: " + formatInvoiceMoney(paidFor(doc)),
-      "المتبقي: " + formatInvoiceMoney(Math.max(0, amount(doc.total) - paidFor(doc)))
-    ].join("\n");
-    try {
-      if (navigator.share) await navigator.share({ title: "فاتورة " + (doc.code || doc.id), text });
-      else if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(text);
-      else throw new Error("مشاركة الفاتورة غير مدعومة في هذا المتصفح.");
-      tell("تم تجهيز بيانات الفاتورة للمشاركة.");
-    } catch (error) {
-      if (error instanceof Error && error.name === "AbortError") return;
-      try {
-        await navigator.clipboard.writeText(text);
-        tell("تم نسخ بيانات الفاتورة للمشاركة.");
-      } catch {
-        tell(error instanceof Error ? error.message : "تعذرت مشاركة الفاتورة.", true);
-      }
-    }
+  const shareInvoice = (doc: InvoiceDoc) => {
+    if (!navigator.onLine) return tell("مشاركة رابط PDF تحتاج اتصالًا بالإنترنت.");
+    if (!accessToken) return tell("يجب تسجيل الدخول بحساب مرتبط بالمنشأة لإنشاء رابط PDF.", true);
+    if (sharePdfDocId) return;
+    setSharePdfDocId(doc.id);
   };
-  const recordReceipt = async () => {
+  useEffect(() => {
+    if (!sharePdfDocId || !sharePdfDoc || !accessToken) return;
+    let cancelled = false;
+    const frame = window.requestAnimationFrame(() => {
+      void (async () => {
+        try {
+          const element = document.querySelector(".rrr-invoice-pdf-capture .rrr-invoice-print-document") as HTMLElement | null;
+          if (!element) throw new Error("تعذر تجهيز قالب الفاتورة لإنشاء PDF.");
+          const pdf = await createInvoicePdf(element);
+          if (pdf.size > 3 * 1024 * 1024) throw new Error("حجم ملف PDF أكبر من 3 ميجابايت. قلل عدد البنود أو المرفقات ثم حاول مرة أخرى.");
+          const bytes = new Uint8Array(await pdf.arrayBuffer());
+          let binary = "";
+          const chunkSize = 0x8000;
+          for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+            binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+          }
+          const pdfBase64 = btoa(binary);
+          const apiPath = "/api/invoice/share";
+          const apiUrl = window.location.protocol === "http:" || window.location.protocol === "https:"
+            ? apiPath
+            : LICENSE_SERVER_BASE_URL + apiPath;
+          const response = await fetch(apiUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: "Bearer " + accessToken },
+            body: JSON.stringify({ invoiceId: sharePdfDoc.id, pdfBase64 })
+          });
+          const result = await response.json().catch(() => ({})) as { url?: string; error?: string };
+          if (!response.ok || !result.url) throw new Error(result.error || "تعذر إنشاء رابط PDF للفاتورة.");
+          if (cancelled) return;
+
+          try {
+            if (navigator.share) {
+              await navigator.share({ title: "فاتورة " + (sharePdfDoc.code || sharePdfDoc.id), url: result.url });
+              tell("تمت مشاركة رابط ملف PDF للفاتورة.");
+            } else if (navigator.clipboard?.writeText) {
+              await navigator.clipboard.writeText(result.url);
+              tell("تم نسخ رابط ملف PDF للفاتورة.");
+            } else {
+              window.prompt("انسخ رابط ملف PDF للفاتورة:", result.url);
+              tell("تم إنشاء رابط PDF للفاتورة.");
+            }
+          } catch (error) {
+            if (error instanceof Error && error.name === "AbortError") return;
+            if (navigator.clipboard?.writeText) {
+              await navigator.clipboard.writeText(result.url);
+              tell("تم نسخ رابط ملف PDF للفاتورة.");
+            } else {
+              throw error;
+            }
+          }
+        } catch (error) {
+          if (!cancelled) tell(error instanceof Error ? error.message : "تعذرت مشاركة ملف PDF.", true);
+        } finally {
+          if (!cancelled) setSharePdfDocId("");
+        }
+      })();
+    });
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(frame);
+    };
+    // tell is a per-render helper; the share request is keyed by the selected invoice.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sharePdfDocId, sharePdfDoc, accessToken]);
+    const recordReceipt = async () => {
     if (!receiptDoc) return;
     const isCustomerInvoice = receiptDoc.name === "المبيعات";
     const isSupplierInvoice = receiptDoc.name === "المشتريات";
@@ -1121,7 +1177,7 @@ export default function InvoiceManagementScreen(props: Props) {
       <td>{formatInvoiceMoney(amount(line.q) * amount(line.p))}</td>
     </tr>;
   });
-  const renderPrintDocument = (doc: InvoiceDoc) => {
+  const renderPrintDocument = (doc: InvoiceDoc, forceVisible = false) => {
     const branchTemplates = availableTemplates.filter((template) => template.branchId === doc.branchId);
     const selectedTemplate = branchTemplates.find((template) => template.id === selectedTemplateId) ||
       branchTemplates[0] ||
@@ -1151,7 +1207,7 @@ export default function InvoiceManagementScreen(props: Props) {
     const printedFields = (position: "beforeLines" | "afterLines" | "end") =>
       invoiceCustomFields.filter((field) => (field.position || "end") === position && String(doc.customData?.[field.id] ?? "").trim())
         .map((field) => <div key={field.id} style={{display:"grid",gridTemplateColumns:"minmax(100px,auto) minmax(0,1fr)",gap:8,padding:"3px 0"}}><b>{field.name}</b><span style={{whiteSpace:"pre-wrap"}}>{doc.customData?.[field.id]}</span></div>);
-    return <article className={"rrr-invoice-print-document" + (isThermal ? " thermal" : paperSizeClass) + orientationClass} key={doc.id} style={{borderTop:"4px solid "+accentColor}}>
+    return <article className={"rrr-invoice-print-document" + (isThermal ? " thermal" : paperSizeClass) + orientationClass} key={doc.id} style={{borderTop:"4px solid "+accentColor, ...(forceVisible ? {display:"block"} : {})}}>
       <header className="rrr-invoice-paper-head">
         <div className="rrr-invoice-paper-qr-placeholder" aria-label="مكان رمز QR الخاص بالفاتورة" title="مكان مخصص لرمز QR الحقيقي للفاتورة" style={{width:isThermal?72:88,height:isThermal?72:88,minWidth:isThermal?72:88,border:"1px dashed #8b8b8b",display:"grid",placeItems:"center",textAlign:"center",padding:5,boxSizing:"border-box",color:"#555",fontSize:10,lineHeight:1.35,background:"#fff"}}>
           <span style={{fontSize:20,lineHeight:1}}>▦</span>
@@ -1198,7 +1254,7 @@ export default function InvoiceManagementScreen(props: Props) {
   const itemOptions = selectableItems.map((item) => <option key={item.id} value={item.id}>{item.n} · {item.bar}</option>);
 
   return <div className="rrr-invoice-ui" dir="rtl">
-    <section className="rrr-invoice-list">
+    {(!initialEditorOpen || !editorOpen) && <section className="rrr-invoice-list">
       <div className="rrr-invoice-toolbar">
         <div className="rrr-invoice-toolbar-actions">
           <Action onClick={openCreate}>＋ إضافة</Action>
@@ -1243,7 +1299,7 @@ export default function InvoiceManagementScreen(props: Props) {
                   <details className="rrr-invoice-action-menu"><summary>⋮</summary><div>
                     <button type="button" onClick={() => loadInvoiceForEdit(doc)} disabled={doc.status === "cancelled"}>تعديل الفاتورة</button>
                     <button type="button" onClick={() => openTemplate(doc)}>قالب المستند</button>
-                    <button type="button" onClick={() => void shareInvoice(doc)}>مشاركة</button>
+                    <button type="button" onClick={() => shareInvoice(doc)} disabled={sharePdfDocId === doc.id}>{sharePdfDocId === doc.id ? "تجهيز PDF..." : "مشاركة PDF"}</button>
                     <button type="button" onClick={() => void createReturnFrom(doc)} disabled={doc.status === "cancelled" || !doc.cart.some((line) => availableReturnQuantityInBranch(doc, line.itemId, line.variantId) > 0)}>إنشاء فاتورة مرتجعات</button>
                     {!isReturn && <button type="button" onClick={() => duplicateInvoice(doc)} disabled={doc.status === "cancelled"}>تكرار</button>}
                     {(doc.name === "المبيعات" || doc.name === "المشتريات") && doc.pay === -1 && amount(doc.total) - paidFor(doc) > 0.01 && <button type="button" onClick={() => { setReceiptDocId(doc.id); setReceiptPaymentLines([{ id: makeId(), methodId: paymentMethodsForUI[0]?.id || "cash", treasuryId: "", amount: "" }]); setReceiptNote(""); }}>{doc.name === "المبيعات" ? "تسجيل تحصيل من " + counterpartyLabel : "تسجيل دفعة للمورد"}</button>}
@@ -1269,10 +1325,10 @@ export default function InvoiceManagementScreen(props: Props) {
         {!drafts.length && <tr><td className="rrr-invoice-empty" colSpan={5}>لا توجد مسودات محفوظة.</td></tr>}
       </tbody></table></div>}
       {notice && <div className={"rrr-invoice-notice" + (noticeError ? " error" : "")} role="status">{notice}<button type="button" onClick={() => setNotice("")}>×</button></div>}
-    </section>
+    </section>}
 
-    {editorOpen && <Modal wide onClose={() => setEditorOpen(false)}>
-      <header className="rrr-invoice-modal-head"><div><h2>{editingInvoiceId ? "تصحيح وإعادة إصدار الفاتورة" : draftId ? "متابعة مسودة الفاتورة" : "إضافة فاتورة"}</h2><p>{name} · الفاتورة تحفظ ضمن بيانات النظام الفعلية.</p></div><button type="button" className="rrr-invoice-close" onClick={() => setEditorOpen(false)}>×</button></header>
+    {editorOpen && <Modal wide onClose={closeEditor}>
+      <header className="rrr-invoice-modal-head"><div><h2>{editingInvoiceId ? "تصحيح وإعادة إصدار الفاتورة" : draftId ? "متابعة مسودة الفاتورة" : "إضافة فاتورة"}</h2><p>{name} · الفاتورة تحفظ ضمن بيانات النظام الفعلية.</p></div><button type="button" className="rrr-invoice-close" onClick={closeEditor}>×</button></header>
       <form onSubmit={issueInvoice} className="rrr-invoice-editor">
         {editingInvoiceId && <div className="rrr-invoice-warning"><Field label="سبب تعديل الفاتورة (اختياري)"><input value={editingReason} onChange={(event) => setEditingReason(event.target.value)} placeholder="يمكنك كتابة سبب التصحيح (اختياري)" /></Field></div>}
         <div className="rrr-invoice-form-grid">
@@ -1283,11 +1339,12 @@ export default function InvoiceManagementScreen(props: Props) {
           {isReturn && <Field label="الفاتورة الأصلية *"><select value={sourceId} onChange={(event) => chooseSource(event.target.value)} required><option value="">اختر فاتورة أصلية مسجلة</option>{snapshot.docs.filter((doc) => doc.name === (name === "مرتجع مبيعات" ? "المبيعات" : "المشتريات") && doc.status !== "cancelled" && (!partyId || doc.partyId === partyId)).map((doc) => <option key={doc.id} value={doc.id}>{doc.code || doc.id} · {dateLabel(doc.date)} · {formatInvoiceMoney(doc.total)}</option>)}</select></Field>}
         </div>
         <CustomFieldsEditor fields={invoiceCustomFields.map((field) => ({ ...field, required: isReturn ? false : Boolean(field.required) }))} value={customValues} onChange={setCustomValues} position="beforeLines" />
-        {isReturn && <div className="rrr-invoice-warning"><Field label="سبب الإرجاع *"><input value={reason} onChange={(event) => setReason(event.target.value)} required placeholder="سبب إرجاع المنتجات" /></Field></div>}
+        {isReturn && <div className="rrr-invoice-warning"><Field label="سبب الإرجاع (اختياري)"><input value={reason} onChange={(event) => setReason(event.target.value)} placeholder="اكتب سبب الإرجاع إن وجد" /></Field></div>}
         <section className="rrr-invoice-items-section">
           <div className="rrr-invoice-section-head"><b>بنود الفاتورة</b><span>{cart.length} بند</span></div>
           <div className="rrr-invoice-add-line">
             <Field label="المنتج"><select value={itemId} onChange={(event) => { const selected = items.find((item) => item.id === event.target.value); setItemId(event.target.value); setVariantId(""); setSelectedUnitId("base"); setPrice(""); setLineTaxId(selected?.taxId || defaultTaxId); }}><option value="">اختر منتجًا مسجلًا</option>{itemOptions}</select></Field>
+            {allowCreateProductInInvoice && <Action type="button" kind="secondary" onClick={() => setNewProductOpen(true)}>＋ إنشاء منتج جديد</Action>}
             {currentItem?.variants?.length ? <Field label="المقاس / اللون"><select value={variantId} onChange={(event) => setVariantId(event.target.value)}><option value="">اختر المتغير</option>{currentItem.variants.filter((variant) => !variant.off).map((variant) => <option key={variant.id} value={variant.id}>{[variant.color, variant.size, variant.model].filter(Boolean).join(" · ")} · المتاح {amount(variant.stock[addBranch?.id || ""])}</option>)}</select></Field> : null}
             {currentItem && <Field label="وحدة البيع / الشراء"><select value={selectedUnitId} onChange={(event) => { setSelectedUnitId(event.target.value); setPrice(""); }}><option value="base">{currentItem.unit || "الوحدة الأساسية"} · أساسي</option>{(currentItem.units || []).map((unit) => <option key={unit.id} value={unit.id}>{unit.name} · كل وحدة = {unit.conversionFactor} {currentItem.unit || "وحدة"}</option>)}</select></Field>}
             <Field label="الكمية"><input type="number" min="0.01" step="0.01" value={quantity} onChange={(event) => setQuantity(event.target.value)} /></Field>
@@ -1364,11 +1421,25 @@ export default function InvoiceManagementScreen(props: Props) {
         </div>
         <CustomFieldsEditor fields={invoiceCustomFields.map((field) => ({ ...field, required: isReturn ? false : Boolean(field.required) }))} value={customValues} onChange={setCustomValues} position="end" />
         <footer className="rrr-invoice-modal-footer">
-          <Action kind="secondary" type="button" onClick={() => setEditorOpen(false)}>إلغاء</Action>
+          <Action kind="secondary" type="button" onClick={closeEditor}>إلغاء</Action>
           {!editingInvoiceId && <Action kind="secondary" type="button" onClick={() => void saveDraft()} disabled={busy}>حفظ كمسودة</Action>}
           <Action type="submit" disabled={busy}>{busy ? "جارٍ الحفظ..." : editingInvoiceId ? "حفظ التصحيح وإصدار رقم جديد" : isReturn ? "إصدار فاتورة المرتجع" : "إصدار الفاتورة"}</Action>
         </footer>
       </form>
+    </Modal>}
+
+    {newProductOpen && <Modal onClose={() => setNewProductOpen(false)}>
+      <header className="rrr-invoice-modal-head"><div><h2>إنشاء منتج من الفاتورة</h2><p>سيتم حفظ المنتج في قائمة المنتجات الفعلية.</p></div><button type="button" className="rrr-invoice-close" onClick={() => setNewProductOpen(false)}>×</button></header>
+      <div className="rrr-invoice-receipt-form">
+        <Field label="اسم المنتج *"><input value={newProductName} onChange={(event) => setNewProductName(event.target.value)} required autoFocus /></Field>
+        <Field label="كود المنتج *"><input value={newProductCode} onChange={(event) => setNewProductCode(event.target.value)} required /></Field>
+        <Field label="باركود المنتج *"><input inputMode="numeric" value={newProductBarcode} onChange={(event) => setNewProductBarcode(event.target.value.replace(/\\D/g, ""))} required /></Field>
+        <div className="rrr-invoice-form-grid">
+          <Field label="سعر الشراء"><input type="number" min="0" step="0.01" value={newProductCost} onChange={(event) => setNewProductCost(event.target.value)} /></Field>
+          <Field label="سعر البيع"><input type="number" min="0" step="0.01" value={newProductPrice} onChange={(event) => setNewProductPrice(event.target.value)} /></Field>
+        </div>
+      </div>
+      <footer className="rrr-invoice-modal-footer"><Action kind="secondary" type="button" onClick={() => setNewProductOpen(false)}>إلغاء</Action><Action type="button" onClick={() => void createProductFromInvoice()}>حفظ المنتج</Action></footer>
     </Modal>}
 
     {cancelDocId && (() => {
@@ -1390,7 +1461,7 @@ export default function InvoiceManagementScreen(props: Props) {
         <div className="rrr-invoice-stat-grid">
           <article><small>{counterpartyLabel}</small><b>{partyOf(viewingDoc)?.n || "—"}</b></article>
           <article><small>حالة الفاتورة</small><b>{invoiceStatusLabel(viewingDoc)}</b></article>
-          <article><small>المستند</small><div className="rrr-invoice-doc-actions"><button type="button" onClick={() => printCurrent(viewingDoc)}>طباعة</button><button type="button" onClick={() => savePdf(viewingDoc)}>PDF</button><button type="button" onClick={() => void shareInvoice(viewingDoc)}>مشاركة</button></div></article>
+          <article><small>المستند</small><div className="rrr-invoice-doc-actions"><button type="button" onClick={() => printCurrent(viewingDoc)}>طباعة</button><button type="button" onClick={() => savePdf(viewingDoc)}>PDF</button><button type="button" onClick={() => shareInvoice(viewingDoc)} disabled={sharePdfDocId === viewingDoc.id}>{sharePdfDocId === viewingDoc.id ? "تجهيز PDF..." : "مشاركة PDF"}</button></div></article>
           <article><small>حالة المخزون</small><b>{stockStatusFor(viewingDoc)}</b></article>
           <article><small>حالة الدفع</small><b>{getPaymentStatus(viewingDoc, snapshot)}</b></article>
           <article><small>قيد اليومية</small><b>{journalFor(viewingDoc)?.no || "غير مرتبط"}</b></article>
@@ -1478,5 +1549,6 @@ export default function InvoiceManagementScreen(props: Props) {
     </Modal>}
 
     {printDoc && <div className="rrr-invoice-print-host">{renderPrintDocument(printDoc)}</div>}
+    {sharePdfDoc && <div className="rrr-invoice-pdf-capture" style={{display:"block",position:"fixed",left:"-20000px",top:0,width:"210mm",background:"#fff",pointerEvents:"none",zIndex:-1}}>{renderPrintDocument(sharePdfDoc, true)}</div>}
   </div>;
 }
