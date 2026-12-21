@@ -1071,7 +1071,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     </>;
   }
 
-  function InvoiceScreen({ name }: { name: string }) {
+  function InvoiceScreen({ name, initialEditorOpen = false }: { name: string; initialEditorOpen?: boolean }) {
     const isSaleInvoice = name === "المبيعات" || name === "مرتجع مبيعات";
     const isReturnInvoice = name === "مرتجع مبيعات" || name === "مرتجع مشتريات";
     const editablePrice = isSaleInvoice ? canEditSalePrice : canEditPurchasePrice;
@@ -1089,6 +1089,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     );
     return <InvoiceManagementScreen
       name={name as "المبيعات" | "المشتريات" | "مرتجع مبيعات" | "مرتجع مشتريات"}
+      initialEditorOpen={initialEditorOpen}
       snapshot={snapshot}
       defaultBranchId={selectedBranchId || activeBranches[0]?.id || ""}
       onCommit={onCommit}
@@ -7518,7 +7519,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     SupplierAddScreen: () => ReactNode;
     CustomerAddScreen: () => ReactNode;
     CustomerPaymentScreen: () => ReactNode;
-    InvoiceScreen: (props: { name: string }) => ReactNode;
+    InvoiceScreen: (props: { name: string; initialEditorOpen?: boolean }) => ReactNode;
     PurchaseOrderScreen: () => ReactNode;
     QuotesScreen: () => ReactNode;
     VoucherScreen: () => ReactNode;
@@ -7595,7 +7596,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     if (page === "المالية والمحاسبة") return <Stable.FinanceAccountingScreen />;
     if (page === "عروض الأسعار") return <Stable.QuotesScreen />;
     if (page === "إضافة طلب شراء") return <Stable.PurchaseOrderScreen />;
-    if (page === "إضافة فاتورة") return <Stable.InvoiceScreen name="المبيعات" />;
+    if (page === "إضافة فاتورة") return <Stable.InvoiceScreen key={page} name="المبيعات" initialEditorOpen />;
     if (page === "المبيعات" || page === "المشتريات" || page === "مرتجع مبيعات" || page === "مرتجع مشتريات") return <Stable.InvoiceScreen name={page} />;
     if (page === "السداد") return <Stable.VoucherScreen />;
     if (page === "إضافة عملية دفع عميل") return <Stable.CustomerPaymentScreen />;
