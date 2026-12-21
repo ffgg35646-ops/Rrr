@@ -83,7 +83,7 @@ export default function CommissionManagementScreen({ snapshot, onCommit, selecte
       calcType: (draft.calcType || "sale_percent") as Rule["calcType"], value,
       scope: (draft.scope || "all") as Rule["scope"], targetId: String(draft.targetId || ""),
       priority: Math.max(1, Math.trunc(Number(draft.priority) || 10)),
-      tiers: tierLimit && tierRate && draft.calcType === "sale_percent" ? [{ upTo: Number(tierLimit), rate: value }, { upTo: null, rate: Number(tierRate) }] : ((draft.tiers || []) as Rule["tiers"]), accrualAt: (draft.accrualAt || "sale") as Rule["accrualAt"],
+      tiers: tierLimit && tierRate && draft.calcType === "sale_percent" ? [{ upTo: Number(tierLimit), rate: value }, { upTo: null, rate: Number(tierRate) }] : [], accrualAt: (draft.accrualAt || "sale") as Rule["accrualAt"],
       branchId: String(draft.branchId || ""), active: true, createdAt: rules.find(x => x.id === editingRuleId)?.createdAt || new Date().toISOString()
     };
     if (await commit("commission.rule.save", { rule }, editingRuleId ? "تم تحديث قاعدة العمولة. القواعد المحفوظة على الفواتير القديمة لا تتغير." : "تمت إضافة قاعدة العمولة.")) {
