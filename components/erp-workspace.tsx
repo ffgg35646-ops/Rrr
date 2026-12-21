@@ -7525,7 +7525,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     </Fragment>);
     const nav = [["transactions", "المعاملات المالية"], ["requisitions", "الأذونات المالية"], ["treasuries", "الخزائن"], ["ledger", "تقرير حساب الأستاذ"], ["journal", "قيود اليومية"], ["accounts", "شجرة الحسابات"], ["centers", "مراكز التكلفة"], ["centerReports", "تقارير مراكز التكلفة"], ["periods", "الفترات المغلقة"]];
     const financeRole = String(userRole || authSession?.user.role || "").trim().toLowerCase();
-    const canReopenAccountingPeriod = ["owner", "admin", "مالك", "المالك", "مدير النظام"].includes(financeRole) ||
+    const canReopenAccountingPeriod = ["owner", "admin", "manager", "مالك", "المالك", "مدير", "مدير النظام"].includes(financeRole) ||
       Boolean(authSession?.deviceOwner && !authSession.remoteStaff);
     const latestClosedPeriod = (snapshot.accountingPeriods || [])
       .filter((period) => period.status !== "reopened")
