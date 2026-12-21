@@ -332,21 +332,33 @@ const CODE39: Record<string, string> = {
   "4": "000110001", "5": "100110000", "6": "001110000", "7": "000100101",
   "8": "100100100", "9": "001100100", "*": "010010100"
 };
+const EAN_L = ["0001101","0011001","0010011","0111101","0100011","0110001","0101111","0111011","0110111","0001011"];
+const EAN_G = ["0100111","0110011","0011011","0100001","0011101","0111001","0000101","0010001","0001001","0010111"];
+const EAN_PARITY = ["LLLLLL","LLGLGG","LLGGLG","LLGGGL","LGLLGG","LGGLLG","LGGGLL","LGLGLG","LGLGGL","LGGLGL"];
 function BarcodePattern({ value }: { value: string }) {
-  const sequence = "*" + value.replace(/[^0-9]/g, "") + "*";
-  const bars: Array<{ x: number; width: number }> = [];
-  let cursor = 10;
-  for (const char of sequence) {
-    const pattern = CODE39[char] || CODE39["0"];
-    [...pattern].forEach((wide, index) => {
-      const width = wide === "1" ? 3 : 1;
-      if (index % 2 === 0) bars.push({ x: cursor, width });
-      cursor += width;
-    });
-    cursor += 1;
+  const digits = value.replace(/[^0-9]/g, "");
+  let pattern = "";
+  if (/^\\d{13}$/.test(digits)) {
+    const parity = EAN_PARITY[Number(digits[0])];
+    pattern = "101";
+    for (let index = 0; index < 6; index++) {
+      const digit = Number(digits[index + 1]);
+      pattern += parity[index] === "L" ? EAN_L[digit] : EAN_G[digit];
+    }
+    pattern += "01010";
+    for (let index = 7; index < 13; index++) {
+      const left = EAN_L[Number(digits[index])];
+      pattern += [...left].map(bit => bit === "1" ? "0" : "1").join("");
+    }
+    pattern += "101";
+  } else {
+    const sequence = "*" + digits + "*";
+    pattern = [...sequence].map(char => CODE39[char] || CODE39["0"]).join("0");
   }
-  const totalWidth = cursor + 10;
-  return <div className="erp-barcode-lines" role="img" aria-label={"باركود Code 39 " + value}>
+  const bars: Array<{ x: number; width: number }> = [];
+  [...pattern].forEach((bit, index) => { if (bit === "1") bars.push({ x: index, width: 1 }); });
+  const totalWidth = pattern.length;
+  return <div className="erp-barcode-lines" role="img" aria-label={"باركود " + (/^\\d{13}$/.test(digits) ? "EAN-13 " : "Code 39 ") + value}>
     <svg width="100%" height="34" viewBox={"0 0 " + totalWidth + " 40"} preserveAspectRatio="none" shapeRendering="crispEdges" aria-hidden="true">
       <rect x="0" y="0" width={totalWidth} height="40" fill="#fff" />
       {bars.map((bar, index) => <rect key={index} x={bar.x} y="0" width={bar.width} height="40" fill="#101010" />)}
