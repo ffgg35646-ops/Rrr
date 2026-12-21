@@ -56,5 +56,5 @@ test("EAN-13 check digit validation rejects malformed lengths and invalid digits
   const code = ean13("201234500125");
   assert.equal(isValidEan13(code), true);
   assert.equal(isValidEan13(code.slice(0, 12)), false);
-  assert.equal(isValidEan13(code.slice(0, -1) + "9"), code.endsWith("9"));
+  assert.equal(isValidEan13(code.slice(0, -1) + String((Number(code[12]) + 1) % 10)), false);
 });
