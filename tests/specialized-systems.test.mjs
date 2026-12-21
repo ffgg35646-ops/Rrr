@@ -71,8 +71,9 @@ function makeDineInOrder(overrides = {}) {
   return order;
 }
 
-test("cashier and clothing remain available as specialized-system entries", () => {
+test("cashier and clothing remain available as distinct specialized entries without duplicate clothing pages", () => {
   const app = read("../app/page.tsx");
+  const catalog = read("../lib/platform-catalog.ts");
   const workspace = read("../components/erp-workspace.tsx");
   const guide = read("../components/business-systems-screen.tsx");
   assert.match(app, /"نظام الكاشير"/);
@@ -81,6 +82,7 @@ test("cashier and clothing remain available as specialized-system entries", () =
   assert.match(guide, /name: "نظام إدارة الملابس"/);
   assert.ok(workspace.includes('page === "نقاط البيع") return <Stable.PosScreen />;'));
   assert.ok(workspace.includes('page === "إدارة نشاط الملابس" || page === "نظام إدارة الملابس") return <CommerceOperationsScreen snapshot={snapshot} onCommit={onCommit} onNavigate={onNavigate || (() => undefined)} viewMode="management" sourceSystem="clothing-commerce" businessLabel="محل الملابس" />;'));
+  assert.doesNotMatch(catalog, /"الأنظمة المتخصصة": \[[^\]]*"إدارة نشاط الملابس"/s);
 });
 
 test("restaurant appears in the specialized menu with recipes, kitchen queue and receipt printing", () => {

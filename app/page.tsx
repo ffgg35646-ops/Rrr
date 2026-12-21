@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   AuthSession, EMPTY_SNAPSHOT, LocalOperation, ShopSnapshot, localDb, type LocalUserRecord
 } from "@/lib/local-db";
@@ -9,6 +9,7 @@ import { canApplyOperation, canAccessBranchOperation, hasModulePermission } from
 import { chunkSyncOperations } from "@/lib/sync-policy";
 import { clearBusinessIdentity } from "@/lib/data-reset-policy";
 import ErpWorkspace from "@/components/erp-workspace";
+import type { AuditLogEntry } from "@/components/operations-center-screen";
 import { type SyncModeName, type SyncSide } from "@/components/sync-management-screen";
 import SyncWorkspaceScreen from "@/components/sync-workspace-screen";
 import SystemLogo from "@/components/system-logo";
@@ -16,15 +17,16 @@ import LicenseGate, { type LicenseStatus } from "@/components/license-gate";
 import LicenseHomeCard from "@/components/license-home-card";
 import { licenseApiUrl, LICENSE_SERVER_BASE_URL } from "@/lib/license-server";
 import { DEFAULT_PLATFORM_CATALOG, normalisePlatformCatalog, pagesForDomain, type PlatformCatalog } from "@/lib/platform-catalog";
+import { getBusinessTerminology, getBusinessTerminologyOverrides } from "@/lib/business-terminology";
 
 const PAGE_ICONS: Record<string, string> = {
   "الرئيسية": "⌂", "إضافة فاتورة": "🧾", "إضافة طلب شراء": "🛍️", "عروض الأسعار": "📑",
   "المبيعات": "🛒", "المشتريات": "📦", "مرتجع مبيعات": "↩️", "مرتجع مشتريات": "↪️",
   "السداد": "💳", "إضافة عملية دفع عميل": "💰", "نقاط البيع": "🧮",
-  "العملاء والموردون": "👥", "إضافة عميل": "👤", "إضافة مورد": "🏭",
+  "العملاء": "👤", "الموردون": "🏭",
   "المخزون": "📦", "المنتجات": "🏷️", "تحويلات بين الفروع": "🔄", "الجرد": "📋", "الشركاء": "🤝", "تذكير العملاء عبر واتساب": "💬",
   "الخزينة": "🏦", "البنوك": "🏛️", "المحافظ": "👛", "المصروفات والإيرادات": "💵",
-  "الحسابات": "🧮", "كشف حساب تفصيلي": "📃", "مركز التقارير": "📊",
+  "الحسابات": "🧮", "كشف حساب تفصيلي": "📃", "مركز التقارير": "📊", "مركز التنبيهات": "🔔", "سجل العمليات": "🧾",
   "مركز الاستعلامات": "🔎", "تقارير المبيعات": "📈", "تقارير المخزون": "📦",
   "المستخدمين": "👥", "المزامنة": "🔄", "استيراد وتصدير البيانات": "⇅", "الفروع": "🏢", "الإعدادات": "⚙️", "النسخ الاحتياطي": "💾",
   "الورديات": "🕒", "الموافقات": "✅", "المشاريع والمهام": "🗂️", "ملاحظاتي": "📝",
@@ -125,14 +127,14 @@ function friendlyError(error: unknown, fallback: string) {
 }
 
 const MENU: Record<string, string[]> = {
-  "المبيعات": ["إضافة فاتورة", "المبيعات", "مرتجع مبيعات", "عروض الأسعار", "إضافة عميل", "إضافة عملية دفع عميل", "نقاط البيع"],
-  "المشتريات": ["المشتريات", "مرتجع مشتريات", "إضافة طلب شراء", "العملاء والموردون", "إضافة مورد", "السداد"],
+  "المبيعات": ["إضافة فاتورة", "المبيعات", "مرتجع مبيعات", "عروض الأسعار", "العملاء", "إضافة عملية دفع عميل", "نقاط البيع"],
+  "المشتريات": ["المشتريات", "مرتجع مشتريات", "إضافة طلب شراء", "الموردون", "السداد"],
   "المخزون والمنتجات": ["المخزون", "المنتجات", "تحويلات بين الفروع", "مخزون أول المدة", "الجرد", "تسوية سريعة", "التوالف والهالك", "ملصقات الباركود"],
   "الخزينة والمالية": ["المالية والمحاسبة", "الورديات", "الخزينة", "المصروفات والإيرادات", "الحسابات", "كشف حساب تفصيلي", "البنوك", "الرصيد الافتتاحي", "الشيكات", "تقارير البنوك", "المطابقة البنكية", "المحافظ", "التحويلات المالية", "الشركاء", "تذكير العملاء عبر واتساب"],
-  "التقارير": ["مركز التقارير", "تقارير المبيعات", "التقارير المالية والموارد البشرية", "مركز الاستعلامات", "تقارير المخزون", "تقارير الحسابات", "الحسابات الختامية"],
+  "التقارير": ["مركز التقارير", "مركز التنبيهات", "تقارير المبيعات", "التقارير المالية والموارد البشرية", "مركز الاستعلامات", "تقارير المخزون", "تقارير الحسابات", "الحسابات الختامية"],
   "الموارد البشرية": ["نظام إدارة الموارد البشرية (HRMS)"],
-  "إدارة النظام": ["المستخدمين", "المزامنة", "استيراد وتصدير البيانات", "النسخ الاحتياطي", "الفروع", "البائعين", "العمولات", "الإعدادات", "ملاحظاتي"],
-  "الأنظمة المتخصصة": ["دليل الأنظمة", "نظام الكاشير", "نظام إدارة المطاعم", "نظام إدارة الملابس", "نظام إدارة العيادات", "نظام إدارة الصيدليات", "نظام إدارة الجيمات", "نظام إدارة العقارات", "نظام إدارة محلات الكمبيوتر", "نظام إدارة مكاتب المحاماة", "نظام إدارة قطع الغيار", "نظام إدارة صالونات الحلاقة", "نظام إدارة حجز الطيران", "نظام إدارة مدارس تعليم القيادة", "نظام إدارة المدرسين", "نظام إدارة السوبر ماركت", "نظام إدارة المزارع", "نظام إدارة المصانع", "إدارة العملاء والصفقات", "المشاريع والمهام", "الموافقات", "المنيو الإلكتروني", "إدارة نشاط الملابس"]
+  "إدارة النظام": ["دليل الأنظمة", "المستخدمين", "سجل العمليات", "المزامنة", "استيراد وتصدير البيانات", "النسخ الاحتياطي", "الفروع", "البائعين", "العمولات", "الإعدادات", "ملاحظاتي"],
+  "الأنظمة المتخصصة": ["نظام الكاشير", "نظام إدارة المطاعم", "نظام إدارة الملابس", "نظام إدارة العيادات", "نظام إدارة الصيدليات", "نظام إدارة الجيمات", "نظام إدارة العقارات", "نظام إدارة محلات الكمبيوتر", "نظام إدارة مكاتب المحاماة", "نظام إدارة قطع الغيار", "نظام إدارة صالونات الحلاقة", "نظام إدارة حجز الطيران", "نظام إدارة مدارس تعليم القيادة", "إدارة العملاء والصفقات", "المشاريع والمهام", "الموافقات", "المنيو الإلكتروني", "نظام إدارة المدرسين", "نظام إدارة السوبر ماركت", "نظام إدارة المزارع", "نظام إدارة المصانع"]
 };
 
 type LoginResponse = {
@@ -1628,6 +1630,71 @@ export default function HomePage() {
     setActivePage("الرئيسية"); setExpandedMenu("");
   }
 
+  const loadAuditEvents = useCallback(async () => {
+    if (!auth) return [];
+    const localStore = await localDb().kv.get("auditEvents");
+    const localEvents = Array.isArray(localStore?.value) ? localStore.value as AuditLogEntry[] : [];
+    const bearer = syncBearerForSession(auth);
+    let cloudEvents: AuditLogEntry[] = [];
+    if (bearer && navigator.onLine) {
+      try {
+        const clientId = await getLocalClientId();
+        const response = await fetch("/api/sync?audit=1&limit=100", {
+          headers: {
+            Authorization: "Bearer " + bearer,
+            "x-rrr-client-id": clientId,
+            ...(auth.remoteStaff ? { "x-rrr-device-id": clientId } : {})
+          }
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "تعذر تحميل سجل العمليات السحابي.");
+        cloudEvents = Array.isArray(data.events) ? data.events as AuditLogEntry[] : [];
+      } catch (error) {
+        if (!localEvents.length) throw error;
+      }
+    }
+    const merged = new Map<string, AuditLogEntry>();
+    for (const event of [...localEvents, ...cloudEvents]) {
+      const id = String(event.id || (String(event.sequence || "") + ":" + String(event.createdAt || "")));
+      const previous = merged.get(id);
+      if (!previous || Number(event.sequence || 0) >= Number(previous.sequence || 0)) merged.set(id, event);
+    }
+    return [...merged.values()]
+      .sort((a, b) => Date.parse(String(b.createdAt || "")) - Date.parse(String(a.createdAt || "")))
+      .slice(0, 100);
+  }, [auth]);
+
+  async function recordLocalAudit(id: string, type: string, createdAt: string, payload: Record<string, unknown> = {}) {
+    try {
+      const candidates = [payload.invoice, payload.item, payload.party, payload.doc, payload.record, payload.quote, payload.expense, payload.check, payload.customer, payload.supplier, payload.user, payload.note];
+      const record = candidates.find((value) => value && typeof value === "object") as Record<string, unknown> | undefined;
+      const action = /delete|remove|cancel/i.test(type) ? "حذف أو إلغاء"
+        : /save|create|add|update|status|rename/i.test(type) ? "إضافة أو تعديل"
+        : "تنفيذ عملية";
+      const subject = String(record?.code || record?.n || record?.name || record?.title || payload.recordId || payload.itemId || payload.partyId || payload.name || type).slice(0, 120);
+      const localEvent = {
+        id,
+        sequence: 0,
+        type,
+        action,
+        subject,
+        actorUsername: String(auth?.remoteUsername || auth?.user.username || "مستخدم محلي"),
+        actorRole: String(auth?.user.role || ""),
+        source: Boolean((window as Window & { rrrDesktop?: unknown }).rrrDesktop) ? "windows" : "web",
+        deviceId: "",
+        createdAt
+      };
+      const database = localDb();
+      await database.transaction("rw", database.kv, async () => {
+        const stored = await database.kv.get("auditEvents");
+        const history = Array.isArray(stored?.value) ? stored.value as Record<string, unknown>[] : [];
+        await database.kv.put({ key: "auditEvents", value: [localEvent, ...history.filter((event) => String(event.id) !== id)].slice(0, 1000) });
+      });
+    } catch (error) {
+      console.warn("[local-audit] unable to save event", error);
+    }
+  }
+
   async function commitOperation(type: string, payload: Record<string, unknown>) {
     if (licenseStatus !== "trial" && licenseStatus !== "active") {
       setLicenseMessage("لا يمكن تنفيذ العمليات قبل تسجيل الجهاز أو تفعيل الترخيص.");
@@ -1664,6 +1731,7 @@ export default function HomePage() {
         await localDb().kv.put({ key: "snapshot", value: next });
       });
     }
+    await recordLocalAudit(operation.id, type, operation.createdAt, payload);
     setSnapshot(next);
     await refreshPendingCount();
     if (auth && syncMode !== "manual" && navigator.onLine && (auth.token || auth.deviceToken)) {
@@ -1708,6 +1776,7 @@ export default function HomePage() {
         await localDb().kv.put({ key: "snapshot", value: nextSnapshot });
       });
     }
+    await recordLocalAudit(op.id, op.type, op.createdAt || new Date().toISOString(), { name });
     setSnapshot(nextSnapshot);
     setRenameMode(false);
     await refreshPendingCount();
@@ -1927,11 +1996,11 @@ export default function HomePage() {
     "المخزون":"المخزون","المنتجات":"المخزون","تحويلات بين الفروع":"المخزون","مخزون أول المدة":"المخزون","الجرد":"المخزون","تسوية سريعة":"المخزون","التوالف والهالك":"المخزون","ملصقات الباركود":"المخزون",
     "المالية والمحاسبة":"المحاسبة","الحسابات":"المحاسبة","الحسابات الختامية":"المحاسبة",
     "الخزينة":"الخزينة والبنوك","الشركاء":"الشركاء","تذكير العملاء عبر واتساب":"العملاء","البنوك":"الخزينة والبنوك","تقارير البنوك":"الخزينة والبنوك","المطابقة البنكية":"الخزينة والبنوك","الشيكات":"الخزينة والبنوك","المحافظ":"الخزينة والبنوك","التحويلات المالية":"الخزينة والبنوك","الرصيد الافتتاحي":"الخزينة والبنوك",
-    "المصروفات والإيرادات":"المصروفات والإيرادات","كشف حساب تفصيلي":"العملاء","العملاء والموردون":"العملاء","إضافة عميل":"العملاء","إضافة مورد":"العملاء",
+    "المصروفات والإيرادات":"المصروفات والإيرادات","كشف حساب تفصيلي":"العملاء","العملاء":"العملاء","الموردون":"العملاء","العملاء والموردون":"العملاء","إضافة عميل":"العملاء","إضافة مورد":"العملاء",
     "مركز التقارير":"التقارير","تقارير المبيعات":"التقارير","تقارير المخزون":"التقارير","تقارير الحسابات":"التقارير","مركز الاستعلامات":"التقارير","التقارير المالية والموارد البشرية":"التقارير",
     "نظام إدارة الموارد البشرية (HRMS)":"الموارد البشرية",
     "المستخدمين":"المستخدمون","المزامنة":"الإعدادات","المستخدمين المحليين":"المستخدمون","ربط الجهاز والمزامنة":"الإعدادات","مركز المزامنة":"الإعدادات","استيراد وتصدير البيانات":"الاستيراد","استيراد البيانات":"الاستيراد","الفروع":"الفروع","البائعين":"البائعون","العمولات":"البائعون","الإعدادات":"الإعدادات",
-    "إدارة النظام":"الإعدادات","النسخ الاحتياطي":"النسخ الاحتياطي","ملاحظاتي":"ملاحظاتي","إدارة العملاء والصفقات":"إدارة العملاء والصفقات","المشاريع والمهام":"المشاريع والمهام","الموافقات":"الموافقات","المنيو الإلكتروني":"المبيعات","إدارة نشاط الملابس":"المبيعات",
+    "إدارة النظام":"الإعدادات","النسخ الاحتياطي":"النسخ الاحتياطي","ملاحظاتي":"ملاحظاتي","مركز التنبيهات":"التقارير","سجل العمليات":"المستخدمون","إدارة العملاء والصفقات":"إدارة العملاء والصفقات","المشاريع والمهام":"المشاريع والمهام","الموافقات":"الموافقات","المنيو الإلكتروني":"المبيعات","إدارة نشاط الملابس":"المبيعات",
     "دليل الأنظمة":"الأنظمة المتخصصة","نظام الكاشير":"نقاط البيع","نظام إدارة المطاعم":"الأنظمة المتخصصة","نظام إدارة الملابس":"الأنظمة المتخصصة","نظام إدارة العيادات":"الأنظمة المتخصصة","نظام إدارة المدرسين":"الأنظمة المتخصصة","نظام إدارة السوبر ماركت":"الأنظمة المتخصصة","نظام إدارة المزارع":"الأنظمة المتخصصة","نظام إدارة المصانع":"الأنظمة المتخصصة","نظام إدارة الصيدليات":"الأنظمة المتخصصة","نظام إدارة الجيمات":"الأنظمة المتخصصة","نظام إدارة العقارات":"الأنظمة المتخصصة","نظام إدارة محلات الكمبيوتر":"الأنظمة المتخصصة","نظام إدارة مكاتب المحاماة":"الأنظمة المتخصصة","نظام إدارة قطع الغيار":"الأنظمة المتخصصة","نظام إدارة صالونات الحلاقة":"الأنظمة المتخصصة","نظام إدارة حجز الطيران":"الأنظمة المتخصصة","نظام إدارة مدارس تعليم القيادة":"الأنظمة المتخصصة"
   };
   const activeBusinessDomainName = auth.user.businessDomainKey === "custom"
@@ -1944,12 +2013,17 @@ export default function HomePage() {
     ? platformCatalog.customDomains.find(item => item.enabled && (item.name.trim().toLocaleLowerCase() === String(auth.user.businessDomainName || "").trim().toLocaleLowerCase() || (item.aliases || []).some(alias => alias.trim().toLocaleLowerCase() === String(auth.user.businessDomainName || "").trim().toLocaleLowerCase())))
     : platformCatalog.systems.find(item => item.enabled && item.key === auth.user.businessDomainKey);
   const activeDomainPageLabels = activeDomainConfiguration?.pageLabels || {};
-  const pageLabelForActiveDomain = (pageId: string, defaultLabel: string) => activeDomainPageLabels[pageId]?.trim() || defaultLabel;
+  const activeDomainTerminology = getBusinessTerminologyOverrides(auth.user.businessDomainKey || "other-business");
+  const hidePointOfSale = getBusinessTerminology(auth.user.businessDomainKey || "other-business").pointOfSale === null;
+  const pageLabelForActiveDomain = (pageId: string, defaultLabel: string) =>
+    activeDomainPageLabels[pageId]?.trim() || activeDomainTerminology[defaultLabel] || defaultLabel;
   const rawDomainPageIds = pagesForDomain(platformCatalog, auth.user.businessDomainKey || "", auth.user.businessDomainName || "");
   const pageAliases: Record<string, string[]> = {
     "المزامنة": ["مركز المزامنة", "ربط الجهاز والمزامنة"],
     "استيراد وتصدير البيانات": ["استيراد البيانات"],
-    "المستخدمين": ["المستخدمين المحليين"]
+    "المستخدمين": ["المستخدمين المحليين"],
+    "العملاء": ["إضافة عميل", "العملاء والموردون"],
+    "الموردون": ["إضافة مورد", "العملاء والموردون"]
   };
   const domainPageIds = new Set([
     ...rawDomainPageIds,
@@ -1957,9 +2031,10 @@ export default function HomePage() {
       aliases.some(alias => rawDomainPageIds.has("page:" + alias)) ? ["page:" + page] : []
     )
   ]);
-  const domainPages = platformCatalog.pages.filter(page => page.enabled && (page.targetPage === "ملاحظاتي" || isPrivilegedPageUser || domainPageIds.has(page.id)));
+  const domainPages = platformCatalog.pages.filter(page => page.enabled && (page.targetPage === "ملاحظاتي" || isPrivilegedPageUser || domainPageIds.has(page.id)) && !(hidePointOfSale && page.targetPage === "نقاط البيع"));
   const roleDefinition = pageRoleAccess ? snapshot.systemSettings.roles.find(role => role.name === pageRoleAccess.roleName) : undefined;
   const roleAllowsPage = (page: string) => {
+    if (page === "سجل العمليات" && !isPrivilegedPageUser) return false;
     if (auth.user.pages) return auth.user.pages[page] === true || (pageAliases[page] || []).some(alias => auth.user.pages?.[alias] === true);
     if (!pageRoleAccess) return true;
     if (page === "ملاحظاتي") return true;
@@ -1970,7 +2045,7 @@ export default function HomePage() {
     const permissionModuleName = pagePermission[page];
     return Boolean(permissionModuleName && hasModulePermission(snapshot, pageRoleAccess, permissionModuleName, "view"));
   };
-  const domainAllowsPage = (page: string) => page === "ملاحظاتي" || isPrivilegedPageUser || domainPageIds.has("page:" + page) || domainPages.some(entry => entry.targetPage === page);
+  const domainAllowsPage = (page: string) => !(hidePointOfSale && page === "نقاط البيع") && (page === "ملاحظاتي" || isPrivilegedPageUser || domainPageIds.has("page:" + page) || domainPages.some(entry => entry.targetPage === page));
   const canViewActivePage = activePage === "الرئيسية" || (domainAllowsPage(activePage) && roleAllowsPage(activePage));
   const activeDashboardSystem = platformCatalog.systems.find(system => system.enabled && system.key === auth.user.businessDomainKey);
   const activeDashboardCards = (activeDashboardSystem?.dashboardCards || []).filter(card =>
@@ -2348,11 +2423,12 @@ export default function HomePage() {
               />
             ) : (
               <ErpWorkspace key={activePage + ":" + (selectedBranch?.id || "")} selectedBranchId={selectedBranch?.id || ""} page={activePage} textOverrides={{
+                ...getBusinessTerminologyOverrides(auth.user.businessDomainKey || "other-business"),
                 ...(platformCatalog.pages.find(entry => entry.targetPage === activePage)?.contentLabels || {}),
                 ...(domainPages.find(entry => entry.targetPage === activePage) && activeDomainPageLabels[domainPages.find(entry => entry.targetPage === activePage)!.id]?.trim()
                   ? { [activePage]: activeDomainPageLabels[domainPages.find(entry => entry.targetPage === activePage)!.id].trim() }
                   : {})
-              }} snapshot={{ ...snapshot, businessStoreName: snapshot.businessStoreName || auth.user.businessStoreName, businessSpecialization: snapshot.businessSpecialization || auth.user.businessSpecialization }} onCommit={commitOperation} allowedSystemKeys={allowedBusinessSystemKeys} allowedPages={platformCatalog.pages.filter(page => page.enabled && (domainPageIds.has(page.id) || page.targetPage === "ملاحظاتي") && !page.targetPage.startsWith("external:")).map(page => page.targetPage)} userRole={auth.user.role} username={auth.user.username} authSession={auth} onAuthSessionUpdate={(next) => { setAuth(next); void refreshSyncMode(next); }} onNavigate={(nextPage) => setActivePage(nextPage)} />
+              }} snapshot={{ ...snapshot, businessStoreName: snapshot.businessStoreName || auth.user.businessStoreName, businessSpecialization: snapshot.businessSpecialization || auth.user.businessSpecialization }} onCommit={commitOperation} allowedSystemKeys={allowedBusinessSystemKeys} allowedPages={platformCatalog.pages.filter(page => page.enabled && (domainPageIds.has(page.id) || page.targetPage === "ملاحظاتي") && !(hidePointOfSale && page.targetPage === "نقاط البيع") && !page.targetPage.startsWith("external:")).map(page => page.targetPage)} userRole={auth.user.role} username={auth.user.username} authSession={auth} onAuthSessionUpdate={(next) => { setAuth(next); void refreshSyncMode(next); }} onNavigate={(nextPage) => setActivePage(nextPage)} onLoadAudit={loadAuditEvents} />
             )}
           </main>
         </div>
