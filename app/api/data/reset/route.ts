@@ -88,7 +88,8 @@ export async function POST(request: Request) {
         const states = db.collection<{ _id: string; version?: number; snapshot?: unknown; createdAt?: Date; updatedAt?: Date; restoredAt?: Date }>("shop_state");
         const current = await states.findOne({ _id: identity.storeId }, { session: mongoSession });
         const currentVersion = Number(current?.version || 1);
-        nextVersion = nextDataResetVersion(currentVersion);
+        const previousMarker = await db.collection<{ _id: string; version?: number }>("data_reset_markers").findOne({ _id: identity.storeId }, { session: mongoSession });
+        nextVersion = nextDataResetVersion(Math.max(currentVersion, Number(previousMarker?.version || 0)));
         resetSnapshot = createDefaultSnapshot();
         resetSnapshot.version = nextVersion;
 
