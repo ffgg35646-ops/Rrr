@@ -54,7 +54,7 @@ test("sales and purchase returns do not require a reason but still require the o
 
   assert.throws(
     () => applyShopOperation(state, operation("invoice.create", {
-      invoice: invoice({ id: "return-without-source", name: "مرتجع مبيعات", reason: undefined })
+      invoice: invoice({ id: "return-without-source", code: "INV-RETURN-NO-SOURCE", name: "مرتجع مبيعات", reason: undefined })
     }, "return-without-source-operation")),
     /اختر الفاتورة الأصلية/
   );
