@@ -21,7 +21,7 @@ test("scale EAN-13 barcode yields item code and weight in kilograms", () => {
   const barcode = makeEan13("201234500125");
   assert.equal(isValidEan13(barcode), true);
   assert.deepEqual(parseScaleBarcode(barcode, settings), {
-    itemCode: "12345", value: 1.25, mode: "weight", rawValue: "00125"
+    itemCode: "12345", value: 0.125, mode: "weight", rawValue: "00125"
   });
 });
 
