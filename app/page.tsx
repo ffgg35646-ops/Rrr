@@ -2032,7 +2032,7 @@ export default function HomePage() {
     ...rawDomainPageIds,
     ...Object.entries(pageAliases).flatMap(([page, aliases]) =>
       aliases.some(alias => rawDomainPageIds.has("page:" + alias)) ? ["page:" + page] : []
-    )
+    ),
     "page:الموردون",
     "page:إضافة مورد",
     "page:نقاط البيع"
