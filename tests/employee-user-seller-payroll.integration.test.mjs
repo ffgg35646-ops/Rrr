@@ -112,7 +112,7 @@ test("employee-user and seller links are explicit identifiers, not name or usern
   assert.match(access, /branchIds/);
   assert.match(sync, /disabledByEmployeeStatus/);
   assert.match(sync, /users\.updateMany/);
-  assert.match(sync, /createdByUserId: String\(identity\.sub/);
+  assert.match(sync, /createdByUserId: String\("sub" in identity/);
 });
 
 
