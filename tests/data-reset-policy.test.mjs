@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   clearBusinessIdentity,
+  hasBusinessDomainChanged,
   isResetPrivilegedRole,
   nextDataResetVersion,
   RESET_EVENT_DEVICE_ID,
@@ -53,4 +54,12 @@ test("clearing business identity retains account credentials and removes busines
     passwordHash: "kept-hash"
   });
   assert.equal(account.businessDomainKey, "clothing");
+});
+
+test("changing an existing business domain requires a destructive reset, but first selection does not", () => {
+  assert.equal(hasBusinessDomainChanged("", "", "clothing-commerce", "الملابس"), false);
+  assert.equal(hasBusinessDomainChanged("clothing-commerce", "الملابس", "clothing-commerce", "نظام إدارة الملابس"), false);
+  assert.equal(hasBusinessDomainChanged("clothing-commerce", "الملابس", "supermarket", "السوبر ماركت"), true);
+  assert.equal(hasBusinessDomainChanged("custom", "مركز الصيانة", "custom", " مركز الصيانة "), false);
+  assert.equal(hasBusinessDomainChanged("custom", "مركز الصيانة", "custom", "مركز خدمات آخر"), true);
 });
