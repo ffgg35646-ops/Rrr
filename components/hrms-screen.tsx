@@ -115,7 +115,7 @@ export default function HrmsScreen({snapshot,onCommit,userRole,username,authSess
    if((kind==="leaves"&&["معتمد","مرفوض"].includes(String(record.status||"")))||(kind==="payroll"&&["مرفوض","تم الصرف","مدفوع جزئيًا"].includes(String(record.status||"")))||(kind==="loans"&&record.status==="مرفوض"))return <span>{record.status}</span>;
    return configs[tab]?.status?.map(status=><button key={status} type="button" className="erp-action secondary" disabled={busy||record.status===status} onClick={()=>void changeStatus(kind,record.id,status)}>{status}</button>)||null;
   };
-  return <div className="erp-table-wrap"><table className="erp-table"><thead><tr>{columns.map(([,label])=><th key={label}>{label}</th>)}{(employeeEdit||statusActions)&&<th>الإجراء</th>}</tr></thead><tbody>{data.length?data.map(record=><tr key={record.id}>{columns.map(([key])=><td key={key}>{key==="employeeId"?employeeName(String(record[key]||"")):key==="workHours"?attendanceHours(record):key==="basic"||key==="allowances"||key==="deductions"||key==="net"||key==="amount"||key==="paid"||key==="remaining"||key==="monthly"?money(Number(record[key]||0)):Array.isArray(record[key])?record[key].join("، "):String(record[key]??"—")}</td>)}{(employeeEdit||statusActions)&&<td>{actionFor(record)}</td>}</tr>):<tr><td className="erp-empty" colSpan={columns.length+1}>لا توجد بيانات مسجلة.</td></tr>}</tbody></table></div>;
+  return <div className="erp-table-wrap"><table className="erp-table"><thead><tr>{columns.map(([,label])=><th key={label}>{label}</th>)}{(employeeEdit||statusActions)&&<th>الإجراء</th>}</tr></thead><tbody>{data.length?data.map(record=><tr key={record.id}>{columns.map(([key])=><td key={key}>{key==="employeeId"?employeeName(String(record[key]||"")):key==="isSeller"?(record.isSeller===true?"نعم":"لا"):key==="workHours"?attendanceHours(record):key==="basic"||key==="allowances"||key==="deductions"||key==="net"||key==="amount"||key==="paid"||key==="remaining"||key==="monthly"?money(Number(record[key]||0)):Array.isArray(record[key])?record[key].join("، "):String(record[key]??"—")}</td>)}{(employeeEdit||statusActions)&&<td>{actionFor(record)}</td>}</tr>):<tr><td className="erp-empty" colSpan={columns.length+1}>لا توجد بيانات مسجلة.</td></tr>}</tbody></table></div>;
  };
  const config=configs[tab];
  const navTabs=<nav className="erp-tabs">{allowedTabs.map(t=><button type="button" key={t} className={"erp-tab "+(tab===t?"active":"")} onClick={()=>{setTab(t);setForm({});setAttachments([]);setFormOpen(false);setFilterText("");setStatusFilter("all");}}>{t==="السلف والقروض"?"السلف":t}</button>)}</nav>;
@@ -232,7 +232,7 @@ export default function HrmsScreen({snapshot,onCommit,userRole,username,authSess
   </div>;
  }
  if(tab==="مسيرات الرواتب"){
-  const effectiveRunBranch=privilegedRole?runBranch:access.branchId;
+  const effectiveRunBranch=privilegedRole?runBranch:(access.branchIds?.length?access.branchIds.includes("*")?"*":"*":access.branchId);
   const eligible=hr.employees.filter(employee=>employee.status!=="موقوف"&&(effectiveRunBranch==="*"||String(employee.branchId||"")===effectiveRunBranch)&&(runDepartment==="*"||String(employee.department||"")===runDepartment));
   const chosen=runMode==="all"?eligible:eligible.filter(employee=>runSelected.includes(employee.id));
   const runList=Array.from(new Set(hr.payroll.map(record=>String(record.runId||"")).filter(Boolean))).map(id=>({id,rows:hr.payroll.filter(record=>String(record.runId||"")===id)}));
