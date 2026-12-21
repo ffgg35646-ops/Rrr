@@ -14,9 +14,10 @@ export async function POST(request: Request) {
     }
     const token = bearerToken(request);
     const session = verifySession(token);
-    const device = session ? null : await getActiveDevice(request);
-    if (!session?.storeId || !session.accountId || (!session.sub && !device) && !session.legacyOwner) {
-      if (!device) return new Response("يجب تسجيل الدخول لاستخدام خدمة توقيع QZ Tray.", { status: 401 });
+    const device = session?.storeId && session.accountId ? null : await getActiveDevice(request);
+    const hasSession = Boolean(session?.sub && session.storeId && session.accountId);
+    if (!hasSession && !device) {
+      return new Response("يجب تسجيل الدخول بحساب مرتبط لاستخدام خدمة توقيع QZ Tray.", { status: 401 });
     }
     const retryAfter = await rateLimitExceeded([{
       scope: "qz-signature",
