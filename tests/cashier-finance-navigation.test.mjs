@@ -32,7 +32,7 @@ test("supplier list and add-supplier page are in purchases navigation with legac
 test("finance screens share one workspace frame and closed-period UI supports manager reopening", () => {
   assert.match(workspace, /function FinanceWorkspaceFrame/);
   assert.match(workspace, /<FinanceWorkspaceFrame title=\{pageLabel \|\| page\}/);
-  assert.match(workspace, /case "finance\.period\.reopen"/);
+  assert.match(shop, /case "finance\.period\.reopen"/);
   assert.match(workspace, /يمكن إعادة فتح أحدث فترة مغلقة فقط/);
   assert.match(workspace, /إعادة فتح الفترة/);
   assert.match(styles, /\.rrr-finance-workspace-nav/);
