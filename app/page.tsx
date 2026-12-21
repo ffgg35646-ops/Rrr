@@ -16,7 +16,7 @@ import LicenseGate, { type LicenseStatus } from "@/components/license-gate";
 import LicenseHomeCard from "@/components/license-home-card";
 import { licenseApiUrl, LICENSE_SERVER_BASE_URL } from "@/lib/license-server";
 import { DEFAULT_PLATFORM_CATALOG, normalisePlatformCatalog, pagesForDomain, type PlatformCatalog } from "@/lib/platform-catalog";
-import { getBusinessTerminologyOverrides } from "@/lib/business-terminology";
+import { getBusinessTerminology, getBusinessTerminologyOverrides } from "@/lib/business-terminology";
 
 const PAGE_ICONS: Record<string, string> = {
   "الرئيسية": "⌂", "إضافة فاتورة": "🧾", "إضافة طلب شراء": "🛍️", "عروض الأسعار": "📑",
@@ -1629,6 +1629,23 @@ export default function HomePage() {
     setActivePage("الرئيسية"); setExpandedMenu("");
   }
 
+  async function loadAuditEvents() {
+    if (!auth) return [];
+    const bearer = syncBearerForSession(auth);
+    if (!bearer) throw new Error("قراءة سجل العمليات تحتاج جلسة متصلة أو جهازًا مرتبطًا.");
+    const clientId = await getLocalClientId();
+    const response = await fetch("/api/sync?audit=1&limit=100", {
+      headers: {
+        Authorization: "Bearer " + bearer,
+        "x-rrr-client-id": clientId,
+        ...(auth.remoteStaff ? { "x-rrr-device-id": clientId } : {})
+      }
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "تعذر تحميل سجل العمليات.");
+    return Array.isArray(data.events) ? data.events : [];
+  }
+
   async function commitOperation(type: string, payload: Record<string, unknown>) {
     if (licenseStatus !== "trial" && licenseStatus !== "active") {
       setLicenseMessage("لا يمكن تنفيذ العمليات قبل تسجيل الجهاز أو تفعيل الترخيص.");
@@ -1932,7 +1949,7 @@ export default function HomePage() {
     "مركز التقارير":"التقارير","تقارير المبيعات":"التقارير","تقارير المخزون":"التقارير","تقارير الحسابات":"التقارير","مركز الاستعلامات":"التقارير","التقارير المالية والموارد البشرية":"التقارير",
     "نظام إدارة الموارد البشرية (HRMS)":"الموارد البشرية",
     "المستخدمين":"المستخدمون","المزامنة":"الإعدادات","المستخدمين المحليين":"المستخدمون","ربط الجهاز والمزامنة":"الإعدادات","مركز المزامنة":"الإعدادات","استيراد وتصدير البيانات":"الاستيراد","استيراد البيانات":"الاستيراد","الفروع":"الفروع","البائعين":"البائعون","العمولات":"البائعون","الإعدادات":"الإعدادات",
-    "إدارة النظام":"الإعدادات","النسخ الاحتياطي":"النسخ الاحتياطي","ملاحظاتي":"ملاحظاتي","إدارة العملاء والصفقات":"إدارة العملاء والصفقات","المشاريع والمهام":"المشاريع والمهام","الموافقات":"الموافقات","المنيو الإلكتروني":"المبيعات","إدارة نشاط الملابس":"المبيعات",
+    "إدارة النظام":"الإعدادات","النسخ الاحتياطي":"النسخ الاحتياطي","ملاحظاتي":"ملاحظاتي","مركز التنبيهات":"التقارير","سجل العمليات":"المستخدمون","إدارة العملاء والصفقات":"إدارة العملاء والصفقات","المشاريع والمهام":"المشاريع والمهام","الموافقات":"الموافقات","المنيو الإلكتروني":"المبيعات","إدارة نشاط الملابس":"المبيعات",
     "دليل الأنظمة":"الأنظمة المتخصصة","نظام الكاشير":"نقاط البيع","نظام إدارة المطاعم":"الأنظمة المتخصصة","نظام إدارة الملابس":"الأنظمة المتخصصة","نظام إدارة العيادات":"الأنظمة المتخصصة","نظام إدارة المدرسين":"الأنظمة المتخصصة","نظام إدارة السوبر ماركت":"الأنظمة المتخصصة","نظام إدارة المزارع":"الأنظمة المتخصصة","نظام إدارة المصانع":"الأنظمة المتخصصة","نظام إدارة الصيدليات":"الأنظمة المتخصصة","نظام إدارة الجيمات":"الأنظمة المتخصصة","نظام إدارة العقارات":"الأنظمة المتخصصة","نظام إدارة محلات الكمبيوتر":"الأنظمة المتخصصة","نظام إدارة مكاتب المحاماة":"الأنظمة المتخصصة","نظام إدارة قطع الغيار":"الأنظمة المتخصصة","نظام إدارة صالونات الحلاقة":"الأنظمة المتخصصة","نظام إدارة حجز الطيران":"الأنظمة المتخصصة","نظام إدارة مدارس تعليم القيادة":"الأنظمة المتخصصة"
   };
   const activeBusinessDomainName = auth.user.businessDomainKey === "custom"
@@ -1946,6 +1963,7 @@ export default function HomePage() {
     : platformCatalog.systems.find(item => item.enabled && item.key === auth.user.businessDomainKey);
   const activeDomainPageLabels = activeDomainConfiguration?.pageLabels || {};
   const activeDomainTerminology = getBusinessTerminologyOverrides(auth.user.businessDomainKey || "other-business");
+  const hidePointOfSale = getBusinessTerminology(auth.user.businessDomainKey || "other-business").pointOfSale === null;
   const pageLabelForActiveDomain = (pageId: string, defaultLabel: string) =>
     activeDomainPageLabels[pageId]?.trim() || activeDomainTerminology[defaultLabel] || defaultLabel;
   const rawDomainPageIds = pagesForDomain(platformCatalog, auth.user.businessDomainKey || "", auth.user.businessDomainName || "");
@@ -1962,7 +1980,7 @@ export default function HomePage() {
       aliases.some(alias => rawDomainPageIds.has("page:" + alias)) ? ["page:" + page] : []
     )
   ]);
-  const domainPages = platformCatalog.pages.filter(page => page.enabled && (page.targetPage === "ملاحظاتي" || isPrivilegedPageUser || domainPageIds.has(page.id)));
+  const domainPages = platformCatalog.pages.filter(page => page.enabled && (page.targetPage === "ملاحظاتي" || isPrivilegedPageUser || domainPageIds.has(page.id)) && !(hidePointOfSale && page.targetPage === "نقاط البيع"));
   const roleDefinition = pageRoleAccess ? snapshot.systemSettings.roles.find(role => role.name === pageRoleAccess.roleName) : undefined;
   const roleAllowsPage = (page: string) => {
     if (auth.user.pages) return auth.user.pages[page] === true || (pageAliases[page] || []).some(alias => auth.user.pages?.[alias] === true);
@@ -1975,7 +1993,7 @@ export default function HomePage() {
     const permissionModuleName = pagePermission[page];
     return Boolean(permissionModuleName && hasModulePermission(snapshot, pageRoleAccess, permissionModuleName, "view"));
   };
-  const domainAllowsPage = (page: string) => page === "ملاحظاتي" || isPrivilegedPageUser || domainPageIds.has("page:" + page) || domainPages.some(entry => entry.targetPage === page);
+  const domainAllowsPage = (page: string) => !(hidePointOfSale && page === "نقاط البيع") && (page === "ملاحظاتي" || isPrivilegedPageUser || domainPageIds.has("page:" + page) || domainPages.some(entry => entry.targetPage === page));
   const canViewActivePage = activePage === "الرئيسية" || (domainAllowsPage(activePage) && roleAllowsPage(activePage));
   const activeDashboardSystem = platformCatalog.systems.find(system => system.enabled && system.key === auth.user.businessDomainKey);
   const activeDashboardCards = (activeDashboardSystem?.dashboardCards || []).filter(card =>
@@ -2358,7 +2376,7 @@ export default function HomePage() {
                 ...(domainPages.find(entry => entry.targetPage === activePage) && activeDomainPageLabels[domainPages.find(entry => entry.targetPage === activePage)!.id]?.trim()
                   ? { [activePage]: activeDomainPageLabels[domainPages.find(entry => entry.targetPage === activePage)!.id].trim() }
                   : {})
-              }} snapshot={{ ...snapshot, businessStoreName: snapshot.businessStoreName || auth.user.businessStoreName, businessSpecialization: snapshot.businessSpecialization || auth.user.businessSpecialization }} onCommit={commitOperation} allowedSystemKeys={allowedBusinessSystemKeys} allowedPages={platformCatalog.pages.filter(page => page.enabled && (domainPageIds.has(page.id) || page.targetPage === "ملاحظاتي") && !page.targetPage.startsWith("external:")).map(page => page.targetPage)} userRole={auth.user.role} username={auth.user.username} authSession={auth} onAuthSessionUpdate={(next) => { setAuth(next); void refreshSyncMode(next); }} onNavigate={(nextPage) => setActivePage(nextPage)} />
+              }} snapshot={{ ...snapshot, businessStoreName: snapshot.businessStoreName || auth.user.businessStoreName, businessSpecialization: snapshot.businessSpecialization || auth.user.businessSpecialization }} onCommit={commitOperation} allowedSystemKeys={allowedBusinessSystemKeys} allowedPages={platformCatalog.pages.filter(page => page.enabled && (domainPageIds.has(page.id) || page.targetPage === "ملاحظاتي") && !page.targetPage.startsWith("external:")).map(page => page.targetPage)} userRole={auth.user.role} username={auth.user.username} authSession={auth} onAuthSessionUpdate={(next) => { setAuth(next); void refreshSyncMode(next); }} onNavigate={(nextPage) => setActivePage(nextPage)} onLoadAudit={loadAuditEvents} />
             )}
           </main>
         </div>
