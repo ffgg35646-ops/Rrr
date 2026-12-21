@@ -103,12 +103,16 @@ test("employee-user and seller links are explicit identifiers, not name or usern
   const api = readFileSync(new URL("../app/api/staff-users/route.ts", import.meta.url), "utf8");
   const data = readFileSync(new URL("../lib/shop-data.ts", import.meta.url), "utf8");
   const access = readFileSync(new URL("../lib/access-control.ts", import.meta.url), "utf8");
+  const sync = readFileSync(new URL("../app/api/sync/route.ts", import.meta.url), "utf8");
   assert.match(api, /employeeId/);
   assert.match(api, /duplicateEmployee/);
   assert.match(data, /seller\?\.employeeId/);
   assert.doesNotMatch(data, /person\.username\s*\|\|\s*""\)\.toLowerCase\(\)\s*===\s*String\(seller\?\.user/);
   assert.match(access, /payroll:\s*\[\]/);
   assert.match(access, /branchIds/);
+  assert.match(sync, /disabledByEmployeeStatus/);
+  assert.match(sync, /users\.updateMany/);
+  assert.match(sync, /createdByUserId: String\(identity\.sub/);
 });
 
 
@@ -134,6 +138,10 @@ test("payroll values and salary writes are restricted by server permissions", ()
     id: "change-name", type: "hrms.save", createdAt: "2026-12-21T12:00:00.000Z",
     payload: { kind: "employees", record: { id: "employee-1", name: "اسم جديد" } }
   }), true);
+  assert.equal(canApplyOperation(snapshot, access, {
+    id: "change-commission", type: "hrms.save", createdAt: "2026-12-21T12:00:00.000Z",
+    payload: { kind: "employees", record: { id: "employee-1", isSeller: true, commissionRate: 5 } }
+  }), false);
 });
 
 test("multi-branch accounts can access only their explicitly assigned branches", () => {
