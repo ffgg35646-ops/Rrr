@@ -82,6 +82,10 @@ test("all 36 activities use their exact workspace labels and hide POS only for n
     assert.equal(terms.shiftsScreen, shifts, key + " shifts label");
     const navigationLabels = [getBusinessNavigationLabel(key, "إضافة فاتورة", "إضافة فاتورة"), getBusinessNavigationLabel(key, "المبيعات", "المبيعات"), getBusinessNavigationLabel(key, "مرتجع مبيعات", "مرتجع مبيعات"), ...(pos === null ? [] : [getBusinessNavigationLabel(key, "نقاط البيع", "نقاط البيع")]), getBusinessNavigationLabel(key, "العملاء", "العملاء"), getBusinessNavigationLabel(key, "المنتجات", "المنتجات"), getBusinessNavigationLabel(key, "المخزون", "المخزون"), getBusinessNavigationLabel(key, "الورديات", "الورديات")];
     assert.equal(new Set(navigationLabels).size, navigationLabels.length, key + " must not repeat a navigation label across different screens");
+    const contentOverrides = getBusinessTerminologyOverrides(key);
+    for (const navigationKey of ["المبيعات", "نقاط البيع", "الكاشير", "العملاء", "الموردون", "المنتجات", "المخزون", "الورديات"]) {
+      assert.equal(Object.hasOwn(contentOverrides, navigationKey), false, key + " must not apply a generic content replacement to the navigation label " + navigationKey);
+    }
     assert.equal(shouldShowPointOfSale(key), pos !== null, key + " POS visibility");
   }
 });
