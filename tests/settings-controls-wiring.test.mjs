@@ -26,7 +26,7 @@ test("POS keypad and after-sale print or preview options control real actions", 
   assert.match(workspace, /posSettings\.showInvoiceAfterCreate === true \|\| posSettings\.printAfterCreate !== false/);
   assert.match(workspace, /setPendingPrint\(posSettings\.printAfterCreate !== false\)/);
   assert.match(workspace, /if \(!pendingPrint \|\| !receipt\) return/);
-  assert.match(workspace, /void printDocument\(\)/);
+  assert.match(workspace, /void printDocument\("receipt", \{ documentId: receipt\.id \}\)/);
   assert.match(workspace, /posInvoiceTemplate\?\.showJournal/);
   assert.match(workspace, /posInvoiceTemplate\?\.orientation/);
 });
