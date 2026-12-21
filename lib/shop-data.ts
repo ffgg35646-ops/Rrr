@@ -5282,6 +5282,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const user = state.users.find((x) => x.id === String(payload.userId));
       if (!user) throw new Error("المستخدم غير موجود.");
       user.off = Boolean(payload.off);
+      user.employeeStatusDisabled = false;
       break;
     }
     case "quote.save": {
