@@ -156,7 +156,7 @@ export type ShopUser = {
   id: string; n: string; user: string; branchId: string; phone: string; email: string;
   role: string; employeeId?: string; employeeStatusDisabled?: boolean; branchIds?: string[]; type?: "مستخدم" | "موظف"; pages?: Record<string, boolean>; off?: boolean;
 };
-export type Seller = { id: string; n: string; code: string; branchId: string; user: string; employeeId?: string; rate: number; off?: boolean };
+export type Seller = { id: string; n: string; code: string; branchId: string; user: string; employeeId?: string; payrollToEmployee?: boolean; rate: number; off?: boolean };
 export type StockCount = { branchId: string; start: Record<string, number>; baseline?: Record<string, number>; counted: Record<string, number>; openedAt: string; date?: string; time?: string; description?: string; counterpartAccountCode?: string };
 export type StockRequest = { id: string; code?: string; branchId: string; type: "استلام" | "صرف"; source: string; note: string; date: string; requestedBy?: string; decidedBy?: string; decidedAt?: string; decisionNote?: string; approvedBy?: string; approvedAt?: string; sourceDocumentId?: string; transferId?: string; transferLeg?: "issue" | "receive"; counterpartAccountCode?: string; journalEntryId?: string; totalCost?: number; manual?: boolean; cancelledAt?: string; cancelledBy?: string; lines: Array<{ itemId: string; variantId?: string; unitId?: string; unit?: string; quantity: number; approvedQuantity?: number; unitCost?: number; baseQuantity?: number }>; storekeeperIds?: string[]; status: "في انتظار الإذن" | "تمت الموافقة جزئياً" | "تمت" | "مرفوضة" | "ملغاة" };
 
@@ -178,7 +178,7 @@ export type HRMSRecord = {
   paymentAccount?: number; paymentMethod?: string; autoPayrollDeduct?: string; installmentAmount?: number;
   repayments?: Array<{ id: string; date: string; amount: number; account: number; method: string; note?: string; source?: string; payrollId?: string }>;
   loanDeductions?: Array<{ loanId: string; amount: number }>; gross?: number; paidAmount?: number; payments?: Array<{ id: string; amount: number; account: number; method?: string; date?: string; journalId?: string }>;
-  salaryItems?: Array<{ id?: string; name: string; kind: "earning" | "deduction"; calculationType?: "fixed" | "percentage"; amount: number; accountCode?: string }>;
+  salaryItems?: Array<{ id?: string; name: string; kind: "earning" | "deduction"; calculationType?: "fixed" | "percentage"; amount: number; accountCode?: string; source?: string }>;
   contractNo?: string; runCriteria?: string; runBranch?: string; runDepartment?: string; halfDay?: boolean;
   durationMonths?: number; startDate?: string; endDate?: string; firstInstallmentDate?: string; autoRenew?: string; annualLeaveDays?: number; deductAnnualBalance?: string;
   runId?: string; runName?: string; dueDate?: string; attachments?: PartyAttachment[]; leavePolicy?: string; description?: string;
@@ -4261,7 +4261,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (![basic, allowances, contractDeductions].every(Number.isFinite) || basic < 0 || allowances < 0 || contractDeductions < 0 || contractDeductions > basic + allowances) {
           throw new Error("يوجد راتب أو بدل أو استقطاع غير صحيح بأحد عقود الموظفين.");
         }
-        const linkedSellerIds = state.sellers.filter(seller => seller.employeeId === employee.id).map(seller => seller.id);
+        const linkedSellerIds = state.sellers.filter(seller => seller.employeeId === employee.id && seller.payrollToEmployee === true).map(seller => seller.id);
         const employeeCommissionEntries = commissionEntries.filter(entry =>
           (String(entry.beneficiaryId || "") === employee.id || linkedSellerIds.includes(String(entry.beneficiaryId || ""))) &&
           (["مستحقة", "معتمدة"].includes(String(entry.status || "")) || (entry.kind === "return" && entry.status === "معلقة")) &&
