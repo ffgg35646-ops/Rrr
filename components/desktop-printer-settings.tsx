@@ -49,7 +49,7 @@ function QzTrayWebSettings() {
   const [lastPrinterCheck, setLastPrinterCheck] = useState("");
   useEffect(() => {
     const updateQueue = async () => {
-      try { const { getWebPrintQueue } = await import("@/lib/qz-web-print"); setQueue(getWebPrintQueue()); } catch {}
+      try { const { getWebPrintQueue, startWebQueueMonitor } = await import("@/lib/qz-web-print"); setQueue(getWebPrintQueue()); startWebQueueMonitor(); } catch {}
     };
     const onStatus = (event: Event) => {
       const detail = (event as CustomEvent<Record<string, unknown>>).detail || {};
