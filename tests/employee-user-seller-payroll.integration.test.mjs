@@ -152,3 +152,28 @@ test("multi-branch accounts can access only their explicitly assigned branches",
   assert.equal(canAccessBranchOperation(snapshot, multi, invoiceOperation), true);
   assert.equal(canAccessBranchOperation(snapshot, { ...multi, branchIds: ["branch-main"] }, invoiceOperation), false);
 });
+
+
+test("advance disbursement is recorded once and repeated payout is rejected", () => {
+  let state = createDefaultSnapshot();
+  state.balances[0] = 5000;
+  state.hrms.employees.push({ id: "employee-advance", name: "كاشير", branchId: "branch-main", status: "نشط", basicSalary: 0 });
+  state = applyShopOperation(state, operation("loan-create-1", "hrms.save", {
+    kind: "loans",
+    record: {
+      id: "loan-1", employeeId: "employee-advance", branchId: "branch-main",
+      amount: 1000, installments: 2, installmentAmount: 500, monthly: 500,
+      date: "2026-12-20", firstInstallmentDate: "2027-01-20",
+      paymentAccount: 0, paymentMethod: "نقدي", paid: 0, remaining: 1000,
+      repayments: [], status: "معلق", autoDisburseOnCreate: true
+    }
+  }));
+  const loan = state.hrms.loans.find(row => row.id === "loan-1");
+  assert.equal(loan?.status, "تم الصرف");
+  assert.equal(loan?.disbursementJournalId, "loan-create-1");
+  assert.equal(state.balances[0], 4000);
+  assert.throws(() => applyShopOperation(state, operation("loan-payout-again", "hrms.status", {
+    kind: "loans", recordId: "loan-1", status: "تم الصرف", account: 0
+  })));
+  assert.equal(state.balances[0], 4000);
+});
