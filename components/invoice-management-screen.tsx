@@ -2,7 +2,8 @@
 
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode, type ButtonHTMLAttributes } from "react";
 import { formatMoney, getItemStock, getBranchProductList, getBranchPartnerList, isItemAvailableInBranch, isPartyAvailableInBranch, type InvoiceDoc, type InvoiceDraft, type InvoiceLine, type PaymentPart, type ShopItem, type ShopSnapshot, type CostCenterAllocation } from "@/lib/shop-data";
-import { printDocument, saveDocumentPdf } from "@/lib/desktop-print";
+import { getPrintProfile, printDocument, saveDocumentPdf } from "@/lib/desktop-print";
+import { parseScaleBarcode } from "@/lib/barcode";
 import CustomFieldsEditor from "@/components/custom-fields-editor";
 import { resolveCustomFieldTemplate, type CustomFieldDefinition } from "@/lib/custom-fields";
 import { createInvoicePdf } from "@/lib/invoice-pdf";
@@ -606,6 +607,25 @@ export default function InvoiceManagementScreen(props: Props) {
   const scanProductBarcode = () => {
     const code = barcodeInput.trim();
     if (!code) return;
+    const scale = parseScaleBarcode(code, getPrintProfile());
+    if (scale) {
+      const scaleItem = selectableItems.find((item) => String(item.code || "").trim() === scale.itemCode);
+      if (scaleItem) {
+        setItemId(scaleItem.id);
+        setVariantId("");
+        setSelectedUnitId("base");
+        setQuantity(scale.mode === "weight" ? String(scale.value) : "1");
+        setPrice(scale.mode === "price" ? String(scale.value) : "");
+        setBarcodeInput("");
+        tell(scale.mode === "weight"
+          ? "تم قراءة باركود الميزان: " + scale.value + " كجم · " + scaleItem.n
+          : "تم قراءة باركود الميزان: إجمالي " + formatMoney(scale.value) + " · " + scaleItem.n);
+        return;
+      }
+      setBarcodeInput("");
+      tell("كود الصنف الموجود داخل باركود الميزان غير مسجل: " + scale.itemCode, true);
+      return;
+    }
     const unitMatch = selectableItems.flatMap((item) => (item.units || []).map((unit) => ({ item, unit }))).find((entry) => entry.unit.barcode === code);
     const variantMatch = selectableItems.flatMap((item) => (item.variants || []).map((variant) => ({ item, variant }))).find((entry) => entry.variant.bar === code);
     const baseMatch = selectableItems.find((item) => item.bar === code);
