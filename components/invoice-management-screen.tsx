@@ -982,7 +982,7 @@ export default function InvoiceManagementScreen(props: Props) {
       void (async () => {
         try {
           if (printAction === "pdf") await saveDocumentPdf();
-          else await printDocument();
+          else await printDocument("a4", { documentId: printDocId });
         } finally {
           setPrintDocId("");
           setPrintAction(null);
