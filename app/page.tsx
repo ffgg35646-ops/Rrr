@@ -1996,7 +1996,7 @@ export default function HomePage() {
     "المخزون":"المخزون","المنتجات":"المخزون","تحويلات بين الفروع":"المخزون","مخزون أول المدة":"المخزون","الجرد":"المخزون","تسوية سريعة":"المخزون","التوالف والهالك":"المخزون","ملصقات الباركود":"المخزون",
     "المالية والمحاسبة":"المحاسبة","الحسابات":"المحاسبة","الحسابات الختامية":"المحاسبة",
     "الخزينة":"الخزينة والبنوك","الشركاء":"الشركاء","تذكير العملاء عبر واتساب":"العملاء","البنوك":"الخزينة والبنوك","تقارير البنوك":"الخزينة والبنوك","المطابقة البنكية":"الخزينة والبنوك","الشيكات":"الخزينة والبنوك","المحافظ":"الخزينة والبنوك","التحويلات المالية":"الخزينة والبنوك","الرصيد الافتتاحي":"الخزينة والبنوك",
-    "المصروفات والإيرادات":"المصروفات والإيرادات","كشف حساب تفصيلي":"العملاء","العملاء":"العملاء","الموردون":"العملاء","العملاء والموردون":"العملاء","إضافة عميل":"العملاء","إضافة مورد":"العملاء",
+    "المصروفات والإيرادات":"المصروفات والإيرادات","كشف حساب تفصيلي":"العملاء","العملاء":"العملاء","الموردون":"المشتريات","العملاء والموردون":"العملاء","إضافة عميل":"العملاء","إضافة مورد":"المشتريات",
     "مركز التقارير":"التقارير","تقارير المبيعات":"التقارير","تقارير المخزون":"التقارير","تقارير الحسابات":"التقارير","مركز الاستعلامات":"التقارير","التقارير المالية والموارد البشرية":"التقارير",
     "نظام إدارة الموارد البشرية (HRMS)":"الموارد البشرية",
     "المستخدمين":"المستخدمون","المزامنة":"الإعدادات","المستخدمين المحليين":"المستخدمون","ربط الجهاز والمزامنة":"الإعدادات","مركز المزامنة":"الإعدادات","استيراد وتصدير البيانات":"الاستيراد","استيراد البيانات":"الاستيراد","الفروع":"الفروع","البائعين":"البائعون","العمولات":"البائعون","الإعدادات":"الإعدادات",
@@ -2024,7 +2024,10 @@ export default function HomePage() {
     "استيراد وتصدير البيانات": ["استيراد البيانات"],
     "المستخدمين": ["المستخدمين المحليين"],
     "العملاء": ["إضافة عميل", "العملاء والموردون"],
-    "الموردون": ["إضافة مورد", "العملاء والموردون"]
+    "الموردون": ["إضافة مورد", "العملاء والموردون", "الموردين", "المشتريات"],
+    "إضافة مورد": ["الموردون", "الموردين", "المشتريات"],
+    "نقاط البيع": ["نظام الكاشير", "الكاشير"],
+    "نظام الكاشير": ["نقاط البيع", "الكاشير"]
   };
   const domainPageIds = new Set([
     ...rawDomainPageIds,
@@ -2032,7 +2035,7 @@ export default function HomePage() {
       aliases.some(alias => rawDomainPageIds.has("page:" + alias)) ? ["page:" + page] : []
     )
   ]);
-  const domainPages = platformCatalog.pages.filter(page => page.enabled && (page.targetPage === "ملاحظاتي" || isPrivilegedPageUser || domainPageIds.has(page.id)) && !(hidePointOfSale && page.targetPage === "نقاط البيع"));
+  const domainPages = platformCatalog.pages.filter(page => page.enabled && (page.targetPage === "ملاحظاتي" || isPrivilegedPageUser || domainPageIds.has(page.id)));
   const activePageNavigationEntry = domainPages.find(entry => entry.targetPage === activePage);
   const activePageLabel = activePageNavigationEntry
     ? pageLabelForActiveDomain(activePageNavigationEntry.id, activePageNavigationEntry.label, activePageNavigationEntry.targetPage)
@@ -2050,7 +2053,7 @@ export default function HomePage() {
     const permissionModuleName = pagePermission[page];
     return Boolean(permissionModuleName && hasModulePermission(snapshot, pageRoleAccess, permissionModuleName, "view"));
   };
-  const domainAllowsPage = (page: string) => !(hidePointOfSale && page === "نقاط البيع") && (page === "ملاحظاتي" || isPrivilegedPageUser || domainPageIds.has("page:" + page) || domainPages.some(entry => entry.targetPage === page));
+  const domainAllowsPage = (page: string) => page === "ملاحظاتي" || isPrivilegedPageUser || domainPageIds.has("page:" + page) || domainPages.some(entry => entry.targetPage === page);
   const canViewActivePage = activePage === "الرئيسية" || (domainAllowsPage(activePage) && roleAllowsPage(activePage));
   const activeDashboardSystem = platformCatalog.systems.find(system => system.enabled && system.key === auth.user.businessDomainKey);
   const activeDashboardCards = (activeDashboardSystem?.dashboardCards || []).filter(card =>
