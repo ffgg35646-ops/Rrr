@@ -1655,7 +1655,54 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       if (quote.invoiceRef || quote.status === "محول إلى فاتورة") return feedback("عرض السعر تم تحويله بالفعل.", "error");
       if (!["مفتوح", "أمر بيع"].includes(quote.status)) return feedback("لا يمكن تحويل مستند ملغي أو غير مفتوح.", "error");
       if (quote.status === "مفتوح" && quote.validUntil && quote.validUntil < today()) return feedback("انتهت صلاحية عرض السعر.", "error");
-      setSelectedId(quote.id); setInvoiceDate(today()); setInvoicePay("-1"); setConversionCart(quote.cart.map((line) => ({ ...line }))); setMode("convert"); setActionMenuId("");
+      setSelectedId(quote.id); setInvoiceDate(today()); setInvoicePay("-1"); setBranchId(quote.branchId); setLineBranchId(quote.branchId); setWarehouseMode(quote.cart.some((line) => String(line.branchId || quote.branchId) !== quote.branchId) ? "per-item" : "single"); setItemId(quoteItems[0]?.id || ""); setVariantId(""); setSelectedUnitId("base"); setQuantity("1"); setPrice(""); setLineTaxId(defaultQuoteTaxId); setConversionCart(quote.cart.map((line) => ({ ...line }))); setMode("convert"); setActionMenuId("");
+    };
+    const addConversionLine = () => {
+      if (!itemId || !currentItem) return feedback("اختر المنتج أولًا.", "error");
+      if (currentItem.variants?.length && !currentVariant) return feedback("اختر المقاس واللون للمنتج أولًا.", "error");
+      const q = Number(quantity);
+      const p = canEditSalePrice && price.trim() ? Number(price) : currentUnitPrice;
+      const selectedLineBranchId = warehouseMode === "per-item" ? lineBranchId : String(selected?.branchId || branchId);
+      if (!selectedLineBranchId || !activeBranches.some((entry) => entry.id === selectedLineBranchId)) {
+        return feedback("اختر فرعًا نشطًا للبند.", "error");
+      }
+      if (!Number.isFinite(q) || q <= 0 || !Number.isFinite(p) || p < 0) return feedback("تحقق من الكمية والسعر.", "error");
+      if (!isItemAvailableInBranch(snapshot, currentItem, selectedLineBranchId)) {
+        return feedback("الصنف غير متاح ضمن قائمة منتجات الفرع المحدد.", "error");
+      }
+      const selectedTax = quoteTaxRates.find((tax) => tax.id === lineTaxId);
+      if (lineTaxId && !selectedTax) return feedback("الضريبة المحددة غير موجودة في إعدادات النظام.", "error");
+      const rawLineDiscount = Number(lineDiscount) || 0;
+      const rowGross = q * p;
+      const rowDiscount = lineDiscountType === "p" ? rowGross * rawLineDiscount / 100 : rawLineDiscount;
+      if (!Number.isFinite(rawLineDiscount) || rawLineDiscount < 0 || rowDiscount > rowGross + 0.01) {
+        return feedback("خصم البند غير صحيح.", "error");
+      }
+      if (!canApplyQuoteItemDiscount && rawLineDiscount > 0) return feedback("خصم البنود معطل حسب إعدادات النظام.", "error");
+      const newLine: InvoiceLine = {
+        itemId,
+        ...(variantId ? { variantId } : {}),
+        q,
+        p,
+        cost: Number(currentVariant?.cost ?? currentItem.cost ?? 0) * currentUnitFactor,
+        description: lineDescription.trim() || currentItem.n,
+        unit: currentUnit?.name || currentItem.unit || "—",
+        unitId: currentUnit?.id || "base",
+        unitFactor: currentUnitFactor,
+        unitBarcode: currentUnit?.barcode || currentItem.bar || "",
+        discount: canApplyQuoteItemDiscount ? rawLineDiscount : 0,
+        discountType: lineDiscountType,
+        taxId: selectedTax?.id || "",
+        taxRate: Number(selectedTax?.rate || 0),
+        taxIncluded: Boolean(selectedTax?.included),
+        branchId: selectedLineBranchId
+      };
+      setConversionCart((old) => [...old, newLine]);
+      setQuantity("1");
+      setPrice("");
+      setLineDescription("");
+      setLineDiscount("0");
+      setLineTaxId(defaultQuoteTaxId);
     };
     const convertToInvoice = async () => {
       if (!selected || selected.invoiceRef || !["مفتوح", "أمر بيع"].includes(selected.status)) return feedback("عرض السعر غير متاح للتحويل.", "error");
@@ -1989,7 +2036,16 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         </select></label>
       </div>
       <div className="quote-items-section"><div className="quote-section-heading"><b>مراجعة وتعديل بنود الفاتورة قبل الإصدار</b><span>{conversionCart.length} بند</span></div>
-        <div className="quote-items-table-wrap"><table className="quote-items-table"><thead><tr><th>المنتج</th><th>المستودع</th><th>الكمية</th><th>الوحدة</th><th>السعر</th><th>الخصم</th><th>الضريبة</th></tr></thead>
+        <div className="quote-add-line quote-add-line--extended quote-convert-add-line">
+          <label className="quote-field"><span>إضافة منتج</span><select value={itemId} onChange={(event) => { setItemId(event.target.value); setVariantId(""); setSelectedUnitId("base"); setPrice(""); const chosen = quoteItems.find((item) => item.id === event.target.value); setLineTaxId(chosen?.taxId || defaultQuoteTaxId); }}><option value="">اختر منتجًا</option>{quoteItems.map((item) => <option key={item.id} value={item.id}>{item.n}{item.code ? " · " + item.code : ""}</option>)}</select></label>
+          {currentItem?.variants?.length ? <label className="quote-field"><span>المقاس / اللون</span><select value={variantId} onChange={(event) => { setVariantId(event.target.value); setPrice(""); }}><option value="">اختر المتغير</option>{currentItem.variants.filter((variant) => !variant.off).map((variant) => <option key={variant.id} value={variant.id}>{[variant.color, variant.size, variant.model].filter(Boolean).join(" · ")}</option>)}</select></label> : null}
+          {currentItem?.units?.length ? <label className="quote-field"><span>الوحدة</span><select value={selectedUnitId} onChange={(event) => { setSelectedUnitId(event.target.value); setPrice(""); }}><option value="base">{currentItem.unit || "الوحدة الأساسية"} · أساسي</option>{currentItem.units.map((unit) => <option key={unit.id} value={unit.id}>{unit.name} · كل وحدة = {unit.conversionFactor}</option>)}</select></label> : null}
+          <label className="quote-field"><span>الكمية</span><input type="number" min="0.001" step="any" value={quantity} onChange={(event) => setQuantity(event.target.value)} /></label>
+          <label className="quote-field"><span>السعر</span><input type="number" min="0" step="0.01" value={price} placeholder={String(currentUnitPrice)} disabled={!canEditSalePrice} onChange={(event) => setPrice(event.target.value)} /></label>
+          {warehouseMode === "per-item" && <label className="quote-field"><span>المستودع</span><select value={lineBranchId} onChange={(event) => setLineBranchId(event.target.value)}>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</select></label>}
+          <button type="button" className="quote-btn quote-btn--light" onClick={addConversionLine} disabled={!itemId}>＋ إضافة البند</button>
+        </div>
+        <div className="quote-items-table-wrap"><table className="quote-items-table"><thead><tr><th>المنتج</th><th>المستودع</th><th>الكمية</th><th>الوحدة</th><th>السعر</th><th>الخصم</th><th>الضريبة</th><th>إزالة</th></tr></thead>
           <tbody>{conversionCart.map((line, index) => {
             const item = lineItem(line); const variant = lineVariant(line);
             return <tr key={line.itemId + "::" + String(line.variantId || "") + "::" + String(line.unitId || "base") + index}>
@@ -2007,6 +2063,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
               <td><input aria-label="سعر البند" type="number" min="0" step="0.01" value={line.p} onChange={(event) => setConversionCart((old) => old.map((entry, row) => row === index ? { ...entry, p: Number(event.target.value) } : entry))} /></td>
               <td>{formatMoney(line.discount || 0)} {line.discountType === "p" ? "%" : ""}</td>
               <td>{quoteTaxName(line)}{line.taxIncluded ? " (شامل)" : ""}</td>
+              <td><button type="button" className="quote-btn quote-btn--light" onClick={() => setConversionCart((old) => old.filter((_, row) => row !== index))} aria-label="حذف بند الفاتورة">حذف</button></td>
             </tr>;
           })}</tbody>
         </table></div>
