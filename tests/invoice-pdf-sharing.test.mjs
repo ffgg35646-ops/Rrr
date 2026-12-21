@@ -21,7 +21,7 @@ test("invoice sharing creates and shares a direct PDF URL, not invoice text", ()
 
 test("browser PDF generator emits a paginated PDF using the invoice print template", () => {
   assert.match(pdfBuilder, /export async function createInvoicePdf\(element: HTMLElement\): Promise<Blob>/);
-  assert.match(pdfBuilder, /return new Blob\(chunks, \{ type: "application\/pdf" \}\)/);
+  assert.match(pdfBuilder, /return new Blob\(blobParts, \{ type: "application\/pdf" \}\)/);
   assert.match(pdfBuilder, /\/Subtype \/Image[\s\S]*?\/Filter \/DCTDecode/);
 });
 
