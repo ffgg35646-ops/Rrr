@@ -245,7 +245,7 @@ export default function OperationsCenterScreen({ mode, snapshot, selectedBranchI
   if (mode === "audit") {
     return <section className="erp-panel">
       <header className="erp-panel-heading">
-        <div><h2>سجل العمليات</h2><small>آخر 100 عملية مسجلة على قاعدة المنشأة، مع اسم المستخدم والجهاز والتوقيت.</small></div>
+        <div><h2>سجل العمليات</h2><small>آخر 100 عملية مسجلة محليًا وعلى قاعدة المنشأة، مع اسم المستخدم والجهاز والتوقيت.</small></div>
         <button className="erp-action secondary" type="button" onClick={() => void refreshAudit()} disabled={auditLoading}>
           {auditLoading ? "جارٍ التحديث…" : "تحديث السجل"}
         </button>
@@ -266,7 +266,7 @@ export default function OperationsCenterScreen({ mode, snapshot, selectedBranchI
           {!auditLoading && !auditEvents.length && <tr><td className="erp-empty" colSpan={7}>لا توجد عمليات مسجلة بعد.</td></tr>}
         </tbody>
       </table></div>
-      <p className="erp-muted">العمليات السابقة لتفعيل تسجيل اسم المنفذ ستظهر باسم «غير مسجل سابقًا». عمليات Windows غير المتصلة تظهر في السجل بعد مزامنتها.</p>
+      <p className="erp-muted">يُحفظ سجل Windows محليًا حتى دون اتصال، وتُدمج أحداثه مع السجل السحابي بعد المزامنة دون تكرار. العمليات السابقة لتفعيل تسجيل اسم المنفذ ستظهر باسم «غير مسجل سابقًا».</p>
     </section>;
   }
 
