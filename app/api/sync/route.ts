@@ -255,7 +255,6 @@ export async function GET(request: Request) {
     const cursor = Number(state?.version || 1);
     const resetMarker = await db.collection<{ _id: string; version?: number }>("data_reset_markers").findOne({ _id: storeId });
     const dataResetVersion = Number(resetMarker?.version || 0);
-    const url = new URL(request.url);
 
     if (url.searchParams.get("bootstrap") === "1" || !url.searchParams.has("since")) {
       const snapshot = await readSnapshot(storeId, identity.legacyOwner);
