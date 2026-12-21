@@ -233,31 +233,32 @@ export function startWebQueueMonitor() {
   queueTimer = window.setInterval(() => { void pumpWebQueue(); }, 8000);
   void pumpWebQueue();
 }
-export async function printWebDocument(purpose: PrintPurpose, profile: PrintProfile): Promise<boolean> {
-  if (!(await certificateAvailable())) return false;
+export async function printWebDocument(purpose: PrintPurpose, profile: PrintProfile): Promise<"queued" | "handled" | "not-configured"> {
+  if (!(await certificateAvailable())) return "not-configured";
   const printerKey = ({ receipt: "receiptPrinter", a4: "a4Printer", label: "labelPrinter", kitchen: "kitchenPrinter" } as const)[purpose];
   const printerName = String(profile[printerKey] || localStorage.getItem("rrr.defaultPrinter") || "").trim();
   if (!printerName) {
     alert("اختر طابعة لهذا النوع من المستندات من إعدادات الطباعة أولًا.");
-    return true;
+    return "handled";
   }
   let html: string;
   try { html = await createPrintHtml(purpose, profile); }
-  catch (error) { alert(error instanceof Error ? error.message : "تعذر تجهيز المستند للطباعة."); return true; }
-  if (html.length > 4_000_000) { alert("حجم المستند كبير جدًا لطباعة الويب عبر QZ Tray."); return true; }
+  catch (error) { alert(error instanceof Error ? error.message : "تعذر تجهيز المستند للطباعة."); return "handled"; }
+  if (html.length > 4_000_000) { alert("حجم المستند كبير جدًا لطباعة الويب عبر QZ Tray."); return "handled"; }
   const queue = readWebQueue();
-  if (queue.length >= 10) { alert("قائمة انتظار الويب ممتلئة. اطبع المهام المعلقة أو احذف مهمة قبل إضافة أخرى."); return true; }
+  if (queue.length >= 10) { alert("قائمة انتظار الويب ممتلئة. اطبع المهام المعلقة أو احذف مهمة قبل إضافة أخرى."); return "handled"; }
   const job: WebQueueJob = {
     id: crypto.randomUUID(), printerName, purpose, html,
     copies: purpose === "label" ? 1 : Math.max(1, Math.min(10, Number(profile.copies || 1))),
     queuedAt: new Date().toISOString(), attempts: 0, nextAttemptAt: 0, lastError: "", autoCut: profile.autoCut === true
   };
   try { writeWebQueue([...queue, job]); }
-  catch { alert("تعذر حفظ مهمة الويب محليًا. قد تكون مساحة التخزين ممتلئة."); return true; }
+  catch { alert("تعذر حفظ مهمة الويب محليًا. قد تكون مساحة التخزين ممتلئة."); return "handled"; }
   startWebQueueMonitor();
   void pumpWebQueue();
-  return true;
+  return "queued";
 }
+
 export function getWebPrintQueue() {
   return {
     pending: readWebQueue(),
