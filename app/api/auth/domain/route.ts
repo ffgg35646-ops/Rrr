@@ -21,7 +21,6 @@ export async function PATCH(request: Request) {
     let storeId = "";
     let actorId: ObjectId | null = null;
     let legacyOwner = false;
-    let deviceAuthenticated = false;
 
     if (session?.storeId && session.accountId && ObjectId.isValid(session.sub)) {
       accountId = String(session.accountId);
@@ -41,7 +40,6 @@ export async function PATCH(request: Request) {
       }
       accountId = String(device.accountId);
       storeId = String(device.storeId);
-      deviceAuthenticated = true;
       const admins = await users.find({
         accountId,
         storeId,
@@ -71,8 +69,8 @@ export async function PATCH(request: Request) {
     };
     const domainKey = String(body.domainKey || "").trim();
     const customDomainName = String(body.customDomainName || "").trim().slice(0, 100);
-    const businessStoreName = String(body.businessStoreName || "").trim().slice(0, 120);
-    const businessSpecialization = String(body.businessSpecialization || "").trim().slice(0, 120);
+    const businessStoreName = String(body.businessStoreName || actor.businessStoreName || "").trim().slice(0, 120);
+    const businessSpecialization = String(body.businessSpecialization || actor.businessSpecialization || "").trim().slice(0, 120);
 
     if (!domainKey) return NextResponse.json({ error: "اختر مجال النشاط." }, { status: 400 });
     if (!businessStoreName || !businessSpecialization) {
@@ -93,8 +91,8 @@ export async function PATCH(request: Request) {
     const profile = {
       businessDomainKey: domainKey,
       businessDomainName: domainName,
-      businessStoreName: businessStoreName || String(actor.businessStoreName || ""),
-      businessSpecialization: businessSpecialization || String(actor.businessSpecialization || "")
+      businessStoreName,
+      businessSpecialization
     };
 
     const domainChanged = hasBusinessDomainChanged(
