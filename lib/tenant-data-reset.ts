@@ -56,7 +56,7 @@ export async function resetTenantForBusinessDomainChange(input: {
     await mongoSession.withTransaction(async () => {
       const states = db.collection<{ _id: string; version?: number; snapshot?: unknown; createdAt?: Date; updatedAt?: Date }>("shop_state");
       const current = await states.findOne({ _id: oldStoreId }, { session: mongoSession });
-      const legacyCurrent = !current && legacyOwner
+      const legacyCurrent = legacyOwner
         ? await states.findOne({ _id: "main" }, { session: mongoSession })
         : null;
       const previous = current || legacyCurrent;
