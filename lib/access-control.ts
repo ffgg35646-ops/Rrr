@@ -150,6 +150,16 @@ export function hasModulePermission(snapshot: ShopSnapshot, access: AccessContex
   return Boolean(permission && permission[action] === true);
 }
 
+export function getAllowedHRMSTabs(
+  tabs: string[],
+  permissions: { canViewHRMS: boolean; canViewPayroll: boolean; employeeSelfService: boolean }
+): string[] {
+  if (!permissions.canViewHRMS) return [];
+  const employeeTabs = new Set(["لوحة HRMS", "الحضور والانصراف", "الإجازات", "المرتبات", "التقييمات"]);
+  const roleTabs = permissions.employeeSelfService ? [...employeeTabs].filter(tab => tabs.includes(tab)) : tabs;
+  return permissions.canViewPayroll ? roleTabs : roleTabs.filter(tab => tab !== "مسيرات الرواتب" && tab !== "المرتبات");
+}
+
 export function canViewPurchaseCost(snapshot: ShopSnapshot, access: AccessContext): boolean {
   if (access.privileged) return true;
   const role = snapshot.systemSettings.roles.find((item) => item.name === access.roleName);

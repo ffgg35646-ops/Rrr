@@ -1,7 +1,7 @@
 "use client";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { getUserFacingError } from "@/lib/user-facing-error";
-import { hasModulePermission, type AccessContext } from "@/lib/access-control";
+import { getAllowedHRMSTabs, hasModulePermission, type AccessContext } from "@/lib/access-control";
 import type { AuthSession } from "@/lib/local-db";
 import { formatMoney as formatMoneyBase, type ShopSnapshot, type HRMSRecord } from "@/lib/shop-data";
 
@@ -58,8 +58,7 @@ export default function HrmsScreen({snapshot,onCommit,userRole,username,authSess
  const canAddPayroll=canViewPayroll&&hasModulePermission(snapshot,access,"المرتبات","add");
  const canEditPayroll=canViewPayroll&&hasModulePermission(snapshot,access,"المرتبات","edit");
  const canEditCommissions=hasModulePermission(snapshot,access,"العمولات","view")&&hasModulePermission(snapshot,access,"العمولات","edit");
- const roleAllowedTabs=!canViewData?[]:(isEmployee?["لوحة HRMS","الحضور والانصراف","الإجازات","المرتبات","التقييمات"]:role==="المحاسبة"||role==="accounting"?["لوحة HRMS","المرتبات","السلف والقروض","التقارير"]:role==="المدير"||role==="manager"?["لوحة HRMS","التقييمات","التقارير"]:role==="مدير الموارد البشرية"||role==="hr"||role==="hr_manager"||role==="admin"||role==="مدير النظام"?tabs:[]);
- const allowedTabs=canViewPayroll?roleAllowedTabs:roleAllowedTabs.filter(item=>item!=="مسيرات الرواتب"&&item!=="المرتبات");
+ const allowedTabs=getAllowedHRMSTabs(tabs,{canViewHRMS:canViewData,canViewPayroll,employeeSelfService:isEmployee});
  const ownEmployee=hr.employees.find(employee=>employee.id===String(currentShopUser?.employeeId||"")||employee.userId===String(currentShopUser?.id||""));
  const visibleRows=(kind:string)=>{const all=rows(kind);return isEmployee?all.filter(r=>r.employeeId===ownEmployee?.id||kind==="employees"&&r.id===ownEmployee?.id):all;};
  const rows=(kind:string):Row[]=>hr[kind]||[];
