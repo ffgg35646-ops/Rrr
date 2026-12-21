@@ -76,7 +76,7 @@ export async function printDocument(purpose: PrintPurpose = "a4"): Promise<void>
     printerName: getSavedPrinterName(purpose),
     silent: true,
     purpose,
-    settings: profile
+    settings: printSettings
   });
   if (!result.ok) window.alert(result.error || "تعذرت إضافة المهمة لقائمة الطباعة.");
   else if (result.queued) window.dispatchEvent(new CustomEvent("ree:feedback", {
