@@ -94,3 +94,50 @@ test("legacy quick sales, purchases and expenses also create linked journals", (
   balanced(journal);
   assert.ok(journal.lines.some((line) => line.account === "5101" && line.debit === 20));
 });
+
+
+test("closed accounting periods explain the blocking period and reopening only the latest period restores posting", () => {
+  let state = createDefaultSnapshot();
+  state = applyShopOperation(state, op("close-december", "finance.period.close", {
+    name: "إقفال ديسمبر", date: "2026-12-20"
+  }));
+  assert.throws(
+    () => applyShopOperation(state, op("cash-adjust-closed", "account.adjust", {
+      account: 0, amount: 50, direction: 1, note: "بعد الإقفال"
+    })),
+    /إقفال ديسمبر.*2026-12-20/
+  );
+
+  state = applyShopOperation(state, op("reopen-december", "finance.period.reopen", {
+    periodId: "close-december", reopenedBy: "owner"
+  }));
+  assert.equal(state.accountingPeriods[0].status, "reopened");
+  assert.equal(state.accountingPeriods[0].reopenedBy, "owner");
+
+  state = applyShopOperation(state, op("cash-adjust-after-reopen", "account.adjust", {
+    account: 0, amount: 50, direction: 1, note: "بعد إعادة الفتح"
+  }));
+  assert.equal(state.balances[0], 50);
+  assert.equal(state.journalEntries.some((entry) => entry.id === "cash-adjustment:cash-adjust-after-reopen"), true);
+});
+
+test("only the latest active accounting period can be reopened", () => {
+  let state = createDefaultSnapshot();
+  state = applyShopOperation(state, op("close-november", "finance.period.close", {
+    name: "إقفال نوفمبر", date: "2026-11-30"
+  }));
+  state = applyShopOperation(state, op("close-december-latest", "finance.period.close", {
+    name: "إقفال ديسمبر", date: "2026-12-20"
+  }));
+  assert.throws(
+    () => applyShopOperation(state, op("reopen-november-first", "finance.period.reopen", {
+      periodId: "close-november", reopenedBy: "owner"
+    })),
+    /أحدث فترة مغلقة فقط/
+  );
+  state = applyShopOperation(state, op("reopen-december-latest", "finance.period.reopen", {
+    periodId: "close-december-latest", reopenedBy: "owner"
+  }));
+  assert.equal(state.accountingPeriods.find((period) => period.id === "close-december-latest")?.status, "reopened");
+  assert.equal(state.accountingPeriods.find((period) => period.id === "close-november")?.status, undefined);
+});
