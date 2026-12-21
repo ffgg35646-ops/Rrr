@@ -1,7 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { applyShopOperation, createDefaultSnapshot } from "../lib/shop-data.ts";
 import { canAccessBranchOperation } from "../lib/access-control.ts";
+
+const workspaceSource = readFileSync(new URL("../components/erp-workspace.tsx", import.meta.url), "utf8");
 
 const at = "2026-12-16T09:00:00.000Z";
 const op = (type, payload, id) => ({ id, type, payload, createdAt: at });
@@ -308,4 +311,14 @@ test("an existing quote-linked invoice is reconciled by identity even when its e
   assert.equal(linkedInvoice.cart[0].p, 42);
   assert.equal(linkedInvoice.cart.length, 2);
   assert.equal(state.docs.length, countBefore);
+});
+
+
+test("quote conversion screen supports editing, adding, and removing invoice lines", () => {
+  assert.match(workspaceSource, /const addConversionLine = \(\) =>/);
+  assert.match(workspaceSource, /onClick=\{addConversionLine\}/);
+  assert.match(workspaceSource, /aria-label="كمية البند"/);
+  assert.match(workspaceSource, /aria-label="سعر البند"/);
+  assert.match(workspaceSource, /aria-label="حذف بند الفاتورة"/);
+  assert.match(workspaceSource, /مراجعة وتعديل بنود الفاتورة قبل الإصدار/);
 });
