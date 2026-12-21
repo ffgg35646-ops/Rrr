@@ -1928,7 +1928,7 @@ export default function HomePage() {
     "المخزون":"المخزون","المنتجات":"المخزون","تحويلات بين الفروع":"المخزون","مخزون أول المدة":"المخزون","الجرد":"المخزون","تسوية سريعة":"المخزون","التوالف والهالك":"المخزون","ملصقات الباركود":"المخزون",
     "المالية والمحاسبة":"المحاسبة","الحسابات":"المحاسبة","الحسابات الختامية":"المحاسبة",
     "الخزينة":"الخزينة والبنوك","الشركاء":"الشركاء","تذكير العملاء عبر واتساب":"العملاء","البنوك":"الخزينة والبنوك","تقارير البنوك":"الخزينة والبنوك","المطابقة البنكية":"الخزينة والبنوك","الشيكات":"الخزينة والبنوك","المحافظ":"الخزينة والبنوك","التحويلات المالية":"الخزينة والبنوك","الرصيد الافتتاحي":"الخزينة والبنوك",
-    "المصروفات والإيرادات":"المصروفات والإيرادات","كشف حساب تفصيلي":"العملاء","العملاء والموردون":"العملاء","إضافة عميل":"العملاء","إضافة مورد":"العملاء",
+    "المصروفات والإيرادات":"المصروفات والإيرادات","كشف حساب تفصيلي":"العملاء","العملاء":"العملاء","الموردون":"العملاء","العملاء والموردون":"العملاء","إضافة عميل":"العملاء","إضافة مورد":"العملاء",
     "مركز التقارير":"التقارير","تقارير المبيعات":"التقارير","تقارير المخزون":"التقارير","تقارير الحسابات":"التقارير","مركز الاستعلامات":"التقارير","التقارير المالية والموارد البشرية":"التقارير",
     "نظام إدارة الموارد البشرية (HRMS)":"الموارد البشرية",
     "المستخدمين":"المستخدمون","المزامنة":"الإعدادات","المستخدمين المحليين":"المستخدمون","ربط الجهاز والمزامنة":"الإعدادات","مركز المزامنة":"الإعدادات","استيراد وتصدير البيانات":"الاستيراد","استيراد البيانات":"الاستيراد","الفروع":"الفروع","البائعين":"البائعون","العمولات":"البائعون","الإعدادات":"الإعدادات",
@@ -1945,7 +1945,9 @@ export default function HomePage() {
     ? platformCatalog.customDomains.find(item => item.enabled && (item.name.trim().toLocaleLowerCase() === String(auth.user.businessDomainName || "").trim().toLocaleLowerCase() || (item.aliases || []).some(alias => alias.trim().toLocaleLowerCase() === String(auth.user.businessDomainName || "").trim().toLocaleLowerCase())))
     : platformCatalog.systems.find(item => item.enabled && item.key === auth.user.businessDomainKey);
   const activeDomainPageLabels = activeDomainConfiguration?.pageLabels || {};
-  const pageLabelForActiveDomain = (pageId: string, defaultLabel: string) => activeDomainPageLabels[pageId]?.trim() || defaultLabel;
+  const activeDomainTerminology = getBusinessTerminologyOverrides(auth.user.businessDomainKey || "other-business");
+  const pageLabelForActiveDomain = (pageId: string, defaultLabel: string) =>
+    activeDomainPageLabels[pageId]?.trim() || activeDomainTerminology[defaultLabel] || defaultLabel;
   const rawDomainPageIds = pagesForDomain(platformCatalog, auth.user.businessDomainKey || "", auth.user.businessDomainName || "");
   const pageAliases: Record<string, string[]> = {
     "المزامنة": ["مركز المزامنة", "ربط الجهاز والمزامنة"],
