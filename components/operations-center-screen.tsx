@@ -84,6 +84,83 @@ function getAlerts(snapshot: ShopSnapshot, selectedBranchId?: string): Operation
     }
   }
 
+  for (const [systemKey, modules] of Object.entries(snapshot.businessSystems || {})) {
+    for (const [moduleKey, records] of Object.entries(modules || {})) {
+      for (const record of records || []) {
+        const quantity = Number(record.quantity ?? record.stock ?? 0);
+        const minimum = Number(record.minStock ?? record.minimumStock ?? record.reorderLevel ?? 0);
+        if (minimum > 0 && quantity <= minimum) {
+          const name = String(record.itemName || record.name || record.itemCode || record.code || "صنف");
+          alerts.push({
+            id: "business-stock:" + systemKey + ":" + moduleKey + ":" + String(record.id || record.itemCode || record.code || name),
+            category: "مخزون",
+            title: "مخزون تخصصي وصل إلى حد الطلب",
+            detail: name + " — المتاح " + quantity + "، والحد الأدنى " + minimum,
+            date: today
+          });
+        }
+        if (systemKey !== "pharmacy") {
+          const expiry = dateKey(record.expiry || record.expiryDate || record.expirationDate);
+          const parsed = expiry ? new Date(expiry + "T00:00:00") : null;
+          const available = Number(record.quantity ?? 1);
+          if (parsed && !Number.isNaN(parsed.getTime()) && available > 0) {
+            const daysLeft = Math.ceil((parsed.getTime() - new Date(today + "T00:00:00").getTime()) / 86400000);
+            if (daysLeft <= 30) {
+              alerts.push({
+                id: "business-expiry:" + systemKey + ":" + moduleKey + ":" + String(record.id || record.code || expiry),
+                category: "صلاحية",
+                title: daysLeft < 0 ? "مستند أو صنف منتهي الصلاحية" : daysLeft === 0 ? "ينتهي اليوم" : "اقتراب تاريخ الانتهاء",
+                detail: String(record.name || record.itemName || record.documentNo || record.code || systemKey),
+                date: expiry,
+                expired: daysLeft < 0
+              });
+            }
+          }
+        }
+      }
+    }
+  }
+
+  const pharmacyBatches = snapshot.businessSystems?.pharmacy?.["module-04"] || [];
+  const pharmacyAlertSettings = snapshot.businessSystems?.pharmacy?.["module-05"] || [];
+  for (const batch of pharmacyBatches) {
+    const expiry = dateKey(batch.expiry || batch.expiryDate);
+    const parsed = expiry ? new Date(expiry + "T00:00:00") : null;
+    if (!parsed || Number.isNaN(parsed.getTime()) || Number(batch.quantity || 0) <= 0) continue;
+    const setting = pharmacyAlertSettings.find((entry) =>
+      (!entry.itemCode || String(entry.itemCode) === String(batch.itemCode || batch.code || "")) &&
+      (!entry.batchNo || String(entry.batchNo) === String(batch.batchNo || ""))
+    );
+    const daysLeft = Math.ceil((parsed.getTime() - new Date(today + "T00:00:00").getTime()) / 86400000);
+    const alertDays = Math.max(0, Number(setting?.alertDays || 30));
+    if (daysLeft <= alertDays) {
+      alerts.push({
+        id: "pharmacy-expiry:" + String(batch.id || batch.batchNo || batch.code),
+        category: "صلاحية",
+        title: daysLeft < 0 ? "تشغيلة دواء منتهية الصلاحية" : daysLeft === 0 ? "تنتهي صلاحية التشغيلة اليوم" : "اقتراب انتهاء صلاحية التشغيلة",
+        detail: String(batch.name || batch.itemCode || batch.code || "دواء") + " — تشغيلة " + String(batch.batchNo || "—") + " — الكمية " + Number(batch.quantity || 0),
+        date: expiry,
+        expired: daysLeft < 0
+      });
+    }
+  }
+
+  const realEstateInstallments = snapshot.businessSystems?.["real-estate"]?.["module-05"] || [];
+  for (const installment of realEstateInstallments) {
+    const remaining = Math.max(0, Number(installment.amount || 0) - Number(installment.paid || 0));
+    const due = dateKey(installment.dueDate);
+    if (remaining > 0 && due && due <= today && String(installment.status || "") !== "مدفوع") {
+      alerts.push({
+        id: "real-estate-installment:" + String(installment.id || installment.contractNo || due),
+        category: "أقساط",
+        title: "قسط عقاري مستحق",
+        detail: "العقد " + String(installment.contractNo || "—") + " — " + String(installment.customer || "عميل"),
+        date: due,
+        amount: remaining
+      });
+    }
+  }
+
   for (const invoice of snapshot.docs) {
     if (invoice.status === "cancelled" || invoice.deletedAt || !invoice.dueDate || !/^بيع|المبيعات/.test(String(invoice.name || ""))) continue;
     const paidFromParts = Array.isArray(invoice.paymentParts)
