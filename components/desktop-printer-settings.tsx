@@ -12,6 +12,7 @@ type Bridge = {
   printPdf?: (payload: { printerName?: string; dataBase64: string; paperSize?: string | { width: number; height: number }; loadTimeoutMs?: number }) => Promise<{ ok: boolean; error?: string; code?: string; pageWidthMicrons?: number; pageHeightMicrons?: number }>;
   saveCurrentPagePdf?: () => Promise<{ ok: boolean; canceled?: boolean; error?: string; filePath?: string }>;
   printRaw?: (payload: { printerName?: string; dataBase64: string }) => Promise<{ ok: boolean; error?: string }>;
+  openCashDrawer?: (payload: { printerName?: string; pin?: 0 | 1; onTime?: number; offTime?: number }) => Promise<{ ok: boolean; error?: string; code?: string }>;
   getAppVersion?: () => Promise<string>;
   getLogs?: () => Promise<DesktopLogEntry[]>;
   onLog?: (callback: (entry: DesktopLogEntry) => void) => () => void;
@@ -166,6 +167,23 @@ export default function DesktopPrinterSettings() {
     }
   }
 
+  async function testCashDrawer() {
+    const bridge = api();
+    if (!bridge?.openCashDrawer || !selected) return;
+    setBusy(true);
+    setMessage("جارٍ إرسال نبضة فتح درج النقدية...");
+    try {
+      const result = await bridge.openCashDrawer({ printerName: selected, pin: 0, onTime: 25, offTime: 250 });
+      setMessage(result.ok
+        ? "تم إرسال أمر فتح الدرج إلى " + selected + ". إذا لم يفتح، فتحقق من توافق الطابعة والتوصيل."
+        : (result.error || "تعذر إرسال أمر فتح الدرج.") + (result.code ? " · " + result.code : ""));
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "تعذر إرسال أمر فتح الدرج.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function rawTest() {
     const bridge = api();
     if (!bridge?.printRaw || !selected) return;
@@ -213,6 +231,7 @@ export default function DesktopPrinterSettings() {
           <button type="button" disabled={busy || !selected} onClick={() => void printPage()} style={{ border: 0, borderRadius: 8, background: "#e9eff6", color: "#173653", padding: "10px 14px", cursor: "pointer" }}>طباعة صامتة للصفحة</button>
           <button type="button" disabled={busy} onClick={() => void savePdf()} style={{ border: 0, borderRadius: 8, background: "#e9eff6", color: "#173653", padding: "10px 14px", cursor: "pointer" }}>حفظ الصفحة PDF</button>
           <button type="button" disabled={busy || !selected} onClick={() => void rawTest()} style={{ border: 0, borderRadius: 8, background: "#e9eff6", color: "#173653", padding: "10px 14px", cursor: "pointer" }}>اختبار طباعة RAW</button>
+          <button type="button" disabled={busy || !selected} onClick={() => void testCashDrawer()} style={{ border: 0, borderRadius: 8, background: "#fff1d6", color: "#7a4b00", padding: "10px 14px", cursor: "pointer" }}>اختبار فتح درج النقدية</button>
         </div>
         <div style={{ display: "grid", gap: 7, borderTop: "1px solid #e5eaf1", paddingTop: 13 }}>
           <b>طباعة ملف PDF مباشر</b>
@@ -244,7 +263,7 @@ export default function DesktopPrinterSettings() {
           </div>}
           <input type="file" accept="application/pdf,.pdf" disabled={busy || !selected} onChange={(event) => void printPdfFile(event)} />
         </div>
-        <small style={{ color: "#667085", lineHeight: 1.8 }}>الطباعة الصامتة تستخدم تعريف Windows. وRAW مخصص للطابعات الحرارية المتوافقة؛ يجب أن تتوافق أوامر ESC/POS وترميز النص مع موديل الطابعة.</small>
+        <small style={{ color: "#667085", lineHeight: 1.8 }}>الطباعة الصامتة تستخدم تعريف Windows. وRAW مخصص للطابعات الحرارية المتوافقة؛ يجب أن تتوافق أوامر ESC/POS وترميز النص مع موديل الطابعة. اختبار فتح الدرج يرسل نبضة ESC/POS القياسية إلى درج موصل بمنفذ درج الطابعة؛ لا يعمل مع الأدراج المستقلة أو الطابعات غير الداعمة. الاختبار يدوي فقط ولا يفتح الدرج تلقائيًا عند البيع.</small>
         {message && <p role="status" style={{ margin: 0, padding: 10, background: "#f2f6fb", borderRadius: 8, lineHeight: 1.7 }}>{message}</p>}
         <div style={{ borderTop: "1px solid #e5eaf1", paddingTop: 12, display: "grid", gap: 7 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
