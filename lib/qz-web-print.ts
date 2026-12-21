@@ -119,7 +119,7 @@ export async function connectQzTray(): Promise<QzConnectionResult> {
 
 type WebQueueJob = {
   id: string; printerName: string; purpose: PrintPurpose; html: string; copies: number;
-  queuedAt: string; attempts: number; nextAttemptAt: number; lastError: string;
+  queuedAt: string; attempts: number; nextAttemptAt: number; lastError: string; autoCut: boolean;
 };
 function readWebQueue(): WebQueueJob[] {
   try {
@@ -186,7 +186,11 @@ async function pumpWebQueue() {
       const printerName = Array.isArray(match) ? match[0] : match;
       if (String(printerName || "") !== job.printerName) throw new Error("الطابعة المحددة غير متصلة؛ لن يتم استخدام طابعة بديلة.");
       const config = qz.configs.create(job.printerName, { copies: job.copies, margins: 0, scaleContent: true });
-      await qz.print(config, [{ type: "pixel", format: "html", flavor: "plain", data: job.html }]);
+      const printData: Array<Record<string, unknown>> = [{ type: "pixel", format: "html", flavor: "plain", data: job.html }];
+      if (job.autoCut && job.purpose === "receipt") {
+        printData.push({ type: "raw", format: "command", flavor: "plain", data: "\\x1d\\x56\\x00" });
+      }
+      await qz.print(config, printData);
       writeWebQueue(readWebQueue().filter((entry) => entry.id !== job.id));
       rememberCompleted(job);
       emitStatus({ connected: true, printerName: job.printerName, message: "تم إرسال مهمة الطباعة بنجاح." });
@@ -205,7 +209,7 @@ async function pumpWebQueue() {
     queueRunning = false;
   }
 }
-function startWebQueueMonitor() {
+export function startWebQueueMonitor() {
   if (queueTimer !== null || typeof window === "undefined") return;
   queueTimer = window.setInterval(() => { void pumpWebQueue(); }, 8000);
   void pumpWebQueue();
@@ -227,7 +231,7 @@ export async function printWebDocument(purpose: PrintPurpose, profile: PrintProf
   const job: WebQueueJob = {
     id: crypto.randomUUID(), printerName, purpose, html,
     copies: purpose === "label" ? 1 : Math.max(1, Math.min(10, Number(profile.copies || 1))),
-    queuedAt: new Date().toISOString(), attempts: 0, nextAttemptAt: 0, lastError: ""
+    queuedAt: new Date().toISOString(), attempts: 0, nextAttemptAt: 0, lastError: "", autoCut: profile.autoCut === true
   };
   try { writeWebQueue([...queue, job]); }
   catch { alert("تعذر حفظ مهمة الويب محليًا. قد تكون مساحة التخزين ممتلئة."); return true; }
