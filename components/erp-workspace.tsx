@@ -2090,7 +2090,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       </div>}
     </section>;
   }
-  function CustomerPaymentScreen() {
+  function CustomerPaymentScreen(supplierMode = false) {
     type LinkedRow = { invoiceId: string; amount: string };
     type VoucherRow = ShopSnapshot["vouchers"][number];
     const [mode, setMode] = useState<"list" | "create" | "view">("list");
@@ -2102,7 +2102,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       paymentMethodsForUI[0]?.id || "cash"
     );
     const [treasuryId, setTreasuryId] = useState(() => paymentMethodsForUI.find((method) => method.id === defaultPaymentName || method.name === defaultPaymentName)?.treasuryId || "");
-    const [type, setType] = useState<"قبض" | "صرف">("قبض");
+    const [type, setType] = useState<"قبض" | "صرف">(supplierMode ? "صرف" : "قبض");
     const [amount, setAmount] = useState("");
     const [note, setNote] = useState("");
     const [files, setFiles] = useState<File[]>([]);
@@ -2118,7 +2118,11 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const [pageNumber, setPageNumber] = useState(1);
     const pageSize = 10;
     const value = Math.round((Number(amount) || 0) * 100) / 100;
-    const party = activeParties.find((entry) => entry.id === partyId && entry.c === 1);
+    const partyLabel = supplierMode ? "المورد" : "العميل";
+    const allocationType = supplierMode ? "صرف" : "قبض";
+    const incomingVoucherType = supplierMode ? "قبض من مورد" : "قبض من عميل";
+    const outgoingVoucherType = supplierMode ? "صرف لمورد" : "رد لعميل";
+    const party = activeParties.find((entry) => entry.id === partyId && entry.c === (supplierMode ? 0 : 1));
     const selectedMethod = paymentMethodsForUI.find((entry) => entry.id === methodId) || paymentMethodsForUI[0];
     const selectedAccount = selectedMethod ? resolvePaymentAccount(selectedMethod) : 0;
     const paymentBranchId = linkedRows.find((row) => Number(row.amount) > 0)
@@ -2133,14 +2137,14 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const selectedTreasury = selectedTreasuryOptions.find((entry) => entry.id === treasuryId) || selectedTreasuryOptions[0];
     const accountNames = ["الخزينة", "البنك", "المحفظة"];
     const customerVouchers = snapshot.vouchers
-      .filter((voucher) => voucher.type === "قبض من عميل" || voucher.type === "رد لعميل")
+      .filter((voucher) => voucher.type === incomingVoucherType || voucher.type === outgoingVoucherType)
       .slice()
       .sort((left, right) => String(right.createdAt || right.date).localeCompare(String(left.createdAt || left.date)));
     const selectedVoucher = customerVouchers.find((voucher) => voucher.id === selectedId);
     const generalDocumentTemplates = snapshot.systemSettings.generalTemplates?.length ? snapshot.systemSettings.generalTemplates : [{ id: "builtin-general-ar", name: "قالب عام عربي", base: "قالب عام عربي" }];
     const selectedGeneralTemplate = generalDocumentTemplates.find((template) => template.id === generalTemplateId) || generalDocumentTemplates[0];
     const invoiceCandidates = partyId ? snapshot.docs
-      .filter((doc) => doc.partyId === partyId && doc.name === "المبيعات" && doc.pay === -1)
+      .filter((doc) => doc.partyId === partyId && doc.name === (supplierMode ? "المشتريات" : "المبيعات") && doc.pay === -1)
       .map((doc) => ({
         doc,
         due: Math.max(0, Math.round((Number(doc.total || 0) - Number(doc.paidAmount || 0)) * 100) / 100)
@@ -2156,7 +2160,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const distribute = (customerId: string, total: number): LinkedRow[] => {
       let remaining = Math.max(0, Math.round((Number(total) || 0) * 100) / 100);
       return snapshot.docs
-        .filter((doc) => doc.partyId === customerId && doc.name === "المبيعات" && doc.pay === -1)
+        .filter((doc) => doc.partyId === customerId && doc.name === (supplierMode ? "المشتريات" : "المبيعات") && doc.pay === -1)
         .slice()
         .sort((left, right) =>
           String(left.date).localeCompare(String(right.date)) ||
@@ -2211,7 +2215,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       ].join(" ").toLowerCase();
       const queryMatches = !search.trim() || text.includes(search.trim().toLowerCase());
       const typeMatches = !filterType ||
-        (filterType === "قبض" ? voucher.type === "قبض من عميل" : voucher.type === "رد لعميل");
+        (filterType === "قبض" ? voucher.type === incomingVoucherType : voucher.type === outgoingVoucherType);
       return queryMatches && typeMatches;
     });
     const pageCount = Math.max(1, Math.ceil(filteredVouchers.length / pageSize));
@@ -2222,7 +2226,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       setPartyId("");
       setMethodId(paymentMethodsForUI.find((method) => method.id === defaultPaymentName || method.name === defaultPaymentName)?.id || paymentMethodsForUI[0]?.id || "cash");
       setTreasuryId(paymentMethodsForUI.find((method) => method.id === defaultPaymentName || method.name === defaultPaymentName)?.treasuryId || "");
-      setType("قبض");
+      setType(supplierMode ? "صرف" : "قبض");
       setAmount("");
       setNote("");
       setFiles([]);
@@ -2242,19 +2246,19 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const closeModal = () => setMode("list");
     const handlePartyChange = (nextPartyId: string) => {
       setPartyId(nextPartyId);
-      setLinkedRows(type === "قبض" && allocationMode === "automatic" ? distribute(nextPartyId, value) : []);
+      setLinkedRows(type === allocationType && allocationMode === "automatic" ? distribute(nextPartyId, value) : []);
     };
     const handleAmountChange = (raw: string) => {
       setAmount(raw);
-      if (type === "قبض" && partyId && allocationMode === "automatic") setLinkedRows(distribute(partyId, Number(raw) || 0));
+      if (type === allocationType && partyId && allocationMode === "automatic") setLinkedRows(distribute(partyId, Number(raw) || 0));
     };
     const changeAllocationMode = (nextMode: "automatic" | "custom") => {
       setAllocationMode(nextMode);
-      setLinkedRows(type === "قبض" && partyId && nextMode === "automatic" ? distribute(partyId, value) : []);
+      setLinkedRows(type === allocationType && partyId && nextMode === "automatic" ? distribute(partyId, value) : []);
     };
     const addLinkedInvoice = () => {
       const nextInvoice = invoiceCandidates.find((entry) => !linkedRows.some((row) => row.invoiceId === entry.doc.id));
-      if (!nextInvoice) return feedback("لا توجد فاتورة آجلة أخرى غير مضافة لهذا العميل.", "error");
+      if (!nextInvoice) return feedback("لا توجد فاتورة آجلة أخرى غير مضافة لهذا {partyLabel}.", "error");
       setLinkedRows((rows) => [...rows, { invoiceId: nextInvoice.doc.id, amount: "0" }]);
     };
     const changeLinkedInvoice = (index: number, invoiceId: string) => {
@@ -2289,7 +2293,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const save = async (event: FormEvent) => {
       event.preventDefault();
       if (saving) return;
-      if (!party || !partyId) return feedback("اختر العميل من الحسابات الفعلية.", "error");
+      if (!party || !partyId) return feedback("اختر " + partyLabel + " من الحسابات الفعلية.", "error");
       if (!date) return feedback("تاريخ العملية مطلوب.", "error");
       if (!Number.isFinite(value) || value <= 0) return feedback("أدخل مبلغًا صحيحًا أكبر من صفر.", "error");
       if (!selectedMethod) return feedback("لا توجد طريقة دفع متاحة في إعدادات النظام.", "error");
@@ -2297,10 +2301,10 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       if (files.some((file) => file.size > 2 * 1024 * 1024) || files.reduce((total, file) => total + file.size, 0) > 5 * 1024 * 1024) {
         return feedback("الحد الأقصى للمرفق الواحد 2 ميجابايت وإجمالي المرفقات 5 ميجابايت.", "error");
       }
-      if (type === "قبض" && linkedRows.some((row) => !Number.isFinite(Number(row.amount)) || Number(row.amount) < 0)) {
+      if (type === allocationType && linkedRows.some((row) => !Number.isFinite(Number(row.amount)) || Number(row.amount) < 0)) {
         return feedback("راجع مبالغ توزيع الفواتير.", "error");
       }
-      if (type === "قبض" && linkedTotal > value + 0.009) return feedback("إجمالي توزيع الفواتير أكبر من مبلغ السند.", "error");
+      if (type === allocationType && linkedTotal > value + 0.009) return feedback("إجمالي توزيع الفواتير أكبر من مبلغ السند.", "error");
       const accountIndex = resolvePaymentAccount(selectedMethod);
       if (!Number.isInteger(accountIndex) || accountIndex < 0 || accountIndex > 2) return feedback("طريقة الدفع مرتبطة بحساب غير صالح.", "error");
       const parts = [0, 0, 0];
@@ -2311,12 +2315,12 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         const voucher = {
           id: makeId(),
           code: nextVoucherCode(date),
-          type: type === "قبض" ? "قبض من عميل" : "رد لعميل",
+          type: type === "قبض" ? incomingVoucherType : outgoingVoucherType,
           partyId,
           parts,
           note: note.trim(),
           date,
-          allocations: type === "قبض"
+          allocations: type === allocationType
             ? linkedRows.filter((row) => Number(row.amount) > 0).map((row) => ({ invoiceId: row.invoiceId, amount: Math.round(Number(row.amount) * 100) / 100 }))
             : [],
           attachments,
@@ -2359,8 +2363,8 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       const lines = [
         snapshot.name,
         "السند: " + voucherNumber(voucher),
-        "العميل: " + voucherPartyName(voucher),
-        "النوع: " + (voucher.type === "قبض من عميل" ? "قبض" : "صرف"),
+        partyLabel + ": " + voucherPartyName(voucher),
+        "النوع: " + (voucher.type === incomingVoucherType ? "قبض" : "صرف"),
         "التاريخ: " + dateText(voucher.date),
         "المبلغ: " + formatMoney(voucherAmount(voucher)),
         "طريقة الدفع: " + (voucher.methodName || voucherAccounts(voucher)),
@@ -2384,16 +2388,16 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         </div>
         <div className="payment-toolbar-group">
           <button type="button" className="payment-refresh" title="تحديث قائمة المدفوعات" aria-label="تحديث قائمة المدفوعات" onClick={() => window.location.reload()}>↻</button>
-          <nav className="payment-breadcrumb" aria-label="مسار التنقل"><span aria-label="الرئيسية">⌂</span><i>‹</i><span>المبيعات</span><i>‹</i><b>مدفوعات العملاء</b></nav>
+          <nav className="payment-breadcrumb" aria-label="مسار التنقل"><span aria-label="الرئيسية">⌂</span><i>‹</i><span>{supplierMode ? "المشتريات" : "المبيعات"}</span><i>‹</i><b>{supplierMode ? "مدفوعات الموردين" : "مدفوعات العملاء"}</b></nav>
         </div>
       </div>
       <div className={"payment-filter-panel" + (filtersOpen ? " is-open" : "")}>
-        <label className="payment-field"><span>السند أو العميل أو الفاتورة</span><input value={search} onChange={(event) => { setSearch(event.target.value); setPageNumber(1); }} placeholder="ابحث برقم السند أو اسم العميل أو الفاتورة" /></label>
+        <label className="payment-field"><span>السند أو {partyLabel} أو الفاتورة</span><input value={search} onChange={(event) => { setSearch(event.target.value); setPageNumber(1); }} placeholder={"ابحث برقم السند أو اسم " + partyLabel + " أو الفاتورة"} /></label>
         <label className="payment-field"><span>نوع العملية</span><select value={filterType} onChange={(event) => { setFilterType(event.target.value); setPageNumber(1); }}><option value="">كل العمليات</option><option value="قبض">قبض</option><option value="صرف">صرف</option></select></label>
         <button type="button" className="payment-btn payment-btn--light" onClick={() => { setSearch(""); setFilterType(""); setPageNumber(1); }}>إعادة ضبط</button>
       </div>
       <div className="payment-table-wrap"><table className="payment-table">
-        <thead><tr><th className="payment-actions-column">الخيارات</th><th>الحالة</th><th>التاريخ</th><th>الفواتير المرتبطة</th><th>الخزينة / الحساب</th><th>المبلغ</th><th>نوع العملية</th><th>العميل</th><th>السند</th><th>الرقم</th></tr></thead>
+        <thead><tr><th className="payment-actions-column">الخيارات</th><th>الحالة</th><th>التاريخ</th><th>الفواتير المرتبطة</th><th>الخزينة / الحساب</th><th>المبلغ</th><th>نوع العملية</th><th>{partyLabel}</th><th>السند</th><th>الرقم</th></tr></thead>
         <tbody>
           {pagedVouchers.map((voucher) => <tr key={voucher.id}>
             <td><div className="payment-row-menu">
@@ -2409,7 +2413,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
             <td title={voucherInvoices(voucher).map((entry) => entry.code).join("، ")}>{voucherInvoices(voucher).map((entry) => entry.code).join("، ") || "—"}</td>
             <td>{voucherTreasury(voucher)}</td>
             <td><strong>{formatMoney(voucherAmount(voucher))}</strong></td>
-            <td>{voucher.type === "قبض من عميل" ? "قبض" : "صرف"}</td>
+            <td>{voucher.type === incomingVoucherType ? "قبض" : "صرف"}</td>
             <td>{voucherPartyName(voucher)}</td>
             <td><b>{voucherNumber(voucher)}</b></td>
             <td title={voucher.id}>{voucher.id.slice(-8)}</td>
@@ -2446,7 +2450,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
               <td><button type="button" className="payment-remove-line" aria-label="إزالة الفاتورة" onClick={() => setLinkedRows((rows) => rows.filter((_, rowIndex) => rowIndex !== index))}>×</button></td>
             </tr>;
           })}
-          {!linkedRows.length && <tr><td colSpan={5} className="payment-empty">لا توجد فواتير آجلة مفتوحة لهذا العميل، أو لم يتم توزيع مبلغ عليها بعد.</td></tr>}
+          {!linkedRows.length && <tr><td colSpan={5} className="payment-empty">لا توجد فواتير آجلة مفتوحة لهذا {partyLabel}، أو لم يتم توزيع مبلغ عليها بعد.</td></tr>}
         </tbody>
       </table>
       <div className="payment-linked-footer">
@@ -2457,7 +2461,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const renderCreate = () => <form className="payment-form" onSubmit={(event) => void save(event)}>
       <div className="payment-form-grid">
         <label className="payment-field"><span>التاريخ <b>*</b></span><input type="date" value={date} onChange={(event) => setDate(event.target.value)} required /></label>
-        <label className="payment-field"><span>العميل <b>*</b></span><select value={partyId} onChange={(event) => handlePartyChange(event.target.value)} required><option value="">اختر العميل</option>{activeParties.filter((entry) => entry.c === 1).map((entry) => <option key={entry.id} value={entry.id}>{entry.n} · {formatMoney(entry.bal)}</option>)}</select></label>
+        <label className="payment-field"><span>{partyLabel} <b>*</b></span><select value={partyId} onChange={(event) => handlePartyChange(event.target.value)} required><option value="">اختر {partyLabel}</option>{activeParties.filter((entry) => entry.c === (supplierMode ? 0 : 1)).map((entry) => <option key={entry.id} value={entry.id}>{entry.n} · {formatMoney(entry.bal)}</option>)}</select></label>
       </div>
       <div className="payment-form-grid payment-form-grid--method">
         <div className="payment-method-treasury">
@@ -2471,17 +2475,17 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         <label className="payment-field"><span>نوع العملية <b>*</b></span><select value={type} onChange={(event) => {
           const nextType = event.target.value as "قبض" | "صرف";
           setType(nextType);
-          setLinkedRows(nextType === "قبض" && partyId ? distribute(partyId, value) : []);
-        }}><option value="قبض">قبض من العميل</option><option value="صرف">صرف / رد للعميل</option></select></label>
+          setLinkedRows(nextType === allocationType && partyId ? distribute(partyId, value) : []);
+        }}>{supplierMode ? <><option value="صرف">صرف للمورد</option><option value="قبض">قبض من المورد / استرداد</option></> : <><option value="قبض">قبض من العميل</option><option value="صرف">صرف / رد للعميل</option></>}</select></label>
       </div>
       <div className="payment-form-grid payment-form-grid--amount">
         <label className="payment-field"><span>المبلغ <b>*</b></span><input type="number" min="0.01" step="0.01" value={amount} onChange={(event) => handleAmountChange(event.target.value)} required />
-          {type === "قبض" && partyId && outstanding > 0 && <button type="button" className="payment-full-balance" onClick={fillOutstanding}>تحصيل كامل رصيد الفواتير الآجلة · {formatMoney(outstanding)}</button>}
+          {type === allocationType && partyId && outstanding > 0 && <button type="button" className="payment-full-balance" onClick={fillOutstanding}>{supplierMode ? "سداد كامل رصيد فواتير المشتريات" : "تحصيل كامل رصيد الفواتير الآجلة"} · {formatMoney(outstanding)}</button>}
         </label>
         <div />
       </div>
-      {type === "قبض" && partyId && <section className="payment-invoices-section">
-        <div className="payment-section-heading"><b>توزيع الدفعة على الفواتير</b><span>المتبقي على فواتير العميل: {formatMoney(outstanding)}</span></div>
+      {type === allocationType && partyId && <section className="payment-invoices-section">
+        <div className="payment-section-heading"><b>توزيع الدفعة على الفواتير</b><span>المتبقي على فواتير {partyLabel}: {formatMoney(outstanding)}</span></div>
         <div className="payment-allocation-mode" role="group" aria-label="طريقة توزيع الدفعة">
           <button type="button" className={"payment-btn " + (allocationMode === "automatic" ? "payment-btn--primary" : "payment-btn--light")} aria-pressed={allocationMode === "automatic"} onClick={() => changeAllocationMode("automatic")}>توزيع تلقائي</button>
           <button type="button" className={"payment-btn " + (allocationMode === "custom" ? "payment-btn--primary" : "payment-btn--light")} aria-pressed={allocationMode === "custom"} onClick={() => changeAllocationMode("custom")}>توزيع مخصص</button>
@@ -2492,7 +2496,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         <div className="payment-allocation-summary">
           <span>إجمالي المبلغ المستلم: <b>{formatMoney(value)}</b></span>
           <span>الموزع على الفواتير: <b>{formatMoney(linkedTotal)}</b></span>
-          <span>رصيد غير موزع للعميل: <b>{formatMoney(unallocated)}</b></span>
+          <span>رصيد غير موزع لـ {partyLabel}: <b>{formatMoney(unallocated)}</b></span>
         </div>
         {linkedTotal > value + 0.009 && <p className="payment-validation-error">إجمالي التوزيع أكبر من مبلغ السند.</p>}
       </section>}
@@ -2529,10 +2533,10 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       return <>
         <div className="payment-summary-cards">
           <div className="payment-summary-grid payment-summary-grid--top">
-            <article><small>العميل</small><b className="payment-value-link">{voucherPartyName(voucher)}</b></article>
+            <article><small>{partyLabel}</small><b className="payment-value-link">{voucherPartyName(voucher)}</b></article>
             <article><small>المستند</small><div className="payment-document-actions"><button type="button" onClick={() => void printDocument()}>طباعة</button><button type="button" onClick={() => void saveDocumentPdf()}>PDF</button><button type="button" onClick={() => void shareVoucher(voucher)}>مشاركة</button></div></article>
             <article><small>الحالة</small><b className={reversed ? "payment-value-danger" : "payment-value-green"}>{voucherStatus(voucher)}</b></article>
-            <article><small>سند القبض</small><b className="payment-value-link">{voucherNumber(voucher)}</b></article>
+            <article><small>{supplierMode ? "سند الصرف" : "سند القبض"}</small><b className="payment-value-link">{voucherNumber(voucher)}</b></article>
           </div>
           <div className="payment-summary-grid payment-summary-grid--bottom">
             <article><small>المستخدم</small><b>{voucher.createdBy || "غير مسجل في السجل القديم"}</b></article>
@@ -2541,12 +2545,12 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         <div className="payment-view-meta">
           <label><small>قالب المستند</small><select value={selectedGeneralTemplate?.id || ""} onChange={(event) => setGeneralTemplateId(event.target.value)}>{generalDocumentTemplates.map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}</select></label>
           <div><small>التاريخ</small><b>{dateText(voucher.date)}</b></div>
-          <div><small>نوع العملية</small><b>{voucher.type === "قبض من عميل" ? "قبض" : "صرف / رد لعميل"}</b></div>
+          <div><small>نوع العملية</small><b>{voucher.type === incomingVoucherType ? "قبض" : (supplierMode ? "صرف للمورد" : "صرف / رد لعميل")}</b></div>
           <div><small>طريقة الدفع</small><b>{voucher.methodName || voucherAccounts(voucher)}</b></div>
           <div><small>الخزينة / الحساب</small><b>{voucherTreasury(voucher)}</b></div>
           <div><small>المبلغ</small><b>{formatMoney(voucherAmount(voucher))}</b></div>
         </div>
-        {voucher.type === "قبض من عميل" && <section className="payment-invoices-section">
+        {voucher.type === (supplierMode ? "صرف لمورد" : "قبض من عميل") && <section className="payment-invoices-section">
           <div className="payment-section-heading"><b>الفواتير المرتبطة</b><span>توزيع محفوظ داخل السند</span></div>
           <table className="payment-linked-table"><thead><tr><th>الفاتورة</th><th>المبلغ المسدد</th></tr></thead><tbody>
             {allocations.map((entry) => <tr key={entry.code}><td>{entry.code}</td><td>{formatMoney(entry.amount)}</td></tr>)}
@@ -2572,14 +2576,14 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     return <section className="payment-page">
       {mode === "list" && renderList()}
       {(mode === "create" || (mode === "view" && selectedVoucher)) && <div className="payment-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) closeModal(); }}>
-        <section className="payment-modal" role="dialog" aria-modal="true" aria-label={mode === "create" ? "إضافة عملية دفع عميل" : "عرض عملية دفع عميل"}>
-          <header className="payment-modal-header"><h2>{mode === "create" ? "إضافة عملية دفع عميل" : "عرض عملية دفع عميل"}</h2><button type="button" aria-label="إغلاق" onClick={closeModal}>×</button></header>
+        <section className="payment-modal" role="dialog" aria-modal="true" aria-label={mode === "create" ? (supplierMode ? "إضافة عملية دفع مورد" : "إضافة عملية دفع عميل") : (supplierMode ? "عرض عملية دفع مورد" : "عرض عملية دفع عميل")}>
+          <header className="payment-modal-header"><h2>{mode === "create" ? (supplierMode ? "إضافة عملية دفع مورد" : "إضافة عملية دفع عميل") : (supplierMode ? "عرض عملية دفع مورد" : "عرض عملية دفع عميل")}</h2><button type="button" aria-label="إغلاق" onClick={closeModal}>×</button></header>
           <div className="payment-modal-body">{mode === "create" ? renderCreate() : selectedVoucher ? renderView(selectedVoucher) : null}</div>
         </section>
       </div>}
       {mode === "view" && selectedVoucher && <div className="payment-print-sheet">
-        <header><div><h1>{snapshot.name}</h1><p>سند {selectedVoucher.type === "قبض من عميل" ? "قبض عميل" : "رد مبلغ لعميل"}</p></div><div><b>{voucherNumber(selectedVoucher)}</b><p>{dateText(selectedVoucher.date)}</p></div></header>
-        <div className="payment-print-meta"><p>العميل: {voucherPartyName(selectedVoucher)}</p><p>نوع العملية: {selectedVoucher.type === "قبض من عميل" ? "قبض" : "صرف / رد"}</p><p>طريقة الدفع: {selectedVoucher.methodName || voucherAccounts(selectedVoucher)}</p><p>الحساب: {voucherTreasury(selectedVoucher)}</p><p>المستخدم: {selectedVoucher.createdBy || "—"}</p><p>الحالة: {voucherStatus(selectedVoucher)}</p></div>
+        <header><div><h1>{snapshot.name}</h1><p>سند {selectedVoucher.type === incomingVoucherType ? (supplierMode ? "قبض من مورد" : "قبض عميل") : (supplierMode ? "صرف لمورد" : "رد مبلغ لعميل")}</p></div><div><b>{voucherNumber(selectedVoucher)}</b><p>{dateText(selectedVoucher.date)}</p></div></header>
+        <div className="payment-print-meta"><p>{partyLabel}: {voucherPartyName(selectedVoucher)}</p><p>نوع العملية: {selectedVoucher.type === incomingVoucherType ? "قبض" : "صرف"}</p><p>طريقة الدفع: {selectedVoucher.methodName || voucherAccounts(selectedVoucher)}</p><p>الحساب: {voucherTreasury(selectedVoucher)}</p><p>المستخدم: {selectedVoucher.createdBy || "—"}</p><p>الحالة: {voucherStatus(selectedVoucher)}</p></div>
         <table><thead><tr><th>الفاتورة</th><th>المبلغ</th></tr></thead><tbody>
           {voucherInvoices(selectedVoucher).map((entry) => <tr key={entry.code}><td>{entry.code}</td><td>{formatMoney(entry.amount)}</td></tr>)}
           {!voucherInvoices(selectedVoucher).length && <tr><td colSpan={2}>لا توجد فواتير مرتبطة</td></tr>}
@@ -2596,6 +2600,8 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       </div>}
     </section>;
   }
+
+  function SupplierPaymentScreen() { return CustomerPaymentScreen(true); }
 
 
     function PosScreen() {
@@ -7195,7 +7201,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const transactionAmountTotal = sum(filteredTransactions.map((entry) => Number(entry.amount) || 0));
     const transactionAccountName = (account: number) => account === -1 ? "أكثر من حساب" : ACCOUNTS[account] || "غير محدد";
     const transactionDestination = (type: string) => {
-      if (/صرف لمورد|قبض من مورد/.test(type)) return "السداد";
+      if (/صرف لمورد|قبض من مورد/.test(type)) return "مدفوعات الموردين";
       if (/قبض من عميل|رد لعميل|إلغاء سند/.test(type)) return "إضافة عملية دفع عميل";
       if (["المبيعات", "مرتجع مبيعات"].includes(type)) return "المبيعات";
       if (["المشتريات", "مرتجع مشتريات"].includes(type)) return "المشتريات";
@@ -7558,14 +7564,14 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
   // snapshots. The renderer refs point at the newest closures, while each
   // stable wrapper owns the screen's hooks and preserves its draft form state.
   const screenRenderersRef = useRef({
-    ItemsScreen, PartiesScreen, SupplierAddScreen, CustomerAddScreen, CustomerPaymentScreen, InvoiceScreen, PurchaseOrderScreen, QuotesScreen, VoucherScreen, InventoryScreen, FinanceAccountingScreen, StockScreen, SalesReportsScreen, ExtendedReportsScreen,
+    ItemsScreen, PartiesScreen, SupplierAddScreen, CustomerAddScreen, CustomerPaymentScreen, SupplierPaymentScreen, InvoiceScreen, PurchaseOrderScreen, QuotesScreen, VoucherScreen, InventoryScreen, FinanceAccountingScreen, StockScreen, SalesReportsScreen, ExtendedReportsScreen,
     TransferScreen, AccountScreen, ExpensesScreen, ChecksScreen, BankMatchScreen,
     MoneyTransferScreen, BranchesScreen, CrudPeopleScreen, ReportsScreen, PosScreen,
     QueryScreen, StockReports, AccountReports, FinalAccounts, BankReports,
     CommissionScreen, CashLedger, OpeningBalances, ShiftScreen, BarcodeScreen
   });
   screenRenderersRef.current = {
-    ItemsScreen, PartiesScreen, SupplierAddScreen, CustomerAddScreen, CustomerPaymentScreen, InvoiceScreen, PurchaseOrderScreen, QuotesScreen, VoucherScreen, InventoryScreen, FinanceAccountingScreen, StockScreen, SalesReportsScreen, ExtendedReportsScreen,
+    ItemsScreen, PartiesScreen, SupplierAddScreen, CustomerAddScreen, CustomerPaymentScreen, SupplierPaymentScreen, InvoiceScreen, PurchaseOrderScreen, QuotesScreen, VoucherScreen, InventoryScreen, FinanceAccountingScreen, StockScreen, SalesReportsScreen, ExtendedReportsScreen,
     TransferScreen, AccountScreen, ExpensesScreen, ChecksScreen, BankMatchScreen,
     MoneyTransferScreen, BranchesScreen, CrudPeopleScreen, ReportsScreen, PosScreen,
     QueryScreen, StockReports, AccountReports, FinalAccounts, BankReports,
@@ -7577,6 +7583,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     SupplierAddScreen: () => ReactNode;
     CustomerAddScreen: () => ReactNode;
     CustomerPaymentScreen: () => ReactNode;
+    SupplierPaymentScreen: () => ReactNode;
     InvoiceScreen: (props: { name: string; initialEditorOpen?: boolean; accessToken?: string }) => ReactNode;
     PurchaseOrderScreen: () => ReactNode;
     QuotesScreen: () => ReactNode;
@@ -7615,6 +7622,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       SupplierAddScreen: () => renderers.current.SupplierAddScreen(),
       CustomerAddScreen: () => renderers.current.CustomerAddScreen(),
       CustomerPaymentScreen: () => renderers.current.CustomerPaymentScreen(),
+      SupplierPaymentScreen: () => renderers.current.SupplierPaymentScreen(),
       InvoiceScreen: (props) => renderers.current.InvoiceScreen(props),
       PurchaseOrderScreen: () => renderers.current.PurchaseOrderScreen(),
       QuotesScreen: () => renderers.current.QuotesScreen(),
@@ -7657,6 +7665,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     if (page === "إضافة فاتورة") return <Stable.InvoiceScreen key={page} name="المبيعات" initialEditorOpen accessToken={authSession?.localUser ? (authSession.remoteStaff ? authSession.token : authSession.deviceOwner ? authSession.deviceToken || "" : "") : authSession?.token || authSession?.deviceToken || ""} />;
     if (page === "المبيعات" || page === "المشتريات" || page === "مرتجع مبيعات" || page === "مرتجع مشتريات") return <Stable.InvoiceScreen name={page} accessToken={authSession?.localUser ? (authSession.remoteStaff ? authSession.token : authSession.deviceOwner ? authSession.deviceToken || "" : "") : authSession?.token || authSession?.deviceToken || ""} />;
     if (page === "السداد") return <Stable.VoucherScreen />;
+    if (page === "مدفوعات الموردين") return <Stable.SupplierPaymentScreen />;
     if (page === "إضافة عملية دفع عميل") return <Stable.CustomerPaymentScreen />;
     if (page === "المنتجات") return <Stable.ItemsScreen />;
     if (page === "الموردون") return <Stable.SupplierAddScreen />;
