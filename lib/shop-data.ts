@@ -171,7 +171,7 @@ export type HRMSRecord = {
   id: string; employeeId?: string; status?: string; net?: number; month?: string; amount?: number;
   code?: string; username?: string; name?: string; nationalId?: string; phone?: string; email?: string;
   department?: string; jobTitle?: string; branchId?: string; hireDate?: string; contractType?: string; contractEnd?: string; basicSalary?: number;
-  isSeller?: boolean; commissionRate?: number; userId?: string; payrollId?: string;
+  isSeller?: boolean; commissionRate?: number; commissionToPayroll?: boolean; userId?: string; payrollId?: string;
   date?: string; checkIn?: string; checkOut?: string; lateMinutes?: number; type?: string; from?: string; to?: string; days?: number | string[]; reason?: string;
   basic?: number; allowances?: number; deductions?: number; installments?: number; monthly?: number; paid?: number; remaining?: number;
   start?: string; end?: string; graceMinutes?: number; kind?: string; interviewDate?: string; stage?: string; score?: number; evaluator?: string; notes?: string;
@@ -4263,7 +4263,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         }
         const linkedSellerIds = state.sellers.filter(seller => seller.employeeId === employee.id && seller.payrollToEmployee === true).map(seller => seller.id);
         const employeeCommissionEntries = commissionEntries.filter(entry =>
-          (String(entry.beneficiaryId || "") === employee.id || linkedSellerIds.includes(String(entry.beneficiaryId || ""))) &&
+          ((employee.isSeller === true && employee.commissionToPayroll === true && String(entry.beneficiaryId || "") === employee.id) || linkedSellerIds.includes(String(entry.beneficiaryId || ""))) &&
           (["مستحقة", "معتمدة"].includes(String(entry.status || "")) || (entry.kind === "return" && entry.status === "معلقة")) &&
           !entry.payoutExpenseId && !entry.payrollId
         );
