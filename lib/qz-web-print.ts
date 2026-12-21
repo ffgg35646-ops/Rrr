@@ -22,7 +22,7 @@ type QzApi = {
 };
 declare global { interface Window { qz?: QzApi; } }
 
-const QZ_SCRIPT = "https://cdn.jsdelivr.net/npm/qz-tray@2.3.0/qz-tray.js";
+const QZ_SCRIPT = "https://qz.io/api/qz-tray.js";
 const WEB_QUEUE_KEY = "rrr.qz-print-queue.v1";
 const WEB_QUEUE_RECENT_KEY = "rrr.qz-print-recent.v1";
 let scriptPromise: Promise<QzApi | null> | null = null;
