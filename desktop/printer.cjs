@@ -278,7 +278,7 @@ function pagePrintCss(settings) {
 
 async function preparePageForPrinting(contents, settings) {
   const css = pagePrintCss(settings);
-  const headerText = [settings.shopName, settings.address, settings.phone, settings.taxNumber ? "الرقم الضريبي: " + settings.taxNumber : ""].filter(Boolean).join("\n");
+  const headerText = [settings.isCopy ? "نسخة" : "", settings.shopName, settings.address, settings.phone, settings.taxNumber ? "الرقم الضريبي: " + settings.taxNumber : ""].filter(Boolean).join("\n");
   const footerText = [settings.returnPolicy, settings.footer].filter(Boolean).join("\n");
   const payload = JSON.stringify({ css, headerText, footerText, purpose: settings.purpose, qrDataUrl: settings.qrDataUrl });
   await contents.executeJavaScript("(" + function (config) {
