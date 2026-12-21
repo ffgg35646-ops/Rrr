@@ -2990,7 +2990,9 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       const activePosDevice = Array.isArray(posSettings.devices)
         ? (posSettings.devices as Array<{id:string;active?:boolean;autoOpenDrawer?:boolean}>).find((device) => device.id === activeShift.deviceId && device.active !== false)
         : undefined;
-      if (paidCash && activePosDevice?.autoOpenDrawer === true && activeShift.deviceId) {
+      let globalDrawerAuto = false;
+      try { globalDrawerAuto = JSON.parse(window.localStorage.getItem("rrr.print-profile.v1") || "{}").drawerAuto === true; } catch {}
+      if (paidCash && (activePosDevice?.autoOpenDrawer === true || globalDrawerAuto) && activeShift.deviceId) {
         const desktopBridge = (window as Window & { rrrDesktop?: { openCashDrawer?: (payload: {printerName?:string}) => Promise<{ok:boolean;error?:string}> } }).rrrDesktop;
         let mappedPrinter = "";
         try {
@@ -3006,9 +3008,12 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         }
       }
       setReceiptDraft(invoice);
-      const shouldShowReceipt = posSettings.showInvoiceAfterCreate === true || posSettings.printAfterCreate !== false;
+      let savedPrintProfile: Record<string, unknown> = {};
+      try { savedPrintProfile = JSON.parse(window.localStorage.getItem("rrr.print-profile.v1") || "{}"); } catch {}
+      const previewBeforePrint = savedPrintProfile.preview === true;
+      const shouldShowReceipt = posSettings.showInvoiceAfterCreate === true || posSettings.printAfterCreate !== false || previewBeforePrint;
       setReceiptId(shouldShowReceipt ? invoice.id : "");
-      setPendingPrint(posSettings.printAfterCreate !== false);
+      setPendingPrint(posSettings.printAfterCreate !== false && savedPrintProfile.autoPrint !== false && !previewBeforePrint);
       setCarts((old) => old.map((x, i) => i === at ? blank() : x));
       setPayOpen(false);
       feedback("تم تسجيل فاتورة البيع وتحديث المخزون والحسابات.");
@@ -7067,6 +7072,8 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const [itemId, setItemId] = useState(activeItems[0]?.id || "");
     const [variantId, setVariantId] = useState("");
     const [copies, setCopies] = useState("4");
+    const [expiryDate, setExpiryDate] = useState("");
+    const [includeExpiry, setIncludeExpiry] = useState(false);
     const item = snapshot.items.find((x) => x.id === itemId);
     const variants = item?.variants?.filter((variant) => !variant.off) || [];
     const variant = variants.find((entry) => entry.id === variantId);
@@ -7078,9 +7085,11 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         <Field label="المنتج"><SelectInput value={itemId} onChange={(e) => { setItemId(e.target.value); setVariantId(""); }}>{activeItems.map((x) => <option key={x.id} value={x.id}>{x.n}</option>)}</SelectInput></Field>
         {variants.length > 0 && <Field label="المقاس واللون"><SelectInput value={variantId} onChange={(e) => setVariantId(e.target.value)}><option value="">باركود المنتج الرئيسي</option>{variants.map((entry) => <option key={entry.id} value={entry.id}>{entry.color} · {entry.size} · {entry.model || "بدون موديل"} · {entry.bar}</option>)}</SelectInput></Field>}
         <Field label="عدد الملصقات"><TextInput type="number" min="1" max="100" value={copies} onChange={(e) => setCopies(e.target.value)} /></Field>
+        <Field label="تاريخ الصلاحية"><TextInput type="date" value={expiryDate} onChange={(e) => { setExpiryDate(e.target.value); setIncludeExpiry(Boolean(e.target.value)); }} /></Field>
+        <label className="erp-inline-check"><input type="checkbox" checked={includeExpiry} onChange={(e) => setIncludeExpiry(e.target.checked)} /> إظهار تاريخ الصلاحية على الملصق</label>
         <div className="erp-form-actions no-print"><Action onClick={() => void printDocument("label")} disabled={!barcode}>طباعة الملصقات</Action></div>
       </div>
-      <div className="erp-labels">{item && barcode && Array.from({ length: Math.min(100, Math.max(1, Number(copies) || 1)) }, (_, i) => <div className="erp-barcode-label" key={i}><b>{labelName}</b><strong>{formatMoney(price)}</strong><BarcodePattern value={barcode} /><small>{barcode}</small></div>)}</div>
+      <div className="erp-labels" data-print-purpose="label">{item && barcode && Array.from({ length: Math.min(100, Math.max(1, Number(copies) || 1)) }, (_, i) => <div className="erp-barcode-label" key={i}><b>{snapshot.name}</b><b>{labelName}</b><strong>{formatMoney(price)}</strong><BarcodePattern value={barcode} /><small>{barcode}</small>{includeExpiry && <small>الصلاحية: {expiryDate || "—"}</small>}</div>)}</div>
       {item && !barcode && <div className="erp-message warning">لا يوجد باركود لهذا المنتج؛ أضف باركودًا قبل الطباعة.</div>}
     </Panel>;
   }
