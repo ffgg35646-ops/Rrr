@@ -188,7 +188,7 @@ async function pumpWebQueue() {
       const config = qz.configs.create(job.printerName, { copies: job.copies, margins: 0, scaleContent: true });
       const printData: Array<Record<string, unknown>> = [{ type: "pixel", format: "html", flavor: "plain", data: job.html }];
       if (job.autoCut && job.purpose === "receipt") {
-        printData.push({ type: "raw", format: "command", flavor: "plain", data: "\\x1d\\x56\\x00" });
+        printData.push({ type: "raw", format: "command", flavor: "plain", data: "\x1d\x56\x00" });
       }
       await qz.print(config, printData);
       writeWebQueue(readWebQueue().filter((entry) => entry.id !== job.id));
