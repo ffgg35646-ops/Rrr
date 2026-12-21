@@ -2407,14 +2407,14 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const item = payload.item as ShopItem;
       if (!item || !String(item.n || "").trim() || !String(item.code || "").trim()) throw new Error("اسم الصنف والكود مطلوبان.");
       const kind = item.kind === "service" || item.kind === "composite" ? item.kind : "stock";
-      const variants = Array.isArray(item.variants) ? item.variants : [];
-      const units = Array.isArray(item.units) ? item.units : [];
+      let variants = Array.isArray(item.variants) ? item.variants.map((entry) => ({ ...entry })) : [];
+      let units = Array.isArray(item.units) ? item.units.map((entry) => ({ ...entry })) : [];
       const components = Array.isArray(item.components) ? item.components : [];
       const previousItem = state.items.find((entry) => entry.id === String(item.id || ""));
       const barcodePool = new Set(state.items.filter((entry) => entry.id !== String(item.id || "")).flatMap((entry) => [
         entry.bar, ...(entry.variants || []).map((variant) => variant.bar), ...(entry.units || []).map((unit) => unit.barcode)
       ]).filter(Boolean).map(String));
-      const primaryBarcode = primaryBarcode.trim() || (kind === "stock" ? nextInternalEan13(barcodePool) : "");
+      const primaryBarcode = String(item.bar || "").trim() || (kind === "stock" ? nextInternalEan13(barcodePool) : "");
       if (kind === "stock") {
         units = units.map((unit) => ({ ...unit, barcode: String(unit.barcode || "").trim() || nextInternalEan13(barcodePool) }));
         variants = variants.map((variant) => ({ ...variant, bar: String(variant.bar || "").trim() || nextInternalEan13(barcodePool) }));
