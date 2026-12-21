@@ -1018,12 +1018,10 @@ test("business management is a selectable domain inside the specialized-systems 
   assert.doesNotMatch(catalog, /"إدارة الأعمال": \[/);
   assert.match(catalog, /"الأنظمة المتخصصة": \[[^\]]*"إدارة العملاء والصفقات"/s);
   assert.doesNotMatch(app, /"إدارة الأعمال": \[/);
-  assert.match(app, /group !== "الأنظمة المتخصصة" \\|\\| domainPageIds\\.has\\(page\\.id\\)/);
+  assert.match(app, /group !== "الأنظمة المتخصصة" \|\| domainPageIds\.has\(page\.id\)/);
   assert.doesNotMatch(app, /showBusinessManagementNavigation|businessManagementPages/);
-  assert.match(app, /"الموارد البشرية": \\["نظام إدارة الموارد البشرية \\(HRMS\\)"\\]/);
+  assert.match(app, /"الموارد البشرية": \["نظام إدارة الموارد البشرية \(HRMS\)"\]/);
   assert.match(app, /domainPageIds\.has\("page:" \+ system\.targetPage\)/);
-  assert.match(app, /showBusinessManagementNavigation = auth\.user\.businessDomainKey === "business-management"/);
-  assert.match(app, /businessManagementPages\.includes\(page\.targetPage\)/);
   assert.match(app, /setActivePage\(selectedDomain\?\.targetPage \|\| "الرئيسية"\)/);
 });
 
