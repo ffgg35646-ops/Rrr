@@ -213,6 +213,12 @@ function queueSafeSettings(value) {
   const source = value && typeof value === "object" ? value : {};
   const paper = ["58", "80", "A4"].includes(String(source.paper)) ? String(source.paper) : "80";
   const font = ["Arial", "Tahoma", "Segoe UI"].includes(String(source.fontFamily)) ? String(source.fontFamily) : "Arial";
+  const requestedPageSize = source.pageSize;
+  const pageSize = typeof requestedPageSize === "string" && /^[A-Za-z0-9_-]{1,16}$/.test(requestedPageSize)
+    ? requestedPageSize
+    : requestedPageSize && typeof requestedPageSize === "object"
+      ? { width: number(requestedPageSize.width, 210000, 1000, 2000000), height: number(requestedPageSize.height, 297000, 1000, 2000000) }
+      : null;
   const number = (value, fallback, min, max) => {
     const parsed = Number(value);
     return Number.isFinite(parsed) ? Math.min(max, Math.max(min, parsed)) : fallback;
