@@ -338,7 +338,7 @@ const EAN_PARITY = ["LLLLLL","LLGLGG","LLGGLG","LLGGGL","LGLLGG","LGGLLG","LGGGL
 function BarcodePattern({ value }: { value: string }) {
   const digits = value.replace(/[^0-9]/g, "");
   let pattern = "";
-  if (/^\\d{13}$/.test(digits)) {
+  if (/^\d{13}$/.test(digits)) {
     const parity = EAN_PARITY[Number(digits[0])];
     pattern = "101";
     for (let index = 0; index < 6; index++) {
@@ -358,7 +358,7 @@ function BarcodePattern({ value }: { value: string }) {
   const bars: Array<{ x: number; width: number }> = [];
   [...pattern].forEach((bit, index) => { if (bit === "1") bars.push({ x: index, width: 1 }); });
   const totalWidth = pattern.length;
-  return <div className="erp-barcode-lines" role="img" aria-label={"باركود " + (/^\\d{13}$/.test(digits) ? "EAN-13 " : "Code 39 ") + value}>
+  return <div className="erp-barcode-lines" role="img" aria-label={"باركود " + (/^\d{13}$/.test(digits) ? "EAN-13 " : "Code 39 ") + value}>
     <svg width="100%" height="34" viewBox={"0 0 " + totalWidth + " 40"} preserveAspectRatio="none" shapeRendering="crispEdges" aria-hidden="true">
       <rect x="0" y="0" width={totalWidth} height="40" fill="#fff" />
       {bars.map((bar, index) => <rect key={index} x={bar.x} y="0" width={bar.width} height="40" fill="#101010" />)}
@@ -572,7 +572,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         <form className="erp-form-grid" onSubmit={save}>
           <Field label="كود المنتج (تلقائي)"><TextInput value={form.code} readOnly aria-readonly="true" /></Field>
           <Field label="اسم المنتج"><TextInput value={form.n} onChange={(e) => set("n", e.target.value)} required /></Field>
-          <Field label="الباركود (أرقام)"><TextInput value={form.bar} onChange={(e) => set("bar", e.target.value)} inputMode="numeric" required={form.kind !== "service"} /></Field>
+          <Field label="باركود المصنع (اختياري)"><TextInput value={form.bar} onChange={(e) => set("bar", e.target.value.replace(/[^0-9]/g, ""))} inputMode="numeric" placeholder="اتركه فارغًا للتوليد التلقائي" /></Field>
           <Field label="نوع المنتج"><SelectInput value={form.kind || "stock"} onChange={(e) => set("kind", e.target.value)}><option value="stock">منتج مخزني</option><option value="service">خدمة غير مخزنية</option><option value="composite">منتج مجمع</option></SelectInput></Field>
           {Array.isArray(snapshot.systemSettings.productLists) && snapshot.systemSettings.productLists.length > 0 && <Field label="قائمة المنتجات المرتبطة"><SelectInput value={String(form.productList || getBranchProductList(snapshot, branchId))} onChange={(event) => set("productList", event.target.value)}><option value="">بدون قائمة محددة</option>{snapshot.systemSettings.productLists.map((list) => <option key={list} value={list}>{list}</option>)}</SelectInput></Field>}
           <Field label="القسم">
@@ -636,7 +636,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
               <Field label="الموديل"><TextInput value={variant.model} onChange={(event) => updateVariant(index, "model", event.target.value)} /></Field>
               <Field label="الموسم"><TextInput value={variant.season} onChange={(event) => updateVariant(index, "season", event.target.value)} /></Field>
               <Field label="كود المتغير"><TextInput value={variant.code} onChange={(event) => updateVariant(index, "code", event.target.value)} required /></Field>
-              <Field label="باركود المتغير"><TextInput value={variant.bar} onChange={(event) => updateVariant(index, "bar", event.target.value)} inputMode="numeric" required /></Field>
+              <Field label="باركود المتغير (اختياري)"><TextInput value={variant.bar} onChange={(event) => updateVariant(index, "bar", event.target.value.replace(/[^0-9]/g, ""))} inputMode="numeric" placeholder="توليد تلقائي عند الحفظ" /></Field>
               {canViewPurchaseCost&&<Field label="سعر الشراء"><TextInput type="number" min="0" step="0.01" value={variant.cost} onChange={(event) => updateVariant(index, "cost", Number(event.target.value))} /></Field>}
               <Field label="سعر البيع"><TextInput type="number" min="0" step="0.01" value={variant.price} onChange={(event) => updateVariant(index, "price", Number(event.target.value))} /></Field>
               <Field label="أقل سعر بيع"><TextInput type="number" min="0" step="0.01" value={variant.minimumSalePrice || 0} onChange={(event) => updateVariant(index, "minimumSalePrice", Number(event.target.value))} /></Field>
