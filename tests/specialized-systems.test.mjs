@@ -80,7 +80,9 @@ test("cashier and clothing remain available as distinct specialized entries with
   assert.match(app, /"نظام إدارة الملابس"/);
   assert.match(guide, /name: "نظام الكاشير"/);
   assert.match(guide, /name: "نظام إدارة الملابس"/);
-  assert.ok(workspace.includes('page === "نقاط البيع") return <Stable.PosScreen />;'));
+  assert.match(workspace, /page === "نظام الكاشير" \|\| page === "نقاط البيع" \|\| page === "الكاشير"\) return <Stable\.PosScreen \/>;/);
+  const posScreen = workspace.slice(workspace.indexOf("function PosScreen()"), workspace.indexOf("function ShiftScreen()"));
+  assert.ok(posScreen.indexOf("const [branchId, setBranchId]") < posScreen.indexOf("const blank = (): Cart"), "cashier branch state must initialize before the first cart reads it");
   assert.ok(workspace.includes('page === "إدارة نشاط الملابس" || page === "نظام إدارة الملابس") return <CommerceOperationsScreen snapshot={snapshot} onCommit={onCommit} onNavigate={onNavigate || (() => undefined)} viewMode="management" sourceSystem="clothing-commerce" businessLabel="محل الملابس" />;'));
   assert.doesNotMatch(catalog, /"الأنظمة المتخصصة": \[[^\]]*"إدارة نشاط الملابس"/s);
 });
