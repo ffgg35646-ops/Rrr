@@ -6155,7 +6155,14 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const netLineTotal = totalOf(netLines, value => value);
         const taxIncludedByLine = netLineTotal > 0 ? Number(cleanDoc.taxIncludedAmount || 0) : 0;
         const invoiceDiscountRemainder = invoiceDiscount;
-        const groups = new Map<string, { rule: Record<string, unknown>; base: number; amount: number }>();
+        const groups = new Map<string, { rule: Record<string, unknown>; base: number; amount: number; tierBase: number }>();
+        const calculateTierAmount = (baseValue: number, tiersInput: unknown, defaultRate: number) => {
+          const tiers = Array.isArray(tiersInput) ? (tiersInput as Array<{ upTo?: number | null; rate?: number }>).slice().sort((x,y) => Number(x.upTo ?? Number.MAX_SAFE_INTEGER) - Number(y.upTo ?? Number.MAX_SAFE_INTEGER)) : [];
+          if (!tiers.length) return baseValue * defaultRate / 100;
+          let remaining = baseValue, lower = 0, result = 0;
+          tiers.forEach(tier => { const upper = tier.upTo == null ? Number.POSITIVE_INFINITY : Math.max(lower, Number(tier.upTo)); const portion = Math.max(0, Math.min(remaining, upper - lower)); result += portion * Number(tier.rate ?? defaultRate) / 100; remaining -= portion; lower = upper; });
+          return result;
+        };
         cleanDoc.cart.forEach((line, index) => {
           const item = state.items.find(entry => entry.id === line.itemId);
           const lineGross = Number(line.q) * Number(line.p);
@@ -6164,19 +6171,13 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           const lineNet = Math.max(0, lineGross - lineDiscount);
           const discountShare = netLineTotal > 0 ? invoiceDiscountRemainder * lineNet / netLineTotal : 0;
           const taxShare = netLineTotal > 0 ? taxIncludedByLine * lineNet / netLineTotal : 0;
-          const base = Math.max(0, lineNet - discountShare - taxShare);
-          const applicable = matchedRules.filter(rule => String(rule.calcType || "") !== "fixed_invoice").filter(rule => {
-            const scope = String(rule.scope || "all");
-            return scope === "all" || (scope === "category" && String(rule.targetId || "") === String(item?.cat || "")) ||
-              (scope === "item" && String(rule.targetId || "") === String(item?.id || ""));
-          }).sort((a,b) => Number(a.priority || 10) - Number(b.priority || 10));
-          const rule = applicable[0];
-          if (!rule) return;
-          const calcType = String(rule.calcType || "sale_percent");
+          const base = M          const calcType = String(rule.calcType || "sale_percent");
           const profit = Math.max(0, base - Number(line.cost || item?.cost || 0) * Number(line.q || 0));
           const value = Number(rule.value || 0);
-          const tierAmount = (baseValue: number) => {
-            const tiers = Array.isArray(rule.tiers) ? (rule.tiers as Array<{ upTo?: number | null; rate?: number }>).slice().sort((x,y) => Number(x.upTo ?? Number.MAX_SAFE_INTEGER) - Number(y.upTo ?? Number.MAX_SAFE_INTEGER)) : [];
+          const amount = calcType === "sale_percent" ? base * value / 100 :
+            calcType === "profit_percent" ? profit * value / 100 :
+            calcType === "fixed_item" ? Number(line.q || 0) * value : 0;
+| null; rate?: number }>).slice().sort((x,y) => Number(x.upTo ?? Number.MAX_SAFE_INTEGER) - Number(y.upTo ?? Number.MAX_SAFE_INTEGER)) : [];
             if (!tiers.length) return baseValue * value / 100;
             let remaining = baseValue, lower = 0, result = 0;
             tiers.forEach(tier => { const upper = tier.upTo == null ? Number.POSITIVE_INFINITY : Math.max(lower, Number(tier.upTo)); const portion = Math.max(0, Math.min(remaining, upper - lower)); result += portion * Number(tier.rate ?? value) / 100; remaining -= portion; lower = upper; });
@@ -6194,7 +6195,13 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
             const item = state.items.find(entry => entry.id === line.itemId); const scope = String(rule.scope || "all");
             return scope === "all" || (scope === "category" && String(rule.targetId || "") === String(item?.cat || "")) || (scope === "item" && String(rule.targetId || "") === String(item?.id || ""));
           });
-          if (applicable) groups.set(String(rule.id), { rule, base: netBeforeTax, amount: Number(rule.value || 0) });
+          if (applicable) groups.set(String(rule.id), { rule, base: netBeforeTax, amount: Number(rule.value || 0), tierBase: netBeforeTax });
+        });
+        groups.forEach(group => {
+          const calcType = String(group.rule.calcType || "sale_percent");
+          if (calcType === "sale_percent" || calcType === "profit_percent") {
+            group.amount = roundCommission(calculateTierAmount(group.tierBase, group.rule.tiers, Number(group.rule.value || 0)));
+          }
         });
         groups.forEach(({ rule, base, amount }, ruleId) => {
           const accrualAt = String(rule.accrualAt || "sale");
