@@ -15,7 +15,7 @@ type Entry = {
   id: string; invoiceId: string; invoiceCode: string; date: string; branchId: string;
   sellerId: string; beneficiaryType: string; beneficiaryId: string; beneficiaryName: string;
   ruleId: string; ruleName: string; ruleSnapshot: Rule; baseAmount: number; amount: number;
-  accruedAmount: number; status: "معلقة" | "مستحقة" | "معتمدة" | "مدفوعة" | "ملغاة" | "مضافة للراتب";
+  accruedAmount: number; status: "معلقة" | "مستحقة" | "معتمدة" | "مدفوعة" | "ملغاة" | "مضافة للراتب" | "مخصومة من مستحق لاحق";
   kind?: "sale" | "return"; sourceEntryId?: string; payoutExpenseId?: string; payrollId?: string;
 };
 type Props = { snapshot: ShopSnapshot; onCommit: (type: string, payload: Record<string, unknown>) => Promise<void>; selectedBranchId?: string; username?: string };
@@ -75,6 +75,8 @@ export default function CommissionManagementScreen({ snapshot, onCommit, selecte
       (draft.calcType?.includes("percent") && value > 100) || (draft.scope !== "all" && !draft.targetId)) {
       setMessage("راجع اسم القاعدة والمستفيد والنسبة أو المبلغ ونطاق التطبيق."); return;
     }
+    const beneficiaryName = selectedPerson?.name || String(draft.beneficiaryName || "").trim();
+    const beneficiaryId = String(draft.beneficiaryId || ("manual:" + beneficiaryName));
     const rule: Rule = {
       id: editingRuleId || id(), name, beneficiaryType: draft.beneficiaryType as Rule["beneficiaryType"],
       beneficiaryId, beneficiaryName,
@@ -113,7 +115,7 @@ export default function CommissionManagementScreen({ snapshot, onCommit, selecte
   };
   return <div className="space-y-5" dir="rtl">
     <div className="erp-page-title"><div><span>إدارة المستحقات</span><h2>العمولات</h2><small>مين يستحق عمولة، قيمتها، وهل تم صرفها؟</small></div>
-      <button type="button" className="erp-action primary" onClick={() => { setDraft({ ...emptyRule(), branchId: selectedBranchId }); setEditingRuleId(""); setShowForm(true); setTab("rules"); }}>إضافة عمولة</button>
+      <button type="button" className="erp-action primary" onClick={() => { setDraft({ ...emptyRule(), branchId: selectedBranchId }); setTierLimit(""); setTierRate(""); setEditingRuleId(""); setShowForm(true); setTab("rules"); }}>إضافة عمولة</button>
     </div>
     <div className="flex flex-wrap gap-2">
       <button className={"erp-action " + (tab === "tracking" ? "primary" : "secondary")} onClick={() => setTab("tracking")}>متابعة العمولات</button>
@@ -151,7 +153,7 @@ export default function CommissionManagementScreen({ snapshot, onCommit, selecte
           <label className="erp-field"><span>إلى تاريخ</span><input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
           <label className="erp-field"><span>الفرع</span><select value={branch} onChange={e => setBranch(e.target.value)}><option value="all">كل الفروع</option>{snapshot.branches.map(x => <option key={x.id} value={x.id}>{x.n}</option>)}</select></label>
           <label className="erp-field"><span>البائع / المستفيد</span><select value={beneficiary} onChange={e => setBeneficiary(e.target.value)}><option value="all">الكل</option>{beneficiaries.map(([id,name]) => <option key={id} value={id}>{name}</option>)}</select></label>
-          <label className="erp-field"><span>الحالة</span><select value={status} onChange={e => setStatus(e.target.value)}><option value="all">كل الحالات</option>{["معلقة","مستحقة","معتمدة","مدفوعة","مضافة للراتب","ملغاة"].map(x => <option key={x}>{x}</option>)}</select></label>
+          <label className="erp-field"><span>الحالة</span><select value={status} onChange={e => setStatus(e.target.value)}><option value="all">كل الحالات</option>{["معلقة","مستحقة","معتمدة","مدفوعة","مضافة للراتب","مخصومة من مستحق لاحق","ملغاة"].map(x => <option key={x}>{x}</option>)}</select></label>
         </div>
         <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>المستفيد</th><th>رقم الفاتورة</th><th>التاريخ</th><th>قيمة البيع الصافية</th><th>القاعدة</th><th>العمولة</th><th>الحالة</th></tr></thead><tbody>{filtered.map(entry => <tr key={entry.id}><td>{entry.beneficiaryName}</td><td>{entry.invoiceCode || (entry.kind === "return" ? "تسوية مرتجع" : "—")}</td><td>{entry.date}</td><td>{fmt(entry.baseAmount)}</td><td>{entry.ruleName}</td><td>{fmt(entry.amount)}</td><td>{entry.status}</td></tr>)}{!filtered.length && <tr><td colSpan={7} className="erp-empty">لا توجد عمولات مطابقة للفلاتر المحددة.</td></tr>}</tbody></table></div>
       </section>
