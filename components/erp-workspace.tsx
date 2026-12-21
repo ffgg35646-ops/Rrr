@@ -886,6 +886,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
     const [contacts, setContacts] = useState<Array<{ name: string; phone: string; email: string }>>([]);
     const [customValues, setCustomValues] = useState<Record<string, string>>({});
     const customFields = customPartyFields.filter((field) => field.entity === "العملاء" || field.entity === "العملاء والموردون");
+    const customerNoun = usePageText("العميل");
     const [customerSearch, setCustomerSearch] = useState("");
     const [customerStatus, setCustomerStatus] = useState("all");
     const [customerPage, setCustomerPage] = useState(1);
@@ -901,7 +902,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
     const visibleCustomers = filteredCustomers.slice((customerPage - 1) * customerPageSize, customerPage * customerPageSize);
     useEffect(() => { if (customerPage > customerPageCount) setCustomerPage(customerPageCount); }, [customerPage, customerPageCount]);
     const removeCustomer = async (party: (typeof customerRows)[number]) => {
-      if (!window.confirm("حذف " + usePageText("العميل") + " نهائيًا: " + party.n + "؟ لا يمكن التراجع عن هذا الإجراء.")) return;
+      if (!window.confirm("حذف " + customerNoun + " نهائيًا: " + party.n + "؟ لا يمكن التراجع عن هذا الإجراء.")) return;
       await run("party.delete", { partyId: party.id });
     };
     const [saving, setSaving] = useState(false);
@@ -919,7 +920,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
     });
     const save = async (event: FormEvent) => {
       event.preventDefault();
-      if (!draft.name.trim()) return feedback("اسم " + usePageText("العميل") + " مطلوب.", "error");
+      if (!draft.name.trim()) return feedback("اسم " + customerNoun + " مطلوب.", "error");
       if (files.some((file) => file.size > 2 * 1024 * 1024) || files.reduce((total, file) => total + file.size, 0) > 5 * 1024 * 1024) {
         return feedback("الحد الأقصى للمرفق الواحد 2 ميجابايت وإجمالي المرفقات 5 ميجابايت.", "error");
       }
@@ -948,7 +949,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
     };
     return <>
     <Panel title="العملاء" hint={filteredCustomers.length.toLocaleString("ar-EG") + " سجل"}>
-      <div className="erp-form-actions"><Action type="button" onClick={() => { reset(); setCustomerFormOpen(true); }}>+ إضافة {usePageText("العميل")}</Action></div>
+      <div className="erp-form-actions"><Action type="button" onClick={() => { reset(); setCustomerFormOpen(true); }}>+ إضافة {customerNoun}</Action></div>
     </Panel>
     {customerFormOpen && <Panel title="إضافة عميل" hint="إدخال بيانات العميل وحفظها محليًا">
       <form className="supplier-form" onSubmit={save}>
