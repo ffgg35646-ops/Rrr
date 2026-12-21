@@ -17,7 +17,7 @@ import LicenseGate, { type LicenseStatus } from "@/components/license-gate";
 import LicenseHomeCard from "@/components/license-home-card";
 import { licenseApiUrl, LICENSE_SERVER_BASE_URL } from "@/lib/license-server";
 import { DEFAULT_PLATFORM_CATALOG, normalisePlatformCatalog, pagesForDomain, type PlatformCatalog } from "@/lib/platform-catalog";
-import { getBusinessTerminology, getBusinessTerminologyOverrides } from "@/lib/business-terminology";
+import { getBusinessNavigationLabel, getBusinessTerminology, getBusinessTerminologyOverrides } from "@/lib/business-terminology";
 
 const PAGE_ICONS: Record<string, string> = {
   "الرئيسية": "⌂", "إضافة فاتورة": "🧾", "إضافة طلب شراء": "🛍️", "عروض الأسعار": "📑",
@@ -2015,8 +2015,9 @@ export default function HomePage() {
   const activeDomainPageLabels = activeDomainConfiguration?.pageLabels || {};
   const activeDomainTerminology = getBusinessTerminologyOverrides(auth.user.businessDomainKey || "other-business");
   const hidePointOfSale = getBusinessTerminology(auth.user.businessDomainKey || "other-business").pointOfSale === null;
-  const pageLabelForActiveDomain = (pageId: string, defaultLabel: string) =>
-    activeDomainPageLabels[pageId]?.trim() || activeDomainTerminology[defaultLabel] || defaultLabel;
+  const activeBusinessDomainKey = auth.user.businessDomainKey || "other-business";
+  const pageLabelForActiveDomain = (pageId: string, defaultLabel: string, pageTarget = defaultLabel) =>
+    activeDomainPageLabels[pageId]?.trim() || getBusinessNavigationLabel(activeBusinessDomainKey, pageTarget, defaultLabel);
   const rawDomainPageIds = pagesForDomain(platformCatalog, auth.user.businessDomainKey || "", auth.user.businessDomainName || "");
   const pageAliases: Record<string, string[]> = {
     "المزامنة": ["مركز المزامنة", "ربط الجهاز والمزامنة"],
@@ -2032,6 +2033,10 @@ export default function HomePage() {
     )
   ]);
   const domainPages = platformCatalog.pages.filter(page => page.enabled && (page.targetPage === "ملاحظاتي" || isPrivilegedPageUser || domainPageIds.has(page.id)) && !(hidePointOfSale && page.targetPage === "نقاط البيع"));
+  const activePageNavigationEntry = domainPages.find(entry => entry.targetPage === activePage);
+  const activePageLabel = activePageNavigationEntry
+    ? pageLabelForActiveDomain(activePageNavigationEntry.id, activePageNavigationEntry.label, activePageNavigationEntry.targetPage)
+    : activePage;
   const roleDefinition = pageRoleAccess ? snapshot.systemSettings.roles.find(role => role.name === pageRoleAccess.roleName) : undefined;
   const roleAllowsPage = (page: string) => {
     if (page === "سجل العمليات" && !isPrivilegedPageUser) return false;
@@ -2063,9 +2068,9 @@ export default function HomePage() {
       page.group === group &&
       (group !== "الأنظمة المتخصصة" || domainPageIds.has(page.id)) &&
       (MENU[group]?.includes(page.targetPage) || page.id.startsWith("custom-page:")) &&
-      pageLabelForActiveDomain(page.id, page.label).toLocaleLowerCase().includes(navSearch.trim().toLocaleLowerCase()) &&
+      pageLabelForActiveDomain(page.id, page.label, page.targetPage).toLocaleLowerCase().includes(navSearch.trim().toLocaleLowerCase()) &&
       (page.targetPage.startsWith("external:") || roleAllowsPage(page.targetPage))
-    ).map(page => ({ ...page, label: pageLabelForActiveDomain(page.id, page.label), icon: page.icon || pageIcon(page.label, page.group) }))
+    ).map(page => ({ ...page, label: pageLabelForActiveDomain(page.id, page.label, page.targetPage), icon: page.icon || pageIcon(page.label, page.group) }))
       .sort((left, right) => (left.sortOrder ?? 0) - (right.sortOrder ?? 0))
   })).filter(entry => entry.items.length > 0);
   const allowedBusinessSystemKeys = platformCatalog.systems
@@ -2422,12 +2427,9 @@ export default function HomePage() {
                 onSetMode={changeSyncMode}
               />
             ) : (
-              <ErpWorkspace key={activePage + ":" + (selectedBranch?.id || "")} selectedBranchId={selectedBranch?.id || ""} page={activePage} textOverrides={{
+              <ErpWorkspace key={activePage + ":" + (selectedBranch?.id || "")} selectedBranchId={selectedBranch?.id || ""} page={activePage} pageLabel={activePageLabel} textOverrides={{
                 ...getBusinessTerminologyOverrides(auth.user.businessDomainKey || "other-business"),
                 ...(platformCatalog.pages.find(entry => entry.targetPage === activePage)?.contentLabels || {}),
-                ...(domainPages.find(entry => entry.targetPage === activePage) && activeDomainPageLabels[domainPages.find(entry => entry.targetPage === activePage)!.id]?.trim()
-                  ? { [activePage]: activeDomainPageLabels[domainPages.find(entry => entry.targetPage === activePage)!.id].trim() }
-                  : {})
               }} snapshot={{ ...snapshot, businessStoreName: snapshot.businessStoreName || auth.user.businessStoreName, businessSpecialization: snapshot.businessSpecialization || auth.user.businessSpecialization }} onCommit={commitOperation} allowedSystemKeys={allowedBusinessSystemKeys} allowedPages={platformCatalog.pages.filter(page => page.enabled && (domainPageIds.has(page.id) || page.targetPage === "ملاحظاتي") && !(hidePointOfSale && page.targetPage === "نقاط البيع") && !page.targetPage.startsWith("external:")).map(page => page.targetPage)} userRole={auth.user.role} username={auth.user.username} authSession={auth} onAuthSessionUpdate={(next) => { setAuth(next); void refreshSyncMode(next); }} onNavigate={(nextPage) => setActivePage(nextPage)} onLoadAudit={loadAuditEvents} />
             )}
           </main>
