@@ -68,7 +68,7 @@ export async function POST(request: Request) {
 
     const role = String(user.role || "").trim().toLowerCase();
     const privileged = role === "owner" || role === "admin" || session?.legacyOwner === true;
-    const state = await db.collection("shop_state").findOne(
+    const state = await db.collection<{ _id: string; snapshot?: unknown }>("shop_state").findOne(
       { _id: storeId },
       { projection: { snapshot: 1 } }
     );
