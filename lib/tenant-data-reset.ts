@@ -60,7 +60,8 @@ export async function resetTenantForBusinessDomainChange(input: {
         ? await states.findOne({ _id: "main" }, { session: mongoSession })
         : null;
       const previous = current || legacyCurrent;
-      const oldVersion = Number(previous?.version || 1);
+      const previousMarker = await db.collection<{ _id: string; version?: number }>("data_reset_markers").findOne({ _id: oldStoreId }, { session: mongoSession });
+      const oldVersion = Math.max(Number(previous?.version || 1), Number(previousMarker?.version || 0));
       nextVersion = nextDataResetVersion(oldVersion);
       resetSnapshot = {
         ...createDefaultSnapshot(),
