@@ -9,7 +9,7 @@ const [app, workspace, styles, catalogue] = await Promise.all([
   readFile(new URL("../lib/platform-catalog.ts", import.meta.url), "utf8")
 ]);
 
-test("cashier route opens the POS screen and scanner resolves product, variant, unit and scale barcodes", () => {
+test("cashier route opens POS and scanner resolves product, variant, unit and scale barcodes", () => {
   assert.match(workspace, /if \(page === "نظام الكاشير"\) return <Stable\.PosScreen \/>/);
   assert.match(workspace, /const scanPosBarcode = \(rawValue: string\)/);
   assert.match(workspace, /parseScaleBarcode\(code, posSettings/);
@@ -19,7 +19,7 @@ test("cashier route opens the POS screen and scanner resolves product, variant, 
   assert.match(workspace, /setUnknownBarcode\(code\)/);
 });
 
-test("supplier list and add-supplier page are in the main purchases navigation with role aliases", () => {
+test("supplier list and add-supplier page are in purchases navigation with legacy role aliases", () => {
   assert.match(app, /"المشتريات": \[[^\]]*"الموردون"[^\]]*"إضافة مورد"/);
   assert.match(app, /"الموردون": \[[^\]]*"المشتريات"/);
   assert.match(app, /"إضافة مورد": \[[^\]]*"الموردون"/);
@@ -28,7 +28,7 @@ test("supplier list and add-supplier page are in the main purchases navigation w
   assert.match(workspace, /if \(page === "إضافة مورد"\) return <Stable\.SupplierAddScreen initialFormOpen \/>/);
 });
 
-test("finance screens share one workspace frame and the closed-period UI offers controlled reopen", () => {
+test("finance screens share one workspace frame and closed-period UI supports manager reopening", () => {
   assert.match(workspace, /function FinanceWorkspaceFrame/);
   assert.match(workspace, /<FinanceWorkspaceFrame title=\{pageLabel \|\| page\}/);
   assert.match(workspace, /case "finance\.period\.reopen"/);

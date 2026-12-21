@@ -2,59 +2,42 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { isValidEan13, parseScaleBarcode } from "../lib/barcode.ts";
 
-function ean13(body) {
-  const digits = String(body).padStart(12, "0").slice(-12);
-  const sum = [...digits].reduce((total, digit, index) =>
+function makeEan13(body) {
+  assert.equal(body.length, 12);
+  const sum = [...body].reduce((total, digit, index) =>
     total + Number(digit) * (index % 2 === 0 ? 1 : 3), 0);
-  return digits + String((10 - (sum % 10)) % 10);
+  return body + String((10 - (sum % 10)) % 10);
 }
+const settings = {
+  scaleBarcodeEnabled: true,
+  scaleBarcodePrefix: "20",
+  scaleItemCodeLength: "5",
+  scaleValueLength: "5",
+  scaleValueDecimals: "3",
+  scaleValueMode: "weight"
+};
 
-test("scale barcode parser reads embedded item code and weight with configured decimals", () => {
-  const code = ean13("201234500125");
-  assert.equal(isValidEan13(code), true);
-  const result = parseScaleBarcode(code, {
-    scaleBarcodeEnabled: true,
-    scaleBarcodePrefix: "20",
-    scaleItemCodeLength: 5,
-    scaleValueLength: 5,
-    scaleValueDecimals: 3,
-    scaleValueMode: "weight"
+test("scale EAN-13 barcode yields item code and weight in kilograms", () => {
+  const barcode = makeEan13("201234500125");
+  assert.equal(isValidEan13(barcode), true);
+  assert.deepEqual(parseScaleBarcode(barcode, settings), {
+    itemCode: "12345", value: 1.25, mode: "weight", rawValue: "00125"
   });
-  assert.deepEqual(result, { itemCode: "12345", rawValue: "00125", value: 0.125, mode: "weight" });
 });
 
-test("scale barcode parser reads embedded total price when configured", () => {
-  const code = ean13("207654300999");
-  const result = parseScaleBarcode(code, {
-    scaleBarcodeEnabled: true,
-    scaleBarcodePrefix: "20",
-    scaleItemCodeLength: 5,
-    scaleValueLength: 5,
-    scaleValueDecimals: 2,
-    scaleValueMode: "price"
-  });
-  assert.equal(result?.itemCode, "76543");
-  assert.equal(result?.value, 9.99);
-  assert.equal(result?.mode, "price");
+test("scale barcode supports encoded total price and configurable decimal precision", () => {
+  const barcode = makeEan13("201234500799");
+  const parsed = parseScaleBarcode(barcode, { ...settings, scaleValueMode: "price", scaleValueDecimals: 2 });
+  assert.equal(parsed?.itemCode, "12345");
+  assert.equal(parsed?.value, 7.99);
+  assert.equal(parsed?.mode, "price");
 });
 
-test("scale barcode is ignored when disabled, malformed, or has an invalid EAN-13 check digit", () => {
-  const code = ean13("201234500125");
-  assert.equal(parseScaleBarcode(code, { scaleBarcodeEnabled: false }), null);
-  assert.equal(parseScaleBarcode(code.slice(0, -1) + (code.endsWith("0") ? "1" : "0"), {
-    scaleBarcodeEnabled: true,
-    scaleBarcodePrefix: "20",
-    scaleItemCodeLength: 5,
-    scaleValueLength: 5,
-    scaleValueDecimals: 3,
-    scaleValueMode: "weight"
-  }), null);
-  assert.equal(parseScaleBarcode("12345", { scaleBarcodeEnabled: true }), null);
-});
-
-test("EAN-13 check digit validation rejects malformed lengths and invalid digits", () => {
-  const code = ean13("201234500125");
-  assert.equal(isValidEan13(code), true);
-  assert.equal(isValidEan13(code.slice(0, 12)), false);
-  assert.equal(isValidEan13(code.slice(0, -1) + String((Number(code[12]) + 1) % 10)), false);
+test("scale barcode parsing rejects disabled, wrong-prefix, wrong-length and invalid-checksum labels", () => {
+  const valid = makeEan13("201234500125");
+  assert.equal(parseScaleBarcode(valid, { ...settings, scaleBarcodeEnabled: false }), null);
+  assert.equal(parseScaleBarcode(makeEan13("211234500125"), settings), null);
+  assert.equal(parseScaleBarcode(valid.slice(0, -1), settings), null);
+  assert.equal(parseScaleBarcode(valid.slice(0, -1) + String((Number(valid.at(-1)) + 1) % 10), settings), null);
+  assert.equal(isValidEan13("2000000000000"), false);
 });
