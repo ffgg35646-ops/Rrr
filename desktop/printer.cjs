@@ -268,7 +268,6 @@ function pagePrintCss(settings) {
 }
 
 async function preparePageForPrinting(contents, settings) {
-  const profile = JSON.stringify(settings).replace(/</g, "\\u003c");
   const css = pagePrintCss(settings);
   const headerText = [settings.shopName, settings.address, settings.phone, settings.taxNumber ? "الرقم الضريبي: " + settings.taxNumber : ""].filter(Boolean).join("\n");
   const footerText = [settings.returnPolicy, settings.footer].filter(Boolean).join("\n");
@@ -515,108 +514,52 @@ ipcMain.handle("rrr:printers:list", async (event) => {
 ipcMain.handle("rrr:print:page", async (event, options = {}) => {
   try {
     trusted(event);
-    const printer = await printerFor(event, String(options.printerName || ""));
-    log("بدأت طباعة الصفحة الحالية.", { printerName: printer.name, silent: options.silent !== false });
-    const result = await printWithTimeout(event.sender, {
-      silent: options.silent !== false,
-      printBackground: true,
-      deviceName: printer.name,
-      margins: { marginType: "none" }
-    });
-    if (result.ok) {
-      log("تم إرسال الصفحة الحالية للطابعة.", { printerName: printer.name });
-      return { ...result, printerName: printer.name };
+    const settings = queueSafeSettings({ ...(options.settings || {}), purpose: options.purpose || options.settings?.purpose || "a4" });
+    const printerName = String(options.printerName || "");
+    await preparePageForPrinting(event.sender, settings);
+    let pdfBytes;
+    try {
+      pdfBytes = await event.sender.printToPDF({ printBackground: true, preferCSSPageSize: true, marginsType: 1 });
+    } finally {
+      await removePrintProfile(event.sender);
     }
-    reportError("فشلت طباعة الصفحة الحالية.", result);
-    return { ...result, printerName: printer.name };
+    const queued = await enqueuePrintJob(printerName, Buffer.from(pdfBytes), "pdf", settings);
+    return { ...queued, printerName, message: "تم حفظ المهمة؛ ستُطبع تلقائيًا عند جاهزية الطابعة المحددة." };
   } catch (error) {
-    reportError("تعذر بدء طباعة الصفحة الحالية.", error);
+    reportError("تعذر إضافة الصفحة الحالية إلى قائمة الطباعة.", error);
     return failure(error, "تعذرت الطباعة.");
   }
 });
 
 ipcMain.handle("rrr:print:pdf-file", async (event, payload = {}) => {
-  let temporaryDirectory = "";
-  let printWindow = null;
-  let printerName = "";
   try {
     trusted(event);
-    const printer = await printerFor(event, String(payload.printerName || ""));
-    printerName = printer.name;
     const bytes = decodePdf(payload.dataBase64);
     const detected = await readPdfPageSize(bytes);
-    const paper = resolvePaperSize(payload.paperSize, detected);
-    temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "rrr-pdf-print-"));
-    const pdfPath = path.join(temporaryDirectory, "document.pdf");
-    fs.writeFileSync(pdfPath, bytes, { flag: "wx" });
-
-    log("بدأت الطباعة المباشرة لملف PDF.", {
-      printerName,
+    const requestedPaper = payload.paperSize || "auto";
+    const paper = resolvePaperSize(requestedPaper, detected);
+    const settings = queueSafeSettings({
+      ...(payload.settings || {}),
+      purpose: payload.purpose || payload.settings?.purpose || "a4",
+      paper: requestedPaper === "58MM" ? "58" : requestedPaper === "80MM" ? "80" : requestedPaper === "A4" ? "A4" : (payload.settings?.paper || "A4")
+    });
+    const queued = await enqueuePrintJob(String(payload.printerName || ""), bytes, "pdf", settings);
+    log("تم حفظ ملف PDF في قائمة انتظار الطباعة.", {
+      printerName: queued.printerName,
       bytes: bytes.length,
-      widthPoints: detected.widthPoints,
-      heightPoints: detected.heightPoints,
       widthMicrons: paper.width,
-      heightMicrons: paper.height,
-      paperSource: paper.source
-    });
-
-    printWindow = new BrowserWindow({
-      width: 900,
-      height: 700,
-      show: false,
-      skipTaskbar: true,
-      autoHideMenuBar: true,
-      backgroundColor: "#ffffff",
-      webPreferences: {
-        contextIsolation: true,
-        nodeIntegration: false,
-        sandbox: true,
-        plugins: true,
-        backgroundThrottling: false
-      }
-    });
-
-    const loadTimeoutMs = Math.min(60000, Math.max(1000, Number(payload.loadTimeoutMs) || 20000));
-    await loadPdfWithTimeout(printWindow, pathToFileURL(pdfPath).toString(), loadTimeoutMs);
-    await new Promise((resolve) => setTimeout(resolve, 350));
-
-    const result = await printWithTimeout(printWindow.webContents, {
-      silent: true,
-      printBackground: true,
-      deviceName: printer.name,
-      margins: { marginType: "none" },
-      pageSize: { width: paper.width, height: paper.height }
-    });
-
-    if (!result.ok) {
-      reportError("فشلت الطباعة المباشرة لملف PDF.", { ...result, printerName });
-      return { ...result, printerName };
-    }
-
-    log("تم إرسال ملف PDF إلى الطابعة.", {
-      printerName,
-      pageWidthMicrons: paper.width,
-      pageHeightMicrons: paper.height
+      heightMicrons: paper.height
     });
     return {
-      ok: true,
-      printerName,
+      ...queued,
       pageWidthMicrons: paper.width,
       pageHeightMicrons: paper.height,
-      paperSource: paper.source
+      paperSource: paper.source,
+      message: "تم حفظ ملف PDF؛ ستتم طباعته تلقائيًا عند جاهزية الطابعة المحددة."
     };
   } catch (error) {
-    reportError("تعذرت الطباعة المباشرة لملف PDF.", error);
+    reportError("تعذر حفظ ملف PDF في قائمة الطباعة.", error);
     return failure(error, "تعذرت طباعة ملف PDF.");
-  } finally {
-    try {
-      if (printWindow && !printWindow.isDestroyed()) printWindow.destroy();
-    } catch {}
-    try {
-      if (temporaryDirectory) fs.rmSync(temporaryDirectory, { recursive: true, force: true });
-    } catch (error) {
-      reportError("تعذر حذف الملفات المؤقتة للطباعة.", error);
-    }
   }
 });
 
@@ -644,13 +587,11 @@ ipcMain.handle("rrr:print:pdf", async (event) => {
 });
 
 ipcMain.handle("rrr:print:raw", async (event, payload = {}) => {
-  let temporaryDirectory = "";
   try {
     trusted(event);
     if (process.platform !== "win32") {
       throw Object.assign(new Error("الطباعة RAW متاحة في نسخة Windows فقط."), { code: "RAW_WINDOWS_ONLY" });
     }
-    const printer = await printerFor(event, String(payload.printerName || ""));
     const encoded = String(payload.dataBase64 || "");
     if (!encoded || encoded.length > 4 * 1024 * 1024 || !/^[A-Za-z0-9+/]*={0,2}$/.test(encoded) || encoded.length % 4 === 1) {
       throw Object.assign(new Error("بيانات الطباعة RAW غير صالحة أو أكبر من الحد المسموح."), { code: "RAW_INVALID_BASE64" });
@@ -660,40 +601,13 @@ ipcMain.handle("rrr:print:raw", async (event, payload = {}) => {
         bytes.toString("base64").replace(/=+$/, "") !== encoded.replace(/=+$/, "")) {
       throw Object.assign(new Error("حجم بيانات الطباعة RAW غير مسموح أو البيانات تالفة."), { code: "RAW_SIZE_INVALID" });
     }
-
-    temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "rrr-raw-print-"));
-    const dataFile = path.join(temporaryDirectory, "payload.bin");
-    const packagedScript = path.join(process.resourcesPath || path.dirname(process.execPath), "raw-print.ps1");
-    const script = fs.existsSync(packagedScript) ? packagedScript : path.join(__dirname, "raw-print.ps1");
-    fs.writeFileSync(dataFile, bytes);
-
-    log("بدأت مهمة طباعة RAW.", { printerName: printer.name, bytes: bytes.length });
-    const result = spawnSync("powershell.exe", [
-      "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-      "-File", script, "-PrinterName", printer.name, "-FilePath", dataFile
-    ], { encoding: "utf8", timeout: 30000, windowsHide: true, maxBuffer: 1024 * 1024 });
-
-    if (result.error) throw result.error;
-    if (result.status !== 0 || !String(result.stdout || "").includes("RAW_PRINT_OK")) {
-      throw Object.assign(new Error(String(result.stderr || result.stdout || "فشلت مهمة الطباعة RAW.").trim()), {
-        code: result.status === null ? "RAW_TIMEOUT_OR_TERMINATED" : "RAW_SPOOLER_FAILED",
-        exitCode: result.status
-      });
-    }
-    log("اكتملت مهمة طباعة RAW وأكد Windows إرسال جميع البيانات.", { printerName: printer.name, bytes: bytes.length });
-    return { ok: true, printerName: printer.name, bytesWritten: bytes.length };
+    const queued = await enqueuePrintJob(String(payload.printerName || ""), bytes, "raw", { purpose: "receipt" });
+    return { ...queued, bytesWritten: bytes.length, message: "تم حفظ أمر RAW في قائمة انتظار الطباعة." };
   } catch (error) {
-    reportError("فشلت مهمة طباعة RAW.", error);
+    reportError("تعذر إضافة مهمة RAW إلى قائمة الطباعة.", error);
     return failure(error, "فشل إرسال بيانات الطباعة RAW.");
-  } finally {
-    try {
-      if (temporaryDirectory) fs.rmSync(temporaryDirectory, { recursive: true, force: true });
-    } catch (error) {
-      reportError("تعذر حذف ملفات RAW المؤقتة.", error);
-    }
   }
 });
-
 
 // Send the standard ESC/POS drawer-kick pulse to a drawer connected to the selected printer.
 ipcMain.handle("rrr:drawer:kick", async (event, payload = {}) => {
@@ -739,4 +653,4 @@ ipcMain.handle("rrr:drawer:kick", async (event, payload = {}) => {
   }
 });
 
-module.exports = { setLogger };
+module.exports = { setLogger, startQueueProcessor, stopQueueProcessor, getPrintQueue };
