@@ -490,6 +490,7 @@ function hasOperationPageAccess(snapshot: ShopSnapshot, access: AccessContext, o
 }
 
 export function canApplyOperation(snapshot: ShopSnapshot, access: AccessContext, operation: ShopOperation): boolean {
+  if (operation.type === "finance.period.reopen") return canReopenAccountingPeriod(access);
   if (operation.type === "note.save" || operation.type === "note.delete") return true;
   if (access.privileged) return true;
   if (!access.branchId) return false;
@@ -570,6 +571,7 @@ export function restrictOperationForAccess(snapshot: ShopSnapshot, access: Acces
 }
 
 export function canViewOperation(snapshot: ShopSnapshot, access: AccessContext, operation: ShopOperation): boolean {
+  if (operation.type === "finance.period.reopen") return canReopenAccountingPeriod(access);
   if (operation.type === "note.save" || operation.type === "note.delete") return true;
   if (access.privileged) return true;
   const moduleName = permissionModuleForOperation(operation, snapshot);
