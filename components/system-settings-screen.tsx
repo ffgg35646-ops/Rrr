@@ -3,7 +3,9 @@ import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from
 import { getUserFacingError } from "@/lib/user-facing-error";
 import type { ShopSnapshot } from "@/lib/shop-data";
 import DesktopPrinterSettings from "@/components/desktop-printer-settings";
-import type { AuthSession } from "@/lib/local-db";
+import { localDb, type AuthSession } from "@/lib/local-db";
+import { createDefaultSnapshot } from "@/lib/shop-data";
+import { clearBusinessIdentity } from "@/lib/data-reset-policy";
 
 type Props = { snapshot: ShopSnapshot; onCommit: (type: string, payload: Record<string, unknown>) => Promise<void>; authSession?: AuthSession };
 type PaymentMethod = { id: string; name: string; accountType: string; treasuryId: string; feeEnabled?: boolean; feeRate?: number };
@@ -163,6 +165,65 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession}:Pro
   finally{setBusy(false);}
  };
  const assignBranchList=async(branch:ShopSnapshot["branches"][number],field:"productList"|"partnerList",value:string)=>{setBusy(true);setNotice("");try{await onCommit("branch.save",{branch:{...branch,[field]:value}});setNotice("تم تحديث قائمة الفرع وحفظها ضمن بيانات الفرع.");}catch(error){setNotice(getUserFacingError(error,"تعذر تحديث قائمة الفرع."));}finally{setBusy(false);}};
+ const restoreDefaultData=async()=>{
+  const confirmed=window.confirm("سيتم حذف جميع بيانات المنشأة نهائيًا، بما في ذلك العملاء والموردون والمنتجات والفواتير والمخزون والحسابات والإعدادات المخصصة والمستخدمون غير الإداريين. ستظل حالة الاشتراك والترخيص وربط الجهاز وحساب المالك/المدير محفوظة. لا يمكن التراجع عن العملية. هل تريد استرجاع الإعدادات الافتراضية؟");
+  if(!confirmed)return;
+  setBusy(true);setNotice("");
+  try{
+   const db=localDb();
+   const bearer=String(authSession?.token||authSession?.deviceToken||"").trim();
+   if(bearer){
+    if(!navigator.onLine||authSession?.offline)throw new Error("اتصل بالإنترنت أولًا لتنفيذ الاستعادة على قاعدة البيانات المرتبطة، حتى لا تعود البيانات القديمة عند المزامنة.");
+    const response=await fetch("/api/data/reset",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+bearer},body:JSON.stringify({confirm:"RESTORE_DEFAULT_DATA"})});
+    const result=await response.json() as {error?:string;ok?:boolean;snapshot?:ReturnType<typeof createDefaultSnapshot>;cursor?:number};
+    if(!response.ok||!result.ok||!result.snapshot)throw new Error(result.error||"تعذرت استعادة البيانات.");
+    await db.transaction("rw",db.kv,db.pending,db.localUsers,async()=>{
+     const snapshot=result.snapshot!;
+     await db.kv.put({key:"snapshot",value:snapshot});
+     await db.kv.put({key:"syncCursor",value:Number(result.cursor||snapshot.version||1)});
+     await db.kv.put({key:"dataResetVersion",value:Number(result.cursor||snapshot.version||1)});
+     await db.kv.delete("pendingBusinessDomain");
+     await db.pending.clear();
+     const localAdminId=String((await db.kv.get("localDeviceAdminId"))?.value||"");
+     const localUsers=await db.localUsers.toArray();
+     for(const user of localUsers){
+      if(user.id!==localAdminId&&!["owner","admin"].includes(String(user.role||"").toLowerCase())){
+       await db.localUsers.delete(user.id);
+      }else{
+       await db.localUsers.put(clearBusinessIdentity({...user}));
+      }
+     }
+     const storedAuth=(await db.kv.get("auth"))?.value as AuthSession|undefined;
+     if(storedAuth)await db.kv.put({key:"auth",value:{...storedAuth,user:clearBusinessIdentity({...storedAuth.user})}});
+    });
+   }else{
+    const current=(await db.kv.get("snapshot"))?.value as {version?:number}|undefined;
+    const snapshot=createDefaultSnapshot();
+    snapshot.version=Math.max(1,Number(current?.version||0)+1);
+    await db.transaction("rw",db.kv,db.pending,db.localUsers,async()=>{
+     await db.kv.put({key:"snapshot",value:snapshot});
+     await db.kv.delete("syncCursor");
+     await db.kv.delete("pendingBusinessDomain");
+     await db.pending.clear();
+     const localAdminId=String((await db.kv.get("localDeviceAdminId"))?.value||"");
+     const localUsers=await db.localUsers.toArray();
+     for(const user of localUsers){
+      if(user.id!==localAdminId&&!["owner","admin"].includes(String(user.role||"").toLowerCase())){
+       await db.localUsers.delete(user.id);
+      }else{
+       await db.localUsers.put(clearBusinessIdentity({...user}));
+      }
+     }
+     const storedAuth=(await db.kv.get("auth"))?.value as AuthSession|undefined;
+     if(storedAuth)await db.kv.put({key:"auth",value:{...storedAuth,user:clearBusinessIdentity({...storedAuth.user})}});
+    });
+   }
+   setNotice("تمت استعادة الإعدادات الافتراضية وحذف بيانات النشاط. الاشتراك والترخيص محفوظان.");
+   window.location.reload();
+  }catch(error){
+   setNotice(getUserFacingError(error,"تعذرت استعادة البيانات الافتراضية."));
+  }finally{setBusy(false);}
+ };
  const save=async(next:Preferences=prefs)=>{
   const finalPreferences={...next,baseCurrency,currencies};
   setBusy(true);try{await onCommit("system.settings.save",{settings:{...snapshot.systemSettings,productLists,partnerLists,generalTemplates,invoiceTemplates,preferences:finalPreferences}});setPrefs(finalPreferences);setNotice("تم حفظ الإعدادات محليًا وإضافتها إلى قائمة المزامنة.");}
@@ -203,7 +264,7 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession}:Pro
    <Field label="المدينة"><input style={input} value={String(general.city)} onChange={e=>updateObject("general",general,"city",e.target.value)}/></Field>
    <Field label="المنطقة / المحافظة"><input style={input} value={String(general.governorate)} onChange={e=>updateObject("general",general,"governorate",e.target.value)}/></Field>
    
-  </div><p style={{color:"#667085",background:"#f7f8fa",padding:12,borderRadius:8}}>واجهة النظام الحالية باللغة العربية، والتواريخ والأوقات تتبع توقيت الجهاز المحلي. تغيير لغة الواجهة أو المنطقة الزمنية من داخل النظام غير متاح حاليًا.</p><p style={{color:"#9a6700",background:"#fff8e6",padding:12,borderRadius:8}}>عنوان الشركة التفصيلي يُدار من بيانات الفرع الرئيسي في صفحة الفروع.</p></section>}
+  </div><p style={{color:"#667085",background:"#f7f8fa",padding:12,borderRadius:8}}>واجهة النظام الحالية باللغة العربية، والتواريخ والأوقات تتبع توقيت الجهاز المحلي. تغيير لغة الواجهة أو المنطقة الزمنية من داخل النظام غير متاح حاليًا.</p><p style={{color:"#9a6700",background:"#fff8e6",padding:12,borderRadius:8}}>عنوان الشركة التفصيلي يُدار من بيانات الفرع الرئيسي في صفحة الفروع.</p><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:14,flexWrap:"wrap",border:"1px solid #f0c7c4",background:"#fff8f7",borderRadius:10,padding:14}}><div style={{display:"grid",gap:5}}><b style={{color:"#9f1d18"}}>استرجاع الإعدادات الافتراضية</b><span style={{color:"#7b4d49"}}>يحذف بيانات النشاط ويعيد النظام إلى بيانات البداية. الاشتراك والترخيص وحساب المالك/المدير يظلون محفوظين.</span></div><button type="button" style={{...button,background:"#b42318"}} disabled={busy} onClick={()=>void restoreDefaultData()}>{busy?"جارٍ الاسترجاع...":"استرجاع الإعدادات الافتراضية"}</button></div></section>}
   {tab==="sales"&&<section style={card}><h2>إعدادات المبيعات</h2>{([["allowEditInvoiceNo","السماح بتحرير رقم الفاتورة"],["allowEditSalesAccount","السماح بتحرير حساب المبيعات"],["enableSalesResponsible","تفعيل مسؤول المبيعات"],["showCustomerPurchaseNumbers","إظهار أرقام شراء العميل"],["allowEditPrice","السماح بتحرير سعر المنتج"],["enableMinimumSalePrice","تفعيل أقل سعر بيع للمنتج"],["allowBelowCostSale","السماح بالبيع بأقل من سعر التكلفة"],["itemDiscount","تفعيل الخصم على مستوى المنتج"],["invoiceDiscount","تفعيل الخصم على مستوى الفاتورة"],["accountingDiscount","تفعيل الخصم المحاسبي"],["allowCreateProductInInvoice","إظهار إنشاء منتج جديد أثناء إنشاء الفاتورة"],["enableSettlement","تفعيل التسوية"]] as [keyof typeof defaults.sales,string][]).map(([k,l])=><Toggle key={k} label={l} checked={Boolean(sales[k])} onChange={v=>updateObject("sales",sales,k,v)}/>)}</section>}
   {tab==="pos"&&<section style={card}><h2>إعدادات نقاط البيع</h2>
    <Field label="الحد الأقصى لعجز النقدية في الجلسة (اتركه فارغًا بلا حد)"><input style={input} type="number" min="0" step="0.01" value={String(pos.maxShortagePerSession??"")} onChange={e=>updateObject("pos",pos,"maxShortagePerSession",e.target.value===""?"":Math.max(0,Number(e.target.value)||0))} placeholder="بدون حد"/></Field>
