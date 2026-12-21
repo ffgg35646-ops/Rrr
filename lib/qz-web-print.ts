@@ -1,6 +1,6 @@
 "use client";
 
-import type { PrintProfile, PrintPurpose } from "@/lib/desktop-print";
+import { getPrintAuthToken, type PrintProfile, type PrintPurpose } from "@/lib/desktop-print";
 
 type QzEvent = { printerName?: string; severity?: string; eventType?: string; statusCode?: string | number; statusText?: string; message?: string };
 type QzApi = {
