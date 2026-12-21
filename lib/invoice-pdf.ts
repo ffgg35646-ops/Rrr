@@ -153,7 +153,12 @@ function buildPdf(pages: Array<{ jpeg: Uint8Array; width: number; height: number
   }
   xref += "trailer\n<< /Size " + (objectCount + 1) + " /Root 1 0 R >>\nstartxref\n" + xrefOffset + "\n%%EOF";
   chunks.push(encodeText(xref));
-  return new Blob(chunks, { type: "application/pdf" });
+  const blobParts = chunks.map((part) => {
+    const buffer = new ArrayBuffer(part.byteLength);
+    new Uint8Array(buffer).set(part);
+    return buffer;
+  });
+  return new Blob(blobParts, { type: "application/pdf" });
 }
 
 export async function createInvoicePdf(element: HTMLElement): Promise<Blob> {
