@@ -44,7 +44,7 @@ test("employee seller commission is reduced by returns, added to payroll once, a
   });
   state.hrms.employees.push({
     id: "employee-1", code: "EMP-0001", name: "موظف اختبار", jobTitle: "كاشير",
-    branchId: "branch-main", status: "نشط", basicSalary: 1000, isSeller: true, commissionRate: 5
+    branchId: "branch-main", status: "نشط", basicSalary: 1000, isSeller: true, commissionRate: 5, commissionToPayroll: true
   });
 
   state = applyShopOperation(state, operation("sale-1", "invoice.create", {
@@ -196,7 +196,7 @@ test("linked seller identity is independent and only an explicit payroll choice 
     });
     state.hrms.employees.push({
       id: "employee-1", code: "EMP-0001", name: "محمد علي", jobTitle: "كاشير",
-      branchId: "branch-main", status: "نشط", basicSalary: 1000, isSeller: false
+      branchId: "branch-main", status: "نشط", basicSalary: 1000, isSeller: false, commissionRate: 0, commissionToPayroll: false
     });
     state.sellers.push({
       id: "seller-1", n: "محمد علي", code: "SELL-1", branchId: "branch-main", user: "",
