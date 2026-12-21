@@ -901,7 +901,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
     const visibleCustomers = filteredCustomers.slice((customerPage - 1) * customerPageSize, customerPage * customerPageSize);
     useEffect(() => { if (customerPage > customerPageCount) setCustomerPage(customerPageCount); }, [customerPage, customerPageCount]);
     const removeCustomer = async (party: (typeof customerRows)[number]) => {
-      if (!window.confirm("حذف العميل نهائيًا: " + party.n + "؟ لا يمكن التراجع عن هذا الإجراء.")) return;
+      if (!window.confirm("حذف " + usePageText("العميل") + " نهائيًا: " + party.n + "؟ لا يمكن التراجع عن هذا الإجراء.")) return;
       await run("party.delete", { partyId: party.id });
     };
     const [saving, setSaving] = useState(false);
@@ -919,7 +919,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
     });
     const save = async (event: FormEvent) => {
       event.preventDefault();
-      if (!draft.name.trim()) return feedback("اسم العميل مطلوب.", "error");
+      if (!draft.name.trim()) return feedback("اسم " + usePageText("العميل") + " مطلوب.", "error");
       if (files.some((file) => file.size > 2 * 1024 * 1024) || files.reduce((total, file) => total + file.size, 0) > 5 * 1024 * 1024) {
         return feedback("الحد الأقصى للمرفق الواحد 2 ميجابايت وإجمالي المرفقات 5 ميجابايت.", "error");
       }
@@ -1024,7 +1024,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
         </div>
       </form>
     </Panel>}
-    <Panel title="قائمة العملاء" hint={filteredCustomers.length.toLocaleString("ar-EG") + " عميل"}>
+    <Panel title="قائمة العملاء" hint={filteredCustomers.length.toLocaleString("ar-EG") + " " + usePageText("العملاء")}>
       <div className="erp-toolbar">
         <Field label="بحث عن عميل"><TextInput value={customerSearch} onChange={(event) => { setCustomerSearch(event.target.value); setCustomerPage(1); }} placeholder="الاسم أو الكود أو الهاتف أو البريد أو العنوان..." /></Field>
         <Field label="حالة العميل"><SelectInput value={customerStatus} onChange={(event) => { setCustomerStatus(event.target.value); setCustomerPage(1); }}><option value="all">كل العملاء</option><option value="active">النشطون</option><option value="inactive">الموقوفون</option></SelectInput></Field>
@@ -1057,7 +1057,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
         {!visibleCustomers.length && <Empty />}
       </DataTable>
       <div className="erp-form-actions">
-        <span className="erp-muted">عرض {visibleCustomers.length.toLocaleString("ar-EG")} من {filteredCustomers.length.toLocaleString("ar-EG")} عميل — 7 عملاء كحد أقصى في الصفحة.</span>
+        <span className="erp-muted">عرض {visibleCustomers.length.toLocaleString("ar-EG")} من {filteredCustomers.length.toLocaleString("ar-EG")} {usePageText("العملاء")} — 7 سجلات كحد أقصى في الصفحة.</span>
         <Action kind="secondary" type="button" disabled={customerPage <= 1} onClick={() => setCustomerPage((page) => Math.max(1, page - 1))}>السابق</Action>
         <span className="erp-muted">صفحة {customerPage.toLocaleString("ar-EG")} من {customerPageCount.toLocaleString("ar-EG")}</span>
         <Action kind="secondary" type="button" disabled={customerPage >= customerPageCount} onClick={() => setCustomerPage((page) => Math.min(customerPageCount, page + 1))}>التالي</Action>
