@@ -119,6 +119,7 @@ export default function InvoiceManagementScreen(props: Props) {
   const [pageSize, setPageSize] = useState(20);
   const [selectedInvoiceIds, setSelectedInvoiceIds] = useState<string[]>([]);
   const [editorOpen, setEditorOpen] = useState(initialEditorOpen);
+  const autoAddedFirstLineRef = useRef(false);
   const [cancelDocId, setCancelDocId] = useState("");
   const [cancelReason, setCancelReason] = useState("");
   const [editorView, setEditorView] = useState<"create" | "edit">("create");
@@ -419,6 +420,7 @@ export default function InvoiceManagementScreen(props: Props) {
     }
   };
   const clearEditor = () => {
+    autoAddedFirstLineRef.current = false;
     setPartyId("");
     setBranchId(branches[0]?.id || "");
     setInvoiceDate(localToday());
@@ -688,7 +690,7 @@ export default function InvoiceManagementScreen(props: Props) {
   // Start a new sale/purchase invoice with the first available product already
   // represented as its first editable line. Returns remain driven by source invoice.
   useEffect(() => {
-    if (!editorOpen || editorView !== "create" || editingInvoiceId || draftId || isReturn || cart.length > 0) return;
+    if (!editorOpen || editorView !== "create" || editingInvoiceId || draftId || isReturn || cart.length > 0 || autoAddedFirstLineRef.current) return;
     const firstItem = selectableItems.find((entry) =>
       !entry.variants?.length || entry.variants.some((variant) => !variant.off)
     );
@@ -716,6 +718,7 @@ export default function InvoiceManagementScreen(props: Props) {
       taxRate: isReturn ? 0 : amount(selectedTax?.rate),
       taxIncluded: isReturn ? false : Boolean(selectedTax?.included)
     };
+    autoAddedFirstLineRef.current = true;
     setItemId(firstItem.id);
     setVariantId(firstVariant?.id || "");
     setSelectedUnitId("base");
