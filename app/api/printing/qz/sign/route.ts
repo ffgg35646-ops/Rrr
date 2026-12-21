@@ -1,6 +1,8 @@
 import { createSign } from "node:crypto";
 import { NextResponse } from "next/server";
 import { rateLimitExceeded, requestIp } from "@/lib/rate-limit";
+import { bearerToken, verifySession } from "@/lib/auth";
+import { getActiveDevice } from "@/lib/device-sync-auth";
 
 export const runtime = "nodejs";
 
@@ -9,6 +11,12 @@ export async function POST(request: Request) {
     const origin = request.headers.get("origin");
     if (!origin || origin !== new URL(request.url).origin) {
       return new Response("Same-origin QZ signing requests only.", { status: 403 });
+    }
+    const token = bearerToken(request);
+    const session = verifySession(token);
+    const device = session ? null : await getActiveDevice(request);
+    if (!session?.storeId || !session.accountId || (!session.sub && !device) && !session.legacyOwner) {
+      if (!device) return new Response("يجب تسجيل الدخول لاستخدام خدمة توقيع QZ Tray.", { status: 401 });
     }
     const retryAfter = await rateLimitExceeded([{
       scope: "qz-signature",
