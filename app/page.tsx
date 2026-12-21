@@ -9,6 +9,7 @@ import { canApplyOperation, canAccessBranchOperation, hasModulePermission } from
 import { chunkSyncOperations } from "@/lib/sync-policy";
 import { clearBusinessIdentity } from "@/lib/data-reset-policy";
 import ErpWorkspace from "@/components/erp-workspace";
+import type { AuditLogEntry } from "@/components/operations-center-screen";
 import { type SyncModeName, type SyncSide } from "@/components/sync-management-screen";
 import SyncWorkspaceScreen from "@/components/sync-workspace-screen";
 import SystemLogo from "@/components/system-logo";
@@ -1632,9 +1633,9 @@ export default function HomePage() {
   const loadAuditEvents = useCallback(async () => {
     if (!auth) return [];
     const localStore = await localDb().kv.get("auditEvents");
-    const localEvents = Array.isArray(localStore?.value) ? localStore.value as Record<string, unknown>[] : [];
+    const localEvents = Array.isArray(localStore?.value) ? localStore.value as AuditLogEntry[] : [];
     const bearer = syncBearerForSession(auth);
-    let cloudEvents: Record<string, unknown>[] = [];
+    let cloudEvents: AuditLogEntry[] = [];
     if (bearer && navigator.onLine) {
       try {
         const clientId = await getLocalClientId();
@@ -1647,12 +1648,12 @@ export default function HomePage() {
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "تعذر تحميل سجل العمليات السحابي.");
-        cloudEvents = Array.isArray(data.events) ? data.events as Record<string, unknown>[] : [];
+        cloudEvents = Array.isArray(data.events) ? data.events as AuditLogEntry[] : [];
       } catch (error) {
         if (!localEvents.length) throw error;
       }
     }
-    const merged = new Map<string, Record<string, unknown>>();
+    const merged = new Map<string, AuditLogEntry>();
     for (const event of [...localEvents, ...cloudEvents]) {
       const id = String(event.id || (String(event.sequence || "") + ":" + String(event.createdAt || "")));
       const previous = merged.get(id);
