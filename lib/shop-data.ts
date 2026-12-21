@@ -5084,10 +5084,15 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           createdBy: String(payload.paidBy || ""), note: "صرف عمولات " + group.name + " · " + group.ids.length + " استحقاق"
         } });
         Object.assign(state, paidState);
+        const currentPreferences = state.systemSettings.preferences || {};
+        const currentConfig = currentPreferences.commissions && typeof currentPreferences.commissions === "object" ? currentPreferences.commissions as Record<string, unknown> : {};
+        const currentEntries = Array.isArray(currentConfig.entries) ? currentConfig.entries as Array<Record<string, unknown>> : [];
         group.ids.forEach(entryId => {
-          const row = entries.find(entry => String(entry.id) === entryId)!;
+          const row = currentEntries.find(entry => String(entry.id) === entryId)!;
           row.status = "مدفوعة"; row.payoutExpenseId = payoutId; row.paidAt = opDate;
         });
+        currentConfig.entries = currentEntries;
+        state.systemSettings.preferences = { ...currentPreferences, commissions: currentConfig };
       }
       commissionConfig.entries = entries;
       state.systemSettings.preferences = { ...preferences, commissions: commissionConfig };
@@ -6181,7 +6186,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         });
         groups.forEach(({ rule, base, amount }, ruleId) => {
           const accrualAt = String(rule.accrualAt || "sale");
-          const paidRatio = Math.min(1, Math.max(0, Number(cleanDoc.paidAmount || 0) / Math.max(1, Number(cleanDoc.total || 0))));
+          const paidValue = Number(cleanDoc.paidAmount ?? (Number(cleanDoc.pay) >= 0 ? cleanDoc.total : 0));\n          const paidRatio = Math.min(1, Math.max(0, paidValue / Math.max(1, Number(cleanDoc.total || 0))));
           const accruedAmount = accrualAt === "sale" ? roundCommission(amount) : roundCommission(amount * paidRatio);
           entries.unshift({ id: "commission:" + cleanDoc.id + ":" + ruleId, invoiceId: cleanDoc.id, invoiceCode: String(cleanDoc.code || cleanDoc.id), date: cleanDoc.date, branchId,
             sellerId: String(cleanDoc.sellerId || ""), beneficiaryType: String(rule.beneficiaryType || "seller"), beneficiaryId: String(rule.beneficiaryId || ""),
@@ -6207,7 +6212,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           entries.unshift({ id: "commission-return:" + cleanDoc.id + ":" + String(original.id), invoiceId: cleanDoc.id, invoiceCode: String(cleanDoc.code || cleanDoc.id),
             date: cleanDoc.date, branchId, sellerId: String(original.sellerId || ""), beneficiaryType: String(original.beneficiaryType || "seller"),
             beneficiaryId: String(original.beneficiaryId || ""), beneficiaryName: String(original.beneficiaryName || ""), ruleId: String(original.ruleId || ""),
-            ruleName: "تسوية مرتجع · " + String(original.ruleName || ""), ruleSnapshot: original.ruleSnapshot, baseAmount: -roundCommission(returnBase * Number(original.baseAmount || 0) / sourceBase),
+            ruleName: "تسوية مرتجع · " + String(original.ruleName || ""), ruleSnapshot: original.ruleSnapshot, baseAmount: -roundCommission(returnBase),
             amount: -adjustment, accruedAmount: -adjustment, status: "مستحقة", kind: "return", sourceEntryId: String(original.id) });
         });
         commissionConfig.entries = entries;
@@ -6565,6 +6570,22 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const doc = state.docs.find((entry) => entry.id === row.invoiceId)!;
         doc.paidAmount = Math.round(((doc.paidAmount || 0) + row.amount) * 100) / 100;
       });
+      if (allocations.length) {
+        const preferences = state.systemSettings.preferences || {};
+        const commissionConfig = preferences.commissions && typeof preferences.commissions === "object" ? preferences.commissions as Record<string, unknown> : {};
+        const commissionEntries = Array.isArray(commissionConfig.entries) ? commissionConfig.entries as Array<Record<string, unknown>> : [];
+        allocations.forEach(row => {
+          const invoice = state.docs.find(doc => doc.id === row.invoiceId);
+          if (!invoice) return;
+          commissionEntries.filter(entry => String(entry.invoiceId) === invoice.id && String(entry.accrualAt || (entry.ruleSnapshot && (entry.ruleSnapshot as Record<string, unknown>).accrualAt) || "") === "collection" && entry.kind !== "return" && !["مدفوعة","مضافة للراتب","ملغاة"].includes(String(entry.status || ""))).forEach(entry => {
+            const ratio = Math.min(1, Math.max(0, Number(invoice.paidAmount || 0) / Math.max(1, Number(invoice.total || 0))));
+            entry.accruedAmount = roundCommission(Number(entry.amount || 0) * ratio);
+            entry.status = Number(entry.accruedAmount) > 0 ? "مستحقة" : "معلقة";
+          });
+        });
+        commissionConfig.entries = commissionEntries;
+        state.systemSettings.preferences = { ...preferences, commissions: commissionConfig };
+      }
       parts.forEach((part, index) => {
         if (part < 0) throw new Error("قيمة الحساب لا يمكن أن تكون سالبة.");
         const sign = cashIn ? 1 : -1;
