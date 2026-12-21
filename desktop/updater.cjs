@@ -1,0 +1,170 @@
+const https = require("https");
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
+const { spawn } = require("child_process");
+const { app, dialog } = require("electron");
+
+const REPOSITORY = "ffgg35646-ops/Rrr";
+const RELEASES_API = "https://api.github.com/repos/" + REPOSITORY + "/releases/latest";
+const USER_AGENT = "RRR-Windows-Portable-Updater";
+const MAX_DOWNLOAD_BYTES = 700 * 1024 * 1024;
+
+function requestBuffer(address, redirects = 0) {
+  return new Promise((resolve, reject) => {
+    let target;
+    try { target = new URL(address); } catch { reject(new Error("رابط التحديث غير صالح.")); return; }
+    if (target.protocol !== "https:") { reject(new Error("تم رفض اتصال تحديث غير آمن.")); return; }
+    if (redirects > 5) { reject(new Error("تجاوز رابط التحديث عدد التحويلات المسموح.")); return; }
+    const request = https.get(target, {
+      headers: { "User-Agent": USER_AGENT, "Accept": "application/vnd.github+json" },
+      timeout: 30000
+    }, (response) => {
+      if ([301, 302, 303, 307, 308].includes(response.statusCode)) {
+        const location = response.headers.location;
+        response.resume();
+        if (!location) return reject(new Error("خادم التحديث أعاد رابط تحويل غير صالح."));
+        return resolve(requestBuffer(new URL(location, target).toString(), redirects + 1));
+      }
+      if (response.statusCode !== 200) {
+        response.resume();
+        return reject(new Error("خادم التحديث أعاد الحالة " + response.statusCode + "."));
+      }
+      const chunks = [];
+      let size = 0;
+      response.on("data", (chunk) => {
+        size += chunk.length;
+        if (size > MAX_DOWNLOAD_BYTES) {
+          request.destroy(new Error("حجم ملف التحديث أكبر من الحد المسموح."));
+          return;
+        }
+        chunks.push(chunk);
+      });
+      response.on("end", () => resolve(Buffer.concat(chunks)));
+      response.on("error", reject);
+    });
+    request.on("timeout", () => request.destroy(new Error("انتهت مهلة الاتصال بخادم التحديث.")));
+    request.on("error", reject);
+  });
+}
+
+function parseChecksum(value) {
+  const match = String(value || "").trim().match(/^([a-f0-9]{64})\s+/i);
+  if (!match) throw new Error("ملف التحقق من التحديث غير صالح.");
+  return match[1].toLowerCase();
+}
+
+function sha256(buffer) {
+  return crypto.createHash("sha256").update(buffer).digest("hex");
+}
+
+function quotePowerShell(value) {
+  return "'" + String(value).replace(/'/g, "''") + "'";
+}
+
+function schedulePortableReplacement(stagedExe, targetExe) {
+  const replacement = targetExe + ".rrr-new";
+  const backup = targetExe + ".rrr-backup";
+  const scriptPath = path.join(path.dirname(stagedExe), "apply-portable-update.ps1");
+  fs.copyFileSync(stagedExe, replacement);
+  const script = [
+    "$ErrorActionPreference = 'Stop'",
+    "$rrrProcessId = " + process.pid,
+    "$rrrParentProcessId = " + process.ppid,
+    "$target = " + quotePowerShell(targetExe),
+    "$replacement = " + quotePowerShell(replacement),
+    "$backup = " + quotePowerShell(backup),
+    "$deadline = (Get-Date).AddMinutes(3)",
+    "while ((Get-Process -Id $rrrProcessId -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }",
+    "$parent = Get-WmiObject Win32_Process -Filter ('ProcessId=' + $rrrParentProcessId) -ErrorAction SilentlyContinue",
+    "if ($parent -and $parent.ExecutablePath -and ([IO.Path]::GetFullPath($parent.ExecutablePath) -ieq [IO.Path]::GetFullPath($target))) { Wait-Process -Id $rrrParentProcessId -ErrorAction SilentlyContinue }",
+    "if (-not (Test-Path -LiteralPath $replacement)) { exit 21 }",
+    "if (Test-Path -LiteralPath $backup) { Remove-Item -LiteralPath $backup -Force }",
+    "$movedOld = $false",
+    "while (-not $movedOld -and (Get-Date) -lt $deadline) {",
+    "  try { Move-Item -LiteralPath $target -Destination $backup -Force; $movedOld = $true }",
+    "  catch { Start-Sleep -Seconds 1 }",
+    "}",
+    "if (-not $movedOld) { exit 23 }",
+    "try {",
+    "  Move-Item -LiteralPath $replacement -Destination $target -Force",
+    "  $newProcess = Start-Process -FilePath $target -PassThru",
+    "  Start-Sleep -Seconds 15",
+    "  $newProcess.Refresh()",
+    "  if ($newProcess.HasExited) { throw 'Updated application exited during startup.' }",
+    "  if (Test-Path -LiteralPath $backup) { Remove-Item -LiteralPath $backup -Force }",
+    "} catch {",
+    "  if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Force }",
+    "  if (Test-Path -LiteralPath $backup) { Move-Item -LiteralPath $backup -Destination $target -Force }",
+    "  exit 22",
+    "}"
+  ].join("\r\n");
+  fs.writeFileSync(scriptPath, script, "utf8");
+  const child = spawn("powershell.exe", [
+    "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", scriptPath
+  ], { detached: true, windowsHide: true, stdio: "ignore", cwd: path.dirname(targetExe) });
+  child.on("error", (error) => {
+    try { fs.unlinkSync(replacement); } catch {}
+    try { fs.unlinkSync(scriptPath); } catch {}
+    console.error("Unable to start portable update helper:", error);
+  });
+  child.unref();
+  return { replacement, scriptPath };
+}
+
+async function checkForPortableUpdate(options = {}) {
+  const executable = process.env.PORTABLE_EXECUTABLE_FILE;
+  const executableDirectory = process.env.PORTABLE_EXECUTABLE_DIR;
+  if (process.platform !== "win32" || !executableDirectory || !executable ||
+      !fs.existsSync(executable) || !app.isPackaged) {
+    return { supported: false, reason: "not-portable" };
+  }
+
+  const current = (() => {
+    try { return JSON.parse(fs.readFileSync(path.join(__dirname, "build-info.json"), "utf8")); }
+    catch { return { releaseTag: "" }; }
+  })();
+  const release = await requestBuffer(RELEASES_API).then((buffer) => JSON.parse(buffer.toString("utf8")));
+  if (!release || release.draft || release.prerelease || !release.tag_name ||
+      release.tag_name === current.releaseTag) {
+    return { supported: true, updateAvailable: false };
+  }
+
+  const assets = Array.isArray(release.assets) ? release.assets : [];
+  const portableAsset = assets.find((asset) => asset.name === "RRR-Windows-Portable.exe");
+  const checksumAsset = assets.find((asset) => asset.name === "RRR-Windows-Portable.exe.sha256");
+  if (!portableAsset || !portableAsset.browser_download_url || !checksumAsset || !checksumAsset.browser_download_url) {
+    throw new Error("الإصدار المنشور لا يحتوي على ملف البرنامج أو بصمة التحقق.");
+  }
+
+  const accepted = await dialog.showMessageBox(options.window || null, {
+    type: "info",
+    buttons: ["تنزيل التحديث وتثبيته", "لاحقاً"],
+    defaultId: 0,
+    cancelId: 1,
+    title: "تحديث جديد للسيستم",
+    message: "يتوفر إصدار جديد من البرنامج.",
+    detail: "الإصدار الحالي: " + (current.releaseTag || app.getVersion()) +
+      "\nالإصدار الجديد: " + release.tag_name +
+      "\nسيتم الاحتفاظ ببياناتك والترخيص والهوية المحلية داخل RRR-Data."
+  });
+  if (accepted.response !== 0) return { supported: true, updateAvailable: true, deferred: true };
+
+  const dataRoot = path.join(executableDirectory, "RRR-Data", "Updates");
+  fs.mkdirSync(dataRoot, { recursive: true });
+  const staged = path.join(dataRoot, "portable-update-" + release.tag_name.replace(/[^a-zA-Z0-9_-]/g, "_") + ".exe");
+  const [binary, checksumText] = await Promise.all([
+    requestBuffer(portableAsset.browser_download_url),
+    requestBuffer(checksumAsset.browser_download_url)
+  ]);
+  const expected = parseChecksum(checksumText.toString("utf8"));
+  if (sha256(binary) !== expected) throw new Error("تم رفض التحديث: فشل التحقق من سلامة الملف (SHA-256).");
+  fs.writeFileSync(staged, binary);
+
+  // Schedule replacement only after explicit approval; choosing "Later" never modifies the EXE.
+  schedulePortableReplacement(staged, executable);
+  app.quit();
+  return { supported: true, updateAvailable: true, downloaded: true, restarting: true };
+}
+
+module.exports = { checkForPortableUpdate, parseChecksum, sha256 };

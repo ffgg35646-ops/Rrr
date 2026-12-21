@@ -23,6 +23,8 @@
       "main.cjs",
       "preload.cjs",
       "printer.cjs",
+      "updater.cjs",
+      "build-info.json",
       "scale-service.cjs",
       "scale-serial.ps1",
       "package.json"

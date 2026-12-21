@@ -69,9 +69,13 @@ The Windows installer contains the complete local application and static assets.
 
 The **إعدادات النظام ← الطباعة ← الطابعات والطباعة** control lists printers installed in Windows and stores the selected printer locally on that device. Existing receipt, kitchen ticket, report, and barcode print buttons route through the native printer service in Desktop builds. External PDF files can be selected and printed silently; the first-page dimensions are read locally and converted from PDF points to printer microns, with automatic sizing, A4/LETTER presets, and custom micron dimensions supported by the native bridge. PDF save uses Electron's native PDF output and a Windows Save dialog. RAW printing sends the supplied bytes directly to the selected printer through the Windows spooler; printer encoding and ESC/POS commands must match the specific printer model. The same screen shows the installed app version and the recent local log/error events.
 
-### Offline update and service boundaries
+### Windows updates and offline service boundaries
 
-The Windows 7 build is intentionally offline. It does not run Capgo OTA updates, Google web sign-in, cloud licensing, remote device pairing, or cloud synchronization. Those are online-service features and are not part of this standalone installation. To update the offline program, install a newer approved offline setup build manually; the application profile and local database are preserved by the installer configuration. The Windows package remains on Electron `22.3.27` for Windows 7 compatibility.
+- The standalone **Portable EXE** checks GitHub Releases after startup, when the app regains focus, and hourly while online. If a newer stable release exists, the user can approve downloading and installing it; the executable is verified against its published SHA-256 checksum before replacement.
+- The updater changes only the portable EXE. The adjacent `RRR-Data` folder (local database, identity, and settings) is preserved. The replacement runs after the current process exits and keeps a rollback copy until the new app starts.
+- Offline startup and local work do not depend on the update server. When there is no internet connection, the installed version continues to work normally.
+- The separate x64/ia32 **NSIS setup installers** remain manually updated; the automatic updater currently targets the Portable EXE only.
+- The Windows 7 package remains on Electron `22.3.27`; the updater does not change the local login or make it depend on hosted services.
 
 ## Local Windows users
 

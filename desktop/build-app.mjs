@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, renameSync, rmSync, cpSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, renameSync, rmSync, cpSync, writeFileSync, readFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { generateWindowsIcon } from "./icon-generator.mjs";
@@ -58,4 +58,12 @@ cpSync(exported, bundle, { recursive: true });
 if (!existsSync(path.join(bundle, "index.html"))) {
   throw new Error("The offline desktop bundle is incomplete.");
 }
+const desktopPackage = JSON.parse(readFileSync(path.join(root, "desktop", "package.json"), "utf8"));
+const buildInfo = {
+  version: desktopPackage.version,
+  releaseTag: process.env.GITHUB_RUN_NUMBER ? "desktop-build-" + process.env.GITHUB_RUN_NUMBER : "",
+  commit: process.env.GITHUB_SHA || "",
+  builtAt: new Date().toISOString()
+};
+writeFileSync(path.join(root, "desktop", "build-info.json"), JSON.stringify(buildInfo, null, 2) + String.fromCharCode(10), "utf8");
 console.log("Offline desktop app prepared at desktop/app-bundle.");
