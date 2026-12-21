@@ -41,6 +41,9 @@ export default function CommissionManagementScreen({ snapshot, onCommit, selecte
   const [status, setStatus] = useState("all");
   const [selected, setSelected] = useState<string[]>([]);
   const [payAccount, setPayAccount] = useState("0");
+  const [payTreasuryId, setPayTreasuryId] = useState("");
+  const [tierLimit, setTierLimit] = useState("");
+  const [tierRate, setTierRate] = useState("");
   const [payBranch, setPayBranch] = useState(selectedBranchId || snapshot.branches.find(x => !x.off)?.id || "");
   const [payMode, setPayMode] = useState<"cash" | "payroll">("cash");
   const [payMonth, setPayMonth] = useState(today().slice(0, 7));
@@ -55,7 +58,7 @@ export default function CommissionManagementScreen({ snapshot, onCommit, selecte
   const filtered = entries.filter(entry => (!from || entry.date >= from) && (!to || entry.date <= to) &&
     (branch === "all" || entry.branchId === branch) && (beneficiary === "all" || entry.beneficiaryId === beneficiary) &&
     (status === "all" || entry.status === status));
-  const eligible = entries.filter(entry => selected.includes(entry.id) && entry.status === "مستحقة" && Number(entry.accruedAmount || entry.amount) > 0);
+  const eligible = entries.filter(entry => selected.includes(entry.id) && entry.status === "معتمدة" && Number(entry.accruedAmount || entry.amount) > 0);
   const totalSelected = round(eligible.reduce((sum, entry) => sum + Number(entry.accruedAmount || entry.amount), 0));
   const fmt = (value: number) => formatMoney(value, String(snapshot.systemSettings.preferences?.baseCurrency || "EGP"));
   const commit = async (type: string, payload: Record<string, unknown>, success: string) => {
@@ -74,18 +77,18 @@ export default function CommissionManagementScreen({ snapshot, onCommit, selecte
     }
     const rule: Rule = {
       id: editingRuleId || id(), name, beneficiaryType: draft.beneficiaryType as Rule["beneficiaryType"],
-      beneficiaryId: String(draft.beneficiaryId), beneficiaryName: selectedPerson.name,
+      beneficiaryId, beneficiaryName,
       calcType: (draft.calcType || "sale_percent") as Rule["calcType"], value,
       scope: (draft.scope || "all") as Rule["scope"], targetId: String(draft.targetId || ""),
       priority: Math.max(1, Math.trunc(Number(draft.priority) || 10)),
-      tiers: (draft.tiers || []) as Rule["tiers"], accrualAt: (draft.accrualAt || "sale") as Rule["accrualAt"],
+      tiers: tierLimit && tierRate && draft.calcType === "sale_percent" ? [{ upTo: Number(tierLimit), rate: value }, { upTo: null, rate: Number(tierRate) }] : ((draft.tiers || []) as Rule["tiers"]), accrualAt: (draft.accrualAt || "sale") as Rule["accrualAt"],
       branchId: String(draft.branchId || ""), active: true, createdAt: rules.find(x => x.id === editingRuleId)?.createdAt || new Date().toISOString()
     };
     if (await commit("commission.rule.save", { rule }, editingRuleId ? "تم تحديث قاعدة العمولة. القواعد المحفوظة على الفواتير القديمة لا تتغير." : "تمت إضافة قاعدة العمولة.")) {
-      setDraft({ ...emptyRule(), branchId: selectedBranchId }); setEditingRuleId(""); setShowForm(false);
+      setDraft({ ...emptyRule(), branchId: selectedBranchId }); setTierLimit(""); setTierRate(""); setEditingRuleId(""); setShowForm(false);
     }
   };
-  const startEdit = (rule: Rule) => { setDraft({ ...rule }); setEditingRuleId(rule.id); setShowForm(true); setTab("rules"); };
+  const startEdit = (rule: Rule) => { setDraft({ ...rule }); setTierLimit(String(rule.tiers?.[0]?.upTo ?? "")); setTierRate(String(rule.tiers?.[1]?.rate ?? "")); setEditingRuleId(rule.id); setShowForm(true); setTab("rules"); };
   const approve = async () => {
     if (!selected.length) { setMessage("حدد عمولة مستحقة واحدة على الأقل."); return; }
     if (await commit("commission.approve", { entryIds: selected, approvedBy: username }, "تم اعتماد العمولات المحددة.")) setSelected([]);
@@ -93,7 +96,7 @@ export default function CommissionManagementScreen({ snapshot, onCommit, selecte
   const pay = async () => {
     if (!eligible.length) { setMessage("حدد عمولات مستحقة ومعتمدة للصرف."); return; }
     if (payMode === "cash") {
-      if (await commit("commission.payout", { entryIds: eligible.map(x => x.id), account: Number(payAccount), branchId: payBranch, date: today(), paidBy: username }, "تم إنشاء سند صرف العمولات وتحديث الخزينة والقيود."))
+      if (!payTreasuryId) { setMessage("اختر الخزينة أو الحساب البنكي الذي سيتم الصرف منه."); return; }\n      if (await commit("commission.payout", { entryIds: eligible.map(x => x.id), account: Number(payAccount), treasuryId: payTreasuryId, branchId: payBranch, date: today(), paidBy: username }, "تم إنشاء سند صرف العمولات وتحديث الخزينة والقيود."))
         setSelected([]);
     } else {
       if (await commit("commission.payroll", { entryIds: eligible.map(x => x.id), month: payMonth, createdBy: username }, "تم ترحيل العمولات إلى مسير الرواتب المحدد؛ تُصرف مع دفع المسير."))
@@ -123,18 +126,18 @@ export default function CommissionManagementScreen({ snapshot, onCommit, selecte
       <form className="erp-form-grid" onSubmit={saveRule}>
         <label className="erp-field"><span>اسم القاعدة</span><input value={String(draft.name || "")} onChange={e => set("name", e.target.value)} required placeholder="عمولة البائعين" /></label>
         <label className="erp-field"><span>نوع المستفيد</span><select value={String(draft.beneficiaryType || "seller")} onChange={e => { set("beneficiaryType", e.target.value); set("beneficiaryId", ""); }}><option value="seller">بائع</option><option value="employee">موظف</option><option value="representative">مندوب</option><option value="broker">وسيط</option></select></label>
-        <label className="erp-field"><span>المستفيد</span><select value={String(draft.beneficiaryId || "")} onChange={e => set("beneficiaryId", e.target.value)} required><option value="">اختر المستفيد</option>{people.filter(p => p.type === (draft.beneficiaryType === "seller" ? "seller" : "employee")).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+        {(draft.beneficiaryType === "seller" || draft.beneficiaryType === "employee") ? <label className="erp-field"><span>المستفيد</span><select value={String(draft.beneficiaryId || "")} onChange={e => { set("beneficiaryId", e.target.value); set("beneficiaryName", people.find(p => p.id === e.target.value)?.name || ""); }} required><option value="">اختر المستفيد</option>{people.filter(p => p.type === (draft.beneficiaryType === "seller" ? "seller" : "employee")).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label> : <label className="erp-field"><span>اسم المندوب / الوسيط</span><input value={String(draft.beneficiaryName || "")} onChange={e => { set("beneficiaryName", e.target.value); set("beneficiaryId", "manual:" + e.target.value.trim()); }} required /></label>}
         <label className="erp-field"><span>نوع العمولة</span><select value={String(draft.calcType || "sale_percent")} onChange={e => set("calcType", e.target.value)}><option value="sale_percent">نسبة من صافي البيع</option><option value="profit_percent">نسبة من الربح</option><option value="fixed_item">مبلغ ثابت لكل قطعة</option><option value="fixed_invoice">مبلغ ثابت لكل فاتورة</option></select></label>
         <label className="erp-field"><span>{String(draft.calcType || "").includes("percent") ? "النسبة %" : "المبلغ"}</span><input type="number" min="0" step="0.01" max={String(draft.calcType || "").includes("percent") ? 100 : undefined} value={String(draft.value ?? 0)} onChange={e => set("value", Number(e.target.value))} required /></label>
         <label className="erp-field"><span>نطاق التطبيق</span><select value={String(draft.scope || "all")} onChange={e => { set("scope", e.target.value); set("targetId", ""); }}><option value="all">كل الأصناف</option><option value="category">قسم محدد</option><option value="item">صنف محدد</option></select></label>
         {draft.scope === "category" && <label className="erp-field"><span>القسم</span><select value={String(draft.targetId || "")} onChange={e => set("targetId", e.target.value)}><option value="">اختر القسم</option>{snapshot.categories.map(x => <option key={x}>{x}</option>)}</select></label>}
         {draft.scope === "item" && <label className="erp-field"><span>الصنف</span><select value={String(draft.targetId || "")} onChange={e => set("targetId", e.target.value)}><option value="">اختر الصنف</option>{snapshot.items.filter(x => !x.off).map(x => <option key={x.id} value={x.id}>{x.n}</option>)}</select></label>}
-        <label className="erp-field"><span>الأولوية (الأقل يُطبق أولًا)</span><input type="number" min="1" step="1" value={String(draft.priority ?? 10)} onChange={e => set("priority", Number(e.target.value))} /></label>
+        {draft.calcType === "sale_percent" && <><label className="erp-field"><span>حد الشريحة الأولى (اختياري)</span><input type="number" min="0" step="0.01" value={tierLimit} onChange={e => setTierLimit(e.target.value)} placeholder="مثال: 50000" /></label><label className="erp-field"><span>نسبة ما يزيد عن الحد %</span><input type="number" min="0" max="100" step="0.01" value={tierRate} onChange={e => setTierRate(e.target.value)} placeholder="مثال: 3" /></label></>}\n        <label className="erp-field"><span>الأولوية (الأقل يُطبق أولًا)</span><input type="number" min="1" step="1" value={String(draft.priority ?? 10)} onChange={e => set("priority", Number(e.target.value))} /></label>
         <label className="erp-field"><span>وقت الاستحقاق</span><select value={String(draft.accrualAt || "sale")} onChange={e => set("accrualAt", e.target.value)}><option value="sale">عند البيع</option><option value="collection">عند التحصيل</option></select></label>
         <label className="erp-field"><span>الفرع</span><select value={String(draft.branchId || "")} onChange={e => set("branchId", e.target.value)}><option value="">كل الفروع</option>{snapshot.branches.filter(x => !x.off).map(x => <option key={x.id} value={x.id}>{x.n}</option>)}</select></label>
         <div className="erp-form-actions"><button type="submit" className="erp-action primary" disabled={busy}>{editingRuleId ? "حفظ التعديلات" : "حفظ العمولة"}</button><button type="button" className="erp-action secondary" onClick={() => { setShowForm(false); setEditingRuleId(""); }}>إلغاء</button></div>
       </form>
-      <p className="erp-muted">الشرائح والتارجت يمكن إعدادها في النسخة التالية؛ لا يتم احتساب شرائح غير معرفة أو افتراضها تلقائيًا.</p>
+      <p className="erp-muted">عند تحديد حد الشريحة ونسبة الزيادة، تُطبق النسبة الأولى حتى الحد والنسبة الثانية على الجزء الزائد فقط.</p>
     </section>}
     {tab === "rules" && <section className="erp-panel">
       <div className="erp-panel-heading"><h3>قواعد العمولات</h3><small>{rules.length} قاعدة محفوظة</small></div>
@@ -157,7 +160,7 @@ export default function CommissionManagementScreen({ snapshot, onCommit, selecte
       <div className="erp-panel-heading"><h3>اعتماد وصرف العمولات</h3><small>لا يمكن صرف العمولة أو ترحيلها للراتب مرتين.</small></div>
       <div className="erp-form-grid">
         <label className="erp-field"><span>طريقة التسوية</span><select value={payMode} onChange={e => setPayMode(e.target.value as "cash" | "payroll")}><option value="cash">سند صرف من الخزينة / البنك</option><option value="payroll">إضافة إلى مسير الراتب</option></select></label>
-        {payMode === "cash" ? <><label className="erp-field"><span>الحساب</span><select value={payAccount} onChange={e => setPayAccount(e.target.value)}><option value="0">الخزينة</option><option value="1">البنك</option></select></label><label className="erp-field"><span>الفرع</span><select value={payBranch} onChange={e => setPayBranch(e.target.value)}>{snapshot.branches.filter(x => !x.off).map(x => <option key={x.id} value={x.id}>{x.n}</option>)}</select></label></> : <label className="erp-field"><span>شهر مسير الراتب</span><input type="month" value={payMonth} onChange={e => setPayMonth(e.target.value)} /></label>}
+        {payMode === "cash" ? <><label className="erp-field"><span>الحساب</span><select value={payAccount} onChange={e => { setPayAccount(e.target.value); setPayTreasuryId(""); }}><option value="0">الخزينة</option><option value="1">البنك</option></select></label><label className="erp-field"><span>الخزينة / البنك</span><select value={payTreasuryId} onChange={e => setPayTreasuryId(e.target.value)}><option value="">اختر الحساب</option>{snapshot.treasuries.filter(x => x.active && x.issue && x.type === (payAccount === "1" ? "bank" : "cash")).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label><label className="erp-field"><span>الفرع</span><select value={payBranch} onChange={e => setPayBranch(e.target.value)}>{snapshot.branches.filter(x => !x.off).map(x => <option key={x.id} value={x.id}>{x.n}</option>)}</select></label></> : <label className="erp-field"><span>شهر مسير الراتب</span><input type="month" value={payMonth} onChange={e => setPayMonth(e.target.value)} /></label>}
       </div>
       <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>اختيار</th><th>المستفيد</th><th>الفاتورة</th><th>المبلغ القابل للتسوية</th><th>الحالة</th></tr></thead><tbody>{entries.filter(x => ["مستحقة","معتمدة"].includes(x.status)).map(entry => <tr key={entry.id}><td><input type="checkbox" checked={selected.includes(entry.id)} onChange={e => setSelected(old => e.target.checked ? [...old,entry.id] : old.filter(x => x !== entry.id))} /></td><td>{entry.beneficiaryName}</td><td>{entry.invoiceCode}</td><td>{fmt(Number(entry.accruedAmount || entry.amount))}</td><td>{entry.status}</td></tr>)}{!entries.some(x => ["مستحقة","معتمدة"].includes(x.status)) && <tr><td colSpan={5} className="erp-empty">لا توجد عمولات مستحقة للصرف حاليًا.</td></tr>}</tbody></table></div>
       <div className="erp-form-actions"><button type="button" className="erp-action secondary" disabled={busy || !selected.length} onClick={() => void approve()}>اعتماد المحدد</button><button type="button" className="erp-action primary" disabled={busy || !eligible.length} onClick={() => void pay()}>{payMode === "cash" ? "إنشاء سند صرف" : "ترحيل إلى الراتب"} · {fmt(totalSelected)}</button></div>
