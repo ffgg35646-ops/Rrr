@@ -245,6 +245,20 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
     }) : [];
     return [...new Set(["page:الرئيسية", ...enabledSharedPageIds, ...requestedIds])];
   };
+  const normaliseCustomAssignedPageIds = (candidate: unknown): string[] => {
+    const rawIds = Array.isArray(candidate) ? candidate.filter((id): id is string => typeof id === "string") : [];
+    const specializedPageIds = pages.filter((page) => page.group === "الأنظمة المتخصصة").map((page) => page.id);
+    const selectedSpecialized = rawIds.filter((id) => specializedPageIds.includes(id));
+    // Older catalogue versions automatically persisted every specialty for every
+    // custom domain. Treat that exact all-specialty set as legacy expansion rather
+    // than a deliberate owner selection; retain intentionally selected specialties.
+    const legacyExpandedCatalogue = specializedPageIds.length > 0 &&
+      specializedPageIds.every((id) => selectedSpecialized.includes(id));
+    const cleanedIds = legacyExpandedCatalogue
+      ? rawIds.filter((id) => !specializedPageIds.includes(id))
+      : rawIds;
+    return normaliseAssignedPageIds(cleanedIds);
+  };
   const systems = defaults.systems.map((item) => {
     const saved = savedSystems.find((entry) => entry && typeof entry === "object" && String((entry as PlatformSystem).key) === item.key) as Partial<PlatformSystem> | undefined;
     const allowedSpecializedPageIds = item.pageIds.filter((id) => pages.some((page) => page.id === id && page.group === "الأنظمة المتخصصة"));
@@ -259,7 +273,7 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
     const item = raw as PlatformSystem;
     if (typeof item.key !== "string" || !item.key.startsWith("custom-") || !item.name?.trim()) continue;
     if (!systems.some((entry) => entry.key === item.key)) {
-      const pageIds = normaliseAssignedPageIds(item.pageIds);
+      const pageIds = normaliseCustomAssignedPageIds(item.pageIds);
       systems.push({ ...item, name: item.name.trim(), targetPage: String(item.targetPage || ""), enabled: item.enabled !== false, pageIds, businessNameLabel: String(item.businessNameLabel || "اسم النشاط").trim().slice(0, 60) || "اسم النشاط", businessSpecializationLabel: String(item.businessSpecializationLabel || "التخصص").trim().slice(0, 60) || "التخصص", pageLabels: normalisePageLabels(item.pageLabels, pageIds, pages), dashboardCards: Array.isArray(item.dashboardCards) ? item.dashboardCards.filter((card) => card && typeof card.id === "string" && typeof card.label === "string" && typeof card.targetPage === "string").map((card) => ({ ...card, icon: String(card.icon || "▣"), enabled: card.enabled !== false })) : [] });
     }
   }
@@ -275,7 +289,7 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
     const aliases = Array.isArray(item.aliases)
       ? [...new Set(item.aliases.filter((alias): alias is string => typeof alias === "string").map((alias) => alias.trim()).filter((alias) => alias && alias.toLocaleLowerCase() !== nameKey))]
       : [];
-    const pageIds = normaliseAssignedPageIds(item.pageIds);
+    const pageIds = normaliseCustomAssignedPageIds(item.pageIds);
     return [{ ...item, name, aliases, enabled: item.enabled !== false, pageIds, businessNameLabel: String(item.businessNameLabel || "اسم النشاط").trim().slice(0, 60) || "اسم النشاط", businessSpecializationLabel: String(item.businessSpecializationLabel || "التخصص").trim().slice(0, 60) || "التخصص", pageLabels: normalisePageLabels(item.pageLabels, pageIds, pages) }];
   });
   const rawAppearance = source.appearance && typeof source.appearance === "object" ? source.appearance as Partial<PlatformAppearance> : {};
