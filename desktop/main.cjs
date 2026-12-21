@@ -261,11 +261,13 @@ ipcMain.handle("rrr:logs:list", () => desktopLogs.slice(-100));
 ipcMain.handle("rrr:get-device-identity", () => readDeviceIdentity());
 ipcMain.handle("rrr:save-device-identity", (_event, identity) => saveDeviceIdentity(identity));
 
-app.on("before-quit", () => scaleService.stop());
+app.on("before-quit", () => { scaleService.stop(); printerService.stopQueueProcessor?.(); });
 
 app.whenReady().then(() => {
   if (!hasSingleInstanceLock) return;
   desktopLog("بدأ تشغيل السيستم.", { version: app.getVersion(), packaged: app.isPackaged, platform: process.platform });
+  printerService.startQueueProcessor?.();
+  desktopLog("بدأت مراقبة طابور الطباعة المحفوظ محليًا.");
   if (process.platform === "win32") {
     scaleService.start((entry) => publishDesktopEvent("rrr:scale", entry));
     desktopLog("بدأ البحث التلقائي عن ميزان RS-232 على منافذ COM.");
