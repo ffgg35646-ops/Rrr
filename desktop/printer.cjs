@@ -240,6 +240,9 @@ function queueSafeSettings(value) {
     taxNumber: String(source.taxNumber || "").slice(0, 80),
     footer: String(source.footer || "").slice(0, 300),
     returnPolicy: String(source.returnPolicy || "").slice(0, 500),
+    qrFooter: source.qrFooter === true,
+    qrFooterContent: String(source.qrFooterContent || "").slice(0, 1500),
+    qrDataUrl: typeof source.qrDataUrl === "string" && /^data:image\\/png;base64,[A-Za-z0-9+/]+=*$/.test(source.qrDataUrl) ? source.qrDataUrl.slice(0, 300000) : "",
     labelSize: ["38x25", "40x25", "50x25", "custom"].includes(String(source.labelSize)) ? String(source.labelSize) : "40x25",
     labelWidth: number(source.labelWidth, 40, 10, 200),
     labelHeight: number(source.labelHeight, 25, 10, 200),
@@ -277,7 +280,7 @@ async function preparePageForPrinting(contents, settings) {
   const css = pagePrintCss(settings);
   const headerText = [settings.shopName, settings.address, settings.phone, settings.taxNumber ? "الرقم الضريبي: " + settings.taxNumber : ""].filter(Boolean).join("\n");
   const footerText = [settings.returnPolicy, settings.footer].filter(Boolean).join("\n");
-  const payload = JSON.stringify({ css, headerText, footerText, purpose: settings.purpose });
+  const payload = JSON.stringify({ css, headerText, footerText, purpose: settings.purpose, qrDataUrl: settings.qrDataUrl });
   await contents.executeJavaScript("(" + function (config) {
     document.querySelectorAll("[data-rrr-print-chrome]").forEach((element) => element.remove());
     const prior = document.getElementById("rrr-print-profile-style");
