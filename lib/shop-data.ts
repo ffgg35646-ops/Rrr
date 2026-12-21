@@ -5094,8 +5094,6 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         currentConfig.entries = currentEntries;
         state.systemSettings.preferences = { ...currentPreferences, commissions: currentConfig };
       }
-      commissionConfig.entries = entries;
-      state.systemSettings.preferences = { ...preferences, commissions: commissionConfig };
       break;
     }
     case "commission.payroll": {
@@ -6170,8 +6168,15 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           const calcType = String(rule.calcType || "sale_percent");
           const profit = Math.max(0, base - Number(line.cost || item?.cost || 0) * Number(line.q || 0));
           const value = Number(rule.value || 0);
-          const amount = calcType === "sale_percent" ? base * value / 100 :
-            calcType === "profit_percent" ? profit * value / 100 :
+          const tierAmount = (baseValue: number) => {
+            const tiers = Array.isArray(rule.tiers) ? (rule.tiers as Array<{ upTo?: number | null; rate?: number }>).slice().sort((a,b) => Number(a.upTo ?? Number.MAX_SAFE_INTEGER) - Number(b.upTo ?? Number.MAX_SAFE_INTEGER)) : [];
+            if (!tiers.length) return baseValue * value / 100;
+            let remaining = baseValue, lower = 0, result = 0;
+            tiers.forEach(tier => { const upper = tier.upTo == null ? Number.POSITIVE_INFINITY : Math.max(lower, Number(tier.upTo)); const portion = Math.max(0, Math.min(remaining, upper - lower)); result += portion * Number(tier.rate ?? value) / 100; remaining -= portion; lower = upper; });
+            return result;
+          };
+          const amount = calcType === "sale_percent" ? tierAmount(base) :
+            calcType === "profit_percent" ? tierAmount(profit) :
             calcType === "fixed_item" ? Number(line.q || 0) * value : 0;
           const key = String(rule.id);
           const old = groups.get(key) || { rule, base: 0, amount: 0 };
