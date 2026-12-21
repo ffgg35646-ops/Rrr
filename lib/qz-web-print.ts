@@ -1,5 +1,6 @@
 "use client";
 
+import QRCode from "qrcode";
 import { getPrintAuthToken, type PrintProfile, type PrintPurpose } from "@/lib/desktop-print";
 
 type QzEvent = { printerName?: string; severity?: string; eventType?: string; statusCode?: string | number; statusText?: string; message?: string };
@@ -143,11 +144,11 @@ function rememberCompleted(job: WebQueueJob) {
 function safeText(value: unknown): string {
   return String(value || "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char] || char));
 }
-function createPrintHtml(purpose: PrintPurpose, profile: PrintProfile) {
+async function createPrintHtml(purpose: PrintPurpose, profile: PrintProfile) {
   const selector = purpose === "label" ? ".erp-labels"
     : purpose === "receipt" ? ".pos-receipt-sheet"
     : purpose === "kitchen" ? "[data-print-purpose='kitchen'],.kitchen-ticket"
-    : ".rrr-invoice-paper,.rrr-invoice-view-body,.erp-document-paper";
+    : ".rrr-invoice-print-host,.rrr-invoice-print-document,.rrr-invoice-paper,.rrr-invoice-view-body,.erp-document-paper";
   const selected = document.querySelector<HTMLElement>(selector);
   if (!selected) throw new Error(purpose === "label"
     ? "لا توجد ملصقات جاهزة للطباعة في الصفحة."
@@ -169,12 +170,16 @@ function createPrintHtml(purpose: PrintPurpose, profile: PrintProfile) {
   const marginLeft = Math.max(0, Math.min(30, Number(profile.marginLeft || 2)));
   const header = [profile.shopName, profile.address, profile.phone, profile.taxNumber ? "الرقم الضريبي: " + profile.taxNumber : ""].filter(Boolean).map(safeText).join("<br/>");
   const footer = [profile.returnPolicy, profile.footer].filter(Boolean).map(safeText).join("<br/>");
+  const qrDataUrl = profile.qrFooter && String(profile.qrFooterContent || "").trim()
+    ? await QRCode.toDataURL(String(profile.qrFooterContent).slice(0, 1500), { width: 180, margin: 1, errorCorrectionLevel: "M" })
+    : "";
+  const qr = qrDataUrl ? '<div class="rrr-qz-qr"><img alt="QR" src="' + qrDataUrl + '"/></div>' : "";
   const css = purpose === "label"
     ? "@page{size:" + labelWidth + "mm " + labelHeight + "mm;margin:0}html,body{margin:0;padding:0;width:" + labelWidth + "mm}body *{visibility:hidden}.erp-labels,.erp-labels *{visibility:visible}.erp-labels{display:grid;grid-template-columns:1fr;gap:0;width:" + labelWidth + "mm}.erp-barcode-label{box-sizing:border-box;width:" + labelWidth + "mm;height:" + labelHeight + "mm;max-height:" + labelHeight + "mm;overflow:hidden;break-after:page;page-break-after:always}"
-    : "@page{size:" + (purpose === "a4" ? "A4" : paper === "A4" ? "A4" : paper + "mm auto") + ";margin:" + marginTop + "mm " + marginRight + "mm " + marginBottom + "mm " + marginLeft + "mm}body{font-family:" + font + ",sans-serif;font-size:" + fontSize + "pt;direction:" + (profile.rtl === false ? "ltr" : "rtl") + "}.rrr-qz-header,.rrr-qz-footer{text-align:center;color:#111;background:#fff;font-family:" + font + ",sans-serif}.rrr-qz-header{font-weight:bold;border-bottom:1px solid #bbb;margin-bottom:8px;padding:4px}.rrr-qz-footer{border-top:1px solid #bbb;margin-top:8px;padding:4px}";
+    : "@page{size:" + (purpose === "a4" ? "A4" : paper === "A4" ? "A4" : paper + "mm auto") + ";margin:" + marginTop + "mm " + marginRight + "mm " + marginBottom + "mm " + marginLeft + "mm}body{font-family:" + font + ",sans-serif;font-size:" + fontSize + "pt;direction:" + (profile.rtl === false ? "ltr" : "rtl") + "}.rrr-qz-header,.rrr-qz-footer{text-align:center;color:#111;background:#fff;font-family:" + font + ",sans-serif}.rrr-qz-header{font-weight:bold;border-bottom:1px solid #bbb;margin-bottom:8px;padding:4px}.rrr-qz-footer{border-top:1px solid #bbb;margin-top:8px;padding:4px}.rrr-qz-qr img{width:22mm;height:22mm;object-fit:contain;margin:3px auto;display:block}";
   const chrome = purpose === "label" ? "" :
     (header ? '<header class="rrr-qz-header">' + header + "</header>" : "") +
-    (footer ? '<footer class="rrr-qz-footer">' + footer + "</footer>" : "");
+    (footer || qr ? '<footer class="rrr-qz-footer">' + footer + qr + "</footer>" : "");
   const base = safeText(window.location.origin + "/");
   return '<!doctype html><html dir="' + (profile.rtl === false ? "ltr" : "rtl") + '"><head><base href="' + base + '"/><meta charset="utf-8"/>' + styles + "<style>" + css + "</style></head><body>" + chrome + content.outerHTML + "</body></html>";
 }
@@ -246,7 +251,7 @@ export async function printWebDocument(purpose: PrintPurpose, profile: PrintProf
     return true;
   }
   let html: string;
-  try { html = createPrintHtml(purpose, profile); }
+  try { html = await createPrintHtml(purpose, profile); }
   catch (error) { alert(error instanceof Error ? error.message : "تعذر تجهيز المستند للطباعة."); return true; }
   if (html.length > 4_000_000) { alert("حجم المستند كبير جدًا لطباعة الويب عبر QZ Tray."); return true; }
   const queue = readWebQueue();
