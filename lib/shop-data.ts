@@ -4307,10 +4307,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const salaryItemsForPayroll = salaryItems.length
           ? salaryItems.map(item=>({...item,amount:Math.round(Number(item.amount||0)*proration*100)/100}))
           : [{id:"basic-"+employee.id,name:"الراتب الأساسي",kind:"earning" as const,calculationType:"fixed" as const,amount:basic,accountCode:"5309"}, ...(allowances>0?[{id:"allowances-"+employee.id,name:"البدلات",kind:"earning" as const,calculationType:"fixed" as const,amount:allowances,accountCode:"5309"}]:[])];
-        if (commissionAmount > 0) { ensureFinanceAccount(state, "53", "مصروفات إدارية وعمومية", "5"); ensureFinanceAccount(state, "5310", "مصروف العمولات", "53"); salaryItemsForPayroll.push({id:"commission-"+employee.id,name:"عمولات مستحقة",kind:"earning",calculationType:"fixed",amount:commissionAmount,accountCode:"5310"}); }
-        if (commissionAmount < 0) salaryItemsForPayroll.push({id:"commission-return-"+employee.id,name:"تسوية مرتجع عمولة",kind:"deduction",calculationType:"fixed",amount:Math.abs(commissionAmount),accountCode:"2104"});
-        if (rewardEarnings > 0) salaryItemsForPayroll.push({id:"reward-"+employee.id,name:"مكافآت",kind:"earning",calculationType:"fixed",amount:rewardEarnings,accountCode:"5309"});
-        if (rewardDeductions > 0) salaryItemsForPayroll.push({id:"penalty-"+employee.id,name:"جزاءات",kind:"deduction",calculationType:"fixed",amount:rewardDeductions,accountCode:"2104"});
+        if (commissionAmount > 0) { ensureFinanceAccount(state, "53", "مصروفات إدارية وعمومية", "5"); ensureFinanceAccount(state, "5310", "مصروف العمولات", "53"); salaryItemsForPayroll.push({id:"commission-"+employee.id,name:"عمولات مستحقة",kind:"earning",calculationType:"fixed",amount:commissionAmount,accountCode:"5310",source:"commission"}); }
+        if (commissionAmount < 0) salaryItemsForPayroll.push({id:"commission-return-"+employee.id,name:"تسوية مرتجع عمولة",kind:"deduction",calculationType:"fixed",amount:Math.abs(commissionAmount),accountCode:"2104",source:"commission"});
+        if (rewardEarnings > 0) salaryItemsForPayroll.push({id:"reward-"+employee.id,name:"مكافآت",kind:"earning",calculationType:"fixed",amount:rewardEarnings,accountCode:"5309",source:"reward"});
+        if (rewardDeductions > 0) salaryItemsForPayroll.push({id:"penalty-"+employee.id,name:"جزاءات",kind:"deduction",calculationType:"fixed",amount:rewardDeductions,accountCode:"2104",source:"reward"});
         if (roundedLeaveDeduction > 0) salaryItemsForPayroll.push({id:"leave-deduction-"+employee.id,name:"خصم الإجازات",kind:"deduction",calculationType:"fixed",amount:roundedLeaveDeduction,accountCode:"2104"});
         if (net <= 0) throw new Error("إجمالي الخصومات بما فيها الإجازات وأقساط السلف يتجاوز الراتب المستحق لأحد الموظفين.");
         return {
@@ -4554,16 +4554,6 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         loan.status = loan.remaining <= 0.001 ? "مسدد بالكامل" : Number(loan.paid || 0) > 0 ? "مسدد جزئياً" : "تم الصرف";
         loan.repayments = repayments.filter(entry => !(entry.source === "payroll" && entry.payrollId === record.id));
       }
-      const preferences = state.systemSettings.preferences || {};
-      const commissionConfig = (preferences.commissions || {}) as Record<string, unknown>;
-      const commissionEntries = Array.isArray(commissionConfig.entries) ? commissionConfig.entries as Array<Record<string, unknown>> : [];
-      commissionEntries.filter(entry => String(entry.payrollId || "") === record.id).forEach(entry => {
-        delete entry.payrollId; delete entry.payrollMonth;
-        entry.status = entry.kind === "return" ? "معلقة" : "مستحقة";
-      });
-      commissionConfig.entries = commissionEntries;
-      state.systemSettings.preferences = { ...preferences, commissions: commissionConfig };
-      state.hrms.rewards.filter(row => row.payrollId === record.id).forEach(row => { delete row.payrollId; });
       record.status = "مسودة";
       record.paidAmount = 0;
       break;
@@ -5238,7 +5228,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (["معتمد", "مدفوع", "مدفوع جزئيًا"].includes(String(payroll.status || ""))) throw new Error("مسير الراتب معتمد أو مدفوع؛ لا يمكن إضافة عمولة إليه.");
         const salaryItems = Array.isArray(payroll.salaryItems) ? payroll.salaryItems : [];
         const amount = group.amount;
-        salaryItems.push({ id: String(operation.id) + "-" + employeeId, name: "عمولات مبيعات", kind: "earning", amount, accountCode: "5310" });
+        salaryItems.push({ id: String(operation.id) + "-" + employeeId, name: "عمولات مبيعات", kind: "earning", amount, accountCode: "5310", source: "commission" });
         payroll.salaryItems = salaryItems;
         payroll.gross = Math.round((Number(payroll.gross || payroll.basic || 0) + amount) * 100) / 100;
         payroll.net = Math.round((Number(payroll.net || payroll.basic || 0) + amount) * 100) / 100;
