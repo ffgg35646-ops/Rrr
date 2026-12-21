@@ -853,5 +853,10 @@ export function restrictSnapshotForAccess(snapshot: ShopSnapshot, access: Access
     }
     result.businessSystems = branchBusinessSystems;
   }
+  if (canUsePOS && !canView("الخزينة والبنوك")) {
+    const visibleShiftIds = new Set(result.cashierShifts.map((shift) => shift.id));
+    result.vouchers = snapshot.vouchers.filter((voucher) => Boolean(voucher.shiftId && visibleShiftIds.has(voucher.shiftId)));
+    result.expenses = snapshot.expenses.filter((expense) => Boolean(expense.shiftId && visibleShiftIds.has(expense.shiftId)));
+  }
   return result;
 }
