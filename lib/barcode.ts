@@ -15,7 +15,7 @@ export type ParsedScaleBarcode = {
 };
 
 export function isValidEan13(value: string): boolean {
-  if (!/^\\d{13}$/.test(value)) return false;
+  if (!/^[0-9]{13}$/.test(value)) return false;
   const digits = value.slice(0, 12);
   const sum = [...digits].reduce((total, digit, index) =>
     total + Number(digit) * (index % 2 === 0 ? 1 : 3), 0);
@@ -27,7 +27,7 @@ export function parseScaleBarcode(
   settings: ScaleBarcodeSettings
 ): ParsedScaleBarcode | null {
   if (settings.scaleBarcodeEnabled !== true) return null;
-  const code = String(raw || "").replace(/\\s+/g, "");
+  const code = String(raw || "").replace(/[^0-9]/g, "");
   const prefix = String(settings.scaleBarcodePrefix || "20").replace(/[^0-9]/g, "");
   const itemCodeLength = Math.max(1, Math.min(8, Math.floor(Number(settings.scaleItemCodeLength || 5))));
   const valueLength = Math.max(1, Math.min(8, Math.floor(Number(settings.scaleValueLength || 5))));
