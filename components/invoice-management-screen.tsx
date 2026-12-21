@@ -34,6 +34,7 @@ type Props = {
   getReturnCode: (date: string, branchId?: string) => string;
   onNavigate?: (page: string) => void;
   userRole?: string;
+  textOverrides?: Record<string, string>;
 };
 
 type DraftLine = InvoiceLine & { description: string; unit: string };
@@ -74,12 +75,12 @@ function Modal({ children, onClose, wide = false }: { children: ReactNode; onClo
 }
 
 export default function InvoiceManagementScreen(props: Props) {
-  const { name, snapshot, defaultBranchId = "", onCommit, username, canEditPrice, canEditInvoiceNo, canEditSalesAccount, enableAccountingDiscount, allowCreateProductInInvoice, canEditItemDiscount, canEditInvoiceDiscount, enableSalesResponsible, showCustomerPurchaseNumbers, allowBelowCostSale, enableMinimumSalePrice, enableSettlement, defaultPaymentAccount, paymentMethods, getInvoiceCode, getReturnCode, onNavigate, userRole } = props;
+  const { name, snapshot, defaultBranchId = "", onCommit, username, canEditPrice, canEditInvoiceNo, canEditSalesAccount, enableAccountingDiscount, allowCreateProductInInvoice, canEditItemDiscount, canEditInvoiceDiscount, enableSalesResponsible, showCustomerPurchaseNumbers, allowBelowCostSale, enableMinimumSalePrice, enableSettlement, defaultPaymentAccount, paymentMethods, getInvoiceCode, getReturnCode, onNavigate, userRole, textOverrides = {} } = props;
   const currencyCode = String(snapshot.systemSettings.preferences?.baseCurrency || "EGP");
   const formatInvoiceMoney = (value: unknown) => money(value, currencyCode);
   const isSale = name === "المبيعات" || name === "مرتجع مبيعات";
   const isReturn = name === "مرتجع مبيعات" || name === "مرتجع مشتريات";
-  const counterpartyLabel = isSale ? "العميل" : "المورد";
+  const counterpartyLabel = isSale ? (textOverrides["العميل"] || "العميل") : (textOverrides["المورد"] || "المورد");
   const branches = useMemo(() => snapshot.branches.filter((entry) => !entry.off), [snapshot.branches]);
   const items = useMemo(() => snapshot.items.filter((entry) => !entry.off), [snapshot.items]);
   const parties = useMemo(() => snapshot.parties.filter((entry) => !entry.off && entry.c === (isSale ? 1 : 0)), [snapshot.parties, isSale]);
