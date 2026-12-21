@@ -5810,7 +5810,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         case "sales_by_seller":
         case "sellers_performance": {
           headers = ["البائع", "عدد الفواتير", "المبيعات", "المرتجعات", "العمولة"];
-          rows = snapshot.sellers.filter((seller) => !seller.off).map((seller) => {
+          rows = activeSellers.map((seller) => {
             const sold = total(sales.filter((doc) => doc.sellerId === seller.id));
             const returned = total(salesReturns.filter((doc) => doc.sellerId === seller.id));
             const commission = (sold - returned) * seller.rate / 100;
