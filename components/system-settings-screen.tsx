@@ -173,7 +173,7 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession}:Pro
    const db=localDb();
    const bearer=String(authSession?.token||authSession?.deviceToken||"").trim();
    if(bearer){
-    if(!navigator.onLine||authSession?.offline)throw new Error("اتصل بالإنترنت أولًا لتنفيذ الاستعادة على قاعدة البيانات المرتبطة، حتى لا تعود البيانات القديمة عند المزامنة.");
+    if(!navigator.onLine)throw new Error("اتصل بالإنترنت أولًا لتنفيذ الاستعادة على قاعدة البيانات المرتبطة، حتى لا تعود البيانات القديمة عند المزامنة.");
     const response=await fetch("/api/data/reset",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+bearer},body:JSON.stringify({confirm:"RESTORE_DEFAULT_DATA"})});
     const result=await response.json() as {error?:string;ok?:boolean;snapshot?:ReturnType<typeof createDefaultSnapshot>;cursor?:number};
     if(!response.ok||!result.ok||!result.snapshot)throw new Error(result.error||"تعذرت استعادة البيانات.");
