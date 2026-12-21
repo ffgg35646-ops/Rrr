@@ -159,16 +159,17 @@ export function canViewPurchaseCost(snapshot: ShopSnapshot, access: AccessContex
 
 export function canAccessHRMSOperation(snapshot: ShopSnapshot, access: AccessContext, operation: ShopOperation): boolean {
   if (access.privileged) return true;
-  if (!access.branchId) return false;
+  const allowedBranchIds = new Set([...(access.branchIds || []), ...(access.branchId ? [access.branchId] : [])].filter(Boolean));
+  const allBranches = allowedBranchIds.has("*");
+  if (!allBranches && allowedBranchIds.size === 0) return false;
+  const branchMatches = (value: unknown) => allBranches || allowedBranchIds.has(String(value || ""));
   const payload = operation.payload || {};
   const kind = String(payload.kind || "");
   if (operation.type === "hrms.payroll.run") {
-    if (access.branchId === "*") return true;
     const ids = Array.isArray(payload.employeeIds) ? payload.employeeIds.map(String) : [];
-    return ids.length > 0 && ids.every((id) => snapshot.hrms.employees.some((employee) => employee.id === id && String(employee.branchId || "") === access.branchId));
+    return ids.length > 0 && ids.every((id) => snapshot.hrms.employees.some((employee) => employee.id === id && branchMatches(employee.branchId)));
   }
   if (["hrms.payroll.payment","hrms.payroll.payment.delete","hrms.payroll.unapprove","hrms.payroll.run.delete"].includes(operation.type)) {
-    if (access.branchId === "*") return true;
     const records = operation.type === "hrms.payroll.payment"
       ? (Array.isArray(payload.payments) ? payload.payments as Array<Record<string, unknown>> : []).map(item => snapshot.hrms.payroll.find(row => row.id === String(item.recordId || "")))
       : operation.type === "hrms.payroll.run.delete"
@@ -177,24 +178,22 @@ export function canAccessHRMSOperation(snapshot: ShopSnapshot, access: AccessCon
     return records.length > 0 && records.every(record => {
       if (!record?.employeeId) return false;
       const employee = snapshot.hrms.employees.find(row => row.id === String(record.employeeId));
-      return Boolean(employee && String(employee.branchId || "") === access.branchId);
+      return Boolean(employee && branchMatches(employee.branchId));
     });
   }
   if (operation.type === "hrms.save" && kind === "shifts") return false;
-  if (access.branchId === "*") return true;
-  const branchId = access.branchId;
+  if (allBranches) return true;
   if (operation.type === "hrms.save") {
     const incoming = payload.record && typeof payload.record === "object" ? payload.record as Record<string, unknown> : {};
     const id = String(incoming.id || "");
     if (kind === "employees") {
       const existing = snapshot.hrms.employees.find((row) => row.id === id);
-      return (!existing || String(existing.branchId || "") === branchId) &&
-        (!incoming.branchId || String(incoming.branchId) === branchId);
+      return (!existing || branchMatches(existing.branchId)) && (!incoming.branchId || branchMatches(incoming.branchId));
     }
     if (kind === "applicants") return false;
     const employeeId = String(incoming.employeeId || "");
     const employee = snapshot.hrms.employees.find((row) => row.id === employeeId);
-    if (!employee || String(employee.branchId || "") !== branchId) return false;
+    if (!employee || !branchMatches(employee.branchId)) return false;
     const rows = snapshot.hrms[kind as keyof ShopSnapshot["hrms"]] as unknown as Array<Record<string, unknown>>;
     if (!Array.isArray(rows)) return false;
     const existing = rows.find((row) => String(row.id || "") === id);
@@ -207,14 +206,14 @@ export function canAccessHRMSOperation(snapshot: ShopSnapshot, access: AccessCon
     const record = rows.find((row) => String(row.id || "") === String(payload.recordId || ""));
     if (!record || !record.employeeId) return false;
     const employee = snapshot.hrms.employees.find((row) => row.id === String(record.employeeId));
-    if (!employee || String(employee.branchId || "") !== branchId) return false;
+    if (!employee || !branchMatches(employee.branchId)) return false;
     if (String(payload.status || "") === "تم الصرف") return false;
   }
   if (operation.type === "hrms.loan.repayment") {
     const loan = snapshot.hrms.loans.find((row) => row.id === String(payload.loanId || ""));
     if (!loan?.employeeId) return false;
     const employee = snapshot.hrms.employees.find((row) => row.id === String(loan.employeeId));
-    if (!employee || String(employee.branchId || "") !== branchId) return false;
+    if (!employee || !branchMatches(employee.branchId)) return false;
   }
   return true;
 }
@@ -261,12 +260,12 @@ export function canApproveInvoiceDiscount(snapshot: ShopSnapshot, access: Access
 export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessContext, operation: ShopOperation): boolean {
   if (operation.type === "note.save" || operation.type === "note.delete") return true;
   if (access.privileged) return true;
-  if (!access.branchId) return false;
-  const branchId = access.branchId;
-  const allBranches = branchId === "*";
+  const allowedBranchIds = new Set([...(access.branchIds || []), ...(access.branchId ? [access.branchId] : [])].filter(Boolean));
+  const allBranches = allowedBranchIds.has("*");
+  if (!allBranches && allowedBranchIds.size === 0) return false;
   const payload = operation.payload || {};
   const nested = (key: string) => payload[key] && typeof payload[key] === "object" ? payload[key] as Record<string, unknown> : {};
-  const branchMatches = (value: unknown) => allBranches || String(value || "") === branchId;
+  const branchMatches = (value: unknown) => allBranches || allowedBranchIds.has(String(value || ""));
   if (operation.type === "voucher.create") {
     const voucher = nested("voucher");
     const shiftId = String(voucher.shiftId || "");
@@ -349,7 +348,8 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
     const existingRole = String(existing?.role || "").trim().toLowerCase();
     if (protectedRoles.has(requestedRole) || protectedRoles.has(existingRole) || !incoming.branchId) return false;
     if (allBranches) return true;
-    return (!existing || branchMatches(existing.branchId)) && branchMatches(incoming.branchId);
+    const requestedBranches = Array.isArray(incoming.branchIds) ? incoming.branchIds.map(String) : [String(incoming.branchId || "")];
+    return (!existing || branchMatches(existing.branchId)) && branchMatches(incoming.branchId) && requestedBranches.length > 0 && requestedBranches.every(branchMatches);
   }
   if (operation.type === "business.record.save") {
     const incoming = nested("record");
@@ -715,7 +715,10 @@ export function restrictSnapshotForAccess(snapshot: ShopSnapshot, access: Access
   if (!canView("الأنظمة المتخصصة")) {
     result.businessSystems = {};
   }
-  if (!canView("المستخدمون")) result.users = [];
+  if (!canView("المستخدمون")) {
+    const username = String(access.username || "").trim().toLowerCase();
+    result.users = username ? snapshot.users.filter(user => String(user.user || "").trim().toLowerCase() === username) : [];
+  }
   if (!canView("البائعون")) result.sellers = [];
   if (!canView("الفروع")) { result.branches = []; result.openedBranches = []; }
   if (!canView("الموافقات")) result.approvals = [];
@@ -742,33 +745,34 @@ export function restrictSnapshotForAccess(snapshot: ShopSnapshot, access: Access
     if (!canView("المصروفات والإيرادات")) { result.expenses = []; result.exp = 0; }
   }
   if (!canView("التقارير")) result.transactions = [];
-  if (access.branchId && access.branchId !== "*") {
-    const branchId = access.branchId;
-    result.branches = snapshot.branches.filter((branch) => branch.id === branchId);
-    result.openedBranches = result.openedBranches.filter((id) => id === branchId);
+  const allowedBranchIds = new Set([...(access.branchIds || []), ...(access.branchId ? [access.branchId] : [])].filter(Boolean));
+  const allBranches = allowedBranchIds.has("*");
+  if (!allBranches && allowedBranchIds.size > 0) {
+    result.branches = snapshot.branches.filter((branch) => allowedBranchIds.has(branch.id));
+    result.openedBranches = result.openedBranches.filter((id) => allowedBranchIds.has(id));
     result.items = result.items.map((item) => ({
       ...item,
-      stock: { [branchId]: Number(item.stock?.[branchId] || 0) },
-      variants: item.variants?.map((variant) => ({ ...variant, stock: { [branchId]: Number(variant.stock?.[branchId] || 0) } }))
+      stock: Object.fromEntries([...allowedBranchIds].map(id => [id, Number(item.stock?.[id] || 0)])),
+      variants: item.variants?.map((variant) => ({ ...variant, stock: Object.fromEntries([...allowedBranchIds].map(id => [id, Number(variant.stock?.[id] || 0)])) }))
     }));
-    result.docs = result.docs.filter((doc) => doc.branchId === branchId);
-    result.quotes = result.quotes.filter((doc) => doc.branchId === branchId);
-    result.purchaseOrders = result.purchaseOrders.filter((doc) => doc.branchId === branchId);
-    result.deliveryOrders = result.deliveryOrders.filter((doc) => doc.branchId === branchId);
-    result.stockRequests = result.stockRequests.filter((row) => row.branchId === branchId);
-    result.counts = result.counts.filter((row) => row.branchId === branchId);
-    result.cashierShifts = result.cashierShifts.filter((row) => row.branchId === branchId);
+    result.docs = result.docs.filter((doc) => allowedBranchIds.has(doc.branchId));
+    result.quotes = result.quotes.filter((doc) => allowedBranchIds.has(doc.branchId));
+    result.purchaseOrders = result.purchaseOrders.filter((doc) => allowedBranchIds.has(doc.branchId));
+    result.deliveryOrders = result.deliveryOrders.filter((doc) => allowedBranchIds.has(doc.branchId));
+    result.stockRequests = result.stockRequests.filter((row) => allowedBranchIds.has(row.branchId));
+    result.counts = result.counts.filter((row) => allowedBranchIds.has(row.branchId));
+    result.cashierShifts = result.cashierShifts.filter((row) => allowedBranchIds.has(row.branchId));
     result.parties = result.parties.filter((party) =>
-      party.branchId === branchId || party.id === "party-cash" || party.id === "party-supplier-cash"
+      allowedBranchIds.has(String(party.branchId || "")) || party.id === "party-cash" || party.id === "party-supplier-cash"
     );
     const visiblePartyIds = new Set(result.parties.map((party) => party.id));
     result.partyLog = result.partyLog.filter((entry) => visiblePartyIds.has(entry.partyId));
-    result.sellers = result.sellers.filter((row) => row.branchId === branchId);
-    result.users = result.users.filter((row) => row.branchId === branchId);
+    result.sellers = result.sellers.filter((row) => allowedBranchIds.has(row.branchId));
+    result.users = result.users.filter((row) => allowedBranchIds.has(row.branchId) || String(row.user || "").trim().toLowerCase() === String(access.username || "").trim().toLowerCase());
     result.treasuries = result.treasuries.filter((row) => row.type === "bank"
-      ? (Array.isArray(row.branchIds) && row.branchIds.length ? row.branchIds.includes(branchId) : row.branchId === branchId)
-      : row.branchId === branchId);
-    result.stockLog = result.stockLog.filter((row) => row.branchId === branchId);
+      ? (Array.isArray(row.branchIds) && row.branchIds.length ? row.branchIds.some(id => allowedBranchIds.has(id)) : allowedBranchIds.has(row.branchId))
+      : allowedBranchIds.has(row.branchId));
+    result.stockLog = result.stockLog.filter((row) => allowedBranchIds.has(row.branchId));
     result.moves = [];
     result.approvals = [];
     result.receivables = 0;
@@ -786,9 +790,9 @@ export function restrictSnapshotForAccess(snapshot: ShopSnapshot, access: Access
     result.costCenters = [];
     result.accountingPeriods = [];
     result.transactions = [];
-    const employeeIds = new Set(result.hrms.employees.filter((employee) => employee.branchId === branchId).map((employee) => employee.id));
+    const employeeIds = new Set(result.hrms.employees.filter((employee) => allowedBranchIds.has(String(employee.branchId || ""))).map((employee) => employee.id));
     result.hrms = {
-      employees: result.hrms.employees.filter((employee) => employee.branchId === branchId),
+      employees: result.hrms.employees.filter((employee) => allowedBranchIds.has(String(employee.branchId || ""))),
       attendance: result.hrms.attendance.filter((record) => employeeIds.has(String(record.employeeId || ""))),
       leaves: result.hrms.leaves.filter((record) => employeeIds.has(String(record.employeeId || ""))),
       payroll: result.hrms.payroll.filter((record) => employeeIds.has(String(record.employeeId || ""))),
@@ -808,16 +812,11 @@ export function restrictSnapshotForAccess(snapshot: ShopSnapshot, access: Access
       branchBusinessSystems[systemKey] = {};
       for (const [moduleKey, rows] of Object.entries(modules || {})) {
         branchBusinessSystems[systemKey][moduleKey] = Array.isArray(rows)
-          ? rows.filter((row) => row && typeof row === "object" && String((row as Record<string, unknown>).branchId || "") === branchId)
+          ? rows.filter((row) => row && typeof row === "object" && allowedBranchIds.has(String((row as Record<string, unknown>).branchId || "")))
           : [];
       }
     }
     result.businessSystems = branchBusinessSystems;
-  }
-  if (canUsePOS && !canView("الخزينة والبنوك")) {
-    const visibleShiftIds = new Set(result.cashierShifts.map((shift) => shift.id));
-    result.vouchers = snapshot.vouchers.filter((voucher) => Boolean(voucher.shiftId && visibleShiftIds.has(voucher.shiftId)));
-    result.expenses = snapshot.expenses.filter((expense) => Boolean(expense.shiftId && visibleShiftIds.has(expense.shiftId)));
   }
   return result;
 }
