@@ -482,7 +482,7 @@ export async function POST(request: Request) {
             sequence: nextVersion,
             deviceId,
             actorUsername: String(identity.username || ""),
-            actorRole: String(access.roleName || (access.privileged ? "admin" : "")),
+            actorRole: String(access.roleName || (access.privileged ? "مالك/مدير" : "مستخدم")),
             side: identity.side,
             createdAt: new Date()
           }, { session: replacementSession });
@@ -893,7 +893,7 @@ export async function POST(request: Request) {
             sequence: nextVersion,
             deviceId,
             actorUsername: String(identity.username || ""),
-            actorRole: String(access.roleName || (access.privileged ? "admin" : "")),
+            actorRole: String(access.roleName || (access.privileged ? "مالك/مدير" : "مستخدم")),
             side: identity.side,
             operation,
             createdAt: operation.createdAt ? new Date(operation.createdAt) : new Date(),
