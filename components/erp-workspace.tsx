@@ -375,6 +375,8 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     : authSession?.token || authSession?.deviceToken || "";
   useEffect(() => {
     setPrintAuthToken(printAuthToken);
+    if (!printAuthToken || typeof window === "undefined" || (window as Window & { rrrDesktop?: unknown }).rrrDesktop) return () => setPrintAuthToken("");
+    void import("@/lib/qz-web-print").then((module) => module.resumeWebPrintQueue()).catch(() => undefined);
     return () => setPrintAuthToken("");
   }, [printAuthToken]);
   const currentRoleName = String(userRole || authSession?.user.role || "").trim();
