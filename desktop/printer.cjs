@@ -242,7 +242,7 @@ function queueSafeSettings(value) {
     returnPolicy: String(source.returnPolicy || "").slice(0, 500),
     qrFooter: source.qrFooter === true,\n    isCopy: source.isCopy === true,\n    isCopy: source.isCopy === true,
     qrFooterContent: String(source.qrFooterContent || "").slice(0, 1500),
-    qrDataUrl: typeof source.qrDataUrl === "string" && /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(source.qrDataUrl) ? source.qrDataUrl.slice(0, 300000) : "",[A-Za-z0-9+/]+=*$/.test(source.qrDataUrl) ? source.qrDataUrl.slice(0, 300000) : "",
+    qrDataUrl: typeof source.qrDataUrl === "string" && /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(source.qrDataUrl) ? source.qrDataUrl.slice(0, 300000) : "",
     labelSize: ["38x25", "40x25", "50x25", "custom"].includes(String(source.labelSize)) ? String(source.labelSize) : "40x25",
     labelWidth: number(source.labelWidth, 40, 10, 200),
     labelHeight: number(source.labelHeight, 25, 10, 200),
