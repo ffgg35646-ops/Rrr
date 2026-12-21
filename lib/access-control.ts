@@ -675,7 +675,7 @@ export function canViewOperation(snapshot: ShopSnapshot, access: AccessContext, 
   if (operation.type === "shift.open") return matchesBranch(payload.branchId);
   if (operation.type === "branch.save") {
     const branch = nestedRecord("branch");
-    return String(branch.id || "") === branchId;
+    return allowedBranchIds.has(String(branch.id || ""));
   }
   if (operation.type === "branch.toggle") return matchesBranch(payload.branchId);
   if (operation.type === "system.settings.save" || operation.type === "data.import" || operation.type === "rename") return false;
@@ -799,7 +799,7 @@ export function restrictSnapshotForAccess(snapshot: ShopSnapshot, access: Access
       stock: Object.fromEntries([...allowedBranchIds].map(id => [id, Number(item.stock?.[id] || 0)])),
       variants: item.variants?.map((variant) => ({ ...variant, stock: Object.fromEntries([...allowedBranchIds].map(id => [id, Number(variant.stock?.[id] || 0)])) }))
     }));
-    result.docs = result.docs.filter((doc) => allowedBranchIds.has(doc.branchId));
+    result.docs = result.docs.filter((doc) => allowedBranchIds.has(String(doc.branchId || "")));
     result.quotes = result.quotes.filter((doc) => allowedBranchIds.has(doc.branchId));
     result.purchaseOrders = result.purchaseOrders.filter((doc) => allowedBranchIds.has(doc.branchId));
     result.deliveryOrders = result.deliveryOrders.filter((doc) => allowedBranchIds.has(doc.branchId));
