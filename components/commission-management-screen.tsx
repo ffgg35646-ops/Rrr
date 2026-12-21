@@ -49,8 +49,8 @@ export default function CommissionManagementScreen({ snapshot, onCommit, selecte
   const [payMonth, setPayMonth] = useState(today().slice(0, 7));
 
   const people = useMemo(() => {
-    const sellers = snapshot.sellers.filter(x => !x.off && !x.employeeId).map(x => ({ id: x.id, name: x.n, type: "seller" as const }));
-    const employees = (snapshot.hrms?.employees || []).filter(x => (!x.status || x.status !== "موقوف") && x.isSeller === true).map(x => ({ id: x.id, name: String(x.name || x.code || "موظف") + " · موظف بائع", type: "employee" as const }));
+    const sellers = snapshot.sellers.filter(x => !x.off).map(x => ({ id: x.id, name: x.n, type: "seller" as const }));
+    const employees = (snapshot.hrms?.employees || []).filter(x => (!x.status || x.status !== "موقوف") && x.isSeller === true && !snapshot.sellers.some(seller => seller.employeeId === x.id)).map(x => ({ id: x.id, name: String(x.name || x.code || "موظف") + " · موظف بائع", type: "employee" as const }));
     return [...sellers, ...employees];
   }, [snapshot.sellers, snapshot.hrms?.employees]);
   const set = (key: keyof Rule, value: unknown) => setDraft(old => ({ ...old, [key]: value }));
