@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { applyShopOperation, createDefaultSnapshot } from "../lib/shop-data.ts";
+import { canAccessBranchOperation, canApplyOperation, restrictSnapshotForAccess } from "../lib/access-control.ts";
 
 const operation = (id, type, payload) => ({
   id,
@@ -108,4 +109,46 @@ test("employee-user and seller links are explicit identifiers, not name or usern
   assert.doesNotMatch(data, /person\.username\s*\|\|\s*""\)\.toLowerCase\(\)\s*===\s*String\(seller\?\.user/);
   assert.match(access, /payroll:\s*\[\]/);
   assert.match(access, /branchIds/);
+});
+
+
+test("payroll values and salary writes are restricted by server permissions", () => {
+  const snapshot = createDefaultSnapshot();
+  snapshot.hrms.employees.push({ id: "employee-1", name: "موظف", branchId: "branch-main", status: "نشط", basicSalary: 1000 });
+  snapshot.hrms.payroll.push({ id: "payroll-1", employeeId: "employee-1", basic: 1000, net: 1000, status: "مسودة" });
+  snapshot.systemSettings.roles = [{
+    id: "role-hr",
+    name: "مسؤول موارد بشرية",
+    permissions: { "الموارد البشرية": { view: true, add: true, edit: true, delete: false } },
+    pages: {}
+  }];
+  const access = { privileged: false, roleName: "مسؤول موارد بشرية", branchId: "branch-main", branchIds: ["branch-main"], username: "hr-user" };
+  const restricted = restrictSnapshotForAccess(snapshot, access);
+  assert.equal(restricted.hrms.employees[0].basicSalary, undefined);
+  assert.deepEqual(restricted.hrms.payroll, []);
+  assert.equal(canApplyOperation(snapshot, access, {
+    id: "change-salary", type: "hrms.save", createdAt: "2026-12-21T12:00:00.000Z",
+    payload: { kind: "employees", record: { id: "employee-1", basicSalary: 2000 } }
+  }), false);
+  assert.equal(canApplyOperation(snapshot, access, {
+    id: "change-name", type: "hrms.save", createdAt: "2026-12-21T12:00:00.000Z",
+    payload: { kind: "employees", record: { id: "employee-1", name: "اسم جديد" } }
+  }), true);
+});
+
+test("multi-branch accounts can access only their explicitly assigned branches", () => {
+  const snapshot = createDefaultSnapshot();
+  snapshot.branches.push({ id: "branch-other", key: "other", n: "فرع آخر" });
+  snapshot.docs.push(
+    { id: "doc-main", name: "المبيعات", branchId: "branch-main", partyId: "party-cash", cart: [], disc: 0, total: 0, refId: null, sellerId: null, pay: 0, date: "2026-12-21", hour: 1, createdAt: "2026-12-21T00:00:00.000Z" },
+    { id: "doc-other", name: "المبيعات", branchId: "branch-other", partyId: "party-cash", cart: [], disc: 0, total: 0, refId: null, sellerId: null, pay: 0, date: "2026-12-21", hour: 1, createdAt: "2026-12-21T00:00:00.000Z" }
+  );
+  const role = { id: "role-sales", name: "مبيعات", permissions: { "المبيعات": { view: true, add: true, edit: true, delete: false } }, pages: {} };
+  snapshot.systemSettings.roles = [role];
+  const multi = { privileged: false, roleName: "مبيعات", branchId: "branch-main", branchIds: ["branch-main", "branch-other"] };
+  const restricted = restrictSnapshotForAccess(snapshot, multi);
+  assert.deepEqual(restricted.docs.map(doc => doc.id).sort(), ["doc-main", "doc-other"]);
+  const invoiceOperation = { id: "sale-other", type: "invoice.create", payload: { invoice: { id: "sale-other", name: "المبيعات", branchId: "branch-other", cart: [] } } };
+  assert.equal(canAccessBranchOperation(snapshot, multi, invoiceOperation), true);
+  assert.equal(canAccessBranchOperation(snapshot, { ...multi, branchIds: ["branch-main"] }, invoiceOperation), false);
 });
