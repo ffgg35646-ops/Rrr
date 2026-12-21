@@ -2033,6 +2033,9 @@ export default function HomePage() {
     ...Object.entries(pageAliases).flatMap(([page, aliases]) =>
       aliases.some(alias => rawDomainPageIds.has("page:" + alias)) ? ["page:" + page] : []
     )
+    "page:الموردون",
+    "page:إضافة مورد",
+    "page:نقاط البيع"
   ]);
   const domainPages = platformCatalog.pages.filter(page => page.enabled && (page.targetPage === "ملاحظاتي" || isPrivilegedPageUser || domainPageIds.has(page.id)));
   const activePageNavigationEntry = domainPages.find(entry => entry.targetPage === activePage);
