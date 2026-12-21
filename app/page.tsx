@@ -188,10 +188,11 @@ export default function HomePage() {
   const [selectedBranchId, setSelectedBranchId] = useState("");
   const activeBranchOptions = snapshot.branches.filter((branch) => !branch.off);
   const currentRoleKey = String(auth?.user?.role || "").trim().toLowerCase();
-  const canSwitchBranches = ["owner", "admin", "مالك", "المالك", "مدير النظام"].includes(currentRoleKey) || auth?.user?.branchId === "*";
-  const permittedBranchOptions = canSwitchBranches
+  const assignedBranchIds = Array.isArray(auth?.user?.branchIds) && auth.user.branchIds.length ? auth.user.branchIds : [String(auth?.user?.branchId || "")];
+  const canSwitchBranches = ["owner", "admin", "مالك", "المالك", "مدير النظام"].includes(currentRoleKey) || assignedBranchIds.includes("*") || assignedBranchIds.filter(Boolean).length > 1;
+  const permittedBranchOptions = assignedBranchIds.includes("*") || ["owner", "admin", "مالك", "المالك", "مدير النظام"].includes(currentRoleKey)
     ? activeBranchOptions
-    : activeBranchOptions.filter((branch) => branch.id === auth?.user?.branchId);
+    : activeBranchOptions.filter((branch) => assignedBranchIds.includes(branch.id));
   const resolvedBranchOptions = permittedBranchOptions.length ? permittedBranchOptions : activeBranchOptions.slice(0, 1);
   const selectedBranch = resolvedBranchOptions.find((branch) => branch.id === selectedBranchId) ||
     resolvedBranchOptions.find((branch) => branch.id === auth?.user?.branchId) ||
@@ -203,11 +204,13 @@ export default function HomePage() {
   const [snapshotSizeNotice, setSnapshotSizeNotice] = useState("");
   useEffect(() => {
     if (!activeBranchOptions.length) { setSelectedBranchId(""); return; }
-    const allowed = canSwitchBranches ? activeBranchOptions : activeBranchOptions.filter((branch) => branch.id === auth?.user?.branchId);
+    const allowed = assignedBranchIds.includes("*") || ["owner", "admin", "مالك", "المالك", "مدير النظام"].includes(currentRoleKey)
+      ? activeBranchOptions
+      : activeBranchOptions.filter((branch) => assignedBranchIds.includes(branch.id));
     const preferred = allowed.find((branch) => branch.id === auth?.user?.branchId) ||
       allowed.find((branch) => branch.primary) || allowed[0] || activeBranchOptions.find((branch) => branch.primary) || activeBranchOptions[0];
     setSelectedBranchId((current) => allowed.some((branch) => branch.id === current) ? current : preferred?.id || "");
-  }, [snapshot.branches, auth?.user?.branchId, auth?.user?.role]);
+  }, [snapshot.branches, auth?.user?.branchId, auth?.user?.branchIds, auth?.user?.role]);
   function applySnapshotSizeMetadata(data: Record<string, unknown>) {
     if (typeof data.snapshotWarning !== "boolean") return;
     setSnapshotSizeNotice(data.snapshotWarning
@@ -755,7 +758,7 @@ export default function HomePage() {
           const remoteStaff = Array.isArray(staffData.users) ? staffData.users as Array<{
             id: string; username: string; role: string; branchId: string; salt: string;
             passwordHash: string; active: boolean; createdAt: string; updatedAt: string;
-            fullName?: string; email?: string; phone?: string; pages?: Record<string, boolean>; employeeId?: string; employeeStatusDisabled?: boolean;
+            fullName?: string; email?: string; phone?: string; pages?: Record<string, boolean>; branchIds?: string[]; employeeId?: string; employeeStatusDisabled?: boolean;
           }> : [];
           const remoteResetVersion = Number(staffData.resetVersion || 0);
           const localResetVersion = Number((await db.kv.get("dataResetVersion"))?.value || 0);
@@ -777,6 +780,7 @@ export default function HomePage() {
                 pages: remote.pages && typeof remote.pages === "object" ? remote.pages : {},
                 role: remote.role || "موظف",
                 branchId: remote.branchId || "*",
+                branchIds: Array.isArray(remote.branchIds) ? remote.branchIds.map(String) : [remote.branchId || "*"],
                 employeeId: remote.employeeId || undefined,
                 employeeStatusDisabled: remote.employeeStatusDisabled === true,
                 remoteUsername: "",
@@ -1716,7 +1720,7 @@ export default function HomePage() {
     ));
     const isLocalAdmin = Boolean(auth?.localUser && !auth.remoteStaff && auth.deviceOwner && auth.user.role === "admin");
     const webBranchId = String(auth?.user.branchId || "");
-    const webAccess = { privileged: isLocalAdmin, roleName: auth!.user.role, branchId: webBranchId };
+    const webAccess = { privileged: isLocalAdmin, roleName: auth!.user.role, branchId: webBranchId, branchIds: auth!.user.branchIds };
     if (isWebStaff && (
       !canApplyOperation(snapshot, webAccess, operation) ||
       !canAccessBranchOperation(snapshot, webAccess, operation)
