@@ -1,3 +1,6 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { applyShopOperation, createDefaultSnapshot } from "../lib/shop-data.ts";
 import { canAccessHRMSOperation, getAllowedHRMSTabs } from "../lib/access-control.ts";
 import { readFileSync } from "node:fs";
 
