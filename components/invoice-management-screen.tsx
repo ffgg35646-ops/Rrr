@@ -12,6 +12,7 @@ type PaymentMethod = { id: string; name: string; accountType: string; treasuryId
 type ReceiptPaymentDraft = { id: string; methodId: string; treasuryId: string; amount: string };
 type Props = {
   name: "المبيعات" | "المشتريات" | "مرتجع مبيعات" | "مرتجع مشتريات";
+  initialEditorOpen?: boolean;
   snapshot: ShopSnapshot;
   defaultBranchId?: string;
   onCommit: (type: string, payload: Record<string, unknown>) => Promise<void>;
@@ -75,7 +76,7 @@ function Modal({ children, onClose, wide = false }: { children: ReactNode; onClo
 }
 
 export default function InvoiceManagementScreen(props: Props) {
-  const { name, snapshot, defaultBranchId = "", onCommit, username, canEditPrice, canEditInvoiceNo, canEditSalesAccount, enableAccountingDiscount, allowCreateProductInInvoice, canEditItemDiscount, canEditInvoiceDiscount, enableSalesResponsible, showCustomerPurchaseNumbers, allowBelowCostSale, enableMinimumSalePrice, enableSettlement, defaultPaymentAccount, paymentMethods, getInvoiceCode, getReturnCode, onNavigate, userRole, textOverrides = {} } = props;
+  const { name, initialEditorOpen = false, snapshot, defaultBranchId = "", onCommit, username, canEditPrice, canEditInvoiceNo, canEditSalesAccount, enableAccountingDiscount, allowCreateProductInInvoice, canEditItemDiscount, canEditInvoiceDiscount, enableSalesResponsible, showCustomerPurchaseNumbers, allowBelowCostSale, enableMinimumSalePrice, enableSettlement, defaultPaymentAccount, paymentMethods, getInvoiceCode, getReturnCode, onNavigate, userRole, textOverrides = {} } = props;
   const currencyCode = String(snapshot.systemSettings.preferences?.baseCurrency || "EGP");
   const formatInvoiceMoney = (value: unknown) => money(value, currencyCode);
   const isSale = name === "المبيعات" || name === "مرتجع مبيعات";
@@ -114,7 +115,7 @@ export default function InvoiceManagementScreen(props: Props) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [selectedInvoiceIds, setSelectedInvoiceIds] = useState<string[]>([]);
-  const [editorOpen, setEditorOpen] = useState(false);
+  const [editorOpen, setEditorOpen] = useState(initialEditorOpen);
   const [cancelDocId, setCancelDocId] = useState("");
   const [cancelReason, setCancelReason] = useState("");
   const [editorView, setEditorView] = useState<"create" | "edit">("create");
@@ -133,7 +134,7 @@ export default function InvoiceManagementScreen(props: Props) {
   const selectableParties = useMemo(() => parties.filter((party) => isPartyAvailableInBranch(snapshot, party, branchId)), [parties, snapshot, branchId]);
   const [invoiceDate, setInvoiceDate] = useState(localToday());
   const [dueDate, setDueDate] = useState(localToday());
-  const [invoiceCode, setInvoiceCode] = useState("");
+  const [invoiceCode, setInvoiceCode] = useState(initialEditorOpen ? getInvoiceCode(localToday(), defaultBranchId || branches[0]?.id || "") : "");
   const [invoiceCodeTouched, setInvoiceCodeTouched] = useState(false);
   const [salesAccountCode, setSalesAccountCode] = useState("4101");
   const [itemId, setItemId] = useState(items[0]?.id || "");
@@ -475,6 +476,10 @@ export default function InvoiceManagementScreen(props: Props) {
     setViewTab("invoice");
     setEditorOpen(true);
   };
+  const closeEditor = () => {
+    setEditorOpen(false);
+    if (initialEditorOpen) onNavigate?.("المبيعات");
+  };
   const loadDraft = (draft: InvoiceDraft) => {
     clearEditor();
     setDraftId(draft.id);
@@ -508,7 +513,7 @@ export default function InvoiceManagementScreen(props: Props) {
     setEditorOpen(true);
   };
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (initialEditorOpen || typeof window === "undefined") return;
     const pendingDraftId = window.sessionStorage.getItem("rrr:open-invoice-draft");
     if (!pendingDraftId) return;
     const pendingDraft = drafts.find((draft) => draft.id === pendingDraftId);
@@ -787,6 +792,7 @@ export default function InvoiceManagementScreen(props: Props) {
       setDraftId(id);
       setEditorOpen(false);
       setListMode("drafts");
+      if (initialEditorOpen) onNavigate?.("المبيعات");
     }
   };
   const issueInvoice = async (event: FormEvent) => {
@@ -885,6 +891,7 @@ export default function InvoiceManagementScreen(props: Props) {
       clearEditor();
       setListMode("invoices");
       tell(editingInvoiceId ? "تم عكس الفاتورة السابقة وإصدار فاتورة تصحيح مرتبطة بها." : "تم إصدار الفاتورة وتسجيل أثرها المحاسبي والمخزني.");
+      if (initialEditorOpen) onNavigate?.("المبيعات");
     }
   };
   const openView = (doc: InvoiceDoc) => {
@@ -1198,7 +1205,7 @@ export default function InvoiceManagementScreen(props: Props) {
   const itemOptions = selectableItems.map((item) => <option key={item.id} value={item.id}>{item.n} · {item.bar}</option>);
 
   return <div className="rrr-invoice-ui" dir="rtl">
-    <section className="rrr-invoice-list">
+    {!initialEditorOpen && <section className="rrr-invoice-list">
       <div className="rrr-invoice-toolbar">
         <div className="rrr-invoice-toolbar-actions">
           <Action onClick={openCreate}>＋ إضافة</Action>
@@ -1269,10 +1276,10 @@ export default function InvoiceManagementScreen(props: Props) {
         {!drafts.length && <tr><td className="rrr-invoice-empty" colSpan={5}>لا توجد مسودات محفوظة.</td></tr>}
       </tbody></table></div>}
       {notice && <div className={"rrr-invoice-notice" + (noticeError ? " error" : "")} role="status">{notice}<button type="button" onClick={() => setNotice("")}>×</button></div>}
-    </section>
+    </section>}
 
-    {editorOpen && <Modal wide onClose={() => setEditorOpen(false)}>
-      <header className="rrr-invoice-modal-head"><div><h2>{editingInvoiceId ? "تصحيح وإعادة إصدار الفاتورة" : draftId ? "متابعة مسودة الفاتورة" : "إضافة فاتورة"}</h2><p>{name} · الفاتورة تحفظ ضمن بيانات النظام الفعلية.</p></div><button type="button" className="rrr-invoice-close" onClick={() => setEditorOpen(false)}>×</button></header>
+    {editorOpen && <Modal wide onClose={closeEditor}>
+      <header className="rrr-invoice-modal-head"><div><h2>{editingInvoiceId ? "تصحيح وإعادة إصدار الفاتورة" : draftId ? "متابعة مسودة الفاتورة" : "إضافة فاتورة"}</h2><p>{name} · الفاتورة تحفظ ضمن بيانات النظام الفعلية.</p></div><button type="button" className="rrr-invoice-close" onClick={closeEditor}>×</button></header>
       <form onSubmit={issueInvoice} className="rrr-invoice-editor">
         {editingInvoiceId && <div className="rrr-invoice-warning"><Field label="سبب تعديل الفاتورة (اختياري)"><input value={editingReason} onChange={(event) => setEditingReason(event.target.value)} placeholder="يمكنك كتابة سبب التصحيح (اختياري)" /></Field></div>}
         <div className="rrr-invoice-form-grid">
@@ -1364,7 +1371,7 @@ export default function InvoiceManagementScreen(props: Props) {
         </div>
         <CustomFieldsEditor fields={invoiceCustomFields.map((field) => ({ ...field, required: isReturn ? false : Boolean(field.required) }))} value={customValues} onChange={setCustomValues} position="end" />
         <footer className="rrr-invoice-modal-footer">
-          <Action kind="secondary" type="button" onClick={() => setEditorOpen(false)}>إلغاء</Action>
+          <Action kind="secondary" type="button" onClick={closeEditor}>إلغاء</Action>
           {!editingInvoiceId && <Action kind="secondary" type="button" onClick={() => void saveDraft()} disabled={busy}>حفظ كمسودة</Action>}
           <Action type="submit" disabled={busy}>{busy ? "جارٍ الحفظ..." : editingInvoiceId ? "حفظ التصحيح وإصدار رقم جديد" : isReturn ? "إصدار فاتورة المرتجع" : "إصدار الفاتورة"}</Action>
         </footer>
