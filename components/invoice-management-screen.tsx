@@ -89,7 +89,10 @@ export default function InvoiceManagementScreen(props: Props) {
   const branches = useMemo(() => snapshot.branches.filter((entry) => !entry.off), [snapshot.branches]);
   const items = useMemo(() => snapshot.items.filter((entry) => !entry.off), [snapshot.items]);
   const parties = useMemo(() => snapshot.parties.filter((entry) => !entry.off && entry.c === (isSale ? 1 : 0)), [snapshot.parties, isSale]);
-  const sellers = useMemo(() => snapshot.sellers.filter((entry) => !entry.off), [snapshot.sellers]);
+  const sellers = useMemo(() => [
+    ...snapshot.sellers.filter((entry) => !entry.off).map(entry => ({ id: entry.id, n: entry.n, branchId: entry.branchId })),
+    ...(snapshot.hrms?.employees || []).filter(entry => entry.isSeller === true && entry.status !== "موقوف").map(entry => ({ id: entry.id, n: String(entry.name || entry.code || "موظف"), branchId: entry.branchId || "" }))
+  ], [snapshot.sellers, snapshot.hrms?.employees]);
   const rawPreferences = snapshot.systemSettings.preferences || {};
   const salesSettings = rawPreferences.sales && typeof rawPreferences.sales === "object" ? rawPreferences.sales as Record<string, unknown> : {};
   const accountingSettings = rawPreferences.accounting && typeof rawPreferences.accounting === "object" ? rawPreferences.accounting as Record<string, unknown> : {};
@@ -1399,6 +1402,7 @@ export default function InvoiceManagementScreen(props: Props) {
           <Field label="تاريخ الإصدار"><input type="date" value={invoiceDate} onChange={(event) => { setInvoiceDate(event.target.value); if (!invoiceCodeTouched) setInvoiceCode(getInvoiceCode(event.target.value, branchId)); }} required /></Field>
           <Field label="تاريخ الاستحقاق"><input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></Field>
           <Field label={counterpartyLabel + " *"}><select value={partyId} onChange={(event) => { setPartyId(event.target.value); if (isReturn) setSourceId(""); }} required><option value="">اختر {counterpartyLabel}</option>{selectableParties.map((party) => <option key={party.id} value={party.id}>{party.n}{party.phone ? " · " + party.phone : ""}</option>)}</select></Field>
+          {name === "المبيعات" && <Field label="البائع (منفذ البيع)"><select value={sellerId} onChange={(event) => setSellerId(event.target.value)}><option value="">بدون بائع محدد</option>{sellers.filter(seller => !seller.branchId || seller.branchId === branchId).map(seller => <option key={seller.id} value={seller.id}>{seller.n}</option>)}</select></Field>}
           {isReturn && <Field label="الفاتورة الأصلية *"><select value={sourceId} onChange={(event) => chooseSource(event.target.value)} required><option value="">اختر فاتورة أصلية مسجلة</option>{snapshot.docs.filter((doc) => doc.name === (name === "مرتجع مبيعات" ? "المبيعات" : "المشتريات") && doc.status !== "cancelled" && (!partyId || doc.partyId === partyId)).map((doc) => <option key={doc.id} value={doc.id}>{doc.code || doc.id} · {dateLabel(doc.date)} · {formatInvoiceMoney(doc.total)}</option>)}</select></Field>}
         </div>
         <CustomFieldsEditor fields={invoiceCustomFields.map((field) => ({ ...field, required: isReturn ? false : Boolean(field.required) }))} value={customValues} onChange={setCustomValues} position="beforeLines" />
