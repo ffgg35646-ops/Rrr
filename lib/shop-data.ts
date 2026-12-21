@@ -5076,6 +5076,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         group.ids.push(String(entry.id));
         grouped.set(key, group);
       });
+      ensureFinanceAccount(state, "53", "مصروفات إدارية وعمومية", "5");
+      ensureFinanceAccount(state, "5310", "مصروف العمولات", "53");
       for (const [key, group] of grouped) {
         const payoutId = String(operation.id) + "-" + key.replace(/[^a-zA-Z0-9_-]/g, "").slice(-16);
         const paidState = applyShopOperation(state, { id: payoutId, type: "expense.create", createdAt: opDate, payload: {
