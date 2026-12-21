@@ -4264,7 +4264,6 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const linkedSellerIds = state.sellers.filter(seller => seller.employeeId === employee.id).map(seller => seller.id);
         const employeeCommissionEntries = commissionEntries.filter(entry =>
           (String(entry.beneficiaryId || "") === employee.id || linkedSellerIds.includes(String(entry.beneficiaryId || ""))) &&
-          String(entry.date || "").startsWith(month) &&
           (["مستحقة", "معتمدة"].includes(String(entry.status || "")) || (entry.kind === "return" && entry.status === "معلقة")) &&
           !entry.payoutExpenseId && !entry.payrollId
         );
