@@ -35,7 +35,7 @@ export type PrintProfile = {
   drawerAuto?: boolean; drawerManual?: boolean; autoCut?: boolean;
   labelSize?: "38x25" | "40x25" | "50x25" | "custom"; labelWidth?: string | number; labelHeight?: string | number; labelExpiry?: boolean;
   scaleBarcodeEnabled?: boolean; scaleBarcodePrefix?: string; scaleItemCodeLength?: string | number;
-  scaleValueLength?: string | number; scaleValueMode?: "weight" | "price"; scaleValueDecimals?: string | number; labelExpiryDate?: string;
+  scaleValueLength?: string | number; scaleValueMode?: "weight" | "price"; scaleValueDecimals?: string | number; labelExpiryDate?: string; isCopy?: boolean;
 };
 export function getPrintProfile(): PrintProfile {
   try {
