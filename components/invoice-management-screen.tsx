@@ -808,7 +808,7 @@ export default function InvoiceManagementScreen(props: Props) {
     if (selectedCostCenterAllocations.length && (!selectedCostCenterAllocations.every((row) => Number.isFinite(row.percentage) && row.percentage > 0 && row.percentage <= 100) || Math.abs(costCenterPercentageTotal - 100) > 0.01)) return tell("يجب أن يساوي إجمالي نسب تحميل مراكز التكلفة 100%.", true);
     if (enableMinimumSalePrice && name === "المبيعات" && cart.some((line) => { const item = itemOf(line); const variant = item?.variants?.find((entry) => entry.id === line.variantId); const minimum = amount(variant?.minimumSalePrice ?? item?.minimumSalePrice); return minimum > 0 && amount(line.p) + 0.0001 < minimum; })) return tell("تحتوي الفاتورة على منتج أقل من الحد الأدنى لسعر البيع المحدد له.", true);
     if (!allowBelowCostSale && name === "المبيعات" && cart.some((line) => amount(line.p) + 0.0001 < amount(line.cost))) return tell("تحتوي الفاتورة على منتج بسعر أقل من التكلفة، ولا يسمح إعداد المبيعات بإصدارها.", true);
-    if (isReturn && (!sourceId || !reason.trim())) return tell("اختر الفاتورة الأصلية واكتب سبب الإرجاع.", true);
+    if (isReturn && !sourceId) return tell("اختر الفاتورة الأصلية للمرتجع.", true);
     const discountLimit = Math.max(0, Math.min(100, amount(rawPreferences.cashierDiscountLimitPercent ?? 10)));
     const role = String(userRole || "").trim().toLowerCase();
     const canApproveDiscount = ["admin", "owner", "manager", "مدير", "مدير النظام", "مدير فرع"].includes(role);
@@ -1339,7 +1339,7 @@ export default function InvoiceManagementScreen(props: Props) {
           {isReturn && <Field label="الفاتورة الأصلية *"><select value={sourceId} onChange={(event) => chooseSource(event.target.value)} required><option value="">اختر فاتورة أصلية مسجلة</option>{snapshot.docs.filter((doc) => doc.name === (name === "مرتجع مبيعات" ? "المبيعات" : "المشتريات") && doc.status !== "cancelled" && (!partyId || doc.partyId === partyId)).map((doc) => <option key={doc.id} value={doc.id}>{doc.code || doc.id} · {dateLabel(doc.date)} · {formatInvoiceMoney(doc.total)}</option>)}</select></Field>}
         </div>
         <CustomFieldsEditor fields={invoiceCustomFields.map((field) => ({ ...field, required: isReturn ? false : Boolean(field.required) }))} value={customValues} onChange={setCustomValues} position="beforeLines" />
-        {isReturn && <div className="rrr-invoice-warning"><Field label="سبب الإرجاع *"><input value={reason} onChange={(event) => setReason(event.target.value)} required placeholder="سبب إرجاع المنتجات" /></Field></div>}
+        {isReturn && <div className="rrr-invoice-warning"><Field label="سبب الإرجاع (اختياري)"><input value={reason} onChange={(event) => setReason(event.target.value)} placeholder="اكتب سبب الإرجاع إن وجد" /></Field></div>}
         <section className="rrr-invoice-items-section">
           <div className="rrr-invoice-section-head"><b>بنود الفاتورة</b><span>{cart.length} بند</span></div>
           <div className="rrr-invoice-add-line">
