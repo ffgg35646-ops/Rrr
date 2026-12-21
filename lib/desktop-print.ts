@@ -30,13 +30,13 @@ export function savePrinterName(name: string): void {
   } catch {}
 }
 
-export async function printDocument(): Promise<void> {
+export async function printDocument(purpose: PrintPurpose = "a4"): Promise<void> {
   const bridge = desktopBridge();
   if (!bridge?.printCurrentPage) {
     window.print();
     return;
   }
-  const result = await bridge.printCurrentPage({ printerName: getSavedPrinterName(), silent: true });
+  const result = await bridge.printCurrentPage({ printerName: getSavedPrinterName(purpose), silent: true });
   if (!result.ok) window.alert(result.error || "تعذرت الطباعة. راجع تعريف الطابعة.");
 }
 
