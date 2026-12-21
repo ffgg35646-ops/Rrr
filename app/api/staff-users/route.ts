@@ -83,9 +83,12 @@ export async function POST(request: Request) {
     if (!shopUserId || shopUserId.length > 120) return NextResponse.json({ error: "معرّف المستخدم غير صالح." }, { status: 400 });
 
     if (action === "disable" || action === "enable") {
+      const currentUser = await users.findOne({ accountId: access.session.accountId, storeId: access.session.storeId, shopUserId });
+      if (!currentUser) return NextResponse.json({ error: "حساب الدخول المرتبط بالمستخدم غير موجود." }, { status: 404 });
+      if (action === "enable" && currentUser.disabledByEmployeeStatus === true) return NextResponse.json({ error: "لا يمكن تفعيل الحساب قبل إعادة تنشيط ملف الموظف المرتبط." }, { status: 409 });
       const result = await users.updateOne(
         { accountId: access.session.accountId, storeId: access.session.storeId, shopUserId },
-        { $set: { active: action === "enable", updatedAt: new Date() } }
+        { $set: { active: action === "enable", disabledByEmployeeStatus: false, updatedAt: new Date() } }
       );
       if (!result.matchedCount) return NextResponse.json({ error: "حساب الدخول المرتبط بالمستخدم غير موجود." }, { status: 404 });
       return NextResponse.json({ success: true, active: action === "enable" });
