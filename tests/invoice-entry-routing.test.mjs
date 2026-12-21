@@ -8,7 +8,7 @@ const invoiceSource = readFileSync(new URL("../components/invoice-management-scr
 test("the standalone add-invoice route opens the editor without the saved invoice registry", () => {
   assert.match(
     workspaceSource,
-    /if \(page === "إضافة فاتورة"\) return <Stable\.InvoiceScreen key=\{page\} name="المبيعات" initialEditorOpen \/>;/
+    /if \(page === "إضافة فاتورة"\) return <Stable\.InvoiceScreen key=\{page\} name="المبيعات" initialEditorOpen accessToken=\{authSession\?\.localUser/;
   );
   assert.match(invoiceSource, /const \[editorOpen, setEditorOpen\] = useState\(initialEditorOpen\);/);
   assert.match(invoiceSource, /\{\(!initialEditorOpen \|\| !editorOpen\) && <section className="rrr-invoice-list">/);
