@@ -36,7 +36,7 @@ test("the server refuses domain replacement without explicit destructive confirm
 test("domain replacement creates a new tenant and preserves activated device and activation-code links", () => {
   assert.match(tenantReset, /const newStoreId = randomUUID\(\)/);
   assert.match(tenantReset, /_id: newStoreId/);
-  assert.match(tenantReset, /deleteOne\(\{ _id: oldStoreId/);
+  assert.match(tenantReset, /deleteOne\(\s*\{\s*_id: oldStoreId/);
   assert.match(tenantReset, /license_devices/);
   assert.match(tenantReset, /device_links/);
   assert.match(tenantReset, /activation_codes/);
