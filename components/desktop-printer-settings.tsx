@@ -1,23 +1,26 @@
 "use client";
 
 import { useEffect, useState, type ChangeEvent } from "react";
-import { getSavedPrinterName, savePrinterName } from "@/lib/desktop-print";
+import { getSavedPrinterName, getPrintProfile, savePrinterName } from "@/lib/desktop-print";
 
 type PosDevice = { id: string; name: string; active?: boolean };
 type PrinterInfo = { name: string; displayName: string; description?: string; isDefault: boolean; status?: number };
 type DesktopLogEntry = { at: string; level: string; message: string; details?: unknown };
-type PrintProfile = { receiptPrinter:string; a4Printer:string; labelPrinter:string; kitchenPrinter:string; paper:"58"|"80"|"A4"; copies:string; autoPrint:boolean; preview:boolean; shopName:string; address:string; phone:string; taxNumber:string; footer:string; returnPolicy:string; fontFamily:string; fontSize:string; rtl:boolean; drawerAuto:boolean; drawerManual:boolean; autoCut:boolean; labelSize:"38x25"|"40x25"|"50x25"|"custom"; labelWidth:string; labelHeight:string; labelExpiry:boolean };
+type PrintProfile = { receiptPrinter:string; a4Printer:string; labelPrinter:string; kitchenPrinter:string; paper:"58"|"80"|"A4"; copies:string; marginTop:string; marginBottom:string; marginLeft:string; marginRight:string; autoPrint:boolean; preview:boolean; shopName:string; address:string; phone:string; taxNumber:string; footer:string; returnPolicy:string; qrFooterContent:string; fontFamily:string; fontSize:string; rtl:boolean; qrFooter:boolean; drawerAuto:boolean; drawerManual:boolean; autoCut:boolean; labelSize:"38x25"|"40x25"|"50x25"|"custom"; labelWidth:string; labelHeight:string; labelExpiry:boolean; labelExpiryDate:string; scaleBarcodeEnabled:boolean; scaleBarcodePrefix:string; scaleItemCodeLength:string; scaleValueLength:string; scaleValueMode:"weight"|"price"; scaleValueDecimals:string; isCopy?:boolean };
 const PROFILE_KEY = "rrr.print-profile.v1";
-const DEFAULT_PROFILE:PrintProfile = {receiptPrinter:"",a4Printer:"",labelPrinter:"",kitchenPrinter:"",paper:"80",copies:"1",autoPrint:true,preview:false,shopName:"",address:"",phone:"",taxNumber:"",footer:"شكرًا لتعاملكم معنا",returnPolicy:"",fontFamily:"Arial",fontSize:"12",rtl:true,drawerAuto:false,drawerManual:true,autoCut:true,labelSize:"40x25",labelWidth:"40",labelHeight:"25",labelExpiry:false};
+const DEFAULT_PROFILE:PrintProfile = {receiptPrinter:"",a4Printer:"",labelPrinter:"",kitchenPrinter:"",paper:"80",copies:"1",marginTop:"2",marginBottom:"2",marginLeft:"2",marginRight:"2",autoPrint:true,preview:false,shopName:"",address:"",phone:"",taxNumber:"",footer:"شكرًا لتعاملكم معنا",returnPolicy:"",qrFooterContent:"",fontFamily:"Arial",fontSize:"12",rtl:true,qrFooter:false,drawerAuto:false,drawerManual:true,autoCut:true,labelSize:"40x25",labelWidth:"40",labelHeight:"25",labelExpiry:false,labelExpiryDate:"",scaleBarcodeEnabled:false,scaleBarcodePrefix:"20",scaleItemCodeLength:"5",scaleValueLength:"5",scaleValueMode:"weight",scaleValueDecimals:"3"};
 function printerState(status=0) { const v=Number(status)||0; if(v&16)return "الورق خلص"; if(v&8)return "انحشار ورق"; if(v&128)return "غير متصلة"; if(v&2)return "خطأ"; if(v&1)return "متوقفة مؤقتًا"; if(v&4194304)return "الغطاء مفتوح"; return "متصلة"; }
 type Bridge = {
   offlineOnly?: boolean;
   getPrinters?: () => Promise<PrinterInfo[]>;
-  printCurrentPage?: (options?: { printerName?: string; silent?: boolean }) => Promise<{ ok: boolean; error?: string; code?: string }>;
-  printPdf?: (payload: { printerName?: string; dataBase64: string; paperSize?: string | { width: number; height: number }; loadTimeoutMs?: number }) => Promise<{ ok: boolean; error?: string; code?: string; pageWidthMicrons?: number; pageHeightMicrons?: number }>;
+  printCurrentPage?: (options?: { printerName?: string; silent?: boolean; purpose?: string; settings?: PrintProfile }) => Promise<{ ok: boolean; error?: string; code?: string; queued?: boolean; jobId?: string }>;
+  printPdf?: (payload: { printerName?: string; dataBase64: string; paperSize?: string | { width: number; height: number }; loadTimeoutMs?: number; purpose?: string; settings?: PrintProfile }) => Promise<{ ok: boolean; error?: string; code?: string; pageWidthMicrons?: number; pageHeightMicrons?: number }>;
   saveCurrentPagePdf?: () => Promise<{ ok: boolean; canceled?: boolean; error?: string; filePath?: string }>;
   printRaw?: (payload: { printerName?: string; dataBase64: string }) => Promise<{ ok: boolean; error?: string }>;
   openCashDrawer?: (payload: { printerName?: string; pin?: 0 | 1; onTime?: number; offTime?: number }) => Promise<{ ok: boolean; error?: string; code?: string }>;
+  getPrintQueue?: () => Promise<{ pending: Array<{id:string;printerName:string;purpose:string;queuedAt:string;attempts:number;lastError:string}>; recent: Array<Record<string,unknown>> }>;
+  retryPrintJob?: (jobId:string) => Promise<{ok:boolean;error?:string}>;
+  removePrintJob?: (jobId:string) => Promise<{ok:boolean;error?:string}>;
   getAppVersion?: () => Promise<string>;
   getLogs?: () => Promise<DesktopLogEntry[]>;
   onLog?: (callback: (entry: DesktopLogEntry) => void) => () => void;
@@ -34,6 +37,134 @@ function base64(bytes: Uint8Array): string {
   return window.btoa(binary);
 }
 
+
+function QzTrayWebSettings() {
+  const [printers, setPrinters] = useState<string[]>([]);
+  const [connected, setConnected] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("نسخة الويب تتصل بالطابعات عبر QZ Tray المثبت محليًا على Windows.");
+  const [status, setStatus] = useState("");
+  const [queue, setQueue] = useState<{ pending: Array<{id:string;printerName:string;purpose:string;queuedAt:string;attempts:number;lastError:string}>; recent: Array<Record<string,unknown>> }>({ pending: [], recent: [] });
+  const [profile, setProfile] = useState(() => getPrintProfile());
+  const [lastPrinterCheck, setLastPrinterCheck] = useState("");
+  useEffect(() => {
+    const updateQueue = async () => {
+      try { const { getWebPrintQueue, startWebQueueMonitor } = await import("@/lib/qz-web-print"); setQueue(getWebPrintQueue()); startWebQueueMonitor(); } catch {}
+    };
+    const onStatus = (event: Event) => {
+      const detail = (event as CustomEvent<Record<string, unknown>>).detail || {};
+      setConnected(Boolean(detail.connected)); setStatus(String(detail.message || detail.statusText || ""));
+    };
+    const onQueue = () => { void updateQueue(); };
+    window.addEventListener("rrr:qz-status", onStatus);
+    window.addEventListener("rrr:qz-queue-update", onQueue);
+    void updateQueue();
+    return () => {
+      window.removeEventListener("rrr:qz-status", onStatus);
+      window.removeEventListener("rrr:qz-queue-update", onQueue);
+    };
+  }, []);
+  function saveProfile<K extends keyof typeof profile>(key: K, value: (typeof profile)[K]) {
+    const next = { ...profile, [key]: value }; setProfile(next);
+    try { window.localStorage.setItem("rrr.print-profile.v1", JSON.stringify(next)); setMessage("تم حفظ ربط طابعات الويب على هذا المتصفح."); }
+    catch { setMessage("تعذر حفظ إعدادات الطباعة على هذا المتصفح."); }
+  }
+  async function connect() {
+    setBusy(true); setMessage("جارٍ الاتصال بـ QZ Tray وفحص الطابعات...");
+    try {
+      const { connectQzTray } = await import("@/lib/qz-web-print");
+      const result = await connectQzTray();
+      setPrinters(result.printers || []); setConnected(result.connected); setLastPrinterCheck(new Date().toLocaleTimeString());
+      setMessage(result.connected ? "تم الاتصال. اختر طابعة مستقلة لكل نوع مستند واحفظ الإعدادات." : (result.error || "تعذر الاتصال بـ QZ Tray."));
+    } catch (error) { setMessage(error instanceof Error ? error.message : "تعذر الاتصال بـ QZ Tray."); }
+    finally { setBusy(false); }
+  }
+  async function retry(jobId: string) {
+    const { retryWebPrintJob, getWebPrintQueue } = await import("@/lib/qz-web-print");
+    retryWebPrintJob(jobId); setQueue(getWebPrintQueue());
+  }
+  async function remove(jobId: string) {
+    const { removeWebPrintJob, getWebPrintQueue } = await import("@/lib/qz-web-print");
+    removeWebPrintJob(jobId); setQueue(getWebPrintQueue());
+  }
+  return <section dir="rtl" style={{display:"grid",gap:14,color:"#273449"}}>
+    <div style={{display:"flex",justifyContent:"space-between",gap:10,flexWrap:"wrap",alignItems:"center"}}>
+      <div><b>الطباعة المباشرة من الويب</b><div style={{fontSize:12,color:"#667085",marginTop:4}}>تتطلب تثبيت QZ Tray على جهاز Windows وشهادة توقيع موثوقة على الخادم.</div></div>
+      <span style={{padding:"6px 10px",borderRadius:18,background:connected?"#eaf7ef":"#fff4e5",color:connected?"#176b3a":"#8a4b08",fontSize:12}}>{connected?"متصل بـ QZ Tray":"غير متصل"}</span>
+    </div>
+    <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+      <button type="button" disabled={busy} onClick={()=>void connect()} style={{border:0,borderRadius:8,background:"#3b3396",color:"#fff",padding:"10px 14px",cursor:"pointer"}}>{busy?"جارٍ الاتصال...":"اتصال / تحديث الطابعات"}</button>
+      <a href="https://qz.io/download/?os=windows" target="_blank" rel="noreferrer" style={{borderRadius:8,background:"#eef2ff",color:"#37308e",padding:"10px 14px",textDecoration:"none"}}>تحميل QZ Tray الرسمي</a>
+    </div>
+    <small style={{color:"#667085"}}>آخر فحص: {lastPrinterCheck || "لم يبدأ بعد"}{status ? " · " + status : ""}</small>
+    <div style={{display:"grid",gap:9}}>
+      {([
+        ["receiptPrinter","طابعة إيصالات البيع"],["a4Printer","طابعة الفواتير ومستندات A4"],
+        ["labelPrinter","طابعة ملصقات الباركود"],["kitchenPrinter","طابعة المطبخ"]
+      ] as Array<[keyof typeof profile,string]>).map(([key,label])=><label key={key} style={{display:"grid",gap:5}}>{label}
+        <select value={String(profile[key]||"")} onChange={event=>saveProfile(key,event.target.value)} disabled={!connected} style={{width:"100%",padding:10,border:"1px solid #cbd5e1",borderRadius:8,background:"#fff"}}>
+          <option value="">اختر الطابعة المحددة</option>{printers.map(name=><option key={name} value={name}>{name}</option>)}
+        </select>
+      </label>)}
+    </div>
+    <div style={{borderTop:"1px solid #e5eaf1",paddingTop:13,display:"grid",gap:9}}>
+      <b>إعدادات إخراج الطباعة من الويب</b>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:8}}>
+        <label>نوع الورق<select value={String(profile.paper||"80")} onChange={e=>saveProfile("paper",e.target.value as "58"|"80"|"A4")} style={{padding:8,border:"1px solid #cbd5e1",borderRadius:7}}><option value="58">58 مم</option><option value="80">80 مم</option><option value="A4">A4</option></select></label>
+        <label>عدد النسخ<input type="number" min="1" max="10" value={String(profile.copies||"1")} onChange={e=>saveProfile("copies",e.target.value)} style={{padding:8,border:"1px solid #cbd5e1",borderRadius:7}}/></label>
+        <label>الخط<select value={String(profile.fontFamily||"Arial")} onChange={e=>saveProfile("fontFamily",e.target.value)} style={{padding:8,border:"1px solid #cbd5e1",borderRadius:7}}><option>Arial</option><option>Tahoma</option><option>Segoe UI</option></select></label>
+        <label>حجم الخط<input type="number" min="8" max="24" value={String(profile.fontSize||"12")} onChange={e=>saveProfile("fontSize",e.target.value)} style={{padding:8,border:"1px solid #cbd5e1",borderRadius:7}}/></label>
+      </div>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(4,minmax(0,1fr))",gap:6}}>
+        {([["marginTop","أعلى"],["marginBottom","أسفل"],["marginRight","يمين"],["marginLeft","يسار"]] as Array<["marginTop"|"marginBottom"|"marginRight"|"marginLeft",string]>).map(([key,label])=><label key={key} style={{fontSize:12}}>{label}<input type="number" min="0" max="30" value={String(profile[key]??"2")} onChange={e=>saveProfile(key,e.target.value)} style={{width:"100%",padding:6,border:"1px solid #cbd5e1",borderRadius:6}}/></label>)}
+      </div>
+      {([
+        ["autoPrint","طباعة تلقائية بعد حفظ العملية"],
+        ["preview","معاينة قبل الطباعة"],
+        ["rtl","اتجاه عربي من اليمين لليسار"],
+        ["autoCut","قص تلقائي للإيصال عند دعم الطابعة"],
+        ["drawerAuto","فتح درج النقدية مع الدفع النقدي"],
+        ["drawerManual","السماح بفتح الدرج يدويًا"],
+        ["qrFooter","إظهار QR في تذييل الإيصال"]
+      ] as Array<["autoPrint"|"preview"|"rtl"|"autoCut"|"drawerAuto"|"drawerManual"|"qrFooter",string]>).map(([key,label])=><label key={key} style={{display:"flex",gap:8,alignItems:"center"}}><input type="checkbox" checked={Boolean(profile[key])} onChange={e=>saveProfile(key,e.target.checked)}/>{label}</label>)}
+      <b>بيانات الترويسة والتذييل</b>
+      {([
+        ["shopName","اسم المحل"],["address","العنوان"],["phone","رقم الهاتف"],["taxNumber","الرقم الضريبي"],["footer","رسالة التذييل"],["returnPolicy","سياسة الاسترجاع"]
+      ] as Array<["shopName"|"address"|"phone"|"taxNumber"|"footer"|"returnPolicy",string]>).map(([key,label])=><label key={key}>{label}<input value={String(profile[key]||"")} onChange={e=>saveProfile(key,e.target.value)} style={{width:"100%",padding:8,border:"1px solid #cbd5e1",borderRadius:7}}/></label>)}
+      <b>مقاس الملصق</b>
+      <label>المقاس<select value={String(profile.labelSize||"40x25")} onChange={e=>saveProfile("labelSize",e.target.value as "38x25"|"40x25"|"50x25"|"custom")} style={{padding:8,border:"1px solid #cbd5e1",borderRadius:7}}><option value="38x25">38 × 25 مم</option><option value="40x25">40 × 25 مم</option><option value="50x25">50 × 25 مم</option><option value="custom">مخصص</option></select></label>
+      {profile.labelSize==="custom" && <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}><label>العرض (مم)<input type="number" min="10" max="200" value={String(profile.labelWidth||"40")} onChange={e=>saveProfile("labelWidth",e.target.value)}/></label><label>الارتفاع (مم)<input type="number" min="10" max="200" value={String(profile.labelHeight||"25")} onChange={e=>saveProfile("labelHeight",e.target.value)}/></label></div>}
+      <label style={{display:"flex",gap:8,alignItems:"center"}}><input type="checkbox" checked={Boolean(profile.labelExpiry)} onChange={e=>saveProfile("labelExpiry",e.target.checked)}/>إظهار تاريخ الصلاحية على الملصقات</label>
+      <b>باركود الميزان</b>
+      <label style={{display:"flex",gap:8,alignItems:"center"}}><input type="checkbox" checked={Boolean(profile.scaleBarcodeEnabled)} onChange={e=>saveProfile("scaleBarcodeEnabled",e.target.checked)}/>تفعيل قراءة باركود الوزن/السعر</label>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:8}}>
+        <label>البادئة<input value={String(profile.scaleBarcodePrefix||"20")} onChange={e=>saveProfile("scaleBarcodePrefix",e.target.value.replace(/[^0-9]/g,"").slice(0,4))}/></label>
+        <label>طول كود الصنف<input type="number" min="1" max="8" value={String(profile.scaleItemCodeLength||"5")} onChange={e=>saveProfile("scaleItemCodeLength",e.target.value)}/></label>
+        <label>طول الوزن/السعر<input type="number" min="1" max="8" value={String(profile.scaleValueLength||"5")} onChange={e=>saveProfile("scaleValueLength",e.target.value)}/></label>
+        <label>الخانات العشرية<input type="number" min="0" max="5" value={String(profile.scaleValueDecimals??"3")} onChange={e=>saveProfile("scaleValueDecimals",e.target.value)}/></label>
+        <label>المحتوى<select value={String(profile.scaleValueMode||"weight")} onChange={e=>saveProfile("scaleValueMode",e.target.value as "weight"|"price")}><option value="weight">وزن بالكيلو</option><option value="price">إجمالي السعر</option></select></label>
+      </div>
+      <small style={{color:"#667085",lineHeight:1.7}}>صيغة باركود الميزان قابلة للضبط: بادئة + كود الصنف + وزن أو سعر + رقم تحقق EAN‑13.</small>
+    </div>
+    <div style={{borderTop:"1px solid #e5eaf1",paddingTop:12,display:"grid",gap:8}}>
+      <b>قائمة انتظار الويب ({queue.pending.length})</b>
+      {!queue.pending.length && <small style={{color:"#667085"}}>لا توجد مهام معلقة.</small>}
+      {queue.pending.map(job=><div key={job.id} style={{border:"1px solid #e5eaf1",borderRadius:8,padding:10,display:"grid",gap:6}}>
+        <div style={{display:"flex",justifyContent:"space-between",gap:8,flexWrap:"wrap"}}><b>{job.printerName}</b><small>{job.purpose} · {job.attempts} محاولات</small></div>
+        {job.lastError && <small style={{color:"#a33"}}>{job.lastError}</small>}
+        <div style={{display:"flex",gap:8}}>
+          <button type="button" onClick={()=>void retry(job.id)} style={{border:0,borderRadius:7,padding:"7px 10px",background:"#eef2ff",color:"#37308e"}}>إعادة المحاولة</button>
+          <button type="button" onClick={()=>void remove(job.id)} style={{border:0,borderRadius:7,padding:"7px 10px",background:"#fff1f0",color:"#a33"}}>حذف المهمة</button>
+        </div>
+      </div>)}
+    </div>
+    <div style={{padding:10,background:"#f7f8fa",borderRadius:8,lineHeight:1.8,fontSize:12}}>
+      عند فصل الطابعة تبقى المهمة محفوظة في هذا المتصفح وتُعاد المحاولة. لن يستبدل النظام الطابعة المحددة تلقائيًا. شهادة التوقيع ليست مضمنة في الكود؛ يجب إضافة شهادة المؤسسة والمفتاح الخاص إلى إعدادات الخادم.
+    </div>
+    {message && <p role="status" style={{margin:0,padding:10,background:"#f2f6fb",borderRadius:8,lineHeight:1.7}}>{message}</p>}
+  </section>;
+}
+
 export default function DesktopPrinterSettings({ posDevices = [] }: { posDevices?: PosDevice[] }) {
   const [desktop, setDesktop] = useState(false);
   const [open, setOpen] = useState(false);
@@ -43,6 +174,7 @@ export default function DesktopPrinterSettings({ posDevices = [] }: { posDevices
   const [message, setMessage] = useState("");
   const [version, setVersion] = useState("");
   const [logs, setLogs] = useState<DesktopLogEntry[]>([]);
+  const [printQueue, setPrintQueue] = useState<{pending:Array<{id:string;printerName:string;purpose:string;queuedAt:string;attempts:number;lastError:string}>;recent:Array<Record<string,unknown>>}>({pending:[],recent:[]});
   const [devicePrinters, setDevicePrinters] = useState<Record<string, string>>({});
   const [pdfPaperSize, setPdfPaperSize] = useState("auto");
   const [customWidth, setCustomWidth] = useState("80000");
@@ -124,7 +256,7 @@ export default function DesktopPrinterSettings({ posDevices = [] }: { posDevices
       const items = await bridge.getPrinters();
       setPrinters(items);
       const saved = getSavedPrinterName();
-      setSelected(items.some((item) => item.name === saved) ? saved : (items.find((item) => item.isDefault)?.name || items[0]?.name || ""));
+      setSelected(items.some((item) => item.name === saved) ? saved : "");
       if (!items.length) setMessage("لا توجد طابعات مثبتة على هذا الكمبيوتر.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "تعذر قراءة قائمة الطابعات.");
@@ -234,7 +366,7 @@ export default function DesktopPrinterSettings({ posDevices = [] }: { posDevices
     }
   }
 
-  if (!desktop) return null;
+  if (!desktop) return <QzTrayWebSettings />;
 
   return <>
     <button type="button" className="sync-button" onClick={() => { setOpen(true); void refresh(); }}>الطابعات والطباعة</button>
@@ -248,6 +380,20 @@ export default function DesktopPrinterSettings({ posDevices = [] }: { posDevices
           <button type="button" onClick={() => setOpen(false)} aria-label="إغلاق" style={{ border: 0, background: "#eef2f7", borderRadius: 8, padding: "7px 12px", cursor: "pointer" }}>✕</button>
         </div>
         <div style={{ display: "grid", gap: 7 }}>
+
+        <div style={{borderTop:"1px solid #e5eaf1",paddingTop:13,display:"grid",gap:8}}>
+          <b>قائمة انتظار الطباعة ({printQueue.pending.length})</b>
+          <small style={{color:"#667085"}}>المهام محفوظة على هذا الكمبيوتر وتُعاد محاولتها تلقائيًا دون تغيير الطابعة المحددة.</small>
+          {!printQueue.pending.length && <small style={{color:"#667085"}}>لا توجد مهام معلقة.</small>}
+          {printQueue.pending.map(job=><div key={job.id} style={{border:"1px solid #e5eaf1",borderRadius:8,padding:9,display:"grid",gap:5}}>
+            <div style={{display:"flex",justifyContent:"space-between",gap:8,flexWrap:"wrap"}}><b>{job.printerName}</b><small>{job.purpose} · محاولات: {job.attempts}</small></div>
+            {job.lastError && <small style={{color:"#a33"}}>{job.lastError}</small>}
+            <div style={{display:"flex",gap:7}}>
+              <button type="button" onClick={()=>void api()?.retryPrintJob?.(job.id).then(()=>api()?.getPrintQueue?.().then(setPrintQueue))} style={{border:0,borderRadius:7,padding:"6px 10px",background:"#eef2ff",color:"#37308e"}}>إعادة المحاولة</button>
+              <button type="button" onClick={()=>void api()?.removePrintJob?.(job.id).then(()=>api()?.getPrintQueue?.().then(setPrintQueue))} style={{border:0,borderRadius:7,padding:"6px 10px",background:"#fff1f0",color:"#a33"}}>حذف المهمة</button>
+            </div>
+          </div>)}
+        </div>
           <label htmlFor="rrr-printer-select">الطابعة الافتراضية للمستندات</label>
           <select id="rrr-printer-select" value={selected} onChange={(event) => { setSelected(event.target.value); savePrinterName(event.target.value); }} style={{ width: "100%", padding: 12, border: "1px solid #cbd5e1", borderRadius: 8, background: "#fff" }}>
             <option value="">{printers.length ? "اختر الطابعة يدويًا" : "لا توجد طابعات"}</option>
@@ -284,13 +430,17 @@ export default function DesktopPrinterSettings({ posDevices = [] }: { posDevices
             <label>نوع الخط<select value={profile.fontFamily} onChange={e=>updateProfile("fontFamily",e.target.value)}><option>Arial</option><option>Tahoma</option><option>Segoe UI</option></select></label>
             <label>حجم الخط<input type="number" min="8" max="24" value={profile.fontSize} onChange={e=>updateProfile("fontSize",e.target.value)}/></label>
           </div>
-          {([["autoPrint","طباعة تلقائية بعد الحفظ"],["preview","معاينة قبل الطباعة"],["rtl","طباعة عربية من اليمين"],["autoCut","قص تلقائي إذا كانت الطابعة تدعمه"],["drawerAuto","فتح الدرج مع الدفع النقدي"],["drawerManual","السماح بفتح الدرج يدويًا"]] as Array<[keyof PrintProfile,string]>).map(([key,label])=><label key={key} style={{display:"flex",gap:8,alignItems:"center"}}><input type="checkbox" checked={Boolean(profile[key])} onChange={e=>updateProfile(key,e.target.checked)}/>{label}</label>)}
+ 
+          <div style={{display:"grid",gridTemplateColumns:"repeat(4,minmax(0,1fr))",gap:6}}>
+            {([["marginTop","هامش أعلى"],["marginBottom","هامش أسفل"],["marginRight","هامش يمين"],["marginLeft","هامش يسار"]] as Array<[keyof PrintProfile,string]>).map(([key,label])=><label key={key} style={{display:"grid",gap:4,fontSize:12}}>{label} (مم)<input type="number" min="0" max="30" value={String(profile[key]||"0")} onChange={e=>updateProfile(key,e.target.value)}/></label>)}
+          </div>
+         {([["autoPrint","طباعة تلقائية بعد الحفظ"],["preview","معاينة قبل الطباعة"],["rtl","طباعة عربية من اليمين"],["autoCut","قص تلقائي إذا كانت الطابعة تدعمه"],["drawerAuto","فتح الدرج مع الدفع النقدي"],["drawerManual","السماح بفتح الدرج يدويًا"],["qrFooter","إظهار QR في تذييل الإيصال"]] as Array<[keyof PrintProfile,string]>).map(([key,label])=><label key={key} style={{display:"flex",gap:8,alignItems:"center"}}><input type="checkbox" checked={Boolean(profile[key])} onChange={e=>updateProfile(key,e.target.checked)}/>{label}</label>)}
         </div>
         <div style={{borderTop:"1px solid #e5eaf1",paddingTop:13,display:"grid",gap:8}}>
           <b>ترويسة وتذييل الإيصال</b>
           {([["shopName","اسم المحل"],["address","العنوان"],["phone","التليفون"],["taxNumber","الرقم الضريبي"]] as Array<[keyof PrintProfile,string]>).map(([key,label])=><label key={key}>{label}<input value={String(profile[key]||"")} onChange={e=>updateProfile(key,e.target.value)}/></label>)}
           <label>رسالة التذييل<input value={profile.footer} onChange={e=>updateProfile("footer",e.target.value)}/></label>
-          <label>سياسة الاسترجاع<textarea rows={2} value={profile.returnPolicy} onChange={e=>updateProfile("returnPolicy",e.target.value)}/></label>
+          <label>سياسة الاسترجاع<textarea rows={2} value={profile.returnPolicy} onChange={e=>updateProfile("returnPolicy",e.target.value)}/></label><label>محتوى QR أو الرابط<input value={profile.qrFooterContent} onChange={e=>updateProfile("qrFooterContent",e.target.value)} placeholder="رابط الموقع أو نص/مرجع الفاتورة"/></label>
         </div>
         <div style={{borderTop:"1px solid #e5eaf1",paddingTop:13,display:"grid",gap:8}}>
           <b>ملصقات الباركود</b>
@@ -298,7 +448,19 @@ export default function DesktopPrinterSettings({ posDevices = [] }: { posDevices
           {profile.labelSize==="custom"&&<div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}><label>العرض<input type="number" min="10" max="200" value={profile.labelWidth} onChange={e=>updateProfile("labelWidth",e.target.value)}/></label><label>الارتفاع<input type="number" min="10" max="200" value={profile.labelHeight} onChange={e=>updateProfile("labelHeight",e.target.value)}/></label></div>}
           <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}><label>اسم الصنف<input value={labelName} onChange={e=>setLabelName(e.target.value)}/></label><label>رقم الباركود<input value={labelCode} onChange={e=>setLabelCode(e.target.value)}/></label><label>السعر<input value={labelPrice} onChange={e=>setLabelPrice(e.target.value)}/></label></div>
           <div style={{padding:12,border:"1px dashed #98a2b3",borderRadius:8,textAlign:"center",background:"#fff",color:"#111"}}><b>{profile.shopName||"اسم المحل"}</b><div>{labelName||"اسم الصنف"}</div><strong>{labelPrice||"السعر"}</strong><code>{labelCode||"رقم الباركود"}</code></div>
-          <small style={{color:"#667085"}}>المعاينة وإعداد المقاس متاحان. ربط طباعة الملصقات ببيانات الأصناف وتوليد الباركود الفعلي يحتاج استكمال مسار الملصقات.</small>
+          <small style={{color:"#667085"}}>معاينة الملصق تعرض اسم المنشأة والصنف والسعر والباركود وتاريخ الصلاحية عند إدخاله. اختَر طابعة الملصقات من توزيع الطابعات أعلاه.</small>
+        </div>
+        <div style={{borderTop:"1px solid #e5eaf1",paddingTop:13,display:"grid",gap:9}}>
+          <b>باركود الميزان (الوزن أو السعر)</b>
+          <label style={{display:"flex",gap:8,alignItems:"center"}}><input type="checkbox" checked={profile.scaleBarcodeEnabled} onChange={e=>updateProfile("scaleBarcodeEnabled",e.target.checked)}/> تفعيل قراءة باركود الميزان</label>
+          <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:8}}>
+            <label>بادئة الكود<input value={profile.scaleBarcodePrefix} onChange={e=>updateProfile("scaleBarcodePrefix",e.target.value.replace(/[^0-9]/g,"").slice(0,4))}/></label>
+            <label>طول كود الصنف<input type="number" min="1" max="8" value={profile.scaleItemCodeLength} onChange={e=>updateProfile("scaleItemCodeLength",e.target.value)}/></label>
+            <label>طول الوزن/السعر<input type="number" min="1" max="8" value={profile.scaleValueLength} onChange={e=>updateProfile("scaleValueLength",e.target.value)}/></label>
+            <label>الخانات العشرية<input type="number" min="0" max="5" value={profile.scaleValueDecimals} onChange={e=>updateProfile("scaleValueDecimals",e.target.value)}/></label>
+            <label>القيمة المضمنة<select value={profile.scaleValueMode} onChange={e=>updateProfile("scaleValueMode",e.target.value as "weight"|"price")}><option value="weight">وزن بالكيلو</option><option value="price">إجمالي السعر</option></select></label>
+          </div>
+          <small style={{color:"#667085",lineHeight:1.7}}>الصيغة: البادئة + كود الصنف + الوزن/السعر + رقم تحقق EAN‑13. مثال افتراضي: 20 + 5 أرقام كود صنف + 5 أرقام وزن + رقم التحقق. الكود يجب أن يطابق كود الصنف داخل المنتجات.</small>
         </div>
         <div style={{borderTop:"1px solid #e5eaf1",paddingTop:13,display:"grid",gap:5}}>
           <b>الطباعة من نسخة الويب</b><small style={{color:"#667085",lineHeight:1.7}}>تحتاج QZ Tray على Windows وشهادة توقيع موثوقة لتجنب طلب الموافقة المتكرر. لم تُضف شهادة غير موجودة أو مفاتيح توقيع تجريبية.</small>

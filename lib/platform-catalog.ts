@@ -74,7 +74,7 @@ export const DEFAULT_PLATFORM_APPEARANCE: PlatformAppearance = {
 
 export const PAGE_GROUPS: Record<string, string[]> = {
   "المبيعات": ["إضافة فاتورة", "المبيعات", "مرتجع مبيعات", "عروض الأسعار", "العملاء", "إضافة عملية دفع عميل", "نقاط البيع"],
-  "المشتريات": ["المشتريات", "مرتجع مشتريات", "إضافة طلب شراء", "الموردون", "السداد"],
+  "المشتريات": ["المشتريات", "مرتجع مشتريات", "إضافة طلب شراء", "الموردون", "إضافة مورد", "السداد"],
   "المخزون والمنتجات": ["المخزون", "المنتجات", "تحويلات بين الفروع", "مخزون أول المدة", "الجرد", "تسوية سريعة", "التوالف والهالك", "ملصقات الباركود"],
   "الخزينة والمالية": ["المالية والمحاسبة", "الورديات", "الخزينة", "المصروفات والإيرادات", "الحسابات", "كشف حساب تفصيلي", "البنوك", "الرصيد الافتتاحي", "الشيكات", "تقارير البنوك", "المطابقة البنكية", "المحافظ", "التحويلات المالية", "الشركاء", "تذكير العملاء عبر واتساب"],
   "التقارير": ["مركز التقارير", "مركز التنبيهات", "تقارير المبيعات", "التقارير المالية والموارد البشرية", "مركز الاستعلامات", "تقارير المخزون", "تقارير الحسابات", "الحسابات الختامية"],
@@ -91,6 +91,8 @@ export const SHARED_BUSINESS_PAGE_IDS = [...new Set(
     .filter(([group]) => group !== "الأنظمة المتخصصة")
     .flatMap(([, groupPages]) => groupPages.map(idForPage))
 )];
+
+const ALWAYS_AVAILABLE_PAGE_IDS = new Set(["page:الموردون", "page:إضافة مورد", "page:نقاط البيع"]);
 
 function isSafeExternalHttpUrl(value: string): boolean {
   try {
@@ -217,7 +219,7 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
   const savedRules = Array.isArray(source.customDomains) ? source.customDomains : [];
   const pages = defaults.pages.map((item) => {
     const saved = savedPages.find((entry) => entry && typeof entry === "object" && String((entry as PlatformPage).id) === item.id) as Partial<PlatformPage> | undefined;
-    return saved ? { ...item, ...saved, id: item.id, label: item.targetPage === "ملاحظاتي" ? "ملاحظاتي" : (String(saved.label || item.label).trim() || item.label), targetPage: item.targetPage, group: item.group, sortOrder: Number.isFinite(Number(saved.sortOrder)) ? Number(saved.sortOrder) : defaults.pages.indexOf(item), contentLabels: saved.contentLabels && typeof saved.contentLabels === "object" ? saved.contentLabels : {} } as PlatformPage : { ...item, sortOrder: defaults.pages.indexOf(item), contentLabels: {} };
+    return saved ? { ...item, ...saved, enabled: ALWAYS_AVAILABLE_PAGE_IDS.has(item.id) ? true : saved.enabled, id: item.id, label: item.targetPage === "ملاحظاتي" ? "ملاحظاتي" : (String(saved.label || item.label).trim() || item.label), targetPage: item.targetPage, group: item.group, sortOrder: Number.isFinite(Number(saved.sortOrder)) ? Number(saved.sortOrder) : defaults.pages.indexOf(item), contentLabels: saved.contentLabels && typeof saved.contentLabels === "object" ? saved.contentLabels : {} } as PlatformPage : { ...item, sortOrder: defaults.pages.indexOf(item), contentLabels: {} };
   });
   for (const raw of savedPages) {
     if (!raw || typeof raw !== "object") continue;
@@ -362,7 +364,7 @@ export function removePageFromSystem(catalogValue: unknown, systemKey: string, p
 export function removePageFromEverywhere(catalogValue: unknown, pageId: string): PlatformCatalog {
   const catalog = normalisePlatformCatalog(catalogValue);
   const page = catalog.pages.find((entry) => entry.id === pageId);
-  if (!page) return catalog;
+  if (!page || ALWAYS_AVAILABLE_PAGE_IDS.has(pageId)) return catalog;
 
   return {
     ...catalog,

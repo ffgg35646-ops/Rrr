@@ -109,7 +109,7 @@ export async function POST(request: Request) {
       token,
       user: {
         id, username: user.username, fullName: user.fullName, phone: user.phone, email: user.email,
-        role: user.role || "owner", accountId: user.accountId, storeId: user.storeId, branchId: user.branchId, businessDomainKey: String(user.businessDomainKey || ""), businessDomainName: String(user.businessDomainName || ""), businessStoreName: String(user.businessStoreName || ""), businessSpecialization: String(user.businessSpecialization || ""), pages: user.pages && typeof user.pages === "object" ? user.pages : undefined
+        role: user.role || "owner", accountId: user.accountId, storeId: user.storeId, branchId: user.branchId, branchIds: Array.isArray(user.branchIds) ? user.branchIds.map(String) : undefined, employeeId: String(user.employeeId || "") || undefined, businessDomainKey: String(user.businessDomainKey || ""), businessDomainName: String(user.businessDomainName || ""), businessStoreName: String(user.businessStoreName || ""), businessSpecialization: String(user.businessSpecialization || ""), pages: user.pages && typeof user.pages === "object" ? user.pages : undefined
       },
       offlineCredential: { salt: user.salt, hash: user.passwordHash }
     });

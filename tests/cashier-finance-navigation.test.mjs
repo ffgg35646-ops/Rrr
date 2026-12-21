@@ -1,0 +1,46 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const [app, workspace, styles, catalogue, shopData] = await Promise.all([
+  readFile(new URL("../app/page.tsx", import.meta.url), "utf8"),
+  readFile(new URL("../components/erp-workspace.tsx", import.meta.url), "utf8"),
+  readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
+  readFile(new URL("../lib/platform-catalog.ts", import.meta.url), "utf8"),
+  readFile(new URL("../lib/shop-data.ts", import.meta.url), "utf8")
+]);
+
+test("cashier route opens POS and scanner resolves product, variant, unit and scale barcodes", () => {
+  assert.ok(workspace.includes('if (page === "نظام الكاشير") return <Stable.PosScreen />'));
+  assert.ok(workspace.includes("const scanPosBarcode = (rawValue: string)"));
+  assert.ok(workspace.includes("parseScaleBarcode(code, scaleSettings as Parameters<typeof parseScaleBarcode>[1])"));
+  assert.ok(workspace.includes("...getPrintProfile()"));
+  assert.ok(workspace.includes("entry.unit.barcode"));
+  assert.ok(workspace.includes("entry.variant.bar"));
+  assert.ok(workspace.includes('String(item.bar || "") === code'));
+  assert.ok(workspace.includes("setUnknownBarcode(code)"));
+});
+test("supplier list and add-supplier page are in purchases navigation with legacy role aliases", () => {
+  assert.match(app, /"المشتريات": \[[^\]]*"الموردون"[^\]]*"إضافة مورد"/);
+  assert.match(app, /"الموردون": \[[^\]]*"المشتريات"/);
+  assert.match(app, /"إضافة مورد": \[[^\]]*"الموردون"/);
+  assert.match(app, /"الموردون":"المشتريات"/);
+  assert.match(workspace, /if \(page === "الموردون"\) return <Stable\.SupplierAddScreen \/>/);
+  assert.match(workspace, /if \(page === "إضافة مورد"\) return <Stable\.SupplierAddScreen initialFormOpen \/>/);
+});
+
+test("finance screens share one workspace frame and closed-period UI supports manager reopening", () => {
+  assert.match(workspace, /function FinanceWorkspaceFrame/);
+  assert.match(workspace, /<FinanceWorkspaceFrame title=\{pageLabel \|\| page\}/);
+  assert.ok(shopData.includes('case "finance.period.reopen"'));
+  assert.match(workspace, /يمكن إعادة فتح أحدث فترة مغلقة فقط/);
+  assert.match(workspace, /إعادة فتح الفترة/);
+  assert.match(styles, /\.rrr-finance-workspace-nav/);
+  assert.match(styles, /\.rrr-finance-workspace-header/);
+});
+
+test("supplier and cashier core pages are protected from global platform hiding", () => {
+  assert.match(catalogue, /ALWAYS_AVAILABLE_PAGE_IDS = new Set\(\["page:الموردون", "page:إضافة مورد", "page:نقاط البيع"\]\)/);
+  assert.match(catalogue, /ALWAYS_AVAILABLE_PAGE_IDS\.has\(item\.id\) \? true/);
+  assert.match(catalogue, /ALWAYS_AVAILABLE_PAGE_IDS\.has\(pageId\)/);
+});

@@ -22,15 +22,18 @@ test("POS allowed payment methods are selected in settings and enforced in every
 });
 
 test("POS keypad and after-sale print or preview options control real actions", () => {
-  assert.match(workspace, /posSettings\.showOnScreenKeypad/);
-  assert.match(workspace, /posSettings\.showInvoiceAfterCreate === true \|\| posSettings\.printAfterCreate !== false/);
-  assert.match(workspace, /setPendingPrint\(posSettings\.printAfterCreate !== false\)/);
-  assert.match(workspace, /if \(!pendingPrint \|\| !receipt\) return/);
-  assert.match(workspace, /void printDocument\(\)/);
-  assert.match(workspace, /posInvoiceTemplate\?\.showJournal/);
-  assert.match(workspace, /posInvoiceTemplate\?\.orientation/);
+  const start = workspace.indexOf("function PosScreen()");
+  const end = workspace.indexOf("\n  function ", start + 10);
+  const pos = workspace.slice(start, end);
+  assert.ok(pos.includes("posSettings.showOnScreenKeypad"));
+  assert.ok(pos.includes("posSettings.showInvoiceAfterCreate === true"));
+  assert.ok(pos.includes("savedPrintProfile.autoPrint !== false"));
+  assert.ok(pos.includes("savedPrintProfile.preview === true"));
+  assert.ok(pos.includes("if (!pendingPrint || !receipt) return"));
+  assert.ok(pos.includes('printDocument("receipt", { documentId: receipt.id })'));
+  assert.ok(pos.includes("posInvoiceTemplate?.showJournal"));
+  assert.ok(pos.includes("posInvoiceTemplate?.orientation"));
 });
-
 test("expense categories configured in settings populate expense form account and tax defaults", () => {
   assert.match(settings, /newExpenseTaxId/);
   assert.match(settings, /taxId:newExpenseTaxId/);
@@ -111,12 +114,12 @@ test("business domain identity fields are saved, shown on the home page, and opt
 });
 
 
-test("admin distinguishes login users from employee-only records and exposes purchase-cost permission", async () => {
+test("HRMS remains the sole employee editor while admin links login users and exposes purchase-cost permission", async () => {
   const admin = await readFile(new URL("../components/system-admin-screen.tsx", import.meta.url), "utf8");
-  assert.match(admin, /حفظ الموظف دون حساب دخول/);
-  assert.match(admin, /الموظف لا يحصل على حساب دخول أو كلمة مرور/);
-  assert.match(admin, /kind==="موظف"&&/);
-  assert.match(admin, /hrms\.save/);
+  assert.match(admin, /الموظف المرتبط \(اختياري\)/);
+  assert.match(admin, /employeeId/);
+  assert.doesNotMatch(admin, /حفظ الموظف دون حساب دخول/);
+  assert.doesNotMatch(admin, /kind==="موظف"&&/);
   assert.match(admin, /viewPurchaseCost/);
   assert.match(admin, /عرض تكلفة الشراء/);
 });

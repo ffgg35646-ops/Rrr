@@ -1,3 +1,4 @@
+import QRCode from "qrcode";
 type PrinterInfo = {
   name: string;
   displayName: string;
@@ -9,19 +10,42 @@ type PrinterInfo = {
 type DesktopPrintBridge = {
   offlineOnly?: boolean;
   getPrinters?: () => Promise<PrinterInfo[]>;
-  printCurrentPage?: (options?: { printerName?: string; silent?: boolean }) => Promise<{ ok: boolean; error?: string; printerName?: string }>;
+  printCurrentPage?: (options?: { printerName?: string; silent?: boolean; purpose?: PrintPurpose; settings?: PrintProfile }) => Promise<{ ok: boolean; error?: string; printerName?: string; queued?: boolean; jobId?: string }>;
+  getPrintQueue?: () => Promise<{ pending: Array<{id:string;printerName:string;purpose:string;queuedAt:string;attempts:number;lastError:string}>; recent: Array<Record<string,unknown>> }>;
+  retryPrintJob?: (jobId: string) => Promise<{ok:boolean;error?:string}>;
+  removePrintJob?: (jobId: string) => Promise<{ok:boolean;error?:string}>;
   saveCurrentPagePdf?: () => Promise<{ ok: boolean; canceled?: boolean; error?: string; filePath?: string }>;
   printRaw?: (payload: { printerName?: string; dataBase64: string }) => Promise<{ ok: boolean; error?: string; printerName?: string }>;
 };
+
+let activePrintAuthToken = "";
+export function setPrintAuthToken(token: string) { activePrintAuthToken = String(token || "").slice(0, 4096); }
+export function getPrintAuthToken() { return activePrintAuthToken; }
 
 function desktopBridge(): DesktopPrintBridge | undefined {
   return (window as Window & { rrrDesktop?: DesktopPrintBridge }).rrrDesktop;
 }
 
 export type PrintPurpose = "receipt" | "a4" | "label" | "kitchen";
+export type PrintProfile = {
+  receiptPrinter?: string; a4Printer?: string; labelPrinter?: string; kitchenPrinter?: string;
+  paper?: "58" | "80" | "A4"; copies?: string | number; marginTop?: string | number; marginBottom?: string | number; marginLeft?: string | number; marginRight?: string | number; autoPrint?: boolean; preview?: boolean;
+  shopName?: string; address?: string; phone?: string; taxNumber?: string; footer?: string; returnPolicy?: string; qrFooter?: boolean; qrFooterContent?: string;
+  fontFamily?: string; fontSize?: string | number; rtl?: boolean;
+  drawerAuto?: boolean; drawerManual?: boolean; autoCut?: boolean;
+  labelSize?: "38x25" | "40x25" | "50x25" | "custom"; labelWidth?: string | number; labelHeight?: string | number; labelExpiry?: boolean;
+  scaleBarcodeEnabled?: boolean; scaleBarcodePrefix?: string; scaleItemCodeLength?: string | number;
+  scaleValueLength?: string | number; scaleValueMode?: "weight" | "price"; scaleValueDecimals?: string | number; labelExpiryDate?: string; isCopy?: boolean;
+};
+export function getPrintProfile(): PrintProfile {
+  try {
+    const value = JSON.parse(window.localStorage.getItem("rrr.print-profile.v1") || "{}");
+    return value && typeof value === "object" && !Array.isArray(value) ? value as PrintProfile : {};
+  } catch { return {}; }
+}
 export function getSavedPrinterName(purpose: PrintPurpose = "a4"): string {
   try {
-    const profile = JSON.parse(window.localStorage.getItem("rrr.print-profile.v1") || "{}") as Record<string, unknown>;
+    const profile = getPrintProfile() as Record<string, unknown>;
     const key = ({ receipt: "receiptPrinter", a4: "a4Printer", label: "labelPrinter", kitchen: "kitchenPrinter" } as const)[purpose];
     return String(profile[key] || "").trim() || window.localStorage.getItem("rrr.defaultPrinter") || "";
   } catch { return ""; }
@@ -34,14 +58,59 @@ export function savePrinterName(name: string): void {
   } catch {}
 }
 
-export async function printDocument(purpose: PrintPurpose = "a4"): Promise<void> {
+const PRINTED_DOCUMENTS_KEY = "rrr.printed-documents.v1";
+function getPrintCount(documentId?: string): number {
+  if (!documentId) return 0;
+  try {
+    const value = JSON.parse(window.localStorage.getItem(PRINTED_DOCUMENTS_KEY) || "{}");
+    return Math.max(0, Number(value?.[documentId] || 0));
+  } catch { return 0; }
+}
+function savePrintCount(documentId: string | undefined, count: number) {
+  if (!documentId) return;
+  try {
+    const value = JSON.parse(window.localStorage.getItem(PRINTED_DOCUMENTS_KEY) || "{}");
+    const counts = value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, number> : {};
+    counts[documentId] = count;
+    const entries = Object.entries(counts).slice(-5000);
+    window.localStorage.setItem(PRINTED_DOCUMENTS_KEY, JSON.stringify(Object.fromEntries(entries)));
+  } catch {}
+}
+
+export async function printDocument(purpose: PrintPurpose = "a4", options: { documentId?: string } = {}): Promise<void> {
   const bridge = desktopBridge();
+  const profile = getPrintProfile();
+  const previousPrintCount = getPrintCount(options.documentId);
+  const isCopy = previousPrintCount > 0;
+  const qrDataUrl = profile.qrFooter && String(profile.qrFooterContent || "").trim()
+    ? await QRCode.toDataURL(String(profile.qrFooterContent).slice(0, 1500), { width: 180, margin: 1, errorCorrectionLevel: "M" }).catch(() => "")
+    : "";
+  const printSettings = { ...profile, qrDataUrl, isCopy };
   if (!bridge?.printCurrentPage) {
-    window.print();
+    const { printWebDocument } = await import("@/lib/qz-web-print");
+    const result = await printWebDocument(purpose, printSettings);
+    if (result === "queued") savePrintCount(options.documentId, previousPrintCount + 1);
+    else if (result === "not-configured") {
+      window.alert("الطباعة المباشرة من الويب غير مفعّلة بعد. يلزم إعداد شهادة QZ Tray من مسؤول النظام. لم يتم تحويل الطباعة إلى طابعة أخرى.");
+    }
     return;
   }
-  const result = await bridge.printCurrentPage({ printerName: getSavedPrinterName(purpose), silent: true });
-  if (!result.ok) window.alert(result.error || "تعذرت الطباعة. راجع تعريف الطابعة.");
+  const result = await bridge.printCurrentPage({
+    printerName: getSavedPrinterName(purpose),
+    silent: true,
+    purpose,
+    settings: printSettings
+  });
+  if (!result.ok) window.alert(result.error || "تعذرت إضافة المهمة لقائمة الطباعة.");
+  else if (result.queued) {
+    savePrintCount(options.documentId, previousPrintCount + 1);
+    window.dispatchEvent(new CustomEvent("ree:feedback", {
+      detail: {
+        text: isCopy ? "تم حفظ إعادة الطباعة بعلامة «نسخة»." : "تم حفظ مهمة الطباعة في قائمة الانتظار.",
+        tone: "success"
+      }
+    }));
+  }
 }
 
 export async function saveDocumentPdf(): Promise<void> {

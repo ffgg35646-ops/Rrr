@@ -23,28 +23,28 @@ test("native printer discovery and selected-device validation are implemented", 
   assert.match(printer, /deviceName: printer\.name/);
 });
 
-test("PDF files are parsed locally and printed silently with detected or custom paper sizes", () => {
+test("PDF files are parsed locally and queued for silent printing with detected or custom paper sizes", () => {
   const printer = read("desktop/printer.cjs");
   const preload = read("desktop/preload.cjs");
   const packageJson = JSON.parse(read("desktop/package.json"));
   assert.equal(packageJson.dependencies["pdf-lib"], "1.17.1");
-  assert.match(printer, /PDFDocument\.load/);
-  assert.match(printer, /getPages\(\)\[0\]/);
-  assert.match(printer, /pointsToMicrons/);
-  assert.match(printer, /25400\s*\/\s*72/);
-  assert.match(printer, /LETTER:\s*\[215900,\s*279400\]/);
-  assert.match(printer, /custom-microns/);
-  assert.match(printer, /new BrowserWindow\([\s\S]*?show:\s*false/);
-  assert.match(printer, /pathToFileURL\(pdfPath\)/);
-  assert.match(printer, /loadPdfWithTimeout/);
-  assert.match(printer, /PDF_LOAD_TIMEOUT/);
-  assert.match(printer, /payload\.loadTimeoutMs/);
-  assert.match(printer, /pageSize:\s*\{\s*width:\s*paper\.width,\s*height:\s*paper\.height\s*\}/);
-  assert.match(printer, /silent:\s*true/);
-  assert.match(printer, /fs\.rmSync\(temporaryDirectory,\s*\{\s*recursive:\s*true,\s*force:\s*true\s*\}\)/);
-  assert.match(preload, /printPdf:\s*\(payload\)\s*=>\s*ipcRenderer\.invoke\(["']rrr:print:pdf-file["']/);
+  assert.ok(printer.includes("PDFDocument.load"));
+  assert.ok(printer.includes("getPages()[0]"));
+  assert.ok(printer.includes("pointsToMicrons"));
+  assert.ok(printer.includes("25400/72") || printer.includes("25400 / 72"));
+  assert.ok(printer.includes("LETTER:"));
+  assert.ok(printer.includes("custom-microns"));
+  assert.ok(printer.includes("function printQueuedPdf"));
+  assert.ok(printer.includes("show: false"));
+  assert.ok(printer.includes("pathToFileURL(localPdf)"));
+  assert.ok(printer.includes("loadPdfWithTimeout"));
+  assert.ok(printer.includes("PDF_LOAD_TIMEOUT"));
+  assert.ok(printer.includes("pageSize: paper"));
+  assert.ok(printer.includes("silent: true"));
+  assert.ok(printer.includes('copies: settings.purpose === "label" ? 1 : settings.copies'));
+  assert.ok(printer.includes("fs.rmSync(temporaryDirectory"));
+  assert.ok(preload.includes('rrr:print:pdf-file'));
 });
-
 test("RAW ESC/POS jobs use the Windows spooler and confirm full writes", () => {
   const printer = read("desktop/printer.cjs");
   const raw = read("desktop/raw-print.ps1");

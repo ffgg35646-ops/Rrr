@@ -99,8 +99,9 @@ async function accessForIdentity(identity: Awaited<ReturnType<typeof authorized>
   if (!actor || actor.active === false) return null;
   const privileged = Boolean(identity.legacyOwner) || actor.role === "owner" || actor.role === "admin";
   const branchId = String(actor.branchId || "").trim();
-  if (!privileged && !branchId) return null;
-  return { privileged, roleName: String(actor.role || ""), branchId, username: String(identity.username || actor.username || "").trim().toLowerCase() };
+  const branchIds = Array.isArray(actor.branchIds) ? actor.branchIds.map(String).filter(Boolean) : (branchId ? [branchId] : []);
+  if (!privileged && !branchId && !branchIds.length) return null;
+  return { privileged, roleName: String(actor.role || ""), branchId, branchIds, username: String(identity.username || actor.username || "").trim().toLowerCase() };
 }
 
 async function enforceSyncPurpose(storeId: string, side: SyncSide, clientId: string, request: Request, fallback: SyncPurpose = "manual") {
@@ -563,6 +564,7 @@ export async function POST(request: Request) {
               rejection = "الخصم تجاوز الحد المسموح؛ يلزم اعتماد مدير مخوّل قبل تسجيل الفاتورة.";
               return;
             }
+            operation.payload = { ...(operation.payload || {}), invoice: { ...invoice, createdBy: String(identity.username || ""), createdByUserId: String("sub" in identity ? identity.sub || "" : "") } };
           }
           if (operation.type === "quote.save") {
             const quote = operation.payload?.quote && typeof operation.payload.quote === "object"
@@ -860,6 +862,26 @@ export async function POST(request: Request) {
           }
 
           const nextSnapshot = applyShopOperation(currentSnapshot, operation);
+          if (operation.type === "hrms.save" && String(operation.payload?.kind || "") === "employees") {
+            const employee = operation.payload?.record && typeof operation.payload.record === "object" ? operation.payload.record as Record<string, unknown> : {};
+            const employeeId = String(employee.id || "");
+            const stopped = String(employee.status || "نشط") === "موقوف";
+            if (employeeId) nextSnapshot.users = nextSnapshot.users.map(user => user.employeeId === employeeId
+              ? stopped ? { ...user, off: true, employeeStatusDisabled: true } : user.employeeStatusDisabled ? { ...user, off: false, employeeStatusDisabled: false } : user
+              : user);
+          }
+          if (operation.type === "hrms.save" && String(operation.payload?.kind || "") === "employees" && identity.accountId) {
+            const employee = operation.payload?.record && typeof operation.payload.record === "object" ? operation.payload.record as Record<string, unknown> : {};
+            const employeeId = String(employee.id || "");
+            if (employeeId) {
+              const users = db.collection("users");
+              if (String(employee.status || "نشط") === "موقوف") {
+                await users.updateMany({ accountId: identity.accountId, storeId, employeeId }, { $set: { active: false, disabledByEmployeeStatus: true, updatedAt: new Date() } }, { session });
+              } else {
+                await users.updateMany({ accountId: identity.accountId, storeId, employeeId, disabledByEmployeeStatus: true }, { $set: { active: true, updatedAt: new Date() }, $unset: { disabledByEmployeeStatus: "" } }, { session });
+              }
+            }
+          }
           const nextVersion = currentVersion + 1;
           nextSnapshot.version = nextVersion;
           const nextStoredRecord: Document = {

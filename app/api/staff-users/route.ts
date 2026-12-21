@@ -35,7 +35,10 @@ function publicUser(user: Record<string, unknown>) {
     role: String(user.role || "user"),
     branchId: String(user.branchId || ""),
     pages: user.pages && typeof user.pages === "object" ? user.pages : undefined,
-    active: user.active !== false
+    active: user.active !== false,
+    employeeId: String(user.employeeId || "") || undefined,
+    employeeStatusDisabled: user.disabledByEmployeeStatus === true,
+    branchIds: Array.isArray(user.branchIds) ? user.branchIds.map(String) : undefined
   };
 }
 
@@ -59,7 +62,7 @@ export async function POST(request: Request) {
     if ("error" in access) return NextResponse.json({ error: access.error }, { status: access.status });
     const body = await request.json() as {
       action?: string;
-      user?: { id?: string; name?: string; username?: string; email?: string; phone?: string; role?: string; branchId?: string; pages?: Record<string, boolean> };
+      user?: { id?: string; name?: string; username?: string; email?: string; phone?: string; role?: string; branchId?: string; branchIds?: string[]; employeeId?: string; pages?: Record<string, boolean> };
       password?: string;
       active?: boolean;
     };
@@ -80,9 +83,12 @@ export async function POST(request: Request) {
     if (!shopUserId || shopUserId.length > 120) return NextResponse.json({ error: "معرّف المستخدم غير صالح." }, { status: 400 });
 
     if (action === "disable" || action === "enable") {
+      const currentUser = await users.findOne({ accountId: access.session.accountId, storeId: access.session.storeId, shopUserId });
+      if (!currentUser) return NextResponse.json({ error: "حساب الدخول المرتبط بالمستخدم غير موجود." }, { status: 404 });
+      if (action === "enable" && currentUser.disabledByEmployeeStatus === true) return NextResponse.json({ error: "لا يمكن تفعيل الحساب قبل إعادة تنشيط ملف الموظف المرتبط." }, { status: 409 });
       const result = await users.updateOne(
         { accountId: access.session.accountId, storeId: access.session.storeId, shopUserId },
-        { $set: { active: action === "enable", updatedAt: new Date() } }
+        { $set: { active: action === "enable", disabledByEmployeeStatus: false, updatedAt: new Date() } }
       );
       if (!result.matchedCount) return NextResponse.json({ error: "حساب الدخول المرتبط بالمستخدم غير موجود." }, { status: 404 });
       return NextResponse.json({ success: true, active: action === "enable" });
@@ -95,6 +101,8 @@ export async function POST(request: Request) {
     const phone = String(body.user?.phone || "").trim();
     const role = String(body.user?.role || "").trim();
     const branchId = String(body.user?.branchId || "").trim();
+    const branchIds = branchId === "*" ? ["*"] : Array.from(new Set([branchId, ...(Array.isArray(body.user?.branchIds) ? body.user!.branchIds!.map(value => String(value).trim()).filter(Boolean) : [])]));
+    const employeeId = String(body.user?.employeeId || "").trim();
     const password = String(body.password || "");
     if (name.length < 2 || name.length > 120 || username.length < 2 || username.length > 80 || /\s/.test(username) || (email && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254)) || !role || !branchId) {
       return NextResponse.json({ error: "راجع الاسم واسم المستخدم والدور والفرع، والبريد الإلكتروني اختياري." }, { status: 400 });
@@ -110,7 +118,11 @@ export async function POST(request: Request) {
     const reservedRole = ["owner", "admin"].includes(role.trim().toLowerCase());
     const branchExists = branchId === "*" || snapshot.branches.some((item) => item.id === branchId && !item.off);
     if (reservedRole) return NextResponse.json({ error: "أدوار مالك المؤسسة ومدير النظام محجوزة ولا تُسند من شاشة الموظفين." }, { status: 400 });
-    if (!roleExists || !branchExists) return NextResponse.json({ error: "الدور الوظيفي أو الفرع المحدد غير موجود أو غير نشط." }, { status: 400 });
+    const allowedBranchesExist = branchIds.length > 0 && branchIds.every(id => id === "*" || snapshot.branches.some(branch => branch.id === id && !branch.off));
+    if (!roleExists || !branchExists || !allowedBranchesExist) return NextResponse.json({ error: "الدور الوظيفي أو أحد الفروع المسموحة غير موجود أو غير نشط." }, { status: 400 });
+    const linkedEmployee = employeeId ? snapshot.hrms.employees.find(employee => employee.id === employeeId && employee.status !== "موقوف") : undefined;
+    if (employeeId && !linkedEmployee) return NextResponse.json({ error: "الموظف المرتبط غير موجود أو موقوف. اختر موظفًا نشطًا من القائمة." }, { status: 400 });
+    if (linkedEmployee && !branchIds.includes("*") && !branchIds.includes(String(linkedEmployee.branchId || ""))) return NextResponse.json({ error: "يجب أن تشمل الفروع المسموحة فرع الموظف المرتبط." }, { status: 400 });
 
     const existing = await users.findOne({
       accountId: access.session.accountId,
@@ -124,6 +136,10 @@ export async function POST(request: Request) {
       ...(existing?._id ? { _id: { $ne: existing._id } } : {})
     });
     if (duplicate) return NextResponse.json({ error: "اسم المستخدم أو البريد الإلكتروني مرتبط بحساب آخر." }, { status: 409 });
+    if (employeeId) {
+      const duplicateEmployee = await users.findOne({ accountId: access.session.accountId, storeId: access.session.storeId, employeeId, ...(existing?._id ? { _id: { $ne: existing._id } } : {}) });
+      if (duplicateEmployee) return NextResponse.json({ error: "هذا الموظف مرتبط بالفعل بحساب دخول آخر." }, { status: 409 });
+    }
     if (action === "update" && !existing && !password) {
       return NextResponse.json({ error: "هذا المستخدم ليس له حساب دخول بعد. أدخل كلمة مرور لإنشاء الحساب." }, { status: 400 });
     }
@@ -140,7 +156,9 @@ export async function POST(request: Request) {
     const safePages = Object.fromEntries(allowedUserPages.map(page => [page, submittedPages[page] === true]));
     const update: Record<string, unknown> = {
       shopUserId, accountId: access.session.accountId, storeId: access.session.storeId,
-      username, ...(email ? { email } : {}), fullName: name, phone, role, branchId, pages: safePages,
+      username, ...(email ? { email } : {}), fullName: name, phone, role, branchId, branchIds, pages: safePages,
+      ...(employeeId ? { employeeId } : {}),
+      disabledByEmployeeStatus: false,
       ...(accountAdmin ? { businessDomainKey: accountAdmin.businessDomainKey, businessDomainName: accountAdmin.businessDomainName || "" } : {}),
       active: body.active !== false, emailVerified: true, updatedAt: new Date()
     };
@@ -154,12 +172,12 @@ export async function POST(request: Request) {
         _id: existing._id,
         accountId: access.session.accountId,
         storeId: access.session.storeId
-      }, { $set: update, ...(!email ? { $unset: { email: "" } } : {}) });
+      }, { $set: update, ...(!email || !employeeId ? { $unset: { ...(!email ? { email: "" } : {}), ...(!employeeId ? { employeeId: "" } : {}) } } : {}) });
     } else {
       update.createdAt = new Date();
       await users.insertOne(update);
     }
-    return NextResponse.json({ success: true, user: { id: shopUserId, username, email, fullName: name, role, branchId, active: body.active !== false } });
+    return NextResponse.json({ success: true, user: { id: shopUserId, username, email, fullName: name, role, branchId, branchIds, employeeId, active: body.active !== false } });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     if (message.includes("duplicate key")) return NextResponse.json({ error: "البريد الإلكتروني مستخدم بالفعل." }, { status: 409 });

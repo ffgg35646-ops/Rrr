@@ -1,0 +1,62 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const printer = readFileSync(new URL("../desktop/printer.cjs", import.meta.url), "utf8");
+const main = readFileSync(new URL("../desktop/main.cjs", import.meta.url), "utf8");
+const preload = readFileSync(new URL("../desktop/preload.cjs", import.meta.url), "utf8");
+const printClient = readFileSync(new URL("../lib/desktop-print.ts", import.meta.url), "utf8");
+const qzClient = readFileSync(new URL("../lib/qz-web-print.ts", import.meta.url), "utf8");
+const qzSign = readFileSync(new URL("../app/api/printing/qz/sign/route.ts", import.meta.url), "utf8");
+const printSettings = readFileSync(new URL("../components/desktop-printer-settings.tsx", import.meta.url), "utf8");
+
+test("Electron printing stores queued files in user data and retries only the named printer", () => {
+  assert.match(printer, /path\.join\(app\.getPath\("userData"\), "print-spool"\)/);
+  assert.match(printer, /function enqueuePrintJob/);
+  assert.match(printer, /function processPrintQueue/);
+  assert.match(printer, /nextAttemptAt = Date\.now\(\) \+/);
+  assert.match(printer, /دون تحويلها لطابعة أخرى/);
+  assert.match(printer, /find\(\(item\) => item\.name === printerName\)/);
+  assert.doesNotMatch(printer, /getQueuePrinter[\s\S]{0,700}printers\[0\]/);
+});
+
+test("Electron queue starts with the app and exposes list, retry and remove controls", () => {
+  assert.match(main, /printerService\.startQueueProcessor\?\.\(\)/);
+  assert.match(main, /printerService\.stopQueueProcessor\?\.\(\)/);
+  assert.match(preload, /getPrintQueue: \(\) => ipcRenderer\.invoke\("rrr:print:queue:list"\)/);
+  assert.match(preload, /retryPrintJob:/);
+  assert.match(preload, /removePrintJob:/);
+  assert.match(printer, /rrr:print:queue:list/);
+  assert.match(printer, /rrr:print:queue:retry/);
+  assert.match(printer, /rrr:print:queue:remove/);
+});
+
+test("printing profile drives each printer type and subsequent invoice prints are copy-labeled", () => {
+  assert.match(printClient, /getSavedPrinterName\(purpose\)/);
+  assert.match(printClient, /PRINTED_DOCUMENTS_KEY/);
+  assert.match(printClient, /isCopy = previousPrintCount > 0/);
+  assert.match(printer, /settings\.isCopy \? "نسخة"/);
+  assert.match(qzClient, /rrr-qz-copy/);
+  assert.match(printSettings, /receiptPrinter/);
+  assert.match(printSettings, /a4Printer/);
+  assert.match(printSettings, /labelPrinter/);
+  assert.match(printSettings, /kitchenPrinter/);
+});
+
+test("QZ web queue is persistent, does not switch printers, and protects signing", () => {
+  assert.match(qzClient, /rrr\.qz-print-queue\.v1/);
+  assert.match(qzClient, /localStorage\.setItem\(WEB_QUEUE_KEY/);
+  assert.match(qzClient, /if \(String\(printerName \|\| ""\) !== job\.printerName\)/);
+  assert.match(qzSign, /verifySession/);
+  assert.match(qzSign, /getActiveDevice/);
+  assert.match(qzSign, /RSA-SHA512/);
+  assert.match(qzSign, /rateLimitExceeded/);
+});
+
+test("print queues are bounded and preserve user-selected copies, margins and labels", () => {
+  assert.match(printer, /state\.pending\.length >= 100/);
+  assert.match(printer, /200 \* 1024 \* 1024/);
+  assert.match(printer, /copies: settings\.purpose === "label" \? 1 : settings\.copies/);
+  assert.match(printer, /settings\.marginTop/);
+  assert.match(printSettings, /scaleBarcodeEnabled/);
+});

@@ -128,7 +128,7 @@ function friendlyError(error: unknown, fallback: string) {
 
 const MENU: Record<string, string[]> = {
   "المبيعات": ["إضافة فاتورة", "المبيعات", "مرتجع مبيعات", "عروض الأسعار", "العملاء", "إضافة عملية دفع عميل", "نقاط البيع"],
-  "المشتريات": ["المشتريات", "مرتجع مشتريات", "إضافة طلب شراء", "الموردون", "السداد"],
+  "المشتريات": ["المشتريات", "مرتجع مشتريات", "إضافة طلب شراء", "الموردون", "إضافة مورد", "السداد"],
   "المخزون والمنتجات": ["المخزون", "المنتجات", "تحويلات بين الفروع", "مخزون أول المدة", "الجرد", "تسوية سريعة", "التوالف والهالك", "ملصقات الباركود"],
   "الخزينة والمالية": ["المالية والمحاسبة", "الورديات", "الخزينة", "المصروفات والإيرادات", "الحسابات", "كشف حساب تفصيلي", "البنوك", "الرصيد الافتتاحي", "الشيكات", "تقارير البنوك", "المطابقة البنكية", "المحافظ", "التحويلات المالية", "الشركاء", "تذكير العملاء عبر واتساب"],
   "التقارير": ["مركز التقارير", "مركز التنبيهات", "تقارير المبيعات", "التقارير المالية والموارد البشرية", "مركز الاستعلامات", "تقارير المخزون", "تقارير الحسابات", "الحسابات الختامية"],
@@ -188,10 +188,11 @@ export default function HomePage() {
   const [selectedBranchId, setSelectedBranchId] = useState("");
   const activeBranchOptions = snapshot.branches.filter((branch) => !branch.off);
   const currentRoleKey = String(auth?.user?.role || "").trim().toLowerCase();
-  const canSwitchBranches = ["owner", "admin", "مالك", "المالك", "مدير النظام"].includes(currentRoleKey) || auth?.user?.branchId === "*";
-  const permittedBranchOptions = canSwitchBranches
+  const assignedBranchIds = Array.isArray(auth?.user?.branchIds) && auth.user.branchIds.length ? auth.user.branchIds : [String(auth?.user?.branchId || "")];
+  const canSwitchBranches = ["owner", "admin", "مالك", "المالك", "مدير النظام"].includes(currentRoleKey) || assignedBranchIds.includes("*") || assignedBranchIds.filter(Boolean).length > 1;
+  const permittedBranchOptions = assignedBranchIds.includes("*") || ["owner", "admin", "مالك", "المالك", "مدير النظام"].includes(currentRoleKey)
     ? activeBranchOptions
-    : activeBranchOptions.filter((branch) => branch.id === auth?.user?.branchId);
+    : activeBranchOptions.filter((branch) => assignedBranchIds.includes(branch.id));
   const resolvedBranchOptions = permittedBranchOptions.length ? permittedBranchOptions : activeBranchOptions.slice(0, 1);
   const selectedBranch = resolvedBranchOptions.find((branch) => branch.id === selectedBranchId) ||
     resolvedBranchOptions.find((branch) => branch.id === auth?.user?.branchId) ||
@@ -203,11 +204,13 @@ export default function HomePage() {
   const [snapshotSizeNotice, setSnapshotSizeNotice] = useState("");
   useEffect(() => {
     if (!activeBranchOptions.length) { setSelectedBranchId(""); return; }
-    const allowed = canSwitchBranches ? activeBranchOptions : activeBranchOptions.filter((branch) => branch.id === auth?.user?.branchId);
+    const allowed = assignedBranchIds.includes("*") || ["owner", "admin", "مالك", "المالك", "مدير النظام"].includes(currentRoleKey)
+      ? activeBranchOptions
+      : activeBranchOptions.filter((branch) => assignedBranchIds.includes(branch.id));
     const preferred = allowed.find((branch) => branch.id === auth?.user?.branchId) ||
       allowed.find((branch) => branch.primary) || allowed[0] || activeBranchOptions.find((branch) => branch.primary) || activeBranchOptions[0];
     setSelectedBranchId((current) => allowed.some((branch) => branch.id === current) ? current : preferred?.id || "");
-  }, [snapshot.branches, auth?.user?.branchId, auth?.user?.role]);
+  }, [snapshot.branches, auth?.user?.branchId, auth?.user?.branchIds, auth?.user?.role]);
   function applySnapshotSizeMetadata(data: Record<string, unknown>) {
     if (typeof data.snapshotWarning !== "boolean") return;
     setSnapshotSizeNotice(data.snapshotWarning
@@ -755,7 +758,7 @@ export default function HomePage() {
           const remoteStaff = Array.isArray(staffData.users) ? staffData.users as Array<{
             id: string; username: string; role: string; branchId: string; salt: string;
             passwordHash: string; active: boolean; createdAt: string; updatedAt: string;
-            fullName?: string; email?: string; phone?: string; pages?: Record<string, boolean>;
+            fullName?: string; email?: string; phone?: string; pages?: Record<string, boolean>; branchIds?: string[]; employeeId?: string; employeeStatusDisabled?: boolean;
           }> : [];
           const remoteResetVersion = Number(staffData.resetVersion || 0);
           const localResetVersion = Number((await db.kv.get("dataResetVersion"))?.value || 0);
@@ -777,6 +780,9 @@ export default function HomePage() {
                 pages: remote.pages && typeof remote.pages === "object" ? remote.pages : {},
                 role: remote.role || "موظف",
                 branchId: remote.branchId || "*",
+                branchIds: Array.isArray(remote.branchIds) ? remote.branchIds.map(String) : [remote.branchId || "*"],
+                employeeId: remote.employeeId || undefined,
+                employeeStatusDisabled: remote.employeeStatusDisabled === true,
                 remoteUsername: "",
                 salt: remote.salt,
                 passwordHash: remote.passwordHash,
@@ -1403,7 +1409,7 @@ export default function HomePage() {
           session = {
             token: "",
             deviceToken: deviceOwner ? deviceToken : undefined,
-            user: { id: selected.id, username: selected.username, fullName: selected.fullName, email: selected.email, phone: selected.phone, pages: selected.pages, role: selected.role, branchId: selected.branchId, businessDomainKey: inheritedBusinessDomainKey, businessDomainName: inheritedBusinessDomainName, businessStoreName: inheritedBusinessStoreName, businessSpecialization: inheritedBusinessSpecialization },
+            user: { id: selected.id, username: selected.username, fullName: selected.fullName, email: selected.email, phone: selected.phone, pages: selected.pages, role: selected.role, branchId: selected.branchId, branchIds:selected.branchIds, employeeId:selected.employeeId, employeeStatusDisabled:selected.employeeStatusDisabled, businessDomainKey: inheritedBusinessDomainKey, businessDomainName: inheritedBusinessDomainName, businessStoreName: inheritedBusinessStoreName, businessSpecialization: inheritedBusinessSpecialization },
             offlineCredential,
             localUser: true,
             deviceOwner,
@@ -1714,7 +1720,7 @@ export default function HomePage() {
     ));
     const isLocalAdmin = Boolean(auth?.localUser && !auth.remoteStaff && auth.deviceOwner && auth.user.role === "admin");
     const webBranchId = String(auth?.user.branchId || "");
-    const webAccess = { privileged: isLocalAdmin, roleName: auth!.user.role, branchId: webBranchId };
+    const webAccess = { privileged: isLocalAdmin, roleName: auth!.user.role, branchId: webBranchId, branchIds: auth!.user.branchIds };
     if (isWebStaff && (
       !canApplyOperation(snapshot, webAccess, operation) ||
       !canAccessBranchOperation(snapshot, webAccess, operation)
@@ -1722,6 +1728,31 @@ export default function HomePage() {
       throw new Error("ليس لديك صلاحية تنفيذ هذه العملية. راجع مدير المنشأة لتعديل صلاحيات دورك.");
     }
     const next = applyShopOperation(snapshot, operation);
+    if (type === "hrms.save" && String(payload.kind || "") === "employees") {
+      const employee = payload.record && typeof payload.record === "object" ? payload.record as Record<string, unknown> : {};
+      const employeeId = String(employee.id || "");
+      if (employeeId) {
+        const suspended = String(employee.status || "نشط") === "موقوف";
+        const database = localDb();
+        await database.transaction("rw", database.localUsers, async () => {
+          const linkedUsers = (await database.localUsers.toArray()).filter(user => user.employeeId === employeeId);
+          for (const linkedUser of linkedUsers) {
+            if (suspended && linkedUser.active) {
+              await database.localUsers.update(linkedUser.id, { active: false, employeeStatusDisabled: true, updatedAt: new Date().toISOString() });
+            } else if (!suspended && linkedUser.employeeStatusDisabled) {
+              await database.localUsers.update(linkedUser.id, { active: true, employeeStatusDisabled: false, updatedAt: new Date().toISOString() });
+            }
+          }
+        });
+        setLocalUsers((await database.localUsers.toArray()).filter(user => user.active).sort((a,b)=>a.username.localeCompare(b.username)));
+        if (suspended && auth?.localUser && auth.user.employeeId === employeeId) {
+          await database.kv.delete("auth");
+          setAuth(null);
+          setLoginMode("local");
+          setLoginError("تم إيقاف حساب الدخول لأن ملف الموظف المرتبط أصبح موقوفًا.");
+        }
+      }
+    }
     const desktopOffline = Boolean((window as Window & { rrrDesktop?: { offlineOnly?: boolean } }).rrrDesktop?.offlineOnly);
     if (desktopOffline) {
       await localDb().kv.put({ key: "snapshot", value: next });
@@ -1996,7 +2027,7 @@ export default function HomePage() {
     "المخزون":"المخزون","المنتجات":"المخزون","تحويلات بين الفروع":"المخزون","مخزون أول المدة":"المخزون","الجرد":"المخزون","تسوية سريعة":"المخزون","التوالف والهالك":"المخزون","ملصقات الباركود":"المخزون",
     "المالية والمحاسبة":"المحاسبة","الحسابات":"المحاسبة","الحسابات الختامية":"المحاسبة",
     "الخزينة":"الخزينة والبنوك","الشركاء":"الشركاء","تذكير العملاء عبر واتساب":"العملاء","البنوك":"الخزينة والبنوك","تقارير البنوك":"الخزينة والبنوك","المطابقة البنكية":"الخزينة والبنوك","الشيكات":"الخزينة والبنوك","المحافظ":"الخزينة والبنوك","التحويلات المالية":"الخزينة والبنوك","الرصيد الافتتاحي":"الخزينة والبنوك",
-    "المصروفات والإيرادات":"المصروفات والإيرادات","كشف حساب تفصيلي":"العملاء","العملاء":"العملاء","الموردون":"العملاء","العملاء والموردون":"العملاء","إضافة عميل":"العملاء","إضافة مورد":"العملاء",
+    "المصروفات والإيرادات":"المصروفات والإيرادات","كشف حساب تفصيلي":"العملاء","العملاء":"العملاء","الموردون":"المشتريات","العملاء والموردون":"العملاء","إضافة عميل":"العملاء","إضافة مورد":"المشتريات",
     "مركز التقارير":"التقارير","تقارير المبيعات":"التقارير","تقارير المخزون":"التقارير","تقارير الحسابات":"التقارير","مركز الاستعلامات":"التقارير","التقارير المالية والموارد البشرية":"التقارير",
     "نظام إدارة الموارد البشرية (HRMS)":"الموارد البشرية",
     "المستخدمين":"المستخدمون","المزامنة":"الإعدادات","المستخدمين المحليين":"المستخدمون","ربط الجهاز والمزامنة":"الإعدادات","مركز المزامنة":"الإعدادات","استيراد وتصدير البيانات":"الاستيراد","استيراد البيانات":"الاستيراد","الفروع":"الفروع","البائعين":"البائعون","العمولات":"البائعون","الإعدادات":"الإعدادات",
@@ -2014,7 +2045,6 @@ export default function HomePage() {
     : platformCatalog.systems.find(item => item.enabled && item.key === auth.user.businessDomainKey);
   const activeDomainPageLabels = activeDomainConfiguration?.pageLabels || {};
   const activeDomainTerminology = getBusinessTerminologyOverrides(auth.user.businessDomainKey || "other-business");
-  const hidePointOfSale = getBusinessTerminology(auth.user.businessDomainKey || "other-business").pointOfSale === null;
   const activeBusinessDomainKey = auth.user.businessDomainKey || "other-business";
   const pageLabelForActiveDomain = (pageId: string, defaultLabel: string, pageTarget = defaultLabel) =>
     activeDomainPageLabels[pageId]?.trim() || getBusinessNavigationLabel(activeBusinessDomainKey, pageTarget, defaultLabel);
@@ -2024,15 +2054,21 @@ export default function HomePage() {
     "استيراد وتصدير البيانات": ["استيراد البيانات"],
     "المستخدمين": ["المستخدمين المحليين"],
     "العملاء": ["إضافة عميل", "العملاء والموردون"],
-    "الموردون": ["إضافة مورد", "العملاء والموردون"]
+    "الموردون": ["إضافة مورد", "العملاء والموردون", "الموردين", "المشتريات"],
+    "إضافة مورد": ["الموردون", "الموردين", "المشتريات"],
+    "نقاط البيع": ["نظام الكاشير", "الكاشير"],
+    "نظام الكاشير": ["نقاط البيع", "الكاشير"]
   };
   const domainPageIds = new Set([
     ...rawDomainPageIds,
     ...Object.entries(pageAliases).flatMap(([page, aliases]) =>
       aliases.some(alias => rawDomainPageIds.has("page:" + alias)) ? ["page:" + page] : []
-    )
+    ),
+    "page:الموردون",
+    "page:إضافة مورد",
+    "page:نقاط البيع"
   ]);
-  const domainPages = platformCatalog.pages.filter(page => page.enabled && (page.targetPage === "ملاحظاتي" || isPrivilegedPageUser || domainPageIds.has(page.id)) && !(hidePointOfSale && page.targetPage === "نقاط البيع"));
+  const domainPages = platformCatalog.pages.filter(page => page.enabled && (page.targetPage === "ملاحظاتي" || isPrivilegedPageUser || domainPageIds.has(page.id)));
   const activePageNavigationEntry = domainPages.find(entry => entry.targetPage === activePage);
   const activePageLabel = activePageNavigationEntry
     ? pageLabelForActiveDomain(activePageNavigationEntry.id, activePageNavigationEntry.label, activePageNavigationEntry.targetPage)
@@ -2050,7 +2086,7 @@ export default function HomePage() {
     const permissionModuleName = pagePermission[page];
     return Boolean(permissionModuleName && hasModulePermission(snapshot, pageRoleAccess, permissionModuleName, "view"));
   };
-  const domainAllowsPage = (page: string) => !(hidePointOfSale && page === "نقاط البيع") && (page === "ملاحظاتي" || isPrivilegedPageUser || domainPageIds.has("page:" + page) || domainPages.some(entry => entry.targetPage === page));
+  const domainAllowsPage = (page: string) => page === "ملاحظاتي" || isPrivilegedPageUser || domainPageIds.has("page:" + page) || domainPages.some(entry => entry.targetPage === page);
   const canViewActivePage = activePage === "الرئيسية" || (domainAllowsPage(activePage) && roleAllowsPage(activePage));
   const activeDashboardSystem = platformCatalog.systems.find(system => system.enabled && system.key === auth.user.businessDomainKey);
   const activeDashboardCards = (activeDashboardSystem?.dashboardCards || []).filter(card =>
@@ -2430,7 +2466,7 @@ export default function HomePage() {
               <ErpWorkspace key={activePage + ":" + (selectedBranch?.id || "")} selectedBranchId={selectedBranch?.id || ""} page={activePage} pageLabel={activePageLabel} textOverrides={{
                 ...getBusinessTerminologyOverrides(auth.user.businessDomainKey || "other-business"),
                 ...(platformCatalog.pages.find(entry => entry.targetPage === activePage)?.contentLabels || {}),
-              }} snapshot={{ ...snapshot, businessStoreName: snapshot.businessStoreName || auth.user.businessStoreName, businessSpecialization: snapshot.businessSpecialization || auth.user.businessSpecialization }} onCommit={commitOperation} allowedSystemKeys={allowedBusinessSystemKeys} allowedPages={platformCatalog.pages.filter(page => page.enabled && (domainPageIds.has(page.id) || page.targetPage === "ملاحظاتي") && !(hidePointOfSale && page.targetPage === "نقاط البيع") && !page.targetPage.startsWith("external:")).map(page => page.targetPage)} userRole={auth.user.role} username={auth.user.username} authSession={auth} onAuthSessionUpdate={(next) => { setAuth(next); void refreshSyncMode(next); }} onNavigate={(nextPage) => setActivePage(nextPage)} onLoadAudit={loadAuditEvents} />
+              }} snapshot={{ ...snapshot, businessStoreName: snapshot.businessStoreName || auth.user.businessStoreName, businessSpecialization: snapshot.businessSpecialization || auth.user.businessSpecialization }} onCommit={commitOperation} allowedSystemKeys={allowedBusinessSystemKeys} allowedPages={platformCatalog.pages.filter(page => page.enabled && (domainPageIds.has(page.id) || page.targetPage === "ملاحظاتي")  && !page.targetPage.startsWith("external:")).map(page => page.targetPage)} userRole={auth.user.role} username={auth.user.username} authSession={auth} onAuthSessionUpdate={(next) => { setAuth(next); void refreshSyncMode(next); }} onNavigate={(nextPage) => setActivePage(nextPage)} onLoadAudit={loadAuditEvents} />
             )}
           </main>
         </div>

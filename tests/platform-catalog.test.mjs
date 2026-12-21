@@ -167,7 +167,7 @@ test("all built-in and owner-created activities receive shared pages and scoped 
     ]
   });
   const hrmsPageId = "page:نظام إدارة الموارد البشرية (HRMS)";
-  assert.equal(SHARED_BUSINESS_PAGE_IDS.length, 55);
+  assert.equal(SHARED_BUSINESS_PAGE_IDS.length, 56);
   assert.equal(new Set(SHARED_BUSINESS_PAGE_IDS).size, SHARED_BUSINESS_PAGE_IDS.length);
   assert.equal(SHARED_BUSINESS_PAGE_IDS.includes(hrmsPageId), true);
 
@@ -338,6 +338,21 @@ test("business identity labels are customizable per built-in system, custom syst
   assert.equal(saved.customDomains[0].businessSpecializationLabel, "نوع الملابس");
 });
 
+
+test("supplier and cashier core pages cannot be hidden globally", () => {
+  const catalog = normalisePlatformCatalog({
+    pages: [
+      { id: "page:الموردون", label: "الموردون", enabled: false },
+      { id: "page:إضافة مورد", label: "إضافة مورد", enabled: false },
+      { id: "page:نقاط البيع", label: "نقاط البيع", enabled: false }
+    ]
+  });
+  for (const id of ["page:الموردون", "page:إضافة مورد", "page:نقاط البيع"]) {
+    assert.equal(catalog.pages.find(page => page.id === id)?.enabled, true);
+    const afterRemove = removePageFromEverywhere(catalog, id);
+    assert.equal(afterRemove.pages.find(page => page.id === id)?.enabled, true);
+  }
+});
 
 test("clothing domain includes the administration, supplier, receivables, and purchasing pages", () => {
   const catalog = normalisePlatformCatalog({});

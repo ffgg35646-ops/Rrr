@@ -2,7 +2,8 @@
 
 import SystemAdminScreen from "@/components/system-admin-screen";
 import { getUserFacingError } from "@/lib/user-facing-error";
-import { printDocument, saveDocumentPdf } from "@/lib/desktop-print";
+import { getPrintProfile, printDocument, saveDocumentPdf, setPrintAuthToken } from "@/lib/desktop-print";
+import { parseScaleBarcode } from "@/lib/barcode";
 import DigitalCommerceScreen from "@/components/digital-commerce-screen";
 import CommerceOperationsScreen from "@/components/clothing-commerce-screen";
 import ManagementWorkspaces from "@/components/management-workspaces-screen";
@@ -148,6 +149,58 @@ function Panel({ title, hint, children }: { title?: string; hint?: string; child
     {children}
   </section>;
 }
+const FINANCE_WORKSPACE_LINKS: Array<[string, string]> = [
+  ["المالية والمحاسبة", "المعاملات"],
+  ["الخزينة", "الخزينة"],
+  ["البنوك", "البنوك"],
+  ["المحافظ", "المحافظ"],
+  ["المصروفات والإيرادات", "المصروفات والإيرادات"],
+  ["السداد", "سداد الموردين"],
+  ["إضافة عملية دفع عميل", "سندات العملاء"],
+  ["الحسابات", "شجرة الحسابات"],
+  ["كشف حساب تفصيلي", "الأستاذ"],
+  ["الرصيد الافتتاحي", "الأرصدة الافتتاحية"],
+  ["الشيكات", "الشيكات"],
+  ["تقارير البنوك", "تقارير البنوك"],
+  ["المطابقة البنكية", "المطابقة البنكية"],
+  ["التحويلات المالية", "التحويلات"],
+  ["الشركاء", "الشركاء"],
+  ["الورديات", "الورديات"]
+];
+
+function FinanceWorkspaceFrame({ title, activePage, onNavigate, allowedPages, children }: {
+  title: string;
+  activePage: string;
+  onNavigate?: (page: string) => void;
+  allowedPages?: string[];
+  children: ReactNode;
+}) {
+  const links = FINANCE_WORKSPACE_LINKS.filter(([target]) =>
+    !allowedPages?.length || allowedPages.includes(target) || target === activePage
+  );
+  return <section className="rrr-finance-workspace" aria-label="مساحة العمل المالية">
+    <header className="rrr-finance-workspace-header">
+      <div>
+        <span>الإدارة المالية والمحاسبية</span>
+        <h2>{title}</h2>
+        <p>واجهة موحدة للمعاملات والخزائن والحسابات والتقارير المالية.</p>
+      </div>
+      <div className="rrr-finance-workspace-mark" aria-hidden="true">ج.م</div>
+    </header>
+    <nav className="rrr-finance-workspace-nav" aria-label="صفحات المالية">
+      {links.map(([target, label]) => <button
+        key={target}
+        type="button"
+        className={activePage === target ? "active" : ""}
+        aria-current={activePage === target ? "page" : undefined}
+        onClick={() => onNavigate?.(target)}
+        disabled={!onNavigate}
+      >{label}</button>)}
+    </nav>
+    <div className="rrr-finance-workspace-content">{children}</div>
+  </section>;
+}
+
 function Field({ label, children }: { label: string; children: ReactNode }) {
   const translatedLabel = usePageText(label);
   return <label className="erp-field"><span>{translatedLabel}</span>{children}</label>;
@@ -338,7 +391,7 @@ const EAN_PARITY = ["LLLLLL","LLGLGG","LLGGLG","LLGGGL","LGLLGG","LGGLLG","LGGGL
 function BarcodePattern({ value }: { value: string }) {
   const digits = value.replace(/[^0-9]/g, "");
   let pattern = "";
-  if (/^\\d{13}$/.test(digits)) {
+  if (/^\d{13}$/.test(digits)) {
     const parity = EAN_PARITY[Number(digits[0])];
     pattern = "101";
     for (let index = 0; index < 6; index++) {
@@ -358,7 +411,7 @@ function BarcodePattern({ value }: { value: string }) {
   const bars: Array<{ x: number; width: number }> = [];
   [...pattern].forEach((bit, index) => { if (bit === "1") bars.push({ x: index, width: 1 }); });
   const totalWidth = pattern.length;
-  return <div className="erp-barcode-lines" role="img" aria-label={"باركود " + (/^\\d{13}$/.test(digits) ? "EAN-13 " : "Code 39 ") + value}>
+  return <div className="erp-barcode-lines" role="img" aria-label={"باركود " + (/^\d{13}$/.test(digits) ? "EAN-13 " : "Code 39 ") + value}>
     <svg width="100%" height="34" viewBox={"0 0 " + totalWidth + " 40"} preserveAspectRatio="none" shapeRendering="crispEdges" aria-hidden="true">
       <rect x="0" y="0" width={totalWidth} height="40" fill="#fff" />
       {bars.map((bar, index) => <rect key={index} x={bar.x} y="0" width={bar.width} height="40" fill="#101010" />)}
@@ -370,6 +423,15 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
   const fallbackPageLabel = usePageText(page);
   const activeBranches = snapshot.branches.filter((branch) => !branch.off);
   const activeItems = snapshot.items.filter((item) => !item.off);
+  const printAuthToken = authSession?.localUser
+    ? (authSession.remoteStaff ? authSession.token : authSession.deviceOwner ? authSession.deviceToken || "" : "")
+    : authSession?.token || authSession?.deviceToken || "";
+  useEffect(() => {
+    setPrintAuthToken(printAuthToken);
+    if (!printAuthToken || typeof window === "undefined" || (window as Window & { rrrDesktop?: unknown }).rrrDesktop) return () => setPrintAuthToken("");
+    void import("@/lib/qz-web-print").then((module) => module.resumeWebPrintQueue()).catch(() => undefined);
+    return () => setPrintAuthToken("");
+  }, [printAuthToken]);
   const currentRoleName = String(userRole || authSession?.user.role || "").trim();
   const currentRoleLower = currentRoleName.toLowerCase();
   const canViewPurchaseCost = ["owner","admin","مدير النظام","المالك"].includes(currentRoleLower) ||
@@ -381,7 +443,10 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
   const canAddPosSessions = isPrivilegedRole || posSessionPermission?.add === true;
   const canEditPosSessions = isPrivilegedRole || posSessionPermission?.edit === true;
   const activeParties = snapshot.parties.filter((party) => !party.off);
-  const activeSellers = snapshot.sellers.filter((seller) => !seller.off);
+  const activeSellers = [
+    ...snapshot.sellers.filter((seller) => !seller.off).map(seller => ({ id: seller.id, n: seller.n, branchId: seller.branchId, rate: seller.rate, off: seller.off })),
+    ...snapshot.hrms.employees.filter(employee => employee.isSeller === true && employee.status !== "موقوف" && !snapshot.sellers.some(seller => seller.employeeId === employee.id)).map(employee => ({ id: employee.id, n: String(employee.name || employee.code || "موظف"), branchId: employee.branchId || "", rate: Number(employee.commissionRate || 0), off: false }))
+  ];
   const preferences = snapshot.systemSettings.preferences || {};
   const baseCurrencyCode = String(preferences.baseCurrency || "EGP");
   const formatMoney = (value: number) => formatMoneyBase(value, baseCurrencyCode);
@@ -563,7 +628,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         <form className="erp-form-grid" onSubmit={save}>
           <Field label="كود المنتج (تلقائي)"><TextInput value={form.code} readOnly aria-readonly="true" /></Field>
           <Field label="اسم المنتج"><TextInput value={form.n} onChange={(e) => set("n", e.target.value)} required /></Field>
-          <Field label="الباركود (أرقام)"><TextInput value={form.bar} onChange={(e) => set("bar", e.target.value)} inputMode="numeric" required={form.kind !== "service"} /></Field>
+          <Field label="باركود المصنع (اختياري)"><TextInput value={form.bar} onChange={(e) => set("bar", e.target.value.replace(/[^0-9]/g, ""))} inputMode="numeric" placeholder="اتركه فارغًا للتوليد التلقائي" /></Field>
           <Field label="نوع المنتج"><SelectInput value={form.kind || "stock"} onChange={(e) => set("kind", e.target.value)}><option value="stock">منتج مخزني</option><option value="service">خدمة غير مخزنية</option><option value="composite">منتج مجمع</option></SelectInput></Field>
           {Array.isArray(snapshot.systemSettings.productLists) && snapshot.systemSettings.productLists.length > 0 && <Field label="قائمة المنتجات المرتبطة"><SelectInput value={String(form.productList || getBranchProductList(snapshot, branchId))} onChange={(event) => set("productList", event.target.value)}><option value="">بدون قائمة محددة</option>{snapshot.systemSettings.productLists.map((list) => <option key={list} value={list}>{list}</option>)}</SelectInput></Field>}
           <Field label="القسم">
@@ -627,7 +692,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
               <Field label="الموديل"><TextInput value={variant.model} onChange={(event) => updateVariant(index, "model", event.target.value)} /></Field>
               <Field label="الموسم"><TextInput value={variant.season} onChange={(event) => updateVariant(index, "season", event.target.value)} /></Field>
               <Field label="كود المتغير"><TextInput value={variant.code} onChange={(event) => updateVariant(index, "code", event.target.value)} required /></Field>
-              <Field label="باركود المتغير"><TextInput value={variant.bar} onChange={(event) => updateVariant(index, "bar", event.target.value)} inputMode="numeric" required /></Field>
+              <Field label="باركود المتغير (اختياري)"><TextInput value={variant.bar} onChange={(event) => updateVariant(index, "bar", event.target.value.replace(/[^0-9]/g, ""))} inputMode="numeric" placeholder="توليد تلقائي عند الحفظ" /></Field>
               {canViewPurchaseCost&&<Field label="سعر الشراء"><TextInput type="number" min="0" step="0.01" value={variant.cost} onChange={(event) => updateVariant(index, "cost", Number(event.target.value))} /></Field>}
               <Field label="سعر البيع"><TextInput type="number" min="0" step="0.01" value={variant.price} onChange={(event) => updateVariant(index, "price", Number(event.target.value))} /></Field>
               <Field label="أقل سعر بيع"><TextInput type="number" min="0" step="0.01" value={variant.minimumSalePrice || 0} onChange={(event) => updateVariant(index, "minimumSalePrice", Number(event.target.value))} /></Field>
@@ -713,7 +778,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     </>;
   }
 
-  function SupplierAddScreen() {
+  function SupplierAddScreen({ initialFormOpen = false }: { initialFormOpen?: boolean } = {}) {
     const nextCode = () => {
       const used = new Set(snapshot.parties.filter((party) => party.c === 0).map((party) => party.code).filter(Boolean));
       let number = snapshot.parties.filter((party) => party.c === 0).length + 1;
@@ -737,7 +802,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const [customValues, setCustomValues] = useState<Record<string, string>>({});
     const customFields = customPartyFields.filter((field) => field.entity === "الموردون" || field.entity === "العملاء والموردون");
     const [saving, setSaving] = useState(false);
-    const [supplierFormOpen, setSupplierFormOpen] = useState(false);
+    const [supplierFormOpen, setSupplierFormOpen] = useState(initialFormOpen);
     const [supplierSearch, setSupplierSearch] = useState("");
     const supplierRows = snapshot.parties.filter((party) => party.c === 0).sort((a, b) => Date.parse(b.createdAt || "") - Date.parse(a.createdAt || ""));
     const filteredSuppliers = supplierRows.filter((party) =>
@@ -2677,6 +2742,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const [at, setAt] = useState(0);
     const [tab, setTab] = useState("products");
     const [search, setSearch] = useState("");
+    const [unknownBarcode, setUnknownBarcode] = useState("");
     const deferredSearch = useDeferredValue(search);
     const [category, setCategory] = useState("");
     const [selected, setSelected] = useState(0);
@@ -2812,6 +2878,10 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       ? String(x.sourceSystem || "") === businessDomainKey || (businessDomainKey === "clothing-commerce" && String(x.sourceSystem || "") === "clothing")
       : !String(x.sourceSystem || ""))), [snapshot.docs, businessDomainKey]);
     const activeShift = snapshot.cashierShifts.find((shift) => cashierIdentity.includes(shift.cashier) && shift.branchId === branchId && shift.status === "مفتوحة");
+    const activeDrawerDevice = activeShift && Array.isArray(posSettings.devices)
+      ? (posSettings.devices as Array<{id:string;active?:boolean;manualOpenDrawer?:boolean}>).find((device) => device.id === activeShift.deviceId && device.active !== false)
+      : undefined;
+    const canManuallyOpenDrawer = activeDrawerDevice?.manualOpenDrawer === true;
     const cashOperationTreasuries = activeShift ? snapshot.treasuries.filter((treasury) => treasury.active && treasury.id !== activeShift.posTreasuryId &&
       (treasury.type === "bank" ? (Array.isArray(treasury.branchIds) && treasury.branchIds.length ? treasury.branchIds : [treasury.branchId]).includes(activeShift.branchId) : treasury.branchId === activeShift.branchId) &&
       treasury.category !== "pos" && ["cash","bank"].includes(treasury.type) &&
@@ -2885,7 +2955,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const posInvoiceTemplate = snapshot.systemSettings.invoiceTemplates.find((template) => template.id === String(posSettings.templateId || ""));
     useEffect(() => {
       if (!pendingPrint || !receipt) return;
-      const handle = window.setTimeout(() => { void printDocument("receipt"); setPendingPrint(false); }, 180);
+      const handle = window.setTimeout(() => { void printDocument("receipt", { documentId: receipt.id }); setPendingPrint(false); }, 180);
       return () => window.clearTimeout(handle);
     }, [pendingPrint, receipt?.id]);
     const receiptBranch = receipt ? snapshot.branches.find((entry) => entry.id === receipt.branchId) : undefined;
@@ -2906,28 +2976,96 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       : receipt?.pay === -1 ? "آجل"
       : receipt?.pay !== null && receipt?.pay !== undefined ? ["الخزينة", "البنك", "المحفظة"][receipt.pay] || "غير محدد"
       : "غير محدد";
-    const addItem = (item: ShopItem, variant?: NonNullable<ShopItem["variants"]>[number]) => {
-      const weighedQuantity = businessDomainKey === "supermarket" && scaleWeight !== null ? scaleWeight : 1;
+    const addItem = (
+      item: ShopItem,
+      variant?: NonNullable<ShopItem["variants"]>[number],
+      scannedScale?: { quantity: number; price?: number },
+      unit?: NonNullable<ShopItem["units"]>[number]
+    ) => {
+      const weighedQuantity = scannedScale?.quantity ?? (businessDomainKey === "supermarket" && scaleWeight !== null ? scaleWeight : 1);
+      const unitFactor = Math.max(0.0001, Number(unit?.conversionFactor || 1));
       const variantId = variant?.id;
-      const currentQuantity = cart.lines.filter((line) => line.itemId === item.id && String(line.variantId || "") === String(variantId || "")).reduce((sum, line) => sum + line.q, 0);
+      const unitId = unit?.id || "base";
+      const currentQuantity = cart.lines
+        .filter((line) => line.itemId === item.id && String(line.variantId || "") === String(variantId || ""))
+        .reduce((sum, line) => sum + line.q * Number(line.unitFactor || 1), 0);
       const available = variant ? Number(variant.stock[branchId] || 0) : Number(item.stock[branchId] || 0);
-      if (item.kind !== "service" && available <= currentQuantity) return feedback("الكمية غير متاحة لهذا المقاس واللون في الفرع المحدد.", "error");
-      const basePrice = variant?.price ?? item.price;
+      if (item.kind !== "service" && currentQuantity + weighedQuantity * unitFactor > available + 0.000001) {
+        return feedback("الكمية غير متاحة لهذا الصنف في الفرع المحدد.", "error");
+      }
+      const standardPrice = variant?.price ?? item.price;
+      const basePrice = scannedScale?.price ?? (unit
+        ? (unit.price !== undefined ? Number(unit.price) : standardPrice * unitFactor)
+        : standardPrice);
       const todayKey = today();
-      const promotion = (businessDomainKey ? snapshot.clothingPromotions.filter((offer) => String(offer.sourceSystem || "clothing") === businessDomainKey) : []).filter((offer) => offer.active && offer.startsAt <= todayKey && offer.endsAt >= todayKey &&
+      const promotion = scannedScale?.price !== undefined ? undefined : (businessDomainKey ? snapshot.clothingPromotions.filter((offer) => String(offer.sourceSystem || "clothing") === businessDomainKey) : []).filter((offer) => offer.active && offer.startsAt <= todayKey && offer.endsAt >= todayKey &&
         (offer.target === "all" || (offer.target === "category" && offer.targetId === item.cat) || (offer.target === "item" && offer.targetId === item.id)))
         .sort((a, b) => (b.kind === "p" ? basePrice * b.value / 100 : b.value) - (a.kind === "p" ? basePrice * a.value / 100 : a.value))[0];
-      const salePrice = promotion ? Math.max(0, basePrice - (promotion.kind === "p" ? basePrice * promotion.value / 100 : promotion.value)) : basePrice;
-      const index = cart.lines.findIndex((line) => line.itemId === item.id && String(line.variantId || "") === String(variantId || ""));
+      const salePrice = scannedScale?.price !== undefined ? scannedScale.price : promotion ? Math.max(0, basePrice - (promotion.kind === "p" ? basePrice * promotion.value / 100 : promotion.value)) : basePrice;
+      const index = cart.lines.findIndex((line) => line.itemId === item.id &&
+        String(line.variantId || "") === String(variantId || "") && String(line.unitId || "base") === unitId);
       const lines = cart.lines.slice();
-      if (index >= 0) lines[index] = { ...lines[index], q: businessDomainKey === "supermarket" && scaleWeight !== null ? weighedQuantity : lines[index].q + 1 };
+      if (index >= 0) lines[index] = { ...lines[index], q: lines[index].q + weighedQuantity, ...(scannedScale?.price !== undefined ? { p: salePrice } : {}) };
       else {
         const taxId = item.taxId || defaultPosTaxId;
         const tax = posTaxRates.find((entry) => entry.id === taxId);
-        lines.push({ itemId: item.id, ...(variantId ? { variantId } : {}), q: weighedQuantity, p: salePrice, cost: variant?.cost ?? item.cost, ...(tax ? { taxId: tax.id, taxRate: Number(tax.rate), taxIncluded: Boolean(tax.included) } : {}) });
+        lines.push({
+          itemId: item.id,
+          ...(variantId ? { variantId } : {}),
+          ...(unit ? { unitId: unit.id, unitFactor, unit: unit.name, unitBarcode: unit.barcode } : {}),
+          q: weighedQuantity,
+          p: salePrice,
+          cost: variant?.cost ?? (unit?.cost !== undefined ? unit.cost : item.cost * unitFactor),
+          ...(tax ? { taxId: tax.id, taxRate: Number(tax.rate), taxIncluded: Boolean(tax.included) } : {})
+        });
       }
-      update({ lines }); setSelected(index >= 0 ? index : lines.length - 1);
+      update({ lines });
+      setSelected(index >= 0 ? index : lines.length - 1);
+      setUnknownBarcode("");
       if (businessDomainKey === "supermarket" && scaleWeight !== null) setScaleWeight(null);
+    };
+
+    const scanPosBarcode = (rawValue: string) => {
+      const code = String(rawValue || "").trim().replace(/\\s+/g, "");
+      if (!code) return;
+      let scaleSettings: Record<string, unknown> = { ...posSettings };
+      try {
+        scaleSettings = { ...scaleSettings, ...getPrintProfile() };
+      } catch {}
+      const scale = parseScaleBarcode(code, scaleSettings as Parameters<typeof parseScaleBarcode>[1]);
+      if (scale) {
+        const normalizedCode = scale.itemCode.replace(/^0+/, "") || "0";
+        const item = activeItems.find((entry) => {
+          const itemCode = String(entry.code || "").replace(/\\D/g, "").replace(/^0+/, "") || "0";
+          return itemCode === normalizedCode || itemCode.padStart(Number(scaleSettings.scaleItemCodeLength || 5), "0") === scale.itemCode;
+        });
+        if (item) {
+          addItem(item, undefined, {
+            quantity: scale.mode === "weight" ? scale.value : 1,
+            ...(scale.mode === "price" ? { price: scale.value } : {})
+          });
+          setSearch("");
+          setUnknownBarcode("");
+          return;
+        }
+      }
+      const unitMatch = activeItems.flatMap((item) => (item.units || []).map((unit) => ({ item, unit })))
+        .find((entry) => String(entry.unit.barcode || "") === code);
+      const variantMatch = activeItems.flatMap((item) => (item.variants || []).map((variant) => ({ item, variant })))
+        .find((entry) => String(entry.variant.bar || "") === code || String(entry.variant.code || "").toLowerCase() === code.toLowerCase());
+      const baseMatch = activeItems.find((item) =>
+        String(item.bar || "") === code || String(item.code || "").toLowerCase() === code.toLowerCase()
+      );
+      if (unitMatch) addItem(unitMatch.item, undefined, undefined, unitMatch.unit);
+      else if (variantMatch) addItem(variantMatch.item, variantMatch.variant);
+      else if (baseMatch) addItem(baseMatch);
+      else {
+        setUnknownBarcode(code);
+        feedback("الباركود غير مسجل. راجع الكود أو أضف الصنف أولًا.", "error");
+        return;
+      }
+      setSearch("");
+      setUnknownBarcode("");
     };
     const editLine = (field: "q" | "p") => {
       if (field === "p" && !canEditSalePrice) return feedback("تعديل أسعار البيع غير مسموح حسب إعدادات المبيعات.", "error");
@@ -2939,8 +3077,8 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       const item = activeItems.find((x) => x.id === line.itemId);
       const variant = item?.variants?.find((entry) => entry.id === line.variantId);
       const available = variant ? Number(variant.stock[branchId] || 0) : Number(item?.stock[branchId] || 0);
-      const otherQuantity = cart.lines.filter((entry, index) => index !== selected && entry.itemId === line.itemId && String(entry.variantId || "") === String(line.variantId || "")).reduce((sum, entry) => sum + entry.q, 0);
-      if (field === "q" && item?.kind !== "service" && value + otherQuantity > available) return feedback("الكمية أكبر من المخزون المتاح لهذا المتغير.", "error");
+      const otherQuantity = cart.lines.filter((entry, index) => index !== selected && entry.itemId === line.itemId && String(entry.variantId || "") === String(line.variantId || "")).reduce((sum, entry) => sum + entry.q * Number(entry.unitFactor || 1), 0);
+      if (field === "q" && item?.kind !== "service" && value * Number(line.unitFactor || 1) + otherQuantity > available) return feedback("الكمية أكبر من المخزون المتاح لهذا المتغير.", "error");
       update({ lines: cart.lines.map((x, i) => i === selected ? { ...x, [field]: value } : x) });
     };
     const confirmSale = async () => {
@@ -2990,7 +3128,9 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       const activePosDevice = Array.isArray(posSettings.devices)
         ? (posSettings.devices as Array<{id:string;active?:boolean;autoOpenDrawer?:boolean}>).find((device) => device.id === activeShift.deviceId && device.active !== false)
         : undefined;
-      if (paidCash && activePosDevice?.autoOpenDrawer === true && activeShift.deviceId) {
+      let globalDrawerAuto = false;
+      try { globalDrawerAuto = JSON.parse(window.localStorage.getItem("rrr.print-profile.v1") || "{}").drawerAuto === true; } catch {}
+      if (paidCash && (activePosDevice?.autoOpenDrawer === true || globalDrawerAuto) && activeShift.deviceId) {
         const desktopBridge = (window as Window & { rrrDesktop?: { openCashDrawer?: (payload: {printerName?:string}) => Promise<{ok:boolean;error?:string}> } }).rrrDesktop;
         let mappedPrinter = "";
         try {
@@ -3006,9 +3146,12 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         }
       }
       setReceiptDraft(invoice);
-      const shouldShowReceipt = posSettings.showInvoiceAfterCreate === true || posSettings.printAfterCreate !== false;
+      let savedPrintProfile: Record<string, unknown> = {};
+      try { savedPrintProfile = JSON.parse(window.localStorage.getItem("rrr.print-profile.v1") || "{}"); } catch {}
+      const previewBeforePrint = savedPrintProfile.preview === true;
+      const shouldShowReceipt = posSettings.showInvoiceAfterCreate === true || posSettings.printAfterCreate !== false || previewBeforePrint || savedPrintProfile.autoPrint === false;
       setReceiptId(shouldShowReceipt ? invoice.id : "");
-      setPendingPrint(posSettings.printAfterCreate !== false);
+      setPendingPrint(posSettings.printAfterCreate !== false && savedPrintProfile.autoPrint !== false && !previewBeforePrint);
       setCarts((old) => old.map((x, i) => i === at ? blank() : x));
       setPayOpen(false);
       feedback("تم تسجيل فاتورة البيع وتحديث المخزون والحسابات.");
@@ -3147,11 +3290,14 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
             <span><b>الميزان الإلكتروني RS-232:</b> {scaleStatus === "connected" ? "متصل تلقائيًا" : scaleStatus === "searching" ? "جاري البحث عن ميزان على منافذ COM..." : "غير متصل — سيستمر البحث تلقائيًا"} {scalePort ? " · " + scalePort : ""}</span>
             <strong>الوزن: {scaleWeight === null ? "—" : scaleWeight.toFixed(3) + " كجم"}</strong>
           </div>}
-          {tab === "products" && <><div className="pos-toolbar"><TextInput value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { const barcode = search.trim();
-                const parent = activeItems.find((x) => x.bar === barcode || x.code.toLowerCase() === barcode.toLowerCase());
-                const variantMatch = activeItems.flatMap((item) => (item.variants || []).map((variant) => ({ item, variant }))).find(({ variant }) => variant.bar === barcode || variant.code.toLowerCase() === barcode.toLowerCase());
-                if (variantMatch) { addItem(variantMatch.item, variantMatch.variant); setSearch(""); }
-                else if (parent) { addItem(parent); setSearch(""); } } }} placeholder="مرر قارئ الباركود أو اكتب الاسم / الكود / الباركود ثم Enter..." /><SelectInput value={branchId} onChange={(e) => setBranchId(e.target.value)}>{activeBranches.map((x) => <option key={x.id} value={x.id}>{x.n}</option>)}</SelectInput></div>{Boolean(posSettings.showOnScreenKeypad) && <div aria-label="لوحة أرقام على الشاشة" style={{display:"grid",gridTemplateColumns:"repeat(5,minmax(36px,1fr))",gap:5,marginTop:8}}>{["7","8","9","4","5","6","1","2","3","0",".","⌫","مسح"].map(key=><button type="button" key={key} onClick={()=>setSearch(value=>key==="مسح"?"":key==="⌫"?value.slice(0,-1):value+key)}>{key}</button>)}</div>}<div className="pos-categories"><button className={"pos-chip " + (!category ? "active" : "")} onClick={() => setCategory("")}>كل الأقسام</button>{categories.filter((name) => !snapshot.categoryParents?.[name]).map((name) => <button key={name} className={"pos-chip " + (category === name ? "active" : "")} aria-pressed={category === name} onClick={() => { setCategory(name); setSearch(""); }}>{name} ({activeItems.filter((item) => { const itemCategory = String(item.cat || "").trim(); return itemCategory === name || snapshot.categoryParents?.[itemCategory] === name; }).length})</button>)}{category && categories.filter((name) => snapshot.categoryParents?.[name] === category).map((name) => <button key={name} className={"pos-chip pos-chip-sub " + (category === name ? "active" : "")} aria-pressed={category === name} onClick={() => { setCategory(name); setSearch(""); }}>↳ {name} ({activeItems.filter((item) => String(item.cat || "").trim() === name).length})</button>)}</div><div className="pos-products">{selectablePosProducts.map((item) => <article key={item.id} className="pos-product">
+          {tab === "products" && <><div className="pos-toolbar"><TextInput value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); scanPosBarcode(search); } }} placeholder="مرر قارئ الباركود أو اكتب الاسم / الكود / الباركود ثم Enter..." /><SelectInput value={branchId} onChange={(e) => setBranchId(e.target.value)}>{activeBranches.map((x) => <option key={x.id} value={x.id}>{x.n}</option>)}</SelectInput></div>{canManuallyOpenDrawer && <div className="erp-form-actions no-print"><Action type="button" kind="secondary" onClick={() => {
+            const bridge = (window as Window & { rrrDesktop?: { openCashDrawer?: (payload:{printerName?:string})=>Promise<{ok:boolean;error?:string}> } }).rrrDesktop;
+            let printerName = "";
+            try { const map = JSON.parse(window.localStorage.getItem("rrr.pos-printer-map.v1") || "{}") as Record<string,string>; printerName = String(map[activeShift?.deviceId || ""] || ""); } catch {}
+            if (!bridge?.openCashDrawer || !printerName) { feedback("لا توجد طابعة درج مرتبطة بهذا الجهاز.", "error"); return; }
+            void bridge.openCashDrawer({printerName}).then(result => feedback(result.ok ? "تم إرسال أمر فتح درج النقدية." : "تعذر فتح الدرج: " + (result.error || "تحقق من الطابعة."), result.ok ? "success" : "error"))
+              .catch(() => feedback("تعذر إرسال أمر فتح درج النقدية.", "error"));
+          }}>فتح درج النقدية يدويًا</Action></div>}{unknownBarcode && <div role="alert" className="erp-message error" style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:10}}><span>الباركود {unknownBarcode} غير مسجل.</span><button type="button" onClick={() => { setSearch(unknownBarcode); onNavigate?.("المخزون"); }}>إضافة صنف</button></div>}{Boolean(posSettings.showOnScreenKeypad) && <div aria-label="لوحة أرقام على الشاشة" style={{display:"grid",gridTemplateColumns:"repeat(5,minmax(36px,1fr))",gap:5,marginTop:8}}>{["7","8","9","4","5","6","1","2","3","0",".","⌫","مسح"].map(key=><button type="button" key={key} onClick={()=>setSearch(value=>key==="مسح"?"":key==="⌫"?value.slice(0,-1):value+key)}>{key}</button>)}</div>}<div className="pos-categories"><button className={"pos-chip " + (!category ? "active" : "")} onClick={() => setCategory("")}>كل الأقسام</button>{categories.filter((name) => !snapshot.categoryParents?.[name]).map((name) => <button key={name} className={"pos-chip " + (category === name ? "active" : "")} aria-pressed={category === name} onClick={() => { setCategory(name); setSearch(""); }}>{name} ({activeItems.filter((item) => { const itemCategory = String(item.cat || "").trim(); return itemCategory === name || snapshot.categoryParents?.[itemCategory] === name; }).length})</button>)}{category && categories.filter((name) => snapshot.categoryParents?.[name] === category).map((name) => <button key={name} className={"pos-chip pos-chip-sub " + (category === name ? "active" : "")} aria-pressed={category === name} onClick={() => { setCategory(name); setSearch(""); }}>↳ {name} ({activeItems.filter((item) => String(item.cat || "").trim() === name).length})</button>)}</div><div className="pos-products">{selectablePosProducts.map((item) => <article key={item.id} className="pos-product">
               <b>{item.n}</b><span className="pos-muted">{item.code} · {item.unit}</span>
               {item.variants?.length ? <div className="erp-form-grid">{item.variants.filter((variant) => !variant.off).map((variant) => {
                 const stock = Number(variant.stock[branchId] || 0);
@@ -3243,7 +3389,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           <header className="pos-receipt-toolbar">
             <b>معاينة الفاتورة وتصدير PDF</b>
             <div>
-              <button type="button" onClick={() => void printDocument()}>طباعة / حفظ كـ PDF</button>
+              <button type="button" onClick={() => void printDocument("receipt", { documentId: receipt.id })}>طباعة / حفظ كـ PDF</button>
               <button type="button" className="primary" onClick={() => void saveDocumentPdf()}>تحميل ملف PDF</button>
               <button type="button" onClick={() => setReceiptId("")}>إغلاق</button>
             </div>
@@ -3429,6 +3575,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
   function InventoryScreen() {
     const [tab, setTab] = useState("products");
     const [search, setSearch] = useState("");
+    const [unknownInventoryBarcode, setUnknownInventoryBarcode] = useState("");
     const [categoryName, setCategoryName] = useState("");
     const [categoryParentName, setCategoryParentName] = useState("");
     const [editingCategory, setEditingCategory] = useState("");
@@ -3457,7 +3604,30 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const trackedItems = activeItems.filter((item) => item.kind !== "service");
     const compositeItems = activeItems.filter((item) => item.kind === "composite");
     const selectedComposite = compositeItems.find((item) => item.id === compositionItemId);
-    const filtered = activeItems.filter((item) => (item.n + item.code + item.bar + item.cat).toLowerCase().includes(search.toLowerCase()));
+    const inventorySearchText = (item: ShopItem) => [
+      item.n, item.code, item.bar, item.cat,
+      ...(item.units || []).flatMap((unit) => [unit.name, unit.barcode]),
+      ...(item.variants || []).flatMap((variant) => [variant.code, variant.bar, variant.color, variant.size, variant.model, variant.season])
+    ].join(" ").toLowerCase();
+    const filtered = activeItems.filter((item) => inventorySearchText(item).includes(search.toLowerCase()));
+    const checkInventoryBarcode = () => {
+      const code = search.trim();
+      if (!code) return;
+      const item = activeItems.find((entry) => entry.bar === code || entry.code.toLowerCase() === code.toLowerCase() ||
+        (entry.units || []).some((unit) => unit.barcode === code) ||
+        (entry.variants || []).some((variant) => variant.bar === code || variant.code.toLowerCase() === code.toLowerCase()));
+      if (item) {
+        setUnknownInventoryBarcode("");
+        feedback("تم العثور على الصنف: " + item.n);
+      } else if (/^[0-9]{6,}$/.test(code)) {
+        setUnknownInventoryBarcode(code);
+        try {
+          const Ctx = window.AudioContext || (window as Window & {webkitAudioContext?:typeof AudioContext}).webkitAudioContext;
+          if (Ctx) { const ctx = new Ctx(); const oscillator = ctx.createOscillator(); const gain = ctx.createGain(); oscillator.frequency.value = 880; gain.gain.value = 0.06; oscillator.connect(gain); gain.connect(ctx.destination); oscillator.start(); oscillator.stop(ctx.currentTime + 0.12); oscillator.onended = () => { void ctx.close(); }; }
+        } catch {}
+        feedback("الباركود غير مسجل في المخزون: " + code, "error");
+      }
+    };
     const pending = snapshot.stockRequests.filter((request) => ["في انتظار الإذن","تمت الموافقة جزئياً"].includes(request.status));
     const invoiceStockDocuments = snapshot.stockRequests.filter((request) => Boolean(request.sourceDocumentId) && !request.manual).slice().sort((a,b) => String(b.date).localeCompare(String(a.date)));
     const selectedStockDocument = snapshot.stockRequests.find((request) => request.id === selectedStockDocumentId);
@@ -3521,8 +3691,9 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       <Panel title="إدارة المخزون" hint="بيانات موحدة مرتبطة بالمنتجات والفروع وحركات المخزون ونقاط البيع">
         <div className="erp-toolbar">{tabs.map(([key, label]) => <Action key={key} type="button" kind={tab === key ? "primary" : "secondary"} onClick={() => setTab(key)}>{label}</Action>)}</div>
         {tab === "products" && <>
-          <div className="erp-toolbar"><Field label="بحث بالاسم أو الكود أو الباركود"><TextInput value={search} onChange={(event) => setSearch(event.target.value)} placeholder="ابحث عن منتج..." /></Field></div>
-          <DataTable headers={["الكود","المنتج","النوع","القسم","سعر البيع","إجمالي الرصيد","حالة المخزون"]}>
+          <div className="erp-toolbar"><Field label="بحث أو مسح باركود"><TextInput value={search} onChange={(event) => { setSearch(event.target.value); setUnknownInventoryBarcode(""); }} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); checkInventoryBarcode(); } }} placeholder="امسح باركود الصنف أو الوحدة أو المقاس ثم Enter..." /></Field></div>
+          {unknownInventoryBarcode && <div role="alert" className="erp-message error">الباركود {unknownInventoryBarcode} غير مسجل. أضف الصنف من نموذج إدارة المنتجات.</div>}
+        <DataTable headers={["الكود","المنتج","النوع","القسم","سعر البيع","إجمالي الرصيد","حالة المخزون"]}>
             {filtered.map((item) => <tr key={item.id}><td>{item.code}</td><td>{item.n}</td><td>{item.kind === "service" ? "خدمة" : item.kind === "composite" ? "منتج مجمع" : "مخزني"}</td><td>{item.cat ? categoryDisplay(snapshot, item.cat) : "—"}</td><td>{formatMoney(item.price)}</td><td>{item.kind === "service" ? "—" : getItemStock(item)}</td><td>{item.kind === "service" ? "غير مخزني" : getItemStock(item) <= Number(item.min || 0) ? "منخفض" : "متاح"}</td></tr>)}
             {!filtered.length && <Empty />}
           </DataTable>
@@ -4287,6 +4458,8 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const [editing, setEditing] = useState<string | null>(null);
     const [n, setN] = useState("");
     const [user, setUser] = useState("");
+    const [employeeId, setEmployeeId] = useState("");
+    const [payrollToEmployee, setPayrollToEmployee] = useState(false);
     const [code, setCode] = useState("");
     const [branchId, setBranchId] = useState(selectedBranchId || activeBranches[0]?.id || "");
     const [phone, setPhone] = useState("");
@@ -4303,9 +4476,9 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         if (!(await run("user.save", { user: { id: editing || makeId(), n, user, branchId, phone, email, role } }))) return;
       } else {
         if (!n.trim() || Number(rate) < 0 || Number(rate) > 100) return feedback("أدخل اسم البائع ونسبة عمولة من 0 إلى 100.");
-        if (!(await run("seller.save", { seller: { id: editing || makeId(), n, code, branchId, user, rate: Number(rate) } }))) return;
+        if (!(await run("seller.save", { seller: { id: editing || makeId(), n, code, branchId, user, employeeId: employeeId || undefined, payrollToEmployee: Boolean(employeeId && payrollToEmployee), rate: Number(rate) } }))) return;
       }
-      setEditing(null); setN(""); setUser(""); setCode(""); setPhone(""); setEmail(""); setRate("0");
+      setEditing(null); setN(""); setUser(""); setEmployeeId(""); setPayrollToEmployee(false); setCode(""); setPhone(""); setEmail(""); setRate("0");
     };
     return <>
       {isUser && <div className="erp-message warning">هذه الشاشة لإدارة بيانات المستخدمين وصلاحياتهم داخل النظام. إنشاء حسابات دخول فعلية لكل مستخدم وربط أدوارها بتسجيل الدخول يحتاج استكمال طبقة المصادقة.</div>}
@@ -4313,7 +4486,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         <form className="erp-form-grid" onSubmit={save}>
           <Field label="الاسم الكامل"><TextInput value={n} onChange={(e) => setN(e.target.value)} required /></Field>
           <Field label={isUser ? "اسم المستخدم" : "الكود"}><TextInput value={isUser ? user : code} onChange={(e) => isUser ? setUser(e.target.value) : setCode(e.target.value)} /></Field>
-          {!isUser && <Field label="اسم المستخدم المرتبط"><SelectInput value={user} onChange={(e) => setUser(e.target.value)}><option value="">غير مرتبط</option>{snapshot.users.filter((u) => !u.off).map((u) => <option key={u.id} value={u.user}>{u.n}</option>)}</SelectInput></Field>}
+          {!isUser && <><Field label="الموظف المرتبط (ربط يدوي)"><SelectInput value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}><option value="">وسيط خارجي / دون ملف موظف</option>{snapshot.hrms.employees.filter((employee) => employee.status !== "موقوف").map((employee) => <option key={employee.id} value={employee.id}>{employee.code || employee.id} · {employee.name}</option>)}</SelectInput></Field>{employeeId && <Field label="إضافة العمولة إلى مسير الموظف"><SelectInput value={payrollToEmployee ? "yes" : "no"} onChange={(e) => setPayrollToEmployee(e.target.value === "yes")}><option value="no">لا — تبقى عمولة مستقلة عن الراتب</option><option value="yes">نعم — تُضاف للراتب عند إنشاء المسير</option></SelectInput></Field>}<Field label="اسم المستخدم القديم المرتبط (للمراجعة)"><SelectInput value={user} onChange={(e) => setUser(e.target.value)}><option value="">غير مرتبط</option>{snapshot.users.filter((u) => !u.off).map((u) => <option key={u.id} value={u.user}>{u.n}</option>)}</SelectInput></Field></>}
           <Field label="الفرع"><SelectInput value={branchId} onChange={(e) => setBranchId(e.target.value)}>{activeBranches.map((b) => <option key={b.id} value={b.id}>{b.n}</option>)}</SelectInput></Field>
           <Field label="الهاتف"><TextInput value={phone} onChange={(e) => setPhone(e.target.value)} /></Field>
           {isUser ? <><Field label="البريد"><TextInput type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></Field><Field label="الصلاحية"><SelectInput value={role} onChange={(e) => setRole(e.target.value)}><option>كاشير</option><option>مدير</option><option>مالك</option></SelectInput></Field></> : <Field label="نسبة العمولة %"><TextInput type="number" min="0" max="100" value={rate} onChange={(e) => setRate(e.target.value)} /></Field>}
@@ -4322,7 +4495,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       </Panel>
       <Panel title={isUser ? "المستخدمون" : "البائعون"}>
         <Field label="بحث"><TextInput value={searchText} onChange={(e) => setSearchText(e.target.value)} /></Field>
-        <DataTable headers={isUser ? ["الاسم", "اسم المستخدم", "الفرع", "الهاتف", "الصلاحية", "الحالة", "إجراءات"] : ["الاسم", "الكود", "الفرع", "مرتبط بمستخدم", "العمولة", "الحالة", "إجراءات"]}>
+        <DataTable headers={isUser ? ["الاسم", "اسم المستخدم", "الفرع", "الهاتف", "الصلاحية", "الحالة", "إجراءات"] : ["الاسم", "الكود", "الفرع", "الموظف المرتبط", "المستخدم القديم", "العمولة", "الحالة", "إجراءات"]}>
           {visible.map((row) => {
             const isUserRow = "role" in row;
             return (
@@ -4330,8 +4503,8 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
                 <td>{row.n}</td>
                 <td>{isUserRow ? row.user : row.code}</td>
                 <td>{snapshot.branches.find((b) => b.id === row.branchId)?.n || "—"}</td>
-                <td>{isUserRow ? row.phone || "—" : row.user || "—"}</td>
-                {isUserRow ? <td>{row.role}</td> : <td>{row.rate}%</td>}
+                <td>{isUserRow ? row.phone || "—" : (snapshot.hrms.employees.find(employee => employee.id === row.employeeId)?.name || "وسيط خارجي")}</td>
+                {isUserRow ? <td>{row.role}</td> : <><td>{row.user || "—"}</td><td>{row.rate}%</td></>}
                 <td>{row.off ? "موقوف" : "نشط"}</td>
                 <td className="erp-actions">
                   <Action kind="secondary" onClick={() => {
@@ -4339,7 +4512,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
                     if ("role" in row) {
                       setUser(row.user); setPhone(row.phone); setEmail(row.email); setRole(row.role);
                     } else {
-                      setCode(row.code); setUser(row.user); setRate(String(row.rate));
+                      setCode(row.code); setUser(row.user); setEmployeeId(row.employeeId || ""); setPayrollToEmployee(row.payrollToEmployee === true); setRate(String(row.rate));
                     }
                   }}>تعديل</Action>
                   <Action kind="danger" onClick={() => run(isUserRow ? "user.toggle" : "seller.toggle", isUserRow ? { userId: row.id, off: !row.off } : { sellerId: row.id, off: !row.off })}>
@@ -5343,7 +5516,8 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       summaries.push(["المدفوع وقت الفاتورة", formatMoney(sum(paid.map((doc) => doc.total)))], ["الآجل", formatMoney(sum(deferred.map((doc) => doc.total)))]);
     } else if (view === "عمولات البائعين") {
       const commissionRows = activeSellers.map((seller) => {
-        const sellerDocs = snapshot.docs.filter((doc) => doc.sellerId === seller.id && (filterBranch === "all" || doc.branchId === filterBranch) && (!from || doc.date >= from) && (!to || doc.date <= to));
+        const sellerIds = new Set([seller.id, ...snapshot.sellers.filter(entry => entry.employeeId === seller.id).map(entry => entry.id)]);
+        const sellerDocs = snapshot.docs.filter((doc) => sellerIds.has(String(doc.sellerId || "")) && (filterBranch === "all" || doc.branchId === filterBranch) && (!from || doc.date >= from) && (!to || doc.date <= to));
         const sales = sum(sellerDocs.filter((doc) => doc.name === "المبيعات").map((doc) => doc.total));
         const returns = sum(sellerDocs.filter((doc) => doc.name === "مرتجع مبيعات").map((doc) => doc.total));
         return { seller, sales, returns, due: (sales - returns) * seller.rate / 100 };
@@ -5638,11 +5812,14 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         case "sales_by_seller":
         case "sellers_performance": {
           headers = ["البائع", "عدد الفواتير", "المبيعات", "المرتجعات", "العمولة"];
-          rows = snapshot.sellers.filter((seller) => !seller.off).map((seller) => {
-            const sold = total(sales.filter((doc) => doc.sellerId === seller.id));
-            const returned = total(salesReturns.filter((doc) => doc.sellerId === seller.id));
+          rows = activeSellers.map((seller) => {
+            const sellerIds = new Set([seller.id, ...snapshot.sellers.filter(entry => entry.employeeId === seller.id).map(entry => entry.id)]);
+            const sellerSales = sales.filter(doc => sellerIds.has(String(doc.sellerId || "")));
+            const sellerReturns = salesReturns.filter(doc => sellerIds.has(String(doc.sellerId || "")));
+            const sold = total(sellerSales);
+            const returned = total(sellerReturns);
             const commission = (sold - returned) * seller.rate / 100;
-            return row(seller.id, seller.n, [seller.n, sales.filter((doc) => doc.sellerId === seller.id).length, formatMoney(sold), formatMoney(returned), formatMoney(commission)], commission);
+            return row(seller.id, seller.n, [seller.n, sellerSales.length, formatMoney(sold), formatMoney(returned), formatMoney(commission)], commission);
           });
           totalLabel = "إجمالي العمولات";
           break;
@@ -6751,7 +6928,8 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const [from, setFrom] = useState("");
     const [to, setTo] = useState("");
     const reports = activeSellers.map((seller) => {
-      const docs = snapshot.docs.filter((doc) => doc.sellerId === seller.id && (!from || doc.date >= from) && (!to || doc.date <= to));
+      const sellerIds = new Set([seller.id, ...snapshot.sellers.filter(entry => entry.employeeId === seller.id).map(entry => entry.id)]);
+      const docs = snapshot.docs.filter((doc) => sellerIds.has(String(doc.sellerId || "")) && (!from || doc.date >= from) && (!to || doc.date <= to));
       const sales = sum(docs.filter((d) => d.name === "المبيعات").map((d) => d.total));
       const returns = sum(docs.filter((d) => d.name === "مرتجع مبيعات").map((d) => d.total));
       return { seller, sales, returns, commission: (sales - returns) * seller.rate / 100 };
@@ -7067,20 +7245,36 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const [itemId, setItemId] = useState(activeItems[0]?.id || "");
     const [variantId, setVariantId] = useState("");
     const [copies, setCopies] = useState("4");
+    const [expiryDate, setExpiryDate] = useState("");
+    const [includeExpiry, setIncludeExpiry] = useState(false);
     const item = snapshot.items.find((x) => x.id === itemId);
     const variants = item?.variants?.filter((variant) => !variant.off) || [];
     const variant = variants.find((entry) => entry.id === variantId);
     const labelName = item ? item.n + (variant ? " · " + variant.color + " · " + variant.size + (variant.model ? " · " + variant.model : "") + (variant.season ? " · " + variant.season : "") : "") : "";
     const barcode = variant?.bar || item?.bar || "";
     const price = variant?.price ?? item?.price ?? 0;
+    const lastPurchase = item ? snapshot.docs
+      .filter((doc) => doc.name === "المشتريات" && doc.status !== "cancelled" && !doc.deletedAt &&
+        doc.cart.some((line) => line.itemId === item.id && (!variantId || String(line.variantId || "") === variantId)))
+      .sort((left, right) => String(right.createdAt || right.date).localeCompare(String(left.createdAt || left.date)))[0] : undefined;
+    const lastPurchaseQuantity = item && lastPurchase
+      ? lastPurchase.cart.filter((line) => line.itemId === item.id && (!variantId || String(line.variantId || "") === variantId))
+        .reduce((total, line) => total + Math.max(0, Number(line.q || 0)), 0)
+      : 0;
     return <Panel title="ملصقات الباركود" hint="اختر المنتج أو المتغير ثم حدّد عدد الملصقات واطبع">
       <div className="erp-form-grid">
         <Field label="المنتج"><SelectInput value={itemId} onChange={(e) => { setItemId(e.target.value); setVariantId(""); }}>{activeItems.map((x) => <option key={x.id} value={x.id}>{x.n}</option>)}</SelectInput></Field>
         {variants.length > 0 && <Field label="المقاس واللون"><SelectInput value={variantId} onChange={(e) => setVariantId(e.target.value)}><option value="">باركود المنتج الرئيسي</option>{variants.map((entry) => <option key={entry.id} value={entry.id}>{entry.color} · {entry.size} · {entry.model || "بدون موديل"} · {entry.bar}</option>)}</SelectInput></Field>}
         <Field label="عدد الملصقات"><TextInput type="number" min="1" max="100" value={copies} onChange={(e) => setCopies(e.target.value)} /></Field>
+        {lastPurchase && <div className="erp-message" style={{display:"flex",justifyContent:"space-between",gap:8,alignItems:"center"}}>
+          <span>آخر فاتورة شراء: {lastPurchase.code || lastPurchase.id} · {lastPurchase.date} · الكمية: {lastPurchaseQuantity}</span>
+          <Action type="button" kind="secondary" disabled={lastPurchaseQuantity <= 0} onClick={() => setCopies(String(Math.min(100, Math.max(1, Math.floor(lastPurchaseQuantity)))))}>استخدام كمية الشراء</Action>
+        </div>}
+        <Field label="تاريخ الصلاحية"><TextInput type="date" value={expiryDate} onChange={(e) => { setExpiryDate(e.target.value); setIncludeExpiry(Boolean(e.target.value)); }} /></Field>
+        <label className="erp-inline-check"><input type="checkbox" checked={includeExpiry} onChange={(e) => setIncludeExpiry(e.target.checked)} /> إظهار تاريخ الصلاحية على الملصق</label>
         <div className="erp-form-actions no-print"><Action onClick={() => void printDocument("label")} disabled={!barcode}>طباعة الملصقات</Action></div>
       </div>
-      <div className="erp-labels">{item && barcode && Array.from({ length: Math.min(100, Math.max(1, Number(copies) || 1)) }, (_, i) => <div className="erp-barcode-label" key={i}><b>{labelName}</b><strong>{formatMoney(price)}</strong><BarcodePattern value={barcode} /><small>{barcode}</small></div>)}</div>
+      <div className="erp-labels" data-print-purpose="label">{item && barcode && Array.from({ length: Math.min(100, Math.max(1, Number(copies) || 1)) }, (_, i) => <div className="erp-barcode-label" key={i}><b>{snapshot.name}</b><b>{labelName}</b><strong>{formatMoney(price)}</strong><BarcodePattern value={barcode} /><small>{barcode}</small>{includeExpiry && <small>الصلاحية: {expiryDate || "—"}</small>}</div>)}</div>
       {item && !barcode && <div className="erp-message warning">لا يوجد باركود لهذا المنتج؛ أضف باركودًا قبل الطباعة.</div>}
     </Panel>;
   }
@@ -7121,7 +7315,11 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const [centerReportShowAccounts, setCenterReportShowAccounts] = useState(true);
     const [journalBranchId, setJournalBranchId] = useState(selectedBranchId || activeBranches[0]?.id || "");
     const [periodName, setPeriodName] = useState("");
-    const [periodDate, setPeriodDate] = useState(today());
+    const [periodDate, setPeriodDate] = useState(() => {
+      const value = new Date();
+      value.setDate(value.getDate() - 1);
+      return value.getFullYear() + "-" + String(value.getMonth() + 1).padStart(2, "0") + "-" + String(value.getDate()).padStart(2, "0");
+    });
     const [search, setSearch] = useState("");
     const [journalFrom, setJournalFrom] = useState("");
     const [journalTo, setJournalTo] = useState("");
@@ -7336,6 +7534,19 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       {treeRows(a.code, depth + 1)}
     </Fragment>);
     const nav = [["transactions", "المعاملات المالية"], ["requisitions", "الأذونات المالية"], ["treasuries", "الخزائن"], ["ledger", "تقرير حساب الأستاذ"], ["journal", "قيود اليومية"], ["accounts", "شجرة الحسابات"], ["centers", "مراكز التكلفة"], ["centerReports", "تقارير مراكز التكلفة"], ["periods", "الفترات المغلقة"]];
+    const financeRole = String(userRole || authSession?.user.role || "").trim().toLowerCase();
+    const canReopenAccountingPeriod = ["owner", "admin", "manager", "مالك", "المالك", "مدير", "مدير النظام"].includes(financeRole) ||
+      Boolean(authSession?.deviceOwner && !authSession.remoteStaff);
+    const latestClosedPeriod = (snapshot.accountingPeriods || [])
+      .filter((period) => period.status !== "reopened")
+      .slice()
+      .sort((left, right) => right.date.localeCompare(left.date))[0];
+    const reopenAccountingPeriod = async (periodId: string) => {
+      if (!canReopenAccountingPeriod) return feedback("إعادة فتح الفترة متاحة لمدير النظام أو مالك المؤسسة فقط.", "error");
+      if (periodId !== latestClosedPeriod?.id) return feedback("يمكن إعادة فتح أحدث فترة مغلقة فقط.", "error");
+      await run("finance.period.reopen", { periodId, reopenedBy: username || authSession?.user.username || "admin" });
+    };
+
     const journals = (snapshot.journalEntries || []).filter((entry) =>
       (!journalFrom || entry.date >= journalFrom) && (!journalTo || entry.date <= journalTo) &&
       (journalStatus === "all" || entry.status === journalStatus) &&
@@ -7555,9 +7766,26 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           </>}
         </>}
         {tab === "periods" && <>
-          <form className="erp-form-grid" onSubmit={savePeriod}><Field label="اسم الفترة"><TextInput value={periodName} onChange={(e) => setPeriodName(e.target.value)} required /></Field><Field label="إقفال حتى تاريخ"><TextInput type="date" value={periodDate} onChange={(e) => setPeriodDate(e.target.value)} required /></Field><div className="erp-form-actions"><Action type="submit" kind="danger">إقفال الفترة</Action></div></form>
-          <p className="erp-muted">الإقفال يمنع تسجيل أو اعتماد أي قيد بتاريخ يساوي أو يسبق تاريخ الإقفال. لا يتم إنشاء قيد إقفال للأرباح والخسائر تلقائيًا في هذه المرحلة.</p>
-          <DataTable headers={["اسم الفترة", "مغلقة حتى", "تاريخ التسجيل"]}>{(snapshot.accountingPeriods || []).map((p) => <tr key={p.id}><td>{p.name}</td><td>{dateText(p.date)}</td><td>{dateText(p.closedAt.slice(0,10))}</td></tr>)}{!(snapshot.accountingPeriods || []).length && <Empty>لا توجد فترات مغلقة.</Empty>}</DataTable>
+          <form className="erp-form-grid" onSubmit={savePeriod}>
+            <Field label="اسم الفترة"><TextInput value={periodName} onChange={(e) => setPeriodName(e.target.value)} required /></Field>
+            <Field label="إقفال حتى تاريخ"><TextInput type="date" value={periodDate} onChange={(e) => setPeriodDate(e.target.value)} required /></Field>
+            <div className="erp-form-actions"><Action type="submit" kind="danger">إقفال الفترة</Action></div>
+          </form>
+          <p className="erp-muted">الإقفال شامل لليوم المحدد ويمنع ترحيل أي حركة بتاريخ يساويه أو يسبقه. يبدأ التاريخ افتراضيًا من أمس حتى لا يتوقف تسجيل حركات اليوم عن غير قصد. لا يتم إنشاء قيد إقفال للأرباح والخسائر تلقائيًا.</p>
+          <DataTable headers={["اسم الفترة", "مغلقة حتى", "تاريخ التسجيل", "الحالة", "إجراءات"]}>
+            {(snapshot.accountingPeriods || []).slice().sort((left, right) => right.date.localeCompare(left.date)).map((p) => {
+              const reopened = p.status === "reopened";
+              const canReopenThis = canReopenAccountingPeriod && !reopened && p.id === latestClosedPeriod?.id;
+              return <tr key={p.id}>
+                <td>{p.name}</td>
+                <td>{dateText(p.date)}</td>
+                <td>{dateText(String(p.closedAt || "").slice(0,10))}</td>
+                <td><span className="erp-tag">{reopened ? "أعيد فتحها" : "مغلقة"}</span>{reopened && p.reopenedAt ? <small style={{display:"block"}}>إعادة الفتح: {dateText(p.reopenedAt.slice(0,10))}</small> : null}</td>
+                <td>{canReopenThis ? <Action type="button" kind="secondary" onClick={() => void reopenAccountingPeriod(p.id)}>إعادة فتح الفترة</Action> : reopened ? "—" : p.id === latestClosedPeriod?.id && !canReopenAccountingPeriod ? "تحتاج صلاحية مدير" : "—"}</td>
+              </tr>;
+            })}
+            {!(snapshot.accountingPeriods || []).length && <Empty>لا توجد فترات مغلقة.</Empty>}
+          </DataTable>
         </>}
         {tab === "ledger" && <Panel title={"تقرير حساب الأستاذ · " + (accounts.find((account) => account.code === ledgerAccount)?.name || "الحساب غير محدد")} hint="حركات الخزينة والبنوك من سجل النقدية، وبقية الحسابات من القيود المرحلة، دون تكرار حركة النقدية مرتين.">
           <div className="erp-form-grid">
@@ -7606,7 +7834,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
   const stableScreensRef = useRef<{
     ItemsScreen: () => ReactNode;
     PartiesScreen: () => ReactNode;
-    SupplierAddScreen: () => ReactNode;
+    SupplierAddScreen: (props?: { initialFormOpen?: boolean }) => ReactNode;
     CustomerAddScreen: () => ReactNode;
     CustomerPaymentScreen: () => ReactNode;
     InvoiceScreen: (props: { name: string; initialEditorOpen?: boolean; accessToken?: string }) => ReactNode;
@@ -7644,7 +7872,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     stableScreensRef.current = {
       ItemsScreen: () => renderers.current.ItemsScreen(),
       PartiesScreen: () => renderers.current.PartiesScreen(),
-      SupplierAddScreen: () => renderers.current.SupplierAddScreen(),
+      SupplierAddScreen: (props) => renderers.current.SupplierAddScreen(props),
       CustomerAddScreen: () => renderers.current.CustomerAddScreen(),
       CustomerPaymentScreen: () => renderers.current.CustomerPaymentScreen(),
       InvoiceScreen: (props) => renderers.current.InvoiceScreen(props),
@@ -7681,7 +7909,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
   const Stable = stableScreensRef.current!;
 
   function PageContent() {
-    if (page === "نقاط البيع") return <Stable.PosScreen />;
+    if (page === "نظام الكاشير" || page === "نقاط البيع") return <Stable.PosScreen />;
     if (page === "المخزون") return <Stable.InventoryScreen />;
     if (page === "المالية والمحاسبة") return <Stable.FinanceAccountingScreen />;
     if (page === "عروض الأسعار") return <Stable.QuotesScreen />;
@@ -7692,6 +7920,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     if (page === "إضافة عملية دفع عميل") return <Stable.CustomerPaymentScreen />;
     if (page === "المنتجات") return <Stable.ItemsScreen />;
     if (page === "الموردون") return <Stable.SupplierAddScreen />;
+    if (page === "إضافة مورد") return <Stable.SupplierAddScreen initialFormOpen />;
     if (page === "العملاء") return <Stable.CustomerAddScreen />;
     if (page === "تحويلات بين الفروع") return <Stable.TransferScreen />;
     if (page === "مخزون أول المدة") return <Stable.StockScreen mode="opening" />;
@@ -7721,6 +7950,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     if (page === "الموافقات") return <ApprovalsScreen snapshot={snapshot} onCommit={onCommit} username={username || ""} />;
     if (page === "المنيو الإلكتروني") return <DigitalCommerceScreen snapshot={snapshot} authSession={authSession} />;
     if (page === "إدارة نشاط الملابس" || page === "نظام إدارة الملابس") return <CommerceOperationsScreen snapshot={snapshot} onCommit={onCommit} onNavigate={onNavigate || (() => undefined)} viewMode="management" sourceSystem="clothing-commerce" businessLabel="محل الملابس" />;
+    if (page === "نظام الكاشير") return <Stable.PosScreen />;
     if (page === "دليل الأنظمة" || BUSINESS_SYSTEM_PAGES.includes(page)) return <BusinessSystemsScreen page={page} snapshot={snapshot} onCommit={onCommit} onNavigate={onNavigate || (() => undefined)} allowedSystemKeys={allowedSystemKeys} textOverrides={textOverrides} />;
     if (page === "التقارير المالية والموارد البشرية") return <Stable.ExtendedReportsScreen />;
     if (page === "مركز الاستعلامات") return <Stable.QueryScreen />;
@@ -7742,7 +7972,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     if (page === "المستخدمين") {
       if (authSession?.localUser && !authSession.remoteStaff) {
         return userRole === "admin"
-          ? <LocalUsersScreen currentRole={userRole} roles={snapshot.systemSettings.roles.map(role => role.name)} branches={activeBranches.map(branch => ({ id: branch.id, n: branch.n }))} />
+          ? <LocalUsersScreen currentRole={userRole} roles={snapshot.systemSettings.roles.map(role => role.name)} branches={activeBranches.map(branch => ({ id: branch.id, n: branch.n }))} employees={snapshot.hrms.employees.map(employee=>({id:employee.id,code:employee.code,name:employee.name,status:employee.status,branchId:employee.branchId}))} />
           : <Panel title="المستخدمون"><p>إدارة المستخدمين المحليين متاحة لمدير البرنامج فقط.</p></Panel>;
       }
       return <SystemAdminScreen snapshot={snapshot} onCommit={onCommit} authToken={authSession?.token} allowedPages={allowedPages} />;
@@ -7759,7 +7989,18 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       <div><span>REE ERP</span><h1>{pageLabel || fallbackPageLabel}</h1></div>
       <small>بيانات محدثة من قاعدة المتجر · {new Date().toLocaleDateString("ar-EG")}</small>
     </div>
-    {PageContent()}
+    {(() => {
+      const financePages = new Set([
+        "المالية والمحاسبة", "الخزينة", "البنوك", "المحافظ", "المصروفات والإيرادات",
+        "السداد", "إضافة عملية دفع عميل", "الحسابات", "تقارير الحسابات", "كشف حساب تفصيلي",
+        "الرصيد الافتتاحي", "الشيكات", "تقارير البنوك", "المطابقة البنكية", "التحويلات المالية",
+        "الشركاء", "الورديات"
+      ]);
+      const content = PageContent();
+      return financePages.has(page)
+        ? <FinanceWorkspaceFrame title={pageLabel || page} activePage={page} onNavigate={onNavigate} allowedPages={allowedPages}>{content}</FinanceWorkspaceFrame>
+        : content;
+    })()}
     {messageBox()}
   </div></PageTextOverridesContext.Provider>;
 }

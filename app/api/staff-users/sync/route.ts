@@ -68,6 +68,9 @@ export async function GET(request: Request) {
         email: String(user.email || ""),
         phone: String(user.phone || ""),
         pages: user.pages && typeof user.pages === "object" ? user.pages : {},
+        branchIds: Array.isArray(user.branchIds) ? user.branchIds.map(String) : [],
+        employeeId: String(user.employeeId || ""),
+        employeeStatusDisabled: user.disabledByEmployeeStatus === true,
         salt: String(user.salt),
         passwordHash: String(user.passwordHash),
         active: user.active !== false,
@@ -106,6 +109,9 @@ export async function POST(request: Request) {
       const username = String(input.username || "").trim();
       const role = String(input.role || "").trim();
       const branchId = String(input.branchId || "*").trim();
+      const branchIds = Array.isArray(input.branchIds) ? Array.from(new Set(input.branchIds.map(String).filter(Boolean))) : [branchId];
+      const employeeId = String(input.employeeId || "").trim();
+      const employeeStatusDisabled = input.employeeStatusDisabled === true;
       const salt = String(input.salt || "");
       const passwordHash = String(input.passwordHash || "");
       if (!id || id.length > 120 || username.length < 2 || username.length > 80 ||
@@ -145,13 +151,16 @@ export async function POST(request: Request) {
         passwordHash,
         role,
         branchId,
-        active: input.active !== false,
+        branchIds,
+        ...(employeeId ? { employeeId } : {}),
+        disabledByEmployeeStatus: employeeStatusDisabled,
+        active: input.active !== false && !employeeStatusDisabled,
         emailVerified: true,
         updatedAt: now,
         ...(existing ? {} : { createdAt: now })
       };
       if (existing) {
-        await collection.updateOne({ _id: existing._id, accountId: access.accountId, storeId: access.storeId }, { $set: update, ...(!String(input.email || "").trim() ? { $unset: { email: "" } } : {}) });
+        await collection.updateOne({ _id: existing._id, accountId: access.accountId, storeId: access.storeId }, { $set: update, ...(!String(input.email || "").trim() || !employeeId ? { $unset: { ...(!String(input.email || "").trim() ? { email: "" } : {}), ...(!employeeId ? { employeeId: "" } : {}) } } : {}) });
       } else {
         await collection.insertOne(update);
       }

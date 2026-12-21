@@ -2,7 +2,8 @@
 
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode, type ButtonHTMLAttributes } from "react";
 import { formatMoney, getItemStock, getBranchProductList, getBranchPartnerList, isItemAvailableInBranch, isPartyAvailableInBranch, type InvoiceDoc, type InvoiceDraft, type InvoiceLine, type PaymentPart, type ShopItem, type ShopSnapshot, type CostCenterAllocation } from "@/lib/shop-data";
-import { printDocument, saveDocumentPdf } from "@/lib/desktop-print";
+import { getPrintProfile, printDocument, saveDocumentPdf } from "@/lib/desktop-print";
+import { parseScaleBarcode } from "@/lib/barcode";
 import CustomFieldsEditor from "@/components/custom-fields-editor";
 import { resolveCustomFieldTemplate, type CustomFieldDefinition } from "@/lib/custom-fields";
 import { createInvoicePdf } from "@/lib/invoice-pdf";
@@ -88,7 +89,10 @@ export default function InvoiceManagementScreen(props: Props) {
   const branches = useMemo(() => snapshot.branches.filter((entry) => !entry.off), [snapshot.branches]);
   const items = useMemo(() => snapshot.items.filter((entry) => !entry.off), [snapshot.items]);
   const parties = useMemo(() => snapshot.parties.filter((entry) => !entry.off && entry.c === (isSale ? 1 : 0)), [snapshot.parties, isSale]);
-  const sellers = useMemo(() => snapshot.sellers.filter((entry) => !entry.off), [snapshot.sellers]);
+  const sellers = useMemo(() => [
+    ...snapshot.sellers.filter((entry) => !entry.off).map(entry => ({ id: entry.id, n: entry.n, branchId: entry.branchId })),
+    ...(snapshot.hrms?.employees || []).filter(entry => entry.isSeller === true && entry.status !== "موقوف" && !snapshot.sellers.some(seller => seller.employeeId === entry.id)).map(entry => ({ id: entry.id, n: String(entry.name || entry.code || "موظف"), branchId: entry.branchId || "" }))
+  ], [snapshot.sellers, snapshot.hrms?.employees]);
   const rawPreferences = snapshot.systemSettings.preferences || {};
   const salesSettings = rawPreferences.sales && typeof rawPreferences.sales === "object" ? rawPreferences.sales as Record<string, unknown> : {};
   const accountingSettings = rawPreferences.accounting && typeof rawPreferences.accounting === "object" ? rawPreferences.accounting as Record<string, unknown> : {};
@@ -606,6 +610,25 @@ export default function InvoiceManagementScreen(props: Props) {
   const scanProductBarcode = () => {
     const code = barcodeInput.trim();
     if (!code) return;
+    const scale = parseScaleBarcode(code, getPrintProfile());
+    if (scale) {
+      const scaleItem = selectableItems.find((item) => String(item.code || "").trim() === scale.itemCode);
+      if (scaleItem) {
+        setItemId(scaleItem.id);
+        setVariantId("");
+        setSelectedUnitId("base");
+        setQuantity(scale.mode === "weight" ? String(scale.value) : "1");
+        setPrice(scale.mode === "price" ? String(scale.value) : "");
+        setBarcodeInput("");
+        tell(scale.mode === "weight"
+          ? "تم قراءة باركود الميزان: " + scale.value + " كجم · " + scaleItem.n
+          : "تم قراءة باركود الميزان: إجمالي " + formatMoney(scale.value) + " · " + scaleItem.n);
+        return;
+      }
+      setBarcodeInput("");
+      tell("كود الصنف الموجود داخل باركود الميزان غير مسجل: " + scale.itemCode, true);
+      return;
+    }
     const unitMatch = selectableItems.flatMap((item) => (item.units || []).map((unit) => ({ item, unit }))).find((entry) => entry.unit.barcode === code);
     const variantMatch = selectableItems.flatMap((item) => (item.variants || []).map((variant) => ({ item, variant }))).find((entry) => entry.variant.bar === code);
     const baseMatch = selectableItems.find((item) => item.bar === code);
@@ -962,7 +985,7 @@ export default function InvoiceManagementScreen(props: Props) {
       void (async () => {
         try {
           if (printAction === "pdf") await saveDocumentPdf();
-          else await printDocument();
+          else await printDocument("a4", { documentId: printDocId });
         } finally {
           setPrintDocId("");
           setPrintAction(null);
@@ -1379,6 +1402,7 @@ export default function InvoiceManagementScreen(props: Props) {
           <Field label="تاريخ الإصدار"><input type="date" value={invoiceDate} onChange={(event) => { setInvoiceDate(event.target.value); if (!invoiceCodeTouched) setInvoiceCode(getInvoiceCode(event.target.value, branchId)); }} required /></Field>
           <Field label="تاريخ الاستحقاق"><input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></Field>
           <Field label={counterpartyLabel + " *"}><select value={partyId} onChange={(event) => { setPartyId(event.target.value); if (isReturn) setSourceId(""); }} required><option value="">اختر {counterpartyLabel}</option>{selectableParties.map((party) => <option key={party.id} value={party.id}>{party.n}{party.phone ? " · " + party.phone : ""}</option>)}</select></Field>
+          {name === "المبيعات" && <Field label="البائع (منفذ البيع)"><select value={sellerId} onChange={(event) => setSellerId(event.target.value)}><option value="">بدون بائع محدد</option>{sellers.filter(seller => !seller.branchId || seller.branchId === branchId).map(seller => <option key={seller.id} value={seller.id}>{seller.n}</option>)}</select></Field>}
           {isReturn && <Field label="الفاتورة الأصلية *"><select value={sourceId} onChange={(event) => chooseSource(event.target.value)} required><option value="">اختر فاتورة أصلية مسجلة</option>{snapshot.docs.filter((doc) => doc.name === (name === "مرتجع مبيعات" ? "المبيعات" : "المشتريات") && doc.status !== "cancelled" && (!partyId || doc.partyId === partyId)).map((doc) => <option key={doc.id} value={doc.id}>{doc.code || doc.id} · {dateLabel(doc.date)} · {formatInvoiceMoney(doc.total)}</option>)}</select></Field>}
         </div>
         <CustomFieldsEditor fields={invoiceCustomFields.map((field) => ({ ...field, required: isReturn ? false : Boolean(field.required) }))} value={customValues} onChange={setCustomValues} position="beforeLines" />
