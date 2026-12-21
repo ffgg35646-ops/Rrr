@@ -139,5 +139,5 @@ test("only the latest active accounting period can be reopened", () => {
     periodId: "close-december-latest", reopenedBy: "owner"
   }));
   assert.equal(state.accountingPeriods.find((period) => period.id === "close-december-latest")?.status, "reopened");
-  assert.equal(state.accountingPeriods.find((period) => period.id === "close-november")?.status, undefined);
+  assert.equal(state.accountingPeriods.find((period) => period.id === "close-november")?.status, "closed");
 });
