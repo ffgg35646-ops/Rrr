@@ -1,0 +1,45 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
+const invoiceUi = read("components/invoice-management-screen.tsx");
+const workspace = read("components/erp-workspace.tsx");
+const pdfBuilder = read("lib/invoice-pdf.ts");
+const createShareRoute = read("app/api/invoice/share/route.ts");
+const pdfRoute = read("app/api/invoice/[token]/pdf/route.ts");
+const publicJsonRoute = read("app/api/invoice/[token]/route.ts");
+
+test("invoice sharing creates and shares a direct PDF URL, not invoice text", () => {
+  assert.match(invoiceUi, /import \{ createInvoicePdf \} from "@\/lib\/invoice-pdf";/);
+  assert.match(invoiceUi, /navigator\.share\(\{ title: "فاتورة " \+ \(sharePdfDoc\.code \|\| sharePdfDoc\.id\), url: result\.url \}\)/);
+  assert.match(invoiceUi, /navigator\.clipboard\.writeText\(result\.url\)/);
+  assert.match(invoiceUi, /"مشاركة PDF"/);
+  assert.doesNotMatch(invoiceUi.slice(invoiceUi.indexOf("const shareInvoice"), invoiceUi.indexOf("const recordReceipt")), /navigator\.share\(\{[^}]*text:/);
+  assert.match(workspace, /accessToken=\{authSession\?\.localUser[\s\S]*?deviceToken/);
+});
+
+test("browser PDF generator emits a paginated PDF using the invoice print template", () => {
+  assert.match(pdfBuilder, /export async function createInvoicePdf\(element: HTMLElement\): Promise<Blob>/);
+  assert.match(pdfBuilder, /return new Blob\(chunks, \{ type: "application\/pdf" \}\)/);
+  assert.match(pdfBuilder, /\/Subtype \/Image[\s\S]*?\/Filter \/DCTDecode/);
+});
+
+test("share API authenticates the user, checks the saved invoice and creates a 30-day random token", () => {
+  assert.match(createShareRoute, /verifySession\(bearerToken\(request\)\)/);
+  assert.match(createShareRoute, /getActiveDevice\(request\)/);
+  assert.match(createShareRoute, /collection\("shop_state"\)/);
+  assert.match(createShareRoute, /randomBytes\(24\)\.toString\("hex"\)/);
+  assert.match(createShareRoute, /SHARE_TTL_DAYS = 30/);
+  assert.match(createShareRoute, /new Binary\(pdfBytes\)/);
+  assert.match(createShareRoute, /MAX_PDF_BYTES = 3 \* 1024 \* 1024/);
+  assert.match(createShareRoute, /userBranchId !== branchId/);
+});
+
+test("shared invoice URL serves the stored bytes as a PDF and hides them from the JSON route", () => {
+  assert.match(pdfRoute, /Content-Type": "application\/pdf"/);
+  assert.match(pdfRoute, /Content-Disposition": "inline; filename=/);
+  assert.match(pdfRoute, /expiresAt: \{ \$gt: new Date\(\) \}/);
+  assert.match(publicJsonRoute, /storeName: 1, code: 1, date: 1, total: 1, discount: 1, customer: 1, lines: 1/);
+  assert.doesNotMatch(publicJsonRoute, /pdf: 1/);
+});
