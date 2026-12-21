@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_PLATFORM_CATALOG, normalisePlatformCatalog, pageLabelForDomain, pagesForDomain, removeCustomSystem, removePageFromEverywhere, removePageFromSystem } from "../lib/platform-catalog.ts";
+import { DEFAULT_PLATFORM_CATALOG, SHARED_BUSINESS_PAGE_IDS, normalisePlatformCatalog, pageLabelForDomain, pagesForDomain, removeCustomSystem, removePageFromEverywhere, removePageFromSystem } from "../lib/platform-catalog.ts";
 
-test("custom domains receive every standard ERP page while keeping owner-created page assignments scoped", () => {
+test("custom domains receive common ERP pages but only owner-selected specialized pages", () => {
   const catalog = normalisePlatformCatalog({
     pages: [
       { id: "custom-page:repairs", label: "طلبات الصيانة", targetPage: "المبيعات", group: "صفحات مخصصة", enabled: true },
@@ -10,13 +10,15 @@ test("custom domains receive every standard ERP page while keeping owner-created
       { id: "custom-page:unsafe", label: "رابط غير آمن", targetPage: "external:javascript:alert(1)", group: "صفحات مخصصة", enabled: true }
     ],
     customDomains: [
-      { id: "domain-repairs", name: "مركز الصيانة", enabled: true, pageIds: ["custom-page:repairs", "custom-page:portal", "custom-page:unsafe", "page:المبيعات"] }
+      { id: "domain-repairs", name: "مركز الصيانة", enabled: true, pageIds: ["custom-page:repairs", "custom-page:portal", "custom-page:unsafe", "page:المبيعات", "page:نظام إدارة قطع الغيار"] }
     ]
   });
 
   const assigned = pagesForDomain(catalog, "custom", "  مركز الصيانة ");
-  const allStandardPageIds = [...new Set(DEFAULT_PLATFORM_CATALOG.pages.map(page => page.id))];
-  assert.equal(allStandardPageIds.every(pageId => assigned.has(pageId)), true);
+  assert.equal(SHARED_BUSINESS_PAGE_IDS.every(pageId => assigned.has(pageId)), true);
+  assert.equal(assigned.has("page:نظام إدارة قطع الغيار"), true);
+  assert.equal(assigned.has("page:نظام إدارة حجز الطيران"), false);
+  assert.equal(assigned.has("page:نظام إدارة العيادات"), false);
   assert.equal(assigned.has("custom-page:portal"), true);
   assert.equal(assigned.has("custom-page:repairs"), true);
   assert.equal(assigned.has("custom-page:unsafe"), false);
@@ -93,7 +95,7 @@ test("renaming a managed domain preserves page access through its previous name"
 });
 
 
-test("standard ERP pages cannot be removed from one activity while all-page parity is enabled", () => {
+test("shared ERP pages cannot be removed from one activity while specialized pages can be scoped", () => {
   const original = normalisePlatformCatalog({});
   const updated = removePageFromSystem(original, "clothing-commerce", "page:المشتريات");
 
@@ -102,6 +104,9 @@ test("standard ERP pages cannot be removed from one activity while all-page pari
   assert.equal(clothing.pageIds.includes("page:المشتريات"), true);
   assert.equal(restaurant.pageIds.includes("page:المشتريات"), true);
   assert.equal(updated.pages.find(page => page.id === "page:المشتريات").enabled, true);
+  const scoped = removePageFromSystem(original, "clothing-commerce", "page:نظام إدارة الملابس");
+  const clothingAfterScope = scoped.systems.find(system => system.key === "clothing-commerce");
+  assert.equal(clothingAfterScope.pageIds.includes("page:نظام إدارة الملابس"), false);
 });
 
 test("removing a built-in page globally disables it and clears every assignment without deleting its definition", () => {
@@ -151,7 +156,7 @@ test("built-in systems receive independent homepage cards linked only to their a
   assert.notDeepEqual(clothing.dashboardCards, restaurant.dashboardCards);
 });
 
-test("all built-in and owner-created activities include the complete standard page catalogue, including HRMS", () => {
+test("all built-in and owner-created activities receive shared pages and scoped specialized pages", () => {
   const catalog = normalisePlatformCatalog({
     systems: [
       { key: "custom-repairs", name: "الصيانة", targetPage: "المبيعات", enabled: true, pageIds: ["page:المبيعات"] }
@@ -160,17 +165,36 @@ test("all built-in and owner-created activities include the complete standard pa
       { id: "domain-repairs", name: "مركز صيانة", enabled: true, pageIds: ["page:المنتجات"] }
     ]
   });
-  const allStandardPageIds = [...new Set(DEFAULT_PLATFORM_CATALOG.pages.map(page => page.id))];
   const hrmsPageId = "page:نظام إدارة الموارد البشرية (HRMS)";
+  assert.equal(SHARED_BUSINESS_PAGE_IDS.length, 52);
+  assert.equal(new Set(SHARED_BUSINESS_PAGE_IDS).size, SHARED_BUSINESS_PAGE_IDS.length);
+  assert.equal(SHARED_BUSINESS_PAGE_IDS.includes(hrmsPageId), true);
 
-  for (const system of catalog.systems) {
-    assert.equal(allStandardPageIds.every(pageId => system.pageIds.includes(pageId)), true, "missing standard pages in " + system.key);
+  for (const system of catalog.systems.filter(entry => !entry.key.startsWith("custom-"))) {
+    assert.equal(SHARED_BUSINESS_PAGE_IDS.every(pageId => system.pageIds.includes(pageId)), true, "missing shared pages in " + system.key);
     assert.equal(system.pageIds.includes(hrmsPageId), true, "missing HRMS from " + system.key);
   }
-  for (const domain of catalog.customDomains) {
-    assert.equal(allStandardPageIds.every(pageId => domain.pageIds.includes(pageId)), true, "missing standard pages in " + domain.name);
-    assert.equal(domain.pageIds.includes(hrmsPageId), true, "missing HRMS from " + domain.name);
+  for (const system of catalog.systems.filter(entry => entry.key.startsWith("custom-"))) {
+    assert.equal(SHARED_BUSINESS_PAGE_IDS.every(pageId => system.pageIds.includes(pageId)), true, "missing shared pages in custom system " + system.key);
+    assert.equal(system.pageIds.includes("page:نظام إدارة حجز الطيران"), false);
   }
+  for (const domain of catalog.customDomains) {
+    assert.equal(SHARED_BUSINESS_PAGE_IDS.every(pageId => domain.pageIds.includes(pageId)), true, "missing shared pages in " + domain.name);
+    assert.equal(domain.pageIds.includes(hrmsPageId), true);
+    assert.equal(domain.pageIds.includes("page:نظام إدارة حجز الطيران"), false);
+  }
+
+  const clinic = catalog.systems.find(system => system.key === "clinic");
+  const flight = catalog.systems.find(system => system.key === "flight-booking");
+  const clothing = catalog.systems.find(system => system.key === "clothing-commerce");
+  const cashier = catalog.systems.find(system => system.key === "cashier");
+  assert.equal(clinic.pageIds.includes("page:نظام إدارة حجز الطيران"), false);
+  assert.equal(clinic.pageIds.includes("page:نظام إدارة العيادات"), true);
+  assert.equal(flight.pageIds.includes("page:نظام إدارة حجز الطيران"), true);
+  assert.equal(clothing.pageIds.includes("page:نظام إدارة الملابس"), true);
+  assert.equal(clothing.pageIds.includes("page:إدارة نشاط الملابس"), false);
+  assert.equal(cashier.pageLabels["page:نظام الكاشير"], "لوحة الكاشير");
+  assert.equal(cashier.pageIds.includes("page:نقاط البيع"), true);
 });
 
 test("owner-managed dashboard cards persist per system and custom systems start with no cards", () => {
@@ -240,12 +264,12 @@ test("owner navigation order, icons, and page-scoped content labels are preserve
 
 test("custom page labels are isolated per built-in system and fall back to the default label", () => {
   const catalog = normalisePlatformCatalog({ systems: [
-    { key: "clothing-commerce", pageIds: ["page:المنتجات", "page:العملاء والموردون"], pageLabels: { "page:المنتجات": "الملابس", "page:العملاء والموردون": "الزبائن", "page:المبيعات": "يجب تجاهله لأنه غير مربوط بهذا النظام" } },
-    { key: "clinic", pageIds: ["page:المنتجات", "page:العملاء والموردون"], pageLabels: { "page:العملاء والموردون": "المرضى" } }
+    { key: "clothing-commerce", pageIds: ["page:المنتجات", "page:العملاء"], pageLabels: { "page:المنتجات": "الملابس", "page:العملاء": "الزبائن", "page:المبيعات": "يجب تجاهله لأنه غير مربوط بهذا النظام" } },
+    { key: "clinic", pageIds: ["page:المنتجات", "page:العملاء"], pageLabels: { "page:العملاء": "المرضى" } }
   ] });
   assert.equal(pageLabelForDomain(catalog, "clothing-commerce", "", "page:المنتجات"), "الملابس");
-  assert.equal(pageLabelForDomain(catalog, "clothing-commerce", "", "page:العملاء والموردون"), "الزبائن");
-  assert.equal(pageLabelForDomain(catalog, "clinic", "", "page:العملاء والموردون"), "المرضى");
+  assert.equal(pageLabelForDomain(catalog, "clothing-commerce", "", "page:العملاء"), "الزبائن");
+  assert.equal(pageLabelForDomain(catalog, "clinic", "", "page:العملاء"), "المرضى");
   assert.equal(pageLabelForDomain(catalog, "clinic", "", "page:المنتجات"), "المنتجات");
   assert.equal(pageLabelForDomain(catalog, "clinic", "", "page:المبيعات"), "المبيعات");
 });
@@ -276,7 +300,7 @@ test("built-in industry domains include teachers, clinic, supermarket, farms and
   assert.ok(byKey.get("farms").pageIds.includes("page:المشتريات"));
   assert.ok(byKey.get("factories").pageIds.includes("page:الورديات"));
   assert.ok(byKey.get("factories").pageIds.includes("page:نظام إدارة الموارد البشرية (HRMS)"));
-  assert.ok(byKey.get("clinic").pageIds.includes("page:العملاء والموردون"));
+  assert.ok(byKey.get("clinic").pageIds.includes("page:العملاء"));
 });
 
 
@@ -310,8 +334,8 @@ test("clothing domain includes the administration, supplier, receivables, and pu
   const clothing = catalog.systems.find(system => system.key === "clothing-commerce");
   assert.ok(clothing);
   for (const page of [
-    "المخزون", "المنتجات", "العملاء والموردون", "المبيعات", "نقاط البيع",
-    "المشتريات", "مرتجع مشتريات", "إضافة طلب شراء", "إضافة مورد",
+    "المخزون", "المنتجات", "العملاء", "المبيعات", "نقاط البيع",
+    "المشتريات", "مرتجع مشتريات", "إضافة طلب شراء", "الموردون",
     "إضافة عملية دفع عميل", "كشف حساب تفصيلي", "المالية والمحاسبة", "مركز الاستعلامات"
   ]) {
     assert.ok(clothing.pageIds.includes("page:" + page), "missing clothing page: " + page);
@@ -319,20 +343,18 @@ test("clothing domain includes the administration, supplier, receivables, and pu
 });
 
 
-test("every business domain receives the shared cashier, sales, receivables, supplier and finance entry points", () => {
+test("every built-in business domain receives the unique shared ERP catalogue from groups one to seven", () => {
   const catalog = normalisePlatformCatalog({});
   assert.ok(catalog.systems.length > 0);
-  const sharedPages = [
-    "نقاط البيع", "المبيعات", "إضافة فاتورة", "مرتجع مبيعات",
-    "المنتجات", "المشتريات", "مرتجع مشتريات", "إضافة طلب شراء", "إضافة مورد",
-    "العملاء والموردون", "إضافة عميل", "إضافة عملية دفع عميل",
-    "المالية والمحاسبة", "مركز التقارير", "مركز الاستعلامات"
-  ];
   for (const system of catalog.systems.filter(entry => !entry.key.startsWith("custom-"))) {
-    for (const page of sharedPages) {
-      assert.ok(system.pageIds.includes("page:" + page), system.key + " is missing " + page);
+    for (const pageId of SHARED_BUSINESS_PAGE_IDS) {
+      assert.ok(system.pageIds.includes(pageId), system.key + " is missing " + pageId);
     }
   }
+  const clinic = catalog.systems.find(system => system.key === "clinic");
+  const flight = catalog.systems.find(system => system.key === "flight-booking");
+  assert.equal(clinic.pageIds.includes("page:نظام إدارة حجز الطيران"), false);
+  assert.equal(flight.pageIds.includes("page:نظام إدارة حجز الطيران"), true);
 });
 
 test("physical-goods business domains receive stock and warehouse tools while service domains keep service-oriented screens", () => {
