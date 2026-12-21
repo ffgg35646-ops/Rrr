@@ -409,7 +409,19 @@ export default function DesktopPrinterSettings({ posDevices = [] }: { posDevices
           {profile.labelSize==="custom"&&<div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}><label>العرض<input type="number" min="10" max="200" value={profile.labelWidth} onChange={e=>updateProfile("labelWidth",e.target.value)}/></label><label>الارتفاع<input type="number" min="10" max="200" value={profile.labelHeight} onChange={e=>updateProfile("labelHeight",e.target.value)}/></label></div>}
           <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}><label>اسم الصنف<input value={labelName} onChange={e=>setLabelName(e.target.value)}/></label><label>رقم الباركود<input value={labelCode} onChange={e=>setLabelCode(e.target.value)}/></label><label>السعر<input value={labelPrice} onChange={e=>setLabelPrice(e.target.value)}/></label></div>
           <div style={{padding:12,border:"1px dashed #98a2b3",borderRadius:8,textAlign:"center",background:"#fff",color:"#111"}}><b>{profile.shopName||"اسم المحل"}</b><div>{labelName||"اسم الصنف"}</div><strong>{labelPrice||"السعر"}</strong><code>{labelCode||"رقم الباركود"}</code></div>
-          <small style={{color:"#667085"}}>المعاينة وإعداد المقاس متاحان. ربط طباعة الملصقات ببيانات الأصناف وتوليد الباركود الفعلي يحتاج استكمال مسار الملصقات.</small>
+          <small style={{color:"#667085"}}>معاينة الملصق تعرض اسم المنشأة والصنف والسعر والباركود وتاريخ الصلاحية عند إدخاله. اختَر طابعة الملصقات من توزيع الطابعات أعلاه.</small>
+        </div>
+        <div style={{borderTop:"1px solid #e5eaf1",paddingTop:13,display:"grid",gap:9}}>
+          <b>باركود الميزان (الوزن أو السعر)</b>
+          <label style={{display:"flex",gap:8,alignItems:"center"}}><input type="checkbox" checked={profile.scaleBarcodeEnabled} onChange={e=>updateProfile("scaleBarcodeEnabled",e.target.checked)}/> تفعيل قراءة باركود الميزان</label>
+          <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:8}}>
+            <label>بادئة الكود<input value={profile.scaleBarcodePrefix} onChange={e=>updateProfile("scaleBarcodePrefix",e.target.value.replace(/[^0-9]/g,"").slice(0,4))}/></label>
+            <label>طول كود الصنف<input type="number" min="1" max="8" value={profile.scaleItemCodeLength} onChange={e=>updateProfile("scaleItemCodeLength",e.target.value)}/></label>
+            <label>طول الوزن/السعر<input type="number" min="1" max="8" value={profile.scaleValueLength} onChange={e=>updateProfile("scaleValueLength",e.target.value)}/></label>
+            <label>الخانات العشرية<input type="number" min="0" max="5" value={profile.scaleValueDecimals} onChange={e=>updateProfile("scaleValueDecimals",e.target.value)}/></label>
+            <label>القيمة المضمنة<select value={profile.scaleValueMode} onChange={e=>updateProfile("scaleValueMode",e.target.value as "weight"|"price")}><option value="weight">وزن بالكيلو</option><option value="price">إجمالي السعر</option></select></label>
+          </div>
+          <small style={{color:"#667085",lineHeight:1.7}}>الصيغة: البادئة + كود الصنف + الوزن/السعر + رقم تحقق EAN‑13. مثال افتراضي: 20 + 5 أرقام كود صنف + 5 أرقام وزن + رقم التحقق. الكود يجب أن يطابق كود الصنف داخل المنتجات.</small>
         </div>
         <div style={{borderTop:"1px solid #e5eaf1",paddingTop:13,display:"grid",gap:5}}>
           <b>الطباعة من نسخة الويب</b><small style={{color:"#667085",lineHeight:1.7}}>تحتاج QZ Tray على Windows وشهادة توقيع موثوقة لتجنب طلب الموافقة المتكرر. لم تُضف شهادة غير موجودة أو مفاتيح توقيع تجريبية.</small>
