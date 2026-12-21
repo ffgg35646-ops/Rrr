@@ -6238,7 +6238,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const directEmployeeSeller = state.hrms.employees.find(person => person.id === String(cleanDoc.sellerId) && person.isSeller === true);
         const linkedEmployee = seller?.employeeId ? state.hrms.employees.find(person => person.id === seller.employeeId && person.isSeller === true) : undefined;
         const employee = directEmployeeSeller || linkedEmployee;
-        const matchedBeneficiaryIds = new Set([String(seller?.id || ""), String(employee?.id || "")].filter(Boolean));
+        const linkedLegacySellerIds = employee ? state.sellers.filter(entry => entry.employeeId === employee.id).map(entry => entry.id) : [];
+        const matchedBeneficiaryIds = new Set([String(seller?.id || ""), String(employee?.id || ""), ...linkedLegacySellerIds].filter(Boolean));
         const matchedRules = rules.filter(rule => rule.active !== false && matchedBeneficiaryIds.has(String(rule.beneficiaryId || "")) &&
           (!String(rule.branchId || "") || String(rule.branchId) === branchId));
         const fallbackRate = Number(directEmployeeSeller?.commissionRate ?? linkedEmployee?.commissionRate ?? seller?.rate ?? 0);
