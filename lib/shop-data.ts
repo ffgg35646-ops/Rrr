@@ -2535,7 +2535,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         id: String(item.id || operation.id),
         code: String(item.code || "").trim(),
         n: String(item.n).trim(),
-        bar: String(item.bar || "").trim(),
+        bar: primaryBarcode,
         cat: String(item.cat || "").trim(),
         unit: String(item.unit || "قطعة").trim(),
         units: units.map((unit) => ({
