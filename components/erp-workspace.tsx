@@ -2895,7 +2895,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const posInvoiceTemplate = snapshot.systemSettings.invoiceTemplates.find((template) => template.id === String(posSettings.templateId || ""));
     useEffect(() => {
       if (!pendingPrint || !receipt) return;
-      const handle = window.setTimeout(() => { void printDocument("receipt"); setPendingPrint(false); }, 180);
+      const handle = window.setTimeout(() => { void printDocument("receipt", { documentId: receipt.id }); setPendingPrint(false); }, 180);
       return () => window.clearTimeout(handle);
     }, [pendingPrint, receipt?.id]);
     const receiptBranch = receipt ? snapshot.branches.find((entry) => entry.id === receipt.branchId) : undefined;
@@ -3254,7 +3254,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           <header className="pos-receipt-toolbar">
             <b>معاينة الفاتورة وتصدير PDF</b>
             <div>
-              <button type="button" onClick={() => void printDocument()}>طباعة / حفظ كـ PDF</button>
+              <button type="button" onClick={() => void printDocument("receipt", { documentId: receipt.id })}>طباعة / حفظ كـ PDF</button>
               <button type="button" className="primary" onClick={() => void saveDocumentPdf()}>تحميل ملف PDF</button>
               <button type="button" onClick={() => setReceiptId("")}>إغلاق</button>
             </div>
