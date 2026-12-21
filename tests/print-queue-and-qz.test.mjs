@@ -15,7 +15,7 @@ test("Electron printing stores queued files in user data and retries only the na
   assert.match(printer, /function enqueuePrintJob/);
   assert.match(printer, /function processPrintQueue/);
   assert.match(printer, /nextAttemptAt = Date\.now\(\) \+/);
-  assert.match(printer, /لم يتم التحويل لطابعة أخرى/);
+  assert.match(printer, /دون تحويلها لطابعة أخرى/);
   assert.match(printer, /find\(\(item\) => item\.name === printerName\)/);
   assert.doesNotMatch(printer, /getQueuePrinter[\s\S]{0,700}printers\[0\]/);
 });
