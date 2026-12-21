@@ -423,6 +423,9 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
 
 function operationPageForPermission(snapshot: ShopSnapshot, operation: ShopOperation): string | null {
   const type = operation.type;
+  const hrKind = String(operation.payload?.kind || "");
+  if (type.startsWith("hrms.payroll.") || ((type === "hrms.save" || type === "hrms.status") && hrKind === "payroll")) return "مسيرات الرواتب";
+  if (type.startsWith("commission.")) return "العمولات";
   if (type === "voucher.create") {
     const voucher = operation.payload?.voucher && typeof operation.payload.voucher === "object" ? operation.payload.voucher as Record<string, unknown> : {};
     if (voucher.shiftId) return "نقاط البيع";
@@ -768,7 +771,7 @@ export function restrictSnapshotForAccess(snapshot: ShopSnapshot, access: Access
     const visiblePartyIds = new Set(result.parties.map((party) => party.id));
     result.partyLog = result.partyLog.filter((entry) => visiblePartyIds.has(entry.partyId));
     result.sellers = result.sellers.filter((row) => allowedBranchIds.has(row.branchId));
-    result.users = result.users.filter((row) => allowedBranchIds.has(row.branchId) || String(row.user || "").trim().toLowerCase() === String(access.username || "").trim().toLowerCase());
+    result.users = result.users.filter((row) => allowedBranchIds.has(row.branchId) || (row.branchIds || []).some(id => allowedBranchIds.has(id)) || String(row.user || "").trim().toLowerCase() === String(access.username || "").trim().toLowerCase());
     result.treasuries = result.treasuries.filter((row) => row.type === "bank"
       ? (Array.isArray(row.branchIds) && row.branchIds.length ? row.branchIds.some(id => allowedBranchIds.has(id)) : allowedBranchIds.has(row.branchId))
       : allowedBranchIds.has(row.branchId));
