@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld("rrrDesktop", {
   printPdf: (payload) => ipcRenderer.invoke("rrr:print:pdf-file", payload || {}),
   saveCurrentPagePdf: () => ipcRenderer.invoke("rrr:print:pdf"),
   printRaw: (payload) => ipcRenderer.invoke("rrr:print:raw", payload || {}),
+  openCashDrawer: (payload) => ipcRenderer.invoke("rrr:drawer:kick", payload || {}),
   getAppVersion: () => ipcRenderer.invoke("rrr:get-app-version"),
   getLogs: () => ipcRenderer.invoke("rrr:logs:list"),
   onLog: (callback) => subscribe("rrr:log", callback),
