@@ -148,7 +148,12 @@ function createPrintHtml(purpose: PrintPurpose, profile: PrintProfile) {
     : purpose === "receipt" ? ".pos-receipt-sheet"
     : purpose === "kitchen" ? "[data-print-purpose='kitchen'],.kitchen-ticket"
     : ".rrr-invoice-paper,.rrr-invoice-view-body,.erp-document-paper";
-  const selected = document.querySelector<HTMLElement>(selector) || document.body;
+  const selected = document.querySelector<HTMLElement>(selector);
+  if (!selected) throw new Error(purpose === "label"
+    ? "لا توجد ملصقات جاهزة للطباعة في الصفحة."
+    : purpose === "receipt"
+      ? "لم يتم العثور على معاينة إيصال الكاشير."
+      : "لم يتم العثور على المستند المطلوب للطباعة.");
   const content = selected.cloneNode(true) as HTMLElement;
   content.querySelectorAll("button,input,select,textarea,[data-no-print]").forEach((item) => item.remove());
   const styles = Array.from(document.querySelectorAll("style,link[rel='stylesheet']")).map((element) => element.outerHTML).join("\n");
@@ -207,6 +212,15 @@ async function pumpWebQueue() {
     }
   } finally {
     queueRunning = false;
+  }
+}
+export async function resumeWebPrintQueue(): Promise<void> {
+  if (typeof window === "undefined" || !getPrintAuthToken()) return;
+  try {
+    await getConnectedQz();
+    startWebQueueMonitor();
+  } catch (error) {
+    emitStatus({ connected: false, message: error instanceof Error ? error.message : "تعذر استئناف قائمة طباعة الويب." });
   }
 }
 export function startWebQueueMonitor() {
