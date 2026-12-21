@@ -167,7 +167,7 @@ test("all built-in and owner-created activities receive shared pages and scoped 
     ]
   });
   const hrmsPageId = "page:نظام إدارة الموارد البشرية (HRMS)";
-  assert.equal(SHARED_BUSINESS_PAGE_IDS.length, 53);
+  assert.equal(SHARED_BUSINESS_PAGE_IDS.length, 55);
   assert.equal(new Set(SHARED_BUSINESS_PAGE_IDS).size, SHARED_BUSINESS_PAGE_IDS.length);
   assert.equal(SHARED_BUSINESS_PAGE_IDS.includes(hrmsPageId), true);
 
