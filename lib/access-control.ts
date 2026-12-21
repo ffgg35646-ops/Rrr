@@ -191,6 +191,12 @@ export function canAccessHRMSOperation(snapshot: ShopSnapshot, access: AccessCon
       return (!existing || branchMatches(existing.branchId)) && (!incoming.branchId || branchMatches(incoming.branchId));
     }
     if (kind === "applicants") return false;
+    if (kind === "payroll") {
+      const existing = snapshot.hrms.payroll.find(row => row.id === id);
+      const employeeId = String(incoming.employeeId || existing?.employeeId || "");
+      const employee = snapshot.hrms.employees.find(row => row.id === employeeId);
+      return Boolean(employee && branchMatches(employee.branchId));
+    }
     const employeeId = String(incoming.employeeId || "");
     const employee = snapshot.hrms.employees.find((row) => row.id === employeeId);
     if (!employee || !branchMatches(employee.branchId)) return false;
