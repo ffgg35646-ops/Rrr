@@ -25,6 +25,7 @@ test("sales invoices create immutable commission snapshots using discounted tax-
   assert.match(data, /cleanDoc\.name === "المبيعات" && cleanDoc\.sellerId/);
   assert.match(data, /ruleSnapshot: \{ \.\.\.rule \}/);
   assert.match(data, /invoiceGross - Number\(cleanDoc\.disc \|\| 0\) - Number\(cleanDoc\.taxIncludedAmount \|\| 0\)/);
+  assert.match(data, /group\\.amount = roundCommission\\(calculateTierAmount\\(group\\.tierBase/);
   assert.match(data, /accrualAt === "sale" \? commissionAmount/);
 });
 
