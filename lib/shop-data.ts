@@ -6131,9 +6131,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const entries = Array.isArray(commissionConfig.entries) ? commissionConfig.entries as Array<Record<string, unknown>> : [];
         const seller = state.sellers.find(entry => entry.id === String(cleanDoc.sellerId));
         const employee = state.hrms.employees.find(person => String(person.username || "").toLowerCase() === String(seller?.user || "").toLowerCase());
-        const matchedBeneficiaryId = seller?.id || employee?.id || "";
-        const matchedRules = rules.filter(rule => rule.active !== false && String(rule.beneficiaryId || "") === matchedBeneficiaryId &&
+        const matchedBeneficiaryIds = new Set([String(seller?.id || ""), String(employee?.id || "")].filter(Boolean));
+        const matchedRules = rules.filter(rule => rule.active !== false && matchedBeneficiaryIds.has(String(rule.beneficiaryId || "")) &&
           (!String(rule.branchId || "") || String(rule.branchId) === branchId));
+        if (!matchedRules.length && seller && Number(seller.rate || 0) > 0) matchedRules.push({ id: "legacy-seller-rate:" + seller.id, name: "النسبة الأساسية للبائع", beneficiaryType: "seller", beneficiaryId: seller.id, beneficiaryName: seller.n, calcType: "sale_percent", value: Number(seller.rate), scope: "all", priority: 999, accrualAt: "sale", active: true });
         const invoiceGross = totalOf(cleanDoc.cart, line => Number(line.q) * Number(line.p));
         const invoiceDiscount = Math.max(0, Number(cleanDoc.disc || 0) - totalOf(cleanDoc.cart, line => {
           const gross = Number(line.q) * Number(line.p); const raw = Number(line.discount || 0);
@@ -6175,6 +6176,13 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
             tiers.forEach(tier => { const upper = tier.upTo == null ? Number.POSITIVE_INFINITY : Math.max(lower, Number(tier.upTo)); const portion = Math.max(0, Math.min(remaining, upper - lower)); result += portion * Number(tier.rate ?? value) / 100; remaining -= portion; lower = upper; });
             return result;
           };
+          const tierAmount = (baseValue: number) => {
+            const tiers = Array.isArray(rule.tiers) ? (rule.tiers as Array<{ upTo?: number | null; rate?: number }>).slice().sort((x,y) => Number(x.upTo ?? Number.MAX_SAFE_INTEGER) - Number(y.upTo ?? Number.MAX_SAFE_INTEGER)) : [];
+            if (!tiers.length) return baseValue * value / 100;
+            let remaining = baseValue, lower = 0, result = 0;
+            tiers.forEach(tier => { const upper = tier.upTo == null ? Number.POSITIVE_INFINITY : Math.max(lower, Number(tier.upTo)); const portion = Math.max(0, Math.min(remaining, upper - lower)); result += portion * Number(tier.rate ?? value) / 100; remaining -= portion; lower = upper; });
+            return result;
+          };
           const amount = calcType === "sale_percent" ? tierAmount(base) :
             calcType === "profit_percent" ? tierAmount(profit) :
             calcType === "fixed_item" ? Number(line.q || 0) * value : 0;
@@ -6191,7 +6199,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         });
         groups.forEach(({ rule, base, amount }, ruleId) => {
           const accrualAt = String(rule.accrualAt || "sale");
-          const paidValue = Number(cleanDoc.paidAmount ?? (Number(cleanDoc.pay) >= 0 ? cleanDoc.total : 0));\n          const paidRatio = Math.min(1, Math.max(0, paidValue / Math.max(1, Number(cleanDoc.total || 0))));
+          const paidValue = Number(cleanDoc.paidAmount ?? (Number(cleanDoc.pay) >= 0 ? cleanDoc.total : 0));
+          const paidRatio = Math.min(1, Math.max(0, paidValue / Math.max(1, Number(cleanDoc.total || 0))));
           const accruedAmount = accrualAt === "sale" ? roundCommission(amount) : roundCommission(amount * paidRatio);
           entries.unshift({ id: "commission:" + cleanDoc.id + ":" + ruleId, invoiceId: cleanDoc.id, invoiceCode: String(cleanDoc.code || cleanDoc.id), date: cleanDoc.date, branchId,
             sellerId: String(cleanDoc.sellerId || ""), beneficiaryType: String(rule.beneficiaryType || "seller"), beneficiaryId: String(rule.beneficiaryId || ""),
@@ -6208,11 +6217,11 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const entries = Array.isArray(commissionConfig.entries) ? commissionConfig.entries as Array<Record<string, unknown>> : [];
         const originals = entries.filter(entry => String(entry.invoiceId) === String(cleanDoc.refId) && entry.kind !== "return");
         const sourceInvoice = state.docs.find(entry => entry.id === String(cleanDoc.refId));
-        const sourceBase = originals.reduce((sum, entry) => sum + Number(entry.baseAmount || 0), 0);
-        const returnBase = Math.max(0, Number(cleanDoc.total || 0) - Number(cleanDoc.taxAmount || 0) - Number(cleanDoc.taxIncludedAmount || 0));
+        const sourceBase = Math.max(0, Number(sourceInvoice?.total || 0) - Number(sourceInvoice?.taxAmount || 0));
+        const returnBase = Math.max(0, Number(cleanDoc.total || 0) - Number(cleanDoc.taxAmount || 0));
         if (sourceBase > 0 && returnBase > 0) originals.forEach(original => {
           const ratio = Math.min(1, returnBase / sourceBase);
-          const adjustment = roundCommission(Number(original.amount || 0) * ratio * (Number(original.baseAmount || 0) / sourceBase));
+          const adjustment = roundCommission(Number(original.amount || 0) * ratio);
           if (adjustment <= 0) return;
           entries.unshift({ id: "commission-return:" + cleanDoc.id + ":" + String(original.id), invoiceId: cleanDoc.id, invoiceCode: String(cleanDoc.code || cleanDoc.id),
             date: cleanDoc.date, branchId, sellerId: String(original.sellerId || ""), beneficiaryType: String(original.beneficiaryType || "seller"),
