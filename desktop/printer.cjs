@@ -271,9 +271,9 @@ function pagePrintCss(settings) {
     "html,body{font-family:" + settings.fontFamily + ",sans-serif!important;font-size:" + settings.fontSize + "pt!important;direction:" + (settings.rtl ? "rtl" : "ltr") + "!important}" +
     "body{margin:0!important;padding:0!important}" +
     ".rrr-print-chrome{display:none}" +
-    "@media print{.rrr-print-chrome{display:block!important;position:fixed;left:0;right:0;text-align:center;background:#fff;color:#111;z-index:99999;font-family:" + settings.fontFamily + ",sans-serif}" +
-    ".rrr-print-header{top:0;font-weight:700;border-bottom:1px solid #bbb;padding:2mm 0}" +
-    ".rrr-print-footer{bottom:0;border-top:1px solid #bbb;padding:2mm 0;white-space:pre-line}}";
+    "@media print{.rrr-print-chrome{display:block!important;position:relative!important;left:auto!important;right:auto!important;top:auto!important;bottom:auto!important;text-align:center;background:#fff;color:#111;font-family:" + settings.fontFamily + ",sans-serif}" +
+    ".rrr-print-header{font-weight:700;border-bottom:1px solid #bbb;padding:2mm 0;margin-bottom:3mm}" +
+    ".rrr-print-footer{border-top:1px solid #bbb;padding:2mm 0;margin-top:3mm;white-space:pre-line}.rrr-print-qr img{width:22mm;height:22mm;object-fit:contain;display:block;margin:2mm auto}}";
 }
 
 async function preparePageForPrinting(contents, settings) {
