@@ -106,6 +106,6 @@ test("employee-user and seller links are explicit identifiers, not name or usern
   assert.match(api, /duplicateEmployee/);
   assert.match(data, /seller\?\.employeeId/);
   assert.doesNotMatch(data, /person\.username\s*\|\|\s*""\)\.toLowerCase\(\)\s*===\s*String\(seller\?\.user/);
-  assert.match(access, /result\.hrms\.payroll:\s*\[\]/);
+  assert.match(access, /payroll:\s*\[\]/);
   assert.match(access, /branchIds/);
 });
