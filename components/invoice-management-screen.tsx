@@ -520,7 +520,7 @@ export default function InvoiceManagementScreen(props: Props) {
     if (!pendingDraft) return;
     window.sessionStorage.removeItem("rrr:open-invoice-draft");
     loadDraft(pendingDraft);
-  }, [drafts]);
+  }, [drafts, initialEditorOpen]);
   const loadInvoiceForEdit = (doc: InvoiceDoc) => {
     if (doc.status === "cancelled") return tell("لا يمكن تصحيح فاتورة ملغاة.", true);
     clearEditor();
@@ -1205,7 +1205,7 @@ export default function InvoiceManagementScreen(props: Props) {
   const itemOptions = selectableItems.map((item) => <option key={item.id} value={item.id}>{item.n} · {item.bar}</option>);
 
   return <div className="rrr-invoice-ui" dir="rtl">
-    {!initialEditorOpen && <section className="rrr-invoice-list">
+    {(!initialEditorOpen || !editorOpen) && <section className="rrr-invoice-list">
       <div className="rrr-invoice-toolbar">
         <div className="rrr-invoice-toolbar-actions">
           <Action onClick={openCreate}>＋ إضافة</Action>
