@@ -223,6 +223,15 @@ export async function resumeWebPrintQueue(): Promise<void> {
     emitStatus({ connected: false, message: error instanceof Error ? error.message : "تعذر استئناف قائمة طباعة الويب." });
   }
 }
+export async function resumeWebPrintQueue(): Promise<void> {
+  if (typeof window === "undefined" || !getPrintAuthToken()) return;
+  try {
+    await getConnectedQz();
+    startWebQueueMonitor();
+  } catch (error) {
+    emitStatus({ connected: false, message: error instanceof Error ? error.message : "تعذر استئناف قائمة طباعة الويب." });
+  }
+}
 export function startWebQueueMonitor() {
   if (queueTimer !== null || typeof window === "undefined") return;
   queueTimer = window.setInterval(() => { void pumpWebQueue(); }, 8000);
