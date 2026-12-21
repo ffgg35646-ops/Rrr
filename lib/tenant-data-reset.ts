@@ -88,7 +88,6 @@ export async function resetTenantForBusinessDomainChange(input: {
         createdAt: now,
         updatedAt: now,
         createdForDomainAt: now,
-        previousStoreId: oldStoreId
       }, { session: mongoSession });
 
       const events = db.collection<{ _id: string; tenantId?: string; type?: string; baseVersion?: number; sequence?: number; deviceId?: string; createdAt?: Date }>("shop_events");
