@@ -81,3 +81,12 @@ test("all 36 activities use their exact workspace labels and hide POS only for n
     assert.equal(shouldShowPointOfSale(key), pos !== null, key + " POS visibility");
   }
 });
+
+test("custom and unlisted activities fall back to the 36th other-business terminology", () => {
+  const custom = getBusinessTerminology("custom");
+  assert.equal(custom.sales, "الفواتير");
+  assert.equal(custom.pointOfSale, "نقاط البيع");
+  assert.equal(custom.customersScreen, "العملاء");
+  assert.equal(custom.productsScreen, "المنتجات / الخدمات");
+  assert.equal(custom.shiftsScreen, "الورديات");
+});
