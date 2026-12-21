@@ -17,7 +17,7 @@ test("cashier route opens POS and scanner resolves product, variant, unit and sc
   assert.ok(workspace.includes("...getPrintProfile()"));
   assert.ok(workspace.includes("entry.unit.barcode"));
   assert.ok(workspace.includes("entry.variant.bar"));
-  assert.ok(workspace.includes("String(item.bar || "") === code"));
+  assert.ok(workspace.includes('String(item.bar || "") === code'));
   assert.ok(workspace.includes("setUnknownBarcode(code)"));
 });
 test("supplier list and add-supplier page are in purchases navigation with legacy role aliases", () => {
