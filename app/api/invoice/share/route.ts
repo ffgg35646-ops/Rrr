@@ -7,21 +7,21 @@ import { getDb } from "@/lib/mongodb";
 
 export const runtime = "nodejs";
 
-const MAX_PDF_BYTES = 8 * 1024 * 1024;
+const MAX_PDF_BYTES = 3 * 1024 * 1024;
 const SHARE_TTL_DAYS = 30;
 const INVOICE_NAMES = new Set(["المبيعات", "المشتريات", "مرتجع مبيعات", "مرتجع مشتريات"]);
 
 export async function POST(request: Request) {
   try {
     const contentLength = Number(request.headers.get("content-length") || 0);
-    if (contentLength > 12 * 1024 * 1024) {
+    if (contentLength > 4_400_000) {
       return NextResponse.json({ error: "حجم ملف PDF أكبر من الحد المسموح." }, { status: 413 });
     }
 
     const body = await request.json().catch(() => null) as { invoiceId?: string; pdfBase64?: string } | null;
     const invoiceId = String(body?.invoiceId || "").trim().slice(0, 160);
     const pdfBase64 = String(body?.pdfBase64 || "");
-    if (!invoiceId || !pdfBase64 || pdfBase64.length > 11_200_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(pdfBase64)) {
+    if (!invoiceId || !pdfBase64 || pdfBase64.length > 4_200_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(pdfBase64)) {
       return NextResponse.json({ error: "بيانات ملف الفاتورة غير مكتملة." }, { status: 400 });
     }
 
