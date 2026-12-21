@@ -2494,7 +2494,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         {allocationMode === "automatic" && <p className="payment-allocation-hint">يتم توزيع المبلغ تلقائيًا على الفواتير غير المسددة من الأقدم إلى الأحدث.</p>}
         {renderAllocationRows()}
         <div className="payment-allocation-summary">
-          <span>إجمالي المبلغ المستلم: <b>{formatMoney(value)}</b></span>
+          <span>{supplierMode ? "إجمالي المبلغ المصروف" : "إجمالي المبلغ المستلم"}: <b>{formatMoney(value)}</b></span>
           <span>الموزع على الفواتير: <b>{formatMoney(linkedTotal)}</b></span>
           <span>رصيد غير موزع لـ {partyLabel}: <b>{formatMoney(unallocated)}</b></span>
         </div>
