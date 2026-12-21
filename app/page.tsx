@@ -1724,6 +1724,31 @@ export default function HomePage() {
       throw new Error("ليس لديك صلاحية تنفيذ هذه العملية. راجع مدير المنشأة لتعديل صلاحيات دورك.");
     }
     const next = applyShopOperation(snapshot, operation);
+    if (type === "hrms.save" && String(payload.kind || "") === "employees") {
+      const employee = payload.record && typeof payload.record === "object" ? payload.record as Record<string, unknown> : {};
+      const employeeId = String(employee.id || "");
+      if (employeeId) {
+        const suspended = String(employee.status || "نشط") === "موقوف";
+        const database = localDb();
+        await database.transaction("rw", database.localUsers, async () => {
+          const linkedUsers = (await database.localUsers.toArray()).filter(user => user.employeeId === employeeId);
+          for (const linkedUser of linkedUsers) {
+            if (suspended && linkedUser.active) {
+              await database.localUsers.update(linkedUser.id, { active: false, employeeStatusDisabled: true, updatedAt: new Date().toISOString() });
+            } else if (!suspended && linkedUser.employeeStatusDisabled) {
+              await database.localUsers.update(linkedUser.id, { active: true, employeeStatusDisabled: false, updatedAt: new Date().toISOString() });
+            }
+          }
+        });
+        setLocalUsers((await database.localUsers.toArray()).filter(user => user.active).sort((a,b)=>a.username.localeCompare(b.username)));
+        if (suspended && auth?.localUser && auth.user.employeeId === employeeId) {
+          await database.kv.delete("auth");
+          setAuth(null);
+          setLoginMode("local");
+          setLoginError("تم إيقاف حساب الدخول لأن ملف الموظف المرتبط أصبح موقوفًا.");
+        }
+      }
+    }
     const desktopOffline = Boolean((window as Window & { rrrDesktop?: { offlineOnly?: boolean } }).rrrDesktop?.offlineOnly);
     if (desktopOffline) {
       await localDb().kv.put({ key: "snapshot", value: next });
