@@ -30,7 +30,7 @@ test("sales invoices create immutable commission snapshots using discounted tax-
 
 test("returns reverse unpaid commission and carry paid commission deductions forward", () => {
   assert.match(data, /cleanDoc\.name === "مرتجع مبيعات" && cleanDoc\.refId/);
-  assert.match(data, /alreadyPaid = \["مدفوعة", "مضافة للراتب"\]/);
+  assert.match(data, /isAlreadyPaid \["مدفوعة", "مضافة للراتب"\]/);
   assert.match(data, /kind: "return"/);
   assert.match(data, /مخصومة من مستحق لاحق/);
 });
