@@ -6160,7 +6160,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           const discountShare = netLineTotal > 0 ? invoiceDiscountRemainder * lineNet / netLineTotal : 0;
           const taxShare = netLineTotal > 0 ? taxIncludedByLine * lineNet / netLineTotal : 0;
           const base = Math.max(0, lineNet - discountShare - taxShare);
-          const applicable = matchedRules.filter(rule => {
+          const applicable = matchedRules.filter(rule => String(rule.calcType || "") !== "fixed_invoice").filter(rule => {
             const scope = String(rule.scope || "all");
             return scope === "all" || (scope === "category" && String(rule.targetId || "") === String(item?.cat || "")) ||
               (scope === "item" && String(rule.targetId || "") === String(item?.id || ""));
