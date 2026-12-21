@@ -723,7 +723,10 @@ export function restrictSnapshotForAccess(snapshot: ShopSnapshot, access: Access
   if (!canView("إدارة العملاء والصفقات")) result.crmLeads = [];
   if (!canView("المشاريع والمهام")) { result.projects = []; result.projectTasks = []; }
   if (!canView("الموارد البشرية")) {
-    result.hrms = { employees: [], attendance: [], leaves: [], payroll: [], loans: [], shifts: [], rewards: [], applicants: [], evaluations: [], contracts: [] };
+    result.hrms = {
+      employees: canUsePOS ? snapshot.hrms.employees.filter(employee => employee.isSeller === true && employee.status !== "موقوف").map(employee => ({ id: employee.id, code: employee.code, name: employee.name, branchId: employee.branchId, status: employee.status, isSeller: true })) : [],
+      attendance: [], leaves: [], payroll: [], loans: [], shifts: [], rewards: [], applicants: [], evaluations: [], contracts: []
+    };
   } else if (!canView("المرتبات")) {
     result.hrms = {
       ...result.hrms,
