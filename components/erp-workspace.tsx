@@ -2973,6 +2973,25 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         date: today(), hour: new Date().getHours(), createdAt: new Date().toISOString()
       };
       if (!(await run("invoice.create", { invoice, autoCode: true }))) return;
+      const paidCash = payments.some((payment) => payment.account === 0 && Number(payment.amount || 0) > 0);
+      const activePosDevice = Array.isArray(posSettings.devices)
+        ? (posSettings.devices as Array<{id:string;active?:boolean;autoOpenDrawer?:boolean}>).find((device) => device.id === activeShift.deviceId && device.active !== false)
+        : undefined;
+      if (paidCash && activePosDevice?.autoOpenDrawer === true && activeShift.deviceId) {
+        const desktopBridge = (window as Window & { rrrDesktop?: { openCashDrawer?: (payload: {printerName?:string}) => Promise<{ok:boolean;error?:string}> } }).rrrDesktop;
+        let mappedPrinter = "";
+        try {
+          const printerMap = JSON.parse(window.localStorage.getItem("rrr.pos-printer-map.v1") || "{}") as Record<string,string>;
+          mappedPrinter = String(printerMap[activeShift.deviceId] || "");
+        } catch { mappedPrinter = ""; }
+        if (desktopBridge?.openCashDrawer && mappedPrinter) {
+          void desktopBridge.openCashDrawer({ printerName: mappedPrinter }).then((result) => {
+            if (!result.ok) feedback("تم تسجيل البيع، لكن تعذر فتح درج النقدية: " + (result.error || "تحقق من الطابعة والتوصيل."), "error");
+          }).catch(() => feedback("تم تسجيل البيع، لكن تعذر إرسال أمر فتح درج النقدية.", "error"));
+        } else {
+          feedback("تم تسجيل البيع، لكن درج النقدية غير مربوط بطابعة على هذا الكمبيوتر.", "error");
+        }
+      }
       setReceiptDraft(invoice);
       const shouldShowReceipt = posSettings.showInvoiceAfterCreate === true || posSettings.printAfterCreate !== false;
       setReceiptId(shouldShowReceipt ? invoice.id : "");

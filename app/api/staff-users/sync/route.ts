@@ -138,7 +138,7 @@ export async function POST(request: Request) {
         storeId: access.storeId,
         username,
         fullName: String(input.fullName || username).slice(0, 120),
-        email: String(input.email || ""),
+        ...(String(input.email || "").trim() ? { email: String(input.email).trim().toLowerCase() } : {}),
         phone: String(input.phone || ""),
         pages: input.pages && typeof input.pages === "object" ? input.pages : {},
         salt,
@@ -151,7 +151,7 @@ export async function POST(request: Request) {
         ...(existing ? {} : { createdAt: now })
       };
       if (existing) {
-        await collection.updateOne({ _id: existing._id, accountId: access.accountId, storeId: access.storeId }, { $set: update });
+        await collection.updateOne({ _id: existing._id, accountId: access.accountId, storeId: access.storeId }, { $set: update, ...(!String(input.email || "").trim() ? { $unset: { email: "" } } : {}) });
       } else {
         await collection.insertOne(update);
       }

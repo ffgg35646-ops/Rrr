@@ -3,6 +3,7 @@
 import { useEffect, useState, type ChangeEvent } from "react";
 import { getSavedPrinterName, savePrinterName } from "@/lib/desktop-print";
 
+type PosDevice = { id: string; name: string; active?: boolean };
 type PrinterInfo = { name: string; displayName: string; description?: string; isDefault: boolean; status?: number };
 type DesktopLogEntry = { at: string; level: string; message: string; details?: unknown };
 type Bridge = {
@@ -29,7 +30,7 @@ function base64(bytes: Uint8Array): string {
   return window.btoa(binary);
 }
 
-export default function DesktopPrinterSettings() {
+export default function DesktopPrinterSettings({ posDevices = [] }: { posDevices?: PosDevice[] }) {
   const [desktop, setDesktop] = useState(false);
   const [open, setOpen] = useState(false);
   const [printers, setPrinters] = useState<PrinterInfo[]>([]);
@@ -38,14 +39,16 @@ export default function DesktopPrinterSettings() {
   const [message, setMessage] = useState("");
   const [version, setVersion] = useState("");
   const [logs, setLogs] = useState<DesktopLogEntry[]>([]);
+  const [devicePrinters, setDevicePrinters] = useState<Record<string, string>>({});
   const [pdfPaperSize, setPdfPaperSize] = useState("auto");
   const [customWidth, setCustomWidth] = useState("80000");
   const [customHeight, setCustomHeight] = useState("297000");
   const [loadTimeoutMs, setLoadTimeoutMs] = useState("20000");
 
   useEffect(() => {
+    try { const saved = JSON.parse(window.localStorage.getItem("rrr.pos-printer-map.v1") || "{}"); if (saved && typeof saved === "object" && !Array.isArray(saved)) setDevicePrinters(saved); } catch { setDevicePrinters({}); }
     const bridge = api();
-    const available = Boolean(bridge?.offlineOnly);
+    const available = Boolean(bridge?.getPrinters);
     setDesktop(available);
     if (!bridge || !available) return;
 
@@ -72,6 +75,14 @@ export default function DesktopPrinterSettings() {
       unsubscribeError?.();
     };
   }, []);
+
+  function bindDevicePrinter(deviceId: string, printerName: string) {
+    const next = { ...devicePrinters };
+    if (printerName) next[deviceId] = printerName; else delete next[deviceId];
+    setDevicePrinters(next);
+    try { window.localStorage.setItem("rrr.pos-printer-map.v1", JSON.stringify(next)); setMessage("تم حفظ ربط الطابعة بهذا الجهاز على الكمبيوتر الحالي."); }
+    catch { setMessage("تعذر حفظ ربط الطابعة على هذا الكمبيوتر."); }
+  }
 
   async function printPage() {
     const bridge = api();
@@ -167,15 +178,15 @@ export default function DesktopPrinterSettings() {
     }
   }
 
-  async function testCashDrawer() {
+  async function testCashDrawerOn(printerName: string) {
     const bridge = api();
-    if (!bridge?.openCashDrawer || !selected) return;
+    if (!bridge?.openCashDrawer || !printerName) return;
     setBusy(true);
     setMessage("جارٍ إرسال نبضة فتح درج النقدية...");
     try {
-      const result = await bridge.openCashDrawer({ printerName: selected, pin: 0, onTime: 25, offTime: 250 });
+      const result = await bridge.openCashDrawer({ printerName, pin: 0, onTime: 25, offTime: 250 });
       setMessage(result.ok
-        ? "تم إرسال أمر فتح الدرج إلى " + selected + ". إذا لم يفتح، فتحقق من توافق الطابعة والتوصيل."
+        ? "تم إرسال أمر فتح الدرج إلى " + printerName + ". إذا لم يفتح، فتحقق من توافق الطابعة والتوصيل."
         : (result.error || "تعذر إرسال أمر فتح الدرج.") + (result.code ? " · " + result.code : ""));
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "تعذر إرسال أمر فتح الدرج.");
@@ -183,6 +194,8 @@ export default function DesktopPrinterSettings() {
       setBusy(false);
     }
   }
+
+  async function testCashDrawer() { await testCashDrawerOn(selected); }
 
   async function rawTest() {
     const bridge = api();
@@ -226,6 +239,18 @@ export default function DesktopPrinterSettings() {
           </select>
           <button type="button" disabled={busy} onClick={() => void refresh()} style={{ justifySelf: "start", border: 0, background: "transparent", color: "#245a86", cursor: "pointer" }}>تحديث قائمة الطابعات</button>
         </div>
+        {posDevices.filter((device) => device.active !== false).length > 0 && <div style={{ display: "grid", gap: 9, borderTop: "1px solid #e5eaf1", paddingTop: 13 }}>
+          <b>ربط طابعة بكل جهاز نقاط بيع</b>
+          <small style={{ color: "#667085", lineHeight: 1.7 }}>يُحفظ الربط محليًا على هذا الكمبيوتر؛ اختر الطابعة التي يتصل بها درج كل جهاز. كرر الإعداد على كل كمبيوتر POS.</small>
+          {posDevices.filter((device) => device.active !== false).map((device) => <label key={device.id} style={{ display: "grid", gap: 5 }}>
+            <span>{device.name}</span>
+            <select value={devicePrinters[device.id] || ""} onChange={(event) => bindDevicePrinter(device.id, event.target.value)} disabled={busy} style={{ width: "100%", padding: 10, border: "1px solid #cbd5e1", borderRadius: 8, background: "#fff" }}>
+              <option value="">غير مربوط</option>
+              {printers.map((printer) => <option key={printer.name} value={printer.name}>{printer.displayName}</option>)}
+            </select>
+            <button type="button" disabled={busy || !devicePrinters[device.id]} onClick={() => void testCashDrawerOn(devicePrinters[device.id] || "")} style={{ justifySelf: "start", border: 0, borderRadius: 8, background: "#fff1d6", color: "#7a4b00", padding: "7px 11px", cursor: "pointer" }}>اختبار درج هذا الجهاز</button>
+          </label>)}
+        </div>}
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <button type="button" disabled={busy || !selected} onClick={() => { savePrinterName(selected); setMessage("تم حفظ الطابعة المختارة على هذا الكمبيوتر."); }} style={{ border: 0, borderRadius: 8, background: "#173653", color: "#fff", padding: "10px 14px", cursor: "pointer" }}>حفظ الاختيار</button>
           <button type="button" disabled={busy || !selected} onClick={() => void printPage()} style={{ border: 0, borderRadius: 8, background: "#e9eff6", color: "#173653", padding: "10px 14px", cursor: "pointer" }}>طباعة صامتة للصفحة</button>
