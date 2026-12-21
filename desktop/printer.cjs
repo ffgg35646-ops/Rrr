@@ -296,11 +296,20 @@ async function preparePageForPrinting(contents, settings) {
       header.textContent = config.headerText;
       document.body.prepend(header);
     }
-    if (config.purpose !== "label" && config.footerText) {
+    if (config.purpose !== "label" && (config.footerText || config.qrDataUrl)) {
       const footer = document.createElement("div");
       footer.className = "rrr-print-chrome rrr-print-footer";
       footer.dataset.rrrPrintChrome = "true";
-      footer.textContent = config.footerText;
+      footer.textContent = config.footerText || "";
+      if (config.qrDataUrl) {
+        const qr = document.createElement("div");
+        qr.className = "rrr-print-qr";
+        const image = document.createElement("img");
+        image.alt = "QR";
+        image.src = config.qrDataUrl;
+        qr.appendChild(image);
+        footer.appendChild(qr);
+      }
       document.body.appendChild(footer);
     }
     return true;
