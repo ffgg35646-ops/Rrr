@@ -5,14 +5,14 @@ import { getBusinessNavigationLabel, getBusinessTerminology, getBusinessTerminol
 test("business terminology replaces generic customer, item and invoice words by activity", () => {
   const clinic = getBusinessTerminologyOverrides("clinic");
   assert.equal(clinic["العميل"], "المريض");
-  assert.equal(clinic["العملاء"], "المرضى");
+  assert.equal(getBusinessNavigationLabel("clinic", "العملاء", "العملاء"), "المرضى");
   assert.equal(clinic["اسم العميل"], "اسم المريض");
   assert.equal(clinic["المنتج"], "الخدمة الطبية");
   assert.equal(clinic["الفاتورة"], "إيصال كشف");
 
   const teachers = getBusinessTerminologyOverrides("teachers");
   assert.equal(teachers["العميل"], "الطالب");
-  assert.equal(teachers["العملاء"], "الطلاب وأولياء الأمور");
+  assert.equal(getBusinessNavigationLabel("teachers", "العملاء", "العملاء"), "الطلاب وأولياء الأمور");
   assert.equal(teachers["المنتج"], "الحصة أو المذكرة");
   assert.equal(teachers["رقم الفاتورة"], "رقم إيصال المصروفات");
 
