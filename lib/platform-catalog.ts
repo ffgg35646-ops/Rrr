@@ -73,17 +73,24 @@ export const DEFAULT_PLATFORM_APPEARANCE: PlatformAppearance = {
 };
 
 export const PAGE_GROUPS: Record<string, string[]> = {
-  "المبيعات": ["إضافة فاتورة", "المبيعات", "مرتجع مبيعات", "عروض الأسعار", "إضافة عميل", "إضافة عملية دفع عميل", "نقاط البيع"],
-  "المشتريات": ["المشتريات", "مرتجع مشتريات", "إضافة طلب شراء", "العملاء والموردون", "إضافة مورد", "السداد"],
+  "المبيعات": ["إضافة فاتورة", "المبيعات", "مرتجع مبيعات", "عروض الأسعار", "العملاء", "إضافة عملية دفع عميل", "نقاط البيع"],
+  "المشتريات": ["المشتريات", "مرتجع مشتريات", "إضافة طلب شراء", "الموردون", "السداد"],
   "المخزون والمنتجات": ["المخزون", "المنتجات", "تحويلات بين الفروع", "مخزون أول المدة", "الجرد", "تسوية سريعة", "التوالف والهالك", "ملصقات الباركود"],
-  "الخزينة والمالية": ["المالية والمحاسبة", "الورديات", "الخزينة", "المصروفات والإيرادات", "الحسابات", "كشف حساب تفصيلي", "العملاء والموردون", "إضافة عميل", "إضافة مورد", "البنوك", "الرصيد الافتتاحي", "الشيكات", "تقارير البنوك", "المطابقة البنكية", "المحافظ", "التحويلات المالية", "الشركاء", "تذكير العملاء عبر واتساب"],
+  "الخزينة والمالية": ["المالية والمحاسبة", "الورديات", "الخزينة", "المصروفات والإيرادات", "الحسابات", "كشف حساب تفصيلي", "البنوك", "الرصيد الافتتاحي", "الشيكات", "تقارير البنوك", "المطابقة البنكية", "المحافظ", "التحويلات المالية", "الشركاء", "تذكير العملاء عبر واتساب"],
   "التقارير": ["مركز التقارير", "تقارير المبيعات", "التقارير المالية والموارد البشرية", "مركز الاستعلامات", "تقارير المخزون", "تقارير الحسابات", "الحسابات الختامية"],
   "الموارد البشرية": ["نظام إدارة الموارد البشرية (HRMS)"],
   "إدارة النظام": ["المستخدمين", "المزامنة", "استيراد وتصدير البيانات", "النسخ الاحتياطي", "الفروع", "البائعين", "العمولات", "الإعدادات", "ملاحظاتي"],
-  "الأنظمة المتخصصة": ["دليل الأنظمة", "نظام الكاشير", "نظام إدارة المطاعم", "نظام إدارة الملابس", "نظام إدارة العيادات", "نظام إدارة الصيدليات", "نظام إدارة الجيمات", "نظام إدارة العقارات", "نظام إدارة محلات الكمبيوتر", "نظام إدارة مكاتب المحاماة", "نظام إدارة قطع الغيار", "نظام إدارة صالونات الحلاقة", "نظام إدارة حجز الطيران", "نظام إدارة مدارس تعليم القيادة", "إدارة العملاء والصفقات", "المشاريع والمهام", "الموافقات", "المنيو الإلكتروني", "إدارة نشاط الملابس", "نظام إدارة المدرسين", "نظام إدارة السوبر ماركت", "نظام إدارة المزارع", "نظام إدارة المصانع"]
+  "الأنظمة المتخصصة": ["دليل الأنظمة", "نظام الكاشير", "نظام إدارة المطاعم", "نظام إدارة الملابس", "نظام إدارة العيادات", "نظام إدارة الصيدليات", "نظام إدارة الجيمات", "نظام إدارة العقارات", "نظام إدارة محلات الكمبيوتر", "نظام إدارة مكاتب المحاماة", "نظام إدارة قطع الغيار", "نظام إدارة صالونات الحلاقة", "نظام إدارة حجز الطيران", "نظام إدارة مدارس تعليم القيادة", "إدارة العملاء والصفقات", "المشاريع والمهام", "الموافقات", "المنيو الإلكتروني", "نظام إدارة المدرسين", "نظام إدارة السوبر ماركت", "نظام إدارة المزارع", "نظام إدارة المصانع"]
 };
 
 const idForPage = (page: string) => "page:" + page;
+
+/** Unique page IDs from the common ERP groups (sales through system administration). */
+export const SHARED_BUSINESS_PAGE_IDS = [...new Set(
+  Object.entries(PAGE_GROUPS)
+    .filter(([group]) => group !== "الأنظمة المتخصصة")
+    .flatMap(([, groupPages]) => groupPages.map(idForPage))
+)];
 
 function isSafeExternalHttpUrl(value: string): boolean {
   try {
@@ -98,24 +105,24 @@ const pageEntries: PlatformPage[] = Object.entries(PAGE_GROUPS).flatMap(([group,
 );
 const allBuiltInPageIds = [...new Set(pageEntries.map((page) => page.id))];
 
-const common = ["المبيعات", "إضافة فاتورة", "المخزون", "المنتجات", "العملاء والموردون", "مركز التقارير"];
+const common = ["المبيعات", "إضافة فاتورة", "المخزون", "المنتجات", "العملاء", "الموردون", "مركز التقارير"];
 const systemDefinitions: Array<{ key: string; name: string; target: string; pages: string[] }> = [
   { key: "cashier", name: "نظام الكاشير", target: "نظام الكاشير", pages: ["نظام الكاشير", "نقاط البيع", "الورديات", "المخزون", "المنتجات", "المبيعات", "مركز التقارير"] },
-  { key: "restaurant", name: "نظام إدارة المطاعم", target: "نظام إدارة المطاعم", pages: ["نظام إدارة المطاعم", "نقاط البيع", "الورديات", "المخزون", "المنتجات", "المشتريات", "العملاء والموردون", "الخزينة", "المصروفات والإيرادات", "مركز التقارير"] },
-  { key: "clothing-commerce", name: "نظام إدارة الملابس", target: "نظام إدارة الملابس", pages: ["نظام إدارة الملابس", "إدارة نشاط الملابس", ...common, "نقاط البيع", "المشتريات", "مرتجع مبيعات", "مرتجع مشتريات", "إضافة طلب شراء", "إضافة مورد", "إضافة عملية دفع عميل", "كشف حساب تفصيلي", "المالية والمحاسبة", "مركز الاستعلامات"] },
+  { key: "restaurant", name: "نظام إدارة المطاعم", target: "نظام إدارة المطاعم", pages: ["نظام إدارة المطاعم", "نقاط البيع", "الورديات", "المخزون", "المنتجات", "المشتريات", "العملاء", "الخزينة", "المصروفات والإيرادات", "مركز التقارير"] },
+  { key: "clothing-commerce", name: "نظام إدارة الملابس", target: "نظام إدارة الملابس", pages: ["نظام إدارة الملابس", "إدارة نشاط الملابس", ...common, "نقاط البيع", "المشتريات", "مرتجع مبيعات", "مرتجع مشتريات", "إضافة طلب شراء", "الموردون", "إضافة عملية دفع عميل", "كشف حساب تفصيلي", "المالية والمحاسبة", "مركز الاستعلامات"] },
   { key: "clinic", name: "نظام إدارة العيادات", target: "نظام إدارة العيادات", pages: ["نظام إدارة العيادات", ...common, "نقاط البيع"] },
-  { key: "teachers", name: "مجال المدرسين", target: "نظام إدارة المدرسين", pages: ["نظام إدارة المدرسين", "نظام إدارة الموارد البشرية (HRMS)", "العملاء والموردون", "إضافة عميل", "المشاريع والمهام", "الموافقات", "مركز التقارير"] },
-  { key: "supermarket", name: "مجال السوبر ماركت", target: "نظام إدارة السوبر ماركت", pages: ["نظام إدارة السوبر ماركت", "نظام الكاشير", "نقاط البيع", "المخزون", "المنتجات", "المبيعات", "إضافة فاتورة", "المشتريات", "إضافة طلب شراء", "العملاء والموردون", "الخزينة", "المصروفات والإيرادات", "مركز التقارير"] },
-  { key: "farms", name: "مجال المزارع", target: "نظام إدارة المزارع", pages: ["نظام إدارة المزارع", "المخزون", "المنتجات", "المشتريات", "إضافة طلب شراء", "العملاء والموردون", "نظام إدارة الموارد البشرية (HRMS)", "المصروفات والإيرادات", "المشاريع والمهام", "مركز التقارير"] },
+  { key: "teachers", name: "مجال المدرسين", target: "نظام إدارة المدرسين", pages: ["نظام إدارة المدرسين", "نظام إدارة الموارد البشرية (HRMS)", "العملاء", "العملاء", "المشاريع والمهام", "الموافقات", "مركز التقارير"] },
+  { key: "supermarket", name: "مجال السوبر ماركت", target: "نظام إدارة السوبر ماركت", pages: ["نظام إدارة السوبر ماركت", "نظام الكاشير", "نقاط البيع", "المخزون", "المنتجات", "المبيعات", "إضافة فاتورة", "المشتريات", "إضافة طلب شراء", "العملاء", "الخزينة", "المصروفات والإيرادات", "مركز التقارير"] },
+  { key: "farms", name: "مجال المزارع", target: "نظام إدارة المزارع", pages: ["نظام إدارة المزارع", "المخزون", "المنتجات", "المشتريات", "إضافة طلب شراء", "العملاء", "نظام إدارة الموارد البشرية (HRMS)", "المصروفات والإيرادات", "المشاريع والمهام", "مركز التقارير"] },
   { key: "factories", name: "مجال المصانع", target: "نظام إدارة المصانع", pages: ["نظام إدارة المصانع", "المخزون", "المنتجات", "المشتريات", "إضافة طلب شراء", "نظام إدارة الموارد البشرية (HRMS)", "الورديات", "الموافقات", "المصروفات والإيرادات", "مركز التقارير"] },
   { key: "pharmacy", name: "نظام إدارة الصيدليات", target: "نظام إدارة الصيدليات", pages: ["نظام إدارة الصيدليات", ...common, "نقاط البيع", "المشتريات"] },
   { key: "gym", name: "نظام إدارة الجيمات", target: "نظام إدارة الجيمات", pages: ["نظام إدارة الجيمات", ...common, "نقاط البيع"] },
   { key: "real-estate", name: "نظام إدارة العقارات", target: "نظام إدارة العقارات", pages: ["نظام إدارة العقارات", ...common, "المشاريع والمهام"] },
   { key: "computer-shop", name: "نظام إدارة محلات الكمبيوتر", target: "نظام إدارة محلات الكمبيوتر", pages: ["نظام إدارة محلات الكمبيوتر", ...common, "نقاط البيع", "المشتريات"] },
-  { key: "law-office", name: "نظام إدارة مكاتب المحاماة", target: "نظام إدارة مكاتب المحاماة", pages: ["نظام إدارة مكاتب المحاماة", "العملاء والموردون", "المبيعات", "المصروفات والإيرادات", "مركز التقارير", "المشاريع والمهام"] },
+  { key: "law-office", name: "نظام إدارة مكاتب المحاماة", target: "نظام إدارة مكاتب المحاماة", pages: ["نظام إدارة مكاتب المحاماة", "العملاء", "المبيعات", "المصروفات والإيرادات", "مركز التقارير", "المشاريع والمهام"] },
   { key: "spare-parts", name: "نظام إدارة قطع الغيار", target: "نظام إدارة قطع الغيار", pages: ["نظام إدارة قطع الغيار", ...common, "نقاط البيع", "المشتريات"] },
   { key: "salon", name: "نظام إدارة صالونات الحلاقة", target: "نظام إدارة صالونات الحلاقة", pages: ["نظام إدارة صالونات الحلاقة", ...common, "نقاط البيع"] },
-  { key: "flight-booking", name: "نظام إدارة حجز الطيران", target: "نظام إدارة حجز الطيران", pages: ["نظام إدارة حجز الطيران", "العملاء والموردون", "المبيعات", "المشتريات", "مركز التقارير"] },
+  { key: "flight-booking", name: "نظام إدارة حجز الطيران", target: "نظام إدارة حجز الطيران", pages: ["نظام إدارة حجز الطيران", "العملاء", "المبيعات", "المشتريات", "مركز التقارير"] },
   { key: "driving-school", name: "نظام إدارة مدارس تعليم القيادة", target: "نظام إدارة مدارس تعليم القيادة", pages: ["نظام إدارة مدارس تعليم القيادة", ...common, "نظام إدارة الموارد البشرية (HRMS)"] },
   { key: "business-management", name: "إدارة الأعمال", target: "إدارة العملاء والصفقات", pages: ["إدارة العملاء والصفقات", "المشاريع والمهام", "الموافقات", "المنيو الإلكتروني", "إدارة نشاط الملابس"] },
   { key: "mobile-electronics", name: "موبايلات وإلكترونيات", target: "نظام إدارة محلات الكمبيوتر", pages: ["نظام إدارة محلات الكمبيوتر", ...common, "نقاط البيع", "المشتريات"] },
@@ -138,34 +145,31 @@ const systemDefinitions: Array<{ key: string; name: string; target: string; page
   { key: "other-business", name: "نشاط تاني / نشاطي مش موجود", target: "إدارة الأعمال", pages: ["إدارة العملاء والصفقات", ...common, "المشاريع والمهام"] }
 ];
 
-const sharedBusinessPages = [
-  "نقاط البيع", "المبيعات", "إضافة فاتورة", "مرتجع مبيعات", "عروض الأسعار",
-  "المنتجات", "المشتريات", "مرتجع مشتريات", "إضافة طلب شراء", "إضافة مورد",
-  "العملاء والموردون", "إضافة عميل", "إضافة عملية دفع عميل", "السداد",
-  "الورديات", "الخزينة", "المصروفات والإيرادات", "المالية والمحاسبة",
-  "مركز التقارير", "تقارير المبيعات", "مركز الاستعلامات", "الشركاء", "تذكير العملاء عبر واتساب"
-];
-const inventoryBusinessKeys = new Set([
-  "cashier", "restaurant", "clothing-commerce", "clinic", "supermarket",
-  "farms", "factories", "pharmacy", "computer-shop", "spare-parts",
-  "mobile-electronics", "home-electrical", "building-materials",
-  "cosmetics-perfumes", "car-parts", "bookstores", "computers-laptops",
-  "electrical-lighting", "tools-hardware", "paints", "furniture",
-  "detergents-plastics", "toys-gifts", "medical-supplies", "agri-supplies",
-  "motorcycle-parts", "watches-accessories", "other-business"
-]);
-const inventoryBusinessPages = ["المخزون", "تقارير المخزون", "تحويلات بين الفروع", "مخزون أول المدة", "الجرد", "تسوية سريعة", "التوالف والهالك", "ملصقات الباركود"];
-// Every activity receives the cashier, sales, returns, receivables, supplier and finance entry points.
-// Stock and warehouse tools are also assigned to every physical-goods and production activity.
+const sharedBusinessPages = [...new Set(
+  Object.entries(PAGE_GROUPS)
+    .filter(([group]) => group !== "الأنظمة المتخصصة")
+    .flatMap(([, groupPages]) => groupPages)
+)];
+const specializedPageNames = new Set(PAGE_GROUPS["الأنظمة المتخصصة"]);
+
+// Groups 1–7 are the shared ERP workspace. A domain receives only the
+// specialized pages already declared for that domain, never every specialty.
 for (const system of systemDefinitions) {
-  const goodsPages = inventoryBusinessKeys.has(system.key) ? inventoryBusinessPages : [];
-  system.pages = [...new Set([...system.pages, ...sharedBusinessPages, ...goodsPages])];
+  const relevantSpecializedPages = system.pages.filter((page) => specializedPageNames.has(page));
+  if (system.key === "restaurant") relevantSpecializedPages.push("المنيو الإلكتروني");
+  system.pages = [...new Set([...relevantSpecializedPages, ...sharedBusinessPages])];
+}
+
+function defaultSystemPageLabels(systemKey: string): Record<string, string> {
+  if (systemKey === "cashier") return { "page:نظام الكاشير": "لوحة الكاشير" };
+  if (systemKey === "clothing-commerce") return { "page:نظام إدارة الملابس": "إدارة الملابس" };
+  return {};
 }
 
 export const DEFAULT_PLATFORM_CATALOG: PlatformCatalog = {
   pages: pageEntries,
   systems: systemDefinitions.map((system) => {
-    const pageIds = [...new Set([ "page:الرئيسية", "page:ملاحظاتي", ...system.pages.map(idForPage), ...allBuiltInPageIds ])];
+    const pageIds = [...new Set([ "page:الرئيسية", "page:ملاحظاتي", ...system.pages.map(idForPage) ])];
     const dashboardCards = system.pages.filter((page) => page !== system.target && page !== "مركز التقارير" && pageEntries.some((entry) => entry.targetPage === page)).slice(0, 6).map((page, index) => ({
       id: "default-" + system.key + "-" + index,
       label: page,
@@ -173,7 +177,7 @@ export const DEFAULT_PLATFORM_CATALOG: PlatformCatalog = {
       icon: ["▣", "↗", "◇", "▤", "⌂", "✦"][index % 6],
       enabled: true
     }));
-    return { key: system.key, name: system.name, targetPage: system.target, enabled: true, pageIds, dashboardCards };
+    return { key: system.key, name: system.name, targetPage: system.target, enabled: true, pageIds, pageLabels: defaultSystemPageLabels(system.key), dashboardCards };
   }),
   customDomains: [],
   appearance: { ...DEFAULT_PLATFORM_APPEARANCE },
@@ -229,22 +233,28 @@ export function normalisePlatformCatalog(value: unknown): PlatformCatalog {
       pages.push({ ...page, label: page.label.trim(), targetPage: target, kind: validExternal ? "external" : "internal", enabled: page.enabled !== false, sortOrder: Number.isFinite(Number(page.sortOrder)) ? Number(page.sortOrder) : pages.length, contentLabels: page.contentLabels && typeof page.contentLabels === "object" ? page.contentLabels : {} });
     }
   }
-  const activeBuiltInPageIds = [...new Set(pages
-    .filter((page) => !page.id.startsWith("custom-page:") && page.enabled !== false)
-    .map((page) => page.id))];
-  const normaliseAssignedPageIds = (candidate: unknown): string[] => [...new Set([
-    "page:الرئيسية",
-    ...activeBuiltInPageIds,
-    ...(Array.isArray(candidate)
-      ? candidate.filter((id): id is string => typeof id === "string" &&
-        (id === "page:الرئيسية" || pages.some((page) => page.id === id && page.enabled !== false)))
-      : [])
-  ])];
+  const normaliseAssignedPageIds = (candidate: unknown, allowedSpecializedPageIds?: string[]): string[] => {
+    const allowedSpecialized = allowedSpecializedPageIds ? new Set(allowedSpecializedPageIds) : null;
+    const enabledSharedPageIds = SHARED_BUSINESS_PAGE_IDS.filter((id) =>
+      pages.some((page) => page.id === id && page.enabled !== false)
+    );
+    const requestedIds = Array.isArray(candidate) ? candidate.filter((id): id is string => {
+      if (typeof id !== "string") return false;
+      const page = pages.find((entry) => entry.id === id);
+      if (!page || page.enabled === false) return false;
+      if (page.group === "الأنظمة المتخصصة" && allowedSpecialized && !allowedSpecialized.has(id)) return false;
+      return true;
+    }) : [];
+    return [...new Set(["page:الرئيسية", ...enabledSharedPageIds, ...requestedIds])];
+  };
   const systems = defaults.systems.map((item) => {
     const saved = savedSystems.find((entry) => entry && typeof entry === "object" && String((entry as PlatformSystem).key) === item.key) as Partial<PlatformSystem> | undefined;
-    if (!saved) { const identityLabels = defaultBusinessIdentityLabels(item.key); return { ...item, pageIds: normaliseAssignedPageIds(item.pageIds), businessNameLabel: identityLabels.name, businessSpecializationLabel: identityLabels.specialization, pageLabels: {} }; }
-    const pageIds = normaliseAssignedPageIds(Array.isArray(saved.pageIds) ? saved.pageIds : item.pageIds);
-    return { ...item, ...saved, key: item.key, targetPage: item.targetPage, pageIds, businessNameLabel: String(saved.businessNameLabel || defaultBusinessIdentityLabels(item.key).name).trim().slice(0, 60) || defaultBusinessIdentityLabels(item.key).name, businessSpecializationLabel: String(saved.businessSpecializationLabel || defaultBusinessIdentityLabels(item.key).specialization).trim().slice(0, 60) || defaultBusinessIdentityLabels(item.key).specialization, pageLabels: normalisePageLabels(saved.pageLabels, pageIds, pages), dashboardCards: Array.isArray(saved.dashboardCards) ? saved.dashboardCards.filter((card) => card && typeof card.id === "string" && typeof card.label === "string" && typeof card.targetPage === "string").map((card) => ({ ...card, icon: String(card.icon || "▣"), enabled: card.enabled !== false })) : item.dashboardCards };
+    const allowedSpecializedPageIds = item.pageIds.filter((id) => pages.some((page) => page.id === id && page.group === "الأنظمة المتخصصة"));
+    const pageIds = normaliseAssignedPageIds(Array.isArray(saved?.pageIds) ? saved.pageIds : item.pageIds, allowedSpecializedPageIds);
+    const identityLabels = defaultBusinessIdentityLabels(item.key);
+    const pageLabels = { ...(item.pageLabels || {}), ...normalisePageLabels(saved?.pageLabels, pageIds, pages) };
+    if (!saved) return { ...item, pageIds, businessNameLabel: identityLabels.name, businessSpecializationLabel: identityLabels.specialization, pageLabels };
+    return { ...item, ...saved, key: item.key, targetPage: item.targetPage, pageIds, businessNameLabel: String(saved.businessNameLabel || identityLabels.name).trim().slice(0, 60) || identityLabels.name, businessSpecializationLabel: String(saved.businessSpecializationLabel || identityLabels.specialization).trim().slice(0, 60) || identityLabels.specialization, pageLabels, dashboardCards: Array.isArray(saved.dashboardCards) ? saved.dashboardCards.filter((card) => card && typeof card.id === "string" && typeof card.label === "string" && typeof card.targetPage === "string").map((card) => ({ ...card, icon: String(card.icon || "▣"), enabled: card.enabled !== false })) : item.dashboardCards };
   });
   for (const raw of savedSystems) {
     if (!raw || typeof raw !== "object") continue;
@@ -318,8 +328,8 @@ export function pageLabelForDomain(catalogValue: unknown, domainKey: string, cus
 /** Remove one existing page from a single system without changing the page itself. */
 export function removePageFromSystem(catalogValue: unknown, systemKey: string, pageId: string): PlatformCatalog {
   const catalog = normalisePlatformCatalog(catalogValue);
-  // Standard ERP pages stay available in every activity; only owner-created pages can be scoped away.
-  if (!pageId.startsWith("custom-page:") && catalog.pages.some((page) => page.id === pageId)) return catalog;
+  // Shared ERP pages remain available in every activity; specialized pages can be scoped per domain.
+  if (SHARED_BUSINESS_PAGE_IDS.includes(pageId) || pageId === "page:الرئيسية") return catalog;
   return {
     ...catalog,
     systems: catalog.systems.map((system) => {
