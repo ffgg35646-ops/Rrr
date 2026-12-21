@@ -5079,7 +5079,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       for (const [key, group] of grouped) {
         const payoutId = String(operation.id) + "-" + key.replace(/[^a-zA-Z0-9_-]/g, "").slice(-16);
         const paidState = applyShopOperation(state, { id: payoutId, type: "expense.create", createdAt: opDate, payload: {
-          kind: "مصروف", category: "عمولات", amount: group.amount, account, accountCode: "5309",
+          kind: "مصروف", category: "عمولات", amount: group.amount, account, accountCode: "5310",
           treasuryId, branchId, date: String(payload.date || today()), payer: group.name,
           createdBy: String(payload.paidBy || ""), note: "صرف عمولات " + group.name + " · " + group.ids.length + " استحقاق"
         } });
@@ -5117,7 +5117,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         groups.set(employee.id, group);
       });
       for (const [employeeId, group] of groups) {
-        let payroll = state.hrms.payroll.find(row => row.employeeId === employeeId && row.month === month);
+        ensureFinanceAccount(state, "53", "مصروفات إدارية وعمومية", "5");\n        ensureFinanceAccount(state, "5310", "مصروف العمولات", "53");\n        let payroll = state.hrms.payroll.find(row => row.employeeId === employeeId && row.month === month);
         if (!payroll) {
           const basic = Number(group.employee.basicSalary || 0);
           payroll = { id: "commission-payroll:" + employeeId + ":" + month, employeeId, month, basic, allowances: 0, deductions: 0, gross: basic, net: basic, paidAmount: 0, status: "مسودة", salaryItems: [{ id: "basic-" + employeeId, name: "الراتب الأساسي", kind: "earning", amount: basic }] };
@@ -5126,7 +5126,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (["معتمد", "مدفوع", "مدفوع جزئيًا"].includes(String(payroll.status || ""))) throw new Error("مسير الراتب معتمد أو مدفوع؛ لا يمكن إضافة عمولة إليه.");
         const salaryItems = Array.isArray(payroll.salaryItems) ? payroll.salaryItems : [];
         const amount = group.amount;
-        salaryItems.push({ id: String(operation.id) + "-" + employeeId, name: "عمولات مبيعات", kind: "earning", amount, accountCode: "4101" });
+        salaryItems.push({ id: String(operation.id) + "-" + employeeId, name: "عمولات مبيعات", kind: "earning", amount, accountCode: "5310" });
         payroll.salaryItems = salaryItems;
         payroll.gross = Math.round((Number(payroll.gross || payroll.basic || 0) + amount) * 100) / 100;
         payroll.net = Math.round((Number(payroll.net || payroll.basic || 0) + amount) * 100) / 100;
