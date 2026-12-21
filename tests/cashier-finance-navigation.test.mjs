@@ -12,12 +12,13 @@ const [app, workspace, styles, catalogue, shopData] = await Promise.all([
 
 test("cashier route opens POS and scanner resolves product, variant, unit and scale barcodes", () => {
   assert.ok(workspace.includes('if (page === "نظام الكاشير") return <Stable.PosScreen />'));
-  assert.ok(workspace.includes("const scanPosBarcode = (raw: string)"));
-  assert.ok(workspace.includes("parseScaleBarcode(barcode, getPrintProfile())"));
-  assert.ok(workspace.includes("unit.barcode === barcode"));
-  assert.ok(workspace.includes("variant.bar === barcode"));
-  assert.ok(workspace.includes("item.bar === barcode"));
-  assert.ok(workspace.includes("setUnknownBarcode(barcode)"));
+  assert.ok(workspace.includes("const scanPosBarcode = (rawValue: string)"));
+  assert.ok(workspace.includes("parseScaleBarcode(code, scaleSettings as Parameters<typeof parseScaleBarcode>[1])"));
+  assert.ok(workspace.includes("...getPrintProfile()"));
+  assert.ok(workspace.includes("entry.unit.barcode"));
+  assert.ok(workspace.includes("entry.variant.bar"));
+  assert.ok(workspace.includes("String(item.bar || "") === code"));
+  assert.ok(workspace.includes("setUnknownBarcode(code)"));
 });
 test("supplier list and add-supplier page are in purchases navigation with legacy role aliases", () => {
   assert.match(app, /"المشتريات": \[[^\]]*"الموردون"[^\]]*"إضافة مورد"/);
