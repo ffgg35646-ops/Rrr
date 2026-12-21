@@ -34,7 +34,8 @@ test("custom-domain matching ignores letter case and surrounding whitespace", ()
 
   const assigned = pagesForDomain(catalog, "custom", " repair center ");
   assert.equal(assigned.has("custom-page:one"), true);
-  assert.equal([...new Set(DEFAULT_PLATFORM_CATALOG.pages.map(page => page.id))].every(pageId => assigned.has(pageId)), true);
+  assert.equal(SHARED_BUSINESS_PAGE_IDS.every(pageId => assigned.has(pageId)), true);
+  assert.equal(assigned.has("page:نظام إدارة حجز الطيران"), false);
 });
 
 test("duplicate custom-domain names keep the first owner's custom-page assignment", () => {
