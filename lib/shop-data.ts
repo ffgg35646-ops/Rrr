@@ -5017,6 +5017,13 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const calcType = String(input.calcType || "sale_percent");
       const value = Number(input.value);
       if (!["sale_percent", "profit_percent", "fixed_item", "fixed_invoice"].includes(calcType) || !Number.isFinite(value) || value < 0 || (calcType.includes("percent") && value > 100)) throw new Error("نوع العمولة أو قيمتها غير صحيحة.");
+      const tiers = Array.isArray(input.tiers) ? input.tiers as Array<Record<string, unknown>> : [];
+      if (tiers.length && (!calcType.includes("percent") || tiers.length > 10 || tiers[tiers.length - 1].upTo !== null ||
+        tiers.some((tier, index) => !Number.isFinite(Number(tier.rate)) || Number(tier.rate) < 0 || Number(tier.rate) > 100 ||
+          (index < tiers.length - 1 && (!Number.isFinite(Number(tier.upTo)) || Number(tier.upTo) <= 0 ||
+            (index > 0 && Number(tier.upTo) <= Number(tiers[index - 1].upTo))))))) {
+        throw new Error("شرائح العمولة غير صحيحة؛ يجب أن تكون الحدود تصاعدية وتنتهي بشريحة مفتوحة.");
+      }
       const scope = String(input.scope || "all");
       if (!["all", "category", "item"].includes(scope) || (scope === "category" && !state.categories.includes(String(input.targetId || ""))) || (scope === "item" && !state.items.some(item => item.id === String(input.targetId || "")))) throw new Error("نطاق قاعدة العمولة غير صحيح.");
       const branchId = String(input.branchId || "");
