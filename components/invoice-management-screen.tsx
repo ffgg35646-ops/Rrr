@@ -697,7 +697,7 @@ export default function InvoiceManagementScreen(props: Props) {
     const firstVariant = firstItem.variants?.find((variant) => !variant.off);
     const selectedTax = taxRates.find((tax) => tax.id === (firstItem.taxId || defaultTaxId));
     const firstPrice = name === "المشتريات"
-      ? Number(firstItem.cost || 0)
+      ? Number(firstVariant?.cost ?? firstItem.cost ?? 0)
       : Number(firstVariant?.price ?? firstItem.price ?? 0);
     const firstCost = Number(firstVariant?.cost ?? firstItem.cost ?? 0);
     const firstLine: DraftLine = {
