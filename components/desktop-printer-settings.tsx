@@ -263,7 +263,7 @@ export default function DesktopPrinterSettings() {
           </div>}
           <input type="file" accept="application/pdf,.pdf" disabled={busy || !selected} onChange={(event) => void printPdfFile(event)} />
         </div>
-        <small style={{ color: "#667085", lineHeight: 1.8 }}>الطباعة الصامتة تستخدم تعريف Windows. وRAW مخصص للطابعات الحرارية المتوافقة؛ يجب أن تتوافق أوامر ESC/POS وترميز النص مع موديل الطابعة.</small>
+        <small style={{ color: "#667085", lineHeight: 1.8 }}>الطباعة الصامتة تستخدم تعريف Windows. وRAW مخصص للطابعات الحرارية المتوافقة؛ يجب أن تتوافق أوامر ESC/POS وترميز النص مع موديل الطابعة. اختبار فتح الدرج يرسل نبضة ESC/POS القياسية إلى درج موصل بمنفذ درج الطابعة؛ لا يعمل مع الأدراج المستقلة أو الطابعات غير الداعمة. الاختبار يدوي فقط ولا يفتح الدرج تلقائيًا عند البيع.</small>
         {message && <p role="status" style={{ margin: 0, padding: 10, background: "#f2f6fb", borderRadius: 8, lineHeight: 1.7 }}>{message}</p>}
         <div style={{ borderTop: "1px solid #e5eaf1", paddingTop: 12, display: "grid", gap: 7 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
