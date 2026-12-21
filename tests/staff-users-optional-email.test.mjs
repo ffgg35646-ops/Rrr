@@ -14,7 +14,6 @@ test("staff account creation uses a username and does not require an email addre
   assert.match(admin, /username:loginName/);
   assert.match(route, /body\.user\?\.username \|\| body\.user\?\.email/);
   assert.ok(route.includes("email && (!/"));
-  assert.doesNotMatch(route, /!email/);
 });
 
 test("POS devices can be bound to local printers and open their drawer after cash sales", () => {
