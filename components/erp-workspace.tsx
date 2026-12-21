@@ -2,7 +2,8 @@
 
 import SystemAdminScreen from "@/components/system-admin-screen";
 import { getUserFacingError } from "@/lib/user-facing-error";
-import { printDocument, saveDocumentPdf, setPrintAuthToken } from "@/lib/desktop-print";
+import { getPrintProfile, printDocument, saveDocumentPdf, setPrintAuthToken } from "@/lib/desktop-print";
+import { parseScaleBarcode } from "@/lib/barcode";
 import DigitalCommerceScreen from "@/components/digital-commerce-screen";
 import CommerceOperationsScreen from "@/components/clothing-commerce-screen";
 import ManagementWorkspaces from "@/components/management-workspaces-screen";
@@ -2915,21 +2916,21 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       : receipt?.pay === -1 ? "آجل"
       : receipt?.pay !== null && receipt?.pay !== undefined ? ["الخزينة", "البنك", "المحفظة"][receipt.pay] || "غير محدد"
       : "غير محدد";
-    const addItem = (item: ShopItem, variant?: NonNullable<ShopItem["variants"]>[number]) => {
-      const weighedQuantity = businessDomainKey === "supermarket" && scaleWeight !== null ? scaleWeight : 1;
+    const addItem = (item: ShopItem, variant?: NonNullable<ShopItem["variants"]>[number], scannedScale?: { quantity: number; price?: number }) => {
+      const weighedQuantity = scannedScale?.quantity ?? (businessDomainKey === "supermarket" && scaleWeight !== null ? scaleWeight : 1);
       const variantId = variant?.id;
       const currentQuantity = cart.lines.filter((line) => line.itemId === item.id && String(line.variantId || "") === String(variantId || "")).reduce((sum, line) => sum + line.q, 0);
       const available = variant ? Number(variant.stock[branchId] || 0) : Number(item.stock[branchId] || 0);
       if (item.kind !== "service" && available <= currentQuantity) return feedback("الكمية غير متاحة لهذا المقاس واللون في الفرع المحدد.", "error");
-      const basePrice = variant?.price ?? item.price;
+      const basePrice = scannedScale?.price ?? variant?.price ?? item.price;
       const todayKey = today();
-      const promotion = (businessDomainKey ? snapshot.clothingPromotions.filter((offer) => String(offer.sourceSystem || "clothing") === businessDomainKey) : []).filter((offer) => offer.active && offer.startsAt <= todayKey && offer.endsAt >= todayKey &&
+      const promotion = scannedScale?.price !== undefined ? undefined : (businessDomainKey ? snapshot.clothingPromotions.filter((offer) => String(offer.sourceSystem || "clothing") === businessDomainKey) : []).filter((offer) => offer.active && offer.startsAt <= todayKey && offer.endsAt >= todayKey &&
         (offer.target === "all" || (offer.target === "category" && offer.targetId === item.cat) || (offer.target === "item" && offer.targetId === item.id)))
         .sort((a, b) => (b.kind === "p" ? basePrice * b.value / 100 : b.value) - (a.kind === "p" ? basePrice * a.value / 100 : a.value))[0];
-      const salePrice = promotion ? Math.max(0, basePrice - (promotion.kind === "p" ? basePrice * promotion.value / 100 : promotion.value)) : basePrice;
+      const salePrice = scannedScale?.price !== undefined ? scannedScale.price : promotion ? Math.max(0, basePrice - (promotion.kind === "p" ? basePrice * promotion.value / 100 : promotion.value)) : basePrice;
       const index = cart.lines.findIndex((line) => line.itemId === item.id && String(line.variantId || "") === String(variantId || ""));
       const lines = cart.lines.slice();
-      if (index >= 0) lines[index] = { ...lines[index], q: businessDomainKey === "supermarket" && scaleWeight !== null ? weighedQuantity : lines[index].q + 1 };
+      if (index >= 0) lines[index] = { ...lines[index], q: lines[index].q + weighedQuantity, ...(scannedScale?.price !== undefined ? { p: salePrice } : {}) };
       else {
         const taxId = item.taxId || defaultPosTaxId;
         const tax = posTaxRates.find((entry) => entry.id === taxId);
