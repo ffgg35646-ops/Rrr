@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getBusinessTerminology, getBusinessTerminologyOverrides, shouldShowPointOfSale } from "../lib/business-terminology.ts";
+import { getBusinessNavigationLabel, getBusinessTerminology, getBusinessTerminologyOverrides, shouldShowPointOfSale } from "../lib/business-terminology.ts";
 
 test("business terminology replaces generic customer, item and invoice words by activity", () => {
   const clinic = getBusinessTerminologyOverrides("clinic");
@@ -77,7 +77,10 @@ test("all 36 activities use their exact workspace labels and hide POS only for n
     assert.equal(terms.pointOfSale, pos, key + " POS label");
     assert.equal(terms.customersScreen, customers, key + " customers label");
     assert.equal(terms.productsScreen, products, key + " products label");
+    assert.notEqual(terms.productsScreen, terms.inventoryScreen, key + " products and stock must have different labels");
     assert.equal(terms.shiftsScreen, shifts, key + " shifts label");
+    const navigationLabels = [getBusinessNavigationLabel(key, "إضافة فاتورة", "إضافة فاتورة"), getBusinessNavigationLabel(key, "المبيعات", "المبيعات"), getBusinessNavigationLabel(key, "مرتجع مبيعات", "مرتجع مبيعات"), ...(pos === null ? [] : [getBusinessNavigationLabel(key, "نقاط البيع", "نقاط البيع")]), getBusinessNavigationLabel(key, "العملاء", "العملاء"), getBusinessNavigationLabel(key, "المنتجات", "المنتجات"), getBusinessNavigationLabel(key, "المخزون", "المخزون"), getBusinessNavigationLabel(key, "الورديات", "الورديات")];
+    assert.equal(new Set(navigationLabels).size, navigationLabels.length, key + " must not repeat a navigation label across different screens");
     assert.equal(shouldShowPointOfSale(key), pos !== null, key + " POS visibility");
   }
 });
@@ -89,4 +92,11 @@ test("custom and unlisted activities fall back to the 36th other-business termin
   assert.equal(custom.customersScreen, "العملاء");
   assert.equal(custom.productsScreen, "المنتجات / الخدمات");
   assert.equal(custom.shiftsScreen, "الورديات");
+});
+
+
+test("custom activity has distinct product and stock navigation labels", () => {
+  assert.equal(getBusinessNavigationLabel("custom", "المنتجات", "المنتجات"), "المنتجات / الخدمات");
+  assert.equal(getBusinessNavigationLabel("custom", "المخزون", "المخزون"), "حركة المخزون والأرصدة");
+  assert.equal(getBusinessNavigationLabel("custom", "الإعدادات", "الإعدادات"), "الإعدادات");
 });
