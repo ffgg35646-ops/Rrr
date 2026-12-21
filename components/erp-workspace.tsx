@@ -3568,7 +3568,8 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         <div className="erp-toolbar">{tabs.map(([key, label]) => <Action key={key} type="button" kind={tab === key ? "primary" : "secondary"} onClick={() => setTab(key)}>{label}</Action>)}</div>
         {tab === "products" && <>
           <div className="erp-toolbar"><Field label="بحث أو مسح باركود"><TextInput value={search} onChange={(event) => { setSearch(event.target.value); setUnknownInventoryBarcode(""); }} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); checkInventoryBarcode(); } }} placeholder="امسح باركود الصنف أو الوحدة أو المقاس ثم Enter..." /></Field></div>
-          {unknownInventoryBarcode && <div role="alert" className="erp-message error">الباركود {unknownInventoryBarcode} غير مسجل. أضف الصنف من نموذج إدارة المنتجات.</div>}\n        <DataTable headers={["الكود","المنتج","النوع","القسم","سعر البيع","إجمالي الرصيد","حالة المخزون"]}>
+          {unknownInventoryBarcode && <div role="alert" className="erp-message error">الباركود {unknownInventoryBarcode} غير مسجل. أضف الصنف من نموذج إدارة المنتجات.</div>}
+        <DataTable headers={["الكود","المنتج","النوع","القسم","سعر البيع","إجمالي الرصيد","حالة المخزون"]}>
             {filtered.map((item) => <tr key={item.id}><td>{item.code}</td><td>{item.n}</td><td>{item.kind === "service" ? "خدمة" : item.kind === "composite" ? "منتج مجمع" : "مخزني"}</td><td>{item.cat ? categoryDisplay(snapshot, item.cat) : "—"}</td><td>{formatMoney(item.price)}</td><td>{item.kind === "service" ? "—" : getItemStock(item)}</td><td>{item.kind === "service" ? "غير مخزني" : getItemStock(item) <= Number(item.min || 0) ? "منخفض" : "متاح"}</td></tr>)}
             {!filtered.length && <Empty />}
           </DataTable>
