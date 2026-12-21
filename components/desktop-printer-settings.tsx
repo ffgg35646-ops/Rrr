@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ChangeEvent } from "react";
-import { getSavedPrinterName, savePrinterName } from "@/lib/desktop-print";
+import { getSavedPrinterName, getPrintProfile, savePrinterName } from "@/lib/desktop-print";
 
 type PosDevice = { id: string; name: string; active?: boolean };
 type PrinterInfo = { name: string; displayName: string; description?: string; isDefault: boolean; status?: number };
@@ -18,6 +18,9 @@ type Bridge = {
   saveCurrentPagePdf?: () => Promise<{ ok: boolean; canceled?: boolean; error?: string; filePath?: string }>;
   printRaw?: (payload: { printerName?: string; dataBase64: string }) => Promise<{ ok: boolean; error?: string }>;
   openCashDrawer?: (payload: { printerName?: string; pin?: 0 | 1; onTime?: number; offTime?: number }) => Promise<{ ok: boolean; error?: string; code?: string }>;
+  getPrintQueue?: () => Promise<{ pending: Array<{id:string;printerName:string;purpose:string;queuedAt:string;attempts:number;lastError:string}>; recent: Array<Record<string,unknown>> }>;
+  retryPrintJob?: (jobId:string) => Promise<{ok:boolean;error?:string}>;
+  removePrintJob?: (jobId:string) => Promise<{ok:boolean;error?:string}>;
   getAppVersion?: () => Promise<string>;
   getLogs?: () => Promise<DesktopLogEntry[]>;
   onLog?: (callback: (entry: DesktopLogEntry) => void) => () => void;
@@ -34,6 +37,95 @@ function base64(bytes: Uint8Array): string {
   return window.btoa(binary);
 }
 
+
+function QzTrayWebSettings() {
+  const [printers, setPrinters] = useState<string[]>([]);
+  const [connected, setConnected] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("نسخة الويب تتصل بالطابعات عبر QZ Tray المثبت محليًا على Windows.");
+  const [status, setStatus] = useState("");
+  const [queue, setQueue] = useState<{ pending: Array<{id:string;printerName:string;purpose:string;queuedAt:string;attempts:number;lastError:string}>; recent: Array<Record<string,unknown>> }>({ pending: [], recent: [] });
+  const [profile, setProfile] = useState(() => getPrintProfile());
+  const [lastPrinterCheck, setLastPrinterCheck] = useState("");
+  useEffect(() => {
+    const updateQueue = async () => {
+      try { const { getWebPrintQueue } = await import("@/lib/qz-web-print"); setQueue(getWebPrintQueue()); } catch {}
+    };
+    const onStatus = (event: Event) => {
+      const detail = (event as CustomEvent<Record<string, unknown>>).detail || {};
+      setConnected(Boolean(detail.connected)); setStatus(String(detail.message || detail.statusText || ""));
+    };
+    const onQueue = () => { void updateQueue(); };
+    window.addEventListener("rrr:qz-status", onStatus);
+    window.addEventListener("rrr:qz-queue-update", onQueue);
+    void updateQueue();
+    return () => {
+      window.removeEventListener("rrr:qz-status", onStatus);
+      window.removeEventListener("rrr:qz-queue-update", onQueue);
+    };
+  }, []);
+  function saveProfile<K extends keyof typeof profile>(key: K, value: (typeof profile)[K]) {
+    const next = { ...profile, [key]: value }; setProfile(next);
+    try { window.localStorage.setItem("rrr.print-profile.v1", JSON.stringify(next)); setMessage("تم حفظ ربط طابعات الويب على هذا المتصفح."); }
+    catch { setMessage("تعذر حفظ إعدادات الطباعة على هذا المتصفح."); }
+  }
+  async function connect() {
+    setBusy(true); setMessage("جارٍ الاتصال بـ QZ Tray وفحص الطابعات...");
+    try {
+      const { connectQzTray } = await import("@/lib/qz-web-print");
+      const result = await connectQzTray();
+      setPrinters(result.printers || []); setConnected(result.connected); setLastPrinterCheck(new Date().toLocaleTimeString());
+      setMessage(result.connected ? "تم الاتصال. اختر طابعة مستقلة لكل نوع مستند واحفظ الإعدادات." : (result.error || "تعذر الاتصال بـ QZ Tray."));
+    } catch (error) { setMessage(error instanceof Error ? error.message : "تعذر الاتصال بـ QZ Tray."); }
+    finally { setBusy(false); }
+  }
+  async function retry(jobId: string) {
+    const { retryWebPrintJob, getWebPrintQueue } = await import("@/lib/qz-web-print");
+    retryWebPrintJob(jobId); setQueue(getWebPrintQueue());
+  }
+  async function remove(jobId: string) {
+    const { removeWebPrintJob, getWebPrintQueue } = await import("@/lib/qz-web-print");
+    removeWebPrintJob(jobId); setQueue(getWebPrintQueue());
+  }
+  return <section dir="rtl" style={{display:"grid",gap:14,color:"#273449"}}>
+    <div style={{display:"flex",justifyContent:"space-between",gap:10,flexWrap:"wrap",alignItems:"center"}}>
+      <div><b>الطباعة المباشرة من الويب</b><div style={{fontSize:12,color:"#667085",marginTop:4}}>تتطلب تثبيت QZ Tray على جهاز Windows وشهادة توقيع موثوقة على الخادم.</div></div>
+      <span style={{padding:"6px 10px",borderRadius:18,background:connected?"#eaf7ef":"#fff4e5",color:connected?"#176b3a":"#8a4b08",fontSize:12}}>{connected?"متصل بـ QZ Tray":"غير متصل"}</span>
+    </div>
+    <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+      <button type="button" disabled={busy} onClick={()=>void connect()} style={{border:0,borderRadius:8,background:"#3b3396",color:"#fff",padding:"10px 14px",cursor:"pointer"}}>{busy?"جارٍ الاتصال...":"اتصال / تحديث الطابعات"}</button>
+      <a href="https://qz.io/download/?os=windows" target="_blank" rel="noreferrer" style={{borderRadius:8,background:"#eef2ff",color:"#37308e",padding:"10px 14px",textDecoration:"none"}}>تحميل QZ Tray الرسمي</a>
+    </div>
+    <small style={{color:"#667085"}}>آخر فحص: {lastPrinterCheck || "لم يبدأ بعد"}{status ? " · " + status : ""}</small>
+    <div style={{display:"grid",gap:9}}>
+      {([
+        ["receiptPrinter","طابعة إيصالات البيع"],["a4Printer","طابعة الفواتير ومستندات A4"],
+        ["labelPrinter","طابعة ملصقات الباركود"],["kitchenPrinter","طابعة المطبخ"]
+      ] as Array<[keyof typeof profile,string]>).map(([key,label])=><label key={key} style={{display:"grid",gap:5}}>{label}
+        <select value={String(profile[key]||"")} onChange={event=>saveProfile(key,event.target.value)} disabled={!connected} style={{width:"100%",padding:10,border:"1px solid #cbd5e1",borderRadius:8,background:"#fff"}}>
+          <option value="">اختر الطابعة المحددة</option>{printers.map(name=><option key={name} value={name}>{name}</option>)}
+        </select>
+      </label>)}
+    </div>
+    <div style={{borderTop:"1px solid #e5eaf1",paddingTop:12,display:"grid",gap:8}}>
+      <b>قائمة انتظار الويب ({queue.pending.length})</b>
+      {!queue.pending.length && <small style={{color:"#667085"}}>لا توجد مهام معلقة.</small>}
+      {queue.pending.map(job=><div key={job.id} style={{border:"1px solid #e5eaf1",borderRadius:8,padding:10,display:"grid",gap:6}}>
+        <div style={{display:"flex",justifyContent:"space-between",gap:8,flexWrap:"wrap"}}><b>{job.printerName}</b><small>{job.purpose} · {job.attempts} محاولات</small></div>
+        {job.lastError && <small style={{color:"#a33"}}>{job.lastError}</small>}
+        <div style={{display:"flex",gap:8}}>
+          <button type="button" onClick={()=>void retry(job.id)} style={{border:0,borderRadius:7,padding:"7px 10px",background:"#eef2ff",color:"#37308e"}}>إعادة المحاولة</button>
+          <button type="button" onClick={()=>void remove(job.id)} style={{border:0,borderRadius:7,padding:"7px 10px",background:"#fff1f0",color:"#a33"}}>حذف المهمة</button>
+        </div>
+      </div>)}
+    </div>
+    <div style={{padding:10,background:"#f7f8fa",borderRadius:8,lineHeight:1.8,fontSize:12}}>
+      عند فصل الطابعة تبقى المهمة محفوظة في هذا المتصفح وتُعاد المحاولة. لن يستبدل النظام الطابعة المحددة تلقائيًا. شهادة التوقيع ليست مضمنة في الكود؛ يجب إضافة شهادة المؤسسة والمفتاح الخاص إلى إعدادات الخادم.
+    </div>
+    {message && <p role="status" style={{margin:0,padding:10,background:"#f2f6fb",borderRadius:8,lineHeight:1.7}}>{message}</p>}
+  </section>;
+}
+
 export default function DesktopPrinterSettings({ posDevices = [] }: { posDevices?: PosDevice[] }) {
   const [desktop, setDesktop] = useState(false);
   const [open, setOpen] = useState(false);
@@ -43,6 +135,7 @@ export default function DesktopPrinterSettings({ posDevices = [] }: { posDevices
   const [message, setMessage] = useState("");
   const [version, setVersion] = useState("");
   const [logs, setLogs] = useState<DesktopLogEntry[]>([]);
+  const [printQueue, setPrintQueue] = useState<{pending:Array<{id:string;printerName:string;purpose:string;queuedAt:string;attempts:number;lastError:string}>;recent:Array<Record<string,unknown>>}>({pending:[],recent:[]});
   const [devicePrinters, setDevicePrinters] = useState<Record<string, string>>({});
   const [pdfPaperSize, setPdfPaperSize] = useState("auto");
   const [customWidth, setCustomWidth] = useState("80000");
@@ -234,7 +327,7 @@ export default function DesktopPrinterSettings({ posDevices = [] }: { posDevices
     }
   }
 
-  if (!desktop) return null;
+  if (!desktop) return <QzTrayWebSettings />;
 
   return <>
     <button type="button" className="sync-button" onClick={() => { setOpen(true); void refresh(); }}>الطابعات والطباعة</button>
@@ -248,6 +341,20 @@ export default function DesktopPrinterSettings({ posDevices = [] }: { posDevices
           <button type="button" onClick={() => setOpen(false)} aria-label="إغلاق" style={{ border: 0, background: "#eef2f7", borderRadius: 8, padding: "7px 12px", cursor: "pointer" }}>✕</button>
         </div>
         <div style={{ display: "grid", gap: 7 }}>
+
+        <div style={{borderTop:"1px solid #e5eaf1",paddingTop:13,display:"grid",gap:8}}>
+          <b>قائمة انتظار الطباعة ({printQueue.pending.length})</b>
+          <small style={{color:"#667085"}}>المهام محفوظة على هذا الكمبيوتر وتُعاد محاولتها تلقائيًا دون تغيير الطابعة المحددة.</small>
+          {!printQueue.pending.length && <small style={{color:"#667085"}}>لا توجد مهام معلقة.</small>}
+          {printQueue.pending.map(job=><div key={job.id} style={{border:"1px solid #e5eaf1",borderRadius:8,padding:9,display:"grid",gap:5}}>
+            <div style={{display:"flex",justifyContent:"space-between",gap:8,flexWrap:"wrap"}}><b>{job.printerName}</b><small>{job.purpose} · محاولات: {job.attempts}</small></div>
+            {job.lastError && <small style={{color:"#a33"}}>{job.lastError}</small>}
+            <div style={{display:"flex",gap:7}}>
+              <button type="button" onClick={()=>void api()?.retryPrintJob?.(job.id).then(()=>api()?.getPrintQueue?.().then(setPrintQueue))} style={{border:0,borderRadius:7,padding:"6px 10px",background:"#eef2ff",color:"#37308e"}}>إعادة المحاولة</button>
+              <button type="button" onClick={()=>void api()?.removePrintJob?.(job.id).then(()=>api()?.getPrintQueue?.().then(setPrintQueue))} style={{border:0,borderRadius:7,padding:"6px 10px",background:"#fff1f0",color:"#a33"}}>حذف المهمة</button>
+            </div>
+          </div>)}
+        </div>
           <label htmlFor="rrr-printer-select">الطابعة الافتراضية للمستندات</label>
           <select id="rrr-printer-select" value={selected} onChange={(event) => { setSelected(event.target.value); savePrinterName(event.target.value); }} style={{ width: "100%", padding: 12, border: "1px solid #cbd5e1", borderRadius: 8, background: "#fff" }}>
             <option value="">{printers.length ? "اختر الطابعة يدويًا" : "لا توجد طابعات"}</option>
