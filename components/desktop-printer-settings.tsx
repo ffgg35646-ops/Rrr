@@ -6,15 +6,15 @@ import { getSavedPrinterName, getPrintProfile, savePrinterName } from "@/lib/des
 type PosDevice = { id: string; name: string; active?: boolean };
 type PrinterInfo = { name: string; displayName: string; description?: string; isDefault: boolean; status?: number };
 type DesktopLogEntry = { at: string; level: string; message: string; details?: unknown };
-type PrintProfile = { receiptPrinter:string; a4Printer:string; labelPrinter:string; kitchenPrinter:string; paper:"58"|"80"|"A4"; copies:string; autoPrint:boolean; preview:boolean; shopName:string; address:string; phone:string; taxNumber:string; footer:string; returnPolicy:string; fontFamily:string; fontSize:string; rtl:boolean; drawerAuto:boolean; drawerManual:boolean; autoCut:boolean; labelSize:"38x25"|"40x25"|"50x25"|"custom"; labelWidth:string; labelHeight:string; labelExpiry:boolean };
+type PrintProfile = { receiptPrinter:string; a4Printer:string; labelPrinter:string; kitchenPrinter:string; paper:"58"|"80"|"A4"; copies:string; marginTop:string; marginBottom:string; marginLeft:string; marginRight:string; autoPrint:boolean; preview:boolean; shopName:string; address:string; phone:string; taxNumber:string; footer:string; returnPolicy:string; fontFamily:string; fontSize:string; rtl:boolean; qrFooter:boolean; drawerAuto:boolean; drawerManual:boolean; autoCut:boolean; labelSize:"38x25"|"40x25"|"50x25"|"custom"; labelWidth:string; labelHeight:string; labelExpiry:boolean; labelExpiryDate:string };
 const PROFILE_KEY = "rrr.print-profile.v1";
-const DEFAULT_PROFILE:PrintProfile = {receiptPrinter:"",a4Printer:"",labelPrinter:"",kitchenPrinter:"",paper:"80",copies:"1",autoPrint:true,preview:false,shopName:"",address:"",phone:"",taxNumber:"",footer:"شكرًا لتعاملكم معنا",returnPolicy:"",fontFamily:"Arial",fontSize:"12",rtl:true,drawerAuto:false,drawerManual:true,autoCut:true,labelSize:"40x25",labelWidth:"40",labelHeight:"25",labelExpiry:false};
+const DEFAULT_PROFILE:PrintProfile = {receiptPrinter:"",a4Printer:"",labelPrinter:"",kitchenPrinter:"",paper:"80",copies:"1",marginTop:"2",marginBottom:"2",marginLeft:"2",marginRight:"2",autoPrint:true,preview:false,shopName:"",address:"",phone:"",taxNumber:"",footer:"شكرًا لتعاملكم معنا",returnPolicy:"",fontFamily:"Arial",fontSize:"12",rtl:true,qrFooter:false,drawerAuto:false,drawerManual:true,autoCut:true,labelSize:"40x25",labelWidth:"40",labelHeight:"25",labelExpiry:false,labelExpiryDate:""};
 function printerState(status=0) { const v=Number(status)||0; if(v&16)return "الورق خلص"; if(v&8)return "انحشار ورق"; if(v&128)return "غير متصلة"; if(v&2)return "خطأ"; if(v&1)return "متوقفة مؤقتًا"; if(v&4194304)return "الغطاء مفتوح"; return "متصلة"; }
 type Bridge = {
   offlineOnly?: boolean;
   getPrinters?: () => Promise<PrinterInfo[]>;
-  printCurrentPage?: (options?: { printerName?: string; silent?: boolean }) => Promise<{ ok: boolean; error?: string; code?: string }>;
-  printPdf?: (payload: { printerName?: string; dataBase64: string; paperSize?: string | { width: number; height: number }; loadTimeoutMs?: number }) => Promise<{ ok: boolean; error?: string; code?: string; pageWidthMicrons?: number; pageHeightMicrons?: number }>;
+  printCurrentPage?: (options?: { printerName?: string; silent?: boolean; purpose?: string; settings?: PrintProfile }) => Promise<{ ok: boolean; error?: string; code?: string; queued?: boolean; jobId?: string }>;
+  printPdf?: (payload: { printerName?: string; dataBase64: string; paperSize?: string | { width: number; height: number }; loadTimeoutMs?: number; purpose?: string; settings?: PrintProfile }) => Promise<{ ok: boolean; error?: string; code?: string; pageWidthMicrons?: number; pageHeightMicrons?: number }>;
   saveCurrentPagePdf?: () => Promise<{ ok: boolean; canceled?: boolean; error?: string; filePath?: string }>;
   printRaw?: (payload: { printerName?: string; dataBase64: string }) => Promise<{ ok: boolean; error?: string }>;
   openCashDrawer?: (payload: { printerName?: string; pin?: 0 | 1; onTime?: number; offTime?: number }) => Promise<{ ok: boolean; error?: string; code?: string }>;
@@ -217,7 +217,7 @@ export default function DesktopPrinterSettings({ posDevices = [] }: { posDevices
       const items = await bridge.getPrinters();
       setPrinters(items);
       const saved = getSavedPrinterName();
-      setSelected(items.some((item) => item.name === saved) ? saved : (items.find((item) => item.isDefault)?.name || items[0]?.name || ""));
+      setSelected(items.some((item) => item.name === saved) ? saved : "");
       if (!items.length) setMessage("لا توجد طابعات مثبتة على هذا الكمبيوتر.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "تعذر قراءة قائمة الطابعات.");
@@ -391,7 +391,11 @@ export default function DesktopPrinterSettings({ posDevices = [] }: { posDevices
             <label>نوع الخط<select value={profile.fontFamily} onChange={e=>updateProfile("fontFamily",e.target.value)}><option>Arial</option><option>Tahoma</option><option>Segoe UI</option></select></label>
             <label>حجم الخط<input type="number" min="8" max="24" value={profile.fontSize} onChange={e=>updateProfile("fontSize",e.target.value)}/></label>
           </div>
-          {([["autoPrint","طباعة تلقائية بعد الحفظ"],["preview","معاينة قبل الطباعة"],["rtl","طباعة عربية من اليمين"],["autoCut","قص تلقائي إذا كانت الطابعة تدعمه"],["drawerAuto","فتح الدرج مع الدفع النقدي"],["drawerManual","السماح بفتح الدرج يدويًا"]] as Array<[keyof PrintProfile,string]>).map(([key,label])=><label key={key} style={{display:"flex",gap:8,alignItems:"center"}}><input type="checkbox" checked={Boolean(profile[key])} onChange={e=>updateProfile(key,e.target.checked)}/>{label}</label>)}
+ 
+          <div style={{display:"grid",gridTemplateColumns:"repeat(4,minmax(0,1fr))",gap:6}}>
+            {([["marginTop","هامش أعلى"],["marginBottom","هامش أسفل"],["marginRight","هامش يمين"],["marginLeft","هامش يسار"]] as Array<[keyof PrintProfile,string]>).map(([key,label])=><label key={key} style={{display:"grid",gap:4,fontSize:12}}>{label} (مم)<input type="number" min="0" max="30" value={String(profile[key]||"0")} onChange={e=>updateProfile(key,e.target.value)}/></label>)}
+          </div>
+         {([["autoPrint","طباعة تلقائية بعد الحفظ"],["preview","معاينة قبل الطباعة"],["rtl","طباعة عربية من اليمين"],["autoCut","قص تلقائي إذا كانت الطابعة تدعمه"],["drawerAuto","فتح الدرج مع الدفع النقدي"],["drawerManual","السماح بفتح الدرج يدويًا"]] as Array<[keyof PrintProfile,string]>).map(([key,label])=><label key={key} style={{display:"flex",gap:8,alignItems:"center"}}><input type="checkbox" checked={Boolean(profile[key])} onChange={e=>updateProfile(key,e.target.checked)}/>{label}</label>)}
         </div>
         <div style={{borderTop:"1px solid #e5eaf1",paddingTop:13,display:"grid",gap:8}}>
           <b>ترويسة وتذييل الإيصال</b>
