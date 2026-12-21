@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { canApplyOperation, canAccessHRMSOperation, canAccessBranchOperation, canApproveInvoiceDiscount, canDecideBusinessReturn, restrictOperationForAccess, canViewOperation, restrictSnapshotForAccess, permissionModuleForOperation } from "../lib/access-control.ts";
+import { canApplyOperation, canAccessHRMSOperation, canAccessBranchOperation, canApproveInvoiceDiscount, canDecideBusinessReturn, canReopenAccountingPeriod, restrictOperationForAccess, canViewOperation, restrictSnapshotForAccess, permissionModuleForOperation } from "../lib/access-control.ts";
 import { createDefaultSnapshot } from "../lib/shop-data.ts";
 
 const operation = (type, payload = {}) => ({ id: "op-" + type, type, payload, createdAt: "2026-12-14T00:00:00.000Z" });
@@ -158,6 +158,22 @@ test("non-privileged reads are filtered by module view permission", () => {
   assert.equal(filtered.items.length, 1);
   assert.equal(filtered.hrms.employees.length, 0);
   assert.equal(canViewOperation(snapshot, access, operation("hrms.save")), false);
+});
+
+test("only owners, admins and system managers can reopen a closed accounting period", () => {
+  const snapshot = configuredSnapshot();
+  const reopen = operation("finance.period.reopen", {
+    periodId: "period-1",
+    reopenedBy: "manager"
+  });
+  assert.equal(canReopenAccountingPeriod({ privileged: false, roleName: "كاشير", branchId: "branch-main" }), false);
+  assert.equal(canViewOperation(snapshot, access, reopen), false);
+  assert.equal(canApplyOperation(snapshot, access, reopen), false);
+  const manager = { privileged: false, roleName: "مدير النظام", branchId: "branch-main" };
+  assert.equal(canReopenAccountingPeriod(manager), true);
+  assert.equal(canViewOperation(snapshot, manager, reopen), true);
+  assert.equal(canApplyOperation(snapshot, manager, reopen), true);
+  assert.equal(canReopenAccountingPeriod({ privileged: false, roleName: "مدير فرع", branchId: "branch-main" }), false);
 });
 
 test("only owners and manager roles may approve or reject specialized returns", () => {
