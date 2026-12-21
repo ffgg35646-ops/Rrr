@@ -13,7 +13,7 @@ test("business terminology replaces generic customer, item and invoice words by 
   const teachers = getBusinessTerminologyOverrides("teachers");
   assert.equal(teachers["العميل"], "الطالب");
   assert.equal(teachers["العملاء"], "الطلاب وأولياء الأمور");
-  assert.equal(teachers["المنتج"], "المادة أو الحصة");
+  assert.equal(teachers["المنتج"], "الحصة أو المذكرة");
   assert.equal(teachers["رقم الفاتورة"], "رقم إيصال المصروفات");
 
   const restaurant = getBusinessTerminology("restaurant");
@@ -26,8 +26,8 @@ test("retail domains preserve generic customer terminology but can rename produc
   const terms = getBusinessTerminologyOverrides("mobile-electronics");
   assert.equal(terms["العميل"], "العميل");
   assert.equal(terms["المنتج"], "الجهاز");
-  assert.equal(terms["المنتجات"], "الأجهزة والأصناف");
-  assert.equal(terms["الفاتورة"], "فاتورة بيع");
+  assert.equal(terms["المنتجات"], "الأجهزة والسيريال");
+  assert.equal(terms["الفاتورة"], "فاتورة بيع وصيانة");
 });
 
 test("all 36 activities use their exact workspace labels and hide POS only for non-counter activities", () => {
