@@ -1,3 +1,4 @@
+import QRCode from "qrcode";
 type PrinterInfo = {
   name: string;
   displayName: string;
@@ -29,7 +30,7 @@ export type PrintPurpose = "receipt" | "a4" | "label" | "kitchen";
 export type PrintProfile = {
   receiptPrinter?: string; a4Printer?: string; labelPrinter?: string; kitchenPrinter?: string;
   paper?: "58" | "80" | "A4"; copies?: string | number; marginTop?: string | number; marginBottom?: string | number; marginLeft?: string | number; marginRight?: string | number; autoPrint?: boolean; preview?: boolean;
-  shopName?: string; address?: string; phone?: string; taxNumber?: string; footer?: string; returnPolicy?: string; qrFooter?: boolean;
+  shopName?: string; address?: string; phone?: string; taxNumber?: string; footer?: string; returnPolicy?: string; qrFooter?: boolean; qrFooterContent?: string;
   fontFamily?: string; fontSize?: string | number; rtl?: boolean; marginTop?: string | number; marginBottom?: string | number; marginLeft?: string | number; marginRight?: string | number;
   drawerAuto?: boolean; drawerManual?: boolean; autoCut?: boolean;
   labelSize?: "38x25" | "40x25" | "50x25" | "custom"; labelWidth?: string | number; labelHeight?: string | number; labelExpiry?: boolean;
@@ -60,9 +61,13 @@ export function savePrinterName(name: string): void {
 export async function printDocument(purpose: PrintPurpose = "a4"): Promise<void> {
   const bridge = desktopBridge();
   const profile = getPrintProfile();
+  const qrDataUrl = profile.qrFooter && String(profile.qrFooterContent || "").trim()
+    ? await QRCode.toDataURL(String(profile.qrFooterContent).slice(0, 1500), { width: 180, margin: 1, errorCorrectionLevel: "M" }).catch(() => "")
+    : "";
+  const printSettings = { ...profile, qrDataUrl };
   if (!bridge?.printCurrentPage) {
     const { printWebDocument } = await import("@/lib/qz-web-print");
-    const handled = await printWebDocument(purpose, profile);
+    const handled = await printWebDocument(purpose, printSettings);
     if (handled) return;
     window.print();
     return;
