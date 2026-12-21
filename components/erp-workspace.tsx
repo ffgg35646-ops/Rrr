@@ -5777,8 +5777,8 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
             });
             rows = Array.from(map.entries()).map(([key, value]) => row(key, key, [key, value.count, value.quantity, formatMoney(value.value)], value.value));
           } else {
-            headers = ["الكود", "المنتج", "القسم", "الوحدة", "التكلفة", "سعر البيع", "الرصيد"];
-            rows = list.map((item) => row(item.id, item.cat || "بدون", [item.code, item.n, item.cat || "بدون", item.unit, formatMoney(item.cost), formatMoney(item.price), reportStockFor(item)], reportStockFor(item) * item.cost));
+            headers = ["كود الصنف", "اسم الصنف", "القسم", "الوحدة", "سعر الشراء", "سعر البيع", "الكمية", "حد الطلب"];
+            rows = list.map((item) => row(item.id, item.cat || "بدون", [item.code, item.n, item.cat || "بدون", item.unit, formatMoney(item.cost), formatMoney(item.price), reportStockFor(item), Number(item.min || 0)], reportStockFor(item) * item.cost));
           }
           break;
         }
