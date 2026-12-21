@@ -173,6 +173,9 @@ jobs:
         run: |
           $portable = Get-ChildItem -Path "desktop/release-portable/RRR-Windows-Portable.exe" -File | Select-Object -First 1
           if (-not $portable) { throw "The portable download file was not produced." }
+          $hash = (Get-FileHash -LiteralPath $portable.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          $checksum = $portable.FullName + ".sha256"
+          Set-Content -LiteralPath $checksum -Value ($hash + "  " + $portable.Name) -NoNewline -Encoding ascii
           $tag = "desktop-build-${{ github.run_number }}"
-          gh release create $tag $portable.FullName --title "نسخة البرنامج المحمولة - ${{ github.run_number }}" --notes "أحدث نسخة محمولة من برنامج السيستم. تعمل محليًا وتحتفظ ببياناتها بجوار ملف التشغيل."
+          gh release create $tag $portable.FullName $checksum --title "نسخة البرنامج المحمولة - ${{ github.run_number }}" --notes "أحدث نسخة محمولة من برنامج السيستم. تعمل محليًا وتحتفظ ببياناتها بجوار ملف التشغيل."
           if ($LASTEXITCODE -ne 0) { throw "Failed to publish the portable download release." }
