@@ -223,19 +223,10 @@ export async function resumeWebPrintQueue(): Promise<void> {
   if (typeof window === "undefined" || !getPrintAuthToken()) return;
   try {
     await getConnectedQz();
-    startWebQueueMonitor();
   } catch (error) {
-    emitStatus({ connected: false, message: error instanceof Error ? error.message : "تعذر استئناف قائمة طباعة الويب." });
+    emitStatus({ connected: false, message: error instanceof Error ? error.message : "تعذر الاتصال بـ QZ Tray." });
   }
-}
-export async function resumeWebPrintQueue(): Promise<void> {
-  if (typeof window === "undefined" || !getPrintAuthToken()) return;
-  try {
-    await getConnectedQz();
-    startWebQueueMonitor();
-  } catch (error) {
-    emitStatus({ connected: false, message: error instanceof Error ? error.message : "تعذر استئناف قائمة طباعة الويب." });
-  }
+  startWebQueueMonitor();
 }
 export function startWebQueueMonitor() {
   if (queueTimer !== null || typeof window === "undefined") return;
