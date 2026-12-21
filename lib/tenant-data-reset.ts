@@ -158,6 +158,22 @@ export async function resetTenantForBusinessDomainChange(input: {
         { $set: { storeId: newStoreId } },
         { session: mongoSession }
       );
+      const activationCodes = db.collection("activation_codes");
+      await activationCodes.updateMany(
+        { linkedStoreId: oldStoreId },
+        { $set: { linkedStoreId: newStoreId } },
+        { session: mongoSession }
+      );
+      await activationCodes.updateMany(
+        { "uses.web.storeId": oldStoreId },
+        { $set: { "uses.web.storeId": newStoreId } },
+        { session: mongoSession }
+      );
+      await activationCodes.updateMany(
+        { "uses.windows.storeId": oldStoreId },
+        { $set: { "uses.windows.storeId": newStoreId } },
+        { session: mongoSession }
+      );
     });
   } finally {
     await mongoSession.endSession();
