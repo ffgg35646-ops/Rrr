@@ -48,7 +48,7 @@ export default function HrmsScreen({snapshot,onCommit,userRole,username,authSess
  const [runName,setRunName]=useState(""); const [runMonth,setRunMonth]=useState(today().slice(0,7)); const [runDueDate,setRunDueDate]=useState(today()); const [runBranch,setRunBranch]=useState("*"); const [runDepartment,setRunDepartment]=useState("*"); const [runSelected,setRunSelected]=useState<string[]>([]); const [runMode,setRunMode]=useState<"all"|"selected">("all");
  const role=String(userRole||"").toLowerCase();
  const privilegedRole=["owner","admin"].includes(role) && (!authSession?.localUser || Boolean(authSession.remoteStaff) || (Boolean(authSession.deviceOwner) && !Boolean(authSession.remoteStaff)));
- const access:AccessContext={privileged:privilegedRole,roleName:userRole,branchId:String(authSession?.user.branchId || (privilegedRole ? "*" : ""))};
+ const access:AccessContext={privileged:privilegedRole,roleName:userRole,branchId:String(authSession?.user.branchId || (privilegedRole ? "*" : "")),branchIds:authSession?.user.branchIds};
  const canViewData=hasModulePermission(snapshot,access,"الموارد البشرية","view");
  const canAddData=hasModulePermission(snapshot,access,"الموارد البشرية","add");
  const canEditData=hasModulePermission(snapshot,access,"الموارد البشرية","edit");
