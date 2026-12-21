@@ -174,6 +174,325 @@ function resolvePaperSize(requested, detected) {
   });
 }
 
+
+const crypto = require("crypto");
+let queueProcessing = false;
+let queueTimer = null;
+
+function queuePaths() {
+  const root = path.join(app.getPath("userData"), "print-spool");
+  return { root, state: path.join(root, "queue.json") };
+}
+
+function readQueueState() {
+  const paths = queuePaths();
+  try {
+    const raw = JSON.parse(fs.readFileSync(paths.state, "utf8"));
+    return {
+      pending: Array.isArray(raw.pending) ? raw.pending : [],
+      recent: Array.isArray(raw.recent) ? raw.recent.slice(-30) : []
+    };
+  } catch {
+    return { pending: [], recent: [] };
+  }
+}
+
+function writeQueueState(state) {
+  const paths = queuePaths();
+  fs.mkdirSync(paths.root, { recursive: true });
+  const temporary = paths.state + ".tmp";
+  fs.writeFileSync(temporary, JSON.stringify(state, null, 2), { encoding: "utf8", flag: "w" });
+  try { fs.renameSync(temporary, paths.state); }
+  catch {
+    try { fs.rmSync(paths.state, { force: true }); } catch {}
+    fs.renameSync(temporary, paths.state);
+  }
+}
+
+function queueSafeSettings(value) {
+  const source = value && typeof value === "object" ? value : {};
+  const paper = ["58", "80", "A4"].includes(String(source.paper)) ? String(source.paper) : "80";
+  const font = ["Arial", "Tahoma", "Segoe UI"].includes(String(source.fontFamily)) ? String(source.fontFamily) : "Arial";
+  const number = (value, fallback, min, max) => {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? Math.min(max, Math.max(min, parsed)) : fallback;
+  };
+  return {
+    purpose: ["receipt", "a4", "label", "kitchen"].includes(String(source.purpose)) ? String(source.purpose) : "a4",
+    paper,
+    copies: Math.round(number(source.copies, 1, 1, 10)),
+    marginTop: number(source.marginTop, 2, 0, 30),
+    marginBottom: number(source.marginBottom, 2, 0, 30),
+    marginLeft: number(source.marginLeft, 2, 0, 30),
+    marginRight: number(source.marginRight, 2, 0, 30),
+    fontFamily: font,
+    fontSize: number(source.fontSize, 12, 8, 24),
+    rtl: source.rtl !== false,
+    shopName: String(source.shopName || "").slice(0, 120),
+    address: String(source.address || "").slice(0, 250),
+    phone: String(source.phone || "").slice(0, 80),
+    taxNumber: String(source.taxNumber || "").slice(0, 80),
+    footer: String(source.footer || "").slice(0, 300),
+    returnPolicy: String(source.returnPolicy || "").slice(0, 500),
+    labelSize: ["38x25", "40x25", "50x25", "custom"].includes(String(source.labelSize)) ? String(source.labelSize) : "40x25",
+    labelWidth: number(source.labelWidth, 40, 10, 200),
+    labelHeight: number(source.labelHeight, 25, 10, 200),
+    autoCut: source.autoCut === true
+  };
+}
+
+function pagePrintCss(settings) {
+  const purpose = settings.purpose;
+  const isLabel = purpose === "label";
+  const paper = isLabel ? "label" : settings.paper === "A4" ? "A4" : settings.paper + "mm auto";
+  const width = settings.labelSize === "custom" ? settings.labelWidth :
+    settings.labelSize === "38x25" ? 38 : settings.labelSize === "50x25" ? 50 : 40;
+  const height = settings.labelSize === "custom" ? settings.labelHeight : 25;
+  if (isLabel) {
+    return "@page{size:" + width + "mm " + height + "mm;margin:0}" +
+      "html,body{width:" + width + "mm!important;min-width:0!important;margin:0!important;padding:0!important}" +
+      "body *{visibility:hidden!important}" +
+      ".erp-labels,.erp-labels *{visibility:visible!important}" +
+      ".erp-labels{display:grid!important;grid-template-columns:1fr!important;gap:0!important;position:absolute!important;left:0!important;top:0!important;width:" + width + "mm!important;margin:0!important;padding:0!important}" +
+      ".erp-barcode-label{box-sizing:border-box!important;width:" + width + "mm!important;height:" + height + "mm!important;min-height:" + height + "mm!important;max-height:" + height + "mm!important;margin:0!important;padding:1mm!important;overflow:hidden!important;break-after:page!important;page-break-after:always!important}" +
+      ".erp-barcode-label:last-child{break-after:auto!important;page-break-after:auto!important}";
+  }
+  const pageRule = paper === "A4" ? "A4" : paper;
+  return "@page{size:" + pageRule + ";margin:" + settings.marginTop + "mm " + settings.marginRight + "mm " + settings.marginBottom + "mm " + settings.marginLeft + "mm}" +
+    "html,body{font-family:" + settings.fontFamily + ",sans-serif!important;font-size:" + settings.fontSize + "pt!important;direction:" + (settings.rtl ? "rtl" : "ltr") + "!important}" +
+    "body{margin:0!important;padding:0!important}" +
+    ".rrr-print-chrome{display:none}" +
+    "@media print{.rrr-print-chrome{display:block!important;position:fixed;left:0;right:0;text-align:center;background:#fff;color:#111;z-index:99999;font-family:" + settings.fontFamily + ",sans-serif}" +
+    ".rrr-print-header{top:0;font-weight:700;border-bottom:1px solid #bbb;padding:2mm 0}" +
+    ".rrr-print-footer{bottom:0;border-top:1px solid #bbb;padding:2mm 0;white-space:pre-line}}";
+}
+
+async function preparePageForPrinting(contents, settings) {
+  const profile = JSON.stringify(settings).replace(/</g, "\\u003c");
+  const css = pagePrintCss(settings);
+  const headerText = [settings.shopName, settings.address, settings.phone, settings.taxNumber ? "الرقم الضريبي: " + settings.taxNumber : ""].filter(Boolean).join("\n");
+  const footerText = [settings.returnPolicy, settings.footer].filter(Boolean).join("\n");
+  const payload = JSON.stringify({ css, headerText, footerText, purpose: settings.purpose });
+  await contents.executeJavaScript("(" + function (config) {
+    document.querySelectorAll("[data-rrr-print-chrome]").forEach((element) => element.remove());
+    const prior = document.getElementById("rrr-print-profile-style");
+    if (prior) prior.remove();
+    const style = document.createElement("style");
+    style.id = "rrr-print-profile-style";
+    style.textContent = config.css;
+    document.head.appendChild(style);
+    if (config.purpose !== "label" && config.headerText) {
+      const header = document.createElement("div");
+      header.className = "rrr-print-chrome rrr-print-header";
+      header.dataset.rrrPrintChrome = "true";
+      header.textContent = config.headerText;
+      document.body.prepend(header);
+    }
+    if (config.purpose !== "label" && config.footerText) {
+      const footer = document.createElement("div");
+      footer.className = "rrr-print-chrome rrr-print-footer";
+      footer.dataset.rrrPrintChrome = "true";
+      footer.textContent = config.footerText;
+      document.body.appendChild(footer);
+    }
+    return true;
+  }.toString() + ")(" + payload + ")");
+}
+
+async function removePrintProfile(contents) {
+  try {
+    await contents.executeJavaScript("document.getElementById('rrr-print-profile-style')?.remove();document.querySelectorAll('[data-rrr-print-chrome]').forEach(element=>element.remove());");
+  } catch {}
+}
+
+async function enqueuePrintJob(printerName, bytes, format, settings) {
+  const name = String(printerName || "").trim();
+  if (!name) throw Object.assign(new Error("اختر الطابعة واحفظها أولًا. لن يتم التحويل إلى طابعة Windows الافتراضية تلقائيًا."), { code: "PRINTER_NOT_SELECTED" });
+  if (!Buffer.isBuffer(bytes) || !bytes.length) throw Object.assign(new Error("لا توجد بيانات صالحة لإضافتها إلى قائمة الطباعة."), { code: "PRINT_JOB_EMPTY" });
+  const safeFormat = format === "raw" ? "raw" : "pdf";
+  const maxBytes = safeFormat === "raw" ? 2 * 1024 * 1024 : 20 * 1024 * 1024;
+  if (bytes.length > maxBytes) throw Object.assign(new Error("حجم مهمة الطباعة أكبر من الحد المسموح."), { code: "PRINT_JOB_TOO_LARGE" });
+  const paths = queuePaths();
+  fs.mkdirSync(paths.root, { recursive: true });
+  const id = crypto.randomUUID();
+  const extension = safeFormat === "raw" ? ".bin" : ".pdf";
+  const filePath = path.join(paths.root, id + extension);
+  fs.writeFileSync(filePath, bytes, { flag: "wx" });
+  const state = readQueueState();
+  state.pending.push({
+    id,
+    printerName: name,
+    format: safeFormat,
+    fileName: path.basename(filePath),
+    purpose: queueSafeSettings(settings).purpose,
+    settings: queueSafeSettings(settings),
+    queuedAt: new Date().toISOString(),
+    attempts: 0,
+    nextAttemptAt: 0,
+    lastError: ""
+  });
+  writeQueueState(state);
+  log("تم حفظ مهمة الطباعة في قائمة الانتظار.", { jobId: id, printerName: name, purpose: queueSafeSettings(settings).purpose });
+  void processPrintQueue();
+  return { ok: true, queued: true, jobId: id, printerName: name };
+}
+
+async function getQueuePrinter(printerName) {
+  const windows = BrowserWindow.getAllWindows().filter((window) => window && !window.isDestroyed() && !window.webContents.isDestroyed());
+  if (!windows.length) throw Object.assign(new Error("نافذة البرنامج غير متاحة لاكتشاف الطابعة."), { code: "PRINT_HOST_UNAVAILABLE" });
+  const printers = await windows[0].webContents.getPrintersAsync();
+  const printer = (printers || []).find((item) => item.name === printerName);
+  if (!printer) throw Object.assign(new Error("الطابعة المحددة غير متصلة أو غير مثبتة. بقيت المهمة في قائمة الانتظار دون تحويلها لطابعة أخرى."), { code: "PRINTER_OFFLINE" });
+  return printer;
+}
+
+async function printQueuedPdf(job, printer) {
+  const paths = queuePaths();
+  const filePath = path.join(paths.root, path.basename(job.fileName));
+  if (!fs.existsSync(filePath)) throw Object.assign(new Error("ملف مهمة الطباعة غير موجود."), { code: "PRINT_SPOOL_FILE_MISSING" });
+  const bytes = fs.readFileSync(filePath);
+  const detected = await readPdfPageSize(bytes);
+  const settings = queueSafeSettings(job.settings);
+  let paper;
+  if (settings.purpose === "label") {
+    const labelWidth = settings.labelSize === "custom" ? settings.labelWidth :
+      settings.labelSize === "38x25" ? 38 : settings.labelSize === "50x25" ? 50 : 40;
+    paper = { width: Math.round(labelWidth * 1000), height: Math.round(settings.labelHeight * 1000) };
+  } else if (settings.paper === "A4") paper = { width: 210000, height: 297000 };
+  else if (settings.paper === "58") paper = { width: 58000, height: detected.heightMicrons };
+  else if (settings.paper === "80") paper = { width: 80000, height: detected.heightMicrons };
+  else paper = { width: detected.widthMicrons, height: detected.heightMicrons };
+  const temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "rrr-queued-print-"));
+  const localPdf = path.join(temporaryDirectory, "queued.pdf");
+  fs.copyFileSync(filePath, localPdf);
+  let printWindow = null;
+  try {
+    printWindow = new BrowserWindow({
+      width: 900, height: 700, show: false, skipTaskbar: true, autoHideMenuBar: true,
+      backgroundColor: "#ffffff",
+      webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, plugins: true, backgroundThrottling: false }
+    });
+    await loadPdfWithTimeout(printWindow, pathToFileURL(localPdf).toString(), 20000);
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    const result = await printWithTimeout(printWindow.webContents, {
+      silent: true,
+      printBackground: true,
+      deviceName: printer.name,
+      copies: settings.purpose === "label" ? 1 : settings.copies,
+      margins: { marginType: "none" },
+      pageSize: paper
+    }, 60000);
+    if (!result.ok) throw Object.assign(new Error(result.error || "رفضت الطابعة المهمة."), { code: result.code || "PRINTER_REJECTED" });
+  } finally {
+    try { if (printWindow && !printWindow.isDestroyed()) printWindow.destroy(); } catch {}
+    try { fs.rmSync(temporaryDirectory, { recursive: true, force: true }); } catch {}
+  }
+}
+
+async function printQueuedRaw(job, printer) {
+  if (process.platform !== "win32") throw Object.assign(new Error("الطباعة RAW متاحة في نسخة Windows فقط."), { code: "RAW_WINDOWS_ONLY" });
+  const paths = queuePaths();
+  const filePath = path.join(paths.root, path.basename(job.fileName));
+  if (!fs.existsSync(filePath)) throw Object.assign(new Error("ملف بيانات الطباعة غير موجود."), { code: "PRINT_SPOOL_FILE_MISSING" });
+  const script = path.join(process.resourcesPath || path.dirname(process.execPath), "raw-print.ps1");
+  const resolvedScript = fs.existsSync(script) ? script : path.join(__dirname, "raw-print.ps1");
+  const result = spawnSync("powershell.exe", [
+    "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+    "-File", resolvedScript, "-PrinterName", printer.name, "-FilePath", filePath
+  ], { encoding: "utf8", timeout: 30000, windowsHide: true, maxBuffer: 1024 * 1024 });
+  if (result.error) throw result.error;
+  if (result.status !== 0 || !String(result.stdout || "").includes("RAW_PRINT_OK")) {
+    throw Object.assign(new Error(String(result.stderr || result.stdout || "فشلت مهمة الطباعة RAW.").trim()), {
+      code: result.status === null ? "RAW_TIMEOUT_OR_TERMINATED" : "RAW_SPOOLER_FAILED"
+    });
+  }
+}
+
+async function processPrintQueue() {
+  if (queueProcessing) return;
+  queueProcessing = true;
+  try {
+    let state = readQueueState();
+    const job = state.pending.find((entry) => Number(entry.nextAttemptAt || 0) <= Date.now());
+    if (!job) return;
+    try {
+      const printer = await getQueuePrinter(job.printerName);
+      if (job.format === "raw") await printQueuedRaw(job, printer);
+      else await printQueuedPdf(job, printer);
+      state = readQueueState();
+      state.pending = state.pending.filter((entry) => entry.id !== job.id);
+      state.recent.push({ id: job.id, printerName: job.printerName, purpose: job.purpose, status: "printed", completedAt: new Date().toISOString(), attempts: Number(job.attempts || 0) });
+      state.recent = state.recent.slice(-30);
+      const paths = queuePaths();
+      try { fs.rmSync(path.join(paths.root, path.basename(job.fileName)), { force: true }); } catch {}
+      writeQueueState(state);
+      log("اكتملت مهمة طباعة من قائمة الانتظار.", { jobId: job.id, printerName: job.printerName });
+    } catch (error) {
+      state = readQueueState();
+      const pending = state.pending.find((entry) => entry.id === job.id);
+      if (pending) {
+        pending.attempts = Number(pending.attempts || 0) + 1;
+        pending.lastError = String(error && error.message || "تعذرت الطباعة.");
+        pending.lastAttemptAt = new Date().toISOString();
+        pending.nextAttemptAt = Date.now() + Math.min(60000, 3000 * Math.pow(2, Math.min(4, pending.attempts - 1)));
+        writeQueueState(state);
+      }
+      reportError("تعذرت طباعة المهمة؛ ستبقى محفوظة وتُعاد المحاولة تلقائيًا.", { jobId: job.id, printerName: job.printerName, error: pending && pending.lastError });
+    }
+  } finally {
+    queueProcessing = false;
+  }
+}
+
+function getPrintQueue() {
+  const state = readQueueState();
+  return {
+    pending: state.pending.map((entry) => ({
+      id: entry.id, printerName: entry.printerName, purpose: entry.purpose,
+      queuedAt: entry.queuedAt, attempts: entry.attempts, lastError: entry.lastError
+    })),
+    recent: state.recent
+  };
+}
+
+function startQueueProcessor() {
+  if (queueTimer) return;
+  queueTimer = setInterval(() => { void processPrintQueue(); }, 5000);
+  if (typeof queueTimer.unref === "function") queueTimer.unref();
+  void processPrintQueue();
+}
+
+function stopQueueProcessor() {
+  if (queueTimer) clearInterval(queueTimer);
+  queueTimer = null;
+}
+
+ipcMain.handle("rrr:print:queue:list", (event) => {
+  trusted(event);
+  return getPrintQueue();
+});
+ipcMain.handle("rrr:print:queue:retry", (event, payload = {}) => {
+  trusted(event);
+  const state = readQueueState();
+  const job = state.pending.find((entry) => entry.id === String(payload.jobId || ""));
+  if (!job) return { ok: false, error: "مهمة الطباعة غير موجودة في قائمة الانتظار." };
+  job.nextAttemptAt = 0;
+  job.lastError = "";
+  writeQueueState(state);
+  void processPrintQueue();
+  return { ok: true };
+});
+ipcMain.handle("rrr:print:queue:remove", (event, payload = {}) => {
+  trusted(event);
+  const state = readQueueState();
+  const job = state.pending.find((entry) => entry.id === String(payload.jobId || ""));
+  if (!job) return { ok: false, error: "مهمة الطباعة غير موجودة في قائمة الانتظار." };
+  state.pending = state.pending.filter((entry) => entry.id !== job.id);
+  try { fs.rmSync(path.join(queuePaths().root, path.basename(job.fileName)), { force: true }); } catch {}
+  writeQueueState(state);
+  return { ok: true };
+});
+
 ipcMain.handle("rrr:printers:list", async (event) => {
   try {
     trusted(event);
