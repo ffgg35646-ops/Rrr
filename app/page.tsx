@@ -1631,20 +1631,68 @@ export default function HomePage() {
 
   const loadAuditEvents = useCallback(async () => {
     if (!auth) return [];
+    const localStore = await localDb().kv.get("auditEvents");
+    const localEvents = Array.isArray(localStore?.value) ? localStore.value as Record<string, unknown>[] : [];
     const bearer = syncBearerForSession(auth);
-    if (!bearer) throw new Error("قراءة سجل العمليات تحتاج جلسة متصلة أو جهازًا مرتبطًا.");
-    const clientId = await getLocalClientId();
-    const response = await fetch("/api/sync?audit=1&limit=100", {
-      headers: {
-        Authorization: "Bearer " + bearer,
-        "x-rrr-client-id": clientId,
-        ...(auth.remoteStaff ? { "x-rrr-device-id": clientId } : {})
+    let cloudEvents: Record<string, unknown>[] = [];
+    if (bearer && navigator.onLine) {
+      try {
+        const clientId = await getLocalClientId();
+        const response = await fetch("/api/sync?audit=1&limit=100", {
+          headers: {
+            Authorization: "Bearer " + bearer,
+            "x-rrr-client-id": clientId,
+            ...(auth.remoteStaff ? { "x-rrr-device-id": clientId } : {})
+          }
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "تعذر تحميل سجل العمليات السحابي.");
+        cloudEvents = Array.isArray(data.events) ? data.events as Record<string, unknown>[] : [];
+      } catch (error) {
+        if (!localEvents.length) throw error;
       }
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || "تعذر تحميل سجل العمليات.");
-    return Array.isArray(data.events) ? data.events : [];
+    }
+    const merged = new Map<string, Record<string, unknown>>();
+    for (const event of [...localEvents, ...cloudEvents]) {
+      const id = String(event.id || (String(event.sequence || "") + ":" + String(event.createdAt || "")));
+      const previous = merged.get(id);
+      if (!previous || Number(event.sequence || 0) >= Number(previous.sequence || 0)) merged.set(id, event);
+    }
+    return [...merged.values()]
+      .sort((a, b) => Date.parse(String(b.createdAt || "")) - Date.parse(String(a.createdAt || "")))
+      .slice(0, 100);
   }, [auth]);
+
+  async function recordLocalAudit(id: string, type: string, createdAt: string, payload: Record<string, unknown> = {}) {
+    try {
+      const candidates = [payload.invoice, payload.item, payload.party, payload.doc, payload.record, payload.quote, payload.expense, payload.check, payload.customer, payload.supplier, payload.user, payload.note];
+      const record = candidates.find((value) => value && typeof value === "object") as Record<string, unknown> | undefined;
+      const action = /delete|remove|cancel/i.test(type) ? "حذف أو إلغاء"
+        : /save|create|add|update|status|rename/i.test(type) ? "إضافة أو تعديل"
+        : "تنفيذ عملية";
+      const subject = String(record?.code || record?.n || record?.name || record?.title || payload.recordId || payload.itemId || payload.partyId || payload.name || type).slice(0, 120);
+      const localEvent = {
+        id,
+        sequence: 0,
+        type,
+        action,
+        subject,
+        actorUsername: String(auth?.remoteUsername || auth?.user.username || "مستخدم محلي"),
+        actorRole: String(auth?.user.role || ""),
+        source: Boolean((window as Window & { rrrDesktop?: unknown }).rrrDesktop) ? "windows" : "web",
+        deviceId: "",
+        createdAt
+      };
+      const database = localDb();
+      await database.transaction("rw", database.kv, async () => {
+        const stored = await database.kv.get("auditEvents");
+        const history = Array.isArray(stored?.value) ? stored.value as Record<string, unknown>[] : [];
+        await database.kv.put({ key: "auditEvents", value: [localEvent, ...history.filter((event) => String(event.id) !== id)].slice(0, 1000) });
+      });
+    } catch (error) {
+      console.warn("[local-audit] unable to save event", error);
+    }
+  }
 
   async function commitOperation(type: string, payload: Record<string, unknown>) {
     if (licenseStatus !== "trial" && licenseStatus !== "active") {
@@ -1682,6 +1730,7 @@ export default function HomePage() {
         await localDb().kv.put({ key: "snapshot", value: next });
       });
     }
+    await recordLocalAudit(operation.id, type, operation.createdAt, payload);
     setSnapshot(next);
     await refreshPendingCount();
     if (auth && syncMode !== "manual" && navigator.onLine && (auth.token || auth.deviceToken)) {
@@ -1726,6 +1775,7 @@ export default function HomePage() {
         await localDb().kv.put({ key: "snapshot", value: nextSnapshot });
       });
     }
+    await recordLocalAudit(op.id, op.type, op.createdAt || new Date().toISOString(), { name });
     setSnapshot(nextSnapshot);
     setRenameMode(false);
     await refreshPendingCount();
