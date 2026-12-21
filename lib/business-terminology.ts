@@ -154,6 +154,7 @@ export function getBusinessTerminologyOverrides(domainKey: string): Record<strin
   return {
     "العميل": terms.customer,
     "العملاء": terms.customers,
+    "عملاء": terms.customers,
     "عميل": terms.customer,
     "اسم العميل": terms.customerName,
     "اسم عميل": terms.customerName,
