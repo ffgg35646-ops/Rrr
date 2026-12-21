@@ -755,7 +755,9 @@ export function restrictSnapshotForAccess(snapshot: ShopSnapshot, access: Access
     const username = String(access.username || "").trim().toLowerCase();
     result.users = username ? snapshot.users.filter(user => String(user.user || "").trim().toLowerCase() === username) : [];
   }
-  if (!canView("البائعون")) result.sellers = [];
+  if (!canView("البائعون")) result.sellers = (canUsePOS || canView("العمولات"))
+    ? snapshot.sellers.filter(seller => !seller.off).map(seller => ({ ...seller, user: canView("العمولات") ? seller.user : "", rate: canView("العمولات") ? seller.rate : 0 }))
+    : [];
   if (!canView("الفروع")) { result.branches = []; result.openedBranches = []; }
   if (!canView("الموافقات")) result.approvals = [];
   if (!canView("المحاسبة") && !canView("الخزينة والبنوك") && !canView("المصروفات والإيرادات")) {
