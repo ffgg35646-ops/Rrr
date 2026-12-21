@@ -1,7 +1,4 @@
-import test from "node:test";
-import assert from "node:assert/strict";
-import { applyShopOperation, createDefaultSnapshot } from "../lib/shop-data.ts";
-import { canAccessHRMSOperation } from "../lib/access-control.ts";
+import { canAccessHRMSOperation, getAllowedHRMSTabs } from "../lib/access-control.ts";
 import { readFileSync } from "node:fs";
 
 const op = (id, type, payload) => ({ id, type, payload, createdAt: "2026-12-14T14:00:00.000Z" });
@@ -463,4 +460,20 @@ test("HRMS owns employee records and login accounts link by employeeId", () => {
   assert.match(admin, /الموظف المرتبط \(اختياري\)/);
   assert.match(admin, /employeeId/);
   assert.doesNotMatch(screen, /حساب دخول مرتبط \(اختياري\)/);
+});
+
+test("HRMS tabs follow module permissions instead of hard-coded role names", () => {
+  const tabs = ["السلف والقروض", "الإجازات", "مسيرات الرواتب", "العقود", "لوحة HRMS", "الموظفون", "الحضور والانصراف", "المرتبات", "الورديات", "الجزاءات والمكافآت", "التوظيف", "التقييمات", "التقارير"];
+  assert.deepEqual(getAllowedHRMSTabs(tabs, {
+    canViewHRMS: true, canViewPayroll: true, employeeSelfService: false
+  }), tabs);
+  assert.deepEqual(getAllowedHRMSTabs(tabs, {
+    canViewHRMS: true, canViewPayroll: false, employeeSelfService: false
+  }), tabs.filter(tab => !["مسيرات الرواتب", "المرتبات"].includes(tab)));
+  assert.deepEqual(getAllowedHRMSTabs(tabs, {
+    canViewHRMS: true, canViewPayroll: true, employeeSelfService: true
+  }), ["لوحة HRMS", "الحضور والانصراف", "الإجازات", "المرتبات", "التقييمات"]);
+  assert.deepEqual(getAllowedHRMSTabs(tabs, {
+    canViewHRMS: false, canViewPayroll: true, employeeSelfService: false
+  }), []);
 });
