@@ -456,9 +456,11 @@ test("payroll slips support individual editable salary lines and employee sharin
 });
 
 
-test("employee records do not require creating a login account", () => {
+test("HRMS owns employee records and login accounts link by employeeId", () => {
   const screen = readFileSync(new URL("../components/hrms-screen.tsx", import.meta.url), "utf8");
-  assert.match(screen, /إضافة سجل موظف \(لا ينشئ حساب دخول\)/);
-  assert.match(screen, /حساب دخول مرتبط \(اختياري\)/);
-  assert.match(screen, /optional-text/);
+  const admin = readFileSync(new URL("../components/system-admin-screen.tsx", import.meta.url), "utf8");
+  assert.match(screen, /إضافة سجل موظف \\(لا ينشئ حساب دخول\\)/);
+  assert.match(admin, /الموظف المرتبط \\(اختياري\\)/);
+  assert.match(admin, /employeeId/);
+  assert.doesNotMatch(screen, /حساب دخول مرتبط \\(اختياري\\)/);
 });
