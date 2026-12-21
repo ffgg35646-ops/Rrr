@@ -5161,7 +5161,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       selected.forEach(entry => {
         const beneficiaryId = String(entry.beneficiaryId || "");
         const seller = state.sellers.find(person => person.id === beneficiaryId);
-        const employee = state.hrms.employees.find(person => person.id === beneficiaryId || Boolean(seller?.user && String(person.username || "").toLowerCase() === String(seller.user).toLowerCase()));
+        const employee = state.hrms.employees.find(person => person.id === beneficiaryId || Boolean(seller?.employeeId && person.id === seller.employeeId));
         if (!employee) throw new Error("إضافة العمولة للراتب متاحة لمستفيد مسجل كموظف فقط.");
         const group = groups.get(employee.id) || { employee: employee as Record<string, unknown>, amount: 0, entries: [] };
         group.amount = Math.round((group.amount + Number(entry.accruedAmount ?? entry.amount)) * 100) / 100;
@@ -6186,13 +6186,16 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const rules = Array.isArray(commissionConfig.rules) ? commissionConfig.rules as Array<Record<string, unknown>> : [];
         const entries = Array.isArray(commissionConfig.entries) ? commissionConfig.entries as Array<Record<string, unknown>> : [];
         const seller = state.sellers.find(entry => entry.id === String(cleanDoc.sellerId));
-        const employee = state.hrms.employees.find(person => Boolean(seller?.user && String(person.username || "").toLowerCase() === String(seller.user).toLowerCase()));
+        const directEmployeeSeller = state.hrms.employees.find(person => person.id === String(cleanDoc.sellerId) && person.isSeller === true);
+        const linkedEmployee = seller?.employeeId ? state.hrms.employees.find(person => person.id === seller.employeeId && person.isSeller === true) : undefined;
+        const employee = directEmployeeSeller || linkedEmployee;
         const matchedBeneficiaryIds = new Set([String(seller?.id || ""), String(employee?.id || "")].filter(Boolean));
         const matchedRules = rules.filter(rule => rule.active !== false && matchedBeneficiaryIds.has(String(rule.beneficiaryId || "")) &&
           (!String(rule.branchId || "") || String(rule.branchId) === branchId));
-        if (!matchedRules.length && seller && Number(seller.rate || 0) > 0) matchedRules.push({
-          id: "legacy-seller-rate:" + seller.id, name: "النسبة الأساسية للبائع", beneficiaryType: "seller",
-          beneficiaryId: seller.id, beneficiaryName: seller.n, calcType: "sale_percent", value: Number(seller.rate),
+        const fallbackRate = Number(directEmployeeSeller?.commissionRate ?? linkedEmployee?.commissionRate ?? seller?.rate ?? 0);
+        if (!matchedRules.length && (seller || directEmployeeSeller || linkedEmployee) && fallbackRate > 0) matchedRules.push({
+          id: "legacy-seller-rate:" + String(cleanDoc.sellerId), name: "النسبة الأساسية للبائع", beneficiaryType: employee ? "employee" : "seller",
+          beneficiaryId: employee?.id || String(cleanDoc.sellerId), beneficiaryName: employee?.name || seller?.n || "بائع", calcType: "sale_percent", value: fallbackRate,
           scope: "all", priority: 999, accrualAt: "sale", active: true
         });
         const invoiceGross = totalOf(cleanDoc.cart, line => Number(line.q) * Number(line.p));
