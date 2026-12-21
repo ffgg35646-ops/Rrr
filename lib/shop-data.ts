@@ -65,6 +65,7 @@ export type InvoiceDoc = {
   notes?: string;
   attachments?: Array<{ name: string; type: string; size: number; dataUrl: string }>;
   createdBy?: string;
+  createdByUserId?: string;
   draftId?: string;
   purchaseOrderId?: string;
   returnDueOffset?: number;
@@ -153,9 +154,9 @@ export type ExpenseEntry = { id: string; code?: string; branchId?: string; shift
 export type StockMove = { id: string; name: string; text: string; date: string; code?: string; note?: string; fromBranchId?: string; toBranchId?: string; status?: "بانتظار الموافقة" | "تمت" | "مرفوضة"; approvedBy?: string[]; approvalNote?: string; lines?: Array<{ itemId: string; itemName: string; variantId?: string; variantLabel?: string; quantity: number }>; attachments?: Array<{ name: string; type: string; size: number; dataUrl: string }> };
 export type ShopUser = {
   id: string; n: string; user: string; branchId: string; phone: string; email: string;
-  role: string; type?: "مستخدم" | "موظف"; pages?: Record<string, boolean>; off?: boolean;
+  role: string; employeeId?: string; type?: "مستخدم" | "موظف"; pages?: Record<string, boolean>; off?: boolean;
 };
-export type Seller = { id: string; n: string; code: string; branchId: string; user: string; rate: number; off?: boolean };
+export type Seller = { id: string; n: string; code: string; branchId: string; user: string; employeeId?: string; rate: number; off?: boolean };
 export type StockCount = { branchId: string; start: Record<string, number>; baseline?: Record<string, number>; counted: Record<string, number>; openedAt: string; date?: string; time?: string; description?: string; counterpartAccountCode?: string };
 export type StockRequest = { id: string; code?: string; branchId: string; type: "استلام" | "صرف"; source: string; note: string; date: string; requestedBy?: string; decidedBy?: string; decidedAt?: string; decisionNote?: string; approvedBy?: string; approvedAt?: string; sourceDocumentId?: string; transferId?: string; transferLeg?: "issue" | "receive"; counterpartAccountCode?: string; journalEntryId?: string; totalCost?: number; manual?: boolean; cancelledAt?: string; cancelledBy?: string; lines: Array<{ itemId: string; variantId?: string; unitId?: string; unit?: string; quantity: number; approvedQuantity?: number; unitCost?: number; baseQuantity?: number }>; storekeeperIds?: string[]; status: "في انتظار الإذن" | "تمت الموافقة جزئياً" | "تمت" | "مرفوضة" | "ملغاة" };
 
@@ -170,6 +171,7 @@ export type HRMSRecord = {
   id: string; employeeId?: string; status?: string; net?: number; month?: string; amount?: number;
   code?: string; username?: string; name?: string; nationalId?: string; phone?: string; email?: string;
   department?: string; jobTitle?: string; branchId?: string; hireDate?: string; contractType?: string; contractEnd?: string; basicSalary?: number;
+  isSeller?: boolean; commissionRate?: number; userId?: string; payrollId?: string;
   date?: string; checkIn?: string; checkOut?: string; lateMinutes?: number; type?: string; from?: string; to?: string; days?: number | string[]; reason?: string;
   basic?: number; allowances?: number; deductions?: number; installments?: number; monthly?: number; paid?: number; remaining?: number;
   start?: string; end?: string; graceMinutes?: number; kind?: string; interviewDate?: string; stage?: string; score?: number; evaluator?: string; notes?: string;
