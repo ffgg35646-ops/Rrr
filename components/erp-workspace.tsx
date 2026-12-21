@@ -718,7 +718,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
     const [files, setFiles] = useState<File[]>([]);
     const [contacts, setContacts] = useState<Array<{ name: string; phone: string; email: string }>>([]);
     const [customValues, setCustomValues] = useState<Record<string, string>>({});
-    const customFields = customPartyFields.filter((field) => field.entity === "الموردون");
+    const customFields = customPartyFields.filter((field) => field.entity === "الموردون" || field.entity === "العملاء والموردون");
     const [saving, setSaving] = useState(false);
     const [supplierFormOpen, setSupplierFormOpen] = useState(false);
     const [supplierSearch, setSupplierSearch] = useState("");
@@ -885,7 +885,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
     const [files, setFiles] = useState<File[]>([]);
     const [contacts, setContacts] = useState<Array<{ name: string; phone: string; email: string }>>([]);
     const [customValues, setCustomValues] = useState<Record<string, string>>({});
-    const customFields = customPartyFields.filter((field) => field.entity === "العملاء");
+    const customFields = customPartyFields.filter((field) => field.entity === "العملاء" || field.entity === "العملاء والموردون");
     const [customerSearch, setCustomerSearch] = useState("");
     const [customerStatus, setCustomerStatus] = useState("all");
     const [customerPage, setCustomerPage] = useState(1);
