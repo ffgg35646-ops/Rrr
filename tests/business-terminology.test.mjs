@@ -1,11 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getBusinessTerminology, getBusinessTerminologyOverrides, shouldShowPointOfSale } from "../lib/business-terminology.ts";
+import { getBusinessNavigationLabel, getBusinessTerminology, getBusinessTerminologyOverrides, shouldShowPointOfSale } from "../lib/business-terminology.ts";
 
 test("business terminology replaces generic customer, item and invoice words by activity", () => {
   const clinic = getBusinessTerminologyOverrides("clinic");
   assert.equal(clinic["العميل"], "المريض");
   assert.equal(clinic["العملاء"], "المرضى");
+  assert.equal(getBusinessNavigationLabel("clinic", "العملاء", "العملاء"), "المرضى");
   assert.equal(clinic["اسم العميل"], "اسم المريض");
   assert.equal(clinic["المنتج"], "الخدمة الطبية");
   assert.equal(clinic["الفاتورة"], "إيصال كشف");
@@ -13,6 +14,7 @@ test("business terminology replaces generic customer, item and invoice words by 
   const teachers = getBusinessTerminologyOverrides("teachers");
   assert.equal(teachers["العميل"], "الطالب");
   assert.equal(teachers["العملاء"], "الطلاب وأولياء الأمور");
+  assert.equal(getBusinessNavigationLabel("teachers", "العملاء", "العملاء"), "الطلاب وأولياء الأمور");
   assert.equal(teachers["المنتج"], "الحصة أو المذكرة");
   assert.equal(teachers["رقم الفاتورة"], "رقم إيصال المصروفات");
 
@@ -26,7 +28,8 @@ test("retail domains preserve generic customer terminology but can rename produc
   const terms = getBusinessTerminologyOverrides("mobile-electronics");
   assert.equal(terms["العميل"], "العميل");
   assert.equal(terms["المنتج"], "الجهاز");
-  assert.equal(terms["المنتجات"], "الأجهزة والسيريال");
+  assert.equal(getBusinessNavigationLabel("mobile-electronics", "المنتجات", "المنتجات"), "الأجهزة والسيريال");
+  assert.equal(getBusinessNavigationLabel("mobile-electronics", "المخزون", "المخزون"), "أرصدة الأجهزة والأرقام التسلسلية");
   assert.equal(terms["الفاتورة"], "فاتورة بيع وصيانة");
 });
 
@@ -77,7 +80,15 @@ test("all 36 activities use their exact workspace labels and hide POS only for n
     assert.equal(terms.pointOfSale, pos, key + " POS label");
     assert.equal(terms.customersScreen, customers, key + " customers label");
     assert.equal(terms.productsScreen, products, key + " products label");
+    assert.notEqual(terms.productsScreen, terms.inventoryScreen, key + " products and stock must have different labels");
     assert.equal(terms.shiftsScreen, shifts, key + " shifts label");
+    const navigationLabels = [getBusinessNavigationLabel(key, "إضافة فاتورة", "إضافة فاتورة"), getBusinessNavigationLabel(key, "المبيعات", "المبيعات"), getBusinessNavigationLabel(key, "مرتجع مبيعات", "مرتجع مبيعات"), ...(pos === null ? [] : [getBusinessNavigationLabel(key, "نقاط البيع", "نقاط البيع")]), getBusinessNavigationLabel(key, "العملاء", "العملاء"), getBusinessNavigationLabel(key, "المنتجات", "المنتجات"), getBusinessNavigationLabel(key, "المخزون", "المخزون"), getBusinessNavigationLabel(key, "الورديات", "الورديات")];
+    assert.equal(new Set(navigationLabels).size, navigationLabels.length, key + " must not repeat a navigation label across different screens");
+    const contentOverrides = getBusinessTerminologyOverrides(key);
+    assert.equal(contentOverrides["المنتجات"], products, key + " product content terminology");
+    assert.equal(contentOverrides["المخزون"], terms.inventoryScreen, key + " stock content terminology");
+    assert.equal(getBusinessNavigationLabel(key, "المنتجات", "المنتجات"), products, key + " navigation must use its page-specific product label");
+    assert.equal(getBusinessNavigationLabel(key, "المخزون", "المخزون"), terms.inventoryScreen, key + " navigation must use its separate stock label");
     assert.equal(shouldShowPointOfSale(key), pos !== null, key + " POS visibility");
   }
 });
@@ -89,4 +100,11 @@ test("custom and unlisted activities fall back to the 36th other-business termin
   assert.equal(custom.customersScreen, "العملاء");
   assert.equal(custom.productsScreen, "المنتجات / الخدمات");
   assert.equal(custom.shiftsScreen, "الورديات");
+});
+
+
+test("custom activity has distinct product and stock navigation labels", () => {
+  assert.equal(getBusinessNavigationLabel("custom", "المنتجات", "المنتجات"), "المنتجات / الخدمات");
+  assert.equal(getBusinessNavigationLabel("custom", "المخزون", "المخزون"), "حركة المخزون والأرصدة");
+  assert.equal(getBusinessNavigationLabel("custom", "الإعدادات", "الإعدادات"), "الإعدادات");
 });

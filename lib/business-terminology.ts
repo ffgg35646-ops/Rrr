@@ -13,6 +13,7 @@ export type BusinessTerminology = {
   pointOfSale: string | null;
   customersScreen: string;
   productsScreen: string;
+  inventoryScreen: string;
   shiftsScreen: string;
 };
 
@@ -30,7 +31,8 @@ const DEFAULT_TERMINOLOGY: BusinessTerminology = {
   sales: "المبيعات",
   pointOfSale: "نقاط البيع",
   customersScreen: "العملاء",
-  productsScreen: "المنتجات / المخزون",
+  productsScreen: "المنتجات / الخدمات",
+  inventoryScreen: "حركة المخزون",
   shiftsScreen: "الورديات"
 };
 
@@ -75,6 +77,68 @@ const WORKSPACE_LABELS_BY_DOMAIN: Record<string, DomainWorkspaceLabels> = {
   "other-business": { sales: "الفواتير", pointOfSale: "نقاط البيع", customersScreen: "العملاء", productsScreen: "المنتجات / الخدمات", shiftsScreen: "الورديات" }
 };
 
+
+type DomainPageLabels = {
+  invoiceEntry: string;
+  salesReturns: string;
+  inventory: string;
+};
+
+const DOMAIN_PAGE_LABELS_BY_DOMAIN: Record<string, DomainPageLabels> = {
+  cashier: { invoiceEntry: "إصدار فاتورة بيع", salesReturns: "مرتجعات البيع", inventory: "حركة وأرصدة الأصناف" },
+  restaurant: { invoiceEntry: "فتح طلب جديد", salesReturns: "مرتجعات الطلبات", inventory: "أرصدة الخامات وحركتها" },
+  "clothing-commerce": { invoiceEntry: "إصدار فاتورة بيع", salesReturns: "مرتجعات الموديلات", inventory: "أرصدة المقاسات وحركة المخزون" },
+  clinic: { invoiceEntry: "تسجيل مطالبة كشف", salesReturns: "تسويات مطالبات الكشف", inventory: "مخزون المستلزمات الطبية" },
+  teachers: { invoiceEntry: "إضافة اشتراك طالب", salesReturns: "استرداد رسوم الاشتراكات", inventory: "مخزون المذكرات والمواد التعليمية" },
+  supermarket: { invoiceEntry: "إصدار فاتورة بيع", salesReturns: "مرتجعات الأصناف", inventory: "حركة وأرصدة الأصناف" },
+  farms: { invoiceEntry: "تسجيل بيع محصول", salesReturns: "مرتجعات المحاصيل", inventory: "حركة مخزون الأعلاف والمستلزمات" },
+  factories: { invoiceEntry: "إنشاء أمر توريد", salesReturns: "مرتجعات أوامر التوريد", inventory: "أرصدة الخامات والإنتاج التام" },
+  pharmacy: { invoiceEntry: "تسجيل فاتورة صرف", salesReturns: "مرتجعات صرف الأدوية", inventory: "حركة مخزون الأدوية والتشغيلات" },
+  gym: { invoiceEntry: "إضافة فاتورة عضوية", salesReturns: "تسويات العضويات والاشتراكات", inventory: "مخزون المكملات والأدوات الرياضية" },
+  "real-estate": { invoiceEntry: "تسجيل مطالبة إيجار", salesReturns: "تسويات الإيجارات والمطالبات", inventory: "حالة الوحدات والإشغال" },
+  "computer-shop": { invoiceEntry: "إصدار فاتورة بيع أو صيانة", salesReturns: "مرتجعات الأجهزة وقطع الغيار", inventory: "حركة مخزون الأجهزة وقطع الغيار" },
+  "law-office": { invoiceEntry: "تسجيل مطالبة أتعاب", salesReturns: "تسويات الأتعاب والمطالبات", inventory: "حصر الملفات والمستندات" },
+  "spare-parts": { invoiceEntry: "إصدار فاتورة قطع غيار", salesReturns: "مرتجعات قطع الغيار", inventory: "أرصدة قطع الغيار وحركتها" },
+  salon: { invoiceEntry: "تسجيل فاتورة خدمة", salesReturns: "تسويات الخدمات", inventory: "مخزون منتجات العناية" },
+  "flight-booking": { invoiceEntry: "إنشاء حجز وتذكرة", salesReturns: "إلغاء الحجوزات واسترداد التذاكر", inventory: "توافر الرحلات والمقاعد" },
+  "driving-school": { invoiceEntry: "تسجيل اشتراك دورة", salesReturns: "استرداد رسوم الدورات", inventory: "توافر الحصص والمواد التدريبية" },
+  "business-management": { invoiceEntry: "إنشاء فاتورة أو عقد", salesReturns: "تسويات العقود والمطالبات", inventory: "حصر أصول ومستلزمات العمل" },
+  "mobile-electronics": { invoiceEntry: "إصدار فاتورة بيع أو صيانة", salesReturns: "مرتجعات الأجهزة والإلكترونيات", inventory: "أرصدة الأجهزة والأرقام التسلسلية" },
+  "home-electrical": { invoiceEntry: "إصدار فاتورة بيع", salesReturns: "مرتجعات الأجهزة والأصناف", inventory: "حركة مخزون الأجهزة والأصناف" },
+  "building-materials": { invoiceEntry: "إصدار فاتورة توريد أو بيع", salesReturns: "مرتجعات الخامات والأطقم", inventory: "أرصدة الخامات وحركة المخزن" },
+  "cosmetics-perfumes": { invoiceEntry: "إصدار فاتورة بيع", salesReturns: "مرتجعات مستحضرات التجميل والعطور", inventory: "حركة مخزون المنتجات والعطور" },
+  "car-parts": { invoiceEntry: "إصدار فاتورة قطع غيار", salesReturns: "مرتجعات قطع غيار السيارات", inventory: "أرصدة قطع الغيار وأرقامها" },
+  bookstores: { invoiceEntry: "إصدار فاتورة بيع", salesReturns: "مرتجعات الكتب والأدوات", inventory: "أرصدة الكتب والأدوات المكتبية" },
+  "computers-laptops": { invoiceEntry: "إصدار فاتورة بيع وضمان", salesReturns: "مرتجعات أجهزة الكمبيوتر واللابتوب", inventory: "حركة مخزون الأجهزة والإكسسوارات" },
+  "electrical-lighting": { invoiceEntry: "إصدار فاتورة بيع", salesReturns: "مرتجعات الأسلاك والكشافات", inventory: "أرصدة الأسلاك ومستلزمات الإضاءة" },
+  "tools-hardware": { invoiceEntry: "إصدار فاتورة بيع", salesReturns: "مرتجعات العدد والخردوات", inventory: "حركة مخزون العدد والخردوات" },
+  paints: { invoiceEntry: "إصدار فاتورة بيع وتلوين", salesReturns: "مرتجعات الدهانات والألوان", inventory: "أرصدة البويات والألوان" },
+  furniture: { invoiceEntry: "إنشاء فاتورة بيع أو تعاقد", salesReturns: "مرتجعات الأثاث والمفروشات", inventory: "حالة مخزون الأثاث والمعروضات" },
+  "detergents-plastics": { invoiceEntry: "إصدار فاتورة بيع", salesReturns: "مرتجعات المنظفات والعبوات", inventory: "أرصدة المنظفات والعبوات" },
+  "toys-gifts": { invoiceEntry: "إصدار فاتورة بيع", salesReturns: "مرتجعات الألعاب والهدايا", inventory: "حركة مخزون الألعاب والهدايا" },
+  "medical-supplies": { invoiceEntry: "إصدار فاتورة توريد أو بيع", salesReturns: "مرتجعات المستلزمات الطبية", inventory: "أرصدة المستلزمات والأجهزة الطبية" },
+  "agri-supplies": { invoiceEntry: "تسجيل فاتورة بيع آجل", salesReturns: "مرتجعات الأعلاف والمبيدات", inventory: "حركة مخزون الأعلاف والمبيدات" },
+  "motorcycle-parts": { invoiceEntry: "إصدار فاتورة قطع غيار", salesReturns: "مرتجعات قطع غيار الموتوسيكلات", inventory: "أرصدة القطع والزيوت وحركتها" },
+  "watches-accessories": { invoiceEntry: "إصدار فاتورة بيع", salesReturns: "مرتجعات الساعات والنظارات", inventory: "حركة مخزون الساعات والنظارات" },
+  "other-business": { invoiceEntry: "إضافة فاتورة جديدة", salesReturns: "مرتجعات المبيعات", inventory: "حركة المخزون والأرصدة" }
+};
+
+export function getBusinessNavigationLabel(domainKey: string, pageTarget: string, defaultLabel: string): string {
+  const terms = getBusinessTerminology(domainKey);
+  const pageLabels = DOMAIN_PAGE_LABELS_BY_DOMAIN[domainKey] || DOMAIN_PAGE_LABELS_BY_DOMAIN["other-business"];
+  switch (pageTarget) {
+    case "إضافة فاتورة": return pageLabels.invoiceEntry;
+    case "المبيعات": return terms.sales;
+    case "مرتجع مبيعات": return pageLabels.salesReturns;
+    case "نقاط البيع": return terms.pointOfSale || defaultLabel;
+    case "العملاء": return terms.customersScreen;
+    case "المنتجات": return terms.productsScreen;
+    case "المخزون": return pageLabels.inventory;
+    case "الورديات": return terms.shiftsScreen;
+    default: return defaultLabel;
+  }
+}
+
 const VOCABULARY_BY_DOMAIN: Record<string, Partial<BusinessTerminology>> = {
   restaurant: { customer: "الزبون", customers: "الزبائن", customerSearch: "بحث عن زبون", customerList: "قائمة الزبائن", customerName: "اسم الزبون", item: "الوجبة", items: "الوجبات", itemName: "اسم الوجبة", invoice: "الأوردر", invoiceNumber: "رقم الأوردر" },
   "clothing-commerce": { item: "الموديل", items: "الموديلات", itemName: "اسم الموديل", invoice: "فاتورة بيع", invoiceNumber: "رقم فاتورة البيع" },
@@ -111,7 +175,8 @@ export function getBusinessTerminology(domainKey: string): BusinessTerminology {
   return {
     ...DEFAULT_TERMINOLOGY,
     ...(VOCABULARY_BY_DOMAIN[domainKey] || {}),
-    ...(WORKSPACE_LABELS_BY_DOMAIN[domainKey] || fallbackDomain)
+    ...(WORKSPACE_LABELS_BY_DOMAIN[domainKey] || fallbackDomain),
+    inventoryScreen: (DOMAIN_PAGE_LABELS_BY_DOMAIN[domainKey] || DOMAIN_PAGE_LABELS_BY_DOMAIN["other-business"]).inventory
   };
 }
 
@@ -124,7 +189,7 @@ export function getBusinessTerminologyOverrides(domainKey: string): Record<strin
     "العملاء": terms.customersScreen,
     "الموردون": "الموردون",
     "المنتجات": terms.productsScreen,
-    "المخزون": terms.productsScreen,
+    "المخزون": terms.inventoryScreen,
     "الورديات": terms.shiftsScreen,
     "العميل": terms.customer,
     "عميل": terms.customer,
