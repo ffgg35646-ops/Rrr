@@ -11,7 +11,7 @@ test("the standalone add-invoice route opens the editor without the saved invoic
     /if \(page === "إضافة فاتورة"\) return <Stable\.InvoiceScreen key=\{page\} name="المبيعات" initialEditorOpen \/>;/
   );
   assert.match(invoiceSource, /const \[editorOpen, setEditorOpen\] = useState\(initialEditorOpen\);/);
-  assert.match(invoiceSource, /\{!initialEditorOpen && <section className="rrr-invoice-list">/);
+  assert.match(invoiceSource, /\{\(!initialEditorOpen \|\| !editorOpen\) && <section className="rrr-invoice-list">/);
 });
 
 test("closing, saving a draft, or issuing a standalone invoice returns to the sales registry", () => {
