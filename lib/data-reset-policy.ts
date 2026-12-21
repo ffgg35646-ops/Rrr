@@ -26,3 +26,18 @@ export function clearBusinessIdentity<T extends object>(user: T): T {
   delete next.businessSpecialization;
   return next;
 }
+
+export function hasBusinessDomainChanged(
+  currentKey: unknown,
+  currentName: unknown,
+  nextKey: unknown,
+  nextName: unknown
+): boolean {
+  const current = String(currentKey || "").trim();
+  const next = String(nextKey || "").trim();
+  if (!current || !next) return false;
+  if (current !== next) return true;
+  return next === "custom" &&
+    String(currentName || "").trim().toLocaleLowerCase() !==
+    String(nextName || "").trim().toLocaleLowerCase();
+}
