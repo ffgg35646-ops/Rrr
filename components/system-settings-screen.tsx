@@ -1,10 +1,9 @@
 "use client";
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { getUserFacingError } from "@/lib/user-facing-error";
-import type { ShopSnapshot } from "@/lib/shop-data";
+import { createDefaultSnapshot, type ShopSnapshot } from "@/lib/shop-data";
 import DesktopPrinterSettings from "@/components/desktop-printer-settings";
 import { localDb, type AuthSession } from "@/lib/local-db";
-import { createDefaultSnapshot } from "@/lib/shop-data";
 import { clearBusinessIdentity } from "@/lib/data-reset-policy";
 
 type Props = { snapshot: ShopSnapshot; onCommit: (type: string, payload: Record<string, unknown>) => Promise<void>; authSession?: AuthSession };
