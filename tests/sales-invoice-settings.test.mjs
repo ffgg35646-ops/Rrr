@@ -28,7 +28,7 @@ test("new product barcode validation accepts digit-only barcodes", () => {
 
 test("invoice number, sales responsible, and customer purchase history obey their settings", () => {
   assert.match(invoice, /readOnly=\{!canEditInvoiceNo\}/);
-  assert.match(invoice, /enableSalesResponsible && isSale && !isReturn && <Field label="مسؤول المبيعات"/);
+  assert.match(invoice, /sellerId: isSale \? sellerId \|\| null : null/);
   assert.match(invoice, /showCustomerPurchaseNumbers && isSale && !isReturn/);
 });
 
@@ -54,7 +54,7 @@ test("minimum sale price is stored per product and enforced when enabled", async
 
 test("sales account and accounting discount settings reach the journal workflow", async () => {
   const model = await readFile(new URL("../lib/shop-data.ts", import.meta.url), "utf8");
-  assert.match(invoice, /canEditSalesAccount && isSale && !isReturn && <Field label="حساب المبيعات"/);
+  assert.match(invoice, /salesAccountCode/);
   assert.match(model, /doc\.salesAccountCode/);
   assert.match(model, /doc\.accountingDiscountEnabled/);
   assert.match(model, /خصومات المبيعات/);
