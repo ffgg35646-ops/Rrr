@@ -4679,6 +4679,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       }
 
       if (kind === "loans" && nextStatus === "تم الصرف") {
+        if (record.status === "تم الصرف" || record.disbursementJournalId) throw new Error("تم صرف السلفة بالفعل؛ لا يمكن تكرار الصرف.");
         const account = Number(payload.account ?? 0);
         const amount = Number(record.amount || 0);
         if (!Number.isInteger(account) || account < 0 || account > 2 || !Number.isFinite(amount) || amount <= 0 || amount > state.balances[account]) {
