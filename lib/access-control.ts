@@ -156,7 +156,7 @@ export function getAllowedHRMSTabs(
 ): string[] {
   if (!permissions.canViewHRMS) return [];
   const employeeTabs = new Set(["لوحة HRMS", "الحضور والانصراف", "الإجازات", "المرتبات", "التقييمات"]);
-  const roleTabs = permissions.employeeSelfService ? tabs.filter(tab => employeeTabs.has(tab)) : tabs;
+  const roleTabs = permissions.employeeSelfService ? [...employeeTabs].filter(tab => tabs.includes(tab)) : tabs;
   return permissions.canViewPayroll ? roleTabs : roleTabs.filter(tab => tab !== "مسيرات الرواتب" && tab !== "المرتبات");
 }
 
