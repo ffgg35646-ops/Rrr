@@ -1278,8 +1278,8 @@ export default function HomePage() {
       businessSpecialization: businessSpecialization.trim()
     };
     const domainChanged = hasBusinessDomainChanged(
-      auth.user.businessDomainKey,
-      auth.user.businessDomainName,
+      auth.user.businessDomainKey || snapshot.businessDomainKey,
+      auth.user.businessDomainName || snapshot.businessDomainName,
       profile.businessDomainKey,
       profile.businessDomainName
     );
