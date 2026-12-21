@@ -13,7 +13,7 @@ test("staff account creation uses a username and does not require an email addre
   assert.match(admin, /البريد الإلكتروني \(اختياري\)/);
   assert.match(admin, /username:loginName/);
   assert.match(route, /body\.user\?\.username \|\| body\.user\?\.email/);
-  assert.match(route, /if \(email &&/);
+  assert.match(route, /email && \(!\/\^\[\^\\\\s@\]\+@/);
   assert.doesNotMatch(route, /!\/\^\[\^\\s@\]\+@/);
 });
 
