@@ -7909,7 +7909,8 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     if (page === "السداد") return <Stable.VoucherScreen />;
     if (page === "إضافة عملية دفع عميل") return <Stable.CustomerPaymentScreen />;
     if (page === "المنتجات") return <Stable.ItemsScreen />;
-    if (page === "الموردون") return <Stable.SupplierAddScreen />;\n    if (page === "إضافة مورد") return <Stable.SupplierAddScreen initialFormOpen />;
+    if (page === "الموردون") return <Stable.SupplierAddScreen />;
+    if (page === "إضافة مورد") return <Stable.SupplierAddScreen initialFormOpen />;
     if (page === "العملاء") return <Stable.CustomerAddScreen />;
     if (page === "تحويلات بين الفروع") return <Stable.TransferScreen />;
     if (page === "مخزون أول المدة") return <Stable.StockScreen mode="opening" />;
@@ -12837,7 +12838,8 @@ const editLine = (field: "q" | "p") => {
     if (page === "السداد") return <Stable.VoucherScreen />;
     if (page === "إضافة عملية دفع عميل") return <Stable.CustomerPaymentScreen />;
     if (page === "المنتجات") return <Stable.ItemsScreen />;
-    if (page === "الموردون") return <Stable.SupplierAddScreen />;\n    if (page === "إضافة مورد") return <Stable.SupplierAddScreen initialFormOpen />;
+    if (page === "الموردون") return <Stable.SupplierAddScreen />;
+    if (page === "إضافة مورد") return <Stable.SupplierAddScreen initialFormOpen />;
     if (page === "العملاء") return <Stable.CustomerAddScreen />;
     if (page === "تحويلات بين الفروع") return <Stable.TransferScreen />;
     if (page === "مخزون أول المدة") return <Stable.StockScreen mode="opening" />;
