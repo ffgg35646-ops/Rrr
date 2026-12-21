@@ -167,7 +167,8 @@ test("invoice collections can add several named payment methods and select the m
 
 test("sales invoice list exposes a customer collection action for unpaid credit invoices", () => {
   assert.match(invoice, /doc\.name === "المبيعات" \|\| doc\.name === "المشتريات"/);
-  assert.match(invoice, /تسجيل تحصيل من العميل/);
+  assert.match(invoice, /const counterpartyLabel = isSale/);
+  assert.match(invoice, /تسجيل تحصيل من " \\+ counterpartyLabel/);
   assert.match(invoice, /تسجيل دفعة للمورد/);
   assert.match(invoice, /receiptPaymentLines\.map/);
   assert.match(invoice, /voucher\.paymentLines/);
