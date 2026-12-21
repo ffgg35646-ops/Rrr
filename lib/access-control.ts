@@ -519,6 +519,12 @@ export function canApplyOperation(snapshot: ShopSnapshot, access: AccessContext,
       const salaryChanged = salaryKeys.some(key => Object.prototype.hasOwnProperty.call(incoming, key) && JSON.stringify(incoming[key] ?? null) !== JSON.stringify(existing?.[key] ?? null));
       if (salaryChanged && !hasModulePermission(snapshot, access, "المرتبات", "edit")) return false;
     }
+    if (kind === "payroll") {
+      const existing = snapshot.hrms.payroll.find(row => row.id === String(incoming.id || ""));
+      const protectedItems = Array.isArray(existing?.salaryItems) ? existing.salaryItems.filter(item => item.source === "commission" || item.source === "reward") : [];
+      const submittedItems = Array.isArray(incoming.salaryItems) ? incoming.salaryItems as Array<Record<string, unknown>> : [];
+      if (protectedItems.some(oldItem => !submittedItems.some(item => String(item.id || "") === String(oldItem.id || "") && item.source === oldItem.source && Number(item.amount || 0) === Number(oldItem.amount || 0) && item.kind === oldItem.kind))) return false;
+    }
   }
   const moduleName = permissionModuleForOperation(operation, snapshot);
   if (!moduleName || !hasOperationPageAccess(snapshot, access, operation)) return false;
