@@ -6172,13 +6172,6 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           const profit = Math.max(0, base - Number(line.cost || item?.cost || 0) * Number(line.q || 0));
           const value = Number(rule.value || 0);
           const tierAmount = (baseValue: number) => {
-            const tiers = Array.isArray(rule.tiers) ? (rule.tiers as Array<{ upTo?: number | null; rate?: number }>).slice().sort((a,b) => Number(a.upTo ?? Number.MAX_SAFE_INTEGER) - Number(b.upTo ?? Number.MAX_SAFE_INTEGER)) : [];
-            if (!tiers.length) return baseValue * value / 100;
-            let remaining = baseValue, lower = 0, result = 0;
-            tiers.forEach(tier => { const upper = tier.upTo == null ? Number.POSITIVE_INFINITY : Math.max(lower, Number(tier.upTo)); const portion = Math.max(0, Math.min(remaining, upper - lower)); result += portion * Number(tier.rate ?? value) / 100; remaining -= portion; lower = upper; });
-            return result;
-          };
-          const tierAmount = (baseValue: number) => {
             const tiers = Array.isArray(rule.tiers) ? (rule.tiers as Array<{ upTo?: number | null; rate?: number }>).slice().sort((x,y) => Number(x.upTo ?? Number.MAX_SAFE_INTEGER) - Number(y.upTo ?? Number.MAX_SAFE_INTEGER)) : [];
             if (!tiers.length) return baseValue * value / 100;
             let remaining = baseValue, lower = 0, result = 0;
