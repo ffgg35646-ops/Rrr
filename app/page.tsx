@@ -4,10 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import {
   AuthSession, EMPTY_SNAPSHOT, LocalOperation, ShopSnapshot, localDb, type LocalUserRecord
 } from "@/lib/local-db";
-import { applyShopOperation, normaliseSnapshot } from "@/lib/shop-data";
+import { applyShopOperation, createDefaultSnapshot, normaliseSnapshot } from "@/lib/shop-data";
 import { canApplyOperation, canAccessBranchOperation, hasModulePermission } from "@/lib/access-control";
 import { chunkSyncOperations } from "@/lib/sync-policy";
-import { clearBusinessIdentity } from "@/lib/data-reset-policy";
+import { clearBusinessIdentity, hasBusinessDomainChanged } from "@/lib/data-reset-policy";
 import ErpWorkspace from "@/components/erp-workspace";
 import type { AuditLogEntry } from "@/components/operations-center-screen";
 import { type SyncModeName, type SyncSide } from "@/components/sync-management-screen";
@@ -1267,43 +1267,136 @@ export default function HomePage() {
       setDomainError("اكتب اسم النشاط والتخصص قبل المتابعة.");
       return;
     }
+
+    const domainName = selectedDomainKey === "custom"
+      ? customDomainName.trim()
+      : platformCatalog.systems.find(item => item.key === selectedDomainKey)?.name || "";
+    const profile = {
+      businessDomainKey: selectedDomainKey,
+      businessDomainName: domainName,
+      businessStoreName: businessStoreName.trim(),
+      businessSpecialization: businessSpecialization.trim()
+    };
+    const domainChanged = hasBusinessDomainChanged(
+      auth.user.businessDomainKey,
+      auth.user.businessDomainName,
+      profile.businessDomainKey,
+      profile.businessDomainName
+    );
+    if (domainChanged) {
+      const confirmed = window.confirm(
+        "سيتم حذف كل بيانات المجال الحالي نهائيًا، بما في ذلك العملاء والموردون والمنتجات والفواتير والمخزون والحسابات والعمليات والإعدادات الخاصة بالنشاط. سيتم إنشاء قاعدة بيانات جديدة مستقلة للمجال المختار. سيظل الاشتراك والترخيص وربط الجهاز وحساب المالك/المدير محفوظًا. لا يمكن التراجع عن الحذف. هل تريد تغيير المجال؟"
+      );
+      if (!confirmed) return;
+    }
+
     setDomainBusy(true); setDomainError("");
     try {
-      const domainName = selectedDomainKey === "custom"
-        ? customDomainName.trim()
-        : platformCatalog.systems.find(item => item.key === selectedDomainKey)?.name || "";
-      const profile = { businessDomainKey: selectedDomainKey, businessDomainName: domainName, businessStoreName: businessStoreName.trim(), businessSpecialization: businessSpecialization.trim() };
-      if (auth.token && !auth.offline && navigator.onLine) {
+      const bearer = String(auth.token || (auth.localUser && auth.deviceOwner ? auth.deviceToken || "" : "")).trim();
+      const remoteAvailable = Boolean(bearer && navigator.onLine);
+      if (domainChanged && (auth.token || auth.deviceToken) && !remoteAvailable) {
+        throw new Error("لازم تتصل بالإنترنت أولًا حتى يتم حذف قاعدة البيانات القديمة وإنشاء الجديدة على الموقع وWindows معًا.");
+      }
+
+      let remoteResult: {
+        reset?: boolean;
+        snapshot?: Partial<ShopSnapshot>;
+        cursor?: number;
+        dataResetVersion?: number;
+        storeId?: string;
+        token?: string;
+      } | null = null;
+
+      if (remoteAvailable) {
         const response = await fetch("/api/auth/domain", {
           method: "PATCH",
-          headers: { "Content-Type": "application/json", Authorization: "Bearer " + auth.token },
-          body: JSON.stringify({ domainKey: selectedDomainKey, customDomainName: selectedDomainKey === "custom" ? domainName : "", businessStoreName: profile.businessStoreName, businessSpecialization: profile.businessSpecialization })
+          headers: { "Content-Type": "application/json", Authorization: "Bearer " + bearer },
+          body: JSON.stringify({
+            domainKey: selectedDomainKey,
+            customDomainName: selectedDomainKey === "custom" ? domainName : "",
+            businessStoreName: profile.businessStoreName,
+            businessSpecialization: profile.businessSpecialization,
+            ...(domainChanged ? { confirmDataReset: "DELETE_CURRENT_BUSINESS_DATA" } : {})
+          })
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "تعذر حفظ المجال.");
-      } else {
+        remoteResult = data;
+      } else if (!domainChanged) {
         await localDb().kv.put({ key: "pendingBusinessDomain", value: profile });
       }
+
+      const db = localDb();
+      let nextSnapshot: ShopSnapshot;
+      if (remoteResult?.reset && remoteResult.snapshot) {
+        nextSnapshot = normaliseSnapshot(remoteResult.snapshot);
+        nextSnapshot.version = Number(remoteResult.cursor || nextSnapshot.version || 1);
+      } else if (domainChanged) {
+        nextSnapshot = { ...createDefaultSnapshot(), ...profile };
+        const current = (await db.kv.get("snapshot"))?.value as Partial<ShopSnapshot> | undefined;
+        nextSnapshot.version = Math.max(1, Number(current?.version || 0) + 1);
+      } else {
+        const currentSnapshot = normaliseSnapshot((await db.kv.get("snapshot"))?.value as Partial<ShopSnapshot> | undefined);
+        nextSnapshot = { ...currentSnapshot, ...profile };
+      }
+
+      const updatedAt = new Date().toISOString();
       if (auth.localUser) {
-        const updatedAt = new Date().toISOString();
-        if (auth.deviceOwner) {
-          const localUsers = await localDb().localUsers.toArray();
-          await Promise.all(localUsers.map(user => localDb().localUsers.update(user.id, { ...profile, updatedAt })));
+        const localUsers = await db.localUsers.toArray();
+        if (domainChanged) {
+          const localAdminId = String((await db.kv.get("localDeviceAdminId"))?.value || auth.user.id || "");
+          for (const user of localUsers) {
+            if (user.id !== localAdminId && !["owner", "admin"].includes(String(user.role || "").toLowerCase())) {
+              await db.localUsers.delete(user.id);
+            } else {
+              await db.localUsers.put({ ...user, ...profile, updatedAt });
+            }
+          }
+        } else if (auth.deviceOwner) {
+          await Promise.all(localUsers.map(user => db.localUsers.update(user.id, { ...profile, updatedAt })));
         } else {
-          await localDb().localUsers.update(auth.user.id, { ...profile, updatedAt });
+          await db.localUsers.update(auth.user.id, { ...profile, updatedAt });
         }
       }
-      const currentSnapshot = normaliseSnapshot((await localDb().kv.get("snapshot"))?.value as Partial<ShopSnapshot> | undefined);
-      const nextSnapshot: ShopSnapshot = { ...currentSnapshot, ...profile };
-      await localDb().kv.put({ key: "snapshot", value: nextSnapshot });
+
+      const nextSession: AuthSession = {
+        ...auth,
+        ...(remoteResult?.token ? { token: remoteResult.token } : {}),
+        user: {
+          ...auth.user,
+          ...profile,
+          ...(remoteResult?.storeId ? { storeId: remoteResult.storeId } : {})
+        }
+      };
+      await db.transaction("rw", db.kv, db.pending, async () => {
+        await db.kv.put({ key: "snapshot", value: nextSnapshot });
+        await db.kv.put({ key: "auth", value: nextSession });
+        if (remoteResult?.reset) {
+          await db.kv.put({ key: "syncCursor", value: Number(remoteResult.cursor || nextSnapshot.version) });
+          await db.kv.put({ key: "dataResetVersion", value: Number(remoteResult.dataResetVersion || remoteResult.cursor || nextSnapshot.version) });
+          await db.kv.delete("pendingBusinessDomain");
+          await db.pending.clear();
+        } else if (domainChanged) {
+          await db.kv.delete("syncCursor");
+          await db.pending.clear();
+          await db.kv.delete("pendingBusinessDomain");
+        }
+      });
+
       setSnapshot(nextSnapshot);
-      const nextSession: AuthSession = { ...auth, user: { ...auth.user, ...profile } };
-      await localDb().kv.put({ key: "auth", value: nextSession });
       setAuth(nextSession);
       setShowDomainChooser(false);
       const selectedDomain = platformCatalog.systems.find(item => item.enabled && item.key === selectedDomainKey);
       setActivePage(selectedDomain?.targetPage || "الرئيسية");
       setDomainError("");
+      if (domainChanged) {
+        setSyncMessage("تم إنشاء قاعدة بيانات جديدة للمجال المختار مع الاحتفاظ بالاشتراك والترخيص.");
+        setPendingCount(0);
+      }
+      if (remoteResult?.reset) {
+        // Use the new tenant session after the old database has been removed.
+        window.location.reload();
+      }
     } catch (error) {
       setDomainError(error instanceof Error ? error.message : "تعذر حفظ المجال.");
     } finally { setDomainBusy(false); }
