@@ -3,6 +3,12 @@ import type { ShopOperation, ShopSnapshot } from "./shop-data";
 export type PermissionAction = "add" | "view" | "edit" | "delete";
 export type AccessContext = { privileged: boolean; roleName?: string; branchId?: string; username?: string };
 
+export function canReopenAccountingPeriod(access: AccessContext): boolean {
+  if (access.privileged) return true;
+  const role = String(access.roleName || "").trim().toLowerCase();
+  return ["owner", "admin", "manager", "مدير", "مدير النظام"].includes(role);
+}
+
 export function canDecideBusinessReturn(access: AccessContext): boolean {
   if (access.privileged) return true;
   const role = String(access.roleName || "").trim().toLowerCase();
@@ -35,7 +41,7 @@ const operationModules: Record<string, string> = {
   "finance.account.save": "المحاسبة", "finance.account.delete": "المحاسبة",
   "finance.entry.save": "المحاسبة", "finance.entry.status": "المحاسبة",
   "finance.treasury.save": "الخزينة والبنوك", "finance.center.save": "المحاسبة",
-  "finance.period.close": "المحاسبة", "voucher.create": "الخزينة والبنوك", "voucher.cancel": "الخزينة والبنوك",
+  "finance.period.close": "المحاسبة", "finance.period.reopen": "المحاسبة", "voucher.create": "الخزينة والبنوك", "voucher.cancel": "الخزينة والبنوك",
   "expense.create": "المصروفات والإيرادات", "expense": "المصروفات والإيرادات",
   "capital.move": "الخزينة والبنوك", "balances.set": "الخزينة والبنوك",
   "account.adjust": "الخزينة والبنوك", "money.transfer": "الخزينة والبنوك",
