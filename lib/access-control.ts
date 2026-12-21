@@ -51,7 +51,7 @@ const operationModules: Record<string, string> = {
 
 export function permissionModuleForOperation(operation: ShopOperation, snapshot?: ShopSnapshot): string | null {
   const hrKind = String(operation.payload?.kind || "");
-  if (operation.type.startsWith("hrms.payroll.") || ((operation.type === "hrms.save" || operation.type === "hrms.status") && hrKind === "payroll")) return "المرتبات";
+  if (operation.type.startsWith("hrms.payroll.") || ((operation.type === "hrms.save" || operation.type === "hrms.status") && ["payroll", "rewards"].includes(hrKind))) return "المرتبات";
   if (operation.type.startsWith("commission.")) return "العمولات";
   if (operation.type === "voucher.create") {
     const voucher = operation.payload?.voucher && typeof operation.payload.voucher === "object" ? operation.payload.voucher as Record<string, unknown> : {};
@@ -108,7 +108,7 @@ function containsRecordId(value: unknown, id: string, depth = 0): boolean {
 }
 
 export function permissionActionForOperation(snapshot: ShopSnapshot, operation: ShopOperation): Exclude<PermissionAction, "view"> {
-  if (["hrms.payroll.payment", "hrms.payroll.unapprove"].includes(operation.type)) return "edit";
+  if (["hrms.payroll.payment", "hrms.payroll.unapprove", "commission.payout"].includes(operation.type)) return "edit";
   if (operation.type === "invoice.cancel" || operation.type === "voucher.cancel" || operation.type === "invoice.draft.delete") return "delete";
   if (operation.type === "invoice.replace") return "edit";
   if (operation.type === "finance.account.save") {
@@ -502,6 +502,24 @@ export function canApplyOperation(snapshot: ShopSnapshot, access: AccessContext,
   if (operation.type === "note.save" || operation.type === "note.delete") return true;
   if (access.privileged) return true;
   if (!access.branchId) return false;
+  if (operation.type === "hrms.save") {
+    const kind = String(operation.payload?.kind || "");
+    const incoming = operation.payload?.record && typeof operation.payload.record === "object" ? operation.payload.record as Record<string, unknown> : {};
+    if (kind === "employees") {
+      const existing = snapshot.hrms.employees.find(row => row.id === String(incoming.id || ""));
+      const salaryChanged = Object.prototype.hasOwnProperty.call(incoming, "basicSalary") && Number(incoming.basicSalary || 0) !== Number(existing?.basicSalary || 0);
+      const commissionChanged = (Object.prototype.hasOwnProperty.call(incoming, "isSeller") && Boolean(incoming.isSeller) !== Boolean(existing?.isSeller)) ||
+        (Object.prototype.hasOwnProperty.call(incoming, "commissionRate") && Number(incoming.commissionRate || 0) !== Number(existing?.commissionRate || 0));
+      if (salaryChanged && !hasModulePermission(snapshot, access, "المرتبات", "edit")) return false;
+      if (commissionChanged && !hasModulePermission(snapshot, access, "العمولات", "edit")) return false;
+    }
+    if (kind === "contracts") {
+      const existing = snapshot.hrms.contracts.find(row => row.id === String(incoming.id || ""));
+      const salaryKeys = ["basicSalary", "allowances", "deductions", "salaryItems"];
+      const salaryChanged = salaryKeys.some(key => Object.prototype.hasOwnProperty.call(incoming, key) && JSON.stringify(incoming[key] ?? null) !== JSON.stringify(existing?.[key] ?? null));
+      if (salaryChanged && !hasModulePermission(snapshot, access, "المرتبات", "edit")) return false;
+    }
+  }
   const moduleName = permissionModuleForOperation(operation, snapshot);
   if (!moduleName || !hasOperationPageAccess(snapshot, access, operation)) return false;
   const action = permissionActionForOperation(snapshot, operation);
@@ -714,6 +732,11 @@ export function restrictSnapshotForAccess(snapshot: ShopSnapshot, access: Access
       contracts: result.hrms.contracts.map(contract => ({ ...contract, basicSalary: undefined, allowances: undefined, deductions: undefined, salaryItems: undefined })),
       rewards: result.hrms.rewards.map(reward => ({ ...reward, amount: undefined }))
     };
+  }
+  if (!canView("العمولات")) {
+    result.hrms.employees = result.hrms.employees.map(employee => ({ ...employee, commissionRate: undefined }));
+    const preferences = result.systemSettings.preferences && typeof result.systemSettings.preferences === "object" ? result.systemSettings.preferences as Record<string, unknown> : {};
+    result.systemSettings = { ...result.systemSettings, preferences: { ...preferences, commissions: { rules: [], entries: [] } } };
   }
   if (!canView("الأنظمة المتخصصة")) {
     result.businessSystems = {};
