@@ -438,10 +438,12 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     Boolean(snapshot.systemSettings.roles.find((entry) => entry.name === currentRoleName)?.permissions?.["المخزون"]?.viewPurchaseCost);
   const isPrivilegedRole = ["owner","admin","مدير النظام","المالك"].includes(currentRoleLower);
   const currentRolePermissions = snapshot.systemSettings.roles.find((entry) => entry.name === currentRoleName)?.permissions || {};
-  const posSessionPermission = currentRolePermissions["جلسات نقاط البيع"] || currentRolePermissions["نقاط البيع"];
-  const canViewPosSessions = isPrivilegedRole || posSessionPermission?.view === true;
-  const canAddPosSessions = isPrivilegedRole || posSessionPermission?.add === true;
-  const canEditPosSessions = isPrivilegedRole || posSessionPermission?.edit === true;
+  // POS access and shift-session access are configured separately in some legacy roles.
+  // Merge both permission records so an empty/partial session record cannot mask POS grants.
+  const posSessionPermissions = [currentRolePermissions["جلسات نقاط البيع"], currentRolePermissions["نقاط البيع"]].filter(Boolean);
+  const canViewPosSessions = isPrivilegedRole || posSessionPermissions.some(permission => permission?.view === true);
+  const canAddPosSessions = isPrivilegedRole || posSessionPermissions.some(permission => permission?.add === true);
+  const canEditPosSessions = isPrivilegedRole || posSessionPermissions.some(permission => permission?.edit === true);
   const activeParties = snapshot.parties.filter((party) => !party.off);
   const activeSellers = [
     ...snapshot.sellers.filter((seller) => !seller.off).map(seller => ({ id: seller.id, n: seller.n, branchId: seller.branchId, rate: seller.rate, off: seller.off })),
@@ -7909,7 +7911,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
   const Stable = stableScreensRef.current!;
 
   function PageContent() {
-    if (page === "نظام الكاشير" || page === "نقاط البيع") return <Stable.PosScreen />;
+    if (page === "نظام الكاشير" || page === "نقاط البيع" || page === "الكاشير") return <Stable.PosScreen />;
     if (page === "المخزون") return <Stable.InventoryScreen />;
     if (page === "المالية والمحاسبة") return <Stable.FinanceAccountingScreen />;
     if (page === "عروض الأسعار") return <Stable.QuotesScreen />;
