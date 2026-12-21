@@ -324,6 +324,18 @@ async function enqueuePrintJob(printerName, bytes, format, settings) {
   const filePath = path.join(paths.root, id + extension);
   fs.writeFileSync(filePath, bytes, { flag: "wx" });
   const state = readQueueState();
+  if (state.pending.length >= 100) {
+    try { fs.rmSync(filePath, { force: true }); } catch {}
+    throw Object.assign(new Error("قائمة انتظار الطباعة ممتلئة (100 مهمة). احذف المهام المعلقة قبل إضافة مهمة جديدة."), { code: "PRINT_QUEUE_FULL" });
+  }
+  const totalSpoolBytes = state.pending.reduce((total, entry) => {
+    try { return total + fs.statSync(path.join(paths.root, path.basename(entry.fileName))).size; }
+    catch { return total; }
+  }, 0);
+  if (totalSpoolBytes + bytes.length > 200 * 1024 * 1024) {
+    try { fs.rmSync(filePath, { force: true }); } catch {}
+    throw Object.assign(new Error("مساحة طابور الطباعة تجاوزت 200 ميجابايت. أفرغ بعض المهام أولًا."), { code: "PRINT_QUEUE_STORAGE_FULL" });
+  }
   state.pending.push({
     id,
     printerName: name,
