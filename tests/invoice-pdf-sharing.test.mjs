@@ -28,7 +28,7 @@ test("browser PDF generator emits a paginated PDF using the invoice print templa
 test("share API authenticates the user, checks the saved invoice and creates a 30-day random token", () => {
   assert.match(createShareRoute, /verifySession\(bearerToken\(request\)\)/);
   assert.match(createShareRoute, /getActiveDevice\(request\)/);
-  assert.match(createShareRoute, /collection(?:<[^>]+>)?\\("shop_state"\\)/);
+  assert.match(createShareRoute, /collection(?:<[^>]+>)?\("shop_state"\)/);
   assert.match(createShareRoute, /randomBytes\(24\)\.toString\("hex"\)/);
   assert.match(createShareRoute, /SHARE_TTL_DAYS = 30/);
   assert.match(createShareRoute, /new Binary\(pdfBytes\)/);
