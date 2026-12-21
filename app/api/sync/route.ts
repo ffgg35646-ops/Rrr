@@ -564,7 +564,7 @@ export async function POST(request: Request) {
               rejection = "الخصم تجاوز الحد المسموح؛ يلزم اعتماد مدير مخوّل قبل تسجيل الفاتورة.";
               return;
             }
-            operation.payload = { ...(operation.payload || {}), invoice: { ...invoice, createdBy: String(identity.username || ""), createdByUserId: String(identity.sub || "") } };
+            operation.payload = { ...(operation.payload || {}), invoice: { ...invoice, createdBy: String(identity.username || ""), createdByUserId: String("sub" in identity ? identity.sub || "" : "") } };
           }
           if (operation.type === "quote.save") {
             const quote = operation.payload?.quote && typeof operation.payload.quote === "object"
