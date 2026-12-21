@@ -140,7 +140,7 @@ export default function CommissionManagementScreen({ snapshot, onCommit, selecte
         <label className="erp-field"><span>الفرع</span><select value={String(draft.branchId || "")} onChange={e => set("branchId", e.target.value)}><option value="">كل الفروع</option>{snapshot.branches.filter(x => !x.off).map(x => <option key={x.id} value={x.id}>{x.n}</option>)}</select></label>
         <div className="erp-form-actions"><button type="submit" className="erp-action primary" disabled={busy}>{editingRuleId ? "حفظ التعديلات" : "حفظ العمولة"}</button><button type="button" className="erp-action secondary" onClick={() => { setShowForm(false); setEditingRuleId(""); }}>إلغاء</button></div>
       </form>
-      <p className="erp-muted">لربط المندوب أو الوسيط تلقائيًا بالفاتورة، اختر سجل الموظف المرتبط به؛ يجب أن يكون اسم المستخدم مرتبطًا بسجل البائع عند استخدام حساب بائع.</p>\n      <p className="erp-muted">عند تحديد حد الشريحة ونسبة الزيادة، تُطبق النسبة الأولى حتى الحد والنسبة الثانية على الجزء الزائد فقط.</p>
+      <p className="erp-muted">لربط المندوب أو الوسيط تلقائيًا بالفاتورة، اختر سجل الموظف المرتبط به؛ يجب أن يكون اسم المستخدم مرتبطًا بسجل البائع عند استخدام حساب بائع.</p>\n      <p className="erp-muted">الشرائح تُحسب على إجمالي صافي الفاتورة بعد الخصم ومن دون الضريبة؛ النسبة الأولى حتى الحد والثانية على الجزء الزائد فقط.</p>
     </section>}
     {tab === "rules" && <section className="erp-panel">
       <div className="erp-panel-heading"><h3>قواعد العمولات</h3><small>{rules.length} قاعدة محفوظة</small></div>
