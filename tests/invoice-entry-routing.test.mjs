@@ -6,11 +6,7 @@ const workspaceSource = readFileSync(new URL("../components/erp-workspace.tsx", 
 const invoiceSource = readFileSync(new URL("../components/invoice-management-screen.tsx", import.meta.url), "utf8");
 
 test("the standalone add-invoice route opens the editor without the saved invoice registry", () => {
-  assert.match(
-    workspaceSource,
-    /if \(page === "إضافة فاتورة"\) return <Stable\.InvoiceScreen key=\{page\} name="المبيعات" initialEditorOpen accessToken=\{authSession\?\.localUser/;
-  );
-  assert.match(invoiceSource, /const \[editorOpen, setEditorOpen\] = useState\(initialEditorOpen\);/);
+  assert.ok(workspaceSource.includes('if (page === "إضافة فاتورة") return <Stable.InvoiceScreen key={page} name="المبيعات" initialEditorOpen accessToken={authSession?.localUser'));  assert.match(invoiceSource, /const \[editorOpen, setEditorOpen\] = useState\(initialEditorOpen\);/);
   assert.match(invoiceSource, /\{\(!initialEditorOpen \|\| !editorOpen\) && <section className="rrr-invoice-list">/);
 });
 
