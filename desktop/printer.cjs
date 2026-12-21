@@ -382,8 +382,33 @@ async function printQueuedPdf(job, printer) {
       pageSize: paper
     }, 60000);
     if (!result.ok) throw Object.assign(new Error(result.error || "رفضت الطابعة المهمة."), { code: result.code || "PRINTER_REJECTED" });
+    if (settings.autoCut && settings.purpose === "receipt" && settings.paper !== "A4") {
+      try { await sendRawBytes(printer.name, Buffer.from([0x1d, 0x56, 0x00])); }
+      catch (error) { reportError("تمت طباعة الإيصال لكن الطابعة لم تقبل أمر القص التلقائي.", error); }
+    }
   } finally {
     try { if (printWindow && !printWindow.isDestroyed()) printWindow.destroy(); } catch {}
+    try { fs.rmSync(temporaryDirectory, { recursive: true, force: true }); } catch {}
+  }
+}
+
+async function sendRawBytes(printerName, bytes) {
+  if (process.platform !== "win32") throw Object.assign(new Error("أوامر RAW متاحة في Windows فقط."), { code: "RAW_WINDOWS_ONLY" });
+  const temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "rrr-raw-command-"));
+  try {
+    const dataFile = path.join(temporaryDirectory, "command.bin");
+    const packagedScript = path.join(process.resourcesPath || path.dirname(process.execPath), "raw-print.ps1");
+    const script = fs.existsSync(packagedScript) ? packagedScript : path.join(__dirname, "raw-print.ps1");
+    fs.writeFileSync(dataFile, bytes, { flag: "wx" });
+    const result = spawnSync("powershell.exe", [
+      "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+      "-File", script, "-PrinterName", printerName, "-FilePath", dataFile
+    ], { encoding: "utf8", timeout: 30000, windowsHide: true, maxBuffer: 1024 * 1024 });
+    if (result.error) throw result.error;
+    if (result.status !== 0 || !String(result.stdout || "").includes("RAW_PRINT_OK")) {
+      throw Object.assign(new Error(String(result.stderr || result.stdout || "تعذر إرسال أمر RAW للطابعة.").trim()), { code: "RAW_SPOOLER_FAILED" });
+    }
+  } finally {
     try { fs.rmSync(temporaryDirectory, { recursive: true, force: true }); } catch {}
   }
 }
@@ -393,18 +418,7 @@ async function printQueuedRaw(job, printer) {
   const paths = queuePaths();
   const filePath = path.join(paths.root, path.basename(job.fileName));
   if (!fs.existsSync(filePath)) throw Object.assign(new Error("ملف بيانات الطباعة غير موجود."), { code: "PRINT_SPOOL_FILE_MISSING" });
-  const script = path.join(process.resourcesPath || path.dirname(process.execPath), "raw-print.ps1");
-  const resolvedScript = fs.existsSync(script) ? script : path.join(__dirname, "raw-print.ps1");
-  const result = spawnSync("powershell.exe", [
-    "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-    "-File", resolvedScript, "-PrinterName", printer.name, "-FilePath", filePath
-  ], { encoding: "utf8", timeout: 30000, windowsHide: true, maxBuffer: 1024 * 1024 });
-  if (result.error) throw result.error;
-  if (result.status !== 0 || !String(result.stdout || "").includes("RAW_PRINT_OK")) {
-    throw Object.assign(new Error(String(result.stderr || result.stdout || "فشلت مهمة الطباعة RAW.").trim()), {
-      code: result.status === null ? "RAW_TIMEOUT_OR_TERMINATED" : "RAW_SPOOLER_FAILED"
-    });
-  }
+  await sendRawBytes(printer.name, fs.readFileSync(filePath));
 }
 
 async function processPrintQueue() {
