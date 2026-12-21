@@ -2997,7 +2997,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       const todayKey = today();
       const promotion = scannedScale?.price !== undefined ? undefined : (businessDomainKey ? snapshot.clothingPromotions.filter((offer) => String(offer.sourceSystem || "clothing") === businessDomainKey) : []).filter((offer) => offer.active && offer.startsAt <= todayKey && offer.endsAt >= todayKey &&
         (offer.target === "all" || (offer.target === "category" && offer.targetId === item.cat) || (offer.target === "item" && offer.targetId === item.id)))
-        .sort((a, b) => (b.kind === "p" ? basePrice * b.value / 100 : b.value) - (a.kind === "p" ? a.value : a.value))[0];
+        .sort((a, b) => (b.kind === "p" ? basePrice * b.value / 100 : b.value) - (a.kind === "p" ? basePrice * a.value / 100 : a.value))[0];
       const salePrice = scannedScale?.price !== undefined ? scannedScale.price : promotion ? Math.max(0, basePrice - (promotion.kind === "p" ? basePrice * promotion.value / 100 : promotion.value)) : basePrice;
       const index = cart.lines.findIndex((line) => line.itemId === item.id &&
         String(line.variantId || "") === String(variantId || "") && String(line.unitId || "base") === unitId);
