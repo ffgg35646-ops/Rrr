@@ -6241,7 +6241,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           entries.unshift({ id: "commission:" + cleanDoc.id + ":" + ruleId, invoiceId: cleanDoc.id, invoiceCode: String(cleanDoc.code || cleanDoc.id),
             date: cleanDoc.date, branchId, sellerId: String(cleanDoc.sellerId || ""), beneficiaryType: String(rule.beneficiaryType || "seller"),
             beneficiaryId: String(rule.beneficiaryId || ""), beneficiaryName: String(rule.beneficiaryName || seller?.n || "مستفيد"),
-            ruleId, ruleName: String(rule.name || "عمولة"), ruleSnapshot: { ...rule }, baseAmount: roundCommission(base),
+            ruleId, ruleName: String(rule.name || "عمولة"), ruleSnapshot: { ...rule }, baseAmount: roundCommission(base), invoiceNetAmount: roundCommission(netBeforeTax),
             originalAmount: commissionAmount, amount: commissionAmount, accruedAmount,
             status: accruedAmount > 0 ? "مستحقة" : "معلقة", kind: "sale", accrualAt });
         });
@@ -6276,7 +6276,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
             entries.unshift({ id: "commission-return:" + cleanDoc.id + ":" + String(original.id), invoiceId: cleanDoc.id, invoiceCode: String(cleanDoc.code || cleanDoc.id),
               date: cleanDoc.date, branchId, sellerId: String(original.sellerId || ""), beneficiaryType: String(original.beneficiaryType || "seller"),
               beneficiaryId: String(original.beneficiaryId || ""), beneficiaryName: String(original.beneficiaryName || ""), ruleId: String(original.ruleId || ""),
-              ruleName: "تسوية مرتجع · " + String(original.ruleName || ""), ruleSnapshot: original.ruleSnapshot, baseAmount: -roundCommission(returnBase),
+              ruleName: "تسوية مرتجع · " + String(original.ruleName || ""), ruleSnapshot: original.ruleSnapshot, baseAmount: -roundCommission(returnBase), invoiceNetAmount: -roundCommission(returnBase),
               originalAmount: -carryForward, amount: -carryForward, accruedAmount: -carryForward, status: "معلقة", kind: "return", sourceEntryId: String(original.id) });
           }
         });
