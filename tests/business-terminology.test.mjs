@@ -26,7 +26,8 @@ test("retail domains preserve generic customer terminology but can rename produc
   const terms = getBusinessTerminologyOverrides("mobile-electronics");
   assert.equal(terms["العميل"], "العميل");
   assert.equal(terms["المنتج"], "الجهاز");
-  assert.equal(terms["المنتجات"], "الأجهزة والسيريال");
+  assert.equal(getBusinessNavigationLabel("mobile-electronics", "المنتجات", "المنتجات"), "الأجهزة والسيريال");
+  assert.equal(getBusinessNavigationLabel("mobile-electronics", "المخزون", "المخزون"), "أرصدة الأجهزة والأرقام التسلسلية");
   assert.equal(terms["الفاتورة"], "فاتورة بيع وصيانة");
 });
 
