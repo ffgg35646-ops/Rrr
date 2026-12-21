@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   AuthSession, EMPTY_SNAPSHOT, LocalOperation, ShopSnapshot, localDb, type LocalUserRecord
 } from "@/lib/local-db";
@@ -1629,7 +1629,7 @@ export default function HomePage() {
     setActivePage("الرئيسية"); setExpandedMenu("");
   }
 
-  async function loadAuditEvents() {
+  const loadAuditEvents = useCallback(async () => {
     if (!auth) return [];
     const bearer = syncBearerForSession(auth);
     if (!bearer) throw new Error("قراءة سجل العمليات تحتاج جلسة متصلة أو جهازًا مرتبطًا.");
@@ -1644,7 +1644,7 @@ export default function HomePage() {
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "تعذر تحميل سجل العمليات.");
     return Array.isArray(data.events) ? data.events : [];
-  }
+  }, [auth]);
 
   async function commitOperation(type: string, payload: Record<string, unknown>) {
     if (licenseStatus !== "trial" && licenseStatus !== "active") {
