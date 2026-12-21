@@ -117,7 +117,7 @@ export async function POST(request: Request) {
       storeId: access.session.storeId,
       shopUserId
     });
-    const duplicateConditions: Record<string, unknown>[] = [{ username }];
+    const duplicateConditions: Record<string, unknown>[] = [{ username }, { email: username.toLowerCase() }];
     if (email) duplicateConditions.push({ email });
     const duplicate = await users.findOne({
       $or: duplicateConditions,
