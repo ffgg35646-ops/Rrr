@@ -7086,11 +7086,23 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const labelName = item ? item.n + (variant ? " · " + variant.color + " · " + variant.size + (variant.model ? " · " + variant.model : "") + (variant.season ? " · " + variant.season : "") : "") : "";
     const barcode = variant?.bar || item?.bar || "";
     const price = variant?.price ?? item?.price ?? 0;
+    const lastPurchase = item ? snapshot.docs
+      .filter((doc) => doc.name === "المشتريات" && doc.status !== "cancelled" && !doc.deletedAt &&
+        doc.cart.some((line) => line.itemId === item.id && (!variantId || String(line.variantId || "") === variantId)))
+      .sort((left, right) => String(right.createdAt || right.date).localeCompare(String(left.createdAt || left.date)))[0] : undefined;
+    const lastPurchaseQuantity = item && lastPurchase
+      ? lastPurchase.cart.filter((line) => line.itemId === item.id && (!variantId || String(line.variantId || "") === variantId))
+        .reduce((total, line) => total + Math.max(0, Number(line.q || 0)), 0)
+      : 0;
     return <Panel title="ملصقات الباركود" hint="اختر المنتج أو المتغير ثم حدّد عدد الملصقات واطبع">
       <div className="erp-form-grid">
         <Field label="المنتج"><SelectInput value={itemId} onChange={(e) => { setItemId(e.target.value); setVariantId(""); }}>{activeItems.map((x) => <option key={x.id} value={x.id}>{x.n}</option>)}</SelectInput></Field>
         {variants.length > 0 && <Field label="المقاس واللون"><SelectInput value={variantId} onChange={(e) => setVariantId(e.target.value)}><option value="">باركود المنتج الرئيسي</option>{variants.map((entry) => <option key={entry.id} value={entry.id}>{entry.color} · {entry.size} · {entry.model || "بدون موديل"} · {entry.bar}</option>)}</SelectInput></Field>}
         <Field label="عدد الملصقات"><TextInput type="number" min="1" max="100" value={copies} onChange={(e) => setCopies(e.target.value)} /></Field>
+        {lastPurchase && <div className="erp-message" style={{display:"flex",justifyContent:"space-between",gap:8,alignItems:"center"}}>
+          <span>آخر فاتورة شراء: {lastPurchase.code || lastPurchase.id} · {lastPurchase.date} · الكمية: {lastPurchaseQuantity}</span>
+          <Action type="button" kind="secondary" disabled={lastPurchaseQuantity <= 0} onClick={() => setCopies(String(Math.min(100, Math.max(1, Math.floor(lastPurchaseQuantity)))))}>استخدام كمية الشراء</Action>
+        </div>
         <Field label="تاريخ الصلاحية"><TextInput type="date" value={expiryDate} onChange={(e) => { setExpiryDate(e.target.value); setIncludeExpiry(Boolean(e.target.value)); }} /></Field>
         <label className="erp-inline-check"><input type="checkbox" checked={includeExpiry} onChange={(e) => setIncludeExpiry(e.target.checked)} /> إظهار تاريخ الصلاحية على الملصق</label>
         <div className="erp-form-actions no-print"><Action onClick={() => void printDocument("label")} disabled={!barcode}>طباعة الملصقات</Action></div>
