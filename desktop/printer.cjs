@@ -375,4 +375,49 @@ ipcMain.handle("rrr:print:raw", async (event, payload = {}) => {
   }
 });
 
+
+// Send the standard ESC/POS drawer-kick pulse to a drawer connected to the selected printer.
+ipcMain.handle("rrr:drawer:kick", async (event, payload = {}) => {
+  let temporaryDirectory = "";
+  try {
+    trusted(event);
+    if (process.platform !== "win32") {
+      throw Object.assign(new Error("فتح درج النقدية عبر ESC/POS متاح في نسخة Windows فقط."), { code: "DRAWER_WINDOWS_ONLY" });
+    }
+    const printer = await printerFor(event, String(payload.printerName || ""));
+    const pin = Number(payload.pin ?? 0);
+    const onTime = Number(payload.onTime ?? 25);
+    const offTime = Number(payload.offTime ?? 250);
+    if (![0, 1].includes(pin) || !Number.isInteger(onTime) || !Number.isInteger(offTime) ||
+        onTime < 1 || onTime > 255 || offTime < 1 || offTime > 255) {
+      throw Object.assign(new Error("إعدادات نبضة درج النقدية غير صالحة."), { code: "DRAWER_PULSE_INVALID" });
+    }
+    const bytes = Buffer.from([0x1b, 0x70, pin, onTime, offTime]);
+    temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "rrr-drawer-"));
+    const dataFile = path.join(temporaryDirectory, "drawer-pulse.bin");
+    const packagedScript = path.join(process.resourcesPath || path.dirname(process.execPath), "raw-print.ps1");
+    const script = fs.existsSync(packagedScript) ? packagedScript : path.join(__dirname, "raw-print.ps1");
+    fs.writeFileSync(dataFile, bytes, { flag: "wx" });
+    const result = spawnSync("powershell.exe", [
+      "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+      "-File", script, "-PrinterName", printer.name, "-FilePath", dataFile
+    ], { encoding: "utf8", timeout: 30000, windowsHide: true, maxBuffer: 1024 * 1024 });
+    if (result.error) throw result.error;
+    if (result.status !== 0 || !String(result.stdout || "").includes("RAW_PRINT_OK")) {
+      throw Object.assign(new Error(String(result.stderr || result.stdout || "فشل إرسال أمر فتح درج النقدية.").trim()), {
+        code: result.status === null ? "DRAWER_TIMEOUT_OR_TERMINATED" : "DRAWER_SPOOLER_FAILED",
+        exitCode: result.status
+      });
+    }
+    log("تم إرسال نبضة فتح درج النقدية.", { printerName: printer.name, pin, onTime, offTime });
+    return { ok: true, printerName: printer.name, pin };
+  } catch (error) {
+    reportError("تعذر فتح درج النقدية.", error);
+    return failure(error, "تعذر فتح درج النقدية.");
+  } finally {
+    try { if (temporaryDirectory) fs.rmSync(temporaryDirectory, { recursive: true, force: true }); }
+    catch (error) { reportError("تعذر حذف ملفات أمر درج النقدية المؤقتة.", error); }
+  }
+});
+
 module.exports = { setLogger };
