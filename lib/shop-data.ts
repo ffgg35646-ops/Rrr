@@ -5107,7 +5107,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (selected.length !== ids.length || selected.some(entry => entry.status !== "معتمدة" || Number(entry.accruedAmount ?? entry.amount) <= 0 || entry.payoutExpenseId || entry.payrollId)) throw new Error("العمولات يجب أن تكون معتمدة وغير مسوّاة مسبقًا.");
       const groups = new Map<string, { employee: Record<string, unknown>; amount: number; entries: string[] }>();
       selected.forEach(entry => {
-        const employee = state.hrms.employees.find(person => person.id === String(entry.beneficiaryId || ""));
+        const beneficiaryId = String(entry.beneficiaryId || "");\n        const seller = state.sellers.find(person => person.id === beneficiaryId);\n        const employee = state.hrms.employees.find(person => person.id === beneficiaryId || Boolean(seller?.user && String(person.username || "").toLowerCase() === String(seller.user).toLowerCase()));
         if (!employee) throw new Error("إضافة العمولة للراتب متاحة لمستفيد مسجل كموظف فقط.");
         const group = groups.get(employee.id) || { employee: employee as Record<string, unknown>, amount: 0, entries: [] };
         group.amount = Math.round((group.amount + Number(entry.accruedAmount ?? entry.amount)) * 100) / 100;
