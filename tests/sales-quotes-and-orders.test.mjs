@@ -205,3 +205,107 @@ test("branch-limited users cannot save quotes with line items assigned to anothe
   const allowedQuote = { ...quote, cart: quote.cart.map((line) => ({ ...line, branchId: "branch-main" })) };
   assert.equal(canAccessBranchOperation(state, access, op("quote.save", { quote: allowedQuote }, "quote-same-branch")), true);
 });
+
+
+test("quote conversion carries changed prices and an edited line set into the linked invoice", () => {
+  let state = seededState();
+  state = applyShopOperation(state, op("item.save", {
+    item: {
+      id: "item-2",
+      code: "1002",
+      n: "صنف إضافي للفاتورة",
+      bar: "6220001002",
+      cat: "اختبار",
+      unit: "قطعة",
+      cost: 6,
+      price: 10,
+      min: 0,
+      stock: { "branch-main": 30, "branch-second": 0 }
+    }
+  }, "quote-seed-second-item"));
+
+  const quote = quoteRecord(state);
+  state = applyShopOperation(state, op("quote.save", { quote }, "quote-save-before-edited-conversion"));
+
+  const changedCart = [
+    { ...quote.cart[0], q: 1, p: 30, discount: 0, discountType: "v" },
+    {
+      itemId: "item-2",
+      q: 2,
+      p: 10,
+      cost: 6,
+      description: "بند تمت إضافته عند إصدار الفاتورة",
+      unit: "قطعة",
+      discount: 0,
+      discountType: "v",
+      taxId: "",
+      taxRate: 0,
+      taxIncluded: false,
+      branchId: "branch-main"
+    }
+  ];
+  state = applyShopOperation(state, op("quote.convert", {
+    quoteId: quote.id,
+    invoiceDate: "2026-12-16",
+    pay: -1,
+    quoteUpdates: {
+      cart: changedCart,
+      disc: 0,
+      invoiceDiscountAmount: 0,
+      taxAmount: 4.2,
+      taxIncludedAmount: 0,
+      total: 54.2
+    }
+  }, "quote-convert-with-edited-price-and-items"));
+
+  const converted = state.docs.find((entry) => entry.quoteId === quote.id);
+  assert.ok(converted);
+  assert.equal(converted.cart.length, 2);
+  assert.equal(converted.cart[0].p, 30);
+  assert.equal(converted.cart[0].q, 1);
+  assert.equal(converted.cart[1].itemId, "item-2");
+  assert.equal(converted.cart[1].q, 2);
+  assert.equal(converted.total, 54.2);
+  assert.equal(state.quotes.find((entry) => entry.id === quote.id).status, "محول إلى فاتورة");
+});
+
+test("an existing quote-linked invoice is reconciled by identity even when its editable price and lines differ", () => {
+  let state = seededState();
+  const quote = quoteRecord(state);
+  state = applyShopOperation(state, op("quote.save", { quote }, "quote-save-existing-edited-invoice"));
+
+  const existingInvoice = {
+    id: "quote-invoice:" + quote.id,
+    code: "QINV-" + quote.code,
+    quoteId: quote.id,
+    name: "المبيعات",
+    partyId: quote.partyId,
+    branchId: quote.branchId,
+    cart: [
+      { ...quote.cart[0], q: 1, p: 42 },
+      { ...quote.cart[0], itemId: "item-1", q: 3, p: 11, description: "بند أضيف بعد إنشاء الفاتورة" }
+    ],
+    disc: 0,
+    taxAmount: 0,
+    taxIncludedAmount: 0,
+    total: 75,
+    date: "2026-12-16",
+    pay: -1
+  };
+  state.docs.push(existingInvoice);
+  const countBefore = state.docs.length;
+
+  state = applyShopOperation(state, op("quote.convert", {
+    quoteId: quote.id,
+    invoiceDate: "2026-12-16",
+    pay: -1
+  }, "quote-reconcile-existing-edited-invoice"));
+
+  const convertedQuote = state.quotes.find((entry) => entry.id === quote.id);
+  const linkedInvoice = state.docs.find((entry) => entry.id === existingInvoice.id);
+  assert.equal(convertedQuote.status, "محول إلى فاتورة");
+  assert.equal(convertedQuote.invoiceRef, existingInvoice.code);
+  assert.equal(linkedInvoice.cart[0].p, 42);
+  assert.equal(linkedInvoice.cart.length, 2);
+  assert.equal(state.docs.length, countBefore);
+});
