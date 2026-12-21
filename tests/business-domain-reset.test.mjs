@@ -13,7 +13,7 @@ const [settings, page, domainRoute, tenantReset, resetRoute] = await Promise.all
 test("general settings expose a confirmed reset that calls the protected reset API", () => {
   assert.match(settings, /استرجاع الإعدادات الافتراضية/);
   assert.match(settings, /RESTORE_DEFAULT_DATA/);
-  assert.match(settings, /\\/api\\/data\\/reset/);
+  assert.ok(settings.includes('"/api/data/reset"'));
   assert.match(settings, /window\.confirm/);
   assert.match(settings, /licenseState|الاشتراك والترخيص محفوظان/);
 });
