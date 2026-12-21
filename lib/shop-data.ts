@@ -4231,6 +4231,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const runBranch = String(payload.branch || "*");
       const runDepartment = String(payload.department || "*");
       const monthEnd = month + "-31";
+      const commissionConfig = (state.systemSettings.preferences?.commissions || {}) as Record<string, unknown>;
+      const commissionEntries = Array.isArray(commissionConfig.entries) ? commissionConfig.entries as Array<Record<string, unknown>> : [];
       const records: HRMSRecord[] = selected.map((employee) => {
         const contract = state.hrms.contracts
           .filter((entry) => entry.employeeId === employee.id && entry.status === "نشط" &&
@@ -4259,6 +4261,17 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (![basic, allowances, contractDeductions].every(Number.isFinite) || basic < 0 || allowances < 0 || contractDeductions < 0 || contractDeductions > basic + allowances) {
           throw new Error("يوجد راتب أو بدل أو استقطاع غير صحيح بأحد عقود الموظفين.");
         }
+        const linkedSellerIds = state.sellers.filter(seller => seller.employeeId === employee.id).map(seller => seller.id);
+        const employeeCommissionEntries = commissionEntries.filter(entry =>
+          (String(entry.beneficiaryId || "") === employee.id || linkedSellerIds.includes(String(entry.beneficiaryId || ""))) &&
+          String(entry.date || "").startsWith(month) &&
+          (["مستحقة", "معتمدة"].includes(String(entry.status || "")) || (entry.kind === "return" && entry.status === "معلقة")) &&
+          !entry.payoutExpenseId && !entry.payrollId
+        );
+        const commissionAmount = Math.round(employeeCommissionEntries.reduce((sum, entry) => sum + Number(entry.accruedAmount ?? entry.amount ?? 0), 0) * 100) / 100;
+        const employeeRewardRows = state.hrms.rewards.filter(row => row.employeeId === employee.id && String(row.date || "").startsWith(month) && !row.payrollId);
+        const rewardEarnings = Math.round(employeeRewardRows.filter(row => String(row.kind || "") === "مكافأة").reduce((sum, row) => sum + Number(row.amount || 0), 0) * 100) / 100;
+        const rewardDeductions = Math.round(employeeRewardRows.filter(row => String(row.kind || "") === "جزاء").reduce((sum, row) => sum + Number(row.amount || 0), 0) * 100) / 100;
         const loanDeductions = state.hrms.loans
           .filter((loan) => loan.employeeId === employee.id && ["تم الصرف", "مسدد جزئياً"].includes(String(loan.status || "")) &&
             String(loan.autoPayrollDeduct || "لا") === "نعم" &&
@@ -4289,21 +4302,46 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           return sum + ((basic + allowances) / 30) * days * (1 - paidPercent / 100);
         }, 0) * 100) / 100;
         const loanDeductionTotal = loanDeductions.reduce((sum, row) => sum + row.amount, 0);
-        const deductions = Math.round((contractDeductions + loanDeductionTotal + roundedLeaveDeduction) * 100) / 100;
-        const gross = Math.round((basic + allowances) * 100) / 100;
+        const deductions = Math.round((contractDeductions + loanDeductionTotal + roundedLeaveDeduction + rewardDeductions + Math.max(0, -commissionAmount)) * 100) / 100;
+        const gross = Math.round((basic + allowances + rewardEarnings + Math.max(0, commissionAmount)) * 100) / 100;
         const net = Math.round((gross - deductions) * 100) / 100;
-        const salaryItemsForPayroll = salaryItems.map(item=>({...item,amount:Math.round(Number(item.amount||0)*proration*100)/100}));
+        const salaryItemsForPayroll = salaryItems.length
+          ? salaryItems.map(item=>({...item,amount:Math.round(Number(item.amount||0)*proration*100)/100}))
+          : [{id:"basic-"+employee.id,name:"الراتب الأساسي",kind:"earning" as const,calculationType:"fixed" as const,amount:basic,accountCode:"5309"}, ...(allowances>0?[{id:"allowances-"+employee.id,name:"البدلات",kind:"earning" as const,calculationType:"fixed" as const,amount:allowances,accountCode:"5309"}]:[])];
+        if (commissionAmount > 0) salaryItemsForPayroll.push({id:"commission-"+employee.id,name:"عمولات مستحقة",kind:"earning",calculationType:"fixed",amount:commissionAmount,accountCode:"5310"});
+        if (commissionAmount < 0) salaryItemsForPayroll.push({id:"commission-return-"+employee.id,name:"تسوية مرتجع عمولة",kind:"deduction",calculationType:"fixed",amount:Math.abs(commissionAmount),accountCode:"2104"});
+        if (rewardEarnings > 0) salaryItemsForPayroll.push({id:"reward-"+employee.id,name:"مكافآت",kind:"earning",calculationType:"fixed",amount:rewardEarnings,accountCode:"5309"});
+        if (rewardDeductions > 0) salaryItemsForPayroll.push({id:"penalty-"+employee.id,name:"جزاءات",kind:"deduction",calculationType:"fixed",amount:rewardDeductions,accountCode:"2104"});
         if (roundedLeaveDeduction > 0) salaryItemsForPayroll.push({id:"leave-deduction-"+employee.id,name:"خصم الإجازات",kind:"deduction",calculationType:"fixed",amount:roundedLeaveDeduction,accountCode:"2104"});
         if (net <= 0) throw new Error("إجمالي الخصومات بما فيها الإجازات وأقساط السلف يتجاوز الراتب المستحق لأحد الموظفين.");
         return {
           id: operation.id + "-" + employee.id, employeeId: employee.id, month, runId: operation.id, runName, dueDate,
           branchId: String(employee.branchId || ""), department: String(contract?.department || employee.department || ""),
           basic, allowances, deductions, gross, net, loanDeductions, salaryItems: salaryItemsForPayroll, prorationDays, prorationFactor: proration,
+          commissionEntryIds: employeeCommissionEntries.map(entry => String(entry.id)), rewardEntryIds: employeeRewardRows.map(row => row.id),
           runCriteria, runBranch, runDepartment, contractId: contract?.id || "",
           status: "مسودة", createdAt: operation.createdAt
         };
       });
       state.hrms.payroll.unshift(...records);
+      if (employeeCommissionEntries.length || records.some(record => Array.isArray(record.commissionEntryIds) && record.commissionEntryIds.length)) {
+        const currentPreferences = state.systemSettings.preferences || {};
+        const currentCommissionConfig = (currentPreferences.commissions || {}) as Record<string, unknown>;
+        const currentEntries = Array.isArray(currentCommissionConfig.entries) ? currentCommissionConfig.entries as Array<Record<string, unknown>> : [];
+        records.forEach(record => {
+          const commissionIds = Array.isArray(record.commissionEntryIds) ? record.commissionEntryIds.map(String) : [];
+          currentEntries.filter(entry => commissionIds.includes(String(entry.id))).forEach(entry => { entry.status = "مضافة للراتب"; entry.payrollId = record.id; entry.payrollMonth = record.month; });
+          const rewardIds = Array.isArray(record.rewardEntryIds) ? record.rewardEntryIds.map(String) : [];
+          state.hrms.rewards.filter(row => rewardIds.includes(row.id)).forEach(row => { row.payrollId = record.id; });
+        });
+        currentCommissionConfig.entries = currentEntries;
+        state.systemSettings.preferences = { ...currentPreferences, commissions: currentCommissionConfig };
+      } else {
+        records.forEach(record => {
+          const rewardIds = Array.isArray(record.rewardEntryIds) ? record.rewardEntryIds.map(String) : [];
+          state.hrms.rewards.filter(row => rewardIds.includes(row.id)).forEach(row => { row.payrollId = record.id; });
+        });
+      }
       break;
     }
     case "hrms.save": {
