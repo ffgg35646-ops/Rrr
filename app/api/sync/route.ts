@@ -861,6 +861,14 @@ export async function POST(request: Request) {
           }
 
           const nextSnapshot = applyShopOperation(currentSnapshot, operation);
+          if (operation.type === "hrms.save" && String(operation.payload?.kind || "") === "employees") {
+            const employee = operation.payload?.record && typeof operation.payload.record === "object" ? operation.payload.record as Record<string, unknown> : {};
+            const employeeId = String(employee.id || "");
+            const stopped = String(employee.status || "نشط") === "موقوف";
+            if (employeeId) nextSnapshot.users = nextSnapshot.users.map(user => user.employeeId === employeeId
+              ? stopped ? { ...user, off: true, employeeStatusDisabled: true } : user.employeeStatusDisabled ? { ...user, off: false, employeeStatusDisabled: false } : user
+              : user);
+          }
           if (operation.type === "hrms.save" && String(operation.payload?.kind || "") === "employees" && identity.accountId) {
             const employee = operation.payload?.record && typeof operation.payload.record === "object" ? operation.payload.record as Record<string, unknown> : {};
             const employeeId = String(employee.id || "");
