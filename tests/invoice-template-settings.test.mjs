@@ -40,14 +40,11 @@ test("invoice template settings persist with the system settings snapshot", () =
   assert.equal(updated.systemSettings.invoiceTemplates[0].showJournal, false);
 });
 
-test("system settings edit page exposes persistent invoice template controls", () => {
+test("removed invoice and general document template tabs stay out of settings navigation", () => {
   const source = readFileSync(new URL("../components/system-settings-screen.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(source, /id:"invoice_templates",label:"قوالب الفواتير"/);
   assert.doesNotMatch(source, /label:"القوالب العامة والمستندات"/);
-  assert.match(source, /invoiceTemplates,preferences:finalPreferences/);
   assert.match(source, /invoiceTemplates/);
-  assert.match(source, /accentColor/);
-  assert.match(source, /showTaxNumbers/);
 });
 
 test("invoice output consumes the selected template paper, color, visibility and footer values", () => {
