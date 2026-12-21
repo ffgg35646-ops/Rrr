@@ -6245,8 +6245,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           (!String(rule.branchId || "") || String(rule.branchId) === branchId));
         const fallbackRate = Number(directEmployeeSeller?.commissionRate ?? linkedEmployee?.commissionRate ?? seller?.rate ?? 0);
         if (!matchedRules.length && (seller || directEmployeeSeller || linkedEmployee) && fallbackRate > 0) matchedRules.push({
-          id: "legacy-seller-rate:" + String(cleanDoc.sellerId), name: "النسبة الأساسية للبائع", beneficiaryType: employee ? "employee" : "seller",
-          beneficiaryId: employee?.id || String(cleanDoc.sellerId), beneficiaryName: employee?.name || seller?.n || "بائع", calcType: "sale_percent", value: fallbackRate,
+          id: "legacy-seller-rate:" + String(cleanDoc.sellerId), name: "النسبة الأساسية للبائع",
+          beneficiaryType: directEmployeeSeller ? "employee" : "seller",
+          beneficiaryId: directEmployeeSeller?.id || seller?.id || linkedEmployee?.id || String(cleanDoc.sellerId),
+          beneficiaryName: directEmployeeSeller?.name || seller?.n || linkedEmployee?.name || "بائع", calcType: "sale_percent", value: fallbackRate,
           scope: "all", priority: 999, accrualAt: "sale", active: true
         });
         const invoiceGross = totalOf(cleanDoc.cart, line => Number(line.q) * Number(line.p));
