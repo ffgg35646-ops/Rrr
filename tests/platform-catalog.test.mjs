@@ -35,17 +35,25 @@ test("custom-domain matching ignores letter case and surrounding whitespace", ()
   assert.equal([...new Set(DEFAULT_PLATFORM_CATALOG.pages.map(page => page.id))].every(pageId => assigned.has(pageId)), true);
 });
 
-test("duplicate custom-domain names are normalized to one selectable domain", () => {
+test("duplicate custom-domain names keep the first owner's custom-page assignment", () => {
   const catalog = normalisePlatformCatalog({
+    pages: [
+      { id: "custom-page:first", label: "صفحة أولى", targetPage: "المبيعات", group: "صفحات مخصصة", enabled: true },
+      { id: "custom-page:second", label: "صفحة ثانية", targetPage: "المشتريات", group: "صفحات مخصصة", enabled: true }
+    ],
     customDomains: [
-      { id: "domain-first", name: "مركز الصيانة", enabled: true, pageIds: ["page:المبيعات"] },
-      { id: "domain-second", name: " مركز الصيانة ", enabled: true, pageIds: ["page:المشتريات"] }
+      { id: "domain-first", name: "مركز الصيانة", enabled: true, pageIds: ["custom-page:first"] },
+      { id: "domain-second", name: " مركز الصيانة ", enabled: true, pageIds: ["custom-page:second"] }
     ]
   });
 
   assert.equal(catalog.customDomains.length, 1);
   assert.equal(catalog.customDomains[0].id, "domain-first");
-  assert.deepEqual([...pagesForDomain(catalog, "custom", "مركز الصيانة")], ["page:المبيعات"]);
+  const assigned = pagesForDomain(catalog, "custom", "مركز الصيانة");
+  assert.equal(assigned.has("custom-page:first"), true);
+  assert.equal(assigned.has("custom-page:second"), false);
+  assert.equal(assigned.has("page:المبيعات"), true);
+  assert.equal(assigned.has("page:المشتريات"), true);
 });
 
 test("an unconfigured custom name receives no owner-assigned pages", () => {
@@ -79,8 +87,9 @@ test("renaming a managed domain preserves page access through its previous name"
     }]
   });
 
-  assert.deepEqual([...pagesForDomain(catalog, "custom", "مركز خدمة جديد")], ["custom-page:service"]);
-  assert.deepEqual([...pagesForDomain(catalog, "custom", "مركز الخدمة القديم")], ["custom-page:service"]);
+  assert.equal(pagesForDomain(catalog, "custom", "مركز خدمة جديد").has("custom-page:service"), true);
+  assert.equal(pagesForDomain(catalog, "custom", "مركز الخدمة القديم").has("custom-page:service"), true);
+  assert.equal(pagesForDomain(catalog, "custom", "مركز الخدمة القديم").has("page:نظام إدارة الموارد البشرية (HRMS)"), true);
 });
 
 
