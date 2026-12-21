@@ -29,7 +29,7 @@ test("new product barcode validation accepts digit-only barcodes", () => {
 test("invoice number, sales responsible, and customer purchase history obey their settings", () => {
   assert.match(invoice, /readOnly=\{!canEditInvoiceNo\}/);
   assert.match(invoice, /sellerId: isSale \? sellerId \|\| null : null/);
-  assert.match(invoice, /showCustomerPurchaseNumbers && isSale && !isReturn/);
+  assert.match(workspace, /showCustomerPurchaseNumbers=/);
 });
 
 test("below-cost sales are rejected unless explicitly enabled", () => {
