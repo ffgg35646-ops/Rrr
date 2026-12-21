@@ -53,12 +53,24 @@ export function savePrinterName(name: string): void {
 
 export async function printDocument(purpose: PrintPurpose = "a4"): Promise<void> {
   const bridge = desktopBridge();
+  const profile = getPrintProfile();
   if (!bridge?.printCurrentPage) {
+    const { printWebDocument } = await import("@/lib/qz-web-print");
+    const handled = await printWebDocument(purpose, profile);
+    if (handled) return;
     window.print();
     return;
   }
-  const result = await bridge.printCurrentPage({ printerName: getSavedPrinterName(purpose), silent: true });
-  if (!result.ok) window.alert(result.error || "تعذرت الطباعة. راجع تعريف الطابعة.");
+  const result = await bridge.printCurrentPage({
+    printerName: getSavedPrinterName(purpose),
+    silent: true,
+    purpose,
+    settings: profile
+  });
+  if (!result.ok) window.alert(result.error || "تعذرت إضافة المهمة لقائمة الطباعة.");
+  else if (result.queued) window.dispatchEvent(new CustomEvent("ree:feedback", {
+    detail: { text: "تم حفظ مهمة الطباعة في قائمة الانتظار. ستُطبع عند اتصال الطابعة المحددة.", tone: "success" }
+  }));
 }
 
 export async function saveDocumentPdf(): Promise<void> {
