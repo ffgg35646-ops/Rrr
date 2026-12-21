@@ -42,7 +42,8 @@ test("invoice template settings persist with the system settings snapshot", () =
 
 test("system settings edit page exposes persistent invoice template controls", () => {
   const source = readFileSync(new URL("../components/system-settings-screen.tsx", import.meta.url), "utf8");
-  assert.doesNotMatch(source, /id:"invoice_templates",label:"قوالب الفواتير"/);\n  assert.doesNotMatch(source, /label:"القوالب العامة والمستندات"/);
+  assert.doesNotMatch(source, /id:"invoice_templates",label:"قوالب الفواتير"/);
+  assert.doesNotMatch(source, /label:"القوالب العامة والمستندات"/);
   assert.match(source, /invoiceTemplates,preferences:finalPreferences/);
   assert.match(source, /invoiceTemplates/);
   assert.match(source, /accentColor/);
