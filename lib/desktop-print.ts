@@ -58,13 +58,32 @@ export function savePrinterName(name: string): void {
   } catch {}
 }
 
-export async function printDocument(purpose: PrintPurpose = "a4"): Promise<void> {
+const PRINTED_DOCUMENTS_KEY = "rrr.printed-documents.v1";
+function getPrintCount(documentId?: string): number {
+  if (!documentId) return 0;
+  try {
+    const value = JSON.parse(window.localStorage.getItem(PRINTED_DOCUMENTS_KEY) || "{}");
+    return Math.max(0, Number(value?.[documentId] || 0));
+  } catch { return 0; }
+}
+function savePrintCount(documentId: string | undefined, count: number) {
+  if (!documentId) return;
+  try {
+    const value = JSON.parse(window.localStorage.getItem(PRINTED_DOCUMENTS_KEY) || "{}");
+    const counts = value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, number> : {};
+    counts[documentId] = count;
+    const entries = Object.entries(counts).slice(-5000);
+    window.localStorage.setItem(PRINTED_DOCUMENTS_KEY, JSON.stringify(Object.fromEntries(entries)));
+  } catch {}
+}
+
+export async function printDocument(purpose: PrintPurpose = "a4", options: { documentId?: string } = {}): Promise<void> {
   const bridge = desktopBridge();
   const profile = getPrintProfile();
-  const qrDataUrl = profile.qrFooter && String(profile.qrFooterContent || "").trim()
+  const previousPrintCount = getPrintCount(options.documentId);\n  const isCopy = previousPrintCount > 0;\n  const qrDataUrl = profile.qrFooter && String(profile.qrFooterContent || "").trim()
     ? await QRCode.toDataURL(String(profile.qrFooterContent).slice(0, 1500), { width: 180, margin: 1, errorCorrectionLevel: "M" }).catch(() => "")
     : "";
-  const printSettings = { ...profile, qrDataUrl };
+  const printSettings = { ...profile, qrDataUrl, isCopy };
   if (!bridge?.printCurrentPage) {
     const { printWebDocument } = await import("@/lib/qz-web-print");
     const handled = await printWebDocument(purpose, printSettings);
