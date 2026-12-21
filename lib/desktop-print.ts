@@ -31,7 +31,7 @@ export type PrintProfile = {
   receiptPrinter?: string; a4Printer?: string; labelPrinter?: string; kitchenPrinter?: string;
   paper?: "58" | "80" | "A4"; copies?: string | number; marginTop?: string | number; marginBottom?: string | number; marginLeft?: string | number; marginRight?: string | number; autoPrint?: boolean; preview?: boolean;
   shopName?: string; address?: string; phone?: string; taxNumber?: string; footer?: string; returnPolicy?: string; qrFooter?: boolean; qrFooterContent?: string;
-  fontFamily?: string; fontSize?: string | number; rtl?: boolean; marginTop?: string | number; marginBottom?: string | number; marginLeft?: string | number; marginRight?: string | number;
+  fontFamily?: string; fontSize?: string | number; rtl?: boolean;
   drawerAuto?: boolean; drawerManual?: boolean; autoCut?: boolean;
   labelSize?: "38x25" | "40x25" | "50x25" | "custom"; labelWidth?: string | number; labelHeight?: string | number; labelExpiry?: boolean;
   scaleBarcodeEnabled?: boolean; scaleBarcodePrefix?: string; scaleItemCodeLength?: string | number;
