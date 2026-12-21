@@ -5119,7 +5119,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         groups.set(employee.id, group);
       });
       for (const [employeeId, group] of groups) {
-        ensureFinanceAccount(state, "53", "مصروفات إدارية وعمومية", "5");\n        ensureFinanceAccount(state, "5310", "مصروف العمولات", "53");\n        let payroll = state.hrms.payroll.find(row => row.employeeId === employeeId && row.month === month);
+        ensureFinanceAccount(state, "53", "مصروفات إدارية وعمومية", "5");
+        ensureFinanceAccount(state, "5310", "مصروف العمولات", "53");
+        let payroll = state.hrms.payroll.find(row => row.employeeId === employeeId && row.month === month);
         if (!payroll) {
           const basic = Number(group.employee.basicSalary || 0);
           payroll = { id: "commission-payroll:" + employeeId + ":" + month, employeeId, month, basic, allowances: 0, deductions: 0, gross: basic, net: basic, paidAmount: 0, status: "مسودة", salaryItems: [{ id: "basic-" + employeeId, name: "الراتب الأساسي", kind: "earning", amount: basic }] };
