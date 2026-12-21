@@ -11,7 +11,7 @@ export type ItemVariant = {
   cost: number; price: number; min: number; minimumSalePrice?: number; stock: Record<string, number>; off?: boolean;
 };
 function nextInternalEan13(used: Set<string>): string {
-  for (let value = 200000000000n; value <= 299999999999n; value++) {
+  for (let value = 200000000000; value <= 299999999999; value++) {
     const body = value.toString().padStart(12, "0");
     const sum = [...body].reduce((total, digit, index) => total + Number(digit) * (index % 2 === 0 ? 1 : 3), 0);
     const code = body + String((10 - (sum % 10)) % 10);
