@@ -183,6 +183,14 @@ export function getBusinessTerminology(domainKey: string): BusinessTerminology {
 export function getBusinessTerminologyOverrides(domainKey: string): Record<string, string> {
   const terms = getBusinessTerminology(domainKey);
   return {
+    "المبيعات": terms.sales,
+    "نقاط البيع": terms.pointOfSale || "نقاط البيع",
+    "الكاشير": terms.pointOfSale || "الكاشير",
+    "العملاء": terms.customersScreen,
+    "الموردون": "الموردون",
+    "المنتجات": terms.productsScreen,
+    "المخزون": terms.inventoryScreen,
+    "الورديات": terms.shiftsScreen,
     "العميل": terms.customer,
     "عميل": terms.customer,
     "عملاء": terms.customers,
