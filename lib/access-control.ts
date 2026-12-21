@@ -497,7 +497,7 @@ function hasOperationPageAccess(snapshot: ShopSnapshot, access: AccessContext, o
 }
 
 export function canApplyOperation(snapshot: ShopSnapshot, access: AccessContext, operation: ShopOperation): boolean {
-  if (operation.type === "commission.payroll" && !hasModulePermission(snapshot, access, "المرتبات", "add")) return false;
+  if (operation.type === "commission.payroll" && (!hasModulePermission(snapshot, access, "المرتبات", "view") || !hasModulePermission(snapshot, access, "المرتبات", "add"))) return false;
   if (operation.type === "finance.period.reopen") return canReopenAccountingPeriod(access);
   if (operation.type === "note.save" || operation.type === "note.delete") return true;
   if (access.privileged) return true;
