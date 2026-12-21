@@ -184,6 +184,15 @@ test("all built-in and owner-created activities receive shared pages and scoped 
     assert.equal(domain.pageIds.includes("page:نظام إدارة حجز الطيران"), false);
   }
 
+  const legacyExpandedCustom = normalisePlatformCatalog({
+    systems: [{ key: "custom-legacy", name: "نشاط مخصص", targetPage: "المبيعات", enabled: true,
+      pageIds: [...DEFAULT_PLATFORM_CATALOG.pages.map(page => page.id), "page:الرئيسية"] }],
+    customDomains: [{ id: "legacy-domain", name: "مجال قديم", enabled: true,
+      pageIds: [...DEFAULT_PLATFORM_CATALOG.pages.map(page => page.id), "page:الرئيسية"] }]
+  });
+  assert.equal(legacyExpandedCustom.systems.find(system => system.key === "custom-legacy").pageIds.includes("page:نظام إدارة حجز الطيران"), false);
+  assert.equal(legacyExpandedCustom.customDomains[0].pageIds.includes("page:نظام إدارة حجز الطيران"), false);
+
   const clinic = catalog.systems.find(system => system.key === "clinic");
   const flight = catalog.systems.find(system => system.key === "flight-booking");
   const clothing = catalog.systems.find(system => system.key === "clothing-commerce");
