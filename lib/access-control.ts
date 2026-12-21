@@ -50,6 +50,8 @@ const operationModules: Record<string, string> = {
 };
 
 export function permissionModuleForOperation(operation: ShopOperation, snapshot?: ShopSnapshot): string | null {
+  const hrKind = String(operation.payload?.kind || "");
+  if (operation.type.startsWith("hrms.payroll.") || ((operation.type === "hrms.save" || operation.type === "hrms.status") && hrKind === "payroll")) return "المرتبات";
   if (operation.type === "voucher.create") {
     const voucher = operation.payload?.voucher && typeof operation.payload.voucher === "object" ? operation.payload.voucher as Record<string, unknown> : {};
     if (voucher.shiftId) return "نقاط البيع";
@@ -698,6 +700,14 @@ export function restrictSnapshotForAccess(snapshot: ShopSnapshot, access: Access
   if (!canView("المشاريع والمهام")) { result.projects = []; result.projectTasks = []; }
   if (!canView("الموارد البشرية")) {
     result.hrms = { employees: [], attendance: [], leaves: [], payroll: [], loans: [], shifts: [], rewards: [], applicants: [], evaluations: [], contracts: [] };
+  } else if (!canView("المرتبات")) {
+    result.hrms = {
+      ...result.hrms,
+      payroll: [],
+      employees: result.hrms.employees.map(employee => ({ ...employee, basicSalary: undefined })),
+      contracts: result.hrms.contracts.map(contract => ({ ...contract, basicSalary: undefined, allowances: undefined, deductions: undefined, salaryItems: undefined })),
+      rewards: result.hrms.rewards.map(reward => ({ ...reward, amount: undefined }))
+    };
   }
   if (!canView("الأنظمة المتخصصة")) {
     result.businessSystems = {};
