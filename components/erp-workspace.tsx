@@ -720,10 +720,18 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
     const [customValues, setCustomValues] = useState<Record<string, string>>({});
     const customFields = customPartyFields.filter((field) => field.entity === "الموردون");
     const [saving, setSaving] = useState(false);
+    const [supplierFormOpen, setSupplierFormOpen] = useState(false);
+    const [supplierSearch, setSupplierSearch] = useState("");
+    const supplierRows = snapshot.parties.filter((party) => party.c === 0).sort((a, b) => Date.parse(b.createdAt || "") - Date.parse(a.createdAt || ""));
+    const filteredSuppliers = supplierRows.filter((party) =>
+      [party.n, party.code, party.phone, party.email, party.taxNumber, party.commercialRegister, party.city]
+        .map((value) => String(value || "")).join(" ").toLocaleLowerCase().includes(supplierSearch.trim().toLocaleLowerCase())
+    );
     const set = (key: string, value: string) => setDraft((current) => ({ ...current, [key]: value }));
     const reset = () => {
       setDraft(blank()); setCodeEditable(false); setShowPhone(true); setShowEmail(true);
       setShowAddress(true); setFiles([]); setContacts([]); setCustomValues({});
+      setSupplierFormOpen(false);
     };
     const readFile = (file: File) => new Promise<{ name: string; type: string; size: number; dataUrl: string }>((resolve, reject) => {
       const reader = new FileReader();
@@ -760,7 +768,25 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
         feedback(getUserFacingError(error, "تعذر حفظ المرفقات."), "error");
       } finally { setSaving(false); }
     };
-    return <Panel title="إضافة مورد" hint="إدخال بيانات المورد وحفظها محليًا">
+    return <>
+      <Panel title="الموردون" hint={filteredSuppliers.length.toLocaleString("ar-EG") + " مورد"}>
+        <div className="erp-toolbar">
+          <Field label="بحث عن مورد"><TextInput value={supplierSearch} onChange={(event) => setSupplierSearch(event.target.value)} placeholder="الاسم أو الكود أو الهاتف أو الرقم الضريبي..." /></Field>
+          <div className="erp-form-actions"><Action type="button" onClick={() => { reset(); setSupplierFormOpen(true); }}>+ إضافة مورد</Action></div>
+        </div>
+        <DataTable headers={["اسم المورد","الكود","النوع","الهاتف","البريد الإلكتروني","الرقم الضريبي","السجل التجاري","تاريخ التسجيل","الرصيد","الحالة","الإجراءات"]}>
+          {filteredSuppliers.map((party) => <tr key={party.id}>
+            <td>{party.n}</td><td>{party.code || "—"}</td><td>{party.kind || "فردي"}</td>
+            <td>{party.phone || "—"}</td><td>{party.email || "—"}</td><td>{party.taxNumber || "—"}</td>
+            <td>{party.commercialRegister || "—"}</td>
+            <td>{party.createdAt && Number.isFinite(Date.parse(party.createdAt)) ? new Date(party.createdAt).toLocaleDateString("ar-EG") : "—"}</td>
+            <td>{formatMoney(party.bal)}</td><td><span className="erp-tag">{party.off ? "موقوف" : "نشط"}</span></td>
+            <td><Action kind={party.off ? "secondary" : "danger"} onClick={() => void run("party.toggle", { partyId: party.id, off: !party.off })}>{party.off ? "تفعيل" : "إيقاف"}</Action></td>
+          </tr>)}
+          {!filteredSuppliers.length && <Empty />}
+        </DataTable>
+      </Panel>
+      {supplierFormOpen && <Panel title="إضافة مورد" hint="إدخال بيانات المورد وحفظها محليًا">
       <form className="supplier-form" onSubmit={save}>
         <div className="supplier-columns">
           <div className="supplier-column">
@@ -833,7 +859,8 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
           <Action type="submit" disabled={saving}>{saving ? "جارٍ الحفظ..." : "حفظ المورد"}</Action>
         </div>
       </form>
-    </Panel>;
+      </Panel>}
+    </>;
   }
 
   function CustomerAddScreen() {
@@ -862,6 +889,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
     const [customerSearch, setCustomerSearch] = useState("");
     const [customerStatus, setCustomerStatus] = useState("all");
     const [customerPage, setCustomerPage] = useState(1);
+    const [customerFormOpen, setCustomerFormOpen] = useState(false);
     const customerRows = snapshot.parties.filter((party) => party.c === 1).sort((a, b) => Date.parse(b.createdAt || "") - Date.parse(a.createdAt || ""));
     const filteredCustomers = customerRows.filter((party) => {
       const statusMatches = customerStatus === "all" || (customerStatus === "active" ? !party.off : Boolean(party.off));
@@ -881,6 +909,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
     const reset = () => {
       setDraft(blank()); setCodeEditable(false); setShowPhone(true); setShowEmail(true);
       setShowAddress(true); setFiles([]); setContacts([]); setCustomValues({});
+      setCustomerFormOpen(false);
     };
     const readFile = (file: File) => new Promise<{ name: string; type: string; size: number; dataUrl: string }>((resolve, reject) => {
       const reader = new FileReader();
@@ -918,7 +947,10 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
       } finally { setSaving(false); }
     };
     return <>
-    <Panel title="إضافة عميل" hint="إدخال بيانات العميل وحفظها محليًا">
+    <Panel title="العملاء" hint={filteredCustomers.length.toLocaleString("ar-EG") + " سجل"}>
+      <div className="erp-form-actions"><Action type="button" onClick={() => { reset(); setCustomerFormOpen(true); }}>+ إضافة {usePageText("العميل")}</Action></div>
+    </Panel>
+    {customerFormOpen && <Panel title="إضافة عميل" hint="إدخال بيانات العميل وحفظها محليًا">
       <form className="supplier-form" onSubmit={save}>
         <div className="supplier-columns">
           <div className="supplier-column">
@@ -991,7 +1023,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
           <Action type="submit" disabled={saving}>{saving ? "جارٍ الحفظ..." : "حفظ العميل"}</Action>
         </div>
       </form>
-    </Panel>
+    </Panel>}
     <Panel title="قائمة العملاء" hint={filteredCustomers.length.toLocaleString("ar-EG") + " عميل"}>
       <div className="erp-toolbar">
         <Field label="بحث عن عميل"><TextInput value={customerSearch} onChange={(event) => { setCustomerSearch(event.target.value); setCustomerPage(1); }} placeholder="الاسم أو الكود أو الهاتف أو البريد أو العنوان..." /></Field>
@@ -1074,6 +1106,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
       getReturnCode={getReturnCode}
       onNavigate={onNavigate}
       userRole={userRole}
+      textOverrides={textOverrides}
     />;
   }
 
@@ -7562,9 +7595,8 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
     if (page === "السداد") return <Stable.VoucherScreen />;
     if (page === "إضافة عملية دفع عميل") return <Stable.CustomerPaymentScreen />;
     if (page === "المنتجات") return <Stable.ItemsScreen />;
-    if (page === "العملاء والموردون") return <Stable.PartiesScreen />;
-    if (page === "إضافة مورد") return <Stable.SupplierAddScreen />;
-    if (page === "إضافة عميل") return <Stable.CustomerAddScreen />;
+    if (page === "الموردون") return <Stable.SupplierAddScreen />;
+    if (page === "العملاء") return <Stable.CustomerAddScreen />;
     if (page === "تحويلات بين الفروع") return <Stable.TransferScreen />;
     if (page === "مخزون أول المدة") return <Stable.StockScreen mode="opening" />;
     if (page === "تسوية سريعة") return <Stable.StockScreen mode="set" />;
@@ -7591,7 +7623,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
     if (page === "الموافقات") return <ApprovalsScreen snapshot={snapshot} onCommit={onCommit} username={username || ""} />;
     if (page === "المنيو الإلكتروني") return <DigitalCommerceScreen snapshot={snapshot} authSession={authSession} />;
     if (page === "إدارة نشاط الملابس" || page === "نظام إدارة الملابس") return <CommerceOperationsScreen snapshot={snapshot} onCommit={onCommit} onNavigate={onNavigate || (() => undefined)} viewMode="management" sourceSystem="clothing-commerce" businessLabel="محل الملابس" />;
-    if (page === "دليل الأنظمة" || BUSINESS_SYSTEM_PAGES.includes(page)) return <BusinessSystemsScreen page={page} snapshot={snapshot} onCommit={onCommit} onNavigate={onNavigate || (() => undefined)} allowedSystemKeys={allowedSystemKeys} />;
+    if (page === "دليل الأنظمة" || BUSINESS_SYSTEM_PAGES.includes(page)) return <BusinessSystemsScreen page={page} snapshot={snapshot} onCommit={onCommit} onNavigate={onNavigate || (() => undefined)} allowedSystemKeys={allowedSystemKeys} textOverrides={textOverrides} />;
     if (page === "التقارير المالية والموارد البشرية") return <Stable.ExtendedReportsScreen />;
     if (page === "مركز الاستعلامات") return <Stable.QueryScreen />;
     if (page === "تقارير المخزون") return <Stable.StockReports />;
