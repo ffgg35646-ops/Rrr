@@ -5,6 +5,7 @@ import { getBusinessNavigationLabel, getBusinessTerminology, getBusinessTerminol
 test("business terminology replaces generic customer, item and invoice words by activity", () => {
   const clinic = getBusinessTerminologyOverrides("clinic");
   assert.equal(clinic["العميل"], "المريض");
+  assert.equal(clinic["العملاء"], "المرضى");
   assert.equal(getBusinessNavigationLabel("clinic", "العملاء", "العملاء"), "المرضى");
   assert.equal(clinic["اسم العميل"], "اسم المريض");
   assert.equal(clinic["المنتج"], "الخدمة الطبية");
@@ -12,6 +13,7 @@ test("business terminology replaces generic customer, item and invoice words by 
 
   const teachers = getBusinessTerminologyOverrides("teachers");
   assert.equal(teachers["العميل"], "الطالب");
+  assert.equal(teachers["العملاء"], "الطلاب وأولياء الأمور");
   assert.equal(getBusinessNavigationLabel("teachers", "العملاء", "العملاء"), "الطلاب وأولياء الأمور");
   assert.equal(teachers["المنتج"], "الحصة أو المذكرة");
   assert.equal(teachers["رقم الفاتورة"], "رقم إيصال المصروفات");
@@ -83,9 +85,10 @@ test("all 36 activities use their exact workspace labels and hide POS only for n
     const navigationLabels = [getBusinessNavigationLabel(key, "إضافة فاتورة", "إضافة فاتورة"), getBusinessNavigationLabel(key, "المبيعات", "المبيعات"), getBusinessNavigationLabel(key, "مرتجع مبيعات", "مرتجع مبيعات"), ...(pos === null ? [] : [getBusinessNavigationLabel(key, "نقاط البيع", "نقاط البيع")]), getBusinessNavigationLabel(key, "العملاء", "العملاء"), getBusinessNavigationLabel(key, "المنتجات", "المنتجات"), getBusinessNavigationLabel(key, "المخزون", "المخزون"), getBusinessNavigationLabel(key, "الورديات", "الورديات")];
     assert.equal(new Set(navigationLabels).size, navigationLabels.length, key + " must not repeat a navigation label across different screens");
     const contentOverrides = getBusinessTerminologyOverrides(key);
-    for (const navigationKey of ["المبيعات", "نقاط البيع", "الكاشير", "العملاء", "الموردون", "المنتجات", "المخزون", "الورديات"]) {
-      assert.equal(Object.hasOwn(contentOverrides, navigationKey), false, key + " must not apply a generic content replacement to the navigation label " + navigationKey);
-    }
+    assert.equal(contentOverrides["المنتجات"], products, key + " product content terminology");
+    assert.equal(contentOverrides["المخزون"], terms.inventoryScreen, key + " stock content terminology");
+    assert.equal(getBusinessNavigationLabel(key, "المنتجات", "المنتجات"), products, key + " navigation must use its page-specific product label");
+    assert.equal(getBusinessNavigationLabel(key, "المخزون", "المخزون"), terms.inventoryScreen, key + " navigation must use its separate stock label");
     assert.equal(shouldShowPointOfSale(key), pos !== null, key + " POS visibility");
   }
 });
