@@ -72,7 +72,7 @@ export default function CommissionManagementScreen({ snapshot, onCommit, selecte
     const name = String(draft.name || "").trim();
     const value = Number(draft.value);
     if (!name || !draft.beneficiaryType || !draft.beneficiaryId || (!selectedPerson && !["broker","representative"].includes(String(draft.beneficiaryType))) || !Number.isFinite(value) || value < 0 ||
-      (draft.calcType?.includes("percent") && value > 100) || (draft.scope !== "all" && !draft.targetId)) {
+      (draft.calcType?.includes("percent") && value > 100) || (draft.scope !== "all" && !draft.targetId) || Boolean(tierLimit && (!tierRate || Number(tierLimit) <= 0 || Number(tierRate) < 0 || Number(tierRate) > 100))) {
       setMessage("راجع اسم القاعدة والمستفيد والنسبة أو المبلغ ونطاق التطبيق."); return;
     }
     const beneficiaryName = selectedPerson?.name || String(draft.beneficiaryName || "").trim();
@@ -93,7 +93,7 @@ export default function CommissionManagementScreen({ snapshot, onCommit, selecte
   const startEdit = (rule: Rule) => { setDraft({ ...rule }); setTierLimit(String(rule.tiers?.[0]?.upTo ?? "")); setTierRate(String(rule.tiers?.[1]?.rate ?? "")); setEditingRuleId(rule.id); setShowForm(true); setTab("rules"); };
   const approve = async () => {
     if (!selected.length) { setMessage("حدد عمولة مستحقة واحدة على الأقل."); return; }
-    if (await commit("commission.approve", { entryIds: selected, approvedBy: username }, "تم اعتماد العمولات المحددة.")) setSelected([]);
+    const toApprove = entries.filter(entry => selected.includes(entry.id) && entry.status === "مستحقة").map(entry => entry.id);\n    if (!toApprove.length) { setMessage("لا توجد عمولات مستحقة جديدة للاعتماد ضمن المحدد."); return; }\n    await commit("commission.approve", { entryIds: toApprove, approvedBy: username }, "تم اعتماد العمولات المحددة. يمكنك صرفها الآن.");
   };
   const pay = async () => {
     if (!eligible.length) { setMessage("حدد عمولات مستحقة ومعتمدة للصرف."); return; }
@@ -129,7 +129,7 @@ export default function CommissionManagementScreen({ snapshot, onCommit, selecte
       <form className="erp-form-grid" onSubmit={saveRule}>
         <label className="erp-field"><span>اسم القاعدة</span><input value={String(draft.name || "")} onChange={e => set("name", e.target.value)} required placeholder="عمولة البائعين" /></label>
         <label className="erp-field"><span>نوع المستفيد</span><select value={String(draft.beneficiaryType || "seller")} onChange={e => { set("beneficiaryType", e.target.value); set("beneficiaryId", ""); }}><option value="seller">بائع</option><option value="employee">موظف</option><option value="representative">مندوب</option><option value="broker">وسيط</option></select></label>
-        {(draft.beneficiaryType === "seller" || draft.beneficiaryType === "employee") ? <label className="erp-field"><span>المستفيد</span><select value={String(draft.beneficiaryId || "")} onChange={e => { set("beneficiaryId", e.target.value); set("beneficiaryName", people.find(p => p.id === e.target.value)?.name || ""); }} required><option value="">اختر المستفيد</option>{people.filter(p => p.type === (draft.beneficiaryType === "seller" ? "seller" : "employee")).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label> : <label className="erp-field"><span>اسم المندوب / الوسيط</span><input value={String(draft.beneficiaryName || "")} onChange={e => { set("beneficiaryName", e.target.value); set("beneficiaryId", "manual:" + e.target.value.trim()); }} required /></label>}
+        <label className="erp-field"><span>{draft.beneficiaryType === "seller" ? "البائع" : draft.beneficiaryType === "employee" ? "الموظف" : draft.beneficiaryType === "representative" ? "المندوب المرتبط بالمبيعات" : "الوسيط المرتبط بالمبيعات"}</span><select value={String(draft.beneficiaryId || "")} onChange={e => { set("beneficiaryId", e.target.value); set("beneficiaryName", people.find(p => p.id === e.target.value)?.name || ""); }} required><option value="">اختر المستفيد</option>{people.filter(p => p.type === (draft.beneficiaryType === "seller" ? "seller" : "employee")).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
         <label className="erp-field"><span>نوع العمولة</span><select value={String(draft.calcType || "sale_percent")} onChange={e => set("calcType", e.target.value)}><option value="sale_percent">نسبة من صافي البيع</option><option value="profit_percent">نسبة من الربح</option><option value="fixed_item">مبلغ ثابت لكل قطعة</option><option value="fixed_invoice">مبلغ ثابت لكل فاتورة</option></select></label>
         <label className="erp-field"><span>{String(draft.calcType || "").includes("percent") ? "النسبة %" : "المبلغ"}</span><input type="number" min="0" step="0.01" max={String(draft.calcType || "").includes("percent") ? 100 : undefined} value={String(draft.value ?? 0)} onChange={e => set("value", Number(e.target.value))} required /></label>
         <label className="erp-field"><span>نطاق التطبيق</span><select value={String(draft.scope || "all")} onChange={e => { set("scope", e.target.value); set("targetId", ""); }}><option value="all">كل الأصناف</option><option value="category">قسم محدد</option><option value="item">صنف محدد</option></select></label>
@@ -140,7 +140,7 @@ export default function CommissionManagementScreen({ snapshot, onCommit, selecte
         <label className="erp-field"><span>الفرع</span><select value={String(draft.branchId || "")} onChange={e => set("branchId", e.target.value)}><option value="">كل الفروع</option>{snapshot.branches.filter(x => !x.off).map(x => <option key={x.id} value={x.id}>{x.n}</option>)}</select></label>
         <div className="erp-form-actions"><button type="submit" className="erp-action primary" disabled={busy}>{editingRuleId ? "حفظ التعديلات" : "حفظ العمولة"}</button><button type="button" className="erp-action secondary" onClick={() => { setShowForm(false); setEditingRuleId(""); }}>إلغاء</button></div>
       </form>
-      <p className="erp-muted">عند تحديد حد الشريحة ونسبة الزيادة، تُطبق النسبة الأولى حتى الحد والنسبة الثانية على الجزء الزائد فقط.</p>
+      <p className="erp-muted">لربط المندوب أو الوسيط تلقائيًا بالفاتورة، اختر سجل الموظف المرتبط به؛ يجب أن يكون اسم المستخدم مرتبطًا بسجل البائع عند استخدام حساب بائع.</p>\n      <p className="erp-muted">عند تحديد حد الشريحة ونسبة الزيادة، تُطبق النسبة الأولى حتى الحد والنسبة الثانية على الجزء الزائد فقط.</p>
     </section>}
     {tab === "rules" && <section className="erp-panel">
       <div className="erp-panel-heading"><h3>قواعد العمولات</h3><small>{rules.length} قاعدة محفوظة</small></div>
