@@ -17,6 +17,10 @@ type DesktopPrintBridge = {
   printRaw?: (payload: { printerName?: string; dataBase64: string }) => Promise<{ ok: boolean; error?: string; printerName?: string }>;
 };
 
+let activePrintAuthToken = "";
+export function setPrintAuthToken(token: string) { activePrintAuthToken = String(token || "").slice(0, 4096); }
+export function getPrintAuthToken() { return activePrintAuthToken; }
+
 function desktopBridge(): DesktopPrintBridge | undefined {
   return (window as Window & { rrrDesktop?: DesktopPrintBridge }).rrrDesktop;
 }
