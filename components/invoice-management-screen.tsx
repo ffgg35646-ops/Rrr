@@ -676,7 +676,6 @@ export default function InvoiceManagementScreen(props: Props) {
       taxIncluded: isReturn ? false : Boolean(selectedTax?.included),
       ...(warehouseMode === "per-item" ? { branchId: selectedBranch } : {})
     };
-    const key = (entry: DraftLine) => entry.itemId + "::" + String(entry.variantId || "") + "::" + String(entry.unitId || "base") + "::" + String(entry.branchId || branchId);
     setCart((old) => [...old, newLine]);
     setQuantity("1");
     setPrice("");
