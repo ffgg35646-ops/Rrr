@@ -755,7 +755,7 @@ export default function HomePage() {
           const remoteStaff = Array.isArray(staffData.users) ? staffData.users as Array<{
             id: string; username: string; role: string; branchId: string; salt: string;
             passwordHash: string; active: boolean; createdAt: string; updatedAt: string;
-            fullName?: string; email?: string; phone?: string; pages?: Record<string, boolean>;
+            fullName?: string; email?: string; phone?: string; pages?: Record<string, boolean>; employeeId?: string; employeeStatusDisabled?: boolean;
           }> : [];
           const remoteResetVersion = Number(staffData.resetVersion || 0);
           const localResetVersion = Number((await db.kv.get("dataResetVersion"))?.value || 0);
@@ -777,6 +777,8 @@ export default function HomePage() {
                 pages: remote.pages && typeof remote.pages === "object" ? remote.pages : {},
                 role: remote.role || "موظف",
                 branchId: remote.branchId || "*",
+                employeeId: remote.employeeId || undefined,
+                employeeStatusDisabled: remote.employeeStatusDisabled === true,
                 remoteUsername: "",
                 salt: remote.salt,
                 passwordHash: remote.passwordHash,
@@ -1403,7 +1405,7 @@ export default function HomePage() {
           session = {
             token: "",
             deviceToken: deviceOwner ? deviceToken : undefined,
-            user: { id: selected.id, username: selected.username, fullName: selected.fullName, email: selected.email, phone: selected.phone, pages: selected.pages, role: selected.role, branchId: selected.branchId, businessDomainKey: inheritedBusinessDomainKey, businessDomainName: inheritedBusinessDomainName, businessStoreName: inheritedBusinessStoreName, businessSpecialization: inheritedBusinessSpecialization },
+            user: { id: selected.id, username: selected.username, fullName: selected.fullName, email: selected.email, phone: selected.phone, pages: selected.pages, role: selected.role, branchId: selected.branchId, branchIds:selected.branchIds, employeeId:selected.employeeId, employeeStatusDisabled:selected.employeeStatusDisabled, businessDomainKey: inheritedBusinessDomainKey, businessDomainName: inheritedBusinessDomainName, businessStoreName: inheritedBusinessStoreName, businessSpecialization: inheritedBusinessSpecialization },
             offlineCredential,
             localUser: true,
             deviceOwner,
