@@ -3025,7 +3025,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       let savedPrintProfile: Record<string, unknown> = {};
       try { savedPrintProfile = JSON.parse(window.localStorage.getItem("rrr.print-profile.v1") || "{}"); } catch {}
       const previewBeforePrint = savedPrintProfile.preview === true;
-      const shouldShowReceipt = posSettings.showInvoiceAfterCreate === true || posSettings.printAfterCreate !== false || previewBeforePrint;
+      const shouldShowReceipt = posSettings.showInvoiceAfterCreate === true || posSettings.printAfterCreate !== false || previewBeforePrint || savedPrintProfile.autoPrint === false;
       setReceiptId(shouldShowReceipt ? invoice.id : "");
       setPendingPrint(posSettings.printAfterCreate !== false && savedPrintProfile.autoPrint !== false && !previewBeforePrint);
       setCarts((old) => old.map((x, i) => i === at ? blank() : x));
