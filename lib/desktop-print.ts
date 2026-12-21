@@ -80,15 +80,19 @@ function savePrintCount(documentId: string | undefined, count: number) {
 export async function printDocument(purpose: PrintPurpose = "a4", options: { documentId?: string } = {}): Promise<void> {
   const bridge = desktopBridge();
   const profile = getPrintProfile();
-  const previousPrintCount = getPrintCount(options.documentId);\n  const isCopy = previousPrintCount > 0;\n  const qrDataUrl = profile.qrFooter && String(profile.qrFooterContent || "").trim()
+  const previousPrintCount = getPrintCount(options.documentId);
+  const isCopy = previousPrintCount > 0;
+  const qrDataUrl = profile.qrFooter && String(profile.qrFooterContent || "").trim()
     ? await QRCode.toDataURL(String(profile.qrFooterContent).slice(0, 1500), { width: 180, margin: 1, errorCorrectionLevel: "M" }).catch(() => "")
     : "";
   const printSettings = { ...profile, qrDataUrl, isCopy };
   if (!bridge?.printCurrentPage) {
     const { printWebDocument } = await import("@/lib/qz-web-print");
-    const handled = await printWebDocument(purpose, printSettings);
-    if (handled) return;
-    window.print();
+    const result = await printWebDocument(purpose, printSettings);
+    if (result === "queued") savePrintCount(options.documentId, previousPrintCount + 1);
+    else if (result === "not-configured") {
+      window.alert("الطباعة المباشرة من الويب غير مفعّلة بعد. يلزم إعداد شهادة QZ Tray من مسؤول النظام. لم يتم تحويل الطباعة إلى طابعة أخرى.");
+    }
     return;
   }
   const result = await bridge.printCurrentPage({
@@ -98,9 +102,15 @@ export async function printDocument(purpose: PrintPurpose = "a4", options: { doc
     settings: printSettings
   });
   if (!result.ok) window.alert(result.error || "تعذرت إضافة المهمة لقائمة الطباعة.");
-  else if (result.queued) window.dispatchEvent(new CustomEvent("ree:feedback", {
-    detail: { text: "تم حفظ مهمة الطباعة في قائمة الانتظار. ستُطبع عند اتصال الطابعة المحددة.", tone: "success" }
-  }));
+  else if (result.queued) {
+    savePrintCount(options.documentId, previousPrintCount + 1);
+    window.dispatchEvent(new CustomEvent("ree:feedback", {
+      detail: {
+        text: isCopy ? "تم حفظ إعادة الطباعة بعلامة «نسخة»." : "تم حفظ مهمة الطباعة في قائمة الانتظار.",
+        tone: "success"
+      }
+    }));
+  }
 }
 
 export async function saveDocumentPdf(): Promise<void> {
