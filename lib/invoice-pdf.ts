@@ -81,7 +81,7 @@ async function renderElementToCanvas(element: HTMLElement): Promise<HTMLCanvasEl
     const image = new Image();
     image.src = svgUrl;
     await image.decode();
-    const scale = Math.min(1.8, 24000 / height, 3200 / width);
+    const scale = Math.min(1.5, 12000 / height, 1800 / width);
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.ceil(width * scale));
     canvas.height = Math.max(1, Math.ceil(height * scale));
