@@ -2735,6 +2735,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         ...(treasury ? { treasuryId: treasury.id, treasuryName: treasury.name } : {})
       };
     };
+    const [branchId, setBranchId] = useState(selectedBranchId || activeBranches[0]?.id || "");
     const blank = (): Cart => ({ id: makeId(), partyId: activeParties.find((x) => x.c === 1 && isPartyAvailableInBranch(snapshot, x, branchId))?.id || "", lines: [], discount: 0, payments: [] });
     const [carts, setCarts] = useState<Cart[]>([blank()]);
     const [scaleStatus, setScaleStatus] = useState<"searching" | "connected" | "disconnected">("searching");
@@ -2748,7 +2749,6 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const deferredSearch = useDeferredValue(search);
     const [category, setCategory] = useState("");
     const [selected, setSelected] = useState(0);
-    const [branchId, setBranchId] = useState(selectedBranchId || activeBranches[0]?.id || "");
     const [payOpen, setPayOpen] = useState(false);
     const [receiptId, setReceiptId] = useState("");
     const [pendingPrint, setPendingPrint] = useState(false);
