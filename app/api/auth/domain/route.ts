@@ -94,10 +94,17 @@ export async function PATCH(request: Request) {
       businessStoreName,
       businessSpecialization
     };
+    const existingState = await db.collection<{ snapshot?: Record<string, unknown> }>("shop_state").findOne(
+      { _id: storeId },
+      { projection: { snapshot: 1 } }
+    );
+    const existingSnapshot = existingState?.snapshot || {};
+    const currentDomainKey = actor.businessDomainKey || existingSnapshot.businessDomainKey;
+    const currentDomainName = actor.businessDomainName || existingSnapshot.businessDomainName;
 
     const domainChanged = hasBusinessDomainChanged(
-      actor.businessDomainKey,
-      actor.businessDomainName,
+      currentDomainKey,
+      currentDomainName,
       profile.businessDomainKey,
       profile.businessDomainName
     );
