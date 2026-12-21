@@ -13,6 +13,7 @@ import BusinessSystemsScreen from "@/components/business-systems-screen";
 import LocalUsersScreen from "@/components/local-users-screen";
 import DataImportScreen from "@/components/data-import-screen";
 import LocalBackupScreen from "@/components/local-backup-screen";
+import OperationsCenterScreen, { type AuditLogEntry } from "@/components/operations-center-screen";
 import NotesScreen from "@/components/notes-screen";
 import InvoiceManagementScreen from "@/components/invoice-management-screen";
 import { PartnerManagementScreen, CustomerDebtWhatsAppScreen } from "@/components/partner-management-screen";
@@ -41,6 +42,7 @@ type Props = {
   allowedSystemKeys?: string[];
   allowedPages?: string[];
   textOverrides?: Record<string, string>;
+  onLoadAudit?: () => Promise<AuditLogEntry[]>;
 };
 
 const PageTextOverridesContext = createContext<Record<string, string>>({});
@@ -350,7 +352,7 @@ function BarcodePattern({ value }: { value: string }) {
   </div>;
 }
 
-export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", onCommit, userRole, username, authSession, onAuthSessionUpdate, onNavigate, allowedSystemKeys, allowedPages, textOverrides = {} }: Props) {
+export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", onCommit, userRole, username, authSession, onAuthSessionUpdate, onNavigate, allowedSystemKeys, allowedPages, textOverrides = {}, onLoadAudit }: Props) {
   const activeBranches = snapshot.branches.filter((branch) => !branch.off);
   const activeItems = snapshot.items.filter((item) => !item.off);
   const currentRoleName = String(userRole || authSession?.user.role || "").trim();
@@ -7618,6 +7620,8 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
     if (page === "الشركاء") return <PartnerManagementScreen snapshot={snapshot} selectedBranchId={selectedBranchId} username={username} onCommit={onCommit} />;
     if (page === "تذكير العملاء عبر واتساب") return <CustomerDebtWhatsAppScreen snapshot={snapshot} selectedBranchId={selectedBranchId} />;
     if (page === "مركز التقارير") return <Stable.ReportsScreen />;
+    if (page === "مركز التنبيهات") return <OperationsCenterScreen mode="alerts" snapshot={snapshot} selectedBranchId={selectedBranchId} />;
+    if (page === "سجل العمليات") return <OperationsCenterScreen mode="audit" snapshot={snapshot} selectedBranchId={selectedBranchId} onLoadAudit={onLoadAudit} />;
     if (page === "تقارير المبيعات") return <Stable.SalesReportsScreen />;
     if (page === "نظام إدارة الموارد البشرية (HRMS)") return <HrmsScreen snapshot={snapshot} onCommit={onCommit} userRole={userRole || ""} username={username || ""} authSession={authSession} />;
     if (page === "إدارة العملاء والصفقات" || page === "المشاريع والمهام") return <ManagementWorkspaces page={page} snapshot={snapshot} onCommit={onCommit} username={username || ""} />;
