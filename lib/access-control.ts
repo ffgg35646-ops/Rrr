@@ -552,7 +552,7 @@ export function restrictOperationForAccess(snapshot: ShopSnapshot, access: Acces
       return { ...operation, payload: { ...payload, [recordKey]: { ...record, cart } } };
     }
   }
-  if (!access.branchId) return operation;
+  if (!access.branchId && !access.branchIds?.length) return operation;
   if (operation.type === "business.record.save" || operation.type === "business.record.delete") {
     return { ...operation, payload: { ...(operation.payload || {}), skipFinanceSync: true } };
   }
@@ -560,7 +560,8 @@ export function restrictOperationForAccess(snapshot: ShopSnapshot, access: Acces
   const payload = operation.payload || {};
   const incoming = payload.item && typeof payload.item === "object" ? payload.item as Record<string, unknown> : null;
   if (!incoming) return null;
-  const branchId = access.branchId;
+  const allowedBranchIds = new Set([...(access.branchIds || []), ...(access.branchId ? [access.branchId] : [])].filter(Boolean));
+  const allBranches = allowedBranchIds.has("*");
   if (!canViewPurchaseCost(snapshot, access)) {
     const itemId = String(incoming.id || "");
     const existingItem = snapshot.items.find((item) => item.id === itemId);
@@ -582,12 +583,12 @@ export function restrictOperationForAccess(snapshot: ShopSnapshot, access: Acces
       ...(incomingUnits ? { units: incomingUnits } : {})
     });
   }
-  if (branchId === "*") return operation;
+  if (allBranches) return operation;
   const stock = incoming.stock && typeof incoming.stock === "object" ? incoming.stock as Record<string, unknown> : {};
   const variants = Array.isArray(incoming.variants) ? incoming.variants.map((value) => {
     const variant = value && typeof value === "object" ? value as Record<string, unknown> : {};
     const variantStock = variant.stock && typeof variant.stock === "object" ? variant.stock as Record<string, unknown> : {};
-    return { ...variant, stock: { [branchId]: Number(variantStock[branchId] || 0) } };
+    return { ...variant, stock: Object.fromEntries([...allowedBranchIds].map(id => [id, Number(variantStock[id] || 0)])) };
   }) : undefined;
   return {
     ...operation,
@@ -595,7 +596,7 @@ export function restrictOperationForAccess(snapshot: ShopSnapshot, access: Acces
       ...payload,
       item: {
         ...incoming,
-        stock: { [branchId]: Number(stock[branchId] || 0) },
+        stock: Object.fromEntries([...allowedBranchIds].map(id => [id, Number(stock[id] || 0)])),
         ...(variants ? { variants } : {})
       }
     }
@@ -608,12 +609,12 @@ export function canViewOperation(snapshot: ShopSnapshot, access: AccessContext, 
   if (access.privileged) return true;
   const moduleName = permissionModuleForOperation(operation, snapshot);
   if (!moduleName || !hasOperationPageAccess(snapshot, access, operation) || !hasModulePermission(snapshot, access, moduleName, "view")) return false;
-  const branchId = access.branchId;
-  if (!branchId) return false;
-  if (branchId === "*") return true;
+  const allowedBranchIds = new Set([...(access.branchIds || []), ...(access.branchId ? [access.branchId] : [])].filter(Boolean));
+  if (!allowedBranchIds.size) return false;
+  if (allowedBranchIds.has("*")) return true;
   const payload = operation.payload || {};
   const nestedRecord = (key: string) => payload[key] && typeof payload[key] === "object" ? payload[key] as Record<string, unknown> : {};
-  const matchesBranch = (value: unknown) => String(value || "") === branchId;
+  const matchesBranch = (value: unknown) => allowedBranchIds.has(String(value || ""));
   if (operation.type === "hrms.save" || operation.type === "hrms.status") {
     return canAccessHRMSOperation(snapshot, access, operation);
   }
