@@ -16,6 +16,7 @@ import LocalBackupScreen from "@/components/local-backup-screen";
 import OperationsCenterScreen, { type AuditLogEntry } from "@/components/operations-center-screen";
 import NotesScreen from "@/components/notes-screen";
 import InvoiceManagementScreen from "@/components/invoice-management-screen";
+import CommissionManagementScreen from "@/components/commission-management-screen";
 import { PartnerManagementScreen, CustomerDebtWhatsAppScreen } from "@/components/partner-management-screen";
 import CustomFieldsEditor from "@/components/custom-fields-editor";
 import { getBusinessDomainSourceKey } from "@/lib/business-domain";
@@ -7736,7 +7737,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     }
     if (page === "الإعدادات") return <SystemSettingsScreen snapshot={snapshot} onCommit={onCommit} authSession={authSession} />;
     if (page === "البائعين") return <Stable.CrudPeopleScreen mode="sellers" />;
-    if (page === "العمولات") return <Stable.CommissionScreen />;
+    if (page === "العمولات") return <CommissionManagementScreen snapshot={snapshot} onCommit={onCommit} selectedBranchId={selectedBranchId} username={username} />;
     if (page === "الورديات") return <Stable.ShiftScreen />;
     return <Panel title={page}><p className="erp-muted">هذه الشاشة غير مفعّلة بعد.</p></Panel>;
   }

@@ -1406,6 +1406,8 @@ function postInvoiceJournal(
   });
 }
 
+function roundCommission(value: number) { return Math.round((Number(value) || 0) * 100) / 100; }
+
 export function applyShopOperation(source: ShopSnapshot, operation: ShopOperation): ShopSnapshot {
   // Isolate every operation so a rejected operation cannot partially mutate its caller's snapshot.
   const state = normaliseSnapshot(JSON.parse(JSON.stringify(source)) as ShopSnapshot);
@@ -5009,6 +5011,145 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       branch.off = Boolean(payload.off);
       break;
     }
+    case "commission.rule.save": {
+      const input = payload.rule as Record<string, unknown>;
+      if (!input || !String(input.name || "").trim() || !String(input.beneficiaryId || "").trim()) throw new Error("اسم القاعدة والمستفيد مطلوبان.");
+      const calcType = String(input.calcType || "sale_percent");
+      const value = Number(input.value);
+      if (!["sale_percent", "profit_percent", "fixed_item", "fixed_invoice"].includes(calcType) || !Number.isFinite(value) || value < 0 || (calcType.includes("percent") && value > 100)) throw new Error("نوع العمولة أو قيمتها غير صحيحة.");
+      const tiers = Array.isArray(input.tiers) ? input.tiers as Array<Record<string, unknown>> : [];
+      if (tiers.length && (!calcType.includes("percent") || tiers.length > 10 || tiers[tiers.length - 1].upTo !== null ||
+        tiers.some((tier, index) => !Number.isFinite(Number(tier.rate)) || Number(tier.rate) < 0 || Number(tier.rate) > 100 ||
+          (index < tiers.length - 1 && (!Number.isFinite(Number(tier.upTo)) || Number(tier.upTo) <= 0 ||
+            (index > 0 && Number(tier.upTo) <= Number(tiers[index - 1].upTo))))))) {
+        throw new Error("شرائح العمولة غير صحيحة؛ يجب أن تكون الحدود تصاعدية وتنتهي بشريحة مفتوحة.");
+      }
+      const scope = String(input.scope || "all");
+      if (!["all", "category", "item"].includes(scope) || (scope === "category" && !state.categories.includes(String(input.targetId || ""))) || (scope === "item" && !state.items.some(item => item.id === String(input.targetId || "")))) throw new Error("نطاق قاعدة العمولة غير صحيح.");
+      const branchId = String(input.branchId || "");
+      if (branchId && !state.branches.some(branch => branch.id === branchId && !branch.off)) throw new Error("فرع قاعدة العمولة غير نشط.");
+      const clean = { ...input, id: String(input.id || operation.id), name: String(input.name).trim().slice(0, 120), value, scope, branchId, priority: Math.max(1, Math.trunc(Number(input.priority) || 10)), active: input.active !== false, createdAt: String(input.createdAt || opDate) };
+      const preferences = state.systemSettings.preferences || {};
+      const commissionConfig = preferences.commissions && typeof preferences.commissions === "object" ? preferences.commissions as Record<string, unknown> : {};
+      const rules = Array.isArray(commissionConfig.rules) ? commissionConfig.rules as Array<Record<string, unknown>> : [];
+      commissionConfig.rules = [clean, ...rules.filter(rule => String(rule.id) !== clean.id)];
+      state.systemSettings.preferences = { ...preferences, commissions: commissionConfig };
+      break;
+    }
+    case "commission.rule.toggle": {
+      const preferences = state.systemSettings.preferences || {};
+      const commissionConfig = preferences.commissions && typeof preferences.commissions === "object" ? preferences.commissions as Record<string, unknown> : {};
+      const rules = Array.isArray(commissionConfig.rules) ? commissionConfig.rules as Array<Record<string, unknown>> : [];
+      const rule = rules.find(entry => String(entry.id) === String(payload.ruleId || ""));
+      if (!rule) throw new Error("قاعدة العمولة غير موجودة.");
+      rule.active = Boolean(payload.active);
+      commissionConfig.rules = rules;
+      state.systemSettings.preferences = { ...preferences, commissions: commissionConfig };
+      break;
+    }
+    case "commission.approve": {
+      const ids = Array.isArray(payload.entryIds) ? payload.entryIds.map(String) : [];
+      if (!ids.length) throw new Error("حدد عمولة واحدة على الأقل للاعتماد.");
+      const preferences = state.systemSettings.preferences || {};
+      const commissionConfig = preferences.commissions && typeof preferences.commissions === "object" ? preferences.commissions as Record<string, unknown> : {};
+      const entries = Array.isArray(commissionConfig.entries) ? commissionConfig.entries as Array<Record<string, unknown>> : [];
+      const selected = entries.filter(entry => ids.includes(String(entry.id)));
+      if (selected.length !== ids.length) throw new Error("إحدى العمولات المحددة غير موجودة.");
+      if (selected.some(entry => entry.status !== "مستحقة" || Number(entry.accruedAmount ?? entry.amount) <= 0)) throw new Error("يمكن اعتماد العمولات المستحقة فقط، وبعد تحقق شرط الاستحقاق.");
+      selected.forEach(entry => { entry.status = "معتمدة"; entry.approvedBy = String(payload.approvedBy || ""); entry.approvedAt = opDate; });
+      commissionConfig.entries = entries;
+      state.systemSettings.preferences = { ...preferences, commissions: commissionConfig };
+      break;
+    }
+    case "commission.payout": {
+      const ids = Array.isArray(payload.entryIds) ? payload.entryIds.map(String) : [];
+      const account = Number(payload.account);
+      const branchId = String(payload.branchId || primaryBranchId(state));
+      if (!ids.length || !Number.isInteger(account) || account < 0 || account > 1) throw new Error("حدد عمولات وحسابًا نقديًا أو بنكيًا صحيحًا.");
+      if (!state.branches.some(branch => branch.id === branchId && !branch.off)) throw new Error("اختر فرعًا نشطًا للصرف.");
+      const preferences = state.systemSettings.preferences || {};
+      const commissionConfig = preferences.commissions && typeof preferences.commissions === "object" ? preferences.commissions as Record<string, unknown> : {};
+      const entries = Array.isArray(commissionConfig.entries) ? commissionConfig.entries as Array<Record<string, unknown>> : [];
+      const selected = entries.filter(entry => ids.includes(String(entry.id)));
+      if (selected.length !== ids.length || selected.some(entry => entry.status !== "معتمدة" || Number(entry.accruedAmount ?? entry.amount) <= 0 || entry.payoutExpenseId || entry.payrollId)) throw new Error("العمولات يجب أن تكون معتمدة وغير مصروفة أو مرحّلة مسبقًا.");
+      const treasuryId = String(payload.treasuryId || "");
+      const treasury = state.treasuries.find(entry => entry.id === treasuryId && entry.active && entry.issue && entry.type === (account === 1 ? "bank" : "cash"));
+      if (!treasury) throw new Error("اختر خزينة أو حسابًا بنكيًا نشطًا يسمح بالصرف ويتوافق مع نوع الحساب.");
+      const grouped = new Map<string, { name: string; amount: number; ids: string[] }>();
+      selected.forEach(entry => {
+        const key = String(entry.beneficiaryId || entry.beneficiaryName || "beneficiary");
+        const group = grouped.get(key) || { name: String(entry.beneficiaryName || "مستفيد"), amount: 0, ids: [] };
+        group.amount = Math.round((group.amount + Number(entry.accruedAmount ?? entry.amount)) * 100) / 100;
+        group.ids.push(String(entry.id));
+        grouped.set(key, group);
+      });
+      ensureFinanceAccount(state, "53", "مصروفات إدارية وعمومية", "5");
+      ensureFinanceAccount(state, "5310", "مصروف العمولات", "53");
+      for (const [key, group] of grouped) {
+        const payoutId = String(operation.id) + "-" + key.replace(/[^a-zA-Z0-9_-]/g, "").slice(-16);
+        const paidState = applyShopOperation(state, { id: payoutId, type: "expense.create", createdAt: opDate, payload: {
+          kind: "مصروف", category: "عمولات", amount: group.amount, account, accountCode: "5310",
+          treasuryId, branchId, date: String(payload.date || today()), payer: group.name,
+          createdBy: String(payload.paidBy || ""), note: "صرف عمولات " + group.name + " · " + group.ids.length + " استحقاق"
+        } });
+        Object.assign(state, paidState);
+        const currentPreferences = state.systemSettings.preferences || {};
+        const currentConfig = currentPreferences.commissions && typeof currentPreferences.commissions === "object" ? currentPreferences.commissions as Record<string, unknown> : {};
+        const currentEntries = Array.isArray(currentConfig.entries) ? currentConfig.entries as Array<Record<string, unknown>> : [];
+        group.ids.forEach(entryId => {
+          const row = currentEntries.find(entry => String(entry.id) === entryId)!;
+          row.status = "مدفوعة"; row.payoutExpenseId = payoutId; row.paidAt = opDate;
+        });
+        currentConfig.entries = currentEntries;
+        state.systemSettings.preferences = { ...currentPreferences, commissions: currentConfig };
+      }
+      break;
+    }
+    case "commission.payroll": {
+      const ids = Array.isArray(payload.entryIds) ? payload.entryIds.map(String) : [];
+      const month = String(payload.month || "");
+      if (!ids.length || !/^\\d{4}-\\d{2}$/.test(month)) throw new Error("حدد عمولات وشهر مسير صحيحًا.");
+      const preferences = state.systemSettings.preferences || {};
+      const commissionConfig = preferences.commissions && typeof preferences.commissions === "object" ? preferences.commissions as Record<string, unknown> : {};
+      const entries = Array.isArray(commissionConfig.entries) ? commissionConfig.entries as Array<Record<string, unknown>> : [];
+      const selected = entries.filter(entry => ids.includes(String(entry.id)));
+      if (selected.length !== ids.length || selected.some(entry => entry.status !== "معتمدة" || Number(entry.accruedAmount ?? entry.amount) <= 0 || entry.payoutExpenseId || entry.payrollId)) throw new Error("العمولات يجب أن تكون معتمدة وغير مسوّاة مسبقًا.");
+      const groups = new Map<string, { employee: Record<string, unknown>; amount: number; entries: string[] }>();
+      selected.forEach(entry => {
+        const beneficiaryId = String(entry.beneficiaryId || "");
+        const seller = state.sellers.find(person => person.id === beneficiaryId);
+        const employee = state.hrms.employees.find(person => person.id === beneficiaryId || Boolean(seller?.user && String(person.username || "").toLowerCase() === String(seller.user).toLowerCase()));
+        if (!employee) throw new Error("إضافة العمولة للراتب متاحة لمستفيد مسجل كموظف فقط.");
+        const group = groups.get(employee.id) || { employee: employee as Record<string, unknown>, amount: 0, entries: [] };
+        group.amount = Math.round((group.amount + Number(entry.accruedAmount ?? entry.amount)) * 100) / 100;
+        group.entries.push(String(entry.id));
+        groups.set(employee.id, group);
+      });
+      for (const [employeeId, group] of groups) {
+        ensureFinanceAccount(state, "53", "مصروفات إدارية وعمومية", "5");
+        ensureFinanceAccount(state, "5310", "مصروف العمولات", "53");
+        let payroll = state.hrms.payroll.find(row => row.employeeId === employeeId && row.month === month);
+        if (!payroll) {
+          const basic = Number(group.employee.basicSalary || 0);
+          payroll = { id: "commission-payroll:" + employeeId + ":" + month, employeeId, month, basic, allowances: 0, deductions: 0, gross: basic, net: basic, paidAmount: 0, status: "مسودة", salaryItems: [{ id: "basic-" + employeeId, name: "الراتب الأساسي", kind: "earning", amount: basic }] };
+          state.hrms.payroll.unshift(payroll);
+        }
+        if (["معتمد", "مدفوع", "مدفوع جزئيًا"].includes(String(payroll.status || ""))) throw new Error("مسير الراتب معتمد أو مدفوع؛ لا يمكن إضافة عمولة إليه.");
+        const salaryItems = Array.isArray(payroll.salaryItems) ? payroll.salaryItems : [];
+        const amount = group.amount;
+        salaryItems.push({ id: String(operation.id) + "-" + employeeId, name: "عمولات مبيعات", kind: "earning", amount, accountCode: "5310" });
+        payroll.salaryItems = salaryItems;
+        payroll.gross = Math.round((Number(payroll.gross || payroll.basic || 0) + amount) * 100) / 100;
+        payroll.net = Math.round((Number(payroll.net || payroll.basic || 0) + amount) * 100) / 100;
+        group.entries.forEach(entryId => {
+          const row = entries.find(entry => String(entry.id) === entryId)!;
+          row.status = "مضافة للراتب"; row.payrollId = payroll!.id; row.payrollMonth = month;
+        });
+      }
+      commissionConfig.entries = entries;
+      state.systemSettings.preferences = { ...preferences, commissions: commissionConfig };
+      break;
+    }
     case "seller.save": {
       const input = payload.seller as Seller;
       if (!input || !String(input.n || "").trim()) throw new Error("اسم البائع مطلوب.");
@@ -5996,6 +6137,159 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         hour: Number(doc.hour ?? new Date().getHours()),
         createdAt: doc.createdAt || opDate
       };
+      if (cleanDoc.name === "المبيعات" && cleanDoc.sellerId) {
+        const preferences = state.systemSettings.preferences || {};
+        const commissionConfig = preferences.commissions && typeof preferences.commissions === "object" ? preferences.commissions as Record<string, unknown> : {};
+        const rules = Array.isArray(commissionConfig.rules) ? commissionConfig.rules as Array<Record<string, unknown>> : [];
+        const entries = Array.isArray(commissionConfig.entries) ? commissionConfig.entries as Array<Record<string, unknown>> : [];
+        const seller = state.sellers.find(entry => entry.id === String(cleanDoc.sellerId));
+        const employee = state.hrms.employees.find(person => Boolean(seller?.user && String(person.username || "").toLowerCase() === String(seller.user).toLowerCase()));
+        const matchedBeneficiaryIds = new Set([String(seller?.id || ""), String(employee?.id || "")].filter(Boolean));
+        const matchedRules = rules.filter(rule => rule.active !== false && matchedBeneficiaryIds.has(String(rule.beneficiaryId || "")) &&
+          (!String(rule.branchId || "") || String(rule.branchId) === branchId));
+        if (!matchedRules.length && seller && Number(seller.rate || 0) > 0) matchedRules.push({
+          id: "legacy-seller-rate:" + seller.id, name: "النسبة الأساسية للبائع", beneficiaryType: "seller",
+          beneficiaryId: seller.id, beneficiaryName: seller.n, calcType: "sale_percent", value: Number(seller.rate),
+          scope: "all", priority: 999, accrualAt: "sale", active: true
+        });
+        const invoiceGross = totalOf(cleanDoc.cart, line => Number(line.q) * Number(line.p));
+        const itemDiscounts = totalOf(cleanDoc.cart, line => {
+          const gross = Number(line.q) * Number(line.p);
+          const raw = Number(line.discount || 0);
+          return line.discountType === "p" ? gross * raw / 100 : raw;
+        });
+        const invoiceDiscount = Math.max(0, Number(cleanDoc.disc || 0) - itemDiscounts);
+        const netLines = cleanDoc.cart.map(line => {
+          const gross = Number(line.q) * Number(line.p);
+          const raw = Number(line.discount || 0);
+          const lineDiscount = line.discountType === "p" ? gross * raw / 100 : raw;
+          return Math.max(0, gross - lineDiscount);
+        });
+        const netLineTotal = totalOf(netLines, value => value);
+        const taxIncludedAmount = Math.max(0, Number(cleanDoc.taxIncludedAmount || 0));
+        const netBeforeTax = Math.max(0, invoiceGross - Number(cleanDoc.disc || 0) - taxIncludedAmount - Number(cleanDoc.settlementAmount || 0));
+        const groups = new Map<string, { rule: Record<string, unknown>; base: number; amount: number; tierBase: number }>();
+        const calculateTierAmount = (baseValue: number, tiersInput: unknown, defaultRate: number) => {
+          const tiers = Array.isArray(tiersInput) ? (tiersInput as Array<{ upTo?: number | null; rate?: number }>).slice().sort((x,y) => Number(x.upTo ?? Number.MAX_SAFE_INTEGER) - Number(y.upTo ?? Number.MAX_SAFE_INTEGER)) : [];
+          if (!tiers.length) return baseValue * defaultRate / 100;
+          let remaining = baseValue, lower = 0, result = 0;
+          tiers.forEach(tier => {
+            const upper = tier.upTo == null ? Number.POSITIVE_INFINITY : Math.max(lower, Number(tier.upTo));
+            const portion = Math.max(0, Math.min(remaining, upper - lower));
+            result += portion * Number(tier.rate ?? defaultRate) / 100;
+            remaining -= portion;
+            lower = upper;
+          });
+          return result;
+        };
+        cleanDoc.cart.forEach((line, index) => {
+          const item = state.items.find(entry => entry.id === line.itemId);
+          const gross = Number(line.q) * Number(line.p);
+          const raw = Number(line.discount || 0);
+          const lineDiscount = line.discountType === "p" ? gross * raw / 100 : raw;
+          const lineNet = Math.max(0, gross - lineDiscount);
+          const discountShare = netLineTotal > 0 ? invoiceDiscount * lineNet / netLineTotal : 0;
+          const taxShare = netLineTotal > 0 ? taxIncludedAmount * lineNet / netLineTotal : 0;
+          const base = Math.max(0, lineNet - discountShare - taxShare);
+          const applicable = matchedRules.filter(rule => String(rule.calcType || "") !== "fixed_invoice").filter(rule => {
+            const scope = String(rule.scope || "all");
+            return scope === "all" || (scope === "category" && String(rule.targetId || "") === String(item?.cat || "")) ||
+              (scope === "item" && String(rule.targetId || "") === String(item?.id || ""));
+          }).sort((a,b) => Number(a.priority || 10) - Number(b.priority || 10));
+          const rule = applicable[0];
+          if (!rule) return;
+          const calcType = String(rule.calcType || "sale_percent");
+          const value = Number(rule.value || 0);
+          const profit = Math.max(0, base - Number(line.cost || item?.cost || 0) * Number(line.q || 0));
+          const amount = calcType === "sale_percent" ? base * value / 100 :
+            calcType === "profit_percent" ? profit * value / 100 :
+            calcType === "fixed_item" ? Number(line.q || 0) * value : 0;
+          const key = String(rule.id);
+          const group = groups.get(key) || { rule, base: 0, amount: 0, tierBase: 0 };
+          group.base += base;
+          group.amount += amount;
+          group.tierBase += calcType === "profit_percent" ? profit : base;
+          groups.set(key, group);
+        });
+        matchedRules.filter(rule => String(rule.calcType) === "fixed_invoice" && !groups.has(String(rule.id))).forEach(rule => {
+          const applicable = cleanDoc.cart.some(line => {
+            const item = state.items.find(entry => entry.id === line.itemId);
+            const scope = String(rule.scope || "all");
+            return scope === "all" || (scope === "category" && String(rule.targetId || "") === String(item?.cat || "")) ||
+              (scope === "item" && String(rule.targetId || "") === String(item?.id || ""));
+          });
+          if (applicable) groups.set(String(rule.id), { rule, base: netBeforeTax, amount: Number(rule.value || 0), tierBase: netBeforeTax });
+        });
+        groups.forEach(group => {
+          const calcType = String(group.rule.calcType || "sale_percent");
+          if ((calcType === "sale_percent" || calcType === "profit_percent") && Array.isArray(group.rule.tiers) && group.rule.tiers.length) {
+            group.amount = roundCommission(calculateTierAmount(group.tierBase, group.rule.tiers, Number(group.rule.value || 0)));
+          }
+        });
+        groups.forEach(({ rule, base, amount }, ruleId) => {
+          const accrualAt = String(rule.accrualAt || "sale");
+          const paidValue = Number(cleanDoc.paidAmount ?? (Number(cleanDoc.pay) >= 0 ? cleanDoc.total : 0));
+          const paidRatio = Math.min(1, Math.max(0, paidValue / Math.max(1, Number(cleanDoc.total || 0))));
+          let commissionAmount = roundCommission(amount);
+          let accruedAmount = accrualAt === "sale" ? commissionAmount : roundCommission(commissionAmount * paidRatio);
+          if (accruedAmount > 0) {
+            const offsets = entries.filter(entry => entry.kind === "return" && entry.status === "معلقة" &&
+              String(entry.beneficiaryId || "") === String(rule.beneficiaryId || "") &&
+              String(entry.ruleId || "") === String(ruleId) && Number(entry.amount || 0) < 0);
+            offsets.forEach(offset => {
+              const applied = Math.min(accruedAmount, Math.abs(Number(offset.amount || 0)));
+              accruedAmount = roundCommission(accruedAmount - applied);
+              offset.amount = roundCommission(Number(offset.amount || 0) + applied);
+              offset.accruedAmount = offset.amount;
+              if (Math.abs(Number(offset.amount || 0)) < 0.01) offset.status = "مخصومة من مستحق لاحق";
+            });
+            if (accrualAt === "sale") commissionAmount = accruedAmount;
+          }
+          entries.unshift({ id: "commission:" + cleanDoc.id + ":" + ruleId, invoiceId: cleanDoc.id, invoiceCode: String(cleanDoc.code || cleanDoc.id),
+            date: cleanDoc.date, branchId, sellerId: String(cleanDoc.sellerId || ""), beneficiaryType: String(rule.beneficiaryType || "seller"),
+            beneficiaryId: String(rule.beneficiaryId || ""), beneficiaryName: String(rule.beneficiaryName || seller?.n || "مستفيد"),
+            ruleId, ruleName: String(rule.name || "عمولة"), ruleSnapshot: { ...rule }, baseAmount: roundCommission(base), invoiceNetAmount: roundCommission(netBeforeTax),
+            originalAmount: commissionAmount, amount: commissionAmount, accruedAmount,
+            status: accruedAmount > 0 ? "مستحقة" : "معلقة", kind: "sale", accrualAt });
+        });
+        commissionConfig.entries = entries;
+        state.systemSettings.preferences = { ...preferences, commissions: commissionConfig };
+      }
+      if (cleanDoc.name === "مرتجع مبيعات" && cleanDoc.refId) {
+        const preferences = state.systemSettings.preferences || {};
+        const commissionConfig = preferences.commissions && typeof preferences.commissions === "object" ? preferences.commissions as Record<string, unknown> : {};
+        const entries = Array.isArray(commissionConfig.entries) ? commissionConfig.entries as Array<Record<string, unknown>> : [];
+        const originals = entries.filter(entry => String(entry.invoiceId) === String(cleanDoc.refId) && entry.kind !== "return");
+        const sourceInvoice = state.docs.find(entry => entry.id === String(cleanDoc.refId));
+        const sourceBase = Math.max(0, Number(sourceInvoice?.total || 0) - Number(sourceInvoice?.taxAmount || 0));
+        const returnBase = Math.max(0, Number(cleanDoc.total || 0) - Number(cleanDoc.taxAmount || 0));
+        if (sourceBase > 0 && returnBase > 0) originals.forEach(original => {
+          const ratio = Math.min(1, returnBase / sourceBase);
+          const originalCommission = Number(original.originalAmount ?? original.amount ?? 0);
+          const adjustment = roundCommission(originalCommission * ratio);
+          if (adjustment <= 0) return;
+          const isAlreadyPaid = ["مدفوعة", "مضافة للراتب"].includes(String(original.status || ""));
+          const paidPortion = isAlreadyPaid ? Math.min(Number(original.amount || 0), Number(original.accruedAmount ?? original.amount ?? 0)) : 0;
+          const unpaidPortion = Math.max(0, Number(original.amount || 0) - paidPortion);
+          const reduceUnpaid = Math.min(adjustment, unpaidPortion);
+          const carryForward = roundCommission(adjustment - reduceUnpaid);
+          if (reduceUnpaid > 0) {
+            original.amount = Math.max(0, roundCommission(Number(original.amount || 0) - reduceUnpaid));
+            if (!isAlreadyPaid) original.accruedAmount = Math.max(0, roundCommission(Number(original.accruedAmount || 0) - reduceUnpaid));
+            if (Number(original.amount) <= 0.009) original.status = "ملغاة";
+            else if (original.status === "معتمدة") original.status = "مستحقة";
+          }
+          if (carryForward > 0) {
+            entries.unshift({ id: "commission-return:" + cleanDoc.id + ":" + String(original.id), invoiceId: cleanDoc.id, invoiceCode: String(cleanDoc.code || cleanDoc.id),
+              date: cleanDoc.date, branchId, sellerId: String(original.sellerId || ""), beneficiaryType: String(original.beneficiaryType || "seller"),
+              beneficiaryId: String(original.beneficiaryId || ""), beneficiaryName: String(original.beneficiaryName || ""), ruleId: String(original.ruleId || ""),
+              ruleName: "تسوية مرتجع · " + String(original.ruleName || ""), ruleSnapshot: original.ruleSnapshot, baseAmount: -roundCommission(returnBase), invoiceNetAmount: -roundCommission(returnBase),
+              originalAmount: -carryForward, amount: -carryForward, accruedAmount: -carryForward, status: "معلقة", kind: "return", sourceEntryId: String(original.id) });
+          }
+        });
+        commissionConfig.entries = entries;
+        state.systemSettings.preferences = { ...preferences, commissions: commissionConfig };
+      }
       state.docs.unshift(cleanDoc);
       if (doc.draftId) state.invoiceDrafts = state.invoiceDrafts.filter((entry) => entry.id !== String(doc.draftId));
       const transactionAt = new Date(docDate + "T00:00:00.000Z").toISOString();
@@ -6348,6 +6642,34 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const doc = state.docs.find((entry) => entry.id === row.invoiceId)!;
         doc.paidAmount = Math.round(((doc.paidAmount || 0) + row.amount) * 100) / 100;
       });
+      if (allocations.length) {
+        const preferences = state.systemSettings.preferences || {};
+        const commissionConfig = preferences.commissions && typeof preferences.commissions === "object" ? preferences.commissions as Record<string, unknown> : {};
+        const commissionEntries = Array.isArray(commissionConfig.entries) ? commissionConfig.entries as Array<Record<string, unknown>> : [];
+        allocations.forEach(row => {
+          const invoice = state.docs.find(doc => doc.id === row.invoiceId);
+          if (!invoice) return;
+          commissionEntries.filter(entry => String(entry.invoiceId) === invoice.id && String(entry.accrualAt || (entry.ruleSnapshot && (entry.ruleSnapshot as Record<string, unknown>).accrualAt) || "") === "collection" && entry.kind !== "return" && !["مدفوعة","مضافة للراتب","ملغاة"].includes(String(entry.status || ""))).forEach(entry => {
+            const ratio = Math.min(1, Math.max(0, Number(invoice.paidAmount || 0) / Math.max(1, Number(invoice.total || 0))));
+            let accrued = roundCommission(Number(entry.amount || 0) * ratio);
+            const offsets = commissionEntries.filter(offset => offset.kind === "return" && offset.status === "معلقة" &&
+              String(offset.beneficiaryId || "") === String(entry.beneficiaryId || "") &&
+              String(offset.ruleId || "") === String(entry.ruleId || "") && Number(offset.amount || 0) < 0);
+            offsets.forEach(offset => {
+              const applied = Math.min(accrued, Math.abs(Number(offset.amount || 0)));
+              accrued = roundCommission(accrued - applied);
+              offset.amount = roundCommission(Number(offset.amount || 0) + applied);
+              offset.accruedAmount = offset.amount;
+              if (Math.abs(Number(offset.amount || 0)) < 0.01) offset.status = "مخصومة من مستحق لاحق";
+            });
+            entry.accruedAmount = accrued;
+            entry.status = accrued > 0 ? "مستحقة" : "معلقة";
+          });
+;
+        });
+        commissionConfig.entries = commissionEntries;
+        state.systemSettings.preferences = { ...preferences, commissions: commissionConfig };
+      }
       parts.forEach((part, index) => {
         if (part < 0) throw new Error("قيمة الحساب لا يمكن أن تكون سالبة.");
         const sign = cashIn ? 1 : -1;
