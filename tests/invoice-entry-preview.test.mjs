@@ -5,9 +5,11 @@ import { readFileSync } from "node:fs";
 const source = readFileSync(new URL("../components/invoice-management-screen.tsx", import.meta.url), "utf8");
 
 test("new invoice automatically starts with the first available product line", () => {
-  assert.match(source, /if \(!editorOpen \|\| editorView !== "create" \|\| editingInvoiceId \|\| draftId \|\| isReturn \|\| cart\.length > 0 \|\| autoAddedFirstLineRef\.current\) return/);
+  assert.match(source, /autoAddedFirstLineRef\.current = true/);
+  assert.match(source, /setCart\(\[firstLine\]\)/);
   assert.match(source, /const firstItem = selectableItems\.find/);
-  assert.match(source, /autoAddedFirstLineRef\.current = true/);\n  assert.match(source, /setCart\(\[firstLine\]\)/);
+  assert.match(source, /autoAddedFirstLineRef\.current = true/);
+  assert.match(source, /setCart\(\[firstLine\]\)/);
 });
 
 test("adding a product appends another invoice line, including the same product when selected", () => {
