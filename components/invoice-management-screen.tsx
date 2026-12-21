@@ -947,7 +947,7 @@ export default function InvoiceManagementScreen(props: Props) {
           const element = document.querySelector(".rrr-invoice-pdf-capture .rrr-invoice-print-document") as HTMLElement | null;
           if (!element) throw new Error("تعذر تجهيز قالب الفاتورة لإنشاء PDF.");
           const pdf = await createInvoicePdf(element);
-          if (pdf.size > 8 * 1024 * 1024) throw new Error("حجم ملف PDF أكبر من 8 ميجابايت. قلل عدد البنود أو المرفقات ثم حاول مرة أخرى.");
+          if (pdf.size > 3 * 1024 * 1024) throw new Error("حجم ملف PDF أكبر من 3 ميجابايت. قلل عدد البنود أو المرفقات ثم حاول مرة أخرى.");
           const bytes = new Uint8Array(await pdf.arrayBuffer());
           let binary = "";
           const chunkSize = 0x8000;
