@@ -15,7 +15,7 @@ type Entry = {
   id: string; invoiceId: string; invoiceCode: string; date: string; branchId: string;
   sellerId: string; beneficiaryType: string; beneficiaryId: string; beneficiaryName: string;
   ruleId: string; ruleName: string; ruleSnapshot: Rule; baseAmount: number; amount: number;
-  accruedAmount: number; status: "معلقة" | "مستحقة" | "معتمدة" | "مدفوعة" | "ملغاة" | "مضافة للراتب" | "مخصومة من مستحق لاحق";
+  accruedAmount: number; invoiceNetAmount?: number; status: "معلقة" | "مستحقة" | "معتمدة" | "مدفوعة" | "ملغاة" | "مضافة للراتب" | "مخصومة من مستحق لاحق";
   kind?: "sale" | "return"; sourceEntryId?: string; payoutExpenseId?: string; payrollId?: string;
 };
 type Props = { snapshot: ShopSnapshot; onCommit: (type: string, payload: Record<string, unknown>) => Promise<void>; selectedBranchId?: string; username?: string };
@@ -156,7 +156,7 @@ export default function CommissionManagementScreen({ snapshot, onCommit, selecte
           <label className="erp-field"><span>البائع / المستفيد</span><select value={beneficiary} onChange={e => setBeneficiary(e.target.value)}><option value="all">الكل</option>{beneficiaries.map(([id,name]) => <option key={id} value={id}>{name}</option>)}</select></label>
           <label className="erp-field"><span>الحالة</span><select value={status} onChange={e => setStatus(e.target.value)}><option value="all">كل الحالات</option>{["معلقة","مستحقة","معتمدة","مدفوعة","مضافة للراتب","مخصومة من مستحق لاحق","ملغاة"].map(x => <option key={x}>{x}</option>)}</select></label>
         </div>
-        <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>المستفيد</th><th>رقم الفاتورة</th><th>التاريخ</th><th>قيمة البيع الصافية</th><th>القاعدة</th><th>العمولة</th><th>الحالة</th></tr></thead><tbody>{filtered.map(entry => <tr key={entry.id}><td>{entry.beneficiaryName}</td><td>{entry.invoiceCode || (entry.kind === "return" ? "تسوية مرتجع" : "—")}</td><td>{entry.date}</td><td>{fmt(entry.baseAmount)}</td><td>{entry.ruleName}</td><td>{fmt(entry.kind === "return" ? Number((entry as Entry & { originalAmount?: number }).originalAmount ?? entry.amount) : entry.amount)}</td><td>{entry.status}</td></tr>)}{!filtered.length && <tr><td colSpan={7} className="erp-empty">لا توجد عمولات مطابقة للفلاتر المحددة.</td></tr>}</tbody></table></div>
+        <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>المستفيد</th><th>رقم الفاتورة</th><th>التاريخ</th><th>قيمة البيع الصافية</th><th>القاعدة</th><th>العمولة</th><th>الحالة</th></tr></thead><tbody>{filtered.map(entry => <tr key={entry.id}><td>{entry.beneficiaryName}</td><td>{entry.invoiceCode || (entry.kind === "return" ? "تسوية مرتجع" : "—")}</td><td>{entry.date}</td><td>{fmt(Number(entry.invoiceNetAmount ?? entry.baseAmount))}</td><td>{entry.ruleName}</td><td>{fmt(entry.kind === "return" ? Number((entry as Entry & { originalAmount?: number }).originalAmount ?? entry.amount) : entry.amount)}</td><td>{entry.status}</td></tr>)}{!filtered.length && <tr><td colSpan={7} className="erp-empty">لا توجد عمولات مطابقة للفلاتر المحددة.</td></tr>}</tbody></table></div>
       </section>
     </>}
     {tab === "payout" && <section className="erp-panel">
