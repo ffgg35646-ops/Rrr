@@ -6,6 +6,10 @@ import { getSavedPrinterName, savePrinterName } from "@/lib/desktop-print";
 type PosDevice = { id: string; name: string; active?: boolean };
 type PrinterInfo = { name: string; displayName: string; description?: string; isDefault: boolean; status?: number };
 type DesktopLogEntry = { at: string; level: string; message: string; details?: unknown };
+type PrintProfile = { receiptPrinter:string; a4Printer:string; labelPrinter:string; kitchenPrinter:string; paper:"58"|"80"|"A4"; copies:string; autoPrint:boolean; preview:boolean; shopName:string; address:string; phone:string; taxNumber:string; footer:string; returnPolicy:string; fontFamily:string; fontSize:string; rtl:boolean; drawerAuto:boolean; drawerManual:boolean; autoCut:boolean; labelSize:"38x25"|"40x25"|"50x25"|"custom"; labelWidth:string; labelHeight:string; labelExpiry:boolean };
+const PROFILE_KEY = "rrr.print-profile.v1";
+const DEFAULT_PROFILE:PrintProfile = {receiptPrinter:"",a4Printer:"",labelPrinter:"",kitchenPrinter:"",paper:"80",copies:"1",autoPrint:true,preview:false,shopName:"",address:"",phone:"",taxNumber:"",footer:"شكرًا لتعاملكم معنا",returnPolicy:"",fontFamily:"Arial",fontSize:"12",rtl:true,drawerAuto:false,drawerManual:true,autoCut:true,labelSize:"40x25",labelWidth:"40",labelHeight:"25",labelExpiry:false};
+function printerState(status=0) { const v=Number(status)||0; if(v&16)return "الورق خلص"; if(v&8)return "انحشار ورق"; if(v&128)return "غير متصلة"; if(v&2)return "خطأ"; if(v&1)return "متوقفة مؤقتًا"; if(v&4194304)return "الغطاء مفتوح"; return "متصلة"; }
 type Bridge = {
   offlineOnly?: boolean;
   getPrinters?: () => Promise<PrinterInfo[]>;
@@ -44,9 +48,15 @@ export default function DesktopPrinterSettings({ posDevices = [] }: { posDevices
   const [customWidth, setCustomWidth] = useState("80000");
   const [customHeight, setCustomHeight] = useState("297000");
   const [loadTimeoutMs, setLoadTimeoutMs] = useState("20000");
+  const [profile, setProfile] = useState<PrintProfile>(DEFAULT_PROFILE);
+  const [lastPrinterCheck, setLastPrinterCheck] = useState("");
+  const [labelName, setLabelName] = useState("");
+  const [labelCode, setLabelCode] = useState("");
+  const [labelPrice, setLabelPrice] = useState("");
 
   useEffect(() => {
     try { const saved = JSON.parse(window.localStorage.getItem("rrr.pos-printer-map.v1") || "{}"); if (saved && typeof saved === "object" && !Array.isArray(saved)) setDevicePrinters(saved); } catch { setDevicePrinters({}); }
+    try { const saved = JSON.parse(window.localStorage.getItem(PROFILE_KEY) || "null"); if (saved && typeof saved === "object") setProfile({ ...DEFAULT_PROFILE, ...saved }); } catch { setProfile(DEFAULT_PROFILE); }
     const bridge = api();
     const available = Boolean(bridge?.getPrinters);
     setDesktop(available);
@@ -75,6 +85,12 @@ export default function DesktopPrinterSettings({ posDevices = [] }: { posDevices
       unsubscribeError?.();
     };
   }, []);
+
+  function updateProfile<K extends keyof PrintProfile>(key: K, value: PrintProfile[K]) {
+    const next = { ...profile, [key]: value }; setProfile(next);
+    try { window.localStorage.setItem(PROFILE_KEY, JSON.stringify(next)); setMessage("تم حفظ إعدادات الطباعة على هذا الكمبيوتر."); }
+    catch { setMessage("تعذر حفظ إعدادات الطباعة محليًا."); }
+  }
 
   function bindDevicePrinter(deviceId: string, printerName: string) {
     const next = { ...devicePrinters };
@@ -227,15 +243,15 @@ export default function DesktopPrinterSettings({ posDevices = [] }: { posDevices
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
           <div>
             <h2 id="desktop-printer-title" style={{ margin: 0 }}>إعدادات الطابعات</h2>
-            <small style={{ color: "#667085" }}>نسخة Windows المحلية · {version ? "الإصدار " + version : "قراءة الإصدار..."}</small>
+            <small style={{ color: "#667085" }}>نسخة Windows المحلية · {version ? "الإصدار " + version : "قراءة الإصدار..."} · فحص تلقائي كل 8 ثوانٍ</small>
           </div>
           <button type="button" onClick={() => setOpen(false)} aria-label="إغلاق" style={{ border: 0, background: "#eef2f7", borderRadius: 8, padding: "7px 12px", cursor: "pointer" }}>✕</button>
         </div>
         <div style={{ display: "grid", gap: 7 }}>
           <label htmlFor="rrr-printer-select">الطابعة الافتراضية للمستندات</label>
           <select id="rrr-printer-select" value={selected} onChange={(event) => { setSelected(event.target.value); savePrinterName(event.target.value); }} style={{ width: "100%", padding: 12, border: "1px solid #cbd5e1", borderRadius: 8, background: "#fff" }}>
-            {!printers.length && <option value="">لا توجد طابعات</option>}
-            {printers.map((printer) => <option key={printer.name} value={printer.name}>{printer.displayName}{printer.isDefault ? " · الافتراضية في Windows" : ""}</option>)}
+            <option value="">{printers.length ? "اختر الطابعة يدويًا" : "لا توجد طابعات"}</option>
+            {printers.map((printer) => <option key={printer.name} value={printer.name}>{printer.displayName} · {printerState(printer.status)}{printer.isDefault ? " · الافتراضية في Windows" : ""}</option>)}
           </select>
           <button type="button" disabled={busy} onClick={() => void refresh()} style={{ justifySelf: "start", border: 0, background: "transparent", color: "#245a86", cursor: "pointer" }}>تحديث قائمة الطابعات</button>
         </div>
@@ -252,6 +268,41 @@ export default function DesktopPrinterSettings({ posDevices = [] }: { posDevices
           </label>)}
         </div>}
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <div style={{ borderTop:"1px solid #e5eaf1",paddingTop:13,display:"grid",gap:9 }}>
+          <b>حالة الطابعات والاتصال</b><small style={{color:"#667085"}}>آخر فحص: {lastPrinterCheck || "جارٍ الفحص"} · تتم إعادة المحاولة تلقائيًا كل 8 ثوانٍ. لا يتم التحويل لطابعة أخرى تلقائيًا.</small>
+          {printers.map(printer=><div key={printer.name} style={{display:"flex",justifyContent:"space-between",padding:8,background:"#f7f8fa",borderRadius:7,fontSize:12}}><span>{printer.displayName}</span><b style={{color:printerState(printer.status)==="متصلة"?"#176b3a":"#a33"}}>{printerState(printer.status)}</b></div>)}
+        </div>
+        <div style={{borderTop:"1px solid #e5eaf1",paddingTop:13,display:"grid",gap:9}}>
+          <b>توزيع الطابعات حسب الاستخدام</b><small style={{color:"#667085"}}>يُحفظ الاختيار محليًا على هذا الجهاز.</small>
+          {([["receiptPrinter","إيصالات البيع"],["a4Printer","فواتير ومستندات A4"],["labelPrinter","ملصقات الباركود"],["kitchenPrinter","طلبات المطبخ"]] as Array<[keyof PrintProfile,string]>).map(([key,label])=><label key={key} style={{display:"grid",gap:4}}>{label}<select value={String(profile[key]||"")} onChange={e=>updateProfile(key,e.target.value)} style={{padding:9,border:"1px solid #cbd5e1",borderRadius:8}}><option value="">استخدم الطابعة الافتراضية</option>{printers.map(p=><option key={p.name} value={p.name}>{p.displayName}</option>)}</select></label>)}
+        </div>
+        <div style={{borderTop:"1px solid #e5eaf1",paddingTop:13,display:"grid",gap:9}}>
+          <b>الورق والتشغيل والخط</b>
+          <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:8}}>
+            <label>الورق<select value={profile.paper} onChange={e=>updateProfile("paper",e.target.value as PrintProfile["paper"])}><option value="58">58 مم</option><option value="80">80 مم</option><option value="A4">A4</option></select></label>
+            <label>عدد النسخ<input type="number" min="1" max="10" value={profile.copies} onChange={e=>updateProfile("copies",e.target.value)}/></label>
+            <label>نوع الخط<select value={profile.fontFamily} onChange={e=>updateProfile("fontFamily",e.target.value)}><option>Arial</option><option>Tahoma</option><option>Segoe UI</option></select></label>
+            <label>حجم الخط<input type="number" min="8" max="24" value={profile.fontSize} onChange={e=>updateProfile("fontSize",e.target.value)}/></label>
+          </div>
+          {([["autoPrint","طباعة تلقائية بعد الحفظ"],["preview","معاينة قبل الطباعة"],["rtl","طباعة عربية من اليمين"],["autoCut","قص تلقائي إذا كانت الطابعة تدعمه"],["drawerAuto","فتح الدرج مع الدفع النقدي"],["drawerManual","السماح بفتح الدرج يدويًا"]] as Array<[keyof PrintProfile,string]>).map(([key,label])=><label key={key} style={{display:"flex",gap:8,alignItems:"center"}}><input type="checkbox" checked={Boolean(profile[key])} onChange={e=>updateProfile(key,e.target.checked)}/>{label}</label>)}
+        </div>
+        <div style={{borderTop:"1px solid #e5eaf1",paddingTop:13,display:"grid",gap:8}}>
+          <b>ترويسة وتذييل الإيصال</b>
+          {([["shopName","اسم المحل"],["address","العنوان"],["phone","التليفون"],["taxNumber","الرقم الضريبي"]] as Array<[keyof PrintProfile,string]>).map(([key,label])=><label key={key}>{label}<input value={String(profile[key]||"")} onChange={e=>updateProfile(key,e.target.value)}/></label>)}
+          <label>رسالة التذييل<input value={profile.footer} onChange={e=>updateProfile("footer",e.target.value)}/></label>
+          <label>سياسة الاسترجاع<textarea rows={2} value={profile.returnPolicy} onChange={e=>updateProfile("returnPolicy",e.target.value)}/></label>
+        </div>
+        <div style={{borderTop:"1px solid #e5eaf1",paddingTop:13,display:"grid",gap:8}}>
+          <b>ملصقات الباركود</b>
+          <label>المقاس<select value={profile.labelSize} onChange={e=>updateProfile("labelSize",e.target.value as PrintProfile["labelSize"])}><option value="38x25">38 × 25 مم</option><option value="40x25">40 × 25 مم</option><option value="50x25">50 × 25 مم</option><option value="custom">مخصص</option></select></label>
+          {profile.labelSize==="custom"&&<div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}><label>العرض<input type="number" min="10" max="200" value={profile.labelWidth} onChange={e=>updateProfile("labelWidth",e.target.value)}/></label><label>الارتفاع<input type="number" min="10" max="200" value={profile.labelHeight} onChange={e=>updateProfile("labelHeight",e.target.value)}/></label></div>}
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}><label>اسم الصنف<input value={labelName} onChange={e=>setLabelName(e.target.value)}/></label><label>رقم الباركود<input value={labelCode} onChange={e=>setLabelCode(e.target.value)}/></label><label>السعر<input value={labelPrice} onChange={e=>setLabelPrice(e.target.value)}/></label></div>
+          <div style={{padding:12,border:"1px dashed #98a2b3",borderRadius:8,textAlign:"center",background:"#fff",color:"#111"}}><b>{profile.shopName||"اسم المحل"}</b><div>{labelName||"اسم الصنف"}</div><strong>{labelPrice||"السعر"}</strong><code>{labelCode||"رقم الباركود"}</code></div>
+          <small style={{color:"#667085"}}>المعاينة وإعداد المقاس متاحان. ربط طباعة الملصقات ببيانات الأصناف وتوليد الباركود الفعلي يحتاج استكمال مسار الملصقات.</small>
+        </div>
+        <div style={{borderTop:"1px solid #e5eaf1",paddingTop:13,display:"grid",gap:5}}>
+          <b>الطباعة من نسخة الويب</b><small style={{color:"#667085",lineHeight:1.7}}>تحتاج QZ Tray على Windows وشهادة توقيع موثوقة لتجنب طلب الموافقة المتكرر. لم تُضف شهادة غير موجودة أو مفاتيح توقيع تجريبية.</small>
+        </div>
           <button type="button" disabled={busy || !selected} onClick={() => { savePrinterName(selected); setMessage("تم حفظ الطابعة المختارة على هذا الكمبيوتر."); }} style={{ border: 0, borderRadius: 8, background: "#173653", color: "#fff", padding: "10px 14px", cursor: "pointer" }}>حفظ الاختيار</button>
           <button type="button" disabled={busy || !selected} onClick={() => void printPage()} style={{ border: 0, borderRadius: 8, background: "#e9eff6", color: "#173653", padding: "10px 14px", cursor: "pointer" }}>طباعة صامتة للصفحة</button>
           <button type="button" disabled={busy} onClick={() => void savePdf()} style={{ border: 0, borderRadius: 8, background: "#e9eff6", color: "#173653", padding: "10px 14px", cursor: "pointer" }}>حفظ الصفحة PDF</button>
