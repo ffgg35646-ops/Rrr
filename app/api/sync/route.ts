@@ -18,7 +18,7 @@ import {
 export const runtime = "nodejs";
 
 type ShopStateRecord = Document & { _id: string; version?: number; snapshot?: unknown };
-type ShopEventRecord = Document & { _id: string; type?: string; baseVersion?: number | null; createdAt?: Date; sequence?: number; deviceId?: string; operation?: ShopOperation };
+type ShopEventRecord = Document & { _id: string; type?: string; baseVersion?: number | null; createdAt?: Date; sequence?: number; deviceId?: string; actorUsername?: string; actorRole?: string; side?: string; operation?: ShopOperation };
 
 type SyncSide = "web" | "windows";
 type SyncPurpose = "manual" | "automatic" | "passive-upload" | "passive-pull";
@@ -209,6 +209,45 @@ export async function GET(request: Request) {
     if (!access) return NextResponse.json({ error: "الحساب غير نشط أو لا يملك صلاحية الوصول." }, { status: 403 });
     const licenseError = await getLicenseAccessError(db, identity.side, identity.clientId, { accountId: identity.accountId, storeId: identity.storeId });
     if (licenseError) return NextResponse.json({ error: licenseError, licenseBlocked: true }, { status: 403 });
+
+    const url = new URL(request.url);
+    if (url.searchParams.get("audit") === "1") {
+      if (!access.privileged) return NextResponse.json({ error: "سجل العمليات متاح للمالك أو المدير فقط." }, { status: 403 });
+      const requestedLimit = Math.trunc(Number(url.searchParams.get("limit")) || 100);
+      const limit = Math.max(1, Math.min(200, requestedLimit));
+      const auditEvents = await db.collection<ShopEventRecord>("shop_events")
+        .find({ tenantId: storeId })
+        .sort({ sequence: -1, createdAt: -1 })
+        .limit(limit)
+        .toArray();
+      const entries = auditEvents.map((event) => {
+        const operation = event.operation;
+        const payload = operation?.payload || {};
+        const record = [payload.invoice, payload.item, payload.party, payload.quote, payload.expense, payload.check, payload.record, payload.note]
+          .find((value) => value && typeof value === "object") as Record<string, unknown> | undefined;
+        const type = String(event.type || operation?.type || "operation");
+        const action = type === "snapshot.replace" ? "استبدال نسخة البيانات"
+          : /(^|[.])(delete|remove|cancel)([.]|$)/i.test(type) ? "حذف أو إلغاء"
+          : /(^|[.])(save|create|add|update)([.]|$)/i.test(type) ? "إضافة أو تعديل"
+          : type.startsWith("invoice.") ? "عملية فاتورة"
+          : "تنفيذ عملية";
+        const subject = String(record?.code || record?.n || record?.name || record?.title || payload.recordId || payload.itemId || payload.partyId || action).slice(0, 120);
+        return {
+          id: String(event._id),
+          sequence: Number(event.sequence || 0),
+          type,
+          action,
+          subject,
+          actorUsername: String(event.actorUsername || "غير مسجل سابقًا"),
+          actorRole: String(event.actorRole || ""),
+          source: String(event.side || "—"),
+          deviceId: String(event.deviceId || ""),
+          createdAt: event.createdAt instanceof Date ? event.createdAt.toISOString() : String(event.createdAt || "")
+        };
+      });
+      return NextResponse.json({ events: entries, serverTime: new Date().toISOString() });
+    }
+
     const purposeError = await enforceSyncPurpose(storeId, identity.side, identity.clientId, request);
     if (purposeError) return NextResponse.json({ error: purposeError, modeBlocked: true }, { status: 409 });
     const states = await ensureState(storeId, identity.legacyOwner);
@@ -443,6 +482,9 @@ export async function POST(request: Request) {
             type: "snapshot.replace",
             sequence: nextVersion,
             deviceId,
+            actorUsername: String(identity.username || ""),
+            actorRole: String(access.roleName || (access.privileged ? "admin" : "")),
+            side: identity.side,
             createdAt: new Date()
           }, { session: replacementSession });
         });
@@ -851,6 +893,9 @@ export async function POST(request: Request) {
             baseVersion: operation.baseVersion ?? null,
             sequence: nextVersion,
             deviceId,
+            actorUsername: String(identity.username || ""),
+            actorRole: String(access.roleName || (access.privileged ? "admin" : "")),
+            side: identity.side,
             operation,
             createdAt: operation.createdAt ? new Date(operation.createdAt) : new Date(),
             syncedAt: new Date()
