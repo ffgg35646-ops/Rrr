@@ -444,7 +444,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
   const canEditPosSessions = isPrivilegedRole || posSessionPermission?.edit === true;
   const activeParties = snapshot.parties.filter((party) => !party.off);
   const activeSellers = [
-    ...snapshot.sellers.filter((seller) => !seller.off).map(seller => ({ id: seller.id, n: seller.n, branchId: seller.branchId, rate: seller.rate })),
+    ...snapshot.sellers.filter((seller) => !seller.off && !seller.employeeId).map(seller => ({ id: seller.id, n: seller.n, branchId: seller.branchId, rate: seller.rate })),
     ...snapshot.hrms.employees.filter(employee => employee.isSeller === true && employee.status !== "موقوف").map(employee => ({ id: employee.id, n: String(employee.name || employee.code || "موظف"), branchId: employee.branchId || "", rate: Number(employee.commissionRate || 0) }))
   ];
   const preferences = snapshot.systemSettings.preferences || {};
