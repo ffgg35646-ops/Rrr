@@ -515,7 +515,8 @@ export function canApplyOperation(snapshot: ShopSnapshot, access: AccessContext,
       const existing = snapshot.hrms.employees.find(row => row.id === String(incoming.id || ""));
       const salaryChanged = Object.prototype.hasOwnProperty.call(incoming, "basicSalary") && Number(incoming.basicSalary || 0) !== Number(existing?.basicSalary || 0);
       const commissionChanged = (Object.prototype.hasOwnProperty.call(incoming, "isSeller") && Boolean(incoming.isSeller) !== Boolean(existing?.isSeller)) ||
-        (Object.prototype.hasOwnProperty.call(incoming, "commissionRate") && Number(incoming.commissionRate || 0) !== Number(existing?.commissionRate || 0));
+        (Object.prototype.hasOwnProperty.call(incoming, "commissionRate") && Number(incoming.commissionRate || 0) !== Number(existing?.commissionRate || 0)) ||
+        (Object.prototype.hasOwnProperty.call(incoming, "commissionToPayroll") && Boolean(incoming.commissionToPayroll) !== Boolean(existing?.commissionToPayroll));
       if (salaryChanged && !hasModulePermission(snapshot, access, "المرتبات", "edit")) return false;
       if (commissionChanged && !hasModulePermission(snapshot, access, "العمولات", "edit")) return false;
     }
