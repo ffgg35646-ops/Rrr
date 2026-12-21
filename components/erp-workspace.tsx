@@ -3034,7 +3034,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         const normalizedCode = scale.itemCode.replace(/^0+/, "") || "0";
         const item = activeItems.find((entry) => {
           const itemCode = String(entry.code || "").replace(/\\D/g, "").replace(/^0+/, "") || "0";
-          return itemCode === normalizedCode || itemCode.padStart(Number(posSettings.scaleItemCodeLength || 5), "0") === scale.itemCode;
+          return itemCode === normalizedCode || itemCode.padStart(Number(scaleSettings.scaleItemCodeLength || 5), "0") === scale.itemCode;
         });
         if (item) {
           addItem(item, undefined, {
