@@ -52,6 +52,7 @@ const operationModules: Record<string, string> = {
 export function permissionModuleForOperation(operation: ShopOperation, snapshot?: ShopSnapshot): string | null {
   const hrKind = String(operation.payload?.kind || "");
   if (operation.type.startsWith("hrms.payroll.") || ((operation.type === "hrms.save" || operation.type === "hrms.status") && hrKind === "payroll")) return "المرتبات";
+  if (operation.type.startsWith("commission.")) return "العمولات";
   if (operation.type === "voucher.create") {
     const voucher = operation.payload?.voucher && typeof operation.payload.voucher === "object" ? operation.payload.voucher as Record<string, unknown> : {};
     if (voucher.shiftId) return "نقاط البيع";
@@ -107,6 +108,7 @@ function containsRecordId(value: unknown, id: string, depth = 0): boolean {
 }
 
 export function permissionActionForOperation(snapshot: ShopSnapshot, operation: ShopOperation): Exclude<PermissionAction, "view"> {
+  if (["hrms.payroll.payment", "hrms.payroll.unapprove"].includes(operation.type)) return "edit";
   if (operation.type === "invoice.cancel" || operation.type === "voucher.cancel" || operation.type === "invoice.draft.delete") return "delete";
   if (operation.type === "invoice.replace") return "edit";
   if (operation.type === "finance.account.save") {
@@ -492,6 +494,7 @@ function hasOperationPageAccess(snapshot: ShopSnapshot, access: AccessContext, o
 }
 
 export function canApplyOperation(snapshot: ShopSnapshot, access: AccessContext, operation: ShopOperation): boolean {
+  if (operation.type === "commission.payroll" && !hasModulePermission(snapshot, access, "المرتبات", "add")) return false;
   if (operation.type === "finance.period.reopen") return canReopenAccountingPeriod(access);
   if (operation.type === "note.save" || operation.type === "note.delete") return true;
   if (access.privileged) return true;
