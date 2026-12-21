@@ -170,6 +170,7 @@ async function createPrintHtml(purpose: PrintPurpose, profile: PrintProfile) {
   const marginLeft = Math.max(0, Math.min(30, Number(profile.marginLeft || 2)));
   const header = [profile.shopName, profile.address, profile.phone, profile.taxNumber ? "الرقم الضريبي: " + profile.taxNumber : ""].filter(Boolean).map(safeText).join("<br/>");
   const footer = [profile.returnPolicy, profile.footer].filter(Boolean).map(safeText).join("<br/>");
+  const copyBadge = profile.isCopy ? '<div class="rrr-qz-copy">نسخة</div>' : "";
   const qrDataUrl = profile.qrFooter && String(profile.qrFooterContent || "").trim()
     ? await QRCode.toDataURL(String(profile.qrFooterContent).slice(0, 1500), { width: 180, margin: 1, errorCorrectionLevel: "M" })
     : "";
@@ -178,7 +179,7 @@ async function createPrintHtml(purpose: PrintPurpose, profile: PrintProfile) {
     ? "@page{size:" + labelWidth + "mm " + labelHeight + "mm;margin:0}html,body{margin:0;padding:0;width:" + labelWidth + "mm}body *{visibility:hidden}.erp-labels,.erp-labels *{visibility:visible}.erp-labels{display:grid;grid-template-columns:1fr;gap:0;width:" + labelWidth + "mm}.erp-barcode-label{box-sizing:border-box;width:" + labelWidth + "mm;height:" + labelHeight + "mm;max-height:" + labelHeight + "mm;overflow:hidden;break-after:page;page-break-after:always}"
     : "@page{size:" + (purpose === "a4" ? "A4" : paper === "A4" ? "A4" : paper + "mm auto") + ";margin:" + marginTop + "mm " + marginRight + "mm " + marginBottom + "mm " + marginLeft + "mm}body{font-family:" + font + ",sans-serif;font-size:" + fontSize + "pt;direction:" + (profile.rtl === false ? "ltr" : "rtl") + "}.rrr-qz-header,.rrr-qz-footer{text-align:center;color:#111;background:#fff;font-family:" + font + ",sans-serif}.rrr-qz-header{font-weight:bold;border-bottom:1px solid #bbb;margin-bottom:8px;padding:4px}.rrr-qz-footer{border-top:1px solid #bbb;margin-top:8px;padding:4px}.rrr-qz-qr img{width:22mm;height:22mm;object-fit:contain;margin:3px auto;display:block}";
   const chrome = purpose === "label" ? "" :
-    (header ? '<header class="rrr-qz-header">' + header + "</header>" : "") +
+    copyBadge + (header ? '<header class="rrr-qz-header">' + header + "</header>" : "") +
     (footer || qr ? '<footer class="rrr-qz-footer">' + footer + qr + "</footer>" : "");
   const base = safeText(window.location.origin + "/");
   return '<!doctype html><html dir="' + (profile.rtl === false ? "ltr" : "rtl") + '"><head><base href="' + base + '"/><meta charset="utf-8"/>' + styles + "<style>" + css + "</style></head><body>" + chrome + content.outerHTML + "</body></html>";
