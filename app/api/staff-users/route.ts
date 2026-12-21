@@ -59,7 +59,7 @@ export async function POST(request: Request) {
     if ("error" in access) return NextResponse.json({ error: access.error }, { status: access.status });
     const body = await request.json() as {
       action?: string;
-      user?: { id?: string; name?: string; email?: string; phone?: string; role?: string; branchId?: string; pages?: Record<string, boolean> };
+      user?: { id?: string; name?: string; username?: string; email?: string; phone?: string; role?: string; branchId?: string; pages?: Record<string, boolean> };
       password?: string;
       active?: boolean;
     };
@@ -90,6 +90,7 @@ export async function POST(request: Request) {
 
     if (action !== "create" && action !== "update") return NextResponse.json({ error: "نوع العملية غير مدعوم." }, { status: 400 });
     const name = String(body.user?.name || "").trim();
+    const username = String(body.user?.username || body.user?.email || "").trim();
     const email = String(body.user?.email || "").trim().toLowerCase();
     const phone = String(body.user?.phone || "").trim();
     const role = String(body.user?.role || "").trim();
@@ -116,11 +117,13 @@ export async function POST(request: Request) {
       storeId: access.session.storeId,
       shopUserId
     });
+    const duplicateConditions: Record<string, unknown>[] = [{ username }];
+    if (email) duplicateConditions.push({ email });
     const duplicate = await users.findOne({
-      $or: [{ username: email }, { email }],
+      $or: duplicateConditions,
       ...(existing?._id ? { _id: { $ne: existing._id } } : {})
     });
-    if (duplicate) return NextResponse.json({ error: "هذا البريد الإلكتروني مرتبط بحساب آخر في نفس المنشأة." }, { status: 409 });
+    if (duplicate) return NextResponse.json({ error: "اسم المستخدم أو البريد الإلكتروني مرتبط بحساب آخر." }, { status: 409 });
     if (action === "update" && !existing && !password) {
       return NextResponse.json({ error: "هذا المستخدم ليس له حساب دخول بعد. أدخل كلمة مرور لإنشاء الحساب." }, { status: 400 });
     }
@@ -137,7 +140,7 @@ export async function POST(request: Request) {
     const safePages = Object.fromEntries(allowedUserPages.map(page => [page, submittedPages[page] === true]));
     const update: Record<string, unknown> = {
       shopUserId, accountId: access.session.accountId, storeId: access.session.storeId,
-      username: email, email, fullName: name, phone, role, branchId, pages: safePages,
+      username, ...(email ? { email } : { email: "" }), fullName: name, phone, role, branchId, pages: safePages,
       ...(accountAdmin ? { businessDomainKey: accountAdmin.businessDomainKey, businessDomainName: accountAdmin.businessDomainName || "" } : {}),
       active: body.active !== false, emailVerified: true, updatedAt: new Date()
     };
@@ -156,7 +159,7 @@ export async function POST(request: Request) {
       update.createdAt = new Date();
       await users.insertOne(update);
     }
-    return NextResponse.json({ success: true, user: { id: shopUserId, username: email, email, fullName: name, role, branchId, active: body.active !== false } });
+    return NextResponse.json({ success: true, user: { id: shopUserId, username, email, fullName: name, role, branchId, active: body.active !== false } });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     if (message.includes("duplicate key")) return NextResponse.json({ error: "البريد الإلكتروني مستخدم بالفعل." }, { status: 409 });
