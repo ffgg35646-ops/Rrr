@@ -4554,6 +4554,16 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         loan.status = loan.remaining <= 0.001 ? "مسدد بالكامل" : Number(loan.paid || 0) > 0 ? "مسدد جزئياً" : "تم الصرف";
         loan.repayments = repayments.filter(entry => !(entry.source === "payroll" && entry.payrollId === record.id));
       }
+      const preferences = state.systemSettings.preferences || {};
+      const commissionConfig = (preferences.commissions || {}) as Record<string, unknown>;
+      const commissionEntries = Array.isArray(commissionConfig.entries) ? commissionConfig.entries as Array<Record<string, unknown>> : [];
+      commissionEntries.filter(entry => String(entry.payrollId || "") === record.id).forEach(entry => {
+        delete entry.payrollId; delete entry.payrollMonth;
+        entry.status = entry.kind === "return" ? "معلقة" : "مستحقة";
+      });
+      commissionConfig.entries = commissionEntries;
+      state.systemSettings.preferences = { ...preferences, commissions: commissionConfig };
+      state.hrms.rewards.filter(row => row.payrollId === record.id).forEach(row => { delete row.payrollId; });
       record.status = "مسودة";
       record.paidAmount = 0;
       break;
@@ -4564,6 +4574,17 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!runId || !records.length) throw new Error("مسير الرواتب غير موجود.");
       if (records.some((record) => record.status !== "مسودة" || Number(record.paidAmount || 0) > 0 || (Array.isArray(record.payments) && record.payments.length))) throw new Error("أعد القسائم إلى مسودة واحذف جميع الدفعات قبل حذف المسير.");
       if (records.some((record) => state.journalEntries.some((entry) => entry.id === "payroll-accrual:" + record.id && !state.journalEntries.some((reverse) => reverse.reversalOf === entry.id)))) throw new Error("يوجد قيد استحقاق غير معكوس؛ ألغ اعتماد القسائم أولًا.");
+      const preferences = state.systemSettings.preferences || {};
+      const commissionConfig = (preferences.commissions || {}) as Record<string, unknown>;
+      const commissionEntries = Array.isArray(commissionConfig.entries) ? commissionConfig.entries as Array<Record<string, unknown>> : [];
+      const recordIds = new Set(records.map(record => record.id));
+      commissionEntries.filter(entry => recordIds.has(String(entry.payrollId || ""))).forEach(entry => {
+        delete entry.payrollId; delete entry.payrollMonth;
+        entry.status = entry.kind === "return" ? "معلقة" : "مستحقة";
+      });
+      commissionConfig.entries = commissionEntries;
+      state.systemSettings.preferences = { ...preferences, commissions: commissionConfig };
+      state.hrms.rewards.filter(row => recordIds.has(String(row.payrollId || ""))).forEach(row => { delete row.payrollId; });
       state.hrms.payroll = state.hrms.payroll.filter((row) => row.runId !== runId);
       break;
     }
