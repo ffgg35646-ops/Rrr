@@ -6201,13 +6201,28 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           const accrualAt = String(rule.accrualAt || "sale");
           const paidValue = Number(cleanDoc.paidAmount ?? (Number(cleanDoc.pay) >= 0 ? cleanDoc.total : 0));
           const paidRatio = Math.min(1, Math.max(0, paidValue / Math.max(1, Number(cleanDoc.total || 0))));
-          const accruedAmount = accrualAt === "sale" ? roundCommission(amount) : roundCommission(amount * paidRatio);
+          let commissionAmount = roundCommission(amount);
+          let accruedAmount = accrualAt === "sale" ? commissionAmount : roundCommission(commissionAmount * paidRatio);
+          if (accruedAmount > 0) {
+            const offsets = entries.filter(entry => entry.kind === "return" && entry.status === "معلقة" &&
+              String(entry.beneficiaryId || "") === String(rule.beneficiaryId || "") &&
+              String(entry.ruleId || "") === String(ruleId) && Number(entry.amount || 0) < 0);
+            offsets.forEach(offset => {
+              const applied = Math.min(accruedAmount, Math.abs(Number(offset.amount || 0)));
+              accruedAmount = roundCommission(accruedAmount - applied);
+              offset.amount = roundCommission(Number(offset.amount || 0) + applied);
+              offset.accruedAmount = offset.amount;
+              if (Math.abs(Number(offset.amount || 0)) < 0.01) offset.status = "مخصومة من مستحق لاحق";
+            });
+            commissionAmount = accruedAmount;
+          }
           entries.unshift({ id: "commission:" + cleanDoc.id + ":" + ruleId, invoiceId: cleanDoc.id, invoiceCode: String(cleanDoc.code || cleanDoc.id), date: cleanDoc.date, branchId,
             sellerId: String(cleanDoc.sellerId || ""), beneficiaryType: String(rule.beneficiaryType || "seller"), beneficiaryId: String(rule.beneficiaryId || ""),
             beneficiaryName: String(rule.beneficiaryName || seller?.n || "مستفيد"), ruleId, ruleName: String(rule.name || "عمولة"),
-            ruleSnapshot: { ...rule }, baseAmount: roundCommission(base), amount: roundCommission(amount), accruedAmount,
+            ruleSnapshot: { ...rule }, baseAmount: roundCommission(base), amount: commissionAmount, accruedAmount,
             status: accruedAmount > 0 ? "مستحقة" : "معلقة", kind: "sale", accrualAt });
         });
+
         commissionConfig.entries = entries;
         state.systemSettings.preferences = { ...preferences, commissions: commissionConfig };
       }
@@ -6223,11 +6238,19 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           const ratio = Math.min(1, returnBase / sourceBase);
           const adjustment = roundCommission(Number(original.amount || 0) * ratio);
           if (adjustment <= 0) return;
-          entries.unshift({ id: "commission-return:" + cleanDoc.id + ":" + String(original.id), invoiceId: cleanDoc.id, invoiceCode: String(cleanDoc.code || cleanDoc.id),
-            date: cleanDoc.date, branchId, sellerId: String(original.sellerId || ""), beneficiaryType: String(original.beneficiaryType || "seller"),
-            beneficiaryId: String(original.beneficiaryId || ""), beneficiaryName: String(original.beneficiaryName || ""), ruleId: String(original.ruleId || ""),
-            ruleName: "تسوية مرتجع · " + String(original.ruleName || ""), ruleSnapshot: original.ruleSnapshot, baseAmount: -roundCommission(returnBase),
-            amount: -adjustment, accruedAmount: -adjustment, status: "مستحقة", kind: "return", sourceEntryId: String(original.id) });
+          const alreadyPaid = ["مدفوعة", "مضافة للراتب"].includes(String(original.status || ""));
+          if (alreadyPaid) {
+            entries.unshift({ id: "commission-return:" + cleanDoc.id + ":" + String(original.id), invoiceId: cleanDoc.id, invoiceCode: String(cleanDoc.code || cleanDoc.id),
+              date: cleanDoc.date, branchId, sellerId: String(original.sellerId || ""), beneficiaryType: String(original.beneficiaryType || "seller"),
+              beneficiaryId: String(original.beneficiaryId || ""), beneficiaryName: String(original.beneficiaryName || ""), ruleId: String(original.ruleId || ""),
+              ruleName: "تسوية مرتجع · " + String(original.ruleName || ""), ruleSnapshot: original.ruleSnapshot, baseAmount: -roundCommission(returnBase),
+              amount: -adjustment, accruedAmount: -adjustment, status: "معلقة", kind: "return", sourceEntryId: String(original.id) });
+          } else {
+            original.amount = Math.max(0, roundCommission(Number(original.amount || 0) - adjustment));
+            original.accruedAmount = Math.max(0, roundCommission(Number(original.accruedAmount || 0) - adjustment));
+            if (Number(original.amount) <= 0.009) original.status = "ملغاة";
+            else if (original.status === "معتمدة") original.status = "مستحقة";
+          }
         });
         commissionConfig.entries = entries;
         state.systemSettings.preferences = { ...preferences, commissions: commissionConfig };
@@ -6593,9 +6616,21 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           if (!invoice) return;
           commissionEntries.filter(entry => String(entry.invoiceId) === invoice.id && String(entry.accrualAt || (entry.ruleSnapshot && (entry.ruleSnapshot as Record<string, unknown>).accrualAt) || "") === "collection" && entry.kind !== "return" && !["مدفوعة","مضافة للراتب","ملغاة"].includes(String(entry.status || ""))).forEach(entry => {
             const ratio = Math.min(1, Math.max(0, Number(invoice.paidAmount || 0) / Math.max(1, Number(invoice.total || 0))));
-            entry.accruedAmount = roundCommission(Number(entry.amount || 0) * ratio);
-            entry.status = Number(entry.accruedAmount) > 0 ? "مستحقة" : "معلقة";
+            let accrued = roundCommission(Number(entry.amount || 0) * ratio);
+            const offsets = commissionEntries.filter(offset => offset.kind === "return" && offset.status === "معلقة" &&
+              String(offset.beneficiaryId || "") === String(entry.beneficiaryId || "") &&
+              String(offset.ruleId || "") === String(entry.ruleId || "") && Number(offset.amount || 0) < 0);
+            offsets.forEach(offset => {
+              const applied = Math.min(accrued, Math.abs(Number(offset.amount || 0)));
+              accrued = roundCommission(accrued - applied);
+              offset.amount = roundCommission(Number(offset.amount || 0) + applied);
+              offset.accruedAmount = offset.amount;
+              if (Math.abs(Number(offset.amount || 0)) < 0.01) offset.status = "مخصومة من مستحق لاحق";
+            });
+            entry.accruedAmount = accrued;
+            entry.status = accrued > 0 ? "مستحقة" : "معلقة";
           });
+;
         });
         commissionConfig.entries = commissionEntries;
         state.systemSettings.preferences = { ...preferences, commissions: commissionConfig };
