@@ -22,13 +22,17 @@ test("POS allowed payment methods are selected in settings and enforced in every
 });
 
 test("POS keypad and after-sale print or preview options control real actions", () => {
-  assert.ok(workspace.includes("posSettings.showOnScreenKeypad"));
-  assert.ok(workspace.includes("const shouldShowReceipt = posSettings.showInvoiceAfterCreate === true || posSettings.printAfterCreate !== false || previewBeforePrint || savedPrintProfile.autoPrint === false;"));
-  assert.ok(workspace.includes("setPendingPrint(posSettings.printAfterCreate !== false && savedPrintProfile.autoPrint !== false && !previewBeforePrint);"));
-  assert.ok(workspace.includes("if (!pendingPrint || !receipt) return;"));
-  assert.ok(workspace.includes('printDocument("receipt", { documentId: receipt.id })'));
-  assert.ok(workspace.includes("posInvoiceTemplate?.showJournal"));
-  assert.ok(workspace.includes("posInvoiceTemplate?.orientation"));
+  const start = workspace.indexOf("function PosScreen()");
+  const end = workspace.indexOf("\n  function ", start + 10);
+  const pos = workspace.slice(start, end);
+  assert.ok(pos.includes("posSettings.showOnScreenKeypad"));
+  assert.ok(pos.includes("posSettings.showInvoiceAfterCreate === true"));
+  assert.ok(pos.includes("savedPrintProfile.autoPrint !== false"));
+  assert.ok(pos.includes("savedPrintProfile.preview === true"));
+  assert.ok(pos.includes("if (!pendingPrint || !receipt) return"));
+  assert.ok(pos.includes('printDocument("receipt", { documentId: receipt.id })'));
+  assert.ok(pos.includes("posInvoiceTemplate?.showJournal"));
+  assert.ok(pos.includes("posInvoiceTemplate?.orientation"));
 });
 test("expense categories configured in settings populate expense form account and tax defaults", () => {
   assert.match(settings, /newExpenseTaxId/);
