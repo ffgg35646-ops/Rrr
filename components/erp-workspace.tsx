@@ -31,6 +31,7 @@ import {
 
 type Props = {
   page: string;
+  pageLabel?: string;
   snapshot: ShopSnapshot;
   selectedBranchId?: string;
   onCommit: (type: string, payload: Record<string, unknown>) => Promise<void>;
@@ -352,7 +353,7 @@ function BarcodePattern({ value }: { value: string }) {
   </div>;
 }
 
-export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", onCommit, userRole, username, authSession, onAuthSessionUpdate, onNavigate, allowedSystemKeys, allowedPages, textOverrides = {}, onLoadAudit }: Props) {
+export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranchId = "", onCommit, userRole, username, authSession, onAuthSessionUpdate, onNavigate, allowedSystemKeys, allowedPages, textOverrides = {}, onLoadAudit }: Props) {
   const activeBranches = snapshot.branches.filter((branch) => !branch.off);
   const activeItems = snapshot.items.filter((item) => !item.off);
   const currentRoleName = String(userRole || authSession?.user.role || "").trim();
@@ -7663,7 +7664,7 @@ export default function ErpWorkspace({ page, snapshot, selectedBranchId = "", on
 
   return <PageTextOverridesContext.Provider value={textOverrides}><div className="erp-workspace">
     <div className="erp-page-title">
-      <div><span>REE ERP</span><h1>{usePageText(page)}</h1></div>
+      <div><span>REE ERP</span><h1>{pageLabel || usePageText(page)}</h1></div>
       <small>بيانات محدثة من قاعدة المتجر · {new Date().toLocaleDateString("ar-EG")}</small>
     </div>
     {PageContent()}
