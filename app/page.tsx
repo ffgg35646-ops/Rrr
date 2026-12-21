@@ -1542,13 +1542,44 @@ export default function HomePage() {
         if (pendingDomain?.value && (pendingDomain.value as { businessDomainKey?: string }).businessDomainKey) {
           const pending = pendingDomain.value as { businessDomainKey: string; businessDomainName: string; businessStoreName?: string; businessSpecialization?: string };
           try {
-            const profileResponse = await fetch("/api/auth/domain", { method: "PATCH", headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.token }, body: JSON.stringify({ domainKey: pending.businessDomainKey, customDomainName: pending.businessDomainKey === "custom" ? pending.businessDomainName : "", businessStoreName: pending.businessStoreName || "", businessSpecialization: pending.businessSpecialization || "" }) });
-            if (profileResponse.ok) {
-              session.user.businessDomainKey = pending.businessDomainKey;
-              session.user.businessDomainName = pending.businessDomainName;
-              session.user.businessStoreName = pending.businessStoreName || "";
-              session.user.businessSpecialization = pending.businessSpecialization || "";
-              await db.kv.delete("pendingBusinessDomain");
+            const pendingChanged = hasBusinessDomainChanged(session.user.businessDomainKey, session.user.businessDomainName, pending.businessDomainKey, pending.businessDomainName);
+            const pendingConfirmed = !pendingChanged || window.confirm("سيتم حذف كل بيانات المجال الحالي وإنشاء قاعدة بيانات جديدة للمجال المحفوظ. سيظل الاشتراك والترخيص محفوظين. هل تريد المتابعة؟");
+            if (pendingConfirmed) {
+              const profileResponse = await fetch("/api/auth/domain", {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.token },
+                body: JSON.stringify({
+                  domainKey: pending.businessDomainKey,
+                  customDomainName: pending.businessDomainKey === "custom" ? pending.businessDomainName : "",
+                  businessStoreName: pending.businessStoreName || "",
+                  businessSpecialization: pending.businessSpecialization || "",
+                  ...(pendingChanged ? { confirmDataReset: "DELETE_CURRENT_BUSINESS_DATA" } : {})
+                })
+              });
+              const profileData = await profileResponse.json();
+              if (profileResponse.ok) {
+                session.user.businessDomainKey = pending.businessDomainKey;
+                session.user.businessDomainName = pending.businessDomainName;
+                session.user.businessStoreName = pending.businessStoreName || "";
+                session.user.businessSpecialization = pending.businessSpecialization || "";
+                if (profileData.storeId) session.user.storeId = profileData.storeId;
+                if (profileData.token) session.token = profileData.token;
+                if (profileData.reset && profileData.snapshot) {
+                  const resetSnapshot = normaliseSnapshot(profileData.snapshot as Partial<ShopSnapshot>);
+                  resetSnapshot.version = Number(profileData.cursor || resetSnapshot.version);
+                  await db.transaction("rw", db.kv, db.pending, async () => {
+                    await db.kv.put({ key: "snapshot", value: resetSnapshot });
+                    await db.kv.put({ key: "syncCursor", value: resetSnapshot.version });
+                    await db.kv.put({ key: "dataResetVersion", value: Number(profileData.dataResetVersion || profileData.cursor || resetSnapshot.version) });
+                    await db.pending.clear();
+                    await db.kv.delete("pendingBusinessDomain");
+                  });
+                  setSnapshot(resetSnapshot);
+                  setPendingCount(0);
+                } else {
+                  await db.kv.delete("pendingBusinessDomain");
+                }
+              }
             }
           } catch { /* keep the profile queued until the next online login */ }
         }
@@ -2027,7 +2058,7 @@ export default function HomePage() {
           <div className="login-brand"><div className="login-mark"><SystemLogo /></div><div><strong>السيستم</strong><small>اختيار مجال النشاط</small></div></div>
           <div className="auth-step">{initialDomainMissing ? "إعداد أول دخول" : "تغيير مجال النشاط"}</div>
           <h1>{initialDomainMissing ? "تعمل في أي مجال؟" : "اختر المجال الجديد"}</h1>
-          <p className="login-help">اختيارك يحدد الأنظمة والصفحات التي ستظهر في حسابك. يمكنك تغيير المجال لاحقًا، وتظل صلاحيات الدور الوظيفي مطبقة أيضًا.</p>
+          <p className="login-help">اختيارك يحدد الأنظمة والصفحات التي ستظهر في حسابك. عند تغيير المجال لاحقًا تُحذف بيانات المجال الحالي وتُنشأ قاعدة بيانات جديدة، مع الاحتفاظ بالاشتراك والترخيص.</p>
           <div className="domain-choice-grid">
             {enabledSystems.map(system=>(
               <button type="button" key={system.key} className={"domain-choice"+(selectedDomainKey===system.key?" selected":"")} aria-pressed={selectedDomainKey===system.key} onClick={()=>{setSelectedDomainKey(system.key);if(auth.user.businessDomainKey!==system.key){setBusinessStoreName("");setBusinessSpecialization("");}else{setBusinessStoreName(auth.user.businessStoreName||"");setBusinessSpecialization(auth.user.businessSpecialization||"");}}}>
