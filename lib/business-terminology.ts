@@ -9,6 +9,11 @@ export type BusinessTerminology = {
   itemName: string;
   invoice: string;
   invoiceNumber: string;
+  sales: string;
+  pointOfSale: string | null;
+  customersScreen: string;
+  productsScreen: string;
+  shiftsScreen: string;
 };
 
 const DEFAULT_TERMINOLOGY: BusinessTerminology = {
@@ -21,147 +26,114 @@ const DEFAULT_TERMINOLOGY: BusinessTerminology = {
   items: "الأصناف",
   itemName: "اسم الصنف",
   invoice: "الفاتورة",
-  invoiceNumber: "رقم الفاتورة"
+  invoiceNumber: "رقم الفاتورة",
+  sales: "المبيعات",
+  pointOfSale: "نقاط البيع",
+  customersScreen: "العملاء",
+  productsScreen: "المنتجات / المخزون",
+  shiftsScreen: "الورديات"
 };
 
-const TERMINOLOGY_BY_DOMAIN: Record<string, Partial<BusinessTerminology>> = {
-  restaurant: {
-    customer: "الزبون", customers: "الزبائن", customerSearch: "بحث عن زبون",
-    customerList: "قائمة الزبائن", customerName: "اسم الزبون",
-    item: "الوجبة", items: "الوجبات", itemName: "اسم الوجبة", invoice: "الأوردر", invoiceNumber: "رقم الأوردر"
-  },
-  "clothing-commerce": {
-    item: "الموديل", items: "الموديلات", itemName: "اسم الموديل", invoice: "فاتورة بيع", invoiceNumber: "رقم فاتورة البيع"
-  },
-  clinic: {
-    customer: "المريض", customers: "المرضى", customerSearch: "بحث عن مريض",
-    customerList: "قائمة المرضى", customerName: "اسم المريض",
-    item: "الخدمة الطبية", items: "الخدمات الطبية", itemName: "اسم الخدمة الطبية", invoice: "إيصال كشف", invoiceNumber: "رقم إيصال الكشف"
-  },
-  pharmacy: {
-    item: "الدواء", items: "الأدوية", itemName: "اسم الدواء", invoice: "فاتورة بيع", invoiceNumber: "رقم فاتورة البيع"
-  },
-  teachers: {
-    customer: "الطالب", customers: "الطلاب", customerSearch: "بحث عن طالب",
-    customerList: "قائمة الطلاب", customerName: "اسم الطالب",
-    item: "المادة أو الحصة", items: "المواد والحصص", itemName: "اسم المادة أو الحصة",
-    invoice: "إيصال مصروفات", invoiceNumber: "رقم إيصال المصروفات"
-  },
-  "driving-school": {
-    customer: "المتدرب", customers: "المتدربون", customerSearch: "بحث عن متدرب",
-    customerList: "قائمة المتدربين", customerName: "اسم المتدرب",
-    item: "الباقة التدريبية", items: "الباقات التدريبية", itemName: "اسم الباقة التدريبية",
-    invoice: "إيصال تدريب", invoiceNumber: "رقم إيصال التدريب"
-  },
-  gym: {
-    customer: "المشترك", customers: "المشتركون", customerSearch: "بحث عن مشترك",
-    customerList: "قائمة المشتركين", customerName: "اسم المشترك",
-    item: "الاشتراك", items: "الاشتراكات", itemName: "اسم الاشتراك", invoice: "إيصال اشتراك", invoiceNumber: "رقم إيصال الاشتراك"
-  },
-  salon: {
-    item: "الخدمة", items: "الخدمات", itemName: "اسم الخدمة", invoice: "إيصال خدمة", invoiceNumber: "رقم إيصال الخدمة"
-  },
-  "law-office": {
-    customer: "الموكل", customers: "الموكلون", customerSearch: "بحث عن موكل",
-    customerList: "قائمة الموكلين", customerName: "اسم الموكل",
-    item: "القضية", items: "القضايا", itemName: "رقم القضية", invoice: "مطالبة أتعاب", invoiceNumber: "رقم مطالبة الأتعاب"
-  },
-  "real-estate": {
-    customer: "المشتري أو المستأجر", customers: "العملاء", customerSearch: "بحث عن عميل",
-    customerList: "قائمة العملاء", customerName: "اسم المشتري أو المستأجر",
-    item: "الوحدة", items: "الوحدات", itemName: "رقم الوحدة", invoice: "العقد أو الإيصال", invoiceNumber: "رقم العقد أو الإيصال"
-  },
-  "flight-booking": {
-    customer: "المسافر", customers: "المسافرون", customerSearch: "بحث عن مسافر",
-    customerList: "قائمة المسافرين", customerName: "اسم المسافر",
-    item: "الرحلة", items: "الرحلات", itemName: "بيانات الرحلة", invoice: "التذكرة", invoiceNumber: "رقم التذكرة"
-  },
-  farms: {
-    customer: "التاجر", customers: "التجار", customerSearch: "بحث عن تاجر",
-    customerList: "قائمة التجار", customerName: "اسم التاجر",
-    item: "المحصول أو القطيع", items: "المحاصيل والقطعان", itemName: "المحصول أو القطيع",
-    invoice: "فاتورة توريد", invoiceNumber: "رقم فاتورة التوريد"
-  },
-  factories: {
-    item: "المنتج والخامة", items: "المنتجات والخامات", itemName: "اسم المنتج أو الخامة",
-    invoice: "فاتورة توريد", invoiceNumber: "رقم فاتورة التوريد"
-  },
-  "mobile-electronics": {
-    item: "الجهاز أو الصنف", items: "الأجهزة والأصناف", itemName: "اسم الجهاز أو الصنف",
-    invoice: "فاتورة بيع", invoiceNumber: "رقم فاتورة البيع"
-  },
-  "home-electrical": {
-    item: "الجهاز أو الصنف", itemName: "اسم الجهاز أو الصنف",
-    invoice: "فاتورة بيع", invoiceNumber: "رقم فاتورة البيع"
-  },
-  "computers-laptops": {
-    item: "الجهاز أو الصنف", itemName: "اسم الجهاز أو الصنف",
-    invoice: "فاتورة بيع", invoiceNumber: "رقم فاتورة البيع"
-  },
-  "watches-accessories": {
-    item: "الجهاز أو الصنف", itemName: "اسم الجهاز أو الصنف",
-    invoice: "فاتورة بيع", invoiceNumber: "رقم فاتورة البيع"
-  },
-  "spare-parts": {
-    customer: "العميل أو الورشة", customers: "العملاء والورش",
-    customerSearch: "بحث عن عميل أو ورشة", customerList: "قائمة العملاء والورش",
-    customerName: "اسم العميل أو الورشة", item: "القطعة", items: "القطع", itemName: "اسم القطعة",
-    invoice: "فاتورة بيع", invoiceNumber: "رقم فاتورة البيع"
-  },
-  "car-parts": {
-    customer: "العميل أو الورشة", customers: "العملاء والورش",
-    customerSearch: "بحث عن عميل أو ورشة", customerList: "قائمة العملاء والورش",
-    customerName: "اسم العميل أو الورشة", item: "القطعة", itemName: "اسم القطعة",
-    invoice: "فاتورة بيع", invoiceNumber: "رقم فاتورة البيع"
-  },
-  "motorcycle-parts": {
-    customer: "العميل أو الورشة", customers: "العملاء والورش",
-    customerSearch: "بحث عن عميل أو ورشة", customerList: "قائمة العملاء والورش",
-    customerName: "اسم العميل أو الورشة", item: "القطعة", itemName: "اسم القطعة",
-    invoice: "فاتورة بيع", invoiceNumber: "رقم فاتورة البيع"
-  },
-  "building-materials": {
-    customer: "العميل أو المقاول", customers: "العملاء والمقاولون",
-    customerSearch: "بحث عن عميل أو مقاول", customerList: "قائمة العملاء والمقاولين",
-    customerName: "اسم العميل أو المقاول", item: "الصنف", itemName: "اسم الصنف"
-  },
-  "tools-hardware": {
-    customer: "العميل أو المقاول", customers: "العملاء والمقاولون",
-    customerSearch: "بحث عن عميل أو مقاول", customerList: "قائمة العملاء والمقاولين",
-    customerName: "اسم العميل أو المقاول", item: "الصنف", itemName: "اسم الصنف"
-  },
-  "electrical-lighting": {
-    customer: "العميل أو المقاول", customers: "العملاء والمقاولون",
-    customerSearch: "بحث عن عميل أو مقاول", customerList: "قائمة العملاء والمقاولين",
-    customerName: "اسم العميل أو المقاول", item: "الصنف", itemName: "اسم الصنف"
-  },
-  paints: {
-    customer: "العميل أو المقاول", customers: "العملاء والمقاولون",
-    customerSearch: "بحث عن عميل أو مقاول", customerList: "قائمة العملاء والمقاولين",
-    customerName: "اسم العميل أو المقاول", item: "الصنف", itemName: "اسم الصنف"
-  },
-  furniture: {
-    item: "القطعة", itemName: "اسم القطعة", invoice: "أمر توريد", invoiceNumber: "رقم أمر التوريد"
-  }
+type DomainWorkspaceLabels = Pick<BusinessTerminology, "sales" | "pointOfSale" | "customersScreen" | "productsScreen" | "shiftsScreen">;
+
+const WORKSPACE_LABELS_BY_DOMAIN: Record<string, DomainWorkspaceLabels> = {
+  cashier: { sales: "فواتير البيع", pointOfSale: "الكاشير", customersScreen: "العملاء", productsScreen: "الأصناف", shiftsScreen: "ورديات الكاشير" },
+  restaurant: { sales: "الطلبات والشيكات", pointOfSale: "كاشير الصالة والتيك أواي", customersScreen: "العملاء", productsScreen: "المنيو والخامات", shiftsScreen: "ورديات التشغيل" },
+  "clothing-commerce": { sales: "فواتير البيع", pointOfSale: "الكاشير", customersScreen: "العملاء", productsScreen: "الموديلات والمقاسات", shiftsScreen: "ورديات المحل" },
+  clinic: { sales: "مطالبات الكشف", pointOfSale: "الاستقبال", customersScreen: "المرضى", productsScreen: "الخدمات الطبية", shiftsScreen: "مناوبات الأطباء" },
+  teachers: { sales: "فواتير الاشتراكات", pointOfSale: "تحصيل الرسوم", customersScreen: "الطلاب وأولياء الأمور", productsScreen: "الحصص والمذكرات", shiftsScreen: "مواعيد المجموعات" },
+  supermarket: { sales: "فواتير البيع", pointOfSale: "الكاشير", customersScreen: "العملاء", productsScreen: "الأصناف والباركود", shiftsScreen: "ورديات الكاشير" },
+  farms: { sales: "مبيعات المحصول والإنتاج", pointOfSale: "البيع المباشر", customersScreen: "التجار والعملاء", productsScreen: "الأعلاف والمستلزمات", shiftsScreen: "ورديات العمال" },
+  factories: { sales: "أوامر البيع والتوريد", pointOfSale: null, customersScreen: "الموزعون والعملاء", productsScreen: "الخامات والمنتج التام", shiftsScreen: "ورديات الإنتاج" },
+  pharmacy: { sales: "فواتير الصرف", pointOfSale: "كاشير الصيدلية", customersScreen: "المرضى والعملاء", productsScreen: "الأدوية والتشغيلات", shiftsScreen: "مناوبات الصيادلة" },
+  gym: { sales: "فواتير العضويات", pointOfSale: "الكاونتر", customersScreen: "الأعضاء", productsScreen: "الباقات والمكملات", shiftsScreen: "مواعيد المدربين" },
+  "real-estate": { sales: "مطالبات الإيجار والأقساط", pointOfSale: null, customersScreen: "المستأجرون والملاك", productsScreen: "الوحدات والعقارات", shiftsScreen: "مواعيد المعاينات" },
+  "computer-shop": { sales: "فواتير البيع والصيانة", pointOfSale: "الكاشير", customersScreen: "العملاء", productsScreen: "الأجهزة وقطع الغيار", shiftsScreen: "ورديات المحل" },
+  "law-office": { sales: "فواتير الأتعاب", pointOfSale: null, customersScreen: "الموكلون", productsScreen: "القضايا والملفات", shiftsScreen: "مواعيد الجلسات" },
+  "spare-parts": { sales: "فواتير البيع", pointOfSale: "الكاشير", customersScreen: "العملاء والورش", productsScreen: "القطع والبدائل", shiftsScreen: "ورديات المحل" },
+  salon: { sales: "فواتير الخدمات", pointOfSale: "الكاشير والاستقبال", customersScreen: "الزبائن", productsScreen: "الخدمات ومنتجات العناية", shiftsScreen: "ورديات الحلاقين" },
+  "flight-booking": { sales: "حجوزات وتذاكر", pointOfSale: "مكتب الحجز", customersScreen: "المسافرون", productsScreen: "الرحلات والعروض", shiftsScreen: "ورديات الموظفين" },
+  "driving-school": { sales: "فواتير الدورات", pointOfSale: "الاستقبال", customersScreen: "المتدربون", productsScreen: "الباقات والحصص", shiftsScreen: "جداول التدريب" },
+  "business-management": { sales: "فواتير وعقود", pointOfSale: null, customersScreen: "العملاء والشركات", productsScreen: "الخدمات والأصناف", shiftsScreen: "ورديات العمل" },
+  "mobile-electronics": { sales: "فواتير البيع والصيانة", pointOfSale: "الكاشير", customersScreen: "العملاء", productsScreen: "الأجهزة والسيريال", shiftsScreen: "ورديات المحل" },
+  "home-electrical": { sales: "فواتير البيع", pointOfSale: "الكاشير", customersScreen: "العملاء", productsScreen: "الأصناف والأجهزة", shiftsScreen: "ورديات المحل" },
+  "building-materials": { sales: "فواتير التوريد والبيع", pointOfSale: "الكاشير", customersScreen: "المقاولون والعملاء", productsScreen: "الخامات والأطقم", shiftsScreen: "ورديات المخزن" },
+  "cosmetics-perfumes": { sales: "فواتير البيع", pointOfSale: "الكاشير", customersScreen: "العملاء", productsScreen: "المنتجات والعطور", shiftsScreen: "ورديات المحل" },
+  "car-parts": { sales: "فواتير البيع", pointOfSale: "الكاشير", customersScreen: "العملاء والميكانيكية", productsScreen: "القطع وأرقامها", shiftsScreen: "ورديات المحل" },
+  bookstores: { sales: "فواتير البيع", pointOfSale: "الكاشير", customersScreen: "العملاء والطلاب", productsScreen: "الكتب والأدوات", shiftsScreen: "ورديات المحل" },
+  "computers-laptops": { sales: "فواتير البيع والضمان", pointOfSale: "الكاشير", customersScreen: "العملاء", productsScreen: "الأجهزة والإكسسوارات", shiftsScreen: "ورديات المحل" },
+  "electrical-lighting": { sales: "فواتير البيع", pointOfSale: "الكاشير", customersScreen: "الفنيون والعملاء", productsScreen: "الأسلاك والكشافات", shiftsScreen: "ورديات المحل" },
+  "tools-hardware": { sales: "فواتير البيع", pointOfSale: "الكاشير", customersScreen: "الصنايعية والعملاء", productsScreen: "العدد والخردوات", shiftsScreen: "ورديات المحل" },
+  paints: { sales: "فواتير البيع والتلوين", pointOfSale: "الكاشير", customersScreen: "النقاشون والعملاء", productsScreen: "البويات والألوان", shiftsScreen: "ورديات المحل" },
+  furniture: { sales: "فواتير البيع والتعاقد", pointOfSale: "المعرض", customersScreen: "العملاء", productsScreen: "الغرف والقطع", shiftsScreen: "ورديات المعرض" },
+  "detergents-plastics": { sales: "فواتير البيع", pointOfSale: "الكاشير", customersScreen: "العملاء", productsScreen: "الأصناف والعبوات", shiftsScreen: "ورديات المحل" },
+  "toys-gifts": { sales: "فواتير البيع", pointOfSale: "الكاشير", customersScreen: "العملاء", productsScreen: "الألعاب والهدايا", shiftsScreen: "ورديات المحل" },
+  "medical-supplies": { sales: "فواتير التوريد والبيع", pointOfSale: "الكاشير", customersScreen: "العيادات والعملاء", productsScreen: "المستلزمات والأجهزة", shiftsScreen: "ورديات المخزن" },
+  "agri-supplies": { sales: "فواتير البيع والآجل", pointOfSale: "الكاشير", customersScreen: "المزارعون والعملاء", productsScreen: "الأعلاف والمبيدات", shiftsScreen: "ورديات المخزن" },
+  "motorcycle-parts": { sales: "فواتير البيع", pointOfSale: "الكاشير", customersScreen: "العملاء والميكانيكية", productsScreen: "القطع والزيوت", shiftsScreen: "ورديات المحل" },
+  "watches-accessories": { sales: "فواتير البيع", pointOfSale: "الكاشير", customersScreen: "العملاء", productsScreen: "الساعات والنظارات", shiftsScreen: "ورديات المحل" },
+  "other-business": { sales: "الفواتير", pointOfSale: "نقاط البيع", customersScreen: "العملاء", productsScreen: "المنتجات / الخدمات", shiftsScreen: "الورديات" }
+};
+
+const VOCABULARY_BY_DOMAIN: Record<string, Partial<BusinessTerminology>> = {
+  restaurant: { customer: "الزبون", customers: "الزبائن", customerSearch: "بحث عن زبون", customerList: "قائمة الزبائن", customerName: "اسم الزبون", item: "الوجبة", items: "الوجبات", itemName: "اسم الوجبة", invoice: "الأوردر", invoiceNumber: "رقم الأوردر" },
+  "clothing-commerce": { item: "الموديل", items: "الموديلات", itemName: "اسم الموديل", invoice: "فاتورة بيع", invoiceNumber: "رقم فاتورة البيع" },
+  clinic: { customer: "المريض", customers: "المرضى", customerSearch: "بحث عن مريض", customerList: "قائمة المرضى", customerName: "اسم المريض", item: "الخدمة الطبية", items: "الخدمات الطبية", itemName: "اسم الخدمة الطبية", invoice: "إيصال كشف", invoiceNumber: "رقم إيصال الكشف" },
+  pharmacy: { customer: "المريض", customers: "المرضى والعملاء", customerSearch: "بحث عن مريض أو عميل", customerList: "قائمة المرضى والعملاء", customerName: "اسم المريض أو العميل", item: "الدواء", items: "الأدوية", itemName: "اسم الدواء", invoice: "فاتورة صرف", invoiceNumber: "رقم فاتورة الصرف" },
+  teachers: { customer: "الطالب", customers: "الطلاب وأولياء الأمور", customerSearch: "بحث عن طالب أو ولي أمر", customerList: "قائمة الطلاب وأولياء الأمور", customerName: "اسم الطالب أو ولي الأمر", item: "الحصة أو المذكرة", items: "الحصص والمذكرات", itemName: "اسم الحصة أو المذكرة", invoice: "إيصال مصروفات", invoiceNumber: "رقم إيصال المصروفات" },
+  "driving-school": { customer: "المتدرب", customers: "المتدربون", customerSearch: "بحث عن متدرب", customerList: "قائمة المتدربين", customerName: "اسم المتدرب", item: "الباقة التدريبية", items: "الباقات التدريبية", itemName: "اسم الباقة التدريبية", invoice: "إيصال تدريب", invoiceNumber: "رقم إيصال التدريب" },
+  gym: { customer: "المشترك", customers: "الأعضاء", customerSearch: "بحث عن عضو", customerList: "قائمة الأعضاء", customerName: "اسم العضو", item: "الباقة أو المكمل", items: "الباقات والمكملات", itemName: "اسم الباقة أو المكمل", invoice: "إيصال عضوية", invoiceNumber: "رقم إيصال العضوية" },
+  salon: { customer: "الزبون", customers: "الزبائن", customerSearch: "بحث عن زبون", customerList: "قائمة الزبائن", customerName: "اسم الزبون", item: "الخدمة", items: "الخدمات", itemName: "اسم الخدمة", invoice: "إيصال خدمة", invoiceNumber: "رقم إيصال الخدمة" },
+  "law-office": { customer: "الموكل", customers: "الموكلون", customerSearch: "بحث عن موكل", customerList: "قائمة الموكلين", customerName: "اسم الموكل", item: "القضية", items: "القضايا", itemName: "رقم القضية", invoice: "مطالبة أتعاب", invoiceNumber: "رقم مطالبة الأتعاب" },
+  "real-estate": { customer: "المستأجر أو المالك", customers: "المستأجرون والملاك", customerSearch: "بحث عن مستأجر أو مالك", customerList: "قائمة المستأجرين والملاك", customerName: "اسم المستأجر أو المالك", item: "الوحدة العقارية", items: "الوحدات والعقارات", itemName: "رقم الوحدة", invoice: "مطالبة إيجار", invoiceNumber: "رقم المطالبة" },
+  "flight-booking": { customer: "المسافر", customers: "المسافرون", customerSearch: "بحث عن مسافر", customerList: "قائمة المسافرين", customerName: "اسم المسافر", item: "الرحلة", items: "الرحلات", itemName: "بيانات الرحلة", invoice: "التذكرة", invoiceNumber: "رقم التذكرة" },
+  farms: { customer: "التاجر", customers: "التجار والعملاء", customerSearch: "بحث عن تاجر أو عميل", customerList: "قائمة التجار والعملاء", customerName: "اسم التاجر أو العميل", item: "المحصول أو المستلزم", items: "المحاصيل والمستلزمات", itemName: "اسم المحصول أو المستلزم", invoice: "فاتورة توريد", invoiceNumber: "رقم فاتورة التوريد" },
+  factories: { customer: "الموزع", customers: "الموزعون والعملاء", customerSearch: "بحث عن موزع أو عميل", customerList: "قائمة الموزعين والعملاء", customerName: "اسم الموزع أو العميل", item: "المنتج أو الخامة", items: "المنتجات والخامات", itemName: "اسم المنتج أو الخامة", invoice: "أمر توريد", invoiceNumber: "رقم أمر التوريد" },
+  "mobile-electronics": { item: "الجهاز", items: "الأجهزة", itemName: "اسم الجهاز", invoice: "فاتورة بيع وصيانة", invoiceNumber: "رقم فاتورة البيع أو الصيانة" },
+  "home-electrical": { item: "الجهاز أو الصنف", items: "الأصناف والأجهزة", itemName: "اسم الجهاز أو الصنف" },
+  "computers-laptops": { item: "الجهاز", items: "الأجهزة", itemName: "اسم الجهاز", invoice: "فاتورة بيع وضمان", invoiceNumber: "رقم فاتورة البيع والضمان" },
+  "watches-accessories": { item: "الساعة أو النظارة", items: "الساعات والنظارات", itemName: "اسم الساعة أو النظارة" },
+  "spare-parts": { customer: "العميل أو الورشة", customers: "العملاء والورش", customerSearch: "بحث عن عميل أو ورشة", customerList: "قائمة العملاء والورش", customerName: "اسم العميل أو الورشة", item: "القطعة", items: "القطع والبدائل", itemName: "اسم القطعة" },
+  "car-parts": { customer: "العميل أو الميكانيكي", customers: "العملاء والميكانيكية", customerSearch: "بحث عن عميل أو ميكانيكي", customerList: "قائمة العملاء والميكانيكية", customerName: "اسم العميل أو الميكانيكي", item: "قطعة الغيار", items: "قطع الغيار", itemName: "اسم قطعة الغيار" },
+  "motorcycle-parts": { customer: "العميل أو الميكانيكي", customers: "العملاء والميكانيكية", customerSearch: "بحث عن عميل أو ميكانيكي", customerList: "قائمة العملاء والميكانيكية", customerName: "اسم العميل أو الميكانيكي", item: "قطعة الغيار", items: "القطع والزيوت", itemName: "اسم القطعة أو الزيت" },
+  "building-materials": { customer: "المقاول أو العميل", customers: "المقاولون والعملاء", customerSearch: "بحث عن مقاول أو عميل", customerList: "قائمة المقاولين والعملاء", customerName: "اسم المقاول أو العميل", item: "الخامة أو الطقم", items: "الخامات والأطقم", itemName: "اسم الخامة أو الطقم" },
+  "tools-hardware": { customer: "الصنايعي أو العميل", customers: "الصنايعية والعملاء", customerSearch: "بحث عن صنايعي أو عميل", customerList: "قائمة الصنايعية والعملاء", customerName: "اسم الصنايعي أو العميل", item: "العدة", items: "العدد والخردوات", itemName: "اسم العدة" },
+  "electrical-lighting": { customer: "الفني أو العميل", customers: "الفنيون والعملاء", customerSearch: "بحث عن فني أو عميل", customerList: "قائمة الفنيين والعملاء", customerName: "اسم الفني أو العميل", item: "الصنف الكهربائي", items: "الأسلاك والكشافات", itemName: "اسم الصنف الكهربائي" },
+  paints: { customer: "النقاش أو العميل", customers: "النقاشون والعملاء", customerSearch: "بحث عن نقاش أو عميل", customerList: "قائمة النقاشين والعملاء", customerName: "اسم النقاش أو العميل", item: "البوية أو اللون", items: "البويات والألوان", itemName: "اسم البوية أو اللون" },
+  furniture: { item: "القطعة", items: "الغرف والقطع", itemName: "اسم القطعة", invoice: "فاتورة تعاقد", invoiceNumber: "رقم فاتورة التعاقد" },
+  "medical-supplies": { customer: "العيادة أو العميل", customers: "العيادات والعملاء", customerSearch: "بحث عن عيادة أو عميل", customerList: "قائمة العيادات والعملاء", customerName: "اسم العيادة أو العميل", item: "المستلزم الطبي", items: "المستلزمات والأجهزة", itemName: "اسم المستلزم أو الجهاز" },
+  "agri-supplies": { customer: "المزارع أو العميل", customers: "المزارعون والعملاء", customerSearch: "بحث عن مزارع أو عميل", customerList: "قائمة المزارعين والعملاء", customerName: "اسم المزارع أو العميل", item: "العلف أو المبيد", items: "الأعلاف والمبيدات", itemName: "اسم العلف أو المبيد" },
+  "business-management": { customer: "العميل أو الشركة", customers: "العملاء والشركات", customerSearch: "بحث عن عميل أو شركة", customerList: "قائمة العملاء والشركات", customerName: "اسم العميل أو الشركة", item: "الخدمة أو الصنف", items: "الخدمات والأصناف", itemName: "اسم الخدمة أو الصنف" }
 };
 
 export function getBusinessTerminology(domainKey: string): BusinessTerminology {
-  return { ...DEFAULT_TERMINOLOGY, ...(TERMINOLOGY_BY_DOMAIN[domainKey] || {}) };
+  return {
+    ...DEFAULT_TERMINOLOGY,
+    ...(VOCABULARY_BY_DOMAIN[domainKey] || {}),
+    ...(WORKSPACE_LABELS_BY_DOMAIN[domainKey] || {})
+  };
 }
 
 export function getBusinessTerminologyOverrides(domainKey: string): Record<string, string> {
   const terms = getBusinessTerminology(domainKey);
   return {
+    "المبيعات": terms.sales,
+    "نقاط البيع": terms.pointOfSale || "نقاط البيع",
+    "الكاشير": terms.pointOfSale || "الكاشير",
+    "العملاء": terms.customersScreen,
+    "الموردون": "الموردون",
+    "المنتجات": terms.productsScreen,
+    "المخزون": terms.productsScreen,
+    "الورديات": terms.shiftsScreen,
     "العميل": terms.customer,
-    "العملاء": terms.customers,
-    "عملاء": terms.customers,
     "عميل": terms.customer,
+    "عملاء": terms.customers,
     "اسم العميل": terms.customerName,
     "اسم عميل": terms.customerName,
     "بحث عن عميل": terms.customerSearch,
     "قائمة العملاء": terms.customerList,
     "المنتج": terms.item,
-    "المنتجات": terms.items,
+    "المنتجات والاصناف": terms.items,
     "اسم المنتج": terms.itemName,
     "الصنف": terms.item,
     "الأصناف": terms.items,
@@ -176,4 +148,8 @@ export function getBusinessTerminologyOverrides(domainKey: string): Record<strin
     "إضافة طالب": "إضافة " + terms.customer,
     "إضافة زبون": "إضافة " + terms.customer
   };
+}
+
+export function shouldShowPointOfSale(domainKey: string): boolean {
+  return getBusinessTerminology(domainKey).pointOfSale !== null;
 }
