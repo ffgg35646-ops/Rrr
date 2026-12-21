@@ -4308,7 +4308,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         const salaryItemsForPayroll = salaryItems.length
           ? salaryItems.map(item=>({...item,amount:Math.round(Number(item.amount||0)*proration*100)/100}))
           : [{id:"basic-"+employee.id,name:"الراتب الأساسي",kind:"earning" as const,calculationType:"fixed" as const,amount:basic,accountCode:"5309"}, ...(allowances>0?[{id:"allowances-"+employee.id,name:"البدلات",kind:"earning" as const,calculationType:"fixed" as const,amount:allowances,accountCode:"5309"}]:[])];
-        if (commissionAmount > 0) salaryItemsForPayroll.push({id:"commission-"+employee.id,name:"عمولات مستحقة",kind:"earning",calculationType:"fixed",amount:commissionAmount,accountCode:"5310"});
+        if (commissionAmount > 0) { ensureFinanceAccount(state, "53", "مصروفات إدارية وعمومية", "5"); ensureFinanceAccount(state, "5310", "مصروف العمولات", "53"); salaryItemsForPayroll.push({id:"commission-"+employee.id,name:"عمولات مستحقة",kind:"earning",calculationType:"fixed",amount:commissionAmount,accountCode:"5310"}); }
         if (commissionAmount < 0) salaryItemsForPayroll.push({id:"commission-return-"+employee.id,name:"تسوية مرتجع عمولة",kind:"deduction",calculationType:"fixed",amount:Math.abs(commissionAmount),accountCode:"2104"});
         if (rewardEarnings > 0) salaryItemsForPayroll.push({id:"reward-"+employee.id,name:"مكافآت",kind:"earning",calculationType:"fixed",amount:rewardEarnings,accountCode:"5309"});
         if (rewardDeductions > 0) salaryItemsForPayroll.push({id:"penalty-"+employee.id,name:"جزاءات",kind:"deduction",calculationType:"fixed",amount:rewardDeductions,accountCode:"2104"});
@@ -4324,7 +4324,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         };
       });
       state.hrms.payroll.unshift(...records);
-      if (employeeCommissionEntries.length || records.some(record => Array.isArray(record.commissionEntryIds) && record.commissionEntryIds.length)) {
+      if (records.some(record => Array.isArray(record.commissionEntryIds) && record.commissionEntryIds.length)) {
         const currentPreferences = state.systemSettings.preferences || {};
         const currentCommissionConfig = (currentPreferences.commissions || {}) as Record<string, unknown>;
         const currentEntries = Array.isArray(currentCommissionConfig.entries) ? currentCommissionConfig.entries as Array<Record<string, unknown>> : [];
