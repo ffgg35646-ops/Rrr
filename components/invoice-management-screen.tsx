@@ -1344,6 +1344,7 @@ export default function InvoiceManagementScreen(props: Props) {
           <div className="rrr-invoice-section-head"><b>بنود الفاتورة</b><span>{cart.length} بند</span></div>
           <div className="rrr-invoice-add-line">
             <Field label="المنتج"><select value={itemId} onChange={(event) => { const selected = items.find((item) => item.id === event.target.value); setItemId(event.target.value); setVariantId(""); setSelectedUnitId("base"); setPrice(""); setLineTaxId(selected?.taxId || defaultTaxId); }}><option value="">اختر منتجًا مسجلًا</option>{itemOptions}</select></Field>
+            {allowCreateProductInInvoice && <Action type="button" kind="secondary" onClick={() => setNewProductOpen(true)}>＋ إنشاء منتج جديد</Action>}
             {currentItem?.variants?.length ? <Field label="المقاس / اللون"><select value={variantId} onChange={(event) => setVariantId(event.target.value)}><option value="">اختر المتغير</option>{currentItem.variants.filter((variant) => !variant.off).map((variant) => <option key={variant.id} value={variant.id}>{[variant.color, variant.size, variant.model].filter(Boolean).join(" · ")} · المتاح {amount(variant.stock[addBranch?.id || ""])}</option>)}</select></Field> : null}
             {currentItem && <Field label="وحدة البيع / الشراء"><select value={selectedUnitId} onChange={(event) => { setSelectedUnitId(event.target.value); setPrice(""); }}><option value="base">{currentItem.unit || "الوحدة الأساسية"} · أساسي</option>{(currentItem.units || []).map((unit) => <option key={unit.id} value={unit.id}>{unit.name} · كل وحدة = {unit.conversionFactor} {currentItem.unit || "وحدة"}</option>)}</select></Field>}
             <Field label="الكمية"><input type="number" min="0.01" step="0.01" value={quantity} onChange={(event) => setQuantity(event.target.value)} /></Field>
@@ -1425,6 +1426,20 @@ export default function InvoiceManagementScreen(props: Props) {
           <Action type="submit" disabled={busy}>{busy ? "جارٍ الحفظ..." : editingInvoiceId ? "حفظ التصحيح وإصدار رقم جديد" : isReturn ? "إصدار فاتورة المرتجع" : "إصدار الفاتورة"}</Action>
         </footer>
       </form>
+    </Modal>}
+
+    {newProductOpen && <Modal onClose={() => setNewProductOpen(false)}>
+      <header className="rrr-invoice-modal-head"><div><h2>إنشاء منتج من الفاتورة</h2><p>سيتم حفظ المنتج في قائمة المنتجات الفعلية.</p></div><button type="button" className="rrr-invoice-close" onClick={() => setNewProductOpen(false)}>×</button></header>
+      <div className="rrr-invoice-receipt-form">
+        <Field label="اسم المنتج *"><input value={newProductName} onChange={(event) => setNewProductName(event.target.value)} required autoFocus /></Field>
+        <Field label="كود المنتج *"><input value={newProductCode} onChange={(event) => setNewProductCode(event.target.value)} required /></Field>
+        <Field label="باركود المنتج *"><input inputMode="numeric" value={newProductBarcode} onChange={(event) => setNewProductBarcode(event.target.value.replace(/\\D/g, ""))} required /></Field>
+        <div className="rrr-invoice-form-grid">
+          <Field label="سعر الشراء"><input type="number" min="0" step="0.01" value={newProductCost} onChange={(event) => setNewProductCost(event.target.value)} /></Field>
+          <Field label="سعر البيع"><input type="number" min="0" step="0.01" value={newProductPrice} onChange={(event) => setNewProductPrice(event.target.value)} /></Field>
+        </div>
+      </div>
+      <footer className="rrr-invoice-modal-footer"><Action kind="secondary" type="button" onClick={() => setNewProductOpen(false)}>إلغاء</Action><Action type="button" onClick={() => void createProductFromInvoice()}>حفظ المنتج</Action></footer>
     </Modal>}
 
     {cancelDocId && (() => {
