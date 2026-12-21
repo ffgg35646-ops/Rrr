@@ -107,10 +107,11 @@ const VOCABULARY_BY_DOMAIN: Record<string, Partial<BusinessTerminology>> = {
 };
 
 export function getBusinessTerminology(domainKey: string): BusinessTerminology {
+  const fallbackDomain = WORKSPACE_LABELS_BY_DOMAIN["other-business"];
   return {
     ...DEFAULT_TERMINOLOGY,
     ...(VOCABULARY_BY_DOMAIN[domainKey] || {}),
-    ...(WORKSPACE_LABELS_BY_DOMAIN[domainKey] || {})
+    ...(WORKSPACE_LABELS_BY_DOMAIN[domainKey] || fallbackDomain)
   };
 }
 
