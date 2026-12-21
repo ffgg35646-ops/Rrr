@@ -107,6 +107,45 @@ function QzTrayWebSettings() {
         </select>
       </label>)}
     </div>
+    <div style={{borderTop:"1px solid #e5eaf1",paddingTop:13,display:"grid",gap:9}}>
+      <b>إعدادات إخراج الطباعة من الويب</b>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:8}}>
+        <label>نوع الورق<select value={String(profile.paper||"80")} onChange={e=>saveProfile("paper",e.target.value as "58"|"80"|"A4")} style={{padding:8,border:"1px solid #cbd5e1",borderRadius:7}}><option value="58">58 مم</option><option value="80">80 مم</option><option value="A4">A4</option></select></label>
+        <label>عدد النسخ<input type="number" min="1" max="10" value={String(profile.copies||"1")} onChange={e=>saveProfile("copies",e.target.value)} style={{padding:8,border:"1px solid #cbd5e1",borderRadius:7}}/></label>
+        <label>الخط<select value={String(profile.fontFamily||"Arial")} onChange={e=>saveProfile("fontFamily",e.target.value)} style={{padding:8,border:"1px solid #cbd5e1",borderRadius:7}}><option>Arial</option><option>Tahoma</option><option>Segoe UI</option></select></label>
+        <label>حجم الخط<input type="number" min="8" max="24" value={String(profile.fontSize||"12")} onChange={e=>saveProfile("fontSize",e.target.value)} style={{padding:8,border:"1px solid #cbd5e1",borderRadius:7}}/></label>
+      </div>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(4,minmax(0,1fr))",gap:6}}>
+        {([["marginTop","أعلى"],["marginBottom","أسفل"],["marginRight","يمين"],["marginLeft","يسار"]] as Array<["marginTop"|"marginBottom"|"marginRight"|"marginLeft",string]>).map(([key,label])=><label key={key} style={{fontSize:12}}>{label}<input type="number" min="0" max="30" value={String(profile[key]??"2")} onChange={e=>saveProfile(key,e.target.value)} style={{width:"100%",padding:6,border:"1px solid #cbd5e1",borderRadius:6}}/></label>)}
+      </div>
+      {([
+        ["autoPrint","طباعة تلقائية بعد حفظ العملية"],
+        ["preview","معاينة قبل الطباعة"],
+        ["rtl","اتجاه عربي من اليمين لليسار"],
+        ["autoCut","قص تلقائي للإيصال عند دعم الطابعة"],
+        ["drawerAuto","فتح درج النقدية مع الدفع النقدي"],
+        ["drawerManual","السماح بفتح الدرج يدويًا"],
+        ["qrFooter","إظهار QR في تذييل الإيصال"]
+      ] as Array<["autoPrint"|"preview"|"rtl"|"autoCut"|"drawerAuto"|"drawerManual"|"qrFooter",string]>).map(([key,label])=><label key={key} style={{display:"flex",gap:8,alignItems:"center"}}><input type="checkbox" checked={Boolean(profile[key])} onChange={e=>saveProfile(key,e.target.checked)}/>{label}</label>)}
+      <b>بيانات الترويسة والتذييل</b>
+      {([
+        ["shopName","اسم المحل"],["address","العنوان"],["phone","رقم الهاتف"],["taxNumber","الرقم الضريبي"],["footer","رسالة التذييل"],["returnPolicy","سياسة الاسترجاع"]
+      ] as Array<["shopName"|"address"|"phone"|"taxNumber"|"footer"|"returnPolicy",string]>).map(([key,label])=><label key={key}>{label}<input value={String(profile[key]||"")} onChange={e=>saveProfile(key,e.target.value)} style={{width:"100%",padding:8,border:"1px solid #cbd5e1",borderRadius:7}}/></label>)}
+      <b>مقاس الملصق</b>
+      <label>المقاس<select value={String(profile.labelSize||"40x25")} onChange={e=>saveProfile("labelSize",e.target.value as "38x25"|"40x25"|"50x25"|"custom")} style={{padding:8,border:"1px solid #cbd5e1",borderRadius:7}}><option value="38x25">38 × 25 مم</option><option value="40x25">40 × 25 مم</option><option value="50x25">50 × 25 مم</option><option value="custom">مخصص</option></select></label>
+      {profile.labelSize==="custom" && <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}><label>العرض (مم)<input type="number" min="10" max="200" value={String(profile.labelWidth||"40")} onChange={e=>saveProfile("labelWidth",e.target.value)}/></label><label>الارتفاع (مم)<input type="number" min="10" max="200" value={String(profile.labelHeight||"25")} onChange={e=>saveProfile("labelHeight",e.target.value)}/></label></div>}
+      <label style={{display:"flex",gap:8,alignItems:"center"}}><input type="checkbox" checked={Boolean(profile.labelExpiry)} onChange={e=>saveProfile("labelExpiry",e.target.checked)}/>إظهار تاريخ الصلاحية على الملصقات</label>
+      <b>باركود الميزان</b>
+      <label style={{display:"flex",gap:8,alignItems:"center"}}><input type="checkbox" checked={Boolean(profile.scaleBarcodeEnabled)} onChange={e=>saveProfile("scaleBarcodeEnabled",e.target.checked)}/>تفعيل قراءة باركود الوزن/السعر</label>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:8}}>
+        <label>البادئة<input value={String(profile.scaleBarcodePrefix||"20")} onChange={e=>saveProfile("scaleBarcodePrefix",e.target.value.replace(/[^0-9]/g,"").slice(0,4))}/></label>
+        <label>طول كود الصنف<input type="number" min="1" max="8" value={String(profile.scaleItemCodeLength||"5")} onChange={e=>saveProfile("scaleItemCodeLength",e.target.value)}/></label>
+        <label>طول الوزن/السعر<input type="number" min="1" max="8" value={String(profile.scaleValueLength||"5")} onChange={e=>saveProfile("scaleValueLength",e.target.value)}/></label>
+        <label>الخانات العشرية<input type="number" min="0" max="5" value={String(profile.scaleValueDecimals??"3")} onChange={e=>saveProfile("scaleValueDecimals",e.target.value)}/></label>
+        <label>المحتوى<select value={String(profile.scaleValueMode||"weight")} onChange={e=>saveProfile("scaleValueMode",e.target.value as "weight"|"price")}><option value="weight">وزن بالكيلو</option><option value="price">إجمالي السعر</option></select></label>
+      </div>
+      <small style={{color:"#667085",lineHeight:1.7}}>صيغة باركود الميزان قابلة للضبط: بادئة + كود الصنف + وزن أو سعر + رقم تحقق EAN‑13.</small>
+    </div>
     <div style={{borderTop:"1px solid #e5eaf1",paddingTop:12,display:"grid",gap:8}}>
       <b>قائمة انتظار الويب ({queue.pending.length})</b>
       {!queue.pending.length && <small style={{color:"#667085"}}>لا توجد مهام معلقة.</small>}
