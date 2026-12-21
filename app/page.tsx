@@ -128,7 +128,7 @@ function friendlyError(error: unknown, fallback: string) {
 
 const MENU: Record<string, string[]> = {
   "المبيعات": ["إضافة فاتورة", "المبيعات", "مرتجع مبيعات", "عروض الأسعار", "العملاء", "إضافة عملية دفع عميل", "نقاط البيع"],
-  "المشتريات": ["المشتريات", "مرتجع مشتريات", "إضافة طلب شراء", "الموردون", "السداد"],
+  "المشتريات": ["المشتريات", "مرتجع مشتريات", "إضافة طلب شراء", "الموردون", "إضافة مورد", "السداد"],
   "المخزون والمنتجات": ["المخزون", "المنتجات", "تحويلات بين الفروع", "مخزون أول المدة", "الجرد", "تسوية سريعة", "التوالف والهالك", "ملصقات الباركود"],
   "الخزينة والمالية": ["المالية والمحاسبة", "الورديات", "الخزينة", "المصروفات والإيرادات", "الحسابات", "كشف حساب تفصيلي", "البنوك", "الرصيد الافتتاحي", "الشيكات", "تقارير البنوك", "المطابقة البنكية", "المحافظ", "التحويلات المالية", "الشركاء", "تذكير العملاء عبر واتساب"],
   "التقارير": ["مركز التقارير", "مركز التنبيهات", "تقارير المبيعات", "التقارير المالية والموارد البشرية", "مركز الاستعلامات", "تقارير المخزون", "تقارير الحسابات", "الحسابات الختامية"],
@@ -2014,7 +2014,6 @@ export default function HomePage() {
     : platformCatalog.systems.find(item => item.enabled && item.key === auth.user.businessDomainKey);
   const activeDomainPageLabels = activeDomainConfiguration?.pageLabels || {};
   const activeDomainTerminology = getBusinessTerminologyOverrides(auth.user.businessDomainKey || "other-business");
-  const hidePointOfSale = getBusinessTerminology(auth.user.businessDomainKey || "other-business").pointOfSale === null;
   const activeBusinessDomainKey = auth.user.businessDomainKey || "other-business";
   const pageLabelForActiveDomain = (pageId: string, defaultLabel: string, pageTarget = defaultLabel) =>
     activeDomainPageLabels[pageId]?.trim() || getBusinessNavigationLabel(activeBusinessDomainKey, pageTarget, defaultLabel);
