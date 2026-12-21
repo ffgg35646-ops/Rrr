@@ -5515,7 +5515,8 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       summaries.push(["المدفوع وقت الفاتورة", formatMoney(sum(paid.map((doc) => doc.total)))], ["الآجل", formatMoney(sum(deferred.map((doc) => doc.total)))]);
     } else if (view === "عمولات البائعين") {
       const commissionRows = activeSellers.map((seller) => {
-        const sellerDocs = snapshot.docs.filter((doc) => doc.sellerId === seller.id && (filterBranch === "all" || doc.branchId === filterBranch) && (!from || doc.date >= from) && (!to || doc.date <= to));
+        const sellerIds = new Set([seller.id, ...snapshot.sellers.filter(entry => entry.employeeId === seller.id).map(entry => entry.id)]);
+        const sellerDocs = snapshot.docs.filter((doc) => sellerIds.has(String(doc.sellerId || "")) && (filterBranch === "all" || doc.branchId === filterBranch) && (!from || doc.date >= from) && (!to || doc.date <= to));
         const sales = sum(sellerDocs.filter((doc) => doc.name === "المبيعات").map((doc) => doc.total));
         const returns = sum(sellerDocs.filter((doc) => doc.name === "مرتجع مبيعات").map((doc) => doc.total));
         return { seller, sales, returns, due: (sales - returns) * seller.rate / 100 };
@@ -5811,10 +5812,13 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         case "sellers_performance": {
           headers = ["البائع", "عدد الفواتير", "المبيعات", "المرتجعات", "العمولة"];
           rows = activeSellers.map((seller) => {
-            const sold = total(sales.filter((doc) => doc.sellerId === seller.id));
-            const returned = total(salesReturns.filter((doc) => doc.sellerId === seller.id));
+            const sellerIds = new Set([seller.id, ...snapshot.sellers.filter(entry => entry.employeeId === seller.id).map(entry => entry.id)]);
+            const sellerSales = sales.filter(doc => sellerIds.has(String(doc.sellerId || "")));
+            const sellerReturns = salesReturns.filter(doc => sellerIds.has(String(doc.sellerId || "")));
+            const sold = total(sellerSales);
+            const returned = total(sellerReturns);
             const commission = (sold - returned) * seller.rate / 100;
-            return row(seller.id, seller.n, [seller.n, sales.filter((doc) => doc.sellerId === seller.id).length, formatMoney(sold), formatMoney(returned), formatMoney(commission)], commission);
+            return row(seller.id, seller.n, [seller.n, sellerSales.length, formatMoney(sold), formatMoney(returned), formatMoney(commission)], commission);
           });
           totalLabel = "إجمالي العمولات";
           break;
@@ -6923,7 +6927,8 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const [from, setFrom] = useState("");
     const [to, setTo] = useState("");
     const reports = activeSellers.map((seller) => {
-      const docs = snapshot.docs.filter((doc) => doc.sellerId === seller.id && (!from || doc.date >= from) && (!to || doc.date <= to));
+      const sellerIds = new Set([seller.id, ...snapshot.sellers.filter(entry => entry.employeeId === seller.id).map(entry => entry.id)]);
+      const docs = snapshot.docs.filter((doc) => sellerIds.has(String(doc.sellerId || "")) && (!from || doc.date >= from) && (!to || doc.date <= to));
       const sales = sum(docs.filter((d) => d.name === "المبيعات").map((d) => d.total));
       const returns = sum(docs.filter((d) => d.name === "مرتجع مبيعات").map((d) => d.total));
       return { seller, sales, returns, commission: (sales - returns) * seller.rate / 100 };
