@@ -120,9 +120,9 @@ export async function POST(request: Request) {
     if (reservedRole) return NextResponse.json({ error: "أدوار مالك المؤسسة ومدير النظام محجوزة ولا تُسند من شاشة الموظفين." }, { status: 400 });
     const allowedBranchesExist = branchIds.length > 0 && branchIds.every(id => id === "*" || snapshot.branches.some(branch => branch.id === id && !branch.off));
     if (!roleExists || !branchExists || !allowedBranchesExist) return NextResponse.json({ error: "الدور الوظيفي أو أحد الفروع المسموحة غير موجود أو غير نشط." }, { status: 400 });
-    if (employeeId && !snapshot.hrms.employees.some(employee => employee.id === employeeId && employee.status !== "موقوف")) {
-      return NextResponse.json({ error: "الموظف المرتبط غير موجود أو موقوف. اختر موظفًا نشطًا من القائمة." }, { status: 400 });
-    }
+    const linkedEmployee = employeeId ? snapshot.hrms.employees.find(employee => employee.id === employeeId && employee.status !== "موقوف") : undefined;
+    if (employeeId && !linkedEmployee) return NextResponse.json({ error: "الموظف المرتبط غير موجود أو موقوف. اختر موظفًا نشطًا من القائمة." }, { status: 400 });
+    if (linkedEmployee && !branchIds.includes("*") && !branchIds.includes(String(linkedEmployee.branchId || ""))) return NextResponse.json({ error: "يجب أن تشمل الفروع المسموحة فرع الموظف المرتبط." }, { status: 400 });
 
     const existing = await users.findOne({
       accountId: access.session.accountId,
