@@ -6,7 +6,8 @@ const [app, workspace, styles, catalogue, shopData] = await Promise.all([
   readFile(new URL("../app/page.tsx", import.meta.url), "utf8"),
   readFile(new URL("../components/erp-workspace.tsx", import.meta.url), "utf8"),
   readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
-  readFile(new URL("../lib/platform-catalog.ts", import.meta.url), "utf8")
+  readFile(new URL("../lib/platform-catalog.ts", import.meta.url), "utf8"),
+  readFile(new URL("../lib/shop-data.ts", import.meta.url), "utf8")
 ]);
 
 test("cashier route opens POS and scanner resolves product, variant, unit and scale barcodes", () => {
