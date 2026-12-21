@@ -1,7 +1,7 @@
 import type { ShopOperation, ShopSnapshot } from "./shop-data";
 
 export type PermissionAction = "add" | "view" | "edit" | "delete";
-export type AccessContext = { privileged: boolean; roleName?: string; branchId?: string; username?: string };
+export type AccessContext = { privileged: boolean; roleName?: string; branchId?: string; branchIds?: string[]; username?: string };
 
 export function canReopenAccountingPeriod(access: AccessContext): boolean {
   if (access.privileged) return true;
