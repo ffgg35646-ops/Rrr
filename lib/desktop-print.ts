@@ -32,7 +32,9 @@ export type PrintProfile = {
   shopName?: string; address?: string; phone?: string; taxNumber?: string; footer?: string; returnPolicy?: string;
   fontFamily?: string; fontSize?: string | number; rtl?: boolean; marginTop?: string | number; marginBottom?: string | number; marginLeft?: string | number; marginRight?: string | number;
   drawerAuto?: boolean; drawerManual?: boolean; autoCut?: boolean;
-  labelSize?: "38x25" | "40x25" | "50x25" | "custom"; labelWidth?: string | number; labelHeight?: string | number; labelExpiry?: boolean; labelExpiryDate?: string;
+  labelSize?: "38x25" | "40x25" | "50x25" | "custom"; labelWidth?: string | number; labelHeight?: string | number; labelExpiry?: boolean;
+  scaleBarcodeEnabled?: boolean; scaleBarcodePrefix?: string; scaleItemCodeLength?: string | number;
+  scaleValueLength?: string | number; scaleValueMode?: "weight" | "price"; scaleValueDecimals?: string | number; labelExpiryDate?: string;
 };
 export function getPrintProfile(): PrintProfile {
   try {
