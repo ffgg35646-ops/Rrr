@@ -7066,7 +7066,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         <Field label="المنتج"><SelectInput value={itemId} onChange={(e) => { setItemId(e.target.value); setVariantId(""); }}>{activeItems.map((x) => <option key={x.id} value={x.id}>{x.n}</option>)}</SelectInput></Field>
         {variants.length > 0 && <Field label="المقاس واللون"><SelectInput value={variantId} onChange={(e) => setVariantId(e.target.value)}><option value="">باركود المنتج الرئيسي</option>{variants.map((entry) => <option key={entry.id} value={entry.id}>{entry.color} · {entry.size} · {entry.model || "بدون موديل"} · {entry.bar}</option>)}</SelectInput></Field>}
         <Field label="عدد الملصقات"><TextInput type="number" min="1" max="100" value={copies} onChange={(e) => setCopies(e.target.value)} /></Field>
-        <div className="erp-form-actions no-print"><Action onClick={() => void printDocument()} disabled={!barcode}>طباعة الملصقات</Action></div>
+        <div className="erp-form-actions no-print"><Action onClick={() => void printDocument("label")} disabled={!barcode}>طباعة الملصقات</Action></div>
       </div>
       <div className="erp-labels">{item && barcode && Array.from({ length: Math.min(100, Math.max(1, Number(copies) || 1)) }, (_, i) => <div className="erp-barcode-label" key={i}><b>{labelName}</b><strong>{formatMoney(price)}</strong><BarcodePattern value={barcode} /><small>{barcode}</small></div>)}</div>
       {item && !barcode && <div className="erp-message warning">لا يوجد باركود لهذا المنتج؛ أضف باركودًا قبل الطباعة.</div>}
