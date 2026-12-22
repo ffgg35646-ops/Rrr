@@ -35,12 +35,11 @@ test("the local device administrator is excluded from staff credential transfer"
 });
 
 
-test("full replacement sync removes stale staff accounts but preserves owner and admin accounts", () => {
+test("full replacement sync preserves staff accounts created by other offline devices", () => {
   assert.match(syncRoute, /staffUsers\?: Array<Record<string, unknown>>/);
   assert.match(syncRoute, /preparedStaffUsers !== null/);
-  assert.match(syncRoute, /staffCollection\.deleteMany\(/);
-  assert.match(syncRoute, /role: \{ \$nin: \["owner", "admin"\] \}/);
-  assert.match(syncRoute, /shopUserId: \{ \$nin: preparedStaffUsers\.map/);
+  assert.doesNotMatch(syncRoute, /staffCollection\.deleteMany\(/);
+  assert.match(syncRoute, /Absence from one offline device is not a deletion request/);
   assert.match(syncRoute, /session\.withTransaction/);
 });
 

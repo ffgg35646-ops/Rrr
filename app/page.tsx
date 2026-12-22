@@ -1977,11 +1977,12 @@ export default function HomePage() {
           </section>
           <form className="system-login-card" onSubmit={handleLogin}>
             <h2>تسجيل الدخول</h2><p>نظام إدارة الأعمال — النسخة الإلكترونية</p>
+            {!isDesktopApp && <p className="system-login-account-hint" style={{margin:0,color:"#64748b",fontSize:12,lineHeight:1.7}}>سجّل الدخول بحساب الموقع من قسم الأدمن أو المستخدم. حسابات Windows المحلية مستقلة وتستخدم اسم المستخدم وكلمة المرور فقط.</p>}
             <div className="system-login-tabs" role="tablist" aria-label="نوع الحساب">
               <button type="button" role="tab" aria-selected={loginSection === "admin"} className={"erp-action " + (loginSection === "admin" ? "primary" : "secondary")} onClick={() => { setLoginSection("admin"); setLoginError(""); }}>الأدمن</button>
               <button type="button" role="tab" aria-selected={loginSection === "user"} className={"erp-action " + (loginSection === "user" ? "primary" : "secondary")} onClick={() => { setLoginSection("user"); setLoginError(""); }}>مستخدم</button>
             </div>
-            {isDesktopApp && loginMode === "local"
+            {isDesktopApp && loginMode==="local"
               ? <><label className="field">{loginSection === "admin" ? "اسم مستخدم الأدمن المحلي" : "اسم المستخدم المحلي"}<input className="login-input" type="text" value={loginUsername} onChange={e=>setLoginUsername(e.target.value)} autoComplete="username" required /></label></>
               : <><label className="field">{loginSection === "admin" ? "اسم مستخدم الأدمن" : "اسم المستخدم"}<input className="login-input" type="text" value={loginUsername} onChange={e=>setLoginUsername(e.target.value)} autoComplete="username" required /></label>
                 {loginSection === "user" && <label className="field">البريد الإلكتروني الموثق<input className="login-input" type="email" value={loginEmail} onChange={e=>setLoginEmail(e.target.value)} autoComplete="email" required /></label>}
