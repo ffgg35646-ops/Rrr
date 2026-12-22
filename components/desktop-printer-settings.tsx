@@ -256,8 +256,13 @@ export default function DesktopPrinterSettings({ posDevices = [] }: { posDevices
       const items = await bridge.getPrinters();
       setPrinters(items);
       const saved = getSavedPrinterName();
-      setSelected(items.some((item) => item.name === saved) ? saved : "");
+      const preferred = items.find((item) => item.name === saved);
+      const windowsDefault = items.find((item) => item.isDefault);
+      const detected = preferred || windowsDefault || items[0];
+      setSelected(detected?.name || "");
+      if (!saved && detected?.name) savePrinterName(detected.name);
       if (!items.length) setMessage("لا توجد طابعات مثبتة على هذا الكمبيوتر.");
+      else if (detected) setMessage("تم اكتشاف الطابعة تلقائيًا: " + detected.displayName + (windowsDefault?.name === detected.name ? " · الطابعة الافتراضية في Windows" : ""));
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "تعذر قراءة قائمة الطابعات.");
     } finally {
@@ -366,7 +371,10 @@ export default function DesktopPrinterSettings({ posDevices = [] }: { posDevices
     }
   }
 
-  if (!desktop) return <QzTrayWebSettings />;
+  if (!desktop) return <section dir="rtl" style={{display:"grid",gap:10,padding:18,border:"1px solid #ddd6fe",borderRadius:12,background:"#f7f5ff",color:"#312e81"}}>
+    <b>الطباعة التلقائية متاحة من نسخة Windows</b>
+    <p style={{margin:0,lineHeight:1.8}}>من فضلك حمّل نسخة Windows لتشغيل الطباعة التلقائية. بعد تشغيل النسخة وتوصيل الطابعة، سيكتشفها البرنامج تلقائيًا ويستخدمها لطباعة الإيصالات والفواتير دون الحاجة إلى QZ Tray أو إعدادات طباعة من المتصفح.</p>
+  </section>;
 
   return <>
     <button type="button" className="sync-button" onClick={() => { setOpen(true); void refresh(); }}>الطابعات والطباعة</button>
