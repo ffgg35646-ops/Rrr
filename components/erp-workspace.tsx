@@ -4343,7 +4343,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       if (["مرتد", "ملغي"].includes(check.status)) return [];
       if (check.status === "تم التحصيل" || check.status === "تم الصرف") return ["مرتد"];
       if (check.direction === "in") return check.status === "منتظر" ? ["تم الإيداع", "تم التحصيل", "مرتد", "ملغي"] : ["تم التحصيل", "مرتد", "ملغي"];
-      return check.status === "قيد التجهيز" ? ["تم التسليم", "تم الصرف", "مرتد", "ملغي"] : ["تم الصرف", "مرتد", "ملغي"];
+      return check.status === "تم التسليم" ? ["تم الصرف", "مرتد", "ملغي"] : ["تم التسليم", "تم الصرف", "مرتد", "ملغي"];
     };
     return <>
       <SummaryCards items={[
