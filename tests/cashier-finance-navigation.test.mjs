@@ -115,3 +115,12 @@ test("customer and supplier payment forms auto-select the only eligible treasury
   assert.match(workspace, /disabled=\{supplierTreasuryOptions\.length === 1\}/);
   assert.match(workspace, /تم اختيار الحساب تلقائيًا لأنه الحساب الوحيد المتاح/);
 });
+
+test("general income and expense operations use matching detailed revenue or expense accounts", () => {
+  assert.match(workspace, /entry\.code\.startsWith\(kind === "مصروف" \? "5" : "4"\)/);
+  assert.match(workspace, /label=\{kind === "مصروف" \? "حساب المصروف" : "حساب الإيراد"\}/);
+  assert.match(workspace, /لن يُسجل تلقائيًا تحت إيرادات أخرى/);
+  assert.match(shopData, /const expectedPrefix = kind === "مصروف" \? "5" : "4"/);
+  assert.match(shopData, /حساب إيراد تفصيليًا نشطًا من شجرة الإيرادات/);
+  assert.match(shopData, /debit: kind === "إيراد" \? total : 0, credit: kind === "مصروف" \? total : 0/);
+});
