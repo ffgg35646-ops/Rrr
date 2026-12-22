@@ -4006,7 +4006,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       <Panel title={name + " · حركة جديدة"}>
         <form className="erp-form-grid" onSubmit={save}>
           <Field label="نوع العملية"><SelectInput value={direction} onChange={(e) => setDirection(e.target.value)}><option value="1">إيداع</option><option value="-1">سحب / دفع</option></SelectInput></Field>
-          <Field label="المبلغ"><TextInput type="number" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} required /></Field>
+          <Field label="المبلغ"><TextInput type="text" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="مثال: 100 أو 200 أو 1,000.01" required /></Field>
           <Field label="البيان"><TextInput value={note} onChange={(e) => setNote(e.target.value)} /></Field>
           <div className="erp-form-actions"><Action type="submit">تنفيذ الحركة</Action></div>
         </form>
@@ -4333,8 +4333,17 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const availableBanks = bankAccounts.filter((bank) => direction === "in" ? bank.receive : bank.issue);
     const save = async (event: FormEvent) => {
       event.preventDefault();
-      if (!partyId || !number.trim() || !treasuryId) return feedback("أكمل رقم الشيك والطرف والحساب البنكي.");
-      if (!(await run("check.create", { check: { id: makeId(), no: number, partyId, amount: Number(amount), due, direction, treasuryId, status: direction === "in" ? "منتظر" : "قيد التجهيز" } }))) return;
+      if (!partyId || !number.trim() || !treasuryId) return feedback("أكمل رقم الشيك والطرف والحساب البنكي.", "error");
+      const normalizedAmount = amount
+        .replace(/[٠-٩]/g, (digit) => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)))
+        .replace(/[٬,]/g, "")
+        .replace(/٫/g, ".")
+        .replace(/[^0-9.\-]/g, "");
+      const checkAmount = Number(normalizedAmount);
+      if (!normalizedAmount || !Number.isFinite(checkAmount) || checkAmount <= 0) {
+        return feedback("أدخل مبلغًا صحيحًا أكبر من صفر، مثل 100 أو 200 أو 1,000.01.", "error");
+      }
+      if (!(await run("check.create", { check: { id: makeId(), no: number, partyId, amount: checkAmount, due, direction, treasuryId, status: direction === "in" ? "منتظر" : "قيد التجهيز" } }))) return;
       setNumber(""); setAmount("");
     };
     const pending = snapshot.checks.filter((c) => !["تم التحصيل", "تم الصرف", "مرتد", "ملغي"].includes(c.status));
