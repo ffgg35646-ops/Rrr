@@ -4328,6 +4328,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const [due, setDue] = useState(today());
     const [direction, setDirection] = useState("in");
     const [treasuryId, setTreasuryId] = useState(bankAccounts[0]?.id || "");
+    const [legacyBankSelections, setLegacyBankSelections] = useState<Record<string, string>>({});
     const parties = activeParties.filter((p) => p.c === (direction === "in" ? 1 : 0));
     const availableBanks = bankAccounts.filter((bank) => direction === "in" ? bank.receive : bank.issue);
     const save = async (event: FormEvent) => {
@@ -4337,7 +4338,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       setNumber(""); setAmount("");
     };
     const pending = snapshot.checks.filter((c) => !["تم التحصيل", "تم الصرف", "مرتد", "ملغي"].includes(c.status));
-    const status = async (checkId: string, value: string) => run("check.status", { checkId, status: value });
+    const status = async (checkId: string, value: string) => run("check.status", { checkId, status: value, treasuryId: legacyBankSelections[checkId] });
     const actionsFor = (check: (typeof snapshot.checks)[number]) => {
       if (["مرتد", "ملغي"].includes(check.status)) return [];
       if (check.status === "تم التحصيل" || check.status === "تم الصرف") return ["مرتد"];
@@ -4367,9 +4368,9 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         <DataTable headers={["رقم الشيك", "الطرف", "الاتجاه", "الحساب البنكي", "المبلغ", "الاستحقاق", "الحالة", "إجراءات"]}>
           {snapshot.checks.map((c) => <tr key={c.id}>
             <td>{c.no}</td><td>{snapshot.parties.find((p) => p.id === c.partyId)?.n || "—"}</td>
-            <td>{c.direction === "in" ? "وارد" : "صادر"}</td><td>{c.treasuryName || bankAccounts.find((bank) => bank.id === c.treasuryId)?.name || "غير محدد"}</td>
+            <td>{c.direction === "in" ? "وارد" : "صادر"}</td><td>{c.treasuryName || bankAccounts.find((bank) => bank.id === c.treasuryId)?.name || <SelectInput value={legacyBankSelections[c.id] || ""} onChange={(e) => setLegacyBankSelections((current) => ({ ...current, [c.id]: e.target.value }))}><option value="">حدد حساب الشيك القديم</option>{bankAccounts.map((bank) => <option key={bank.id} value={bank.id}>{bank.name} · {bank.code}</option>)}</SelectInput>}</td>
             <td>{formatMoney(c.amount)}</td><td>{dateText(c.due)}</td><td><span className="erp-tag">{c.status}</span></td>
-            <td className="erp-actions">{actionsFor(c).map((value) => <Action key={value} kind={value === "مرتد" || value === "ملغي" ? "danger" : "secondary"} onClick={() => status(c.id, value)}>{value}</Action>)}</td>
+            <td className="erp-actions">{actionsFor(c).map((value) => <Action key={value} disabled={!c.treasuryId && !legacyBankSelections[c.id]} kind={value === "مرتد" || value === "ملغي" ? "danger" : "secondary"} onClick={() => status(c.id, value)}>{value}</Action>)}</td>
           </tr>)}
           {!snapshot.checks.length && <Empty />}
         </DataTable>
