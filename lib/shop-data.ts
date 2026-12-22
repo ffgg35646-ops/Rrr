@@ -1277,7 +1277,7 @@ function normalizeCostCenterAllocations(
     return { costCenterId, percentage: Math.round(percentage * 100) / 100 };
   });
   const total = allocations.reduce((sum, row) => sum + row.percentage, 0);
-  if (Math.abs(total - 100) > 0.01) throw new Error("يجب أن يساوي إجمالي نسب تحميل مراكز التكلفة 100%.");
+  if (Math.abs(Math.round(total * 100) / 100 - 100) > 0.001) throw new Error("يجب أن يساوي إجمالي نسب تحميل مراكز التكلفة 100%.");
   return allocations;
 }
 
