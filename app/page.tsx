@@ -530,59 +530,11 @@ export default function HomePage() {
       const deviceId = typeof savedDevice?.value === "string" ? savedDevice.value : makeId();
       if (!savedDevice?.value) await db.kv.put({ key: "deviceId", value: deviceId });
       if (canReplaceTenantSnapshot(session)) {
-        if (session.localUser && session.deviceOwner) {
-          const localStaff = (await db.localUsers.toArray()).filter(user =>
-            !["admin", "owner"].includes(String(user.role || "").trim().toLowerCase())
-          );
-          const staffResponse = await fetch("/api/staff-users/sync", {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId },
-            body: JSON.stringify({ users: localStaff, replace: true, syncCursor: Number((await db.kv.get("syncCursor"))?.value || 0) })
-          });
-          const staffData = await staffResponse.json();
-          if (!staffResponse.ok && staffData.resetRequired) {
-            const bootstrap = await fetch("/api/sync?bootstrap=1&full=1", {
-              headers: { Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId, "x-rrr-sync-purpose": "passive-pull" }
-            });
-            const resetData = await bootstrap.json();
-            if (!bootstrap.ok) throw new Error(resetData.error || "تعذر تنزيل البيانات الافتراضية بعد إعادة الضبط.");
-            const resetSnapshot = normaliseSnapshot(resetData.snapshot as Partial<ShopSnapshot>);
-            resetSnapshot.version = Number(resetData.cursor ?? resetSnapshot.version);
-            const localAdminId = String((await db.kv.get("localDeviceAdminId"))?.value || "");
-            const savedSession = (await db.kv.get("auth"))?.value as AuthSession | undefined;
-            const cleanedSession = savedSession
-              ? { ...savedSession, user: clearBusinessIdentity({ ...savedSession.user }) }
-              : undefined;
-            await db.transaction("rw", db.kv, db.pending, db.localUsers, async () => {
-              const staleUsers = (await db.localUsers.toArray()).filter(user => user.id !== localAdminId);
-              if (staleUsers.length) await db.localUsers.bulkDelete(staleUsers.map(user => user.id));
-              if (localAdminId) {
-                const admin = await db.localUsers.get(localAdminId);
-                if (admin) {
-                  const cleanAdmin = clearBusinessIdentity({ ...admin });
-                  cleanAdmin.updatedAt = new Date().toISOString();
-                  await db.localUsers.put(cleanAdmin);
-                }
-              }
-              if (cleanedSession) await db.kv.put({ key: "auth", value: cleanedSession });
-              await db.kv.put({ key: "snapshot", value: resetSnapshot });
-              await db.kv.put({ key: "syncCursor", value: resetSnapshot.version });
-              await db.kv.put({ key: "dataResetVersion", value: Number(resetData.dataResetVersion || staffData.resetVersion || 0) });
-              await db.pending.clear();
-            });
-            if (cleanedSession) setAuth(cleanedSession);
-            setSnapshot(resetSnapshot);
-            setPendingCount(0);
-            setLocalUsers((await db.localUsers.toArray()).filter(user => user.active).sort((a,b)=>a.username.localeCompare(b.username)));
-            setSyncMessage("تم استلام الاستعادة من الجهاز الآخر. حُذفت حسابات الموظفين القديمة والعمليات المحلية المعلقة.");
-            return true;
-          }
-          if (!staffResponse.ok) throw new Error(staffData.error || "تعذر مزامنة حسابات الموظفين إلى الموقع.");
-          await db.transaction("rw", db.localUsers, async () => {
-            for (const user of localStaff) await db.localUsers.update(user.id, { remoteUsername: "", updatedAt: new Date().toISOString() });
-          });
-          setLocalUsers((await db.localUsers.toArray()).filter(user => user.active).sort((a,b)=>a.username.localeCompare(b.username)));
-        }
+        const staffUsers = session.localUser && session.deviceOwner
+          ? (await db.localUsers.toArray()).filter(user =>
+              !["admin", "owner"].includes(String(user.role || "").trim().toLowerCase())
+            )
+          : undefined;
         const stored = await db.kv.get("snapshot");
         const outgoing = normaliseSnapshot(stored?.value as Partial<ShopSnapshot> | undefined);
         if (session.user.businessDomainKey) outgoing.businessDomainKey = session.user.businessDomainKey;
@@ -597,7 +549,7 @@ export default function HomePage() {
             "x-rrr-client-id": deviceId,
             "x-rrr-sync-purpose": purpose
           },
-          body: JSON.stringify({ mode: "replace", snapshot: outgoing, deviceId, baseCursor: Number((await db.kv.get("syncCursor"))?.value || 0), dataResetVersion: Number((await db.kv.get("dataResetVersion"))?.value || 0) })
+          body: JSON.stringify({ mode: "replace", snapshot: outgoing, deviceId, baseCursor: Number((await db.kv.get("syncCursor"))?.value || 0), dataResetVersion: Number((await db.kv.get("dataResetVersion"))?.value || 0), ...(staffUsers ? { staffUsers } : {}) })
         });
         const data = await response.json();
         if (!response.ok || data.replaced !== true) throw new Error(data.error || "تعذر استبدال النسخة الكاملة على السحابة.");
@@ -610,6 +562,12 @@ export default function HomePage() {
           await db.pending.clear();
         });
         setSnapshot(confirmed);
+        if (staffUsers) {
+          await db.transaction("rw", db.localUsers, async () => {
+            for (const user of staffUsers) await db.localUsers.update(user.id, { remoteUsername: "", updatedAt: new Date().toISOString() });
+          });
+          setLocalUsers((await db.localUsers.toArray()).filter(user => user.active).sort((a,b)=>a.username.localeCompare(b.username)));
+        }
         setPendingCount(0);
         return true;
       }
