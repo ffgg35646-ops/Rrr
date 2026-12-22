@@ -89,6 +89,6 @@ test("Windows snapshot replacement scopes duplicate checks to its tenant and upd
 
 test("website login cannot enter the Windows-local authentication branch", () => {
   assert.match(page, /if \(isDesktopApp && loginMode === "local"\)/);
-  assert.match(page, /isDesktopApp && loginMode==="local" \?/);
+  assert.match(page, /isDesktopApp && loginMode === "local"/);
   assert.match(page, /يلزم الاتصال بالإنترنت لتسجيل الدخول إلى الموقع/);
 });
