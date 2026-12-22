@@ -86,3 +86,13 @@ test("bank reconciliation is scoped to a selected bank treasury and its ledger a
   assert.match(workspace, /line\.account === selectedTreasury\.code/);
   assert.match(workspace, /رصيد الدفاتر في التاريخ المحدد/);
 });
+
+
+test("check amount entry accepts whole amounts and formatted decimal amounts", () => {
+  assert.match(workspace, /type="text" inputMode="decimal" value=\{amount\}/);
+  assert.match(workspace, /مثال: 100 أو 200 أو 1,000\.01/);
+  assert.match(workspace, /replace\(\/\[٠-٩\]\/g/);
+  assert.match(workspace, /replace\(\/\[٬,\]\/g, ""\)/);
+  assert.match(workspace, /checkAmount <= 0/);
+  assert.match(workspace, /amount: checkAmount/);
+});
