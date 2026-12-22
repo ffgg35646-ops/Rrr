@@ -309,7 +309,7 @@ export default function InvoiceManagementScreen(props: Props) {
         : treasury.branchId === branchId)) &&
       (incoming ? treasury.receive : treasury.issue) &&
       (method.accountType === "الحسابات البنكية" ? treasury.type === "bank" :
-        method.accountType === "الخزائن النقدية" ? treasury.type === "cash" : false)
+        method.accountType === "الخزائن النقدية" ? treasury.type === "cash" : method.accountType === "محافظ إلكترونية" ? treasury.type === "wallet" : false)
     );
     if (method.treasuryId) return eligible.filter((treasury) => treasury.id === method.treasuryId);
     return eligible;
@@ -1113,7 +1113,7 @@ export default function InvoiceManagementScreen(props: Props) {
         const treasury = snapshot.treasuries.find((entry) => entry.id === line.treasuryId && entry.active);
         const eligible = treasury && treasury.branchId === receiptDoc.branchId &&
           (isCustomerInvoice ? treasury.receive : treasury.issue) &&
-          (line.account === 1 ? treasury.type === "bank" : line.account === 0 && treasury.type === "cash");
+          (line.account === 1 ? treasury.type === "bank" : line.account === 2 ? treasury.type === "wallet" : line.account === 0 && treasury.type === "cash");
         if (!eligible) return tell("الحساب المختار لا يتبع الفرع أو لا يسمح بعملية " + (isCustomerInvoice ? "الاستلام." : "الصرف."), true);
       }
     }

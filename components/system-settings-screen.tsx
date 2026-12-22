@@ -121,7 +121,7 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession}:Pro
  const templates=snapshot.systemSettings.invoiceTemplates;
  const treasuries=snapshot.treasuries.filter(t=>t.active);
  const posDeviceTreasuries=treasuries.filter(t=>t.type==="cash"&&t.category==="pos"&&t.receive&&t.issue);
- const treasuryTypeForPaymentCategory=(accountType:string)=>accountType==="الحسابات البنكية"?"bank":accountType==="الخزائن النقدية"?"cash":"";
+ const treasuryTypeForPaymentCategory=(accountType:string)=>accountType==="الحسابات البنكية"?"bank":accountType==="الخزائن النقدية"?"cash":accountType==="محافظ إلكترونية"?"wallet":"";
  const treasuriesForPaymentCategory=(accountType:string)=>{const type=treasuryTypeForPaymentCategory(accountType);return type?treasuries.filter(t=>t.type===type):[];};
  useEffect(()=>{
   const localOnly=Boolean((window as Window & {rrrDesktop?:{offlineOnly?:boolean}}).rrrDesktop?.offlineOnly);
