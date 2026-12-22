@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const route = readFileSync(new URL("../app/api/staff-users/sync/route.ts", import.meta.url), "utf8");
+const syncRoute = readFileSync(new URL("../app/api/sync/route.ts", import.meta.url), "utf8");
 const page = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
 
 test("staff credential sync is restricted to the linked owner/device tenant", () => {
@@ -21,7 +22,8 @@ test("staff sync transfers only salted password hashes, never plaintext password
 });
 
 test("Windows uploads local staff credentials and downloads online staff credentials", () => {
-  assert.match(page, /fetch\("\/api\/staff-users\/sync",\s*\{\s*method: "POST"/);
+  assert.match(page, /mode: "replace", snapshot: outgoing/);
+  assert.match(page, /staffUsers \? \{ staffUsers \} : \{\}/);
   assert.match(page, /fetch\("\/api\/staff-users\/sync", \{ headers: syncHeaders \}\)/);
   assert.match(page, /db\.localUsers\.put\(\{/);
   assert.match(page, /remoteUsername: ""/);
@@ -30,4 +32,62 @@ test("Windows uploads local staff credentials and downloads online staff credent
 test("the local device administrator is excluded from staff credential transfer", () => {
   assert.match(page, /!\["admin", "owner"\]\.includes\(String\(user\.role \|\| ""\)\.trim\(\)\.toLowerCase\(\)\)/);
   assert.match(page, /session\.localUser && session\.deviceOwner/);
+});
+
+
+test("full replacement sync removes stale staff accounts but preserves owner and admin accounts", () => {
+  assert.match(syncRoute, /staffUsers\?: Array<Record<string, unknown>>/);
+  assert.match(syncRoute, /preparedStaffUsers !== null/);
+  assert.match(syncRoute, /staffCollection\.deleteMany\(/);
+  assert.match(syncRoute, /role: \{ \$nin: \["owner", "admin"\] \}/);
+  assert.match(syncRoute, /shopUserId: \{ \$nin: preparedStaffUsers\.map/);
+  assert.match(syncRoute, /session\.withTransaction/);
+});
+
+test("Windows sends the full staff-user list when it is the sync source", () => {
+  assert.match(page, /const staffUsers = session\.localUser && session\.deviceOwner/);
+  assert.match(page, /counterpartReplacedSnapshot/);
+  assert.match(page, /remoteStaffIds\.has\(user\.id\)/);
+});
+
+test("website login does not offer or require a browser-local account", () => {
+  assert.doesNotMatch(page, />دخول كمستخدم<\/button>/);
+  assert.match(page, /سجّل الدخول بحساب الموقع/);
+});
+
+test("user page permission selection supports select-all and clear-all", () => {
+  const screen = readFileSync(new URL("../components/system-admin-screen.tsx", import.meta.url), "utf8");
+  assert.match(screen, /تحديد كل الصفحات/);
+  assert.match(screen, /إزالة تحديد الكل/);
+  assert.match(screen, /const tabs=\[\["users","المستخدمون"\]\]/);
+});
+
+
+test("manual sync explains that it replaces the full target dataset", () => {
+  const screen = readFileSync(new URL("../components/sync-management-screen.tsx", import.meta.url), "utf8");
+  assert.match(screen, /تُستبدل بها بيانات الطرف الآخر بالكامل/);
+  assert.match(screen, /لا تضغط إلا إذا كان هذا هو الجهاز الذي يحتوي على البيانات الصحيحة/);
+});
+
+
+test("automatic sync detects local-user-only changes and performs an initial full sync", () => {
+  assert.match(page, /function localStaffSyncSignature\(users: LocalUserRecord\[\]\)/);
+  assert.match(page, /staffUsersChanged = !previousSignature/);
+  assert.match(page, /snapshotChanged = !syncedVersion/);
+  assert.match(page, /autoSnapshotSyncVersion/);
+  assert.match(page, /staffUsersSyncSignature/);
+});
+
+
+test("Windows snapshot replacement scopes duplicate checks to its tenant and updates legacy staff IDs", () => {
+  assert.match(syncRoute, /accountId: identity\.accountId,\s*storeId,\s*\$or: \[/);
+  assert.match(syncRoute, /ObjectId\.isValid\(id\) \? \[\{ _id: new ObjectId\(id\) \}\]/);
+  assert.match(syncRoute, /existingId\?: ObjectId/);
+  assert.match(syncRoute, /filter: entry\.existingId \?/);
+});
+
+test("website login cannot enter the Windows-local authentication branch", () => {
+  assert.match(page, /if \(isDesktopApp && loginMode === "local"\)/);
+  assert.match(page, /isDesktopApp && loginMode==="local" \?/);
+  assert.match(page, /يلزم الاتصال بالإنترنت لتسجيل الدخول إلى الموقع/);
 });
