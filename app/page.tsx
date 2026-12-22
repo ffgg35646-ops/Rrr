@@ -1975,7 +1975,7 @@ export default function HomePage() {
             <button className="system-login-submit" disabled={loginBusy || (isDesktopApp && loginMode==="local" && !localUsers.length)}>{loginBusy?"جارٍ تسجيل الدخول...":"تسجيل الدخول　←"}</button>
             {false&&loginMode==="local"&&!isDesktopApp&&<div className="auth-links"><a href="/" target="_blank" rel="noreferrer">لدي حساب موقع — تسجيل الدخول</a><a href="/signup" target="_blank" rel="noreferrer">إنشاء حساب الموقع من المتصفح</a><small>حساب Windows المحلي منفصل. استخدم حساب الموقع لربط الجهاز ومزامنة البيانات.</small></div>}
             <div className="system-login-policies"><a href="/privacy">سياسة الخصوصية</a><a href="/refund">سياسة الإلغاء والاسترداد</a></div>
-            <div className="login-foot">{isDesktopApp?"الدخول محلي؛ والمزامنة متاحة عند الاتصال بالإنترنت":isOnline?"متصل بالإنترنت":"غير متصل — الدخول المحلي متاح على هذا الجهاز فقط"}</div>
+            <div className="login-foot">{isDesktopApp?"الدخول محلي؛ والمزامنة متاحة عند الاتصال بالإنترنت":isOnline?"متصل بالإنترنت":"غير متصل — يلزم الاتصال بالإنترنت لتسجيل الدخول إلى الموقع"}</div>
             {whatsappNumber&&<a href={"https://wa.me/"+whatsappNumber.replace(/\D/g,"")} target="_blank" rel="noreferrer" className="system-login-support">تواصل معنا عبر واتساب</a>}
           </form>
         </main>
