@@ -1277,7 +1277,7 @@ function normalizeCostCenterAllocations(
     return { costCenterId, percentage: Math.round(percentage * 100) / 100 };
   });
   const total = allocations.reduce((sum, row) => sum + row.percentage, 0);
-  if (Math.abs(total - 100) > 0.01) throw new Error("يجب أن يساوي إجمالي نسب تحميل مراكز التكلفة 100%.");
+  if (Math.abs(Math.round(total * 100) / 100 - 100) > 0.001) throw new Error("يجب أن يساوي إجمالي نسب تحميل مراكز التكلفة 100%.");
   return allocations;
 }
 
@@ -2263,7 +2263,18 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (ancestorId === input.id) throw new Error("لا يمكن وضع مركز التكلفة داخل أحد مراكزه التابعة.");
         ancestorId = state.costCenters.find((center) => center.id === ancestorId)?.parentId || "";
       }
-      if (input.active === false && state.costCenters.some((center) => center.parentId === input.id && center.active)) throw new Error("أوقف المراكز الفرعية أو انقلها قبل إيقاف المركز الرئيسي.");
+      if (input.active === false) {
+        const hasActiveDescendant = (parentId: string, visited = new Set<string>()): boolean => {
+          if (visited.has(parentId)) return false;
+          visited.add(parentId);
+          return state.costCenters.some((center) =>
+            center.parentId === parentId && (center.active || hasActiveDescendant(center.id, visited))
+          );
+        };
+        if (hasActiveDescendant(String(input.id || ""))) {
+          throw new Error("أوقف جميع مراكز التكلفة الفرعية التابعة أو انقلها قبل إيقاف هذا المركز.");
+        }
+      }
       const clean = { ...input, id: String(input.id || operation.id), code, name: String(input.name).trim(), ...(parentId ? { parentId } : { parentId: undefined }), active: input.active !== false };
       const index = state.costCenters.findIndex((c) => c.id === clean.id);
       if (index >= 0) state.costCenters[index] = clean; else state.costCenters.unshift(clean);
@@ -7676,7 +7687,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!branchId || !state.branches.some((branch) => branch.id === branchId && !branch.off)) throw new Error("اختر فرعًا نشطًا لتسجيل العملية المالية.");
       const treasuryBranchIds = treasury?.type === "bank" && Array.isArray(treasury.branchIds) && treasury.branchIds.length ? treasury.branchIds : treasury ? [treasury.branchId] : [];
       if (treasury && !treasuryBranchIds.includes(branchId)) throw new Error("الخزينة أو الحساب البنكي المحدد غير متاح للفرع المختار.");
-      const modernExpense = kind === "مصروف" && Boolean(accountCode || treasuryId || payload.taxRate !== undefined || payload.costCenterId || payload.attachments);
+      const modernExpense = Boolean(accountCode || treasuryId || payload.taxRate !== undefined || payload.costCenterId ||
+        (Array.isArray(payload.costCenterAllocations) && payload.costCenterAllocations.length > 0) || payload.attachments);
       const costCenterId = String(payload.costCenterId || "").trim();
       const costCenterAllocations = normalizeCostCenterAllocations(state, payload.costCenterAllocations, costCenterId);
       const attachments = Array.isArray(payload.attachments) ? payload.attachments as PartyAttachment[] : [];

@@ -344,6 +344,11 @@ const QUERY_CATEGORIES: QueryCategoryDefinition[] = [
     { id: "losing_items", title: "المنتجات الخاسرة", description: "منتجات تباع بأقل من تكلفتها" },
     { id: "cost_analysis", title: "تحليل التكلفة", description: "قيمة البيع والتكلفة وهامش الربح" }
   ]},
+  { id: "cost_centers", title: "تقارير مراكز التكلفة", description: "تحليل المصروفات والإيرادات والحركة والأرصدة حسب مراكز التكلفة", icon: "⌖", reports: [
+    { id: "cost_center_activity", title: "حركة مراكز التكلفة", description: "تفاصيل القيود المرحلة ونسب التحميل لكل مركز" },
+    { id: "cost_center_profitability", title: "إيرادات ومصروفات مراكز التكلفة", description: "تحليل نصيب كل مركز من الإيرادات والمصروفات وصافي النتيجة" },
+    { id: "cost_center_balances", title: "أرصدة مراكز التكلفة", description: "أرصدة حسابات الأصول والالتزامات وحقوق الملكية حتى تاريخ محدد" }
+  ]},
   { id: "items", title: "تقارير المنتجات", description: "قوائم المنتجات والأقسام والبيانات الناقصة", icon: "◇", reports: [
     { id: "items_catalog", title: "قائمة المنتجات", description: "البيانات الأساسية والأسعار والأرصدة" },
     { id: "items_by_cat", title: "حسب القسم", description: "المنتجات مجمعة على القسم" },
@@ -4138,7 +4143,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       if (expenseFiles.some((file) => file.size > 2 * 1024 * 1024) || expenseFiles.reduce((total, file) => total + file.size, 0) > 5 * 1024 * 1024) return feedback("الحد الأقصى للمرفق الواحد 2 ميجابايت وإجمالي المرفقات 5 ميجابايت.", "error");
       const selectedCostCenters = costCenterAllocations.filter((row) => row.costCenterId).map((row) => ({ costCenterId: row.costCenterId, percentage: Number(row.percentage) }));
       const costCenterPercentageTotal = selectedCostCenters.reduce((sum, row) => sum + row.percentage, 0);
-      if (selectedCostCenters.length && (!selectedCostCenters.every((row) => Number.isFinite(row.percentage) && row.percentage > 0 && row.percentage <= 100) || Math.abs(costCenterPercentageTotal - 100) > 0.01)) return feedback("يجب أن يساوي إجمالي نسب تحميل مراكز التكلفة 100%.", "error");
+      if (selectedCostCenters.length && (!selectedCostCenters.every((row) => Number.isFinite(row.percentage) && row.percentage > 0 && row.percentage <= 100) || Math.abs(costCenterPercentageTotal - 100) > 0.001)) return feedback("يجب أن يساوي إجمالي نسب تحميل مراكز التكلفة 100%.", "error");
       const accountIndex = treasury.type === "bank" ? 1 : treasury.type === "wallet" ? 2 : 0;
       let attachments: Array<{name:string;type:string;size:number;dataUrl:string}> = [];
       try { attachments = await Promise.all(expenseFiles.map(readExpenseFile)); }
@@ -5684,6 +5689,8 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const [categorySearch, setCategorySearch] = useState("");
     const [rowSearch, setRowSearch] = useState("");
     const [selectedItemId, setSelectedItemId] = useState(snapshot.items[0]?.id || "");
+    const [costCenterReportId, setCostCenterReportId] = useState("");
+    const [costCenterIncludeChildren, setCostCenterIncludeChildren] = useState(true);
     const defaultFrom = () => {
       const date = new Date();
       date.setDate(date.getDate() - 29);
@@ -6281,6 +6288,97 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           });
           break;
         }
+        case "cost_center_activity":
+        case "cost_center_profitability":
+        case "cost_center_balances": {
+          const selected = snapshot.costCenters.find((center) => center.id === costCenterReportId);
+          const centerIds = new Set<string>();
+          if (selected) {
+            centerIds.add(selected.id);
+            if (costCenterIncludeChildren) {
+              let changed = true;
+              while (changed) {
+                changed = false;
+                snapshot.costCenters.forEach((center) => {
+                  if (center.parentId && centerIds.has(center.parentId) && !centerIds.has(center.id)) {
+                    centerIds.add(center.id);
+                    changed = true;
+                  }
+                });
+              }
+            }
+          }
+          const reportEntries = snapshot.journalEntries.filter((entry) =>
+            entry.status === "تمت" &&
+            (reportId === "cost_center_balances"
+              ? (!appliedFilters.to || entry.date <= appliedFilters.to)
+              : inDateRange(entry.date)) &&
+            (appliedFilters.branch === "all" || (() => {
+              const invoice = snapshot.docs.find((doc) => doc.id === entry.sourceDocumentId);
+              const expense = snapshot.expenses.find((item) => item.id === entry.sourceDocumentId);
+              const voucher = snapshot.vouchers.find((item) => item.id === entry.sourceDocumentId);
+              return (entry.branchId || invoice?.branchId || expense?.branchId || voucher?.branchId || primaryBranchId) === appliedFilters.branch;
+            })())
+          );
+          const allocationsFor = (line: ShopSnapshot["journalEntries"][number]["lines"][number]) =>
+            line.costCenterAllocations?.length ? line.costCenterAllocations :
+              line.costCenterId ? [{ costCenterId: line.costCenterId, percentage: 100 }] : [];
+          const mapped = reportEntries.flatMap((entry) => entry.lines.flatMap((line, lineIndex) =>
+            allocationsFor(line)
+              .filter((allocation) => (!selected || centerIds.has(allocation.costCenterId)) &&
+                snapshot.costCenters.some((center) => center.id === allocation.costCenterId))
+              .filter((allocation) => reportId !== "cost_center_profitability" || line.account.startsWith("4") || line.account.startsWith("5"))
+              .filter((allocation) => reportId !== "cost_center_balances" || line.account.startsWith("1") || line.account.startsWith("2") || line.account.startsWith("3"))
+              .map((allocation, allocationIndex) => {
+                const center = snapshot.costCenters.find((item) => item.id === allocation.costCenterId);
+                const percentage = Number(allocation.percentage || 0);
+                const debit = Math.round(Number(line.debit || 0) * percentage) / 100;
+                const credit = Math.round(Number(line.credit || 0) * percentage) / 100;
+                return { id: entry.id + ":" + lineIndex + ":" + allocationIndex, entry, line, centerName: center?.name || "مركز محذوف", centerCode: center?.code || "", percentage, debit, credit };
+              })
+          ));
+          if (reportId === "cost_center_activity") {
+            headers = ["مركز التكلفة", "رقم القيد", "التاريخ", "الحساب", "البيان", "نسبة التحميل", "مدين", "دائن"];
+            rows = mapped.map((item) => row(item.id, item.centerName, [
+              item.centerCode + " · " + item.centerName, item.entry.no, dateText(item.entry.date),
+              item.line.account + " · " + (snapshot.financeAccounts.find((account) => account.code === item.line.account)?.name || ""),
+              item.line.note || item.entry.description, item.percentage.toFixed(2) + "%",
+              formatMoney(item.debit), formatMoney(item.credit)
+            ], item.debit - item.credit));
+            totalLabel = "صافي حركة المراكز";
+          } else if (reportId === "cost_center_profitability") {
+            const grouped = new Map<string, { revenue: number; expenses: number; count: number }>();
+            mapped.forEach((item) => {
+              const current = grouped.get(item.centerCode + " · " + item.centerName) || { revenue: 0, expenses: 0, count: 0 };
+              if (item.line.account.startsWith("4")) current.revenue += item.credit - item.debit;
+              if (item.line.account.startsWith("5")) current.expenses += item.debit - item.credit;
+              current.count += 1;
+              grouped.set(item.centerCode + " · " + item.centerName, current);
+            });
+            headers = ["مركز التكلفة", "عدد السطور", "الإيرادات", "المصروفات", "صافي النتيجة"];
+            rows = Array.from(grouped.entries()).sort((a,b) => (b[1].revenue-b[1].expenses) - (a[1].revenue-a[1].expenses)).map(([name,value]) =>
+              row(name, name, [name, value.count, formatMoney(value.revenue), formatMoney(value.expenses), formatMoney(value.revenue-value.expenses)], value.revenue-value.expenses)
+            );
+            totalLabel = "صافي نتيجة مراكز التكلفة";
+          } else {
+            const grouped = new Map<string, { debit: number; credit: number }>();
+            mapped.forEach((item) => {
+              const key = item.line.account + " · " + (snapshot.financeAccounts.find((account) => account.code === item.line.account)?.name || "");
+              const current = grouped.get(key) || { debit: 0, credit: 0 };
+              current.debit += item.debit;
+              current.credit += item.credit;
+              grouped.set(key, current);
+            });
+            headers = ["الحساب", "مدين", "دائن", "الرصيد"];
+            rows = Array.from(grouped.entries()).sort((a,b) => a[0].localeCompare(b[0])).map(([name,value]) =>
+              row(name, name, [name, formatMoney(value.debit), formatMoney(value.credit), formatMoney(value.debit-value.credit)], value.debit-value.credit)
+            );
+            explanation = "يعرض أرصدة الحسابات المرتبطة بالمركز حتى تاريخ النهاية، ولا يطبق تاريخ البداية على الأرصدة الافتتاحية.";
+            totalLabel = "صافي أرصدة الحسابات";
+          }
+          if (!selected) explanation += " اختر مركزًا محددًا لتصفية التقرير، أو اترك الاختيار فارغًا لعرض كل المراكز.";
+          break;
+        }
         case "branches_compare": {
           headers = ["الفرع", "المستندات", "المبيعات", "مرتجع البيع", "المشتريات", "مرتجع الشراء", "صافي المبيعات"];
           rows = snapshot.branches.filter((branch) => !branch.off && (appliedFilters.branch === "all" || branch.id === appliedFilters.branch)).map((branch) => {
@@ -6644,6 +6742,13 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
                   <option value="all">كل الفروع</option>
                   {snapshot.branches.filter((branch) => !branch.off).map((branch) => <option value={branch.id} key={branch.id}>{branch.n}</option>)}
                 </SelectInput></Field>
+                {reportId.startsWith("cost_center_") && <>
+                  <Field label="مركز التكلفة"><SelectInput value={costCenterReportId} onChange={(event) => setCostCenterReportId(event.target.value)}>
+                    <option value="">كل مراكز التكلفة</option>
+                    {snapshot.costCenters.filter((center) => center.active).map((center) => <option value={center.id} key={center.id}>{center.code} · {center.name}</option>)}
+                  </SelectInput></Field>
+                  <label className="erp-finance-check"><input type="checkbox" checked={costCenterIncludeChildren} onChange={(event) => setCostCenterIncludeChildren(event.target.checked)} /> تضمين المراكز الفرعية</label>
+                </>}
                 {(reportId === "inv_item_card" || reportId === "inv_item_movement") && <Field label="المنتج"><SelectInput value={selectedItemId} onChange={(event) => setSelectedItemId(event.target.value)}>
                   {activeItems.map((item) => <option value={item.id} key={item.id}>{item.n}</option>)}
                 </SelectInput></Field>}
@@ -7380,13 +7485,6 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const [centerParentId, setCenterParentId] = useState("");
     const [editingCenterId, setEditingCenterId] = useState("");
     const [centerActive, setCenterActive] = useState(true);
-    const [centerReportId, setCenterReportId] = useState("");
-    const [centerReportFrom, setCenterReportFrom] = useState(today().slice(0,7) + "-01");
-    const [centerReportTo, setCenterReportTo] = useState(today());
-    const [centerReportIncludeChildren, setCenterReportIncludeChildren] = useState(true);
-    const [centerReportView, setCenterReportView] = useState<"activity" | "balanceSheet">("activity");
-    const [centerReportBranchId, setCenterReportBranchId] = useState(selectedBranchId);
-    const [centerReportShowAccounts, setCenterReportShowAccounts] = useState(true);
     const [journalBranchId, setJournalBranchId] = useState(selectedBranchId || activeBranches[0]?.id || "");
     const [periodName, setPeriodName] = useState("");
     const [periodDate, setPeriodDate] = useState(() => {
@@ -7533,7 +7631,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       event.preventDefault();
       const clean = lines.map((line) => ({ account: line.account, note: line.note, debit: Number(line.debit) || 0, credit: Number(line.credit) || 0, ...(enableCostCenters ? { costCenterAllocations: line.costCenterAllocations.filter((row) => row.costCenterId).map((row) => ({ costCenterId: row.costCenterId, percentage: Number(row.percentage) })) } : {}) }));
       if (clean.some((line) => !line.account || ((line.debit > 0) === (line.credit > 0)))) return feedback("اختر حسابًا وأدخل مدينًا أو دائنًا واحدًا لكل سطر.", "error");
-      if (enableCostCenters && lines.some((line) => { const selected=line.costCenterAllocations.filter((row)=>row.costCenterId); return selected.length>0 && (selected.some((row)=>!Number.isFinite(Number(row.percentage))||Number(row.percentage)<=0||Number(row.percentage)>100) || Math.abs(selected.reduce((sum,row)=>sum+Number(row.percentage),0)-100)>0.01); })) return feedback("يجب أن يساوي إجمالي نسب مراكز التكلفة في كل سطر 100%.", "error");
+      if (enableCostCenters && lines.some((line) => { const selected=line.costCenterAllocations.filter((row)=>row.costCenterId); return selected.length>0 && (selected.some((row)=>!Number.isFinite(Number(row.percentage))||Number(row.percentage)<=0||Number(row.percentage)>100) || Math.abs(selected.reduce((sum,row)=>sum+Number(row.percentage),0)-100)>0.001); })) return feedback("يجب أن يساوي إجمالي نسب مراكز التكلفة في كل سطر 100%.", "error");
       if (debitTotal <= 0 || Math.abs(debitTotal - creditTotal) > 0.001) return feedback("القيد غير متزن: المدين يجب أن يساوي الدائن.", "error");
       if (!(await run("finance.entry.save", { entry: { id: makeId(), no: "", date, branchId: journalBranchId || undefined, description, source: "يدوي", lines: clean, total: debitTotal, status: approvalRequired ? "معلق" : "تمت", createdAt: new Date().toISOString() } }))) return;
       clearEntry(); setApprovalRequired(false);
@@ -7637,7 +7735,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       <tr><td><span style={{ paddingInlineStart: depth * 18 }}>{a.code} · {a.name}</span></td><td>{fmt(accountBalance(a.code))}</td><td>{a.active ? "نشط" : "موقوف"}</td><td><Action kind="secondary" onClick={() => setStatementCode(a.code)}>كشف</Action> <Action kind="secondary" onClick={() => { setEditingAccount(a.code); setAccountCode(a.code); setAccountName(a.name); setAccountParent(a.parent); setTab("accounts"); }}>تعديل</Action> <Action kind="danger" onClick={() => run("finance.account.delete", { code: a.code })}>حذف</Action></td></tr>
       {treeRows(a.code, depth + 1)}
     </Fragment>);
-    const nav = [["transactions", "المعاملات المالية"], ["requisitions", "الأذونات المالية"], ["treasuries", "الخزائن"], ["ledger", "تقرير حساب الأستاذ"], ["journal", "قيود اليومية"], ["accounts", "شجرة الحسابات"], ["centers", "مراكز التكلفة"], ["centerReports", "تقارير مراكز التكلفة"], ["periods", "الفترات المغلقة"]];
+    const nav = [["transactions", "المعاملات المالية"], ["requisitions", "الأذونات المالية"], ["treasuries", "الخزائن"], ["ledger", "تقرير حساب الأستاذ"], ["journal", "قيود اليومية"], ["accounts", "شجرة الحسابات"], ["centers", "مراكز التكلفة"], ["periods", "الفترات المغلقة"]];
     const financeRole = String(userRole || authSession?.user.role || "").trim().toLowerCase();
     const canReopenAccountingPeriod = ["owner", "admin", "manager", "مالك", "المالك", "مدير", "مدير النظام"].includes(financeRole) ||
       Boolean(authSession?.deviceOwner && !authSession.remoteStaff);
@@ -7665,56 +7763,6 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       const expense = snapshot.expenses.find((row) => row.id === entry.sourceDocumentId);
       if (expense) return expense.code || expense.id.slice(-8);
       return entry.sourceDocumentId.slice(-8);
-    };
-    const selectedCenter = (snapshot.costCenters || []).find((center) => center.id === centerReportId);
-    const journalBranchForReport = (entry: ShopSnapshot["journalEntries"][number]) => {
-      if (entry.branchId) return entry.branchId;
-      const invoice = snapshot.docs.find((doc) => doc.id === entry.sourceDocumentId);
-      if (invoice?.branchId) return invoice.branchId;
-      const expense = snapshot.expenses.find((row) => row.id === entry.sourceDocumentId);
-      if (expense?.branchId) return expense.branchId;
-      const voucher = snapshot.vouchers.find((row) => row.id === entry.sourceDocumentId);
-      return voucher?.branchId || "";
-    };
-    const centerReportEntries = (snapshot.journalEntries || []).filter((entry) => entry.status === "تمت" && (!centerReportBranchId || journalBranchForReport(entry) === centerReportBranchId));
-    const centerReportIds = (() => {
-      if (!selectedCenter) return new Set<string>();
-      const ids = new Set<string>([selectedCenter.id]);
-      if (centerReportIncludeChildren) {
-        let changed = true;
-        while (changed) {
-          changed = false;
-          (snapshot.costCenters || []).forEach((center) => { if (center.parentId && ids.has(center.parentId) && !ids.has(center.id)) { ids.add(center.id); changed = true; } });
-        }
-      }
-      return ids;
-    })();
-    const centerReportRows = centerReportEntries.filter((entry) => (!centerReportFrom || entry.date >= centerReportFrom) && (!centerReportTo || entry.date <= centerReportTo)).flatMap((entry) => entry.lines.flatMap((line,index) => {
-      const allocations = line.costCenterAllocations?.length ? line.costCenterAllocations : line.costCenterId ? [{costCenterId:line.costCenterId,percentage:100}] : [];
-      return allocations.filter((allocation) => centerReportIds.has(allocation.costCenterId)).map((allocation,allocationIndex) => ({
-        id: entry.id + ":" + index + ":" + allocationIndex, entry, line, percentage: Number(allocation.percentage || 0),
-        debit: Math.round(Number(line.debit || 0) * Number(allocation.percentage || 0)) / 100,
-        credit: Math.round(Number(line.credit || 0) * Number(allocation.percentage || 0)) / 100
-      }));
-    }));
-    const centerReportBalanceRows = centerReportEntries.filter((entry) => !centerReportTo || entry.date <= centerReportTo).flatMap((entry) => entry.lines.flatMap((line,index) => {
-      const allocations = line.costCenterAllocations?.length ? line.costCenterAllocations : line.costCenterId ? [{costCenterId:line.costCenterId,percentage:100}] : [];
-      return allocations.filter((allocation) => centerReportIds.has(allocation.costCenterId)).map((allocation,allocationIndex) => ({ id:entry.id+":bs:"+index+":"+allocationIndex, line, debit:Number(line.debit||0)*Number(allocation.percentage||0)/100, credit:Number(line.credit||0)*Number(allocation.percentage||0)/100 }));
-    }));
-    const centerReportAccounts = Array.from(centerReportBalanceRows.reduce((map,row) => {
-      const current = map.get(row.line.account) || { debit:0, credit:0 };
-      current.debit += row.debit; current.credit += row.credit; map.set(row.line.account,current); return map;
-    }, new Map<string,{debit:number;credit:number}>()).entries()).map(([code,value]) => ({
-      code, name: snapshot.financeAccounts.find((account) => account.code === code)?.name || code,
-      debit: Math.round(value.debit*100)/100, credit: Math.round(value.credit*100)/100, balance: Math.round((value.debit-value.credit)*100)/100
-    })).filter((row) => row.code.startsWith("1") || row.code.startsWith("2") || row.code.startsWith("3")).sort((a,b)=>a.code.localeCompare(b.code));
-    const exportCenterReport = () => {
-      const rows = centerReportView === "activity"
-        ? [centerReportShowAccounts ? ["رقم القيد","المستند","التاريخ","الحساب","البيان","نسبة التحميل","مدين","دائن"] : ["رقم القيد","المستند","التاريخ","البيان","نسبة التحميل","مدين","دائن"], ...centerReportRows.map((row)=>centerReportShowAccounts ? [row.entry.no,journalReference(row.entry),row.entry.date,row.line.account,row.line.note||row.entry.description,row.percentage,row.debit,row.credit] : [row.entry.no,journalReference(row.entry),row.entry.date,row.line.note||row.entry.description,row.percentage,row.debit,row.credit]) ]
-        : [["كود الحساب","الحساب","مدين","دائن","الرصيد"], ...centerReportAccounts.map((row)=>[row.code,row.name,row.debit,row.credit,row.balance])];
-      const csv = "\uFEFF" + rows.map((row)=>row.map((cell)=>'"'+String(cell??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");
-      const url = URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
-      const link = document.createElement("a"); link.href=url; link.download="cost-center-report.csv"; link.click(); URL.revokeObjectURL(url);
     };
     return <>
       <SummaryCards items={[
@@ -7848,34 +7896,6 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
               <div className="erp-form-actions"><Action type="submit">{editingCenterId ? "حفظ التعديل" : centerParentId ? "إضافة مركز فرعي" : "إضافة مركز رئيسي"}</Action><Action type="button" kind="secondary" onClick={() => { setEditingCenterId(""); setCenterCode(""); setCenterName(""); setCenterParentId(""); setCenterActive(true); }}>تفريغ النموذج</Action></div>
             </form>
             <DataTable headers={["الكود", "مركز التكلفة", "الحالة", "الإجراءات"]}>{centerRows()}{!(snapshot.costCenters || []).length && <Empty>لا توجد مراكز تكلفة. أضف مركزًا رئيسيًا ثم أضف المراكز الفرعية تحته.</Empty>}</DataTable>
-          </>}
-        </>}
-        {tab === "centerReports" && <>
-          {!enableCostCenters ? <div className="erp-message">مراكز التكلفة غير مفعّلة. فعّلها من الإعدادات ← المحاسبة أولًا.</div> : <>
-            <div className="erp-form-grid">
-              <Field label="مركز التكلفة"><SelectInput value={centerReportId} onChange={(event)=>setCenterReportId(event.target.value)}><option value="">اختر مركز التكلفة</option>{(snapshot.costCenters||[]).filter((center)=>center.active).map((center)=><option key={center.id} value={center.id}>{center.code} · {center.parentId ? "↳ " : ""}{center.name}</option>)}</SelectInput></Field>
-              <Field label="من تاريخ"><TextInput type="date" value={centerReportFrom} onChange={(event)=>setCenterReportFrom(event.target.value)}/></Field>
-              <Field label="إلى تاريخ"><TextInput type="date" value={centerReportTo} onChange={(event)=>setCenterReportTo(event.target.value)}/></Field>
-              <Field label="الفرع"><SelectInput value={centerReportBranchId} onChange={(event)=>setCenterReportBranchId(event.target.value)}><option value="">جميع الفروع</option>{activeBranches.map((branch)=><option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field>
-              <label className="erp-finance-check"><input type="checkbox" checked={centerReportIncludeChildren} onChange={(event)=>setCenterReportIncludeChildren(event.target.checked)}/> تضمين المراكز الفرعية</label>
-              <label className="erp-finance-check"><input type="checkbox" checked={centerReportShowAccounts} onChange={(event)=>setCenterReportShowAccounts(event.target.checked)}/> إظهار الحسابات</label>
-            </div>
-            <div className="erp-finance-tabs"><button type="button" className={centerReportView==="activity"?"active":""} onClick={()=>setCenterReportView("activity")}>حركة مركز التكلفة</button><button type="button" className={centerReportView==="balanceSheet"?"active":""} onClick={()=>setCenterReportView("balanceSheet")}>الميزانية العمومية للمركز</button></div>
-            <div className="erp-form-actions"><Action type="button" kind="secondary" disabled={!selectedCenter} onClick={exportCenterReport}>تصدير إلى Excel</Action><Action type="button" kind="secondary" disabled={!selectedCenter} onClick={()=>window.print()}>طباعة التقرير</Action></div>
-            {!selectedCenter ? <Empty>اختر مركز تكلفة لعرض التقرير.</Empty> : centerReportView==="activity" ? <>
-              <SummaryCards items={[["مركز التكلفة",selectedCenter.name],["عدد سطور القيود",centerReportRows.length],["إجمالي المدين",fmt(sum(centerReportRows.map((row)=>row.debit)))],["إجمالي الدائن",fmt(sum(centerReportRows.map((row)=>row.credit)))]]}/>
-              <DataTable headers={centerReportShowAccounts ? ["رقم القيد", "المستند", "التاريخ", "الحساب", "البيان", "نسبة التحميل", "مدين", "دائن"] : ["رقم القيد", "المستند", "التاريخ", "البيان", "نسبة التحميل", "مدين", "دائن"]}>
-                {centerReportRows.map((row)=><tr key={row.id}><td>{row.entry.no}</td><td>{journalReference(row.entry)}</td><td>{dateText(row.entry.date)}</td>{centerReportShowAccounts&&<td>{row.line.account} · {snapshot.financeAccounts.find((account)=>account.code===row.line.account)?.name||"حساب"}</td>}<td>{row.line.note||row.entry.description}</td><td>{row.percentage.toFixed(2)}%</td><td>{fmt(row.debit)}</td><td>{fmt(row.credit)}</td></tr>)}
-                {!centerReportRows.length&&<Empty>لا توجد قيود مرحلة لهذا المركز خلال الفترة المحددة.</Empty>}
-              </DataTable>
-            </> : <>
-              <SummaryCards items={[["مركز التكلفة",selectedCenter.name],["عدد الحسابات",centerReportAccounts.length],["إجمالي الأصول",fmt(sum(centerReportAccounts.filter((row)=>row.code.startsWith("1")).map((row)=>row.balance)))],["صافي الالتزامات وحقوق الملكية",fmt(sum(centerReportAccounts.filter((row)=>row.code.startsWith("2")||row.code.startsWith("3")).map((row)=>-row.balance)))]]}/>
-              <DataTable headers={["كود الحساب", "الحساب", "مدين", "دائن", "الرصيد"]}>
-                {centerReportAccounts.map((row)=><tr key={row.code}><td>{row.code}</td><td>{row.name}</td><td>{fmt(row.debit)}</td><td>{fmt(row.credit)}</td><td>{fmt(row.balance)}</td></tr>)}
-                {!centerReportAccounts.length&&<Empty>لا توجد أرصدة ميزانية مرتبطة بهذا المركز خلال الفترة المحددة.</Empty>}
-              </DataTable>
-              <p className="erp-muted">تُحسب الأرصدة من القيود المرحلة المرتبطة بمركز التكلفة، وتوزَّع قيمة كل سطر وفق نسبة التحميل المسجلة عليه. الأرقام المعروضة تخص الحسابات ذات الأكواد التي تبدأ بـ 1 و2 و3.</p>
-            </>}
           </>}
         </>}
         {tab === "periods" && <>
