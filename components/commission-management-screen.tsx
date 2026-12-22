@@ -106,7 +106,7 @@ export default function CommissionManagementScreen({ snapshot, onCommit, selecte
       setDraft({ ...emptyRule(), branchId: selectedBranchId }); setTierLimit(""); setTierRate(""); setEditingRuleId(""); setShowForm(false);
     }
   };
-  const startEdit = (rule: Rule) => { setDraft({ ...rule }); setTierLimit(String(rule.tiers?.[0]?.upTo ?? "")); setTierRate(String(rule.tiers?.[1]?.rate ?? "")); setEditingRuleId(rule.id); setShowForm(true); setTab("rules"); };
+  const startEdit = (rule: Rule) => { setDraft({ ...rule }); setTierLimit(String(rule.tiers?.[0]?.upTo ?? "")); setTierRate(String(rule.tiers?.[1]?.rate ?? "")); setEditingRuleId(rule.id); setShowForm(true); };
   const approve = async () => {
     if (!selected.length) { setMessage("حدد عمولة مستحقة واحدة على الأقل."); return; }
     const toApprove = entries.filter(entry => selected.includes(entry.id) && entry.status === "مستحقة").map(entry => entry.id);

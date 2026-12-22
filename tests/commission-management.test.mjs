@@ -13,6 +13,7 @@ test("commission page is routed as a full independent workspace screen", () => {
   assert.match(screen, /متابعة العمولات/);
   assert.match(screen, /قواعد العمولات/);
   assert.match(screen, /الاعتماد والصرف/);
+  assert.doesNotMatch(screen, /tab === "tracking"|tab === "rules"|tab === "payout"/);
 });
 
 test("commission rules support beneficiaries, calculation methods, scope, priority, tiers and accrual timing", () => {
@@ -50,4 +51,15 @@ test("seller commissions always resolve to the invoice seller, never the custome
   assert.match(data, /const invoiceSeller = state\.sellers\.find\(person => person\.id === String\(entry\.sellerId \|\| ""\) && !person\.off\)/);
   assert.match(data, /لا يمكن صرف العمولة باسم العميل/);
   assert.match(screen, /resolvedBeneficiary\(entry\)\.name/);
+});
+
+
+test("sales commission accrues per invoice and uses the logged-in user's linked seller by default", () => {
+  assert.match(data, /const commissionEntryId = "commission:" \+ cleanDoc\.id \+ ":" \+ ruleId/);
+  assert.match(data, /entries\.some\(entry => String\(entry\.id\) === commissionEntryId\)/);
+  assert.match(data, /cleanDoc\.name === "المبيعات" && cleanDoc\.sellerId/);
+  assert.match(invoice, /const defaultSellerId = sellers\.find/);
+  assert.match(invoice, /requiresSellerForCommission && !sellerId/);
+  assert.match(workspace, /const currentSellerId = activeSellers\.find/);
+  assert.match(workspace, /commissionRequiresSeller && !cart\.sellerId/);
 });
