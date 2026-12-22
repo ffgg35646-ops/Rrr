@@ -87,12 +87,12 @@ export async function printDocument(purpose: PrintPurpose = "a4", options: { doc
     : "";
   const printSettings = { ...profile, qrDataUrl, isCopy };
   if (!bridge?.printCurrentPage) {
-    const { printWebDocument } = await import("@/lib/qz-web-print");
-    const result = await printWebDocument(purpose, printSettings);
-    if (result === "queued") savePrintCount(options.documentId, previousPrintCount + 1);
-    else if (result === "not-configured") {
-      window.alert("الطباعة المباشرة من الويب غير مفعّلة بعد. يلزم إعداد شهادة QZ Tray من مسؤول النظام. لم يتم تحويل الطباعة إلى طابعة أخرى.");
-    }
+    window.dispatchEvent(new CustomEvent("ree:feedback", {
+      detail: {
+        text: "من فضلك حمّل نسخة Windows لتشغيل الطباعة التلقائية. الطباعة من المتصفح غير مدعومة.",
+        tone: "warning"
+      }
+    }));
     return;
   }
   const result = await bridge.printCurrentPage({
