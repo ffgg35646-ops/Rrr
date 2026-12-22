@@ -33,6 +33,7 @@ type Props = {
   allowBelowCostSale: boolean;
   enableMinimumSalePrice: boolean;
   enableSettlement: boolean;
+  requireSellerOnSales: boolean;
   defaultPaymentAccount: number;
   paymentMethods: PaymentMethod[];
   getInvoiceCode: (date: string, branchId?: string) => string;
@@ -80,7 +81,7 @@ function Modal({ children, onClose, wide = false }: { children: ReactNode; onClo
 }
 
 export default function InvoiceManagementScreen(props: Props) {
-  const { name, initialEditorOpen = false, accessToken = "", snapshot, defaultBranchId = "", onCommit, username, canEditPrice, canEditInvoiceNo, canEditSalesAccount, enableAccountingDiscount, allowCreateProductInInvoice, canEditItemDiscount, canEditInvoiceDiscount, enableSalesResponsible, showCustomerPurchaseNumbers, allowBelowCostSale, enableMinimumSalePrice, enableSettlement, defaultPaymentAccount, paymentMethods, getInvoiceCode, getReturnCode, onNavigate, userRole, textOverrides = {} } = props;
+  const { name, initialEditorOpen = false, accessToken = "", snapshot, defaultBranchId = "", onCommit, username, canEditPrice, canEditInvoiceNo, canEditSalesAccount, enableAccountingDiscount, allowCreateProductInInvoice, canEditItemDiscount, canEditInvoiceDiscount, enableSalesResponsible, showCustomerPurchaseNumbers, allowBelowCostSale, enableMinimumSalePrice, enableSettlement, requireSellerOnSales, defaultPaymentAccount, paymentMethods, getInvoiceCode, getReturnCode, onNavigate, userRole, textOverrides = {} } = props;
   const currencyCode = String(snapshot.systemSettings.preferences?.baseCurrency || "EGP");
   const formatInvoiceMoney = (value: unknown) => money(value, currencyCode);
   const isSale = name === "المبيعات" || name === "مرتجع مبيعات";
@@ -892,13 +893,7 @@ export default function InvoiceManagementScreen(props: Props) {
     if (!partyId) return tell("اختر " + counterpartyLabel + ".", true);
     if (!branchId || !branches.some((entry) => entry.id === branchId)) return tell("اختر فرعًا نشطًا.", true);
     if (!cart.length) return tell("أضف منتجًا واحدًا على الأقل.", true);
-    const commissionSettings = rawPreferences.commissions && typeof rawPreferences.commissions === "object" ? rawPreferences.commissions as { rules?: Array<{ active?: boolean; beneficiaryType?: string }> } : {};
-    const requiresSellerForCommission = (commissionSettings.rules || []).some(rule => rule.active !== false && ["seller", "employee"].includes(String(rule.beneficiaryType || "seller"))) || sellers.some(person => {
-      const seller = snapshot.sellers.find(entry => entry.id === person.id);
-      const employee = (snapshot.hrms?.employees || []).find(entry => entry.id === person.id);
-      return Number(seller?.rate ?? employee?.commissionRate ?? 0) > 0;
-    });
-    if (name === "المبيعات" && requiresSellerForCommission && !sellerId) return tell("اختر البائع المسؤول عن الفاتورة حتى يتم تسجيل عمولته تلقائيًا.", true);
+    if (name === "المبيعات" && requireSellerOnSales && !sellerId) return tell("اختر البائع المسؤول عن الفاتورة حسب إعدادات المبيعات.", true);
     if (selectedCostCenterAllocations.length && (!selectedCostCenterAllocations.every((row) => Number.isFinite(row.percentage) && row.percentage > 0 && row.percentage <= 100) || Math.abs(costCenterPercentageTotal - 100) > 0.01)) return tell("يجب أن يساوي إجمالي نسب تحميل مراكز التكلفة 100%.", true);
     if (enableMinimumSalePrice && name === "المبيعات" && cart.some((line) => { const item = itemOf(line); const variant = item?.variants?.find((entry) => entry.id === line.variantId); const minimum = amount(variant?.minimumSalePrice ?? item?.minimumSalePrice); return minimum > 0 && amount(line.p) + 0.0001 < minimum; })) return tell("تحتوي الفاتورة على منتج أقل من الحد الأدنى لسعر البيع المحدد له.", true);
     if (!allowBelowCostSale && name === "المبيعات" && cart.some((line) => amount(line.p) + 0.0001 < amount(line.cost))) return tell("تحتوي الفاتورة على منتج بسعر أقل من التكلفة، ولا يسمح إعداد المبيعات بإصدارها.", true);
