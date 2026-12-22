@@ -139,7 +139,7 @@ export type Voucher = { id: string; code?: string; type: string; partyId: string
 export type LedgerEntry = { id: string; a: AccountIndex; amount: number; date: string; text: string; branchId?: string; treasuryId?: string };
 export type CheckRecord = {
   id: string; no: string; partyId: string; branchId?: string; amount: number; due: string;
-  status: "منتظر" | "تم الإيداع" | "تم التسليم" | "تم التحصيل" | "تم الصرف" | "مرتد" | "ملغي";
+  status: "منتظر" | "قيد التجهيز" | "تم الإيداع" | "تم التسليم" | "تم التحصيل" | "تم الصرف" | "مرتد" | "ملغي";
   direction: "in" | "out"; treasuryId?: string; treasuryName?: string; issueDate?: string;
   settledAt?: string; settledAccount?: number; statusHistory?: Array<{ status: string; date: string; note?: string }>;
 };
