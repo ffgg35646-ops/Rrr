@@ -487,6 +487,9 @@ export async function POST(request: Request) {
           seenUsernames.add(username.toLowerCase());
           if (email) seenEmails.add(email);
           const existing = await staffCollection.findOne({ accountId: identity.accountId, storeId, shopUserId: id });
+          if (existing && ["owner", "admin"].includes(String(existing.role || "").trim().toLowerCase())) {
+            return NextResponse.json({ error: "لا يمكن استبدال حساب مالك المنشأة أو مدير الموقع بحساب موظف محلي." }, { status: 409 });
+          }
           const duplicateConditions: Record<string, unknown>[] = [
             { username },
             { email: username }
