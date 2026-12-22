@@ -71,14 +71,14 @@ function makeDineInOrder(overrides = {}) {
   return order;
 }
 
-test("cashier and clothing remain available as distinct specialized entries without duplicate clothing pages", () => {
+test("cashier is available under sales/POS only and is not duplicated in specialized systems", () => {
   const app = read("../app/page.tsx");
   const catalog = read("../lib/platform-catalog.ts");
   const workspace = read("../components/erp-workspace.tsx");
   const guide = read("../components/business-systems-screen.tsx");
-  assert.match(app, /"نظام الكاشير"/);
-  assert.match(app, /"نظام إدارة الملابس"/);
-  assert.match(guide, /name: "نظام الكاشير"/);
+  assert.match(app, /"المبيعات": \[[^\]]*"نقاط البيع"/s);
+  assert.doesNotMatch(app, /"الأنظمة المتخصصة": \[[^\]]*"نظام الكاشير"/s);
+  assert.doesNotMatch(guide, /key: "cashier", name: "نظام الكاشير"/);
   assert.match(guide, /name: "نظام إدارة الملابس"/);
   assert.match(workspace, /page === "نظام الكاشير" \|\| page === "نقاط البيع" \|\| page === "الكاشير"\) return <Stable\.PosScreen \/>;/);
   const posScreen = workspace.slice(workspace.indexOf("function PosScreen()"), workspace.indexOf("function ShiftScreen()"));
