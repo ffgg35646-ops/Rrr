@@ -144,17 +144,17 @@ test("commerce delivery orders follow approval, preparation, review and delivery
 });
 
 test("courier and shipping settlements require review and approval before payment status", () => {
-  for (const module of ["module-06", "module-07"]) {
+  for (const workflowModule of ["module-06", "module-07"]) {
     assert.deepEqual(
-      patches(getSpecializedWorkflowActions("commerce-operations", module, row({ status: "مسودة" }))),
+      patches(getSpecializedWorkflowActions("commerce-operations", workflowModule, row({ status: "مسودة" }))),
       [{ status: "مراجعة" }]
     );
     assert.deepEqual(
-      patches(getSpecializedWorkflowActions("commerce-operations", module, row({ status: "مراجعة" }))),
+      patches(getSpecializedWorkflowActions("commerce-operations", workflowModule, row({ status: "مراجعة" }))),
       [{ status: "معتمدة" }]
     );
     assert.deepEqual(
-      patches(getSpecializedWorkflowActions("commerce-operations", module, row({ status: "معتمدة" }))),
+      patches(getSpecializedWorkflowActions("commerce-operations", workflowModule, row({ status: "معتمدة" }))),
       [{ status: "مدفوعة" }]
     );
   }
