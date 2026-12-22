@@ -496,8 +496,6 @@ export async function POST(request: Request) {
           ];
           if (email) duplicateConditions.push({ email });
           const duplicate = await staffCollection.findOne({
-            accountId: identity.accountId,
-            storeId,
             $or: duplicateConditions,
             ...(existing?._id ? { _id: { $ne: existing._id } } : {})
           });
