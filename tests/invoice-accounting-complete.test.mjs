@@ -497,3 +497,83 @@ test("invoice issue records distinct configured bank treasuries and charges the 
   assert.equal(journal.lines.find((line) => line.account === "2201").credit, 3);
   assertBalanced(journal);
 });
+
+
+test("complete credit-purchase, cash-sale and supplier-settlement cycle reconciles to a 400 profit", () => {
+  let state = createDefaultSnapshot();
+  state = run(state, "item.save", {
+    item: {
+      id: "accounting-cycle-item",
+      code: "ACCT-CYCLE-001",
+      n: "صنف دورة محاسبية",
+      bar: "622000000077",
+      cat: "اختبار محاسبي",
+      unit: "قطعة",
+      cost: 600,
+      price: 1000,
+      min: 0,
+      stock: { "branch-main": 0 },
+      kind: "stock"
+    }
+  }, "accounting-cycle-item-create");
+
+  const purchase = makeInvoice({
+    id: "accounting-cycle-purchase",
+    code: "ACCT-CYCLE-PUR-001",
+    name: "المشتريات",
+    partyId: "party-supplier-cash",
+    total: 600,
+    pay: -1,
+    paidAmount: 0,
+    cart: [{ itemId: "accounting-cycle-item", q: 1, p: 600, cost: 600 }]
+  });
+  state = run(state, "invoice.create", { invoice: purchase }, "accounting-cycle-purchase-create");
+
+  const sale = makeInvoice({
+    id: "accounting-cycle-sale",
+    code: "ACCT-CYCLE-SALE-001",
+    total: 1000,
+    pay: 0,
+    cart: [{ itemId: "accounting-cycle-item", q: 1, p: 1000, cost: 600 }]
+  });
+  state = run(state, "invoice.create", { invoice: sale }, "accounting-cycle-sale-create");
+
+  state = run(state, "voucher.create", {
+    voucher: {
+      id: "accounting-cycle-supplier-payment",
+      type: "صرف لمورد",
+      partyId: "party-supplier-cash",
+      parts: [600, 0, 0],
+      note: "سداد كامل فاتورة الشراء",
+      date: "2026-12-15",
+      allocations: [{ invoiceId: purchase.id, amount: 600 }]
+    }
+  }, "accounting-cycle-supplier-payment-create");
+
+  const posted = state.journalEntries.filter(entry => entry.status === "تمت");
+  const balanceByAccount = new Map();
+  for (const entry of posted) for (const line of entry.lines) {
+    balanceByAccount.set(line.account, (balanceByAccount.get(line.account) || 0) + line.debit - line.credit);
+  }
+  const cashMovement = state.balances[0];
+  const profit = (balanceByAccount.get("4101") || 0) * -1 - (balanceByAccount.get("5201") || 0);
+  const supplierBalance = state.parties.find(party => party.id === "party-supplier-cash").bal;
+
+  assert.equal(state.items.find(item => item.id === "accounting-cycle-item").stock["branch-main"], 0);
+  assert.equal(state.balances[0], 400);
+  assert.equal(cashMovement, 400);
+  assert.equal(supplierBalance, 0);
+  assert.equal(balanceByAccount.get("1201"), 0);
+  assert.equal(balanceByAccount.get("2101"), 0);
+  assert.equal(balanceByAccount.get("4101"), -1000);
+  assert.equal(balanceByAccount.get("5201"), 600);
+  assert.equal(profit, 400);
+
+  const cashLedgerMovement = state.ledger.reduce((sum, entry) => sum + entry.amount, 0);
+  const nonCashDebit = posted.reduce((sum, entry) => sum + entry.lines.filter(line => line.account !== "1101" && line.account !== "1102" && line.account !== "1103").reduce((value, line) => value + line.debit, 0), 0);
+  const nonCashCredit = posted.reduce((sum, entry) => sum + entry.lines.filter(line => line.account !== "1101" && line.account !== "1102" && line.account !== "1103").reduce((value, line) => value + line.credit, 0), 0);
+  const cashDebits = state.ledger.filter(entry => entry.amount > 0).reduce((sum, entry) => sum + entry.amount, 0);
+  const cashCredits = state.ledger.filter(entry => entry.amount < 0).reduce((sum, entry) => sum - entry.amount, 0);
+  assert.equal(cashDebits + nonCashDebit, cashCredits + nonCashCredit);
+  assert.equal(cashLedgerMovement, 400);
+});
