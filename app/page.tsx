@@ -537,7 +537,7 @@ export default function HomePage() {
           const staffResponse = await fetch("/api/staff-users/sync", {
             method: "POST",
             headers: { "Content-Type": "application/json", Authorization: "Bearer " + bearer, "x-rrr-client-id": deviceId },
-            body: JSON.stringify({ users: localStaff, syncCursor: Number((await db.kv.get("syncCursor"))?.value || 0) })
+            body: JSON.stringify({ users: localStaff, replace: true, syncCursor: Number((await db.kv.get("syncCursor"))?.value || 0) })
           });
           const staffData = await staffResponse.json();
           if (!staffResponse.ok && staffData.resetRequired) {
@@ -774,6 +774,7 @@ export default function HomePage() {
             passwordHash: string; active: boolean; createdAt: string; updatedAt: string;
             fullName?: string; email?: string; phone?: string; pages?: Record<string, boolean>; branchIds?: string[]; employeeId?: string; employeeStatusDisabled?: boolean;
           }> : [];
+          const remoteStaffIds = new Set(remoteStaff.map(user => user.id));
           const remoteResetVersion = Number(staffData.resetVersion || 0);
           const localResetVersion = Number((await db.kv.get("dataResetVersion"))?.value || 0);
           await db.transaction("rw", db.localUsers, async () => {
@@ -810,11 +811,13 @@ export default function HomePage() {
           });
           setLocalUsers((await db.localUsers.toArray()).filter(user => user.active).sort((a,b)=>a.username.localeCompare(b.username)));
         }
+        let counterpartReplacedSnapshot = typeof cursorCheck?.value !== "number";
         if (typeof cursorCheck?.value === "number") {
           const probe = await fetch("/api/sync?since=" + encodeURIComponent(String(cursorCheck.value)), { headers: syncHeaders });
           const probeData = await probe.json();
           if (!probe.ok) throw new Error(probeData.error || "تعذر فحص تحديثات النسخة الكاملة.");
           const probeEvents = Array.isArray(probeData.events) ? probeData.events : [];
+          counterpartReplacedSnapshot = probeEvents.some((event: { type?: string; deviceId?: string }) => event.type === "snapshot.replace" && event.deviceId !== deviceId);
           if (probeData.complete === true && probeEvents.length === 0 &&
               Number(probeData.cursor) === cursorCheck.value) return true;
         }
@@ -829,7 +832,12 @@ export default function HomePage() {
         const remoteResetVersion = Number(data.dataResetVersion || 0);
         const localResetVersion = Number((await db.kv.get("dataResetVersion"))?.value || 0);
         const resetDetected = remoteResetVersion > localResetVersion;
-        await db.transaction("rw", db.kv, db.pending, async () => {
+        await db.transaction("rw", db.kv, db.pending, db.localUsers, async () => {
+          if (session.localUser && session.deviceOwner && counterpartReplacedSnapshot) {
+            const localAdminId = String((await db.kv.get("localDeviceAdminId"))?.value || "");
+            const staleUsers = (await db.localUsers.toArray()).filter(user => user.id !== localAdminId && !remoteStaffIds.has(user.id));
+            if (staleUsers.length) await db.localUsers.bulkDelete(staleUsers.map(user => user.id));
+          }
           await db.kv.put({ key: "snapshot", value: replacement });
           await db.kv.put({ key: "syncCursor", value: replacement.version });
           await db.kv.put({ key: "dataResetVersion", value: remoteResetVersion });
@@ -1967,10 +1975,7 @@ export default function HomePage() {
           </section>
           <form className="system-login-card" onSubmit={handleLogin}>
             <h2>تسجيل الدخول</h2><p>نظام إدارة الأعمال — النسخة الإلكترونية</p>
-            {!isDesktopApp && <div className="system-login-tabs">
-              <button type="button" className={loginMode==="online"?"active":""} onClick={()=>setLoginMode("online")}>دخول كمالك</button>
-              <button type="button" className={loginMode==="local"?"active":""} onClick={()=>setLoginMode("local")}>دخول كمستخدم</button>
-            </div>}
+            {!isDesktopApp && <p className="system-login-account-hint">سجّل الدخول بحساب الموقع. حسابات Windows المحلية مستقلة ولا تُستخدم لتسجيل الدخول أونلاين.</p>}
             {loginMode==="local" ? <label className="field">المستخدم المحلي<select className="login-input" value={selectedLocalUser} onChange={e=>setSelectedLocalUser(e.target.value)} disabled={!localUsers.length}><option value="">{localUsers.length ? "اختر المستخدم" : "لا يوجد مدير محلي بعد"}</option>{localUsers.map(user=><option key={user.id} value={user.id}>{user.username} · {user.role==="admin"?"مدير":(user.role||"مستخدم")}</option>)}</select></label> : <label className="field">البريد الإلكتروني<input className="login-input" type="text" value={loginUsername} onChange={e=>setLoginUsername(e.target.value)} autoComplete="username" required /></label>}
             <label className="field">كلمة المرور<input className="login-input" type="password" value={loginPassword} onChange={e=>setLoginPassword(e.target.value)} autoComplete="current-password" required /></label>
             {loginNotice&&<div className="login-success auth-notice" role="status">{loginNotice}</div>}{loginError&&<div className="login-error" role="alert">{loginError}</div>}
