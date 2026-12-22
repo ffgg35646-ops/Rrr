@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 const screen = readFileSync(new URL("../components/commission-management-screen.tsx", import.meta.url), "utf8");
 const data = readFileSync(new URL("../lib/shop-data.ts", import.meta.url), "utf8");
 const workspace = readFileSync(new URL("../components/erp-workspace.tsx", import.meta.url), "utf8");
+const invoice = readFileSync(new URL("../components/invoice-management-screen.tsx", import.meta.url), "utf8");
 
 test("commission page is routed as a full independent workspace screen", () => {
   assert.match(workspace, /page === "العمولات"\) return <CommissionManagementScreen/);
