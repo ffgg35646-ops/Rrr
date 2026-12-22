@@ -208,7 +208,7 @@ test("financial requesters cannot decide their own requests and rejection requir
 
   snapshot.journalEntries = [{
     id: "self-journal", no: "JE-SELF", date: "2026-12-22", description: "قيد يدوي",
-    source: "يدوي", lines: [], total: 25, status: "معلق", createdAt: at,
+    source: "يدوي", lines: [], total: 25, status: "معلق", createdAt: "2026-12-22T08:00:00.000Z",
     requestedBy: "branch-staff"
   }];
   assert.throws(() => applyShopOperation(snapshot, operation("finance.entry.status", {
