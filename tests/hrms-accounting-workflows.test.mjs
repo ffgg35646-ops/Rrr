@@ -484,6 +484,7 @@ test("HRMS tabs follow module permissions instead of hard-coded role names", () 
 test("employee creation requires only the employee name and treats department as optional", () => {
   const screen = readFileSync(new URL("../components/hrms-screen.tsx", import.meta.url), "utf8");
   const settings = readFileSync(new URL("../components/system-settings-screen.tsx", import.meta.url), "utf8");
+  const workspace = readFileSync(new URL("../components/erp-workspace.tsx", import.meta.url), "utf8");
   assert.ok(screen.includes('required={!isEmployeeForm||key==="name"}'));
   assert.ok(screen.includes('required={!isEmployeeForm}'));
   assert.ok(screen.includes('value="">{isEmployeeForm?"بدون قسم":"اختر القسم"}'));
@@ -491,6 +492,11 @@ test("employee creation requires only the employee name and treats department as
   assert.ok(screen.includes("الحقول الإضافية المحددة كإلزامية في الإعدادات تظل مطلوبة"));
   assert.ok(screen.includes("الإعدادات ← الموارد البشرية ← الأقسام"));
   assert.ok(settings.includes("<h3>أقسام الموظفين</h3>"));
+  assert.ok(settings.includes("PAGE_GROUPS"));
+  assert.ok(settings.includes("selectedDepartmentGroups"));
+  assert.ok(settings.includes("إضافة الأقسام المحددة"));
   assert.ok(settings.includes("بعد الإضافة اضغط «حفظ الإعدادات»"));
+  assert.doesNotMatch(settings,/newDepartmentName/);
+  assert.match(workspace,/<SystemSettingsScreen[^>]+allowedPages=\{allowedPages\}/);
 });
 
