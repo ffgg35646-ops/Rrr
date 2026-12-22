@@ -133,12 +133,7 @@ export default function CommissionManagementScreen({ snapshot, onCommit, selecte
   };
   return <div className="space-y-5" dir="rtl">
     <div className="erp-page-title"><div><span>إدارة المستحقات</span><h2>العمولات</h2><small>مين يستحق عمولة، قيمتها، وهل تم صرفها؟</small></div>
-      <button type="button" className="erp-action primary" onClick={() => { setDraft({ ...emptyRule(), branchId: selectedBranchId }); setTierLimit(""); setTierRate(""); setEditingRuleId(""); setShowForm(true);; }}>إضافة عمولة</button>
-    </div>
-    <div className="flex flex-wrap gap-2">
-      <button className={"erp-action " + (tab === "tracking" ? "primary" : "secondary")} onClick={() => setTab("tracking")}>متابعة العمولات</button>
-      <button className={"erp-action " + (tab === "rules" ? "primary" : "secondary")} onClick={() =>}>قواعد العمولات</button>
-      <button className={"erp-action " + (tab === "payout" ? "primary" : "secondary")} onClick={() => setTab("payout")}>الاعتماد والصرف</button>
+      <button type="button" className="erp-action primary" onClick={() => { setDraft({ ...emptyRule(), branchId: selectedBranchId }); setTierLimit(""); setTierRate(""); setEditingRuleId(""); setShowForm(true); }}>إضافة عمولة</button>
     </div>
     {message && <div className="erp-message" role="status">{message}</div>}
     {showForm && <section className="erp-panel">
@@ -159,11 +154,11 @@ export default function CommissionManagementScreen({ snapshot, onCommit, selecte
       </form>
       <p className="erp-muted">لربط المندوب أو الوسيط تلقائيًا بالفاتورة، اختر سجل الموظف المرتبط به؛ يجب أن يكون اسم المستخدم مرتبطًا بسجل البائع عند استخدام حساب بائع.</p>\n      <p className="erp-muted">الشرائح تُحسب على إجمالي صافي الفاتورة بعد الخصم ومن دون الضريبة؛ النسبة الأولى حتى الحد والثانية على الجزء الزائد فقط.</p>
     </section>}
-    {tab === "rules" && <section className="erp-panel">
+    <section className="erp-panel">
       <div className="erp-panel-heading"><h3>قواعد العمولات</h3><small>{rules.length} قاعدة محفوظة</small></div>
       <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>القاعدة</th><th>المستفيد</th><th>النوع</th><th>القيمة</th><th>النطاق</th><th>الأولوية</th><th>الاستحقاق</th><th>الحالة</th><th>إجراء</th></tr></thead><tbody>{rules.map(rule => <tr key={rule.id}><td>{rule.name}</td><td>{rule.beneficiaryName}</td><td>{ruleLabel(rule)}</td><td>{rule.value}{rule.calcType.includes("percent") ? "%" : " ج.م"}</td><td>{scopeLabel(rule)}</td><td>{rule.priority}</td><td>{rule.accrualAt === "sale" ? "عند البيع" : "عند التحصيل"}</td><td>{rule.active ? "نشطة" : "موقوفة"}</td><td><button className="erp-action secondary" onClick={() => startEdit(rule)}>تعديل</button> <button className="erp-action secondary" onClick={() => void commit("commission.rule.toggle", { ruleId: rule.id, active: !rule.active }, rule.active ? "تم إيقاف القاعدة." : "تم تفعيل القاعدة.")}>{rule.active ? "إيقاف" : "تفعيل"}</button></td></tr>)}{!rules.length && <tr><td colSpan={9} className="erp-empty">لا توجد قواعد عمولات. اضغط «إضافة عمولة» لإنشاء أول قاعدة.</td></tr>}</tbody></table></div>
-    </section>}
-    {tab === "tracking" && <>
+    </section>
+    <>
       <div className="erp-summary-grid"><article className="erp-summary"><small>عمولات معلقة</small><b>{fmt(totals.pending)}</b></article><article className="erp-summary"><small>مستحق للاعتماد والصرف</small><b>{fmt(totals.due)}</b></article><article className="erp-summary"><small>تم صرفه / ترحيله للراتب</small><b>{fmt(totals.paid)}</b></article></div>
       <section className="erp-panel"><div className="erp-panel-heading"><h3>سجل العمولات</h3><small>{filtered.length} حركة</small></div>
         <div className="erp-form-grid">
@@ -175,8 +170,8 @@ export default function CommissionManagementScreen({ snapshot, onCommit, selecte
         </div>
         <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>المستفيد</th><th>رقم الفاتورة</th><th>التاريخ</th><th>قيمة البيع الصافية</th><th>القاعدة</th><th>العمولة</th><th>الحالة</th></tr></thead><tbody>{filtered.map(entry => <tr key={entry.id}><td>{resolvedBeneficiary(entry).name}</td><td>{entry.invoiceCode || (entry.kind === "return" ? "تسوية مرتجع" : "—")}</td><td>{entry.date}</td><td>{fmt(Number(entry.invoiceNetAmount ?? entry.baseAmount))}</td><td>{entry.ruleName}</td><td>{fmt(entry.kind === "return" ? Number((entry as Entry & { originalAmount?: number }).originalAmount ?? entry.amount) : entry.amount)}</td><td>{entry.status}</td></tr>)}{!filtered.length && <tr><td colSpan={7} className="erp-empty">لا توجد عمولات مطابقة للفلاتر المحددة.</td></tr>}</tbody></table></div>
       </section>
-    </>}
-    {tab === "payout" && <section className="erp-panel">
+    </>
+    <section className="erp-panel">
       <div className="erp-panel-heading"><h3>اعتماد وصرف العمولات</h3><small>لا يمكن صرف العمولة أو ترحيلها للراتب مرتين.</small></div>
       <div className="erp-form-grid">
         <label className="erp-field"><span>طريقة التسوية</span><select value={payMode} onChange={e => setPayMode(e.target.value as "cash" | "payroll")}><option value="cash">سند صرف من الخزينة / البنك</option><option value="payroll">إضافة إلى مسير الراتب</option></select></label>
@@ -185,6 +180,6 @@ export default function CommissionManagementScreen({ snapshot, onCommit, selecte
       <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>اختيار</th><th>المستفيد</th><th>الفاتورة</th><th>المبلغ القابل للتسوية</th><th>الحالة</th></tr></thead><tbody>{entries.filter(x => ["مستحقة","معتمدة"].includes(x.status)).map(entry => <tr key={entry.id}><td><input type="checkbox" checked={selected.includes(entry.id)} onChange={e => setSelected(old => e.target.checked ? [...old,entry.id] : old.filter(x => x !== entry.id))} /></td><td>{entry.beneficiaryName}</td><td>{entry.invoiceCode}</td><td>{fmt(Number(entry.accruedAmount || entry.amount))}</td><td>{entry.status}</td></tr>)}{!entries.some(x => ["مستحقة","معتمدة"].includes(x.status)) && <tr><td colSpan={5} className="erp-empty">لا توجد عمولات مستحقة للصرف حاليًا.</td></tr>}</tbody></table></div>
       <div className="erp-form-actions"><button type="button" className="erp-action secondary" disabled={busy || !selected.length} onClick={() => void approve()}>اعتماد المحدد</button><button type="button" className="erp-action primary" disabled={busy || !eligible.length} onClick={() => void pay()}>{payMode === "cash" ? "إنشاء سند صرف" : "ترحيل إلى الراتب"} · {fmt(totalSelected)}</button></div>
       <p className="erp-muted">العمولات السالبة الناتجة عن المرتجعات تُخصم من الاستحقاقات التالية ولا تُصرف كدفعة سالبة.</p>
-    </section>}
+    </section>
   </div>;
 }
