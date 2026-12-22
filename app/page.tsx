@@ -1273,13 +1273,17 @@ export default function HomePage() {
       setDomainError("اكتب اسم النشاط والتخصص قبل المتابعة.");
       return;
     }
-    const changingExistingDomain = Boolean(auth.user.businessDomainKey && auth.user.businessDomainKey !== selectedDomainKey);
+    const selectedDomainName = selectedDomainKey === "custom"
+      ? customDomainName.trim()
+      : platformCatalog.systems.find(item => item.key === selectedDomainKey)?.name || "";
+    const changingExistingDomain = Boolean(auth.user.businessDomainKey && (
+      auth.user.businessDomainKey !== selectedDomainKey ||
+      (selectedDomainKey === "custom" && String(auth.user.businessDomainName || "").trim() !== selectedDomainName)
+    ));
     if (changingExistingDomain && !window.confirm("تحذير: تغيير مجال النشاط سيحذف بيانات النشاط الحالي نهائيًا، وسيبدأ النظام بقاعدة بيانات فارغة ومخصصة للنشاط الجديد. لن يتأثر كود التفعيل أو الاشتراك أو ربط الجهاز. هل تريد المتابعة؟")) return;
     setDomainBusy(true); setDomainError("");
     try {
-      const domainName = selectedDomainKey === "custom"
-        ? customDomainName.trim()
-        : platformCatalog.systems.find(item => item.key === selectedDomainKey)?.name || "";
+      const domainName = selectedDomainName;
       const profile = { businessDomainKey: selectedDomainKey, businessDomainName: domainName, businessStoreName: businessStoreName.trim(), businessSpecialization: businessSpecialization.trim() };
       let resetSnapshot: ShopSnapshot | null = null;
       let resetVersion = Number((await localDb().kv.get("dataResetVersion"))?.value || 0);
