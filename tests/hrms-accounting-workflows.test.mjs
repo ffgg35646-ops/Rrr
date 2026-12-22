@@ -494,6 +494,9 @@ test("employee creation requires only the employee name and treats department as
   assert.ok(settings.includes("<h3>أقسام الموظفين</h3>"));
   assert.ok(settings.includes("PAGE_GROUPS"));
   assert.ok(settings.includes("selectedDepartmentGroups"));
+  assert.ok(settings.includes("<details"));
+  assert.ok(settings.includes("اختيار الأقسام من قوائم صفحات النظام"));
+  assert.ok(settings.includes("تحديد الكل"));
   assert.ok(settings.includes("إضافة الأقسام المحددة"));
   assert.ok(settings.includes("بعد الإضافة اضغط «حفظ الإعدادات»"));
   assert.doesNotMatch(settings,/newDepartmentName/);
