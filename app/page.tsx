@@ -169,6 +169,17 @@ function canReplaceTenantSnapshot(session: AuthSession) {
   return ["owner", "admin"].includes(String(session.user.role || "").trim().toLowerCase());
 }
 
+function localStaffSyncSignature(users: LocalUserRecord[]) {
+  return users
+    .filter(user => !["admin", "owner"].includes(String(user.role || "").trim().toLowerCase()))
+    .map(user => [
+      user.id, user.username, user.role, user.branchId, user.updatedAt, user.active ? "1" : "0",
+      user.salt, user.passwordHash, JSON.stringify(user.pages || {}), JSON.stringify(user.branchIds || [])
+    ].join("~"))
+    .sort()
+    .join("|");
+}
+
 async function passwordDigest(password: string, salt: string) {
   const enc = new TextEncoder();
   const key = await window.crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
@@ -559,6 +570,7 @@ export default function HomePage() {
         await db.transaction("rw", db.kv, db.pending, async () => {
           await db.kv.put({ key: "snapshot", value: confirmed });
           await db.kv.put({ key: "syncCursor", value: confirmed.version });
+          await db.kv.put({ key: "autoSnapshotSyncVersion", value: confirmed.version });
           await db.pending.clear();
         });
         setSnapshot(confirmed);
@@ -566,7 +578,9 @@ export default function HomePage() {
           await db.transaction("rw", db.localUsers, async () => {
             for (const user of staffUsers) await db.localUsers.update(user.id, { remoteUsername: "", updatedAt: new Date().toISOString() });
           });
-          setLocalUsers((await db.localUsers.toArray()).filter(user => user.active).sort((a,b)=>a.username.localeCompare(b.username)));
+          const refreshedLocalUsers = await db.localUsers.toArray();
+          await db.kv.put({ key: "staffUsersSyncSignature", value: localStaffSyncSignature(refreshedLocalUsers) });
+          setLocalUsers(refreshedLocalUsers.filter(user => user.active).sort((a,b)=>a.username.localeCompare(b.username)));
         }
         setPendingCount(0);
         return true;
@@ -799,10 +813,14 @@ export default function HomePage() {
           }
           await db.kv.put({ key: "snapshot", value: replacement });
           await db.kv.put({ key: "syncCursor", value: replacement.version });
+          await db.kv.put({ key: "autoSnapshotSyncVersion", value: replacement.version });
           await db.kv.put({ key: "dataResetVersion", value: remoteResetVersion });
           await db.pending.clear();
           await db.kv.delete("manualSyncRequestedAt");
         });
+        if (session.localUser && session.deviceOwner) {
+          await db.kv.put({ key: "staffUsersSyncSignature", value: localStaffSyncSignature(await db.localUsers.toArray()) });
+        }
         if (resetDetected) {
           const savedSession = (await db.kv.get("auth"))?.value as AuthSession | undefined;
           if (savedSession) {
@@ -1159,7 +1177,20 @@ export default function HomePage() {
         return;
       }
       if (isOwner) {
-        if (await localDb().pending.count()) {
+        const db = localDb();
+        const storedSnapshot = await db.kv.get("snapshot");
+        const localVersion = Number((storedSnapshot?.value as Partial<ShopSnapshot> | undefined)?.version || 0);
+        const syncedVersion = await db.kv.get("autoSnapshotSyncVersion");
+        const pendingOperations = await db.pending.count();
+        let staffUsersChanged = false;
+        if (auth.localUser && auth.deviceOwner) {
+          const localUsers = await db.localUsers.toArray();
+          const signature = localStaffSyncSignature(localUsers);
+          const previousSignature = await db.kv.get("staffUsersSyncSignature");
+          staffUsersChanged = !previousSignature || String(previousSignature.value || "") !== signature;
+        }
+        const snapshotChanged = !syncedVersion || Number(syncedVersion.value) !== localVersion;
+        if (pendingOperations || snapshotChanged || staffUsersChanged) {
           const sent = await uploadPendingOnly(auth, "automatic");
           if (sent) {
             const transferError = await requestCounterpartTransfer(auth);
