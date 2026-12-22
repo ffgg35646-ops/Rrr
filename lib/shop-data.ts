@@ -7698,9 +7698,14 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!cashAccount || state.financeAccounts.some((entry) => entry.parent === cashCode && entry.active)) throw new Error("حساب الخزنة أو البنك غير موجود أو ليس حسابًا تفصيليًا نشطًا.");
       let counterpartCode = accountCode || (kind === "مصروف" ? "5101" : "");
       if (payload.generalAccountSelection === true) {
+        const expectedPrefix = kind === "مصروف" ? "5" : "4";
         const counterpart = state.financeAccounts.find((entry) => entry.code === counterpartCode && entry.active);
-        if (!counterpart || state.financeAccounts.some((entry) => entry.parent === counterpartCode && entry.active)) {
-          throw new Error("اختر حسابًا تفصيليًا نشطًا من شجرة الحسابات.");
+        if (!counterpart || !counterpart.code.startsWith(expectedPrefix) ||
+            !state.financeAccounts.some((entry) => entry.code === counterpart.parent && entry.code.startsWith(expectedPrefix)) ||
+            state.financeAccounts.some((entry) => entry.parent === counterpartCode && entry.active)) {
+          throw new Error(kind === "مصروف"
+            ? "اختر حساب مصروف تفصيليًا نشطًا من شجرة المصروفات."
+            : "اختر حساب إيراد تفصيليًا نشطًا من شجرة الإيرادات.");
         }
       } else if (kind === "مصروف") {
         if (!counterpartCode) throw new Error("اختر حساب المصروف من شجرة الحسابات.");
