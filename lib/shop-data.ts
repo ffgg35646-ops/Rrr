@@ -921,7 +921,7 @@ function postHrmsPayrollWithLoanDeductions(state: ShopSnapshot, operation: ShopO
   });
 }
 
-type BusinessFinanceEntry = { kind: "مصروف" | "إيراد"; category: string; amount: number; account: AccountIndex; note: string; date: string };
+type BusinessFinanceEntry = { kind: "مصروف" | "إيراد"; category: string; amount: number; account: AccountIndex; note: string; date: string; branchId?: string; treasuryId?: string };
 
 function businessFinanceEntry(systemKey: string, moduleKey: string, record: Record<string, unknown>): BusinessFinanceEntry | null {
   const amountOf = (...keys: string[]) => {
@@ -972,7 +972,7 @@ function businessFinanceEntry(systemKey: string, moduleKey: string, record: Reco
   else if (systemKey === "restaurant" && moduleKey === "module-09") { kind = textOf("transactionType") === "مصروف" ? "مصروف" : "إيراد"; category = kind === "مصروف" ? "مصروفات المطعم" : "إيرادات المطعم"; amount = amountOf("amount"); }
 
   if (!category || !Number.isFinite(amount) || amount <= 0) return null;
-  return { kind, category, amount: Math.round(amount * 100) / 100, account, note, date };
+  return { kind, category, amount: Math.round(amount * 100) / 100, account, note, date, ...(textOf("branchId") ? { branchId: textOf("branchId") } : {}), ...(textOf("treasuryId") ? { treasuryId: textOf("treasuryId") } : {}) };
 }
 
 function syncBusinessFinance(state: ShopSnapshot, systemKey: string, recordId: string, entry: BusinessFinanceEntry | null) {
@@ -1007,7 +1007,8 @@ function syncBusinessFinance(state: ShopSnapshot, systemKey: string, recordId: s
   if (entry.kind === "مصروف") state.exp += entry.amount;
   state.expenses.unshift({ id: financeId, ...entry, sourceSystem: systemKey, sourceRecordId: recordId } as ExpenseEntry);
   state.ledger.unshift({ id: financeId + "-ledger-" + entry.account, a: entry.account, amount: direction * entry.amount, date: entry.date, text: entry.kind + " · " + entry.category + (entry.note ? " · " + entry.note : "") });
-  state.transactions.unshift({ id: financeId, type: entry.kind, note: entry.category + (entry.note ? " · " + entry.note : ""), account: entry.account, amount: entry.amount, createdAt: nowIso() });
+  const treasury = state.treasuries.find((item) => item.id === entry.treasuryId);
+  state.transactions.unshift({ id: financeId, type: entry.kind, note: entry.category + (entry.note ? " · " + entry.note : ""), account: entry.account, amount: entry.amount, createdAt: entry.date + "T12:00:00.000Z", ...(entry.branchId ? { branchId: entry.branchId } : {}), ...(entry.treasuryId ? { treasuryId: entry.treasuryId } : {}), ...(treasury?.name ? { treasuryName: treasury.name } : {}), financial: true, status: "مسجلة" });
   const cashLine = entry.kind === "مصروف"
     ? { account: counterpartCode, note: entry.category, debit: entry.amount, credit: 0 }
     : { account: cashCode, note: entry.category, debit: entry.amount, credit: 0 };
@@ -1025,7 +1026,6 @@ function syncBusinessFinance(state: ShopSnapshot, systemKey: string, recordId: s
     status: "تمت",
     createdAt: nowIso()
   });
-  state.transactions = state.transactions.slice(0, 60);
 }
 
 function addStockMovement(state: ShopSnapshot, operation: ShopOperation, item: ShopItem, branchId: string, quantity: number, type: string, note = "", date = today(), sourceDocumentId?: string) {
