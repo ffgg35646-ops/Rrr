@@ -30,8 +30,7 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession}:Pro
  const saved=useMemo(()=>asRecord(snapshot.systemSettings.preferences),[snapshot.systemSettings.preferences]);
  const [tab,setTab]=useState("general");
  const [prefs,setPrefs]=useState<Preferences>(saved);
- const [notice,setNoticeState]=useState("");
- const setNotice=(value:string)=>{setNoticeState(value);if(typeof window!=="undefined"){const tone=/تعذر|لا يمكن|خطأ|غير صحيح|غير متاح|مرفوض|فشل|مطلوب|يلزم|لا يكفي/.test(value)?"error":"success";window.dispatchEvent(new CustomEvent("ree:feedback",{detail:value?{text:value,tone}:null}));}};
+ const setNotice=(value:string)=>{if(typeof window!=="undefined"){const tone=/تعذر|لا يمكن|خطأ|غير صحيح|غير متاح|مرفوض|فشل|مطلوب|يلزم|لا يكفي/.test(value)?"error":"success";window.dispatchEvent(new CustomEvent("ree:feedback",{detail:value?{text:value,tone}:null}));}};
  const [busy,setBusy]=useState(false);
  const [newName,setNewName]=useState("");
  const [newProductList,setNewProductList]=useState("");
@@ -164,7 +163,7 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession}:Pro
  const assignBranchList=async(branch:ShopSnapshot["branches"][number],field:"productList"|"partnerList",value:string)=>{setBusy(true);setNotice("");try{await onCommit("branch.save",{branch:{...branch,[field]:value}});setNotice("تم تحديث قائمة الفرع وحفظها ضمن بيانات الفرع.");}catch(error){setNotice(getUserFacingError(error,"تعذر تحديث قائمة الفرع."));}finally{setBusy(false);}};
  const save=async(next:Preferences=prefs)=>{
   const finalPreferences={...next,baseCurrency,currencies};
-  setBusy(true);try{await onCommit("system.settings.save",{settings:{...snapshot.systemSettings,productLists,partnerLists,generalTemplates,invoiceTemplates,preferences:finalPreferences}});setPrefs(finalPreferences);setNotice("تم حفظ الإعدادات محليًا وإضافتها إلى قائمة المزامنة.");}
+  setBusy(true);try{await onCommit("system.settings.save",{settings:{...snapshot.systemSettings,productLists,partnerLists,generalTemplates,invoiceTemplates,preferences:finalPreferences}});setPrefs(finalPreferences);setNotice("تم الحفظ");}
   catch(error){setNotice(getUserFacingError(error, "تعذر حفظ الإعدادات."));}
   finally{setBusy(false);}
  };

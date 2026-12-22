@@ -114,7 +114,7 @@ function ErpFeedback() {
   }, []);
   useEffect(() => {
     if (!value) return;
-    const timeout = window.setTimeout(() => setValue(null), 12_000);
+    const timeout = window.setTimeout(() => setValue(null), 10_000);
     return () => window.clearTimeout(timeout);
   }, [value]);
   if (!value || typeof document === "undefined") return null;
