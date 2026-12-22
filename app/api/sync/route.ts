@@ -509,6 +509,13 @@ export async function POST(request: Request) {
             ...(existing?._id ? { _id: { $ne: existing._id } } : {})
           });
           if (duplicate) return NextResponse.json({ error: "اسم المستخدم أو البريد " + username + " مرتبط بحساب آخر؛ لم يتم استبدال البيانات." }, { status: 409 });
+          if (email) {
+            const emailOwner = await staffCollection.findOne({
+              $expr: { $eq: [{ $toLower: "$email" }, email] },
+              ...(existing?._id ? { _id: { $ne: existing._id } } : {})
+            });
+            if (emailOwner) return NextResponse.json({ error: "البريد الإلكتروني مرتبط بحساب آخر؛ لا يمكن استخدامه في منشأة أخرى." }, { status: 409 });
+          }
           const update: Record<string, unknown> = {
             shopUserId: id,
             accountId: identity.accountId,
@@ -525,7 +532,9 @@ export async function POST(request: Request) {
             ...(String(input.employeeId || "").trim() ? { employeeId: String(input.employeeId).trim() } : {}),
             disabledByEmployeeStatus: input.employeeStatusDisabled === true,
             active: input.active !== false && input.employeeStatusDisabled !== true,
-            emailVerified: true,
+            // A sync payload cannot prove ownership of an email.
+            // Preserve verification only for the same previously verified address.
+            emailVerified: Boolean(existing?.emailVerified === true && email && String(existing.email || "").trim().toLowerCase() === email),
             updatedAt: staffNow
           };
           const unset: Record<string, string> = {};
@@ -568,12 +577,8 @@ export async function POST(request: Request) {
                 }
               })), { session: replacementSession });
             }
-            await staffCollection.deleteMany({
-              accountId: identity.accountId,
-              storeId,
-              role: { $nin: ["owner", "admin"] },
-              shopUserId: { $nin: preparedStaffUsers.map(entry => entry.id) }
-            }, { session: replacementSession });
+            // Absence from one offline device is not a deletion request.
+            // Preserve accounts created on every other installation.
           }
           const eventLog = db.collection<ShopEventRecord>("shop_events");
           await eventLog.deleteMany({ tenantId: storeId }, { session: replacementSession });

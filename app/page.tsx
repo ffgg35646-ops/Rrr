@@ -230,8 +230,10 @@ export default function HomePage() {
       : "");
   }
   const [loginUsername, setLoginUsername] = useState("");
+  const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
   const [loginMode, setLoginMode] = useState<"online" | "local">("online");
+  const [loginSection, setLoginSection] = useState<"admin" | "user">("admin");
   const [localUsers, setLocalUsers] = useState<LocalUserRecord[]>([]);
   const [selectedLocalUser, setSelectedLocalUser] = useState("admin");
   const [loginError, setLoginError] = useState("");
@@ -1403,8 +1405,12 @@ export default function HomePage() {
     const installationId = await getLocalClientId();
     try {
       if (isDesktopApp && loginMode === "local") {
-        const selected = await db.localUsers.get(selectedLocalUser);
-        if (!selected || !selected.active) throw new Error("اختر مستخدمًا محليًا نشطًا.");
+        const localRows = await db.localUsers.toArray();
+        const selected = localRows.find(user => String(user.username || "").trim().toLowerCase() === username.toLowerCase());
+        if (!selected || !selected.active) throw new Error("اسم المستخدم المحلي غير موجود أو موقوف.");
+        const isAdminAccount = ["admin", "owner", "مالك", "المالك", "مدير النظام"].includes(String(selected.role || "").trim().toLowerCase());
+        if (loginSection === "admin" && !isAdminAccount) throw new Error("قسم الأدمن مخصص لحسابات الإدارة فقط.");
+        if (loginSection === "user" && isAdminAccount) throw new Error("حساب الإدارة يجب أن يدخل من قسم الأدمن.");
         const digest = await passwordDigest(loginPassword, selected.salt);
         if (digest !== selected.passwordHash) throw new Error("كلمة المرور غير صحيحة.");
         if (selected.mustChangePassword) {
@@ -1425,6 +1431,7 @@ export default function HomePage() {
         let session: AuthSession;
 
         if (selected.remoteUsername?.trim()) {
+          if (!String(selected.email || "").trim()) throw new Error("أضف البريد الإلكتروني ووثّقه لهذا المستخدم قبل تسجيل دخوله أونلاين أو مزامنته.");
           if (loginPassword.length < 10) throw new Error("كلمة مرور حساب الموظف المرتبط يجب ألا تقل عن 10 أحرف.");
           if (navigator.onLine) {
             let response: Response;
@@ -1432,7 +1439,7 @@ export default function HomePage() {
               response = await fetch("/api/auth/login", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ username: selected.remoteUsername.trim(), password: loginPassword, deviceId: installationId })
+                body: JSON.stringify({ username: selected.remoteUsername.trim(), email: selected.email || "", password: loginPassword, loginType: "user", deviceId: installationId })
               });
             } catch {
               throw new Error("تعذر الاتصال بموقع السيستم للتحقق من حساب الموظف. حساب Windows المحلي لم يتغير.");
@@ -1490,7 +1497,8 @@ export default function HomePage() {
       } else if (navigator.onLine) {
         const cached = (await db.kv.get("auth"))?.value as AuthSession | undefined;
         const endpoint = "/api/auth/login";
-        const payload = { username, password: loginPassword, deviceId: installationId };
+        if (loginSection === "user" && !loginEmail.trim()) throw new Error("اكتب البريد الإلكتروني واسم المستخدم لحساب المستخدم.");
+        const payload = { username, email: loginEmail.trim().toLowerCase(), password: loginPassword, loginType: loginSection, deviceId: installationId };
         let response: Response;
         try {
           response = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
@@ -1529,6 +1537,9 @@ export default function HomePage() {
       } else {
         const cached = (await db.kv.get("auth"))?.value as AuthSession | undefined;
         if (!cached || cached.user.username !== username || !cached.offlineCredential) throw new Error("لا يوجد حساب محفوظ على هذا الجهاز. أنشئ الحساب أو سجل الدخول أولًا.");
+        const cachedIsAdmin = ["owner", "admin", "مالك", "المالك", "مدير النظام"].includes(String(cached.user.role || "").trim().toLowerCase());
+        if (loginSection === "admin" && !cachedIsAdmin) throw new Error("قسم الأدمن مخصص لحسابات الإدارة فقط.");
+        if (loginSection === "user" && cachedIsAdmin) throw new Error("حساب الإدارة يجب أن يدخل من قسم الأدمن.");
         const digest = await passwordDigest(loginPassword, cached.offlineCredential.salt);
         if (digest !== cached.offlineCredential.hash) throw new Error("كلمة المرور غير صحيحة.");
         const offlineSession = { ...cached, offline: true }; setLicenseStatus("trial"); setAuth(offlineSession); setLoginPassword("");
@@ -1966,8 +1977,16 @@ export default function HomePage() {
           </section>
           <form className="system-login-card" onSubmit={handleLogin}>
             <h2>تسجيل الدخول</h2><p>نظام إدارة الأعمال — النسخة الإلكترونية</p>
-            {!isDesktopApp && <p className="system-login-account-hint" style={{margin:0,color:"#64748b",fontSize:12,lineHeight:1.7}}>سجّل الدخول بحساب الموقع. حسابات Windows المحلية مستقلة ولا تُستخدم لتسجيل الدخول أونلاين.</p>}
-            {isDesktopApp && loginMode==="local" ? <label className="field">المستخدم المحلي<select className="login-input" value={selectedLocalUser} onChange={e=>setSelectedLocalUser(e.target.value)} disabled={!localUsers.length}><option value="">{localUsers.length ? "اختر المستخدم" : "لا يوجد مدير محلي بعد"}</option>{localUsers.map(user=><option key={user.id} value={user.id}>{user.username} · {user.role==="admin"?"مدير":(user.role||"مستخدم")}</option>)}</select></label> : <label className="field">اسم المستخدم أو البريد الإلكتروني<input className="login-input" type="text" value={loginUsername} onChange={e=>setLoginUsername(e.target.value)} autoComplete="username" required /></label>}
+            {!isDesktopApp && <p className="system-login-account-hint" style={{margin:0,color:"#64748b",fontSize:12,lineHeight:1.7}}>سجّل الدخول بحساب الموقع من قسم الأدمن أو المستخدم. حسابات Windows المحلية مستقلة وتستخدم اسم المستخدم وكلمة المرور فقط.</p>}
+            <div className="system-login-tabs" role="tablist" aria-label="نوع الحساب">
+              <button type="button" role="tab" aria-selected={loginSection === "admin"} className={"erp-action " + (loginSection === "admin" ? "primary" : "secondary")} onClick={() => { setLoginSection("admin"); setLoginError(""); }}>الأدمن</button>
+              <button type="button" role="tab" aria-selected={loginSection === "user"} className={"erp-action " + (loginSection === "user" ? "primary" : "secondary")} onClick={() => { setLoginSection("user"); setLoginError(""); }}>مستخدم</button>
+            </div>
+            {isDesktopApp && loginMode==="local"
+              ? <><label className="field">{loginSection === "admin" ? "اسم مستخدم الأدمن المحلي" : "اسم المستخدم المحلي"}<input className="login-input" type="text" value={loginUsername} onChange={e=>setLoginUsername(e.target.value)} autoComplete="username" required /></label></>
+              : <><label className="field">{loginSection === "admin" ? "اسم مستخدم الأدمن" : "اسم المستخدم"}<input className="login-input" type="text" value={loginUsername} onChange={e=>setLoginUsername(e.target.value)} autoComplete="username" required /></label>
+                {loginSection === "user" && <label className="field">البريد الإلكتروني الموثق<input className="login-input" type="email" value={loginEmail} onChange={e=>setLoginEmail(e.target.value)} autoComplete="email" required /></label>}
+              </>}
             <label className="field">كلمة المرور<input className="login-input" type="password" value={loginPassword} onChange={e=>setLoginPassword(e.target.value)} autoComplete="current-password" required /></label>
             {loginNotice&&<div className="login-success auth-notice" role="status">{loginNotice}</div>}{loginError&&<div className="login-error" role="alert">{loginError}</div>}
             {loginMode==="online"&&loginError.includes("تأكيد بريدك")&&<a className="auth-button-link" href="/verify-email">إعادة إرسال رابط تأكيد الحساب</a>}

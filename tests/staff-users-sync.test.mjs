@@ -35,12 +35,11 @@ test("the local device administrator is excluded from staff credential transfer"
 });
 
 
-test("full replacement sync removes stale staff accounts but preserves owner and admin accounts", () => {
+test("full replacement sync preserves staff accounts created by other offline devices", () => {
   assert.match(syncRoute, /staffUsers\?: Array<Record<string, unknown>>/);
   assert.match(syncRoute, /preparedStaffUsers !== null/);
-  assert.match(syncRoute, /staffCollection\.deleteMany\(/);
-  assert.match(syncRoute, /role: \{ \$nin: \["owner", "admin"\] \}/);
-  assert.match(syncRoute, /shopUserId: \{ \$nin: preparedStaffUsers\.map/);
+  assert.doesNotMatch(syncRoute, /staffCollection\.deleteMany\(/);
+  assert.match(syncRoute, /Absence from one offline device is not a deletion request/);
   assert.match(syncRoute, /session\.withTransaction/);
 });
 
@@ -52,7 +51,9 @@ test("Windows sends the full staff-user list when it is the sync source", () => 
 
 test("website login does not offer or require a browser-local account", () => {
   assert.doesNotMatch(page, />دخول كمستخدم<\/button>/);
-  assert.match(page, /سجّل الدخول بحساب الموقع/);
+  assert.match(page, /سجّل الدخول بحساب الموقع من قسم الأدمن أو المستخدم/);
+  assert.match(page, /loginSection === "admin"/);
+  assert.match(page, /loginSection === "user"/);
 });
 
 test("user page permission selection supports select-all and clear-all", () => {
@@ -88,6 +89,16 @@ test("Windows snapshot replacement scopes duplicate checks to its tenant and upd
 
 test("website login cannot enter the Windows-local authentication branch", () => {
   assert.match(page, /if \(isDesktopApp && loginMode === "local"\)/);
-  assert.match(page, /isDesktopApp && loginMode==="local" \?/);
+  assert.match(page, /isDesktopApp && loginMode === "local"/);
   assert.match(page, /يلزم الاتصال بالإنترنت لتسجيل الدخول إلى الموقع/);
+});
+
+
+test("online staff login requires a verified email and keeps admin and user identities separate", () => {
+  const login = readFileSync(new URL("../app/api/auth/login/route.ts", import.meta.url), "utf8");
+  assert.match(page, /loginSection === "admin"/);
+  assert.match(page, /loginSection === "user"/);
+  assert.match(login, /loginType === "user"/);
+  assert.match(login, /emailVerified !== true/);
+  assert.match(login, /حساب الإدارة يجب أن يدخل من قسم الأدمن/);
 });

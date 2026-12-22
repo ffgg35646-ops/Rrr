@@ -5434,7 +5434,20 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!["all", "category", "item"].includes(scope) || (scope === "category" && !state.categories.includes(String(input.targetId || ""))) || (scope === "item" && !state.items.some(item => item.id === String(input.targetId || "")))) throw new Error("نطاق قاعدة العمولة غير صحيح.");
       const branchId = String(input.branchId || "");
       if (branchId && !state.branches.some(branch => branch.id === branchId && !branch.off)) throw new Error("فرع قاعدة العمولة غير نشط.");
-      const clean = { ...input, id: String(input.id || operation.id), name: String(input.name).trim().slice(0, 120), value, scope, branchId, priority: Math.max(1, Math.trunc(Number(input.priority) || 10)), active: input.active !== false, createdAt: String(input.createdAt || opDate) };
+      const beneficiaryType = String(input.beneficiaryType || "seller");
+      if (!["seller", "employee", "representative", "broker"].includes(beneficiaryType)) throw new Error("نوع مستفيد العمولة غير صحيح.");
+      const beneficiaryId = String(input.beneficiaryId || "");
+      let beneficiaryName = String(input.beneficiaryName || "").trim();
+      if (beneficiaryType === "seller") {
+        const sellerBeneficiary = state.sellers.find(person => person.id === beneficiaryId && !person.off);
+        if (!sellerBeneficiary) throw new Error("مستفيد عمولة البائع يجب أن يكون بائعًا مسجلًا ونشطًا، وليس عميلًا.");
+        beneficiaryName = String(sellerBeneficiary.n || "بائع");
+      } else if (beneficiaryType === "employee") {
+        const employeeBeneficiary = state.hrms.employees.find(person => person.id === beneficiaryId && person.isSeller === true && person.status !== "موقوف");
+        if (!employeeBeneficiary) throw new Error("مستفيد عمولة الموظف يجب أن يكون موظفًا نشطًا ومحددًا كبائع.");
+        beneficiaryName = String(employeeBeneficiary.name || employeeBeneficiary.code || "موظف بائع");
+      }
+      const clean = { ...input, beneficiaryType, beneficiaryId, beneficiaryName, id: String(input.id || operation.id), name: String(input.name).trim().slice(0, 120), value, scope, branchId, priority: Math.max(1, Math.trunc(Number(input.priority) || 10)), active: input.active !== false, createdAt: String(input.createdAt || opDate) };
       const preferences = state.systemSettings.preferences || {};
       const commissionConfig = preferences.commissions && typeof preferences.commissions === "object" ? preferences.commissions as Record<string, unknown> : {};
       const rules = Array.isArray(commissionConfig.rules) ? commissionConfig.rules as Array<Record<string, unknown>> : [];
@@ -5483,8 +5496,29 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!treasury) throw new Error("اختر خزينة أو حسابًا بنكيًا نشطًا يسمح بالصرف ويتوافق مع نوع الحساب.");
       const grouped = new Map<string, { name: string; amount: number; ids: string[] }>();
       selected.forEach(entry => {
-        const key = String(entry.beneficiaryId || entry.beneficiaryName || "beneficiary");
-        const group = grouped.get(key) || { name: String(entry.beneficiaryName || "مستفيد"), amount: 0, ids: [] };
+        const type = String(entry.beneficiaryType || (entry.ruleSnapshot as Record<string, unknown> | undefined)?.beneficiaryType || "seller");
+        let beneficiaryId = String(entry.beneficiaryId || "");
+        let beneficiaryName = String(entry.beneficiaryName || "مستفيد");
+        if (type === "seller") {
+          const configuredSeller = state.sellers.find(person => person.id === beneficiaryId && !person.off);
+          const invoiceSeller = state.sellers.find(person => person.id === String(entry.sellerId || "") && !person.off);
+          const employeeSeller = state.hrms.employees.find(person => person.id === String(entry.sellerId || "") && person.isSeller === true && person.status !== "موقوف");
+          const seller = configuredSeller || invoiceSeller;
+          if (seller) { beneficiaryId = seller.id; beneficiaryName = String(seller.n || "بائع"); }
+          else if (employeeSeller) { beneficiaryId = employeeSeller.id; beneficiaryName = String(employeeSeller.name || employeeSeller.code || "موظف بائع"); }
+          else throw new Error("لا يمكن صرف العمولة باسم العميل؛ لم يتم العثور على البائع المسجل في الفاتورة.");
+        } else if (type === "employee") {
+          const configuredEmployee = state.hrms.employees.find(person => person.id === beneficiaryId && person.isSeller === true && person.status !== "موقوف");
+          const invoiceSeller = state.sellers.find(person => person.id === String(entry.sellerId || ""));
+          const linkedEmployee = invoiceSeller?.employeeId ? state.hrms.employees.find(person => person.id === invoiceSeller.employeeId && person.isSeller === true && person.status !== "موقوف") : undefined;
+          const employee = configuredEmployee || linkedEmployee;
+          if (!employee) throw new Error("لا يمكن صرف عمولة الموظف قبل ربطها بموظف بائع نشط.");
+          beneficiaryId = employee.id; beneficiaryName = String(employee.name || employee.code || "موظف بائع");
+        }
+        entry.beneficiaryId = beneficiaryId;
+        entry.beneficiaryName = beneficiaryName;
+        const key = beneficiaryId || beneficiaryName || "beneficiary";
+        const group = grouped.get(key) || { name: beneficiaryName, amount: 0, ids: [] };
         group.amount = Math.round((group.amount + Number(entry.accruedAmount ?? entry.amount)) * 100) / 100;
         group.ids.push(String(entry.id));
         grouped.set(key, group);
@@ -5522,10 +5556,13 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (selected.length !== ids.length || selected.some(entry => entry.status !== "معتمدة" || Number(entry.accruedAmount ?? entry.amount) <= 0 || entry.payoutExpenseId || entry.payrollId)) throw new Error("العمولات يجب أن تكون معتمدة وغير مسوّاة مسبقًا.");
       const groups = new Map<string, { employee: Record<string, unknown>; amount: number; entries: string[] }>();
       selected.forEach(entry => {
-        const beneficiaryId = String(entry.beneficiaryId || "");
-        const seller = state.sellers.find(person => person.id === beneficiaryId);
-        const employee = state.hrms.employees.find(person => person.id === beneficiaryId || Boolean(seller?.employeeId && person.id === seller.employeeId));
-        if (!employee) throw new Error("إضافة العمولة للراتب متاحة لمستفيد مسجل كموظف فقط.");
+        const type = String(entry.beneficiaryType || (entry.ruleSnapshot as Record<string, unknown> | undefined)?.beneficiaryType || "seller");
+        const configuredId = String(entry.beneficiaryId || "");
+        const seller = state.sellers.find(person => person.id === configuredId) || state.sellers.find(person => person.id === String(entry.sellerId || ""));
+        const directEmployee = state.hrms.employees.find(person => person.id === configuredId && person.isSeller === true && person.status !== "موقوف");
+        const linkedEmployee = seller?.employeeId ? state.hrms.employees.find(person => person.id === seller.employeeId && person.isSeller === true && person.status !== "موقوف") : undefined;
+        const employee = type === "employee" ? directEmployee || linkedEmployee : state.hrms.employees.find(person => person.id === String(entry.sellerId || "") && person.isSeller === true && person.status !== "موقوف") || linkedEmployee;
+        if (!employee) throw new Error("إضافة العمولة للراتب متاحة لمستفيد مسجل كموظف بائع فقط.");
         const group = groups.get(employee.id) || { employee: employee as Record<string, unknown>, amount: 0, entries: [] };
         group.amount = Math.round((group.amount + Number(entry.accruedAmount ?? entry.amount)) * 100) / 100;
         group.entries.push(String(entry.id));
@@ -6667,9 +6704,18 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
             });
             if (accrualAt === "sale") commissionAmount = accruedAmount;
           }
+          const ruleBeneficiaryType = String(rule.beneficiaryType || "seller");
+          const ruleBeneficiaryId = String(rule.beneficiaryId || "");
+          const ruleSeller = state.sellers.find(person => person.id === ruleBeneficiaryId);
+          const ruleEmployee = state.hrms.employees.find(person => person.id === ruleBeneficiaryId);
+          const resolvedBeneficiaryName = ruleBeneficiaryType === "seller"
+            ? String(ruleSeller?.n || seller?.n || "بائع")
+            : ruleBeneficiaryType === "employee"
+              ? String(ruleEmployee?.name || ruleEmployee?.code || "موظف بائع")
+              : String(rule.beneficiaryName || "مستفيد");
           entries.unshift({ id: "commission:" + cleanDoc.id + ":" + ruleId, invoiceId: cleanDoc.id, invoiceCode: String(cleanDoc.code || cleanDoc.id),
-            date: cleanDoc.date, branchId, sellerId: String(cleanDoc.sellerId || ""), beneficiaryType: String(rule.beneficiaryType || "seller"),
-            beneficiaryId: String(rule.beneficiaryId || ""), beneficiaryName: String(rule.beneficiaryName || seller?.n || "مستفيد"),
+            date: cleanDoc.date, branchId, sellerId: String(cleanDoc.sellerId || ""), beneficiaryType: ruleBeneficiaryType,
+            beneficiaryId: ruleBeneficiaryId, beneficiaryName: resolvedBeneficiaryName,
             ruleId, ruleName: String(rule.name || "عمولة"), ruleSnapshot: { ...rule }, baseAmount: roundCommission(base), invoiceNetAmount: roundCommission(netBeforeTax),
             originalAmount: commissionAmount, amount: commissionAmount, accruedAmount,
             status: accruedAmount > 0 ? "مستحقة" : "معلقة", kind: "sale", accrualAt });

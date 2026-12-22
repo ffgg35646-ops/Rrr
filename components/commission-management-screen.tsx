@@ -55,8 +55,24 @@ export default function CommissionManagementScreen({ snapshot, onCommit, selecte
   }, [snapshot.sellers, snapshot.hrms?.employees]);
   const set = (key: keyof Rule, value: unknown) => setDraft(old => ({ ...old, [key]: value }));
   const selectedPerson = people.find(x => x.id === draft.beneficiaryId);
+  const resolvedBeneficiary = (entry: Entry) => {
+    const type = String(entry.beneficiaryType || entry.ruleSnapshot?.beneficiaryType || "seller");
+    const configuredId = String(entry.beneficiaryId || "");
+    if (type === "seller") {
+      const seller = snapshot.sellers.find(person => person.id === configuredId) || snapshot.sellers.find(person => person.id === String(entry.sellerId || ""));
+      if (seller) return { id: seller.id, name: String(seller.n || "بائع") };
+      const employee = (snapshot.hrms?.employees || []).find(person => person.id === String(entry.sellerId || "") && person.isSeller === true);
+      if (employee) return { id: employee.id, name: String(employee.name || employee.code || "موظف بائع") };
+    } else if (type === "employee") {
+      const seller = snapshot.sellers.find(person => person.id === String(entry.sellerId || ""));
+      const employee = (snapshot.hrms?.employees || []).find(person => person.id === configuredId && person.isSeller === true) ||
+        (seller?.employeeId ? (snapshot.hrms?.employees || []).find(person => person.id === seller.employeeId && person.isSeller === true) : undefined);
+      if (employee) return { id: employee.id, name: String(employee.name || employee.code || "موظف بائع") };
+    }
+    return { id: configuredId, name: String(entry.beneficiaryName || "مستفيد") };
+  };
   const filtered = entries.filter(entry => (!from || entry.date >= from) && (!to || entry.date <= to) &&
-    (branch === "all" || entry.branchId === branch) && (beneficiary === "all" || entry.beneficiaryId === beneficiary) &&
+    (branch === "all" || entry.branchId === branch) && (beneficiary === "all" || resolvedBeneficiary(entry).id === beneficiary) &&
     (status === "all" || entry.status === status));
   const eligible = entries.filter(entry => selected.includes(entry.id) && entry.status === "معتمدة" && Number(entry.accruedAmount || entry.amount) > 0);
   const totalSelected = round(eligible.reduce((sum, entry) => sum + Number(entry.accruedAmount || entry.amount), 0));
@@ -108,7 +124,7 @@ export default function CommissionManagementScreen({ snapshot, onCommit, selecte
         setSelected([]);
     }
   };
-  const beneficiaries = Array.from(new Map(entries.map(x => [x.beneficiaryId, x.beneficiaryName])).entries());
+  const beneficiaries = Array.from(new Map(entries.map(entry => { const person = resolvedBeneficiary(entry); return [person.id, person.name]; })).entries());
   const scopeLabel = (rule: Rule) => rule.scope === "all" ? "كل الأصناف" : rule.scope === "category" ? "قسم: " + (snapshot.categories.includes(rule.targetId) ? rule.targetId : "قسم محذوف") : "صنف: " + (snapshot.items.find(x => x.id === rule.targetId)?.n || "صنف محذوف");
   const ruleLabel = (rule: Rule) => ({ sale_percent: "نسبة من صافي البيع", profit_percent: "نسبة من الربح", fixed_item: "مبلغ ثابت للقطعة", fixed_invoice: "مبلغ ثابت للفاتورة" }[rule.calcType]);
   const totals = {
@@ -158,7 +174,7 @@ export default function CommissionManagementScreen({ snapshot, onCommit, selecte
           <label className="erp-field"><span>البائع / المستفيد</span><select value={beneficiary} onChange={e => setBeneficiary(e.target.value)}><option value="all">الكل</option>{beneficiaries.map(([id,name]) => <option key={id} value={id}>{name}</option>)}</select></label>
           <label className="erp-field"><span>الحالة</span><select value={status} onChange={e => setStatus(e.target.value)}><option value="all">كل الحالات</option>{["معلقة","مستحقة","معتمدة","مدفوعة","مضافة للراتب","مخصومة من مستحق لاحق","ملغاة"].map(x => <option key={x}>{x}</option>)}</select></label>
         </div>
-        <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>المستفيد</th><th>رقم الفاتورة</th><th>التاريخ</th><th>قيمة البيع الصافية</th><th>القاعدة</th><th>العمولة</th><th>الحالة</th></tr></thead><tbody>{filtered.map(entry => <tr key={entry.id}><td>{entry.beneficiaryName}</td><td>{entry.invoiceCode || (entry.kind === "return" ? "تسوية مرتجع" : "—")}</td><td>{entry.date}</td><td>{fmt(Number(entry.invoiceNetAmount ?? entry.baseAmount))}</td><td>{entry.ruleName}</td><td>{fmt(entry.kind === "return" ? Number((entry as Entry & { originalAmount?: number }).originalAmount ?? entry.amount) : entry.amount)}</td><td>{entry.status}</td></tr>)}{!filtered.length && <tr><td colSpan={7} className="erp-empty">لا توجد عمولات مطابقة للفلاتر المحددة.</td></tr>}</tbody></table></div>
+        <div className="erp-table-wrap"><table className="erp-table"><thead><tr><th>المستفيد</th><th>رقم الفاتورة</th><th>التاريخ</th><th>قيمة البيع الصافية</th><th>القاعدة</th><th>العمولة</th><th>الحالة</th></tr></thead><tbody>{filtered.map(entry => <tr key={entry.id}><td>{resolvedBeneficiary(entry).name}</td><td>{entry.invoiceCode || (entry.kind === "return" ? "تسوية مرتجع" : "—")}</td><td>{entry.date}</td><td>{fmt(Number(entry.invoiceNetAmount ?? entry.baseAmount))}</td><td>{entry.ruleName}</td><td>{fmt(entry.kind === "return" ? Number((entry as Entry & { originalAmount?: number }).originalAmount ?? entry.amount) : entry.amount)}</td><td>{entry.status}</td></tr>)}{!filtered.length && <tr><td colSpan={7} className="erp-empty">لا توجد عمولات مطابقة للفلاتر المحددة.</td></tr>}</tbody></table></div>
       </section>
     </>}
     {tab === "payout" && <section className="erp-panel">

@@ -132,9 +132,16 @@ export async function POST(request: Request) {
     const duplicateConditions: Record<string, unknown>[] = [{ username }, { email: username.toLowerCase() }];
     if (email) duplicateConditions.push({ email });
     const duplicate = await users.findOne({
+      accountId: access.session.accountId,
+      storeId: access.session.storeId,
       $or: duplicateConditions,
       ...(existing?._id ? { _id: { $ne: existing._id } } : {})
     });
+    const emailOwner = email ? await users.findOne({
+      email,
+      ...(existing?._id ? { _id: { $ne: existing._id } } : {})
+    }) : null;
+    if (emailOwner) return NextResponse.json({ error: "البريد الإلكتروني مرتبط بحساب آخر." }, { status: 409 });
     if (duplicate) return NextResponse.json({ error: "اسم المستخدم أو البريد الإلكتروني مرتبط بحساب آخر." }, { status: 409 });
     if (employeeId) {
       const duplicateEmployee = await users.findOne({ accountId: access.session.accountId, storeId: access.session.storeId, employeeId, ...(existing?._id ? { _id: { $ne: existing._id } } : {}) });
@@ -160,7 +167,10 @@ export async function POST(request: Request) {
       ...(employeeId ? { employeeId } : {}),
       disabledByEmployeeStatus: false,
       ...(accountAdmin ? { businessDomainKey: accountAdmin.businessDomainKey, businessDomainName: accountAdmin.businessDomainName || "" } : {}),
-      active: body.active !== false, emailVerified: true, updatedAt: new Date()
+      active: body.active !== false,
+      // Preserve verification only for the same previously verified address.
+      emailVerified: Boolean(existing?.emailVerified === true && email && String(existing.email || "").trim().toLowerCase() === email),
+      updatedAt: new Date()
     };
     if (password) {
       const salt = newPasswordSalt();

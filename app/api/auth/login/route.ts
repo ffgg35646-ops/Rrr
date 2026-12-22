@@ -8,11 +8,13 @@ export const runtime = "nodejs";
 export async function POST(request: Request) {
   let diagnosticStage = "request";
   try {
-    const body = await request.json().catch(() => ({})) as { username?: string; password?: string; deviceId?: string };
+    const body = await request.json().catch(() => ({})) as { username?: string; email?: string; password?: string; loginType?: "admin" | "user"; deviceId?: string };
     const username = String(body.username || "").trim();
+    const email = String(body.email || "").trim().toLowerCase();
+    const loginType = body.loginType === "user" ? "user" : "admin";
     const password = String(body.password || "");
-    if (!username || !password || username.length > 80 || password.length > 256) {
-      return NextResponse.json({ error: "اكتب اسم المستخدم وكلمة المرور بشكل صحيح." }, { status: 400 });
+    if (!username || !password || username.length > 80 || password.length > 256 || (loginType === "user" && (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)))) {
+      return NextResponse.json({ error: loginType === "user" ? "اكتب البريد الإلكتروني واسم المستخدم وكلمة المرور بشكل صحيح." : "اكتب اسم مستخدم الأدمن وكلمة المرور بشكل صحيح." }, { status: 400 });
     }
 
     diagnosticStage = "database_config";
@@ -43,7 +45,9 @@ export async function POST(request: Request) {
 
     diagnosticStage = "user_lookup";
     const users = db.collection("users");
-    let user = await users.findOne({ $or: [{ username }, { email: username.toLowerCase() }] });
+    let user = loginType === "user"
+      ? await users.findOne({ username, email })
+      : await users.findOne({ username });
 
     if (!user && process.env.ADMIN_USERNAME === username && process.env.ADMIN_PASSWORD) {
       if (password !== process.env.ADMIN_PASSWORD) {
@@ -63,6 +67,9 @@ export async function POST(request: Request) {
     if (user?.active === false) return NextResponse.json(
       { error: "تم إيقاف هذا الحساب. تواصل مع مدير المنشأة." }, { status: 403 }
     );
+    const isAdminAccount = ["owner", "admin", "مالك", "المالك", "مدير النظام"].includes(String(user?.role || "").trim().toLowerCase());
+    if (user && loginType === "admin" && !isAdminAccount) return NextResponse.json({ error: "قسم الأدمن مخصص لحسابات الإدارة فقط." }, { status: 403 });
+    if (user && loginType === "user" && isAdminAccount) return NextResponse.json({ error: "حساب الإدارة يجب أن يدخل من قسم الأدمن." }, { status: 403 });
 
     if (!user || typeof user.salt !== "string" || typeof user.passwordHash !== "string") {
       return NextResponse.json({ error: "اسم المستخدم أو كلمة المرور غير صحيحة." }, { status: 401 });
