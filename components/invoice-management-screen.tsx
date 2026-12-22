@@ -93,6 +93,12 @@ export default function InvoiceManagementScreen(props: Props) {
     ...snapshot.sellers.filter((entry) => !entry.off).map(entry => ({ id: entry.id, n: entry.n, branchId: entry.branchId })),
     ...(snapshot.hrms?.employees || []).filter(entry => entry.isSeller === true && entry.status !== "موقوف" && !snapshot.sellers.some(seller => seller.employeeId === entry.id)).map(entry => ({ id: entry.id, n: String(entry.name || entry.code || "موظف"), branchId: entry.branchId || "" }))
   ], [snapshot.sellers, snapshot.hrms?.employees]);
+  const affiliateMarketers = useMemo(() => {
+    const rows = snapshot.businessSystems?.["commerce-operations"]?.["module-08"] || [];
+    return rows.filter((entry) => String(entry.status || "نشط") !== "موقوف")
+      .map((entry) => ({ id: String(entry.id || ""), name: String(entry.name || "") }))
+      .filter((entry) => entry.id && entry.name);
+  }, [snapshot.businessSystems]);
   const rawPreferences = snapshot.systemSettings.preferences || {};
   const salesSettings = rawPreferences.sales && typeof rawPreferences.sales === "object" ? rawPreferences.sales as Record<string, unknown> : {};
   const accountingSettings = rawPreferences.accounting && typeof rawPreferences.accounting === "object" ? rawPreferences.accounting as Record<string, unknown> : {};
@@ -167,6 +173,7 @@ export default function InvoiceManagementScreen(props: Props) {
   const [paymentTreasuryId, setPaymentTreasuryId] = useState("");
   const [paymentValues, setPaymentValues] = useState<[string, string, string]>(["", "", ""]);
   const [sellerId, setSellerId] = useState("");
+  const [marketerId, setMarketerId] = useState("");
   const [newProductOpen, setNewProductOpen] = useState(false);
   const [newProductName, setNewProductName] = useState("");
   const [newProductCode, setNewProductCode] = useState("");
@@ -454,6 +461,7 @@ export default function InvoiceManagementScreen(props: Props) {
     setPaymentTreasuryId("");
     setPaymentValues(["", "", ""]);
     setSellerId("");
+    setMarketerId("");
     setSourceId("");
     setReason("");
     setNotes("");
@@ -514,6 +522,7 @@ export default function InvoiceManagementScreen(props: Props) {
     setPaymentTreasuryId(draft.paymentParts?.find((part) => part.treasuryId)?.treasuryId || "");
     setPaymentValues(draft.paymentParts ? ["0", "1", "2"].map((key) => String(amount(draft.paymentParts?.filter((part) => part.account === Number(key)).reduce((sum, part) => sum + amount(part.amount), 0)))) as [string, string, string] : ["", "", ""]);
     setSellerId(draft.sellerId || "");
+    setMarketerId(draft.marketerId || "");
     setSourceId(draft.refId || "");
     setReason(draft.reason || "");
     setNotes(draft.notes || "");
@@ -571,10 +580,12 @@ export default function InvoiceManagementScreen(props: Props) {
       ? ["0", "1", "2"].map((key) => String(amount(originalPaymentParts.find((part) => part.account === Number(key))?.amount))) as [string, string, string]
       : ["", "", ""]);
     setSellerId(doc.sellerId || "");
+    setMarketerId(doc.marketerId || "");
     setSourceId(doc.refId || "");
     setReason(doc.reason || "");
     setNotes(doc.notes || "");
     setCustomValues(doc.customData || {});
+    setMarketerId(doc.marketerId || "");
     setCostCenterAllocations((doc.costCenterAllocations || []).map((row) => ({ costCenterId: row.costCenterId, percentage: String(row.percentage) })));
     setAttachments(doc.attachments || []);
     setEditorView("edit");
@@ -855,6 +866,7 @@ export default function InvoiceManagementScreen(props: Props) {
       attachments,
       refId: sourceId || null,
       sellerId: sellerId || null,
+      marketerId: marketerId || undefined,
       reason,
       updatedAt: new Date().toISOString()
     };
@@ -938,6 +950,8 @@ export default function InvoiceManagementScreen(props: Props) {
       total,
       refId: isReturn ? sourceId : null,
       sellerId: isSale ? sellerId || null : null,
+      marketerId: isReturn ? (sourceDoc?.marketerId || null) : (isSale ? marketerId || null : null),
+      marketerName: isReturn ? (sourceDoc?.marketerName || null) : (affiliateMarketers.find((entry) => entry.id === marketerId)?.name || null),
       pay: payValue,
       ...(paidParts ? { paymentParts: paidParts } : {}),
       paidAmount: isSale && !isReturn ? paid : (payValue >= 0 ? total : 0),
@@ -1403,6 +1417,7 @@ export default function InvoiceManagementScreen(props: Props) {
           <Field label="تاريخ الاستحقاق"><input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></Field>
           <Field label={counterpartyLabel + " *"}><select value={partyId} onChange={(event) => { setPartyId(event.target.value); if (isReturn) setSourceId(""); }} required><option value="">اختر {counterpartyLabel}</option>{selectableParties.map((party) => <option key={party.id} value={party.id}>{party.n}{party.phone ? " · " + party.phone : ""}</option>)}</select></Field>
           {name === "المبيعات" && <Field label="البائع (منفذ البيع)"><select value={sellerId} onChange={(event) => setSellerId(event.target.value)}><option value="">بدون بائع محدد</option>{sellers.filter(seller => !seller.branchId || seller.branchId === branchId).map(seller => <option key={seller.id} value={seller.id}>{seller.n}</option>)}</select></Field>}
+          {name === "المبيعات" && affiliateMarketers.length > 0 && <Field label="المسوق بالعمولة"><select value={marketerId} onChange={(event) => setMarketerId(event.target.value)}><option value="">بدون مسوق</option>{affiliateMarketers.map((marketer) => <option key={marketer.id} value={marketer.id}>{marketer.name}</option>)}</select></Field>}
           {isReturn && <Field label="الفاتورة الأصلية *"><select value={sourceId} onChange={(event) => chooseSource(event.target.value)} required><option value="">اختر فاتورة أصلية مسجلة</option>{snapshot.docs.filter((doc) => doc.name === (name === "مرتجع مبيعات" ? "المبيعات" : "المشتريات") && doc.status !== "cancelled" && (!partyId || doc.partyId === partyId)).map((doc) => <option key={doc.id} value={doc.id}>{doc.code || doc.id} · {dateLabel(doc.date)} · {formatInvoiceMoney(doc.total)}</option>)}</select></Field>}
         </div>
         <CustomFieldsEditor fields={invoiceCustomFields.map((field) => ({ ...field, required: isReturn ? false : Boolean(field.required) }))} value={customValues} onChange={setCustomValues} position="beforeLines" />
