@@ -136,12 +136,14 @@ export type ApprovalRequest = {
   decidedBy?: string; decidedAt?: string; decisionNote?: string; expenseId?: string;
 };
 export type Voucher = { id: string; code?: string; type: string; partyId: string; branchId?: string; shiftId?: string; parts: number[]; paymentLines?: PaymentPart[]; note: string; date: string; allocations?: Array<{ invoiceId: string; amount: number }>; attachments?: PartyAttachment[]; paymentMethodId?: string; methodName?: string; treasuryId?: string; treasuryName?: string; createdBy?: string; createdAt?: string; cancelledAt?: string; cancelledBy?: string; off?: boolean };
-export type LedgerEntry = { id: string; a: AccountIndex; amount: number; date: string; text: string; branchId?: string };
+export type LedgerEntry = { id: string; a: AccountIndex; amount: number; date: string; text: string; branchId?: string; treasuryId?: string };
 export type CheckRecord = {
   id: string; no: string; partyId: string; branchId?: string; amount: number; due: string;
-  status: "منتظر" | "تم الصرف" | "مرتد"; direction: "in" | "out";
+  status: "منتظر" | "تم الإيداع" | "تم التسليم" | "تم التحصيل" | "تم الصرف" | "مرتد" | "ملغي";
+  direction: "in" | "out"; treasuryId?: string; treasuryName?: string; issueDate?: string;
+  settledAt?: string; settledAccount?: number; statusHistory?: Array<{ status: string; date: string; note?: string }>;
 };
-export type BankMatch = { id: string; date: string; statement: number; book: number };
+export type BankMatch = { id: string; date: string; statement: number; book: number; treasuryId?: string; treasuryName?: string };
 export type StockMovement = { id: string; date: string; type: string; itemId: string; variantId?: string; branchId: string; quantity: number; unitCost: number; note: string; sourceDocumentId?: string };
 export type PartyMovement = { id: string; date: string; partyId: string; branchId?: string; type: string; amount: number; after: number };
 export type BusinessPartner = { id: string; name: string; phone?: string; branchId: string; notes?: string; createdAt: string; updatedAt?: string; off?: boolean };
@@ -641,7 +643,7 @@ function operationBranchId(operation: ShopOperation): string | undefined {
   return branchId || undefined;
 }
 
-function addLedger(state: ShopSnapshot, operation: ShopOperation, account: number, amount: number, text: string, date = today(), branchId?: string) {
+function addLedger(state: ShopSnapshot, operation: ShopOperation, account: number, amount: number, text: string, date = today(), branchId?: string, treasuryId?: string) {
   if (!amount) return;
   state.ledger.unshift({
     id: operation.id + "-ledger-" + account,
@@ -649,7 +651,8 @@ function addLedger(state: ShopSnapshot, operation: ShopOperation, account: numbe
     amount,
     date,
     text,
-    ...((branchId || operationBranchId(operation)) ? { branchId: branchId || operationBranchId(operation) } : {})
+    ...((branchId || operationBranchId(operation)) ? { branchId: branchId || operationBranchId(operation) } : {}),
+    ...(treasuryId ? { treasuryId } : {})
   });
 }
 
@@ -7812,24 +7815,51 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       findParty(state, record.partyId, record.direction === "in" ? 1 : 0);
       if (record.branchId && !state.branches.some((branch) => branch.id === record.branchId && !branch.off)) throw new Error("فرع الشيك غير موجود أو موقوف.");
       if (record.direction !== "in" && record.direction !== "out") throw new Error("اتجاه الشيك غير صحيح.");
-      if (state.checks.some((check) => check.no === String(record.no).trim())) throw new Error("رقم الشيك مسجل من قبل.");
-      state.checks.unshift({ ...record, no: String(record.no).trim(), id: String(record.id || operation.id), amount: Number(record.amount), status: "منتظر" });
+      const treasuryId = String(record.treasuryId || "").trim();
+      const treasury = state.treasuries.find((entry) => entry.id === treasuryId && entry.active && entry.type === "bank");
+      if (!treasury) throw new Error("اختر حسابًا بنكيًا نشطًا للشيك.");
+      if (record.direction === "in" && !treasury.receive) throw new Error("الحساب البنكي المحدد لا يسمح بالإيداع.");
+      if (record.direction === "out" && !treasury.issue) throw new Error("الحساب البنكي المحدد لا يسمح بالصرف.");
+      if (state.checks.some((check) => check.no === String(record.no).trim() && check.treasuryId === treasuryId && check.direction === record.direction && check.status !== "ملغي")) {
+        throw new Error("رقم الشيك مسجل بالفعل على هذا الحساب البنكي.");
+      }
+      const initialStatus = record.direction === "in" ? "منتظر" : "قيد التجهيز";
+      state.checks.unshift({
+        ...record, no: String(record.no).trim(), id: String(record.id || operation.id),
+        amount: Number(record.amount), treasuryId, treasuryName: treasury.name,
+        status: initialStatus, issueDate: String(record.issueDate || today()),
+        statusHistory: [{ status: initialStatus, date: today() }]
+      });
       break;
     }
     case "check.status": {
       const check = state.checks.find((x) => x.id === String(payload.checkId));
-      if (!check || check.status !== "منتظر") throw new Error("الشيك غير موجود أو تمت معالجته.");
+      if (!check) throw new Error("الشيك غير موجود.");
+      if (["مرتد", "ملغي"].includes(check.status)) throw new Error("الشيك مرتد أو ملغي ولا يمكن معالجته مرة أخرى.");
       const party = findParty(state, check.partyId);
-      if (payload.status === "تم الصرف") {
-        const account = Number(payload.account ?? 1);
-        if (!Number.isInteger(account) || account < 0 || account > 2) throw new Error("الحساب غير صحيح.");
+      const treasury = state.treasuries.find((entry) => entry.id === String(check.treasuryId || payload.treasuryId || "") && entry.active && entry.type === "bank");
+      if (!treasury) throw new Error("الحساب البنكي المرتبط بالشيك غير موجود أو موقوف.");
+      const requested = String(payload.status || "");
+      const checkBranchId = String(check.branchId || party.branchId || primaryBranchId(state));
+      const settle = check.direction === "in" ? requested === "تم التحصيل" : requested === "تم الصرف";
+      const intermediate = check.direction === "in" ? requested === "تم الإيداع" : requested === "تم التسليم";
+      if (intermediate) {
+        const allowed = check.direction === "in" ? ["منتظر", "تم الإيداع"] : ["قيد التجهيز", "تم التسليم"];
+        if (!allowed.includes(check.status)) throw new Error("لا يمكن تغيير حالة الشيك من حالته الحالية.");
+        check.status = requested as CheckRecord["status"];
+        check.statusHistory = [...(check.statusHistory || []), { status: requested, date: today() }];
+        break;
+      }
+      if (settle) {
+        const allowed = check.direction === "in" ? ["منتظر", "تم الإيداع"] : ["قيد التجهيز", "تم التسليم"];
+        if (!allowed.includes(check.status)) throw new Error("لا يمكن تسوية الشيك من حالته الحالية.");
+        const account: AccountIndex = 1;
         const sign = check.direction === "in" ? 1 : -1;
-        if (sign < 0 && check.amount > state.balances[account]) throw new Error("الرصيد لا يكفي لصرف الشيك.");
+        if (sign < 0 && check.amount > state.balances[account]) throw new Error("الرصيد البنكي الإجمالي لا يكفي لصرف الشيك.");
         state.balances[account] += sign * check.amount;
-        const checkBranchId = String(check.branchId || party.branchId || primaryBranchId(state));
         changePartyBalance(state, party, checkBranchId, -check.amount);
-        addPartyMovement(state, operation, party, -check.amount, "صرف / تحصيل شيك " + check.no, today(), checkBranchId);
-        const cashCode = cashAccountCode(state, account);
+        addPartyMovement(state, operation, party, -check.amount, (check.direction === "in" ? "تحصيل" : "صرف") + " شيك " + check.no, today(), checkBranchId);
+        const cashCode = treasury.code;
         const partyCode = check.direction === "in"
           ? (ensureFinanceAccount(state, "12", "المخزون والمدينون", "1"), ensureFinanceAccount(state, "1202", "العملاء", "12").code)
           : (ensureFinanceAccount(state, "21", "الموردون والالتزامات", "2"), ensureFinanceAccount(state, "2101", "الموردون", "21").code);
@@ -7837,19 +7867,50 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           ? [{ account: cashCode, note: "تحصيل شيك " + check.no, debit: check.amount, credit: 0 }, { account: partyCode, note: "تخفيض رصيد العميل بالشيك " + check.no, debit: 0, credit: check.amount }]
           : [{ account: partyCode, note: "سداد المورد بالشيك " + check.no, debit: check.amount, credit: 0 }, { account: cashCode, note: "صرف شيك " + check.no, debit: 0, credit: check.amount }];
         appendBalancedJournal(state, { id: "check-journal:" + check.id, no: "CHK-" + check.no, date: today(), branchId: checkBranchId, description: "تسوية شيك " + check.no, source: "شيك", lines: checkLines, total: check.amount, status: "تمت", createdAt: opDate, sourceDocumentId: check.id, autoGenerated: true });
-        addLedger(state, operation, account, sign * check.amount, "شيك " + check.no, today(), checkBranchId);
-        check.status = "تم الصرف";
-      } else if (payload.status === "مرتد") check.status = "مرتد";
-      else throw new Error("حالة الشيك غير صحيحة.");
+        addLedger(state, operation, account, sign * check.amount, "شيك " + check.no, today(), checkBranchId, treasury.id);
+        check.status = requested as CheckRecord["status"];
+        check.settledAt = today();
+        check.settledAccount = account;
+        check.statusHistory = [...(check.statusHistory || []), { status: requested, date: today() }];
+        break;
+      }
+      if (requested === "مرتد") {
+        if (check.settledAt) {
+          const account: AccountIndex = 1;
+          const sign = check.direction === "in" ? -1 : 1;
+          if (sign < 0 && check.amount > state.balances[account]) throw new Error("لا يمكن عكس تحصيل الشيك؛ رصيد البنك الإجمالي غير كافٍ.");
+          state.balances[account] += sign * check.amount;
+          changePartyBalance(state, party, checkBranchId, check.amount);
+          addPartyMovement(state, operation, party, check.amount, "عكس تسوية شيك مرتد " + check.no, today(), checkBranchId);
+          const customerOrSupplier = check.direction === "in"
+            ? (ensureFinanceAccount(state, "12", "المخزون والمدينون", "1"), ensureFinanceAccount(state, "1202", "العملاء", "12").code)
+            : (ensureFinanceAccount(state, "21", "الموردون والالتزامات", "2"), ensureFinanceAccount(state, "2101", "الموردون", "21").code);
+          const reversalLines: JournalLine[] = check.direction === "in"
+            ? [{ account: customerOrSupplier, note: "إعادة مديونية العميل لارتداد الشيك " + check.no, debit: check.amount, credit: 0 }, { account: treasury.code, note: "عكس تحصيل شيك مرتد " + check.no, debit: 0, credit: check.amount }]
+            : [{ account: treasury.code, note: "عكس صرف شيك مرتد " + check.no, debit: check.amount, credit: 0 }, { account: customerOrSupplier, note: "إعادة مديونية المورد لارتداد الشيك " + check.no, debit: 0, credit: check.amount }];
+          appendBalancedJournal(state, { id: "check-reversal:" + operation.id, no: "CHK-REV-" + check.no, date: today(), branchId: checkBranchId, description: "عكس تسوية شيك مرتد " + check.no, source: "عكس شيك", lines: reversalLines, total: check.amount, status: "تمت", createdAt: opDate, sourceDocumentId: check.id, autoGenerated: true, reversalOf: "check-journal:" + check.id });
+          addLedger(state, operation, account, sign * check.amount, "عكس تسوية شيك مرتد " + check.no, today(), checkBranchId, treasury.id);
+        }
+        check.status = "مرتد";
+      } else if (requested === "ملغي") {
+        if (check.settledAt) throw new Error("لا يمكن إلغاء شيك تمت تسويته؛ استخدم حالة مرتد لعكس التسوية.");
+        check.status = "ملغي";
+      } else {
+        throw new Error("حالة الشيك لا تتوافق مع اتجاهه.");
+      }
+      check.statusHistory = [...(check.statusHistory || []), { status: check.status, date: today() }];
       break;
     }
     case "bank.match": {
       const date = String(payload.date || "");
       const statement = Number(payload.statement);
-      if (!date || !Number.isFinite(statement)) throw new Error("أدخل تاريخ المطابقة ورصيد الكشف.");
-      const later = totalOf(state.ledger.filter((x) => x.a === 1 && x.date > date), (x) => x.amount);
-      const book = state.balances[1] - later;
-      state.matches.unshift({ id: operation.id, date, statement, book });
+      const treasuryId = String(payload.treasuryId || "");
+      const treasury = state.treasuries.find((entry) => entry.id === treasuryId && entry.active && entry.type === "bank");
+      if (!date || !Number.isFinite(statement) || !treasury) throw new Error("اختر الحساب البنكي وأدخل تاريخ المطابقة ورصيد الكشف.");
+      const book = Math.round(totalOf(state.journalEntries.filter((entry) => entry.status === "تمت" && entry.date <= date), (entry) =>
+        totalOf(entry.lines.filter((line) => line.account === treasury.code), (line) => Number(line.debit || 0) - Number(line.credit || 0))
+      ) * 100) / 100;
+      state.matches.unshift({ id: operation.id, date, statement, book, treasuryId: treasury.id, treasuryName: treasury.name });
       break;
     }
     default:
