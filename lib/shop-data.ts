@@ -2225,6 +2225,11 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!state.financeAccounts.some((a) => a.code === String(input.code) && a.active && !state.financeAccounts.some((child) => child.parent === a.code && child.active))) throw new Error("اربط الخزنة بحساب تفصيلي نشط.");
       if (!state.branches.some((b) => b.id === input.branchId && !b.off)) throw new Error("اختر فرعًا نشطًا.");
       const type = input.type === "bank" ? "bank" as const : input.type === "wallet" ? "wallet" as const : "cash" as const;
+      const category = input.category || (type === "bank" ? "bank" : type === "wallet" ? "wallet" : "cash");
+      const requiresDedicatedTreasuryAccount = category === "pos" || category === "employee";
+      if (state.treasuries.some((treasury) => treasury.id !== String(input.id || operation.id) && treasury.active && treasury.code === String(input.code) && (requiresDedicatedTreasuryAccount || treasury.category === "pos" || treasury.category === "employee"))) {
+        throw new Error("صندوق نقاط البيع وعهدة الموظف يحتاج كل منهما حسابًا محاسبيًا تفصيليًا مستقلًا؛ اختر كود حساب غير مستخدم.");
+      }
       const requestedBranchIds = Array.isArray(input.branchIds) ? Array.from(new Set(input.branchIds.map(String).filter(Boolean))) : [];
       const branchIds = type === "bank" ? (requestedBranchIds.length ? requestedBranchIds : [input.branchId]) : [input.branchId];
       if (!branchIds.length || branchIds.some((branchId) => !state.branches.some((branch) => branch.id === branchId && !branch.off))) throw new Error("حدد فروعًا نشطة وصحيحة للحساب البنكي.");
