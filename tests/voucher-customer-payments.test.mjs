@@ -449,7 +449,7 @@ test("wallet payment method routes customer receipts to the wallet ledger and re
       }],
       paymentMethodId: "wallet-method", methodName: "محفظة إلكترونية",
       treasuryId: "wallet-receipts", treasuryName: "محفظة التحصيل",
-      date: "2026-12-16", allocations: [{ invoiceId: "payment-sale-invoice", amount: 30 }]
+      date: "2026-12-16", allocations: [{ invoiceId: "payment-sale-invoice", amount: 20 }]
     }
   }, "wallet-customer-receipt"));
   assert.equal(state.balances[2], 530);
