@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const route = readFileSync(new URL("../app/api/staff-users/sync/route.ts", import.meta.url), "utf8");
+const syncRoute = readFileSync(new URL("../app/api/sync/route.ts", import.meta.url), "utf8");
 const page = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
 
 test("staff credential sync is restricted to the linked owner/device tenant", () => {
@@ -21,7 +22,8 @@ test("staff sync transfers only salted password hashes, never plaintext password
 });
 
 test("Windows uploads local staff credentials and downloads online staff credentials", () => {
-  assert.match(page, /fetch\("\/api\/staff-users\/sync",\s*\{\s*method: "POST"/);
+  assert.match(page, /mode: "replace", snapshot: outgoing/);
+  assert.match(page, /staffUsers \? \{ staffUsers \} : \{\}/);
   assert.match(page, /fetch\("\/api\/staff-users\/sync", \{ headers: syncHeaders \}\)/);
   assert.match(page, /db\.localUsers\.put\(\{/);
   assert.match(page, /remoteUsername: ""/);
@@ -34,16 +36,16 @@ test("the local device administrator is excluded from staff credential transfer"
 
 
 test("full replacement sync removes stale staff accounts but preserves owner and admin accounts", () => {
-  assert.match(route, /replace\?: boolean/);
-  assert.match(route, /if \(replace\)/);
-  assert.match(route, /collection\.deleteMany\(/);
-  assert.match(route, /role: \{ \$nin: \["owner", "admin"\] \}/);
-  assert.match(route, /shopUserId: \{ \$nin: keepIds \}/);
-  assert.match(route, /session\.withTransaction/);
+  assert.match(syncRoute, /staffUsers\?: Array<Record<string, unknown>>/);
+  assert.match(syncRoute, /preparedStaffUsers !== null/);
+  assert.match(syncRoute, /staffCollection\.deleteMany\(/);
+  assert.match(syncRoute, /role: \{ \$nin: \["owner", "admin"\] \}/);
+  assert.match(syncRoute, /shopUserId: \{ \$nin: preparedStaffUsers\.map/);
+  assert.match(syncRoute, /session\.withTransaction/);
 });
 
 test("Windows sends the full staff-user list when it is the sync source", () => {
-  assert.match(page, /users: localStaff, replace: true/);
+  assert.match(page, /const staffUsers = session\.localUser && session\.deviceOwner/);
   assert.match(page, /counterpartReplacedSnapshot/);
   assert.match(page, /remoteStaffIds\.has\(user\.id\)/);
 });
