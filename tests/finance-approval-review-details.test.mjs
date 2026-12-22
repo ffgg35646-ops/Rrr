@@ -20,7 +20,8 @@ test("expense approval queue exposes the full information needed for a decision"
 
 
 test("financial approvals provide creation shortcuts and status history", () => {
-  const approvalStart = component.indexOf('{tab === "requisitions" && <>');
+  const financeStart = component.indexOf("function FinanceAccountingScreen()");
+  const approvalStart = component.indexOf('{tab === "requisitions" && <>', financeStart);
   const journalStart = component.indexOf('<Panel title="طلبات اعتماد القيود المحاسبية"', approvalStart);
   const block = approvalStart >= 0 ? component.slice(approvalStart, component.indexOf('{tab === "centers" && <>', approvalStart)) : "";
   assert.ok(block, "financial approvals tab exists");
