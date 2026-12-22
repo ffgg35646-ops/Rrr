@@ -7300,6 +7300,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const [accountParent, setAccountParent] = useState("");
     const [editingAccount, setEditingAccount] = useState("");
     const [treasuryName, setTreasuryName] = useState("");
+    const [editingTreasuryId, setEditingTreasuryId] = useState("");
     const [treasuryCode, setTreasuryCode] = useState("1101");
     const [treasuryType, setTreasuryType] = useState<"cash" | "bank" | "wallet">("cash");
     const [treasuryCategory, setTreasuryCategory] = useState<"cash" | "bank" | "wallet" | "employee" | "pos">("cash");
@@ -7504,8 +7505,19 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       event.preventDefault();
       const assignedBranches = treasuryType === "bank" ? treasuryBranches : [treasuryBranch];
       if (!assignedBranches.length) return feedback("حدد فرعًا واحدًا على الأقل لإتاحة الحساب البنكي.", "error");
-      if (!(await run("finance.treasury.save", { treasury: { id: makeId(), name: treasuryName, code: treasuryCode, type: treasuryType, category: treasuryCategory, branchId: assignedBranches[0], branchIds: assignedBranches, receive: treasuryReceive, issue: treasuryIssue, active: true } }))) return;
-      setTreasuryName("");
+      if (!(await run("finance.treasury.save", { treasury: { id: editingTreasuryId || makeId(), name: treasuryName, code: treasuryCode, type: treasuryType, category: treasuryCategory, branchId: assignedBranches[0], branchIds: assignedBranches, receive: treasuryReceive, issue: treasuryIssue, active: true } }))) return;
+      setTreasuryName(""); setEditingTreasuryId("");
+    };
+    const editTreasury = (treasury: ShopSnapshot["treasuries"][number]) => {
+      const category = (treasury.category || (treasury.type === "bank" ? "bank" : treasury.type === "wallet" ? "wallet" : "cash")) as "cash" | "bank" | "wallet" | "employee" | "pos";
+      setEditingTreasuryId(treasury.id); setTreasuryName(treasury.name); setTreasuryCode(treasury.code);
+      setTreasuryType(treasury.type); setTreasuryCategory(category); setTreasuryTab(category);
+      setTreasuryBranch(treasury.branchId); setTreasuryBranches(treasury.branchIds?.length ? treasury.branchIds : [treasury.branchId]);
+      setTreasuryReceive(treasury.receive); setTreasuryIssue(treasury.issue);
+    };
+    const clearTreasuryForm = () => {
+      setEditingTreasuryId(""); setTreasuryName(""); setTreasuryCode(treasuryCategory === "wallet" ? "1103" : treasuryCategory === "bank" ? "1102" : "1101");
+      setTreasuryReceive(true); setTreasuryIssue(true);
     };
     const saveCenter = async (event: FormEvent) => {
       event.preventDefault();
@@ -7729,9 +7741,9 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
             <Field label="قسم الخزينة / الصندوق"><SelectInput value={treasuryCategory} onChange={(e) => { const category = e.target.value as "cash" | "bank" | "wallet" | "employee" | "pos"; setTreasuryTab(category); setTreasuryCategory(category); setTreasuryType(category === "bank" ? "bank" : category === "wallet" ? "wallet" : "cash"); setTreasuryCode(category === "wallet" ? "1103" : category === "bank" ? "1102" : "1101"); }}><option value="cash">خزينة نقدية</option><option value="bank">حساب بنكي</option><option value="wallet">محفظة إلكترونية</option><option value="employee">عهدة موظف</option><option value="pos">صندوق نقطة بيع</option></SelectInput></Field>
             <Field label="الحساب المحاسبي"><SelectInput value={treasuryCode} onChange={(e) => setTreasuryCode(e.target.value)}>{leafAccounts.map((a) => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</SelectInput></Field>
             {treasuryType === "bank" ? <div className="erp-field" style={{gridColumn:"1 / -1",display:"grid",gap:8}}><b>الفروع المسموح لها باستخدام الحساب البنكي</b>{activeBranches.map((branch)=><label key={branch.id} className="erp-finance-check"><input type="checkbox" checked={treasuryBranches.includes(branch.id)} onChange={(event)=>setTreasuryBranches(old=>event.target.checked?Array.from(new Set([...old,branch.id])):old.filter(id=>id!==branch.id))}/>{branch.n}</label>)}</div> : <Field label="الفرع"><SelectInput value={treasuryBranch} onChange={(e) => setTreasuryBranch(e.target.value)}>{activeBranches.map((b) => <option key={b.id} value={b.id}>{b.n}</option>)}</SelectInput></Field>}<label className="erp-finance-check"><input type="checkbox" checked={treasuryReceive} onChange={(e) => setTreasuryReceive(e.target.checked)} /> أذونات الاستلام</label><label className="erp-finance-check"><input type="checkbox" checked={treasuryIssue} onChange={(e) => setTreasuryIssue(e.target.checked)} /> أذونات الصرف</label>
-            <div className="erp-form-actions"><Action type="submit">إضافة خزنة / بنك</Action></div>
+            <div className="erp-form-actions"><Action type="submit">{editingTreasuryId ? "حفظ تعديل الخزينة" : "إضافة خزنة / بنك"}</Action>{editingTreasuryId && <Action type="button" kind="secondary" onClick={clearTreasuryForm}>إلغاء التعديل</Action>}</div>
           </form>
-          <DataTable headers={["الاسم", "القسم", "الحساب", "الفروع المتاحة", "الرصيد", "الصلاحيات"]}>{(snapshot.treasuries || []).filter((t) => (t.category || (t.type === "bank" ? "bank" : t.type === "wallet" ? "wallet" : "cash")) === treasuryTab).map((t) => <tr key={t.id}><td>{t.name}</td><td>{t.category === "employee" ? "عهدة موظف" : t.category === "pos" ? "صندوق نقطة بيع" : t.type === "wallet" ? "محفظة إلكترونية" : t.type === "bank" ? "حساب بنكي" : "خزينة نقدية"}</td><td>{t.code}</td><td>{(t.type === "bank" && t.branchIds?.length ? t.branchIds : [t.branchId]).map((id)=>snapshot.branches.find((b)=>b.id===id)?.n).filter(Boolean).join("، ") || "—"}</td><td>{fmt(accountBalance(t.code))}</td><td>{t.receive ? "استلام" : ""} {t.issue ? "صرف" : ""}</td></tr>)}{!(snapshot.treasuries || []).some((t) => (t.category || (t.type === "bank" ? "bank" : t.type === "wallet" ? "wallet" : "cash")) === treasuryTab) && <Empty>{treasuryTab === "pos" ? "لا توجد صناديق نقاط بيع بعد. أضف صندوقًا هنا بحساب مستقل، ثم اربطه بجهاز من إعدادات نقاط البيع." : treasuryTab === "employee" ? "لا توجد عهد موظفين بعد. أضف عهدة باسم الموظف واربطها بحساب مستقل وحدد الفرع وأذونات الاستلام والصرف." : "لا توجد سجلات في هذا القسم."}</Empty>}</DataTable>
+          <DataTable headers={["الاسم", "القسم", "الحساب", "الفروع المتاحة", "الرصيد", "الصلاحيات", "إجراءات"]}>{(snapshot.treasuries || []).filter((t) => (t.category || (t.type === "bank" ? "bank" : t.type === "wallet" ? "wallet" : "cash")) === treasuryTab).map((t) => <tr key={t.id}><td>{t.name}</td><td>{t.category === "employee" ? "عهدة موظف" : t.category === "pos" ? "صندوق نقطة بيع" : t.type === "wallet" ? "محفظة إلكترونية" : t.type === "bank" ? "حساب بنكي" : "خزينة نقدية"}</td><td>{t.code}</td><td>{(t.type === "bank" && t.branchIds?.length ? t.branchIds : [t.branchId]).map((id)=>snapshot.branches.find((b)=>b.id===id)?.n).filter(Boolean).join("، ") || "—"}</td><td>{fmt(accountBalance(t.code))}</td><td>{t.receive ? "استلام" : ""} {t.issue ? "صرف" : ""}</td><td><Action type="button" kind="secondary" onClick={() => editTreasury(t)}>تعديل / نقل للقسم الصحيح</Action></td></tr>)}{!(snapshot.treasuries || []).some((t) => (t.category || (t.type === "bank" ? "bank" : t.type === "wallet" ? "wallet" : "cash")) === treasuryTab) && <Empty>{treasuryTab === "pos" ? "لا توجد صناديق نقاط بيع بعد. أضف صندوقًا هنا بحساب مستقل، ثم اربطه بجهاز من إعدادات نقاط البيع." : treasuryTab === "employee" ? "لا توجد عهد موظفين بعد. أضف عهدة باسم الموظف واربطها بحساب مستقل وحدد الفرع وأذونات الاستلام والصرف." : "لا توجد سجلات في هذا القسم."}</Empty>}</DataTable>
         </>}
         {tab === "requisitions" && <DataTable headers={["رقم القيد", "البيان", "المبلغ", "التاريخ", "الإجراء"]}>
           {(snapshot.journalEntries || []).filter((entry) => entry.status === "معلق").map((entry) => <tr key={entry.id}><td>{entry.no}</td><td>{entry.description}</td><td>{fmt(entry.total)}</td><td>{dateText(entry.date)}</td><td><Action onClick={() => run("finance.entry.status", { entryId: entry.id, status: "تمت" })}>اعتماد</Action> <Action kind="danger" onClick={() => run("finance.entry.status", { entryId: entry.id, status: "مرفوض" })}>رفض</Action></td></tr>)}
