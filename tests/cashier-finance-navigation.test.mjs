@@ -105,7 +105,7 @@ test("finance ledger navigation uses the actual detailed account statement page 
 
 test("customer and supplier payment forms auto-select the only eligible treasury", () => {
   assert.match(workspace, /selectedTreasuryOptions\.length === 1 \? selectedTreasuryOptions\[0\] : undefined/);
-  assert.match(workspace, /selectedSupplierTreasuryOptions/);
+  assert.match(workspace, /const selectedSupplierTreasury = supplierTreasuryOptions\.find/);
   assert.match(workspace, /supplierTreasuryOptions\.length === 1 \? supplierTreasuryOptions\[0\] : undefined/);
   assert.match(workspace, /value=\{treasuryId\} onChange=\{\(event\) => setTreasuryId\(event\.target\.value\)\}/);
   assert.match(workspace, /value=\{supplierTreasuryId\} onChange=\{\(event\) => setSupplierTreasuryId\(event\.target\.value\)\}/);
