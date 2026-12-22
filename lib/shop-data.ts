@@ -608,14 +608,14 @@ function recalculate(state: ShopSnapshot) {
 
 function addTransaction(state: ShopSnapshot, operation: ShopOperation, type: string, note: string, account: number, amount: number, createdAt = operation.createdAt || nowIso()) {
   const payload = operation.payload && typeof operation.payload === "object" ? operation.payload : {};
-  const nested = [payload.invoice, payload.voucher, payload.expense, payload.entry, payload.record, payload.document]
+  const nested = [payload.invoice, payload.doc, payload.voucher, payload.expense, payload.entry, payload.record, payload.document, payload.treasury]
     .find((value) => value && typeof value === "object") as Record<string, unknown> | undefined;
   const paymentParts = [payload.paymentParts, payload.paymentLines, nested?.paymentParts, nested?.paymentLines]
     .find(Array.isArray) as Array<Record<string, unknown>> | undefined;
   const treasuryId = String(payload.treasuryId || payload.posTreasuryId || nested?.treasuryId || paymentParts?.find((part) => part.treasuryId)?.treasuryId || "");
   const treasury = state.treasuries.find((entry) => entry.id === treasuryId);
   const transactionDate = String(payload.date || nested?.date || createdAt || operation.createdAt || nowIso());
-  const normalizedDate = /^\\d{4}-\\d{2}-\\d{2}$/.test(transactionDate) ? transactionDate + "T12:00:00.000Z" : transactionDate;
+  const normalizedDate = /^\d{4}-\d{2}-\d{2}$/.test(transactionDate) ? transactionDate + "T12:00:00.000Z" : transactionDate;
   const operationalOnly = /(مخزني|مخزون|توالف|جرد|كمية)/.test(type);
   state.transactions.unshift({
     id: operation.id,
