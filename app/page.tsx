@@ -765,6 +765,7 @@ export default function HomePage() {
           "x-rrr-client-id": deviceId,
           "x-rrr-sync-purpose": "passive-pull"
         };
+        let remoteStaffIds = new Set<string>();
         if (session.localUser && session.deviceOwner) {
           const staffResponse = await fetch("/api/staff-users/sync", { headers: syncHeaders });
           const staffData = await staffResponse.json();
@@ -774,7 +775,7 @@ export default function HomePage() {
             passwordHash: string; active: boolean; createdAt: string; updatedAt: string;
             fullName?: string; email?: string; phone?: string; pages?: Record<string, boolean>; branchIds?: string[]; employeeId?: string; employeeStatusDisabled?: boolean;
           }> : [];
-          const remoteStaffIds = new Set(remoteStaff.map(user => user.id));
+          remoteStaffIds = new Set(remoteStaff.map(user => user.id));
           const remoteResetVersion = Number(staffData.resetVersion || 0);
           const localResetVersion = Number((await db.kv.get("dataResetVersion"))?.value || 0);
           await db.transaction("rw", db.localUsers, async () => {
