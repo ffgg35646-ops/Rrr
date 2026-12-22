@@ -3105,7 +3105,6 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const confirmSale = async () => {
       if (!cart.lines.length || !customer) return feedback("أضف منتجاتًا واختر العميل.", "error");
       if (!activeShift) return feedback("افتح وردية للكاشير في الفرع المحدد قبل تسجيل البيع.", "error");
-      const commissionPreferences = preferences.commissions && typeof preferences.commissions === "object" ? preferences.commissions as { rules?: Array<{ active?: boolean; beneficiaryType?: string }> } : {};
       if (requireSellerOnSales && !cart.sellerId) return feedback("حدد البائع قبل إتمام البيع حسب إعدادات المبيعات.", "error");
       if (total <= 0) return feedback("إجمالي الفاتورة يجب أن يكون أكبر من صفر.", "error");
       if (!canApplyInvoiceDiscount && cart.discount > 0) return feedback("خصم الفاتورة معطل حسب إعدادات المبيعات.", "error");
