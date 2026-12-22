@@ -4636,7 +4636,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       ]},
       { key: "accounting", label: "المحاسبة", reports: [
         { key: "balance_sheet", label: "الميزانية العمومية" }, { key: "income_statement", label: "قائمة الدخل" },
-        { key: "trial_balance", label: "ميزان المراجعة" }, { key: "account_ledger", label: "حساب الأستاذ" },
+        { key: "trial_balance", label: "ميزان المراجعة" }, { key: "account_ledger", label: "كشف حركة حساب" },
         { key: "tax_report", label: "تقرير الضرائب" }
       ]},
       { key: "salesPurchases", label: "المبيعات والمشتريات", reports: [
@@ -4757,7 +4757,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const supplierAgingRows = buildAgingRows(0, "المشتريات");
     const hrReport = report.startsWith("hr_");
     const titleMap: Record<string,string> = {
-      balance_sheet:"الميزانية العمومية", income_statement:"قائمة الدخل", account_ledger:"حساب الأستاذ", client_ledger:"كشف حساب العميل",
+      balance_sheet:"الميزانية العمومية", income_statement:"قائمة الدخل", account_ledger:"كشف حركة حساب", client_ledger:"كشف حساب العميل",
       client_aging:"أعمار ديون العملاء", supplier_aging:"أعمار ديون الموردين", supplier_ledger:"كشف حساب المورد",
       inventory_movement:"حركة المخزون التفصيلية", inventory_detailed:"تقييم المخزون (تفصيلي)",
       inventory_summary:"تقييم المخزون (ملخص)", trial_balance:"ميزان المراجعة", tax_report:"تقرير الضرائب",
@@ -4833,7 +4833,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       const values=allMovements.filter((entry)=>entry.account===accountCode).sort((a,b)=>a.date.localeCompare(b.date)||a.number.localeCompare(b.number));
       if(!accountCode){
         headers=["الحساب","التاريخ","رقم القيد","المصدر","البيان","مدين","دائن","الرصيد"];
-        rows=<tr><td colSpan={8} className="erp-empty">اختر الحساب لعرض حركات الأستاذ.</td></tr>;
+        rows=<tr><td colSpan={8} className="erp-empty">اختر الحساب لعرض حركاته.</td></tr>;
       }else{
         const cashIndex=cashCodes.indexOf(accountCode);
         const cashOpening=cashIndex>=0&&branchId==="all"?Number(snapshot.balances[cashIndex]||0)-sum((snapshot.ledger||[]).filter((entry)=>entry.a===cashIndex).map((entry)=>entry.amount)):0;
@@ -7496,10 +7496,6 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const [journalFrom, setJournalFrom] = useState("");
     const [journalTo, setJournalTo] = useState("");
     const [journalStatus, setJournalStatus] = useState("all");
-    const [ledgerAccountCode, setLedgerAccountCode] = useState("");
-    const [ledgerFrom, setLedgerFrom] = useState(today().slice(0, 7) + "-01");
-    const [ledgerTo, setLedgerTo] = useState(today());
-    const [ledgerSearch, setLedgerSearch] = useState("");
     const [transactionSearch, setTransactionSearch] = useState("");
     const [transactionType, setTransactionType] = useState("all");
     const [transactionFrom, setTransactionFrom] = useState(today().slice(0, 7) + "-01");
@@ -7515,72 +7511,6 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const transactionPageSize = 15;
     const accounts = snapshot.financeAccounts || [];
     const leafAccounts = accounts.filter((a) => a.active && !accounts.some((child) => child.parent === a.code && child.active));
-    const ledgerAccount = ledgerAccountCode || leafAccounts[0]?.code || accounts.find((account) => account.active)?.code || "";
-    const ledgerAccountCodes = new Set<string>();
-    if (ledgerAccount) {
-      const pendingAccounts = [ledgerAccount];
-      while (pendingAccounts.length) {
-        const current = pendingAccounts.pop() as string;
-        if (ledgerAccountCodes.has(current)) continue;
-        ledgerAccountCodes.add(current);
-        accounts.filter((account) => account.parent === current).forEach((account) => pendingAccounts.push(account.code));
-      }
-    }
-    const cashAccountCodes = ["1101", "1102", "1103"];
-    const selectedCashIndexes = new Set(
-      cashAccountCodes.map((code, index) => ledgerAccountCodes.has(code) ? index : -1).filter((index) => index >= 0)
-    );
-    const cashLedgerMovements = (snapshot.ledger || [])
-      .filter((entry) => selectedCashIndexes.has(entry.a))
-      .map((entry) => {
-        const amount = Number(entry.amount) || 0;
-        return {
-          id: entry.id,
-          no: entry.id.slice(-8),
-          source: "حركة خزينة / بنك",
-          date: entry.date,
-          description: entry.text,
-          account: cashAccountCodes[entry.a],
-          debit: Math.max(0, amount),
-          credit: Math.max(0, -amount)
-        };
-      });
-    const journalMovements = (snapshot.journalEntries || [])
-      .filter((entry) => entry.status === "تمت")
-      .flatMap((entry) => entry.lines.map((line, index) => ({
-        id: entry.id + "-" + index,
-        no: entry.no || entry.id.slice(0, 12),
-        source: entry.source || "قيد يومية",
-        date: entry.date,
-        description: line.note || entry.description,
-        account: line.account,
-        debit: Number(line.debit) || 0,
-        credit: Number(line.credit) || 0
-      })).filter((line) => ledgerAccountCodes.has(line.account) && !cashAccountCodes.includes(line.account)));
-    const ledgerMovements = [...cashLedgerMovements, ...journalMovements]
-      .sort((a, b) => a.date.localeCompare(b.date) || a.no.localeCompare(b.no));
-    const cashBaseBalance = sum(cashAccountCodes.map((code, index) => {
-      if (!ledgerAccountCodes.has(code)) return 0;
-      const recordedMovements = sum((snapshot.ledger || []).filter((entry) => entry.a === index).map((entry) => Number(entry.amount) || 0));
-      return Number(snapshot.balances[index] || 0) - recordedMovements;
-    }));
-    const ledgerOpeningBalance = cashBaseBalance + sum(ledgerMovements
-      .filter((line) => Boolean(ledgerFrom) && line.date < ledgerFrom)
-      .map((line) => line.debit - line.credit));
-    const ledgerPeriodRows = ledgerMovements.filter((line) =>
-      (!ledgerFrom || line.date >= ledgerFrom) && (!ledgerTo || line.date <= ledgerTo));
-    let ledgerRunningBalance = ledgerOpeningBalance;
-    const ledgerRows = ledgerPeriodRows.map((line) => {
-      ledgerRunningBalance += line.debit - line.credit;
-      return { ...line, balance: ledgerRunningBalance };
-    });
-    const visibleLedgerRows = ledgerRows.filter((line) =>
-      !ledgerSearch.trim() || [line.no, line.source, line.date, line.description, line.account]
-        .join(" ").toLowerCase().includes(ledgerSearch.trim().toLowerCase()));
-    const ledgerDebitTotal = sum(ledgerPeriodRows.map((line) => line.debit));
-    const ledgerCreditTotal = sum(ledgerPeriodRows.map((line) => line.credit));
-    const ledgerClosingBalance = ledgerOpeningBalance + ledgerDebitTotal - ledgerCreditTotal;
-    const accountsForLedger = accounts.filter((account) => account.active);
     const transactionTypes = Array.from(new Set((snapshot.transactions || []).map((entry) => String(entry.type || "")).filter(Boolean)));
     const filteredTransactions = (snapshot.transactions || [])
       .filter((entry) => {
@@ -7735,7 +7665,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       <tr><td><span style={{ paddingInlineStart: depth * 18 }}>{a.code} · {a.name}</span></td><td>{fmt(accountBalance(a.code))}</td><td>{a.active ? "نشط" : "موقوف"}</td><td><Action kind="secondary" onClick={() => setStatementCode(a.code)}>كشف</Action> <Action kind="secondary" onClick={() => { setEditingAccount(a.code); setAccountCode(a.code); setAccountName(a.name); setAccountParent(a.parent); setTab("accounts"); }}>تعديل</Action> <Action kind="danger" onClick={() => run("finance.account.delete", { code: a.code })}>حذف</Action></td></tr>
       {treeRows(a.code, depth + 1)}
     </Fragment>);
-    const nav = [["transactions", "المعاملات المالية"], ["requisitions", "الأذونات المالية"], ["treasuries", "الخزائن"], ["ledger", "تقرير حساب الأستاذ"], ["journal", "قيود اليومية"], ["accounts", "شجرة الحسابات"], ["centers", "مراكز التكلفة"], ["periods", "الفترات المغلقة"]];
+    const nav = [["transactions", "المعاملات المالية"], ["requisitions", "الأذونات المالية"], ["treasuries", "الخزائن"], ["journal", "قيود اليومية"], ["accounts", "شجرة الحسابات"], ["centers", "مراكز التكلفة"], ["periods", "الفترات المغلقة"]];
     const financeRole = String(userRole || authSession?.user.role || "").trim().toLowerCase();
     const canReopenAccountingPeriod = ["owner", "admin", "manager", "مالك", "المالك", "مدير", "مدير النظام"].includes(financeRole) ||
       Boolean(authSession?.deviceOwner && !authSession.remoteStaff);
@@ -7920,28 +7850,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
             {!(snapshot.accountingPeriods || []).length && <Empty>لا توجد فترات مغلقة.</Empty>}
           </DataTable>
         </>}
-        {tab === "ledger" && <Panel title={"تقرير حساب الأستاذ · " + (accounts.find((account) => account.code === ledgerAccount)?.name || "الحساب غير محدد")} hint="حركات الخزينة والبنوك من سجل النقدية، وبقية الحسابات من القيود المرحلة، دون تكرار حركة النقدية مرتين.">
-          <div className="erp-form-grid">
-            <Field label="الحساب"><SelectInput value={ledgerAccount} onChange={(event) => setLedgerAccountCode(event.target.value)}><option value="">اختر حسابًا</option>{accountsForLedger.map((account) => <option key={account.code} value={account.code}>{account.code} · {account.name}</option>)}</SelectInput></Field>
-            <Field label="من تاريخ"><TextInput type="date" value={ledgerFrom} onChange={(event) => setLedgerFrom(event.target.value)} /></Field>
-            <Field label="إلى تاريخ"><TextInput type="date" value={ledgerTo} onChange={(event) => setLedgerTo(event.target.value)} /></Field>
-            <Field label="بحث في القيود"><TextInput value={ledgerSearch} onChange={(event) => setLedgerSearch(event.target.value)} placeholder="رقم القيد أو المصدر أو البيان" /></Field>
-          </div>
-          <SummaryCards items={[
-            ["الرصيد السابق", fmt(ledgerOpeningBalance)],
-            ["إجمالي المدين", fmt(ledgerDebitTotal)],
-            ["إجمالي الدائن", fmt(ledgerCreditTotal)],
-            ["الرصيد حتى نهاية الفترة", fmt(ledgerClosingBalance)]
-          ]} />
-          <DataTable headers={["قيد اليومية", "المصدر", "التاريخ", "الوصف", "مدين", "دائن", "الرصيد"]}>
-            {visibleLedgerRows.map((line) => <tr key={line.id}>
-              <td>{line.no}</td><td>{line.source}</td><td>{dateText(line.date)}</td><td>{line.description || "—"}</td>
-              <td>{fmt(line.debit)}</td><td>{fmt(line.credit)}</td><td><b>{fmt(line.balance)}</b></td>
-            </tr>)}
-            {!visibleLedgerRows.length && <Empty>لا توجد قيود مرحلة على الحساب خلال الفترة المحددة.</Empty>}
-          </DataTable>
-          {!accountsForLedger.length && <p className="erp-muted">أضف حسابًا نشطًا في شجرة الحسابات أولًا حتى يظهر كشف الأستاذ.</p>}
-        </Panel>}
+
       </Panel>
       {messageBox()}
     </>;
