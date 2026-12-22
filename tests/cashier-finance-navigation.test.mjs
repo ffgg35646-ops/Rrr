@@ -34,6 +34,13 @@ test("refresh restores the current page for the signed-in user and business doma
   assert.match(app, /sessionStorage\.getItem\(activePageStorageKey\)/);
   assert.match(app, /sessionStorage\.setItem\(activePageStorageKey, activePage\)/);
 });
+test("each treasury has an individual movement register and shared legacy codes are flagged", () => {
+  assert.match(workspace, /selectedTreasuryTransactions = selectedTreasuryLedger/);
+  assert.match(workspace, /سجل الحركات/);
+  assert.match(workspace, /تنبيه: كود الحساب مشترك/);
+  assert.match(shopData, /لا يمكن مشاركة كود الحساب بين أكثر من خزينة/);
+  assert.match(shopData, /treasuryId: expense\.treasuryId, treasuryName: expense\.treasuryName/);
+});
 test("finance screens share one workspace frame and closed-period UI supports manager reopening", () => {
   assert.match(workspace, /function FinanceWorkspaceFrame/);
   assert.match(workspace, /<FinanceWorkspaceFrame title=\{pageLabel \|\| page\}/);
