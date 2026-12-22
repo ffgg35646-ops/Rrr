@@ -233,6 +233,22 @@ test("cost centers validate allocation totals, protect active descendants, and r
   );
 
   assert.throws(
+    () => applyShopOperation(state, op("rounding-cost-allocation", "finance.entry.save", {
+      entry: {
+        id: "rounding-cost-allocation", no: "JE-CC-ROUNDING", date: "2026-12-19",
+        description: "نسبة ناقصة بسبب التقريب", status: "تمت",
+        lines: [
+          { account: "5101", debit: 100, credit: 0, costCenterAllocations: [
+            { costCenterId: "center-root", percentage: 99.99 }
+          ] },
+          { account: "2101", debit: 0, credit: 100 }
+        ]
+      }
+    })),
+    /إجمالي نسب تحميل/
+  );
+
+  assert.throws(
     () => applyShopOperation(state, op("invalid-cost-allocation", "finance.entry.save", {
       entry: {
         id: "invalid-cost-allocation", no: "JE-CC-INVALID", date: "2026-12-19",
