@@ -2748,6 +2748,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const [branchId, setBranchId] = useState(selectedBranchId || activeBranches[0]?.id || "");
     const currentUserId = snapshot.users.find(user => String(user.user || "").trim().toLocaleLowerCase() === String(username || "").trim().toLocaleLowerCase())?.id || "";
     const currentSellerId = activeSellers.find(person => {
+      if (person.branchId && person.branchId !== branchId) return false;
       const seller = snapshot.sellers.find(entry => entry.id === person.id);
       if (seller) return String(seller.user || "").trim().toLocaleLowerCase() === String(username || "").trim().toLocaleLowerCase();
       return (snapshot.hrms?.employees || []).some(employee => employee.id === person.id && employee.userId === currentUserId);
@@ -3103,7 +3104,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       if (!cart.lines.length || !customer) return feedback("أضف منتجاتًا واختر العميل.", "error");
       if (!activeShift) return feedback("افتح وردية للكاشير في الفرع المحدد قبل تسجيل البيع.", "error");
       const commissionPreferences = preferences.commissions && typeof preferences.commissions === "object" ? preferences.commissions as { rules?: Array<{ active?: boolean; beneficiaryType?: string }> } : {};
-      const commissionRequiresSeller = (commissionPreferences.rules || []).some(rule => rule.active !== false && ["seller", "employee"].includes(String(rule.beneficiaryType || "seller")));
+      const commissionRequiresSeller = (commissionPreferences.rules || []).some(rule => rule.active !== false && ["seller", "employee"].includes(String(rule.beneficiaryType || "seller"))) || activeSellers.some(person => Number(person.rate || 0) > 0);
       if (commissionRequiresSeller && !cart.sellerId) return feedback("حدد البائع قبل إتمام البيع حتى تُسجل عمولته.", "error");
       if (total <= 0) return feedback("إجمالي الفاتورة يجب أن يكون أكبر من صفر.", "error");
       if (!canApplyInvoiceDiscount && cart.discount > 0) return feedback("خصم الفاتورة معطل حسب إعدادات المبيعات.", "error");

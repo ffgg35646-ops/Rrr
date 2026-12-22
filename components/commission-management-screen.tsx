@@ -28,7 +28,6 @@ export default function CommissionManagementScreen({ snapshot, onCommit, selecte
   const config = (snapshot.systemSettings.preferences?.commissions || {}) as { rules?: Rule[]; entries?: Entry[] };
   const rules = Array.isArray(config.rules) ? config.rules : [];
   const entries = Array.isArray(config.entries) ? config.entries : [];
-  const [tab, setTab] = useState<"tracking" | "rules" | "payout">("tracking");
   const [showForm, setShowForm] = useState(false);
   const [draft, setDraft] = useState<Partial<Rule>>({ ...emptyRule(), branchId: selectedBranchId });
   const [editingRuleId, setEditingRuleId] = useState("");
@@ -134,11 +133,11 @@ export default function CommissionManagementScreen({ snapshot, onCommit, selecte
   };
   return <div className="space-y-5" dir="rtl">
     <div className="erp-page-title"><div><span>إدارة المستحقات</span><h2>العمولات</h2><small>مين يستحق عمولة، قيمتها، وهل تم صرفها؟</small></div>
-      <button type="button" className="erp-action primary" onClick={() => { setDraft({ ...emptyRule(), branchId: selectedBranchId }); setTierLimit(""); setTierRate(""); setEditingRuleId(""); setShowForm(true); setTab("rules"); }}>إضافة عمولة</button>
+      <button type="button" className="erp-action primary" onClick={() => { setDraft({ ...emptyRule(), branchId: selectedBranchId }); setTierLimit(""); setTierRate(""); setEditingRuleId(""); setShowForm(true);; }}>إضافة عمولة</button>
     </div>
     <div className="flex flex-wrap gap-2">
       <button className={"erp-action " + (tab === "tracking" ? "primary" : "secondary")} onClick={() => setTab("tracking")}>متابعة العمولات</button>
-      <button className={"erp-action " + (tab === "rules" ? "primary" : "secondary")} onClick={() => setTab("rules")}>قواعد العمولات</button>
+      <button className={"erp-action " + (tab === "rules" ? "primary" : "secondary")} onClick={() =>}>قواعد العمولات</button>
       <button className={"erp-action " + (tab === "payout" ? "primary" : "secondary")} onClick={() => setTab("payout")}>الاعتماد والصرف</button>
     </div>
     {message && <div className="erp-message" role="status">{message}</div>}

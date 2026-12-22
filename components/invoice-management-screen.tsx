@@ -97,8 +97,11 @@ export default function InvoiceManagementScreen(props: Props) {
   const currentUserId = snapshot.users.find(user => String(user.user || "").trim().toLocaleLowerCase() === normalizedUsername)?.id || "";
   const defaultSellerId = sellers.find(person => {
     const seller = snapshot.sellers.find(entry => entry.id === person.id);
+    const employee = (snapshot.hrms?.employees || []).find(entry => entry.id === person.id);
+    const personBranch = seller?.branchId || employee?.branchId || "";
+    if (personBranch && personBranch !== (defaultBranchId || branches[0]?.id || "")) return false;
     if (seller) return String(seller.user || "").trim().toLocaleLowerCase() === normalizedUsername;
-    return (snapshot.hrms?.employees || []).some(employee => employee.id === person.id && employee.userId === currentUserId);
+    return Boolean(employee?.userId && employee.userId === currentUserId);
   })?.id || "";
   const affiliateMarketers = useMemo(() => {
     const rows = snapshot.businessSystems?.["commerce-operations"]?.["module-08"] || [];
@@ -890,7 +893,11 @@ export default function InvoiceManagementScreen(props: Props) {
     if (!branchId || !branches.some((entry) => entry.id === branchId)) return tell("اختر فرعًا نشطًا.", true);
     if (!cart.length) return tell("أضف منتجًا واحدًا على الأقل.", true);
     const commissionSettings = rawPreferences.commissions && typeof rawPreferences.commissions === "object" ? rawPreferences.commissions as { rules?: Array<{ active?: boolean; beneficiaryType?: string }> } : {};
-    const requiresSellerForCommission = (commissionSettings.rules || []).some(rule => rule.active !== false && ["seller", "employee"].includes(String(rule.beneficiaryType || "seller")));
+    const requiresSellerForCommission = (commissionSettings.rules || []).some(rule => rule.active !== false && ["seller", "employee"].includes(String(rule.beneficiaryType || "seller"))) || sellers.some(person => {
+      const seller = snapshot.sellers.find(entry => entry.id === person.id);
+      const employee = (snapshot.hrms?.employees || []).find(entry => entry.id === person.id);
+      return Number(seller?.rate ?? employee?.commissionRate ?? 0) > 0;
+    });
     if (name === "المبيعات" && requiresSellerForCommission && !sellerId) return tell("اختر البائع المسؤول عن الفاتورة حتى يتم تسجيل عمولته تلقائيًا.", true);
     if (selectedCostCenterAllocations.length && (!selectedCostCenterAllocations.every((row) => Number.isFinite(row.percentage) && row.percentage > 0 && row.percentage <= 100) || Math.abs(costCenterPercentageTotal - 100) > 0.01)) return tell("يجب أن يساوي إجمالي نسب تحميل مراكز التكلفة 100%.", true);
     if (enableMinimumSalePrice && name === "المبيعات" && cart.some((line) => { const item = itemOf(line); const variant = item?.variants?.find((entry) => entry.id === line.variantId); const minimum = amount(variant?.minimumSalePrice ?? item?.minimumSalePrice); return minimum > 0 && amount(line.p) + 0.0001 < minimum; })) return tell("تحتوي الفاتورة على منتج أقل من الحد الأدنى لسعر البيع المحدد له.", true);
