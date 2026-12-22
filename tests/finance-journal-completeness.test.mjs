@@ -210,3 +210,70 @@ test("cash treasury accounts cannot share a chart-of-accounts code", () => {
   }));
   assert.equal(state.treasuries.filter((entry) => entry.type === "cash").length, 2);
 });
+
+
+test("cost centers validate allocation totals, protect active descendants, and retain used centers", () => {
+  let state = createDefaultSnapshot();
+  state.systemSettings.preferences = { accounting: { enableCostCenters: true } };
+  state = applyShopOperation(state, op("center-root", "finance.center.save", {
+    center: { id: "center-root", code: "CC-001", name: "الإدارة", active: true }
+  }));
+  state = applyShopOperation(state, op("center-child", "finance.center.save", {
+    center: { id: "center-child", code: "CC-002", name: "المبيعات", parentId: "center-root", active: true }
+  }));
+  state = applyShopOperation(state, op("center-grandchild", "finance.center.save", {
+    center: { id: "center-grandchild", code: "CC-003", name: "فرع المبيعات", parentId: "center-child", active: true }
+  }));
+
+  assert.throws(
+    () => applyShopOperation(state, op("disable-root-too-soon", "finance.center.save", {
+      center: { ...state.costCenters.find((center) => center.id === "center-root"), active: false }
+    })),
+    /جميع مراكز التكلفة الفرعية/
+  );
+
+  assert.throws(
+    () => applyShopOperation(state, op("invalid-cost-allocation", "finance.entry.save", {
+      entry: {
+        id: "invalid-cost-allocation", no: "JE-CC-INVALID", date: "2026-12-19",
+        description: "توزيع غير مكتمل", status: "تمت",
+        lines: [
+          { account: "5101", debit: 100, credit: 0, costCenterAllocations: [
+            { costCenterId: "center-root", percentage: 60 },
+            { costCenterId: "center-child", percentage: 30 }
+          ] },
+          { account: "2101", debit: 0, credit: 100 }
+        ]
+      }
+    })),
+    /إجمالي نسب تحميل/
+  );
+
+  state = applyShopOperation(state, op("valid-cost-allocation", "finance.entry.save", {
+    entry: {
+      id: "valid-cost-allocation", no: "JE-CC-VALID", date: "2026-12-19",
+      description: "توزيع صحيح", status: "تمت",
+      lines: [
+        { account: "5101", debit: 100, credit: 0, costCenterAllocations: [
+          { costCenterId: "center-root", percentage: 70 },
+          { costCenterId: "center-child", percentage: 30 }
+        ] },
+        { account: "2101", debit: 0, credit: 100 }
+      ]
+    }
+  }));
+  assert.equal(state.journalEntries.find((entry) => entry.id === "valid-cost-allocation")?.lines[0].costCenterAllocations?.length, 2);
+
+  assert.throws(
+    () => applyShopOperation(state, op("delete-used-cost-center", "finance.center.delete", {
+      centerId: "center-child"
+    })),
+    /لا يمكن حذف مركز تكلفة مستخدم/
+  );
+  assert.throws(
+    () => applyShopOperation(state, op("delete-parent-with-child", "finance.center.delete", {
+      centerId: "center-root"
+    })),
+    /له مراكز فرعية/
+  );
+});
