@@ -148,7 +148,7 @@ export type BusinessPartner = { id: string; name: string; phone?: string; branch
 export type BusinessPartnerMovementLine = { itemId: string; itemName: string; variantId?: string; variantLabel?: string; quantity: number; unitCost: number; quantityAfter?: number };
 export type BusinessPartnerMovement = {
   id: string; partnerId: string; date: string; branchId: string;
-  kind: "بضاعة واردة" | "بضاعة صادرة" | "رصيد افتتاحي لدى الشريك" | "أموال واردة" | "أموال صادرة" | "سداد مورد بواسطة الشريك";
+  kind: "بضاعة واردة" | "بضاعة صادرة" | "رصيد افتتاحي لدى الشريك" | "رصيد افتتاحي نقدي" | "أموال واردة" | "أموال صادرة" | "سداد مورد بواسطة الشريك";
   amount?: number; account?: AccountIndex; supplierPartyId?: string; supplierName?: string; supplierInvoiceRef?: string; lines?: BusinessPartnerMovementLine[];
   note: string; attachments?: PartyAttachment[]; moneyBalanceAfter?: number; createdBy?: string; createdAt: string;
 };
@@ -4967,7 +4967,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date + "T00:00:00"))) throw new Error("تاريخ حركة الشريك غير صحيح.");
       if (state.accountingPeriods.some((period) => date <= period.date)) throw new Error("لا يمكن تسجيل حركة داخل فترة محاسبية مغلقة.");
       const kind = input.kind as BusinessPartnerMovement["kind"];
-      if (!["بضاعة واردة", "بضاعة صادرة", "رصيد افتتاحي لدى الشريك", "أموال واردة", "أموال صادرة", "سداد مورد بواسطة الشريك"].includes(String(kind))) {
+      if (!["بضاعة واردة", "بضاعة صادرة", "رصيد افتتاحي لدى الشريك", "رصيد افتتاحي نقدي", "أموال واردة", "أموال صادرة", "سداد مورد بواسطة الشريك"].includes(String(kind))) {
         throw new Error("نوع حركة الشريك غير صحيح.");
       }
       const movementId = String(input.id || operation.id);
@@ -4981,7 +4981,35 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         throw new Error("إجمالي مرفقات حركة الشريك يتجاوز 5 ميجابايت.");
       }
       const note = String(input.note || "").trim().slice(0, 2000);
-      if (kind === "أموال واردة" || kind === "أموال صادرة") {
+      if (kind === "رصيد افتتاحي نقدي") {
+        const amount = Math.round(Number(input.amount) * 100) / 100;
+        if (!Number.isFinite(amount) || Math.abs(amount) < 0.01) throw new Error("أدخل رصيدًا افتتاحيًا صحيحًا؛ الموجب مستحق للشريك والسالب مستحق للمنشأة.");
+        ensureFinanceAccount(state, "2", "الخصوم", "");
+        ensureFinanceAccount(state, "21", "الموردون والالتزامات", "2");
+        ensureFinanceAccount(state, "2102", "الحساب الجاري للشركاء", "21");
+        ensureFinanceAccount(state, "3", "حقوق الملكية", "");
+        ensureFinanceAccount(state, "39", "أرصدة افتتاحية وتسويات", "3");
+        ensureFinanceAccount(state, "3999", "حساب موازنة الأرصدة الافتتاحية", "39");
+        const previousBalance = state.partnerMovements.filter((row) => row.partnerId === partnerId &&
+          (row.kind === "رصيد افتتاحي نقدي" || row.kind === "أموال واردة" || row.kind === "أموال صادرة" || row.kind === "سداد مورد بواسطة الشريك"))
+          .reduce((sum, row) => sum + (row.kind === "أموال صادرة" ? -Number(row.amount || 0) : Number(row.amount || 0)), 0);
+        appendBalancedJournal(state, {
+          id: "partner-journal:" + movementId, no: "PART-" + movementId.replace(/[^A-Za-z0-9_-]/g, "").slice(-28),
+          date, branchId, description: "رصيد افتتاحي نقدي للشريك " + partner.name + (note ? " · " + note : ""),
+          source: "رصيد افتتاحي شريك",
+          lines: amount > 0
+            ? [{ account: "3999", note: "مقابل الأرصدة الافتتاحية للشريك " + partner.name, debit: amount, credit: 0 },
+               { account: "2102", note: "رصيد مستحق للشريك " + partner.name, debit: 0, credit: amount }]
+            : [{ account: "2102", note: "رصيد مدين على الشريك " + partner.name, debit: Math.abs(amount), credit: 0 },
+               { account: "3999", note: "مقابل الأرصدة الافتتاحية للشريك " + partner.name, debit: 0, credit: Math.abs(amount) }],
+          total: Math.abs(amount), status: "تمت", createdAt: opDate
+        });
+        state.partnerMovements.unshift({
+          id: movementId, partnerId, date, branchId, kind, amount, note, attachments: rawAttachments,
+          moneyBalanceAfter: Math.round((previousBalance + amount) * 100) / 100,
+          createdBy: String(input.createdBy || ""), createdAt: opDate
+        });
+      } else if (kind === "أموال واردة" || kind === "أموال صادرة") {
         const amount = Math.round(Number(input.amount) * 100) / 100;
         const account = Number(input.account);
         requirePositive(amount, "مبلغ حركة الشريك");
@@ -5011,7 +5039,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           status: "تمت", createdAt: opDate
         });
         const previousBalance = state.partnerMovements.filter((row) => row.partnerId === partnerId &&
-          (row.kind === "أموال واردة" || row.kind === "أموال صادرة" || row.kind === "سداد مورد بواسطة الشريك"))
+          (row.kind === "رصيد افتتاحي نقدي" || row.kind === "أموال واردة" || row.kind === "أموال صادرة" || row.kind === "سداد مورد بواسطة الشريك"))
           .reduce((sum, row) => sum + (row.kind === "أموال صادرة" ? -Number(row.amount || 0) : Number(row.amount || 0)), 0);
         state.partnerMovements.unshift({
           id: movementId, partnerId, date, branchId, kind, amount, account: account as AccountIndex,
