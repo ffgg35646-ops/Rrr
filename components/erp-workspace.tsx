@@ -7485,13 +7485,6 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const [centerParentId, setCenterParentId] = useState("");
     const [editingCenterId, setEditingCenterId] = useState("");
     const [centerActive, setCenterActive] = useState(true);
-    const [centerReportId, setCenterReportId] = useState("");
-    const [centerReportFrom, setCenterReportFrom] = useState(today().slice(0,7) + "-01");
-    const [centerReportTo, setCenterReportTo] = useState(today());
-    const [centerReportIncludeChildren, setCenterReportIncludeChildren] = useState(true);
-    const [centerReportView, setCenterReportView] = useState<"activity" | "balanceSheet">("activity");
-    const [centerReportBranchId, setCenterReportBranchId] = useState(selectedBranchId);
-    const [centerReportShowAccounts, setCenterReportShowAccounts] = useState(true);
     const [journalBranchId, setJournalBranchId] = useState(selectedBranchId || activeBranches[0]?.id || "");
     const [periodName, setPeriodName] = useState("");
     const [periodDate, setPeriodDate] = useState(() => {
@@ -7770,56 +7763,6 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       const expense = snapshot.expenses.find((row) => row.id === entry.sourceDocumentId);
       if (expense) return expense.code || expense.id.slice(-8);
       return entry.sourceDocumentId.slice(-8);
-    };
-    const selectedCenter = (snapshot.costCenters || []).find((center) => center.id === centerReportId);
-    const journalBranchForReport = (entry: ShopSnapshot["journalEntries"][number]) => {
-      if (entry.branchId) return entry.branchId;
-      const invoice = snapshot.docs.find((doc) => doc.id === entry.sourceDocumentId);
-      if (invoice?.branchId) return invoice.branchId;
-      const expense = snapshot.expenses.find((row) => row.id === entry.sourceDocumentId);
-      if (expense?.branchId) return expense.branchId;
-      const voucher = snapshot.vouchers.find((row) => row.id === entry.sourceDocumentId);
-      return voucher?.branchId || "";
-    };
-    const centerReportEntries = (snapshot.journalEntries || []).filter((entry) => entry.status === "تمت" && (!centerReportBranchId || journalBranchForReport(entry) === centerReportBranchId));
-    const centerReportIds = (() => {
-      if (!selectedCenter) return new Set<string>();
-      const ids = new Set<string>([selectedCenter.id]);
-      if (centerReportIncludeChildren) {
-        let changed = true;
-        while (changed) {
-          changed = false;
-          (snapshot.costCenters || []).forEach((center) => { if (center.parentId && ids.has(center.parentId) && !ids.has(center.id)) { ids.add(center.id); changed = true; } });
-        }
-      }
-      return ids;
-    })();
-    const centerReportRows = centerReportEntries.filter((entry) => (!centerReportFrom || entry.date >= centerReportFrom) && (!centerReportTo || entry.date <= centerReportTo)).flatMap((entry) => entry.lines.flatMap((line,index) => {
-      const allocations = line.costCenterAllocations?.length ? line.costCenterAllocations : line.costCenterId ? [{costCenterId:line.costCenterId,percentage:100}] : [];
-      return allocations.filter((allocation) => centerReportIds.has(allocation.costCenterId)).map((allocation,allocationIndex) => ({
-        id: entry.id + ":" + index + ":" + allocationIndex, entry, line, percentage: Number(allocation.percentage || 0),
-        debit: Math.round(Number(line.debit || 0) * Number(allocation.percentage || 0)) / 100,
-        credit: Math.round(Number(line.credit || 0) * Number(allocation.percentage || 0)) / 100
-      }));
-    }));
-    const centerReportBalanceRows = centerReportEntries.filter((entry) => !centerReportTo || entry.date <= centerReportTo).flatMap((entry) => entry.lines.flatMap((line,index) => {
-      const allocations = line.costCenterAllocations?.length ? line.costCenterAllocations : line.costCenterId ? [{costCenterId:line.costCenterId,percentage:100}] : [];
-      return allocations.filter((allocation) => centerReportIds.has(allocation.costCenterId)).map((allocation,allocationIndex) => ({ id:entry.id+":bs:"+index+":"+allocationIndex, line, debit:Number(line.debit||0)*Number(allocation.percentage||0)/100, credit:Number(line.credit||0)*Number(allocation.percentage||0)/100 }));
-    }));
-    const centerReportAccounts = Array.from(centerReportBalanceRows.reduce((map,row) => {
-      const current = map.get(row.line.account) || { debit:0, credit:0 };
-      current.debit += row.debit; current.credit += row.credit; map.set(row.line.account,current); return map;
-    }, new Map<string,{debit:number;credit:number}>()).entries()).map(([code,value]) => ({
-      code, name: snapshot.financeAccounts.find((account) => account.code === code)?.name || code,
-      debit: Math.round(value.debit*100)/100, credit: Math.round(value.credit*100)/100, balance: Math.round((value.debit-value.credit)*100)/100
-    })).filter((row) => row.code.startsWith("1") || row.code.startsWith("2") || row.code.startsWith("3")).sort((a,b)=>a.code.localeCompare(b.code));
-    const exportCenterReport = () => {
-      const rows = centerReportView === "activity"
-        ? [centerReportShowAccounts ? ["رقم القيد","المستند","التاريخ","الحساب","البيان","نسبة التحميل","مدين","دائن"] : ["رقم القيد","المستند","التاريخ","البيان","نسبة التحميل","مدين","دائن"], ...centerReportRows.map((row)=>centerReportShowAccounts ? [row.entry.no,journalReference(row.entry),row.entry.date,row.line.account,row.line.note||row.entry.description,row.percentage,row.debit,row.credit] : [row.entry.no,journalReference(row.entry),row.entry.date,row.line.note||row.entry.description,row.percentage,row.debit,row.credit]) ]
-        : [["كود الحساب","الحساب","مدين","دائن","الرصيد"], ...centerReportAccounts.map((row)=>[row.code,row.name,row.debit,row.credit,row.balance])];
-      const csv = "\uFEFF" + rows.map((row)=>row.map((cell)=>'"'+String(cell??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");
-      const url = URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
-      const link = document.createElement("a"); link.href=url; link.download="cost-center-report.csv"; link.click(); URL.revokeObjectURL(url);
     };
     return <>
       <SummaryCards items={[
