@@ -77,3 +77,17 @@ test("automatic sync detects local-user-only changes and performs an initial ful
   assert.match(page, /autoSnapshotSyncVersion/);
   assert.match(page, /staffUsersSyncSignature/);
 });
+
+
+test("Windows snapshot replacement scopes duplicate checks to its tenant and updates legacy staff IDs", () => {
+  assert.match(syncRoute, /accountId: identity\.accountId,\s*storeId,\s*\$or: \[/);
+  assert.match(syncRoute, /ObjectId\.isValid\(id\) \? \[\{ _id: new ObjectId\(id\) \}\]/);
+  assert.match(syncRoute, /existingId\?: ObjectId/);
+  assert.match(syncRoute, /filter: entry\.existingId \?/);
+});
+
+test("website login cannot enter the Windows-local authentication branch", () => {
+  assert.match(page, /if \(isDesktopApp && loginMode === "local"\)/);
+  assert.match(page, /isDesktopApp && loginMode==="local" \?/);
+  assert.match(page, /يلزم الاتصال بالإنترنت لتسجيل الدخول إلى الموقع/);
+});
