@@ -17,3 +17,17 @@ test("expense approval queue exposes the full information needed for a decision"
   assert.match(panel, /download=\{attachment\.name\}/, "attachments can be downloaded");
   assert.match(panel, /taxAmount/, "tax amount is shown separately from the total");
 });
+
+
+test("financial approvals provide creation shortcuts and status history", () => {
+  const approvalStart = component.indexOf('{tab === "requisitions" && <>');
+  const journalStart = component.indexOf('<Panel title="طلبات اعتماد القيود المحاسبية"', approvalStart);
+  const block = approvalStart >= 0 ? component.slice(approvalStart, component.indexOf('{tab === "centers" && <>', approvalStart)) : "";
+  assert.ok(block, "financial approvals tab exists");
+  assert.match(block, /\+ طلب اعتماد مصروف/, "expense requests can be started from their source screen");
+  assert.match(block, /\+ قيد جديد للاعتماد/, "journal approval shortcut opens a pending journal");
+  assert.match(block, /approvalStatusFilter/, "the queue can filter by decision status");
+  assert.match(block, /entry\.requestedBy/, "expense and journal requester identities are visible");
+  assert.match(block, /entry\.decidedBy/, "the reviewer identity is visible");
+  assert.ok(journalStart > approvalStart, "journal approvals remain in the financial approvals centre");
+});
