@@ -7919,7 +7919,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
                   })}
                   {!(snapshot.approvals || []).some((entry) => entry.status === "معلق") && <Empty>لا توجد طلبات مصروفات معلقة.</Empty>}
                 </DataTable>
-              </Panel>
+              </Panel>}
               {canViewJournalApprovals && <Panel title="طلبات اعتماد القيود المحاسبية">
                 <DataTable headers={["رقم القيد", "البيان", "الفرع", "المبلغ", "التاريخ", "الإجراء"]}>
                   {(snapshot.journalEntries || []).filter((entry) => entry.status === "معلق").map((entry) => <tr key={entry.id}>
