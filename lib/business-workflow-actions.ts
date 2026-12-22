@@ -104,6 +104,39 @@ export function getSpecializedWorkflowActions(
     else if (status === "قيد التجهيز") addStatus(["خروج للتوصيل", "خرج للتوصيل"], ["إلغاء الطلب", "ملغي"]);
     else if (status === "خرج للتوصيل") addStatus(["تأكيد التسليم", "تم التسليم"]);
   }
+  if (systemKey === "commerce-operations" && moduleKey === "module-05") {
+    if (status === "جديد") addStatus(["اعتماد الطلب وبدء التجهيز", "قيد التجهيز"], ["إلغاء الطلب", "ملغي"]);
+    else if (status === "قيد التجهيز") addStatus(["تأكيد اكتمال التحضير", "تم التحضير"]);
+    else if (status === "تم التحضير") addStatus(["اعتماد المراجعة", "تمت المراجعة"]);
+    else if (status === "تمت المراجعة") addStatus(["تسليم للمندوب/شركة الشحن", "خرج للتسليم"]);
+    else if (status === "خرج للتسليم") addStatus(["تأكيد التسليم", "تم التسليم"], ["تسجيل تعذر التسليم", "تعذر التسليم"]);
+  }
+  if (systemKey === "commerce-operations" && moduleKey === "module-06" && status === "مسودة") {
+    addStatus(["إرسال للمراجعة", "مراجعة"]);
+  }
+  if (systemKey === "commerce-operations" && moduleKey === "module-06" && status === "مراجعة") {
+    addStatus(["اعتماد التسوية", "معتمدة"]);
+  }
+  if (systemKey === "commerce-operations" && moduleKey === "module-07" && status === "مسودة") {
+    addStatus(["إرسال للمراجعة", "مراجعة"]);
+  }
+  if (systemKey === "commerce-operations" && moduleKey === "module-07" && status === "مراجعة") {
+    addStatus(["اعتماد التسوية", "معتمدة"]);
+  }
+  if (systemKey === "commerce-operations" && moduleKey === "module-10" && status === "مستحقة") {
+    addStatus(["اعتماد العمولة", "معتمدة"]);
+  }
+  if (systemKey === "commerce-operations" && moduleKey === "module-10" && status === "معتمدة") {
+    addStatus(["تسجيل صرف العمولة", "مدفوعة"]);
+  }
+  if (systemKey === "commerce-operations" && moduleKey === "module-16") {
+    if (status === "جديدة") addStatus(["بدء متابعة الشكوى", "قيد المتابعة"]);
+    else if (status === "قيد المتابعة") addStatus(["انتظار رد العميل", "بانتظار العميل"], ["تأكيد حل الشكوى", "تم الحل"]);
+    else if (status === "بانتظار العميل") addStatus(["تأكيد إغلاق الشكوى", "مغلقة"]);
+  }
+  if (systemKey === "commerce-operations" && moduleKey === "module-17" && status === "مطلوبة") {
+    addStatus(["تسجيل إتمام المتابعة", "تمت"], ["تعذر الوصول للعميل", "لم يتم الرد"]);
+  }
   if (systemKey === "restaurant" && moduleKey === "module-06") {
     if (status === "انتظار") addStatus(["بدء التحضير", "قيد التحضير"]);
     else if (status === "قيد التحضير") addStatus(["الطلب جاهز", "جاهز"]);
