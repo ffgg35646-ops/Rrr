@@ -196,7 +196,7 @@ test("financial requesters cannot decide their own requests and rejection requir
   const snapshot = createDefaultSnapshot();
   snapshot.approvals = [{
     id: "self-expense", kind: "مصروف", category: "تشغيل", amount: 25, account: 0,
-    note: "", requestedBy: "branch-staff", requestedAt: at, status: "معلق",
+    note: "", requestedBy: "branch-staff", requestedAt: "2026-12-22T08:00:00.000Z", status: "معلق",
     branchId: "branch-main"
   }];
   assert.throws(() => applyShopOperation(snapshot, operation("approval.decide", {
