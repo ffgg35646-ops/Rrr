@@ -205,6 +205,7 @@ test("supplier receipt voucher increases the treasury and supplier balance with 
 
 test("wallet treasury posts expenses to the wallet balance and its dedicated ledger account", () => {
   let state = expenseState();
+  state.balances[2] = 200;
   state = applyShopOperation(state, op("wallet-treasury-create", "finance.treasury.save", {
     treasury: {
       id: "wallet-main", name: "المحفظة الإلكترونية", code: "1103",
@@ -218,7 +219,7 @@ test("wallet treasury posts expenses to the wallet balance and its dedicated led
     date: "2026-12-19", payer: "الإدارة", paymentMethod: "محفظة إلكترونية"
   }));
   const journal = state.journalEntries.find((entry) => entry.id === "expense-journal:wallet-expense");
-  assert.equal(state.balances[2], -35);
+  assert.equal(state.balances[2], 165);
   assert.equal(state.expenses[0].treasuryId, "wallet-main");
   assert.ok(journal.lines.some((line) => line.account === "1103" && line.credit === 35));
   assert.ok(journal.lines.some((line) => line.account === "5101" && line.debit === 35));
