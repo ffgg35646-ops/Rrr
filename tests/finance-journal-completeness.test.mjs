@@ -127,7 +127,7 @@ test("closed accounting periods explain the blocking period and reopening only t
       description: "قيد بعد إعادة الفتح", source: "يدوي", status: "تمت",
       lines: [
         { account: "5101", debit: 25, credit: 0 },
-        { account: "2199", debit: 0, credit: 25 }
+        { account: "2101", debit: 0, credit: 25 }
       ]
     }
   }));
