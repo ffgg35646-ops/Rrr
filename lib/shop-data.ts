@@ -2263,7 +2263,18 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         if (ancestorId === input.id) throw new Error("لا يمكن وضع مركز التكلفة داخل أحد مراكزه التابعة.");
         ancestorId = state.costCenters.find((center) => center.id === ancestorId)?.parentId || "";
       }
-      if (input.active === false && state.costCenters.some((center) => center.parentId === input.id && center.active)) throw new Error("أوقف المراكز الفرعية أو انقلها قبل إيقاف المركز الرئيسي.");
+      if (input.active === false) {
+        const hasActiveDescendant = (parentId: string, visited = new Set<string>()): boolean => {
+          if (visited.has(parentId)) return false;
+          visited.add(parentId);
+          return state.costCenters.some((center) =>
+            center.parentId === parentId && (center.active || hasActiveDescendant(center.id, visited))
+          );
+        };
+        if (hasActiveDescendant(String(input.id || ""))) {
+          throw new Error("أوقف جميع مراكز التكلفة الفرعية التابعة أو انقلها قبل إيقاف هذا المركز.");
+        }
+      }
       const clean = { ...input, id: String(input.id || operation.id), code, name: String(input.name).trim(), ...(parentId ? { parentId } : { parentId: undefined }), active: input.active !== false };
       const index = state.costCenters.findIndex((c) => c.id === clean.id);
       if (index >= 0) state.costCenters[index] = clean; else state.costCenters.unshift(clean);
