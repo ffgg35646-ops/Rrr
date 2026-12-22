@@ -1537,6 +1537,9 @@ export default function HomePage() {
       } else {
         const cached = (await db.kv.get("auth"))?.value as AuthSession | undefined;
         if (!cached || cached.user.username !== username || !cached.offlineCredential) throw new Error("لا يوجد حساب محفوظ على هذا الجهاز. أنشئ الحساب أو سجل الدخول أولًا.");
+        const cachedIsAdmin = ["owner", "admin", "مالك", "المالك", "مدير النظام"].includes(String(cached.user.role || "").trim().toLowerCase());
+        if (loginSection === "admin" && !cachedIsAdmin) throw new Error("قسم الأدمن مخصص لحسابات الإدارة فقط.");
+        if (loginSection === "user" && cachedIsAdmin) throw new Error("حساب الإدارة يجب أن يدخل من قسم الأدمن.");
         const digest = await passwordDigest(loginPassword, cached.offlineCredential.salt);
         if (digest !== cached.offlineCredential.hash) throw new Error("كلمة المرور غير صحيحة.");
         const offlineSession = { ...cached, offline: true }; setLicenseStatus("trial"); setAuth(offlineSession); setLoginPassword("");
