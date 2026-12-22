@@ -45,9 +45,9 @@ export async function POST(request: Request) {
 
     diagnosticStage = "user_lookup";
     const users = db.collection("users");
-    let user = await users.findOne(loginType === "user"
-      ? { username: { $regex: "^" + username.replace(/[.*+?^$()|[\]\\]/g, "\\    let user = await users.findOne({ $or: [{ username }, { email: username.toLowerCase() }] });") + "$", $options: "i" }, email }
-      : { username: { $regex: "^" + username.replace(/[.*+?^$()|[\]\\]/g, "\\    let user = await users.findOne({ $or: [{ username }, { email: username.toLowerCase() }] });") + "$", $options: "i" } });
+    let user = loginType === "user"
+      ? await users.findOne({ username, email })
+      : await users.findOne({ username });
 
     if (!user && process.env.ADMIN_USERNAME === username && process.env.ADMIN_PASSWORD) {
       if (password !== process.env.ADMIN_PASSWORD) {
