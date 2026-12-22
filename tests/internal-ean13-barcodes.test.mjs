@@ -38,3 +38,38 @@ test("internal EAN-13 generation does not reuse a barcode already stored on anot
   assert.equal(validEan13(first), true);
   assert.equal(validEan13(second), true);
 });
+
+test("composite products receive an internal EAN-13 barcode when created without one", () => {
+  let state = createDefaultSnapshot();
+  state = save(state, "composite-barcode-component", {
+    id: "composite-barcode-component", code: "COMP-PART", n: "مكوّن المنتج المجمع",
+    bar: "622000000901", cat: "اختبار", unit: "قطعة", cost: 5, price: 10,
+    min: 0, stock: { "branch-main": 4 }, kind: "stock", variants: []
+  });
+  state = save(state, "composite-barcode-product", {
+    id: "composite-barcode-product", code: "COMP-PRODUCT", n: "منتج مجمع بدون باركود",
+    bar: "", cat: "اختبار", unit: "طقم", cost: 0, price: 20,
+    min: 0, stock: { "branch-main": 0 }, kind: "composite",
+    components: [{ itemId: "composite-barcode-component", quantity: 1 }]
+  });
+  const saved = state.items.find(item => item.id === "composite-barcode-product");
+  assert.equal(validEan13(saved.bar), true, saved.bar);
+});
+
+test("product codes can be edited manually while duplicate codes remain rejected", () => {
+  let state = createDefaultSnapshot();
+  state = save(state, "editable-product-code", {
+    id: "editable-product-code", code: "PRD-000001", n: "منتج قابل لتعديل الكود",
+    bar: "622000000902", cat: "اختبار", unit: "قطعة", cost: 5, price: 10,
+    min: 0, stock: { "branch-main": 1 }, kind: "stock", variants: []
+  });
+  const saved = state.items.find(item => item.id === "editable-product-code");
+  state = save(state, "editable-product-code-update", { ...saved, code: "MY-CUSTOM-CODE" });
+  assert.equal(state.items.find(item => item.id === "editable-product-code").code, "MY-CUSTOM-CODE");
+  assert.throws(() => save(state, "duplicate-product-code", {
+    id: "duplicate-product-code", code: "MY-CUSTOM-CODE", n: "منتج بكود مكرر",
+    bar: "622000000903", cat: "اختبار", unit: "قطعة", cost: 5, price: 10,
+    min: 0, stock: { "branch-main": 1 }, kind: "stock", variants: []
+  }), /الكود أو الباركود مسجل من قبل/);
+});
+

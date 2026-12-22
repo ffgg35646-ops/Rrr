@@ -2559,7 +2559,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const barcodePool = new Set(state.items.filter((entry) => entry.id !== String(item.id || "")).flatMap((entry) => [
         entry.bar, ...(entry.variants || []).map((variant) => variant.bar), ...(entry.units || []).map((unit) => unit.barcode)
       ]).filter(Boolean).map(String));
-      const primaryBarcode = String(item.bar || "").trim() || (kind === "stock" ? nextInternalEan13(barcodePool) : "");
+      const primaryBarcode = String(item.bar || "").trim() || (kind !== "service" ? nextInternalEan13(barcodePool) : "");
       if (kind === "stock") {
         units = units.map((unit) => ({ ...unit, barcode: String(unit.barcode || "").trim() || nextInternalEan13(barcodePool) }));
         variants = variants.map((variant) => ({ ...variant, bar: String(variant.bar || "").trim() || nextInternalEan13(barcodePool) }));
