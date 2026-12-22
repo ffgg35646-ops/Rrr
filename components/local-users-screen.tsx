@@ -61,6 +61,36 @@ export default function LocalUsersScreen({ currentRole, roles, branches, employe
       await load();
     }catch(e){setMessage(e instanceof Error?e.message:"تعذر حفظ المستخدم.");}finally{setBusy(false);}
   }
+  async function verifyEmail(user:LocalUserRecord){
+    if(currentRole!=="admin")return;
+    if(!user.email?.trim()){setMessage("أضف البريد الإلكتروني للمستخدم واحفظه أولًا.");return;}
+    setBusy(true);setMessage("");
+    try{
+      const auth=(await localDb().kv.get("auth"))?.value as AuthSession|undefined;
+      if(!auth?.token)throw new Error("سجّل دخول الأدمن أونلاين قبل إرسال رابط توثيق البريد.");
+      const response=await fetch("/api/staff-users/email-verification",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+auth.token},body:JSON.stringify({userId:user.id,username:user.username,email:user.email})});
+      const data=await response.json() as {error?:string;message?:string;verified?:boolean};
+      if(!response.ok)throw new Error(data.error||"تعذر إرسال رابط التأكيد.");
+      await localDb().localUsers.update(user.id,{emailVerified:data.verified===true,updatedAt:new Date().toISOString()});
+      setMessage(data.message||"تم إرسال رابط التأكيد.");
+      await load();
+    }catch(e){setMessage(e instanceof Error?e.message:"تعذر إرسال رابط التأكيد.");}
+    finally{setBusy(false);}
+  }
+  async function refreshEmailStatus(user:LocalUserRecord){
+    setBusy(true);setMessage("");
+    try{
+      const auth=(await localDb().kv.get("auth"))?.value as AuthSession|undefined;
+      if(!auth?.token)throw new Error("سجّل دخول الأدمن أونلاين لتحديث حالة البريد.");
+      const response=await fetch("/api/staff-users/email-verification?userId="+encodeURIComponent(user.id),{headers:{Authorization:"Bearer "+auth.token}});
+      const data=await response.json() as {error?:string;email?:string;verified?:boolean};
+      if(!response.ok)throw new Error(data.error||"تعذر تحديث حالة البريد.");
+      await localDb().localUsers.update(user.id,{email:data.email||user.email,emailVerified:data.verified===true,updatedAt:new Date().toISOString()});
+      setMessage(data.verified?"تم تأكيد البريد الإلكتروني. يمكنك مزامنة حساب المستخدم الآن.":"لم يتم تأكيد البريد بعد. افتح رسالة البريد واضغط رابط التأكيد.");
+      await load();
+    }catch(e){setMessage(e instanceof Error?e.message:"تعذر تحديث حالة البريد.");}
+    finally{setBusy(false);}
+  }
   async function reset(user:LocalUserRecord){
     if(currentRole!=="admin")return;
     const next=window.prompt("اكتب كلمة المرور الجديدة للمستخدم: "+user.username);
@@ -105,11 +135,11 @@ export default function LocalUsersScreen({ currentRole, roles, branches, employe
       </div>
     </div>
     <div style={{display:"grid",gap:9}}>{visibleUsers.map(user=><div key={user.id} style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,border:"1px solid #eee9f3",borderRadius:12,padding:"13px 14px",background:"#fff",flexWrap:"wrap"}}>
-      <div><b style={{color:"#312440"}}>{user.username}</b><small style={{display:"block",color:"#80758c",marginTop:4}}>{user.username==="admin"?"المدير الافتراضي":user.role} · {branches.find(branch=>branch.id===user.branchId)?.n || (user.branchId==="*"?"جميع الفروع":"—")} · {employees.find(employee=>employee.id===user.employeeId)?.name||"حساب مستقل"}{user.remoteUsername?" · "+user.remoteUsername:""}</small></div>
+      <div><b style={{color:"#312440"}}>{user.username}</b><small style={{display:"block",color:"#80758c",marginTop:4}}>{user.username==="admin"?"المدير الافتراضي":user.role} · {branches.find(branch=>branch.id===user.branchId)?.n || (user.branchId==="*"?"جميع الفروع":"—")} · {employees.find(employee=>employee.id===user.employeeId)?.name||"حساب مستقل"}{user.remoteUsername?" · "+user.remoteUsername:""}</small>{user.email&&<small style={{display:"block",color:user.emailVerified?"#20744c":"#b54708",marginTop:4}}>{user.email} · {user.emailVerified?"بريد موثق":"بانتظار توثيق البريد"}</small>}</div>
       <div style={{display:"flex",alignItems:"center",gap:7,flexWrap:"wrap"}}>
         <span style={{padding:"4px 9px",borderRadius:99,background:user.remoteUsername?"#edf8f2":"#f2eef8",color:user.remoteUsername?"#20744c":"#65458e",fontSize:11,fontWeight:800}}>{"محلي"}</span>
         <span style={{padding:"4px 9px",borderRadius:99,background:user.active?"#edf8f2":"#fff2f0",color:user.active?"#20744c":"#b42318",fontSize:11,fontWeight:700}}>{user.active?"نشط":"موقوف"}</span>
-      {currentRole==="admin"&&<div style={{display:"flex",gap:7,flexWrap:"wrap"}}>{user.username!=="admin"&&<button onClick={()=>{setEditingId(user.id);setUsername(user.username);setPassword("");setEmail(user.email||"");setRole(user.role);setBranchId(user.branchId||"*");setEmployeeId(user.employeeId||"");setMessage("");}} style={{padding:"7px 10px",border:0,borderRadius:7,background:"#eaf0f8"}}>تعديل الحساب</button>}<button onClick={()=>void reset(user)} style={{padding:"7px 10px",border:0,borderRadius:7,background:"#eaf0f8"}}>إعادة تعيين كلمة المرور</button>{user.username!=="admin"&&<button onClick={()=>void toggle(user)} style={{padding:"7px 10px",border:0,borderRadius:7,background:user.active?"#fff1f0":"#ecfdf3",color:user.active?"#b42318":"#027a48"}}>{user.active?"إيقاف":"تفعيل"}</button>}</div>}
+      {currentRole==="admin"&&<div style={{display:"flex",gap:7,flexWrap:"wrap"}}>{user.username!=="admin"&&<button onClick={()=>{setEditingId(user.id);setUsername(user.username);setPassword("");setEmail(user.email||"");setRole(user.role);setBranchId(user.branchId||"*");setEmployeeId(user.employeeId||"");setMessage("");}} style={{padding:"7px 10px",border:0,borderRadius:7,background:"#eaf0f8"}}>تعديل الحساب</button>}<button onClick={()=>void reset(user)} style={{padding:"7px 10px",border:0,borderRadius:7,background:"#eaf0f8"}}>إعادة تعيين كلمة المرور</button>{user.username!=="admin"&&user.email&&<><button disabled={busy} onClick={()=>void verifyEmail(user)} style={{padding:"7px 10px",border:0,borderRadius:7,background:"#eee8f7",color:"#5d3f8d"}}>{user.emailVerified?"إعادة توثيق البريد":"إرسال رابط التوثيق"}</button><button disabled={busy} onClick={()=>void refreshEmailStatus(user)} style={{padding:"7px 10px",border:0,borderRadius:7,background:"#eef4fa"}}>تحديث حالة البريد</button></>}{user.username!=="admin"&&<button onClick={()=>void toggle(user)} style={{padding:"7px 10px",border:0,borderRadius:7,background:user.active?"#fff1f0":"#ecfdf3",color:user.active?"#b42318":"#027a48"}}>{user.active?"إيقاف":"تفعيل"}</button>}</div>}
       </div>
     </div>)}
     {!visibleUsers.length&&<div style={{padding:24,textAlign:"center",border:"1px dashed #ddd4e8",borderRadius:12,color:"#80758c"}}>لا توجد حسابات في هذا النوع.</div>}
