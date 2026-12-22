@@ -4182,8 +4182,16 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           if (!marketer) throw new Error("المسوق المحدد غير مسجل.");
           const attributed = operationRows.filter((row) => String(row.marketer || "") === String(record.marketer || "") && inRange(row.date, record.from, record.to) && String(row.status || "") !== "ملغي");
           const delivered = attributed.filter((row) => String(row.status || row.deliveryStatus || "") === "تم التسليم");
-          const sales = delivered.reduce((sum, row) => sum + Number(row.salesAmount || row.collected || 0), 0);
-          const cost = delivered.reduce((sum, row) => sum + Number(row.costAmount || 0), 0);
+          const marketerId = String(marketer.id || "");
+          const marketerInvoices = state.docs.filter((doc) => doc.marketerId === marketerId && inRange(doc.date, record.from, record.to) && doc.status !== "cancelled" && ["المبيعات","مرتجع مبيعات"].includes(doc.name));
+          const invoiceSales = marketerInvoices.filter((doc) => doc.name === "المبيعات").reduce((sum, doc) => sum + Number(doc.total || 0), 0);
+          const invoiceReturns = marketerInvoices.filter((doc) => doc.name === "مرتجع مبيعات").reduce((sum, doc) => sum + Number(doc.total || 0), 0);
+          const invoiceCost = marketerInvoices.reduce((sum, doc) => {
+            const sign = doc.name === "مرتجع مبيعات" ? -1 : 1;
+            return sum + sign * doc.cart.reduce((part, line) => part + Number(line.q || 0) * Number(line.cost || 0), 0);
+          }, 0);
+          const sales = Math.max(0, invoiceSales - invoiceReturns) + delivered.reduce((sum, row) => sum + Number(row.salesAmount || row.collected || 0), 0);
+          const cost = Math.max(0, invoiceCost) + delivered.reduce((sum, row) => sum + Number(row.costAmount || 0), 0);
           const grossProfit = sales - cost;
           const rate = Math.max(0, Number(marketer.commissionRate || 0));
           const commissionType = String(marketer.commissionType || "");
@@ -5781,6 +5789,12 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const isSale = doc.name === "المبيعات" || doc.name === "مرتجع مبيعات";
       const isReturn = doc.name === "مرتجع مبيعات" || doc.name === "مرتجع مشتريات";
       const party = findParty(state, doc.partyId, isSale ? 1 : 0, isReturn);
+      if (isSale && doc.marketerId) {
+        const marketers = state.businessSystems?.["commerce-operations"]?.["module-08"] || [];
+        const marketer = marketers.find((entry) => String(entry.id || "") === String(doc.marketerId));
+        if (!marketer || String(marketer.status || "نشط") === "موقوف") throw new Error("المسوق المرتبط بالفاتورة غير مسجل أو موقوف.");
+        doc.marketerName = String(marketer.name || doc.marketerName || "");
+      }
       const branchId = String(doc.branchId || state.branches.find((x) => x.primary && !x.off)?.id || state.branches.find((x) => !x.off)?.id || "");
       if (!branchId || !state.branches.some((branch) => branch.id === branchId && !branch.off)) {
         throw new Error("اختر فرعًا نشطًا للفاتورة.");
