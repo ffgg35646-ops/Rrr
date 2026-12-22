@@ -236,6 +236,20 @@ export default function HomePage() {
   const [localSetupError, setLocalSetupError] = useState("");
   const [loginBusy, setLoginBusy] = useState(false);
   const [activePage, setActivePage] = useState("الرئيسية");
+  const activePageStorageKey = auth ? "rrr.activePage.v1:" + String(auth.user.username || "user") + ":" + String(auth.user.businessDomainKey || "default") : "";
+  const [restoredActivePageKey, setRestoredActivePageKey] = useState("");
+  useEffect(() => {
+    if (!startupReady || !activePageStorageKey || restoredActivePageKey === activePageStorageKey) return;
+    try {
+      const savedPage = window.sessionStorage.getItem(activePageStorageKey);
+      if (savedPage && savedPage.trim()) setActivePage(savedPage);
+    } catch {}
+    setRestoredActivePageKey(activePageStorageKey);
+  }, [startupReady, activePageStorageKey, restoredActivePageKey]);
+  useEffect(() => {
+    if (!activePageStorageKey || restoredActivePageKey !== activePageStorageKey) return;
+    try { window.sessionStorage.setItem(activePageStorageKey, activePage); } catch {}
+  }, [activePage, activePageStorageKey, restoredActivePageKey]);
   const [expandedMenu, setExpandedMenu] = useState("");
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [renameMode, setRenameMode] = useState(false);
