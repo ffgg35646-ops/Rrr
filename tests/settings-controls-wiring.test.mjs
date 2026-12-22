@@ -203,3 +203,11 @@ test("finance transaction screen separates non-financial stock movements from mo
   assert.match(workspace, /حركات تشغيلية غير مالية/);
   assert.match(workspace, /transactionAccountName\(entry\)/);
 });
+
+
+test("existing treasury records can be edited and moved into the correct category without changing their active state", () => {
+  assert.match(workspace, /const editTreasury = \(treasury: ShopSnapshot\["treasuries"\]\[number\]\)/);
+  assert.match(workspace, /setTreasuryCategory\(category\); setTreasuryTab\(category\)/);
+  assert.match(workspace, /تعديل \/ نقل للقسم الصحيح/);
+  assert.match(workspace, /active: editingTreasuryId \? snapshot\.treasuries\.find/);
+});
