@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
-import { getDb, getMongoClient } from "@/lib/mongodb";
+import { getDb } from "@/lib/mongodb";
 import { bearerToken, verifySession } from "@/lib/auth";
 import { getActiveDevice } from "@/lib/device-sync-auth";
 import { getLicenseAccessError } from "@/lib/license-device";
@@ -88,14 +88,9 @@ export async function POST(request: Request) {
   try {
     const access = await authorize(request);
     if ("error" in access) return NextResponse.json({ error: access.error }, { status: access.status });
-    const body = await request.json().catch(() => ({})) as {
-      users?: Array<Record<string, unknown>>;
-      syncCursor?: number;
-      replace?: boolean;
-    };
-    const replace = body.replace === true;
-    if (!Array.isArray(body.users) || body.users.length > 5000) {
-      return NextResponse.json({ error: "قائمة حسابات الموظفين غير صالحة أو تجاوزت الحد المسموح (5000 حساب)." }, { status: 400 });
+    const body = await request.json().catch(() => ({})) as { users?: Array<Record<string, unknown>>; syncCursor?: number };
+    if (!Array.isArray(body.users) || body.users.length > 500) {
+      return NextResponse.json({ error: "قائمة حسابات الموظفين غير صالحة أو تجاوزت الحد المسموح." }, { status: 400 });
     }
     const resetMarker = await access.db.collection<{ _id: string; version?: number }>("data_reset_markers").findOne({ _id: access.storeId });
     const localCursor = Number.isFinite(Number(body.syncCursor)) ? Math.max(0, Number(body.syncCursor)) : 0;
@@ -108,17 +103,10 @@ export async function POST(request: Request) {
     }
 
     const collection = access.db.collection("users");
-    const prepared: Array<{ id: string; username: string; update: Record<string, unknown>; unset: Record<string, string>; existingId?: ObjectId }> = [];
-    const seenIds = new Set<string>();
-    const seenUsernames = new Set<string>();
-    const seenEmails = new Set<string>();
-    const now = new Date();
-
-    // Validate the entire incoming list before writing or deleting any account.
+    const results: Array<{ id: string; username: string }> = [];
     for (const input of body.users) {
       const id = String(input.id || "").trim();
       const username = String(input.username || "").trim();
-      const usernameKey = username.toLowerCase();
       const role = String(input.role || "").trim();
       const branchId = String(input.branchId || "*").trim();
       const branchIds = Array.isArray(input.branchIds) ? Array.from(new Set(input.branchIds.map(String).filter(Boolean))) : [branchId];
@@ -126,48 +114,39 @@ export async function POST(request: Request) {
       const employeeStatusDisabled = input.employeeStatusDisabled === true;
       const salt = String(input.salt || "");
       const passwordHash = String(input.passwordHash || "");
-      const email = String(input.email || "").trim().toLowerCase();
-      if (!id || id.length > 120 || username.length < 2 || username.length > 80 || /\s/.test(username) ||
+      if (!id || id.length > 120 || username.length < 2 || username.length > 80 ||
           !role || ["owner", "admin"].includes(role.toLowerCase()) ||
           !/^[a-f0-9]{32,128}$/i.test(salt) || !/^[a-f0-9]{64}$/i.test(passwordHash)) {
         return NextResponse.json({ error: "بيانات أحد حسابات الموظفين غير مكتملة؛ لم يتم اعتماد المزامنة." }, { status: 400 });
       }
-      if (seenIds.has(id) || seenUsernames.has(usernameKey) || (email && seenEmails.has(email))) {
-        return NextResponse.json({ error: "توجد معرفات أو أسماء دخول أو رسائل بريد مكررة داخل قائمة المزامنة." }, { status: 409 });
-      }
-      seenIds.add(id);
-      seenUsernames.add(usernameKey);
-      if (email) seenEmails.add(email);
 
       const existing = await collection.findOne({
         accountId: access.accountId,
         storeId: access.storeId,
         shopUserId: id
       });
-      const escapedUsername = username.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      const duplicateConditions: Record<string, unknown>[] = [
-        { username: { $regex: "^" + escapedUsername + "$", $options: "i" } },
-        { email: { $regex: "^" + escapedUsername + "$", $options: "i" } }
-      ];
-      if (email) duplicateConditions.push({ email: { $regex: "^" + email.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$", $options: "i" } });
+      const escapedUsername = username.replace(/[.*+?^\${}()|[\]\\]/g, "\\$&");
       const duplicate = await collection.findOne({
-        accountId: access.accountId,
-        storeId: access.storeId,
-        $or: duplicateConditions,
+        $or: [
+          { username: { $regex: "^" + escapedUsername + "$", $options: "i" } },
+          { email: { $regex: "^" + escapedUsername + "$", $options: "i" } }
+        ],
         ...(existing?._id ? { _id: { $ne: existing._id } } : {})
       });
       if (duplicate) {
-        return NextResponse.json({ error: "اسم المستخدم أو البريد " + username + " مرتبط بحساب آخر؛ لم يتم استبدال أي حساب." }, { status: 409 });
+        return NextResponse.json({ error: "اسم المستخدم " + username + " مرتبط بحساب آخر؛ لم يتم استبدال أي حساب." }, { status: 409 });
       }
 
-      const update: Record<string, unknown> = {
+      const now = new Date();
+      const update = {
         shopUserId: id,
         accountId: access.accountId,
         storeId: access.storeId,
         username,
         fullName: String(input.fullName || username).slice(0, 120),
+        ...(String(input.email || "").trim() ? { email: String(input.email).trim().toLowerCase() } : {}),
         phone: String(input.phone || ""),
-        pages: input.pages && typeof input.pages === "object" && !Array.isArray(input.pages) ? input.pages : {},
+        pages: input.pages && typeof input.pages === "object" ? input.pages : {},
         salt,
         passwordHash,
         role,
@@ -177,46 +156,17 @@ export async function POST(request: Request) {
         disabledByEmployeeStatus: employeeStatusDisabled,
         active: input.active !== false && !employeeStatusDisabled,
         emailVerified: true,
-        updatedAt: now
+        updatedAt: now,
+        ...(existing ? {} : { createdAt: now })
       };
-      const unset: Record<string, string> = {};
-      if (email) update.email = email;
-      else unset.email = "";
-      if (!employeeId) unset.employeeId = "";
-      prepared.push({ id, username, update, unset, ...(existing?._id instanceof ObjectId ? { existingId: existing._id } : {}) });
+      if (existing) {
+        await collection.updateOne({ _id: existing._id, accountId: access.accountId, storeId: access.storeId }, { $set: update, ...(!String(input.email || "").trim() || !employeeId ? { $unset: { ...(!String(input.email || "").trim() ? { email: "" } : {}), ...(!employeeId ? { employeeId: "" } : {}) } } : {}) });
+      } else {
+        await collection.insertOne(update);
+      }
+      results.push({ id, username });
     }
-
-    const client = await getMongoClient();
-    const session = client.startSession();
-    try {
-      await session.withTransaction(async () => {
-        if (prepared.length) {
-          await collection.bulkWrite(prepared.map(entry => ({
-            updateOne: {
-              filter: { accountId: access.accountId, storeId: access.storeId, shopUserId: entry.id },
-              update: {
-                $set: entry.update,
-                $setOnInsert: { createdAt: now },
-                ...(Object.keys(entry.unset).length ? { $unset: entry.unset } : {})
-              },
-              upsert: true
-            }
-          })), { session });
-        }
-        if (replace) {
-          const keepIds = prepared.map(entry => entry.id);
-          await collection.deleteMany({
-            accountId: access.accountId,
-            storeId: access.storeId,
-            role: { $nin: ["owner", "admin"] },
-            shopUserId: { $nin: keepIds }
-          }, { session });
-        }
-      });
-    } finally {
-      await session.endSession();
-    }
-    return NextResponse.json({ success: true, synced: prepared.length, replaced: replace });
+    return NextResponse.json({ success: true, synced: results.length });
   } catch (error) {
     console.error("[staff-users/sync] upload failed", error);
     return NextResponse.json({ error: "تعذر رفع حسابات الموظفين إلى الموقع." }, { status: 503 });
