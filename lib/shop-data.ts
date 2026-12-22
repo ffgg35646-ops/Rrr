@@ -2133,7 +2133,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           id: operation.id + "-approval-validation",
           type: "expense.create",
           createdAt: operation.createdAt,
-          payload: expense as Record<string, unknown>
+          payload: expense as unknown as Record<string, unknown>
         });
       }
       state.approvals.unshift({
