@@ -68,3 +68,12 @@ test("manual sync explains that it replaces the full target dataset", () => {
   assert.match(screen, /تُستبدل بها بيانات الطرف الآخر بالكامل/);
   assert.match(screen, /لا تضغط إلا إذا كان هذا هو الجهاز الذي يحتوي على البيانات الصحيحة/);
 });
+
+
+test("automatic sync detects local-user-only changes and performs an initial full sync", () => {
+  assert.match(page, /function localStaffSyncSignature\(users: LocalUserRecord\[\]\)/);
+  assert.match(page, /staffUsersChanged = !previousSignature/);
+  assert.match(page, /snapshotChanged = !syncedVersion/);
+  assert.match(page, /autoSnapshotSyncVersion/);
+  assert.match(page, /staffUsersSyncSignature/);
+});
