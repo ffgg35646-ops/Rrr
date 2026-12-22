@@ -7431,7 +7431,8 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
     const transactionPageCount = Math.max(1, Math.ceil(filteredTransactions.length / transactionPageSize));
     const visibleTransactions = filteredTransactions.slice((transactionPage - 1) * transactionPageSize, transactionPage * transactionPageSize);
-    const financialTransactions = filteredTransactions.filter((entry) => entry.financial !== false);
+    const isFinancialTransaction = (entry: ShopSnapshot["transactions"][number]) => entry.financial !== false && !/(مخزني|مخزون|توالف|جرد|كمية)/.test(entry.type);
+    const financialTransactions = filteredTransactions.filter(isFinancialTransaction);
     const transactionAmountTotal = sum(financialTransactions.map((entry) => Number(entry.amount) || 0));
     const transactionAccountName = (entry: ShopSnapshot["transactions"][number]) => entry.treasuryName || snapshot.treasuries.find((treasury) => treasury.id === entry.treasuryId)?.name || (entry.account === -1 ? "أكثر من حساب" : ACCOUNTS[entry.account] || "غير محدد");
     const transactionDestination = (type: string) => {
@@ -7656,7 +7657,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
               <td><span dir="ltr">{entry.id.slice(-8)}</span></td>
               <td>{entry.type}</td>
               <td>{entry.note || "—"}</td>
-              <td><b>{entry.financial === false ? "—" : fmt(Number(entry.amount) || 0)}</b></td>
+              <td><b>{isFinancialTransaction(entry) ? fmt(Number(entry.amount) || 0) : "—"}</b></td>
               <td>{dateText(String(entry.createdAt || ""))}</td>
               <td>{transactionAccountName(entry)}</td>
               <td>{snapshot.branches.find((branch) => branch.id === entry.branchId)?.n || "—"}</td>
