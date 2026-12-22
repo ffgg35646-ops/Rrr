@@ -3130,9 +3130,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       const activePosDevice = Array.isArray(posSettings.devices)
         ? (posSettings.devices as Array<{id:string;active?:boolean;autoOpenDrawer?:boolean}>).find((device) => device.id === activeShift.deviceId && device.active !== false)
         : undefined;
-      let globalDrawerAuto = false;
-      try { globalDrawerAuto = JSON.parse(window.localStorage.getItem("rrr.print-profile.v1") || "{}").drawerAuto === true; } catch {}
-      if (paidCash && (activePosDevice?.autoOpenDrawer === true || globalDrawerAuto) && activeShift.deviceId) {
+      if (paidCash && activePosDevice?.autoOpenDrawer === true && activeShift.deviceId) {
         const desktopBridge = (window as Window & { rrrDesktop?: { openCashDrawer?: (payload: {printerName?:string}) => Promise<{ok:boolean;error?:string}> } }).rrrDesktop;
         let mappedPrinter = "";
         try {
@@ -3151,9 +3149,11 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       let savedPrintProfile: Record<string, unknown> = {};
       try { savedPrintProfile = JSON.parse(window.localStorage.getItem("rrr.print-profile.v1") || "{}"); } catch {}
       const previewBeforePrint = savedPrintProfile.preview === true;
-      const shouldShowReceipt = posSettings.showInvoiceAfterCreate === true || posSettings.printAfterCreate !== false || previewBeforePrint || savedPrintProfile.autoPrint === false;
+      const shouldPrintReceipt = posSettings.printAfterCreate !== false && savedPrintProfile.autoPrint !== false && !previewBeforePrint;
+      const shouldShowReceipt = posSettings.showInvoiceAfterCreate === true || previewBeforePrint;
       setReceiptId(shouldShowReceipt ? invoice.id : "");
-      setPendingPrint(posSettings.printAfterCreate !== false && savedPrintProfile.autoPrint !== false && !previewBeforePrint);
+      setPendingPrint(false);
+      if (shouldPrintReceipt) window.setTimeout(() => { void printDocument("receipt", { documentId: invoice.id }); }, 180);
       setCarts((old) => old.map((x, i) => i === at ? blank() : x));
       setPayOpen(false);
       feedback("تم تسجيل فاتورة البيع وتحديث المخزون والحسابات.");
@@ -7072,8 +7072,10 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const selectedClosingShift = openShifts.find((shift) => shift.id === closingShiftId);
     const selectedClosingSource = snapshot.treasuries.find((treasury) => treasury.id === selectedClosingShift?.posTreasuryId);
     const settlementTargets = snapshot.treasuries.filter((treasury) =>
-      treasury.active && treasury.branchId === selectedClosingShift?.branchId && treasury.receive && treasury.category !== "pos" &&
-      treasury.id !== selectedClosingShift?.posTreasuryId && treasury.code !== selectedClosingSource?.code
+      treasury.active && (treasury.type === "bank"
+        ? (Array.isArray(treasury.branchIds) && treasury.branchIds.length ? treasury.branchIds : [treasury.branchId]).includes(selectedClosingShift?.branchId || "")
+        : treasury.branchId === selectedClosingShift?.branchId) && treasury.receive && treasury.category !== "pos" &&
+      treasury.id !== selectedClosingShift?.posTreasuryId && treasury.code !== selectedClosingSource?.code && ["cash","bank","wallet"].includes(treasury.type)
     );
     const cashForShift = (shiftId: string) => {
       const currentShift = snapshot.cashierShifts.find((entry) => entry.id === shiftId);
@@ -7122,10 +7124,13 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     };
     const beginClosing = (shift: ShopSnapshot["cashierShifts"][number]) => {
       const expected = expectedForShift(shift);
+      const isAvailableForShiftBranch = (treasury: ShopSnapshot["treasuries"][number]) => treasury.type === "bank"
+        ? (Array.isArray(treasury.branchIds) && treasury.branchIds.length ? treasury.branchIds : [treasury.branchId]).includes(shift.branchId)
+        : treasury.branchId === shift.branchId;
       const firstTarget = snapshot.treasuries.find((treasury) =>
-        treasury.active && treasury.branchId === shift.branchId && treasury.receive && treasury.category !== "pos" && treasury.id !== shift.posTreasuryId &&
+        treasury.active && isAvailableForShiftBranch(treasury) && treasury.receive && treasury.category !== "pos" && treasury.id !== shift.posTreasuryId &&
         (treasury.category === "cash" || treasury.category === "bank" || treasury.category === "employee")
-      ) || snapshot.treasuries.find((treasury) => treasury.active && treasury.branchId === shift.branchId && treasury.receive && treasury.category !== "pos" && treasury.id !== shift.posTreasuryId);
+      ) || snapshot.treasuries.find((treasury) => treasury.active && isAvailableForShiftBranch(treasury) && treasury.receive && treasury.category !== "pos" && treasury.id !== shift.posTreasuryId);
       setClosingShiftId(shift.id);
       setClosingCash(String(expected));
       setClosingNotes("");
@@ -7417,15 +7422,18 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         const dateValue = String(entry.createdAt || "").slice(0, 10);
         const matchesDate = (!transactionFrom || dateValue >= transactionFrom) && (!transactionTo || dateValue <= transactionTo);
         const matchesType = transactionType === "all" || entry.type === transactionType;
-        const searchable = [entry.id, entry.type, entry.note, entry.account === -1 ? "متعدد الحسابات" : ACCOUNTS[entry.account] || ""].join(" ").toLowerCase();
+        const branchName = snapshot.branches.find((branch) => branch.id === entry.branchId)?.n || "";
+        const treasuryName = entry.treasuryName || snapshot.treasuries.find((treasury) => treasury.id === entry.treasuryId)?.name || "";
+        const searchable = [entry.id, entry.type, entry.note, treasuryName, branchName, entry.account === -1 ? "متعدد الحسابات" : ACCOUNTS[entry.account] || ""].join(" ").toLowerCase();
         return matchesDate && matchesType && (!transactionSearch.trim() || searchable.includes(transactionSearch.trim().toLowerCase()));
       })
       .slice()
       .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
     const transactionPageCount = Math.max(1, Math.ceil(filteredTransactions.length / transactionPageSize));
     const visibleTransactions = filteredTransactions.slice((transactionPage - 1) * transactionPageSize, transactionPage * transactionPageSize);
-    const transactionAmountTotal = sum(filteredTransactions.map((entry) => Number(entry.amount) || 0));
-    const transactionAccountName = (account: number) => account === -1 ? "أكثر من حساب" : ACCOUNTS[account] || "غير محدد";
+    const financialTransactions = filteredTransactions.filter((entry) => entry.financial !== false);
+    const transactionAmountTotal = sum(financialTransactions.map((entry) => Number(entry.amount) || 0));
+    const transactionAccountName = (entry: ShopSnapshot["transactions"][number]) => entry.treasuryName || snapshot.treasuries.find((treasury) => treasury.id === entry.treasuryId)?.name || (entry.account === -1 ? "أكثر من حساب" : ACCOUNTS[entry.account] || "غير محدد");
     const transactionDestination = (type: string) => {
       if (/صرف لمورد|قبض من مورد/.test(type)) return "السداد";
       if (/قبض من عميل|رد لعميل|إلغاء سند/.test(type)) return "إضافة عملية دفع عميل";
@@ -7639,19 +7647,20 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
             <Field label="إلى تاريخ"><TextInput type="date" value={transactionTo} onChange={(event) => { setTransactionTo(event.target.value); setTransactionPage(1); }} /></Field>
           </div>
           <SummaryCards items={[
-            ["عدد المعاملات المطابقة", filteredTransactions.length],
-            ["إجمالي قيمة المعاملات", fmt(transactionAmountTotal)],
-            ["عدد أنواع العمليات", new Set(filteredTransactions.map((entry) => entry.type)).size]
+            ["عدد الحركات المالية", financialTransactions.length],
+            ["إجمالي قيمة الحركات المالية", fmt(transactionAmountTotal)],
+            ["حركات تشغيلية غير مالية", filteredTransactions.length - financialTransactions.length]
           ]} />
-          <DataTable headers={["الكود", "المصدر", "البيان", "المبلغ", "التاريخ", "الخزينة / الحساب", "الحالة", "إجراءات"]}>
+          <DataTable headers={["الكود", "نوع الحركة", "البيان", "المبلغ", "التاريخ", "الخزينة / الحساب", "الفرع", "الحالة", "إجراءات"]}>
             {visibleTransactions.map((entry) => <tr key={entry.id}>
               <td><span dir="ltr">{entry.id.slice(-8)}</span></td>
               <td>{entry.type}</td>
               <td>{entry.note || "—"}</td>
-              <td><b>{fmt(Number(entry.amount) || 0)}</b></td>
+              <td><b>{entry.financial === false ? "—" : fmt(Number(entry.amount) || 0)}</b></td>
               <td>{dateText(String(entry.createdAt || ""))}</td>
-              <td>{transactionAccountName(entry.account)}</td>
-              <td>{String(entry.type || "").startsWith("إلغاء") ? "عكس حركة" : "مسجلة"}</td>
+              <td>{transactionAccountName(entry)}</td>
+              <td>{snapshot.branches.find((branch) => branch.id === entry.branchId)?.n || "—"}</td>
+              <td>{entry.status || (String(entry.type || "").startsWith("إلغاء") ? "معكوسة" : "مسجلة")}</td>
               <td><Action type="button" kind="secondary" onClick={() => onNavigate?.(transactionDestination(entry.type))}>فتح المصدر</Action></td>
             </tr>)}
             {!visibleTransactions.length && <Empty>لا توجد معاملات محفوظة تطابق البحث والفلاتر المحددة.</Empty>}
@@ -7670,7 +7679,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           </div></div>}
           <div className="erp-form-actions">
             <Action type="button" kind="secondary" disabled={transactionPage <= 1} onClick={() => setTransactionPage((page) => Math.max(1, page - 1))}>السابق</Action>
-            <span>صفحة {transactionPage} من {transactionPageCount} · آخر {snapshot.transactions.length} حركة محفوظة في سجل العمليات</span>
+            <span>صفحة {transactionPage} من {transactionPageCount} · إجمالي السجل {snapshot.transactions.length} حركة محفوظة</span>
             <Action type="button" kind="secondary" disabled={transactionPage >= transactionPageCount} onClick={() => setTransactionPage((page) => Math.min(transactionPageCount, page + 1))}>التالي</Action>
           </div>
         </>}
@@ -7712,15 +7721,16 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           {statementCode && <Panel title={"كشف حساب · " + (accounts.find((a) => a.code === statementCode)?.name || statementCode)}><Action kind="secondary" onClick={() => setStatementCode("")}>إغلاق الكشف</Action><DataTable headers={["القيد", "التاريخ", "البيان", "مدين", "دائن"]}>{(snapshot.journalEntries || []).filter((entry) => entry.status === "تمت").flatMap((entry) => entry.lines.filter((line) => line.account === statementCode).map((line) => <tr key={entry.id + statementCode}><td>{entry.no}</td><td>{dateText(entry.date)}</td><td>{line.note || entry.description}</td><td>{fmt(line.debit)}</td><td>{fmt(line.credit)}</td></tr>))}</DataTable></Panel>}
         </>}
         {tab === "treasuries" && <>
-          <div className="erp-finance-tabs">{[["cash", "الخزائن النقدية"], ["bank", "الحسابات البنكية"], ["wallet", "المحافظ الإلكترونية"], ["employee", "عهد الموظفين"], ["pos", "صناديق نقاط البيع"]].map(([key, label]) => <button type="button" key={key} className={treasuryTab === key ? "active" : ""} onClick={() => setTreasuryTab(key as "cash" | "bank" | "wallet" | "employee" | "pos")}>{label}</button>)}</div>
+          <div className="erp-finance-tabs">{[["cash", "الخزائن النقدية"], ["bank", "الحسابات البنكية"], ["wallet", "المحافظ الإلكترونية"], ["employee", "عهد الموظفين"], ["pos", "صناديق نقاط البيع"]].map(([key, label]) => <button type="button" key={key} className={treasuryTab === key ? "active" : ""} onClick={() => { const category = key as "cash" | "bank" | "wallet" | "employee" | "pos"; setTreasuryTab(category); setTreasuryCategory(category); setTreasuryType(category === "bank" ? "bank" : category === "wallet" ? "wallet" : "cash"); setTreasuryCode(category === "wallet" ? "1103" : category === "bank" ? "1102" : "1101"); setTreasuryReceive(true); setTreasuryIssue(true); }}>{label}</button>)}</div>
           <form className="erp-form-grid" onSubmit={saveTreasury}>
-            <Field label="اسم الخزنة / البنك"><TextInput value={treasuryName} onChange={(e) => setTreasuryName(e.target.value)} required /></Field>
-            <Field label="قسم الخزينة / الصندوق"><SelectInput value={treasuryCategory} onChange={(e) => { const category = e.target.value as "cash" | "bank" | "wallet" | "employee" | "pos"; setTreasuryCategory(category); setTreasuryType(category === "bank" ? "bank" : category === "wallet" ? "wallet" : "cash"); setTreasuryCode(category === "wallet" ? "1103" : category === "bank" ? "1102" : "1101"); }}><option value="cash">خزينة نقدية</option><option value="bank">حساب بنكي</option><option value="wallet">محفظة إلكترونية</option><option value="employee">عهدة موظف</option><option value="pos">صندوق نقطة بيع</option></SelectInput></Field>
+            <div className="erp-message" style={{gridColumn:"1 / -1"}}>أنت الآن تضيف إلى قسم: {treasuryTab === "pos" ? "صناديق نقاط البيع" : treasuryTab === "employee" ? "عهد الموظفين" : treasuryTab === "bank" ? "الحسابات البنكية" : treasuryTab === "wallet" ? "المحافظ الإلكترونية" : "الخزائن النقدية"}. اختر الحساب المحاسبي والفرع، ثم فعّل أذونات الاستلام والصرف حسب الاستخدام.</div>
+            <Field label="اسم الخزنة / الصندوق / العهدة"><TextInput value={treasuryName} onChange={(e) => setTreasuryName(e.target.value)} required /></Field>
+            <Field label="قسم الخزينة / الصندوق"><SelectInput value={treasuryCategory} onChange={(e) => { const category = e.target.value as "cash" | "bank" | "wallet" | "employee" | "pos"; setTreasuryTab(category); setTreasuryCategory(category); setTreasuryType(category === "bank" ? "bank" : category === "wallet" ? "wallet" : "cash"); setTreasuryCode(category === "wallet" ? "1103" : category === "bank" ? "1102" : "1101"); }}><option value="cash">خزينة نقدية</option><option value="bank">حساب بنكي</option><option value="wallet">محفظة إلكترونية</option><option value="employee">عهدة موظف</option><option value="pos">صندوق نقطة بيع</option></SelectInput></Field>
             <Field label="الحساب المحاسبي"><SelectInput value={treasuryCode} onChange={(e) => setTreasuryCode(e.target.value)}>{leafAccounts.map((a) => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</SelectInput></Field>
             {treasuryType === "bank" ? <div className="erp-field" style={{gridColumn:"1 / -1",display:"grid",gap:8}}><b>الفروع المسموح لها باستخدام الحساب البنكي</b>{activeBranches.map((branch)=><label key={branch.id} className="erp-finance-check"><input type="checkbox" checked={treasuryBranches.includes(branch.id)} onChange={(event)=>setTreasuryBranches(old=>event.target.checked?Array.from(new Set([...old,branch.id])):old.filter(id=>id!==branch.id))}/>{branch.n}</label>)}</div> : <Field label="الفرع"><SelectInput value={treasuryBranch} onChange={(e) => setTreasuryBranch(e.target.value)}>{activeBranches.map((b) => <option key={b.id} value={b.id}>{b.n}</option>)}</SelectInput></Field>}<label className="erp-finance-check"><input type="checkbox" checked={treasuryReceive} onChange={(e) => setTreasuryReceive(e.target.checked)} /> أذونات الاستلام</label><label className="erp-finance-check"><input type="checkbox" checked={treasuryIssue} onChange={(e) => setTreasuryIssue(e.target.checked)} /> أذونات الصرف</label>
             <div className="erp-form-actions"><Action type="submit">إضافة خزنة / بنك</Action></div>
           </form>
-          <DataTable headers={["الاسم", "القسم", "الحساب", "الفروع المتاحة", "الرصيد", "الصلاحيات"]}>{(snapshot.treasuries || []).filter((t) => (t.category || (t.type === "bank" ? "bank" : "cash")) === treasuryTab).map((t) => <tr key={t.id}><td>{t.name}</td><td>{t.category === "employee" ? "عهدة موظف" : t.category === "pos" ? "صندوق نقطة بيع" : t.type === "wallet" ? "محفظة إلكترونية" : t.type === "bank" ? "حساب بنكي" : "خزينة نقدية"}</td><td>{t.code}</td><td>{(t.type === "bank" && t.branchIds?.length ? t.branchIds : [t.branchId]).map((id)=>snapshot.branches.find((b)=>b.id===id)?.n).filter(Boolean).join("، ") || "—"}</td><td>{fmt(accountBalance(t.code))}</td><td>{t.receive ? "استلام" : ""} {t.issue ? "صرف" : ""}</td></tr>)}{!(snapshot.treasuries || []).some((t) => (t.category || (t.type === "bank" ? "bank" : "cash")) === treasuryTab) && <Empty>لا توجد سجلات في هذا القسم.</Empty>}</DataTable>
+          <DataTable headers={["الاسم", "القسم", "الحساب", "الفروع المتاحة", "الرصيد", "الصلاحيات"]}>{(snapshot.treasuries || []).filter((t) => (t.category || (t.type === "bank" ? "bank" : t.type === "wallet" ? "wallet" : "cash")) === treasuryTab).map((t) => <tr key={t.id}><td>{t.name}</td><td>{t.category === "employee" ? "عهدة موظف" : t.category === "pos" ? "صندوق نقطة بيع" : t.type === "wallet" ? "محفظة إلكترونية" : t.type === "bank" ? "حساب بنكي" : "خزينة نقدية"}</td><td>{t.code}</td><td>{(t.type === "bank" && t.branchIds?.length ? t.branchIds : [t.branchId]).map((id)=>snapshot.branches.find((b)=>b.id===id)?.n).filter(Boolean).join("، ") || "—"}</td><td>{fmt(accountBalance(t.code))}</td><td>{t.receive ? "استلام" : ""} {t.issue ? "صرف" : ""}</td></tr>)}{!(snapshot.treasuries || []).some((t) => (t.category || (t.type === "bank" ? "bank" : "cash")) === treasuryTab) && <Empty>لا توجد سجلات في هذا القسم.</Empty>}</DataTable>
         </>}
         {tab === "requisitions" && <DataTable headers={["رقم القيد", "البيان", "المبلغ", "التاريخ", "الإجراء"]}>
           {(snapshot.journalEntries || []).filter((entry) => entry.status === "معلق").map((entry) => <tr key={entry.id}><td>{entry.no}</td><td>{entry.description}</td><td>{fmt(entry.total)}</td><td>{dateText(entry.date)}</td><td><Action onClick={() => run("finance.entry.status", { entryId: entry.id, status: "تمت" })}>اعتماد</Action> <Action kind="danger" onClick={() => run("finance.entry.status", { entryId: entry.id, status: "مرفوض" })}>رفض</Action></td></tr>)}
