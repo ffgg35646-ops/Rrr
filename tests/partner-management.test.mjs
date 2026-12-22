@@ -201,3 +201,33 @@ test("partner stock movements keep variant quantity and aggregate item stock in 
   assert.equal(state.items.find((entry) => entry.id === item.id).variants[0].stock["branch-main"], 4);
   assert.equal(state.items.find((entry) => entry.id === item.id).stock["branch-main"], 4);
 });
+
+
+test("partner opening money balance creates a balanced opening journal without changing cash", () => {
+  let state = seeded();
+  state = applyShopOperation(state, op("partner.movement.create", {
+    branchId: "branch-main",
+    movement: { id: "partner-opening-money", partnerId: "partner-1", branchId: "branch-main", date: "2026-12-19", kind: "رصيد افتتاحي نقدي", amount: 10000 }
+  }, "partner-opening-money-op"));
+  assert.equal(state.balances[0], 0);
+  assert.equal(state.balances[1], 0);
+  assert.equal(state.partnerMovements[0].moneyBalanceAfter, 10000);
+  const journal = state.journalEntries.find((entry) => entry.id === "partner-journal:partner-opening-money");
+  assert.ok(journal);
+  assert.equal(journal.lines.reduce((sum, line) => sum + line.debit, 0), 10000);
+  assert.equal(journal.lines.reduce((sum, line) => sum + line.credit, 0), 10000);
+  assert.equal(journal.lines.find((line) => line.account === "2102").credit, 10000);
+});
+
+test("negative partner opening money balance records amount due from partner", () => {
+  let state = seeded();
+  state = applyShopOperation(state, op("partner.movement.create", {
+    branchId: "branch-main",
+    movement: { id: "partner-opening-debit", partnerId: "partner-1", branchId: "branch-main", date: "2026-12-19", kind: "رصيد افتتاحي نقدي", amount: -2500 }
+  }, "partner-opening-debit-op"));
+  assert.equal(state.partnerMovements[0].moneyBalanceAfter, -2500);
+  const journal = state.journalEntries.find((entry) => entry.id === "partner-journal:partner-opening-debit");
+  assert.equal(journal.lines.find((line) => line.account === "2102").debit, 2500);
+  assert.equal(journal.lines.reduce((sum, line) => sum + line.debit, 0), 2500);
+  assert.equal(journal.lines.reduce((sum, line) => sum + line.credit, 0), 2500);
+});
