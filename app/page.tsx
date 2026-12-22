@@ -173,8 +173,9 @@ function localStaffSyncSignature(users: LocalUserRecord[]) {
   return users
     .filter(user => !["admin", "owner"].includes(String(user.role || "").trim().toLowerCase()))
     .map(user => [
-      user.id, user.username, user.role, user.branchId, user.updatedAt, user.active ? "1" : "0",
-      user.salt, user.passwordHash, JSON.stringify(user.pages || {}), JSON.stringify(user.branchIds || [])
+      user.id, user.username, user.fullName, user.email, user.phone, user.employeeId, user.role,
+      user.branchId, user.updatedAt, user.active ? "1" : "0", user.salt, user.passwordHash,
+      JSON.stringify(user.pages || {}), JSON.stringify(user.branchIds || [])
     ].join("~"))
     .sort()
     .join("|");
