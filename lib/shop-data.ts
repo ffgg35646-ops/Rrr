@@ -2230,6 +2230,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (state.treasuries.some((treasury) => treasury.id !== String(input.id || operation.id) && treasury.active && treasury.code === String(input.code) && (requiresDedicatedTreasuryAccount || treasury.category === "pos" || treasury.category === "employee"))) {
         throw new Error("صندوق نقاط البيع وعهدة الموظف يحتاج كل منهما حسابًا محاسبيًا تفصيليًا مستقلًا؛ اختر كود حساب غير مستخدم.");
       }
+      if (state.treasuries.some((treasury) => treasury.id !== String(input.id || operation.id) && treasury.code === String(input.code))) {
+        throw new Error("كل خزينة أو حساب بنكي أو محفظة أو عهدة أو صندوق نقطة بيع يجب أن يرتبط بحساب محاسبي تفصيلي مستقل؛ لا يمكن مشاركة كود الحساب بين أكثر من خزينة.");
+      }
       const requestedBranchIds = Array.isArray(input.branchIds) ? Array.from(new Set(input.branchIds.map(String).filter(Boolean))) : [];
       const branchIds = type === "bank" ? (requestedBranchIds.length ? requestedBranchIds : [input.branchId]) : [input.branchId];
       if (!branchIds.length || branchIds.some((branchId) => !state.branches.some((branch) => branch.id === branchId && !branch.off))) throw new Error("حدد فروعًا نشطة وصحيحة للحساب البنكي.");
