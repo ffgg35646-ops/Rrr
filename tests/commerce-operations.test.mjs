@@ -84,3 +84,55 @@ test("stock count variance, purchase cost totals and exchange difference are cal
   assert.equal(h.snapshot.businessSystems["commerce-operations"]["module-20"][0].totalCost, 135);
   assert.equal(h.snapshot.businessSystems["commerce-operations"]["module-23"][0].difference, 25);
 });
+
+
+test("sales invoice attribution feeds affiliate profit-based commission settlement", () => {
+  let snapshot = createDefaultSnapshot();
+  snapshot.items = [{
+    id: "item-1", code: "P-1", n: "منتج اختبار", bar: "", cat: "عام", unit: "قطعة",
+    cost: 60, price: 100, min: 0, stock: { "branch-main": 10 }, kind: "stock"
+  }];
+  snapshot.businessSystems = {
+    "commerce-operations": {
+      "module-08": [{
+        id: "marketer-1", name: "مسوق الفاتورة", code: "M-INV",
+        commissionType: "نسبة من هامش الربح", commissionRate: 20, status: "نشط"
+      }]
+    }
+  };
+  snapshot = applyShopOperation(snapshot, {
+    id: "invoice-op-1",
+    type: "invoice.create",
+    createdAt: "2026-12-22T10:00:00.000Z",
+    payload: {
+      invoice: {
+        id: "invoice-1", code: "S-INV-1", name: "المبيعات",
+        partyId: "party-cash", branchId: "branch-main",
+        cart: [{ itemId: "item-1", q: 2, p: 100, cost: 60 }],
+        disc: 0, total: 200, refId: null, sellerId: null,
+        marketerId: "marketer-1", pay: -1, paidAmount: 0,
+        date: "2026-12-22", hour: 10, createdAt: "2026-12-22T10:00:00.000Z"
+      }
+    }
+  });
+  assert.equal(snapshot.docs[0].marketerId, "marketer-1");
+  assert.equal(snapshot.docs[0].marketerName, "مسوق الفاتورة");
+  snapshot = applyShopOperation(snapshot, {
+    id: "affiliate-settlement-op",
+    type: "business.record.save",
+    createdAt: "2026-12-22T10:05:00.000Z",
+    payload: {
+      systemKey: "commerce-operations",
+      moduleKey: "module-10",
+      record: {
+        id: "affiliate-settlement-1", settlementNo: "MS-INV-1",
+        marketer: "مسوق الفاتورة", from: "2026-12-22", to: "2026-12-22", status: "مستحقة"
+      }
+    }
+  });
+  const settlement = snapshot.businessSystems["commerce-operations"]["module-10"][0];
+  assert.equal(settlement.sales, 200);
+  assert.equal(settlement.cost, 120);
+  assert.equal(settlement.grossProfit, 80);
+  assert.equal(settlement.commission, 16);
+});
