@@ -178,14 +178,12 @@ test("cash treasury accounts cannot share a chart-of-accounts code", () => {
   state.financeAccounts.push(
     { code: "1106", name: "خزينة نقدية ثانية", parent: "11", active: true }
   );
-  state = applyShopOperation(state, op("save-cash-treasury-one", "finance.treasury.save", {
-    treasury: { id: "cash-one", name: "الخزينة الرئيسية", code: "1101", type: "cash", category: "cash", branchId: "branch-main", receive: true, issue: true, active: true }
-  }));
+  assert.ok(state.treasuries.some((entry) => entry.id === "treasury-main" && entry.code === "1101"));
   assert.throws(() => applyShopOperation(state, op("save-cash-treasury-duplicate", "finance.treasury.save", {
     treasury: { id: "cash-two", name: "خزينة ثانية", code: "1101", type: "cash", category: "cash", branchId: "branch-main", receive: true, issue: true, active: true }
   })), /لا يمكن مشاركة كود الحساب بين أكثر من خزينة/);
   state = applyShopOperation(state, op("save-cash-treasury-two", "finance.treasury.save", {
     treasury: { id: "cash-two", name: "خزينة ثانية", code: "1106", type: "cash", category: "cash", branchId: "branch-main", receive: true, issue: true, active: true }
   }));
-  assert.equal(state.treasuries.filter((entry) => entry.category === "cash").length, 2);
+  assert.equal(state.treasuries.filter((entry) => entry.type === "cash").length, 2);
 });
