@@ -120,7 +120,7 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession,allo
 
  const customFields=asArray<CustomField>(get("customFields",[]),[]);
  const branches=snapshot.branches.filter(b=>!b.off);
- const availableDepartmentGroups=Object.entries(PAGE_GROUPS).filter(([group,pages])=>!["التقارير","الموارد البشرية","إدارة النظام","الأنظمة المتخصصة"].includes(group)&&pages.some(page=>!allowedPages?.length||allowedPages.includes(page))).map(([group])=>group);
+ const availableDepartmentGroups=Object.entries(PAGE_GROUPS).filter(([group,pages])=>!["التقارير","إدارة النظام","الأنظمة المتخصصة"].includes(group)&&pages.some(page=>!allowedPages?.length||allowedPages.includes(page))).map(([group])=>group);
  const templates=snapshot.systemSettings.invoiceTemplates;
  const treasuries=snapshot.treasuries.filter(t=>t.active);
  const posDeviceTreasuries=treasuries.filter(t=>t.type==="cash"&&t.category==="pos");
@@ -171,7 +171,7 @@ export default function SystemSettingsScreen({snapshot,onCommit,authSession,allo
   finally{setBusy(false);}
  };
  const updateObject=(key:string,part:Record<string,unknown>,field:string,value:unknown)=>patch(key,{...part,[field]:value});
- const addDepartmentGroups=()=>{const departments=asArray<{id:string;name:string}>(hr.departments,[]);const existing=new Set(departments.map(item=>item.name.trim().toLocaleLowerCase()));const added=selectedDepartmentGroups.filter(name=>!existing.has(name.trim().toLocaleLowerCase()));if(!added.length){setNotice("الأقسام المحددة مضافة بالفعل.");setSelectedDepartmentGroups([]);return;}updateObject("hr",hr,"departments",[...departments,...added.map(name=>({id:makeId(),name}))]);setSelectedDepartmentGroups([]);setNotice("تمت إضافة الأقسام المحددة. اضغط حفظ الإعدادات لتظهر في نموذج الموظفين.");};
+ const addDepartmentGroups=()=>{const departments=asArray<{id:string;name:string}>(hr.departments,[]);const existing=new Set(departments.map(item=>String(item.name||"").trim().toLocaleLowerCase()));const added=selectedDepartmentGroups.filter(name=>!existing.has(name.trim().toLocaleLowerCase()));if(!added.length){setNotice("الأقسام المحددة مضافة بالفعل.");setSelectedDepartmentGroups([]);return;}updateObject("hr",hr,"departments",[...departments,...added.map(name=>({id:makeId(),name}))]);setSelectedDepartmentGroups([]);setNotice("تمت إضافة الأقسام المحددة. اضغط حفظ الإعدادات لتظهر في نموذج الموظفين.");};
  const updateInvoiceTemplate=(id:string,changes:Partial<(typeof invoiceTemplates)[number]>)=>setInvoiceTemplates(old=>old.map(template=>template.id===id?{...template,...changes}:template));
  const updateGeneralTemplate=(id:string,changes:Partial<(typeof generalTemplates)[number]>)=>setGeneralTemplates(old=>old.map(template=>template.id===id?{...template,...changes}:template));
  const updateCustomField=(id:string,changes:Partial<CustomField>)=>patch("customFields",customFields.map(field=>field.id===id?{...field,...changes}:field));
