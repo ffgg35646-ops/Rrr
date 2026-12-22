@@ -424,3 +424,53 @@ test("POS collection of a previous invoice is allocated to the invoice and count
   assert.equal(closed.status, "مغلقة");
 });
 
+
+
+test("wallet payment method routes customer receipts to the wallet ledger and rejects a mismatched treasury", () => {
+  let state = stateWithOpenCustomerInvoice();
+  state.balances = [0, 0, 500];
+  state = applyShopOperation(state, operation("wallet-method-setup", "finance.treasury.save", {
+    treasury: {
+      id: "wallet-receipts", name: "محفظة التحصيل", code: "1103",
+      type: "wallet", category: "wallet", branchId: "branch-main",
+      receive: true, issue: true, active: true
+    }
+  }, "wallet-method-setup"));
+  state.systemSettings.preferences.paymentMethods = [
+    { id: "wallet-method", name: "محفظة إلكترونية", accountType: "محافظ إلكترونية", treasuryId: "wallet-receipts" }
+  ];
+  state = applyShopOperation(state, operation("wallet-customer-receipt", "voucher.create", {
+    voucher: {
+      id: "wallet-receipt", code: "26-1-WALLET", type: "قبض من عميل",
+      partyId: "payment-customer", parts: [0, 0, 30],
+      paymentLines: [{
+        account: 2, amount: 30, paymentMethodId: "wallet-method",
+        methodName: "محفظة إلكترونية", treasuryId: "wallet-receipts", treasuryName: "محفظة التحصيل"
+      }],
+      paymentMethodId: "wallet-method", methodName: "محفظة إلكترونية",
+      treasuryId: "wallet-receipts", treasuryName: "محفظة التحصيل",
+      date: "2026-12-16", allocations: [{ invoiceId: "payment-sale-invoice", amount: 30 }]
+    }
+  }, "wallet-customer-receipt"));
+  assert.equal(state.balances[2], 530);
+  const journal = state.journalEntries.find(entry => entry.id === "voucher-journal:wallet-receipt");
+  assert.ok(journal.lines.some(line => line.account === "1103" && line.debit === 30));
+
+  const invalid = structuredClone(state);
+  invalid.systemSettings.preferences.paymentMethods = [
+    { id: "wrong-method", name: "محفظة خاطئة", accountType: "الحسابات البنكية", treasuryId: "wallet-receipts" }
+  ];
+  assert.throws(() => applyShopOperation(invalid, operation("wallet-wrong-type", "voucher.create", {
+    voucher: {
+      id: "wallet-wrong", code: "26-1-WALLET-X", type: "قبض من عميل",
+      partyId: "payment-customer", parts: [0, 0, 10],
+      paymentLines: [{
+        account: 2, amount: 10, paymentMethodId: "wrong-method",
+        methodName: "محفظة خاطئة", treasuryId: "wallet-receipts", treasuryName: "محفظة التحصيل"
+      }],
+      paymentMethodId: "wrong-method", methodName: "محفظة خاطئة",
+      treasuryId: "wallet-receipts", treasuryName: "محفظة التحصيل",
+      date: "2026-12-16", allocations: []
+    }
+  }, "wallet-wrong-type")), /نوع الحساب لا يطابق نوع طريقة الدفع المحددة/);
+});
