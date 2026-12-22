@@ -127,12 +127,20 @@ export async function POST(request: Request) {
       });
       const escapedUsername = username.replace(/[.*+?^\${}()|[\]\\]/g, "\\$&");
       const duplicate = await collection.findOne({
+        accountId: access.accountId,
+        storeId: access.storeId,
         $or: [
           { username: { $regex: "^" + escapedUsername + "$", $options: "i" } },
           { email: { $regex: "^" + escapedUsername + "$", $options: "i" } }
         ],
         ...(existing?._id ? { _id: { $ne: existing._id } } : {})
       });
+      const normalizedEmail = String(input.email || "").trim().toLowerCase();
+      const emailOwner = normalizedEmail ? await collection.findOne({
+        email: normalizedEmail,
+        ...(existing?._id ? { _id: { $ne: existing._id } } : {})
+      }) : null;
+      if (emailOwner) return NextResponse.json({ error: "البريد الإلكتروني مرتبط بحساب آخر." }, { status: 409 });
       if (duplicate) {
         return NextResponse.json({ error: "اسم المستخدم " + username + " مرتبط بحساب آخر؛ لم يتم استبدال أي حساب." }, { status: 409 });
       }
@@ -155,7 +163,8 @@ export async function POST(request: Request) {
         ...(employeeId ? { employeeId } : {}),
         disabledByEmployeeStatus: employeeStatusDisabled,
         active: input.active !== false && !employeeStatusDisabled,
-        emailVerified: true,
+        // A sync payload cannot prove ownership of an email address.
+        emailVerified: Boolean(existing?.emailVerified === true && String(input.email || "").trim().toLowerCase() && String(existing.email || "").trim().toLowerCase() === String(input.email || "").trim().toLowerCase()),
         updatedAt: now,
         ...(existing ? {} : { createdAt: now })
       };
