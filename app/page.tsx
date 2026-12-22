@@ -1976,7 +1976,7 @@ export default function HomePage() {
           </section>
           <form className="system-login-card" onSubmit={handleLogin}>
             <h2>تسجيل الدخول</h2><p>نظام إدارة الأعمال — النسخة الإلكترونية</p>
-            {!isDesktopApp && <p className="system-login-account-hint">سجّل الدخول بحساب الموقع. حسابات Windows المحلية مستقلة ولا تُستخدم لتسجيل الدخول أونلاين.</p>}
+            {!isDesktopApp && <p className="system-login-account-hint" style={{margin:0,color:"#64748b",fontSize:12,lineHeight:1.7}}>سجّل الدخول بحساب الموقع. حسابات Windows المحلية مستقلة ولا تُستخدم لتسجيل الدخول أونلاين.</p>}
             {loginMode==="local" ? <label className="field">المستخدم المحلي<select className="login-input" value={selectedLocalUser} onChange={e=>setSelectedLocalUser(e.target.value)} disabled={!localUsers.length}><option value="">{localUsers.length ? "اختر المستخدم" : "لا يوجد مدير محلي بعد"}</option>{localUsers.map(user=><option key={user.id} value={user.id}>{user.username} · {user.role==="admin"?"مدير":(user.role||"مستخدم")}</option>)}</select></label> : <label className="field">البريد الإلكتروني<input className="login-input" type="text" value={loginUsername} onChange={e=>setLoginUsername(e.target.value)} autoComplete="username" required /></label>}
             <label className="field">كلمة المرور<input className="login-input" type="password" value={loginPassword} onChange={e=>setLoginPassword(e.target.value)} autoComplete="current-password" required /></label>
             {loginNotice&&<div className="login-success auth-notice" role="status">{loginNotice}</div>}{loginError&&<div className="login-error" role="alert">{loginError}</div>}
