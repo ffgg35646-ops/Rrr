@@ -4124,24 +4124,36 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
             throw new Error("لا يمكن تخطي مراحل اعتماد وتحضير ومراجعة وتسليم الطلب.");
           }
           const serviceType = String(record.serviceType || "");
-          if (serviceType === "توصيل" && String(record.district || "").trim()) {
-            const region = relatedRows("module-04").find((row) => String(row.district || "").trim() === String(record.district || "").trim());
-            if (!region || String(region.deliveryEnabled || "") !== "نعم") throw new Error("المنطقة غير مفعّل بها التوصيل.");
-            if (Number(record.deliveryFee || 0) === 0) record.deliveryFee = Number(region.deliveryFee || 0);
+          if (!validDate(record.date)) throw new Error("تاريخ طلب التوصيل أو الشحن غير صحيح.");
+          if (["توصيل","شحن"].includes(serviceType)) {
+            if (!String(record.governorate || "").trim() || !String(record.city || "").trim() || !String(record.district || "").trim()) {
+              throw new Error("حدد المحافظة والمدينة والمنطقة لتطبيق سياسة الخدمة والسعر.");
+            }
+            const region = relatedRows("module-04").find((row) =>
+              String(row.governorate || "").trim() === String(record.governorate || "").trim() &&
+              String(row.city || "").trim() === String(record.city || "").trim() &&
+              String(row.district || "").trim() === String(record.district || "").trim()
+            );
+            if (!region) throw new Error("المنطقة غير مسجلة في دليل المناطق.");
+            if (serviceType === "توصيل") {
+              if (String(region.deliveryEnabled || "") !== "نعم") throw new Error("المنطقة غير مفعّل بها التوصيل.");
+              if (Number(record.deliveryFee || 0) === 0) record.deliveryFee = Number(region.deliveryFee || 0);
+              if (!relatedRows("module-02").some((row) => String(row.name || "") === String(record.courier || ""))) throw new Error("اختر مندوب توصيل مسجلًا ونشطًا.");
+            }
+            if (serviceType === "شحن") {
+              if (String(region.shippingEnabled || "") !== "نعم") throw new Error("المنطقة غير مفعّل بها الشحن.");
+              if (Number(record.deliveryFee || 0) === 0) record.deliveryFee = Number(region.shippingFee || 0);
+              if (!relatedRows("module-03").some((row) => String(row.name || "") === String(record.shippingCompany || "")) || !String(record.waybill || "").trim()) {
+                throw new Error("اختر شركة شحن مسجلة وأدخل رقم البوليصة.");
+              }
+            }
           }
-          if (serviceType === "شحن" && String(record.district || "").trim()) {
-            const region = relatedRows("module-04").find((row) => String(row.district || "").trim() === String(record.district || "").trim());
-            if (!region || String(region.shippingEnabled || "") !== "نعم") throw new Error("المنطقة غير مفعّل بها الشحن.");
-            if (Number(record.deliveryFee || 0) === 0) record.deliveryFee = Number(region.shippingFee || 0);
-          }
-          if (serviceType === "توصيل" && !String(record.courier || "").trim()) throw new Error("اختر مندوب التوصيل للطلب.");
-          if (serviceType === "شحن" && (!String(record.shippingCompany || "").trim() || !String(record.waybill || "").trim())) throw new Error("اختر شركة الشحن وأدخل رقم البوليصة.");
         }
         if (moduleKey === "module-06") {
           if (!validDate(record.from) || !validDate(record.to) || String(record.from) > String(record.to)) throw new Error("راجع تاريخ بداية ونهاية تسوية المندوب.");
           const courier = relatedRows("module-02").find((row) => String(row.name || "") === String(record.courier || ""));
           if (!courier) throw new Error("المندوب المحدد غير مسجل.");
-          const assigned = operationRows.filter((row) => String(row.courier || "") === String(record.courier || "") && inRange(row.date, record.from, record.to));
+          const assigned = operationRows.filter((row) => String(row.courier || "") === String(record.courier || "") && inRange(row.date, record.from, record.to) && String(row.status || "") !== "ملغي");
           const delivered = assigned.filter((row) => String(row.status || row.deliveryStatus || "") === "تم التسليم");
           const returned = assigned.filter((row) => ["مرتجع","تعذر التسليم"].includes(String(row.status || row.deliveryStatus || "")));
           const collected = delivered.reduce((sum, row) => sum + Number(row.collected || 0), 0);
@@ -4154,7 +4166,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           if (!validDate(record.from) || !validDate(record.to) || String(record.from) > String(record.to)) throw new Error("راجع تاريخ بداية ونهاية تسوية شركة الشحن.");
           const company = relatedRows("module-03").find((row) => String(row.name || "") === String(record.company || ""));
           if (!company) throw new Error("شركة الشحن المحددة غير مسجلة.");
-          const assigned = operationRows.filter((row) => String(row.shippingCompany || "") === String(record.company || "") && inRange(row.date, record.from, record.to));
+          const assigned = operationRows.filter((row) => String(row.shippingCompany || "") === String(record.company || "") && inRange(row.date, record.from, record.to) && String(row.status || "") !== "ملغي");
           const delivered = assigned.filter((row) => String(row.status || row.deliveryStatus || "") === "تم التسليم");
           const returned = assigned.filter((row) => ["مرتجع","تعذر التسليم"].includes(String(row.status || row.deliveryStatus || "")));
           const collected = delivered.reduce((sum, row) => sum + Number(row.collected || 0), 0);
