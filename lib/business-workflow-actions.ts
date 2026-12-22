@@ -116,12 +116,16 @@ export function getSpecializedWorkflowActions(
   }
   if (systemKey === "commerce-operations" && moduleKey === "module-06" && status === "مراجعة") {
     addStatus(["اعتماد التسوية", "معتمدة"]);
+  } else if (systemKey === "commerce-operations" && moduleKey === "module-06" && status === "معتمدة") {
+    addStatus(["تأكيد صرف مستحق المندوب", "مدفوعة"]);
   }
   if (systemKey === "commerce-operations" && moduleKey === "module-07" && status === "مسودة") {
     addStatus(["إرسال للمراجعة", "مراجعة"]);
   }
   if (systemKey === "commerce-operations" && moduleKey === "module-07" && status === "مراجعة") {
     addStatus(["اعتماد التسوية", "معتمدة"]);
+  } else if (systemKey === "commerce-operations" && moduleKey === "module-07" && status === "معتمدة") {
+    addStatus(["تأكيد سداد شركة الشحن", "مدفوعة"]);
   }
   if (systemKey === "commerce-operations" && moduleKey === "module-10" && status === "مستحقة") {
     addStatus(["اعتماد العمولة", "معتمدة"]);
