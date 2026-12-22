@@ -510,15 +510,8 @@ export async function POST(request: Request) {
           });
           if (duplicate) return NextResponse.json({ error: "اسم المستخدم أو البريد " + username + " مرتبط بحساب آخر؛ لم يتم استبدال البيانات." }, { status: 409 });
           if (email) {
-            const escapedEmail = email.replace(/[.*+?^$()|[\]\\]/g, "\\          const duplicate = await staffCollection.findOne({
-            accountId: identity.accountId,
-            storeId,
-            $or: duplicateConditions,
-            ...(existing?._id ? { _id: { $ne: existing._id } } : {})
-          });
-          if (duplicate) return NextResponse.json({ error: "اسم المستخدم أو البريد " + username + " مرتبط بحساب آخر؛ لم يتم استبدال البيانات." }, { status: 409 });");
             const emailOwner = await staffCollection.findOne({
-              email: { $regex: "^" + escapedEmail + "$", $options: "i" },
+              $expr: { $eq: [{ $toLower: "$email" }, email] },
               ...(existing?._id ? { _id: { $ne: existing._id } } : {})
             });
             if (emailOwner) return NextResponse.json({ error: "البريد الإلكتروني مرتبط بحساب آخر؛ لا يمكن استخدامه في منشأة أخرى." }, { status: 409 });
