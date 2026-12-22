@@ -635,7 +635,7 @@ function addTransaction(state: ShopSnapshot, operation: ShopOperation, type: str
 
 function operationBranchId(operation: ShopOperation): string | undefined {
   const payload = operation.payload && typeof operation.payload === "object" ? operation.payload as Record<string, unknown> : {};
-  const nested = [payload.invoice, payload.voucher, payload.expense, payload.entry, payload.record, payload.request, payload.branch, payload.partner, payload.movement]
+  const nested = [payload.invoice, payload.doc, payload.document, payload.voucher, payload.expense, payload.entry, payload.record, payload.request, payload.branch, payload.partner, payload.movement]
     .find((value) => value && typeof value === "object") as Record<string, unknown> | undefined;
   const branchId = String(payload.branchId || nested?.branchId || "");
   return branchId || undefined;
