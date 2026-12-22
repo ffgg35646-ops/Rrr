@@ -2689,7 +2689,30 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         "computer-shop:module-11": ["returnNo","originalInvoice","itemCode","quantity","reason","date"],
         "restaurant:module-02": ["tableNo"],
         "restaurant:module-03": ["itemCode","name"],
-        "restaurant:module-08": ["itemCode","name"]
+        "restaurant:module-08": ["itemCode","name"],
+        "commerce-operations:module-02": ["name","code","phone","status"],
+        "commerce-operations:module-03": ["name","code","status"],
+        "commerce-operations:module-04": ["governorate","city","district","deliveryEnabled","shippingEnabled"],
+        "commerce-operations:module-05": ["orderNo","customer","phone","address","serviceType","source","date","status"],
+        "commerce-operations:module-06": ["settlementNo","courier","from","to","status"],
+        "commerce-operations:module-07": ["settlementNo","company","from","to","status"],
+        "commerce-operations:module-08": ["name","code","commissionType","commissionRate","status"],
+        "commerce-operations:module-09": ["marketer","itemCode","targetQty","from","to"],
+        "commerce-operations:module-10": ["settlementNo","marketer","from","to","status"],
+        "commerce-operations:module-11": ["customer","date"],
+        "commerce-operations:module-12": ["name","kind","startsAt","endsAt"],
+        "commerce-operations:module-13": ["code","kind","value","startsAt","endsAt"],
+        "commerce-operations:module-14": ["name","minQty","unitPrice"],
+        "commerce-operations:module-15": ["name"],
+        "commerce-operations:module-16": ["ticketNo","customer","subject","description","priority","status"],
+        "commerce-operations:module-17": ["customer","followUpDate","channel"],
+        "commerce-operations:module-18": ["itemCode","itemName","status"],
+        "commerce-operations:module-19": ["countNo","warehouse","itemCode","bookQty","actualQty","date"],
+        "commerce-operations:module-20": ["purchaseInvoiceNo","date","allocationMethod"],
+        "commerce-operations:module-21": ["employee","invoiceNo","date","subtotal"],
+        "commerce-operations:module-22": ["supplier","itemCode"],
+        "commerce-operations:module-23": ["returnNo","invoiceNo","customer","oldItems","newItems"],
+        "commerce-operations:module-24": ["bundleCode","name","components","price"]
       };
       const conflictRules: Record<string, { fields: string[]; message: string }> = {
         "clinic:module-04": { fields:["doctor","date","time"], message:"لدى الطبيب موعد آخر في نفس الوقت." },
@@ -2724,7 +2747,16 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         "spare-parts:module-04": { fields:["partNo","vehicle","model","year"], message:"توافق القطعة مع المركبة والموديل والسنة مسجل بالفعل." },
         "restaurant:module-02": { fields:["tableNo"], message:"رقم الطاولة مسجل بالفعل." },
         "restaurant:module-03": { fields:["itemCode"], message:"كود الصنف مسجل بالفعل في قائمة الطعام." },
-        "restaurant:module-08": { fields:["itemCode"], message:"كود الخامة/الصنف موجود بالفعل في المخزون." }
+        "restaurant:module-08": { fields:["itemCode"], message:"كود الخامة/الصنف موجود بالفعل في المخزون." },
+        "commerce-operations:module-02": { fields:["code"], message:"كود المندوب مستخدم بالفعل." },
+        "commerce-operations:module-03": { fields:["code"], message:"كود شركة الشحن مستخدم بالفعل." },
+        "commerce-operations:module-08": { fields:["code"], message:"كود المسوق مستخدم بالفعل." },
+        "commerce-operations:module-13": { fields:["code"], message:"كود الكوبون مستخدم بالفعل." },
+        "commerce-operations:module-15": { fields:["code"], message:"كود الشركة المنتجة مستخدم بالفعل." },
+        "commerce-operations:module-16": { fields:["ticketNo"], message:"رقم الشكوى مستخدم بالفعل." },
+        "commerce-operations:module-19": { fields:["countNo","itemCode","warehouse"], message:"تم إدراج الصنف في سجل الجرد نفسه بالفعل." },
+        "commerce-operations:module-23": { fields:["returnNo"], message:"رقم الاستبدال مستخدم بالفعل." },
+        "commerce-operations:module-24": { fields:["bundleCode"], message:"كود التجميعة مستخدم بالفعل." }
       };
       const ruleKey = systemKey + ":" + moduleKey;
       const required = requiredFields[ruleKey] || [];
@@ -4065,6 +4097,119 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           const allOrders = [...(Array.isArray(nextSystem["module-04"]) ? nextSystem["module-04"] as Array<Record<string, unknown>> : []),
             ...(Array.isArray(nextSystem["module-05"]) ? nextSystem["module-05"] as Array<Record<string, unknown>> : [])];
           nextSystem["module-02"] = restaurantTableRowsAfterOrder(nextSystem, allOrders);
+        }
+      }
+      if (systemKey === "commerce-operations") {
+        const inRange = (value: unknown, from: unknown, to: unknown) => {
+          const date = String(value || "");
+          return validDate(date) && date >= String(from || "") && date <= String(to || "");
+        };
+        const operationRows = relatedRows("module-05");
+        if (moduleKey === "module-05") {
+          const previousStatus = String(previousRecord?.status || "جديد");
+          const nextStatus = String(record.status || "جديد");
+          const transitions: Record<string, string[]> = {
+            "جديد": ["قيد التجهيز","ملغي"],
+            "قيد التجهيز": ["تم التحضير","ملغي"],
+            "تم التحضير": ["تمت المراجعة","ملغي"],
+            "تمت المراجعة": ["خرج للتسليم","ملغي"],
+            "خرج للتسليم": ["تم التسليم","تعذر التسليم","مرتجع"],
+            "تعذر التسليم": ["خرج للتسليم","مرتجع","ملغي"],
+            "تم التسليم": ["مرتجع"],
+            "مرتجع": [],
+            "ملغي": []
+          };
+          if (!Object.prototype.hasOwnProperty.call(transitions, nextStatus)) throw new Error("حالة طلب التوصيل غير صحيحة.");
+          if (previousRecord && nextStatus !== previousStatus && !(transitions[previousStatus] || []).includes(nextStatus)) {
+            throw new Error("لا يمكن تخطي مراحل اعتماد وتحضير ومراجعة وتسليم الطلب.");
+          }
+          const serviceType = String(record.serviceType || "");
+          if (serviceType === "توصيل" && String(record.district || "").trim()) {
+            const region = relatedRows("module-04").find((row) => String(row.district || "").trim() === String(record.district || "").trim());
+            if (!region || String(region.deliveryEnabled || "") !== "نعم") throw new Error("المنطقة غير مفعّل بها التوصيل.");
+            if (Number(record.deliveryFee || 0) === 0) record.deliveryFee = Number(region.deliveryFee || 0);
+          }
+          if (serviceType === "شحن" && String(record.district || "").trim()) {
+            const region = relatedRows("module-04").find((row) => String(row.district || "").trim() === String(record.district || "").trim());
+            if (!region || String(region.shippingEnabled || "") !== "نعم") throw new Error("المنطقة غير مفعّل بها الشحن.");
+            if (Number(record.deliveryFee || 0) === 0) record.deliveryFee = Number(region.shippingFee || 0);
+          }
+          if (serviceType === "توصيل" && !String(record.courier || "").trim()) throw new Error("اختر مندوب التوصيل للطلب.");
+          if (serviceType === "شحن" && (!String(record.shippingCompany || "").trim() || !String(record.waybill || "").trim())) throw new Error("اختر شركة الشحن وأدخل رقم البوليصة.");
+        }
+        if (moduleKey === "module-06") {
+          if (!validDate(record.from) || !validDate(record.to) || String(record.from) > String(record.to)) throw new Error("راجع تاريخ بداية ونهاية تسوية المندوب.");
+          const courier = relatedRows("module-02").find((row) => String(row.name || "") === String(record.courier || ""));
+          if (!courier) throw new Error("المندوب المحدد غير مسجل.");
+          const assigned = operationRows.filter((row) => String(row.courier || "") === String(record.courier || "") && inRange(row.date, record.from, record.to));
+          const delivered = assigned.filter((row) => String(row.status || row.deliveryStatus || "") === "تم التسليم");
+          const returned = assigned.filter((row) => ["مرتجع","تعذر التسليم"].includes(String(row.status || row.deliveryStatus || "")));
+          const collected = delivered.reduce((sum, row) => sum + Number(row.collected || 0), 0);
+          const salesBase = delivered.reduce((sum, row) => sum + Number(row.salesAmount || row.collected || 0), 0);
+          const rate = Math.max(0, Number(courier.commissionRate || 0));
+          const fee = String(courier.commissionType || "") === "نسبة من الطلب" ? salesBase * rate / 100 : rate * delivered.length;
+          Object.assign(record, { ordersCount: assigned.length, deliveredCount: delivered.length, returnedCount: returned.length, cashCollected: Math.round(collected * 100) / 100, courierFees: Math.round(fee * 100) / 100 });
+        }
+        if (moduleKey === "module-07") {
+          if (!validDate(record.from) || !validDate(record.to) || String(record.from) > String(record.to)) throw new Error("راجع تاريخ بداية ونهاية تسوية شركة الشحن.");
+          const company = relatedRows("module-03").find((row) => String(row.name || "") === String(record.company || ""));
+          if (!company) throw new Error("شركة الشحن المحددة غير مسجلة.");
+          const assigned = operationRows.filter((row) => String(row.shippingCompany || "") === String(record.company || "") && inRange(row.date, record.from, record.to));
+          const delivered = assigned.filter((row) => String(row.status || row.deliveryStatus || "") === "تم التسليم");
+          const returned = assigned.filter((row) => ["مرتجع","تعذر التسليم"].includes(String(row.status || row.deliveryStatus || "")));
+          const collected = delivered.reduce((sum, row) => sum + Number(row.collected || 0), 0);
+          const fees = assigned.reduce((sum, row) => sum + Number(row.deliveryFee || 0), 0);
+          const deductions = Math.max(0, Number(record.deductions || 0));
+          Object.assign(record, { waybillsCount: assigned.filter((row) => String(row.waybill || "").trim()).length, deliveredCount: delivered.length, returnedCount: returned.length, cashCollected: Math.round(collected * 100) / 100, shippingFees: Math.round(fees * 100) / 100, netDue: Math.round(Math.max(0, collected - fees - deductions) * 100) / 100 });
+        }
+        if (moduleKey === "module-10") {
+          if (!validDate(record.from) || !validDate(record.to) || String(record.from) > String(record.to)) throw new Error("راجع تاريخ بداية ونهاية تسوية المسوق.");
+          const marketer = relatedRows("module-08").find((row) => String(row.name || "") === String(record.marketer || ""));
+          if (!marketer) throw new Error("المسوق المحدد غير مسجل.");
+          const attributed = operationRows.filter((row) => String(row.marketer || "") === String(record.marketer || "") && inRange(row.date, record.from, record.to) && String(row.status || "") !== "ملغي");
+          const delivered = attributed.filter((row) => String(row.status || row.deliveryStatus || "") === "تم التسليم");
+          const sales = delivered.reduce((sum, row) => sum + Number(row.salesAmount || row.collected || 0), 0);
+          const cost = delivered.reduce((sum, row) => sum + Number(row.costAmount || 0), 0);
+          const grossProfit = sales - cost;
+          const rate = Math.max(0, Number(marketer.commissionRate || 0));
+          const commissionType = String(marketer.commissionType || "");
+          const commission = commissionType === "نسبة من هامش الربح" ? grossProfit * rate / 100 : commissionType === "نسبة من البيع" ? sales * rate / 100 : rate * delivered.length;
+          Object.assign(record, { sales: Math.round(sales * 100) / 100, cost: Math.round(cost * 100) / 100, grossProfit: Math.round(grossProfit * 100) / 100, commission: Math.round(Math.max(0, commission) * 100) / 100 });
+        }
+        if (moduleKey === "module-11") {
+          const customer = String(record.customer || "").trim();
+          const balance = rows.filter((row) => String(row.id) !== String(record.id) && String(row.customer || "").trim() === customer)
+            .reduce((sum, row) => sum + Number(row.earned || 0) - Number(row.redeemed || 0), 0);
+          const earned = Math.max(0, Number(record.earned || 0));
+          const redeemed = Math.max(0, Number(record.redeemed || 0));
+          if (redeemed > balance + earned) throw new Error("رصيد نقاط الولاء غير كافٍ للاستبدال.");
+          record.balance = Math.round((balance + earned - redeemed) * 100) / 100;
+        }
+        if (moduleKey === "module-13") {
+          const startsAt = String(record.startsAt || ""), endsAt = String(record.endsAt || "");
+          if (!validDate(startsAt) || !validDate(endsAt) || startsAt > endsAt) throw new Error("صلاحية الكوبون غير صحيحة.");
+          const limit = Math.max(0, Number(record.usageLimit || 0)), used = Math.max(0, Number(record.used || 0));
+          if (limit && used > limit) throw new Error("عدد مرات استخدام الكوبون تجاوز الحد المسموح.");
+        }
+        if (moduleKey === "module-14") {
+          const minQty = Number(record.minQty || 0), maxQty = Number(record.maxQty || 0), price = Number(record.unitPrice || 0);
+          if (!Number.isFinite(minQty) || minQty < 1 || !Number.isFinite(price) || price < 0 || (maxQty > 0 && maxQty < minQty)) {
+            throw new Error("راجع نطاق الكمية وسعر الوحدة في شريحة الأسعار.");
+          }
+        }
+        if (moduleKey === "module-19") {
+          const book = Number(record.bookQty || 0), actual = Number(record.actualQty || 0);
+          if (!Number.isFinite(book) || !Number.isFinite(actual) || book < 0 || actual < 0) throw new Error("كميات الجرد يجب أن تكون أرقامًا صحيحة غير سالبة.");
+          record.variance = Math.round((actual - book) * 1000000) / 1000000;
+        }
+        if (moduleKey === "module-20") {
+          const total = ["freight","customs","packaging","other"].reduce((sum, key) => sum + Math.max(0, Number(record[key] || 0)), 0);
+          record.totalCost = Math.round(total * 100) / 100;
+        }
+        if (moduleKey === "module-23") {
+          const oldValue = Number(record.oldValue || 0), newValue = Number(record.newValue || 0);
+          if (oldValue < 0 || newValue < 0 || !Number.isFinite(oldValue) || !Number.isFinite(newValue)) throw new Error("قيم الاستبدال غير صحيحة.");
+          record.difference = Math.round((newValue - oldValue) * 100) / 100;
         }
       }
       if (linkedRestaurantOrder) nextSystem[linkedRestaurantOrder.moduleKey] = linkedRestaurantOrder.rows;
