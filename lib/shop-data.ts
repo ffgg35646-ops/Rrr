@@ -7687,7 +7687,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!branchId || !state.branches.some((branch) => branch.id === branchId && !branch.off)) throw new Error("اختر فرعًا نشطًا لتسجيل العملية المالية.");
       const treasuryBranchIds = treasury?.type === "bank" && Array.isArray(treasury.branchIds) && treasury.branchIds.length ? treasury.branchIds : treasury ? [treasury.branchId] : [];
       if (treasury && !treasuryBranchIds.includes(branchId)) throw new Error("الخزينة أو الحساب البنكي المحدد غير متاح للفرع المختار.");
-      const modernExpense = kind === "مصروف" && Boolean(accountCode || treasuryId || payload.taxRate !== undefined || payload.costCenterId || payload.attachments);
+      const modernExpense = Boolean(accountCode || treasuryId || payload.taxRate !== undefined || payload.costCenterId ||
+        (Array.isArray(payload.costCenterAllocations) && payload.costCenterAllocations.length > 0) || payload.attachments);
       const costCenterId = String(payload.costCenterId || "").trim();
       const costCenterAllocations = normalizeCostCenterAllocations(state, payload.costCenterAllocations, costCenterId);
       const attachments = Array.isArray(payload.attachments) ? payload.attachments as PartyAttachment[] : [];
