@@ -372,7 +372,7 @@ export async function POST(request: Request) {
     if (!parsedSyncBody || typeof parsedSyncBody !== "object" || Array.isArray(parsedSyncBody)) {
       return NextResponse.json({ error: "بيانات المزامنة يجب أن تكون كائن JSON صالحًا." }, { status: 400 });
     }
-    const body = parsedSyncBody as { mode?: string; snapshot?: Partial<ShopSnapshot>; ops?: ShopOperation[]; deviceId?: string; baseCursor?: number; dataResetVersion?: number };
+    const body = parsedSyncBody as { mode?: string; snapshot?: Partial<ShopSnapshot>; ops?: ShopOperation[]; deviceId?: string; baseCursor?: number; dataResetVersion?: number; staffUsers?: Array<Record<string, unknown>> };
     const deviceId = String(body.deviceId || identity.deviceId || "unknown-device").slice(0, 120);
     if ((identity.deviceId && deviceId !== identity.deviceId) || (identity.side === "web" && identity.clientId !== "web-legacy" && deviceId !== identity.clientId)) {
       return NextResponse.json({ error: "معرّف الجهاز لا يطابق هوية جلسة المزامنة." }, { status: 403 });
@@ -457,6 +457,77 @@ export async function POST(request: Request) {
           }, { status: 409 });
         }
       }
+      let preparedStaffUsers: Array<{ id: string; update: Record<string, unknown>; unset: Record<string, string> }> | null = null;
+      if (body.staffUsers !== undefined) {
+        if (identity.side !== "windows" || !Array.isArray(body.staffUsers) || body.staffUsers.length > 5000) {
+          return NextResponse.json({ error: "قائمة مستخدمي Windows غير صالحة أو تجاوزت الحد المسموح." }, { status: 400 });
+        }
+        const staffCollection = db.collection("users");
+        const seenIds = new Set<string>();
+        const seenUsernames = new Set<string>();
+        const seenEmails = new Set<string>();
+        preparedStaffUsers = [];
+        const staffNow = new Date();
+        for (const input of body.staffUsers) {
+          const id = String(input.id || "").trim();
+          const username = String(input.username || "").trim();
+          const role = String(input.role || "").trim();
+          const email = String(input.email || "").trim().toLowerCase();
+          const salt = String(input.salt || "");
+          const passwordHash = String(input.passwordHash || "");
+          if (!id || id.length > 120 || username.length < 2 || username.length > 80 || /\\s/.test(username) ||
+              !role || ["owner", "admin"].includes(role.toLowerCase()) ||
+              !/^[a-f0-9]{32,128}$/i.test(salt) || !/^[a-f0-9]{64}$/i.test(passwordHash)) {
+            return NextResponse.json({ error: "بيانات أحد مستخدمي Windows غير مكتملة؛ لم يتم استبدال بيانات المنشأة." }, { status: 400 });
+          }
+          if (seenIds.has(id) || seenUsernames.has(username.toLowerCase()) || (email && seenEmails.has(email))) {
+            return NextResponse.json({ error: "توجد حسابات مكررة في قائمة مستخدمي Windows؛ لم يتم استبدال البيانات." }, { status: 409 });
+          }
+          seenIds.add(id);
+          seenUsernames.add(username.toLowerCase());
+          if (email) seenEmails.add(email);
+          const existing = await staffCollection.findOne({ accountId: identity.accountId, storeId, shopUserId: id });
+          const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\      const nextVersion = currentVersion + 1;
+      normalized.version = nextVersion;");
+          const duplicateConditions: Record<string, unknown>[] = [
+            { username: { $regex: "^" + escapeRegex(username) + "$", $options: "i" } },
+            { email: { $regex: "^" + escapeRegex(username) + "$", $options: "i" } }
+          ];
+          if (email) duplicateConditions.push({ email: { $regex: "^" + escapeRegex(email) + "$", $options: "i" } });
+          const duplicate = await staffCollection.findOne({
+            accountId: identity.accountId,
+            storeId,
+            $or: duplicateConditions,
+            ...(existing?._id ? { _id: { $ne: existing._id } } : {})
+          });
+          if (duplicate) return NextResponse.json({ error: "اسم المستخدم أو البريد " + username + " مرتبط بحساب آخر؛ لم يتم استبدال البيانات." }, { status: 409 });
+          const update: Record<string, unknown> = {
+            shopUserId: id,
+            accountId: identity.accountId,
+            storeId,
+            username,
+            fullName: String(input.fullName || username).slice(0, 120),
+            phone: String(input.phone || ""),
+            pages: input.pages && typeof input.pages === "object" && !Array.isArray(input.pages) ? input.pages : {},
+            salt,
+            passwordHash,
+            role,
+            branchId: String(input.branchId || "*"),
+            branchIds: Array.isArray(input.branchIds) ? Array.from(new Set(input.branchIds.map(String).filter(Boolean))) : [String(input.branchId || "*")],
+            ...(String(input.employeeId || "").trim() ? { employeeId: String(input.employeeId).trim() } : {}),
+            disabledByEmployeeStatus: input.employeeStatusDisabled === true,
+            active: input.active !== false && input.employeeStatusDisabled !== true,
+            emailVerified: true,
+            updatedAt: staffNow
+          };
+          const unset: Record<string, string> = {};
+          if (email) update.email = email;
+          else unset.email = "";
+          if (!String(input.employeeId || "").trim()) unset.employeeId = "";
+          preparedStaffUsers.push({ id, update, unset });
+        }
+      }
+
       const nextVersion = currentVersion + 1;
       normalized.version = nextVersion;
       const nextRecord: Document = { _id: storeId, version: nextVersion, snapshot: normalized, updatedAt: new Date() };
@@ -474,6 +545,28 @@ export async function POST(request: Request) {
             { session: replacementSession }
           );
           if (result.modifiedCount !== 1) throw new Error("تغيرت البيانات من الطرف الآخر أثناء الاستبدال. أعد طلب المزامنة.");
+          if (preparedStaffUsers !== null) {
+            const staffCollection = db.collection("users");
+            if (preparedStaffUsers.length) {
+              await staffCollection.bulkWrite(preparedStaffUsers.map(entry => ({
+                updateOne: {
+                  filter: { accountId: identity.accountId, storeId, shopUserId: entry.id },
+                  update: {
+                    $set: entry.update,
+                    $setOnInsert: { createdAt: new Date() },
+                    ...(Object.keys(entry.unset).length ? { $unset: entry.unset } : {})
+                  },
+                  upsert: true
+                }
+              })), { session: replacementSession });
+            }
+            await staffCollection.deleteMany({
+              accountId: identity.accountId,
+              storeId,
+              role: { $nin: ["owner", "admin"] },
+              shopUserId: { $nin: preparedStaffUsers.map(entry => entry.id) }
+            }, { session: replacementSession });
+          }
           const eventLog = db.collection<ShopEventRecord>("shop_events");
           await eventLog.deleteMany({ tenantId: storeId }, { session: replacementSession });
           await eventLog.insertOne({
