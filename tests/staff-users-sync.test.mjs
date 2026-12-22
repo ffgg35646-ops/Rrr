@@ -92,3 +92,13 @@ test("website login cannot enter the Windows-local authentication branch", () =>
   assert.match(page, /isDesktopApp && loginMode === "local"/);
   assert.match(page, /يلزم الاتصال بالإنترنت لتسجيل الدخول إلى الموقع/);
 });
+
+
+test("online staff login requires a verified email and keeps admin and user identities separate", () => {
+  const login = readFileSync(new URL("../app/api/auth/login/route.ts", import.meta.url), "utf8");
+  assert.match(page, /loginSection === "admin"/);
+  assert.match(page, /loginSection === "user"/);
+  assert.match(login, /loginType === "user"/);
+  assert.match(login, /emailVerified !== true/);
+  assert.match(login, /حساب الإدارة يجب أن يدخل من قسم الأدمن/);
+});

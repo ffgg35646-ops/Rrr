@@ -43,3 +43,11 @@ test("commission approval and settlement reject duplicate or ineligible payouts"
   assert.match(data, /type: "expense\.create"/);
   assert.match(data, /case "commission\.payroll"/);
 });
+
+
+test("seller commissions always resolve to the invoice seller, never the customer party", () => {
+  assert.match(data, /مستفيد عمولة البائع يجب أن يكون بائعًا مسجلًا ونشطًا، وليس عميلًا/);
+  assert.match(data, /const invoiceSeller = state\.sellers\.find\(person => person\.id === String\(entry\.sellerId \|\| ""\) && !person\.off\)/);
+  assert.match(data, /لا يمكن صرف العمولة باسم العميل/);
+  assert.match(screen, /resolvedBeneficiary\(entry\)\.name/);
+});
