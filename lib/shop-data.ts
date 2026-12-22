@@ -7839,6 +7839,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const party = findParty(state, check.partyId);
       const treasury = state.treasuries.find((entry) => entry.id === String(check.treasuryId || payload.treasuryId || "") && entry.active && entry.type === "bank");
       if (!treasury) throw new Error("الحساب البنكي المرتبط بالشيك غير موجود أو موقوف.");
+      if (!check.treasuryId) {
+        check.treasuryId = treasury.id;
+        check.treasuryName = treasury.name;
+      }
       const requested = String(payload.status || "");
       const wasSettled = Boolean(check.settledAt) || check.status === "تم الصرف" || check.status === "تم التحصيل";
       const bankBookBalance = totalOf(state.journalEntries.filter((entry) => entry.status === "تمت"), (entry) =>
