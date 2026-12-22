@@ -282,6 +282,11 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
   const payload = operation.payload || {};
   const nested = (key: string) => payload[key] && typeof payload[key] === "object" ? payload[key] as Record<string, unknown> : {};
   const branchMatches = (value: unknown) => allBranches || allowedBranchIds.has(String(value || ""));
+  if (operation.type === "approval.submit") return branchMatches(nested("approval").branchId);
+  if (operation.type === "approval.decide") {
+    const request = snapshot.approvals.find((entry) => entry.id === String(payload.approvalId || ""));
+    return Boolean(request?.branchId && branchMatches(request.branchId));
+  }
   if (operation.type === "voucher.create") {
     const voucher = nested("voucher");
     const shiftId = String(voucher.shiftId || "");
@@ -431,7 +436,7 @@ export function canAccessBranchOperation(snapshot: ShopSnapshot, access: AccessC
       operation.type === "branch.save" || operation.type === "branch.toggle" || operation.type === "system.settings.save" ||
       operation.type === "data.import" || operation.type === "rename" || operation.type.startsWith("finance.") ||
       ["sale", "purchase", "expense", "expense.create", "voucher.create", "capital.move", "balances.set", "account.adjust", "money.transfer",
-       "check.create", "check.status", "bank.match", "approval.submit", "approval.decide"].includes(operation.type) ||
+       "check.create", "check.status", "bank.match"].includes(operation.type) ||
       operation.type.startsWith("crm.") || operation.type.startsWith("project.")) return false;
   if (operation.type.startsWith("stock.")) return Boolean(directBranch && branchMatches(directBranch));
   return !directBranch || branchMatches(directBranch);
@@ -461,6 +466,7 @@ function operationPageForPermission(snapshot: ShopSnapshot, operation: ShopOpera
     "quote.save": "عروض الأسعار", "quote.delete": "عروض الأسعار", "quote.convert": "عروض الأسعار",
     purchase: "إضافة طلب شراء", "purchaseOrder.save": "إضافة طلب شراء", "purchaseOrder.receive": "المشتريات",
     "purchaseOrder.approval": "المشتريات", "purchaseOrder.delete": "المشتريات",
+    "approval.submit": "الموافقات", "approval.decide": "الموافقات",
     "item.save": "المنتجات", "item.toggle": "المنتجات", "item.delete": "المنتجات",
     "category.save": "المنتجات", "category.delete": "المنتجات",
     "party.save": "العملاء والموردون", "party.toggle": "العملاء والموردون",
@@ -632,6 +638,11 @@ export function canViewOperation(snapshot: ShopSnapshot, access: AccessContext, 
   const payload = operation.payload || {};
   const nestedRecord = (key: string) => payload[key] && typeof payload[key] === "object" ? payload[key] as Record<string, unknown> : {};
   const matchesBranch = (value: unknown) => allowedBranchIds.has(String(value || ""));
+  if (operation.type === "approval.submit") return matchesBranch(nestedRecord("approval").branchId);
+  if (operation.type === "approval.decide") {
+    const request = snapshot.approvals.find((entry) => entry.id === String(payload.approvalId || ""));
+    return Boolean(request?.branchId && matchesBranch(request.branchId));
+  }
   if (operation.type === "hrms.save" || operation.type === "hrms.status") {
     return canAccessHRMSOperation(snapshot, access, operation);
   }
@@ -829,7 +840,7 @@ export function restrictSnapshotForAccess(snapshot: ShopSnapshot, access: Access
       : allowedBranchIds.has(row.branchId));
     result.stockLog = result.stockLog.filter((row) => allowedBranchIds.has(row.branchId));
     result.moves = [];
-    result.approvals = [];
+    result.approvals = result.approvals.filter((request) => Boolean(request.branchId) && allowedBranchIds.has(String(request.branchId)));
     result.receivables = 0;
     result.payables = 0;
     result.balances = [0, 0, 0];

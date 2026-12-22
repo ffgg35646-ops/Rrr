@@ -134,6 +134,8 @@ export type CashierShift = {
 export type ApprovalRequest = {
   id: string; kind: "مصروف"; category: string; amount: number; account: AccountIndex; note: string;
   requestedBy: string; requestedAt: string; status: "معلق" | "معتمد" | "مرفوض";
+  branchId?: string;
+  expense?: Partial<ExpenseEntry> & { generalAccountSelection?: boolean };
   decidedBy?: string; decidedAt?: string; decisionNote?: string; expenseId?: string;
 };
 export type Voucher = { id: string; code?: string; type: string; partyId: string; branchId?: string; shiftId?: string; parts: number[]; paymentLines?: PaymentPart[]; note: string; date: string; allocations?: Array<{ invoiceId: string; amount: number }>; attachments?: PartyAttachment[]; paymentMethodId?: string; methodName?: string; treasuryId?: string; treasuryName?: string; createdBy?: string; createdAt?: string; cancelledAt?: string; cancelledBy?: string; off?: boolean };
@@ -2101,10 +2103,45 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!Number.isInteger(account) || account < 0 || account > 2) throw new Error("الحساب غير صحيح.");
       const id = String(input.id || operation.id);
       if (state.approvals.some((request) => request.id === id)) break;
+      const requestedBy = String(input.requestedBy || "");
+      const note = String(input.note || "").trim();
+      const expenseInput = input.expense && typeof input.expense === "object" ? input.expense : undefined;
+      const branchId = String(input.branchId || expenseInput?.branchId || "").trim();
+      let expense: ApprovalRequest["expense"];
+      if (expenseInput) {
+        if (!branchId || !state.branches.some((branch) => branch.id === branchId && !branch.off)) {
+          throw new Error("طلب اعتماد المصروف يجب أن يرتبط بفرع نشط.");
+        }
+        if (expenseInput.branchId && String(expenseInput.branchId) !== branchId) {
+          throw new Error("فرع طلب الاعتماد لا يطابق فرع تفاصيل المصروف.");
+        }
+        expense = {
+          ...expenseInput,
+          kind: "مصروف",
+          category,
+          amount,
+          account: account as AccountIndex,
+          note: String(expenseInput.note ?? note).trim(),
+          branchId,
+          date: String(expenseInput.date || String(opDate).slice(0, 10)),
+          payer: String(expenseInput.payer || "").trim(),
+          createdBy: String(expenseInput.createdBy || requestedBy)
+        };
+        // Validate the complete financial request using the normal expense rules without
+        // posting it. The actual expense is created only after an authorized approval.
+        applyShopOperation(state, {
+          id: operation.id + "-approval-validation",
+          type: "expense.create",
+          createdAt: operation.createdAt,
+          payload: expense as unknown as Record<string, unknown>
+        });
+      }
       state.approvals.unshift({
         id, kind: "مصروف", category, amount, account: account as AccountIndex,
-        note: String(input.note || "").trim(), requestedBy: String(input.requestedBy || ""),
-        requestedAt: input.requestedAt || opDate, status: "معلق"
+        note, requestedBy, requestedAt: input.requestedAt || opDate,
+        ...(branchId ? { branchId } : {}),
+        ...(expense ? { expense } : {}),
+        status: "معلق"
       });
       break;
     }
@@ -2116,9 +2153,22 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const decisionNote = String(payload.note || "").trim();
       const requestId = request.id;
       if (status === "معتمد") {
+        const expensePayload: Record<string, unknown> = request.expense
+          ? {
+              ...request.expense,
+              kind: "مصروف",
+              category: request.category,
+              amount: request.amount,
+              account: request.account,
+              note: String(request.expense.note ?? request.note).trim(),
+              branchId: request.branchId || request.expense.branchId,
+              date: request.expense.date || String(request.requestedAt).slice(0, 10),
+              createdBy: request.expense.createdBy || request.requestedBy
+            }
+          : { kind: "مصروف", category: request.category, amount: request.amount, account: request.account, note: request.note };
         const applied = applyShopOperation(state, {
           id: operation.id + "-approved-expense", type: "expense.create", createdAt: operation.createdAt,
-          payload: { kind: "مصروف", category: request.category, amount: request.amount, account: request.account, note: request.note }
+          payload: expensePayload
         });
         Object.assign(state, applied);
       }
