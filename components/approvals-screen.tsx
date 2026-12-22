@@ -83,7 +83,8 @@ export default function ApprovalsScreen({ snapshot, onCommit, username }: Props)
 
   const decide = async (item: QueueItem, status: "معتمد" | "مرفوض") => {
     if (busyKey) return;
-    const note = status === "مرفوض" ? (window.prompt("سبب الرفض (اختياري):") || "") : "";
+    const note = status === "مرفوض" ? (window.prompt("سبب الرفض (إجباري):") || "").trim() : "";
+    if (status === "مرفوض" && !note) { setMessage("يجب كتابة سبب الرفض قبل حفظ القرار."); return; }
     setBusyKey(item.key); setMessage("");
     try {
       if (item.operation === "stock.request") {

@@ -65,7 +65,8 @@ test("approved expense requests preserve the full financial payload and post onl
   const rejected = applyShopOperation(submitted, operation("approval.decide", {
     approvalId: "approval-full-expense",
     status: "مرفوض",
-    decidedBy: "finance-manager"
+    decidedBy: "finance-manager",
+    note: "المرفق غير مكتمل"
   }, "reject-full-expense"));
   assert.equal(rejected.expenses.length, 0);
   assert.equal(rejected.balances[0], 1000);
@@ -188,4 +189,32 @@ test("journal approval and expense approval use their own independent module per
   assert.equal(canApplyOperation(snapshot, access, decideJournal), false);
   snapshot.systemSettings.roles[0].permissions["المحاسبة"].edit = true;
   assert.equal(canApplyOperation(snapshot, access, decideJournal), true);
+});
+
+
+test("financial requesters cannot decide their own requests and rejection requires a reason", () => {
+  const snapshot = createDefaultSnapshot();
+  snapshot.approvals = [{
+    id: "self-expense", kind: "مصروف", category: "تشغيل", amount: 25, account: 0,
+    note: "", requestedBy: "branch-staff", requestedAt: "2026-12-22T08:00:00.000Z", status: "معلق",
+    branchId: "branch-main"
+  }];
+  assert.throws(() => applyShopOperation(snapshot, operation("approval.decide", {
+    approvalId: "self-expense", status: "معتمد", decidedBy: "BRANCH-STAFF"
+  }, "self-approve-expense")), /لا يمكن لصاحب طلب المصروف/);
+  assert.throws(() => applyShopOperation(snapshot, operation("approval.decide", {
+    approvalId: "self-expense", status: "مرفوض", decidedBy: "finance-manager"
+  }, "reject-expense-without-reason")), /سبب الرفض/);
+
+  snapshot.journalEntries = [{
+    id: "self-journal", no: "JE-SELF", date: "2026-12-22", description: "قيد يدوي",
+    source: "يدوي", lines: [], total: 25, status: "معلق", createdAt: "2026-12-22T08:00:00.000Z",
+    requestedBy: "branch-staff"
+  }];
+  assert.throws(() => applyShopOperation(snapshot, operation("finance.entry.status", {
+    entryId: "self-journal", status: "تمت", decidedBy: "branch-staff"
+  }, "self-approve-journal")), /لا يمكن لمنشئ القيد/);
+  assert.throws(() => applyShopOperation(snapshot, operation("finance.entry.status", {
+    entryId: "self-journal", status: "مرفوض", decidedBy: "finance-manager"
+  }, "reject-journal-without-reason")), /سبب الرفض/);
 });

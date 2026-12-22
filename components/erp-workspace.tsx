@@ -7513,6 +7513,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
 
   function FinanceAccountingScreen() {
     const [tab, setTab] = useState("transactions");
+    const [approvalStatusFilter, setApprovalStatusFilter] = useState<"معلق" | "معتمد" | "مرفوض" | "الكل">("معلق");
     const [showEntry, setShowEntry] = useState(false);
     const [approvalRequired, setApprovalRequired] = useState(false);
     const [statementCode, setStatementCode] = useState("");
@@ -7618,7 +7619,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       if (clean.some((line) => !line.account || ((line.debit > 0) === (line.credit > 0)))) return feedback("اختر حسابًا وأدخل مدينًا أو دائنًا واحدًا لكل سطر.", "error");
       if (enableCostCenters && lines.some((line) => { const selected=line.costCenterAllocations.filter((row)=>row.costCenterId); return selected.length>0 && (selected.some((row)=>!Number.isFinite(Number(row.percentage))||Number(row.percentage)<=0||Number(row.percentage)>100) || Math.abs(selected.reduce((sum,row)=>sum+Number(row.percentage),0)-100)>0.001); })) return feedback("يجب أن يساوي إجمالي نسب مراكز التكلفة في كل سطر 100%.", "error");
       if (debitTotal <= 0 || Math.abs(debitTotal - creditTotal) > 0.001) return feedback("القيد غير متزن: المدين يجب أن يساوي الدائن.", "error");
-      if (!(await run("finance.entry.save", { entry: { id: makeId(), no: "", date, branchId: journalBranchId || undefined, description, source: "يدوي", lines: clean, total: debitTotal, status: approvalRequired ? "معلق" : "تمت", createdAt: new Date().toISOString() } }))) return;
+      if (!(await run("finance.entry.save", { entry: { id: makeId(), no: "", date, branchId: journalBranchId || undefined, description, source: "يدوي", lines: clean, total: debitTotal, status: approvalRequired ? "معلق" : "تمت", requestedBy: username || authSession?.user.username || "", createdAt: new Date().toISOString() } }))) return;
       clearEntry(); setApprovalRequired(false);
     };
     const treasuryIsAvailableForBranch = (entry: ShopSnapshot["treasuries"][number], branchId: string) => entry.type === "bank"
@@ -7724,12 +7725,16 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const financeRoleName = String(currentRoleName || userRole || authSession?.user.role || "").trim();
     const financeRole = financeRoleName.toLowerCase();
     const financeRolePermissions = currentRolePermissions;
-    const canUseFinancePermission = (module: string, action: "view" | "edit") =>
+    const canUseFinancePermission = (module: string, action: "view" | "add" | "edit") =>
       ["owner", "admin"].includes(financeRole) || financeRolePermissions[module]?.[action] === true;
     const canViewJournalApprovals = canUseFinancePermission("المحاسبة", "view");
     const canDecideJournalApprovals = canUseFinancePermission("المحاسبة", "edit");
     const canViewExpenseApprovals = canUseFinancePermission("الموافقات", "view");
     const canDecideExpenseApprovals = canUseFinancePermission("الموافقات", "edit");
+    const canCreateExpenseApprovalRequest = canViewExpenseApprovals && canUseFinancePermission("الموافقات", "add") && canUseFinancePermission("المصروفات والإيرادات", "view") && canUseFinancePermission("المصروفات والإيرادات", "add");
+    const canCreateJournalApprovalRequest = canViewJournalApprovals && canUseFinancePermission("المحاسبة", "add");
+    const approvalStatusMatches = (status: string) => approvalStatusFilter === "الكل" || (approvalStatusFilter === "معتمد" ? status === "معتمد" || status === "تمت" : status === approvalStatusFilter);
+    const askRejectionReason = () => { const note = window.prompt("سبب الرفض (إجباري):") || ""; if (!note.trim()) { feedback("يجب كتابة سبب الرفض قبل حفظ القرار.", "error"); return null; } return note.trim(); };
     const canReopenAccountingPeriod = ["owner", "admin", "manager", "مالك", "المالك", "مدير", "مدير النظام"].includes(financeRole) ||
       Boolean(authSession?.deviceOwner && !authSession.remoteStaff);
     const latestClosedPeriod = (snapshot.accountingPeriods || [])
@@ -7875,12 +7880,18 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           </Panel>}
         </>}
         {tab === "requisitions" && <>
+          <div className="erp-form-actions">
+            {canCreateExpenseApprovalRequest && <Action type="button" kind="secondary" onClick={() => onNavigate?.("المصروفات والإيرادات")}>+ طلب اعتماد مصروف</Action>}
+            {canCreateJournalApprovalRequest && <Action type="button" onClick={() => { setTab("journal"); setShowEntry(true); setApprovalRequired(true); }}>+ قيد جديد للاعتماد</Action>}
+          </div>
+          <div className="erp-finance-tabs">{(["معلق","معتمد","مرفوض","الكل"] as const).map((status)=><button type="button" key={status} className={approvalStatusFilter===status?"active":""} onClick={()=>setApprovalStatusFilter(status)}>{status==="معلق"?"بانتظار القرار":status==="معتمد"?"المعتمدة":status==="مرفوض"?"المرفوضة":"كل الطلبات"}</button>)}</div>
+          <SummaryCards items={[["طلبات معلقة",(snapshot.approvals||[]).filter(x=>x.status==="معلق").length+(snapshot.journalEntries||[]).filter(x=>x.status==="معلق").length],["طلبات معتمدة",(snapshot.approvals||[]).filter(x=>x.status==="معتمد").length+(snapshot.journalEntries||[]).filter(x=>x.status==="تمت").length],["طلبات مرفوضة",(snapshot.approvals||[]).filter(x=>x.status==="مرفوض").length+(snapshot.journalEntries||[]).filter(x=>x.status==="مرفوض").length]]} />
           {!canViewJournalApprovals && !canViewExpenseApprovals
             ? <Empty>لا تملك صلاحية عرض الأذونات المالية. يلزم عرض المحاسبة أو عرض الموافقات حسب نوع الطلب.</Empty>
             : <>
               {canViewExpenseApprovals && <Panel title="طلبات اعتماد المصروفات" hint="راجع الفرع والخزينة والحساب وطريقة الدفع والضريبة ومراكز التكلفة والمرفقات قبل اعتماد المصروف؛ لا يُرحّل ولا يُخصم إلا بعد الموافقة.">
                 <DataTable headers={["رقم الطلب", "البند والتفاصيل", "الفرع / الخزينة", "حساب المصروف", "الإجمالي", "تاريخ المصروف", "تاريخ الطلب", "الإجراء"]}>
-                  {(snapshot.approvals || []).filter((entry) => entry.status === "معلق").map((entry) => {
+                  {(snapshot.approvals || []).filter((entry) => approvalStatusMatches(entry.status)).map((entry) => {
                     const requestedExpense = entry.expense || {};
                     const treasuryName = requestedExpense.treasuryName ||
                       snapshot.treasuries.find((treasury) => treasury.id === requestedExpense.treasuryId)?.name ||
@@ -7900,7 +7911,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
                       <td>{entry.id.slice(-8)}</td>
                       <td>
                         <b>{entry.category}</b>
-                        <small>{requestedExpense.payer ? "الدافع: " + requestedExpense.payer + " · " : ""}{requestedExpense.paymentMethod ? "طريقة الدفع: " + requestedExpense.paymentMethod + " · " : ""}{entry.note || "—"}</small>
+                        <small>{requestedExpense.payer ? "الدافع: " + requestedExpense.payer + " · " : ""}{requestedExpense.paymentMethod ? "طريقة الدفع: " + requestedExpense.paymentMethod + " · " : ""}{entry.note || "—"}</small><small>الحالة: {entry.status}</small><small>مقدم الطلب: {entry.requestedBy || "—"}</small><small>{entry.decidedBy ? "القرار بواسطة: " + entry.decidedBy : ""}{entry.decidedAt ? " · " + dateText(entry.decidedAt) : ""}{entry.decisionNote ? " · " + entry.decisionNote : ""}</small>
                         {costCenterDetails && <small>مراكز التكلفة: {costCenterDetails}</small>}
                         {attachments.length > 0 && <small>المرفقات: {attachments.map((attachment, index) =>
                           <a key={attachment.name + "-" + index} href={attachment.dataUrl} download={attachment.name} target="_blank" rel="noopener noreferrer">{attachment.name}</a>
@@ -7911,29 +7922,29 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
                       <td>{fmt(Number(requestedExpense.amount ?? entry.amount))}<small>الضريبة: {fmt(taxAmount)} ({taxRate}%)</small><b>الإجمالي: {fmt(amountWithTax)}</b></td>
                       <td>{dateText(requestedExpense.date || entry.requestedAt)}</td>
                       <td>{dateText(entry.requestedAt)}</td>
-                      <td>{canDecideExpenseApprovals
-                        ? <><Action onClick={() => run("approval.decide", { approvalId: entry.id, status: "معتمد", decidedBy: username || authSession?.user.username || "" })}>اعتماد</Action> <Action kind="danger" onClick={() => run("approval.decide", { approvalId: entry.id, status: "مرفوض", decidedBy: username || authSession?.user.username || "" })}>رفض</Action></>
-                        : "عرض فقط"}
+                      <td>{entry.status === "معلق" ? (canDecideExpenseApprovals
+                        ? <><Action onClick={() => run("approval.decide", { approvalId: entry.id, status: "معتمد", decidedBy: username || authSession?.user.username || "" })}>اعتماد</Action> <Action kind="danger" onClick={() => { const note = askRejectionReason(); if (note !== null) void run("approval.decide", { approvalId: entry.id, status: "مرفوض", decidedBy: username || authSession?.user.username || "", note }); }}>رفض</Action></>
+                        : "عرض فقط") : "—"}
                       </td>
                     </tr>;
                   })}
-                  {!(snapshot.approvals || []).some((entry) => entry.status === "معلق") && <Empty>لا توجد طلبات مصروفات معلقة.</Empty>}
+                  {!(snapshot.approvals || []).some((entry) => approvalStatusMatches(entry.status)) && <Empty>{approvalStatusFilter === "معلق" ? "لا توجد مصروفات معلقة حاليًا. أنشئ طلبًا من شاشة المصروفات والإيرادات ليظهر هنا." : "لا توجد طلبات مصروفات في هذه الحالة."}</Empty>}
                 </DataTable>
               </Panel>}
               {canViewJournalApprovals && <Panel title="طلبات اعتماد القيود المحاسبية">
                 <DataTable headers={["رقم القيد", "البيان", "الفرع", "المبلغ", "التاريخ", "الإجراء"]}>
-                  {(snapshot.journalEntries || []).filter((entry) => entry.status === "معلق").map((entry) => <tr key={entry.id}>
+                  {(snapshot.journalEntries || []).filter((entry) => approvalStatusMatches(entry.status)).map((entry) => <tr key={entry.id}>
                     <td>{entry.no}</td>
-                    <td>{entry.description || entry.source}</td>
+                    <td>{entry.description || entry.source}<small>مقدم الطلب: {entry.requestedBy || "—"}</small><small>{entry.decidedBy ? "القرار بواسطة: " + entry.decidedBy : ""}{entry.decidedAt ? " · " + dateText(entry.decidedAt) : ""}{entry.decisionNote ? " · " + entry.decisionNote : ""}</small></td>
                     <td>{snapshot.branches.find((branch) => branch.id === entry.branchId)?.n || entry.branchId || "—"}</td>
                     <td>{fmt(entry.total)}</td>
                     <td>{dateText(entry.date)}</td>
-                    <td>{canDecideJournalApprovals
-                      ? <><Action onClick={() => run("finance.entry.status", { entryId: entry.id, status: "تمت", decidedBy: username || authSession?.user.username || "" })}>اعتماد</Action> <Action kind="danger" onClick={() => run("finance.entry.status", { entryId: entry.id, status: "مرفوض", decidedBy: username || authSession?.user.username || "" })}>رفض</Action></>
-                      : "عرض فقط"}
+                    <td>{entry.status === "معلق" ? (canDecideJournalApprovals
+                      ? <><Action onClick={() => run("finance.entry.status", { entryId: entry.id, status: "تمت", decidedBy: username || authSession?.user.username || "" })}>اعتماد</Action> <Action kind="danger" onClick={() => { const note = askRejectionReason(); if (note !== null) void run("finance.entry.status", { entryId: entry.id, status: "مرفوض", decidedBy: username || authSession?.user.username || "", note }); }}>رفض</Action></>
+                      : "عرض فقط") : "—"}
                     </td>
                   </tr>)}
-                  {!(snapshot.journalEntries || []).some((entry) => entry.status === "معلق") && <Empty>لا توجد قيود محاسبية معلقة.</Empty>}
+                  {!(snapshot.journalEntries || []).some((entry) => approvalStatusMatches(entry.status)) && <Empty>{approvalStatusFilter === "معلق" ? "لا توجد قيود يومية معلقة. لإنشاء طلب، أضف قيدًا من تبويب قيود اليومية وفعّل «يتطلب اعتمادًا قبل الترحيل»." : "لا توجد قيود في هذه الحالة."}</Empty>}
                 </DataTable>
               </Panel>}
             </>}
