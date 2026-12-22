@@ -4195,7 +4195,8 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           const grossProfit = sales - cost;
           const rate = Math.max(0, Number(marketer.commissionRate || 0));
           const commissionType = String(marketer.commissionType || "");
-          const commission = commissionType === "نسبة من هامش الربح" ? grossProfit * rate / 100 : commissionType === "نسبة من البيع" ? sales * rate / 100 : rate * delivered.length;
+          const attributableCount = Math.max(0, delivered.length + marketerInvoices.filter((doc) => doc.name === "المبيعات").length - marketerInvoices.filter((doc) => doc.name === "مرتجع مبيعات").length);
+          const commission = commissionType === "نسبة من هامش الربح" ? grossProfit * rate / 100 : commissionType === "نسبة من البيع" ? sales * rate / 100 : rate * attributableCount;
           Object.assign(record, { sales: Math.round(sales * 100) / 100, cost: Math.round(cost * 100) / 100, grossProfit: Math.round(grossProfit * 100) / 100, commission: Math.round(Math.max(0, commission) * 100) / 100 });
         }
         if (moduleKey === "module-11") {
