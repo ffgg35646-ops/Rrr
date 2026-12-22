@@ -487,13 +487,11 @@ export async function POST(request: Request) {
           seenUsernames.add(username.toLowerCase());
           if (email) seenEmails.add(email);
           const existing = await staffCollection.findOne({ accountId: identity.accountId, storeId, shopUserId: id });
-          const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\      const nextVersion = currentVersion + 1;
-      normalized.version = nextVersion;");
           const duplicateConditions: Record<string, unknown>[] = [
-            { username: { $regex: "^" + escapeRegex(username) + "$", $options: "i" } },
-            { email: { $regex: "^" + escapeRegex(username) + "$", $options: "i" } }
+            { username },
+            { email: username }
           ];
-          if (email) duplicateConditions.push({ email: { $regex: "^" + escapeRegex(email) + "$", $options: "i" } });
+          if (email) duplicateConditions.push({ email });
           const duplicate = await staffCollection.findOne({
             accountId: identity.accountId,
             storeId,
