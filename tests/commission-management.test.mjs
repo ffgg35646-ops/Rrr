@@ -60,7 +60,7 @@ test("sales commission accrues per invoice and uses the logged-in user's linked 
   assert.match(data, /entries\.some\(entry => String\(entry\.id\) === commissionEntryId\)/);
   assert.match(data, /cleanDoc\.name === "المبيعات" && cleanDoc\.sellerId/);
   assert.match(invoice, /const defaultSellerId = sellers\.find/);
-  assert.match(invoice, /requiresSellerForCommission && !sellerId/);
+  assert.match(invoice, /name === "المبيعات" && requireSellerOnSales && !sellerId/);
   assert.match(workspace, /const currentSellerId = activeSellers\.find/);
-  assert.match(workspace, /commissionRequiresSeller && !cart\.sellerId/);
+  assert.match(workspace, /requireSellerOnSales && !cart\.sellerId/);
 });
