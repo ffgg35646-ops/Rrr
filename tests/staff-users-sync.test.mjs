@@ -5,6 +5,9 @@ import { readFileSync } from "node:fs";
 const route = readFileSync(new URL("../app/api/staff-users/sync/route.ts", import.meta.url), "utf8");
 const syncRoute = readFileSync(new URL("../app/api/sync/route.ts", import.meta.url), "utf8");
 const page = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
+const localUsersScreen = readFileSync(new URL("../components/local-users-screen.tsx", import.meta.url), "utf8");
+const emailVerification = readFileSync(new URL("../app/api/staff-users/email-verification/route.ts", import.meta.url), "utf8");
+const staffSync = readFileSync(new URL("../app/api/staff-users/sync/route.ts", import.meta.url), "utf8");
 
 test("staff credential sync is restricted to the linked owner/device tenant", () => {
   assert.match(route, /getActiveDevice\(request\)/);
@@ -101,4 +104,16 @@ test("online staff login requires a verified email and keeps admin and user iden
   assert.match(login, /loginType === "user"/);
   assert.match(login, /emailVerified !== true/);
   assert.match(login, /حساب الإدارة يجب أن يدخل من قسم الأدمن/);
+});
+
+
+test("staff credentials cannot sync until the owner verifies each local user's unique email", () => {
+  assert.match(localUsersScreen, /البريد الإلكتروني للمزامنة/);
+  assert.match(localUsersScreen, /إرسال رابط التوثيق/);
+  assert.match(localUsersScreen, /تحديث حالة البريد/);
+  assert.match(emailVerification, /emailVerificationHash/);
+  assert.match(emailVerification, /sendAuthEmail/);
+  assert.match(emailVerification, /emailVerified: false/);
+  assert.match(syncRoute, /existing\?\.emailVerified !== true/);
+  assert.match(staffSync, /existing\?\.emailVerified !== true/);
 });
