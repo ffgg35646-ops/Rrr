@@ -7840,22 +7840,26 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const treasury = state.treasuries.find((entry) => entry.id === String(check.treasuryId || payload.treasuryId || "") && entry.active && entry.type === "bank");
       if (!treasury) throw new Error("الحساب البنكي المرتبط بالشيك غير موجود أو موقوف.");
       const requested = String(payload.status || "");
+      const wasSettled = Boolean(check.settledAt) || check.status === "تم الصرف" || check.status === "تم التحصيل";
+      const bankBookBalance = totalOf(state.journalEntries.filter((entry) => entry.status === "تمت"), (entry) =>
+        totalOf(entry.lines.filter((line) => line.account === treasury.code), (line) => Number(line.debit || 0) - Number(line.credit || 0))
+      );
       const checkBranchId = String(check.branchId || party.branchId || primaryBranchId(state));
       const settle = check.direction === "in" ? requested === "تم التحصيل" : requested === "تم الصرف";
       const intermediate = check.direction === "in" ? requested === "تم الإيداع" : requested === "تم التسليم";
       if (intermediate) {
-        const allowed = check.direction === "in" ? ["منتظر", "تم الإيداع"] : ["قيد التجهيز", "تم التسليم"];
+        const allowed = check.direction === "in" ? ["منتظر", "تم الإيداع"] : ["قيد التجهيز", "منتظر", "تم التسليم"];
         if (!allowed.includes(check.status)) throw new Error("لا يمكن تغيير حالة الشيك من حالته الحالية.");
         check.status = requested as CheckRecord["status"];
         check.statusHistory = [...(check.statusHistory || []), { status: requested, date: today() }];
         break;
       }
       if (settle) {
-        const allowed = check.direction === "in" ? ["منتظر", "تم الإيداع"] : ["قيد التجهيز", "تم التسليم"];
+        const allowed = check.direction === "in" ? ["منتظر", "تم الإيداع"] : ["قيد التجهيز", "منتظر", "تم التسليم"];
         if (!allowed.includes(check.status)) throw new Error("لا يمكن تسوية الشيك من حالته الحالية.");
         const account: AccountIndex = 1;
         const sign = check.direction === "in" ? 1 : -1;
-        if (sign < 0 && check.amount > state.balances[account]) throw new Error("الرصيد البنكي الإجمالي لا يكفي لصرف الشيك.");
+        if (sign < 0 && check.amount > bankBookBalance) throw new Error("رصيد الحساب البنكي المحدد لا يكفي لصرف الشيك.");
         state.balances[account] += sign * check.amount;
         changePartyBalance(state, party, checkBranchId, -check.amount);
         addPartyMovement(state, operation, party, -check.amount, (check.direction === "in" ? "تحصيل" : "صرف") + " شيك " + check.no, today(), checkBranchId);
@@ -7875,10 +7879,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         break;
       }
       if (requested === "مرتد") {
-        if (check.settledAt) {
+        if (wasSettled) {
           const account: AccountIndex = 1;
           const sign = check.direction === "in" ? -1 : 1;
-          if (sign < 0 && check.amount > state.balances[account]) throw new Error("لا يمكن عكس تحصيل الشيك؛ رصيد البنك الإجمالي غير كافٍ.");
+          if (sign < 0 && check.amount > bankBookBalance) throw new Error("لا يمكن عكس التحصيل؛ رصيد الحساب البنكي المحدد غير كافٍ.");
           state.balances[account] += sign * check.amount;
           changePartyBalance(state, party, checkBranchId, check.amount);
           addPartyMovement(state, operation, party, check.amount, "عكس تسوية شيك مرتد " + check.no, today(), checkBranchId);
