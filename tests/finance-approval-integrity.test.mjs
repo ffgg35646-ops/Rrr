@@ -62,6 +62,14 @@ test("approved expense requests preserve the full financial payload and post onl
   assert.equal(submitted.approvals[0].expense.treasuryId, "treasury-main");
   assert.equal(submitted.approvals[0].expense.date, "2026-12-20");
   assert.equal(submitted.approvals[0].expense.attachments[0].name, "receipt.pdf");
+  const rejected = applyShopOperation(submitted, operation("approval.decide", {
+    approvalId: "approval-full-expense",
+    status: "مرفوض",
+    decidedBy: "finance-manager"
+  }, "reject-full-expense"));
+  assert.equal(rejected.expenses.length, 0);
+  assert.equal(rejected.balances[0], 1000);
+  assert.equal(rejected.approvals[0].status, "مرفوض");
 
   const approved = applyShopOperation(submitted, operation("approval.decide", {
     approvalId: "approval-full-expense",
