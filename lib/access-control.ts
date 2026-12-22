@@ -466,6 +466,7 @@ function operationPageForPermission(snapshot: ShopSnapshot, operation: ShopOpera
     "quote.save": "عروض الأسعار", "quote.delete": "عروض الأسعار", "quote.convert": "عروض الأسعار",
     purchase: "إضافة طلب شراء", "purchaseOrder.save": "إضافة طلب شراء", "purchaseOrder.receive": "المشتريات",
     "purchaseOrder.approval": "المشتريات", "purchaseOrder.delete": "المشتريات",
+    "approval.submit": "الموافقات", "approval.decide": "الموافقات",
     "item.save": "المنتجات", "item.toggle": "المنتجات", "item.delete": "المنتجات",
     "category.save": "المنتجات", "category.delete": "المنتجات",
     "party.save": "العملاء والموردون", "party.toggle": "العملاء والموردون",
