@@ -6260,7 +6260,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           if (Number(part.amount) <= 0 || !part.treasuryId) return;
           paymentLineTreasuryCode(state, part, isSale, branchId);
           const methods = Array.isArray(state.systemSettings.preferences?.paymentMethods)
-            ? state.systemSettings.preferences.paymentMethods as Array<{ id?: string; treasuryId?: string }>
+            ? state.systemSettings.preferences.paymentMethods as Array<{ id?: string; treasuryId?: string; accountType?: string }>
             : [];
           const configuredMethod = methods.find((method) => method.id === String(part.paymentMethodId || ""));
           if (part.paymentMethodId && methods.length && !configuredMethod) throw new Error("طريقة الدفع المحددة لم تعد موجودة في الإعدادات.");
