@@ -475,6 +475,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
   const allowBelowCostSale = salesSettings.allowBelowCostSale === true;
   const enableMinimumSalePrice = salesSettings.enableMinimumSalePrice === true;
   const enableSettlement = salesSettings.enableSettlement === true;
+  const requireSellerOnSales = salesSettings.requireSellerOnSales === true;
   const accountingSettings = preferences.accounting && typeof preferences.accounting === "object" ? preferences.accounting as Record<string, unknown> : {};
   const enableCostCenters = accountingSettings.enableCostCenters === true;
   const clientsSettings = preferences.clients && typeof preferences.clients === "object" ? preferences.clients as Record<string, unknown> : {};
@@ -1192,6 +1193,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       allowBelowCostSale={isSaleInvoice && allowBelowCostSale}
       enableMinimumSalePrice={isSaleInvoice && enableMinimumSalePrice}
       enableSettlement={name === "المبيعات" && enableSettlement}
+      requireSellerOnSales={isSaleInvoice && requireSellerOnSales}
       defaultPaymentAccount={defaultPaymentAccount}
       paymentMethods={paymentMethodsForUI}
       getInvoiceCode={getInvoiceCode}
@@ -2746,7 +2748,14 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       };
     };
     const [branchId, setBranchId] = useState(selectedBranchId || activeBranches[0]?.id || "");
-    const blank = (): Cart => ({ id: makeId(), partyId: activeParties.find((x) => x.c === 1 && isPartyAvailableInBranch(snapshot, x, branchId))?.id || "", lines: [], discount: 0, payments: [] });
+    const currentUserId = snapshot.users.find(user => String(user.user || "").trim().toLocaleLowerCase() === String(username || "").trim().toLocaleLowerCase())?.id || "";
+    const currentSellerId = activeSellers.find(person => {
+      if (person.branchId && person.branchId !== branchId) return false;
+      const seller = snapshot.sellers.find(entry => entry.id === person.id);
+      if (seller) return String(seller.user || "").trim().toLocaleLowerCase() === String(username || "").trim().toLocaleLowerCase();
+      return (snapshot.hrms?.employees || []).some(employee => employee.id === person.id && employee.userId === currentUserId);
+    })?.id || "";
+    const blank = (): Cart => ({ id: makeId(), partyId: activeParties.find((x) => x.c === 1 && isPartyAvailableInBranch(snapshot, x, branchId))?.id || "", lines: [], discount: 0, payments: [], sellerId: currentSellerId });
     const [carts, setCarts] = useState<Cart[]>([blank()]);
     const [scaleStatus, setScaleStatus] = useState<"searching" | "connected" | "disconnected">("searching");
     const [scalePort, setScalePort] = useState("");
@@ -3096,6 +3105,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const confirmSale = async () => {
       if (!cart.lines.length || !customer) return feedback("أضف منتجاتًا واختر العميل.", "error");
       if (!activeShift) return feedback("افتح وردية للكاشير في الفرع المحدد قبل تسجيل البيع.", "error");
+      if (requireSellerOnSales && !cart.sellerId) return feedback("حدد البائع قبل إتمام البيع حسب إعدادات المبيعات.", "error");
       if (total <= 0) return feedback("إجمالي الفاتورة يجب أن يكون أكبر من صفر.", "error");
       if (!canApplyInvoiceDiscount && cart.discount > 0) return feedback("خصم الفاتورة معطل حسب إعدادات المبيعات.", "error");
       if (cart.discount < 0 || cart.discount > subtotal) return feedback("الخصم غير صحيح.", "error");

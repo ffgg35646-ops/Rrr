@@ -5,14 +5,16 @@ import { readFileSync } from "node:fs";
 const screen = readFileSync(new URL("../components/commission-management-screen.tsx", import.meta.url), "utf8");
 const data = readFileSync(new URL("../lib/shop-data.ts", import.meta.url), "utf8");
 const workspace = readFileSync(new URL("../components/erp-workspace.tsx", import.meta.url), "utf8");
+const invoice = readFileSync(new URL("../components/invoice-management-screen.tsx", import.meta.url), "utf8");
 
 test("commission page is routed as a full independent workspace screen", () => {
   assert.match(workspace, /page === "العمولات"\) return <CommissionManagementScreen/);
   assert.match(screen, /<h2>العمولات<\/h2>/);
   assert.match(screen, /إضافة عمولة/);
-  assert.match(screen, /متابعة العمولات/);
+  assert.match(screen, /سجل العمولات/);
   assert.match(screen, /قواعد العمولات/);
-  assert.match(screen, /الاعتماد والصرف/);
+  assert.match(screen, /اعتماد وصرف العمولات/);
+  assert.doesNotMatch(screen, /tab === "tracking"|tab === "rules"|tab === "payout"/);
 });
 
 test("commission rules support beneficiaries, calculation methods, scope, priority, tiers and accrual timing", () => {
@@ -50,4 +52,15 @@ test("seller commissions always resolve to the invoice seller, never the custome
   assert.match(data, /const invoiceSeller = state\.sellers\.find\(person => person\.id === String\(entry\.sellerId \|\| ""\) && !person\.off\)/);
   assert.match(data, /لا يمكن صرف العمولة باسم العميل/);
   assert.match(screen, /resolvedBeneficiary\(entry\)\.name/);
+});
+
+
+test("sales commission accrues per invoice and uses the logged-in user's linked seller by default", () => {
+  assert.match(data, /const commissionEntryId = "commission:" \+ cleanDoc\.id \+ ":" \+ ruleId/);
+  assert.match(data, /entries\.some\(entry => String\(entry\.id\) === commissionEntryId\)/);
+  assert.match(data, /cleanDoc\.name === "المبيعات" && cleanDoc\.sellerId/);
+  assert.match(invoice, /const defaultSellerId = sellers\.find/);
+  assert.match(invoice, /name === "المبيعات" && requireSellerOnSales && !sellerId/);
+  assert.match(workspace, /const currentSellerId = activeSellers\.find/);
+  assert.match(workspace, /requireSellerOnSales && !cart\.sellerId/);
 });

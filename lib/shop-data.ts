@@ -6713,7 +6713,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
             : ruleBeneficiaryType === "employee"
               ? String(ruleEmployee?.name || ruleEmployee?.code || "موظف بائع")
               : String(rule.beneficiaryName || "مستفيد");
-          entries.unshift({ id: "commission:" + cleanDoc.id + ":" + ruleId, invoiceId: cleanDoc.id, invoiceCode: String(cleanDoc.code || cleanDoc.id),
+          const commissionEntryId = "commission:" + cleanDoc.id + ":" + ruleId;
+          if (entries.some(entry => String(entry.id) === commissionEntryId)) return;
+          entries.unshift({ id: commissionEntryId, invoiceId: cleanDoc.id, invoiceCode: String(cleanDoc.code || cleanDoc.id),
             date: cleanDoc.date, branchId, sellerId: String(cleanDoc.sellerId || ""), beneficiaryType: ruleBeneficiaryType,
             beneficiaryId: ruleBeneficiaryId, beneficiaryName: resolvedBeneficiaryName,
             ruleId, ruleName: String(rule.name || "عمولة"), ruleSnapshot: { ...rule }, baseAmount: roundCommission(base), invoiceNetAmount: roundCommission(netBeforeTax),

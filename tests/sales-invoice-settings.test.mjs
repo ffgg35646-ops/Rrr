@@ -12,6 +12,9 @@ test("sales invoice settings are passed independently to the invoice screen", ()
   assert.match(workspace, /canEditItemDiscount=\{isSaleInvoice \? canEditSalesItemDiscount : canApplyPurchaseItemDiscount\}/);
   assert.match(workspace, /canEditInvoiceDiscount=\{isSaleInvoice \? canApplyInvoiceDiscount : canApplyPurchaseInvoiceDiscount\}/);
   assert.match(workspace, /canEditInvoiceNo=\{canEditInvoiceNo\}/);
+  assert.match(system, /requireSellerOnSales/);
+  assert.match(workspace, /requireSellerOnSales=\{isSaleInvoice && requireSellerOnSales\}/);
+  assert.match(invoice, /name === "المبيعات" && requireSellerOnSales && !sellerId/);
 });
 
 test("discount permissions control editing without erasing saved invoice discounts", () => {

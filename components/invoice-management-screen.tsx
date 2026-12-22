@@ -33,6 +33,7 @@ type Props = {
   allowBelowCostSale: boolean;
   enableMinimumSalePrice: boolean;
   enableSettlement: boolean;
+  requireSellerOnSales: boolean;
   defaultPaymentAccount: number;
   paymentMethods: PaymentMethod[];
   getInvoiceCode: (date: string, branchId?: string) => string;
@@ -80,7 +81,7 @@ function Modal({ children, onClose, wide = false }: { children: ReactNode; onClo
 }
 
 export default function InvoiceManagementScreen(props: Props) {
-  const { name, initialEditorOpen = false, accessToken = "", snapshot, defaultBranchId = "", onCommit, username, canEditPrice, canEditInvoiceNo, canEditSalesAccount, enableAccountingDiscount, allowCreateProductInInvoice, canEditItemDiscount, canEditInvoiceDiscount, enableSalesResponsible, showCustomerPurchaseNumbers, allowBelowCostSale, enableMinimumSalePrice, enableSettlement, defaultPaymentAccount, paymentMethods, getInvoiceCode, getReturnCode, onNavigate, userRole, textOverrides = {} } = props;
+  const { name, initialEditorOpen = false, accessToken = "", snapshot, defaultBranchId = "", onCommit, username, canEditPrice, canEditInvoiceNo, canEditSalesAccount, enableAccountingDiscount, allowCreateProductInInvoice, canEditItemDiscount, canEditInvoiceDiscount, enableSalesResponsible, showCustomerPurchaseNumbers, allowBelowCostSale, enableMinimumSalePrice, enableSettlement, requireSellerOnSales, defaultPaymentAccount, paymentMethods, getInvoiceCode, getReturnCode, onNavigate, userRole, textOverrides = {} } = props;
   const currencyCode = String(snapshot.systemSettings.preferences?.baseCurrency || "EGP");
   const formatInvoiceMoney = (value: unknown) => money(value, currencyCode);
   const isSale = name === "المبيعات" || name === "مرتجع مبيعات";
@@ -93,6 +94,16 @@ export default function InvoiceManagementScreen(props: Props) {
     ...snapshot.sellers.filter((entry) => !entry.off).map(entry => ({ id: entry.id, n: entry.n, branchId: entry.branchId })),
     ...(snapshot.hrms?.employees || []).filter(entry => entry.isSeller === true && entry.status !== "موقوف" && !snapshot.sellers.some(seller => seller.employeeId === entry.id)).map(entry => ({ id: entry.id, n: String(entry.name || entry.code || "موظف"), branchId: entry.branchId || "" }))
   ], [snapshot.sellers, snapshot.hrms?.employees]);
+  const normalizedUsername = String(username || "").trim().toLocaleLowerCase();
+  const currentUserId = snapshot.users.find(user => String(user.user || "").trim().toLocaleLowerCase() === normalizedUsername)?.id || "";
+  const defaultSellerId = sellers.find(person => {
+    const seller = snapshot.sellers.find(entry => entry.id === person.id);
+    const employee = (snapshot.hrms?.employees || []).find(entry => entry.id === person.id);
+    const personBranch = seller?.branchId || employee?.branchId || "";
+    if (personBranch && personBranch !== (defaultBranchId || branches[0]?.id || "")) return false;
+    if (seller) return String(seller.user || "").trim().toLocaleLowerCase() === normalizedUsername;
+    return Boolean(employee?.userId && employee.userId === currentUserId);
+  })?.id || "";
   const affiliateMarketers = useMemo(() => {
     const rows = snapshot.businessSystems?.["commerce-operations"]?.["module-08"] || [];
     return rows.filter((entry) => String(entry.status || "نشط") !== "موقوف")
@@ -172,7 +183,7 @@ export default function InvoiceManagementScreen(props: Props) {
   const [paymentMethodId, setPaymentMethodId] = useState(paymentMethods[0]?.id || "cash");
   const [paymentTreasuryId, setPaymentTreasuryId] = useState("");
   const [paymentValues, setPaymentValues] = useState<[string, string, string]>(["", "", ""]);
-  const [sellerId, setSellerId] = useState("");
+  const [sellerId, setSellerId] = useState(defaultSellerId);
   const [marketerId, setMarketerId] = useState("");
   const [newProductOpen, setNewProductOpen] = useState(false);
   const [newProductName, setNewProductName] = useState("");
@@ -460,7 +471,7 @@ export default function InvoiceManagementScreen(props: Props) {
     setPaymentMethodId(paymentMethodsForUI[0]?.id || "cash");
     setPaymentTreasuryId("");
     setPaymentValues(["", "", ""]);
-    setSellerId("");
+    setSellerId(defaultSellerId);
     setMarketerId("");
     setSourceId("");
     setReason("");
@@ -882,6 +893,7 @@ export default function InvoiceManagementScreen(props: Props) {
     if (!partyId) return tell("اختر " + counterpartyLabel + ".", true);
     if (!branchId || !branches.some((entry) => entry.id === branchId)) return tell("اختر فرعًا نشطًا.", true);
     if (!cart.length) return tell("أضف منتجًا واحدًا على الأقل.", true);
+    if (name === "المبيعات" && requireSellerOnSales && !sellerId) return tell("اختر البائع المسؤول عن الفاتورة حسب إعدادات المبيعات.", true);
     if (selectedCostCenterAllocations.length && (!selectedCostCenterAllocations.every((row) => Number.isFinite(row.percentage) && row.percentage > 0 && row.percentage <= 100) || Math.abs(costCenterPercentageTotal - 100) > 0.01)) return tell("يجب أن يساوي إجمالي نسب تحميل مراكز التكلفة 100%.", true);
     if (enableMinimumSalePrice && name === "المبيعات" && cart.some((line) => { const item = itemOf(line); const variant = item?.variants?.find((entry) => entry.id === line.variantId); const minimum = amount(variant?.minimumSalePrice ?? item?.minimumSalePrice); return minimum > 0 && amount(line.p) + 0.0001 < minimum; })) return tell("تحتوي الفاتورة على منتج أقل من الحد الأدنى لسعر البيع المحدد له.", true);
     if (!allowBelowCostSale && name === "المبيعات" && cart.some((line) => amount(line.p) + 0.0001 < amount(line.cost))) return tell("تحتوي الفاتورة على منتج بسعر أقل من التكلفة، ولا يسمح إعداد المبيعات بإصدارها.", true);
