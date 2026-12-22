@@ -7731,8 +7731,8 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const canDecideJournalApprovals = canUseFinancePermission("المحاسبة", "edit");
     const canViewExpenseApprovals = canUseFinancePermission("الموافقات", "view");
     const canDecideExpenseApprovals = canUseFinancePermission("الموافقات", "edit");
-    const canCreateExpenseApprovalRequest = canUseFinancePermission("الموافقات", "add") && canUseFinancePermission("المصروفات والإيرادات", "add");
-    const canCreateJournalApprovalRequest = canUseFinancePermission("المحاسبة", "add");
+    const canCreateExpenseApprovalRequest = canViewExpenseApprovals && canUseFinancePermission("الموافقات", "add") && canUseFinancePermission("المصروفات والإيرادات", "view") && canUseFinancePermission("المصروفات والإيرادات", "add");
+    const canCreateJournalApprovalRequest = canViewJournalApprovals && canUseFinancePermission("المحاسبة", "add");
     const approvalStatusMatches = (status: string) => approvalStatusFilter === "الكل" || (approvalStatusFilter === "معتمد" ? status === "معتمد" || status === "تمت" : status === approvalStatusFilter);
     const askRejectionReason = () => { const note = window.prompt("سبب الرفض (إجباري):") || ""; if (!note.trim()) { feedback("يجب كتابة سبب الرفض قبل حفظ القرار.", "error"); return null; } return note.trim(); };
     const canReopenAccountingPeriod = ["owner", "admin", "manager", "مالك", "المالك", "مدير", "مدير النظام"].includes(financeRole) ||
