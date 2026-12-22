@@ -475,6 +475,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
   const allowBelowCostSale = salesSettings.allowBelowCostSale === true;
   const enableMinimumSalePrice = salesSettings.enableMinimumSalePrice === true;
   const enableSettlement = salesSettings.enableSettlement === true;
+  const requireSellerOnSales = salesSettings.requireSellerOnSales === true;
   const accountingSettings = preferences.accounting && typeof preferences.accounting === "object" ? preferences.accounting as Record<string, unknown> : {};
   const enableCostCenters = accountingSettings.enableCostCenters === true;
   const clientsSettings = preferences.clients && typeof preferences.clients === "object" ? preferences.clients as Record<string, unknown> : {};
@@ -1192,6 +1193,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       allowBelowCostSale={isSaleInvoice && allowBelowCostSale}
       enableMinimumSalePrice={isSaleInvoice && enableMinimumSalePrice}
       enableSettlement={name === "المبيعات" && enableSettlement}
+      requireSellerOnSales={isSaleInvoice && requireSellerOnSales}
       defaultPaymentAccount={defaultPaymentAccount}
       paymentMethods={paymentMethodsForUI}
       getInvoiceCode={getInvoiceCode}
@@ -3104,8 +3106,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       if (!cart.lines.length || !customer) return feedback("أضف منتجاتًا واختر العميل.", "error");
       if (!activeShift) return feedback("افتح وردية للكاشير في الفرع المحدد قبل تسجيل البيع.", "error");
       const commissionPreferences = preferences.commissions && typeof preferences.commissions === "object" ? preferences.commissions as { rules?: Array<{ active?: boolean; beneficiaryType?: string }> } : {};
-      const commissionRequiresSeller = (commissionPreferences.rules || []).some(rule => rule.active !== false && ["seller", "employee"].includes(String(rule.beneficiaryType || "seller"))) || activeSellers.some(person => Number(person.rate || 0) > 0);
-      if (commissionRequiresSeller && !cart.sellerId) return feedback("حدد البائع قبل إتمام البيع حتى تُسجل عمولته.", "error");
+      if (requireSellerOnSales && !cart.sellerId) return feedback("حدد البائع قبل إتمام البيع حسب إعدادات المبيعات.", "error");
       if (total <= 0) return feedback("إجمالي الفاتورة يجب أن يكون أكبر من صفر.", "error");
       if (!canApplyInvoiceDiscount && cart.discount > 0) return feedback("خصم الفاتورة معطل حسب إعدادات المبيعات.", "error");
       if (cart.discount < 0 || cart.discount > subtotal) return feedback("الخصم غير صحيح.", "error");
