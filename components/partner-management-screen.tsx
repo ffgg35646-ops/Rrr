@@ -23,6 +23,7 @@ const PARTNER_KINDS: Array<{ value: PartnerKind; label: string }> = [
   { value: "بضاعة صادرة", label: "بضاعة صادرة إلى الشريك" },
   { value: "بضاعة واردة", label: "بضاعة واردة من الشريك" },
   { value: "رصيد افتتاحي لدى الشريك", label: "رصيد افتتاحي للبضاعة لدى الشريك" },
+  { value: "رصيد افتتاحي نقدي", label: "رصيد نقدي افتتاحي للشريك" },
   { value: "أموال واردة", label: "أموال واردة من الشريك" },
   { value: "أموال صادرة", label: "أموال صادرة إلى الشريك" },
   { value: "سداد مورد بواسطة الشريك", label: "سداد مديونية مورد عن طريق الشريك" }
@@ -36,7 +37,7 @@ const today = () => {
 };
 const moneyBalance = (partner: BusinessPartner, movements: BusinessPartnerMovement[]) =>
   movements.filter((row) => row.partnerId === partner.id &&
-    (row.kind === "أموال واردة" || row.kind === "أموال صادرة" || row.kind === "سداد مورد بواسطة الشريك"))
+    (row.kind === "رصيد افتتاحي نقدي" || row.kind === "أموال واردة" || row.kind === "أموال صادرة" || row.kind === "سداد مورد بواسطة الشريك"))
     .reduce((sum, row) => sum + (row.kind === "أموال صادرة" ? -Number(row.amount || 0) : Number(row.amount || 0)), 0);
 const stockKey = (itemId: string, variantId?: string) => itemId + "::" + String(variantId || "");
 
@@ -169,9 +170,11 @@ export function PartnerManagementScreen({ snapshot, selectedBranchId, username, 
     event.preventDefault();
     if (!selectedPartner) return setMessage("اختر الشريك.");
     if (!movementBranchId) return setMessage("اختر الفرع.");
+    const isOpeningMoney = kind === "رصيد افتتاحي نقدي";
     const isMoney = kind === "أموال واردة" || kind === "أموال صادرة";
     const isSupplierPayment = kind === "سداد مورد بواسطة الشريك";
     if ((isMoney || isSupplierPayment) && (!Number.isFinite(Number(amount)) || Number(amount) <= 0)) return setMessage("أدخل مبلغًا صحيحًا أكبر من صفر.");
+    if (isOpeningMoney && (!Number.isFinite(Number(amount)) || Math.abs(Number(amount)) < 0.01)) return setMessage("أدخل رصيدًا افتتاحيًا صحيحًا؛ استخدم قيمة سالبة إذا كان الشريك مدينًا للمنشأة.");
     if (isSupplierPayment && !supplierPartyId) return setMessage("اختر المورد الذي سيتم سداد مديونيته.");
     if (!isMoney && !isSupplierPayment && !lines.length) return setMessage("أضف صنفًا واحدًا على الأقل.");
     setBusy(true); setMessage("");
@@ -181,7 +184,7 @@ export function PartnerManagementScreen({ snapshot, selectedBranchId, username, 
         branchId: movementBranchId,
         movement: {
           id: makeId(), partnerId, date: movementDate, branchId: movementBranchId, kind,
-          ...(isMoney ? { amount: Number(amount), account } :
+          ...(isMoney || isOpeningMoney ? { amount: Number(amount), ...(isMoney ? { account } : {}) } :
             isSupplierPayment ? { amount: Number(amount), supplierPartyId, supplierInvoiceRef: supplierInvoiceRef.trim() } : { lines }),
           note: note.trim(), attachments, createdBy: username || ""
         }
@@ -233,15 +236,16 @@ export function PartnerManagementScreen({ snapshot, selectedBranchId, username, 
             {visibleBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}
           </select></Field>
         </div>
-        {kind === "أموال واردة" || kind === "أموال صادرة" ? <>
+        {kind === "أموال واردة" || kind === "أموال صادرة" || kind === "رصيد افتتاحي نقدي" ? <>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))", gap: 12 }}>
-            <Field label="المبلغ"><input style={inputStyle} type="number" min="0.01" step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} required /></Field>
-            <Field label={kind === "أموال واردة" ? "الحساب المستلم عليه" : "الحساب الذي سيتم الصرف منه"}>
+            <Field label={kind === "رصيد افتتاحي نقدي" ? "الرصيد الافتتاحي (الموجب مستحق للشريك / السالب مستحق للمنشأة)" : "المبلغ"}><input style={inputStyle} type="number" step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} required /></Field>
+            {kind !== "رصيد افتتاحي نقدي" && <Field label={kind === "أموال واردة" ? "الحساب المستلم عليه" : "الحساب الذي سيتم الصرف منه"}>
               <select style={inputStyle} value={account} onChange={(event) => setAccount(Number(event.target.value) as AccountIndex)}>
                 {ACCOUNTS.map((value, index) => <option key={value} value={index}>{value} · الرصيد {formatMoney(snapshot.balances[index] || 0)}</option>)}
               </select>
-            </Field>
+            </Field>}
           </div>
+          {kind === "رصيد افتتاحي نقدي" && <p style={{ margin: 0, color: "#6b7280", fontSize: 12 }}>يسجل المبلغ الموجود قبل بدء استخدام النظام دون التأثير على الخزينة أو البنك. الموجب يعني أن المنشأة مدينة للشريك، والسالب يعني أن الشريك مدين للمنشأة.</p>}
         </> : kind === "سداد مورد بواسطة الشريك" ? <>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))", gap: 12 }}>
             <Field label="المورد"><select style={inputStyle} value={supplierPartyId} onChange={(event) => setSupplierPartyId(event.target.value)} required>
@@ -328,7 +332,7 @@ export function PartnerManagementScreen({ snapshot, selectedBranchId, username, 
           const balance = moneyBalance(selectedStatementPartner, statementMovements.filter((entry) => entry.date < row.date || (entry.date === row.date && entry.createdAt <= row.createdAt)));
           return <tr key={row.id}>
             <td style={cellStyle}>{row.date}</td><td style={cellStyle}>{movementLabel(row)}</td><td style={cellStyle}>{details}</td>
-            <td style={cellStyle}>{row.account === undefined ? "—" : ACCOUNTS[row.account]}</td><td style={cellStyle}>{row.kind.includes("أموال") || row.kind === "سداد مورد بواسطة الشريك" ? formatMoney(balance) : "—"}</td>
+            <td style={cellStyle}>{row.account === undefined ? "—" : ACCOUNTS[row.account]}</td><td style={cellStyle}>{row.kind.includes("أموال") || row.kind === "رصيد افتتاحي نقدي" || row.kind === "سداد مورد بواسطة الشريك" ? formatMoney(balance) : "—"}</td>
             <td style={cellStyle}>{row.note || "—"}</td>
             <td style={cellStyle}>{row.attachments?.length ? row.attachments.map((file, index) => <div key={file.name + index}><a href={file.dataUrl} download={file.name}>{file.name}</a></div>) : "—"}</td>
           </tr>;
