@@ -667,6 +667,10 @@ function ensureFinanceAccount(state: ShopSnapshot, code: string, name: string, p
   return created;
 }
 
+function isAccountingDateClosed(state: ShopSnapshot, date: string) {
+  return state.accountingPeriods.some((period) => period.status !== "reopened" && date <= period.date);
+}
+
 function appendBalancedJournal(state: ShopSnapshot, entry: JournalEntry) {
   if (state.journalEntries.some((existing) => existing.id === entry.id)) return;
   const blockingPeriod = state.accountingPeriods
@@ -998,7 +1002,7 @@ function syncBusinessFinance(state: ShopSnapshot, systemKey: string, recordId: s
     state.journalEntries = state.journalEntries.filter((item) => item.id !== financeId);
   }
   if (!entry) return;
-  if (state.accountingPeriods.some((period) => entry.date <= period.date)) throw new Error("لا يمكن تسجيل حركة داخل فترة محاسبية مغلقة.");
+  if (isAccountingDateClosed(state, entry.date)) throw new Error("لا يمكن تسجيل حركة داخل فترة محاسبية مغلقة.");
   const direction = entry.kind === "مصروف" ? -1 : 1;
   if (direction < 0 && entry.amount > state.balances[entry.account]) throw new Error("رصيد الحساب المختار لا يكفي لتسجيل المصروف.");
   const cashCode = ["1101", "1102", "1103"][entry.account];
@@ -2159,7 +2163,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(date)) throw new Error("تاريخ القيد غير صحيح.");
       const entryBranchId = String(input.branchId || "");
       if (entryBranchId && !state.branches.some((branch) => branch.id === entryBranchId && !branch.off)) throw new Error("فرع القيد غير موجود أو موقوف.");
-      if (state.accountingPeriods.some((p) => date <= p.date)) throw new Error("لا يمكن التسجيل داخل فترة محاسبية مغلقة.");
+      if (isAccountingDateClosed(state, date)) throw new Error("لا يمكن التسجيل داخل فترة محاسبية مغلقة.");
       const lines = input.lines.map((line) => {
         const account = String(line.account || "");
         if (!state.financeAccounts.some((a) => a.code === account && a.active && !state.financeAccounts.some((child) => child.parent === account && child.active))) throw new Error("اختر حسابًا نشطًا تفصيليًا لكل سطر.");
@@ -2200,7 +2204,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const entry = state.journalEntries.find((x) => x.id === String(payload.entryId));
       if (!entry || entry.status !== "معلق") throw new Error("القيد غير موجود أو تمت معالجته.");
       if (payload.status !== "تمت" && payload.status !== "مرفوض") throw new Error("حالة الاعتماد غير صحيحة.");
-      if (payload.status === "تمت" && state.accountingPeriods.some((p) => entry.date <= p.date)) throw new Error("تاريخ القيد داخل فترة مغلقة.");
+      if (payload.status === "تمت" && isAccountingDateClosed(state, entry.date)) throw new Error("تاريخ القيد داخل فترة مغلقة.");
       if (payload.status === "تمت") {
         const cashAccounts: Record<string, number> = { "1101": 0, "1102": 1, "1103": 2 };
         const cashDeltas = new Map<number, number>();
@@ -2279,7 +2283,10 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
     }
     case "finance.period.close": {
       const name = String(payload.name || "").trim(), date = String(payload.date || "");
-      if (!name || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(date)) throw new Error("اسم وتاريخ الفترة مطلوبان.");
+      const parsedDate = Date.parse(date + "T00:00:00Z");
+      if (!name || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(date) || !Number.isFinite(parsedDate) || new Date(parsedDate).toISOString().slice(0, 10) !== date) {
+        throw new Error("اسم وتاريخ الفترة مطلوبان، ويجب أن يكون التاريخ صحيحًا.");
+      }
       if (state.accountingPeriods.some((p) => p.status !== "reopened" && (p.date === date || p.date > date))) throw new Error("تاريخ الإقفال يجب أن يكون بعد آخر فترة مغلقة نشطة.");
       if (state.journalEntries.some((entry) => entry.status === "معلق" && entry.date <= date)) throw new Error("اعتمد أو ارفض القيود المعلقة قبل إقفال الفترة.");
       const period = { id: operation.id, name, date, closedAt: opDate, status: "closed" as const };
@@ -4968,7 +4975,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!branchId || !state.branches.some((branch) => branch.id === branchId && !branch.off)) throw new Error("اختر فرعًا نشطًا للحركة.");
       const date = String(input.date || today());
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date + "T00:00:00"))) throw new Error("تاريخ حركة الشريك غير صحيح.");
-      if (state.accountingPeriods.some((period) => date <= period.date)) throw new Error("لا يمكن تسجيل حركة داخل فترة محاسبية مغلقة.");
+      if (isAccountingDateClosed(state, date)) throw new Error("لا يمكن تسجيل حركة داخل فترة محاسبية مغلقة.");
       const kind = input.kind as BusinessPartnerMovement["kind"];
       if (!["بضاعة واردة", "بضاعة صادرة", "رصيد افتتاحي لدى الشريك", "رصيد افتتاحي نقدي", "أموال واردة", "أموال صادرة", "سداد مورد بواسطة الشريك"].includes(String(kind))) {
         throw new Error("نوع حركة الشريك غير صحيح.");
@@ -5840,7 +5847,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!doc || !Array.isArray(doc.cart) || !doc.cart.length) throw new Error("أضف صنفًا واحدًا على الأقل.");
       const docDate = String(doc.date || today());
       if (!validDateOnly(docDate)) throw new Error("تاريخ الفاتورة غير صحيح.");
-      if (state.accountingPeriods.some((period) => docDate <= period.date)) throw new Error("لا يمكن إصدار فاتورة بتاريخ داخل فترة محاسبية مقفولة.");
+      if (isAccountingDateClosed(state, docDate)) throw new Error("لا يمكن إصدار فاتورة بتاريخ داخل فترة محاسبية مقفولة.");
       if (state.docs.some((entry) => entry.id === String(doc.id || operation.id))) throw new Error("الفاتورة مسجلة بالفعل.");
       const isSale = doc.name === "المبيعات" || doc.name === "مرتجع مبيعات";
       const isReturn = doc.name === "مرتجع مبيعات" || doc.name === "مرتجع مشتريات";
@@ -6667,7 +6674,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const branchId = String(doc.branchId || state.branches.find((entry) => entry.primary)?.id || "");
       if (!String(payload.reason || "").trim()) throw new Error("سبب إلغاء الفاتورة مطلوب.");
       if (!validDateOnly(cancellationDate)) throw new Error("تاريخ الإلغاء غير صحيح.");
-      if (state.accountingPeriods.some((period) => cancellationDate <= period.date)) throw new Error("لا يمكن إلغاء الفاتورة داخل فترة محاسبية مقفولة.");
+      if (isAccountingDateClosed(state, cancellationDate)) throw new Error("لا يمكن إلغاء الفاتورة داخل فترة محاسبية مقفولة.");
       const amount = Number(doc.total || 0);
       if (!Number.isFinite(amount) || amount <= 0) throw new Error("قيمة الفاتورة غير صالحة للإلغاء.");
       const party = findParty(state, doc.partyId, isSale ? 1 : 0, true);
@@ -6933,7 +6940,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
         !Number.isFinite(parsedVoucherDate) || new Date(parsedVoucherDate).toISOString().slice(0, 10) !== voucherDate) {
         throw new Error("تاريخ السند غير صحيح.");
       }
-      if (state.accountingPeriods.some((period) => voucherDate <= period.date)) throw new Error("لا يمكن تسجيل السند داخل فترة محاسبية مغلقة.");
+      if (isAccountingDateClosed(state, voucherDate)) throw new Error("لا يمكن تسجيل السند داخل فترة محاسبية مغلقة.");
       const rawAllocations = Array.isArray(voucher.allocations) ? voucher.allocations : [];
       const supplierPayment = voucher.type === "صرف لمورد";
       if (rawAllocations.length && !customerReceipt && !supplierPayment) throw new Error("توزيع الفواتير متاح لسندات القبض من العملاء أو الصرف للموردين فقط.");
@@ -7680,7 +7687,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (date.length !== 10 || date[4] !== "-" || date[7] !== "-" || !Number.isFinite(parsedDate) || new Date(parsedDate).toISOString().slice(0, 10) !== date) {
         throw new Error("تاريخ المصروف أو الإيراد غير صحيح.");
       }
-      if (state.accountingPeriods.some((period) => date <= period.date)) throw new Error("لا يمكن التسجيل داخل فترة محاسبية مغلقة.");
+      if (isAccountingDateClosed(state, date)) throw new Error("لا يمكن التسجيل داخل فترة محاسبية مغلقة.");
       requirePositive(amount, "المبلغ");
       if (!category) throw new Error("بند المصروف أو الإيراد مطلوب.");
       if (!Number.isInteger(account) || account < 0 || account > 2) throw new Error("الحساب غير صحيح.");
