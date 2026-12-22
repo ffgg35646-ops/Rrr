@@ -134,7 +134,7 @@ const MENU: Record<string, string[]> = {
   "التقارير": ["مركز التقارير", "مركز التنبيهات", "تقارير المبيعات", "التقارير المالية والموارد البشرية", "مركز الاستعلامات", "تقارير المخزون", "تقارير الحسابات", "الحسابات الختامية"],
   "الموارد البشرية": ["نظام إدارة الموارد البشرية (HRMS)"],
   "إدارة النظام": ["دليل الأنظمة", "المستخدمين", "سجل العمليات", "المزامنة", "استيراد وتصدير البيانات", "النسخ الاحتياطي", "الفروع", "البائعين", "العمولات", "الإعدادات", "ملاحظاتي"],
-  "الأنظمة المتخصصة": ["إدارة التجارة والتشغيل", "نظام الكاشير", "نظام إدارة المطاعم", "نظام إدارة الملابس", "نظام إدارة العيادات", "نظام إدارة الصيدليات", "نظام إدارة الجيمات", "نظام إدارة العقارات", "نظام إدارة محلات الكمبيوتر", "نظام إدارة مكاتب المحاماة", "نظام إدارة قطع الغيار", "نظام إدارة صالونات الحلاقة", "نظام إدارة حجز الطيران", "نظام إدارة مدارس تعليم القيادة", "إدارة العملاء والصفقات", "المشاريع والمهام", "الموافقات", "المنيو الإلكتروني", "نظام إدارة المدرسين", "نظام إدارة السوبر ماركت", "نظام إدارة المزارع", "نظام إدارة المصانع"]
+  "الأنظمة المتخصصة": ["إدارة التجارة والتشغيل", "نظام إدارة المطاعم", "نظام إدارة الملابس", "نظام إدارة العيادات", "نظام إدارة الصيدليات", "نظام إدارة الجيمات", "نظام إدارة العقارات", "نظام إدارة محلات الكمبيوتر", "نظام إدارة مكاتب المحاماة", "نظام إدارة قطع الغيار", "نظام إدارة صالونات الحلاقة", "نظام إدارة حجز الطيران", "نظام إدارة مدارس تعليم القيادة", "إدارة العملاء والصفقات", "المشاريع والمهام", "الموافقات", "المنيو الإلكتروني", "نظام إدارة المدرسين", "نظام إدارة السوبر ماركت", "نظام إدارة المزارع", "نظام إدارة المصانع"]
 };
 
 type LoginResponse = {
@@ -1273,12 +1273,56 @@ export default function HomePage() {
       setDomainError("اكتب اسم النشاط والتخصص قبل المتابعة.");
       return;
     }
+    const selectedDomainName = selectedDomainKey === "custom"
+      ? customDomainName.trim()
+      : platformCatalog.systems.find(item => item.key === selectedDomainKey)?.name || "";
+    const changingExistingDomain = Boolean(auth.user.businessDomainKey && (
+      auth.user.businessDomainKey !== selectedDomainKey ||
+      (selectedDomainKey === "custom" && String(auth.user.businessDomainName || "").trim() !== selectedDomainName)
+    ));
+    if (changingExistingDomain && !window.confirm("تحذير: تغيير مجال النشاط سيحذف بيانات النشاط الحالي نهائيًا، وسيبدأ النظام بقاعدة بيانات فارغة ومخصصة للنشاط الجديد. لن يتأثر كود التفعيل أو الاشتراك أو ربط الجهاز. هل تريد المتابعة؟")) return;
     setDomainBusy(true); setDomainError("");
     try {
-      const domainName = selectedDomainKey === "custom"
-        ? customDomainName.trim()
-        : platformCatalog.systems.find(item => item.key === selectedDomainKey)?.name || "";
+      const domainName = selectedDomainName;
       const profile = { businessDomainKey: selectedDomainKey, businessDomainName: domainName, businessStoreName: businessStoreName.trim(), businessSpecialization: businessSpecialization.trim() };
+      let resetSnapshot: ShopSnapshot | null = null;
+      let resetVersion = Number((await localDb().kv.get("dataResetVersion"))?.value || 0);
+      if (changingExistingDomain) {
+        if (auth.token && !auth.offline && navigator.onLine) {
+          const resetResponse = await fetch("/api/data/reset", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: "Bearer " + auth.token },
+            body: JSON.stringify({ confirm: "RESTORE_DEFAULT_DATA" })
+          });
+          const resetData = await resetResponse.json();
+          if (!resetResponse.ok || resetData.ok !== true || !resetData.snapshot) throw new Error(resetData.error || "تعذر إنشاء قاعدة بيانات جديدة؛ لم يتم تغيير مجال النشاط.");
+          resetSnapshot = normaliseSnapshot(resetData.snapshot as Partial<ShopSnapshot>);
+          resetVersion = Number(resetData.cursor || resetSnapshot.version || resetVersion + 1);
+        } else {
+          resetSnapshot = normaliseSnapshot(EMPTY_SNAPSHOT);
+          resetSnapshot.version = Math.max(resetSnapshot.version, snapshot.version + 1);
+          resetVersion = Math.max(resetVersion + 1, resetSnapshot.version);
+        }
+        resetSnapshot = { ...resetSnapshot, ...profile };
+        const db = localDb();
+        const localAdminId = String((await db.kv.get("localDeviceAdminId"))?.value || "");
+        await db.transaction("rw", db.kv, db.pending, db.localUsers, async () => {
+          await db.kv.put({ key: "snapshot", value: resetSnapshot! });
+          await db.kv.put({ key: "syncCursor", value: resetSnapshot!.version });
+          await db.kv.put({ key: "dataResetVersion", value: resetVersion });
+          await db.pending.clear();
+          const localUsers = await db.localUsers.toArray();
+          const keepUsers = localUsers.filter(user => user.id === localAdminId || ["owner", "admin"].includes(String(user.role || "").toLowerCase()));
+          const removeIds = localUsers.filter(user => !keepUsers.some(keep => keep.id === user.id)).map(user => user.id);
+          if (removeIds.length) await db.localUsers.bulkDelete(removeIds);
+          for (const user of keepUsers) await db.localUsers.update(user.id, { ...profile, updatedAt: new Date().toISOString() });
+        });
+        setSnapshot(resetSnapshot);
+        setPendingCount(0);
+        if (!(auth.token && !auth.offline && navigator.onLine)) {
+          await db.kv.put({ key: "pendingBusinessDomain", value: profile });
+        }
+      }
       if (auth.token && !auth.offline && navigator.onLine) {
         const response = await fetch("/api/auth/domain", {
           method: "PATCH",
@@ -1299,7 +1343,7 @@ export default function HomePage() {
           await localDb().localUsers.update(auth.user.id, { ...profile, updatedAt });
         }
       }
-      const currentSnapshot = normaliseSnapshot((await localDb().kv.get("snapshot"))?.value as Partial<ShopSnapshot> | undefined);
+      const currentSnapshot = resetSnapshot || normaliseSnapshot((await localDb().kv.get("snapshot"))?.value as Partial<ShopSnapshot> | undefined);
       const nextSnapshot: ShopSnapshot = { ...currentSnapshot, ...profile };
       await localDb().kv.put({ key: "snapshot", value: nextSnapshot });
       setSnapshot(nextSnapshot);
