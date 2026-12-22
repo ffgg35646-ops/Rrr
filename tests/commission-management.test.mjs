@@ -11,9 +11,9 @@ test("commission page is routed as a full independent workspace screen", () => {
   assert.match(workspace, /page === "العمولات"\) return <CommissionManagementScreen/);
   assert.match(screen, /<h2>العمولات<\/h2>/);
   assert.match(screen, /إضافة عمولة/);
-  assert.match(screen, /متابعة العمولات/);
+  assert.match(screen, /سجل العمولات/);
   assert.match(screen, /قواعد العمولات/);
-  assert.match(screen, /الاعتماد والصرف/);
+  assert.match(screen, /اعتماد وصرف العمولات/);
   assert.doesNotMatch(screen, /tab === "tracking"|tab === "rules"|tab === "payout"/);
 });
 
