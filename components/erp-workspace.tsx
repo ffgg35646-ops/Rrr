@@ -7911,7 +7911,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
                       <td>{entry.id.slice(-8)}</td>
                       <td>
                         <b>{entry.category}</b>
-                        <small>{requestedExpense.payer ? "الدافع: " + requestedExpense.payer + " · " : ""}{requestedExpense.paymentMethod ? "طريقة الدفع: " + requestedExpense.paymentMethod + " · " : ""}{entry.note || "—"}</small><small>مقدم الطلب: {entry.requestedBy || "—"}</small><small>{entry.decidedBy ? "القرار بواسطة: " + entry.decidedBy : ""}{entry.decidedAt ? " · " + dateText(entry.decidedAt) : ""}{entry.decisionNote ? " · " + entry.decisionNote : ""}</small>
+                        <small>{requestedExpense.payer ? "الدافع: " + requestedExpense.payer + " · " : ""}{requestedExpense.paymentMethod ? "طريقة الدفع: " + requestedExpense.paymentMethod + " · " : ""}{entry.note || "—"}</small><small>الحالة: {entry.status}</small><small>مقدم الطلب: {entry.requestedBy || "—"}</small><small>{entry.decidedBy ? "القرار بواسطة: " + entry.decidedBy : ""}{entry.decidedAt ? " · " + dateText(entry.decidedAt) : ""}{entry.decisionNote ? " · " + entry.decisionNote : ""}</small>
                         {costCenterDetails && <small>مراكز التكلفة: {costCenterDetails}</small>}
                         {attachments.length > 0 && <small>المرفقات: {attachments.map((attachment, index) =>
                           <a key={attachment.name + "-" + index} href={attachment.dataUrl} download={attachment.name} target="_blank" rel="noopener noreferrer">{attachment.name}</a>
