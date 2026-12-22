@@ -41,6 +41,11 @@ test("each treasury has an individual movement register and shared legacy codes 
   assert.match(shopData, /لا يمكن مشاركة كود الحساب بين أكثر من خزينة/);
   assert.match(shopData, /treasuryId: expense\.treasuryId, treasuryName: expense\.treasuryName/);
 });
+test("treasury movement register includes journal lines without duplicating source transactions", () => {
+  assert.match(workspace, /snapshot\.journalEntries \|\| \[\]/);
+  assert.match(workspace, /line\.account === selectedTreasuryLedger\.code/);
+  assert.match(workspace, /representedSources\.has\(entry\.sourceDocumentId\)/);
+});
 test("finance screens share one workspace frame and closed-period UI supports manager reopening", () => {
   assert.match(workspace, /function FinanceWorkspaceFrame/);
   assert.match(workspace, /<FinanceWorkspaceFrame title=\{pageLabel \|\| page\}/);
