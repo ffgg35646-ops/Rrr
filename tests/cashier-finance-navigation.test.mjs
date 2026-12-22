@@ -111,4 +111,7 @@ test("customer and supplier payment forms auto-select the only eligible treasury
   assert.match(workspace, /value=\{supplierTreasuryId\} onChange=\{\(event\) => setSupplierTreasuryId\(event\.target\.value\)\}/);
   assert.match(workspace, /اختر الحساب الذي سيستقبل \/ يصرف المبلغ/);
   assert.match(workspace, /اختر الحساب الذي سيخرج منه \/ يستقبل المبلغ/);
+  assert.match(workspace, /disabled=\{selectedTreasuryOptions\.length === 1\}/);
+  assert.match(workspace, /disabled=\{supplierTreasuryOptions\.length === 1\}/);
+  assert.match(workspace, /تم اختيار الحساب تلقائيًا لأنه الحساب الوحيد المتاح/);
 });
