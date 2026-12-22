@@ -480,3 +480,16 @@ test("HRMS tabs follow module permissions instead of hard-coded role names", () 
     canViewHRMS: false, canViewPayroll: true, employeeSelfService: false
   }), []);
 });
+
+test("employee creation requires only the employee name and treats department as optional", () => {
+  const screen = readFileSync(new URL("../components/hrms-screen.tsx", import.meta.url), "utf8");
+  const settings = readFileSync(new URL("../components/system-settings-screen.tsx", import.meta.url), "utf8");
+  assert.ok(screen.includes('required={!isEmployeeForm||key==="name"}'));
+  assert.ok(screen.includes('required={!isEmployeeForm}'));
+  assert.ok(screen.includes('value="">{isEmployeeForm?"بدون قسم":"اختر القسم"}'));
+  assert.ok(screen.includes("اسم الموظف فقط هو المطلوب."));
+  assert.ok(screen.includes("الإعدادات ← الموارد البشرية ← الأقسام"));
+  assert.ok(settings.includes("<h3>أقسام الموظفين</h3>"));
+  assert.ok(settings.includes("بعد الإضافة اضغط «حفظ الإعدادات»"));
+});
+
