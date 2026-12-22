@@ -4158,12 +4158,67 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     };
     const requestApproval = async () => {
       const value = Number(amount);
-      if (kind !== "مصروف" || !category.trim() || !Number.isFinite(value) || value <= 0) return feedback("طلبات الاعتماد متاحة للمصروفات؛ أدخل بندًا ومبلغًا صحيحًا.", "error");
-      if (!(await run("approval.submit", { approval: {
-        id: makeId(), kind: "مصروف", category: category.trim(), amount: value, account: Number(account),
-        note: note.trim(), requestedBy: username || "", requestedAt: new Date().toISOString()
-      } }))) return;
-      setAmount(""); setNote("");
+      if (kind !== "مصروف" || !category.trim() || !Number.isFinite(value) || value <= 0 || !date) {
+        return feedback("طلبات الاعتماد متاحة للمصروفات؛ أدخل بندًا ومبلغًا وتاريخًا صحيحًا.", "error");
+      }
+      if (!payer.trim()) return feedback("أدخل اسم الدافع أو الجهة التي قامت بالصرف.", "error");
+      if (!financeOperationAccounts.some((entry) => entry.code === expenseAccountCode)) {
+        return feedback("اختر حساب مصروف تفصيليًا نشطًا من شجرة المصروفات.", "error");
+      }
+      const treasury = availableOperationTreasuries.find((entry) => entry.id === treasuryId);
+      if (!treasury) return feedback("اختر خزينة أو حسابًا بنكيًا نشطًا يسمح بالصرف.", "error");
+      const selectedCostCenters = costCenterAllocations.filter((row) => row.costCenterId).map((row) => ({
+        costCenterId: row.costCenterId,
+        percentage: Number(row.percentage)
+      }));
+      const costCenterPercentageTotal = selectedCostCenters.reduce((sum, row) => sum + row.percentage, 0);
+      if (selectedCostCenters.length && (
+        !selectedCostCenters.every((row) => Number.isFinite(row.percentage) && row.percentage > 0 && row.percentage <= 100) ||
+        Math.abs(costCenterPercentageTotal - 100) > 0.001
+      )) return feedback("يجب أن يساوي إجمالي نسب تحميل مراكز التكلفة 100%.", "error");
+      if (expenseFiles.some((file) => file.size > 2 * 1024 * 1024) ||
+          expenseFiles.reduce((total, file) => total + file.size, 0) > 5 * 1024 * 1024) {
+        return feedback("الحد الأقصى للمرفق الواحد 2 ميجابايت وإجمالي المرفقات 5 ميجابايت.", "error");
+      }
+      let attachments: Array<{name:string;type:string;size:number;dataUrl:string}> = [];
+      try {
+        attachments = await Promise.all(expenseFiles.map(readExpenseFile));
+      } catch (error) {
+        return feedback(getUserFacingError(error, "تعذر قراءة المرفقات."), "error");
+      }
+      const accountIndex = treasury.type === "bank" ? 1 : treasury.type === "wallet" ? 2 : 0;
+      const approval = {
+        id: makeId(),
+        kind: "مصروف" as const,
+        category: category.trim(),
+        amount: value,
+        account: accountIndex,
+        note: note.trim(),
+        requestedBy: username || "",
+        requestedAt: new Date().toISOString(),
+        branchId: expenseBranchId,
+        expense: {
+          kind: "مصروف" as const,
+          category: category.trim(),
+          amount: value,
+          account: accountIndex,
+          note: note.trim(),
+          date,
+          branchId: expenseBranchId,
+          payer: payer.trim(),
+          paymentMethod: paymentMethod || (accountIndex === 1 ? "تحويل بنكي" : accountIndex === 2 ? "محفظة إلكترونية" : "نقدي"),
+          createdBy: username || "",
+          accountCode: expenseAccountCode,
+          generalAccountSelection: true,
+          treasuryId: treasury.id,
+          treasuryName: treasury.name,
+          taxRate: Number(taxRate),
+          costCenterAllocations: selectedCostCenters,
+          attachments
+        }
+      };
+      if (!(await run("approval.submit", { approval }))) return;
+      setAmount(""); setNote(""); setPayer(""); setExpenseFiles([]);
     };
     const saveSupplierPayment = async (event: FormEvent) => {
       event.preventDefault();
@@ -7666,7 +7721,15 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       {treeRows(a.code, depth + 1)}
     </Fragment>);
     const nav = [["transactions", "المعاملات المالية"], ["requisitions", "الأذونات المالية"], ["treasuries", "الخزائن"], ["journal", "قيود اليومية"], ["accounts", "شجرة الحسابات"], ["centers", "مراكز التكلفة"], ["periods", "الفترات المغلقة"]];
-    const financeRole = String(userRole || authSession?.user.role || "").trim().toLowerCase();
+    const financeRoleName = String(userRole || authSession?.user.role || "").trim();
+    const financeRole = financeRoleName.toLowerCase();
+    const financeRolePermissions = snapshot.systemSettings.roles.find((role) => role.name === financeRoleName)?.permissions || {};
+    const canUseFinancePermission = (module: string, action: "view" | "edit") =>
+      ["owner", "admin"].includes(financeRole) || financeRolePermissions[module]?.[action] === true;
+    const canViewJournalApprovals = canUseFinancePermission("المحاسبة", "view");
+    const canDecideJournalApprovals = canUseFinancePermission("المحاسبة", "edit");
+    const canViewExpenseApprovals = canUseFinancePermission("الموافقات", "view");
+    const canDecideExpenseApprovals = canUseFinancePermission("الموافقات", "edit");
     const canReopenAccountingPeriod = ["owner", "admin", "manager", "مالك", "المالك", "مدير", "مدير النظام"].includes(financeRole) ||
       Boolean(authSession?.deviceOwner && !authSession.remoteStaff);
     const latestClosedPeriod = (snapshot.accountingPeriods || [])
@@ -7811,10 +7874,52 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
             </DataTable>
           </Panel>}
         </>}
-        {tab === "requisitions" && <DataTable headers={["رقم القيد", "البيان", "المبلغ", "التاريخ", "الإجراء"]}>
-          {(snapshot.journalEntries || []).filter((entry) => entry.status === "معلق").map((entry) => <tr key={entry.id}><td>{entry.no}</td><td>{entry.description}</td><td>{fmt(entry.total)}</td><td>{dateText(entry.date)}</td><td><Action onClick={() => run("finance.entry.status", { entryId: entry.id, status: "تمت" })}>اعتماد</Action> <Action kind="danger" onClick={() => run("finance.entry.status", { entryId: entry.id, status: "مرفوض" })}>رفض</Action></td></tr>)}
-          {!(snapshot.journalEntries || []).some((entry) => entry.status === "معلق") && <Empty>لا توجد أذونات مالية معلقة.</Empty>}
-        </DataTable>}
+        {tab === "requisitions" && <>
+          {!canViewJournalApprovals && !canViewExpenseApprovals
+            ? <Empty>لا تملك صلاحية عرض الأذونات المالية. يلزم عرض المحاسبة أو عرض الموافقات حسب نوع الطلب.</Empty>
+            : <>
+              {canViewExpenseApprovals && <Panel title="طلبات اعتماد المصروفات" hint="يُرحّل المصروف بعد الموافقة فقط، مع الاحتفاظ ببيانات الفرع والخزينة والحساب والضريبة والمرفقات التي أرسلها مقدم الطلب.">
+                <DataTable headers={["رقم الطلب", "البند والتفاصيل", "الفرع / الخزينة", "المبلغ", "تاريخ الطلب", "الإجراء"]}>
+                  {(snapshot.approvals || []).filter((entry) => entry.status === "معلق").map((entry) => {
+                    const requestedExpense = entry.expense || {};
+                    const treasuryName = requestedExpense.treasuryName ||
+                      snapshot.treasuries.find((treasury) => treasury.id === requestedExpense.treasuryId)?.name ||
+                      ACCOUNTS[entry.account];
+                    const branchName = snapshot.branches.find((branch) => branch.id === (entry.branchId || requestedExpense.branchId))?.n || entry.branchId || "—";
+                    const amountWithTax = Number(requestedExpense.total ?? (entry.amount + Number(requestedExpense.taxAmount || (entry.amount * Number(requestedExpense.taxRate || 0) / 100))));
+                    return <tr key={entry.id}>
+                      <td>{entry.id.slice(-8)}</td>
+                      <td><b>{entry.category}</b><small>{requestedExpense.payer ? "الدافع: " + requestedExpense.payer + " · " : ""}{entry.note || "—"}</small></td>
+                      <td>{branchName}<small>{treasuryName}</small></td>
+                      <td>{fmt(amountWithTax)}</td>
+                      <td>{dateText(requestedExpense.date || entry.requestedAt)}</td>
+                      <td>{canDecideExpenseApprovals
+                        ? <><Action onClick={() => run("approval.decide", { approvalId: entry.id, status: "معتمد", decidedBy: username || authSession?.user.username || "" })}>اعتماد</Action> <Action kind="danger" onClick={() => run("approval.decide", { approvalId: entry.id, status: "مرفوض", decidedBy: username || authSession?.user.username || "" })}>رفض</Action></>
+                        : "عرض فقط"}
+                      </td>
+                    </tr>;
+                  })}
+                  {!(snapshot.approvals || []).some((entry) => entry.status === "معلق") && <Empty>لا توجد طلبات مصروفات معلقة.</Empty>}
+                </DataTable>
+              </Panel>}
+              {canViewJournalApprovals && <Panel title="طلبات اعتماد القيود المحاسبية">
+                <DataTable headers={["رقم القيد", "البيان", "الفرع", "المبلغ", "التاريخ", "الإجراء"]}>
+                  {(snapshot.journalEntries || []).filter((entry) => entry.status === "معلق").map((entry) => <tr key={entry.id}>
+                    <td>{entry.no}</td>
+                    <td>{entry.description || entry.source}</td>
+                    <td>{snapshot.branches.find((branch) => branch.id === entry.branchId)?.n || entry.branchId || "—"}</td>
+                    <td>{fmt(entry.total)}</td>
+                    <td>{dateText(entry.date)}</td>
+                    <td>{canDecideJournalApprovals
+                      ? <><Action onClick={() => run("finance.entry.status", { entryId: entry.id, status: "تمت", decidedBy: username || authSession?.user.username || "" })}>اعتماد</Action> <Action kind="danger" onClick={() => run("finance.entry.status", { entryId: entry.id, status: "مرفوض", decidedBy: username || authSession?.user.username || "" })}>رفض</Action></>
+                      : "عرض فقط"}
+                    </td>
+                  </tr>)}
+                  {!(snapshot.journalEntries || []).some((entry) => entry.status === "معلق") && <Empty>لا توجد قيود محاسبية معلقة.</Empty>}
+                </DataTable>
+              </Panel>}
+            </>}
+        </>}
         {tab === "centers" && <>
           {!enableCostCenters ? <div className="erp-message">مراكز التكلفة غير مفعّلة. فعّلها من الإعدادات ← المحاسبة ثم احفظ الإعدادات قبل إنشاء المراكز أو استخدامها.</div> : <>
             <form className="erp-form-grid" onSubmit={saveCenter}>
