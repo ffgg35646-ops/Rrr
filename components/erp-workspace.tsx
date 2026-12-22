@@ -2704,7 +2704,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           ? (Array.isArray(treasury.branchIds) && treasury.branchIds.length ? treasury.branchIds : [treasury.branchId]).includes(targetBranchId)
           : treasury.branchId === targetBranchId) && treasury.receive &&
         (method.accountType === "الحسابات البنكية" ? treasury.type === "bank" :
-          method.accountType === "الخزائن النقدية" ? treasury.type === "cash" : false) &&
+          method.accountType === "الخزائن النقدية" ? treasury.type === "cash" : method.accountType === "محافظ إلكترونية" ? treasury.type === "wallet" : false) &&
         (deviceTillId ? treasury.id === deviceTillId : !method.treasuryId || treasury.id === method.treasuryId)
       );
     };
@@ -2718,7 +2718,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           ? (Array.isArray(treasury.branchIds) && treasury.branchIds.length ? treasury.branchIds : [treasury.branchId]).includes(targetBranchId)
           : treasury.branchId === targetBranchId) && treasury.issue &&
         (method.accountType === "الحسابات البنكية" ? treasury.type === "bank" :
-          method.accountType === "الخزائن النقدية" ? treasury.type === "cash" : false) &&
+          method.accountType === "الخزائن النقدية" ? treasury.type === "cash" : method.accountType === "محافظ إلكترونية" ? treasury.type === "wallet" : false) &&
         (deviceTillId ? treasury.id === deviceTillId : !method.treasuryId || treasury.id === method.treasuryId)
       );
     };
@@ -2886,7 +2886,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const canManuallyOpenDrawer = activeDrawerDevice?.manualOpenDrawer === true;
     const cashOperationTreasuries = activeShift ? snapshot.treasuries.filter((treasury) => treasury.active && treasury.id !== activeShift.posTreasuryId &&
       (treasury.type === "bank" ? (Array.isArray(treasury.branchIds) && treasury.branchIds.length ? treasury.branchIds : [treasury.branchId]).includes(activeShift.branchId) : treasury.branchId === activeShift.branchId) &&
-      treasury.category !== "pos" && ["cash","bank"].includes(treasury.type) &&
+      treasury.category !== "pos" && ["cash","bank","wallet"].includes(treasury.type) &&
       (cashOperationKind === "استلام نقدي" ? treasury.issue : treasury.receive)) : [];
     const posExpenseAccounts = snapshot.financeAccounts.filter((account) => account.active && account.code.startsWith("5") &&
       !snapshot.financeAccounts.some((child) => child.parent === account.code && child.active));
@@ -3102,7 +3102,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         if (treasuryId) {
           const treasury = snapshot.treasuries.find((entry) => entry.id === treasuryId && entry.active);
           const eligible = treasury && treasury.branchId === branchId && treasury.receive &&
-            (payment.account === 1 ? treasury.type === "bank" : payment.account === 0 && treasury.type === "cash");
+            (payment.account === 1 ? treasury.type === "bank" : payment.account === 2 ? treasury.type === "wallet" : payment.account === 0 && treasury.type === "cash");
           if (!eligible) return feedback("الخزينة أو الحساب البنكي لا يتبع الفرع أو لا يسمح بالاستلام.", "error");
         }
       }
@@ -3459,7 +3459,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const selectedAccount = selectedMethod ? resolvePaymentAccount(selectedMethod) : 0;
     const treasuryOptions = snapshot.treasuries.filter((treasury) =>
       treasury.active && (incoming ? treasury.receive : treasury.issue) &&
-      (selectedAccount === 1 ? treasury.type === "bank" : selectedAccount === 0 ? treasury.type === "cash" : false) &&
+      (selectedAccount === 1 ? treasury.type === "bank" : selectedAccount === 2 ? treasury.type === "wallet" : selectedAccount === 0 && treasury.type === "cash") &&
       (!selectedMethod?.treasuryId || treasury.id === selectedMethod.treasuryId)
     );
     const selectedTreasury = treasuryOptions.find((treasury) => treasury.id === treasuryId) || treasuryOptions[0];
@@ -3493,7 +3493,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         const saved = await run("voucher.create", { voucher: {
           id: voucherId, code, type, partyId, branchId: selectedTreasury.branchId, parts,
           paymentLines: [{
-            account: selectedAccount as 0 | 1, amount: parts[selectedAccount],
+            account: selectedAccount as 0 | 1 | 2, amount: parts[selectedAccount],
             paymentMethodId: selectedMethod.id, methodName: selectedMethod.name,
             treasuryId: selectedTreasury.id, treasuryName: selectedTreasury.name
           }],
