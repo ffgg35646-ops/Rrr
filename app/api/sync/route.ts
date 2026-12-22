@@ -494,6 +494,10 @@ export async function POST(request: Request) {
               ...(ObjectId.isValid(id) ? [{ _id: new ObjectId(id) }] : [])
             ]
           });
+          if (!email || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) ||
+              existing?.emailVerified !== true || String(existing.email || "").trim().toLowerCase() !== email) {
+            return NextResponse.json({ error: "لا يمكن مزامنة المستخدم " + username + " قبل إضافة بريده الإلكتروني وتأكيده من شاشة المستخدمين." }, { status: 409 });
+          }
           if (existing && ["owner", "admin"].includes(String(existing.role || "").trim().toLowerCase())) {
             return NextResponse.json({ error: "لا يمكن استبدال حساب مالك المنشأة أو مدير الموقع بحساب موظف محلي." }, { status: 409 });
           }
