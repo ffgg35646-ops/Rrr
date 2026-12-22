@@ -61,3 +61,28 @@ test("supplier and cashier core pages are protected from global platform hiding"
   assert.match(catalogue, /ALWAYS_AVAILABLE_PAGE_IDS\.has\(item\.id\) \? true/);
   assert.match(catalogue, /ALWAYS_AVAILABLE_PAGE_IDS\.has\(pageId\)/);
 });
+
+
+test("checks follow deposit/delivery and final settlement lifecycle with bank account binding", () => {
+  assert.match(shopData, /"تم الإيداع"/);
+  assert.match(shopData, /"تم التسليم"/);
+  assert.match(shopData, /"تم التحصيل"/);
+  assert.match(shopData, /"قيد التجهيز"/);
+  assert.match(shopData, /treasuryId, treasuryName: treasury\.name/);
+  assert.match(shopData, /check\.statusHistory/);
+  assert.match(shopData, /check-reversal:/);
+  assert.match(shopData, /عكس تسوية شيك مرتد/);
+  assert.match(workspace, /الحساب البنكي/);
+  assert.match(workspace, /تم الإيداع/);
+  assert.match(workspace, /تم التسليم/);
+  assert.match(workspace, /تم التحصيل/);
+});
+
+test("bank reconciliation is scoped to a selected bank treasury and its ledger account", () => {
+  assert.match(shopData, /payload\.treasuryId/);
+  assert.match(shopData, /treasury\.code/);
+  assert.match(shopData, /treasuryId: treasury\.id, treasuryName: treasury\.name/);
+  assert.match(workspace, /snapshot\.matches\.filter\(\(entry\) => entry\.treasuryId === treasuryId\)/);
+  assert.match(workspace, /line\.account === selectedTreasury\.code/);
+  assert.match(workspace, /رصيد الدفاتر في التاريخ المحدد/);
+});

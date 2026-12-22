@@ -4321,42 +4321,57 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
   }
 
   function ChecksScreen() {
+    const bankAccounts = snapshot.treasuries.filter((entry) => entry.type === "bank" && entry.active);
     const [number, setNumber] = useState("");
     const [partyId, setPartyId] = useState("");
     const [amount, setAmount] = useState("");
     const [due, setDue] = useState(today());
     const [direction, setDirection] = useState("in");
-    const [account, setAccount] = useState("1");
+    const [treasuryId, setTreasuryId] = useState(bankAccounts[0]?.id || "");
+    const [legacyBankSelections, setLegacyBankSelections] = useState<Record<string, string>>({});
     const parties = activeParties.filter((p) => p.c === (direction === "in" ? 1 : 0));
+    const availableBanks = bankAccounts.filter((bank) => direction === "in" ? bank.receive : bank.issue);
     const save = async (event: FormEvent) => {
       event.preventDefault();
-      if (!partyId || !number.trim()) return feedback("أكمل رقم الشيك والحساب.");
-      if (!(await run("check.create", { check: { id: makeId(), no: number, partyId, amount: Number(amount), due, direction, status: "منتظر" } }))) return;
+      if (!partyId || !number.trim() || !treasuryId) return feedback("أكمل رقم الشيك والطرف والحساب البنكي.");
+      if (!(await run("check.create", { check: { id: makeId(), no: number, partyId, amount: Number(amount), due, direction, treasuryId, status: direction === "in" ? "منتظر" : "قيد التجهيز" } }))) return;
       setNumber(""); setAmount("");
     };
-    const pending = snapshot.checks.filter((c) => c.status === "منتظر");
-    const status = async (checkId: string, value: string) => run("check.status", { checkId, status: value, account: Number(account) });
+    const pending = snapshot.checks.filter((c) => !["تم التحصيل", "تم الصرف", "مرتد", "ملغي"].includes(c.status));
+    const status = async (checkId: string, value: string) => run("check.status", { checkId, status: value, treasuryId: legacyBankSelections[checkId] });
+    const actionsFor = (check: (typeof snapshot.checks)[number]) => {
+      if (["مرتد", "ملغي"].includes(check.status)) return [];
+      if (check.status === "تم التحصيل" || check.status === "تم الصرف") return ["مرتد"];
+      if (check.direction === "in") return check.status === "منتظر" ? ["تم الإيداع", "تم التحصيل", "مرتد", "ملغي"] : ["تم التحصيل", "مرتد", "ملغي"];
+      return check.status === "تم التسليم" ? ["تم الصرف", "مرتد", "ملغي"] : ["تم التسليم", "تم الصرف", "مرتد", "ملغي"];
+    };
     return <>
       <SummaryCards items={[
-        ["شيكات منتظرة", pending.length],
+        ["شيكات قيد المتابعة", pending.length],
         ["متأخرة", pending.filter((c) => c.due < today()).length],
         ["تستحق اليوم", pending.filter((c) => c.due === today()).length],
-        ["خلال 7 أيام", pending.filter((c) => c.due > today() && c.due <= new Date(Date.now() + 7 * 86400000).toLocaleDateString("en-CA")).length]
+        ["إجمالي الشيكات", snapshot.checks.length]
       ]} />
       <Panel title="تسجيل شيك">
         <form className="erp-form-grid" onSubmit={save}>
-          <Field label="اتجاه الشيك"><SelectInput value={direction} onChange={(e) => { setDirection(e.target.value); setPartyId(""); }}><option value="in">وارد من عميل</option><option value="out">صادر لمورد</option></SelectInput></Field>
+          <Field label="اتجاه الشيك"><SelectInput value={direction} onChange={(e) => { setDirection(e.target.value); setPartyId(""); const first = bankAccounts.find((bank) => e.target.value === "in" ? bank.receive : bank.issue); setTreasuryId(first?.id || ""); }}><option value="in">وارد من عميل</option><option value="out">صادر لمورد</option></SelectInput></Field>
           <Field label="رقم الشيك"><TextInput value={number} onChange={(e) => setNumber(e.target.value)} required /></Field>
-          <Field label="العميل / المورد"><SelectInput value={partyId} onChange={(e) => setPartyId(e.target.value)} required><option value="">اختر الحساب</option>{parties.map((p) => <option key={p.id} value={p.id}>{p.n}</option>)}</SelectInput></Field>
-          <Field label="المبلغ"><TextInput type="number" min="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} required /></Field>
+          <Field label={direction === "in" ? "العميل" : "المورد"}><SelectInput value={partyId} onChange={(e) => setPartyId(e.target.value)} required><option value="">اختر الحساب</option>{parties.map((p) => <option key={p.id} value={p.id}>{p.n}</option>)}</SelectInput></Field>
+          <Field label="الحساب البنكي"><SelectInput value={treasuryId} onChange={(e) => setTreasuryId(e.target.value)} required><option value="">اختر الحساب البنكي</option>{availableBanks.map((bank) => <option key={bank.id} value={bank.id}>{bank.name} · {bank.code}</option>)}</SelectInput></Field>
+          <Field label="المبلغ"><TextInput type="number" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} required /></Field>
           <Field label="تاريخ الاستحقاق"><TextInput type="date" value={due} onChange={(e) => setDue(e.target.value)} required /></Field>
-          <div className="erp-form-actions"><Action type="submit">تسجيل الشيك</Action></div>
+          <div className="erp-form-actions"><Action type="submit" disabled={!availableBanks.length}>تسجيل الشيك</Action></div>
+          {!availableBanks.length && <p className="erp-muted">لا يوجد حساب بنكي نشط يسمح {direction === "in" ? "بالاستلام" : "بالصرف"}. أضف حسابًا بنكيًا وفعّل الصلاحية المطلوبة أولًا.</p>}
         </form>
       </Panel>
       <Panel title="الشيكات المسجلة">
-        <div className="erp-toolbar"><Field label="حساب الصرف / الإيداع"><SelectInput value={account} onChange={(e) => setAccount(e.target.value)}>{ACCOUNTS.map((n, i) => <option key={n} value={i}>{n}</option>)}</SelectInput></Field></div>
-        <DataTable headers={["رقم الشيك", "الطرف", "الاتجاه", "المبلغ", "الاستحقاق", "الحالة", "إجراءات"]}>
-          {snapshot.checks.map((c) => <tr key={c.id}><td>{c.no}</td><td>{snapshot.parties.find((p) => p.id === c.partyId)?.n || "—"}</td><td>{c.direction === "in" ? "وارد" : "صادر"}</td><td>{formatMoney(c.amount)}</td><td>{dateText(c.due)}</td><td><span className="erp-tag">{c.status}</span></td><td className="erp-actions">{c.status === "منتظر" && <><Action kind="secondary" onClick={() => status(c.id, "تم الصرف")}>تم الصرف</Action><Action kind="danger" onClick={() => status(c.id, "مرتد")}>مرتد</Action></>}</td></tr>)}
+        <DataTable headers={["رقم الشيك", "الطرف", "الاتجاه", "الحساب البنكي", "المبلغ", "الاستحقاق", "الحالة", "إجراءات"]}>
+          {snapshot.checks.map((c) => <tr key={c.id}>
+            <td>{c.no}</td><td>{snapshot.parties.find((p) => p.id === c.partyId)?.n || "—"}</td>
+            <td>{c.direction === "in" ? "وارد" : "صادر"}</td><td>{c.treasuryName || bankAccounts.find((bank) => bank.id === c.treasuryId)?.name || <SelectInput value={legacyBankSelections[c.id] || ""} onChange={(e) => setLegacyBankSelections((current) => ({ ...current, [c.id]: e.target.value }))}><option value="">حدد حساب الشيك القديم</option>{bankAccounts.map((bank) => <option key={bank.id} value={bank.id}>{bank.name} · {bank.code}</option>)}</SelectInput>}</td>
+            <td>{formatMoney(c.amount)}</td><td>{dateText(c.due)}</td><td><span className="erp-tag">{c.status}</span></td>
+            <td className="erp-actions">{actionsFor(c).map((value) => <Action key={value} disabled={!c.treasuryId && !legacyBankSelections[c.id]} kind={value === "مرتد" || value === "ملغي" ? "danger" : "secondary"} onClick={() => status(c.id, value)}>{value}</Action>)}</td>
+          </tr>)}
           {!snapshot.checks.length && <Empty />}
         </DataTable>
       </Panel>
@@ -4365,27 +4380,49 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
   }
 
   function BankMatchScreen() {
+    const bankAccounts = snapshot.treasuries.filter((entry) => entry.type === "bank" && entry.active);
     const [date, setDate] = useState(today());
     const [statement, setStatement] = useState("");
-    const sorted = snapshot.matches;
+    const [treasuryId, setTreasuryId] = useState(bankAccounts[0]?.id || "");
+    const selectedTreasury = bankAccounts.find((entry) => entry.id === treasuryId);
+    const sorted = snapshot.matches.filter((entry) => entry.treasuryId === treasuryId);
+    const legacyMatches = snapshot.matches.filter((entry) => !entry.treasuryId);
+    const bookBalance = selectedTreasury
+      ? snapshot.journalEntries.filter((entry) => entry.status === "تمت" && entry.date <= date).reduce((sum, entry) => sum + entry.lines.filter((line) => line.account === selectedTreasury.code).reduce((value, line) => value + Number(line.debit || 0) - Number(line.credit || 0), 0), 0)
+      : 0;
     const save = async (event: FormEvent) => {
       event.preventDefault();
-      if (!(await run("bank.match", { date, statement: Number(statement) }))) return;
+      if (!treasuryId) return feedback("اختر الحساب البنكي المراد مطابقته.");
+      if (!(await run("bank.match", { date, statement: Number(statement), treasuryId }))) return;
       setStatement("");
     };
     return <>
-      <SummaryCards items={[["رصيد البنك", formatMoney(snapshot.balances[1])], ["عدد المطابقات", sorted.length], ["آخر مطابقة", sorted[0] ? dateText(sorted[0].date) : "—"]]} />
+      <SummaryCards items={[
+        ["الحساب البنكي", selectedTreasury?.name || "لم يتم الاختيار"],
+        ["رصيد الدفاتر", formatMoney(bookBalance)],
+        ["عدد المطابقات", sorted.length],
+        ["آخر مطابقة", sorted[0] ? dateText(sorted[0].date) : "—"]
+      ]} />
       <Panel title="مطابقة كشف البنك">
         <form className="erp-form-grid" onSubmit={save}>
+          <Field label="الحساب البنكي"><SelectInput value={treasuryId} onChange={(e) => setTreasuryId(e.target.value)} required><option value="">اختر الحساب البنكي</option>{bankAccounts.map((bank) => <option key={bank.id} value={bank.id}>{bank.name} · {bank.code}</option>)}</SelectInput></Field>
           <Field label="تاريخ المطابقة"><TextInput type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
           <Field label="رصيد كشف البنك"><TextInput type="number" step="0.01" value={statement} onChange={(e) => setStatement(e.target.value)} required /></Field>
-          <div className="erp-form-actions"><Action type="submit">طابق واحفظ</Action></div>
+          <Field label="رصيد الدفاتر في التاريخ المحدد"><TextInput value={formatMoney(bookBalance)} readOnly /></Field>
+          <div className="erp-form-actions"><Action type="submit" disabled={!selectedTreasury}>طابق واحفظ</Action></div>
+          {!bankAccounts.length && <p className="erp-muted">لا توجد حسابات بنكية نشطة. أضف حسابًا بنكيًا من إعدادات الخزائن والبنوك أولًا.</p>}
         </form>
       </Panel>
-      <Panel title="نتائج المطابقة"><DataTable headers={["التاريخ", "كشف البنك", "رصيد الدفاتر", "الفرق", "الحالة"]}>
-        {sorted.map((m) => <tr key={m.id}><td>{dateText(m.date)}</td><td>{formatMoney(m.statement)}</td><td>{formatMoney(m.book)}</td><td>{formatMoney(m.statement - m.book)}</td><td><span className="erp-tag">{Math.abs(m.statement - m.book) < 0.01 ? "مطابق" : "يوجد فرق"}</span></td></tr>)}
+      <Panel title="نتائج المطابقة للحساب المحدد"><DataTable headers={["التاريخ", "الحساب البنكي", "كشف البنك", "رصيد الدفاتر", "الفرق", "الحالة"]}>
+        {sorted.map((m) => <tr key={m.id}><td>{dateText(m.date)}</td><td>{m.treasuryName || selectedTreasury?.name || "—"}</td><td>{formatMoney(m.statement)}</td><td>{formatMoney(m.book)}</td><td>{formatMoney(m.statement - m.book)}</td><td><span className="erp-tag">{Math.abs(m.statement - m.book) < 0.01 ? "مطابق" : "يوجد فرق"}</span></td></tr>)}
         {!sorted.length && <Empty />}
       </DataTable></Panel>
+      {!!legacyMatches.length && <Panel title="مطابقات قديمة غير مرتبطة بحساب بنكي محدد">
+        <p className="erp-muted">هذه المطابقات سُجلت قبل فصل الحسابات البنكية؛ نعرضها كسجل تاريخي مستقل ولا ننسبها لأي حساب حتى لا تظهر على حساب خاطئ.</p>
+        <DataTable headers={["التاريخ", "كشف البنك", "رصيد الدفاتر", "الفرق"]}>
+          {legacyMatches.map((m) => <tr key={m.id}><td>{dateText(m.date)}</td><td>{formatMoney(m.statement)}</td><td>{formatMoney(m.book)}</td><td>{formatMoney(m.statement - m.book)}</td></tr>)}
+        </DataTable>
+      </Panel>}
       {messageBox()}
     </>;
   }
