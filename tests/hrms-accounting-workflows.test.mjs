@@ -487,7 +487,8 @@ test("employee creation requires only the employee name and treats department as
   assert.ok(screen.includes('required={!isEmployeeForm||key==="name"}'));
   assert.ok(screen.includes('required={!isEmployeeForm}'));
   assert.ok(screen.includes('value="">{isEmployeeForm?"بدون قسم":"اختر القسم"}'));
-  assert.ok(screen.includes("اسم الموظف فقط هو المطلوب."));
+  assert.ok(screen.includes("اسم الموظف مطلوب، وباقي البيانات الأساسية اختيارية"));
+  assert.ok(screen.includes("الحقول الإضافية المحددة كإلزامية في الإعدادات تظل مطلوبة"));
   assert.ok(screen.includes("الإعدادات ← الموارد البشرية ← الأقسام"));
   assert.ok(settings.includes("<h3>أقسام الموظفين</h3>"));
   assert.ok(settings.includes("بعد الإضافة اضغط «حفظ الإعدادات»"));
