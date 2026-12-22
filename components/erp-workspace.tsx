@@ -7721,9 +7721,9 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       {treeRows(a.code, depth + 1)}
     </Fragment>);
     const nav = [["transactions", "المعاملات المالية"], ["requisitions", "الأذونات المالية"], ["treasuries", "الخزائن"], ["journal", "قيود اليومية"], ["accounts", "شجرة الحسابات"], ["centers", "مراكز التكلفة"], ["periods", "الفترات المغلقة"]];
-    const financeRoleName = String(userRole || authSession?.user.role || "").trim();
+    const financeRoleName = String(currentRoleName || userRole || authSession?.user.role || "").trim();
     const financeRole = financeRoleName.toLowerCase();
-    const financeRolePermissions = snapshot.systemSettings.roles.find((role) => role.name === financeRoleName)?.permissions || {};
+    const financeRolePermissions = currentRolePermissions;
     const canUseFinancePermission = (module: string, action: "view" | "edit") =>
       ["owner", "admin"].includes(financeRole) || financeRolePermissions[module]?.[action] === true;
     const canViewJournalApprovals = canUseFinancePermission("المحاسبة", "view");
@@ -7879,7 +7879,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
             ? <Empty>لا تملك صلاحية عرض الأذونات المالية. يلزم عرض المحاسبة أو عرض الموافقات حسب نوع الطلب.</Empty>
             : <>
               {canViewExpenseApprovals && <Panel title="طلبات اعتماد المصروفات" hint="يُرحّل المصروف بعد الموافقة فقط، مع الاحتفاظ ببيانات الفرع والخزينة والحساب والضريبة والمرفقات التي أرسلها مقدم الطلب.">
-                <DataTable headers={["رقم الطلب", "البند والتفاصيل", "الفرع / الخزينة", "المبلغ", "تاريخ الطلب", "الإجراء"]}>
+                <DataTable headers={["رقم الطلب", "البند والتفاصيل", "الفرع / الخزينة", "حساب المصروف", "الإجمالي", "تاريخ المصروف", "تاريخ الطلب", "الإجراء"]}>
                   {(snapshot.approvals || []).filter((entry) => entry.status === "معلق").map((entry) => {
                     const requestedExpense = entry.expense || {};
                     const treasuryName = requestedExpense.treasuryName ||
@@ -7889,10 +7889,12 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
                     const amountWithTax = Number(requestedExpense.total ?? (entry.amount + Number(requestedExpense.taxAmount || (entry.amount * Number(requestedExpense.taxRate || 0) / 100))));
                     return <tr key={entry.id}>
                       <td>{entry.id.slice(-8)}</td>
-                      <td><b>{entry.category}</b><small>{requestedExpense.payer ? "الدافع: " + requestedExpense.payer + " · " : ""}{entry.note || "—"}</small></td>
+                      <td><b>{entry.category}</b><small>{requestedExpense.payer ? "الدافع: " + requestedExpense.payer + " · " : ""}{Number(requestedExpense.taxRate || 0) ? "ضريبة " + Number(requestedExpense.taxRate) + "% · " : ""}{entry.note || "—"}</small></td>
                       <td>{branchName}<small>{treasuryName}</small></td>
+                      <td>{requestedExpense.accountCode ? requestedExpense.accountCode + " · " + (snapshot.financeAccounts.find((account) => account.code === requestedExpense.accountCode)?.name || "حساب المصروف") : "—"}</td>
                       <td>{fmt(amountWithTax)}</td>
                       <td>{dateText(requestedExpense.date || entry.requestedAt)}</td>
+                      <td>{dateText(entry.requestedAt)}</td>
                       <td>{canDecideExpenseApprovals
                         ? <><Action onClick={() => run("approval.decide", { approvalId: entry.id, status: "معتمد", decidedBy: username || authSession?.user.username || "" })}>اعتماد</Action> <Action kind="danger" onClick={() => run("approval.decide", { approvalId: entry.id, status: "مرفوض", decidedBy: username || authSession?.user.username || "" })}>رفض</Action></>
                         : "عرض فقط"}
