@@ -7438,9 +7438,20 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const transactionAmountTotal = sum(financialTransactions.map((entry) => Number(entry.amount) || 0));
     const transactionAccountName = (entry: ShopSnapshot["transactions"][number]) => entry.treasuryName || snapshot.treasuries.find((treasury) => treasury.id === entry.treasuryId)?.name || (entry.account === -1 ? "أكثر من حساب" : ACCOUNTS[entry.account] || "غير محدد");
     const selectedTreasuryLedger = snapshot.treasuries.find((treasury) => treasury.id === selectedTreasuryLedgerId);
-    const selectedTreasuryTransactions = selectedTreasuryLedger
-      ? (snapshot.transactions || []).filter((entry) => entry.treasuryId === selectedTreasuryLedger.id).slice().sort((left, right) => String(right.createdAt || "").localeCompare(String(left.createdAt || "")))
-      : [];
+    const selectedTreasuryTransactions = selectedTreasuryLedger ? (() => {
+      const transactionRows = (snapshot.transactions || []).filter((entry) => entry.treasuryId === selectedTreasuryLedger.id);
+      const representedSources = new Set(transactionRows.flatMap((entry) => [entry.id, entry.sourceDocumentId || ""]));
+      const journalRows = (snapshot.journalEntries || [])
+        .filter((entry) => entry.status === "تمت" && !representedSources.has(entry.id) && !(entry.sourceDocumentId && representedSources.has(entry.sourceDocumentId)))
+        .flatMap((entry) => {
+          const lines = entry.lines.filter((line) => line.account === selectedTreasuryLedger.code);
+          if (!lines.length) return [];
+          const net = sum(lines.map((line) => Number(line.debit || 0) - Number(line.credit || 0)));
+          if (!net) return [];
+          return [{ id: "journal:" + entry.id, type: net > 0 ? "قيد يومية · مدين" : "قيد يومية · دائن", note: entry.description, amount: Math.abs(net), createdAt: entry.date, branchId: entry.branchId }];
+        });
+      return [...transactionRows, ...journalRows].sort((left, right) => String(right.createdAt || "").localeCompare(String(left.createdAt || "")));
+    })() : [];
     const transactionDestination = (type: string) => {
       if (/صرف لمورد|قبض من مورد/.test(type)) return "السداد";
       if (/قبض من عميل|رد لعميل|إلغاء سند/.test(type)) return "إضافة عملية دفع عميل";
