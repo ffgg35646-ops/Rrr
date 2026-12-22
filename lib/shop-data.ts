@@ -7723,7 +7723,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       state.balances[expense.account] = Math.round((Number(state.balances[expense.account] || 0) + direction * amount) * 100) / 100;
       if (expense.kind === "مصروف") state.exp = Math.max(0, Math.round((state.exp - Number(expense.amount || 0)) * 100) / 100);
       addLedger(state, operation, expense.account, direction * amount, "إلغاء " + expense.kind + " · " + expense.category, String(opDate).slice(0, 10), expense.branchId);
-      addTransaction(state, operation, "إلغاء " + expense.kind, expense.category, expense.account, amount);
+      addTransaction(state, { ...operation, payload: { ...payload, treasuryId: expense.treasuryId, treasuryName: expense.treasuryName } }, "إلغاء " + expense.kind, expense.category, expense.account, amount);
       const original = state.journalEntries.find((entry) => entry.id === "expense-journal:" + expense.id);
       if (original && !state.journalEntries.some((entry) => entry.reversalOf === original.id)) {
         appendBalancedJournal(state, {
