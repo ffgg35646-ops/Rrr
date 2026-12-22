@@ -126,3 +126,47 @@ test("next-step actions are hidden until the source workflow reaches a valid sta
   assert.equal(getSpecializedWorkflowNextStep("flight-booking", "module-04", row({ status: "مؤكد" })).moduleKey, "module-05");
   assert.equal(getSpecializedWorkflowNextStep("driving-school", "module-07", row({ attendance: "غاب" })), null);
 });
+
+
+test("commerce delivery orders follow approval, preparation, review and delivery stages", () => {
+  assert.deepEqual(
+    patches(getSpecializedWorkflowActions("commerce-operations", "module-05", row({ status: "جديد" }))),
+    [{ status: "قيد التجهيز" }, { status: "ملغي" }]
+  );
+  assert.deepEqual(
+    patches(getSpecializedWorkflowActions("commerce-operations", "module-05", row({ status: "تم التحضير" }))),
+    [{ status: "تمت المراجعة" }]
+  );
+  assert.deepEqual(
+    patches(getSpecializedWorkflowActions("commerce-operations", "module-05", row({ status: "خرج للتسليم" }))),
+    [{ status: "تم التسليم" }, { status: "تعذر التسليم" }]
+  );
+});
+
+test("courier and shipping settlements require review and approval before payment status", () => {
+  for (const module of ["module-06", "module-07"]) {
+    assert.deepEqual(
+      patches(getSpecializedWorkflowActions("commerce-operations", module, row({ status: "مسودة" }))),
+      [{ status: "مراجعة" }]
+    );
+    assert.deepEqual(
+      patches(getSpecializedWorkflowActions("commerce-operations", module, row({ status: "مراجعة" }))),
+      [{ status: "معتمدة" }]
+    );
+    assert.deepEqual(
+      patches(getSpecializedWorkflowActions("commerce-operations", module, row({ status: "معتمدة" }))),
+      [{ status: "مدفوعة" }]
+    );
+  }
+});
+
+test("affiliate commissions require approval before paid status", () => {
+  assert.deepEqual(
+    patches(getSpecializedWorkflowActions("commerce-operations", "module-10", row({ status: "مستحقة" }))),
+    [{ status: "معتمدة" }]
+  );
+  assert.deepEqual(
+    patches(getSpecializedWorkflowActions("commerce-operations", "module-10", row({ status: "معتمدة" }))),
+    [{ status: "مدفوعة" }]
+  );
+});
