@@ -8,7 +8,7 @@ type Props = {
   onCommit: (type: string, payload: Record<string, unknown>) => Promise<void>;
 };
 type ImportKind = "items" | "customers" | "suppliers";
-type ImportEntry = { type: "item.save" | "party.save"; payload: Record<string, unknown>; label: string };
+type ImportEntry = { type: "item.save" | "party.save"; payload: Record<string, unknown>; label: string; duplicate?: boolean; decision?: "skip" | "update" };
 
 function parseCsv(source: string) {
   const text = source.replace(/^\uFEFF/, "");
@@ -99,27 +99,58 @@ export default function DataImportScreen({ snapshot, onCommit }: Props) {
         const line = index + 2;
         try {
           if (kind === "items") {
-            const code = readCell(record, ["code", "كود", "كود الصنف", "sku"]);
-            const name = readCell(record, ["name", "اسم", "اسم الصنف", "الصنف"]);
+            const suppliedCode = readCell(record, ["code", "كود", "كود الصنف", "sku"]);
+            const name = readCell(record, ["name", "اسم", "اسم الصنف", "الصنف", "المنتج", "اسم المنتج"]);
             const barcode = readCell(record, ["barcode", "bar", "باركود", "الباركود"]);
-            if (!code || !name) throw new Error("كود الصنف واسمه مطلوبان.");
-            if (!/^\d+$/.test(barcode)) throw new Error("الباركود مطلوب ويجب أن يكون رقميًا.");
-            const key = "item:" + code.toLowerCase();
-            if (seen.has(key) || snapshot.items.some((item) => item.code.toLowerCase() === code.toLowerCase())) throw new Error("كود الصنف مسجل بالفعل.");
+            if (!name) throw new Error("اسم المنتج مطلوب.");
+            const code = suppliedCode || ("IMP-" + id().replace(/-/g, "").slice(0, 10).toUpperCase());
+            const costText = readCell(record, ["cost", "التكلفة", "سعر التكلفة", "سعر الشراء"]);
+            const priceText = readCell(record, ["price", "السعر", "سعر البيع"]);
+            const minText = readCell(record, ["min", "الحد الأدنى", "حد الطلب"]);
+            const stockText = readCell(record, ["stock", "quantity", "الكمية", "الرصيد"]);
+            const cost = costText ? numeric(costText, "التكلفة", line) : 0;
+            const price = priceText ? numeric(priceText, "السعر", line) : 0;
+            const min = minText ? numeric(minText, "الحد الأدنى", line) : 0;
+            const stock = stockText ? numeric(stockText, "الرصيد", line) : 0;
+            const category = readCell(record, ["category", "التصنيف", "الفئة"]);
+            const unit = readCell(record, ["unit", "الوحدة"]);
+            const description = readCell(record, ["description", "الوصف", "البيان", "التفاصيل"]);
+            const typeText = readCell(record, ["type", "kind", "النوع", "نوع المنتج"]).toLowerCase();
+            const importedKind = ["service", "خدمة"].includes(typeText) ? "service" : ["composite", "منتج مجمع", "مركب"].includes(typeText) ? "composite" : "stock";
+            const norm = (value: string) => value.toLowerCase().replace(/[أإآ]/g, "ا").replace(/[ى]/g, "ي").replace(/[\sـ_-]+/g, "").trim();
+            const duplicate = snapshot.items.find((item) =>
+              (suppliedCode && norm(item.code) === norm(suppliedCode)) ||
+              (barcode && norm(item.bar || "") === norm(barcode)) ||
+              norm(item.n) === norm(name)
+            );
+            const key = "item:" + norm(duplicate?.id || code);
+            if (seen.has(key)) throw new Error("المنتج مكرر داخل الملف نفسه.");
             seen.add(key);
-            const cost = numeric(readCell(record, ["cost", "التكلفة", "سعر التكلفة"]), "التكلفة", line);
-            const price = numeric(readCell(record, ["price", "السعر", "سعر البيع"]), "السعر", line);
-            const min = numeric(readCell(record, ["min", "الحد الأدنى", "حد الطلب"]), "الحد الأدنى", line);
-            const stock = numeric(readCell(record, ["stock", "quantity", "الكمية", "الرصيد"]), "الرصيد", line);
+            const base = duplicate ? { ...duplicate } : {
+              id: id(), code, n: name, bar: "", cat: "", unit: "قطعة",
+              cost: 0, price: 0, min: 0, stock: {}, variants: [], kind: "stock" as const
+            };
+            const merged = {
+              ...base,
+              ...(suppliedCode ? { code: suppliedCode } : {}),
+              n: name,
+              ...(barcode ? { bar: barcode } : {}),
+              ...(category ? { cat: category } : {}),
+              ...(unit ? { unit } : {}),
+              ...(costText ? { cost } : {}),
+              ...(priceText ? { price } : {}),
+              ...(minText ? { min } : {}),
+              ...(stockText ? { stock: { ...(base.stock || {}), [branchId]: stock } } : {}),
+              ...(description ? { description } : {}),
+              ...(typeText ? { kind: importedKind } : {}),
+              ...(!duplicate ? { code, variants: [] } : {})
+            };
             prepared.push({
               type: "item.save",
               label: name,
-              payload: { item: {
-                id: id(), code, n: name, bar: barcode,
-                cat: readCell(record, ["category", "التصنيف", "الفئة"]),
-                unit: readCell(record, ["unit", "الوحدة"]) || "قطعة",
-                cost, price, min, stock: { [branchId]: stock }, variants: []
-              } }
+              duplicate: Boolean(duplicate),
+              decision: duplicate ? "skip" : undefined,
+              payload: { item: merged }
             });
           } else {
             const name = readCell(record, ["name", "اسم", "اسم العميل", "اسم المورد", "الاسم"]);
@@ -161,8 +192,10 @@ export default function DataImportScreen({ snapshot, onCommit }: Props) {
     setBusy(true);
     setMessage("");
     try {
-      await onCommit("data.import", { entries: entries.map(({ type, payload }) => ({ type, payload })) });
-      setMessage("تم استيراد " + entries.length + " سجل بنجاح وحفظها ضمن عمليات المزامنة.");
+      const accepted = entries.filter((entry) => !entry.duplicate || entry.decision === "update");
+      if (!accepted.length) { setMessage("لم يتم استيراد أي منتج؛ تم تجاهل المنتجات المتشابهة حسب اختيارك."); setBusy(false); return; }
+      await onCommit("data.import", { entries: accepted.map(({ type, payload }) => ({ type, payload })) });
+      setMessage("تم استيراد أو تحديث " + accepted.length + " سجل بنجاح وحفظها ضمن عمليات المزامنة.");
       setEntries([]);
       setErrors([]);
       setFileName("");
@@ -226,11 +259,22 @@ export default function DataImportScreen({ snapshot, onCommit }: Props) {
         {!!errors.length&&<div role="alert" style={{background:"#fff4ed",border:"1px solid #fecdca",padding:11,borderRadius:8,color:"#b42318"}}><b>أخطاء تحتاج تصحيحًا:</b><ul>{errors.slice(0,30).map((error,index)=><li key={index}>{error}</li>)}</ul>{errors.length>30&&<small>يوجد {errors.length-30} خطأ إضافي.</small>}</div>}
         {!!entries.length&&<div style={{display:"grid",gap:9}}>
           <b>معاينة: {entries.length} سجل جاهز</b>
+          {entries.some((entry) => entry.duplicate) && <div style={{display:"grid",gap:8,padding:12,border:"1px solid #ead8b0",borderRadius:9,background:"#fffaf0",fontSize:12}}>
+            <b>تم العثور على منتجات مشابهة. اختر الإجراء لكل منتج:</b>
+            {entries.filter((entry) => entry.duplicate).map((entry) => <div key={String((entry.payload.item as {id?:string})?.id || entry.label)} style={{display:"flex",gap:10,alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",borderTop:"1px solid #f0e5d0",paddingTop:8}}>
+              <span>{entry.label} — موجود بالفعل</span>
+              <select value={entry.decision || "skip"} onChange={(event)=>setEntries((current)=>current.map((candidate)=>candidate===entry?{...candidate,decision:event.target.value as "skip"|"update"}:candidate))} style={{padding:7,border:"1px solid #ddc99f",borderRadius:7,background:"#fff"}}>
+                <option value="skip">تجاهل المنتج وعدم إضافته</option>
+                <option value="update">تعديل المنتج الموجود بالبيانات الجديدة</option>
+              </select>
+            </div>)}
+            <small>عند التعديل، تتغير الحقول الموجودة في الملف فقط، وتظل الحقول غير الموجودة كما هي.</small>
+          </div>}
           <div style={{overflowX:"auto"}}><table style={{width:"100%",borderCollapse:"collapse"}}><thead><tr><th style={{textAlign:"right",padding:8}}>#</th><th style={{textAlign:"right",padding:8}}>الاسم</th><th style={{textAlign:"right",padding:8}}>النوع</th></tr></thead><tbody>
             {entries.slice(0,10).map((entry,index)=><tr key={index}><td style={{padding:8,borderTop:"1px solid #eee8f4"}}>{index+1}</td><td style={{padding:8,borderTop:"1px solid #eee8f4"}}>{entry.label}</td><td style={{padding:8,borderTop:"1px solid #eee8f4"}}>{entry.type==="item.save"?"صنف":kind==="customers"?"عميل":"مورد"}</td></tr>)}
           </tbody></table></div>
           {entries.length>10&&<small>يتم عرض أول 10 سجلات فقط في المعاينة.</small>}
-          <button type="button" disabled={busy||!!errors.length} onClick={()=>void importRows()} style={{justifySelf:"start",padding:"10px 16px",border:0,borderRadius:9,background:"#5b3698",color:"#fff",fontWeight:700,cursor:"pointer",opacity:busy||errors.length?0.6:1}}>{busy?"جارٍ استيراد الدفعة...":"استيراد وحفظ "+entries.length+" سجل"}</button>
+          <button type="button" disabled={busy||!!errors.length||!entries.some((entry)=>!entry.duplicate||entry.decision==="update")} onClick={()=>void importRows()} style={{justifySelf:"start",padding:"10px 16px",border:0,borderRadius:9,background:"#5b3698",color:"#fff",fontWeight:700,cursor:"pointer",opacity:busy||errors.length?0.6:1}}>{busy?"جارٍ استيراد الدفعة...":"تنفيذ الاستيراد ("+entries.filter((entry)=>!entry.duplicate||entry.decision==="update").length+" سجل)"}</button>
         </div>}
       </>:<>
         <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,flexWrap:"wrap",padding:13,borderRadius:10,background:"#f8f5fb",border:"1px solid #eee7f5"}}>
