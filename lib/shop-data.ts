@@ -5333,7 +5333,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const selected = entries.filter(entry => ids.includes(String(entry.id)));
       if (selected.length !== ids.length || selected.some(entry => entry.status !== "معتمدة" || Number(entry.accruedAmount ?? entry.amount) <= 0 || entry.payoutExpenseId || entry.payrollId)) throw new Error("العمولات يجب أن تكون معتمدة وغير مصروفة أو مرحّلة مسبقًا.");
       const treasuryId = String(payload.treasuryId || "");
-      const treasury = state.treasuries.find(entry => entry.id === treasuryId && entry.active && entry.issue && entry.type === (account === 1 ? "bank" : "cash"));
+      const treasury = state.treasuries.find(entry => entry.id === treasuryId && entry.active && entry.issue && entry.type === (account === 1 ? "bank" : account === 2 ? "wallet" : "cash"));
       if (!treasury) throw new Error("اختر خزينة أو حسابًا بنكيًا نشطًا يسمح بالصرف ويتوافق مع نوع الحساب.");
       const grouped = new Map<string, { name: string; amount: number; ids: string[] }>();
       selected.forEach(entry => {
@@ -6209,6 +6209,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
             : [];
           const configuredMethod = methods.find((method) => method.id === String(part.paymentMethodId || ""));
           if (part.paymentMethodId && methods.length && !configuredMethod) throw new Error("طريقة الدفع المحددة لم تعد موجودة في الإعدادات.");
+          const methodTreasuryType = configuredMethod?.accountType === "الحسابات البنكية" ? "bank" : configuredMethod?.accountType === "محافظ إلكترونية" ? "wallet" : configuredMethod?.accountType === "الخزائن النقدية" ? "cash" : undefined;
+          const selectedMethodTreasury = state.treasuries.find((entry) => entry.id === String(part.treasuryId || "") && entry.active);
+          if (methodTreasuryType && selectedMethodTreasury && selectedMethodTreasury.type !== methodTreasuryType) throw new Error("نوع الحساب لا يطابق نوع طريقة الدفع المحددة.");
           const posShift = doc.shiftId ? state.cashierShifts.find((entry) => entry.id === String(doc.shiftId) && entry.status === "مفتوحة") : undefined;
           const usesPosTill = Number(part.account) === 0 && Boolean(posShift?.posTreasuryId) && posShift?.posTreasuryId === part.treasuryId;
           if (configuredMethod?.treasuryId && configuredMethod.treasuryId !== part.treasuryId && !usesPosTill) throw new Error("الحساب المحدد لا يطابق الحساب الثابت لطريقة الدفع.");
@@ -6901,6 +6904,9 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
           : [];
         const configuredMethod = methods.find((method) => method.id === String(part.paymentMethodId || ""));
         if (part.paymentMethodId && methods.length && !configuredMethod) throw new Error("طريقة الدفع المحددة لم تعد موجودة في الإعدادات.");
+        const methodTreasuryType = configuredMethod?.accountType === "الحسابات البنكية" ? "bank" : configuredMethod?.accountType === "محافظ إلكترونية" ? "wallet" : configuredMethod?.accountType === "الخزائن النقدية" ? "cash" : undefined;
+        const selectedMethodTreasury = state.treasuries.find((entry) => entry.id === String(part.treasuryId || "") && entry.active);
+        if (methodTreasuryType && selectedMethodTreasury && selectedMethodTreasury.type !== methodTreasuryType) throw new Error("نوع الحساب لا يطابق نوع طريقة الدفع المحددة.");
         if (configuredMethod?.treasuryId && configuredMethod.treasuryId !== part.treasuryId) throw new Error("الحساب المحدد لا يطابق الحساب الثابت لطريقة الدفع.");
       });
       allocations.forEach((row) => {
@@ -7629,6 +7635,7 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (costCenterId && !costCenterAllocations?.length) throw new Error("مركز التكلفة غير موجود أو موقوف.");
       if ((modernExpense || payload.generalAccountSelection === true) && !treasuryId) throw new Error(kind === "إيراد" ? "الرجاء تحديد خزينة أو حسابًا بنكيًا يسمح بالاستلام." : "الرجاء تحديد خزينة أو حسابًا بنكيًا يسمح بالصرف.");
       if (treasuryId && !treasury) throw new Error("الخزنة أو الحساب البنكي غير موجود أو لا يسمح بالصرف.");
+      if (treasury && account !== (treasury.type === "bank" ? 1 : treasury.type === "wallet" ? 2 : 0)) throw new Error("نوع الحساب لا يطابق الخزينة أو المحفظة المحددة.");
       const direction = kind === "مصروف" ? -1 : 1;
       if (direction < 0 && total > state.balances[account]) throw new Error("الرصيد لا يكفي.");
       const cashCode = treasury?.code || cashAccountCode(state, account);
