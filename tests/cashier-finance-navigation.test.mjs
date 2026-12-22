@@ -96,3 +96,22 @@ test("check amount entry accepts whole amounts and formatted decimal amounts", (
   assert.match(workspace, /checkAmount <= 0/);
   assert.match(workspace, /amount: checkAmount/);
 });
+
+
+test("finance ledger navigation uses the actual detailed account statement page name", () => {
+  assert.match(workspace, /\["كشف حساب تفصيلي", "كشف حساب تفصيلي"\]/);
+  assert.doesNotMatch(workspace, /\["كشف حساب تفصيلي", "الأستاذ"\]/);
+});
+
+test("customer and supplier payment forms auto-select the only eligible treasury", () => {
+  assert.match(workspace, /selectedTreasuryOptions\.length === 1 \? selectedTreasuryOptions\[0\] : undefined/);
+  assert.match(workspace, /const selectedSupplierTreasury = supplierTreasuryOptions\.find/);
+  assert.match(workspace, /supplierTreasuryOptions\.length === 1 \? supplierTreasuryOptions\[0\] : undefined/);
+  assert.match(workspace, /value=\{treasuryId\} onChange=\{\(event\) => setTreasuryId\(event\.target\.value\)\}/);
+  assert.match(workspace, /value=\{supplierTreasuryId\} onChange=\{\(event\) => setSupplierTreasuryId\(event\.target\.value\)\}/);
+  assert.match(workspace, /اختر الحساب الذي سيستقبل \/ يصرف المبلغ/);
+  assert.match(workspace, /اختر الحساب الذي سيخرج منه \/ يستقبل المبلغ/);
+  assert.match(workspace, /disabled=\{selectedTreasuryOptions\.length === 1\}/);
+  assert.match(workspace, /disabled=\{supplierTreasuryOptions\.length === 1\}/);
+  assert.match(workspace, /تم اختيار الحساب تلقائيًا لأنه الحساب الوحيد المتاح/);
+});

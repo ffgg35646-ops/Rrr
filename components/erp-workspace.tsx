@@ -158,7 +158,7 @@ const FINANCE_WORKSPACE_LINKS: Array<[string, string]> = [
   ["السداد", "سداد الموردين"],
   ["إضافة عملية دفع عميل", "سندات العملاء"],
   ["الحسابات", "شجرة الحسابات"],
-  ["كشف حساب تفصيلي", "الأستاذ"],
+  ["كشف حساب تفصيلي", "كشف حساب تفصيلي"],
   ["الرصيد الافتتاحي", "الأرصدة الافتتاحية"],
   ["الشيكات", "الشيكات"],
   ["تقارير البنوك", "تقارير البنوك"],
@@ -2210,7 +2210,12 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       (!paymentBranchId || entry.branchId === paymentBranchId) &&
       (!selectedMethod?.treasuryId || entry.id === selectedMethod.treasuryId)
     );
-    const selectedTreasury = selectedTreasuryOptions.find((entry) => entry.id === treasuryId) || selectedTreasuryOptions[0];
+    const selectedTreasury = selectedTreasuryOptions.find((entry) => entry.id === treasuryId) || (selectedTreasuryOptions.length === 1 ? selectedTreasuryOptions[0] : undefined);
+    useEffect(() => {
+      const next = selectedTreasuryOptions.find((entry) => entry.id === treasuryId) || (selectedTreasuryOptions.length === 1 ? selectedTreasuryOptions[0] : undefined);
+      if (next && treasuryId !== next.id) setTreasuryId(next.id);
+      else if (!next && treasuryId) setTreasuryId("");
+    }, [selectedTreasuryOptions, treasuryId]);
     const accountNames = ["الخزينة", "البنك", "المحفظة"];
     const customerVouchers = snapshot.vouchers
       .filter((voucher) => voucher.type === "قبض من عميل" || voucher.type === "رد لعميل")
@@ -2546,7 +2551,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
               {paymentMethodsForUI.map((method) => <option key={method.id} value={method.id}>{method.name}</option>)}
             </select>
           </label>
-          <label className="payment-field"><span>الخزينة / الحساب المرتبط <b>*</b></span><select value={selectedTreasury?.id || ""} onChange={(event) => setTreasuryId(event.target.value)} required><option value="">اختر الخزينة أو البنك</option>{selectedTreasuryOptions.map((entry) => <option key={entry.id} value={entry.id}>{entry.name} · {entry.code}</option>)}</select></label>
+          <label className="payment-field"><span>الخزينة / الحساب المرتبط <b>*</b></span><select value={treasuryId} onChange={(event) => setTreasuryId(event.target.value)} required disabled={selectedTreasuryOptions.length === 1}><option value="">اختر الحساب الذي سيستقبل / يصرف المبلغ</option>{selectedTreasuryOptions.map((entry) => <option key={entry.id} value={entry.id}>{entry.name} · {entry.code}</option>)}</select><small>{selectedTreasuryOptions.length === 1 ? "تم اختيار الحساب تلقائيًا لأنه الحساب الوحيد المتاح." : type === "قبض" ? "اختر الحساب الذي سيُضاف إليه المبلغ." : "اختر الحساب الذي سيُخصم منه المبلغ."}</small></label>
         </div>
         <label className="payment-field"><span>نوع العملية <b>*</b></span><select value={type} onChange={(event) => {
           const nextType = event.target.value as "قبض" | "صرف";
@@ -4057,7 +4062,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const suppliers = activeParties.filter((party) => party.c === 0 && isPartyAvailableInBranch(snapshot, party, supplierBranchId));
     const supplierPaymentMethods = paymentMethodsForUI.filter((method) => {
       const accountIndex = resolvePaymentAccount(method);
-      if (accountIndex !== 0 && accountIndex !== 1 && accountIndex !== 2) return false;
+      if (accountIndex !== 0 && accountIndex !== 1) return false;
       return snapshot.treasuries.some((treasury) =>
         treasury.active && treasuryAvailableInBranch(treasury, supplierBranchId) &&
         (supplierVoucherKind === "قبض" ? treasury.receive : treasury.issue) &&
@@ -4072,7 +4077,12 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       (entry.type === "bank" ? 1 : entry.type === "wallet" ? 2 : 0) === resolvePaymentAccount(selectedSupplierMethod) &&
       (!selectedSupplierMethod?.treasuryId || entry.id === selectedSupplierMethod.treasuryId)
     );
-    const selectedSupplierTreasury = supplierTreasuryOptions.find((entry) => entry.id === supplierTreasuryId) || supplierTreasuryOptions[0];
+    const selectedSupplierTreasury = supplierTreasuryOptions.find((entry) => entry.id === supplierTreasuryId) || (supplierTreasuryOptions.length === 1 ? supplierTreasuryOptions[0] : undefined);
+    useEffect(() => {
+      const next = supplierTreasuryOptions.find((entry) => entry.id === supplierTreasuryId) || (supplierTreasuryOptions.length === 1 ? supplierTreasuryOptions[0] : undefined);
+      if (next && supplierTreasuryId !== next.id) setSupplierTreasuryId(next.id);
+      else if (!next && supplierTreasuryId) setSupplierTreasuryId("");
+    }, [supplierTreasuryOptions, supplierTreasuryId]);
     const selectedSupplierVoucher = snapshot.vouchers.find((voucher) => voucher.id === selectedSupplierVoucherId && (voucher.type === "صرف لمورد" || voucher.type === "قبض من مورد"));
     const generalDocumentTemplates = snapshot.systemSettings.generalTemplates?.length ? snapshot.systemSettings.generalTemplates : [{ id: "builtin-general-ar", name: "قالب عام عربي", base: "قالب عام عربي" }];
     const selectedSupplierTemplate = generalDocumentTemplates.find((template) => template.id === supplierTemplateId) || generalDocumentTemplates[0];
@@ -4244,7 +4254,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
             <Field label="التاريخ"><TextInput type="date" value={supplierDate} onChange={(event) => setSupplierDate(event.target.value)} required /></Field>
             <Field label="نوع العملية"><SelectInput value={supplierVoucherKind} onChange={(event) => { setSupplierVoucherKind(event.target.value as "صرف" | "قبض"); setSupplierTreasuryId(""); }}><option value="صرف">صرف للمورد</option><option value="قبض">قبض من المورد</option></SelectInput></Field>
             <Field label="طريقة الدفع"><SelectInput value={selectedSupplierMethod?.id || ""} onChange={(event) => { const method = supplierPaymentMethods.find((entry) => entry.id === event.target.value); setSupplierMethodId(event.target.value); setSupplierTreasuryId(method?.treasuryId || ""); }} required><option value="">اختر طريقة الدفع</option>{supplierPaymentMethods.map((method) => <option key={method.id} value={method.id}>{method.name}</option>)}</SelectInput></Field>
-            <Field label="الخزينة / الحساب البنكي"><SelectInput value={selectedSupplierTreasury?.id || ""} onChange={(event) => setSupplierTreasuryId(event.target.value)} required><option value="">اختر الخزينة أو البنك</option>{supplierTreasuryOptions.map((treasury) => <option key={treasury.id} value={treasury.id}>{treasury.name} · {treasury.code}</option>)}</SelectInput></Field>
+            <Field label="الخزينة / الحساب البنكي"><SelectInput value={supplierTreasuryId} onChange={(event) => setSupplierTreasuryId(event.target.value)} required disabled={supplierTreasuryOptions.length === 1}><option value="">اختر الحساب الذي سيخرج منه / يستقبل المبلغ</option>{supplierTreasuryOptions.map((treasury) => <option key={treasury.id} value={treasury.id}>{treasury.name} · {treasury.code}</option>)}</SelectInput><small>{supplierTreasuryOptions.length === 1 ? "تم اختيار الحساب تلقائيًا لأنه الحساب الوحيد المتاح." : supplierVoucherKind === "صرف" ? "اختر الحساب الذي سيُخصم منه المبلغ." : "اختر الحساب الذي سيُضاف إليه المبلغ."}</small></Field>
             <Field label="المبلغ"><TextInput type="number" min="0.01" step="0.01" value={supplierAmount} onChange={(event) => setSupplierAmount(event.target.value)} required /></Field>
             <Field label="البيان"><TextInput value={supplierNote} onChange={(event) => setSupplierNote(event.target.value)} /></Field>
             <div className="erp-form-actions"><Action type="submit" disabled={busy}>حفظ سند {supplierVoucherKind === "قبض" ? "القبض" : "الصرف"}</Action></div>
