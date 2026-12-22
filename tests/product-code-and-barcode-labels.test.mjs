@@ -5,11 +5,8 @@ import { readFileSync } from "node:fs";
 const workspace = readFileSync(new URL("../components/erp-workspace.tsx", import.meta.url), "utf8");
 
 test("product code field keeps its generated default but allows manual editing", () => {
-  assert.match(
-    workspace,
-    /<Field label="كود المنتج \\(تلقائي ويمكن تعديله\\)"><TextInput value={form\.code} onChange=\{\(e\) => set\("code", e\.target\.value\)\} required \/>/
-  );
-  assert.doesNotMatch(workspace, /<Field label="كود المنتج \\(تلقائي\\)"><TextInput value=\{form\.code\} readOnly/);
+  assert.ok(workspace.includes('<Field label="كود المنتج (تلقائي ويمكن تعديله)"><TextInput value={form.code} onChange={(e) => set("code", e.target.value)} required />'));
+  assert.ok(!workspace.includes('<Field label="كود المنتج (تلقائي)"><TextInput value={form.code} readOnly'));
 });
 
 test("barcode label screen creates and saves a missing barcode from the selected product", () => {
@@ -17,10 +14,10 @@ test("barcode label screen creates and saves a missing barcode from the selected
   const end = workspace.indexOf("function FinanceAccountingScreen()", start);
   assert.ok(start >= 0 && end > start, "BarcodeScreen should exist as its own screen");
   const screen = workspace.slice(start, end);
-  assert.match(screen, /const createBarcode = async/);
-  assert.match(screen, /run\("item\\.save", \\{ item: itemToSave \\}\\)/);
-  assert.match(screen, /إنشاء باركود للمنتج/);
-  assert.match(screen, /طباعة الملصقات/);
-  assert.match(screen, /variantId \\? \\(variant\\?\\.bar \\|\\| ""\\) : \\(item\\?\\.bar \\|\\| ""\\)/);
-  assert.match(screen, /الخدمات لا تحتاج إلى باركود مخزني/);
+  assert.ok(screen.includes("const createBarcode = async"));
+  assert.ok(screen.includes('run("item.save", { item: itemToSave })'));
+  assert.ok(screen.includes("إنشاء باركود للمنتج"));
+  assert.ok(screen.includes("طباعة الملصقات"));
+  assert.ok(screen.includes('const barcode = variantId ? (variant?.bar || "") : (item?.bar || "")'));
+  assert.ok(screen.includes("الخدمات لا تحتاج إلى باركود مخزني"));
 });
