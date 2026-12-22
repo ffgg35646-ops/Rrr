@@ -457,7 +457,7 @@ export async function POST(request: Request) {
           }, { status: 409 });
         }
       }
-      let preparedStaffUsers: Array<{ id: string; update: Record<string, unknown>; unset: Record<string, string> }> | null = null;
+      let preparedStaffUsers: Array<{ id: string; existingId?: ObjectId; update: Record<string, unknown>; unset: Record<string, string> }> | null = null;
       if (body.staffUsers !== undefined) {
         if (identity.side !== "windows" || !Array.isArray(body.staffUsers) || body.staffUsers.length > 5000) {
           return NextResponse.json({ error: "قائمة مستخدمي Windows غير صالحة أو تجاوزت الحد المسموح." }, { status: 400 });
@@ -486,7 +486,14 @@ export async function POST(request: Request) {
           seenIds.add(id);
           seenUsernames.add(username.toLowerCase());
           if (email) seenEmails.add(email);
-          const existing = await staffCollection.findOne({ accountId: identity.accountId, storeId, shopUserId: id });
+          const existing = await staffCollection.findOne({
+            accountId: identity.accountId,
+            storeId,
+            $or: [
+              { shopUserId: id },
+              ...(ObjectId.isValid(id) ? [{ _id: new ObjectId(id) }] : [])
+            ]
+          });
           if (existing && ["owner", "admin"].includes(String(existing.role || "").trim().toLowerCase())) {
             return NextResponse.json({ error: "لا يمكن استبدال حساب مالك المنشأة أو مدير الموقع بحساب موظف محلي." }, { status: 409 });
           }
@@ -496,6 +503,8 @@ export async function POST(request: Request) {
           ];
           if (email) duplicateConditions.push({ email });
           const duplicate = await staffCollection.findOne({
+            accountId: identity.accountId,
+            storeId,
             $or: duplicateConditions,
             ...(existing?._id ? { _id: { $ne: existing._id } } : {})
           });
@@ -523,7 +532,7 @@ export async function POST(request: Request) {
           if (email) update.email = email;
           else unset.email = "";
           if (!String(input.employeeId || "").trim()) unset.employeeId = "";
-          preparedStaffUsers.push({ id, update, unset });
+          preparedStaffUsers.push({ id, ...(existing?._id instanceof ObjectId ? { existingId: existing._id } : {}), update, unset });
         }
       }
 
@@ -549,7 +558,7 @@ export async function POST(request: Request) {
             if (preparedStaffUsers.length) {
               await staffCollection.bulkWrite(preparedStaffUsers.map(entry => ({
                 updateOne: {
-                  filter: { accountId: identity.accountId, storeId, shopUserId: entry.id },
+                  filter: entry.existingId ? { _id: entry.existingId, accountId: identity.accountId, storeId } : { accountId: identity.accountId, storeId, shopUserId: entry.id },
                   update: {
                     $set: entry.update,
                     $setOnInsert: { createdAt: new Date() },
