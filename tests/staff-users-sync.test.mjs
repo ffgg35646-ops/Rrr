@@ -51,7 +51,9 @@ test("Windows sends the full staff-user list when it is the sync source", () => 
 
 test("website login does not offer or require a browser-local account", () => {
   assert.doesNotMatch(page, />دخول كمستخدم<\/button>/);
-  assert.match(page, /سجّل الدخول بحساب الموقع/);
+  assert.match(page, /سجّل الدخول بحساب الموقع من قسم الأدمن أو المستخدم/);
+  assert.match(page, /loginSection === "admin"/);
+  assert.match(page, /loginSection === "user"/);
 });
 
 test("user page permission selection supports select-all and clear-all", () => {
