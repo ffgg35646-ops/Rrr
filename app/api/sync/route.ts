@@ -475,7 +475,7 @@ export async function POST(request: Request) {
           const email = String(input.email || "").trim().toLowerCase();
           const salt = String(input.salt || "");
           const passwordHash = String(input.passwordHash || "");
-          if (!id || id.length > 120 || username.length < 2 || username.length > 80 || /\\s/.test(username) ||
+          if (!id || id.length > 120 || username.length < 2 || username.length > 80 || /\s/.test(username) ||
               !role || ["owner", "admin"].includes(role.toLowerCase()) ||
               !/^[a-f0-9]{32,128}$/i.test(salt) || !/^[a-f0-9]{64}$/i.test(passwordHash)) {
             return NextResponse.json({ error: "بيانات أحد مستخدمي Windows غير مكتملة؛ لم يتم استبدال بيانات المنشأة." }, { status: 400 });
