@@ -16,8 +16,7 @@ const NAV = [
  {id:"general",label:"عام"},{id:"sales",label:"المبيعات"},{id:"pos",label:"نقاط البيع"},{id:"purchases",label:"المشتريات"},{id:"product_lists",label:"قوائم المنتجات"},{id:"partner_lists",label:"قوائم العملاء والموردين"},
  {id:"inventory",label:"المخزون"},{id:"clients",label:"العملاء"},{id:"accounting",label:"المحاسبة"},{id:"finance",label:"المالية"},
  {id:"hr",label:"الموارد البشرية"},{id:"taxes",label:"الضرائب"},{id:"payment_methods",label:"طرق الدفع"},
- {id:"custom_fields",label:"الحقول الإضافية"},{id:"coding",label:"التكويد"},
-{id:"printer",label:"الطباعة"}
+ {id:"printer",label:"الطباعة"}
 ];
 const makeId=()=>typeof crypto!=="undefined"&&"randomUUID" in crypto?crypto.randomUUID():"setting-"+Date.now()+"-"+Math.random().toString(16).slice(2);
 const input:CSSProperties={width:"100%",minWidth:0,maxWidth:"100%",boxSizing:"border-box",padding:"10px 11px",border:"1px solid #d7deea",borderRadius:8,background:"#fff",color:"#253047",font:"inherit"};
