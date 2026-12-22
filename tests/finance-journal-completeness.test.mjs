@@ -119,6 +119,29 @@ test("closed accounting periods explain the blocking period and reopening only t
   }));
   assert.equal(state.balances[0], 50);
   assert.equal(state.journalEntries.some((entry) => entry.id === "cash-adjustment:cash-adjust-after-reopen"), true);
+
+  // Reopening must restore posting consistently for manual journals too.
+  state = applyShopOperation(state, op("manual-journal-after-reopen", "finance.entry.save", {
+    entry: {
+      id: "manual-journal-after-reopen", no: "JE-REOPEN-01", date: "2026-12-15",
+      description: "قيد بعد إعادة الفتح", source: "يدوي", status: "تمت",
+      lines: [
+        { account: "5101", debit: 25, credit: 0 },
+        { account: "2101", debit: 0, credit: 25 }
+      ]
+    }
+  }));
+  assert.equal(state.journalEntries.some((entry) => entry.id === "manual-journal-after-reopen"), true);
+});
+
+test("accounting period closing rejects impossible calendar dates", () => {
+  const state = createDefaultSnapshot();
+  assert.throws(
+    () => applyShopOperation(state, op("close-invalid-date", "finance.period.close", {
+      name: "تاريخ غير صحيح", date: "2026-02-30"
+    })),
+    /التاريخ صحيح/
+  );
 });
 
 test("only the latest active accounting period can be reopened", () => {
