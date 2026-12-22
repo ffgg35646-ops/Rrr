@@ -102,7 +102,7 @@ export default function SyncManagementScreen({
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(230px,1fr))", gap: 12 }}>
           <div style={{ border: "1px solid #e2e8f0", borderRadius: 11, padding: 15, display: "grid", gap: 10 }}>
             <b>يدوي</b>
-            <p style={{ margin: 0, color: "#667085", lineHeight: 1.8 }}>لا تتم مزامنة البيانات بمجرد الحفظ. عند الضغط تصبح بيانات هذا الجهاز هي النسخة المعتمدة، وتُستبدل بها بيانات الطرف الآخر بالكامل، بما فيها المستخدمون والمنتجات والفواتير والأرصدة. لا تضغط إلا إذا كان هذا هو الجهاز الذي يحتوي على البيانات الصحيحة.</p>
+            <p style={{ margin: 0, color: "#667085", lineHeight: 1.8 }}>لا تتم مزامنة البيانات بمجرد الحفظ. عند الضغط تصبح بيانات هذا الجهاز هي النسخة المعتمدة، وتُستبدل بها بيانات الطرف الآخر بالكامل، بما فيها مستخدمو الموظفين والمنتجات والفواتير والأرصدة. يظل حساب مالك الموقع/مدير النظام محفوظًا للدخول، كما يظل مدير Windows المحلي مستقلًا. لا تضغط إلا إذا كان هذا هو الجهاز الذي يحتوي على البيانات الصحيحة.</p>
             <button type="button" disabled={!manualEnabled || (side === "windows" && !linked)} onClick={() => void onManualSync()} style={{ ...button, opacity: manualEnabled && (side === "web" || linked) ? 1 : 0.5 }}>
               {busy ? "جارٍ الإرسال..." : !online ? "يلزم تشغيل الإنترنت" : side === "web" ? "تحديث بيانات Windows" : "تحديث بيانات الويب"}
             </button>
