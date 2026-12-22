@@ -7878,21 +7878,37 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           {!canViewJournalApprovals && !canViewExpenseApprovals
             ? <Empty>لا تملك صلاحية عرض الأذونات المالية. يلزم عرض المحاسبة أو عرض الموافقات حسب نوع الطلب.</Empty>
             : <>
-              {canViewExpenseApprovals && <Panel title="طلبات اعتماد المصروفات" hint="يُرحّل المصروف بعد الموافقة فقط، مع الاحتفاظ ببيانات الفرع والخزينة والحساب والضريبة والمرفقات التي أرسلها مقدم الطلب.">
+              {canViewExpenseApprovals && <Panel title="طلبات اعتماد المصروفات" hint="راجع الفرع والخزينة والحساب وطريقة الدفع والضريبة ومراكز التكلفة والمرفقات قبل اعتماد المصروف؛ لا يُرحّل ولا يُخصم إلا بعد الموافقة.">
                 <DataTable headers={["رقم الطلب", "البند والتفاصيل", "الفرع / الخزينة", "حساب المصروف", "الإجمالي", "تاريخ المصروف", "تاريخ الطلب", "الإجراء"]}>
                   {(snapshot.approvals || []).filter((entry) => entry.status === "معلق").map((entry) => {
                     const requestedExpense = entry.expense || {};
                     const treasuryName = requestedExpense.treasuryName ||
                       snapshot.treasuries.find((treasury) => treasury.id === requestedExpense.treasuryId)?.name ||
                       ACCOUNTS[entry.account];
-                    const branchName = snapshot.branches.find((branch) => branch.id === (entry.branchId || requestedExpense.branchId))?.n || entry.branchId || "—";
-                    const amountWithTax = Number(requestedExpense.total ?? (entry.amount + Number(requestedExpense.taxAmount || (entry.amount * Number(requestedExpense.taxRate || 0) / 100))));
+                    const branchId = entry.branchId || requestedExpense.branchId;
+                    const branchName = snapshot.branches.find((branch) => branch.id === branchId)?.n || branchId || "—";
+                    const taxRate = Number(requestedExpense.taxRate || 0);
+                    const taxAmount = Number(requestedExpense.taxAmount ?? (entry.amount * taxRate / 100));
+                    const amountWithTax = Number(requestedExpense.total ?? (entry.amount + taxAmount));
+                    const costCenterDetails = (Array.isArray(requestedExpense.costCenterAllocations) ? requestedExpense.costCenterAllocations : [])
+                      .map((allocation) => {
+                        const center = snapshot.costCenters.find((item) => item.id === allocation.costCenterId);
+                        return (center?.name || allocation.costCenterId) + " (" + Number(allocation.percentage) + "%)";
+                      }).join("، ");
+                    const attachments = Array.isArray(requestedExpense.attachments) ? requestedExpense.attachments : [];
                     return <tr key={entry.id}>
                       <td>{entry.id.slice(-8)}</td>
-                      <td><b>{entry.category}</b><small>{requestedExpense.payer ? "الدافع: " + requestedExpense.payer + " · " : ""}{Number(requestedExpense.taxRate || 0) ? "ضريبة " + Number(requestedExpense.taxRate) + "% · " : ""}{entry.note || "—"}</small></td>
+                      <td>
+                        <b>{entry.category}</b>
+                        <small>{requestedExpense.payer ? "الدافع: " + requestedExpense.payer + " · " : ""}{requestedExpense.paymentMethod ? "طريقة الدفع: " + requestedExpense.paymentMethod + " · " : ""}{entry.note || "—"}</small>
+                        {costCenterDetails && <small>مراكز التكلفة: {costCenterDetails}</small>}
+                        {attachments.length > 0 && <small>المرفقات: {attachments.map((attachment, index) =>
+                          <a key={attachment.name + "-" + index} href={attachment.dataUrl} download={attachment.name} target="_blank" rel="noopener noreferrer">{attachment.name}</a>
+                        )}</small>}
+                      </td>
                       <td>{branchName}<small>{treasuryName}</small></td>
                       <td>{requestedExpense.accountCode ? requestedExpense.accountCode + " · " + (snapshot.financeAccounts.find((account) => account.code === requestedExpense.accountCode)?.name || "حساب المصروف") : "—"}</td>
-                      <td>{fmt(amountWithTax)}</td>
+                      <td>{fmt(Number(requestedExpense.amount ?? entry.amount))}<small>الضريبة: {fmt(taxAmount)} ({taxRate}%)</small><b>الإجمالي: {fmt(amountWithTax)}</b></td>
                       <td>{dateText(requestedExpense.date || entry.requestedAt)}</td>
                       <td>{dateText(entry.requestedAt)}</td>
                       <td>{canDecideExpenseApprovals
@@ -7903,7 +7919,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
                   })}
                   {!(snapshot.approvals || []).some((entry) => entry.status === "معلق") && <Empty>لا توجد طلبات مصروفات معلقة.</Empty>}
                 </DataTable>
-              </Panel>}
+              </Panel>
               {canViewJournalApprovals && <Panel title="طلبات اعتماد القيود المحاسبية">
                 <DataTable headers={["رقم القيد", "البيان", "الفرع", "المبلغ", "التاريخ", "الإجراء"]}>
                   {(snapshot.journalEntries || []).filter((entry) => entry.status === "معلق").map((entry) => <tr key={entry.id}>
