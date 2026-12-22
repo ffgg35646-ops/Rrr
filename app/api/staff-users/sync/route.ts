@@ -136,10 +136,14 @@ export async function POST(request: Request) {
         ...(existing?._id ? { _id: { $ne: existing._id } } : {})
       });
       const normalizedEmail = String(input.email || "").trim().toLowerCase();
-      const emailOwner = normalizedEmail ? await collection.findOne({
+      if (!normalizedEmail || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(normalizedEmail) ||
+          existing?.emailVerified !== true || String(existing.email || "").trim().toLowerCase() !== normalizedEmail) {
+        return NextResponse.json({ error: "لا يمكن مزامنة حساب " + username + " قبل تأكيد بريده الإلكتروني." }, { status: 409 });
+      }
+      const emailOwner = await collection.findOne({
         email: normalizedEmail,
         ...(existing?._id ? { _id: { $ne: existing._id } } : {})
-      }) : null;
+      });
       if (emailOwner) return NextResponse.json({ error: "البريد الإلكتروني مرتبط بحساب آخر." }, { status: 409 });
       if (duplicate) {
         return NextResponse.json({ error: "اسم المستخدم " + username + " مرتبط بحساب آخر؛ لم يتم استبدال أي حساب." }, { status: 409 });
