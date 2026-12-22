@@ -7505,7 +7505,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       event.preventDefault();
       const assignedBranches = treasuryType === "bank" ? treasuryBranches : [treasuryBranch];
       if (!assignedBranches.length) return feedback("حدد فرعًا واحدًا على الأقل لإتاحة الحساب البنكي.", "error");
-      if (!(await run("finance.treasury.save", { treasury: { id: editingTreasuryId || makeId(), name: treasuryName, code: treasuryCode, type: treasuryType, category: treasuryCategory, branchId: assignedBranches[0], branchIds: assignedBranches, receive: treasuryReceive, issue: treasuryIssue, active: true } }))) return;
+      if (!(await run("finance.treasury.save", { treasury: { id: editingTreasuryId || makeId(), name: treasuryName, code: treasuryCode, type: treasuryType, category: treasuryCategory, branchId: assignedBranches[0], branchIds: assignedBranches, receive: treasuryReceive, issue: treasuryIssue, active: editingTreasuryId ? snapshot.treasuries.find((entry) => entry.id === editingTreasuryId)?.active !== false : true } }))) return;
       setTreasuryName(""); setEditingTreasuryId("");
     };
     const editTreasury = (treasury: ShopSnapshot["treasuries"][number]) => {
