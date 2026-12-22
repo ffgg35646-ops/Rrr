@@ -176,3 +176,30 @@ test("sales invoice list exposes a customer collection action for unpaid credit 
   assert.match(invoice, /receiptPaymentLines\.map/);
   assert.match(invoice, /voucher\.paymentLines/);
 });
+
+
+test("POS device settings only allow cash POS tills and keep device drawer policy authoritative", () => {
+  assert.match(settings, /posDeviceTreasuries=treasuries\.filter\(t=>t\.type==="cash"&&t\.category==="pos"\)/);
+  assert.match(settings, /if\(!treasury\.receive\|\|!treasury\.issue\)/);
+  assert.match(workspace, /paidCash && activePosDevice\?\.autoOpenDrawer === true/);
+  assert.doesNotMatch(workspace, /activePosDevice\?\.autoOpenDrawer === true \|\| globalDrawerAuto/);
+});
+
+test("POS receipt preview and automatic printing are independent settings", () => {
+  assert.match(workspace, /const shouldPrintReceipt = posSettings\.printAfterCreate !== false/);
+  assert.match(workspace, /const shouldShowReceipt = posSettings\.showInvoiceAfterCreate === true \|\| previewBeforePrint/);
+  assert.match(workspace, /if \(shouldPrintReceipt\) window\.setTimeout\(\(\) => \{ void printDocument\("receipt", \{ documentId: invoice\.id \}\); \}, 180\)/);
+});
+
+test("treasury category tabs select the category being created and show the corresponding list", () => {
+  assert.match(workspace, /setTreasuryTab\(category\); setTreasuryCategory\(category\)/);
+  assert.match(workspace, /أنت الآن تضيف إلى قسم:/);
+  assert.match(workspace, /t\.type === "wallet" \? "wallet" : "cash"/);
+});
+
+test("finance transaction screen separates non-financial stock movements from monetary totals", () => {
+  assert.match(workspace, /const isFinancialTransaction =/);
+  assert.match(workspace, /إجمالي قيمة الحركات المالية/);
+  assert.match(workspace, /حركات تشغيلية غير مالية/);
+  assert.match(workspace, /transactionAccountName\(entry\)/);
+});

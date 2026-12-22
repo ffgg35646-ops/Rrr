@@ -141,3 +141,34 @@ test("only the latest active accounting period can be reopened", () => {
   assert.equal(state.accountingPeriods.find((period) => period.id === "close-december-latest")?.status, "reopened");
   assert.equal(state.accountingPeriods.find((period) => period.id === "close-november")?.status, "closed");
 });
+
+
+test("transaction history keeps more than sixty operations", () => {
+  let state = createDefaultSnapshot();
+  for (let index = 0; index < 75; index += 1) {
+    state = applyShopOperation(state, op("retained-sale-" + index, "sale", {
+      amount: 1, account: 0, note: "بيع " + index
+    }));
+  }
+  assert.equal(state.transactions.length, 75);
+  assert.ok(state.transactions.some((entry) => entry.id === "retained-sale-0"));
+});
+
+test("POS till and employee custody treasury categories persist and require dedicated accounts", () => {
+  let state = createDefaultSnapshot();
+  state.financeAccounts.push(
+    { code: "1104", name: "صندوق نقطة البيع", parent: "11", active: true },
+    { code: "1105", name: "عهدة الموظف", parent: "11", active: true }
+  );
+  state = applyShopOperation(state, op("save-pos-till", "finance.treasury.save", {
+    treasury: { id: "till-main", name: "صندوق الكاشير", code: "1104", type: "cash", category: "pos", branchId: "branch-main", receive: true, issue: true, active: true }
+  }));
+  state = applyShopOperation(state, op("save-employee-custody", "finance.treasury.save", {
+    treasury: { id: "custody-ali", name: "عهدة الموظف علي", code: "1105", type: "cash", category: "employee", branchId: "branch-main", receive: true, issue: true, active: true }
+  }));
+  assert.equal(state.treasuries.find((entry) => entry.id === "till-main")?.category, "pos");
+  assert.equal(state.treasuries.find((entry) => entry.id === "custody-ali")?.category, "employee");
+  assert.throws(() => applyShopOperation(state, op("duplicate-pos-code", "finance.treasury.save", {
+    treasury: { id: "till-duplicate", name: "صندوق مكرر", code: "1104", type: "cash", category: "pos", branchId: "branch-main", receive: true, issue: true, active: true }
+  })), /حسابًا محاسبيًا تفصيليًا مستقلًا/);
+});

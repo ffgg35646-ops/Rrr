@@ -279,6 +279,7 @@ export type ShopSnapshot = {
   counts: StockCount[];
   transactions: Array<{
     id: string; type: string; note: string; account: number; amount: number; createdAt: string;
+    branchId?: string; treasuryId?: string; treasuryName?: string; financial?: boolean; sourceDocumentId?: string; status?: string;
   }>;
   receivables: number;
   payables: number;
@@ -606,20 +607,35 @@ function recalculate(state: ShopSnapshot) {
 }
 
 function addTransaction(state: ShopSnapshot, operation: ShopOperation, type: string, note: string, account: number, amount: number, createdAt = operation.createdAt || nowIso()) {
+  const payload = operation.payload && typeof operation.payload === "object" ? operation.payload : {};
+  const nested = [payload.invoice, payload.doc, payload.voucher, payload.expense, payload.entry, payload.record, payload.document, payload.treasury]
+    .find((value) => value && typeof value === "object") as Record<string, unknown> | undefined;
+  const paymentParts = [payload.paymentParts, payload.paymentLines, nested?.paymentParts, nested?.paymentLines]
+    .find(Array.isArray) as Array<Record<string, unknown>> | undefined;
+  const treasuryId = String(payload.treasuryId || payload.posTreasuryId || nested?.treasuryId || paymentParts?.find((part) => part.treasuryId)?.treasuryId || "");
+  const treasury = state.treasuries.find((entry) => entry.id === treasuryId);
+  const transactionDate = String(payload.date || nested?.date || createdAt || operation.createdAt || nowIso());
+  const normalizedDate = /^\d{4}-\d{2}-\d{2}$/.test(transactionDate) ? transactionDate + "T12:00:00.000Z" : transactionDate;
+  const operationalOnly = /(مخزني|مخزون|توالف|جرد|كمية)/.test(type);
   state.transactions.unshift({
     id: operation.id,
     type,
     note,
     account,
     amount,
-    createdAt
+    createdAt: normalizedDate,
+    ...(operationBranchId(operation) ? { branchId: operationBranchId(operation) } : {}),
+    ...(treasuryId ? { treasuryId } : {}),
+    ...(treasury?.name || payload.treasuryName ? { treasuryName: String(treasury?.name || payload.treasuryName) } : {}),
+    financial: !operationalOnly,
+    ...(nested?.id || payload.documentId || payload.invoiceId || payload.voucherId ? { sourceDocumentId: String(nested?.id || payload.documentId || payload.invoiceId || payload.voucherId) } : {}),
+    status: type.startsWith("إلغاء") ? "معكوسة" : "مسجلة"
   });
-  state.transactions = state.transactions.slice(0, 60);
 }
 
 function operationBranchId(operation: ShopOperation): string | undefined {
   const payload = operation.payload && typeof operation.payload === "object" ? operation.payload as Record<string, unknown> : {};
-  const nested = [payload.invoice, payload.voucher, payload.expense, payload.entry, payload.record, payload.request, payload.branch, payload.partner, payload.movement]
+  const nested = [payload.invoice, payload.doc, payload.document, payload.voucher, payload.expense, payload.entry, payload.record, payload.request, payload.branch, payload.partner, payload.movement]
     .find((value) => value && typeof value === "object") as Record<string, unknown> | undefined;
   const branchId = String(payload.branchId || nested?.branchId || "");
   return branchId || undefined;
@@ -905,7 +921,7 @@ function postHrmsPayrollWithLoanDeductions(state: ShopSnapshot, operation: ShopO
   });
 }
 
-type BusinessFinanceEntry = { kind: "مصروف" | "إيراد"; category: string; amount: number; account: AccountIndex; note: string; date: string };
+type BusinessFinanceEntry = { kind: "مصروف" | "إيراد"; category: string; amount: number; account: AccountIndex; note: string; date: string; branchId?: string; treasuryId?: string };
 
 function businessFinanceEntry(systemKey: string, moduleKey: string, record: Record<string, unknown>): BusinessFinanceEntry | null {
   const amountOf = (...keys: string[]) => {
@@ -956,7 +972,7 @@ function businessFinanceEntry(systemKey: string, moduleKey: string, record: Reco
   else if (systemKey === "restaurant" && moduleKey === "module-09") { kind = textOf("transactionType") === "مصروف" ? "مصروف" : "إيراد"; category = kind === "مصروف" ? "مصروفات المطعم" : "إيرادات المطعم"; amount = amountOf("amount"); }
 
   if (!category || !Number.isFinite(amount) || amount <= 0) return null;
-  return { kind, category, amount: Math.round(amount * 100) / 100, account, note, date };
+  return { kind, category, amount: Math.round(amount * 100) / 100, account, note, date, ...(textOf("branchId") ? { branchId: textOf("branchId") } : {}), ...(textOf("treasuryId") ? { treasuryId: textOf("treasuryId") } : {}) };
 }
 
 function syncBusinessFinance(state: ShopSnapshot, systemKey: string, recordId: string, entry: BusinessFinanceEntry | null) {
@@ -991,7 +1007,8 @@ function syncBusinessFinance(state: ShopSnapshot, systemKey: string, recordId: s
   if (entry.kind === "مصروف") state.exp += entry.amount;
   state.expenses.unshift({ id: financeId, ...entry, sourceSystem: systemKey, sourceRecordId: recordId } as ExpenseEntry);
   state.ledger.unshift({ id: financeId + "-ledger-" + entry.account, a: entry.account, amount: direction * entry.amount, date: entry.date, text: entry.kind + " · " + entry.category + (entry.note ? " · " + entry.note : "") });
-  state.transactions.unshift({ id: financeId, type: entry.kind, note: entry.category + (entry.note ? " · " + entry.note : ""), account: entry.account, amount: entry.amount, createdAt: nowIso() });
+  const treasury = state.treasuries.find((item) => item.id === entry.treasuryId);
+  state.transactions.unshift({ id: financeId, type: entry.kind, note: entry.category + (entry.note ? " · " + entry.note : ""), account: entry.account, amount: entry.amount, createdAt: entry.date + "T12:00:00.000Z", ...(entry.branchId ? { branchId: entry.branchId } : {}), ...(entry.treasuryId ? { treasuryId: entry.treasuryId } : {}), ...(treasury?.name ? { treasuryName: treasury.name } : {}), financial: true, status: "مسجلة" });
   const cashLine = entry.kind === "مصروف"
     ? { account: counterpartCode, note: entry.category, debit: entry.amount, credit: 0 }
     : { account: cashCode, note: entry.category, debit: entry.amount, credit: 0 };
@@ -1009,7 +1026,6 @@ function syncBusinessFinance(state: ShopSnapshot, systemKey: string, recordId: s
     status: "تمت",
     createdAt: nowIso()
   });
-  state.transactions = state.transactions.slice(0, 60);
 }
 
 function addStockMovement(state: ShopSnapshot, operation: ShopOperation, item: ShopItem, branchId: string, quantity: number, type: string, note = "", date = today(), sourceDocumentId?: string) {
@@ -2209,6 +2225,11 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       if (!state.financeAccounts.some((a) => a.code === String(input.code) && a.active && !state.financeAccounts.some((child) => child.parent === a.code && child.active))) throw new Error("اربط الخزنة بحساب تفصيلي نشط.");
       if (!state.branches.some((b) => b.id === input.branchId && !b.off)) throw new Error("اختر فرعًا نشطًا.");
       const type = input.type === "bank" ? "bank" as const : input.type === "wallet" ? "wallet" as const : "cash" as const;
+      const category = input.category || (type === "bank" ? "bank" : type === "wallet" ? "wallet" : "cash");
+      const requiresDedicatedTreasuryAccount = category === "pos" || category === "employee";
+      if (state.treasuries.some((treasury) => treasury.id !== String(input.id || operation.id) && treasury.active && treasury.code === String(input.code) && (requiresDedicatedTreasuryAccount || treasury.category === "pos" || treasury.category === "employee"))) {
+        throw new Error("صندوق نقاط البيع وعهدة الموظف يحتاج كل منهما حسابًا محاسبيًا تفصيليًا مستقلًا؛ اختر كود حساب غير مستخدم.");
+      }
       const requestedBranchIds = Array.isArray(input.branchIds) ? Array.from(new Set(input.branchIds.map(String).filter(Boolean))) : [];
       const branchIds = type === "bank" ? (requestedBranchIds.length ? requestedBranchIds : [input.branchId]) : [input.branchId];
       if (!branchIds.length || branchIds.some((branchId) => !state.branches.some((branch) => branch.id === branchId && !branch.off))) throw new Error("حدد فروعًا نشطة وصحيحة للحساب البنكي.");
