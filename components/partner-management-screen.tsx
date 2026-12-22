@@ -176,7 +176,7 @@ export function PartnerManagementScreen({ snapshot, selectedBranchId, username, 
     if ((isMoney || isSupplierPayment) && (!Number.isFinite(Number(amount)) || Number(amount) <= 0)) return setMessage("أدخل مبلغًا صحيحًا أكبر من صفر.");
     if (isOpeningMoney && (!Number.isFinite(Number(amount)) || Math.abs(Number(amount)) < 0.01)) return setMessage("أدخل رصيدًا افتتاحيًا صحيحًا؛ استخدم قيمة سالبة إذا كان الشريك مدينًا للمنشأة.");
     if (isSupplierPayment && !supplierPartyId) return setMessage("اختر المورد الذي سيتم سداد مديونيته.");
-    if (!isMoney && !isSupplierPayment && !lines.length) return setMessage("أضف صنفًا واحدًا على الأقل.");
+    if (!isMoney && !isOpeningMoney && !isSupplierPayment && !lines.length) return setMessage("أضف صنفًا واحدًا على الأقل.");
     setBusy(true); setMessage("");
     try {
       const attachments = await readFiles(files);
