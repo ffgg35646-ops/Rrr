@@ -501,7 +501,6 @@ test("invoice issue records distinct configured bank treasuries and charges the 
 
 test("complete credit-purchase, cash-sale and supplier-settlement cycle reconciles to a 400 profit", () => {
   let state = createDefaultSnapshot();
-  state.balances[0] = 1000;
   state = run(state, "item.save", {
     item: {
       id: "accounting-cycle-item",
@@ -556,12 +555,12 @@ test("complete credit-purchase, cash-sale and supplier-settlement cycle reconcil
   for (const entry of posted) for (const line of entry.lines) {
     balanceByAccount.set(line.account, (balanceByAccount.get(line.account) || 0) + line.debit - line.credit);
   }
-  const cashMovement = state.balances[0] - 1000;
+  const cashMovement = state.balances[0];
   const profit = (balanceByAccount.get("4101") || 0) * -1 - (balanceByAccount.get("5201") || 0);
   const supplierBalance = state.parties.find(party => party.id === "party-supplier-cash").bal;
 
   assert.equal(state.items.find(item => item.id === "accounting-cycle-item").stock["branch-main"], 0);
-  assert.equal(state.balances[0], 1400);
+  assert.equal(state.balances[0], 400);
   assert.equal(cashMovement, 400);
   assert.equal(supplierBalance, 0);
   assert.equal(balanceByAccount.get("1201"), 0);
