@@ -129,6 +129,11 @@ test("branch-scoped approvers see and decide only expense approvals from their a
   snapshot.systemSettings.roles[0].permissions["الموافقات"].edit = true;
   assert.equal(canApplyOperation(snapshot, access, decideOwn), true);
   assert.equal(canApplyOperation(snapshot, access, decideOther), true, "branch scope is enforced separately by canAccessBranchOperation");
+
+  snapshot.systemSettings.roles[0].pages = { "الموافقات": false };
+  assert.equal(canApplyOperation(snapshot, access, decideOwn), false, "an explicitly disabled approval page blocks the decision");
+  snapshot.systemSettings.roles[0].pages["الموافقات"] = true;
+  assert.equal(canApplyOperation(snapshot, access, decideOwn), true);
 });
 
 test("journal approval and expense approval use their own independent module permissions", () => {
