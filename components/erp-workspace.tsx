@@ -4143,7 +4143,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       if (expenseFiles.some((file) => file.size > 2 * 1024 * 1024) || expenseFiles.reduce((total, file) => total + file.size, 0) > 5 * 1024 * 1024) return feedback("الحد الأقصى للمرفق الواحد 2 ميجابايت وإجمالي المرفقات 5 ميجابايت.", "error");
       const selectedCostCenters = costCenterAllocations.filter((row) => row.costCenterId).map((row) => ({ costCenterId: row.costCenterId, percentage: Number(row.percentage) }));
       const costCenterPercentageTotal = selectedCostCenters.reduce((sum, row) => sum + row.percentage, 0);
-      if (selectedCostCenters.length && (!selectedCostCenters.every((row) => Number.isFinite(row.percentage) && row.percentage > 0 && row.percentage <= 100) || Math.abs(costCenterPercentageTotal - 100) > 0.01)) return feedback("يجب أن يساوي إجمالي نسب تحميل مراكز التكلفة 100%.", "error");
+      if (selectedCostCenters.length && (!selectedCostCenters.every((row) => Number.isFinite(row.percentage) && row.percentage > 0 && row.percentage <= 100) || Math.abs(costCenterPercentageTotal - 100) > 0.001)) return feedback("يجب أن يساوي إجمالي نسب تحميل مراكز التكلفة 100%.", "error");
       const accountIndex = treasury.type === "bank" ? 1 : treasury.type === "wallet" ? 2 : 0;
       let attachments: Array<{name:string;type:string;size:number;dataUrl:string}> = [];
       try { attachments = await Promise.all(expenseFiles.map(readExpenseFile)); }
@@ -7631,7 +7631,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       event.preventDefault();
       const clean = lines.map((line) => ({ account: line.account, note: line.note, debit: Number(line.debit) || 0, credit: Number(line.credit) || 0, ...(enableCostCenters ? { costCenterAllocations: line.costCenterAllocations.filter((row) => row.costCenterId).map((row) => ({ costCenterId: row.costCenterId, percentage: Number(row.percentage) })) } : {}) }));
       if (clean.some((line) => !line.account || ((line.debit > 0) === (line.credit > 0)))) return feedback("اختر حسابًا وأدخل مدينًا أو دائنًا واحدًا لكل سطر.", "error");
-      if (enableCostCenters && lines.some((line) => { const selected=line.costCenterAllocations.filter((row)=>row.costCenterId); return selected.length>0 && (selected.some((row)=>!Number.isFinite(Number(row.percentage))||Number(row.percentage)<=0||Number(row.percentage)>100) || Math.abs(selected.reduce((sum,row)=>sum+Number(row.percentage),0)-100)>0.01); })) return feedback("يجب أن يساوي إجمالي نسب مراكز التكلفة في كل سطر 100%.", "error");
+      if (enableCostCenters && lines.some((line) => { const selected=line.costCenterAllocations.filter((row)=>row.costCenterId); return selected.length>0 && (selected.some((row)=>!Number.isFinite(Number(row.percentage))||Number(row.percentage)<=0||Number(row.percentage)>100) || Math.abs(selected.reduce((sum,row)=>sum+Number(row.percentage),0)-100)>0.001); })) return feedback("يجب أن يساوي إجمالي نسب مراكز التكلفة في كل سطر 100%.", "error");
       if (debitTotal <= 0 || Math.abs(debitTotal - creditTotal) > 0.001) return feedback("القيد غير متزن: المدين يجب أن يساوي الدائن.", "error");
       if (!(await run("finance.entry.save", { entry: { id: makeId(), no: "", date, branchId: journalBranchId || undefined, description, source: "يدوي", lines: clean, total: debitTotal, status: approvalRequired ? "معلق" : "تمت", createdAt: new Date().toISOString() } }))) return;
       clearEntry(); setApprovalRequired(false);
