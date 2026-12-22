@@ -32,10 +32,13 @@ jobs:
         run: npm test
 
       - name: Check TypeScript
+        if: always()
         run: npx tsc --noEmit
 
       - name: Lint source
+        if: always()
         run: npm run lint
 
       - name: Build Next.js
+        if: always()
         run: npm run build
