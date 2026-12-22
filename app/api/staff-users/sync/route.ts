@@ -127,7 +127,7 @@ export async function POST(request: Request) {
       const salt = String(input.salt || "");
       const passwordHash = String(input.passwordHash || "");
       const email = String(input.email || "").trim().toLowerCase();
-      if (!id || id.length > 120 || username.length < 2 || username.length > 80 || /\\s/.test(username) ||
+      if (!id || id.length > 120 || username.length < 2 || username.length > 80 || /\s/.test(username) ||
           !role || ["owner", "admin"].includes(role.toLowerCase()) ||
           !/^[a-f0-9]{32,128}$/i.test(salt) || !/^[a-f0-9]{64}$/i.test(passwordHash)) {
         return NextResponse.json({ error: "بيانات أحد حسابات الموظفين غير مكتملة؛ لم يتم اعتماد المزامنة." }, { status: 400 });
