@@ -7174,7 +7174,16 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
       const previous = String(payload.previous || "").trim();
       const parentName = String(payload.parentName || "").trim();
       if (!name) throw new Error("اسم القسم مطلوب.");
-      if (parentName && (parentName === name || !state.categories.includes(parentName) || state.categoryParents?.[parentName])) throw new Error("القسم الرئيسي المحدد غير صالح.");
+      if (parentName && (parentName === name || !state.categories.includes(parentName))) throw new Error("القسم الأب المحدد غير صالح.");
+      if (parentName) {
+        let ancestor = parentName;
+        const seen = new Set<string>();
+        while (ancestor && !seen.has(ancestor)) {
+          if (ancestor === previous) throw new Error("لا يمكن نقل القسم أسفل أحد أقسامه التابعة.");
+          seen.add(ancestor);
+          ancestor = state.categoryParents?.[ancestor] || "";
+        }
+      }
       if (state.categories.some((entry) => entry.toLowerCase() === name.toLowerCase() && entry !== previous)) throw new Error("القسم موجود بالفعل.");
       if (previous) {
         if (!state.categories.includes(previous)) throw new Error("القسم المطلوب تعديله غير موجود.");
@@ -7196,8 +7205,17 @@ export function applyShopOperation(source: ShopSnapshot, operation: ShopOperatio
     case "category.delete": {
       const name = String(payload.name || "");
       if (!state.categories.includes(name)) throw new Error("القسم غير موجود.");
-      const children = state.categories.filter((entry) => state.categoryParents?.[entry] === name);
-      const removed = new Set([name, ...children]);
+      const removed = new Set<string>([name]);
+      const queue = [name];
+      while (queue.length) {
+        const parent = queue.shift()!;
+        state.categories.forEach((entry) => {
+          if (state.categoryParents?.[entry] === parent && !removed.has(entry)) {
+            removed.add(entry);
+            queue.push(entry);
+          }
+        });
+      }
       state.categories = state.categories.filter((entry) => !removed.has(entry));
       state.items.forEach((item) => { if (removed.has(item.cat)) item.cat = ""; });
       state.categoryParents = Object.fromEntries(Object.entries(state.categoryParents || {}).filter(([child, parent]) => !removed.has(child) && !removed.has(parent)));
