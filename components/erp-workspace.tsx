@@ -4386,6 +4386,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const [treasuryId, setTreasuryId] = useState(bankAccounts[0]?.id || "");
     const selectedTreasury = bankAccounts.find((entry) => entry.id === treasuryId);
     const sorted = snapshot.matches.filter((entry) => entry.treasuryId === treasuryId);
+    const legacyMatches = snapshot.matches.filter((entry) => !entry.treasuryId);
     const bookBalance = selectedTreasury
       ? snapshot.journalEntries.filter((entry) => entry.status === "تمت" && entry.date <= date).reduce((sum, entry) => sum + entry.lines.filter((line) => line.account === selectedTreasury.code).reduce((value, line) => value + Number(line.debit || 0) - Number(line.credit || 0), 0), 0)
       : 0;
@@ -4416,6 +4417,12 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         {sorted.map((m) => <tr key={m.id}><td>{dateText(m.date)}</td><td>{m.treasuryName || selectedTreasury?.name || "—"}</td><td>{formatMoney(m.statement)}</td><td>{formatMoney(m.book)}</td><td>{formatMoney(m.statement - m.book)}</td><td><span className="erp-tag">{Math.abs(m.statement - m.book) < 0.01 ? "مطابق" : "يوجد فرق"}</span></td></tr>)}
         {!sorted.length && <Empty />}
       </DataTable></Panel>
+      {!!legacyMatches.length && <Panel title="مطابقات قديمة غير مرتبطة بحساب بنكي محدد">
+        <p className="erp-muted">هذه المطابقات سُجلت قبل فصل الحسابات البنكية؛ نعرضها كسجل تاريخي مستقل ولا ننسبها لأي حساب حتى لا تظهر على حساب خاطئ.</p>
+        <DataTable headers={["التاريخ", "كشف البنك", "رصيد الدفاتر", "الفرق"]}>
+          {legacyMatches.map((m) => <tr key={m.id}><td>{dateText(m.date)}</td><td>{formatMoney(m.statement)}</td><td>{formatMoney(m.book)}</td><td>{formatMoney(m.statement - m.book)}</td></tr>)}
+        </DataTable>
+      </Panel>}
       {messageBox()}
     </>;
   }
