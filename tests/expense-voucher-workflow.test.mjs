@@ -201,3 +201,26 @@ test("supplier receipt voucher increases the treasury and supplier balance with 
   assert.equal(state.parties.find((entry) => entry.id === "supplier-receipt-1").bal, 0);
   balanced(state.journalEntries.find((entry) => entry.id === "voucher-reversal:supplier-receipt-cancel"));
 });
+
+
+test("wallet treasury posts expenses to the wallet balance and its dedicated ledger account", () => {
+  let state = expenseState();
+  state = applyShopOperation(state, op("wallet-treasury-create", "finance.treasury.save", {
+    treasury: {
+      id: "wallet-main", name: "المحفظة الإلكترونية", code: "1103",
+      type: "wallet", category: "wallet", branchId: "branch-main",
+      receive: true, issue: true, active: true
+    }
+  }));
+  state = applyShopOperation(state, op("wallet-expense", "expense.create", {
+    kind: "مصروف", category: "رسوم محفظة", account: 2, accountCode: "5101",
+    treasuryId: "wallet-main", amount: 35, taxRate: 0,
+    date: "2026-12-19", payer: "الإدارة", paymentMethod: "محفظة إلكترونية"
+  }));
+  const journal = state.journalEntries.find((entry) => entry.id === "expense-journal:wallet-expense");
+  assert.equal(state.balances[2], -35);
+  assert.equal(state.expenses[0].treasuryId, "wallet-main");
+  assert.ok(journal.lines.some((line) => line.account === "1103" && line.credit === 35));
+  assert.ok(journal.lines.some((line) => line.account === "5101" && line.debit === 35));
+  balanced(journal);
+});
