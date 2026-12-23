@@ -8,7 +8,7 @@ const invoiceSource = readFileSync(new URL("../components/invoice-management-scr
 
 test("invoice creation opens from the sales registry instead of a duplicate add-invoice page", () => {
   assert.ok(workspaceSource.includes('if (page === "إضافة فاتورة") return <Stable.InvoiceScreen key="المبيعات" name="المبيعات" accessToken={authSession?.localUser'));
-  assert.match(appSource, /"إضافة فاتورة": "المبيعات"/);
+  assert.match(appSource, /"إضافة فاتورة"\s*:\s*"المبيعات"/);
   assert.match(appSource, /hiddenDuplicateEntryPages = new Set\(\["إضافة فاتورة", "إضافة فاتورة بيع", "إضافة فاتورة شراء", "إضافة مورد"\]\)/);
   assert.match(invoiceSource, /const openCreate = \(\) =>/);
   assert.match(invoiceSource, /<Action onClick=\{openCreate\}>＋ إضافة<\/Action>/);
