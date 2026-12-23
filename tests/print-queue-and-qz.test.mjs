@@ -40,6 +40,9 @@ test("printing profile drives each printer type and subsequent invoice prints ar
   assert.match(printer, /if \(hasPrintPurpose\) await preparePageForPrinting\(event\.sender, settings\)/);
   assert.match(printer, /if \(hasPrintPurpose\) await removePrintProfile\(event\.sender\)/);
   assert.match(printer, /safeFileName \+ "\.pdf"/);
+  assert.match(printClient, /document\.title = options\.fileName\.replace/);
+  assert.match(qzClient, /content\.classList\.remove\("barcode-print-output"\)/);
+  assert.match(qzClient, /min-height:" \+ labelHeight \+ "mm/);
   assert.match(printClient, /PRINTED_DOCUMENTS_KEY/);
   assert.match(printClient, /isCopy = previousPrintCount > 0/);
   assert.match(printer, /settings\.isCopy \? "نسخة"/);
