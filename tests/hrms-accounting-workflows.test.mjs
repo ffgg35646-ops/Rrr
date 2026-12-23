@@ -469,6 +469,8 @@ test("employee records and login accounts stay independent while legacy employee
   assert.match(screen, /HR_TAB_GROUPS/);
   assert.match(screen, /hrms-navigation/);
   assert.match(screen, /hrms-metrics/);
+  assert.match(screen, /hrms-section-heading/);
+  assert.match(screen, /hrms-workspace/);
 });
 
 test("HRMS tabs follow module permissions instead of hard-coded role names", () => {
