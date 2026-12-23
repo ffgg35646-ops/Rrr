@@ -2308,12 +2308,9 @@ export default function HomePage() {
               <button className="top-menu-button" onClick={() => setMobileNavOpen(!mobileNavOpen)} aria-label="القائمة">☰</button>
             </div>
             <div className="topbar-left">
-              <span className={"connection-chip " + (isDesktopApp ? "offline" : isOnline ? "online" : "offline")}>
-                <i /> {isDesktopApp ? "محلي دون إنترنت" : isOnline ? "متصل" : "أوفلاين"}
-              </span>
               {licenseStatus === "trial" && licenseTrialEndsAt && <span className="pending-chip">تجربة حتى {new Date(licenseTrialEndsAt).toLocaleDateString("ar-EG")}</span>}
               {pendingCount > 0 && <span className="pending-chip">{pendingCount} معلقة</span>}
-              <button className="sync-button" onClick={() => syncMode === "manual" ? void manualSync() : setActivePage("مركز المزامنة")} disabled={manualSyncBusy}>↻ <span>{syncMode === "manual" ? (!isOnline ? "طلب التحديث اليدوي" : "تحديث يدوي") : "التلقائي مفعل"}</span></button>
+              <button type="button" className="sync-button" title="مزامنة البيانات" aria-label="مزامنة البيانات" onClick={() => syncMode === "manual" ? void manualSync() : setActivePage("مركز المزامنة")} disabled={manualSyncBusy}>↻</button>
               <div className="topbar-quick-actions" aria-label="اختصارات سريعة">
                 {domainAllowsPage("ملاحظاتي") && roleAllowsPage("ملاحظاتي") && (
                   <button type="button" className="topbar-utility-button notes" onClick={() => setActivePage("ملاحظاتي")} title="فتح ملاحظاتي">✎ <span>ملاحظاتي</span></button>
@@ -2353,12 +2350,6 @@ export default function HomePage() {
                   <div>
                     <h1>صباح الخير، <span>{auth.user.username}</span> <i>✦</i></h1>
                     <small>نتمنى لك يومًا مليئًا بالإنجاز والنجاح.</small>
-                  </div>
-                  <div className="welcome-tools">
-                    <div className="welcome-date">
-                      <b>لوحة التحكم الرئيسية</b>
-                      <span>{isOnline ? "كل بياناتك متزامنة" : "أنت تعمل دون اتصال"}</span>
-                    </div>
                   </div>
                 </section>
                 {(auth.user.businessStoreName || snapshot.businessStoreName) && (
