@@ -2152,7 +2152,6 @@ export default function HomePage() {
       if (typeof explicitUserPage === "boolean") return explicitUserPage;
       const legacyUserFinance = auth.user.pages?.["الخزينة والمالية"];
       if (typeof legacyUserFinance === "boolean") return legacyUserFinance;
-      if (auth.user.pages) return false;
       const explicitRolePage = roleDefinition?.pages?.[page];
       if (typeof explicitRolePage === "boolean") return explicitRolePage;
       const legacyRoleFinance = roleDefinition?.pages?.["الخزينة والمالية"];
