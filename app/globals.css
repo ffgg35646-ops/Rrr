@@ -3089,3 +3089,164 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   .rrr-finance-workspace-nav { gap: 5px; padding: 5px; }
   .rrr-finance-workspace-nav button { padding: 7px 10px; font-size: 11px; }
 }
+
+
+/* RRR visual refresh — Arabic-first, calm purple, consistent surfaces. */
+:root {
+  --bg: #f6f4fa;
+  --bg-deep: #f1edf7;
+  --surface: #ffffff;
+  --surface-2: #faf8fd;
+  --card: #ffffff;
+  --ink: #241936;
+  --mut: #766987;
+  --line: #e8e2ef;
+  --side: #25133d;
+  --side-line: #392653;
+  --gold: #7541b8;
+  --gold-2: #9468cc;
+  --pri: #6840a0;
+  --bank: #7450a8;
+  --wal: #9172b8;
+  --warn: #8a5ac4;
+  --danger: #c54d61;
+  color-scheme: light;
+}
+html, body { background: var(--bg) !important; color: var(--ink) !important; }
+body { font-family: Tahoma, Arial, sans-serif; font-size: 13px; line-height: 1.75; }
+.app-shell { background: var(--bg); }
+.main-area { background: #f6f4fa !important; }
+.topbar { background: rgba(255,255,255,.94) !important; border-bottom: 1px solid #e9e3f0 !important; box-shadow: 0 2px 10px rgba(43,25,65,.035); }
+.topbar .top-icon, .topbar .database-chip, .topbar .connection-chip, .topbar .pending-chip {
+  background: #faf8fd; border-color: #e8e1ef; color: #59466f;
+}
+.topbar .branch-meta b { color: #352448; }
+.topbar .branch-meta small { color: #827391; }
+.sidebar { background: linear-gradient(180deg,#291741 0%,#211132 100%) !important; border-left-color: #3b2852 !important; }
+.sidebar .brand { border-bottom-color: #49345e; }
+.sidebar .brand-copy strong { color: #fff; }
+.sidebar .brand-copy small, .sidebar .group-copy small { color: #b3a4c5; }
+.sidebar .side-search { background: #1b1028; border-color: #49345e; }
+.sidebar .nav-home, .sidebar .nav-item { color: #e0d6eb; }
+.sidebar .nav-home.active, .sidebar .nav-group[open] > summary { background: #3b2654; border-color: #563b70; color: #fff; }
+.sidebar .nav-item:hover, .sidebar .nav-item.active { background: #ffffff14; color: #fff; }
+.sidebar .user-card { background: #332047; border-color: #4a355f; }
+.sidebar .sidebar-bottom { border-top-color: #49345e; }
+.main { padding: 24px 26px 36px !important; }
+.dashboard-content, .erp-workspace { gap: 18px !important; }
+.welcome-row { padding: 5px 2px 8px; }
+.welcome-row h1 { color: #2c1c40 !important; font-size: 24px !important; letter-spacing: -.35px; }
+.welcome-row h1 span, .welcome-row h1 i { color: #7541b8 !important; }
+.welcome-row small, .welcome-date b { color: #81728f !important; }
+.section-heading { color: #655575 !important; font-size: 11px !important; font-weight: 800; }
+.section-heading span { background: linear-gradient(90deg,transparent,#ded5e8) !important; }
+.metric-grid, .finance-grid { gap: 14px !important; }
+.metric-card, .finance-card, .panel, .erp-panel {
+  background: #fff !important;
+  border: 1px solid #e9e3ef !important;
+  border-radius: 15px !important;
+  box-shadow: 0 5px 18px rgba(44,25,66,.045) !important;
+  color: #2d2040;
+}
+.metric-card { min-height: 122px; padding: 16px !important; }
+.metric-card::before, .finance-card::before { opacity: .10 !important; }
+.metric-label, .finance-card small { color: #786b88 !important; }
+.metric-value, .finance-card b { color: #2c1c40 !important; }
+.metric-card small, .finance-footer { color: #92869f !important; }
+.metric-icon, .finance-top i { border-radius: 11px !important; }
+.panel { padding: 18px !important; }
+.panel h2, .erp-panel h2, .erp-panel h3 { color: #30213f !important; }
+.panel-heading span { color: #837590 !important; }
+.chart { color: #766887; }
+.chart-bar { background: linear-gradient(180deg,#a985d0,#7043a7) !important; box-shadow: none !important; }
+.follow-line { border-bottom-color: #eee9f3 !important; color: #716480 !important; }
+.follow-line b { color: #30213f !important; }
+table { background: #fff; }
+th, td { border-bottom-color: #eee9f3 !important; }
+th { color: #756786 !important; background: #faf8fc; font-weight: 700 !important; }
+td { color: #382b49 !important; }
+.erp-page-title h1 { color: #2b1c3e !important; }
+.erp-page-title span, .page-kicker { color: #7541b8 !important; }
+.erp-page-title small { color: #80718f !important; }
+.erp-panel { padding: 18px !important; }
+.erp-panel-heading h2 { color: #30213f !important; }
+.erp-panel-heading small, .erp-muted, .erp-help { color: #81738f !important; }
+.erp-table th { background: #f8f5fb !important; color: #6e5d81 !important; }
+.erp-table td { color: #352744 !important; border-bottom-color: #eee8f3 !important; }
+.erp-field label, .erp-field > span, .supplier-field, .supplier-field > span { color: #665775 !important; }
+.erp-field input, .erp-field select, .erp-field textarea,
+.supplier-field input:not([type=radio]):not([type=checkbox]):not([type=file]),
+.supplier-field select, .supplier-contact-row input, .supplier-textarea,
+.field input, .field select, .login-input, .rename-input {
+  background: #fff !important; color: #30213f !important; border-color: #ded5e8 !important;
+}
+.erp-tabs { border-bottom-color: #e8e1ef !important; }
+.erp-tabs button { color: #756786 !important; }
+.erp-tabs button.active { color: #68409c !important; border-bottom-color: #8053b5 !important; }
+.erp-action, .primary { border-radius: 9px !important; }
+.erp-action--primary, .primary { background: #7043a7 !important; color: #fff !important; border-color: #7043a7 !important; }
+.erp-action--secondary, .secondary { background: #f7f3fb !important; color: #563c70 !important; border-color: #e4d9ef !important; }
+.pill, .erp-tag { border-color: #e4d8f0 !important; background: #f4eef9 !important; color: #68409c !important; }
+.modal { background: #fff !important; color: #30213f !important; border-color: #e6deed !important; box-shadow: 0 20px 65px rgba(34,17,51,.18) !important; }
+.modal h2 { color: #30213f !important; }
+.modal .field { color: #665775 !important; }
+.empty-state, .page-note p { color: #827490 !important; }
+.homepage-utility-cards { gap: 14px !important; }
+.homepage-utility-cards .support-contact-card,
+.homepage-utility-cards .dashboard-download-link,
+.homepage-utility-cards .dashboard-notes-card {
+  min-height: 104px !important;
+  border-radius: 15px !important;
+  box-shadow: 0 5px 18px rgba(44,25,66,.055) !important;
+  transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+}
+.homepage-utility-cards .support-contact-card {
+  background: #fff !important; border: 1px solid #e8e0ef !important; color: #352448 !important;
+  padding: 17px 19px !important;
+}
+.homepage-utility-cards .support-contact-copy strong,
+.homepage-utility-cards .support-contact-copy span { color: #352448 !important; }
+.homepage-utility-cards .support-contact-actions { gap: 9px !important; }
+.homepage-utility-cards .support-contact-icon { border-radius: 11px !important; box-shadow: none !important; }
+.homepage-utility-cards .dashboard-download-link {
+  background: linear-gradient(115deg,#f5f0fb,#eee5f7) !important;
+  border: 1px solid #e1d4ed !important; color: #38244e !important;
+  padding: 17px 19px !important;
+}
+.homepage-utility-cards .dashboard-download-copy strong { color: #38244e !important; font-size: 14px !important; }
+.homepage-utility-cards .dashboard-download-copy small { color: #79698a !important; }
+.homepage-utility-cards .dashboard-download-icon {
+  width: 43px !important; height: 43px !important; border-radius: 13px !important;
+  background: #e3d5f0 !important; color: #68409c !important;
+}
+.homepage-utility-cards .dashboard-notes-card {
+  width: min(100%, 100%) !important; justify-self: stretch !important;
+  justify-content: flex-start !important; padding: 15px 19px !important;
+  background: #fff !important; border: 1px solid #e8e0ef !important; color: #352448 !important;
+  text-align: right !important;
+}
+.homepage-utility-cards .dashboard-notes-icon {
+  width: 43px !important; height: 43px !important; border-radius: 13px !important;
+  background: #f1ebf7 !important; color: #68409c !important;
+}
+.homepage-utility-cards .dashboard-notes-copy strong { color: #352448 !important; font-size: 13px !important; }
+.homepage-utility-cards .dashboard-notes-copy small { color: #81728f !important; }
+.homepage-utility-cards .support-contact-card:hover,
+.homepage-utility-cards .dashboard-download-link:hover,
+.homepage-utility-cards .dashboard-notes-card:hover {
+  transform: translateY(-2px); box-shadow: 0 10px 24px rgba(44,25,66,.09) !important; border-color: #cdb9df !important;
+}
+@media(max-width:900px) {
+  .main { padding: 18px 16px 28px !important; }
+  .metric-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+}
+@media(max-width:680px) {
+  .main { padding: 14px 11px 24px !important; }
+  .welcome-row h1 { font-size: 20px !important; }
+  .metric-grid, .finance-grid { grid-template-columns: repeat(2,minmax(0,1fr)) !important; gap: 9px !important; }
+  .metric-card, .finance-card { min-height: 108px; padding: 11px !important; }
+  .metric-value, .finance-card b { font-size: 17px !important; }
+  .panel, .erp-panel { padding: 13px !important; }
+  .homepage-utility-cards.has-two-cards { grid-template-columns: 1fr !important; }
+  .homepage-utility-cards .dashboard-notes-card { grid-column: 1 !important; }
+}
