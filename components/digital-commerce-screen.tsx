@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { getUserFacingError } from "@/lib/user-facing-error";
 import type { AuthSession } from "@/lib/local-db";
-import type { ShopSnapshot } from "@/lib/shop-data";
+import { formatMoney, type ShopSnapshot } from "@/lib/shop-data";
 
 type Props = { snapshot: ShopSnapshot; authSession?: AuthSession };
 type Order = {
@@ -12,6 +12,8 @@ type Order = {
 };
 
 export default function DigitalCommerceScreen({ snapshot, authSession }: Props) {
+  const currencyCode = String(snapshot.systemSettings.preferences?.baseCurrency || "EGP");
+  const money = (value: number) => formatMoney(value, currencyCode);
   const defaultBranchId = snapshot.branches.find((branch) => branch.primary && !branch.off)?.id || snapshot.branches.find((branch) => !branch.off)?.id || "";
   const [slug, setSlug] = useState("");
   const [title, setTitle] = useState(snapshot.name || "المنيو");
@@ -156,7 +158,7 @@ export default function DigitalCommerceScreen({ snapshot, authSession }: Props) 
           <td>{order.customerName}</td>
           <td>{order.phone}</td>
           <td>{activeBranches.find((branch) => branch.id === order.branchId)?.n || "—"}</td>
-          <td>{order.total.toLocaleString("ar-EG")} ج.م</td>
+          <td>{money(order.total)}</td>
           <td>{order.invoiceId
             ? <><b>{order.invoiceCode || order.invoiceId}</b> <button type="button" className="erp-action secondary" disabled={offlineOnly || busy} onClick={() => void share(order.invoiceId!)}>رابط الفاتورة</button></>
             : "لم تصدر بعد"}</td>
@@ -177,7 +179,7 @@ export default function DigitalCommerceScreen({ snapshot, authSession }: Props) 
       <div className="erp-table-wrap"><table className="erp-table">
         <thead><tr><th>رقم الفاتورة</th><th>التاريخ</th><th>الإجمالي</th><th>العميل</th><th>الإجراء</th></tr></thead>
         <tbody>{invoices.map((doc) => <tr key={doc.id}>
-          <td>{doc.code}</td><td>{doc.date}</td><td>{doc.total.toLocaleString("ar-EG")} ج.م</td>
+          <td>{doc.code}</td><td>{doc.date}</td><td>{money(doc.total)}</td>
           <td>{snapshot.parties.find((party) => party.id === doc.partyId)?.n || "عميل نقدي"}</td>
           <td><button type="button" className="erp-action secondary" disabled={offlineOnly || busy} onClick={() => void share(doc.id)}>إنشاء رابط ومشاركته</button></td>
         </tr>)}{!invoices.length && <tr><td colSpan={5}>لا توجد فواتير بيع.</td></tr>}</tbody>
