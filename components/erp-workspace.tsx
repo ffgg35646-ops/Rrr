@@ -574,7 +574,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       if (editing === item.id) { setForm(blank()); setEditing(null); }
     };
     return <>
-      {productFormOpen && <ErpModal title={editing ? "تعديل الصنف" : "إضافة صنف"} description="أدخل بيانات المنتج وأسعاره ووحداته ومخزونه." onClose={() => { setProductFormOpen(false); setForm(blank()); setEditing(null); }} wide>
+      {productFormOpen && <ErpModal title={editing ? "تعديل الصنف" : "إضافة صنف"} description="أدخل بيانات الصنف وأسعاره ورصيده الافتتاحي." onClose={() => { setProductFormOpen(false); setForm(blank()); setEditing(null); }} wide>
         <form className="erp-form-grid erp-product-form" onSubmit={save}>
           <div className="erp-product-primary-fields">
             <Field label="اسم المنتج"><TextInput value={form.n} onChange={(e) => set("n", e.target.value)} required /></Field>
@@ -604,7 +604,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           <Field label="نوع المنتج"><SelectInput value={form.kind || "stock"} onChange={(e) => set("kind", e.target.value)}><option value="stock">منتج مخزني</option><option value="service">خدمة غير مخزنية</option><option value="composite">منتج مجمع</option></SelectInput></Field>
           {!editing && form.kind !== "service" && <Field label="الكمية بالمخزون (الرصيد الافتتاحي)"><TextInput type="number" min="0" step="any" value={Number(form.stock?.[branchId] ?? 0)} onChange={(event) => set("stock", { ...(form.stock || {}), [branchId]: Math.max(0, Number(event.target.value) || 0) })} placeholder="مثال: 100" /><small className="erp-muted">تُسجل الكمية كرصيد افتتاحي للصنف في الفرع المحدد.</small></Field>}
           {Array.isArray(snapshot.systemSettings.productLists) && snapshot.systemSettings.productLists.length > 0 && <Field label="قائمة المنتجات المرتبطة"><SelectInput value={String(form.productList || getBranchProductList(snapshot, branchId))} onChange={(event) => set("productList", event.target.value)}><option value="">بدون قائمة محددة</option>{snapshot.systemSettings.productLists.map((list) => <option key={list} value={list}>{list}</option>)}</SelectInput></Field>}
-          {!editing && form.kind !== "service" && <Field label="الكمية بالمخزون (الرصيد الافتتاحي)"><TextInput type="number" min="0" step="any" value={Number(form.stock?.[branchId] ?? 0)} onChange={(event) => set("stock", { ...(form.stock || {}), [branchId]: Math.max(0, Number(event.target.value) || 0) })} placeholder="مثال: 100" /><small className="erp-muted">تُسجل الكمية كرصيد افتتاحي للصنف في الفرع المحدد.</small></Field>}
+
           <Field label="ضريبة المنتج"><SelectInput value={String(form.taxId || "")} onChange={(event) => set("taxId", event.target.value)}><option value="">استخدم الضريبة الافتراضية عند الفاتورة</option>{productTaxRates.map((tax) => <option key={tax.id} value={tax.id}>{tax.name} ({tax.rate}%) {tax.included ? "شاملة" : "غير شاملة"}</option>)}</SelectInput></Field>
           {form.imageDataUrl && <div style={{gridColumn:"1 / -1",display:"flex",alignItems:"center",gap:12}}><img src={form.imageDataUrl} alt="معاينة صورة المنتج" style={{width:96,height:96,objectFit:"contain",borderRadius:10}} /><Action type="button" kind="secondary" onClick={() => set("imageDataUrl", "")}>إزالة الصورة</Action></div>}
           <CustomFieldsEditor fields={customPartyFields.filter((field) => field.entity === "المنتجات")} value={form.customData || {}} onChange={(value) => set("customData", value)} />
