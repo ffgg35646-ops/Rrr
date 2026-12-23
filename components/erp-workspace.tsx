@@ -1045,7 +1045,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     <Panel title="العملاء" hint={filteredCustomers.length.toLocaleString("ar-EG") + " سجل"}>
       <div className="erp-form-actions"><Action type="button" onClick={() => { reset(); setCustomerFormOpen(true); }}>+ إضافة {customerNoun}</Action></div>
     </Panel>
-    {customerFormOpen && <Panel title="إضافة عميل" hint="إدخال بيانات العميل وحفظها محليًا">
+    {customerFormOpen && <ErpModal title="إضافة عميل" description="إدخال بيانات العميل وحفظها محليًا." onClose={reset} wide>
       <form className="supplier-form" onSubmit={save}>
         <div className="supplier-columns">
           <div className="supplier-column">
@@ -1118,7 +1118,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           <Action type="submit" disabled={saving}>{saving ? "جارٍ الحفظ..." : "حفظ العميل"}</Action>
         </div>
       </form>
-    </Panel>}
+    </ErpModal>}
     <Panel title="قائمة العملاء" hint={filteredCustomers.length.toLocaleString("ar-EG") + " " + usePageText("العملاء")}>
       <div className="erp-toolbar">
         <Field label="بحث عن عميل"><TextInput value={customerSearch} onChange={(event) => { setCustomerSearch(event.target.value); setCustomerPage(1); }} placeholder="الاسم أو الكود أو الهاتف أو البريد أو العنوان..." /></Field>
