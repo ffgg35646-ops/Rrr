@@ -2,7 +2,6 @@
 
 import { useMemo, useState, type FormEvent, type ReactNode, type ButtonHTMLAttributes } from "react";
 import ErpModal from "@/components/erp-modal";
-import ErpModal from "@/components/erp-modal";
 import { getUserFacingError } from "@/lib/user-facing-error";
 import type { CRMLead, CRMActivity, ERPProject, ERPTask, ShopSnapshot } from "@/lib/shop-data";
 
