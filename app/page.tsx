@@ -2122,19 +2122,41 @@ export default function HomePage() {
     if (page === "سجل العمليات" && !isPrivilegedPageUser) return false;
     const hrmsTab = HRMS_NAVIGATION_PAGE_TABS[page];
     if (hrmsTab) {
-      const explicitUserPage = auth.user.pages?.[page];
+      const userPages = auth.user.pages;
+      const explicitUserPage = userPages?.[page];
       if (typeof explicitUserPage === "boolean") return explicitUserPage;
-      const explicitRolePage = roleDefinition?.pages?.[page];
+      const legacyUserHrms = userPages?.["نظام إدارة الموارد البشرية (HRMS)"];
+      if (legacyUserHrms === false) return false;
+      if (userPages && legacyUserHrms === undefined) return false;
+      const rolePages = roleDefinition?.pages;
+      const explicitRolePage = rolePages?.[page];
       if (typeof explicitRolePage === "boolean") return explicitRolePage;
-      if (auth.user.pages?.["نظام إدارة الموارد البشرية (HRMS)"] === false) return false;
-      const canViewHRMS = isPrivilegedPageUser || !pageRoleAccess || hasModulePermission(snapshot, pageRoleAccess, "الموارد البشرية", "view");
-      const canViewPayroll = isPrivilegedPageUser || !pageRoleAccess || hasModulePermission(snapshot, pageRoleAccess, "المرتبات", "view");
+      const legacyRoleHrms = rolePages?.["نظام إدارة الموارد البشرية (HRMS)"];
+      if (legacyRoleHrms === false) return false;
+      if (rolePages && legacyRoleHrms === undefined &&
+          HRMS_NAVIGATION_PAGES.some(target => typeof rolePages[target] === "boolean")) return false;
+      const canViewHRMS = isPrivilegedPageUser || legacyUserHrms === true || legacyRoleHrms === true ||
+        !pageRoleAccess || hasModulePermission(snapshot, pageRoleAccess, "الموارد البشرية", "view");
+      const canViewPayroll = isPrivilegedPageUser || !pageRoleAccess ||
+        hasModulePermission(snapshot, pageRoleAccess, "المرتبات", "view");
       const roleName = String(auth.user.role || "").trim().toLowerCase();
       return getAllowedHRMSTabs(Object.values(HRMS_NAVIGATION_PAGE_TABS), {
         canViewHRMS,
         canViewPayroll,
         employeeSelfService: roleName === "موظف" || roleName === "employee"
       }).includes(hrmsTab);
+    }
+    const financeNavigationPage = MENU["الخزينة والمالية"].includes(page);
+    if (financeNavigationPage) {
+      const explicitUserPage = auth.user.pages?.[page];
+      if (typeof explicitUserPage === "boolean") return explicitUserPage;
+      const legacyUserFinance = auth.user.pages?.["الخزينة والمالية"];
+      if (typeof legacyUserFinance === "boolean") return legacyUserFinance;
+      if (auth.user.pages) return false;
+      const explicitRolePage = roleDefinition?.pages?.[page];
+      if (typeof explicitRolePage === "boolean") return explicitRolePage;
+      const legacyRoleFinance = roleDefinition?.pages?.["الخزينة والمالية"];
+      if (typeof legacyRoleFinance === "boolean") return legacyRoleFinance;
     }
     if (page === "الخزينة والمالية") {
       if (auth.user.pages) {
