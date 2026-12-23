@@ -460,7 +460,7 @@ export default function BusinessSystemsScreen({ page, snapshot, onCommit, onNavi
     ] : [{ label: "الأصناف والخدمات", page: "المنتجات", description: "إدارة الخدمات والبنود التي يتم بيعها أو تحصيلها." }]),
     ...(procurementManagementKeys.has(selected.key) ? [
       { label: "الموردون والمشتريات", page: "العملاء والموردون", description: "إدارة الموردين وأرصدتهم ومتابعة المشتريات." },
-      { label: "إضافة مورد", page: "إضافة مورد", description: "تسجيل مورد جديد وبياناته التجارية والمالية." },
+      { label: "الموردون", page: "الموردون", description: "عرض الموردين وإضافة مورد جديد من نفس الصفحة." },
       { label: "المشتريات", page: "المشتريات", description: "فواتير الشراء والمرتجعات وأوامر الشراء." }
     ] : []),
     { label: "المالية والمصروفات", page: "المالية والمحاسبة", description: "متابعة الحسابات والمصروفات والقيود المالية." },
