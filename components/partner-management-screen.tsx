@@ -91,7 +91,7 @@ function Table({ headers, children }: { headers: string[]; children: ReactNode }
 
 export function PartnerManagementScreen({ snapshot, selectedBranchId, username, onCommit }: Props) {
   const currencyCode = String(snapshot.systemSettings.preferences?.baseCurrency || "EGP");
-  const money = (value: number) => money(value, currencyCode);
+  const money = (value: number) => formatMoney(value, currencyCode);
   const activeBranches = snapshot.branches.filter((branch) => !branch.off);
   const visibleBranches = activeBranches.filter((branch) => !selectedBranchId || branch.id === selectedBranchId);
   const visiblePartners = snapshot.businessPartners.filter((partner) => !selectedBranchId || partner.branchId === selectedBranchId);
@@ -374,7 +374,7 @@ function whatsappPhone(phone: string, country: string): string {
 
 export function CustomerDebtWhatsAppScreen({ snapshot, selectedBranchId }: Pick<Props, "snapshot" | "selectedBranchId">) {
   const currencyCode = String(snapshot.systemSettings.preferences?.baseCurrency || "EGP");
-  const money = (value: number) => money(value, currencyCode);
+  const money = (value: number) => formatMoney(value, currencyCode);
   const [search, setSearch] = useState("");
   const branch = snapshot.branches.find((entry) => entry.id === selectedBranchId) || snapshot.branches.find((entry) => entry.primary) || snapshot.branches[0];
   const dueAmountOf = (party: ShopSnapshot["parties"][number]) =>
