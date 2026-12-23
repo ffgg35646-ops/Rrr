@@ -110,7 +110,9 @@ test("all financial screens and shared invoices use the selected currency label"
   assert.match(operationsCenter, /formatMoney\\(value, currencyCode\\)/);
   assert.match(publicInvoice, /formatMoney\\(value,invoice\\?\\.currencyCode\\|\\|"EGP"\\)/);
   assert.match(invoiceShareRoute, /currencyCode,/);
-  assert.match(publicInvoiceRoute, /currencyCode: 1/);
+  assert.match(publicInvoiceRoute, /storeId: 1/);
+  assert.match(publicInvoiceRoute, /snapshot\.systemSettings\?\.preferences\?\.baseCurrency/);
+  assert.match(publicInvoiceRoute, /savedCurrencyCode \|\| "EGP"/);
 });
 
 test("unsupported locale controls are not presented as working settings", () => {
