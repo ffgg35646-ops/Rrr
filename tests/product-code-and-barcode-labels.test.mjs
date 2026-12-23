@@ -21,3 +21,25 @@ test("barcode label screen creates and saves a missing barcode from the selected
   assert.ok(screen.includes('const barcode = variantId ? (variant?.bar || "") : (item?.bar || "")'));
   assert.ok(screen.includes("الخدمات لا تحتاج إلى باركود مخزني"));
 });
+
+
+test("product form starts with equally sized name, description, categories and image fields", () => {
+  const start = workspace.indexOf('<form className="erp-form-grid erp-product-form"');
+  const end = workspace.indexOf('      </ErpModal>', start);
+  assert.ok(start >= 0 && end > start, "product form should exist");
+  const form = workspace.slice(start, end);
+  const labels = ["اسم المنتج", "الوصف", "الأقسام", "صورة المنتج"];
+  const positions = labels.map(label => form.indexOf('label="' + label + '"'));
+  assert.ok(positions.every(position => position >= 0), "all four requested fields should exist");
+  assert.deepEqual([...positions].sort((a, b) => a - b), positions, "requested fields should appear in the requested order");
+  assert.match(form, /className="erp-product-primary-fields"/);
+  assert.match(form, /className="erp-product-description"/);
+  assert.match(form, /className="erp-product-image-input"/);
+});
+
+test("product form no longer exposes the sizes, colors and models editor and leaves barcode optional", () => {
+  assert.doesNotMatch(workspace, /المقاسات والألوان والموديلات/);
+  assert.doesNotMatch(workspace, /const addVariant =/);
+  assert.match(workspace, /باركود المصنع \\(اختياري\\)/);
+  assert.doesNotMatch(workspace, /form\\.kind !== "service" && !\\(form\\.variants \\|\\| \\[\\]\\)\\.length/);
+});
