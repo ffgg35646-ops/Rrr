@@ -460,7 +460,7 @@ test("wallet payment method routes customer receipts to the wallet ledger and re
   invalid.systemSettings.preferences.paymentMethods = [
     { id: "wrong-method", name: "محفظة خاطئة", accountType: "الحسابات البنكية", treasuryId: "wallet-receipts" }
   ];
-  assert.throws(() => applyShopOperation(invalid, operation("wallet-wrong-type", "voucher.create", {
+  assert.throws(() => applyShopOperation(invalid, operation("voucher.create", {
     voucher: {
       id: "wallet-wrong", code: "26-1-WALLET-X", type: "قبض من عميل",
       partyId: "payment-customer", parts: [0, 0, 10],
