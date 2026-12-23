@@ -10,6 +10,7 @@ type Row = HRMSRecord;
 type HRData = { employees:Row[]; attendance:Row[]; leaves:Row[]; payroll:Row[]; loans:Row[]; shifts:Row[]; rewards:Row[]; applicants:Row[]; evaluations:Row[]; contracts:Row[]; [key:string]:Row[] };
 const empty:HRData={employees:[],attendance:[],leaves:[],payroll:[],loans:[],shifts:[],rewards:[],applicants:[],evaluations:[],contracts:[]};
 const tabs=["السلف والقروض","الإجازات","مسيرات الرواتب","العقود","لوحة HRMS","الموظفون","الحضور والانصراف","المرتبات","الورديات","الجزاءات والمكافآت","التوظيف","التقييمات","التقارير"];
+const HR_TAB_ICONS:Record<string,string>={"لوحة HRMS":"⌂","التقارير":"▤","الموظفون":"♙","العقود":"▣","التوظيف":"＋","التقييمات":"★","الحضور والانصراف":"◷","الإجازات":"♡","الورديات":"◴","المرتبات":"＄","مسيرات الرواتب":"≡","السلف والقروض":"↗","الجزاءات والمكافآت":"✦"};
 const tabDescriptions:Record<string,string>={
  "لوحة HRMS":"ملخص أداء الموارد البشرية ومؤشرات الموظفين والطلبات.",
  "الموظفون":"ملفات العاملين والبيانات الوظيفية والفروع والرواتب الأساسية.",
@@ -42,7 +43,7 @@ const makeId=()=>typeof crypto!=="undefined"&&"randomUUID"in crypto?crypto.rando
 export default function HrmsScreen({snapshot,onCommit,userRole,username,authSession,initialTab}:{snapshot:ShopSnapshot;onCommit:(type:string,payload:Record<string,unknown>)=>Promise<void>;userRole:string;username:string;authSession?:AuthSession;initialTab?:string}) {
  const money=(value:number)=>formatMoneyBase(value,String(snapshot.systemSettings.preferences?.baseCurrency||"EGP"));
  const hr=(snapshot.hrms||empty) as HRData;
- const [tab,setTab]=useState(tabs[0]); const [form,setForm]=useState<Record<string,string>>({});
+ const [tab]=useState(tabs.includes(initialTab || "") ? String(initialTab) : "لوحة HRMS"); const [form,setForm]=useState<Record<string,string>>({});
  const [message,setMessage]=useState(""); const [busy,setBusy]=useState(false);
  const [attachments,setAttachments]=useState<Array<{name:string;type:string;size:number;dataUrl:string}>>([]);
  const addAttachments=async(files:FileList|null)=>{const selected=Array.from(files||[]);if(!selected.length)return;if(selected.some(file=>file.size>512*1024)||attachments.reduce((sum,file)=>sum+file.size,0)+selected.reduce((sum,file)=>sum+file.size,0)>1024*1024){setMessage("الحد الأقصى للمرفق 512 كيلوبايت وإجمالي مرفقات النموذج 1 ميجابايت.");return;}try{const loaded=await Promise.all(selected.map(file=>new Promise<{name:string;type:string;size:number;dataUrl:string}>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve({name:file.name,type:file.type||"application/octet-stream",size:file.size,dataUrl:String(reader.result||"")});reader.onerror=()=>reject(new Error("تعذر قراءة أحد المرفقات."));reader.readAsDataURL(file);})));setAttachments(old=>[...old,...loaded]);}catch(error){setMessage(getUserFacingError(error,"تعذر قراءة المرفقات."));}};
@@ -160,8 +161,8 @@ export default function HrmsScreen({snapshot,onCommit,userRole,username,authSess
   "السلف والقروض":visibleRows("loans").length,
   "الجزاءات والمكافآت":visibleRows("rewards").length
  };
- const currentHrGroup=HR_TAB_GROUPS.find(([, , groupTabs])=>groupTabs.includes(tab))?.[0]||"الموارد البشرية";
- const currentHrIcon=HR_TAB_MARKS[tab]||"•";
+ const currentHrGroup="الموارد البشرية";
+ const currentHrIcon=HR_TAB_ICONS[tab]||"•";
  const pageHeader=(title:string,subtitle:string)=><header className="hrms-section-heading">
   <div className="hrms-section-heading-main">
    <span className="hrms-section-heading-icon" aria-hidden="true">{currentHrIcon}</span>
