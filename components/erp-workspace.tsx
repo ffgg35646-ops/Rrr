@@ -45,6 +45,7 @@ type Props = {
   onNavigate?: (page: string) => void;
   allowedSystemKeys?: string[];
   allowedPages?: string[];
+  financeAllowedPages?: string[];
   textOverrides?: Record<string, string>;
   onLoadAudit?: () => Promise<AuditLogEntry[]>;
 };
@@ -168,6 +169,20 @@ const FINANCE_WORKSPACE_LINKS: Array<[string, string]> = [
   ["الشركاء", "الشركاء"],
   ["الورديات", "الورديات"]
 ];
+const FINANCE_WORKSPACE_GROUPS:Array<[string,string,Array<[string,string]>]>=[
+ ["المعاملات والحسابات","القيود اليومية وشجرة الحسابات وكشوف الأرصدة.",[
+  ["المالية والمحاسبة","المعاملات"],["الحسابات","شجرة الحسابات"],["كشف حساب تفصيلي","كشف الحساب"],["الرصيد الافتتاحي","الأرصدة الافتتاحية"]
+ ]],
+ ["الخزائن ووسائل الدفع","إدارة النقدية والبنوك والمحافظ والتحويلات والشيكات.",[
+  ["الخزينة","الخزينة"],["البنوك","البنوك"],["المحافظ","المحافظ"],["التحويلات المالية","التحويلات"],["الشيكات","الشيكات"],["المطابقة البنكية","المطابقة البنكية"],["تقارير البنوك","تقارير البنوك"]
+ ]],
+ ["التحصيل والمصروفات","سندات القبض والصرف والمدفوعات والإيرادات والمصروفات.",[
+  ["السداد","سداد الموردين"],["إضافة عملية دفع عميل","سندات العملاء"],["المصروفات والإيرادات","المصروفات والإيرادات"],["الورديات","الورديات"]
+ ]],
+ ["الأطراف والشركاء","متابعة الحسابات والحركات المالية الخاصة بالشركاء.",[
+  ["الشركاء","الشركاء"]
+ ]]
+];
 
 function FinanceWorkspaceFrame({ title, activePage, onNavigate, allowedPages, children }: {
   title: string;
@@ -176,27 +191,33 @@ function FinanceWorkspaceFrame({ title, activePage, onNavigate, allowedPages, ch
   allowedPages?: string[];
   children: ReactNode;
 }) {
-  const links = FINANCE_WORKSPACE_LINKS.filter(([target]) =>
-    !allowedPages?.length || allowedPages.includes(target) || target === activePage
-  );
-  return <section className="rrr-finance-workspace" aria-label="مساحة العمل المالية">
+  const isAllowed=(target:string)=>allowedPages===undefined||allowedPages.includes(target)||target===activePage;
+  const visibleGroups=FINANCE_WORKSPACE_GROUPS.map(([group,description,items])=>({
+    group,description,items:items.filter(([target])=>isAllowed(target))
+  })).filter(entry=>entry.items.length>0);
+  return <section className="rrr-finance-workspace" aria-label="مساحة عمل الخزينة والمالية">
     <header className="rrr-finance-workspace-header">
       <div>
-        <span>الإدارة المالية والمحاسبية</span>
+        <span>مركز الإدارة المالية</span>
         <h2>{title}</h2>
-        <p>واجهة موحدة للمعاملات والخزائن والحسابات والتقارير المالية.</p>
+        <p>كل أعمال الخزينة والمحاسبة والتحصيل والبنوك في مساحة واحدة. اختر القسم المطلوب لعرضه هنا دون مغادرة الصفحة.</p>
       </div>
-      <div className="rrr-finance-workspace-mark" aria-hidden="true">ج.م</div>
+      <div className="rrr-finance-workspace-mark" aria-hidden="true">FIN</div>
     </header>
-    <nav className="rrr-finance-workspace-nav" aria-label="صفحات المالية">
-      {links.map(([target, label]) => <button
-        key={target}
-        type="button"
-        className={activePage === target ? "active" : ""}
-        aria-current={activePage === target ? "page" : undefined}
-        onClick={() => onNavigate?.(target)}
-        disabled={!onNavigate}
-      >{label}</button>)}
+    <nav className="rrr-finance-workspace-nav" aria-label="أقسام الخزينة والمالية">
+      {visibleGroups.map(({group,description,items})=><section className="rrr-finance-workspace-group" key={group}>
+        <header><b>{group}</b><small>{description}</small></header>
+        <div className="rrr-finance-workspace-group-links">
+          {items.map(([target,label])=><button
+            key={target}
+            type="button"
+            className={activePage===target?"active":""}
+            aria-current={activePage===target?"page":undefined}
+            onClick={()=>onNavigate?.(target)}
+          ><span aria-hidden="true">{activePage===target?"●":"›"}</span>{label}</button>)}
+        </div>
+      </section>)}
+      {!visibleGroups.length&&<div className="rrr-finance-workspace-empty">لا توجد أقسام مالية متاحة لهذا الحساب. راجع صلاحيات الصفحات مع مدير النظام.</div>}
     </nav>
     <div className="rrr-finance-workspace-content">{children}</div>
   </section>;
@@ -425,7 +446,11 @@ function BarcodePattern({ value }: { value: string }) {
   </div>;
 }
 
-export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranchId = "", onCommit, userRole, username, authSession, onAuthSessionUpdate, onNavigate, allowedSystemKeys, allowedPages, textOverrides = {}, onLoadAudit }: Props) {
+export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranchId = "", onCommit, userRole, username, authSession, onAuthSessionUpdate, onNavigate, allowedSystemKeys, allowedPages, financeAllowedPages, textOverrides = {}, onLoadAudit }: Props) {
+  const allFinancePageNames=FINANCE_WORKSPACE_LINKS.map(([target])=>target);
+  const visibleFinancePages=financeAllowedPages===undefined?allFinancePageNames:allFinancePageNames.filter(target=>financeAllowedPages.includes(target));
+  const [financeHubPage,setFinanceHubPage]=useState<string>(()=>visibleFinancePages[0]||"");
+  const activeFinancePage=visibleFinancePages.includes(financeHubPage)?financeHubPage:(visibleFinancePages[0]||"");
   const fallbackPageLabel = usePageText(page);
   const activeBranches = snapshot.branches.filter((branch) => !branch.off);
   const activeItems = snapshot.items.filter((item) => !item.off);
@@ -8184,66 +8209,68 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
   const Stable = stableScreensRef.current!;
 
   function PageContent() {
-    if (page === "نظام الكاشير" || page === "نقاط البيع" || page === "الكاشير") return <Stable.PosScreen />;
-    if (page === "المخزون") return <Stable.InventoryScreen />;
-    if (page === "المالية والمحاسبة") return <Stable.FinanceAccountingScreen />;
-    if (page === "عروض الأسعار") return <Stable.QuotesScreen />;
-    if (page === "إضافة طلب شراء") return <Stable.PurchaseOrderScreen />;
-    if (page === "إضافة فاتورة") return <Stable.InvoiceScreen key="المبيعات" name="المبيعات" accessToken={authSession?.localUser ? (authSession.remoteStaff ? authSession.token : authSession.deviceOwner ? authSession.deviceToken || "" : "") : authSession?.token || authSession?.deviceToken || ""} />;
-    if (page === "المبيعات" || page === "المشتريات" || page === "مرتجع مبيعات" || page === "مرتجع مشتريات") return <Stable.InvoiceScreen name={page} accessToken={authSession?.localUser ? (authSession.remoteStaff ? authSession.token : authSession.deviceOwner ? authSession.deviceToken || "" : "") : authSession?.token || authSession?.deviceToken || ""} />;
-    if (page === "السداد") return <Stable.VoucherScreen />;
-    if (page === "إضافة عملية دفع عميل") return <Stable.CustomerPaymentScreen />;
-    if (page === "المنتجات") return <Stable.ItemsScreen />;
-    if (page === "الموردون") return <Stable.SupplierAddScreen />;
-    if (page === "إضافة مورد") return <Stable.SupplierAddScreen />;
-    if (page === "العملاء") return <Stable.CustomerAddScreen />;
-    if (page === "تحويلات بين الفروع") return <Stable.TransferScreen />;
-    if (page === "مخزون أول المدة") return <Stable.StockScreen mode="opening" />;
-    if (page === "تسوية سريعة") return <Stable.StockScreen mode="set" />;
-    if (page === "التوالف والهالك") return <Stable.StockScreen mode="waste" />;
-    if (page === "الجرد") return <Stable.StockScreen mode="count" />;
-    if (page === "ملصقات الباركود") return <Stable.BarcodeScreen />;
-    if (page === "الخزينة") return <Stable.AccountScreen account={0} name="الخزينة" />;
-    if (page === "البنوك") return <Stable.AccountScreen account={1} name="البنك" />;
-    if (page === "المحافظ") return <Stable.AccountScreen account={2} name="المحفظة" />;
-    if (page === "المصروفات والإيرادات") return <Stable.ExpensesScreen />;
-    if (page === "الحسابات" || page === "تقارير الحسابات") return <Stable.AccountReports />;
-    if (page === "كشف حساب تفصيلي") return <Stable.CashLedger />;
-    if (page === "الرصيد الافتتاحي") return <Stable.OpeningBalances />;
-    if (page === "الشيكات") return <Stable.ChecksScreen />;
-    if (page === "تقارير البنوك") return <Stable.BankReports />;
-    if (page === "المطابقة البنكية") return <Stable.BankMatchScreen />;
-    if (page === "التحويلات المالية") return <Stable.MoneyTransferScreen />;
-    if (page === "الشركاء") return <PartnerManagementScreen snapshot={snapshot} selectedBranchId={selectedBranchId} username={username} onCommit={onCommit} />;
-    if (page === "مركز التقارير") return <Stable.ReportsScreen />;
-    if (page === "مركز التنبيهات") return <OperationsCenterScreen mode="alerts" snapshot={snapshot} selectedBranchId={selectedBranchId} />;
-    if (page === "سجل العمليات") return <OperationsCenterScreen mode="audit" snapshot={snapshot} selectedBranchId={selectedBranchId} onLoadAudit={onLoadAudit} />;
-    if (page === "تقارير المبيعات") return <Stable.SalesReportsScreen />;
-    if (page === "نظام إدارة الموارد البشرية (HRMS)") return <HrmsScreen snapshot={snapshot} onCommit={onCommit} userRole={userRole || ""} username={username || ""} authSession={authSession} />;
-    if (page === "إدارة العملاء والصفقات" || page === "المشاريع والمهام") return <ManagementWorkspaces page={page} snapshot={snapshot} onCommit={onCommit} username={username || ""} />;
-    if (page === "الموافقات") return <ApprovalsScreen snapshot={snapshot} onCommit={onCommit} username={username || ""} />;
-    if (page === "المنيو الإلكتروني") return <DigitalCommerceScreen snapshot={snapshot} authSession={authSession} />;
-    if (page === "إدارة نشاط الملابس" || page === "نظام إدارة الملابس") return <CommerceOperationsScreen snapshot={snapshot} onCommit={onCommit} onNavigate={onNavigate || (() => undefined)} viewMode="management" sourceSystem="clothing-commerce" businessLabel="محل الملابس" />;
-    if (page === "نظام الكاشير") return <Stable.PosScreen />;
-    if (BUSINESS_SYSTEM_PAGES.includes(page)) return <BusinessSystemsScreen page={page} snapshot={snapshot} onCommit={onCommit} onNavigate={onNavigate || (() => undefined)} allowedSystemKeys={allowedSystemKeys} textOverrides={textOverrides} />;
-    if (page === "التقارير المالية والموارد البشرية") return <Stable.ExtendedReportsScreen />;
-    if (page === "مركز الاستعلامات") return <Stable.QueryScreen />;
-    if (page === "تقارير المخزون") return <Stable.StockReports />;
-    if (page === "الحسابات الختامية") return <Stable.FinalAccounts />;
-    if (page === "الفروع") return <Stable.BranchesScreen />;
-    if (page === "استيراد وتصدير البيانات") return <DataImportScreen snapshot={snapshot} onCommit={onCommit} />;
-    if (page === "ملاحظاتي") {
+    const contentPage=page==="الخزينة والمالية"?activeFinancePage:page;
+    if(page==="الخزينة والمالية"&&!activeFinancePage) return <Panel title="الخزينة والمالية"><p>لا توجد صفحات مالية مسموحة لهذا الحساب.</p></Panel>;
+    if (contentPage === "نظام الكاشير" || page === "نقاط البيع" || page === "الكاشير") return <Stable.PosScreen />;
+    if (contentPage === "المخزون") return <Stable.InventoryScreen />;
+    if (contentPage === "المالية والمحاسبة") return <Stable.FinanceAccountingScreen />;
+    if (contentPage === "عروض الأسعار") return <Stable.QuotesScreen />;
+    if (contentPage === "إضافة طلب شراء") return <Stable.PurchaseOrderScreen />;
+    if (contentPage === "إضافة فاتورة") return <Stable.InvoiceScreen key="المبيعات" name="المبيعات" accessToken={authSession?.localUser ? (authSession.remoteStaff ? authSession.token : authSession.deviceOwner ? authSession.deviceToken || "" : "") : authSession?.token || authSession?.deviceToken || ""} />;
+    if (contentPage === "المبيعات" || page === "المشتريات" || page === "مرتجع مبيعات" || page === "مرتجع مشتريات") return <Stable.InvoiceScreen name={page} accessToken={authSession?.localUser ? (authSession.remoteStaff ? authSession.token : authSession.deviceOwner ? authSession.deviceToken || "" : "") : authSession?.token || authSession?.deviceToken || ""} />;
+    if (contentPage === "السداد") return <Stable.VoucherScreen />;
+    if (contentPage === "إضافة عملية دفع عميل") return <Stable.CustomerPaymentScreen />;
+    if (contentPage === "المنتجات") return <Stable.ItemsScreen />;
+    if (contentPage === "الموردون") return <Stable.SupplierAddScreen />;
+    if (contentPage === "إضافة مورد") return <Stable.SupplierAddScreen />;
+    if (contentPage === "العملاء") return <Stable.CustomerAddScreen />;
+    if (contentPage === "تحويلات بين الفروع") return <Stable.TransferScreen />;
+    if (contentPage === "مخزون أول المدة") return <Stable.StockScreen mode="opening" />;
+    if (contentPage === "تسوية سريعة") return <Stable.StockScreen mode="set" />;
+    if (contentPage === "التوالف والهالك") return <Stable.StockScreen mode="waste" />;
+    if (contentPage === "الجرد") return <Stable.StockScreen mode="count" />;
+    if (contentPage === "ملصقات الباركود") return <Stable.BarcodeScreen />;
+    if (contentPage === "الخزينة") return <Stable.AccountScreen account={0} name="الخزينة" />;
+    if (contentPage === "البنوك") return <Stable.AccountScreen account={1} name="البنك" />;
+    if (contentPage === "المحافظ") return <Stable.AccountScreen account={2} name="المحفظة" />;
+    if (contentPage === "المصروفات والإيرادات") return <Stable.ExpensesScreen />;
+    if (contentPage === "الحسابات" || page === "تقارير الحسابات") return <Stable.AccountReports />;
+    if (contentPage === "كشف حساب تفصيلي") return <Stable.CashLedger />;
+    if (contentPage === "الرصيد الافتتاحي") return <Stable.OpeningBalances />;
+    if (contentPage === "الشيكات") return <Stable.ChecksScreen />;
+    if (contentPage === "تقارير البنوك") return <Stable.BankReports />;
+    if (contentPage === "المطابقة البنكية") return <Stable.BankMatchScreen />;
+    if (contentPage === "التحويلات المالية") return <Stable.MoneyTransferScreen />;
+    if (contentPage === "الشركاء") return <PartnerManagementScreen snapshot={snapshot} selectedBranchId={selectedBranchId} username={username} onCommit={onCommit} />;
+    if (contentPage === "مركز التقارير") return <Stable.ReportsScreen />;
+    if (contentPage === "مركز التنبيهات") return <OperationsCenterScreen mode="alerts" snapshot={snapshot} selectedBranchId={selectedBranchId} />;
+    if (contentPage === "سجل العمليات") return <OperationsCenterScreen mode="audit" snapshot={snapshot} selectedBranchId={selectedBranchId} onLoadAudit={onLoadAudit} />;
+    if (contentPage === "تقارير المبيعات") return <Stable.SalesReportsScreen />;
+    if (contentPage === "نظام إدارة الموارد البشرية (HRMS)") return <HrmsScreen snapshot={snapshot} onCommit={onCommit} userRole={userRole || ""} username={username || ""} authSession={authSession} />;
+    if (contentPage === "إدارة العملاء والصفقات" || page === "المشاريع والمهام") return <ManagementWorkspaces page={contentPage} snapshot={snapshot} onCommit={onCommit} username={username || ""} />;
+    if (contentPage === "الموافقات") return <ApprovalsScreen snapshot={snapshot} onCommit={onCommit} username={username || ""} />;
+    if (contentPage === "المنيو الإلكتروني") return <DigitalCommerceScreen snapshot={snapshot} authSession={authSession} />;
+    if (contentPage === "إدارة نشاط الملابس" || page === "نظام إدارة الملابس") return <CommerceOperationsScreen snapshot={snapshot} onCommit={onCommit} onNavigate={onNavigate || (() => undefined)} viewMode="management" sourceSystem="clothing-commerce" businessLabel="محل الملابس" />;
+    if (contentPage === "نظام الكاشير") return <Stable.PosScreen />;
+    if (BUSINESS_SYSTEM_PAGES.includes(contentPage)) return <BusinessSystemsScreen page={contentPage} snapshot={snapshot} onCommit={onCommit} onNavigate={onNavigate || (() => undefined)} allowedSystemKeys={allowedSystemKeys} textOverrides={textOverrides} />;
+    if (contentPage === "التقارير المالية والموارد البشرية") return <Stable.ExtendedReportsScreen />;
+    if (contentPage === "مركز الاستعلامات") return <Stable.QueryScreen />;
+    if (contentPage === "تقارير المخزون") return <Stable.StockReports />;
+    if (contentPage === "الحسابات الختامية") return <Stable.FinalAccounts />;
+    if (contentPage === "الفروع") return <Stable.BranchesScreen />;
+    if (contentPage === "استيراد وتصدير البيانات") return <DataImportScreen snapshot={snapshot} onCommit={onCommit} />;
+    if (contentPage === "ملاحظاتي") {
       const noteOwnerId = (authSession?.deviceOwner
         ? authSession.remoteUsername || authSession.user.username
         : authSession?.user.username) || username || "owner";
       return <NotesScreen snapshot={snapshot} ownerId={String(noteOwnerId).trim().toLowerCase()} onCommit={onCommit} />;
     }
-    if (page === "النسخ الاحتياطي") {
+    if (contentPage === "النسخ الاحتياطي") {
       const role = String(userRole || authSession?.user.role || "").trim().toLowerCase();
       if (role !== "admin" && role !== "owner") return <Panel title="النسخ الاحتياطي"><p>النسخ الاحتياطي والاستعادة متاحان لمدير البرنامج أو مالك المؤسسة فقط.</p></Panel>;
       return <LocalBackupScreen session={authSession} />;
     }
-    if (page === "المستخدمين") {
+    if (contentPage === "المستخدمين") {
       if (authSession?.localUser && !authSession.remoteStaff) {
         return userRole === "admin"
           ? <LocalUsersScreen currentRole={userRole} roles={snapshot.systemSettings.roles.map(role => role.name)} branches={activeBranches.map(branch => ({ id: branch.id, n: branch.n }))} employees={snapshot.hrms.employees.map(employee=>({id:employee.id,code:employee.code,name:employee.name,status:employee.status,branchId:employee.branchId}))} />
@@ -8251,28 +8278,29 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       }
       return <SystemAdminScreen snapshot={snapshot} onCommit={onCommit} authToken={authSession?.token} allowedPages={allowedPages} />;
     }
-    if (page === "الإعدادات") return <SystemSettingsScreen snapshot={snapshot} onCommit={onCommit} authSession={authSession} allowedPages={allowedPages} />;
-    if (page === "البائعين") return <Stable.CrudPeopleScreen mode="sellers" />;
-    if (page === "العمولات") return <CommissionManagementScreen snapshot={snapshot} onCommit={onCommit} selectedBranchId={selectedBranchId} username={username} />;
-    if (page === "الورديات") return <Stable.ShiftScreen />;
-    return <Panel title={page}><p className="erp-muted">هذه الشاشة غير مفعّلة بعد.</p></Panel>;
+    if (contentPage === "الإعدادات") return <SystemSettingsScreen snapshot={snapshot} onCommit={onCommit} authSession={authSession} allowedPages={allowedPages} />;
+    if (contentPage === "البائعين") return <Stable.CrudPeopleScreen mode="sellers" />;
+    if (contentPage === "العمولات") return <CommissionManagementScreen snapshot={snapshot} onCommit={onCommit} selectedBranchId={selectedBranchId} username={username} />;
+    if (contentPage === "الورديات") return <Stable.ShiftScreen />;
+    return <Panel title={contentPage}><p className="erp-muted">هذه الشاشة غير مفعّلة بعد.</p></Panel>;
   }
 
   return <PageTextOverridesContext.Provider value={textOverrides}><div className="erp-workspace">
-    <div className="erp-page-title">
+    {page!=="الخزينة والمالية"&&<div className="erp-page-title">
       <div><span>REE ERP</span><h1>{pageLabel || fallbackPageLabel}</h1></div>
       <small>بيانات محدثة من قاعدة المتجر · {new Date().toLocaleDateString("ar-EG")}</small>
-    </div>
+    </div>}
     {(() => {
       const financePages = new Set([
-        "المالية والمحاسبة", "الخزينة", "البنوك", "المحافظ", "المصروفات والإيرادات",
+        "المالية والمحاسبة", "الخزينة والمالية", "الخزينة", "البنوك", "المحافظ", "المصروفات والإيرادات",
         "السداد", "إضافة عملية دفع عميل", "الحسابات", "تقارير الحسابات", "كشف حساب تفصيلي",
         "الرصيد الافتتاحي", "الشيكات", "تقارير البنوك", "المطابقة البنكية", "التحويلات المالية",
         "الشركاء", "الورديات"
       ]);
       const content = PageContent();
+      if(page==="الخزينة والمالية") return <FinanceWorkspaceFrame title={pageLabel||"الخزينة والمالية"} activePage={activeFinancePage} onNavigate={setFinanceHubPage} allowedPages={visibleFinancePages}>{content}</FinanceWorkspaceFrame>;
       return financePages.has(page)
-        ? <FinanceWorkspaceFrame title={pageLabel || page} activePage={page} onNavigate={onNavigate} allowedPages={allowedPages}>{content}</FinanceWorkspaceFrame>
+        ? <FinanceWorkspaceFrame title={pageLabel || page} activePage={page} onNavigate={onNavigate} allowedPages={visibleFinancePages}>{content}</FinanceWorkspaceFrame>
         : content;
     })()}
     {messageBox()}
