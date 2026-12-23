@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import {
   AuthSession, EMPTY_SNAPSHOT, LocalOperation, ShopSnapshot, localDb, type LocalUserRecord
 } from "@/lib/local-db";
-import { applyShopOperation, normaliseSnapshot } from "@/lib/shop-data";
+import { applyShopOperation, normaliseSnapshot, formatMoney } from "@/lib/shop-data";
 import { canApplyOperation, canAccessBranchOperation, hasModulePermission } from "@/lib/access-control";
 import { chunkSyncOperations } from "@/lib/sync-policy";
 import { clearBusinessIdentity } from "@/lib/data-reset-policy";
@@ -146,10 +146,6 @@ type LoginResponse = {
   verificationRequired?: boolean;
 };
 
-function money(value: number) {
-  return Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 2 }) + " ج.م";
-}
-
 function makeId() {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
   return "op-" + Date.now() + "-" + Math.random().toString(16).slice(2);
@@ -197,6 +193,8 @@ export default function HomePage() {
   const [auth, setAuth] = useState<AuthSession | null>(null);
   const [startupReady, setStartupReady] = useState(false);
   const [snapshot, setSnapshot] = useState<ShopSnapshot>(EMPTY_SNAPSHOT);
+  const currencyCode = String(snapshot.systemSettings.preferences?.baseCurrency || "EGP");
+  const money = (value: number) => formatMoney(value, currencyCode);
   const [selectedBranchId, setSelectedBranchId] = useState("");
   const activeBranchOptions = snapshot.branches.filter((branch) => !branch.off);
   const currentRoleKey = String(auth?.user?.role || "").trim().toLowerCase();
