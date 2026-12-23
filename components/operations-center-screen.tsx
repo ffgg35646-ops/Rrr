@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { getItemStock, type ShopSnapshot } from "@/lib/shop-data";
+import { formatMoney, getItemStock, type ShopSnapshot } from "@/lib/shop-data";
 
 export type AuditLogEntry = {
   id: string;
@@ -213,6 +213,8 @@ function getAlerts(snapshot: ShopSnapshot, selectedBranchId?: string): Operation
 }
 
 export default function OperationsCenterScreen({ mode, snapshot, selectedBranchId, onLoadAudit }: Props) {
+  const currencyCode = String(snapshot.systemSettings.preferences?.baseCurrency || "EGP");
+  const money = (value: number) => formatMoney(value, currencyCode);
   const [filter, setFilter] = useState<"الكل" | AlertCategory>("الكل");
   const [auditEvents, setAuditEvents] = useState<AuditLogEntry[]>([]);
   const [auditLoading, setAuditLoading] = useState(false);
