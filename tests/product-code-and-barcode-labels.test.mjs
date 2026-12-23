@@ -3,26 +3,36 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const workspace = readFileSync(new URL("../components/erp-workspace.tsx", import.meta.url), "utf8");
+const barcodeWorkspace = readFileSync(new URL("../components/barcode-label-workspace.tsx", import.meta.url), "utf8");
 
 test("product code field keeps its generated default but allows manual editing", () => {
   assert.ok(workspace.includes('<Field label="كود المنتج (تلقائي ويمكن تعديله)"><TextInput value={form.code} onChange={(e) => set("code", e.target.value)} required />'));
   assert.ok(!workspace.includes('<Field label="كود المنتج (تلقائي)"><TextInput value={form.code} readOnly'));
 });
 
-test("each product, variant and unit barcode has its own print and PDF actions", () => {
-  const start = workspace.indexOf("function BarcodeScreen()");
-  const end = workspace.indexOf("function FinanceAccountingScreen()", start);
-  assert.ok(start >= 0 && end > start, "BarcodeScreen should exist as its own screen");
-  const screen = workspace.slice(start, end);
-  assert.ok(screen.includes('const [barcodeTarget, setBarcodeTarget] = useState("item")'));
-  assert.ok(screen.includes('const barcode = unitId ? (unit?.barcode || "") : variantId ? (variant?.bar || "") : (item?.bar || "")'));
-  assert.ok(screen.includes('value={"variant:" + entry.id}'));
-  assert.ok(screen.includes('value={"unit:" + entry.id}'));
-  assert.ok(screen.includes('run("item.save", { item: itemToSave })'));
-  assert.ok(screen.includes("إنشاء باركود لهذا الاختيار"));
-  assert.ok(screen.includes('printDocument("label")'));
-  assert.ok(screen.includes('saveDocumentPdf({ purpose: "label", fileName: pdfFileName })'));
-  assert.ok(screen.includes("طباعة هذا الباركود"));
-  assert.ok(screen.includes("حفظ PDF لهذا الباركود"));
-  assert.ok(screen.includes("الخدمات لا تحتاج إلى باركود مخزني"));
+test("barcode workspace supports independent item, variant and unit labels with print and PDF actions", () => {
+  assert.ok(workspace.includes("<BarcodeLabelWorkspace"));
+  assert.ok(barcodeWorkspace.includes('target: "item"'));
+  assert.ok(barcodeWorkspace.includes('target: "variant:" + variant.id'));
+  assert.ok(barcodeWorkspace.includes('target: "unit:" + unit.id'));
+  assert.ok(barcodeWorkspace.includes("إضافة للسلة"));
+  assert.ok(barcodeWorkspace.includes("طباعة هذا الباركود"));
+  assert.ok(barcodeWorkspace.includes("حفظ PDF مستقل"));
+  assert.ok(barcodeWorkspace.includes('saveDocumentPdf({ purpose: "label", fileName: "Barcode-" + target.barcode + ".pdf" })'));
+  assert.ok(barcodeWorkspace.includes('printWebDocument("label", getPrintProfile())'));
+  assert.ok(barcodeWorkspace.includes("onCreateBarcode(selectedItem)"));
+});
+
+test("barcode designer provides searchable stock, categories, live preview, basket quantities and field controls", () => {
+  assert.ok(barcodeWorkspace.includes("بحث أو مسح باركود"));
+  assert.ok(barcodeWorkspace.includes('onKeyDown={(event) => { if (event.key === "Enter")'));
+  assert.ok(barcodeWorkspace.includes("كل التصنيفات"));
+  assert.ok(barcodeWorkspace.includes("سلة الطباعة"));
+  assert.ok(barcodeWorkspace.includes("إجمالي الملصقات"));
+  assert.ok(barcodeWorkspace.includes("معاينة حية"));
+  assert.ok(barcodeWorkspace.includes("مصمم الملصق"));
+  assert.ok(barcodeWorkspace.includes("FIELD_ROWS.map"));
+  assert.ok(barcodeWorkspace.includes("barcodeHeight"));
+  assert.ok(barcodeWorkspace.includes('labelDesign: next'));
+  assert.ok(barcodeWorkspace.includes("استعادة الافتراضي"));
 });
