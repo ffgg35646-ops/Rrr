@@ -14,7 +14,7 @@ type DesktopPrintBridge = {
   getPrintQueue?: () => Promise<{ pending: Array<{id:string;printerName:string;purpose:string;queuedAt:string;attempts:number;lastError:string}>; recent: Array<Record<string,unknown>> }>;
   retryPrintJob?: (jobId: string) => Promise<{ok:boolean;error?:string}>;
   removePrintJob?: (jobId: string) => Promise<{ok:boolean;error?:string}>;
-  saveCurrentPagePdf?: () => Promise<{ ok: boolean; canceled?: boolean; error?: string; filePath?: string }>;
+  saveCurrentPagePdf?: (options?: { purpose?: PrintPurpose; fileName?: string; settings?: PrintProfile }) => Promise<{ ok: boolean; canceled?: boolean; error?: string; filePath?: string }>;
   printRaw?: (payload: { printerName?: string; dataBase64: string }) => Promise<{ ok: boolean; error?: string; printerName?: string }>;
 };
 
@@ -32,7 +32,7 @@ export type PrintProfile = {
   paper?: "58" | "80" | "A4"; copies?: string | number; marginTop?: string | number; marginBottom?: string | number; marginLeft?: string | number; marginRight?: string | number; autoPrint?: boolean; preview?: boolean;
   shopName?: string; address?: string; phone?: string; taxNumber?: string; footer?: string; returnPolicy?: string; qrFooter?: boolean; qrFooterContent?: string;
   fontFamily?: string; fontSize?: string | number; rtl?: boolean;
-  drawerAuto?: boolean; drawerManual?: boolean; autoCut?: boolean;
+  drawerAuto?: boolean; drawerManual?: boolean; autoCut?: boolean; purpose?: PrintPurpose;
   labelSize?: "38x25" | "40x25" | "50x25" | "custom"; labelWidth?: string | number; labelHeight?: string | number; labelExpiry?: boolean;
   scaleBarcodeEnabled?: boolean; scaleBarcodePrefix?: string; scaleItemCodeLength?: string | number;
   scaleValueLength?: string | number; scaleValueMode?: "weight" | "price"; scaleValueDecimals?: string | number; labelExpiryDate?: string; isCopy?: boolean;
@@ -113,12 +113,14 @@ export async function printDocument(purpose: PrintPurpose = "a4", options: { doc
   }
 }
 
-export async function saveDocumentPdf(): Promise<void> {
+export async function saveDocumentPdf(options: { purpose?: PrintPurpose; fileName?: string } = {}): Promise<void> {
   const bridge = desktopBridge();
   if (!bridge?.saveCurrentPagePdf) {
     window.print();
     return;
   }
-  const result = await bridge.saveCurrentPagePdf();
+  const purpose = options.purpose || "a4";
+  const settings = { ...getPrintProfile(), purpose };
+  const result = await bridge.saveCurrentPagePdf({ purpose, settings, fileName: options.fileName });
   if (!result.ok && !result.canceled) window.alert(result.error || "تعذر حفظ ملف PDF.");
 }
