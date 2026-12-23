@@ -74,8 +74,12 @@ test("base currency setting changes ERP and invoice currency labels", async () =
   assert.match(model, /export function formatMoney\(value: number, currencyCode = "EGP"\)/);
   assert.match(workspace, /formatMoneyBase\(value, baseCurrencyCode\)/);
   assert.match(invoice, /money\(value, currencyCode\)/);
-  assert.match(settings, /SUPPORTED_CURRENCIES=\[\{code:"EGP",name:"جنيه مصري"/);
+  assert.match(settings, /FALLBACK_CURRENCIES=\[\{code:"EGP",name:"جنيه مصري"/);
+  assert.match(settings, /code:"SYP",name:"ليرة سورية"/);
+  assert.match(settings, /supportedValuesOf\?\.\("currency"\)/);
+  assert.match(settings, /type:"currency"/);
   for (const code of ["SAR", "JOD", "AED", "KWD", "DZD", "MAD", "IQD"]) assert.match(settings, new RegExp(`code:"${code}"`));
+  assert.match(settings, /التغيير يبدّل اسم ورمز العملة المعروضين فقط/);
   assert.match(settings, /tab==="finance"&&<section/);
   assert.match(settings, /العملة الافتراضية للنظام/);
   assert.doesNotMatch(settings, /financeSubTab|currencyModalOpen|إضافة عملة|إعدادات المالية العامة/);
@@ -87,9 +91,14 @@ test("unsupported locale controls are not presented as working settings", () => 
   assert.match(settings, /التواريخ والأوقات تتبع توقيت الجهاز المحلي/);
 });
 
-test("base currency formatting uses the configured currency symbol", () => {
+test("currency changes only replace the displayed label and never convert the amount", () => {
   assert.equal(formatMoney(1234.5, "SAR"), "1,234.5 ر.س");
   assert.equal(formatMoney(1234.5), "1,234.5 ج.م");
+  assert.equal(formatMoney(1234.5, "SYP"), "1,234.5 ل.س");
+  assert.equal(formatMoney(1234.5, "JPY"), "1,234.5 ين ياباني");
+  for (const code of ["EGP", "SYP", "JPY"]) {
+    assert.equal(formatMoney(9876.5, code).split(" ")[0], "9,876.5");
+  }
 });
 
 test("global success and error feedback automatically closes after 12 seconds and resets on new messages", () => {
