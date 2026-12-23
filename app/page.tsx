@@ -274,8 +274,6 @@ export default function HomePage() {
   }, [activePage, activePageStorageKey, restoredActivePageKey]);
   const [expandedMenu, setExpandedMenu] = useState("");
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [renameMode, setRenameMode] = useState(false);
-  const [renameValue, setRenameValue] = useState("");
   const [navSearch, setNavSearch] = useState("");
   const syncInProgressRef = useRef(false);
   const [manualSyncBusy, setManualSyncBusy] = useState(false);
@@ -1855,52 +1853,6 @@ export default function HomePage() {
       setSyncMessage("");
     } else {
       setSyncMessage("");
-    }
-  }
-
-  async function saveName(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (licenseStatus !== "trial" && licenseStatus !== "active") {
-      setLicenseMessage("لا يمكن تنفيذ العمليات قبل تسجيل الجهاز أو تفعيل الترخيص.");
-      return;
-    }
-    const name = renameValue.trim();
-    if (!name) return;
-    const op: LocalOperation = {
-      id: makeId(),
-      type: "rename",
-      name,
-      baseVersion: snapshot.version,
-      createdAt: new Date().toISOString()
-    };
-    const nextSnapshot = { ...snapshot, name };
-    const desktopOffline = Boolean((window as Window & { rrrDesktop?: { offlineOnly?: boolean } }).rrrDesktop?.offlineOnly);
-    if (desktopOffline) {
-      await localDb().kv.put({ key: "snapshot", value: nextSnapshot });
-    } else {
-      await localDb().transaction("rw", localDb().kv, localDb().pending, async () => {
-        await localDb().pending.put(op);
-        await localDb().kv.put({ key: "snapshot", value: nextSnapshot });
-      });
-    }
-    await recordLocalAudit(op.id, op.type, op.createdAt || new Date().toISOString(), { name });
-    setSnapshot(nextSnapshot);
-    setRenameMode(false);
-    await refreshPendingCount();
-    if (auth && syncMode !== "manual" && navigator.onLine && (auth.token || auth.deviceToken)) {
-      if (syncIsOwner) {
-        const sent = await uploadPendingOnly(auth, "automatic");
-        if (sent) {
-          const transferError = await requestCounterpartTransfer(auth);
-          if (transferError) setSyncMessage(transferError);
-        }
-      } else {
-        setSyncMessage("تم حفظ الاسم محليًا. الجهاز المسؤول عن التحديث سيرسل بياناته إلى هذا الجهاز.");
-      }
-    } else if (syncMode === "manual") {
-      setSyncMessage("تم حفظ الاسم محليًا. اضغط زر تحديث الطرف الآخر عند الرغبة في الإرسال.");
-    } else {
-      setSyncMessage("تم حفظ الاسم محليًا وسيتم إرساله عند عودة الاتصال.");
     }
   }
 
