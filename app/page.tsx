@@ -2162,23 +2162,6 @@ export default function HomePage() {
   };
   const domainAllowsPage = (page: string) => page === "ملاحظاتي" || isPrivilegedPageUser || domainPageIds.has("page:" + page) || (pageAliases[page] || []).some(alias => domainPageIds.has("page:" + alias)) || domainPages.some(entry => entry.targetPage === page);
   const canViewActivePage = activePage === "الرئيسية" || (domainAllowsPage(activePage) && roleAllowsPage(activePage));
-  const activeDashboardSystem = platformCatalog.systems.find(system => system.enabled && system.key === auth.user.businessDomainKey);
-  const activeDashboardCards = (activeDashboardSystem?.dashboardCards || []).filter(card =>
-    card.enabled && domainPages.some(page => page.targetPage === card.targetPage) && domainAllowsPage(card.targetPage) && roleAllowsPage(card.targetPage)
-  ).map(card => {
-    const linkedPage = domainPages.find(page => page.targetPage === card.targetPage);
-    const customPageLabel = linkedPage ? activeDomainPageLabels[linkedPage.id]?.trim() : "";
-    const defaultPageLabel = linkedPage?.label || linkedPage?.targetPage;
-    return { ...card, label: customPageLabel && (card.label === defaultPageLabel || card.label === linkedPage?.targetPage) ? customPageLabel : card.label };
-  });
-  const activeDashboardCardGroups = [...new Set(activeDashboardCards.map(card =>
-    domainPages.find(page => page.targetPage === card.targetPage)?.group || "مساحات أخرى"
-  ))].map(group => ({
-    group,
-    items: activeDashboardCards.filter(card =>
-      (domainPages.find(page => page.targetPage === card.targetPage)?.group || "مساحات أخرى") === group
-    )
-  }));
   const groupNames = [...new Set([...platformCatalog.groupOrder, ...Object.keys(MENU), ...domainPages.map(page => page.group)])];
   const navGroups = groupNames.map(group => ({
     group,
@@ -2305,9 +2288,6 @@ export default function HomePage() {
               <button className="top-menu-button" onClick={() => setMobileNavOpen(!mobileNavOpen)} aria-label="القائمة">☰</button>
             </div>
             <div className="topbar-left">
-              <span className="top-icon">♙</span>
-              <span className="top-icon">▣</span>
-              <span className="top-icon">♧</span>
               <span className="trial-chip">✦ تشغيل السيستم</span>
               <span className="database-chip">⌄　البيانات الرئيسية</span>
               <span className={"connection-chip " + (isDesktopApp ? "offline" : isOnline ? "online" : "offline")}>
@@ -2316,6 +2296,20 @@ export default function HomePage() {
               {licenseStatus === "trial" && licenseTrialEndsAt && <span className="pending-chip">تجربة حتى {new Date(licenseTrialEndsAt).toLocaleDateString("ar-EG")}</span>}
               {pendingCount > 0 && <span className="pending-chip">{pendingCount} معلقة</span>}
               <button className="sync-button" onClick={() => syncMode === "manual" ? void manualSync() : setActivePage("مركز المزامنة")} disabled={manualSyncBusy}>↻ <span>{syncMode === "manual" ? (!isOnline ? "طلب التحديث اليدوي" : "تحديث يدوي") : "التلقائي مفعل"}</span></button>
+              <div className="topbar-quick-actions" aria-label="اختصارات سريعة">
+                {domainAllowsPage("ملاحظاتي") && roleAllowsPage("ملاحظاتي") && (
+                  <button type="button" className="topbar-utility-button notes" onClick={() => setActivePage("ملاحظاتي")} title="فتح ملاحظاتي">✎ <span>ملاحظاتي</span></button>
+                )}
+                <details className="topbar-contact-menu">
+                  <summary className="topbar-utility-button contact">☏ <span>تواصل معنا</span></summary>
+                  <div className="topbar-contact-options">
+                    {whatsappNumber && <a href={"https://wa.me/" + whatsappNumber.replace(/\D/g, "")} target="_blank" rel="noopener noreferrer">واتساب</a>}
+                    {facebookUrl && <a href={facebookUrl} target="_blank" rel="noopener noreferrer">فيسبوك</a>}
+                    {!whatsappNumber && !facebookUrl && <span>بيانات التواصل غير متاحة حاليًا.</span>}
+                  </div>
+                </details>
+                <a className="topbar-utility-button download" href="https://github.com/ffgg35646-ops/Rrr/releases/latest/download/RRR-Windows-Portable.exe" target="_blank" rel="noopener noreferrer" title="تحميل نسخة Windows">↓ <span>تحميل البرنامج</span></a>
+              </div>
             </div>
           </header>
 
@@ -2359,114 +2353,14 @@ export default function HomePage() {
                   </div>
                 </section>
                 {(auth.user.businessStoreName || snapshot.businessStoreName) && (
-                  <section className="business-identity-home-card" aria-label="بيانات النشاط" style={{display:"flex",gap:18,flexWrap:"wrap",alignItems:"center",padding:"14px 18px",margin:"0 0 18px",border:"1px solid #e4def1",borderRadius:14,background:"linear-gradient(135deg,#fff 0%,#f8f5ff 100%)"}}>
+                  <section className="business-identity-home-card" aria-label="بيانات النشاط" style={{display:"flex",gap:16,flexWrap:"wrap",alignItems:"center",padding:"0 2px",margin:"-8px 0 8px",border:0,borderRadius:0,background:"transparent"}}>
                     <div style={{display:"grid",gap:4}}><small style={{color:"#77718a",fontSize:11}}>{platformCatalog.systems.find(system=>system.key===auth.user.businessDomainKey)?.businessNameLabel || platformCatalog.customDomains.find(domain=>domain.name===auth.user.businessDomainName)?.businessNameLabel || "اسم النشاط"}</small><strong style={{fontSize:17,color:"#39246f"}}>{auth.user.businessStoreName || snapshot.businessStoreName}</strong></div>
                     {(auth.user.businessSpecialization || snapshot.businessSpecialization) && <div style={{display:"grid",gap:4}}><small style={{color:"#77718a",fontSize:11}}>{platformCatalog.systems.find(system=>system.key===auth.user.businessDomainKey)?.businessSpecializationLabel || platformCatalog.customDomains.find(domain=>domain.name===auth.user.businessDomainName)?.businessSpecializationLabel || "التخصص"}</small><strong style={{fontSize:15,color:"#39246f"}}>{auth.user.businessSpecialization || snapshot.businessSpecialization}</strong></div>}
                   </section>
                 )}
 
-                <div className="homepage-utility-cards">
-                <section className="support-contact-card" aria-label="التواصل مع الدعم">
-                    <div className="support-contact-copy">
-                      <strong>تواصل معنا</strong>
-                      <span>نحن هنا لمساعدتك — اختر وسيلة التواصل المناسبة.</span>
-                    </div>
-                    <div className="support-contact-actions">
-                      {whatsappNumber && (
-                        <a
-                          className="support-contact-icon whatsapp"
-                          href={"https://wa.me/" + whatsappNumber.replace(/\D/g, "")}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          aria-label="التواصل عبر واتساب"
-                          title="واتساب"
-                        >
-                          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 3.5A11.8 11.8 0 0 0 12.1 0C5.6 0 .3 5.3.3 11.8c0 2.1.6 4.1 1.6 5.9L0 24l6.5-1.7c1.7.9 3.6 1.4 5.6 1.4h.1c6.5 0 11.8-5.3 11.8-11.8 0-3.2-1.2-6.1-3.5-8.4ZM12.1 21.7h-.1c-1.7 0-3.4-.5-4.8-1.3l-.4-.2-3.9 1 1-3.8-.3-.4a9.7 9.7 0 0 1-1.5-5.2c0-5.4 4.5-9.8 9.9-9.8 2.6 0 5.1 1 6.9 2.9a9.7 9.7 0 0 1 2.9 6.9c0 5.4-4.4 9.9-9.7 9.9Z"/></svg>
-                        </a>
-                      )}
-                      {facebookUrl && (
-                        <a
-                          className="support-contact-icon facebook"
-                          href={facebookUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          aria-label="فتح صفحة فيسبوك"
-                          title="فيسبوك"
-                        >
-                          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M24 12.073C24 5.405 18.627 0 12 0S0 5.405 0 12.073C0 18.1 4.388 23.093 10.125 24v-8.437H7.078v-3.49h3.047V9.413c0-3.025 1.792-4.697 4.533-4.697 1.312 0 2.686.236 2.686.236v2.97h-1.513c-1.49 0-1.956.93-1.956 1.886v2.265h3.328l-.532 3.49h-2.796V24C19.612 23.093 24 18.1 24 12.073Z"/></svg>
-                        </a>
-                      )}
-                    </div>
-                    {!whatsappNumber && !facebookUrl && (
-                      <span className="support-contact-unavailable">بيانات التواصل غير متاحة حاليًا.</span>
-                    )}
-                  </section>
-
-                  <a
-                    className="dashboard-download-link"
-                    href="https://github.com/ffgg35646-ops/Rrr/releases/latest/download/RRR-Windows-Portable.exe"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label="تحميل نسخة Windows المحمولة من برنامج السيستم"
-                  >
-                    <span className="dashboard-download-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3v11m0 0 4-4m-4 4-4-4M4 17v3h16v-3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg></span>
-                    <span className="dashboard-download-copy">
-                      <strong>تحميل البرنامج</strong>
-                      <small>نسخة Windows المحمولة — تشغيل مباشر دون تثبيت</small>
-                    </span>
-                  </a>
-                {domainAllowsPage("ملاحظاتي") && roleAllowsPage("ملاحظاتي") && (
-                  <button
-                    type="button"
-                    className="dashboard-notes-card"
-                    onClick={() => setActivePage("ملاحظاتي")}
-                    aria-label="فتح ملاحظاتي"
-                  >
-                    <span className="dashboard-notes-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M7 3.75h7l4 4V20a.75.75 0 0 1-.75.75h-10.5A.75.75 0 0 1 6 20V4.5a.75.75 0 0 1 .75-.75Z" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"/><path d="M14 4v4h4M9 13h6M9 16.5h6" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"/></svg></span>
-                    <span className="dashboard-notes-copy">
-                      <strong>ملاحظاتي</strong>
-                      <small>افتح ملاحظاتك وسجّل أفكارك ومتابعاتك بسرعة</small>
-                    </span>
-                  </button>
-                )}
-                </div>
-
-                <section className="dashboard-launcher" aria-label="مساحات العمل">
-                  <header className="dashboard-launcher-heading">
-                    <div>
-                      <span>تنقّل سريع</span>
-                      <h2>مساحات العمل</h2>
-                      <p>اختصارات مرتبة حسب طبيعة كل جزء في السيستم.</p>
-                    </div>
-                    <small>{activeDashboardCards.length} صفحة متاحة</small>
-                  </header>
-                  {activeDashboardCardGroups.length ? (
-                    <div className="dashboard-launcher-groups">
-                      {activeDashboardCardGroups.map(group => (
-                        <section className="dashboard-launcher-group" key={group.group}>
-                          <div className="dashboard-launcher-group-heading">
-                            <b>{group.group}</b>
-                            <span>{group.items.length}</span>
-                          </div>
-                          <div className="dashboard-launcher-links">
-                            {group.items.map(card => (
-                              <button key={card.id} type="button" className="dashboard-launcher-link" onClick={() => setActivePage(card.targetPage)} aria-label={card.label}>
-                                <span className="dashboard-launcher-icon" aria-hidden="true">{card.icon || "▣"}</span>
-                                <span className="dashboard-launcher-label">{card.label}</span>
-                                <span className="dashboard-launcher-arrow" aria-hidden="true">←</span>
-                              </button>
-                            ))}
-                          </div>
-                        </section>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="dashboard-cards-empty">لا توجد اختصارات متاحة لهذا النشاط حاليًا.</p>
-                  )}
-                </section>
-
-                <section className="dashboard-section">
-                  <div className="section-heading"><b>البيع والشراء</b><span /></div>
+                <section className="dashboard-section dashboard-top-metrics">
+                  <div className="section-heading"><b>ملخص النشاط</b><span /></div>
                   <div className="stats metric-grid metric-ledger">
                     {[
                       { label: "مبيعات اليوم", tag: "اليوم", value: snapshot.week[6] || 0, icon: "▱", color: "emerald", note: "إجمالي فواتير اليوم" },
@@ -2485,21 +2379,7 @@ export default function HomePage() {
                   </div>
                 </section>
 
-                <section className="dashboard-section">
-                  <div className="section-heading"><b>الخزينة والمالية</b><span /></div>
-                  <div className="stats finance-grid finance-ledger">
-                    {snapshot.balances.map((value, index) => (
-                      <article className={"finance-card " + ["cash", "bank", "wallet"][index]} key={ACCOUNT_NAMES[index]}>
-                        <div className="finance-top"><span>رصيد</span><i>{["▣", "⌂", "▤"][index]}</i></div>
-                        <small>أرصدة {ACCOUNT_NAMES[index]}</small>
-                        <b>{money(value)}</b>
-                        <span className="finance-footer">الرصيد المتاح حاليًا</span>
-                      </article>
-                    ))}
-                  </div>
-                </section>
-
-                <div className="two-col dashboard-bottom">
+                <div className="dashboard-overview-grid">
                   <section className="panel chart-panel">
                     <div className="panel-heading"><h2>مبيعات آخر 7 أيام</h2><span>ملخص أسبوعي</span></div>
                     <div className="chart">
@@ -2523,13 +2403,28 @@ export default function HomePage() {
                       <div className="follow-line"><span className="warn-text">منتجات تحت حد الطلب</span><b className="warn-text">{snapshot.lowStockCount}</b></div>
                     </div>
                   </section>
+                  <section className="panel accounts-summary-panel">
+                    <div className="panel-heading"><h2>ملخص الحسابات</h2><span>توزيع الأرصدة الحالية</span></div>
+                    <div className="account-balance-lines">
+                      {snapshot.balances.map((value, index) => {
+                        const percentage = total > 0 ? Math.min(100, Math.max(0, Math.round((Number(value) / total) * 100))) : 0;
+                        return (
+                          <div className="account-balance-line" key={ACCOUNT_NAMES[index] || ("account-" + index)}>
+                            <div className="account-balance-meta"><span>{ACCOUNT_NAMES[index] || "حساب إضافي"}</span><b>{money(value)}</b></div>
+                            <div className="account-balance-track"><i style={{ width: percentage + "%" }} /></div>
+                            <small>{percentage}% من إجمالي السيولة</small>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </section>
                 </div>
 
                 <section className="panel recent-panel">
                   <div className="panel-heading"><h2>آخر العمليات</h2><span>أحدث الحركات المسجلة</span></div>
                   <div className="table-wrap">
                     <table>
-                      <thead><tr><th>النوع</th><th>البيان</th><th>الحساب</th><th>المبلغ</th></tr></thead>
+                      <thead><tr><th>النوع</th><th>البيان</th><th>الحساب</th><th>المبلغ</th><th>التاريخ والوقت</th></tr></thead>
                       <tbody>
                         {snapshot.transactions.length ? snapshot.transactions.slice(0, 12).map((item) => (
                           <tr key={item.id}>
@@ -2537,8 +2432,9 @@ export default function HomePage() {
                             <td>{item.note}</td>
                             <td>{ACCOUNT_NAMES[item.account] || "—"}</td>
                             <td>{money(item.amount)}</td>
+                            <td dir="ltr">{item.createdAt ? new Date(item.createdAt).toLocaleString("ar-EG") : "—"}</td>
                           </tr>
-                        )) : <tr><td colSpan={4} className="empty-state">لا توجد عمليات مسجلة.</td></tr>}
+                        )) : <tr><td colSpan={5} className="empty-state">لا توجد عمليات مسجلة.</td></tr>}
                       </tbody>
                     </table>
                   </div>
