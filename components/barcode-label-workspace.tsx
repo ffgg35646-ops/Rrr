@@ -35,7 +35,6 @@ type Props = {
   onCreateBarcode: (item: ShopItem) => Promise<boolean>;
 };
 
-const DESIGN_KEY = "labelDesign";
 const DEFAULT_DESIGN: LabelDesign = {
   fields: {
     company: { visible: false, fontSize: 9, align: "center", bold: true },
@@ -63,7 +62,7 @@ const FIELD_ROWS: Array<{ key: FieldKey; label: string }> = [
 
 function normalizeDesign(value: unknown): LabelDesign {
   const source = value && typeof value === "object" ? value as Partial<LabelDesign> : {};
-  const sourceFields = source.fields && typeof source.fields === "object" ? source.fields : {};
+  const sourceFields = (source.fields && typeof source.fields === "object" ? source.fields : {}) as Partial<Record<FieldKey, Partial<FieldConfig>>>;
   const fields = { ...DEFAULT_DESIGN.fields };
   for (const key of Object.keys(fields) as FieldKey[]) {
     const candidate = sourceFields[key];
