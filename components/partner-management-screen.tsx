@@ -99,6 +99,7 @@ export function PartnerManagementScreen({ snapshot, selectedBranchId, username, 
   const [notes, setNotes] = useState("");
   const [editingId, setEditingId] = useState("");
   const [partnerFormOpen, setPartnerFormOpen] = useState(false);
+  const [movementFormOpen, setMovementFormOpen] = useState(false);
   const [partnerId, setPartnerId] = useState("");
   const [kind, setKind] = useState<PartnerKind>("بضاعة صادرة");
   const [movementDate, setMovementDate] = useState(today());
@@ -193,6 +194,7 @@ export function PartnerManagementScreen({ snapshot, selectedBranchId, username, 
       });
       setAmount(""); setLines([]); setNote(""); setFiles([]); setItemId(""); setVariantId(""); setSupplierPartyId(""); setSupplierInvoiceRef(""); setMovementDate(today());
       setMessage("تم حفظ الحركة وتحديث سجل الشريك والمخزون/الحساب المالي.");
+      setMovementFormOpen(false);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "تعذر حفظ حركة الشريك.");
     } finally { setBusy(false); }
@@ -227,7 +229,13 @@ export function PartnerManagementScreen({ snapshot, selectedBranchId, username, 
     </ErpModal>}
 
     <section style={panelStyle()}>
-      <h3 style={{ margin: "0 0 12px", fontSize: 16 }}>تسجيل حركة بضاعة أو أموال</h3>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+        <div><h3 style={{ margin: "0 0 4px", fontSize: 16 }}>حركات البضاعة والأموال</h3><p style={{ margin: 0, color: "#6b7280", fontSize: 12 }}>سجّل حركة جديدة لتحديث كشف الشريك والمخزون أو الحساب المالي.</p></div>
+        <button style={buttonStyle} type="button" onClick={() => { setMovementFormOpen(true); setMessage(""); }}>＋ تسجيل حركة</button>
+      </div>
+    </section>
+    {movementFormOpen && <ErpModal title="تسجيل حركة بضاعة أو أموال" description="اختر نوع الحركة وأدخل تفاصيل البضاعة أو المبلغ ثم احفظ." onClose={() => setMovementFormOpen(false)} wide>
+      <section style={{ display: "grid", gap: 12 }}>
       <form onSubmit={saveMovement} style={{ display: "grid", gap: 12 }}>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))", gap: 12 }}>
           <Field label="الشريك"><select style={inputStyle} value={partnerId} onChange={(event) => setPartnerId(event.target.value)} required>
@@ -290,7 +298,8 @@ export function PartnerManagementScreen({ snapshot, selectedBranchId, username, 
         </Field>
         <div><button style={buttonStyle} type="submit" disabled={busy}>{busy ? "جارٍ الحفظ..." : "حفظ الحركة وتحديث الأرصدة"}</button></div>
       </form>
-    </section>
+      </section>
+    </ErpModal>}
 
     {message && <p role="status" style={{ ...panelStyle(), color: message.startsWith("تم") ? "#167447" : "#a33" }}>{message}</p>}
 
