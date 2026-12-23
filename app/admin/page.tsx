@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import SystemLogo from "@/components/system-logo";
-import { DEFAULT_PLATFORM_CATALOG, PAGE_GROUPS, removeCustomSystem, removePageFromEverywhere, removePageFromSystem, type DashboardCard, type PlatformAppearance, type PlatformCatalog } from "@/lib/platform-catalog";
+import { DEFAULT_PLATFORM_CATALOG, PAGE_GROUPS, removeCustomSystem, removePageFromEverywhere, removePageFromSystem, type PlatformAppearance, type PlatformCatalog } from "@/lib/platform-catalog";
 
 type Device = {
   deviceId: string;
@@ -88,10 +88,6 @@ export default function OwnerAdminPage() {
   const [newPageGroup, setNewPageGroup] = useState("صفحات مخصصة");
   const [contentLabelKey, setContentLabelKey] = useState("");
   const [contentLabelValue, setContentLabelValue] = useState("");
-  const [dashboardSystemKey, setDashboardSystemKey] = useState(DEFAULT_PLATFORM_CATALOG.systems[0]?.key || "");
-  const [dashboardCardLabel, setDashboardCardLabel] = useState("");
-  const [dashboardCardTarget, setDashboardCardTarget] = useState("");
-  const [dashboardCardIcon, setDashboardCardIcon] = useState("▣");
   const [newCode, setNewCode] = useState("");
   const [query, setQuery] = useState("");
   const [platformFilter, setPlatformFilter] = useState("all");
@@ -333,36 +329,7 @@ export default function OwnerAdminPage() {
     const key = "custom-" + Date.now();
     const targetId = "page:" + targetPage;
     setSystemCatalog(current => ({ ...current, systems: [...current.systems, { key, name, targetPage, enabled: true, pageIds: [targetId], dashboardCards: [] }] }));
-    setDashboardSystemKey(key);
     setNewSystemName(""); setNewSystemTarget("");
-  }
-
-  function addDashboardCard(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const label = dashboardCardLabel.trim();
-    const targetPage = dashboardCardTarget;
-    if (!dashboardSystemKey || !label || !targetPage) return;
-    const page = systemCatalog.pages.find(item => item.enabled && item.targetPage === targetPage && item.kind !== "external");
-    if (!page) { setMessage("اختر صفحة داخلية مفعلة ومضافة إلى النظام المحدد."); return; }
-    const card: DashboardCard = { id: "dashboard-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7), label, targetPage, icon: dashboardCardIcon.trim() || "▣", enabled: true };
-    setSystemCatalog(current => ({ ...current, systems: current.systems.map(system => system.key === dashboardSystemKey
-      ? { ...system, dashboardCards: [...(system.dashboardCards || []), card] }
-      : system) }));
-    setDashboardCardLabel(""); setDashboardCardTarget("");
-    setMessage("تمت إضافة كارت الرئيسية للنظام المحدد، وسيُحفظ تلقائيًا.");
-  }
-
-  function updateDashboardCard(systemKey: string, cardId: string, patch: Partial<DashboardCard>) {
-    setSystemCatalog(current => ({ ...current, systems: current.systems.map(system => system.key === systemKey
-      ? { ...system, dashboardCards: (system.dashboardCards || []).map(card => card.id === cardId ? { ...card, ...patch } : card) }
-      : system) }));
-  }
-
-  function deleteDashboardCard(systemKey: string, cardId: string) {
-    if (!window.confirm("حذف هذا الكارت من الصفحة الرئيسية لهذا النظام؟")) return;
-    setSystemCatalog(current => ({ ...current, systems: current.systems.map(system => system.key === systemKey
-      ? { ...system, dashboardCards: (system.dashboardCards || []).filter(card => card.id !== cardId) }
-      : system) }));
   }
 
   function addCustomDomain(event: React.FormEvent<HTMLFormElement>) {
@@ -652,46 +619,6 @@ export default function OwnerAdminPage() {
                   <select style={input} value={newSystemTarget} onChange={e=>setNewSystemTarget(e.target.value)} required><option value="">اختر الشاشة الوظيفية الأساسية</option>{systemCatalog.pages.filter(page=>page.enabled&&!page.targetPage.startsWith("external:")).map(page=><option key={page.id} value={page.targetPage}>{page.label}</option>)}</select>
                   <button style={primary} type="submit">إضافة النظام</button>
                 </form>
-                <section style={{border:"1px solid #d9d0eb",borderRadius:12,padding:14,background:"#faf8fd",display:"grid",gap:12}}>
-                  <div><h3 style={{margin:"0 0 5px",color:"#49338f"}}>التحكم في كروت الصفحة الرئيسية لكل نظام</h3><p style={{margin:0,color:"#667085",fontSize:13,lineHeight:1.8}}>اختر النظام، ثم أضف كروت تربط المستخدم مباشرة بالصفحات التابعة لهذا النظام. يمكنك تعديل اسم الكارت ورمزه، إخفاءه أو حذفه. كل نظام له كروته المستقلة.</p></div>
-                  <label style={{display:"grid",gap:5,fontSize:13,fontWeight:700}}>النظام المحدد
-                    <select style={input} value={dashboardSystemKey || systemCatalog.systems[0]?.key || ""} onChange={e=>{setDashboardSystemKey(e.target.value);setDashboardCardTarget("");}}>
-                      {systemCatalog.systems.map(system=><option key={system.key} value={system.key}>{system.name}</option>)}
-                    </select>
-                  </label>
-                  {(() => {
-                    const selectedSystem = systemCatalog.systems.find(system=>system.key===(dashboardSystemKey || systemCatalog.systems[0]?.key));
-                    if (!selectedSystem) return <p style={{margin:0,color:"#667085"}}>أضف نظامًا أولًا لإدارة كروته.</p>;
-                    const cards = selectedSystem.dashboardCards || [];
-                    const availablePages = systemCatalog.pages.filter(page=>page.enabled && page.kind!=="external" && selectedSystem.pageIds.includes(page.id) && page.targetPage!=="الرئيسية");
-                    return <>
-                      <form onSubmit={addDashboardCard} style={{display:"grid",gridTemplateColumns:"minmax(160px,1.2fr) minmax(180px,1fr) 90px auto",gap:8,alignItems:"end"}}>
-                        <label style={{display:"grid",gap:5,fontSize:12}}>اسم الكارت<input style={input} value={dashboardCardLabel} onChange={e=>setDashboardCardLabel(e.target.value)} placeholder="مثال: إدارة المخزون" required/></label>
-                        <label style={{display:"grid",gap:5,fontSize:12}}>الصفحة المرتبطة<select style={input} value={dashboardCardTarget} onChange={e=>setDashboardCardTarget(e.target.value)} required><option value="">اختر صفحة من صفحات النظام</option>{availablePages.map(page=><option key={page.id} value={page.targetPage}>{page.label}</option>)}</select></label>
-                        <label style={{display:"grid",gap:5,fontSize:12}}>الرمز<input style={input} value={dashboardCardIcon} onChange={e=>setDashboardCardIcon(e.target.value)} maxLength={4}/></label>
-                        <button style={primary} type="submit" disabled={!availablePages.length}>إضافة كارت</button>
-                      </form>
-                      <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(240px,1fr))",gap:8}}>
-                        {cards.map(card=><div key={card.id} style={{background:"#fff",border:"1px solid #e4eaf1",borderRadius:9,padding:10,display:"grid",gap:8}}>
-                          <div style={{display:"flex",alignItems:"center",gap:8}}>
-                            <span style={{fontSize:20,color:"#593ba6",width:30,textAlign:"center"}}>{card.icon}</span>
-                            <b style={{fontSize:13,flex:1}}>{card.label}</b>
-                            <label style={{fontSize:11,display:"flex",gap:4,alignItems:"center"}}><input type="checkbox" checked={card.enabled} onChange={e=>updateDashboardCard(selectedSystem.key,card.id,{enabled:e.target.checked})}/> ظاهر</label>
-                          </div>
-                          <input style={input} aria-label="اسم الكارت" value={card.label} onChange={e=>updateDashboardCard(selectedSystem.key,card.id,{label:e.target.value})}/>
-                          <div style={{display:"grid",gridTemplateColumns:"70px 1fr",gap:7}}>
-                            <input style={input} aria-label="رمز الكارت" value={card.icon} maxLength={4} onChange={e=>updateDashboardCard(selectedSystem.key,card.id,{icon:e.target.value})}/>
-                            <select style={input} aria-label="الصفحة المرتبطة بالكارت" value={card.targetPage} onChange={e=>updateDashboardCard(selectedSystem.key,card.id,{targetPage:e.target.value})}>
-                              {availablePages.map(page=><option key={page.id} value={page.targetPage}>{page.label}</option>)}
-                            </select>
-                          </div>
-                          <button type="button" className="owner-danger-button" style={{...secondary,color:"#b42318",justifySelf:"end"}} onClick={()=>deleteDashboardCard(selectedSystem.key,card.id)}>حذف الكارت</button>
-                        </div>)}
-                      </div>
-                      {!cards.length && <p style={{margin:0,color:"#667085",fontSize:12}}>لا توجد كروت مخصصة لهذا النظام حاليًا. أضف أول كارت من النموذج أعلاه.</p>}
-                    </>;
-                  })()}
-                </section>
                 <h3 style={{margin:"8px 0 0"}}>الأنظمة الجاهزة</h3>
                 {systemCatalog.systems.map(system=><details className="owner-admin-detail" key={system.key} style={{border:"1px solid #e4eaf1",borderRadius:10,padding:12,background:"#fbfdff"}}>
                   <summary style={{display:"flex",alignItems:"center",gap:10,cursor:"pointer",fontWeight:700}}>
