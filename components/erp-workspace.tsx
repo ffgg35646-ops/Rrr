@@ -1,6 +1,7 @@
 "use client";
 
 import SystemAdminScreen from "@/components/system-admin-screen";
+import ErpModal from "@/components/erp-modal";
 import { getUserFacingError } from "@/lib/user-facing-error";
 import { getPrintProfile, printDocument, saveDocumentPdf, setPrintAuthToken } from "@/lib/desktop-print";
 import { parseScaleBarcode } from "@/lib/barcode";
@@ -549,6 +550,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     });
     const [form, setForm] = useState<ShopItem | Omit<ShopItem, "id">>(blank());
     const [editing, setEditing] = useState<string | null>(null);
+    const [productFormOpen, setProductFormOpen] = useState(false);
     const itemSearchIndex = useMemo(() => snapshot.items.map((item) => ({
       item,
       searchText: (item.code + item.n + item.bar + item.cat + Object.values(item.customData || {}).join(" ") + (item.units || []).map((unit) => [unit.name, unit.barcode].join(" ")).join(" ") + (item.variants || []).map((variant) => [variant.code, variant.bar, variant.color, variant.size, variant.model, variant.season].join(" ")).join(" ")).toLowerCase()
@@ -621,10 +623,12 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       if (!(await run("item.save", { item }))) return;
       setForm(blank([...snapshot.items.filter((entry) => entry.id !== item.id), item]));
       setEditing(null);
+      setProductFormOpen(false);
     };
     const edit = (item: ShopItem) => {
       setEditing(item.id);
       setForm({ ...item, stock: { ...item.stock } });
+      setProductFormOpen(true);
     };
     const remove = async (item: ShopItem) => {
       if (!window.confirm("حذف نهائي للمنتج " + item.n + "؟ لن يُسمح بالحذف إذا كان له رصيد أو حركة أو فاتورة محفوظة.")) return;
@@ -632,7 +636,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       if (editing === item.id) { setForm(blank()); setEditing(null); }
     };
     return <>
-      <Panel title="بيانات المنتج" hint="إضافة منتج جديد أو تعديل بيانات منتج موجود">
+      {productFormOpen && <ErpModal title={editing ? "تعديل المنتج" : "إضافة منتج"} description="أدخل بيانات المنتج وأسعاره ووحداته ومخزونه." onClose={() => { setProductFormOpen(false); setForm(blank()); setEditing(null); }} wide>
         <form className="erp-form-grid erp-product-form" onSubmit={save}>
           <Field label="كود المنتج (تلقائي ويمكن تعديله)"><TextInput value={form.code} onChange={(e) => set("code", e.target.value)} required /></Field>
           <Field label="اسم المنتج"><TextInput value={form.n} onChange={(e) => set("n", e.target.value)} required /></Field>
@@ -712,9 +716,9 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           </section>)}
           {!variants.length && <p className="erp-muted">لم تتم إضافة متغيرات. يظل المنتج يعمل بطريقة المخزون التقليدية.</p>}
         </div>}
-      </Panel>
+      </ErpModal>}
       <Panel title="قائمة المنتجات" hint={visible.length + " منتج"}>
-        <div className="erp-toolbar"><Field label="الفرع"><SelectInput value={branchId} onChange={(event) => setBranchId(event.target.value)}>{activeBranches.map((branch)=><option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field><Field label="بحث بالاسم أو الكود أو الباركود"><TextInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="اكتب كلمة البحث..." /></Field></div>
+        <div className="erp-toolbar"><div className="erp-form-actions"><Action type="button" onClick={() => { setForm(blank()); setEditing(null); setShowCategoryCreator(false); setProductFormOpen(true); }}>＋ إضافة منتج</Action></div><Field label="الفرع"><SelectInput value={branchId} onChange={(event) => setBranchId(event.target.value)}>{activeBranches.map((branch)=><option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field><Field label="بحث بالاسم أو الكود أو الباركود"><TextInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="اكتب كلمة البحث..." /></Field></div>
         <DataTable headers={["الكود", "المنتج", "النوع", "القسم", "المتغيرات", ...(canViewPurchaseCost?["سعر الشراء"]:[]), "سعر البيع", "المخزون", "الإجراءات"]}>
           {visible.map((item) => <tr key={item.id}>
             <td>{item.code}</td><td>{item.n}</td><td>{item.kind === "service" ? "خدمة" : item.kind === "composite" ? "منتج مجمع" : "مخزني"}</td><td>{item.cat ? categoryDisplay(snapshot, item.cat) : "—"}</td>
@@ -876,7 +880,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           {!filteredSuppliers.length && <Empty />}
         </DataTable>
       </Panel>
-      {supplierFormOpen && <Panel title="إضافة مورد" hint="إدخال بيانات المورد وحفظها محليًا">
+      {supplierFormOpen && <ErpModal title="إضافة مورد" description="إدخال بيانات المورد وحفظها محليًا." onClose={reset} wide>
       <form className="supplier-form" onSubmit={save}>
         <div className="supplier-columns">
           <div className="supplier-column">
@@ -949,7 +953,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           <Action type="submit" disabled={saving}>{saving ? "جارٍ الحفظ..." : "حفظ المورد"}</Action>
         </div>
       </form>
-      </Panel>}
+      </ErpModal>}
     </>;
   }
 
