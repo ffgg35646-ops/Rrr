@@ -29,6 +29,7 @@ const hasSingleInstanceLock = app.requestSingleInstanceLock();
 let mainWindow = null;
 let portableUpdateCheckRunning = false;
 const desktopLogs = [];
+let latestScaleEvent = { type: "disconnected", port: "", raw: "" };
 
 function serialiseDetails(value) {
   if (value instanceof Error) return { name: value.name, message: value.message, stack: value.stack || "" };
@@ -38,6 +39,7 @@ function serialiseDetails(value) {
 }
 
 function publishDesktopEvent(channel, entry) {
+  if (channel === "rrr:scale" && entry && typeof entry === "object") latestScaleEvent = serialiseDetails(entry);
   if (mainWindow && !mainWindow.isDestroyed()) {
     try { mainWindow.webContents.send(channel, entry); } catch {}
   }
@@ -259,6 +261,7 @@ function createMainWindow() {
 }
 
 ipcMain.handle("rrr:get-app-version", () => app.getVersion());
+ipcMain.handle("rrr:scale:status", () => latestScaleEvent);
 ipcMain.handle("rrr:logs:list", () => desktopLogs.slice(-100));
 ipcMain.handle("rrr:get-device-identity", () => readDeviceIdentity());
 ipcMain.handle("rrr:save-device-identity", (_event, identity) => saveDeviceIdentity(identity));

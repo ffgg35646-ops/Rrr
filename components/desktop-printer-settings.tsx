@@ -22,9 +22,11 @@ type Bridge = {
   retryPrintJob?: (jobId:string) => Promise<{ok:boolean;error?:string}>;
   removePrintJob?: (jobId:string) => Promise<{ok:boolean;error?:string}>;
   getAppVersion?: () => Promise<string>;
+  getScaleStatus?: () => Promise<{ type?: string; port?: string; raw?: string }>;
   getLogs?: () => Promise<DesktopLogEntry[]>;
   onLog?: (callback: (entry: DesktopLogEntry) => void) => () => void;
   onError?: (callback: (entry: DesktopLogEntry) => void) => () => void;
+  onScale?: (callback: (entry: { type?: string; port?: string; baudRate?: number; raw?: string }) => void) => () => void;
 };
 
 function api(): Bridge | undefined {
@@ -182,6 +184,7 @@ export default function DesktopPrinterSettings({ posDevices = [] }: { posDevices
   const [loadTimeoutMs, setLoadTimeoutMs] = useState("20000");
   const [profile, setProfile] = useState<PrintProfile>(DEFAULT_PROFILE);
   const [lastPrinterCheck, setLastPrinterCheck] = useState("");
+  const [scaleStatus, setScaleStatus] = useState<{ connected: boolean; port: string; weight: string }>({ connected: false, port: "", weight: "" });
   const [labelName, setLabelName] = useState("");
   const [labelCode, setLabelCode] = useState("");
   const [labelPrice, setLabelPrice] = useState("");
@@ -201,6 +204,18 @@ export default function DesktopPrinterSettings({ posDevices = [] }: { posDevices
     };
     const unsubscribeLog = bridge.onLog?.(append);
     const unsubscribeError = bridge.onError?.(append);
+    const unsubscribeScale = bridge.onScale?.((entry) => {
+      if (!active) return;
+      if (entry.type === "connected") setScaleStatus((current) => ({ ...current, connected: true, port: String(entry.port || "") }));
+      else if (entry.type === "disconnected") setScaleStatus({ connected: false, port: "", weight: "" });
+      else if (entry.type === "data") setScaleStatus((current) => ({ ...current, connected: true, port: String(entry.port || current.port), weight: String(entry.raw || current.weight) }));
+    });
+    void bridge.getScaleStatus?.().then((entry) => {
+      if (!active || !entry) return;
+      if (entry.type === "connected") setScaleStatus((current) => ({ ...current, connected: true, port: String(entry.port || "") }));
+      else if (entry.type === "disconnected") setScaleStatus({ connected: false, port: "", weight: "" });
+      else if (entry.type === "data") setScaleStatus((current) => ({ ...current, connected: true, port: String(entry.port || current.port), weight: String(entry.raw || current.weight) }));
+    }).catch(() => undefined);
 
     void bridge.getAppVersion?.().then((value) => {
       if (active) setVersion(String(value || ""));
@@ -211,10 +226,15 @@ export default function DesktopPrinterSettings({ posDevices = [] }: { posDevices
       }
     }).catch(() => undefined);
 
+    // Windows should populate its native printer list as soon as this screen mounts.
+    void bridge.getPrintQueue?.().then((queue) => { if (active && queue) setPrintQueue(queue); }).catch(() => undefined);
+    void refresh();
+
     return () => {
       active = false;
       unsubscribeLog?.();
       unsubscribeError?.();
+      unsubscribeScale?.();
     };
   }, []);
 
@@ -260,7 +280,7 @@ export default function DesktopPrinterSettings({ posDevices = [] }: { posDevices
       const windowsDefault = items.find((item) => item.isDefault);
       const detected = preferred || windowsDefault || items[0];
       setSelected(detected?.name || "");
-      if (!saved && detected?.name) savePrinterName(detected.name);
+      if (detected?.name && saved !== detected.name) savePrinterName(detected.name);
       if (!items.length) setMessage("لا توجد طابعات مثبتة على هذا الكمبيوتر.");
       else if (detected) setMessage("تم اكتشاف الطابعة تلقائيًا: " + detected.displayName + (windowsDefault?.name === detected.name ? " · الطابعة الافتراضية في Windows" : ""));
     } catch (error) {
@@ -371,9 +391,9 @@ export default function DesktopPrinterSettings({ posDevices = [] }: { posDevices
     }
   }
 
-  if (!desktop) return <section dir="rtl" style={{display:"grid",gap:10,padding:18,border:"1px solid #ddd6fe",borderRadius:12,background:"#f7f5ff",color:"#312e81"}}>
-    <b>الطباعة التلقائية متاحة من نسخة Windows</b>
-    <p style={{margin:0,lineHeight:1.8}}>من فضلك حمّل نسخة Windows لتشغيل الطباعة التلقائية. بعد تشغيل النسخة وتوصيل الطابعة، سيكتشفها البرنامج تلقائيًا ويستخدمها لطباعة الإيصالات والفواتير دون الحاجة إلى QZ Tray أو إعدادات طباعة من المتصفح.</p>
+  if (!desktop) return <section dir="rtl" style={{display:"grid",gap:10,padding:18,border:"1px solid #fecaca",borderRadius:12,background:"#fff7f7",color:"#7f1d1d"}}>
+    <b>خدمات أجهزة Windows غير متاحة</b>
+    <p style={{margin:0,lineHeight:1.8}}>لم يتم تحميل جسر الأجهزة المحلية. أعد تشغيل برنامج Windows؛ وإذا استمرت الرسالة فهذه مشكلة في تشغيل مكوّن سطح المكتب وليست إعدادات طابعة الويب.</p>
   </section>;
 
   return <>
@@ -388,7 +408,17 @@ export default function DesktopPrinterSettings({ posDevices = [] }: { posDevices
           <button type="button" onClick={() => setOpen(false)} aria-label="إغلاق" style={{ border: 0, background: "#eef2f7", borderRadius: 8, padding: "7px 12px", cursor: "pointer" }}>✕</button>
         </div>
         <div style={{ display: "grid", gap: 7 }}>
-
+          <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(190px,1fr))",gap:9}}>
+            <div style={{padding:12,borderRadius:10,border:"1px solid #e5eaf1",background:printers.length && printerState(printers.find((item)=>item.name===selected)?.status)==="متصلة"?"#f0fdf4":"#fff7ed"}}>
+              <b style={{display:"block",fontSize:13}}>حالة الطابعة</b>
+              <span style={{fontSize:13,color:printers.length && printerState(printers.find((item)=>item.name===selected)?.status)==="متصلة"?"#166534":"#9a3412"}}>{printers.length ? (printers.find((item)=>item.name===selected)?.displayName || "تم اكتشاف طابعة") + " · " + printerState(printers.find((item)=>item.name===selected)?.status) : "لا توجد طابعة مكتشفة"}</span>
+            </div>
+            <div style={{padding:12,borderRadius:10,border:"1px solid #e5eaf1",background:scaleStatus.connected?"#f0fdf4":"#f8fafc"}}>
+              <b style={{display:"block",fontSize:13}}>حالة الميزان</b>
+              <span style={{fontSize:13,color:scaleStatus.connected?"#166534":"#64748b"}}>{scaleStatus.connected ? "متصل · " + scaleStatus.port : "غير متصل · جاري البحث تلقائيًا"}</span>
+              {scaleStatus.weight && <small style={{display:"block",marginTop:5}}>آخر قراءة: {scaleStatus.weight}</small>}
+            </div>
+          </div>
         <div style={{borderTop:"1px solid #e5eaf1",paddingTop:13,display:"grid",gap:8}}>
           <b>قائمة انتظار الطباعة ({printQueue.pending.length})</b>
           <small style={{color:"#667085"}}>المهام محفوظة على هذا الكمبيوتر وتُعاد محاولتها تلقائيًا دون تغيير الطابعة المحددة.</small>
