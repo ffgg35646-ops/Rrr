@@ -2015,3 +2015,10 @@ html, body {
 }
 
 @media (max-width:680px) { .app-shell .top-menu-button { display:none !important; } }
+
+
+/* Give the desktop navigation a little more room without affecting tablet/mobile drawer sizing. */
+@media (min-width:1101px) {
+  .app-shell .sidebar { width:280px !important; }
+  .app-shell .main-area { margin-right:280px !important; }
+}
