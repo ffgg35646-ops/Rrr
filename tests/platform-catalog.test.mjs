@@ -1,3 +1,16 @@
+test("the standalone systems guide is removed while specialized system pages remain", () => {
+  const pageNames = DEFAULT_PLATFORM_CATALOG.pages.map((page) => page.targetPage);
+  assert.equal(pageNames.includes("دليل الأنظمة"), false);
+  assert.equal(pageNames.includes("نظام إدارة المطاعم"), true);
+  assert.equal(pageNames.includes("نظام إدارة الملابس"), true);
+  assert.equal(pageNames.includes("نظام إدارة العيادات"), true);
+
+  const normalized = normalisePlatformCatalog({
+    pages: [{ id: "page:دليل الأنظمة", label: "دليل الأنظمة", targetPage: "دليل الأنظمة", group: "إدارة النظام", enabled: true }]
+  });
+  assert.equal(normalized.pages.some((page) => page.id === "page:دليل الأنظمة"), false);
+});
+
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_PLATFORM_CATALOG, SHARED_BUSINESS_PAGE_IDS, normalisePlatformCatalog, pageLabelForDomain, pagesForDomain, removeCustomSystem, removePageFromEverywhere, removePageFromSystem } from "../lib/platform-catalog.ts";
