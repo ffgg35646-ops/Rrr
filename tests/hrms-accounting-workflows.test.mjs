@@ -503,8 +503,9 @@ test("employee creation requires only the employee name and treats department as
   assert.ok(settings.includes("<h3>أقسام الموظفين</h3>"));
   assert.ok(settings.includes("PAGE_GROUPS"));
   assert.ok(settings.includes("selectedDepartmentGroups"));
-  assert.ok(settings.includes("<details"));
-  assert.ok(settings.includes("اختيار الأقسام من قوائم صفحات النظام"));
+  assert.match(settings, /hrQuickAddOpen==="departments" && <ErpModal title="إضافة أقسام الموظفين"/);
+  assert.ok(settings.includes('description="اختر قسمًا واحدًا أو أكثر من مجموعات صفحات النظام."'));
+  assert.ok(settings.includes("availableDepartmentGroups.map(group=>"));
   assert.ok(settings.includes("تحديد الكل"));
   assert.ok(settings.includes("إضافة الأقسام المحددة"));
   assert.ok(settings.includes("بعد الإضافة اضغط «حفظ الإعدادات»"));

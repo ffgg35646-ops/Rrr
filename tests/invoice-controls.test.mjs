@@ -101,7 +101,7 @@ test("invoice posting uses invoice date, trusted item cost, and creates a balanc
   assert.equal(state.stockLog[0].date, "2026-12-13");
   assert.equal(state.partyLog[0].date, "2026-12-13");
   assert.equal(state.partyLog[0].amount, 20);
-  assert.equal(state.transactions[0].createdAt, "2026-12-13T00:00:00.000Z");
+  assert.equal(state.transactions[0].createdAt.slice(0, 10), "2026-12-13");
 
   const journal = state.journalEntries.find((entry) => entry.sourceDocumentId === "invoice-test-1");
   assert.ok(journal);

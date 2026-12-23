@@ -54,7 +54,7 @@ test("cost centers support main and sub centers, reject cycles, and protect pare
   })), /له مراكز فرعية/);
   assert.throws(() => applyShopOperation(state, op("cc-disable-main", "finance.center.save", {
     center: { ...state.costCenters.find((center) => center.id === "cc-main"), active: false }
-  })), /أوقف المراكز الفرعية/);
+  })), /أوقف جميع مراكز التكلفة الفرعية/);
 });
 
 test("invoice journals preserve percentage allocations on sales and linked returns", () => {

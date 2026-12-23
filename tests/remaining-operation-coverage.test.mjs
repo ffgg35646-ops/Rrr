@@ -112,20 +112,24 @@ test("expense, account adjustment, and inter-account transfer update balances an
 
 test("incoming cheques settle once and reconcile the related customer balance", () => {
   let state = createDefaultSnapshot();
+  state = run(state, "finance.treasury.save", { treasury: {
+    id: "coverage-bank", name: "بنك الاختبار", code: "1102", type: "bank",
+    branchId: "branch-main", receive: true, issue: true, active: true
+  } }, "coverage-bank-save");
   state.parties.push({ id: "cheque-customer", n: "عميل شيك", c: 1, bal: 40, off: false });
   state = run(state, "check.create", { check: {
     id: "check-1", no: "CH-100", due: "2026-12-20", amount: 20,
-    direction: "in", partyId: "cheque-customer", bank: "بنك الاختبار"
+    direction: "in", partyId: "cheque-customer", treasuryId: "coverage-bank"
   } }, "check-create");
   assert.equal(state.checks[0].status, "منتظر");
-  state = run(state, "check.status", { checkId: "check-1", status: "تم الصرف", account: 1 }, "check-collect");
-  assert.equal(state.checks[0].status, "تم الصرف");
+  state = run(state, "check.status", { checkId: "check-1", status: "تم التحصيل", account: 1 }, "check-collect");
+  assert.equal(state.checks[0].status, "تم التحصيل");
   assert.equal(state.balances[1], 20);
   assert.equal(state.parties.find((entry) => entry.id === "cheque-customer").bal, 20);
-  assert.throws(() => run(state, "check.status", { checkId: "check-1", status: "تم الصرف", account: 1 }, "check-collect-again"), /تمت معالجته/);
+  assert.throws(() => run(state, "check.status", { checkId: "check-1", status: "تم التحصيل", account: 1 }, "check-collect-again"), /لا يمكن تسوية الشيك/);
   assert.throws(() => run(state, "check.create", { check: {
     id: "check-duplicate", no: "CH-100", due: "2026-12-21", amount: 10,
-    direction: "in", partyId: "cheque-customer"
+    direction: "in", partyId: "cheque-customer", treasuryId: "coverage-bank"
   } }, "check-duplicate"), /رقم الشيك مسجل/);
 });
 
@@ -139,7 +143,7 @@ test("finance chart, treasury, cost center, journal approval and closing periods
 
   state = run(state, "finance.center.save", { center: { id: "cc-1", code: "CC-1", name: "مركز تكلفة", active: true } }, "finance-center-save");
   state = run(state, "finance.treasury.save", { treasury: {
-    id: "treasury-coverage", name: "خزنة اختبار", code: "1101", type: "cash",
+    id: "treasury-coverage", name: "حساب بنك اختبار", code: "1102", type: "bank",
     branchId: "branch-main", receive: true, issue: true, active: true
   } }, "finance-treasury-save");
   assert.equal(state.treasuries.some((entry) => entry.id === "treasury-coverage"), true);
@@ -193,15 +197,22 @@ test("system settings persistence retains validated role, template, and preferen
 
 test("bank reconciliation stores the statement balance against the book balance at the selected date", () => {
   let state = createDefaultSnapshot();
-  state.balances[1] = 100;
-  state.ledger = [
-    { id: "bank-before", a: 1, amount: 50, date: "2026-12-10", text: "حركة قبل تاريخ المطابقة" },
-    { id: "bank-after", a: 1, amount: 20, date: "2026-12-20", text: "حركة بعد تاريخ المطابقة" }
-  ];
-  state = run(state, "bank.match", { date: "2026-12-13", statement: 80 }, "bank-match");
-  assert.equal(state.matches[0].book, 80);
+  state = run(state, "finance.treasury.save", { treasury: {
+    id: "bank-match-treasury", name: "بنك المطابقة", code: "1102", type: "bank",
+    branchId: "branch-main", receive: true, issue: true, active: true
+  } }, "bank-match-treasury-save");
+  state = run(state, "finance.entry.save", { entry: {
+    id: "bank-before-entry", no: "JE-BANK-BEFORE", date: "2026-12-10", description: "رصيد قبل المطابقة", status: "تمت",
+    lines: [{ account: "1102", debit: 50, credit: 0 }, { account: "4101", debit: 0, credit: 50 }]
+  } }, "bank-before-entry-save");
+  state = run(state, "finance.entry.save", { entry: {
+    id: "bank-after-entry", no: "JE-BANK-AFTER", date: "2026-12-20", description: "حركة بعد المطابقة", status: "تمت",
+    lines: [{ account: "4101", debit: 20, credit: 0 }, { account: "1102", debit: 0, credit: 20 }]
+  } }, "bank-after-entry-save");
+  state = run(state, "bank.match", { treasuryId: "bank-match-treasury", date: "2026-12-13", statement: 80 }, "bank-match");
+  assert.equal(state.matches[0].book, 50);
   assert.equal(state.matches[0].statement, 80);
-  assert.throws(() => run(state, "bank.match", { date: "", statement: 80 }, "bank-match-invalid"), /أدخل تاريخ المطابقة/);
+  assert.throws(() => run(state, "bank.match", { treasuryId: "bank-match-treasury", date: "", statement: 80 }, "bank-match-invalid"), /أدخل تاريخ المطابقة/);
 });
 
 test("stock issue and receipt requests are only applied after approval and cannot be approved twice", () => {

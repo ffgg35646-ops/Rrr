@@ -99,19 +99,19 @@ test("expense cancellation records the cash ledger reversal on the cancellation 
 });
 
 
-test("general financial receipts can post to any active leaf account and use a receiving treasury", () => {
+test("general financial receipts post to an active leaf revenue account and use a receiving treasury", () => {
   let state = expenseState();
   state = applyShopOperation(state, op("general-receipt", "expense.create", {
-    kind: "إيراد", category: "تحصيل عام", account: 0, accountCode: "5101",
+    kind: "إيراد", category: "تحصيل عام", account: 0, accountCode: "4101",
     generalAccountSelection: true, treasuryId: "treasury-main",
-    amount: 75, date: "2026-12-19", paymentMethod: "نقدي", note: "تحصيل على حساب مصروفات"
+    amount: 75, date: "2026-12-19", paymentMethod: "نقدي", note: "تحصيل عام من عميل"
   }));
   const receipt = state.expenses.find((entry) => entry.id === "general-receipt");
   const journal = state.journalEntries.find((entry) => entry.id === "expense-journal:general-receipt");
   assert.equal(state.balances[0], 1075);
-  assert.equal(receipt.accountCode, "5101");
+  assert.equal(receipt.accountCode, "4101");
   assert.ok(journal.lines.some((line) => line.account === "1101" && line.debit === 75));
-  assert.ok(journal.lines.some((line) => line.account === "5101" && line.credit === 75));
+  assert.ok(journal.lines.some((line) => line.account === "4101" && line.credit === 75));
   balanced(journal);
   state = applyShopOperation(state, op("general-receipt-cancel", "expense.cancel", {
     expenseId: "general-receipt", cancelledBy: "manager"
@@ -151,18 +151,18 @@ test("supplier payment preserves the selected payment method and linked treasury
 });
 
 
-test("general financial disbursements may select any active leaf account outside expense groups", () => {
+test("general financial disbursements post to an active leaf expense account", () => {
   const state = expenseState();
   const saved = applyShopOperation(state, op("general-disbursement", "expense.create", {
-    kind: "مصروف", category: "تسوية حساب", account: 0, accountCode: "1202",
+    kind: "مصروف", category: "تسوية حساب", account: 0, accountCode: "5101",
     generalAccountSelection: true, treasuryId: "treasury-main",
     amount: 40, taxRate: 0, date: "2026-12-19",
     payer: "الإدارة", paymentMethod: "نقدي", note: "تسوية على حساب العملاء"
   }));
   const journal = saved.journalEntries.find((entry) => entry.id === "expense-journal:general-disbursement");
   assert.equal(saved.balances[0], 960);
-  assert.equal(saved.expenses[0].accountCode, "1202");
-  assert.ok(journal.lines.some((line) => line.account === "1202" && line.debit === 40));
+  assert.equal(saved.expenses[0].accountCode, "5101");
+  assert.ok(journal.lines.some((line) => line.account === "5101" && line.debit === 40));
   assert.ok(journal.lines.some((line) => line.account === "1101" && line.credit === 40));
   balanced(journal);
 });

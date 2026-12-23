@@ -429,7 +429,7 @@ test("POS collection of a previous invoice is allocated to the invoice and count
 test("wallet payment method routes customer receipts to the wallet ledger and rejects a mismatched treasury", () => {
   let state = stateWithOpenCustomerInvoice();
   state.balances = [0, 0, 500];
-  state = applyShopOperation(state, operation("wallet-method-setup", "finance.treasury.save", {
+  state = applyShopOperation(state, operation("finance.treasury.save", {
     treasury: {
       id: "wallet-receipts", name: "محفظة التحصيل", code: "1103",
       type: "wallet", category: "wallet", branchId: "branch-main",

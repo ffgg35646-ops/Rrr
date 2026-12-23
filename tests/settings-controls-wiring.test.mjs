@@ -49,7 +49,7 @@ test("expense categories configured in settings populate expense form account an
   assert.match(settings, /newExpenseTaxId/);
   assert.match(settings, /taxId:newExpenseTaxId/);
   assert.match(workspace, /configuredExpenseCategories = Array\.isArray\(preferences\.expenseCategories\)/);
-  assert.match(workspace, /setExpenseAccountCode\(selected\.account\)/);
+  assert.match(workspace, /setExpenseAccountCode\(selected\?\.account \|\|/);
   assert.match(workspace, /configuredExpenseTaxes\.find\(\(tax\) => tax\.id === selected\?\.taxId\)/);
 });
 
