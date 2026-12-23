@@ -74,3 +74,23 @@ test("home activity KPI cards use soft blended green, blue and orange accents", 
   assert.ok(globalStyles.includes("#a7f3d0 0%,#93c5fd 50%,#fdba74 100%"));
   assert.ok(globalStyles.includes("#d1fae5 0%,#dbeafe 52%,#ffedd5 100%"));
 });
+
+test("home topbar hides connection and manual-update labels while preserving an accessible sync icon", () => {
+  const topbarStart = homePage.indexOf('<header className="topbar">');
+  const topbarEnd = homePage.indexOf("</header>", topbarStart);
+  assert.ok(topbarStart >= 0 && topbarEnd > topbarStart, "home topbar should exist");
+  const topbar = homePage.slice(topbarStart, topbarEnd);
+  assert.doesNotMatch(topbar, /connection-chip|متصل|تحديث يدوي|التلقائي مفعل/);
+  assert.match(topbar, /aria-label="مزامنة البيانات"/);
+  assert.match(topbar, /className="sync-button"[\s\S]*?disabled=\{manualSyncBusy\}>↻<\/button>/);
+});
+
+test("home removes the redundant dashboard status caption and gives the business identity a centered glass treatment", () => {
+  assert.doesNotMatch(homePage, /لوحة التحكم الرئيسية|كل بياناتك متزامنة|أنت تعمل دون اتصال/);
+  assert.match(globalStyles, /business-identity-home-card[\s\S]*width:min\(52%,680px\)/);
+  assert.match(globalStyles, /justify-content:center/);
+  assert.match(globalStyles, /backdrop-filter:blur\(16px\) saturate\(140%\)/);
+  assert.match(globalStyles, /business-domain-name-float 4\.2s ease-in-out infinite/);
+  assert.match(globalStyles, /translateY\(-2px\)/);
+  assert.match(globalStyles, /@media\(max-width:760px\)[\s\S]*business-identity-home-card \{ width:100%; min-width:0/);
+});
