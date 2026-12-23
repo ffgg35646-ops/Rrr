@@ -649,15 +649,10 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
                 <Field label="القسم الرئيسي"><SelectInput value={snapshot.categoryParents?.[String(form.cat || "")] || (form.cat && !snapshot.categoryParents?.[String(form.cat)] ? String(form.cat) : "")} onChange={(event) => set("cat", event.target.value)}><option value="">بدون قسم رئيسي</option>{categories.filter((category) => !snapshot.categoryParents?.[category]).map((category) => <option key={category} value={category}>{category}</option>)}</SelectInput></Field>
                 <Field label="القسم الفرعي (اختياري)"><SelectInput value={snapshot.categoryParents?.[String(form.cat || "")] ? String(form.cat) : ""} onChange={(event) => set("cat", event.target.value || (snapshot.categoryParents?.[String(form.cat || "")] || String(form.cat || "")))}><option value="">المنتج داخل القسم الرئيسي</option>{categories.filter((category) => snapshot.categoryParents?.[category] === (snapshot.categoryParents?.[String(form.cat || "")] || String(form.cat || ""))).map((category) => <option key={category} value={category}>{category}</option>)}</SelectInput></Field>
               </div>
-              <Action kind="secondary" type="button" onClick={() => setShowCategoryCreator((value) => !value)}>＋ إضافة قسم</Action>
+              <Action kind="secondary" type="button" onClick={() => setShowCategoryCreator(true)}>＋ إضافة قسم</Action>
             </div>
           </Field>
-          {showCategoryCreator && <div className="item-category-create">
-            <Field label="نوع القسم"><SelectInput value={newCategoryParent} onChange={(event) => setNewCategoryParent(event.target.value)}><option value="">قسم رئيسي</option>{categories.filter((category) => !snapshot.categoryParents?.[category]).map((category) => <option key={category} value={category}>فرعي تحت: {category}</option>)}</SelectInput></Field>
-            <Field label={newCategoryParent ? "اسم القسم الفرعي" : "اسم القسم الرئيسي"}><TextInput value={newCategoryName} onChange={(event) => setNewCategoryName(event.target.value)} placeholder={newCategoryParent ? "مثال: رجالي أو حريمي" : "مثال: بنطلون"} /></Field>
-            <Action type="button" onClick={() => void addCategory()}>حفظ القسم</Action>
-            <Action kind="secondary" type="button" onClick={() => { setShowCategoryCreator(false); setNewCategoryName(""); setNewCategoryParent(""); }}>إلغاء</Action>
-          </div>}
+
           <Field label="الوحدة الأساسية"><TextInput value={form.unit} onChange={(e) => set("unit", e.target.value)} required /></Field>
           <section className="erp-panel" style={{gridColumn:"1 / -1"}}>
             <div className="erp-page-title"><div><h3>وحدات البيع والتحويل</h3><small>المخزون يُحفظ بالوحدة الأساسية. معامل التحويل يحدد عدد الوحدات الأساسية داخل كل وحدة بيع.</small></div><Action type="button" onClick={addUnit}>＋ إضافة وحدة</Action></div>
@@ -716,6 +711,13 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           </section>)}
           {!variants.length && <p className="erp-muted">لم تتم إضافة متغيرات. يظل المنتج يعمل بطريقة المخزون التقليدية.</p>}
         </div>}
+      </ErpModal>}
+      {showCategoryCreator && <ErpModal title="إضافة قسم" description="أنشئ قسمًا رئيسيًا أو قسمًا فرعيًا للمنتجات." onClose={() => { setShowCategoryCreator(false); setNewCategoryName(""); setNewCategoryParent(""); }}>
+        <div className="erp-form-grid">
+          <Field label="نوع القسم"><SelectInput value={newCategoryParent} onChange={(event) => setNewCategoryParent(event.target.value)}><option value="">قسم رئيسي</option>{categories.filter((category) => !snapshot.categoryParents?.[category]).map((category) => <option key={category} value={category}>فرعي تحت: {category}</option>)}</SelectInput></Field>
+          <Field label={newCategoryParent ? "اسم القسم الفرعي" : "اسم القسم الرئيسي"}><TextInput value={newCategoryName} onChange={(event) => setNewCategoryName(event.target.value)} placeholder={newCategoryParent ? "مثال: رجالي أو حريمي" : "مثال: بنطلون"} /></Field>
+          <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => { setShowCategoryCreator(false); setNewCategoryName(""); setNewCategoryParent(""); }}>إلغاء</Action><Action type="button" onClick={() => void addCategory()}>حفظ القسم</Action></div>
+        </div>
       </ErpModal>}
       <Panel title="قائمة المنتجات" hint={visible.length + " منتج"}>
         <div className="erp-toolbar"><div className="erp-form-actions"><Action type="button" onClick={() => { setForm(blank()); setEditing(null); setShowCategoryCreator(false); setProductFormOpen(true); }}>＋ إضافة منتج</Action></div><Field label="الفرع"><SelectInput value={branchId} onChange={(event) => setBranchId(event.target.value)}>{activeBranches.map((branch)=><option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field><Field label="بحث بالاسم أو الكود أو الباركود"><TextInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="اكتب كلمة البحث..." /></Field></div>
