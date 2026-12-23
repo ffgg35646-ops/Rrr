@@ -85,6 +85,8 @@ test("desktop log/error events and installed application version are exposed to 
 test("offline Windows installer packages the local app bundle and native printing resources", () => {
   const desktop = JSON.parse(read("desktop/package.json"));
   const workflow = read(".github/workflows/desktop-release.yml");
+  const desktopBuild = read("desktop/build-app.mjs");
+  assert.match(desktopBuild, /"layout-fixes\.css"/);
   assert.ok(desktop.build.extraResources.some((item) => item.from === "app-bundle"));
   assert.ok(desktop.build.extraResources.some((item) => item.from === "raw-print.ps1"));
   assert.match(workflow, /ia32/);
