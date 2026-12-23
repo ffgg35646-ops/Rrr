@@ -33,10 +33,12 @@ test("Electron queue starts with the app and exposes list, retry and remove cont
 
 test("printing profile drives each printer type and subsequent invoice prints are copy-labeled", () => {
   assert.match(printClient, /getSavedPrinterName\(purpose\)/);
+  assert.match(printClient, /if \(!options\.purpose && !options\.fileName\)/);
   assert.match(printClient, /saveCurrentPagePdf\(\{ purpose, settings, fileName: options\.fileName \}\)/);
   assert.match(preload, /saveCurrentPagePdf: \(options\) => ipcRenderer\.invoke\("rrr:print:pdf", options \|\| \{\}\)/);
   assert.match(printer, /purpose: options\.purpose \|\| options\.settings\?\.purpose \|\| "a4"/);
-  assert.match(printer, /await preparePageForPrinting\(event\.sender, settings\)/);
+  assert.match(printer, /if \(hasPrintPurpose\) await preparePageForPrinting\(event\.sender, settings\)/);
+  assert.match(printer, /if \(hasPrintPurpose\) await removePrintProfile\(event\.sender\)/);
   assert.match(printer, /safeFileName \+ "\.pdf"/);
   assert.match(printClient, /PRINTED_DOCUMENTS_KEY/);
   assert.match(printClient, /isCopy = previousPrintCount > 0/);
