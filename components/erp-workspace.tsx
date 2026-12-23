@@ -7254,6 +7254,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
   }
 
   function ShiftScreen() {
+    const [openShiftFormOpen, setOpenShiftFormOpen] = useState(false);
     const posDevices = Array.isArray(posSettings.devices) ? posSettings.devices as Array<{id:string;name:string;branchId:string;treasuryId:string;sessionMode?:"custody"|"drawer";active?:boolean}> : [];
     const activePosDevices = posDevices.filter((device) => device.active !== false);
     const [cashier, setCashier] = useState(username || "");
@@ -7403,6 +7404,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         } : {})
       })) {
         setOpeningCash("0");
+        setOpenShiftFormOpen(false);
         feedback("تم فتح الوردية وربطها بالكاشير والفرع" + (selectedDevice ? " وجهاز " + selectedDevice.name : "") + ".");
       }
     };
@@ -7456,7 +7458,10 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         ["أجهزة نقاط البيع النشطة", activePosDevices.length]
       ]} />
       {!activePosDevices.length && <div className="erp-message">لم يتم إعداد أجهزة نقاط البيع بعد. أضف جهازًا من الإعدادات ← نقاط البيع، واربطه بصندوق نقاط بيع نقديًا.</div>}
-      {canAddPosSessions && <Panel title="فتح وردية كاشير" hint="تسجيل الكاشير والفرع والجهاز وعهدة البداية">
+      {canAddPosSessions && <Panel title="الورديات">
+        <div className="erp-form-actions"><Action type="button" onClick={() => setOpenShiftFormOpen(true)}>＋ فتح وردية كاشير</Action></div>
+      </Panel>}
+      {canAddPosSessions && openShiftFormOpen && <ErpModal title="فتح وردية كاشير" description="سجّل الكاشير والفرع والجهاز وعهدة البداية قبل بدء البيع." onClose={() => setOpenShiftFormOpen(false)}>
         <form className="erp-form-grid" onSubmit={openShift}>
           <Field label="اسم الكاشير"><TextInput value={cashier} onChange={(event) => setCashier(event.target.value)} required /></Field>
           <Field label="الفرع"><SelectInput value={branchId} onChange={(event) => {setBranchId(event.target.value);setDeviceId("");setOpeningTreasuryId("");}} required>{activeBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.n}</option>)}</SelectInput></Field>
@@ -7465,9 +7470,9 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           {previousDrawerShift && <div className="erp-message">وضع Drawer: رصيد الدرج المتبقي بعد التسليم من الجلسة السابقة هو {formatMoney(previousDrawerShift.drawerCarryForward ?? previousDrawerShift.closingCash ?? 0)}، وسيُستخدم تلقائيًا دون سحب عهدة جديدة.</div>}
           {selectedPosTill && Number(openingCash) > 0 && !previousDrawerShift && <Field label="الخزينة مصدر عهدة البداية"><SelectInput value={openingTreasuryId} onChange={(event) => setOpeningTreasuryId(event.target.value)} required><option value="">اختر خزينة الصرف</option>{openingTreasuries.map((treasury) => <option key={treasury.id} value={treasury.id}>{treasury.name} · {treasury.code}</option>)}</SelectInput></Field>}
           {selectedPosTill && <div className="erp-message">صندوق الجهاز: {selectedPosTill.name}. {previousDrawerShift ? "سيبدأ الدرج برصيده المرحّل من الجلسة السابقة دون إنشاء تحويل عهدة جديد." : "ستُسجل عهدة البداية كتحويل داخلي إلى صندوق الجهاز."}</div>}
-          <div className="erp-form-actions"><Action type="submit">فتح الوردية</Action></div>
+          <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => setOpenShiftFormOpen(false)}>إلغاء</Action><Action type="submit">فتح الوردية</Action></div>
         </form>
-      </Panel>}
+      </ErpModal>}
       <Panel title="الورديات المفتوحة" hint="كل فاتورة بيع تُربط بالوردية والجهاز والكاشير">
         <DataTable headers={["رقم الجلسة","الكاشير","الفرع","الجهاز","وقت الفتح","عهدة البداية","مبيعات نقدية","النقدية المتوقعة","الإجراء"]}>
           {openShifts.map((shift) => <tr key={shift.id}>
@@ -7478,7 +7483,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           </tr>)}
           {!openShifts.length && <Empty>لا توجد ورديات مفتوحة.</Empty>}
         </DataTable>
-        {selectedClosingShift && canEditPosSessions && <form className="erp-form-grid" onSubmit={closeShift}>
+        {selectedClosingShift && canEditPosSessions && <ErpModal title={"إغلاق وتسوية الوردية " + (selectedClosingShift.code || selectedClosingShift.id.slice(-8))} description="راجع النقدية الفعلية ووزّع عهدة الإغلاق على الوجهات قبل التأكيد." onClose={() => setClosingShiftId("")} wide><form className="erp-form-grid" onSubmit={closeShift}>
           <h3>إغلاق الجلسة {selectedClosingShift.code || selectedClosingShift.id.slice(-8)}</h3>
           <Field label="الكاشير"><TextInput value={selectedClosingShift.cashier} readOnly /></Field>
           <Field label="الجهاز"><TextInput value={selectedClosingShift.deviceName || "غير محدد"} readOnly /></Field>
@@ -7501,8 +7506,8 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
             {selectedClosingShift.deviceMode==="drawer" && <small className="erp-muted">سيُرحّل هذا المبلغ تلقائيًا إلى الجلسة التالية على الجهاز نفسه.</small>}
           </section>}
           <Field label="ملاحظات التسوية"><TextInput value={closingNotes} onChange={(event) => setClosingNotes(event.target.value)} /></Field>
-          <div className="erp-form-actions"><Action type="submit">تأكيد الإغلاق وترحيل العهدة</Action><Action kind="secondary" type="button" onClick={() => setClosingShiftId("")}>إلغاء</Action></div>
-        </form>}
+          <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => setClosingShiftId("")}>إلغاء</Action><Action type="submit">تأكيد الإغلاق وترحيل العهدة</Action></div>
+        </form></ErpModal>}
       </Panel>
       <Panel title="سجل الجلسات المغلقة">
         <DataTable headers={["رقم الجلسة","الكاشير","الفرع","الجهاز","وقت الفتح","وقت الإغلاق","المتوقع","الفعلي","الفرق","وجهات التسليم","ملاحظات","التفاصيل"]}>
