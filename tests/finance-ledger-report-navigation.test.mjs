@@ -12,3 +12,15 @@ test("general account movement report lives under accounting reports, not financ
   assert.match(source, /report==="account_ledger" && <Field label="الحساب">/);
   assert.doesNotMatch(source, /حساب الأستاذ|حركات الأستاذ/);
 });
+
+test("account tree statement opens in a modal instead of rendering at the bottom of the page", () => {
+  assert.match(source, /\{statementCode && <ErpModal title=\{"كشف حساب · "/);
+  assert.doesNotMatch(source, /\{statementCode && <Panel title=\{"كشف حساب · "/);
+});
+
+test("supplier voucher preview uses a dedicated structured print/PDF template", () => {
+  assert.match(source, /className="supplier-voucher-document"/);
+  assert.match(source, /supplier-voucher-details/);
+  assert.match(source, /supplier-voucher-total/);
+  assert.match(source, /supplier-voucher-signatures/);
+});
