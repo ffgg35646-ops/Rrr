@@ -56,8 +56,12 @@ test("home dashboard removes the duplicate system label and local-save instructi
   assert.doesNotMatch(homePage, /تغيير اسم المحل/);
 });
 
-test("home business identity shows only the configured business name", () => {
-  assert.match(homePage, /className="business-identity-home-card" aria-label="اسم المنشأة">\s*<strong>\{auth\.user\.businessStoreName \|\| snapshot\.businessStoreName\}<\/strong>/);
+test("home business identity shows the configured name with a domain-specific SVG icon", () => {
+  assert.match(homePage, /className="business-identity-home-card" data-domain-key=\{auth\.user\.businessDomainKey \|\| "custom"\} aria-label="اسم المنشأة">/);
+  assert.match(homePage, /business-domain-home-icon"><BusinessDomainIcon domainKey=\{auth\.user\.businessDomainKey/);
+  assert.match(homePage, /restaurant: "M7 3v7/);
+  assert.match(homePage, /supermarket: "M3 4h2l2\.2 11\.2/);
+  assert.match(homePage, /restaurant: \{ background: "#fff0df", stroke: "#b85f28"/);
   assert.doesNotMatch(homePage, /businessSpecialization\) && <div/);
 });
 
@@ -93,4 +97,11 @@ test("home removes the redundant dashboard status caption and gives the business
   assert.match(globalStyles, /business-domain-name-float 4\.2s ease-in-out infinite/);
   assert.match(globalStyles, /translateY\(-2px\)/);
   assert.match(globalStyles, /@media\(max-width:760px\)[\s\S]*business-identity-home-card \{ width:100%; min-width:0/);
+});
+
+test("product description stays compact despite shared multiline textarea rules", () => {
+  const productForm = readFileSync(new URL("../components/erp-workspace.tsx", import.meta.url), "utf8");
+  const layoutFixes = readFileSync(new URL("../app/layout-fixes.css", import.meta.url), "utf8");
+  assert.match(productForm, /className="erp-product-description"[^>]*rows=\{1\}/);
+  assert.match(layoutFixes, /\.erp-workspace \.erp-product-primary-fields \.erp-product-description[\s\S]*min-height:42px !important/);
 });
