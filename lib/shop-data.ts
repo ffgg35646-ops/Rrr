@@ -8100,11 +8100,33 @@ export function getAvailableReturnQuantity(state: ShopSnapshot, sourceId: string
   return Math.max(0, sold - returned);
 }
 
+type CurrencyDisplayNames = { of: (code: string) => string | undefined };
+let cachedCurrencyDisplayNames: CurrencyDisplayNames | null | undefined;
+function getCurrencyDisplayName(currencyCode: string) {
+  if (cachedCurrencyDisplayNames === undefined) {
+    try {
+      const DisplayNames = (Intl as unknown as {
+        DisplayNames?: new (locales: string[], options: { type: "currency" }) => CurrencyDisplayNames
+      }).DisplayNames;
+      cachedCurrencyDisplayNames = DisplayNames ? new DisplayNames(["ar"], { type: "currency" }) : null;
+    } catch {
+      cachedCurrencyDisplayNames = null;
+    }
+  }
+  try {
+    return cachedCurrencyDisplayNames?.of(currencyCode) || currencyCode;
+  } catch {
+    return currencyCode;
+  }
+}
+
 export function formatMoney(value: number, currencyCode = "EGP") {
   const symbols: Record<string, string> = {
-    EGP: "ج.م", SAR: "ر.س", JOD: "د.أ", AED: "د.إ", KWD: "د.ك", DZD: "د.ج", MAD: "د.م", IQD: "د.ع", QAR: "ر.ق",
+    EGP: "ج.م", SAR: "ر.س", JOD: "د.أ", AED: "د.إ", KWD: "د.ك", DZD: "د.ج", MAD: "د.م", IQD: "د.ع", SYP: "ل.س", QAR: "ر.ق",
     BHD: "د.ب", OMR: "ر.ع", USD: "$", EUR: "€", GBP: "£",
     TRY: "₺", CAD: "C$", AUD: "A$", CHF: "CHF", INR: "₹"
   };
-  return Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 2 }) + " " + (symbols[currencyCode] || currencyCode || "ج.م");
+  const code = String(currencyCode || "EGP").toUpperCase();
+  const label = symbols[code] || (code ? getCurrencyDisplayName(code) : "ج.م");
+  return Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 2 }) + " " + label;
 }
