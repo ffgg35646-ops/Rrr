@@ -22,6 +22,7 @@ type Bridge = {
   retryPrintJob?: (jobId:string) => Promise<{ok:boolean;error?:string}>;
   removePrintJob?: (jobId:string) => Promise<{ok:boolean;error?:string}>;
   getAppVersion?: () => Promise<string>;
+  getScaleStatus?: () => Promise<{ type?: string; port?: string; raw?: string }>;
   getLogs?: () => Promise<DesktopLogEntry[]>;
   onLog?: (callback: (entry: DesktopLogEntry) => void) => () => void;
   onError?: (callback: (entry: DesktopLogEntry) => void) => () => void;
@@ -209,6 +210,12 @@ export default function DesktopPrinterSettings({ posDevices = [] }: { posDevices
       else if (entry.type === "disconnected") setScaleStatus({ connected: false, port: "", weight: "" });
       else if (entry.type === "data") setScaleStatus((current) => ({ ...current, connected: true, port: String(entry.port || current.port), weight: String(entry.raw || current.weight) }));
     });
+    void bridge.getScaleStatus?.().then((entry) => {
+      if (!active || !entry) return;
+      if (entry.type === "connected") setScaleStatus((current) => ({ ...current, connected: true, port: String(entry.port || "") }));
+      else if (entry.type === "disconnected") setScaleStatus({ connected: false, port: "", weight: "" });
+      else if (entry.type === "data") setScaleStatus((current) => ({ ...current, connected: true, port: String(entry.port || current.port), weight: String(entry.raw || current.weight) }));
+    }).catch(() => undefined);
 
     void bridge.getAppVersion?.().then((value) => {
       if (active) setVersion(String(value || ""));
