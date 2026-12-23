@@ -529,11 +529,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       }
     };
     const variants = form.variants || [];
-    const units = form.units || [];
     const components = form.components || [];
-    const addUnit = () => set("units", [...units, { id: makeId(), name: "", conversionFactor: 1, barcode: "", price: undefined }]);
-    const updateUnit = (index: number, key: string, value: unknown) =>
-      set("units", units.map((unit, at) => at === index ? { ...unit, [key]: value } : unit));
     const componentCandidates = useMemo(() => snapshot.items.filter((item) => !item.off && item.id !== editing && item.kind !== "service" && item.kind !== "composite" && isItemAvailableInBranch(snapshot, item, branchId)), [snapshot.items, editing, snapshot, branchId]);
     const addComponent = () => set("components", [...components, { itemId: componentCandidates[0]?.id || "", quantity: 1 }]);
     const updateComponent = (index: number, key: string, value: unknown) => set("components", components.map((component, at) => at === index ? { ...component, [key]: value } : component));
@@ -578,11 +574,11 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       if (editing === item.id) { setForm(blank()); setEditing(null); }
     };
     return <>
-      {productFormOpen && <ErpModal title={editing ? "تعديل الصنف" : "إضافة صنف"} description="أدخل بيانات المنتج وأسعاره ووحداته ومخزونه." onClose={() => { setProductFormOpen(false); setForm(blank()); setEditing(null); }} wide>
+      {productFormOpen && <ErpModal title={editing ? "تعديل الصنف" : "إضافة صنف"} description="أدخل بيانات الصنف وأسعاره ورصيده الافتتاحي." onClose={() => { setProductFormOpen(false); setForm(blank()); setEditing(null); }} wide>
         <form className="erp-form-grid erp-product-form" onSubmit={save}>
           <div className="erp-product-primary-fields">
             <Field label="اسم المنتج"><TextInput value={form.n} onChange={(e) => set("n", e.target.value)} required /></Field>
-            <Field label="الوصف"><textarea className="erp-product-description" value={String(form.description || "")} onChange={(event) => set("description", event.target.value)} rows={1} /></Field>
+            <Field label="الوصف"><textarea className="erp-product-description" rows={1} value={String(form.description || "")} onChange={(event) => set("description", event.target.value)} /></Field>
             <Field label="الأقسام">
               <div className="erp-product-category-control">
                 <SelectInput value={String(form.cat || "")} onChange={(event) => set("cat", event.target.value)}>
@@ -606,19 +602,9 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
           <Field label="كود المنتج (تلقائي ويمكن تعديله)"><TextInput value={form.code} onChange={(e) => set("code", e.target.value)} required /></Field>
           <Field label="باركود المصنع (اختياري)"><TextInput value={form.bar} onChange={(e) => set("bar", e.target.value.replace(/[^0-9]/g, ""))} inputMode="numeric" placeholder="اتركه فارغًا للتوليد التلقائي" /></Field>
           <Field label="نوع المنتج"><SelectInput value={form.kind || "stock"} onChange={(e) => set("kind", e.target.value)}><option value="stock">منتج مخزني</option><option value="service">خدمة غير مخزنية</option><option value="composite">منتج مجمع</option></SelectInput></Field>
+          {!editing && form.kind !== "service" && <Field label="الكمية بالمخزون (الرصيد الافتتاحي)"><TextInput type="number" min="0" step="any" value={Number(form.stock?.[branchId] ?? 0)} onChange={(event) => set("stock", { ...(form.stock || {}), [branchId]: Math.max(0, Number(event.target.value) || 0) })} placeholder="مثال: 100" /><small className="erp-muted">تُسجل الكمية كرصيد افتتاحي للصنف في الفرع المحدد.</small></Field>}
           {Array.isArray(snapshot.systemSettings.productLists) && snapshot.systemSettings.productLists.length > 0 && <Field label="قائمة المنتجات المرتبطة"><SelectInput value={String(form.productList || getBranchProductList(snapshot, branchId))} onChange={(event) => set("productList", event.target.value)}><option value="">بدون قائمة محددة</option>{snapshot.systemSettings.productLists.map((list) => <option key={list} value={list}>{list}</option>)}</SelectInput></Field>}
-          <Field label="الوحدة الأساسية"><TextInput value={form.unit} onChange={(e) => set("unit", e.target.value)} required /></Field>
-          <section className="erp-panel" style={{gridColumn:"1 / -1"}}>
-            <div className="erp-page-title"><div><h3>وحدات البيع والتحويل</h3><small>المخزون يُحفظ بالوحدة الأساسية. معامل التحويل يحدد عدد الوحدات الأساسية داخل كل وحدة بيع.</small></div><Action type="button" onClick={addUnit}>＋ إضافة وحدة</Action></div>
-            {units.map((unit,index)=><div className="erp-form-grid" key={unit.id}>
-              <Field label="اسم الوحدة"><TextInput value={unit.name} onChange={(event)=>updateUnit(index,"name",event.target.value)} placeholder="مثال: كرتونة" /></Field>
-              <Field label="معامل التحويل"><TextInput type="number" min="0.000001" step="any" value={unit.conversionFactor} onChange={(event)=>updateUnit(index,"conversionFactor",Number(event.target.value))} /></Field>
-              <Field label="باركود الوحدة"><TextInput value={unit.barcode} inputMode="numeric" onChange={(event)=>updateUnit(index,"barcode",event.target.value.replace(/[^0-9]/g,""))} placeholder="باركود مستقل للوحدة" /></Field>
-              <Field label="سعر بيع الوحدة (اختياري)"><TextInput type="number" min="0" step="0.01" value={unit.price ?? ""} onChange={(event)=>updateUnit(index,"price",event.target.value === "" ? undefined : Number(event.target.value))} placeholder="يُحسب من سعر الوحدة الأساسية" /></Field>
-              <Action type="button" kind="danger" onClick={()=>set("units",units.filter((_,at)=>at!==index))}>حذف الوحدة</Action>
-            </div>)}
-            {!units.length&&<p className="erp-muted">لا توجد وحدات إضافية. سيُستخدم الباركود والوحدة الأساسية كالمعتاد.</p>}
-          </section>
+
           <Field label="ضريبة المنتج"><SelectInput value={String(form.taxId || "")} onChange={(event) => set("taxId", event.target.value)}><option value="">استخدم الضريبة الافتراضية عند الفاتورة</option>{productTaxRates.map((tax) => <option key={tax.id} value={tax.id}>{tax.name} ({tax.rate}%) {tax.included ? "شاملة" : "غير شاملة"}</option>)}</SelectInput></Field>
           {form.imageDataUrl && <div style={{gridColumn:"1 / -1",display:"flex",alignItems:"center",gap:12}}><img src={form.imageDataUrl} alt="معاينة صورة المنتج" style={{width:96,height:96,objectFit:"contain",borderRadius:10}} /><Action type="button" kind="secondary" onClick={() => set("imageDataUrl", "")}>إزالة الصورة</Action></div>}
           <CustomFieldsEditor fields={customPartyFields.filter((field) => field.entity === "المنتجات")} value={form.customData || {}} onChange={(value) => set("customData", value)} />
