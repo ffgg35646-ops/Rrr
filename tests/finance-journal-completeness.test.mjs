@@ -53,27 +53,30 @@ test("cash transfers create one balanced inter-account journal and branch-tagged
 test("cleared customer and supplier checks post to their control accounts", () => {
   let state = createDefaultSnapshot();
   state.balances[0] = 100;
+  state = applyShopOperation(state, op("checks-bank-save", "finance.treasury.save", {
+    treasury: { id: "checks-bank", name: "بنك الاختبار", code: "1102", type: "bank", branchId: "branch-main", receive: true, issue: true, active: true }
+  }));
   state = applyShopOperation(state, op("customer-check-create", "check.create", {
-    check: { id: "customer-check", no: "CHK-IN-01", partyId: "party-cash", branchId: "branch-main", amount: 40, due: "2026-12-20", status: "منتظر", direction: "in" }
+    check: { id: "customer-check", no: "CHK-IN-01", partyId: "party-cash", branchId: "branch-main", amount: 40, due: "2026-12-20", status: "منتظر", direction: "in", treasuryId: "checks-bank" }
   }));
   state = applyShopOperation(state, op("customer-check-clear", "check.status", {
-    checkId: "customer-check", status: "تم الصرف", account: 0
+    checkId: "customer-check", status: "تم التحصيل", account: 1
   }));
   let journal = state.journalEntries.find((entry) => entry.id === "check-journal:customer-check");
   balanced(journal);
-  assert.ok(journal.lines.some((line) => line.account === "1101" && line.debit === 40));
+  assert.ok(journal.lines.some((line) => line.account === "1102" && line.debit === 40));
   assert.ok(journal.lines.some((line) => line.account === "1202" && line.credit === 40));
 
   state = applyShopOperation(state, op("supplier-check-create", "check.create", {
-    check: { id: "supplier-check", no: "CHK-OUT-01", partyId: "party-supplier-cash", branchId: "branch-main", amount: 25, due: "2026-12-20", status: "منتظر", direction: "out" }
+    check: { id: "supplier-check", no: "CHK-OUT-01", partyId: "party-supplier-cash", branchId: "branch-main", amount: 25, due: "2026-12-20", status: "منتظر", direction: "out", treasuryId: "checks-bank" }
   }));
   state = applyShopOperation(state, op("supplier-check-clear", "check.status", {
-    checkId: "supplier-check", status: "تم الصرف", account: 0
+    checkId: "supplier-check", status: "تم الصرف", account: 1
   }));
   journal = state.journalEntries.find((entry) => entry.id === "check-journal:supplier-check");
   balanced(journal);
   assert.ok(journal.lines.some((line) => line.account === "2101" && line.debit === 25));
-  assert.ok(journal.lines.some((line) => line.account === "1101" && line.credit === 25));
+  assert.ok(journal.lines.some((line) => line.account === "1102" && line.credit === 25));
 });
 
 test("legacy quick sales, purchases and expenses also create linked journals", () => {
@@ -169,9 +172,10 @@ test("only the latest active accounting period can be reopened", () => {
 test("transaction history keeps more than sixty operations", () => {
   let state = createDefaultSnapshot();
   for (let index = 0; index < 75; index += 1) {
-    state = applyShopOperation(state, op("retained-sale-" + index, "sale", {
-      amount: 1, account: 0, note: "بيع " + index
-    }));
+    state = applyShopOperation(state, {
+      id: "retained-sale-" + index, type: "sale", amount: 1, account: 0,
+      note: "بيع " + index, createdAt: at
+    });
   }
   assert.equal(state.transactions.length, 75);
   assert.ok(state.transactions.some((entry) => entry.id === "retained-sale-0"));
@@ -280,6 +284,9 @@ test("cost centers validate allocation totals, protect active descendants, and r
   }));
   assert.equal(state.journalEntries.find((entry) => entry.id === "valid-cost-allocation")?.lines[0].costCenterAllocations?.length, 2);
 
+  state = applyShopOperation(state, op("delete-unused-grandchild", "finance.center.delete", {
+    centerId: "center-grandchild"
+  }));
   assert.throws(
     () => applyShopOperation(state, op("delete-used-cost-center", "finance.center.delete", {
       centerId: "center-child"
