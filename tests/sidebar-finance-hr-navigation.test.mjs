@@ -77,3 +77,9 @@ test("legacy finance and HR landing pages redirect to their new sidebar destinat
   assert.match(app, /"الخزينة والمالية": "المالية والمحاسبة"/);
   assert.match(app, /"نظام إدارة الموارد البشرية \(HRMS\)": "لوحة HRMS"/);
 });
+
+test("specialized systems are not a standalone sidebar group and domain changes return home", () => {
+  assert.doesNotMatch(app, /"الأنظمة المتخصصة": \[/);
+  assert.match(app, /\.filter\(group => group !== "الأنظمة المتخصصة"\)/);
+  assert.match(app, /setShowDomainChooser\(false\);\s*setActivePage\("الرئيسية"\);/);
+});
