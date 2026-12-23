@@ -7574,8 +7574,10 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const [accountName, setAccountName] = useState("");
     const [accountParent, setAccountParent] = useState("");
     const [editingAccount, setEditingAccount] = useState("");
+    const [accountFormOpen, setAccountFormOpen] = useState(false);
     const [treasuryName, setTreasuryName] = useState("");
     const [editingTreasuryId, setEditingTreasuryId] = useState("");
+    const [treasuryFormOpen, setTreasuryFormOpen] = useState(false);
     const [treasuryCode, setTreasuryCode] = useState("1101");
     const [treasuryType, setTreasuryType] = useState<"cash" | "bank" | "wallet">("cash");
     const [treasuryCategory, setTreasuryCategory] = useState<"cash" | "bank" | "wallet" | "employee" | "pos">("cash");
@@ -7589,6 +7591,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const [centerName, setCenterName] = useState("");
     const [centerParentId, setCenterParentId] = useState("");
     const [editingCenterId, setEditingCenterId] = useState("");
+    const [centerFormOpen, setCenterFormOpen] = useState(false);
     const [centerActive, setCenterActive] = useState(true);
     const [journalBranchId, setJournalBranchId] = useState(selectedBranchId || activeBranches[0]?.id || "");
     const [periodName, setPeriodName] = useState("");
@@ -7713,36 +7716,39 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     const saveAccount = async (event: FormEvent) => {
       event.preventDefault();
       if (!(await run("finance.account.save", { originalCode: editingAccount, account: { code: accountCode, name: accountName, parent: accountParent, active: true } }))) return;
-      setAccountCode(""); setAccountName(""); setAccountParent(""); setEditingAccount("");
+      setAccountCode(""); setAccountName(""); setAccountParent(""); setEditingAccount(""); setAccountFormOpen(false);
     };
+    const startAccountCreate = () => { setAccountCode(""); setAccountName(""); setAccountParent(""); setEditingAccount(""); setAccountFormOpen(true); };
     const saveTreasury = async (event: FormEvent) => {
       event.preventDefault();
       const assignedBranches = treasuryType === "bank" ? treasuryBranches : [treasuryBranch];
       if (!assignedBranches.length) return feedback("حدد فرعًا واحدًا على الأقل لإتاحة الحساب البنكي.", "error");
       if (!(await run("finance.treasury.save", { treasury: { id: editingTreasuryId || makeId(), name: treasuryName, code: treasuryCode, type: treasuryType, category: treasuryCategory, branchId: assignedBranches[0], branchIds: assignedBranches, receive: treasuryReceive, issue: treasuryIssue, active: editingTreasuryId ? snapshot.treasuries.find((entry) => entry.id === editingTreasuryId)?.active !== false : true } }))) return;
-      setTreasuryName(""); setEditingTreasuryId("");
+      setTreasuryName(""); setEditingTreasuryId(""); setTreasuryFormOpen(false);
     };
     const editTreasury = (treasury: ShopSnapshot["treasuries"][number]) => {
       const category = (treasury.category || (treasury.type === "bank" ? "bank" : treasury.type === "wallet" ? "wallet" : "cash")) as "cash" | "bank" | "wallet" | "employee" | "pos";
       setEditingTreasuryId(treasury.id); setTreasuryName(treasury.name); setTreasuryCode(treasury.code);
       setTreasuryType(treasury.type); setTreasuryCategory(category); setTreasuryTab(category);
       setTreasuryBranch(treasury.branchId); setTreasuryBranches(treasury.branchIds?.length ? treasury.branchIds : [treasury.branchId]);
-      setTreasuryReceive(treasury.receive); setTreasuryIssue(treasury.issue);
+      setTreasuryReceive(treasury.receive); setTreasuryIssue(treasury.issue); setTreasuryFormOpen(true);
     };
+    const startTreasuryCreate = () => { clearTreasuryForm(); setTreasuryCategory(treasuryTab); setTreasuryType(treasuryTab === "bank" ? "bank" : treasuryTab === "wallet" ? "wallet" : "cash"); setTreasuryCode(treasuryTab === "wallet" ? "1103" : treasuryTab === "bank" ? "1102" : "1101"); setTreasuryFormOpen(true); };
     const clearTreasuryForm = () => {
       setEditingTreasuryId(""); setTreasuryName(""); setTreasuryCode(treasuryCategory === "wallet" ? "1103" : treasuryCategory === "bank" ? "1102" : "1101");
-      setTreasuryReceive(true); setTreasuryIssue(true);
+      setTreasuryReceive(true); setTreasuryIssue(true); setTreasuryFormOpen(false);
     };
     const saveCenter = async (event: FormEvent) => {
       event.preventDefault();
       if (!(await run("finance.center.save", { center: { id: editingCenterId || makeId(), code: centerCode, name: centerName, parentId: centerParentId || undefined, active: centerActive } }))) return;
-      setCenterCode(""); setCenterName(""); setCenterParentId(""); setEditingCenterId(""); setCenterActive(true);
+      setCenterCode(""); setCenterName(""); setCenterParentId(""); setEditingCenterId(""); setCenterActive(true); setCenterFormOpen(false);
     };
+    const startCenterCreate = () => { setCenterCode(""); setCenterName(""); setCenterParentId(""); setEditingCenterId(""); setCenterActive(true); setCenterFormOpen(true); };
     const editCenter = (center: ShopSnapshot["costCenters"][number]) => {
-      setEditingCenterId(center.id); setCenterCode(center.code); setCenterName(center.name); setCenterParentId(center.parentId || ""); setCenterActive(center.active);
+      setEditingCenterId(center.id); setCenterCode(center.code); setCenterName(center.name); setCenterParentId(center.parentId || ""); setCenterActive(center.active); setCenterFormOpen(true);
     };
     const beginSubCenter = (parent: ShopSnapshot["costCenters"][number]) => {
-      setEditingCenterId(""); setCenterCode(""); setCenterName(""); setCenterParentId(parent.id); setCenterActive(true);
+      setEditingCenterId(""); setCenterCode(""); setCenterName(""); setCenterParentId(parent.id); setCenterActive(true); setCenterFormOpen(true);
     };
     const centerRows = (parentId?: string, depth = 0): ReactNode[] => (snapshot.costCenters || []).filter((center) => (center.parentId || "") === (parentId || "")).map((center) => <Fragment key={center.id}>
       <tr><td>{center.code}</td><td><span style={{paddingInlineStart:depth*18}}>{depth ? "↳ " : ""}{center.name}</span></td><td>{center.active ? "نشط" : "موقوف"}</td><td><Action kind="secondary" onClick={() => editCenter(center)}>تعديل</Action> <Action kind="secondary" onClick={() => beginSubCenter(center)}>+ فرعي</Action> <Action kind="secondary" onClick={() => void run("finance.center.save", { center: { ...center, active: !center.active } })}>{center.active ? "إيقاف" : "تفعيل"}</Action> <Action kind="danger" onClick={() => void run("finance.center.delete", { centerId: center.id })}>حذف</Action></td></tr>
