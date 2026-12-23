@@ -190,7 +190,7 @@ export default function BarcodeLabelWorkspace({ snapshot, items, onCreateBarcode
   const targetIndex = useMemo(() => items.flatMap(makeBarcodeTargets), [items]);
   const selectedItem = items.find((item) => item.id === selectedItemId);
   const currentTarget = targetIndex.find((entry) => entry.itemId === selectedItemId && entry.target === selectedTarget);
-  const categories = useMemo(() => Array.from(new Set(items.map((item) => String(item.cat || "").trim()).filter(Boolean))).sort((left, right) => left.localeCompare(right, "ar")), [items]);
+  const categories = useMemo(() => Array.from(new Set([...(snapshot.categories || []), ...items.map((item) => String(item.cat || "").trim())].filter(Boolean))).sort((left, right) => left.localeCompare(right, "ar")), [items]);
   const filteredItems = useMemo(() => {
     const term = search.trim().toLocaleLowerCase();
     return items.filter((item) => {
