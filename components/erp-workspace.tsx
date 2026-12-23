@@ -578,7 +578,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
         <form className="erp-form-grid erp-product-form" onSubmit={save}>
           <div className="erp-product-primary-fields">
             <Field label="اسم المنتج"><TextInput value={form.n} onChange={(e) => set("n", e.target.value)} required /></Field>
-            <Field label="الوصف"><textarea className="erp-product-description" value={String(form.description || "")} onChange={(event) => set("description", event.target.value)} rows={1} /></Field>
+            <Field label="الوصف"><textarea className="erp-product-description" rows={1} value={String(form.description || "")} onChange={(event) => set("description", event.target.value)} /></Field>
             <Field label="الأقسام">
               <div className="erp-product-category-control">
                 <SelectInput value={String(form.cat || "")} onChange={(event) => set("cat", event.target.value)}>
