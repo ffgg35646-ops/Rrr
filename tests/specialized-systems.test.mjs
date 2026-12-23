@@ -289,7 +289,7 @@ test("every configured navigation item has a real page route or supported dynami
   const menu = app.match(/const MENU: Record<string, string\[]> = \{([\s\S]*?)\n\};/);
   assert.ok(menu, "main navigation MENU must be defined");
   const menuItems = [...menu[1].matchAll(/"[^"]+": \[([^\]]*)\]/g)].flatMap(group => [...group[1].matchAll(/"([^"]+)"/g)].map(match => match[1]));
-  const explicitRoutes = new Set([...workspace.matchAll(/page === "([^"]+)"/g)].map(match => match[1]));
+  const explicitRoutes = new Set([...workspace.matchAll(/(?:page|contentPage)\s*===\s*"([^"]+)"/g)].map(match => match[1]));
   const dynamicList = workspace.match(/const BUSINESS_SYSTEM_PAGES = \[([^\]]+)\]/);
   assert.ok(dynamicList, "specialized system route list must be defined");
   const specializedRoutes = new Set([...dynamicList[1].matchAll(/"([^"]+)"/g)].map(match => match[1]));
