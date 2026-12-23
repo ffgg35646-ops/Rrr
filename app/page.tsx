@@ -2171,6 +2171,14 @@ export default function HomePage() {
     const defaultPageLabel = linkedPage?.label || linkedPage?.targetPage;
     return { ...card, label: customPageLabel && (card.label === defaultPageLabel || card.label === linkedPage?.targetPage) ? customPageLabel : card.label };
   });
+  const activeDashboardCardGroups = [...new Set(activeDashboardCards.map(card =>
+    domainPages.find(page => page.targetPage === card.targetPage)?.group || "مساحات أخرى"
+  ))].map(group => ({
+    group,
+    items: activeDashboardCards.filter(card =>
+      (domainPages.find(page => page.targetPage === card.targetPage)?.group || "مساحات أخرى") === group
+    )
+  }));
   const groupNames = [...new Set([...platformCatalog.groupOrder, ...Object.keys(MENU), ...domainPages.map(page => page.group)])];
   const navGroups = groupNames.map(group => ({
     group,
@@ -2427,20 +2435,43 @@ export default function HomePage() {
                 )}
                 </div>
 
-                <section className="quick-actions dashboard-page-cards" aria-label="كروت صفحات النظام">
-                  {activeDashboardCards.map(card => (
-                    <button key={card.id} type="button" onClick={() => setActivePage(card.targetPage)} aria-label={card.label}>
-                      <span className="dashboard-page-card-icon" aria-hidden="true">{card.icon || "▣"}</span>
-                      <span className="dashboard-page-card-label">{card.label}</span>
-                      <span className="dashboard-page-card-arrow" aria-hidden="true">←</span>
-                    </button>
-                  ))}
-                  {!activeDashboardCards.length && <p className="dashboard-cards-empty">يمكنك فتح ملاحظاتي من الكارت المخصص لها، وإضافة كروت أخرى من إدارة الأنظمة.</p>}
+                <section className="dashboard-launcher" aria-label="مساحات العمل">
+                  <header className="dashboard-launcher-heading">
+                    <div>
+                      <span>تنقّل سريع</span>
+                      <h2>مساحات العمل</h2>
+                      <p>اختصارات مرتبة حسب طبيعة كل جزء في السيستم.</p>
+                    </div>
+                    <small>{activeDashboardCards.length} صفحة متاحة</small>
+                  </header>
+                  {activeDashboardCardGroups.length ? (
+                    <div className="dashboard-launcher-groups">
+                      {activeDashboardCardGroups.map(group => (
+                        <section className="dashboard-launcher-group" key={group.group}>
+                          <div className="dashboard-launcher-group-heading">
+                            <b>{group.group}</b>
+                            <span>{group.items.length}</span>
+                          </div>
+                          <div className="dashboard-launcher-links">
+                            {group.items.map(card => (
+                              <button key={card.id} type="button" className="dashboard-launcher-link" onClick={() => setActivePage(card.targetPage)} aria-label={card.label}>
+                                <span className="dashboard-launcher-icon" aria-hidden="true">{card.icon || "▣"}</span>
+                                <span className="dashboard-launcher-label">{card.label}</span>
+                                <span className="dashboard-launcher-arrow" aria-hidden="true">←</span>
+                              </button>
+                            ))}
+                          </div>
+                        </section>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="dashboard-cards-empty">لا توجد اختصارات متاحة لهذا النشاط حاليًا.</p>
+                  )}
                 </section>
 
                 <section className="dashboard-section">
                   <div className="section-heading"><b>البيع والشراء</b><span /></div>
-                  <div className="stats metric-grid">
+                  <div className="stats metric-grid metric-ledger">
                     {[
                       { label: "مبيعات اليوم", tag: "اليوم", value: snapshot.week[6] || 0, icon: "▱", color: "emerald", note: "إجمالي فواتير اليوم" },
                       { label: "مبيعات آخر 7 أيام", tag: "هذا الأسبوع", value: weekTotal, icon: "⌁", color: "gold", note: "ملخص حركة البيع" },
@@ -2460,7 +2491,7 @@ export default function HomePage() {
 
                 <section className="dashboard-section">
                   <div className="section-heading"><b>الخزينة والمالية</b><span /></div>
-                  <div className="stats finance-grid">
+                  <div className="stats finance-grid finance-ledger">
                     {snapshot.balances.map((value, index) => (
                       <article className={"finance-card " + ["cash", "bank", "wallet"][index]} key={ACCOUNT_NAMES[index]}>
                         <div className="finance-top"><span>رصيد</span><i>{["▣", "⌂", "▤"][index]}</i></div>
