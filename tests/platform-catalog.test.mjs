@@ -180,9 +180,10 @@ test("all built-in and owner-created activities receive shared pages and scoped 
     ]
   });
   const hrmsPageId = "page:نظام إدارة الموارد البشرية (HRMS)";
-  assert.equal(SHARED_BUSINESS_PAGE_IDS.length, 54);
+  assert.equal(SHARED_BUSINESS_PAGE_IDS.length, 53);
   assert.equal(new Set(SHARED_BUSINESS_PAGE_IDS).size, SHARED_BUSINESS_PAGE_IDS.length);
   assert.equal(SHARED_BUSINESS_PAGE_IDS.includes(hrmsPageId), true);
+  assert.equal(SHARED_BUSINESS_PAGE_IDS.includes("page:الخزينة والمالية"), true);
 
   for (const system of catalog.systems.filter(entry => !entry.key.startsWith("custom-"))) {
     assert.equal(SHARED_BUSINESS_PAGE_IDS.every(pageId => system.pageIds.includes(pageId)), true, "missing shared pages in " + system.key);
