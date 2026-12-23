@@ -36,7 +36,7 @@ function getSupportedCurrencies(){
  const fallbackNames=Object.fromEntries(FALLBACK_CURRENCIES.map(currency=>[currency.code,currency.name])) as Record<string,string>;
  const displayNames=intlCurrencyTools.DisplayNames?new intlCurrencyTools.DisplayNames(["ar"],{type:"currency"}):null;
  const uniqueCodes=Array.from(new Set([...codes,...FALLBACK_CURRENCIES.map(currency=>currency.code)]));
- return uniqueCodes.map(code=>({code,name:displayNames?.of(code)||fallbackNames[code]||code,rate:1})).sort((a,b)=>a.code==="EGP"?-1:b.code==="EGP"?1:a.name.localeCompare(b.name,"ar"));
+ return uniqueCodes.map(code=>({code,name:displayNames?.of(code)||fallbackNames[code]||code})).sort((a,b)=>a.code==="EGP"?-1:b.code==="EGP"?1:a.name.localeCompare(b.name,"ar"));
 }
 const SUPPORTED_CURRENCIES=getSupportedCurrencies();
 export default function SystemSettingsScreen({snapshot,onCommit,authSession,allowedPages}:Props){
