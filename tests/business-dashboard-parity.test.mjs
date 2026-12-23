@@ -82,7 +82,7 @@ test("home topbar hides connection and manual-update labels while preserving an 
   const topbar = homePage.slice(topbarStart, topbarEnd);
   assert.doesNotMatch(topbar, /connection-chip|متصل|تحديث يدوي|التلقائي مفعل/);
   assert.match(topbar, /aria-label="مزامنة البيانات"/);
-  assert.match(topbar, /className="sync-button"[^>]*>↻<\/button>/);
+  assert.match(topbar, /className="sync-button"[\s\S]*?disabled=\{manualSyncBusy\}>↻<\/button>/);
 });
 
 test("home removes the redundant dashboard status caption and gives the business identity a centered glass treatment", () => {
