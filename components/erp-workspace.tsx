@@ -4421,25 +4421,27 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       </>}
       {selectedSupplierVoucher && <div className="erp-modal-backdrop"><div className="erp-modal" role="dialog" aria-modal="true" aria-label="عرض سند صرف مورد">
         <div className="erp-form-grid no-print"><Field label="قالب المستند"><SelectInput value={selectedSupplierTemplate?.id || ""} onChange={(event) => setSupplierTemplateId(event.target.value)}>{generalDocumentTemplates.map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}</SelectInput></Field></div>
-        <div id="supplierVoucherPrintArea" dir="rtl" style={{background:"#fff",color:"#111",padding:24,borderRadius:10}}>
-          <h2 style={{textAlign:"center"}}>{selectedSupplierVoucher.type === "قبض من مورد" ? "سند قبض من مورد" : "سند صرف مورد"}</h2>
-          <p style={{textAlign:"center"}}>رقم السند: {selectedSupplierVoucher.code || selectedSupplierVoucher.id.slice(-8)}</p>
-          <div className="erp-form-grid">
-            <p>المورد: {snapshot.parties.find((party) => party.id === selectedSupplierVoucher.partyId)?.n || "مورد غير موجود"}</p>
-            <p>التاريخ: {dateText(selectedSupplierVoucher.date)}</p>
-            <p>طريقة الدفع: {selectedSupplierVoucher.methodName || "—"}</p>
-            <p>الخزينة / الحساب: {selectedSupplierVoucher.treasuryName || snapshot.treasuries.find((entry) => entry.id === selectedSupplierVoucher.treasuryId)?.name || "—"}</p>
-            <p>المبلغ: {formatMoney(sum(selectedSupplierVoucher.parts.map(Number)))}</p>
-            <p>البيان: {selectedSupplierVoucher.note || "—"}</p>
-            <p>المستخدم: {selectedSupplierVoucher.createdBy || "—"}</p>
-            <p>الحالة: {selectedSupplierVoucher.cancelledAt || selectedSupplierVoucher.off ? "ملغي" : "تمت"}</p>
-          </div>
-          <div style={{display:"grid",gridTemplateColumns:"1fr auto 1fr",gap:16,alignItems:"end",marginTop:40}}>
-            <p style={{textAlign:"center"}}>التوقيع الأول: <b>{selectedSupplierTemplate?.signatureLeft || "________________"}</b></p>
-            {selectedSupplierTemplate?.stampDataUrl && <img src={selectedSupplierTemplate.stampDataUrl} alt="ختم المنشأة" style={{width:100,height:100,objectFit:"contain"}}/>}
-            <p style={{textAlign:"center"}}>التوقيع الثاني: <b>{selectedSupplierTemplate?.signatureRight || "________________"}</b></p>
-          </div>
-          {selectedSupplierTemplate?.footerText && <p style={{textAlign:"center",marginTop:24}}>{selectedSupplierTemplate.footerText}</p>}
+        <div id="supplierVoucherPrintArea" className="supplier-voucher-document" dir="rtl">
+          <header className="supplier-voucher-header">
+            <div className="supplier-voucher-brand"><span className="supplier-voucher-brand-mark">RRR</span><div><strong>{snapshot.businessStoreName || "اسم المنشأة"}</strong><small>مستند مالي صادر من النظام</small></div></div>
+            <div className="supplier-voucher-heading"><span className="supplier-voucher-kicker">إيصال مالي</span><h2>{selectedSupplierVoucher.type === "قبض من مورد" ? "سند قبض من مورد" : "سند صرف مورد"}</h2><b>{selectedSupplierVoucher.code || selectedSupplierVoucher.id.slice(-8)}</b></div>
+          </header>
+          <section className="supplier-voucher-details">
+            <div><small>اسم المورد</small><strong>{snapshot.parties.find((party) => party.id === selectedSupplierVoucher.partyId)?.n || "مورد غير موجود"}</strong></div>
+            <div><small>تاريخ السند</small><strong>{dateText(selectedSupplierVoucher.date)}</strong></div>
+            <div><small>طريقة الدفع</small><strong>{selectedSupplierVoucher.methodName || "—"}</strong></div>
+            <div><small>الخزينة / الحساب</small><strong>{selectedSupplierVoucher.treasuryName || snapshot.treasuries.find((entry) => entry.id === selectedSupplierVoucher.treasuryId)?.name || "—"}</strong></div>
+            <div><small>حالة السند</small><strong className={selectedSupplierVoucher.cancelledAt || selectedSupplierVoucher.off ? "supplier-voucher-status is-cancelled" : "supplier-voucher-status"}>{selectedSupplierVoucher.cancelledAt || selectedSupplierVoucher.off ? "ملغي" : "تمت"}</strong></div>
+            <div><small>حرر بواسطة</small><strong>{selectedSupplierVoucher.createdBy || "—"}</strong></div>
+          </section>
+          <section className="supplier-voucher-note"><small>البيان</small><p>{selectedSupplierVoucher.note || "لا يوجد بيان إضافي."}</p></section>
+          <section className="supplier-voucher-total"><small>{selectedSupplierVoucher.type === "قبض من مورد" ? "إجمالي المبلغ المستلم" : "إجمالي المبلغ المصروف"}</small><strong>{formatMoney(sum(selectedSupplierVoucher.parts.map(Number)))}</strong></section>
+          <footer className="supplier-voucher-signatures">
+            <div><span>توقيع المستلم / المورد</span><b>{selectedSupplierTemplate?.signatureLeft || "................................"}</b></div>
+            {selectedSupplierTemplate?.stampDataUrl && <img src={selectedSupplierTemplate.stampDataUrl} alt="ختم المنشأة"/>}
+            <div><span>اعتماد المسؤول</span><b>{selectedSupplierTemplate?.signatureRight || "................................"}</b></div>
+          </footer>
+          {selectedSupplierTemplate?.footerText && <p className="supplier-voucher-footer">{selectedSupplierTemplate.footerText}</p>}
         </div>
         <div className="erp-form-actions no-print"><Action type="button" kind="secondary" onClick={() => void printDocument()}>طباعة</Action><Action type="button" onClick={() => void saveDocumentPdf()}>PDF</Action><Action type="button" kind="secondary" onClick={() => setSelectedSupplierVoucherId("")}>إغلاق</Action></div>
       </div></div>}
@@ -7978,7 +7980,11 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
             <div className="erp-form-actions"><Action type="button" kind="secondary" onClick={() => setAccountFormOpen(false)}>إلغاء</Action><Action type="submit">{editingAccount ? "حفظ التعديل" : "حفظ الحساب"}</Action></div>
           </form></ErpModal>}
           <DataTable headers={["الحساب", "الرصيد", "الحالة", "الإجراءات"]}>{treeRows("")}{!accounts.length && <Empty />}</DataTable>
-          {statementCode && <Panel title={"كشف حساب · " + (accounts.find((a) => a.code === statementCode)?.name || statementCode)}><Action kind="secondary" onClick={() => setStatementCode("")}>إغلاق الكشف</Action><DataTable headers={["القيد", "التاريخ", "البيان", "مدين", "دائن"]}>{(snapshot.journalEntries || []).filter((entry) => entry.status === "تمت").flatMap((entry) => entry.lines.filter((line) => line.account === statementCode).map((line) => <tr key={entry.id + statementCode}><td>{entry.no}</td><td>{dateText(entry.date)}</td><td>{line.note || entry.description}</td><td>{fmt(line.debit)}</td><td>{fmt(line.credit)}</td></tr>))}</DataTable></Panel>}
+          {statementCode && <ErpModal title={"كشف حساب · " + (accounts.find((a) => a.code === statementCode)?.name || statementCode)} description={"كود الحساب " + statementCode + " · الحركات المرحلة على الحساب"} onClose={() => setStatementCode("")} wide>
+            <DataTable headers={["رقم القيد", "التاريخ", "البيان", "مدين", "دائن"]}>
+              {(snapshot.journalEntries || []).filter((entry) => entry.status === "تمت").flatMap((entry) => entry.lines.filter((line) => line.account === statementCode).map((line, index) => <tr key={entry.id + statementCode + index}><td>{entry.no}</td><td>{dateText(entry.date)}</td><td>{line.note || entry.description}</td><td>{fmt(line.debit)}</td><td>{fmt(line.credit)}</td></tr>))}
+            </DataTable>
+          </ErpModal>}
         </>}
         {tab === "treasuries" && <>
           <div className="erp-finance-tabs">{[["cash", "الخزائن النقدية"], ["bank", "الحسابات البنكية"], ["wallet", "المحافظ الإلكترونية"], ["employee", "عهد الموظفين"], ["pos", "صناديق نقاط البيع"]].map(([key, label]) => <button type="button" key={key} className={treasuryTab === key ? "active" : ""} onClick={() => { const category = key as "cash" | "bank" | "wallet" | "employee" | "pos"; setTreasuryTab(category); setSelectedTreasuryLedgerId(""); setTreasuryCategory(category); setTreasuryType(category === "bank" ? "bank" : category === "wallet" ? "wallet" : "cash"); setTreasuryCode(category === "wallet" ? "1103" : category === "bank" ? "1102" : "1101"); setTreasuryReceive(true); setTreasuryIssue(true); }}>{label}</button>)}</div>
