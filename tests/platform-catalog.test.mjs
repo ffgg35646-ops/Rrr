@@ -14,6 +14,7 @@ test("the standalone systems guide is removed while specialized system pages rem
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_PLATFORM_CATALOG, SHARED_BUSINESS_PAGE_IDS, normalisePlatformCatalog, pageLabelForDomain, pagesForDomain, removeCustomSystem, removePageFromEverywhere, removePageFromSystem } from "../lib/platform-catalog.ts";
+import { HRMS_NAVIGATION_PAGES } from "../lib/access-control.ts";
 
 test("custom domains receive common ERP pages but only owner-selected specialized pages", () => {
   const catalog = normalisePlatformCatalog({
@@ -105,7 +106,7 @@ test("renaming a managed domain preserves page access through its previous name"
 
   assert.equal(pagesForDomain(catalog, "custom", "مركز خدمة جديد").has("custom-page:service"), true);
   assert.equal(pagesForDomain(catalog, "custom", "مركز الخدمة القديم").has("custom-page:service"), true);
-  assert.equal(pagesForDomain(catalog, "custom", "مركز الخدمة القديم").has("page:نظام إدارة الموارد البشرية (HRMS)"), true);
+  assert.equal(pagesForDomain(catalog, "custom", "مركز الخدمة القديم").has("page:لوحة HRMS"), true);
 });
 
 
@@ -179,15 +180,16 @@ test("all built-in and owner-created activities receive shared pages and scoped 
       { id: "domain-repairs", name: "مركز صيانة", enabled: true, pageIds: ["page:المنتجات"] }
     ]
   });
-  const hrmsPageId = "page:نظام إدارة الموارد البشرية (HRMS)";
-  assert.equal(SHARED_BUSINESS_PAGE_IDS.length, 53);
+  const hrmsPageIds = HRMS_NAVIGATION_PAGES.map(page => "page:" + page);
   assert.equal(new Set(SHARED_BUSINESS_PAGE_IDS).size, SHARED_BUSINESS_PAGE_IDS.length);
-  assert.equal(SHARED_BUSINESS_PAGE_IDS.includes(hrmsPageId), true);
-  assert.equal(SHARED_BUSINESS_PAGE_IDS.includes("page:الخزينة والمالية"), true);
+  assert.equal(hrmsPageIds.every(pageId => SHARED_BUSINESS_PAGE_IDS.includes(pageId)), true);
+  assert.equal(SHARED_BUSINESS_PAGE_IDS.includes("page:نظام إدارة الموارد البشرية (HRMS)"), false);
+  assert.equal(SHARED_BUSINESS_PAGE_IDS.includes("page:الخزينة والمالية"), false);
+  assert.equal(SHARED_BUSINESS_PAGE_IDS.includes("page:الخزينة"), true);
 
   for (const system of catalog.systems.filter(entry => !entry.key.startsWith("custom-"))) {
     assert.equal(SHARED_BUSINESS_PAGE_IDS.every(pageId => system.pageIds.includes(pageId)), true, "missing shared pages in " + system.key);
-    assert.equal(system.pageIds.includes(hrmsPageId), true, "missing HRMS from " + system.key);
+    assert.equal(hrmsPageIds.every(pageId => system.pageIds.includes(pageId)), true, "missing HRMS section from " + system.key);
   }
   for (const system of catalog.systems.filter(entry => entry.key.startsWith("custom-"))) {
     assert.equal(SHARED_BUSINESS_PAGE_IDS.every(pageId => system.pageIds.includes(pageId)), true, "missing shared pages in custom system " + system.key);
@@ -195,7 +197,7 @@ test("all built-in and owner-created activities receive shared pages and scoped 
   }
   for (const domain of catalog.customDomains) {
     assert.equal(SHARED_BUSINESS_PAGE_IDS.every(pageId => domain.pageIds.includes(pageId)), true, "missing shared pages in " + domain.name);
-    assert.equal(domain.pageIds.includes(hrmsPageId), true);
+    assert.equal(hrmsPageIds.every(pageId => domain.pageIds.includes(pageId)), true);
     assert.equal(domain.pageIds.includes("page:نظام إدارة حجز الطيران"), false);
   }
 
@@ -317,13 +319,13 @@ test("built-in industry domains include teachers, clinic, supermarket, farms and
     assert.ok(byKey.get(key).pageIds.includes("page:ملاحظاتي"));
   }
   assert.ok(byKey.get("teachers").pageIds.includes("page:نظام إدارة المدرسين"));
-  assert.ok(byKey.get("teachers").pageIds.includes("page:نظام إدارة الموارد البشرية (HRMS)"));
+  assert.ok(byKey.get("teachers").pageIds.includes("page:الموظفون"));
   assert.ok(byKey.get("supermarket").pageIds.includes("page:نظام الكاشير"));
   assert.ok(byKey.get("supermarket").pageIds.includes("page:المخزون"));
   assert.ok(byKey.get("farms").pageIds.includes("page:المنتجات"));
   assert.ok(byKey.get("farms").pageIds.includes("page:المشتريات"));
   assert.ok(byKey.get("factories").pageIds.includes("page:الورديات"));
-  assert.ok(byKey.get("factories").pageIds.includes("page:نظام إدارة الموارد البشرية (HRMS)"));
+  assert.ok(byKey.get("factories").pageIds.includes("page:الموظفون"));
   assert.ok(byKey.get("clinic").pageIds.includes("page:العملاء"));
 });
 

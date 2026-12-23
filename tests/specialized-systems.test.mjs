@@ -1024,7 +1024,8 @@ test("business management is a selectable domain inside the specialized-systems 
   assert.doesNotMatch(app, /"إدارة الأعمال": \[/);
   assert.match(app, /group !== "الأنظمة المتخصصة" \|\| domainPageIds\.has\(page\.id\)/);
   assert.doesNotMatch(app, /showBusinessManagementNavigation|businessManagementPages/);
-  assert.match(app, /"الموارد البشرية": \["نظام إدارة الموارد البشرية \(HRMS\)"\]/);
+  assert.match(app, /"الموارد البشرية": HRMS_NAVIGATION_PAGES/);
+  assert.doesNotMatch(app, /"الموارد البشرية": \["نظام إدارة الموارد البشرية \(HRMS\)"\]/);
   assert.match(app, /domainPageIds\.has\("page:" \+ system\.targetPage\)/);
   assert.match(app, /setActivePage\(selectedDomain\?\.targetPage \|\| "الرئيسية"\)/);
 });

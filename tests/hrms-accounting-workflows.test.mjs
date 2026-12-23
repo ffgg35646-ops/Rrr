@@ -466,8 +466,9 @@ test("employee records and login accounts stay independent while legacy employee
   assert.match(admin, /const linkedEmployeeId=oldUser\?\.employeeId\|\|undefined/);
   assert.match(admin, /employeeId:linkedEmployeeId/);
   assert.match(local, /employeeId:existing\?\.employeeId\|\|undefined/);
-  assert.match(screen, /HR_TAB_GROUPS/);
-  assert.match(screen, /hrms-navigation/);
+  assert.match(screen, /HR_TAB_ICONS/);
+  assert.match(screen, /currentHrGroup="الموارد البشرية"/);
+  assert.doesNotMatch(screen, /HR_TAB_GROUPS|navTabs|hrms-navigation/);
   assert.match(screen, /hrms-metrics/);
   assert.match(screen, /hrms-section-heading/);
   assert.match(screen, /hrms-workspace/);

@@ -45,10 +45,13 @@ test("specialized dashboard includes period, collection, tax, product ranking an
 
 
 const homePage = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
+const ownerAdminPage = readFileSync(new URL("../app/admin/page.tsx", import.meta.url), "utf8");
 const globalStyles = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
 
 test("home dashboard removes the duplicate system label and local-save instruction from the top-level UI", () => {
   assert.doesNotMatch(homePage, /تشغيل السيستم/);
+  assert.doesNotMatch(homePage, /البيانات الرئيسية/);
+  assert.doesNotMatch(ownerAdminPage, /التحكم في كروت الصفحة الرئيسية لكل نظام/);
   assert.doesNotMatch(homePage, /تم الحفظ محليًا\. اضغط زر تحديث الطرف الآخر/);
   assert.doesNotMatch(homePage, /تغيير اسم المحل/);
 });

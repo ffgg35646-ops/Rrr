@@ -24,6 +24,7 @@ import CustomFieldsEditor from "@/components/custom-fields-editor";
 import { getBusinessDomainSourceKey } from "@/lib/business-domain";
 import type { CustomFieldDefinition } from "@/lib/custom-fields";
 import type { AuthSession } from "@/lib/local-db";
+import { getHRMSTabForNavigationPage, HRMS_NAVIGATION_PAGE_TABS } from "@/lib/access-control";
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type FormEvent, type ChangeEvent, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type ButtonHTMLAttributes, Fragment, createContext, useContext } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -45,7 +46,6 @@ type Props = {
   onNavigate?: (page: string) => void;
   allowedSystemKeys?: string[];
   allowedPages?: string[];
-  financeAllowedPages?: string[];
   textOverrides?: Record<string, string>;
   onLoadAudit?: () => Promise<AuditLogEntry[]>;
 };
@@ -151,78 +151,6 @@ function Panel({ title, hint, children }: { title?: string; hint?: string; child
     {children}
   </section>;
 }
-const FINANCE_WORKSPACE_LINKS: Array<[string, string]> = [
-  ["المالية والمحاسبة", "المعاملات"],
-  ["الخزينة", "الخزينة"],
-  ["البنوك", "البنوك"],
-  ["المحافظ", "المحافظ"],
-  ["المصروفات والإيرادات", "المصروفات والإيرادات"],
-  ["السداد", "سداد الموردين"],
-  ["إضافة عملية دفع عميل", "سندات العملاء"],
-  ["الحسابات", "شجرة الحسابات"],
-  ["كشف حساب تفصيلي", "كشف حساب تفصيلي"],
-  ["الرصيد الافتتاحي", "الأرصدة الافتتاحية"],
-  ["الشيكات", "الشيكات"],
-  ["تقارير البنوك", "تقارير البنوك"],
-  ["المطابقة البنكية", "المطابقة البنكية"],
-  ["التحويلات المالية", "التحويلات"],
-  ["الشركاء", "الشركاء"],
-  ["الورديات", "الورديات"]
-];
-const FINANCE_WORKSPACE_GROUPS:Array<[string,string,Array<[string,string]>]>=[
- ["المعاملات والحسابات","القيود اليومية وشجرة الحسابات وكشوف الأرصدة.",[
-  ["المالية والمحاسبة","المعاملات"],["الحسابات","شجرة الحسابات"],["كشف حساب تفصيلي","كشف الحساب"],["الرصيد الافتتاحي","الأرصدة الافتتاحية"]
- ]],
- ["الخزائن ووسائل الدفع","إدارة النقدية والبنوك والمحافظ والتحويلات والشيكات.",[
-  ["الخزينة","الخزينة"],["البنوك","البنوك"],["المحافظ","المحافظ"],["التحويلات المالية","التحويلات"],["الشيكات","الشيكات"],["المطابقة البنكية","المطابقة البنكية"],["تقارير البنوك","تقارير البنوك"]
- ]],
- ["التحصيل والمصروفات","سندات القبض والصرف والمدفوعات والإيرادات والمصروفات.",[
-  ["السداد","سداد الموردين"],["إضافة عملية دفع عميل","سندات العملاء"],["المصروفات والإيرادات","المصروفات والإيرادات"],["الورديات","الورديات"]
- ]],
- ["الأطراف والشركاء","متابعة الحسابات والحركات المالية الخاصة بالشركاء.",[
-  ["الشركاء","الشركاء"]
- ]]
-];
-
-function FinanceWorkspaceFrame({ title, activePage, onNavigate, allowedPages, children }: {
-  title: string;
-  activePage: string;
-  onNavigate?: (page: string) => void;
-  allowedPages?: string[];
-  children: ReactNode;
-}) {
-  const isAllowed=(target:string)=>allowedPages===undefined||allowedPages.includes(target)||target===activePage;
-  const visibleGroups=FINANCE_WORKSPACE_GROUPS.map(([group,description,items])=>({
-    group,description,items:items.filter(([target])=>isAllowed(target))
-  })).filter(entry=>entry.items.length>0);
-  return <section className="rrr-finance-workspace" aria-label="مساحة عمل الخزينة والمالية">
-    <header className="rrr-finance-workspace-header">
-      <div>
-        <span>مركز الإدارة المالية</span>
-        <h2>{title}</h2>
-        <p>كل أعمال الخزينة والمحاسبة والتحصيل والبنوك في مساحة واحدة. اختر القسم المطلوب لعرضه هنا دون مغادرة الصفحة.</p>
-      </div>
-      <div className="rrr-finance-workspace-mark" aria-hidden="true">FIN</div>
-    </header>
-    <nav className="rrr-finance-workspace-nav" aria-label="أقسام الخزينة والمالية">
-      {visibleGroups.map(({group,description,items})=><section className="rrr-finance-workspace-group" key={group}>
-        <header><b>{group}</b><small>{description}</small></header>
-        <div className="rrr-finance-workspace-group-links">
-          {items.map(([target,label])=><button
-            key={target}
-            type="button"
-            className={activePage===target?"active":""}
-            aria-current={activePage===target?"page":undefined}
-            onClick={()=>onNavigate?.(target)}
-          ><span aria-hidden="true">{activePage===target?"●":"›"}</span>{label}</button>)}
-        </div>
-      </section>)}
-      {!visibleGroups.length&&<div className="rrr-finance-workspace-empty">لا توجد أقسام مالية متاحة لهذا الحساب. راجع صلاحيات الصفحات مع مدير النظام.</div>}
-    </nav>
-    <div className="rrr-finance-workspace-content">{children}</div>
-  </section>;
-}
-
 function Field({ label, children }: { label: string; children: ReactNode }) {
   const translatedLabel = usePageText(label);
   return <label className="erp-field"><span>{translatedLabel}</span>{children}</label>;
@@ -446,11 +374,7 @@ function BarcodePattern({ value }: { value: string }) {
   </div>;
 }
 
-export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranchId = "", onCommit, userRole, username, authSession, onAuthSessionUpdate, onNavigate, allowedSystemKeys, allowedPages, financeAllowedPages, textOverrides = {}, onLoadAudit }: Props) {
-  const allFinancePageNames=FINANCE_WORKSPACE_LINKS.map(([target])=>target);
-  const visibleFinancePages=financeAllowedPages===undefined?allFinancePageNames:allFinancePageNames.filter(target=>financeAllowedPages.includes(target));
-  const [financeHubPage,setFinanceHubPage]=useState<string>(()=>visibleFinancePages[0]||"");
-  const activeFinancePage=visibleFinancePages.includes(financeHubPage)?financeHubPage:(visibleFinancePages[0]||"");
+export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranchId = "", onCommit, userRole, username, authSession, onAuthSessionUpdate, onNavigate, allowedSystemKeys, allowedPages, textOverrides = {}, onLoadAudit }: Props) {
   const fallbackPageLabel = usePageText(page);
   const activeBranches = snapshot.branches.filter((branch) => !branch.off);
   const activeItems = snapshot.items.filter((item) => !item.off);
@@ -8215,8 +8139,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
   const Stable = stableScreensRef.current!;
 
   function PageContent() {
-    const contentPage=page==="الخزينة والمالية"?activeFinancePage:page;
-    if(page==="الخزينة والمالية"&&!activeFinancePage) return <Panel title="الخزينة والمالية"><p>لا توجد صفحات مالية مسموحة لهذا الحساب.</p></Panel>;
+    const contentPage=page==="الخزينة والمالية"?"المالية والمحاسبة":page;
     if (page === "نظام الكاشير" || page === "نقاط البيع" || page === "الكاشير") return <Stable.PosScreen />;
     if (page === "المخزون") return <Stable.InventoryScreen />;
     if (contentPage === "المالية والمحاسبة") return <Stable.FinanceAccountingScreen />;
@@ -8252,7 +8175,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
     if (page === "مركز التنبيهات") return <OperationsCenterScreen mode="alerts" snapshot={snapshot} selectedBranchId={selectedBranchId} />;
     if (page === "سجل العمليات") return <OperationsCenterScreen mode="audit" snapshot={snapshot} selectedBranchId={selectedBranchId} onLoadAudit={onLoadAudit} />;
     if (page === "تقارير المبيعات") return <Stable.SalesReportsScreen />;
-    if (page === "نظام إدارة الموارد البشرية (HRMS)") return <HrmsScreen snapshot={snapshot} onCommit={onCommit} userRole={userRole || ""} username={username || ""} authSession={authSession} />;
+    if (HRMS_NAVIGATION_PAGE_TABS[page] || page === "نظام إدارة الموارد البشرية (HRMS)") return <HrmsScreen key={page} initialTab={getHRMSTabForNavigationPage(page === "نظام إدارة الموارد البشرية (HRMS)" ? "لوحة HRMS" : page)} snapshot={snapshot} onCommit={onCommit} userRole={userRole || ""} username={username || ""} authSession={authSession} />;
     if (page === "إدارة العملاء والصفقات" || page === "المشاريع والمهام") return <ManagementWorkspaces page={page} snapshot={snapshot} onCommit={onCommit} username={username || ""} />;
     if (page === "الموافقات") return <ApprovalsScreen snapshot={snapshot} onCommit={onCommit} username={username || ""} />;
     if (page === "المنيو الإلكتروني") return <DigitalCommerceScreen snapshot={snapshot} authSession={authSession} />;
@@ -8296,19 +8219,7 @@ export default function ErpWorkspace({ page, pageLabel, snapshot, selectedBranch
       <div><span>REE ERP</span><h1>{pageLabel || fallbackPageLabel}</h1></div>
       <small>بيانات محدثة من قاعدة المتجر · {new Date().toLocaleDateString("ar-EG")}</small>
     </div>}
-    {(() => {
-      const financePages = new Set([
-        "المالية والمحاسبة", "الخزينة والمالية", "الخزينة", "البنوك", "المحافظ", "المصروفات والإيرادات",
-        "السداد", "إضافة عملية دفع عميل", "الحسابات", "تقارير الحسابات", "كشف حساب تفصيلي",
-        "الرصيد الافتتاحي", "الشيكات", "تقارير البنوك", "المطابقة البنكية", "التحويلات المالية",
-        "الشركاء", "الورديات"
-      ]);
-      const content = PageContent();
-      if(page==="الخزينة والمالية") return <FinanceWorkspaceFrame title={pageLabel||"الخزينة والمالية"} activePage={activeFinancePage} onNavigate={setFinanceHubPage} allowedPages={visibleFinancePages}>{content}</FinanceWorkspaceFrame>;
-      return financePages.has(page)
-        ? <FinanceWorkspaceFrame title={pageLabel || page} activePage={page} onNavigate={onNavigate} allowedPages={visibleFinancePages}>{content}</FinanceWorkspaceFrame>
-        : content;
-    })()}
+    {PageContent()}
     {messageBox()}
   </div></PageTextOverridesContext.Provider>;
 }

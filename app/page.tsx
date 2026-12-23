@@ -5,7 +5,7 @@ import {
   AuthSession, EMPTY_SNAPSHOT, LocalOperation, ShopSnapshot, localDb, type LocalUserRecord
 } from "@/lib/local-db";
 import { applyShopOperation, normaliseSnapshot, formatMoney } from "@/lib/shop-data";
-import { canApplyOperation, canAccessBranchOperation, hasModulePermission } from "@/lib/access-control";
+import { canApplyOperation, canAccessBranchOperation, hasModulePermission, getAllowedHRMSTabs, HRMS_NAVIGATION_PAGE_TABS, HRMS_NAVIGATION_PAGES } from "@/lib/access-control";
 import { chunkSyncOperations } from "@/lib/sync-policy";
 import { clearBusinessIdentity } from "@/lib/data-reset-policy";
 import ErpWorkspace from "@/components/erp-workspace";
@@ -38,6 +38,7 @@ function pageIcon(label: string, group = ""): string {
   if (PAGE_ICONS[label]) return PAGE_ICONS[label];
   if (group === "التقارير") return "📊";
   if (group === "الخزينة والمالية") return "💼";
+  if (group === "الموارد البشرية") return "👥";
   if (group === "المخزون والمنتجات") return "📦";
   if (group === "إدارة النظام") return "⚙️";
   return "📁";
@@ -130,9 +131,9 @@ const MENU: Record<string, string[]> = {
   "المبيعات": ["المبيعات", "مرتجع مبيعات", "عروض الأسعار", "العملاء", "إضافة عملية دفع عميل", "نقاط البيع"],
   "المشتريات": ["المشتريات", "مرتجع مشتريات", "إضافة طلب شراء", "الموردون", "السداد"],
   "المخزون والمنتجات": ["المخزون", "المنتجات", "تحويلات بين الفروع", "مخزون أول المدة", "الجرد", "تسوية سريعة", "التوالف والهالك", "ملصقات الباركود"],
-  "الخزينة والمالية": ["الخزينة والمالية"],
+  "الخزينة والمالية": ["المالية والمحاسبة", "الورديات", "الخزينة", "البنوك", "المحافظ", "المصروفات والإيرادات", "الحسابات", "كشف حساب تفصيلي", "الرصيد الافتتاحي", "الشيكات", "تقارير البنوك", "المطابقة البنكية", "التحويلات المالية", "الشركاء"],
   "التقارير": ["مركز التقارير", "مركز التنبيهات", "تقارير المبيعات", "التقارير المالية والموارد البشرية", "مركز الاستعلامات", "تقارير المخزون", "تقارير الحسابات", "الحسابات الختامية"],
-  "الموارد البشرية": ["نظام إدارة الموارد البشرية (HRMS)"],
+  "الموارد البشرية": HRMS_NAVIGATION_PAGES,
   "إدارة النظام": ["المستخدمين", "سجل العمليات", "المزامنة", "استيراد وتصدير البيانات", "النسخ الاحتياطي", "الفروع", "البائعين", "العمولات", "الإعدادات", "ملاحظاتي"],
   "الأنظمة المتخصصة": ["إدارة التجارة والتشغيل", "نظام إدارة المطاعم", "نظام إدارة الملابس", "نظام إدارة العيادات", "نظام إدارة الصيدليات", "نظام إدارة الجيمات", "نظام إدارة العقارات", "نظام إدارة محلات الكمبيوتر", "نظام إدارة مكاتب المحاماة", "نظام إدارة قطع الغيار", "نظام إدارة صالونات الحلاقة", "نظام إدارة حجز الطيران", "نظام إدارة مدارس تعليم القيادة", "إدارة العملاء والصفقات", "المشاريع والمهام", "الموافقات", "المنيو الإلكتروني", "نظام إدارة المدرسين", "نظام إدارة السوبر ماركت", "نظام إدارة المزارع", "نظام إدارة المصانع"]
 };
@@ -253,7 +254,9 @@ export default function HomePage() {
       "إضافة فاتورة": "المبيعات",
       "إضافة فاتورة بيع": "المبيعات",
       "إضافة فاتورة شراء": "المشتريات",
-      "إضافة مورد": "الموردون"
+      "إضافة مورد": "الموردون",
+      "الخزينة والمالية": "المالية والمحاسبة",
+      "نظام إدارة الموارد البشرية (HRMS)": "لوحة HRMS"
     };
     const redirectedPage = legacyPageRedirects[activePage];
     if (redirectedPage) setActivePage(redirectedPage);
@@ -2063,6 +2066,9 @@ export default function HomePage() {
     "المصروفات والإيرادات":"المصروفات والإيرادات","كشف حساب تفصيلي":"العملاء","العملاء":"العملاء","الموردون":"المشتريات","العملاء والموردون":"العملاء","إضافة عميل":"العملاء","إضافة مورد":"المشتريات",
     "مركز التقارير":"التقارير","تقارير المبيعات":"التقارير","تقارير المخزون":"التقارير","تقارير الحسابات":"التقارير","مركز الاستعلامات":"التقارير","التقارير المالية والموارد البشرية":"التقارير",
     "نظام إدارة الموارد البشرية (HRMS)":"الموارد البشرية",
+    "لوحة HRMS":"الموارد البشرية","الموظفون":"الموارد البشرية","الحضور والانصراف":"الموارد البشرية","الإجازات":"الموارد البشرية",
+    "المرتبات":"المرتبات","مسيرات الرواتب":"المرتبات","السلف والقروض":"الموارد البشرية","ورديات الموظفين":"الموارد البشرية",
+    "الجزاءات والمكافآت":"الموارد البشرية","العقود":"الموارد البشرية","التوظيف":"الموارد البشرية","التقييمات":"الموارد البشرية","تقارير الموارد البشرية":"الموارد البشرية",
     "المستخدمين":"المستخدمون","المزامنة":"الإعدادات","المستخدمين المحليين":"المستخدمون","ربط الجهاز والمزامنة":"الإعدادات","مركز المزامنة":"الإعدادات","استيراد وتصدير البيانات":"الاستيراد","استيراد البيانات":"الاستيراد","الفروع":"الفروع","البائعين":"البائعون","العمولات":"البائعون","الإعدادات":"الإعدادات",
     "إدارة النظام":"الإعدادات","النسخ الاحتياطي":"النسخ الاحتياطي","ملاحظاتي":"ملاحظاتي","مركز التنبيهات":"التقارير","سجل العمليات":"المستخدمون","إدارة العملاء والصفقات":"إدارة العملاء والصفقات","المشاريع والمهام":"المشاريع والمهام","الموافقات":"الموافقات","المنيو الإلكتروني":"المبيعات","إدارة نشاط الملابس":"المبيعات",
     "نظام الكاشير":"نقاط البيع","الكاشير":"نقاط البيع","نظام إدارة المطاعم":"الأنظمة المتخصصة","نظام إدارة الملابس":"الأنظمة المتخصصة","نظام إدارة العيادات":"الأنظمة المتخصصة","نظام إدارة المدرسين":"الأنظمة المتخصصة","نظام إدارة السوبر ماركت":"الأنظمة المتخصصة","نظام إدارة المزارع":"الأنظمة المتخصصة","نظام إدارة المصانع":"الأنظمة المتخصصة","نظام إدارة الصيدليات":"الأنظمة المتخصصة","نظام إدارة الجيمات":"الأنظمة المتخصصة","نظام إدارة العقارات":"الأنظمة المتخصصة","نظام إدارة محلات الكمبيوتر":"الأنظمة المتخصصة","نظام إدارة مكاتب المحاماة":"الأنظمة المتخصصة","نظام إدارة قطع الغيار":"الأنظمة المتخصصة","نظام إدارة صالونات الحلاقة":"الأنظمة المتخصصة","نظام إدارة حجز الطيران":"الأنظمة المتخصصة","نظام إدارة مدارس تعليم القيادة":"الأنظمة المتخصصة"
@@ -2094,6 +2100,7 @@ export default function HomePage() {
     "نقاط البيع": ["نظام الكاشير", "الكاشير"],
     "نظام الكاشير": ["نقاط البيع", "الكاشير"],
     "الكاشير": ["نقاط البيع", "نظام الكاشير"],
+    "نظام إدارة الموارد البشرية (HRMS)": HRMS_NAVIGATION_PAGES,
     "الخزينة والمالية": ["المالية والمحاسبة", "الخزينة", "البنوك", "المحافظ", "المصروفات والإيرادات", "السداد", "إضافة عملية دفع عميل", "الحسابات", "تقارير الحسابات", "كشف حساب تفصيلي", "الرصيد الافتتاحي", "الشيكات", "تقارير البنوك", "المطابقة البنكية", "التحويلات المالية", "الشركاء", "الورديات"]
   };
   const domainPageIds = new Set([
@@ -2113,6 +2120,43 @@ export default function HomePage() {
   const roleDefinition = pageRoleAccess ? snapshot.systemSettings.roles.find(role => role.name === pageRoleAccess.roleName) : undefined;
   const roleAllowsPage = (page: string) => {
     if (page === "سجل العمليات" && !isPrivilegedPageUser) return false;
+    const hrmsTab = HRMS_NAVIGATION_PAGE_TABS[page];
+    if (hrmsTab) {
+      const userPages = auth.user.pages;
+      const explicitUserPage = userPages?.[page];
+      if (typeof explicitUserPage === "boolean") return explicitUserPage;
+      const legacyUserHrms = userPages?.["نظام إدارة الموارد البشرية (HRMS)"];
+      if (legacyUserHrms === false) return false;
+      if (userPages && legacyUserHrms === undefined) return false;
+      const rolePages = roleDefinition?.pages;
+      const explicitRolePage = rolePages?.[page];
+      if (typeof explicitRolePage === "boolean") return explicitRolePage;
+      const legacyRoleHrms = rolePages?.["نظام إدارة الموارد البشرية (HRMS)"];
+      if (legacyRoleHrms === false) return false;
+      if (rolePages && legacyRoleHrms === undefined &&
+          HRMS_NAVIGATION_PAGES.some(target => typeof rolePages[target] === "boolean")) return false;
+      const canViewHRMS = isPrivilegedPageUser || legacyUserHrms === true || legacyRoleHrms === true ||
+        !pageRoleAccess || hasModulePermission(snapshot, pageRoleAccess, "الموارد البشرية", "view");
+      const canViewPayroll = isPrivilegedPageUser || !pageRoleAccess ||
+        hasModulePermission(snapshot, pageRoleAccess, "المرتبات", "view");
+      const roleName = String(auth.user.role || "").trim().toLowerCase();
+      return getAllowedHRMSTabs(Object.values(HRMS_NAVIGATION_PAGE_TABS), {
+        canViewHRMS,
+        canViewPayroll,
+        employeeSelfService: roleName === "موظف" || roleName === "employee"
+      }).includes(hrmsTab);
+    }
+    const financeNavigationPage = MENU["الخزينة والمالية"].includes(page);
+    if (financeNavigationPage) {
+      const explicitUserPage = auth.user.pages?.[page];
+      if (typeof explicitUserPage === "boolean") return explicitUserPage;
+      const legacyUserFinance = auth.user.pages?.["الخزينة والمالية"];
+      if (typeof legacyUserFinance === "boolean") return legacyUserFinance;
+      const explicitRolePage = roleDefinition?.pages?.[page];
+      if (typeof explicitRolePage === "boolean") return explicitRolePage;
+      const legacyRoleFinance = roleDefinition?.pages?.["الخزينة والمالية"];
+      if (typeof legacyRoleFinance === "boolean") return legacyRoleFinance;
+    }
     if (page === "الخزينة والمالية") {
       if (auth.user.pages) {
         if (typeof auth.user.pages[page] === "boolean") return auth.user.pages[page] === true;
@@ -2215,7 +2259,8 @@ export default function HomePage() {
                     <small>
                       {group === "المبيعات" ? "الفواتير والمرتجعات وعروض الأسعار والعملاء والمدفوعات" : group === "المشتريات" ? "فواتير الشراء والمرتجعات وطلبات الشراء والموردون والمدفوعات" :
                        group === "المخزون والمنتجات" ? "إدارة المنتجات والتحويلات" :
-                       group === "الخزينة والمالية" ? "الخزائن والبنوك والمحافظ" :
+                       group === "الخزينة والمالية" ? "الخزائن والبنوك والمحافظ والحسابات والتحصيل" :
+                       group === "الموارد البشرية" ? "الموظفون والحضور والإجازات والرواتب وشؤون العاملين" :
                        group === "التقارير" ? "المراكز والملخصات التحليلية" : group === "الأنظمة المتخصصة" ? "إدارة أنشطة ومجالات العمل المختلفة" : "المستخدمون والفروع"}
                     </small>
                   </span>
@@ -2263,7 +2308,6 @@ export default function HomePage() {
               <button className="top-menu-button" onClick={() => setMobileNavOpen(!mobileNavOpen)} aria-label="القائمة">☰</button>
             </div>
             <div className="topbar-left">
-              <span className="database-chip">⌄　البيانات الرئيسية</span>
               <span className={"connection-chip " + (isDesktopApp ? "offline" : isOnline ? "online" : "offline")}>
                 <i /> {isDesktopApp ? "محلي دون إنترنت" : isOnline ? "متصل" : "أوفلاين"}
               </span>
@@ -2434,7 +2478,7 @@ export default function HomePage() {
               <ErpWorkspace key={activePage + ":" + (selectedBranch?.id || "")} selectedBranchId={selectedBranch?.id || ""} page={activePage} pageLabel={activePageLabel} textOverrides={{
                 ...getBusinessTerminologyOverrides(auth.user.businessDomainKey || "other-business"),
                 ...(platformCatalog.pages.find(entry => entry.targetPage === activePage)?.contentLabels || {}),
-              }} snapshot={{ ...snapshot, businessStoreName: snapshot.businessStoreName || auth.user.businessStoreName, businessSpecialization: snapshot.businessSpecialization || auth.user.businessSpecialization }} onCommit={commitOperation} allowedSystemKeys={allowedBusinessSystemKeys} allowedPages={platformCatalog.pages.filter(page => page.enabled && (domainPageIds.has(page.id) || page.targetPage === "ملاحظاتي")  && !page.targetPage.startsWith("external:")).map(page => page.targetPage)} financeAllowedPages={domainPages.filter(entry => roleAllowsPage(entry.targetPage) && ["المالية والمحاسبة","الخزينة","البنوك","المحافظ","المصروفات والإيرادات","السداد","إضافة عملية دفع عميل","الحسابات","تقارير الحسابات","كشف حساب تفصيلي","الرصيد الافتتاحي","الشيكات","تقارير البنوك","المطابقة البنكية","التحويلات المالية","الشركاء","الورديات"].includes(entry.targetPage)).map(entry => entry.targetPage)} userRole={auth.user.role} username={auth.user.username} authSession={auth} onAuthSessionUpdate={(next) => { setAuth(next); void refreshSyncMode(next); }} onNavigate={(nextPage) => setActivePage(nextPage)} onLoadAudit={loadAuditEvents} />
+              }} snapshot={{ ...snapshot, businessStoreName: snapshot.businessStoreName || auth.user.businessStoreName, businessSpecialization: snapshot.businessSpecialization || auth.user.businessSpecialization }} onCommit={commitOperation} allowedSystemKeys={allowedBusinessSystemKeys} allowedPages={platformCatalog.pages.filter(page => page.enabled && (domainPageIds.has(page.id) || page.targetPage === "ملاحظاتي")  && !page.targetPage.startsWith("external:")).map(page => page.targetPage)} userRole={auth.user.role} username={auth.user.username} authSession={auth} onAuthSessionUpdate={(next) => { setAuth(next); void refreshSyncMode(next); }} onNavigate={(nextPage) => setActivePage(nextPage)} onLoadAudit={loadAuditEvents} />
             )}
           </main>
         </div>

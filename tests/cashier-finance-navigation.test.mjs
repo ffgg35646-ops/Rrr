@@ -50,14 +50,13 @@ test("treasury movement register includes journal lines without duplicating sour
   assert.match(workspace, /line\.account === selectedTreasuryLedger\.code/);
   assert.match(workspace, /representedSources\.has\(entry\.sourceDocumentId\)/);
 });
-test("finance screens share one workspace frame and closed-period UI supports manager reopening", () => {
-  assert.match(workspace, /function FinanceWorkspaceFrame/);
-  assert.match(workspace, /<FinanceWorkspaceFrame title=\{pageLabel \|\| page\}/);
+test("finance pages render directly after being selected from the main sidebar", () => {
+  assert.doesNotMatch(workspace, /FinanceWorkspaceFrame|FINANCE_WORKSPACE_GROUPS/);
+  assert.match(workspace, /const contentPage=page==="الخزينة والمالية"\?"المالية والمحاسبة":page/);
+  assert.match(workspace, /if \(contentPage === "الخزينة"\) return <Stable\.AccountScreen/);
   assert.ok(shopData.includes('case "finance.period.reopen"'));
   assert.match(workspace, /يمكن إعادة فتح أحدث فترة مغلقة فقط/);
   assert.match(workspace, /إعادة فتح الفترة/);
-  assert.match(styles, /\.rrr-finance-workspace-nav/);
-  assert.match(styles, /\.rrr-finance-workspace-header/);
 });
 
 test("supplier list and cashier core pages are protected from global platform hiding", () => {
@@ -103,9 +102,11 @@ test("check amount entry accepts whole amounts and formatted decimal amounts", (
 });
 
 
-test("finance ledger navigation uses the actual detailed account statement page name", () => {
-  assert.match(workspace, /\["كشف حساب تفصيلي", "كشف حساب تفصيلي"\]/);
-  assert.doesNotMatch(workspace, /\["كشف حساب تفصيلي", "الأستاذ"\]/);
+test("finance ledger remains a direct sidebar page with its correct label", () => {
+  assert.match(app, /"الخزينة والمالية": \[[^\]]*"كشف حساب تفصيلي"/);
+  assert.match(catalogue, /"الخزينة والمالية": \[[^\]]*"كشف حساب تفصيلي"/);
+  assert.match(workspace, /if \(contentPage === "كشف حساب تفصيلي"\) return <Stable\.CashLedger \/>/);
+  assert.doesNotMatch(workspace, /"كشف حساب الأستاذ"|\["كشف حساب تفصيلي", "الأستاذ"\]/);
 });
 
 test("customer and supplier payment forms auto-select the only eligible treasury", () => {
@@ -136,15 +137,14 @@ test("customer debt WhatsApp reminders are removed from treasury and finance nav
   assert.doesNotMatch(workspace, /CustomerDebtWhatsAppScreen/);
 });
 
-test("treasury and finance open from one menu page with permission-filtered internal groups", () => {
-  assert.match(app, /"الخزينة والمالية": \["الخزينة والمالية"\]/);
-  assert.match(catalogue, /"الخزينة والمالية": \["الخزينة والمالية", "المالية والمحاسبة"/);
-  assert.match(app, /financeAllowedPages=\{domainPages\.filter\(entry => roleAllowsPage\(entry\.targetPage\)/);
-  assert.match(workspace, /page\s*===\s*"الخزينة والمالية"/);
-  assert.match(workspace, /financeAllowedPages/);
-  assert.match(workspace, /FINANCE_WORKSPACE_GROUPS/);
-  assert.match(styles, /\.rrr-finance-workspace-group/);
-  for (const page of ["الخزينة","البنوك","المحافظ","المصروفات والإيرادات","الحسابات","كشف حساب تفصيلي","الشيكات","المطابقة البنكية","التحويلات المالية","الشركاء"]) {
-    assert.ok(workspace.includes('["' + page + '"'), "finance workspace missing " + page);
-  }
+test("finance and HR groups list their actual pages in the main sidebar", () => {
+  assert.match(app, /"الخزينة والمالية": \["المالية والمحاسبة", "الورديات", "الخزينة", "البنوك", "المحافظ"/);
+  assert.match(catalogue, /"الخزينة والمالية": \["المالية والمحاسبة", "الورديات", "الخزينة"/);
+  assert.match(app, /"الموارد البشرية": HRMS_NAVIGATION_PAGES/);
+  assert.match(catalogue, /"الموارد البشرية": \["لوحة HRMS", "الموظفون", "الحضور والانصراف"/);
+  assert.match(app, /const hrmsTab = HRMS_NAVIGATION_PAGE_TABS\[page\]/);
+  assert.match(workspace, /HrmsScreen key=\{page\} initialTab=\{getHRMSTabForNavigationPage/);
+  assert.doesNotMatch(workspace, /FinanceWorkspaceFrame|financeAllowedPages/);
+  assert.match(app, /"الخزينة والمالية": "المالية والمحاسبة"/);
+  assert.match(app, /"نظام إدارة الموارد البشرية \(HRMS\)": "لوحة HRMS"/);
 });
