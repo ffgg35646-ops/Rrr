@@ -2,6 +2,7 @@
 
 import { useMemo, useRef, useState, type ChangeEvent } from "react";
 import { MAX_USER_NOTE_IMAGE_BYTES, MAX_USER_NOTE_IMAGES_BYTES, type ShopSnapshot, type UserNote } from "@/lib/shop-data";
+import ErpModal from "@/components/erp-modal";
 
 type Props = {
   snapshot: ShopSnapshot;
@@ -170,10 +171,15 @@ export default function NotesScreen({ snapshot, ownerId, onCommit }: Props) {
 
       {notice && <p role="status" style={{ margin: 0, padding: 11, borderRadius: 9, background: "#eef5ff", color: "#24466d" }}>{notice}</p>}
 
-      {editing && (
-        <section style={{ display: "grid", gap: 13, padding: 18, border: "1px solid #dce3ed", borderRadius: 14, background: "#fff" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-            <h3 style={{ margin: 0 }}>{notes.some(note => note.id === editing.id) ? "تعديل الملاحظة" : "ملاحظة جديدة"}</h3>
+      {editing && <ErpModal
+        title={notes.some(note => note.id === editing.id) ? "تعديل الملاحظة" : "إضافة ملاحظة"}
+        description="اكتب محتوى الملاحظة وأرفق الصور التي تريد الاحتفاظ بها."
+        onClose={() => { if (!busy) setEditing(null); }}
+        wide
+      >
+        <section style={{ display: "grid", gap: 13 }}>
+          <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 8 }}>
+            <h3 style={{ margin: 0, display: "none" }}>{notes.some(note => note.id === editing.id) ? "تعديل الملاحظة" : "ملاحظة جديدة"}</h3>
             <button type="button" onClick={() => setEditing(null)} disabled={busy} style={{ ...actionStyle, background: "#64748b" }}>إغلاق</button>
           </div>
           <label style={{ display: "grid", gap: 6 }}>
@@ -239,7 +245,7 @@ export default function NotesScreen({ snapshot, ownerId, onCommit }: Props) {
             <button type="button" disabled={busy} style={{ ...actionStyle, background: "#64748b" }} onClick={() => setEditing(null)}>إلغاء</button>
           </div>
         </section>
-      )}
+      </ErpModal>}
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(min(100%,280px),1fr))", gap: 14 }}>
         {notes.map(note => (
