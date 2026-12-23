@@ -15,7 +15,7 @@ export async function GET(_request: Request, context: { params: Promise<{ token:
     if (!invoice) return NextResponse.json({ error: "الفاتورة غير موجودة أو انتهت صلاحية الرابط." }, { status: 404 });
     const { storeId, currencyCode: savedCurrencyCode, ...publicInvoice } = invoice;
     const state = storeId
-      ? await db.collection<{ snapshot?: { systemSettings?: { preferences?: { baseCurrency?: string } } } }>("shop_state").findOne(
+      ? await db.collection<{ _id: string; snapshot?: { systemSettings?: { preferences?: { baseCurrency?: string } } } }>("shop_state").findOne(
           { _id: String(storeId) },
           { projection: { "snapshot.systemSettings.preferences.baseCurrency": 1 } }
         )
